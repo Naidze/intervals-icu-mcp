@@ -1,3 +1,4 @@
+#
 name = "intervals-mcp"            # must match your existing Worker's name
 main = "src/index.js"
 compatibility_date = "2026-10-01"
