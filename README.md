@@ -86,7 +86,7 @@ To stop new sign-ups, change or delete the `INVITE_CODE` secret.
 
 ## Notes
 
-- **ChatGPT:** needs a paid plan with Developer mode, and setup on the web. You have to select the app in each chat, and ChatGPT asks you to approve each save.
+- **ChatGPT:** add it under Settings → Plugins → Add → Add custom MCP server. This works on the free plan too. ChatGPT may ask you to approve each save.
 - **Gemini:** consumer accounts can't add custom connectors like this one.
 - **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
 - **Trust:** friends' API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can revoke their key in Intervals.icu at any time.

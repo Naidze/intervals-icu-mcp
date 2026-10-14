@@ -31,11 +31,9 @@ Set this up on claude.ai in a web browser. After that, it works from the Claude 
 
 ## 3b. ChatGPT
 
-You need a paid plan (Plus, Pro, Business or Education). Set this up on chatgpt.com in a web browser.
-
-1. Go to **Settings → Apps → Advanced settings** and turn on **Developer mode**.
-2. Click **Create app**. Name it **Intervals.icu**, paste your URL, set authentication to **No authentication**, and create it.
-3. In each new chat, open **+** → **Developer mode** and select the Intervals.icu app. ChatGPT will ask you to approve each save; that's expected.
+1. Go to **Settings → Plugins → Add → Add custom MCP server**.
+2. Name it **Intervals.icu**, paste your URL, choose no authentication, and save.
+3. In a chat, check that the Intervals.icu plugin is switched on. ChatGPT may ask you to approve each save. That's expected.
 
 ## 4. Use it
 

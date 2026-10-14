@@ -130,9 +130,9 @@ r = await rpc(tTomas2, { jsonrpc: "2.0", id: 1, method: "initialize", params: {}
 assert(r.body.result.instructions.includes("lengvai") && !r.body.result.instructions.includes("CUSTOM"), "initialize back to default guide");
 await admin("/admin/config/help", "DELETE");
 html = await (await req("/join")).text();
-assert(html.includes("Create app") && html.includes("No authentication"), "join dialog back to default with ChatGPT steps");
+assert(html.includes("Add custom MCP server") && !html.includes("Developer mode"), "join dialog back to default with ChatGPT steps");
 
 html = await join("ride2026", "tomaskey1");
-assert(html.includes("chatgpt.com") && html.includes("claude.ai"), "success page shows Claude + ChatGPT steps");
+assert(html.includes("Add custom MCP server") && html.includes("claude.ai"), "success page shows Claude + ChatGPT steps");
 
 console.log(`\nall ${n} tests passed`);

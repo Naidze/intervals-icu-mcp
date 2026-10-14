@@ -270,11 +270,10 @@ const DEFAULT_HELP = `<p>Take a photo of the whiteboard and send it to Claude or
 </ol>
 
 <h3>3b. ChatGPT</h3>
-<p class="note">Needs a paid plan (Plus, Pro, Business or Education). Set this up on chatgpt.com in a web browser.</p>
 <ol>
-<li>Go to <b>Settings → Apps → Advanced settings</b> and turn on <b>Developer mode</b>.</li>
-<li>Click <b>Create app</b>. Name it <b>Intervals.icu</b>, paste your URL, set authentication to <b>No authentication</b>, and create it.</li>
-<li>In each new chat, open <b>+</b> → <b>Developer mode</b> and select the Intervals.icu app. ChatGPT asks you to approve each save. That's expected.</li>
+<li>Go to <b>Settings → Plugins → Add → Add custom MCP server</b>.</li>
+<li>Name it <b>Intervals.icu</b>, paste your URL, choose no authentication, and save.</li>
+<li>In a chat, check that the Intervals.icu plugin is switched on. ChatGPT may ask you to approve each save. That's expected.</li>
 </ol>
 
 <h3>4. Use it</h3>
@@ -399,11 +398,10 @@ async function handleJoin(request, env) {
 <li>On <b>claude.ai</b>, open Settings → Connectors → <b>Add custom connector</b>.</li>
 <li>Name it <b>Intervals.icu</b>, paste the URL above, and save. Leave the OAuth fields empty.</li>
 </ol>
-<p style="margin:12px 0 4px;color:var(--ink)"><b>ChatGPT</b> (paid plans)</p>
+<p style="margin:12px 0 4px;color:var(--ink)"><b>ChatGPT</b></p>
 <ol>
-<li>On <b>chatgpt.com</b>, open Settings → Apps → Advanced settings and turn on <b>Developer mode</b>.</li>
-<li>Click <b>Create app</b>, name it <b>Intervals.icu</b>, paste the URL above, and choose <b>No authentication</b>.</li>
-<li>In each chat, open <b>+</b> → Developer mode and select the app.</li>
+<li>Open Settings → Plugins → Add → <b>Add custom MCP server</b>.</li>
+<li>Name it <b>Intervals.icu</b>, paste the URL above, choose no authentication, and save.</li>
 </ol>
 <p style="margin:12px 0 4px;color:var(--ink)"><b>Then</b></p>
 <ol>
