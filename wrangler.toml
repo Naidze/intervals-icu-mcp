@@ -8,7 +8,7 @@ compatibility_date = "2026-10-01"
 # Find the id in Cloudflare: Storage & Databases → KV → intervals-users (the "ID" column).
 [[kv_namespaces]]
 binding = "USERS"
-id = "PASTE_YOUR_KV_NAMESPACE_ID_HERE"
+id = "acf53130e469421785d01412cded9ef0"
 
 # Secrets (INVITE_CODE, ADMIN_TOKEN, and optionally PATH_TOKEN / INTERVALS_API_KEY)
 # are NOT in this file. They stay in Cloudflare and are kept across deploys.
