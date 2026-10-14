@@ -31,6 +31,8 @@ Set this up on claude.ai in a web browser. After that, it works from the Claude 
 
 ## 3b. ChatGPT
 
+Set this up on chatgpt.com in a web browser. After that, it works from the ChatGPT mobile app too.
+
 1. Go to **Settings → Plugins → Add → Add custom MCP server**.
 2. Name it **Intervals.icu**, paste your URL, choose no authentication, and save.
 3. In a chat, check that the Intervals.icu plugin is switched on. ChatGPT may ask you to approve each save. That's expected.

@@ -270,6 +270,7 @@ const DEFAULT_HELP = `<p>Take a photo of the whiteboard and send it to Claude or
 </ol>
 
 <h3>3b. ChatGPT</h3>
+<p class="note">Set this up on chatgpt.com in a web browser. After that, it works from the ChatGPT mobile app too.</p>
 <ol>
 <li>Go to <b>Settings → Plugins → Add → Add custom MCP server</b>.</li>
 <li>Name it <b>Intervals.icu</b>, paste your URL, choose no authentication, and save.</li>
@@ -400,7 +401,7 @@ async function handleJoin(request, env) {
 </ol>
 <p style="margin:12px 0 4px;color:var(--ink)"><b>ChatGPT</b></p>
 <ol>
-<li>Open Settings → Plugins → Add → <b>Add custom MCP server</b>.</li>
+<li>On <b>chatgpt.com</b> in a web browser, open Settings → Plugins → Add → <b>Add custom MCP server</b>.</li>
 <li>Name it <b>Intervals.icu</b>, paste the URL above, choose no authentication, and save.</li>
 </ol>
 <p style="margin:12px 0 4px;color:var(--ink)"><b>Then</b></p>
