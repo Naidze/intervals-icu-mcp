@@ -1,0 +1,14 @@
+name = "intervals-mcp"            # must match your existing Worker's name
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+
+# KV namespace with members + editable texts.
+# IMPORTANT: deploys from Git use this file as the source of truth for bindings.
+# Without this block, a deploy would REMOVE the USERS binding you added in the dashboard.
+# Find the id in Cloudflare: Storage & Databases → KV → intervals-users (the "ID" column).
+[[kv_namespaces]]
+binding = "USERS"
+id = "PASTE_YOUR_KV_NAMESPACE_ID_HERE"
+
+# Secrets (INVITE_CODE, ADMIN_TOKEN, and optionally PATH_TOKEN / INTERVALS_API_KEY)
+# are NOT in this file. They stay in Cloudflare and are kept across deploys.

@@ -1,2 +1,93 @@
-# intervals-icu-mcp
-intervals.icu MCP server
+# intervals-mcp (multi-user)
+
+A remote MCP server on Cloudflare Workers. Send a photo of a workout to **Claude** or **ChatGPT**, and the workout lands on your Intervals.icu calendar. Zwift, Garmin and Wahoo then sync it from each person's Intervals account.
+
+Every friend gets their own personal connector URL, tied to their own Intervals.icu account. The same URL works in both apps.
+
+| Path | What it is |
+| --- | --- |
+| `/join` | Sign-up page. Enter the invite code and your Intervals.icu API key, and you get a personal URL. The page has an **Instructions** button. |
+| `/mcp/<token>` | Personal connector. Tools: `create_workout`, `list_events` (read-only). |
+| `/admin` | Admin page (needs `ADMIN_TOKEN`). Shows members with Remove buttons, and edits the AI instructions and the friend instructions. |
+| `/admin/users`, `/admin/config` | JSON endpoints behind the admin page (Bearer `ADMIN_TOKEN`). |
+
+Your original single-user URL (`PATH_TOKEN` + `INTERVALS_API_KEY`) keeps working. URL tokens are stored only as SHA-256 hashes. If someone joins again, their old URL stops working.
+
+## Auto-deploy from GitHub
+
+Every push to `main` runs the tests and then deploys, using Cloudflare **Workers Builds**. No Cloudflare keys are stored in GitHub. A separate GitHub Action also runs the tests on every push and pull request.
+
+**One-time setup**
+
+1. **Put your KV ID in `wrangler.toml`.** Find it under *Storage & Databases → KV → intervals-users* (the ID column), replace `PASTE_YOUR_KV_NAMESPACE_ID_HERE` with it, and push the change.
+   This step matters. A Git deploy uses `wrangler.toml` as the source of truth for bindings, so without the ID the `USERS` binding would be removed. While the placeholder is still there, the deploy fails safely.
+2. **Check the Worker name.** It must match `name` in `wrangler.toml` (`intervals-mcp`). If you named the Worker something else, change it in the file.
+3. **Connect the repo.** In Cloudflare, open *Workers & Pages → intervals-mcp → Settings → Builds → Connect*, then pick GitHub and `Naidze/intervals-icu-mcp`. Set:
+   - **Branch:** `main`
+   - **Build command:** `npm test`
+   - **Deploy command:** `npx wrangler deploy`
+   - **Root directory:** leave empty
+4. **Push a commit.** Then watch the build under *Settings → Builds* or the Worker's **Deployments** tab.
+
+Secrets (`INVITE_CODE`, `ADMIN_TOKEN`, `PATH_TOKEN`, `INTERVALS_API_KEY`) stay in Cloudflare. Deploys keep them, and they never go in the repo.
+
+**Day to day**: edit, run `npm test` locally, commit, then push to `main` and it's live about a minute later. If the tests fail, nothing is deployed.
+
+**Local dev**: run `npm install`, copy `.dev.vars.example` to `.dev.vars`, then run `npm run dev`.
+
+## First-time setup in the Cloudflare dashboard (if not done yet)
+
+1. **Create a KV namespace.** Go to *Storage & Databases → KV → Create* and name it `intervals-users`.
+2. **Bind it to the Worker.** Open the Worker, go to *Settings → Bindings → Add → KV namespace*, set the variable name to **`USERS`**, and pick `intervals-users`.
+3. **Add two secrets.** Go to *Settings → Variables and Secrets → Add*, choose type **Secret**, and add:
+   - `INVITE_CODE`: the code you'll share with friends.
+   - `ADMIN_TOKEN`: a long random string, just for you.
+4. **Replace the code.** Go to *Edit code*, paste `src/index.js`, and **Deploy**.
+5. **Check it.** Open `https://intervals-mcp.<you>.workers.dev/join` and you should see the sign-up form.
+
+<details><summary>Using wrangler instead</summary>
+
+```bash
+npx wrangler kv namespace create USERS    # paste the printed binding into wrangler.toml
+npx wrangler secret put INVITE_CODE
+npx wrangler secret put ADMIN_TOKEN
+npx wrangler deploy
+```
+</details>
+
+## Invite friends
+
+Send them the join link and the invite code. Everything else is in the **Instructions** dialog on the join page. `FRIENDS.md` is a copy of the default text, if you'd rather send it as a file.
+
+## Admin page
+
+Open `https://intervals-mcp.<you>.workers.dev/admin` on any device and paste your `ADMIN_TOKEN`. The token is kept only in that tab.
+
+- **Members:** everyone who has joined. Tap **Remove** twice to revoke someone's URL immediately.
+- **AI instructions:** the rules Claude or ChatGPT follow when reading a photo. This covers zones → % FTP, Lithuanian shorthand, strength sessions, and confirming before saving. It's sent with every connection.
+- **Friend instructions:** the HTML shown in the join page's Instructions dialog.
+
+Both texts are stored in KV, as `config:guide` and `config:help`. Changes apply immediately, with no redeploy. **Reset to default** goes back to the text built into `src/index.js` (`DEFAULT_GUIDE` and `DEFAULT_HELP`).
+
+If you edit the friend instructions, `FRIENDS.md` no longer matches. The page is the source of truth.
+
+Using curl instead:
+
+```bash
+W=https://intervals-mcp.<you>.workers.dev; A="Authorization: Bearer $ADMIN_TOKEN"
+curl -s $W/admin/users -H "$A"                                        # list members
+curl -s -X DELETE $W/admin/users/<athleteId> -H "$A"                 # remove a member
+curl -s $W/admin/config -H "$A"                                       # both texts
+curl -s -X PUT $W/admin/config/guide -H "$A" --data-binary @guide.txt # replace AI instructions
+curl -s -X DELETE $W/admin/config/guide -H "$A"                      # reset to default
+```
+
+To stop new sign-ups, change or delete the `INVITE_CODE` secret.
+
+## Notes
+
+- **ChatGPT:** needs a paid plan with Developer mode, and setup on the web. You have to select the app in each chat, and ChatGPT asks you to approve each save.
+- **Gemini:** consumer accounts can't add custom connectors like this one.
+- **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
+- **Trust:** friends' API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can revoke their key in Intervals.icu at any time.
+- **Tests:** run `node test.mjs` (43 cases, with a mocked KV and Intervals.icu API).
