@@ -7,6 +7,15 @@ compatibility_date = "2026-10-01"
 # (Secrets are always kept; this only matters for values added as "Text" by mistake.)
 keep_vars = true
 
+# Serve at https://naidzinavicius.dev/intervals-mcp/... (everything else on the domain stays on GitHub Pages).
+# The code handles the /intervals-mcp prefix itself (BASE_PATH in src/index.js).
+routes = [
+  { pattern = "naidzinavicius.dev/intervals-mcp*", zone_name = "naidzinavicius.dev" },
+]
+
+# Keep the old *.workers.dev address too, so connector URLs friends already have keep working.
+workers_dev = true
+
 # KV namespace with members + editable texts.
 # IMPORTANT: deploys from Git use this file as the source of truth for bindings.
 # Without this block, a deploy would REMOVE the USERS binding you added in the dashboard.

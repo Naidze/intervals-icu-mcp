@@ -13,6 +13,21 @@ Every friend gets their own personal connector URL, tied to their own Intervals.
 
 Your original single-user URL (`PATH_TOKEN` + `INTERVALS_API_KEY`) keeps working. URL tokens are stored only as SHA-256 hashes. If someone joins again, their old URL stops working.
 
+## Custom domain: naidzinavicius.dev/intervals-mcp
+
+The Worker answers at **`https://naidzinavicius.dev/intervals-mcp/...`** and at the old `*.workers.dev` address. Any other path on the domain stays on GitHub Pages.
+
+- `wrangler.toml` holds the route `naidzinavicius.dev/intervals-mcp*` and `workers_dev = true`, so a Git deploy sets both up. The domain's DNS must be on Cloudflare.
+- The code strips an optional `/intervals-mcp` prefix (`BASE_PATH` in `src/index.js`). Every link it generates (join form, connector URLs, admin calls) keeps whichever address the request came in on.
+- New sign-ups through `naidzinavicius.dev/intervals-mcp/join` get `https://naidzinavicius.dev/intervals-mcp/mcp/<token>`. Existing workers.dev URLs keep working, and any token works on both addresses.
+
+New addresses:
+
+| What | URL |
+| --- | --- |
+| Join | `https://naidzinavicius.dev/intervals-mcp/join` |
+| Admin | `https://naidzinavicius.dev/intervals-mcp/admin` |
+
 ## Auto-deploy from GitHub
 
 Every push to `main` runs the tests and then deploys, using Cloudflare **Workers Builds**. No Cloudflare keys are stored in GitHub. A separate GitHub Action also runs the tests on every push and pull request.
@@ -90,4 +105,4 @@ To stop new sign-ups, change or delete the `INVITE_CODE` secret.
 - **Gemini:** consumer accounts can't add custom connectors like this one.
 - **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
 - **Trust:** friends' API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can revoke their key in Intervals.icu at any time.
-- **Tests:** run `node test.mjs` (43 cases, with a mocked KV and Intervals.icu API).
+- **Tests:** run `node test.mjs` (54 cases, with a mocked KV and Intervals.icu API).

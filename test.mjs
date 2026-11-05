@@ -135,4 +135,29 @@ assert(html.includes("Add custom MCP server") && !html.includes("Developer mode"
 html = await join("ride2026", "tomaskey1");
 assert(html.includes("Add custom MCP server") && html.includes("claude.ai"), "success page shows Claude + ChatGPT steps");
 
+// --- served under /intervals-mcp (Worker route on a custom domain) ---
+const P = "/intervals-mcp";
+html = await (await req("/join")).text();
+assert(html.includes('action="/join"'), "root: form posts to /join");
+html = await (await req(P + "/join")).text();
+assert(html.includes(`action="${P}/join"`), "prefix: form posts to /intervals-mcp/join");
+let rr = await req(P);
+assert(rr.status === 302 && rr.headers.get("location") === "https://w.dev" + P + "/join", "prefix: /intervals-mcp redirects to /intervals-mcp/join");
+rr = await req(P + "/");
+assert(rr.status === 302 && rr.headers.get("location").endsWith(P + "/join"), "prefix: trailing slash redirects too");
+assert((await req("/intervals-mcpx/join")).status === 404, "lookalike prefix is not stripped");
+
+html = await req(P + "/join", { method: "POST", body: new URLSearchParams({ invite: "ride2026", key: "rutakey12" }) }).then((r) => r.text());
+const prefTok = tokenFrom(html);
+assert(prefTok && html.includes(`https://w.dev${P}/mcp/${prefTok}`), "prefix: join hands out a /intervals-mcp/mcp/ URL");
+r = await req(P + "/mcp/" + prefTok, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
+assert(r.status === 200 && (await r.json()).result.tools.length === 2, "prefix: connector URL works");
+assert((await rpc(prefTok, { jsonrpc: "2.0", id: 1, method: "tools/list" })).status === 200, "same token also works without prefix");
+
+const apP = await (await req(P + "/admin")).text();
+assert(apP.includes('var B="/intervals-mcp"') && apP.includes(`href="${P}/join"`), "prefix: admin page calls /intervals-mcp/admin/*");
+assert((await req("/admin").then((x) => x.text())).includes('var B=""'), "root: admin page calls /admin/*");
+r = await req(P + "/admin/users", { headers: { authorization: "Bearer admintok" } });
+assert(r.status === 200 && Array.isArray(await r.json()), "prefix: admin API works");
+
 console.log(`\nall ${n} tests passed`);

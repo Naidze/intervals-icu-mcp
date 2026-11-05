@@ -14,6 +14,11 @@
 
 const SERVER_INFO = { name: "intervals-icu", version: "2.1.0" };
 const APP_NAME = "Intervals.icu for Claude & ChatGPT";
+
+// Optional path prefix, for serving under e.g. https://naidzinavicius.dev/intervals-mcp via a Worker route.
+// Requests with or without the prefix both work, and every link the Worker
+// generates keeps the prefix the request came in with, so workers.dev URLs keep working too.
+const BASE_PATH = "/intervals-mcp";
 const SUPPORTED_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const API_BASE = "https://intervals.icu/api/v1";
 
@@ -340,12 +345,12 @@ ${script}
   );
 }
 
-function joinForm(help, error = "") {
+function joinForm(help, base, error = "") {
   return page(
     "Join · " + APP_NAME,
     `<h1>${APP_NAME}</h1>
 <p>Get a personal connector so Claude or ChatGPT can add workouts from a photo straight to your Intervals.icu calendar.</p>
-<div class="card"><form method="post" action="/join">
+<div class="card"><form method="post" action="${base}/join">
 ${error ? `<p class="err">${escapeHtml(error)}</p>` : ""}
 <label for="invite">Invite code</label><input id="invite" name="invite" autocomplete="off" required>
 <label for="key">Your Intervals.icu API key</label><input id="key" name="key" autocomplete="off" required>
@@ -356,23 +361,23 @@ ${error ? `<p class="err">${escapeHtml(error)}</p>` : ""}
   );
 }
 
-async function handleJoin(request, env) {
+async function handleJoin(request, env, base) {
   if (!env.USERS || !env.INVITE_CODE) return new Response("Sign-up is not configured", { status: 503 });
   if (request.method !== "GET" && request.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const help = await getConfig(env, "help");
-  if (request.method === "GET") return joinForm(help);
+  if (request.method === "GET") return joinForm(help, base);
 
   const form = await request.formData();
   const invite = String(form.get("invite") || "").trim();
   const apiKey = String(form.get("key") || "").trim();
-  if (!timingSafeEqual(invite, env.INVITE_CODE)) return joinForm(help, "That invite code isn't right.");
-  if (!/^[A-Za-z0-9]{8,128}$/.test(apiKey)) return joinForm(help, "That doesn't look like an Intervals.icu API key.");
+  if (!timingSafeEqual(invite, env.INVITE_CODE)) return joinForm(help, base, "That invite code isn't right.");
+  if (!/^[A-Za-z0-9]{8,128}$/.test(apiKey)) return joinForm(help, base, "That doesn't look like an Intervals.icu API key.");
 
   let athlete;
   try {
     athlete = await intervals(apiKey, "/athlete/0");
   } catch {
-    return joinForm(help, "Intervals.icu didn't accept that key. Copy it again from Settings → Developer Settings.");
+    return joinForm(help, base, "Intervals.icu didn't accept that key. Copy it again from Settings → Developer Settings.");
   }
   const name = athlete?.name || athlete?.firstname || athlete?.id || "athlete";
   const athleteId = athlete?.id || null;
@@ -388,7 +393,7 @@ async function handleJoin(request, env) {
   await env.USERS.put("user:" + hash, JSON.stringify({ name, athleteId, apiKey, created: new Date().toISOString() }));
   if (athleteId) await env.USERS.put("athlete:" + athleteId, hash);
 
-  const url = `${new URL(request.url).origin}/mcp/${token}`;
+  const url = `${new URL(request.url).origin}${base}/mcp/${token}`;
   return page(
     "Your connector · " + APP_NAME,
     `<h1>You're in, ${escapeHtml(name)}</h1>
@@ -418,7 +423,7 @@ async function handleJoin(request, env) {
 
 // Browser page for admins. The page itself is public and holds no data;
 // it calls /admin/* with the token typed in, which is kept only in memory.
-function adminPage() {
+function adminPage(base) {
   return page(
     "Admin · " + APP_NAME,
     `<h1>Admin</h1>
@@ -446,16 +451,16 @@ function adminPage() {
 <div class="card cfg" data-key="help">
 <span class="badge" data-badge></span>
 <textarea rows="18" spellcheck="false"></textarea>
-<div class="row"><button type="button" data-save>Save</button><button type="button" class="ghost" data-reset>Reset to default</button><a class="ghost link" href="/join" target="_blank" rel="noopener">Open join page</a></div>
+<div class="row"><button type="button" data-save>Save</button><button type="button" class="ghost" data-reset>Reset to default</button><a class="ghost link" href="${base}/join" target="_blank" rel="noopener">Open join page</a></div>
 <p class="hint" data-status></p>
 </div>
 </div>`,
     {
       script: `<script>
 (function(){
-var tok='',list=document.getElementById('list'),msg=document.getElementById('msg'),panel=document.getElementById('panel');
+var B=${JSON.stringify(base)},tok='',list=document.getElementById('list'),msg=document.getElementById('msg'),panel=document.getElementById('panel');
 function say(t){msg.textContent=t;msg.hidden=!t;}
-function call(path,method,body){var h={Authorization:'Bearer '+tok};if(body!=null)h['Content-Type']='text/plain; charset=utf-8';return fetch(path,{method:method||'GET',headers:h,body:body});}
+function call(path,method,body){var h={Authorization:'Bearer '+tok};if(body!=null)h['Content-Type']='text/plain; charset=utf-8';return fetch(B+path,{method:method||'GET',headers:h,body:body});}
 function render(users){
   list.innerHTML='';
   if(!users.length){var e=document.createElement('li');e.textContent='No members yet.';list.appendChild(e);return;}
@@ -514,13 +519,13 @@ async function configView(env, name) {
   return { value: custom ? stored : name === "guide" ? DEFAULT_GUIDE : DEFAULT_HELP, custom };
 }
 
-async function handleAdmin(request, env, url) {
+async function handleAdmin(request, env, path) {
   const auth = request.headers.get("authorization") || "";
   const given = auth.startsWith("Bearer ") ? auth.slice(7) : "";
   if (!env.ADMIN_TOKEN || !env.USERS || !timingSafeEqual(given, env.ADMIN_TOKEN)) {
     return new Response("Not found", { status: 404 });
   }
-  if (url.pathname === "/admin/users" && request.method === "GET") {
+  if (path === "/admin/users" && request.method === "GET") {
     const users = [];
     let cursor;
     do {
@@ -534,7 +539,7 @@ async function handleAdmin(request, env, url) {
     } while (cursor);
     return Response.json(users);
   }
-  const m = url.pathname.match(/^\/admin\/users\/([^/]+)$/);
+  const m = path.match(/^\/admin\/users\/([^/]+)$/);
   if (m && request.method === "DELETE") {
     const athleteId = decodeURIComponent(m[1]);
     const hash = await env.USERS.get("athlete:" + athleteId);
@@ -545,10 +550,10 @@ async function handleAdmin(request, env, url) {
   }
 
   // Editable texts: GET all, PUT one (plain-text body), DELETE one (back to default).
-  if (url.pathname === "/admin/config" && request.method === "GET") {
+  if (path === "/admin/config" && request.method === "GET") {
     return Response.json({ guide: await configView(env, "guide"), help: await configView(env, "help") });
   }
-  const c = url.pathname.match(/^\/admin\/config\/(guide|help)$/);
+  const c = path.match(/^\/admin\/config\/(guide|help)$/);
   if (c) {
     const name = c[1];
     if (request.method === "PUT") {
@@ -571,14 +576,20 @@ async function handleAdmin(request, env, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const mcp = url.pathname.match(/^\/mcp\/([^/]+)\/?$/);
-    if (mcp) return handleMcp(request, mcp[1], env);
-    if (url.pathname === "/join") return handleJoin(request, env);
-    if (url.pathname === "/admin" || url.pathname === "/admin/") {
-      return request.method === "GET" ? adminPage() : new Response("Method not allowed", { status: 405 });
+    let base = "";
+    let path = url.pathname;
+    if (path === BASE_PATH || path.startsWith(BASE_PATH + "/")) {
+      base = BASE_PATH;
+      path = path.slice(BASE_PATH.length) || "/";
     }
-    if (url.pathname.startsWith("/admin/")) return handleAdmin(request, env, url);
-    if (url.pathname === "/") return Response.redirect(url.origin + "/join", 302);
+    const mcp = path.match(/^\/mcp\/([^/]+)\/?$/);
+    if (mcp) return handleMcp(request, mcp[1], env);
+    if (path === "/join") return handleJoin(request, env, base);
+    if (path === "/admin" || path === "/admin/") {
+      return request.method === "GET" ? adminPage(base) : new Response("Method not allowed", { status: 405 });
+    }
+    if (path.startsWith("/admin/")) return handleAdmin(request, env, path);
+    if (path === "/") return Response.redirect(url.origin + base + "/join", 302);
     return new Response("Not found", { status: 404 });
   },
 };
