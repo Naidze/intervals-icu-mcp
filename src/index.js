@@ -575,7 +575,7 @@ async function handleMcp(request, token, env) {
 
 // Friend-facing setup guide shown in the Instructions dialog. Editable in /admin (KV config:help, HTML);
 // this is the default used when nothing is stored.
-const DEFAULT_HELP = `<p>Take a photo of the whiteboard and send it to Claude or ChatGPT. The workout lands on your Intervals.icu calendar, then in Zwift, on your Garmin or on your Wahoo. Setup is one-time and takes about 10 minutes.</p>
+const DEFAULT_HELP = `<p>Send Claude or ChatGPT a photo of the whiteboard, or ask about your training, e.g. <i>"how were my last 2 weeks?"</i> or <i>"suggest tomorrow's ride"</i>. Workouts land on your Intervals.icu calendar, then in Zwift, on your Garmin or on your Wahoo. Setup is one-time and takes about 10 minutes.</p>
 
 <h3>1. Intervals.icu</h3>
 <ol>
@@ -680,7 +680,7 @@ function joinForm(help, base, error = "") {
   return page(
     "Join · " + APP_NAME,
     `<h1>${APP_NAME}</h1>
-<p>Get a personal connector so Claude or ChatGPT can add workouts from a photo straight to your Intervals.icu calendar.</p>
+<p>Get a personal connector so Claude or ChatGPT can read your Intervals.icu training (history, fitness, fatigue and form), answer questions about it, suggest workouts, and add them to your calendar, including straight from a photo of the whiteboard.</p>
 <div class="card"><form method="post" action="${base}/join">
 ${error ? `<p class="err">${escapeHtml(error)}</p>` : ""}
 <label for="invite">Invite code</label><input id="invite" name="invite" autocomplete="off" required>

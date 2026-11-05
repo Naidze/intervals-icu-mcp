@@ -1,6 +1,6 @@
 # intervals-mcp (multi-user)
 
-A remote MCP server on Cloudflare Workers. Send a photo of a workout to **Claude** or **ChatGPT**, and the workout lands on your Intervals.icu calendar. Zwift, Garmin and Wahoo then sync it from each person's Intervals account.
+A remote MCP server on Cloudflare Workers that connects **Claude** or **ChatGPT** to your Intervals.icu account. It can read your training history, fitness, fatigue, form and wellness, answer questions about them, suggest workouts, and add workouts to your calendar, including straight from a photo of a gym whiteboard. Zwift, Garmin and Wahoo then sync planned workouts from each person's Intervals account.
 
 Every friend gets their own personal connector URL, tied to their own Intervals.icu account. The same URL works in both apps.
 

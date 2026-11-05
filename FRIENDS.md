@@ -1,6 +1,6 @@
 # Workout photo → Intervals.icu → your devices
 
-Take a photo of the whiteboard and send it to Claude or ChatGPT. The workout lands on your Intervals.icu calendar, then in Zwift, on your Garmin, or on your Wahoo.
+Send Claude or ChatGPT a photo of the whiteboard, or ask about your training, e.g. *"how were my last 2 weeks?"* or *"suggest tomorrow's ride"*. Workouts land on your Intervals.icu calendar, then in Zwift, on your Garmin, or on your Wahoo.
 
 Setup is one-time and takes about 10 minutes. The same guide is behind the **Instructions** button on the join page.
 
