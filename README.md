@@ -131,4 +131,4 @@ To stop new sign-ups, change or delete the `INVITE_CODE` secret.
 - **Gemini:** consumer accounts can't add custom connectors like this one.
 - **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
 - **Trust:** friends' API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can revoke their key in Intervals.icu at any time.
-- **Tests:** run `node test.mjs` (106 cases, with a mocked KV and Intervals.icu API).
+- **Tests:** run `node test.mjs` (107 cases, with a mocked KV and Intervals.icu API).

@@ -355,8 +355,17 @@ function otherFields(obj, used) {
 
 const WELLNESS_USED = new Set(["id", "ctl", "atl", "rampRate", "hrv", "restingHR", "sleepSecs", "sleepScore", "readiness", "weight", "soreness", "fatigue", "stress", "mood", "motivation", "comments"]);
 
+// Per-sport power model estimates Intervals.icu keeps on each wellness day (eFTP, W', Pmax).
+function sportInfoText(w) {
+  if (!Array.isArray(w.sportInfo) || !w.sportInfo.length) return "";
+  return w.sportInfo
+    .map((si) => parts(["", si.type], ["eFTP", r0(si.eftp) ? `${r0(si.eftp)} W` : null], ["W'", num(si.wPrime) ? `${r1(si.wPrime / 1000)} kJ` : null], ["Pmax", r0(si.pMax) ? `${r0(si.pMax)} W` : null]))
+    .filter((t) => t.includes(" "))
+    .join(" · ");
+}
+
 function wellnessFull(w) {
-  const extra = otherFields(w, WELLNESS_USED);
+  const extra = [otherFields(w, WELLNESS_USED), sportInfoText(w)].filter(Boolean).join(" · ");
   return extra ? `${wellnessLine(w)} · ${extra}` : wellnessLine(w);
 }
 

@@ -28,7 +28,7 @@ const MOCK = {
     { id: "i099", start_date_local: "2026-10-27T07:00:00", type: "Run", name: "Easy run", moving_time: 2400, distance: 7000, icu_training_load: 30, average_heartrate: 140, max_heartrate: 155 },
     { id: "i098", start_date_local: "2026-10-26T07:00:00", type: "WeightTraining", name: "Gym", moving_time: 2700, icu_training_load: 25 },
   ],
-  wellness: Array.from({ length: 42 }, (_, i) => ({ id: new Date(Date.UTC(2026, 8, 25 + i)).toISOString().slice(0, 10), ctl: 50 + i * 0.3, atl: 55 + (i % 7), rampRate: 2.1, hrv: i === 41 ? 61 : undefined, restingHR: i === 41 ? 48 : undefined, sleepSecs: i === 41 ? 26100 : undefined, vo2max: i === 41 ? 54.3 : null, spO2: i === 41 ? 96 : null, respiration: i === 41 ? 14.2 : null, steps: i === 41 ? 9123 : null, updated: "2026-11-05T06:00:00Z", tempWeight: false })),
+  wellness: Array.from({ length: 42 }, (_, i) => ({ id: new Date(Date.UTC(2026, 8, 25 + i)).toISOString().slice(0, 10), ctl: 50 + i * 0.3, atl: 55 + (i % 7), rampRate: 2.1, hrv: i === 41 ? 61 : undefined, restingHR: i === 41 ? 48 : undefined, sleepSecs: i === 41 ? 26100 : undefined, vo2max: i === 41 ? 54.3 : null, spO2: i === 41 ? 96 : null, respiration: i === 41 ? 14.2 : null, steps: i === 41 ? 9123 : null, updated: "2026-11-05T06:00:00Z", tempWeight: false, sportInfo: i === 41 ? [{ type: "Ride", eftp: 207.36, wPrime: 17250.1, pMax: 970.2 }] : [] })),
   intervals: { icu_intervals: [
     { type: "WORK", label: "Rep 1", moving_time: 180, average_watts: 310, weighted_average_watts: 312, max_watts: 380, zone: 5, average_heartrate: 165, max_heartrate: 172, average_cadence: 94 },
     { type: "RECOVERY", moving_time: 180, average_watts: 140, zone: 1, average_heartrate: 140, max_heartrate: 165, average_cadence: 85 },
@@ -299,6 +299,7 @@ out = await call(T, "get_wellness", { oldest: "2026-11-05", newest: "2026-11-05"
 txt = out.content[0].text;
 assert(txt.includes("vo2max 54.3") && txt.includes("spO2 96") && txt.includes("respiration 14.2") && txt.includes("steps 9123"), "get_wellness passes through VO2max, SpO2, respiration, steps");
 assert(!txt.includes("updated") && !txt.includes("tempWeight"), "wellness hides internal fields");
+assert(txt.includes("Ride · eFTP 207 W · W' 17.3 kJ · Pmax 970 W"), "wellness shows eFTP, W' and Pmax from sportInfo");
 out = await call(T, "get_training_overview", { days: 14, today: "2026-11-05" });
 assert(!out.content[0].text.includes("vo2max"), "overview stays compact");
 
