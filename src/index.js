@@ -48,7 +48,7 @@ const DEFAULT_GUIDE = `Typical use: the user sends a photo of a workout (gym whi
 // this is the default used when nothing is stored. Sent as server instructions and inside the
 // get_training_overview description.
 const DEFAULT_COACH = `Reading training data and suggesting workouts:
-1. Start with get_training_overview, passing today as the user's local date (default 14 days). It returns FTP and zones, recent activities, the fitness/fatigue/form trend and the next 7 days of planned workouts. Dig deeper with list_activities (summary = "weekly" for anything longer than ~3 months), get_activity (one session's intervals) and get_wellness (daily load, HRV, sleep). Prefer one well-chosen call over many.
+1. Start with get_training_overview, passing today as the user's local date (default 14 days). It returns FTP and zones, recent activities, the fitness/fatigue/form trend and the next 7 days of planned workouts. Dig deeper with list_activities (summary = "weekly" for anything longer than ~3 months), get_activity (one session: zones, intervals, all fields) and get_wellness (every daily value incl. HRV, sleep, VO2max). For anything else (power curves, second-by-second streams, a single raw record) use query_intervals. Prefer one well-chosen call over many.
 2. How to read the numbers: fitness = CTL (42-day load), fatigue = ATL (7-day load), form = CTL - ATL. Form above +5 is fresh; -10 to -30 is a normal productive training block; below about -30 is heavily loaded. Ramp rate above about 7 per week is aggressive. Intensity factor (IF = NP / FTP) >= 0.85 is a hard day, below 0.75 easy. Decoupling under 5% on a long steady interval means good aerobic durability. Falling HRV, rising resting HR, short sleep or low readiness argue for an easier day.
 3. Common questions: "how were my last 2 weeks" = overview, then summarise volume, load, hard days and the direction of fitness/form; "how has my fitness changed since X" = get_wellness for the range (CTL at start, peak, now) plus weekly list_activities to explain why; "how did yesterday's intervals go" = list_activities to find the id, then get_activity and compare reps (power fade, HR drift); "compare this month to last" = weekly list_activities over both. Quote the actual numbers and keep it to a few bullets unless asked for more.
 4. Suggesting: avoid two hard days in a row, keep about 80% of time easy (Z1-Z2), choose recovery (30-45 min Z1) or endurance (Z2) when form is very low, ramp is high or wellness is poor, and only schedule a quality session (threshold, sweet spot, VO2max) when form is neutral or better and the last hard day was 48h+ ago. Respect workouts already planned; don't put a hard day before a planned key session or race. Give targets as % FTP using the athlete's FTP.
@@ -122,7 +122,7 @@ const buildTools = (guide, coach) => [
   },
   {
     name: "get_activity",
-    description: "One activity in detail: summary, description and notes, and its intervals (work/recovery laps with duration, power, HR, cadence, zone).",
+    description: "One activity in detail: summary, description and notes, time in each power and HR zone, its intervals (work/recovery laps with duration, power, HR, cadence, zone), and every other field Intervals.icu stores for it (device, training effect, calories, temperature, etc.).",
     inputSchema: {
       type: "object",
       properties: { id: { type: "string", description: "Activity id from list_activities, e.g. i12345678" } },
@@ -133,11 +133,22 @@ const buildTools = (guide, coach) => [
   {
     name: "get_wellness",
     description:
-      "Daily wellness and load between two dates (inclusive, up to 1 year): fitness (CTL), fatigue (ATL), form (CTL - ATL), ramp rate, and when recorded: HRV, resting HR, sleep, weight, readiness, soreness, fatigue, stress, mood, motivation.",
+      "Daily wellness and load between two dates (inclusive, up to 1 year): fitness (CTL), fatigue (ATL), form (CTL - ATL), ramp rate, plus every other wellness value recorded that day, e.g. HRV, resting HR, sleep, weight, readiness, VO2max, SpO2, respiration, steps, body fat, blood pressure, stress, soreness, mood, motivation, notes. Values synced from Garmin appear here.",
     inputSchema: {
       type: "object",
       properties: { oldest: DATE_PROP, newest: DATE_PROP },
       required: ["oldest", "newest"],
+    },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "query_intervals",
+    description:
+      "Read-only escape hatch: GET any Intervals.icu API path for the user's own data and return the raw JSON (truncated to about 60,000 characters). Use it for data the other tools don't cover. Paths must start with /athlete/0 or /activity/<id>. Useful examples: /athlete/0/wellness/2026-11-05 (one day, all fields); /athlete/0/activities?oldest=2026-10-01&newest=2026-10-31 (all activity fields); /activity/i12345678 (all fields); /activity/i12345678/streams?types=watts,heartrate,cadence (second-by-second data, large: prefer short activities); /athlete/0/activity-power-curves?oldest=2026-01-01&newest=2026-11-05&type=Ride (best power per activity); /athlete/0/sport-settings; /athlete/0/gear. Prefer the specific tools when they cover the question.",
+    inputSchema: {
+      type: "object",
+      properties: { path: { type: "string", description: "API path with optional query string, e.g. /athlete/0/wellness/2026-11-05" } },
+      required: ["path"],
     },
     annotations: READ_ONLY,
   },
@@ -333,6 +344,39 @@ function weeklySummary(acts) {
     .join("\n");
 }
 
+// Every other non-empty scalar field of a record, as "key value", for "show me everything" questions.
+const NOISE_KEY = /(^id$|_id$|^updated$|^created$|sync|oauth|^file_|_url$|^timezone$|^analyzed$|^temp[A-Z]|^locked$|^deleted$|^source$|^external_id$|^strava_id$)/;
+function otherFields(obj, used) {
+  return Object.entries(obj || {})
+    .filter(([k, v]) => !used.has(k) && !NOISE_KEY.test(k) && v != null && v !== "" && v !== false && (typeof v !== "object"))
+    .map(([k, v]) => `${k} ${typeof v === "number" ? (Number.isInteger(v) ? v : r2(v)) : typeof v === "string" ? v.slice(0, 80) : v}`)
+    .join(" · ");
+}
+
+const WELLNESS_USED = new Set(["id", "ctl", "atl", "rampRate", "hrv", "restingHR", "sleepSecs", "sleepScore", "readiness", "weight", "soreness", "fatigue", "stress", "mood", "motivation", "comments"]);
+
+function wellnessFull(w) {
+  const extra = otherFields(w, WELLNESS_USED);
+  return extra ? `${wellnessLine(w)} · ${extra}` : wellnessLine(w);
+}
+
+function zoneTimes(a) {
+  const out = [];
+  const pz = Array.isArray(a.icu_zone_times) ? a.icu_zone_times : null;
+  if (pz && pz.length) {
+    const txt = pz.map((z, i) => (typeof z === "object" ? [z.id || `Z${i + 1}`, z.secs] : [`Z${i + 1}`, z])).filter(([, secs]) => num(secs)).map(([id, secs]) => `${id} ${hm(secs)}`).join(", ");
+    if (txt) out.push("Time in power zones: " + txt);
+  }
+  const hz = Array.isArray(a.icu_hr_zone_times) ? a.icu_hr_zone_times : null;
+  if (hz && hz.length) {
+    const txt = hz.map((secs, i) => [`Z${i + 1}`, secs]).filter(([, secs]) => num(secs)).map(([id, secs]) => `${id} ${hm(secs)}`).join(", ");
+    if (txt) out.push("Time in HR zones: " + txt);
+  }
+  return out;
+}
+
+const ACTIVITY_USED = new Set(["id", "start_date_local", "start_date", "type", "name", "description", "moving_time", "distance", "total_elevation_gain", "icu_training_load", "icu_intensity", "icu_average_watts", "icu_weighted_avg_watts", "icu_ftp", "average_heartrate", "max_heartrate", "icu_rpe", "rpe", "trainer", "race", "elapsed_time", "icu_eftp", "icu_joules", "power_load", "hr_load", "feel", "compliance", "interval_summary", "icu_zone_times", "icu_hr_zone_times"]);
+
 function wellnessLine(w) {
   const ctl = num(w.ctl), atl = num(w.atl);
   return parts(
@@ -474,6 +518,9 @@ async function callTool(name, args, user) {
     if (extra) lines.push(extra);
     if (a.description) lines.push("Description: " + String(a.description).slice(0, 1000));
     if (Array.isArray(a.interval_summary) && a.interval_summary.length) lines.push("Interval summary: " + a.interval_summary.join("; "));
+    lines.push(...zoneTimes(a));
+    const more = otherFields(a, ACTIVITY_USED);
+    if (more) lines.push("Other fields: " + more);
     const ivs = (iv && iv.icu_intervals) || a.icu_intervals || [];
     if (ivs.length) {
       lines.push(`Intervals (${ivs.length}):`);
@@ -499,13 +546,29 @@ async function callTool(name, args, user) {
     return lines.join("\n");
   }
 
+  if (name === "query_intervals") {
+    let path = String(args.path || "").trim().replace(/^https?:\/\/intervals\.icu\/api\/v1/, "");
+    if (!path.startsWith("/")) path = "/" + path;
+    const SAFE = /^\/(athlete\/0|activity\/[A-Za-z0-9_-]{1,40})(\/[A-Za-z0-9_.-]+)*\/?(\?[A-Za-z0-9_.,:%=&+-]*)?$/;
+    if (!SAFE.test(path) || path.includes("..")) {
+      throw new Error("path must start with /athlete/0 or /activity/<id>, e.g. /athlete/0/wellness/2026-11-05");
+    }
+    const res = await fetch(API_BASE + path, { headers: { Authorization: "Basic " + btoa("API_KEY:" + key), Accept: "application/json" } });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`Intervals.icu ${res.status}: ${text.slice(0, 300)}`);
+    const ct = res.headers.get("content-type") || "";
+    if (!/json|text/.test(ct) && text && !/^[\[{]/.test(text.trim())) throw new Error(`That path returns a file (${ct || "binary"}), not data.`);
+    const MAX = 60000;
+    return text.length > MAX ? text.slice(0, MAX) + `\n…(truncated: ${text.length} characters in total; narrow the date range or ask for fewer stream types)` : text || "(empty response)";
+  }
+
   if (name === "get_wellness") {
     const { oldest, newest } = args;
     checkRange(oldest, newest, 366);
     const out = await intervals(key, `/athlete/0/wellness?oldest=${oldest}&newest=${newest}`);
     const rows = (Array.isArray(out) ? out : []).sort((a, b) => String(a.id).localeCompare(String(b.id)));
     if (!rows.length) return "No wellness data in that range.";
-    return rows.map(wellnessLine).join("\n");
+    return rows.map(wellnessFull).join("\n");
   }
 
   if (name === "get_training_overview") {

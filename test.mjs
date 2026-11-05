@@ -24,11 +24,11 @@ const MOCK = {
   sports: [{ types: ["Ride", "VirtualRide"], ftp: 280, indoor_ftp: 270, lthr: 168, max_hr: 190, power_zones: [55, 75, 90, 105, 120, 150, 999], hr_zones: [137, 150, 160, 168, 175, 190] }],
   activities: [
     { id: "i101", start_date_local: "2026-11-04T18:00:00", type: "VirtualRide", name: "Zwift Z2", moving_time: 3600, distance: 32000, icu_training_load: 48, icu_intensity: 68.2, icu_average_watts: 185, icu_weighted_avg_watts: 192, icu_ftp: 280, average_heartrate: 132, max_heartrate: 150, trainer: true },
-    { id: "i100", start_date_local: "2026-11-02T09:00:00", type: "Ride", name: "4x3 Z5", moving_time: 3300, distance: 30500, total_elevation_gain: 210, icu_training_load: 72, icu_intensity: 88.6, icu_average_watts: 215, icu_weighted_avg_watts: 248, icu_ftp: 280, average_heartrate: 148, max_heartrate: 178, icu_rpe: 7, description: "Legs ok", interval_summary: ["4x 3m 309w"], icu_joules: 710000 },
+    { id: "i100", start_date_local: "2026-11-02T09:00:00", type: "Ride", name: "4x3 Z5", moving_time: 3300, distance: 30500, total_elevation_gain: 210, icu_training_load: 72, icu_intensity: 88.6, icu_average_watts: 215, icu_weighted_avg_watts: 248, icu_ftp: 280, average_heartrate: 148, max_heartrate: 178, icu_rpe: 7, description: "Legs ok", interval_summary: ["4x 3m 309w"], icu_joules: 710000, icu_zone_times: [{ id: "Z1", secs: 900 }, { id: "Z2", secs: 1200 }, { id: "Z5", secs: 720 }], icu_hr_zone_times: [600, 1500, 900, 300], device_name: "Garmin Edge 840", calories: 690, average_temp: 11.5, icu_sync_date: "2026-11-02T10:00:00Z", strava_id: "123", stream_types: ["watts", "heartrate"] },
     { id: "i099", start_date_local: "2026-10-27T07:00:00", type: "Run", name: "Easy run", moving_time: 2400, distance: 7000, icu_training_load: 30, average_heartrate: 140, max_heartrate: 155 },
     { id: "i098", start_date_local: "2026-10-26T07:00:00", type: "WeightTraining", name: "Gym", moving_time: 2700, icu_training_load: 25 },
   ],
-  wellness: Array.from({ length: 42 }, (_, i) => ({ id: new Date(Date.UTC(2026, 8, 25 + i)).toISOString().slice(0, 10), ctl: 50 + i * 0.3, atl: 55 + (i % 7), rampRate: 2.1, hrv: i === 41 ? 61 : undefined, restingHR: i === 41 ? 48 : undefined, sleepSecs: i === 41 ? 26100 : undefined })),
+  wellness: Array.from({ length: 42 }, (_, i) => ({ id: new Date(Date.UTC(2026, 8, 25 + i)).toISOString().slice(0, 10), ctl: 50 + i * 0.3, atl: 55 + (i % 7), rampRate: 2.1, hrv: i === 41 ? 61 : undefined, restingHR: i === 41 ? 48 : undefined, sleepSecs: i === 41 ? 26100 : undefined, vo2max: i === 41 ? 54.3 : null, spO2: i === 41 ? 96 : null, respiration: i === 41 ? 14.2 : null, steps: i === 41 ? 9123 : null, updated: "2026-11-05T06:00:00Z", tempWeight: false })),
   intervals: { icu_intervals: [
     { type: "WORK", label: "Rep 1", moving_time: 180, average_watts: 310, weighted_average_watts: 312, max_watts: 380, zone: 5, average_heartrate: 165, max_heartrate: 172, average_cadence: 94 },
     { type: "RECOVERY", moving_time: 180, average_watts: 140, zone: 1, average_heartrate: 140, max_heartrate: 165, average_cadence: 85 },
@@ -50,6 +50,9 @@ globalThis.fetch = async (url, init = {}) => {
     if (method === "DELETE") { delete MOCK.events[evm[1]]; return new Response("", { status: 200 }); }
     if (method === "PUT") { Object.assign(ev, JSON.parse(init.body)); return Response.json(ev); }
   }
+  if (/\/athlete\/0\/wellness\/2026-11-05$/.test(url)) return Response.json(MOCK.wellness[41]);
+  if (/\/activity\/i100\/streams/.test(url)) return Response.json([{ type: "watts", data: Array.from({ length: 20000 }, (_, i) => 200 + (i % 50)) }]);
+  if (/\/activity\/i100\/file$/.test(url)) return new Response(new Uint8Array([14, 16, 0, 0]), { headers: { "content-type": "application/octet-stream" } });
   if (url.endsWith("/athlete/0/sport-settings")) return Response.json(MOCK.sports);
   if (url.includes("/athlete/0/activities?")) return Response.json(MOCK.activities);
   if (url.includes("/athlete/0/wellness?")) return Response.json(MOCK.wellness);
@@ -124,7 +127,7 @@ html = await join("ride2026", "tomaskey1");
 const tTomas2 = tokenFrom(html);
 assert(tTomas2 && tTomas2 !== tTomas, "rejoin issues new URL");
 assert((await rpc(tTomas, { jsonrpc: "2.0", id: 1, method: "tools/list" })).status === 404, "old URL revoked after rejoin");
-assert((await rpc(tTomas2, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.length === 9, "new URL works");
+assert((await rpc(tTomas2, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.length === 10, "new URL works");
 
 // --- admin ---
 const ap = await (await req("/admin")).text();
@@ -185,7 +188,7 @@ html = await req(P + "/join", { method: "POST", body: new URLSearchParams({ invi
 const prefTok = tokenFrom(html);
 assert(prefTok && html.includes(`https://w.dev${P}/mcp/${prefTok}`), "prefix: join hands out a /intervals-mcp/mcp/ URL");
 r = await req(P + "/mcp/" + prefTok, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
-assert(r.status === 200 && (await r.json()).result.tools.length === 9, "prefix: connector URL works");
+assert(r.status === 200 && (await r.json()).result.tools.length === 10, "prefix: connector URL works");
 assert((await rpc(prefTok, { jsonrpc: "2.0", id: 1, method: "tools/list" })).status === 200, "same token also works without prefix");
 
 const apP = await (await req(P + "/admin")).text();
@@ -256,7 +259,7 @@ assert(apC.includes('data-key="coach"') && apC.includes("suggesting workouts"), 
 // --- editing and deleting planned workouts ---
 r = await rpc(T, { jsonrpc: "2.0", id: 1, method: "tools/list" });
 const tl2 = Object.fromEntries(r.body.result.tools.map((t) => [t.name, t]));
-assert(tl2.update_workout && tl2.delete_workout && r.body.result.tools.length === 9, "update_workout + delete_workout listed (9 tools)");
+assert(tl2.update_workout && tl2.delete_workout && r.body.result.tools.length === 10, "update_workout + delete_workout listed (10 tools)");
 assert(tl2.update_workout.annotations.destructiveHint && !tl2.update_workout.annotations.readOnlyHint && tl2.delete_workout.description.includes("wait for their yes"), "write tools are destructive and require a yes");
 out = await call(T, "list_events", { oldest: "2026-11-01", newest: "2026-11-30" });
 assert(out.content[0].text.includes("id"), "list_events lines include the event id");
@@ -290,5 +293,35 @@ assert(out.isError && out.content[0].text.includes("No event with id 999"), "unk
 const before = calls.length;
 out = await call(T, "delete_workout", { id: "555" });
 assert(!out.isError && out.content[0].text.startsWith("Deleted:") && !MOCK.events[555] && calls.slice(before).some((c) => c.init.method === "DELETE"), "delete removes the workout");
+
+// --- all fields + raw queries ---
+out = await call(T, "get_wellness", { oldest: "2026-11-05", newest: "2026-11-05" });
+txt = out.content[0].text;
+assert(txt.includes("vo2max 54.3") && txt.includes("spO2 96") && txt.includes("respiration 14.2") && txt.includes("steps 9123"), "get_wellness passes through VO2max, SpO2, respiration, steps");
+assert(!txt.includes("updated") && !txt.includes("tempWeight"), "wellness hides internal fields");
+out = await call(T, "get_training_overview", { days: 14, today: "2026-11-05" });
+assert(!out.content[0].text.includes("vo2max"), "overview stays compact");
+
+out = await call(T, "get_activity", { id: "i100" });
+txt = out.content[0].text;
+assert(txt.includes("Time in power zones: Z1 15m, Z2 20m, Z5 12m") && txt.includes("Time in HR zones: Z1 10m, Z2 25m, Z3 15m, Z4 5m"), "get_activity shows time in zones");
+assert(txt.includes("device_name Garmin Edge 840") && txt.includes("calories 690") && txt.includes("average_temp 11.5"), "get_activity shows other fields");
+assert(!txt.includes("icu_sync_date") && !txt.includes("strava_id") && !txt.includes("stream_types"), "get_activity hides noise fields");
+
+out = await call(T, "query_intervals", { path: "/athlete/0/wellness/2026-11-05" });
+assert(!out.isError && JSON.parse(out.content[0].text).vo2max === 54.3, "query_intervals returns raw JSON");
+out = await call(T, "query_intervals", { path: "https://intervals.icu/api/v1/athlete/0/wellness/2026-11-05" });
+assert(!out.isError, "query_intervals accepts a full API URL");
+out = await call(T, "query_intervals", { path: "/activity/i100/streams?types=watts" });
+txt = out.content[0].text;
+assert(txt.length < 61000 && txt.includes("truncated"), "large responses are truncated");
+for (const bad of ["/athlete/12345/wellness", "/athlete/0/../athlete/9", "/oauth/token", "/athlete/0/wellness?x=<script>", "athlete/0 ; rm"]) {
+  out = await call(T, "query_intervals", { path: bad });
+  assert(out.isError, "query_intervals rejects " + bad);
+}
+out = await call(T, "query_intervals", { path: "/activity/i100/file" });
+assert(out.isError && out.content[0].text.includes("returns a file"), "binary downloads refused");
+const qi = (await rpc(T, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.find((t) => t.name === "query_intervals");
+assert(qi.annotations.readOnlyHint, "query_intervals is read-only");
 
 console.log(`\nall ${n} tests passed`);

@@ -23,8 +23,9 @@ Your original single-user URL (`PATH_TOKEN` + `INTERVALS_API_KEY`) keeps working
 | `get_training_overview` | One call for suggestions: FTP and zones, the last N days of activities (default 14), the 6-week fitness/fatigue/form trend, and the next 7 days of plans. |
 | `get_athlete` | Profile and per-sport settings: FTP, indoor FTP, LTHR, max HR, power and HR zones. |
 | `list_activities` | Activity history. `list` gives one line per activity (up to 120 days). `weekly` gives one line per week (up to about 3 years). Optional `type` filter. |
-| `get_activity` | One activity in detail: description, interval summary, and every interval with power, HR, cadence, zone and decoupling. |
-| `get_wellness` | Daily fitness (CTL), fatigue (ATL), form, ramp rate, plus HRV, resting HR, sleep, weight and readiness when recorded (up to 1 year). |
+| `get_activity` | One activity in detail: description, interval summary, time in power and HR zones, every interval (power, HR, cadence, zone, decoupling), and every other stored field (device, calories, temperature, …). |
+| `get_wellness` | Daily fitness (CTL), fatigue (ATL), form and ramp rate, plus **every** wellness value recorded that day: HRV, resting HR, sleep, weight, readiness, VO2max, SpO2, respiration, steps, body fat, blood pressure, feel scores, notes. Up to 1 year. |
+| `query_intervals` | Read-only escape hatch. Gets any Intervals.icu API path under `/athlete/0` or `/activity/<id>` and returns raw JSON, truncated at about 60k characters. Covers power curves, second-by-second streams, and single raw records. |
 | `list_events` | Planned events in a date range. Each line ends with the event id used by `update_workout` and `delete_workout`. |
 
 All read tools are marked read-only, so ChatGPT doesn't ask for approval to read. Only the three write tools change anything. Their descriptions tell the AI to show what will change and wait for a yes. `update_workout` and `delete_workout` only touch **planned workouts**, never notes, races or completed activities.
@@ -130,4 +131,4 @@ To stop new sign-ups, change or delete the `INVITE_CODE` secret.
 - **Gemini:** consumer accounts can't add custom connectors like this one.
 - **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
 - **Trust:** friends' API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can revoke their key in Intervals.icu at any time.
-- **Tests:** run `node test.mjs` (90 cases, with a mocked KV and Intervals.icu API).
+- **Tests:** run `node test.mjs` (106 cases, with a mocked KV and Intervals.icu API).
