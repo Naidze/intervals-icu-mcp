@@ -15,6 +15,20 @@ const env = { USERS, INVITE_CODE: "ride2026", ADMIN_TOKEN: "admintok", PATH_TOKE
 // --- mock Intervals.icu: keys -> athletes ---
 const athletes = { ownerkey: { id: "i1", name: "Naidze" }, tomaskey1: { id: "i2", name: "Tomas" }, rutakey12: { id: "i3", name: "Rūta" } };
 const calls = [];
+const MOCK = {
+  sports: [{ types: ["Ride", "VirtualRide"], ftp: 280, indoor_ftp: 270, lthr: 168, max_hr: 190, power_zones: [55, 75, 90, 105, 120, 150, 999], hr_zones: [137, 150, 160, 168, 175, 190] }],
+  activities: [
+    { id: "i101", start_date_local: "2026-11-04T18:00:00", type: "VirtualRide", name: "Zwift Z2", moving_time: 3600, distance: 32000, icu_training_load: 48, icu_intensity: 68.2, icu_average_watts: 185, icu_weighted_avg_watts: 192, icu_ftp: 280, average_heartrate: 132, max_heartrate: 150, trainer: true },
+    { id: "i100", start_date_local: "2026-11-02T09:00:00", type: "Ride", name: "4x3 Z5", moving_time: 3300, distance: 30500, total_elevation_gain: 210, icu_training_load: 72, icu_intensity: 88.6, icu_average_watts: 215, icu_weighted_avg_watts: 248, icu_ftp: 280, average_heartrate: 148, max_heartrate: 178, icu_rpe: 7, description: "Legs ok", interval_summary: ["4x 3m 309w"], icu_joules: 710000 },
+    { id: "i099", start_date_local: "2026-10-27T07:00:00", type: "Run", name: "Easy run", moving_time: 2400, distance: 7000, icu_training_load: 30, average_heartrate: 140, max_heartrate: 155 },
+    { id: "i098", start_date_local: "2026-10-26T07:00:00", type: "WeightTraining", name: "Gym", moving_time: 2700, icu_training_load: 25 },
+  ],
+  wellness: Array.from({ length: 42 }, (_, i) => ({ id: new Date(Date.UTC(2026, 8, 25 + i)).toISOString().slice(0, 10), ctl: 50 + i * 0.3, atl: 55 + (i % 7), rampRate: 2.1, hrv: i === 41 ? 61 : undefined, restingHR: i === 41 ? 48 : undefined, sleepSecs: i === 41 ? 26100 : undefined })),
+  intervals: { icu_intervals: [
+    { type: "WORK", label: "Rep 1", moving_time: 180, average_watts: 310, weighted_average_watts: 312, max_watts: 380, zone: 5, average_heartrate: 165, max_heartrate: 172, average_cadence: 94 },
+    { type: "RECOVERY", moving_time: 180, average_watts: 140, zone: 1, average_heartrate: 140, max_heartrate: 165, average_cadence: 85 },
+  ] },
+};
 globalThis.fetch = async (url, init = {}) => {
   const key = atob(init.headers.Authorization.slice(6)).split(":")[1];
   calls.push({ url, key, init });
@@ -22,6 +36,12 @@ globalThis.fetch = async (url, init = {}) => {
   if (!a) return new Response('{"error":"unauthorized"}', { status: 401 });
   if (url.endsWith("/athlete/0")) return Response.json(a);
   if (url.includes("/events/bulk")) { const ev = JSON.parse(init.body)[0]; return Response.json([{ id: 100, ...ev, moving_time: 3240 }]); }
+  if (url.endsWith("/athlete/0/sport-settings")) return Response.json(MOCK.sports);
+  if (url.includes("/athlete/0/activities?")) return Response.json(MOCK.activities);
+  if (url.includes("/athlete/0/wellness?")) return Response.json(MOCK.wellness);
+  if (/\/activity\/i100\/intervals$/.test(url)) return Response.json(MOCK.intervals);
+  if (/\/activity\/i100$/.test(url)) return Response.json(MOCK.activities[1]);
+  if (/\/activity\//.test(url)) return new Response('{"error":"not found"}', { status: 404 });
   if (url.includes("/events?")) return Response.json([{ start_date_local: "2026-10-15T00:00:00", category: "WORKOUT", type: "Ride", name: `${a.name}'s ride`, moving_time: 3240 }]);
   return new Response("?", { status: 404 });
 };
@@ -90,7 +110,7 @@ html = await join("ride2026", "tomaskey1");
 const tTomas2 = tokenFrom(html);
 assert(tTomas2 && tTomas2 !== tTomas, "rejoin issues new URL");
 assert((await rpc(tTomas, { jsonrpc: "2.0", id: 1, method: "tools/list" })).status === 404, "old URL revoked after rejoin");
-assert((await rpc(tTomas2, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.length === 2, "new URL works");
+assert((await rpc(tTomas2, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.length === 7, "new URL works");
 
 // --- admin ---
 const ap = await (await req("/admin")).text();
@@ -107,7 +127,7 @@ assert(users.length === 1, "one user left");
 // --- editable texts (KV config) ---
 const put = (k, body, tok = "admintok") => req("/admin/config/" + k, { method: "PUT", headers: { authorization: "Bearer " + tok, "content-type": "text/plain" }, body });
 let cfg = await (await admin("/admin/config")).json();
-assert(!cfg.guide.custom && cfg.guide.value.includes("lengvai") && !cfg.help.custom && cfg.help.value.includes("ChatGPT"), "config defaults served (help mentions ChatGPT)");
+assert(!cfg.guide.custom && cfg.guide.value.includes("lengvai") && !cfg.coach.custom && cfg.coach.value.includes("get_training_overview") && !cfg.help.custom && cfg.help.value.includes("ChatGPT"), "config defaults served (guide, coach, help)");
 assert((await req("/admin/config")).status === 404, "config needs admin token");
 assert((await put("guide", "x", "wrong")).status === 404, "config PUT rejects bad token");
 assert((await put("guide", "   ")).status === 400, "empty text rejected");
@@ -151,7 +171,7 @@ html = await req(P + "/join", { method: "POST", body: new URLSearchParams({ invi
 const prefTok = tokenFrom(html);
 assert(prefTok && html.includes(`https://w.dev${P}/mcp/${prefTok}`), "prefix: join hands out a /intervals-mcp/mcp/ URL");
 r = await req(P + "/mcp/" + prefTok, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
-assert(r.status === 200 && (await r.json()).result.tools.length === 2, "prefix: connector URL works");
+assert(r.status === 200 && (await r.json()).result.tools.length === 7, "prefix: connector URL works");
 assert((await rpc(prefTok, { jsonrpc: "2.0", id: 1, method: "tools/list" })).status === 200, "same token also works without prefix");
 
 const apP = await (await req(P + "/admin")).text();
@@ -159,5 +179,64 @@ assert(apP.includes('var B="/intervals-mcp"') && apP.includes(`href="${P}/join"`
 assert((await req("/admin").then((x) => x.text())).includes('var B=""'), "root: admin page calls /admin/*");
 r = await req(P + "/admin/users", { headers: { authorization: "Bearer admintok" } });
 assert(r.status === 200 && Array.isArray(await r.json()), "prefix: admin API works");
+
+// --- reading training data ---
+const call = (tok, name, args) => rpc(tok, { jsonrpc: "2.0", id: 50, method: "tools/call", params: { name, arguments: args } }).then((x) => x.body.result);
+const T = tokenFrom(await join("ride2026", "tomaskey1"));
+r = await rpc(T, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+const tools = Object.fromEntries(r.body.result.tools.map((t) => [t.name, t]));
+assert(["get_training_overview", "get_athlete", "list_activities", "get_activity", "get_wellness", "list_events", "create_workout"].every((n) => tools[n]), "all 7 tools listed");
+assert(Object.values(tools).filter((t) => t.name !== "create_workout").every((t) => t.annotations?.readOnlyHint), "every read tool is marked read-only");
+assert(tools.get_training_overview.description.includes("form = CTL - ATL"), "overview description carries coaching rules");
+r = await rpc(T, { jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+assert(r.body.result.instructions.includes("lengvai") && r.body.result.instructions.includes("get_training_overview"), "instructions = photo guide + coaching");
+
+let out = await call(T, "get_athlete", {});
+assert(out.content[0].text.includes("FTP 280 W") && out.content[0].text.includes("indoor FTP 270 W") && out.content[0].text.includes("Z1 0-55%"), "get_athlete: FTP + zones");
+
+out = await call(T, "list_activities", { oldest: "2026-10-20", newest: "2026-11-05" });
+let txt = out.content[0].text;
+assert(txt.split("\n").length === 4 && txt.indexOf("2026-10-26") < txt.indexOf("2026-11-04"), "list_activities: one line each, oldest first");
+assert(txt.includes("IF 0.89") && txt.includes("NP 248 W") && txt.includes("id i100") && txt.includes("HR 148/178") && txt.includes("RPE 7"), "list_activities: IF from %, NP, HR, RPE, id");
+out = await call(T, "list_activities", { oldest: "2026-10-20", newest: "2026-11-05", type: "Ride" });
+assert(out.content[0].text.split("\n").length === 2 && !out.content[0].text.includes("Run"), "type=Ride includes virtual rides only");
+out = await call(T, "list_activities", { oldest: "2026-10-20", newest: "2026-11-05", summary: "weekly" });
+txt = out.content[0].text;
+assert(txt.includes("week of 2026-10-26") && txt.includes("week of 2026-11-02") && txt.includes("2 sessions") && txt.includes("load 120"), "weekly summary groups Mon-Sun");
+out = await call(T, "list_activities", { oldest: "2026-01-01", newest: "2026-11-05" });
+assert(out.isError && out.content[0].text.includes("max 120"), "list range capped; weekly allows more");
+out = await call(T, "list_activities", { oldest: "2024-01-01", newest: "2026-11-05", summary: "weekly" });
+assert(!out.isError, "weekly accepts ~3 years");
+
+out = await call(T, "get_activity", { id: "i100" });
+txt = out.content[0].text;
+assert(txt.includes("Intervals (2):") && txt.includes("WORK · Rep 1 · 3m · avg 310 W") && txt.includes("Description: Legs ok") && txt.includes("kJ 710"), "get_activity: summary + intervals");
+out = await call(T, "get_activity", { id: "../athlete/0" });
+assert(out.isError, "get_activity rejects path tricks");
+
+out = await call(T, "get_wellness", { oldest: "2026-09-25", newest: "2026-11-05" });
+txt = out.content[0].text.split("\n");
+assert(txt.length === 42 && txt[41].includes("form") && txt[41].includes("HRV 61") && txt[41].includes("sleep 7.3h"), "get_wellness: daily lines with form, HRV, sleep");
+
+out = await call(T, "get_training_overview", { days: 14, today: "2026-11-05" });
+txt = out.content[0].text;
+assert(txt.includes("Today: 2026-11-05") && txt.includes("FTP 280 W") && txt.includes("LAST 14 DAYS") && txt.includes("FITNESS / FATIGUE / FORM") && txt.includes("PLANNED, NEXT 7 DAYS"), "overview has all sections");
+assert(txt.includes("1 with IF >= 0.85"), "overview counts hard sessions");
+const actCall = calls.filter((c) => c.url.includes("/activities?")).at(-1).url;
+assert(actCall.includes("oldest=2026-10-23&newest=2026-11-05"), "overview: 14 days back from today");
+const evCall = calls.filter((c) => c.url.includes("/events?")).at(-1).url;
+assert(evCall.includes("oldest=2026-11-06&newest=2026-11-12"), "overview: planned = next 7 days");
+const wl = txt.slice(txt.indexOf("FITNESS"), txt.indexOf("PLANNED")).trim().split("\n").length - 1;
+assert(wl >= 11 && wl <= 13, "overview: ~5 weekly points + last 7 days of wellness");
+
+// coach text editable
+await put("coach", "CUSTOM COACH RULES");
+r = await rpc(T, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+assert(r.body.result.tools.find((t) => t.name === "get_training_overview").description.includes("CUSTOM COACH RULES"), "coach text from KV in overview description");
+r = await rpc(T, { jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+assert(r.body.result.instructions.includes("CUSTOM COACH RULES") && r.body.result.instructions.includes("lengvai"), "instructions combine guide + KV coach");
+await admin("/admin/config/coach", "DELETE");
+const apC = await (await req("/admin")).text();
+assert(apC.includes('data-key="coach"') && apC.includes("suggesting workouts"), "admin page has coaching editor");
 
 console.log(`\nall ${n} tests passed`);

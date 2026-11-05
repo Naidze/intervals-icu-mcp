@@ -41,6 +41,7 @@ Set this up on chatgpt.com in a web browser. After that, it works from the ChatG
 
 Send a photo of the board and say something like *"add this for tomorrow"*. You'll be shown the workout that was read. Check it, then reply **yes**.
 
+- You can also ask for advice, e.g. *"look at my last 2 weeks and suggest tomorrow's ride"* or *"how has my fitness changed since summer?"*. It reads your Intervals.icu history, fitness, fatigue and form, and only saves a workout after you say yes.
 - A new photo for the same date **replaces** that day's workout instead of adding a second one.
 - **Strength workouts** go onto your Intervals calendar, but Garmin receives them only as timed steps, without exercise names.
 - **Wahoo** doesn't support ramps, so warm-ups show as a fixed power target.

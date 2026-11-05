@@ -7,11 +7,31 @@ Every friend gets their own personal connector URL, tied to their own Intervals.
 | Path | What it is |
 | --- | --- |
 | `/join` | Sign-up page. Enter the invite code and your Intervals.icu API key, and you get a personal URL. The page has an **Instructions** button. |
-| `/mcp/<token>` | Personal connector. Tools: `create_workout`, `list_events` (read-only). |
+| `/mcp/<token>` | Personal connector. See **Tools** below. |
 | `/admin` | Admin page (needs `ADMIN_TOKEN`). Shows members with Remove buttons, and edits the AI instructions and the friend instructions. |
 | `/admin/users`, `/admin/config` | JSON endpoints behind the admin page (Bearer `ADMIN_TOKEN`). |
 
 Your original single-user URL (`PATH_TOKEN` + `INTERVALS_API_KEY`) keeps working. URL tokens are stored only as SHA-256 hashes. If someone joins again, their old URL stops working.
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| `create_workout` | Adds or replaces a planned workout. This is the only tool that writes. |
+| `get_training_overview` | One call for suggestions: FTP and zones, the last N days of activities (default 14), the 6-week fitness/fatigue/form trend, and the next 7 days of plans. |
+| `get_athlete` | Profile and per-sport settings: FTP, indoor FTP, LTHR, max HR, power and HR zones. |
+| `list_activities` | Activity history. `list` gives one line per activity (up to 120 days). `weekly` gives one line per week (up to about 3 years). Optional `type` filter. |
+| `get_activity` | One activity in detail: description, interval summary, and every interval with power, HR, cadence, zone and decoupling. |
+| `get_wellness` | Daily fitness (CTL), fatigue (ATL), form, ramp rate, plus HRV, resting HR, sleep, weight and readiness when recorded (up to 1 year). |
+| `list_events` | Planned events in a date range. |
+
+All read tools are marked read-only, so ChatGPT doesn't ask for approval to read. Output is compact text with one line per item, so long histories fit in the chat.
+
+The AI gets two editable instruction texts on `/admin`:
+- **Reading photos** (`config:guide`): the shorthand and zone mapping for whiteboards.
+- **Suggesting workouts** (`config:coach`): how to read fitness, fatigue and form, keep hard days apart, and only save a workout after the user says yes.
+
+Both are sent as the connector's instructions. The coaching text is also included in `get_training_overview`'s description, for apps that ignore server instructions.
 
 ## Custom domain: naidzinavicius.dev/intervals-mcp
 
@@ -79,10 +99,11 @@ Send them the join link and the invite code. Everything else is in the **Instruc
 Open `https://intervals-mcp.<you>.workers.dev/admin` on any device and paste your `ADMIN_TOKEN`. The token is kept only in that tab.
 
 - **Members:** everyone who has joined. Tap **Remove** twice to revoke someone's URL immediately.
-- **AI instructions:** the rules Claude or ChatGPT follow when reading a photo. This covers zones → % FTP, Lithuanian shorthand, strength sessions, and confirming before saving. It's sent with every connection.
+- **AI instructions: reading photos:** the rules Claude or ChatGPT follow when reading a whiteboard. This covers zones → % FTP, Lithuanian shorthand, strength sessions, and confirming before saving.
+- **AI instructions: suggesting workouts:** how the AI reads your training data and suggests sessions.
 - **Friend instructions:** the HTML shown in the join page's Instructions dialog.
 
-Both texts are stored in KV, as `config:guide` and `config:help`. Changes apply immediately, with no redeploy. **Reset to default** goes back to the text built into `src/index.js` (`DEFAULT_GUIDE` and `DEFAULT_HELP`).
+All three texts are stored in KV, as `config:guide`, `config:coach` and `config:help`. Changes apply immediately, with no redeploy. **Reset to default** goes back to the text built into `src/index.js` (`DEFAULT_GUIDE`, `DEFAULT_COACH` and `DEFAULT_HELP`).
 
 If you edit the friend instructions, `FRIENDS.md` no longer matches. The page is the source of truth.
 
@@ -105,4 +126,4 @@ To stop new sign-ups, change or delete the `INVITE_CODE` secret.
 - **Gemini:** consumer accounts can't add custom connectors like this one.
 - **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
 - **Trust:** friends' API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can revoke their key in Intervals.icu at any time.
-- **Tests:** run `node test.mjs` (54 cases, with a mocked KV and Intervals.icu API).
+- **Tests:** run `node test.mjs` (76 cases, with a mocked KV and Intervals.icu API).

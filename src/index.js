@@ -5,14 +5,14 @@
 // Works with any MCP client that takes a remote URL: Claude (custom connector), ChatGPT (developer mode app).
 //
 // Bindings:
-//   USERS (KV namespace)  - user records (keyed by sha256(token)) + editable texts (config:guide, config:help)
+//   USERS (KV namespace)  - user records (keyed by sha256(token)) + editable texts (config:guide, config:coach, config:help)
 // Secrets:
 //   INVITE_CODE  - shared code friends enter on /join (change it to stop new sign-ups)
 //   ADMIN_TOKEN  - for /admin (members, editable texts)
 // Optional legacy single-user secrets (your original setup keeps working):
 //   PATH_TOKEN, INTERVALS_API_KEY
 
-const SERVER_INFO = { name: "intervals-icu", version: "2.1.0" };
+const SERVER_INFO = { name: "intervals-icu", version: "2.2.0" };
 const APP_NAME = "Intervals.icu for Claude & ChatGPT";
 
 // Optional path prefix, for serving under e.g. https://naidzinavicius.dev/intervals-mcp via a Worker route.
@@ -44,7 +44,21 @@ const DEFAULT_GUIDE = `Typical use: the user sends a photo of a workout (gym whi
 4. BEFORE calling create_workout, show the user the workout text, total duration and date (default: today in the user's time zone) and wait for their yes.
 5. After saving, call list_events for that date to confirm, then reply in one line with the date, name and duration.`;
 
-const buildTools = (guide) => [
+// AI instructions for reading training data and suggesting workouts. Editable in /admin (KV config:coach);
+// this is the default used when nothing is stored. Sent as server instructions and inside the
+// get_training_overview description.
+const DEFAULT_COACH = `Suggesting workouts from training data:
+1. Start with get_training_overview (default 14 days). It returns FTP and zones, recent activities, the fitness/fatigue/form trend and the next 7 days of planned workouts. Use list_activities (summary = "weekly" for long ranges), get_activity and get_wellness to dig deeper or look further back.
+2. Read the numbers before suggesting: fitness = CTL (42-day load), fatigue = ATL (7-day load), form = CTL - ATL. Form below about -20 means heavily loaded; between -10 and -30 is a normal training block; above +5 is fresh. Ramp rate above about 7 per week is aggressive. Count hard days (intensity factor >= 0.85 or time in Z5+) in the last 7 days, and note HRV, resting HR, sleep and readiness trends when present.
+3. Plan the next session(s) to fit: avoid two hard days in a row, keep about 80% of time easy (Z1-Z2), prefer recovery or endurance when form is very low or wellness is poor, and respect workouts already on the calendar. Give target zones as % FTP using the athlete's FTP from the overview.
+4. Explain the suggestion briefly with the numbers it is based on (e.g. "form -24, 3 hard days this week, so an easy 60 min Z2").
+5. Only save a suggestion with create_workout after the user says yes, using the same workout text format.
+Be clear that this is training guidance, not medical advice; if the user mentions pain, illness or injury, suggest rest and a professional.`;
+
+const DATE_PROP = { type: "string", description: "YYYY-MM-DD" };
+const READ_ONLY = { readOnlyHint: true };
+
+const buildTools = (guide, coach) => [
   {
     name: "create_workout",
     description:
@@ -71,27 +85,82 @@ const buildTools = (guide) => [
     },
   },
   {
-    name: "list_events",
-    description: "List planned events on the user's Intervals.icu calendar between two dates (inclusive). Use to verify a workout landed.",
+    name: "get_training_overview",
+    description:
+      "One-call snapshot for suggesting workouts: athlete FTP/zones, activities in the last N days, the fitness (CTL) / fatigue (ATL) / form trend over the last 6 weeks, and planned workouts for the next 7 days.\n\n" +
+      coach,
     inputSchema: {
       type: "object",
       properties: {
-        oldest: { type: "string", description: "YYYY-MM-DD" },
-        newest: { type: "string", description: "YYYY-MM-DD" },
+        days: { type: "integer", description: "How many days of activities to include (1-90). Default 14.", default: 14 },
+        today: { type: "string", description: "Today's date in the user's time zone, YYYY-MM-DD. Defaults to the server's UTC date." },
+      },
+    },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "get_athlete",
+    description: "The athlete's profile and per-sport settings: FTP (indoor and outdoor), LTHR, max HR, power and HR zones, threshold pace.",
+    inputSchema: { type: "object", properties: {} },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "list_activities",
+    description:
+      "Completed activities between two dates (inclusive). summary = \"list\" gives one line per activity (date, type, name, time, distance, load, intensity, power, HR, RPE); use it for up to ~3 months. summary = \"weekly\" gives one line per week (sessions, hours, distance, load, hours by sport); use it for longer history, up to 3 years. Each list line ends with the activity id for get_activity.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        oldest: DATE_PROP,
+        newest: DATE_PROP,
+        summary: { type: "string", enum: ["list", "weekly"], default: "list" },
+        type: { type: "string", description: "Optional filter, e.g. Ride, VirtualRide, Run, WeightTraining. Rides include virtual rides." },
       },
       required: ["oldest", "newest"],
     },
-    annotations: { readOnlyHint: true },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "get_activity",
+    description: "One activity in detail: summary, description and notes, and its intervals (work/recovery laps with duration, power, HR, cadence, zone).",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string", description: "Activity id from list_activities, e.g. i12345678" } },
+      required: ["id"],
+    },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "get_wellness",
+    description:
+      "Daily wellness and load between two dates (inclusive, up to 1 year): fitness (CTL), fatigue (ATL), form (CTL - ATL), ramp rate, and when recorded: HRV, resting HR, sleep, weight, readiness, soreness, fatigue, stress, mood, motivation.",
+    inputSchema: {
+      type: "object",
+      properties: { oldest: DATE_PROP, newest: DATE_PROP },
+      required: ["oldest", "newest"],
+    },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "list_events",
+    description: "Planned events on the user's Intervals.icu calendar between two dates (inclusive): workouts, notes, races. Use to verify a workout landed or to see what is already planned.",
+    inputSchema: {
+      type: "object",
+      properties: { oldest: DATE_PROP, newest: DATE_PROP },
+      required: ["oldest", "newest"],
+    },
+    annotations: READ_ONLY,
   },
 ];
 
 // ---------- editable texts (KV with code defaults) ----------
 
-const CONFIG_KEYS = { guide: "config:guide", help: "config:help" };
+const CONFIG_KEYS = { guide: "config:guide", coach: "config:coach", help: "config:help" };
+const configDefault = (name) => (name === "guide" ? DEFAULT_GUIDE : name === "coach" ? DEFAULT_COACH : DEFAULT_HELP);
 const CONFIG_MAX = 20000;
 
 async function getConfig(env, name) {
-  const fallback = name === "guide" ? DEFAULT_GUIDE : DEFAULT_HELP;
+  const fallback = configDefault(name);
   if (!env.USERS) return fallback;
   try {
     const v = await env.USERS.get(CONFIG_KEYS[name]);
@@ -152,9 +221,165 @@ async function resolveUser(token, env) {
 
 // ---------- MCP ----------
 
+// ---------- reading training data ----------
+
+const DAY_MS = 864e5;
+const isoDay = (d) => new Date(d).toISOString().slice(0, 10);
+const addDays = (day, n) => isoDay(Date.parse(day + "T00:00:00Z") + n * DAY_MS);
+const daysBetween = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / DAY_MS);
+
+function checkRange(oldest, newest, maxDays) {
+  if (!DATE_RE.test(oldest || "") || !DATE_RE.test(newest || "")) throw new Error("dates must be YYYY-MM-DD");
+  const span = daysBetween(oldest, newest);
+  if (span < 0) throw new Error("oldest must be on or before newest");
+  if (span > maxDays) throw new Error(`range too long (max ${maxDays} days)`);
+}
+
+const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
+const r0 = (v) => (num(v) == null ? null : Math.round(v));
+const r1 = (v) => (num(v) == null ? null : Math.round(v * 10) / 10);
+const r2 = (v) => (num(v) == null ? null : Math.round(v * 100) / 100);
+const hm = (secs) => {
+  if (num(secs) == null) return null;
+  const m = Math.round(secs / 60);
+  return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : `${m}m`;
+};
+// Join "label value" parts, skipping missing values.
+const parts = (...items) => items.filter(([, v]) => v != null && v !== "").map(([k, v]) => (k ? `${k} ${v}` : v)).join(" · ");
+const isRide = (t) => /Ride$/.test(t || "");
+const typeMatches = (want, t) => !want || t === want || (want === "Ride" && isRide(t));
+
+// Intensity factor: Intervals.icu reports icu_intensity as a percentage (e.g. 85.3); show it as IF 0.85.
+const ifOf = (a) => (num(a.icu_intensity) == null ? null : r2(a.icu_intensity > 3 ? a.icu_intensity / 100 : a.icu_intensity));
+
+function activityLine(a) {
+  const km = num(a.distance) ? r1(a.distance / 1000) : null;
+  return parts(
+    ["", (a.start_date_local || "").slice(0, 10)],
+    ["", a.type],
+    ["", a.name ? `"${a.name}"` : null],
+    ["", hm(a.moving_time)],
+    ["", km ? `${km} km` : null],
+    ["", r0(a.total_elevation_gain) ? `${r0(a.total_elevation_gain)} m up` : null],
+    ["load", r0(a.icu_training_load)],
+    ["IF", ifOf(a)],
+    ["avg", r0(a.icu_average_watts) ? `${r0(a.icu_average_watts)} W` : null],
+    ["NP", r0(a.icu_weighted_avg_watts) ? `${r0(a.icu_weighted_avg_watts)} W` : null],
+    ["FTP", r0(a.icu_ftp)],
+    ["HR", r0(a.average_heartrate) ? `${r0(a.average_heartrate)}/${r0(a.max_heartrate) ?? "?"}` : null],
+    ["RPE", a.icu_rpe ?? a.rpe ?? null],
+    ["", a.trainer ? "indoor" : null],
+    ["", a.race ? "race" : null],
+    ["id", a.id]
+  );
+}
+
+function weeklySummary(acts) {
+  const weeks = new Map();
+  for (const a of acts) {
+    const day = (a.start_date_local || "").slice(0, 10);
+    if (!DATE_RE.test(day)) continue;
+    const dow = (new Date(day + "T00:00:00Z").getUTCDay() + 6) % 7; // Monday = 0
+    const monday = addDays(day, -dow);
+    const w = weeks.get(monday) || { n: 0, secs: 0, m: 0, load: 0, byType: {} };
+    w.n++;
+    w.secs += num(a.moving_time) || 0;
+    w.m += num(a.distance) || 0;
+    w.load += num(a.icu_training_load) || 0;
+    const t = a.type || "Other";
+    w.byType[t] = (w.byType[t] || 0) + (num(a.moving_time) || 0);
+    weeks.set(monday, w);
+  }
+  return [...weeks.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([monday, w]) =>
+      parts(
+        ["week of", monday],
+        ["", `${w.n} sessions`],
+        ["", hm(w.secs)],
+        ["", w.m ? `${r0(w.m / 1000)} km` : null],
+        ["load", r0(w.load)],
+        ["", Object.entries(w.byType).sort((a, b) => b[1] - a[1]).map(([t, secs]) => `${t} ${hm(secs)}`).join(", ")]
+      )
+    )
+    .join("\n");
+}
+
+function wellnessLine(w) {
+  const ctl = num(w.ctl), atl = num(w.atl);
+  return parts(
+    ["", w.id],
+    ["fitness", r1(ctl)],
+    ["fatigue", r1(atl)],
+    ["form", ctl != null && atl != null ? r1(ctl - atl) : null],
+    ["ramp", r1(w.rampRate)],
+    ["HRV", r0(w.hrv)],
+    ["RHR", r0(w.restingHR)],
+    ["sleep", num(w.sleepSecs) ? `${r1(w.sleepSecs / 3600)}h` : null],
+    ["sleep score", r0(w.sleepScore)],
+    ["readiness", r0(w.readiness)],
+    ["weight", r1(w.weight)],
+    ["soreness", w.soreness],
+    ["fatigue (felt)", w.fatigue],
+    ["stress", w.stress],
+    ["mood", w.mood],
+    ["motivation", w.motivation],
+    ["note", w.comments ? String(w.comments).slice(0, 120) : null]
+  );
+}
+
+function eventLine(e) {
+  return parts(
+    ["", (e.start_date_local || "").slice(0, 10)],
+    ["", e.category],
+    ["", e.type],
+    ["", e.name ? `"${e.name}"` : null],
+    ["", hm(e.moving_time)],
+    ["load", r0(e.icu_training_load)]
+  );
+}
+
+function zonesText(z, names, unit) {
+  if (!Array.isArray(z) || !z.length) return null;
+  let lo = 0;
+  return z
+    .map((hi, i) => {
+      const label = (names && names[i]) || `Z${i + 1}`;
+      const txt = i === z.length - 1 && hi >= 900 ? `${label} >${lo - 1}${unit}` : `${label} ${lo}-${hi}${unit}`;
+      lo = hi + 1;
+      return txt;
+    })
+    .join(", ");
+}
+
+function sportLine(s) {
+  return parts(
+    ["", (s.types || []).join("/") || "Sport"],
+    ["FTP", r0(s.ftp) ? `${r0(s.ftp)} W` : null],
+    ["indoor FTP", r0(s.indoor_ftp) ? `${r0(s.indoor_ftp)} W` : null],
+    ["LTHR", r0(s.lthr)],
+    ["max HR", r0(s.max_hr)],
+    ["power zones (% FTP)", zonesText(s.power_zones, s.power_zone_names, "%")],
+    ["HR zones", zonesText(s.hr_zones, s.hr_zone_names, "")]
+  );
+}
+
+async function athleteText(apiKey) {
+  const [a, sports] = await Promise.all([
+    intervals(apiKey, "/athlete/0"),
+    intervals(apiKey, "/athlete/0/sport-settings").catch(() => null),
+  ]);
+  const head = parts(["", a?.name], ["", a?.sex], ["weight", r1(a?.icu_weight ?? a?.weight)], ["time zone", a?.timezone]);
+  const list = Array.isArray(sports) ? sports : a?.sportSettings || [];
+  return [head || "Athlete", ...list.map(sportLine)].join("\n");
+}
+
 async function callTool(name, args, user) {
+  args = args || {};
+  const key = user.apiKey;
+
   if (name === "create_workout") {
-    const { date, name: title, description, type = "Ride", slot = 1 } = args || {};
+    const { date, name: title, description, type = "Ride", slot = 1 } = args;
     if (!DATE_RE.test(date || "")) throw new Error("date must be YYYY-MM-DD");
     if (!title || !description) throw new Error("name and description are required");
     const event = {
@@ -165,7 +390,7 @@ async function callTool(name, args, user) {
       description,
       external_id: `claude-${date}-${slot}`,
     };
-    const out = await intervals(user.apiKey, "/athlete/0/events/bulk?upsert=true", {
+    const out = await intervals(key, "/athlete/0/events/bulk?upsert=true", {
       method: "POST",
       body: JSON.stringify([event]),
     });
@@ -173,24 +398,127 @@ async function callTool(name, args, user) {
     const mins = e && e.moving_time ? Math.round(e.moving_time / 60) : null;
     return `Saved "${title}" on ${date} (event id ${e?.id ?? "?"}${mins ? `, ${mins} min` : ""}).`;
   }
+
   if (name === "list_events") {
-    const { oldest, newest } = args || {};
-    if (!DATE_RE.test(oldest || "") || !DATE_RE.test(newest || "")) throw new Error("dates must be YYYY-MM-DD");
-    const out = await intervals(user.apiKey, `/athlete/0/events?oldest=${oldest}&newest=${newest}`);
+    const { oldest, newest } = args;
+    checkRange(oldest, newest, 366);
+    const out = await intervals(key, `/athlete/0/events?oldest=${oldest}&newest=${newest}`);
     if (!out || !out.length) return "No events in that range.";
-    return out
-      .map(
-        (e) =>
-          `${(e.start_date_local || "").slice(0, 10)} · ${e.category} · ${e.type || ""} · ${e.name || ""}${
-            e.moving_time ? ` · ${Math.round(e.moving_time / 60)} min` : ""
-          }`
-      )
-      .join("\n");
+    return out.map(eventLine).join("\n");
   }
+
+  if (name === "get_athlete") return athleteText(key);
+
+  if (name === "list_activities") {
+    const { oldest, newest, summary = "list", type } = args;
+    const weekly = summary === "weekly";
+    checkRange(oldest, newest, weekly ? 1100 : 120);
+    const out = await intervals(key, `/athlete/0/activities?oldest=${oldest}&newest=${newest}`);
+    const acts = (Array.isArray(out) ? out : [])
+      .filter((a) => typeMatches(type, a.type))
+      .sort((a, b) => String(a.start_date_local).localeCompare(String(b.start_date_local)));
+    if (!acts.length) return "No activities in that range.";
+    if (weekly) return weeklySummary(acts);
+    const MAX = 200;
+    const lines = acts.slice(-MAX).map(activityLine);
+    if (acts.length > MAX) lines.unshift(`(${acts.length} activities; showing the latest ${MAX}. Use summary = "weekly" for the whole range.)`);
+    return lines.join("\n");
+  }
+
+  if (name === "get_activity") {
+    const id = String(args.id || "").trim();
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new Error("id must be an activity id like i12345678");
+    const [a, iv] = await Promise.all([
+      intervals(key, `/activity/${id}`),
+      intervals(key, `/activity/${id}/intervals`).catch(() => null),
+    ]);
+    const lines = [activityLine(a)];
+    const extra = parts(
+      ["elapsed", hm(a.elapsed_time)],
+      ["eFTP", r0(a.icu_eftp)],
+      ["kJ", num(a.icu_joules) ? r0(a.icu_joules / 1000) : null],
+      ["power load", r0(a.power_load)],
+      ["HR load", r0(a.hr_load)],
+      ["feel", a.feel],
+      ["compliance", r0(a.compliance) != null ? `${r0(a.compliance)}%` : null]
+    );
+    if (extra) lines.push(extra);
+    if (a.description) lines.push("Description: " + String(a.description).slice(0, 1000));
+    if (Array.isArray(a.interval_summary) && a.interval_summary.length) lines.push("Interval summary: " + a.interval_summary.join("; "));
+    const ivs = (iv && iv.icu_intervals) || a.icu_intervals || [];
+    if (ivs.length) {
+      lines.push(`Intervals (${ivs.length}):`);
+      for (const x of ivs.slice(0, 80)) {
+        lines.push(
+          "- " +
+            parts(
+              ["", x.type],
+              ["", x.label],
+              ["", hm(x.moving_time ?? (num(x.end_time) != null && num(x.start_time) != null ? x.end_time - x.start_time : null))],
+              ["avg", r0(x.average_watts) ? `${r0(x.average_watts)} W` : null],
+              ["NP", r0(x.weighted_average_watts) ? `${r0(x.weighted_average_watts)} W` : null],
+              ["max", r0(x.max_watts) ? `${r0(x.max_watts)} W` : null],
+              ["Z", x.zone],
+              ["HR", r0(x.average_heartrate) ? `${r0(x.average_heartrate)}/${r0(x.max_heartrate) ?? "?"}` : null],
+              ["cad", r0(x.average_cadence)],
+              ["decoupling", num(x.decoupling) != null ? `${r1(x.decoupling)}%` : null]
+            )
+        );
+      }
+      if (ivs.length > 80) lines.push(`(+${ivs.length - 80} more)`);
+    }
+    return lines.join("\n");
+  }
+
+  if (name === "get_wellness") {
+    const { oldest, newest } = args;
+    checkRange(oldest, newest, 366);
+    const out = await intervals(key, `/athlete/0/wellness?oldest=${oldest}&newest=${newest}`);
+    const rows = (Array.isArray(out) ? out : []).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    if (!rows.length) return "No wellness data in that range.";
+    return rows.map(wellnessLine).join("\n");
+  }
+
+  if (name === "get_training_overview") {
+    const days = Math.min(90, Math.max(1, parseInt(args.days ?? 14, 10) || 14));
+    const today = DATE_RE.test(args.today || "") ? args.today : isoDay(Date.now());
+    const from = addDays(today, -(days - 1));
+    const [athlete, acts, well, planned] = await Promise.all([
+      athleteText(key).catch((e) => "Athlete: unavailable (" + e.message + ")"),
+      intervals(key, `/athlete/0/activities?oldest=${from}&newest=${today}`).catch(() => []),
+      intervals(key, `/athlete/0/wellness?oldest=${addDays(today, -41)}&newest=${today}`).catch(() => []),
+      intervals(key, `/athlete/0/events?oldest=${addDays(today, 1)}&newest=${addDays(today, 7)}`).catch(() => []),
+    ]);
+    const actList = (Array.isArray(acts) ? acts : []).sort((a, b) => String(a.start_date_local).localeCompare(String(b.start_date_local)));
+    const wellRows = (Array.isArray(well) ? well : []).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    // Six weeks of load trend: one line per week (the last day of each 7-day block) plus the last 7 days in full.
+    const lastWeek = wellRows.slice(-7);
+    const earlier = wellRows.slice(0, -7).filter((_, i, arr) => (arr.length - 1 - i) % 7 === 0);
+    const totals = actList.reduce(
+      (t, a) => ({ secs: t.secs + (num(a.moving_time) || 0), load: t.load + (num(a.icu_training_load) || 0), hard: t.hard + ((ifOf(a) ?? 0) >= 0.85 ? 1 : 0) }),
+      { secs: 0, load: 0, hard: 0 }
+    );
+    return [
+      `Today: ${today}`,
+      "",
+      "ATHLETE",
+      athlete,
+      "",
+      `LAST ${days} DAYS: ${actList.length} activities · ${hm(totals.secs) || "0m"} · load ${r0(totals.load)} · ${totals.hard} with IF >= 0.85`,
+      actList.length ? actList.map(activityLine).join("\n") : "(no activities)",
+      "",
+      "FITNESS / FATIGUE / FORM (weekly, then last 7 days)",
+      wellRows.length ? [...earlier, ...lastWeek].map(wellnessLine).join("\n") : "(no wellness data)",
+      "",
+      "PLANNED, NEXT 7 DAYS",
+      Array.isArray(planned) && planned.length ? planned.map(eventLine).join("\n") : "(nothing planned)",
+    ].join("\n");
+  }
+
   throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32602 });
 }
 
-async function handleRpc(msg, user, guide) {
+async function handleRpc(msg, user, texts) {
   const { id, method, params } = msg || {};
   const isNotification = id === undefined || id === null;
   const ok = (result) => ({ jsonrpc: "2.0", id, result });
@@ -200,12 +528,12 @@ async function handleRpc(msg, user, guide) {
     case "initialize": {
       const asked = params?.protocolVersion;
       const protocolVersion = SUPPORTED_VERSIONS.includes(asked) ? asked : SUPPORTED_VERSIONS[0];
-      return ok({ protocolVersion, capabilities: { tools: {} }, serverInfo: SERVER_INFO, instructions: guide });
+      return ok({ protocolVersion, capabilities: { tools: {} }, serverInfo: SERVER_INFO, instructions: texts.guide + "\n\n" + texts.coach });
     }
     case "ping":
       return ok({});
     case "tools/list":
-      return ok({ tools: buildTools(guide) });
+      return ok({ tools: buildTools(texts.guide, texts.coach) });
     case "tools/call":
       try {
         const text = await callTool(params?.name, params?.arguments, user);
@@ -234,9 +562,11 @@ async function handleMcp(request, token, env) {
   }
   const batch = Array.isArray(body);
   const msgs = batch ? body : [body];
-  const needsGuide = msgs.some((m) => m && (m.method === "initialize" || m.method === "tools/list"));
-  const guide = needsGuide ? await getConfig(env, "guide") : DEFAULT_GUIDE;
-  const replies = (await Promise.all(msgs.map((m) => handleRpc(m, user, guide)))).filter(Boolean);
+  const needsTexts = msgs.some((m) => m && (m.method === "initialize" || m.method === "tools/list"));
+  const texts = needsTexts
+    ? { guide: await getConfig(env, "guide"), coach: await getConfig(env, "coach") }
+    : { guide: DEFAULT_GUIDE, coach: DEFAULT_COACH };
+  const replies = (await Promise.all(msgs.map((m) => handleRpc(m, user, texts)))).filter(Boolean);
   if (!replies.length) return new Response(null, { status: 202 });
   return Response.json(batch ? replies : replies[0]);
 }
@@ -285,6 +615,7 @@ const DEFAULT_HELP = `<p>Take a photo of the whiteboard and send it to Claude or
 <h3>4. Use it</h3>
 <p>Send a photo of the board and say something like <i>"add this for tomorrow"</i>. You'll be shown the workout that was read. Check it, then reply <b>yes</b>.</p>
 <ul>
+<li>You can also ask for advice, e.g. <i>"look at my last 2 weeks and suggest tomorrow's ride"</i> or <i>"how has my fitness changed since summer?"</i>. It reads your Intervals.icu history, fitness, fatigue and form, and only saves a workout after you say yes.</li>
 <li>A new photo for the same date <b>replaces</b> that day's workout instead of adding a second one.</li>
 <li><b>Strength workouts</b> go onto your Intervals calendar, but Garmin receives them only as timed steps, without exercise names.</li>
 <li><b>Wahoo</b> doesn't support ramps, so warm-ups show as a fixed power target.</li>
@@ -437,9 +768,18 @@ function adminPage(base) {
 <h2 class="sec">Members</h2>
 <div class="card"><ul class="users" id="list"></ul></div>
 
-<h2 class="sec">AI instructions</h2>
+<h2 class="sec">AI instructions: reading photos</h2>
 <p>Sent to Claude or ChatGPT with the connector: zones → % FTP, shorthand, how to confirm. Plain text.</p>
 <div class="card cfg" data-key="guide">
+<span class="badge" data-badge></span>
+<textarea rows="14" spellcheck="false"></textarea>
+<div class="row"><button type="button" data-save>Save</button><button type="button" class="ghost" data-reset>Reset to default</button></div>
+<p class="hint" data-status></p>
+</div>
+
+<h2 class="sec">AI instructions: suggesting workouts</h2>
+<p>How Claude or ChatGPT read your training data (fitness, fatigue, form, recent sessions) and suggest workouts. Plain text.</p>
+<div class="card cfg" data-key="coach">
 <span class="badge" data-badge></span>
 <textarea rows="14" spellcheck="false"></textarea>
 <div class="row"><button type="button" data-save>Save</button><button type="button" class="ghost" data-reset>Reset to default</button></div>
@@ -516,7 +856,7 @@ document.getElementById('auth').addEventListener('submit',function(e){
 async function configView(env, name) {
   const stored = env.USERS ? await env.USERS.get(CONFIG_KEYS[name]) : null;
   const custom = !!(stored && stored.trim());
-  return { value: custom ? stored : name === "guide" ? DEFAULT_GUIDE : DEFAULT_HELP, custom };
+  return { value: custom ? stored : configDefault(name), custom };
 }
 
 async function handleAdmin(request, env, path) {
@@ -551,9 +891,9 @@ async function handleAdmin(request, env, path) {
 
   // Editable texts: GET all, PUT one (plain-text body), DELETE one (back to default).
   if (path === "/admin/config" && request.method === "GET") {
-    return Response.json({ guide: await configView(env, "guide"), help: await configView(env, "help") });
+    return Response.json({ guide: await configView(env, "guide"), coach: await configView(env, "coach"), help: await configView(env, "help") });
   }
-  const c = path.match(/^\/admin\/config\/(guide|help)$/);
+  const c = path.match(/^\/admin\/config\/(guide|coach|help)$/);
   if (c) {
     const name = c[1];
     if (request.method === "PUT") {
