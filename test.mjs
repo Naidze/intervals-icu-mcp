@@ -16,6 +16,11 @@ const env = { USERS, INVITE_CODE: "ride2026", ADMIN_TOKEN: "admintok", PATH_TOKE
 const athletes = { ownerkey: { id: "i1", name: "Naidze" }, tomaskey1: { id: "i2", name: "Tomas" }, rutakey12: { id: "i3", name: "Rūta" } };
 const calls = [];
 const MOCK = {
+  events: {
+    555: { id: 555, category: "WORKOUT", type: "Ride", name: "4x8 SS", start_date_local: "2026-11-07T00:00:00", moving_time: 4200, external_id: "claude-2026-11-07-1", description: "- 10m 50%" },
+    556: { id: 556, category: "NOTE", name: "Travel", start_date_local: "2026-11-08T00:00:00" },
+    557: { id: 557, category: "WORKOUT", type: "Run", name: "Easy run", start_date_local: "2026-11-09T00:00:00", external_id: "coach-plan-9" },
+  },
   sports: [{ types: ["Ride", "VirtualRide"], ftp: 280, indoor_ftp: 270, lthr: 168, max_hr: 190, power_zones: [55, 75, 90, 105, 120, 150, 999], hr_zones: [137, 150, 160, 168, 175, 190] }],
   activities: [
     { id: "i101", start_date_local: "2026-11-04T18:00:00", type: "VirtualRide", name: "Zwift Z2", moving_time: 3600, distance: 32000, icu_training_load: 48, icu_intensity: 68.2, icu_average_watts: 185, icu_weighted_avg_watts: 192, icu_ftp: 280, average_heartrate: 132, max_heartrate: 150, trainer: true },
@@ -36,6 +41,15 @@ globalThis.fetch = async (url, init = {}) => {
   if (!a) return new Response('{"error":"unauthorized"}', { status: 401 });
   if (url.endsWith("/athlete/0")) return Response.json(a);
   if (url.includes("/events/bulk")) { const ev = JSON.parse(init.body)[0]; return Response.json([{ id: 100, ...ev, moving_time: 3240 }]); }
+  const evm = url.match(/\/athlete\/0\/events\/(\d+)$/);
+  if (evm) {
+    const ev = MOCK.events[evm[1]];
+    if (!ev) return new Response('{"error":"not found"}', { status: 404 });
+    const method = init.method || "GET";
+    if (method === "GET") return Response.json(ev);
+    if (method === "DELETE") { delete MOCK.events[evm[1]]; return new Response("", { status: 200 }); }
+    if (method === "PUT") { Object.assign(ev, JSON.parse(init.body)); return Response.json(ev); }
+  }
   if (url.endsWith("/athlete/0/sport-settings")) return Response.json(MOCK.sports);
   if (url.includes("/athlete/0/activities?")) return Response.json(MOCK.activities);
   if (url.includes("/athlete/0/wellness?")) return Response.json(MOCK.wellness);
@@ -110,7 +124,7 @@ html = await join("ride2026", "tomaskey1");
 const tTomas2 = tokenFrom(html);
 assert(tTomas2 && tTomas2 !== tTomas, "rejoin issues new URL");
 assert((await rpc(tTomas, { jsonrpc: "2.0", id: 1, method: "tools/list" })).status === 404, "old URL revoked after rejoin");
-assert((await rpc(tTomas2, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.length === 7, "new URL works");
+assert((await rpc(tTomas2, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.length === 9, "new URL works");
 
 // --- admin ---
 const ap = await (await req("/admin")).text();
@@ -171,7 +185,7 @@ html = await req(P + "/join", { method: "POST", body: new URLSearchParams({ invi
 const prefTok = tokenFrom(html);
 assert(prefTok && html.includes(`https://w.dev${P}/mcp/${prefTok}`), "prefix: join hands out a /intervals-mcp/mcp/ URL");
 r = await req(P + "/mcp/" + prefTok, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
-assert(r.status === 200 && (await r.json()).result.tools.length === 7, "prefix: connector URL works");
+assert(r.status === 200 && (await r.json()).result.tools.length === 9, "prefix: connector URL works");
 assert((await rpc(prefTok, { jsonrpc: "2.0", id: 1, method: "tools/list" })).status === 200, "same token also works without prefix");
 
 const apP = await (await req(P + "/admin")).text();
@@ -185,8 +199,8 @@ const call = (tok, name, args) => rpc(tok, { jsonrpc: "2.0", id: 50, method: "to
 const T = tokenFrom(await join("ride2026", "tomaskey1"));
 r = await rpc(T, { jsonrpc: "2.0", id: 1, method: "tools/list" });
 const tools = Object.fromEntries(r.body.result.tools.map((t) => [t.name, t]));
-assert(["get_training_overview", "get_athlete", "list_activities", "get_activity", "get_wellness", "list_events", "create_workout"].every((n) => tools[n]), "all 7 tools listed");
-assert(Object.values(tools).filter((t) => t.name !== "create_workout").every((t) => t.annotations?.readOnlyHint), "every read tool is marked read-only");
+assert(["get_training_overview", "get_athlete", "list_activities", "get_activity", "get_wellness", "list_events", "create_workout"].every((n) => tools[n]), "read tools + create listed");
+assert(Object.values(tools).filter((t) => !["create_workout", "update_workout", "delete_workout"].includes(t.name)).every((t) => t.annotations?.readOnlyHint), "every read tool is marked read-only");
 assert(tools.get_training_overview.description.includes("form = CTL - ATL"), "overview description carries coaching rules");
 r = await rpc(T, { jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
 assert(r.body.result.instructions.includes("lengvai") && r.body.result.instructions.includes("get_training_overview"), "instructions = photo guide + coaching");
@@ -238,5 +252,43 @@ assert(r.body.result.instructions.includes("CUSTOM COACH RULES") && r.body.resul
 await admin("/admin/config/coach", "DELETE");
 const apC = await (await req("/admin")).text();
 assert(apC.includes('data-key="coach"') && apC.includes("suggesting workouts"), "admin page has coaching editor");
+
+// --- editing and deleting planned workouts ---
+r = await rpc(T, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+const tl2 = Object.fromEntries(r.body.result.tools.map((t) => [t.name, t]));
+assert(tl2.update_workout && tl2.delete_workout && r.body.result.tools.length === 9, "update_workout + delete_workout listed (9 tools)");
+assert(tl2.update_workout.annotations.destructiveHint && !tl2.update_workout.annotations.readOnlyHint && tl2.delete_workout.description.includes("wait for their yes"), "write tools are destructive and require a yes");
+out = await call(T, "list_events", { oldest: "2026-11-01", newest: "2026-11-30" });
+assert(out.content[0].text.includes("id"), "list_events lines include the event id");
+
+out = await call(T, "update_workout", { id: "555", name: "3x10 SS", description: "Main Set 3x\n- 10m 90%\n- 5m 50%" });
+let putCall = calls.at(-1);
+let body = JSON.parse(putCall.init.body);
+assert(putCall.init.method === "PUT" && putCall.url.endsWith("/athlete/0/events/555") && body.name === "3x10 SS" && body.description.startsWith("Main Set") && !("start_date_local" in body) && !("external_id" in body), "update sends only changed fields");
+assert(out.content[0].text.includes('Was: 2026-11-07') && out.content[0].text.includes('"3x10 SS"'), "update reports was/now");
+
+out = await call(T, "update_workout", { id: "555", date: "2026-11-08" });
+body = JSON.parse(calls.at(-1).init.body);
+assert(body.start_date_local === "2026-11-08T00:00:00" && body.external_id === "claude-moved-555", "moving a connector workout gives it its own external_id");
+out = await call(T, "update_workout", { id: "557", date: "2026-11-10" });
+body = JSON.parse(calls.at(-1).init.body);
+assert(!("external_id" in body), "moving someone else's workout keeps its external_id");
+
+out = await call(T, "update_workout", { id: "556", name: "x" });
+assert(out.isError && out.content[0].text.includes("NOTE"), "notes can't be edited");
+out = await call(T, "delete_workout", { id: "556" });
+assert(out.isError && MOCK.events[556], "notes can't be deleted");
+out = await call(T, "update_workout", { id: "555" });
+assert(out.isError && out.content[0].text.includes("nothing to change"), "update with no fields is rejected");
+out = await call(T, "update_workout", { id: "555", date: "8/11" });
+assert(out.isError, "bad date rejected");
+out = await call(T, "delete_workout", { id: "../activities" });
+assert(out.isError && out.content[0].text.includes("numeric"), "non-numeric ids rejected");
+out = await call(T, "delete_workout", { id: "999" });
+assert(out.isError && out.content[0].text.includes("No event with id 999"), "unknown id gives a clear error");
+
+const before = calls.length;
+out = await call(T, "delete_workout", { id: "555" });
+assert(!out.isError && out.content[0].text.startsWith("Deleted:") && !MOCK.events[555] && calls.slice(before).some((c) => c.init.method === "DELETE"), "delete removes the workout");
 
 console.log(`\nall ${n} tests passed`);

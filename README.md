@@ -17,15 +17,19 @@ Your original single-user URL (`PATH_TOKEN` + `INTERVALS_API_KEY`) keeps working
 
 | Tool | What it does |
 | --- | --- |
-| `create_workout` | Adds or replaces a planned workout. This is the only tool that writes. |
+| `create_workout` | Adds or replaces a planned workout. |
+| `update_workout` | Changes a planned workout: moves its date, renames it, replaces its steps, or changes its type. Only fields you pass change. |
+| `delete_workout` | Deletes a planned workout. |
 | `get_training_overview` | One call for suggestions: FTP and zones, the last N days of activities (default 14), the 6-week fitness/fatigue/form trend, and the next 7 days of plans. |
 | `get_athlete` | Profile and per-sport settings: FTP, indoor FTP, LTHR, max HR, power and HR zones. |
 | `list_activities` | Activity history. `list` gives one line per activity (up to 120 days). `weekly` gives one line per week (up to about 3 years). Optional `type` filter. |
 | `get_activity` | One activity in detail: description, interval summary, and every interval with power, HR, cadence, zone and decoupling. |
 | `get_wellness` | Daily fitness (CTL), fatigue (ATL), form, ramp rate, plus HRV, resting HR, sleep, weight and readiness when recorded (up to 1 year). |
-| `list_events` | Planned events in a date range. |
+| `list_events` | Planned events in a date range. Each line ends with the event id used by `update_workout` and `delete_workout`. |
 
-All read tools are marked read-only, so ChatGPT doesn't ask for approval to read. Output is compact text with one line per item, so long histories fit in the chat.
+All read tools are marked read-only, so ChatGPT doesn't ask for approval to read. Only the three write tools change anything. Their descriptions tell the AI to show what will change and wait for a yes. `update_workout` and `delete_workout` only touch **planned workouts**, never notes, races or completed activities.
+
+When a workout saved by the connector is moved to another date, it gets a new internal id, so a later `create_workout` for its old date won't overwrite it. Output is compact text with one line per item, so long histories fit in the chat.
 
 The AI gets two editable instruction texts on `/admin`:
 - **Reading photos** (`config:guide`): the shorthand and zone mapping for whiteboards.
@@ -126,4 +130,4 @@ To stop new sign-ups, change or delete the `INVITE_CODE` secret.
 - **Gemini:** consumer accounts can't add custom connectors like this one.
 - **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
 - **Trust:** friends' API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can revoke their key in Intervals.icu at any time.
-- **Tests:** run `node test.mjs` (76 cases, with a mocked KV and Intervals.icu API).
+- **Tests:** run `node test.mjs` (90 cases, with a mocked KV and Intervals.icu API).

@@ -143,13 +143,41 @@ const buildTools = (guide, coach) => [
   },
   {
     name: "list_events",
-    description: "Planned events on the user's Intervals.icu calendar between two dates (inclusive): workouts, notes, races. Use to verify a workout landed or to see what is already planned.",
+    description: "Planned events on the user's Intervals.icu calendar between two dates (inclusive): workouts, notes, races. Each line ends with the event id, used by update_workout and delete_workout. Use to verify a workout landed or to see what is already planned.",
     inputSchema: {
       type: "object",
       properties: { oldest: DATE_PROP, newest: DATE_PROP },
       required: ["oldest", "newest"],
     },
     annotations: READ_ONLY,
+  },
+  {
+    name: "update_workout",
+    description:
+      "Change a planned workout on the user's calendar: move it to another date, rename it, change its steps, or change its type. Only planned workouts (category WORKOUT) can be changed, not notes or races. Get the id from list_events. Only pass the fields that change. BEFORE calling, show the user exactly what will change (old -> new) and wait for their yes. Changed steps use the same workout text format as create_workout.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Event id from list_events, e.g. 12345678" },
+        date: { type: "string", description: "New local date, YYYY-MM-DD" },
+        name: { type: "string", description: "New title" },
+        description: { type: "string", description: "New workout text (replaces all steps). " + WORKOUT_FORMAT },
+        type: { type: "string", enum: ["Ride", "VirtualRide", "Run", "Swim", "WeightTraining"] },
+      },
+      required: ["id"],
+    },
+    annotations: { destructiveHint: true, idempotentHint: true },
+  },
+  {
+    name: "delete_workout",
+    description:
+      "Delete a planned workout from the user's calendar (also removes it from Zwift/Garmin/Wahoo on the next sync). Only planned workouts (category WORKOUT) can be deleted, not notes, races or completed activities. Get the id from list_events. BEFORE calling, name the workout and date to the user and wait for their yes.",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string", description: "Event id from list_events, e.g. 12345678" } },
+      required: ["id"],
+    },
+    annotations: { destructiveHint: true, idempotentHint: true },
   },
 ];
 
@@ -335,7 +363,8 @@ function eventLine(e) {
     ["", e.type],
     ["", e.name ? `"${e.name}"` : null],
     ["", hm(e.moving_time)],
-    ["load", r0(e.icu_training_load)]
+    ["load", r0(e.icu_training_load)],
+    ["id", e.id]
   );
 }
 
@@ -515,6 +544,55 @@ async function callTool(name, args, user) {
     ].join("\n");
   }
 
+  if (name === "update_workout" || name === "delete_workout") {
+    const id = String(args.id ?? "").trim();
+    if (!/^\d{1,15}$/.test(id)) throw new Error("id must be a numeric event id from list_events");
+    let ev;
+    try {
+      ev = await intervals(key, `/athlete/0/events/${id}`);
+    } catch (e) {
+      if (/Intervals\.icu 404/.test(e.message)) throw new Error(`No event with id ${id}. Call list_events to find the right id.`);
+      throw e;
+    }
+    if (!ev || ev.category !== "WORKOUT") {
+      throw new Error(`Event ${id} is ${ev?.category ? "a " + ev.category : "not a planned workout"}; only planned workouts can be changed or deleted here.`);
+    }
+    const was = eventLine(ev);
+
+    if (name === "delete_workout") {
+      await intervals(key, `/athlete/0/events/${id}`, { method: "DELETE" });
+      return `Deleted: ${was}`;
+    }
+
+    const { date, name: title, description, type } = args;
+    const change = {};
+    if (date != null) {
+      if (!DATE_RE.test(date)) throw new Error("date must be YYYY-MM-DD");
+      change.start_date_local = `${date}T00:00:00`;
+    }
+    if (title != null) {
+      if (!String(title).trim()) throw new Error("name can't be empty");
+      change.name = String(title);
+    }
+    if (description != null) {
+      if (!String(description).trim()) throw new Error("description can't be empty");
+      change.description = String(description);
+    }
+    if (type != null) change.type = type;
+    if (!Object.keys(change).length) throw new Error("nothing to change: pass date, name, description or type");
+    // Workouts saved by create_workout carry external_id "claude-<date>-<slot>", which makes a later
+    // create_workout for that date replace them. A moved workout must not keep its old date's id, or a new
+    // workout for the old date would overwrite it, so give it an id of its own.
+    if (change.start_date_local && /^claude-\d{4}-\d{2}-\d{2}-\d+$/.test(ev.external_id || "")) {
+      change.external_id = `claude-moved-${id}`;
+    }
+    const out = await intervals(key, `/athlete/0/events/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ category: "WORKOUT", ...change }),
+    });
+    return `Updated.\nWas: ${was}\nNow: ${eventLine(out && out.id ? out : { ...ev, ...change })}`;
+  }
+
   throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32602 });
 }
 
@@ -617,6 +695,7 @@ const DEFAULT_HELP = `<p>Send Claude or ChatGPT a photo of the whiteboard, or as
 <ul>
 <li>You can also ask for advice, e.g. <i>"look at my last 2 weeks and suggest tomorrow's ride"</i> or <i>"how has my fitness changed since summer?"</i>. It reads your Intervals.icu history, fitness, fatigue and form, and only saves a workout after you say yes.</li>
 <li>A new photo for the same date <b>replaces</b> that day's workout instead of adding a second one.</li>
+<li>You can change or remove planned workouts too, e.g. <i>"move Saturday's ride to Sunday"</i>, <i>"make tomorrow's intervals 3x10 instead"</i> or <i>"delete Friday's workout"</i>. You'll be asked to confirm first.</li>
 <li><b>Strength workouts</b> go onto your Intervals calendar, but Garmin receives them only as timed steps, without exercise names.</li>
 <li><b>Wahoo</b> doesn't support ramps, so warm-ups show as a fixed power target.</li>
 </ul>`;

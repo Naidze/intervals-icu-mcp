@@ -43,5 +43,6 @@ Send a photo of the board and say something like *"add this for tomorrow"*. You'
 
 - You can also ask for advice, e.g. *"look at my last 2 weeks and suggest tomorrow's ride"* or *"how has my fitness changed since summer?"*. It reads your Intervals.icu history, fitness, fatigue and form, and only saves a workout after you say yes.
 - A new photo for the same date **replaces** that day's workout instead of adding a second one.
+- You can change or remove planned workouts too, e.g. *"move Saturday's ride to Sunday"*, *"make tomorrow's intervals 3x10 instead"* or *"delete Friday's workout"*. You'll be asked to confirm first.
 - **Strength workouts** go onto your Intervals calendar, but Garmin receives them only as timed steps, without exercise names.
 - **Wahoo** doesn't support ramps, so warm-ups show as a fixed power target.
