@@ -33,6 +33,15 @@ The AI gets two editable instruction texts on `/admin`:
 
 Both are sent as the connector's instructions. The coaching text is also included in `get_training_overview`'s description, for apps that ignore server instructions.
 
+## Skill (optional)
+
+`skills/intervals-icu-coach/SKILL.md` is a fuller guide for the AI. It covers every tool, the workout text format, Lithuanian gym shorthand, how to read fitness, fatigue and form, analysis recipes, and the rules for suggesting workouts. The connector works without it, because its own instructions cover the essentials. The skill adds depth and consistency.
+
+- **Claude:** go to Settings → Capabilities → Skills, upload `intervals-icu-coach.zip` (the `skills/intervals-icu-coach` folder zipped), and turn it on.
+- **ChatGPT:** has no skills. Paste the SKILL.md text, without the `---` header, into a **Project's** instructions and use that project for training chats, or into a custom GPT's instructions.
+
+If you change zone percentages in `/admin`, the skill tells the AI to follow the connector's mapping wherever the two differ.
+
 ## Custom domain: naidzinavicius.dev/intervals-mcp
 
 The Worker answers at **`https://naidzinavicius.dev/intervals-mcp/...`** and at the old `*.workers.dev` address. Any other path on the domain stays on GitHub Pages.
