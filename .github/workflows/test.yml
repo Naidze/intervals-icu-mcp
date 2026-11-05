@@ -1,0 +1,15 @@
+# Runs the test suite on every push and pull request.
+# Deploys are done by Cloudflare Workers Builds (see README), which also runs the tests first.
+name: test
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node test.mjs

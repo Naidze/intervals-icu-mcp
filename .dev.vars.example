@@ -1,0 +1,3 @@
+# Copy to .dev.vars for `npm run dev` (local only, git-ignored).
+INVITE_CODE=local-invite
+ADMIN_TOKEN=local-admin-token
