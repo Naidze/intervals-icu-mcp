@@ -47,13 +47,13 @@ const DEFAULT_GUIDE = `Typical use: the user sends a photo of a workout (gym whi
 // AI instructions for reading training data and suggesting workouts. Editable in /admin (KV config:coach);
 // this is the default used when nothing is stored. Sent as server instructions and inside the
 // get_training_overview description.
-const DEFAULT_COACH = `Suggesting workouts from training data:
-1. Start with get_training_overview (default 14 days). It returns FTP and zones, recent activities, the fitness/fatigue/form trend and the next 7 days of planned workouts. Use list_activities (summary = "weekly" for long ranges), get_activity and get_wellness to dig deeper or look further back.
-2. Read the numbers before suggesting: fitness = CTL (42-day load), fatigue = ATL (7-day load), form = CTL - ATL. Form above +5 is fresh; -10 to -30 is a normal productive training block; below about -30 is heavily loaded. Ramp rate above about 7 per week is aggressive. Count hard days (intensity factor >= 0.85 or time in Z5+) in the last 7 days, and note HRV, resting HR, sleep and readiness trends when present.
-3. Plan the next session(s) to fit: avoid two hard days in a row, keep about 80% of time easy (Z1-Z2), prefer recovery or endurance when form is very low or wellness is poor, and respect workouts already on the calendar. Give target zones as % FTP using the athlete's FTP from the overview.
-4. Explain the suggestion briefly with the numbers it is based on (e.g. "form -24, 3 hard days this week, so an easy 60 min Z2").
-5. Only save a suggestion with create_workout after the user says yes, using the same workout text format.
-Be clear that this is training guidance, not medical advice; if the user mentions pain, illness or injury, suggest rest and a professional.`;
+const DEFAULT_COACH = `Reading training data and suggesting workouts:
+1. Start with get_training_overview, passing today as the user's local date (default 14 days). It returns FTP and zones, recent activities, the fitness/fatigue/form trend and the next 7 days of planned workouts. Dig deeper with list_activities (summary = "weekly" for anything longer than ~3 months), get_activity (one session's intervals) and get_wellness (daily load, HRV, sleep). Prefer one well-chosen call over many.
+2. How to read the numbers: fitness = CTL (42-day load), fatigue = ATL (7-day load), form = CTL - ATL. Form above +5 is fresh; -10 to -30 is a normal productive training block; below about -30 is heavily loaded. Ramp rate above about 7 per week is aggressive. Intensity factor (IF = NP / FTP) >= 0.85 is a hard day, below 0.75 easy. Decoupling under 5% on a long steady interval means good aerobic durability. Falling HRV, rising resting HR, short sleep or low readiness argue for an easier day.
+3. Common questions: "how were my last 2 weeks" = overview, then summarise volume, load, hard days and the direction of fitness/form; "how has my fitness changed since X" = get_wellness for the range (CTL at start, peak, now) plus weekly list_activities to explain why; "how did yesterday's intervals go" = list_activities to find the id, then get_activity and compare reps (power fade, HR drift); "compare this month to last" = weekly list_activities over both. Quote the actual numbers and keep it to a few bullets unless asked for more.
+4. Suggesting: avoid two hard days in a row, keep about 80% of time easy (Z1-Z2), choose recovery (30-45 min Z1) or endurance (Z2) when form is very low, ramp is high or wellness is poor, and only schedule a quality session (threshold, sweet spot, VO2max) when form is neutral or better and the last hard day was 48h+ ago. Respect workouts already planned; don't put a hard day before a planned key session or race. Give targets as % FTP using the athlete's FTP.
+5. Explain each suggestion in a sentence with its numbers (e.g. "form -24, 3 hard days this week, so an easy 60 min Z2"). Only save it with create_workout after the user says yes, using the workout text format.
+This is training guidance, not medical advice; if the user mentions pain, illness or injury, suggest rest and a professional.`;
 
 const DATE_PROP = { type: "string", description: "YYYY-MM-DD" };
 const READ_ONLY = { readOnlyHint: true };
@@ -778,7 +778,7 @@ function adminPage(base) {
 </div>
 
 <h2 class="sec">AI instructions: suggesting workouts</h2>
-<p>How Claude or ChatGPT read your training data (fitness, fatigue, form, recent sessions) and suggest workouts. Plain text.</p>
+<p>How Claude or ChatGPT read your training history (fitness, fatigue, form, sessions, wellness), answer questions about it, and suggest workouts. Plain text.</p>
 <div class="card cfg" data-key="coach">
 <span class="badge" data-badge></span>
 <textarea rows="14" spellcheck="false"></textarea>

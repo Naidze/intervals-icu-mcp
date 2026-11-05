@@ -29,18 +29,9 @@ All read tools are marked read-only, so ChatGPT doesn't ask for approval to read
 
 The AI gets two editable instruction texts on `/admin`:
 - **Reading photos** (`config:guide`): the shorthand and zone mapping for whiteboards.
-- **Suggesting workouts** (`config:coach`): how to read fitness, fatigue and form, keep hard days apart, and only save a workout after the user says yes.
+- **Suggesting workouts** (`config:coach`): how to read fitness, fatigue, form, sessions and wellness, answer common questions, keep hard days apart, and only save a workout after the user says yes.
 
 Both are sent as the connector's instructions. The coaching text is also included in `get_training_overview`'s description, for apps that ignore server instructions.
-
-## Skill (optional)
-
-`skills/intervals-icu-coach/SKILL.md` is a fuller guide for the AI. It covers every tool, the workout text format, Lithuanian gym shorthand, how to read fitness, fatigue and form, analysis recipes, and the rules for suggesting workouts. The connector works without it, because its own instructions cover the essentials. The skill adds depth and consistency.
-
-- **Claude:** go to Settings → Capabilities → Skills, upload `intervals-icu-coach.zip` (the `skills/intervals-icu-coach` folder zipped), and turn it on.
-- **ChatGPT:** has no skills. Paste the SKILL.md text, without the `---` header, into a **Project's** instructions and use that project for training chats, or into a custom GPT's instructions.
-
-If you change zone percentages in `/admin`, the skill tells the AI to follow the connector's mapping wherever the two differ.
 
 ## Custom domain: naidzinavicius.dev/intervals-mcp
 
@@ -109,7 +100,7 @@ Open `https://intervals-mcp.<you>.workers.dev/admin` on any device and paste you
 
 - **Members:** everyone who has joined. Tap **Remove** twice to revoke someone's URL immediately.
 - **AI instructions: reading photos:** the rules Claude or ChatGPT follow when reading a whiteboard. This covers zones → % FTP, Lithuanian shorthand, strength sessions, and confirming before saving.
-- **AI instructions: suggesting workouts:** how the AI reads your training data and suggests sessions.
+- **AI instructions: suggesting workouts:** how the AI reads your training history, answers questions about it, and suggests sessions.
 - **Friend instructions:** the HTML shown in the join page's Instructions dialog.
 
 All three texts are stored in KV, as `config:guide`, `config:coach` and `config:help`. Changes apply immediately, with no redeploy. **Reset to default** goes back to the text built into `src/index.js` (`DEFAULT_GUIDE`, `DEFAULT_COACH` and `DEFAULT_HELP`).
