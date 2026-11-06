@@ -43,7 +43,7 @@ Both are sent as the connector's instructions. The coaching text is also include
 
 Members can add their own [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) key, so Claude or ChatGPT can also read Garmin data that Intervals.icu doesn't have.
 
-- **Members** open **`/garmin`**, paste their connector URL (it proves who they are) and their Garmin key, tick the consent box and save. They can remove the key on the same page. Re-joining keeps the key.
+- **Members** can add their key in the optional, folded "Use Garmin?" section of the **join form**, or later at **`/garmin`** with their connector URL (it proves who they are). Both ask for the same consent tick. At sign-up, a missing tick or a rejected key never blocks joining; the success page says why the key wasn't saved. Keys are removed at `/garmin`. Re-joining keeps the key unless a new one is given.
 - **Admin:** the `/admin` members list shows who has Garmin connected. Keys are managed only at `/garmin`.
 
 Only that member's connector gets four extra read-only tools:
@@ -156,4 +156,4 @@ To stop new sign-ups, change or delete the `INVITE_CODE` secret.
 - **Gemini:** consumer accounts can't add custom connectors like this one.
 - **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
 - **Trust:** friends' API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can revoke their key in Intervals.icu at any time.
-- **Tests:** run `node test.mjs` (149 cases, with mocked KV, Intervals.icu and Garmin APIs).
+- **Tests:** run `node test.mjs` (158 cases, with mocked KV, Intervals.icu and Garmin APIs).

@@ -938,7 +938,7 @@ const DEFAULT_HELP = `<p>Send Claude or ChatGPT a photo of the whiteboard, or as
 <p class="note">Lost it? Just join again. You'll get a new URL and the old one stops working.</p>
 
 <h3>Optional: Garmin</h3>
-<p>To also give it Garmin data that Intervals.icu doesn't have (stress, Body Battery, Garmin's own sleep and HRV detail), create a Personal API key in Garmin Connect on the web, then open the <b>/garmin</b> page of this site and add it together with your connector URL. You can remove it there any time.</p>
+<p>To also give it Garmin data that Intervals.icu doesn't have (stress, Body Battery, Garmin's own sleep and HRV detail), create a Personal API key in Garmin Connect on the web and add it in the optional Garmin section when you join, or later on the <b>/garmin</b> page of this site together with your connector URL. You can remove it there any time.</p>
 
 <h3>3a. Claude</h3>
 <p class="note">Set this up on claude.ai in a web browser. After that, it works from the Claude mobile app too.</p>
@@ -991,6 +991,7 @@ main{max-width:520px;margin:0 auto;padding:32px 16px}h1{font-size:22px;margin:0 
 label{display:block;font-weight:600;margin:14px 0 6px}input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
 button{margin-top:18px;width:100%;padding:12px;border:0;border-radius:8px;background:var(--accent);color:#fff;font:inherit;font-weight:600}
 .hint{font-size:13px;color:var(--muted);margin-top:6px}.ok{color:var(--accent);font-weight:600}
+details.opt{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}details.opt summary{cursor:pointer;font-weight:600;color:var(--accent)}
 label.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:14px;color:var(--muted);margin-top:18px}label.check input{width:auto;margin-top:3px}.err{color:var(--err);font-weight:600}
 code,.url{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all}.url{display:block;padding:12px;border:1px dashed var(--line);border-radius:8px;background:var(--bg);margin:8px 0}
 ol{padding-left:20px;margin:0}li{margin:6px 0}
@@ -1021,6 +1022,9 @@ ${script}
   );
 }
 
+const GARMIN_CONSENT =
+  "I understand that Garmin's terms say a Personal API key is for my own use, and that this shared service, run by the group's admin, will store my key and use it to read my Garmin data. Garmin could revoke the key.";
+
 function joinForm(help, base, error = "") {
   return page(
     "Join · " + APP_NAME,
@@ -1030,7 +1034,13 @@ function joinForm(help, base, error = "") {
 ${error ? `<p class="err">${escapeHtml(error)}</p>` : ""}
 <label for="invite">Invite code</label><input id="invite" name="invite" autocomplete="off" required>
 <label for="key">Your Intervals.icu API key</label><input id="key" name="key" autocomplete="off" required>
-<div class="hint">Intervals.icu → Settings → Developer Settings → API key. It's stored only on this server and used only to add and read your planned workouts.</div>
+<div class="hint">Intervals.icu → Settings → Developer Settings → API key. It's stored only on this server and used only to read your training and manage your planned workouts.</div>
+<details class="opt"><summary>Use Garmin? Add your Garmin key (optional)</summary>
+<p class="hint">Lets Claude or ChatGPT also read Garmin data that Intervals.icu doesn't have: stress, Body Battery, and Garmin's own sleep and HRV detail. Read-only. You can also add or remove it later at <a href="${base}/garmin">/garmin</a>.</p>
+<label for="gkey">Garmin API key</label><input id="gkey" name="gkey" type="password" autocomplete="off">
+<div class="hint">Create a Personal API key in Garmin Connect on the web.</div>
+<label class="check"><input type="checkbox" name="consent" value="1"> ${GARMIN_CONSENT}</label>
+</details>
 <button type="submit">Get my connector URL</button>
 </form></div>`,
     { help }
@@ -1069,10 +1079,29 @@ async function handleJoin(request, env, base) {
     }
   }
 
+  // Optional Garmin key: never blocks joining. A problem is reported on the success page instead.
+  const gkey = String(form.get("gkey") || "").trim();
+  let garminNote = keep.garminKey ? "kept" : "";
+  let garminToken = null;
+  if (gkey) {
+    if (form.get("consent") !== "1") garminNote = "Your Garmin key wasn't saved because the consent box wasn't ticked.";
+    else if (!/^[\x21-\x7e]{8,1024}$/.test(gkey)) garminNote = "Your Garmin key wasn't saved: it doesn't look like a Garmin API key.";
+    else {
+      try {
+        garminToken = await garminExchange(gkey);
+        keep = { garminKey: gkey, garminSavedAt: new Date().toISOString() };
+        garminNote = "saved";
+      } catch (e) {
+        garminNote = "Your Garmin key wasn't saved: " + e.message;
+      }
+    }
+  }
+
   const token = randomToken();
   const hash = await sha256(token);
   await env.USERS.put("user:" + hash, JSON.stringify({ name, athleteId, apiKey, created: new Date().toISOString(), ...keep }));
   if (athleteId) await env.USERS.put("athlete:" + athleteId, hash);
+  if (athleteId && garminToken) await env.USERS.put(garminTokenKey(athleteId), JSON.stringify({ ...garminToken, forKey: keep.garminSavedAt }));
 
   const url = `${new URL(request.url).origin}${base}/mcp/${token}`;
   return page(
@@ -1095,8 +1124,12 @@ async function handleJoin(request, env, base) {
 <li>In Intervals.icu Settings, connect Zwift, Garmin and/or Wahoo so planned workouts sync to them.</li>
 <li>Send a photo of a workout and say which date you want it on.</li>
 </ol>
-<p style="margin:12px 0 4px;color:var(--ink)"><b>Use Garmin?</b> (optional)</p>
-<p style="margin:0">Add your Garmin key at <a href="${base}/garmin">${escapeHtml(new URL(request.url).host)}${base}/garmin</a> to get stress, Body Battery and Garmin's own sleep and HRV data too.</p>
+${
+  garminNote === "saved" || garminNote === "kept"
+    ? `<p class="ok" style="margin:12px 0 0">Garmin connected${garminNote === "kept" ? " (kept from before)" : ""}. Manage it at <a href="${base}/garmin">/garmin</a>.</p>`
+    : `${garminNote ? `<p class="err" style="margin:12px 0 4px">${escapeHtml(garminNote)}</p>` : `<p style="margin:12px 0 4px;color:var(--ink)"><b>Use Garmin?</b> (optional)</p>`}
+<p style="margin:0">Add your Garmin key at <a href="${base}/garmin">${escapeHtml(new URL(request.url).host)}${base}/garmin</a> to get stress, Body Battery and Garmin's own sleep and HRV data too.</p>`
+}
 <div class="hint">You can use the same URL in both apps. Lost it? Come back to this page and join again. You'll get a new URL and the old one stops working.</div></div>`,
     { help }
   );
@@ -1115,7 +1148,7 @@ ${msg ? `<p class="${ok ? "ok" : "err"}">${escapeHtml(msg)}</p>` : ""}
 <div class="hint">The personal URL you got when you joined. It shows this is you.</div>
 <label for="gkey">Garmin API key</label><input id="gkey" name="gkey" type="password" autocomplete="off">
 <div class="hint">Create a Personal API key in Garmin Connect on the web. Keys expire after up to a year, then add the new one here.</div>
-<label class="check"><input type="checkbox" name="consent" value="1"> I understand that Garmin's terms say a Personal API key is for my own use, and that this shared service, run by the group's admin, will store my key and use it to read my Garmin data. Garmin could revoke the key.</label>
+<label class="check"><input type="checkbox" name="consent" value="1"> ${GARMIN_CONSENT}</label>
 <div class="row"><button type="submit" name="action" value="save">Save Garmin key</button><button type="submit" name="action" value="remove" class="ghost" formnovalidate>Remove my Garmin key</button></div>
 </form></div>`,
     { help }

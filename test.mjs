@@ -441,7 +441,38 @@ await admin("/admin/users/i2", "DELETE");
 assert(!(await USERS.get("garmin_token:i2")), "removing a member deletes their Garmin token");
 
 html = await join("ride2026", "rutakey12");
-assert(html.includes("/garmin") && html.includes("Use Garmin?"), "join success page links to /garmin");
+assert(html.includes("/garmin") && html.includes("Garmin connected (kept from before)"), "join success page shows kept Garmin + links to /garmin");
 assert((await (await req("/join")).text()).includes("Optional: Garmin"), "instructions mention the optional Garmin step");
+
+// --- optional Garmin key on the join form ---
+const joinWith = (fields) => req("/join", { method: "POST", body: new URLSearchParams({ invite: "ride2026", ...fields }) }).then((x) => x.text());
+let jp = await (await req("/join")).text();
+assert(jp.includes('<details class="opt">') && jp.includes('name="gkey"') && jp.includes('name="consent"') && !/name="gkey"[^>]*required/.test(jp), "join form has an optional, folded Garmin section");
+G.goodKey = "join-garmin-key-4242";
+jp = await joinWith({ key: "tomaskey1" });
+let jt = tokenFrom(jp);
+assert(jt && !(await toolNames(jt)).includes("garmin_daily") && jp.includes("Use Garmin?"), "joining without a Garmin key works as before");
+jp = await joinWith({ key: "tomaskey1", gkey: G.goodKey });
+jt = tokenFrom(jp);
+assert(jt && jp.includes("consent box wasn") && !(await toolNames(jt)).includes("garmin_daily"), "Garmin key without consent: joined, key not saved, told why");
+jp = await joinWith({ key: "tomaskey1", gkey: "wrong-key-1111", consent: "1" });
+jt = tokenFrom(jp);
+assert(jt && jp.includes("rejected the API key") && !(await toolNames(jt)).includes("garmin_daily"), "bad Garmin key: joined anyway, key not saved, told why");
+const tokCalls0 = G.tokenCalls;
+jp = await joinWith({ key: "tomaskey1", gkey: G.goodKey, consent: "1" });
+jt = tokenFrom(jp);
+assert(jt && jp.includes("Garmin connected") && (await toolNames(jt)).includes("garmin_daily") && (await USERS.get("garmin_token:i2")), "valid Garmin key at sign-up: saved, token cached, tools appear");
+out = await call(jt, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
+assert(!out.isError && G.tokenCalls === tokCalls0 + 1, "Garmin works straight after joining (no extra token exchange)");
+jp = await joinWith({ key: "tomaskey1" });
+jt = tokenFrom(jp);
+assert(jp.includes("kept from before") && (await toolNames(jt)).includes("garmin_daily"), "re-joining without a key keeps the saved one");
+G.goodKey = "join-garmin-key-new1";
+jp = await joinWith({ key: "tomaskey1", gkey: G.goodKey, consent: "1" });
+jt = tokenFrom(jp);
+const recNow = JSON.parse([...store.entries()].find(([k, v]) => k.startsWith("user:") && JSON.parse(v).athleteId === "i2")[1]);
+assert(recNow.garminKey === "join-garmin-key-new1" && !jp.includes("join-garmin-key-new1"), "re-joining with a new key replaces it; key never echoed");
+const gpage = await (await req("/garmin")).text();
+assert(gpage.includes("Garmin could revoke") && jp.length > 0, "same consent wording on /garmin");
 
 console.log(`\nall ${n} tests passed`);
