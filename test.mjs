@@ -34,7 +34,30 @@ const MOCK = {
     { type: "RECOVERY", moving_time: 180, average_watts: 140, zone: 1, average_heartrate: 140, max_heartrate: 165, average_cadence: 85 },
   ] },
 };
+const G = { tokenCalls: 0, goodKey: "garmin-key-1234", seen: [] };
+const b64u = (o) => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+const garminFetch = async (url, init) => {
+  const path = url.slice("https://personal.connectapi.garmin.com".length);
+  const auth = init.headers.Authorization;
+  if (path === "/personalapitoken-service/personal-api/personal-api-key/token") {
+    G.tokenCalls++;
+    if (auth !== "ApiKey " + G.goodKey) return new Response("bad key", { status: 401 });
+    return new Response(`${b64u({ alg: "none" })}.${b64u({ exp: Math.floor(Date.now() / 1000) + 86400 })}.sig`, { headers: { "content-type": "text/plain" } });
+  }
+  G.seen.push({ path, auth });
+  if (!/^Bearer .+\..+\..+/.test(auth || "")) return new Response("no", { status: 401 });
+  if (path.startsWith("/usersummary-service/stats/stress/daily/")) return Response.json([{ calendarDate: "2026-11-05", values: { overallStressLevel: 31, restStressDuration: 33000, highStressDuration: null } }]);
+  if (path.startsWith("/wellness-service/wellness/bodyBattery/reports/daily")) return Response.json([{ date: "2026-11-05", charged: 61, drained: 48, bodyBatteryValuesArray: Array.from({ length: 200 }, (_, i) => [i, 50]) }]);
+  if (path.startsWith("/usersummary-service/v2/dailysummaries")) return Response.json([{ calendarDate: "2026-11-05", totalSteps: 3730, restingHeartRate: 53, averageStressLevel: 31, bodyBatteryHighestValue: 88, unknownThing: null }]);
+  if (path.startsWith("/sleep-service/sleep/dailySleepSummariesByDate")) return Response.json([{ calendarDate: "2026-11-05", sleepScore: 90, deepSleepSeconds: 5400.123456 }]);
+  if (path.startsWith("/hrv-service/hrv/daily/")) return new Response("{}", { status: 404 });
+  if (path.startsWith("/activitylist-service/activities/search/activities")) return Response.json([{ activityId: 987654321, activityName: "Endurance #2", aerobicTrainingEffect: 2.8, activityTrainingLoad: 61.2 }]);
+  if (path === "/activity-service/activity/987654321") return Response.json({ activityId: 987654321, summaryDTO: { trainingEffect: 2.8 } });
+  if (path.startsWith("/fitnessage-service/fitnessage/v2/")) return Response.json({ fitnessAge: 33, chronologicalAge: 36 });
+  return new Response("{}", { status: 404 });
+};
 globalThis.fetch = async (url, init = {}) => {
+  if (String(url).startsWith("https://personal.connectapi.garmin.com")) return garminFetch(String(url), init);
   const key = atob(init.headers.Authorization.slice(6)).split(":")[1];
   calls.push({ url, key, init });
   const a = athletes[key];
@@ -324,5 +347,75 @@ out = await call(T, "query_intervals", { path: "/activity/i100/file" });
 assert(out.isError && out.content[0].text.includes("returns a file"), "binary downloads refused");
 const qi = (await rpc(T, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.find((t) => t.name === "query_intervals");
 assert(qi.annotations.readOnlyHint, "query_intervals is read-only");
+
+// --- Garmin (owner only) ---
+const gput = (body, tok = "admintok") => req("/admin/garmin", { method: "PUT", headers: { authorization: "Bearer " + tok }, body: JSON.stringify(body) });
+const gOwner = tokenFrom(await join("ride2026", "rutakey12")); // Rūta = i3 plays the owner
+const gFriend = tokenFrom(await join("ride2026", "tomaskey1")); // Tomas = i2 plays a friend
+const toolNames = async (tok) => (await rpc(tok, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.map((t) => t.name);
+let gv = await (await admin("/admin/garmin")).json();
+assert(gv.configured === false, "garmin: not set up initially");
+assert(!(await toolNames(gOwner)).some((t) => t.startsWith("garmin_")), "no Garmin tools before a key is saved");
+assert((await req("/admin/garmin")).status === 404, "garmin admin needs the admin token");
+r = await gput({ athleteId: "i3", apiKey: "wrong-key-0000" });
+assert(r.status === 400 && (await r.text()).includes("rejected"), "a bad Garmin key is refused and not saved");
+assert(!(await (await admin("/admin/garmin")).json()).configured, "still not set up after a bad key");
+r = await gput({ athleteId: "i3" });
+assert(r.status === 400, "no key and nothing saved -> refused");
+r = await gput({ athleteId: "i3", apiKey: G.goodKey });
+gv = await r.json();
+assert(r.status === 200 && gv.configured && gv.athleteId === "i3" && gv.keyHint === "…1234" && !JSON.stringify(gv).includes(G.goodKey), "good key saved; only last 4 shown back");
+assert(!JSON.stringify(await (await admin("/admin/garmin")).json()).includes(G.goodKey), "GET never returns the key");
+
+let names = await toolNames(gOwner);
+assert(["garmin_daily", "garmin_activities", "garmin_activity", "garmin_query"].every((t) => names.includes(t)) && names.length === 14, "owner sees the 4 Garmin tools");
+assert(!(await toolNames(gFriend)).some((t) => t.startsWith("garmin_")), "friends never see Garmin tools");
+out = await call(gFriend, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05" });
+assert(out.isError && out.content[0].text.includes("isn't set up"), "friend calling a Garmin tool is refused");
+
+const tokBefore = G.tokenCalls;
+out = await call(gOwner, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05" });
+txt = out.content[0].text;
+const daily = JSON.parse(txt);
+assert(daily.stress[0].values.overallStressLevel === 31 && daily.body_battery[0].charged === 61 && daily.summary[0].totalSteps === 3730 && daily.sleep[0].sleepScore === 90, "garmin_daily returns stress, Body Battery, summary, sleep");
+assert(daily.body_battery[0].bodyBatteryValuesArray === "[200 samples omitted]" && !txt.includes("unknownThing") && !txt.includes("highStressDuration") && daily.sleep[0].deepSleepSeconds === 5400.12, "time series summarised, nulls dropped, decimals rounded");
+assert(daily.hrv.error && daily.hrv.error.includes("404"), "a missing section reports its error without failing the rest");
+assert(G.tokenCalls === tokBefore, "access token cached from the save (no new exchange)");
+assert(G.seen.every((x) => x.auth.startsWith("Bearer ")), "data calls use the bearer token");
+
+out = await call(gOwner, "garmin_daily", { oldest: "2026-10-01", newest: "2026-11-05" });
+assert(out.isError && out.content[0].text.includes("max 27"), "garmin_daily range capped at 28 days");
+out = await call(gOwner, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
+assert(Object.keys(JSON.parse(out.content[0].text)).join() === "stress", "sections picks a subset");
+
+out = await call(gOwner, "garmin_activities", { oldest: "2026-10-01", newest: "2026-11-05", limit: 500 });
+assert(JSON.parse(out.content[0].text)[0].activityId === 987654321 && G.seen.at(-1).path.includes("limit=100"), "garmin_activities works, limit capped at 100");
+out = await call(gOwner, "garmin_activity", { id: "987654321" });
+assert(JSON.parse(out.content[0].text).summaryDTO.trainingEffect === 2.8, "garmin_activity works");
+out = await call(gOwner, "garmin_activity", { id: "i100" });
+assert(out.isError, "garmin_activity needs a numeric id");
+out = await call(gOwner, "garmin_query", { path: "/fitnessage-service/fitnessage/v2/2026-11-05" });
+assert(JSON.parse(out.content[0].text).fitnessAge === 33, "garmin_query reads any service path");
+for (const bad of ["/download-service/files/activity/1", "/personalapitoken-service/personal-api/personal-api-key/token", "/fitnessage-service/../x", "https://evil.example/x", "/notaservice/x"]) {
+  out = await call(gOwner, "garmin_query", { path: bad });
+  assert(out.isError, "garmin_query rejects " + bad);
+}
+out = await call(gOwner, "garmin_query", { path: "/hrv-service/hrv/2026-11-05" });
+assert(out.isError && out.content[0].text.includes("VO2max"), "404 explains what the Personal API lacks");
+
+// expired/revoked key mid-way: token cache cleared -> exchange fails with a clear message
+await USERS.delete("config:garmin_token");
+G.goodKey = "rotated-key-9999";
+out = await call(gOwner, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05" });
+assert(out.isError && out.content[0].text.includes("rejected the API key"), "revoked key gives a clear error");
+r = await gput({ athleteId: "i3", apiKey: "rotated-key-9999" });
+assert(r.status === 200 && (await r.json()).keyHint === "…9999", "new key can be saved");
+r = await gput({ athleteId: "i2" });
+assert(r.status === 200 && (await r.json()).keyHint === "…9999", "owner can be changed without re-entering the key");
+assert((await toolNames(gFriend)).includes("garmin_daily") && !(await toolNames(gOwner)).includes("garmin_daily"), "Garmin tools follow the chosen member");
+r = await admin("/admin/garmin", "DELETE");
+assert(!(await r.json()).configured && !(await toolNames(gFriend)).includes("garmin_daily") && !(await USERS.get("config:garmin_token")), "remove clears key, token and tools");
+const apG = await (await req("/admin")).text();
+assert(apG.includes('id="g-who"') && apG.includes('id="g-key"') && apG.includes("your own use only"), "admin page has the Garmin section");
 
 console.log(`\nall ${n} tests passed`);

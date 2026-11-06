@@ -38,6 +38,25 @@ The AI gets two editable instruction texts on `/admin`:
 
 Both are sent as the connector's instructions. The coaching text is also included in `get_training_overview`'s description, for apps that ignore server instructions.
 
+## Garmin Connect (owner only)
+
+The admin page has a **Garmin Connect** section. Paste your [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) key and pick your own member. Only that member's connector gets four extra read-only tools:
+
+| Tool | What it does |
+| --- | --- |
+| `garmin_daily` | Daily summary, stress, Body Battery, sleep and overnight HRV for up to 28 days. Covers what Intervals.icu doesn't have. |
+| `garmin_activities` | Garmin's activity list for a date range, with training effect, load and zones (up to 100 per call). |
+| `garmin_activity` | One Garmin activity in detail. |
+| `garmin_query` | GET any Personal API path (`/<name>-service/...`). File downloads are blocked. |
+
+How it works:
+- **Key check and storage:** the key is checked with Garmin when you save it, then stored in KV (`config:garmin`). It's never shown back; you only see the last 4 characters.
+- **Token handling:** the Worker swaps the key for a 24-hour token, caches it (`config:garmin_token`) and renews it automatically.
+- **Output:** responses are Garmin's own JSON, trimmed. Empty fields are dropped and long time series become a sample count, so it isn't a field-by-field mapping.
+- **Not in the Personal API:** VO2max, training readiness, training status and race predictions return 404. Writing (sending workouts to the watch) isn't possible either.
+- **Keys expire** after up to a year. Paste the new one in `/admin`.
+- **Personal use only.** Garmin's terms allow a Personal API key only for its owner's own use, so don't store friends' keys here. A friend who wants Garmin data should run their own copy of this Worker.
+
 ## Custom domain: naidzinavicius.dev/intervals-mcp
 
 The Worker answers at **`https://naidzinavicius.dev/intervals-mcp/...`** and at the old `*.workers.dev` address. Any other path on the domain stays on GitHub Pages.
@@ -131,4 +150,4 @@ To stop new sign-ups, change or delete the `INVITE_CODE` secret.
 - **Gemini:** consumer accounts can't add custom connectors like this one.
 - **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
 - **Trust:** friends' API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can revoke their key in Intervals.icu at any time.
-- **Tests:** run `node test.mjs` (107 cases, with a mocked KV and Intervals.icu API).
+- **Tests:** run `node test.mjs` (141 cases, with mocked KV, Intervals.icu and Garmin APIs).

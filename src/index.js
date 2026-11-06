@@ -48,7 +48,7 @@ const DEFAULT_GUIDE = `Typical use: the user sends a photo of a workout (gym whi
 // this is the default used when nothing is stored. Sent as server instructions and inside the
 // get_training_overview description.
 const DEFAULT_COACH = `Reading training data and suggesting workouts:
-1. Start with get_training_overview, passing today as the user's local date (default 14 days). It returns FTP and zones, recent activities, the fitness/fatigue/form trend and the next 7 days of planned workouts. Dig deeper with list_activities (summary = "weekly" for anything longer than ~3 months), get_activity (one session: zones, intervals, all fields) and get_wellness (every daily value incl. HRV, sleep, VO2max). For anything else (power curves, second-by-second streams, a single raw record) use query_intervals. Prefer one well-chosen call over many.
+1. Start with get_training_overview, passing today as the user's local date (default 14 days). It returns FTP and zones, recent activities, the fitness/fatigue/form trend and the next 7 days of planned workouts. Dig deeper with list_activities (summary = "weekly" for anything longer than ~3 months), get_activity (one session: zones, intervals, all fields) and get_wellness (every daily value incl. HRV, sleep, VO2max). For anything else (power curves, second-by-second streams, a single raw record) use query_intervals. If garmin_* tools are available, use garmin_daily for stress, Body Battery and Garmin's own sleep/HRV detail, which Intervals.icu doesn't have. Prefer one well-chosen call over many.
 2. How to read the numbers: fitness = CTL (42-day load), fatigue = ATL (7-day load), form = CTL - ATL. Form above +5 is fresh; -10 to -30 is a normal productive training block; below about -30 is heavily loaded. Ramp rate above about 7 per week is aggressive. Intensity factor (IF = NP / FTP) >= 0.85 is a hard day, below 0.75 easy. Decoupling under 5% on a long steady interval means good aerobic durability. Falling HRV, rising resting HR, short sleep or low readiness argue for an easier day.
 3. Common questions: "how were my last 2 weeks" = overview, then summarise volume, load, hard days and the direction of fitness/form; "how has my fitness changed since X" = get_wellness for the range (CTL at start, peak, now) plus weekly list_activities to explain why; "how did yesterday's intervals go" = list_activities to find the id, then get_activity and compare reps (power fade, HR drift); "compare this month to last" = weekly list_activities over both. Quote the actual numbers and keep it to a few bullets unless asked for more.
 4. Suggesting: avoid two hard days in a row, keep about 80% of time easy (Z1-Z2), choose recovery (30-45 min Z1) or endurance (Z2) when form is very low, ramp is high or wellness is poor, and only schedule a quality session (threshold, sweet spot, VO2max) when form is neutral or better and the last hard day was 48h+ ago. Respect workouts already planned; don't put a hard day before a planned key session or race. Give targets as % FTP using the athlete's FTP.
@@ -251,11 +251,203 @@ async function intervals(apiKey, path, init = {}) {
 // Resolve a URL token to a user record { name, apiKey } or null.
 async function resolveUser(token, env) {
   if (env.PATH_TOKEN && env.INTERVALS_API_KEY && timingSafeEqual(token, env.PATH_TOKEN)) {
-    return { name: "owner", apiKey: env.INTERVALS_API_KEY };
+    return { name: "owner", athleteId: null, apiKey: env.INTERVALS_API_KEY };
   }
   if (!env.USERS || !/^[a-f0-9]{48}$/.test(token)) return null;
   const rec = await env.USERS.get("user:" + (await sha256(token)), "json");
   return rec && rec.apiKey ? rec : null;
+}
+
+// ---------- Garmin Connect Personal API (one owner only) ----------
+// Garmin's Personal API key is for the key owner's own use, so the key is stored once (via /admin) and the
+// Garmin tools are only offered on the connector of the member it belongs to.
+
+const GARMIN_BASE = "https://personal.connectapi.garmin.com";
+const GARMIN_CFG = "config:garmin"; // { apiKey, athleteId, savedAt }
+const GARMIN_TOKEN = "config:garmin_token"; // { token, exp, forKey }
+
+async function getGarmin(env) {
+  if (!env.USERS) return null;
+  try {
+    return await env.USERS.get(GARMIN_CFG, "json");
+  } catch {
+    return null;
+  }
+}
+const userKey = (user) => (user.athleteId ? String(user.athleteId) : "owner");
+const garminFor = (user, g) => (g && g.apiKey && String(g.athleteId) === userKey(user) ? g : null);
+
+function jwtExp(tok) {
+  try {
+    const p = JSON.parse(atob(tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return typeof p.exp === "number" ? p.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+async function garminExchange(apiKey) {
+  const res = await fetch(GARMIN_BASE + "/personalapitoken-service/personal-api/personal-api-key/token", {
+    method: "POST",
+    headers: { Authorization: "ApiKey " + apiKey, Accept: "application/json, text/plain, */*" },
+  });
+  const text = await res.text();
+  if (res.status === 401 || res.status === 403) {
+    throw new Error("Garmin rejected the API key (wrong, expired or revoked). Create a new one in Garmin Connect and save it in /admin.");
+  }
+  if (!res.ok) throw new Error(`Garmin token request failed (${res.status}): ${text.slice(0, 200)}`);
+  let token = text.trim();
+  try {
+    const j = JSON.parse(text);
+    token = typeof j === "string" ? j : j.access_token || j.accessToken || j.token || j.jwt || "";
+  } catch {}
+  token = String(token).replace(/^"|"$/g, "");
+  if (!token) throw new Error("Garmin returned no access token.");
+  return { token, exp: jwtExp(token) || Date.now() + 23 * 3600e3 };
+}
+
+async function garminToken(env, g, force = false) {
+  if (!force) {
+    const c = await env.USERS.get(GARMIN_TOKEN, "json");
+    if (c && c.token && c.forKey === g.savedAt && c.exp - Date.now() > 10 * 60e3) return c.token;
+  }
+  const t = await garminExchange(g.apiKey);
+  await env.USERS.put(GARMIN_TOKEN, JSON.stringify({ ...t, forKey: g.savedAt }));
+  return t.token;
+}
+
+async function garminGet(env, g, path) {
+  const get = (token, accept = "application/json") => fetch(GARMIN_BASE + path, { headers: { Authorization: "Bearer " + token, Accept: accept } });
+  let res = await get(await garminToken(env, g));
+  if (res.status === 401) res = await get(await garminToken(env, g, true));
+  if (res.status === 406) res = await get(await garminToken(env, g), "*/*");
+  const text = await res.text();
+  if (res.status === 404) {
+    throw new Error(`Garmin has no data at ${path} (404). Some data, e.g. VO2max, training readiness and training status, isn't in the Personal API.`);
+  }
+  if (!res.ok) throw new Error(`Garmin ${res.status}: ${text.slice(0, 300)}`);
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+// Drop empty values, round long decimals, and replace long raw sample arrays (time series) with a count.
+function compact(v) {
+  if (v == null || v === "") return undefined;
+  if (Array.isArray(v)) {
+    if (v.length > 60 && v.every((x) => x == null || typeof x !== "object" || Array.isArray(x))) return `[${v.length} samples omitted]`;
+    const arr = v.map(compact).filter((x) => x !== undefined);
+    return arr.length ? arr : undefined;
+  }
+  if (typeof v === "object") {
+    const o = {};
+    for (const [k, x] of Object.entries(v)) {
+      const c = compact(x);
+      if (c !== undefined) o[k] = c;
+    }
+    return Object.keys(o).length ? o : undefined;
+  }
+  if (typeof v === "number" && !Number.isInteger(v)) return Math.round(v * 100) / 100;
+  return v;
+}
+
+const OUT_MAX = 60000;
+const clip = (s) => (s.length > OUT_MAX ? s.slice(0, OUT_MAX) + `\n…(truncated: ${s.length} characters in total; narrow the date range)` : s);
+const garminText = (obj) => clip(typeof obj === "string" ? obj : JSON.stringify(compact(obj) ?? {}));
+
+const GARMIN_TOOLS = [
+  {
+    name: "garmin_daily",
+    description:
+      "Garmin Connect daily health data for a date range (up to 28 days), straight from Garmin: daily summary (steps, calories, intensity minutes, resting HR, stress and Body Battery figures), stress, Body Battery, sleep (stages, score) and overnight HRV. Use it for what Intervals.icu doesn't have, above all stress and Body Battery. Returns Garmin's own JSON, trimmed. sections picks a subset.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        oldest: DATE_PROP,
+        newest: DATE_PROP,
+        sections: { type: "array", items: { type: "string", enum: ["summary", "stress", "body_battery", "sleep", "hrv"] }, description: "Default: all" },
+      },
+      required: ["oldest", "newest"],
+    },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "garmin_activities",
+    description: "Activities from Garmin Connect between two dates (Garmin's own summaries: training effect, training load, HR zones, etc.). Each item has an activityId for garmin_activity.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        oldest: DATE_PROP,
+        newest: DATE_PROP,
+        limit: { type: "integer", description: "1-100, default 20", default: 20 },
+      },
+      required: ["oldest", "newest"],
+    },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "garmin_activity",
+    description: "One Garmin Connect activity in detail, by Garmin activityId.",
+    inputSchema: { type: "object", properties: { id: { type: "string", description: "Garmin activityId (numbers)" } }, required: ["id"] },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "garmin_query",
+    description:
+      "Read-only: GET any Garmin Connect Personal API path and return trimmed JSON. Paths look like /<name>-service/..., e.g. /wellness-service/wellness/dailyHeartRate?date=2026-11-05, /fitnessage-service/fitnessage/v2/2026-11-05, /biometric-service/heartRateZones/v2, /usersummary-service/stats/steps/daily/2026-11-01/2026-11-05, /wellness-service/wellness/daily/spo2acclimation/2026-11-05. File downloads are not allowed.",
+    inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+    annotations: READ_ONLY,
+  },
+];
+
+async function callGarminTool(name, args, env, g) {
+  if (name === "garmin_daily") {
+    const { oldest, newest } = args;
+    checkRange(oldest, newest, 27);
+    const want = Array.isArray(args.sections) && args.sections.length ? args.sections : ["summary", "stress", "body_battery", "sleep", "hrv"];
+    const paths = {
+      summary: `/usersummary-service/v2/dailysummaries?startDate=${oldest}&endDate=${newest}`,
+      stress: `/usersummary-service/stats/stress/daily/${oldest}/${newest}`,
+      body_battery: `/wellness-service/wellness/bodyBattery/reports/daily?startDate=${oldest}&endDate=${newest}`,
+      sleep: `/sleep-service/sleep/dailySleepSummariesByDate?startDate=${oldest}&endDate=${newest}`,
+      hrv: `/hrv-service/hrv/daily/${oldest}/${newest}`,
+    };
+    const out = {};
+    await Promise.all(
+      want.filter((k) => paths[k]).map(async (k) => {
+        try {
+          out[k] = await garminGet(env, g, paths[k]);
+        } catch (e) {
+          if (/rejected the API key/.test(e.message)) throw e;
+          out[k] = { error: e.message };
+        }
+      })
+    );
+    return garminText(out);
+  }
+  if (name === "garmin_activities") {
+    const { oldest, newest } = args;
+    checkRange(oldest, newest, 366);
+    const limit = Math.min(100, Math.max(1, parseInt(args.limit ?? 20, 10) || 20));
+    return garminText(await garminGet(env, g, `/activitylist-service/activities/search/activities?start=0&limit=${limit}&startDate=${oldest}&endDate=${newest}`));
+  }
+  if (name === "garmin_activity") {
+    const id = String(args.id ?? "").trim();
+    if (!/^\d{1,20}$/.test(id)) throw new Error("id must be a numeric Garmin activityId");
+    return garminText(await garminGet(env, g, `/activity-service/activity/${id}`));
+  }
+  if (name === "garmin_query") {
+    let path = String(args.path || "").trim().replace(/^https?:\/\/personal\.connectapi\.garmin\.com/, "");
+    if (!path.startsWith("/")) path = "/" + path;
+    const SAFE = /^\/[a-z0-9]+(-[a-z0-9]+)*-service(\/[A-Za-z0-9_.-]+)+\/?(\?[A-Za-z0-9_.,:%=&+-]*)?$/;
+    if (!SAFE.test(path) || path.includes("..") || /^\/(download|upload|personalapitoken)-service/.test(path)) {
+      throw new Error("path must be a Garmin API path like /wellness-service/wellness/dailyHeartRate?date=2026-11-05 (no file downloads)");
+    }
+    return garminText(await garminGet(env, g, path));
+  }
+  throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32602 });
 }
 
 // ---------- MCP ----------
@@ -456,9 +648,14 @@ async function athleteText(apiKey) {
   return [head || "Athlete", ...list.map(sportLine)].join("\n");
 }
 
-async function callTool(name, args, user) {
+async function callTool(name, args, user, ctx = {}) {
   args = args || {};
   const key = user.apiKey;
+
+  if (String(name).startsWith("garmin_")) {
+    if (!ctx.garmin) throw new Error("Garmin isn't set up for this connector.");
+    return callGarminTool(name, args, ctx.env, ctx.garmin);
+  }
 
   if (name === "create_workout") {
     const { date, name: title, description, type = "Ride", slot = 1 } = args;
@@ -683,10 +880,10 @@ async function handleRpc(msg, user, texts) {
     case "ping":
       return ok({});
     case "tools/list":
-      return ok({ tools: buildTools(texts.guide, texts.coach) });
+      return ok({ tools: [...buildTools(texts.guide, texts.coach), ...(texts.garmin ? GARMIN_TOOLS : [])] });
     case "tools/call":
       try {
-        const text = await callTool(params?.name, params?.arguments, user);
+        const text = await callTool(params?.name, params?.arguments, user, texts);
         return ok({ content: [{ type: "text", text }] });
       } catch (e) {
         if (e.code === -32602) return err(-32602, e.message);
@@ -716,6 +913,9 @@ async function handleMcp(request, token, env) {
   const texts = needsTexts
     ? { guide: await getConfig(env, "guide"), coach: await getConfig(env, "coach") }
     : { guide: DEFAULT_GUIDE, coach: DEFAULT_COACH };
+  const needsGarmin = msgs.some((m) => m && (m.method === "tools/list" || m.method === "tools/call"));
+  texts.env = env;
+  texts.garmin = needsGarmin ? garminFor(user, await getGarmin(env)) : null;
   const replies = (await Promise.all(msgs.map((m) => handleRpc(m, user, texts)))).filter(Boolean);
   if (!replies.length) return new Response(null, { status: 202 });
   return Response.json(batch ? replies : replies[0]);
@@ -795,7 +995,7 @@ function page(title, inner, { help = false, script = "" } = {}) {
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
 main{max-width:520px;margin:0 auto;padding:32px 16px}h1{font-size:22px;margin:0 0 8px}p{color:var(--muted);margin:0 0 16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
-label{display:block;font-weight:600;margin:14px 0 6px}input{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+label{display:block;font-weight:600;margin:14px 0 6px}input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
 button{margin-top:18px;width:100%;padding:12px;border:0;border-radius:8px;background:var(--accent);color:#fff;font:inherit;font-weight:600}
 .hint{font-size:13px;color:var(--muted);margin-top:6px}.err{color:var(--err);font-weight:600}
 code,.url{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all}.url{display:block;padding:12px;border:1px dashed var(--line);border-radius:8px;background:var(--bg);margin:8px 0}
@@ -937,6 +1137,17 @@ function adminPage(base) {
 <p class="hint" data-status></p>
 </div>
 
+<h2 class="sec">Garmin Connect (your own key)</h2>
+<p>Paste your Garmin Connect Personal API key and pick your own connector. Only that connector gets the Garmin tools: stress, Body Battery, sleep, HRV and Garmin activities. Garmin's terms allow the key for your own use only, so don't add a friend's key here.</p>
+<div class="card">
+<span class="badge" id="g-badge"></span>
+<label for="g-who">Connector that gets the Garmin tools</label><select id="g-who"></select>
+<label for="g-key">Garmin API key</label><input id="g-key" type="password" autocomplete="off" placeholder="Leave empty to keep the saved key">
+<div class="hint">Keys expire after up to a year. Garmin emails you a week before, then paste the new key here.</div>
+<div class="row"><button type="button" id="g-save">Save</button><button type="button" class="ghost" id="g-remove">Remove</button></div>
+<p class="hint" id="g-status"></p>
+</div>
+
 <h2 class="sec">Friend instructions</h2>
 <p>The Instructions dialog on the join page. HTML: &lt;h3&gt;, &lt;p&gt;, &lt;ol&gt;/&lt;ul&gt;/&lt;li&gt;, &lt;b&gt;, &lt;i&gt;, &lt;p class="note"&gt;.</p>
 <div class="card cfg" data-key="help">
@@ -970,6 +1181,24 @@ function render(users){
     li.appendChild(who);li.appendChild(b);list.appendChild(li);
   });
 }
+function fillGarmin(g,users){
+  var who=document.getElementById('g-who'),key=document.getElementById('g-key'),st=document.getElementById('g-status'),badge=document.getElementById('g-badge'),rm=document.getElementById('g-remove');
+  who.innerHTML='';
+  users.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name));}).forEach(function(u){var o=document.createElement('option');o.value=String(u.athleteId);o.textContent=u.name+' ('+u.athleteId+')';who.appendChild(o);});
+  var lo=document.createElement('option');lo.value='owner';lo.textContent='Original owner URL';who.appendChild(lo);
+  function show(c){badge.textContent=c.configured?'Connected · key '+c.keyHint+' · saved '+String(c.savedAt||'').slice(0,10):'Not set up';badge.className='badge'+(c.configured?' on':'');if(c.athleteId)who.value=String(c.athleteId);rm.hidden=!c.configured;}
+  show(g);
+  document.getElementById('g-save').onclick=function(){
+    st.textContent='Checking the key with Garmin…';
+    call('/admin/garmin','PUT',JSON.stringify({athleteId:who.value,apiKey:key.value.trim()})).then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t||r.status);});return r.json();})
+    .then(function(c){show(c);key.value='';st.textContent='Saved. Refresh the connector in Claude or ChatGPT to see the Garmin tools.';}).catch(function(e){st.textContent='Not saved: '+e.message;});
+  };
+  rm.onclick=function(){
+    if(rm.dataset.armed!=='1'){rm.dataset.armed='1';rm.textContent='Tap again to remove';return;}
+    rm.dataset.armed='';rm.textContent='Remove';st.textContent='Removing…';
+    call('/admin/garmin','DELETE').then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(c){show(c);st.textContent='Garmin key removed.';}).catch(function(){st.textContent='Could not remove.';});
+  };
+}
 function fillConfig(cfg){
   document.querySelectorAll('.cfg').forEach(function(box){
     var k=box.dataset.key,ta=box.querySelector('textarea'),badge=box.querySelector('[data-badge]'),st=box.querySelector('[data-status]');
@@ -991,11 +1220,11 @@ function fillConfig(cfg){
 }
 document.getElementById('auth').addEventListener('submit',function(e){
   e.preventDefault();tok=document.getElementById('tok').value.trim();say('');
-  Promise.all([call('/admin/users'),call('/admin/config')]).then(function(rs){
+  Promise.all([call('/admin/users'),call('/admin/config'),call('/admin/garmin')]).then(function(rs){
     if(rs[0].status===404)throw new Error('That admin token isn\\'t right.');
-    if(!rs[0].ok||!rs[1].ok)throw new Error('Something went wrong.');
-    return Promise.all([rs[0].json(),rs[1].json()]);
-  }).then(function(d){render(d[0]);fillConfig(d[1]);panel.hidden=false;})
+    if(!rs[0].ok||!rs[1].ok||!rs[2].ok)throw new Error('Something went wrong.');
+    return Promise.all([rs[0].json(),rs[1].json(),rs[2].json()]);
+  }).then(function(d){render(d[0]);fillConfig(d[1]);fillGarmin(d[2],d[0]);panel.hidden=false;})
   .catch(function(err){panel.hidden=true;say(err.message);});
 });
 })();
@@ -1038,6 +1267,47 @@ async function handleAdmin(request, env, path) {
     await env.USERS.delete("user:" + hash);
     await env.USERS.delete("athlete:" + athleteId);
     return Response.json({ removed: true, athleteId });
+  }
+
+  // Garmin key: GET status (key never returned), PUT {athleteId, apiKey?} (key checked with Garmin first), DELETE.
+  if (path === "/admin/garmin") {
+    const view = (g) => ({
+      configured: !!(g && g.apiKey),
+      athleteId: g?.athleteId ?? null,
+      keyHint: g?.apiKey ? "…" + g.apiKey.slice(-4) : null,
+      savedAt: g?.savedAt ?? null,
+    });
+    if (request.method === "GET") return Response.json(view(await getGarmin(env)));
+    if (request.method === "DELETE") {
+      await env.USERS.delete(GARMIN_CFG);
+      await env.USERS.delete(GARMIN_TOKEN);
+      return Response.json(view(null));
+    }
+    if (request.method === "PUT") {
+      let body;
+      try {
+        body = JSON.parse(await request.text());
+      } catch {
+        return new Response("Send JSON: {athleteId, apiKey}", { status: 400 });
+      }
+      const athleteId = String(body.athleteId ?? "").trim();
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(athleteId)) return new Response("Pick whose connector gets the Garmin tools.", { status: 400 });
+      const cur = await getGarmin(env);
+      const apiKey = String(body.apiKey ?? "").trim();
+      if (!apiKey && !cur?.apiKey) return new Response("Paste your Garmin API key.", { status: 400 });
+      if (apiKey && !/^[\x21-\x7e]{8,1024}$/.test(apiKey)) return new Response("That doesn't look like a Garmin API key.", { status: 400 });
+      const next = { apiKey: apiKey || cur.apiKey, athleteId, savedAt: apiKey ? new Date().toISOString() : cur.savedAt };
+      if (apiKey) {
+        try {
+          const t = await garminExchange(apiKey);
+          await env.USERS.put(GARMIN_TOKEN, JSON.stringify({ ...t, forKey: next.savedAt }));
+        } catch (e) {
+          return new Response(e.message, { status: 400 });
+        }
+      }
+      await env.USERS.put(GARMIN_CFG, JSON.stringify(next));
+      return Response.json(view(next));
+    }
   }
 
   // Editable texts: GET all, PUT one (plain-text body), DELETE one (back to default).
