@@ -22,6 +22,16 @@ Setup is one-time and takes about 10 minutes. The same guide is behind the **Ins
 
 You can use the same URL in Claude and ChatGPT.
 
+## Optional: Garmin
+
+To also give it Garmin data that Intervals.icu doesn't have (stress, Body Battery, and Garmin's own sleep and HRV detail):
+
+1. Create a **Personal API key** in Garmin Connect on the web.
+2. Open the **/garmin** page of the join site, e.g. `naidzinavicius.dev/intervals-mcp/garmin`.
+3. Paste your connector URL and the key, tick the box, and save.
+
+You can remove the key on the same page at any time.
+
 ## 3a. Claude
 
 Set this up on claude.ai in a web browser. After that, it works from the Claude mobile app too.

@@ -264,7 +264,7 @@ async function resolveUser(token, env) {
 
 const GARMIN_BASE = "https://personal.connectapi.garmin.com";
 const GARMIN_CFG = "config:garmin"; // { apiKey, athleteId, savedAt }
-const GARMIN_TOKEN = "config:garmin_token"; // { token, exp, forKey }
+const garminTokenKey = (athleteId) => "garmin_token:" + athleteId; // { token, exp, forKey }
 
 async function getGarmin(env) {
   if (!env.USERS) return null;
@@ -275,7 +275,13 @@ async function getGarmin(env) {
   }
 }
 const userKey = (user) => (user.athleteId ? String(user.athleteId) : "owner");
-const garminFor = (user, g) => (g && g.apiKey && String(g.athleteId) === userKey(user) ? g : null);
+// A member's own key (added at /garmin) wins; otherwise the key the admin assigned to this member in /admin.
+const garminFor = (user, g) =>
+  user.garminKey
+    ? { apiKey: user.garminKey, athleteId: userKey(user), savedAt: user.garminSavedAt }
+    : g && g.apiKey && String(g.athleteId) === userKey(user)
+      ? g
+      : null;
 
 function jwtExp(tok) {
   try {
@@ -308,11 +314,11 @@ async function garminExchange(apiKey) {
 
 async function garminToken(env, g, force = false) {
   if (!force) {
-    const c = await env.USERS.get(GARMIN_TOKEN, "json");
+    const c = await env.USERS.get(garminTokenKey(g.athleteId), "json");
     if (c && c.token && c.forKey === g.savedAt && c.exp - Date.now() > 10 * 60e3) return c.token;
   }
   const t = await garminExchange(g.apiKey);
-  await env.USERS.put(GARMIN_TOKEN, JSON.stringify({ ...t, forKey: g.savedAt }));
+  await env.USERS.put(garminTokenKey(g.athleteId), JSON.stringify({ ...t, forKey: g.savedAt }));
   return t.token;
 }
 
@@ -947,6 +953,9 @@ const DEFAULT_HELP = `<p>Send Claude or ChatGPT a photo of the whiteboard, or as
 </ol>
 <p class="note">Lost it? Just join again. You'll get a new URL and the old one stops working.</p>
 
+<h3>Optional: Garmin</h3>
+<p>To also give it Garmin data that Intervals.icu doesn't have (stress, Body Battery, Garmin's own sleep and HRV detail), create a Personal API key in Garmin Connect on the web, then open the <b>/garmin</b> page of this site and add it together with your connector URL. You can remove it there any time.</p>
+
 <h3>3a. Claude</h3>
 <p class="note">Set this up on claude.ai in a web browser. After that, it works from the Claude mobile app too.</p>
 <ol>
@@ -997,7 +1006,8 @@ main{max-width:520px;margin:0 auto;padding:32px 16px}h1{font-size:22px;margin:0 
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
 label{display:block;font-weight:600;margin:14px 0 6px}input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
 button{margin-top:18px;width:100%;padding:12px;border:0;border-radius:8px;background:var(--accent);color:#fff;font:inherit;font-weight:600}
-.hint{font-size:13px;color:var(--muted);margin-top:6px}.err{color:var(--err);font-weight:600}
+.hint{font-size:13px;color:var(--muted);margin-top:6px}.ok{color:var(--accent);font-weight:600}
+label.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:14px;color:var(--muted);margin-top:18px}label.check input{width:auto;margin-top:3px}.err{color:var(--err);font-weight:600}
 code,.url{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all}.url{display:block;padding:12px;border:1px dashed var(--line);border-radius:8px;background:var(--bg);margin:8px 0}
 ol{padding-left:20px;margin:0}li{margin:6px 0}
 .top{display:flex;justify-content:flex-end;margin-bottom:12px}
@@ -1064,15 +1074,20 @@ async function handleJoin(request, env, base) {
   const name = athlete?.name || athlete?.firstname || athlete?.id || "athlete";
   const athleteId = athlete?.id || null;
 
-  // One active connector per Intervals.icu athlete: re-joining replaces the old URL.
+  // One active connector per Intervals.icu athlete: re-joining replaces the old URL (keeping a saved Garmin key).
+  let keep = {};
   if (athleteId) {
     const prev = await env.USERS.get("athlete:" + athleteId);
-    if (prev) await env.USERS.delete("user:" + prev);
+    if (prev) {
+      const old = await env.USERS.get("user:" + prev, "json");
+      if (old?.garminKey) keep = { garminKey: old.garminKey, garminSavedAt: old.garminSavedAt };
+      await env.USERS.delete("user:" + prev);
+    }
   }
 
   const token = randomToken();
   const hash = await sha256(token);
-  await env.USERS.put("user:" + hash, JSON.stringify({ name, athleteId, apiKey, created: new Date().toISOString() }));
+  await env.USERS.put("user:" + hash, JSON.stringify({ name, athleteId, apiKey, created: new Date().toISOString(), ...keep }));
   if (athleteId) await env.USERS.put("athlete:" + athleteId, hash);
 
   const url = `${new URL(request.url).origin}${base}/mcp/${token}`;
@@ -1096,9 +1111,67 @@ async function handleJoin(request, env, base) {
 <li>In Intervals.icu Settings, connect Zwift, Garmin and/or Wahoo so planned workouts sync to them.</li>
 <li>Send a photo of a workout and say which date you want it on.</li>
 </ol>
+<p style="margin:12px 0 4px;color:var(--ink)"><b>Use Garmin?</b> (optional)</p>
+<p style="margin:0">Add your Garmin key at <a href="${base}/garmin">${escapeHtml(new URL(request.url).host)}${base}/garmin</a> to get stress, Body Battery and Garmin's own sleep and HRV data too.</p>
 <div class="hint">You can use the same URL in both apps. Lost it? Come back to this page and join again. You'll get a new URL and the old one stops working.</div></div>`,
     { help }
   );
+}
+
+// ---------- /garmin (members add or remove their own Garmin key) ----------
+
+function garminForm(base, help, msg = "", ok = false) {
+  return page(
+    "Garmin · " + APP_NAME,
+    `<h1>Add your Garmin data</h1>
+<p>Optional. Lets Claude or ChatGPT read Garmin data that Intervals.icu doesn't have: stress, Body Battery, and Garmin's own sleep and HRV detail. Read-only. It can't change anything in Garmin.</p>
+<div class="card"><form method="post" action="${base}/garmin">
+${msg ? `<p class="${ok ? "ok" : "err"}">${escapeHtml(msg)}</p>` : ""}
+<label for="url">Your connector URL</label><input id="url" name="url" autocomplete="off" required placeholder="https://…/mcp/…">
+<div class="hint">The personal URL you got when you joined. It shows this is you.</div>
+<label for="gkey">Garmin API key</label><input id="gkey" name="gkey" type="password" autocomplete="off">
+<div class="hint">Create a Personal API key in Garmin Connect on the web. Keys expire after up to a year, then add the new one here.</div>
+<label class="check"><input type="checkbox" name="consent" value="1"> I understand that Garmin's terms say a Personal API key is for my own use, and that this shared service, run by the group's admin, will store my key and use it to read my Garmin data. Garmin could revoke the key.</label>
+<div class="row"><button type="submit" name="action" value="save">Save Garmin key</button><button type="submit" name="action" value="remove" class="ghost" formnovalidate>Remove my Garmin key</button></div>
+</form></div>`,
+    { help }
+  );
+}
+
+async function handleGarminPage(request, env, base) {
+  if (!env.USERS) return new Response("Not configured", { status: 503 });
+  const help = await getConfig(env, "help");
+  if (request.method === "GET") return garminForm(base, help);
+  if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  const form = await request.formData();
+  const m = String(form.get("url") || "").trim().match(/(?:\/mcp\/)?([a-f0-9]{48})\/?$/);
+  if (!m) return garminForm(base, help, "Paste the full connector URL you got when you joined.");
+  const hash = await sha256(m[1]);
+  const rec = await env.USERS.get("user:" + hash, "json");
+  if (!rec) return garminForm(base, help, "That connector URL isn't active. If you joined again, use the newest URL.");
+
+  if (String(form.get("action")) === "remove") {
+    delete rec.garminKey;
+    delete rec.garminSavedAt;
+    await env.USERS.put("user:" + hash, JSON.stringify(rec));
+    if (rec.athleteId) await env.USERS.delete(garminTokenKey(rec.athleteId));
+    return garminForm(base, help, "Your Garmin key was removed. Refresh the connector in Claude or ChatGPT.", true);
+  }
+
+  if (form.get("consent") !== "1") return garminForm(base, help, "Please tick the box to confirm you understand how your key is used.");
+  const key = String(form.get("gkey") || "").trim();
+  if (!/^[\x21-\x7e]{8,1024}$/.test(key)) return garminForm(base, help, "Paste your Garmin API key.");
+  let t;
+  try {
+    t = await garminExchange(key);
+  } catch (e) {
+    return garminForm(base, help, e.message.replace(" and save it in /admin", ""));
+  }
+  rec.garminKey = key;
+  rec.garminSavedAt = new Date().toISOString();
+  await env.USERS.put("user:" + hash, JSON.stringify(rec));
+  if (rec.athleteId) await env.USERS.put(garminTokenKey(rec.athleteId), JSON.stringify({ ...t, forKey: rec.garminSavedAt }));
+  return garminForm(base, help, `Garmin connected for ${rec.name}. Refresh the connector in Claude or ChatGPT to see the Garmin tools.`, true);
 }
 
 // ---------- /admin (list + remove users) ----------
@@ -1138,7 +1211,7 @@ function adminPage(base) {
 </div>
 
 <h2 class="sec">Garmin Connect (your own key)</h2>
-<p>Paste your Garmin Connect Personal API key and pick your own connector. Only that connector gets the Garmin tools: stress, Body Battery, sleep, HRV and Garmin activities. Garmin's terms allow the key for your own use only, so don't add a friend's key here.</p>
+<p>Paste your Garmin Connect Personal API key and pick your own connector. Only that connector gets the Garmin tools: stress, Body Battery, sleep, HRV and Garmin activities. Members can add their own Garmin key themselves at <a href="${base}/garmin">/garmin</a>. Their own key always wins over this one.</p>
 <div class="card">
 <span class="badge" id="g-badge"></span>
 <label for="g-who">Connector that gets the Garmin tools</label><select id="g-who"></select>
@@ -1169,7 +1242,7 @@ function render(users){
   users.sort(function(a,b){return String(a.name).localeCompare(String(b.name));});
   users.forEach(function(u){
     var li=document.createElement('li'),who=document.createElement('div'),n=document.createElement('b'),s=document.createElement('span'),b=document.createElement('button');
-    who.className='who';n.textContent=u.name;s.textContent=u.athleteId+' · joined '+String(u.created||'').slice(0,10);
+    who.className='who';n.textContent=u.name;s.textContent=u.athleteId+' · joined '+String(u.created||'').slice(0,10)+(u.garmin?' · Garmin connected':'');
     who.appendChild(n);who.appendChild(s);
     b.type='button';b.className='danger';b.textContent='Remove';
     b.addEventListener('click',function(){
@@ -1253,7 +1326,7 @@ async function handleAdmin(request, env, path) {
       for (const k of page.keys) {
         const hash = await env.USERS.get(k.name);
         const rec = hash ? await env.USERS.get("user:" + hash, "json") : null;
-        if (rec) users.push({ athleteId: rec.athleteId, name: rec.name, created: rec.created });
+        if (rec) users.push({ athleteId: rec.athleteId, name: rec.name, created: rec.created, garmin: !!rec.garminKey });
       }
       cursor = page.list_complete ? undefined : page.cursor;
     } while (cursor);
@@ -1266,6 +1339,7 @@ async function handleAdmin(request, env, path) {
     if (!hash) return Response.json({ removed: false }, { status: 404 });
     await env.USERS.delete("user:" + hash);
     await env.USERS.delete("athlete:" + athleteId);
+    await env.USERS.delete(garminTokenKey(athleteId));
     return Response.json({ removed: true, athleteId });
   }
 
@@ -1279,8 +1353,9 @@ async function handleAdmin(request, env, path) {
     });
     if (request.method === "GET") return Response.json(view(await getGarmin(env)));
     if (request.method === "DELETE") {
+      const cur = await getGarmin(env);
       await env.USERS.delete(GARMIN_CFG);
-      await env.USERS.delete(GARMIN_TOKEN);
+      if (cur?.athleteId) await env.USERS.delete(garminTokenKey(cur.athleteId));
       return Response.json(view(null));
     }
     if (request.method === "PUT") {
@@ -1300,7 +1375,7 @@ async function handleAdmin(request, env, path) {
       if (apiKey) {
         try {
           const t = await garminExchange(apiKey);
-          await env.USERS.put(GARMIN_TOKEN, JSON.stringify({ ...t, forKey: next.savedAt }));
+          await env.USERS.put(garminTokenKey(athleteId), JSON.stringify({ ...t, forKey: next.savedAt }));
         } catch (e) {
           return new Response(e.message, { status: 400 });
         }
@@ -1346,6 +1421,7 @@ export default {
     const mcp = path.match(/^\/mcp\/([^/]+)\/?$/);
     if (mcp) return handleMcp(request, mcp[1], env);
     if (path === "/join") return handleJoin(request, env, base);
+    if (path === "/garmin") return handleGarminPage(request, env, base);
     if (path === "/admin" || path === "/admin/") {
       return request.method === "GET" ? adminPage(base) : new Response("Method not allowed", { status: 405 });
     }

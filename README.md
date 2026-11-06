@@ -6,6 +6,7 @@ Every friend gets their own personal connector URL, tied to their own Intervals.
 
 | Path | What it is |
 | --- | --- |
+| `/garmin` | Optional: members add or remove their own Garmin key. |
 | `/join` | Sign-up page. Enter the invite code and your Intervals.icu API key, and you get a personal URL. The page has an **Instructions** button. |
 | `/mcp/<token>` | Personal connector. See **Tools** below. |
 | `/admin` | Admin page (needs `ADMIN_TOKEN`). Shows members with Remove buttons, and edits the AI instructions and the friend instructions. |
@@ -38,24 +39,29 @@ The AI gets two editable instruction texts on `/admin`:
 
 Both are sent as the connector's instructions. The coaching text is also included in `get_training_overview`'s description, for apps that ignore server instructions.
 
-## Garmin Connect (owner only)
+## Garmin Connect (optional, per member)
 
-The admin page has a **Garmin Connect** section. Paste your [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) key and pick your own member. Only that member's connector gets four extra read-only tools:
+Members can add their own [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) key, so Claude or ChatGPT can also read Garmin data that Intervals.icu doesn't have.
+
+- **Members** open **`/garmin`**, paste their connector URL (it proves who they are) and their Garmin key, tick the consent box and save. They can remove the key on the same page. Re-joining keeps the key.
+- **Admin** can also assign a key to a member in the Garmin section of `/admin`. A member's own key always wins over an admin-assigned one. The members list shows who has Garmin connected.
+
+Only that member's connector gets four extra read-only tools:
 
 | Tool | What it does |
 | --- | --- |
-| `garmin_daily` | Daily summary, stress, Body Battery, sleep and overnight HRV for up to 28 days. Covers what Intervals.icu doesn't have. |
+| `garmin_daily` | Daily summary, stress, Body Battery, sleep and overnight HRV for up to 28 days. |
 | `garmin_activities` | Garmin's activity list for a date range, with training effect, load and zones (up to 100 per call). |
 | `garmin_activity` | One Garmin activity in detail. |
-| `garmin_query` | GET any Personal API path (`/<name>-service/...`). File downloads are blocked. |
+| `garmin_query` | GETs any Personal API path (`/<name>-service/...`). File downloads are blocked. |
 
 How it works:
-- **Key check and storage:** the key is checked with Garmin when you save it, then stored in KV (`config:garmin`). It's never shown back; you only see the last 4 characters.
-- **Token handling:** the Worker swaps the key for a 24-hour token, caches it (`config:garmin_token`) and renews it automatically.
-- **Output:** responses are Garmin's own JSON, trimmed. Empty fields are dropped and long time series become a sample count, so it isn't a field-by-field mapping.
-- **Not in the Personal API:** VO2max, training readiness, training status and race predictions return 404. Writing (sending workouts to the watch) isn't possible either.
-- **Keys expire** after up to a year. Paste the new one in `/admin`.
-- **Personal use only.** Garmin's terms allow a Personal API key only for its owner's own use, so don't store friends' keys here. A friend who wants Garmin data should run their own copy of this Worker.
+- **Checking keys:** a key is checked with Garmin before it's saved.
+- **Storage:** a member's key is stored in their own user record. An admin-assigned key is stored in `config:garmin`. Keys are never shown back.
+- **Token handling:** the Worker swaps each key for a 24-hour token, caches it per member (`garmin_token:<athleteId>`), and renews it automatically. Removing a member deletes their token.
+- **Output:** responses are Garmin's own JSON, trimmed. Empty fields are dropped and long time series become a sample count.
+- **Not in the Personal API:** VO2max, training readiness, training status and race predictions return 404. Writing, such as sending workouts to the watch, isn't possible.
+- **Garmin's terms:** they say a Personal API key is for its owner's own use. The `/garmin` page requires each member to confirm they understand that this shared service stores and uses their key, and that Garmin could revoke it.
 
 ## Custom domain: naidzinavicius.dev/intervals-mcp
 
@@ -150,4 +156,4 @@ To stop new sign-ups, change or delete the `INVITE_CODE` secret.
 - **Gemini:** consumer accounts can't add custom connectors like this one.
 - **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
 - **Trust:** friends' API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can revoke their key in Intervals.icu at any time.
-- **Tests:** run `node test.mjs` (141 cases, with mocked KV, Intervals.icu and Garmin APIs).
+- **Tests:** run `node test.mjs` (159 cases, with mocked KV, Intervals.icu and Garmin APIs).

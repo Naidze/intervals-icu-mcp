@@ -404,7 +404,7 @@ out = await call(gOwner, "garmin_query", { path: "/hrv-service/hrv/2026-11-05" }
 assert(out.isError && out.content[0].text.includes("VO2max"), "404 explains what the Personal API lacks");
 
 // expired/revoked key mid-way: token cache cleared -> exchange fails with a clear message
-await USERS.delete("config:garmin_token");
+await USERS.delete("garmin_token:i3");
 G.goodKey = "rotated-key-9999";
 out = await call(gOwner, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05" });
 assert(out.isError && out.content[0].text.includes("rejected the API key"), "revoked key gives a clear error");
@@ -414,8 +414,61 @@ r = await gput({ athleteId: "i2" });
 assert(r.status === 200 && (await r.json()).keyHint === "…9999", "owner can be changed without re-entering the key");
 assert((await toolNames(gFriend)).includes("garmin_daily") && !(await toolNames(gOwner)).includes("garmin_daily"), "Garmin tools follow the chosen member");
 r = await admin("/admin/garmin", "DELETE");
-assert(!(await r.json()).configured && !(await toolNames(gFriend)).includes("garmin_daily") && !(await USERS.get("config:garmin_token")), "remove clears key, token and tools");
+assert(!(await r.json()).configured && !(await toolNames(gFriend)).includes("garmin_daily") && !(await USERS.get("garmin_token:i2")), "remove clears key, token and tools");
 const apG = await (await req("/admin")).text();
-assert(apG.includes('id="g-who"') && apG.includes('id="g-key"') && apG.includes("your own use only"), "admin page has the Garmin section");
+assert(apG.includes('id="g-who"') && apG.includes('id="g-key"') && apG.includes("/garmin"), "admin page has the Garmin section");
+
+// --- members add their own Garmin key at /garmin ---
+G.goodKey = "friend-garmin-key-5555";
+const gpost = (fields, prefix = "") => req(prefix + "/garmin", { method: "POST", body: new URLSearchParams(fields) }).then((x) => x.text());
+const friendTok = tokenFrom(await join("ride2026", "tomaskey1")); // Tomas = i2
+const friendUrl = "https://w.dev/mcp/" + friendTok;
+let gp = await (await req("/garmin")).text();
+assert(gp.includes('name="url"') && gp.includes('name="gkey"') && gp.includes('name="consent"') && gp.includes("Garmin could revoke"), "/garmin page has URL, key and consent box");
+assert((await (await req("/intervals-mcp/garmin")).text()).includes('action="/intervals-mcp/garmin"'), "/garmin works under the path prefix");
+gp = await gpost({ url: friendUrl, gkey: G.goodKey, action: "save" });
+assert(gp.includes("tick the box") && !(await toolNames(friendTok)).includes("garmin_daily"), "consent is required");
+gp = await gpost({ url: "https://w.dev/mcp/" + "a".repeat(48), gkey: G.goodKey, consent: "1", action: "save" });
+assert(gp.includes("isn&#39;t active") || gp.includes("isn't active"), "unknown connector URL refused");
+gp = await gpost({ url: "not a url", gkey: G.goodKey, consent: "1", action: "save" });
+assert(gp.includes("full connector URL"), "garbage URL refused");
+gp = await gpost({ url: friendUrl, gkey: "wrong-friend-key", consent: "1", action: "save" });
+assert(gp.includes("rejected the API key") && !gp.includes("/admin"), "bad Garmin key refused, no admin wording");
+gp = await gpost({ url: friendUrl, gkey: G.goodKey, consent: "1", action: "save" });
+assert(gp.includes("Garmin connected for Tomas"), "friend saves their own Garmin key");
+names = await toolNames(friendTok);
+assert(names.includes("garmin_daily") && !(await toolNames(gOwner)).includes("garmin_daily"), "friend gets Garmin tools; others don't");
+const seenBefore = G.seen.length;
+out = await call(friendTok, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
+assert(!out.isError && G.seen.length === seenBefore + 1, "friend's Garmin calls work with their own key");
+const users2 = await (await admin("/admin/users")).json();
+assert(users2.find((u) => u.athleteId === "i2").garmin === true && users2.find((u) => u.athleteId === "i3").garmin === false && !JSON.stringify(users2).includes(G.goodKey), "admin list shows who has Garmin, never the key");
+
+// admin-assigned key for i2 is overridden by their own key
+G.goodKey = "admin-key-7777";
+await gput({ athleteId: "i2", apiKey: "admin-key-7777" });
+G.goodKey = "friend-garmin-key-5555";
+await USERS.delete("garmin_token:i2");
+out = await call(friendTok, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
+assert(!out.isError, "member's own key wins over the admin-assigned one");
+await admin("/admin/garmin", "DELETE");
+
+// rejoin keeps the Garmin key
+const friendTok2 = tokenFrom(await join("ride2026", "tomaskey1"));
+assert((await toolNames(friendTok2)).includes("garmin_daily"), "re-joining keeps the member's Garmin key");
+gp = await gpost({ url: "https://w.dev/mcp/" + friendTok, action: "remove" });
+assert(gp.includes("isn&#39;t active") || gp.includes("isn't active"), "old URL can't manage Garmin after re-joining");
+gp = await gpost({ url: "https://w.dev/intervals-mcp/mcp/" + friendTok2, action: "remove" });
+assert(gp.includes("was removed") && !(await toolNames(friendTok2)).includes("garmin_daily") && !(await USERS.get("garmin_token:i2")), "member removes their Garmin key (prefixed URL accepted)");
+
+// admin removing a member clears their Garmin token
+await gpost({ url: "https://w.dev/mcp/" + friendTok2, gkey: G.goodKey, consent: "1", action: "save" });
+assert(await USERS.get("garmin_token:i2"), "token cached after save");
+await admin("/admin/users/i2", "DELETE");
+assert(!(await USERS.get("garmin_token:i2")), "removing a member deletes their Garmin token");
+
+html = await join("ride2026", "rutakey12");
+assert(html.includes("/garmin") && html.includes("Use Garmin?"), "join success page links to /garmin");
+assert((await (await req("/join")).text()).includes("Optional: Garmin"), "instructions mention the optional Garmin step");
 
 console.log(`\nall ${n} tests passed`);
