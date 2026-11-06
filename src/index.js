@@ -938,7 +938,7 @@ const DEFAULT_HELP = `<p>Send Claude or ChatGPT a photo of the whiteboard, or as
 <p class="note">Lost it? Just join again. You'll get a new URL and the old one stops working.</p>
 
 <h3>Optional: Garmin</h3>
-<p>To also give it Garmin data that Intervals.icu doesn't have (stress, Body Battery, Garmin's own sleep and HRV detail), create a Personal API key in Garmin Connect on the web and add it in the optional Garmin section when you join, or later on the <b>/garmin</b> page of this site together with your connector URL. You can remove it there any time.</p>
+<p>To also give it Garmin data that Intervals.icu doesn't have (stress, Body Battery, Garmin's own sleep and HRV detail), create a Personal API key in <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect → Personal API</a> and add it in the optional Garmin section when you join, or later on the <b>/garmin</b> page of this site together with your connector URL. You can remove it there any time.</p>
 
 <h3>3a. Claude</h3>
 <p class="note">Set this up on claude.ai in a web browser. After that, it works from the Claude mobile app too.</p>
@@ -1038,7 +1038,7 @@ ${error ? `<p class="err">${escapeHtml(error)}</p>` : ""}
 <details class="opt"><summary>Use Garmin? Add your Garmin key (optional)</summary>
 <p class="hint">Lets Claude or ChatGPT also read Garmin data that Intervals.icu doesn't have: stress, Body Battery, and Garmin's own sleep and HRV detail. Read-only. You can also add or remove it later at <a href="${base}/garmin">/garmin</a>.</p>
 <label for="gkey">Garmin API key</label><input id="gkey" name="gkey" type="password" autocomplete="off">
-<div class="hint">Create a Personal API key in Garmin Connect on the web.</div>
+<div class="hint">Create one in <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect → Personal API</a>.</div>
 <label class="check"><input type="checkbox" name="consent" value="1"> ${GARMIN_CONSENT}</label>
 </details>
 <button type="submit">Get my connector URL</button>
@@ -1147,7 +1147,7 @@ ${msg ? `<p class="${ok ? "ok" : "err"}">${escapeHtml(msg)}</p>` : ""}
 <label for="url">Your connector URL</label><input id="url" name="url" autocomplete="off" required placeholder="https://…/mcp/…">
 <div class="hint">The personal URL you got when you joined. It shows this is you.</div>
 <label for="gkey">Garmin API key</label><input id="gkey" name="gkey" type="password" autocomplete="off">
-<div class="hint">Create a Personal API key in Garmin Connect on the web. Keys expire after up to a year, then add the new one here.</div>
+<div class="hint">Create one in <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect → Personal API</a>. Keys expire after up to a year, then add the new one here.</div>
 <label class="check"><input type="checkbox" name="consent" value="1"> ${GARMIN_CONSENT}</label>
 <div class="row"><button type="submit" name="action" value="save">Save Garmin key</button><button type="submit" name="action" value="remove" class="ghost" formnovalidate>Remove my Garmin key</button></div>
 </form></div>`,

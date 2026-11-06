@@ -41,7 +41,7 @@ Both are sent as the connector's instructions. The coaching text is also include
 
 ## Garmin Connect (optional, per member)
 
-Members can add their own [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) key, so Claude or ChatGPT can also read Garmin data that Intervals.icu doesn't have.
+Members can add their own [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) key (create one at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken)), so Claude or ChatGPT can also read Garmin data that Intervals.icu doesn't have.
 
 - **Members** can add their key in the optional, folded "Use Garmin?" section of the **join form**, or later at **`/garmin`** with their connector URL (it proves who they are). Both ask for the same consent tick. At sign-up, a missing tick or a rejected key never blocks joining; the success page says why the key wasn't saved. Keys are removed at `/garmin`. Re-joining keeps the key unless a new one is given.
 - **Admin:** the `/admin` members list shows who has Garmin connected. Keys are managed only at `/garmin`.

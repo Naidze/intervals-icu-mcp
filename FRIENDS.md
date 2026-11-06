@@ -26,7 +26,7 @@ You can use the same URL in Claude and ChatGPT.
 
 To also give it Garmin data that Intervals.icu doesn't have (stress, Body Battery, and Garmin's own sleep and HRV detail):
 
-1. Create a **Personal API key** in Garmin Connect on the web.
+1. Create a **Personal API key** in [Garmin Connect → Personal API](https://connect.garmin.com/app/settings/personalApiToken).
 2. Add it in one of two places:
    - **When you join:** open the optional "Use Garmin?" section on the join form, paste the key and tick the box.
    - **Later:** open the **/garmin** page of the join site, e.g. `naidzinavicius.dev/intervals-mcp/garmin`, then paste your connector URL and the key, tick the box, and save.
