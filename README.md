@@ -51,7 +51,7 @@ Only that member's connector gets five extra read-only tools:
 | Tool | What it does |
 | --- | --- |
 | `garmin_daily` | Daily summary, stress, Body Battery, sleep totals and overnight HRV for up to 28 days. |
-| `garmin_sleep` | One night in full detail: sleep stage timeline (for a hypnogram), plus stress, HR, Body Battery, HRV, respiration and SpO2 across the night, when Garmin has them. |
+| `garmin_sleep` | One night combined: totals and scores (stage minutes, sleep score, SpO2, respiration, average sleep stress, sleep need), heart rate across the sleep window (every ~2 min), and Body Battery points plus the sleep charge. Garmin's Personal API has **no sleep-stage timeline or stress timeline**, so there's no true hypnogram. |
 | `garmin_activities` | Garmin's activity list for a date range, with training effect, load and zones (up to 100 per call). |
 | `garmin_activity` | One Garmin activity in detail. |
 | `garmin_query` | GETs any Personal API path (`/<name>-service/...`). File downloads are blocked. |
@@ -162,4 +162,4 @@ To stop new sign-ups, change or delete the `INVITE_CODE` secret.
 - **Gemini:** consumer accounts can't add custom connectors like this one.
 - **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
 - **Trust:** friends' API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can revoke their key in Intervals.icu at any time.
-- **Tests:** run `node test.mjs` (170 cases, with mocked KV, Intervals.icu and Garmin APIs).
+- **Tests:** run `node test.mjs` (171 cases, with mocked KV, Intervals.icu and Garmin APIs).

@@ -34,6 +34,7 @@ const MOCK = {
     { type: "RECOVERY", moving_time: 180, average_watts: 140, zone: 1, average_heartrate: 140, max_heartrate: 165, average_cadence: 85 },
   ] },
 };
+const NIGHT0 = Date.UTC(2026, 10, 4, 22, 30);
 const G = { tokenCalls: 0, goodKey: "garmin-key-1234", seen: [] };
 const b64u = (o) => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
 const garminFetch = async (url, init) => {
@@ -46,21 +47,21 @@ const garminFetch = async (url, init) => {
   }
   G.seen.push({ path, auth });
   if (!/^Bearer .+\..+\..+/.test(auth || "")) return new Response("no", { status: 401 });
+  if (path === "/sleep-service/sleep/dailySleep?date=2026-11-05") {
+    // shape seen from the real Personal API: flat night record, no timelines
+    return Response.json({ calendarDate: "2026-11-05", sleepTimeSeconds: 27600, deepSleepSeconds: 5340, remSleepSeconds: 6000, avgSleepStress: 21, napTimeSeconds: 0, sleepStartTimestampGMT: NIGHT0, sleepEndTimestampGMT: NIGHT0 + 8 * 3600e3, sleepScores: { overall: { value: 81, qualifierKey: "GOOD" } }, retro: false });
+  }
+  if (path === "/wellness-service/wellness/dailyHeartRate?date=2026-11-05") {
+    return Response.json({ calendarDate: "2026-11-05", minHeartRate: 53, maxHeartRate: 89, restingHeartRate: 55, heartRateValues: Array.from({ length: 300 }, (_, i) => [NIGHT0 - 60 * 60e3 + i * 120e3, 55 + (i % 9)]) });
+  }
+  if (path === "/wellness-service/wellness/bodyBattery/reports/daily?startDate=2026-11-05&endDate=2026-11-05") {
+    return Response.json([{ date: "2026-11-05", charged: 50, drained: 4, bodyBatteryValuesArray: [[NIGHT0 - 3600e3, 20], [NIGHT0 + 3600e3, 23], [NIGHT0 + 4 * 3600e3, 42], [NIGHT0 + 8 * 3600e3, 71], [NIGHT0 + 10 * 3600e3, 69]], bodyBatteryActivityEvent: [{ eventType: "SLEEP", bodyBatteryImpact: 51 }, { eventType: "ACTIVITY", bodyBatteryImpact: -12 }] }]);
+  }
   if (path.startsWith("/usersummary-service/stats/stress/daily/")) return Response.json([{ calendarDate: "2026-11-05", values: { overallStressLevel: 31, restStressDuration: 33000, highStressDuration: null } }]);
   if (path.startsWith("/wellness-service/wellness/bodyBattery/reports/daily")) return Response.json([{ date: "2026-11-05", charged: 61, drained: 48, bodyBatteryValuesArray: Array.from({ length: 200 }, (_, i) => [i, 50]) }]);
   if (path.startsWith("/usersummary-service/v2/dailysummaries")) return Response.json([{ calendarDate: "2026-11-05", totalSteps: 3730, restingHeartRate: 53, averageStressLevel: 31, bodyBatteryHighestValue: 88, unknownThing: null }]);
   if (path.startsWith("/sleep-service/sleep/dailySleepSummariesByDate")) return Response.json([{ calendarDate: "2026-11-05", sleepScore: 90, deepSleepSeconds: 5400.123456 }]);
   if (path.startsWith("/hrv-service/hrv/daily/")) return new Response("{}", { status: 404 });
-  if (path === "/sleep-service/sleep/dailySleep?date=2026-11-05") {
-    const t0 = Date.UTC(2026, 10, 4, 22, 30);
-    return Response.json({
-      dailySleepDTO: { calendarDate: "2026-11-05", sleepTimeSeconds: 27600, deepSleepSeconds: 5400, sleepScores: { overall: { value: 90 } }, napTimeSeconds: null },
-      sleepLevels: Array.from({ length: 40 }, (_, i) => ({ startGMT: new Date(t0 + i * 690e3).toISOString(), endGMT: new Date(t0 + (i + 1) * 690e3).toISOString(), activityLevel: [0, 1, 2, 1, 3][i % 5] })),
-      sleepStress: Array.from({ length: 160 }, (_, i) => ({ startGMT: t0 + i * 180e3, value: 10 + (i % 15) })),
-      sleepHeartRate: Array.from({ length: 480 }, (_, i) => ({ startGMT: t0 + i * 60e3, value: 50 + (i % 8) })),
-      sleepBodyBattery: Array.from({ length: 160 }, (_, i) => ({ startGMT: t0 + i * 180e3, value: 20 + Math.floor(i / 3) })),
-    });
-  }
   if (path.startsWith("/activitylist-service/activities/search/activities")) return Response.json([{ activityId: 987654321, activityName: "Endurance #2", aerobicTrainingEffect: 2.8, activityTrainingLoad: 61.2 }]);
   if (path === "/activity-service/activity/987654321") return Response.json({ activityId: 987654321, summaryDTO: { trainingEffect: 2.8 } });
   if (path.startsWith("/fitnessage-service/fitnessage/v2/")) return Response.json({ fitnessAge: 33, chronologicalAge: 36 });
@@ -491,16 +492,17 @@ const nightTok = tokenFrom(await join("ride2026", "rutakey12"));
 await setGarmin(nightTok, G.goodKey);
 out = await call(nightTok, "garmin_sleep", { date: "2026-11-05" });
 let night = JSON.parse(out.content[0].text);
-assert(!out.isError && G.seen.at(-1).path === "/sleep-service/sleep/dailySleep?date=2026-11-05", "garmin_sleep reads the night view");
-assert(night.sleepLevels.length === 40 && night.sleepLevels[0].startGMT && night.sleepLevels[0].activityLevel === 0, "full sleep-stage timeline (for a hypnogram)");
-assert(night.sleepStress.length === 160 && night.sleepHeartRate.length === 480 && night.sleepBodyBattery.length === 160 && !night.sleepStress_sampling, "default keeps a whole night (up to 500 points per series)");
-assert(night.dailySleepDTO.sleepScores.overall.value === 90 && !("napTimeSeconds" in night.dailySleepDTO), "scores kept, empty fields dropped");
+const nightPaths = G.seen.slice(-3).map((x) => x.path).sort().join(" ");
+assert(!out.isError && nightPaths.includes("dailySleep?date=2026-11-05") && nightPaths.includes("dailyHeartRate?date=2026-11-05") && nightPaths.includes("bodyBattery/reports/daily"), "garmin_sleep combines night totals, heart rate and Body Battery");
+assert(night.sleep.deepSleepSeconds === 5340 && night.sleep.sleepScores.overall.value === 81 && night.sleep.avgSleepStress === 21, "night totals and scores kept");
+assert(night.heart_rate.values.length === 241 && night.heart_rate.values.every(([ts]) => ts >= NIGHT0 && ts <= NIGHT0 + 8 * 3600e3) && night.heart_rate.resting === 55, "heart rate filtered to the sleep window");
+assert(night.body_battery.values.length === 3 && night.body_battery.charged === 50 && night.body_battery.sleep_event.bodyBatteryImpact === 51, "Body Battery points in the window + sleep charge");
+assert(night.sleep_window.startGMT === new Date(NIGHT0).toISOString() && night.not_available.includes("no sleep-stage timeline"), "sleep window given; says what Garmin doesn't provide");
 out = await call(nightTok, "garmin_sleep", { date: "2026-11-05", samples: 100 });
 night = JSON.parse(out.content[0].text);
-assert(night.sleepHeartRate.length === 100 && night.sleepHeartRate_sampling === "thinned evenly from 480 to 100 points" && night.sleepLevels.length === 40, "samples=N thins long series, short ones untouched");
-assert(night.sleepHeartRate[0].startGMT === Date.UTC(2026, 10, 4, 22, 30) && night.sleepHeartRate[99].startGMT === Date.UTC(2026, 10, 4, 22, 30) + 479 * 60e3, "thinning keeps first and last points");
+assert(night.heart_rate.values.length === 100 && night.heart_rate.values_sampling === "thinned evenly from 241 to 100 points", "samples=N thins the heart-rate series");
 out = await call(nightTok, "garmin_sleep", { date: "2026-11-05", samples: "none" });
-assert(JSON.parse(out.content[0].text).sleepHeartRate.startsWith("[480 samples omitted"), "samples=none gives counts only");
+assert(JSON.parse(out.content[0].text).heart_rate.values.startsWith("[241 samples omitted"), "samples=none gives counts only");
 out = await call(nightTok, "garmin_sleep", { date: "5/11" });
 assert(out.isError, "garmin_sleep needs a YYYY-MM-DD date");
 
@@ -510,9 +512,11 @@ assert(bb.bodyBatteryValuesArray.length === 48 && bb.bodyBatteryValuesArray_samp
 out = await call(nightTok, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["body_battery"], samples: "all" });
 bb = JSON.parse(out.content[0].text).body_battery[0];
 assert(bb.bodyBatteryValuesArray.length === 200 && !bb.bodyBatteryValuesArray_sampling, "samples=all passes everything through");
-out = await call(nightTok, "garmin_query", { path: "/sleep-service/sleep/dailySleep?date=2026-11-05", samples: "all" });
-assert(JSON.parse(out.content[0].text).sleepHeartRate.length === 480, "garmin_query honours samples too");
+out = await call(nightTok, "garmin_query", { path: "/wellness-service/wellness/dailyHeartRate?date=2026-11-05", samples: "all" });
+assert(JSON.parse(out.content[0].text).heartRateValues.length === 300, "garmin_query honours samples too");
+out = await call(nightTok, "garmin_query", { path: "/wellness-service/wellness/dailyHeartRate?date=2026-11-05" });
+assert(JSON.parse(out.content[0].text).heartRateValues.length === 200, "garmin_query thins to 200 by default");
 const sl = (await rpc(nightTok, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.find((t) => t.name === "garmin_sleep");
-assert(sl.annotations.readOnlyHint && sl.inputSchema.properties.samples && sl.description.includes("hypnogram"), "garmin_sleep is read-only and documented");
+assert(sl.annotations.readOnlyHint && sl.inputSchema.properties.samples && sl.description.includes("no sleep-stage timeline"), "garmin_sleep is read-only and documented");
 
 console.log(`\nall ${n} tests passed`);

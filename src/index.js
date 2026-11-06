@@ -394,7 +394,7 @@ const GARMIN_TOOLS = [
   {
     name: "garmin_sleep",
     description:
-      "One night of sleep in full detail from Garmin (the date is the morning you woke up): the sleep stages timeline (deep/light/REM/awake segments with start and end times, for a hypnogram), plus, when Garmin provides them, stress, heart rate, Body Battery, HRV, respiration and SpO2 across the night, and the night's scores and totals.",
+      "One night from Garmin (the date is the morning you woke up), combining: the night's totals and scores (deep/light/REM/awake minutes, sleep score and its parts, SpO2, respiration, average sleep stress, sleep need), heart rate across the sleep window ([timestamp ms, bpm], about every 2 minutes), and Body Battery across the night ([timestamp ms, level] points plus the sleep charge). Garmin's Personal API has no sleep-stage timeline and no stress timeline, so a true hypnogram or a stress curve isn't possible; chart heart rate and Body Battery over the night instead and use the stage totals.",
     inputSchema: { type: "object", properties: { date: DATE_PROP, samples: SAMPLES_PROP(500) }, required: ["date"] },
     annotations: READ_ONLY,
   },
@@ -459,7 +459,36 @@ async function callGarminTool(name, args, env, g) {
   if (name === "garmin_sleep") {
     const date = String(args.date || "");
     if (!DATE_RE.test(date)) throw new Error("date must be YYYY-MM-DD (the morning you woke up)");
-    return garminText(await garminGet(env, g, `/sleep-service/sleep/dailySleep?date=${date}`), parseSamples(args.samples, 500));
+    const soft = (p) =>
+      garminGet(env, g, p).catch((e) => {
+        if (/rejected the API key/.test(e.message)) throw e;
+        return { error: e.message };
+      });
+    const [sleep, hr, bb] = await Promise.all([
+      soft(`/sleep-service/sleep/dailySleep?date=${date}`),
+      soft(`/wellness-service/wellness/dailyHeartRate?date=${date}`),
+      soft(`/wellness-service/wellness/bodyBattery/reports/daily?startDate=${date}&endDate=${date}`),
+    ]);
+    const s0 = num(sleep?.sleepStartTimestampGMT), s1 = num(sleep?.sleepEndTimestampGMT);
+    const inNight = (row) => Array.isArray(row) && (s0 == null || s1 == null || (row[0] >= s0 && row[0] <= s1));
+    const hrValues = Array.isArray(hr?.heartRateValues) ? hr.heartRateValues.filter(inNight) : null;
+    const bbDay = Array.isArray(bb) ? bb[0] : bb;
+    const out = {
+      sleep,
+      sleep_window: s0 != null && s1 != null ? { startGMT: new Date(s0).toISOString(), endGMT: new Date(s1).toISOString() } : undefined,
+      heart_rate: hr?.error ? hr : { values: hrValues, columns: ["timestamp_ms", "bpm"], min: hr?.minHeartRate, max: hr?.maxHeartRate, resting: hr?.restingHeartRate },
+      body_battery: bbDay?.error
+        ? bbDay
+        : {
+            values: Array.isArray(bbDay?.bodyBatteryValuesArray) ? bbDay.bodyBatteryValuesArray.filter(inNight) : undefined,
+            columns: ["timestamp_ms", "level"],
+            charged: bbDay?.charged,
+            drained: bbDay?.drained,
+            sleep_event: Array.isArray(bbDay?.bodyBatteryActivityEvent) ? bbDay.bodyBatteryActivityEvent.find((e) => e.eventType === "SLEEP") : undefined,
+          },
+      not_available: "Garmin's Personal API has no sleep-stage timeline or stress timeline; use the stage totals and avgSleepStress in sleep.",
+    };
+    return garminText(out, parseSamples(args.samples, 500));
   }
   if (name === "garmin_activities") {
     const { oldest, newest } = args;
