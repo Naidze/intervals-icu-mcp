@@ -48,7 +48,7 @@ const DEFAULT_GUIDE = `Typical use: the user sends a photo of a workout (gym whi
 // this is the default used when nothing is stored. Sent as server instructions and inside the
 // get_training_overview description.
 const DEFAULT_COACH = `Reading training data and suggesting workouts:
-1. Start with get_training_overview, passing today as the user's local date (default 14 days). It returns FTP and zones, recent activities, the fitness/fatigue/form trend and the next 7 days of planned workouts. Dig deeper with list_activities (summary = "weekly" for anything longer than ~3 months), get_activity (one session: zones, intervals, all fields) and get_wellness (every daily value incl. HRV, sleep, VO2max). For anything else (power curves, second-by-second streams, a single raw record) use query_intervals. If garmin_* tools are available, use garmin_daily for stress, Body Battery and Garmin's own sleep/HRV detail, which Intervals.icu doesn't have. Prefer one well-chosen call over many.
+1. Start with get_training_overview, passing today as the user's local date (default 14 days). It returns FTP and zones, recent activities, the fitness/fatigue/form trend and the next 7 days of planned workouts. Dig deeper with list_activities (summary = "weekly" for anything longer than ~3 months), get_activity (one session: zones, intervals, all fields) and get_wellness (every daily value incl. HRV, sleep, VO2max). For anything else (power curves, second-by-second streams, a single raw record) use query_intervals. If garmin_* tools are available, use garmin_daily for stress, Body Battery and Garmin's own sleep/HRV figures, which Intervals.icu doesn't have, and garmin_sleep for one night's minute-by-minute detail (sleep stages, stress, HR, Body Battery). Prefer one well-chosen call over many.
 2. How to read the numbers: fitness = CTL (42-day load), fatigue = ATL (7-day load), form = CTL - ATL. Form above +5 is fresh; -10 to -30 is a normal productive training block; below about -30 is heavily loaded. Ramp rate above about 7 per week is aggressive. Intensity factor (IF = NP / FTP) >= 0.85 is a hard day, below 0.75 easy. Decoupling under 5% on a long steady interval means good aerobic durability. Falling HRV, rising resting HR, short sleep or low readiness argue for an easier day.
 3. Common questions: "how were my last 2 weeks" = overview, then summarise volume, load, hard days and the direction of fitness/form; "how has my fitness changed since X" = get_wellness for the range (CTL at start, peak, now) plus weekly list_activities to explain why; "how did yesterday's intervals go" = list_activities to find the id, then get_activity and compare reps (power fade, HR drift); "compare this month to last" = weekly list_activities over both. Quote the actual numbers and keep it to a few bullets unless asked for more.
 4. Suggesting: avoid two hard days in a row, keep about 80% of time easy (Z1-Z2), choose recovery (30-45 min Z1) or endurance (Z2) when form is very low, ramp is high or wellness is poor, and only schedule a quality session (threshold, sweet spot, VO2max) when form is neutral or better and the last hard day was 48h+ ago. Respect workouts already planned; don't put a hard day before a planned key session or race. Give targets as % FTP using the athlete's FTP.
@@ -323,19 +323,40 @@ async function garminGet(env, g, path) {
   }
 }
 
-// Drop empty values, round long decimals, and replace long raw sample arrays (time series) with a count.
-function compact(v) {
+// Drop empty values and round long decimals. Long arrays (time series such as stress, Body Battery, HR or sleep
+// stages) follow the samples setting: "none" replaces them with a count, a number thins them evenly to that many
+// points (first and last kept), "all" passes them through. A thinned array gets a sibling "<key>_sampling" note.
+function parseSamples(v, dflt) {
+  if (v === "all" || v === "none") return v;
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) ? Math.min(5000, Math.max(10, n)) : dflt;
+}
+
+function thin(arr, max) {
+  if (arr.length <= max) return arr;
+  const out = [];
+  for (let i = 0; i < max; i++) out.push(arr[Math.round((i * (arr.length - 1)) / (max - 1))]);
+  return out;
+}
+
+const LONG = 60;
+function compact(v, samples = "none") {
   if (v == null || v === "") return undefined;
   if (Array.isArray(v)) {
-    if (v.length > 60 && v.every((x) => x == null || typeof x !== "object" || Array.isArray(x))) return `[${v.length} samples omitted]`;
-    const arr = v.map(compact).filter((x) => x !== undefined);
+    if (v.length > LONG && samples === "none") return `[${v.length} samples omitted; ask with samples = a number or "all" to get them]`;
+    const src = v.length > LONG && typeof samples === "number" ? thin(v, samples) : v;
+    const arr = src.map((x) => compact(x, samples)).filter((x) => x !== undefined);
     return arr.length ? arr : undefined;
   }
   if (typeof v === "object") {
     const o = {};
     for (const [k, x] of Object.entries(v)) {
-      const c = compact(x);
-      if (c !== undefined) o[k] = c;
+      const c = compact(x, samples);
+      if (c === undefined) continue;
+      o[k] = c;
+      if (Array.isArray(x) && Array.isArray(c) && typeof samples === "number" && x.length > LONG && x.length > samples) {
+        o[k + "_sampling"] = `thinned evenly from ${x.length} to ${c.length} points`;
+      }
     }
     return Object.keys(o).length ? o : undefined;
   }
@@ -344,23 +365,37 @@ function compact(v) {
 }
 
 const OUT_MAX = 60000;
-const clip = (s) => (s.length > OUT_MAX ? s.slice(0, OUT_MAX) + `\n…(truncated: ${s.length} characters in total; narrow the date range)` : s);
-const garminText = (obj) => clip(typeof obj === "string" ? obj : JSON.stringify(compact(obj) ?? {}));
+const clip = (s) =>
+  s.length > OUT_MAX ? s.slice(0, OUT_MAX) + `\n…(truncated: ${s.length} characters in total; narrow the date range or ask for fewer samples)` : s;
+const garminText = (obj, samples = "none") => clip(typeof obj === "string" ? obj : JSON.stringify(compact(obj, samples) ?? {}));
+
+const SAMPLES_PROP = (dflt) => ({
+  description: `Long time series (stress, Body Battery, HR, sleep stages, etc.): "none" = just a count, a number = thinned evenly to that many points, "all" = everything (can be cut off past ~60,000 characters). Default ${JSON.stringify(dflt)}.`,
+  anyOf: [{ type: "string", enum: ["none", "all"] }, { type: "integer", minimum: 10, maximum: 5000 }],
+});
 
 const GARMIN_TOOLS = [
   {
     name: "garmin_daily",
     description:
-      "Garmin Connect daily health data for a date range (up to 28 days), straight from Garmin: daily summary (steps, calories, intensity minutes, resting HR, stress and Body Battery figures), stress, Body Battery, sleep (stages, score) and overnight HRV. Use it for what Intervals.icu doesn't have, above all stress and Body Battery. Returns Garmin's own JSON, trimmed. sections picks a subset.",
+      "Garmin Connect daily health data for a date range (up to 28 days), straight from Garmin: daily summary (steps, calories, intensity minutes, resting HR, stress and Body Battery figures), stress, Body Battery, sleep totals and overnight HRV. Use it for what Intervals.icu doesn't have, above all stress and Body Battery. Returns Garmin's own JSON, trimmed. sections picks a subset. For one night's minute-by-minute detail use garmin_sleep.",
     inputSchema: {
       type: "object",
       properties: {
         oldest: DATE_PROP,
         newest: DATE_PROP,
         sections: { type: "array", items: { type: "string", enum: ["summary", "stress", "body_battery", "sleep", "hrv"] }, description: "Default: all" },
+        samples: SAMPLES_PROP("none"),
       },
       required: ["oldest", "newest"],
     },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "garmin_sleep",
+    description:
+      "One night of sleep in full detail from Garmin (the date is the morning you woke up): the sleep stages timeline (deep/light/REM/awake segments with start and end times, for a hypnogram), plus, when Garmin provides them, stress, heart rate, Body Battery, HRV, respiration and SpO2 across the night, and the night's scores and totals.",
+    inputSchema: { type: "object", properties: { date: DATE_PROP, samples: SAMPLES_PROP(500) }, required: ["date"] },
     annotations: READ_ONLY,
   },
   {
@@ -380,14 +415,18 @@ const GARMIN_TOOLS = [
   {
     name: "garmin_activity",
     description: "One Garmin Connect activity in detail, by Garmin activityId.",
-    inputSchema: { type: "object", properties: { id: { type: "string", description: "Garmin activityId (numbers)" } }, required: ["id"] },
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string", description: "Garmin activityId (numbers)" }, samples: SAMPLES_PROP(200) },
+      required: ["id"],
+    },
     annotations: READ_ONLY,
   },
   {
     name: "garmin_query",
     description:
       "Read-only: GET any Garmin Connect Personal API path and return trimmed JSON. Paths look like /<name>-service/..., e.g. /wellness-service/wellness/dailyHeartRate?date=2026-11-05, /fitnessage-service/fitnessage/v2/2026-11-05, /biometric-service/heartRateZones/v2, /usersummary-service/stats/steps/daily/2026-11-01/2026-11-05, /wellness-service/wellness/daily/spo2acclimation/2026-11-05. File downloads are not allowed.",
-    inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+    inputSchema: { type: "object", properties: { path: { type: "string" }, samples: SAMPLES_PROP(200) }, required: ["path"] },
     annotations: READ_ONLY,
   },
 ];
@@ -415,7 +454,12 @@ async function callGarminTool(name, args, env, g) {
         }
       })
     );
-    return garminText(out);
+    return garminText(out, parseSamples(args.samples, "none"));
+  }
+  if (name === "garmin_sleep") {
+    const date = String(args.date || "");
+    if (!DATE_RE.test(date)) throw new Error("date must be YYYY-MM-DD (the morning you woke up)");
+    return garminText(await garminGet(env, g, `/sleep-service/sleep/dailySleep?date=${date}`), parseSamples(args.samples, 500));
   }
   if (name === "garmin_activities") {
     const { oldest, newest } = args;
@@ -426,7 +470,7 @@ async function callGarminTool(name, args, env, g) {
   if (name === "garmin_activity") {
     const id = String(args.id ?? "").trim();
     if (!/^\d{1,20}$/.test(id)) throw new Error("id must be a numeric Garmin activityId");
-    return garminText(await garminGet(env, g, `/activity-service/activity/${id}`));
+    return garminText(await garminGet(env, g, `/activity-service/activity/${id}`), parseSamples(args.samples, 200));
   }
   if (name === "garmin_query") {
     let path = String(args.path || "").trim().replace(/^https?:\/\/personal\.connectapi\.garmin\.com/, "");
@@ -435,7 +479,7 @@ async function callGarminTool(name, args, env, g) {
     if (!SAFE.test(path) || path.includes("..") || /^\/(download|upload|personalapitoken)-service/.test(path)) {
       throw new Error("path must be a Garmin API path like /wellness-service/wellness/dailyHeartRate?date=2026-11-05 (no file downloads)");
     }
-    return garminText(await garminGet(env, g, path));
+    return garminText(await garminGet(env, g, path), parseSamples(args.samples, 200));
   }
   throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32602 });
 }

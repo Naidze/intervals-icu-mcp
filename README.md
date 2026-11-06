@@ -46,11 +46,12 @@ Members can add their own [Garmin Connect Personal API](https://developer.garmin
 - **Members** can add their key in the optional, folded "Use Garmin?" section of the **join form**, or later at **`/garmin`** with their connector URL (it proves who they are). Both ask for the same consent tick. At sign-up, a missing tick or a rejected key never blocks joining; the success page says why the key wasn't saved. Keys are removed at `/garmin`. Re-joining keeps the key unless a new one is given.
 - **Admin:** the `/admin` members list shows who has Garmin connected. Keys are managed only at `/garmin`.
 
-Only that member's connector gets four extra read-only tools:
+Only that member's connector gets five extra read-only tools:
 
 | Tool | What it does |
 | --- | --- |
-| `garmin_daily` | Daily summary, stress, Body Battery, sleep and overnight HRV for up to 28 days. |
+| `garmin_daily` | Daily summary, stress, Body Battery, sleep totals and overnight HRV for up to 28 days. |
+| `garmin_sleep` | One night in full detail: sleep stage timeline (for a hypnogram), plus stress, HR, Body Battery, HRV, respiration and SpO2 across the night, when Garmin has them. |
 | `garmin_activities` | Garmin's activity list for a date range, with training effect, load and zones (up to 100 per call). |
 | `garmin_activity` | One Garmin activity in detail. |
 | `garmin_query` | GETs any Personal API path (`/<name>-service/...`). File downloads are blocked. |
@@ -59,7 +60,12 @@ How it works:
 - **Checking keys:** a key is checked with Garmin before it's saved.
 - **Storage:** a member's key is stored in their own user record and is never shown back.
 - **Token handling:** the Worker swaps each key for a 24-hour token, caches it per member (`garmin_token:<athleteId>`), and renews it automatically. Removing a member deletes their token.
-- **Output:** responses are Garmin's own JSON, trimmed. Empty fields are dropped and long time series become a sample count.
+- **Output:** responses are Garmin's own JSON, trimmed. Empty fields are dropped. Long time series follow a `samples` setting on each Garmin tool:
+  - `"none"` gives a count only. This is the default for the 28-day `garmin_daily`.
+  - A number thins the series evenly to that many points, keeping the first and last. The default is 500 for `garmin_sleep` and 200 for `garmin_activity` and `garmin_query`.
+  - `"all"` passes everything through.
+
+  Output is still cut at about 60,000 characters.
 - **Not in the Personal API:** VO2max, training readiness, training status and race predictions return 404. Writing, such as sending workouts to the watch, isn't possible.
 - **Garmin's terms:** they say a Personal API key is for its owner's own use. The `/garmin` page requires each member to confirm they understand that this shared service stores and uses their key, and that Garmin could revoke it.
 
@@ -156,4 +162,4 @@ To stop new sign-ups, change or delete the `INVITE_CODE` secret.
 - **Gemini:** consumer accounts can't add custom connectors like this one.
 - **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
 - **Trust:** friends' API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can revoke their key in Intervals.icu at any time.
-- **Tests:** run `node test.mjs` (158 cases, with mocked KV, Intervals.icu and Garmin APIs).
+- **Tests:** run `node test.mjs` (170 cases, with mocked KV, Intervals.icu and Garmin APIs).
