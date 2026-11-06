@@ -44,7 +44,7 @@ Both are sent as the connector's instructions. The coaching text is also include
 Members can add their own [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) key, so Claude or ChatGPT can also read Garmin data that Intervals.icu doesn't have.
 
 - **Members** open **`/garmin`**, paste their connector URL (it proves who they are) and their Garmin key, tick the consent box and save. They can remove the key on the same page. Re-joining keeps the key.
-- **Admin** can also assign a key to a member in the Garmin section of `/admin`. A member's own key always wins over an admin-assigned one. The members list shows who has Garmin connected.
+- **Admin:** the `/admin` members list shows who has Garmin connected. Keys are managed only at `/garmin`.
 
 Only that member's connector gets four extra read-only tools:
 
@@ -57,7 +57,7 @@ Only that member's connector gets four extra read-only tools:
 
 How it works:
 - **Checking keys:** a key is checked with Garmin before it's saved.
-- **Storage:** a member's key is stored in their own user record. An admin-assigned key is stored in `config:garmin`. Keys are never shown back.
+- **Storage:** a member's key is stored in their own user record and is never shown back.
 - **Token handling:** the Worker swaps each key for a 24-hour token, caches it per member (`garmin_token:<athleteId>`), and renews it automatically. Removing a member deletes their token.
 - **Output:** responses are Garmin's own JSON, trimmed. Empty fields are dropped and long time series become a sample count.
 - **Not in the Personal API:** VO2max, training readiness, training status and race predictions return 404. Writing, such as sending workouts to the watch, isn't possible.
@@ -156,4 +156,4 @@ To stop new sign-ups, change or delete the `INVITE_CODE` secret.
 - **Gemini:** consumer accounts can't add custom connectors like this one.
 - **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
 - **Trust:** friends' API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can revoke their key in Intervals.icu at any time.
-- **Tests:** run `node test.mjs` (159 cases, with mocked KV, Intervals.icu and Garmin APIs).
+- **Tests:** run `node test.mjs` (149 cases, with mocked KV, Intervals.icu and Garmin APIs).

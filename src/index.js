@@ -258,30 +258,14 @@ async function resolveUser(token, env) {
   return rec && rec.apiKey ? rec : null;
 }
 
-// ---------- Garmin Connect Personal API (one owner only) ----------
-// Garmin's Personal API key is for the key owner's own use, so the key is stored once (via /admin) and the
-// Garmin tools are only offered on the connector of the member it belongs to.
+// ---------- Garmin Connect Personal API (per member, added at /garmin) ----------
+// Each member can add their own Personal API key at /garmin; only their own connector gets the Garmin tools.
 
 const GARMIN_BASE = "https://personal.connectapi.garmin.com";
-const GARMIN_CFG = "config:garmin"; // { apiKey, athleteId, savedAt }
 const garminTokenKey = (athleteId) => "garmin_token:" + athleteId; // { token, exp, forKey }
 
-async function getGarmin(env) {
-  if (!env.USERS) return null;
-  try {
-    return await env.USERS.get(GARMIN_CFG, "json");
-  } catch {
-    return null;
-  }
-}
 const userKey = (user) => (user.athleteId ? String(user.athleteId) : "owner");
-// A member's own key (added at /garmin) wins; otherwise the key the admin assigned to this member in /admin.
-const garminFor = (user, g) =>
-  user.garminKey
-    ? { apiKey: user.garminKey, athleteId: userKey(user), savedAt: user.garminSavedAt }
-    : g && g.apiKey && String(g.athleteId) === userKey(user)
-      ? g
-      : null;
+const garminFor = (user) => (user.garminKey ? { apiKey: user.garminKey, athleteId: userKey(user), savedAt: user.garminSavedAt } : null);
 
 function jwtExp(tok) {
   try {
@@ -299,7 +283,7 @@ async function garminExchange(apiKey) {
   });
   const text = await res.text();
   if (res.status === 401 || res.status === 403) {
-    throw new Error("Garmin rejected the API key (wrong, expired or revoked). Create a new one in Garmin Connect and save it in /admin.");
+    throw new Error("Garmin rejected the API key (wrong, expired or revoked). Create a new one in Garmin Connect and add it at /garmin.");
   }
   if (!res.ok) throw new Error(`Garmin token request failed (${res.status}): ${text.slice(0, 200)}`);
   let token = text.trim();
@@ -921,7 +905,7 @@ async function handleMcp(request, token, env) {
     : { guide: DEFAULT_GUIDE, coach: DEFAULT_COACH };
   const needsGarmin = msgs.some((m) => m && (m.method === "tools/list" || m.method === "tools/call"));
   texts.env = env;
-  texts.garmin = needsGarmin ? garminFor(user, await getGarmin(env)) : null;
+  texts.garmin = needsGarmin ? garminFor(user) : null;
   const replies = (await Promise.all(msgs.map((m) => handleRpc(m, user, texts)))).filter(Boolean);
   if (!replies.length) return new Response(null, { status: 202 });
   return Response.json(batch ? replies : replies[0]);
@@ -1165,7 +1149,7 @@ async function handleGarminPage(request, env, base) {
   try {
     t = await garminExchange(key);
   } catch (e) {
-    return garminForm(base, help, e.message.replace(" and save it in /admin", ""));
+    return garminForm(base, help, e.message);
   }
   rec.garminKey = key;
   rec.garminSavedAt = new Date().toISOString();
@@ -1210,17 +1194,6 @@ function adminPage(base) {
 <p class="hint" data-status></p>
 </div>
 
-<h2 class="sec">Garmin Connect (your own key)</h2>
-<p>Paste your Garmin Connect Personal API key and pick your own connector. Only that connector gets the Garmin tools: stress, Body Battery, sleep, HRV and Garmin activities. Members can add their own Garmin key themselves at <a href="${base}/garmin">/garmin</a>. Their own key always wins over this one.</p>
-<div class="card">
-<span class="badge" id="g-badge"></span>
-<label for="g-who">Connector that gets the Garmin tools</label><select id="g-who"></select>
-<label for="g-key">Garmin API key</label><input id="g-key" type="password" autocomplete="off" placeholder="Leave empty to keep the saved key">
-<div class="hint">Keys expire after up to a year. Garmin emails you a week before, then paste the new key here.</div>
-<div class="row"><button type="button" id="g-save">Save</button><button type="button" class="ghost" id="g-remove">Remove</button></div>
-<p class="hint" id="g-status"></p>
-</div>
-
 <h2 class="sec">Friend instructions</h2>
 <p>The Instructions dialog on the join page. HTML: &lt;h3&gt;, &lt;p&gt;, &lt;ol&gt;/&lt;ul&gt;/&lt;li&gt;, &lt;b&gt;, &lt;i&gt;, &lt;p class="note"&gt;.</p>
 <div class="card cfg" data-key="help">
@@ -1254,24 +1227,6 @@ function render(users){
     li.appendChild(who);li.appendChild(b);list.appendChild(li);
   });
 }
-function fillGarmin(g,users){
-  var who=document.getElementById('g-who'),key=document.getElementById('g-key'),st=document.getElementById('g-status'),badge=document.getElementById('g-badge'),rm=document.getElementById('g-remove');
-  who.innerHTML='';
-  users.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name));}).forEach(function(u){var o=document.createElement('option');o.value=String(u.athleteId);o.textContent=u.name+' ('+u.athleteId+')';who.appendChild(o);});
-  var lo=document.createElement('option');lo.value='owner';lo.textContent='Original owner URL';who.appendChild(lo);
-  function show(c){badge.textContent=c.configured?'Connected · key '+c.keyHint+' · saved '+String(c.savedAt||'').slice(0,10):'Not set up';badge.className='badge'+(c.configured?' on':'');if(c.athleteId)who.value=String(c.athleteId);rm.hidden=!c.configured;}
-  show(g);
-  document.getElementById('g-save').onclick=function(){
-    st.textContent='Checking the key with Garmin…';
-    call('/admin/garmin','PUT',JSON.stringify({athleteId:who.value,apiKey:key.value.trim()})).then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t||r.status);});return r.json();})
-    .then(function(c){show(c);key.value='';st.textContent='Saved. Refresh the connector in Claude or ChatGPT to see the Garmin tools.';}).catch(function(e){st.textContent='Not saved: '+e.message;});
-  };
-  rm.onclick=function(){
-    if(rm.dataset.armed!=='1'){rm.dataset.armed='1';rm.textContent='Tap again to remove';return;}
-    rm.dataset.armed='';rm.textContent='Remove';st.textContent='Removing…';
-    call('/admin/garmin','DELETE').then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(c){show(c);st.textContent='Garmin key removed.';}).catch(function(){st.textContent='Could not remove.';});
-  };
-}
 function fillConfig(cfg){
   document.querySelectorAll('.cfg').forEach(function(box){
     var k=box.dataset.key,ta=box.querySelector('textarea'),badge=box.querySelector('[data-badge]'),st=box.querySelector('[data-status]');
@@ -1293,11 +1248,11 @@ function fillConfig(cfg){
 }
 document.getElementById('auth').addEventListener('submit',function(e){
   e.preventDefault();tok=document.getElementById('tok').value.trim();say('');
-  Promise.all([call('/admin/users'),call('/admin/config'),call('/admin/garmin')]).then(function(rs){
+  Promise.all([call('/admin/users'),call('/admin/config')]).then(function(rs){
     if(rs[0].status===404)throw new Error('That admin token isn\\'t right.');
-    if(!rs[0].ok||!rs[1].ok||!rs[2].ok)throw new Error('Something went wrong.');
-    return Promise.all([rs[0].json(),rs[1].json(),rs[2].json()]);
-  }).then(function(d){render(d[0]);fillConfig(d[1]);fillGarmin(d[2],d[0]);panel.hidden=false;})
+    if(!rs[0].ok||!rs[1].ok)throw new Error('Something went wrong.');
+    return Promise.all([rs[0].json(),rs[1].json()]);
+  }).then(function(d){render(d[0]);fillConfig(d[1]);panel.hidden=false;})
   .catch(function(err){panel.hidden=true;say(err.message);});
 });
 })();
@@ -1341,48 +1296,6 @@ async function handleAdmin(request, env, path) {
     await env.USERS.delete("athlete:" + athleteId);
     await env.USERS.delete(garminTokenKey(athleteId));
     return Response.json({ removed: true, athleteId });
-  }
-
-  // Garmin key: GET status (key never returned), PUT {athleteId, apiKey?} (key checked with Garmin first), DELETE.
-  if (path === "/admin/garmin") {
-    const view = (g) => ({
-      configured: !!(g && g.apiKey),
-      athleteId: g?.athleteId ?? null,
-      keyHint: g?.apiKey ? "…" + g.apiKey.slice(-4) : null,
-      savedAt: g?.savedAt ?? null,
-    });
-    if (request.method === "GET") return Response.json(view(await getGarmin(env)));
-    if (request.method === "DELETE") {
-      const cur = await getGarmin(env);
-      await env.USERS.delete(GARMIN_CFG);
-      if (cur?.athleteId) await env.USERS.delete(garminTokenKey(cur.athleteId));
-      return Response.json(view(null));
-    }
-    if (request.method === "PUT") {
-      let body;
-      try {
-        body = JSON.parse(await request.text());
-      } catch {
-        return new Response("Send JSON: {athleteId, apiKey}", { status: 400 });
-      }
-      const athleteId = String(body.athleteId ?? "").trim();
-      if (!/^[A-Za-z0-9_-]{1,40}$/.test(athleteId)) return new Response("Pick whose connector gets the Garmin tools.", { status: 400 });
-      const cur = await getGarmin(env);
-      const apiKey = String(body.apiKey ?? "").trim();
-      if (!apiKey && !cur?.apiKey) return new Response("Paste your Garmin API key.", { status: 400 });
-      if (apiKey && !/^[\x21-\x7e]{8,1024}$/.test(apiKey)) return new Response("That doesn't look like a Garmin API key.", { status: 400 });
-      const next = { apiKey: apiKey || cur.apiKey, athleteId, savedAt: apiKey ? new Date().toISOString() : cur.savedAt };
-      if (apiKey) {
-        try {
-          const t = await garminExchange(apiKey);
-          await env.USERS.put(garminTokenKey(athleteId), JSON.stringify({ ...t, forKey: next.savedAt }));
-        } catch (e) {
-          return new Response(e.message, { status: 400 });
-        }
-      }
-      await env.USERS.put(GARMIN_CFG, JSON.stringify(next));
-      return Response.json(view(next));
-    }
   }
 
   // Editable texts: GET all, PUT one (plain-text body), DELETE one (back to default).
