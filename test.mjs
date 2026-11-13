@@ -135,6 +135,27 @@ assert(r.body.result.instructions.includes("lengvai = easy"), "initialize carrie
 const tl = await rpc(tTomas, { jsonrpc: "2.0", id: 3, method: "tools/list" });
 assert(tl.body.result.tools[0].description.includes("Z5 = 110%") && tl.body.result.tools[0].description.includes("BEFORE calling create_workout"), "create_workout description carries zone map + confirm rule");
 assert(!html.includes("Capabilities → Skills"), "no skill step in instructions");
+// --- protocol versions + transport ---
+const mcpReq = (token, body, headers = {}) => req("/mcp/" + token, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...headers }, body: JSON.stringify(body) });
+for (const v of ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]) {
+  r = await rpc(tTomas, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: v } });
+  assert(r.body.result.protocolVersion === v, `initialize echoes supported version ${v}`);
+}
+r = await rpc(tTomas, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2099-01-01" } });
+assert(r.body.result.protocolVersion === "2025-11-25", "unknown version falls back to newest (2025-11-25)");
+r = await rpc(tTomas, { jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+assert(r.body.result.protocolVersion === "2025-11-25", "missing version falls back to newest");
+assert(r.body.result.serverInfo.title && r.body.result.serverInfo.version, "serverInfo has title and version");
+let hr = await mcpReq(tTomas, { jsonrpc: "2.0", id: 2, method: "ping" }, { "mcp-protocol-version": "2025-11-25" });
+assert(hr.status === 200 && hr.headers.get("content-type").includes("application/json") && (await hr.json()).result, "2025-11-25 header accepted, plain JSON reply even when SSE is acceptable");
+hr = await mcpReq(tTomas, { jsonrpc: "2.0", id: 2, method: "ping" }, { "mcp-protocol-version": "1999-01-01" });
+assert(hr.status === 400 && (await hr.json()).error.code === -32600, "unsupported MCP-Protocol-Version header -> 400");
+hr = await mcpReq(tTomas, { jsonrpc: "2.0", id: 2, method: "ping" });
+assert(hr.status === 200, "no MCP-Protocol-Version header is fine");
+hr = await mcpReq(tTomas, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2099-01-01" } }, { "mcp-protocol-version": "2099-01-01" });
+assert(hr.status === 200 && (await hr.json()).result.protocolVersion === "2025-11-25", "initialize is never refused over the header");
+hr = await req("/mcp/" + tTomas, { method: "GET", headers: { accept: "text/event-stream" } });
+assert(hr.status === 405 && hr.headers.get("allow") === "POST", "GET (SSE stream) -> 405, allowed by spec");
 r = await rpc(tTomas, { jsonrpc: "2.0", method: "notifications/initialized" });
 assert(r.status === 202, "notification -> 202");
 
