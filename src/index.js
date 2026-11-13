@@ -1,6 +1,7 @@
 // Multi-user remote MCP server (Streamable HTTP, stateless JSON) for Intervals.icu.
 // Each person gets a personal connector URL: https://<worker>/mcp/<their token>
 // which maps to THEIR Intervals.icu API key, stored in Cloudflare KV.
+// Or they add https://<worker>/mcp and sign in with OAuth (see the OAuth section).
 //
 // Works with any MCP client that takes a remote URL: Claude (custom connector), ChatGPT (developer mode app).
 //
@@ -12,7 +13,7 @@
 // Optional legacy single-user secrets (your original setup keeps working):
 //   PATH_TOKEN, INTERVALS_API_KEY
 
-const SERVER_INFO = { name: "intervals-icu", version: "2.2.0" };
+const SERVER_INFO = { name: "intervals-icu", version: "2.3.0" };
 const APP_NAME = "Intervals.icu for Claude & ChatGPT";
 
 // Optional path prefix, for serving under e.g. https://naidzinavicius.dev/intervals-mcp via a Worker route.
@@ -251,7 +252,7 @@ async function intervals(apiKey, path, init = {}) {
 // Resolve a URL token to a user record { name, apiKey } or null.
 async function resolveUser(token, env) {
   if (env.PATH_TOKEN && env.INTERVALS_API_KEY && timingSafeEqual(token, env.PATH_TOKEN)) {
-    return { name: "owner", athleteId: null, apiKey: env.INTERVALS_API_KEY };
+    return { name: "owner", athleteId: null, apiKey: env.INTERVALS_API_KEY, legacy: true };
   }
   if (!env.USERS || !/^[a-f0-9]{48}$/.test(token)) return null;
   const rec = await env.USERS.get("user:" + (await sha256(token)), "json");
@@ -961,6 +962,10 @@ async function handleRpc(msg, user, texts) {
 async function handleMcp(request, token, env) {
   const user = await resolveUser(token, env);
   if (!user) return new Response("Not found", { status: 404 });
+  return serveMcp(request, user, env);
+}
+
+async function serveMcp(request, user, env) {
   if (request.method !== "POST") {
     return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
   }
@@ -1426,6 +1431,358 @@ async function handleAdmin(request, env, path) {
   return new Response("Not found", { status: 404 });
 }
 
+// ---------- OAuth (MCP authorization spec) ----------
+// A second way to connect: the plain URL <base>/mcp, protected by OAuth 2.1 instead of a secret in the URL.
+// The Worker is both the protected resource and its own authorization server:
+//   <base>/.well-known/oauth-protected-resource   RFC 9728 (also at /.well-known/oauth-protected-resource<base>/mcp)
+//   <base>/.well-known/oauth-authorization-server RFC 8414 (also at /.well-known/oauth-authorization-server<base>)
+//   <base>/register   dynamic client registration (RFC 7591), public clients only
+//   <base>/authorize  sign-in page: the member's connector URL, or their Intervals.icu API key (+ invite code if new)
+//   <base>/token      authorization_code (PKCE S256 required) and refresh_token (rotated)
+// Tokens point at the member's athlete id, not at their URL token, so re-joining (which rotates the URL)
+// keeps OAuth connections working, and removing a member in /admin cuts them off.
+// The personal /mcp/<token> URLs work exactly as before.
+// KV keys: oauth_client:<id>, oauth_code:<sha256>, oauth_at:<sha256>, oauth_rt:<sha256>.
+
+const OAUTH_SCOPE = "intervals";
+const CODE_TTL = 600;
+const ACCESS_TTL = 3600;
+const REFRESH_TTL = 90 * 86400;
+
+const issuerOf = (url, base) => new URL(url).origin + base;
+const resourceOf = (url, base) => issuerOf(url, base) + "/mcp";
+const prmUrlOf = (url, base) => issuerOf(url, base) + "/.well-known/oauth-protected-resource";
+
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "authorization, content-type, mcp-protocol-version, mcp-session-id, last-event-id",
+  "access-control-expose-headers": "www-authenticate, mcp-session-id, mcp-protocol-version",
+  "access-control-max-age": "86400",
+};
+
+function withCors(res) {
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(CORS)) out.headers.set(k, v);
+  return out;
+}
+
+const jsonNoStore = (obj, status = 200, extra = {}) =>
+  Response.json(obj, { status, headers: { "cache-control": "no-store", pragma: "no-cache", ...extra } });
+const oauthError = (error, description, status = 400) => jsonNoStore({ error, error_description: description }, status);
+
+function protectedResourceMetadata(url, base) {
+  return {
+    resource: resourceOf(url, base),
+    authorization_servers: [issuerOf(url, base)],
+    scopes_supported: [OAUTH_SCOPE],
+    bearer_methods_supported: ["header"],
+    resource_name: APP_NAME,
+  };
+}
+
+function authServerMetadata(url, base) {
+  const iss = issuerOf(url, base);
+  return {
+    issuer: iss,
+    authorization_endpoint: iss + "/authorize",
+    token_endpoint: iss + "/token",
+    registration_endpoint: iss + "/register",
+    scopes_supported: [OAUTH_SCOPE],
+    response_types_supported: ["code"],
+    response_modes_supported: ["query"],
+    grant_types_supported: ["authorization_code", "refresh_token"],
+    token_endpoint_auth_methods_supported: ["none"],
+    code_challenge_methods_supported: ["S256"],
+    authorization_response_iss_parameter_supported: true,
+  };
+}
+
+// Well-known documents. `rest` is whatever follows the document name; RFC 8414/9728 put the
+// resource or issuer path there (e.g. /.well-known/oauth-protected-resource/intervals-mcp/mcp).
+function handleWellKnown(request, path, base) {
+  const m = path.match(/^\/\.well-known\/(oauth-protected-resource|oauth-authorization-server|openid-configuration)(\/.*)?$/);
+  if (!m) return null;
+  if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));
+  if (request.method !== "GET") return withCors(new Response("Method not allowed", { status: 405 }));
+  let rest = (m[2] || "").replace(/\/$/, "");
+  if (!base && (rest === BASE_PATH || rest.startsWith(BASE_PATH + "/"))) {
+    base = BASE_PATH;
+    rest = rest.slice(BASE_PATH.length);
+  }
+  const doc = m[1] === "oauth-protected-resource" ? protectedResourceMetadata : authServerMetadata;
+  const okRest = m[1] === "oauth-protected-resource" ? ["", "/mcp"] : [""];
+  if (!okRest.includes(rest)) return withCors(new Response("Not found", { status: 404 }));
+  return withCors(Response.json(doc(request.url, base), { headers: { "cache-control": "public, max-age=3600" } }));
+}
+
+function unauthorized(request, base, error) {
+  const params = [`resource_metadata="${prmUrlOf(request.url, base)}"`, `scope="${OAUTH_SCOPE}"`];
+  if (error) params.unshift(`error="invalid_token"`, `error_description="${error}"`);
+  return withCors(
+    jsonNoStore({ error: error ? "invalid_token" : "unauthorized", error_description: error || "Sign in with OAuth to use this connector." }, 401, {
+      "www-authenticate": "Bearer " + params.join(", "),
+    })
+  );
+}
+
+// The member an OAuth grant belongs to: "owner" (legacy PATH_TOKEN setup) or an Intervals.icu athlete id.
+async function userForSub(sub, env) {
+  if (sub === "owner") return env.PATH_TOKEN && env.INTERVALS_API_KEY ? { name: "owner", athleteId: null, apiKey: env.INTERVALS_API_KEY, legacy: true } : null;
+  if (!env.USERS) return null;
+  const hash = await env.USERS.get("athlete:" + sub);
+  const rec = hash ? await env.USERS.get("user:" + hash, "json") : null;
+  return rec && rec.apiKey ? rec : null;
+}
+
+async function handleOAuthMcp(request, env, base) {
+  if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));
+  const auth = request.headers.get("authorization") || "";
+  const m = auth.match(/^Bearer\s+([A-Za-z0-9._~+/-]+=*)$/i);
+  if (!m) return unauthorized(request, base);
+  const rec = env.USERS ? await env.USERS.get("oauth_at:" + (await sha256(m[1])), "json") : null;
+  if (!rec || !(rec.exp > Date.now())) return unauthorized(request, base, "The access token is invalid or expired.");
+  if (rec.resource !== resourceOf(request.url, base)) return unauthorized(request, base, "The access token was issued for another resource.");
+  const user = await userForSub(rec.sub, env);
+  if (!user) return unauthorized(request, base, "This member no longer exists. Sign in again.");
+  return withCors(await serveMcp(request, user, env));
+}
+
+// --- client registration (RFC 7591) ---
+
+function validRedirectUri(u) {
+  let p;
+  try {
+    p = new URL(u);
+  } catch {
+    return false;
+  }
+  if (p.hash) return false;
+  if (p.protocol === "https:") return true;
+  if (p.protocol === "http:") return ["localhost", "127.0.0.1", "[::1]"].includes(p.hostname);
+  // Native apps may use a private-use scheme (RFC 8252), e.g. cursor://...; never script-like schemes.
+  return /^[a-z][a-z0-9+.-]*:$/.test(p.protocol) && !["javascript:", "data:", "file:", "vbscript:", "blob:", "about:"].includes(p.protocol);
+}
+
+async function handleRegister(request, env) {
+  if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));
+  if (request.method !== "POST") return withCors(new Response("Method not allowed", { status: 405 }));
+  if (!env.USERS) return withCors(oauthError("temporarily_unavailable", "Not configured", 503));
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return withCors(oauthError("invalid_client_metadata", "Body must be JSON."));
+  }
+  const uris = body?.redirect_uris;
+  if (!Array.isArray(uris) || !uris.length || uris.length > 10 || !uris.every((u) => typeof u === "string" && u.length <= 2000 && validRedirectUri(u))) {
+    return withCors(oauthError("invalid_redirect_uri", "redirect_uris must be https URLs, http loopback URLs or app schemes."));
+  }
+  const grants = Array.isArray(body.grant_types) ? body.grant_types : ["authorization_code", "refresh_token"];
+  if (!grants.includes("authorization_code") || grants.some((g) => !["authorization_code", "refresh_token"].includes(g))) {
+    return withCors(oauthError("invalid_client_metadata", "Only authorization_code and refresh_token grants are supported."));
+  }
+  const client = {
+    client_id: randomToken(),
+    client_id_issued_at: Math.floor(Date.now() / 1000),
+    client_name: typeof body.client_name === "string" ? body.client_name.slice(0, 100) : undefined,
+    client_uri: typeof body.client_uri === "string" && /^https:\/\//.test(body.client_uri) ? body.client_uri.slice(0, 500) : undefined,
+    redirect_uris: uris,
+    grant_types: grants,
+    response_types: ["code"],
+    token_endpoint_auth_method: "none",
+    scope: OAUTH_SCOPE,
+  };
+  await env.USERS.put("oauth_client:" + client.client_id, JSON.stringify(client));
+  return withCors(jsonNoStore(client, 201));
+}
+
+// --- authorization endpoint ---
+
+const OAUTH_PARAMS = ["response_type", "client_id", "redirect_uri", "state", "code_challenge", "code_challenge_method", "resource", "scope"];
+
+function redirectWith(redirectUri, params) {
+  const u = new URL(redirectUri);
+  for (const [k, v] of Object.entries(params)) if (v != null && v !== "") u.searchParams.set(k, v);
+  return new Response(null, { status: 302, headers: { location: u.toString(), "cache-control": "no-store" } });
+}
+
+// Check an authorization request. Returns { fail: Response } or { req, client }.
+// Bad client_id or redirect_uri: shown as a page (never redirect to an unverified URI). Other errors go back to the client.
+async function checkAuthRequest(p, request, env, base) {
+  const errPage = (msg) => ({ fail: page("Can't connect · " + APP_NAME, `<h1>Can't connect</h1><div class="card"><p class="err">${escapeHtml(msg)}</p><p>Go back to the app and add the connector again.</p></div>`) });
+  if (!env.USERS) return { fail: new Response("Not configured", { status: 503 }) };
+  const client = p.client_id && /^[a-f0-9]{48}$/.test(p.client_id) ? await env.USERS.get("oauth_client:" + p.client_id, "json") : null;
+  if (!client) return errPage("This app isn't registered with the server (unknown client_id).");
+  let redirectUri = p.redirect_uri;
+  if (!redirectUri && client.redirect_uris.length === 1) redirectUri = client.redirect_uris[0];
+  if (!redirectUri || !client.redirect_uris.includes(redirectUri)) return errPage("The app's redirect address doesn't match what it registered.");
+  const iss = issuerOf(request.url, base);
+  const back = (error, description) => ({ fail: redirectWith(redirectUri, { error, error_description: description, state: p.state, iss }) });
+  if (p.response_type !== "code") return back("unsupported_response_type", "Only response_type=code is supported.");
+  if (!p.code_challenge || p.code_challenge_method !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(p.code_challenge)) {
+    return back("invalid_request", "PKCE with code_challenge_method=S256 is required.");
+  }
+  if (p.resource && p.resource.replace(/\/$/, "") !== resourceOf(request.url, base)) return back("invalid_target", "Unknown resource.");
+  return { client, req: { ...p, redirect_uri: redirectUri } };
+}
+
+function authorizePage(base, client, req, error = "") {
+  const hidden = OAUTH_PARAMS.filter((k) => req[k]).map((k) => `<input type="hidden" name="${k}" value="${escapeHtml(req[k])}">`).join("");
+  const app = client.client_name || "An app";
+  let host = "";
+  try {
+    host = new URL(req.redirect_uri).host;
+  } catch {}
+  return page(
+    "Connect · " + APP_NAME,
+    `<h1>Connect ${escapeHtml(app)}</h1>
+<p><b>${escapeHtml(app)}</b>${host ? ` (returns to <code>${escapeHtml(host)}</code>)` : ""} wants to read your Intervals.icu training and manage your planned workouts. Only continue if you just started this from that app.</p>
+<div class="card"><form method="post" action="${base}/authorize">
+${error ? `<p class="err">${escapeHtml(error)}</p>` : ""}
+${hidden}
+<label for="cred">Your connector URL or Intervals.icu API key</label><input id="cred" name="cred" type="password" autocomplete="off" required>
+<div class="hint">The personal URL you got when you joined, or your API key from Intervals.icu → Settings → Developer Settings.</div>
+<details class="opt"><summary>New here? Add the invite code</summary>
+<label for="invite">Invite code</label><input id="invite" name="invite" autocomplete="off">
+<div class="hint">Only needed the first time, together with your API key.</div>
+</details>
+<button type="submit">Allow</button>
+</form></div>`
+  );
+}
+
+// Who is signing in. Returns { sub } or { error }.
+async function signIn(cred, invite, env) {
+  const tok = cred.match(/\/mcp\/([^/?#\s]+)\/?$/) || cred.match(/^([a-f0-9]{48})$/);
+  if (tok) {
+    const u = await resolveUser(tok[1], env);
+    if (u?.legacy) return { sub: "owner" };
+    if (u?.athleteId) return { sub: String(u.athleteId) };
+    if (cred.includes("/mcp/")) return { error: "That connector URL isn't active. If you joined again, use the newest URL, or use your API key." };
+  }
+  if (!/^[A-Za-z0-9]{8,128}$/.test(cred)) return { error: "Paste your connector URL or your Intervals.icu API key." };
+  let athlete;
+  try {
+    athlete = await intervals(cred, "/athlete/0");
+  } catch {
+    return { error: "Intervals.icu didn't accept that key. Copy it again from Settings → Developer Settings." };
+  }
+  const athleteId = athlete?.id ? String(athlete.id) : null;
+  if (!athleteId) return { error: "Intervals.icu didn't return an athlete for that key." };
+  const hash = await env.USERS.get("athlete:" + athleteId);
+  const rec = hash ? await env.USERS.get("user:" + hash, "json") : null;
+  if (rec) {
+    // They proved they own the athlete: keep the member, take the newer key if it changed.
+    if (rec.apiKey !== cred) await env.USERS.put("user:" + hash, JSON.stringify({ ...rec, apiKey: cred }));
+    return { sub: athleteId };
+  }
+  if (!env.INVITE_CODE || !timingSafeEqual(invite, env.INVITE_CODE)) {
+    return { error: "You're not a member yet. Open “New here?” and enter the invite code too." };
+  }
+  // New member, same record as /join. Their URL token is never shown; they can join again to get a URL.
+  const newHash = await sha256(randomToken());
+  const name = athlete?.name || athlete?.firstname || athleteId;
+  await env.USERS.put("user:" + newHash, JSON.stringify({ name, athleteId, apiKey: cred, created: new Date().toISOString(), via: "oauth" }));
+  await env.USERS.put("athlete:" + athleteId, newHash);
+  return { sub: athleteId };
+}
+
+async function handleAuthorize(request, env, base) {
+  if (request.method !== "GET" && request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  const form = request.method === "POST" ? await request.formData() : null;
+  const src = form ? (k) => form.get(k) : (k) => new URL(request.url).searchParams.get(k);
+  const p = Object.fromEntries(OAUTH_PARAMS.map((k) => [k, String(src(k) ?? "").slice(0, 2000)]));
+  const chk = await checkAuthRequest(p, request, env, base);
+  if (chk.fail) return chk.fail;
+  if (!form) return authorizePage(base, chk.client, chk.req);
+
+  const who = await signIn(String(form.get("cred") || "").trim(), String(form.get("invite") || "").trim(), env);
+  if (who.error) return authorizePage(base, chk.client, chk.req, who.error);
+  const code = randomToken() + randomToken();
+  await env.USERS.put(
+    "oauth_code:" + (await sha256(code)),
+    JSON.stringify({
+      clientId: chk.client.client_id,
+      redirectUri: chk.req.redirect_uri,
+      challenge: chk.req.code_challenge,
+      sub: who.sub,
+      resource: resourceOf(request.url, base),
+      exp: Date.now() + CODE_TTL * 1000,
+    }),
+    { expirationTtl: CODE_TTL }
+  );
+  return redirectWith(chk.req.redirect_uri, { code, state: chk.req.state, iss: issuerOf(request.url, base) });
+}
+
+// --- token endpoint ---
+
+async function pkceS256(verifier) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function issueTokens(env, grant) {
+  const access = randomToken() + randomToken();
+  const refresh = randomToken() + randomToken();
+  const base = { sub: grant.sub, clientId: grant.clientId, resource: grant.resource, scope: OAUTH_SCOPE };
+  await env.USERS.put("oauth_at:" + (await sha256(access)), JSON.stringify({ ...base, exp: Date.now() + ACCESS_TTL * 1000 }), { expirationTtl: ACCESS_TTL });
+  await env.USERS.put("oauth_rt:" + (await sha256(refresh)), JSON.stringify({ ...base, exp: Date.now() + REFRESH_TTL * 1000 }), { expirationTtl: REFRESH_TTL });
+  return jsonNoStore({ access_token: access, token_type: "Bearer", expires_in: ACCESS_TTL, refresh_token: refresh, scope: OAUTH_SCOPE });
+}
+
+async function handleToken(request, env, base) {
+  if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));
+  if (request.method !== "POST") return withCors(new Response("Method not allowed", { status: 405 }));
+  if (!env.USERS) return withCors(oauthError("temporarily_unavailable", "Not configured", 503));
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return withCors(oauthError("invalid_request", "Send the request as application/x-www-form-urlencoded."));
+  }
+  const get = (k) => String(form.get(k) ?? "");
+  // Public clients send client_id in the body; accept it from HTTP Basic too (a secret, if any, is ignored).
+  let clientId = get("client_id");
+  const basic = (request.headers.get("authorization") || "").match(/^Basic\s+(.+)$/i);
+  if (!clientId && basic) {
+    try {
+      clientId = decodeURIComponent(atob(basic[1]).split(":")[0]);
+    } catch {}
+  }
+  const client = /^[a-f0-9]{48}$/.test(clientId) ? await env.USERS.get("oauth_client:" + clientId, "json") : null;
+  if (!client) return withCors(oauthError("invalid_client", "Unknown client_id.", 401));
+  const resourceOk = (r) => !r || r.replace(/\/$/, "") === resourceOf(request.url, base);
+
+  const grantType = get("grant_type");
+  if (grantType === "authorization_code") {
+    const key = "oauth_code:" + (await sha256(get("code")));
+    const rec = get("code") ? await env.USERS.get(key, "json") : null;
+    if (rec) await env.USERS.delete(key); // single use
+    if (!rec || !(rec.exp > Date.now()) || rec.clientId !== client.client_id) return withCors(oauthError("invalid_grant", "The code is invalid, expired or already used."));
+    if (get("redirect_uri") && get("redirect_uri") !== rec.redirectUri) return withCors(oauthError("invalid_grant", "redirect_uri doesn't match."));
+    const verifier = get("code_verifier");
+    if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) || !timingSafeEqual(await pkceS256(verifier), rec.challenge)) {
+      return withCors(oauthError("invalid_grant", "PKCE verification failed."));
+    }
+    if (!resourceOk(get("resource"))) return withCors(oauthError("invalid_target", "Unknown resource."));
+    return withCors(await issueTokens(env, rec));
+  }
+  if (grantType === "refresh_token") {
+    const key = "oauth_rt:" + (await sha256(get("refresh_token")));
+    const rec = get("refresh_token") ? await env.USERS.get(key, "json") : null;
+    if (!rec || !(rec.exp > Date.now()) || rec.clientId !== client.client_id) return withCors(oauthError("invalid_grant", "The refresh token is invalid or expired."));
+    if (!resourceOk(get("resource"))) return withCors(oauthError("invalid_target", "Unknown resource."));
+    if (!(await userForSub(rec.sub, env))) {
+      await env.USERS.delete(key);
+      return withCors(oauthError("invalid_grant", "This member no longer exists."));
+    }
+    await env.USERS.delete(key); // rotate
+    return withCors(await issueTokens(env, rec));
+  }
+  return withCors(oauthError("unsupported_grant_type", "Use authorization_code or refresh_token."));
+}
+
 // ---------- router ----------
 
 export default {
@@ -1439,6 +1796,11 @@ export default {
     }
     const mcp = path.match(/^\/mcp\/([^/]+)\/?$/);
     if (mcp) return handleMcp(request, mcp[1], env);
+    if (path === "/mcp" || path === "/mcp/") return handleOAuthMcp(request, env, base);
+    if (path.startsWith("/.well-known/")) return handleWellKnown(request, path, base) || new Response("Not found", { status: 404 });
+    if (path === "/authorize") return handleAuthorize(request, env, base);
+    if (path === "/token") return handleToken(request, env, base);
+    if (path === "/register") return handleRegister(request, env);
     if (path === "/join") return handleJoin(request, env, base);
     if (path === "/garmin") return handleGarminPage(request, env, base);
     if (path === "/admin" || path === "/admin/") {
