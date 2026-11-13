@@ -1,0 +1,52 @@
+// Small shared helpers: hashing, tokens, HTML escaping, dates, number formatting, tool schema bits.
+
+export const DATE_PROP = { type: "string", description: "YYYY-MM-DD" };
+export const READ_ONLY = { readOnlyHint: true };
+
+export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export async function sha256(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function randomToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function timingSafeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+export function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+const DAY_MS = 864e5;
+export const isoDay = (d) => new Date(d).toISOString().slice(0, 10);
+export const addDays = (day, n) => isoDay(Date.parse(day + "T00:00:00Z") + n * DAY_MS);
+const daysBetween = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / DAY_MS);
+
+export function checkRange(oldest, newest, maxDays) {
+  if (!DATE_RE.test(oldest || "") || !DATE_RE.test(newest || "")) throw new Error("dates must be YYYY-MM-DD");
+  const span = daysBetween(oldest, newest);
+  if (span < 0) throw new Error("oldest must be on or before newest");
+  if (span > maxDays) throw new Error(`range too long (max ${maxDays} days)`);
+}
+
+export const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
+export const r0 = (v) => (num(v) == null ? null : Math.round(v));
+export const r1 = (v) => (num(v) == null ? null : Math.round(v * 10) / 10);
+export const r2 = (v) => (num(v) == null ? null : Math.round(v * 100) / 100);
+export const hm = (secs) => {
+  if (num(secs) == null) return null;
+  const m = Math.round(secs / 60);
+  return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : `${m}m`;
+};
+
+// Join "label value" parts, skipping missing values.
+export const parts = (...items) => items.filter(([, v]) => v != null && v !== "").map(([k, v]) => (k ? `${k} ${v}` : v)).join(" · ");

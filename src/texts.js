@@ -1,0 +1,90 @@
+// AI instruction texts and the friend-facing help, editable in /admin (stored in KV, with these code defaults).
+
+// AI instructions: how to turn a photo of a workout (often a gym whiteboard, often in Lithuanian) into a workout.
+// Sent both as server instructions and inside the create_workout description, so it works
+// even in clients that ignore server instructions. Editable in /admin (stored in KV as config:guide);
+// this is the default used when nothing is stored.
+export const DEFAULT_GUIDE = `Typical use: the user sends a photo of a workout (gym whiteboard, notes, screenshot) and wants it on their calendar.
+1. Transcribe every line. Lithuanian shorthand: lengvai = easy; WU = warm-up; T = rest between reps ("4 x 3 min Z5, T 3 min" = 4 reps of 3 min at Z5 with 3 min easy between); Z1-Z6 = power zones. If a line is unreadable or ambiguous, ask about that line only.
+2. Power as % FTP: easy/Z1 = 50%, Z2 = 65%, Z3 = 82%, Z4 = 97%, Z5 = 110%, Z6 = 130%. Warm-up = ramp 45-70%. A zone range like "Z2-Z5" = ramp 65-110%. "N x M min" with rest = repeat block. Final easy block = cooldown ramp 55-40%.
+3. Strength sessions (e.g. pull-ups, squats, plank): type = WeightTraining, each exercise with sets/reps as a plain line in the description.
+4. BEFORE calling create_workout, show the user the workout text, total duration and date (default: today in the user's time zone) and wait for their yes.
+5. After saving, call list_events for that date to confirm, then reply in one line with the date, name and duration.`;
+
+// AI instructions for reading training data and suggesting workouts. Editable in /admin (KV config:coach);
+// this is the default used when nothing is stored. Sent as server instructions and inside the
+// get_training_overview description.
+export const DEFAULT_COACH = `Reading training data and suggesting workouts:
+1. Start with get_training_overview, passing today as the user's local date (default 14 days). It returns FTP and zones, recent activities, the fitness/fatigue/form trend and the next 7 days of planned workouts. Dig deeper with list_activities (summary = "weekly" for anything longer than ~3 months), get_activity (one session: zones, intervals, all fields) and get_wellness (every daily value incl. HRV, sleep, VO2max). For anything else (power curves, second-by-second streams, a single raw record) use query_intervals. If garmin_* tools are available, use garmin_daily for stress, Body Battery and Garmin's own sleep/HRV figures, which Intervals.icu doesn't have, and garmin_sleep for one night's minute-by-minute detail (sleep stages, stress, HR, Body Battery). Prefer one well-chosen call over many.
+2. How to read the numbers: fitness = CTL (42-day load), fatigue = ATL (7-day load), form = CTL - ATL. Form above +5 is fresh; -10 to -30 is a normal productive training block; below about -30 is heavily loaded. Ramp rate above about 7 per week is aggressive. Intensity factor (IF = NP / FTP) >= 0.85 is a hard day, below 0.75 easy. Decoupling under 5% on a long steady interval means good aerobic durability. Falling HRV, rising resting HR, short sleep or low readiness argue for an easier day.
+3. Common questions: "how were my last 2 weeks" = overview, then summarise volume, load, hard days and the direction of fitness/form; "how has my fitness changed since X" = get_wellness for the range (CTL at start, peak, now) plus weekly list_activities to explain why; "how did yesterday's intervals go" = list_activities to find the id, then get_activity and compare reps (power fade, HR drift); "compare this month to last" = weekly list_activities over both. Quote the actual numbers and keep it to a few bullets unless asked for more.
+4. Suggesting: avoid two hard days in a row, keep about 80% of time easy (Z1-Z2), choose recovery (30-45 min Z1) or endurance (Z2) when form is very low, ramp is high or wellness is poor, and only schedule a quality session (threshold, sweet spot, VO2max) when form is neutral or better and the last hard day was 48h+ ago. Respect workouts already planned; don't put a hard day before a planned key session or race. Give targets as % FTP using the athlete's FTP.
+5. Explain each suggestion in a sentence with its numbers (e.g. "form -24, 3 hard days this week, so an easy 60 min Z2"). Only save it with create_workout after the user says yes, using the workout text format.
+This is training guidance, not medical advice; if the user mentions pain, illness or injury, suggest rest and a professional.`;
+
+// Friend-facing setup guide shown in the Instructions dialog. Editable in /admin (KV config:help, HTML);
+// this is the default used when nothing is stored.
+const DEFAULT_HELP = `<p>Send Claude or ChatGPT a photo of the whiteboard, or ask about your training, e.g. <i>"how were my last 2 weeks?"</i> or <i>"suggest tomorrow's ride"</i>. Workouts land on your Intervals.icu calendar, then in Zwift, on your Garmin or on your Wahoo. Setup is one-time and takes about 10 minutes.</p>
+
+<h3>1. Intervals.icu</h3>
+<ol>
+<li>Create a free account at <b>intervals.icu</b> if you don't have one yet.</li>
+<li>Go to <b>Settings</b> and connect the devices you use:
+<ul>
+<li><b>Zwift:</b> click Connect. Workouts for the next 7 days show up in Zwift under Workouts → Custom → Intervals.icu.</li>
+<li><b>Garmin:</b> click Connect and allow it to upload workouts.</li>
+<li><b>Wahoo:</b> click Connect, turn on <b>Upload planned workouts</b>, and set the workout type filter to <b>Ride</b>.</li>
+</ul></li>
+<li>Check that your <b>FTP</b> is correct in Intervals.icu, because workouts are set as a percentage of FTP. For Zwift, your FTP should match in both apps.</li>
+<li>Go to <b>Settings → Developer Settings</b> and copy your <b>API key</b>.</li>
+</ol>
+
+<h3>2. Get your personal connector</h3>
+<ol>
+<li>On this page, enter the invite code you were given and your API key.</li>
+<li>Copy the URL it shows you. <b>It's shown only once, so keep it private.</b> Anyone who has it can add workouts to your calendar.</li>
+</ol>
+<p class="note">Lost it? Just join again. You'll get a new URL and the old one stops working.</p>
+
+<h3>Optional: Garmin</h3>
+<p>To also give it Garmin data that Intervals.icu doesn't have (stress, Body Battery, Garmin's own sleep and HRV detail), create a Personal API key in <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect → Personal API</a> and add it in the optional Garmin section when you join, or later on the <b>/garmin</b> page of this site together with your connector URL. You can remove it there any time.</p>
+
+<h3>3a. Claude</h3>
+<p class="note">Set this up on claude.ai in a web browser. After that, it works from the Claude mobile app too.</p>
+<ol>
+<li>Go to <b>Settings → Connectors → Add custom connector</b>. Name it <b>Intervals.icu</b>, paste your URL, and save. Leave the OAuth fields empty.</li>
+<li>In a chat, check that the Intervals.icu connector is switched on in the tools/connectors menu.</li>
+</ol>
+
+<h3>3b. ChatGPT</h3>
+<p class="note">Set this up on chatgpt.com in a web browser. After that, it works from the ChatGPT mobile app too.</p>
+<ol>
+<li>Go to <b>Settings → Plugins → Add → Add custom MCP server</b>.</li>
+<li>Name it <b>Intervals.icu</b>, paste your URL, choose no authentication, and save.</li>
+<li>In a chat, check that the Intervals.icu plugin is switched on. ChatGPT may ask you to approve each save. That's expected.</li>
+</ol>
+
+<h3>4. Use it</h3>
+<p>Send a photo of the board and say something like <i>"add this for tomorrow"</i>. You'll be shown the workout that was read. Check it, then reply <b>yes</b>.</p>
+<ul>
+<li>You can also ask for advice, e.g. <i>"look at my last 2 weeks and suggest tomorrow's ride"</i> or <i>"how has my fitness changed since summer?"</i>. It reads your Intervals.icu history, fitness, fatigue and form, and only saves a workout after you say yes.</li>
+<li>A new photo for the same date <b>replaces</b> that day's workout instead of adding a second one.</li>
+<li>You can change or remove planned workouts too, e.g. <i>"move Saturday's ride to Sunday"</i>, <i>"make tomorrow's intervals 3x10 instead"</i> or <i>"delete Friday's workout"</i>. You'll be asked to confirm first.</li>
+<li><b>Strength workouts</b> go onto your Intervals calendar, but Garmin receives them only as timed steps, without exercise names.</li>
+<li><b>Wahoo</b> doesn't support ramps, so warm-ups show as a fixed power target.</li>
+</ul>`;
+
+export const CONFIG_KEYS = { guide: "config:guide", coach: "config:coach", help: "config:help" };
+export const configDefault = (name) => (name === "guide" ? DEFAULT_GUIDE : name === "coach" ? DEFAULT_COACH : DEFAULT_HELP);
+export const CONFIG_MAX = 20000;
+
+export async function getConfig(env, name) {
+  const fallback = configDefault(name);
+  if (!env.USERS) return fallback;
+  try {
+    const v = await env.USERS.get(CONFIG_KEYS[name]);
+    return v && v.trim() ? v : fallback;
+  } catch {
+    return fallback;
+  }
+}

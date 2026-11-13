@@ -87,7 +87,7 @@ How it works:
 The Worker answers at **`https://naidzinavicius.dev/intervals-mcp/...`** and at the old `*.workers.dev` address. Any other path on the domain stays on GitHub Pages.
 
 - `wrangler.toml` holds the route `naidzinavicius.dev/intervals-mcp*` and `workers_dev = true`, so a Git deploy sets both up. The domain's DNS must be on Cloudflare.
-- The code strips an optional `/intervals-mcp` prefix (`BASE_PATH` in `src/index.js`). Every link it generates (join form, connector URLs, admin calls) keeps whichever address the request came in on.
+- The code strips an optional `/intervals-mcp` prefix (`BASE_PATH` in `src/config.js`). Every link it generates (join form, connector URLs, admin calls) keeps whichever address the request came in on.
 - New sign-ups through `naidzinavicius.dev/intervals-mcp/join` get `https://naidzinavicius.dev/intervals-mcp/mcp/<token>`. Existing workers.dev URLs keep working, and any token works on both addresses.
 
 New addresses:
@@ -126,7 +126,7 @@ Secrets (`INVITE_CODE`, `ADMIN_TOKEN`, `PATH_TOKEN`, `INTERVALS_API_KEY`) stay i
 3. **Add two secrets.** Go to *Settings → Variables and Secrets → Add*, choose type **Secret**, and add:
    - `INVITE_CODE`: the code you'll share with friends.
    - `ADMIN_TOKEN`: a long random string, just for you.
-4. **Replace the code.** Go to *Edit code*, paste `src/index.js`, and **Deploy**.
+4. **Deploy the code.** Push to `main` (see *Auto-deploy from GitHub* above) or run `npx wrangler deploy`. The code is split over several files in `src/`, so pasting it into *Edit code* no longer works.
 5. **Check it.** Open `https://intervals-mcp.<you>.workers.dev/join` and you should see the sign-up form.
 
 <details><summary>Using wrangler instead</summary>
@@ -152,7 +152,7 @@ Open `https://intervals-mcp.<you>.workers.dev/admin` on any device and paste you
 - **AI instructions: suggesting workouts:** how the AI reads your training history, answers questions about it, and suggests sessions.
 - **Friend instructions:** the HTML shown in the join page's Instructions dialog.
 
-All three texts are stored in KV, as `config:guide`, `config:coach` and `config:help`. Changes apply immediately, with no redeploy. **Reset to default** goes back to the text built into `src/index.js` (`DEFAULT_GUIDE`, `DEFAULT_COACH` and `DEFAULT_HELP`).
+All three texts are stored in KV, as `config:guide`, `config:coach` and `config:help`. Changes apply immediately, with no redeploy. **Reset to default** goes back to the text built into `src/texts.js` (`DEFAULT_GUIDE`, `DEFAULT_COACH` and `DEFAULT_HELP`).
 
 If you edit the friend instructions, `FRIENDS.md` no longer matches. The page is the source of truth.
 
@@ -168,6 +168,24 @@ curl -s -X DELETE $W/admin/config/guide -H "$A"                      # reset to 
 ```
 
 To stop new sign-ups, change or delete the `INVITE_CODE` secret.
+
+## Code layout
+
+Plain JavaScript modules, no runtime dependencies. Wrangler bundles them from `src/index.js`.
+
+| Path | What's in it |
+| --- | --- |
+| `src/index.js` | The router: maps each path to its handler |
+| `src/config.js` | App name, version, `BASE_PATH`, supported MCP protocol versions |
+| `src/texts.js` | Default AI instructions (`DEFAULT_GUIDE`, `DEFAULT_COACH`) and help (`DEFAULT_HELP`), and loading the edited versions from KV |
+| `src/util.js` | Hashing, tokens, HTML escaping, date and number helpers |
+| `src/users.js` | Finding a member by connector URL token or OAuth subject |
+| `src/mcp.js` | MCP JSON-RPC handling and the stateless HTTP transport |
+| `src/intervals/` | `api.js` (Intervals.icu client), `format.js` (records to text), `tools.js` (tool definitions and calls) |
+| `src/garmin/` | `api.js` (Garmin token exchange and requests), `tools.js` (Garmin tools) |
+| `src/oauth/` | `common.js`, `discovery.js` (`.well-known` documents), `resource.js` (bearer check on `/mcp`), `register.js`, `authorize.js`, `token.js` |
+| `src/pages/` | `layout.js` (shared page shell), `join.js`, `garmin.js`, `admin.js` |
+| `test.mjs` | End-to-end tests against mocked KV and APIs (`npm test`) |
 
 ## Notes
 
