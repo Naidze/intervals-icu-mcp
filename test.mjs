@@ -540,4 +540,166 @@ assert(JSON.parse(out.content[0].text).heartRateValues.length === 200, "garmin_q
 const sl = (await rpc(nightTok, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.find((t) => t.name === "garmin_sleep");
 assert(sl.annotations.readOnlyHint && sl.inputSchema.properties.samples && sl.description.includes("no sleep-stage timeline"), "garmin_sleep is read-only and documented");
 
+// --- OAuth on <base>/mcp (MCP authorization spec) ---
+athletes.linakey123 = { id: "i7", name: "Lina" };
+athletes.jonaskey12 = { id: "i8", name: "Jonas" };
+const O = "https://w.dev";
+const jsonOf = (x) => x.json();
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const challengeOf = async (v) => b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)));
+const VERIFIER = "v".repeat(20) + "-._~" + "x".repeat(30);
+const CHALLENGE = await challengeOf(VERIFIER);
+const mcpPost = (path, token, body = { jsonrpc: "2.0", id: 1, method: "tools/list" }) =>
+  req(path, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) }, body: JSON.stringify(body) });
+const form = (path, fields, headers = {}) => req(path, { method: "POST", headers, body: new URLSearchParams(fields) });
+
+// 401 + discovery
+r = await mcpPost(P + "/mcp");
+let wa = r.headers.get("www-authenticate") || "";
+assert(r.status === 401 && wa.startsWith("Bearer ") && wa.includes(`resource_metadata="${O}${P}/.well-known/oauth-protected-resource"`), "unauthenticated /mcp -> 401 with resource_metadata");
+assert(r.headers.get("access-control-expose-headers").includes("www-authenticate"), "401 exposes WWW-Authenticate to browser clients");
+r = await mcpPost(P + "/mcp", "nope");
+assert(r.status === 401 && r.headers.get("www-authenticate").includes('error="invalid_token"'), "unknown bearer token -> 401 invalid_token");
+assert((await req(P + "/mcp", { method: "OPTIONS" })).status === 204, "CORS preflight on /mcp");
+
+let prm = await req(P + "/.well-known/oauth-protected-resource").then(jsonOf);
+assert(prm.resource === `${O}${P}/mcp` && prm.authorization_servers[0] === O + P, "protected resource metadata (prefixed)");
+prm = await req("/.well-known/oauth-protected-resource" + P + "/mcp").then(jsonOf);
+assert(prm.resource === `${O}${P}/mcp`, "protected resource metadata at the RFC 9728 path-inserted URL");
+prm = await req("/.well-known/oauth-protected-resource/mcp").then(jsonOf);
+assert(prm.resource === `${O}/mcp` && prm.authorization_servers[0] === O, "protected resource metadata without prefix");
+let asm = await req(P + "/.well-known/oauth-authorization-server").then(jsonOf);
+assert(asm.issuer === O + P && asm.authorization_endpoint === `${O}${P}/authorize` && asm.token_endpoint === `${O}${P}/token` && asm.registration_endpoint === `${O}${P}/register`, "authorization server metadata endpoints");
+assert(asm.code_challenge_methods_supported.join() === "S256" && asm.token_endpoint_auth_methods_supported.join() === "none", "metadata: PKCE S256, public clients");
+asm = await req("/.well-known/oauth-authorization-server" + P).then(jsonOf);
+assert(asm.issuer === O + P, "authorization server metadata at the RFC 8414 path-inserted URL");
+assert((await req(P + "/.well-known/openid-configuration").then(jsonOf)).issuer === O + P, "metadata also at <issuer>/.well-known/openid-configuration");
+assert((await req("/.well-known/oauth-authorization-server/elsewhere")).status === 404, "unknown issuer path -> 404");
+
+// dynamic client registration
+const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
+r = await req(P + "/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Claude <b>", redirect_uris: [REDIRECT], token_endpoint_auth_method: "none" }) });
+const cl = await r.json();
+assert(r.status === 201 && /^[a-f0-9]{48}$/.test(cl.client_id) && cl.redirect_uris[0] === REDIRECT && cl.token_endpoint_auth_method === "none", "register a client");
+for (const bad of [["javascript:alert(1)"], ["http://evil.example/cb"], [], "x"]) {
+  r = await req(P + "/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: bad }) });
+  assert(r.status === 400 && (await r.json()).error === "invalid_redirect_uri", `register rejects redirect_uris ${JSON.stringify(bad)}`);
+}
+r = await req(P + "/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: ["http://127.0.0.1:3334/cb", "cursor://anysphere.cursor-retrieval/oauth/cb"] }) });
+const clLocal = await r.json();
+assert(r.status === 201, "register accepts loopback and app-scheme redirects");
+
+// authorize: page, errors
+const authQ = (o = {}) => "?" + new URLSearchParams({ response_type: "code", client_id: cl.client_id, redirect_uri: REDIRECT, state: "st8", code_challenge: CHALLENGE, code_challenge_method: "S256", resource: `${O}${P}/mcp`, scope: "intervals", ...o });
+html = await req(P + "/authorize" + authQ()).then((x) => x.text());
+assert(html.includes(`action="${P}/authorize"`) && html.includes('name="cred"') && html.includes('value="st8"') && html.includes("Claude &lt;b&gt;") && html.includes("claude.ai"), "authorize shows sign-in page with app name (escaped) and return host");
+r = await req(P + "/authorize" + authQ({ client_id: "f".repeat(48) }));
+assert(r.status === 200 && (await r.text()).includes("unknown client_id"), "unknown client: error page, no redirect");
+r = await req(P + "/authorize" + authQ({ redirect_uri: "https://evil.example/cb" }));
+assert(r.status === 200 && !r.headers.get("location") && (await r.text()).includes("redirect address"), "unregistered redirect_uri: error page, no redirect");
+r = await req(P + "/authorize" + authQ({ code_challenge: "" }));
+let loc = new URL(r.headers.get("location") || "https://x/");
+assert(r.status === 302 && loc.origin + loc.pathname === REDIRECT && loc.searchParams.get("error") === "invalid_request" && loc.searchParams.get("state") === "st8", "missing PKCE -> error redirect");
+r = await req(P + "/authorize" + authQ({ code_challenge_method: "plain" }));
+assert(new URL(r.headers.get("location")).searchParams.get("error") === "invalid_request", "plain PKCE rejected");
+r = await req(P + "/authorize" + authQ({ resource: "https://other.example/mcp" }));
+assert(new URL(r.headers.get("location")).searchParams.get("error") === "invalid_target", "foreign resource rejected");
+
+// authorize: sign in
+const authPost = (fields, o = {}) => form(P + "/authorize", { ...Object.fromEntries(new URLSearchParams(authQ(o).slice(1))), ...fields });
+const linaTok = tokenFrom(await join("ride2026", "linakey123"));
+r = await authPost({ cred: "nonsense!" });
+assert(r.status === 200 && (await r.text()).includes("connector URL or your Intervals"), "bad credential -> form again with error");
+r = await authPost({ cred: `${O}${P}/mcp/${"a".repeat(48)}` });
+assert((await r.text()).includes("isn&#39;t active"), "inactive connector URL rejected");
+r = await authPost({ cred: "jonaskey12" });
+assert((await r.text()).includes("invite code"), "unknown athlete needs the invite code");
+r = await authPost({ cred: "jonaskey12", invite: "wrong" });
+assert((await r.text()).includes("invite code"), "wrong invite code rejected");
+
+r = await authPost({ cred: `${O}${P}/mcp/${linaTok}` });
+loc = new URL(r.headers.get("location"));
+const code1 = loc.searchParams.get("code");
+assert(r.status === 302 && loc.origin + loc.pathname === REDIRECT && code1 && loc.searchParams.get("state") === "st8" && loc.searchParams.get("iss") === O + P, "sign in with connector URL -> redirect with code, state, iss");
+assert(![...store.keys()].some((k) => k.includes(code1)), "authorization codes are stored hashed");
+
+// token exchange
+const tokenReq = (fields) => form(P + "/token", { client_id: cl.client_id, ...fields });
+r = await tokenReq({ grant_type: "authorization_code", code: code1, redirect_uri: REDIRECT, code_verifier: "w".repeat(50) });
+assert(r.status === 400 && (await r.json()).error === "invalid_grant", "wrong PKCE verifier -> invalid_grant");
+r = await tokenReq({ grant_type: "authorization_code", code: code1, redirect_uri: REDIRECT, code_verifier: VERIFIER });
+assert((await r.json()).error === "invalid_grant", "code is single use (burned by the failed attempt)");
+
+const getCode = async (fields = { cred: `${O}${P}/mcp/${linaTok}` }, o) => new URL((await authPost(fields, o)).headers.get("location")).searchParams.get("code");
+let code = await getCode();
+r = await form(P + "/token", { client_id: clLocal.client_id, grant_type: "authorization_code", code, redirect_uri: REDIRECT, code_verifier: VERIFIER });
+assert((await r.json()).error === "invalid_grant", "code issued to another client is rejected");
+code = await getCode();
+r = await tokenReq({ grant_type: "authorization_code", code, redirect_uri: REDIRECT, code_verifier: VERIFIER, resource: `${O}${P}/mcp` });
+let tk = await r.json();
+assert(r.status === 200 && tk.token_type === "Bearer" && tk.access_token && tk.refresh_token && tk.expires_in === 3600 && r.headers.get("cache-control") === "no-store", "code + verifier -> access and refresh tokens");
+assert(r.headers.get("access-control-allow-origin") === "*", "token endpoint has CORS");
+assert(![...store.keys()].some((k) => k.includes(tk.access_token) || k.includes(tk.refresh_token)), "OAuth tokens are stored hashed");
+r = await tokenReq({ grant_type: "password" });
+assert((await r.json()).error === "unsupported_grant_type", "unsupported grant type");
+r = await form(P + "/token", { client_id: "f".repeat(48), grant_type: "refresh_token", refresh_token: tk.refresh_token });
+assert(r.status === 401 && (await r.json()).error === "invalid_client", "unknown client at token endpoint -> invalid_client");
+
+// using the token
+r = await mcpPost(P + "/mcp", tk.access_token);
+const oBody = await r.json();
+assert(r.status === 200 && oBody.result.tools.length === 10 && r.headers.get("access-control-allow-origin") === "*", "OAuth bearer token works on /mcp");
+r = await mcpPost(P + "/mcp", tk.access_token, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_events", arguments: { oldest: "2026-10-15", newest: "2026-10-15" } } });
+assert(calls.at(-1).key === "linakey123" && (await r.json()).result.content[0].text.includes("Lina's ride"), "OAuth token acts as the signed-in member");
+r = await mcpPost("/mcp", tk.access_token);
+assert(r.status === 401 && r.headers.get("www-authenticate").includes("another resource"), "token is bound to its resource (audience)");
+r = await req(P + "/mcp", { headers: { authorization: "Bearer " + tk.access_token } });
+assert(r.status === 405, "authorized GET /mcp -> 405 (no SSE stream)");
+assert((await rpc(linaTok, { jsonrpc: "2.0", id: 1, method: "tools/list" })).status === 200, "personal token URL still works alongside OAuth");
+
+// refresh: rotation
+r = await tokenReq({ grant_type: "refresh_token", refresh_token: tk.refresh_token });
+const tk2 = await r.json();
+assert(r.status === 200 && tk2.access_token !== tk.access_token && tk2.refresh_token !== tk.refresh_token, "refresh gives new tokens");
+r = await tokenReq({ grant_type: "refresh_token", refresh_token: tk.refresh_token });
+assert((await r.json()).error === "invalid_grant", "old refresh token is rotated out");
+r = await form(P + "/token", { client_id: clLocal.client_id, grant_type: "refresh_token", refresh_token: tk2.refresh_token });
+assert((await r.json()).error === "invalid_grant", "refresh token bound to its client");
+assert((await mcpPost(P + "/mcp", tk2.access_token)).status === 200, "refreshed access token works");
+
+// expiry
+const atKey = [...store.keys()].find((k) => k.startsWith("oauth_at:") && JSON.parse(store.get(k)).exp > Date.now());
+for (const k of [...store.keys()].filter((k) => k.startsWith("oauth_at:"))) store.set(k, JSON.stringify({ ...JSON.parse(store.get(k)), exp: Date.now() - 1 }));
+assert(atKey && (await mcpPost(P + "/mcp", tk2.access_token)).status === 401, "expired access token -> 401");
+
+// survives re-joining (URL rotation); cut off when the admin removes the member
+code = await getCode();
+let tk3 = await tokenReq({ grant_type: "authorization_code", code, code_verifier: VERIFIER }).then(jsonOf);
+const linaTok2 = tokenFrom(await join("ride2026", "linakey123"));
+assert(linaTok2 !== linaTok && (await mcpPost(P + "/mcp", tk3.access_token)).status === 200, "OAuth keeps working after the member re-joins");
+await admin("/admin/users/i7", "DELETE");
+r = await mcpPost(P + "/mcp", tk3.access_token);
+assert(r.status === 401 && r.headers.get("www-authenticate").includes("no longer exists"), "removed member's OAuth token stops working");
+assert((await tokenReq({ grant_type: "refresh_token", refresh_token: tk3.refresh_token }).then(jsonOf)).error === "invalid_grant", "removed member can't refresh");
+
+// sign in with an API key: existing member, new member with invite, legacy owner URL
+code = await getCode({ cred: "rutakey12" });
+tk = await tokenReq({ grant_type: "authorization_code", code, code_verifier: VERIFIER }).then(jsonOf);
+await mcpPost(P + "/mcp", tk.access_token, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_events", arguments: { oldest: "2026-10-15", newest: "2026-10-15" } } });
+assert(calls.at(-1).key === "rutakey12", "sign in with an existing member's API key");
+code = await getCode({ cred: "jonaskey12", invite: "ride2026" });
+assert(code && (await USERS.get("athlete:i8")), "new member can sign up through OAuth with the invite code");
+tk = await tokenReq({ grant_type: "authorization_code", code, code_verifier: VERIFIER }).then(jsonOf);
+assert((await mcpPost(P + "/mcp", tk.access_token)).status === 200, "new OAuth member's token works");
+const jonasList = await admin("/admin/users").then(jsonOf);
+assert(jonasList.some((u) => u.athleteId === "i8" && u.name === "Jonas"), "OAuth sign-up shows in /admin members");
+code = await getCode({ cred: `${O}/mcp/legacy-owner-token` });
+tk = await tokenReq({ grant_type: "authorization_code", code, code_verifier: VERIFIER }).then(jsonOf);
+await mcpPost(P + "/mcp", tk.access_token, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_events", arguments: { oldest: "2026-10-15", newest: "2026-10-15" } } });
+assert(calls.at(-1).key === "ownerkey", "legacy owner URL can sign in too");
+
+// unprefixed deployment (workers.dev) works the same
+r = await req("/authorize" + authQ({ resource: `${O}/mcp` }));
+assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize page posts to /authorize");
+
 console.log(`\nall ${n} tests passed`);

@@ -9,6 +9,8 @@ Every friend gets their own personal connector URL, tied to their own Intervals.
 | `/garmin` | Optional: members add or remove their own Garmin key. |
 | `/join` | Sign-up page. Enter the invite code and your Intervals.icu API key, and you get a personal URL. The page has an **Instructions** button. |
 | `/mcp/<token>` | Personal connector. See **Tools** below. |
+| `/mcp` | The same connector for everyone, with OAuth sign-in instead of a secret URL. See **OAuth** below. |
+| `/authorize`, `/token`, `/register`, `/.well-known/oauth-*` | The OAuth endpoints behind `/mcp`. |
 | `/admin` | Admin page (needs `ADMIN_TOKEN`). Shows members with Remove buttons, and edits the AI instructions and the friend instructions. |
 | `/admin/users`, `/admin/config` | JSON endpoints behind the admin page (Bearer `ADMIN_TOKEN`). |
 
@@ -68,6 +70,17 @@ How it works:
   Output is still cut at about 60,000 characters.
 - **Not in the Personal API:** VO2max, training readiness, training status and race predictions return 404. Writing, such as sending workouts to the watch, isn't possible.
 - **Garmin's terms:** they say a Personal API key is for its owner's own use. The `/garmin` page requires each member to confirm they understand that this shared service stores and uses their key, and that Garmin could revoke it.
+
+## OAuth (optional, alongside the personal URLs)
+
+`https://naidzinavicius.dev/intervals-mcp/mcp` (or `<worker>.workers.dev/mcp`) follows the [MCP authorization spec](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization). An app that supports it (Claude custom connectors, ChatGPT, MCP Inspector, Cursor, …) can be given that one URL; it registers itself, opens a sign-in page, and gets its own tokens. Personal `/mcp/<token>` URLs keep working exactly as before.
+
+- **Sign-in page** (`/authorize`): the member pastes their connector URL **or** their Intervals.icu API key. Someone who isn't a member yet adds the invite code and is signed up (they show up in `/admin`; they can visit `/join` later for a personal URL).
+- **Discovery:** an unauthenticated request to `/mcp` gets `401` with `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource"`. Protected-resource metadata (RFC 9728) and authorization-server metadata (RFC 8414) are served under the `/intervals-mcp` prefix and at the root, path-inserted URLs (`/.well-known/oauth-protected-resource/intervals-mcp/mcp`, `/.well-known/oauth-authorization-server/intervals-mcp`). The root ones need the two extra routes in `wrangler.toml`.
+- **Clients:** dynamic client registration (RFC 7591), public clients only (`token_endpoint_auth_method: none`). Redirect URIs must be https, http loopback, or an app scheme.
+- **Flow:** authorization code with PKCE (S256 only, required). Codes last 10 minutes and are single use. Access tokens last 1 hour, refresh tokens 90 days and are rotated on every use. Tokens are bound to the `/mcp` URL they were issued for (RFC 8707 `resource`).
+- **Members:** tokens point at the athlete, not at the URL token, so re-joining keeps OAuth connections working. Removing a member in `/admin` cuts off their tokens. Codes and tokens are stored only as SHA-256 hashes (`oauth_code:`, `oauth_at:`, `oauth_rt:`; clients under `oauth_client:`).
+- **CORS** is open on `/mcp` and the OAuth endpoints so browser-based clients work.
 
 ## Custom domain: naidzinavicius.dev/intervals-mcp
 
@@ -162,4 +175,4 @@ To stop new sign-ups, change or delete the `INVITE_CODE` secret.
 - **Gemini:** consumer accounts can't add custom connectors like this one.
 - **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
 - **Trust:** friends' API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can revoke their key in Intervals.icu at any time.
-- **Tests:** run `node test.mjs` (171 cases, with mocked KV, Intervals.icu and Garmin APIs).
+- **Tests:** run `node test.mjs` (240 cases, with mocked KV, Intervals.icu and Garmin APIs).
