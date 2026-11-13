@@ -30,3 +30,9 @@ id = "acf53130e469421785d01412cded9ef0"
 
 # Secrets (INVITE_CODE, ADMIN_TOKEN, and optionally PATH_TOKEN / INTERVALS_API_KEY)
 # are NOT in this file. They stay in Cloudflare and are kept across deploys.
+
+# Preview builds (non-main branches run `wrangler preview`) need their own bindings block.
+# It points at the same intervals-users namespace, so previews see real members' data.
+[[previews.kv_namespaces]]
+binding = "USERS"
+id = "acf53130e469421785d01412cded9ef0"

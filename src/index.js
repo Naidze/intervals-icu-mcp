@@ -13,14 +13,18 @@
 // Optional legacy single-user secrets (your original setup keeps working):
 //   PATH_TOKEN, INTERVALS_API_KEY
 
-const SERVER_INFO = { name: "intervals-icu", version: "2.3.0" };
 const APP_NAME = "Intervals.icu for Claude & ChatGPT";
+const SERVER_INFO = { name: "intervals-icu", title: APP_NAME, version: "2.3.0" };
 
 // Optional path prefix, for serving under e.g. https://naidzinavicius.dev/intervals-mcp via a Worker route.
 // Requests with or without the prefix both work, and every link the Worker
 // generates keeps the prefix the request came in with, so workers.dev URLs keep working too.
 const BASE_PATH = "/intervals-mcp";
-const SUPPORTED_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+// Newest first: initialize answers with the client's version when it's listed, otherwise the first one.
+// Transport is stateless Streamable HTTP with plain JSON replies. The spec lets a server answer every POST
+// with application/json and refuse GET with 405, so no SSE stream is needed while no tool sends progress
+// notifications or asks the client anything mid-call.
+const SUPPORTED_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const API_BASE = "https://intervals.icu/api/v1";
 
 const WORKOUT_FORMAT = `Intervals.icu workout text. One step per line starting with "- ", e.g. "- 10m ramp 45-70%", "- 3m 110%", "- 5m 50%". Durations: 30s, 3m, 1h. Power in % of FTP. A repeat block is a header line like "Main Set 4x" followed by its steps. Leave a blank line between blocks. Optional section headers: Warmup, Cooldown. Example:
@@ -969,6 +973,9 @@ async function serveMcp(request, user, env) {
   if (request.method !== "POST") {
     return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
   }
+  // After initialize, clients send the negotiated version in this header. An unknown one gets 400 (spec 2025-06-18+).
+  // A missing header is allowed, and the server then assumes 2025-03-26 as the spec says, which needs nothing different here.
+  const headerVersion = request.headers.get("mcp-protocol-version");
   let body;
   try {
     body = await request.json();
@@ -977,6 +984,12 @@ async function serveMcp(request, user, env) {
   }
   const batch = Array.isArray(body);
   const msgs = batch ? body : [body];
+  if (headerVersion && !SUPPORTED_VERSIONS.includes(headerVersion) && !msgs.some((m) => m && m.method === "initialize")) {
+    return Response.json(
+      { jsonrpc: "2.0", id: null, error: { code: -32600, message: `Unsupported MCP-Protocol-Version: ${headerVersion}. Supported: ${SUPPORTED_VERSIONS.join(", ")}` } },
+      { status: 400 },
+    );
+  }
   const needsTexts = msgs.some((m) => m && (m.method === "initialize" || m.method === "tools/list"));
   const texts = needsTexts
     ? { guide: await getConfig(env, "guide"), coach: await getConfig(env, "coach") }
