@@ -1,0 +1,15 @@
+// App-wide constants: name, version, URL prefix, supported MCP protocol versions.
+
+export const APP_NAME = "Intervals.icu for Claude & ChatGPT";
+export const SERVER_INFO = { name: "intervals-icu", title: APP_NAME, version: "2.3.0" };
+
+// Optional path prefix, for serving under e.g. https://naidzinavicius.dev/intervals-mcp via a Worker route.
+// Requests with or without the prefix both work, and every link the Worker
+// generates keeps the prefix the request came in with, so workers.dev URLs keep working too.
+export const BASE_PATH = "/intervals-mcp";
+
+// Newest first: initialize answers with the client's version when it's listed, otherwise the first one.
+// Transport is stateless Streamable HTTP with plain JSON replies. The spec lets a server answer every POST
+// with application/json and refuse GET with 405, so no SSE stream is needed while no tool sends progress
+// notifications or asks the client anything mid-call.
+export const SUPPORTED_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];

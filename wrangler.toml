@@ -8,7 +8,7 @@ compatibility_date = "2026-10-01"
 keep_vars = true
 
 # Serve at https://naidzinavicius.dev/intervals-mcp/... (everything else on the domain stays on GitHub Pages).
-# The code handles the /intervals-mcp prefix itself (BASE_PATH in src/index.js).
+# The code handles the /intervals-mcp prefix itself (BASE_PATH in src/config.js).
 routes = [
   { pattern = "naidzinavicius.dev/intervals-mcp*", zone_name = "naidzinavicius.dev" },
   # OAuth discovery documents that RFC 8414 / RFC 9728 place at the domain root
