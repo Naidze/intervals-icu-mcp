@@ -90,8 +90,8 @@ Every push to `main` runs the tests and then deploys, using Cloudflare **Workers
 
 **One-time setup**
 
-1. **Put your KV ID in `wrangler.toml`.** Find it under *Storage & Databases → KV → intervals-users* (the ID column), replace `PASTE_YOUR_KV_NAMESPACE_ID_HERE` with it, and push the change.
-   This step matters. A Git deploy uses `wrangler.toml` as the source of truth for bindings, so without the ID the `USERS` binding would be removed. While the placeholder is still there, the deploy fails safely.
+1. **Check the KV ID in `wrangler.toml`.** The `[[kv_namespaces]]` block already holds the ID of the `intervals-users` namespace. If you deploy to your own Cloudflare account, replace it with your namespace's ID, found under *Storage & Databases → KV → intervals-users* (the ID column), and push the change.
+   This matters because a Git deploy uses `wrangler.toml` as the source of truth for bindings, so a missing or wrong ID would remove or misdirect the `USERS` binding.
 2. **Check the Worker name.** It must match `name` in `wrangler.toml` (`intervals-mcp`). If you named the Worker something else, change it in the file.
 3. **Connect the repo.** In Cloudflare, open *Workers & Pages → intervals-mcp → Settings → Builds → Connect*, then pick GitHub and `Naidze/intervals-icu-mcp`. Set:
    - **Branch:** `main`
