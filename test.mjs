@@ -134,6 +134,7 @@ assert(r.body.result.serverInfo.name === "intervals-icu", "initialize via Tomas'
 assert(r.body.result.instructions.includes("lengvai = easy"), "initialize carries photo-reading instructions");
 const tl = await rpc(tTomas, { jsonrpc: "2.0", id: 3, method: "tools/list" });
 assert(tl.body.result.tools[0].description.includes("Z5 = 110%") && tl.body.result.tools[0].description.includes("BEFORE calling create_workout"), "create_workout description carries zone map + confirm rule");
+assert(tl.body.result.tools[0].description.includes("power graph") && tl.body.result.tools[0].description.includes("dashed FTP line"), "create_workout description asks for the power graph");
 assert(!html.includes("Capabilities → Skills"), "no skill step in instructions");
 // --- protocol versions + transport ---
 const mcpReq = (token, body, headers = {}) => req("/mcp/" + token, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...headers }, body: JSON.stringify(body) });
