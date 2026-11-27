@@ -7,6 +7,7 @@ const NAV = [
   ["/plan", "Plan"],
   ["/workouts", "Workouts"],
   ["/progress", "Progress"],
+  ["/coach", "Coach"],
   ["/settings", "Settings"],
 ];
 
@@ -69,6 +70,7 @@ ul.list{list-style:none;padding:0;margin:0}ul.list li{display:flex;justify-conte
 ul.list li:first-child{border-top:0;padding-top:0}ul.list span{color:var(--muted);font-size:13px;white-space:nowrap}
 .back{display:inline-block;color:var(--muted);text-decoration:none;font-size:14px;margin-bottom:10px}
 @media (max-width:520px){.brand{font-size:0;gap:0}nav{gap:0}nav a{padding:6px 8px;font-size:14px}}
+nav .ico{display:none}@media (max-width:620px){nav .lbl{display:none}nav .ico{display:inline}}
 .login{max-width:380px;margin:12vh auto 0}
 .ph-base{--ph:var(--z2)}.ph-build{--ph:var(--z3)}.ph-peak{--ph:var(--z5)}.ph-taper{--ph:var(--z4)}
 .goalhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.goalhead .sub{margin-bottom:14px}
@@ -128,6 +130,13 @@ svg .ln{fill:none;stroke-width:2.2}svg .l-ctl{stroke:var(--z2)}svg .l-atl{stroke
 i.sw.l-ctl{background:var(--z2)}i.sw.l-atl{background:var(--z5)}i.sw.l-form{background:var(--z3)}
 svg .lb.plan{fill:var(--line)}svg .lb.act{fill:var(--accent)}i.sw.plan{background:var(--line)}i.sw.act{background:var(--accent)}
 .week a.day{color:inherit}
+.coachnote{margin-top:12px;border-left:4px solid var(--accent)}.coachnote b{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--accent)}.coachnote p{color:var(--ink);margin:4px 0 6px}.coachnote a{font-size:14px;color:var(--accent);text-decoration:none;font-weight:600}
+.chat{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}.msg{max-width:85%;padding:10px 14px;border-radius:14px;white-space:pre-wrap}
+.msg.user{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:4px}.msg.model{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg small{display:block;margin-top:6px;font-size:12px;opacity:.75}
+textarea.ask{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;resize:vertical}
+.sugg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.sugg button{padding:6px 12px;font-size:13px;background:var(--soft);color:var(--ink);font-weight:500}
+@media (max-width:620px){nav a{padding:6px 7px;font-size:13px}}
 button.danger{background:transparent;color:var(--err);border:1px solid var(--line)}
 `;
 
@@ -136,7 +145,10 @@ export function trainPage(base, title, inner, { active = null, status = 200, hea
   const nav =
     active == null
       ? ""
-      : `<nav>${NAV.map(([p, n]) => `<a href="${base}${p || "/"}"${p === active ? ' class="on" aria-current="page"' : ""}>${n}</a>`).join("")}</nav>`;
+      : `<nav>${NAV.map(
+          ([p, n]) =>
+            `<a href="${base}${p || "/"}"${p === active ? ' class="on" aria-current="page"' : ""}${p === "/settings" ? ' aria-label="Settings"' : ""}>${p === "/settings" ? '<span class="lbl">Settings</span><span class="ico" aria-hidden="true">⚙</span>' : n}</a>`
+        ).join("")}</nav>`;
   return new Response(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>${escapeHtml(title)} · Train</title><style>${CSS}</style></head><body>

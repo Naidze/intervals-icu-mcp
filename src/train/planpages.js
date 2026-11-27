@@ -149,6 +149,7 @@ export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
     } · ${toGo > 0 ? `${toGo} days to go` : toGo === 0 ? "Today's the day" : "Done"}${athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}</p></div><a class="btn ghost small" href="${base}/plan">Full plan</a></div>
 ${phaseBar(plan, today)}
 ${readinessCard(plan, today, base)}
+${plan.note && plan.note.date === today ? `<div class="card coachnote"><b>Coach</b><p>${esc(plan.note.text)}</p><a href="${base}/coach">Ask your coach →</a></div>` : ""}
 <h2>Today, ${dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>${adaptedNote(plan, todays)}${todayCard}
 ${rpePrompts(plan, today, base)}
 ${strip}

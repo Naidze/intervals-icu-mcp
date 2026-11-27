@@ -7,6 +7,7 @@ import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.
 import { trainPage } from "./layout.js";
 import { athleteInfo, getOwner, ownerChoices, setOwner } from "./owner.js";
 import { changeWeek, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, syncNow } from "./planpages.js";
+import { coachPage, coachPost } from "./coachpage.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
 import { getCheckin, putCheckin, recordRpe, runDaily } from "./daily.js";
 import { loadPlan } from "./sync.js";
@@ -50,7 +51,7 @@ export async function handleTrain(request, env, base, path) {
   const today = localDay(athlete?.timezone);
   if (path === "/" && method === "GET") {
     // First visit of the day adapts the plan (the cron job usually got there first).
-    const plan = owner ? await runDaily(env, owner, today).catch(() => loadPlan(env)) : await loadPlan(env);
+    const plan = owner ? await runDaily(env, owner, today, { athlete }).catch(() => loadPlan(env)) : await loadPlan(env);
     return plan ? homeWithPlan(ctx, plan, today) : noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));
   }
   if (path === "/plan" && method === "GET") {
@@ -69,7 +70,7 @@ export async function handleTrain(request, env, base, path) {
     const feel = Number(form.get("feel"));
     const prev = (await getCheckin(env, today)) || {};
     await putCheckin(env, today, { feel: feel >= 1 && feel <= 5 ? feel : prev.feel || null, sick: form.get("sick") === "1", at: new Date().toISOString() });
-    if (owner) await runDaily(env, owner, today, { force: true }).catch(() => null);
+    if (owner) await runDaily(env, owner, today, { force: true, athlete }).catch(() => null);
     return redirect(base + "/");
   }
   if (path === "/rpe" && method === "POST") {
@@ -91,6 +92,8 @@ export async function handleTrain(request, env, base, path) {
     if (!DATE_RE.test(date)) return redirect(base + "/plan");
     return dayAction(ctx, date, form, today);
   }
+  if (path === "/coach" && method === "GET") return coachPage(ctx, await loadPlan(env), today);
+  if (path === "/coach" && method === "POST") return coachPost(ctx, await request.formData(), today);
   if (path === "/progress" && method === "GET") {
     const plan = await loadPlan(env);
     return plan ? progressPage(ctx, plan, today) : redirect(base + "/plan/new");
@@ -263,5 +266,5 @@ export async function scheduledTrain(env) {
   const owner = await getOwner(env);
   if (!owner) return;
   const athlete = await athleteInfo(env, owner).catch(() => null);
-  await runDaily(env, owner, localDay(athlete?.timezone), { force: true });
+  await runDaily(env, owner, localDay(athlete?.timezone), { force: true, athlete });
 }

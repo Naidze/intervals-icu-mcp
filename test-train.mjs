@@ -20,7 +20,18 @@ store.set("athlete:i1", "h1");
 
 const calls = [];
 let MOCKW = [], MOCKA = [];
+const G = { calls: [] };
 globalThis.fetch = async (url, init = {}) => {
+  if (String(url).startsWith("https://generativelanguage.googleapis.com/")) {
+    const body = JSON.parse(init.body);
+    G.calls.push({ url: String(url), key: init.headers["x-goog-api-key"], body });
+    if (G.fail) return new Response('{"error":"quota"}', { status: 429 });
+    const last = body.contents.at(-1).parts[0];
+    if (!body.tools) return Response.json({ candidates: [{ content: { parts: [{ text: "Easy day today: keep it relaxed." }] } }] });
+    if (last.functionResponse) return Response.json({ candidates: [{ content: { parts: [{ text: "Moved it for you." }] } }] });
+    if (/move/i.test(last.text)) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "move_ride", args: G.move } }] } }] });
+    return Response.json({ candidates: [{ content: { parts: [{ text: "Your week looks good." }] } }] });
+  }
   const key = atob(init.headers.Authorization.slice(6)).split(":")[1];
   calls.push({ url: String(url), key, init });
   if (url.endsWith("/athlete/0")) return Response.json({ id: "i1", name: key === "memberkey" ? "Naidze Member" : "Naidze Owner", timezone: "Europe/Vilnius" });
@@ -325,6 +336,43 @@ MOCKW = Array.from({ length: 20 }, (_, i) => ({ id: addDays0(tdy, i - 19), ctl: 
 html = await (await req("/train/progress")).text();
 assert(html.includes("Fitness, fatigue and form") && html.includes("<path") && html.includes("Weekly load: planned and done"), "progress page with fitness chart and weekly load");
 MOCKW = [];
+await post("/train/plan/end", {});
+
+
+// --- Gemini coach ---
+html = await (await req("/train/coach")).text();
+assert(html.includes("GEMINI_API_KEY") && !html.includes('name="q"'), "coach page explains the key when it's missing");
+env.GEMINI_API_KEY = "gem-key";
+r = await post("/train/plan", { type: "fitness", level: "intermediate", day1: "60", day2: "60", day3: "60", day4: "60", day5: "60", day6: "120", day7: "90" });
+let gp = JSON.parse(store.get("train:plan"));
+const gToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date());
+html = await (await req("/train/")).text();
+assert(html.includes("Easy day today: keep it relaxed.") && G.calls[0].key === "gem-key" && G.calls[0].url.includes("gemini-2.5-flash:generateContent"), "Today shows Gemini's daily note");
+assert(G.calls[0].body.contents[0].parts[0].text.includes("Strength training days"), "the note gets the plan context");
+const nNote = G.calls.length;
+await req("/train/");
+assert(G.calls.length === nNote, "the note is made once a day");
+r = await post("/train/coach", { q: "How is my week?" });
+let chatLog = JSON.parse(store.get("train:chat"));
+assert(r.status === 303 && chatLog.at(-1).text === "Your week looks good." && G.calls.at(-1).body.tools, "chat answers with tools available");
+const gFut = allSessions(gp).filter((x) => x.date > gToday && x.status === "planned");
+G.move = { from: gFut[0].date, to: gFut[1].date };
+r = await post("/train/coach", { q: "Please move my next ride" });
+gp = JSON.parse(store.get("train:plan"));
+chatLog = JSON.parse(store.get("train:chat"));
+assert(chatLog.at(-1).changes[0].includes("Swapped") && allSessions(gp).find((x) => x.date === gFut[1].date).workoutId === gFut[0].workoutId && gp.log[0].text.startsWith("Coach:"), "the coach can change the plan through the same checked moves");
+assert(G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse.response.ok, "tool results go back to Gemini");
+G.move = { from: "2020-01-01", to: gFut[1].date };
+await post("/train/coach", { q: "move something into the past" });
+assert(G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse.response.error, "invalid changes are refused and reported to Gemini");
+G.fail = true;
+r = await post("/train/coach", { q: "hello" });
+chatLog = JSON.parse(store.get("train:chat"));
+assert(chatLog.at(-1).text.includes("couldn't answer") && chatLog.at(-1).text.includes("unchanged"), "Gemini errors are shown, plan untouched");
+G.fail = false;
+r = await post("/train/coach", { clear: "1" });
+assert(store.get("train:chat") == null, "clear chat");
+delete env.GEMINI_API_KEY;
 await post("/train/plan/end", {});
 
 // --- daily adaptation through the pages ---

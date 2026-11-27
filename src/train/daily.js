@@ -6,6 +6,7 @@ import { intervals } from "../intervals/api.js";
 import { garminFor } from "../users.js";
 import { addDays } from "../util.js";
 import { adaptToday, applyRpe, logChanges, markCompletion, readiness } from "./adapt.js";
+import { dailyNote, hasGemini } from "./gemini.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 
 const checkinKey = (day) => "train:checkin:" + day;
@@ -27,7 +28,7 @@ async function garminToday(env, owner, today) {
 }
 
 // force: run even if it already ran today (after a check-in). Returns the plan (or null without one).
-export async function runDaily(env, owner, today, { force = false } = {}) {
+export async function runDaily(env, owner, today, { force = false, athlete = null } = {}) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return plan;
   if (plan.adaptedOn === today && !force) return plan;
@@ -48,6 +49,11 @@ export async function runDaily(env, owner, today, { force = false } = {}) {
   const changes = [...(Array.isArray(acts) ? markCompletion(plan, acts, today) : []), ...adaptToday(plan, today, ready)];
   logChanges(plan, changes, today);
   plan.adaptedOn = today;
+  // Gemini's note for the day: once a day, and again when the plan changed.
+  if (hasGemini(env) && (plan.note?.date !== today || changes.length)) {
+    const text = await dailyNote(env, plan, today, athlete).catch(() => null);
+    if (text) plan.note = { date: today, text };
+  }
   try {
     await syncPlan(owner.apiKey, plan, today);
   } catch {
