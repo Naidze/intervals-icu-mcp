@@ -3,7 +3,7 @@
 // The plan logic never depends on Gemini: it only explains, and acts through the same checked functions as the buttons.
 
 import { addDays } from "../util.js";
-import { moveSession, setWorkout, skipSession } from "./manage.js";
+import { makeStrength, moveSession, setWorkout, skipSession, undoStrength } from "./manage.js";
 import { PHASES, allSessions, weekOf } from "./plan.js";
 import { CATEGORIES, WORKOUTS, workoutById } from "./workouts.js";
 import { hasWorkersAI, replyText, runWorkersAI, toTools, toolCalls } from "./workersai.js";
@@ -138,7 +138,7 @@ export function planContext(plan, today, athlete) {
     `Today is ${today}. Rider FTP ${athlete?.ftp || "unknown"} W.`,
     `Goal: ${plan.goal.type === "event" ? `${plan.goal.name} on ${plan.goal.date} (${plan.goal.focus})` : plan.goal.type}. Plan ${plan.start} to ${plan.goal.date}, level ${plan.level}.`,
     wk ? `This is week ${wk.n} of ${plan.weeks.length}, ${PHASES[wk.phase].name} phase${wk.recovery ? " (recovery week)" : ""}.` : "",
-    `Strength training days (set by the rider's own coach; never plan hard rides on them or the day after): ${(plan.strength || []).map((d) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d - 1]).join(", ") || "none"}.`,
+    `Strength training days (set by the rider's own coach; never plan hard rides on them or the day after): ${(plan.strength || []).map((d) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d - 1]).join(", ") || "none"}.${Object.keys(plan.strengthDates || {}).length ? ` One-off strength days: ${Object.keys(plan.strengthDates).sort().join(", ")}.` : ""}`,
     `Riding time per weekday (min): ${JSON.stringify(plan.days)}.`,
     r ? `Readiness today ${r.score}/100 (${r.band}). Reasons: ${r.reasons.map((x) => x.text).join("; ") || "none"}. Form ${r.form == null ? "unknown" : Math.round(r.form)}.` : "No readiness data yet today.",
     "Sessions from 7 days ago to 14 days ahead (date: workout id, name, minutes, load, status, role):",
@@ -215,6 +215,11 @@ const TOOLS = [
         parameters: { type: "OBJECT", properties: { date: { type: "STRING" }, workout_id: { type: "STRING" } }, required: ["date", "workout_id"] },
       },
       {
+        name: "strength_day",
+        description: "Make a date a strength day (the rider's strength coach's session) instead of riding: removes that day's ride, eases a hard ride the next day, and moves a displaced key ride to a free easy day if one fits. undo: true makes it a riding day again.",
+        parameters: { type: "OBJECT", properties: { date: { type: "STRING" }, undo: { type: "BOOLEAN" } }, required: ["date"] },
+      },
+      {
         name: "skip_ride",
         description: "Skip the planned ride on a date (removes it from the calendar).",
         parameters: { type: "OBJECT", properties: { date: { type: "STRING" } }, required: ["date"] },
@@ -235,6 +240,10 @@ function runTool(plan, call, today) {
   if (call.name === "move_ride") res = moveSession(plan, String(a.from), String(a.to), today);
   else if (call.name === "set_ride") res = setWorkout(plan, String(a.date), String(a.workout_id), today);
   else if (call.name === "skip_ride") res = skipSession(plan, String(a.date), today);
+  else if (call.name === "strength_day") {
+    res = a.undo ? undoStrength(plan, String(a.date), today) : makeStrength(plan, String(a.date), today);
+    if (!res.error && res.changes?.length) res = { text: [res.text, ...res.changes.map((c) => c.text)].join(" ") };
+  }
   else return { error: "Unknown tool." };
   return res.error ? { error: res.error } : { ok: true, done: res.text };
 }

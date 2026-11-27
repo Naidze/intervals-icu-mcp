@@ -2,10 +2,10 @@
 
 import { intervals } from "../intervals/api.js";
 import { addDays, escapeHtml as esc } from "../util.js";
-import { isRun, logChanges } from "./adapt.js";
+import { isRun, isWeeklyStrength, logChanges } from "./adapt.js";
 import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
 import { trainPage } from "./layout.js";
-import { alternatives, moveSession, moveTargets, sessionAt, setWorkout, skipSession, unskipSession } from "./manage.js";
+import { alternatives, makeStrength, moveSession, moveTargets, sessionAt, setWorkout, skipSession, undoStrength, unskipSession } from "./manage.js";
 import { allSessions, weekLoad, weekOf } from "./plan.js";
 import { dayLabel } from "./planpages.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
@@ -38,11 +38,26 @@ export function dayPage({ base, ftp, url }, plan, date, today) {
   const head = `<a class="back" href="${base}/">← Today</a>${flash}<h1>${dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}</h1>${runLine(plan, date)}`;
   const editable = date >= today && weekOf(plan, date);
 
+  const oneOff = plan.strengthDates?.[date];
+  if (oneOff) {
+    const was = oneOff.ride && workoutById(oneOff.ride.workoutId);
+    return trainPage(
+      base,
+      "Strength day",
+      `${head}<p class="sub">Strength day: your strength coach's session${was ? ` instead of ${esc(was.name)}` : ""}. No hard ride today or tomorrow.</p>${
+        editable ? `<form class="row" method="post" action="${base}/day/${date}"><input type="hidden" name="action" value="unstrength"><button type="submit" class="ghost">Make it a riding day again</button>${was ? `<span class="note" style="margin:0">${esc(was.name)} comes back.</span>` : ""}</form>` : ""
+      }`,
+      { active: "" }
+    );
+  }
+  const weekly = isWeeklyStrength(plan, date);
+  const strengthForm = editable && !weekly ? `<form class="row" method="post" action="${base}/day/${date}" style="margin-top:14px"><input type="hidden" name="action" value="strength"><button class="ghost" type="submit">Make this a strength day</button><span class="note" style="margin:0">${s ? "The ride comes off your calendar. " : ""}No hard ride the next day.</span></form>` : "";
+
   if (!s) {
     return trainPage(
       base,
-      "Rest day",
-      `${head}<p class="sub">${plan.runs?.[date] ? "No ride planned." : "Rest day."}${editable ? " Want to ride anyway? Pick any workout in the library and use “Put on my plan”." : ""}</p>${editable ? `<a class="btn" href="${base}/workouts?for=${date}">Pick a workout</a>` : ""}`,
+      weekly ? "Strength day" : "Rest day",
+      `${head}<p class="sub">${weekly ? "Strength day (one of your weekly strength days)." : plan.runs?.[date] ? "No ride planned." : "Rest day."}${editable ? " Want to ride anyway? Pick any workout in the library and use “Put on my plan”." : ""}</p>${editable ? `<a class="btn" href="${base}/workouts?for=${date}">Pick a workout</a>` : ""}${strengthForm}`,
       { active: "" }
     );
   }
@@ -73,7 +88,7 @@ ${s.actual ? `<p class="note">Done: load ${s.actual.load}, ${longDur(s.actual.ti
 <h2>Change this ride</h2>${moveForm}
 <div class="card" style="margin-top:12px">${altList(base, date, "Similar", alt.similar, ftp)}${altList(base, date, "Shorter", alt.shorter, ftp)}${altList(base, date, "Easier", alt.easier, ftp)}${altList(base, date, "Harder", alt.harder, ftp)}${altList(base, date, "Easy ride instead", alt.easy, ftp)}
 <p class="note">Or pick anything from the <a href="${base}/workouts?for=${date}">library</a>.</p></div>
-<form class="row" method="post" action="${base}/day/${date}" style="margin-top:14px"><input type="hidden" name="action" value="skip"><button class="ghost danger" type="submit">Skip this ride</button><span class="note" style="margin:0">It's removed from your Intervals.icu calendar.</span></form>`,
+<form class="row" method="post" action="${base}/day/${date}" style="margin-top:14px"><input type="hidden" name="action" value="skip"><button class="ghost danger" type="submit">Skip this ride</button><span class="note" style="margin:0">It's removed from your Intervals.icu calendar.</span></form>${strengthForm}`,
     { active: "" }
   );
 }
@@ -91,10 +106,12 @@ export async function dayAction({ env, base, owner }, date, form, today) {
   } else if (action === "set") res = setWorkout(plan, date, String(form.get("workout") || ""), today);
   else if (action === "skip") res = skipSession(plan, date, today);
   else if (action === "unskip") res = unskipSession(plan, date, today);
+  else if (action === "strength") res = makeStrength(plan, date, today);
+  else if (action === "unstrength") res = undoStrength(plan, date, today);
   else res = { error: "Unknown action." };
   if (res.error) return redirect(`${base}/day/${date}?err=${encodeURIComponent(res.error)}`);
-  logChanges(plan, [{ date: back, kind: "manual", text: res.text }], today);
-  let note = res.text;
+  logChanges(plan, [{ date: back, kind: "manual", text: res.text }, ...(res.changes || [])], today);
+  let note = [res.text, ...(res.changes || []).map((c) => c.text)].join(" ");
   if (owner) {
     try {
       await syncPlan(owner.apiKey, plan, today);

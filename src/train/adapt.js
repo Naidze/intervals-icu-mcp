@@ -8,7 +8,7 @@ import { workoutById } from "./workouts.js";
 const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
 const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const pct = (v) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`;
-const isHard = (s) => {
+export const isHard = (s) => {
   const w = workoutById(s.workoutId);
   return !!w && !["endurance", "recovery"].includes(w.cat);
 };
@@ -168,7 +168,7 @@ export function applyRuns(plan, activities, today) {
 
 // Swap a session for an easier one. band "ease": same type, about 3 levels easier; "rest": easy endurance or recovery.
 // Returns a short description, or null if nothing changed.
-function ease(s, band) {
+export function ease(s, band) {
   const w = workoutById(s.workoutId);
   const mins = Math.round(w.duration / 60);
   let alt = null;
@@ -207,8 +207,8 @@ export function adaptToday(plan, today, ready) {
   return changes;
 }
 
-function moveLater(plan, s, today, changes, w) {
-  const week = plan.weeks.find((wk) => wk.sessions.includes(s));
+export function moveLater(plan, s, today, changes, w) {
+  const week = plan.weeks.find((wk) => wk.sessions.includes(s)) || plan.weeks.find((wk) => s.date >= wk.start && s.date <= addDays(wk.start, 6));
   if (!week) return;
   const sessions = allSessions(plan);
   const hardOn = (d) => sessions.some((x) => x.date === d && x !== s && x.status !== "missed" && isHard(x));
@@ -261,6 +261,10 @@ export function logChanges(plan, changes, at) {
   plan.log = [...changes.map((c) => ({ ...c, at })), ...(plan.log || [])].slice(0, 30);
 }
 
-// A strength day, or the day after one (strength days are ISO weekdays in plan.strength).
+// Strength days: ISO weekdays in plan.strength (every week), plus one-off dates in plan.strengthDates
+// ({ "YYYY-MM-DD": { ride } }, made from a single day; ride is what was planned there, to bring back).
 const isoDow = (day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
-export const strengthNear = (plan, day) => (plan.strength || []).some((d) => d === isoDow(day) || d === isoDow(addDays(day, -1)));
+export const isWeeklyStrength = (plan, day) => (plan.strength || []).includes(isoDow(day));
+export const isStrengthDay = (plan, day) => isWeeklyStrength(plan, day) || !!plan.strengthDates?.[day];
+// A strength day, or the day after one.
+export const strengthNear = (plan, day) => isStrengthDay(plan, day) || isStrengthDay(plan, addDays(day, -1));

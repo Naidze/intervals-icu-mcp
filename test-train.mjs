@@ -5,7 +5,7 @@ import { powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
 import { adaptToday, applyRpe, applyRuns, markCompletion, readiness } from "./src/train/adapt.js";
 import { dailyNote, pickFlash } from "./src/train/gemini.js";
 import { toTools, toolCalls } from "./src/train/workersai.js";
-import { alternatives, moveSession, setWorkout, skipSession, unskipSession } from "./src/train/manage.js";
+import { alternatives, makeStrength, moveSession, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
 
 const store = new Map();
@@ -193,6 +193,31 @@ if (!rn2Next || !isHardId(rn2Next.workoutId)) assert(applyRuns(rn, [{ type: "Run
 rd = readiness([...base28, { id: "t", ctl: 60, atl: 62 }], null, null, { run: { time: 3600, load: 55 } });
 assert(rd.reasons.some((r) => r.text === "run yesterday (60 min, load 55)" && r.delta === -5), "yesterday's run counts in readiness");
 assert(!readiness([...base28, { id: "t", ctl: 60, atl: 62 }], null, null, { run: { time: 1500, load: 15 } }).reasons.some((r) => r.text.includes("run")), "a short easy run doesn't");
+// --- one-off strength day ---
+{
+  const op = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "75", day3: "60", day4: "75", day5: "60", day6: "150", day7: "90" }), "2026-11-30"), "2026-11-30");
+  const wk3 = op.weeks[2];
+  const key = wk3.sessions.find((x) => isHardId(x.workoutId) && x.date < addDays0(wk3.start, 5));
+  key.eventId = 77;
+  const keyWas = key.workoutId;
+  const nextDay = addDays0(key.date, 1);
+  let res = makeStrength(op, key.date, op.weeks[1].start);
+  assert(!res.error && op.strengthDates[key.date].ride.workoutId === keyWas && !allSessions(op).some((x) => x.date === key.date) && op.pendingDeletes.includes(77), "a ride day becomes a strength day: the ride comes off the plan and the calendar");
+  const nx = allSessions(op).find((x) => x.date === nextDay);
+  assert(!nx || !isHardId(nx.workoutId), "no hard ride the day after the one-off strength day");
+  const movedKey = allSessions(op).find((x) => x.adapted === "moved" && x.workoutId === keyWas);
+  assert(!movedKey || (movedKey.date !== nextDay && movedKey.date >= op.weeks[1].start), "the displaced key ride moves to a free easy day when one fits");
+  assert(makeStrength(op, key.date, op.weeks[1].start).error && makeStrength(op, "2020-01-01", op.weeks[1].start).error, "can't do it twice or in the past");
+  res = undoStrength(op, key.date, op.weeks[1].start);
+  assert(!res.error && !op.strengthDates[key.date] && allSessions(op).find((x) => x.date === key.date).workoutId === keyWas && res.text.includes("is back"), "undo brings the ride back");
+  const rest = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays0(wk3.start, i)).find((d) => !allSessions(op).some((x) => x.date === d));
+  if (rest) {
+    res = makeStrength(op, rest, op.weeks[1].start);
+    assert(!res.error && op.strengthDates[rest].ride === null && res.text === `Made ${rest} a strength day.`, "a rest day can be a strength day too");
+  }
+  const sp2 = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "75", day3: "60", day4: "75", day6: "150", day7: "90", strength: ["1"] }), "2026-11-30"), "2026-11-30");
+  assert(makeStrength(sp2, sp2.weeks[2].start, sp2.weeks[1].start).error === "That's already a strength day.", "a weekly strength day is already one");
+}
 const rp = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "60", day4: "60", day6: "120", day7: "90" }), "2026-11-30"), "2026-11-30");
 const firstDone = allSessions(rp)[0];
 firstDone.status = "done";
@@ -374,6 +399,22 @@ assert(html.includes("Put on my plan") && html.includes(`value="${target.date}"`
 r = await post("/train/day/" + target.date, { action: "skip" });
 dp = JSON.parse(store.get("train:plan"));
 assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped", "skip from the day page");
+{
+  const sd = allSessions(dp).find((x) => x.date > tdy && x.status === "planned" && x.eventId != null);
+  html = await (await req("/train/day/" + sd.date)).text();
+  assert(html.includes('value="strength"') && html.includes("Make this a strength day"), "day page offers making it a strength day");
+  const nDel2 = calls.filter((c) => c.init.method === "DELETE").length;
+  r = await post("/train/day/" + sd.date, { action: "strength" });
+  dp = JSON.parse(store.get("train:plan"));
+  assert(r.status === 303 && dp.strengthDates[sd.date] && !allSessions(dp).some((x) => x.date === sd.date) && calls.filter((c) => c.init.method === "DELETE").length === nDel2 + 1 && dp.log[0].text.startsWith("Made " + sd.date), "making it a strength day removes the ride from Intervals.icu and logs it");
+  html = await (await req("/train/day/" + sd.date)).text();
+  assert(html.includes("Strength day: your strength coach's session instead of") && html.includes('value="unstrength"'), "the strength day page offers undo");
+  html = await (await req("/train/plan")).text();
+  assert(html.includes("Strength training (your coach)"), "the plan page lists the one-off strength day");
+  r = await post("/train/day/" + sd.date, { action: "unstrength" });
+  dp = JSON.parse(store.get("train:plan"));
+  assert(!dp.strengthDates[sd.date] && allSessions(dp).some((x) => x.date === sd.date && x.status === "planned"), "undo from the day page brings the ride back");
+}
 r = await post("/train/day/2020-01-01", { action: "skip" });
 assert(r.headers.get("location").includes("err="), "can't change the past");
 MOCKW = Array.from({ length: 20 }, (_, i) => ({ id: addDays0(tdy, i - 19), ctl: 40 + i, atl: 45 + (i % 5) }));
