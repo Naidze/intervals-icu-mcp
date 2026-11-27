@@ -7,6 +7,7 @@ import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.
 import { trainPage } from "./layout.js";
 import { athleteInfo, getOwner, ownerChoices, setOwner } from "./owner.js";
 import { createPlan, dayLabel, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, syncNow } from "./planpages.js";
+import { getCheckin, putCheckin, recordRpe, runDaily } from "./daily.js";
 import { loadPlan } from "./sync.js";
 import { CATEGORIES, WORKOUTS, toIntervalsText, workoutById } from "./workouts.js";
 
@@ -47,7 +48,8 @@ export async function handleTrain(request, env, base, path) {
 
   const today = localDay(athlete?.timezone);
   if (path === "/" && method === "GET") {
-    const plan = await loadPlan(env);
+    // First visit of the day adapts the plan (the cron job usually got there first).
+    const plan = owner ? await runDaily(env, owner, today).catch(() => loadPlan(env)) : await loadPlan(env);
     return plan ? homeWithPlan(ctx, plan, today) : noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));
   }
   if (path === "/plan" && method === "GET") {
@@ -56,6 +58,20 @@ export async function handleTrain(request, env, base, path) {
   }
   if (path === "/plan/new" && method === "GET") return newPlanPage(base, today);
   if (path === "/plan" && method === "POST") return createPlan(ctx, await request.formData(), today);
+  if (path === "/checkin" && method === "POST") {
+    const form = await request.formData();
+    const feel = Number(form.get("feel"));
+    const prev = (await getCheckin(env, today)) || {};
+    await putCheckin(env, today, { feel: feel >= 1 && feel <= 5 ? feel : prev.feel || null, sick: form.get("sick") === "1", at: new Date().toISOString() });
+    if (owner) await runDaily(env, owner, today, { force: true }).catch(() => null);
+    return redirect(base + "/");
+  }
+  if (path === "/rpe" && method === "POST") {
+    const form = await request.formData();
+    const rpe = Number(form.get("rpe")), date = String(form.get("date") || "");
+    if (DATE_RE.test(date) && rpe >= 1 && rpe <= 10) await recordRpe(env, owner, date, rpe, today);
+    return redirect(base + "/");
+  }
   if (path === "/plan/sync" && method === "POST") return syncNow(ctx, today);
   if (path === "/plan/end" && method === "POST") return endPlan(ctx, today);
   if (path === "/workouts" && method === "GET") return libraryPage(ctx);
@@ -186,4 +202,12 @@ ${
 <form class="card row" method="post" action="${base}/logout"><div class="grow note" style="margin:0">You stay signed in on this device for 90 days.</div><button class="ghost" type="submit">Sign out</button></form>`,
     { active: "/settings" }
   );
+}
+
+// Cron trigger: adapt the plan each morning and keep the next 14 days on the calendar.
+export async function scheduledTrain(env) {
+  const owner = await getOwner(env);
+  if (!owner) return;
+  const athlete = await athleteInfo(env, owner).catch(() => null);
+  await runDaily(env, owner, localDay(athlete?.timezone), { force: true });
 }

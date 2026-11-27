@@ -23,6 +23,11 @@ routes = [
 # Keep the old *.workers.dev address too, so connector URLs friends already have keep working.
 workers_dev = true
 
+# Daily plan update for the training coach at /train: 04:30 and 07:30 UTC (morning in Europe),
+# early for the night's HRV and sleep, and again once watches have synced.
+[triggers]
+crons = ["30 4 * * *", "30 7 * * *"]
+
 # KV namespace with members + editable texts.
 # IMPORTANT: deploys from Git use this file as the source of truth for bindings.
 # Without this block, a deploy would REMOVE the USERS binding you added in the dashboard.

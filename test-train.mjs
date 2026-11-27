@@ -2,6 +2,7 @@
 import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
+import { adaptToday, applyRpe, markCompletion, readiness } from "./src/train/adapt.js";
 import { allSessions, generatePlan, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
 
 const store = new Map();
@@ -17,6 +18,7 @@ store.set("user:h1", JSON.stringify({ name: "Naidze", athleteId: "i1", apiKey: "
 store.set("athlete:i1", "h1");
 
 const calls = [];
+let MOCKW = [], MOCKA = [];
 globalThis.fetch = async (url, init = {}) => {
   const key = atob(init.headers.Authorization.slice(6)).split(":")[1];
   calls.push({ url: String(url), key, init });
@@ -24,6 +26,8 @@ globalThis.fetch = async (url, init = {}) => {
   if (url.endsWith("/athlete/0/sport-settings")) return Response.json([{ types: ["Ride", "VirtualRide"], ftp: key === "memberkey" ? 250 : 230 }]);
   if (/\/athlete\/0\/events\/\d+$/.test(url) && init.method === "DELETE") return new Response("", { status: 200 });
   if (url.includes("/events/bulk")) return Response.json(JSON.parse(init.body).map((e, i) => ({ id: 900 + i, ...e })));
+  if (url.includes("/athlete/0/wellness?")) return Response.json(MOCKW);
+  if (url.includes("/athlete/0/activities?")) return Response.json(MOCKA);
   if (url.includes("/athlete/0/events?")) return Response.json([{ category: "WORKOUT", name: "Sweet spot 2×20", start_date_local: "2026-11-28T00:00:00", moving_time: 4380 }, { category: "NOTE", name: "Travel", start_date_local: "2026-11-29T00:00:00" }]);
   return new Response("?", { status: 404 });
 };
@@ -75,6 +79,7 @@ assert(plan.weeks.length === 21 && plan.weeks[0].start === "2026-11-23", "event 
 assert(ps.every((s) => s.date >= TODAY && s.date < "2027-04-18"), "no sessions in the past or on/after the event day");
 assert(ps.every((s) => [2, 3, 4, 6, 0].includes(new Date(s.date + "T12:00:00Z").getUTCDay())), "only on the chosen days");
 assert(ps.every((s) => workoutById(s.workoutId).duration <= ({ 2: 75, 3: 60, 4: 75, 6: 180, 0: 120 })[new Date(s.date + "T12:00:00Z").getUTCDay()] * 60), "every workout fits the time that day");
+const isHardId = (id) => !["endurance", "recovery"].includes(workoutById(id).cat);
 const hard = (s) => !["endurance", "recovery"].includes(workoutById(s.workoutId).cat);
 assert(!ps.some((s, i) => i && hard(s) && hard(ps[i - 1]) && Date.parse(s.date) - Date.parse(ps[i - 1].date) === 864e5), "never two hard days in a row");
 assert(plan.weeks.filter((w) => w.recovery).every((w, i, a) => weekLoad(w) < weekLoad(plan.weeks[w.n - 2])), "recovery weeks are lighter than the week before");
@@ -89,6 +94,48 @@ assert(new Set(qIds).size > 1, "key sessions vary week to week");
 const ftpPlan = generatePlan(parseGoalForm(form({ type: "ftp", level: "beginner", day2: "60", day4: "60", day6: "120" }), TODAY), TODAY);
 assert(ftpPlan.weeks.length === 12 && allSessions(ftpPlan).some((s) => s.role === "test" && s.date >= ftpPlan.weeks[11].start), "FTP plan: 12 weeks, ends with a test");
 assert(ftpPlan.weeks.slice(1).every((w) => w.sessions.some((s) => s.role === "quality" || s.role === "test")), "short days still get a key session");
+
+
+// --- adaptation ---
+const base28 = Array.from({ length: 28 }, (_, i) => ({ id: `d${i}`, hrv: 60, restingHR: 48, ctl: 60, atl: 62 }));
+let rd = readiness([...base28, { id: "t", hrv: 61, restingHR: 48, sleepSecs: 8 * 3600, ctl: 60, atl: 62 }]);
+assert(rd.band === "go" && rd.score >= 65, "normal numbers: ready to train");
+rd = readiness([...base28, { id: "t", hrv: 48, restingHR: 56, sleepSecs: 5 * 3600, ctl: 60, atl: 95 }]);
+assert(rd.band === "rest" && rd.reasons.some((r) => r.text.includes("HRV 48 ms, -20%")) && rd.reasons.some((r) => r.text.includes("resting HR 56")), "low HRV, high resting HR, short sleep, deep fatigue: recover");
+rd = readiness([...base28, { id: "t", hrv: 55, ctl: 60, atl: 62 }]);
+assert(rd.band === "ease" || rd.band === "go", "slightly low HRV: at most ease");
+assert(readiness([...base28, { id: "t", hrv: 54, ctl: 60, atl: 62 }], { bodyBattery: 30 }).band !== "go", "low Body Battery from Garmin counts");
+assert(readiness([...base28, { id: "t" }], null, { feel: 5, sick: true }).band === "rest", "ill or injured: rest whatever the numbers");
+assert(readiness([...base28, { id: "t" }], null, { feel: 1 }).band !== "go", "feeling wrecked lowers readiness");
+assert(readiness([], null, null).band === "go", "no data: keep the plan");
+
+const ap = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "75", day3: "60", day4: "75", day6: "150", day7: "90" }), "2026-11-30"), "2026-11-30");
+const wk = ap.weeks[1];
+const q = wk.sessions.find((s) => s.role === "quality");
+const qName = workoutById(q.workoutId).id;
+let ch = adaptToday(ap, q.date, readiness([...base28, { id: "t", hrv: 45, restingHR: 57, ctl: 60, atl: 62 }]));
+assert(!isHardId(q.workoutId) && q.original === qName && q.adapted === "rest" && ch[0].text.includes("HRV 45"), "low readiness on a key day: swapped for an easy ride, with the reason");
+const moved = wk.sessions.find((s) => s.adapted === "moved");
+assert(moved && moved.workoutId === qName && moved.date > q.date && ch.some((c) => c.kind === "moved"), "the key session moves later in the week");
+const all2 = allSessions(ap);
+assert(!all2.some((s, i) => i && isHardId(s.workoutId) && isHardId(all2[i - 1].workoutId) && Date.parse(s.date) - Date.parse(all2[i - 1].date) === 864e5), "moving it doesn't put two hard days together");
+ch = adaptToday(ap, q.date, readiness([...base28, { id: "t", hrv: 45, ctl: 60, atl: 62 }]));
+assert(ch.length === 0, "adapting twice changes nothing");
+const q2 = ap.weeks[2].sessions.find((s) => s.role === "quality");
+const q2Was = workoutById(q2.workoutId);
+ch = adaptToday(ap, q2.date, { band: "ease", reasons: [{ delta: -12, text: "HRV low" }], score: 55 });
+assert(q2.adapted === "ease" && workoutById(q2.workoutId).level < q2Was.level, "middling readiness: an easier version");
+ch = adaptToday(ap, q2.date, { band: "go", reasons: [], score: 80 });
+assert(q2.workoutId === q2Was.id && !q2.adapted && ch[0].kind === "restored", "feeling better again restores the planned session");
+
+const past = ap.weeks[1].sessions.filter((s) => s.date < ap.weeks[2].start);
+const acts = [{ type: "Ride", start_date_local: past[0].date + "T17:00:00", icu_training_load: 80, moving_time: 4000, icu_rpe: 7 }];
+ch = markCompletion(ap, acts, ap.weeks[2].start);
+assert(past[0].status === "done" && past[0].actual.load === 80 && past.slice(1).every((s) => s.status === "missed") && ch.filter((c) => c.kind === "missed" && past.some((s) => s.date === c.date)).length === past.length - 1, "rides mark sessions done, the rest missed");
+const nextQ = ap.weeks[2].sessions.find((s) => isHardId(s.workoutId) && !s.adapted);
+const before = workoutById(nextQ.workoutId);
+ch = applyRpe(ap, past[0].date, 10, ap.weeks[2].start);
+assert(ch.length && workoutById(nextQ.workoutId).level < before.level, "a ride that felt much harder than expected eases the next key sessions");
 
 // --- access: owner only ---
 let r = await req("/train");
@@ -182,6 +229,54 @@ r = await post("/train/plan/sync", {});
 assert(r.headers.get("location") === "/train/?synced=1", "sync now");
 r = await post("/train/plan/end", {});
 assert(r.status === 303 && store.get("train:plan") == null && calls.filter((c) => c.init.method === "DELETE").length > dels, "end plan deletes it and its upcoming workouts");
+
+
+// --- daily adaptation through the pages ---
+r = await post("/train/plan", { type: "fitness", level: "intermediate", day1: "60", day2: "75", day3: "60", day4: "75", day5: "60", day6: "150", day7: "90" });
+const tday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date());
+const addD = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+MOCKW = [...Array.from({ length: 28 }, (_, i) => ({ id: addD(tday, i - 28), hrv: 62, restingHR: 47, ctl: 55, atl: 58 })), { id: tday, hrv: 44, restingHR: 55, sleepSecs: 5 * 3600, ctl: 55, atl: 60 }];
+MOCKA = [];
+let p0 = JSON.parse(store.get("train:plan"));
+const todays0 = allSessions(p0).find((s) => s.date === tday);
+html = await (await req("/train/")).text();
+let p1 = JSON.parse(store.get("train:plan"));
+assert(p1.adaptedOn === tday && p1.readiness.band === "rest" && html.includes("Recover today") && html.includes("HRV 44 ms"), "opening Today runs the daily update and shows readiness with reasons");
+const todays1 = allSessions(p1).find((s) => s.date === tday);
+assert(!todays1 || !isHardId(todays1.workoutId), "today's ride is easy on a bad day");
+if (todays0 && isHardId(todays0.workoutId)) assert(html.includes("Adjusted from") && p1.log.length > 0, "the change is explained");
+const nb = calls.filter((c) => c.url.includes("/events/bulk")).length;
+await req("/train/");
+assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "second visit the same day doesn't run it again");
+r = await post("/train/checkin", { feel: "5" });
+p1 = JSON.parse(store.get("train:plan"));
+assert(r.status === 303 && JSON.parse(store.get("train:checkin:" + tday)).feel === 5 && p1.readiness.checkin.feel === 5, "check-in is saved and re-runs the update");
+r = await post("/train/checkin", { feel: "3", sick: "1" });
+p1 = JSON.parse(store.get("train:plan"));
+assert(p1.readiness.band === "rest" && p1.readiness.reasons.some((x) => x.text.includes("ill")), "ill check-in: rest");
+// a ride yesterday marks that session done, then RPE
+const yday = addD(tday, -1);
+if (!allSessions(p1).some((s) => s.date === yday)) {
+  // the plan starts today: add yesterday's session as if it had been planned
+  p1.weeks[0].sessions.unshift({ date: yday, workoutId: "ss-2x20", role: "quality", status: "planned" });
+  store.set("train:plan", JSON.stringify(p1));
+}
+{
+  MOCKA = [{ type: "VirtualRide", start_date_local: yday + "T18:00:00", icu_training_load: 120, moving_time: 4200 }];
+  await post("/train/checkin", { feel: "4" });
+  p1 = JSON.parse(store.get("train:plan"));
+  assert(allSessions(p1).find((s) => s.date === yday).status === "done", "yesterday's ride marks it done");
+  html = await (await req("/train/")).text();
+  assert(html.includes('action="/train/rpe"') && html.includes(`value="${yday}"`), "asks how hard it was");
+  r = await post("/train/rpe", { date: yday, rpe: "9" });
+  assert(allSessions(JSON.parse(store.get("train:plan"))).find((s) => s.date === yday).rpe === 9, "RPE saved");
+}
+// cron
+const before2 = calls.length;
+let waited;
+await worker.scheduled({ cron: "30 4 * * *" }, env, { waitUntil: (p) => (waited = p) });
+await waited;
+assert(calls.slice(before2).some((c) => c.url.includes("/wellness?")), "cron trigger runs the daily update");
 
 // --- also under /intervals-mcp/train (workers.dev) ---
 r = await req("/intervals-mcp/train/workouts");

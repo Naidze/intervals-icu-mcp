@@ -25,9 +25,14 @@ import { handleToken } from "./oauth/token.js";
 import { adminPage, handleAdmin } from "./pages/admin.js";
 import { handleGarminPage } from "./pages/garmin.js";
 import { handleJoin } from "./pages/join.js";
-import { handleTrain } from "./train/index.js";
+import { handleTrain, scheduledTrain } from "./train/index.js";
 
 export default {
+  // Cron trigger (wrangler.toml [triggers]): the training coach's daily plan update.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(scheduledTrain(env));
+  },
+
   async fetch(request, env) {
     const url = new URL(request.url);
     // Personal training coach, owner only: naidzinavicius.dev/train (own Worker route) or <base>/train.

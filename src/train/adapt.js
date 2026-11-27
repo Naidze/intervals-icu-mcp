@@ -1,0 +1,225 @@
+// Adapting the plan to the rider: readiness from recovery data, completed and missed rides, and how hard rides felt.
+// Pure functions (no I/O). Each one mutates the plan and returns a list of human-readable changes.
+
+import { addDays } from "../util.js";
+import { allSessions, pickWorkout } from "./plan.js";
+import { workoutById } from "./workouts.js";
+
+const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
+const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+const pct = (v) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`;
+const isHard = (s) => {
+  const w = workoutById(s.workoutId);
+  return !!w && !["endurance", "recovery"].includes(w.cat);
+};
+const hm = (secs) => `${Math.floor(secs / 3600)} h ${String(Math.round((secs % 3600) / 60)).padStart(2, "0")}`;
+
+export const FEELINGS = {
+  5: "Great",
+  4: "Good",
+  3: "OK",
+  2: "Tired",
+  1: "Wrecked",
+};
+
+// Readiness 0-100 from:
+// - wellness: Intervals.icu daily records, oldest first, today last (hrv, restingHR, sleepSecs, sleepScore, ctl, atl, soreness, fatigue)
+// - garmin: { bodyBattery, sleepScore } for today, if available
+// - checkin: { feel: 1-5, sick: bool } from the rider, if given
+// Starts at 75 and moves with each signal; every signal that counts adds a reason.
+export function readiness(wellness, garmin = null, checkin = null) {
+  const days = Array.isArray(wellness) ? wellness : [];
+  const today = days[days.length - 1] || {};
+  const prior = days.slice(-29, -1);
+  let score = 75;
+  const reasons = [];
+  const add = (delta, text) => {
+    score += delta;
+    reasons.push({ delta, text });
+  };
+
+  const hrv = num(today.hrv);
+  const hrvBase = avg(prior.map((d) => num(d.hrv)).filter((v) => v != null));
+  if (hrv != null && hrvBase) {
+    const r = hrv / hrvBase - 1;
+    if (r <= -0.15) add(-20, `HRV ${Math.round(hrv)} ms, ${pct(r)} on your norm`);
+    else if (r <= -0.07) add(-12, `HRV ${Math.round(hrv)} ms, ${pct(r)} on your norm`);
+    else if (r >= 0.07) add(5, `HRV ${Math.round(hrv)} ms, ${pct(r)} on your norm`);
+  }
+  const rhr = num(today.restingHR);
+  const rhrBase = avg(prior.map((d) => num(d.restingHR)).filter((v) => v != null));
+  if (rhr != null && rhrBase) {
+    const diff = rhr - rhrBase;
+    if (diff >= 7) add(-20, `resting HR ${rhr}, ${Math.round(diff)} above your norm`);
+    else if (diff >= 4) add(-10, `resting HR ${rhr}, ${Math.round(diff)} above your norm`);
+  }
+  const sleep = num(today.sleepSecs);
+  if (sleep != null && sleep > 0) {
+    if (sleep < 5.5 * 3600) add(-15, `only ${hm(sleep)} of sleep`);
+    else if (sleep < 6.5 * 3600) add(-7, `${hm(sleep)} of sleep`);
+  }
+  const sleepScore = num(garmin?.sleepScore) ?? num(today.sleepScore);
+  if (sleepScore != null && sleepScore < 60) add(-8, `sleep score ${sleepScore}`);
+  const bb = num(garmin?.bodyBattery);
+  if (bb != null) {
+    if (bb < 40) add(-15, `Body Battery peaked at ${bb}`);
+    else if (bb < 60) add(-6, `Body Battery peaked at ${bb}`);
+    else if (bb >= 85) add(4, `Body Battery ${bb}`);
+  }
+  // Intervals.icu subjective scales: 1 = best, 4 = worst.
+  if (num(today.soreness) >= 3) add(-8, "sore legs");
+  if (num(today.fatigue) >= 3) add(-8, "feeling fatigued");
+
+  const ctl = num(today.ctl), atl = num(today.atl);
+  const form = ctl != null && atl != null ? ctl - atl : null;
+  if (form != null) {
+    if (form < -30) add(-20, `form ${Math.round(form)}: very loaded`);
+    else if (form < -20) add(-8, `form ${Math.round(form)}`);
+    else if (form > 5) add(3, `form +${Math.round(form)}: fresh`);
+  }
+
+  if (checkin) {
+    const f = Number(checkin.feel);
+    const d = { 5: 10, 4: 3, 3: 0, 2: -15, 1: -30 }[f];
+    if (d) add(d, `you feel ${FEELINGS[f].toLowerCase()}`);
+    if (checkin.sick) add(-60, "you're ill or injured");
+  }
+
+  score = Math.max(0, Math.min(100, Math.round(score)));
+  const band = checkin?.sick ? "rest" : score >= 65 ? "go" : score >= 45 ? "ease" : "rest";
+  return { score, band, reasons, form, hasData: reasons.length > 0 || hrv != null || sleep != null };
+}
+
+// Mark past sessions done or missed from completed rides. A ride on the day counts if its load is
+// at least half the planned load (or 30 min long when there's no load). Returns changes.
+export function markCompletion(plan, activities, today) {
+  const rides = (activities || []).filter((a) => /Ride/.test(a.type || ""));
+  const byDay = {};
+  for (const a of rides) {
+    const d = String(a.start_date_local || "").slice(0, 10);
+    (byDay[d] = byDay[d] || []).push(a);
+  }
+  const changes = [];
+  for (const s of allSessions(plan)) {
+    if (s.date >= today || (s.status !== "planned" && s.status !== "missed")) continue;
+    const w = workoutById(s.workoutId);
+    const acts = byDay[s.date] || [];
+    const load = acts.reduce((t, a) => t + (num(a.icu_training_load) || 0), 0);
+    const time = acts.reduce((t, a) => t + (num(a.moving_time) || 0), 0);
+    if (acts.length && (load >= w.tss * 0.5 || (!load && time >= 1800))) {
+      s.status = "done";
+      s.actual = { load: Math.round(load), time, rpe: num(acts.find((a) => num(a.icu_rpe))?.icu_rpe) };
+    } else if (s.status === "planned") {
+      s.status = "missed";
+      changes.push({ date: s.date, kind: "missed", text: `Missed ${w.name} on ${s.date}.` });
+    }
+  }
+  // Big unplanned rides (a rest day, or far more than planned) make the next planned day easy.
+  for (const [d, acts] of Object.entries(byDay)) {
+    if (d >= today || d < addDays(today, -2)) continue;
+    const load = acts.reduce((t, a) => t + (num(a.icu_training_load) || 0), 0);
+    const planned = allSessions(plan).filter((s) => s.date === d).reduce((t, s) => t + (workoutById(s.workoutId)?.tss || 0), 0);
+    if (load >= 60 && load > planned * 1.4 + 20) {
+      const next = allSessions(plan).find((s) => s.date > d && s.date >= today && s.status === "planned");
+      if (next && next.date <= addDays(d, 2) && isHard(next) && !next.adapted) {
+        const easy = ease(next, "rest");
+        if (easy) changes.push({ date: next.date, kind: "eased", text: `Made ${next.date} easy after a big unplanned ride (load ${Math.round(load)}): ${easy}.` });
+      }
+    }
+  }
+  return changes;
+}
+
+// Swap a session for an easier one. band "ease": same type, about 3 levels easier; "rest": easy endurance or recovery.
+// Returns a short description, or null if nothing changed.
+function ease(s, band) {
+  const w = workoutById(s.workoutId);
+  const mins = Math.round(w.duration / 60);
+  let alt = null;
+  if (band === "ease" && isHard(s)) alt = pickWorkout(w.cat, mins, Math.max(1, w.level - 4), [w.id]);
+  if (!alt || alt.level >= w.level) {
+    alt = band === "rest" ? pickWorkout("recovery", Math.min(mins, 45), 10) : pickWorkout("endurance", Math.min(mins, 75), 1);
+  }
+  if (!alt || alt.id === w.id) return null;
+  s.original = s.original || s.workoutId;
+  s.workoutId = alt.id;
+  s.adapted = band;
+  return `${w.name} → ${alt.name}`;
+}
+
+// Adjust today's session to readiness. A key session skipped for low readiness moves to a later
+// easy day this week if one has room and isn't next to another hard day.
+export function adaptToday(plan, today, ready) {
+  const changes = [];
+  const s = allSessions(plan).find((x) => x.date === today && x.status === "planned");
+  if (!s) return changes;
+  // Feeling better after all (e.g. a good check-in): put back what was planned.
+  if (ready.band === "go" && (s.adapted === "ease" || s.adapted === "rest") && s.original) {
+    const was = workoutById(s.workoutId);
+    s.workoutId = s.original;
+    delete s.adapted;
+    delete s.original;
+    changes.push({ date: today, kind: "restored", text: `Back to ${workoutById(s.workoutId).name} today (was eased to ${was.name}): readiness is good again.` });
+    return changes;
+  }
+  if (s.adapted || ready.band === "go") return changes;
+  const why = ready.reasons.filter((r) => r.delta < 0).map((r) => r.text).slice(0, 3).join(", ");
+  const before = workoutById(s.workoutId);
+  if (ready.band === "rest" && isHard(s)) moveLater(plan, s, today, changes, before);
+  const swap = ease(s, ready.band);
+  if (swap) changes.unshift({ date: today, kind: "eased", text: `${ready.band === "rest" ? "Swapped" : "Eased"} today's ride (${swap}) because of ${why || "low readiness"}.` });
+  return changes;
+}
+
+function moveLater(plan, s, today, changes, w) {
+  const week = plan.weeks.find((wk) => wk.sessions.includes(s));
+  if (!week) return;
+  const sessions = allSessions(plan);
+  const hardOn = (d) => sessions.some((x) => x.date === d && x !== s && x.status !== "missed" && isHard(x));
+  const target = week.sessions.find(
+    (x) =>
+      x.date > today &&
+      x.status === "planned" &&
+      !isHard(x) &&
+      x.role !== "long" &&
+      (plan.days[String(((new Date(x.date + "T12:00:00Z").getUTCDay() + 6) % 7) + 1)] || 0) * 60 >= w.duration &&
+      !hardOn(addDays(x.date, -1)) &&
+      !hardOn(addDays(x.date, 1))
+  );
+  if (!target) return;
+  const was = workoutById(target.workoutId);
+  target.original = target.original || target.workoutId;
+  target.workoutId = w.id;
+  target.role = "quality";
+  target.adapted = "moved";
+  changes.push({ date: target.date, kind: "moved", text: `Moved ${w.name} to ${target.date} (was ${was.name}).` });
+}
+
+// After a ride, its RPE (1-10) nudges the next key sessions: much harder than expected → easier, easy → harder.
+export function applyRpe(plan, date, rpe, today) {
+  const s = allSessions(plan).find((x) => x.date === date);
+  if (!s) return [];
+  s.rpe = rpe;
+  const w = workoutById(s.workoutId);
+  const expected = isHard(s) ? (w.cat === "tempo" || w.cat === "sweetspot" ? 7 : 8) : 4;
+  const delta = rpe >= expected + 2 ? -2 : rpe <= expected - 3 && isHard(s) ? 1 : 0;
+  if (!delta) return [];
+  const changes = [];
+  const next = allSessions(plan).filter((x) => x.date > date && x.date >= today && x.status === "planned" && isHard(x) && !x.adapted).slice(0, 2);
+  for (const n of next) {
+    const cur = workoutById(n.workoutId);
+    const alt = pickWorkout(cur.cat, Math.round(cur.duration / 60) + (delta > 0 ? 10 : 0), Math.max(1, Math.min(10, cur.level + delta * 2)), [cur.id]);
+    if (!alt || Math.sign(alt.level - cur.level) !== Math.sign(delta)) continue;
+    n.original = n.original || n.workoutId;
+    n.workoutId = alt.id;
+    n.adapted = delta < 0 ? "rpe-easier" : "rpe-harder";
+    changes.push({ date: n.date, kind: "rpe", text: `${w.name} felt ${delta < 0 ? "harder" : "easier"} than expected (RPE ${rpe}), so ${n.date} is now ${alt.name} (was ${cur.name}).` });
+  }
+  return changes;
+}
+
+// Keep the last 30 changes on the plan for the Today page.
+export function logChanges(plan, changes, at) {
+  if (!changes.length) return;
+  plan.log = [...changes.map((c) => ({ ...c, at })), ...(plan.log || [])].slice(0, 30);
+}

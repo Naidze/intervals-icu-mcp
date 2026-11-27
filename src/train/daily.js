@@ -1,0 +1,64 @@
+// The daily adaptation run: read recovery data and recent rides, adjust the plan, and roll the sync window on.
+// Runs from the Worker's cron trigger each morning, when the Today page opens on a new day, and after a check-in.
+
+import { garminGet } from "../garmin/api.js";
+import { intervals } from "../intervals/api.js";
+import { garminFor } from "../users.js";
+import { addDays } from "../util.js";
+import { adaptToday, applyRpe, logChanges, markCompletion, readiness } from "./adapt.js";
+import { loadPlan, savePlan, syncPlan } from "./sync.js";
+
+const checkinKey = (day) => "train:checkin:" + day;
+export const getCheckin = (env, day) => env.USERS.get(checkinKey(day), "json");
+export const putCheckin = (env, day, c) => env.USERS.put(checkinKey(day), JSON.stringify(c), { expirationTtl: 60 * 86400 });
+
+// Garmin's own Body Battery peak and sleep score for the day, when the owner added a Garmin key.
+async function garminToday(env, owner, today) {
+  const g = garminFor(owner);
+  if (!g) return null;
+  const [sum, sleep] = await Promise.all([
+    garminGet(env, g, `/usersummary-service/v2/dailysummaries?startDate=${today}&endDate=${today}`).catch(() => null),
+    garminGet(env, g, `/sleep-service/sleep/dailySleepSummariesByDate?startDate=${today}&endDate=${today}`).catch(() => null),
+  ]);
+  const s = Array.isArray(sum) ? sum[0] : sum;
+  const sl = Array.isArray(sleep) ? sleep[0] : sleep;
+  const out = { bodyBattery: s?.bodyBatteryHighestValue ?? null, sleepScore: sl?.sleepScore ?? sl?.sleepScores?.overall?.value ?? null };
+  return out.bodyBattery == null && out.sleepScore == null ? null : out;
+}
+
+// force: run even if it already ran today (after a check-in). Returns the plan (or null without one).
+export async function runDaily(env, owner, today, { force = false } = {}) {
+  const plan = await loadPlan(env);
+  if (!plan || !owner) return plan;
+  if (plan.adaptedOn === today && !force) return plan;
+  const [wellness, acts, garmin, checkin] = await Promise.all([
+    intervals(owner.apiKey, `/athlete/0/wellness?oldest=${addDays(today, -28)}&newest=${today}`).catch(() => []),
+    intervals(owner.apiKey, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`).catch(() => null),
+    garminToday(env, owner, today).catch(() => null),
+    getCheckin(env, today),
+  ]);
+  const days = (Array.isArray(wellness) ? wellness : []).filter((d) => d && d.id <= today).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  // Today's record may not exist yet early in the morning: then readiness rests on the check-in and form only.
+  if (!days.length || days[days.length - 1].id !== today) days.push({ id: today, ...(days.length ? { ctl: days[days.length - 1].ctl, atl: days[days.length - 1].atl } : {}) });
+  const ready = readiness(days, garmin, checkin);
+  plan.readiness = { date: today, score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, garmin: !!garmin, checkin: checkin || null };
+  const changes = [...(Array.isArray(acts) ? markCompletion(plan, acts, today) : []), ...adaptToday(plan, today, ready)];
+  logChanges(plan, changes, today);
+  plan.adaptedOn = today;
+  try {
+    await syncPlan(owner.apiKey, plan, today);
+  } catch {
+    // Calendar sync failed: the plan is still saved and the next run tries again.
+  }
+  await savePlan(env, plan);
+  return plan;
+}
+
+export async function recordRpe(env, owner, date, rpe, today) {
+  const plan = await loadPlan(env);
+  if (!plan) return;
+  const changes = applyRpe(plan, date, rpe, today);
+  logChanges(plan, changes, today);
+  if (changes.length && owner) await syncPlan(owner.apiKey, plan, today).catch(() => null);
+  await savePlan(env, plan);
+}

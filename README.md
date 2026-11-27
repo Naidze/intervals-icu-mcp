@@ -177,7 +177,8 @@ A personal training coach in the same Worker, for you only. Sign in once with `A
 - **Workouts:** a library of 50 structured workouts (recovery to sprints, plus FTP tests), each with a zone-coloured power graph in watts from your FTP, and a button that sends it to your Intervals.icu calendar.
 - **Settings:** pick which Intervals.icu account to train with: the original setup's key or one of the members. With nothing picked, the original setup's key is used.
 - **Routes:** `naidzinavicius.dev/train` and `naidzinavicius.dev/train/*` in `wrangler.toml`. It also answers at `<worker>/train` and `<worker>/intervals-mcp/train`.
-- Coming next: daily adaptation to your recovery data (HRV, sleep, form, Garmin), rescheduling and swapping workouts, and notes from Gemini (`GEMINI_API_KEY` secret).
+- **Daily adaptation:** each morning (cron at 04:30 and 07:30 UTC, and on the first visit of the day) it reads Intervals.icu wellness (HRV and resting HR against your 28-day norm, sleep, soreness, fatigue, form) and, with a Garmin key, Body Battery and sleep score, plus your check-in on the Today page (how you feel, ill or injured). That gives a readiness score: ready, ease (an easier version of the key session) or recover (an easy ride instead, with the key session moved to a free easy day later in the week if one fits). Rides you did mark sessions done or missed; a big unplanned ride makes the next hard day easy; the RPE you give a ride nudges the next key sessions easier or harder. Changes are listed on the Today page and synced to Intervals.icu (only new or changed days, so your own edits there stay; Sync now pushes all).
+- Coming next: rescheduling and swapping workouts yourself, a progress page, a bigger workout library, and notes from Gemini (`GEMINI_API_KEY` secret).
 
 ## Code layout
 
@@ -195,7 +196,7 @@ Plain JavaScript modules, no runtime dependencies. Wrangler bundles them from `s
 | `src/garmin/` | `api.js` (Garmin token exchange and requests), `tools.js` (Garmin tools) |
 | `src/oauth/` | `common.js`, `discovery.js` (`.well-known` documents), `resource.js` (bearer check on `/mcp`), `register.js`, `authorize.js`, `token.js` |
 | `src/pages/` | `layout.js` (shared page shell), `join.js`, `garmin.js`, `admin.js` |
-| `src/train/` | The training coach at `/train`: `index.js` (routes and pages), `auth.js` (owner sign-in), `owner.js` (account and FTP), `workouts.js` (workout library and maths), `plan.js` (plan generator), `sync.js` (plan storage and Intervals.icu sync), `planpages.js` (Today, Plan and goal pages), `graph.js` (power graph), `layout.js` (page shell) |
+| `src/train/` | The training coach at `/train`: `index.js` (routes and pages), `auth.js` (owner sign-in), `owner.js` (account and FTP), `workouts.js` (workout library and maths), `plan.js` (plan generator), `sync.js` (plan storage and Intervals.icu sync), `planpages.js` (Today, Plan and goal pages), `adapt.js` (readiness and plan changes), `daily.js` (the daily run), `graph.js` (power graph), `layout.js` (page shell) |
 | `test.mjs` | End-to-end tests against mocked KV and APIs (`npm test`) |
 | `test-train.mjs` | Tests for `/train` (`npm test` runs both) |
 
