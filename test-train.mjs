@@ -3,7 +3,8 @@ import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
 import { adaptToday, applyRpe, applyRuns, markCompletion, readiness } from "./src/train/adapt.js";
-import { pickFlash } from "./src/train/gemini.js";
+import { dailyNote, pickFlash } from "./src/train/gemini.js";
+import { toTools, toolCalls } from "./src/train/workersai.js";
 import { alternatives, moveSession, setWorkout, skipSession, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
 
@@ -440,6 +441,52 @@ assert(chatLog.at(-1).text === "Gemini's servers are busy right now. Try again i
 G.busyCode = 429;
 await post("/train/coach", { q: "quota" });
 assert(JSON.parse(store.get("train:chat")).at(-1).text.startsWith("Gemini's free quota is used up"), "out of quota: says so");
+// Workers AI as the backup: everything on Gemini busy, then Cloudflare answers
+const W = { calls: [] };
+env.AI = { async run(model, input) {
+  W.calls.push({ model, input });
+  if (W.fail) throw new Error("AI down");
+  if (input.tools && W.move && !input.messages.some((m) => m.role === "tool")) return { response: "", tool_calls: [{ name: "move_ride", arguments: W.move }] };
+  return { response: input.tools ? "Backup coach here: your week looks fine." : "Backup note: ride easy today." };
+} };
+G.busyCode = 503;
+await post("/train/coach", { q: "busy everywhere" });
+chatLog = JSON.parse(store.get("train:chat"));
+assert(chatLog.at(-1).text === "Backup coach here: your week looks fine." && chatLog.at(-1).via === "workers-ai" && W.calls[0].model === "@cf/meta/llama-4-scout-17b-16e-instruct" && W.calls[0].input.messages[0].content.includes("Plan data:"), "Gemini busy: Workers AI answers with the plan context");
+assert(W.calls[0].input.tools.find((t) => t.name === "move_ride").parameters.type === "object" && W.calls[0].input.messages.at(-1).content === "busy everywhere", "Workers AI gets the same tools and the conversation");
+html = await (await req("/train/coach")).text();
+assert(html.includes("Answered by Workers AI (Gemini was unavailable)"), "the chat says which AI answered");
+r = await post("/train/coach", { q: "json busy" }, { accept: "application/json" });
+assert((await r.json()).via === "workers-ai", "and so does the JSON reply");
+gp = JSON.parse(store.get("train:plan"));
+const wFut = allSessions(gp).filter((x) => x.date > gToday && x.status === "planned");
+W.move = { from: wFut[0].date, to: wFut[1].date };
+await post("/train/coach", { q: "move it please" });
+gp = JSON.parse(store.get("train:plan"));
+chatLog = JSON.parse(store.get("train:chat"));
+assert(chatLog.at(-1).changes.length === 1 && allSessions(gp).find((x) => x.date === wFut[1].date).workoutId === wFut[0].workoutId && W.calls.at(-1).input.messages.at(-1).role === "tool" && JSON.parse(W.calls.at(-1).input.messages.at(-1).content).ok, "Workers AI can change the plan through the same checked tools");
+delete W.move;
+W.fail = true;
+await post("/train/coach", { q: "both down" });
+assert(JSON.parse(store.get("train:chat")).at(-1).text.includes("Your plan is unchanged"), "both down: a plain error, plan unchanged");
+W.fail = false;
+delete G.busy; delete G.busyCode;
+// no Gemini key at all: Workers AI alone
+delete env.GEMINI_API_KEY;
+W.calls = [];
+html = await (await req("/train/coach")).text();
+assert(html.includes('name="q"'), "with only Workers AI the coach is available");
+await post("/train/coach", { q: "only cloudflare" });
+assert(JSON.parse(store.get("train:chat")).at(-1).via === "workers-ai" && !G.calls.some((c) => c.body?.contents?.at?.(-1)?.parts?.[0]?.text === "only cloudflare"), "no Gemini key: Workers AI answers, Gemini isn't called");
+env.GEMINI_API_KEY = "gem-key";
+delete env.AI;
+assert(JSON.stringify(toolCalls({ choices: [{ message: { tool_calls: [{ function: { name: "skip_ride", arguments: '{"date":"2026-12-01"}' } }] } }] })) === '[{"name":"skip_ride","args":{"date":"2026-12-01"}}]' && toolCalls({ tool_calls: [{ name: "x", arguments: { a: 1 } }] })[0].args.a === 1 && toolCalls({ response: "hi" }).length === 0, "tool calls: both reply shapes");
+{
+  const notePlan = JSON.parse(store.get("train:plan"));
+  const n1 = await dailyNote({ USERS, AI: env.AI || { run: async (m, i) => ({ response: i.tools ? "x" : "Backup note: ride easy today." }) } }, notePlan, gToday, { ftp: 230 });
+  assert(n1 === "Backup note: ride easy today.", "the daily note comes from Workers AI when there's no Gemini key");
+}
+assert(toTools([{ name: "t", description: "d", parameters: { type: "OBJECT", properties: { n: { type: "INTEGER" } } } }])[0].parameters.properties.n.type === "integer", "tool schemas are converted to JSON Schema");
 delete G.busy; delete G.busyCode;
 env.GEMINI_MODEL = "gemini-9-flash";
 G.noThinking = true;

@@ -2,11 +2,12 @@
 
 import { escapeHtml as esc } from "../util.js";
 import { logChanges } from "./adapt.js";
-import { chat, geminiTrouble, hasGemini } from "./gemini.js";
+import { chat, geminiTrouble, hasCoachAI } from "./gemini.js";
 import { trainPage } from "./layout.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 
 const CHAT_KEY = "train:chat";
+const VIA = "Answered by Workers AI (Gemini was unavailable)";
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
 const SUGGESTIONS = [
   "Why is today's workout what it is?",
@@ -27,7 +28,7 @@ function send(text,form){
  var fd=new FormData();fd.append('q',text);
  fetch(form.action,{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin'})
  .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
- .then(function(o){t.remove();bubble('model',o.reply,o.changes&&o.changes.length?'Changed: '+o.changes.join(' '):'');q.value='';})
+ .then(function(o){t.remove();var n=[];if(o.changes&&o.changes.length)n.push('Changed: '+o.changes.join(' '));if(o.via==='workers-ai')n.push('${VIA}');bubble('model',o.reply,n.join(' · '));q.value='';})
  .catch(function(){t.remove();bubble('model err',"Couldn't reach the coach. Check your connection and try again.");})
  .then(function(){lock(false);});
 }
@@ -37,7 +38,7 @@ q.addEventListener('keydown',function(e){if(e.key==='Enter'&&(e.metaKey||e.ctrlK
 })();`;
 
 export async function coachPage({ env, base }, plan, today) {
-  if (!hasGemini(env)) {
+  if (!hasCoachAI(env)) {
     return trainPage(
       base,
       "Coach",
@@ -48,12 +49,12 @@ export async function coachPage({ env, base }, plan, today) {
   if (!plan) return redirect(base + "/plan/new");
   const msgs = (await env.USERS.get(CHAT_KEY, "json")) || [];
   const list = msgs.length
-    ? msgs.map((m) => `<div class="msg ${m.role}">${esc(m.text)}${m.changes?.length ? `<small>Changed: ${esc(m.changes.join(" "))}</small>` : ""}</div>`).join("")
+    ? msgs.map((m) => `<div class="msg ${m.role}">${esc(m.text)}${m.changes?.length ? `<small>Changed: ${esc(m.changes.join(" "))}</small>` : ""}${m.via === "workers-ai" ? `<small>${VIA}</small>` : ""}</div>`).join("")
     : `<p class="note">Ask about today's workout, your week, how training is going, or ask for changes, like moving rides around a trip.</p>`;
   return trainPage(
     base,
     "Coach",
-    `<h1>Coach</h1><p class="sub">Answers come from Gemini using your plan and recovery data. It only changes your plan when you ask.</p>
+    `<h1>Coach</h1><p class="sub">Answers come from Gemini (or Cloudflare Workers AI when Gemini is busy) using your plan and recovery data. It only changes your plan when you ask.</p>
 <div class="chat" id="chat" aria-live="polite">${list}</div>
 <form class="card" id="ask" method="post" action="${base}/coach"><label for="q">Message</label><textarea id="q" class="ask" name="q" rows="3" maxlength="1000" required></textarea>
 <div class="row" style="margin-top:10px"><button type="submit">Send</button>${msgs.length ? `<button class="ghost" type="submit" name="clear" value="1" formnovalidate>Clear chat</button>` : ""}</div></form>
@@ -70,7 +71,7 @@ export async function coachPost({ env, base, owner, athlete }, form, today, json
   }
   const q = String(form.get("q") || "").trim().slice(0, 1000);
   const plan = await loadPlan(env);
-  if (!q || !plan || !hasGemini(env)) return json ? Response.json({ reply: "The coach isn't available right now.", changes: [] }) : redirect(base + "/coach");
+  if (!q || !plan || !hasCoachAI(env)) return json ? Response.json({ reply: "The coach isn't available right now.", changes: [] }) : redirect(base + "/coach");
   const msgs = ((await env.USERS.get(CHAT_KEY, "json")) || []).slice(-19);
   msgs.push({ role: "user", text: q, at: new Date().toISOString() });
   let out;
@@ -79,12 +80,12 @@ export async function coachPost({ env, base, owner, athlete }, form, today, json
   } catch (e) {
     out = { reply: `${geminiTrouble(e)}. Your plan is unchanged.`, changes: [] };
   }
-  msgs.push({ role: "model", text: out.reply, changes: out.changes, at: new Date().toISOString() });
+  msgs.push({ role: "model", text: out.reply, changes: out.changes, ...(out.via === "workers-ai" ? { via: out.via } : {}), at: new Date().toISOString() });
   if (out.changes.length) {
     logChanges(plan, out.changes.map((text) => ({ date: today, kind: "coach", text: "Coach: " + text })), today);
     if (owner) await syncPlan(owner.apiKey, plan, today).catch(() => null);
     await savePlan(env, plan);
   }
   await env.USERS.put(CHAT_KEY, JSON.stringify(msgs.slice(-20)));
-  return json ? Response.json({ reply: out.reply, changes: out.changes }, { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
+  return json ? Response.json({ reply: out.reply, changes: out.changes, via: out.via || null }, { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
 }

@@ -6,7 +6,7 @@ import { intervals } from "../intervals/api.js";
 import { garminFor } from "../users.js";
 import { addDays } from "../util.js";
 import { adaptToday, applyRpe, applyRuns, isRun, logChanges, markCompletion, readiness } from "./adapt.js";
-import { dailyNote, hasGemini } from "./gemini.js";
+import { dailyNote, hasCoachAI } from "./gemini.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 
 const checkinKey = (day) => "train:checkin:" + day;
@@ -52,7 +52,7 @@ export async function runDaily(env, owner, today, { force = false, athlete = nul
   logChanges(plan, changes, today);
   plan.adaptedOn = today;
   // Gemini's note for the day: once a day, and again when the plan changed.
-  if (hasGemini(env) && (plan.note?.date !== today || changes.length)) {
+  if (hasCoachAI(env) && (plan.note?.date !== today || changes.length)) {
     const text = await dailyNote(env, plan, today, athlete).catch(() => null);
     if (text) plan.note = { date: today, text };
   }

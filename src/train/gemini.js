@@ -6,6 +6,7 @@ import { addDays } from "../util.js";
 import { moveSession, setWorkout, skipSession } from "./manage.js";
 import { PHASES, allSessions, weekOf } from "./plan.js";
 import { CATEGORIES, WORKOUTS, workoutById } from "./workouts.js";
+import { hasWorkersAI, replyText, runWorkersAI, toTools, toolCalls } from "./workersai.js";
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
 // Google retires model versions, so the model isn't hard-wired: GEMINI_MODEL if set, else the last model
@@ -14,6 +15,10 @@ const API = "https://generativelanguage.googleapis.com/v1beta/models";
 const DEFAULT_MODEL = "gemini-flash-latest";
 const MODEL_KEY = "train:gemini-model";
 export const hasGemini = (env) => !!env.GEMINI_API_KEY;
+// Any AI for the coach: Gemini first, Workers AI as the backup (or alone without a Gemini key).
+export const hasCoachAI = (env) => hasGemini(env) || hasWorkersAI(env);
+// Worth handing over to Workers AI: busy, out of quota, or a Gemini fault rather than a bad request.
+const fallsBack = (e) => !!e && (e.busy || e.status === 429 || e.status >= 500 || e.status === 404 || !e.status);
 export async function geminiModel(env) {
   return env.GEMINI_MODEL || (await env.USERS.get(MODEL_KEY).catch(() => null)) || DEFAULT_MODEL;
 }
@@ -153,14 +158,24 @@ const NOTE_PROMPT =
   "You are a friendly, concise cycling coach. Write 2-3 short sentences for the rider about today: what the session is for and how to ride it, " +
   "and if the plan was adjusted, why. Use the numbers given. No greetings, no lists, no markdown, no medical advice.";
 
-// Today's note. Returns text or null.
+// Today's note. Returns text or null. Gemini first; Workers AI when Gemini fails or there's no key.
 export async function dailyNote(env, plan, today, athlete) {
-  if (!hasGemini(env)) return null;
-  const parts = await generate(env, {
-    systemInstruction: { parts: [{ text: NOTE_PROMPT }] },
-    contents: [{ role: "user", parts: [{ text: planContext(plan, today, athlete) }] }],
-  });
-  const t = textOf(parts);
+  const ctx = planContext(plan, today, athlete);
+  if (hasGemini(env)) {
+    try {
+      const t = textOf(
+        await generate(env, {
+          systemInstruction: { parts: [{ text: NOTE_PROMPT }] },
+          contents: [{ role: "user", parts: [{ text: ctx }] }],
+        })
+      );
+      if (t) return t.slice(0, 700);
+    } catch (e) {
+      if (!hasWorkersAI(env) || !fallsBack(e)) throw e;
+    }
+  }
+  if (!hasWorkersAI(env)) return null;
+  const t = replyText(await runWorkersAI(env, [{ role: "system", content: NOTE_PROMPT }, { role: "user", content: ctx }], { maxTokens: 300 }));
   return t ? t.slice(0, 700) : null;
 }
 
@@ -225,13 +240,26 @@ function runTool(plan, call, today) {
 }
 
 // history: [{ role: "user" | "model", text }]. Mutates the plan when tools change it.
-// Returns { reply, changes: [text] }.
+// Returns { reply, changes: [text], via: "gemini" | "workers-ai" }. Gemini first; if it fails before
+// changing anything, Workers AI answers instead (and alone when there's no Gemini key).
 export async function chat(env, plan, today, athlete, history) {
   const h = [...history];
-  while (h.length && h[0].role !== "user") h.shift(); // Gemini wants the conversation to start with the user
+  while (h.length && h[0].role !== "user") h.shift(); // both want the conversation to start with the user
+  if (hasGemini(env)) {
+    const changes = [];
+    try {
+      return { ...(await geminiChat(env, plan, today, athlete, h, changes)), via: "gemini" };
+    } catch (e) {
+      if (changes.length) return { reply: "Done: " + changes.join(" "), changes, via: "gemini" };
+      if (!hasWorkersAI(env) || !fallsBack(e)) throw e;
+    }
+  }
+  return { ...(await workersChat(env, plan, today, athlete, h)), via: "workers-ai" };
+}
+
+async function geminiChat(env, plan, today, athlete, h, changes) {
   const contents = h.map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
   contents[0] = { role: "user", parts: [{ text: `Plan data:\n${planContext(plan, today, athlete)}\n\n${contents[0].parts[0].text}` }] };
-  const changes = [];
   for (let turn = 0; turn < 5; turn++) {
     const parts = await generate(env, { systemInstruction: { parts: [{ text: CHAT_PROMPT }] }, contents, tools: TOOLS });
     const calls = parts.filter((p) => p.functionCall);
@@ -249,3 +277,24 @@ export async function chat(env, plan, today, athlete, history) {
   return { reply: changes.length ? "Done: " + changes.join(" ") : "Sorry, that took too many steps. Try asking in a simpler way.", changes };
 }
 
+const WORKERS_TOOLS = toTools(TOOLS[0].functionDeclarations);
+
+async function workersChat(env, plan, today, athlete, h) {
+  const messages = [
+    { role: "system", content: `${CHAT_PROMPT}\n\nPlan data:\n${planContext(plan, today, athlete)}` },
+    ...h.map((m) => ({ role: m.role === "model" ? "assistant" : "user", content: m.text })),
+  ];
+  const changes = [];
+  for (let turn = 0; turn < 5; turn++) {
+    const res = await runWorkersAI(env, messages, { tools: WORKERS_TOOLS });
+    const calls = toolCalls(res);
+    if (!calls.length) return { reply: replyText(res) || "Sorry, I don't have an answer for that.", changes };
+    messages.push({ role: "assistant", content: JSON.stringify(calls.map((c) => ({ name: c.name, arguments: c.args }))) });
+    for (const c of calls) {
+      const result = runTool(plan, { name: c.name, args: c.args }, today);
+      if (result.done) changes.push(result.done);
+      messages.push({ role: "tool", name: c.name, content: JSON.stringify(result) });
+    }
+  }
+  return { reply: changes.length ? "Done: " + changes.join(" ") : "Sorry, that took too many steps. Try asking in a simpler way.", changes };
+}
