@@ -6,6 +6,8 @@ import { checkToken, endSession, isSignedIn, sameOrigin, startSession } from "./
 import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
 import { trainPage } from "./layout.js";
 import { athleteInfo, getOwner, ownerChoices, setOwner } from "./owner.js";
+import { createPlan, dayLabel, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, syncNow } from "./planpages.js";
+import { loadPlan } from "./sync.js";
 import { CATEGORIES, WORKOUTS, toIntervalsText, workoutById } from "./workouts.js";
 
 const redirect = (to, headers = {}) => new Response(null, { status: 303, headers: { location: to, ...headers } });
@@ -18,8 +20,6 @@ export const localDay = (tz, d = new Date()) => {
     return d.toISOString().slice(0, 10);
   }
 };
-const dayLabel = (day) =>
-  new Date(day + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 export async function handleTrain(request, env, base, path) {
   const url = new URL(request.url);
@@ -45,7 +45,19 @@ export async function handleTrain(request, env, base, path) {
   if (owner) athlete = await athleteInfo(env, owner).catch(() => null);
   const ctx = { env, base, url, owner, athlete, ftp: athlete?.ftp || null };
 
-  if (path === "/" && method === "GET") return homePage(ctx);
+  const today = localDay(athlete?.timezone);
+  if (path === "/" && method === "GET") {
+    const plan = await loadPlan(env);
+    return plan ? homeWithPlan(ctx, plan, today) : noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));
+  }
+  if (path === "/plan" && method === "GET") {
+    const plan = await loadPlan(env);
+    return plan ? planPage(ctx, plan, today) : redirect(base + "/plan/new");
+  }
+  if (path === "/plan/new" && method === "GET") return newPlanPage(base, today);
+  if (path === "/plan" && method === "POST") return createPlan(ctx, await request.formData(), today);
+  if (path === "/plan/sync" && method === "POST") return syncNow(ctx, today);
+  if (path === "/plan/end" && method === "POST") return endPlan(ctx, today);
   if (path === "/workouts" && method === "GET") return libraryPage(ctx);
   const wm = path.match(/^\/workouts\/([a-z0-9-]+)(\/send)?$/);
   if (wm) {
@@ -76,35 +88,6 @@ ${err ? `<p class="err">${esc(err)}</p>` : ""}<div style="margin-top:14px"><butt
 
 const needOwner = (base) =>
   `<div class="flash">Pick which Intervals.icu account to train with in <a href="${base}/settings">Settings</a>.</div>`;
-
-async function homePage({ base, owner, athlete, ftp }) {
-  let upcoming = "";
-  if (owner) {
-    const today = localDay(athlete?.timezone);
-    const evs = await intervals(owner.apiKey, `/athlete/0/events?oldest=${today}&newest=${addDays(today, 6)}`).catch(() => null);
-    const items = (Array.isArray(evs) ? evs : [])
-      .filter((e) => e.category === "WORKOUT")
-      .sort((a, b) => String(a.start_date_local).localeCompare(String(b.start_date_local)));
-    upcoming = `<h2>Coming up this week</h2><div class="card">${
-      evs == null
-        ? `<p class="err">Couldn't reach Intervals.icu.</p>`
-        : items.length
-          ? `<ul class="list">${items
-              .map((e) => `<li><div>${esc(e.name || "Workout")}</div><span>${dayLabel(String(e.start_date_local).slice(0, 10))}${e.moving_time ? " · " + longDur(e.moving_time) : ""}</span></li>`)
-              .join("")}</ul>`
-          : `<p class="note" style="margin:0">Nothing planned for the next 7 days.</p>`
-    }</div>`;
-  }
-  return trainPage(
-    base,
-    "Today",
-    `${owner ? "" : needOwner(base)}<h1>${athlete?.name ? `Hi, ${esc(athlete.name.split(" ")[0])}` : "Today"}</h1>
-<p class="sub">${ftp ? `FTP ${ftp} W. ` : ""}Your goal-based plan is on its way. Meanwhile, pick any workout from the library and send it to your Intervals.icu calendar.</p>
-<a class="btn" href="${base}/workouts">Browse workouts</a>
-${upcoming}`,
-    { active: "" }
-  );
-}
 
 function libraryPage({ base, url, owner, ftp }) {
   const c = url.searchParams.get("c") || "";

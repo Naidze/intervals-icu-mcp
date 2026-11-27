@@ -62,9 +62,11 @@ const RAW = [
   { id: "tempo-3x15", cat: "tempo", name: "Tempo 3×15", about: "Three tempo blocks. Stay seated and smooth.", steps: [WU(), X(3, [S(15, 83, "Tempo"), S(5, 55, "Easy")]), CD()] },
   { id: "tempo-2x20", cat: "tempo", name: "Tempo 2×20", about: "Two long tempo blocks. Settle in and hold it steady.", steps: [WU(), X(2, [S(20, 84, "Tempo"), S(5, 55, "Easy")]), S(10, 65), CD()] },
   { id: "tempo-3x20", cat: "tempo", name: "Tempo 3×20", about: "An hour of tempo in three parts. Eat during the recoveries.", steps: [WU(), X(3, [S(20, 84, "Tempo"), S(5, 55, "Easy")]), CD()] },
+  { id: "tempo-2x12", cat: "tempo", name: "Tempo 2×12 short", about: "A short tempo session for busy days.", steps: [WU(8), X(2, [S(12, 82, "Tempo"), S(4, 55, "Easy")]), CD(5)] },
   { id: "tempo-45", cat: "tempo", name: "Tempo 45 continuous", about: "One unbroken tempo block. Good practice for long climbs and breakaways.", steps: [WU(), S(45, 80, "Tempo"), S(5, 60), CD()] },
 
   // Sweet spot
+  { id: "ss-2x12", cat: "sweetspot", name: "Sweet spot 2×12 short", about: "Sweet spot in under an hour.", steps: [WU(8), X(2, [S(12, 90, "Sweet spot"), S(4, 55, "Easy")]), CD(5)] },
   { id: "ss-3x10", cat: "sweetspot", name: "Sweet spot 3×10", about: "A first step into sweet spot: hard but sustainable.", steps: [WU(), X(3, [S(10, 89, "Sweet spot"), S(4, 55, "Easy")]), CD()] },
   { id: "ss-4x10", cat: "sweetspot", name: "Sweet spot 4×10", about: "Four sweet spot blocks with short recoveries.", steps: [WU(), X(4, [S(10, 90, "Sweet spot"), S(4, 55, "Easy")]), CD()] },
   { id: "ss-3x12", cat: "sweetspot", name: "Sweet spot 3×12", about: "Three 12-minute sweet spot blocks.", steps: [WU(), X(3, [S(12, 90, "Sweet spot"), S(4, 55, "Easy")]), CD()] },
@@ -74,6 +76,7 @@ const RAW = [
   { id: "ss-2x30", cat: "sweetspot", name: "Sweet spot 2×30", about: "Two long sweet spot blocks. Builds durability at high power.", steps: [WU(), X(2, [S(30, 89, "Sweet spot"), S(6, 55, "Easy")]), CD()] },
 
   // Threshold
+  { id: "th-4x5", cat: "threshold", name: "Threshold 4×5 short", about: "Short threshold efforts for a busy day.", steps: [WU(8), X(4, [S(5, 100, "Threshold"), S(3, 55, "Easy")]), CD(5)] },
   { id: "th-4x8", cat: "threshold", name: "Threshold 4×8", about: "Short threshold intervals. Controlled, not all-out.", steps: [WU_OPENERS(), X(4, [S(8, 98, "Threshold"), S(4, 55, "Easy")]), CD()].flat() },
   { id: "th-3x10", cat: "threshold", name: "Threshold 3×10", about: "Three 10-minute efforts at FTP.", steps: [WU_OPENERS(), X(3, [S(10, 98, "Threshold"), S(5, 55, "Easy")]), CD()].flat() },
   { id: "th-3x12", cat: "threshold", name: "Threshold 3×12", about: "Three 12-minute efforts at FTP. Pace the first one.", steps: [WU_OPENERS(), X(3, [S(12, 97, "Threshold"), S(5, 55, "Easy")]), CD()].flat() },
@@ -84,6 +87,7 @@ const RAW = [
   { id: "th-30", cat: "threshold", name: "Threshold 30 continuous", about: "One unbroken 30 minutes at threshold. Race simulation.", steps: [WU_OPENERS(), S(30, 95, "Threshold"), S(5, 55), CD()].flat() },
 
   // VO2max
+  { id: "vo2-4x3", cat: "vo2max", name: "VO2max 4×3 short", about: "Four 3-minute efforts in under an hour.", steps: [WU(8), X(4, [S(3, 115, "VO2max"), S(3, 50, "Easy")]), CD(5)] },
   { id: "vo2-5x3", cat: "vo2max", name: "VO2max 5×3", about: "Five hard 3-minute efforts. Breathing should be heavy by the end of each.", steps: [WU_OPENERS(), X(5, [S(3, 115, "VO2max"), S(3, 50, "Easy")]), S(5, 55), CD()].flat() },
   { id: "vo2-6x3", cat: "vo2max", name: "VO2max 6×3", about: "Six 3-minute efforts. Keep the last one as strong as the first.", steps: [WU_OPENERS(), X(6, [S(3, 115, "VO2max"), S(3, 50, "Easy")]), CD()].flat() },
   { id: "vo2-4x4", cat: "vo2max", name: "VO2max 4×4", about: "Four 4-minute efforts. A classic for raising VO2max.", steps: [WU_OPENERS(), X(4, [S(4, 112, "VO2max"), S(4, 50, "Easy")]), S(5, 55), CD()].flat() },
@@ -93,6 +97,7 @@ const RAW = [
   { id: "vo2-40-20", cat: "vo2max", name: "40/20s 3×6", about: "Three sets of 6 × 40 seconds hard, 20 seconds easy. Harder than it looks.", steps: [WU_OPENERS(), X(3, [X(6, [S(sec(40), 120, "On"), S(sec(20), 50, "Off")]), S(5, 50, "Easy")]), CD()].flat() },
 
   // Anaerobic
+  { id: "an-6x1", cat: "anaerobic", name: "Anaerobic 6×1 short", about: "Six hard minutes for a short session.", steps: [WU(8), X(6, [S(1, 130, "Hard"), S(3, 50, "Easy")]), CD(5)] },
   { id: "an-8x1", cat: "anaerobic", name: "Anaerobic 8×1", about: "Eight 1-minute efforts well above FTP with full recovery.", steps: [WU_OPENERS(), X(8, [S(1, 130, "Hard"), S(3, 50, "Easy")]), CD()].flat() },
   { id: "an-10x1", cat: "anaerobic", name: "Anaerobic 10×1", about: "Ten 1-minute efforts. Go hard from the start of each.", steps: [WU_OPENERS(), X(10, [S(1, 130, "Hard"), S(3, 50, "Easy")]), CD()].flat() },
   { id: "an-6x2", cat: "anaerobic", name: "Anaerobic 6×2", about: "Six 2-minute efforts, like long attacks or short steep climbs.", steps: [WU_OPENERS(), X(6, [S(2, 122, "Hard"), S(4, 50, "Easy")]), CD()].flat() },

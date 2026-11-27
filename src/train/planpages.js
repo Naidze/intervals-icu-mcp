@@ -1,0 +1,226 @@
+// Pages for the plan: Today (home), the plan overview, and setting a goal.
+
+import { addDays, escapeHtml as esc } from "../util.js";
+import { longDur, powerGraph, summaryLine } from "./graph.js";
+import { trainPage } from "./layout.js";
+import {
+  FOCUS, GOAL_TYPES, LEVELS, PHASES, WEEKDAYS, allSessions, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime,
+} from "./plan.js";
+import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
+import { workoutById } from "./workouts.js";
+
+const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
+export const dayLabel = (day, opts = { weekday: "short", day: "numeric", month: "short" }) =>
+  new Date(day + "T12:00:00Z").toLocaleDateString("en-GB", { ...opts, timeZone: "UTC" });
+const daysBetween = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+const ROLE = { quality: "Key session", long: "Long ride", easy: "Easy", endurance: "Endurance", openers: "Openers", test: "FTP test" };
+
+const goalTitle = (plan) => (plan.goal.type === "event" ? plan.goal.name : GOAL_TYPES[plan.goal.type]);
+
+function phaseBar(plan, today) {
+  const n = plan.weeks.length;
+  const cur = weekOf(plan, today);
+  const groups = [];
+  for (const w of plan.weeks) {
+    const last = groups[groups.length - 1];
+    if (last && last.phase === w.phase) last.n++;
+    else groups.push({ phase: w.phase, n: 1 });
+  }
+  const done = cur ? (cur.n - 1 + (daysBetween(cur.start, today) + 1) / 7) / n : today > plan.goal.date ? 1 : 0;
+  return `<div class="phases">${groups
+    .map((g) => `<div class="ph ph-${g.phase}" style="flex:${g.n}"><span>${PHASES[g.phase].name}</span></div>`)
+    .join("")}<i class="now" style="left:${(done * 100).toFixed(1)}%"></i></div>`;
+}
+
+function syncNote(plan, base) {
+  return `<form method="post" action="${base}/plan/sync" class="syncrow"><span class="note" style="margin:0">${
+    plan.syncedThrough ? `On your Intervals.icu calendar up to ${dayLabel(plan.syncedThrough)}.` : "Not on your Intervals.icu calendar yet."
+  }</span><button class="ghost small" type="submit">Sync now</button></form>`;
+}
+
+export function noPlanHome(base, athlete, ftp, notice = "") {
+  return trainPage(
+    base,
+    "Today",
+    `${notice}<h1>${athlete?.name ? `Hi, ${esc(athlete.name.split(" ")[0])}` : "Welcome"}</h1>
+<p class="sub">${ftp ? `FTP ${ftp} W. ` : ""}Tell me what you're training for and when you can ride. You'll get a plan built in phases, and it goes straight to your Intervals.icu calendar.</p>
+<a class="btn" href="${base}/plan/new">Set your goal</a> <a class="btn ghost" href="${base}/workouts">Browse workouts</a>`,
+    { active: "" }
+  );
+}
+
+export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
+  const week = weekOf(plan, today);
+  const todays = allSessions(plan).filter((s) => s.date === today);
+  const next = allSessions(plan).find((s) => s.date > today);
+  const toGo = daysBetween(today, plan.goal.date);
+  const flash = url.searchParams.get("made")
+    ? `<div class="flash ok">Your plan is ready. The next ${SYNC_DAYS} days are on your Intervals.icu calendar.</div>`
+    : url.searchParams.get("synced")
+      ? `<div class="flash ok">Synced to Intervals.icu.</div>`
+      : url.searchParams.get("syncerr")
+        ? `<div class="flash err">Couldn't reach Intervals.icu. Try Sync now again in a moment.</div>`
+        : "";
+
+  const todayCard = todays.length
+    ? todays
+        .map((s) => {
+          const w = workoutById(s.workoutId);
+          return `<div class="card"><div class="ghead"><h2><a href="${base}/workouts/${w.id}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))}</span></div>
+<div class="tag">${ROLE[s.role] || ""}</div>${powerGraph(w.steps, ftp)}<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p></div>`;
+        })
+        .join("")
+    : `<div class="card"><h2 style="margin:0 0 4px">Rest day</h2><p class="note" style="margin:0">${
+        next ? `Next: ${esc(workoutById(next.workoutId).name)} on ${dayLabel(next.date)}.` : "Nothing else planned."
+      }</p></div>`;
+
+  let strip = "";
+  if (week) {
+    const cells = [];
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(week.start, i);
+      const s = week.sessions.find((x) => x.date === d);
+      const w = s && workoutById(s.workoutId);
+      cells.push(
+        `<a class="day${d === today ? " today" : ""}${d < today ? " past" : ""}"${w ? ` href="${base}/workouts/${w.id}"` : ""}><b>${WEEKDAYS[i]} ${Number(d.slice(8))}</b>${
+          w ? `<span>${esc(w.name)}</span><em>${longDur(w.duration)}</em>${powerGraph(w.steps, ftp, { compact: true })}` : `<span class="rest">Rest</span>`
+        }</a>`
+      );
+    }
+    strip = `<h2>This week <span class="muted">· ${PHASES[week.phase].name}${week.recovery ? " (recovery week)" : ""} · ${longDur(weekTime(week))} · load ${weekLoad(week)}</span></h2><div class="week">${cells.join("")}</div>`;
+  }
+
+  return trainPage(
+    base,
+    "Today",
+    `${flash}<div class="goalhead"><div><h1>${esc(goalTitle(plan))}</h1><p class="sub">${
+      week ? `Week ${week.n} of ${plan.weeks.length}` : today < plan.start ? "Starts soon" : "Plan finished"
+    } · ${toGo > 0 ? `${toGo} days to go` : toGo === 0 ? "Today's the day" : "Done"}${athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}</p></div><a class="btn ghost small" href="${base}/plan">Full plan</a></div>
+${phaseBar(plan, today)}
+<h2>Today, ${dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>${todayCard}
+${strip}
+${syncNote(plan, base)}`,
+    { active: "" }
+  );
+}
+
+function loadChart(plan, today) {
+  const W = 640, H = 160, B = 22, T = 8;
+  const loads = plan.weeks.map(weekLoad);
+  const max = Math.max(...loads, 1);
+  const bw = W / plan.weeks.length;
+  const cur = weekOf(plan, today);
+  const bars = plan.weeks
+    .map((w, i) => {
+      const h = ((H - B - T) * loads[i]) / max;
+      const x = i * bw + bw * 0.15, y = H - B - h;
+      return `<rect class="lb ph-${w.phase}${w.recovery ? " rec" : ""}${cur === w ? " cur" : ""}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" height="${h.toFixed(1)}" rx="3"><title>Week ${w.n}: load ${loads[i]}</title></rect>` +
+        (plan.weeks.length <= 16 || i % 2 === 0 ? `<text class="gx" x="${(i * bw + bw / 2).toFixed(1)}" y="${H - 6}">${w.n}</text>` : "");
+    })
+    .join("");
+  return `<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Planned weekly load">${bars}</svg>`;
+}
+
+export function planPage({ base, ftp }, plan, today) {
+  const cur = weekOf(plan, today);
+  const weeks = plan.weeks
+    .map((w) => {
+      const rows = w.sessions
+        .map((s) => {
+          const wk = workoutById(s.workoutId);
+          return `<li class="${s.date < today ? "past" : ""}${s.date === today ? " today" : ""}"><span class="d">${dayLabel(s.date)}</span><a href="${base}/workouts/${wk.id}">${esc(wk.name)}</a><span class="r">${ROLE[s.role] || ""}</span><span>${longDur(wk.duration)}</span></li>`;
+        })
+        .join("");
+      return `<details class="wkrow"${w === cur ? " open" : ""}><summary><i class="dot ph-${w.phase}"></i><b>Week ${w.n}</b><span>${dayLabel(w.start, { day: "numeric", month: "short" })} · ${PHASES[w.phase].name}${w.recovery ? " · recovery" : ""}</span><em>${longDur(weekTime(w))} · ${weekLoad(w)}</em></summary><ul class="sess">${rows || `<li><span class="note">No rides this week.</span></li>`}</ul></details>`;
+    })
+    .join("");
+  const used = [...new Set(plan.weeks.map((w) => w.phase))];
+  return trainPage(
+    base,
+    "Plan",
+    `<div class="goalhead"><div><h1>${esc(goalTitle(plan))}</h1><p class="sub">${dayLabel(plan.start)} to ${dayLabel(plan.goal.date)} · ${plan.weeks.length} weeks · ${esc(LEVELS[plan.level][0])}</p></div><a class="btn ghost small" href="${base}/plan/new">New plan</a></div>
+${phaseBar(plan, today)}
+<ul class="phlegend">${used.map((p) => `<li><i class="dot ph-${p}"></i><b>${PHASES[p].name}</b> ${PHASES[p].about}</li>`).join("")}</ul>
+<h2>Weekly load</h2><div class="card">${loadChart(plan, today)}<p class="note">Every 4th week is lighter so your body can absorb the work.</p></div>
+<h2>Weeks</h2><div class="card weeks">${weeks}</div>
+${syncNote(plan, base)}
+<h2>End this plan</h2><form class="card row" method="post" action="${base}/plan/end"><div class="grow note" style="margin:0">Deletes the plan and its upcoming workouts from your Intervals.icu calendar. Completed rides stay.</div><button class="ghost danger" type="submit" onclick="return this.dataset.armed?true:(this.dataset.armed=1,this.textContent='Tap again to end',false)">End plan</button></form>`,
+    { active: "/plan" }
+  );
+}
+
+const DAY_OPTIONS = [0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
+const DEFAULT_DAYS = { 2: 60, 4: 60, 6: 120, 7: 90 };
+
+export function newPlanPage(base, today, err = "", prev = null) {
+  const v = (k, d = "") => esc(prev?.get(k) ?? d);
+  const type = prev?.get("type") || "event";
+  const radio = (name, value, label, checked, hint = "") =>
+    `<label class="opt"><input type="radio" name="${name}" value="${value}"${checked ? " checked" : ""}><span><b>${esc(label)}</b>${hint ? `<small>${esc(hint)}</small>` : ""}</span></label>`;
+  const days = WEEKDAYS.map((name, i) => {
+    const d = i + 1;
+    const cur = Number(prev ? prev.get("day" + d) || 0 : DEFAULT_DAYS[d] || 0);
+    return `<label class="dayopt"><span>${name}</span><select name="day${d}">${DAY_OPTIONS.map((m) => `<option value="${m}"${m === cur ? " selected" : ""}>${m ? longDur(m * 60) : "Rest"}</option>`).join("")}</select></label>`;
+  }).join("");
+  return trainPage(
+    base,
+    "New plan",
+    `<h1>Set your goal</h1><p class="sub">Your plan starts this week. You can change days and workouts later.</p>
+${err ? `<div class="flash err">${esc(err)}</div>` : ""}
+<form method="post" action="${base}/plan" id="goal">
+<div class="card"><h2 class="first">What are you training for?</h2>
+<div class="opts">${Object.entries(GOAL_TYPES).map(([k, l]) => radio("type", k, l, type === k)).join("")}</div>
+<div id="event" class="evf"${type === "event" ? "" : " hidden"}>
+<div class="row"><div class="grow"><label for="en">Event</label><input id="en" name="name" value="${v("name")}" placeholder="e.g. Spring gran fondo" maxlength="80"></div>
+<div><label for="ed">Date</label><input id="ed" type="date" name="date" value="${v("date")}" min="${addDays(mondayOf(today), 21)}"></div></div>
+<label style="margin-top:14px">Kind of event</label><div class="opts">${Object.entries(FOCUS).map(([k, l]) => radio("focus", k, l, (prev?.get("focus") || "endurance") === k)).join("")}</div>
+</div>
+<p class="note" id="noevent"${type === "event" ? " hidden" : ""}>A 12-week plan that ends with an FTP test.</p></div>
+<div class="card"><h2 class="first">When can you ride?</h2><p class="note" style="margin-top:0">The most time you have on each day. Pick at least 2 days.</p><div class="days">${days}</div></div>
+<div class="card"><h2 class="first">Your experience</h2><div class="opts">${Object.entries(LEVELS).map(([k, l]) => radio("level", k, l[0], (prev?.get("level") || "intermediate") === k, l[1])).join("")}</div></div>
+<button type="submit">Build my plan</button>
+</form>
+<script>(function(){var f=document.getElementById('goal');f.addEventListener('change',function(){var e=f.type.value==='event';document.getElementById('event').hidden=!e;document.getElementById('noevent').hidden=e;});})();</script>`,
+    { active: "/plan", status: err ? 400 : 200 }
+  );
+}
+
+// ---- actions ----
+
+export async function createPlan({ env, base, owner }, form, today) {
+  const parsed = parseGoalForm(form, today);
+  if (parsed.error) return newPlanPage(base, today, parsed.error, form);
+  const old = await loadPlan(env);
+  const plan = generatePlan(parsed, today);
+  let syncErr = false;
+  if (owner) {
+    try {
+      // Upcoming days the new plan doesn't use lose the old plan's workout; the rest are replaced by the sync.
+      if (old) await removeFutureEvents(owner.apiKey, old, today, new Set(allSessions(plan).map((s) => s.date)));
+      await syncPlan(owner.apiKey, plan, today);
+    } catch {
+      syncErr = true;
+    }
+  }
+  await savePlan(env, plan);
+  return redirect(`${base}/?${syncErr ? "syncerr=1" : "made=1"}`);
+}
+
+export async function syncNow({ env, base, owner }, today) {
+  const plan = await loadPlan(env);
+  if (!plan || !owner) return redirect(base + "/");
+  try {
+    await syncPlan(owner.apiKey, plan, today);
+  } catch {
+    return redirect(base + "/?syncerr=1");
+  }
+  await savePlan(env, plan);
+  return redirect(base + "/?synced=1");
+}
+
+export async function endPlan({ env, base, owner }, today) {
+  const plan = await loadPlan(env);
+  if (plan && owner) await removeFutureEvents(owner.apiKey, plan, today);
+  await deletePlanRecord(env);
+  return redirect(base + "/");
+}

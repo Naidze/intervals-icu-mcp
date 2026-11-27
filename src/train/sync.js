@@ -1,0 +1,60 @@
+// Keeping the plan and the Intervals.icu calendar in step.
+// Each plan day is one planned workout with external_id train-plan-<date>, so syncing again replaces it.
+// Only the next SYNC_DAYS are pushed: the plan keeps changing further out, and the daily job (later) rolls the window on.
+
+import { intervals } from "../intervals/api.js";
+import { addDays } from "../util.js";
+import { allSessions, planExternalId } from "./plan.js";
+import { toIntervalsText, workoutById } from "./workouts.js";
+
+export const SYNC_DAYS = 14;
+const PLAN_KEY = "train:plan";
+
+export const loadPlan = (env) => env.USERS.get(PLAN_KEY, "json");
+export const savePlan = (env, plan) => env.USERS.put(PLAN_KEY, JSON.stringify(plan));
+export const deletePlanRecord = (env) => env.USERS.delete(PLAN_KEY);
+
+const ROLE_NOTE = {
+  quality: "Key session of the week.",
+  long: "Long ride of the week.",
+  easy: "Easy day after a hard one: keep it relaxed.",
+  endurance: "Steady endurance.",
+  openers: "Day before your event: short and easy with a few openers to wake the legs.",
+  test: "FTP test: see how far you've come.",
+};
+
+export function eventFor(s) {
+  const w = workoutById(s.workoutId);
+  return {
+    category: "WORKOUT",
+    start_date_local: `${s.date}T00:00:00`,
+    type: "Ride",
+    name: w.name,
+    description: `${ROLE_NOTE[s.role] || ""} ${w.about}\n\n${toIntervalsText(w.steps)}`.trim(),
+    external_id: planExternalId(s.date),
+  };
+}
+
+// Push planned sessions in [today, today + SYNC_DAYS) to Intervals.icu. Mutates the plan (eventId, synced); returns how many were sent.
+export async function syncPlan(apiKey, plan, today) {
+  const end = addDays(today, SYNC_DAYS - 1);
+  const due = allSessions(plan).filter((s) => s.status === "planned" && s.date >= today && s.date <= end && workoutById(s.workoutId));
+  if (!due.length) return 0;
+  const out = await intervals(apiKey, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify(due.map(eventFor)) });
+  const list = Array.isArray(out) ? out : [];
+  due.forEach((s, i) => {
+    const ev = list.find((e) => e && e.external_id === planExternalId(s.date)) || list[i];
+    if (ev && ev.id != null) s.eventId = ev.id;
+    s.synced = s.workoutId;
+  });
+  plan.syncedThrough = end;
+  return due.length;
+}
+
+// Remove calendar workouts this plan put there on or after `from` (when a plan is replaced or ended).
+// Best effort: a workout already deleted in Intervals.icu is fine.
+export async function removeFutureEvents(apiKey, plan, from, keepDates = new Set()) {
+  const gone = allSessions(plan).filter((s) => s.eventId != null && s.date >= from && !keepDates.has(s.date) && s.status === "planned");
+  await Promise.all(gone.map((s) => intervals(apiKey, `/athlete/0/events/${s.eventId}`, { method: "DELETE" }).catch(() => null)));
+  return gone.length;
+}
