@@ -127,6 +127,9 @@ small.gym{font-size:11px;font-weight:700;color:var(--z5)}small.run{display:block
 h3.alt{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:14px 0 8px}h3.alt:first-child{margin-top:0}
 button.altbtn{width:100%;text-align:left;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:10px;display:flex;flex-direction:column;gap:2px;font-weight:400}
 button.altbtn:hover{border-color:var(--accent)}button.altbtn b{font-size:14px}button.altbtn span{font-size:12px;color:var(--muted)}button.altbtn svg.graph.compact{height:28px;margin-top:4px}
+.hov{position:relative;touch-action:pan-y;cursor:crosshair}.hov-line{position:absolute;top:0;bottom:22px;width:1px;background:var(--muted);pointer-events:none;opacity:.6}
+.hov-tip{position:absolute;top:4px;z-index:3;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px;line-height:1.45;box-shadow:0 4px 14px rgba(0,0,0,.12);pointer-events:none;white-space:nowrap}
+.hov-tip>b{display:block;margin-bottom:2px}.hov-tip div{display:flex;align-items:center;gap:6px;color:var(--muted)}.hov-tip div b{color:var(--ink)}
 svg .ln{fill:none;stroke-width:2.2}svg .l-ctl{stroke:var(--z2)}svg .l-atl{stroke:var(--z5)}svg .l-form{stroke:var(--z3);stroke-dasharray:4 3}
 i.sw.l-ctl{background:var(--z2)}i.sw.l-atl{background:var(--z5)}i.sw.l-form{background:var(--z3)}
 svg .lb.plan{fill:var(--line)}svg .lb.act{fill:var(--accent)}i.sw.plan{background:var(--line)}i.sw.act{background:var(--accent)}
