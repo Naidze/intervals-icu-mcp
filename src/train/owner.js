@@ -44,7 +44,7 @@ export async function athleteInfo(env, owner) {
     intervals(owner.apiKey, "/athlete/0/sport-settings").catch(() => null),
   ]);
   const ride = (Array.isArray(sports) ? sports : a?.sportSettings || []).find((s) => (s.types || []).includes("Ride")) || {};
-  const info = { name: a?.name || owner.name, timezone: a?.timezone || "UTC", ftp: ride.ftp || ride.indoor_ftp || null };
+  const info = { id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", ftp: ride.ftp || ride.indoor_ftp || null };
   await env.USERS.put("train:athlete", JSON.stringify(info), { expirationTtl: 3600 });
   return info;
 }

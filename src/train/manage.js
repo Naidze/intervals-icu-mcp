@@ -2,6 +2,7 @@
 // or put any library workout on a day. Pure functions on the plan; the calendar catches up on the next sync.
 
 import { addDays } from "../util.js";
+import { ease, isHard, isWeeklyStrength, moveLater } from "./adapt.js";
 import { allSessions, weekOf } from "./plan.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
 
@@ -82,6 +83,45 @@ export function unskipSession(plan, date, today) {
   if (!s || s.status !== "skipped" || date < today) return { error: "Nothing to bring back." };
   s.status = "planned";
   return { text: `Brought back ${workoutById(s.workoutId).name} on ${date}.` };
+}
+
+// Make one day a strength day (your strength coach's session instead of a ride). The ride there comes off the
+// plan and the calendar, a hard ride the next day is eased, and a displaced key ride moves to a free easy day
+// this week when one fits. Undo brings the ride back. Returns { text, changes } or { error }.
+export function makeStrength(plan, date, today) {
+  if (date < today || !weekOf(plan, date)) return { error: "That day can't be changed." };
+  if (plan.strengthDates?.[date] || isWeeklyStrength(plan, date)) return { error: "That's already a strength day." };
+  const s = sessionAt(plan, date);
+  if (s && s.status !== "planned" && s.status !== "skipped") return { error: "There's already a finished ride on that day." };
+  const changes = [];
+  let ride = null;
+  if (s) {
+    unplace(plan, s);
+    vacate(plan, s);
+    ride = { ...s };
+    delete ride.synced;
+  }
+  plan.strengthDates = { ...(plan.strengthDates || {}), [date]: { ride } };
+  const name = ride && workoutById(ride.workoutId).name;
+  const next = sessionAt(plan, addDays(date, 1));
+  if (next && next.status === "planned" && next.date >= today && isHard(next) && !next.adapted) {
+    const easy = ease(next, "ease");
+    if (easy) changes.push({ date: next.date, kind: "eased", text: `Eased ${next.date} after the strength day: ${easy}.` });
+  }
+  if (ride && ride.status === "planned" && isHard(ride)) moveLater(plan, ride, today, changes, workoutById(ride.workoutId));
+  return { text: `Made ${date} a strength day${name ? ` (took ${name} off the plan)` : ""}.`, changes };
+}
+
+export function undoStrength(plan, date, today) {
+  const entry = plan.strengthDates?.[date];
+  if (!entry || date < today) return { error: "Nothing to undo there." };
+  delete plan.strengthDates[date];
+  let back = null;
+  if (entry.ride && !sessionAt(plan, date) && weekOf(plan, date)) {
+    back = { ...entry.ride, date };
+    place(plan, back);
+  }
+  return { text: `${date} is a riding day again${back ? `: ${workoutById(back.workoutId).name} is back` : ""}.`, changes: [] };
 }
 
 // Alternatives for a session: similar (same type, about the same length), shorter, easier and harder.
