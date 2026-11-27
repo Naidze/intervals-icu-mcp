@@ -18,9 +18,9 @@ export async function geminiModel(env) {
   return env.GEMINI_MODEL || (await env.USERS.get(MODEL_KEY).catch(() => null)) || DEFAULT_MODEL;
 }
 
-// From a models.list response, the best Flash model for generateContent: stable before preview,
-// full before lite, newest version first. Returns a bare id ("gemini-3-flash") or null.
-export function pickFlash(models) {
+// From a models.list response, the Flash models for generateContent, best first: stable before preview,
+// full before lite, newest version first. Bare ids ("gemini-3-flash").
+export function rankFlash(models) {
   const ok = (models || []).filter(
     (m) =>
       (m.supportedGenerationMethods || []).includes("generateContent") &&
@@ -35,8 +35,9 @@ export function pickFlash(models) {
     for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] - rb[i];
     return 0;
   });
-  return ok.length ? ok[0].name.replace(/^models\//, "") : null;
+  return ok.map((m) => m.name.replace(/^models\//, ""));
 }
+export const pickFlash = (models) => rankFlash(models)[0] || null;
 
 async function listModels(env) {
   const out = [];
@@ -60,27 +61,68 @@ async function call(env, model, body, thinking) {
   });
 }
 
+// Busy or out of quota: worth a retry, or another model.
+const BUSY = new Set([429, 500, 503, 504]);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export class GeminiError extends Error {
+  constructor(status, model, text) {
+    super(`Gemini ${status} (${model}): ${text.slice(0, 200)}`);
+    this.status = status;
+    this.busy = BUSY.has(status);
+  }
+}
+
+async function attempt(env, model, body) {
+  let res = await call(env, model, body, true);
+  // A model that doesn't take a thinking budget: ask again without one.
+  if (res.status === 400 && /thinking/i.test(await res.clone().text())) res = await call(env, model, body, false);
+  return res;
+}
+
 async function generate(env, body) {
   let model = await geminiModel(env);
-  let res = await call(env, model, body, true);
+  let res = await attempt(env, model, body);
+  let models = null;
+  const list = async () => (models = models || (await listModels(env).catch(() => [])));
   if (res.status === 404 && !env.GEMINI_MODEL) {
-    const next = pickFlash(await listModels(env).catch(() => []));
+    const next = pickFlash(await list());
     if (next && next !== model) {
       model = next;
-      res = await call(env, model, body, true);
+      res = await attempt(env, model, body);
       if (res.ok) await env.USERS.put(MODEL_KEY, model).catch(() => null);
     }
   }
-  // A model that doesn't take a thinking budget: ask again without one.
-  if (res.status === 400) {
-    const t = await res.clone().text();
-    if (/thinking/i.test(t)) res = await call(env, model, body, false);
+  // Overloaded or over quota: wait a moment and try once more, then up to two other Flash models
+  // (a lite one has its own quota and is rarely busy). The fallback isn't remembered: busy is temporary.
+  if (BUSY.has(res.status)) {
+    await sleep(env.GEMINI_RETRY_MS ?? 1200);
+    res = await attempt(env, model, body);
+  }
+  if (BUSY.has(res.status)) {
+    const tried = new Set([model]);
+    const others = [...rankFlash(await list()), "gemini-flash-lite-latest"].filter((m) => !tried.has(m));
+    const picks = [...new Set([others.find((m) => !/lite/.test(m)), others.find((m) => /lite/.test(m))].filter(Boolean))];
+    for (const m of picks) {
+      const r = await attempt(env, m, body);
+      if (r.ok) {
+        [model, res] = [m, r];
+        break;
+      }
+    }
   }
   const text = await res.text();
-  if (!res.ok) throw new Error(`Gemini ${res.status} (${model}): ${text.slice(0, 200)}`);
+  if (!res.ok) throw new GeminiError(res.status, model, text);
   const data = JSON.parse(text);
   return data?.candidates?.[0]?.content?.parts || [];
 }
+
+// What to tell the rider when Gemini fails.
+export function geminiTrouble(e) {
+  if (e?.status === 429) return "Gemini's free quota is used up for now. Try again in a while";
+  if (e?.busy) return "Gemini's servers are busy right now. Try again in a minute";
+  return `The coach couldn't answer right now (${String(e?.message || e).slice(0, 120)})`;
+}
+
 const textOf = (parts) => parts.map((p) => p.text || "").join("").trim();
 
 // What Gemini knows about the plan: compact, plain text.

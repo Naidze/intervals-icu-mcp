@@ -135,6 +135,11 @@ svg .lb.plan{fill:var(--line)}svg .lb.act{fill:var(--accent)}i.sw.plan{backgroun
 .chat{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}.msg{max-width:85%;padding:10px 14px;border-radius:14px;white-space:pre-wrap}
 .msg.user{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:4px}.msg.model{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}
 .msg small{display:block;margin-top:6px;font-size:12px;opacity:.75}
+.msg.err{border-color:var(--err);color:var(--err)}.msg.typing{display:flex;gap:5px;align-items:center;padding:14px 16px}
+.msg.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:dot 1.2s infinite ease-in-out}.msg.typing i:nth-child(2){animation-delay:.15s}.msg.typing i:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.msg.typing i{animation:none;opacity:.6}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button:disabled{opacity:.55;cursor:default}
 textarea.ask{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;resize:vertical}
 .sugg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.sugg button{padding:6px 12px;font-size:13px;background:var(--soft);color:var(--ink);font-weight:500}
 @media (max-width:620px){nav a{padding:6px 7px;font-size:13px}}
