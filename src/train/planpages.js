@@ -8,6 +8,7 @@ import {
 } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
+import { FEELINGS } from "./adapt.js";
 
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
 export const dayLabel = (day, opts = { weekday: "short", day: "numeric", month: "short" }) =>
@@ -36,6 +37,55 @@ function syncNote(plan, base) {
   return `<form method="post" action="${base}/plan/sync" class="syncrow"><span class="note" style="margin:0">${
     plan.syncedThrough ? `On your Intervals.icu calendar up to ${dayLabel(plan.syncedThrough)}.` : "Not on your Intervals.icu calendar yet."
   }</span><button class="ghost small" type="submit">Sync now</button></form>`;
+}
+
+const statusMark = (s) =>
+  s.status === "done" ? ` <i class="mk ok" title="Done">✓</i>` : s.status === "missed" ? ` <i class="mk miss" title="Missed">✕</i>` : s.adapted ? ` <i class="mk ad" title="Adjusted">↻</i>` : "";
+
+const BAND = {
+  go: ["Ready to train", "Go ahead with today's plan."],
+  ease: ["Take it a bit easier", "Today's key session is eased."],
+  rest: ["Recover today", "Easy spin or rest. Hard work moves later in the week if there's room."],
+};
+
+function readinessCard(plan, today, base) {
+  const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
+  const c = r?.checkin;
+  const feelBtns = Object.entries(FEELINGS)
+    .reverse()
+    .map(([v, l]) => `<button type="submit" name="feel" value="${v}" class="feel${c && String(c.feel) === v ? " on" : ""}">${l}</button>`)
+    .join("");
+  const reasons = r && r.reasons.length ? `<ul class="why">${r.reasons.map((x) => `<li class="${x.delta < 0 ? "neg" : "pos"}">${esc(x.text)}</li>`).join("")}</ul>` : "";
+  return `<div class="card ready">
+${r ? `<div class="rhead"><div class="ring b-${r.band}" style="--v:${r.score}"><b>${r.score}</b></div><div><h2>${BAND[r.band][0]}</h2><p class="note" style="margin:0">${BAND[r.band][1]}${r.form != null ? ` Form ${Math.round(r.form)}.` : ""}</p></div></div>${reasons}` : `<h2 style="margin:0 0 4px">How are you today?</h2>`}
+<form method="post" action="${base}/checkin" class="checkin"><span class="note">${c ? "Your check-in:" : "How do you feel?"}</span><div class="feels">${feelBtns}</div>
+<label class="sick"><input type="checkbox" name="sick" value="1"${c?.sick ? " checked" : ""}> Ill or injured</label></form></div>`;
+}
+
+function adaptedNote(plan, todays) {
+  const s = todays.find((x) => x.adapted && x.original);
+  if (!s) return "";
+  return `<div class="flash">Adjusted from <b>${esc(workoutById(s.original).name)}</b>. ${esc((plan.log || []).find((l) => l.date === s.date)?.text || "")}</div>`;
+}
+
+function rpePrompts(plan, today, base) {
+  const due = allSessions(plan).filter((s) => s.status === "done" && s.rpe == null && s.date >= addDays(today, -3) && s.date < today);
+  if (!due.length) return "";
+  return due
+    .map((s) => {
+      const w = workoutById(s.workoutId);
+      return `<form class="card rpe" method="post" action="${base}/rpe"><input type="hidden" name="date" value="${s.date}"><div><b>How hard was ${esc(w.name)}?</b><span class="note" style="display:block;margin:0">${dayLabel(s.date)} · 1 = very easy, 10 = all-out</span></div><div class="rpes">${Array.from(
+        { length: 10 },
+        (_, i) => `<button type="submit" name="rpe" value="${i + 1}">${i + 1}</button>`
+      ).join("")}</div></form>`;
+    })
+    .join("");
+}
+
+function changeLog(plan) {
+  const log = (plan.log || []).slice(0, 6);
+  if (!log.length) return "";
+  return `<h2>Recent changes</h2><div class="card"><ul class="list">${log.map((l) => `<li><div>${esc(l.text)}</div><span>${dayLabel(l.at)}</span></li>`).join("")}</ul></div>`;
 }
 
 export function noPlanHome(base, athlete, ftp, notice = "") {
@@ -82,7 +132,7 @@ export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
       const s = week.sessions.find((x) => x.date === d);
       const w = s && workoutById(s.workoutId);
       cells.push(
-        `<a class="day${d === today ? " today" : ""}${d < today ? " past" : ""}"${w ? ` href="${base}/workouts/${w.id}"` : ""}><b>${WEEKDAYS[i]} ${Number(d.slice(8))}</b>${
+        `<a class="day${d === today ? " today" : ""}${d < today ? " past" : ""}${s ? " st-" + s.status : ""}"${w ? ` href="${base}/workouts/${w.id}"` : ""}><b>${WEEKDAYS[i]} ${Number(d.slice(8))}${s ? statusMark(s) : ""}</b>${
           w ? `<span>${esc(w.name)}</span><em>${longDur(w.duration)}</em>${powerGraph(w.steps, ftp, { compact: true })}` : `<span class="rest">Rest</span>`
         }</a>`
       );
@@ -97,8 +147,11 @@ export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
       week ? `Week ${week.n} of ${plan.weeks.length}` : today < plan.start ? "Starts soon" : "Plan finished"
     } · ${toGo > 0 ? `${toGo} days to go` : toGo === 0 ? "Today's the day" : "Done"}${athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}</p></div><a class="btn ghost small" href="${base}/plan">Full plan</a></div>
 ${phaseBar(plan, today)}
-<h2>Today, ${dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>${todayCard}
+${readinessCard(plan, today, base)}
+<h2>Today, ${dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>${adaptedNote(plan, todays)}${todayCard}
+${rpePrompts(plan, today, base)}
 ${strip}
+${changeLog(plan)}
 ${syncNote(plan, base)}`,
     { active: "" }
   );
@@ -128,7 +181,7 @@ export function planPage({ base, ftp }, plan, today) {
       const rows = w.sessions
         .map((s) => {
           const wk = workoutById(s.workoutId);
-          return `<li class="${s.date < today ? "past" : ""}${s.date === today ? " today" : ""}"><span class="d">${dayLabel(s.date)}</span><a href="${base}/workouts/${wk.id}">${esc(wk.name)}</a><span class="r">${ROLE[s.role] || ""}</span><span>${longDur(wk.duration)}</span></li>`;
+          return `<li class="${s.date < today ? "past" : ""}${s.date === today ? " today" : ""} st-${s.status}"><span class="d">${dayLabel(s.date)}${statusMark(s)}</span><a href="${base}/workouts/${wk.id}">${esc(wk.name)}</a><span class="r">${ROLE[s.role] || ""}</span><span>${longDur(wk.duration)}</span></li>`;
         })
         .join("");
       return `<details class="wkrow"${w === cur ? " open" : ""}><summary><i class="dot ph-${w.phase}"></i><b>Week ${w.n}</b><span>${dayLabel(w.start, { day: "numeric", month: "short" })} · ${PHASES[w.phase].name}${w.recovery ? " · recovery" : ""}</span><em>${longDur(weekTime(w))} · ${weekLoad(w)}</em></summary><ul class="sess">${rows || `<li><span class="note">No rides this week.</span></li>`}</ul></details>`;
@@ -210,7 +263,7 @@ export async function syncNow({ env, base, owner }, today) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return redirect(base + "/");
   try {
-    await syncPlan(owner.apiKey, plan, today);
+    await syncPlan(owner.apiKey, plan, today, { all: true });
   } catch {
     return redirect(base + "/?syncerr=1");
   }

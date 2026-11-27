@@ -37,7 +37,7 @@ export function powerGraph(steps, ftp, { compact = false } = {}) {
   const total = segs.reduce((a, s) => a + s.d, 0) || 1;
   const maxP = Math.max(100, ...segs.map((s) => (s.p != null ? s.p : Math.max(s.from, s.to))));
   const yMax = compact ? Math.max(115, maxP) : Math.ceil((maxP + 12) / 10) * 10;
-  const W = compact ? 300 : 640, H = compact ? 64 : 260;
+  const W = compact ? 300 : 640, H = compact ? 64 : 230;
   const L = compact ? 0 : 48, Rm = compact ? 0 : 10, T = compact ? 2 : 28, B = compact ? 0 : 40;
   const pw = W - L - Rm, ph = H - T - B;
   const x = (t) => L + (t / total) * pw;

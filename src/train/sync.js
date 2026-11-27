@@ -36,9 +36,13 @@ export function eventFor(s) {
 }
 
 // Push planned sessions in [today, today + SYNC_DAYS) to Intervals.icu. Mutates the plan (eventId, synced); returns how many were sent.
-export async function syncPlan(apiKey, plan, today) {
+// Only new or changed sessions are sent, so edits you make in Intervals.icu stay, unless `all` is set (Sync now).
+export async function syncPlan(apiKey, plan, today, { all = false } = {}) {
   const end = addDays(today, SYNC_DAYS - 1);
-  const due = allSessions(plan).filter((s) => s.status === "planned" && s.date >= today && s.date <= end && workoutById(s.workoutId));
+  const due = allSessions(plan).filter(
+    (s) => s.status === "planned" && s.date >= today && s.date <= end && workoutById(s.workoutId) && (all || s.synced !== s.workoutId)
+  );
+  plan.syncedThrough = end;
   if (!due.length) return 0;
   const out = await intervals(apiKey, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify(due.map(eventFor)) });
   const list = Array.isArray(out) ? out : [];
@@ -47,7 +51,6 @@ export async function syncPlan(apiKey, plan, today) {
     if (ev && ev.id != null) s.eventId = ev.id;
     s.synced = s.workoutId;
   });
-  plan.syncedThrough = end;
   return due.length;
 }
 

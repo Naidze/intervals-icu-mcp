@@ -102,6 +102,19 @@ label.opt input{width:auto;margin-top:4px}label.opt b{display:block;font-weight:
 label.opt:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--card))}
 .evf{margin-top:14px}.days{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
 label.dayopt{margin:0;font-weight:600;font-size:13px;color:var(--muted)}label.dayopt span{display:block;margin-bottom:4px}
+.ready{margin-top:18px}.rhead{display:flex;gap:16px;align-items:center}.rhead h2{margin:0 0 2px}
+.ring{--c:var(--accent);flex:none;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c) calc(var(--v)*1%),var(--soft) 0)}
+.ring b{width:50px;height:50px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:19px}
+.ring.b-ease{--c:var(--z4)}.ring.b-rest{--c:var(--z6)}
+ul.why{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-wrap:wrap;gap:6px}ul.why li{font-size:13px;padding:3px 10px;border-radius:999px;background:var(--soft)}
+ul.why li.neg::before{content:"↓ ";color:var(--z6)}ul.why li.pos::before{content:"↑ ";color:var(--accent)}
+form.checkin{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.feels{display:flex;flex-wrap:wrap;gap:6px}button.feel{padding:6px 12px;font-size:14px;background:var(--soft);color:var(--ink);font-weight:600}button.feel.on{background:var(--accent);color:var(--accent-ink)}
+label.sick{display:flex;gap:6px;align-items:center;font-weight:500;font-size:14px;margin:0;color:var(--muted)}label.sick input{width:auto}
+form.rpe{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:12px}
+.rpes{display:flex;flex-wrap:wrap;gap:4px}.rpes button{width:34px;padding:6px 0;background:var(--soft);color:var(--ink);font-size:14px}
+i.mk{font-style:normal;font-weight:700}i.mk.ok{color:var(--accent)}i.mk.miss{color:var(--err)}i.mk.ad{color:var(--z5)}
+.week .day.st-done{opacity:1}.week .day.st-missed span{text-decoration:line-through}
 button.danger{background:transparent;color:var(--err);border:1px solid var(--line)}
 `;
 
