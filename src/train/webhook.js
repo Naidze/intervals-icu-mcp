@@ -2,8 +2,9 @@
 // question appears on Today, and the plan adapts) instead of at the next morning run.
 //
 // Setup (once): create an app at intervals.icu/oauth/apply, then under Settings → Manage App set the webhook
-// URL to <base>/webhook and turn on activity events. Add its client id, client secret and webhook secret to
-// the Worker as INTERVALS_CLIENT_ID, INTERVALS_CLIENT_SECRET and INTERVALS_WEBHOOK_SECRET, then press
+// URL to <base>/webhook and turn on activity events (ACTIVITY_UPLOADED, ACTIVITY_ANALYZED). For the webhook
+// authorization header, make up a long random string and enter it as "Bearer <string>". Add the client id,
+// client secret and that string to the Worker as INTERVALS_CLIENT_ID, INTERVALS_CLIENT_SECRET and INTERVALS_WEBHOOK_SECRET, then press
 // "Connect" in /train/settings so your account authorises the app (webhooks are only sent for athletes who did).
 
 import { timingSafeEqual } from "../util.js";
@@ -29,7 +30,11 @@ export async function handleWebhook(request, env, today) {
   } catch {
     return new Response("Bad request", { status: 400 });
   }
-  if (!timingSafeEqual(String(body?.secret || ""), env.INTERVALS_WEBHOOK_SECRET)) return new Response("Forbidden", { status: 403 });
+  // Either the "secret" Intervals.icu puts in the body, or the webhook authorization header set on Manage App
+  // ("Bearer <secret>" or just the secret).
+  const auth = String(request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  const ok = (v) => !!v && timingSafeEqual(String(v), env.INTERVALS_WEBHOOK_SECRET);
+  if (!ok(body?.secret) && !ok(auth)) return new Response("Forbidden", { status: 403 });
   const owner = await getOwner(env);
   const link = await webhookLink(env);
   const mine = (body.events || []).filter(

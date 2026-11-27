@@ -282,8 +282,8 @@ async function hookCard(env, base, url) {
   if (!webhookReady(env)) {
     return `<div class="card"><p class="note" style="margin-top:0">Rides are picked up at the morning runs, when you open Today or check in. To pick them up within a minute or two of uploading:</p>
 <ol class="note"><li>Create an app at <a href="https://intervals.icu/oauth/apply" rel="noopener">intervals.icu/oauth/apply</a> and wait for it to be approved.</li>
-<li>In Intervals.icu Settings, find the app and press Manage App. Add the redirect URL <code>${esc(url.origin + base)}/settings/connected</code> and the webhook URL <code>${esc(url.origin + base)}/webhook</code> with activity events.</li>
-<li>In Cloudflare, add the secrets <code>INTERVALS_CLIENT_ID</code>, <code>INTERVALS_CLIENT_SECRET</code> and <code>INTERVALS_WEBHOOK_SECRET</code> from that page.</li>
+<li>In Intervals.icu Settings, find the app and press Manage App. Add the redirect URL <code>${esc(url.origin + base)}/settings/connected</code> and the webhook URL <code>${esc(url.origin + base)}/webhook</code> ticking ACTIVITY_UPLOADED and ACTIVITY_ANALYZED. For the webhook authorization header, make up a long random string and enter <code>Bearer &lt;string&gt;</code>.</li>
+<li>In Cloudflare, add the secrets <code>INTERVALS_CLIENT_ID</code> and <code>INTERVALS_CLIENT_SECRET</code> from that page, and <code>INTERVALS_WEBHOOK_SECRET</code> set to the same random string.</li>
 <li>Come back here and press Connect.</li></ol></div>`;
   }
   const link = await webhookLink(env);

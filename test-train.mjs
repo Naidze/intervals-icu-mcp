@@ -618,10 +618,14 @@ assert(/<b>0\.8 h<\/b><span>Run<\/span>/.test(html), "progress shows hours run")
   r = await hook({ secret: "x", events: [] });
   assert(r.status === 404, "webhook is off until its secret is set");
   html = await (await req("/train/settings")).text();
-  assert(html.includes("Instant updates") && html.includes("intervals.icu/oauth/apply") && html.includes("/train/webhook") && html.includes("INTERVALS_WEBHOOK_SECRET"), "settings explain how to set up instant updates");
+  assert(html.includes("Instant updates") && html.includes("intervals.icu/oauth/apply") && html.includes("/train/webhook") && html.includes("INTERVALS_WEBHOOK_SECRET") && html.includes("Bearer &lt;string&gt;"), "settings explain how to set up instant updates");
   Object.assign(env, { INTERVALS_WEBHOOK_SECRET: "hooksecret", INTERVALS_CLIENT_ID: "cid", INTERVALS_CLIENT_SECRET: "csecret" });
   r = await hook({ secret: "wrong", events: [{ type: "ACTIVITY_UPLOADED", athlete_id: "i77" }] });
   assert(r.status === 403, "a wrong secret is refused");
+  r = await worker.fetch(new Request(O + "/train/webhook", { method: "POST", headers: { authorization: "Bearer hooksecret" }, body: JSON.stringify({ events: [] }) }), env);
+  assert(r.status === 200, "the secret also works in the Authorization header");
+  r = await worker.fetch(new Request(O + "/train/webhook", { method: "POST", headers: { authorization: "Bearer nope" }, body: JSON.stringify({ events: [] }) }), env);
+  assert(r.status === 403, "a wrong Authorization header is refused");
   r = await worker.fetch(new Request(O + "/train/webhook", { method: "POST", body: "not json" }), env);
   assert(r.status === 400, "a body that isn't JSON is refused");
   html = await (await req("/train/settings")).text();
