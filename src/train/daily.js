@@ -40,7 +40,10 @@ export async function runDaily(env, owner, today, { force = false } = {}) {
   const days = (Array.isArray(wellness) ? wellness : []).filter((d) => d && d.id <= today).sort((a, b) => String(a.id).localeCompare(String(b.id)));
   // Today's record may not exist yet early in the morning: then readiness rests on the check-in and form only.
   if (!days.length || days[days.length - 1].id !== today) days.push({ id: today, ...(days.length ? { ctl: days[days.length - 1].ctl, atl: days[days.length - 1].atl } : {}) });
-  const ready = readiness(days, garmin, checkin);
+  // Strength sessions show up as WeightTraining activities (logged by the watch or the strength coach's app).
+  const lifted = (d) => (Array.isArray(acts) ? acts : []).some((a) => a.type === "WeightTraining" && String(a.start_date_local || "").startsWith(d));
+  const strength = lifted(addDays(today, -1)) ? "yesterday" : lifted(today) ? "today" : null;
+  const ready = readiness(days, garmin, checkin, { strength });
   plan.readiness = { date: today, score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, garmin: !!garmin, checkin: checkin || null };
   const changes = [...(Array.isArray(acts) ? markCompletion(plan, acts, today) : []), ...adaptToday(plan, today, ready)];
   logChanges(plan, changes, today);

@@ -1,9 +1,9 @@
 // Tests for /train (owner-only training coach): mock KV + Intervals.icu, drive the worker end to end.
 import worker from "./src/index.js";
-import { WORKOUTS, CATEGORIES, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
+import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
 import { adaptToday, applyRpe, markCompletion, readiness } from "./src/train/adapt.js";
-import { allSessions, generatePlan, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
+import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
 
 const store = new Map();
 const USERS = {
@@ -40,7 +40,11 @@ const req = (path, init = {}) => worker.fetch(new Request(O + path, { ...init, h
 const post = (path, fields, headers = {}) => req(path, { method: "POST", body: new URLSearchParams(fields), headers: { origin: O, ...headers } });
 
 // --- library maths ---
-assert(WORKOUTS.length >= 40, `library has ${WORKOUTS.length} workouts`);
+assert(WORKOUTS.length >= 180, `library has ${WORKOUTS.length} workouts`);
+assert(CATEGORIES.filter((c) => c.id !== "test" && c.id !== "recovery").every((c) => WORKOUTS.filter((w) => w.cat === c.id).length >= 10), "at least 10 of each training type");
+assert(WORKOUTS.every((w) => flatten(w.steps).every((s) => s.d > 0)), "every step has a positive length");
+assert(WORKOUTS.every((w) => !/\d+x\n\S.* \d+x/.test(toIntervalsText(w.steps)) && toIntervalsText(w.steps).split("\n").every((l) => !l || /^- (\d+h|\d+m(\d+s)?|\d+s) (ramp \d+-\d+%|\d+%)$/.test(l) || / \d+x$/.test(l))), "every workout converts to valid Intervals.icu text");
+for (const c of ["tempo", "sweetspot", "threshold", "vo2max", "anaerobic"]) assert(WORKOUTS.some((w) => w.cat === c && w.duration <= 50 * 60), `a ${c} workout fits in 50 min`);
 assert(new Set(WORKOUTS.map((w) => w.id)).size === WORKOUTS.length, "workout ids are unique");
 assert(CATEGORIES.every((c) => WORKOUTS.some((w) => w.cat === c.id)), "every category has workouts");
 assert(WORKOUTS.every((w) => w.level >= 1 && w.level <= 10 && w.tss > 0 && w.duration > 0), "every workout has level, load and duration");
@@ -65,7 +69,7 @@ assert(stepRows(workoutById("vo2-30-30").steps, 230).includes("3 sets of 8 × On
 
 // --- plan generator ---
 const TODAY = "2026-11-27"; // a Friday
-const form = (o) => new URLSearchParams(o);
+const form = (o) => new URLSearchParams(Object.entries(o).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x]) : [[k, v]])));
 assert(mondayOf(TODAY) === "2026-11-23" && mondayOf("2026-11-23") === "2026-11-23", "weeks start on Monday");
 assert(JSON.stringify(phaseLayout(12, false)) === JSON.stringify([...Array(6).fill("base"), ...Array(4).fill("build"), ...Array(2).fill("peak")]), "12-week layout: base, build, peak");
 assert(phaseLayout(8, true).at(-1) === "taper" && phaseLayout(16, true).slice(-2).every((p) => p === "taper"), "event plans end with a taper");
@@ -137,6 +141,26 @@ const before = workoutById(nextQ.workoutId);
 ch = applyRpe(ap, past[0].date, 10, ap.weeks[2].start);
 assert(ch.length && workoutById(nextQ.workoutId).level < before.level, "a ride that felt much harder than expected eases the next key sessions");
 
+
+// --- strength days ---
+const sp = generatePlan(parseGoalForm(form({ type: "event", date: "2027-03-14", focus: "climb", level: "intermediate", day1: "60", day2: "75", day3: "75", day4: "60", day5: "60", day6: "180", day7: "120", strength: ["1", "4"] }), "2026-11-30"), "2026-11-30");
+const dow = (d) => ((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
+const spS = allSessions(sp);
+assert(JSON.stringify(sp.strength) === "[1,4]", "strength days saved on the plan");
+assert(spS.filter((x) => isHardId(x.workoutId)).every((x) => ![1, 2, 4, 5].includes(dow(x.date)) || x.role === "openers"), "no key ride on a strength day or the day after");
+assert(spS.filter((x) => [1, 4].includes(dow(x.date))).every((x) => !isHardId(x.workoutId) && workoutById(x.workoutId).duration <= 3600), "rides on strength days are easy and at most an hour");
+assert(readiness([...base28, { id: "t", ctl: 60, atl: 62 }], null, null, { strength: "yesterday" }).reasons.some((r) => r.text.includes("strength session yesterday")), "yesterday's strength session counts in readiness");
+const sq = sp.weeks[2].sessions.find((x) => x.role === "quality");
+adaptToday(sp, sq.date, { band: "rest", reasons: [{ delta: -30, text: "x" }], score: 30 });
+const mv = sp.weeks[2].sessions.find((x) => x.adapted === "moved");
+assert(!mv || ![1, 2, 4, 5].includes(dow(mv.date)), "a key session is never moved onto or after a strength day");
+const rp = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "60", day4: "60", day6: "120", day7: "90" }), "2026-11-30"), "2026-11-30");
+const firstDone = allSessions(rp)[0];
+firstDone.status = "done";
+replanFuture(rp, { days: { 3: 75, 5: 60, 6: 150, 7: 90 }, strength: [2] }, "2026-12-07");
+const rpS = allSessions(rp);
+assert(rpS[0] === firstDone && rpS.filter((x) => x.date >= "2026-12-07").every((x) => [3, 5, 6, 7].includes(dow(x.date))) && rp.weeks.length === 12, "changing your week rebuilds from today, keeps the past and the plan length");
+
 // --- access: owner only ---
 let r = await req("/train");
 let html = await r.text();
@@ -165,6 +189,8 @@ html = await (await req("/train/workouts")).text();
 assert((html.match(/class="wk"/g) || []).length === WORKOUTS.length, "library lists every workout");
 html = await (await req("/train/workouts?c=vo2max")).text();
 assert((html.match(/class="wk"/g) || []).length === WORKOUTS.filter((w) => w.cat === "vo2max").length && html.includes('class="on">VO2max'), "category filter");
+html = await (await req("/train/workouts?c=threshold&d=short")).text();
+assert((html.match(/class="wk"/g) || []).length === WORKOUTS.filter((w) => w.cat === "threshold" && w.duration < 50 * 60).length && html.includes('class="on">Under 50 min'), "length filter combines with type");
 html = await (await req("/train/workouts/ss-2x20")).text();
 assert(html.includes("<svg") && html.includes("207 W") && html.includes('name="date"') && html.includes('value="20'), "workout page: graph in watts and a date to send");
 r = await req("/train/workouts/nope");
@@ -197,6 +223,7 @@ r = await req("/train/plan");
 assert(r.status === 303 && r.headers.get("location") === "/train/plan/new", "no plan yet: /plan goes to the goal form");
 html = await (await req("/train/plan/new")).text();
 assert(html.includes('name="type" value="event" checked') && html.includes('name="day6"') && html.includes('<option value="120" selected>'), "goal form with sensible default days");
+assert(html.includes('name="strength" value="1" checked') && html.includes('name="strength" value="4" checked'), "strength days default to Monday and Thursday");
 r = await post("/train/plan", { type: "event", date: "2026-12-02", name: "Too soon", day2: "60", day4: "60" });
 assert(r.status === 400 && (await r.text()).includes("weeks away"), "form errors are shown");
 const nBulk = calls.filter((c) => c.url.includes("/events/bulk")).length;
@@ -230,6 +257,20 @@ assert(r.headers.get("location") === "/train/?synced=1", "sync now");
 r = await post("/train/plan/end", {});
 assert(r.status === 303 && store.get("train:plan") == null && calls.filter((c) => c.init.method === "DELETE").length > dels, "end plan deletes it and its upcoming workouts");
 
+
+
+// --- change your week ---
+r = await post("/train/plan", { type: "fitness", level: "intermediate", day2: "60", day4: "60", day6: "120", day7: "90", strength: "1" });
+html = await (await req("/train/plan/week")).text();
+assert(html.includes('name="strength" value="1" checked') && html.includes('name="day6"'), "week form shows current days and strength days");
+r = await req("/train/plan/week", { method: "POST", body: form({ day3: "75", day5: "60", day6: "150", strength: ["2", "4"] }), headers: { origin: O } });
+let wp = JSON.parse(store.get("train:plan"));
+assert(r.headers.get("location").startsWith("/train/plan?") && JSON.stringify(wp.strength) === "[2,4]" && wp.days[3] === 75 && !wp.days[2], "change your week saves days and strength days");
+html = await (await req("/train/plan?week=1")).text();
+assert(html.includes("Plan updated for your new week") && html.includes("Strength training (your coach)"), "plan page confirms and lists strength days");
+r = await post("/train/plan/week", { day3: "60" });
+assert(r.status === 400, "week form needs 2 riding days");
+await post("/train/plan/end", {});
 
 // --- daily adaptation through the pages ---
 r = await post("/train/plan", { type: "fitness", level: "intermediate", day1: "60", day2: "75", day3: "60", day4: "75", day5: "60", day6: "150", day7: "90" });

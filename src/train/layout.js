@@ -34,6 +34,7 @@ a.wk:hover{border-color:var(--accent)}
 .wk h3{font-size:15px;margin:0 0 2px}.wk .meta{font-size:13px;color:var(--muted);margin-bottom:10px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
 .chips a{text-decoration:none;font-size:13px;font-weight:550;padding:5px 12px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--card)}
+.chips.small{margin-top:-8px}.chips.small a{font-size:12px;padding:3px 10px}
 .chips a.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .stats{display:flex;flex-wrap:wrap;gap:8px 24px;margin:14px 0 4px}
 .stats div{display:flex;flex-direction:column}.stats b{font-size:18px}.stats span{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
@@ -115,6 +116,9 @@ form.rpe{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content
 .rpes{display:flex;flex-wrap:wrap;gap:4px}.rpes button{width:34px;padding:6px 0;background:var(--soft);color:var(--ink);font-size:14px}
 i.mk{font-style:normal;font-weight:700}i.mk.ok{color:var(--accent)}i.mk.miss{color:var(--err)}i.mk.ad{color:var(--z5)}
 .week .day.st-done{opacity:1}.week .day.st-missed span{text-decoration:line-through}
+.chks{display:flex;flex-wrap:wrap;gap:6px}label.chk{margin:0;font-weight:600;font-size:14px;display:flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}label.chk input{width:auto}
+label.chk:has(input:checked){border-color:var(--z5);background:color-mix(in srgb,var(--z5) 10%,var(--card))}
+small.gym{font-size:11px;font-weight:700;color:var(--z5)}ul.sess li.strength span{color:var(--z5)}
 button.danger{background:transparent;color:var(--err);border:1px solid var(--line)}
 `;
 

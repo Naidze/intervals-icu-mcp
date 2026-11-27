@@ -6,7 +6,7 @@ import { checkToken, endSession, isSignedIn, sameOrigin, startSession } from "./
 import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
 import { trainPage } from "./layout.js";
 import { athleteInfo, getOwner, ownerChoices, setOwner } from "./owner.js";
-import { createPlan, dayLabel, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, syncNow } from "./planpages.js";
+import { changeWeek, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, syncNow } from "./planpages.js";
 import { getCheckin, putCheckin, recordRpe, runDaily } from "./daily.js";
 import { loadPlan } from "./sync.js";
 import { CATEGORIES, WORKOUTS, toIntervalsText, workoutById } from "./workouts.js";
@@ -56,7 +56,12 @@ export async function handleTrain(request, env, base, path) {
     const plan = await loadPlan(env);
     return plan ? planPage(ctx, plan, today) : redirect(base + "/plan/new");
   }
-  if (path === "/plan/new" && method === "GET") return newPlanPage(base, today);
+  if (path === "/plan/new" && method === "GET") return newPlanPage(base, today, "", null, await loadPlan(env));
+  if (path === "/plan/week" && method === "GET") {
+    const plan = await loadPlan(env);
+    return plan ? weekPage(base, plan) : redirect(base + "/plan/new");
+  }
+  if (path === "/plan/week" && method === "POST") return changeWeek(ctx, await request.formData(), today);
   if (path === "/plan" && method === "POST") return createPlan(ctx, await request.formData(), today);
   if (path === "/checkin" && method === "POST") {
     const form = await request.formData();
@@ -105,12 +110,32 @@ ${err ? `<p class="err">${esc(err)}</p>` : ""}<div style="margin-top:14px"><butt
 const needOwner = (base) =>
   `<div class="flash">Pick which Intervals.icu account to train with in <a href="${base}/settings">Settings</a>.</div>`;
 
+const LENGTHS = [
+  ["short", "Under 50 min", 0, 50],
+  ["medium", "50-75 min", 50, 76],
+  ["long", "75-120 min", 76, 121],
+  ["xl", "Over 2 h", 121, 1e9],
+];
+
 function libraryPage({ base, url, owner, ftp }) {
   const c = url.searchParams.get("c") || "";
   const cat = CATEGORIES.find((x) => x.id === c);
-  const list = WORKOUTS.filter((w) => !cat || w.cat === cat.id);
-  const chips = [`<a href="${base}/workouts"${cat ? "" : ' class="on"'}>All</a>`]
-    .concat(CATEGORIES.map((x) => `<a href="${base}/workouts?c=${x.id}"${cat === x ? ' class="on"' : ""}>${x.name}</a>`))
+  const len = LENGTHS.find((x) => x[0] === url.searchParams.get("d"));
+  const list = WORKOUTS.filter((w) => (!cat || w.cat === cat.id) && (!len || (w.duration / 60 >= len[2] && w.duration / 60 < len[3]))).sort(
+    (a, b) => (cat ? a.level - b.level || a.duration - b.duration : 0)
+  );
+  const q = (cc, dd) => {
+    const p = new URLSearchParams();
+    if (cc) p.set("c", cc);
+    if (dd) p.set("d", dd);
+    const t = p.toString();
+    return `${base}/workouts${t ? "?" + t : ""}`;
+  };
+  const chips = [`<a href="${q("", len?.[0])}"${cat ? "" : ' class="on"'}>All</a>`]
+    .concat(CATEGORIES.map((x) => `<a href="${q(x.id, len?.[0])}"${cat === x ? ' class="on"' : ""}>${x.name}</a>`))
+    .join("");
+  const lens = [`<a href="${q(cat?.id, "")}"${len ? "" : ' class="on"'}>Any length</a>`]
+    .concat(LENGTHS.map((x) => `<a href="${q(cat?.id, x[0])}"${len === x ? ' class="on"' : ""}>${x[1]}</a>`))
     .join("");
   const cards = list
     .map(
@@ -122,7 +147,7 @@ function libraryPage({ base, url, owner, ftp }) {
     base,
     "Workouts",
     `${owner ? "" : needOwner(base)}<h1>Workouts</h1><p class="sub">${cat ? esc(cat.blurb) : `${WORKOUTS.length} structured workouts, from easy spins to sprints. Power is in % of your FTP.`}</p>
-<div class="chips">${chips}</div><div class="grid">${cards}</div>`,
+<div class="chips">${chips}</div><div class="chips small">${lens}</div><p class="note">${list.length} workout${list.length === 1 ? "" : "s"}</p><div class="grid">${cards || `<p class="note">Nothing matches. Try another length.</p>`}</div>`,
     { active: "/workouts" }
   );
 }

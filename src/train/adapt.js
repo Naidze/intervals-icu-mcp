@@ -27,7 +27,7 @@ export const FEELINGS = {
 // - garmin: { bodyBattery, sleepScore } for today, if available
 // - checkin: { feel: 1-5, sick: bool } from the rider, if given
 // Starts at 75 and moves with each signal; every signal that counts adds a reason.
-export function readiness(wellness, garmin = null, checkin = null) {
+export function readiness(wellness, garmin = null, checkin = null, { strength = null } = {}) {
   const days = Array.isArray(wellness) ? wellness : [];
   const today = days[days.length - 1] || {};
   const prior = days.slice(-29, -1);
@@ -77,6 +77,10 @@ export function readiness(wellness, garmin = null, checkin = null) {
     else if (form < -20) add(-8, `form ${Math.round(form)}`);
     else if (form > 5) add(3, `form +${Math.round(form)}: fresh`);
   }
+
+  // Strength session (from the activities): yesterday's still in the legs.
+  if (strength === "yesterday") add(-8, "strength session yesterday");
+  else if (strength === "today") add(-5, "strength session today");
 
   if (checkin) {
     const f = Number(checkin.feel);
@@ -184,7 +188,8 @@ function moveLater(plan, s, today, changes, w) {
       x.role !== "long" &&
       (plan.days[String(((new Date(x.date + "T12:00:00Z").getUTCDay() + 6) % 7) + 1)] || 0) * 60 >= w.duration &&
       !hardOn(addDays(x.date, -1)) &&
-      !hardOn(addDays(x.date, 1))
+      !hardOn(addDays(x.date, 1)) &&
+      !strengthNear(plan, x.date)
   );
   if (!target) return;
   const was = workoutById(target.workoutId);
@@ -223,3 +228,7 @@ export function logChanges(plan, changes, at) {
   if (!changes.length) return;
   plan.log = [...changes.map((c) => ({ ...c, at })), ...(plan.log || [])].slice(0, 30);
 }
+
+// A strength day, or the day after one (strength days are ISO weekdays in plan.strength).
+const isoDow = (day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
+export const strengthNear = (plan, day) => (plan.strength || []).some((d) => d === isoDow(day) || d === isoDow(addDays(day, -1)));
