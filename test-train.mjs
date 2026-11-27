@@ -25,6 +25,8 @@ const G = { calls: [] };
 globalThis.fetch = async (url, init = {}) => {
   if (String(url).startsWith("https://generativelanguage.googleapis.com/")) {
     if (String(url).includes("/models?")) { G.lists = (G.lists || 0) + 1; return Response.json({ models: G.models || [] }); }
+    const gm = (String(url).match(/models\/([^:]+):/) || [])[1];
+    if (G.busy && G.busy.includes(gm)) { G.busyHits = (G.busyHits || 0) + 1; return new Response('{"error":{"code":503,"message":"This model is currently experiencing high demand."}}', { status: G.busyCode || 503 }); }
     if (G.gone && String(url).includes(G.gone + ":")) { G.calls.push({ url: String(url), gone: true }); return new Response('{"error":{"code":404,"message":"This model is no longer available"}}', { status: 404 }); }
     const body = JSON.parse(init.body);
     if (G.noThinking && body.generationConfig.thinkingConfig) return new Response('{"error":{"code":400,"message":"thinking_budget is not supported by this model"}}', { status: 400 });
@@ -384,6 +386,7 @@ await post("/train/plan/end", {});
 html = await (await req("/train/coach")).text();
 assert(html.includes("GEMINI_API_KEY") && !html.includes('name="q"'), "coach page explains the key when it's missing");
 env.GEMINI_API_KEY = "gem-key";
+env.GEMINI_RETRY_MS = 0;
 r = await post("/train/plan", { type: "fitness", level: "intermediate", day1: "60", day2: "60", day3: "60", day4: "60", day5: "60", day6: "120", day7: "90" });
 let gp = JSON.parse(store.get("train:plan"));
 const gToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date());
@@ -409,12 +412,13 @@ assert(G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse.response.er
 G.fail = true;
 r = await post("/train/coach", { q: "hello" });
 chatLog = JSON.parse(store.get("train:chat"));
-assert(chatLog.at(-1).text.includes("couldn't answer") && chatLog.at(-1).text.includes("unchanged"), "Gemini errors are shown, plan untouched");
+assert(chatLog.at(-1).text.includes("quota") && chatLog.at(-1).text.includes("unchanged"), "Gemini errors are shown, plan untouched");
 G.fail = false;
 // a retired model: look up Google's model list, switch to the newest Flash, remember it
 const fm = (name, gen = true) => ({ name: "models/" + name, supportedGenerationMethods: gen ? ["generateContent", "countTokens"] : ["embedContent"] });
 G.models = [fm("gemini-2.0-flash"), fm("gemini-3-flash"), fm("gemini-3-flash-lite"), fm("gemini-3.5-flash-preview"), fm("gemini-3-pro"), fm("gemini-3-flash-image"), fm("gemini-flash-latest"), fm("text-embedding-004", false)];
 G.gone = "gemini-flash-latest";
+G.lists = 0;
 r = await post("/train/coach", { q: "hello again" });
 chatLog = JSON.parse(store.get("train:chat"));
 assert(chatLog.at(-1).text === "Your week looks good." && G.lists === 1 && G.calls.at(-1).url.includes("/models/gemini-3-flash:generateContent") && store.get("train:gemini-model") === "gemini-3-flash", "a retired model is replaced by the newest Flash from Google's list, and remembered");
@@ -423,6 +427,21 @@ assert(G.lists === 1 && G.calls.at(-1).url.includes("/gemini-3-flash:"), "the re
 env.GEMINI_MODEL = "gemini-9-flash";
 await post("/train/coach", { q: "pinned" });
 assert(G.calls.at(-1).url.includes("/gemini-9-flash:"), "GEMINI_MODEL wins when set");
+// busy: one retry on the same model, then another Flash model (not remembered)
+delete env.GEMINI_MODEL;
+G.busy = ["gemini-3-flash"]; G.busyHits = 0;
+await post("/train/coach", { q: "busy" });
+chatLog = JSON.parse(store.get("train:chat"));
+assert(chatLog.at(-1).text === "Your week looks good." && G.busyHits === 2 && G.calls.at(-1).url.includes("/gemini-2.0-flash:") && store.get("train:gemini-model") === "gemini-3-flash", "overloaded model: retried, then the next Flash model answers; the usual model is kept");
+G.busy = ["gemini-3-flash", "gemini-3-flash-lite", "gemini-3.5-flash-preview", "gemini-flash-latest", "gemini-2.0-flash", "gemini-flash-lite-latest"];
+await post("/train/coach", { q: "all busy" });
+chatLog = JSON.parse(store.get("train:chat"));
+assert(chatLog.at(-1).text === "Gemini's servers are busy right now. Try again in a minute. Your plan is unchanged.", "everything busy: a plain message");
+G.busyCode = 429;
+await post("/train/coach", { q: "quota" });
+assert(JSON.parse(store.get("train:chat")).at(-1).text.startsWith("Gemini's free quota is used up"), "out of quota: says so");
+delete G.busy; delete G.busyCode;
+env.GEMINI_MODEL = "gemini-9-flash";
 G.noThinking = true;
 await post("/train/coach", { q: "no thinking budget" });
 assert(JSON.parse(store.get("train:chat")).at(-1).text === "Your week looks good." && !G.calls.at(-1).body.generationConfig.thinkingConfig, "a model without a thinking budget is asked again without one");

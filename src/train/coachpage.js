@@ -2,7 +2,7 @@
 
 import { escapeHtml as esc } from "../util.js";
 import { logChanges } from "./adapt.js";
-import { chat, hasGemini } from "./gemini.js";
+import { chat, geminiTrouble, hasGemini } from "./gemini.js";
 import { trainPage } from "./layout.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 
@@ -55,7 +55,7 @@ export async function coachPost({ env, base, owner, athlete }, form, today) {
   try {
     out = await chat(env, plan, today, athlete, msgs.slice(-12).map(({ role, text }) => ({ role, text })));
   } catch (e) {
-    out = { reply: `The coach couldn't answer right now (${String(e.message).slice(0, 120)}). Your plan is unchanged.`, changes: [] };
+    out = { reply: `${geminiTrouble(e)}. Your plan is unchanged.`, changes: [] };
   }
   msgs.push({ role: "model", text: out.reply, changes: out.changes, at: new Date().toISOString() });
   if (out.changes.length) {
