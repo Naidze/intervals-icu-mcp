@@ -39,6 +39,11 @@ globalThis.fetch = async (url, init = {}) => {
     if (/move/i.test(last.text)) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "move_ride", args: G.move } }] } }] });
     return Response.json({ candidates: [{ content: { parts: [{ text: "Your week looks good." }] } }] });
   }
+  if (String(url) === "https://intervals.icu/api/oauth/token") {
+    const f = new URLSearchParams(init.body);
+    calls.push({ url: String(url), init, form: Object.fromEntries(f) });
+    return f.get("code") === "good" ? Response.json({ access_token: "tok", athlete: { id: "i77", name: "N" } }) : new Response("{}", { status: 400 });
+  }
   const key = atob(init.headers.Authorization.slice(6)).split(":")[1];
   calls.push({ url: String(url), key, init });
   if (url.endsWith("/athlete/0")) return Response.json({ id: "i1", name: key === "memberkey" ? "Naidze Member" : "Naidze Owner", timezone: "Europe/Vilnius" });
@@ -155,6 +160,11 @@ const past = ap.weeks[1].sessions.filter((s) => s.date < ap.weeks[2].start);
 const acts = [{ type: "Ride", start_date_local: past[0].date + "T17:00:00", icu_training_load: 80, moving_time: 4000, icu_rpe: 7 }];
 ch = markCompletion(ap, acts, ap.weeks[2].start);
 assert(past[0].status === "done" && past[0].actual.load === 80 && past.slice(1).every((s) => s.status === "missed") && ch.filter((c) => c.kind === "missed" && past.some((s) => s.date === c.date)).length === past.length - 1, "rides mark sessions done, the rest missed");
+{
+  const tdS = ap.weeks[2].sessions[0];
+  markCompletion(ap, [], tdS.date);
+  assert(tdS.status === "planned", "today's ride isn't marked missed before the day is over");
+}
 const nextQ = ap.weeks[2].sessions.find((s) => isHardId(s.workoutId) && !s.adapted);
 const before = workoutById(nextQ.workoutId);
 ch = applyRpe(ap, past[0].date, 10, ap.weeks[2].start);
@@ -602,6 +612,54 @@ html = await (await req("/train/")).text();
 if (mondayOf(yday) === mondayOf(tday)) assert(html.includes("Run 50 min") || html.includes("<span>Run</span>"), "the week strip shows the run");
 html = await (await req("/train/progress")).text();
 assert(/<b>0\.8 h<\/b><span>Run<\/span>/.test(html), "progress shows hours run");
+// --- Intervals.icu webhook ---
+{
+  const hook = (body) => worker.fetch(new Request(O + "/train/webhook", { method: "POST", headers: { "content-type": "application/json", origin: "https://intervals.icu" }, body: JSON.stringify(body) }), env);
+  r = await hook({ secret: "x", events: [] });
+  assert(r.status === 404, "webhook is off until its secret is set");
+  html = await (await req("/train/settings")).text();
+  assert(html.includes("Instant updates") && html.includes("intervals.icu/oauth/apply") && html.includes("/train/webhook") && html.includes("INTERVALS_WEBHOOK_SECRET"), "settings explain how to set up instant updates");
+  Object.assign(env, { INTERVALS_WEBHOOK_SECRET: "hooksecret", INTERVALS_CLIENT_ID: "cid", INTERVALS_CLIENT_SECRET: "csecret" });
+  r = await hook({ secret: "wrong", events: [{ type: "ACTIVITY_UPLOADED", athlete_id: "i77" }] });
+  assert(r.status === 403, "a wrong secret is refused");
+  r = await worker.fetch(new Request(O + "/train/webhook", { method: "POST", body: "not json" }), env);
+  assert(r.status === 400, "a body that isn't JSON is refused");
+  html = await (await req("/train/settings")).text();
+  assert(html.includes('href="/train/settings/connect"') && html.includes(">Connect<"), "with the secrets set, settings offer Connect");
+  r = await req("/train/settings/connect");
+  const authUrl = new URL(r.headers.get("location"));
+  assert(r.status === 302 && authUrl.origin + authUrl.pathname === "https://intervals.icu/oauth/authorize" && authUrl.searchParams.get("client_id") === "cid" && authUrl.searchParams.get("scope") === "ACTIVITY:READ" && authUrl.searchParams.get("redirect_uri") === O + "/train/settings/connected", "Connect sends you to Intervals.icu to authorise the app");
+  const st = authUrl.searchParams.get("state");
+  r = await req("/train/settings/connected?code=good&state=wrong");
+  assert(r.headers.get("location").includes("hookerr=") && store.get("train:webhook:link") == null, "a wrong state is refused");
+  r = await req("/train/settings/connect");
+  const st2 = new URL(r.headers.get("location")).searchParams.get("state");
+  r = await req(`/train/settings/connected?code=good&state=${st2}`);
+  const tokCall = calls.findLast((c) => c.url === "https://intervals.icu/api/oauth/token");
+  assert(r.headers.get("location") === "/train/settings?hooked=1" && JSON.parse(store.get("train:webhook:link")).athleteId === "i77" && tokCall.form.client_secret === "csecret" && tokCall.form.code === "good", "the callback swaps the code and remembers the athlete");
+  html = await (await req("/train/settings")).text();
+  assert(html.includes("Connected. New rides are picked up"), "settings show it's connected");
+  r = await hook({ secret: "hooksecret", events: [{ type: "ACTIVITY_UPLOADED", athlete_id: "someone-else" }, { type: "CALENDAR_UPDATED", athlete_id: "i77" }] });
+  assert(r.status === 200 && (await r.json()).used === 0, "other athletes' and non-activity events are ignored");
+  // a ride today, uploaded now
+  let hp = JSON.parse(store.get("train:plan"));
+  let todayS = allSessions(hp).find((x) => x.date === tday);
+  if (!todayS) {
+    hp.weeks[0].sessions.push({ date: tday, workoutId: "end-60", role: "endurance", status: "planned" });
+    hp.weeks[0].sessions.sort((a, b) => a.date.localeCompare(b.date));
+    store.set("train:plan", JSON.stringify(hp));
+  } else { todayS.status = "planned"; store.set("train:plan", JSON.stringify(hp)); }
+  MOCKA = [{ type: "Ride", start_date_local: tday + "T16:00:00", icu_training_load: 200, moving_time: 5400 }];
+  r = await hook({ secret: "hooksecret", events: [{ type: "ACTIVITY_ANALYZED", athlete_id: "i77", activity: { id: "a1" } }] });
+  hp = JSON.parse(store.get("train:plan"));
+  assert(r.status === 200 && (await r.json()).used === 1 && allSessions(hp).find((x) => x.date === tday).status === "done" && store.get("train:webhook:last"), "your ride today is marked done as soon as it arrives");
+  html = await (await req("/train/")).text();
+  assert(html.includes('action="/train/rpe"') && html.includes(`value="${tday}"`), "and Today asks how hard it was right away");
+  MOCKA = [];
+  hp.adaptedOn = "2000-01-01";
+  store.set("train:plan", JSON.stringify(hp));
+  for (const k of ["INTERVALS_WEBHOOK_SECRET", "INTERVALS_CLIENT_ID", "INTERVALS_CLIENT_SECRET"]) delete env[k];
+}
 // cron
 const before2 = calls.length;
 let waited;

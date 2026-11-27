@@ -69,7 +69,7 @@ function adaptedNote(plan, todays) {
 }
 
 function rpePrompts(plan, today, base) {
-  const due = allSessions(plan).filter((s) => s.status === "done" && s.rpe == null && s.date >= addDays(today, -3) && s.date < today);
+  const due = allSessions(plan).filter((s) => s.status === "done" && s.rpe == null && s.date >= addDays(today, -3) && s.date <= today);
   if (!due.length) return "";
   return due
     .map((s) => {

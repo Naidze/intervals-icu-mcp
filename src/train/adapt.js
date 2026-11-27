@@ -107,15 +107,17 @@ export function markCompletion(plan, activities, today) {
   }
   const changes = [];
   for (const s of allSessions(plan)) {
-    if (s.date >= today || (s.status !== "planned" && s.status !== "missed")) continue;
+    if (s.date > today || (s.status !== "planned" && s.status !== "missed")) continue;
     const w = workoutById(s.workoutId);
     const acts = byDay[s.date] || [];
+    // Today: done as soon as the ride is in (the webhook makes that minutes after uploading), never missed yet.
+    if (s.date === today && !acts.length) continue;
     const load = acts.reduce((t, a) => t + (num(a.icu_training_load) || 0), 0);
     const time = acts.reduce((t, a) => t + (num(a.moving_time) || 0), 0);
     if (acts.length && (load >= w.tss * 0.5 || (!load && time >= 1800))) {
       s.status = "done";
       s.actual = { load: Math.round(load), time, rpe: num(acts.find((a) => num(a.icu_rpe))?.icu_rpe) };
-    } else if (s.status === "planned") {
+    } else if (s.status === "planned" && s.date < today) {
       s.status = "missed";
       changes.push({ date: s.date, kind: "missed", text: `Missed ${w.name} on ${s.date}.` });
     }

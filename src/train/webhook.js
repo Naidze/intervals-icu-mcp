@@ -1,0 +1,79 @@
+// Intervals.icu webhooks: a ride is picked up within a minute or two of uploading (marked done, the RPE
+// question appears on Today, and the plan adapts) instead of at the next morning run.
+//
+// Setup (once): create an app at intervals.icu/oauth/apply, then under Settings → Manage App set the webhook
+// URL to <base>/webhook and turn on activity events. Add its client id, client secret and webhook secret to
+// the Worker as INTERVALS_CLIENT_ID, INTERVALS_CLIENT_SECRET and INTERVALS_WEBHOOK_SECRET, then press
+// "Connect" in /train/settings so your account authorises the app (webhooks are only sent for athletes who did).
+
+import { timingSafeEqual } from "../util.js";
+import { athleteInfo, getOwner } from "./owner.js";
+import { runDaily } from "./daily.js";
+
+const AUTHORIZE = "https://intervals.icu/oauth/authorize";
+const TOKEN = "https://intervals.icu/api/oauth/token";
+const ACTIVITY_EVENTS = new Set(["ACTIVITY_UPLOADED", "ACTIVITY_ANALYZED", "ACTIVITY_UPDATED"]);
+const STATE_KEY = "train:webhook:state";
+const LINK_KEY = "train:webhook:link";
+
+export const webhookReady = (env) => !!(env.INTERVALS_WEBHOOK_SECRET && env.INTERVALS_CLIENT_ID && env.INTERVALS_CLIENT_SECRET);
+export const webhookLink = (env) => env.USERS.get(LINK_KEY, "json");
+
+// POST <base>/webhook from Intervals.icu. Public: the secret in the body is the check. Always answers 200
+// for a valid secret (Intervals.icu retries anything else), even when the event isn't ours.
+export async function handleWebhook(request, env, today) {
+  if (!env.INTERVALS_WEBHOOK_SECRET) return new Response("Not configured", { status: 404 });
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return new Response("Bad request", { status: 400 });
+  }
+  if (!timingSafeEqual(String(body?.secret || ""), env.INTERVALS_WEBHOOK_SECRET)) return new Response("Forbidden", { status: 403 });
+  const owner = await getOwner(env);
+  const link = await webhookLink(env);
+  const mine = (body.events || []).filter(
+    (e) => ACTIVITY_EVENTS.has(e?.type) && owner && (String(e.athlete_id) === String(link?.athleteId) || String(e.athlete_id) === String(owner.athleteId))
+  );
+  if (!mine.length) return Response.json({ ok: true, used: 0 });
+  try {
+    const athlete = await athleteInfo(env, owner).catch(() => null);
+    await runDaily(env, owner, today(athlete?.timezone), { force: true, athlete });
+    await env.USERS.put("train:webhook:last", new Date().toISOString());
+  } catch {
+    // The morning run catches up; don't make Intervals.icu retry.
+  }
+  return Response.json({ ok: true, used: mine.length });
+}
+
+// Settings → Connect: send the owner to Intervals.icu to authorise the app (read activities).
+export async function connectStart(env, redirectUri) {
+  const state = crypto.randomUUID();
+  await env.USERS.put(STATE_KEY, state, { expirationTtl: 900 });
+  const q = new URLSearchParams({ client_id: env.INTERVALS_CLIENT_ID, redirect_uri: redirectUri, scope: "ACTIVITY:READ", state });
+  return new Response(null, { status: 302, headers: { location: `${AUTHORIZE}?${q}` } });
+}
+
+// Back from Intervals.icu: check the state, swap the code for a token (that completes the authorisation)
+// and remember which athlete it is. The token itself isn't used for anything else.
+export async function connectCallback(env, url, redirectUri) {
+  const want = await env.USERS.get(STATE_KEY);
+  await env.USERS.delete(STATE_KEY);
+  if (url.searchParams.get("error")) return { error: "Intervals.icu didn't authorise the app." };
+  if (!want || url.searchParams.get("state") !== want) return { error: "That sign-in link expired. Try Connect again." };
+  const res = await fetch(TOKEN, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: env.INTERVALS_CLIENT_ID,
+      client_secret: env.INTERVALS_CLIENT_SECRET,
+      code: url.searchParams.get("code") || "",
+      redirect_uri: redirectUri,
+    }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) return { error: `Intervals.icu said no (${res.status}).` };
+  const athleteId = data.athlete?.id || data.athlete_id || null;
+  await env.USERS.put(LINK_KEY, JSON.stringify({ athleteId, at: new Date().toISOString() }));
+  return { ok: true };
+}

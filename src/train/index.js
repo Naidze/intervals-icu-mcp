@@ -12,6 +12,7 @@ import { coachPage, coachPost } from "./coachpage.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
 import { getCheckin, putCheckin, recordRpe, runDaily } from "./daily.js";
 import { loadPlan } from "./sync.js";
+import { connectCallback, connectStart, handleWebhook, webhookLink, webhookReady } from "./webhook.js";
 import { CATEGORIES, WORKOUTS, toIntervalsText, workoutById } from "./workouts.js";
 
 const redirect = (to, headers = {}) => new Response(null, { status: 303, headers: { location: to, ...headers } });
@@ -31,6 +32,9 @@ export async function handleTrain(request, env, base, path) {
 
   const app = pwaResponse(base, path, method); // home-screen app files, no sign-in needed
   if (app) return app;
+
+  // Intervals.icu webhook: public, checked by its shared secret (before the same-origin and sign-in checks).
+  if (path === "/webhook" && method === "POST") return handleWebhook(request, env, (tz) => localDay(tz));
 
   if (method === "POST" && !sameOrigin(request)) return new Response("Forbidden", { status: 403 });
 
@@ -113,6 +117,11 @@ export async function handleTrain(request, env, base, path) {
     if (wm[2] && method === "POST") return sendWorkout(ctx, w, await request.formData());
   }
   if (path === "/settings" && method === "GET") return settingsPage(ctx);
+  if (path === "/settings/connect" && method === "GET" && webhookReady(env)) return connectStart(env, url.origin + base + "/settings/connected");
+  if (path === "/settings/connected" && method === "GET" && webhookReady(env)) {
+    const res = await connectCallback(env, url, url.origin + base + "/settings/connected");
+    return redirect(`${base}/settings?${res.error ? "hookerr=" + encodeURIComponent(res.error) : "hooked=1"}`);
+  }
   if (path === "/settings" && method === "POST") {
     const form = await request.formData();
     const ok = await setOwner(env, String(form.get("owner") || ""));
@@ -259,10 +268,29 @@ ${
 <div style="margin-top:12px"><button type="submit">Save</button></div>`
     : `<p class="note">No members yet. Join at the connector's join page first.</p>`
 }</form>
+<h2>Instant updates</h2>${await hookCard(env, base, url)}
 <h2>Session</h2>
 <form class="card row" method="post" action="${base}/logout"><div class="grow note" style="margin:0">You stay signed in on this device for 90 days.</div><button class="ghost" type="submit">Sign out</button></form>`,
     { active: "/settings" }
   );
+}
+
+// Intervals.icu webhook status and setup steps.
+async function hookCard(env, base, url) {
+  const err = url.searchParams.get("hookerr");
+  const flash = err ? `<p class="err">${esc(err)}</p>` : url.searchParams.get("hooked") ? `<p class="note" style="color:var(--accent)">Connected.</p>` : "";
+  if (!webhookReady(env)) {
+    return `<div class="card"><p class="note" style="margin-top:0">Rides are picked up at the morning runs, when you open Today or check in. To pick them up within a minute or two of uploading:</p>
+<ol class="note"><li>Create an app at <a href="https://intervals.icu/oauth/apply" rel="noopener">intervals.icu/oauth/apply</a> and wait for it to be approved.</li>
+<li>In Intervals.icu Settings, find the app and press Manage App. Add the redirect URL <code>${esc(url.origin + base)}/settings/connected</code> and the webhook URL <code>${esc(url.origin + base)}/webhook</code> with activity events.</li>
+<li>In Cloudflare, add the secrets <code>INTERVALS_CLIENT_ID</code>, <code>INTERVALS_CLIENT_SECRET</code> and <code>INTERVALS_WEBHOOK_SECRET</code> from that page.</li>
+<li>Come back here and press Connect.</li></ol></div>`;
+  }
+  const link = await webhookLink(env);
+  const last = await env.USERS.get("train:webhook:last");
+  return `<div class="card row">${flash}<div class="grow note" style="margin:0">${
+    link ? `Connected. New rides are picked up within a minute or two of uploading.${last ? ` Last update ${esc(last.slice(0, 16).replace("T", " "))} UTC.` : ""}` : "Set up in Cloudflare. Connect your Intervals.icu account so it sends new rides here."
+  }</div><a class="btn${link ? " ghost" : ""}" href="${base}/settings/connect">${link ? "Reconnect" : "Connect"}</a></div>`;
 }
 
 // Cron trigger: adapt the plan each morning and keep the next 14 days on the calendar.
