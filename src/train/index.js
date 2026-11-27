@@ -1,6 +1,8 @@
 // /train: the owner's personal training coach. Router and pages.
 
 import { pwaResponse } from "./pwa.js";
+import { privacyPage } from "../pages/privacy.js";
+import { BASE_PATH } from "../config.js";
 import { intervals } from "../intervals/api.js";
 import { DATE_RE, addDays, escapeHtml } from "../util.js";
 import { checkToken, endSession, isSignedIn, sameOrigin, startSession } from "./auth.js";
@@ -32,6 +34,8 @@ export async function handleTrain(request, env, base, path) {
 
   const app = pwaResponse(base, path, method); // home-screen app files, no sign-in needed
   if (app) return app;
+
+  if (path === "/privacy" && method === "GET") return privacyPage(BASE_PATH); // public, linked from the Intervals.icu app
 
   // Intervals.icu webhook: public, checked by its shared secret (before the same-origin and sign-in checks).
   if (path === "/webhook" && method === "POST") return handleWebhook(request, env, (tz) => localDay(tz));

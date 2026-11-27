@@ -26,6 +26,7 @@ import { adminPage, handleAdmin } from "./pages/admin.js";
 import { handleGarminPage } from "./pages/garmin.js";
 import { handleJoin } from "./pages/join.js";
 import { handleTrain, scheduledTrain } from "./train/index.js";
+import { privacyPage } from "./pages/privacy.js";
 
 export default {
   // Cron trigger (wrangler.toml [triggers]): the training coach's daily plan update.
@@ -54,6 +55,7 @@ export default {
     if (path === "/token") return handleToken(request, env, base);
     if (path === "/register") return handleRegister(request, env);
     if (path === "/join") return handleJoin(request, env, base);
+    if (path === "/privacy") return privacyPage(base);
     if (path === "/garmin") return handleGarminPage(request, env, base);
     if (path === "/admin" || path === "/admin/") {
       return request.method === "GET" ? adminPage(base) : new Response("Method not allowed", { status: 405 });

@@ -256,6 +256,12 @@ assert(!unskipSession(mp, "2026-12-10", "2026-12-01").error, "bring a skipped ri
 const alts = alternatives({ workoutId: "ss-2x20" });
 assert(alts.similar.length >= 3 && alts.similar.every((x) => x.cat === "sweetspot") && alts.shorter.every((x) => x.duration < workoutById("ss-2x20").duration) && alts.easier.every((x) => x.level < workoutById("ss-2x20").level) && alts.easy.every((x) => ["endurance", "recovery"].includes(x.cat)), "alternatives: similar, shorter, easier, easy");
 
+// --- privacy policy: public ---
+for (const pth of ["/train/privacy", "/intervals-mcp/privacy"]) {
+  const pr = await req(pth);
+  const ph = await pr.text();
+  assert(pr.status === 200 && ph.includes("Privacy policy") && ph.includes("Cloudflare Workers KV") && ph.includes("Google Gemini") && ph.includes('href="/intervals-mcp/garmin"'), `privacy policy is public at ${pth}`);
+}
 // --- access: owner only ---
 let r = await req("/train");
 let html = await r.text();
