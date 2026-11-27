@@ -5,7 +5,7 @@ import { garminGet } from "../garmin/api.js";
 import { intervals } from "../intervals/api.js";
 import { garminFor } from "../users.js";
 import { addDays } from "../util.js";
-import { adaptToday, applyRpe, logChanges, markCompletion, readiness } from "./adapt.js";
+import { adaptToday, applyRpe, applyRuns, isRun, logChanges, markCompletion, readiness } from "./adapt.js";
 import { dailyNote, hasGemini } from "./gemini.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 
@@ -44,9 +44,11 @@ export async function runDaily(env, owner, today, { force = false, athlete = nul
   // Strength sessions show up as WeightTraining activities (logged by the watch or the strength coach's app).
   const lifted = (d) => (Array.isArray(acts) ? acts : []).some((a) => a.type === "WeightTraining" && String(a.start_date_local || "").startsWith(d));
   const strength = lifted(addDays(today, -1)) ? "yesterday" : lifted(today) ? "today" : null;
-  const ready = readiness(days, garmin, checkin, { strength });
+  const ranYesterday = (Array.isArray(acts) ? acts : []).filter((a) => isRun(a) && String(a.start_date_local || "").startsWith(addDays(today, -1)));
+  const run = ranYesterday.length ? { time: ranYesterday.reduce((t, a) => t + (a.moving_time || 0), 0), load: Math.round(ranYesterday.reduce((t, a) => t + (a.icu_training_load || 0), 0)) } : null;
+  const ready = readiness(days, garmin, checkin, { strength, run });
   plan.readiness = { date: today, score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, garmin: !!garmin, checkin: checkin || null };
-  const changes = [...(Array.isArray(acts) ? markCompletion(plan, acts, today) : []), ...adaptToday(plan, today, ready)];
+  const changes = [...(Array.isArray(acts) ? [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)] : []), ...adaptToday(plan, today, ready)];
   logChanges(plan, changes, today);
   plan.adaptedOn = today;
   // Gemini's note for the day: once a day, and again when the plan changed.

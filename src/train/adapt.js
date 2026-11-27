@@ -27,7 +27,7 @@ export const FEELINGS = {
 // - garmin: { bodyBattery, sleepScore } for today, if available
 // - checkin: { feel: 1-5, sick: bool } from the rider, if given
 // Starts at 75 and moves with each signal; every signal that counts adds a reason.
-export function readiness(wellness, garmin = null, checkin = null, { strength = null } = {}) {
+export function readiness(wellness, garmin = null, checkin = null, { strength = null, run = null } = {}) {
   const days = Array.isArray(wellness) ? wellness : [];
   const today = days[days.length - 1] || {};
   const prior = days.slice(-29, -1);
@@ -81,6 +81,8 @@ export function readiness(wellness, garmin = null, checkin = null, { strength = 
   // Strength session (from the activities): yesterday's still in the legs.
   if (strength === "yesterday") add(-8, "strength session yesterday");
   else if (strength === "today") add(-5, "strength session today");
+  // A run yesterday (from the activities): { time, load }.
+  if (run && (num(run.load) >= 40 || num(run.time) >= 60 * 60)) add(num(run.load) >= 80 ? -10 : -5, `run yesterday (${Math.round(run.time / 60)} min${run.load ? `, load ${run.load}` : ""})`);
 
   if (checkin) {
     const f = Number(checkin.feel);
@@ -130,6 +132,36 @@ export function markCompletion(plan, activities, today) {
         if (easy) changes.push({ date: next.date, kind: "eased", text: `Made ${next.date} easy after a big unplanned ride (load ${Math.round(load)}): ${easy}.` });
       }
     }
+  }
+  return changes;
+}
+
+// Runs (Run, TrailRun, VirtualRun) aren't planned, but they tire the legs. Each run in the last 14 days is kept
+// on the plan for display (plan.runs: { date: { time, load } }), and a hard or long run yesterday or the day before
+// eases the next key ride if it falls on the day after the run. Returns changes.
+export const isRun = (a) => /Run/.test(a?.type || "");
+export function applyRuns(plan, activities, today) {
+  const byDay = {};
+  for (const a of (activities || []).filter(isRun)) {
+    const d = String(a.start_date_local || "").slice(0, 10);
+    if (!d || d > today) continue;
+    const r = (byDay[d] = byDay[d] || { time: 0, load: 0 });
+    r.time += num(a.moving_time) || 0;
+    r.load += Math.round(num(a.icu_training_load) || 0);
+  }
+  const keep = Object.entries(plan.runs || {}).filter(([d]) => d >= addDays(today, -60) && !(d >= addDays(today, -7)));
+  plan.runs = Object.fromEntries([...keep, ...Object.entries(byDay)].sort(([a], [b]) => a.localeCompare(b)));
+  const changes = [];
+  for (const [d, r] of Object.entries(byDay)) {
+    if (d >= today || d < addDays(today, -2)) continue;
+    const big = r.load >= 50 || r.time >= 75 * 60;
+    if (!big) continue;
+    const next = allSessions(plan).find((s) => s.date === addDays(d, 1) && s.date >= today && s.status === "planned");
+    if (!next || !isHard(next) || next.adapted) continue;
+    const easy = ease(next, r.load >= 90 ? "rest" : "ease");
+    if (!easy) continue;
+    next.adapted = "run"; // not undone by a good readiness score: the run is still in the legs
+    changes.push({ date: next.date, kind: "eased", text: `Eased ${next.date} after your run (${Math.round(r.time / 60)} min, load ${r.load}): ${easy}.` });
   }
   return changes;
 }

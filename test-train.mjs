@@ -2,7 +2,7 @@
 import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
-import { adaptToday, applyRpe, markCompletion, readiness } from "./src/train/adapt.js";
+import { adaptToday, applyRpe, applyRuns, markCompletion, readiness } from "./src/train/adapt.js";
 import { alternatives, moveSession, setWorkout, skipSession, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
 
@@ -167,6 +167,25 @@ const sq = sp.weeks[2].sessions.find((x) => x.role === "quality");
 adaptToday(sp, sq.date, { band: "rest", reasons: [{ delta: -30, text: "x" }], score: 30 });
 const mv = sp.weeks[2].sessions.find((x) => x.adapted === "moved");
 assert(!mv || ![1, 2, 4, 5].includes(dow(mv.date)), "a key session is never moved onto or after a strength day");
+// --- runs (not planned; they come from the activities) ---
+const rn = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "75", day3: "60", day4: "75", day6: "150", day7: "90" }), "2026-11-30"), "2026-11-30");
+const rnH = rn.weeks[2].sessions.find((x) => isHardId(x.workoutId));
+const rnWas = workoutById(rnH.workoutId);
+const runDay = addDays0(rnH.date, -1);
+ch = applyRuns(rn, [{ type: "Run", start_date_local: addDays0(runDay, -1) + "T07:00:00", icu_training_load: 20, moving_time: 1800 }], rnH.date);
+assert(ch.length === 0 && rn.runs[addDays0(runDay, -1)].time === 1800 && rnH.workoutId === rnWas.id, "an easy run is recorded but changes nothing");
+ch = applyRuns(rn, [{ type: "Run", start_date_local: addDays0(runDay, -1) + "T07:00:00", icu_training_load: 20, moving_time: 1800 }, { type: "Ride", start_date_local: runDay + "T07:00:00", icu_training_load: 90, moving_time: 5400 }, { type: "TrailRun", start_date_local: runDay + "T07:00:00", icu_training_load: 70, moving_time: 4200 }], rnH.date);
+assert(ch.length === 1 && rnH.adapted === "run" && workoutById(rnH.workoutId).level < rnWas.level && ch[0].text.includes("after your run (70 min, load 70)"), "a hard run eases the next day's key ride");
+assert(JSON.stringify(Object.keys(rn.runs)) === JSON.stringify([addDays0(runDay, -1), runDay]) && rn.runs[runDay].load === 70, "runs are kept on the plan, rides are not");
+adaptToday(rn, rnH.date, { band: "go", reasons: [], score: 85 });
+assert(rnH.adapted === "run" && rnH.workoutId !== rnWas.id, "a good readiness score doesn't undo the run easing");
+assert(applyRuns(rn, [{ type: "Run", start_date_local: runDay + "T07:00:00", icu_training_load: 70, moving_time: 4200 }], rnH.date).length === 0, "running it again changes nothing more");
+const rn2 = rn.weeks[3].sessions.find((x) => !isHardId(x.workoutId));
+const rn2Next = allSessions(rn).find((x) => x.date === addDays0(rn2.date, 1));
+if (!rn2Next || !isHardId(rn2Next.workoutId)) assert(applyRuns(rn, [{ type: "Run", start_date_local: rn2.date + "T07:00:00", icu_training_load: 100, moving_time: 6000 }], addDays0(rn2.date, 1)).length === 0, "a run before an easy day changes nothing");
+rd = readiness([...base28, { id: "t", ctl: 60, atl: 62 }], null, null, { run: { time: 3600, load: 55 } });
+assert(rd.reasons.some((r) => r.text === "run yesterday (60 min, load 55)" && r.delta === -5), "yesterday's run counts in readiness");
+assert(!readiness([...base28, { id: "t", ctl: 60, atl: 62 }], null, null, { run: { time: 1500, load: 15 } }).reasons.some((r) => r.text.includes("run")), "a short easy run doesn't");
 const rp = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "60", day4: "60", day6: "120", day7: "90" }), "2026-11-30"), "2026-11-30");
 const firstDone = allSessions(rp)[0];
 firstDone.status = "done";
@@ -433,6 +452,17 @@ if (!allSessions(p1).some((s) => s.date === yday)) {
   r = await post("/train/rpe", { date: yday, rpe: "9" });
   assert(allSessions(JSON.parse(store.get("train:plan"))).find((s) => s.date === yday).rpe === 9, "RPE saved");
 }
+// a run yesterday shows up and counts
+MOCKA = [...MOCKA, { type: "Run", start_date_local: yday + "T07:00:00", icu_training_load: 60, moving_time: 3000 }];
+await post("/train/checkin", { feel: "4" });
+p1 = JSON.parse(store.get("train:plan"));
+assert(p1.runs[yday].load === 60 && p1.readiness.reasons.some((x) => x.text.startsWith("run yesterday")), "the daily update picks up yesterday's run");
+html = await (await req("/train/day/" + yday)).text();
+assert(html.includes('class="runline">Run: 50 min, load 60'), "the day page shows the run");
+html = await (await req("/train/")).text();
+if (mondayOf(yday) === mondayOf(tday)) assert(html.includes("Run 50 min") || html.includes("<span>Run</span>"), "the week strip shows the run");
+html = await (await req("/train/progress")).text();
+assert(/<b>0\.8 h<\/b><span>Run<\/span>/.test(html), "progress shows hours run");
 // cron
 const before2 = calls.length;
 let waited;
