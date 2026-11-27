@@ -25,10 +25,16 @@ import { handleToken } from "./oauth/token.js";
 import { adminPage, handleAdmin } from "./pages/admin.js";
 import { handleGarminPage } from "./pages/garmin.js";
 import { handleJoin } from "./pages/join.js";
+import { handleTrain } from "./train/index.js";
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // Personal training coach, owner only: naidzinavicius.dev/train (own Worker route) or <base>/train.
+    for (const tb of ["/train", BASE_PATH + "/train"]) {
+      if (url.pathname === tb || url.pathname.startsWith(tb + "/")) return handleTrain(request, env, tb, url.pathname.slice(tb.length) || "/");
+    }
+
     let base = "";
     let path = url.pathname;
     if (path === BASE_PATH || path.startsWith(BASE_PATH + "/")) {

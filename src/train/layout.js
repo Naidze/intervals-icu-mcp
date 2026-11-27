@@ -1,0 +1,87 @@
+// Page shell for /train: header with navigation, shared styles (incl. zone colours for graphs).
+
+import { escapeHtml } from "../util.js";
+
+const NAV = [
+  ["", "Today"],
+  ["/workouts", "Workouts"],
+  ["/settings", "Settings"],
+];
+
+const CSS = `
+:root{--bg:#f4f5f2;--card:#fff;--ink:#17191a;--muted:#676d70;--line:#e1e3de;--soft:#eceee9;--accent:#1f7a5a;--accent-ink:#fff;--err:#b3261e;
+--z1:#9aa0a6;--z2:#4a7fe0;--z3:#3aa565;--z4:#e2b52b;--z5:#ec8432;--z6:#d9473f;--gtext:#454b4f}
+@media (prefers-color-scheme:dark){:root{--bg:#121414;--card:#1b1e1e;--ink:#eceeec;--muted:#9aa19f;--line:#2d3231;--soft:#242828;--accent:#5cc49a;--accent-ink:#0d1a14;--err:#ff8a80;
+--z1:#6f767b;--z2:#5b8ff0;--z3:#4cb977;--z4:#e9c03f;--z5:#f39447;--z6:#e9594f;--gtext:#c9cfcd}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:inherit}
+header.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar-in{max-width:880px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:16px}
+.brand{font-weight:750;letter-spacing:-.01em;text-decoration:none;display:flex;align-items:center;gap:8px}
+.brand i{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,var(--z2),var(--z3) 55%,var(--z5))}
+nav{display:flex;gap:4px;margin-left:auto;overflow-x:auto}
+nav a{text-decoration:none;color:var(--muted);padding:6px 12px;border-radius:999px;font-weight:550;white-space:nowrap}
+nav a.on{background:var(--soft);color:var(--ink)}
+main{max-width:880px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:24px;letter-spacing:-.01em;margin:0 0 4px}h2{font-size:17px;margin:28px 0 10px}
+p.sub{color:var(--muted);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+a.wk{display:block;text-decoration:none;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 14px 10px;transition:border-color .15s}
+a.wk:hover{border-color:var(--accent)}
+.wk h3{font-size:15px;margin:0 0 2px}.wk .meta{font-size:13px;color:var(--muted);margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
+.chips a{text-decoration:none;font-size:13px;font-weight:550;padding:5px 12px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--card)}
+.chips a.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.stats{display:flex;flex-wrap:wrap;gap:8px 24px;margin:14px 0 4px}
+.stats div{display:flex;flex-direction:column}.stats b{font-size:18px}.stats span{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.ghead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px;margin-bottom:6px}
+.ghead h2{margin:0;font-size:18px}.ghead span{color:var(--muted);font-size:14px}
+svg.graph{display:block;width:100%;height:auto;overflow:visible}
+svg.graph.compact{height:56px;border-radius:6px;background:var(--soft)}
+svg .z1{fill:var(--z1)}svg .z2{fill:var(--z2)}svg .z3{fill:var(--z3)}svg .z4{fill:var(--z4)}svg .z5{fill:var(--z5)}svg .z6{fill:var(--z6)}
+svg text{font:12px system-ui,sans-serif;fill:var(--gtext)}
+svg .gy{text-anchor:end}svg .gx{text-anchor:middle}svg .gw{text-anchor:middle;font-weight:650;fill:var(--ink)}
+svg .gd{text-anchor:middle;font-weight:650;fill:#fff}svg .gftpl{text-anchor:end;font-size:11px}
+@media (max-width:560px){svg.graph text{font-size:20px}svg.graph .gftpl{font-size:18px}svg.graph .gw{font-size:18px}}
+svg .gftp{stroke:var(--muted);stroke-dasharray:5 5;stroke-width:1}svg .gbase{stroke:var(--line)}
+ul.legend{list-style:none;padding:0;margin:12px 0 4px;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--muted)}
+ul.legend li{display:flex;align-items:center;gap:6px}i.sw{width:11px;height:11px;border-radius:3px;display:inline-block}
+i.sw.z1{background:var(--z1)}i.sw.z2{background:var(--z2)}i.sw.z3{background:var(--z3)}i.sw.z4{background:var(--z4)}i.sw.z5{background:var(--z5)}i.sw.z6{background:var(--z6)}
+ul.steps{list-style:none;padding:0;margin:12px 0 0}
+ul.steps li{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+ul.steps li:first-child{border-top:0}
+ul.steps i.bar{flex:none;width:4px;align-self:stretch;border-radius:4px}
+ul.steps div{flex:1;min-width:0}ul.steps b{display:block;font-weight:600}ul.steps span{font-size:13px;color:var(--muted)}
+ul.steps em{font-style:normal;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+label{display:block;font-weight:600;margin:0 0 6px}
+input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+button,.btn{display:inline-block;padding:10px 16px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:650;cursor:pointer;text-decoration:none}
+button.ghost,.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.row>.grow{flex:1;min-width:160px}
+.note{font-size:13px;color:var(--muted);margin-top:8px}.ok{color:var(--accent);font-weight:600}.err{color:var(--err);font-weight:600}
+.flash{padding:10px 14px;border-radius:10px;margin-bottom:16px;border:1px solid var(--line);background:var(--card)}
+ul.list{list-style:none;padding:0;margin:0}ul.list li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+ul.list li:first-child{border-top:0;padding-top:0}ul.list span{color:var(--muted);font-size:13px;white-space:nowrap}
+.back{display:inline-block;color:var(--muted);text-decoration:none;font-size:14px;margin-bottom:10px}
+.login{max-width:380px;margin:12vh auto 0}
+`;
+
+// active: the nav path that is current ("" for Today), or null for pages without nav (sign-in).
+export function trainPage(base, title, inner, { active = null, status = 200, headers = {} } = {}) {
+  const nav =
+    active == null
+      ? ""
+      : `<nav>${NAV.map(([p, n]) => `<a href="${base}${p || "/"}"${p === active ? ' class="on" aria-current="page"' : ""}>${n}</a>`).join("")}</nav>`;
+  return new Response(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>${escapeHtml(title)} · Train</title><style>${CSS}</style></head><body>
+<header class="top"><div class="bar-in"><a class="brand" href="${base}/"><i></i>Train</a>${nav}</div></header>
+<main>${inner}</main></body></html>`,
+    {
+      status,
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", ...headers },
+    }
+  );
+}
