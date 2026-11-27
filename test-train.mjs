@@ -3,6 +3,7 @@ import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
 import { adaptToday, applyRpe, applyRuns, markCompletion, readiness } from "./src/train/adapt.js";
+import { pickFlash } from "./src/train/gemini.js";
 import { alternatives, moveSession, setWorkout, skipSession, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
 
@@ -23,7 +24,10 @@ let MOCKW = [], MOCKA = [];
 const G = { calls: [] };
 globalThis.fetch = async (url, init = {}) => {
   if (String(url).startsWith("https://generativelanguage.googleapis.com/")) {
+    if (String(url).includes("/models?")) { G.lists = (G.lists || 0) + 1; return Response.json({ models: G.models || [] }); }
+    if (G.gone && String(url).includes(G.gone + ":")) { G.calls.push({ url: String(url), gone: true }); return new Response('{"error":{"code":404,"message":"This model is no longer available"}}', { status: 404 }); }
     const body = JSON.parse(init.body);
+    if (G.noThinking && body.generationConfig.thinkingConfig) return new Response('{"error":{"code":400,"message":"thinking_budget is not supported by this model"}}', { status: 400 });
     G.calls.push({ url: String(url), key: init.headers["x-goog-api-key"], body });
     if (G.fail) return new Response('{"error":"quota"}', { status: 429 });
     const last = body.contents.at(-1).parts[0];
@@ -384,7 +388,7 @@ r = await post("/train/plan", { type: "fitness", level: "intermediate", day1: "6
 let gp = JSON.parse(store.get("train:plan"));
 const gToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date());
 html = await (await req("/train/")).text();
-assert(html.includes("Easy day today: keep it relaxed.") && G.calls[0].key === "gem-key" && G.calls[0].url.includes("gemini-2.5-flash:generateContent"), "Today shows Gemini's daily note");
+assert(html.includes("Easy day today: keep it relaxed.") && G.calls[0].key === "gem-key" && G.calls[0].url.includes("/models/gemini-flash-latest:generateContent"), "Today shows Gemini's daily note");
 assert(G.calls[0].body.contents[0].parts[0].text.includes("Strength training days"), "the note gets the plan context");
 const nNote = G.calls.length;
 await req("/train/");
@@ -407,6 +411,29 @@ r = await post("/train/coach", { q: "hello" });
 chatLog = JSON.parse(store.get("train:chat"));
 assert(chatLog.at(-1).text.includes("couldn't answer") && chatLog.at(-1).text.includes("unchanged"), "Gemini errors are shown, plan untouched");
 G.fail = false;
+// a retired model: look up Google's model list, switch to the newest Flash, remember it
+const fm = (name, gen = true) => ({ name: "models/" + name, supportedGenerationMethods: gen ? ["generateContent", "countTokens"] : ["embedContent"] });
+G.models = [fm("gemini-2.0-flash"), fm("gemini-3-flash"), fm("gemini-3-flash-lite"), fm("gemini-3.5-flash-preview"), fm("gemini-3-pro"), fm("gemini-3-flash-image"), fm("gemini-flash-latest"), fm("text-embedding-004", false)];
+G.gone = "gemini-flash-latest";
+r = await post("/train/coach", { q: "hello again" });
+chatLog = JSON.parse(store.get("train:chat"));
+assert(chatLog.at(-1).text === "Your week looks good." && G.lists === 1 && G.calls.at(-1).url.includes("/models/gemini-3-flash:generateContent") && store.get("train:gemini-model") === "gemini-3-flash", "a retired model is replaced by the newest Flash from Google's list, and remembered");
+await post("/train/coach", { q: "and again" });
+assert(G.lists === 1 && G.calls.at(-1).url.includes("/gemini-3-flash:"), "the remembered model is used next time");
+env.GEMINI_MODEL = "gemini-9-flash";
+await post("/train/coach", { q: "pinned" });
+assert(G.calls.at(-1).url.includes("/gemini-9-flash:"), "GEMINI_MODEL wins when set");
+G.noThinking = true;
+await post("/train/coach", { q: "no thinking budget" });
+assert(JSON.parse(store.get("train:chat")).at(-1).text === "Your week looks good." && !G.calls.at(-1).body.generationConfig.thinkingConfig, "a model without a thinking budget is asked again without one");
+G.noThinking = false;
+delete env.GEMINI_MODEL;
+store.delete("train:gemini-model");
+delete G.gone;
+assert(pickFlash(G.models) === "gemini-3-flash", "pick: stable full Flash, newest version");
+assert(pickFlash([fm("gemini-3-flash-lite"), fm("gemini-3.5-flash-preview")]) === "gemini-3-flash-lite", "pick: stable lite before preview");
+assert(pickFlash([fm("gemini-flash-latest"), fm("gemini-3-flash-001"), fm("gemini-3-flash")]) === "gemini-3-flash", "pick: plain id over dated, alias last");
+assert(pickFlash([fm("gemini-3-pro"), fm("text-embedding-004", false)]) === null, "pick: nothing usable");
 r = await post("/train/coach", { clear: "1" });
 assert(store.get("train:chat") == null, "clear chat");
 delete env.GEMINI_API_KEY;
