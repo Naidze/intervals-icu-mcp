@@ -131,10 +131,11 @@ export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
       const d = addDays(week.start, i);
       const s = week.sessions.find((x) => x.date === d);
       const w = s && workoutById(s.workoutId);
-      const gym = (plan.strength || []).includes(i + 1) ? `<small class="gym">+ Strength</small>` : "";
+      const run = plan.runs?.[d];
+      const gym = ((plan.strength || []).includes(i + 1) ? `<small class="gym">+ Strength</small>` : "") + (run && (w || (plan.strength || []).includes(i + 1)) ? `<small class="run">+ Run ${longDur(run.time)}</small>` : "");
       cells.push(
         `<a class="day${d === today ? " today" : ""}${d < today ? " past" : ""}${s ? " st-" + s.status : ""}" href="${base}/day/${d}"><b>${WEEKDAYS[i]} ${Number(d.slice(8))}${s ? statusMark(s) : ""}</b>${
-          w ? `<span>${esc(w.name)}</span><em>${longDur(w.duration)}</em>${gym}${powerGraph(w.steps, ftp, { compact: true })}` : gym ? `<span>Strength</span><em>Your coach's session</em>` : `<span class="rest">Rest</span>`
+          w ? `<span>${esc(w.name)}</span><em>${longDur(w.duration)}</em>${gym}${powerGraph(w.steps, ftp, { compact: true })}` : gym && !run ? `<span>Strength</span><em>Your coach's session</em>` : run ? `<span>Run</span><em>${longDur(run.time)}${run.load ? ` · load ${run.load}` : ""}</em>${(plan.strength || []).includes(i + 1) ? `<small class="gym">+ Strength</small>` : ""}` : `<span class="rest">Rest</span>`
         }</a>`
       );
     }

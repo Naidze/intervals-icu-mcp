@@ -2,7 +2,7 @@
 
 import { intervals } from "../intervals/api.js";
 import { addDays, escapeHtml as esc } from "../util.js";
-import { logChanges } from "./adapt.js";
+import { isRun, logChanges } from "./adapt.js";
 import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
 import { trainPage } from "./layout.js";
 import { alternatives, moveSession, moveTargets, sessionAt, setWorkout, skipSession, unskipSession } from "./manage.js";
@@ -24,19 +24,25 @@ function altList(base, date, title, list, ftp) {
     .join("")}</div>`;
 }
 
+// A run on the day (runs aren't planned; they come from your activities).
+function runLine(plan, date) {
+  const r = plan.runs?.[date];
+  return r ? `<p class="runline">Run: ${longDur(r.time)}${r.load ? `, load ${r.load}` : ""}. Runs count toward your fatigue, and a hard or long one eases the next day's key ride.</p>` : "";
+}
+
 export function dayPage({ base, ftp, url }, plan, date, today) {
   const s = sessionAt(plan, date);
   const msg = url.searchParams.get("msg");
   const err = url.searchParams.get("err");
   const flash = err ? `<div class="flash err">${esc(err)}</div>` : msg ? `<div class="flash ok">${esc(msg)}</div>` : "";
-  const head = `<a class="back" href="${base}/">← Today</a>${flash}<h1>${dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}</h1>`;
+  const head = `<a class="back" href="${base}/">← Today</a>${flash}<h1>${dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}</h1>${runLine(plan, date)}`;
   const editable = date >= today && weekOf(plan, date);
 
   if (!s) {
     return trainPage(
       base,
       "Rest day",
-      `${head}<p class="sub">Rest day.${editable ? " Want to ride anyway? Pick any workout in the library and use “Put on my plan”." : ""}</p>${editable ? `<a class="btn" href="${base}/workouts?for=${date}">Pick a workout</a>` : ""}`,
+      `${head}<p class="sub">${plan.runs?.[date] ? "No ride planned." : "Rest day."}${editable ? " Want to ride anyway? Pick any workout in the library and use “Put on my plan”." : ""}</p>${editable ? `<a class="btn" href="${base}/workouts?for=${date}">Pick a workout</a>` : ""}`,
       { active: "" }
     );
   }
@@ -165,13 +171,14 @@ export async function progressPage({ base, owner, athlete }, plan, today) {
     .sort((a, b) => a.id.localeCompare(b.id))
     .map((d) => ({ id: d.id, ctl: d.ctl, atl: d.atl, form: d.ctl - d.atl }));
   const actual = {};
-  let hours = 0;
+  let hours = 0, runHours = 0;
   for (const a of Array.isArray(acts) ? acts : []) {
     const d = String(a.start_date_local || "").slice(0, 10);
     const wk = weekOf(plan, d);
     if (!wk) continue;
     actual[wk.start] = (actual[wk.start] || 0) + (a.icu_training_load || 0);
     if (/Ride/.test(a.type || "")) hours += (a.moving_time || 0) / 3600;
+    else if (isRun(a)) runHours += (a.moving_time || 0) / 3600;
   }
   const startFit = series.find((d) => d.id >= plan.start) || series[0];
   const nowFit = series[series.length - 1];
@@ -181,7 +188,7 @@ export async function progressPage({ base, owner, athlete }, plan, today) {
     base,
     "Progress",
     `<h1>Progress</h1><p class="sub">Since ${dayLabel(plan.start)}.</p>
-<div class="card"><div class="stats">${stat(rate == null ? "–" : rate + "%", "Rides done")}${stat(`${done}/${done + missed + skipped}`, "Done / due")}${stat(hours.toFixed(1) + " h", "Ridden")}${
+<div class="card"><div class="stats">${stat(rate == null ? "–" : rate + "%", "Rides done")}${stat(`${done}/${done + missed + skipped}`, "Done / due")}${stat(hours.toFixed(1) + " h", "Ridden")}${runHours ? stat(runHours.toFixed(1) + " h", "Run") : ""}${
       startFit && nowFit ? stat(`${Math.round(startFit.ctl)} → ${Math.round(nowFit.ctl)}`, "Fitness (CTL)") : ""
     }${ftpNow ? stat(plan.ftpStart && plan.ftpStart !== ftpNow ? `${plan.ftpStart} → ${ftpNow} W` : `${ftpNow} W`, "FTP") : ""}</div></div>
 <h2>Fitness, fatigue and form</h2><div class="card">${lineChart(series, {
@@ -191,7 +198,7 @@ export async function progressPage({ base, owner, athlete }, plan, today) {
         { key: "form", name: "Form", cls: "l-form" },
       ],
     })}<p class="note">Fitness should climb through base and build, then form rises in the taper.</p></div>
-<h2>Weekly load: planned and done</h2><div class="card">${loadBars(plan, actual, today)}</div>`,
+<h2>Weekly load: planned and done</h2><div class="card">${loadBars(plan, actual, today)}${runHours ? `<p class="note">Done includes your runs.</p>` : ""}</div>`,
     { active: "/progress" }
   );
 }

@@ -42,6 +42,7 @@ export function planContext(plan, today, athlete) {
         const w = workoutById(s.workoutId);
         return `${s.date}: ${w.id}, ${w.name}, ${Math.round(w.duration / 60)}, ${w.tss}, ${s.status}${s.adapted ? " (adjusted)" : ""}, ${s.role}${s.rpe ? `, RPE ${s.rpe}` : ""}`;
       }),
+    `Runs (not planned, the rider runs occasionally; they add fatigue): ${Object.entries(plan.runs || {}).filter(([d]) => d >= addDays(today, -14)).map(([d, r]) => `${d} ${Math.round(r.time / 60)} min load ${r.load}`).join("; ") || "none in the last 2 weeks"}.`,
     "Recent changes: " + ((plan.log || []).slice(0, 5).map((l) => l.text).join(" | ") || "none"),
   ];
   return lines.filter(Boolean).join("\n");

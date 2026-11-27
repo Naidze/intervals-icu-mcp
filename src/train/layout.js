@@ -122,7 +122,7 @@ i.mk{font-style:normal;font-weight:700}i.mk.ok{color:var(--accent)}i.mk.miss{col
 .week .day.st-done{opacity:1}.week .day.st-missed span{text-decoration:line-through}
 .chks{display:flex;flex-wrap:wrap;gap:6px}label.chk{margin:0;font-weight:600;font-size:14px;display:flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}label.chk input{width:auto}
 label.chk:has(input:checked){border-color:var(--z5);background:color-mix(in srgb,var(--z5) 10%,var(--card))}
-small.gym{font-size:11px;font-weight:700;color:var(--z5)}ul.sess li.strength span{color:var(--z5)}
+small.gym{font-size:11px;font-weight:700;color:var(--z5)}small.run{display:block;font-size:11px;font-weight:700;color:var(--z2)}.runline{color:var(--muted);margin:-6px 0 14px}ul.sess li.strength span{color:var(--z5)}
 .alts{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}.alts form{margin:0}
 h3.alt{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:14px 0 8px}h3.alt:first-child{margin-top:0}
 button.altbtn{width:100%;text-align:left;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:10px;display:flex;flex-direction:column;gap:2px;font-weight:400}
