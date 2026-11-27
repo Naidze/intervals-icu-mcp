@@ -7,18 +7,77 @@ import { moveSession, setWorkout, skipSession } from "./manage.js";
 import { PHASES, allSessions, weekOf } from "./plan.js";
 import { CATEGORIES, WORKOUTS, workoutById } from "./workouts.js";
 
-const API = "https://generativelanguage.googleapis.com/v1beta/models/";
-export const geminiModel = (env) => env.GEMINI_MODEL || "gemini-2.5-flash";
+const API = "https://generativelanguage.googleapis.com/v1beta/models";
+// Google retires model versions, so the model isn't hard-wired: GEMINI_MODEL if set, else the last model
+// that worked (KV), else the "flash-latest" alias. When a model is gone (404), we ask Google's own model
+// list for the newest Flash model this key can use, remember it, and try again once.
+const DEFAULT_MODEL = "gemini-flash-latest";
+const MODEL_KEY = "train:gemini-model";
 export const hasGemini = (env) => !!env.GEMINI_API_KEY;
+export async function geminiModel(env) {
+  return env.GEMINI_MODEL || (await env.USERS.get(MODEL_KEY).catch(() => null)) || DEFAULT_MODEL;
+}
 
-async function generate(env, body) {
-  const res = await fetch(API + geminiModel(env) + ":generateContent", {
+// From a models.list response, the best Flash model for generateContent: stable before preview,
+// full before lite, newest version first. Returns a bare id ("gemini-3-flash") or null.
+export function pickFlash(models) {
+  const ok = (models || []).filter(
+    (m) =>
+      (m.supportedGenerationMethods || []).includes("generateContent") &&
+      /^models\/gemini-(\d+(\.\d+)?-)?flash/.test(m.name || "") &&
+      !/(image|tts|audio|live|thinking|embedding|exp)/.test(m.name)
+  );
+  const ver = (n) => Number((n.match(/gemini-(\d+(?:\.\d+)?)-/) || [])[1] || 0);
+  // Stable, then full (not lite), then newest version, then the plain id over a dated one; the -latest alias last.
+  const rank = (n) => [/preview/.test(n) ? 1 : 0, /lite/.test(n) ? 1 : 0, -ver(n), /-\d{3}$|-\d{2}-\d{4}$/.test(n) ? 1 : 0];
+  ok.sort((a, b) => {
+    const ra = rank(a.name), rb = rank(b.name);
+    for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] - rb[i];
+    return 0;
+  });
+  return ok.length ? ok[0].name.replace(/^models\//, "") : null;
+}
+
+async function listModels(env) {
+  const out = [];
+  let page = "";
+  for (let i = 0; i < 5; i++) {
+    const res = await fetch(`${API}?pageSize=200${page ? "&pageToken=" + encodeURIComponent(page) : ""}`, { headers: { "x-goog-api-key": env.GEMINI_API_KEY } });
+    if (!res.ok) break;
+    const data = await res.json();
+    out.push(...(data.models || []));
+    if (!(page = data.nextPageToken)) break;
+  }
+  return out;
+}
+
+async function call(env, model, body, thinking) {
+  const generationConfig = { temperature: 0.4, maxOutputTokens: thinking ? 900 : 4000, ...(thinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}) };
+  return fetch(`${API}/${model}:generateContent`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-    body: JSON.stringify({ ...body, generationConfig: { temperature: 0.4, maxOutputTokens: 900, thinkingConfig: { thinkingBudget: 0 } } }),
+    body: JSON.stringify({ ...body, generationConfig }),
   });
+}
+
+async function generate(env, body) {
+  let model = await geminiModel(env);
+  let res = await call(env, model, body, true);
+  if (res.status === 404 && !env.GEMINI_MODEL) {
+    const next = pickFlash(await listModels(env).catch(() => []));
+    if (next && next !== model) {
+      model = next;
+      res = await call(env, model, body, true);
+      if (res.ok) await env.USERS.put(MODEL_KEY, model).catch(() => null);
+    }
+  }
+  // A model that doesn't take a thinking budget: ask again without one.
+  if (res.status === 400) {
+    const t = await res.clone().text();
+    if (/thinking/i.test(t)) res = await call(env, model, body, false);
+  }
   const text = await res.text();
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${text.slice(0, 200)}`);
+  if (!res.ok) throw new Error(`Gemini ${res.status} (${model}): ${text.slice(0, 200)}`);
   const data = JSON.parse(text);
   return data?.candidates?.[0]?.content?.parts || [];
 }
