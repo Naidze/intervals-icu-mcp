@@ -97,7 +97,7 @@ export async function handleTrain(request, env, base, path) {
     return dayAction(ctx, date, form, today);
   }
   if (path === "/coach" && method === "GET") return coachPage(ctx, await loadPlan(env), today);
-  if (path === "/coach" && method === "POST") return coachPost(ctx, await request.formData(), today);
+  if (path === "/coach" && method === "POST") return coachPost(ctx, await request.formData(), today, (request.headers.get("accept") || "").includes("application/json"));
   if (path === "/progress" && method === "GET") {
     const plan = await loadPlan(env);
     return plan ? progressPage(ctx, plan, today) : redirect(base + "/plan/new");

@@ -453,6 +453,11 @@ assert(pickFlash(G.models) === "gemini-3-flash", "pick: stable full Flash, newes
 assert(pickFlash([fm("gemini-3-flash-lite"), fm("gemini-3.5-flash-preview")]) === "gemini-3-flash-lite", "pick: stable lite before preview");
 assert(pickFlash([fm("gemini-flash-latest"), fm("gemini-3-flash-001"), fm("gemini-3-flash")]) === "gemini-3-flash", "pick: plain id over dated, alias last");
 assert(pickFlash([fm("gemini-3-pro"), fm("text-embedding-004", false)]) === null, "pick: nothing usable");
+r = await post("/train/coach", { q: "How is my week?" }, { accept: "application/json" });
+const cj = await r.json();
+assert(r.status === 200 && cj.reply === "Your week looks good." && Array.isArray(cj.changes), "the page's script gets the reply as JSON");
+html = await (await req("/train/coach")).text();
+assert(html.includes('id="chat"') && html.includes("Coach is typing") && html.includes("accept:'application/json'"), "coach page shows your message and a typing indicator while waiting");
 r = await post("/train/coach", { clear: "1" });
 assert(store.get("train:chat") == null, "clear chat");
 delete env.GEMINI_API_KEY;
