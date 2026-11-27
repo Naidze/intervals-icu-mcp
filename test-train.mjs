@@ -203,6 +203,24 @@ r = await req("/train/workouts");
 assert((await r.text()).includes('action="/train/login"'), "workouts need sign-in");
 r = await post("/train/settings", { owner: "i1" });
 assert(r.status === 401 && store.get("train:owner") == null, "posts need sign-in");
+// --- home-screen app files: public, no private data ---
+assert(html.includes('rel="manifest" href="/train/manifest.webmanifest"') && html.includes('rel="apple-touch-icon"') && html.includes('apple-mobile-web-app-capable') && html.includes('register("/train/sw.js"'), "pages link the manifest, icons and service worker");
+r = await req("/train/manifest.webmanifest");
+const mf = await r.json();
+assert(r.status === 200 && /manifest\+json/.test(r.headers.get("content-type")) && mf.start_url === "/train/" && mf.scope === "/train/" && mf.display === "standalone" && mf.icons.some((i) => i.sizes === "512x512" && i.purpose === "maskable"), "manifest: standalone app scoped to /train");
+for (const [p, n] of [["icon-192.png", 192], ["icon-512.png", 512], ["apple-touch-icon.png", 180]]) {
+  r = await req("/train/" + p);
+  const b = new Uint8Array(await r.arrayBuffer());
+  const dv = new DataView(b.buffer);
+  assert(r.status === 200 && r.headers.get("content-type") === "image/png" && b[1] === 0x50 && dv.getUint32(16) === n && dv.getUint32(20) === n, `${p} is a ${n}px PNG`);
+}
+r = await req("/train/sw.js");
+const sw = await r.text();
+assert(r.status === 200 && /javascript/.test(r.headers.get("content-type")) && sw.includes('"/train/offline"') && sw.includes('mode!=="navigate"'), "service worker only handles page loads, with an offline fallback");
+r = await req("/train/offline");
+assert(r.status === 200 && (await r.text()).includes("You're offline"), "offline page");
+r = await req("/intervals-mcp/train/manifest.webmanifest");
+assert((await r.json()).start_url === "/intervals-mcp/train/", "manifest follows the base path");
 r = await post("/train/login", { token: "wrong" });
 assert(r.status === 401 && !r.headers.get("set-cookie"), "wrong token is refused");
 r = await post("/train/login", { token: "admintok" }, { origin: "https://evil.example" });

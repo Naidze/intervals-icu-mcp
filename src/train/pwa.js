@@ -1,0 +1,79 @@
+// Lets /train be added to a phone's home screen as an app: web manifest, icons and a small service worker.
+// These are served without sign-in (they hold nothing private). Pages are never cached: they always come
+// from the network, and the service worker only shows an "offline" page when there is no connection.
+
+import { ICON_180, ICON_192, ICON_512 } from "./icons.js";
+
+const BG = "#f4f5f2"; // matches the light page background in layout.js
+
+// <head> tags for every /train page.
+export function headTags(base) {
+  return `<link rel="manifest" href="${base}/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="${base}/icon-192.png">
+<link rel="apple-touch-icon" href="${base}/apple-touch-icon.png">
+<meta name="theme-color" content="${BG}" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121414" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Train"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("${base}/sw.js",{scope:"${base}/"}).catch(()=>{}))</script>`;
+}
+
+export function manifest(base) {
+  return {
+    id: base + "/",
+    name: "Train",
+    short_name: "Train",
+    description: "Your personal cycling training plan.",
+    start_url: base + "/",
+    scope: base + "/",
+    display: "standalone",
+    orientation: "portrait",
+    background_color: BG,
+    theme_color: BG,
+    icons: [
+      { src: base + "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: base + "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: base + "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+  };
+}
+
+const VERSION = "train-v1";
+
+function serviceWorker(base) {
+  return `const C=${JSON.stringify(VERSION)},OFF=${JSON.stringify(base + "/offline")};
+self.addEventListener("install",e=>{e.waitUntil(caches.open(C).then(c=>c.add(OFF)).then(()=>self.skipWaiting()))});
+self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
+self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respondWith(fetch(e.request).catch(()=>caches.match(OFF)))});
+`;
+}
+
+const OFFLINE = (base) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Offline · Train</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:${BG};color:#17191a;font:16px/1.5 system-ui,sans-serif;text-align:center;padding:24px}
+@media (prefers-color-scheme:dark){body{background:#121414;color:#eceeec}}a{color:inherit;font-weight:600}</style></head>
+<body><div><h1 style="font-size:22px">You're offline</h1><p>Train needs a connection to load your plan.</p><p><a href="${base}/">Try again</a></p></div></body></html>`;
+
+function png(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Response(bytes, { headers: { "content-type": "image/png", "cache-control": "public, max-age=604800" } });
+}
+
+// Returns a Response for the app files, or null when the path is something else.
+export function pwaResponse(base, path, method) {
+  if (method !== "GET" && method !== "HEAD") return null;
+  if (path === "/manifest.webmanifest")
+    return new Response(JSON.stringify(manifest(base)), {
+      headers: { "content-type": "application/manifest+json", "cache-control": "public, max-age=3600" },
+    });
+  if (path === "/sw.js")
+    return new Response(serviceWorker(base), {
+      headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache", "service-worker-allowed": base + "/" },
+    });
+  if (path === "/offline") return new Response(OFFLINE(base), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+  if (path === "/icon-192.png") return png(ICON_192);
+  if (path === "/icon-512.png") return png(ICON_512);
+  if (path === "/apple-touch-icon.png") return png(ICON_180);
+  return null;
+}

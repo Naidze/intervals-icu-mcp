@@ -1,5 +1,6 @@
 // /train: the owner's personal training coach. Router and pages.
 
+import { pwaResponse } from "./pwa.js";
 import { intervals } from "../intervals/api.js";
 import { DATE_RE, addDays, escapeHtml } from "../util.js";
 import { checkToken, endSession, isSignedIn, sameOrigin, startSession } from "./auth.js";
@@ -27,6 +28,9 @@ export const localDay = (tz, d = new Date()) => {
 export async function handleTrain(request, env, base, path) {
   const url = new URL(request.url);
   const method = request.method;
+
+  const app = pwaResponse(base, path, method); // home-screen app files, no sign-in needed
+  if (app) return app;
 
   if (method === "POST" && !sameOrigin(request)) return new Response("Forbidden", { status: 403 });
 
