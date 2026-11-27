@@ -116,8 +116,8 @@ export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
     ? todays
         .map((s) => {
           const w = workoutById(s.workoutId);
-          return `<div class="card"><div class="ghead"><h2><a href="${base}/workouts/${w.id}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))}</span></div>
-<div class="tag">${ROLE[s.role] || ""}</div>${powerGraph(w.steps, ftp)}<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p></div>`;
+          return `<div class="card"><div class="ghead"><h2><a href="${base}/day/${s.date}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))}</span></div>
+<div class="tag">${ROLE[s.role] || ""}</div>${powerGraph(w.steps, ftp)}<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
         })
         .join("")
     : `<div class="card"><h2 style="margin:0 0 4px">Rest day</h2><p class="note" style="margin:0">${
@@ -133,7 +133,7 @@ export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
       const w = s && workoutById(s.workoutId);
       const gym = (plan.strength || []).includes(i + 1) ? `<small class="gym">+ Strength</small>` : "";
       cells.push(
-        `<a class="day${d === today ? " today" : ""}${d < today ? " past" : ""}${s ? " st-" + s.status : ""}"${w ? ` href="${base}/workouts/${w.id}"` : ""}><b>${WEEKDAYS[i]} ${Number(d.slice(8))}${s ? statusMark(s) : ""}</b>${
+        `<a class="day${d === today ? " today" : ""}${d < today ? " past" : ""}${s ? " st-" + s.status : ""}" href="${base}/day/${d}"><b>${WEEKDAYS[i]} ${Number(d.slice(8))}${s ? statusMark(s) : ""}</b>${
           w ? `<span>${esc(w.name)}</span><em>${longDur(w.duration)}</em>${gym}${powerGraph(w.steps, ftp, { compact: true })}` : gym ? `<span>Strength</span><em>Your coach's session</em>` : `<span class="rest">Rest</span>`
         }</a>`
       );
@@ -182,7 +182,7 @@ export function planPage({ base, ftp, url }, plan, today) {
       const rows = w.sessions
         .map((s) => {
           const wk = workoutById(s.workoutId);
-          return `<li class="${s.date < today ? "past" : ""}${s.date === today ? " today" : ""} st-${s.status}"><span class="d">${dayLabel(s.date)}${statusMark(s)}</span><a href="${base}/workouts/${wk.id}">${esc(wk.name)}</a><span class="r">${ROLE[s.role] || ""}</span><span>${longDur(wk.duration)}</span></li>`;
+          return `<li class="${s.date < today ? "past" : ""}${s.date === today ? " today" : ""} st-${s.status}"><span class="d">${dayLabel(s.date)}${statusMark(s)}</span><a href="${base}/day/${s.date}">${esc(wk.name)}</a><span class="r">${ROLE[s.role] || ""}</span><span>${longDur(wk.duration)}</span></li>`;
         })
         .join("");
       const str = (plan.strength || []).map((d) => addDays(w.start, d - 1)).filter((d) => d >= plan.start);
@@ -252,11 +252,12 @@ ${weekCards(prev, plan)}
 
 // ---- actions ----
 
-export async function createPlan({ env, base, owner }, form, today) {
+export async function createPlan({ env, base, owner, athlete }, form, today) {
   const parsed = parseGoalForm(form, today);
   if (parsed.error) return newPlanPage(base, today, parsed.error, form);
   const old = await loadPlan(env);
   const plan = generatePlan(parsed, today);
+  plan.ftpStart = athlete?.ftp || null;
   let syncErr = false;
   if (owner) {
     try {

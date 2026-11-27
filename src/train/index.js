@@ -7,6 +7,7 @@ import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.
 import { trainPage } from "./layout.js";
 import { athleteInfo, getOwner, ownerChoices, setOwner } from "./owner.js";
 import { changeWeek, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, syncNow } from "./planpages.js";
+import { dayAction, dayPage, progressPage } from "./daypages.js";
 import { getCheckin, putCheckin, recordRpe, runDaily } from "./daily.js";
 import { loadPlan } from "./sync.js";
 import { CATEGORIES, WORKOUTS, toIntervalsText, workoutById } from "./workouts.js";
@@ -77,6 +78,23 @@ export async function handleTrain(request, env, base, path) {
     if (DATE_RE.test(date) && rpe >= 1 && rpe <= 10) await recordRpe(env, owner, date, rpe, today);
     return redirect(base + "/");
   }
+  const dm = path.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/);
+  if (dm) {
+    const plan = await loadPlan(env);
+    if (!plan) return redirect(base + "/plan/new");
+    if (method === "GET") return dayPage(ctx, plan, dm[1], today);
+    if (method === "POST") return dayAction(ctx, dm[1], await request.formData(), today);
+  }
+  if (path === "/plan/put" && method === "POST") {
+    const form = await request.formData();
+    const date = String(form.get("date") || "");
+    if (!DATE_RE.test(date)) return redirect(base + "/plan");
+    return dayAction(ctx, date, form, today);
+  }
+  if (path === "/progress" && method === "GET") {
+    const plan = await loadPlan(env);
+    return plan ? progressPage(ctx, plan, today) : redirect(base + "/plan/new");
+  }
   if (path === "/plan/sync" && method === "POST") return syncNow(ctx, today);
   if (path === "/plan/end" && method === "POST") return endPlan(ctx, today);
   if (path === "/workouts" && method === "GET") return libraryPage(ctx);
@@ -84,7 +102,7 @@ export async function handleTrain(request, env, base, path) {
   if (wm) {
     const w = workoutById(wm[1]);
     if (!w) return trainPage(base, "Not found", `<h1>Workout not found</h1><p class="sub"><a href="${base}/workouts">Back to workouts</a></p>`, { active: "/workouts", status: 404 });
-    if (!wm[2] && method === "GET") return workoutPage(ctx, w);
+    if (!wm[2] && method === "GET") return workoutPage(ctx, w, "", await loadPlan(env));
     if (wm[2] && method === "POST") return sendWorkout(ctx, w, await request.formData());
   }
   if (path === "/settings" && method === "GET") return settingsPage(ctx);
@@ -121,6 +139,7 @@ function libraryPage({ base, url, owner, ftp }) {
   const c = url.searchParams.get("c") || "";
   const cat = CATEGORIES.find((x) => x.id === c);
   const len = LENGTHS.find((x) => x[0] === url.searchParams.get("d"));
+  const forDay = DATE_RE.test(url.searchParams.get("for") || "") ? url.searchParams.get("for") : "";
   const list = WORKOUTS.filter((w) => (!cat || w.cat === cat.id) && (!len || (w.duration / 60 >= len[2] && w.duration / 60 < len[3]))).sort(
     (a, b) => (cat ? a.level - b.level || a.duration - b.duration : 0)
   );
@@ -128,6 +147,7 @@ function libraryPage({ base, url, owner, ftp }) {
     const p = new URLSearchParams();
     if (cc) p.set("c", cc);
     if (dd) p.set("d", dd);
+    if (forDay) p.set("for", forDay);
     const t = p.toString();
     return `${base}/workouts${t ? "?" + t : ""}`;
   };
@@ -139,7 +159,7 @@ function libraryPage({ base, url, owner, ftp }) {
     .join("");
   const cards = list
     .map(
-      (w) => `<a class="wk" href="${base}/workouts/${w.id}"><h3>${esc(w.name)}</h3>
+      (w) => `<a class="wk" href="${base}/workouts/${w.id}${forDay ? "?for=" + forDay : ""}"><h3>${esc(w.name)}</h3>
 <div class="meta">${longDur(w.duration)} · load ${w.tss} · level ${w.level}</div>${powerGraph(w.steps, ftp, { compact: true })}</a>`
     )
     .join("");
@@ -147,12 +167,12 @@ function libraryPage({ base, url, owner, ftp }) {
     base,
     "Workouts",
     `${owner ? "" : needOwner(base)}<h1>Workouts</h1><p class="sub">${cat ? esc(cat.blurb) : `${WORKOUTS.length} structured workouts, from easy spins to sprints. Power is in % of your FTP.`}</p>
-<div class="chips">${chips}</div><div class="chips small">${lens}</div><p class="note">${list.length} workout${list.length === 1 ? "" : "s"}</p><div class="grid">${cards || `<p class="note">Nothing matches. Try another length.</p>`}</div>`,
+${forDay ? `<div class="flash">Pick a workout for ${dayLabel(forDay)}.</div>` : ""}<div class="chips">${chips}</div><div class="chips small">${lens}</div><p class="note">${list.length} workout${list.length === 1 ? "" : "s"}</p><div class="grid">${cards || `<p class="note">Nothing matches. Try another length.</p>`}</div>`,
     { active: "/workouts" }
   );
 }
 
-function workoutPage({ base, url, owner, athlete, ftp }, w, msg = "") {
+function workoutPage({ base, url, owner, athlete, ftp }, w, msg = "", plan = null) {
   const sent = url.searchParams.get("sent");
   const flash = msg
     ? `<div class="flash err">${esc(msg)}</div>`
@@ -170,7 +190,16 @@ ${powerGraph(w.steps, ftp)}${zoneLegend(w.steps)}
 <div class="stats"><div><b>${longDur(w.duration)}</b><span>Duration</span></div><div><b>${w.tss}</b><span>Load (TSS)</span></div><div><b>${w.if.toFixed(2)}</b><span>Intensity</span></div><div><b>${w.level}/10</b><span>Level</span></div></div>
 <p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>
 ${stepRows(w.steps, ftp)}</div>
-<h2>Add to your calendar</h2>
+${
+  plan
+    ? (() => {
+        const forDay = DATE_RE.test(url.searchParams.get("for") || "") ? url.searchParams.get("for") : today;
+        return `<h2>Put on my plan</h2><form class="card row" method="post" action="${base}/plan/put"><input type="hidden" name="action" value="set"><input type="hidden" name="workout" value="${w.id}"><div class="grow"><label for="pd">Day</label><input id="pd" type="date" name="date" value="${forDay}" min="${today}" max="${plan.goal.date}" required></div><button type="submit">Use this workout</button></form>
+<p class="note">Replaces that day's ride in your plan (or adds one on a rest day) and updates your calendar.</p>`;
+      })()
+    : ""
+}
+<h2>${plan ? "Or just add it to your calendar" : "Add to your calendar"}</h2>
 ${
   owner
     ? `<form class="card row" method="post" action="${base}/workouts/${w.id}/send"><div class="grow"><label for="d">Date</label><input id="d" type="date" name="date" value="${today}" min="${addDays(today, -1)}" required></div><button type="submit">Send to Intervals.icu</button></form>

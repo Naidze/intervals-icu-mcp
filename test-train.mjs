@@ -3,6 +3,7 @@ import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
 import { adaptToday, applyRpe, markCompletion, readiness } from "./src/train/adapt.js";
+import { alternatives, moveSession, setWorkout, skipSession, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
 
 const store = new Map();
@@ -144,6 +145,7 @@ assert(ch.length && workoutById(nextQ.workoutId).level < before.level, "a ride t
 
 // --- strength days ---
 const sp = generatePlan(parseGoalForm(form({ type: "event", date: "2027-03-14", focus: "climb", level: "intermediate", day1: "60", day2: "75", day3: "75", day4: "60", day5: "60", day6: "180", day7: "120", strength: ["1", "4"] }), "2026-11-30"), "2026-11-30");
+const addDays0 = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const dow = (d) => ((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
 const spS = allSessions(sp);
 assert(JSON.stringify(sp.strength) === "[1,4]", "strength days saved on the plan");
@@ -160,6 +162,27 @@ firstDone.status = "done";
 replanFuture(rp, { days: { 3: 75, 5: 60, 6: 150, 7: 90 }, strength: [2] }, "2026-12-07");
 const rpS = allSessions(rp);
 assert(rpS[0] === firstDone && rpS.filter((x) => x.date >= "2026-12-07").every((x) => [3, 5, 6, 7].includes(dow(x.date))) && rp.weeks.length === 12, "changing your week rebuilds from today, keeps the past and the plan length");
+
+
+// --- your own changes ---
+const mp = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "75", day4: "75", day6: "150" }), "2026-11-30"), "2026-11-30");
+const tue = mp.weeks[1].sessions.find((x) => dow(x.date) === 2);
+tue.eventId = 777;
+let mr = moveSession(mp, tue.date, addDays0(tue.date, 1), "2026-12-01");
+assert(!mr.error && tue.date === addDays0("2026-12-08", 1) && mp.pendingDeletes.includes(777) && tue.eventId == null && mp.weeks[1].sessions.includes(tue), "move to a rest day: the old day's calendar workout gets deleted");
+const sat = mp.weeks[1].sessions.find((x) => dow(x.date) === 6);
+const satId = sat.workoutId;
+mr = moveSession(mp, tue.date, sat.date, "2026-12-01");
+assert(!mr.error && sat.date === "2026-12-09" && tue.date === "2026-12-12" && mr.text.includes("Swapped"), "move onto another ride: they swap days");
+assert(moveSession(mp, tue.date, "2026-11-01", "2026-12-01").error, "can't move into the past");
+mr = setWorkout(mp, sat.date, "vo2-4x4", "2026-12-01");
+assert(!mr.error && sat.workoutId === "vo2-4x4" && sat.original === satId && sat.synced == null, "swap in any library workout");
+mr = setWorkout(mp, "2026-12-10", "end-60", "2026-12-01");
+assert(!mr.error && mp.weeks[1].sessions.some((x) => x.date === "2026-12-10" && x.workoutId === "end-60"), "add a ride on a rest day");
+assert(!skipSession(mp, "2026-12-10", "2026-12-01").error && mp.weeks[1].sessions.find((x) => x.date === "2026-12-10").status === "skipped", "skip");
+assert(!unskipSession(mp, "2026-12-10", "2026-12-01").error, "bring a skipped ride back");
+const alts = alternatives({ workoutId: "ss-2x20" });
+assert(alts.similar.length >= 3 && alts.similar.every((x) => x.cat === "sweetspot") && alts.shorter.every((x) => x.duration < workoutById("ss-2x20").duration) && alts.easier.every((x) => x.level < workoutById("ss-2x20").level) && alts.easy.every((x) => ["endurance", "recovery"].includes(x.cat)), "alternatives: similar, shorter, easier, easy");
 
 // --- access: owner only ---
 let r = await req("/train");
@@ -270,6 +293,38 @@ html = await (await req("/train/plan?week=1")).text();
 assert(html.includes("Plan updated for your new week") && html.includes("Strength training (your coach)"), "plan page confirms and lists strength days");
 r = await post("/train/plan/week", { day3: "60" });
 assert(r.status === 400, "week form needs 2 riding days");
+await post("/train/plan/end", {});
+
+
+// --- day page, put on plan, progress ---
+r = await post("/train/plan", { type: "fitness", level: "intermediate", day1: "60", day2: "60", day3: "60", day4: "60", day5: "60", day6: "120", day7: "90" });
+let dp = JSON.parse(store.get("train:plan"));
+const tdy = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date());
+const fut = allSessions(dp).filter((x) => x.date >= tdy && x.eventId != null);
+html = await (await req("/train/day/" + fut[0].date)).text();
+assert(html.includes("Move to") && html.includes("Similar") && html.includes("Skip this ride"), "day page offers move, swap and skip");
+const restDay = (() => { for (let i = 0; i < 14; i++) { const d = addDays0(tdy, i); if (!allSessions(dp).some((x) => x.date === d) && dp.weeks.some((w) => d >= w.start && d <= addDays0(w.start, 6))) return d; } return null; })();
+const nDel = calls.filter((c) => c.init.method === "DELETE").length;
+if (restDay) {
+  r = await post("/train/day/" + fut[0].date, { action: "move", to: restDay });
+  dp = JSON.parse(store.get("train:plan"));
+  assert(r.headers.get("location").startsWith("/train/day/" + restDay) && allSessions(dp).some((x) => x.date === restDay) && calls.filter((c) => c.init.method === "DELETE").length === nDel + 1, "moving to a rest day deletes the old calendar workout and sends the new one");
+}
+const target = allSessions(dp).find((x) => x.date > tdy && x.status === "planned");
+r = await post("/train/plan/put", { action: "set", workout: "th-2x20", date: target.date });
+dp = JSON.parse(store.get("train:plan"));
+assert(allSessions(dp).find((x) => x.date === target.date).workoutId === "th-2x20" && JSON.parse(calls.findLast((c) => c.url.includes("/events/bulk")).init.body).some((e) => e.name === "Threshold 2×20"), "put a library workout on the plan and sync it");
+html = await (await req("/train/workouts/th-2x20?for=" + target.date)).text();
+assert(html.includes("Put on my plan") && html.includes(`value="${target.date}"`), "workout page offers putting it on the plan");
+r = await post("/train/day/" + target.date, { action: "skip" });
+dp = JSON.parse(store.get("train:plan"));
+assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped", "skip from the day page");
+r = await post("/train/day/2020-01-01", { action: "skip" });
+assert(r.headers.get("location").includes("err="), "can't change the past");
+MOCKW = Array.from({ length: 20 }, (_, i) => ({ id: addDays0(tdy, i - 19), ctl: 40 + i, atl: 45 + (i % 5) }));
+html = await (await req("/train/progress")).text();
+assert(html.includes("Fitness, fatigue and form") && html.includes("<path") && html.includes("Weekly load: planned and done"), "progress page with fitness chart and weekly load");
+MOCKW = [];
 await post("/train/plan/end", {});
 
 // --- daily adaptation through the pages ---

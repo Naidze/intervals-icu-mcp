@@ -6,6 +6,7 @@ const NAV = [
   ["", "Today"],
   ["/plan", "Plan"],
   ["/workouts", "Workouts"],
+  ["/progress", "Progress"],
   ["/settings", "Settings"],
 ];
 
@@ -44,7 +45,7 @@ svg.graph{display:block;width:100%;height:auto;overflow:visible}
 svg.graph.compact{height:56px;border-radius:6px;background:var(--soft)}
 svg .z1{fill:var(--z1)}svg .z2{fill:var(--z2)}svg .z3{fill:var(--z3)}svg .z4{fill:var(--z4)}svg .z5{fill:var(--z5)}svg .z6{fill:var(--z6)}
 svg text{font:12px system-ui,sans-serif;fill:var(--gtext)}
-svg .gy{text-anchor:end}svg .gx{text-anchor:middle}svg .gw{text-anchor:middle;font-weight:650;fill:var(--ink)}
+svg .gy{text-anchor:end}svg .gx{text-anchor:middle}svg .gx[text-anchor=start]{text-anchor:start}svg .gx[text-anchor=end]{text-anchor:end}svg .gw{text-anchor:middle;font-weight:650;fill:var(--ink)}
 svg .gd{text-anchor:middle;font-weight:650;fill:#fff}svg .gftpl{text-anchor:end;font-size:11px}
 @media (max-width:560px){svg.graph text{font-size:20px}svg.graph .gftpl{font-size:18px}svg.graph .gw{font-size:18px}}
 svg .gftp{stroke:var(--muted);stroke-dasharray:5 5;stroke-width:1}svg .gbase{stroke:var(--line)}
@@ -67,7 +68,7 @@ button.ghost,.btn.ghost{background:transparent;color:var(--ink);border:1px solid
 ul.list{list-style:none;padding:0;margin:0}ul.list li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 ul.list li:first-child{border-top:0;padding-top:0}ul.list span{color:var(--muted);font-size:13px;white-space:nowrap}
 .back{display:inline-block;color:var(--muted);text-decoration:none;font-size:14px;margin-bottom:10px}
-@media (max-width:480px){.brand{font-size:0;gap:0}nav{gap:0}nav a{padding:6px 10px}}
+@media (max-width:520px){.brand{font-size:0;gap:0}nav{gap:0}nav a{padding:6px 8px;font-size:14px}}
 .login{max-width:380px;margin:12vh auto 0}
 .ph-base{--ph:var(--z2)}.ph-build{--ph:var(--z3)}.ph-peak{--ph:var(--z5)}.ph-taper{--ph:var(--z4)}
 .goalhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.goalhead .sub{margin-bottom:14px}
@@ -119,6 +120,14 @@ i.mk{font-style:normal;font-weight:700}i.mk.ok{color:var(--accent)}i.mk.miss{col
 .chks{display:flex;flex-wrap:wrap;gap:6px}label.chk{margin:0;font-weight:600;font-size:14px;display:flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}label.chk input{width:auto}
 label.chk:has(input:checked){border-color:var(--z5);background:color-mix(in srgb,var(--z5) 10%,var(--card))}
 small.gym{font-size:11px;font-weight:700;color:var(--z5)}ul.sess li.strength span{color:var(--z5)}
+.alts{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}.alts form{margin:0}
+h3.alt{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:14px 0 8px}h3.alt:first-child{margin-top:0}
+button.altbtn{width:100%;text-align:left;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:10px;display:flex;flex-direction:column;gap:2px;font-weight:400}
+button.altbtn:hover{border-color:var(--accent)}button.altbtn b{font-size:14px}button.altbtn span{font-size:12px;color:var(--muted)}button.altbtn svg.graph.compact{height:28px;margin-top:4px}
+svg .ln{fill:none;stroke-width:2.2}svg .l-ctl{stroke:var(--z2)}svg .l-atl{stroke:var(--z5)}svg .l-form{stroke:var(--z3);stroke-dasharray:4 3}
+i.sw.l-ctl{background:var(--z2)}i.sw.l-atl{background:var(--z5)}i.sw.l-form{background:var(--z3)}
+svg .lb.plan{fill:var(--line)}svg .lb.act{fill:var(--accent)}i.sw.plan{background:var(--line)}i.sw.act{background:var(--accent)}
+.week a.day{color:inherit}
 button.danger{background:transparent;color:var(--err);border:1px solid var(--line)}
 `;
 

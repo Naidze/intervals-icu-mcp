@@ -180,7 +180,9 @@ A personal training coach in the same Worker, for you only. Sign in once with `A
 - **Strength days:** pick the days your strength coach has you in the gym (in the goal form or later under Change your week on the Plan page). No key ride goes on a strength day or the day after when the week allows it, rides on strength days stay at most an hour and easy, a key session is never moved onto or right after one, and a WeightTraining activity yesterday lowers readiness. The coach doesn't plan the strength sessions themselves.
 - **Change your week:** new riding or strength days rebuild the plan from today with the same goal and phases; past rides stay.
 - **Daily adaptation:** each morning (cron at 04:30 and 07:30 UTC, and on the first visit of the day) it reads Intervals.icu wellness (HRV and resting HR against your 28-day norm, sleep, soreness, fatigue, form) and, with a Garmin key, Body Battery and sleep score, plus your check-in on the Today page (how you feel, ill or injured). That gives a readiness score: ready, ease (an easier version of the key session) or recover (an easy ride instead, with the key session moved to a free easy day later in the week if one fits). Rides you did mark sessions done or missed; a big unplanned ride makes the next hard day easy; the RPE you give a ride nudges the next key sessions easier or harder. Changes are listed on the Today page and synced to Intervals.icu (only new or changed days, so your own edits there stay; Sync now pushes all).
-- Coming next: rescheduling and swapping workouts yourself, a progress page, a bigger workout library, and notes from Gemini (`GEMINI_API_KEY` secret).
+- **Your own changes:** tap any day (Today page week strip or the Plan page) to move the ride to another day in the next two weeks (it swaps with a ride already there), swap it for a similar, shorter, easier or harder workout or an easy ride, skip it, or bring a skipped ride back. Any library workout can go on any day with "Put on my plan". Days left empty lose their calendar workout on the next sync.
+- **Progress:** rides done against due, hours ridden, fitness (CTL) and FTP since the plan started, a fitness/fatigue/form chart, and planned against actual weekly load.
+- Coming next: notes and chat from Gemini (`GEMINI_API_KEY` secret).
 
 ## Code layout
 
@@ -198,7 +200,7 @@ Plain JavaScript modules, no runtime dependencies. Wrangler bundles them from `s
 | `src/garmin/` | `api.js` (Garmin token exchange and requests), `tools.js` (Garmin tools) |
 | `src/oauth/` | `common.js`, `discovery.js` (`.well-known` documents), `resource.js` (bearer check on `/mcp`), `register.js`, `authorize.js`, `token.js` |
 | `src/pages/` | `layout.js` (shared page shell), `join.js`, `garmin.js`, `admin.js` |
-| `src/train/` | The training coach at `/train`: `index.js` (routes and pages), `auth.js` (owner sign-in), `owner.js` (account and FTP), `workouts.js` (workout library and maths), `plan.js` (plan generator), `sync.js` (plan storage and Intervals.icu sync), `planpages.js` (Today, Plan and goal pages), `adapt.js` (readiness and plan changes), `daily.js` (the daily run), `graph.js` (power graph), `layout.js` (page shell) |
+| `src/train/` | The training coach at `/train`: `index.js` (routes and pages), `auth.js` (owner sign-in), `owner.js` (account and FTP), `workouts.js` (workout library and maths), `plan.js` (plan generator), `sync.js` (plan storage and Intervals.icu sync), `planpages.js` (Today, Plan and goal pages), `adapt.js` (readiness and plan changes), `daily.js` (the daily run), `manage.js` (move, swap, skip), `daypages.js` (day and Progress pages), `graph.js` (power graph), `layout.js` (page shell) |
 | `test.mjs` | End-to-end tests against mocked KV and APIs (`npm test`) |
 | `test-train.mjs` | Tests for `/train` (`npm test` runs both) |
 

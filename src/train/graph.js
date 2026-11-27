@@ -102,6 +102,9 @@ export function stepRows(steps, ftp) {
   const row = (name, detail, right, cls) => rows.push({ name, detail, right, cls });
 
   const nameOf = (s) => s.label || ZONES[segZone(s) - 1].name;
+  steps = steps.map((s, i) =>
+    s.label || s.p != null || s.reps ? s : i === 0 && s.to > s.from ? { ...s, label: "Warm-up" } : i === steps.length - 1 && s.to < s.from ? { ...s, label: "Cool-down" } : s
+  );
   for (const s of steps) {
     if (!s.reps) {
       const { pct, w } = pw(s);
