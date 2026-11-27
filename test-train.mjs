@@ -1,6 +1,6 @@
 // Tests for /train (owner-only training coach): mock KV + Intervals.icu, drive the worker end to end.
 import worker from "./src/index.js";
-import { WORKOUTS, CATEGORIES, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
+import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
 import { adaptToday, applyRpe, markCompletion, readiness } from "./src/train/adapt.js";
 import { allSessions, generatePlan, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
@@ -40,7 +40,11 @@ const req = (path, init = {}) => worker.fetch(new Request(O + path, { ...init, h
 const post = (path, fields, headers = {}) => req(path, { method: "POST", body: new URLSearchParams(fields), headers: { origin: O, ...headers } });
 
 // --- library maths ---
-assert(WORKOUTS.length >= 40, `library has ${WORKOUTS.length} workouts`);
+assert(WORKOUTS.length >= 180, `library has ${WORKOUTS.length} workouts`);
+assert(CATEGORIES.filter((c) => c.id !== "test" && c.id !== "recovery").every((c) => WORKOUTS.filter((w) => w.cat === c.id).length >= 10), "at least 10 of each training type");
+assert(WORKOUTS.every((w) => flatten(w.steps).every((s) => s.d > 0)), "every step has a positive length");
+assert(WORKOUTS.every((w) => !/\d+x\n\S.* \d+x/.test(toIntervalsText(w.steps)) && toIntervalsText(w.steps).split("\n").every((l) => !l || /^- (\d+h|\d+m(\d+s)?|\d+s) (ramp \d+-\d+%|\d+%)$/.test(l) || / \d+x$/.test(l))), "every workout converts to valid Intervals.icu text");
+for (const c of ["tempo", "sweetspot", "threshold", "vo2max", "anaerobic"]) assert(WORKOUTS.some((w) => w.cat === c && w.duration <= 50 * 60), `a ${c} workout fits in 50 min`);
 assert(new Set(WORKOUTS.map((w) => w.id)).size === WORKOUTS.length, "workout ids are unique");
 assert(CATEGORIES.every((c) => WORKOUTS.some((w) => w.cat === c.id)), "every category has workouts");
 assert(WORKOUTS.every((w) => w.level >= 1 && w.level <= 10 && w.tss > 0 && w.duration > 0), "every workout has level, load and duration");
@@ -165,6 +169,8 @@ html = await (await req("/train/workouts")).text();
 assert((html.match(/class="wk"/g) || []).length === WORKOUTS.length, "library lists every workout");
 html = await (await req("/train/workouts?c=vo2max")).text();
 assert((html.match(/class="wk"/g) || []).length === WORKOUTS.filter((w) => w.cat === "vo2max").length && html.includes('class="on">VO2max'), "category filter");
+html = await (await req("/train/workouts?c=threshold&d=short")).text();
+assert((html.match(/class="wk"/g) || []).length === WORKOUTS.filter((w) => w.cat === "threshold" && w.duration < 50 * 60).length && html.includes('class="on">Under 50 min'), "length filter combines with type");
 html = await (await req("/train/workouts/ss-2x20")).text();
 assert(html.includes("<svg") && html.includes("207 W") && html.includes('name="date"') && html.includes('value="20'), "workout page: graph in watts and a date to send");
 r = await req("/train/workouts/nope");

@@ -34,6 +34,7 @@ a.wk:hover{border-color:var(--accent)}
 .wk h3{font-size:15px;margin:0 0 2px}.wk .meta{font-size:13px;color:var(--muted);margin-bottom:10px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
 .chips a{text-decoration:none;font-size:13px;font-weight:550;padding:5px 12px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--card)}
+.chips.small{margin-top:-8px}.chips.small a{font-size:12px;padding:3px 10px}
 .chips a.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .stats{display:flex;flex-wrap:wrap;gap:8px 24px;margin:14px 0 4px}
 .stats div{display:flex;flex-direction:column}.stats b{font-size:18px}.stats span{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}

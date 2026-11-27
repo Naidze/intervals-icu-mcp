@@ -111,6 +111,147 @@ const RAW = [
   { id: "test-ramp", cat: "test", name: "Ramp test", about: "Power rises every minute until you can't go on. FTP is about 75% of your best minute. Stop when you fail: the last steps are there in case you keep going.", steps: [S(5, 45, "Warm-up"), ...[50, 56, 62, 68, 74, 80, 86, 92, 98, 104, 110, 116, 122, 128, 134, 140, 146].map((p) => S(1, p, "Ramp")), CD(5)] },
 ];
 
+
+// ---- generated families: common interval structures in many sizes ----
+// Each family is a formula (reps × length at a power, recovery in proportion), so the library covers
+// short, medium and long versions of every type. Ids are stable: <family>-<reps>x<length>.
+
+const wu = (total) => (total >= 60 ? WU(12) : total >= 40 ? WU(10) : WU(8));
+const cd = (total) => (total >= 60 ? CD(10) : CD(7));
+const fmtLen = (min) => (min < 1 ? `${Math.round(min * 60)}s` : Number.isInteger(min) ? `${min}` : `${Math.floor(min)}:${String(Math.round((min % 1) * 60)).padStart(2, "0")}`);
+const idLen = (min) => (min < 1 ? `${Math.round(min * 60)}s` : Number.isInteger(min) ? `${min}` : `${Math.round(min * 60)}s`);
+
+function intervals(fam, cat, name, reps, len, p, rest, restP, about, opts = {}) {
+  const work = reps * len;
+  const steps = [...(opts.openers ? WU_OPENERS() : [wu(work)]), X(reps, [S(len, p, opts.label || name), S(rest, restP, "Easy")])];
+  if (opts.extra) steps.push(...opts.extra);
+  steps.push(cd(work));
+  return { id: `${fam}-${reps}x${idLen(len)}`, cat, name: `${name} ${reps}×${fmtLen(len)}${len < 1 ? "" : ""}`, about, steps };
+}
+
+const GEN = [];
+// Repeat counts must be whole numbers (checked in tests).
+const push = (w) => GEN.push(w);
+
+// Recovery
+push({ id: "rec-20", cat: "recovery", name: "Easy spin 20", about: "A short flush after a race or a hard day.", steps: [R(4, 40, 50), S(12, 50), R(4, 50, 40)] });
+push({ id: "rec-60", cat: "recovery", name: "Easy spin 60", about: "An hour of very easy riding. Stay well below endurance pace.", steps: [R(5, 40, 52), S(50, 52), R(5, 52, 40)] });
+push({ id: "rec-legs", cat: "recovery", name: "Single-leg drills 40", about: "Easy ride with short single-leg drills (clip one foot out on the trainer) for a smoother pedal stroke.", steps: [R(8, 40, 52), X(4, [S(1, 50, "Left leg only"), S(1, 50, "Right leg only"), S(3, 52, "Both legs")]), S(4, 52), R(8, 50, 40)] });
+
+// Endurance: steady, plus drills, bursts, tempo and sweet spot inserts
+for (const m of [45, 105, 210, 240]) {
+  push({ id: `end-${m}`, cat: "endurance", name: `Endurance ${m >= 60 ? (m % 60 ? `${Math.floor(m / 60)}h${m % 60}` : `${m / 60}h`) : m}`, about: m >= 180 ? "A long Z2 day. Fuel from the start and keep it steady." : "Steady Z2. Conversational pace.", steps: [R(10, 45, 65), S(m - 15, m >= 180 ? 66 : 68), R(5, 60, 45)] });
+}
+for (const m of [60, 90, 120]) {
+  const sets = m / 30;
+  push({ id: `end-${m}-cadence`, cat: "endurance", name: `Endurance ${m} with cadence drills`, about: "Z2 riding with spin-ups: 1 minute fast (110+ rpm), then a low-cadence minute (60 rpm) at the same power.", steps: [R(10, 45, 65), X(sets, [S(18, 68), S(1, 68, "Fast cadence 110+"), S(1, 68, "Low cadence 60"), S(sec(30), 50, "Easy")].concat([]), "Drills"), S(m - 10 - sets * 20.5 - 5, 68), R(5, 60, 45)].filter((x) => x.d !== 0 && !(x.d < 0)) });
+}
+push({ id: "end-60-bursts", cat: "endurance", name: "Endurance 60 with bursts", about: "Short Z2 ride with 10-second bursts every 5 minutes.", steps: [R(10, 45, 65), X(8, [S(sec(10), 160, "Burst"), S(sec(290), 66, "Endurance")]), S(5, 66), R(5, 60, 45)] });
+push({ id: "end-150-bursts", cat: "endurance", name: "Endurance 2h30 with bursts", about: "Long Z2 ride with sprint-like bursts in the second half to practise fresh legs when tired.", steps: [R(10, 45, 65), S(70, 67), X(10, [S(sec(15), 160, "Burst"), S(sec(285), 66, "Endurance")]), S(15, 66), R(5, 60, 45)] });
+for (const [m, blocks, len] of [[90, 2, 10], [150, 3, 15], [180, 3, 20]]) {
+  const rest = m - 15 - blocks * len;
+  push({ id: `end-${m}-tempo${blocks}`, cat: "endurance", name: `Endurance ${m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? m % 60 : ""}` : m} with ${blocks} tempo blocks`, about: "Endurance ride with tempo blocks spread through it. Like a group ride where the pace lifts on the climbs.", steps: [R(10, 45, 65), S(rest / (blocks + 1), 67), ...Array.from({ length: blocks }, () => [S(len, 82, "Tempo"), S(rest / (blocks + 1), 67)]).flat(), R(5, 60, 45)] });
+}
+for (const [m, len] of [[120, 20], [180, 30]]) {
+  push({ id: `end-${m}-ssfinish`, cat: "endurance", name: `Endurance ${m / 60}h with sweet spot finish`, about: "Long Z2 then a sweet spot block when you're already tired. Great preparation for long events.", steps: [R(10, 45, 65), S(m - 25 - len, 68), S(len, 88, "Sweet spot"), S(5, 60), R(5, 60, 45)] });
+}
+
+// Tempo
+for (const [reps, len] of [[3, 10], [4, 10], [2, 25], [2, 30], [3, 25], [4, 15], [3, 30], [5, 12]]) {
+  const p = len >= 25 ? 80 : len >= 15 ? 82 : 84;
+  push(intervals("tempo", "tempo", "Tempo", reps, len, p, len >= 20 ? 5 : 4, 55, "Tempo blocks: comfortably hard, steady breathing, seated."));
+}
+push({ id: "tempo-60", cat: "tempo", name: "Tempo 60 continuous", about: "An hour of unbroken tempo. Builds the engine for long efforts.", steps: [wu(60), S(60, 79, "Tempo"), cd(60)] });
+for (const [reps, len] of [[2, 15], [3, 15], [2, 20]]) {
+  push({ id: `tempo-surge-${reps}x${len}`, cat: "tempo", name: `Tempo with surges ${reps}×${len}`, about: "Tempo blocks with a 20-second surge every 5 minutes, like pace changes in a group.", steps: [wu(reps * len), X(reps, [X(len / 5, [S(sec(280), 82, "Tempo"), S(sec(20), 125, "Surge")]), S(5, 55, "Easy")]), cd(reps * len)] });
+}
+
+// Sweet spot
+for (const [reps, len] of [[5, 8], [6, 8], [5, 10], [6, 10], [4, 12], [5, 12], [4, 15], [3, 18], [4, 20], [2, 25], [2, 40], [3, 25], [1, 45], [1, 60]]) {
+  const p = len >= 30 ? 88 : len >= 20 ? 89 : len >= 12 ? 90 : 92;
+  push(intervals("ss", "sweetspot", "Sweet spot", reps, len, p, Math.max(3, Math.round(len / 3)), 55, len >= 30 ? "Long sweet spot: settle into a rhythm and hold it." : "Sweet spot blocks with short recoveries. Hard but sustainable."));
+}
+for (const [reps, len] of [[3, 12], [3, 15], [2, 21]]) {
+  push({ id: `ss-burst-${reps}x${len}`, cat: "sweetspot", name: `Sweet spot with bursts ${reps}×${len}`, about: "Sweet spot with a short hard burst every 3 minutes. Trains you to recover while still riding hard.", steps: [wu(reps * len), X(reps, [X(len / 3, [S(sec(15), 140, "Burst"), S(sec(165), 89, "Sweet spot")]), S(5, 55, "Easy")]), cd(reps * len)] });
+}
+push({ id: "ss-pyramid", cat: "sweetspot", name: "Sweet spot pyramid", about: "Blocks of 8, 12, 16, 12 and 8 minutes. The middle one is the crux.", steps: [wu(56), S(8, 91, "Sweet spot"), S(4, 55), S(12, 90, "Sweet spot"), S(4, 55), S(16, 89, "Sweet spot"), S(4, 55), S(12, 90, "Sweet spot"), S(4, 55), S(8, 91, "Sweet spot"), cd(56)] });
+push({ id: "ss-ladder", cat: "sweetspot", name: "Sweet spot climb ladder", about: "Each block steps up from 85% to 95% over 12 minutes, like a climb that keeps getting steeper.", steps: [wu(36), X(3, [S(4, 85, "Step 1"), S(4, 90, "Step 2"), S(4, 95, "Step 3"), S(4, 55, "Easy")]), cd(36)] });
+
+// Threshold
+for (const [reps, len] of [[5, 5], [6, 5], [4, 6], [5, 6], [5, 8], [4, 10], [4, 12], [3, 15], [3, 20], [2, 25]]) {
+  const p = len <= 6 ? 102 : len <= 10 ? 99 : len <= 15 ? 97 : 95;
+  push(intervals("th", "threshold", "Threshold", reps, len, p, Math.max(3, Math.round(len / 2)), 55, "Efforts at FTP. Controlled and even: the last minute should be as strong as the first.", { openers: reps * len >= 30 }));
+}
+for (const [sets, reps, under, over, pu, po] of [[3, 4, 2, 1, 95, 105], [3, 5, 2, 1, 95, 105], [4, 3, 3, 1, 93, 108], [3, 6, 1, 1, 92, 110], [2, 6, 2, 1, 95, 107], [4, 4, 1.5, 0.5, 94, 115]]) {
+  const len = reps * (under + over);
+  push({ id: `th-ou-${sets}x${reps}-${under * 10}-${over * 10}`, cat: "threshold", name: `Over-unders ${sets}×${len}' (${fmtLen(under)}/${fmtLen(over)})`, about: `Sets of ${reps} × ${fmtLen(under)} at ${pu}% then ${fmtLen(over)} at ${po}%. The overs build lactate; the unders teach you to clear it while still riding hard.`, steps: [...WU_OPENERS(), X(sets, [X(reps, [S(under, pu, "Under"), S(over, po, "Over")]), S(5, 55, "Easy")]), cd(sets * len)] });
+}
+push({ id: "th-progressive", cat: "threshold", name: "Threshold progression 3×12", about: "Each block climbs from 92% to 104% in 4-minute steps. Pace it so the last step is hard but complete.", steps: [...WU_OPENERS(), X(3, [S(4, 92, "Step 1"), S(4, 98, "Step 2"), S(4, 104, "Step 3"), S(5, 55, "Easy")]), cd(51)] });
+push({ id: "th-2x20-cadence", cat: "threshold", name: "Threshold 2×20 cadence mix", about: "Two 20-minute threshold blocks alternating 5 minutes at normal cadence and 5 minutes at 65 rpm, for climbing strength.", steps: [...WU_OPENERS(), X(2, [S(5, 95, "Normal cadence"), S(5, 95, "Low cadence 65 rpm"), S(5, 95, "Normal cadence"), S(5, 95, "Low cadence 65 rpm"), S(6, 55, "Easy")]), cd(40)] });
+push({ id: "th-40", cat: "threshold", name: "Threshold 40 continuous", about: "One 40-minute effort just below FTP. A real test of pacing and focus.", steps: [...WU_OPENERS(), S(40, 93, "Threshold"), S(5, 55), cd(40)] });
+
+// VO2max
+for (const [reps, len] of [[6, 2], [8, 2], [10, 2], [4, 3], [7, 3], [8, 3], [3, 4], [6, 4], [4, 5], [5, 5], [3, 6], [4, 6]]) {
+  const p = { 2: 120, 3: 115, 4: 112, 5: 108, 6: 106 }[len];
+  push(intervals("vo2", "vo2max", "VO2max", reps, len, p, len, 50, "Hard efforts with equal recovery. Breathing should be maxed out by the end of each.", { openers: true }));
+}
+for (const [sets, reps, on, off, p] of [[2, 10, 30, 30, 125], [3, 10, 30, 30, 122], [4, 8, 30, 30, 125], [3, 8, 30, 15, 118], [2, 12, 30, 15, 118], [3, 12, 15, 15, 135], [2, 20, 15, 15, 132], [3, 8, 40, 20, 120], [4, 6, 40, 20, 120], [3, 5, 60, 30, 115]]) {
+  push({ id: `vo2-${on}-${off}-${sets}x${reps}`, cat: "vo2max", name: `${on}/${off}s ${sets}×${reps}`, about: `${sets} sets of ${reps} × ${on} seconds hard, ${off} seconds easy. Short reps pile up lots of time near VO2max.`, steps: [...WU_OPENERS(), X(sets, [X(reps, [S(sec(on), p, "On"), S(sec(off), 50, "Off")]), S(5, 50, "Easy")]), cd(40)] });
+}
+push({ id: "vo2-pyramid", cat: "vo2max", name: "VO2max pyramid 1-2-3-4-3-2-1", about: "Efforts of 1 to 4 minutes and back down, with equal recovery. Power drops a little as the efforts get longer.", steps: [...WU_OPENERS(), ...[1, 2, 3, 4, 3, 2, 1].flatMap((m) => [S(m, m <= 1 ? 125 : m === 2 ? 120 : m === 3 ? 115 : 112, "VO2max"), S(m, 50, "Easy")]), cd(30)] });
+push({ id: "vo2-descending", cat: "vo2max", name: "VO2max 5-4-3-2-1", about: "Five efforts that get shorter and harder. Recovery is equal to the effort before it.", steps: [...WU_OPENERS(), ...[[5, 108], [4, 112], [3, 115], [2, 120], [1, 125]].flatMap(([m, p]) => [S(m, p, "VO2max"), S(m, 50, "Easy")]), cd(30)] });
+push({ id: "vo2-hardstart", cat: "vo2max", name: "Hard-start 5×4", about: "Each 4 minutes starts with 30 seconds at 150% then settles to 108%. Gets you to VO2max fast.", steps: [...WU_OPENERS(), X(5, [S(sec(30), 150, "Hard start"), S(sec(210), 108, "VO2max"), S(4, 50, "Easy")]), cd(40)] });
+
+// Anaerobic
+for (const [reps, len] of [[10, 0.5], [12, 0.5], [8, 0.75], [10, 0.75], [12, 1], [5, 1.5], [6, 1.5], [8, 2]]) {
+  const p = { 0.5: 150, 0.75: 140, 1: 130, 1.5: 125, 2: 120 }[len];
+  push(intervals("an", "anaerobic", "Anaerobic", reps, len, p, len * 4 > 4 ? 4 : Math.max(2, len * 4), 50, "Short, very hard efforts with long recoveries. Start each one fast.", { openers: true }));
+}
+for (const sets of [2, 3]) {
+  push({ id: `an-tabata-${sets}`, cat: "anaerobic", name: `20/10s ${sets}×8`, about: `${sets} sets of 8 × 20 seconds very hard, 10 seconds easy. Brutal and short.`, steps: [...WU_OPENERS(), X(sets, [X(8, [S(sec(20), 145, "On"), S(sec(10), 40, "Off")]), S(6, 50, "Easy")]), cd(30)] });
+}
+push({ id: "an-attacks", cat: "anaerobic", name: "Race attacks", about: "Tempo riding broken by attacks: 30 seconds very hard, then hold sweet spot for 2 minutes to make it stick.", steps: [...WU_OPENERS(), X(6, [S(sec(30), 150, "Attack"), S(2, 90, "Hold it"), S(4, 60, "Easy")]), cd(40)] });
+
+// Sprint
+for (const [reps, s] of [[8, 8], [12, 8], [8, 12], [8, 20], [6, 30], [4, 30]]) {
+  push({ id: `sp-${reps}x${s}s`, cat: "sprint", name: `Sprints ${reps}×${s}s`, about: "All-out sprints with full recovery. Turn ERG mode off and sprint from about 25 km/h.", steps: [...WU_OPENERS(), S(5, 65), X(reps, [S(sec(s), s >= 20 ? 170 : 200, "Sprint"), S(Math.max(3, s / 6), 50, "Easy")]), S(10, 65), cd(40)] });
+}
+push({ id: "sp-standing-starts", cat: "sprint", name: "Standing starts 6×15s", about: "Sprints from almost stopped in a big gear. Builds torque for the jump. ERG mode off.", steps: [...WU_OPENERS(), X(6, [S(sec(15), 210, "Standing start"), S(5, 50, "Easy")]), S(10, 65), cd(40)] });
+push({ id: "sp-endurance", cat: "sprint", name: "Endurance 90 with sprints", about: "An endurance ride with a sprint every 10 minutes. Keeps top-end speed while you build volume.", steps: [R(10, 45, 65), X(7, [S(sec(10), 200, "Sprint"), S(sec(590), 67, "Endurance")]), S(5, 67), R(5, 60, 45)] });
+
+// Tests
+push({ id: "test-8min", cat: "test", name: "FTP test 2×8 min", about: "Two 8-minute all-out efforts with 10 minutes between. FTP is about 90% of the average of the two.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(1, 110, "Opener"), S(1, 55, "Easy")]), S(5, 55), S(8, 108, "Test 1: as hard as you can hold"), S(10, 50, "Easy"), S(8, 108, "Test 2: as hard as you can hold"), CD(10)] });
+push({ id: "test-profile", cat: "test", name: "Power profile 1-5-20", about: "All-out 1 minute, 5 minutes and 20 minutes with full recovery. Shows your strengths and weaknesses.", steps: [R(15, 45, 75, "Warm-up"), S(5, 55), S(1, 150, "1 minute all-out"), S(10, 50, "Easy"), S(5, 115, "5 minutes all-out"), S(15, 50, "Easy"), S(20, 100, "20 minutes all-out"), CD(10)] });
+push({ id: "test-5min", cat: "test", name: "5-minute test", about: "A single 5-minute all-out effort: a good check of VO2max power.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")]), S(5, 55), S(5, 115, "5 minutes all-out"), CD(10)] });
+
+// Express versions (under 50 min) for busy days
+const EX = (id, cat, name, about, main) => push({ id, cat, name: name + " express", about, steps: [WU(6), ...main, CD(5)] });
+EX("tempo-x-2x10", "tempo", "Tempo 2×10", "Short tempo session: 20 minutes of work.", [X(2, [S(10, 84, "Tempo"), S(3, 55, "Easy")])]);
+EX("tempo-x-30", "tempo", "Tempo 30", "Half an hour of steady tempo.", [S(30, 81, "Tempo")]);
+EX("ss-x-3x8", "sweetspot", "Sweet spot 3×8", "Three short sweet spot blocks.", [X(3, [S(8, 91, "Sweet spot"), S(3, 55, "Easy")])]);
+EX("ss-x-2x10", "sweetspot", "Sweet spot 2×10", "Two sweet spot blocks in a short ride.", [X(2, [S(10, 91, "Sweet spot"), S(3, 55, "Easy")])]);
+EX("th-x-3x6", "threshold", "Threshold 3×6", "Short threshold efforts.", [X(3, [S(6, 101, "Threshold"), S(3, 55, "Easy")])]);
+EX("th-x-2x10", "threshold", "Threshold 2×10", "Two 10-minute threshold efforts.", [X(2, [S(10, 98, "Threshold"), S(4, 55, "Easy")])]);
+EX("th-x-4x4", "threshold", "Threshold 4×4", "Four short efforts just above FTP.", [X(4, [S(4, 104, "Threshold"), S(2, 55, "Easy")])]);
+EX("vo2-x-5x2", "vo2max", "VO2max 5×2", "Five 2-minute efforts in a short session.", [X(5, [S(2, 120, "VO2max"), S(2, 50, "Easy")])]);
+EX("vo2-x-4x2-30", "vo2max", "VO2max 4×2:30", "Four 2½-minute efforts.", [X(4, [S(2.5, 117, "VO2max"), S(2.5, 50, "Easy")])]);
+EX("vo2-x-30-30", "vo2max", "30/30s 2×8", "Two sets of 30 seconds on, 30 off.", [X(2, [X(8, [S(sec(30), 125, "On"), S(sec(30), 50, "Off")]), S(4, 50, "Easy")])]);
+EX("an-x-8x30s", "anaerobic", "Anaerobic 8×30s", "Eight hard 30-second efforts.", [X(8, [S(sec(30), 150, "Hard"), S(2, 50, "Easy")])]);
+EX("sp-x-6x10s", "sprint", "Sprints 6×10s", "Six short sprints. ERG mode off.", [S(5, 65), X(6, [S(sec(10), 200, "Sprint"), S(3, 50, "Easy")])]);
+
+// More sizes
+for (const m of [60, 90, 120]) push({ id: `end-${m}-upper`, cat: "endurance", name: `Endurance ${m >= 120 ? "2h" : m} upper Z2`, about: "Steady riding at the top of Z2 (about 72%). A bit more work than a normal endurance ride.", steps: [R(10, 45, 70), S(m - 15, 72), R(5, 60, 45)] });
+for (const m of [90, 120]) push({ id: `end-${m}-lowcad`, cat: "endurance", name: `Endurance ${m === 120 ? "2h" : m} with low-cadence blocks`, about: "Z2 with 5-minute blocks at 60-65 rpm and tempo power for strength on the bike.", steps: [R(10, 45, 65), X(m / 30, [S(5, 78, "Low cadence 60-65 rpm"), S((m - 15) / (m / 30) - 5, 67, "Endurance")]), R(5, 60, 45)] });
+for (const [reps, len] of [[4, 20], [6, 10]]) push(intervals("tempo", "tempo", "Tempo", reps, len, len >= 20 ? 80 : 84, 5, 55, "Tempo blocks: comfortably hard, steady breathing, seated."));
+for (const [reps, len] of [[3, 30], [2, 45]]) push(intervals("ss", "sweetspot", "Sweet spot", reps, len, 88, 8, 55, "Long sweet spot: settle into a rhythm and hold it."));
+push(intervals("th", "threshold", "Threshold", 8, 4, 104, 2, 55, "Short efforts just over FTP with short recoveries.", { openers: true }));
+push(intervals("vo2", "vo2max", "VO2max", 12, 1, 122, 1, 50, "One minute hard, one minute easy. Short reps you can keep strong.", { openers: true }));
+push(intervals("vo2", "vo2max", "VO2max", 4, 8, 104, 6, 50, "Long VO2max efforts just above threshold. Hard to pace: start controlled.", { openers: true }));
+push({ id: "ss-climb-sim", cat: "sweetspot", name: "Climb simulation 45", about: "A 45-minute climb: steady sweet spot with steeper sections at threshold every 10 minutes.", steps: [wu(45), X(4, [S(8, 88, "Climb"), S(2, 100, "Steep section")]), S(5, 88, "Climb"), S(5, 55), cd(45)] });
+push({ id: "th-climb-sim", cat: "threshold", name: "Climb simulation 2×20", about: "Two 20-minute climbs with surges to 110% for 30 seconds every 5 minutes, like attacks on a climb.", steps: [...WU_OPENERS(), X(2, [X(4, [S(sec(270), 95, "Climb"), S(sec(30), 110, "Surge")]), S(6, 55, "Easy")]), cd(40)] });
+push({ id: "an-6x45s", cat: "anaerobic", name: "Anaerobic 6×45s", about: "Six hard 45-second efforts with full recovery.", steps: [...WU_OPENERS(), X(6, [S(sec(45), 140, "Hard"), S(3, 50, "Easy")]), cd(30)] });
+push({ id: "an-crit-sim", cat: "anaerobic", name: "Crit simulation", about: "20 minutes of tempo with a 10-second jump every minute, like accelerating out of corners. Then 2 sets more.", steps: [...WU_OPENERS(), X(2, [X(10, [S(sec(10), 160, "Jump"), S(sec(50), 85, "Tempo")]), S(6, 50, "Easy")]), cd(40)] });
+
 // ---- maths ----
 
 // Expand repeats into a flat list of steady/ramp segments.
@@ -159,8 +300,11 @@ function withLevels(list) {
   return list;
 }
 
+const ALL = [...RAW];
+for (const w of GEN) if (!ALL.some((x) => x.id === w.id)) ALL.push(w);
+
 export const WORKOUTS = withLevels(
-  RAW.map((w) => {
+  ALL.map((w) => {
     const m = metrics(w.steps);
     return { ...w, duration: m.duration, tss: m.tss, if: m.if, work: m.work, zoneSecs: m.zoneSecs, zone: mainZone(m) };
   })

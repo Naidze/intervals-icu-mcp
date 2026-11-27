@@ -70,7 +70,7 @@ function qualityFor(phase, goal) {
 const LEVEL_SHIFT = { beginner: -2, intermediate: 0, advanced: 2 };
 
 // Pick the workout of a category that fits `minutes` and is closest to the target level.
-// `recent` workouts (last week's) are allowed but count as 2 levels further away, so weeks don't repeat.
+// `recent` workouts (the last few weeks') are allowed but count as 2 levels further away, so weeks don't repeat.
 export function pickWorkout(cat, minutes, level, avoid = [], recent = []) {
   const fits = WORKOUTS.filter((w) => w.cat === cat && w.duration <= minutes * 60 && !avoid.includes(w.id));
   const pool = fits.length ? fits : WORKOUTS.filter((w) => w.cat === cat && w.duration <= minutes * 60);
@@ -209,7 +209,7 @@ export function generatePlan({ goal, level, days }, today) {
     seen[phase] = (seen[phase] || 0) + (rec[i] ? 0 : 1);
     const weekStart = addDays(start, i * 7);
     const built = buildWeek({ weekStart, phase, recovery: rec[i], weekInPhase: Math.max(0, seen[phase] - 1), goal, level, days, isLast: i === n - 1, recent });
-    recent = built.map((s) => s.workoutId);
+    recent = [...built.map((s) => s.workoutId), ...recent].slice(0, 15); // about the last 3 weeks
     const sessions = built.filter((s) => s.date >= today);
     weeks.push({ n: i + 1, start: weekStart, phase, recovery: rec[i], sessions });
   });
