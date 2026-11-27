@@ -169,6 +169,15 @@ curl -s -X DELETE $W/admin/config/guide -H "$A"                      # reset to 
 
 To stop new sign-ups, change or delete the `INVITE_CODE` secret.
 
+## Training coach: naidzinavicius.dev/train (owner only)
+
+A personal training coach in the same Worker, for you only. Sign in once with `ADMIN_TOKEN`; a session cookie keeps you signed in on that device for 90 days (KV keeps only its hash, under `train:sid:*`).
+
+- **Workouts:** a library of 45 structured workouts (recovery to sprints, plus FTP tests), each with a zone-coloured power graph in watts from your FTP, and a button that sends it to your Intervals.icu calendar.
+- **Settings:** pick which Intervals.icu account to train with: the original setup's key or one of the members. With nothing picked, the original setup's key is used.
+- **Routes:** `naidzinavicius.dev/train` and `naidzinavicius.dev/train/*` in `wrangler.toml`. It also answers at `<worker>/train` and `<worker>/intervals-mcp/train`.
+- Coming next: a goal-based plan that adapts to your recovery data, and rescheduling and swapping workouts.
+
 ## Code layout
 
 Plain JavaScript modules, no runtime dependencies. Wrangler bundles them from `src/index.js`.
@@ -185,7 +194,9 @@ Plain JavaScript modules, no runtime dependencies. Wrangler bundles them from `s
 | `src/garmin/` | `api.js` (Garmin token exchange and requests), `tools.js` (Garmin tools) |
 | `src/oauth/` | `common.js`, `discovery.js` (`.well-known` documents), `resource.js` (bearer check on `/mcp`), `register.js`, `authorize.js`, `token.js` |
 | `src/pages/` | `layout.js` (shared page shell), `join.js`, `garmin.js`, `admin.js` |
+| `src/train/` | The training coach at `/train`: `index.js` (routes and pages), `auth.js` (owner sign-in), `owner.js` (account and FTP), `workouts.js` (workout library and maths), `graph.js` (power graph), `layout.js` (page shell) |
 | `test.mjs` | End-to-end tests against mocked KV and APIs (`npm test`) |
+| `test-train.mjs` | Tests for `/train` (`npm test` runs both) |
 
 ## Notes
 

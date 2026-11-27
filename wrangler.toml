@@ -11,6 +11,9 @@ keep_vars = true
 # The code handles the /intervals-mcp prefix itself (BASE_PATH in src/config.js).
 routes = [
   { pattern = "naidzinavicius.dev/intervals-mcp*", zone_name = "naidzinavicius.dev" },
+  # Personal training coach (owner only), see src/train/.
+  { pattern = "naidzinavicius.dev/train", zone_name = "naidzinavicius.dev" },
+  { pattern = "naidzinavicius.dev/train/*", zone_name = "naidzinavicius.dev" },
   # OAuth discovery documents that RFC 8414 / RFC 9728 place at the domain root
   # (/.well-known/oauth-*/intervals-mcp...). Only these two paths; the rest of /.well-known stays on GitHub Pages.
   { pattern = "naidzinavicius.dev/.well-known/oauth-authorization-server*", zone_name = "naidzinavicius.dev" },
