@@ -436,6 +436,10 @@ assert(r.headers.get("location").includes("err="), "can't change the past");
 MOCKW = Array.from({ length: 20 }, (_, i) => ({ id: addDays0(tdy, i - 19), ctl: 40 + i, atl: 45 + (i % 5) }));
 html = await (await req("/train/progress")).text();
 assert(html.includes("Fitness, fatigue and form") && html.includes("<path") && html.includes("Weekly load: planned and done"), "progress page with fitness chart and weekly load");
+{
+  const hv = [...html.matchAll(/class="hov" data-pts="([^"]*)"/g)].map((m) => JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")));
+  assert(hv.length === 2 && hv[0].length === 20 && hv[0][19].r.map((r) => r[0]).join() === "Fitness (CTL),Fatigue (ATL),Form" && hv[0][19].r[0][1] === "59" && hv[1][0].r[0][0] === "Planned" && html.includes("querySelectorAll('.hov')"), "progress charts carry their values for the hover tooltip");
+}
 MOCKW = [];
 await post("/train/plan/end", {});
 

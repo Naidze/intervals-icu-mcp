@@ -144,11 +144,29 @@ function lineChart(series, { W = 640, H = 200, lines }) {
   const ticks = [0, Math.floor((n - 1) / 2), n - 1]
     .map((i, k) => `<text class="gx" text-anchor="${k === 0 ? "start" : k === 2 ? "end" : "middle"}" x="${x(i).toFixed(1)}" y="${H - 6}">${dayLabel(series[i].id, { day: "numeric", month: "short" })}</text>`)
     .join("");
-  return `<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Fitness chart">${grid
+  const pts = series.map((d, i) => ({ x: x(i) / W, t: dayLabel(d.id, { weekday: "short", day: "numeric", month: "short" }), r: lines.map((l) => [l.name, d[l.key] == null ? "–" : String(Math.round(d[l.key])), l.cls]) }));
+  return `${hoverWrap(pts)}<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Fitness chart">${grid
     .map((v) => `<line class="gbase" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="gy" x="${L - 6}" y="${(y(v) + 4).toFixed(1)}">${Math.round(v)}</text>`)
     .join("")}${lines.map((l) => `<path d="${path(l.key)}" class="ln ${l.cls}"/>`).join("")}${ticks}</svg>
-<ul class="legend">${lines.map((l) => `<li><i class="sw ${l.cls}"></i>${l.name}</li>`).join("")}</ul>`;
+</div><ul class="legend">${lines.map((l) => `<li><i class="sw ${l.cls}"></i>${l.name}</li>`).join("")}</ul>`;
 }
+
+// Hover (or tap) on a chart: a guide line and a tooltip with the values at that point.
+// pts: [{ x: 0-1 across the chart, t: title, r: [[name, value, swatch class]] }]
+const hoverWrap = (pts) => `<div class="hov" data-pts="${esc(JSON.stringify(pts))}"><div class="hov-line" hidden></div><div class="hov-tip" hidden></div>`;
+const HOVER_JS = `(function(){document.querySelectorAll('.hov').forEach(function(w){
+var pts=JSON.parse(w.dataset.pts||'[]'),line=w.querySelector('.hov-line'),tip=w.querySelector('.hov-tip'),svg=w.querySelector('svg');if(!pts.length||!svg)return;
+function show(e){var b=svg.getBoundingClientRect(),f=(e.clientX-b.left)/b.width,best=0;
+for(var i=1;i<pts.length;i++)if(Math.abs(pts[i].x-f)<Math.abs(pts[best].x-f))best=i;
+var p=pts[best],px=p.x*b.width,wb=w.getBoundingClientRect();
+line.hidden=false;line.style.left=(b.left-wb.left+px)+'px';
+tip.innerHTML='';var h=document.createElement('b');h.textContent=p.t;tip.appendChild(h);
+p.r.forEach(function(r){var d=document.createElement('div'),s=document.createElement('i');s.className='sw '+r[2];d.appendChild(s);d.appendChild(document.createTextNode(r[0]+': '));var v=document.createElement('b');v.textContent=r[1];d.appendChild(v);tip.appendChild(d);});
+tip.hidden=false;var tw=tip.offsetWidth,l=b.left-wb.left+px+12;if(l+tw>wb.width)l=b.left-wb.left+px-tw-12;tip.style.left=Math.max(0,l)+'px';}
+function hide(){line.hidden=true;tip.hidden=true;}
+w.addEventListener('pointermove',show);w.addEventListener('pointerdown',show);w.addEventListener('pointerleave',function(e){if(e.pointerType==='mouse')hide();});
+document.addEventListener('pointerdown',function(e){if(!w.contains(e.target))hide();});
+});})();`;
 
 function loadBars(plan, actual, today) {
   const W = 640, H = 170, B = 22, T = 8;
@@ -159,14 +177,15 @@ function loadBars(plan, actual, today) {
   const max = Math.max(1, ...planned, ...done);
   const bw = W / Math.max(weeks.length, 6);
   const h = (v) => ((H - B - T) * v) / max;
-  return `<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Planned and actual weekly load">${weeks
+  const pts = weeks.map((w, i) => ({ x: (i * bw + bw / 2) / W, t: `Week ${w.n} · ${dayLabel(w.start, { day: "numeric", month: "short" })}`, r: [["Planned", String(planned[i]), "plan"], ["Done", String(done[i]), "act"]] }));
+  return `${hoverWrap(pts)}<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Planned and actual weekly load">${weeks
     .map((w, i) => {
       const x = i * bw;
       return `<rect class="lb plan" x="${(x + bw * 0.12).toFixed(1)}" y="${(H - B - h(planned[i])).toFixed(1)}" width="${(bw * 0.36).toFixed(1)}" height="${h(planned[i]).toFixed(1)}" rx="2"><title>Week ${w.n} planned ${planned[i]}</title></rect>
 <rect class="lb act" x="${(x + bw * 0.52).toFixed(1)}" y="${(H - B - h(done[i])).toFixed(1)}" width="${(bw * 0.36).toFixed(1)}" height="${h(done[i]).toFixed(1)}" rx="2"><title>Week ${w.n} done ${done[i]}</title></rect>
 <text class="gx" x="${(x + bw / 2).toFixed(1)}" y="${H - 6}">${w.n}</text>`;
     })
-    .join("")}</svg><ul class="legend"><li><i class="sw plan"></i>Planned load</li><li><i class="sw act"></i>Your rides</li></ul>`;
+    .join("")}</svg></div><ul class="legend"><li><i class="sw plan"></i>Planned load</li><li><i class="sw act"></i>Your rides</li></ul>`;
 }
 
 export async function progressPage({ base, owner, athlete }, plan, today) {
@@ -215,7 +234,8 @@ export async function progressPage({ base, owner, athlete }, plan, today) {
         { key: "form", name: "Form", cls: "l-form" },
       ],
     })}<p class="note">Fitness should climb through base and build, then form rises in the taper.</p></div>
-<h2>Weekly load: planned and done</h2><div class="card">${loadBars(plan, actual, today)}${runHours ? `<p class="note">Done includes your runs.</p>` : ""}</div>`,
+<h2>Weekly load: planned and done</h2><div class="card">${loadBars(plan, actual, today)}${runHours ? `<p class="note">Done includes your runs.</p>` : ""}</div>
+<script>${HOVER_JS}</script>`,
     { active: "/progress" }
   );
 }
