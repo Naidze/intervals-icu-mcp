@@ -4,6 +4,7 @@ import { escapeHtml } from "../util.js";
 
 const NAV = [
   ["", "Today"],
+  ["/plan", "Plan"],
   ["/workouts", "Workouts"],
   ["/settings", "Settings"],
 ];
@@ -65,7 +66,43 @@ button.ghost,.btn.ghost{background:transparent;color:var(--ink);border:1px solid
 ul.list{list-style:none;padding:0;margin:0}ul.list li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 ul.list li:first-child{border-top:0;padding-top:0}ul.list span{color:var(--muted);font-size:13px;white-space:nowrap}
 .back{display:inline-block;color:var(--muted);text-decoration:none;font-size:14px;margin-bottom:10px}
+@media (max-width:480px){.brand{font-size:0;gap:0}nav{gap:0}nav a{padding:6px 10px}}
 .login{max-width:380px;margin:12vh auto 0}
+.ph-base{--ph:var(--z2)}.ph-build{--ph:var(--z3)}.ph-peak{--ph:var(--z5)}.ph-taper{--ph:var(--z4)}
+.goalhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.goalhead .sub{margin-bottom:14px}
+.btn.small,button.small{padding:7px 12px;font-size:14px}
+.phases{position:relative;display:flex;gap:3px;height:28px;margin:0 0 8px}
+.ph{background:color-mix(in srgb,var(--ph) 22%,var(--card));border-radius:6px;display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden}
+.ph span{font-size:12px;font-weight:650;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.phases .now{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:var(--ink);border-radius:2px}
+.tag{display:inline-block;font-size:12px;font-weight:650;color:var(--muted);background:var(--soft);padding:2px 10px;border-radius:999px;margin-bottom:6px}
+.ghead h2 a{text-decoration:none}
+h2 .muted{color:var(--muted);font-weight:500;font-size:14px}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.week .day{display:flex;flex-direction:column;gap:2px;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;text-decoration:none}
+.week .day b{font-size:12px;color:var(--muted);font-weight:650}.week .day span{font-size:13px;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.week .day em{font-style:normal;font-size:12px;color:var(--muted);margin-bottom:4px}.week .day .rest{color:var(--muted);font-weight:500}
+.week .day svg.graph.compact{height:28px;margin-top:auto}
+.week .day.today{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.week .day.past{opacity:.55}
+@media (max-width:640px){.week{grid-template-columns:1fr}.week .day{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:2px 10px}.week .day svg.graph.compact{grid-column:2/4;height:24px}.week .day em{margin:0}}
+.syncrow{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:24px;padding-top:14px;border-top:1px solid var(--line)}
+i.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ph);flex:none}
+ul.phlegend{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:4px;font-size:13px;color:var(--muted)}ul.phlegend li{display:flex;gap:8px;align-items:baseline}ul.phlegend b{color:var(--ink)}
+svg .lb{fill:var(--ph)}svg .lb.rec{opacity:.45}svg .lb.cur{stroke:var(--ink);stroke-width:2}
+.weeks{padding:4px 18px}
+details.wkrow{border-top:1px solid var(--line)}details.wkrow:first-child{border-top:0}
+details.wkrow summary{display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer;list-style:none}details.wkrow summary::-webkit-details-marker{display:none}
+details.wkrow summary span{color:var(--muted);font-size:14px;flex:1}details.wkrow summary em{font-style:normal;font-size:13px;color:var(--muted);white-space:nowrap}
+ul.sess{list-style:none;padding:0 0 10px 20px;margin:0}ul.sess li{display:grid;grid-template-columns:90px 1fr auto auto;gap:4px 12px;padding:5px 0;font-size:14px;align-items:baseline}
+ul.sess li .d,ul.sess li span{color:var(--muted);font-size:13px}ul.sess li a{font-weight:600;text-decoration:none}ul.sess li.past{opacity:.55}ul.sess li.today a{color:var(--accent)}
+@media (max-width:640px){ul.sess li{grid-template-columns:80px 1fr auto}ul.sess li .r{display:none}}
+form#goal .card{margin-bottom:12px}h2.first{margin-top:0}
+.opts{display:grid;gap:8px}label.opt{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+label.opt input{width:auto;margin-top:4px}label.opt b{display:block;font-weight:600}label.opt small{color:var(--muted);font-size:13px}
+label.opt:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--card))}
+.evf{margin-top:14px}.days{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+label.dayopt{margin:0;font-weight:600;font-size:13px;color:var(--muted)}label.dayopt span{display:block;margin-bottom:4px}
+button.danger{background:transparent;color:var(--err);border:1px solid var(--line)}
 `;
 
 // active: the nav path that is current ("" for Today), or null for pages without nav (sign-in).
