@@ -61,7 +61,7 @@ function readinessCard(plan, today, base) {
   const reasons = r && r.reasons.length ? `<ul class="why">${r.reasons.map((x) => `<li class="${x.delta < 0 ? "neg" : "pos"}">${esc(x.text)}</li>`).join("")}</ul>` : "";
   return `<div class="card ready">
 ${r ? `<div class="rhead"><div class="ring b-${r.band}" style="--v:${r.score}"><b>${r.score}</b></div><div><h2>${BAND[r.band][0]}</h2><p class="note" style="margin:0">${BAND[r.band][1]}${r.form != null ? ` Form ${Math.round(r.form)}.` : ""}</p></div></div>${reasons}${r.by === "ai" ? `<p class="note" style="margin:8px 0 0">The AI coach reviewed today and the coming days.</p>` : r.by === "rules-fallback" ? `<p class="note" style="margin:8px 0 0">The AI coach couldn't answer, so the training rules adjusted today.</p>` : ""}` : `<h2 style="margin:0 0 4px">How are you today?</h2>`}
-<form method="post" action="${base}/checkin" class="checkin"><span class="note">${c ? "Your check-in:" : "How do you feel?"}</span><div class="feels">${feelBtns}</div>
+<form method="post" action="${base}/checkin" class="checkin"${plan.aiDaily ? ` data-busy="${busyAttr(BUSY_DAILY)}"` : ""}><span class="note">${c ? "Your check-in:" : "How do you feel?"}</span><div class="feels">${feelBtns}</div>
 <label class="sick"><input type="checkbox" name="sick" value="1"${c?.sick ? " checked" : ""}> Ill or injured</label></form></div>`;
 }
 
@@ -210,7 +210,7 @@ ${phaseBar(plan, today)}
 <h2>Weekly load</h2><div class="card">${loadChart(plan, today)}<p class="note">Every 4th week is lighter so your body can absorb the work.</p></div>
 <h2>Weeks</h2><div class="card weeks">${weeks}</div>
 ${syncNote(plan, base)}
-${ai ? `<h2>Daily adjustments</h2><div class="card"><p class="note" style="margin-top:0">Each morning (and after a check-in or a new ride) the plan adapts to how you are. ${plan.aiDaily ? "Now: the AI coach decides, from your readiness, check-in, recent rides and the coming week. Every change is checked against the training rules, and when the AI can't answer, the rules adapt instead." : "Now: the training rules decide, from your readiness score."}</p><form method="post" action="${base}/plan/daily"><input type="hidden" name="ai" value="${plan.aiDaily ? "0" : "1"}"><button class="ghost small" type="submit">${plan.aiDaily ? "Use the training rules" : "Let the AI coach decide"}</button></form></div>` : ""}
+${ai ? `<h2>Daily adjustments</h2><div class="card"><p class="note" style="margin-top:0">Each morning (and after a check-in or a new ride) the plan adapts to how you are. ${plan.aiDaily ? "Now: the AI coach decides, from your readiness, check-in, recent rides and the coming week. Every change is checked against the training rules, and when the AI can't answer, the rules adapt instead." : "Now: the training rules decide, from your readiness score."}</p><form method="post" action="${base}/plan/daily"${plan.aiDaily ? "" : ` data-busy="${busyAttr(BUSY_DAILY)}"`}><input type="hidden" name="ai" value="${plan.aiDaily ? "0" : "1"}"><button class="ghost small" type="submit">${plan.aiDaily ? "Use the training rules" : "Let the AI coach decide"}</button></form></div>` : ""}
 <h2>End this plan</h2><form class="card row" method="post" action="${base}/plan/end"><div class="grow note" style="margin:0">Deletes the plan and its upcoming workouts from your Intervals.icu calendar. Completed rides stay.</div><button class="ghost danger" type="submit" onclick="return this.dataset.armed?true:(this.dataset.armed=1,this.textContent='Tap again to end',false)">End plan</button></form>`,
     { active: "/plan" }
   );
@@ -233,6 +233,12 @@ function weekCards(prev, plan) {
 <div class="card"><h2 class="first">Strength training days</h2><p class="note" style="margin-top:0">Your strength coach plans these sessions. No key ride goes on them or the day after, and rides on those days stay short and easy.</p><div class="chks">${checks}</div></div>`;
 }
 
+const BUSY_RULES = ["Building your plan", "Laying out the phases and recovery weeks…", "Fitting workouts to your days…", "Sending the first two weeks to Intervals.icu…"];
+const BUSY_AI = ["The AI coach is building your plan", "Laying out the phases and recovery weeks…", "Looking at your goal and riding days…", "Picking workouts from the library…", "Balancing hard and easy days…", "Keeping key rides away from strength days…", "Checking every week against the training rules…", "Sending the first two weeks to Intervals.icu…", "Almost there. AI answers can take up to a minute…"];
+const BUSY_WEEK_AI = ["Updating your plan", "Rebuilding from today…", "The AI coach is picking workouts for your new week…", "Checking every week against the training rules…", "Updating your Intervals.icu calendar…"];
+const BUSY_DAILY = ["The AI coach is reviewing today", "Reading your readiness and check-in…", "Looking at your recent rides…", "Checking the coming week…", "Checking changes against the training rules…"];
+const busyAttr = (list) => esc(JSON.stringify(list));
+
 export function newPlanPage(base, today, err = "", prev = null, plan = null, ai = false) {
   const v = (k, d = "") => esc(prev?.get(k) ?? d);
   const type = prev?.get("type") || "event";
@@ -243,7 +249,7 @@ export function newPlanPage(base, today, err = "", prev = null, plan = null, ai 
     "New plan",
     `<h1>Set your goal</h1><p class="sub">Your plan starts this week. You can change days and workouts later.</p>
 ${err ? `<div class="flash err">${esc(err)}</div>` : ""}
-<form method="post" action="${base}/plan" id="goal">
+<form method="post" action="${base}/plan" id="goal" data-busy="${busyAttr(BUSY_RULES)}" data-busy-ai="${busyAttr(BUSY_AI)}">
 <div class="card"><h2 class="first">What are you training for?</h2>
 <div class="opts">${Object.entries(GOAL_TYPES).map(([k, l]) => radio("type", k, l, type === k, GOAL_HINTS[k] || "")).join("")}</div>
 <div id="event" class="evf"${type === "event" ? "" : " hidden"}>
@@ -257,7 +263,7 @@ ${weekCards(prev, plan)}
 ${ai ? `<div class="card"><h2 class="first">Who builds the plan</h2><div class="opts">${radio("builder", "rules", "Training rules", (prev?.get("builder") || plan?.builder || "rules") !== "ai", "A proven structure, built instantly.")}${radio("builder", "ai", "AI coach", (prev?.get("builder") || plan?.builder) === "ai", "Picks every workout from the library for your goal, following the same rules. Each week is checked, and any week that breaks a rule keeps the rules' workouts. Takes up to a minute.")}</div></div>` : ""}
 <button type="submit" id="build">Build my plan</button>
 </form>
-<script>(function(){var f=document.getElementById('goal');f.addEventListener('change',function(){var e=f.type.value==='event';document.getElementById('event').hidden=!e;document.getElementById('noevent').hidden=e;});f.addEventListener('submit',function(){var b=document.getElementById('build');setTimeout(function(){b.disabled=true;b.textContent=f.builder&&f.builder.value==='ai'?'The AI coach is building your plan…':'Building…';},0);});})();</script>`,
+<script>(function(){var f=document.getElementById('goal');f.addEventListener('change',function(){var e=f.type.value==='event';document.getElementById('event').hidden=!e;document.getElementById('noevent').hidden=e;});})();</script>`,
     { active: "/plan", status: err ? 400 : 200 }
   );
 }
@@ -328,7 +334,7 @@ export function weekPage(base, plan, err = "", prev = null) {
     base,
     "Change your week",
     `<a class="back" href="${base}/plan">← Plan</a><h1>Change your week</h1><p class="sub">Your plan is rebuilt from today with the same goal and phases. Past rides stay as they are.</p>
-${err ? `<div class="flash err">${esc(err)}</div>` : ""}<form method="post" action="${base}/plan/week" id="goal">${weekCards(prev, plan)}<button type="submit">Update my plan</button></form>`,
+${err ? `<div class="flash err">${esc(err)}</div>` : ""}<form method="post" action="${base}/plan/week" id="goal" data-busy="${busyAttr(plan.builder === "ai" ? BUSY_WEEK_AI : ["Updating your plan", "Rebuilding from today…", "Updating your Intervals.icu calendar…"])}">${weekCards(prev, plan)}<button type="submit">Update my plan</button></form>`,
     { active: "/plan", status: err ? 400 : 200 }
   );
 }

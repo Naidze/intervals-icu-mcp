@@ -142,6 +142,12 @@ svg .lb.plan{fill:var(--line)}svg .lb.act{fill:var(--accent)}i.sw.plan{backgroun
 .msg.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:dot 1.2s infinite ease-in-out}.msg.typing i:nth-child(2){animation-delay:.15s}.msg.typing i:nth-child(3){animation-delay:.3s}
 @keyframes dot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 @media (prefers-reduced-motion:reduce){.msg.typing i{animation:none;opacity:.6}}
+.busy{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:24px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:fadein .2s ease-out}
+.busy-in{max-width:320px;text-align:center}.busy-in h2{margin:18px 0 6px;font-size:20px}.busy-in p{margin:0;color:var(--muted);min-height:3em;transition:opacity .3s}
+.spin{width:44px;height:44px;margin:0 auto;border-radius:50%;border:4px solid color-mix(in srgb,var(--muted) 30%,transparent);border-top-color:var(--accent,#3fbf8f);animation:spin .9s linear infinite}
+.busy-bar{height:4px;margin-top:18px;border-radius:2px;background:color-mix(in srgb,var(--muted) 25%,transparent);overflow:hidden}.busy-bar i{display:block;height:100%;width:0;background:var(--accent,#3fbf8f);transition:width 1.5s ease-out}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes fadein{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}.busy{animation:none}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button:disabled{opacity:.55;cursor:default}
 textarea.ask{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;resize:vertical}
 .sugg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.sugg button{padding:6px 12px;font-size:13px;background:var(--soft);color:var(--ink);font-weight:500}
@@ -150,6 +156,22 @@ button.danger{background:transparent;color:var(--err);border:1px solid var(--lin
 `;
 
 // active: the nav path that is current ("" for Today), or null for pages without nav (sign-in).
+// Forms with data-busy (a JSON list of status texts; data-busy-ai when the AI coach is picked) show a
+// full-screen "working" overlay while the server builds, cycling through the texts, and can't be sent twice.
+const BUSY_JS = `(function(){
+document.addEventListener('submit',function(e){var f=e.target;if(!f||!f.dataset||!f.dataset.busy)return;
+if(f.dataset.sent){e.preventDefault();return;}f.dataset.sent='1';
+var ai=f.dataset.busyAi&&f.elements.builder&&f.elements.builder.value==='ai';var t;try{t=JSON.parse(ai?f.dataset.busyAi:f.dataset.busy);}catch(x){t=['Working…'];}
+var o=document.createElement('div');o.className='busy';o.setAttribute('role','status');o.setAttribute('aria-live','polite');
+o.innerHTML='<div class="busy-in"><div class="spin"></div><h2></h2><p></p><div class="busy-bar"><i></i></div></div>';
+o.querySelector('h2').textContent=t[0];document.body.appendChild(o);
+var p=o.querySelector('p'),bar=o.querySelector('.busy-bar i'),i=0;p.textContent=t.length>1?t[1]:'';
+var tick=setInterval(function(){i++;var n=t.length>1?1+(i%(t.length-1)):0;p.style.opacity=0;setTimeout(function(){p.textContent=t[n]||'';p.style.opacity=1;},300);bar.style.width=Math.min(92,100*(1-Math.pow(.85,i)))+'%';},2400);
+setTimeout(function(){bar.style.width='12%';},50);
+f.querySelectorAll('button[type=submit]').forEach(function(b){setTimeout(function(){b.disabled=true;},0);});
+addEventListener('pageshow',function(ev){if(ev.persisted){clearInterval(tick);o.remove();delete f.dataset.sent;f.querySelectorAll('button[type=submit]').forEach(function(b){b.disabled=false;});}});
+});})();`;
+
 export function trainPage(base, title, inner, { active = null, status = 200, headers = {} } = {}) {
   const nav =
     active == null
@@ -162,7 +184,7 @@ export function trainPage(base, title, inner, { active = null, status = 200, hea
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>${escapeHtml(title)} · Train</title>${headTags(base)}<style>${CSS}</style></head><body>
 <header class="top"><div class="bar-in"><a class="brand" href="${base}/"><i></i>Train</a>${nav}</div></header>
-<main>${inner}</main></body></html>`,
+<main>${inner}</main><script>${BUSY_JS}</script></body></html>`,
     {
       status,
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", ...headers },
