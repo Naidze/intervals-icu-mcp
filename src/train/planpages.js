@@ -216,7 +216,7 @@ export function planPage({ base, ftp, url, env }, plan, today) {
     `<div class="goalhead"><div><h1>${esc(goalTitle(plan))}</h1><p class="sub">${dayLabel(plan.start)} to ${dayLabel(plan.goal.date)} · ${plan.weeks.length} weeks · ${esc(LEVELS[plan.level][0])}</p></div><div class="row" style="gap:6px"><a class="btn ghost small" href="${base}/plan/week">Change your week</a><a class="btn ghost small" href="${base}/plan/new">New plan</a></div></div>
 ${url?.searchParams.get("daily") ? `<div class="flash ok">${plan.aiDaily ? "The AI coach now makes the daily adjustments, starting with today." : "The training rules now make the daily adjustments."}</div>` : ""}
 ${url?.searchParams.get("week") ? `<div class="flash ok">Plan updated for your new week.${AI_FLASH[url.searchParams.get("ai")] ? " " + AI_FLASH[url.searchParams.get("ai")] : ""}</div>` : url?.searchParams.get("syncerr") ? `<div class="flash err">Plan updated, but Intervals.icu couldn't be reached. Use Sync now in a moment.</div>` : ""}
-${plan.builder === "ai" ? `<div class="card aiplan"><b>Built by the AI coach</b>${plan.aiSummary ? `<p class="note" style="margin:6px 0 0">${esc(plan.aiSummary)}</p>` : ""}<p class="note" style="margin:6px 0 0">${aiMissed(plan)}Daily adjustments still follow the training rules.</p></div>` : ""}
+${plan.builder === "ai" ? `<div class="card aiplan"><b>Built by the AI coach</b>${plan.aiSummary ? `<p class="note" style="margin:6px 0 0">${esc(plan.aiSummary)}</p>` : ""}${aiMissed(plan)}<p class="note" style="margin:6px 0 0">${plan.aiDaily ? "The AI coach also makes the daily adjustments." : "Daily adjustments follow the training rules."}</p></div>` : ""}
 ${phaseBar(plan, today)}
 <ul class="phlegend">${used.map((p) => `<li><i class="dot ph-${p}"></i><b>${PHASES[p].name}</b> ${PHASES[p].about}</li>`).join("")}</ul>
 <h2>Weekly load</h2><div class="card">${loadChart(plan, today)}<p class="note">Every 4th week is lighter so your body can absorb the work.</p></div>
@@ -291,9 +291,12 @@ const AI_FLASH = {
 };
 
 function aiMissed(plan) {
-  const n = plan.weeks.filter((w) => w.ai === false).map((w) => w.n);
-  if (!n.length) return "";
-  return n.length === 1 ? `Week ${n[0]} broke a training rule, so it uses the rules' workouts. ` : `Weeks ${n.join(", ")} broke a training rule, so they use the rules' workouts. `;
+  const out = [];
+  for (const w of plan.weeks) {
+    if (w.ai === false) out.push(`Week ${w.n} uses the rules' workouts${w.aiIssue ? ` (${esc(w.aiIssue)})` : ""}: the AI's picks broke a training rule twice.`);
+    else if (w.ai && w.aiFixed?.length) out.push(`Week ${w.n}: adjusted to fit the rules (${esc(w.aiFixed.join("; "))}).`);
+  }
+  return out.length ? `<ul class="note aiweeks">${out.map((x) => `<li>${x}</li>`).join("")}</ul>` : "";
 }
 
 export async function createPlan({ env, base, owner, athlete }, form, today) {
