@@ -198,9 +198,15 @@ export function planPage({ base, ftp, url, env }, plan, today) {
         .map((i) => addDays(w.start, i))
         .filter((d) => d >= plan.start && isStrengthDay(plan, d))
         .map((d) => ({ date: d, k: 0, html: `<li class="strength${d < today ? " past" : ""}${d === today ? " today" : ""}"><span class="d">${dayLabel(d)}</span><a href="${base}/day/${d}">Strength training</a><span class="r">Your coach</span><span></span></li>` }));
-      const items = [...gym, ...rides].sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k);
+      // Every other day of the plan is a rest day, shown in its place too.
+      const taken = new Set([...gym, ...rides].map((x) => x.date));
+      const rest = [0, 1, 2, 3, 4, 5, 6]
+        .map((i) => addDays(w.start, i))
+        .filter((d) => d >= plan.start && d <= plan.goal.date && !taken.has(d))
+        .map((d) => ({ date: d, k: 2, html: `<li class="restday${d < today ? " past" : ""}${d === today ? " today" : ""}"><span class="d">${dayLabel(d)}</span><span class="rn">Rest day</span><span class="r"></span><span></span></li>` }));
+      const items = [...gym, ...rides, ...rest].sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k);
       const rows = w.sessions.length ? items.map((x) => x.html).join("") : "";
-      return `<details class="wkrow"${w === cur ? " open" : ""}><summary><i class="dot ph-${w.phase}"></i><b>Week ${w.n}</b><span>${dayLabel(w.start, { day: "numeric", month: "short" })} · ${PHASES[w.phase].name}${w.recovery ? " · recovery" : ""}</span><em>${longDur(weekTime(w))} · ${weekLoad(w)}</em></summary><ul class="sess">${rows || `<li><span class="note">No rides this week.</span></li>${gym.map((x) => x.html).join("")}`}</ul></details>`;
+      return `<details class="wkrow"${w === cur ? " open" : ""}><summary><i class="dot ph-${w.phase}"></i><b>Week ${w.n}</b><span>${dayLabel(w.start, { day: "numeric", month: "short" })} · ${PHASES[w.phase].name}${w.recovery ? " · recovery" : ""}</span><em>${longDur(weekTime(w))} · ${weekLoad(w)}</em></summary><ul class="sess">${rows || `<li><span class="note">No rides this week.</span></li>${[...gym, ...rest].sort((a, b) => a.date.localeCompare(b.date)).map((x) => x.html).join("")}`}</ul></details>`;
     })
     .join("");
   const used = [...new Set(plan.weeks.map((w) => w.phase))];
