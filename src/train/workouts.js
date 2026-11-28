@@ -252,6 +252,34 @@ push({ id: "th-climb-sim", cat: "threshold", name: "Climb simulation 2×20", abo
 push({ id: "an-6x45s", cat: "anaerobic", name: "Anaerobic 6×45s", about: "Six hard 45-second efforts with full recovery.", steps: [...WU_OPENERS(), X(6, [S(sec(45), 140, "Hard"), S(3, 50, "Easy")]), cd(30)] });
 push({ id: "an-crit-sim", cat: "anaerobic", name: "Crit simulation", about: "20 minutes of tempo with a 10-second jump every minute, like accelerating out of corners. Then 2 sets more.", steps: [...WU_OPENERS(), X(2, [X(10, [S(sec(10), 160, "Jump"), S(sec(50), 85, "Tempo")]), S(6, 50, "Easy")]), cd(40)] });
 
+// Goal-specific sessions (added with the goal profiles in methods.js; structures from common coaching practice)
+// Endurance with a twist, so endurance days can suit the goal
+for (const m of [60, 90, 120]) push({ id: `end-${m}-sprints`, cat: "endurance", name: `Endurance ${m >= 120 ? "2h" : m} with sprints`, about: "Steady Z2 with a short all-out sprint every 10 minutes in the middle part. Keeps the jump sharp without a hard day.", steps: [R(10, 45, 65), S(10, 67), X(Math.floor((m - 35) / 10), [S(sec(10), 190, "Sprint"), S(sec(590), 66, "Endurance")]), S(10, 67), R(5, 60, 45)] });
+for (const m of [150, 180]) push({ id: `end-${m}-upper`, cat: "endurance", name: `Endurance ${m === 180 ? "3h" : "2h30"} upper Z2`, about: "Long steady riding at the top of Z2. Lots of aerobic work and energy use for the fatigue it costs. Fuel it.", steps: [R(10, 45, 70), S(m - 15, 71), R(5, 60, 45)] });
+push({ id: "end-60-lowcad", cat: "endurance", name: "Endurance 60 with low-cadence blocks", about: "Short Z2 ride with 4-minute blocks at 60-65 rpm for strength on the bike.", steps: [R(10, 45, 65), X(3, [S(4, 76, "Low cadence 60-65 rpm"), S(11, 67, "Endurance")]), R(5, 60, 45)] });
+push({ id: "end-150-ssfinish", cat: "endurance", name: "Endurance 2h30 with sweet spot finish", about: "Long Z2 then 25 minutes of sweet spot on tired legs, like the last climb of a long event.", steps: [R(10, 45, 65), S(105, 68), S(25, 88, "Sweet spot"), S(5, 60), R(5, 60, 45)] });
+push({ id: "end-75-tempo", cat: "endurance", name: "Endurance 75 with tempo", about: "Z2 with one 15-minute tempo block in the middle.", steps: [R(10, 45, 65), S(25, 68), S(15, 82, "Tempo"), S(20, 68), R(5, 60, 45)] });
+
+// Climbing
+push({ id: "th-climb-repeats-4x8", cat: "threshold", name: "Climbing repeats 4×8 low cadence", about: "Four 8-minute climbs at threshold and 60-70 rpm, seated. Builds the strength to hold power on steep roads.", steps: [...WU_OPENERS(), X(4, [S(8, 97, "Climb 60-70 rpm"), S(4, 55, "Easy")]), cd(32)] });
+push({ id: "tempo-lowcad-3x15", cat: "tempo", name: "Low-cadence tempo 3×15", about: "Tempo at 60-65 rpm, seated and smooth: muscular endurance for long climbs.", steps: [wu(45), X(3, [S(15, 82, "Tempo 60-65 rpm"), S(5, 55, "Easy")]), cd(45)] });
+push({ id: "vo2-climb-5x5", cat: "vo2max", name: "Hill VO2max 5×5 seated/standing", about: "Five 5-minute efforts alternating a minute seated and a minute standing, like a steep climb. Equal recovery.", steps: [...WU_OPENERS(), X(5, [S(1, 108, "Seated"), S(1, 110, "Standing"), S(1, 108, "Seated"), S(1, 110, "Standing"), S(1, 108, "Seated"), S(5, 50, "Easy")]), cd(25)] });
+push({ id: "ss-climb-long-2x25", cat: "sweetspot", name: "Long climb 2×25", about: "Two 25-minute climbs at sweet spot that end with 3 minutes at threshold, as climbs often get steeper at the top.", steps: [wu(50), X(2, [S(22, 89, "Climb"), S(3, 100, "Steep finish"), S(6, 55, "Easy")]), cd(50)] });
+
+// VO2max classics
+push({ id: "vo2-30-15-3x13", cat: "vo2max", name: "30/15s 3×13", about: "Three sets of 13 × 30 seconds hard, 15 seconds easy. A well-studied way to rack up time near VO2max.", steps: [...WU_OPENERS(), X(3, [X(13, [S(sec(30), 120, "On"), S(sec(15), 50, "Off")]), S(3, 50, "Easy")]), cd(30)] });
+
+// Sprint and crit
+push({ id: "sp-overgeared-8x12s", cat: "sprint", name: "Over-geared sprints 8×12s", about: "Seated sprints from a slow roll (about 50 rpm) in a big gear: strength for the jump. ERG mode off.", steps: [...WU_OPENERS(), S(5, 65), X(8, [S(sec(12), 190, "Big-gear sprint"), S(4, 50, "Easy")]), S(10, 65), cd(40)] });
+push({ id: "sp-leadout-6x", cat: "sprint", name: "Lead-out sprints 6×", about: "30 seconds hard to wind up the speed, straight into a 10-second all-out sprint. Full recovery between.", steps: [...WU_OPENERS(), S(5, 65), X(6, [S(sec(30), 120, "Lead-out"), S(sec(10), 200, "Sprint"), S(5, 50, "Easy")]), S(5, 65), cd(40)] });
+push({ id: "sp-repeat-3x3", cat: "sprint", name: "Repeated sprints 3×(3×10s)", about: "Three sets of three 10-second sprints with 50 seconds between: sprinting again when already tired, like a crit finish.", steps: [...WU_OPENERS(), S(5, 65), X(3, [X(3, [S(sec(10), 190, "Sprint"), S(sec(50), 55, "Easy")]), S(6, 50, "Easy")]), S(5, 65), cd(40)] });
+push({ id: "sp-tired-3x10", cat: "sprint", name: "Sprint on tired legs 3×10", about: "Three 10-minute sweet spot blocks, each finished with a 15-second sprint. Teaches you to sprint at the end of a hard race.", steps: [wu(30), X(3, [S(10, 89, "Sweet spot"), S(sec(15), 180, "Sprint"), S(5, 50, "Easy")]), cd(30)] });
+push({ id: "an-bridge-6x", cat: "anaerobic", name: "Bridge and hold 6×", about: "45 seconds very hard to close a gap, then hold 3 minutes at sweet spot to stay in the move.", steps: [...WU_OPENERS(), X(6, [S(sec(45), 140, "Bridge"), S(3, 90, "Hold"), S(4, 50, "Easy")]), cd(40)] });
+
+// Time trial
+push({ id: "th-tt-pacing-60", cat: "threshold", name: "TT pacing 60", about: "Twenty minutes each at tempo, sweet spot and threshold without a break: practice for pacing a long time trial evenly.", steps: [wu(60), S(20, 85, "Tempo"), S(20, 91, "Sweet spot"), S(20, 97, "Threshold"), cd(60)] });
+push({ id: "th-tt-2x20-race", cat: "threshold", name: "TT efforts 2×20 at FTP", about: "Two 20-minute efforts at 100% with a strong finish: the last 2 minutes of each at 105%. Ride your TT position.", steps: [...WU_OPENERS(), X(2, [S(18, 99, "TT pace"), S(2, 105, "Finish"), S(8, 55, "Easy")]), cd(40)] });
+
 // ---- maths ----
 
 // Expand repeats into a flat list of steady/ramp segments.

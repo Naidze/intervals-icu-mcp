@@ -4,7 +4,7 @@ import { addDays, escapeHtml as esc } from "../util.js";
 import { longDur, powerGraph, summaryLine } from "./graph.js";
 import { trainPage } from "./layout.js";
 import {
-  FOCUS, GOAL_TYPES, LEVELS, PHASES, WEEKDAYS, allSessions, parseDaysForm, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime,
+  FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, WEEKDAYS, allSessions, parseDaysForm, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime,
 } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
@@ -237,13 +237,13 @@ export function newPlanPage(base, today, err = "", prev = null, plan = null) {
 ${err ? `<div class="flash err">${esc(err)}</div>` : ""}
 <form method="post" action="${base}/plan" id="goal">
 <div class="card"><h2 class="first">What are you training for?</h2>
-<div class="opts">${Object.entries(GOAL_TYPES).map(([k, l]) => radio("type", k, l, type === k)).join("")}</div>
+<div class="opts">${Object.entries(GOAL_TYPES).map(([k, l]) => radio("type", k, l, type === k, GOAL_HINTS[k] || "")).join("")}</div>
 <div id="event" class="evf"${type === "event" ? "" : " hidden"}>
 <div class="row"><div class="grow"><label for="en">Event</label><input id="en" name="name" value="${v("name")}" placeholder="e.g. Spring gran fondo" maxlength="80"></div>
 <div><label for="ed">Date</label><input id="ed" type="date" name="date" value="${v("date")}" min="${addDays(mondayOf(today), 21)}"></div></div>
 <label style="margin-top:14px">Kind of event</label><div class="opts">${Object.entries(FOCUS).map(([k, l]) => radio("focus", k, l, (prev?.get("focus") || "endurance") === k)).join("")}</div>
 </div>
-<p class="note" id="noevent"${type === "event" ? " hidden" : ""}>A 12-week plan that ends with an FTP test.</p></div>
+<p class="note" id="noevent"${type === "event" ? " hidden" : ""}>A 12-week plan that ends with a test, so you can see the progress.</p></div>
 ${weekCards(prev, plan)}
 <div class="card"><h2 class="first">Your experience</h2><div class="opts">${Object.entries(LEVELS).map(([k, l]) => radio("level", k, l[0], (prev?.get("level") || "intermediate") === k, l[1])).join("")}</div></div>
 <button type="submit">Build my plan</button>
