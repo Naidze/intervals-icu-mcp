@@ -7,6 +7,7 @@ import { garminFor } from "../users.js";
 import { addDays } from "../util.js";
 import { adaptToday, applyRpe, applyRuns, isRun, logChanges, markCompletion, readiness } from "./adapt.js";
 import { dailyNote, hasCoachAI } from "./gemini.js";
+import { aiAdapt } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 
 const checkinKey = (day) => "train:checkin:" + day;
@@ -48,11 +49,17 @@ export async function runDaily(env, owner, today, { force = false, athlete = nul
   const run = ranYesterday.length ? { time: ranYesterday.reduce((t, a) => t + (a.moving_time || 0), 0), load: Math.round(ranYesterday.reduce((t, a) => t + (a.icu_training_load || 0), 0)) } : null;
   const ready = readiness(days, garmin, checkin, { strength, run });
   plan.readiness = { date: today, score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, garmin: !!garmin, checkin: checkin || null };
-  const changes = [...(Array.isArray(acts) ? [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)] : []), ...adaptToday(plan, today, ready)];
+  const facts = Array.isArray(acts) ? [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)] : [];
+  // With AI daily adjustments on, the AI coach decides (checked against the rules); otherwise, or when it
+  // can't answer, the rules adapt today's ride to readiness.
+  const ai = plan.aiDaily && hasCoachAI(env) ? await aiAdapt(env, plan, today, ready, athlete, checkin).catch(() => null) : null;
+  plan.readiness.by = plan.aiDaily ? (ai ? "ai" : "rules-fallback") : "rules";
+  const changes = [...facts, ...(ai ? ai.changes : adaptToday(plan, today, ready))];
   logChanges(plan, changes, today);
   plan.adaptedOn = today;
+  if (ai?.note) plan.note = { date: today, text: ai.note };
   // Gemini's note for the day: once a day, and again when the plan changed.
-  if (hasCoachAI(env) && (plan.note?.date !== today || changes.length)) {
+  else if (hasCoachAI(env) && (plan.note?.date !== today || changes.length)) {
     const text = await dailyNote(env, plan, today, athlete).catch(() => null);
     if (text) plan.note = { date: today, text };
   }

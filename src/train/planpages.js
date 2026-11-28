@@ -10,6 +10,7 @@ import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, sy
 import { workoutById } from "./workouts.js";
 import { FEELINGS, isStrengthDay, logChanges } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
+import { runDaily } from "./daily.js";
 import { hasCoachAI } from "./gemini.js";
 
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
@@ -59,7 +60,7 @@ function readinessCard(plan, today, base) {
     .join("");
   const reasons = r && r.reasons.length ? `<ul class="why">${r.reasons.map((x) => `<li class="${x.delta < 0 ? "neg" : "pos"}">${esc(x.text)}</li>`).join("")}</ul>` : "";
   return `<div class="card ready">
-${r ? `<div class="rhead"><div class="ring b-${r.band}" style="--v:${r.score}"><b>${r.score}</b></div><div><h2>${BAND[r.band][0]}</h2><p class="note" style="margin:0">${BAND[r.band][1]}${r.form != null ? ` Form ${Math.round(r.form)}.` : ""}</p></div></div>${reasons}` : `<h2 style="margin:0 0 4px">How are you today?</h2>`}
+${r ? `<div class="rhead"><div class="ring b-${r.band}" style="--v:${r.score}"><b>${r.score}</b></div><div><h2>${BAND[r.band][0]}</h2><p class="note" style="margin:0">${BAND[r.band][1]}${r.form != null ? ` Form ${Math.round(r.form)}.` : ""}</p></div></div>${reasons}${r.by === "ai" ? `<p class="note" style="margin:8px 0 0">The AI coach reviewed today and the coming days.</p>` : r.by === "rules-fallback" ? `<p class="note" style="margin:8px 0 0">The AI coach couldn't answer, so the training rules adjusted today.</p>` : ""}` : `<h2 style="margin:0 0 4px">How are you today?</h2>`}
 <form method="post" action="${base}/checkin" class="checkin"><span class="note">${c ? "Your check-in:" : "How do you feel?"}</span><div class="feels">${feelBtns}</div>
 <label class="sick"><input type="checkbox" name="sick" value="1"${c?.sick ? " checked" : ""}> Ill or injured</label></form></div>`;
 }
@@ -181,8 +182,9 @@ function loadChart(plan, today) {
   return `<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Planned weekly load">${bars}</svg>`;
 }
 
-export function planPage({ base, ftp, url }, plan, today) {
+export function planPage({ base, ftp, url, env }, plan, today) {
   const cur = weekOf(plan, today);
+  const ai = !!env && hasCoachAI(env);
   const weeks = plan.weeks
     .map((w) => {
       const rows = w.sessions
@@ -200,6 +202,7 @@ export function planPage({ base, ftp, url }, plan, today) {
     base,
     "Plan",
     `<div class="goalhead"><div><h1>${esc(goalTitle(plan))}</h1><p class="sub">${dayLabel(plan.start)} to ${dayLabel(plan.goal.date)} · ${plan.weeks.length} weeks · ${esc(LEVELS[plan.level][0])}</p></div><div class="row" style="gap:6px"><a class="btn ghost small" href="${base}/plan/week">Change your week</a><a class="btn ghost small" href="${base}/plan/new">New plan</a></div></div>
+${url?.searchParams.get("daily") ? `<div class="flash ok">${plan.aiDaily ? "The AI coach now makes the daily adjustments, starting with today." : "The training rules now make the daily adjustments."}</div>` : ""}
 ${url?.searchParams.get("week") ? `<div class="flash ok">Plan updated for your new week.${AI_FLASH[url.searchParams.get("ai")] ? " " + AI_FLASH[url.searchParams.get("ai")] : ""}</div>` : url?.searchParams.get("syncerr") ? `<div class="flash err">Plan updated, but Intervals.icu couldn't be reached. Use Sync now in a moment.</div>` : ""}
 ${plan.builder === "ai" ? `<div class="card aiplan"><b>Built by the AI coach</b>${plan.aiSummary ? `<p class="note" style="margin:6px 0 0">${esc(plan.aiSummary)}</p>` : ""}<p class="note" style="margin:6px 0 0">${aiMissed(plan)}Daily adjustments still follow the training rules.</p></div>` : ""}
 ${phaseBar(plan, today)}
@@ -207,6 +210,7 @@ ${phaseBar(plan, today)}
 <h2>Weekly load</h2><div class="card">${loadChart(plan, today)}<p class="note">Every 4th week is lighter so your body can absorb the work.</p></div>
 <h2>Weeks</h2><div class="card weeks">${weeks}</div>
 ${syncNote(plan, base)}
+${ai ? `<h2>Daily adjustments</h2><div class="card"><p class="note" style="margin-top:0">Each morning (and after a check-in or a new ride) the plan adapts to how you are. ${plan.aiDaily ? "Now: the AI coach decides, from your readiness, check-in, recent rides and the coming week. Every change is checked against the training rules, and when the AI can't answer, the rules adapt instead." : "Now: the training rules decide, from your readiness score."}</p><form method="post" action="${base}/plan/daily"><input type="hidden" name="ai" value="${plan.aiDaily ? "0" : "1"}"><button class="ghost small" type="submit">${plan.aiDaily ? "Use the training rules" : "Let the AI coach decide"}</button></form></div>` : ""}
 <h2>End this plan</h2><form class="card row" method="post" action="${base}/plan/end"><div class="grow note" style="margin:0">Deletes the plan and its upcoming workouts from your Intervals.icu calendar. Completed rides stay.</div><button class="ghost danger" type="submit" onclick="return this.dataset.armed?true:(this.dataset.armed=1,this.textContent='Tap again to end',false)">End plan</button></form>`,
     { active: "/plan" }
   );
@@ -282,7 +286,10 @@ export async function createPlan({ env, base, owner, athlete }, form, today) {
   const plan = generatePlan(parsed, today);
   plan.ftpStart = athlete?.ftp || null;
   let aiNote = "";
-  if (ai && form.get("builder") === "ai") aiNote = aiResult(await aiFillPlan(env, plan, today, athlete));
+  if (ai && form.get("builder") === "ai") {
+    aiNote = aiResult(await aiFillPlan(env, plan, today, athlete));
+    plan.aiDaily = true;
+  }
   let syncErr = false;
   if (owner) {
     try {
@@ -324,6 +331,16 @@ export function weekPage(base, plan, err = "", prev = null) {
 ${err ? `<div class="flash err">${esc(err)}</div>` : ""}<form method="post" action="${base}/plan/week" id="goal">${weekCards(prev, plan)}<button type="submit">Update my plan</button></form>`,
     { active: "/plan", status: err ? 400 : 200 }
   );
+}
+
+export async function setAiDaily({ env, base, owner, athlete }, form, today) {
+  const plan = await loadPlan(env);
+  if (!plan) return redirect(base + "/plan/new");
+  plan.aiDaily = form.get("ai") === "1" && hasCoachAI(env);
+  await savePlan(env, plan);
+  // Re-run today's review with the new choice.
+  if (owner) await runDaily(env, owner, today, { force: true, athlete }).catch(() => null);
+  return redirect(`${base}/plan?daily=1`);
 }
 
 export async function changeWeek({ env, base, owner, athlete }, form, today) {
