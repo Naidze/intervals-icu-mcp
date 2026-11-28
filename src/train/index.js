@@ -9,8 +9,9 @@ import { checkToken, endSession, isSignedIn, sameOrigin, startSession } from "./
 import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
 import { trainPage } from "./layout.js";
 import { athleteInfo, getOwner, ownerChoices, setOwner } from "./owner.js";
-import { changeWeek, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, syncNow } from "./planpages.js";
+import { changeWeek, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
 import { coachPage, coachPost } from "./coachpage.js";
+import { hasCoachAI } from "./gemini.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
 import { getCheckin, putCheckin, recordRpe, runDaily } from "./daily.js";
 import { loadPlan } from "./sync.js";
@@ -70,12 +71,13 @@ export async function handleTrain(request, env, base, path) {
     const plan = await loadPlan(env);
     return plan ? planPage(ctx, plan, today) : redirect(base + "/plan/new");
   }
-  if (path === "/plan/new" && method === "GET") return newPlanPage(base, today, "", null, await loadPlan(env));
+  if (path === "/plan/new" && method === "GET") return newPlanPage(base, today, "", null, await loadPlan(env), hasCoachAI(env));
   if (path === "/plan/week" && method === "GET") {
     const plan = await loadPlan(env);
     return plan ? weekPage(base, plan) : redirect(base + "/plan/new");
   }
   if (path === "/plan/week" && method === "POST") return changeWeek(ctx, await request.formData(), today);
+  if (path === "/plan/daily" && method === "POST") return setAiDaily(ctx, await request.formData(), today);
   if (path === "/plan" && method === "POST") return createPlan(ctx, await request.formData(), today);
   if (path === "/checkin" && method === "POST") {
     const form = await request.formData();

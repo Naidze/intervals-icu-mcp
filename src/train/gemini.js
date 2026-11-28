@@ -57,8 +57,13 @@ async function listModels(env) {
   return out;
 }
 
-async function call(env, model, body, thinking) {
-  const generationConfig = { temperature: 0.4, maxOutputTokens: thinking ? 900 : 4000, ...(thinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}) };
+async function call(env, model, body, thinking, opts = {}) {
+  const generationConfig = {
+    temperature: 0.4,
+    maxOutputTokens: opts.maxTokens || (thinking ? 900 : 4000),
+    ...(thinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+    ...(opts.json ? { responseMimeType: "application/json" } : {}),
+  };
   return fetch(`${API}/${model}:generateContent`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
@@ -77,15 +82,16 @@ export class GeminiError extends Error {
   }
 }
 
-async function attempt(env, model, body) {
-  let res = await call(env, model, body, true);
+async function attemptOnce(env, model, body, opts) {
+  let res = await call(env, model, body, true, opts);
   // A model that doesn't take a thinking budget: ask again without one.
-  if (res.status === 400 && /thinking/i.test(await res.clone().text())) res = await call(env, model, body, false);
+  if (res.status === 400 && /thinking/i.test(await res.clone().text())) res = await call(env, model, body, false, opts);
   return res;
 }
 
-async function generate(env, body) {
+async function generate(env, body, opts = {}) {
   let model = await geminiModel(env);
+  const attempt = (e, m, b) => attemptOnce(e, m, b, opts);
   let res = await attempt(env, model, body);
   let models = null;
   const list = async () => (models = models || (await listModels(env).catch(() => [])));
@@ -129,6 +135,20 @@ export function geminiTrouble(e) {
 }
 
 const textOf = (parts) => parts.map((p) => p.text || "").join("").trim();
+
+// One-off JSON answer (used to build plans): Gemini, else Workers AI. Returns { text, via }.
+export async function askJSON(env, system, prompt, maxTokens = 6000) {
+  if (hasGemini(env)) {
+    try {
+      const parts = await generate(env, { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }] }, { maxTokens, json: true });
+      return { text: textOf(parts), via: "gemini" };
+    } catch (e) {
+      if (!hasWorkersAI(env) || !fallsBack(e)) throw e;
+    }
+  }
+  const res = await runWorkersAI(env, [{ role: "system", content: system }, { role: "user", content: prompt }], { maxTokens: Math.min(maxTokens, 4000) });
+  return { text: replyText(res), via: "workers-ai" };
+}
 
 // What Gemini knows about the plan: compact, plain text.
 export function planContext(plan, today, athlete) {
