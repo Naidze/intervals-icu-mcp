@@ -11,6 +11,7 @@ import { trainPage } from "./layout.js";
 import { athleteInfo, getOwner, ownerChoices, setOwner } from "./owner.js";
 import { changeWeek, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, syncNow } from "./planpages.js";
 import { coachPage, coachPost } from "./coachpage.js";
+import { hasCoachAI } from "./gemini.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
 import { getCheckin, putCheckin, recordRpe, runDaily } from "./daily.js";
 import { loadPlan } from "./sync.js";
@@ -70,7 +71,7 @@ export async function handleTrain(request, env, base, path) {
     const plan = await loadPlan(env);
     return plan ? planPage(ctx, plan, today) : redirect(base + "/plan/new");
   }
-  if (path === "/plan/new" && method === "GET") return newPlanPage(base, today, "", null, await loadPlan(env));
+  if (path === "/plan/new" && method === "GET") return newPlanPage(base, today, "", null, await loadPlan(env), hasCoachAI(env));
   if (path === "/plan/week" && method === "GET") {
     const plan = await loadPlan(env);
     return plan ? weekPage(base, plan) : redirect(base + "/plan/new");

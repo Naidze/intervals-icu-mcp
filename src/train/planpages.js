@@ -9,6 +9,8 @@ import {
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
 import { FEELINGS, isStrengthDay, logChanges } from "./adapt.js";
+import { aiFillPlan } from "./aiplan.js";
+import { hasCoachAI } from "./gemini.js";
 
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
 export const dayLabel = (day, opts = { weekday: "short", day: "numeric", month: "short" }) =>
@@ -104,8 +106,9 @@ export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
   const todays = allSessions(plan).filter((s) => s.date === today);
   const next = allSessions(plan).find((s) => s.date > today);
   const toGo = daysBetween(today, plan.goal.date);
+  const aiF = AI_FLASH[url.searchParams.get("ai")];
   const flash = url.searchParams.get("made")
-    ? `<div class="flash ok">Your plan is ready. The next ${SYNC_DAYS} days are on your Intervals.icu calendar.</div>`
+    ? `<div class="flash ${url.searchParams.get("ai") === "none" ? "err" : "ok"}">Your plan is ready. The next ${SYNC_DAYS} days are on your Intervals.icu calendar.${aiF ? " " + aiF : ""}</div>`
     : url.searchParams.get("synced")
       ? `<div class="flash ok">Synced to Intervals.icu.</div>`
       : url.searchParams.get("syncerr")
@@ -197,7 +200,8 @@ export function planPage({ base, ftp, url }, plan, today) {
     base,
     "Plan",
     `<div class="goalhead"><div><h1>${esc(goalTitle(plan))}</h1><p class="sub">${dayLabel(plan.start)} to ${dayLabel(plan.goal.date)} · ${plan.weeks.length} weeks · ${esc(LEVELS[plan.level][0])}</p></div><div class="row" style="gap:6px"><a class="btn ghost small" href="${base}/plan/week">Change your week</a><a class="btn ghost small" href="${base}/plan/new">New plan</a></div></div>
-${url?.searchParams.get("week") ? `<div class="flash ok">Plan updated for your new week.</div>` : url?.searchParams.get("syncerr") ? `<div class="flash err">Plan updated, but Intervals.icu couldn't be reached. Use Sync now in a moment.</div>` : ""}
+${url?.searchParams.get("week") ? `<div class="flash ok">Plan updated for your new week.${AI_FLASH[url.searchParams.get("ai")] ? " " + AI_FLASH[url.searchParams.get("ai")] : ""}</div>` : url?.searchParams.get("syncerr") ? `<div class="flash err">Plan updated, but Intervals.icu couldn't be reached. Use Sync now in a moment.</div>` : ""}
+${plan.builder === "ai" ? `<div class="card aiplan"><b>Built by the AI coach</b>${plan.aiSummary ? `<p class="note" style="margin:6px 0 0">${esc(plan.aiSummary)}</p>` : ""}<p class="note" style="margin:6px 0 0">${aiMissed(plan)}Daily adjustments still follow the training rules.</p></div>` : ""}
 ${phaseBar(plan, today)}
 <ul class="phlegend">${used.map((p) => `<li><i class="dot ph-${p}"></i><b>${PHASES[p].name}</b> ${PHASES[p].about}</li>`).join("")}</ul>
 <h2>Weekly load</h2><div class="card">${loadChart(plan, today)}<p class="note">Every 4th week is lighter so your body can absorb the work.</p></div>
@@ -225,7 +229,7 @@ function weekCards(prev, plan) {
 <div class="card"><h2 class="first">Strength training days</h2><p class="note" style="margin-top:0">Your strength coach plans these sessions. No key ride goes on them or the day after, and rides on those days stay short and easy.</p><div class="chks">${checks}</div></div>`;
 }
 
-export function newPlanPage(base, today, err = "", prev = null, plan = null) {
+export function newPlanPage(base, today, err = "", prev = null, plan = null, ai = false) {
   const v = (k, d = "") => esc(prev?.get(k) ?? d);
   const type = prev?.get("type") || "event";
   const radio = (name, value, label, checked, hint = "") =>
@@ -246,21 +250,39 @@ ${err ? `<div class="flash err">${esc(err)}</div>` : ""}
 <p class="note" id="noevent"${type === "event" ? " hidden" : ""}>A 12-week plan that ends with an FTP test.</p></div>
 ${weekCards(prev, plan)}
 <div class="card"><h2 class="first">Your experience</h2><div class="opts">${Object.entries(LEVELS).map(([k, l]) => radio("level", k, l[0], (prev?.get("level") || "intermediate") === k, l[1])).join("")}</div></div>
-<button type="submit">Build my plan</button>
+${ai ? `<div class="card"><h2 class="first">Who builds the plan</h2><div class="opts">${radio("builder", "rules", "Training rules", (prev?.get("builder") || plan?.builder || "rules") !== "ai", "A proven structure, built instantly.")}${radio("builder", "ai", "AI coach", (prev?.get("builder") || plan?.builder) === "ai", "Picks every workout from the library for your goal, following the same rules. Each week is checked, and any week that breaks a rule keeps the rules' workouts. Takes up to a minute.")}</div></div>` : ""}
+<button type="submit" id="build">Build my plan</button>
 </form>
-<script>(function(){var f=document.getElementById('goal');f.addEventListener('change',function(){var e=f.type.value==='event';document.getElementById('event').hidden=!e;document.getElementById('noevent').hidden=e;});})();</script>`,
+<script>(function(){var f=document.getElementById('goal');f.addEventListener('change',function(){var e=f.type.value==='event';document.getElementById('event').hidden=!e;document.getElementById('noevent').hidden=e;});f.addEventListener('submit',function(){var b=document.getElementById('build');setTimeout(function(){b.disabled=true;b.textContent=f.builder&&f.builder.value==='ai'?'The AI coach is building your plan…':'Building…';},0);});})();</script>`,
     { active: "/plan", status: err ? 400 : 200 }
   );
 }
 
 // ---- actions ----
 
+// How the AI build went, for the page after: all weeks, some (the rest from the rules), or none.
+const aiResult = (r) => (r.total ? `&ai=${r.weeks === r.total ? "all" : r.weeks ? "some" : "none"}` : "");
+const AI_FLASH = {
+  all: "The AI coach picked every workout.",
+  some: "The AI coach picked most workouts. A few weeks broke a training rule, so they use the rules' workouts.",
+  none: "The AI coach couldn't build it this time, so this plan uses the training rules. Try again later from New plan.",
+};
+
+function aiMissed(plan) {
+  const n = plan.weeks.filter((w) => w.ai === false).map((w) => w.n);
+  if (!n.length) return "";
+  return n.length === 1 ? `Week ${n[0]} broke a training rule, so it uses the rules' workouts. ` : `Weeks ${n.join(", ")} broke a training rule, so they use the rules' workouts. `;
+}
+
 export async function createPlan({ env, base, owner, athlete }, form, today) {
   const parsed = parseGoalForm(form, today);
-  if (parsed.error) return newPlanPage(base, today, parsed.error, form);
+  const ai = hasCoachAI(env);
+  if (parsed.error) return newPlanPage(base, today, parsed.error, form, null, ai);
   const old = await loadPlan(env);
   const plan = generatePlan(parsed, today);
   plan.ftpStart = athlete?.ftp || null;
+  let aiNote = "";
+  if (ai && form.get("builder") === "ai") aiNote = aiResult(await aiFillPlan(env, plan, today, athlete));
   let syncErr = false;
   if (owner) {
     try {
@@ -272,7 +294,7 @@ export async function createPlan({ env, base, owner, athlete }, form, today) {
     }
   }
   await savePlan(env, plan);
-  return redirect(`${base}/?${syncErr ? "syncerr=1" : "made=1"}`);
+  return redirect(`${base}/?${syncErr ? "syncerr=1" : "made=1"}${aiNote}`);
 }
 
 export async function syncNow({ env, base, owner }, today) {
@@ -304,13 +326,15 @@ ${err ? `<div class="flash err">${esc(err)}</div>` : ""}<form method="post" acti
   );
 }
 
-export async function changeWeek({ env, base, owner }, form, today) {
+export async function changeWeek({ env, base, owner, athlete }, form, today) {
   const plan = await loadPlan(env);
   if (!plan) return redirect(base + "/plan/new");
   const wk = parseDaysForm(form);
   if (wk.error) return weekPage(base, plan, wk.error, form);
   const before = allSessions(plan).filter((s) => s.date >= today && s.eventId != null);
   replanFuture(plan, wk, today);
+  let aiNote = "";
+  if (plan.builder === "ai" && hasCoachAI(env)) aiNote = aiResult(await aiFillPlan(env, plan, today, athlete));
   const keep = new Set(allSessions(plan).filter((s) => s.date >= today).map((s) => s.date));
   let err = false;
   if (owner) {
@@ -325,5 +349,5 @@ export async function changeWeek({ env, base, owner }, form, today) {
   }
   logChanges(plan, [{ date: today, kind: "week", text: "Updated your riding and strength days; the plan from today on was rebuilt." }], today);
   await savePlan(env, plan);
-  return redirect(`${base}/plan?${err ? "syncerr=1" : "week=1"}`);
+  return redirect(`${base}/plan?${err ? "syncerr=1" : "week=1"}${aiNote}`);
 }
