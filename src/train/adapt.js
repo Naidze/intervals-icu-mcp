@@ -189,6 +189,23 @@ export function ease(s, band) {
 // easy day this week if one has room and isn't next to another hard day.
 export function adaptToday(plan, today, ready) {
   const changes = [];
+  // Feeling better after all (e.g. a good check-in): bring back a ride that became a day off.
+  const off = allSessions(plan).find((x) => x.date === today && x.status === "skipped" && x.adapted === "rest-day");
+  if (off && ready.band === "go") {
+    off.status = "planned";
+    delete off.adapted;
+    // Its key session was moved later: put that day back as it was.
+    const moved = allSessions(plan).find((x) => x.date > today && x.adapted === "moved" && x.workoutId === off.workoutId && x.status === "planned" && x.original);
+    if (moved) {
+      moved.workoutId = moved.original;
+      moved.role = isHard(moved) ? "quality" : "endurance";
+      delete moved.original;
+      delete moved.adapted;
+      delete moved.synced;
+    }
+    changes.push({ date: today, kind: "restored", text: `${workoutById(off.workoutId).name} is back on today: readiness is good again.` });
+    return changes;
+  }
   const s = allSessions(plan).find((x) => x.date === today && x.status === "planned");
   if (!s) return changes;
   // Feeling better after all (e.g. a good check-in): put back what was planned.
@@ -203,10 +220,26 @@ export function adaptToday(plan, today, ready) {
   if (s.adapted || ready.band === "go") return changes;
   const why = ready.reasons.filter((r) => r.delta < 0).map((r) => r.text).slice(0, 3).join(", ");
   const before = workoutById(s.workoutId);
-  if (ready.band === "rest" && isHard(s)) moveLater(plan, s, today, changes, before);
+  if (ready.band === "rest") {
+    restToday(plan, s, today, changes, `because of ${why || "low readiness"}`);
+    return changes;
+  }
   const swap = ease(s, ready.band);
   if (swap) changes.unshift({ date: today, kind: "eased", text: `${ready.band === "rest" ? "Swapped" : "Eased"} today's ride (${swap}) because of ${why || "low readiness"}.` });
   return changes;
+}
+
+// Readiness says rest (or the rider is ill or injured): today becomes a day off. A key session moves to a later
+// easy day this week when one fits; the ride comes off the calendar.
+export function restToday(plan, s, today, changes, why) {
+  const w = workoutById(s.workoutId);
+  if (isHard(s)) moveLater(plan, s, today, changes, w);
+  s.status = "skipped";
+  s.adapted = "rest-day";
+  if (s.eventId != null) (plan.pendingDeletes = plan.pendingDeletes || []).push(s.eventId);
+  delete s.eventId;
+  delete s.synced;
+  changes.unshift({ date: today, kind: "rest", text: `Today is a rest day instead of ${w.name}, ${why}.` });
 }
 
 export function moveLater(plan, s, today, changes, w) {

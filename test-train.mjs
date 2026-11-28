@@ -131,7 +131,8 @@ assert(ftpPlan.weeks.slice(1).every((w) => w.sessions.some((s) => s.role === "qu
 {
   const M = await import("./src/train/methods.js");
   const goals = [["fitness"], ["base"], ["weight"], ["ftp"], ["climb"], ["sprint"], ["event", "endurance"], ["event", "race"], ["event", "crit"], ["event", "climb"], ["event", "tt"]];
-  const wd = { day2: "75", day3: "60", day5: "60", day6: "180", day7: "120", strength: ["1", "4"] };
+  // 5 riding days + 2 strength days: one riding day comes off for the weekly day off.
+  const wd = { day2: "60", day3: "60", day5: "60", day6: "180", day7: "120", strength: ["1", "4"] };
   const dowG = (d) => ((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
   const isH = (s) => M.isHardCat(workoutById(s.workoutId).cat);
   const byGoal = {};
@@ -145,6 +146,7 @@ assert(ftpPlan.weeks.slice(1).every((w) => w.sessions.some((s) => s.role === "qu
     assert(p.weeks.every((w) => w.sessions.filter(isH).length <= M.hardCapFor(w, w.sessions.length, p.level, p.goal, p.days) || w.sessions.some((s) => s.role === "test")), `${key}: hard rides within the week's limit`);
     assert(p.weeks.every((w) => { const t = w.sessions.reduce((a, s) => a + workoutById(s.workoutId).duration, 0), h = w.sessions.filter(isH).reduce((a, s) => a + workoutById(s.workoutId).duration, 0); return !t || h / t <= M.profileFor(p.goal).hardShare; }), `${key}: hard time within the goal's share`);
     assert(M.rulesPrompt(p).includes(M.profileFor(p.goal).focus), `${key}: AI rules carry the goal`);
+    assert(p.weeks.every((w) => { if (w.sessions.length && w.sessions[0].date > w.start) return true; const busy = new Set([...w.sessions.map((s) => dowG(s.date)), 1, 4]); return 7 - busy.size >= (w.recovery ? 2 : 1); }), `${key}: a full day off every week, two in recovery weeks`);
   }
   const cats = (p, phase) => p.weeks.filter((w) => w.phase === phase).flatMap((w) => w.sessions).map((s) => workoutById(s.workoutId));
   assert(cats(byGoal.sprint, "build").some((w) => w.cat === "sprint") && cats(byGoal.sprint, "peak").some((w) => w.cat === "anaerobic"), "sprint: sprints and anaerobic work in build and peak");
@@ -186,13 +188,23 @@ const wk = ap.weeks[1];
 const q = wk.sessions.find((s) => s.role === "quality");
 const qName = workoutById(q.workoutId).id;
 let ch = adaptToday(ap, q.date, readiness([...base28, { id: "t", hrv: 45, restingHR: 57, ctl: 60, atl: 62 }]));
-assert(!isHardId(q.workoutId) && q.original === qName && q.adapted === "rest" && ch[0].text.includes("HRV 45"), "low readiness on a key day: swapped for an easy ride, with the reason");
+assert(q.status === "skipped" && q.workoutId === qName && q.adapted === "rest-day" && ch[0].kind === "rest" && ch[0].text.includes("rest day") && ch[0].text.includes("HRV 45"), "low readiness: today becomes a day off, with the reason");
 const moved = wk.sessions.find((s) => s.adapted === "moved");
 assert(moved && moved.workoutId === qName && moved.date > q.date && ch.some((c) => c.kind === "moved"), "the key session moves later in the week");
 const all2 = allSessions(ap);
 assert(!all2.some((s, i) => i && isHardId(s.workoutId) && isHardId(all2[i - 1].workoutId) && Date.parse(s.date) - Date.parse(all2[i - 1].date) === 864e5), "moving it doesn't put two hard days together");
 ch = adaptToday(ap, q.date, readiness([...base28, { id: "t", hrv: 45, ctl: 60, atl: 62 }]));
 assert(ch.length === 0, "adapting twice changes nothing");
+{
+  const back = JSON.parse(JSON.stringify(ap));
+  const bq = allSessions(back).find((s) => s.date === q.date);
+  const ch2 = adaptToday(back, q.date, { band: "go", reasons: [], score: 80 });
+  assert(bq.status === "planned" && !bq.adapted && !allSessions(back).some((s) => s.adapted === "moved") && ch2[0].kind === "restored", "feeling good again the same day: the ride is back and the moved key session goes back");
+  const sick = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "75", day3: "60", day4: "75", day6: "150", day7: "90" }), "2026-11-30"), "2026-11-30");
+  const e1 = sick.weeks[1].sessions.find((s) => s.role !== "quality");
+  adaptToday(sick, e1.date, readiness([...base28, { id: "t" }], null, { sick: true }));
+  assert(e1.status === "skipped" && e1.adapted === "rest-day", "ill or injured: an easy ride becomes a day off too");
+}
 const q2 = ap.weeks[2].sessions.find((s) => s.role === "quality");
 const q2Was = workoutById(q2.workoutId);
 ch = adaptToday(ap, q2.date, { band: "ease", reasons: [{ delta: -12, text: "HRV low" }], score: 55 });
@@ -200,7 +212,7 @@ assert(q2.adapted === "ease" && workoutById(q2.workoutId).level < q2Was.level, "
 ch = adaptToday(ap, q2.date, { band: "go", reasons: [], score: 80 });
 assert(q2.workoutId === q2Was.id && !q2.adapted && ch[0].kind === "restored", "feeling better again restores the planned session");
 
-const past = ap.weeks[1].sessions.filter((s) => s.date < ap.weeks[2].start);
+const past = ap.weeks[1].sessions.filter((s) => s.date < ap.weeks[2].start && s.status !== "skipped"); // the rest day stays a rest day
 const acts = [{ type: "Ride", start_date_local: past[0].date + "T17:00:00", icu_training_load: 80, moving_time: 4000, icu_rpe: 7 }];
 ch = markCompletion(ap, acts, ap.weeks[2].start);
 assert(past[0].status === "done" && past[0].actual.load === 80 && past.slice(1).every((s) => s.status === "missed") && ch.filter((c) => c.kind === "missed" && past.some((s) => s.date === c.date)).length === past.length - 1, "rides mark sessions done, the rest missed");
@@ -673,6 +685,7 @@ const aiForm = { type: "fitness", level: "intermediate", day1: "60", day2: "60",
 r = await post("/train/plan", aiForm);
 let aip = JSON.parse(store.get("train:plan"));
 const aiCall = G.calls.at(-1);
+assert(aiCall.body.contents[0].parts[0].text.includes("Rest days (no ride): ") && aiCall.body.systemInstruction.parts[0].text.includes("at least one full day off every week"), "the AI is told the rest days");
 assert(aiCall.body.generationConfig.responseMimeType === "application/json" && aiCall.body.systemInstruction.parts[0].text.includes("never two hard rides on consecutive days") && aiCall.body.contents[0].parts[0].text.includes("ss-") && aiCall.body.contents[0].parts[0].text.includes("(strength day)"), "the AI gets the rules, the weeks with strength days and the library");
 assert(aip.builder === "ai" && aip.aiSummary === "Mostly steady endurance with one sweet spot a week." && aip.weeks[1].ai === false && aip.weeks.filter((w) => w.ai).length >= 10, "AI plan: good weeks use its picks, the week that broke a rule doesn't");
 const rulesPlan = generatePlan({ goal: { type: "fitness" }, level: "intermediate", days: aip.days, strength: aip.strength }, aip.created);
@@ -785,6 +798,7 @@ let p0 = JSON.parse(store.get("train:plan"));
 const todays0 = allSessions(p0).find((s) => s.date === tday);
 html = await (await req("/train/")).text();
 let p1 = JSON.parse(store.get("train:plan"));
+assert(!allSessions(p1).some((s) => s.date === tday && s.status === "skipped" && s.adapted === "rest-day") || html.includes("is off today so you can recover"), "Today shows the day off");
 assert(p1.adaptedOn === tday && p1.readiness.band === "rest" && html.includes("Recover today") && html.includes("HRV 44 ms"), "opening Today runs the daily update and shows readiness with reasons");
 const todays1 = allSessions(p1).find((s) => s.date === tday);
 assert(!todays1 || !isHardId(todays1.workoutId), "today's ride is easy on a bad day");

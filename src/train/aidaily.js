@@ -2,10 +2,10 @@
 // counted, the AI coach looks at readiness, the check-in and the next 7 days and proposes changes (swap, move, skip,
 // or restore what was planned). Each change goes through the same checked functions as the buttons, and one that
 // breaks a training rule (hard rides back to back, a hard ride on or after a strength day, a ride longer than the
-// day's time) is undone. When readiness says rest, today never stays hard. If the AI can't answer, the rules adapt.
+// day's time) is undone. When readiness says rest, today is a day off. If the AI can't answer, the rules adapt.
 
 import { addDays } from "../util.js";
-import { FEELINGS, ease, isHard, isStrengthDay } from "./adapt.js";
+import { FEELINGS, isHard, isStrengthDay, restToday } from "./adapt.js";
 import { allSessions } from "./plan.js";
 import { askJSON, planContext } from "./gemini.js";
 import { moveSession, sessionAt, setWorkout, skipSession } from "./manage.js";
@@ -42,7 +42,8 @@ Decide like a good coach: keep the plan when the rider is fine; ease or swap tod
 Rules you must follow:
 - Only change days from today to 6 days ahead. Use only workout ids from the library, and a workout must fit the time the rider has that weekday.
 - Hard rides are every category except endurance and recovery. Never two hard rides on consecutive days, never a hard ride on a strength day or the day after one; rides on strength days are easy and at most ${LIMITS.strengthRideMax} min.
-- When readiness is "rest", today's ride must be easy (recovery or short endurance) or skipped. When the rider is ill or injured, skip or make it recovery.
+- When readiness is "rest" or the rider is ill or injured, today is a day off: skip today's ride (a key session can move to a later easy day this week).
+- Keep at least one full day off (no ride, no strength) every week; don't add rides on rest days.
 - Keep about 80% of riding easy. Don't change more than needed: 0 to 3 changes.
 Answer with JSON only:
 {"note": "2-3 short sentences for the rider about today: how to ride it and why anything changed (no greetings, no markdown, no medical advice)",
@@ -132,12 +133,9 @@ export async function aiAdapt(env, plan, today, ready, athlete, checkin) {
     const why = clean(c.why);
     changes.push({ date: c.date || c.to || today, kind: "ai", text: `${r.text}${why ? ` ${why.replace(/^[a-z]/, (x) => x.toUpperCase())}${/[.!?]$/.test(why) ? "" : "."}` : ""}` });
   }
-  // Readiness says rest: today never stays hard, whatever the AI said.
+  // Readiness says rest: today is a day off, whatever the AI said.
   const s = allSessions(plan).find((x) => x.date === today && x.status === "planned");
-  if (ready?.band === "rest" && s && isHard(s)) {
-    const swap = ease(s, "rest");
-    if (swap) changes.push({ date: today, kind: "eased", text: `Swapped today's ride (${swap}) because readiness says rest.` });
-  }
+  if (ready?.band === "rest" && s) restToday(plan, s, today, changes, "because readiness says rest");
   const note = clean(out.note, 700);
   return { changes, note: note || null, via: reply.via, rejected };
 }

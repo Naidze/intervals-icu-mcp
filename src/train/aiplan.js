@@ -5,7 +5,7 @@
 
 import { addDays } from "../util.js";
 import { isStrengthDay } from "./adapt.js";
-import { PHASES, WEEKDAYS } from "./plan.js";
+import { PHASES, WEEKDAYS, restDays } from "./plan.js";
 import { askJSON } from "./gemini.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
 import { LIMITS, goalLabel, hardCapFor, isHardCat, profileFor, rulesPrompt, targetLevel, testWeeks } from "./methods.js";
@@ -20,9 +20,10 @@ export const hardCap = (week, slots, level, plan) => hardCapFor(week, slots.leng
 // Riding days of a week from `from` on: [{ date, minutes, strength }]. One-off strength days have no ride.
 export function weekSlots(plan, week, from) {
   const out = [];
+  const off = restDays(plan.days || {}, plan.strength || [], week.recovery);
   for (let d = 1; d <= 7; d++) {
     const m = plan.days?.[d];
-    if (!m || m < 30) continue;
+    if (!m || m < 30 || off.includes(d)) continue;
     const date = addDays(week.start, d - 1);
     if (date < from || plan.strengthDates?.[date]) continue;
     if (plan.goal.type === "event" ? date >= plan.goal.date : date > plan.goal.date) continue;
@@ -76,7 +77,7 @@ function roleFor(plan, w, date, picks, slots) {
 // General instructions, then the goal's own rules from methods.js (the same ones the rule builder uses).
 const systemFor = (plan) => `You are an experienced cycling coach building a structured training plan.
 You get the rider, the goal, the weeks (phase, recovery week or not, riding days with the minutes available) and a workout library.
-For every riding day pick one workout id from the library, or leave the day out for rest. Use only ids from the library, and a workout must fit the minutes available that day.
+For every riding day pick one workout id from the library, or leave the day out for rest. Days not listed are rest days (at least one full day off every week, two in recovery weeks): never put a ride on them. Use only ids from the library, and a workout must fit the minutes available that day.
 Rules you must follow, from well-known training plans:
 ${rulesPrompt(plan)}
 Answer with JSON only: {"summary": "two or three sentences for the rider on how the plan is built", "plan": {"YYYY-MM-DD": "workout id", ...}}`;
@@ -92,7 +93,8 @@ function prompt(plan, todo, athlete, today) {
     if (!t) return "";
     const target = targetLevel(w.phase, inPhase, w.recovery, plan.level);
     const days = t.slots.map((s) => `${WEEKDAYS[weekdayOf(s.date) - 1]} ${s.date} ${s.minutes} min${s.strength ? " (strength day)" : ""}`).join("; ");
-    return `Week ${w.n}: ${PHASES[w.phase].name}${w.recovery ? ", recovery week" : ""}. Most hard rides: ${t.cap}. Suggested difficulty ${target}/10. Days: ${days}`;
+    const rest = restDays(plan.days || {}, plan.strength || [], w.recovery).map((d) => WEEKDAYS[d - 1]);
+    return `Week ${w.n}: ${PHASES[w.phase].name}${w.recovery ? ", recovery week" : ""}. Most hard rides: ${t.cap}. Suggested difficulty ${target}/10. Days: ${days}${rest.length ? `. Rest days (no ride): ${rest.join(", ")}` : ""}`;
   });
   return [
     `Today is ${today}. Rider level: ${plan.level}. FTP ${athlete?.ftp || "unknown"} W.`,

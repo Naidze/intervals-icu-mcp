@@ -105,8 +105,33 @@ function chooseQualityDays(avail, days, count, longDay, strength = []) {
 }
 
 // Build one week's sessions.
+// Days off: every week keeps at least one day with no ride and no strength session (two in a recovery week).
+// When the riding and strength days leave fewer, the riding days with the least time come off (never the
+// longest ride's day, nor a ride on a strength day, which wouldn't free the day), preferring the day after a
+// strength day or the long ride. At least 2 riding days stay. Returns the ISO weekdays to leave without a ride.
+export function restDays(days, strength = [], recovery = false) {
+  const ride = Object.keys(days).map(Number).filter((d) => days[d] >= 30);
+  const busy = new Set([...ride, ...strength]);
+  let need = (recovery ? 2 : 1) - (7 - busy.size);
+  if (need <= 0 || !ride.length) return [];
+  const longDay = ride.reduce((a, b) => (days[b] > days[a] || (days[b] === days[a] && b > a) ? b : a));
+  const prev = (d) => (d === 1 ? 7 : d - 1);
+  const cand = ride
+    .filter((d) => d !== longDay && !strength.includes(d))
+    .map((d) => ({ d, score: days[d] - (strength.includes(prev(d)) ? 25 : 0) - (prev(d) === longDay ? 20 : 0) }))
+    .sort((a, b) => a.score - b.score || b.d - a.d);
+  const out = [];
+  for (const c of cand) {
+    if (need <= 0 || ride.length - out.length <= 2) break;
+    out.push(c.d);
+    need--;
+  }
+  return out;
+}
+
 export function buildWeek({ weekStart, phase, recovery, weekInPhase, goal, level, days, isLast, isTest = isLast && goal.type !== "event", recent = [], strength = [] }) {
-  const avail = Object.keys(days).map(Number).filter((d) => days[d] >= 30).sort((a, b) => a - b);
+  const off = restDays(days, strength, recovery);
+  const avail = Object.keys(days).map(Number).filter((d) => days[d] >= 30 && !off.includes(d)).sort((a, b) => a - b);
   if (!avail.length) return [];
   const longDay = avail.reduce((a, b) => (days[b] > days[a] || (days[b] === days[a] && b > a) ? b : a));
   // Rotate the hard-session types week to week, so e.g. base alternates sweet spot and tempo.

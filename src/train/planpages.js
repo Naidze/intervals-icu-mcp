@@ -48,7 +48,7 @@ const statusMark = (s) =>
 const BAND = {
   go: ["Ready to train", "Go ahead with today's plan."],
   ease: ["Take it a bit easier", "Today's key session is eased."],
-  rest: ["Recover today", "Easy spin or rest. Hard work moves later in the week if there's room."],
+  rest: ["Recover today", "Today is a day off. Hard work moves later in the week if there's room."],
 };
 
 function readinessCard(plan, today, base) {
@@ -120,6 +120,8 @@ export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
     ? todays
         .map((s) => {
           const w = workoutById(s.workoutId);
+          if (s.adapted === "rest-day" && s.status === "skipped")
+            return `<div class="card"><h2 style="margin:0 0 4px">Rest day</h2><p class="note" style="margin:0">${esc(w.name)} is off today so you can recover. If you feel better later today, check in again and it comes back.${next ? ` Next: ${esc(workoutById(next.workoutId).name)} on ${dayLabel(next.date)}.` : ""}</p></div>`;
           return `<div class="card"><div class="ghead"><h2><a href="${base}/day/${s.date}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))}</span></div>
 <div class="tag">${ROLE[s.role] || ""}</div>${powerGraph(w.steps, ftp)}<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
         })
