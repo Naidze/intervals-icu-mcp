@@ -874,6 +874,32 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   await post("/train/plan/week", { day1: "60", day2: "60", day3: "60", day4: "60", day6: "120", day7: "90", strength: "4" });
   assert(!JSON.parse(store.get("train:plan")).weeks.some((w) => w.days), "changing the usual week replaces a this-week change");
 }
+// a skipped ride today (from the day page or the coach): Today, the week strip and the Plan page show a rest day
+{
+  const tw = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date());
+  const pk = JSON.parse(store.get("train:plan"));
+  const wk = pk.weeks.find((w) => tw >= w.start && tw <= addDaysT(w.start, 6));
+  if (!wk.sessions.some((x) => x.date === tw && x.status === "planned")) {
+    wk.sessions = wk.sessions.filter((x) => x.date !== tw);
+    wk.sessions.push({ date: tw, workoutId: "ss-2x10-express" in Object.fromEntries(WORKOUTS.map((w) => [w.id, 1])) ? "ss-2x10-express" : WORKOUTS.find((w) => w.cat === "sweetspot").id, role: "quality", status: "planned" });
+    wk.sessions.sort((a, b) => a.date.localeCompare(b.date));
+    store.set("train:plan", JSON.stringify(pk));
+  }
+  const ride = JSON.parse(store.get("train:plan")).weeks.find((w) => w.n === wk.n).sessions.find((x) => x.date === tw);
+  const name = workoutById(ride.workoutId).name;
+  const loadBefore = weekLoad(JSON.parse(store.get("train:plan")).weeks.find((w) => w.n === wk.n));
+  await post(`/train/day/${tw}`, { action: "skip" });
+  const pk2 = JSON.parse(store.get("train:plan"));
+  html = await (await req("/train/")).text();
+  const todayPart = html.slice(html.indexOf("<h2>Today,"), html.indexOf("<h2>This week"));
+  assert(todayPart.includes("Rest day") && todayPart.includes("You're taking today off") && todayPart.includes('value="unskip"') && !todayPart.includes("Move, swap or shorten") && !todayPart.includes("<svg"), "a skipped ride today: Today shows a rest day with a way back, not the workout");
+  assert(html.includes(`Skipped ${name.replace(/&/g, "&amp;")}`) && weekLoad(pk2.weeks.find((w) => w.n === wk.n)) === loadBefore - workoutById(ride.workoutId).tss, "the week strip shows it as rest and the week's load drops");
+  html = await (await req("/train/plan")).text();
+  assert(html.includes('class="restday st-skipped') && html.includes(`Skipped ${name.replace(/&/g, "&amp;")}`), "the Plan page shows the skipped day as a rest day");
+  await post(`/train/day/${tw}`, { action: "unskip" });
+  html = await (await req("/train/")).text();
+  assert(!html.includes("You're taking today off") && html.includes("Move, swap or shorten"), "bringing it back shows the ride again");
+}
 // the checks themselves
 {
   const plan = { goal: { type: "fitness", date: "2027-03-01" }, level: "intermediate", days: { 1: 60, 2: 60, 3: 60, 4: 60 }, strength: [3] };
