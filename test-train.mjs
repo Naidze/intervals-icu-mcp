@@ -5,7 +5,7 @@ import { powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
 import { adaptToday, applyRpe, applyRuns, markCompletion, readiness } from "./src/train/adapt.js";
 import { dailyNote, pickFlash } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
-import { checkWeek, parseReply } from "./src/train/aiplan.js";
+import { checkWeek, parseReply, repairWeek } from "./src/train/aiplan.js";
 import { windowProblems } from "./src/train/aidaily.js";
 import { alternatives, makeStrength, moveSession, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
@@ -661,13 +661,16 @@ html = await (await req("/train/plan/new")).text();
 assert(html.includes('name="builder" value="ai"') && html.includes("Training rules"), "with an AI available, the plan form offers the AI coach");
 assert(html.includes('data-busy-ai="[&quot;The AI coach is building your plan&quot;') && html.includes("Checking every week against the training rules") && html.includes("document.addEventListener('submit'"), "building a plan shows a loading screen with changing texts");
 // A stand-in coach: easy rides everywhere, one sweet spot on the first free day of each week.
-// Week 2 deliberately puts a hard ride on the strength day, so it has to keep the rules' workouts.
+// Week 2 deliberately puts a hard ride on the strength day (fixed in place), week 3 has no rides at all, even
+// when asked again (so it keeps the rules' workouts), and week 5 has none the first time but is fine on the retry.
 const addDaysT = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const aiPick = (prompt) => {
   const picks = {};
   for (const line of prompt.split("\n").filter((l) => l.startsWith("Week "))) {
     const wn = Number(line.match(/^Week (\d+)/)[1]);
-    const slots = [...line.matchAll(/(\d{4}-\d{2}-\d{2}) (\d+) min( \(strength day\))?/g)].map((m) => ({ date: m[1], min: Number(m[2]), strength: !!m[3] }));
+    const retry = prompt.includes("Your previous answer for these weeks broke rules");
+    if (wn === 3 || (wn === 5 && !retry)) continue;
+    const slots = [...line.matchAll(/(\d{4}-\d{2}-\d{2}) up to (\d+) min( \(strength day)?/g)].map((m) => ({ date: m[1], min: Number(m[2]), strength: !!m[3] }));
     let hardDone = false;
     slots.forEach((sl, i) => {
       const prevStrength = i > 0 && slots[i - 1].strength && slots[i - 1].date === addDaysT(sl.date, -1);
@@ -686,25 +689,28 @@ G.planFn = aiPick;
 const aiForm = { type: "fitness", level: "intermediate", day1: "60", day2: "60", day3: "60", day4: "60", day6: "120", day7: "90", strength: "4", builder: "ai" };
 r = await post("/train/plan", aiForm);
 let aip = JSON.parse(store.get("train:plan"));
-const aiCall = G.calls.at(-1);
+const buildCalls = G.calls.filter((c) => c.body?.generationConfig?.responseMimeType === "application/json" && c.body.systemInstruction.parts[0].text.includes("building a structured training plan")).slice(-2);
+const aiCall = buildCalls[0];
+assert(buildCalls.length === 2 && buildCalls[1].body.contents[0].parts[0].text.includes("Your previous answer for these weeks broke rules:\nWeek 2: hard ride on strength day") && buildCalls[1].body.contents[0].parts[0].text.includes("\nWeek 3: no rides\nWeek 5: no rides") && !/^Week 4:/m.test(buildCalls[1].body.contents[0].parts[0].text), "weeks that broke a rule are asked for again, with the rule named");
 assert(aiCall.body.contents[0].parts[0].text.includes("Rest days (no ride): ") && aiCall.body.systemInstruction.parts[0].text.includes("at least one full day off every week"), "the AI is told the rest days");
-assert(aiCall.body.generationConfig.responseMimeType === "application/json" && aiCall.body.systemInstruction.parts[0].text.includes("never two hard rides on consecutive days") && aiCall.body.contents[0].parts[0].text.includes("ss-") && aiCall.body.contents[0].parts[0].text.includes("(strength day)"), "the AI gets the rules, the weeks with strength days and the library");
-assert(aip.builder === "ai" && aip.aiSummary === "Mostly steady endurance with one sweet spot a week." && aip.weeks[1].ai === false && aip.weeks.filter((w) => w.ai).length >= 10, "AI plan: good weeks use its picks, the week that broke a rule doesn't");
+assert(aiCall.body.generationConfig.responseMimeType === "application/json" && aiCall.body.systemInstruction.parts[0].text.includes("never two hard rides on consecutive days") && aiCall.body.contents[0].parts[0].text.includes("ss-") && aiCall.body.contents[0].parts[0].text.includes("(strength day: easy only"), "the AI gets the rules, the weeks with strength days and the library");
+assert(aip.builder === "ai" && aip.aiSummary === "Mostly steady endurance with one sweet spot a week." && aip.weeks[2].ai === false && aip.weeks[2].aiIssue === "no rides" && aip.weeks[4].ai === true && !aip.weeks[4].aiFixed && aip.weeks.filter((w) => w.ai).length >= 10, "AI plan: good weeks use its picks, a week fixed on the retry too, the week that still broke a rule doesn't");
+assert(aip.weeks[1].ai === true && aip.weeks[1].aiFixed[0].includes("hard ride on strength day") && aip.weeks[1].sessions.every((x) => !(workoutById(x.workoutId).cat === "sweetspot" && aip.strength.includes(((new Date(x.date + "T12:00:00Z").getUTCDay() + 6) % 7) + 1))), "a small slip (hard ride on a strength day) is fixed in place");
 const rulesPlan = generatePlan({ goal: { type: "fitness" }, level: "intermediate", days: aip.days, strength: aip.strength }, aip.created);
-assert(JSON.stringify(aip.weeks[1].sessions.map((x) => x.workoutId)) === JSON.stringify(rulesPlan.weeks[1].sessions.map((x) => x.workoutId)), "the broken week keeps the rules' workouts");
+assert(JSON.stringify(aip.weeks[2].sessions.map((x) => x.workoutId)) === JSON.stringify(rulesPlan.weeks[2].sessions.map((x) => x.workoutId)), "the broken week keeps the rules' workouts");
 const aw = aip.weeks.find((w) => w.ai && w.sessions.length >= 4);
 assert(aw.sessions.filter((x) => workoutById(x.workoutId).cat === "sweetspot").length === 1 && aw.sessions.find((x) => workoutById(x.workoutId).cat === "sweetspot").role === "quality" && aw.sessions.some((x) => x.role === "long"), "AI picks get roles like the rules' sessions");
 assert(r.headers.get("location").includes("ai=some"), "the result is passed on");
 html = await (await req("/train/?made=1&ai=some")).text();
 assert(html.includes("The AI coach picked most workouts"), "Today says how the AI build went");
 html = await (await req("/train/plan")).text();
-assert(html.includes("Built by the AI coach") && html.includes("Mostly steady endurance") && html.includes("Week 2 broke a training rule, so it uses"), "the plan page says the AI built it and which weeks didn't pass");
+assert(html.includes("Built by the AI coach") && html.includes("Mostly steady endurance") && html.includes("Week 3 uses the rules' workouts (no rides)") && html.includes("Week 2: adjusted to fit the rules (hard ride on strength day"), "the plan page says which weeks didn't pass and why, and what was adjusted");
 html = await (await req("/train/plan/new")).text();
 assert(html.includes('name="builder" value="ai" checked'), "the form remembers the AI choice");
 // changing the week asks the AI again for the weeks from today
 const nAi = G.calls.length;
 r = await post("/train/plan/week", { day1: "60", day2: "60", day3: "60", day4: "60", day6: "120", day7: "90", strength: "4" });
-assert(G.calls.length === nAi + 1 && G.calls.at(-1).body.generationConfig.responseMimeType === "application/json" && r.headers.get("location").includes("ai="), "changing the week re-asks the AI for an AI-built plan");
+assert(G.calls.length >= nAi + 1 && G.calls.length <= nAi + 2 && G.calls.slice(nAi).every((c) => c.body.generationConfig.responseMimeType === "application/json") && r.headers.get("location").includes("ai="), "changing the week re-asks the AI for an AI-built plan");
 // --- AI daily adjustments (on with an AI-built plan) ---
 aip = JSON.parse(store.get("train:plan"));
 assert(aip.aiDaily === true, "an AI-built plan has AI daily adjustments on");
@@ -783,6 +789,14 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   assert(/back to back/.test(checkWeek(plan, wk, slots, { "2026-12-07": ss, "2026-12-08": ss }, new Set(), false)) && /back to back/.test(checkWeek(plan, wk, slots, { "2026-12-07": ss }, new Set(["2026-12-06"]), false)), "checks: no hard days in a row, also across weeks");
   assert(/strength/.test(checkWeek(plan, wk, slots, { "2026-12-09": ss }, new Set(), false)) && /after strength/.test(checkWeek(plan, wk, slots, { "2026-12-10": ss }, new Set(), false)), "checks: strength day and the day after");
   assert(/unknown/.test(checkWeek(plan, wk, slots, { "2026-12-07": "made-up" }, new Set(), false)) && /longer/.test(checkWeek(plan, wk, slots, { "2026-12-07": WORKOUTS.find((w) => w.duration > 3600).id }, new Set(), false)) && /not a riding day/.test(checkWeek(plan, wk, slots, { "2026-12-11": en }, new Set(), false)), "checks: library only, fits the time, riding days only");
+  {
+    const longSS = WORKOUTS.filter((w) => w.cat === "sweetspot" && w.duration > 3600).sort((a, b) => a.duration - b.duration)[0];
+    const r1 = repairWeek(plan, wk, slots, { "2026-12-07": longSS.id, "2026-12-08": en }, new Set(), false);
+    assert(r1 && workoutById(r1.picks["2026-12-07"]).cat === "sweetspot" && workoutById(r1.picks["2026-12-07"]).duration <= 3600 && r1.fixes.length === 1, "repair: a hard workout that's too long becomes a shorter one of the same kind");
+    const r2 = repairWeek(plan, wk, slots, { "2026-12-07": ss, "2026-12-08": ss, "2026-12-10": ss }, new Set(), false);
+    assert(r2 && checkWeek(plan, wk, slots, r2.picks, new Set(), false) === null && workoutById(r2.picks["2026-12-07"]).cat === "sweetspot", "repair: back-to-back and after-strength hard rides become easy, the first key ride stays");
+    assert(repairWeek(plan, wk, slots, {}, new Set(), false) === null, "repair: an empty week can't be fixed");
+  }
   assert(/FTP test/.test(checkWeek(plan, wk, slots, { "2026-12-07": WORKOUTS.find((w) => w.cat === "test" && w.duration <= 3600)?.id || "x" }, new Set(), false)) || !WORKOUTS.some((w) => w.cat === "test" && w.duration <= 3600), "checks: FTP test only at the end");
   assert(parseReply('Here: {"plan":{"2026-12-07":"x"}} ok').plan["2026-12-07"] === "x" && parseReply("nope") === null && parseReply('{"summary":"x"}') === null, "AI reply parsing");
 }
