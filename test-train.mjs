@@ -430,7 +430,12 @@ r = await req("/train/plan/week", { method: "POST", body: form({ day3: "75", day
 let wp = JSON.parse(store.get("train:plan"));
 assert(r.headers.get("location").startsWith("/train/plan?") && JSON.stringify(wp.strength) === "[2,4]" && wp.days[3] === 75 && !wp.days[2], "change your week saves days and strength days");
 html = await (await req("/train/plan?week=1")).text();
-assert(html.includes("Plan updated for your new week") && html.includes("Strength training (your coach)"), "plan page confirms and lists strength days");
+assert(html.includes("Plan updated for your new week") && html.includes('<li class="strength') && html.includes(">Strength training</a>"), "plan page confirms and lists strength days");
+{
+  const wkHtml = html.split('<details class="wkrow"').slice(1).find((x) => x.includes('<li class="strength') && x.includes("/day/"));
+  const order = [...wkHtml.split("</details>")[0].matchAll(/href="[^"]*\/day\/(\d{4}-\d{2}-\d{2})"/g)].map((m) => m[1]);
+  assert(order.length > 2 && order.every((d, k) => k === 0 || d >= order[k - 1]), "strength days are their own rows, in date order with the rides");
+}
 r = await post("/train/plan/week", { day3: "60" });
 assert(r.status === 400, "week form needs 2 riding days");
 await post("/train/plan/end", {});
@@ -470,7 +475,7 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   html = await (await req("/train/day/" + sd.date)).text();
   assert(html.includes("Strength day: your strength coach's session instead of") && html.includes('value="unstrength"'), "the strength day page offers undo");
   html = await (await req("/train/plan")).text();
-  assert(html.includes("Strength training (your coach)"), "the plan page lists the one-off strength day");
+  assert(html.includes(">Strength training</a>"), "the plan page lists the one-off strength day");
   r = await post("/train/day/" + sd.date, { action: "unstrength" });
   dp = JSON.parse(store.get("train:plan"));
   assert(!dp.strengthDates[sd.date] && allSessions(dp).some((x) => x.date === sd.date && x.status === "planned"), "undo from the day page brings the ride back");
