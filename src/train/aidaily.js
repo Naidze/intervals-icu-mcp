@@ -1,0 +1,140 @@
+// AI-driven daily adjustments (when plan.aiDaily is on): each morning, after rides are marked done and runs are
+// counted, the AI coach looks at readiness, the check-in and the next 7 days and proposes changes (swap, move, skip,
+// or restore what was planned). Each change goes through the same checked functions as the buttons, and one that
+// breaks a training rule (hard rides back to back, a hard ride on or after a strength day, a ride longer than the
+// day's time) is undone. When readiness says rest, today never stays hard. If the AI can't answer, the rules adapt.
+
+import { addDays } from "../util.js";
+import { FEELINGS, ease, isHard, isStrengthDay } from "./adapt.js";
+import { allSessions } from "./plan.js";
+import { askJSON, planContext } from "./gemini.js";
+import { moveSession, sessionAt, setWorkout, skipSession } from "./manage.js";
+import { WORKOUTS, workoutById } from "./workouts.js";
+
+const DAYS = 7; // today and the next 6 days
+const weekdayOf = (day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
+const active = (s) => s.status === "planned" || s.status === "done";
+
+// Rule problems in a date range, as a set of strings (compared before and after a change).
+export function windowProblems(plan, from, to) {
+  const out = new Set();
+  const ss = allSessions(plan).filter((s) => active(s) && s.date >= addDays(from, -1) && s.date <= to);
+  const hardOn = (d) => ss.some((s) => s.date === d && isHard(s));
+  for (const s of ss) {
+    if (s.date < from || s.status !== "planned") continue;
+    const w = workoutById(s.workoutId);
+    if (isHard(s)) {
+      if (hardOn(addDays(s.date, -1)) || hardOn(addDays(s.date, 1))) out.add("back to back " + s.date);
+      if (isStrengthDay(plan, s.date)) out.add("strength day " + s.date);
+      if (isStrengthDay(plan, addDays(s.date, -1))) out.add("after strength " + s.date);
+    } else if (isStrengthDay(plan, s.date) && w.duration > 3600) out.add("long on strength day " + s.date);
+    const mins = plan.days?.[weekdayOf(s.date)] || 0;
+    if (w.duration > Math.max(mins, 30) * 60) out.add("too long " + s.date);
+    if (ss.filter((x) => x.date === s.date && x.status === "planned").length > 1) out.add("two rides " + s.date);
+  }
+  return out;
+}
+
+const SYSTEM = `You are the rider's cycling coach. Each morning you decide whether the next days of the plan should change.
+You get the plan data (readiness with its reasons, the check-in, recent rides and RPE, runs, strength days, the sessions around today) and a workout library.
+Decide like a good coach: keep the plan when the rider is fine; ease or swap today's ride when readiness is low or the rider is sore, ill or tired; move a key session to a better day this week rather than drop it; put back a ride that was eased if the rider has recovered.
+Rules you must follow:
+- Only change days from today to 6 days ahead. Use only workout ids from the library, and a workout must fit the time the rider has that weekday.
+- Hard rides are every category except endurance and recovery. Never two hard rides on consecutive days, never a hard ride on a strength day or the day after one; rides on strength days are easy and at most 60 min.
+- When readiness is "rest", today's ride must be easy (recovery or short endurance) or skipped. When the rider is ill or injured, skip or make it recovery.
+- Keep about 80% of riding easy. Don't change more than needed: 0 to 3 changes.
+Answer with JSON only:
+{"note": "2-3 short sentences for the rider about today: how to ride it and why anything changed (no greetings, no markdown, no medical advice)",
+ "changes": [{"action": "swap", "date": "YYYY-MM-DD", "workout_id": "id", "why": "short reason"}, {"action": "move", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "why": "..."}, {"action": "skip", "date": "YYYY-MM-DD", "why": "..."}, {"action": "restore", "date": "YYYY-MM-DD", "why": "..."}]}`;
+
+function prompt(plan, today, athlete, checkin) {
+  const maxMin = Math.max(30, ...Object.values(plan.days || {}));
+  const lib = WORKOUTS.filter((w) => w.duration <= maxMin * 60 && w.cat !== "test")
+    .map((w) => `${w.id}|${w.cat}|${Math.round(w.duration / 60)}|${w.level}|${w.tss}`)
+    .join("\n");
+  const originals = allSessions(plan)
+    .filter((s) => s.date >= today && s.date < addDays(today, DAYS) && s.original && s.original !== s.workoutId)
+    .map((s) => `${s.date}: originally ${s.original} (${workoutById(s.original)?.name})`);
+  const c = checkin ? `Check-in today: ${[checkin.feel ? `feels ${checkin.feel}/5 (${FEELINGS[checkin.feel] || ""})` : "", checkin.sick ? "ill or injured" : ""].filter(Boolean).join(", ") || "given"}.` : "No check-in today.";
+  return [planContext(plan, today, athlete), c, originals.length ? `Adjusted sessions (restore puts these back):\n${originals.join("\n")}` : "", `Library (id|category|minutes|level|load):\n${lib}`].filter(Boolean).join("\n\n");
+}
+
+function parse(text) {
+  const s = String(text || "");
+  const a = s.indexOf("{"), b = s.lastIndexOf("}");
+  if (a < 0 || b < a) return null;
+  try {
+    const o = JSON.parse(s.slice(a, b + 1));
+    return o && typeof o === "object" ? o : null;
+  } catch {
+    return null;
+  }
+}
+
+const clean = (t, n = 160) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
+
+function apply(plan, c, today) {
+  const end = addDays(today, DAYS - 1);
+  const inWin = (d) => typeof d === "string" && d >= today && d <= end;
+  if (c.action === "swap" && inWin(c.date)) {
+    const s = sessionAt(plan, c.date);
+    if (s && s.status === "done") return { error: "done" };
+    const r = setWorkout(plan, c.date, String(c.workout_id || ""), today);
+    if (!r.error) sessionAt(plan, c.date).adapted = "ai";
+    return r;
+  }
+  if (c.action === "move" && inWin(c.from) && inWin(c.to)) return moveSession(plan, c.from, c.to, today);
+  if (c.action === "skip" && inWin(c.date)) return skipSession(plan, c.date, today);
+  if (c.action === "restore" && inWin(c.date)) {
+    const s = sessionAt(plan, c.date);
+    if (!s || s.status !== "planned" || !s.original || s.original === s.workoutId) return { error: "nothing to restore" };
+    const was = workoutById(s.workoutId);
+    s.workoutId = s.original;
+    delete s.original;
+    delete s.adapted;
+    delete s.synced;
+    return { text: `Back to ${workoutById(s.workoutId).name} on ${c.date} (was ${was.name}).` };
+  }
+  return { error: "not allowed" };
+}
+
+// Returns { changes, note, via, rejected } or null when the AI couldn't answer (then the rules adapt instead).
+export async function aiAdapt(env, plan, today, ready, athlete, checkin) {
+  let reply;
+  try {
+    reply = await askJSON(env, SYSTEM, prompt(plan, today, athlete, checkin), 1500);
+  } catch {
+    return null;
+  }
+  const out = parse(reply.text);
+  if (!out) return null;
+  const end = addDays(today, DAYS);
+  const changes = [];
+  let rejected = 0;
+  for (const c of (Array.isArray(out.changes) ? out.changes : []).slice(0, 4)) {
+    if (!c || typeof c !== "object") continue;
+    const before = windowProblems(plan, today, end);
+    const snap = JSON.stringify({ weeks: plan.weeks, pendingDeletes: plan.pendingDeletes });
+    const r = apply(plan, c, today);
+    const now = r.error ? null : windowProblems(plan, today, end);
+    if (r.error || [...now].some((p) => !before.has(p))) {
+      // Not allowed, or it broke a rule: undo it.
+      const back = JSON.parse(snap);
+      plan.weeks = back.weeks;
+      if (back.pendingDeletes) plan.pendingDeletes = back.pendingDeletes;
+      else delete plan.pendingDeletes;
+      rejected++;
+      continue;
+    }
+    const why = clean(c.why);
+    changes.push({ date: c.date || c.to || today, kind: "ai", text: `${r.text}${why ? ` ${why.replace(/^[a-z]/, (x) => x.toUpperCase())}${/[.!?]$/.test(why) ? "" : "."}` : ""}` });
+  }
+  // Readiness says rest: today never stays hard, whatever the AI said.
+  const s = allSessions(plan).find((x) => x.date === today && x.status === "planned");
+  if (ready?.band === "rest" && s && isHard(s)) {
+    const swap = ease(s, "rest");
+    if (swap) changes.push({ date: today, kind: "eased", text: `Swapped today's ride (${swap}) because readiness says rest.` });
+  }
+  const note = clean(out.note, 700);
+  return { changes, note: note || null, via: reply.via, rejected };
+}
