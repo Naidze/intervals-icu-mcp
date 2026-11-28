@@ -249,6 +249,9 @@ export function generatePlan({ goal, level, days, strength = [] }, today, start 
 export const allSessions = (plan) => plan.weeks.flatMap((w) => w.sessions);
 export const sessionOn = (plan, date) => allSessions(plan).filter((s) => s.date === date);
 export const weekOf = (plan, date) => plan.weeks.find((w) => date >= w.start && date <= addDays(w.start, 6)) || null;
+// Riding time for a week: its own days when you changed them for that week only, else your usual week.
+export const daysOfWeek = (plan, week) => week?.days || plan.days || {};
+export const minutesOn = (plan, date) => Number(daysOfWeek(plan, weekOf(plan, date))[weekday(date)] || 0);
 export const weekLoad = (week) => week.sessions.reduce((a, s) => a + (workoutById(s.workoutId)?.tss || 0), 0);
 export const weekTime = (week) => week.sessions.reduce((a, s) => a + (workoutById(s.workoutId)?.duration || 0), 0);
 
@@ -264,7 +267,39 @@ export function replanFuture(plan, { days, strength }, today) {
   plan.weeks = plan.weeks.map((w, i) => {
     const nw = fresh.weeks[i];
     const keep = w.sessions.filter((s) => s.date < today);
-    return { ...w, sessions: [...keep, ...(nw ? nw.sessions.filter((s) => s.date >= today) : [])] };
+    const { days: _oneOff, ...rest } = w; // a new usual week replaces any change made for one week only
+    return { ...rest, sessions: [...keep, ...(nw ? nw.sessions.filter((s) => s.date >= today) : [])] };
   });
+  return plan;
+}
+
+const sameDays = (a, b) => {
+  const norm = (d) => JSON.stringify(Object.keys(d || {}).filter((k) => d[k] >= 30).sort().map((k) => [k, Number(d[k])]));
+  return norm(a) === norm(b);
+};
+
+// This week only: new riding time per day for one week (`days`, ISO weekday: minutes, 0 or missing = no ride).
+// The week's sessions from today on are rebuilt by the rules with that time; done rides, earlier days and
+// today's skipped ride stay. Your usual week (plan.days) and strength days don't change. Mutates the plan.
+export function rebuildWeek(plan, week, days, today) {
+  const i = plan.weeks.indexOf(week);
+  if (i < 0) return plan;
+  const clean = {};
+  for (let d = 1; d <= 7; d++) if (Number(days[d]) >= 30) clean[d] = Math.min(360, Math.round(Number(days[d])));
+  if (sameDays(clean, plan.days)) delete week.days;
+  else week.days = clean;
+  let inPhase = 0;
+  for (const w of plan.weeks.slice(0, i + 1)) if (w.phase === week.phase && !w.recovery) inPhase++;
+  const recent = plan.weeks.slice(Math.max(0, i - 3), i).flatMap((w) => w.sessions.map((s) => s.workoutId));
+  const built = buildWeek({
+    weekStart: week.start, phase: week.phase, recovery: week.recovery, weekInPhase: Math.max(0, inPhase - 1), goal: plan.goal, level: plan.level,
+    days: clean, isLast: i === plan.weeks.length - 1, isTest: testWeeks(plan).has(week.n), recent, strength: plan.strength || [],
+  });
+  const keep = week.sessions.filter((s) => s.date < today || s.status === "done" || (s.date === today && s.status !== "planned"));
+  const taken = new Set(keep.map((s) => s.date));
+  week.sessions = [...keep, ...built.filter((s) => s.date >= today && s.date >= plan.start && !taken.has(s.date))].sort((a, b) => a.date.localeCompare(b.date));
+  delete week.ai;
+  delete week.aiIssue;
+  delete week.aiFixed;
   return plan;
 }

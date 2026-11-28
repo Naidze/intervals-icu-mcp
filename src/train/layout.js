@@ -107,6 +107,7 @@ label.opt input{width:auto;margin-top:4px}label.opt b{display:block;font-weight:
 label.opt:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--card))}
 .evf{margin-top:14px}.days{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
 label.dayopt{margin:0;font-weight:600;font-size:13px;color:var(--muted)}label.dayopt span{display:block;margin-bottom:4px}
+label.dayopt small{margin-left:6px;font-weight:500;color:var(--accent,inherit)}label.dayopt.past{opacity:.5}a.oneoff{color:inherit;text-decoration:underline dotted}
 .ready{margin-top:18px}.rhead{display:flex;gap:16px;align-items:center}.rhead h2{margin:0 0 2px}
 .ring{--c:var(--accent);flex:none;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c) calc(var(--v)*1%),var(--soft) 0)}
 .ring b{width:50px;height:50px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:19px}

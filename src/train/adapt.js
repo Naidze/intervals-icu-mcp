@@ -2,7 +2,7 @@
 // Pure functions (no I/O). Each one mutates the plan and returns a list of human-readable changes.
 
 import { addDays } from "../util.js";
-import { allSessions, pickWorkout } from "./plan.js";
+import { allSessions, minutesOn, pickWorkout } from "./plan.js";
 import { workoutById } from "./workouts.js";
 
 const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
@@ -253,7 +253,7 @@ export function moveLater(plan, s, today, changes, w) {
       x.status === "planned" &&
       !isHard(x) &&
       x.role !== "long" &&
-      (plan.days[String(((new Date(x.date + "T12:00:00Z").getUTCDay() + 6) % 7) + 1)] || 0) * 60 >= w.duration &&
+      minutesOn(plan, x.date) * 60 >= w.duration &&
       !hardOn(addDays(x.date, -1)) &&
       !hardOn(addDays(x.date, 1)) &&
       !strengthNear(plan, x.date)
