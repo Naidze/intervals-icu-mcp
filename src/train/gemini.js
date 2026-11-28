@@ -6,7 +6,7 @@ import { addDays } from "../util.js";
 import { makeStrength, moveSession, setWorkout, skipSession, undoStrength } from "./manage.js";
 import { PHASES, allSessions, weekOf } from "./plan.js";
 import { CATEGORIES, WORKOUTS, workoutById } from "./workouts.js";
-import { hasWorkersAI, replyText, runWorkersAI, toTools, toolCalls } from "./workersai.js";
+import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls } from "./workersai.js";
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
 // Google retires model versions, so the model isn't hard-wired: GEMINI_MODEL if set, else the last model
@@ -287,6 +287,15 @@ async function geminiChat(env, plan, today, athlete, h, changes) {
 }
 
 const WORKERS_TOOLS = toTools(TOOLS[0].functionDeclarations);
+const TOOL_NAMES = WORKERS_TOOLS.map((t) => t.name);
+
+// The final text, with any leftover call syntax gone; falls back to the list of changes.
+function workersReply(text, changes) {
+  const bad = new RegExp(`\\b(${TOOL_NAMES.join("|")})\\s*\\(`);
+  const t = bad.test(text) ? "" : text;
+  if (changes.length) return t ? t : "Done: " + changes.join(" ");
+  return t || "Sorry, I couldn't do that just now. Try asking again in a moment. Your plan is unchanged.";
+}
 
 async function workersChat(env, plan, today, athlete, h) {
   const messages = [
@@ -296,8 +305,11 @@ async function workersChat(env, plan, today, athlete, h) {
   const changes = [];
   for (let turn = 0; turn < 5; turn++) {
     const res = await runWorkersAI(env, messages, { tools: WORKERS_TOOLS });
-    const calls = toolCalls(res);
-    if (!calls.length) return { reply: replyText(res) || "Sorry, I don't have an answer for that.", changes };
+    let calls = toolCalls(res);
+    // Llama sometimes writes the calls into its text instead; run those too, and never show them
+    const { calls: written, text } = textCalls(replyText(res), TOOL_NAMES);
+    if (!calls.length) calls = written;
+    if (!calls.length) return { reply: workersReply(text, changes), changes };
     messages.push({ role: "assistant", content: JSON.stringify(calls.map((c) => ({ name: c.name, arguments: c.args }))) });
     for (const c of calls) {
       const result = runTool(plan, { name: c.name, args: c.args }, today);
