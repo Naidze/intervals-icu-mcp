@@ -4,7 +4,7 @@ import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } 
 import { powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
 import { adaptToday, applyRpe, applyRuns, markCompletion, readiness } from "./src/train/adapt.js";
 import { dailyNote, pickFlash } from "./src/train/gemini.js";
-import { toTools, toolCalls } from "./src/train/workersai.js";
+import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { alternatives, makeStrength, moveSession, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
 
@@ -508,6 +508,7 @@ env.AI = { async run(model, input) {
   W.calls.push({ model, input });
   if (W.fail) throw new Error("AI down");
   if (input.tools && W.move && !input.messages.some((m) => m.role === "tool")) return { response: "", tool_calls: [{ name: "move_ride", arguments: W.move }] };
+  if (input.tools && W.text) return { response: W.text.shift() ?? "" };
   return { response: input.tools ? "Backup coach here: your week looks fine." : "Backup note: ride easy today." };
 } };
 G.busyCode = 503;
@@ -527,6 +528,23 @@ gp = JSON.parse(store.get("train:plan"));
 chatLog = JSON.parse(store.get("train:chat"));
 assert(chatLog.at(-1).changes.length === 1 && allSessions(gp).find((x) => x.date === wFut[1].date).workoutId === wFut[0].workoutId && W.calls.at(-1).input.messages.at(-1).role === "tool" && JSON.parse(W.calls.at(-1).input.messages.at(-1).content).ok, "Workers AI can change the plan through the same checked tools");
 delete W.move;
+// Llama writing its calls as text (seen live): they run, and the syntax never reaches the rider
+W.text = [`I'll adjust today's ride. I will swap it with an easier ride.\n[set_ride(date="${wFut[2].date}", workout_id="rec-30"), find_workouts(category="recovery", max_minutes=66, min_minutes=30)]`, "Swapped it for Easy spin 30 so your legs can recover."];
+await post("/train/coach", { q: "my legs are still sore today" });
+gp = JSON.parse(store.get("train:plan"));
+chatLog = JSON.parse(store.get("train:chat"));
+assert(allSessions(gp).find((x) => x.date === wFut[2].date).workoutId === "rec-30" && chatLog.at(-1).changes.length === 1 && chatLog.at(-1).text === "Swapped it for Easy spin 30 so your legs can recover.", "text-form tool calls from Workers AI are run");
+assert(W.calls.at(-1).input.messages.filter((m) => m.role === "tool").length === 2, "both written calls run and their results go back to the model");
+W.text = [`{"name": "skip_ride", "parameters": {"date": "${wFut[3].date}"}}`, ""];
+await post("/train/coach", { q: "skip it" });
+gp = JSON.parse(store.get("train:plan"));
+chatLog = JSON.parse(store.get("train:chat"));
+assert(chatLog.at(-1).text.startsWith("Done: ") && !chatLog.at(-1).text.includes("{") && chatLog.at(-1).changes.length === 1, "JSON-form calls run too; an empty final answer lists the changes");
+W.text = ['Sure: set_ride(date="tomorrow"'];
+await post("/train/coach", { q: "broken" });
+chatLog = JSON.parse(store.get("train:chat"));
+assert(!chatLog.at(-1).text.includes("set_ride") && chatLog.at(-1).text.includes("Your plan is unchanged"), "unparseable call syntax is never shown");
+delete W.text;
 W.fail = true;
 await post("/train/coach", { q: "both down" });
 assert(JSON.parse(store.get("train:chat")).at(-1).text.includes("Your plan is unchanged"), "both down: a plain error, plan unchanged");
@@ -542,6 +560,12 @@ assert(JSON.parse(store.get("train:chat")).at(-1).via === "workers-ai" && !G.cal
 env.GEMINI_API_KEY = "gem-key";
 delete env.AI;
 assert(JSON.stringify(toolCalls({ choices: [{ message: { tool_calls: [{ function: { name: "skip_ride", arguments: '{"date":"2026-12-01"}' } }] } }] })) === '[{"name":"skip_ride","args":{"date":"2026-12-01"}}]' && toolCalls({ tool_calls: [{ name: "x", arguments: { a: 1 } }] })[0].args.a === 1 && toolCalls({ response: "hi" }).length === 0, "tool calls: both reply shapes");
+{
+  const N = ["set_ride", "find_workouts", "skip_ride", "strength_day"];
+  const t = textCalls(`OK.\n[set_ride(date="2026-11-28", workout_id="rec-30"), find_workouts(category="recovery", max_minutes=66)]`, N);
+  assert(JSON.stringify(t.calls) === '[{"name":"set_ride","args":{"date":"2026-11-28","workout_id":"rec-30"}},{"name":"find_workouts","args":{"category":"recovery","max_minutes":66}}]' && t.text === "OK.", "Python-style calls in text are parsed and removed");
+  assert(textCalls('<|python_start|>strength_day(date="2026-12-02", undo=False)<|python_end|>', N).calls[0].args.undo === false && textCalls("No set_ride needed (rest instead).", N).calls.length === 0 && textCalls('{"name":"other","parameters":{}}', N).calls.length === 0, "special tokens, booleans, prose and unknown tools");
+}
 {
   const notePlan = JSON.parse(store.get("train:plan"));
   const n1 = await dailyNote({ USERS, AI: env.AI || { run: async (m, i) => ({ response: i.tools ? "x" : "Backup note: ride easy today." }) } }, notePlan, gToday, { ftp: 230 });

@@ -37,6 +37,103 @@ export function toolCalls(res) {
 }
 export const replyText = (res) => String(res?.response ?? res?.choices?.[0]?.message?.content ?? "").trim();
 
+// Llama sometimes writes its tool calls into the reply text instead of returning them, either Python-style,
+// [set_ride(date="2026-11-28", workout_id="rec-30")], or as JSON, {"name": "skip_ride", "parameters": {...}}.
+// Pulls out calls to the known tools and returns { calls: [{ name, args }], text } with the calls removed.
+export function textCalls(text, names) {
+  let s = String(text || "").replace(/<\|python_(start|end)\|>|<\|eom\|>|<\|eot\|>/g, "");
+  const calls = [];
+  const cut = [];
+  // Python-style: name(key=value, ...)
+  const re = new RegExp(`\\b(${names.map((n) => n.replace(/[^\w]/g, "")).join("|")})\\s*\\(`, "g");
+  for (let m; (m = re.exec(s)); ) {
+    const parsed = pyArgs(s, m.index + m[0].length);
+    if (!parsed) continue;
+    calls.push({ name: m[1], args: parsed.args });
+    cut.push([m.index, parsed.end]);
+    re.lastIndex = parsed.end;
+  }
+  // JSON objects that name a known tool
+  for (let i = s.indexOf("{"); i !== -1; i = s.indexOf("{", i + 1)) {
+    if (cut.some(([a, b]) => i >= a && i < b)) continue;
+    const end = jsonEnd(s, i);
+    if (end < 0) continue;
+    try {
+      const o = JSON.parse(s.slice(i, end));
+      const name = o?.name || o?.function?.name;
+      if (!names.includes(name)) continue;
+      let args = o.parameters ?? o.arguments ?? o.function?.arguments ?? {};
+      if (typeof args === "string") args = JSON.parse(args);
+      calls.push({ name, args });
+      cut.push([i, end]);
+      i = end - 1;
+    } catch {}
+  }
+  if (!calls.length) return { calls, text: s.trim() };
+  cut.sort((a, b) => b[0] - a[0]);
+  for (const [a, b] of cut) s = s.slice(0, a) + s.slice(b);
+  // drop the list brackets, commas and code fences that held the calls
+  s = s.replace(/```\w*\s*```/g, "").replace(/\[[\s,;]*\]/g, "").replace(/^[\s,;\[\]]+$/gm, "");
+  return { calls, text: s.replace(/\n{3,}/g, "\n\n").trim() };
+}
+
+// key=value, ... up to the closing ")". Values: quoted strings, numbers, True/False/None, or JSON.
+function pyArgs(s, i) {
+  const args = {};
+  const ws = () => { while (/\s/.test(s[i] || "")) i++; };
+  for (;;) {
+    ws();
+    if (s[i] === ")") return { args, end: i + 1 };
+    const k = /^[A-Za-z_]\w*/.exec(s.slice(i));
+    if (!k) return null;
+    i += k[0].length;
+    ws();
+    if (s[i] !== "=" && s[i] !== ":") return null;
+    i++;
+    ws();
+    let v;
+    if (s[i] === '"' || s[i] === "'") {
+      const q = s[i];
+      let j = i + 1, out = "";
+      for (; j < s.length && s[j] !== q; j++) out += s[j] === "\\" ? s[++j] : s[j];
+      if (j >= s.length) return null;
+      v = out;
+      i = j + 1;
+    } else if (s[i] === "{" || s[i] === "[") {
+      const end = jsonEnd(s, i);
+      if (end < 0) return null;
+      try { v = JSON.parse(s.slice(i, end)); } catch { return null; }
+      i = end;
+    } else {
+      const t = /^[^,)\s]+/.exec(s.slice(i));
+      if (!t) return null;
+      i += t[0].length;
+      v = t[0] === "True" || t[0] === "true" ? true : t[0] === "False" || t[0] === "false" ? false : t[0] === "None" || t[0] === "null" ? null : Number.isFinite(Number(t[0])) ? Number(t[0]) : t[0];
+    }
+    if (v !== null) args[k[0]] = v;
+    ws();
+    if (s[i] === ",") i++;
+    else if (s[i] !== ")") return null;
+  }
+}
+
+// Index just past the bracketed JSON value starting at i, or -1.
+function jsonEnd(s, i) {
+  let depth = 0, str = false;
+  for (let j = i; j < s.length; j++) {
+    const c = s[j];
+    if (str) {
+      if (c === "\\") j++;
+      else if (c === '"') str = false;
+    } else if (c === '"') str = true;
+    else if (c === "{" || c === "[") depth++;
+    else if (c === "}" || c === "]") {
+      if (--depth === 0) return j + 1;
+    }
+  }
+  return -1;
+}
+
 export async function runWorkersAI(env, messages, { tools = null, maxTokens = 700 } = {}) {
   return env.AI.run(workersModel(env), { messages, max_tokens: maxTokens, temperature: 0.4, ...(tools ? { tools } : {}) });
 }
