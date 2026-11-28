@@ -5,13 +5,25 @@
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
 import { allSessions, planExternalId } from "./plan.js";
-import { toIntervalsText, workoutById } from "./workouts.js";
+import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
 
 export const SYNC_DAYS = 14;
 const PLAN_KEY = "train:plan";
 
-export const loadPlan = (env) => env.USERS.get(PLAN_KEY, "json");
-export const savePlan = (env, plan) => env.USERS.put(PLAN_KEY, JSON.stringify(plan));
+export async function loadPlan(env) {
+  const plan = await env.USERS.get(PLAN_KEY, "json");
+  useCustom(plan?.custom);
+  return plan;
+}
+// Workouts the coach built (plan.custom) stay only while a session uses them.
+export function savePlan(env, plan) {
+  if (plan.custom) {
+    const used = new Set(plan.weeks.flatMap((w) => w.sessions).flatMap((s) => [s.workoutId, s.original]));
+    for (const id of Object.keys(plan.custom)) if (!used.has(id)) delete plan.custom[id];
+    if (!Object.keys(plan.custom).length) delete plan.custom;
+  }
+  return env.USERS.put(PLAN_KEY, JSON.stringify(plan));
+}
 export const deletePlanRecord = (env) => env.USERS.delete(PLAN_KEY);
 
 const ROLE_NOTE = {

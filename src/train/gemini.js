@@ -4,6 +4,7 @@
 
 import { addDays } from "../util.js";
 import { makeStrength, moveSession, setWorkout, skipSession, undoStrength } from "./manage.js";
+import { customRide } from "./custom.js";
 import { PHASES, allSessions, weekOf } from "./plan.js";
 import { CATEGORIES, WORKOUTS, workoutById } from "./workouts.js";
 import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls } from "./workersai.js";
@@ -231,6 +232,7 @@ const CHAT_PROMPT = `You are the rider's cycling coach inside their training app
 You can change the plan with the tools, but only when the rider asks for a change or clearly agrees to one. Rules:
 - Only change days from today on. Keep about 80% of riding easy, never put two hard days in a row, and never put a hard ride on a strength day or the day after one.
 - To find workouts, call find_workouts; only use workout ids it returns or that appear in the plan.
+- When the rider asks for a specific session the library doesn't have (say "2x8 threshold"), build it with custom_ride instead of picking something else: a warm-up, the main set exactly as asked, recoveries between efforts and a cool-down, in % of FTP (Z1 50, Z2 65, tempo 82, sweet spot 90, threshold 97-100, VO2max 110-120). Keep it within the rider's time for that day.
 - After changing things, say in one or two sentences what you changed.
 Plain text, no markdown tables.`;
 
@@ -266,6 +268,37 @@ const TOOLS = [
         parameters: { type: "OBJECT", properties: { date: { type: "STRING" }, undo: { type: "BOOLEAN" } }, required: ["date"] },
       },
       {
+        name: "custom_ride",
+        description: "Build a ride from steps (in % of FTP) and put it on a date, replacing that day's ride. Use it when the rider asks for a workout the library doesn't have. A step is {minutes, percent} (steady), {minutes, from_percent, to_percent} (ramp) or {repeat, steps: [steady or ramp steps]}.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            date: { type: "STRING" },
+            name: { type: "STRING", description: "Short title, e.g. 'Threshold 2×8'" },
+            about: { type: "STRING", description: "One sentence on how to ride it" },
+            steps: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: {
+                  minutes: { type: "NUMBER" },
+                  percent: { type: "NUMBER" },
+                  from_percent: { type: "NUMBER" },
+                  to_percent: { type: "NUMBER" },
+                  label: { type: "STRING" },
+                  repeat: { type: "INTEGER" },
+                  steps: {
+                    type: "ARRAY",
+                    items: { type: "OBJECT", properties: { minutes: { type: "NUMBER" }, percent: { type: "NUMBER" }, from_percent: { type: "NUMBER" }, to_percent: { type: "NUMBER" }, label: { type: "STRING" } }, required: ["minutes"] },
+                  },
+                },
+              },
+            },
+          },
+          required: ["date", "name", "steps"],
+        },
+      },
+      {
         name: "skip_ride",
         description: "Skip the planned ride on a date (removes it from the calendar).",
         parameters: { type: "OBJECT", properties: { date: { type: "STRING" } }, required: ["date"] },
@@ -286,6 +319,7 @@ function runTool(plan, call, today) {
   if (call.name === "move_ride") res = moveSession(plan, String(a.from), String(a.to), today);
   else if (call.name === "set_ride") res = setWorkout(plan, String(a.date), String(a.workout_id), today);
   else if (call.name === "skip_ride") res = skipSession(plan, String(a.date), today);
+  else if (call.name === "custom_ride") res = customRide(plan, a, today);
   else if (call.name === "strength_day") {
     res = a.undo ? undoStrength(plan, String(a.date), today) : makeStrength(plan, String(a.date), today);
     if (!res.error && res.changes?.length) res = { text: [res.text, ...res.changes.map((c) => c.text)].join(" ") };

@@ -337,7 +337,22 @@ export const WORKOUTS = withLevels(
     return { ...w, duration: m.duration, tss: m.tss, if: m.if, work: m.work, zoneSecs: m.zoneSecs, zone: mainZone(m) };
   })
 );
-export const workoutById = (id) => WORKOUTS.find((w) => w.id === id) || null;
+// Workouts the coach built for you (plan.custom), registered when the plan is loaded (sync.js), so every page,
+// check and sync finds them like library workouts.
+const CUSTOM = new Map();
+// Ids are unique, so earlier ones are kept (a plan read before a save still finds its rides).
+export function useCustom(defs) {
+  for (const d of Object.values(defs || {})) if (d && d.id && Array.isArray(d.steps)) CUSTOM.set(d.id, describe(d));
+}
+// A workout definition { id, cat, name, about, steps } with its duration, load, zones and level worked out.
+export function describe(def) {
+  const m = metrics(def.steps);
+  const same = WORKOUTS.filter((w) => w.cat === def.cat);
+  const lo = Math.min(...same.map((w) => w.tss)), hi = Math.max(...same.map((w) => w.tss));
+  const level = same.length && hi > lo ? Math.max(1, Math.min(10, 1 + Math.round(((m.tss - lo) / (hi - lo)) * 9))) : 5;
+  return { ...def, duration: m.duration, tss: m.tss, if: m.if, work: m.work, zoneSecs: m.zoneSecs, zone: mainZone(m), level, custom: true };
+}
+export const workoutById = (id) => WORKOUTS.find((w) => w.id === id) || CUSTOM.get(id) || null;
 
 // ---- Intervals.icu workout text ----
 
