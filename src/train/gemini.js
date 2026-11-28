@@ -66,6 +66,7 @@ async function call(env, model, body, thinking, opts = {}) {
   };
   return fetch(`${API}/${model}:generateContent`, {
     method: "POST",
+    ...(opts.timeoutMs ? { signal: AbortSignal.timeout(opts.timeoutMs) } : {}),
     headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
     body: JSON.stringify({ ...body, generationConfig }),
   });
@@ -74,6 +75,19 @@ async function call(env, model, body, thinking, opts = {}) {
 // Busy or out of quota: worth a retry, or another model.
 const BUSY = new Set([429, 500, 503, 504]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// A call that ran out of time (no status, so it falls back to Workers AI like any other Gemini fault).
+export class TooSlow extends Error {
+  constructor(what) {
+    super(`${what} took too long`);
+    this.timeout = true;
+  }
+}
+export const withTimeout = (p, ms, what) => {
+  let t;
+  return Promise.race([p, new Promise((_, rej) => (t = setTimeout(() => rej(new TooSlow(what)), Math.max(0, ms))))]).finally(() => clearTimeout(t));
+};
+const slowFetch = (e) => e?.name === "TimeoutError" || e?.name === "AbortError";
+
 export class GeminiError extends Error {
   constructor(status, model, text) {
     super(`Gemini ${status} (${model}): ${text.slice(0, 200)}`);
@@ -89,7 +103,17 @@ async function attemptOnce(env, model, body, opts) {
   return res;
 }
 
+// opts: maxTokens, json, timeoutMs (per call), fast (chat: no waiting or trying other models when busy, so
+// Workers AI can answer instead while the rider waits).
 async function generate(env, body, opts = {}) {
+  try {
+    return await generateOnce(env, body, opts);
+  } catch (e) {
+    throw slowFetch(e) ? new TooSlow("Gemini") : e;
+  }
+}
+
+async function generateOnce(env, body, opts) {
   let model = await geminiModel(env);
   const attempt = (e, m, b) => attemptOnce(e, m, b, opts);
   let res = await attempt(env, model, body);
@@ -105,11 +129,11 @@ async function generate(env, body, opts = {}) {
   }
   // Overloaded or over quota: wait a moment and try once more, then up to two other Flash models
   // (a lite one has its own quota and is rarely busy). The fallback isn't remembered: busy is temporary.
-  if (BUSY.has(res.status)) {
+  if (BUSY.has(res.status) && !opts.fast) {
     await sleep(env.GEMINI_RETRY_MS ?? 1200);
     res = await attempt(env, model, body);
   }
-  if (BUSY.has(res.status)) {
+  if (BUSY.has(res.status) && !opts.fast) {
     const tried = new Set([model]);
     const others = [...rankFlash(await list()), "gemini-flash-lite-latest"].filter((m) => !tried.has(m));
     const picks = [...new Set([others.find((m) => !/lite/.test(m)), others.find((m) => /lite/.test(m))].filter(Boolean))];
@@ -129,6 +153,7 @@ async function generate(env, body, opts = {}) {
 
 // What to tell the rider when Gemini fails.
 export function geminiTrouble(e) {
+  if (e?.timeout) return "The coach took too long to answer (the AI services are slow right now). Try again in a minute";
   if (e?.status === 429) return "Gemini's free quota is used up for now. Try again in a while";
   if (e?.busy) return "Gemini's servers are busy right now. Try again in a minute";
   return `The coach couldn't answer right now (${String(e?.message || e).slice(0, 120)})`;
@@ -272,37 +297,49 @@ function runTool(plan, call, today) {
 // history: [{ role: "user" | "model", text }]. Mutates the plan when tools change it.
 // Returns { reply, changes: [text], via: "gemini" | "workers-ai" }. Gemini first; if it fails before
 // changing anything, Workers AI answers instead (and alone when there's no Gemini key).
+// The whole chat answer has a time budget, so the rider gets a reply (or a clear "too slow") instead of a
+// request that hangs: each Gemini call gets a few seconds, keeping enough back for Workers AI to answer.
+const CHAT_BUDGET_MS = 40000, GEMINI_CALL_MS = 15000, WORKERS_RESERVE_MS = 15000, WORKERS_CALL_MS = 20000;
+const isChange = (name) => name !== "find_workouts";
+
 export async function chat(env, plan, today, athlete, history) {
   const h = [...history];
   while (h.length && h[0].role !== "user") h.shift(); // both want the conversation to start with the user
+  const scale = env.COACH_TIME_SCALE ?? 1; // tests run the budget faster
+  const t = { end: Date.now() + CHAT_BUDGET_MS * scale, gemini: GEMINI_CALL_MS * scale, reserve: hasWorkersAI(env) ? WORKERS_RESERVE_MS * scale : 0, workers: WORKERS_CALL_MS * scale, min: 2000 * scale };
   if (hasGemini(env)) {
     const changes = [];
     try {
-      return { ...(await geminiChat(env, plan, today, athlete, h, changes)), via: "gemini" };
+      return { ...(await geminiChat(env, plan, today, athlete, h, changes, t)), via: "gemini" };
     } catch (e) {
       if (changes.length) return { reply: "Done: " + changes.join(" "), changes, via: "gemini" };
       if (!hasWorkersAI(env) || !fallsBack(e)) throw e;
     }
   }
-  return { ...(await workersChat(env, plan, today, athlete, h)), via: "workers-ai" };
+  return { ...(await workersChat(env, plan, today, athlete, h, t)), via: "workers-ai" };
 }
 
-async function geminiChat(env, plan, today, athlete, h, changes) {
+// After tool calls that only changed the plan, and all worked, the answer is ready: no extra AI round trip
+// just to say so.
+const doneReply = (text, changes) => (text ? text : "Done: " + changes.join(" "));
+
+async function geminiChat(env, plan, today, athlete, h, changes, t) {
   const contents = h.map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
   contents[0] = { role: "user", parts: [{ text: `Plan data:\n${planContext(plan, today, athlete)}\n\n${contents[0].parts[0].text}` }] };
   for (let turn = 0; turn < 5; turn++) {
-    const parts = await generate(env, { systemInstruction: { parts: [{ text: CHAT_PROMPT }] }, contents, tools: TOOLS });
+    const left = t.end - t.reserve - Date.now();
+    if (left < t.min) throw new TooSlow("Gemini");
+    const parts = await generate(env, { systemInstruction: { parts: [{ text: CHAT_PROMPT }] }, contents, tools: TOOLS }, { fast: true, timeoutMs: Math.min(t.gemini, left) });
     const calls = parts.filter((p) => p.functionCall);
     if (!calls.length) return { reply: textOf(parts) || "Sorry, I don't have an answer for that.", changes };
     contents.push({ role: "model", parts });
-    contents.push({
-      role: "user",
-      parts: calls.map((p) => {
-        const result = runTool(plan, p.functionCall, today);
-        if (result.done) changes.push(result.done);
-        return { functionResponse: { name: p.functionCall.name, response: result } };
-      }),
+    const results = calls.map((p) => {
+      const result = runTool(plan, p.functionCall, today);
+      if (result.done) changes.push(result.done);
+      return { name: p.functionCall.name, result };
     });
+    if (results.every((r) => isChange(r.name) && r.result.done)) return { reply: doneReply(textOf(parts), changes), changes };
+    contents.push({ role: "user", parts: results.map((r) => ({ functionResponse: { name: r.name, response: r.result } })) });
   }
   return { reply: changes.length ? "Done: " + changes.join(" ") : "Sorry, that took too many steps. Try asking in a simpler way.", changes };
 }
@@ -318,25 +355,39 @@ function workersReply(text, changes) {
   return t || "Sorry, I couldn't do that just now. Try asking again in a moment. Your plan is unchanged.";
 }
 
-async function workersChat(env, plan, today, athlete, h) {
+async function workersChat(env, plan, today, athlete, h, t) {
   const messages = [
     { role: "system", content: `${CHAT_PROMPT}\n\nPlan data:\n${planContext(plan, today, athlete)}` },
     ...h.map((m) => ({ role: m.role === "model" ? "assistant" : "user", content: m.text })),
   ];
   const changes = [];
   for (let turn = 0; turn < 5; turn++) {
-    const res = await runWorkersAI(env, messages, { tools: WORKERS_TOOLS });
+    const left = t.end - Date.now();
+    if (left < t.min) {
+      if (changes.length) return { reply: "Done: " + changes.join(" "), changes };
+      throw new TooSlow("Workers AI");
+    }
+    let res;
+    try {
+      res = await withTimeout(runWorkersAI(env, messages, { tools: WORKERS_TOOLS }), Math.min(t.workers, left), "Workers AI");
+    } catch (e) {
+      if (changes.length) return { reply: "Done: " + changes.join(" "), changes };
+      throw e;
+    }
     let calls = toolCalls(res);
     // Llama sometimes writes the calls into its text instead; run those too, and never show them
     const { calls: written, text } = textCalls(replyText(res), TOOL_NAMES);
     if (!calls.length) calls = written;
     if (!calls.length) return { reply: workersReply(text, changes), changes };
     messages.push({ role: "assistant", content: JSON.stringify(calls.map((c) => ({ name: c.name, arguments: c.args }))) });
+    let allDone = true;
     for (const c of calls) {
       const result = runTool(plan, { name: c.name, args: c.args }, today);
       if (result.done) changes.push(result.done);
+      if (!isChange(c.name) || !result.done) allDone = false;
       messages.push({ role: "tool", name: c.name, content: JSON.stringify(result) });
     }
+    if (allDone) return { reply: "Done: " + changes.join(" "), changes };
   }
   return { reply: changes.length ? "Done: " + changes.join(" ") : "Sorry, that took too many steps. Try asking in a simpler way.", changes };
 }

@@ -10,7 +10,7 @@ import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.
 import { trainPage } from "./layout.js";
 import { athleteInfo, getOwner, ownerChoices, setOwner } from "./owner.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
-import { coachPage, coachPost } from "./coachpage.js";
+import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI } from "./gemini.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
 import { getCheckin, putCheckin, recordRpe, runDaily } from "./daily.js";
@@ -113,6 +113,7 @@ export async function handleTrain(request, env, base, path) {
     return dayAction(ctx, date, form, today);
   }
   if (path === "/coach" && method === "GET") return coachPage(ctx, await loadPlan(env), today);
+  if (path === "/coach/reply" && method === "GET") return coachReply(env, url.searchParams.get("cid"));
   if (path === "/coach" && method === "POST") return coachPost(ctx, await request.formData(), today, (request.headers.get("accept") || "").includes("application/json"));
   if (path === "/progress" && method === "GET") {
     const plan = await loadPlan(env);

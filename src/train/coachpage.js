@@ -7,6 +7,8 @@ import { trainPage } from "./layout.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 
 const CHAT_KEY = "train:chat";
+// The server answers within about 40 s (see chat in gemini.js); the page waits a bit longer, then checks back.
+const CLIENT_WAIT_MS = 55000, POLL_MS = 4000, POLL_TRIES = 8;
 const VIA = "Answered by Workers AI (Gemini was unavailable)";
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
 const SUGGESTIONS = [
@@ -18,19 +20,26 @@ const SUGGESTIONS = [
 
 // In the browser: show your message straight away, a typing indicator while Gemini answers, then the
 // reply, without reloading. Without JavaScript the forms still post and the page reloads as before.
+// If the answer doesn't come back (a phone drops a long request, or the network blips), the page asks the
+// server whether the reply to this message (its id `cid`) has landed, for a little while, before giving up.
 const CHAT_JS = `(function(){
 var chat=document.getElementById('chat'),ask=document.getElementById('ask'),q=document.getElementById('q'),busy=false;
 function bubble(cls,text,small){var d=document.createElement('div');d.className='msg '+cls;d.textContent=text;if(small){var s=document.createElement('small');s.textContent=small;d.appendChild(s);}var n=chat.querySelector('p.note');if(n)n.remove();chat.appendChild(d);d.scrollIntoView({behavior:'smooth',block:'nearest'});return d;}
 function lock(on){busy=on;document.querySelectorAll('#ask button,.sugg button,#q').forEach(function(b){b.disabled=on;});}
+function show(t,o){t.remove();var n=[];if(o.changes&&o.changes.length)n.push('Changed: '+o.changes.join(' '));if(o.via==='workers-ai')n.push('${VIA}');bubble(o.error?'model err':'model',o.reply,n.join(' · '));if(!o.error)q.value='';}
 function send(text,form){
  if(busy||!text.trim())return;lock(true);bubble('user',text);
  var t=bubble('model typing','');t.innerHTML='<i></i><i></i><i></i><span class="sr">Coach is typing</span>';
- var fd=new FormData();fd.append('q',text);
- fetch(form.action,{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin'})
+ var cid=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+ var fd=new FormData();fd.append('q',text);fd.append('cid',cid);
+ var ac=window.AbortController?new AbortController():null,timer=ac&&setTimeout(function(){ac.abort();},${CLIENT_WAIT_MS});
+ var tries=0;
+ function check(){return fetch(form.action+'/reply?cid='+cid,{headers:{accept:'application/json'},credentials:'same-origin',cache:'no-store'}).then(function(r){return r.ok?r.json():{pending:true};}).catch(function(){return {pending:true};}).then(function(o){if(!o.pending)return o;if(++tries>${POLL_TRIES})return {error:true,reply:"The coach didn't answer in time. If you asked for a change, check the Plan page before asking again."};return new Promise(function(r){setTimeout(r,${POLL_MS});}).then(check);});}
+ fetch(form.action,{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin',signal:ac?ac.signal:undefined})
  .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
- .then(function(o){t.remove();var n=[];if(o.changes&&o.changes.length)n.push('Changed: '+o.changes.join(' '));if(o.via==='workers-ai')n.push('${VIA}');bubble('model',o.reply,n.join(' · '));q.value='';})
- .catch(function(){t.remove();bubble('model err',"Couldn't reach the coach. Check your connection and try again.");})
- .then(function(){lock(false);});
+ .catch(function(){return check();})
+ .then(function(o){show(t,o);})
+ .then(function(){if(timer)clearTimeout(timer);lock(false);});
 }
 ask.addEventListener('submit',function(e){if(e.submitter&&e.submitter.name==='clear')return;e.preventDefault();send(q.value,ask);});
 document.querySelector('.sugg').addEventListener('submit',function(e){e.preventDefault();if(e.submitter)send(e.submitter.value,e.currentTarget);});
@@ -49,7 +58,7 @@ export async function coachPage({ env, base }, plan, today) {
   if (!plan) return redirect(base + "/plan/new");
   const msgs = (await env.USERS.get(CHAT_KEY, "json")) || [];
   const list = msgs.length
-    ? msgs.map((m) => `<div class="msg ${m.role}">${esc(m.text)}${m.changes?.length ? `<small>Changed: ${esc(m.changes.join(" "))}</small>` : ""}${m.via === "workers-ai" ? `<small>${VIA}</small>` : ""}</div>`).join("")
+    ? msgs.map((m) => `<div class="msg ${m.role}${m.error ? " err" : ""}">${esc(m.text)}${m.changes?.length ? `<small>Changed: ${esc(m.changes.join(" "))}</small>` : ""}${m.via === "workers-ai" ? `<small>${VIA}</small>` : ""}</div>`).join("")
     : `<p class="note">Ask about today's workout, your week, how training is going, or ask for changes, like moving rides around a trip.</p>`;
   return trainPage(
     base,
@@ -70,22 +79,37 @@ export async function coachPost({ env, base, owner, athlete }, form, today, json
     return redirect(base + "/coach");
   }
   const q = String(form.get("q") || "").trim().slice(0, 1000);
+  const cid = /^[a-z0-9]{6,24}$/.test(String(form.get("cid") || "")) ? String(form.get("cid")) : null;
   const plan = await loadPlan(env);
-  if (!q || !plan || !hasCoachAI(env)) return json ? Response.json({ reply: "The coach isn't available right now.", changes: [] }) : redirect(base + "/coach");
+  if (!q || !plan || !hasCoachAI(env)) return json ? Response.json({ reply: "The coach isn't available right now.", changes: [], error: true }) : redirect(base + "/coach");
   const msgs = ((await env.USERS.get(CHAT_KEY, "json")) || []).slice(-19);
-  msgs.push({ role: "user", text: q, at: new Date().toISOString() });
-  let out;
+  // The same message sent again (the page checking back): the answer it already got.
+  const seen = cid && msgs.find((m) => m.role === "model" && m.cid === cid);
+  if (seen) return json ? Response.json(replyJson(seen)) : redirect(base + "/coach");
+  msgs.push({ role: "user", text: q, at: new Date().toISOString(), ...(cid ? { cid } : {}) });
+  let out, failed = false;
   try {
     out = await chat(env, plan, today, athlete, msgs.slice(-12).map(({ role, text }) => ({ role, text })));
   } catch (e) {
+    console.log("coach chat failed:", String(e?.message || e));
     out = { reply: `${geminiTrouble(e)}. Your plan is unchanged.`, changes: [] };
+    failed = true;
   }
-  msgs.push({ role: "model", text: out.reply, changes: out.changes, ...(out.via === "workers-ai" ? { via: out.via } : {}), at: new Date().toISOString() });
+  msgs.push({ role: "model", text: out.reply, changes: out.changes, ...(out.via === "workers-ai" ? { via: out.via } : {}), ...(failed ? { error: true } : {}), ...(cid ? { cid } : {}), at: new Date().toISOString() });
   if (out.changes.length) {
     logChanges(plan, out.changes.map((text) => ({ date: today, kind: "coach", text: "Coach: " + text })), today);
     if (owner) await syncPlan(owner.apiKey, plan, today).catch(() => null);
     await savePlan(env, plan);
   }
   await env.USERS.put(CHAT_KEY, JSON.stringify(msgs.slice(-20)));
-  return json ? Response.json({ reply: out.reply, changes: out.changes, via: out.via || null }, { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
+  return json ? Response.json(replyJson(msgs[msgs.length - 1]), { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
+}
+
+const replyJson = (m) => ({ reply: m.text, changes: m.changes || [], via: m.via || null, ...(m.error ? { error: true } : {}) });
+
+// GET /coach/reply?cid=…: the answer to that message once it's saved, else { pending: true }.
+export async function coachReply(env, cid) {
+  const msgs = (await env.USERS.get(CHAT_KEY, "json")) || [];
+  const m = cid && msgs.find((x) => x.role === "model" && x.cid === cid);
+  return Response.json(m ? replyJson(m) : { pending: true }, { headers: { "cache-control": "no-store" } });
 }

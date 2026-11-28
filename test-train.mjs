@@ -31,6 +31,7 @@ globalThis.fetch = async (url, init = {}) => {
     const gm = (String(url).match(/models\/([^:]+):/) || [])[1];
     if (G.busy && G.busy.includes(gm)) { G.busyHits = (G.busyHits || 0) + 1; return new Response('{"error":{"code":503,"message":"This model is currently experiencing high demand."}}', { status: G.busyCode || 503 }); }
     if (G.gone && String(url).includes(G.gone + ":")) { G.calls.push({ url: String(url), gone: true }); return new Response('{"error":{"code":404,"message":"This model is no longer available"}}', { status: 404 }); }
+    if (G.hang) return new Promise((_, rej) => { const keep = setTimeout(() => {}, 5000); init.signal?.addEventListener("abort", () => { clearTimeout(keep); rej(init.signal.reason); }); }); // (Node doesn't keep running for AbortSignal.timeout alone)
     const body = JSON.parse(init.body);
     if (G.noThinking && body.generationConfig.thinkingConfig) return new Response('{"error":{"code":400,"message":"thinking_budget is not supported by this model"}}', { status: 400 });
     G.calls.push({ url: String(url), key: init.headers["x-goog-api-key"], body });
@@ -526,11 +527,12 @@ let chatLog = JSON.parse(store.get("train:chat"));
 assert(r.status === 303 && chatLog.at(-1).text === "Your week looks good." && G.calls.at(-1).body.tools, "chat answers with tools available");
 const gFut = allSessions(gp).filter((x) => x.date > gToday && x.status === "planned");
 G.move = { from: gFut[0].date, to: gFut[1].date };
+const nMove = G.calls.length;
 r = await post("/train/coach", { q: "Please move my next ride" });
 gp = JSON.parse(store.get("train:plan"));
 chatLog = JSON.parse(store.get("train:chat"));
 assert(chatLog.at(-1).changes[0].includes("Swapped") && allSessions(gp).find((x) => x.date === gFut[1].date).workoutId === gFut[0].workoutId && gp.log[0].text.startsWith("Coach:"), "the coach can change the plan through the same checked moves");
-assert(G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse.response.ok, "tool results go back to Gemini");
+assert(G.calls.length === nMove + 1 && chatLog.at(-1).text.startsWith("Done: Swapped"), "a change that worked is the answer: no extra AI round trip to say so");
 G.move = { from: "2020-01-01", to: gFut[1].date };
 await post("/train/coach", { q: "move something into the past" });
 assert(G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse.response.error, "invalid changes are refused and reported to Gemini");
@@ -555,9 +557,12 @@ assert(G.calls.at(-1).url.includes("/gemini-9-flash:"), "GEMINI_MODEL wins when 
 // busy: one retry on the same model, then another Flash model (not remembered)
 delete env.GEMINI_MODEL;
 G.busy = ["gemini-3-flash"]; G.busyHits = 0;
+const busyNote = await dailyNote(env, gp, gToday, null);
+assert(busyNote === "Easy day today: keep it relaxed." && G.busyHits === 2 && G.calls.at(-1).url.includes("/gemini-2.0-flash:") && store.get("train:gemini-model") === "gemini-3-flash", "overloaded model: retried, then the next Flash model answers; the usual model is kept");
+G.busyHits = 0;
 await post("/train/coach", { q: "busy" });
 chatLog = JSON.parse(store.get("train:chat"));
-assert(chatLog.at(-1).text === "Your week looks good." && G.busyHits === 2 && G.calls.at(-1).url.includes("/gemini-2.0-flash:") && store.get("train:gemini-model") === "gemini-3-flash", "overloaded model: retried, then the next Flash model answers; the usual model is kept");
+assert(G.busyHits === 1 && chatLog.at(-1).text.startsWith("Gemini's servers are busy") && chatLog.at(-1).error, "in the chat, a busy Gemini isn't waited on or retried (the backup answers instead when there is one)");
 G.busy = ["gemini-3-flash", "gemini-3-flash-lite", "gemini-3.5-flash-preview", "gemini-flash-latest", "gemini-2.0-flash", "gemini-flash-lite-latest"];
 await post("/train/coach", { q: "all busy" });
 chatLog = JSON.parse(store.get("train:chat"));
@@ -570,6 +575,7 @@ const W = { calls: [] };
 env.AI = { async run(model, input) {
   W.calls.push({ model, input });
   if (W.fail) throw new Error("AI down");
+  if (W.hang) return new Promise(() => {});
   if (input.tools && W.move && !input.messages.some((m) => m.role === "tool")) return { response: "", tool_calls: [{ name: "move_ride", arguments: W.move }] };
   if (input.tools && W.text) return { response: W.text.shift() ?? "" };
   return { response: input.tools ? "Backup coach here: your week looks fine." : "Backup note: ride easy today." };
@@ -608,6 +614,30 @@ await post("/train/coach", { q: "broken" });
 chatLog = JSON.parse(store.get("train:chat"));
 assert(!chatLog.at(-1).text.includes("set_ride") && chatLog.at(-1).text.includes("Your plan is unchanged"), "unparseable call syntax is never shown");
 delete W.text;
+// slow AI: the answer has a time budget (scaled down here), Gemini hanging hands over to Workers AI
+env.COACH_TIME_SCALE = 0.01;
+G.hang = true;
+delete G.busy;
+let t0 = Date.now();
+r = await post("/train/coach", { q: "slow gemini", cid: "slow1abc" }, { accept: "application/json" });
+let rj = await r.json();
+assert(rj.via === "workers-ai" && rj.reply === "Backup coach here: your week looks fine." && Date.now() - t0 < 2000, "Gemini too slow: Workers AI answers within the time budget");
+W.hang = true;
+t0 = Date.now();
+r = await post("/train/coach", { q: "all slow", cid: "slow2abc" }, { accept: "application/json" });
+rj = await r.json();
+assert(r.status === 200 && rj.error && rj.reply.startsWith("The coach took too long to answer") && rj.reply.includes("Your plan is unchanged") && Date.now() - t0 < 2000, "both too slow: a real message, not a dropped request");
+delete G.hang; delete W.hang; delete env.COACH_TIME_SCALE;
+G.busy = ["gemini-3-flash", "gemini-3-flash-lite", "gemini-3.5-flash-preview", "gemini-flash-latest", "gemini-2.0-flash", "gemini-flash-lite-latest"];
+// the page can check back for a reply it didn't receive, and a resent message isn't answered twice
+rj = await (await req("/train/coach/reply?cid=slow1abc")).json();
+assert(rj.reply === "Backup coach here: your week looks fine." && rj.via === "workers-ai", "a reply can be fetched by its message id");
+assert((await (await req("/train/coach/reply?cid=nothere1")).json()).pending === true, "no reply yet: pending");
+const nW = W.calls.length, nLog = JSON.parse(store.get("train:chat")).length;
+rj = await (await post("/train/coach", { q: "slow gemini", cid: "slow1abc" }, { accept: "application/json" })).json();
+assert(rj.reply === "Backup coach here: your week looks fine." && W.calls.length === nW && JSON.parse(store.get("train:chat")).length === nLog, "the same message sent again gets the saved answer, nothing runs twice");
+html = await (await req("/train/coach")).text();
+assert(html.includes("/reply?cid=") && html.includes("AbortController") && html.includes('class="msg model err"'), "the page checks back when a reply doesn't arrive, and failed answers look like errors");
 W.fail = true;
 await post("/train/coach", { q: "both down" });
 assert(JSON.parse(store.get("train:chat")).at(-1).text.includes("Your plan is unchanged"), "both down: a plain error, plan unchanged");
