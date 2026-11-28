@@ -4,7 +4,7 @@ import { addDays, escapeHtml as esc } from "../util.js";
 import { longDur, powerGraph, summaryLine } from "./graph.js";
 import { trainPage } from "./layout.js";
 import {
-  FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, WEEKDAYS, allSessions, parseDaysForm, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime,
+  FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, WEEKDAYS, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime,
 } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
@@ -206,15 +206,16 @@ export function planPage({ base, ftp, url, env }, plan, today) {
         .map((d) => ({ date: d, k: 2, html: `<li class="restday${d < today ? " past" : ""}${d === today ? " today" : ""}"><span class="d">${dayLabel(d)}</span><span class="rn">Rest day</span><span class="r"></span><span></span></li>` }));
       const items = [...gym, ...rides, ...rest].sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k);
       const rows = w.sessions.length ? items.map((x) => x.html).join("") : "";
-      return `<details class="wkrow"${w === cur ? " open" : ""}><summary><i class="dot ph-${w.phase}"></i><b>Week ${w.n}</b><span>${dayLabel(w.start, { day: "numeric", month: "short" })} · ${PHASES[w.phase].name}${w.recovery ? " · recovery" : ""}</span><em>${longDur(weekTime(w))} · ${weekLoad(w)}</em></summary><ul class="sess">${rows || `<li><span class="note">No rides this week.</span></li>${[...gym, ...rest].sort((a, b) => a.date.localeCompare(b.date)).map((x) => x.html).join("")}`}</ul></details>`;
+      return `<details class="wkrow"${w === cur ? " open" : ""}><summary><i class="dot ph-${w.phase}"></i><b>Week ${w.n}</b><span>${dayLabel(w.start, { day: "numeric", month: "short" })} · ${PHASES[w.phase].name}${w.recovery ? " · recovery" : ""}</span><em>${w.days ? `<a class="oneoff" href="${base}/plan/thisweek" title="Riding time changed for this week only">this week only</a> · ` : ""}${longDur(weekTime(w))} · ${weekLoad(w)}</em></summary><ul class="sess">${rows || `<li><span class="note">No rides this week.</span></li>${[...gym, ...rest].sort((a, b) => a.date.localeCompare(b.date)).map((x) => x.html).join("")}`}</ul></details>`;
     })
     .join("");
   const used = [...new Set(plan.weeks.map((w) => w.phase))];
   return trainPage(
     base,
     "Plan",
-    `<div class="goalhead"><div><h1>${esc(goalTitle(plan))}</h1><p class="sub">${dayLabel(plan.start)} to ${dayLabel(plan.goal.date)} · ${plan.weeks.length} weeks · ${esc(LEVELS[plan.level][0])}</p></div><div class="row" style="gap:6px"><a class="btn ghost small" href="${base}/plan/week">Change your week</a><a class="btn ghost small" href="${base}/plan/new">New plan</a></div></div>
+    `<div class="goalhead"><div><h1>${esc(goalTitle(plan))}</h1><p class="sub">${dayLabel(plan.start)} to ${dayLabel(plan.goal.date)} · ${plan.weeks.length} weeks · ${esc(LEVELS[plan.level][0])}</p></div><div class="row" style="gap:6px">${cur ? `<a class="btn ghost small" href="${base}/plan/thisweek">This week only</a>` : ""}<a class="btn ghost small" href="${base}/plan/week">Change your usual week</a><a class="btn ghost small" href="${base}/plan/new">New plan</a></div></div>
 ${url?.searchParams.get("daily") ? `<div class="flash ok">${plan.aiDaily ? "The AI coach now makes the daily adjustments, starting with today." : "The training rules now make the daily adjustments."}</div>` : ""}
+${url?.searchParams.get("thisweek") ? `<div class="flash ok">${cur?.days ? "This week now uses the time you set for it. Your usual week stays the same." : "This week is back to your usual days."}${AI_FLASH[url.searchParams.get("ai")] ? " " + AI_FLASH[url.searchParams.get("ai")] : ""}</div>` : ""}
 ${url?.searchParams.get("week") ? `<div class="flash ok">Plan updated for your new week.${AI_FLASH[url.searchParams.get("ai")] ? " " + AI_FLASH[url.searchParams.get("ai")] : ""}</div>` : url?.searchParams.get("syncerr") ? `<div class="flash err">Plan updated, but Intervals.icu couldn't be reached. Use Sync now in a moment.</div>` : ""}
 ${plan.builder === "ai" ? `<div class="card aiplan"><b>Built by the AI coach</b>${plan.aiSummary ? `<p class="note" style="margin:6px 0 0">${esc(plan.aiSummary)}</p>` : ""}${aiMissed(plan)}<p class="note" style="margin:6px 0 0">${plan.aiDaily ? "The AI coach also makes the daily adjustments." : "Daily adjustments follow the training rules."}</p></div>` : ""}
 ${phaseBar(plan, today)}
@@ -347,8 +348,8 @@ export async function endPlan({ env, base, owner }, today) {
 export function weekPage(base, plan, err = "", prev = null) {
   return trainPage(
     base,
-    "Change your week",
-    `<a class="back" href="${base}/plan">← Plan</a><h1>Change your week</h1><p class="sub">Your plan is rebuilt from today with the same goal and phases. Past rides stay as they are.</p>
+    "Change your usual week",
+    `<a class="back" href="${base}/plan">← Plan</a><h1>Change your usual week</h1><p class="sub">Your plan is rebuilt from today with the same goal and phases. Past rides stay as they are. This also replaces a change you made for this week only.</p>
 ${err ? `<div class="flash err">${esc(err)}</div>` : ""}<form method="post" action="${base}/plan/week" id="goal" data-busy="${busyAttr(plan.builder === "ai" ? BUSY_WEEK_AI : ["Updating your plan", "Rebuilding from today…", "Updating your Intervals.icu calendar…"])}">${weekCards(prev, plan)}<button type="submit">Update my plan</button></form>`,
     { active: "/plan", status: err ? 400 : 200 }
   );
@@ -388,4 +389,65 @@ export async function changeWeek({ env, base, owner, athlete }, form, today) {
   logChanges(plan, [{ date: today, kind: "week", text: "Updated your riding and strength days; the plan from today on was rebuilt." }], today);
   await savePlan(env, plan);
   return redirect(`${base}/plan?${err ? "syncerr=1" : "week=1"}${aiNote}`);
+}
+
+// ---- this week only ----
+
+const BUSY_THIS_WEEK = ["Updating this week", "Fitting the week to your time…", "Keeping key rides away from strength days…", "Updating your Intervals.icu calendar…"];
+const BUSY_THIS_WEEK_AI = ["Updating this week", "The AI coach is fitting this week to your time…", "Checking the week against the training rules…", "Updating your Intervals.icu calendar…"];
+
+// One-off riding time for the current week: the rest of this week is re-planned, your usual week stays.
+export function thisWeekPage(base, plan, today, err = "", prev = null) {
+  const wk = weekOf(plan, today);
+  const days = daysOfWeek(plan, wk);
+  const rows = WEEKDAYS.map((name, i) => {
+    const d = i + 1, date = addDays(wk.start, i);
+    const cur = Number(prev ? prev.get("day" + d) || 0 : days[d] || 0);
+    const usual = Number(plan.days[d] || 0);
+    const tag = isStrengthDay(plan, date) ? `<small>Strength</small>` : "";
+    if (date < today || date < plan.start) return `<label class="dayopt past"><span>${name} ${dayLabel(date, { day: "numeric" })}${tag}</span><select disabled><option>${days[d] ? longDur(days[d] * 60) : "Rest"}</option></select></label>`;
+    return `<label class="dayopt"><span>${name} ${dayLabel(date, { day: "numeric" })}${tag}</span><select name="day${d}">${DAY_OPTIONS.map((m) => `<option value="${m}"${m === cur ? " selected" : ""}>${m ? longDur(m * 60) : "No ride"}${m === usual ? " (usual)" : ""}</option>`).join("")}</select></label>`;
+  }).join("");
+  const busy = busyAttr(plan.builder === "ai" ? BUSY_THIS_WEEK_AI : BUSY_THIS_WEEK);
+  return trainPage(
+    base,
+    "This week only",
+    `<a class="back" href="${base}/plan">← Plan</a><h1>This week only</h1><p class="sub">Week ${wk.n}, ${dayLabel(wk.start, { day: "numeric", month: "short" })} to ${dayLabel(addDays(wk.start, 6), { day: "numeric", month: "short" })}. Set the time you have on each day left this week, or "No ride" for days you can't ride. The rest of this week is re-planned. Your usual week, strength days and rides you've done stay as they are.</p>
+${err ? `<div class="flash err">${esc(err)}</div>` : ""}<form method="post" action="${base}/plan/thisweek" id="goal" data-busy="${busy}"><div class="card"><h2 class="first">Your time this week</h2><div class="days">${rows}</div></div><button type="submit">Update this week</button></form>
+${wk.days ? `<form method="post" action="${base}/plan/thisweek" data-busy="${busy}" style="margin-top:12px"><input type="hidden" name="reset" value="1"><button class="ghost" type="submit">Back to my usual week</button></form>` : ""}`,
+    { active: "/plan", status: err ? 400 : 200 }
+  );
+}
+
+export async function changeThisWeek({ env, base, owner, athlete }, form, today) {
+  const plan = await loadPlan(env);
+  if (!plan) return redirect(base + "/plan/new");
+  const wk = weekOf(plan, today);
+  if (!wk) return redirect(base + "/plan");
+  const old = daysOfWeek(plan, wk);
+  const days = {};
+  for (let d = 1; d <= 7; d++) {
+    const date = addDays(wk.start, d - 1);
+    const m = form.get("reset") ? Number(plan.days[d] || 0) : date < today ? Number(old[d] || 0) : Number(form.get("day" + d) || 0);
+    if (!Number.isFinite(m) || (m && (m < 30 || m > 360))) return thisWeekPage(base, plan, today, "Pick a time from the list for each day.", form);
+    if (m) days[d] = Math.round(m);
+  }
+  const before = wk.sessions.filter((s) => s.date >= today && s.eventId != null && s.status === "planned");
+  rebuildWeek(plan, wk, days, today);
+  let aiNote = "";
+  if (plan.builder === "ai" && hasCoachAI(env)) aiNote = aiResult(await aiFillPlan(env, plan, today, athlete, { only: wk.n }));
+  const keep = new Set(wk.sessions.filter((s) => s.date >= today && s.status === "planned").map((s) => s.date));
+  let err = false;
+  if (owner) {
+    try {
+      // Days that no longer have a ride lose their calendar workout; the new rides are sent.
+      await removeFutureEvents(owner.apiKey, { weeks: [{ sessions: before.filter((s) => !keep.has(s.date)) }] }, today);
+      await syncPlan(owner.apiKey, plan, today);
+    } catch {
+      err = true;
+    }
+  }
+  logChanges(plan, [{ date: today, kind: "week", text: wk.days ? "Changed your riding time for this week only; the rest of this week was re-planned." : "This week is back to your usual riding days." }], today);
+  await savePlan(env, plan);
+  return redirect(`${base}/plan?${err ? "syncerr=1" : "thisweek=1"}${aiNote}`);
 }

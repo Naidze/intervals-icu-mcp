@@ -6,14 +6,13 @@
 
 import { addDays } from "../util.js";
 import { FEELINGS, isHard, isStrengthDay, restToday } from "./adapt.js";
-import { allSessions } from "./plan.js";
+import { allSessions, minutesOn, weekOf } from "./plan.js";
 import { askJSON, planContext } from "./gemini.js";
 import { moveSession, sessionAt, setWorkout, skipSession } from "./manage.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
 import { LIMITS, profileFor } from "./methods.js";
 
 const DAYS = 7; // today and the next 6 days
-const weekdayOf = (day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
 const active = (s) => s.status === "planned" || s.status === "done";
 
 // Rule problems in a date range, as a set of strings (compared before and after a change).
@@ -29,7 +28,7 @@ export function windowProblems(plan, from, to) {
       if (isStrengthDay(plan, s.date)) out.add("strength day " + s.date);
       if (isStrengthDay(plan, addDays(s.date, -1))) out.add("after strength " + s.date);
     } else if (isStrengthDay(plan, s.date) && w.duration > LIMITS.strengthRideMax * 60) out.add("long on strength day " + s.date);
-    const mins = plan.days?.[weekdayOf(s.date)] || 0;
+    const mins = minutesOn(plan, s.date);
     if (w.duration > Math.max(mins, 30) * 60) out.add("too long " + s.date);
     if (ss.filter((x) => x.date === s.date && x.status === "planned").length > 1) out.add("two rides " + s.date);
   }
@@ -50,7 +49,7 @@ Answer with JSON only:
  "changes": [{"action": "swap", "date": "YYYY-MM-DD", "workout_id": "id", "why": "short reason"}, {"action": "move", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "why": "..."}, {"action": "skip", "date": "YYYY-MM-DD", "why": "..."}, {"action": "restore", "date": "YYYY-MM-DD", "why": "..."}]}`;
 
 function prompt(plan, today, athlete, checkin) {
-  const maxMin = Math.max(30, ...Object.values(plan.days || {}));
+  const maxMin = Math.max(30, ...Object.values(plan.days || {}), ...Object.values(weekOf(plan, today)?.days || {}));
   const lib = WORKOUTS.filter((w) => w.duration <= maxMin * 60 && w.cat !== "test")
     .map((w) => `${w.id}|${w.cat}|${Math.round(w.duration / 60)}|${w.level}|${w.tss}`)
     .join("\n");
