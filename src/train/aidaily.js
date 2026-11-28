@@ -10,6 +10,7 @@ import { allSessions } from "./plan.js";
 import { askJSON, planContext } from "./gemini.js";
 import { moveSession, sessionAt, setWorkout, skipSession } from "./manage.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
+import { LIMITS, profileFor } from "./methods.js";
 
 const DAYS = 7; // today and the next 6 days
 const weekdayOf = (day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
@@ -27,7 +28,7 @@ export function windowProblems(plan, from, to) {
       if (hardOn(addDays(s.date, -1)) || hardOn(addDays(s.date, 1))) out.add("back to back " + s.date);
       if (isStrengthDay(plan, s.date)) out.add("strength day " + s.date);
       if (isStrengthDay(plan, addDays(s.date, -1))) out.add("after strength " + s.date);
-    } else if (isStrengthDay(plan, s.date) && w.duration > 3600) out.add("long on strength day " + s.date);
+    } else if (isStrengthDay(plan, s.date) && w.duration > LIMITS.strengthRideMax * 60) out.add("long on strength day " + s.date);
     const mins = plan.days?.[weekdayOf(s.date)] || 0;
     if (w.duration > Math.max(mins, 30) * 60) out.add("too long " + s.date);
     if (ss.filter((x) => x.date === s.date && x.status === "planned").length > 1) out.add("two rides " + s.date);
@@ -40,7 +41,7 @@ You get the plan data (readiness with its reasons, the check-in, recent rides an
 Decide like a good coach: keep the plan when the rider is fine; ease or swap today's ride when readiness is low or the rider is sore, ill or tired; move a key session to a better day this week rather than drop it; put back a ride that was eased if the rider has recovered.
 Rules you must follow:
 - Only change days from today to 6 days ahead. Use only workout ids from the library, and a workout must fit the time the rider has that weekday.
-- Hard rides are every category except endurance and recovery. Never two hard rides on consecutive days, never a hard ride on a strength day or the day after one; rides on strength days are easy and at most 60 min.
+- Hard rides are every category except endurance and recovery. Never two hard rides on consecutive days, never a hard ride on a strength day or the day after one; rides on strength days are easy and at most ${LIMITS.strengthRideMax} min.
 - When readiness is "rest", today's ride must be easy (recovery or short endurance) or skipped. When the rider is ill or injured, skip or make it recovery.
 - Keep about 80% of riding easy. Don't change more than needed: 0 to 3 changes.
 Answer with JSON only:
@@ -56,7 +57,9 @@ function prompt(plan, today, athlete, checkin) {
     .filter((s) => s.date >= today && s.date < addDays(today, DAYS) && s.original && s.original !== s.workoutId)
     .map((s) => `${s.date}: originally ${s.original} (${workoutById(s.original)?.name})`);
   const c = checkin ? `Check-in today: ${[checkin.feel ? `feels ${checkin.feel}/5 (${FEELINGS[checkin.feel] || ""})` : "", checkin.sick ? "ill or injured" : ""].filter(Boolean).join(", ") || "given"}.` : "No check-in today.";
-  return [planContext(plan, today, athlete), c, originals.length ? `Adjusted sessions (restore puts these back):\n${originals.join("\n")}` : "", `Library (id|category|minutes|level|load):\n${lib}`].filter(Boolean).join("\n\n");
+  const prof = profileFor(plan.goal);
+  const goal = `What this plan is for: ${prof.focus}. Intensity spread: ${prof.intensity}. When swapping a hard session, prefer one of the goal's key categories for this phase.`;
+  return [planContext(plan, today, athlete), goal, c, originals.length ? `Adjusted sessions (restore puts these back):\n${originals.join("\n")}` : "", `Library (id|category|minutes|level|load):\n${lib}`].filter(Boolean).join("\n\n");
 }
 
 function parse(text) {

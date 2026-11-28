@@ -127,6 +127,47 @@ assert(ftpPlan.weeks.length === 12 && allSessions(ftpPlan).some((s) => s.role ==
 assert(ftpPlan.weeks.slice(1).every((w) => w.sessions.some((s) => s.role === "quality" || s.role === "test")), "short days still get a key session");
 
 
+// --- goal profiles (methods.js) ---
+{
+  const M = await import("./src/train/methods.js");
+  const goals = [["fitness"], ["base"], ["weight"], ["ftp"], ["climb"], ["sprint"], ["event", "endurance"], ["event", "race"], ["event", "crit"], ["event", "climb"], ["event", "tt"]];
+  const wd = { day2: "75", day3: "60", day5: "60", day6: "180", day7: "120", strength: ["1", "4"] };
+  const dowG = (d) => ((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
+  const isH = (s) => M.isHardCat(workoutById(s.workoutId).cat);
+  const byGoal = {};
+  for (const [type, focus] of goals) {
+    const key = type + (focus ? ":" + focus : "");
+    const p = generatePlan(parseGoalForm(form({ type, focus, date: "2027-03-28", level: "intermediate", ...wd }), "2026-11-30"), "2026-11-30");
+    byGoal[key] = p;
+    const ss = allSessions(p);
+    assert(!ss.some((s, i) => i && isH(s) && isH(ss[i - 1]) && Date.parse(s.date) - Date.parse(ss[i - 1].date) === 864e5), `${key}: never two hard days in a row`);
+    assert(ss.filter(isH).every((s) => ![1, 2, 4, 5].includes(dowG(s.date))), `${key}: no hard ride on or after a strength day`);
+    assert(p.weeks.every((w) => w.sessions.filter(isH).length <= M.hardCapFor(w, w.sessions.length, p.level, p.goal, p.days) || w.sessions.some((s) => s.role === "test")), `${key}: hard rides within the week's limit`);
+    assert(p.weeks.every((w) => { const t = w.sessions.reduce((a, s) => a + workoutById(s.workoutId).duration, 0), h = w.sessions.filter(isH).reduce((a, s) => a + workoutById(s.workoutId).duration, 0); return !t || h / t <= M.profileFor(p.goal).hardShare; }), `${key}: hard time within the goal's share`);
+    assert(M.rulesPrompt(p).includes(M.profileFor(p.goal).focus), `${key}: AI rules carry the goal`);
+  }
+  const cats = (p, phase) => p.weeks.filter((w) => w.phase === phase).flatMap((w) => w.sessions).map((s) => workoutById(s.workoutId));
+  assert(cats(byGoal.sprint, "build").some((w) => w.cat === "sprint") && cats(byGoal.sprint, "peak").some((w) => w.cat === "anaerobic"), "sprint: sprints and anaerobic work in build and peak");
+  assert(cats(byGoal.sprint, "build").some((w) => w.id.includes("-sprints")), "sprint: an endurance day keeps sprints in it");
+  assert(!byGoal.base.weeks.some((w) => w.phase === "peak") && cats(byGoal.base, "build").filter((w) => M.isHardCat(w.cat)).every((w) => ["vo2max", "threshold", "test"].includes(w.cat)), "base: polarised, no peak, hard days are VO2max or threshold");
+  assert(cats(byGoal.weight, "base").some((w) => w.id.includes("upper")), "weight loss: upper Z2 endurance");
+  assert(cats(byGoal.climb, "base").some((w) => w.id.includes("lowcad")), "climbing: low-cadence endurance");
+  assert(cats(byGoal["event:endurance"], "peak").some((w) => w.id.includes("ssfinish")), "gran fondo: long rides end with sweet spot in the peak");
+  assert(cats(byGoal["event:crit"], "peak").some((w) => ["anaerobic", "sprint"].includes(w.cat)), "crit: anaerobic and sprint work in the peak");
+  const ftpP = byGoal.ftp, fb = ftpP.weeks.find((w) => w.phase === "build");
+  assert(fb.sessions.some((s) => s.role === "test") && ftpP.weeks.at(-1).sessions.some((s) => s.role === "test"), "FTP: tests at the start of the build and at the end");
+  assert(JSON.stringify([...M.testWeeks(ftpP)].sort((a, b) => a - b)) === JSON.stringify([fb.n, ftpP.weeks.length]), "test weeks for the AI checks");
+  // Time-crunched (Carmichael): 3 short days still get 2 key sessions in base, beginners don't.
+  const tc = generatePlan(parseGoalForm(form({ type: "ftp", level: "intermediate", day2: "60", day4: "60", day6: "90" }), "2026-11-30"), "2026-11-30");
+  assert(tc.weeks[1].sessions.filter(isH).length === 2, "time-crunched: 2 key sessions on 3 days");
+  const tcb = generatePlan(parseGoalForm(form({ type: "ftp", level: "beginner", day2: "60", day4: "60", day6: "90" }), "2026-11-30"), "2026-11-30");
+  assert(tcb.weeks[1].sessions.filter(isH).length === 1, "time-crunched beginner: 1 key session");
+  assert(M.rulesPrompt(tc).includes("time-crunched") && !M.rulesPrompt(byGoal.fitness).includes("time-crunched"), "AI rules mention time-crunched only when it is");
+  assert(M.hardCapFor({ phase: "build" }, 6, "advanced", { type: "fitness" }, { 1: 90, 2: 90, 3: 90, 4: 90, 6: 240, 7: 120 }) === 3 && M.hardCapFor({ phase: "build", recovery: true }, 6, "advanced", { type: "fitness" }, {}) === 1, "hard-ride limits by level and recovery");
+  assert(parseGoalForm(form({ type: "event", date: "2027-03-28", focus: "crit", day2: "60", day4: "60" }), TODAY).goal.focus === "crit" && parseGoalForm(form({ type: "weight", day2: "60", day4: "60" }), TODAY).goal.type === "weight", "new goals and event kinds are accepted");
+}
+
+
 // --- adaptation ---
 const base28 = Array.from({ length: 28 }, (_, i) => ({ id: `d${i}`, hrv: 60, restingHR: 48, ctl: 60, atl: 62 }));
 let rd = readiness([...base28, { id: "t", hrv: 61, restingHR: 48, sleepSecs: 8 * 3600, ctl: 60, atl: 62 }]);

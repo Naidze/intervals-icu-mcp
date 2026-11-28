@@ -7,18 +7,10 @@
 
 import { addDays } from "../util.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
+import { FOCUS, GOAL_HINTS, GOAL_TYPES, LIMITS, hardCapFor, profileFor, targetLevel, testWeeks } from "./methods.js";
 
-export const GOAL_TYPES = {
-  event: "Get ready for an event",
-  ftp: "Raise my FTP",
-  fitness: "Get fitter and ride more",
-};
-// What kind of event: changes which hard sessions the peak phase uses.
-export const FOCUS = {
-  endurance: "Long ride or gran fondo",
-  race: "Road race or criterium",
-  climb: "Time trial or long climbs",
-};
+// Goal types and event kinds live in methods.js (the goal profiles); re-exported for the pages.
+export { FOCUS, GOAL_HINTS, GOAL_TYPES };
 // [label, hint]
 export const LEVELS = {
   beginner: ["New to structured training", "Few or no interval sessions so far. Hard days stay shorter."],
@@ -33,59 +25,56 @@ export const PHASES = {
 };
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-const MIN_WEEKS = 4, MAX_WEEKS = 24, DEFAULT_WEEKS = 12;
+const MIN_WEEKS = 4, MAX_WEEKS = 24, DEFAULT_WEEKS = LIMITS.defaultWeeks;
 
 const weekday = (day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1; // 1 = Monday
 export const mondayOf = (day) => addDays(day, 1 - weekday(day));
 const daysBetween = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 
-// Phases for n weeks. Event plans end in a 1-week taper (2 for long plans).
-export function phaseLayout(n, withTaper) {
+// Phases for n weeks, split by the goal's profile (base / build / peak shares). Event plans end in a
+// 1-week taper (2 for long plans).
+export function phaseLayout(n, withTaper, split = [0.45, 0.35, 0.2]) {
   const taper = withTaper ? (n >= 12 ? 2 : 1) : 0;
   const rest = n - taper;
-  const peak = Math.max(1, Math.round(rest * 0.2));
-  const build = Math.max(1, Math.round(rest * 0.35));
+  const peak = split[2] ? Math.max(1, Math.round(rest * split[2])) : 0;
+  const build = Math.max(1, Math.round(rest * split[1]));
   const base = Math.max(1, rest - peak - build);
   return [...Array(base).fill("base"), ...Array(build).fill("build"), ...Array(peak).fill("peak"), ...Array(taper).fill("taper")].slice(0, n);
 }
 
 // Every 4th week is a recovery week (never the last two weeks of an event plan, never the taper).
 function recoveryWeeks(phases, isEvent) {
-  return phases.map((p, i) => p !== "taper" && (i + 1) % 4 === 0 && !(isEvent && i >= phases.length - 2));
+  return phases.map((p, i) => p !== "taper" && (i + 1) % LIMITS.recoveryEvery === 0 && !(isEvent && i >= phases.length - 2));
 }
 
 // Hard session categories per phase and goal, in order of priority (the first one goes on the best day).
-function qualityFor(phase, goal) {
-  const focus = goal.type === "event" ? goal.focus : goal.type === "ftp" ? "climb" : "endurance";
-  if (phase === "base") return ["sweetspot", "tempo"];
-  if (phase === "build") return focus === "race" ? ["threshold", "vo2max", "sweetspot"] : ["sweetspot", "threshold", "vo2max"];
-  if (phase === "peak") {
-    if (focus === "race") return ["vo2max", "anaerobic", "threshold"];
-    if (focus === "climb") return ["threshold", "vo2max", "sweetspot"];
-    return ["threshold", "sweetspot", "vo2max"];
-  }
-  return ["vo2max"]; // taper: one short sharp session
-}
-
-const LEVEL_SHIFT = { beginner: -2, intermediate: 0, advanced: 2 };
+const qualityFor = (phase, goal) => profileFor(goal).quality[phase] || ["vo2max"];
 
 // Pick the workout of a category that fits `minutes` and is closest to the target level.
 // `recent` workouts (the last few weeks') are allowed but count as 2 levels further away, so weeks don't repeat.
-export function pickWorkout(cat, minutes, level, avoid = [], recent = []) {
+// Workouts whose id holds one of `prefer` (the goal's signature sessions) count as 1.5 levels closer.
+export function pickWorkout(cat, minutes, level, avoid = [], recent = [], prefer = []) {
   const fits = WORKOUTS.filter((w) => w.cat === cat && w.duration <= minutes * 60 && !avoid.includes(w.id));
   const pool = fits.length ? fits : WORKOUTS.filter((w) => w.cat === cat && w.duration <= minutes * 60);
   if (!pool.length) return null;
   return pool.reduce((best, w) => {
-    const score = (x) => Math.abs(x.level - level) + (recent.includes(x.id) ? 2 : 0) - x.duration / 1e6; // tie: the longer one
+    const score = (x) => Math.abs(x.level - level) + (recent.includes(x.id) ? 2 : 0) - (prefer.some((f) => x.id.includes(f)) ? 1.5 : 0) - x.duration / 1e6; // tie: the longer one
     const d = score(w), bd = score(best);
     return d < bd ? w : best;
   });
 }
 
-// Longest endurance (or recovery) ride that fits, capped at `capMin`.
-function enduranceFor(minutes, capMin) {
+// Longest endurance (or recovery) ride that fits, capped at `capMin`. With a `flavour` (an id fragment such as
+// "tempo" or "lowcad"), the longest endurance ride of that kind that fits, if there is one.
+function enduranceFor(minutes, capMin, flavour = "") {
   const limit = Math.min(minutes, capMin) * 60;
-  const end = WORKOUTS.filter((w) => w.cat === "endurance" && !w.id.includes("-bursts") && !w.id.includes("-tempo") && w.duration <= limit);
+  if (flavour) {
+    const fl = WORKOUTS.filter((w) => w.cat === "endurance" && w.id.includes(flavour) && w.duration <= limit);
+    const best = fl.length ? fl.reduce((a, b) => (b.duration > a.duration ? b : a)) : null;
+    // Only when it isn't much shorter than the plain ride would be.
+    if (best && best.duration >= limit * 0.75) return best;
+  }
+  const end = WORKOUTS.filter((w) => w.cat === "endurance" && /^end-\d+$/.test(w.id) && w.duration <= limit);
   if (end.length) return end.reduce((a, b) => (b.duration > a.duration ? b : a));
   const rec = WORKOUTS.filter((w) => w.cat === "recovery" && w.duration <= limit);
   return rec.length ? rec.reduce((a, b) => (b.duration > a.duration ? b : a)) : null;
@@ -116,27 +105,27 @@ function chooseQualityDays(avail, days, count, longDay, strength = []) {
 }
 
 // Build one week's sessions.
-export function buildWeek({ weekStart, phase, recovery, weekInPhase, goal, level, days, isLast, recent = [], strength = [] }) {
+export function buildWeek({ weekStart, phase, recovery, weekInPhase, goal, level, days, isLast, isTest = isLast && goal.type !== "event", recent = [], strength = [] }) {
   const avail = Object.keys(days).map(Number).filter((d) => days[d] >= 30).sort((a, b) => a - b);
   if (!avail.length) return [];
   const longDay = avail.reduce((a, b) => (days[b] > days[a] || (days[b] === days[a] && b > a) ? b : a));
   // Rotate the hard-session types week to week, so e.g. base alternates sweet spot and tempo.
   const all = qualityFor(phase, goal);
   const cats = all.map((_, i) => all[(i + weekInPhase) % all.length]);
-  let nQuality = phase === "base" || phase === "taper" || recovery ? 1 : avail.length >= 4 ? 2 : 1;
-  if (level === "advanced" && phase === "peak" && !recovery && avail.length >= 5) nQuality = 3;
-  nQuality = Math.min(nQuality, Math.max(1, avail.length - 1), cats.length);
+  const prof = profileFor(goal);
+  const nQuality = Math.min(hardCapFor({ phase, recovery }, avail.length, level, goal, days), cats.length);
   const qDays = avail.length === 1 ? [] : chooseQualityDays(avail, days, nQuality, longDay, strength);
 
   // Level progresses through each phase and drops in recovery weeks and the taper.
-  const target = Math.max(1, Math.min(10, 3 + weekInPhase * 2 + (LEVEL_SHIFT[level] || 0) - (recovery ? 3 : 0) - (phase === "taper" ? 3 : 0)));
-  // The long ride grows through the base phase.
-  let longCap = recovery ? 90 : phase === "taper" ? 75 : level === "beginner" ? 120 : 180;
+  const target = targetLevel(phase, weekInPhase, recovery, level);
+  // The long ride grows through the base phase, up to the goal's longest ride for this level.
+  let longCap = recovery ? 90 : phase === "taper" ? 75 : prof.longMax[level] || 180;
   if (phase === "base" && !recovery) longCap = Math.min(longCap, 90 + 30 * weekInPhase);
   const easyCap = recovery || phase === "taper" ? 60 : 90;
 
   const sessions = [];
   const used = [];
+  let easyFlavoured = false;
   avail.forEach((d) => {
     const date = addDays(weekStart, d - 1);
     const mins = days[d];
@@ -145,19 +134,21 @@ export function buildWeek({ weekStart, phase, recovery, weekInPhase, goal, level
     if (qi >= 0) {
       // If nothing of that type fits the time, try the other hard types, then fall back to endurance.
       const fit = Math.min(mins, phase === "taper" ? 70 : mins);
-      for (const cat of [cats[qi], ...all]) if (!w) w = pickWorkout(cat, fit, target, used, recent);
-      // Non-event plans end with an FTP test to show the progress.
-      if (isLast && goal.type !== "event" && qi === 0) w = pickWorkout("test", mins, 1) || w;
+      for (const cat of [cats[qi], ...all]) if (!w) w = pickWorkout(cat, fit, target, used, recent, prof.prefer);
+      // Tests: non-event plans end with one to show the progress (FTP plans also test at the start of the build).
+      if (isTest && qi === 0) w = (workoutById(prof.test)?.duration <= mins * 60 ? workoutById(prof.test) : null) || pickWorkout("test", mins, 1) || w;
       role = w ? (w.cat === "test" ? "test" : "quality") : "endurance";
       if (!w) w = enduranceFor(mins, easyCap);
     } else if (d === longDay && avail.length > 1) {
-      w = enduranceFor(mins, longCap);
+      w = enduranceFor(mins, longCap, recovery ? "" : prof.long[phase]);
       role = "long";
     } else {
       // The day after a hard session stays easy; otherwise a normal endurance ride.
       const afterHard = qDays.includes(d - 1) || strength.includes(d);
-      w = afterHard || recovery ? enduranceFor(mins, Math.min(easyCap, 60)) : enduranceFor(mins, easyCap);
-      if (strength.includes(d) && mins > 45) w = enduranceFor(mins, 60);
+      const flav = !afterHard && !recovery && !easyFlavoured && prof.easy[phase];
+      w = afterHard || recovery ? enduranceFor(mins, Math.min(easyCap, 60)) : enduranceFor(mins, easyCap, flav || "");
+      if (flav && w?.id.includes(flav)) easyFlavoured = true;
+      if (strength.includes(d) && mins > 45) w = enduranceFor(mins, LIMITS.strengthRideMax);
       if (afterHard && mins <= 45) w = pickWorkout("recovery", mins, 5);
       role = afterHard ? "easy" : "endurance";
     }
@@ -210,7 +201,8 @@ export function parseGoalForm(form, today) {
 export function generatePlan({ goal, level, days, strength = [] }, today, start = mondayOf(today)) {
   const isEvent = goal.type === "event";
   const n = isEvent ? Math.max(MIN_WEEKS, Math.min(MAX_WEEKS, Math.ceil((daysBetween(start, goal.date) + 1) / 7))) : DEFAULT_WEEKS;
-  const phases = phaseLayout(n, isEvent);
+  const phases = phaseLayout(n, isEvent, profileFor(goal).split);
+  const tests = testWeeks({ goal, weeks: phases.map((phase, i) => ({ n: i + 1, phase })) });
   const rec = recoveryWeeks(phases, isEvent);
   const weeks = [];
   const seen = {};
@@ -218,7 +210,7 @@ export function generatePlan({ goal, level, days, strength = [] }, today, start 
   phases.forEach((phase, i) => {
     seen[phase] = (seen[phase] || 0) + (rec[i] ? 0 : 1);
     const weekStart = addDays(start, i * 7);
-    const built = buildWeek({ weekStart, phase, recovery: rec[i], weekInPhase: Math.max(0, seen[phase] - 1), goal, level, days, isLast: i === n - 1, recent, strength });
+    const built = buildWeek({ weekStart, phase, recovery: rec[i], weekInPhase: Math.max(0, seen[phase] - 1), goal, level, days, isLast: i === n - 1, isTest: tests.has(i + 1), recent, strength });
     recent = [...built.map((s) => s.workoutId), ...recent].slice(0, 15); // about the last 3 weeks
     const sessions = built.filter((s) => s.date >= today);
     weeks.push({ n: i + 1, start: weekStart, phase, recovery: rec[i], sessions });

@@ -8,19 +8,14 @@ import { isStrengthDay } from "./adapt.js";
 import { PHASES, WEEKDAYS } from "./plan.js";
 import { askJSON } from "./gemini.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
+import { LIMITS, goalLabel, hardCapFor, isHardCat, profileFor, rulesPrompt, targetLevel, testWeeks } from "./methods.js";
 
-const EASY = new Set(["endurance", "recovery"]);
-const hardW = (w) => !!w && !EASY.has(w.cat);
-const LEVEL_SHIFT = { beginner: -2, intermediate: 0, advanced: 2 };
+const hardW = (w) => !!w && isHardCat(w.cat);
 const weekdayOf = (day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
 const mins = (w) => Math.round(w.duration / 60);
 
-// Most hard rides a week may have (the same limits the rules use).
-export function hardCap(week, slots, level) {
-  if (week.phase === "base" || week.phase === "taper" || week.recovery) return 1;
-  if (level === "advanced" && week.phase === "peak" && slots.length >= 5) return 3;
-  return slots.length >= 4 ? 2 : 1;
-}
+// Most hard rides a week may have: the goal profile's limit, the same one the rules use (methods.js).
+export const hardCap = (week, slots, level, plan) => hardCapFor(week, slots.length, level, plan?.goal, plan?.days);
 
 // Riding days of a week from `from` on: [{ date, minutes, strength }]. One-off strength days have no ride.
 export function weekSlots(plan, week, from) {
@@ -50,7 +45,7 @@ export function checkWeek(plan, week, slots, picks, hardDates, isLast) {
     if (!slot) return `${date} is not a riding day`;
     if (!w) return `unknown workout ${picks[date]}`;
     if (w.duration > slot.minutes * 60) return `${w.id} is longer than the ${slot.minutes} min on ${date}`;
-    if (w.cat === "test" && !(isLast && plan.goal.type !== "event")) return "FTP test outside the last week";
+    if (w.cat === "test" && !(testWeeks(plan).has(week.n) || (isLast && plan.goal.type !== "event"))) return "FTP test outside the test weeks";
     time += w.duration;
     if (hardW(w)) {
       hard++;
@@ -58,11 +53,12 @@ export function checkWeek(plan, week, slots, picks, hardDates, isLast) {
       hardHere.add(date);
       if (slot.strength) return `hard ride on strength day ${date}`;
       if (isStrengthDay(plan, addDays(date, -1))) return `hard ride the day after strength (${date})`;
-    } else if (slot.strength && w.duration > 60 * 60) return `ride over 60 min on strength day ${date}`;
+    } else if (slot.strength && w.duration > LIMITS.strengthRideMax * 60) return `ride over ${LIMITS.strengthRideMax} min on strength day ${date}`;
   }
-  if (hard > hardCap(week, slots, plan.level)) return `${hard} hard rides (most ${hardCap(week, slots, plan.level)})`;
+  const cap = hardCap(week, slots, plan.level, plan);
+  if (hard > cap) return `${hard} hard rides (most ${cap})`;
   for (const d of hardHere) if (hardHere.has(addDays(d, 1)) || hardDates.has(addDays(d, -1))) return `hard rides back to back (${d})`;
-  if (time && hardTime / time > 0.6) return "too much hard riding";
+  if (time && hardTime / time > profileFor(plan.goal).hardShare) return "too much hard riding";
   return null;
 }
 
@@ -77,16 +73,12 @@ function roleFor(plan, w, date, picks, slots) {
   return date === longest && slots.length > 1 ? "long" : "endurance";
 }
 
-const SYSTEM = `You are an experienced cycling coach building a structured training plan.
+// General instructions, then the goal's own rules from methods.js (the same ones the rule builder uses).
+const systemFor = (plan) => `You are an experienced cycling coach building a structured training plan.
 You get the rider, the goal, the weeks (phase, recovery week or not, riding days with the minutes available) and a workout library.
-For every riding day pick one workout id from the library, or leave the day out for rest. Rules you must follow:
-- Use only ids from the library. A workout must fit the minutes available that day.
-- Hard rides are every category except endurance and recovery. Never more hard rides in a week than its limit, and never two hard rides on consecutive days, also across weeks (Sunday then Monday).
-- Strength days (set by the rider's own strength coach): no hard ride on them or the day after, and rides on them are easy and at most 60 min.
-- Keep about 80% of the riding time easy (endurance, recovery). Put the long endurance ride on the day with the most time. The day after a hard ride is easy.
-- Base: aerobic endurance with one tempo or sweet spot ride. Build: sweet spot, threshold and some VO2max. Peak: goal-specific hard work, slightly less volume. Taper: short and sharp, mostly easy. Recovery weeks: one short hard ride at most, shorter rides.
-- Difficulty (level 1-10) should rise through each phase and drop in recovery weeks; follow the suggested difficulty per week. Vary workouts from week to week.
-- An FTP test (category test) only in the last week of a non-event plan. Before an event: easy openers the day before.
+For every riding day pick one workout id from the library, or leave the day out for rest. Use only ids from the library, and a workout must fit the minutes available that day.
+Rules you must follow, from well-known training plans:
+${rulesPrompt(plan)}
 Answer with JSON only: {"summary": "two or three sentences for the rider on how the plan is built", "plan": {"YYYY-MM-DD": "workout id", ...}}`;
 
 function prompt(plan, todo, athlete, today) {
@@ -98,13 +90,13 @@ function prompt(plan, todo, athlete, today) {
     const inPhase = Math.max(0, seen[w.phase] - 1);
     const t = todo.get(w.n);
     if (!t) return "";
-    const target = Math.max(1, Math.min(10, 3 + inPhase * 2 + (LEVEL_SHIFT[plan.level] || 0) - (w.recovery ? 3 : 0) - (w.phase === "taper" ? 3 : 0)));
+    const target = targetLevel(w.phase, inPhase, w.recovery, plan.level);
     const days = t.slots.map((s) => `${WEEKDAYS[weekdayOf(s.date) - 1]} ${s.date} ${s.minutes} min${s.strength ? " (strength day)" : ""}`).join("; ");
     return `Week ${w.n}: ${PHASES[w.phase].name}${w.recovery ? ", recovery week" : ""}. Most hard rides: ${t.cap}. Suggested difficulty ${target}/10. Days: ${days}`;
   });
   return [
     `Today is ${today}. Rider level: ${plan.level}. FTP ${athlete?.ftp || "unknown"} W.`,
-    `Goal: ${g.type === "event" ? `${g.name} on ${g.date} (${g.focus})` : g.type === "ftp" ? "raise FTP" : "get fitter and ride more"}. Plan ends ${g.date}.`,
+    `Goal: ${goalLabel(g)}. Plan ends ${g.date}.`,
     `Weeks:\n${weeks.filter(Boolean).join("\n")}`,
     `Library (id|category|minutes|level|load):\n${lib}`,
   ].join("\n\n");
@@ -132,12 +124,12 @@ export async function aiFillPlan(env, plan, from, athlete) {
   plan.weeks.forEach((w, i) => {
     if (addDays(w.start, 6) < from) return;
     const slots = weekSlots(plan, w, from);
-    if (slots.length) todo.set(w.n, { slots, cap: hardCap(w, slots, plan.level), isLast: i === plan.weeks.length - 1 });
+    if (slots.length) todo.set(w.n, { slots, cap: hardCap(w, slots, plan.level, plan), isLast: i === plan.weeks.length - 1 });
   });
   if (!todo.size) return { weeks: 0, total: 0 };
   let reply;
   try {
-    reply = await askJSON(env, SYSTEM, prompt(plan, todo, athlete, from), 8000);
+    reply = await askJSON(env, systemFor(plan), prompt(plan, todo, athlete, from), 8000);
   } catch (e) {
     return { weeks: 0, total: todo.size, error: String(e?.message || e) };
   }
