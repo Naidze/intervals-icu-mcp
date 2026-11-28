@@ -184,10 +184,11 @@ export const targetLevel = (phase, weekInPhase, recovery, level) =>
 
 // Which weeks may hold a test: the last week of a non-event plan, and for FTP plans the first build week.
 export function testWeeks(plan) {
-  if (plan.goal.type === "event") return new Set();
-  const out = new Set([plan.weeks.length]);
+  const weeks = plan.weeks || [];
+  if (plan.goal?.type === "event" || !weeks.length) return new Set();
+  const out = new Set([weeks.length]);
   if (profileFor(plan.goal).testBuild) {
-    const fb = plan.weeks.find((w) => w.phase === "build");
+    const fb = weeks.find((w) => w.phase === "build");
     if (fb) out.add(fb.n);
   }
   return out;
