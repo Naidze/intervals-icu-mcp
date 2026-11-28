@@ -252,8 +252,10 @@ export const weekOf = (plan, date) => plan.weeks.find((w) => date >= w.start && 
 // Riding time for a week: its own days when you changed them for that week only, else your usual week.
 export const daysOfWeek = (plan, week) => week?.days || plan.days || {};
 export const minutesOn = (plan, date) => Number(daysOfWeek(plan, weekOf(plan, date))[weekday(date)] || 0);
-export const weekLoad = (week) => week.sessions.reduce((a, s) => a + (workoutById(s.workoutId)?.tss || 0), 0);
-export const weekTime = (week) => week.sessions.reduce((a, s) => a + (workoutById(s.workoutId)?.duration || 0), 0);
+// Skipped rides (a rest day instead) don't count toward the week.
+const counted = (week) => week.sessions.filter((s) => s.status !== "skipped");
+export const weekLoad = (week) => counted(week).reduce((a, s) => a + (workoutById(s.workoutId)?.tss || 0), 0);
+export const weekTime = (week) => counted(week).reduce((a, s) => a + (workoutById(s.workoutId)?.duration || 0), 0);
 
 // External id for the plan's workout on a date: one plan workout per day, so re-syncing replaces it.
 export const planExternalId = (date) => `train-plan-${date}`;

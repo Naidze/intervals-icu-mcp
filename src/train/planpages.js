@@ -66,7 +66,7 @@ ${r ? `<div class="rhead"><div class="ring b-${r.band}" style="--v:${r.score}"><
 }
 
 function adaptedNote(plan, todays) {
-  const s = todays.find((x) => x.adapted && x.original);
+  const s = todays.find((x) => x.adapted && x.original && x.status !== "skipped");
   if (!s) return "";
   return `<div class="flash">Adjusted from <b>${esc(workoutById(s.original).name)}</b>. ${esc((plan.log || []).find((l) => l.date === s.date)?.text || "")}</div>`;
 }
@@ -105,7 +105,7 @@ export function noPlanHome(base, athlete, ftp, notice = "") {
 export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
-  const next = allSessions(plan).find((s) => s.date > today);
+  const next = allSessions(plan).find((s) => s.date > today && s.status === "planned");
   const toGo = daysBetween(today, plan.goal.date);
   const aiF = AI_FLASH[url.searchParams.get("ai")];
   const flash = url.searchParams.get("made")
@@ -122,6 +122,9 @@ export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
           const w = workoutById(s.workoutId);
           if (s.adapted === "rest-day" && s.status === "skipped")
             return `<div class="card"><h2 style="margin:0 0 4px">Rest day</h2><p class="note" style="margin:0">${esc(w.name)} is off today so you can recover. If you feel better later today, check in again and it comes back.${next ? ` Next: ${esc(workoutById(next.workoutId).name)} on ${dayLabel(next.date)}.` : ""}</p></div>`;
+          // Skipped (by you, or the coach when you asked): a day off, with a way back.
+          if (s.status === "skipped")
+            return `<div class="card"><h2 style="margin:0 0 4px">Rest day</h2><p class="note" style="margin:0">You're taking today off: ${esc(w.name)} is skipped and off your Intervals.icu calendar.${next ? ` Next: ${esc(workoutById(next.workoutId).name)} on ${dayLabel(next.date)}.` : ""}</p><form method="post" action="${base}/day/${s.date}" style="margin-top:10px"><input type="hidden" name="action" value="unskip"><button class="ghost small" type="submit">Bring it back</button></form></div>`;
           return `<div class="card"><div class="ghead"><h2><a href="${base}/day/${s.date}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))}</span></div>
 <div class="tag">${ROLE[s.role] || ""}</div>${powerGraph(w.steps, ftp)}<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
         })
@@ -136,13 +139,14 @@ export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
     for (let i = 0; i < 7; i++) {
       const d = addDays(week.start, i);
       const s = week.sessions.find((x) => x.date === d);
-      const w = s && workoutById(s.workoutId);
+      const off = s?.status === "skipped"; // a rest day now: shown as rest, not as the ride
+      const w = s && !off && workoutById(s.workoutId);
       const run = plan.runs?.[d];
       const lift = isStrengthDay(plan, d);
       const gym = (lift ? `<small class="gym">+ Strength</small>` : "") + (run && (w || lift) ? `<small class="run">+ Run ${longDur(run.time)}</small>` : "");
       cells.push(
         `<a class="day${d === today ? " today" : ""}${d < today ? " past" : ""}${s ? " st-" + s.status : ""}" href="${base}/day/${d}"><b>${WEEKDAYS[i]} ${Number(d.slice(8))}${s ? statusMark(s) : ""}</b>${
-          w ? `<span>${esc(w.name)}</span><em>${longDur(w.duration)}</em>${gym}${powerGraph(w.steps, ftp, { compact: true })}` : gym && !run ? `<span>Strength</span><em>Your coach's session</em>` : run ? `<span>Run</span><em>${longDur(run.time)}${run.load ? ` · load ${run.load}` : ""}</em>${lift ? `<small class="gym">+ Strength</small>` : ""}` : `<span class="rest">Rest</span>`
+          w ? `<span>${esc(w.name)}</span><em>${longDur(w.duration)}</em>${gym}${powerGraph(w.steps, ftp, { compact: true })}` : gym && !run ? `<span>Strength</span><em>Your coach's session</em>` : run ? `<span>Run</span><em>${longDur(run.time)}${run.load ? ` · load ${run.load}` : ""}</em>${lift ? `<small class="gym">+ Strength</small>` : ""}` : `<span class="rest">Rest</span>${off ? `<em>Skipped ${esc(workoutById(s.workoutId).name)}</em>` : ""}`
         }</a>`
       );
     }
@@ -192,6 +196,8 @@ export function planPage({ base, ftp, url, env }, plan, today) {
       // Rides and strength days, each on its own row in date order (strength first on a shared day).
       const rides = w.sessions.map((s) => {
         const wk = workoutById(s.workoutId);
+        if (s.status === "skipped")
+          return { date: s.date, k: 1, html: `<li class="restday st-skipped${s.date < today ? " past" : ""}${s.date === today ? " today" : ""}"><span class="d">${dayLabel(s.date)}</span><a class="rn" href="${base}/day/${s.date}">Rest day</a><span class="r">Skipped ${esc(wk.name)}</span><span></span></li>` };
         return { date: s.date, k: 1, html: `<li class="${s.date < today ? "past" : ""}${s.date === today ? " today" : ""} st-${s.status}"><span class="d">${dayLabel(s.date)}${statusMark(s)}</span><a href="${base}/day/${s.date}">${esc(wk.name)}</a><span class="r">${ROLE[s.role] || ""}</span><span>${longDur(wk.duration)}</span></li>` };
       });
       const gym = [0, 1, 2, 3, 4, 5, 6]
