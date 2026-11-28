@@ -447,6 +447,8 @@ assert(html.includes("Plan updated for your new week") && html.includes('<li cla
   const wkHtml = html.split('<details class="wkrow"').slice(1).find((x) => x.includes('<li class="strength') && x.includes("/day/"));
   const order = [...wkHtml.split("</details>")[0].matchAll(/href="[^"]*\/day\/(\d{4}-\d{2}-\d{2})"/g)].map((m) => m[1]);
   assert(order.length > 2 && order.every((d, k) => k === 0 || d >= order[k - 1]), "strength days are their own rows, in date order with the rides");
+  const full = html.split('<details class="wkrow"').slice(2, 3)[0].split("</details>")[0];
+  assert((full.match(/<li/g) || []).length >= 7 && full.includes('<li class="restday') && full.includes("Rest day"), "a full week shows all 7 days, rest days included");
 }
 r = await post("/train/plan/week", { day3: "60" });
 assert(r.status === 400, "week form needs 2 riding days");
