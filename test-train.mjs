@@ -640,6 +640,7 @@ assert(store.get("train:chat") == null, "clear chat");
 // --- AI-built plan ---
 html = await (await req("/train/plan/new")).text();
 assert(html.includes('name="builder" value="ai"') && html.includes("Training rules"), "with an AI available, the plan form offers the AI coach");
+assert(html.includes('data-busy-ai="[&quot;The AI coach is building your plan&quot;') && html.includes("Checking every week against the training rules") && html.includes("document.addEventListener('submit'"), "building a plan shows a loading screen with changing texts");
 // A stand-in coach: easy rides everywhere, one sweet spot on the first free day of each week.
 // Week 2 deliberately puts a hard ride on the strength day, so it has to keep the rules' workouts.
 const addDaysT = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
