@@ -6,7 +6,7 @@ import { adaptToday, applyRpe, applyRuns, markCompletion, readiness } from "./sr
 import { dailyNote, pickFlash } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
-import { windowProblems } from "./src/train/aidaily.js";
+import { aiAdapt, windowProblems } from "./src/train/aidaily.js";
 import { alternatives, makeStrength, moveSession, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
 
@@ -830,6 +830,19 @@ assert(JSON.parse(store.get("train:plan")).aiDaily === true && G.calls.at(-1).bo
   mk([["2026-12-10", ss]]);
   assert([...windowProblems(plan, "2026-12-07", "2026-12-13")].some((p) => p.startsWith("after strength")), "window check: day after strength");
 }
+{
+  // the AI's daily review leaves rides you chose yourself alone, even on a rest-readiness day
+  const ap2 = JSON.parse(store.get("train:plan"));
+  const up2 = allSessions(ap2).filter((x) => x.date >= tdA && x.status === "planned");
+  const mineS = up2[0];
+  mineS.adapted = "manual";
+  const keepId = mineS.workoutId;
+  const was = G.dailyFn;
+  G.dailyFn = () => JSON.stringify({ note: "x", changes: [{ action: "swap", date: mineS.date, workout_id: recA.id, why: "easier" }, { action: "skip", date: mineS.date, why: "rest" }] });
+  const res = await aiAdapt(env, ap2, mineS.date, { band: "rest" }, null, null);
+  G.dailyFn = was;
+  assert(res && res.rejected === 2 && mineS.workoutId === keepId && mineS.status === "planned", "AI daily: a ride you set yourself isn't swapped, skipped or rested away");
+}
 // an unreadable answer: the rules plan, and it says so
 G.planFn = () => "Sorry, I can't.";
 r = await post("/train/plan", aiForm);
@@ -899,6 +912,16 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   await post(`/train/day/${tw}`, { action: "unskip" });
   html = await (await req("/train/")).text();
   assert(!html.includes("You're taking today off") && html.includes("Move, swap or shorten"), "bringing it back shows the ride again");
+  // swapping today's ride (the same function the coach's set_ride uses): Today, the plan and Intervals.icu follow
+  await post(`/train/day/${tw}`, { action: "set", workout: "end-60" });
+  await post(`/train/day/${tw}`, { action: "set", workout: "th-x-2x10" });
+  const pk3 = JSON.parse(store.get("train:plan"));
+  const s3 = allSessions(pk3).find((x) => x.date === tw);
+  html = await (await req("/train/")).text();
+  const sent3 = JSON.parse(calls.findLast((c) => c.url.includes("/events/bulk")).init.body);
+  assert(s3.workoutId === "th-x-2x10" && s3.role === "quality" && s3.adapted === "manual" && html.includes("Threshold 2×10 express") && html.includes(">Key session<") && sent3.some((e) => e.name === "Threshold 2×10 express" && e.start_date_local.startsWith(tw)), "a swapped ride shows on Today as a key session and goes to Intervals.icu");
+  await post(`/train/day/${tw}`, { action: "set", workout: "end-60" });
+  assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === tw).role === "endurance", "swapping to an easy ride drops the key session label");
 }
 // the checks themselves
 {

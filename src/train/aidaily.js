@@ -78,6 +78,9 @@ const clean = (t, n = 160) => String(t || "").replace(/\s+/g, " ").trim().slice(
 
 function apply(plan, c, today) {
   const end = addDays(today, DAYS - 1);
+  // Rides you chose yourself (on a day page or in the coach chat) stay as you set them.
+  const mine = (d) => sessionAt(plan, d)?.adapted === "manual";
+  if ([c.date, c.from, c.to].some((d) => typeof d === "string" && mine(d))) return { error: "your choice" };
   const inWin = (d) => typeof d === "string" && d >= today && d <= end;
   if (c.action === "swap" && inWin(c.date)) {
     const s = sessionAt(plan, c.date);
@@ -134,7 +137,7 @@ export async function aiAdapt(env, plan, today, ready, athlete, checkin) {
   }
   // Readiness says rest: today is a day off, whatever the AI said.
   const s = allSessions(plan).find((x) => x.date === today && x.status === "planned");
-  if (ready?.band === "rest" && s) restToday(plan, s, today, changes, "because readiness says rest");
+  if (ready?.band === "rest" && s && s.adapted !== "manual") restToday(plan, s, today, changes, "because readiness says rest");
   const note = clean(out.note, 700);
   return { changes, note: note || null, via: reply.via, rejected };
 }

@@ -66,6 +66,11 @@ export function setWorkout(plan, date, workoutId, today) {
   s.workoutId = w.id;
   s.status = "planned";
   s.adapted = "manual";
+  // The label follows the new workout: a hard one is a key session, an easy one isn't.
+  const hard = !["endurance", "recovery"].includes(w.cat);
+  if (w.cat === "test") s.role = "test";
+  else if (hard) s.role = "quality";
+  else if (s.role === "quality" || s.role === "test") s.role = "endurance";
   delete s.synced;
   return { text: `Changed ${date} from ${was.name} to ${w.name}.` };
 }
