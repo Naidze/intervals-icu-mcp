@@ -1022,6 +1022,13 @@ if (todays0 && isHardId(todays0.workoutId)) assert(html.includes("Adjusted from"
 const nb = calls.filter((c) => c.url.includes("/events/bulk")).length;
 await req("/train/");
 assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "second visit the same day doesn't run it again");
+{
+  // an eased ride keeps its note in step with the latest reading (an early resting HR of 86 became 68 later)
+  const d = "2026-12-02";
+  const pe = { weeks: [{ start: "2026-11-30", sessions: [{ date: d, workoutId: "end-45", original: "end-120", adapted: "ease", role: "endurance", status: "planned" }] }], log: [{ date: d, kind: "eased", text: "Eased today's ride (Endurance 2h → Endurance 45) because of resting HR 86, 32 above your norm.", at: d }] };
+  const ch = adaptToday(pe, d, { band: "ease", reasons: [{ delta: -10, text: "resting HR 68, 14 above your norm" }] });
+  assert(!ch.length && pe.weeks[0].sessions[0].workoutId === "end-45" && pe.log[0].text === "Eased today's ride (Endurance 2h → Endurance 45) because of resting HR 68, 14 above your norm.", "an eased ride's note gives today's latest reasons after a refresh");
+}
 // later in the day the watch syncs a better night: Refresh reads it again
 assert(html.includes('action="/train/refresh"') && html.includes("Updated ") && html.includes("New sleep or HRV data?"), "Today has a Refresh button with the time of the last update");
 const atBefore = p1.readiness.at;

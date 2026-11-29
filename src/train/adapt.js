@@ -217,8 +217,15 @@ export function adaptToday(plan, today, ready) {
     changes.push({ date: today, kind: "restored", text: `Back to ${workoutById(s.workoutId).name} today (was eased to ${was.name}): readiness is good again.` });
     return changes;
   }
-  if (s.adapted || ready.band === "go") return changes;
   const why = ready.reasons.filter((r) => r.delta < 0).map((r) => r.text).slice(0, 3).join(", ");
+  // Already eased today and still not ready: keep the ride as it is, but let the note give today's latest reasons
+  // (an early-morning reading can change once the watch has synced; Refresh and check-ins run this again).
+  if (s.adapted === "ease" && s.original && ready.band !== "go") {
+    const entry = (plan.log || []).find((l) => l.date === today && l.kind === "eased");
+    if (entry && why) entry.text = `Eased today's ride (${workoutById(s.original).name} → ${workoutById(s.workoutId).name}) because of ${why}.`;
+    return changes;
+  }
+  if (s.adapted || ready.band === "go") return changes;
   const before = workoutById(s.workoutId);
   if (ready.band === "rest") {
     restToday(plan, s, today, changes, `because of ${why || "low readiness"}`);
