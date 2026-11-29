@@ -13,7 +13,7 @@ import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPag
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI } from "./gemini.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
-import { RUN_BUDGET_MS, getCheckin, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
+import { RUN_BUDGET_MS, checkRides, getCheckin, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { loadPlan } from "./sync.js";
 import { weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookLink, webhookReady } from "./webhook.js";
@@ -69,7 +69,7 @@ export async function handleTrain(request, env, base, path, exec = null) {
     return plan ? homeWithPlan(ctx, plan, today) : noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));
   }
   if (path === "/plan" && method === "GET") {
-    const plan = await loadPlan(env);
+    const plan = await checkRides(env, owner, today, await loadPlan(env)).catch(() => loadPlan(env));
     return plan ? planPage(ctx, plan, today) : redirect(base + "/plan/new");
   }
   if (path === "/plan/new" && method === "GET") return newPlanPage(base, today, "", null, await loadPlan(env), hasCoachAI(env));
@@ -137,7 +137,7 @@ export async function handleTrain(request, env, base, path, exec = null) {
   if (path === "/coach/reply" && method === "GET") return coachReply(env, url.searchParams.get("cid"));
   if (path === "/coach" && method === "POST") return coachPost(ctx, await request.formData(), today, (request.headers.get("accept") || "").includes("application/json"));
   if (path === "/progress" && method === "GET") {
-    const plan = await loadPlan(env);
+    const plan = await checkRides(env, owner, today, await loadPlan(env)).catch(() => loadPlan(env));
     return plan ? progressPage(ctx, plan, today) : redirect(base + "/plan/new");
   }
   if (path === "/plan/sync" && method === "POST") return syncNow(ctx, today);

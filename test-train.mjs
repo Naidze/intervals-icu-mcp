@@ -1023,6 +1023,23 @@ const nb = calls.filter((c) => c.url.includes("/events/bulk")).length;
 await req("/train/");
 assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "second visit the same day doesn't run it again");
 {
+  // a ride finished after the morning run shows as done on the next visit (no webhook)
+  const pr = JSON.parse(store.get("train:plan"));
+  const ts = allSessions(pr).find((s) => s.date === tday);
+  if (ts) {
+    ts.status = "planned";
+    delete pr.ridesCheckedAt; store.set("train:plan", JSON.stringify(pr));
+    MOCKA = [{ type: "Ride", start_date_local: tday + "T12:00:00", icu_training_load: 200, moving_time: 3600 }];
+    await req("/train/");
+    const pd = JSON.parse(store.get("train:plan"));
+    assert(allSessions(pd).find((s) => s.date === tday && s.workoutId === ts.workoutId)?.status === "done" && pd.adaptedOn === tday, "a ride after the morning run shows as done on the next visit");
+    const na = calls.filter((c) => c.url.includes("/activities")).length;
+    await req("/train/plan");
+    assert(calls.filter((c) => c.url.includes("/activities")).length === na, "rides are looked up at most every few minutes");
+    MOCKA = [];
+  }
+}
+{
   // an eased ride keeps its note in step with the latest reading (an early resting HR of 86 became 68 later)
   const d = "2026-12-02";
   const pe = { weeks: [{ start: "2026-11-30", sessions: [{ date: d, workoutId: "end-45", original: "end-120", adapted: "ease", role: "endurance", status: "planned" }] }], log: [{ date: d, kind: "eased", text: "Eased today's ride (Endurance 2h → Endurance 45) because of resting HR 86, 32 above your norm.", at: d }] };

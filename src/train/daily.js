@@ -9,6 +9,7 @@ import { adaptToday, applyRpe, applyRuns, isRun, logChanges, markCompletion, rea
 import { dailyNote, hasCoachAI, withTimeout } from "./gemini.js";
 import { aiAdapt } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
+import { allSessions } from "./plan.js";
 
 const checkinKey = (day) => "train:checkin:" + day;
 export const getCheckin = (env, day) => env.USERS.get(checkinKey(day), "json");
@@ -67,10 +68,30 @@ export async function refreshReadiness(env, owner, today) {
   return plan;
 }
 
+// Rides finished after the morning run: when the plan already adapted today, a page visit still looks for new
+// rides on the last three days (at most every few minutes) and marks the sessions done.
+const RIDE_CHECK_MS = 3 * 60 * 1000;
+export async function checkRides(env, owner, today, plan) {
+  if (!plan || !owner) return plan;
+  const open = allSessions(plan).some((s) => s.date <= today && s.date >= addDays(today, -2) && (s.status === "planned" || s.status === "missed"));
+  if (!open || (plan.ridesCheckedAt && Date.now() - Date.parse(plan.ridesCheckedAt) < RIDE_CHECK_MS)) return plan;
+  const acts = await withTimeout(intervals(owner.apiKey, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`), 6000, "data").catch(() => null);
+  if (!Array.isArray(acts)) return plan;
+  const before = JSON.stringify(allSessions(plan).map((s) => [s.status, s.workoutId]));
+  const changes = [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)];
+  plan.ridesCheckedAt = new Date().toISOString();
+  logChanges(plan, changes, today);
+  if (changes.length || before !== JSON.stringify(allSessions(plan).map((s) => [s.status, s.workoutId]))) {
+    await withTimeout(syncPlan(owner.apiKey, plan, today), 6000, "sync").catch(() => null);
+  }
+  await savePlan(env, plan);
+  return plan;
+}
+
 export async function runDaily(env, owner, today, { force = false, fresh = false, athlete = null, budgetMs = 0 } = {}) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return plan;
-  if (plan.adaptedOn === today && !force) return plan;
+  if (plan.adaptedOn === today && !force) return checkRides(env, owner, today, plan);
   const end = budgetMs ? Date.now() + budgetMs : 0;
   const left = () => (end ? end - Date.now() : Infinity);
   const { ready, record, acts, checkin } = await readToday(env, owner, today, end ? timer(Math.min(8000, left())) : undefined);
