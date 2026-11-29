@@ -50,6 +50,7 @@ svg text{font:12px system-ui,sans-serif;fill:var(--gtext)}
 svg .gy{text-anchor:end}svg .gx{text-anchor:middle}svg .gx[text-anchor=start]{text-anchor:start}svg .gx[text-anchor=end]{text-anchor:end}svg .gw{text-anchor:middle;font-weight:650;fill:var(--ink)}
 svg .gd{text-anchor:middle;font-weight:650;fill:#fff}svg .gftpl{text-anchor:end;font-size:11px}
 @media (max-width:560px){svg.graph text{font-size:20px}svg.graph .gftpl{font-size:18px}svg.graph .gw{font-size:18px}}
+svg .gride{fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linejoin:round;opacity:.85}svg.compact .gride{stroke-width:1.2}svg .ghr{fill:none;stroke:var(--err);stroke-width:1.4;stroke-linejoin:round;opacity:.8}svg .ghrl{fill:var(--err);font-size:11px;text-anchor:end}i.sw.hr{background:none;border-top:2px solid var(--err);height:0;border-radius:0;width:14px}i.sw.ride{background:none;border-top:2px solid var(--ink);height:0;border-radius:0;width:14px}.ridesum{margin:10px 0 0;font-size:15px}.ridesum b{font-weight:600}
 svg .gftp{stroke:var(--muted);stroke-dasharray:5 5;stroke-width:1}svg .gbase{stroke:var(--line)}
 ul.legend{list-style:none;padding:0;margin:12px 0 4px;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--muted)}
 ul.legend li{display:flex;align-items:center;gap:6px}i.sw{width:11px;height:11px;border-radius:3px;display:inline-block}

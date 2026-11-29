@@ -73,7 +73,22 @@ export async function refreshReadiness(env, owner, today) {
 // Score rides marked done (0-10 against the planned workout) from their power streams: a few per run, each
 // stream call time-limited; a ride whose stream can't be read is tried again on later runs, then scored
 // from duration and load only.
-const needsScore = (s, today) => s.status === "done" && s.actual && s.actual.score == null && !s.actual.noscore && s.date >= addDays(today, -3) && s.date <= today;
+// v2 also keeps the ride's own numbers (s.actual.ride) and its power trace (KV train:ride:<date>); v3 adds heart rate.
+const SCORE_V = 3;
+const needsScore = (s, today) => s.status === "done" && s.actual && (s.actual.score == null || s.actual.v !== SCORE_V) && !s.actual.noscore && s.date >= addDays(today, -3) && s.date <= today;
+const rideKey = (date) => "train:ride:" + date;
+export const getRideTrace = (env, date) => env.USERS.get(rideKey(date), "json").catch(() => null);
+// Power every 30 s (average of each half minute) for drawing over the planned graph.
+const TRACE_STEP = 30;
+// Heart rate (skipZeros): gaps and dropouts are left out of each average, and a half minute with none is 0 (a gap).
+export function traceOf(values, skipZeros = false) {
+  const out = [];
+  for (let i = 0; i < values.length; i += TRACE_STEP) {
+    const part = values.slice(i, i + TRACE_STEP).filter((v) => !skipZeros || v > 0);
+    out.push(part.length ? Math.round(part.reduce((t, w) => t + w, 0) / part.length) : 0);
+  }
+  return out;
+}
 export async function scoreDone(env, owner, plan, acts, today, ftp, timeoutMs = 8000) {
   const due = allSessions(plan).filter((s) => needsScore(s, today)).slice(0, 2);
   for (const s of due) {
@@ -81,17 +96,35 @@ export async function scoreDone(env, owner, plan, acts, today, ftp, timeoutMs = 
     if (!w) { s.actual.noscore = true; continue; }
     const day = (Array.isArray(acts) ? acts : []).filter((a) => /Ride/.test(a.type || "") && String(a.start_date_local || "").startsWith(s.date));
     const main = day.reduce((m, a) => (!m || (a.icu_training_load || 0) > (m.icu_training_load || 0) ? a : m), null);
-    let watts = null, failed = false;
+    let watts = null, hr = null, failed = false;
     if (main?.id) {
-      const streams = await withTimeout(intervals(owner.apiKey, `/activity/${main.id}/streams?types=watts,time`), timeoutMs, "data").catch(() => ((failed = true), null));
+      const streams = await withTimeout(intervals(owner.apiKey, `/activity/${main.id}/streams?types=watts,heartrate,time`), timeoutMs, "data").catch(() => ((failed = true), null));
       const get = (t) => (Array.isArray(streams) ? streams.find((x) => x?.type === t)?.data : null);
       watts = perSecond(get("watts"), get("time"));
+      hr = perSecond(get("heartrate"), get("time"));
     }
     if (failed && (s.actual.tries = (s.actual.tries || 0) + 1) < 3) continue;
-    const r = scoreRide(w, { time: s.actual.time, load: s.actual.load, watts, ftp: main?.icu_ftp || ftp });
+    const rideFtp = main?.icu_ftp || ftp;
+    const r = scoreRide(w, { time: s.actual.time, load: s.actual.load, watts, ftp: rideFtp });
     s.actual.score = r.score;
     s.actual.scored = { exec: r.exec, dur: r.dur, load: r.load, power: r.power, ...(r.worst ? { worst: r.worst } : {}) };
+    s.actual.v = SCORE_V;
     delete s.actual.tries;
+    if (main) {
+      const n = (x) => (Number.isFinite(x) && x > 0 ? Math.round(x) : null);
+      s.actual.ride = {
+        id: main.id || null,
+        name: main.name || null,
+        indoor: main.type === "VirtualRide" || !!main.trainer,
+        dist: Number.isFinite(main.distance) && main.distance > 0 ? Math.round(main.distance / 100) / 10 : null,
+        avg: n(main.icu_average_watts ?? main.average_watts),
+        np: n(main.icu_weighted_avg_watts ?? main.weighted_average_watts),
+        hr: n(main.average_heartrate),
+        maxHr: n(main.max_heartrate),
+        ftp: n(rideFtp),
+      };
+    }
+    if ((watts?.length && rideFtp) || hr?.length) await env.USERS.put(rideKey(s.date), JSON.stringify({ step: TRACE_STEP, ftp: rideFtp, w: watts?.length && rideFtp ? traceOf(watts) : [], h: hr?.length ? traceOf(hr, true) : [] }), { expirationTtl: 400 * 86400 }).catch(() => null);
   }
   return due.length;
 }

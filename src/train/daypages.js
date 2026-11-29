@@ -10,7 +10,7 @@ import { allSessions, weekLoad, weekOf } from "./plan.js";
 import { dayLabel } from "./planpages.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
-import { scoreLine } from "./score.js";
+import { rideLegend, rideSummary, scoreLine } from "./score.js";
 
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
 const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };
@@ -31,7 +31,7 @@ function runLine(plan, date) {
   return r ? `<p class="runline">Run: ${longDur(r.time)}${r.load ? `, load ${r.load}` : ""}. Runs count toward your fatigue, and a hard or long one eases the next day's key ride.</p>` : "";
 }
 
-export function dayPage({ base, ftp, url }, plan, date, today) {
+export function dayPage({ base, ftp, url, trace = null }, plan, date, today) {
   const s = sessionAt(plan, date);
   const msg = url.searchParams.get("msg");
   const err = url.searchParams.get("err");
@@ -64,9 +64,9 @@ export function dayPage({ base, ftp, url }, plan, date, today) {
   }
   const w = workoutById(s.workoutId);
   const card = `<div class="card"><div class="ghead"><h2><a href="${base}/workouts/${w.id}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))}</span></div>
-<div class="tag">${STATUS[s.status]}${s.adapted ? " · adjusted" : ""}</div>${powerGraph(w.steps, ftp)}${zoneLegend(w.steps)}
+<div class="tag">${STATUS[s.status]}${s.adapted ? " · adjusted" : ""}</div>${powerGraph(w.steps, ftp, { ride: s.status === "done" ? trace : null })}${zoneLegend(w.steps)}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc) + scoreLine(s, esc, w) : ""}
 <p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>${s.original && s.original !== s.workoutId ? `<p class="note">Originally ${esc(workoutById(s.original).name)}.</p>` : ""}${stepRows(w.steps, ftp)}
-${s.actual ? `${scoreLine(s, esc)}<p class="note">Done: load ${s.actual.load}, ${longDur(s.actual.time)}${s.rpe ? `, RPE ${s.rpe}` : ""}.</p>` : ""}</div>`;
+${s.actual && s.rpe ? `<p class="note">You rated it RPE ${s.rpe}.</p>` : ""}</div>`;
 
   if (!editable || (s.status !== "planned" && s.status !== "skipped")) return trainPage(base, w.name, head + card, { active: "" });
   if (s.status === "skipped") {
