@@ -105,10 +105,10 @@ function apply(plan, c, today) {
 }
 
 // Returns { changes, note, via, rejected } or null when the AI couldn't answer (then the rules adapt instead).
-export async function aiAdapt(env, plan, today, ready, athlete, checkin) {
+export async function aiAdapt(env, plan, today, ready, athlete, checkin, { timeoutMs = 0 } = {}) {
   let reply;
   try {
-    reply = await askJSON(env, SYSTEM, prompt(plan, today, athlete, checkin), 1500);
+    reply = await askJSON(env, SYSTEM, prompt(plan, today, athlete, checkin), 1500, { timeoutMs });
   } catch {
     return null;
   }

@@ -51,6 +51,12 @@ const BAND = {
   rest: ["Recover today", "Today is a day off. Hard work moves later in the week if there's room."],
 };
 
+// While a refresh runs in the background: ask every 2.5 s whether it has finished, then reload (up to about 45 s).
+const REFRESH_JS = (base) => `(function(){var el=document.getElementById('refreshing'),since=el.dataset.since,n=0;
+function done(){location.replace('${base}/?refreshed=1');}
+function check(){fetch('${base}/refresh/status?since='+since,{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.json();}).then(function(o){if(o.done)return done();next();}).catch(next);}
+function next(){if(++n>18){el.textContent="Still working on it. Pull to reload in a minute.";return;}setTimeout(check,2500);}
+setTimeout(check,1500);})();`;
 const BUSY_REFRESH = ["Refreshing today", "Fetching your latest sleep, HRV and rides…", "Working out your readiness…", "Checking today's ride…", "Writing today's note…"];
 // "Updated 9:41" in the rider's time zone.
 const timeIn = (iso, tz) => {
@@ -125,6 +131,8 @@ export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
       ? `<div class="flash ok">Synced to Intervals.icu.</div>`
       : url.searchParams.get("refreshed")
         ? `<div class="flash ok">Today is refreshed with your latest data.</div>`
+        : /^\d+$/.test(url.searchParams.get("refreshing") || "")
+          ? `<div class="flash" id="refreshing" data-since="${url.searchParams.get("refreshing")}"><span class="spin"></span> Your latest data is in. The coach is updating today's ride and note, and this page updates by itself in a moment.</div><script>${REFRESH_JS(base)}</script>`
         : url.searchParams.get("syncerr")
         ? `<div class="flash err">Couldn't reach Intervals.icu. Try Sync now again in a moment.</div>`
         : "";
@@ -380,7 +388,7 @@ export async function setAiDaily({ env, base, owner, athlete }, form, today) {
   plan.aiDaily = form.get("ai") === "1" && hasCoachAI(env);
   await savePlan(env, plan);
   // Re-run today's review with the new choice.
-  if (owner) await runDaily(env, owner, today, { force: true, athlete }).catch(() => null);
+  if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: 25000 }).catch(() => null);
   return redirect(`${base}/plan?daily=1`);
 }
 

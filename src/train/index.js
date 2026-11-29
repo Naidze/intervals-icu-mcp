@@ -13,7 +13,7 @@ import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPag
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI } from "./gemini.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
-import { getCheckin, putCheckin, recordRpe, runDaily } from "./daily.js";
+import { RUN_BUDGET_MS, getCheckin, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { loadPlan } from "./sync.js";
 import { weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookLink, webhookReady } from "./webhook.js";
@@ -30,7 +30,7 @@ export const localDay = (tz, d = new Date()) => {
   }
 };
 
-export async function handleTrain(request, env, base, path) {
+export async function handleTrain(request, env, base, path, exec = null) {
   const url = new URL(request.url);
   const method = request.method;
 
@@ -65,7 +65,7 @@ export async function handleTrain(request, env, base, path) {
   const today = localDay(athlete?.timezone);
   if (path === "/" && method === "GET") {
     // First visit of the day adapts the plan (the cron job usually got there first).
-    const plan = owner ? await runDaily(env, owner, today, { athlete }).catch(() => loadPlan(env)) : await loadPlan(env);
+    const plan = owner ? await runDaily(env, owner, today, { athlete, budgetMs: RUN_BUDGET_MS }).catch(() => loadPlan(env)) : await loadPlan(env);
     return plan ? homeWithPlan(ctx, plan, today) : noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));
   }
   if (path === "/plan" && method === "GET") {
@@ -86,16 +86,32 @@ export async function handleTrain(request, env, base, path) {
   if (path === "/plan/daily" && method === "POST") return setAiDaily(ctx, await request.formData(), today);
   if (path === "/plan" && method === "POST") return createPlan(ctx, await request.formData(), today);
   // Refresh today's readiness, adjustments and note (new sleep or HRV data synced after the morning run).
+  // The new readiness is worked out and shown straight away; the adjustments and the coach's note follow after
+  // the answer (waitUntil), so a slow AI never holds the page. Today checks /refresh/status, then reloads.
   if (path === "/refresh" && method === "POST") {
-    if (owner) await runDaily(env, owner, today, { force: true, fresh: true, athlete }).catch(() => null);
+    if (!owner) return redirect(base + "/");
+    const since = Date.now();
+    if (exec?.waitUntil) await refreshReadiness(env, owner, today).catch(() => null);
+    const job = runDaily(env, owner, today, { force: true, fresh: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("refresh failed:", String(e?.message || e)));
+    if (exec?.waitUntil) {
+      exec.waitUntil(job);
+      return redirect(`${base}/?refreshing=${since}`);
+    }
+    await job;
     return redirect(base + "/?refreshed=1");
+  }
+  if (path === "/refresh/status" && method === "GET") {
+    const plan = await loadPlan(env);
+    const since = Number(url.searchParams.get("since") || 0);
+    const at = Date.parse(plan?.readiness?.at || "") || 0;
+    return Response.json({ done: at >= since && !plan?.readiness?.pending }, { headers: { "cache-control": "no-store" } });
   }
   if (path === "/checkin" && method === "POST") {
     const form = await request.formData();
     const feel = Number(form.get("feel"));
     const prev = (await getCheckin(env, today)) || {};
     await putCheckin(env, today, { feel: feel >= 1 && feel <= 5 ? feel : prev.feel || null, sick: form.get("sick") === "1", at: new Date().toISOString() });
-    if (owner) await runDaily(env, owner, today, { force: true, athlete }).catch(() => null);
+    if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch(() => null);
     return redirect(base + "/");
   }
   if (path === "/rpe" && method === "POST") {
