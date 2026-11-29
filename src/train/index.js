@@ -85,6 +85,11 @@ export async function handleTrain(request, env, base, path) {
   if (path === "/plan/thisweek" && method === "POST") return changeThisWeek(ctx, await request.formData(), today);
   if (path === "/plan/daily" && method === "POST") return setAiDaily(ctx, await request.formData(), today);
   if (path === "/plan" && method === "POST") return createPlan(ctx, await request.formData(), today);
+  // Refresh today's readiness, adjustments and note (new sleep or HRV data synced after the morning run).
+  if (path === "/refresh" && method === "POST") {
+    if (owner) await runDaily(env, owner, today, { force: true, fresh: true, athlete }).catch(() => null);
+    return redirect(base + "/?refreshed=1");
+  }
   if (path === "/checkin" && method === "POST") {
     const form = await request.formData();
     const feel = Number(form.get("feel"));

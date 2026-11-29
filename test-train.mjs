@@ -40,6 +40,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (body.generationConfig.responseMimeType === "application/json") return Response.json({ candidates: [{ content: { parts: [{ text: (body.systemInstruction.parts[0].text.includes("Each morning") ? G.dailyFn || (() => "{}") : G.planFn)(last.text, body) }] } }] });
     if (!body.tools) return Response.json({ candidates: [{ content: { parts: [{ text: "Easy day today: keep it relaxed." }] } }] });
     if (last.functionResponse) return Response.json({ candidates: [{ content: { parts: [{ text: "Moved it for you." }] } }] });
+    if (/custom/i.test(last.text || "") && G.custom) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "custom_ride", args: G.custom } }] } }] });
     if (/move/i.test(last.text)) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "move_ride", args: G.move } }] } }] });
     return Response.json({ candidates: [{ content: { parts: [{ text: "Your week looks good." }] } }] });
   }
@@ -445,7 +446,7 @@ assert(r.headers.get("location").startsWith("/train/plan?") && JSON.stringify(wp
 html = await (await req("/train/plan?week=1")).text();
 assert(html.includes("Plan updated for your new week") && html.includes('<li class="strength') && html.includes(">Strength training</a>"), "plan page confirms and lists strength days");
 {
-  const wkHtml = html.split('<details class="wkrow"').slice(1).find((x) => x.includes('<li class="strength') && x.includes("/day/"));
+  const wkHtml = html.split('<details class="wkrow"').slice(1).find((x) => x.split("</details>")[0].includes('<li class="strength') && x.split("</details>")[0].includes("st-planned"));
   const order = [...wkHtml.split("</details>")[0].matchAll(/href="[^"]*\/day\/(\d{4}-\d{2}-\d{2})"/g)].map((m) => m[1]);
   assert(order.length > 2 && order.every((d, k) => k === 0 || d >= order[k - 1]), "strength days are their own rows, in date order with the rides");
   const full = html.split('<details class="wkrow"').slice(2, 3)[0].split("</details>")[0];
@@ -536,6 +537,31 @@ assert(G.calls.length === nMove + 1 && chatLog.at(-1).text.startsWith("Done: Swa
 G.move = { from: "2020-01-01", to: gFut[1].date };
 await post("/train/coach", { q: "move something into the past" });
 assert(G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse.response.error, "invalid changes are refused and reported to Gemini");
+// a workout the library doesn't have: the coach builds it from the rider's words
+G.custom = { date: gToday, name: "Threshold 2×8", about: "Two 8-minute efforts at threshold.", steps: [{ minutes: 10, from_percent: 50, to_percent: 75, label: "Warm-up" }, { repeat: 2, steps: [{ minutes: 8, percent: 98, label: "Threshold" }, { minutes: 4, percent: 55 }] }, { minutes: 10, percent: 50 }] };
+r = await post("/train/coach", { q: "custom: I want 2x8 threshold today" });
+gp = JSON.parse(store.get("train:plan"));
+chatLog = JSON.parse(store.get("train:chat"));
+const cs = allSessions(gp).find((x) => x.date === gToday);
+const cdef = gp.custom?.[cs?.workoutId];
+assert(cs && cs.workoutId.startsWith("my-") && cdef && cdef.cat === "threshold" && cs.role === "quality" && chatLog.at(-1).changes[0].includes("Threshold 2×8") && chatLog.at(-1).changes[0].includes("44 min"), "the coach builds a ride the library doesn't have and puts it on the day");
+assert(G.calls.find((c) => c.body?.tools)?.body.tools[0].functionDeclarations.some((f) => f.name === "custom_ride") && G.calls.find((c) => c.body?.tools)?.body.systemInstruction.parts[0].text.includes("custom_ride"), "the coach is told it can build rides");
+const csent = JSON.parse(calls.findLast((c) => c.url.includes("/events/bulk")).init.body).find((e) => e.start_date_local.startsWith(gToday));
+assert(csent && csent.name === "Threshold 2×8" && csent.description.includes("2x\n- 8m 98%") && csent.description.includes("- 10m ramp 50-75%"), "the built ride goes to Intervals.icu with its steps");
+html = await (await req("/train/")).text();
+assert(html.includes("Threshold 2×8") && html.includes(">Key session<") && html.includes("Two 8-minute efforts at threshold."), "Today shows the built ride (after the plan is loaded again)");
+html = await (await req(`/train/day/${gToday}`)).text();
+assert(r.status === 303 && html.includes("Threshold 2×8"), "and so does its day page");
+G.custom = { date: gToday, name: "Nonsense", steps: [{ minutes: 2, percent: 900 }] };
+await post("/train/coach", { q: "custom nonsense" });
+assert(G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse.response.error && allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).workoutId === cs.workoutId, "steps that make no sense are refused");
+delete G.custom;
+{
+  // swapping it for a library ride drops the built one from the plan
+  await post(`/train/day/${gToday}`, { action: "set", workout: "end-60" });
+  const gq = JSON.parse(store.get("train:plan"));
+  assert(!gq.custom?.[cs.workoutId] && allSessions(gq).find((x) => x.date === gToday).workoutId === "end-60", "a built ride no session uses any more is dropped from the plan");
+}
 G.fail = true;
 r = await post("/train/coach", { q: "hello" });
 chatLog = JSON.parse(store.get("train:chat"));
@@ -871,12 +897,12 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   assert(pw.weeks.filter((w) => w.n !== cw.n).every((w) => !w.days), "only this week changes");
   html = await (await req("/train/plan?thisweek=1")).text();
   assert(html.includes("This week now uses the time you set for it") && html.includes('class="oneoff"'), "the Plan page confirms it and marks the week");
-  const more = Object.fromEntries(Array.from({ length: 7 }, (_, i) => ["day" + (i + 1), "90"]));
+  const more = Object.fromEntries(Array.from({ length: 7 }, (_, i) => ["day" + (i + 1), "75"]));
   r = await post("/train/plan/thisweek", more);
   pw = JSON.parse(store.get("train:plan"));
   const cw2 = pw.weeks.find((w) => w.n === curW.n);
   const left = cw2.sessions.filter((x) => x.date >= tw && x.status === "planned");
-  assert(cw2.days[wdT] === 90 && left.every((x) => workoutById(x.workoutId).duration <= 90 * 60) && (wdT === 7 || left.length >= 1), "more time this week: the rest of the week is re-planned to fit it");
+  assert(cw2.days[wdT] === 75 && left.every((x) => workoutById(x.workoutId).duration <= 75 * 60) && (wdT === 7 || left.length >= 1), "more time this week: the rest of the week is re-planned to fit it");
   r = await post("/train/plan/thisweek", { day1: "45" });
   assert(r.status === 400 || JSON.parse(store.get("train:plan")).weeks.find((w) => w.n === curW.n).days, "times outside the list are refused, or past days ignored");
   r = await post("/train/plan/thisweek", { reset: "1" });
@@ -987,6 +1013,16 @@ if (todays0 && isHardId(todays0.workoutId)) assert(html.includes("Adjusted from"
 const nb = calls.filter((c) => c.url.includes("/events/bulk")).length;
 await req("/train/");
 assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "second visit the same day doesn't run it again");
+// later in the day the watch syncs a better night: Refresh reads it again
+assert(html.includes('action="/train/refresh"') && html.includes("Updated ") && html.includes("New sleep or HRV data?"), "Today has a Refresh button with the time of the last update");
+const atBefore = p1.readiness.at;
+MOCKW = [...MOCKW.slice(0, -1), { id: tday, hrv: 66, restingHR: 46, sleepSecs: 8 * 3600, ctl: 55, atl: 56 }];
+await new Promise((res) => setTimeout(res, 5));
+r = await post("/train/refresh", {});
+p1 = JSON.parse(store.get("train:plan"));
+assert(r.status === 303 && r.headers.get("location") === "/train/?refreshed=1" && p1.readiness.at > atBefore && !p1.readiness.reasons.some((x) => x.text.includes("HRV 44")), "Refresh runs today's update again with the new data");
+html = await (await req("/train/?refreshed=1")).text();
+assert(html.includes("Today is refreshed with your latest data"), "and says so");
 r = await post("/train/checkin", { feel: "5" });
 p1 = JSON.parse(store.get("train:plan"));
 assert(r.status === 303 && JSON.parse(store.get("train:checkin:" + tday)).feel === 5 && p1.readiness.checkin.feel === 5, "check-in is saved and re-runs the update");

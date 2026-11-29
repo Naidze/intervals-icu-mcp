@@ -115,6 +115,7 @@ label.dayopt small{margin-left:6px;font-weight:500;color:var(--accent,inherit)}l
 ul.why{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-wrap:wrap;gap:6px}ul.why li{font-size:13px;padding:3px 10px;border-radius:999px;background:var(--soft)}
 ul.why li.neg::before{content:"↓ ";color:var(--z6)}ul.why li.pos::before{content:"↑ ";color:var(--accent)}
 form.checkin{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+form.refresh{margin-top:10px;display:flex;gap:8px 12px;align-items:center;justify-content:space-between;flex-wrap:wrap}form.refresh .note{margin:0}
 .feels{display:flex;flex-wrap:wrap;gap:6px}button.feel{padding:6px 12px;font-size:14px;background:var(--soft);color:var(--ink);font-weight:600}button.feel.on{background:var(--accent);color:var(--accent-ink)}
 label.sick{display:flex;gap:6px;align-items:center;font-weight:500;font-size:14px;margin:0;color:var(--muted)}label.sick input{width:auto}
 form.rpe{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:12px}

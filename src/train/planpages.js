@@ -51,7 +51,17 @@ const BAND = {
   rest: ["Recover today", "Today is a day off. Hard work moves later in the week if there's room."],
 };
 
-function readinessCard(plan, today, base) {
+const BUSY_REFRESH = ["Refreshing today", "Fetching your latest sleep, HRV and rides…", "Working out your readiness…", "Checking today's ride…", "Writing today's note…"];
+// "Updated 9:41" in the rider's time zone.
+const timeIn = (iso, tz) => {
+  try {
+    return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz || "UTC" });
+  } catch {
+    return "";
+  }
+};
+
+function readinessCard(plan, today, base, tz) {
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
   const c = r?.checkin;
   const feelBtns = Object.entries(FEELINGS)
@@ -62,7 +72,8 @@ function readinessCard(plan, today, base) {
   return `<div class="card ready">
 ${r ? `<div class="rhead"><div class="ring b-${r.band}" style="--v:${r.score}"><b>${r.score}</b></div><div><h2>${BAND[r.band][0]}</h2><p class="note" style="margin:0">${BAND[r.band][1]}${r.form != null ? ` Form ${Math.round(r.form)}.` : ""}</p></div></div>${reasons}${r.by === "ai" ? `<p class="note" style="margin:8px 0 0">The AI coach reviewed today and the coming days.</p>` : r.by === "rules-fallback" ? `<p class="note" style="margin:8px 0 0">The AI coach couldn't answer, so the training rules adjusted today.</p>` : ""}` : `<h2 style="margin:0 0 4px">How are you today?</h2>`}
 <form method="post" action="${base}/checkin" class="checkin"${plan.aiDaily ? ` data-busy="${busyAttr(BUSY_DAILY)}"` : ""}><span class="note">${c ? "Your check-in:" : "How do you feel?"}</span><div class="feels">${feelBtns}</div>
-<label class="sick"><input type="checkbox" name="sick" value="1"${c?.sick ? " checked" : ""}> Ill or injured</label></form></div>`;
+<label class="sick"><input type="checkbox" name="sick" value="1"${c?.sick ? " checked" : ""}> Ill or injured</label></form>
+<form method="post" action="${base}/refresh" class="refresh" data-busy="${busyAttr(BUSY_REFRESH)}"><span class="note">${r?.at ? `Updated ${timeIn(r.at, tz)}.` : ""} New sleep or HRV data?</span><button class="ghost small" type="submit">Refresh</button></form></div>`;
 }
 
 function adaptedNote(plan, todays) {
@@ -112,7 +123,9 @@ export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
     ? `<div class="flash ${url.searchParams.get("ai") === "none" ? "err" : "ok"}">Your plan is ready. The next ${SYNC_DAYS} days are on your Intervals.icu calendar.${aiF ? " " + aiF : ""}</div>`
     : url.searchParams.get("synced")
       ? `<div class="flash ok">Synced to Intervals.icu.</div>`
-      : url.searchParams.get("syncerr")
+      : url.searchParams.get("refreshed")
+        ? `<div class="flash ok">Today is refreshed with your latest data.</div>`
+        : url.searchParams.get("syncerr")
         ? `<div class="flash err">Couldn't reach Intervals.icu. Try Sync now again in a moment.</div>`
         : "";
 
@@ -160,7 +173,7 @@ export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
       week ? `Week ${week.n} of ${plan.weeks.length}` : today < plan.start ? "Starts soon" : "Plan finished"
     } · ${toGo > 0 ? `${toGo} days to go` : toGo === 0 ? "Today's the day" : "Done"}${athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}</p></div><a class="btn ghost small" href="${base}/plan">Full plan</a></div>
 ${phaseBar(plan, today)}
-${readinessCard(plan, today, base)}
+${readinessCard(plan, today, base, athlete?.timezone)}
 ${plan.note && plan.note.date === today ? `<div class="card coachnote"><b>Coach</b><p>${esc(plan.note.text)}</p><a href="${base}/coach">Ask your coach →</a></div>` : ""}
 <h2>Today, ${dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>${adaptedNote(plan, todays)}${todayCard}
 ${rpePrompts(plan, today, base)}

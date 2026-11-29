@@ -28,8 +28,9 @@ async function garminToday(env, owner, today) {
   return out.bodyBattery == null && out.sleepScore == null ? null : out;
 }
 
-// force: run even if it already ran today (after a check-in). Returns the plan (or null without one).
-export async function runDaily(env, owner, today, { force = false, athlete = null } = {}) {
+// force: run even if it already ran today (after a check-in). fresh: also write today's note again (Refresh on
+// Today, e.g. after the watch synced sleep and HRV later). Returns the plan (or null without one).
+export async function runDaily(env, owner, today, { force = false, fresh = false, athlete = null } = {}) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return plan;
   if (plan.adaptedOn === today && !force) return plan;
@@ -48,7 +49,7 @@ export async function runDaily(env, owner, today, { force = false, athlete = nul
   const ranYesterday = (Array.isArray(acts) ? acts : []).filter((a) => isRun(a) && String(a.start_date_local || "").startsWith(addDays(today, -1)));
   const run = ranYesterday.length ? { time: ranYesterday.reduce((t, a) => t + (a.moving_time || 0), 0), load: Math.round(ranYesterday.reduce((t, a) => t + (a.icu_training_load || 0), 0)) } : null;
   const ready = readiness(days, garmin, checkin, { strength, run });
-  plan.readiness = { date: today, score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, garmin: !!garmin, checkin: checkin || null };
+  plan.readiness = { date: today, at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, garmin: !!garmin, checkin: checkin || null };
   const facts = Array.isArray(acts) ? [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)] : [];
   // With AI daily adjustments on, the AI coach decides (checked against the rules); otherwise, or when it
   // can't answer, the rules adapt today's ride to readiness.
@@ -59,7 +60,7 @@ export async function runDaily(env, owner, today, { force = false, athlete = nul
   plan.adaptedOn = today;
   if (ai?.note) plan.note = { date: today, text: ai.note };
   // Gemini's note for the day: once a day, and again when the plan changed.
-  else if (hasCoachAI(env) && (plan.note?.date !== today || changes.length)) {
+  else if (hasCoachAI(env) && (fresh || plan.note?.date !== today || changes.length)) {
     const text = await dailyNote(env, plan, today, athlete).catch(() => null);
     if (text) plan.note = { date: today, text };
   }
