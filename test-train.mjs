@@ -9,6 +9,7 @@ import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem }
 import { aiAdapt, windowProblems } from "./src/train/aidaily.js";
 import { alternatives, makeStrength, moveSession, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
+import { perSecond, scoreRide } from "./src/train/score.js";
 
 const store = new Map();
 const USERS = {
@@ -23,7 +24,7 @@ store.set("user:h1", JSON.stringify({ name: "Naidze", athleteId: "i1", apiKey: "
 store.set("athlete:i1", "h1");
 
 const calls = [];
-let MOCKW = [], MOCKA = [];
+let MOCKW = [], MOCKA = [], MOCKS = null;
 const G = { calls: [] };
 globalThis.fetch = async (url, init = {}) => {
   if (String(url).startsWith("https://generativelanguage.googleapis.com/")) {
@@ -57,6 +58,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (url.includes("/events/bulk")) return Response.json(JSON.parse(init.body).map((e, i) => ({ id: 900 + i, ...e })));
   if (url.includes("/athlete/0/wellness?")) return Response.json(MOCKW);
   if (url.includes("/athlete/0/activities?")) return Response.json(MOCKA);
+  if (/\/activity\/[^/]+\/streams\?/.test(url)) return MOCKS ? Response.json(MOCKS) : new Response("no", { status: 500 });
   if (url.includes("/athlete/0/events?")) return Response.json([{ category: "WORKOUT", name: "Sweet spot 2×20", start_date_local: "2026-11-28T00:00:00", moving_time: 4380 }, { category: "NOTE", name: "Travel", start_date_local: "2026-11-29T00:00:00" }]);
   return new Response("?", { status: 404 });
 };
@@ -1004,6 +1006,28 @@ await post("/train/plan/end", {});
 delete env.GEMINI_API_KEY;
 await post("/train/plan/end", {});
 
+// --- workout score ---
+{
+  const ftp = 230;
+  const rideOf = (w, f = (p) => p, lead = 0) => {
+    const out = new Array(lead).fill(90);
+    for (const st of flatten(w.steps)) for (let t = 0; t < st.d; t++) out.push(Math.max(0, f(((st.p ?? st.from + ((st.to - st.from) * t) / st.d) / 100) * ftp, st) + ((t % 5) - 2) * 5));
+    return out;
+  };
+  const w = workoutById("vo2-5x3"), base = { time: w.duration, load: w.tss, ftp };
+  assert(scoreRide(w, { ...base, watts: rideOf(w) }).score >= 9.5, "a ride on target scores close to 10");
+  assert(scoreRide(w, { ...base, watts: rideOf(w, undefined, 300), time: w.duration + 300 }).score >= 9.5, "starting a few minutes late doesn't cost points");
+  const weak = scoreRide(w, { ...base, load: w.tss * 0.8, watts: rideOf(w, (p, st) => ((st.p ?? 0) >= 80 ? p * 0.85 : p)) });
+  assert(weak.score < 8.5 && weak.score > 5 && /VO2max|Opener/.test(weak.worst), `efforts 15% under target lose points and name the weakest (${weak.score}, ${weak.worst})`);
+  assert(scoreRide(w, { ...base, load: w.tss * 0.6, watts: rideOf(w, () => 0.62 * ftp) }).score < 5.5, "riding easy instead of the intervals scores low");
+  const e = workoutById("end-60");
+  const coast = rideOf(e, (p) => p * 1.08).map((p, i) => (i % 9 === 0 ? 0 : p));
+  assert(scoreRide(e, { time: e.duration, load: e.tss, ftp, watts: coast }).score >= 9, "coasting outdoors on an endurance ride isn't punished");
+  const np = scoreRide(e, { time: e.duration * 0.5, load: e.tss * 0.5, ftp });
+  assert(!np.power && np.score < 3, "without power the score comes from time and load");
+  assert(perSecond([100, 200], [0, 2]).join() === "100,0,200", "power stream gaps count as 0 W");
+}
+
 // --- daily adaptation through the pages ---
 r = await post("/train/plan", { type: "fitness", level: "intermediate", day1: "60", day2: "75", day3: "60", day4: "75", day5: "60", day6: "150", day7: "90" });
 const tday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date());
@@ -1086,10 +1110,19 @@ if (!allSessions(p1).some((s) => s.date === yday)) {
   store.set("train:plan", JSON.stringify(p1));
 }
 {
-  MOCKA = [{ type: "VirtualRide", start_date_local: yday + "T18:00:00", icu_training_load: 120, moving_time: 4200 }];
+  MOCKA = [{ id: "i9", type: "VirtualRide", start_date_local: yday + "T18:00:00", icu_training_load: 120, moving_time: 4200, icu_ftp: 230 }];
+  const ssw = workoutById("ss-2x20");
+  MOCKS = [{ type: "watts", data: flatten(ssw.steps).flatMap((st) => Array.from({ length: st.d }, (_, t) => Math.round(((st.p ?? st.from + ((st.to - st.from) * t) / st.d) / 100) * 230 + ((t % 7) - 3) * 4))) }];
   await post("/train/checkin", { feel: "4" });
   p1 = JSON.parse(store.get("train:plan"));
   assert(allSessions(p1).find((s) => s.date === yday).status === "done", "yesterday's ride marks it done");
+  const sc = allSessions(p1).find((s) => s.date === yday).actual;
+  assert(sc.score >= 9 && sc.scored.exec >= 0.95 && sc.scored.power && calls.some((c) => c.url.includes("/activity/i9/streams?types=watts")), `a ride that follows the plan scores high (${sc.score})`);
+  const dh = await (await req("/train/day/" + yday)).text();
+  assert(dh.includes("Workout score") && dh.includes(sc.score.toFixed(1)), "the day page shows the workout score");
+  assert((await (await req("/train/plan")).text()).includes('class="score sc-hi"'), "the plan shows the score next to the ride");
+  assert((await (await req("/train/progress")).text()).includes("Workout score"), "Progress shows the average score");
+  MOCKS = null;
   html = await (await req("/train/")).text();
   assert(html.includes('action="/train/rpe"') && html.includes(`value="${yday}"`), "asks how hard it was");
   r = await post("/train/rpe", { date: yday, rpe: "9" });

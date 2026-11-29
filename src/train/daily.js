@@ -10,6 +10,8 @@ import { dailyNote, hasCoachAI, withTimeout } from "./gemini.js";
 import { aiAdapt } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { allSessions } from "./plan.js";
+import { perSecond, scoreRide } from "./score.js";
+import { workoutById } from "./workouts.js";
 
 const checkinKey = (day) => "train:checkin:" + day;
 export const getCheckin = (env, day) => env.USERS.get(checkinKey(day), "json");
@@ -68,12 +70,38 @@ export async function refreshReadiness(env, owner, today) {
   return plan;
 }
 
+// Score rides marked done (0-10 against the planned workout) from their power streams: a few per run, each
+// stream call time-limited; a ride whose stream can't be read is tried again on later runs, then scored
+// from duration and load only.
+const needsScore = (s, today) => s.status === "done" && s.actual && s.actual.score == null && !s.actual.noscore && s.date >= addDays(today, -3) && s.date <= today;
+export async function scoreDone(env, owner, plan, acts, today, ftp, timeoutMs = 8000) {
+  const due = allSessions(plan).filter((s) => needsScore(s, today)).slice(0, 2);
+  for (const s of due) {
+    const w = workoutById(s.workoutId);
+    if (!w) { s.actual.noscore = true; continue; }
+    const day = (Array.isArray(acts) ? acts : []).filter((a) => /Ride/.test(a.type || "") && String(a.start_date_local || "").startsWith(s.date));
+    const main = day.reduce((m, a) => (!m || (a.icu_training_load || 0) > (m.icu_training_load || 0) ? a : m), null);
+    let watts = null, failed = false;
+    if (main?.id) {
+      const streams = await withTimeout(intervals(owner.apiKey, `/activity/${main.id}/streams?types=watts,time`), timeoutMs, "data").catch(() => ((failed = true), null));
+      const get = (t) => (Array.isArray(streams) ? streams.find((x) => x?.type === t)?.data : null);
+      watts = perSecond(get("watts"), get("time"));
+    }
+    if (failed && (s.actual.tries = (s.actual.tries || 0) + 1) < 3) continue;
+    const r = scoreRide(w, { time: s.actual.time, load: s.actual.load, watts, ftp: main?.icu_ftp || ftp });
+    s.actual.score = r.score;
+    s.actual.scored = { exec: r.exec, dur: r.dur, load: r.load, power: r.power, ...(r.worst ? { worst: r.worst } : {}) };
+    delete s.actual.tries;
+  }
+  return due.length;
+}
+
 // Rides finished after the morning run: when the plan already adapted today, a page visit still looks for new
 // rides on the last three days (at most every few minutes) and marks the sessions done.
 const RIDE_CHECK_MS = 3 * 60 * 1000;
-export async function checkRides(env, owner, today, plan) {
+export async function checkRides(env, owner, today, plan, ftp = null) {
   if (!plan || !owner) return plan;
-  const open = allSessions(plan).some((s) => s.date <= today && s.date >= addDays(today, -2) && (s.status === "planned" || s.status === "missed"));
+  const open = allSessions(plan).some((s) => (s.date <= today && s.date >= addDays(today, -2) && (s.status === "planned" || s.status === "missed")) || needsScore(s, today));
   if (!open || (plan.ridesCheckedAt && Date.now() - Date.parse(plan.ridesCheckedAt) < RIDE_CHECK_MS)) return plan;
   const acts = await withTimeout(intervals(owner.apiKey, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`), 6000, "data").catch(() => null);
   if (!Array.isArray(acts)) return plan;
@@ -81,6 +109,7 @@ export async function checkRides(env, owner, today, plan) {
   const changes = [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)];
   plan.ridesCheckedAt = new Date().toISOString();
   logChanges(plan, changes, today);
+  await scoreDone(env, owner, plan, acts, today, ftp, 5000);
   if (changes.length || before !== JSON.stringify(allSessions(plan).map((s) => [s.status, s.workoutId]))) {
     await withTimeout(syncPlan(owner.apiKey, plan, today), 6000, "sync").catch(() => null);
   }
@@ -91,12 +120,13 @@ export async function checkRides(env, owner, today, plan) {
 export async function runDaily(env, owner, today, { force = false, fresh = false, athlete = null, budgetMs = 0 } = {}) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return plan;
-  if (plan.adaptedOn === today && !force) return checkRides(env, owner, today, plan);
+  if (plan.adaptedOn === today && !force) return checkRides(env, owner, today, plan, athlete?.ftp);
   const end = budgetMs ? Date.now() + budgetMs : 0;
   const left = () => (end ? end - Date.now() : Infinity);
   const { ready, record, acts, checkin } = await readToday(env, owner, today, end ? timer(Math.min(8000, left())) : undefined);
   plan.readiness = record;
   const facts = Array.isArray(acts) ? [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)] : [];
+  if (Array.isArray(acts)) await scoreDone(env, owner, plan, acts, today, athlete?.ftp, end ? Math.max(1000, Math.min(5000, left() - 15000)) : 15000);
   // With AI daily adjustments on, the AI coach decides (checked against the rules); otherwise, or when it
   // can't answer, the rules adapt today's ride to readiness.
   // In a timed run the AI review gets most of what's left, keeping a few seconds for the note and the sync.
