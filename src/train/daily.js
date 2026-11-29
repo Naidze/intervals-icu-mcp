@@ -6,7 +6,7 @@ import { intervals } from "../intervals/api.js";
 import { garminFor } from "../users.js";
 import { addDays } from "../util.js";
 import { adaptToday, applyRpe, applyRuns, isRun, logChanges, markCompletion, readiness } from "./adapt.js";
-import { dailyNote, hasCoachAI } from "./gemini.js";
+import { dailyNote, hasCoachAI, withTimeout } from "./gemini.js";
 import { aiAdapt } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 
@@ -29,15 +29,17 @@ async function garminToday(env, owner, today) {
 }
 
 // force: run even if it already ran today (after a check-in). fresh: also write today's note again (Refresh on
-// Today, e.g. after the watch synced sleep and HRV later). Returns the plan (or null without one).
-export async function runDaily(env, owner, today, { force = false, fresh = false, athlete = null } = {}) {
-  const plan = await loadPlan(env);
-  if (!plan || !owner) return plan;
-  if (plan.adaptedOn === today && !force) return plan;
+// Today, e.g. after the watch synced sleep and HRV later). budgetMs: a time limit for the whole run while the
+// rider waits (the AI calls share what's left after the data; slow ones fall back to the rules and keep the
+// note); without it (the cron job) everything waits as long as it needs. Returns the plan (or null without one).
+export const RUN_BUDGET_MS = 25000;
+
+// Recovery data and recent rides for today, and the readiness from them. `timed` wraps each call in a timeout.
+async function readToday(env, owner, today, timed = (p) => p) {
   const [wellness, acts, garmin, checkin] = await Promise.all([
-    intervals(owner.apiKey, `/athlete/0/wellness?oldest=${addDays(today, -28)}&newest=${today}`).catch(() => []),
-    intervals(owner.apiKey, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`).catch(() => null),
-    garminToday(env, owner, today).catch(() => null),
+    timed(intervals(owner.apiKey, `/athlete/0/wellness?oldest=${addDays(today, -28)}&newest=${today}`).catch(() => []), []),
+    timed(intervals(owner.apiKey, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`).catch(() => null), null),
+    timed(garminToday(env, owner, today).catch(() => null), null),
     getCheckin(env, today),
   ]);
   const days = (Array.isArray(wellness) ? wellness : []).filter((d) => d && d.id <= today).sort((a, b) => String(a.id).localeCompare(String(b.id)));
@@ -49,11 +51,36 @@ export async function runDaily(env, owner, today, { force = false, fresh = false
   const ranYesterday = (Array.isArray(acts) ? acts : []).filter((a) => isRun(a) && String(a.start_date_local || "").startsWith(addDays(today, -1)));
   const run = ranYesterday.length ? { time: ranYesterday.reduce((t, a) => t + (a.moving_time || 0), 0), load: Math.round(ranYesterday.reduce((t, a) => t + (a.icu_training_load || 0), 0)) } : null;
   const ready = readiness(days, garmin, checkin, { strength, run });
-  plan.readiness = { date: today, at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, garmin: !!garmin, checkin: checkin || null };
+  const record = { date: today, at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, garmin: !!garmin, checkin: checkin || null };
+  return { ready, record, acts, checkin };
+}
+const timer = (ms) => (p, fallback) => withTimeout(p, ms, "data").catch(() => fallback);
+
+// Refresh, first part (the rider waits for it): today's readiness from the latest data, saved straight away and
+// marked pending; runDaily then finishes in the background (adjustments and the coach's note).
+export async function refreshReadiness(env, owner, today) {
+  const plan = await loadPlan(env);
+  if (!plan || !owner) return plan;
+  const { record } = await readToday(env, owner, today, timer(8000));
+  plan.readiness = { ...record, by: plan.readiness?.date === today ? plan.readiness.by : undefined, pending: true };
+  await savePlan(env, plan);
+  return plan;
+}
+
+export async function runDaily(env, owner, today, { force = false, fresh = false, athlete = null, budgetMs = 0 } = {}) {
+  const plan = await loadPlan(env);
+  if (!plan || !owner) return plan;
+  if (plan.adaptedOn === today && !force) return plan;
+  const end = budgetMs ? Date.now() + budgetMs : 0;
+  const left = () => (end ? end - Date.now() : Infinity);
+  const { ready, record, acts, checkin } = await readToday(env, owner, today, end ? timer(Math.min(8000, left())) : undefined);
+  plan.readiness = record;
   const facts = Array.isArray(acts) ? [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)] : [];
   // With AI daily adjustments on, the AI coach decides (checked against the rules); otherwise, or when it
   // can't answer, the rules adapt today's ride to readiness.
-  const ai = plan.aiDaily && hasCoachAI(env) ? await aiAdapt(env, plan, today, ready, athlete, checkin).catch(() => null) : null;
+  // In a timed run the AI review gets most of what's left, keeping a few seconds for the note and the sync.
+  const aiTime = end ? Math.min(14000, left() - 6000) : 0;
+  const ai = plan.aiDaily && hasCoachAI(env) && (!end || aiTime >= 3000) ? await aiAdapt(env, plan, today, ready, athlete, checkin, { timeoutMs: aiTime }).catch(() => null) : null;
   plan.readiness.by = plan.aiDaily ? (ai ? "ai" : "rules-fallback") : "rules";
   const changes = [...facts, ...(ai ? ai.changes : adaptToday(plan, today, ready))];
   logChanges(plan, changes, today);
@@ -61,11 +88,12 @@ export async function runDaily(env, owner, today, { force = false, fresh = false
   if (ai?.note) plan.note = { date: today, text: ai.note };
   // Gemini's note for the day: once a day, and again when the plan changed.
   else if (hasCoachAI(env) && (fresh || plan.note?.date !== today || changes.length)) {
-    const text = await dailyNote(env, plan, today, athlete).catch(() => null);
+    const noteTime = end ? Math.min(10000, left() - 3000) : 0;
+    const text = !end || noteTime >= 2000 ? await dailyNote(env, plan, today, athlete, { timeoutMs: noteTime }).catch(() => null) : null;
     if (text) plan.note = { date: today, text };
   }
   try {
-    await syncPlan(owner.apiKey, plan, today);
+    await (end ? withTimeout(syncPlan(owner.apiKey, plan, today), Math.max(3000, left()), "sync") : syncPlan(owner.apiKey, plan, today));
   } catch {
     // Calendar sync failed: the plan is still saved and the next run tries again.
   }

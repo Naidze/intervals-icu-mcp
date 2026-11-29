@@ -34,11 +34,11 @@ export default {
     ctx.waitUntil(scheduledTrain(env));
   },
 
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     // Personal training coach, owner only: naidzinavicius.dev/train (own Worker route) or <base>/train.
     for (const tb of ["/train", BASE_PATH + "/train"]) {
-      if (url.pathname === tb || url.pathname.startsWith(tb + "/")) return handleTrain(request, env, tb, url.pathname.slice(tb.length) || "/");
+      if (url.pathname === tb || url.pathname.startsWith(tb + "/")) return handleTrain(request, env, tb, url.pathname.slice(tb.length) || "/", ctx);
     }
 
     let base = "";

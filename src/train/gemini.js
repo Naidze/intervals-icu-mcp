@@ -163,16 +163,21 @@ export function geminiTrouble(e) {
 const textOf = (parts) => parts.map((p) => p.text || "").join("").trim();
 
 // One-off JSON answer (used to build plans): Gemini, else Workers AI. Returns { text, via }.
-export async function askJSON(env, system, prompt, maxTokens = 6000) {
+// timeoutMs: the whole answer's time limit (while the rider waits): Gemini gets a share of it without waiting
+// or trying other models when busy, and Workers AI the rest.
+export async function askJSON(env, system, prompt, maxTokens = 6000, { timeoutMs = 0 } = {}) {
+  const end = timeoutMs ? Date.now() + timeoutMs : 0;
   if (hasGemini(env)) {
     try {
-      const parts = await generate(env, { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }] }, { maxTokens, json: true });
+      const opts = end ? { fast: true, timeoutMs: Math.max(1000, (end - Date.now()) * (hasWorkersAI(env) ? 0.55 : 1)) } : {};
+      const parts = await generate(env, { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }] }, { maxTokens, json: true, ...opts });
       return { text: textOf(parts), via: "gemini" };
     } catch (e) {
       if (!hasWorkersAI(env) || !fallsBack(e)) throw e;
     }
   }
-  const res = await runWorkersAI(env, [{ role: "system", content: system }, { role: "user", content: prompt }], { maxTokens: Math.min(maxTokens, 4000) });
+  const run = runWorkersAI(env, [{ role: "system", content: system }, { role: "user", content: prompt }], { maxTokens: Math.min(maxTokens, 4000) });
+  const res = end ? await withTimeout(run, end - Date.now(), "Workers AI") : await run;
   return { text: replyText(res), via: "workers-ai" };
 }
 
@@ -206,15 +211,17 @@ const NOTE_PROMPT =
   "and if the plan was adjusted, why. Use the numbers given. No greetings, no lists, no markdown, no medical advice.";
 
 // Today's note. Returns text or null. Gemini first; Workers AI when Gemini fails or there's no key.
-export async function dailyNote(env, plan, today, athlete) {
+export async function dailyNote(env, plan, today, athlete, { timeoutMs = 0 } = {}) {
   const ctx = planContext(plan, today, athlete);
+  const end = timeoutMs ? Date.now() + timeoutMs : 0;
   if (hasGemini(env)) {
     try {
+      const opts = end ? { fast: true, timeoutMs: Math.max(1000, (end - Date.now()) * (hasWorkersAI(env) ? 0.55 : 1)) } : {};
       const t = textOf(
         await generate(env, {
           systemInstruction: { parts: [{ text: NOTE_PROMPT }] },
           contents: [{ role: "user", parts: [{ text: ctx }] }],
-        })
+        }, opts)
       );
       if (t) return t.slice(0, 700);
     } catch (e) {
@@ -222,7 +229,8 @@ export async function dailyNote(env, plan, today, athlete) {
     }
   }
   if (!hasWorkersAI(env)) return null;
-  const t = replyText(await runWorkersAI(env, [{ role: "system", content: NOTE_PROMPT }, { role: "user", content: ctx }], { maxTokens: 300 }));
+  const run = runWorkersAI(env, [{ role: "system", content: NOTE_PROMPT }, { role: "user", content: ctx }], { maxTokens: 300 });
+  const t = replyText(end ? await withTimeout(run, end - Date.now(), "Workers AI") : await run);
   return t ? t.slice(0, 700) : null;
 }
 

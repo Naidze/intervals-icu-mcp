@@ -653,6 +653,15 @@ t0 = Date.now();
 r = await post("/train/coach", { q: "all slow", cid: "slow2abc" }, { accept: "application/json" });
 rj = await r.json();
 assert(r.status === 200 && rj.error && rj.reply.startsWith("The coach took too long to answer") && rj.reply.includes("Your plan is unchanged") && Date.now() - t0 < 2000, "both too slow: a real message, not a dropped request");
+{
+  // the daily note and the AI daily review have a time limit too when the rider waits for them
+  let t1 = Date.now(), noteErr = null;
+  await dailyNote(env, JSON.parse(store.get("train:plan")), gToday, null, { timeoutMs: 300 }).catch((e) => (noteErr = e));
+  assert(noteErr?.timeout && Date.now() - t1 < 1500, "a slow daily note gives up within its time limit");
+  t1 = Date.now();
+  const slowAdapt = await aiAdapt(env, JSON.parse(store.get("train:plan")), gToday, { band: "go" }, null, null, { timeoutMs: 300 });
+  assert(slowAdapt === null && Date.now() - t1 < 1500, "a slow AI review gives up in time, so the rules adapt instead");
+}
 delete G.hang; delete W.hang; delete env.COACH_TIME_SCALE;
 G.busy = ["gemini-3-flash", "gemini-3-flash-lite", "gemini-3.5-flash-preview", "gemini-flash-latest", "gemini-2.0-flash", "gemini-flash-lite-latest"];
 // the page can check back for a reply it didn't receive, and a resent message isn't answered twice
@@ -1013,6 +1022,13 @@ if (todays0 && isHardId(todays0.workoutId)) assert(html.includes("Adjusted from"
 const nb = calls.filter((c) => c.url.includes("/events/bulk")).length;
 await req("/train/");
 assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "second visit the same day doesn't run it again");
+{
+  // an eased ride keeps its note in step with the latest reading (an early resting HR of 86 became 68 later)
+  const d = "2026-12-02";
+  const pe = { weeks: [{ start: "2026-11-30", sessions: [{ date: d, workoutId: "end-45", original: "end-120", adapted: "ease", role: "endurance", status: "planned" }] }], log: [{ date: d, kind: "eased", text: "Eased today's ride (Endurance 2h → Endurance 45) because of resting HR 86, 32 above your norm.", at: d }] };
+  const ch = adaptToday(pe, d, { band: "ease", reasons: [{ delta: -10, text: "resting HR 68, 14 above your norm" }] });
+  assert(!ch.length && pe.weeks[0].sessions[0].workoutId === "end-45" && pe.log[0].text === "Eased today's ride (Endurance 2h → Endurance 45) because of resting HR 68, 14 above your norm.", "an eased ride's note gives today's latest reasons after a refresh");
+}
 // later in the day the watch syncs a better night: Refresh reads it again
 assert(html.includes('action="/train/refresh"') && html.includes("Updated ") && html.includes("New sleep or HRV data?"), "Today has a Refresh button with the time of the last update");
 const atBefore = p1.readiness.at;
@@ -1023,6 +1039,22 @@ p1 = JSON.parse(store.get("train:plan"));
 assert(r.status === 303 && r.headers.get("location") === "/train/?refreshed=1" && p1.readiness.at > atBefore && !p1.readiness.reasons.some((x) => x.text.includes("HRV 44")), "Refresh runs today's update again with the new data");
 html = await (await req("/train/?refreshed=1")).text();
 assert(html.includes("Today is refreshed with your latest data"), "and says so");
+{
+  // on Cloudflare: the new readiness is saved before the answer, the rest runs after it (waitUntil)
+  const later = [];
+  MOCKW = [...MOCKW.slice(0, -1), { id: tday, hrv: 40, restingHR: 58, sleepSecs: 4 * 3600, ctl: 55, atl: 62 }];
+  r = await worker.fetch(new Request(O + "/train/refresh", { method: "POST", body: new URLSearchParams({}), headers: { origin: O, cookie } }), env, { waitUntil: (p) => later.push(p) });
+  const since = (r.headers.get("location").match(/refreshing=(\d+)/) || [])[1];
+  p1 = JSON.parse(store.get("train:plan"));
+  assert(r.status === 303 && since && later.length === 1 && p1.readiness.pending && p1.readiness.reasons.some((x) => x.text.includes("HRV 40")), "Refresh answers straight away with the new readiness; the rest runs in the background");
+  const st = (await (await req(`/train/refresh/status?since=${since}`)).json()).done;
+  assert(st === !JSON.parse(store.get("train:plan")).readiness.pending, "status: done only once the background part has finished");
+  html = await (await req(`/train/?refreshing=${since}`)).text();
+  assert(html.includes('id="refreshing"') && html.includes("/refresh/status?since=") && /HRV 4\d ms/.test(html), "Today shows the new numbers and checks back until the rest is done");
+  await Promise.all(later);
+  p1 = JSON.parse(store.get("train:plan"));
+  assert(!p1.readiness.pending && (await (await req(`/train/refresh/status?since=${since}`)).json()).done === true, "status: done once the background run has finished");
+}
 r = await post("/train/checkin", { feel: "5" });
 p1 = JSON.parse(store.get("train:plan"));
 assert(r.status === 303 && JSON.parse(store.get("train:checkin:" + tday)).feel === 5 && p1.readiness.checkin.feel === 5, "check-in is saved and re-runs the update");
