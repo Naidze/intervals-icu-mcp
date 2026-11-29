@@ -1,0 +1,159 @@
+// Workout score: 0.0 to 10.0 for how closely a ride followed its planned workout.
+//
+// Three parts:
+//  - Execution (70%): each planned step is compared with the power you rode in it. Hard steps (80% FTP and up)
+//    are looked for near where the plan put them, allowing for a late start or a stop on the way (outdoor rides
+//    drift), and count three times as much as easy ones. Steps of 2 minutes and longer use a normalised power
+//    (30 s rolling, 4th-power mean), so coasting outdoors isn't held against an endurance ride; shorter ones use
+//    the plain average. On target is within ±5% (sprints: at least 85%), and the score falls to 0 at ±25%. Easy
+//    steps only lose points for riding well above (or far below) them.
+//  - Duration (15%): moving time against the planned time; short rides lose points, long ones only from +30%.
+//  - Load (15%): training load against the planned load.
+// Without a power stream the score rests on duration and load.
+
+import { flatten } from "./workouts.js";
+
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const segTarget = (seg) => (seg.p != null ? seg.p : (seg.from + seg.to) / 2);
+
+// Power per second from a stream (with an optional time stream; gaps count as 0 W).
+export function perSecond(watts, time) {
+  if (!Array.isArray(watts) || !watts.length) return null;
+  if (!Array.isArray(time) || time.length !== watts.length) return watts.map((w) => (Number.isFinite(w) ? w : 0));
+  const t0 = time[0] || 0;
+  const out = new Array(Math.max(1, Math.round(time[time.length - 1] - t0) + 1)).fill(0);
+  for (let i = 0; i < watts.length; i++) {
+    const k = Math.round(time[i] - t0);
+    if (k >= 0 && k < out.length) out[k] = Number.isFinite(watts[i]) ? watts[i] : 0;
+  }
+  return out;
+}
+
+// Power of the window [a, a+len): plain mean for short windows, normalised for 2 min and longer.
+function windowPower(cum, cum4, roll, a, len) {
+  if (len < 120) return (cum[a + len] - cum[a]) / len;
+  const from = a + 29, to = a + len; // rolling 30 s values that lie inside the window
+  if (to <= from) return (cum[a + len] - cum[a]) / len;
+  return Math.pow((cum4[to] - cum4[from]) / (to - from), 0.25);
+}
+
+function prep(p) {
+  const n = p.length;
+  const cum = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) cum[i + 1] = cum[i] + p[i];
+  const roll = new Float64Array(n);
+  for (let i = 0; i < n; i++) roll[i] = i >= 29 ? (cum[i + 1] - cum[i - 29]) / 30 : (cum[i + 1] - cum[0]) / (i + 1);
+  const cum4 = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) cum4[i + 1] = cum4[i] + roll[i] ** 4;
+  return { cum, cum4, roll, n };
+}
+
+function stepScore(r, pct) {
+  if (pct >= 150) return clamp((r - 0.6) / 0.25); // sprints: 85% of the target or more is a full sprint
+  if (pct >= 80) {
+    const off = Math.abs(r - 1);
+    return off <= 0.05 ? 1 : clamp(1 - (off - 0.05) / 0.2);
+  }
+  // easy: fine from 70% to 115% of the target; 0 at 140% or at 40%
+  if (r > 1.15) return clamp(1 - (r - 1.15) / 0.25);
+  if (r < 0.7) return clamp((r - 0.4) / 0.3);
+  return 1;
+}
+
+// Follow the plan through the ride. Returns per-step results { label, pct, target, power, score, work }.
+export function matchSteps(steps, power, ftp) {
+  const segs = flatten(steps).filter((s) => s.d > 0);
+  const P = prep(power);
+  const out = [];
+  let planT = 0, drift = 0, cursor = 0;
+  for (const seg of segs) {
+    const len = Math.round(seg.d);
+    const pct = segTarget(seg);
+    const work = pct >= 80;
+    const expected = planT + drift;
+    planT += len;
+    if (P.n < len) break;
+    let start = clamp(Math.round(expected), 0, P.n - len);
+    if (work) {
+      // Look for the effort near where it should be: from a little before to a few minutes after.
+      const lo = Math.max(cursor, Math.round(expected) - 90);
+      const hi = Math.min(P.n - len, Math.round(expected) + Math.max(300, Math.round(planT * 0.25)));
+      if (lo <= hi) {
+        // The window closest to the plan's timing among those that hit the target, so one rep doesn't slide
+        // into the next.
+        const stepBy = len >= 600 ? 5 : 1;
+        const vals = [];
+        for (let a = lo; a <= hi; a += stepBy) vals.push([a, windowPower(P.cum, P.cum4, P.roll, a, len)]);
+        const exp = Math.round(expected);
+        const hit = vals.filter(([, w]) => w >= (pct / 100) * ftp * 0.97);
+        const near = (v) => v[1] * (1 - 0.0003 * Math.abs(v[0] - exp)); // otherwise: strong and near the plan's timing
+        start = hit.length
+          ? hit.reduce((m, v) => (Math.abs(v[0] - exp) < Math.abs(m[0] - exp) ? v : m))[0]
+          : vals.reduce((m, v) => (near(v) > near(m) ? v : m))[0];
+      }
+      drift = start - (planT - len);
+    } else start = Math.max(start, Math.min(cursor, P.n - len));
+    cursor = start + len;
+    const target = (pct / 100) * ftp;
+    const got = windowPower(P.cum, P.cum4, P.roll, start, len);
+    out.push({ label: seg.label || "", pct, d: len, target: Math.round(target), power: Math.round(got), score: stepScore(target ? got / target : 0, pct), work });
+  }
+  return out;
+}
+
+const durScore = (actual, planned) => {
+  if (!planned) return 1;
+  const r = actual / planned;
+  return r < 1 ? clamp((r - 0.5) / 0.45) : r <= 1.3 ? 1 : clamp(1 - (r - 1.3) / 0.7, 0.5, 1);
+};
+const loadScore = (actual, planned) => {
+  if (!planned || actual == null) return 1;
+  const r = actual / planned;
+  return r < 0.85 ? clamp((r - 0.4) / 0.45) : r <= 1.25 ? 1 : clamp(1 - (r - 1.25) / 0.75);
+};
+
+// Score a ride. w: the planned workout (steps, duration, tss). ride: { time, load, watts?, ftp }.
+// Returns { score (0-10, one decimal), exec, dur, load, power: bool, worst?: text }.
+export function scoreRide(w, ride) {
+  const dur = durScore(ride.time || 0, w.duration);
+  const load = loadScore(ride.load, w.tss);
+  const ftp = ride.ftp;
+  const steps = ride.watts && ftp ? matchSteps(w.steps, ride.watts, ftp) : [];
+  let exec = null, worst = null;
+  if (steps.length) {
+    let tw = 0, ts = 0;
+    for (const s of steps) {
+      const wt = s.d * (s.work ? 3 : 1);
+      tw += wt;
+      ts += wt * s.score;
+    }
+    exec = tw ? ts / tw : null;
+    const work = steps.filter((s) => s.work);
+    const pool = work.length ? work : steps;
+    const low = pool.reduce((m, s) => (s.score < m.score ? s : m), pool[0]);
+    if (low && low.score < 0.9) {
+      const same = pool.filter((s) => s.label === low.label && s.pct === low.pct);
+      const nth = same.length > 1 ? ` ${same.indexOf(low) + 1} of ${same.length}` : "";
+      worst = `${low.label || (low.work ? "Effort" : "Easy part")}${nth}: ${low.power} W against ${low.target} W`;
+    }
+  }
+  const total = exec == null ? 0.5 * dur + 0.5 * load : 0.7 * exec + 0.15 * dur + 0.15 * load;
+  const r = (x) => (x == null ? null : Math.round(x * 100) / 100);
+  return { score: Math.round(total * 100) / 10, exec: r(exec), dur: r(dur), load: r(load), power: exec != null, ...(worst ? { worst } : {}) };
+}
+
+export const scoreClass = (v) => (v >= 8 ? "sc-hi" : v >= 6 ? "sc-mid" : "sc-lo");
+export const scoreText = (v) => (v == null ? "" : v.toFixed(1));
+
+// A small score badge for lists, and a line explaining it for the Today and day pages.
+export const scoreBadge = (s) =>
+  s?.actual?.score != null ? ` <b class="score ${scoreClass(s.actual.score)}" title="Workout score: how closely the ride followed the plan">${scoreText(s.actual.score)}</b>` : "";
+export function scoreLine(s, esc) {
+  const a = s?.actual;
+  if (!a || a.score == null) return "";
+  const sc = a.scored || {};
+  const verdict = a.score >= 9 ? "Spot on." : a.score >= 8 ? "Close to the plan." : a.score >= 6 ? "Partly to plan." : "Quite far from the plan.";
+  const pct = (x) => (x == null ? "" : Math.round(x * 100) + "%");
+  const parts = [sc.power ? `steps ${pct(sc.exec)}` : "no power data, so from time and load", `time ${pct(sc.dur)}`, `load ${pct(sc.load)}`];
+  return `<p class="scoreline"><b class="score big ${scoreClass(a.score)}">${scoreText(a.score)}</b><span><b>Workout score</b> ${verdict}${sc.worst ? ` Furthest off: ${esc(sc.worst)}.` : ""}<span class="note" style="display:block;margin:0">${parts.join(" · ")}</span></span></p>`;
+}

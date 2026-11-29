@@ -10,6 +10,7 @@ import { allSessions, weekLoad, weekOf } from "./plan.js";
 import { dayLabel } from "./planpages.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
+import { scoreLine } from "./score.js";
 
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
 const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };
@@ -65,7 +66,7 @@ export function dayPage({ base, ftp, url }, plan, date, today) {
   const card = `<div class="card"><div class="ghead"><h2><a href="${base}/workouts/${w.id}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))}</span></div>
 <div class="tag">${STATUS[s.status]}${s.adapted ? " · adjusted" : ""}</div>${powerGraph(w.steps, ftp)}${zoneLegend(w.steps)}
 <p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>${s.original && s.original !== s.workoutId ? `<p class="note">Originally ${esc(workoutById(s.original).name)}.</p>` : ""}${stepRows(w.steps, ftp)}
-${s.actual ? `<p class="note">Done: load ${s.actual.load}, ${longDur(s.actual.time)}${s.rpe ? `, RPE ${s.rpe}` : ""}.</p>` : ""}</div>`;
+${s.actual ? `${scoreLine(s, esc)}<p class="note">Done: load ${s.actual.load}, ${longDur(s.actual.time)}${s.rpe ? `, RPE ${s.rpe}` : ""}.</p>` : ""}</div>`;
 
   if (!editable || (s.status !== "planned" && s.status !== "skipped")) return trainPage(base, w.name, head + card, { active: "" });
   if (s.status === "skipped") {
@@ -194,6 +195,8 @@ export async function progressPage({ base, owner, athlete }, plan, today) {
   const missed = sess.filter((s) => s.status === "missed").length;
   const skipped = sess.filter((s) => s.status === "skipped").length;
   const rate = done + missed + skipped ? Math.round((done / (done + missed + skipped)) * 100) : null;
+  const scored = allSessions(plan).filter((s) => s.status === "done" && s.actual?.score != null);
+  const avgScore = scored.length ? scored.reduce((t, s) => t + s.actual.score, 0) / scored.length : null;
   const from = plan.start < addDays(today, -180) ? addDays(today, -180) : addDays(plan.start, -14);
   let wellness = [], acts = [];
   if (owner) {
@@ -224,7 +227,7 @@ export async function progressPage({ base, owner, athlete }, plan, today) {
     base,
     "Progress",
     `<h1>Progress</h1><p class="sub">Since ${dayLabel(plan.start)}.</p>
-<div class="card"><div class="stats">${stat(rate == null ? "–" : rate + "%", "Rides done")}${stat(`${done}/${done + missed + skipped}`, "Done / due")}${stat(hours.toFixed(1) + " h", "Ridden")}${runHours ? stat(runHours.toFixed(1) + " h", "Run") : ""}${
+<div class="card"><div class="stats">${stat(rate == null ? "–" : rate + "%", "Rides done")}${stat(`${done}/${done + missed + skipped}`, "Done / due")}${stat(hours.toFixed(1) + " h", "Ridden")}${avgScore != null ? stat(avgScore.toFixed(1), "Workout score") : ""}${runHours ? stat(runHours.toFixed(1) + " h", "Run") : ""}${
       startFit && nowFit ? stat(`${Math.round(startFit.ctl)} → ${Math.round(nowFit.ctl)}`, "Fitness (CTL)") : ""
     }${ftpNow ? stat(plan.ftpStart && plan.ftpStart !== ftpNow ? `${plan.ftpStart} → ${ftpNow} W` : `${ftpNow} W`, "FTP") : ""}</div></div>
 <h2>Fitness, fatigue and form</h2><div class="card">${lineChart(series, {

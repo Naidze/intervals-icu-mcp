@@ -116,7 +116,7 @@ export function markCompletion(plan, activities, today) {
     const time = acts.reduce((t, a) => t + (num(a.moving_time) || 0), 0);
     if (acts.length && (load >= w.tss * 0.5 || (!load && time >= 1800))) {
       s.status = "done";
-      s.actual = { load: Math.round(load), time, rpe: num(acts.find((a) => num(a.icu_rpe))?.icu_rpe) };
+      s.actual = { load: Math.round(load), time, rpe: num(acts.find((a) => num(a.icu_rpe))?.icu_rpe), ids: acts.map((a) => a.id).filter(Boolean) };
     } else if (s.status === "planned" && s.date < today) {
       s.status = "missed";
       changes.push({ date: s.date, kind: "missed", text: `Missed ${w.name} on ${s.date}.` });

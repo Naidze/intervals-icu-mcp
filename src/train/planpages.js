@@ -8,6 +8,7 @@ import {
 } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
+import { scoreBadge, scoreLine } from "./score.js";
 import { FEELINGS, isStrengthDay, logChanges } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { runDaily } from "./daily.js";
@@ -43,7 +44,7 @@ function syncNote(plan, base) {
 }
 
 const statusMark = (s) =>
-  s.status === "done" ? ` <i class="mk ok" title="Done">✓</i>` : s.status === "missed" ? ` <i class="mk miss" title="Missed">✕</i>` : s.adapted ? ` <i class="mk ad" title="Adjusted">↻</i>` : "";
+  s.status === "done" ? ` <i class="mk ok" title="Done">✓</i>${scoreBadge(s)}` : s.status === "missed" ? ` <i class="mk miss" title="Missed">✕</i>` : s.adapted ? ` <i class="mk ad" title="Adjusted">↻</i>` : "";
 
 const BAND = {
   go: ["Ready to train", "Go ahead with today's plan."],
@@ -147,7 +148,7 @@ export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
           if (s.status === "skipped")
             return `<div class="card"><h2 style="margin:0 0 4px">Rest day</h2><p class="note" style="margin:0">You're taking today off: ${esc(w.name)} is skipped and off your Intervals.icu calendar.${next ? ` Next: ${esc(workoutById(next.workoutId).name)} on ${dayLabel(next.date)}.` : ""}</p><form method="post" action="${base}/day/${s.date}" style="margin-top:10px"><input type="hidden" name="action" value="unskip"><button class="ghost small" type="submit">Bring it back</button></form></div>`;
           return `<div class="card"><div class="ghead"><h2><a href="${base}/day/${s.date}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))}</span></div>
-<div class="tag">${ROLE[s.role] || ""}</div>${powerGraph(w.steps, ftp)}<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
+<div class="tag">${ROLE[s.role] || ""}</div>${powerGraph(w.steps, ftp)}<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>${s.status === "done" ? scoreLine(s, esc) : ""}${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
         })
         .join("")
     : `<div class="card"><h2 style="margin:0 0 4px">Rest day</h2><p class="note" style="margin:0">${

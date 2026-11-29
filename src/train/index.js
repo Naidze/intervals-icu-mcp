@@ -69,7 +69,7 @@ export async function handleTrain(request, env, base, path, exec = null) {
     return plan ? homeWithPlan(ctx, plan, today) : noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));
   }
   if (path === "/plan" && method === "GET") {
-    const plan = await checkRides(env, owner, today, await loadPlan(env)).catch(() => loadPlan(env));
+    const plan = await checkRides(env, owner, today, await loadPlan(env), athlete?.ftp).catch(() => loadPlan(env));
     return plan ? planPage(ctx, plan, today) : redirect(base + "/plan/new");
   }
   if (path === "/plan/new" && method === "GET") return newPlanPage(base, today, "", null, await loadPlan(env), hasCoachAI(env));
@@ -137,7 +137,7 @@ export async function handleTrain(request, env, base, path, exec = null) {
   if (path === "/coach/reply" && method === "GET") return coachReply(env, url.searchParams.get("cid"));
   if (path === "/coach" && method === "POST") return coachPost(ctx, await request.formData(), today, (request.headers.get("accept") || "").includes("application/json"));
   if (path === "/progress" && method === "GET") {
-    const plan = await checkRides(env, owner, today, await loadPlan(env)).catch(() => loadPlan(env));
+    const plan = await checkRides(env, owner, today, await loadPlan(env), athlete?.ftp).catch(() => loadPlan(env));
     return plan ? progressPage(ctx, plan, today) : redirect(base + "/plan/new");
   }
   if (path === "/plan/sync" && method === "POST") return syncNow(ctx, today);

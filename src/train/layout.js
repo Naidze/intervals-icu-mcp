@@ -120,6 +120,7 @@ form.refresh{margin-top:10px;display:flex;gap:8px 12px;align-items:center;justif
 label.sick{display:flex;gap:6px;align-items:center;font-weight:500;font-size:14px;margin:0;color:var(--muted)}label.sick input{width:auto}
 form.rpe{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:12px}
 .rpes{display:flex;flex-wrap:wrap;gap:4px}.rpes button{width:34px;padding:6px 0;background:var(--soft);color:var(--ink);font-size:14px}
+b.score{display:inline-block;font-size:11px;line-height:1;padding:2px 4px;border-radius:5px;color:#fff;vertical-align:1px}b.score.big{font-size:18px;padding:7px 8px;border-radius:9px;margin-right:10px;vertical-align:0}b.score.sc-hi{background:var(--accent);color:var(--accent-ink)}b.score.sc-mid{background:var(--z4);color:#222}b.score.sc-lo{background:var(--err);color:var(--card)}p.scoreline{display:flex;align-items:flex-start;margin:12px 0 4px}
 i.mk{font-style:normal;font-weight:700}i.mk.ok{color:var(--accent)}i.mk.miss{color:var(--err)}i.mk.ad{color:var(--z5)}
 .week .day.st-done{opacity:1}.week .day.st-missed span{text-decoration:line-through}
 .chks{display:flex;flex-wrap:wrap;gap:6px}label.chk{margin:0;font-weight:600;font-size:14px;display:flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}label.chk input{width:auto}
