@@ -1113,6 +1113,7 @@ if (!allSessions(p1).some((s) => s.date === yday)) {
   MOCKA = [{ id: "i9", name: "Zwift - Watopia", type: "VirtualRide", start_date_local: yday + "T18:00:00", icu_training_load: 120, moving_time: 4200, icu_ftp: 230, distance: 35200, icu_average_watts: 180, icu_weighted_avg_watts: 196, average_heartrate: 141, max_heartrate: 168 }];
   const ssw = workoutById("ss-2x20");
   MOCKS = [{ type: "watts", data: flatten(ssw.steps).flatMap((st) => Array.from({ length: st.d }, (_, t) => Math.round(((st.p ?? st.from + ((st.to - st.from) * t) / st.d) / 100) * 230 + ((t % 7) - 3) * 4))) }];
+  MOCKS.push({ type: "heartrate", data: MOCKS[0].data.map((w, i) => (i > 100 && i < 130 ? 0 : Math.round(100 + w / 4))) });
   await post("/train/checkin", { feel: "4" });
   p1 = JSON.parse(store.get("train:plan"));
   assert(allSessions(p1).find((s) => s.date === yday).status === "done", "yesterday's ride marks it done");
@@ -1123,6 +1124,7 @@ if (!allSessions(p1).some((s) => s.date === yday)) {
   assert(dh.includes("Your ride: Zwift - Watopia") && dh.includes("35.2 km") && dh.includes("NP 196 W") && dh.includes("HR 141 (max 168)") && dh.includes("70 of 73 min"), "the day page shows the ride itself and what the score compared");
   const tr = JSON.parse(store.get("train:ride:" + yday));
   assert(tr.step === 30 && tr.w.length === Math.ceil(MOCKS[0].data.length / 30) && dh.includes('class="gride"') && dh.includes("Your power"), "the ride's power is drawn over the planned graph");
+  assert(tr.h.length === tr.w.length && tr.h.every((v) => v > 0) && dh.includes('class="ghr"') && dh.includes("bpm") && dh.includes("Heart rate"), "heart rate is drawn as a second line, dropouts left out");
   {
     // rides scored before the ride details were kept are scored again (within the last 3 days)
     const pv = JSON.parse(store.get("train:plan"));

@@ -32,11 +32,12 @@ export function summaryLine(w, ftp) {
 }
 
 // opts.compact: small sparkline for cards (no axes or labels).
-// ride: optional { step, ftp, w: [watts every `step` s] }, drawn as a line over the plan (in % of the ride's FTP).
+// ride: optional { step, ftp, w: [watts every `step` s], h: [bpm every `step` s] }: power drawn as a line over the
+// plan (in % of the ride's FTP), heart rate as a second line on its own scale.
 export function powerGraph(steps, ftp, { compact = false, ride = null } = {}) {
   const segs = flatten(steps);
   const rp = ride?.w?.length && ride.ftp ? ride.w.map((v) => (v / ride.ftp) * 100) : null;
-  const total = Math.max(segs.reduce((a, s) => a + s.d, 0), rp ? rp.length * ride.step : 0) || 1;
+  const total = Math.max(segs.reduce((a, s) => a + s.d, 0), rp ? rp.length * ride.step : 0, ride?.h?.length ? ride.h.length * ride.step : 0) || 1;
   const maxP = Math.max(100, ...segs.map((s) => (s.p != null ? s.p : Math.max(s.from, s.to))), ...(rp ? [Math.min(160, Math.max(...rp))] : []));
   const yMax = compact ? Math.max(115, maxP) : Math.ceil((maxP + 12) / 10) * 10;
   const W = compact ? 300 : 640, H = compact ? 64 : 230;
@@ -67,6 +68,21 @@ export function powerGraph(steps, ftp, { compact = false, ride = null } = {}) {
     const pts = rp.map((p, i) => `${f(x((i + 0.5) * ride.step))},${f(y(Math.min(p, yMax)))}`).join(" ");
     shapes.push(`<polyline class="gride" points="${pts}"/>`);
   }
+  // Heart rate on its own scale (bpm, labelled on the right): from a little under the lowest to a little over
+  // the highest reading, so the line uses the graph's height. Gaps (0) break the line.
+  const hrs = ride?.h?.length ? ride.h : null;
+  const hrAxis = [];
+  if (hrs) {
+    const vals = hrs.filter((v) => v > 0);
+    if (vals.length > 1) {
+      const lo = Math.max(30, Math.floor((Math.min(...vals) - 10) / 10) * 10), hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
+      const yh = (v) => T + ph - ((v - lo) / (hi - lo)) * ph;
+      const runs = [[]];
+      hrs.forEach((v, i) => (v > 0 ? runs[runs.length - 1].push(`${f(x((i + 0.5) * ride.step))},${f(yh(v))}`) : runs[runs.length - 1].length && runs.push([])));
+      for (const r of runs) if (r.length > 1) shapes.push(`<polyline class="ghr" points="${r.join(" ")}"/>`);
+      if (!compact) for (const v of [lo, hi]) hrAxis.push(`<text class="ghrl" x="${W - Rm}" y="${f(yh(v) + (v === lo ? -4 : 12))}">${v} bpm</text>`);
+    }
+  }
   if (compact) {
     return `<svg class="graph compact" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Power profile">${shapes.join("")}</svg>`;
   }
@@ -85,7 +101,7 @@ export function powerGraph(steps, ftp, { compact = false, ride = null } = {}) {
   axes.push(`<text class="gx" x="${W - Rm}" y="${H - 2}" text-anchor="end">min</text>`);
   axes.push(`<line class="gbase" x1="${L}" x2="${W - Rm}" y1="${f(y(0))}" y2="${f(y(0))}"/>`);
 
-  return `<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Power graph">${axes.join("")}${shapes.join("")}${labels.join("")}</svg>`;
+  return `<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Power graph">${axes.join("")}${shapes.join("")}${labels.join("")}${hrAxis.join("")}</svg>`;
 }
 
 export function zoneLegend(steps) {

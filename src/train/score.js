@@ -180,4 +180,7 @@ export function rideSummary(s, esc) {
   ].filter(Boolean);
   return `<p class="ridesum"><b>Your ride${r.name ? `: ${esc(r.name)}` : ""}</b> · ${bits.join(" · ")}</p>`;
 }
-export const rideLegend = (trace) => (trace?.w?.length ? `<ul class="legend"><li><i class="sw ride"></i>Your power (30 s average)</li></ul>` : "");
+export const rideLegend = (trace) =>
+  trace?.w?.length || trace?.h?.length
+    ? `<ul class="legend">${trace.w?.length ? `<li><i class="sw ride"></i>Your power (30 s average)</li>` : ""}${trace.h?.some((v) => v > 0) ? `<li><i class="sw hr"></i>Heart rate (bpm, right)</li>` : ""}</ul>`
+    : "";
