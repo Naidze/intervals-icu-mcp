@@ -8,7 +8,7 @@ import {
 } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
-import { scoreBadge, scoreLine } from "./score.js";
+import { rideLegend, rideSummary, scoreBadge, scoreLine } from "./score.js";
 import { FEELINGS, isStrengthDay, logChanges } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { runDaily } from "./daily.js";
@@ -41,6 +41,14 @@ function syncNote(plan, base) {
   return `<form method="post" action="${base}/plan/sync" class="syncrow"><span class="note" style="margin:0">${
     plan.syncedThrough ? `On your Intervals.icu calendar up to ${dayLabel(plan.syncedThrough)}.` : "Not on your Intervals.icu calendar yet."
   }</span><button class="ghost small" type="submit">Sync now</button></form>`;
+}
+
+// "· done 53 min, load 32" next to the week's planned time and load, once something is done.
+function doneLine(week) {
+  const done = week.sessions.filter((s) => s.status === "done" && s.actual);
+  if (!done.length) return "";
+  const t = done.reduce((a, s) => a + (s.actual.time || 0), 0), l = done.reduce((a, s) => a + (s.actual.load || 0), 0);
+  return ` · done ${longDur(t)}, load ${l}`;
 }
 
 const statusMark = (s) =>
@@ -120,7 +128,7 @@ export function noPlanHome(base, athlete, ftp, notice = "") {
   );
 }
 
-export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
+export function homeWithPlan({ base, ftp, athlete, url, trace = null }, plan, today) {
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
   const next = allSessions(plan).find((s) => s.date > today && s.status === "planned");
@@ -148,7 +156,7 @@ export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
           if (s.status === "skipped")
             return `<div class="card"><h2 style="margin:0 0 4px">Rest day</h2><p class="note" style="margin:0">You're taking today off: ${esc(w.name)} is skipped and off your Intervals.icu calendar.${next ? ` Next: ${esc(workoutById(next.workoutId).name)} on ${dayLabel(next.date)}.` : ""}</p><form method="post" action="${base}/day/${s.date}" style="margin-top:10px"><input type="hidden" name="action" value="unskip"><button class="ghost small" type="submit">Bring it back</button></form></div>`;
           return `<div class="card"><div class="ghead"><h2><a href="${base}/day/${s.date}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))}</span></div>
-<div class="tag">${ROLE[s.role] || ""}</div>${powerGraph(w.steps, ftp)}<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>${s.status === "done" ? scoreLine(s, esc) : ""}${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
+<div class="tag">${ROLE[s.role] || ""}${s.status === "done" ? " · done" : ""}</div>${powerGraph(w.steps, ftp, { ride: s.status === "done" ? trace : null })}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc) + scoreLine(s, esc, w) : `<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>`}${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
         })
         .join("")
     : `<div class="card"><h2 style="margin:0 0 4px">Rest day</h2><p class="note" style="margin:0">${
@@ -172,7 +180,7 @@ export function homeWithPlan({ base, ftp, athlete, url }, plan, today) {
         }</a>`
       );
     }
-    strip = `<h2>This week <span class="muted">· ${PHASES[week.phase].name}${week.recovery ? " (recovery week)" : ""} · ${longDur(weekTime(week))} · load ${weekLoad(week)}</span></h2><div class="week">${cells.join("")}</div>`;
+    strip = `<h2>This week <span class="muted">· ${PHASES[week.phase].name}${week.recovery ? " (recovery week)" : ""} · ${longDur(weekTime(week))} · load ${weekLoad(week)}${doneLine(week)}</span></h2><div class="week">${cells.join("")}</div>`;
   }
 
   return trainPage(

@@ -32,10 +32,12 @@ export function summaryLine(w, ftp) {
 }
 
 // opts.compact: small sparkline for cards (no axes or labels).
-export function powerGraph(steps, ftp, { compact = false } = {}) {
+// ride: optional { step, ftp, w: [watts every `step` s] }, drawn as a line over the plan (in % of the ride's FTP).
+export function powerGraph(steps, ftp, { compact = false, ride = null } = {}) {
   const segs = flatten(steps);
-  const total = segs.reduce((a, s) => a + s.d, 0) || 1;
-  const maxP = Math.max(100, ...segs.map((s) => (s.p != null ? s.p : Math.max(s.from, s.to))));
+  const rp = ride?.w?.length && ride.ftp ? ride.w.map((v) => (v / ride.ftp) * 100) : null;
+  const total = Math.max(segs.reduce((a, s) => a + s.d, 0), rp ? rp.length * ride.step : 0) || 1;
+  const maxP = Math.max(100, ...segs.map((s) => (s.p != null ? s.p : Math.max(s.from, s.to))), ...(rp ? [Math.min(160, Math.max(...rp))] : []));
   const yMax = compact ? Math.max(115, maxP) : Math.ceil((maxP + 12) / 10) * 10;
   const W = compact ? 300 : 640, H = compact ? 64 : 230;
   const L = compact ? 0 : 48, Rm = compact ? 0 : 10, T = compact ? 2 : 28, B = compact ? 0 : 40;
@@ -61,6 +63,10 @@ export function powerGraph(steps, ftp, { compact = false } = {}) {
     t += s.d;
   }
 
+  if (rp) {
+    const pts = rp.map((p, i) => `${f(x((i + 0.5) * ride.step))},${f(y(Math.min(p, yMax)))}`).join(" ");
+    shapes.push(`<polyline class="gride" points="${pts}"/>`);
+  }
   if (compact) {
     return `<svg class="graph compact" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Power profile">${shapes.join("")}</svg>`;
   }

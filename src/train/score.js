@@ -148,12 +148,36 @@ export const scoreText = (v) => (v == null ? "" : v.toFixed(1));
 // A small score badge for lists, and a line explaining it for the Today and day pages.
 export const scoreBadge = (s) =>
   s?.actual?.score != null ? ` <b class="score ${scoreClass(s.actual.score)}" title="Workout score: how closely the ride followed the plan">${scoreText(s.actual.score)}</b>` : "";
-export function scoreLine(s, esc) {
+// The parts show what was compared: "time 53 of 45 min (fine up to +30%)", "load 32 of 31".
+export function scoreLine(s, esc, w = null) {
   const a = s?.actual;
   if (!a || a.score == null) return "";
   const sc = a.scored || {};
   const verdict = a.score >= 9 ? "Spot on." : a.score >= 8 ? "Close to the plan." : a.score >= 6 ? "Partly to plan." : "Quite far from the plan.";
   const pct = (x) => (x == null ? "" : Math.round(x * 100) + "%");
-  const parts = [sc.power ? `steps ${pct(sc.exec)}` : "no power data, so from time and load", `time ${pct(sc.dur)}`, `load ${pct(sc.load)}`];
+  const mins = (sec) => Math.round((sec || 0) / 60);
+  const parts = [
+    sc.power ? `steps ${pct(sc.exec)}` : "no power data, so from time and load",
+    w ? `time ${mins(a.time)} of ${mins(w.duration)} min ${pct(sc.dur)}` : `time ${pct(sc.dur)}`,
+    w ? `load ${a.load} of ${w.tss} ${pct(sc.load)}` : `load ${pct(sc.load)}`,
+  ];
   return `<p class="scoreline"><b class="score big ${scoreClass(a.score)}">${scoreText(a.score)}</b><span><b>Workout score</b> ${verdict}${sc.worst ? ` Furthest off: ${esc(sc.worst)}.` : ""}<span class="note" style="display:block;margin:0">${parts.join(" · ")}</span></span></p>`;
 }
+
+// What you actually rode: "Your ride: Morning Ride · 53 min · 21.2 km · avg 124 W · NP 139 W · HR 151 (max 170) · load 32".
+export function rideSummary(s, esc) {
+  const a = s?.actual;
+  if (!a) return "";
+  const r = a.ride || {};
+  const m = Math.round((a.time || 0) / 60);
+  const bits = [
+    m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`,
+    r.dist ? `${r.dist} km` : "",
+    r.avg ? `avg ${r.avg} W` : "",
+    r.np ? `NP ${r.np} W` : "",
+    r.hr ? `HR ${r.hr}${r.maxHr ? ` (max ${r.maxHr})` : ""}` : "",
+    `load ${a.load}`,
+  ].filter(Boolean);
+  return `<p class="ridesum"><b>Your ride${r.name ? `: ${esc(r.name)}` : ""}</b> · ${bits.join(" · ")}</p>`;
+}
+export const rideLegend = (trace) => (trace?.w?.length ? `<ul class="legend"><li><i class="sw ride"></i>Your power (30 s average)</li></ul>` : "");
