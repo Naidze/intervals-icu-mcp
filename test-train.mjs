@@ -509,7 +509,7 @@ r = await post("/train/day/2020-01-01", { action: "skip" });
 assert(r.headers.get("location").includes("err="), "can't change the past");
 MOCKW = Array.from({ length: 20 }, (_, i) => ({ id: addDays0(tdy, i - 19), ctl: 40 + i, atl: 45 + (i % 5) }));
 html = await (await req("/train/progress")).text();
-assert(html.includes("Fitness, fatigue and form") && html.includes("<path") && html.includes("Weekly load: planned and done"), "progress page with fitness chart and weekly load");
+assert(html.includes("Fitness, fatigue and form") && html.includes("<path") && html.includes("Weekly load (TSS): planned and done"), "progress page with fitness chart and weekly load");
 {
   const hv = [...html.matchAll(/class="hov" data-pts="([^"]*)"/g)].map((m) => JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")));
   assert(hv.length === 2 && hv[0].length === 20 && hv[0][19].r.map((r) => r[0]).join() === "Fitness (CTL),Fatigue (ATL),Form" && hv[0][19].r[0][1] === "59" && hv[1][0].r[0][0] === "Planned" && html.includes("querySelectorAll('.hov')"), "progress charts carry their values for the hover tooltip");
@@ -1358,6 +1358,16 @@ assert(html.includes('action="/train/login"'), "session is gone after sign-out")
   const { trainPage: tp } = await import("./src/train/layout.js");
   const h = await tp("/train", "t", "<p>x</p>").text();
   assert(h.includes("user-scalable=no") && h.includes("overscroll-behavior:none") && h.includes("touch-action:manipulation") && /input,select\{[^}]*font-size:16px/.test(h), "zoom and overscroll are off on phones");
+}
+
+// TSS: target on planned workouts, actual on finished rides, with an explainer
+{
+  const { TSS_INFO: ti, rideSummary: rs, scoreLine: sl } = await import("./src/train/score.js");
+  const fakeS = { actual: { time: 3180, load: 32, ride: { name: "R" }, score: 9, scored: { power: true, exec: 0.9, dur: 1, load: 1 } } };
+  assert(rs(fakeS, (x) => x).includes("32 TSS") && sl(fakeS, (x) => x, { duration: 2700, tss: 31 }).includes("TSS 32 of 31") && ti.includes("What is TSS?") && ti.includes("IF²"), "finished rides show TSS, with how it's worked out");
+  const { planPage: pp } = await import("./src/train/planpages.js");
+  const pl = await pp({ base: "/train", ftp: 230, url: new URL("https://x/train/plan") }, generatePlan(parseGoalForm(form({ type: "ftp", level: "intermediate", day2: "60", day4: "60", day6: "90" }), "2026-11-30"), "2026-11-30"), "2026-11-30").text();
+  assert(/<span class="du">[^<]*<small> · \d+ TSS<\/small>/.test(pl), "Plan rows show each workout's TSS");
 }
 
 // MCP routes are untouched

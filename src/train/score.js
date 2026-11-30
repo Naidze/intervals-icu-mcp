@@ -143,13 +143,16 @@ export function scoreRide(w, ride) {
   return { score: Math.round(total * 100) / 10, exec: r(exec), dur: r(dur), load: r(load), power: exec != null, ...(worst ? { worst } : {}) };
 }
 
+// A short explainer under the workout on Today and the day page.
+export const TSS_INFO = `<details class="tssinfo"><summary>What is TSS?</summary><p>Training Stress Score: how much a ride takes out of you, from how long and how hard it is. TSS = hours × IF² × 100, where IF (intensity factor) is your normalised power ÷ FTP. An hour flat out at FTP is 100; an hour easy at 65% of FTP is about 42.</p><p>A planned workout's target TSS comes from its steps. A finished ride's TSS comes from Intervals.icu, from your power. Without power, Intervals.icu estimates it from heart rate, and strength sessions show a heart-rate load.</p></details>`;
+
 export const scoreClass = (v) => (v >= 8 ? "sc-hi" : v >= 6 ? "sc-mid" : "sc-lo");
 export const scoreText = (v) => (v == null ? "" : v.toFixed(1));
 
 // A small score badge for lists, and a line explaining it for the Today and day pages.
 export const scoreBadge = (s) =>
   s?.actual?.score != null ? ` <b class="score ${scoreClass(s.actual.score)}" title="Workout score: how closely the ride followed the plan">${scoreText(s.actual.score)}</b>` : "";
-// The parts show what was compared: "time 53 of 45 min (fine up to +30%)", "load 32 of 31".
+// The parts show what was compared: "time 53 of 45 min (fine up to +30%)", "TSS 32 of 31".
 export function scoreLine(s, esc, w = null) {
   const a = s?.actual;
   if (!a || a.score == null) return "";
@@ -160,12 +163,12 @@ export function scoreLine(s, esc, w = null) {
   const parts = [
     sc.power ? `steps ${pct(sc.exec)}` : "no power data, so from time and load",
     w ? `time ${mins(a.time)} of ${mins(w.duration)} min ${pct(sc.dur)}` : `time ${pct(sc.dur)}`,
-    w ? `load ${a.load} of ${w.tss} ${pct(sc.load)}` : `load ${pct(sc.load)}`,
+    w ? `TSS ${a.load} of ${w.tss} ${pct(sc.load)}` : `TSS ${pct(sc.load)}`,
   ];
   return `<p class="scoreline"><b class="score big ${scoreClass(a.score)}">${scoreText(a.score)}</b><span><b>Workout score</b> ${verdict}${sc.worst ? ` Furthest off: ${esc(sc.worst)}.` : ""}<span class="note" style="display:block;margin:0">${parts.join(" · ")}</span></span></p>`;
 }
 
-// What you actually rode: "Your ride: Morning Ride · 53 min · 21.2 km · avg 124 W · NP 139 W · HR 151 (max 170) · load 32".
+// What you actually rode: "Your ride: Morning Ride · 53 min · 21.2 km · avg 124 W · NP 139 W · HR 151 (max 170) · 32 TSS".
 export function rideSummary(s, esc) {
   const a = s?.actual;
   if (!a) return "";
@@ -177,10 +180,10 @@ export function rideSummary(s, esc) {
     r.avg ? `avg ${r.avg} W` : "",
     r.np ? `NP ${r.np} W` : "",
     r.hr ? `HR ${r.hr}${r.maxHr ? ` (max ${r.maxHr})` : ""}` : "",
-    `load ${a.load}`,
+    `${a.load} TSS`,
   ].filter(Boolean);
   const o = a.also;
-  const also = o ? `<p class="note" style="margin:4px 0 0">Also: ${o.commutes === o.n ? `${o.n} commute${o.n > 1 ? "s" : ""}` : o.commutes ? `${o.n} more rides (${o.commutes} commute${o.commutes > 1 ? "s" : ""})` : `${o.n} more ride${o.n > 1 ? "s" : ""}`} · ${Math.round((o.time || 0) / 60)} min · load ${o.load}. They count for your weekly load and fatigue, not this workout's score.</p>` : "";
+  const also = o ? `<p class="note" style="margin:4px 0 0">Also: ${o.commutes === o.n ? `${o.n} commute${o.n > 1 ? "s" : ""}` : o.commutes ? `${o.n} more rides (${o.commutes} commute${o.commutes > 1 ? "s" : ""})` : `${o.n} more ride${o.n > 1 ? "s" : ""}`} · ${Math.round((o.time || 0) / 60)} min · ${o.load} TSS. They count for your weekly load and fatigue, not this workout's score.</p>` : "";
   return `<p class="ridesum"><b>Your ride${r.name ? `: ${esc(r.name)}` : ""}</b> · ${bits.join(" · ")}</p>${also}`;
 }
 export const rideLegend = (trace) =>
@@ -193,6 +196,6 @@ export function liftCard(plan, date, trace, esc) {
   const l = plan.lifts?.[date];
   if (!l) return "";
   const m = Math.round((l.time || 0) / 60);
-  const bits = [m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`, l.hr ? `HR ${l.hr}${l.maxHr ? ` (max ${l.maxHr})` : ""}` : "", l.load ? `load ${l.load}` : ""].filter(Boolean);
+  const bits = [m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`, l.hr ? `HR ${l.hr}${l.maxHr ? ` (max ${l.maxHr})` : ""}` : "", l.load ? `load ${l.load} (from heart rate)` : ""].filter(Boolean);
   return `<div class="card lift"><div class="ghead"><h2>Strength <i class="mk ok" title="Done">✓</i></h2><span>Your coach's session</span></div><p class="ridesum"><b>${l.name ? esc(l.name) : "Strength training"}</b> · ${bits.join(" · ")}</p>${hrGraph(trace)}</div>`;
 }
