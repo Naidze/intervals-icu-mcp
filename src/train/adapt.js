@@ -138,11 +138,20 @@ export function markCompletion(plan, activities, today) {
   return changes;
 }
 
-// Strength sessions (WeightTraining activities) aren't planned here either, but a finished one is kept for display
+// Strength sessions (see isLift) aren't planned here either, but a finished one is kept for display
 // (plan.lifts: { date: { id, name, time, load, hr, maxHr } }), the last 7 days refreshed from the activities.
+// What counts as a strength session: a WeightTraining activity, anything named like one ("Strength", "Gym",
+// "Weights"...), or a generic "Workout" on a strength day (Garmin's strength app often uploads as Workout).
+const LIFT_NAME = /strength|gym|weight|lift|jėg|sporto sal/i;
+export function isLift(plan, a) {
+  if (!a || /Ride|Run|Swim|Walk|Hike/.test(a.type || "")) return false;
+  if (a.type === "WeightTraining" || LIFT_NAME.test(a.name || "")) return true;
+  return a.type === "Workout" && isStrengthDay(plan, String(a.start_date_local || "").slice(0, 10));
+}
+
 export function applyLifts(plan, activities, today) {
   const byDay = {};
-  for (const a of (activities || []).filter((x) => x?.type === "WeightTraining")) {
+  for (const a of (activities || []).filter((x) => isLift(plan, x))) {
     const d = String(a.start_date_local || "").slice(0, 10);
     if (!d || d > today) continue;
     const prev = byDay[d];

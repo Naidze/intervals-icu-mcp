@@ -5,7 +5,7 @@ import { garminGet } from "../garmin/api.js";
 import { intervals } from "../intervals/api.js";
 import { garminFor } from "../users.js";
 import { addDays } from "../util.js";
-import { adaptToday, applyLifts, applyRpe, applyRuns, isRun, logChanges, markCompletion, readiness } from "./adapt.js";
+import { adaptToday, applyLifts, applyRpe, applyRuns, isLift, isRun, logChanges, markCompletion, readiness } from "./adapt.js";
 import { dailyNote, hasCoachAI, withTimeout } from "./gemini.js";
 import { aiAdapt } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
@@ -40,7 +40,7 @@ export const RUN_BUDGET_MS = 25000;
 const NOTE_V = 2;
 
 // Recovery data and recent rides for today, and the readiness from them. `timed` wraps each call in a timeout.
-async function readToday(env, owner, today, timed = (p) => p) {
+async function readToday(env, owner, today, timed = (p) => p, plan = null) {
   const [wellness, acts, garmin, checkin] = await Promise.all([
     timed(intervals(owner.apiKey, `/athlete/0/wellness?oldest=${addDays(today, -28)}&newest=${today}`).catch(() => []), []),
     timed(intervals(owner.apiKey, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`).catch(() => null), null),
@@ -50,8 +50,8 @@ async function readToday(env, owner, today, timed = (p) => p) {
   const days = (Array.isArray(wellness) ? wellness : []).filter((d) => d && d.id <= today).sort((a, b) => String(a.id).localeCompare(String(b.id)));
   // Today's record may not exist yet early in the morning: then readiness rests on the check-in and form only.
   if (!days.length || days[days.length - 1].id !== today) days.push({ id: today, ...(days.length ? { ctl: days[days.length - 1].ctl, atl: days[days.length - 1].atl } : {}) });
-  // Strength sessions show up as WeightTraining activities (logged by the watch or the strength coach's app).
-  const lifted = (d) => (Array.isArray(acts) ? acts : []).some((a) => a.type === "WeightTraining" && String(a.start_date_local || "").startsWith(d));
+  // Strength sessions: WeightTraining activities, or Workouts named or dated like one (see isLift).
+  const lifted = (d) => (Array.isArray(acts) ? acts : []).some((a) => (plan ? isLift(plan, a) : a.type === "WeightTraining") && String(a.start_date_local || "").startsWith(d));
   const strength = lifted(addDays(today, -1)) ? "yesterday" : lifted(today) ? "today" : null;
   const ranYesterday = (Array.isArray(acts) ? acts : []).filter((a) => isRun(a) && String(a.start_date_local || "").startsWith(addDays(today, -1)));
   const run = ranYesterday.length ? { time: ranYesterday.reduce((t, a) => t + (a.moving_time || 0), 0), load: Math.round(ranYesterday.reduce((t, a) => t + (a.icu_training_load || 0), 0)) } : null;
@@ -66,7 +66,7 @@ const timer = (ms) => (p, fallback) => withTimeout(p, ms, "data").catch(() => fa
 export async function refreshReadiness(env, owner, today) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return plan;
-  const { record } = await readToday(env, owner, today, timer(8000));
+  const { record } = await readToday(env, owner, today, timer(8000), plan);
   plan.readiness = { ...record, by: plan.readiness?.date === today ? plan.readiness.by : undefined, pending: true };
   await savePlan(env, plan);
   return plan;
@@ -176,7 +176,7 @@ export async function runDaily(env, owner, today, { force = false, fresh = false
   if (plan.adaptedOn === today && !force && (plan.note?.v === NOTE_V || !hasCoachAI(env))) return checkRides(env, owner, today, plan, athlete?.ftp);
   const end = budgetMs ? Date.now() + budgetMs : 0;
   const left = () => (end ? end - Date.now() : Infinity);
-  const { ready, record, acts, checkin } = await readToday(env, owner, today, end ? timer(Math.min(8000, left())) : undefined);
+  const { ready, record, acts, checkin } = await readToday(env, owner, today, end ? timer(Math.min(8000, left())) : undefined, plan);
   plan.readiness = record;
   const facts = Array.isArray(acts) ? [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)] : [];
   if (Array.isArray(acts)) applyLifts(plan, acts, today);

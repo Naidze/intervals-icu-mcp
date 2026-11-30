@@ -2,7 +2,7 @@
 import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
-import { adaptToday, applyRpe, applyRuns, markCompletion, readiness } from "./src/train/adapt.js";
+import { adaptToday, applyRpe, applyRuns, isLift, markCompletion, readiness } from "./src/train/adapt.js";
 import { dailyNote, pickFlash, planContext, todayLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
@@ -1086,6 +1086,10 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   assert(/Strength( <i class="mk ok"[^>]*>✓<\/i>| ✓)/.test(th) || /Strength ✓/.test(th), "the week shows the strength session as done");
   MOCKA = []; MOCKS = null;
   const pl3 = JSON.parse(store.get("train:plan")); delete pl3.lifts; store.set("train:plan", JSON.stringify(pl3));
+  // Garmin's strength app uploads as a generic "Workout": named like strength, or on a strength day, it counts
+  const sp = { strength: [1], strengthDates: {}, weeks: [] };
+  const mon = "2026-11-30", tue = "2026-12-01";
+  assert(isLift(sp, { type: "Workout", name: "Strength", start_date_local: tue + "T08:00:00" }) && isLift(sp, { type: "Workout", name: "Morning workout", start_date_local: mon + "T08:00:00" }) && !isLift(sp, { type: "Workout", name: "Yoga", start_date_local: tue + "T08:00:00" }) && !isLift(sp, { type: "Ride", name: "Gym ride", start_date_local: mon + "T08:00:00" }) && isLift(sp, { type: "WeightTraining", start_date_local: tue + "T08:00:00" }), "strength sessions are recognised from Workout uploads too");
 }
 {
   // a ride finished after the morning run shows as done on the next visit (no webhook)
