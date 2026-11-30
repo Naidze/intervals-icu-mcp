@@ -54,7 +54,7 @@ function doneLine(week) {
 // The Plan list's status column: one mark per row, so rows stay on one line.
 const OK_MARK = `<i class="mk ok" title="Done">✓</i>`;
 const planMark = (s) =>
-  `<span class="st">${s.status === "done" ? OK_MARK : s.status === "missed" ? `<i class="mk miss" title="Missed">✕</i>` : s.adapted && s.status !== "skipped" ? `<i class="mk ad" title="Adjusted">↻</i>` : ""}</span>`;
+  `<span class="st">${s.status === "done" ? scoreBadge(s).trim() || OK_MARK : s.status === "missed" ? `<i class="mk miss" title="Missed">✕</i>` : s.adapted && s.status !== "skipped" ? `<i class="mk ad" title="Adjusted">↻</i>` : ""}</span>`;
 
 const statusMark = (s) =>
   s.status === "done" ? ` <i class="mk ok" title="Done">✓</i>${scoreBadge(s)}` : s.status === "missed" ? ` <i class="mk miss" title="Missed">✕</i>` : s.adapted ? ` <i class="mk ad" title="Adjusted">↻</i>` : "";
@@ -237,7 +237,7 @@ export function planPage({ base, ftp, url, env }, plan, today) {
         const wk = workoutById(s.workoutId);
         if (s.status === "skipped")
           return { date: s.date, k: 1, html: `<li class="restday st-skipped${s.date < today ? " past" : ""}${s.date === today ? " today" : ""}">${planMark(s)}<span class="d">${dayLabel(s.date)}</span><a class="rn" href="${base}/day/${s.date}">Rest day</a><span class="r">Skipped ${esc(wk.name)}</span><span></span></li>` };
-        return { date: s.date, k: 1, html: `<li class="${s.date < today ? "past" : ""}${s.date === today ? " today" : ""} st-${s.status}">${planMark(s)}<span class="d">${dayLabel(s.date)}</span><a href="${base}/day/${s.date}">${esc(wk.name)}</a><span class="r">${ROLE[s.role] || ""}</span><span class="du">${longDur(wk.duration)}${scoreBadge(s)}</span></li>` };
+        return { date: s.date, k: 1, html: `<li class="${s.date < today ? "past" : ""}${s.date === today ? " today" : ""} st-${s.status}">${planMark(s)}<span class="d">${dayLabel(s.date)}</span><a href="${base}/day/${s.date}">${esc(wk.name)}</a><span class="r">${ROLE[s.role] || ""}</span><span class="du">${longDur(wk.duration)}</span></li>` };
       });
       const gym = [0, 1, 2, 3, 4, 5, 6]
         .map((i) => addDays(w.start, i))
