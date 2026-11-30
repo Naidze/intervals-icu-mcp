@@ -177,7 +177,8 @@ export async function progressPage({ base, owner, athlete }, plan, today) {
   const done = sess.filter((s) => s.status === "done").length;
   const missed = sess.filter((s) => s.status === "missed").length;
   const skipped = sess.filter((s) => s.status === "skipped").length;
-  const rate = done + missed + skipped ? Math.round((done / (done + missed + skipped)) * 100) : null;
+  // Skipped rides are rest days (yours, or the coach's for low readiness), so they aren't due.
+  const rate = done + missed ? Math.round((done / (done + missed)) * 100) : null;
   const scored = allSessions(plan).filter((s) => s.status === "done" && s.actual?.score != null);
   const avgScore = scored.length ? scored.reduce((t, s) => t + s.actual.score, 0) / scored.length : null;
   const from = plan.start < addDays(today, -180) ? addDays(today, -180) : addDays(plan.start, -14);
@@ -210,7 +211,7 @@ export async function progressPage({ base, owner, athlete }, plan, today) {
     base,
     "Progress",
     `<h1>Progress</h1><p class="sub">Since ${dayLabel(plan.start)}.</p>
-<div class="card"><div class="stats">${stat(rate == null ? "–" : rate + "%", "Rides done")}${stat(`${done}/${done + missed + skipped}`, "Done / due")}${stat(hours.toFixed(1) + " h", "Ridden")}${avgScore != null ? stat(avgScore.toFixed(1), "Workout score") : ""}${runHours ? stat(runHours.toFixed(1) + " h", "Run") : ""}${
+<div class="card"><div class="stats">${stat(rate == null ? "–" : rate + "%", "Rides done")}${stat(`${done}/${done + missed}`, "Done / due")}${skipped ? stat(String(skipped), skipped === 1 ? "Rest day taken" : "Rest days taken") : ""}${stat(hours.toFixed(1) + " h", "Ridden")}${avgScore != null ? stat(avgScore.toFixed(1), "Workout score") : ""}${runHours ? stat(runHours.toFixed(1) + " h", "Run") : ""}${
       startFit && nowFit ? stat(`${Math.round(startFit.ctl)} → ${Math.round(nowFit.ctl)}`, "Fitness (CTL)") : ""
     }${ftpNow ? stat(plan.ftpStart && plan.ftpStart !== ftpNow ? `${plan.ftpStart} → ${ftpNow} W` : `${ftpNow} W`, "FTP") : ""}</div></div>
 <h2>Fitness, fatigue and form</h2><div class="card">${lineChart(series, {

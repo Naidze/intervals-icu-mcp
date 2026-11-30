@@ -507,6 +507,18 @@ assert(html.includes("Fitness, fatigue and form") && html.includes("<path") && h
   const hv = [...html.matchAll(/class="hov" data-pts="([^"]*)"/g)].map((m) => JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")));
   assert(hv.length === 2 && hv[0].length === 20 && hv[0][19].r.map((r) => r[0]).join() === "Fitness (CTL),Fatigue (ATL),Form" && hv[0][19].r[0][1] === "59" && hv[1][0].r[0][0] === "Planned" && html.includes("querySelectorAll('.hov')"), "progress charts carry their values for the hover tooltip");
 }
+{
+  // A rest day (skipped ride) isn't a ride you owed: 1 done + 1 skipped is 100%, 1/1, with the rest day shown apart.
+  const sp = JSON.parse(store.get("train:plan"));
+  const [a, b] = allSessions(sp);
+  Object.assign(a, { date: addDays0(tdy, -3), status: "done" });
+  Object.assign(b, { date: addDays0(tdy, -2), status: "skipped" });
+  for (const s of allSessions(sp)) if (s !== a && s !== b && s.date < tdy) s.status = "done";
+  store.set("train:plan", JSON.stringify(sp));
+  const ph = await (await req("/train/progress")).text();
+  const done = allSessions(sp).filter((s) => s.date < tdy && s.status === "done").length;
+  assert(ph.includes(`<b>100%</b>`) && ph.includes(`<b>${done}/${done}</b>`) && ph.includes("Rest day taken"), "skipped rides are rest days, not missed rides");
+}
 MOCKW = [];
 await post("/train/plan/end", {});
 
