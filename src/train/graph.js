@@ -154,3 +154,27 @@ export function stepRows(steps, ftp) {
     )
     .join("")}</ul>`;
 }
+
+// Heart rate on its own: for a strength session, with no planned workout behind it. trace: { step, h: [bpm] }.
+export function hrGraph(trace) {
+  const hrs = trace?.h || [];
+  const vals = hrs.filter((v) => v > 0);
+  if (vals.length < 2) return "";
+  const W = 640, H = 200, L = 48, Rm = 10, T = 32, B = 40, pw = W - L - Rm, ph = H - T - B;
+  const total = hrs.length * trace.step;
+  const lo = Math.max(30, Math.floor((Math.min(...vals) - 10) / 10) * 10), hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
+  const f = (v) => Math.round(v * 10) / 10;
+  const x = (t) => L + (t / total) * pw, y = (v) => T + ph - ((v - lo) / (hi - lo)) * ph;
+  const runs = [[]];
+  hrs.forEach((v, i) => (v > 0 ? runs[runs.length - 1].push(`${f(x((i + 0.5) * trace.step))},${f(y(v))}`) : runs[runs.length - 1].length && runs.push([])));
+  const axes = [];
+  const mid = Math.round((lo + hi) / 20) * 10;
+  for (const v of [lo, mid, hi]) axes.push(`<text class="gy" x="${L - 6}" y="${f(y(v) + 4)}">${v}</text>`);
+  axes.push(`<line class="gbase" x1="${L}" x2="${W - Rm}" y1="${f(y(lo))}" y2="${f(y(lo))}"/>`);
+  const mins = total / 60;
+  const tick = [5, 10, 15, 20, 30, 60].find((m) => mins / m <= 8) || 60;
+  for (let m = 0; m <= mins + 0.01; m += tick) axes.push(`<text class="gx" x="${f(x(m * 60))}" y="${H - B + 22}">${m}</text>`);
+  axes.push(`<text class="gx" x="${W - Rm}" y="${H - 2}" text-anchor="end">min</text>`);
+  axes.push(`<text class="gy" x="${L - 6}" y="14">bpm</text>`);
+  return `<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Heart rate graph">${axes.join("")}${runs.filter((r) => r.length > 1).map((r) => `<polyline class="ghr" points="${r.join(" ")}"/>`).join("")}</svg>`;
+}

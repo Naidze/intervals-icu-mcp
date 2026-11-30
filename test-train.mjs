@@ -1071,6 +1071,23 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   delete env.GEMINI_API_KEY;
 }
 {
+  // a finished strength session shows with its numbers and heart rate (no score)
+  const pl = JSON.parse(store.get("train:plan"));
+  delete pl.ridesCheckedAt; pl.adaptedOn = tday; pl.note = { date: tday, text: "x", v: 2 };
+  store.set("train:plan", JSON.stringify(pl));
+  MOCKA = [{ id: "i50", name: "Gym: legs", type: "WeightTraining", start_date_local: tday + "T07:00:00", moving_time: 3300, icu_training_load: 25, average_heartrate: 102, max_heartrate: 141 }];
+  MOCKS = [{ type: "heartrate", data: Array.from({ length: 3300 }, (_, i) => 90 + (i % 300 < 40 ? 40 : 5)) }];
+  const th = await (await req("/train/")).text();
+  const pl2 = JSON.parse(store.get("train:plan"));
+  assert(pl2.lifts[tday]?.name === "Gym: legs" && pl2.lifts[tday].traced && JSON.parse(store.get("train:lift:" + tday)).h.length === 110, "a finished strength session is kept with its heart rate");
+  assert(th.includes('class="card lift"') && th.includes("Gym: legs") && th.includes("55 min") && th.includes("HR 102 (max 141)") && th.includes('aria-label="Heart rate graph"') && !/lift[^]*class="score/.test(th.split('class="card lift"')[1].split("</div></div>")[0]), "Today shows the strength session and its heart rate, without a score");
+  const dh = await (await req("/train/day/" + tday)).text();
+  assert(dh.includes('class="card lift"') && dh.includes("Gym: legs"), "the day page shows it too");
+  assert(/Strength( <i class="mk ok"[^>]*>✓<\/i>| ✓)/.test(th) || /Strength ✓/.test(th), "the week shows the strength session as done");
+  MOCKA = []; MOCKS = null;
+  const pl3 = JSON.parse(store.get("train:plan")); delete pl3.lifts; store.set("train:plan", JSON.stringify(pl3));
+}
+{
   // a ride finished after the morning run shows as done on the next visit (no webhook)
   const pr = JSON.parse(store.get("train:plan"));
   const ts = allSessions(pr).find((s) => s.date === tday);
