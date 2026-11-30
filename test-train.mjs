@@ -313,6 +313,13 @@ mr = setWorkout(mp, "2026-12-10", "end-60", "2026-12-01");
 assert(!mr.error && mp.weeks[1].sessions.some((x) => x.date === "2026-12-10" && x.workoutId === "end-60"), "add a ride on a rest day");
 assert(!skipSession(mp, "2026-12-10", "2026-12-01").error && mp.weeks[1].sessions.find((x) => x.date === "2026-12-10").status === "skipped", "skip");
 assert(!unskipSession(mp, "2026-12-10", "2026-12-01").error, "bring a skipped ride back");
+{
+  const ms = mp.weeks[1].sessions.find((x) => x.date === "2026-12-10");
+  ms.adapted = "rest-day";
+  skipSession(mp, "2026-12-10", "2026-12-01");
+  assert(ms.status === "skipped" && ms.adapted !== "rest-day", "your own skip isn't marked as the coach's rest day");
+  unskipSession(mp, "2026-12-10", "2026-12-01");
+}
 const alts = alternatives({ workoutId: "ss-2x20" });
 assert(alts.similar.length >= 3 && alts.similar.every((x) => x.cat === "sweetspot") && alts.shorter.every((x) => x.duration < workoutById("ss-2x20").duration) && alts.easier.every((x) => x.level < workoutById("ss-2x20").level) && alts.easy.every((x) => ["endurance", "recovery"].includes(x.cat)), "alternatives: similar, shorter, easier, easy");
 
@@ -508,16 +515,18 @@ assert(html.includes("Fitness, fatigue and form") && html.includes("<path") && h
   assert(hv.length === 2 && hv[0].length === 20 && hv[0][19].r.map((r) => r[0]).join() === "Fitness (CTL),Fatigue (ATL),Form" && hv[0][19].r[0][1] === "59" && hv[1][0].r[0][0] === "Planned" && html.includes("querySelectorAll('.hov')"), "progress charts carry their values for the hover tooltip");
 }
 {
-  // A rest day (skipped ride) isn't a ride you owed: 1 done + 1 skipped is 100%, 1/1, with the rest day shown apart.
+  // A rest day the coach gave you isn't a ride you owed; a ride you skipped yourself is missed.
   const sp = JSON.parse(store.get("train:plan"));
-  const [a, b] = allSessions(sp);
-  Object.assign(a, { date: addDays0(tdy, -3), status: "done" });
-  Object.assign(b, { date: addDays0(tdy, -2), status: "skipped" });
-  for (const s of allSessions(sp)) if (s !== a && s !== b && s.date < tdy) s.status = "done";
+  const [a, b, c] = allSessions(sp);
+  Object.assign(a, { date: addDays0(tdy, -4), status: "done" });
+  Object.assign(b, { date: addDays0(tdy, -3), status: "skipped", adapted: "rest-day" });
+  Object.assign(c, { date: addDays0(tdy, -2), status: "skipped" });
+  delete c.adapted;
+  for (const s of allSessions(sp)) if (![a, b, c].includes(s) && s.date < tdy) s.status = "done";
   store.set("train:plan", JSON.stringify(sp));
   const ph = await (await req("/train/progress")).text();
   const done = allSessions(sp).filter((s) => s.date < tdy && s.status === "done").length;
-  assert(ph.includes(`<b>100%</b>`) && ph.includes(`<b>${done}/${done}</b>`) && ph.includes("Rest day taken"), "skipped rides are rest days, not missed rides");
+  assert(ph.includes(`<b>${done}/${done + 1}</b>`) && ph.includes(`<b>${Math.round((done / (done + 1)) * 100)}%</b>`) && ph.includes("Coach rest day"), "your own skip counts as missed, the coach's rest day doesn't");
 }
 MOCKW = [];
 await post("/train/plan/end", {});
@@ -891,6 +900,16 @@ assert(JSON.parse(store.get("train:plan")).aiDaily === true && G.calls.at(-1).bo
   const res = await aiAdapt(env, ap2, mineS.date, { band: "rest" }, null, null);
   G.dailyFn = was;
   assert(res && res.rejected === 2 && mineS.workoutId === keepId && mineS.status === "planned", "AI daily: a ride you set yourself isn't swapped, skipped or rested away");
+}
+{
+  // a ride the AI coach takes off is the coach's rest day (Progress doesn't count it as missed)
+  const ap3 = JSON.parse(store.get("train:plan"));
+  const s3 = allSessions(ap3).find((x) => x.date >= tdA && x.status === "planned" && x.adapted !== "manual");
+  const was = G.dailyFn;
+  G.dailyFn = () => JSON.stringify({ note: "x", changes: [{ action: "skip", date: s3.date, why: "tired" }] });
+  await aiAdapt(env, ap3, s3.date, { band: "ready" }, null, null);
+  G.dailyFn = was;
+  assert(s3.status === "skipped" && s3.adapted === "rest-day", "AI daily: a skip is marked as the coach's rest day");
 }
 // an unreadable answer: the rules plan, and it says so
 G.planFn = () => "Sorry, I can't.";

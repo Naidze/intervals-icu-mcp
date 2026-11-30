@@ -90,7 +90,11 @@ function apply(plan, c, today) {
     return r;
   }
   if (c.action === "move" && inWin(c.from) && inWin(c.to)) return moveSession(plan, c.from, c.to, today);
-  if (c.action === "skip" && inWin(c.date)) return skipSession(plan, c.date, today);
+  if (c.action === "skip" && inWin(c.date)) {
+    const r = skipSession(plan, c.date, today);
+    if (!r.error) sessionAt(plan, c.date).adapted = "rest-day"; // the coach's rest day, not one you chose
+    return r;
+  }
   if (c.action === "restore" && inWin(c.date)) {
     const s = sessionAt(plan, c.date);
     if (!s || s.status !== "planned" || !s.original || s.original === s.workoutId) return { error: "nothing to restore" };

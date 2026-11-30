@@ -79,6 +79,7 @@ export function skipSession(plan, date, today) {
   const s = sessionAt(plan, date);
   if (!s || s.status !== "planned" || date < today) return { error: "That ride can't be skipped." };
   s.status = "skipped";
+  if (s.adapted === "rest-day") delete s.adapted; // your own skip: Progress counts it as missed
   vacate(plan, s);
   return { text: `Skipped ${workoutById(s.workoutId).name} on ${date}.` };
 }
