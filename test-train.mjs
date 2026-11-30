@@ -1,4 +1,4 @@
-// Tests for /train (owner-only training coach): mock KV + Intervals.icu, drive the worker end to end.
+// Tests for /watts-next (owner-only training coach): mock KV + Intervals.icu, drive the worker end to end.
 import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
@@ -324,97 +324,97 @@ const alts = alternatives({ workoutId: "ss-2x20" });
 assert(alts.similar.length >= 3 && alts.similar.every((x) => x.cat === "sweetspot") && alts.shorter.every((x) => x.duration < workoutById("ss-2x20").duration) && alts.easier.every((x) => x.level < workoutById("ss-2x20").level) && alts.easy.every((x) => ["endurance", "recovery"].includes(x.cat)), "alternatives: similar, shorter, easier, easy");
 
 // --- privacy policy: public ---
-for (const pth of ["/train/privacy", "/intervals-mcp/privacy"]) {
+for (const pth of ["/watts-next/privacy", "/intervals-mcp/privacy"]) {
   const pr = await req(pth);
   const ph = await pr.text();
   assert(pr.status === 200 && ph.includes("Privacy policy") && ph.includes("Cloudflare Workers KV") && ph.includes("Google Gemini") && ph.includes('href="/intervals-mcp/garmin"'), `privacy policy is public at ${pth}`);
 }
 // --- access: owner only ---
-let r = await req("/train");
+let r = await req("/watts-next");
 let html = await r.text();
-assert(r.status === 200 && html.includes('action="/train/login"') && !html.includes("Workouts</a>"), "signed out: sign-in page only");
-r = await req("/train/workouts");
-assert((await r.text()).includes('action="/train/login"'), "workouts need sign-in");
-r = await post("/train/settings", { owner: "i1" });
+assert(r.status === 200 && html.includes('action="/watts-next/login"') && !html.includes("Workouts</a>"), "signed out: sign-in page only");
+r = await req("/watts-next/workouts");
+assert((await r.text()).includes('action="/watts-next/login"'), "workouts need sign-in");
+r = await post("/watts-next/settings", { owner: "i1" });
 assert(r.status === 401 && store.get("train:owner") == null, "posts need sign-in");
 // --- home-screen app files: public, no private data ---
-assert(html.includes('rel="manifest" href="/train/manifest.webmanifest"') && html.includes('rel="apple-touch-icon"') && html.includes('apple-mobile-web-app-capable') && html.includes('register("/train/sw.js"'), "pages link the manifest, icons and service worker");
-r = await req("/train/manifest.webmanifest");
+assert(html.includes('rel="manifest" href="/watts-next/manifest.webmanifest"') && html.includes('rel="apple-touch-icon"') && html.includes('apple-mobile-web-app-capable') && html.includes('register("/watts-next/sw.js"'), "pages link the manifest, icons and service worker");
+r = await req("/watts-next/manifest.webmanifest");
 const mf = await r.json();
-assert(r.status === 200 && /manifest\+json/.test(r.headers.get("content-type")) && mf.start_url === "/train/" && mf.scope === "/train/" && mf.display === "standalone" && mf.icons.some((i) => i.sizes === "512x512" && i.purpose === "maskable"), "manifest: standalone app scoped to /train");
+assert(r.status === 200 && /manifest\+json/.test(r.headers.get("content-type")) && mf.start_url === "/watts-next/" && mf.scope === "/watts-next/" && mf.display === "standalone" && mf.icons.some((i) => i.sizes === "512x512" && i.purpose === "maskable"), "manifest: standalone app scoped to /watts-next");
 for (const [p, n] of [["icon-192.png", 192], ["icon-512.png", 512], ["apple-touch-icon.png", 180]]) {
-  r = await req("/train/" + p);
+  r = await req("/watts-next/" + p);
   const b = new Uint8Array(await r.arrayBuffer());
   const dv = new DataView(b.buffer);
   assert(r.status === 200 && r.headers.get("content-type") === "image/png" && b[1] === 0x50 && dv.getUint32(16) === n && dv.getUint32(20) === n, `${p} is a ${n}px PNG`);
 }
-r = await req("/train/sw.js");
+r = await req("/watts-next/sw.js");
 const sw = await r.text();
-assert(r.status === 200 && /javascript/.test(r.headers.get("content-type")) && sw.includes('"/train/offline"') && sw.includes('mode!=="navigate"'), "service worker only handles page loads, with an offline fallback");
-r = await req("/train/offline");
+assert(r.status === 200 && /javascript/.test(r.headers.get("content-type")) && sw.includes('"/watts-next/offline"') && sw.includes('mode!=="navigate"'), "service worker only handles page loads, with an offline fallback");
+r = await req("/watts-next/offline");
 assert(r.status === 200 && (await r.text()).includes("You're offline"), "offline page");
-r = await req("/intervals-mcp/train/manifest.webmanifest");
-assert((await r.json()).start_url === "/intervals-mcp/train/", "manifest follows the base path");
-r = await post("/train/login", { token: "wrong" });
+r = await req("/intervals-mcp/watts-next/manifest.webmanifest");
+assert((await r.json()).start_url === "/intervals-mcp/watts-next/", "manifest follows the base path");
+r = await post("/watts-next/login", { token: "wrong" });
 assert(r.status === 401 && !r.headers.get("set-cookie"), "wrong token is refused");
-r = await post("/train/login", { token: "admintok" }, { origin: "https://evil.example" });
+r = await post("/watts-next/login", { token: "admintok" }, { origin: "https://evil.example" });
 assert(r.status === 403, "cross-site sign-in post is refused");
-r = await post("/train/login", { token: "admintok" });
+r = await post("/watts-next/login", { token: "admintok" });
 const sc = r.headers.get("set-cookie") || "";
-assert(r.status === 303 && /train_sid=[a-f0-9]{48}; Path=\/train;.*HttpOnly; Secure; SameSite=Lax/.test(sc), "sign-in sets an HttpOnly session cookie scoped to /train");
+assert(r.status === 303 && /train_sid=[a-f0-9]{48}; Path=\/watts-next;.*HttpOnly; Secure; SameSite=Lax/.test(sc), "sign-in sets an HttpOnly session cookie scoped to /watts-next");
 assert([...store.keys()].some((k) => k.startsWith("train:sid:") && !k.includes(sc.slice(10, 58))), "KV keeps only the session hash");
 cookie = sc.split(";")[0];
 
 // --- home + legacy owner by default ---
-html = await (await req("/train")).text();
-assert(html.includes("Hi, Naidze") && html.includes("FTP 230 W") && html.includes('href="/train/plan/new"'), "home without a plan: name, FTP and a link to set a goal");
+html = await (await req("/watts-next")).text();
+assert(html.includes("Hi, Naidze") && html.includes("FTP 230 W") && html.includes('href="/watts-next/plan/new"'), "home without a plan: name, FTP and a link to set a goal");
 assert(calls.some((c) => c.key === "ownerkey" && c.url.endsWith("/sport-settings")), "without a pick, the original setup's key is used");
 
 // --- library ---
-html = await (await req("/train/workouts")).text();
+html = await (await req("/watts-next/workouts")).text();
 assert((html.match(/class="wk"/g) || []).length === WORKOUTS.length, "library lists every workout");
-html = await (await req("/train/workouts?c=vo2max")).text();
+html = await (await req("/watts-next/workouts?c=vo2max")).text();
 assert((html.match(/class="wk"/g) || []).length === WORKOUTS.filter((w) => w.cat === "vo2max").length && html.includes('class="on">VO2max'), "category filter");
-html = await (await req("/train/workouts?c=threshold&d=short")).text();
+html = await (await req("/watts-next/workouts?c=threshold&d=short")).text();
 assert((html.match(/class="wk"/g) || []).length === WORKOUTS.filter((w) => w.cat === "threshold" && w.duration < 50 * 60).length && html.includes('class="on">Under 50 min'), "length filter combines with type");
-html = await (await req("/train/workouts/ss-2x20")).text();
+html = await (await req("/watts-next/workouts/ss-2x20")).text();
 assert(html.includes("<svg") && html.includes("207 W") && html.includes('name="date"') && html.includes('value="20'), "workout page: graph in watts and a date to send");
-r = await req("/train/workouts/nope");
+r = await req("/watts-next/workouts/nope");
 assert(r.status === 404, "unknown workout 404");
 
 // --- send to Intervals.icu ---
-r = await post("/train/workouts/ss-2x20/send", { date: "2026-11-30" });
-assert(r.status === 303 && r.headers.get("location") === "/train/workouts/ss-2x20?sent=2026-11-30", "send redirects back with a confirmation");
+r = await post("/watts-next/workouts/ss-2x20/send", { date: "2026-11-30" });
+assert(r.status === 303 && r.headers.get("location") === "/watts-next/workouts/ss-2x20?sent=2026-11-30", "send redirects back with a confirmation");
 const sent = calls.findLast((c) => c.url.includes("/events/bulk?upsert=true"));
 const ev = JSON.parse(sent.init.body)[0];
 assert(ev.external_id === "train-2026-11-30-ss-2x20" && ev.start_date_local === "2026-11-30T00:00:00" && ev.description.includes("Main set 2x"), "upserts a planned workout with a stable external id");
-r = await post("/train/workouts/ss-2x20/send", { date: "tomorrow" });
+r = await post("/watts-next/workouts/ss-2x20/send", { date: "tomorrow" });
 assert(r.status === 502 && (await r.text()).includes("Pick a date"), "bad date is refused");
-html = await (await req("/train/workouts/ss-2x20?sent=2026-11-30")).text();
+html = await (await req("/watts-next/workouts/ss-2x20?sent=2026-11-30")).text();
 assert(html.includes("Added to your Intervals.icu calendar on Mon 30 Nov"), "confirmation message");
 
 // --- settings: pick the member account ---
-html = await (await req("/train/settings")).text();
+html = await (await req("/watts-next/settings")).text();
 assert(html.includes('value="owner" selected') && html.includes('value="i1"'), "settings lists the original setup and members");
-r = await post("/train/settings", { owner: "i9" });
+r = await post("/watts-next/settings", { owner: "i9" });
 assert(r.headers.get("location").endsWith("err=1") && store.get("train:owner") == null, "unknown member refused");
-r = await post("/train/settings", { owner: "i1" });
+r = await post("/watts-next/settings", { owner: "i1" });
 assert(r.headers.get("location").endsWith("saved=1") && store.get("train:owner") === "i1", "member picked");
-html = await (await req("/train/workouts/ss-2x20")).text();
+html = await (await req("/watts-next/workouts/ss-2x20")).text();
 assert(html.includes("FTP 250 W") && html.includes("225 W"), "FTP now comes from the picked member's account");
 
 
 // --- plan pages ---
-r = await req("/train/plan");
-assert(r.status === 303 && r.headers.get("location") === "/train/plan/new", "no plan yet: /plan goes to the goal form");
-html = await (await req("/train/plan/new")).text();
+r = await req("/watts-next/plan");
+assert(r.status === 303 && r.headers.get("location") === "/watts-next/plan/new", "no plan yet: /plan goes to the goal form");
+html = await (await req("/watts-next/plan/new")).text();
 assert(html.includes('name="type" value="event" checked') && html.includes('name="day6"') && html.includes('<option value="120" selected>'), "goal form with sensible default days");
 assert(html.includes('name="strength" value="1" checked') && html.includes('name="strength" value="4" checked'), "strength days default to Monday and Thursday");
-r = await post("/train/plan", { type: "event", date: "2026-12-02", name: "Too soon", day2: "60", day4: "60" });
+r = await post("/watts-next/plan", { type: "event", date: "2026-12-02", name: "Too soon", day2: "60", day4: "60" });
 assert(r.status === 400 && (await r.text()).includes("weeks away"), "form errors are shown");
 const nBulk = calls.filter((c) => c.url.includes("/events/bulk")).length;
-r = await post("/train/plan", { ...evForm });
-assert(r.status === 303 && r.headers.get("location") === "/train/?made=1", "plan created");
+r = await post("/watts-next/plan", { ...evForm });
+assert(r.status === 303 && r.headers.get("location") === "/watts-next/?made=1", "plan created");
 let stored = JSON.parse(store.get("train:plan"));
 const bulk = calls.filter((c) => c.url.includes("/events/bulk"));
 assert(bulk.length === nBulk + 1, "one bulk call to sync");
@@ -424,35 +424,35 @@ const horizon = new Date(Date.parse(today + "T12:00:00Z") + 13 * 864e5).toISOStr
 assert(evs.length > 0 && evs.every((e) => e.external_id === "train-plan-" + e.start_date_local.slice(0, 10) && e.start_date_local.slice(0, 10) <= horizon), "syncs the next 14 days with one external id per day");
 assert(evs.every((e) => e.description.includes("- ") && e.category === "WORKOUT"), "synced workouts carry their steps");
 assert(allSessions(stored).filter((s) => s.eventId != null).length === evs.length && stored.syncedThrough === horizon, "event ids and sync window are saved");
-html = await (await req("/train/?made=1")).text();
+html = await (await req("/watts-next/?made=1")).text();
 assert(html.includes("Your plan is ready") && html.includes("Fondo") && html.includes("Week ") && html.includes('class="phases"'), "home shows goal, week and phases");
 assert(html.includes('class="week"') && (html.match(/class="day/g) || []).length === 7, "home shows this week day by day");
-html = await (await req("/train/plan")).text();
+html = await (await req("/watts-next/plan")).text();
 assert(html.includes("Weekly load") && (html.match(/class="wkrow"/g) || []).length + (html.match(/class="wkrow" open/g) || []).length >= 20, "plan page lists every week");
 assert(html.includes("Taper") && html.includes("Peak"), "plan page shows phases");
 
 // re-plan: old future workouts on days the new plan doesn't use are deleted
 const oldIds = allSessions(stored).filter((s) => s.eventId != null).map((s) => s.date);
-r = await post("/train/plan", { type: "fitness", level: "beginner", day1: "60", day5: "90" });
+r = await post("/watts-next/plan", { type: "fitness", level: "beginner", day1: "60", day5: "90" });
 const dels = calls.filter((c) => c.init.method === "DELETE").length;
 assert(r.status === 303 && dels === oldIds.length, "new plan removes the old plan's upcoming workouts on days it doesn't use");
 stored = JSON.parse(store.get("train:plan"));
 assert(stored.goal.type === "fitness" && stored.weeks.length === 12, "new plan saved");
-r = await post("/train/plan/sync", {});
-assert(r.headers.get("location") === "/train/?synced=1", "sync now");
-r = await post("/train/plan/end", {});
+r = await post("/watts-next/plan/sync", {});
+assert(r.headers.get("location") === "/watts-next/?synced=1", "sync now");
+r = await post("/watts-next/plan/end", {});
 assert(r.status === 303 && store.get("train:plan") == null && calls.filter((c) => c.init.method === "DELETE").length > dels, "end plan deletes it and its upcoming workouts");
 
 
 
 // --- change your week ---
-r = await post("/train/plan", { type: "fitness", level: "intermediate", day2: "60", day4: "60", day6: "120", day7: "90", strength: "1" });
-html = await (await req("/train/plan/week")).text();
+r = await post("/watts-next/plan", { type: "fitness", level: "intermediate", day2: "60", day4: "60", day6: "120", day7: "90", strength: "1" });
+html = await (await req("/watts-next/plan/week")).text();
 assert(html.includes('name="strength" value="1" checked') && html.includes('name="day6"'), "week form shows current days and strength days");
-r = await req("/train/plan/week", { method: "POST", body: form({ day3: "75", day5: "60", day6: "150", strength: ["2", "4"] }), headers: { origin: O } });
+r = await req("/watts-next/plan/week", { method: "POST", body: form({ day3: "75", day5: "60", day6: "150", strength: ["2", "4"] }), headers: { origin: O } });
 let wp = JSON.parse(store.get("train:plan"));
-assert(r.headers.get("location").startsWith("/train/plan?") && JSON.stringify(wp.strength) === "[2,4]" && wp.days[3] === 75 && !wp.days[2], "change your week saves days and strength days");
-html = await (await req("/train/plan?week=1")).text();
+assert(r.headers.get("location").startsWith("/watts-next/plan?") && JSON.stringify(wp.strength) === "[2,4]" && wp.days[3] === 75 && !wp.days[2], "change your week saves days and strength days");
+html = await (await req("/watts-next/plan?week=1")).text();
 assert(html.includes("Plan updated for your new week") && html.includes('<li class="strength') && html.includes(">Strength training</a>"), "plan page confirms and lists strength days");
 {
   const wkHtml = html.split('<details class="wkrow"').slice(1).find((x) => x.split("</details>")[0].includes('<li class="strength') && x.split("</details>")[0].includes("st-planned"));
@@ -461,54 +461,54 @@ assert(html.includes("Plan updated for your new week") && html.includes('<li cla
   const full = html.split('<details class="wkrow"').slice(2, 3)[0].split("</details>")[0];
   assert((full.match(/<li/g) || []).length >= 7 && full.includes('<li class="restday') && full.includes("Rest day"), "a full week shows all 7 days, rest days included");
 }
-r = await post("/train/plan/week", { day3: "60" });
+r = await post("/watts-next/plan/week", { day3: "60" });
 assert(r.status === 400, "week form needs 2 riding days");
-await post("/train/plan/end", {});
+await post("/watts-next/plan/end", {});
 
 
 // --- day page, put on plan, progress ---
-r = await post("/train/plan", { type: "fitness", level: "intermediate", day1: "60", day2: "60", day3: "60", day4: "60", day5: "60", day6: "120", day7: "90" });
+r = await post("/watts-next/plan", { type: "fitness", level: "intermediate", day1: "60", day2: "60", day3: "60", day4: "60", day5: "60", day6: "120", day7: "90" });
 let dp = JSON.parse(store.get("train:plan"));
 const tdy = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date());
 const fut = allSessions(dp).filter((x) => x.date >= tdy && x.eventId != null);
-html = await (await req("/train/day/" + fut[0].date)).text();
+html = await (await req("/watts-next/day/" + fut[0].date)).text();
 assert(html.includes("Move to") && html.includes("Similar") && html.includes("Skip this ride"), "day page offers move, swap and skip");
 const restDay = (() => { for (let i = 0; i < 14; i++) { const d = addDays0(tdy, i); if (!allSessions(dp).some((x) => x.date === d) && dp.weeks.some((w) => d >= w.start && d <= addDays0(w.start, 6))) return d; } return null; })();
 const nDel = calls.filter((c) => c.init.method === "DELETE").length;
 if (restDay) {
-  r = await post("/train/day/" + fut[0].date, { action: "move", to: restDay });
+  r = await post("/watts-next/day/" + fut[0].date, { action: "move", to: restDay });
   dp = JSON.parse(store.get("train:plan"));
-  assert(r.headers.get("location").startsWith("/train/day/" + restDay) && allSessions(dp).some((x) => x.date === restDay) && calls.filter((c) => c.init.method === "DELETE").length === nDel + 1, "moving to a rest day deletes the old calendar workout and sends the new one");
+  assert(r.headers.get("location").startsWith("/watts-next/day/" + restDay) && allSessions(dp).some((x) => x.date === restDay) && calls.filter((c) => c.init.method === "DELETE").length === nDel + 1, "moving to a rest day deletes the old calendar workout and sends the new one");
 }
 const target = allSessions(dp).find((x) => x.date > tdy && x.status === "planned");
-r = await post("/train/plan/put", { action: "set", workout: "th-2x20", date: target.date });
+r = await post("/watts-next/plan/put", { action: "set", workout: "th-2x20", date: target.date });
 dp = JSON.parse(store.get("train:plan"));
 assert(allSessions(dp).find((x) => x.date === target.date).workoutId === "th-2x20" && JSON.parse(calls.findLast((c) => c.url.includes("/events/bulk")).init.body).some((e) => e.name === "Threshold 2×20"), "put a library workout on the plan and sync it");
-html = await (await req("/train/workouts/th-2x20?for=" + target.date)).text();
+html = await (await req("/watts-next/workouts/th-2x20?for=" + target.date)).text();
 assert(html.includes("Put on my plan") && html.includes(`value="${target.date}"`), "workout page offers putting it on the plan");
-r = await post("/train/day/" + target.date, { action: "skip" });
+r = await post("/watts-next/day/" + target.date, { action: "skip" });
 dp = JSON.parse(store.get("train:plan"));
 assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped", "skip from the day page");
 {
   const sd = allSessions(dp).find((x) => x.date > tdy && x.status === "planned" && x.eventId != null);
-  html = await (await req("/train/day/" + sd.date)).text();
+  html = await (await req("/watts-next/day/" + sd.date)).text();
   assert(html.includes('value="strength"') && html.includes("Make this a strength day"), "day page offers making it a strength day");
   const nDel2 = calls.filter((c) => c.init.method === "DELETE").length;
-  r = await post("/train/day/" + sd.date, { action: "strength" });
+  r = await post("/watts-next/day/" + sd.date, { action: "strength" });
   dp = JSON.parse(store.get("train:plan"));
   assert(r.status === 303 && dp.strengthDates[sd.date] && !allSessions(dp).some((x) => x.date === sd.date) && calls.filter((c) => c.init.method === "DELETE").length === nDel2 + 1 && dp.log[0].text.startsWith("Made " + sd.date), "making it a strength day removes the ride from Intervals.icu and logs it");
-  html = await (await req("/train/day/" + sd.date)).text();
+  html = await (await req("/watts-next/day/" + sd.date)).text();
   assert(html.includes("Strength day: your strength coach's session instead of") && html.includes('value="unstrength"'), "the strength day page offers undo");
-  html = await (await req("/train/plan")).text();
+  html = await (await req("/watts-next/plan")).text();
   assert(html.includes(">Strength training</a>"), "the plan page lists the one-off strength day");
-  r = await post("/train/day/" + sd.date, { action: "unstrength" });
+  r = await post("/watts-next/day/" + sd.date, { action: "unstrength" });
   dp = JSON.parse(store.get("train:plan"));
   assert(!dp.strengthDates[sd.date] && allSessions(dp).some((x) => x.date === sd.date && x.status === "planned"), "undo from the day page brings the ride back");
 }
-r = await post("/train/day/2020-01-01", { action: "skip" });
+r = await post("/watts-next/day/2020-01-01", { action: "skip" });
 assert(r.headers.get("location").includes("err="), "can't change the past");
 MOCKW = Array.from({ length: 20 }, (_, i) => ({ id: addDays0(tdy, i - 19), ctl: 40 + i, atl: 45 + (i % 5) }));
-html = await (await req("/train/progress")).text();
+html = await (await req("/watts-next/progress")).text();
 assert(html.includes("Fitness, fatigue and form") && html.includes("<path") && html.includes("Weekly load (TSS): planned and done"), "progress page with fitness chart and weekly load");
 {
   const hv = [...html.matchAll(/class="hov" data-pts="([^"]*)"/g)].map((m) => JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")));
@@ -524,45 +524,45 @@ assert(html.includes("Fitness, fatigue and form") && html.includes("<path") && h
   delete c.adapted;
   for (const s of allSessions(sp)) if (![a, b, c].includes(s) && s.date < tdy) s.status = "done";
   store.set("train:plan", JSON.stringify(sp));
-  const ph = await (await req("/train/progress")).text();
+  const ph = await (await req("/watts-next/progress")).text();
   const done = allSessions(sp).filter((s) => s.date < tdy && s.status === "done").length;
   assert(ph.includes(`<b>${done}/${done + 1}</b>`) && ph.includes(`<b>${Math.round((done / (done + 1)) * 100)}%</b>`) && ph.includes("Coach rest day"), "your own skip counts as missed, the coach's rest day doesn't");
 }
 MOCKW = [];
-await post("/train/plan/end", {});
+await post("/watts-next/plan/end", {});
 
 
 // --- Gemini coach ---
-html = await (await req("/train/coach")).text();
+html = await (await req("/watts-next/coach")).text();
 assert(html.includes("GEMINI_API_KEY") && !html.includes('name="q"'), "coach page explains the key when it's missing");
 env.GEMINI_API_KEY = "gem-key";
 env.GEMINI_RETRY_MS = 0;
-r = await post("/train/plan", { type: "fitness", level: "intermediate", day1: "60", day2: "60", day3: "60", day4: "60", day5: "60", day6: "120", day7: "90" });
+r = await post("/watts-next/plan", { type: "fitness", level: "intermediate", day1: "60", day2: "60", day3: "60", day4: "60", day5: "60", day6: "120", day7: "90" });
 let gp = JSON.parse(store.get("train:plan"));
 const gToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date());
-html = await (await req("/train/")).text();
+html = await (await req("/watts-next/")).text();
 assert(html.includes("Easy day today: keep it relaxed.") && G.calls[0].key === "gem-key" && G.calls[0].url.includes("/models/gemini-flash-latest:generateContent"), "Today shows Gemini's daily note");
 assert(G.calls[0].body.contents[0].parts[0].text.includes("Strength training days"), "the note gets the plan context");
 const nNote = G.calls.length;
-await req("/train/");
+await req("/watts-next/");
 assert(G.calls.length === nNote, "the note is made once a day");
-r = await post("/train/coach", { q: "How is my week?" });
+r = await post("/watts-next/coach", { q: "How is my week?" });
 let chatLog = JSON.parse(store.get("train:chat"));
 assert(r.status === 303 && chatLog.at(-1).text === "Your week looks good." && G.calls.at(-1).body.tools, "chat answers with tools available");
 const gFut = allSessions(gp).filter((x) => x.date > gToday && x.status === "planned");
 G.move = { from: gFut[0].date, to: gFut[1].date };
 const nMove = G.calls.length;
-r = await post("/train/coach", { q: "Please move my next ride" });
+r = await post("/watts-next/coach", { q: "Please move my next ride" });
 gp = JSON.parse(store.get("train:plan"));
 chatLog = JSON.parse(store.get("train:chat"));
 assert(chatLog.at(-1).changes[0].includes("Swapped") && allSessions(gp).find((x) => x.date === gFut[1].date).workoutId === gFut[0].workoutId && gp.log[0].text.startsWith("Coach:"), "the coach can change the plan through the same checked moves");
 assert(G.calls.length === nMove + 1 && chatLog.at(-1).text.startsWith("Done: Swapped"), "a change that worked is the answer: no extra AI round trip to say so");
 G.move = { from: "2020-01-01", to: gFut[1].date };
-await post("/train/coach", { q: "move something into the past" });
+await post("/watts-next/coach", { q: "move something into the past" });
 assert(G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse.response.error, "invalid changes are refused and reported to Gemini");
 // a workout the library doesn't have: the coach builds it from the rider's words
 G.custom = { date: gToday, name: "Threshold 2×8", about: "Two 8-minute efforts at threshold.", steps: [{ minutes: 10, from_percent: 50, to_percent: 75, label: "Warm-up" }, { repeat: 2, steps: [{ minutes: 8, percent: 98, label: "Threshold" }, { minutes: 4, percent: 55 }] }, { minutes: 10, percent: 50 }] };
-r = await post("/train/coach", { q: "custom: I want 2x8 threshold today" });
+r = await post("/watts-next/coach", { q: "custom: I want 2x8 threshold today" });
 gp = JSON.parse(store.get("train:plan"));
 chatLog = JSON.parse(store.get("train:chat"));
 const cs = allSessions(gp).find((x) => x.date === gToday);
@@ -571,22 +571,22 @@ assert(cs && cs.workoutId.startsWith("my-") && cdef && cdef.cat === "threshold" 
 assert(G.calls.find((c) => c.body?.tools)?.body.tools[0].functionDeclarations.some((f) => f.name === "custom_ride") && G.calls.find((c) => c.body?.tools)?.body.systemInstruction.parts[0].text.includes("custom_ride"), "the coach is told it can build rides");
 const csent = JSON.parse(calls.findLast((c) => c.url.includes("/events/bulk")).init.body).find((e) => e.start_date_local.startsWith(gToday));
 assert(csent && csent.name === "Threshold 2×8" && csent.description.includes("2x\n- 8m 98%") && csent.description.includes("- 10m ramp 50-75%"), "the built ride goes to Intervals.icu with its steps");
-html = await (await req("/train/")).text();
+html = await (await req("/watts-next/")).text();
 assert(html.includes("Threshold 2×8") && html.includes(">Key session<") && html.includes("Two 8-minute efforts at threshold."), "Today shows the built ride (after the plan is loaded again)");
-html = await (await req(`/train/day/${gToday}`)).text();
+html = await (await req(`/watts-next/day/${gToday}`)).text();
 assert(r.status === 303 && html.includes("Threshold 2×8"), "and so does its day page");
 G.custom = { date: gToday, name: "Nonsense", steps: [{ minutes: 2, percent: 900 }] };
-await post("/train/coach", { q: "custom nonsense" });
+await post("/watts-next/coach", { q: "custom nonsense" });
 assert(G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse.response.error && allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).workoutId === cs.workoutId, "steps that make no sense are refused");
 delete G.custom;
 {
   // swapping it for a library ride drops the built one from the plan
-  await post(`/train/day/${gToday}`, { action: "set", workout: "end-60" });
+  await post(`/watts-next/day/${gToday}`, { action: "set", workout: "end-60" });
   const gq = JSON.parse(store.get("train:plan"));
   assert(!gq.custom?.[cs.workoutId] && allSessions(gq).find((x) => x.date === gToday).workoutId === "end-60", "a built ride no session uses any more is dropped from the plan");
 }
 G.fail = true;
-r = await post("/train/coach", { q: "hello" });
+r = await post("/watts-next/coach", { q: "hello" });
 chatLog = JSON.parse(store.get("train:chat"));
 assert(chatLog.at(-1).text.includes("quota") && chatLog.at(-1).text.includes("unchanged"), "Gemini errors are shown, plan untouched");
 G.fail = false;
@@ -595,13 +595,13 @@ const fm = (name, gen = true) => ({ name: "models/" + name, supportedGenerationM
 G.models = [fm("gemini-2.0-flash"), fm("gemini-3-flash"), fm("gemini-3-flash-lite"), fm("gemini-3.5-flash-preview"), fm("gemini-3-pro"), fm("gemini-3-flash-image"), fm("gemini-flash-latest"), fm("text-embedding-004", false)];
 G.gone = "gemini-flash-latest";
 G.lists = 0;
-r = await post("/train/coach", { q: "hello again" });
+r = await post("/watts-next/coach", { q: "hello again" });
 chatLog = JSON.parse(store.get("train:chat"));
 assert(chatLog.at(-1).text === "Your week looks good." && G.lists === 1 && G.calls.at(-1).url.includes("/models/gemini-3-flash:generateContent") && store.get("train:gemini-model") === "gemini-3-flash", "a retired model is replaced by the newest Flash from Google's list, and remembered");
-await post("/train/coach", { q: "and again" });
+await post("/watts-next/coach", { q: "and again" });
 assert(G.lists === 1 && G.calls.at(-1).url.includes("/gemini-3-flash:"), "the remembered model is used next time");
 env.GEMINI_MODEL = "gemini-9-flash";
-await post("/train/coach", { q: "pinned" });
+await post("/watts-next/coach", { q: "pinned" });
 assert(G.calls.at(-1).url.includes("/gemini-9-flash:"), "GEMINI_MODEL wins when set");
 // busy: one retry on the same model, then another Flash model (not remembered)
 delete env.GEMINI_MODEL;
@@ -609,15 +609,15 @@ G.busy = ["gemini-3-flash"]; G.busyHits = 0;
 const busyNote = await dailyNote(env, gp, gToday, null);
 assert(busyNote === "Easy day today: keep it relaxed." && G.busyHits === 2 && G.calls.at(-1).url.includes("/gemini-2.0-flash:") && store.get("train:gemini-model") === "gemini-3-flash", "overloaded model: retried, then the next Flash model answers; the usual model is kept");
 G.busyHits = 0;
-await post("/train/coach", { q: "busy" });
+await post("/watts-next/coach", { q: "busy" });
 chatLog = JSON.parse(store.get("train:chat"));
 assert(G.busyHits === 1 && chatLog.at(-1).text.startsWith("Gemini's servers are busy") && chatLog.at(-1).error, "in the chat, a busy Gemini isn't waited on or retried (the backup answers instead when there is one)");
 G.busy = ["gemini-3-flash", "gemini-3-flash-lite", "gemini-3.5-flash-preview", "gemini-flash-latest", "gemini-2.0-flash", "gemini-flash-lite-latest"];
-await post("/train/coach", { q: "all busy" });
+await post("/watts-next/coach", { q: "all busy" });
 chatLog = JSON.parse(store.get("train:chat"));
 assert(chatLog.at(-1).text === "Gemini's servers are busy right now. Try again in a minute. Your plan is unchanged.", "everything busy: a plain message");
 G.busyCode = 429;
-await post("/train/coach", { q: "quota" });
+await post("/watts-next/coach", { q: "quota" });
 assert(JSON.parse(store.get("train:chat")).at(-1).text.startsWith("Gemini's free quota is used up"), "out of quota: says so");
 // Workers AI as the backup: everything on Gemini busy, then Cloudflare answers
 const W = { calls: [] };
@@ -630,36 +630,36 @@ env.AI = { async run(model, input) {
   return { response: input.tools ? "Backup coach here: your week looks fine." : "Backup note: ride easy today." };
 } };
 G.busyCode = 503;
-await post("/train/coach", { q: "busy everywhere" });
+await post("/watts-next/coach", { q: "busy everywhere" });
 chatLog = JSON.parse(store.get("train:chat"));
 assert(chatLog.at(-1).text === "Backup coach here: your week looks fine." && chatLog.at(-1).via === "workers-ai" && W.calls[0].model === "@cf/meta/llama-4-scout-17b-16e-instruct" && W.calls[0].input.messages[0].content.includes("Plan data:"), "Gemini busy: Workers AI answers with the plan context");
 assert(W.calls[0].input.tools.find((t) => t.name === "move_ride").parameters.type === "object" && W.calls[0].input.messages.at(-1).content === "busy everywhere", "Workers AI gets the same tools and the conversation");
-html = await (await req("/train/coach")).text();
+html = await (await req("/watts-next/coach")).text();
 assert(html.includes("Answered by Workers AI (Gemini was unavailable)"), "the chat says which AI answered");
-r = await post("/train/coach", { q: "json busy" }, { accept: "application/json" });
+r = await post("/watts-next/coach", { q: "json busy" }, { accept: "application/json" });
 assert((await r.json()).via === "workers-ai", "and so does the JSON reply");
 gp = JSON.parse(store.get("train:plan"));
 const wFut = allSessions(gp).filter((x) => x.date > gToday && x.status === "planned");
 W.move = { from: wFut[0].date, to: wFut[1].date };
-await post("/train/coach", { q: "move it please" });
+await post("/watts-next/coach", { q: "move it please" });
 gp = JSON.parse(store.get("train:plan"));
 chatLog = JSON.parse(store.get("train:chat"));
 assert(chatLog.at(-1).changes.length === 1 && allSessions(gp).find((x) => x.date === wFut[1].date).workoutId === wFut[0].workoutId && W.calls.at(-1).input.messages.at(-1).role === "tool" && JSON.parse(W.calls.at(-1).input.messages.at(-1).content).ok, "Workers AI can change the plan through the same checked tools");
 delete W.move;
 // Llama writing its calls as text (seen live): they run, and the syntax never reaches the rider
 W.text = [`I'll adjust today's ride. I will swap it with an easier ride.\n[set_ride(date="${wFut[2].date}", workout_id="rec-30"), find_workouts(category="recovery", max_minutes=66, min_minutes=30)]`, "Swapped it for Easy spin 30 so your legs can recover."];
-await post("/train/coach", { q: "my legs are still sore today" });
+await post("/watts-next/coach", { q: "my legs are still sore today" });
 gp = JSON.parse(store.get("train:plan"));
 chatLog = JSON.parse(store.get("train:chat"));
 assert(allSessions(gp).find((x) => x.date === wFut[2].date).workoutId === "rec-30" && chatLog.at(-1).changes.length === 1 && chatLog.at(-1).text === "Swapped it for Easy spin 30 so your legs can recover.", "text-form tool calls from Workers AI are run");
 assert(W.calls.at(-1).input.messages.filter((m) => m.role === "tool").length === 2, "both written calls run and their results go back to the model");
 W.text = [`{"name": "skip_ride", "parameters": {"date": "${wFut[3].date}"}}`, ""];
-await post("/train/coach", { q: "skip it" });
+await post("/watts-next/coach", { q: "skip it" });
 gp = JSON.parse(store.get("train:plan"));
 chatLog = JSON.parse(store.get("train:chat"));
 assert(chatLog.at(-1).text.startsWith("Done: ") && !chatLog.at(-1).text.includes("{") && chatLog.at(-1).changes.length === 1, "JSON-form calls run too; an empty final answer lists the changes");
 W.text = ['Sure: set_ride(date="tomorrow"'];
-await post("/train/coach", { q: "broken" });
+await post("/watts-next/coach", { q: "broken" });
 chatLog = JSON.parse(store.get("train:chat"));
 assert(!chatLog.at(-1).text.includes("set_ride") && chatLog.at(-1).text.includes("Your plan is unchanged"), "unparseable call syntax is never shown");
 delete W.text;
@@ -668,12 +668,12 @@ env.COACH_TIME_SCALE = 0.01;
 G.hang = true;
 delete G.busy;
 let t0 = Date.now();
-r = await post("/train/coach", { q: "slow gemini", cid: "slow1abc" }, { accept: "application/json" });
+r = await post("/watts-next/coach", { q: "slow gemini", cid: "slow1abc" }, { accept: "application/json" });
 let rj = await r.json();
 assert(rj.via === "workers-ai" && rj.reply === "Backup coach here: your week looks fine." && Date.now() - t0 < 2000, "Gemini too slow: Workers AI answers within the time budget");
 W.hang = true;
 t0 = Date.now();
-r = await post("/train/coach", { q: "all slow", cid: "slow2abc" }, { accept: "application/json" });
+r = await post("/watts-next/coach", { q: "all slow", cid: "slow2abc" }, { accept: "application/json" });
 rj = await r.json();
 assert(r.status === 200 && rj.error && rj.reply.startsWith("The coach took too long to answer") && rj.reply.includes("Your plan is unchanged") && Date.now() - t0 < 2000, "both too slow: a real message, not a dropped request");
 {
@@ -688,25 +688,25 @@ assert(r.status === 200 && rj.error && rj.reply.startsWith("The coach took too l
 delete G.hang; delete W.hang; delete env.COACH_TIME_SCALE;
 G.busy = ["gemini-3-flash", "gemini-3-flash-lite", "gemini-3.5-flash-preview", "gemini-flash-latest", "gemini-2.0-flash", "gemini-flash-lite-latest"];
 // the page can check back for a reply it didn't receive, and a resent message isn't answered twice
-rj = await (await req("/train/coach/reply?cid=slow1abc")).json();
+rj = await (await req("/watts-next/coach/reply?cid=slow1abc")).json();
 assert(rj.reply === "Backup coach here: your week looks fine." && rj.via === "workers-ai", "a reply can be fetched by its message id");
-assert((await (await req("/train/coach/reply?cid=nothere1")).json()).pending === true, "no reply yet: pending");
+assert((await (await req("/watts-next/coach/reply?cid=nothere1")).json()).pending === true, "no reply yet: pending");
 const nW = W.calls.length, nLog = JSON.parse(store.get("train:chat")).length;
-rj = await (await post("/train/coach", { q: "slow gemini", cid: "slow1abc" }, { accept: "application/json" })).json();
+rj = await (await post("/watts-next/coach", { q: "slow gemini", cid: "slow1abc" }, { accept: "application/json" })).json();
 assert(rj.reply === "Backup coach here: your week looks fine." && W.calls.length === nW && JSON.parse(store.get("train:chat")).length === nLog, "the same message sent again gets the saved answer, nothing runs twice");
-html = await (await req("/train/coach")).text();
+html = await (await req("/watts-next/coach")).text();
 assert(html.includes("/reply?cid=") && html.includes("AbortController") && html.includes('class="msg model err"'), "the page checks back when a reply doesn't arrive, and failed answers look like errors");
 W.fail = true;
-await post("/train/coach", { q: "both down" });
+await post("/watts-next/coach", { q: "both down" });
 assert(JSON.parse(store.get("train:chat")).at(-1).text.includes("Your plan is unchanged"), "both down: a plain error, plan unchanged");
 W.fail = false;
 delete G.busy; delete G.busyCode;
 // no Gemini key at all: Workers AI alone
 delete env.GEMINI_API_KEY;
 W.calls = [];
-html = await (await req("/train/coach")).text();
+html = await (await req("/watts-next/coach")).text();
 assert(html.includes('name="q"'), "with only Workers AI the coach is available");
-await post("/train/coach", { q: "only cloudflare" });
+await post("/watts-next/coach", { q: "only cloudflare" });
 assert(JSON.parse(store.get("train:chat")).at(-1).via === "workers-ai" && !G.calls.some((c) => c.body?.contents?.at?.(-1)?.parts?.[0]?.text === "only cloudflare"), "no Gemini key: Workers AI answers, Gemini isn't called");
 env.GEMINI_API_KEY = "gem-key";
 delete env.AI;
@@ -726,7 +726,7 @@ assert(toTools([{ name: "t", description: "d", parameters: { type: "OBJECT", pro
 delete G.busy; delete G.busyCode;
 env.GEMINI_MODEL = "gemini-9-flash";
 G.noThinking = true;
-await post("/train/coach", { q: "no thinking budget" });
+await post("/watts-next/coach", { q: "no thinking budget" });
 assert(JSON.parse(store.get("train:chat")).at(-1).text === "Your week looks good." && !G.calls.at(-1).body.generationConfig.thinkingConfig, "a model without a thinking budget is asked again without one");
 G.noThinking = false;
 delete env.GEMINI_MODEL;
@@ -736,16 +736,16 @@ assert(pickFlash(G.models) === "gemini-3-flash", "pick: stable full Flash, newes
 assert(pickFlash([fm("gemini-3-flash-lite"), fm("gemini-3.5-flash-preview")]) === "gemini-3-flash-lite", "pick: stable lite before preview");
 assert(pickFlash([fm("gemini-flash-latest"), fm("gemini-3-flash-001"), fm("gemini-3-flash")]) === "gemini-3-flash", "pick: plain id over dated, alias last");
 assert(pickFlash([fm("gemini-3-pro"), fm("text-embedding-004", false)]) === null, "pick: nothing usable");
-r = await post("/train/coach", { q: "How is my week?" }, { accept: "application/json" });
+r = await post("/watts-next/coach", { q: "How is my week?" }, { accept: "application/json" });
 const cj = await r.json();
 assert(r.status === 200 && cj.reply === "Your week looks good." && Array.isArray(cj.changes), "the page's script gets the reply as JSON");
-html = await (await req("/train/coach")).text();
+html = await (await req("/watts-next/coach")).text();
 assert(html.includes('id="chat"') && html.includes("Coach is typing") && html.includes("accept:'application/json'"), "coach page shows your message and a typing indicator while waiting");
-r = await post("/train/coach", { clear: "1" });
+r = await post("/watts-next/coach", { clear: "1" });
 assert(store.get("train:chat") == null, "clear chat");
 
 // --- AI-built plan ---
-html = await (await req("/train/plan/new")).text();
+html = await (await req("/watts-next/plan/new")).text();
 assert(html.includes('name="builder" value="ai"') && html.includes("Training rules"), "with an AI available, the plan form offers the AI coach");
 assert(html.includes('data-busy-ai="[&quot;The AI coach is building your plan&quot;') && html.includes("Checking every week against the training rules") && html.includes("document.addEventListener('submit'"), "building a plan shows a loading screen with changing texts");
 // A stand-in coach: easy rides everywhere, one sweet spot on the first free day of each week.
@@ -775,7 +775,7 @@ const aiPick = (prompt) => {
 };
 G.planFn = aiPick;
 const aiForm = { type: "fitness", level: "intermediate", day1: "60", day2: "60", day3: "60", day4: "60", day6: "120", day7: "90", strength: "4", builder: "ai" };
-r = await post("/train/plan", aiForm);
+r = await post("/watts-next/plan", aiForm);
 let aip = JSON.parse(store.get("train:plan"));
 const buildCalls = G.calls.filter((c) => c.body?.generationConfig?.responseMimeType === "application/json" && c.body.systemInstruction.parts[0].text.includes("building a structured training plan")).slice(-2);
 const aiCall = buildCalls[0];
@@ -805,30 +805,30 @@ assert(JSON.stringify(aip.weeks[2].sessions.map((x) => x.workoutId)) === JSON.st
 const aw = aip.weeks.find((w) => w.ai && w.sessions.length >= 4);
 assert(aw.sessions.filter((x) => workoutById(x.workoutId).cat === "sweetspot").length === 1 && aw.sessions.find((x) => workoutById(x.workoutId).cat === "sweetspot").role === "quality" && aw.sessions.some((x) => x.role === "long"), "AI picks get roles like the rules' sessions");
 assert(r.headers.get("location").includes("ai=some"), "the result is passed on");
-html = await (await req("/train/?made=1&ai=some")).text();
+html = await (await req("/watts-next/?made=1&ai=some")).text();
 assert(html.includes("The AI coach picked most workouts"), "Today says how the AI build went");
-html = await (await req("/train/plan")).text();
+html = await (await req("/watts-next/plan")).text();
 assert(html.includes("Built by the AI coach") && html.includes("Mostly steady endurance") && html.includes("Week 3 uses the rules' workouts (no rides)") && html.includes("Week 2: adjusted to fit the rules (hard ride on strength day"), "the plan page says which weeks didn't pass and why, and what was adjusted");
-html = await (await req("/train/plan/new")).text();
+html = await (await req("/watts-next/plan/new")).text();
 assert(html.includes('name="builder" value="ai" checked'), "the form remembers the AI choice");
 // changing the week asks the AI again for the weeks from today
 const nAi = G.calls.length;
-r = await post("/train/plan/week", { day1: "60", day2: "60", day3: "60", day4: "60", day6: "120", day7: "90", strength: "4" });
+r = await post("/watts-next/plan/week", { day1: "60", day2: "60", day3: "60", day4: "60", day6: "120", day7: "90", strength: "4" });
 assert(G.calls.length >= nAi + 1 && G.calls.length <= nAi + 2 && G.calls.slice(nAi).every((c) => c.body.generationConfig.responseMimeType === "application/json") && r.headers.get("location").includes("ai="), "changing the week re-asks the AI for an AI-built plan");
 {
   // this week only, on an AI-built plan: the AI is asked again for this week alone
   const nT = G.calls.length;
   const wdA = ((new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date()) + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
-  r = await post("/train/plan/thisweek", Object.fromEntries(Array.from({ length: 7 }, (_, i) => ["day" + (i + 1), "75"])));
+  r = await post("/watts-next/plan/thisweek", Object.fromEntries(Array.from({ length: 7 }, (_, i) => ["day" + (i + 1), "75"])));
   const tCall = G.calls.slice(nT).find((c) => c.body?.systemInstruction?.parts[0].text.includes("building a structured training plan"));
   const wl = tCall ? tCall.body.contents[0].parts[0].text.split("\n").filter((l) => /^Week \d+:/.test(l)) : [];
   assert(r.headers.get("location").includes("thisweek=1") && (wdA >= 6 || (tCall && wl.length === 1 && wl[0].includes("up to 75 min"))), "this week only on an AI plan: the AI picks this week's rides with the new time");
-  await post("/train/plan/thisweek", { reset: "1" });
+  await post("/watts-next/plan/thisweek", { reset: "1" });
 }
 // --- AI daily adjustments (on with an AI-built plan) ---
 aip = JSON.parse(store.get("train:plan"));
 assert(aip.aiDaily === true, "an AI-built plan has AI daily adjustments on");
-html = await (await req("/train/plan")).text();
+html = await (await req("/watts-next/plan")).text();
 assert(html.includes("Daily adjustments") && html.includes("Use the training rules"), "the Plan page shows the switch");
 const tdA = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date());
 const upA = allSessions(aip).filter((x) => x.date >= tdA && x.status === "planned");
@@ -846,7 +846,7 @@ G.dailyFn = (p) => {
     { action: "swap", date: "2020-01-01", workout_id: recA.id, why: "the past" },
   ] });
 };
-r = await post("/train/checkin", { feel: "2" });
+r = await post("/watts-next/checkin", { feel: "2" });
 aip = JSON.parse(store.get("train:plan"));
 const swappedA = allSessions(aip).find((x) => x.date === easyA.date);
 assert(dailyPrompt.includes("Readiness today") && dailyPrompt.includes("Check-in today: feels 2/5") && dailyPrompt.includes("Library (id|category"), "the AI gets readiness, the check-in and the library");
@@ -854,28 +854,28 @@ assert(swappedA.workoutId === recA.id && swappedA.adapted === "ai" && aip.log.so
 assert(nextToHard, "test setup: an easy day next to a hard one");
 assert(workoutById(allSessions(aip).find((x) => x.date === nextToHard.date).workoutId).id !== vo2.id, "a change that breaks a rule is undone");
 assert(aip.note.text === "Legs are tired, so keep today light." && aip.readiness.by === "ai", "the AI's note is today's note");
-html = await (await req("/train/")).text();
+html = await (await req("/watts-next/")).text();
 assert(html.includes("The AI coach reviewed today"), "Today says the AI coach decided");
 // restore puts the ride back
 G.dailyFn = () => JSON.stringify({ note: "Feeling better.", changes: [{ action: "restore", date: easyA.date, why: "recovered" }] });
-await post("/train/checkin", { feel: "5" });
+await post("/watts-next/checkin", { feel: "5" });
 aip = JSON.parse(store.get("train:plan"));
 assert(allSessions(aip).find((x) => x.date === easyA.date).workoutId === easyA.workoutId, "restore brings back the planned ride");
 // the AI can't answer: the rules adapt
 G.dailyFn = () => "no";
-await post("/train/checkin", { feel: "3" });
+await post("/watts-next/checkin", { feel: "3" });
 aip = JSON.parse(store.get("train:plan"));
 assert(aip.readiness.by === "rules-fallback", "AI unavailable: the rules adapt instead");
-html = await (await req("/train/")).text();
+html = await (await req("/watts-next/")).text();
 assert(html.includes("the training rules adjusted today"), "and Today says so");
 // switch it off
 const nD = G.calls.length;
-r = await post("/train/plan/daily", { ai: "0" });
+r = await post("/watts-next/plan/daily", { ai: "0" });
 aip = JSON.parse(store.get("train:plan"));
 assert(r.headers.get("location").endsWith("/plan?daily=1") && aip.aiDaily === false && aip.readiness.by === "rules" && !G.calls.slice(nD).some((c) => c.body.systemInstruction?.parts[0].text.includes("Each morning")), "switching to the rules: no AI review");
-html = await (await req("/train/plan?daily=1")).text();
+html = await (await req("/watts-next/plan?daily=1")).text();
 assert(html.includes("The training rules now make the daily adjustments") && html.includes("Let the AI coach decide"), "the Plan page confirms the switch");
-r = await post("/train/plan/daily", { ai: "1" });
+r = await post("/watts-next/plan/daily", { ai: "1" });
 assert(JSON.parse(store.get("train:plan")).aiDaily === true && G.calls.at(-1).body.systemInstruction.parts[0].text.includes("Each morning"), "switching on runs the AI review right away");
 {
   const plan = { days: { 1: 60, 2: 60, 3: 60, 4: 60 }, strength: [3], weeks: [{ start: "2026-12-07", sessions: [] }] };
@@ -913,46 +913,46 @@ assert(JSON.parse(store.get("train:plan")).aiDaily === true && G.calls.at(-1).bo
 }
 // an unreadable answer: the rules plan, and it says so
 G.planFn = () => "Sorry, I can't.";
-r = await post("/train/plan", aiForm);
+r = await post("/watts-next/plan", aiForm);
 aip = JSON.parse(store.get("train:plan"));
 assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w.ai === undefined) && allSessions(aip).length > 20, "unreadable AI answer: the rules' plan is kept");
 // --- this week only ---
 {
-  r = await post("/train/plan", { type: "fitness", level: "intermediate", day1: "60", day2: "60", day3: "60", day4: "60", day5: "60", day6: "120", day7: "90", strength: "4" });
+  r = await post("/watts-next/plan", { type: "fitness", level: "intermediate", day1: "60", day2: "60", day3: "60", day4: "60", day5: "60", day6: "120", day7: "90", strength: "4" });
   const tw = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date());
   const wdT = ((new Date(tw + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
   let pw = JSON.parse(store.get("train:plan"));
   const usual = JSON.stringify(pw.days);
-  html = await (await req("/train/plan")).text();
+  html = await (await req("/watts-next/plan")).text();
   assert(html.includes("/plan/thisweek") && html.includes("Change your usual week"), "the Plan page links to changing this week only");
-  html = await (await req("/train/plan/thisweek")).text();
+  html = await (await req("/watts-next/plan/thisweek")).text();
   assert(html.includes("This week only") && html.includes(`name="day${wdT}"`) && (wdT === 1 || html.includes("dayopt past")), "the page has a time for each day left this week; past days are locked");
   const curW = pw.weeks.find((w) => tw >= w.start && tw <= addDaysT(w.start, 6));
   const hadEvents = curW.sessions.filter((x) => x.date >= tw && x.eventId != null).length;
   const nDelW = calls.filter((c) => c.init.method === "DELETE").length;
   const none = Object.fromEntries(Array.from({ length: 7 }, (_, i) => ["day" + (i + 1), "0"]));
-  r = await post("/train/plan/thisweek", none);
+  r = await post("/watts-next/plan/thisweek", none);
   pw = JSON.parse(store.get("train:plan"));
   const cw = pw.weeks.find((w) => w.n === curW.n);
   assert(r.headers.get("location").includes("/plan?thisweek=1") && JSON.stringify(pw.days) === usual && !cw.sessions.some((x) => x.date >= tw && x.status === "planned"), "no time left this week: no rides from today, the usual week stays");
   assert(calls.filter((c) => c.init.method === "DELETE").length === nDelW + hadEvents, "the removed rides leave the Intervals.icu calendar");
   assert(pw.weeks.filter((w) => w.n !== cw.n).every((w) => !w.days), "only this week changes");
-  html = await (await req("/train/plan?thisweek=1")).text();
+  html = await (await req("/watts-next/plan?thisweek=1")).text();
   assert(html.includes("This week now uses the time you set for it") && html.includes('class="oneoff"'), "the Plan page confirms it and marks the week");
   const more = Object.fromEntries(Array.from({ length: 7 }, (_, i) => ["day" + (i + 1), "75"]));
-  r = await post("/train/plan/thisweek", more);
+  r = await post("/watts-next/plan/thisweek", more);
   pw = JSON.parse(store.get("train:plan"));
   const cw2 = pw.weeks.find((w) => w.n === curW.n);
   const left = cw2.sessions.filter((x) => x.date >= tw && x.status === "planned");
   assert(cw2.days[wdT] === 75 && left.every((x) => workoutById(x.workoutId).duration <= 75 * 60) && (wdT === 7 || left.length >= 1), "more time this week: the rest of the week is re-planned to fit it");
-  r = await post("/train/plan/thisweek", { day1: "45" });
+  r = await post("/watts-next/plan/thisweek", { day1: "45" });
   assert(r.status === 400 || JSON.parse(store.get("train:plan")).weeks.find((w) => w.n === curW.n).days, "times outside the list are refused, or past days ignored");
-  r = await post("/train/plan/thisweek", { reset: "1" });
+  r = await post("/watts-next/plan/thisweek", { reset: "1" });
   pw = JSON.parse(store.get("train:plan"));
   assert(!pw.weeks.find((w) => w.n === curW.n).days && JSON.stringify(pw.days) === usual, "back to the usual week");
   // a new usual week clears the one-off change
-  await post("/train/plan/thisweek", none);
-  await post("/train/plan/week", { day1: "60", day2: "60", day3: "60", day4: "60", day6: "120", day7: "90", strength: "4" });
+  await post("/watts-next/plan/thisweek", none);
+  await post("/watts-next/plan/week", { day1: "60", day2: "60", day3: "60", day4: "60", day6: "120", day7: "90", strength: "4" });
   assert(!JSON.parse(store.get("train:plan")).weeks.some((w) => w.days), "changing the usual week replaces a this-week change");
 }
 // a skipped ride today (from the day page or the coach): Today, the week strip and the Plan page show a rest day
@@ -969,26 +969,26 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   const ride = JSON.parse(store.get("train:plan")).weeks.find((w) => w.n === wk.n).sessions.find((x) => x.date === tw);
   const name = workoutById(ride.workoutId).name;
   const loadBefore = weekLoad(JSON.parse(store.get("train:plan")).weeks.find((w) => w.n === wk.n));
-  await post(`/train/day/${tw}`, { action: "skip" });
+  await post(`/watts-next/day/${tw}`, { action: "skip" });
   const pk2 = JSON.parse(store.get("train:plan"));
-  html = await (await req("/train/")).text();
+  html = await (await req("/watts-next/")).text();
   const todayPart = html.slice(html.indexOf("<h2>Today,"), html.indexOf("<h2>This week"));
   assert(todayPart.includes("Rest day") && todayPart.includes("You're taking today off") && todayPart.includes('value="unskip"') && !todayPart.includes("Move, swap or shorten") && !todayPart.includes("<svg"), "a skipped ride today: Today shows a rest day with a way back, not the workout");
   assert(html.includes(`Skipped ${name.replace(/&/g, "&amp;")}`) && weekLoad(pk2.weeks.find((w) => w.n === wk.n)) === loadBefore - workoutById(ride.workoutId).tss, "the week strip shows it as rest and the week's load drops");
-  html = await (await req("/train/plan")).text();
+  html = await (await req("/watts-next/plan")).text();
   assert(html.includes('class="restday st-skipped') && html.includes(`Skipped ${name.replace(/&/g, "&amp;")}`), "the Plan page shows the skipped day as a rest day");
-  await post(`/train/day/${tw}`, { action: "unskip" });
-  html = await (await req("/train/")).text();
+  await post(`/watts-next/day/${tw}`, { action: "unskip" });
+  html = await (await req("/watts-next/")).text();
   assert(!html.includes("You're taking today off") && html.includes("Move, swap or shorten"), "bringing it back shows the ride again");
   // swapping today's ride (the same function the coach's set_ride uses): Today, the plan and Intervals.icu follow
-  await post(`/train/day/${tw}`, { action: "set", workout: "end-60" });
-  await post(`/train/day/${tw}`, { action: "set", workout: "th-x-2x10" });
+  await post(`/watts-next/day/${tw}`, { action: "set", workout: "end-60" });
+  await post(`/watts-next/day/${tw}`, { action: "set", workout: "th-x-2x10" });
   const pk3 = JSON.parse(store.get("train:plan"));
   const s3 = allSessions(pk3).find((x) => x.date === tw);
-  html = await (await req("/train/")).text();
+  html = await (await req("/watts-next/")).text();
   const sent3 = JSON.parse(calls.findLast((c) => c.url.includes("/events/bulk")).init.body);
   assert(s3.workoutId === "th-x-2x10" && s3.role === "quality" && s3.adapted === "manual" && html.includes("Threshold 2×10 express") && html.includes(">Key session<") && sent3.some((e) => e.name === "Threshold 2×10 express" && e.start_date_local.startsWith(tw)), "a swapped ride shows on Today as a key session and goes to Intervals.icu");
-  await post(`/train/day/${tw}`, { action: "set", workout: "end-60" });
+  await post(`/watts-next/day/${tw}`, { action: "set", workout: "end-60" });
   assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === tw).role === "endurance", "swapping to an easy ride drops the key session label");
 }
 // the checks themselves
@@ -1033,9 +1033,9 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   assert(/FTP test/.test(checkWeek(plan, wk, slots, { "2026-12-07": WORKOUTS.find((w) => w.cat === "test" && w.duration <= 3600)?.id || "x" }, new Set(), false)) || !WORKOUTS.some((w) => w.cat === "test" && w.duration <= 3600), "checks: FTP test only at the end");
   assert(parseReply('Here: {"plan":{"2026-12-07":"x"}} ok').plan["2026-12-07"] === "x" && parseReply("nope") === null && parseReply('{"summary":"x"}') === null, "AI reply parsing");
 }
-await post("/train/plan/end", {});
+await post("/watts-next/plan/end", {});
 delete env.GEMINI_API_KEY;
-await post("/train/plan/end", {});
+await post("/watts-next/plan/end", {});
 
 // --- workout score ---
 {
@@ -1087,14 +1087,14 @@ await post("/train/plan/end", {});
 }
 
 // --- daily adaptation through the pages ---
-r = await post("/train/plan", { type: "fitness", level: "intermediate", day1: "60", day2: "75", day3: "60", day4: "75", day5: "60", day6: "150", day7: "90" });
+r = await post("/watts-next/plan", { type: "fitness", level: "intermediate", day1: "60", day2: "75", day3: "60", day4: "75", day5: "60", day6: "150", day7: "90" });
 const tday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date());
 const addD = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 MOCKW = [...Array.from({ length: 28 }, (_, i) => ({ id: addD(tday, i - 28), hrv: 62, restingHR: 47, ctl: 55, atl: 58 })), { id: tday, hrv: 44, restingHR: 55, sleepSecs: 5 * 3600, ctl: 55, atl: 60 }];
 MOCKA = [];
 let p0 = JSON.parse(store.get("train:plan"));
 const todays0 = allSessions(p0).find((s) => s.date === tday);
-html = await (await req("/train/")).text();
+html = await (await req("/watts-next/")).text();
 let p1 = JSON.parse(store.get("train:plan"));
 assert(!allSessions(p1).some((s) => s.date === tday && s.status === "skipped" && s.adapted === "rest-day") || html.includes("is off today so you can recover"), "Today shows the day off");
 assert(p1.adaptedOn === tday && p1.readiness.band === "rest" && html.includes("Recover today") && html.includes("HRV 44 ms"), "opening Today runs the daily update and shows readiness with reasons");
@@ -1102,7 +1102,7 @@ const todays1 = allSessions(p1).find((s) => s.date === tday);
 assert(!todays1 || !isHardId(todays1.workoutId), "today's ride is easy on a bad day");
 if (todays0 && isHardId(todays0.workoutId)) assert(html.includes("Adjusted from") && p1.log.length > 0, "the change is explained");
 const nb = calls.filter((c) => c.url.includes("/events/bulk")).length;
-await req("/train/");
+await req("/watts-next/");
 assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "second visit the same day doesn't run it again");
 {
   // the coach's note goes by what today is: a strength day with yesterday's ride done is not "today's session"
@@ -1123,7 +1123,7 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   pn.note = { date: tday, text: "Today's session is Endurance 45 (old note)." };
   pn.adaptedOn = tday;
   store.set("train:plan", JSON.stringify(pn));
-  await req("/train/");
+  await req("/watts-next/");
   const pn2 = JSON.parse(store.get("train:plan"));
   assert(pn2.note.v === 2 && !pn2.note.text.includes("old note"), "an old note for today is written again");
   delete env.GEMINI_API_KEY;
@@ -1135,11 +1135,11 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   store.set("train:plan", JSON.stringify(pl));
   MOCKA = [{ id: "i50", name: "Gym: legs", type: "WeightTraining", start_date_local: tday + "T07:00:00", moving_time: 3300, icu_training_load: 25, average_heartrate: 102, max_heartrate: 141 }];
   MOCKS = [{ type: "heartrate", data: Array.from({ length: 3300 }, (_, i) => 90 + (i % 300 < 40 ? 40 : 5)) }];
-  const th = await (await req("/train/")).text();
+  const th = await (await req("/watts-next/")).text();
   const pl2 = JSON.parse(store.get("train:plan"));
   assert(pl2.lifts[tday]?.name === "Gym: legs" && pl2.lifts[tday].traced && JSON.parse(store.get("train:lift:" + tday)).h.length === 110, "a finished strength session is kept with its heart rate");
   assert(th.includes('class="card lift"') && th.includes("Gym: legs") && th.includes("55 min") && th.includes("HR 102 (max 141)") && th.includes('aria-label="Heart rate graph"') && !/lift[^]*class="score/.test(th.split('class="card lift"')[1].split("</div></div>")[0]), "Today shows the strength session and its heart rate, without a score");
-  const dh = await (await req("/train/day/" + tday)).text();
+  const dh = await (await req("/watts-next/day/" + tday)).text();
   assert(dh.includes('class="card lift"') && dh.includes("Gym: legs"), "the day page shows it too");
   assert(/Strength( <i class="mk ok"[^>]*>✓<\/i>| ✓)/.test(th) || /Strength ✓/.test(th), "the week shows the strength session as done");
   MOCKA = []; MOCKS = null;
@@ -1157,11 +1157,11 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
     ts.status = "planned";
     delete pr.ridesCheckedAt; store.set("train:plan", JSON.stringify(pr));
     MOCKA = [{ type: "Ride", start_date_local: tday + "T12:00:00", icu_training_load: 200, moving_time: 3600 }];
-    await req("/train/");
+    await req("/watts-next/");
     const pd = JSON.parse(store.get("train:plan"));
     assert(allSessions(pd).find((s) => s.date === tday && s.workoutId === ts.workoutId)?.status === "done" && pd.adaptedOn === tday, "a ride after the morning run shows as done on the next visit");
     const na = calls.filter((c) => c.url.includes("/activities")).length;
-    await req("/train/plan");
+    await req("/watts-next/plan");
     assert(calls.filter((c) => c.url.includes("/activities")).length === na, "rides are looked up at most every few minutes");
     MOCKA = [];
   }
@@ -1174,35 +1174,35 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   assert(!ch.length && pe.weeks[0].sessions[0].workoutId === "end-45" && pe.log[0].text === "Eased today's ride (Endurance 2h → Endurance 45) because of resting HR 68, 14 above your norm.", "an eased ride's note gives today's latest reasons after a refresh");
 }
 // later in the day the watch syncs a better night: Refresh reads it again
-assert(html.includes('action="/train/refresh"') && html.includes("Updated ") && html.includes("New sleep or HRV data?"), "Today has a Refresh button with the time of the last update");
+assert(html.includes('action="/watts-next/refresh"') && html.includes("Updated ") && html.includes("New sleep or HRV data?"), "Today has a Refresh button with the time of the last update");
 const atBefore = p1.readiness.at;
 MOCKW = [...MOCKW.slice(0, -1), { id: tday, hrv: 66, restingHR: 46, sleepSecs: 8 * 3600, ctl: 55, atl: 56 }];
 await new Promise((res) => setTimeout(res, 5));
-r = await post("/train/refresh", {});
+r = await post("/watts-next/refresh", {});
 p1 = JSON.parse(store.get("train:plan"));
-assert(r.status === 303 && r.headers.get("location") === "/train/?refreshed=1" && p1.readiness.at > atBefore && !p1.readiness.reasons.some((x) => x.text.includes("HRV 44")), "Refresh runs today's update again with the new data");
-html = await (await req("/train/?refreshed=1")).text();
+assert(r.status === 303 && r.headers.get("location") === "/watts-next/?refreshed=1" && p1.readiness.at > atBefore && !p1.readiness.reasons.some((x) => x.text.includes("HRV 44")), "Refresh runs today's update again with the new data");
+html = await (await req("/watts-next/?refreshed=1")).text();
 assert(html.includes("Today is refreshed with your latest data"), "and says so");
 {
   // on Cloudflare: the new readiness is saved before the answer, the rest runs after it (waitUntil)
   const later = [];
   MOCKW = [...MOCKW.slice(0, -1), { id: tday, hrv: 40, restingHR: 58, sleepSecs: 4 * 3600, ctl: 55, atl: 62 }];
-  r = await worker.fetch(new Request(O + "/train/refresh", { method: "POST", body: new URLSearchParams({}), headers: { origin: O, cookie } }), env, { waitUntil: (p) => later.push(p) });
+  r = await worker.fetch(new Request(O + "/watts-next/refresh", { method: "POST", body: new URLSearchParams({}), headers: { origin: O, cookie } }), env, { waitUntil: (p) => later.push(p) });
   const since = (r.headers.get("location").match(/refreshing=(\d+)/) || [])[1];
   p1 = JSON.parse(store.get("train:plan"));
   assert(r.status === 303 && since && later.length === 1 && p1.readiness.pending && p1.readiness.reasons.some((x) => x.text.includes("HRV 40")), "Refresh answers straight away with the new readiness; the rest runs in the background");
-  const st = (await (await req(`/train/refresh/status?since=${since}`)).json()).done;
+  const st = (await (await req(`/watts-next/refresh/status?since=${since}`)).json()).done;
   assert(st === !JSON.parse(store.get("train:plan")).readiness.pending, "status: done only once the background part has finished");
-  html = await (await req(`/train/?refreshing=${since}`)).text();
+  html = await (await req(`/watts-next/?refreshing=${since}`)).text();
   assert(html.includes('id="refreshing"') && html.includes("/refresh/status?since=") && /HRV 4\d ms/.test(html), "Today shows the new numbers and checks back until the rest is done");
   await Promise.all(later);
   p1 = JSON.parse(store.get("train:plan"));
-  assert(!p1.readiness.pending && (await (await req(`/train/refresh/status?since=${since}`)).json()).done === true, "status: done once the background run has finished");
+  assert(!p1.readiness.pending && (await (await req(`/watts-next/refresh/status?since=${since}`)).json()).done === true, "status: done once the background run has finished");
 }
-r = await post("/train/checkin", { feel: "5" });
+r = await post("/watts-next/checkin", { feel: "5" });
 p1 = JSON.parse(store.get("train:plan"));
 assert(r.status === 303 && JSON.parse(store.get("train:checkin:" + tday)).feel === 5 && p1.readiness.checkin.feel === 5, "check-in is saved and re-runs the update");
-r = await post("/train/checkin", { feel: "3", sick: "1" });
+r = await post("/watts-next/checkin", { feel: "3", sick: "1" });
 p1 = JSON.parse(store.get("train:plan"));
 assert(p1.readiness.band === "rest" && p1.readiness.reasons.some((x) => x.text.includes("ill")), "ill check-in: rest");
 // a ride yesterday marks that session done, then RPE
@@ -1217,12 +1217,12 @@ if (!allSessions(p1).some((s) => s.date === yday)) {
   const ssw = workoutById("ss-2x20");
   MOCKS = [{ type: "watts", data: flatten(ssw.steps).flatMap((st) => Array.from({ length: st.d }, (_, t) => Math.round(((st.p ?? st.from + ((st.to - st.from) * t) / st.d) / 100) * 230 + ((t % 7) - 3) * 4))) }];
   MOCKS.push({ type: "heartrate", data: MOCKS[0].data.map((w, i) => (i > 100 && i < 130 ? 0 : Math.round(100 + w / 4))) });
-  await post("/train/checkin", { feel: "4" });
+  await post("/watts-next/checkin", { feel: "4" });
   p1 = JSON.parse(store.get("train:plan"));
   assert(allSessions(p1).find((s) => s.date === yday).status === "done", "yesterday's ride marks it done");
   const sc = allSessions(p1).find((s) => s.date === yday).actual;
   assert(sc.score >= 9 && sc.scored.exec >= 0.95 && sc.scored.power && calls.some((c) => c.url.includes("/activity/i9/streams?types=watts")), `a ride that follows the plan scores high (${sc.score})`);
-  const dh = await (await req("/train/day/" + yday)).text();
+  const dh = await (await req("/watts-next/day/" + yday)).text();
   assert(dh.includes("Workout score") && dh.includes(sc.score.toFixed(1)), "the day page shows the workout score");
   assert(dh.includes("Your ride: Zwift - Watopia") && dh.includes("35.2 km") && dh.includes("NP 196 W") && dh.includes("HR 141 (max 168)") && dh.includes("70 of 73 min"), "the day page shows the ride itself and what the score compared");
   const tr = JSON.parse(store.get("train:ride:" + yday));
@@ -1234,59 +1234,61 @@ if (!allSessions(p1).some((s) => s.date === yday)) {
     const sv = allSessions(pv).find((x) => x.date === yday);
     delete sv.actual.v; delete sv.actual.ride; delete pv.ridesCheckedAt;
     pv.adaptedOn = tday; store.set("train:plan", JSON.stringify(pv));
-    await req("/train/");
+    await req("/watts-next/");
     assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === yday).actual.ride?.np === 196, "an earlier score is redone with the ride's details");
   }
-  assert((await (await req("/train/plan")).text()).includes('class="score sc-hi"'), "the plan shows the score next to the ride");
-  assert((await (await req("/train/progress")).text()).includes("Workout score"), "Progress shows the average score");
+  assert((await (await req("/watts-next/plan")).text()).includes('class="score sc-hi"'), "the plan shows the score next to the ride");
+  assert((await (await req("/watts-next/progress")).text()).includes("Workout score"), "Progress shows the average score");
   MOCKS = null;
-  html = await (await req("/train/")).text();
-  assert(html.includes('action="/train/rpe"') && html.includes(`value="${yday}"`), "asks how hard it was");
-  r = await post("/train/rpe", { date: yday, rpe: "9" });
+  html = await (await req("/watts-next/")).text();
+  assert(html.includes('action="/watts-next/rpe"') && html.includes(`value="${yday}"`), "asks how hard it was");
+  r = await post("/watts-next/rpe", { date: yday, rpe: "9" });
   assert(allSessions(JSON.parse(store.get("train:plan"))).find((s) => s.date === yday).rpe === 9, "RPE saved");
 }
 // a run yesterday shows up and counts
 MOCKA = [...MOCKA, { type: "Run", start_date_local: yday + "T07:00:00", icu_training_load: 60, moving_time: 3000 }];
-await post("/train/checkin", { feel: "4" });
+await post("/watts-next/checkin", { feel: "4" });
 p1 = JSON.parse(store.get("train:plan"));
 assert(p1.runs[yday].load === 60 && p1.readiness.reasons.some((x) => x.text.startsWith("run yesterday")), "the daily update picks up yesterday's run");
-html = await (await req("/train/day/" + yday)).text();
+html = await (await req("/watts-next/day/" + yday)).text();
 assert(html.includes('class="runline">Run: 50 min, load 60'), "the day page shows the run");
-html = await (await req("/train/")).text();
+html = await (await req("/watts-next/")).text();
 if (mondayOf(yday) === mondayOf(tday)) assert(html.includes("Run 50 min") || html.includes("<span>Run</span>"), "the week strip shows the run");
-html = await (await req("/train/progress")).text();
+html = await (await req("/watts-next/progress")).text();
 // (Progress counts from the plan's first week: on a Monday the plan starts today, so yesterday's run is before it.)
 if (p1.weeks[0].start <= yday) assert(/<b>0\.8 h<\/b><span>Run<\/span>/.test(html), "progress shows hours run");
 // --- Intervals.icu webhook ---
 {
-  const hook = (body) => worker.fetch(new Request(O + "/train/webhook", { method: "POST", headers: { "content-type": "application/json", origin: "https://intervals.icu" }, body: JSON.stringify(body) }), env);
+  const hook = (body) => worker.fetch(new Request(O + "/watts-next/webhook", { method: "POST", headers: { "content-type": "application/json", origin: "https://intervals.icu" }, body: JSON.stringify(body) }), env);
   r = await hook({ secret: "x", events: [] });
   assert(r.status === 404, "webhook is off until its secret is set");
-  html = await (await req("/train/settings")).text();
-  assert(html.includes("Instant updates") && html.includes("intervals.icu/oauth/apply") && html.includes("/train/webhook") && html.includes("INTERVALS_WEBHOOK_SECRET") && html.includes("Bearer &lt;string&gt;"), "settings explain how to set up instant updates");
+  html = await (await req("/watts-next/settings")).text();
+  assert(html.includes("Instant updates") && html.includes("intervals.icu/oauth/apply") && html.includes("/watts-next/webhook") && html.includes("INTERVALS_WEBHOOK_SECRET") && html.includes("Bearer &lt;string&gt;"), "settings explain how to set up instant updates");
   Object.assign(env, { INTERVALS_WEBHOOK_SECRET: "hooksecret", INTERVALS_CLIENT_ID: "cid", INTERVALS_CLIENT_SECRET: "csecret" });
   r = await hook({ secret: "wrong", events: [{ type: "ACTIVITY_UPLOADED", athlete_id: "i77" }] });
   assert(r.status === 403, "a wrong secret is refused");
-  r = await worker.fetch(new Request(O + "/train/webhook", { method: "POST", headers: { authorization: "Bearer hooksecret" }, body: JSON.stringify({ events: [] }) }), env);
+  r = await worker.fetch(new Request(O + "/watts-next/webhook", { method: "POST", headers: { authorization: "Bearer hooksecret" }, body: JSON.stringify({ events: [] }) }), env);
   assert(r.status === 200, "the secret also works in the Authorization header");
-  r = await worker.fetch(new Request(O + "/train/webhook", { method: "POST", headers: { authorization: "Bearer nope" }, body: JSON.stringify({ events: [] }) }), env);
+  r = await worker.fetch(new Request(O + "/train/webhook", { method: "POST", headers: { authorization: "Bearer hooksecret" }, body: JSON.stringify({ events: [] }) }), env);
+  assert(r.status === 200, "the old /train webhook URL still works until it's updated in Intervals.icu");
+  r = await worker.fetch(new Request(O + "/watts-next/webhook", { method: "POST", headers: { authorization: "Bearer nope" }, body: JSON.stringify({ events: [] }) }), env);
   assert(r.status === 403, "a wrong Authorization header is refused");
-  r = await worker.fetch(new Request(O + "/train/webhook", { method: "POST", body: "not json" }), env);
+  r = await worker.fetch(new Request(O + "/watts-next/webhook", { method: "POST", body: "not json" }), env);
   assert(r.status === 400, "a body that isn't JSON is refused");
-  html = await (await req("/train/settings")).text();
-  assert(html.includes('href="/train/settings/connect"') && html.includes(">Connect<"), "with the secrets set, settings offer Connect");
-  r = await req("/train/settings/connect");
+  html = await (await req("/watts-next/settings")).text();
+  assert(html.includes('href="/watts-next/settings/connect"') && html.includes(">Connect<"), "with the secrets set, settings offer Connect");
+  r = await req("/watts-next/settings/connect");
   const authUrl = new URL(r.headers.get("location"));
-  assert(r.status === 302 && authUrl.origin + authUrl.pathname === "https://intervals.icu/oauth/authorize" && authUrl.searchParams.get("client_id") === "cid" && authUrl.searchParams.get("scope") === "ACTIVITY:READ" && authUrl.searchParams.get("redirect_uri") === O + "/train/settings/connected", "Connect sends you to Intervals.icu to authorise the app");
+  assert(r.status === 302 && authUrl.origin + authUrl.pathname === "https://intervals.icu/oauth/authorize" && authUrl.searchParams.get("client_id") === "cid" && authUrl.searchParams.get("scope") === "ACTIVITY:READ" && authUrl.searchParams.get("redirect_uri") === O + "/watts-next/settings/connected", "Connect sends you to Intervals.icu to authorise the app");
   const st = authUrl.searchParams.get("state");
-  r = await req("/train/settings/connected?code=good&state=wrong");
+  r = await req("/watts-next/settings/connected?code=good&state=wrong");
   assert(r.headers.get("location").includes("hookerr=") && store.get("train:webhook:link") == null, "a wrong state is refused");
-  r = await req("/train/settings/connect");
+  r = await req("/watts-next/settings/connect");
   const st2 = new URL(r.headers.get("location")).searchParams.get("state");
-  r = await req(`/train/settings/connected?code=good&state=${st2}`);
+  r = await req(`/watts-next/settings/connected?code=good&state=${st2}`);
   const tokCall = calls.findLast((c) => c.url === "https://intervals.icu/api/oauth/token");
-  assert(r.headers.get("location") === "/train/settings?hooked=1" && JSON.parse(store.get("train:webhook:link")).athleteId === "i77" && tokCall.form.client_secret === "csecret" && tokCall.form.code === "good", "the callback swaps the code and remembers the athlete");
-  html = await (await req("/train/settings")).text();
+  assert(r.headers.get("location") === "/watts-next/settings?hooked=1" && JSON.parse(store.get("train:webhook:link")).athleteId === "i77" && tokCall.form.client_secret === "csecret" && tokCall.form.code === "good", "the callback swaps the code and remembers the athlete");
+  html = await (await req("/watts-next/settings")).text();
   assert(html.includes("Connected. New rides are picked up"), "settings show it's connected");
   r = await hook({ secret: "hooksecret", events: [{ type: "ACTIVITY_UPLOADED", athlete_id: "someone-else" }, { type: "CALENDAR_UPDATED", athlete_id: "i77" }] });
   assert(r.status === 200 && (await r.json()).used === 0, "other athletes' and non-activity events are ignored");
@@ -1302,13 +1304,13 @@ if (p1.weeks[0].start <= yday) assert(/<b>0\.8 h<\/b><span>Run<\/span>/.test(htm
   r = await hook({ secret: "hooksecret", events: [{ type: "ACTIVITY_ANALYZED", athlete_id: "i77", activity: { id: "a1" } }] });
   hp = JSON.parse(store.get("train:plan"));
   assert(r.status === 200 && (await r.json()).used === 1 && allSessions(hp).find((x) => x.date === tday).status === "done" && store.get("train:webhook:last"), "your ride today is marked done as soon as it arrives");
-  html = await (await req("/train/")).text();
-  assert(html.includes('action="/train/rpe"') && html.includes(`value="${tday}"`), "and Today asks how hard it was right away");
+  html = await (await req("/watts-next/")).text();
+  assert(html.includes('action="/watts-next/rpe"') && html.includes(`value="${tday}"`), "and Today asks how hard it was right away");
   {
     // a strength session uploaded: the webhook answers at once and the update runs after the answer
     MOCKA = [{ id: "i60", name: "Gym", type: "WeightTraining", start_date_local: tday + "T18:00:00", moving_time: 2700, icu_training_load: 20 }];
     const waits = [];
-    r = await worker.fetch(new Request(O + "/train/webhook", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ secret: "hooksecret", events: [{ type: "ACTIVITY_UPLOADED", athlete_id: "i77" }] }) }), env, { waitUntil: (p) => waits.push(p) });
+    r = await worker.fetch(new Request(O + "/watts-next/webhook", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ secret: "hooksecret", events: [{ type: "ACTIVITY_UPLOADED", athlete_id: "i77" }] }) }), env, { waitUntil: (p) => waits.push(p) });
     assert(r.status === 200 && waits.length === 1, "the webhook answers straight away and works after");
     await Promise.all(waits);
     assert(JSON.parse(store.get("train:plan")).lifts?.[tday]?.name === "Gym", "a strength session arrives by webhook too");
@@ -1326,16 +1328,16 @@ await worker.scheduled({ cron: "30 4 * * *" }, env, { waitUntil: (p) => (waited 
 await waited;
 assert(calls.slice(before2).some((c) => c.url.includes("/wellness?")), "cron trigger runs the daily update");
 
-// --- also under /intervals-mcp/train (workers.dev) ---
-r = await req("/intervals-mcp/train/workouts");
+// --- also under /intervals-mcp/watts-next (workers.dev) ---
+r = await req("/intervals-mcp/watts-next/workouts");
 html = await r.text();
-assert(r.status === 200 && html.includes('href="/intervals-mcp/train/workouts/ss-2x20"'), "also served under /intervals-mcp/train, with its own links");
+assert(r.status === 200 && html.includes('href="/intervals-mcp/watts-next/workouts/ss-2x20"'), "also served under /intervals-mcp/watts-next, with its own links");
 
 // --- sign out ---
-r = await post("/train/logout", {});
+r = await post("/watts-next/logout", {});
 assert(r.status === 303 && /Max-Age=0/.test(r.headers.get("set-cookie")), "sign out clears the cookie");
-html = await (await req("/train/workouts")).text();
-assert(html.includes('action="/train/login"'), "session is gone after sign-out");
+html = await (await req("/watts-next/workouts")).text();
+assert(html.includes('action="/watts-next/login"'), "session is gone after sign-out");
 
 // Hover labels on the workout, ride and heart rate graphs
 {
@@ -1356,7 +1358,7 @@ assert(html.includes('action="/train/login"'), "session is gone after sign-out")
 // No pinch or double-tap zoom and no overscroll bounce on phones; inputs at 16px so iOS doesn't zoom on focus.
 {
   const { trainPage: tp } = await import("./src/train/layout.js");
-  const h = await tp("/train", "t", "<p>x</p>").text();
+  const h = await tp("/watts-next", "t", "<p>x</p>").text();
   assert(h.includes("user-scalable=no") && h.includes("overscroll-behavior:none") && h.includes("touch-action:manipulation") && /input,select\{[^}]*font-size:16px/.test(h), "zoom and overscroll are off on phones");
 }
 
@@ -1366,9 +1368,19 @@ assert(html.includes('action="/train/login"'), "session is gone after sign-out")
   const fakeS = { actual: { time: 3180, load: 32, ride: { name: "R" }, score: 9, scored: { power: true, exec: 0.9, dur: 1, load: 1 } } };
   assert(rs(fakeS, (x) => x).includes("32 TSS") && sl(fakeS, (x) => x, { duration: 2700, tss: 31 }).includes("TSS 32 of 31") && ti.includes("What is TSS?") && ti.includes("IF²"), "finished rides show TSS, with how it's worked out");
   const { planPage: pp } = await import("./src/train/planpages.js");
-  const pl = await pp({ base: "/train", ftp: 230, url: new URL("https://x/train/plan") }, generatePlan(parseGoalForm(form({ type: "ftp", level: "intermediate", day2: "60", day4: "60", day6: "90" }), "2026-11-30"), "2026-11-30"), "2026-11-30").text();
+  const pl = await pp({ base: "/watts-next", ftp: 230, url: new URL("https://x/train/plan") }, generatePlan(parseGoalForm(form({ type: "ftp", level: "intermediate", day2: "60", day4: "60", day6: "90" }), "2026-11-30"), "2026-11-30"), "2026-11-30").text();
   assert(/<span class="du">[^<]*<small> · \d+ TSS<\/small>/.test(pl), "Plan rows show each workout's TSS");
 }
+
+// The old address redirects to Watts Next
+r = await req("/train/plan?x=1", { redirect: "manual" });
+assert(r.status === 301 && r.headers.get("location") === O + "/watts-next/plan?x=1", "old /train links redirect to /watts-next");
+r = await req("/train", { redirect: "manual" });
+assert(r.status === 301 && r.headers.get("location") === O + "/watts-next/", "old /train home redirects");
+r = await post("/train/login", { token: "x" });
+assert(r.status === 308 && r.headers.get("location") === O + "/watts-next/login", "old /train form posts keep their method on the redirect");
+r = await req("/intervals-mcp/train/workouts", { redirect: "manual" });
+assert(r.status === 301 && r.headers.get("location") === O + "/intervals-mcp/watts-next/workouts", "old /intervals-mcp/train redirects too");
 
 // MCP routes are untouched
 r = await req("/intervals-mcp/trainer");

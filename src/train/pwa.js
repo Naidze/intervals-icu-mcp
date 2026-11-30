@@ -14,15 +14,15 @@ export function headTags(base) {
 <meta name="theme-color" content="${BG}" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121414" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Train"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Watts Next"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("${base}/sw.js",{scope:"${base}/"}).catch(()=>{}))</script>`;
 }
 
 export function manifest(base) {
   return {
     id: base + "/",
-    name: "Train",
-    short_name: "Train",
+    name: "Watts Next",
+    short_name: "Watts Next",
     description: "Your personal cycling training plan.",
     start_url: base + "/",
     scope: base + "/",
@@ -49,9 +49,9 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
 }
 
 const OFFLINE = (base) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Offline · Train</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:${BG};color:#17191a;font:16px/1.5 system-ui,sans-serif;text-align:center;padding:24px}
+<title>Offline · Watts Next</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:${BG};color:#17191a;font:16px/1.5 system-ui,sans-serif;text-align:center;padding:24px}
 @media (prefers-color-scheme:dark){body{background:#121414;color:#eceeec}}a{color:inherit;font-weight:600}</style></head>
-<body><div><h1 style="font-size:22px">You're offline</h1><p>Train needs a connection to load your plan.</p><p><a href="${base}/">Try again</a></p></div></body></html>`;
+<body><div><h1 style="font-size:22px">You're offline</h1><p>Watts Next needs a connection to load your plan.</p><p><a href="${base}/">Try again</a></p></div></body></html>`;
 
 function png(b64) {
   const bin = atob(b64);

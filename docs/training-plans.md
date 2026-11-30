@@ -1,6 +1,6 @@
 # Training plans: what the well-known ones have in common
 
-The `/train` coach builds plans from rules. This note is the research behind those rules. I looked at about two dozen widely used cycling plans and coaching methods, wrote down how each one is built (phases, how hard sessions are spread, key workouts, progression, recovery, volume), and turned what they agree on into the goal profiles in `src/train/methods.js`. Both the rule builder (`plan.js`) and the AI coach's prompt (`rulesPrompt()`) use those profiles.
+The `/watts-next` coach builds plans from rules. This note is the research behind those rules. I looked at about two dozen widely used cycling plans and coaching methods, wrote down how each one is built (phases, how hard sessions are spread, key workouts, progression, recovery, volume), and turned what they agree on into the goal profiles in `src/train/methods.js`. Both the rule builder (`plan.js`) and the AI coach's prompt (`rulesPrompt()`) use those profiles.
 
 All descriptions are summaries of each plan's structure in my own words. No workouts are copied from them. The library's workouts are our own, built from structures that are common to all coaching (for example "2 × 20 min just under FTP" or "30 s on, 15 s off").
 
@@ -28,7 +28,7 @@ All descriptions are summaries of each plan's structure in my own words. No work
 | 18 | British Cycling sportive plans (beginner, intermediate, advanced) | Sportives and gran fondos | 12 to 24 weeks. Long rides that grow toward most of the event's length, structured midweek rides, a lighter week every 4th week, a taper of 1-2 weeks. Fuelling and pacing practice on the long ride. |
 | 19 | British Cycling 8-week base and peak plans | Base and road events | 8-week blocks by hours per week. Base: endurance, tempo and skills; peak: event-specific intensity with a taper. |
 | 20 | Wahoo SYSTM (Sufferfest) | All goals, by rider type | A 4-number test (sprint power, 1-min, 5-min and FTP) sets the targets. Plans by goal and rider type; usually 3 hard days a week on low volume, with recovery and yoga days. Tests at the start of a block. |
-| 21 | JOIN | All goals | Adaptive: a goal and your available time per day give a periodised plan; workouts are swapped and rescheduled daily from your feedback, rides and recovery. The model for how `/train` adapts. |
+| 21 | JOIN | All goals | Adaptive: a goal and your available time per day give a periodised plan; workouts are swapped and rescheduled daily from your feedback, rides and recovery. The model for how `/watts-next` adapts. |
 | 22 | Sweet spot training (Coggan, popularised by FasCat and others) | FTP with limited time | Long blocks at 88-94% FTP give a lot of training for the fatigue they cause. Work grows from about 2 × 15 to 2 × 30 min and longer. |
 | 23 | TrainingPeaks Annual Training Plan | Events | Plans weekly training load backward from the event, rising 3 weeks and dropping 1, then a taper that lets form (TSB) rise to about +5 to +25 on the day. |
 | 24 | Cycling Weekly and GCN beginner and weight-loss plans | Weight loss and fitness | Ride more often (4 to 6 days), mostly steady endurance, one or two interval sessions to lift fitness, a long weekend ride. Fuel the hard days; don't diet hard on training days. |
