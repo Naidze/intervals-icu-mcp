@@ -1089,7 +1089,7 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   // Garmin's strength app uploads as a generic "Workout": named like strength, or on a strength day, it counts
   const sp = { strength: [1], strengthDates: {}, weeks: [] };
   const mon = "2026-11-30", tue = "2026-12-01";
-  assert(isLift(sp, { type: "Workout", name: "Strength", start_date_local: tue + "T08:00:00" }) && isLift(sp, { type: "Workout", name: "Morning workout", start_date_local: mon + "T08:00:00" }) && !isLift(sp, { type: "Workout", name: "Yoga", start_date_local: tue + "T08:00:00" }) && !isLift(sp, { type: "Ride", name: "Gym ride", start_date_local: mon + "T08:00:00" }) && isLift(sp, { type: "WeightTraining", start_date_local: tue + "T08:00:00" }), "strength sessions are recognised from Workout uploads too");
+  assert(isLift(sp, { type: "Workout", name: "Strength", start_date_local: tue + "T08:00:00" }) && isLift(sp, { type: "Workout", name: "Morning workout", start_date_local: tue + "T08:00:00" }) && isLift(sp, { type: "Elliptical", name: "Cross trainer", start_date_local: tue + "T08:00:00" }) && isLift(sp, { type: "HighIntensityIntervalTraining", start_date_local: tue + "T08:00:00" }) && !isLift(sp, { type: "Yoga", name: "Yoga", start_date_local: tue + "T08:00:00" }) && !isLift(sp, { type: "Ride", name: "Gym ride", start_date_local: mon + "T08:00:00" }) && isLift(sp, { type: "WeightTraining", start_date_local: tue + "T08:00:00" }), "every gym-type activity counts as strength, on any day");
 }
 {
   // a ride finished after the morning run shows as done on the next visit (no webhook)
