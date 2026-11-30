@@ -1,7 +1,7 @@
 // Portfolio demo of Watts Next (/watts-next): renders the real pages once, with made-up sample data, into static HTML.
 //
 //   node demo/snapshot.mjs <out-dir> [base-path]
-//   e.g. node demo/snapshot.mjs ../naidze.github.io/public/portfolio/train-coach /portfolio/train-coach
+//   e.g. node demo/snapshot.mjs ../naidze.github.io/public/portfolio/watts-next /portfolio/watts-next
 //
 // Nothing here talks to the network: Intervals.icu and Gemini are answered by the mocks below, the "rider" is
 // invented (FTP 250 W), and the plan's history is simulated day by day with the real daily run. Only HTML,
@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const OUT = process.argv[2];
-const BASE = (process.argv[3] || "/portfolio/train-coach").replace(/\/$/, "");
+const BASE = (process.argv[3] || "/portfolio/watts-next").replace(/\/$/, "");
 if (!OUT) {
   console.error("usage: node demo/snapshot.mjs <out-dir> [base-path]");
   process.exit(1);
@@ -382,7 +382,7 @@ while (queue.length) {
     continue;
   }
   let html = await res.text();
-  html = html.replace(/href="\/train([^"]*)"/g, (all, rel) => {
+  html = html.replace(/href="\/watts-next([^"]*)"/g, (all, rel) => {
     const r = rel || "/";
     if (SKIP.some((re) => re.test(r))) return `href="#" data-demo-off`;
     if (/\.(png|webmanifest|js)$/.test(r)) return all;
@@ -398,7 +398,7 @@ while (queue.length) {
 
 function finish(html, route) {
   // Forms keep their real actions (demo.js stops them); point them under the demo path for readability.
-  html = html.replace(/action="\/train/g, `action="${BASE}`).replace(/(['"])\/train(\/|['"])/g, `$1${BASE}$2`);
+  html = html.replace(/action="\/watts-next/g, `action="${BASE}`).replace(/(['"])\/watts-next(\/|['"])/g, `$1${BASE}$2`);
   // No home-screen app bits: manifest, service worker, apple tags.
   html = html
     .replace(/<link rel="manifest"[^>]*>\n?/, "")
@@ -424,7 +424,7 @@ for (const [route, html] of pages) {
   writeFileSync(join(OUT, file), out);
   bytes += out.length;
 }
-const icon = pwaResponse("/train", "/icon-192.png", "GET");
+const icon = pwaResponse("/watts-next", "/icon-192.png", "GET");
 writeFileSync(join(OUT, "icon-192.png"), Buffer.from(await icon.arrayBuffer()));
 copyFileSync(join(HERE, "demo.css"), join(OUT, "demo.css"));
 copyFileSync(join(HERE, "demo.js"), join(OUT, "demo.js"));

@@ -234,10 +234,10 @@ Plain JavaScript modules, no runtime dependencies. Wrangler bundles them from `s
 
 `npm run demo -- <out-dir> [base-path]` renders the training coach's pages with a made-up rider and sample data
 (no network: Intervals.icu and Gemini are mocked in `demo/snapshot.mjs`) into static HTML. The portfolio site
-(Naidze/naidze.github.io) serves the result at `/portfolio/train-coach/`:
+(Naidze/naidze.github.io) serves the result at `/portfolio/watts-next/`:
 
 ```bash
-npm run demo -- ../naidze.github.io/public/portfolio/train-coach /portfolio/train-coach
+npm run demo -- ../naidze.github.io/public/portfolio/watts-next /portfolio/watts-next
 ```
 
 Only HTML plus `demo/demo.css` and `demo/demo.js` are written; the app's code isn't shipped. Forms show a note
