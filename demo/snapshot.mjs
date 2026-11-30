@@ -1,7 +1,7 @@
 // Portfolio demo of /train: renders the real pages once, with made-up sample data, into static HTML.
 //
 //   node demo/snapshot.mjs <out-dir> [base-path]
-//   e.g. node demo/snapshot.mjs ../naidze.github.io/public/portfolio/train-coach /portfolio/train-coach
+//   e.g. node demo/snapshot.mjs ../naidze.github.io/public/portfolio/watts-next /portfolio/watts-next
 //
 // Nothing here talks to the network: Intervals.icu and Gemini are answered by the mocks below, the "rider" is
 // invented (FTP 250 W), and the plan's history is simulated day by day with the real daily run. Only HTML,
@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const OUT = process.argv[2];
-const BASE = (process.argv[3] || "/portfolio/train-coach").replace(/\/$/, "");
+const BASE = (process.argv[3] || "/portfolio/watts-next").replace(/\/$/, "");
 if (!OUT) {
   console.error("usage: node demo/snapshot.mjs <out-dir> [base-path]");
   process.exit(1);
