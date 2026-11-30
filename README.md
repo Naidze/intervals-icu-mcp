@@ -228,3 +228,17 @@ Plain JavaScript modules, no runtime dependencies. Wrangler bundles them from `s
 - **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
 - **Trust:** friends' API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can revoke their key in Intervals.icu at any time.
 - **Tests:** run `node test.mjs` (240 cases, with mocked KV, Intervals.icu and Garmin APIs).
+
+## Portfolio demo of /train
+
+`npm run demo -- <out-dir> [base-path]` renders the training coach's pages with a made-up rider and sample data
+(no network: Intervals.icu and Gemini are mocked in `demo/snapshot.mjs`) into static HTML. The portfolio site
+(Naidze/naidze.github.io) serves the result at `/portfolio/train-coach/`:
+
+```bash
+npm run demo -- ../naidze.github.io/public/portfolio/train-coach /portfolio/train-coach
+```
+
+Only HTML plus `demo/demo.css` and `demo/demo.js` are written; the app's code isn't shipped. Forms show a note
+instead of posting, and the Coach page answers its suggested questions with replies worked out at build time.
+Run it again after UI changes to refresh the demo.

@@ -1,0 +1,60 @@
+// Portfolio demo: the pages are static snapshots, so forms can't post. Show a note instead, and give the
+// Coach chat canned answers (worked out when the snapshot was made) so it still types and replies.
+(function () {
+  var D = window.DEMO || {};
+  var NOTES = [
+    [/\/coach$/, "The demo coach answers the suggested questions. The real one (Gemini) answers anything and can change your plan."],
+    [/\/checkin$/, "Check-in noted. In the real app this updates today's readiness and can ease or swap today's ride."],
+    [/\/rpe$/, "Thanks! In the real app your effort rating tunes the next hard session."],
+    [/\/refresh$/, "In the real app this pulls the latest sleep and HRV from Intervals.icu and Garmin, then re-plans today."],
+    [/\/day\/|\/plan\/put$/, "In the real app this moves, swaps or skips the ride and updates your Intervals.icu calendar."],
+    [/\/plan\/(week|thisweek)$/, "In the real app this re-plans the rest of your plan around the new week."],
+    [/\/plan$/, "In the real app this builds a new periodised plan for your goal and sends it to Intervals.icu."],
+    [/\/send$/, "In the real app this puts the workout on your Intervals.icu calendar, which syncs to Zwift or Garmin."],
+  ];
+  var timer;
+  function toast(text) {
+    var t = document.querySelector(".demo-toast");
+    if (!t) { t = document.createElement("div"); t.className = "demo-toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+    t.textContent = text + " (Demo: nothing is saved.)";
+    t.classList.add("on");
+    clearTimeout(timer);
+    timer = setTimeout(function () { t.classList.remove("on"); }, 4200);
+  }
+  function noteFor(action) {
+    var path = new URL(action, location.href).pathname.replace(/\/$/, "");
+    for (var i = 0; i < NOTES.length; i++) if (NOTES[i][0].test(path)) return NOTES[i][1];
+    return "This would change your plan in the real app.";
+  }
+  // Capture phase: before the app's own handlers mark the form busy.
+  document.addEventListener("submit", function (e) {
+    var f = e.target;
+    if (f.id === "ask" || f.classList.contains("sugg")) {
+      if (e.submitter && e.submitter.name === "clear") { e.preventDefault(); e.stopImmediatePropagation(); toast("Chat cleared."); document.querySelectorAll("#chat .msg").forEach(function (m) { m.remove(); }); }
+      return; // the chat's own script sends it; fetch below answers
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    toast(noteFor(f.getAttribute("action") || location.pathname));
+  }, true);
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a[data-demo-off]");
+    if (a) { e.preventDefault(); toast("That page is only in the real app."); }
+  });
+  // The chat posts with fetch: answer from the canned replies.
+  var realFetch = window.fetch;
+  window.fetch = function (input, init) {
+    var url = String(input && input.url ? input.url : input);
+    if (/\/coach(\/reply)?(\?|$)/.test(new URL(url, location.href).pathname + "?")) {
+      var q = init && init.body && init.body.get ? String(init.body.get("q") || "") : "";
+      var r = (D.replies || {})[q];
+      var body = r
+        ? { reply: r.reply, changes: r.changes || [], via: null }
+        : { reply: "In this demo I can only answer the suggested questions below. The real coach (Gemini, with Cloudflare Workers AI as backup) answers anything about your plan and can move, swap or build rides for you.", changes: [], via: null };
+      return new Promise(function (res) {
+        setTimeout(function () { res(new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } })); }, 900 + Math.random() * 700);
+      });
+    }
+    return realFetch.apply(this, arguments);
+  };
+})();
