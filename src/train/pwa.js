@@ -48,7 +48,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
 `;
 }
 
-const OFFLINE = (base) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+const OFFLINE = (base) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Offline · Train</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:${BG};color:#17191a;font:16px/1.5 system-ui,sans-serif;text-align:center;padding:24px}
 @media (prefers-color-scheme:dark){body{background:#121414;color:#eceeec}}a{color:inherit;font-weight:600}</style></head>
 <body><div><h1 style="font-size:22px">You're offline</h1><p>Train needs a connection to load your plan.</p><p><a href="${base}/">Try again</a></p></div></body></html>`;
