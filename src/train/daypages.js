@@ -175,9 +175,10 @@ function loadBars(plan, actual, today) {
 export async function progressPage({ base, owner, athlete }, plan, today) {
   const sess = allSessions(plan).filter((s) => s.date < today);
   const done = sess.filter((s) => s.status === "done").length;
-  const missed = sess.filter((s) => s.status === "missed").length;
-  const skipped = sess.filter((s) => s.status === "skipped").length;
-  const rate = done + missed + skipped ? Math.round((done / (done + missed + skipped)) * 100) : null;
+  // A rest day the coach gave you (low readiness, ill or injured) isn't due; a ride you skipped yourself counts as missed.
+  const restDays = sess.filter((s) => s.status === "skipped" && s.adapted === "rest-day").length;
+  const missed = sess.filter((s) => s.status === "missed" || (s.status === "skipped" && s.adapted !== "rest-day")).length;
+  const rate = done + missed ? Math.round((done / (done + missed)) * 100) : null;
   const scored = allSessions(plan).filter((s) => s.status === "done" && s.actual?.score != null);
   const avgScore = scored.length ? scored.reduce((t, s) => t + s.actual.score, 0) / scored.length : null;
   const from = plan.start < addDays(today, -180) ? addDays(today, -180) : addDays(plan.start, -14);
@@ -210,7 +211,7 @@ export async function progressPage({ base, owner, athlete }, plan, today) {
     base,
     "Progress",
     `<h1>Progress</h1><p class="sub">Since ${dayLabel(plan.start)}.</p>
-<div class="card"><div class="stats">${stat(rate == null ? "–" : rate + "%", "Rides done")}${stat(`${done}/${done + missed + skipped}`, "Done / due")}${stat(hours.toFixed(1) + " h", "Ridden")}${avgScore != null ? stat(avgScore.toFixed(1), "Workout score") : ""}${runHours ? stat(runHours.toFixed(1) + " h", "Run") : ""}${
+<div class="card"><div class="stats">${stat(rate == null ? "–" : rate + "%", "Rides done")}${stat(`${done}/${done + missed}`, "Done / due")}${restDays ? stat(String(restDays), restDays === 1 ? "Coach rest day" : "Coach rest days") : ""}${stat(hours.toFixed(1) + " h", "Ridden")}${avgScore != null ? stat(avgScore.toFixed(1), "Workout score") : ""}${runHours ? stat(runHours.toFixed(1) + " h", "Run") : ""}${
       startFit && nowFit ? stat(`${Math.round(startFit.ctl)} → ${Math.round(nowFit.ctl)}`, "Fitness (CTL)") : ""
     }${ftpNow ? stat(plan.ftpStart && plan.ftpStart !== ftpNow ? `${plan.ftpStart} → ${ftpNow} W` : `${ftpNow} W`, "FTP") : ""}</div></div>
 <h2>Fitness, fatigue and form</h2><div class="card">${lineChart(series, {
