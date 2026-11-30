@@ -51,6 +51,11 @@ function doneLine(week) {
   return ` · done ${longDur(t)}, load ${l}`;
 }
 
+// The Plan list's status column: one mark per row, so rows stay on one line.
+const OK_MARK = `<i class="mk ok" title="Done">✓</i>`;
+const planMark = (s) =>
+  `<span class="st">${s.status === "done" ? scoreBadge(s).trim() || OK_MARK : s.status === "missed" ? `<i class="mk miss" title="Missed">✕</i>` : s.adapted && s.status !== "skipped" ? `<i class="mk ad" title="Adjusted">↻</i>` : ""}</span>`;
+
 const statusMark = (s) =>
   s.status === "done" ? ` <i class="mk ok" title="Done">✓</i>${scoreBadge(s)}` : s.status === "missed" ? ` <i class="mk miss" title="Missed">✕</i>` : s.adapted ? ` <i class="mk ad" title="Adjusted">↻</i>` : "";
 
@@ -231,22 +236,22 @@ export function planPage({ base, ftp, url, env }, plan, today) {
       const rides = w.sessions.map((s) => {
         const wk = workoutById(s.workoutId);
         if (s.status === "skipped")
-          return { date: s.date, k: 1, html: `<li class="restday st-skipped${s.date < today ? " past" : ""}${s.date === today ? " today" : ""}"><span class="d">${dayLabel(s.date)}</span><a class="rn" href="${base}/day/${s.date}">Rest day</a><span class="r">Skipped ${esc(wk.name)}</span><span></span></li>` };
-        return { date: s.date, k: 1, html: `<li class="${s.date < today ? "past" : ""}${s.date === today ? " today" : ""} st-${s.status}"><span class="d">${dayLabel(s.date)}${statusMark(s)}</span><a href="${base}/day/${s.date}">${esc(wk.name)}</a><span class="r">${ROLE[s.role] || ""}</span><span>${longDur(wk.duration)}</span></li>` };
+          return { date: s.date, k: 1, html: `<li class="restday st-skipped${s.date < today ? " past" : ""}${s.date === today ? " today" : ""}">${planMark(s)}<span class="d">${dayLabel(s.date)}</span><a class="rn" href="${base}/day/${s.date}">Rest day</a><span class="r">Skipped ${esc(wk.name)}</span><span></span></li>` };
+        return { date: s.date, k: 1, html: `<li class="${s.date < today ? "past" : ""}${s.date === today ? " today" : ""} st-${s.status}">${planMark(s)}<span class="d">${dayLabel(s.date)}</span><a href="${base}/day/${s.date}">${esc(wk.name)}</a><span class="r">${ROLE[s.role] || ""}</span><span class="du">${longDur(wk.duration)}</span></li>` };
       });
       const gym = [0, 1, 2, 3, 4, 5, 6]
         .map((i) => addDays(w.start, i))
         .filter((d) => d >= plan.start && (isStrengthDay(plan, d) || plan.lifts?.[d]))
-        .map((d) => ({ date: d, k: 0, html: `<li class="strength${d < today ? " past" : ""}${d === today ? " today" : ""}"><span class="d">${dayLabel(d)}${plan.lifts?.[d] ? ` <i class="mk ok" title="Done">✓</i>` : ""}</span><a href="${base}/day/${d}">Strength training</a><span class="r">Your coach</span><span></span></li>` }));
+        .map((d) => ({ date: d, k: 0, html: `<li class="strength${d < today ? " past" : ""}${d === today ? " today" : ""}"><span class="st">${plan.lifts?.[d] ? OK_MARK : ""}</span><span class="d">${dayLabel(d)}</span><a href="${base}/day/${d}">Strength training</a><span class="r">Your coach</span><span></span></li>` }));
       // Every other day of the plan is a rest day, shown in its place too.
       const taken = new Set([...gym, ...rides].map((x) => x.date));
       const rest = [0, 1, 2, 3, 4, 5, 6]
         .map((i) => addDays(w.start, i))
         .filter((d) => d >= plan.start && d <= plan.goal.date && !taken.has(d))
-        .map((d) => ({ date: d, k: 2, html: `<li class="restday${d < today ? " past" : ""}${d === today ? " today" : ""}"><span class="d">${dayLabel(d)}</span><span class="rn">Rest day</span><span class="r"></span><span></span></li>` }));
+        .map((d) => ({ date: d, k: 2, html: `<li class="restday${d < today ? " past" : ""}${d === today ? " today" : ""}"><span class="st"></span><span class="d">${dayLabel(d)}</span><span class="rn">Rest day</span><span class="r"></span><span></span></li>` }));
       const items = [...gym, ...rides, ...rest].sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k);
       const rows = w.sessions.length ? items.map((x) => x.html).join("") : "";
-      return `<details class="wkrow"${w === cur ? " open" : ""}><summary><i class="dot ph-${w.phase}"></i><b>Week ${w.n}</b><span>${dayLabel(w.start, { day: "numeric", month: "short" })} · ${PHASES[w.phase].name}${w.recovery ? " · recovery" : ""}</span><em>${w.days ? `<a class="oneoff" href="${base}/plan/thisweek" title="Riding time changed for this week only">this week only</a> · ` : ""}${longDur(weekTime(w))} · ${weekLoad(w)}</em></summary><ul class="sess">${rows || `<li><span class="note">No rides this week.</span></li>${[...gym, ...rest].sort((a, b) => a.date.localeCompare(b.date)).map((x) => x.html).join("")}`}</ul></details>`;
+      return `<details class="wkrow"${w === cur ? " open" : ""}><summary><i class="dot ph-${w.phase}"></i><b>Week ${w.n}</b><span>${dayLabel(w.start, { day: "numeric", month: "short" })} · ${PHASES[w.phase].name}${w.recovery ? " · recovery" : ""}</span><em>${w.days ? `<a class="oneoff" href="${base}/plan/thisweek" title="Riding time changed for this week only">this week only</a> · ` : ""}${longDur(weekTime(w))} · ${weekLoad(w)}</em></summary><ul class="sess">${rows || `<li><span class="st"></span><span class="note">No rides this week.</span></li>${[...gym, ...rest].sort((a, b) => a.date.localeCompare(b.date)).map((x) => x.html).join("")}`}</ul></details>`;
     })
     .join("");
   const used = [...new Set(plan.weeks.map((w) => w.phase))];
