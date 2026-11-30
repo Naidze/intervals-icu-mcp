@@ -1242,6 +1242,16 @@ if (p1.weeks[0].start <= yday) assert(/<b>0\.8 h<\/b><span>Run<\/span>/.test(htm
   assert(r.status === 200 && (await r.json()).used === 1 && allSessions(hp).find((x) => x.date === tday).status === "done" && store.get("train:webhook:last"), "your ride today is marked done as soon as it arrives");
   html = await (await req("/train/")).text();
   assert(html.includes('action="/train/rpe"') && html.includes(`value="${tday}"`), "and Today asks how hard it was right away");
+  {
+    // a strength session uploaded: the webhook answers at once and the update runs after the answer
+    MOCKA = [{ id: "i60", name: "Gym", type: "WeightTraining", start_date_local: tday + "T18:00:00", moving_time: 2700, icu_training_load: 20 }];
+    const waits = [];
+    r = await worker.fetch(new Request(O + "/train/webhook", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ secret: "hooksecret", events: [{ type: "ACTIVITY_UPLOADED", athlete_id: "i77" }] }) }), env, { waitUntil: (p) => waits.push(p) });
+    assert(r.status === 200 && waits.length === 1, "the webhook answers straight away and works after");
+    await Promise.all(waits);
+    assert(JSON.parse(store.get("train:plan")).lifts?.[tday]?.name === "Gym", "a strength session arrives by webhook too");
+    hp = JSON.parse(store.get("train:plan"));
+  }
   MOCKA = [];
   hp.adaptedOn = "2000-01-01";
   store.set("train:plan", JSON.stringify(hp));
