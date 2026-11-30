@@ -40,7 +40,7 @@ export async function handleTrain(request, env, base, path, exec = null) {
   if (path === "/privacy" && method === "GET") return privacyPage(BASE_PATH); // public, linked from the Intervals.icu app
 
   // Intervals.icu webhook: public, checked by its shared secret (before the same-origin and sign-in checks).
-  if (path === "/webhook" && method === "POST") return handleWebhook(request, env, (tz) => localDay(tz));
+  if (path === "/webhook" && method === "POST") return handleWebhook(request, env, (tz) => localDay(tz), exec);
 
   if (method === "POST" && !sameOrigin(request)) return new Response("Forbidden", { status: 403 });
 

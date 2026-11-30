@@ -1,4 +1,4 @@
-// Intervals.icu webhooks: a ride is picked up within a minute or two of uploading (marked done, the RPE
+// Intervals.icu webhooks: a ride or strength session is picked up within a minute or two of uploading (marked done, the RPE
 // question appears on Today, and the plan adapts) instead of at the next morning run.
 //
 // Setup (once): create an app at intervals.icu/oauth/apply, then under Settings → Manage App set the webhook
@@ -22,7 +22,9 @@ export const webhookLink = (env) => env.USERS.get(LINK_KEY, "json");
 
 // POST <base>/webhook from Intervals.icu. Public: the secret in the body is the check. Always answers 200
 // for a valid secret (Intervals.icu retries anything else), even when the event isn't ours.
-export async function handleWebhook(request, env, today) {
+// With exec (the Worker's ctx), it answers at once and updates the plan after the answer (waitUntil), so
+// Intervals.icu never waits on the AI coach.
+export async function handleWebhook(request, env, today, exec = null) {
   if (!env.INTERVALS_WEBHOOK_SECRET) return new Response("Not configured", { status: 404 });
   let body;
   try {
@@ -41,13 +43,17 @@ export async function handleWebhook(request, env, today) {
     (e) => ACTIVITY_EVENTS.has(e?.type) && owner && (String(e.athlete_id) === String(link?.athleteId) || String(e.athlete_id) === String(owner.athleteId))
   );
   if (!mine.length) return Response.json({ ok: true, used: 0 });
-  try {
-    const athlete = await athleteInfo(env, owner).catch(() => null);
-    await runDaily(env, owner, today(athlete?.timezone), { force: true, athlete });
-    await env.USERS.put("train:webhook:last", new Date().toISOString());
-  } catch {
-    // The morning run catches up; don't make Intervals.icu retry.
-  }
+  const job = (async () => {
+    try {
+      const athlete = await athleteInfo(env, owner).catch(() => null);
+      await env.USERS.put("train:webhook:last", new Date().toISOString());
+      await runDaily(env, owner, today(athlete?.timezone), { force: true, athlete });
+    } catch {
+      // The morning run catches up; don't make Intervals.icu retry.
+    }
+  })();
+  if (exec?.waitUntil) exec.waitUntil(job);
+  else await job;
   return Response.json({ ok: true, used: mine.length });
 }
 
