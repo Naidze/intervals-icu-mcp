@@ -18,8 +18,8 @@ const CSS = `
 --z1:#9aa0a6;--z2:#4a7fe0;--z3:#3aa565;--z4:#e2b52b;--z5:#ec8432;--z6:#d9473f;--gtext:#454b4f}
 @media (prefers-color-scheme:dark){:root{--bg:#121414;--card:#1b1e1e;--ink:#eceeec;--muted:#9aa19f;--line:#2d3231;--soft:#242828;--accent:#5cc49a;--accent-ink:#0d1a14;--err:#ff8a80;
 --z1:#6f767b;--z2:#5b8ff0;--z3:#4cb977;--z4:#e9c03f;--z5:#f39447;--z6:#e9594f;--gtext:#c9cfcd}}
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;overscroll-behavior:none;touch-action:manipulation}
+body{margin:0;overscroll-behavior:none;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 a{color:inherit}
 header.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .bar-in{max-width:880px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:16px}
@@ -63,7 +63,7 @@ ul.steps i.bar{flex:none;width:4px;align-self:stretch;border-radius:4px}
 ul.steps div{flex:1;min-width:0}ul.steps b{display:block;font-weight:600}ul.steps span{font-size:13px;color:var(--muted)}
 ul.steps em{font-style:normal;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 label{display:block;font-weight:600;margin:0 0 6px}
-input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
 button,.btn{display:inline-block;padding:10px 16px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:650;cursor:pointer;text-decoration:none}
 button.ghost,.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.row>.grow{flex:1;min-width:160px}
@@ -155,7 +155,7 @@ svg .lb.plan{fill:var(--line)}svg .lb.act{fill:var(--accent)}i.sw.plan{backgroun
 @keyframes spin{to{transform:rotate(360deg)}}@keyframes fadein{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}.busy{animation:none}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button:disabled{opacity:.55;cursor:default}
-textarea.ask{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;resize:vertical}
+textarea.ask{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;resize:vertical}
 .sugg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.sugg button{padding:6px 12px;font-size:13px;background:var(--soft);color:var(--ink);font-weight:500}
 @media (max-width:620px){nav a{padding:6px 7px;font-size:13px}}
 button.danger{background:transparent;color:var(--err);border:1px solid var(--line)}
@@ -187,7 +187,7 @@ export function trainPage(base, title, inner, { active = null, status = 200, hea
             `<a href="${base}${p || "/"}"${p === active ? ' class="on" aria-current="page"' : ""}${p === "/settings" ? ' aria-label="Settings"' : ""}>${p === "/settings" ? '<span class="lbl">Settings</span><span class="ico" aria-hidden="true">⚙</span>' : n}</a>`
         ).join("")}</nav>`;
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="robots" content="noindex"><title>${escapeHtml(title)} · Train</title>${headTags(base)}<style>${CSS}</style></head><body>
 <header class="top"><div class="bar-in"><a class="brand" href="${base}/"><i></i>Train</a>${nav}</div></header>
 <main>${inner}</main><script>${BUSY_JS}</script>${inner.includes('class="hov"') ? `<script>${HOVER_JS}</script>` : ""}</body></html>`,

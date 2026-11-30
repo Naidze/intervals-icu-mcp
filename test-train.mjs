@@ -1322,6 +1322,13 @@ assert(html.includes('action="/train/login"'), "session is gone after sign-out")
   assert(dec(hg).length === 3 && dec(hg)[2].t === "1:30", "strength heart rate graph has hover points");
 }
 
+// No pinch or double-tap zoom and no overscroll bounce on phones; inputs at 16px so iOS doesn't zoom on focus.
+{
+  const { trainPage: tp } = await import("./src/train/layout.js");
+  const h = await tp("/train", "t", "<p>x</p>").text();
+  assert(h.includes("user-scalable=no") && h.includes("overscroll-behavior:none") && h.includes("touch-action:manipulation") && /input,select\{[^}]*font-size:16px/.test(h), "zoom and overscroll are off on phones");
+}
+
 // MCP routes are untouched
 r = await req("/intervals-mcp/trainer");
 assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
