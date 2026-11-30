@@ -5,7 +5,7 @@ import { garminGet } from "../garmin/api.js";
 import { intervals } from "../intervals/api.js";
 import { garminFor } from "../users.js";
 import { addDays } from "../util.js";
-import { adaptToday, applyLifts, applyRpe, applyRuns, isLift, isRun, logChanges, markCompletion, readiness } from "./adapt.js";
+import { adaptToday, applyLifts, applyRpe, applyRuns, isCommute, isLift, isRun, logChanges, markCompletion, readiness } from "./adapt.js";
 import { dailyNote, hasCoachAI, withTimeout } from "./gemini.js";
 import { aiAdapt } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
@@ -75,8 +75,8 @@ export async function refreshReadiness(env, owner, today) {
 // Score rides marked done (0-10 against the planned workout) from their power streams: a few per run, each
 // stream call time-limited; a ride whose stream can't be read is tried again on later runs, then scored
 // from duration and load only.
-// v2 also keeps the ride's own numbers (s.actual.ride) and its power trace (KV train:ride:<date>); v3 adds heart rate.
-const SCORE_V = 3;
+// v2 also keeps the ride's own numbers (s.actual.ride) and its power trace (KV train:ride:<date>); v3 adds heart rate; v4 scores only the matched ride (not commutes).
+const SCORE_V = 4;
 const needsScore = (s, today) => s.status === "done" && s.actual && (s.actual.score == null || s.actual.v !== SCORE_V) && !s.actual.noscore && s.date >= addDays(today, -3) && s.date <= today;
 const rideKey = (date) => "train:ride:" + date;
 export const getRideTrace = (env, date) => env.USERS.get(rideKey(date), "json").catch(() => null);
@@ -97,7 +97,8 @@ export async function scoreDone(env, owner, plan, acts, today, ftp, timeoutMs = 
     const w = workoutById(s.workoutId);
     if (!w) { s.actual.noscore = true; continue; }
     const day = (Array.isArray(acts) ? acts : []).filter((a) => /Ride/.test(a.type || "") && String(a.start_date_local || "").startsWith(s.date));
-    const main = day.reduce((m, a) => (!m || (a.icu_training_load || 0) > (m.icu_training_load || 0) ? a : m), null);
+    // The ride matched to the session (markCompletion), else the biggest non-commute ride of the day.
+    const main = day.find((a) => a.id && a.id === s.actual.ids?.[0]) || day.filter((a) => !isCommute(a)).reduce((m, a) => (!m || (a.icu_training_load || 0) > (m.icu_training_load || 0) ? a : m), null);
     let watts = null, hr = null, failed = false;
     if (main?.id) {
       const streams = await withTimeout(intervals(owner.apiKey, `/activity/${main.id}/streams?types=watts,heartrate,time`), timeoutMs, "data").catch(() => ((failed = true), null));
@@ -106,6 +107,11 @@ export async function scoreDone(env, owner, plan, acts, today, ftp, timeoutMs = 
       hr = perSecond(get("heartrate"), get("time"));
     }
     if (failed && (s.actual.tries = (s.actual.tries || 0) + 1) < 3) continue;
+    if (main) {
+      // Only the matched ride's time and load (older entries added up every ride of the day).
+      s.actual.time = main.moving_time || s.actual.time;
+      s.actual.load = Math.round(main.icu_training_load ?? s.actual.load);
+    }
     const rideFtp = main?.icu_ftp || ftp;
     const r = scoreRide(w, { time: s.actual.time, load: s.actual.load, watts, ftp: rideFtp });
     s.actual.score = r.score;

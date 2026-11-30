@@ -2,7 +2,7 @@
 import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
-import { adaptToday, applyRpe, applyRuns, isLift, markCompletion, readiness } from "./src/train/adapt.js";
+import { adaptToday, applyRpe, applyRuns, isCommute, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
 import { dailyNote, pickFlash, planContext, todayLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
@@ -1026,6 +1026,33 @@ await post("/train/plan/end", {});
   const np = scoreRide(e, { time: e.duration * 0.5, load: e.tss * 0.5, ftp });
   assert(!np.power && np.score < 3, "without power the score comes from time and load");
   assert(perSecond([100, 200], [0, 2]).join() === "100,0,200", "power stream gaps count as 0 W");
+}
+
+// --- commutes ---
+{
+  const d = "2026-12-02";
+  const mk = () => ({ weeks: [{ start: "2026-11-30", sessions: [{ date: d, workoutId: "th-3x10", role: "quality", status: "planned" }] }], log: [] });
+  const w = workoutById("th-3x10");
+  const c1 = { id: "c1", type: "Ride", name: "Morning commute", start_date_local: d + "T07:30:00", moving_time: 1500, icu_training_load: 18 };
+  const c2 = { id: "c2", type: "Ride", name: "Evening ride", commute: true, start_date_local: d + "T17:30:00", moving_time: 1600, icu_training_load: 20 };
+  const wk = { id: "w1", type: "VirtualRide", name: "Zwift", start_date_local: d + "T19:00:00", moving_time: w.duration + 120, icu_training_load: w.tss + 3 };
+  assert(isCommute(c1) && isCommute(c2) && !isCommute(wk), "commutes are recognised by flag or name");
+  let p = mk();
+  markCompletion(p, [c1, c2], addDays0(d, 1));
+  assert(p.weeks[0].sessions[0].status === "missed", "commutes alone don't tick off a workout");
+  p = mk();
+  markCompletion(p, [c1, wk, c2], d);
+  const a = p.weeks[0].sessions[0].actual;
+  assert(p.weeks[0].sessions[0].status === "done" && a.ids.join() === "w1" && a.load === w.tss + 3 && a.time === w.duration + 120 && a.also.n === 2 && a.also.commutes === 2 && a.also.load === 38, "the workout is matched to its ride, commutes noted beside it");
+  // an unflagged ride stood in first; the real workout arriving later takes its place
+  p = mk();
+  const spin = { id: "s1", type: "Ride", name: "Spin", start_date_local: d + "T08:00:00", moving_time: 3600, icu_training_load: Math.ceil(w.tss * 0.6) };
+  markCompletion(p, [spin], d);
+  assert(p.weeks[0].sessions[0].actual.ids[0] === "s1", "a ride can stand in until the workout arrives");
+  p.weeks[0].sessions[0].actual.score = 5;
+  markCompletion(p, [spin, wk], d);
+  assert(p.weeks[0].sessions[0].actual.ids[0] === "w1" && p.weeks[0].sessions[0].actual.score == null && p.weeks[0].sessions[0].actual.also.n === 1, "the workout uploaded later replaces it and is scored again");
+  assert(matchRide(w, [c1, c2]) === null, "no ride to match when there are only commutes");
 }
 
 // --- daily adaptation through the pages ---
