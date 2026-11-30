@@ -212,7 +212,7 @@ function libraryPage({ base, url, owner, ftp }) {
   const cards = list
     .map(
       (w) => `<a class="wk" href="${base}/workouts/${w.id}${forDay ? "?for=" + forDay : ""}"><h3>${esc(w.name)}</h3>
-<div class="meta">${longDur(w.duration)} · load ${w.tss} · level ${w.level}</div>${powerGraph(w.steps, ftp, { compact: true })}</a>`
+<div class="meta">${longDur(w.duration)} · ${w.tss} TSS · level ${w.level}</div>${powerGraph(w.steps, ftp, { compact: true })}</a>`
     )
     .join("");
   return trainPage(
@@ -239,7 +239,7 @@ function workoutPage({ base, url, owner, athlete, ftp }, w, msg = "", plan = nul
     `<a class="back" href="${base}/workouts?c=${w.cat}">← ${esc(cat.name)}</a>${flash}
 <div class="card"><div class="ghead"><h2>${esc(w.name)}</h2><span>${esc(summaryLine(w, ftp))}</span></div>
 ${powerGraph(w.steps, ftp)}${zoneLegend(w.steps)}
-<div class="stats"><div><b>${longDur(w.duration)}</b><span>Duration</span></div><div><b>${w.tss}</b><span>Load (TSS)</span></div><div><b>${w.if.toFixed(2)}</b><span>Intensity</span></div><div><b>${w.level}/10</b><span>Level</span></div></div>
+<div class="stats"><div><b>${longDur(w.duration)}</b><span>Duration</span></div><div><b>${w.tss}</b><span>Target TSS</span></div><div><b>${w.if.toFixed(2)}</b><span>Intensity</span></div><div><b>${w.level}/10</b><span>Level</span></div></div>
 <p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>
 ${stepRows(w.steps, ftp)}</div>
 ${

@@ -10,7 +10,7 @@ import { allSessions, weekLoad, weekOf } from "./plan.js";
 import { dayLabel } from "./planpages.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
-import { liftCard, rideLegend, rideSummary, scoreLine } from "./score.js";
+import { liftCard, rideLegend, rideSummary, scoreLine, TSS_INFO } from "./score.js";
 
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
 const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };
@@ -20,7 +20,7 @@ function altList(base, date, title, list, ftp) {
   return `<h3 class="alt">${title}</h3><div class="alts">${list
     .map(
       (w) => `<form method="post" action="${base}/day/${date}"><input type="hidden" name="action" value="set"><input type="hidden" name="workout" value="${w.id}">
-<button type="submit" class="altbtn"><b>${esc(w.name)}</b><span>${longDur(w.duration)} · load ${w.tss} · level ${w.level}</span>${powerGraph(w.steps, ftp, { compact: true })}</button></form>`
+<button type="submit" class="altbtn"><b>${esc(w.name)}</b><span>${longDur(w.duration)} · ${w.tss} TSS · level ${w.level}</span>${powerGraph(w.steps, ftp, { compact: true })}</button></form>`
     )
     .join("")}</div>`;
 }
@@ -63,8 +63,8 @@ export function dayPage({ base, ftp, url, trace = null, liftTrace = null }, plan
     );
   }
   const w = workoutById(s.workoutId);
-  const card = `<div class="card"><div class="ghead"><h2><a href="${base}/workouts/${w.id}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))}</span></div>
-<div class="tag">${STATUS[s.status]}${s.adapted ? " · adjusted" : ""}</div>${powerGraph(w.steps, ftp, { ride: s.status === "done" ? trace : null })}${zoneLegend(w.steps)}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc) + scoreLine(s, esc, w) : ""}
+  const card = `<div class="card"><div class="ghead"><h2><a href="${base}/workouts/${w.id}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))} · ${w.tss} TSS</span></div>
+<div class="tag">${STATUS[s.status]}${s.adapted ? " · adjusted" : ""}</div>${powerGraph(w.steps, ftp, { ride: s.status === "done" ? trace : null })}${zoneLegend(w.steps)}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc) + scoreLine(s, esc, w) : ""}${TSS_INFO}
 <p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>${s.original && s.original !== s.workoutId ? `<p class="note">Originally ${esc(workoutById(s.original).name)}.</p>` : ""}${stepRows(w.steps, ftp)}
 ${s.actual && s.rpe ? `<p class="note">You rated it RPE ${s.rpe}.</p>` : ""}</div>`;
 
@@ -221,7 +221,7 @@ export async function progressPage({ base, owner, athlete }, plan, today) {
         { key: "form", name: "Form", cls: "l-form" },
       ],
     })}<p class="note">Fitness should climb through base and build, then form rises in the taper.</p></div>
-<h2>Weekly load: planned and done</h2><div class="card">${loadBars(plan, actual, today)}${runHours ? `<p class="note">Done includes your runs.</p>` : ""}</div>`,
+<h2>Weekly load (TSS): planned and done</h2><div class="card">${loadBars(plan, actual, today)}${runHours ? `<p class="note">Done includes your runs.</p>` : ""}</div>`,
     { active: "/progress" }
   );
 }

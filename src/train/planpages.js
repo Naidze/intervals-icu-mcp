@@ -8,7 +8,7 @@ import {
 } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
-import { liftCard, rideLegend, rideSummary, scoreBadge, scoreLine } from "./score.js";
+import { liftCard, rideLegend, rideSummary, scoreBadge, scoreLine, TSS_INFO } from "./score.js";
 import { FEELINGS, isStrengthDay, logChanges } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { runDaily } from "./daily.js";
@@ -43,12 +43,12 @@ function syncNote(plan, base) {
   }</span><button class="ghost small" type="submit">Sync now</button></form>`;
 }
 
-// "· done 53 min, load 32" next to the week's planned time and load, once something is done.
+// "· done 53 min, 32 TSS" next to the week's planned time and load, once something is done.
 function doneLine(week) {
   const done = week.sessions.filter((s) => s.status === "done" && s.actual);
   if (!done.length) return "";
   const t = done.reduce((a, s) => a + (s.actual.time || 0), 0), l = done.reduce((a, s) => a + (s.actual.load || 0), 0);
-  return ` · done ${longDur(t)}, load ${l}`;
+  return ` · done ${longDur(t)}, ${l} TSS`;
 }
 
 // The Plan list's status column: one mark per row, so rows stay on one line.
@@ -160,8 +160,8 @@ export function homeWithPlan({ base, ftp, athlete, url, trace = null, liftTrace 
           // Skipped (by you, or the coach when you asked): a day off, with a way back.
           if (s.status === "skipped")
             return `<div class="card"><h2 style="margin:0 0 4px">Rest day</h2><p class="note" style="margin:0">You're taking today off: ${esc(w.name)} is skipped and off your Intervals.icu calendar.${next ? ` Next: ${esc(workoutById(next.workoutId).name)} on ${dayLabel(next.date)}.` : ""}</p><form method="post" action="${base}/day/${s.date}" style="margin-top:10px"><input type="hidden" name="action" value="unskip"><button class="ghost small" type="submit">Bring it back</button></form></div>`;
-          return `<div class="card"><div class="ghead"><h2><a href="${base}/day/${s.date}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))}</span></div>
-<div class="tag">${ROLE[s.role] || ""}${s.status === "done" ? " · done" : ""}</div>${powerGraph(w.steps, ftp, { ride: s.status === "done" ? trace : null })}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc) + scoreLine(s, esc, w) : `<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>`}${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
+          return `<div class="card"><div class="ghead"><h2><a href="${base}/day/${s.date}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))} · ${w.tss} TSS</span></div>
+<div class="tag">${ROLE[s.role] || ""}${s.status === "done" ? " · done" : ""}</div>${powerGraph(w.steps, ftp, { ride: s.status === "done" ? trace : null })}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc) + scoreLine(s, esc, w) : `<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>`}${TSS_INFO}${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
         })
         .join("")
     : plan.lifts?.[today]
@@ -188,7 +188,7 @@ export function homeWithPlan({ base, ftp, athlete, url, trace = null, liftTrace 
         }</a>`
       );
     }
-    strip = `<h2>This week <span class="muted">· ${PHASES[week.phase].name}${week.recovery ? " (recovery week)" : ""} · ${longDur(weekTime(week))} · load ${weekLoad(week)}${doneLine(week)}</span></h2><div class="week">${cells.join("")}</div>`;
+    strip = `<h2>This week <span class="muted">· ${PHASES[week.phase].name}${week.recovery ? " (recovery week)" : ""} · ${longDur(weekTime(week))} · ${weekLoad(week)} TSS${doneLine(week)}</span></h2><div class="week">${cells.join("")}</div>`;
   }
 
   return trainPage(
@@ -220,7 +220,7 @@ function loadChart(plan, today) {
     .map((w, i) => {
       const h = ((H - B - T) * loads[i]) / max;
       const x = i * bw + bw * 0.15, y = H - B - h;
-      return `<rect class="lb ph-${w.phase}${w.recovery ? " rec" : ""}${cur === w ? " cur" : ""}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" height="${h.toFixed(1)}" rx="3"><title>Week ${w.n}: load ${loads[i]}</title></rect>` +
+      return `<rect class="lb ph-${w.phase}${w.recovery ? " rec" : ""}${cur === w ? " cur" : ""}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" height="${h.toFixed(1)}" rx="3"><title>Week ${w.n}: ${loads[i]} TSS</title></rect>` +
         (plan.weeks.length <= 16 || i % 2 === 0 ? `<text class="gx" x="${(i * bw + bw / 2).toFixed(1)}" y="${H - 6}">${w.n}</text>` : "");
     })
     .join("");
@@ -237,7 +237,7 @@ export function planPage({ base, ftp, url, env }, plan, today) {
         const wk = workoutById(s.workoutId);
         if (s.status === "skipped")
           return { date: s.date, k: 1, html: `<li class="restday st-skipped${s.date < today ? " past" : ""}${s.date === today ? " today" : ""}">${planMark(s)}<span class="d">${dayLabel(s.date)}</span><a class="rn" href="${base}/day/${s.date}">Rest day</a><span class="r">Skipped ${esc(wk.name)}</span><span></span></li>` };
-        return { date: s.date, k: 1, html: `<li class="${s.date < today ? "past" : ""}${s.date === today ? " today" : ""} st-${s.status}">${planMark(s)}<span class="d">${dayLabel(s.date)}</span><a href="${base}/day/${s.date}">${esc(wk.name)}</a><span class="r">${ROLE[s.role] || ""}</span><span class="du">${longDur(wk.duration)}</span></li>` };
+        return { date: s.date, k: 1, html: `<li class="${s.date < today ? "past" : ""}${s.date === today ? " today" : ""} st-${s.status}">${planMark(s)}<span class="d">${dayLabel(s.date)}</span><a href="${base}/day/${s.date}">${esc(wk.name)}</a><span class="r">${ROLE[s.role] || ""}</span><span class="du">${longDur(wk.duration)}<small> · ${s.status === "done" && s.actual?.load != null ? s.actual.load : wk.tss} TSS</small></span></li>` };
       });
       const gym = [0, 1, 2, 3, 4, 5, 6]
         .map((i) => addDays(w.start, i))
@@ -251,7 +251,7 @@ export function planPage({ base, ftp, url, env }, plan, today) {
         .map((d) => ({ date: d, k: 2, html: `<li class="restday${d < today ? " past" : ""}${d === today ? " today" : ""}"><span class="st"></span><span class="d">${dayLabel(d)}</span><span class="rn">Rest day</span><span class="r"></span><span></span></li>` }));
       const items = [...gym, ...rides, ...rest].sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k);
       const rows = w.sessions.length ? items.map((x) => x.html).join("") : "";
-      return `<details class="wkrow"${w === cur ? " open" : ""}><summary><i class="dot ph-${w.phase}"></i><b>Week ${w.n}</b><span>${dayLabel(w.start, { day: "numeric", month: "short" })} · ${PHASES[w.phase].name}${w.recovery ? " · recovery" : ""}</span><em>${w.days ? `<a class="oneoff" href="${base}/plan/thisweek" title="Riding time changed for this week only">this week only</a> · ` : ""}${longDur(weekTime(w))} · ${weekLoad(w)}</em></summary><ul class="sess">${rows || `<li><span class="st"></span><span class="note">No rides this week.</span></li>${[...gym, ...rest].sort((a, b) => a.date.localeCompare(b.date)).map((x) => x.html).join("")}`}</ul></details>`;
+      return `<details class="wkrow"${w === cur ? " open" : ""}><summary><i class="dot ph-${w.phase}"></i><b>Week ${w.n}</b><span>${dayLabel(w.start, { day: "numeric", month: "short" })} · ${PHASES[w.phase].name}${w.recovery ? " · recovery" : ""}</span><em>${w.days ? `<a class="oneoff" href="${base}/plan/thisweek" title="Riding time changed for this week only">this week only</a> · ` : ""}${longDur(weekTime(w))} · ${weekLoad(w)} TSS</em></summary><ul class="sess">${rows || `<li><span class="st"></span><span class="note">No rides this week.</span></li>${[...gym, ...rest].sort((a, b) => a.date.localeCompare(b.date)).map((x) => x.html).join("")}`}</ul></details>`;
     })
     .join("");
   const used = [...new Set(plan.weeks.map((w) => w.phase))];
@@ -265,7 +265,7 @@ ${url?.searchParams.get("week") ? `<div class="flash ok">Plan updated for your n
 ${plan.builder === "ai" ? `<div class="card aiplan"><b>Built by the AI coach</b>${plan.aiSummary ? `<p class="note" style="margin:6px 0 0">${esc(plan.aiSummary)}</p>` : ""}${aiMissed(plan)}<p class="note" style="margin:6px 0 0">${plan.aiDaily ? "The AI coach also makes the daily adjustments." : "Daily adjustments follow the training rules."}</p></div>` : ""}
 ${phaseBar(plan, today)}
 <ul class="phlegend">${used.map((p) => `<li><i class="dot ph-${p}"></i><b>${PHASES[p].name}</b> ${PHASES[p].about}</li>`).join("")}</ul>
-<h2>Weekly load</h2><div class="card">${loadChart(plan, today)}<p class="note">Every 4th week is lighter so your body can absorb the work.</p></div>
+<h2>Weekly load (TSS)</h2><div class="card">${loadChart(plan, today)}<p class="note">Every 4th week is lighter so your body can absorb the work.</p></div>
 <h2>Weeks</h2><div class="card weeks">${weeks}</div>
 ${syncNote(plan, base)}
 ${ai ? `<h2>Daily adjustments</h2><div class="card"><p class="note" style="margin-top:0">Each morning (and after a check-in or a new ride) the plan adapts to how you are. ${plan.aiDaily ? "Now: the AI coach decides, from your readiness, check-in, recent rides and the coming week. Every change is checked against the training rules, and when the AI can't answer, the rules adapt instead." : "Now: the training rules decide, from your readiness score."}</p><form method="post" action="${base}/plan/daily"${plan.aiDaily ? "" : ` data-busy="${busyAttr(BUSY_DAILY)}"`}><input type="hidden" name="ai" value="${plan.aiDaily ? "0" : "1"}"><button class="ghost small" type="submit">${plan.aiDaily ? "Use the training rules" : "Let the AI coach decide"}</button></form></div>` : ""}
