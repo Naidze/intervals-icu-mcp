@@ -11,7 +11,7 @@ export function privacyPage(base) {
     "Privacy policy",
     `<h1>Privacy policy</h1><p>Last updated ${UPDATED}.</p>
 <div class="card" style="line-height:1.55">
-<p style="color:var(--ink)">This covers the Intervals.icu connector for Claude and ChatGPT (at <code>${base || "/"}</code>) and the personal training coach at <code>/train</code>. It is a small personal project run by one person for themselves and a few invited friends. Nothing is sold, shared for advertising, or used for anything other than running these features.</p>
+<p style="color:var(--ink)">This covers the Intervals.icu connector for Claude and ChatGPT (at <code>${base || "/"}</code>) and the personal training coach Watts Next at <code>/watts-next</code>. It is a small personal project run by one person for themselves and a few invited friends. Nothing is sold, shared for advertising, or used for anything other than running these features.</p>
 ${h("What is stored")}
 <ul>
 <li><b>Members:</b> your name, Intervals.icu athlete id and Intervals.icu API key (or the access granted when you sign in), and, if you add one, your Garmin key and a Garmin access token.</li>

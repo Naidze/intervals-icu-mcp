@@ -170,7 +170,7 @@ function loginPage(base, err = "", status = 200) {
   return trainPage(
     base,
     "Sign in",
-    `<div class="login"><h1>Train</h1><p class="sub">Your personal training plan. Sign in with your admin token; you'll stay signed in on this device.</p>
+    `<div class="login"><h1>Watts Next</h1><p class="sub">Your personal training plan. Sign in with your admin token; you'll stay signed in on this device.</p>
 <form class="card" method="post" action="${base}/login"><label for="t">Admin token</label><input id="t" name="token" type="password" autocomplete="current-password" required autofocus>
 ${err ? `<p class="err">${esc(err)}</p>` : ""}<div style="margin-top:14px"><button type="submit">Sign in</button></div></form></div>`,
     { status }

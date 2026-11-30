@@ -26,6 +26,10 @@ import { adminPage, handleAdmin } from "./pages/admin.js";
 import { handleGarminPage } from "./pages/garmin.js";
 import { handleJoin } from "./pages/join.js";
 import { handleTrain, scheduledTrain } from "./train/index.js";
+
+// Where the training coach lives, and where it used to.
+const COACH_PATH = "/watts-next";
+const OLD_COACH_PATH = "/train";
 import { privacyPage } from "./pages/privacy.js";
 
 export default {
@@ -36,9 +40,18 @@ export default {
 
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    // Personal training coach, owner only: naidzinavicius.dev/train (own Worker route) or <base>/train.
-    for (const tb of ["/train", BASE_PATH + "/train"]) {
+    // Watts Next, the personal training coach, owner only: naidzinavicius.dev/watts-next (own Worker route) or
+    // <base>/watts-next.
+    for (const tb of [COACH_PATH, BASE_PATH + COACH_PATH]) {
       if (url.pathname === tb || url.pathname.startsWith(tb + "/")) return handleTrain(request, env, tb, url.pathname.slice(tb.length) || "/", ctx);
+    }
+    // Its old address (/train): pages and links redirect to the new one. The webhook still works there, so an
+    // Intervals.icu app that still points at the old URL keeps sending rides until it's updated.
+    for (const [ob, nb] of [[OLD_COACH_PATH, COACH_PATH], [BASE_PATH + OLD_COACH_PATH, BASE_PATH + COACH_PATH]]) {
+      if (url.pathname !== ob && !url.pathname.startsWith(ob + "/")) continue;
+      const rest = url.pathname.slice(ob.length) || "/";
+      if (rest === "/webhook" && request.method === "POST") return handleTrain(request, env, nb, rest, ctx);
+      return Response.redirect(url.origin + nb + rest + url.search, request.method === "GET" || request.method === "HEAD" ? 301 : 308);
     }
 
     let base = "";
