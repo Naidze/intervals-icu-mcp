@@ -3,7 +3,7 @@
 import { intervals } from "../intervals/api.js";
 import { addDays, escapeHtml as esc } from "../util.js";
 import { isRun, isWeeklyStrength, logChanges } from "./adapt.js";
-import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
+import { hoverWrap, longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
 import { trainPage } from "./layout.js";
 import { alternatives, makeStrength, moveSession, moveTargets, sessionAt, setWorkout, skipSession, undoStrength, unskipSession } from "./manage.js";
 import { allSessions, weekLoad, weekOf } from "./plan.js";
@@ -152,23 +152,6 @@ function lineChart(series, { W = 640, H = 200, lines }) {
 </div><ul class="legend">${lines.map((l) => `<li><i class="sw ${l.cls}"></i>${l.name}</li>`).join("")}</ul>`;
 }
 
-// Hover (or tap) on a chart: a guide line and a tooltip with the values at that point.
-// pts: [{ x: 0-1 across the chart, t: title, r: [[name, value, swatch class]] }]
-const hoverWrap = (pts) => `<div class="hov" data-pts="${esc(JSON.stringify(pts))}"><div class="hov-line" hidden></div><div class="hov-tip" hidden></div>`;
-const HOVER_JS = `(function(){document.querySelectorAll('.hov').forEach(function(w){
-var pts=JSON.parse(w.dataset.pts||'[]'),line=w.querySelector('.hov-line'),tip=w.querySelector('.hov-tip'),svg=w.querySelector('svg');if(!pts.length||!svg)return;
-function show(e){var b=svg.getBoundingClientRect(),f=(e.clientX-b.left)/b.width,best=0;
-for(var i=1;i<pts.length;i++)if(Math.abs(pts[i].x-f)<Math.abs(pts[best].x-f))best=i;
-var p=pts[best],px=p.x*b.width,wb=w.getBoundingClientRect();
-line.hidden=false;line.style.left=(b.left-wb.left+px)+'px';
-tip.innerHTML='';var h=document.createElement('b');h.textContent=p.t;tip.appendChild(h);
-p.r.forEach(function(r){var d=document.createElement('div'),s=document.createElement('i');s.className='sw '+r[2];d.appendChild(s);d.appendChild(document.createTextNode(r[0]+': '));var v=document.createElement('b');v.textContent=r[1];d.appendChild(v);tip.appendChild(d);});
-tip.hidden=false;var tw=tip.offsetWidth,l=b.left-wb.left+px+12;if(l+tw>wb.width)l=b.left-wb.left+px-tw-12;tip.style.left=Math.max(0,l)+'px';}
-function hide(){line.hidden=true;tip.hidden=true;}
-w.addEventListener('pointermove',show);w.addEventListener('pointerdown',show);w.addEventListener('pointerleave',function(e){if(e.pointerType==='mouse')hide();});
-document.addEventListener('pointerdown',function(e){if(!w.contains(e.target))hide();});
-});})();`;
-
 function loadBars(plan, actual, today) {
   const W = 640, H = 170, B = 22, T = 8;
   const weeks = plan.weeks.filter((w) => w.start <= today);
@@ -237,8 +220,7 @@ export async function progressPage({ base, owner, athlete }, plan, today) {
         { key: "form", name: "Form", cls: "l-form" },
       ],
     })}<p class="note">Fitness should climb through base and build, then form rises in the taper.</p></div>
-<h2>Weekly load: planned and done</h2><div class="card">${loadBars(plan, actual, today)}${runHours ? `<p class="note">Done includes your runs.</p>` : ""}</div>
-<script>${HOVER_JS}</script>`,
+<h2>Weekly load: planned and done</h2><div class="card">${loadBars(plan, actual, today)}${runHours ? `<p class="note">Done includes your runs.</p>` : ""}</div>`,
     { active: "/progress" }
   );
 }

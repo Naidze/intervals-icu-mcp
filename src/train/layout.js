@@ -1,6 +1,7 @@
 // Page shell for /train: header with navigation, shared styles (incl. zone colours for graphs).
 
 import { escapeHtml } from "../util.js";
+import { HOVER_JS } from "./graph.js";
 import { headTags } from "./pwa.js";
 
 const NAV = [
@@ -189,7 +190,7 @@ export function trainPage(base, title, inner, { active = null, status = 200, hea
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>${escapeHtml(title)} · Train</title>${headTags(base)}<style>${CSS}</style></head><body>
 <header class="top"><div class="bar-in"><a class="brand" href="${base}/"><i></i>Train</a>${nav}</div></header>
-<main>${inner}</main><script>${BUSY_JS}</script></body></html>`,
+<main>${inner}</main><script>${BUSY_JS}</script>${inner.includes('class="hov"') ? `<script>${HOVER_JS}</script>` : ""}</body></html>`,
     {
       status,
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", ...headers },

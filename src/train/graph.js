@@ -17,6 +17,12 @@ export function longDur(s) {
   if (m < 60) return `${m} min`;
   return m % 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m / 60} h`;
 }
+// "12:30" (minutes:seconds into the workout), "1:05:00" past an hour.
+const clock = (s) => {
+  s = Math.round(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
+};
 const stepDur = (s) => (s < 60 ? `${s} s` : s % 60 ? `${shortDur(s)}` : `${s / 60} min`);
 
 const segZone = (s) => zoneOf(s.p != null ? s.p : (s.from + s.to) / 2);
@@ -30,6 +36,23 @@ export function summaryLine(w, ftp) {
   const at = ps.size === 1 ? (ftp ? ` at ${watts(work[0].p, ftp)} W` : ` at ${work[0].p}%`) : " of work";
   return `${longDur(w.duration)} · ${longDur(workSecs)}${at}`;
 }
+
+// Hover (or tap) on a chart: a guide line and a tooltip with the values at that point.
+// pts: [{ x: 0-1 across the chart, t: title, r: [[name, value, swatch class]] }]
+export const hoverWrap = (pts) => `<div class="hov" data-pts="${escapeHtml(JSON.stringify(pts))}"><div class="hov-line" hidden></div><div class="hov-tip" hidden></div>`;
+export const HOVER_JS = `(function(){document.querySelectorAll('.hov').forEach(function(w){
+var pts=JSON.parse(w.dataset.pts||'[]'),line=w.querySelector('.hov-line'),tip=w.querySelector('.hov-tip'),svg=w.querySelector('svg');if(!pts.length||!svg)return;
+function show(e){var b=svg.getBoundingClientRect(),f=(e.clientX-b.left)/b.width,best=0;
+for(var i=1;i<pts.length;i++)if(Math.abs(pts[i].x-f)<Math.abs(pts[best].x-f))best=i;
+var p=pts[best],px=p.x*b.width,wb=w.getBoundingClientRect();
+line.hidden=false;line.style.left=(b.left-wb.left+px)+'px';
+tip.innerHTML='';var h=document.createElement('b');h.textContent=p.t;tip.appendChild(h);
+p.r.forEach(function(r){var d=document.createElement('div'),s=document.createElement('i');s.className='sw '+r[2];d.appendChild(s);d.appendChild(document.createTextNode(r[0]+': '));var v=document.createElement('b');v.textContent=r[1];d.appendChild(v);tip.appendChild(d);});
+tip.hidden=false;var tw=tip.offsetWidth,l=b.left-wb.left+px+12;if(l+tw>wb.width)l=b.left-wb.left+px-tw-12;tip.style.left=Math.max(0,l)+'px';}
+function hide(){line.hidden=true;tip.hidden=true;}
+w.addEventListener('pointermove',show);w.addEventListener('pointerdown',show);w.addEventListener('pointerleave',function(e){if(e.pointerType==='mouse')hide();});
+document.addEventListener('pointerdown',function(e){if(!w.contains(e.target))hide();});
+});})();`;
 
 // opts.compact: small sparkline for cards (no axes or labels).
 // ride: optional { step, ftp, w: [watts every `step` s], h: [bpm every `step` s] }: power drawn as a line over the
@@ -101,7 +124,27 @@ export function powerGraph(steps, ftp, { compact = false, ride = null } = {}) {
   axes.push(`<text class="gx" x="${W - Rm}" y="${H - 2}" text-anchor="end">min</text>`);
   axes.push(`<line class="gbase" x1="${L}" x2="${W - Rm}" y1="${f(y(0))}" y2="${f(y(0))}"/>`);
 
-  return `<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Power graph">${axes.join("")}${shapes.join("")}${labels.join("")}${hrAxis.join("")}</svg>`;
+  // Hover points: every 30 s of a ride (its trace step), or every minute of a planned workout.
+  const step = rp || hrs ? ride.step : total > 5400 ? 60 : 30;
+  const pts = [];
+  for (let at = 0, i = 0; at < total; at += step, i++) {
+    const mid = at + step / 2;
+    let a = 0, seg = null;
+    for (const s of segs) {
+      if (mid < a + s.d) { seg = s; break; }
+      a += s.d;
+    }
+    const r = [];
+    if (seg) {
+      const pct = Math.round(seg.p != null ? seg.p : seg.from + ((seg.to - seg.from) * (mid - a)) / seg.d);
+      r.push(["Plan", ftp ? `${watts(pct, ftp)} W (${pct}%)` : `${pct}%`, `z${zoneOf(pct)}`]);
+    }
+    if (rp && ride.w[i] != null) r.push(["Your power", `${Math.round(ride.w[i])} W`, "ride"]);
+    if (hrs && hrs[i] > 0) r.push(["Heart rate", `${Math.round(hrs[i])} bpm`, "hr"]);
+    if (r.length) pts.push({ x: f(x(mid)) / W, t: `${clock(at)}${seg ? ` · ${seg.label || ZONES[segZone(seg) - 1].name}` : ""}`, r });
+  }
+
+  return `${hoverWrap(pts)}<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Power graph">${axes.join("")}${shapes.join("")}${labels.join("")}${hrAxis.join("")}</svg></div>`;
 }
 
 export function zoneLegend(steps) {
@@ -176,5 +219,6 @@ export function hrGraph(trace) {
   for (let m = 0; m <= mins + 0.01; m += tick) axes.push(`<text class="gx" x="${f(x(m * 60))}" y="${H - B + 22}">${m}</text>`);
   axes.push(`<text class="gx" x="${W - Rm}" y="${H - 2}" text-anchor="end">min</text>`);
   axes.push(`<text class="gy" x="${L - 6}" y="14">bpm</text>`);
-  return `<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Heart rate graph">${axes.join("")}${runs.filter((r) => r.length > 1).map((r) => `<polyline class="ghr" points="${r.join(" ")}"/>`).join("")}</svg>`;
+  const pts = hrs.flatMap((v, i) => (v > 0 ? [{ x: f(x((i + 0.5) * trace.step)) / W, t: clock(i * trace.step), r: [["Heart rate", `${Math.round(v)} bpm`, "hr"]] }] : []));
+  return `${hoverWrap(pts)}<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Heart rate graph">${axes.join("")}${runs.filter((r) => r.length > 1).map((r) => `<polyline class="ghr" points="${r.join(" ")}"/>`).join("")}</svg></div>`;
 }

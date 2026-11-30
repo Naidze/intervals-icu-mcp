@@ -1,7 +1,7 @@
 // Tests for /train (owner-only training coach): mock KV + Intervals.icu, drive the worker end to end.
 import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
-import { powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
+import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
 import { adaptToday, applyRpe, applyRuns, isCommute, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
 import { dailyNote, pickFlash, planContext, todayLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
@@ -1305,6 +1305,22 @@ r = await post("/train/logout", {});
 assert(r.status === 303 && /Max-Age=0/.test(r.headers.get("set-cookie")), "sign out clears the cookie");
 html = await (await req("/train/workouts")).text();
 assert(html.includes('action="/train/login"'), "session is gone after sign-out");
+
+// Hover labels on the workout, ride and heart rate graphs
+{
+  const hw = workoutById("vo2-5x3");
+  const dec = (h) => JSON.parse(h.match(/data-pts="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">"));
+  const plain = powerGraph(hw.steps, 230);
+  assert(plain.startsWith('<div class="hov"') && plain.endsWith("</svg></div>"), "planned graph has hover points");
+  assert(dec(plain).some((p) => p.r[0][0] === "Plan" && / W \(\d+%\)$/.test(p.r[0][1])), "hover shows planned watts and %");
+  const n0 = Math.ceil(hw.duration / 30);
+  const rideG = powerGraph(hw.steps, 230, { ride: { step: 30, ftp: 230, w: Array(n0).fill(200), h: Array(n0).fill(150) } });
+  const rp = dec(rideG)[5];
+  assert(rp.r.some((r) => r[0] === "Your power" && r[1] === "200 W") && rp.r.some((r) => r[0] === "Heart rate" && r[1] === "150 bpm"), "hover shows your power and heart rate");
+  assert(!powerGraph(hw.steps, 230, { compact: true }).includes("hov"), "sparklines have no hover");
+  const hg = hrGraph({ step: 30, h: [120, 130, 0, 140] });
+  assert(dec(hg).length === 3 && dec(hg)[2].t === "1:30", "strength heart rate graph has hover points");
+}
 
 // MCP routes are untouched
 r = await req("/intervals-mcp/trainer");
