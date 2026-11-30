@@ -3,7 +3,7 @@ import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
 import { adaptToday, applyRpe, applyRuns, markCompletion, readiness } from "./src/train/adapt.js";
-import { dailyNote, pickFlash } from "./src/train/gemini.js";
+import { dailyNote, pickFlash, planContext, todayLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
 import { aiAdapt, windowProblems } from "./src/train/aidaily.js";
@@ -1047,6 +1047,30 @@ const nb = calls.filter((c) => c.url.includes("/events/bulk")).length;
 await req("/train/");
 assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "second visit the same day doesn't run it again");
 {
+  // the coach's note goes by what today is: a strength day with yesterday's ride done is not "today's session"
+  const d = "2026-11-30"; // a Monday
+  const pt = { goal: { type: "fitness", date: "2027-02-01" }, start: "2026-11-23", level: "intermediate", days: {}, strength: [1, 4],
+    weeks: [{ n: 1, start: "2026-11-23", phase: "base", sessions: [{ date: "2026-11-29", workoutId: "end-45", original: "end-120", adapted: "ease", role: "endurance", status: "done" }, { date: "2026-12-01", workoutId: "end-60", role: "endurance", status: "planned" }] }],
+    log: [{ date: "2026-11-29", at: "2026-11-29", kind: "eased", text: "Eased today's ride (Endurance 2h → Endurance 45) because of resting HR 68." }] };
+  const tl = todayLine(pt, d);
+  assert(/no ride/.test(tl) && /strength day/.test(tl) && /Next ride: Endurance 60 on 2026-12-01/.test(tl) && !/Endurance 45/.test(tl), "the note's TODAY line says a strength day has no ride");
+  const pc = planContext(pt, d, null);
+  assert(pc.includes("TODAY (2026-11-30): no ride") && pc.includes("2026-11-29: Eased today's ride"), "plan changes are dated so yesterday's 'today' isn't read as today");
+  assert(/TODAY \(2026-11-29\): Endurance 45 \(done, adjusted\)/.test(todayLine(pt, "2026-11-29")), "a ride day names the ride");
+}
+{
+  // a note written before the TODAY line is written again, even when today's update already ran
+  env.GEMINI_API_KEY = "gem-key";
+  const pn = JSON.parse(store.get("train:plan"));
+  pn.note = { date: tday, text: "Today's session is Endurance 45 (old note)." };
+  pn.adaptedOn = tday;
+  store.set("train:plan", JSON.stringify(pn));
+  await req("/train/");
+  const pn2 = JSON.parse(store.get("train:plan"));
+  assert(pn2.note.v === 2 && !pn2.note.text.includes("old note"), "an old note for today is written again");
+  delete env.GEMINI_API_KEY;
+}
+{
   // a ride finished after the morning run shows as done on the next visit (no webhook)
   const pr = JSON.parse(store.get("train:plan"));
   const ts = allSessions(pr).find((s) => s.date === tday);
@@ -1152,7 +1176,8 @@ assert(html.includes('class="runline">Run: 50 min, load 60'), "the day page show
 html = await (await req("/train/")).text();
 if (mondayOf(yday) === mondayOf(tday)) assert(html.includes("Run 50 min") || html.includes("<span>Run</span>"), "the week strip shows the run");
 html = await (await req("/train/progress")).text();
-assert(/<b>0\.8 h<\/b><span>Run<\/span>/.test(html), "progress shows hours run");
+// (Progress counts from the plan's first week: on a Monday the plan starts today, so yesterday's run is before it.)
+if (p1.weeks[0].start <= yday) assert(/<b>0\.8 h<\/b><span>Run<\/span>/.test(html), "progress shows hours run");
 // --- Intervals.icu webhook ---
 {
   const hook = (body) => worker.fetch(new Request(O + "/train/webhook", { method: "POST", headers: { "content-type": "application/json", origin: "https://intervals.icu" }, body: JSON.stringify(body) }), env);

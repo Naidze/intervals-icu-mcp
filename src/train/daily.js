@@ -36,6 +36,8 @@ async function garminToday(env, owner, today) {
 // rider waits (the AI calls share what's left after the data; slow ones fall back to the rules and keep the
 // note); without it (the cron job) everything waits as long as it needs. Returns the plan (or null without one).
 export const RUN_BUDGET_MS = 25000;
+// v2: notes written with the TODAY line (earlier ones could describe yesterday's ride on a strength day).
+const NOTE_V = 2;
 
 // Recovery data and recent rides for today, and the readiness from them. `timed` wraps each call in a timeout.
 async function readToday(env, owner, today, timed = (p) => p) {
@@ -153,7 +155,7 @@ export async function checkRides(env, owner, today, plan, ftp = null) {
 export async function runDaily(env, owner, today, { force = false, fresh = false, athlete = null, budgetMs = 0 } = {}) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return plan;
-  if (plan.adaptedOn === today && !force) return checkRides(env, owner, today, plan, athlete?.ftp);
+  if (plan.adaptedOn === today && !force && (plan.note?.v === NOTE_V || !hasCoachAI(env))) return checkRides(env, owner, today, plan, athlete?.ftp);
   const end = budgetMs ? Date.now() + budgetMs : 0;
   const left = () => (end ? end - Date.now() : Infinity);
   const { ready, record, acts, checkin } = await readToday(env, owner, today, end ? timer(Math.min(8000, left())) : undefined);
@@ -169,12 +171,12 @@ export async function runDaily(env, owner, today, { force = false, fresh = false
   const changes = [...facts, ...(ai ? ai.changes : adaptToday(plan, today, ready))];
   logChanges(plan, changes, today);
   plan.adaptedOn = today;
-  if (ai?.note) plan.note = { date: today, text: ai.note };
-  // Gemini's note for the day: once a day, and again when the plan changed.
-  else if (hasCoachAI(env) && (fresh || plan.note?.date !== today || changes.length)) {
+  if (ai?.note) plan.note = { date: today, text: ai.note, v: NOTE_V };
+  // Gemini's note for the day: once a day, and again when the plan changed (or the note predates NOTE_V).
+  else if (hasCoachAI(env) && (fresh || plan.note?.date !== today || plan.note?.v !== NOTE_V || changes.length)) {
     const noteTime = end ? Math.min(10000, left() - 3000) : 0;
     const text = !end || noteTime >= 2000 ? await dailyNote(env, plan, today, athlete, { timeoutMs: noteTime }).catch(() => null) : null;
-    if (text) plan.note = { date: today, text };
+    if (text) plan.note = { date: today, text, v: NOTE_V };
   }
   try {
     await (end ? withTimeout(syncPlan(owner.apiKey, plan, today), Math.max(3000, left()), "sync") : syncPlan(owner.apiKey, plan, today));

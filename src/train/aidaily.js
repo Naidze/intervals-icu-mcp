@@ -45,7 +45,7 @@ Rules you must follow:
 - Keep at least one full day off (no ride, no strength) every week; don't add rides on rest days.
 - Keep about 80% of riding easy. Don't change more than needed: 0 to 3 changes.
 Answer with JSON only:
-{"note": "2-3 short sentences for the rider about today: how to ride it and why anything changed (no greetings, no markdown, no medical advice)",
+{"note": "2-3 short sentences for the rider about today as the TODAY line (and your changes) leave it: how to ride it and why anything changed; with no ride today, a rest or strength-day tip and the next ride (no greetings, no markdown, no medical advice)",
  "changes": [{"action": "swap", "date": "YYYY-MM-DD", "workout_id": "id", "why": "short reason"}, {"action": "move", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "why": "..."}, {"action": "skip", "date": "YYYY-MM-DD", "why": "..."}, {"action": "restore", "date": "YYYY-MM-DD", "why": "..."}]}`;
 
 function prompt(plan, today, athlete, checkin) {
