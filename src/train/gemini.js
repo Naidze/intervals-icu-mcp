@@ -3,6 +3,7 @@
 // The plan logic never depends on Gemini: it only explains, and acts through the same checked functions as the buttons.
 
 import { addDays } from "../util.js";
+import { isStrengthDay } from "./adapt.js";
 import { makeStrength, moveSession, setWorkout, skipSession, undoStrength } from "./manage.js";
 import { customRide } from "./custom.js";
 import { PHASES, allSessions, weekOf } from "./plan.js";
@@ -182,6 +183,22 @@ export async function askJSON(env, system, prompt, maxTokens = 6000, { timeoutMs
 }
 
 // What Gemini knows about the plan: compact, plain text.
+// One plain line on what today is, so the coach doesn't take yesterday's ride (listed with the past sessions) for
+// today's: the ride(s) planned, a day off, or a strength day with no ride.
+export function todayLine(plan, today) {
+  const rides = allSessions(plan).filter((s) => s.date === today);
+  const live = rides.filter((s) => s.status !== "skipped");
+  const next = allSessions(plan).find((s) => s.date > today && s.status === "planned");
+  const nextTxt = next ? ` Next ride: ${workoutById(next.workoutId)?.name} on ${next.date}.` : "";
+  const strength = isStrengthDay(plan, today);
+  if (live.length) {
+    const what = live.map((s) => `${workoutById(s.workoutId)?.name} (${s.status}${s.adapted ? ", adjusted" : ""})`).join(" and ");
+    return `TODAY (${today}): ${what}.${strength ? " It is also a strength day with the rider's own coach." : ""}`;
+  }
+  const skipped = rides.length ? ` (${workoutById(rides[0].workoutId)?.name} was taken off)` : "";
+  return `TODAY (${today}): no ride${skipped}. ${strength ? "It is a strength day: the rider does a session set by their own strength coach, so today's note is about that day (recovery, fuelling, keeping the legs fresh), not a ride." : "It is a rest day."}${nextTxt}`;
+}
+
 export function planContext(plan, today, athlete) {
   const wk = weekOf(plan, today);
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
@@ -192,6 +209,7 @@ export function planContext(plan, today, athlete) {
     `Strength training days (set by the rider's own coach; never plan hard rides on them or the day after): ${(plan.strength || []).map((d) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d - 1]).join(", ") || "none"}.${Object.keys(plan.strengthDates || {}).length ? ` One-off strength days: ${Object.keys(plan.strengthDates).sort().join(", ")}.` : ""}`,
     `Riding time per weekday (min): ${JSON.stringify(plan.days)}.`,
     wk?.days ? `This week only (changed by the rider; days not listed have no ride): ${JSON.stringify(wk.days)}.` : "",
+    todayLine(plan, today),
     r ? `Readiness today ${r.score}/100 (${r.band}). Reasons: ${r.reasons.map((x) => x.text).join("; ") || "none"}. Form ${r.form == null ? "unknown" : Math.round(r.form)}.` : "No readiness data yet today.",
     "Sessions from 7 days ago to 14 days ahead (date: workout id, name, minutes, load, status, role):",
     ...allSessions(plan)
@@ -201,14 +219,16 @@ export function planContext(plan, today, athlete) {
         return `${s.date}: ${w.id}, ${w.name}, ${Math.round(w.duration / 60)}, ${w.tss}, ${s.status}${s.adapted ? " (adjusted)" : ""}, ${s.role}${s.rpe ? `, RPE ${s.rpe}` : ""}`;
       }),
     `Runs (not planned, the rider runs occasionally; they add fatigue): ${Object.entries(plan.runs || {}).filter(([d]) => d >= addDays(today, -14)).map(([d, r]) => `${d} ${Math.round(r.time / 60)} min load ${r.load}`).join("; ") || "none in the last 2 weeks"}.`,
-    "Recent changes: " + ((plan.log || []).slice(0, 5).map((l) => l.text).join(" | ") || "none"),
+    // Dated, because a log line written yesterday says "today's ride" about yesterday.
+    "Recent changes (date: text; \"today\" in a line means that line's date): " + ((plan.log || []).slice(0, 5).map((l) => `${l.date || l.at}: ${l.text}`).join(" | ") || "none"),
   ];
   return lines.filter(Boolean).join("\n");
 }
 
 const NOTE_PROMPT =
-  "You are a friendly, concise cycling coach. Write 2-3 short sentences for the rider about today: what the session is for and how to ride it, " +
-  "and if the plan was adjusted, why. Use the numbers given. No greetings, no lists, no markdown, no medical advice.";
+  "You are a friendly, concise cycling coach. Write 2-3 short sentences for the rider about today, going by the TODAY line: what the session is for and how to ride it, " +
+  "and if today's plan was adjusted, why. If TODAY says there is no ride (a rest or strength day), don't describe a ride: say it's a rest or strength day, give a tip for it and mention the next ride. " +
+  "Sessions and changes from earlier days are background only. Use the numbers given. No greetings, no lists, no markdown, no medical advice.";
 
 // Today's note. Returns text or null. Gemini first; Workers AI when Gemini fails or there's no key.
 export async function dailyNote(env, plan, today, athlete, { timeoutMs = 0 } = {}) {
