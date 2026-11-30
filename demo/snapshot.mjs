@@ -1,0 +1,431 @@
+// Portfolio demo of /train: renders the real pages once, with made-up sample data, into static HTML.
+//
+//   node demo/snapshot.mjs <out-dir> [base-path]
+//   e.g. node demo/snapshot.mjs ../naidze.github.io/public/portfolio/train-coach /portfolio/train-coach
+//
+// Nothing here talks to the network: Intervals.icu and Gemini are answered by the mocks below, the "rider" is
+// invented (FTP 250 W), and the plan's history is simulated day by day with the real daily run. Only HTML,
+// demo.css and demo.js are written; none of the app's code is shipped.
+// Forms can't post on a static site: demo.js shows a note instead, and the Coach page gets canned answers
+// (worked out here with the real chat and tools, on a copy of the plan).
+
+import { mkdirSync, writeFileSync, rmSync, copyFileSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const OUT = process.argv[2];
+const BASE = (process.argv[3] || "/portfolio/train-coach").replace(/\/$/, "");
+if (!OUT) {
+  console.error("usage: node demo/snapshot.mjs <out-dir> [base-path]");
+  process.exit(1);
+}
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ORIGIN = "https://demo.invalid";
+
+// ---------- made-up rider ----------
+const FTP = 250, FTP_START = 241, TZ = "UTC";
+const STRENGTH = [1, 4]; // Mon + Thu, set by the rider's own strength coach
+const iso = (d) => d.toISOString().slice(0, 10);
+const add = (day, n) => iso(new Date(Date.parse(day + "T12:00:00Z") + n * 864e5));
+const dow = (day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1; // 1 = Mon
+const mondayOf = (day) => add(day, 1 - dow(day));
+// "Today" in the demo: DEMO_TODAY, else the last Wednesday (a key-session day, so Today shows a workout).
+const REAL_TODAY = iso(new Date());
+const TODAY = process.env.DEMO_TODAY || add(REAL_TODAY, -((dow(REAL_TODAY) - 3 + 7) % 7));
+// The app reads the clock itself: freeze it at 07:30 that morning, so the pages are the same on every build.
+{
+  const FIXED = Date.parse(TODAY + "T07:30:00Z");
+  const RealDate = Date;
+  globalThis.Date = class extends RealDate {
+    constructor(...a) { super(...(a.length ? a : [FIXED])); }
+    static now() { return FIXED; }
+  };
+}
+const PLAN_START = add(mondayOf(TODAY), -21); // three weeks of history
+const EVENT = add(mondayOf(TODAY), 7 * 15 + 5); // a Saturday about 15 weeks out
+
+// Deterministic noise per key.
+const rnd = (key) => {
+  let h = 2166136261;
+  for (const c of String(key)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return ((h >>> 0) % 100000) / 100000;
+};
+const jitter = (key, spread) => (rnd(key) * 2 - 1) * spread;
+
+// ---------- in-memory KV ----------
+const store = new Map();
+const USERS = {
+  async get(k, type) { const v = store.get(k); return v == null ? null : type === "json" ? JSON.parse(v) : v; },
+  async put(k, v) { store.set(k, typeof v === "string" ? v : JSON.stringify(v)); },
+  async delete(k) { store.delete(k); },
+  async list({ prefix }) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
+};
+const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", GEMINI_API_KEY: "demo", GEMINI_MODEL: "demo-model", GEMINI_RETRY_MS: 0 };
+store.set("user:demo", JSON.stringify({ name: "Demo Rider", athleteId: "i0", apiKey: "demo" }));
+store.set("athlete:i0", "demo");
+store.set("train:owner", "i0");
+
+// Imported after the env exists (modules read nothing at import time, but keep it obvious).
+const { default: worker } = await import("../src/index.js");
+const { generatePlan, parseGoalForm, allSessions } = await import("../src/train/plan.js");
+const { savePlan, loadPlan } = await import("../src/train/sync.js");
+const { runDaily } = await import("../src/train/daily.js");
+const { chat } = await import("../src/train/gemini.js");
+const { workoutById, flatten } = await import("../src/train/workouts.js");
+const { pwaResponse } = await import("../src/train/pwa.js");
+const { sha256 } = await import("../src/util.js");
+
+// ---------- the plan's ride history ----------
+const MISSED = new Set(); // filled after the plan exists: one ride the rider "didn't do"
+const sessionOn = (plan, d) => (plan ? allSessions(plan).find((s) => s.date === d && s.status !== "skipped") : null);
+let planCache = null;
+const currentPlan = () => planCache;
+
+function rideFor(d) {
+  const s = sessionOn(currentPlan(), d);
+  if (!s || MISSED.has(d) || d >= TODAY) return null;
+  const w = workoutById(s.workoutId);
+  if (!w) return null;
+  const k = (x) => d + x;
+  const indoor = w.duration < 100 * 60;
+  // Mostly to plan; now and then cut short.
+  const time = Math.round(w.duration * (rnd(k("cut")) < 0.2 ? 0.86 : 0.985 + jitter(k("t"), 0.012)));
+  const ifac = w.if * (0.99 + jitter(k("if"), 0.025));
+  return {
+    id: "demo-r-" + d,
+    type: indoor ? "VirtualRide" : "Ride",
+    trainer: indoor,
+    name: indoor ? w.name : "Morning ride",
+    start_date_local: d + "T07:05:00",
+    moving_time: time,
+    elapsed_time: time + 120,
+    icu_training_load: Math.round(w.tss * (time / w.duration) * (0.95 + jitter(k("l"), 0.06))),
+    icu_ftp: FTP,
+    icu_weighted_avg_watts: Math.round(FTP * ifac),
+    icu_average_watts: Math.round(FTP * ifac * 0.93),
+    average_heartrate: Math.round(118 + ifac * 30 + jitter(k("hr"), 3)),
+    max_heartrate: Math.round(150 + ifac * 25),
+    distance: Math.round((indoor ? 30 : 29) * (time / 3600) * 1000),
+  };
+}
+function liftFor(d) {
+  if (!STRENGTH.includes(dow(d)) || d >= TODAY) return null;
+  return { id: "demo-s-" + d, type: "WeightTraining", name: "Strength", start_date_local: d + "T18:00:00", moving_time: 3000 + Math.round(jitter(d, 300)), icu_training_load: 32, average_heartrate: 104, max_heartrate: 148 };
+}
+function activities(oldest, newest) {
+  const out = [];
+  for (let d = oldest; d <= newest; d = add(d, 1)) {
+    const r = d >= PLAN_START ? rideFor(d) : null;
+    const l = d >= PLAN_START ? liftFor(d) : null;
+    if (r) out.push(r);
+    if (l) out.push(l);
+  }
+  return out;
+}
+// Second-by-second power and heart rate that follow the planned workout, with a little noise.
+function streams(id) {
+  const d = id.slice(-10);
+  const t = [], hr = [];
+  if (id.startsWith("demo-s-")) {
+    let h = 80;
+    for (let i = 0; i < 3000; i++) {
+      const target = i % 300 < 60 ? 135 : 98;
+      h += (target - h) / 25;
+      t.push(i);
+      hr.push(Math.round(h + jitter(d + i, 2)));
+    }
+    return [{ type: "heartrate", data: hr }, { type: "time", data: t }];
+  }
+  const s = sessionOn(currentPlan(), d);
+  const w = s && workoutById(s.workoutId);
+  if (!w) return [];
+  const watts = [];
+  const outdoor = rideFor(d)?.type === "Ride";
+  let h = 90, i = 0;
+  for (const seg of flatten(w.steps)) {
+    for (let x = 0; x < seg.d; x++, i++) {
+      const p = seg.p != null ? seg.p : seg.from + ((seg.to - seg.from) * x) / seg.d;
+      const fade = p > 100 ? 1 - Math.min(0.04, x / seg.d / 20) : 1;
+      // Outdoors the power wanders with the terrain; on the trainer it stays close to target.
+      const terrain = outdoor ? 0.1 * Math.sin(i / 97 + rnd(d) * 6) + 0.06 * Math.sin(i / 23) : 0;
+      const pw = Math.max(0, Math.round((FTP * p) / 100 * fade * (1 + terrain + jitter(d + "w" + i, outdoor ? 0.1 : 0.04))));
+      watts.push(pw);
+      h += (92 + (pw / FTP) * 72 + i / 400 - h) / 40; // follows power, with slow cardiac drift
+      hr.push(Math.round(h + jitter(d + "h" + i, 1.5)));
+      t.push(i);
+    }
+  }
+  return [{ type: "watts", data: watts }, { type: "heartrate", data: hr }, { type: "time", data: t }];
+}
+// Fitness (CTL) and fatigue (ATL) from the daily loads, with recovery numbers around a steady norm.
+function wellness(oldest, newest) {
+  let ctl = 29, atl = 28;
+  const out = [];
+  for (let d = add(PLAN_START, -120); d <= newest; d = add(d, 1)) {
+    let load;
+    if (d < PLAN_START) load = { 2: 35, 3: 40, 6: 85, 7: 50 }[dow(d)] || 0;
+    else load = (rideFor(d)?.icu_training_load || 0) + (liftFor(d)?.icu_training_load || 0);
+    if (d < PLAN_START) load *= 0.85 + rnd(d) * 0.3;
+    ctl += (load - ctl) / 42;
+    atl += (load - atl) / 7;
+    if (d < oldest) continue;
+    const today = d === TODAY;
+    out.push({
+      id: d,
+      ctl: Math.round(ctl * 10) / 10,
+      atl: Math.round(atl * 10) / 10,
+      rampRate: 0,
+      restingHR: Math.round(47 + jitter(d + "rhr", 2)),
+      hrv: Math.round((today ? 66 : 61) + jitter(d + "hrv", 6)),
+      sleepSecs: Math.round((today ? 7.6 : 7.1) * 3600 + jitter(d + "sl", 2400)),
+      sleepScore: Math.round(80 + jitter(d + "ss", 8)),
+    });
+  }
+  return out;
+}
+
+// ---------- the AI coach, canned ----------
+// It sees what Gemini would see (the plan context), and answers from it with simple rules.
+const ctxLines = (text) => text.split("\n");
+const lineWith = (text, start) => ctxLines(text).find((l) => l.startsWith(start)) || "";
+const sessionsIn = (text) =>
+  ctxLines(text)
+    .map((l) => l.match(/^(\d{4}-\d{2}-\d{2}): ([a-z0-9-]+), ([^,]+), (\d+), (\d+), (\w+)/))
+    .filter(Boolean)
+    .map(([, date, id, name, min, load, status]) => ({ date, id, name, min: +min, load: +load, status }));
+const dayName = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
+
+function noteFor(ctx) {
+  const today = lineWith(ctx, "TODAY");
+  const ss = sessionsIn(ctx);
+  const day = (today.match(/TODAY \((\d{4}-\d{2}-\d{2})\)/) || [])[1] || TODAY;
+  const next = ss.find((s) => s.date > day && s.status === "planned");
+  const ready = (lineWith(ctx, "Readiness today").match(/(\d+)\/100/) || [])[1];
+  if (/strength day/.test(today) && /no ride/.test(today))
+    return `Strength day with your own coach, so no ride today. Eat well afterwards and keep the legs moving with a short walk; ${next ? `${next.name} on ${dayName(next.date)} is your next ride, and it stays easy-ish because of today's session.` : "the next ride stays easy because of today's session."}`;
+  if (/no ride/.test(today)) return `Rest day: nothing planned, which is where the fitness from this week's rides sinks in. ${next ? `Next up is ${next.name} on ${dayName(next.date)}.` : ""}`.trim();
+  const t = ss.find((s) => s.date === day);
+  if (!t) return "Ride as planned and keep the easy parts truly easy.";
+  const w = workoutById(t.id);
+  const hard = w && !["endurance", "recovery"].includes(w.cat);
+  return hard
+    ? `${t.name} today${ready ? ` with readiness at ${ready}` : ""}: you're fresh enough for quality work. Start the first effort a touch under target and build into it; if the last rep fades by more than 5%, call it there.`
+    : `${t.name} today: steady zone 2, conversational all the way. It's the volume that builds the base for ${lineWith(ctx, "Goal").replace(/^Goal: /, "").split(" on ")[0] || "your goal"}, so resist the urge to push the climbs.`;
+}
+
+function chatAnswer(body) {
+  const first = body.contents[0].parts[0].text;
+  const ctx = first.split("\n\n")[0];
+  const last = body.contents.at(-1).parts[0];
+  const question = body.contents.filter((c) => c.role === "user" && c.parts[0].text).at(-1).parts[0].text.split("\n\n").at(-1);
+  const ss = sessionsIn(ctx);
+  const today = (lineWith(ctx, "Today is").match(/Today is (\d{4}-\d{2}-\d{2})/) || [])[1];
+  const text = (t) => ({ candidates: [{ content: { parts: [{ text: t }] } }] });
+  const calls = (...fc) => ({ candidates: [{ content: { parts: fc.map((functionCall) => ({ functionCall })) } }] });
+
+  // After a tool ran: pick from find_workouts, or report.
+  if (last.functionResponse) {
+    const res = last.functionResponse.response;
+    if (last.functionResponse.name === "find_workouts" && res.workouts?.length) {
+      const pick = [...res.workouts].sort((a, b) => b.minutes - a.minutes)[0];
+      return calls({ name: "set_ride", args: { date: today, workout_id: pick.id } });
+    }
+    return text(res.error ? `I couldn't make that change: ${res.error}` : "Done.");
+  }
+  if (/why is today/i.test(question)) {
+    const wk = (lineWith(ctx, "This is week").match(/week (\d+) of (\d+), (.+?) phase( \(recovery week\))?/) || []);
+    const ready = (lineWith(ctx, "Readiness today").match(/(\d+)\/100/) || [])[1];
+    const t = ss.find((s) => s.date === today && s.status !== "skipped");
+    const w = t && workoutById(t.id);
+    const phase = wk[3] ? `You're in week ${wk[1]} of ${wk[2]}, the ${wk[3].toLowerCase()} phase${wk[4] ? ", in a lighter recovery week" : ""}.` : "";
+    if (!w) return text(`${phase} Today has no ride: it's ${/strength day/.test(lineWith(ctx, "TODAY")) ? "a strength day with your own coach, and" : "a rest day, and"} the plan keeps hard rides off strength days and the day after them.`.trim());
+    const why = {
+      endurance: "Steady zone 2 builds the aerobic engine everything else sits on, without adding much fatigue",
+      recovery: "An easy spin helps you absorb the work from the last few days",
+      tempo: "Tempo builds muscular endurance for long efforts at a steady pace",
+      sweetspot: "Sweet spot gives the most FTP gain for the fatigue it costs, which is why base and build lean on it",
+      threshold: "Threshold work raises your FTP directly",
+      vo2max: "VO2max efforts lift your ceiling so threshold has room to grow",
+      anaerobic: "Short, very hard efforts sharpen your top end for attacks and climbs",
+    }[w.cat] || "It's the key session for this week";
+    return text(`${phase} ${why}. It sits on Wednesday because Monday and Thursday are your strength days: the plan never puts a hard ride on a strength day or the day after one, so this is when your legs are freshest. ${ready ? `Readiness is ${ready}/100 this morning, so it stays as planned.` : ""}`.trim());
+  }
+  if (/away this weekend/i.test(question)) {
+    const sat = ss.find((s) => s.date >= today && dow(s.date) === 6 && s.status === "planned");
+    const sun = ss.find((s) => s.date >= today && dow(s.date) === 7 && s.status === "planned");
+    const fri = sat && add(sat.date, -1);
+    const out = [];
+    if (sat) out.push(ss.some((s) => s.date === fri) ? { name: "skip_ride", args: { date: sat.date } } : { name: "move_ride", args: { from: sat.date, to: fri } });
+    if (sun) out.push({ name: "skip_ride", args: { date: sun.date } });
+    return out.length ? calls(...out) : text("There's nothing planned this weekend, so you're free to go.");
+  }
+  if (/45 minutes/i.test(question)) {
+    const t = ss.find((s) => s.date === today && s.status === "planned");
+    if (!t) {
+      const next = ss.find((s) => s.date > today && s.status === "planned");
+      return text(`No ride is planned today${/strength day/.test(lineWith(ctx, "TODAY")) ? " (it's a strength day with your own coach)" : ""}, so 45 minutes is plenty. ${next ? `Your next ride is ${next.name} on ${dayName(next.date)}; tell me then if you're short on time and I'll swap in a shorter version.` : ""}`.trim());
+    }
+    if (t.min <= 45) return text(`Today's ${t.name} is already ${t.min} minutes, so it fits as it is.`);
+    const w = workoutById(t.id);
+    return calls({ name: "find_workouts", args: { category: w?.cat || "endurance", max_minutes: 45 } });
+  }
+  if (/how is my training/i.test(question)) {
+    const past = ss.filter((s) => s.date < today);
+    const done = past.filter((s) => s.status === "done");
+    const missed = past.filter((s) => s.status === "missed");
+    const load = done.reduce((t, s) => t + s.load, 0);
+    const form = (lineWith(ctx, "Readiness today").match(/Form (-?\d+)/) || [])[1];
+    return text(`Going well. In the last 7 days you rode ${done.length} of ${past.length} planned sessions${missed.length ? ` (${missed.map((s) => dayName(s.date)).join(", ")} was missed, and the plan simply moved on)` : ""}, about ${load} load in total. ${form != null ? `Form is ${form}, ${+form < -20 ? "a solid training block: keep sleep high" : "so you're absorbing the work well"}.` : ""} FTP has gone from ${FTP_START} to ${FTP} W since the plan started.`.trim());
+  }
+  return text("I can explain today's ride, rearrange your week around plans, shorten a session or report how training is going.");
+}
+
+// ---------- fetch mock: Intervals.icu and Gemini ----------
+let eventId = 5000;
+globalThis.fetch = async (input, init = {}) => {
+  const url = String(input);
+  if (url.startsWith("https://generativelanguage.googleapis.com/")) {
+    if (url.includes("/models?")) return Response.json({ models: [] });
+    const body = JSON.parse(init.body);
+    // JSON answers (AI-built plans, AI daily review) aren't simulated: "busy", so the rules decide.
+    if (body.generationConfig?.responseMimeType === "application/json") return new Response('{"error":{"code":503}}', { status: 503 });
+    if (body.tools) return Response.json(chatAnswer(body));
+    return Response.json({ candidates: [{ content: { parts: [{ text: noteFor(body.contents[0].parts[0].text) }] } }] });
+  }
+  if (!url.startsWith("https://intervals.icu/api/v1")) throw new Error("demo: no network (" + url + ")");
+  const u = new URL(url);
+  const p = u.pathname.replace("/api/v1", "");
+  const q = (k) => u.searchParams.get(k);
+  if (p === "/athlete/0") return Response.json({ id: "i0", name: "Demo Rider", timezone: TZ });
+  if (p === "/athlete/0/sport-settings") return Response.json([{ types: ["Ride", "VirtualRide"], ftp: FTP }]);
+  if (p === "/athlete/0/wellness") return Response.json(wellness(q("oldest"), q("newest")));
+  if (p === "/athlete/0/activities") return Response.json(activities(q("oldest"), q("newest")));
+  if (/^\/activity\/[^/]+\/streams$/.test(p)) return Response.json(streams(p.split("/")[2]));
+  if (p === "/athlete/0/events/bulk") return Response.json(JSON.parse(init.body).map((e) => ({ id: eventId++, ...e })));
+  if (/^\/athlete\/0\/events\/\d+$/.test(p)) return new Response("", { status: 200 });
+  if (p === "/athlete/0/events") return Response.json([]);
+  return new Response("not in the demo", { status: 404 });
+};
+
+// ---------- build the history ----------
+const goal = new URLSearchParams([
+  ["type", "event"], ["date", EVENT], ["name", "Spring Gran Fondo"], ["focus", "endurance"], ["level", "intermediate"],
+  ["day2", "60"], ["day3", "75"], ["day5", "60"], ["day6", "180"], ["day7", "120"], ["strength", "1"], ["strength", "4"],
+]);
+const parsed = parseGoalForm(goal, PLAN_START);
+if (parsed.error) throw new Error(parsed.error);
+const plan = generatePlan(parsed, PLAN_START);
+plan.ftpStart = FTP_START;
+await savePlan(env, plan);
+// The rider skipped one weekday ride about ten days ago.
+const miss = allSessions(plan).find((s) => s.date >= add(TODAY, -12) && s.date <= add(TODAY, -8) && dow(s.date) < 6);
+if (miss) MISSED.add(miss.date);
+
+// Each morning since the plan started, as the cron job would have run it.
+for (let d = PLAN_START; d <= TODAY; d = add(d, 1)) {
+  planCache = await loadPlan(env);
+  await runDaily(env, { name: "Demo Rider", athleteId: "i0", apiKey: "demo" }, d, { force: true, athlete: { id: "i0", name: "Demo Rider", timezone: TZ, ftp: FTP } });
+  planCache = await loadPlan(env);
+}
+// A couple of RPE answers, as the rider would have given them.
+{
+  const p = await loadPlan(env);
+  for (const s of allSessions(p).filter((x) => x.status === "done").slice(-3, -1)) s.rpe = workoutById(s.workoutId)?.cat === "endurance" ? 4 : 7;
+  await savePlan(env, p);
+  planCache = p;
+}
+
+// ---------- the Coach's canned answers (real chat + tools on a copy of the plan) ----------
+const SUGGESTIONS = [
+  "Why is today's workout what it is?",
+  "I'm away this weekend, can you rearrange my week?",
+  "I only have 45 minutes today.",
+  "How is my training going?",
+];
+const athlete = { id: "i0", name: "Demo Rider", timezone: TZ, ftp: FTP };
+const replies = {};
+for (const qq of SUGGESTIONS) {
+  const copy = JSON.parse(store.get("train:plan"));
+  const out = await chat(env, copy, TODAY, athlete, [{ role: "user", text: qq }]);
+  replies[qq] = { reply: out.reply, changes: out.changes || [] };
+}
+// One exchange already on the page, so it doesn't open empty.
+await USERS.put(
+  "train:chat",
+  JSON.stringify([
+    { role: "user", text: SUGGESTIONS[0], at: new Date().toISOString() },
+    { role: "model", text: replies[SUGGESTIONS[0]].reply, changes: [], at: new Date().toISOString() },
+  ])
+);
+
+// ---------- crawl and write ----------
+const SKIP = [/^\/settings/, /^\/privacy/, /^\/logout/, /^\/login/, /^\/coach\/reply/, /^\/refresh/];
+const KEEP_PARAMS = new Set(["c", "d"]); // library filters; other query strings (flash messages, "for" a day) are dropped
+function staticPath(rel) {
+  const u = new URL(rel, ORIGIN);
+  let path = u.pathname.replace(/\/$/, "") || "";
+  const params = [...u.searchParams].filter(([k]) => KEEP_PARAMS.has(k)).sort();
+  if (params.length) path += "/q-" + params.map(([k, v]) => `${k}-${v}`).join("_");
+  return { route: u.pathname + (params.length ? "?" + new URLSearchParams(params) : ""), href: BASE + path + "/" + u.hash, file: join(path, "index.html") };
+}
+// Sign-in for the crawl: a session in KV for an all-zero cookie.
+const SID = "0".repeat(48);
+await USERS.put("train:sid:" + (await sha256(SID)), "{}");
+const pages = new Map(); // route -> html
+const queue = ["/"];
+const seen = new Set(queue);
+while (queue.length) {
+  const route = queue.shift();
+  const res = await worker.fetch(new Request(ORIGIN + "/train" + route, { headers: { cookie: "train_sid=" + SID } }), env, { waitUntil() {} });
+  if (res.status !== 200) {
+    console.warn("skip", route, res.status);
+    continue;
+  }
+  let html = await res.text();
+  html = html.replace(/href="\/train([^"]*)"/g, (all, rel) => {
+    const r = rel || "/";
+    if (SKIP.some((re) => re.test(r))) return `href="#" data-demo-off`;
+    if (/\.(png|webmanifest|js)$/.test(r)) return all;
+    const sp = staticPath(r);
+    if (!seen.has(sp.route)) {
+      seen.add(sp.route);
+      queue.push(sp.route);
+    }
+    return `href="${sp.href}"`;
+  });
+  pages.set(route, html);
+}
+
+function finish(html, route) {
+  // Forms keep their real actions (demo.js stops them); point them under the demo path for readability.
+  html = html.replace(/action="\/train/g, `action="${BASE}`).replace(/(['"])\/train(\/|['"])/g, `$1${BASE}$2`);
+  // No home-screen app bits: manifest, service worker, apple tags.
+  html = html
+    .replace(/<link rel="manifest"[^>]*>\n?/, "")
+    .replace(/<link rel="apple-touch-icon"[^>]*>\n?/, "")
+    .replace(/<meta name="(mobile-web-app-capable|apple-mobile-web-app-[a-z-]+)"[^>]*>/g, "")
+    .replace(/<script>if\("serviceWorker"[^<]*<\/script>/, "")
+    .replace(/href="[^"]*\/icon-192\.png"/, `href="${BASE}/icon-192.png"`);
+  // The Settings tab is about the owner's accounts: not part of the demo.
+  html = html.replace(/<a href="#" data-demo-off aria-label="Settings">.*?<\/a>/g, "");
+  const extra = `<link rel="stylesheet" href="${BASE}/demo.css"><script>window.DEMO=${JSON.stringify({ base: BASE, home: "/portfolio", replies: route === "/coach" ? replies : null })}</script><script src="${BASE}/demo.js"></script>`;
+  html = html.replace("</head>", extra + "</head>");
+  html = html.replace(/<body([^>]*)>/, `<body$1><div class="demo-bar"><span><b>Demo</b> with made-up sample data. Changes aren't saved.</span><a href="/portfolio">← Portfolio</a></div>`);
+  return html;
+}
+
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(OUT, { recursive: true });
+let bytes = 0;
+for (const [route, html] of pages) {
+  const { file } = staticPath(route);
+  const out = finish(html, route.split("?")[0]);
+  mkdirSync(dirname(join(OUT, file)), { recursive: true });
+  writeFileSync(join(OUT, file), out);
+  bytes += out.length;
+}
+const icon = pwaResponse("/train", "/icon-192.png", "GET");
+writeFileSync(join(OUT, "icon-192.png"), Buffer.from(await icon.arrayBuffer()));
+copyFileSync(join(HERE, "demo.css"), join(OUT, "demo.css"));
+copyFileSync(join(HERE, "demo.js"), join(OUT, "demo.js"));
+console.log(`wrote ${pages.size} pages (${Math.round(bytes / 1024)} KB) to ${OUT}, today = ${TODAY}`);
