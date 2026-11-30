@@ -196,7 +196,8 @@ export function todayLine(plan, today) {
     return `TODAY (${today}): ${what}.${strength ? " It is also a strength day with the rider's own coach." : ""}`;
   }
   const skipped = rides.length ? ` (${workoutById(rides[0].workoutId)?.name} was taken off)` : "";
-  return `TODAY (${today}): no ride${skipped}. ${strength ? "It is a strength day: the rider does a session set by their own strength coach, so today's note is about that day (recovery, fuelling, keeping the legs fresh), not a ride." : "It is a rest day."}${nextTxt}`;
+  const lifted = plan.lifts?.[today] ? ` The strength session is done (${Math.round((plan.lifts[today].time || 0) / 60)} min).` : "";
+  return `TODAY (${today}): no ride${skipped}.${lifted} ${strength ? "It is a strength day: the rider does a session set by their own strength coach, so today's note is about that day (recovery, fuelling, keeping the legs fresh), not a ride." : "It is a rest day."}${nextTxt}`;
 }
 
 export function planContext(plan, today, athlete) {

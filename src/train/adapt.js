@@ -138,6 +138,27 @@ export function markCompletion(plan, activities, today) {
   return changes;
 }
 
+// Strength sessions (WeightTraining activities) aren't planned here either, but a finished one is kept for display
+// (plan.lifts: { date: { id, name, time, load, hr, maxHr } }), the last 7 days refreshed from the activities.
+export function applyLifts(plan, activities, today) {
+  const byDay = {};
+  for (const a of (activities || []).filter((x) => x?.type === "WeightTraining")) {
+    const d = String(a.start_date_local || "").slice(0, 10);
+    if (!d || d > today) continue;
+    const prev = byDay[d];
+    const time = num(a.moving_time) || num(a.elapsed_time) || 0;
+    if (prev) { prev.time += time; prev.load += Math.round(num(a.icu_training_load) || 0); continue; }
+    const old = plan.lifts?.[d];
+    byDay[d] = {
+      id: a.id || null, name: a.name || null, time, load: Math.round(num(a.icu_training_load) || 0),
+      hr: num(a.average_heartrate) ? Math.round(a.average_heartrate) : null, maxHr: num(a.max_heartrate) ? Math.round(a.max_heartrate) : null,
+      ...(old?.id === a.id && old?.traced ? { traced: true } : {}),
+    };
+  }
+  const keep = Object.entries(plan.lifts || {}).filter(([d]) => d >= addDays(today, -60) && !(d >= addDays(today, -7)));
+  plan.lifts = Object.fromEntries([...keep, ...Object.entries(byDay)].sort(([a], [b]) => a.localeCompare(b)));
+}
+
 // Runs (Run, TrailRun, VirtualRun) aren't planned, but they tire the legs. Each run in the last 14 days is kept
 // on the plan for display (plan.runs: { date: { time, load } }), and a hard or long run yesterday or the day before
 // eases the next key ride if it falls on the day after the run. Returns changes.

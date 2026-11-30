@@ -5,7 +5,7 @@ import { garminGet } from "../garmin/api.js";
 import { intervals } from "../intervals/api.js";
 import { garminFor } from "../users.js";
 import { addDays } from "../util.js";
-import { adaptToday, applyRpe, applyRuns, isRun, logChanges, markCompletion, readiness } from "./adapt.js";
+import { adaptToday, applyLifts, applyRpe, applyRuns, isRun, logChanges, markCompletion, readiness } from "./adapt.js";
 import { dailyNote, hasCoachAI, withTimeout } from "./gemini.js";
 import { aiAdapt } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
@@ -131,17 +131,35 @@ export async function scoreDone(env, owner, plan, acts, today, ftp, timeoutMs = 
   return due.length;
 }
 
-// Rides finished after the morning run: when the plan already adapted today, a page visit still looks for new
-// rides on the last three days (at most every few minutes) and marks the sessions done.
+// Heart rate of a finished strength session, for its graph (KV train:lift:<date>, every 30 s): one per run.
+const liftKey = (date) => "train:lift:" + date;
+export const getLiftTrace = (env, date) => env.USERS.get(liftKey(date), "json").catch(() => null);
+const needsLiftTrace = (d, l, today) => l?.id && !l.traced && (l.tries || 0) < 3 && d >= addDays(today, -3);
+export async function traceLifts(env, owner, plan, today, timeoutMs = 8000) {
+  const due = Object.entries(plan.lifts || {}).filter(([d, l]) => needsLiftTrace(d, l, today)).slice(0, 1);
+  for (const [d, l] of due) {
+    const streams = await withTimeout(intervals(owner.apiKey, `/activity/${l.id}/streams?types=heartrate,time`), timeoutMs, "data").catch(() => null);
+    if (!Array.isArray(streams)) { l.tries = (l.tries || 0) + 1; continue; }
+    const get = (t) => streams.find((x) => x?.type === t)?.data;
+    const hr = perSecond(get("heartrate"), get("time"));
+    if (hr?.some((v) => v > 0)) await env.USERS.put(liftKey(d), JSON.stringify({ step: TRACE_STEP, h: traceOf(hr, true) }), { expirationTtl: 400 * 86400 }).catch(() => null);
+    l.traced = true;
+    delete l.tries;
+  }
+}
+
+// Rides and strength sessions finished after the morning run: when the plan already adapted today, a page visit
+// still looks for new activities (at most every few minutes), marks sessions done and keeps strength sessions.
 const RIDE_CHECK_MS = 3 * 60 * 1000;
 export async function checkRides(env, owner, today, plan, ftp = null) {
   if (!plan || !owner) return plan;
-  const open = allSessions(plan).some((s) => (s.date <= today && s.date >= addDays(today, -2) && (s.status === "planned" || s.status === "missed")) || needsScore(s, today));
-  if (!open || (plan.ridesCheckedAt && Date.now() - Date.parse(plan.ridesCheckedAt) < RIDE_CHECK_MS)) return plan;
+if (plan.ridesCheckedAt && Date.now() - Date.parse(plan.ridesCheckedAt) < RIDE_CHECK_MS) return plan;
   const acts = await withTimeout(intervals(owner.apiKey, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`), 6000, "data").catch(() => null);
   if (!Array.isArray(acts)) return plan;
   const before = JSON.stringify(allSessions(plan).map((s) => [s.status, s.workoutId]));
   const changes = [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)];
+  applyLifts(plan, acts, today);
+  await traceLifts(env, owner, plan, today, 5000);
   plan.ridesCheckedAt = new Date().toISOString();
   logChanges(plan, changes, today);
   await scoreDone(env, owner, plan, acts, today, ftp, 5000);
@@ -161,7 +179,9 @@ export async function runDaily(env, owner, today, { force = false, fresh = false
   const { ready, record, acts, checkin } = await readToday(env, owner, today, end ? timer(Math.min(8000, left())) : undefined);
   plan.readiness = record;
   const facts = Array.isArray(acts) ? [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)] : [];
+  if (Array.isArray(acts)) applyLifts(plan, acts, today);
   if (Array.isArray(acts)) await scoreDone(env, owner, plan, acts, today, athlete?.ftp, end ? Math.max(1000, Math.min(5000, left() - 15000)) : 15000);
+  if (Array.isArray(acts)) await traceLifts(env, owner, plan, today, end ? Math.max(1000, Math.min(4000, left() - 15000)) : 15000);
   // With AI daily adjustments on, the AI coach decides (checked against the rules); otherwise, or when it
   // can't answer, the rules adapt today's ride to readiness.
   // In a timed run the AI review gets most of what's left, keeping a few seconds for the note and the sync.

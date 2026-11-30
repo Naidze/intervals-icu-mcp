@@ -12,6 +12,7 @@
 // Without a power stream the score rests on duration and load.
 
 import { flatten } from "./workouts.js";
+import { hrGraph } from "./graph.js";
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const segTarget = (seg) => (seg.p != null ? seg.p : (seg.from + seg.to) / 2);
@@ -184,3 +185,12 @@ export const rideLegend = (trace) =>
   trace?.w?.length || trace?.h?.length
     ? `<ul class="legend">${trace.w?.length ? `<li><i class="sw ride"></i>Your power (30 s average)</li>` : ""}${trace.h?.some((v) => v > 0) ? `<li><i class="sw hr"></i>Heart rate (bpm, right)</li>` : ""}</ul>`
     : "";
+
+// A finished strength session (plan.lifts[date]): its numbers and heart rate graph. No score: there's no plan for it.
+export function liftCard(plan, date, trace, esc) {
+  const l = plan.lifts?.[date];
+  if (!l) return "";
+  const m = Math.round((l.time || 0) / 60);
+  const bits = [m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`, l.hr ? `HR ${l.hr}${l.maxHr ? ` (max ${l.maxHr})` : ""}` : "", l.load ? `load ${l.load}` : ""].filter(Boolean);
+  return `<div class="card lift"><div class="ghead"><h2>Strength <i class="mk ok" title="Done">✓</i></h2><span>Your coach's session</span></div><p class="ridesum"><b>${l.name ? esc(l.name) : "Strength training"}</b> · ${bits.join(" · ")}</p>${hrGraph(trace)}</div>`;
+}

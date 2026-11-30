@@ -13,7 +13,7 @@ import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPag
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI } from "./gemini.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
-import { RUN_BUDGET_MS, checkRides, getCheckin, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
+import { RUN_BUDGET_MS, checkRides, getCheckin, getLiftTrace, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { loadPlan } from "./sync.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookLink, webhookReady } from "./webhook.js";
@@ -67,7 +67,8 @@ export async function handleTrain(request, env, base, path, exec = null) {
     // First visit of the day adapts the plan (the cron job usually got there first).
     const plan = owner ? await runDaily(env, owner, today, { athlete, budgetMs: RUN_BUDGET_MS }).catch(() => loadPlan(env)) : await loadPlan(env);
     const trace = plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? await getRideTrace(env, today) : null;
-    return plan ? homeWithPlan({ ...ctx, trace }, plan, today) : noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));
+    const liftTrace = plan?.lifts?.[today] ? await getLiftTrace(env, today) : null;
+    return plan ? homeWithPlan({ ...ctx, trace, liftTrace }, plan, today) : noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));
   }
   if (path === "/plan" && method === "GET") {
     const plan = await checkRides(env, owner, today, await loadPlan(env), athlete?.ftp).catch(() => loadPlan(env));
@@ -125,7 +126,7 @@ export async function handleTrain(request, env, base, path, exec = null) {
   if (dm) {
     const plan = await loadPlan(env);
     if (!plan) return redirect(base + "/plan/new");
-    if (method === "GET") return dayPage({ ...ctx, trace: await getRideTrace(env, dm[1]) }, plan, dm[1], today);
+    if (method === "GET") return dayPage({ ...ctx, trace: await getRideTrace(env, dm[1]), liftTrace: plan.lifts?.[dm[1]] ? await getLiftTrace(env, dm[1]) : null }, plan, dm[1], today);
     if (method === "POST") return dayAction(ctx, dm[1], await request.formData(), today);
   }
   if (path === "/plan/put" && method === "POST") {

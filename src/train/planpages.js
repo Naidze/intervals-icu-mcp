@@ -8,7 +8,7 @@ import {
 } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
-import { rideLegend, rideSummary, scoreBadge, scoreLine } from "./score.js";
+import { liftCard, rideLegend, rideSummary, scoreBadge, scoreLine } from "./score.js";
 import { FEELINGS, isStrengthDay, logChanges } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { runDaily } from "./daily.js";
@@ -128,7 +128,7 @@ export function noPlanHome(base, athlete, ftp, notice = "") {
   );
 }
 
-export function homeWithPlan({ base, ftp, athlete, url, trace = null }, plan, today) {
+export function homeWithPlan({ base, ftp, athlete, url, trace = null, liftTrace = null }, plan, today) {
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
   const next = allSessions(plan).find((s) => s.date > today && s.status === "planned");
@@ -159,7 +159,9 @@ export function homeWithPlan({ base, ftp, athlete, url, trace = null }, plan, to
 <div class="tag">${ROLE[s.role] || ""}${s.status === "done" ? " · done" : ""}</div>${powerGraph(w.steps, ftp, { ride: s.status === "done" ? trace : null })}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc) + scoreLine(s, esc, w) : `<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>`}${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
         })
         .join("")
-    : `<div class="card"><h2 style="margin:0 0 4px">Rest day</h2><p class="note" style="margin:0">${
+    : plan.lifts?.[today]
+      ? "" // the finished strength session's card below says it all
+      : `<div class="card"><h2 style="margin:0 0 4px">${isStrengthDay(plan, today) ? "Strength day" : "Rest day"}</h2><p class="note" style="margin:0">${isStrengthDay(plan, today) ? "Your strength coach's session today, no ride. " : ""}${
         next ? `Next: ${esc(workoutById(next.workoutId).name)} on ${dayLabel(next.date)}.` : "Nothing else planned."
       }</p></div>`;
 
@@ -172,11 +174,12 @@ export function homeWithPlan({ base, ftp, athlete, url, trace = null }, plan, to
       const off = s?.status === "skipped"; // a rest day now: shown as rest, not as the ride
       const w = s && !off && workoutById(s.workoutId);
       const run = plan.runs?.[d];
-      const lift = isStrengthDay(plan, d);
-      const gym = (lift ? `<small class="gym">+ Strength</small>` : "") + (run && (w || lift) ? `<small class="run">+ Run ${longDur(run.time)}</small>` : "");
+      const lifted = plan.lifts?.[d];
+      const lift = isStrengthDay(plan, d) || !!lifted;
+      const gym = (lift ? `<small class="gym">+ Strength${lifted ? " ✓" : ""}</small>` : "") + (run && (w || lift) ? `<small class="run">+ Run ${longDur(run.time)}</small>` : "");
       cells.push(
         `<a class="day${d === today ? " today" : ""}${d < today ? " past" : ""}${s ? " st-" + s.status : ""}" href="${base}/day/${d}"><b>${WEEKDAYS[i]} ${Number(d.slice(8))}${s ? statusMark(s) : ""}</b>${
-          w ? `<span>${esc(w.name)}</span><em>${longDur(w.duration)}</em>${gym}${powerGraph(w.steps, ftp, { compact: true })}` : gym && !run ? `<span>Strength</span><em>Your coach's session</em>` : run ? `<span>Run</span><em>${longDur(run.time)}${run.load ? ` · load ${run.load}` : ""}</em>${lift ? `<small class="gym">+ Strength</small>` : ""}` : `<span class="rest">Rest</span>${off ? `<em>Skipped ${esc(workoutById(s.workoutId).name)}</em>` : ""}`
+          w ? `<span>${esc(w.name)}</span><em>${longDur(w.duration)}</em>${gym}${powerGraph(w.steps, ftp, { compact: true })}` : gym && !run ? `<span>Strength${lifted ? ` <i class="mk ok" title="Done">✓</i>` : ""}</span><em>${lifted ? `Done · ${longDur(lifted.time)}` : "Your coach's session"}</em>` : run ? `<span>Run</span><em>${longDur(run.time)}${run.load ? ` · load ${run.load}` : ""}</em>${lift ? `<small class="gym">+ Strength${lifted ? " ✓" : ""}</small>` : ""}` : `<span class="rest">Rest</span>${off ? `<em>Skipped ${esc(workoutById(s.workoutId).name)}</em>` : ""}`
         }</a>`
       );
     }
@@ -193,6 +196,7 @@ ${phaseBar(plan, today)}
 ${readinessCard(plan, today, base, athlete?.timezone)}
 ${plan.note && plan.note.date === today ? `<div class="card coachnote"><b>Coach</b><p>${esc(plan.note.text)}</p><a href="${base}/coach">Ask your coach →</a></div>` : ""}
 <h2>Today, ${dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>${adaptedNote(plan, todays)}${todayCard}
+${liftCard(plan, today, liftTrace, esc)}
 ${rpePrompts(plan, today, base)}
 ${strip}
 ${changeLog(plan)}
@@ -232,8 +236,8 @@ export function planPage({ base, ftp, url, env }, plan, today) {
       });
       const gym = [0, 1, 2, 3, 4, 5, 6]
         .map((i) => addDays(w.start, i))
-        .filter((d) => d >= plan.start && isStrengthDay(plan, d))
-        .map((d) => ({ date: d, k: 0, html: `<li class="strength${d < today ? " past" : ""}${d === today ? " today" : ""}"><span class="d">${dayLabel(d)}</span><a href="${base}/day/${d}">Strength training</a><span class="r">Your coach</span><span></span></li>` }));
+        .filter((d) => d >= plan.start && (isStrengthDay(plan, d) || plan.lifts?.[d]))
+        .map((d) => ({ date: d, k: 0, html: `<li class="strength${d < today ? " past" : ""}${d === today ? " today" : ""}"><span class="d">${dayLabel(d)}${plan.lifts?.[d] ? ` <i class="mk ok" title="Done">✓</i>` : ""}</span><a href="${base}/day/${d}">Strength training</a><span class="r">Your coach</span><span></span></li>` }));
       // Every other day of the plan is a rest day, shown in its place too.
       const taken = new Set([...gym, ...rides].map((x) => x.date));
       const rest = [0, 1, 2, 3, 4, 5, 6]

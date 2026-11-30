@@ -10,7 +10,7 @@ import { allSessions, weekLoad, weekOf } from "./plan.js";
 import { dayLabel } from "./planpages.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
-import { rideLegend, rideSummary, scoreLine } from "./score.js";
+import { liftCard, rideLegend, rideSummary, scoreLine } from "./score.js";
 
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
 const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };
@@ -31,12 +31,12 @@ function runLine(plan, date) {
   return r ? `<p class="runline">Run: ${longDur(r.time)}${r.load ? `, load ${r.load}` : ""}. Runs count toward your fatigue, and a hard or long one eases the next day's key ride.</p>` : "";
 }
 
-export function dayPage({ base, ftp, url, trace = null }, plan, date, today) {
+export function dayPage({ base, ftp, url, trace = null, liftTrace = null }, plan, date, today) {
   const s = sessionAt(plan, date);
   const msg = url.searchParams.get("msg");
   const err = url.searchParams.get("err");
   const flash = err ? `<div class="flash err">${esc(err)}</div>` : msg ? `<div class="flash ok">${esc(msg)}</div>` : "";
-  const head = `<a class="back" href="${base}/">← Today</a>${flash}<h1>${dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}</h1>${runLine(plan, date)}`;
+  const head = `<a class="back" href="${base}/">← Today</a>${flash}<h1>${dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}</h1>${runLine(plan, date)}${liftCard(plan, date, liftTrace, esc)}`;
   const editable = date >= today && weekOf(plan, date);
 
   const oneOff = plan.strengthDates?.[date];
