@@ -1,4 +1,4 @@
-// Portfolio demo of /train: renders the real pages once, with made-up sample data, into static HTML.
+// Portfolio demo of Watts Next (/watts-next): renders the real pages once, with made-up sample data, into static HTML.
 //
 //   node demo/snapshot.mjs <out-dir> [base-path]
 //   e.g. node demo/snapshot.mjs ../naidze.github.io/public/portfolio/watts-next /portfolio/watts-next
@@ -376,7 +376,7 @@ const queue = ["/"];
 const seen = new Set(queue);
 while (queue.length) {
   const route = queue.shift();
-  const res = await worker.fetch(new Request(ORIGIN + "/train" + route, { headers: { cookie: "train_sid=" + SID } }), env, { waitUntil() {} });
+  const res = await worker.fetch(new Request(ORIGIN + "/watts-next" + route, { headers: { cookie: "train_sid=" + SID } }), env, { waitUntil() {} });
   if (res.status !== 200) {
     console.warn("skip", route, res.status);
     continue;

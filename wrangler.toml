@@ -11,7 +11,9 @@ keep_vars = true
 # The code handles the /intervals-mcp prefix itself (BASE_PATH in src/config.js).
 routes = [
   { pattern = "naidzinavicius.dev/intervals-mcp*", zone_name = "naidzinavicius.dev" },
-  # Personal training coach (owner only), see src/train/.
+  # Watts Next, the personal training coach (owner only), see src/train/. /train is its old address (redirects).
+  { pattern = "naidzinavicius.dev/watts-next", zone_name = "naidzinavicius.dev" },
+  { pattern = "naidzinavicius.dev/watts-next/*", zone_name = "naidzinavicius.dev" },
   { pattern = "naidzinavicius.dev/train", zone_name = "naidzinavicius.dev" },
   { pattern = "naidzinavicius.dev/train/*", zone_name = "naidzinavicius.dev" },
   # OAuth discovery documents that RFC 8414 / RFC 9728 place at the domain root
@@ -23,7 +25,7 @@ routes = [
 # Keep the old *.workers.dev address too, so connector URLs friends already have keep working.
 workers_dev = true
 
-# Daily plan update for the training coach at /train: 04:30 and 07:30 UTC (morning in Europe),
+# Daily plan update for the training coach at /watts-next: 04:30 and 07:30 UTC (morning in Europe),
 # early for the night's HRV and sleep, and again once watches have synced.
 [triggers]
 crons = ["30 4 * * *", "30 7 * * *"]
