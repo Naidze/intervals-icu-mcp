@@ -96,8 +96,20 @@ export function readiness(wellness, garmin = null, checkin = null, { strength = 
   return { score, band, reasons, form, hasData: reasons.length > 0 || hrv != null || sleep != null };
 }
 
-// Mark past sessions done or missed from completed rides. A ride on the day counts if its load is
-// at least half the planned load (or 30 min long when there's no load). Returns changes.
+// Commutes: flagged as such in Intervals.icu, or named like one. They count for load and fatigue, but never stand
+// in for a planned workout.
+export const isCommute = (a) => !!a?.commute || /commut|to work|from work|į darbą|iš darbo/i.test(a?.name || "");
+
+// The ride that best matches a planned workout: not a commute, closest in time and load.
+export function matchRide(w, rides) {
+  const fit = (a) => Math.abs((num(a.moving_time) || 0) - w.duration) / (w.duration || 1) + (w.tss ? Math.abs((num(a.icu_training_load) || 0) - w.tss) / w.tss : 0);
+  return rides.filter((a) => !isCommute(a)).reduce((m, a) => (!m || fit(a) < fit(m) ? a : m), null);
+}
+
+// Mark past sessions done or missed from completed rides. Each session is matched to one ride (matchRide); it's
+// done if that ride's load is at least half the planned load (or it's 30 min long when there's no load). The
+// day's other rides (commutes, extra spins) are noted beside it in s.actual.also. Done sessions from the last two
+// days are matched again, so a workout uploaded after a ride that stood in for it takes its place. Returns changes.
 export function markCompletion(plan, activities, today) {
   const rides = (activities || []).filter((a) => /Ride/.test(a.type || ""));
   const byDay = {};
@@ -107,16 +119,23 @@ export function markCompletion(plan, activities, today) {
   }
   const changes = [];
   for (const s of allSessions(plan)) {
-    if (s.date > today || (s.status !== "planned" && s.status !== "missed")) continue;
+    const recheck = s.status === "done" && s.date >= addDays(today, -2) && s.actual;
+    if (s.date > today || (s.status !== "planned" && s.status !== "missed" && !recheck)) continue;
     const w = workoutById(s.workoutId);
     const acts = byDay[s.date] || [];
     // Today: done as soon as the ride is in (the webhook makes that minutes after uploading), never missed yet.
-    if (s.date === today && !acts.length) continue;
-    const load = acts.reduce((t, a) => t + (num(a.icu_training_load) || 0), 0);
-    const time = acts.reduce((t, a) => t + (num(a.moving_time) || 0), 0);
-    if (acts.length && (load >= w.tss * 0.5 || (!load && time >= 1800))) {
+    if (s.date === today && !acts.length && !recheck) continue;
+    const m = w && matchRide(w, acts);
+    const load = num(m?.icu_training_load) || 0;
+    const time = num(m?.moving_time) || 0;
+    if (m && (load >= w.tss * 0.5 || (!load && time >= 1800))) {
+      if (recheck && s.actual.ids?.[0] === m.id && m.id) continue;
+      const others = acts.filter((a) => a !== m);
       s.status = "done";
-      s.actual = { load: Math.round(load), time, rpe: num(acts.find((a) => num(a.icu_rpe))?.icu_rpe), ids: acts.map((a) => a.id).filter(Boolean) };
+      s.actual = {
+        load: Math.round(load), time, rpe: num(m.icu_rpe) ?? s.actual?.rpe ?? null, ids: [m.id].filter(Boolean),
+        ...(others.length ? { also: { n: others.length, commutes: others.filter(isCommute).length, time: others.reduce((t, a) => t + (num(a.moving_time) || 0), 0), load: Math.round(others.reduce((t, a) => t + (num(a.icu_training_load) || 0), 0)) } } : {}),
+      };
     } else if (s.status === "planned" && s.date < today) {
       s.status = "missed";
       changes.push({ date: s.date, kind: "missed", text: `Missed ${w.name} on ${s.date}.` });
@@ -125,7 +144,7 @@ export function markCompletion(plan, activities, today) {
   // Big unplanned rides (a rest day, or far more than planned) make the next planned day easy.
   for (const [d, acts] of Object.entries(byDay)) {
     if (d >= today || d < addDays(today, -2)) continue;
-    const load = acts.reduce((t, a) => t + (num(a.icu_training_load) || 0), 0);
+    const load = acts.filter((a) => !isCommute(a)).reduce((t, a) => t + (num(a.icu_training_load) || 0), 0); // commutes aside
     const planned = allSessions(plan).filter((s) => s.date === d).reduce((t, s) => t + (workoutById(s.workoutId)?.tss || 0), 0);
     if (load >= 60 && load > planned * 1.4 + 20) {
       const next = allSessions(plan).find((s) => s.date > d && s.date >= today && s.status === "planned");
@@ -138,11 +157,21 @@ export function markCompletion(plan, activities, today) {
   return changes;
 }
 
-// Strength sessions (WeightTraining activities) aren't planned here either, but a finished one is kept for display
+// Strength sessions (see isLift) aren't planned here either, but a finished one is kept for display
 // (plan.lifts: { date: { id, name, time, load, hr, maxHr } }), the last 7 days refreshed from the activities.
+// What counts as a strength session: any gym-type activity (WeightTraining, Workout, Crossfit, HIIT, indoor
+// cardio machines, Pilates...) on any day, or anything named like one ("Strength", "Gym", "Weights"...).
+// Rides, runs, swims, walks and hikes never count. (Garmin's strength app often uploads as plain Workout.)
+const GYM_TYPES = new Set(["WeightTraining", "Workout", "Crossfit", "HighIntensityIntervalTraining", "Elliptical", "StairStepper", "Pilates", "Training", "Strength", "Cardio"]);
+const LIFT_NAME = /strength|gym|weight|lift|cardio|jėg|sporto sal/i;
+export function isLift(plan, a) {
+  if (!a || /Ride|Run|Swim|Walk|Hike/.test(a.type || "")) return false;
+  return GYM_TYPES.has(a.type) || LIFT_NAME.test(a.name || "");
+}
+
 export function applyLifts(plan, activities, today) {
   const byDay = {};
-  for (const a of (activities || []).filter((x) => x?.type === "WeightTraining")) {
+  for (const a of (activities || []).filter((x) => isLift(plan, x))) {
     const d = String(a.start_date_local || "").slice(0, 10);
     if (!d || d > today) continue;
     const prev = byDay[d];

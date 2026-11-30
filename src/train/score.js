@@ -179,7 +179,9 @@ export function rideSummary(s, esc) {
     r.hr ? `HR ${r.hr}${r.maxHr ? ` (max ${r.maxHr})` : ""}` : "",
     `load ${a.load}`,
   ].filter(Boolean);
-  return `<p class="ridesum"><b>Your ride${r.name ? `: ${esc(r.name)}` : ""}</b> · ${bits.join(" · ")}</p>`;
+  const o = a.also;
+  const also = o ? `<p class="note" style="margin:4px 0 0">Also: ${o.commutes === o.n ? `${o.n} commute${o.n > 1 ? "s" : ""}` : o.commutes ? `${o.n} more rides (${o.commutes} commute${o.commutes > 1 ? "s" : ""})` : `${o.n} more ride${o.n > 1 ? "s" : ""}`} · ${Math.round((o.time || 0) / 60)} min · load ${o.load}. They count for your weekly load and fatigue, not this workout's score.</p>` : "";
+  return `<p class="ridesum"><b>Your ride${r.name ? `: ${esc(r.name)}` : ""}</b> · ${bits.join(" · ")}</p>${also}`;
 }
 export const rideLegend = (trace) =>
   trace?.w?.length || trace?.h?.length

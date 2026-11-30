@@ -2,7 +2,7 @@
 import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
-import { adaptToday, applyRpe, applyRuns, markCompletion, readiness } from "./src/train/adapt.js";
+import { adaptToday, applyRpe, applyRuns, isCommute, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
 import { dailyNote, pickFlash, planContext, todayLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
@@ -1028,6 +1028,33 @@ await post("/train/plan/end", {});
   assert(perSecond([100, 200], [0, 2]).join() === "100,0,200", "power stream gaps count as 0 W");
 }
 
+// --- commutes ---
+{
+  const d = "2026-12-02";
+  const mk = () => ({ weeks: [{ start: "2026-11-30", sessions: [{ date: d, workoutId: "th-3x10", role: "quality", status: "planned" }] }], log: [] });
+  const w = workoutById("th-3x10");
+  const c1 = { id: "c1", type: "Ride", name: "Morning commute", start_date_local: d + "T07:30:00", moving_time: 1500, icu_training_load: 18 };
+  const c2 = { id: "c2", type: "Ride", name: "Evening ride", commute: true, start_date_local: d + "T17:30:00", moving_time: 1600, icu_training_load: 20 };
+  const wk = { id: "w1", type: "VirtualRide", name: "Zwift", start_date_local: d + "T19:00:00", moving_time: w.duration + 120, icu_training_load: w.tss + 3 };
+  assert(isCommute(c1) && isCommute(c2) && !isCommute(wk), "commutes are recognised by flag or name");
+  let p = mk();
+  markCompletion(p, [c1, c2], addDays0(d, 1));
+  assert(p.weeks[0].sessions[0].status === "missed", "commutes alone don't tick off a workout");
+  p = mk();
+  markCompletion(p, [c1, wk, c2], d);
+  const a = p.weeks[0].sessions[0].actual;
+  assert(p.weeks[0].sessions[0].status === "done" && a.ids.join() === "w1" && a.load === w.tss + 3 && a.time === w.duration + 120 && a.also.n === 2 && a.also.commutes === 2 && a.also.load === 38, "the workout is matched to its ride, commutes noted beside it");
+  // an unflagged ride stood in first; the real workout arriving later takes its place
+  p = mk();
+  const spin = { id: "s1", type: "Ride", name: "Spin", start_date_local: d + "T08:00:00", moving_time: 3600, icu_training_load: Math.ceil(w.tss * 0.6) };
+  markCompletion(p, [spin], d);
+  assert(p.weeks[0].sessions[0].actual.ids[0] === "s1", "a ride can stand in until the workout arrives");
+  p.weeks[0].sessions[0].actual.score = 5;
+  markCompletion(p, [spin, wk], d);
+  assert(p.weeks[0].sessions[0].actual.ids[0] === "w1" && p.weeks[0].sessions[0].actual.score == null && p.weeks[0].sessions[0].actual.also.n === 1, "the workout uploaded later replaces it and is scored again");
+  assert(matchRide(w, [c1, c2]) === null, "no ride to match when there are only commutes");
+}
+
 // --- daily adaptation through the pages ---
 r = await post("/train/plan", { type: "fitness", level: "intermediate", day1: "60", day2: "75", day3: "60", day4: "75", day5: "60", day6: "150", day7: "90" });
 const tday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date());
@@ -1086,6 +1113,10 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   assert(/Strength( <i class="mk ok"[^>]*>✓<\/i>| ✓)/.test(th) || /Strength ✓/.test(th), "the week shows the strength session as done");
   MOCKA = []; MOCKS = null;
   const pl3 = JSON.parse(store.get("train:plan")); delete pl3.lifts; store.set("train:plan", JSON.stringify(pl3));
+  // Garmin's strength app uploads as a generic "Workout": named like strength, or on a strength day, it counts
+  const sp = { strength: [1], strengthDates: {}, weeks: [] };
+  const mon = "2026-11-30", tue = "2026-12-01";
+  assert(isLift(sp, { type: "Workout", name: "Strength", start_date_local: tue + "T08:00:00" }) && isLift(sp, { type: "Workout", name: "Morning workout", start_date_local: tue + "T08:00:00" }) && isLift(sp, { type: "Elliptical", name: "Cross trainer", start_date_local: tue + "T08:00:00" }) && isLift(sp, { type: "HighIntensityIntervalTraining", start_date_local: tue + "T08:00:00" }) && !isLift(sp, { type: "Yoga", name: "Yoga", start_date_local: tue + "T08:00:00" }) && !isLift(sp, { type: "Ride", name: "Gym ride", start_date_local: mon + "T08:00:00" }) && isLift(sp, { type: "WeightTraining", start_date_local: tue + "T08:00:00" }), "every gym-type activity counts as strength, on any day");
 }
 {
   // a ride finished after the morning run shows as done on the next visit (no webhook)
