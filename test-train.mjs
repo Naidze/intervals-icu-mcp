@@ -1120,8 +1120,9 @@ let p1 = JSON.parse(store.get("train:plan"));
 assert(!allSessions(p1).some((s) => s.date === tday && s.status === "skipped" && s.adapted === "rest-day") || html.includes("is off today so you can recover"), "Today shows the day off");
 assert(p1.adaptedOn === tday && p1.readiness.band === "rest" && html.includes("Recover today") && html.includes("HRV 44 ms"), "opening Today runs the daily update and shows readiness with reasons");
 const todays1 = allSessions(p1).find((s) => s.date === tday);
-assert(!todays1 || !isHardId(todays1.workoutId), "today's ride is easy on a bad day");
-if (todays0 && isHardId(todays0.workoutId)) assert(html.includes("Adjusted from") && p1.log.length > 0, "the change is explained");
+// A rest-band day takes today's ride off (a rest day); otherwise it is eased to an easy one.
+assert(!todays1 || todays1.status === "skipped" || !isHardId(todays1.workoutId), "today's ride is easy or off on a bad day");
+if (todays0 && isHardId(todays0.workoutId)) assert((html.includes("Adjusted from") || (todays1.status === "skipped" && html.includes("is off today so you can recover"))) && p1.log.length > 0, "the change is explained");
 const nb = calls.filter((c) => c.url.includes("/events/bulk")).length;
 await req("/watts-next/");
 assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "second visit the same day doesn't run it again");
