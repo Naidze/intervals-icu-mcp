@@ -1,6 +1,7 @@
 // Portfolio demo: the pages are static snapshots, so forms can't post. Show a note instead, and give the
 // Coach chat canned answers (worked out when the snapshot was made) so it still types and replies. A photo sent
-// in the chat gets a canned workout preview, whose Save and Cancel work on the page only.
+// in the chat gets a canned workout preview, whose Save and Cancel work on the page only. The camera button doesn't
+// open the camera or the file picker: it sends the sample whiteboard photo (whiteboard.jpg) straight away.
 (function () {
   var D = window.DEMO || {};
   var NOTES = [
@@ -42,8 +43,29 @@
     var a = e.target.closest && e.target.closest("a[data-demo-off]");
     if (a) { e.preventDefault(); toast("That page is only in the real app."); }
   });
-  // The chat posts with fetch: answer from the canned replies.
   var realFetch = window.fetch;
+  // Camera button: send the sample whiteboard photo through the chat's own photo path, no picker.
+  var sending = false;
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest && e.target.closest(".pbtn, #photo");
+    if (!t) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    var input = document.getElementById("photo"), q = document.getElementById("q");
+    if (!input || sending || typeof DataTransfer !== "function") return;
+    sending = true;
+    realFetch(D.base + "/whiteboard.jpg").then(function (r) { return r.blob(); }).then(function (b) {
+      var dt = new DataTransfer();
+      dt.items.add(new File([b], "whiteboard.jpg", { type: "image/jpeg" }));
+      input.files = dt.files;
+      if (q && !q.value.trim()) q.value = "for tomorrow";
+      input.dispatchEvent(new Event("change"));
+    }).catch(function () { toast("Couldn't load the sample photo."); }).then(function () { sending = false; });
+  }, true);
+  document.addEventListener("keydown", function (e) {
+    if (e.target && e.target.id === "photo" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.target.click(); }
+  }, true);
+  // The chat posts with fetch: answer from the canned replies.
   window.fetch = function (input, init) {
     var url = String(input && input.url ? input.url : input);
     if (/\/coach(\/reply)?(\?|$)/.test(new URL(url, location.href).pathname + "?")) {

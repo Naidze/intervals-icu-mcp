@@ -373,7 +373,7 @@ const photoCard = (status, extra = {}) => draftCard(BASE, { ...photoDraft, statu
 const photo = {
   cid: photoCid,
   reply: draftReply(photoDraft, TODAY),
-  note: "Demo: any photo you send comes back as this sample whiteboard workout.",
+  note: "Demo: the camera button sends a sample whiteboard photo, read as this workout.",
   card: photoCard("pending"),
   cancelled: photoCard("cancelled"),
   saved: photoCard("saved", { savedText: `Saved ${photoDraft.name} for ${photoDay(photoDraft.date, TODAY)} (59 min). It's on your plan and in Intervals.icu.` }),
@@ -459,4 +459,5 @@ const icon = pwaResponse("/watts-next", "/icon-192.png", "GET");
 writeFileSync(join(OUT, "icon-192.png"), Buffer.from(await icon.arrayBuffer()));
 copyFileSync(join(HERE, "demo.css"), join(OUT, "demo.css"));
 copyFileSync(join(HERE, "demo.js"), join(OUT, "demo.js"));
+copyFileSync(join(HERE, "whiteboard.jpg"), join(OUT, "whiteboard.jpg")); // the sample photo the demo's camera button sends
 console.log(`wrote ${pages.size} pages (${Math.round(bytes / 1024)} KB) to ${OUT}, today = ${TODAY}`);
