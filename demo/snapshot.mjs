@@ -7,7 +7,8 @@
 // invented (FTP 250 W), and the plan's history is simulated day by day with the real daily run. Only HTML,
 // demo.css and demo.js are written; none of the app's code is shipped.
 // Forms can't post on a static site: demo.js shows a note instead, and the Coach page gets canned answers
-// (worked out here with the real chat and tools, on a copy of the plan).
+// (worked out here with the real chat and tools, on a copy of the plan). A workout photo sent in the demo chat
+// always comes back as the same made-up whiteboard workout, drawn here with the real preview card.
 
 import { mkdirSync, writeFileSync, rmSync, copyFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -74,6 +75,7 @@ const { chat } = await import("../src/train/gemini.js");
 const { workoutById, flatten } = await import("../src/train/workouts.js");
 const { pwaResponse } = await import("../src/train/pwa.js");
 const { sha256 } = await import("../src/util.js");
+const { toDraft, draftCard, draftReply, dayName: photoDay } = await import("../src/train/photo.js");
 
 // ---------- the plan's ride history ----------
 const MISSED = new Set(); // filled after the plan exists: one ride the rider "didn't do"
@@ -349,6 +351,35 @@ for (const qq of SUGGESTIONS) {
   const out = await chat(env, copy, TODAY, athlete, [{ role: "user", text: qq }]);
   replies[qq] = { reply: out.reply, changes: out.changes || [] };
 }
+// A workout photo: whatever the visitor sends, this whiteboard (as the AI would read it) comes back, for tomorrow.
+const photoCid = "demophoto";
+const photoDraft = toDraft(
+  {
+    kind: "ride",
+    name: "VO2max 4×3",
+    date: add(TODAY, 1),
+    lines: ["WU 15 min lengvai → Z3", "4 x 3 min Z5, T 3 min", "10 min Z2", "lengvai 10 min"],
+    steps: [
+      { minutes: 15, from_percent: 45, to_percent: 70, label: "Warm-up" },
+      { repeat: 4, steps: [{ minutes: 3, percent: 110, label: "Z5" }, { minutes: 3, percent: 50, label: "Easy" }] },
+      { minutes: 10, percent: 65, label: "Z2" },
+      { minutes: 10, from_percent: 55, to_percent: 40, label: "Cool-down" },
+    ],
+  },
+  TODAY,
+  FTP
+);
+const photoCard = (status, extra = {}) => draftCard(BASE, { ...photoDraft, status, ...extra }, photoCid, TODAY);
+const photo = {
+  cid: photoCid,
+  reply: draftReply(photoDraft, TODAY),
+  note: "Demo: any photo you send comes back as this sample whiteboard workout.",
+  card: photoCard("pending"),
+  cancelled: photoCard("cancelled"),
+  saved: photoCard("saved", { savedText: `Saved ${photoDraft.name} for ${photoDay(photoDraft.date, TODAY)} (59 min). It's on your plan and in Intervals.icu.` }),
+  savedText: `Saved ${photoDraft.name} for ${photoDay(photoDraft.date, TODAY)} (59 min). It's on your plan and in Intervals.icu.`,
+};
+
 // One exchange already on the page, so it doesn't open empty.
 await USERS.put(
   "train:chat",
@@ -408,7 +439,7 @@ function finish(html, route) {
     .replace(/href="[^"]*\/icon-192\.png"/, `href="${BASE}/icon-192.png"`);
   // The Settings tab is about the owner's accounts: not part of the demo.
   html = html.replace(/<a href="#" data-demo-off aria-label="Settings">.*?<\/a>/g, "");
-  const extra = `<link rel="stylesheet" href="${BASE}/demo.css"><script>window.DEMO=${JSON.stringify({ base: BASE, home: "/portfolio", replies: route === "/coach" ? replies : null })}</script><script src="${BASE}/demo.js"></script>`;
+  const extra = `<link rel="stylesheet" href="${BASE}/demo.css"><script>window.DEMO=${JSON.stringify({ base: BASE, home: "/portfolio", replies: route === "/coach" ? replies : null, photo: route === "/coach" ? photo : null })}</script><script src="${BASE}/demo.js"></script>`;
   html = html.replace("</head>", extra + "</head>");
   html = html.replace(/<body([^>]*)>/, `<body$1><div class="demo-bar"><span><b>Demo</b> with made-up sample data. Changes aren't saved.</span><a href="/portfolio">← Portfolio</a></div>`);
   return html;
