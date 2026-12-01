@@ -175,7 +175,7 @@ function loadBars(plan, actual, today) {
 export async function progressPage({ base, owner, athlete }, plan, today) {
   const sess = allSessions(plan).filter((s) => s.date < today);
   const done = sess.filter((s) => s.status === "done").length;
-  // A rest day the coach gave you (low readiness, ill or injured) isn't due; a ride you skipped yourself counts as missed.
+  // A rest day the coach gave you (low readiness, sick or injured) isn't due; a ride you skipped yourself counts as missed.
   const restDays = sess.filter((s) => s.status === "skipped" && s.adapted === "rest-day").length;
   const missed = sess.filter((s) => s.status === "missed" || (s.status === "skipped" && s.adapted !== "rest-day")).length;
   const rate = done + missed ? Math.round((done / (done + missed)) * 100) : null;

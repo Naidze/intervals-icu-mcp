@@ -88,7 +88,7 @@ export function readiness(wellness, garmin = null, checkin = null, { strength = 
     const f = Number(checkin.feel);
     const d = { 5: 10, 4: 3, 3: 0, 2: -15, 1: -30 }[f];
     if (d) add(d, `you feel ${FEELINGS[f].toLowerCase()}`);
-    if (checkin.sick) add(-60, "you're ill or injured");
+    if (checkin.sick) add(-60, "you're sick or injured");
   }
 
   score = Math.max(0, Math.min(100, Math.round(score)));
@@ -286,7 +286,7 @@ export function adaptToday(plan, today, ready) {
   return changes;
 }
 
-// Readiness says rest (or the rider is ill or injured): today becomes a day off. A key session moves to a later
+// Readiness says rest (or the rider is sick or injured): today becomes a day off. A key session moves to a later
 // easy day this week when one fits; the ride comes off the calendar.
 export function restToday(plan, s, today, changes, why) {
   const w = workoutById(s.workoutId);
