@@ -8,7 +8,8 @@ import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
 import { aiAdapt, windowProblems } from "./src/train/aidaily.js";
 import { aiRetryDue } from "./src/train/daily.js";
-import { readJSON } from "./src/train/gemini.js";
+import { aiOrder, askJSON, chat as coachChat, readJSON } from "./src/train/gemini.js";
+import { AI_CONFIG } from "./src/train/ai-config.js";
 import { replyText } from "./src/train/workersai.js";
 import { alternatives, makeStrength, moveSession, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
@@ -21,7 +22,8 @@ const USERS = {
   async delete(k) { store.delete(k); },
   async list({ prefix }) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
 };
-const env = { USERS, ADMIN_TOKEN: "admintok", PATH_TOKEN: "legacy", INTERVALS_API_KEY: "ownerkey" };
+// Most AI tests below were written with Gemini first; the Workers-AI-first default has its own tests.
+const env = { USERS, ADMIN_TOKEN: "admintok", PATH_TOKEN: "legacy", INTERVALS_API_KEY: "ownerkey", AI_FIRST: "gemini" };
 // a member record, as /join creates it
 store.set("user:h1", JSON.stringify({ name: "Naidze", athleteId: "i1", apiKey: "memberkey" }));
 store.set("athlete:i1", "h1");
@@ -624,6 +626,7 @@ await post("/watts-next/coach", { q: "quota" });
 assert(JSON.parse(store.get("train:chat")).at(-1).text.startsWith("Gemini's free quota is used up"), "out of quota: says so");
 // Workers AI as the backup: everything on Gemini busy, then Cloudflare answers
 const W = { calls: [] };
+env.WORKERS_AI_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct"; // these tests mimic Llama's answers
 env.AI = { async run(model, input) {
   W.calls.push({ model, input });
   if (W.fail) throw new Error("AI down");
@@ -1425,4 +1428,53 @@ assert(r.status === 301 && r.headers.get("location") === O + "/intervals-mcp/wat
 r = await req("/intervals-mcp/trainer");
 assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 
+
+// --- Workers AI first (the default in ai-config.js), with GLM's OpenAI-shaped answers ---
+{
+  for (const k of ["busy", "hang", "fail", "gone", "noThinking"]) delete G[k];
+  const calls = [];
+  const W2 = { fail: false, toolDone: false };
+  const glm = { async run(model, input) {
+    calls.push({ model, input });
+    if (W2.fail) throw new Error("3036: You have used up your daily free allocation of 10,000 neurons.");
+    const msg = (m) => ({ id: "c1", object: "chat.completion", created: 1, model, choices: [{ index: 0, finish_reason: m.tool_calls ? "tool_calls" : "stop", message: { role: "assistant", ...m } }] });
+    if (input.response_format) return msg({ content: '<think>hmm</think>{"note": "GLM says ride easy.", "changes": []}' });
+    if (input.tools && !input.messages.some((m) => m.role === "tool") && /move/.test(input.messages.at(-1).content)) return msg({ content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "move_ride", arguments: JSON.stringify(W2.move) } }] });
+    return msg({ content: input.tools ? "GLM coach: all good." : "GLM note: easy spin." });
+  } };
+  const e2 = { USERS, GEMINI_API_KEY: "gem-key", AI: glm };
+  assert(AI_CONFIG.first === "workers-ai" && aiOrder(e2).join() === "workers-ai,gemini" && aiOrder({ ...e2, AI_FIRST: "gemini" }).join() === "gemini,workers-ai" && aiOrder({ USERS, AI: glm }).join() === "workers-ai", "config: Workers AI first, Gemini second; AI_FIRST switches; only AIs set up are used");
+  const pl = JSON.parse(store.get("train:plan"));
+  const today2 = allSessions(pl).find((x) => x.status === "planned")?.date || pl.start;
+  const res = await aiAdapt(e2, JSON.parse(JSON.stringify(pl)), today2, { band: "go" }, null, null, { timeoutMs: 5000 });
+  const c0 = calls.at(-1);
+  assert(res?.via === "workers-ai" && res.note === "GLM says ride easy." && c0.model === "@cf/zai-org/glm-4.7-flash", "the daily review goes to GLM 4.7 Flash first, its thinking left out of the answer");
+  assert(c0.input.response_format?.type === "json_object" && c0.input.chat_template_kwargs?.enable_thinking === false, "GLM: JSON mode on, thinking off");
+  W2.fail = true;
+  G.dailyFn = () => JSON.stringify({ note: "Gemini stands in.", changes: [] });
+  const res2 = await aiAdapt(e2, JSON.parse(JSON.stringify(pl)), today2, { band: "go" }, null, null, { timeoutMs: 5000 });
+  assert(res2?.via === "gemini" && res2.note === "Gemini stands in.", "Workers AI's allowance used up: Gemini answers the daily review");
+  let why = null;
+  await aiAdapt({ USERS, AI: glm }, JSON.parse(JSON.stringify(pl)), today2, { band: "go" }, null, null, { onFail: (w) => (why = w) });
+  assert(why === "Workers AI's free daily allowance was used up", "and without Gemini, Today says the allowance ran out");
+  W2.fail = false;
+  assert((await dailyNote(e2, pl, today2, null)) === "GLM note: easy spin.", "the daily note comes from GLM");
+  // chat: GLM's tool calls run, and their results go back with the call ids
+  const fut = allSessions(pl).filter((x) => x.date > today2 && x.status === "planned");
+  W2.move = { from: fut[0].date, to: fut[1].date };
+  const p3 = JSON.parse(JSON.stringify(pl));
+  const out = await coachChat(e2, p3, today2, null, [{ role: "user", text: "please move my ride" }]);
+  assert(out.via === "workers-ai" && out.changes.length === 1 && allSessions(p3).find((x) => x.date === fut[1].date).workoutId === fut[0].workoutId, "GLM changes the plan through the checked tools");
+  assert(calls.at(-1).input.tools[0].type === "function" && calls.at(-1).input.tools[0].function.name, "GLM gets tools in the OpenAI shape");
+  const chatOk = await coachChat(e2, pl, today2, null, [{ role: "user", text: "how is my week?" }]);
+  assert(chatOk.via === "workers-ai" && chatOk.reply === "GLM coach: all good.", "chat answers come from GLM");
+  // a tool turn in the OpenAI shape carries the ids
+  const { toolTurn } = await import("./src/train/workersai.js");
+  const turn = toolTurn([{ id: "call_1", name: "move_ride", args: { from: "a", to: "b" } }], [{ ok: true }]);
+  assert(turn[0].tool_calls[0].id === "call_1" && turn[1].tool_call_id === "call_1" && turn[1].role === "tool", "tool results go back with their call ids");
+  W2.fail = true;
+  const viaG = await coachChat(e2, pl, today2, null, [{ role: "user", text: "how is my week?" }]);
+  assert(viaG.via === "gemini" && viaG.reply && !viaG.changes.length, "Workers AI down: Gemini answers the chat");
+  W2.fail = false;
+}
 console.log(`\nall ${n} train tests passed`);

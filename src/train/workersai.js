@@ -1,8 +1,10 @@
-// Cloudflare Workers AI (the AI binding in wrangler.toml): the backup when Gemini is busy, out of quota or
-// down, and the only AI when there's no Gemini key. Free allowance per day on Cloudflare's side; what's sent
-// isn't used for training. Model: WORKERS_AI_MODEL, or a Llama 4 model with function calling.
+// Cloudflare Workers AI (the AI binding in wrangler.toml): the coach's first AI by default (see ai-config.js),
+// with Gemini as the backup. Free allowance per day on Cloudflare's side; what's sent isn't used for training.
 
-export const workersModel = (env) => env.WORKERS_AI_MODEL || "@cf/meta/llama-4-scout-17b-16e-instruct";
+import { AI_CONFIG, WORKERS_MODELS } from "./ai-config.js";
+
+export const workersModel = (env) => env.WORKERS_AI_MODEL || AI_CONFIG.workersModel;
+const profile = (env) => WORKERS_MODELS[workersModel(env)] || {};
 export const hasWorkersAI = (env) => !!env.AI && typeof env.AI.run === "function";
 
 // Gemini's schema (types in capitals) to JSON Schema.
@@ -31,15 +33,16 @@ export function toolCalls(res) {
           args = {};
         }
       }
-      return f.name ? { name: f.name, args } : null;
+      return f.name ? { name: f.name, args, ...(c.id ? { id: c.id } : {}) } : null;
     })
     .filter(Boolean);
 }
 // Workers AI answers as { response } or in the OpenAI shape ({ choices }); when the model's answer is JSON,
 // response can come back already parsed as an object, so it's turned back into text.
+// A reasoning model's thinking, if it shows up in the text, is left out.
 export const replyText = (res) => {
   const r = res?.response ?? res?.choices?.[0]?.message?.content ?? "";
-  return (r && typeof r === "object" ? JSON.stringify(r) : String(r)).trim();
+  return (r && typeof r === "object" ? JSON.stringify(r) : String(r)).replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
 };
 
 // Llama sometimes writes its tool calls into the reply text instead of returning them, either Python-style,
@@ -139,6 +142,31 @@ function jsonEnd(s, i) {
   return -1;
 }
 
-export async function runWorkersAI(env, messages, { tools = null, maxTokens = 700 } = {}) {
-  return env.AI.run(workersModel(env), { messages, max_tokens: maxTokens, temperature: 0.4, ...(tools ? { tools } : {}) });
+// OpenAI-shaped models want tools as { type: "function", function: {...} }; others take them plain.
+export async function runWorkersAI(env, messages, { tools = null, maxTokens = 700, json = false } = {}) {
+  const p = profile(env);
+  const max = Math.min(maxTokens, p.maxOut || maxTokens);
+  return env.AI.run(workersModel(env), {
+    messages,
+    max_tokens: max,
+    temperature: 0.4,
+    ...(tools ? { tools: p.openai ? tools.map((t) => ({ type: "function", function: t })) : tools } : {}),
+    ...(json && p.json ? { response_format: { type: "json_object" } } : {}),
+    ...(p.body || {}),
+  });
+}
+
+// The assistant's tool calls and their results, as the next request's messages: with ids in the OpenAI shape
+// when the model gave ids, else the plain form Llama understands.
+export function toolTurn(calls, results) {
+  if (calls.every((c) => c.id)) {
+    return [
+      { role: "assistant", content: "", tool_calls: calls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) },
+      ...calls.map((c, i) => ({ role: "tool", tool_call_id: c.id, name: c.name, content: JSON.stringify(results[i]) })),
+    ];
+  }
+  return [
+    { role: "assistant", content: JSON.stringify(calls.map((c) => ({ name: c.name, arguments: c.args }))) },
+    ...calls.map((c, i) => ({ role: "tool", name: c.name, content: JSON.stringify(results[i]) })),
+  ];
 }

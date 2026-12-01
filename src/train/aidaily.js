@@ -8,6 +8,7 @@ import { addDays } from "../util.js";
 import { FEELINGS, isHard, isStrengthDay, restToday } from "./adapt.js";
 import { allSessions, minutesOn, weekOf } from "./plan.js";
 import { askJSON, planContext, readJSON } from "./gemini.js";
+import { AI_NAMES } from "./ai-config.js";
 import { moveSession, sessionAt, setWorkout, skipSession } from "./manage.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
 import { LIMITS, profileFor } from "./methods.js";
@@ -99,6 +100,7 @@ function apply(plan, c, today) {
 // Why the AI couldn't answer, in a few plain words for the Today page (and the Worker log).
 export function failReason(e) {
   if (e?.timeout) return "it took too long";
+  if (/\b3036\b|neurons|daily free allocation/i.test(String(e?.message || ""))) return "Workers AI's free daily allowance was used up";
   if (e?.status === 429) return "Gemini's free quota was used up";
   if (e?.busy) return "the AI servers were busy";
   if (e?.status) return `Gemini error ${e.status}`;
@@ -120,7 +122,7 @@ export async function aiAdapt(env, plan, today, ready, athlete, checkin, { timeo
     return fail(failReason(e), String(e?.message || e).slice(0, 200));
   }
   const out = readJSON(reply.text);
-  if (!out) return fail(`${reply.via === "gemini" ? "Gemini's" : "the backup AI's"} answer couldn't be read`, `${reply.via}: ${String(reply.text || "").slice(0, 300)}`);
+  if (!out) return fail(`${AI_NAMES[reply.via] || "the AI"}'s answer couldn't be read`, `${reply.via}: ${String(reply.text || "").slice(0, 300)}`);
   const end = addDays(today, DAYS);
   const changes = [];
   let rejected = 0;
