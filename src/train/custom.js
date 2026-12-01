@@ -44,23 +44,34 @@ function categoryOf(steps) {
   return total <= 50 * 60 && !segs.some((s) => s.p > 60) ? "recovery" : "endurance";
 }
 
+// AI steps to our steps, or null when any of them doesn't make sense.
+export function parseSteps(list) {
+  const steps = (Array.isArray(list) ? list : []).map((x) => step(x));
+  return steps.length && steps.every(Boolean) ? steps : null;
+}
+
 // Builds the ride and puts it on `date`. Returns { text } or { error }. Mutates the plan.
 export function customRide(plan, args, today) {
-  const steps = (Array.isArray(args?.steps) ? args.steps : []).map((x) => step(x));
-  if (!steps.length || !steps.every(Boolean)) return { error: "Steps need minutes and a % of FTP (30-200), or a repeat with steps." };
+  const steps = parseSteps(args?.steps);
+  if (!steps) return { error: "Steps need minutes and a % of FTP (30-200), or a repeat with steps." };
   const total = flatten(steps).reduce((a, s) => a + s.d, 0);
   if (total < 15 * 60 || total > 6 * 3600) return { error: "A ride should be between 15 minutes and 6 hours." };
-  const name = String(args?.name || "").trim().slice(0, 60) || "Custom ride";
+  const res = placeCustom(plan, { name: args?.name, about: args?.about, steps }, String(args?.date || ""), today, "Built by your coach from what you asked for.");
+  return res.error ? res : { text: `${res.text} (${Math.round(res.workout.duration / 60)} min, built for you)` };
+}
+
+// Keeps a ride made of our own steps on the plan (plan.custom) and puts it on `date`, in place of that day's
+// ride. Returns { text, workout } or { error }. Mutates the plan.
+export function placeCustom(plan, { name, about, steps }, date, today, aboutDefault = "") {
   const id = "my-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  const def = { id, cat: categoryOf(steps), name, about: String(args?.about || "").trim().slice(0, 240) || "Built by your coach from what you asked for.", steps };
+  const def = { id, cat: categoryOf(steps), name: String(name || "").trim().slice(0, 60) || "Custom ride", about: String(about || "").trim().slice(0, 240) || aboutDefault, steps };
   plan.custom = { ...(plan.custom || {}), [id]: def };
   useCustom(plan.custom);
-  const res = setWorkout(plan, String(args?.date || ""), id, today);
+  const res = setWorkout(plan, date, id, today);
   if (res.error) {
     delete plan.custom[id];
     useCustom(plan.custom);
     return res;
   }
-  const w = describe(def);
-  return { text: `${res.text} (${Math.round(w.duration / 60)} min, built for you)` };
+  return { text: res.text, workout: describe(def) };
 }

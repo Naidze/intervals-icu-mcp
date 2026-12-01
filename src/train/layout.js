@@ -166,11 +166,20 @@ svg .lb.plan{fill:var(--line)}svg .lb.act{fill:var(--accent)}i.sw.plan{backgroun
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button:disabled{opacity:.55;cursor:default}
 .chathead{display:flex;align-items:center;justify-content:space-between;gap:12px}.chathead h1{margin-bottom:0}.clearchat button{padding:6px 12px;font-size:13px}.chathead+p.sub{margin-top:6px}
 .composer{position:sticky;bottom:0;z-index:4;margin:0 -16px -64px;padding:8px 16px calc(12px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-top:1px solid var(--line)}
-#ask{display:flex;align-items:flex-end;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:5px 5px 5px 16px;transition:border-color .15s}#ask:focus-within{border-color:var(--accent)}
+#ask{display:flex;align-items:flex-end;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:5px 5px 5px 5px;transition:border-color .15s}#ask:focus-within{border-color:var(--accent)}
 textarea.ask{flex:1;min-width:0;padding:8px 0;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;font-size:16px;line-height:1.4;resize:none;max-height:160px;overflow-y:auto}
 button.send{flex:none;width:38px;height:38px;padding:0;border-radius:50%;display:grid;place-items:center}button.send:disabled{opacity:.35}
 .sugg{display:flex;gap:6px;margin:0 -16px 8px;padding:0 16px;overflow-x:auto;scrollbar-width:none}.sugg::-webkit-scrollbar{display:none}.sugg button{flex:none;white-space:nowrap;padding:6px 12px;font-size:13px;background:var(--soft);color:var(--ink);font-weight:500;border-radius:999px}
 .msg.err button.retry{display:block;margin-top:8px;padding:5px 12px;font-size:13px;background:transparent;color:var(--err);border:1px solid var(--err);border-radius:999px}
+.pbtn{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--muted);cursor:pointer;transition:color .15s,background .15s}.pbtn:hover{color:var(--accent);background:var(--soft)}#photo:focus-visible+.pbtn{outline:2px solid var(--accent);outline-offset:1px}
+.msg img.pthumb{display:block;width:min(220px,100%);height:auto;border-radius:10px;margin:2px 0 6px}.msg.user img.pthumb:only-child{margin-bottom:2px}
+.msg .tlabel{margin-left:6px;font-size:13px;color:var(--muted)}
+.msg.pmsg{width:100%;max-width:640px}.pcard{white-space:normal;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.pcard .ghead h2{font-size:16px}
+ul.lifts{margin:8px 0 0;padding-left:20px}ul.lifts li{padding:3px 0}
+form.psave{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:14px}
+label.pdate{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}label.pdate input{font:inherit;font-size:16px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);color-scheme:light dark}
+.pbtns{display:flex;gap:8px}p.phint{font-size:12px;color:var(--muted);margin:8px 0 0}
+p.pstate{margin:12px 0 0;font-weight:600;color:var(--muted)}p.pstate.ok{color:var(--accent)}p.perr{color:var(--err);margin:10px 0 0;font-size:14px}
 .msg{animation:msgin .18s ease-out}@keyframes msgin{from{opacity:0;transform:translateY(6px)}}@media (prefers-reduced-motion:reduce){.msg{animation:none}}
 @media (max-width:620px){nav a{padding:6px 7px;font-size:13px}}
 button.danger{background:transparent;color:var(--err);border:1px solid var(--line)}

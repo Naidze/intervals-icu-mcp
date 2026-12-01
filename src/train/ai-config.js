@@ -10,6 +10,9 @@ export const AI_CONFIG = {
   workersModel: "@cf/zai-org/glm-4.7-flash",
   // Empty: the "flash-latest" alias, or the newest Flash model when Google retires one (see gemini.js).
   geminiModel: "",
+  // Workout photos in the coach chat (photo.js): GLM 4.7 Flash reads text only, so photos go to Gemini (free tier
+  // takes images) first and to this Workers AI vision model when Gemini fails. Variable: WORKERS_VISION_MODEL.
+  visionModel: "@cf/meta/llama-4-scout-17b-16e-instruct",
 };
 
 // How to talk to each Workers AI model. A model not listed here gets the plain options (max_tokens only).

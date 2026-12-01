@@ -115,7 +115,7 @@ async function attemptOnce(env, model, body, opts) {
 
 // opts: maxTokens, json, timeoutMs (per call), fast (chat: no waiting or trying other models when busy, so
 // Workers AI can answer instead while the rider waits).
-async function generate(env, body, opts = {}) {
+export async function generate(env, body, opts = {}) {
   try {
     return await generateOnce(env, body, opts);
   } catch (e) {
@@ -174,7 +174,7 @@ export function geminiTrouble(e) {
 }
 
 // Answer text only: thought summaries (thought: true) aren't part of it.
-const textOf = (parts) => parts.filter((p) => !p.thought).map((p) => p.text || "").join("").trim();
+export const textOf = (parts) => parts.filter((p) => !p.thought).map((p) => p.text || "").join("").trim();
 
 // A JSON object out of an AI answer: tolerates code fences, text around it, smart quotes and trailing commas.
 // Returns the object, or null.

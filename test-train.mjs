@@ -14,6 +14,7 @@ import { replyText } from "./src/train/workersai.js";
 import { alternatives, makeStrength, moveSession, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
 import { perSecond, scoreRide } from "./src/train/score.js";
+import { isNo, isYes, toDraft } from "./src/train/photo.js";
 
 const store = new Map();
 const USERS = {
@@ -605,6 +606,66 @@ G.fail = false;
 }
 const coachHtml = await (await req("/watts-next/coach")).text();
 assert(coachHtml.includes('class="composer"') && coachHtml.includes('id="go"') && coachHtml.includes('class="clearchat"') && coachHtml.includes("(hover:hover) and (pointer:fine)"), "the coach page has the messenger-style composer");
+// --- workout photos in the chat ---
+{
+  const PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDA==";
+  const THUMB = "data:image/jpeg;base64,/9j/4AAQ";
+  const tomorrow = new Date(Date.parse(gToday + "T12:00:00Z") + 864e5).toISOString().slice(0, 10);
+  const keepPlanFn = G.planFn;
+  let photoAnswer = null;
+  G.planFn = (text, body) => (body.systemInstruction.parts[0].text.includes("You read photos") || body.systemInstruction.parts[0].text.includes("You fix a workout") ? JSON.stringify(photoAnswer(body)) : keepPlanFn(text, body));
+  assert(coachHtml.includes('type="file"') && coachHtml.includes('accept="image/*"') && coachHtml.includes('enctype="multipart/form-data"'), "the composer has a photo button");
+  photoAnswer = () => ({ kind: "ride", name: "Whiteboard 4×3 Z5", date: tomorrow, lines: ["WU 10 min", "4 x 3 min Z5, T 3 min", "lengvai 10 min"],
+    steps: [{ minutes: 10, from_percent: 45, to_percent: 70, label: "Warm-up" }, { repeat: 4, steps: [{ minutes: 3, percent: 110, label: "Z5" }, { minutes: 3, percent: 50, label: "Easy" }] }, { minutes: 10, from_percent: 55, to_percent: 40, label: "Cool-down" }], question: "", note: "" });
+  const nG = G.calls.length;
+  r = await post("/watts-next/coach", { q: "for tomorrow", photo: PHOTO, thumb: THUMB, cid: "photo01" }, { accept: "application/json" });
+  let pj = await r.json();
+  const pcall = G.calls.slice(nG).find((c) => c.body.contents?.[0]?.parts?.[0]?.inline_data);
+  assert(pcall && pcall.body.contents[0].parts[0].inline_data.mime_type === "image/jpeg" && pcall.body.systemInstruction.parts[0].text.includes("lengvai = easy") && pcall.body.contents[0].parts[1].text.includes("for tomorrow"), "the photo goes to Gemini with the photo guide and the caption");
+  assert(pj.card && pj.card.includes("Whiteboard 4×3 Z5") && pj.card.includes('class="graph"') && pj.card.includes('class="steps"') && pj.card.includes(`value="${tomorrow}"`) && pj.card.includes('value="save"') && pj.reply.includes("tomorrow"), "the preview shows the workout, its power graph, steps and the day, with Save");
+  chatLog = JSON.parse(store.get("train:chat"));
+  assert(chatLog.at(-2).photo === THUMB && chatLog.at(-1).draft.status === "pending" && !store.get("train:plan").includes("Whiteboard"), "nothing is saved before the yes; the chat keeps a small copy of the photo");
+  html = await (await req("/watts-next/coach")).text();
+  assert(html.includes('class="pthumb"') && html.includes('id="pc-photo01"') && html.includes("window.wnHover"), "the chat page shows the photo and the preview");
+  // a change in words while the preview waits
+  photoAnswer = (body) => ({ ...photoAnswer0, intent: "change", name: "Whiteboard 5×3 Z5", steps: [{ minutes: 10, from_percent: 45, to_percent: 70 }, { repeat: 5, steps: [{ minutes: 3, percent: 110 }, { minutes: 3, percent: 50 }] }, { minutes: 10, from_percent: 55, to_percent: 40 }] });
+  const photoAnswer0 = { kind: "ride", date: tomorrow, lines: ["WU 10 min"] };
+  r = await post("/watts-next/coach", { q: "it's 5 reps, not 4", cid: "photo02" }, { accept: "application/json" });
+  pj = await r.json();
+  assert(pj.card.includes("Whiteboard 5×3 Z5") && pj.updates?.[0]?.id === "photo01" && pj.updates[0].html.includes("updated version"), "a correction makes a new preview and retires the old one");
+  // Save on the card
+  const nBulk = calls.filter((c) => c.url.includes("/events/bulk")).length;
+  r = await post("/watts-next/coach", { pact: "save", did: "photo02", date: tomorrow }, { accept: "application/json" });
+  pj = await r.json();
+  let pplan = JSON.parse(store.get("train:plan"));
+  const ps = allSessions(pplan).find((x) => x.date === tomorrow);
+  assert(pj.card.includes("✓ Saved") && ps && pplan.custom?.[ps.workoutId]?.name === "Whiteboard 5×3 Z5" && calls.filter((c) => c.url.includes("/events/bulk")).length > nBulk, "Save puts the ride on the plan for that day and syncs it to Intervals.icu");
+  // a strength session, saved by saying yes
+  photoAnswer = () => ({ kind: "strength", name: "Gym", date: "", lines: ["Prisitraukimai 4x8", "Pritūpimai 3x10"], exercises: ["Pull-ups: 4 × 8", "Squats: 3 × 10"], question: "", note: "" });
+  r = await post("/watts-next/coach", { q: "", photo: PHOTO, thumb: THUMB, cid: "photo03" }, { accept: "application/json" });
+  pj = await r.json();
+  assert(pj.card.includes("Pull-ups: 4 × 8") && !pj.card.includes('class="graph"') && pj.card.includes(`value="${gToday}"`), "a strength photo lists the exercises, no graph, and defaults to today");
+  r = await post("/watts-next/coach", { q: "yes", cid: "photo04" }, { accept: "application/json" });
+  pj = await r.json();
+  const liftCall = calls.filter((c) => c.url.includes("/events/bulk")).map((c) => JSON.parse(c.init.body)).flat().find((e) => e.type === "WeightTraining");
+  pplan = JSON.parse(store.get("train:plan"));
+  assert(pj.reply.startsWith("Saved Gym for today") && liftCall && liftCall.description === "Pull-ups: 4 × 8\nSquats: 3 × 10" && liftCall.external_id === `train-photo-lift-${gToday}` && pj.updates[0].html.includes("✓ Saved"), "yes saves the strength session to Intervals.icu as WeightTraining");
+  // no thanks
+  r = await post("/watts-next/coach", { q: "", photo: PHOTO, cid: "photo05" }, { accept: "application/json" });
+  r = await post("/watts-next/coach", { q: "no", cid: "photo06" }, { accept: "application/json" });
+  pj = await r.json();
+  assert(pj.updates[0].html.includes("Not saved") && JSON.parse(store.get("train:chat")).find((m) => m.cid === "photo05" && m.draft).draft.status === "cancelled", "no drops the preview");
+  // not a workout
+  photoAnswer = () => ({ kind: "none", question: "" });
+  r = await post("/watts-next/coach", { q: "", photo: PHOTO, cid: "photo07" }, { accept: "application/json" });
+  pj = await r.json();
+  assert(!pj.card && pj.reply.includes("doesn't look like a workout"), "a photo that isn't a workout gets a plain answer");
+  // later questions see what the photo held
+  r = await post("/watts-next/coach", { q: "what did I send?" });
+  const hist = G.calls.at(-1).body.contents.map((c) => c.parts[0].text).join("\n");
+  assert(hist.includes("[Photo of a workout]") && hist.includes("Workout read from the rider's photo: Gym (strength)") && !hist.includes("base64"), "the text AIs see the photo's workout, not the image");
+  G.planFn = keepPlanFn;
+}
 // a retired model: look up Google's model list, switch to the newest Flash, remember it
 const fm = (name, gen = true) => ({ name: "models/" + name, supportedGenerationMethods: gen ? ["generateContent", "countTokens"] : ["embedContent"] });
 G.models = [fm("gemini-2.0-flash"), fm("gemini-3-flash"), fm("gemini-3-flash-lite"), fm("gemini-3.5-flash-preview"), fm("gemini-3-pro"), fm("gemini-3-flash-image"), fm("gemini-flash-latest"), fm("text-embedding-004", false)];
@@ -641,6 +702,7 @@ env.AI = { async run(model, input) {
   W.calls.push({ model, input });
   if (W.fail) throw new Error("AI down");
   if (W.hang) return new Promise(() => {});
+  if (Array.isArray(input.messages?.[1]?.content)) return { response: JSON.stringify({ kind: "ride", name: "Read by Llama", date: "", lines: ["60 min Z2"], steps: [{ minutes: 60, percent: 65 }] }) };
   if (input.tools && W.move && !input.messages.some((m) => m.role === "tool")) return { response: "", tool_calls: [{ name: "move_ride", arguments: W.move }] };
   if (input.tools && W.text) return { response: W.text.shift() ?? "" };
   return { response: input.tools ? "Backup coach here: your week looks fine." : "Backup note: ride easy today." };
@@ -650,6 +712,15 @@ await post("/watts-next/coach", { q: "busy everywhere" });
 chatLog = JSON.parse(store.get("train:chat"));
 assert(chatLog.at(-1).text === "Backup coach here: your week looks fine." && chatLog.at(-1).via === "workers-ai" && W.calls[0].model === "@cf/meta/llama-4-scout-17b-16e-instruct" && W.calls[0].input.messages[0].content.includes("Plan data:"), "Gemini busy: Workers AI answers with the plan context");
 assert(W.calls[0].input.tools.find((t) => t.name === "move_ride").parameters.type === "object" && W.calls[0].input.messages.at(-1).content === "busy everywhere", "Workers AI gets the same tools and the conversation");
+{
+  const nW0 = W.calls.length;
+  const r2 = await post("/watts-next/coach", { q: "", photo: "data:image/jpeg;base64,/9j/4AAQ", cid: "photow1" }, { accept: "application/json" });
+  const j2 = await r2.json(), vc = W.calls.slice(nW0).find((c) => Array.isArray(c.input.messages[1]?.content));
+  assert(j2.card?.includes("Read by Llama") && vc.model === "@cf/meta/llama-4-scout-17b-16e-instruct" && vc.input.messages[1].content[1].image_url.url.startsWith("data:image/jpeg;base64,") && j2.viaNote?.includes("Workers AI"), "Gemini busy: the Workers AI vision model reads the photo");
+  assert(isYes("yes") && isYes("Taip!") && isYes("ok 👍") && !isYes("yes but make it Friday") && isNo("no") && isNo("cancel") && !isNo("not 4, 5 reps"), "yes and no are told apart from changes");
+  assert(toDraft({ kind: "ride", steps: [{ minutes: 1, percent: 300 }] }, "2026-12-01").error && toDraft({ kind: "ride", date: "2020-01-01", steps: [{ minutes: 30, percent: 65 }] }, "2026-12-01").date === "2026-12-01", "unreadable steps are refused, a past date becomes today");
+  await post("/watts-next/coach", { q: "no", cid: "photow2" });
+}
 html = await (await req("/watts-next/coach")).text();
 assert(html.includes("Answered by Workers AI (Gemini was unavailable)"), "the chat says which AI answered");
 r = await post("/watts-next/coach", { q: "json busy" }, { accept: "application/json" });

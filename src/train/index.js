@@ -151,7 +151,7 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
     return dayAction(ctx, date, form, today);
   }
   if (path === "/coach" && method === "GET") return coachPage(ctx, await loadPlan(env), today);
-  if (path === "/coach/reply" && method === "GET") return coachReply(env, url.searchParams.get("cid"));
+  if (path === "/coach/reply" && method === "GET") return coachReply(ctx, url.searchParams.get("cid"), today);
   if (path === "/coach" && method === "POST") return coachPost(ctx, await request.formData(), today, (request.headers.get("accept") || "").includes("application/json"));
   if (path === "/progress" && method === "GET") {
     const plan = await checkRides(env, owner, today, await loadPlan(env), athlete?.ftp).catch(() => loadPlan(env));
