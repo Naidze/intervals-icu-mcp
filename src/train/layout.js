@@ -159,7 +159,23 @@ textarea.ask{width:100%;padding:12px;border:1px solid var(--line);border-radius:
 .sugg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.sugg button{padding:6px 12px;font-size:13px;background:var(--soft);color:var(--ink);font-weight:500}
 @media (max-width:620px){nav a{padding:6px 7px;font-size:13px}}
 button.danger{background:transparent;color:var(--err);border:1px solid var(--line)}
+.card.actions{padding:0;overflow:hidden}.card.actions form+form{border-top:1px solid var(--line)}
+button.act{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;background:transparent;color:var(--ink);text-align:left;padding:14px 16px;border-radius:0;font-weight:400}
+button.act:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}button.act b{display:block;font-weight:650}button.act.danger b{color:var(--err)}button.act.danger{border:0}
+button.act small{display:block;font-size:13px;color:var(--muted);margin-top:2px}button.act i{font-style:normal;font-size:22px;line-height:1;color:var(--muted)}
 `;
+
+// A card of actions, one tappable row each: a bold title, a line on what it does, and a › (the "Other options" list).
+// items: { action (form URL), fields ({ name: value } hidden inputs), title, sub, danger, confirm (text shown on a
+// first tap; the second tap submits), attrs (extra form attributes, already escaped) }. Falsy items are left out.
+export function actionList(items) {
+  const rows = items.filter(Boolean).map((a) => {
+    const hidden = Object.entries(a.fields || {}).map(([k, v]) => `<input type="hidden" name="${escapeHtml(k)}" value="${escapeHtml(v)}">`).join("");
+    const arm = a.confirm ? ` onclick="return this.dataset.armed?true:(this.dataset.armed=1,this.querySelector('b').textContent=${escapeHtml(JSON.stringify(a.confirm))},false)"` : "";
+    return `<form method="post" action="${a.action}"${a.attrs ? " " + a.attrs : ""}>${hidden}<button class="act${a.danger ? " danger" : ""}" type="submit"${arm}><span><b>${a.title}</b>${a.sub ? `<small>${a.sub}</small>` : ""}</span><i aria-hidden="true">›</i></button></form>`;
+  });
+  return rows.length ? `<div class="card actions">${rows.join("")}</div>` : "";
+}
 
 // active: the nav path that is current ("" for Today), or null for pages without nav (sign-in).
 // Forms with data-busy (a JSON list of status texts; data-busy-ai when the AI coach is picked) show a

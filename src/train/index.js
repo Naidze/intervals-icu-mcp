@@ -7,7 +7,7 @@ import { intervals } from "../intervals/api.js";
 import { DATE_RE, addDays, escapeHtml } from "../util.js";
 import { checkToken, endSession, isSignedIn, sameOrigin, startSession } from "./auth.js";
 import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
-import { trainPage } from "./layout.js";
+import { actionList, trainPage } from "./layout.js";
 import { athleteInfo, getOwner, ownerChoices, setOwner } from "./owner.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
@@ -321,7 +321,7 @@ ${
 }</form>
 <h2>Instant updates</h2>${await hookCard(env, base, url)}
 <h2>Session</h2>
-<form class="card row" method="post" action="${base}/logout"><div class="grow note" style="margin:0">You stay signed in on this device for 90 days.</div><button class="ghost" type="submit">Sign out</button></form>`,
+${actionList([{ action: `${base}/logout`, title: "Sign out", sub: "Otherwise you stay signed in on this device for 90 days." }])}`,
     { active: "/settings" }
   );
 }
