@@ -7,7 +7,7 @@
 import { addDays } from "../util.js";
 import { FEELINGS, isHard, isStrengthDay, restToday } from "./adapt.js";
 import { allSessions, minutesOn, weekOf } from "./plan.js";
-import { askJSON, planContext, readJSON } from "./gemini.js";
+import { askJSON, planContext, readJSON, withWeekdays } from "./gemini.js";
 import { AI_NAMES } from "./ai-config.js";
 import { moveSession, sessionAt, setWorkout, skipSession } from "./manage.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
@@ -45,6 +45,7 @@ Rules you must follow:
 - When readiness is "rest" or the rider is ill or injured, today is a day off: skip today's ride (a key session can move to a later easy day this week).
 - Keep at least one full day off (no ride, no strength) every week; don't add rides on rest days.
 - Keep about 80% of riding easy. Don't change more than needed: 0 to 3 changes.
+- Every date in the data has its weekday next to it (e.g. "Wed 2026-12-02"). In the note, name days only with those weekdays, and describe the plan as it is after your changes.
 Answer with JSON only:
 {"note": "2-3 short sentences for the rider about today as the TODAY line (and your changes) leave it: how to ride it and why anything changed; with no ride today, a rest or strength-day tip and the next ride (no greetings, no markdown, no medical advice)",
  "changes": [{"action": "swap", "date": "YYYY-MM-DD", "workout_id": "id", "why": "short reason"}, {"action": "move", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "why": "..."}, {"action": "skip", "date": "YYYY-MM-DD", "why": "..."}, {"action": "restore", "date": "YYYY-MM-DD", "why": "..."}]}`;
@@ -60,12 +61,16 @@ function prompt(plan, today, athlete, checkin) {
   const c = checkin ? `Check-in today: ${[checkin.feel ? `feels ${checkin.feel}/5 (${FEELINGS[checkin.feel] || ""})` : "", checkin.sick ? "ill or injured" : ""].filter(Boolean).join(", ") || "given"}.` : "No check-in today.";
   const prof = profileFor(plan.goal);
   const goal = `What this plan is for: ${prof.focus}. Intensity spread: ${prof.intensity}. When swapping a hard session, prefer one of the goal's key categories for this phase.`;
-  return [planContext(plan, today, athlete), goal, c, originals.length ? `Adjusted sessions (restore puts these back):\n${originals.join("\n")}` : "", `Library (id|category|minutes|level|load):\n${lib}`].filter(Boolean).join("\n\n");
+  return [planContext(plan, today, athlete), goal, c, originals.length ? withWeekdays(`Adjusted sessions (restore puts these back):\n${originals.join("\n")}`) : "", `Library (id|category|minutes|level|load):\n${lib}`].filter(Boolean).join("\n\n");
 }
 
 const clean = (t, n = 160) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
 
-function apply(plan, c, today) {
+// "Sat 2026-12-05" (the weekday the AI sees in its data) or "2026-12-05" → "2026-12-05".
+const isoOf = (d) => (typeof d === "string" ? (d.match(/\d{4}-\d{2}-\d{2}/) || [d])[0] : d);
+
+function apply(plan, c0, today) {
+  const c = { ...c0, date: isoOf(c0.date), from: isoOf(c0.from), to: isoOf(c0.to) };
   const end = addDays(today, DAYS - 1);
   // Rides you chose yourself (on a day page or in the coach chat) stay as you set them.
   const mine = (d) => sessionAt(plan, d)?.adapted === "manual";
@@ -142,11 +147,14 @@ export async function aiAdapt(env, plan, today, ready, athlete, checkin, { timeo
       continue;
     }
     const why = clean(c.why);
-    changes.push({ date: c.date || c.to || today, kind: "ai", text: `${r.text}${why ? ` ${why.replace(/^[a-z]/, (x) => x.toUpperCase())}${/[.!?]$/.test(why) ? "" : "."}` : ""}` });
+    changes.push({ date: isoOf(c.date) || isoOf(c.to) || today, kind: "ai", text: `${r.text}${why ? ` ${why.replace(/^[a-z]/, (x) => x.toUpperCase())}${/[.!?]$/.test(why) ? "" : "."}` : ""}` });
   }
   // Readiness says rest: today is a day off, whatever the AI said.
   const s = allSessions(plan).find((x) => x.date === today && x.status === "planned");
   if (ready?.band === "rest" && s && s.adapted !== "manual") restToday(plan, s, today, changes, "because readiness says rest");
-  const note = clean(out.note, 700);
+  // The AI wrote its note for all its changes. When one was undone, the note may describe a plan that isn't
+  // there ("moved to Friday"), so it's dropped and the daily note is written afresh from the real plan.
+  const note = rejected ? "" : clean(out.note, 700);
+  if (rejected) console.log(`AI daily review: ${rejected} change(s) undone, note rewritten from the plan`);
   return { changes, note: note || null, via: reply.via, rejected };
 }

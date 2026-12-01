@@ -8,7 +8,7 @@ import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
 import { aiAdapt, windowProblems } from "./src/train/aidaily.js";
 import { aiRetryDue } from "./src/train/daily.js";
-import { aiOrder, askJSON, chat as coachChat, readJSON } from "./src/train/gemini.js";
+import { aiOrder, askJSON, chat as coachChat, readJSON, withWeekdays } from "./src/train/gemini.js";
 import { AI_CONFIG } from "./src/train/ai-config.js";
 import { replyText } from "./src/train/workersai.js";
 import { alternatives, makeStrength, moveSession, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
@@ -861,7 +861,8 @@ assert(dailyPrompt.includes("Readiness today") && dailyPrompt.includes("Check-in
 assert(swappedA.workoutId === recA.id && swappedA.adapted === "ai" && aip.log.some((l) => l.kind === "ai" && l.text.includes("Sore legs from the last hard day.")), "the AI's change is applied and explained");
 assert(nextToHard, "test setup: an easy day next to a hard one");
 assert(workoutById(allSessions(aip).find((x) => x.date === nextToHard.date).workoutId).id !== vo2.id, "a change that breaks a rule is undone");
-assert(aip.note.text === "Legs are tired, so keep today light." && aip.readiness.by === "ai", "the AI's note is today's note");
+assert(aip.note.text === "Easy day today: keep it relaxed." && aip.readiness.by === "ai", "a change was undone: the AI's note may not match the plan, so the note is written afresh");
+assert(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{4}-\d{2}-\d{2}: /.test(dailyPrompt) && /Today is (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{4}/.test(dailyPrompt), "the AI sees the weekday of every date");
 html = await (await req("/watts-next/")).text();
 assert(html.includes("The AI coach reviewed today"), "Today says the AI coach decided");
 // restore puts the ride back
@@ -869,6 +870,7 @@ G.dailyFn = () => JSON.stringify({ note: "Feeling better.", changes: [{ action: 
 await post("/watts-next/checkin", { feel: "5" });
 aip = JSON.parse(store.get("train:plan"));
 assert(allSessions(aip).find((x) => x.date === easyA.date).workoutId === easyA.workoutId, "restore brings back the planned ride");
+assert(aip.note.text === "Feeling better.", "every change kept: the AI's note is today's note");
 // the AI can't answer: the rules adapt
 G.dailyFn = () => "no";
 await post("/watts-next/checkin", { feel: "3" });
@@ -1123,6 +1125,7 @@ await post("/watts-next/plan/end", {});
   assert(readJSON('Here you go: {"note": "ok", "changes": [{"action": "skip", "date": "2026-12-01"},],}').changes.length === 1, "AI JSON: trailing commas are fixed");
   assert(readJSON({ note: "ok" }).note === "ok", "AI JSON: an already parsed answer is used as is");
   assert(readJSON('{"note": "cut off') === null && readJSON("no") === null && readJSON("[1]") === null, "AI JSON: cut-off or non-object answers are unreadable");
+  assert(withWeekdays("Moved Tempo from 2026-12-02 to 2026-12-05.") === "Moved Tempo from Wed 2026-12-02 to Sat 2026-12-05." && withWeekdays("id 2026-12-05x") === "id 2026-12-05x", "dates get their weekday for the AI");
   assert(readJSON(replyText({ response: { note: "obj", changes: [] } })).note === "obj", "Workers AI: a response already parsed into an object is read");
   assert(replyText({ choices: [{ message: { content: ' {"a":1} ' } }] }) === '{"a":1}', "Workers AI: OpenAI-shaped answers are read");
 }
@@ -1155,7 +1158,7 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   const tl = todayLine(pt, d);
   assert(/no ride/.test(tl) && /strength day/.test(tl) && /Next ride: Endurance 60 on 2026-12-01/.test(tl) && !/Endurance 45/.test(tl), "the note's TODAY line says a strength day has no ride");
   const pc = planContext(pt, d, null);
-  assert(pc.includes("TODAY (2026-11-30): no ride") && pc.includes("2026-11-29: Eased today's ride"), "plan changes are dated so yesterday's 'today' isn't read as today");
+  assert(pc.includes("TODAY (Mon 2026-11-30): no ride") && pc.includes("Sun 2026-11-29: Eased today's ride"), "plan changes are dated so yesterday's 'today' isn't read as today");
   assert(/TODAY \(2026-11-29\): Endurance 45 \(done, adjusted\)/.test(todayLine(pt, "2026-11-29")), "a ride day names the ride");
 }
 {
