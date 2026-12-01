@@ -171,7 +171,7 @@ textarea.ask{flex:1;min-width:0;padding:8px 0;border:0;outline:0;background:tran
 button.send{flex:none;width:38px;height:38px;padding:0;border-radius:50%;display:grid;place-items:center}button.send:disabled{opacity:.35}
 .sugg{display:flex;gap:6px;margin:0 -16px 8px;padding:0 16px;overflow-x:auto;scrollbar-width:none}.sugg::-webkit-scrollbar{display:none}.sugg button{flex:none;white-space:nowrap;padding:6px 12px;font-size:13px;background:var(--soft);color:var(--ink);font-weight:500;border-radius:999px}
 .msg.err button.retry{display:block;margin-top:8px;padding:5px 12px;font-size:13px;background:transparent;color:var(--err);border:1px solid var(--err);border-radius:999px}
-.pbtn{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--muted);cursor:pointer;transition:color .15s,background .15s}.pbtn:hover{color:var(--accent);background:var(--soft)}#photo:focus-visible+.pbtn{outline:2px solid var(--accent);outline-offset:1px}
+.pbtn{flex:none;width:38px;height:38px;margin:0;border-radius:50%;display:grid;place-items:center;color:var(--muted);cursor:pointer;transition:color .15s,background .15s}.pbtn:hover{color:var(--accent);background:var(--soft)}#photo:focus-visible+.pbtn{outline:2px solid var(--accent);outline-offset:1px}
 .msg img.pthumb{display:block;width:min(220px,100%);height:auto;border-radius:10px;margin:2px 0 6px}.msg.user img.pthumb:only-child{margin-bottom:2px}
 .msg .tlabel{margin-left:6px;font-size:13px;color:var(--muted)}
 .msg.pmsg{width:100%;max-width:640px}.pcard{white-space:normal;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.pcard .ghead h2{font-size:16px}
