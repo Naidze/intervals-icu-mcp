@@ -92,7 +92,7 @@ function readinessCard(plan, today, base, tz) {
   return `<div class="card ready">
 ${r ? `<div class="rhead"><div class="ring b-${r.band}" style="--v:${r.score}"><b>${r.score}</b></div><div><h2>${BAND[r.band][0]}</h2><p class="note" style="margin:0">${BAND[r.band][1]}${r.form != null ? ` Form ${Math.round(r.form)}.` : ""}</p></div></div>${reasons}${r.by === "ai" ? `<p class="note" style="margin:8px 0 0">The AI coach reviewed today and the coming days.</p>` : r.by === "rules-fallback" ? `<p class="note" style="margin:8px 0 0">The AI coach couldn't answer${r.aiError ? ` (${esc(r.aiError)})` : ""}, so the training rules adjusted today.${(r.aiTries || 0) < AI_TRIES ? " It will try again in a few minutes." : ""}</p>` : ""}` : `<h2 style="margin:0 0 4px">How are you today?</h2>`}
 <form method="post" action="${base}/checkin" class="checkin"${plan.aiDaily ? ` data-busy="${busyAttr(BUSY_DAILY)}"` : ""}><span class="note">${c ? "Your check-in:" : "How do you feel?"}</span><div class="feels">${feelBtns}</div>
-<label class="sick"><input type="checkbox" name="sick" value="1"${c?.sick ? " checked" : ""}> Ill or injured</label></form>
+<label class="sick"><input type="checkbox" role="switch" name="sick" value="1"${c?.sick ? " checked" : ""} onchange="this.form.requestSubmit()"> Sick or injured</label></form>
 <form method="post" action="${base}/refresh" class="refresh" data-busy="${busyAttr(BUSY_REFRESH)}"><span class="note">${r?.at ? `Updated ${timeIn(r.at, tz)}.` : ""} New sleep or HRV data?</span><button class="ghost small" type="submit">Refresh</button></form></div>`;
 }
 
@@ -196,7 +196,7 @@ export function homeWithPlan({ base, ftp, athlete, url, trace = null, liftTrace 
     "Today",
     `${flash}<div class="goalhead"><div><h1>${esc(goalTitle(plan))}</h1><p class="sub">${
       week ? `Week ${week.n} of ${plan.weeks.length}` : today < plan.start ? "Starts soon" : "Plan finished"
-    } · ${toGo > 0 ? `${toGo} days to go` : toGo === 0 ? "Today's the day" : "Done"}${athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}</p></div><a class="btn ghost small" href="${base}/plan">Full plan</a></div>
+    } · ${toGo > 0 ? `${toGo} days to go` : toGo === 0 ? "Today's the day" : "Done"}${athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}</p></div><div class="acts"><a class="btn ghost small" href="${base}/plan">Full plan</a></div></div>
 ${phaseBar(plan, today)}
 ${readinessCard(plan, today, base, athlete?.timezone)}
 ${plan.note && plan.note.date === today ? `<div class="card coachnote"><b>Coach</b><p>${esc(plan.note.text)}</p>${noteStale(plan, today) ? `<p class="note" id="note-stale" style="margin:6px 0 0">Your plan changed since this note. The coach is updating it…</p><script>setTimeout(function(){if(!/[?&]renewed=1/.test(location.search))location.replace(location.pathname+"?renewed=1")},8000)</script>` : ""}<a href="${base}/coach">Ask your coach →</a></div>` : ""}
@@ -258,7 +258,7 @@ export function planPage({ base, ftp, url, env }, plan, today) {
   return trainPage(
     base,
     "Plan",
-    `<div class="goalhead"><div><h1>${esc(goalTitle(plan))}</h1><p class="sub">${dayLabel(plan.start)} to ${dayLabel(plan.goal.date)} · ${plan.weeks.length} weeks · ${esc(LEVELS[plan.level][0])}</p></div><div class="row" style="gap:6px">${cur ? `<a class="btn ghost small" href="${base}/plan/thisweek">This week only</a>` : ""}<a class="btn ghost small" href="${base}/plan/week">Change your usual week</a><a class="btn ghost small" href="${base}/plan/new">New plan</a></div></div>
+    `<div class="goalhead stack"><div><h1>${esc(goalTitle(plan))}</h1><p class="sub">${dayLabel(plan.start)} to ${dayLabel(plan.goal.date)} · ${plan.weeks.length} weeks · ${esc(LEVELS[plan.level][0])}</p></div><div class="acts">${cur ? `<a class="btn ghost small" href="${base}/plan/thisweek">This week only</a>` : ""}<a class="btn ghost small" href="${base}/plan/week">Change your usual week</a><a class="btn ghost small" href="${base}/plan/new">New plan</a></div></div>
 ${url?.searchParams.get("daily") ? `<div class="flash ok">${plan.aiDaily ? "The AI coach now makes the daily adjustments, starting with today." : "The training rules now make the daily adjustments."}</div>` : ""}
 ${url?.searchParams.get("thisweek") ? `<div class="flash ok">${cur?.days ? "This week now uses the time you set for it. Your usual week stays the same." : "This week is back to your usual days."}${AI_FLASH[url.searchParams.get("ai")] ? " " + AI_FLASH[url.searchParams.get("ai")] : ""}</div>` : ""}
 ${url?.searchParams.get("week") ? `<div class="flash ok">Plan updated for your new week.${AI_FLASH[url.searchParams.get("ai")] ? " " + AI_FLASH[url.searchParams.get("ai")] : ""}</div>` : url?.searchParams.get("syncerr") ? `<div class="flash err">Plan updated, but Intervals.icu couldn't be reached. Use Sync now in a moment.</div>` : ""}

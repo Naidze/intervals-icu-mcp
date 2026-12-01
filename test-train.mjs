@@ -188,7 +188,7 @@ assert(rd.band === "rest" && rd.reasons.some((r) => r.text.includes("HRV 48 ms, 
 rd = readiness([...base28, { id: "t", hrv: 55, ctl: 60, atl: 62 }]);
 assert(rd.band === "ease" || rd.band === "go", "slightly low HRV: at most ease");
 assert(readiness([...base28, { id: "t", hrv: 54, ctl: 60, atl: 62 }], { bodyBattery: 30 }).band !== "go", "low Body Battery from Garmin counts");
-assert(readiness([...base28, { id: "t" }], null, { feel: 5, sick: true }).band === "rest", "ill or injured: rest whatever the numbers");
+assert(readiness([...base28, { id: "t" }], null, { feel: 5, sick: true }).band === "rest", "sick or injured: rest whatever the numbers");
 assert(readiness([...base28, { id: "t" }], null, { feel: 1 }).band !== "go", "feeling wrecked lowers readiness");
 assert(readiness([], null, null).band === "go", "no data: keep the plan");
 
@@ -212,7 +212,7 @@ assert(ch.length === 0, "adapting twice changes nothing");
   const sick = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "75", day3: "60", day4: "75", day6: "150", day7: "90" }), "2026-11-30"), "2026-11-30");
   const e1 = sick.weeks[1].sessions.find((s) => s.role !== "quality");
   adaptToday(sick, e1.date, readiness([...base28, { id: "t" }], null, { sick: true }));
-  assert(e1.status === "skipped" && e1.adapted === "rest-day", "ill or injured: an easy ride becomes a day off too");
+  assert(e1.status === "skipped" && e1.adapted === "rest-day", "sick or injured: an easy ride becomes a day off too");
 }
 const q2 = ap.weeks[2].sessions.find((s) => s.role === "quality");
 const q2Was = workoutById(q2.workoutId);
@@ -1281,7 +1281,7 @@ p1 = JSON.parse(store.get("train:plan"));
 assert(r.status === 303 && JSON.parse(store.get("train:checkin:" + tday)).feel === 5 && p1.readiness.checkin.feel === 5, "check-in is saved and re-runs the update");
 r = await post("/watts-next/checkin", { feel: "3", sick: "1" });
 p1 = JSON.parse(store.get("train:plan"));
-assert(p1.readiness.band === "rest" && p1.readiness.reasons.some((x) => x.text.includes("ill")), "ill check-in: rest");
+assert(p1.readiness.band === "rest" && p1.readiness.reasons.some((x) => x.text.includes("sick")), "sick check-in: rest");
 // a ride yesterday marks that session done, then RPE
 const yday = addD(tday, -1);
 if (!allSessions(p1).some((s) => s.date === yday)) {

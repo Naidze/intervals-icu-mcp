@@ -42,7 +42,7 @@ Decide like a good coach: keep the plan when the rider is fine; ease or swap tod
 Rules you must follow:
 - Only change days from today to 6 days ahead. Use only workout ids from the library, and a workout must fit the time the rider has that weekday.
 - Hard rides are every category except endurance and recovery. Never two hard rides on consecutive days, never a hard ride on a strength day or the day after one; rides on strength days are easy and at most ${LIMITS.strengthRideMax} min.
-- When readiness is "rest" or the rider is ill or injured, today is a day off: skip today's ride (a key session can move to a later easy day this week).
+- When readiness is "rest" or the rider is sick or injured, today is a day off: skip today's ride (a key session can move to a later easy day this week).
 - Keep at least one full day off (no ride, no strength) every week; don't add rides on rest days.
 - Keep about 80% of riding easy. Don't change more than needed: 0 to 3 changes.
 - Every date in the data has its weekday next to it (e.g. "Wed 2026-12-02"). In the note, name days only with those weekdays, and describe the plan as it is after your changes.
@@ -58,7 +58,7 @@ function prompt(plan, today, athlete, checkin) {
   const originals = allSessions(plan)
     .filter((s) => s.date >= today && s.date < addDays(today, DAYS) && s.original && s.original !== s.workoutId)
     .map((s) => `${s.date}: originally ${s.original} (${workoutById(s.original)?.name})`);
-  const c = checkin ? `Check-in today: ${[checkin.feel ? `feels ${checkin.feel}/5 (${FEELINGS[checkin.feel] || ""})` : "", checkin.sick ? "ill or injured" : ""].filter(Boolean).join(", ") || "given"}.` : "No check-in today.";
+  const c = checkin ? `Check-in today: ${[checkin.feel ? `feels ${checkin.feel}/5 (${FEELINGS[checkin.feel] || ""})` : "", checkin.sick ? "sick or injured" : ""].filter(Boolean).join(", ") || "given"}.` : "No check-in today.";
   const prof = profileFor(plan.goal);
   const goal = `What this plan is for: ${prof.focus}. Intensity spread: ${prof.intensity}. When swapping a hard session, prefer one of the goal's key categories for this phase.`;
   return [planContext(plan, today, athlete), goal, c, originals.length ? withWeekdays(`Adjusted sessions (restore puts these back):\n${originals.join("\n")}`) : "", `Library (id|category|minutes|level|load):\n${lib}`].filter(Boolean).join("\n\n");
