@@ -35,7 +35,12 @@ export function toolCalls(res) {
     })
     .filter(Boolean);
 }
-export const replyText = (res) => String(res?.response ?? res?.choices?.[0]?.message?.content ?? "").trim();
+// Workers AI answers as { response } or in the OpenAI shape ({ choices }); when the model's answer is JSON,
+// response can come back already parsed as an object, so it's turned back into text.
+export const replyText = (res) => {
+  const r = res?.response ?? res?.choices?.[0]?.message?.content ?? "";
+  return (r && typeof r === "object" ? JSON.stringify(r) : String(r)).trim();
+};
 
 // Llama sometimes writes its tool calls into the reply text instead of returning them, either Python-style,
 // [set_ride(date="2026-11-28", workout_id="rec-30")], or as JSON, {"name": "skip_ride", "parameters": {...}}.

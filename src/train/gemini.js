@@ -150,7 +150,10 @@ async function generateOnce(env, body, opts) {
   const text = await res.text();
   if (!res.ok) throw new GeminiError(res.status, model, text);
   const data = JSON.parse(text);
-  return data?.candidates?.[0]?.content?.parts || [];
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  // MAX_TOKENS: the answer was cut off (thinking counts against the limit too), so JSON in it won't parse.
+  parts.finishReason = data?.candidates?.[0]?.finishReason || null;
+  return parts;
 }
 
 // What to tell the rider when Gemini fails.
@@ -161,7 +164,27 @@ export function geminiTrouble(e) {
   return `The coach couldn't answer right now (${String(e?.message || e).slice(0, 120)})`;
 }
 
-const textOf = (parts) => parts.map((p) => p.text || "").join("").trim();
+// Answer text only: thought summaries (thought: true) aren't part of it.
+const textOf = (parts) => parts.filter((p) => !p.thought).map((p) => p.text || "").join("").trim();
+
+// A JSON object out of an AI answer: tolerates code fences, text around it, smart quotes and trailing commas.
+// Returns the object, or null.
+export function readJSON(text) {
+  if (text && typeof text === "object") return Array.isArray(text) ? null : text;
+  const s = String(text || "").replace(/```(?:json)?/gi, "");
+  const a = s.indexOf("{"), b = s.lastIndexOf("}");
+  if (a < 0 || b < a) return null;
+  const body = s.slice(a, b + 1);
+  for (const t of [body, body.replace(/[\u201c\u201d]/g, '"').replace(/,\s*([}\]])/g, "$1")]) {
+    try {
+      const o = JSON.parse(t);
+      if (o && typeof o === "object" && !Array.isArray(o)) return o;
+    } catch {
+      // try the repaired text next
+    }
+  }
+  return null;
+}
 
 // One-off JSON answer (used to build plans): Gemini, else Workers AI. Returns { text, via }.
 // timeoutMs: the whole answer's time limit (while the rider waits): Gemini gets a share of it without waiting
@@ -172,7 +195,11 @@ export async function askJSON(env, system, prompt, maxTokens = 6000, { timeoutMs
     try {
       const opts = end ? { fast: true, timeoutMs: Math.max(1000, (end - Date.now()) * (hasWorkersAI(env) ? 0.55 : 1)) } : {};
       const parts = await generate(env, { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }] }, { maxTokens, json: true, ...opts });
-      return { text: textOf(parts), via: "gemini" };
+      const text = textOf(parts);
+      // An answer cut short or not JSON: Workers AI gets a go too (when there is one), else it's returned as is.
+      if (readJSON(text) || !hasWorkersAI(env)) return { text, via: "gemini" };
+      console.log(`Gemini JSON unreadable (finish ${parts.finishReason || "?"}, ${text.length} chars): ${text.slice(0, 200)}`);
+      if (end && end - Date.now() < 2000) return { text, via: "gemini" };
     } catch (e) {
       if (!hasWorkersAI(env) || !fallsBack(e)) throw e;
     }

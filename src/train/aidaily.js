@@ -7,7 +7,7 @@
 import { addDays } from "../util.js";
 import { FEELINGS, isHard, isStrengthDay, restToday } from "./adapt.js";
 import { allSessions, minutesOn, weekOf } from "./plan.js";
-import { askJSON, planContext } from "./gemini.js";
+import { askJSON, planContext, readJSON } from "./gemini.js";
 import { moveSession, sessionAt, setWorkout, skipSession } from "./manage.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
 import { LIMITS, profileFor } from "./methods.js";
@@ -60,18 +60,6 @@ function prompt(plan, today, athlete, checkin) {
   const prof = profileFor(plan.goal);
   const goal = `What this plan is for: ${prof.focus}. Intensity spread: ${prof.intensity}. When swapping a hard session, prefer one of the goal's key categories for this phase.`;
   return [planContext(plan, today, athlete), goal, c, originals.length ? `Adjusted sessions (restore puts these back):\n${originals.join("\n")}` : "", `Library (id|category|minutes|level|load):\n${lib}`].filter(Boolean).join("\n\n");
-}
-
-function parse(text) {
-  const s = String(text || "");
-  const a = s.indexOf("{"), b = s.lastIndexOf("}");
-  if (a < 0 || b < a) return null;
-  try {
-    const o = JSON.parse(s.slice(a, b + 1));
-    return o && typeof o === "object" ? o : null;
-  } catch {
-    return null;
-  }
 }
 
 const clean = (t, n = 160) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -127,12 +115,12 @@ export async function aiAdapt(env, plan, today, ready, athlete, checkin, { timeo
   };
   let reply;
   try {
-    reply = await askJSON(env, SYSTEM, prompt(plan, today, athlete, checkin), 1500, { timeoutMs });
+    reply = await askJSON(env, SYSTEM, prompt(plan, today, athlete, checkin), 3000, { timeoutMs });
   } catch (e) {
     return fail(failReason(e), String(e?.message || e).slice(0, 200));
   }
-  const out = parse(reply.text);
-  if (!out) return fail("its answer couldn't be read", `${reply.via}: ${String(reply.text || "").slice(0, 200)}`);
+  const out = readJSON(reply.text);
+  if (!out) return fail(`${reply.via === "gemini" ? "Gemini's" : "the backup AI's"} answer couldn't be read`, `${reply.via}: ${String(reply.text || "").slice(0, 300)}`);
   const end = addDays(today, DAYS);
   const changes = [];
   let rejected = 0;

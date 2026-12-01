@@ -8,6 +8,8 @@ import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
 import { aiAdapt, windowProblems } from "./src/train/aidaily.js";
 import { aiRetryDue } from "./src/train/daily.js";
+import { readJSON } from "./src/train/gemini.js";
+import { replyText } from "./src/train/workersai.js";
 import { alternatives, makeStrength, moveSession, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
 import { perSecond, scoreRide } from "./src/train/score.js";
@@ -871,7 +873,13 @@ aip = JSON.parse(store.get("train:plan"));
 assert(aip.readiness.by === "rules-fallback", "AI unavailable: the rules adapt instead");
 html = await (await req("/watts-next/")).text();
 assert(html.includes("the training rules adjusted today"), "and Today says so");
-assert(aip.readiness.aiError === "its answer couldn't be read" && /\(its answer couldn(&#39;|')t be read\)/.test(html), "Today says why the AI coach couldn't answer");
+assert(aip.readiness.aiError === "Gemini's answer couldn't be read" && /\(Gemini(&#39;|')s answer couldn(&#39;|')t be read\)/.test(html), "Today says why the AI coach couldn't answer");
+{
+  // Gemini's answer unreadable: the backup AI answers instead, even when it hands back an already parsed object
+  const env2 = { ...env, AI: { run: async () => ({ response: { note: "Backup says ride easy.", changes: [] } }) } };
+  const res = await aiAdapt(env2, JSON.parse(store.get("train:plan")), aip.readiness.date, { band: "go" }, null, null, { timeoutMs: 5000 });
+  assert(res?.via === "workers-ai" && res.note === "Backup says ride easy.", "unreadable Gemini JSON: the backup AI answers instead");
+}
 assert(aip.readiness.aiTries === 1 && html.includes("It will try again in a few minutes"), "and that it will try again");
 {
   const r0 = aip.readiness, at = Date.parse(r0.at);
@@ -1105,6 +1113,15 @@ await post("/watts-next/plan/end", {});
   markCompletion(p, [spin, wk], d);
   assert(p.weeks[0].sessions[0].actual.ids[0] === "w1" && p.weeks[0].sessions[0].actual.score == null && p.weeks[0].sessions[0].actual.also.n === 1, "the workout uploaded later replaces it and is scored again");
   assert(matchRide(w, [c1, c2]) === null, "no ride to match when there are only commutes");
+}
+
+{
+  assert(readJSON('```json\n{"note": "ok", "changes": []}\n```').note === "ok", "AI JSON: code fences are fine");
+  assert(readJSON('Here you go: {"note": "ok", "changes": [{"action": "skip", "date": "2026-12-01"},],}').changes.length === 1, "AI JSON: trailing commas are fixed");
+  assert(readJSON({ note: "ok" }).note === "ok", "AI JSON: an already parsed answer is used as is");
+  assert(readJSON('{"note": "cut off') === null && readJSON("no") === null && readJSON("[1]") === null, "AI JSON: cut-off or non-object answers are unreadable");
+  assert(readJSON(replyText({ response: { note: "obj", changes: [] } })).note === "obj", "Workers AI: a response already parsed into an object is read");
+  assert(replyText({ choices: [{ message: { content: ' {"a":1} ' } }] }) === '{"a":1}', "Workers AI: OpenAI-shaped answers are read");
 }
 
 // --- daily adaptation through the pages ---

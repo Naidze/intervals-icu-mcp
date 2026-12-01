@@ -27,6 +27,11 @@ workers_dev = true
 
 # Daily plan update for the training coach at /watts-next: 04:30 and 07:30 UTC (morning in Europe),
 # early for the night's HRV and sleep, and again once watches have synced.
+# Workers Logs (free plan: 200,000 log lines a day, kept 3 days): console.log output, e.g. why the AI coach
+# couldn't answer, shows in Cloudflare under Workers & Pages > intervals-mcp > Logs.
+[observability]
+enabled = true
+
 [triggers]
 crons = ["30 4 * * *", "30 7 * * *"]
 
