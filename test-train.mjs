@@ -1569,6 +1569,7 @@ assert(html.includes('action="/watts-next/login"'), "session is gone after sign-
   {
     const { plainDates } = await import("./src/train/planpages.js");
     assert(plainDates("Missed X on 2026-12-01. Eased 2026-12-02 and 2026-12-05.", "2026-12-01") === "Missed X today. Eased tomorrow and Sat 5 Dec.", "change log dates read as today / tomorrow / Sat 5 Dec");
+    assert(plainDates("The next quality session is the Tempo 3x10 on Wed 2026-12-02.", "2026-12-01") === "The next quality session is the Tempo 3x10 tomorrow." && plainDates("Moved to Fri 2026-12-04.") === "Moved to Fri 4 Dec.", "weekday + ISO date reads as one plain date");
   }
   const { TSS_POP: ti, rideSummary: rs, scoreLine: sl } = await import("./src/train/score.js");
   const fakeS = { actual: { time: 3180, load: 32, ride: { name: "R" }, score: 9, scored: { power: true, exec: 0.9, dur: 1, load: 1 } } };
