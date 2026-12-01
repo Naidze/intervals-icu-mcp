@@ -108,16 +108,31 @@ function apply(plan, c, today) {
   return { error: "not allowed" };
 }
 
-// Returns { changes, note, via, rejected } or null when the AI couldn't answer (then the rules adapt instead).
-export async function aiAdapt(env, plan, today, ready, athlete, checkin, { timeoutMs = 0 } = {}) {
+// Why the AI couldn't answer, in a few plain words for the Today page (and the Worker log).
+export function failReason(e) {
+  if (e?.timeout) return "it took too long";
+  if (e?.status === 429) return "Gemini's free quota was used up";
+  if (e?.busy) return "the AI servers were busy";
+  if (e?.status) return `Gemini error ${e.status}`;
+  return "the AI service failed";
+}
+
+// Returns { changes, note, via, rejected } or null when the AI couldn't answer (then the rules adapt instead);
+// onFail(reason) hears why.
+export async function aiAdapt(env, plan, today, ready, athlete, checkin, { timeoutMs = 0, onFail = null } = {}) {
+  const fail = (why, detail = "") => {
+    console.log(`AI daily review failed: ${why}${detail ? ` (${detail})` : ""}`);
+    onFail?.(why);
+    return null;
+  };
   let reply;
   try {
     reply = await askJSON(env, SYSTEM, prompt(plan, today, athlete, checkin), 1500, { timeoutMs });
-  } catch {
-    return null;
+  } catch (e) {
+    return fail(failReason(e), String(e?.message || e).slice(0, 200));
   }
   const out = parse(reply.text);
-  if (!out) return null;
+  if (!out) return fail("its answer couldn't be read", `${reply.via}: ${String(reply.text || "").slice(0, 200)}`);
   const end = addDays(today, DAYS);
   const changes = [];
   let rejected = 0;

@@ -13,7 +13,7 @@ import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPag
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI } from "./gemini.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
-import { RUN_BUDGET_MS, checkRides, getCheckin, getLiftTrace, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
+import { RUN_BUDGET_MS, aiRetryDue, checkRides, getCheckin, getLiftTrace, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { loadPlan } from "./sync.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookLink, webhookReady } from "./webhook.js";
@@ -66,6 +66,8 @@ export async function handleTrain(request, env, base, path, exec = null) {
   if (path === "/" && method === "GET") {
     // First visit of the day adapts the plan (the cron job usually got there first).
     const plan = owner ? await runDaily(env, owner, today, { athlete, budgetMs: RUN_BUDGET_MS }).catch(() => loadPlan(env)) : await loadPlan(env);
+    // The AI coach couldn't answer earlier today: ask again in the background (the page doesn't wait).
+    if (owner && exec?.waitUntil && aiRetryDue(plan, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
     const trace = plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? await getRideTrace(env, today) : null;
     const liftTrace = plan?.lifts?.[today] ? await getLiftTrace(env, today) : null;
     return plan ? homeWithPlan({ ...ctx, trace, liftTrace }, plan, today) : noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));

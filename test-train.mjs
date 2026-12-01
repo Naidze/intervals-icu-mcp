@@ -7,6 +7,7 @@ import { dailyNote, pickFlash, planContext, todayLine } from "./src/train/gemini
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
 import { aiAdapt, windowProblems } from "./src/train/aidaily.js";
+import { aiRetryDue } from "./src/train/daily.js";
 import { alternatives, makeStrength, moveSession, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
 import { perSecond, scoreRide } from "./src/train/score.js";
@@ -682,8 +683,10 @@ assert(r.status === 200 && rj.error && rj.reply.startsWith("The coach took too l
   await dailyNote(env, JSON.parse(store.get("train:plan")), gToday, null, { timeoutMs: 300 }).catch((e) => (noteErr = e));
   assert(noteErr?.timeout && Date.now() - t1 < 1500, "a slow daily note gives up within its time limit");
   t1 = Date.now();
-  const slowAdapt = await aiAdapt(env, JSON.parse(store.get("train:plan")), gToday, { band: "go" }, null, null, { timeoutMs: 300 });
+  let slowWhy = null;
+  const slowAdapt = await aiAdapt(env, JSON.parse(store.get("train:plan")), gToday, { band: "go" }, null, null, { timeoutMs: 300, onFail: (w) => (slowWhy = w) });
   assert(slowAdapt === null && Date.now() - t1 < 1500, "a slow AI review gives up in time, so the rules adapt instead");
+  assert(slowWhy === "it took too long", "and says why");
 }
 delete G.hang; delete W.hang; delete env.COACH_TIME_SCALE;
 G.busy = ["gemini-3-flash", "gemini-3-flash-lite", "gemini-3.5-flash-preview", "gemini-flash-latest", "gemini-2.0-flash", "gemini-flash-lite-latest"];
@@ -868,6 +871,24 @@ aip = JSON.parse(store.get("train:plan"));
 assert(aip.readiness.by === "rules-fallback", "AI unavailable: the rules adapt instead");
 html = await (await req("/watts-next/")).text();
 assert(html.includes("the training rules adjusted today"), "and Today says so");
+assert(aip.readiness.aiError === "its answer couldn't be read" && /\(its answer couldn(&#39;|')t be read\)/.test(html), "Today says why the AI coach couldn't answer");
+assert(aip.readiness.aiTries === 1 && html.includes("It will try again in a few minutes"), "and that it will try again");
+{
+  const r0 = aip.readiness, at = Date.parse(r0.at);
+  assert(!aiRetryDue(aip, r0.date, at + 60000), "no retry within 10 minutes");
+  assert(aiRetryDue(aip, r0.date, at + 11 * 60000), "a retry is due after 10 minutes");
+  assert(!aiRetryDue({ ...aip, readiness: { ...r0, aiTries: 3 } }, r0.date, at + 11 * 60000), "at most 3 tries a day");
+  assert(!aiRetryDue({ ...aip, readiness: { ...r0, by: "ai" } }, r0.date, at + 11 * 60000), "no retry once the AI answered");
+  // the background retry on a Today visit
+  aip.readiness.at = new Date(Date.now() - 11 * 60000).toISOString();
+  store.set("train:plan", JSON.stringify(aip));
+  G.dailyFn = () => JSON.stringify({ note: "Back again.", changes: [] });
+  const waits = [];
+  await worker.fetch(new Request(O + "/watts-next/", { headers: { cookie } }), env, { waitUntil: (p) => waits.push(p) });
+  await Promise.all(waits);
+  aip = JSON.parse(store.get("train:plan"));
+  assert(waits.length === 1 && aip.readiness.by === "ai" && !aip.readiness.aiError, "a Today visit retries the AI review in the background");
+}
 // switch it off
 const nD = G.calls.length;
 r = await post("/watts-next/plan/daily", { ai: "0" });
@@ -1099,8 +1120,9 @@ let p1 = JSON.parse(store.get("train:plan"));
 assert(!allSessions(p1).some((s) => s.date === tday && s.status === "skipped" && s.adapted === "rest-day") || html.includes("is off today so you can recover"), "Today shows the day off");
 assert(p1.adaptedOn === tday && p1.readiness.band === "rest" && html.includes("Recover today") && html.includes("HRV 44 ms"), "opening Today runs the daily update and shows readiness with reasons");
 const todays1 = allSessions(p1).find((s) => s.date === tday);
-assert(!todays1 || !isHardId(todays1.workoutId), "today's ride is easy on a bad day");
-if (todays0 && isHardId(todays0.workoutId)) assert(html.includes("Adjusted from") && p1.log.length > 0, "the change is explained");
+// A rest-band day takes today's ride off (a rest day); otherwise it is eased to an easy one.
+assert(!todays1 || todays1.status === "skipped" || !isHardId(todays1.workoutId), "today's ride is easy or off on a bad day");
+if (todays0 && isHardId(todays0.workoutId)) assert((html.includes("Adjusted from") || (todays1.status === "skipped" && html.includes("is off today so you can recover"))) && p1.log.length > 0, "the change is explained");
 const nb = calls.filter((c) => c.url.includes("/events/bulk")).length;
 await req("/watts-next/");
 assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "second visit the same day doesn't run it again");

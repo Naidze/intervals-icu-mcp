@@ -176,6 +176,14 @@ if (plan.ridesCheckedAt && Date.now() - Date.parse(plan.ridesCheckedAt) < RIDE_C
   return plan;
 }
 
+// After a failed AI review, a visit to Today tries again in the background: at most 3 tries a day, 10 min apart.
+export const AI_TRIES = 3;
+const AI_RETRY_MS = 10 * 60 * 1000;
+export function aiRetryDue(plan, today, now = Date.now()) {
+  const r = plan?.readiness;
+  return !!(plan?.aiDaily && r && r.date === today && r.by === "rules-fallback" && !r.pending && (r.aiTries || 0) < AI_TRIES && now - (Date.parse(r.at) || 0) >= AI_RETRY_MS);
+}
+
 export async function runDaily(env, owner, today, { force = false, fresh = false, athlete = null, budgetMs = 0 } = {}) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return plan;
@@ -183,17 +191,28 @@ export async function runDaily(env, owner, today, { force = false, fresh = false
   const end = budgetMs ? Date.now() + budgetMs : 0;
   const left = () => (end ? end - Date.now() : Infinity);
   const { ready, record, acts, checkin } = await readToday(env, owner, today, end ? timer(Math.min(8000, left())) : undefined, plan);
-  plan.readiness = record;
+  // AI retries after a failed review today carry over (see aiRetryDue).
+  const prev = plan.readiness?.date === today ? plan.readiness : null;
+  plan.readiness = { ...record, ...(prev?.aiTries ? { aiTries: prev.aiTries } : {}) };
   const facts = Array.isArray(acts) ? [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)] : [];
   if (Array.isArray(acts)) applyLifts(plan, acts, today);
-  if (Array.isArray(acts)) await scoreDone(env, owner, plan, acts, today, athlete?.ftp, end ? Math.max(1000, Math.min(5000, left() - 15000)) : 15000);
-  if (Array.isArray(acts)) await traceLifts(env, owner, plan, today, end ? Math.max(1000, Math.min(4000, left() - 15000)) : 15000);
   // With AI daily adjustments on, the AI coach decides (checked against the rules); otherwise, or when it
   // can't answer, the rules adapt today's ride to readiness.
-  // In a timed run the AI review gets most of what's left, keeping a few seconds for the note and the sync.
-  const aiTime = end ? Math.min(14000, left() - 6000) : 0;
-  const ai = plan.aiDaily && hasCoachAI(env) && (!end || aiTime >= 3000) ? await aiAdapt(env, plan, today, ready, athlete, checkin, { timeoutMs: aiTime }).catch(() => null) : null;
+  // In a timed run the AI review comes first and gets most of what's left (scoring rides and drawing traces can
+  // wait: later visits finish them), keeping a few seconds for the sync.
+  const aiTime = end ? Math.min(18000, left() - 5000) : 0;
+  let aiError = null;
+  const ai = plan.aiDaily && hasCoachAI(env) && (!end || aiTime >= 3000)
+    ? await aiAdapt(env, plan, today, ready, athlete, checkin, { timeoutMs: aiTime, onFail: (why) => (aiError = why) }).catch(() => null)
+    : null;
+  if (plan.aiDaily && !ai && !aiError) aiError = hasCoachAI(env) ? "there wasn't enough time left" : "no AI is set up";
   plan.readiness.by = plan.aiDaily ? (ai ? "ai" : "rules-fallback") : "rules";
+  if (plan.readiness.by === "rules-fallback") {
+    plan.readiness.aiError = aiError;
+    plan.readiness.aiTries = (plan.readiness.aiTries || 0) + 1;
+  }
+  if (Array.isArray(acts)) await scoreDone(env, owner, plan, acts, today, athlete?.ftp, end ? Math.max(1000, Math.min(5000, left() - 8000)) : 15000);
+  if (Array.isArray(acts)) await traceLifts(env, owner, plan, today, end ? Math.max(1000, Math.min(4000, left() - 8000)) : 15000);
   const changes = [...facts, ...(ai ? ai.changes : adaptToday(plan, today, ready))];
   logChanges(plan, changes, today);
   plan.adaptedOn = today;
