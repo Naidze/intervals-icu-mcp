@@ -293,7 +293,7 @@ export function planContext(plan, today, athlete) {
 const NOTE_PROMPT =
   "You are a friendly, concise cycling coach. Write 2-3 short sentences for the rider about today, going by the TODAY line: what the session is for and how to ride it, " +
   "and if today's plan was adjusted, why. If TODAY says there is no ride (a rest or strength day), don't describe a ride: say it's a rest or strength day, give a tip for it and mention the next ride. " +
-  "Sessions and changes from earlier days are background only. Use the numbers given. When you name another day, use the weekday written next to its date in the data, never work one out yourself, and only mention a session where the data shows it. No greetings, no lists, no markdown, no medical advice.";
+  "Sessions and changes from earlier days are background only. Write dates like \"Wed 2 Dec\" or \"tomorrow\", never as YYYY-MM-DD. Use the numbers given. When you name another day, use the weekday written next to its date in the data, never work one out yourself, and only mention a session where the data shows it. No greetings, no lists, no markdown, no medical advice.";
 
 // Today's note. Returns text or null. The AIs in order; the next one when one fails or says nothing.
 export async function dailyNote(env, plan, today, athlete, { timeoutMs = 0 } = {}) {
@@ -333,7 +333,7 @@ You can change the plan with the tools, but only when the rider asks for a chang
 - When the rider asks for a specific session the library doesn't have (say "2x8 threshold"), build it with custom_ride instead of picking something else: a warm-up, the main set exactly as asked, recoveries between efforts and a cool-down, in % of FTP (Z1 50, Z2 65, tempo 82, sweet spot 90, threshold 97-100, VO2max 110-120). Keep it within the rider's time for that day.
 - Which weeks are recovery weeks is set with recovery_week (the Plan chart shows it); adding or easing rides doesn't make a week a recovery week. When the rider asks to make a different week the recovery week, call recovery_week. If the rider has already changed the rides themselves or wants them kept, use replan: false.
 - After changing things, say in one or two sentences what you changed, only what the tools reported.
-Plain text, no markdown tables.`;
+Plain text, no markdown tables. Write dates for the rider like "Wed 2 Dec", "today" or "tomorrow", never as YYYY-MM-DD.`;
 
 const TOOLS = [
   {

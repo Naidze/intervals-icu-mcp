@@ -1,6 +1,6 @@
 // Pages for the plan: Today (home), the plan overview, and setting a goal.
 
-import { addDays, escapeHtml as esc } from "../util.js";
+import { addDays, escapeHtml as esc, plainDates } from "../util.js";
 import { longDur, powerGraph, summaryLine } from "./graph.js";
 import { actionList, trainPage } from "./layout.js";
 import {
@@ -115,11 +115,7 @@ function adaptedNote(plan, todays, today) {
   return `<div class="flash">${head}${head && why ? " " : ""}${esc(why)}</div>`;
 }
 
-export function plainDates(text, today) {
-  return text
-    .replace(/\bon (\d{4}-\d{2}-\d{2})\b/g, (m, d) => (d === today ? "today" : d === addDays(today, 1) ? "tomorrow" : m))
-    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, (d) => (d === today ? "today" : d === addDays(today, 1) ? "tomorrow" : d === addDays(today, -1) ? "yesterday" : dayLabel(d)));
-}
+export { plainDates };
 
 function rpePrompts(plan, today, base) {
   const due = allSessions(plan).filter((s) => s.status === "done" && s.rpe == null && s.date >= addDays(today, -3) && s.date <= today);
@@ -218,7 +214,7 @@ export function homeWithPlan({ base, ftp, athlete, url, trace = null, liftTrace 
     } · ${toGo > 0 ? `${toGo} days to go` : toGo === 0 ? "Today's the day" : "Done"}${athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}</p></div><div class="acts"><a class="btn ghost small" href="${base}/plan">Full plan</a></div></div>
 ${phaseBar(plan, today)}
 ${readinessCard(plan, today, base, athlete?.timezone)}
-${plan.note && plan.note.date === today ? `<div class="card coachnote"><b>Coach</b><p>${esc(plan.note.text)}</p>${noteStale(plan, today) ? `<p class="note" id="note-stale" style="margin:6px 0 0">Your plan changed since this note. The coach is updating it…</p><script>setTimeout(function(){if(!/[?&]renewed=1/.test(location.search))location.replace(location.pathname+"?renewed=1")},8000)</script>` : ""}<a href="${base}/coach">Ask your coach →</a></div>` : ""}
+${plan.note && plan.note.date === today ? `<div class="card coachnote"><b>Coach</b><p>${esc(plainDates(plan.note.text, today))}</p>${noteStale(plan, today) ? `<p class="note" id="note-stale" style="margin:6px 0 0">Your plan changed since this note. The coach is updating it…</p><script>setTimeout(function(){if(!/[?&]renewed=1/.test(location.search))location.replace(location.pathname+"?renewed=1")},8000)</script>` : ""}<a href="${base}/coach">Ask your coach →</a></div>` : ""}
 <h2>Today, ${dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>${adaptedNote(plan, todays, today)}${todayCard}
 ${liftCard(plan, today, liftTrace, esc)}
 ${rpePrompts(plan, today, base)}

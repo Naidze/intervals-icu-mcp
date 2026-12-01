@@ -50,3 +50,11 @@ export const hm = (secs) => {
 
 // Join "label value" parts, skipping missing values.
 export const parts = (...items) => items.filter(([, v]) => v != null && v !== "").map(([k, v]) => (k ? `${k} ${v}` : v)).join(" · ");
+
+// ISO dates in text for people: "Wed 2026-12-02" / "on 2026-12-02" read as "Wed 2 Dec", or "today" / "tomorrow" /
+// "yesterday" when `today` is given (leave it out for text that is kept and read on later days).
+export function plainDates(text, today) {
+  const label = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const rel = (d) => (!today ? null : d === today ? "today" : d === addDays(today, 1) ? "tomorrow" : d === addDays(today, -1) ? "yesterday" : null);
+  return String(text || "").replace(/\b(on\s+)?(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+)?(\d{4}-\d{2}-\d{2})\b/g, (m, on, d) => rel(d) || (on || "") + label(d));
+}

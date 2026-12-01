@@ -1,6 +1,6 @@
 // The Coach page: chat with the AI coach (ai-config.js) about your training; it can move, swap and skip rides for you.
 
-import { escapeHtml as esc } from "../util.js";
+import { escapeHtml as esc, plainDates } from "../util.js";
 import { logChanges } from "./adapt.js";
 import { aiFirst, chat, geminiTrouble, hasCoachAI } from "./gemini.js";
 import { AI_NAMES } from "./ai-config.js";
@@ -152,7 +152,7 @@ export async function coachPost(ctx, form, today, json = false) {
   const pending = pendingDraft(msgs);
   const thumb = photo ? thumbFromForm(form) : null;
   msgs.push({ role: "user", text: q, at: new Date().toISOString(), ...(photo ? { photo: thumb || "" } : {}), ...(cid ? { cid } : {}) });
-  const reply = (fields) => msgs.push({ role: "model", ...fields, ...(cid ? { cid } : {}), at: new Date().toISOString() });
+  const reply = (fields) => msgs.push({ role: "model", ...fields, ...(fields.text ? { text: plainDates(fields.text) } : {}), ...(cid ? { cid } : {}), at: new Date().toISOString() });
   let planChanged = false;
 
   if (photo) {
