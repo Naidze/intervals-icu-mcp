@@ -289,7 +289,7 @@ export function planContext(plan, today, athlete) {
 const NOTE_PROMPT =
   "You are a friendly, concise cycling coach. Write 2-3 short sentences for the rider about today, going by the TODAY line: what the session is for and how to ride it, " +
   "and if today's plan was adjusted, why. If TODAY says there is no ride (a rest or strength day), don't describe a ride: say it's a rest or strength day, give a tip for it and mention the next ride. " +
-  "Sessions and changes from earlier days are background only. Use the numbers given. No greetings, no lists, no markdown, no medical advice.";
+  "Sessions and changes from earlier days are background only. Use the numbers given. When you name another day, use the weekday written next to its date in the data, never work one out yourself, and only mention a session where the data shows it. No greetings, no lists, no markdown, no medical advice.";
 
 // Today's note. Returns text or null. The AIs in order; the next one when one fails or says nothing.
 export async function dailyNote(env, plan, today, athlete, { timeoutMs = 0 } = {}) {
