@@ -100,7 +100,7 @@ h2 .muted{color:var(--muted);font-weight:500;font-size:14px}
 .syncrow{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:24px;padding-top:14px;border-top:1px solid var(--line)}
 i.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ph);flex:none}
 ul.phlegend{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:4px;font-size:13px;color:var(--muted)}ul.phlegend li{display:flex;gap:8px;align-items:baseline}ul.phlegend b{color:var(--ink)}
-svg .lb{fill:var(--ph)}svg .lb.rec{opacity:.45}svg .lb.cur{stroke:var(--ink);stroke-width:2}
+svg .lb{fill:var(--ph)}svg .lb.cur{stroke:var(--ink);stroke-width:2}svg .lb-rec{fill:url(#lb-rec);pointer-events:none}svg .lb-hatch{fill:var(--card);opacity:.45}svg g.past{opacity:.35}
 .weeks{padding:4px 18px}
 details.wkrow{border-top:1px solid var(--line)}details.wkrow:first-child{border-top:0}
 details.wkrow summary{display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer;list-style:none}details.wkrow summary::-webkit-details-marker{display:none}
