@@ -3,6 +3,7 @@
 import { escapeHtml } from "../util.js";
 import { HOVER_JS } from "./graph.js";
 import { headTags } from "./pwa.js";
+import { TSS_POP } from "./score.js";
 
 const NAV = [
   ["", "Today"],
@@ -109,7 +110,9 @@ svg .lb{fill:var(--ph)}svg .lb.cur{stroke:var(--ink);stroke-width:2}svg .lb-rec{
 details.wkrow{border-top:1px solid var(--line)}details.wkrow:first-child{border-top:0}
 details.wkrow summary{display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer;list-style:none}details.wkrow summary::-webkit-details-marker{display:none}
 details.wkrow summary span{color:var(--muted);font-size:14px;flex:1}details.wkrow summary em{font-style:normal;font-size:13px;color:var(--muted);white-space:nowrap}
-ul.sess{list-style:none;padding:0 0 10px 2px;margin:0}ul.sess li{display:grid;grid-template-columns:32px 90px 1fr auto auto;gap:4px 12px;padding:5px 0;font-size:14px;align-items:center}ul.sess li .st{text-align:center}ul.sess li .st b.score{font-size:12px;padding:3px 5px;min-width:26px;text-align:center;vertical-align:0}ul.sess li .du{white-space:nowrap}ul.sess li .du small{font-size:12px}details.tssinfo{margin:8px 0 4px;font-size:13px;color:var(--muted)}details.tssinfo summary{cursor:pointer;width:max-content}details.tssinfo p{margin:6px 0 0}
+ul.sess{list-style:none;padding:0 0 10px 2px;margin:0}ul.sess li{display:grid;grid-template-columns:32px 90px 1fr auto auto;gap:4px 12px;padding:5px 0;font-size:14px;align-items:center}ul.sess li .st{text-align:center}ul.sess li .st b.score{font-size:12px;padding:3px 5px;min-width:26px;text-align:center;vertical-align:0}ul.sess li .du{white-space:nowrap}ul.sess li .du small{font-size:12px}button.info{display:inline-grid;place-items:center;width:17px;height:17px;padding:0;margin:0 0 0 6px;border-radius:50%;border:1.5px solid currentColor;background:none;color:var(--muted);font:italic 700 11px/1 Georgia,serif;vertical-align:2px;cursor:pointer}button.info:hover{color:var(--accent)}
+.pop{max-width:min(380px,calc(100vw - 32px));padding:18px 20px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);box-shadow:0 12px 40px rgba(0,0,0,.3);font-size:14px;line-height:1.5}.pop::backdrop{background:rgba(0,0,0,.35)}.pop>b{font-size:16px}.pop p{margin:8px 0 0;color:var(--muted)}.pop button{margin-top:14px}
+details.tssinfo{margin:8px 0 4px;font-size:13px;color:var(--muted)}details.tssinfo summary{cursor:pointer;width:max-content}details.tssinfo p{margin:6px 0 0}
 ul.sess li .d,ul.sess li span{color:var(--muted);font-size:13px}ul.sess li a{font-weight:600;text-decoration:none}ul.sess li.past{opacity:.55}ul.sess li.today a{color:var(--accent)}
 @media (max-width:640px){ul.sess li{grid-template-columns:32px 76px 1fr auto;gap:4px 10px}ul.sess li .r{display:none}}
 form#goal .card{margin-bottom:12px}h2.first{margin-top:0}
@@ -234,7 +237,7 @@ export function trainPage(base, title, inner, { active = null, status = 200, hea
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="robots" content="noindex"><title>${escapeHtml(title)} · Watts Next</title>${headTags(base)}<style>${CSS}</style></head><body>
 <header class="top"><div class="bar-in"><a class="brand" href="${base}/"><i></i>Watts Next</a>${nav}</div></header>
-<main>${inner}</main><script>${BUSY_JS}</script>${inner.includes('class="hov"') ? `<script>${HOVER_JS}</script>` : ""}</body></html>`,
+<main>${inner}</main>${inner.includes('popovertarget="tss-pop"') ? TSS_POP : ""}<script>${BUSY_JS}</script>${inner.includes('class="hov"') ? `<script>${HOVER_JS}</script>` : ""}</body></html>`,
     {
       status,
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", ...headers },
