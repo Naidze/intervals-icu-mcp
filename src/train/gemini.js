@@ -244,7 +244,20 @@ export function todayLine(plan, today) {
   const strength = isStrengthDay(plan, today);
   if (live.length) {
     const what = live.map((s) => `${workoutById(s.workoutId)?.name} (${s.status}${s.adapted ? ", adjusted" : ""})`).join(" and ");
-    return `TODAY (${today}): ${what}.${strength ? " It is also a strength day with the rider's own coach." : ""}`;
+    const also = strength ? " It is also a strength day with the rider's own coach." : "";
+    const done = live.filter((s) => s.status === "done");
+    // A finished ride is spelled out: with "(done)" alone, models took the day for a rest day and only
+    // talked about the next ride.
+    if (done.length) {
+      const how = done.map((s) => {
+        const a = s.actual || {};
+        const bits = [a.time ? `${Math.round(a.time / 60)} min` : "", a.load ? `${a.load} TSS` : "", a.score != null ? `workout score ${Number(a.score).toFixed(1)}/10` : ""].filter(Boolean);
+        return `${workoutById(s.workoutId)?.name}${bits.length ? ` (${bits.join(", ")})` : ""}`;
+      }).join(" and ");
+      const left = live.filter((s) => s.status !== "done").map((s) => workoutById(s.workoutId)?.name);
+      return `TODAY (${today}): a riding day, NOT a rest day. The rider has already done today's ride: ${how}.${left.length ? ` Still to ride today: ${left.join(" and ")}.` : ""}${also} So today's note is about the finished ride (how it went, recovery and fuelling for the rest of the day), not a ride still to do.${left.length ? "" : nextTxt}`;
+    }
+    return `TODAY (${today}): ${what}.${also}`;
   }
   const skipped = rides.length ? ` (${workoutById(rides[0].workoutId)?.name} was taken off)` : "";
   const lifted = plan.lifts?.[today] ? ` The strength session is done (${Math.round((plan.lifts[today].time || 0) / 60)} min).` : "";
@@ -292,15 +305,16 @@ export function planContext(plan, today, athlete) {
 
 const NOTE_PROMPT =
   "You are a friendly, concise cycling coach. Write 2-3 short sentences for the rider about today, going by the TODAY line: what the session is for and how to ride it, " +
-  "and if today's plan was adjusted, why. If TODAY says there is no ride (a rest or strength day), don't describe a ride: say it's a rest or strength day, give a tip for it and mention the next ride. " +
+  "and if today's plan was adjusted, why. If TODAY says the ride is already done, it is a riding day, never a rest day: say how it went from the numbers and give a recovery tip. If TODAY says there is no ride (a rest or strength day), don't describe a ride: say it's a rest or strength day, give a tip for it and mention the next ride. " +
   "Sessions and changes from earlier days are background only. Write dates like \"Wed 2 Dec\" or \"tomorrow\", never as YYYY-MM-DD. Use the numbers given. When you name another day, use the weekday written next to its date in the data, never work one out yourself, and only mention a session where the data shows it. No greetings, no lists, no markdown, no medical advice.";
 
-// Today's note. Returns text or null. The AIs in order; the next one when one fails or says nothing.
+// Today's note. Returns text or null. The AIs in order; the next one when one fails, says nothing, or calls a
+// ride day a rest day.
 export async function dailyNote(env, plan, today, athlete, { timeoutMs = 0 } = {}) {
   const ctx = planContext(plan, today, athlete);
   const end = timeoutMs ? Date.now() + timeoutMs : 0;
   const order = aiOrder(env);
-  let err = null;
+  let err = null, misread = false;
   for (let i = 0; i < order.length; i++) {
     const more = i < order.length - 1, ai = order[i];
     if (i > 0 && end && end - Date.now() < 1000) break;
@@ -313,14 +327,43 @@ export async function dailyNote(env, plan, today, athlete, { timeoutMs = 0 } = {
         const run = runWorkersAI(env, [{ role: "system", content: NOTE_PROMPT }, { role: "user", content: ctx }], { maxTokens: 400 });
         t = replyText(end ? await withTimeout(run, share(end - Date.now(), more), "Workers AI") : await run);
       }
-      if (t) return t.slice(0, 700);
+      if (t && !noteContradicts(plan, today, t)) return t.slice(0, 700);
+      if (t) (misread = true), console.log(`daily note: ${ai} called a ride day a rest day: ${t.slice(0, 200)}`);
     } catch (e) {
       console.log(`daily note: ${ai} failed: ${String(e?.message || e).slice(0, 200)}`);
       err = err || e;
-      if (!more || (ai === "gemini" && !fallsBack(e))) throw e;
+      if (!more || (ai === "gemini" && !fallsBack(e))) break;
     }
   }
+  // An AI answered but misread the day: a plain note from the plan rather than none (or the old, wrong one).
+  if (misread) return plainNote(plan, today);
   if (err) throw err;
+  return null;
+}
+
+// A note that calls today a rest day (or a day off) while today has a ride, planned or done: the AI misread the
+// data (it happened with a finished ride). Such a note is not kept. Only sentences about today count: "tomorrow
+// is a rest day" is fine.
+const REST_WORDS = /\b(rest day|day off|no ride)\b/i;
+const OTHER_DAY = /\b(tomorrow|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun)\b/i;
+export function noteContradicts(plan, today, text) {
+  const ride = allSessions(plan).some((s) => s.date === today && (s.status === "planned" || s.status === "done"));
+  if (!ride) return false;
+  return String(text || "").split(/(?<=[.!?])\s+/).some((x) => /\btoday\b/i.test(x) && REST_WORDS.test(x) && !OTHER_DAY.test(x));
+}
+
+// When no AI wrote a note that fits, a plain one from the plan, so a wrong note never stays up.
+export function plainNote(plan, today) {
+  const ss = allSessions(plan).filter((s) => s.date === today && (s.status === "planned" || s.status === "done"));
+  const next = allSessions(plan).find((s) => s.date > today && s.status === "planned");
+  const nextTxt = next ? ` Next ride: ${workoutById(next.workoutId)?.name} on ${next.date}.` : "";
+  const done = ss.find((s) => s.status === "done");
+  if (done) {
+    const a = done.actual || {};
+    const bits = [a.time ? `${Math.round(a.time / 60)} min` : "", a.load ? `${a.load} TSS` : "", a.score != null ? `workout score ${Number(a.score).toFixed(1)}` : ""].filter(Boolean);
+    return `${workoutById(done.workoutId)?.name} is done${bits.length ? ` (${bits.join(", ")})` : ""}. Eat and drink well to recover for the rest of the day.${nextTxt}`;
+  }
+  if (ss.length) return `Today's ride is ${workoutById(ss[0].workoutId)?.name}. Ride it as planned and keep the easy parts easy.`;
   return null;
 }
 

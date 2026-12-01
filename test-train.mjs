@@ -3,7 +3,7 @@ import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
 import { adaptToday, applyRpe, applyRuns, isCommute, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
-import { dailyNote, pickFlash, planContext, todayLine } from "./src/train/gemini.js";
+import { dailyNote, noteContradicts, pickFlash, plainNote, planContext, todayLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
 import { aiAdapt, windowProblems } from "./src/train/aidaily.js";
@@ -1042,7 +1042,7 @@ assert(aip.readiness.aiTries === 1 && html.includes("It will try again in a few 
   let pn = JSON.parse(store.get("train:plan"));
   const tdN = pn.readiness.date;
   const { noteSig, noteStale } = await import("./src/train/daily.js");
-  pn.note = { date: tdN, text: "Old note about the old plan.", v: 2, sig: noteSig(pn, tdN) };
+  pn.note = { date: tdN, text: "Old note about the old plan.", v: 3, sig: noteSig(pn, tdN) };
   store.set("train:plan", JSON.stringify(pn));
   const skipDay = allSessions(pn).find((x) => x.date > tdN && x.date < addDaysT(tdN, 7) && x.status === "planned");
   const waits = [];
@@ -1316,7 +1316,25 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   assert(/no ride/.test(tl) && /strength day/.test(tl) && /Next ride: Endurance 60 on 2026-12-01/.test(tl) && !/Endurance 45/.test(tl), "the note's TODAY line says a strength day has no ride");
   const pc = planContext(pt, d, null);
   assert(pc.includes("TODAY (Mon 2026-11-30): no ride") && pc.includes("Sun 2026-11-29: Eased today's ride"), "plan changes are dated so yesterday's 'today' isn't read as today");
-  assert(/TODAY \(2026-11-29\): Endurance 45 \(done, adjusted\)/.test(todayLine(pt, "2026-11-29")), "a ride day names the ride");
+  assert(/TODAY \(2026-12-01\): Endurance 60 \(planned\)/.test(todayLine(pt, "2026-12-01")), "a ride day names the ride");
+  // a finished ride is spelled out, so the coach doesn't take the day for a rest day
+  const done = todayLine(pt, "2026-11-29");
+  assert(/NOT a rest day/.test(done) && /already done today's ride: Endurance 45/.test(done) && /finished ride/.test(done), "a done ride day says the ride is done, not a rest day");
+  const pd = JSON.parse(JSON.stringify(pt));
+  Object.assign(pd.weeks[0].sessions[1], { status: "done", actual: { time: 3600, load: 39, score: 10 } });
+  pd.weeks[0].sessions.push({ date: "2026-12-02", workoutId: "end-45", role: "endurance", status: "planned" });
+  const dl = todayLine(pd, "2026-12-01");
+  assert(/Endurance 60 \(60 min, 39 TSS, workout score 10\.0\/10\)/.test(dl) && /Next ride: Endurance 45 on 2026-12-02/.test(dl), "the done ride's numbers and the next ride are given");
+  const bad = "Today is a rest day. Use it to recover from yesterday's strength session. Your next ride is Wed 2 Dec.";
+  assert(noteContradicts(pd, "2026-12-01", bad), "a note calling a done ride's day a rest day is caught");
+  assert(!noteContradicts(pd, "2026-12-01", "Endurance 60 went well. Tomorrow is a rest day."), "a rest day on another day is fine");
+  assert(!noteContradicts(pt, "2026-11-30", bad), "a real rest day's note is fine");
+  assert(/Endurance 60 is done \(60 min, 39 TSS, workout score 10\.0\)/.test(plainNote(pd, "2026-12-01")), "the plain note names the done ride");
+  // the AI calls the done ride's day a rest day: the next AI writes it, else a plain note from the plan
+  const ai = (text) => ({ USERS: {}, AI: { run: async () => ({ response: text }) } });
+  const n1 = await dailyNote(ai(bad), pd, "2026-12-01", null);
+  assert(!/rest day/i.test(n1) && /Endurance 60 is done/.test(n1), "a misread note is replaced by a plain one");
+  assert((await dailyNote(ai("Nice steady Endurance 60 today."), pd, "2026-12-01", null)) === "Nice steady Endurance 60 today.", "a fitting note is kept");
 }
 {
   // a note written before the TODAY line is written again, even when today's update already ran
@@ -1327,13 +1345,13 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   store.set("train:plan", JSON.stringify(pn));
   await req("/watts-next/");
   const pn2 = JSON.parse(store.get("train:plan"));
-  assert(pn2.note.v === 2 && !pn2.note.text.includes("old note"), "an old note for today is written again");
+  assert(pn2.note.v === 3 && !pn2.note.text.includes("old note"), "an old note for today is written again");
   delete env.GEMINI_API_KEY;
 }
 {
   // a finished strength session shows with its numbers and heart rate (no score)
   const pl = JSON.parse(store.get("train:plan"));
-  delete pl.ridesCheckedAt; pl.adaptedOn = tday; pl.note = { date: tday, text: "x", v: 2 };
+  delete pl.ridesCheckedAt; pl.adaptedOn = tday; pl.note = { date: tday, text: "x", v: 3 };
   store.set("train:plan", JSON.stringify(pl));
   MOCKA = [{ id: "i50", name: "Gym: legs", type: "WeightTraining", start_date_local: tday + "T07:00:00", moving_time: 3300, icu_training_load: 25, average_heartrate: 102, max_heartrate: 141 }];
   MOCKS = [{ type: "heartrate", data: Array.from({ length: 3300 }, (_, i) => 90 + (i % 300 < 40 ? 40 : 5)) }];
