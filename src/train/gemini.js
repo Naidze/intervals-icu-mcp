@@ -251,6 +251,15 @@ export function todayLine(plan, today) {
   return `TODAY (${today}): no ride${skipped}.${lifted} ${strength ? "It is a strength day: the rider does a session set by their own strength coach, so today's note is about that day (recovery, fuelling, keeping the legs fresh), not a ride." : "It is a rest day."}${nextTxt}`;
 }
 
+// Every date in text the AI reads gets its weekday ("Sat 2026-12-05"): models are poor at working out weekdays
+// from dates, and a note that says "moved to Friday" about a Saturday ride misleads the rider.
+const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const withWeekdays = (text) =>
+  String(text).replace(/(?<![\w-])(\d{4}-\d{2}-\d{2})(?![\w-])/g, (d) => {
+    const t = Date.parse(d + "T12:00:00Z");
+    return Number.isNaN(t) ? d : `${WD[new Date(t).getUTCDay()]} ${d}`;
+  });
+
 export function planContext(plan, today, athlete) {
   const wk = weekOf(plan, today);
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
@@ -274,7 +283,7 @@ export function planContext(plan, today, athlete) {
     // Dated, because a log line written yesterday says "today's ride" about yesterday.
     "Recent changes (date: text; \"today\" in a line means that line's date): " + ((plan.log || []).slice(0, 5).map((l) => `${l.date || l.at}: ${l.text}`).join(" | ") || "none"),
   ];
-  return lines.filter(Boolean).join("\n");
+  return withWeekdays(lines.filter(Boolean).join("\n"));
 }
 
 const NOTE_PROMPT =
@@ -393,7 +402,9 @@ const TOOLS = [
 ];
 
 function runTool(plan, call, today) {
-  const a = call.args || {};
+  // Dates may come back as "Sat 2026-12-05", the way the AI sees them in the plan data.
+  const a = { ...(call.args || {}) };
+  for (const k of ["date", "from", "to"]) if (typeof a[k] === "string") a[k] = (a[k].match(/\d{4}-\d{2}-\d{2}/) || [a[k]])[0];
   if (call.name === "find_workouts") {
     const list = WORKOUTS.filter(
       (w) => w.cat === a.category && (!a.max_minutes || w.duration <= a.max_minutes * 60) && (!a.min_minutes || w.duration >= a.min_minutes * 60)
