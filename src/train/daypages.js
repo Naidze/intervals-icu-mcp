@@ -4,7 +4,7 @@ import { intervals } from "../intervals/api.js";
 import { addDays, escapeHtml as esc } from "../util.js";
 import { isRun, isWeeklyStrength, logChanges } from "./adapt.js";
 import { hoverWrap, longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
-import { trainPage } from "./layout.js";
+import { actionList, trainPage } from "./layout.js";
 import { alternatives, makeStrength, moveSession, moveTargets, sessionAt, setWorkout, skipSession, undoStrength, unskipSession } from "./manage.js";
 import { allSessions, weekLoad, weekOf } from "./plan.js";
 import { dayLabel } from "./planpages.js";
@@ -46,19 +46,19 @@ export function dayPage({ base, ftp, url, trace = null, liftTrace = null }, plan
       base,
       "Strength day",
       `${head}<p class="sub">Strength day: your strength coach's session${was ? ` instead of ${esc(was.name)}` : ""}. No hard ride today or tomorrow.</p>${
-        editable ? `<form class="row" method="post" action="${base}/day/${date}"><input type="hidden" name="action" value="unstrength"><button type="submit" class="ghost">Make it a riding day again</button>${was ? `<span class="note" style="margin:0">${esc(was.name)} comes back.</span>` : ""}</form>` : ""
+        editable ? `<h2>Other options</h2>${actionList([{ action: `${base}/day/${date}`, fields: { action: "unstrength" }, title: "Make it a riding day again", sub: was ? `${esc(was.name)} comes back.` : "It stops being a strength day." }])}` : ""
       }`,
       { active: "" }
     );
   }
   const weekly = isWeeklyStrength(plan, date);
-  const strengthForm = editable && !weekly ? `<form class="row" method="post" action="${base}/day/${date}" style="margin-top:14px"><input type="hidden" name="action" value="strength"><button class="ghost" type="submit">Make this a strength day</button><span class="note" style="margin:0">${s ? "The ride comes off your calendar. " : ""}No hard ride the next day.</span></form>` : "";
+  const strengthAction = editable && !weekly && { action: `${base}/day/${date}`, fields: { action: "strength" }, title: "Make this a strength day", sub: `${s ? "The ride comes off your calendar. " : ""}No hard ride the next day.` };
 
   if (!s) {
     return trainPage(
       base,
       weekly ? "Strength day" : "Rest day",
-      `${head}<p class="sub">${weekly ? "Strength day (one of your weekly strength days)." : plan.runs?.[date] ? "No ride planned." : "Rest day."}${editable ? " Want to ride anyway? Pick any workout in the library and use “Put on my plan”." : ""}</p>${editable ? `<a class="btn" href="${base}/workouts?for=${date}">Pick a workout</a>` : ""}${strengthForm}`,
+      `${head}<p class="sub">${weekly ? "Strength day (one of your weekly strength days)." : plan.runs?.[date] ? "No ride planned." : "Rest day."}${editable ? " Want to ride anyway? Pick any workout in the library and use “Put on my plan”." : ""}</p>${editable ? `<a class="btn" href="${base}/workouts?for=${date}">Pick a workout</a>` : ""}${strengthAction ? `<h2>Other options</h2>${actionList([strengthAction])}` : ""}`,
       { active: "" }
     );
   }
@@ -73,7 +73,7 @@ ${s.actual && s.rpe ? `<p class="note">You rated it RPE ${s.rpe}.</p>` : ""}</di
     return trainPage(
       base,
       w.name,
-      `${head}${card}<form class="row" method="post" action="${base}/day/${date}" style="margin-top:14px"><input type="hidden" name="action" value="unskip"><button type="submit">Bring it back</button></form>`,
+      `${head}${card}<h2>Other options</h2>${actionList([{ action: `${base}/day/${date}`, fields: { action: "unskip" }, title: "Bring it back", sub: "It goes back on your Intervals.icu calendar." }])}`,
       { active: "" }
     );
   }
@@ -89,7 +89,7 @@ ${s.actual && s.rpe ? `<p class="note">You rated it RPE ${s.rpe}.</p>` : ""}</di
 <h2>Change this ride</h2>${moveForm}
 <div class="card" style="margin-top:12px">${altList(base, date, "Similar", alt.similar, ftp)}${altList(base, date, "Shorter", alt.shorter, ftp)}${altList(base, date, "Easier", alt.easier, ftp)}${altList(base, date, "Harder", alt.harder, ftp)}${altList(base, date, "Easy ride instead", alt.easy, ftp)}
 <p class="note">Or pick anything from the <a href="${base}/workouts?for=${date}">library</a>.</p></div>
-<form class="row" method="post" action="${base}/day/${date}" style="margin-top:14px"><input type="hidden" name="action" value="skip"><button class="ghost danger" type="submit">Skip this ride</button><span class="note" style="margin:0">It's removed from your Intervals.icu calendar.</span></form>${strengthForm}`,
+<h2>Other options</h2>${actionList([{ action: `${base}/day/${date}`, fields: { action: "skip" }, title: "Skip this ride", sub: "It's removed from your Intervals.icu calendar.", danger: true }, strengthAction])}`,
     { active: "" }
   );
 }

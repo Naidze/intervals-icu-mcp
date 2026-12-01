@@ -29,8 +29,8 @@
   // Capture phase: before the app's own handlers mark the form busy.
   document.addEventListener("submit", function (e) {
     var f = e.target;
-    if (f.id === "ask" || f.classList.contains("sugg")) {
-      if (e.submitter && e.submitter.name === "clear") { e.preventDefault(); e.stopImmediatePropagation(); toast("Chat cleared."); document.querySelectorAll("#chat .msg").forEach(function (m) { m.remove(); }); }
+    if (f.id === "ask" || f.classList.contains("sugg") || f.classList.contains("clearchat")) {
+      if (e.submitter && e.submitter.name === "clear") { e.preventDefault(); e.stopImmediatePropagation(); toast("Chat cleared."); document.querySelectorAll("#chat .msg").forEach(function (m) { m.remove(); }); f.remove(); }
       return; // the chat's own script sends it; fetch below answers
     }
     e.preventDefault();

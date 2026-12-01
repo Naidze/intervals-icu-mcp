@@ -2,7 +2,7 @@
 
 import { addDays, escapeHtml as esc } from "../util.js";
 import { longDur, powerGraph, summaryLine } from "./graph.js";
-import { trainPage } from "./layout.js";
+import { actionList, trainPage } from "./layout.js";
 import {
   FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, WEEKDAYS, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime,
 } from "./plan.js";
@@ -269,7 +269,7 @@ ${phaseBar(plan, today)}
 <h2>Weeks</h2><div class="card weeks">${weeks}</div>
 ${syncNote(plan, base)}
 ${ai ? `<h2>Daily adjustments</h2><div class="card"><p class="note" style="margin-top:0">Each morning (and after a check-in or a new ride) the plan adapts to how you are. ${plan.aiDaily ? "Now: the AI coach decides, from your readiness, check-in, recent rides and the coming week. Every change is checked against the training rules, and when the AI can't answer, the rules adapt instead." : "Now: the training rules decide, from your readiness score."}</p><form method="post" action="${base}/plan/daily"${plan.aiDaily ? "" : ` data-busy="${busyAttr(BUSY_DAILY)}"`}><input type="hidden" name="ai" value="${plan.aiDaily ? "0" : "1"}"><button class="ghost small" type="submit">${plan.aiDaily ? "Use the training rules" : "Let the AI coach decide"}</button></form></div>` : ""}
-<h2>End this plan</h2><form class="card row" method="post" action="${base}/plan/end"><div class="grow note" style="margin:0">Deletes the plan and its upcoming workouts from your Intervals.icu calendar. Completed rides stay.</div><button class="ghost danger" type="submit" onclick="return this.dataset.armed?true:(this.dataset.armed=1,this.textContent='Tap again to end',false)">End plan</button></form>`,
+<h2>Other options</h2>${actionList([{ action: `${base}/plan/end`, title: "End this plan", sub: "Deletes the plan and its upcoming workouts from your Intervals.icu calendar. Completed rides stay.", danger: true, confirm: "Tap again to end the plan" }])}`,
     { active: "/plan" }
   );
 }
