@@ -1566,7 +1566,11 @@ assert(html.includes('action="/watts-next/login"'), "session is gone after sign-
 
 // TSS: target on planned workouts, actual on finished rides, with an explainer
 {
-  const { TSS_INFO: ti, rideSummary: rs, scoreLine: sl } = await import("./src/train/score.js");
+  {
+    const { plainDates } = await import("./src/train/planpages.js");
+    assert(plainDates("Missed X on 2026-12-01. Eased 2026-12-02 and 2026-12-05.", "2026-12-01") === "Missed X today. Eased tomorrow and Sat 5 Dec.", "change log dates read as today / tomorrow / Sat 5 Dec");
+  }
+  const { TSS_POP: ti, rideSummary: rs, scoreLine: sl } = await import("./src/train/score.js");
   const fakeS = { actual: { time: 3180, load: 32, ride: { name: "R" }, score: 9, scored: { power: true, exec: 0.9, dur: 1, load: 1 } } };
   assert(rs(fakeS, (x) => x).includes("32 TSS") && sl(fakeS, (x) => x, { duration: 2700, tss: 31 }).includes("TSS 32 of 31") && ti.includes("What is TSS?") && ti.includes("IF²"), "finished rides show TSS, with how it's worked out");
   const { planPage: pp } = await import("./src/train/planpages.js");

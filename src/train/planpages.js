@@ -8,7 +8,7 @@ import {
 } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
-import { liftCard, rideLegend, rideSummary, scoreBadge, scoreLine, TSS_INFO } from "./score.js";
+import { liftCard, rideLegend, rideSummary, scoreBadge, scoreLine, TSS_TIP } from "./score.js";
 import { FEELINGS, isStrengthDay, logChanges } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { AI_TRIES, noteStale, runDaily } from "./daily.js";
@@ -97,10 +97,28 @@ ${r ? `<div class="rhead"><div class="ring b-${r.band}" style="--v:${r.score}"><
 <form method="post" action="${base}/refresh" class="refresh" data-busy="${busyAttr(BUSY_REFRESH)}"><span class="note">${r?.at ? `Updated ${timeIn(r.at, tz)}.` : ""} New sleep or HRV data?</span><button class="ghost small" type="submit">Refresh</button></form></div>`;
 }
 
-function adaptedNote(plan, todays) {
+// "Adjusted from X." plus the reason from the change log, in plain words: sentences that only repeat the swap
+// ("Changed 2026-12-01 from A to B.") are dropped and dates read as "today" / "Wed 2 Dec".
+function adaptedNote(plan, todays, today) {
   const s = todays.find((x) => x.adapted && x.original && x.status !== "skipped");
   if (!s) return "";
-  return `<div class="flash">Adjusted from <b>${esc(workoutById(s.original).name)}</b>. ${esc((plan.log || []).find((l) => l.date === s.date)?.text || "")}</div>`;
+  const text = (plan.log || []).find((l) => l.date === s.date)?.text || "";
+  const why = plainDates(
+    text
+      .split(/(?<=[.!?])\s+/)
+      .filter((x) => x && !/^(Changed \d{4}-\d{2}-\d{2} from .+ to .+|Back to .+ \(was .+\))\.$/.test(x))
+      .join(" "),
+    today
+  );
+  const head = s.original !== s.workoutId ? `Adjusted from <b>${esc(workoutById(s.original).name)}</b>.` : "";
+  if (!head && !why) return "";
+  return `<div class="flash">${head}${head && why ? " " : ""}${esc(why)}</div>`;
+}
+
+export function plainDates(text, today) {
+  return text
+    .replace(/\bon (\d{4}-\d{2}-\d{2})\b/g, (m, d) => (d === today ? "today" : d === addDays(today, 1) ? "tomorrow" : m))
+    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, (d) => (d === today ? "today" : d === addDays(today, 1) ? "tomorrow" : d === addDays(today, -1) ? "yesterday" : dayLabel(d)));
 }
 
 function rpePrompts(plan, today, base) {
@@ -117,10 +135,10 @@ function rpePrompts(plan, today, base) {
     .join("");
 }
 
-function changeLog(plan) {
+function changeLog(plan, today) {
   const log = (plan.log || []).slice(0, 6);
   if (!log.length) return "";
-  return `<h2>Recent changes</h2><div class="card"><ul class="list">${log.map((l) => `<li><div>${esc(l.text)}</div><span>${dayLabel(l.at)}</span></li>`).join("")}</ul></div>`;
+  return `<h2>Recent changes</h2><div class="card"><ul class="list">${log.map((l) => `<li><div>${esc(plainDates(l.text, today))}</div><span>${dayLabel(l.at)}</span></li>`).join("")}</ul></div>`;
 }
 
 export function noPlanHome(base, athlete, ftp, notice = "") {
@@ -161,8 +179,8 @@ export function homeWithPlan({ base, ftp, athlete, url, trace = null, liftTrace 
           // Skipped (by you, or the coach when you asked): a day off, with a way back.
           if (s.status === "skipped")
             return `<div class="card"><h2 style="margin:0 0 4px">Rest day</h2><p class="note" style="margin:0">You're taking today off: ${esc(w.name)} is skipped and off your Intervals.icu calendar.${next ? ` Next: ${esc(workoutById(next.workoutId).name)} on ${dayLabel(next.date)}.` : ""}</p><form method="post" action="${base}/day/${s.date}" style="margin-top:10px"><input type="hidden" name="action" value="unskip"><button class="ghost small" type="submit">Bring it back</button></form></div>`;
-          return `<div class="card"><div class="ghead"><h2><a href="${base}/day/${s.date}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))} · ${w.tss} TSS</span></div>
-<div class="tag">${ROLE[s.role] || ""}${s.status === "done" ? " · done" : ""}</div>${powerGraph(w.steps, ftp, { ride: s.status === "done" ? trace : null })}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc) + scoreLine(s, esc, w) : `<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>`}${TSS_INFO}${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
+          return `<div class="card"><div class="ghead"><h2><a href="${base}/day/${s.date}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))} · ${w.tss} TSS${TSS_TIP}</span></div>
+<div class="tag">${ROLE[s.role] || ""}${s.status === "done" ? " · done" : ""}</div>${powerGraph(w.steps, ftp, { ride: s.status === "done" ? trace : null })}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc) + scoreLine(s, esc, w) : `<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>`}${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
         })
         .join("")
     : plan.lifts?.[today]
@@ -189,7 +207,7 @@ export function homeWithPlan({ base, ftp, athlete, url, trace = null, liftTrace 
         }</a>`
       );
     }
-    strip = `<h2>This week <span class="muted">· ${PHASES[week.phase].name}${week.recovery ? " (recovery week)" : ""} · ${longDur(weekTime(week))} · ${weekLoad(week)} TSS${doneLine(week)}</span></h2><div class="week">${cells.join("")}</div>`;
+    strip = `<h2>This week <span class="muted">· ${PHASES[week.phase].name}${week.recovery ? " (recovery week)" : ""} · ${longDur(weekTime(week))} · <span style="white-space:nowrap">${weekLoad(week)} TSS${TSS_TIP}</span>${doneLine(week)}</span></h2><div class="week">${cells.join("")}</div>`;
   }
 
   return trainPage(
@@ -201,11 +219,11 @@ export function homeWithPlan({ base, ftp, athlete, url, trace = null, liftTrace 
 ${phaseBar(plan, today)}
 ${readinessCard(plan, today, base, athlete?.timezone)}
 ${plan.note && plan.note.date === today ? `<div class="card coachnote"><b>Coach</b><p>${esc(plan.note.text)}</p>${noteStale(plan, today) ? `<p class="note" id="note-stale" style="margin:6px 0 0">Your plan changed since this note. The coach is updating it…</p><script>setTimeout(function(){if(!/[?&]renewed=1/.test(location.search))location.replace(location.pathname+"?renewed=1")},8000)</script>` : ""}<a href="${base}/coach">Ask your coach →</a></div>` : ""}
-<h2>Today, ${dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>${adaptedNote(plan, todays)}${todayCard}
+<h2>Today, ${dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>${adaptedNote(plan, todays, today)}${todayCard}
 ${liftCard(plan, today, liftTrace, esc)}
 ${rpePrompts(plan, today, base)}
 ${strip}
-${changeLog(plan)}
+${changeLog(plan, today)}
 ${syncNote(plan, base)}`,
     { active: "" }
   );
@@ -268,7 +286,7 @@ ${url?.searchParams.get("week") ? `<div class="flash ok">Plan updated for your n
 ${plan.builder === "ai" ? `<div class="card aiplan"><b>Built by the AI coach</b>${plan.aiSummary ? `<p class="note" style="margin:6px 0 0">${esc(plan.aiSummary)}</p>` : ""}${aiMissed(plan)}<p class="note" style="margin:6px 0 0">${plan.aiDaily ? "The AI coach also makes the daily adjustments." : "Daily adjustments follow the training rules."}</p></div>` : ""}
 ${phaseBar(plan, today)}
 <ul class="phlegend">${used.map((p) => `<li><i class="dot ph-${p}"></i><b>${PHASES[p].name}</b> ${PHASES[p].about}</li>`).join("")}</ul>
-<h2>Weekly load (TSS)</h2><div class="card">${loadChart(plan, today)}<p class="note">Striped weeks are lighter recovery weeks (usually every 4th week; ask the coach to move one), so your body can absorb the work. Past weeks are faded.</p></div>
+<h2>Weekly load (TSS)${TSS_TIP}</h2><div class="card">${loadChart(plan, today)}<p class="note">Striped weeks are lighter recovery weeks (usually every 4th week; ask the coach to move one), so your body can absorb the work. Past weeks are faded.</p></div>
 <h2>Weeks</h2><div class="card weeks">${weeks}</div>
 ${syncNote(plan, base)}
 ${ai ? `<h2>Daily adjustments</h2><div class="card"><p class="note" style="margin-top:0">Each morning (and after a check-in or a new ride) the plan adapts to how you are. ${plan.aiDaily ? "Now: the AI coach decides, from your readiness, check-in, recent rides and the coming week. Every change is checked against the training rules, and when the AI can't answer, the rules adapt instead." : "Now: the training rules decide, from your readiness score."}</p><form method="post" action="${base}/plan/daily"${plan.aiDaily ? "" : ` data-busy="${busyAttr(BUSY_DAILY)}"`}><input type="hidden" name="ai" value="${plan.aiDaily ? "0" : "1"}"><button class="ghost small" type="submit">${plan.aiDaily ? "Use the training rules" : "Let the AI coach decide"}</button></form></div>` : ""}

@@ -13,6 +13,7 @@
 import { mkdirSync, writeFileSync, rmSync, copyFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 
 const OUT = process.argv[2];
 const BASE = (process.argv[3] || "/portfolio/watts-next").replace(/\/$/, "");
@@ -439,7 +440,12 @@ function finish(html, route) {
     .replace(/href="[^"]*\/icon-192\.png"/, `href="${BASE}/icon-192.png"`);
   // The Settings tab is about the owner's accounts: not part of the demo.
   html = html.replace(/<a href="#" data-demo-off aria-label="Settings">.*?<\/a>/g, "");
-  const extra = `<link rel="stylesheet" href="${BASE}/demo.css"><script>window.DEMO=${JSON.stringify({ base: BASE, home: "/portfolio", replies: route === "/coach" ? replies : null, photo: route === "/coach" ? photo : null })}</script><script src="${BASE}/demo.js"></script>`;
+  // The camera button in the demo never opens the camera or a file picker: the label no longer points at the file
+  // input, and the input is disabled (demo.js sends the sample photo through it instead).
+  html = html.replace(/<input type="file" id="photo"([^>]*)>/, '<input type="file" id="photo"$1 disabled tabindex="-1" aria-hidden="true">').replace('<label for="photo" class="pbtn"', '<label class="pbtn" role="button" tabindex="0"');
+  // demo.js and demo.css carry a version, so a browser holding an older copy picks up the new one.
+  const v = (f) => createHash("sha256").update(readFileSync(join(HERE, f))).digest("hex").slice(0, 10);
+  const extra = `<link rel="stylesheet" href="${BASE}/demo.css?v=${v("demo.css")}"><script>window.DEMO=${JSON.stringify({ base: BASE, home: "/portfolio", replies: route === "/coach" ? replies : null, photo: route === "/coach" ? photo : null })}</script><script src="${BASE}/demo.js?v=${v("demo.js")}"></script>`;
   html = html.replace("</head>", extra + "</head>");
   html = html.replace(/<body([^>]*)>/, `<body$1><div class="demo-bar"><span><b>Demo</b> with made-up sample data. Changes aren't saved.</span><a href="/portfolio">← Portfolio</a></div>`);
   return html;

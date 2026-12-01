@@ -144,7 +144,9 @@ export function scoreRide(w, ride) {
 }
 
 // A short explainer under the workout on Today and the day page.
-export const TSS_INFO = `<details class="tssinfo"><summary>What is TSS?</summary><p>Training Stress Score: how much a ride takes out of you, from how long and how hard it is. TSS = hours × IF² × 100, where IF (intensity factor) is your normalised power ÷ FTP. An hour flat out at FTP is 100; an hour easy at 65% of FTP is about 42.</p><p>A planned workout's target TSS comes from its steps. A finished ride's TSS comes from Intervals.icu, from your power. Without power, Intervals.icu estimates it from heart rate, and strength sessions show a heart-rate load.</p></details>`;
+// "What is TSS?": a small (i) after a TSS figure opens one shared popover (TSS_POP, added once per page by the layout).
+export const TSS_TIP = `<button type="button" class="info" popovertarget="tss-pop" aria-label="What is TSS?">i</button>`;
+export const TSS_POP = `<div id="tss-pop" popover class="pop"><b>What is TSS?</b><p>Training Stress Score: how much a ride takes out of you, from how long and how hard it is. TSS = hours × IF² × 100, where IF (intensity factor) is your normalised power ÷ FTP. An hour flat out at FTP is 100; an hour easy at 65% of FTP is about 42.</p><p>A planned workout's target TSS comes from its steps. A finished ride's TSS comes from Intervals.icu, from your power. Without power, Intervals.icu estimates it from heart rate, and strength sessions show a heart-rate load.</p><button type="button" class="ghost small" popovertarget="tss-pop" popovertargetaction="hide">Got it</button></div>`;
 
 export const scoreClass = (v) => (v >= 8 ? "sc-hi" : v >= 6 ? "sc-mid" : "sc-lo");
 export const scoreText = (v) => (v == null ? "" : v.toFixed(1));
