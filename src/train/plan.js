@@ -282,8 +282,9 @@ const sameDays = (a, b) => {
 
 // This week only: new riding time per day for one week (`days`, ISO weekday: minutes, 0 or missing = no ride).
 // The week's sessions from today on are rebuilt by the rules with that time; done rides, earlier days and
-// today's skipped ride stay. Your usual week (plan.days) and strength days don't change. Mutates the plan.
-export function rebuildWeek(plan, week, days, today) {
+// today's skipped ride stay (with keepSkipped, every ride you skipped stays skipped). Your usual week (plan.days)
+// and strength days don't change. Mutates the plan.
+export function rebuildWeek(plan, week, days, today, { keepSkipped = false } = {}) {
   const i = plan.weeks.indexOf(week);
   if (i < 0) return plan;
   const clean = {};
@@ -297,7 +298,7 @@ export function rebuildWeek(plan, week, days, today) {
     weekStart: week.start, phase: week.phase, recovery: week.recovery, weekInPhase: Math.max(0, inPhase - 1), goal: plan.goal, level: plan.level,
     days: clean, isLast: i === plan.weeks.length - 1, isTest: testWeeks(plan).has(week.n), recent, strength: plan.strength || [],
   });
-  const keep = week.sessions.filter((s) => s.date < today || s.status === "done" || (s.date === today && s.status !== "planned"));
+  const keep = week.sessions.filter((s) => s.date < today || s.status === "done" || (s.date === today && s.status !== "planned") || (keepSkipped && s.status === "skipped"));
   const taken = new Set(keep.map((s) => s.date));
   week.sessions = [...keep, ...built.filter((s) => s.date >= today && s.date >= plan.start && !taken.has(s.date))].sort((a, b) => a.date.localeCompare(b.date));
   delete week.ai;

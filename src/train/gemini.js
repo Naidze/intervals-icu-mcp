@@ -5,9 +5,9 @@
 
 import { addDays } from "../util.js";
 import { isStrengthDay } from "./adapt.js";
-import { makeStrength, moveSession, setWorkout, skipSession, undoStrength } from "./manage.js";
+import { makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength } from "./manage.js";
 import { customRide } from "./custom.js";
-import { PHASES, allSessions, weekOf } from "./plan.js";
+import { PHASES, allSessions, weekLoad, weekOf } from "./plan.js";
 import { CATEGORIES, WORKOUTS, workoutById } from "./workouts.js";
 import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls, toolTurn } from "./workersai.js";
 import { AI_CONFIG } from "./ai-config.js";
@@ -267,6 +267,10 @@ export function planContext(plan, today, athlete) {
     `Today is ${today}. Rider FTP ${athlete?.ftp || "unknown"} W.`,
     `Goal: ${plan.goal.type === "event" ? `${plan.goal.name} on ${plan.goal.date} (${plan.goal.focus})` : plan.goal.type}. Plan ${plan.start} to ${plan.goal.date}, level ${plan.level}.`,
     wk ? `This is week ${wk.n} of ${plan.weeks.length}, ${PHASES[wk.phase].name} phase${wk.recovery ? " (recovery week)" : ""}.` : "",
+    // Week numbers with their dates, so "make week 5 the recovery week" means the right days.
+    "Weeks (number: Monday to Sunday, phase, load): " +
+      plan.weeks.filter((w) => addDays(w.start, 6) >= addDays(today, -7)).slice(0, 8)
+        .map((w) => `week ${w.n}: ${w.start} to ${addDays(w.start, 6)}, ${PHASES[w.phase].name}${w.recovery ? ", RECOVERY WEEK" : ""}, ${weekLoad(w)} TSS`).join("; "),
     `Strength training days (set by the rider's own coach; never plan hard rides on them or the day after): ${(plan.strength || []).map((d) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d - 1]).join(", ") || "none"}.${Object.keys(plan.strengthDates || {}).length ? ` One-off strength days: ${Object.keys(plan.strengthDates).sort().join(", ")}.` : ""}`,
     `Riding time per weekday (min): ${JSON.stringify(plan.days)}.`,
     wk?.days ? `This week only (changed by the rider; days not listed have no ride): ${JSON.stringify(wk.days)}.` : "",
@@ -327,7 +331,8 @@ You can change the plan with the tools, but only when the rider asks for a chang
 - Only change days from today on. Keep about 80% of riding easy, never put two hard days in a row, and never put a hard ride on a strength day or the day after one.
 - To find workouts, call find_workouts; only use workout ids it returns or that appear in the plan.
 - When the rider asks for a specific session the library doesn't have (say "2x8 threshold"), build it with custom_ride instead of picking something else: a warm-up, the main set exactly as asked, recoveries between efforts and a cool-down, in % of FTP (Z1 50, Z2 65, tempo 82, sweet spot 90, threshold 97-100, VO2max 110-120). Keep it within the rider's time for that day.
-- After changing things, say in one or two sentences what you changed.
+- Which weeks are recovery weeks is set with recovery_week (the Plan chart shows it); adding or easing rides doesn't make a week a recovery week. When the rider asks to make a different week the recovery week, call recovery_week. If the rider has already changed the rides themselves or wants them kept, use replan: false.
+- After changing things, say in one or two sentences what you changed, only what the tools reported.
 Plain text, no markdown tables.`;
 
 const TOOLS = [
@@ -393,6 +398,11 @@ const TOOLS = [
         },
       },
       {
+        name: "recovery_week",
+        description: "Make a plan week (by its number) the recovery week. instead_of: the recovery week it replaces, which becomes a normal training week (left out: the nearest recovery week). replan (default true): re-plan both weeks by the rules so the lighter rides move with it; false only moves the recovery marking and keeps the rides.",
+        parameters: { type: "OBJECT", properties: { week: { type: "INTEGER" }, instead_of: { type: "INTEGER" }, replan: { type: "BOOLEAN" } }, required: ["week"] },
+      },
+      {
         name: "skip_ride",
         description: "Skip the planned ride on a date (removes it from the calendar).",
         parameters: { type: "OBJECT", properties: { date: { type: "STRING" } }, required: ["date"] },
@@ -416,6 +426,7 @@ function runTool(plan, call, today) {
   else if (call.name === "set_ride") res = setWorkout(plan, String(a.date), String(a.workout_id), today);
   else if (call.name === "skip_ride") res = skipSession(plan, String(a.date), today);
   else if (call.name === "custom_ride") res = customRide(plan, a, today);
+  else if (call.name === "recovery_week") res = setRecoveryWeek(plan, a.week, today, a.instead_of ?? null, { replan: a.replan !== false && a.replan !== "false" });
   else if (call.name === "strength_day") {
     res = a.undo ? undoStrength(plan, String(a.date), today) : makeStrength(plan, String(a.date), today);
     if (!res.error && res.changes?.length) res = { text: [res.text, ...res.changes.map((c) => c.text)].join(" ") };
