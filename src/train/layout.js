@@ -84,6 +84,8 @@ nav .ico{display:none}@media (max-width:620px){nav .lbl{display:none}nav .ico{di
 .phases{position:relative;display:flex;gap:3px;height:28px;margin:0 0 8px}
 .ph{background:color-mix(in srgb,var(--ph) 22%,var(--card));border-radius:6px;display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden}
 .ph span{font-size:12px;font-weight:650;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.phases:has(.on) .ph:not(.on){background:color-mix(in srgb,var(--ph) 12%,var(--card))}.phases:has(.on) .ph:not(.on) span{color:var(--muted);font-weight:600}
+.ph.on{background:color-mix(in srgb,var(--ph) 55%,var(--card));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ph) 80%,transparent)}.ph.on span{font-weight:750}
 .phases .now{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:var(--ink);border-radius:2px}
 .tag{display:inline-block;font-size:12px;font-weight:650;color:var(--muted);background:var(--soft);padding:2px 10px;border-radius:999px;margin-bottom:6px}
 .ghead h2 a{text-decoration:none}
@@ -98,7 +100,7 @@ h2 .muted{color:var(--muted);font-weight:500;font-size:14px}
 .syncrow{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:24px;padding-top:14px;border-top:1px solid var(--line)}
 i.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ph);flex:none}
 ul.phlegend{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:4px;font-size:13px;color:var(--muted)}ul.phlegend li{display:flex;gap:8px;align-items:baseline}ul.phlegend b{color:var(--ink)}
-svg .lb{fill:var(--ph)}svg .lb.rec{opacity:.45}svg .lb.cur{stroke:var(--ink);stroke-width:2}
+svg .lb{fill:var(--ph)}svg .lb.cur{stroke:var(--ink);stroke-width:2}svg .lb-rec{fill:url(#lb-rec);pointer-events:none}svg .lb-hatch{fill:var(--card);opacity:.45}svg g.past{opacity:.35}
 .weeks{padding:4px 18px}
 details.wkrow{border-top:1px solid var(--line)}details.wkrow:first-child{border-top:0}
 details.wkrow summary{display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer;list-style:none}details.wkrow summary::-webkit-details-marker{display:none}

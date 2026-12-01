@@ -30,10 +30,11 @@ function phaseBar(plan, today) {
     const last = groups[groups.length - 1];
     if (last && last.phase === w.phase) last.n++;
     else groups.push({ phase: w.phase, n: 1 });
+    if (cur && w === cur) groups[groups.length - 1].on = true;
   }
   const done = cur ? (cur.n - 1 + (daysBetween(cur.start, today) + 1) / 7) / n : today > plan.goal.date ? 1 : 0;
   return `<div class="phases">${groups
-    .map((g) => `<div class="ph ph-${g.phase}" style="flex:${g.n}"><span>${PHASES[g.phase].name}</span></div>`)
+    .map((g) => `<div class="ph ph-${g.phase}${g.on ? " on" : ""}" style="flex:${g.n}"><span>${PHASES[g.phase].name}</span></div>`)
     .join("")}<i class="now" style="left:${(done * 100).toFixed(1)}%"></i></div>`;
 }
 
@@ -220,11 +221,13 @@ function loadChart(plan, today) {
     .map((w, i) => {
       const h = ((H - B - T) * loads[i]) / max;
       const x = i * bw + bw * 0.15, y = H - B - h;
-      return `<rect class="lb ph-${w.phase}${w.recovery ? " rec" : ""}${cur === w ? " cur" : ""}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" height="${h.toFixed(1)}" rx="3"><title>Week ${w.n}: ${loads[i]} TSS</title></rect>` +
+      const past = cur ? w.n < cur.n : today > plan.goal.date;
+      const at = `x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" height="${h.toFixed(1)}" rx="3"`;
+      return `<g class="${past ? "past" : ""}"><rect class="lb ph-${w.phase}${cur === w ? " cur" : ""}" ${at}><title>Week ${w.n}${w.recovery ? " (recovery)" : ""}: ${loads[i]} TSS</title></rect>${w.recovery ? `<rect class="lb-rec" ${at}/>` : ""}</g>` +
         (plan.weeks.length <= 16 || i % 2 === 0 ? `<text class="gx" x="${(i * bw + bw / 2).toFixed(1)}" y="${H - 6}">${w.n}</text>` : "");
     })
     .join("");
-  return `<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Planned weekly load">${bars}</svg>`;
+  return `<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Planned weekly load"><defs><pattern id="lb-rec" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="6" class="lb-hatch"/></pattern></defs>${bars}</svg>`;
 }
 
 export function planPage({ base, ftp, url, env }, plan, today) {
@@ -265,7 +268,7 @@ ${url?.searchParams.get("week") ? `<div class="flash ok">Plan updated for your n
 ${plan.builder === "ai" ? `<div class="card aiplan"><b>Built by the AI coach</b>${plan.aiSummary ? `<p class="note" style="margin:6px 0 0">${esc(plan.aiSummary)}</p>` : ""}${aiMissed(plan)}<p class="note" style="margin:6px 0 0">${plan.aiDaily ? "The AI coach also makes the daily adjustments." : "Daily adjustments follow the training rules."}</p></div>` : ""}
 ${phaseBar(plan, today)}
 <ul class="phlegend">${used.map((p) => `<li><i class="dot ph-${p}"></i><b>${PHASES[p].name}</b> ${PHASES[p].about}</li>`).join("")}</ul>
-<h2>Weekly load (TSS)</h2><div class="card">${loadChart(plan, today)}<p class="note">Every 4th week is lighter so your body can absorb the work.</p></div>
+<h2>Weekly load (TSS)</h2><div class="card">${loadChart(plan, today)}<p class="note">Striped weeks are lighter recovery weeks (every 4th week), so your body can absorb the work. Past weeks are faded.</p></div>
 <h2>Weeks</h2><div class="card weeks">${weeks}</div>
 ${syncNote(plan, base)}
 ${ai ? `<h2>Daily adjustments</h2><div class="card"><p class="note" style="margin-top:0">Each morning (and after a check-in or a new ride) the plan adapts to how you are. ${plan.aiDaily ? "Now: the AI coach decides, from your readiness, check-in, recent rides and the coming week. Every change is checked against the training rules, and when the AI can't answer, the rules adapt instead." : "Now: the training rules decide, from your readiness score."}</p><form method="post" action="${base}/plan/daily"${plan.aiDaily ? "" : ` data-busy="${busyAttr(BUSY_DAILY)}"`}><input type="hidden" name="ai" value="${plan.aiDaily ? "0" : "1"}"><button class="ghost small" type="submit">${plan.aiDaily ? "Use the training rules" : "Let the AI coach decide"}</button></form></div>` : ""}
