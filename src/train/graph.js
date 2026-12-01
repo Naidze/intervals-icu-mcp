@@ -157,7 +157,9 @@ export function zoneLegend(steps) {
 }
 
 // One row per step, repeats grouped: "3 × Sweet spot · 9 min each · 90%".
-export function stepRows(steps, ftp) {
+// opts.grouped: a repeat of plain steps is one row, e.g. "13 × Z4 · 30 s at 97% / 15 s at 50%" (the workout photo
+// preview, like the MCP's graph); otherwise its first step is the row and the others follow (library pages).
+export function stepRows(steps, ftp, { grouped = false } = {}) {
   const rows = [];
   const pw = (s) =>
     s.p != null
@@ -178,6 +180,11 @@ export function stepRows(steps, ftp) {
       continue;
     }
     const nested = s.steps.some((x) => x.reps);
+    if (grouped && !nested && s.steps.length > 1) {
+      const hard = s.steps.reduce((a, y) => ((y.p ?? Math.max(y.from, y.to)) > (a.p ?? Math.max(a.from, a.to)) ? y : a));
+      row(`${s.reps} × ${nameOf(hard)}`, s.steps.map((y) => `${stepDur(y.d)} at ${pw(y).pct}`).join(" / "), ftp ? s.steps.map((y) => pw(y).w).join(" / ") : "", bar(hard));
+      continue;
+    }
     s.steps.forEach((x, i) => {
       if (x.reps) {
         const parts = x.steps.map((y) => `${stepDur(y.d)} at ${pw(y).pct}`).join(" / ");

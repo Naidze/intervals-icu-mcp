@@ -14,7 +14,7 @@ import { replyText } from "./src/train/workersai.js";
 import { alternatives, makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
 import { perSecond, scoreRide } from "./src/train/score.js";
-import { isNo, isYes, toDraft } from "./src/train/photo.js";
+import { draftCard, isNo, isYes, restInside, toDraft } from "./src/train/photo.js";
 
 const store = new Map();
 const USERS = {
@@ -763,6 +763,16 @@ assert(W.calls[0].input.tools.find((t) => t.name === "move_ride").parameters.typ
   assert(isYes("yes") && isYes("Taip!") && isYes("ok 👍") && !isYes("yes but make it Friday") && isNo("no") && isNo("cancel") && !isNo("not 4, 5 reps"), "yes and no are told apart from changes");
   assert(toDraft({ kind: "ride", steps: [{ minutes: 1, percent: 300 }] }, "2026-12-01").error && toDraft({ kind: "ride", date: "2020-01-01", steps: [{ minutes: 30, percent: 65 }] }, "2026-12-01").date === "2026-12-01", "unreadable steps are refused, a past date becomes today");
   await post("/watts-next/coach", { q: "no", cid: "photow2" });
+}
+{
+  // the rest between reps belongs inside the repeat, and the preview shows the repeat as one row
+  const d = toDraft({ kind: "ride", name: "Z4 30/15", steps: [{ minutes: 10, from_percent: 45, to_percent: 70 }, { repeat: 13, steps: [{ minutes: 0.5, percent: 97, label: "Z4" }] }, { minutes: 0.25, percent: 50, label: "Easy" }, { minutes: 5, percent: 50 }] }, "2026-12-01", 230);
+  assert(d.steps.length === 3 && d.steps[1].reps === 13 && d.steps[1].steps.length === 2 && d.steps[1].steps[1].d === 15 && d.steps[2].d === 300, "rest written after a repeat goes inside it; a long easy block stays on its own");
+  assert(restInside([{ reps: 4, steps: [{ d: 180, p: 110 }] }, { d: 600, p: 50 }])[1]?.d === 600, "a long easy block after a repeat isn't taken for the rest");
+  const card = draftCard("/watts-next", { ...d, status: "pending" }, "c1", "2026-12-01");
+  assert(card.includes("<b>13 × Z4</b><span>30 s at 97% / 15 s at 50%</span></div><em>223 W / 115 W</em>"), "the preview shows a repeat as one row: work and rest together");
+  const q = draftCard("/watts-next", { ...d, status: "pending", question: "Is the last line 5 or 15 min?" }, "c1", "2026-12-01");
+  assert(!q.includes('value="save"') && q.includes('value="cancel"') && q.includes("Answer the question above"), "while the coach asks about a line, there's no Save");
 }
 html = await (await req("/watts-next/coach")).text();
 assert(html.includes("Answered by Workers AI (Gemini was unavailable)"), "the chat says which AI answered");
