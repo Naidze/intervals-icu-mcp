@@ -1,15 +1,19 @@
-// The Coach page: chat with Gemini about your training; it can move, swap and skip rides for you.
+// The Coach page: chat with the AI coach (ai-config.js) about your training; it can move, swap and skip rides for you.
 
 import { escapeHtml as esc } from "../util.js";
 import { logChanges } from "./adapt.js";
-import { chat, geminiTrouble, hasCoachAI } from "./gemini.js";
+import { aiFirst, chat, geminiTrouble, hasCoachAI } from "./gemini.js";
+import { AI_NAMES } from "./ai-config.js";
 import { trainPage } from "./layout.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 
 const CHAT_KEY = "train:chat";
 // The server answers within about 40 s (see chat in gemini.js); the page waits a bit longer, then checks back.
 const CLIENT_WAIT_MS = 55000, POLL_MS = 4000, POLL_TRIES = 8;
-const VIA = "Answered by Workers AI (Gemini was unavailable)";
+// Shown under an answer from the second AI.
+// Older messages kept only via "workers-ai" (Gemini was first then).
+const noteOf = (m) => m.viaNote || (m.via === "workers-ai" ? viaNote("gemini") : "");
+const viaNote = (first) => `Answered by ${AI_NAMES[first === "gemini" ? "workers-ai" : "gemini"]} (${AI_NAMES[first]} was unavailable)`;
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
 const SUGGESTIONS = [
   "Why is today's workout what it is?",
@@ -18,7 +22,7 @@ const SUGGESTIONS = [
   "How is my training going?",
 ];
 
-// In the browser: show your message straight away, a typing indicator while Gemini answers, then the
+// In the browser: show your message straight away, a typing indicator while the coach answers, then the
 // reply, without reloading. Without JavaScript the forms still post and the page reloads as before.
 // If the answer doesn't come back (a phone drops a long request, or the network blips), the page asks the
 // server whether the reply to this message (its id `cid`) has landed, for a little while, before giving up.
@@ -26,7 +30,7 @@ const CHAT_JS = `(function(){
 var chat=document.getElementById('chat'),ask=document.getElementById('ask'),q=document.getElementById('q'),busy=false;
 function bubble(cls,text,small){var d=document.createElement('div');d.className='msg '+cls;d.textContent=text;if(small){var s=document.createElement('small');s.textContent=small;d.appendChild(s);}var n=chat.querySelector('p.note');if(n)n.remove();chat.appendChild(d);d.scrollIntoView({behavior:'smooth',block:'nearest'});return d;}
 function lock(on){busy=on;document.querySelectorAll('#ask button,.sugg button,#q').forEach(function(b){b.disabled=on;});}
-function show(t,o){t.remove();var n=[];if(o.changes&&o.changes.length)n.push('Changed: '+o.changes.join(' '));if(o.via==='workers-ai')n.push('${VIA}');bubble(o.error?'model err':'model',o.reply,n.join(' · '));if(!o.error)q.value='';}
+function show(t,o){t.remove();var n=[];if(o.changes&&o.changes.length)n.push('Changed: '+o.changes.join(' '));if(o.viaNote)n.push(o.viaNote);bubble(o.error?'model err':'model',o.reply,n.join(' · '));if(!o.error)q.value='';}
 function send(text,form){
  if(busy||!text.trim())return;lock(true);bubble('user',text);
  var t=bubble('model typing','');t.innerHTML='<i></i><i></i><i></i><span class="sr">Coach is typing</span>';
@@ -51,19 +55,19 @@ export async function coachPage({ env, base }, plan, today) {
     return trainPage(
       base,
       "Coach",
-      `<h1>Coach</h1><p class="sub">Chat with an AI coach about your plan. It needs a Gemini API key: add a secret called <code>GEMINI_API_KEY</code> to the Worker in Cloudflare (create the key at aistudio.google.com/apikey).</p>`,
+      `<h1>Coach</h1><p class="sub">Chat with an AI coach about your plan. It needs Cloudflare Workers AI (the <code>AI</code> binding in wrangler.toml) or a Gemini API key (a secret called <code>GEMINI_API_KEY</code> on the Worker in Cloudflare, created at aistudio.google.com/apikey).</p>`,
       { active: "/coach" }
     );
   }
   if (!plan) return redirect(base + "/plan/new");
   const msgs = (await env.USERS.get(CHAT_KEY, "json")) || [];
   const list = msgs.length
-    ? msgs.map((m) => `<div class="msg ${m.role}${m.error ? " err" : ""}">${esc(m.text)}${m.changes?.length ? `<small>Changed: ${esc(m.changes.join(" "))}</small>` : ""}${m.via === "workers-ai" ? `<small>${VIA}</small>` : ""}</div>`).join("")
+    ? msgs.map((m) => `<div class="msg ${m.role}${m.error ? " err" : ""}">${esc(m.text)}${m.changes?.length ? `<small>Changed: ${esc(m.changes.join(" "))}</small>` : ""}${noteOf(m) ? `<small>${esc(noteOf(m))}</small>` : ""}</div>`).join("")
     : `<p class="note">Ask about today's workout, your week, how training is going, or ask for changes, like moving rides around a trip.</p>`;
   return trainPage(
     base,
     "Coach",
-    `<h1>Coach</h1><p class="sub">Answers come from Gemini (or Cloudflare Workers AI when Gemini is busy) using your plan and recovery data. It only changes your plan when you ask.</p>
+    `<h1>Coach</h1><p class="sub">Answers come from ${AI_NAMES[aiFirst(env)]} (or ${AI_NAMES[aiFirst(env) === "gemini" ? "workers-ai" : "gemini"]} when it's unavailable) using your plan and recovery data. It only changes your plan when you ask.</p>
 <div class="chat" id="chat" aria-live="polite">${list}</div>
 <form class="card" id="ask" method="post" action="${base}/coach"><label for="q">Message</label><textarea id="q" class="ask" name="q" rows="3" maxlength="1000" required></textarea>
 <div class="row" style="margin-top:10px"><button type="submit">Send</button>${msgs.length ? `<button class="ghost" type="submit" name="clear" value="1" formnovalidate>Clear chat</button>` : ""}</div></form>
@@ -95,7 +99,7 @@ export async function coachPost({ env, base, owner, athlete }, form, today, json
     out = { reply: `${geminiTrouble(e)}. Your plan is unchanged.`, changes: [] };
     failed = true;
   }
-  msgs.push({ role: "model", text: out.reply, changes: out.changes, ...(out.via === "workers-ai" ? { via: out.via } : {}), ...(failed ? { error: true } : {}), ...(cid ? { cid } : {}), at: new Date().toISOString() });
+  msgs.push({ role: "model", text: out.reply, changes: out.changes, ...(out.via && out.via !== aiFirst(env) ? { via: out.via, viaNote: viaNote(aiFirst(env)) } : {}), ...(failed ? { error: true } : {}), ...(cid ? { cid } : {}), at: new Date().toISOString() });
   if (out.changes.length) {
     logChanges(plan, out.changes.map((text) => ({ date: today, kind: "coach", text: "Coach: " + text })), today);
     if (owner) await syncPlan(owner.apiKey, plan, today).catch(() => null);
@@ -105,7 +109,7 @@ export async function coachPost({ env, base, owner, athlete }, form, today, json
   return json ? Response.json(replyJson(msgs[msgs.length - 1]), { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
 }
 
-const replyJson = (m) => ({ reply: m.text, changes: m.changes || [], via: m.via || null, ...(m.error ? { error: true } : {}) });
+const replyJson = (m) => ({ reply: m.text, changes: m.changes || [], via: m.via || null, viaNote: noteOf(m) || null, ...(m.error ? { error: true } : {}) });
 
 // GET /coach/reply?cid=…: the answer to that message once it's saved, else { pending: true }.
 export async function coachReply(env, cid) {
