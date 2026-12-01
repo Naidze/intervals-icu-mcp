@@ -11,7 +11,7 @@ import { workoutById } from "./workouts.js";
 import { liftCard, rideLegend, rideSummary, scoreBadge, scoreLine, TSS_INFO } from "./score.js";
 import { FEELINGS, isStrengthDay, logChanges } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
-import { AI_TRIES, runDaily } from "./daily.js";
+import { AI_TRIES, noteStale, runDaily } from "./daily.js";
 import { hasCoachAI } from "./gemini.js";
 
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
@@ -199,7 +199,7 @@ export function homeWithPlan({ base, ftp, athlete, url, trace = null, liftTrace 
     } · ${toGo > 0 ? `${toGo} days to go` : toGo === 0 ? "Today's the day" : "Done"}${athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}</p></div><a class="btn ghost small" href="${base}/plan">Full plan</a></div>
 ${phaseBar(plan, today)}
 ${readinessCard(plan, today, base, athlete?.timezone)}
-${plan.note && plan.note.date === today ? `<div class="card coachnote"><b>Coach</b><p>${esc(plan.note.text)}</p><a href="${base}/coach">Ask your coach →</a></div>` : ""}
+${plan.note && plan.note.date === today ? `<div class="card coachnote"><b>Coach</b><p>${esc(plan.note.text)}</p>${noteStale(plan, today) ? `<p class="note" id="note-stale" style="margin:6px 0 0">Your plan changed since this note. The coach is updating it…</p><script>setTimeout(function(){if(!/[?&]renewed=1/.test(location.search))location.replace(location.pathname+"?renewed=1")},8000)</script>` : ""}<a href="${base}/coach">Ask your coach →</a></div>` : ""}
 <h2>Today, ${dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>${adaptedNote(plan, todays)}${todayCard}
 ${liftCard(plan, today, liftTrace, esc)}
 ${rpePrompts(plan, today, base)}

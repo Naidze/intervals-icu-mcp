@@ -184,6 +184,35 @@ export function aiRetryDue(plan, today, now = Date.now()) {
   return !!(plan?.aiDaily && r && r.date === today && r.by === "rules-fallback" && !r.pending && (r.aiTries || 0) < AI_TRIES && now - (Date.parse(r.at) || 0) >= AI_RETRY_MS);
 }
 
+// The plan the coach's note was written for: today and the next 6 days (rides, status, strength days). When it
+// changes later (a ride moved in the coach chat or on a day page, a new week), the note is out of date.
+export function noteSig(plan, today) {
+  const end = addDays(today, 7);
+  const rides = allSessions(plan).filter((s) => s.date >= today && s.date < end).map((s) => `${s.date}:${s.workoutId}:${s.status}`);
+  const lifts = Object.keys(plan.strengthDates || {}).filter((d) => d >= today && d < end);
+  return [...rides, ...lifts.map((d) => "S" + d)].join("|");
+}
+export const noteStale = (plan, today) => !!(plan?.note && plan.note.date === today && plan.note.sig != null && plan.note.sig !== noteSig(plan, today));
+const noteFor = (plan, today, text) => ({ date: today, text, v: NOTE_V, sig: noteSig(plan, today) });
+
+// The plan changed after today's note was written: write it again from the plan as it is now (in the
+// background, after a change in the coach chat, on a day page, or on a Today visit that finds it out of date).
+const RENEW_MS = 2 * 60 * 1000;
+export async function renewNote(env, today, athlete) {
+  const plan = await loadPlan(env);
+  if (!plan || !hasCoachAI(env) || !noteStale(plan, today)) return;
+  if (plan.note.renewAt && Date.now() - Date.parse(plan.note.renewAt) < RENEW_MS) return;
+  plan.note.renewAt = new Date().toISOString();
+  await savePlan(env, plan);
+  const sig = noteSig(plan, today);
+  const text = await dailyNote(env, plan, today, athlete, { timeoutMs: 20000 }).catch((e) => (console.log("note renew failed:", String(e?.message || e)), null));
+  const now = await loadPlan(env);
+  if (!now) return;
+  if (text && noteSig(now, today) === sig) now.note = noteFor(now, today, text);
+  else if (now.note) delete now.note.renewAt;
+  await savePlan(env, now);
+}
+
 export async function runDaily(env, owner, today, { force = false, fresh = false, athlete = null, budgetMs = 0 } = {}) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return plan;
@@ -216,12 +245,12 @@ export async function runDaily(env, owner, today, { force = false, fresh = false
   const changes = [...facts, ...(ai ? ai.changes : adaptToday(plan, today, ready))];
   logChanges(plan, changes, today);
   plan.adaptedOn = today;
-  if (ai?.note) plan.note = { date: today, text: ai.note, v: NOTE_V };
+  if (ai?.note) plan.note = noteFor(plan, today, ai.note);
   // Gemini's note for the day: once a day, and again when the plan changed (or the note predates NOTE_V).
   else if (hasCoachAI(env) && (fresh || plan.note?.date !== today || plan.note?.v !== NOTE_V || changes.length)) {
     const noteTime = end ? Math.min(10000, left() - 3000) : 0;
     const text = !end || noteTime >= 2000 ? await dailyNote(env, plan, today, athlete, { timeoutMs: noteTime }).catch(() => null) : null;
-    if (text) plan.note = { date: today, text, v: NOTE_V };
+    if (text) plan.note = noteFor(plan, today, text);
   }
   try {
     await (end ? withTimeout(syncPlan(owner.apiKey, plan, today), Math.max(3000, left()), "sync") : syncPlan(owner.apiKey, plan, today));

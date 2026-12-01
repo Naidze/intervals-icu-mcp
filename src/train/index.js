@@ -13,7 +13,7 @@ import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPag
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI } from "./gemini.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
-import { RUN_BUDGET_MS, aiRetryDue, checkRides, getCheckin, getLiftTrace, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
+import { RUN_BUDGET_MS, aiRetryDue, checkRides, noteStale, renewNote, getCheckin, getLiftTrace, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { loadPlan } from "./sync.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookLink, webhookReady } from "./webhook.js";
@@ -63,11 +63,24 @@ export async function handleTrain(request, env, base, path, exec = null) {
   const ctx = { env, base, url, owner, athlete, ftp: athlete?.ftp || null };
 
   const today = localDay(athlete?.timezone);
+  const res = await signedIn(request, env, base, path, exec, { url, method, owner, athlete, ctx, today });
+  // A change from the coach chat, a day page or the week pages leaves today's coach note out of date: it's
+  // written again in the background (renewNote does nothing when the note still fits the plan).
+  if (method === "POST" && owner && exec?.waitUntil && !NO_RENEW.has(path)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
+  return res;
+}
+
+// These run the daily update themselves (which writes the note), or don't touch the plan.
+const NO_RENEW = new Set(["/refresh", "/checkin", "/plan", "/logout"]);
+
+async function signedIn(request, env, base, path, exec, { url, method, owner, athlete, ctx, today }) {
   if (path === "/" && method === "GET") {
     // First visit of the day adapts the plan (the cron job usually got there first).
     const plan = owner ? await runDaily(env, owner, today, { athlete, budgetMs: RUN_BUDGET_MS }).catch(() => loadPlan(env)) : await loadPlan(env);
     // The AI coach couldn't answer earlier today: ask again in the background (the page doesn't wait).
     if (owner && exec?.waitUntil && aiRetryDue(plan, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
+    // The note no longer fits the plan (changed since it was written): write it again in the background.
+    else if (owner && exec?.waitUntil && noteStale(plan, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
     const trace = plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? await getRideTrace(env, today) : null;
     const liftTrace = plan?.lifts?.[today] ? await getLiftTrace(env, today) : null;
     return plan ? homeWithPlan({ ...ctx, trace, liftTrace }, plan, today) : noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));
