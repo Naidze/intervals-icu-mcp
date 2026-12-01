@@ -156,54 +156,28 @@ export function zoneLegend(steps) {
     .join("")}</ul>`;
 }
 
-// One row per step, repeats grouped: "3 × Sweet spot · 9 min each · 90%".
-// opts.grouped: a repeat of plain steps is one row, e.g. "13 × Z4 · 30 s at 97% / 15 s at 50%" (the workout photo
-// preview, like the MCP's graph); otherwise its first step is the row and the others follow (library pages).
-export function stepRows(steps, ftp, { grouped = false } = {}) {
-  const rows = [];
+// One row per step. A repeat is a block: its count ("13×") on the left, spanning one row per step inside it (work,
+// then rest), each with its own duration, % FTP and watts, the way Garmin Connect shows repeats. A repeat inside a
+// repeat (sets of reps) is a block inside the block.
+export function stepRows(steps, ftp) {
   const pw = (s) =>
     s.p != null
       ? { pct: `${s.p}%`, w: ftp ? `${watts(s.p, ftp)} W` : "" }
       : { pct: `${s.from} → ${s.to}%`, w: ftp ? `${watts(s.from, ftp)} → ${watts(s.to, ftp)} W` : "" };
   const bar = (s) =>
     s.p != null ? `background:var(--z${segZone(s)})` : `background:linear-gradient(var(--z${zoneOf(Math.max(s.from, s.to))}),var(--z${zoneOf(Math.min(s.from, s.to))}))`;
-  const row = (name, detail, right, cls) => rows.push({ name, detail, right, cls });
-
   const nameOf = (s) => s.label || ZONES[segZone(s) - 1].name;
+  const row = (s) => {
+    const { pct, w } = pw(s);
+    return `<li><i class="bar" style="${bar(s)}"></i><div><b>${escapeHtml(nameOf(s))}</b><span>${escapeHtml(`${stepDur(s.d)} · ${pct}`)}</span></div><em>${escapeHtml(w)}</em></li>`;
+  };
+  const total = (s) => (s.reps ? s.reps * s.steps.reduce((a, x) => a + total(x), 0) : s.d);
+  const block = (s) =>
+    `<li class="rep"><div class="repn"><b>${s.reps}×</b><span>Repeat ${s.reps} times · ${escapeHtml(longDur(total(s)))}</span></div><ul class="steps">${s.steps.map((x) => (x.reps ? block(x) : row(x))).join("")}</ul></li>`;
   steps = steps.map((s, i) =>
     s.label || s.p != null || s.reps ? s : i === 0 && s.to > s.from ? { ...s, label: "Warm-up" } : i === steps.length - 1 && s.to < s.from ? { ...s, label: "Cool-down" } : s
   );
-  for (const s of steps) {
-    if (!s.reps) {
-      const { pct, w } = pw(s);
-      row(nameOf(s), `${stepDur(s.d)} · ${pct}`, w, bar(s));
-      continue;
-    }
-    const nested = s.steps.some((x) => x.reps);
-    if (grouped && !nested && s.steps.length > 1) {
-      const hard = s.steps.reduce((a, y) => ((y.p ?? Math.max(y.from, y.to)) > (a.p ?? Math.max(a.from, a.to)) ? y : a));
-      row(`${s.reps} × ${nameOf(hard)}`, s.steps.map((y) => `${stepDur(y.d)} at ${pw(y).pct}`).join(" / "), ftp ? s.steps.map((y) => pw(y).w).join(" / ") : "", bar(hard));
-      continue;
-    }
-    s.steps.forEach((x, i) => {
-      if (x.reps) {
-        const parts = x.steps.map((y) => `${stepDur(y.d)} at ${pw(y).pct}`).join(" / ");
-        const ws = ftp ? x.steps.map((y) => pw(y).w).join(" / ") : "";
-        const hard = x.steps.reduce((a, y) => (y.p > a.p ? y : a));
-        row(`${s.reps} sets of ${x.reps} × ${nameOf(hard)}`, parts, ws, bar(hard));
-        return;
-      }
-      const { pct, w } = pw(x);
-      const first = i === 0 && !nested;
-      row(first ? `${s.reps} × ${nameOf(x)}` : `${nameOf(x)}${nested ? " between sets" : ""}`, `${stepDur(x.d)}${first ? " each" : ""} · ${pct}`, w, bar(x));
-    });
-  }
-  return `<ul class="steps">${rows
-    .map(
-      (r) =>
-        `<li><i class="bar" style="${r.cls}"></i><div><b>${escapeHtml(r.name)}</b><span>${escapeHtml(r.detail)}</span></div><em>${escapeHtml(r.right)}</em></li>`
-    )
-    .join("")}</ul>`;
+  return `<ul class="steps">${steps.map((s) => (s.reps ? block(s) : row(s))).join("")}</ul>`;
 }
 
 // Heart rate on its own: for a strength session, with no planned workout behind it. trace: { step, h: [bpm] }.
