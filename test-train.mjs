@@ -101,8 +101,9 @@ assert(g.includes('class="z2"') && g.includes("<polygon"), "graph colours by zon
 assert(!powerGraph(ss.steps, 230, { compact: true }).includes("<text"), "compact graph has no labels");
 assert(summaryLine(ss, 230) === "1 h 13 · 40 min at 207 W", "summary line: " + summaryLine(ss, 230));
 const rows = stepRows(ss.steps, 230);
-assert(rows.includes("2 × Sweet spot") && rows.includes("20 min each · 90%") && rows.includes("104 → 173 W"), "step rows group repeats and show ramps in watts");
-assert(stepRows(workoutById("vo2-30-30").steps, 230).includes("3 sets of 8 × On"), "nested repeat row");
+assert(/<li class="rep"><div class="repn"><b>2×<\/b><span>Repeat 2 times · [^<]*<\/span><\/div><ul class="steps"><li>.*?<b>Sweet spot<\/b><span>20 min · 90%<\/span>/.test(rows) && rows.includes("104 → 173 W"), "a repeat is a block: its count beside the steps inside it; ramps in watts");
+const nestedRows = stepRows(workoutById("vo2-30-30").steps, 230);
+assert(/<b>3×<\/b><span>[^<]*<\/span><\/div><ul class="steps">(<li>.*?<\/li>)*<li class="rep"><div class="repn"><b>8×<\/b>/.test(nestedRows), "sets of reps: a block inside the block");
 
 
 // --- plan generator ---
@@ -770,7 +771,7 @@ assert(W.calls[0].input.tools.find((t) => t.name === "move_ride").parameters.typ
   assert(d.steps.length === 3 && d.steps[1].reps === 13 && d.steps[1].steps.length === 2 && d.steps[1].steps[1].d === 15 && d.steps[2].d === 300, "rest written after a repeat goes inside it; a long easy block stays on its own");
   assert(restInside([{ reps: 4, steps: [{ d: 180, p: 110 }] }, { d: 600, p: 50 }])[1]?.d === 600, "a long easy block after a repeat isn't taken for the rest");
   const card = draftCard("/watts-next", { ...d, status: "pending" }, "c1", "2026-12-01");
-  assert(card.includes("<b>13 × Z4</b><span>30 s at 97% / 15 s at 50%</span></div><em>223 W / 115 W</em>"), "the preview shows a repeat as one row: work and rest together");
+  assert(/<b>13×<\/b><span>Repeat 13 times · [^<]*<\/span><\/div><ul class="steps"><li>.*?<b>Z4<\/b><span>30 s · 97%<\/span><\/div><em>223 W<\/em><\/li><li>.*?<b>Easy<\/b><span>15 s · 50%<\/span><\/div><em>115 W<\/em>/.test(card), "the preview shows a repeat as a 13× block over its work and rest rows");
   const q = draftCard("/watts-next", { ...d, status: "pending", question: "Is the last line 5 or 15 min?" }, "c1", "2026-12-01");
   assert(!q.includes('value="save"') && q.includes('value="cancel"') && q.includes("Answer the question above"), "while the coach asks about a line, there's no Save");
 }

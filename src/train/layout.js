@@ -62,6 +62,10 @@ ul.steps li:first-child{border-top:0}
 ul.steps i.bar{flex:none;width:4px;align-self:stretch;border-radius:4px}
 ul.steps div{flex:1;min-width:0}ul.steps b{display:block;font-weight:600}ul.steps span{font-size:13px;color:var(--muted)}
 ul.steps em{font-style:normal;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+ul.steps li.rep{display:block;background:var(--soft);border-radius:12px;padding:10px 12px 4px;margin:8px 0;border-top:0}ul.steps li.rep+li{border-top:0}
+ul.steps li.rep>.repn{display:flex;align-items:center;gap:8px;margin:0 0 2px}ul.steps li.rep>.repn b{display:inline-block;background:var(--ink);color:var(--bg);border-radius:999px;padding:2px 9px;font-size:13px;font-variant-numeric:tabular-nums}
+ul.steps li.rep>.repn span{font-size:13px;color:var(--muted)}ul.steps li.rep>ul.steps{margin:0}ul.steps li.rep>ul.steps>li{padding:8px 0;border-top-color:color-mix(in srgb,var(--line) 70%,transparent)}ul.steps li.rep>ul.steps>li:first-child{border-top:0}
+ul.steps li.rep li.rep{background:var(--card)}
 label{display:block;font-weight:600;margin:0 0 6px}
 input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
 button,.btn{display:inline-block;padding:10px 16px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:650;cursor:pointer;text-decoration:none}

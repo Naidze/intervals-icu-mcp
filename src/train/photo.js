@@ -267,7 +267,7 @@ export function draftCard(base, d, cid, today, error = "") {
   const ride = d.kind === "ride";
   const w = ride ? { steps: d.steps, duration: flatten(d.steps).reduce((a, s) => a + s.d, 0) } : null;
   const body = ride
-    ? `${powerGraph(d.steps, d.ftp)}${zoneLegend(d.steps)}${stepRows(d.steps, d.ftp, { grouped: true })}`
+    ? `${powerGraph(d.steps, d.ftp)}${zoneLegend(d.steps)}${stepRows(d.steps, d.ftp)}`
     : `<ul class="lifts">${d.exercises.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>`;
   // While the coach asks about a line it couldn't read, there's no Save: the answer comes first.
   const foot =
