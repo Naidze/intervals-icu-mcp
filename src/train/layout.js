@@ -176,9 +176,9 @@ button.send{flex:none;width:38px;height:38px;margin-bottom:1px;padding:0;border-
 .msg .tlabel{margin-left:6px;font-size:13px;color:var(--muted)}
 .msg.pmsg{width:100%;max-width:640px}.pcard{white-space:normal;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.pcard .ghead h2{font-size:16px}
 ul.lifts{margin:8px 0 0;padding-left:20px}ul.lifts li{padding:3px 0}
-form.psave{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:14px}
-label.pdate{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}label.pdate input{font:inherit;font-size:16px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);color-scheme:light dark}
-.pbtns{display:flex;gap:8px}p.phint{font-size:12px;color:var(--muted);margin:8px 0 0}
+form.psave{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:14px}form.psave button{height:44px;padding:0 18px}
+label.pdate{display:flex;flex-direction:column;gap:4px;flex:1 1 130px;min-width:0;max-width:220px;margin:0;font-size:13px;font-weight:400;color:var(--muted)}label.pdate input{box-sizing:border-box;width:100%;min-width:0;height:44px;margin:0;font:inherit;font-size:16px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);color-scheme:light dark}
+.pbtns{display:flex;gap:8px}p.pq{margin:12px 0 0;font-size:14px;color:var(--muted)}p.pq+form.psave{margin-top:8px}p.phint{font-size:12px;color:var(--muted);margin:8px 0 0}
 p.pstate{margin:12px 0 0;font-weight:600;color:var(--muted)}p.pstate.ok{color:var(--accent)}p.perr{color:var(--err);margin:10px 0 0;font-size:14px}
 .msg{animation:msgin .18s ease-out}@keyframes msgin{from{opacity:0;transform:translateY(6px)}}@media (prefers-reduced-motion:reduce){.msg{animation:none}}
 @media (max-width:620px){nav a{padding:6px 7px;font-size:13px}}

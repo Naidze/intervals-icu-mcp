@@ -65,6 +65,7 @@ const FORMAT = `Answer with one JSON object only:
 Ride steps, in % of FTP: {"minutes": 10, "from_percent": 45, "to_percent": 70, "label": "Warm-up"} (ramp), {"minutes": 20, "percent": 65, "label": "Z2"} (steady),
 {"repeat": 4, "steps": [{"minutes": 3, "percent": 110, "label": "Z5"}, {"minutes": 3, "percent": 50, "label": "Easy"}]} (repeats, one level only).
 Seconds are fractions of a minute (30 s = 0.5). Labels are short (a zone or "Warm-up", "Easy", "Cool-down").
+The rest between reps ("T 15 s", or an easy bit after each rep) goes inside the repeat, after the work step, never as a separate step after it.
 kind "none" when the photo isn't a workout. "question": only when a line is unreadable or ambiguous, ask about that line only; else "".
 "note": one short sentence on anything you assumed, else "".`;
 
@@ -91,7 +92,7 @@ export function toDraft(o, today, ftp) {
   if (q) d.question = q;
   if (note) d.note = note;
   if (kind === "ride") {
-    const steps = parseSteps(o.steps);
+    const steps = restInside(parseSteps(o.steps));
     if (!steps) return { error: q || "I could read the photo but couldn't make the steps out. Try a sharper photo, or type the workout." };
     const total = flatten(steps).reduce((a, s) => a + s.d, 0);
     if (total < 5 * 60 || total > 6 * 3600) return { error: "The workout I read doesn't add up to a sensible length (5 minutes to 6 hours). Try a sharper photo, or type it." };
@@ -101,6 +102,21 @@ export function toDraft(o, today, ftp) {
     if (!d.exercises.length) d.exercises = lines.length ? lines : ["Strength session"];
   }
   return d;
+}
+
+// A repeat of one work step followed by a short easy step: that's the rest between reps, written outside the repeat
+// by mistake ("13 x 30 s Z4, T 15 s" read as 13 × 30 s, then 15 s easy once). It goes inside.
+export function restInside(steps) {
+  if (!steps) return steps;
+  const out = [];
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i], n = steps[i + 1];
+    if (s.reps > 1 && s.steps.length === 1 && !s.steps[0].reps && n && !n.reps && n.p != null && n.p <= 60 && n.d <= Math.max(120, s.steps[0].d * 2)) {
+      out.push({ ...s, steps: [...s.steps, n] });
+      i++;
+    } else out.push(s);
+  }
+  return out;
 }
 
 // Reads the photo: Gemini first, the Workers AI vision model when Gemini fails, is too slow or answers with
@@ -251,10 +267,13 @@ export function draftCard(base, d, cid, today, error = "") {
   const ride = d.kind === "ride";
   const w = ride ? { steps: d.steps, duration: flatten(d.steps).reduce((a, s) => a + s.d, 0) } : null;
   const body = ride
-    ? `${powerGraph(d.steps, d.ftp)}${zoneLegend(d.steps)}${stepRows(d.steps, d.ftp)}`
+    ? `${powerGraph(d.steps, d.ftp)}${zoneLegend(d.steps)}${stepRows(d.steps, d.ftp, { grouped: true })}`
     : `<ul class="lifts">${d.exercises.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>`;
+  // While the coach asks about a line it couldn't read, there's no Save: the answer comes first.
   const foot =
-    d.status === "pending"
+    d.status === "pending" && d.question
+      ? `<p class="pq">Answer the question above and I'll update the workout before you save it.</p><form method="post" action="${base}/coach" class="psave"><input type="hidden" name="did" value="${esc(cid)}"><div class="pbtns"><button type="submit" name="pact" value="cancel" class="ghost">Cancel</button></div></form>`
+      : d.status === "pending"
       ? `<form method="post" action="${base}/coach" class="psave"><input type="hidden" name="did" value="${esc(cid)}">
 <label class="pdate"><span>Day</span><input type="date" name="date" value="${esc(d.date)}" min="${esc(today)}" required></label>
 <div class="pbtns"><button type="submit" name="pact" value="cancel" class="ghost">Cancel</button><button type="submit" name="pact" value="save">Save</button></div></form>

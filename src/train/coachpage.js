@@ -167,7 +167,7 @@ export async function coachPost(ctx, form, today, json = false) {
       if (pending) pending.draft.status = "pending";
       reply({ text: `${geminiTrouble(e)}. Nothing was saved.`, error: true });
     }
-  } else if (pending && (isYes(q) || isNo(q))) {
+  } else if (pending && (isNo(q) || (isYes(q) && !pending.draft.question))) {
     // "yes" saves the preview waiting above, "no" drops it.
     if (isNo(q)) {
       pending.draft.status = "cancelled";
@@ -233,6 +233,7 @@ async function draftAction(ctx, form, pact, today, json) {
   let error = "";
   if (m.draft.status === "pending") {
     if (pact === "cancel") m.draft.status = "cancelled";
+    else if (m.draft.question) error = "Answer the question first, then save.";
     else {
       const plan = await loadPlan(env);
       const date = String(form.get("date") || m.draft.date);
