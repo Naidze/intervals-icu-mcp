@@ -40,7 +40,8 @@ export function summaryLine(w, ftp) {
 // Hover (or tap) on a chart: a guide line and a tooltip with the values at that point.
 // pts: [{ x: 0-1 across the chart, t: title, r: [[name, value, swatch class]] }]
 export const hoverWrap = (pts) => `<div class="hov" data-pts="${escapeHtml(JSON.stringify(pts))}"><div class="hov-line" hidden></div><div class="hov-tip" hidden></div>`;
-export const HOVER_JS = `(function(){document.querySelectorAll('.hov').forEach(function(w){
+// window.wnHover runs it again for charts added later (the coach chat's workout previews).
+export const HOVER_JS = `window.wnHover=function(){document.querySelectorAll('.hov').forEach(function(w){if(w.dataset.on)return;w.dataset.on='1';
 var pts=JSON.parse(w.dataset.pts||'[]'),line=w.querySelector('.hov-line'),tip=w.querySelector('.hov-tip'),svg=w.querySelector('svg');if(!pts.length||!svg)return;
 function show(e){var b=svg.getBoundingClientRect(),f=(e.clientX-b.left)/b.width,best=0;
 for(var i=1;i<pts.length;i++)if(Math.abs(pts[i].x-f)<Math.abs(pts[best].x-f))best=i;
@@ -52,7 +53,7 @@ tip.hidden=false;var tw=tip.offsetWidth,l=b.left-wb.left+px+12;if(l+tw>wb.width)
 function hide(){line.hidden=true;tip.hidden=true;}
 w.addEventListener('pointermove',show);w.addEventListener('pointerdown',show);w.addEventListener('pointerleave',function(e){if(e.pointerType==='mouse')hide();});
 document.addEventListener('pointerdown',function(e){if(!w.contains(e.target))hide();});
-});})();`;
+});};window.wnHover();`;
 
 // opts.compact: small sparkline for cards (no axes or labels).
 // ride: optional { step, ftp, w: [watts every `step` s], h: [bpm every `step` s] }: power drawn as a line over the

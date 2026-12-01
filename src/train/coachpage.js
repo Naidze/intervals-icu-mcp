@@ -4,7 +4,9 @@ import { escapeHtml as esc } from "../util.js";
 import { logChanges } from "./adapt.js";
 import { aiFirst, chat, geminiTrouble, hasCoachAI } from "./gemini.js";
 import { AI_NAMES } from "./ai-config.js";
+import { HOVER_JS } from "./graph.js";
 import { trainPage } from "./layout.js";
+import { draftCard, draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm } from "./photo.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 
 const CHAT_KEY = "train:chat";
@@ -29,6 +31,10 @@ const SUGGESTIONS = [
 // Without JavaScript the forms still post and the page reloads as before.
 // If the answer doesn't come back (a phone drops a long request, or the network blips), the page asks the
 // server whether the reply to this message (its id `cid`) has landed, for a little while, before giving up.
+// The camera button sends a workout photo (on a phone it offers the camera or the photo library): the page shrinks
+// it (1600 px JPEG for reading, a small copy for the chat history) and sends it like a message, with whatever is
+// typed in the box as its caption. The answer can carry a preview card (photo.js draftCard) whose Save / Cancel
+// buttons post in the background and swap the card for the result.
 const CHAT_JS = `(function(){
 var chat=document.getElementById('chat'),ask=document.getElementById('ask'),q=document.getElementById('q'),go=document.getElementById('go'),
 queue=[],busy=false,desk=window.matchMedia&&matchMedia('(hover:hover) and (pointer:fine)').matches;
@@ -36,22 +42,36 @@ function bottom(smooth){window.scrollTo({top:document.documentElement.scrollHeig
 function near(){return window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-160;}
 function bubble(cls,text,small){var d=document.createElement('div');d.className='msg '+cls;d.textContent=text;if(small){var s=document.createElement('small');s.textContent=small;d.appendChild(s);}var n=chat.querySelector('p.note');if(n)n.remove();chat.appendChild(d);var w=chat.querySelector('.typing');if(w&&w!==d)chat.appendChild(w);return d;}
 function grow(){q.style.height='auto';q.style.height=Math.min(q.scrollHeight+2,160)+'px';go.disabled=!q.value.trim();}
-function typing(){var t=bubble('model typing','');t.innerHTML='<i></i><i></i><i></i><span class="sr">Coach is typing</span>';return t;}
+function typing(photo){var t=bubble('model typing','');t.innerHTML='<i></i><i></i><i></i>'+(photo?'<span class="tlabel">Reading your photo</span>':'<span class="sr">Coach is typing</span>');return t;}
+function hov(){if(window.wnHover)window.wnHover();}
+function card(d,o){if(o.card){d.classList.add('pmsg');d.insertAdjacentHTML('beforeend',o.card);}(o.updates||[]).forEach(function(u){var c=document.getElementById('pc-'+u.id);if(c)c.outerHTML=u.html;});hov();}
 function show(t,o,m){var stay=near();t.remove();var n=[];if(o.changes&&o.changes.length)n.push('Changed: '+o.changes.join(' '));if(o.viaNote)n.push(o.viaNote);
- var d=bubble(o.error?'model err':'model',o.reply,n.join(' · '));
+ var d=bubble(o.error?'model err':'model',o.reply,n.join(' · '));card(d,o);
  if(o.error){var b=document.createElement('button');b.type='button';b.className='retry';b.textContent='Retry';b.onclick=function(){d.remove();m.retry=true;queue.unshift(m);next();};d.appendChild(b);}
  if(stay)bottom(true);}
-function post(m){var fd=new FormData();fd.append('q',m.text);fd.append('cid',m.cid);if(m.retry)fd.append('retry','1');
+function post(m){var fd=new FormData();fd.append('q',m.text);fd.append('cid',m.cid);if(m.retry)fd.append('retry','1');if(m.photo){fd.append('photo',m.photo);fd.append('thumb',m.thumb);}
  var ac=window.AbortController?new AbortController():null,timer=ac&&setTimeout(function(){ac.abort();},${CLIENT_WAIT_MS}),tries=0,reached=false;
  function check(){return fetch(ask.action+'/reply?cid='+m.cid,{headers:{accept:'application/json'},credentials:'same-origin',cache:'no-store'}).then(function(r){reached=true;return r.ok?r.json():{pending:true};}).catch(function(){return {pending:true};}).then(function(o){if(!o.pending)return o;if(++tries>${POLL_TRIES}||(!reached&&navigator.onLine===false))return {error:true,reply:reached?"The coach didn't answer in time. If you asked for a change, check the Plan page before trying again.":"Couldn't reach the coach. Check your connection and try again."};return new Promise(function(r){setTimeout(r,${POLL_MS});}).then(check);});}
  return fetch(ask.action,{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin',signal:ac?ac.signal:undefined})
  .then(function(r){reached=true;if(!r.ok)throw new Error(r.status);return r.json();})
  .catch(function(){return check();})
  .then(function(o){if(timer)clearTimeout(timer);return o;});}
-function next(){if(busy||!queue.length)return;busy=true;var m=queue.shift(),t=typing();bottom(true);
+function next(){if(busy||!queue.length)return;busy=true;var m=queue.shift(),t=typing(m.photo);bottom(true);
  post(m).then(function(o){show(t,o,m);},function(){show(t,{error:true,reply:"Couldn't reach the coach. Check your connection."},m);}).then(function(){busy=false;next();});}
 function send(text){text=(text||'').trim();if(!text)return;
  bubble('user',text);queue.push({text:text,cid:Date.now().toString(36)+Math.random().toString(36).slice(2,8)});bottom(true);next();}
+var pf=document.getElementById('photo');
+function shrink(f,max,qu){return new Promise(function(ok,no){var u=URL.createObjectURL(f),img=new Image();img.onload=function(){var s=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*s));c.height=Math.max(1,Math.round(img.naturalHeight*s));var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',qu));};img.onerror=function(){URL.revokeObjectURL(u);no();};img.src=u;});}
+pf.addEventListener('change',function(){var f=pf.files&&pf.files[0];if(!f)return;var text=q.value.trim();q.value='';grow();
+ Promise.all([shrink(f,1600,.82),shrink(f,400,.7)]).then(function(r){pf.value='';var d=bubble('user',text),im=document.createElement('img');im.className='pthumb';im.alt='Workout photo';im.src=r[1];d.insertBefore(im,d.firstChild);
+ queue.push({text:text,photo:r[0],thumb:r[1],cid:Date.now().toString(36)+Math.random().toString(36).slice(2,8)});bottom(true);next();},
+ function(){pf.value='';bubble('model err',"Couldn't open that photo. Try another one, or take a screenshot of it.");bottom(true);});});
+chat.addEventListener('submit',function(e){var f=e.target;if(!f.classList||!f.classList.contains('psave'))return;e.preventDefault();
+ var fd=new FormData(f),b=e.submitter,bs=f.querySelectorAll('button'),c=f.closest('.pcard');fd.append('pact',b?b.value:'save');
+ for(var i=0;i<bs.length;i++)bs[i].disabled=true;if(b&&b.value==='save')b.textContent='Saving…';
+ fetch(f.action,{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+ .then(function(o){if(c&&o.card){c.outerHTML=o.card;hov();}})
+ .catch(function(){for(var i=0;i<bs.length;i++)bs[i].disabled=false;if(b&&b.value==='save')b.textContent='Save';var p=c&&c.querySelector('p.perr');if(c&&!p){p=document.createElement('p');p.className='perr';f.parentNode.insertBefore(p,f);}if(p)p.textContent="Couldn't reach the coach. Check your connection and try again.";});});
 ask.addEventListener('submit',function(e){e.preventDefault();var v=q.value;q.value='';grow();if(desk)q.focus();send(v);});
 document.querySelector('.sugg').addEventListener('submit',function(e){e.preventDefault();if(e.submitter)send(e.submitter.value);});
 q.addEventListener('input',grow);
@@ -59,6 +79,7 @@ q.addEventListener('keydown',function(e){if(e.key!=='Enter'||e.isComposing)retur
 grow();if(chat.querySelector('.msg'))bottom(false);
 })();`;
 
+const PHOTO_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1.3-2h6l1.3 2h1.2A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="12.5" r="3.4" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>`;
 const SEND_ICON = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 export async function coachPage({ env, base }, plan, today) {
@@ -73,8 +94,8 @@ export async function coachPage({ env, base }, plan, today) {
   if (!plan) return redirect(base + "/plan/new");
   const msgs = (await env.USERS.get(CHAT_KEY, "json")) || [];
   const list = msgs.length
-    ? msgs.map((m) => `<div class="msg ${m.role}${m.error ? " err" : ""}">${esc(m.text)}${m.changes?.length ? `<small>Changed: ${esc(m.changes.join(" "))}</small>` : ""}${noteOf(m) ? `<small>${esc(noteOf(m))}</small>` : ""}</div>`).join("")
-    : `<p class="note">Ask about today's workout, your week, how training is going, or ask for changes, like moving rides around a trip.</p>`;
+    ? msgs.map((m) => msgHtml(m, base, today)).join("")
+    : `<p class="note">Ask about today's workout, your week, how training is going, or ask for changes, like moving rides around a trip. Got a workout on a whiteboard or in your notes? Send a photo with the camera button and the coach turns it into a planned workout.</p>`;
   return trainPage(
     base,
     "Coach",
@@ -82,22 +103,43 @@ export async function coachPage({ env, base }, plan, today) {
 <div class="chat" id="chat" aria-live="polite">${list}</div>
 <div class="composer">
 <form method="post" action="${base}/coach" class="sugg" aria-label="Suggestions">${SUGGESTIONS.map((t) => `<button type="submit" name="q" value="${esc(t)}">${esc(t)}</button>`).join("")}</form>
-<form id="ask" method="post" action="${base}/coach"><label for="q" class="sr">Message</label><textarea id="q" class="ask" name="q" rows="1" maxlength="1000" placeholder="Message your coach" enterkeyhint="send" required></textarea><button id="go" class="send" type="submit" aria-label="Send">${SEND_ICON}</button></form>
+<form id="ask" method="post" action="${base}/coach" enctype="multipart/form-data"><input type="file" id="photo" name="photo" accept="image/*" class="sr"><label for="photo" class="pbtn" title="Send a workout photo">${PHOTO_ICON}<span class="sr">Send a workout photo</span></label><label for="q" class="sr">Message</label><textarea id="q" class="ask" name="q" rows="1" maxlength="1000" placeholder="Message your coach" enterkeyhint="send"></textarea><button id="go" class="send" type="submit" aria-label="Send">${SEND_ICON}</button></form>
 </div>
-<script>${CHAT_JS}</script>`,
+${list.includes('class="hov"') ? "" : `<script>${HOVER_JS}</script>`}<script>${CHAT_JS}</script>`,
     { active: "/coach" }
   );
 }
 
-export async function coachPost({ env, base, owner, athlete }, form, today, json = false) {
+// One chat message. A photo you sent shows as a small picture; a workout read from one shows its preview card.
+function msgHtml(m, base, today) {
+  const img = m.photo ? `<img class="pthumb" src="${esc(m.photo)}" alt="Workout photo">` : "";
+  const small = `${m.changes?.length ? `<small>Changed: ${esc(m.changes.join(" "))}</small>` : ""}${noteOf(m) ? `<small>${esc(noteOf(m))}</small>` : ""}`;
+  const card = m.draft ? draftCard(base, m.draft, m.cid || "", today) : "";
+  return `<div class="msg ${m.role}${m.error ? " err" : ""}${card ? " pmsg" : ""}">${img}${esc(m.text)}${small}${card}</div>`;
+}
+
+// What the AIs see of a message: a photo as a note, a workout read from one with its steps and whether it's saved.
+const historyText = (m) => (m.photo !== undefined ? `[Photo of a workout]${m.text ? " " + m.text : ""}` : m.text) + draftForHistory(m.draft);
+
+// The newest coach message, if it's a workout preview still waiting for a yes.
+const pendingDraft = (msgs) => {
+  const m = [...msgs].reverse().find((x) => x.role === "model");
+  return m?.draft?.status === "pending" ? m : null;
+};
+
+export async function coachPost(ctx, form, today, json = false) {
+  const { env, base, owner, athlete } = ctx;
   if (form.get("clear")) {
     await env.USERS.delete(CHAT_KEY);
     return redirect(base + "/coach");
   }
+  const pact = String(form.get("pact") || "");
+  if (pact === "save" || pact === "cancel") return draftAction(ctx, form, pact, today, json);
   const q = String(form.get("q") || "").trim().slice(0, 1000);
   const cid = /^[a-z0-9]{6,24}$/.test(String(form.get("cid") || "")) ? String(form.get("cid")) : null;
+  const photo = await photoFromForm(form);
   const plan = await loadPlan(env);
-  if (!q || !plan || !hasCoachAI(env)) return json ? Response.json({ reply: "The coach isn't available right now.", changes: [], error: true }) : redirect(base + "/coach");
+  if ((!q && !photo) || !plan || !hasCoachAI(env)) return json ? Response.json({ reply: "The coach isn't available right now.", changes: [], error: true }) : redirect(base + "/coach");
   const msgs = ((await env.USERS.get(CHAT_KEY, "json")) || []).slice(-19);
   // The same message sent again (the page checking back): the answer it already got.
   let seen = cid && msgs.find((m) => m.role === "model" && m.cid === cid);
@@ -106,31 +148,117 @@ export async function coachPost({ env, base, owner, athlete }, form, today, json
     msgs.splice(0, msgs.length, ...msgs.filter((m) => m.cid !== cid));
     seen = null;
   }
-  if (seen) return json ? Response.json(replyJson(seen)) : redirect(base + "/coach");
-  msgs.push({ role: "user", text: q, at: new Date().toISOString(), ...(cid ? { cid } : {}) });
-  let out, failed = false;
-  try {
-    out = await chat(env, plan, today, athlete, msgs.slice(-12).map(({ role, text }) => ({ role, text })));
-  } catch (e) {
-    console.log("coach chat failed:", String(e?.message || e));
-    out = { reply: `${geminiTrouble(e)}. Your plan is unchanged.`, changes: [] };
-    failed = true;
+  if (seen) return json ? Response.json(replyJson(seen, msgs, base, today)) : redirect(base + "/coach");
+  const pending = pendingDraft(msgs);
+  const thumb = photo ? thumbFromForm(form) : null;
+  msgs.push({ role: "user", text: q, at: new Date().toISOString(), ...(photo ? { photo: thumb || "" } : {}), ...(cid ? { cid } : {}) });
+  const reply = (fields) => msgs.push({ role: "model", ...fields, ...(cid ? { cid } : {}), at: new Date().toISOString() });
+  let planChanged = false;
+
+  if (photo) {
+    // A new photo: an older preview still waiting is dropped.
+    if (pending) pending.draft.status = "cancelled";
+    try {
+      const { via, ...d } = await readPhoto(env, photo, q, today, athlete?.ftp);
+      if (d.error) reply({ text: d.error, ...(pending ? { updates: [pending.cid] } : {}) });
+      else reply({ text: draftReply(d, today), draft: d, ...(via !== "gemini" ? { via, viaNote: "Read by Workers AI (Gemini was unavailable)" } : {}), ...(pending ? { updates: [pending.cid] } : {}) });
+    } catch (e) {
+      console.log("photo read failed:", String(e?.message || e));
+      if (pending) pending.draft.status = "pending";
+      reply({ text: `${geminiTrouble(e)}. Nothing was saved.`, error: true });
+    }
+  } else if (pending && (isYes(q) || isNo(q))) {
+    // "yes" saves the preview waiting above, "no" drops it.
+    if (isNo(q)) {
+      pending.draft.status = "cancelled";
+      reply({ text: "OK, I won't save it.", updates: [pending.cid] });
+    } else {
+      const res = await saveDraftSafe(ctx, plan, pending.draft, pending.draft.date, today);
+      if (res.error) reply({ text: res.error, error: true });
+      else {
+        Object.assign(pending.draft, { status: "saved", savedText: res.text });
+        planChanged = !!res.planChanged;
+        reply({ text: res.text, updates: [pending.cid] });
+      }
+    }
+  } else {
+    // While a preview waits, a message about it ("make it Friday", "the last block is 10 min") changes it.
+    let revised = null;
+    if (pending) revised = await reviseDraft(env, pending.draft, q, today).catch((e) => (console.log("photo revise failed:", String(e?.message || e)), null));
+    if (revised && !revised.error) {
+      const { via, ...d } = revised;
+      pending.draft.status = "replaced";
+      reply({ text: draftReply(d, today), draft: d, updates: [pending.cid] });
+    } else if (revised?.error) {
+      reply({ text: revised.error });
+    } else {
+      let out, failed = false;
+      try {
+        out = await chat(env, plan, today, athlete, msgs.slice(-12).map((m) => ({ role: m.role, text: historyText(m) })));
+      } catch (e) {
+        console.log("coach chat failed:", String(e?.message || e));
+        out = { reply: `${geminiTrouble(e)}. Your plan is unchanged.`, changes: [] };
+        failed = true;
+      }
+      reply({ text: out.reply, changes: out.changes, ...(out.via && out.via !== aiFirst(env) ? { via: out.via, viaNote: viaNote(aiFirst(env)) } : {}), ...(failed ? { error: true } : {}) });
+      if (out.changes.length) {
+        logChanges(plan, out.changes.map((text) => ({ date: today, kind: "coach", text: "Coach: " + text })), today);
+        if (owner) await syncPlan(owner.apiKey, plan, today).catch(() => null);
+        planChanged = true;
+      }
+    }
   }
-  msgs.push({ role: "model", text: out.reply, changes: out.changes, ...(out.via && out.via !== aiFirst(env) ? { via: out.via, viaNote: viaNote(aiFirst(env)) } : {}), ...(failed ? { error: true } : {}), ...(cid ? { cid } : {}), at: new Date().toISOString() });
-  if (out.changes.length) {
-    logChanges(plan, out.changes.map((text) => ({ date: today, kind: "coach", text: "Coach: " + text })), today);
-    if (owner) await syncPlan(owner.apiKey, plan, today).catch(() => null);
-    await savePlan(env, plan);
-  }
+  if (planChanged) await savePlan(env, plan);
   await env.USERS.put(CHAT_KEY, JSON.stringify(msgs.slice(-20)));
-  return json ? Response.json(replyJson(msgs[msgs.length - 1]), { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
+  return json ? Response.json(replyJson(msgs[msgs.length - 1], msgs, base, today), { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
 }
 
-const replyJson = (m) => ({ reply: m.text, changes: m.changes || [], via: m.via || null, viaNote: noteOf(m) || null, ...(m.error ? { error: true } : {}) });
+// Saving can fail on Intervals.icu's side: say so instead of failing the whole answer.
+async function saveDraftSafe(ctx, plan, draft, date, today) {
+  try {
+    return await saveDraft(ctx, plan, draft, date, today);
+  } catch (e) {
+    console.log("photo save failed:", String(e?.message || e));
+    return { error: `Couldn't save it to Intervals.icu just now (${String(e?.message || e).slice(0, 100)}). Try again in a minute.` };
+  }
+}
+
+// Save / Cancel on a preview card. Answers with the updated card (JSON) or goes back to the chat.
+async function draftAction(ctx, form, pact, today, json) {
+  const { env, base } = ctx;
+  const did = String(form.get("did") || "");
+  const msgs = (await env.USERS.get(CHAT_KEY, "json")) || [];
+  const m = msgs.find((x) => x.role === "model" && x.cid === did && x.draft);
+  if (!m) return json ? Response.json({ card: "" }) : redirect(base + "/coach");
+  let error = "";
+  if (m.draft.status === "pending") {
+    if (pact === "cancel") m.draft.status = "cancelled";
+    else {
+      const plan = await loadPlan(env);
+      const date = String(form.get("date") || m.draft.date);
+      const res = await saveDraftSafe(ctx, plan, m.draft, date, today);
+      if (res.error) error = res.error;
+      else {
+        Object.assign(m.draft, { status: "saved", date, savedText: res.text });
+        if (res.planChanged) await savePlan(env, plan);
+      }
+    }
+    await env.USERS.put(CHAT_KEY, JSON.stringify(msgs));
+  }
+  return json ? Response.json({ card: draftCard(base, m.draft, did, today, error) }, { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
+}
+
+// A coach answer for the page: its text and notes, a preview card when it carries one, and new versions of the
+// cards it changed (a preview saved or replaced by this answer).
+function replyJson(m, msgs, base, today) {
+  const card = (x) => draftCard(base, x.draft, x.cid || "", today);
+  const updates = (m.updates || []).map((id) => msgs.find((x) => x.role === "model" && x.cid === id && x.draft)).filter(Boolean).map((x) => ({ id: x.cid, html: card(x) }));
+  return { reply: m.text, changes: m.changes || [], via: m.via || null, viaNote: noteOf(m) || null, ...(m.error ? { error: true } : {}), ...(m.draft ? { card: card(m) } : {}), ...(updates.length ? { updates } : {}) };
+}
 
 // GET /coach/reply?cid=…: the answer to that message once it's saved, else { pending: true }.
-export async function coachReply(env, cid) {
+export async function coachReply({ env, base }, cid, today) {
   const msgs = (await env.USERS.get(CHAT_KEY, "json")) || [];
   const m = cid && msgs.find((x) => x.role === "model" && x.cid === cid);
-  return Response.json(m ? replyJson(m) : { pending: true }, { headers: { "cache-control": "no-store" } });
+  return Response.json(m ? replyJson(m, msgs, base, today) : { pending: true }, { headers: { "cache-control": "no-store" } });
 }
