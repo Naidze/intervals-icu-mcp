@@ -1281,7 +1281,7 @@ p1 = JSON.parse(store.get("train:plan"));
 assert(r.status === 303 && JSON.parse(store.get("train:checkin:" + tday)).feel === 5 && p1.readiness.checkin.feel === 5, "check-in is saved and re-runs the update");
 r = await post("/watts-next/checkin", { feel: "3", sick: "1" });
 p1 = JSON.parse(store.get("train:plan"));
-assert(p1.readiness.band === "rest" && p1.readiness.reasons.some((x) => x.text.includes("ill")), "ill check-in: rest");
+assert(p1.readiness.band === "rest" && p1.readiness.reasons.some((x) => x.text.includes("sick")), "sick check-in: rest");
 // a ride yesterday marks that session done, then RPE
 const yday = addD(tday, -1);
 if (!allSessions(p1).some((s) => s.date === yday)) {
