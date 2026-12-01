@@ -902,6 +902,28 @@ assert(aip.readiness.aiTries === 1 && html.includes("It will try again in a few 
   aip = JSON.parse(store.get("train:plan"));
   assert(waits.length === 1 && aip.readiness.by === "ai" && !aip.readiness.aiError, "a Today visit retries the AI review in the background");
 }
+{
+  // a change on a day page after today's note: the note is written again in the background
+  let pn = JSON.parse(store.get("train:plan"));
+  const tdN = pn.readiness.date;
+  const { noteSig, noteStale } = await import("./src/train/daily.js");
+  pn.note = { date: tdN, text: "Old note about the old plan.", v: 2, sig: noteSig(pn, tdN) };
+  store.set("train:plan", JSON.stringify(pn));
+  const skipDay = allSessions(pn).find((x) => x.date > tdN && x.date < addDaysT(tdN, 7) && x.status === "planned");
+  const waits = [];
+  const fd = new URLSearchParams({ action: "skip" });
+  await worker.fetch(new Request(O + "/watts-next/day/" + skipDay.date, { method: "POST", body: fd, headers: { cookie, origin: O, "content-type": "application/x-www-form-urlencoded" } }), env, { waitUntil: (p) => waits.push(p) });
+  pn = JSON.parse(store.get("train:plan"));
+  assert(allSessions(pn).find((x) => x.date === skipDay.date).status === "skipped" && noteStale(pn, tdN) && waits.length === 1, "a plan change makes today's note out of date and starts a rewrite");
+  await Promise.all(waits);
+  pn = JSON.parse(store.get("train:plan"));
+  assert(pn.note.text !== "Old note about the old plan." && !noteStale(pn, tdN), "the note is written again for the changed plan");
+  // until it's rewritten, Today says so
+  pn.note = { ...pn.note, sig: "something else" };
+  store.set("train:plan", JSON.stringify(pn));
+  const htmlN = await (await req("/watts-next/")).text();
+  assert(htmlN.includes("The coach is updating it"), "Today says the note is being updated");
+}
 // switch it off
 const nD = G.calls.length;
 r = await post("/watts-next/plan/daily", { ai: "0" });
