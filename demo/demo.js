@@ -63,7 +63,8 @@
     }).catch(function () { toast("Couldn't load the sample photo."); }).then(function () { sending = false; });
   }, true);
   document.addEventListener("keydown", function (e) {
-    if (e.target && e.target.id === "photo" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.target.click(); }
+    var t = e.target && e.target.closest && e.target.closest(".pbtn, #photo");
+    if (t && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); t.click(); }
   }, true);
   // The chat posts with fetch: answer from the canned replies.
   window.fetch = function (input, init) {
