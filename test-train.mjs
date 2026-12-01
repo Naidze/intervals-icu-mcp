@@ -11,7 +11,7 @@ import { aiRetryDue } from "./src/train/daily.js";
 import { aiOrder, askJSON, chat as coachChat, readJSON, withWeekdays } from "./src/train/gemini.js";
 import { AI_CONFIG } from "./src/train/ai-config.js";
 import { replyText } from "./src/train/workersai.js";
-import { alternatives, makeStrength, moveSession, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
+import { alternatives, makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
 import { perSecond, scoreRide } from "./src/train/score.js";
 
@@ -47,6 +47,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (!body.tools) return Response.json({ candidates: [{ content: { parts: [{ text: "Easy day today: keep it relaxed." }] } }] });
     if (last.functionResponse) return Response.json({ candidates: [{ content: { parts: [{ text: "Moved it for you." }] } }] });
     if (/custom/i.test(last.text || "") && G.custom) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "custom_ride", args: G.custom } }] } }] });
+    if (/recovery week/i.test(last.text || "") && G.recovery) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "recovery_week", args: G.recovery } }] } }] });
     if (/move/i.test(last.text)) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "move_ride", args: G.move } }] } }] });
     return Response.json({ candidates: [{ content: { parts: [{ text: "Your week looks good." }] } }] });
   }
@@ -292,6 +293,33 @@ assert(!readiness([...base28, { id: "t", ctl: 60, atl: 62 }], null, null, { run:
   }
   const sp2 = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "75", day3: "60", day4: "75", day6: "150", day7: "90", strength: ["1"] }), "2026-11-30"), "2026-11-30");
   assert(makeStrength(sp2, sp2.weeks[2].start, sp2.weeks[1].start).error === "That's already a strength day.", "a weekly strength day is already one");
+}
+// --- moving the recovery week ---
+{
+  const mk = () => generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day1: "60", day2: "75", day3: "60", day4: "75", day5: "60", day6: "150", day7: "90", strength: ["1", "4"] }), "2026-11-23"), "2026-11-23");
+  const op = mk();
+  const today = "2026-12-01";
+  assert(op.weeks[3].recovery && !op.weeks[4].recovery, "week 4 is the recovery week to start with");
+  // marking only: the rides stay exactly as they are
+  const before = JSON.stringify(op.weeks.map((w) => w.sessions));
+  let res = setRecoveryWeek(op, 5, today, null, { replan: false });
+  assert(!res.error && op.weeks[4].recovery && !op.weeks[3].recovery && JSON.stringify(op.weeks.map((w) => w.sessions)) === before, "marking only moves the recovery flag, not the rides");
+  assert(res.text.startsWith("Week 5 (2026-12-21 to 2026-12-27) is now the recovery week (rides unchanged") && res.text.includes("Week 4 (2026-12-14 to 2026-12-20) is a normal training week again"), "the reply says what moved");
+  // re-planned: the lighter rides move with the flag, your skips stay
+  const rp2 = mk();
+  const w4 = rp2.weeks[3], w5 = rp2.weeks[4];
+  const load4 = weekLoad(w4), load5 = weekLoad(w5);
+  const skipped = w5.sessions.find((x) => x.date >= "2026-12-25");
+  skipped.status = "skipped";
+  const gone = w4.sessions[0];
+  gone.eventId = 501;
+  res = setRecoveryWeek(rp2, 5, today, 4);
+  assert(!res.error && w5.recovery && !w4.recovery && weekLoad(w4) > load4 && weekLoad(w5) < load5 && weekLoad(w5) < weekLoad(w4), "re-planned: week 4 trains normally, week 5 is the lighter one");
+  assert(w5.sessions.find((x) => x.date === skipped.date)?.status === "skipped", "rides you skipped stay skipped");
+  assert(w4.sessions.some((x) => x.date === gone.date) || rp2.pendingDeletes?.includes(501), "a day that loses its ride loses the calendar workout");
+  assert(setRecoveryWeek(rp2, 5, today).error && setRecoveryWeek(rp2, 1, today).error && setRecoveryWeek(rp2, 99, today).error && setRecoveryWeek(rp2, 6, today, 3).error, "refuses: already recovery, week over, no such week, not a recovery week");
+  const ctx = planContext(rp2, today, { ftp: 250 });
+  assert(/week 5: Mon 2026-12-21 to Sun 2026-12-27, \w+, RECOVERY WEEK/.test(ctx) && !/week 4: [^;]*RECOVERY/.test(ctx), "the coach sees week numbers with their dates and which are recovery weeks");
 }
 const rp = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "60", day4: "60", day6: "120", day7: "90" }), "2026-11-30"), "2026-11-30");
 const firstDone = allSessions(rp)[0];
@@ -565,6 +593,21 @@ assert(G.calls.length === nMove + 1 && chatLog.at(-1).text.startsWith("Done: Swa
 G.move = { from: "2020-01-01", to: gFut[1].date };
 await post("/watts-next/coach", { q: "move something into the past" });
 assert(G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse.response.error, "invalid changes are refused and reported to Gemini");
+// the coach moves the recovery marking; the Plan chart stripes the new week
+{
+  const recNow = gp.weeks.find((w) => w.recovery && w.start > gToday);
+  const target = gp.weeks[recNow.n]; // the week after
+  const ridesBefore = JSON.stringify(target.sessions);
+  G.recovery = { week: target.n, replan: false };
+  await post("/watts-next/coach", { q: "make the next week the recovery week instead, keep my rides" });
+  gp = JSON.parse(store.get("train:plan"));
+  chatLog = JSON.parse(store.get("train:chat"));
+  assert(gp.weeks[target.n - 1].recovery && !gp.weeks[recNow.n - 1].recovery && JSON.stringify(gp.weeks[target.n - 1].sessions) === ridesBefore && chatLog.at(-1).text.includes(`Week ${target.n} (`) && chatLog.at(-1).text.includes("is now the recovery week"), "the coach can move the recovery week, and says exactly that");
+  const planHtml = await (await req("/watts-next/plan")).text();
+  assert(planHtml.includes(`Week ${target.n} (recovery)`) && !planHtml.includes(`Week ${recNow.n} (recovery)`), "the Weekly load chart follows the moved recovery week");
+  assert(G.calls.at(-1).body.systemInstruction.parts[0].text.includes("recovery_week"), "the coach is told how to move a recovery week");
+  G.recovery = null;
+}
 // a workout the library doesn't have: the coach builds it from the rider's words
 G.custom = { date: gToday, name: "Threshold 2×8", about: "Two 8-minute efforts at threshold.", steps: [{ minutes: 10, from_percent: 50, to_percent: 75, label: "Warm-up" }, { repeat: 2, steps: [{ minutes: 8, percent: 98, label: "Threshold" }, { minutes: 4, percent: 55 }] }, { minutes: 10, percent: 50 }] };
 r = await post("/watts-next/coach", { q: "custom: I want 2x8 threshold today" });

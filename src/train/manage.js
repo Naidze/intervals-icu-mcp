@@ -3,7 +3,7 @@
 
 import { addDays } from "../util.js";
 import { ease, isHard, isWeeklyStrength, moveLater } from "./adapt.js";
-import { allSessions, weekOf } from "./plan.js";
+import { allSessions, daysOfWeek, rebuildWeek, weekLoad, weekOf, weekTime } from "./plan.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
 
 export const sessionAt = (plan, date) => allSessions(plan).find((s) => s.date === date) || null;
@@ -128,6 +128,51 @@ export function undoStrength(plan, date, today) {
     place(plan, back);
   }
   return { text: `${date} is a riding day again${back ? `: ${workoutById(back.workoutId).name} is back` : ""}.`, changes: [] };
+}
+
+// Re-plan a week from today on by the rules (its recovery flag may have changed). Done rides and rides you
+// skipped stay; days that lose their ride lose the calendar workout too, the rest is replaced on the next sync.
+function refillWeek(plan, week, today) {
+  const before = week.sessions.filter((s) => s.date >= today && s.status === "planned" && s.eventId != null);
+  rebuildWeek(plan, week, daysOfWeek(plan, week), today, { keepSkipped: true });
+  const kept = new Set(week.sessions.filter((s) => s.date >= today && s.status === "planned").map((s) => s.date));
+  for (const s of before) if (!kept.has(s.date)) (plan.pendingDeletes = plan.pendingDeletes || []).push(s.eventId);
+}
+
+const span = (w) => `${w.start} to ${addDays(w.start, 6)}`;
+const sizeOf = (w) => `${Math.round(weekTime(w) / 360) / 10} h, ${weekLoad(w)} TSS`;
+
+// Make week `n` the recovery week. The recovery week it replaces is `insteadOf`, or else the nearest recovery
+// week up to 3 weeks away that isn't over (none: week n just becomes an extra recovery week). The Plan chart
+// follows the flag. With replan, both weeks are re-planned by the usual rules from today on, so the lighter week
+// really moves; without it only the marking moves (the rider already changed the rides, or wants them kept).
+// Returns { text } or { error }. Mutates the plan.
+export function setRecoveryWeek(plan, n, today, insteadOf = null, { replan = true } = {}) {
+  const wk = plan.weeks.find((w) => w.n === Number(n));
+  const over = (w) => addDays(w.start, 6) < today;
+  if (!wk) return { error: `There's no week ${n} in this plan (it has ${plan.weeks.length}).` };
+  if (over(wk)) return { error: `Week ${n} is already over.` };
+  if (wk.phase === "taper") return { error: `Week ${n} is the taper, which is already light.` };
+  if (wk.recovery) return { error: `Week ${n} is already a recovery week.` };
+  let old = null;
+  if (insteadOf != null && insteadOf !== "") {
+    old = plan.weeks.find((w) => w.n === Number(insteadOf));
+    if (!old || !old.recovery) return { error: `Week ${insteadOf} isn't a recovery week.` };
+    if (over(old)) return { error: `Week ${insteadOf} is already over.` };
+  } else {
+    old = plan.weeks
+      .filter((w) => w.recovery && !over(w) && Math.abs(w.n - wk.n) <= 3)
+      .sort((a, b) => Math.abs(a.n - wk.n) - Math.abs(b.n - wk.n) || a.n - b.n)[0] || null;
+  }
+  wk.recovery = true;
+  if (old) old.recovery = false;
+  // In week order: each week's variety check looks at the weeks before it.
+  if (replan) for (const w of [old, wk].filter(Boolean).sort((a, b) => a.n - b.n)) refillWeek(plan, w, today);
+  const how = (w) => (replan ? `, re-planned (${sizeOf(w)})` : ` (rides unchanged, ${sizeOf(w)})`);
+  return {
+    text: `Week ${wk.n} (${span(wk)}) is now the recovery week${how(wk)}.` +
+      (old ? ` Week ${old.n} (${span(old)}) is a normal training week again${how(old)}.` : ""),
+  };
 }
 
 // Alternatives for a session: similar (same type, about the same length), shorter, easier and harder.
