@@ -22,33 +22,44 @@ const SUGGESTIONS = [
   "How is my training going?",
 ];
 
-// In the browser: show your message straight away, a typing indicator while the coach answers, then the
-// reply, without reloading. Without JavaScript the forms still post and the page reloads as before.
+// In the browser it works like a messenger: your message shows and the box clears straight away, a typing
+// indicator shows while the coach answers, and the box stays usable, so you can write the next message (it's
+// sent once the coach has answered). Enter sends on a computer (Shift+Enter for a new line); on a phone Enter
+// is a new line and the arrow sends. A failed answer gets a Retry button that sends the same message again.
+// Without JavaScript the forms still post and the page reloads as before.
 // If the answer doesn't come back (a phone drops a long request, or the network blips), the page asks the
 // server whether the reply to this message (its id `cid`) has landed, for a little while, before giving up.
 const CHAT_JS = `(function(){
-var chat=document.getElementById('chat'),ask=document.getElementById('ask'),q=document.getElementById('q'),busy=false;
-function bubble(cls,text,small){var d=document.createElement('div');d.className='msg '+cls;d.textContent=text;if(small){var s=document.createElement('small');s.textContent=small;d.appendChild(s);}var n=chat.querySelector('p.note');if(n)n.remove();chat.appendChild(d);d.scrollIntoView({behavior:'smooth',block:'nearest'});return d;}
-function lock(on){busy=on;document.querySelectorAll('#ask button,.sugg button,#q').forEach(function(b){b.disabled=on;});}
-function show(t,o){t.remove();var n=[];if(o.changes&&o.changes.length)n.push('Changed: '+o.changes.join(' '));if(o.viaNote)n.push(o.viaNote);bubble(o.error?'model err':'model',o.reply,n.join(' · '));if(!o.error)q.value='';}
-function send(text,form){
- if(busy||!text.trim())return;lock(true);bubble('user',text);
- var t=bubble('model typing','');t.innerHTML='<i></i><i></i><i></i><span class="sr">Coach is typing</span>';
- var cid=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
- var fd=new FormData();fd.append('q',text);fd.append('cid',cid);
- var ac=window.AbortController?new AbortController():null,timer=ac&&setTimeout(function(){ac.abort();},${CLIENT_WAIT_MS});
- var tries=0;
- function check(){return fetch(form.action+'/reply?cid='+cid,{headers:{accept:'application/json'},credentials:'same-origin',cache:'no-store'}).then(function(r){return r.ok?r.json():{pending:true};}).catch(function(){return {pending:true};}).then(function(o){if(!o.pending)return o;if(++tries>${POLL_TRIES})return {error:true,reply:"The coach didn't answer in time. If you asked for a change, check the Plan page before asking again."};return new Promise(function(r){setTimeout(r,${POLL_MS});}).then(check);});}
- fetch(form.action,{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin',signal:ac?ac.signal:undefined})
- .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+var chat=document.getElementById('chat'),ask=document.getElementById('ask'),q=document.getElementById('q'),go=document.getElementById('go'),
+queue=[],busy=false,desk=window.matchMedia&&matchMedia('(hover:hover) and (pointer:fine)').matches;
+function bottom(smooth){window.scrollTo({top:document.documentElement.scrollHeight,behavior:smooth?'smooth':'auto'});}
+function near(){return window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-160;}
+function bubble(cls,text,small){var d=document.createElement('div');d.className='msg '+cls;d.textContent=text;if(small){var s=document.createElement('small');s.textContent=small;d.appendChild(s);}var n=chat.querySelector('p.note');if(n)n.remove();chat.appendChild(d);var w=chat.querySelector('.typing');if(w&&w!==d)chat.appendChild(w);return d;}
+function grow(){q.style.height='auto';q.style.height=Math.min(q.scrollHeight+2,160)+'px';go.disabled=!q.value.trim();}
+function typing(){var t=bubble('model typing','');t.innerHTML='<i></i><i></i><i></i><span class="sr">Coach is typing</span>';return t;}
+function show(t,o,m){var stay=near();t.remove();var n=[];if(o.changes&&o.changes.length)n.push('Changed: '+o.changes.join(' '));if(o.viaNote)n.push(o.viaNote);
+ var d=bubble(o.error?'model err':'model',o.reply,n.join(' · '));
+ if(o.error){var b=document.createElement('button');b.type='button';b.className='retry';b.textContent='Retry';b.onclick=function(){d.remove();m.retry=true;queue.unshift(m);next();};d.appendChild(b);}
+ if(stay)bottom(true);}
+function post(m){var fd=new FormData();fd.append('q',m.text);fd.append('cid',m.cid);if(m.retry)fd.append('retry','1');
+ var ac=window.AbortController?new AbortController():null,timer=ac&&setTimeout(function(){ac.abort();},${CLIENT_WAIT_MS}),tries=0,reached=false;
+ function check(){return fetch(ask.action+'/reply?cid='+m.cid,{headers:{accept:'application/json'},credentials:'same-origin',cache:'no-store'}).then(function(r){reached=true;return r.ok?r.json():{pending:true};}).catch(function(){return {pending:true};}).then(function(o){if(!o.pending)return o;if(++tries>${POLL_TRIES}||(!reached&&navigator.onLine===false))return {error:true,reply:reached?"The coach didn't answer in time. If you asked for a change, check the Plan page before trying again.":"Couldn't reach the coach. Check your connection and try again."};return new Promise(function(r){setTimeout(r,${POLL_MS});}).then(check);});}
+ return fetch(ask.action,{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin',signal:ac?ac.signal:undefined})
+ .then(function(r){reached=true;if(!r.ok)throw new Error(r.status);return r.json();})
  .catch(function(){return check();})
- .then(function(o){show(t,o);})
- .then(function(){if(timer)clearTimeout(timer);lock(false);});
-}
-ask.addEventListener('submit',function(e){if(e.submitter&&e.submitter.name==='clear')return;e.preventDefault();send(q.value,ask);});
-document.querySelector('.sugg').addEventListener('submit',function(e){e.preventDefault();if(e.submitter)send(e.submitter.value,e.currentTarget);});
-q.addEventListener('keydown',function(e){if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();send(q.value,ask);}});
+ .then(function(o){if(timer)clearTimeout(timer);return o;});}
+function next(){if(busy||!queue.length)return;busy=true;var m=queue.shift(),t=typing();bottom(true);
+ post(m).then(function(o){show(t,o,m);},function(){show(t,{error:true,reply:"Couldn't reach the coach. Check your connection."},m);}).then(function(){busy=false;next();});}
+function send(text){text=(text||'').trim();if(!text)return;
+ bubble('user',text);queue.push({text:text,cid:Date.now().toString(36)+Math.random().toString(36).slice(2,8)});bottom(true);next();}
+ask.addEventListener('submit',function(e){e.preventDefault();var v=q.value;q.value='';grow();if(desk)q.focus();send(v);});
+document.querySelector('.sugg').addEventListener('submit',function(e){e.preventDefault();if(e.submitter)send(e.submitter.value);});
+q.addEventListener('input',grow);
+q.addEventListener('keydown',function(e){if(e.key!=='Enter'||e.isComposing)return;if(e.metaKey||e.ctrlKey||(desk&&!e.shiftKey)){e.preventDefault();ask.requestSubmit?ask.requestSubmit():ask.dispatchEvent(new Event('submit',{cancelable:true}));}});
+grow();if(chat.querySelector('.msg'))bottom(false);
 })();`;
+
+const SEND_ICON = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 export async function coachPage({ env, base }, plan, today) {
   if (!hasCoachAI(env)) {
@@ -67,11 +78,12 @@ export async function coachPage({ env, base }, plan, today) {
   return trainPage(
     base,
     "Coach",
-    `<h1>Coach</h1><p class="sub">Answers come from ${AI_NAMES[aiFirst(env)]} (or ${AI_NAMES[aiFirst(env) === "gemini" ? "workers-ai" : "gemini"]} when it's unavailable) using your plan and recovery data. It only changes your plan when you ask.</p>
+    `<div class="chathead"><h1>Coach</h1>${msgs.length ? `<form method="post" action="${base}/coach" class="clearchat"><button class="ghost" type="submit" name="clear" value="1">Clear chat</button></form>` : ""}</div><p class="sub">Answers come from ${AI_NAMES[aiFirst(env)]} (or ${AI_NAMES[aiFirst(env) === "gemini" ? "workers-ai" : "gemini"]} when it's unavailable) using your plan and recovery data. It only changes your plan when you ask.</p>
 <div class="chat" id="chat" aria-live="polite">${list}</div>
-<form class="card" id="ask" method="post" action="${base}/coach"><label for="q">Message</label><textarea id="q" class="ask" name="q" rows="3" maxlength="1000" required></textarea>
-<div class="row" style="margin-top:10px"><button type="submit">Send</button>${msgs.length ? `<button class="ghost" type="submit" name="clear" value="1" formnovalidate>Clear chat</button>` : ""}</div></form>
-<form method="post" action="${base}/coach" class="sugg">${SUGGESTIONS.map((t) => `<button type="submit" name="q" value="${esc(t)}">${esc(t)}</button>`).join("")}</form>
+<div class="composer">
+<form method="post" action="${base}/coach" class="sugg" aria-label="Suggestions">${SUGGESTIONS.map((t) => `<button type="submit" name="q" value="${esc(t)}">${esc(t)}</button>`).join("")}</form>
+<form id="ask" method="post" action="${base}/coach"><label for="q" class="sr">Message</label><textarea id="q" class="ask" name="q" rows="1" maxlength="1000" placeholder="Message your coach" enterkeyhint="send" required></textarea><button id="go" class="send" type="submit" aria-label="Send">${SEND_ICON}</button></form>
+</div>
 <script>${CHAT_JS}</script>`,
     { active: "/coach" }
   );
@@ -88,7 +100,12 @@ export async function coachPost({ env, base, owner, athlete }, form, today, json
   if (!q || !plan || !hasCoachAI(env)) return json ? Response.json({ reply: "The coach isn't available right now.", changes: [], error: true }) : redirect(base + "/coach");
   const msgs = ((await env.USERS.get(CHAT_KEY, "json")) || []).slice(-19);
   // The same message sent again (the page checking back): the answer it already got.
-  const seen = cid && msgs.find((m) => m.role === "model" && m.cid === cid);
+  let seen = cid && msgs.find((m) => m.role === "model" && m.cid === cid);
+  // Retry after a failed answer: forget the failed try (your message and the error) and ask again.
+  if (seen?.error && form.get("retry")) {
+    msgs.splice(0, msgs.length, ...msgs.filter((m) => m.cid !== cid));
+    seen = null;
+  }
   if (seen) return json ? Response.json(replyJson(seen)) : redirect(base + "/coach");
   msgs.push({ role: "user", text: q, at: new Date().toISOString(), ...(cid ? { cid } : {}) });
   let out, failed = false;

@@ -591,10 +591,20 @@ delete G.custom;
   assert(!gq.custom?.[cs.workoutId] && allSessions(gq).find((x) => x.date === gToday).workoutId === "end-60", "a built ride no session uses any more is dropped from the plan");
 }
 G.fail = true;
-r = await post("/watts-next/coach", { q: "hello" });
+r = await post("/watts-next/coach", { q: "hello", cid: "retry01" }, { accept: "application/json" });
 chatLog = JSON.parse(store.get("train:chat"));
-assert(chatLog.at(-1).text.includes("quota") && chatLog.at(-1).text.includes("unchanged"), "Gemini errors are shown, plan untouched");
+assert(chatLog.at(-1).text.includes("quota") && chatLog.at(-1).text.includes("unchanged") && (await r.json()).error, "Gemini errors are shown, plan untouched");
 G.fail = false;
+{
+  const n = chatLog.length;
+  r = await post("/watts-next/coach", { q: "hello", cid: "retry01" }, { accept: "application/json" });
+  assert((await r.json()).error && JSON.parse(store.get("train:chat")).length === n, "the same message sent again (checking back) gets the answer it already had");
+  r = await post("/watts-next/coach", { q: "hello", cid: "retry01", retry: "1" }, { accept: "application/json" });
+  const rj = await r.json(), log = JSON.parse(store.get("train:chat"));
+  assert(!rj.error && rj.reply === "Your week looks good." && log.length === n && log.filter((m) => m.cid === "retry01").length === 2 && !log.some((m) => m.error && m.cid === "retry01"), "Retry after an error asks again and replaces the failed try");
+}
+const coachHtml = await (await req("/watts-next/coach")).text();
+assert(coachHtml.includes('class="composer"') && coachHtml.includes('id="go"') && coachHtml.includes('class="clearchat"') && coachHtml.includes("(hover:hover) and (pointer:fine)"), "the coach page has the messenger-style composer");
 // a retired model: look up Google's model list, switch to the newest Flash, remember it
 const fm = (name, gen = true) => ({ name: "models/" + name, supportedGenerationMethods: gen ? ["generateContent", "countTokens"] : ["embedContent"] });
 G.models = [fm("gemini-2.0-flash"), fm("gemini-3-flash"), fm("gemini-3-flash-lite"), fm("gemini-3.5-flash-preview"), fm("gemini-3-pro"), fm("gemini-3-flash-image"), fm("gemini-flash-latest"), fm("text-embedding-004", false)];
