@@ -84,6 +84,8 @@ nav .ico{display:none}@media (max-width:620px){nav .lbl{display:none}nav .ico{di
 .phases{position:relative;display:flex;gap:3px;height:28px;margin:0 0 8px}
 .ph{background:color-mix(in srgb,var(--ph) 22%,var(--card));border-radius:6px;display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden}
 .ph span{font-size:12px;font-weight:650;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.phases:has(.on) .ph:not(.on){background:color-mix(in srgb,var(--ph) 12%,var(--card))}.phases:has(.on) .ph:not(.on) span{color:var(--muted);font-weight:600}
+.ph.on{background:color-mix(in srgb,var(--ph) 55%,var(--card));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ph) 80%,transparent)}.ph.on span{font-weight:750}
 .phases .now{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:var(--ink);border-radius:2px}
 .tag{display:inline-block;font-size:12px;font-weight:650;color:var(--muted);background:var(--soft);padding:2px 10px;border-radius:999px;margin-bottom:6px}
 .ghead h2 a{text-decoration:none}

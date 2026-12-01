@@ -30,10 +30,11 @@ function phaseBar(plan, today) {
     const last = groups[groups.length - 1];
     if (last && last.phase === w.phase) last.n++;
     else groups.push({ phase: w.phase, n: 1 });
+    if (cur && w === cur) groups[groups.length - 1].on = true;
   }
   const done = cur ? (cur.n - 1 + (daysBetween(cur.start, today) + 1) / 7) / n : today > plan.goal.date ? 1 : 0;
   return `<div class="phases">${groups
-    .map((g) => `<div class="ph ph-${g.phase}" style="flex:${g.n}"><span>${PHASES[g.phase].name}</span></div>`)
+    .map((g) => `<div class="ph ph-${g.phase}${g.on ? " on" : ""}" style="flex:${g.n}"><span>${PHASES[g.phase].name}</span></div>`)
     .join("")}<i class="now" style="left:${(done * 100).toFixed(1)}%"></i></div>`;
 }
 
