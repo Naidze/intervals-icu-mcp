@@ -45,6 +45,7 @@ export const CHAINS = {
   ],
   background: [
     { ai: "workers-ai", use: "main", ms: 60000 },
+    { ai: "workers-ai", use: "chatSpare", ms: 60000 },
     { ai: "workers-ai", use: "spare", ms: 60000 },
     { ai: "gemini", ms: 60000 },
   ],

@@ -76,10 +76,14 @@ export async function liveSteps(env, job) {
     cooldown(env) ? kvGet(env, COOL_KEY, "json") : null,
   ]);
   const skipped = out ? [{ ai: "workers-ai", e: new Error(`daily free allocation used up (since ${out})`) }] : [];
+  // Models resting after a recent failure are named in the message too ("GLM 4.7 Flash was resting after a
+  // recent failure"), so a failure doesn't look like the model was never asked.
+  const restErr = () => Object.assign(new Error("resting after a recent failure"), { rest: true });
   const usable = out ? all.filter((st) => st.ai !== "workers-ai") : all;
   const rested = usable.filter((st) => !(cool?.[stepKey(st)] > Date.now()));
   if (rested.length < usable.length) console.log(`AI: resting after a failure: ${usable.filter((st) => !rested.includes(st)).map(stepKey).join(", ")}`);
-  return { steps: rested.length ? rested : usable, skipped, resting: rested.length ? usable.filter((st) => !rested.includes(st)) : [] };
+  const resting = rested.length ? usable.filter((st) => !rested.includes(st)) : [];
+  return { steps: rested.length ? rested : usable, skipped: [...skipped, ...resting.map((st) => ({ ai: st.ai, model: st.model, e: restErr() }))], resting };
 }
 // After a failure: a used-up Workers AI allowance is remembered until midnight UTC; a model that was slow or
 // broke rests for a while (cooldownMs). A request Gemini refused as bad is our fault, not the model's.
@@ -264,6 +268,7 @@ async function generateOnce(env, body, opts) {
 // Why one AI failed, in a few plain words. name: the model's name (default: the AI's).
 export function whyFailed(ai, e, name = AI_NAMES[ai] || "the AI") {
   if (ai === "workers-ai" && isWorkersQuota(e)) return "Workers AI's free daily allowance is used up (it resets at midnight UTC)";
+  if (e?.rest) return `${name} was resting after a recent failure`;
   if (e?.timeout) return `${name} took too long`;
   if (ai === "gemini" && e?.status === 429) return "Gemini's free quota is used up";
   if (ai === "gemini" && e?.busy) return "Gemini's servers are busy";
