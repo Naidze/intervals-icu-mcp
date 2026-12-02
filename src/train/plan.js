@@ -6,15 +6,15 @@
 //   start, weeks: [{ n, start, phase, recovery, sessions: [{ date, workoutId, role, status }] }] }
 
 import { addDays } from "../util.js";
-import { WORKOUTS, libraryFor, workoutById } from "./workouts.js";
-import { FOCUS, GOAL_HINTS, GOAL_TYPES, LIMITS, hardCapFor, profileFor, targetLevel, testWeeks } from "./methods.js";
+import { libraryFor, workoutById } from "./workouts.js";
+import { FOCUS, GOAL_HINTS, GOAL_TYPES, LIMITS, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, hardCapFor, isRunGoal, profileFor, targetLevel, testWeeks } from "./methods.js";
 
 // Goal types and event kinds live in methods.js (the goal profiles); re-exported for the pages.
-export { FOCUS, GOAL_HINTS, GOAL_TYPES };
+export { FOCUS, GOAL_HINTS, GOAL_TYPES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES };
 // [label, hint]
 export const LEVELS = {
   beginner: ["New to structured training", "Few or no interval sessions so far. Hard days stay shorter."],
-  intermediate: ["Some structured training", "You've done intervals before and ride most weeks."],
+  intermediate: ["Some structured training", "You've done intervals before and train most weeks."],
   advanced: ["Experienced", "Years of structured training. Harder sessions and more of them."],
 };
 export const PHASES = {
@@ -23,6 +23,16 @@ export const PHASES = {
   peak: { name: "Peak", about: "Race-specific hard sessions while volume eases a little." },
   taper: { name: "Taper", about: "Shorter, sharper rides so you arrive fresh." },
 };
+// The same phases for a running plan.
+export const RUN_PHASE_ABOUT = {
+  base: "Easy running with strides, a long run that grows, and one hill or steady session.",
+  build: "Threshold and VO2max sessions on top of the easy running.",
+  peak: "Race-pace sessions while the long run holds steady.",
+  taper: "Less running, a little sharp work so you arrive fresh.",
+};
+export const phaseAbout = (phase, goal) => (isRunGoal(goal) ? RUN_PHASE_ABOUT[phase] : PHASES[phase].about);
+export const goalName = (goal) => (goal.type === "event" ? goal.name : (isRunGoal(goal) ? RUN_GOAL_TYPES : GOAL_TYPES)[goal.type]);
+export { isRunGoal };
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 const MIN_WEEKS = 4, MAX_WEEKS = 24, DEFAULT_WEEKS = LIMITS.defaultWeeks;
@@ -68,18 +78,23 @@ export function pickWorkout(cat, minutes, level, avoid = [], recent = [], prefer
 
 // Longest endurance (or recovery) ride that fits, capped at `capMin`. With a `flavour` (an id fragment such as
 // "tempo" or "lowcad"), the longest endurance ride of that kind that fits, if there is one.
-function enduranceFor(minutes, capMin, flavour = "") {
+// Runs: the longest easy run (or, with `long`, long run) that fits; flavours "strides", "prog", "mp".
+function enduranceFor(minutes, capMin, flavour = "", sport = "ride", long = false) {
   const limit = Math.min(minutes, capMin) * 60;
+  const lib = libraryFor(sport);
+  const cat = sport === "run" ? (long ? "long" : "easy") : "endurance";
+  const plain = sport === "run" ? (long ? /^run-long-\d+$/ : /^run-easy-\d+$/) : /^end-\d+$/;
+  const longest = (list) => (list.length ? list.reduce((a, b) => (b.duration > a.duration ? b : a)) : null);
   if (flavour) {
-    const fl = WORKOUTS.filter((w) => w.cat === "endurance" && w.id.includes(flavour) && w.duration <= limit);
-    const best = fl.length ? fl.reduce((a, b) => (b.duration > a.duration ? b : a)) : null;
-    // Only when it isn't much shorter than the plain ride would be.
+    const best = longest(lib.filter((w) => w.cat === cat && w.id.includes(flavour) && w.duration <= limit));
+    // Only when it isn't much shorter than the plain one would be.
     if (best && best.duration >= limit * 0.75) return best;
   }
-  const end = WORKOUTS.filter((w) => w.cat === "endurance" && /^end-\d+$/.test(w.id) && w.duration <= limit);
-  if (end.length) return end.reduce((a, b) => (b.duration > a.duration ? b : a));
-  const rec = WORKOUTS.filter((w) => w.cat === "recovery" && w.duration <= limit);
-  return rec.length ? rec.reduce((a, b) => (b.duration > a.duration ? b : a)) : null;
+  const end = longest(lib.filter((w) => w.cat === cat && plain.test(w.id) && w.duration <= limit));
+  if (end) return end;
+  // A long run that doesn't fit falls back to the longest easy run.
+  if (sport === "run" && long) return enduranceFor(minutes, capMin, "", sport);
+  return longest(lib.filter((w) => w.cat === "recovery" && !/shakeout/.test(w.id) && w.duration <= limit));
 }
 
 // Choose which available days get hard sessions: spread out, never two in a row, long day kept for endurance.
@@ -131,7 +146,7 @@ export function restDays(days, strength = [], recovery = false) {
   return out;
 }
 
-export function buildWeek({ weekStart, phase, recovery, weekInPhase, goal, level, days, isLast, isTest = isLast && goal.type !== "event", recent = [], strength = [] }) {
+export function buildWeek({ weekStart, phase, recovery, weekInPhase, goal, level, days, isLast, isTest = isLast && goal.type !== "event", recent = [], strength = [], loadWeek = weekInPhase }) {
   const off = restDays(days, strength, recovery);
   const avail = Object.keys(days).map(Number).filter((d) => days[d] >= 30 && !off.includes(d)).sort((a, b) => a - b);
   if (!avail.length) return [];
@@ -140,15 +155,28 @@ export function buildWeek({ weekStart, phase, recovery, weekInPhase, goal, level
   const all = qualityFor(phase, goal);
   const cats = all.map((_, i) => all[(i + weekInPhase) % all.length]);
   const prof = profileFor(goal);
+  const sport = isRunGoal(goal) ? "run" : "ride";
+  const run = sport === "run";
   const nQuality = Math.min(hardCapFor({ phase, recovery }, avail.length, level, goal, days), cats.length);
   const qDays = avail.length === 1 ? [] : chooseQualityDays(avail, days, nQuality, longDay, strength);
 
   // Level progresses through each phase and drops in recovery weeks and the taper.
   const target = targetLevel(phase, weekInPhase, recovery, level);
   // The long ride grows through the base phase, up to the goal's longest ride for this level.
-  let longCap = recovery ? 90 : phase === "taper" ? 75 : prof.longMax[level] || 180;
+  // Runs start shorter and grow more slowly (about 10-15 minutes a week; bones and tendons adapt slower than lungs).
+  const longMax = prof.longMax[level] || 180;
+  // `loadWeek` counts the plan's weeks of load so far (recovery weeks don't count), so the long run keeps growing
+  // from the base into the build instead of jumping to the longest one.
+  let longCap = recovery ? 90 : phase === "taper" ? 75 : longMax;
   if (phase === "base" && !recovery) longCap = Math.min(longCap, 90 + 30 * weekInPhase);
-  const easyCap = recovery || phase === "taper" ? 60 : 90;
+  if (run) longCap = recovery ? Math.min(longMax, 60) : phase === "taper" ? Math.max(60, Math.round(longMax * 0.6)) : Math.min(longMax, 60 + 15 * loadWeek);
+  // Long runs with race-pace blocks (or a fast finish) every other week, plain long runs in between.
+  const longFlavour = recovery || (run && loadWeek % 2 === 1) ? "" : prof.long[phase];
+  // Other easy days: runs by the goal's longest easy run (shorter in recovery weeks and the taper).
+  const easyMax = run ? prof.easyMax[level] || 50 : 90;
+  const easyCap = recovery || phase === "taper" ? Math.min(easyMax, run ? 40 : 60) : easyMax;
+  const afterHardCap = run ? 40 : 60;
+  const strengthMax = run ? 40 : LIMITS.strengthRideMax;
 
   const sessions = [];
   const used = [];
@@ -161,27 +189,27 @@ export function buildWeek({ weekStart, phase, recovery, weekInPhase, goal, level
     if (qi >= 0) {
       // If nothing of that type fits the time, try the other hard types, then fall back to endurance.
       const fit = Math.min(mins, phase === "taper" ? 70 : mins);
-      for (const cat of [cats[qi], ...all]) if (!w) w = pickWorkout(cat, fit, target, used, recent, prof.prefer);
+      for (const cat of [cats[qi], ...all]) if (!w) w = pickWorkout(cat, fit, target, used, recent, prof.prefer, sport);
       // Tests: non-event plans end with one to show the progress (FTP plans also test at the start of the build).
-      if (isTest && qi === 0) w = (workoutById(prof.test)?.duration <= mins * 60 ? workoutById(prof.test) : null) || pickWorkout("test", mins, 1) || w;
+      if (isTest && qi === 0) w = (workoutById(prof.test)?.duration <= mins * 60 ? workoutById(prof.test) : null) || pickWorkout("test", mins, 1, [], [], [], sport) || w;
       role = w ? (w.cat === "test" ? "test" : "quality") : "endurance";
-      if (!w) w = enduranceFor(mins, easyCap);
+      if (!w) w = enduranceFor(mins, easyCap, "", sport);
     } else if (d === longDay && avail.length > 1) {
-      w = enduranceFor(mins, longCap, recovery ? "" : prof.long[phase]);
+      w = enduranceFor(mins, longCap, longFlavour, sport, true);
       role = "long";
     } else {
       // The day after a hard session stays easy; otherwise a normal endurance ride.
       const afterHard = qDays.includes(d - 1) || strength.includes(d);
       const flav = !afterHard && !recovery && !easyFlavoured && prof.easy[phase];
-      w = afterHard || recovery ? enduranceFor(mins, Math.min(easyCap, 60)) : enduranceFor(mins, easyCap, flav || "");
+      w = afterHard || recovery ? enduranceFor(mins, Math.min(easyCap, afterHardCap), "", sport) : enduranceFor(mins, easyCap, flav || "", sport);
       if (flav && w?.id.includes(flav)) easyFlavoured = true;
-      if (strength.includes(d) && mins > 45) w = enduranceFor(mins, LIMITS.strengthRideMax);
-      if (afterHard && mins <= 45) w = pickWorkout("recovery", mins, 5);
+      if (strength.includes(d) && mins > 45) w = enduranceFor(mins, strengthMax, "", sport);
+      if (afterHard && mins <= 45 && !run) w = pickWorkout("recovery", mins, 5);
       role = afterHard ? "easy" : "endurance";
     }
     // Last day before an event: short openers ride.
     if (isLast && goal.type === "event" && date === addDays(goal.date, -1)) {
-      w = pickWorkout("recovery", Math.min(mins, 45), 10);
+      w = run ? workoutById("run-shakeout-20") : pickWorkout("recovery", Math.min(mins, 45), 10);
       role = "openers";
     }
     if (!w || (goal.type === "event" && date >= goal.date)) return;
@@ -198,15 +226,17 @@ export function parseDaysForm(form) {
     const m = Number(form.get("day" + d) || 0);
     if (m >= 30 && m <= 360) days[d] = Math.round(m);
   }
-  if (Object.keys(days).length < 2) return { error: "Pick at least 2 days you can ride." };
+  if (Object.keys(days).length < 2) return { error: `Pick at least 2 days you can ${form.get("sport") === "run" ? "run" : "ride"}.` };
   const strength = [...new Set(form.getAll("strength").map(Number).filter((d) => d >= 1 && d <= 7))].sort();
   return { days, strength };
 }
 
+// Running goals use their own fields (rtype, rfocus), so both sets can sit on one form.
 export function parseGoalForm(form, today) {
-  const type = String(form.get("type") || "");
-  if (!GOAL_TYPES[type]) return { error: "Pick a goal." };
-  const goal = { type };
+  const run = form.get("sport") === "run";
+  const type = String(form.get(run ? "rtype" : "type") || "");
+  if (!(run ? RUN_GOAL_TYPES : GOAL_TYPES)[type]) return { error: "Pick a goal." };
+  const goal = run ? { sport: "run", type } : { type };
   if (type === "event") {
     const date = String(form.get("date") || "");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Pick the event date." };
@@ -214,8 +244,9 @@ export function parseGoalForm(form, today) {
     if (weeks < MIN_WEEKS - 1) return { error: `The event needs to be at least ${MIN_WEEKS - 1} weeks away.` };
     if (weeks > 52) return { error: "Pick an event within the next year." };
     goal.date = date;
-    goal.name = String(form.get("name") || "").trim().slice(0, 80) || "My event";
-    goal.focus = FOCUS[form.get("focus")] ? String(form.get("focus")) : "endurance";
+    goal.name = String(form.get("name") || "").trim().slice(0, 80) || (run ? "My race" : "My event");
+    if (run) goal.focus = RUN_FOCUS[form.get("rfocus")] ? String(form.get("rfocus")) : "10k";
+    else goal.focus = FOCUS[form.get("focus")] ? String(form.get("focus")) : "endurance";
   }
   const level = LEVELS[form.get("level")] ? String(form.get("level")) : "intermediate";
   const wk = parseDaysForm(form);
@@ -234,10 +265,12 @@ export function generatePlan({ goal, level, days, strength = [] }, today, start 
   const weeks = [];
   const seen = {};
   let recent = [];
+  let loadWeek = 0;
   phases.forEach((phase, i) => {
     seen[phase] = (seen[phase] || 0) + (rec[i] ? 0 : 1);
     const weekStart = addDays(start, i * 7);
-    const built = buildWeek({ weekStart, phase, recovery: rec[i], weekInPhase: Math.max(0, seen[phase] - 1), goal, level, days, isLast: i === n - 1, isTest: tests.has(i + 1), recent, strength });
+    const built = buildWeek({ weekStart, phase, recovery: rec[i], weekInPhase: Math.max(0, seen[phase] - 1), goal, level, days, isLast: i === n - 1, isTest: tests.has(i + 1), recent, strength, loadWeek });
+    if (!rec[i]) loadWeek++;
     recent = [...built.map((s) => s.workoutId), ...recent].slice(0, 15); // about the last 3 weeks
     const sessions = built.filter((s) => s.date >= today);
     weeks.push({ n: i + 1, start: weekStart, phase, recovery: rec[i], sessions });
@@ -295,10 +328,11 @@ export function rebuildWeek(plan, week, days, today, { keepSkipped = false } = {
   else week.days = clean;
   let inPhase = 0;
   for (const w of plan.weeks.slice(0, i + 1)) if (w.phase === week.phase && !w.recovery) inPhase++;
+  const loadWeek = plan.weeks.slice(0, i).filter((w) => !w.recovery).length;
   const recent = plan.weeks.slice(Math.max(0, i - 3), i).flatMap((w) => w.sessions.map((s) => s.workoutId));
   const built = buildWeek({
     weekStart: week.start, phase: week.phase, recovery: week.recovery, weekInPhase: Math.max(0, inPhase - 1), goal: plan.goal, level: plan.level,
-    days: clean, isLast: i === plan.weeks.length - 1, isTest: testWeeks(plan).has(week.n), recent, strength: plan.strength || [],
+    days: clean, isLast: i === plan.weeks.length - 1, isTest: testWeeks(plan).has(week.n), recent, strength: plan.strength || [], loadWeek,
   });
   const keep = week.sessions.filter((s) => s.date < today || s.status === "done" || (s.date === today && s.status !== "planned") || (keepSkipped && s.status === "skipped"));
   const taken = new Set(keep.map((s) => s.date));

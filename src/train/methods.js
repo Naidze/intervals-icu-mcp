@@ -148,17 +148,98 @@ export const PROFILES = {
   }),
 };
 
+// ---- running ----
+// Running goals, from well-known running plans and coaches (Daniels, Pfitzinger, Hanson, Higdon, Friel, Seiler's
+// 80/20). Running loads tendons and bones far more than riding, so the rules are stricter: at most two hard runs
+// a week (one for beginners, and one in the base phase), most running easy, a long run of at most about a third of
+// the week, and long runs that grow gradually. Keys: "run:<type>" or "run:event:<focus>".
+//   quality: run categories (runs.js) per phase; long / easy: id fragments for the long run and one easy run
+//   longMax: longest run (min) by level; easyMax: longest other easy run (min) by level
+const RP = (o) => ({
+  split: [0.45, 0.35, 0.2],
+  hard: { base: 1, build: 2, peak: 2 },
+  long: {},
+  easy: { base: "strides", build: "strides" },
+  longMax: { beginner: 75, intermediate: 105, advanced: 120 },
+  easyMax: { beginner: 40, intermediate: 50, advanced: 60 },
+  hardShare: 0.35,
+  test: "run-test-30",
+  testBuild: false,
+  prefer: [],
+  intensity: "80/20: about 80% of running time easy, the rest threshold and faster",
+  ...o,
+});
+export const RUN_PROFILES = {
+  "run:fitness": RP({
+    label: "Run fitter",
+    hint: "A balanced 12 weeks: easy running, a growing long run, then threshold and VO2max sessions. Ends with a threshold test.",
+    quality: { base: ["steady", "hills"], build: ["threshold", "vo2max"], peak: ["vo2max", "threshold"], taper: ["threshold"] },
+    focus: "general running fitness: easy volume, a growing long run, threshold and VO2max sessions",
+  }),
+  "run:base": RP({
+    label: "Build my running base",
+    hint: "Mostly easy running with strides, a long run that grows, and a few hill and speed sessions.",
+    split: [0.65, 0.35, 0],
+    quality: { base: ["hills", "speed"], build: ["threshold", "vo2max"], peak: ["vo2max"], taper: ["speed"] },
+    hard: { base: 1, build: 1, peak: 1 },
+    longMax: { beginner: 90, intermediate: 120, advanced: 135 },
+    hardShare: 0.25,
+    intensity: "polarised: almost all running easy, with strides, short hills and a little speed",
+    focus: "a running base: easy volume and a long run that grows, few hard sessions",
+  }),
+  "run:event:5k": RP({
+    label: "5 km",
+    split: [0.4, 0.35, 0.25],
+    quality: { base: ["hills", "threshold"], build: ["vo2max", "threshold"], peak: ["vo2max", "speed", "threshold"], taper: ["vo2max"] },
+    prefer: ["5k", "vo2", "fartlek"],
+    longMax: { beginner: 60, intermediate: 75, advanced: 90 },
+    focus: "a 5 km race: VO2max reps at 5 km pace, threshold, and speed for the finish",
+  }),
+  "run:event:10k": RP({
+    label: "10 km",
+    split: [0.4, 0.35, 0.25],
+    quality: { base: ["hills", "threshold"], build: ["threshold", "vo2max"], peak: ["vo2max", "threshold", "race"], taper: ["threshold"] },
+    prefer: ["10k", "th-", "cruise"],
+    longMax: { beginner: 75, intermediate: 90, advanced: 105 },
+    focus: "a 10 km race: threshold and cruise intervals, VO2max reps, some 10 km race pace",
+  }),
+  "run:event:half": RP({
+    label: "Half marathon",
+    split: [0.45, 0.35, 0.2],
+    quality: { base: ["steady", "hills"], build: ["threshold", "steady"], peak: ["race", "threshold", "vo2max"], taper: ["threshold"] },
+    long: { build: "prog", peak: "prog" },
+    prefer: ["hm", "tempo", "th-"],
+    longMax: { beginner: 105, intermediate: 120, advanced: 135 },
+    focus: "a half marathon: threshold and half marathon pace, a long run up to about two hours",
+  }),
+  "run:event:marathon": RP({
+    label: "Marathon",
+    split: [0.45, 0.35, 0.2],
+    quality: { base: ["steady", "hills"], build: ["steady", "threshold"], peak: ["race", "steady", "threshold"], taper: ["steady"] },
+    long: { build: "mp", peak: "mp" },
+    prefer: ["mp", "steady"],
+    longMax: { beginner: 150, intermediate: 165, advanced: 180 },
+    easyMax: { beginner: 45, intermediate: 60, advanced: 75 },
+    focus: "a marathon: a long run that grows to about three hours with marathon-pace blocks, steady running, threshold",
+  }),
+};
+export const RUN_GOAL_TYPES = { event: "Get ready for a race", fitness: RUN_PROFILES["run:fitness"].label, base: RUN_PROFILES["run:base"].label };
+export const RUN_GOAL_HINTS = { fitness: RUN_PROFILES["run:fitness"].hint, base: RUN_PROFILES["run:base"].hint };
+export const RUN_FOCUS = Object.fromEntries(["5k", "10k", "half", "marathon"].map((k) => [k, RUN_PROFILES["run:event:" + k].label]));
+export const isRunGoal = (goal) => goal?.sport === "run";
+
 // Goal types and event kinds, as shown on the goal form.
 export const GOAL_TYPES = Object.fromEntries(["event", "ftp", "fitness", "base", "weight", "climb", "sprint"].map((k) => [k, k === "event" ? "Get ready for an event" : PROFILES[k].label]));
 export const GOAL_HINTS = Object.fromEntries(Object.keys(GOAL_TYPES).filter((k) => PROFILES[k]).map((k) => [k, PROFILES[k].hint]));
 export const FOCUS = Object.fromEntries(["endurance", "race", "crit", "climb", "tt"].map((k) => [k, PROFILES["event:" + k].label]));
 
 export function profileFor(goal) {
+  if (isRunGoal(goal)) return goal.type === "event" ? RUN_PROFILES["run:event:" + goal.focus] || RUN_PROFILES["run:event:10k"] : RUN_PROFILES["run:" + goal.type] || RUN_PROFILES["run:fitness"];
   if (goal?.type === "event") return PROFILES["event:" + goal.focus] || PROFILES["event:endurance"];
   return PROFILES[goal?.type] || PROFILES.fitness;
 }
 
-export const goalLabel = (goal) => (goal?.type === "event" ? `${goal.name || "event"} on ${goal.date} (${profileFor(goal).label.toLowerCase()})` : profileFor(goal).label.toLowerCase());
+export const goalLabel = (goal) => (goal?.type === "event" ? `${goal.name || "event"} on ${goal.date} (${profileFor(goal).label.toLowerCase()}${isRunGoal(goal) ? " run" : ""})` : profileFor(goal).label.toLowerCase());
 
 const weekMinutes = (days) => Object.values(days || {}).reduce((a, m) => a + (m >= 30 ? m : 0), 0);
 export const isCrunched = (days) => weekMinutes(days) <= LIMITS.crunchedMinutes;
@@ -175,6 +256,8 @@ export function hardCapFor({ phase, recovery }, n, level, goal, days) {
   if (n < 4 && !(crunched && n >= 3 && level !== "beginner")) cap = Math.min(cap, 1);
   if (level === "advanced" && phase !== "base" && n >= 5) cap += 1;
   if (level === "beginner") cap = Math.min(cap, 2);
+  // Running: two hard runs a week at most, one for beginners and in the base phase (injury risk).
+  if (isRunGoal(goal)) cap = Math.min(cap, level === "beginner" || phase === "base" ? 1 : 2);
   return Math.max(1, Math.min(cap, 3, n - 1));
 }
 
