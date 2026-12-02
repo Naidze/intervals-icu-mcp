@@ -79,7 +79,7 @@ export async function liveSteps(env, job) {
   const usable = out ? all.filter((st) => st.ai !== "workers-ai") : all;
   const rested = usable.filter((st) => !(cool?.[stepKey(st)] > Date.now()));
   if (rested.length < usable.length) console.log(`AI: resting after a failure: ${usable.filter((st) => !rested.includes(st)).map(stepKey).join(", ")}`);
-  return { steps: rested.length ? rested : usable, skipped };
+  return { steps: rested.length ? rested : usable, skipped, resting: rested.length ? usable.filter((st) => !rested.includes(st)) : [] };
 }
 // After a failure: a used-up Workers AI allowance is remembered until midnight UTC; a model that was slow or
 // broke rests for a while (cooldownMs). A request Gemini refused as bad is our fault, not the model's.
@@ -709,8 +709,10 @@ export async function chat(env, plan, today, athlete, history) {
   while (h.length && h[0].role !== "user") h.shift(); // both want the conversation to start with the user
   const scale = env.COACH_TIME_SCALE ?? 1; // tests run the budget faster
   const end = Date.now() + CHAT_BUDGET_MS * scale;
-  const { steps, skipped } = await liveSteps(env, "chat");
+  const { steps, skipped, resting } = await liveSteps(env, "chat");
   const first = aiSteps(env, "chat")[0];
+  // Why the first model didn't answer, for the note under a backup's reply ("Gemma 4 took too long").
+  let firstWhy = resting.some((st) => stepKey(st) === stepKey(first)) ? `${stepName(first)} was skipped after failing a few minutes ago` : null;
   const fails = [...skipped];
   // An answer that promised a change it didn't make: kept in case no other model makes it.
   let unkept = null;
@@ -723,16 +725,18 @@ export async function chat(env, plan, today, athlete, history) {
     const changes = [];
     // A workout built with build_workout waits in the chat as a preview (draft) for the athlete's yes.
     const ctx = { lastUser: [...h].reverse().find((m) => m.role === "user")?.text || "", drafts: [] };
-    const done = (out) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}) });
+    const done = (out) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}) });
     try {
       const out = ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
       if (!out.promised) return done(out);
       console.log(`chat: ${stepName(st)} didn't make the change it described; trying the next model`);
+      if (stepKey(st) === stepKey(first)) firstWhy = `${stepName(first)} described it without building it`;
       unkept = unkept || done({ reply: out.reply, changes: [] });
     } catch (e) {
       if (changes.length) return done({ reply: "Done: " + changes.join(" "), changes });
       if (ctx.unkept) unkept = unkept || done({ reply: ctx.unkept, changes: [] });
       console.log(`chat: ${stepName(st)} failed: ${String(e?.message || e).slice(0, 200)}`);
+      if (stepKey(st) === stepKey(first)) firstWhy = whyFailed(ai, e, stepName(st)).replace(/ is used up \(it resets at midnight UTC\)/, " was used up");
       fails.push({ ai, model: st.model, e });
       await noteFail(env, st, e);
       if (ai === "gemini" && !fallsBack(e)) break;

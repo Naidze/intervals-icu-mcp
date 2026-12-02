@@ -24,9 +24,9 @@ export const AI_CONFIG = {
   // Workout photos in the coach chat (photo.js): GLM 4.7 Flash reads text only, so photos go to Gemini (free tier
   // takes images) first and to this Workers AI vision model when Gemini fails. Variable: WORKERS_VISION_MODEL.
   visionModel: "@cf/meta/llama-4-scout-17b-16e-instruct",
-  // A model that timed out or failed is skipped for this long (for every rider), so the next message goes
+  // A model that timed out or failed is skipped for this long (5 min: one slow answer shouldn't keep the best model out for long) (for every rider), so the next message goes
   // straight to one that works. Variable: AI_COOLDOWN_MS (0 turns it off).
-  cooldownMs: 10 * 60 * 1000,
+  cooldownMs: 5 * 60 * 1000,
 };
 
 // The order models are asked in, and the most time each may take (ms). chat: the rider is waiting, so a slow
