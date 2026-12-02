@@ -119,7 +119,7 @@ details.tssinfo{margin:8px 0 4px;font-size:13px;color:var(--muted)}details.tssin
 ul.sess li .d,ul.sess li span{color:var(--muted);font-size:13px}ul.sess li a{font-weight:600;text-decoration:none}ul.sess li.past{opacity:.55}ul.sess li.today a{color:var(--accent)}
 @media (max-width:640px){ul.sess li{grid-template-columns:32px 76px 1fr auto;gap:4px 10px}ul.sess li .r{display:none}}
 form#goal .card{margin-bottom:12px}h2.first{margin-top:0}
-.opts{display:grid;gap:8px}label.opt{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.opts{display:grid;gap:8px}.opts.two{grid-template-columns:1fr 1fr}label.opt{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
 label.opt input{width:auto;margin-top:4px}label.opt b{display:block;font-weight:600}label.opt small{color:var(--muted);font-size:13px}
 label.opt:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--card))}
 .evf{margin-top:14px}.days{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}

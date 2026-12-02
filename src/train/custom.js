@@ -1,6 +1,7 @@
-// Rides the coach builds from your own words when the library has nothing like it ("2x8 threshold"): the AI
-// gives the steps in % of FTP, they're checked and kept on the plan (plan.custom), and the ride goes on the day
-// like any library workout (same checks, same Intervals.icu sync).
+// Workouts the coach builds from your own words when the library has nothing like it ("2x8 threshold", "a
+// running version of today's tempo"): the AI gives the steps in % of FTP (rides) or % of threshold pace (runs),
+// they're checked and shown as a preview in the chat (photo.js draftCard), and only when you save it the workout
+// is kept on the plan (plan.custom) and goes on the day like any library workout (same checks, same sync).
 
 import { describe, flatten, useCustom } from "./workouts.js";
 import { setWorkout } from "./manage.js";
@@ -30,10 +31,20 @@ function step(x, depth = 0) {
   return clampPct(p) ? { d, p, ...L } : null;
 }
 
-// Category from what the ride does: the hardest zone it spends real time in.
-function categoryOf(steps) {
+// Category from what the workout does: the hardest zone it spends real time in.
+function categoryOf(steps, sport = "ride") {
   const segs = flatten(steps).filter((s) => s.p != null);
   const work = (lo, hi) => segs.filter((s) => s.p >= lo && s.p < hi).reduce((a, s) => a + s.d, 0);
+  if (sport === "run") {
+    // Run zones (sport.js): threshold 95-101 % of threshold pace, VO2max to 112, faster is speed.
+    const total = flatten(steps).reduce((a, s) => a + s.d, 0);
+    if (work(113, 999) >= 120) return "speed";
+    if (work(102, 113) >= 120) return "vo2max";
+    if (work(95, 102) >= 300) return "threshold";
+    if (work(88, 95) >= 600) return "steady";
+    if (total >= 75 * 60) return "long";
+    return total <= 40 * 60 && !segs.some((s) => s.p > 76) ? "recovery" : "easy";
+  }
   if (work(150, 999) >= 30) return "sprint";
   if (work(121, 150) >= 60) return "anaerobic";
   if (work(106, 121) >= 120) return "vo2max";
@@ -50,21 +61,26 @@ export function parseSteps(list) {
   return steps.length && steps.every(Boolean) ? steps : null;
 }
 
-// Builds the ride and puts it on `date`. Returns { text } or { error }. Mutates the plan.
-export function customRide(plan, args, today) {
+// A workout the coach built, checked, as a draft for the chat's preview card (nothing is saved yet).
+// Returns { draft } or { error }.
+export function buildDraft(args, today) {
+  const sport = args?.sport === "run" ? "run" : "ride";
   const steps = parseSteps(args?.steps);
-  if (!steps) return { error: "Steps need minutes and a % of FTP (30-200), or a repeat with steps." };
+  if (!steps) return { error: `Steps need minutes and a % of ${sport === "run" ? "threshold pace" : "FTP"} (30-200), or a repeat with steps.` };
   const total = flatten(steps).reduce((a, s) => a + s.d, 0);
-  if (total < 15 * 60 || total > 6 * 3600) return { error: "A ride should be between 15 minutes and 6 hours." };
-  const res = placeCustom(plan, { name: args?.name, about: args?.about, steps }, String(args?.date || ""), today, "Built by your coach from what you asked for.");
-  return res.error ? res : { text: `${res.text} (${Math.round(res.workout.duration / 60)} min, built for you)` };
+  if (total < 15 * 60 || total > 6 * 3600) return { error: `A ${sport === "run" ? "run" : "ride"} should be between 15 minutes and 6 hours.` };
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(args?.date || "")) && args.date >= today ? String(args.date) : today;
+  const name = String(args?.name || "").trim().slice(0, 60) || (sport === "run" ? "Custom run" : "Custom ride");
+  const about = String(args?.about || "").trim().slice(0, 240);
+  return { draft: { kind: sport, from: "coach", name, date, steps, ...(about ? { note: about } : {}), status: "pending" } };
 }
 
-// Keeps a ride made of our own steps on the plan (plan.custom) and puts it on `date`, in place of that day's
-// ride. Returns { text, workout } or { error }. Mutates the plan.
-export function placeCustom(plan, { name, about, steps }, date, today, aboutDefault = "") {
+// Keeps a workout made of our own steps on the plan (plan.custom) and puts it on `date`, in place of that day's
+// workout. Returns { text, workout } or { error }. Mutates the plan.
+export function placeCustom(plan, { name, about, steps, sport = "ride" }, date, today, aboutDefault = "") {
   const id = "my-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  const def = { id, cat: categoryOf(steps), name: String(name || "").trim().slice(0, 60) || "Custom ride", about: String(about || "").trim().slice(0, 240) || aboutDefault, steps };
+  const run = sport === "run";
+  const def = { id, cat: categoryOf(steps, sport), name: String(name || "").trim().slice(0, 60) || (run ? "Custom run" : "Custom ride"), about: String(about || "").trim().slice(0, 240) || aboutDefault, steps, ...(run ? { sport: "run" } : {}) };
   plan.custom = { ...(plan.custom || {}), [id]: def };
   useCustom(plan.custom);
   const res = setWorkout(plan, date, id, today);

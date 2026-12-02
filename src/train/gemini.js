@@ -6,9 +6,10 @@
 import { addDays } from "../util.js";
 import { isStrengthDay } from "./adapt.js";
 import { makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength } from "./manage.js";
-import { customRide } from "./custom.js";
+import { buildDraft } from "./custom.js";
 import { PHASES, allSessions, weekLoad, weekOf } from "./plan.js";
-import { CATEGORIES, WORKOUTS, workoutById } from "./workouts.js";
+import { CATEGORIES, RUN_CATEGORIES, libraryFor, workoutById } from "./workouts.js";
+import { fmtPace, paceAt } from "./sport.js";
 import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls, toolTurn } from "./workersai.js";
 import { AI_CONFIG, AI_NAMES, CHAINS, MODEL_NAMES } from "./ai-config.js";
 
@@ -454,7 +455,10 @@ export function planContext(plan, today, athlete, { back = 7, ahead = 14, log = 
   const wk = weekOf(plan, today);
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
   const lines = [
-    `Today is ${today}. Rider FTP ${athlete?.ftp || "unknown"} W.`,
+    `Today is ${today}. Rider FTP ${athlete?.ftp || "unknown"} W. Threshold running pace ${athlete?.runPace || athlete?.myPace ? fmtPace(paceAt(100, athlete.runPace || athlete.myPace)) + "/km" : "unknown"}.`,
+    plan.goal?.sport === "run"
+      ? "This is a RUNNING plan: the sessions are runs (steps in % of threshold pace). Rides are cross-training unless the athlete asks for one."
+      : "This is a CYCLING plan: the sessions are rides (steps in % of FTP). The athlete can ask for a run on any day.",
     `Goal: ${plan.goal.type === "event" ? `${plan.goal.name} on ${plan.goal.date} (${plan.goal.focus})` : plan.goal.type}. Plan ${plan.start} to ${plan.goal.date}, level ${plan.level}.`,
     wk ? `This is week ${wk.n} of ${plan.weeks.length}, ${PHASES[wk.phase].name} phase${wk.recovery ? " (recovery week)" : ""}.` : "",
     // Week numbers with their dates, so "make week 5 the recovery week" means the right days.
@@ -472,7 +476,7 @@ export function planContext(plan, today, athlete, { back = 7, ahead = 14, log = 
       .filter((s) => s.date >= addDays(today, -back) && s.date <= addDays(today, ahead))
       .map((s) => {
         const w = workoutById(s.workoutId);
-        return `${s.date}: ${w.id}, ${w.name}, ${Math.round(w.duration / 60)}, ${w.tss}, ${s.status}${s.adapted ? " (adjusted)" : ""}, ${s.role}${s.rpe ? `, RPE ${s.rpe}` : ""}`;
+        return `${s.date}: ${w.id}, ${w.name}${w.sport === "run" ? " (run)" : ""}, ${Math.round(w.duration / 60)}, ${w.tss}, ${s.status}${s.adapted ? " (adjusted)" : ""}, ${s.role}${s.rpe ? `, RPE ${s.rpe}` : ""}`;
       }),
     `Runs (not planned, the rider runs occasionally; they add fatigue): ${Object.entries(plan.runs || {}).filter(([d]) => d >= addDays(today, -14)).map(([d, r]) => `${d} ${Math.round(r.time / 60)} min load ${r.load}`).join("; ") || "none in the last 2 weeks"}.`,
     // Dated, because a log line written yesterday says "today's ride" about yesterday.
@@ -550,25 +554,30 @@ export function plainNote(plan, today) {
 
 // ---- chat with tools ----
 
-const CHAT_PROMPT = `You are the rider's cycling coach inside their training app. Answer briefly and concretely, using the plan data given.
-You can change the plan with the tools, but only when the rider asks for a change or clearly agrees to one. Rules:
-- Only change days from today on. Keep about 80% of riding easy, never put two hard days in a row, and never put a hard ride on a strength day or the day after one.
-- To find workouts, call find_workouts; only use workout ids it returns or that appear in the plan.
-- When the rider asks for a specific session the library doesn't have (say "2x8 threshold"), build it with custom_ride instead of picking something else: a warm-up, the main set exactly as asked, recoveries between efforts and a cool-down, in % of FTP (Z1 50, Z2 65, tempo 82, sweet spot 90, threshold 97-100, VO2max 110-120). Keep it within the rider's time for that day.
-- Which weeks are recovery weeks is set with recovery_week (the Plan chart shows it); adding or easing rides doesn't make a week a recovery week. When the rider asks to make a different week the recovery week, call recovery_week. If the rider has already changed the rides themselves or wants them kept, use replan: false.
+const CHAT_PROMPT = `You are the athlete's cycling and running coach inside their training app. Answer briefly and concretely, using the plan data given.
+You can change the plan with the tools, but only when the athlete asks for a change or clearly agrees to one. Rules:
+- Only change days from today on. Keep about 80% of training easy, never put two hard days in a row, and never put a hard session on a strength day or the day after one.
+- To find workouts, call find_workouts (sport "ride" or "run"); only use workout ids it returns or that appear in the plan.
+- Never skip or remove a planned workout unless the athlete asks for a day off or to skip it. Replacing a workout is not skipping: put the new one on the day and the old one goes.
+- When the athlete asks for a specific session the library doesn't have (say "2x8 threshold"), asks for a workout of the other sport (a run on a cycling plan, a ride on a running plan), or asks to see how a workout would look, build it with build_workout: a warm-up, the main set exactly as asked, recoveries between efforts and a cool-down. It shows the athlete a preview with the steps and graph, and nothing changes until they tap Save or say yes; then it goes on that day in place of the planned workout. Keep it within their time for that day.
+  Rides in % of FTP: Z1 50, Z2 65, tempo 82, sweet spot 90, threshold 97-100, VO2max 110-120.
+  Runs in % of threshold pace (as speed, so higher is faster): easy 75-82, warm-up ramp 70-80, steady/marathon pace 88-92, tempo 92-95, threshold/cruise intervals 97-100, 10 km pace 102-104, 5 km/VO2max 105-110, strides 115-125, easy jog recoveries 65-72. Reps by time (e.g. 3 x 10 min), with jog recoveries inside the repeat. A run of the same purpose is usually shorter than the ride (about 45-60 min for a ride of 60-90 min).
+- When a preview is waiting and the athlete says "create", "save", "yes" or similar, they mean that workout: don't build or change anything else.
+- Which weeks are recovery weeks is set with recovery_week (the Plan chart shows it); adding or easing rides doesn't make a week a recovery week. When the athlete asks to make a different week the recovery week, call recovery_week. If the athlete has already changed the sessions themselves or wants them kept, use replan: false.
 - After changing things, say in one or two sentences what you changed, only what the tools reported.
-Plain text, no markdown tables. Write dates for the rider like "Wed 2 Dec", "today" or "tomorrow", never as YYYY-MM-DD.`;
+Plain text, no markdown tables. Write dates for the athlete like "Wed 2 Dec", "today" or "tomorrow", never as YYYY-MM-DD.`;
 
 const TOOLS = [
   {
     functionDeclarations: [
       {
         name: "find_workouts",
-        description: "Search the workout library. Returns id, name, minutes, load and level (1-10, harder is higher).",
+        description: "Search the workout library (rides or runs). Returns id, name, minutes, load and level (1-10, harder is higher). Ride categories: " + CATEGORIES.map((c) => c.id).join(", ") + ". Run categories: " + RUN_CATEGORIES.map((c) => c.id).join(", ") + ".",
         parameters: {
           type: "OBJECT",
           properties: {
-            category: { type: "STRING", enum: CATEGORIES.map((c) => c.id) },
+            sport: { type: "STRING", enum: ["ride", "run"] },
+            category: { type: "STRING", enum: [...new Set([...CATEGORIES, ...RUN_CATEGORIES].map((c) => c.id))] },
             max_minutes: { type: "INTEGER" },
             min_minutes: { type: "INTEGER" },
           },
@@ -582,7 +591,7 @@ const TOOLS = [
       },
       {
         name: "set_ride",
-        description: "Put a library workout on a date: replaces that day's ride, or adds one on a rest day.",
+        description: "Put a library workout (ride or run) on a date: replaces that day's workout, or adds one on a rest day.",
         parameters: { type: "OBJECT", properties: { date: { type: "STRING" }, workout_id: { type: "STRING" } }, required: ["date", "workout_id"] },
       },
       {
@@ -591,14 +600,15 @@ const TOOLS = [
         parameters: { type: "OBJECT", properties: { date: { type: "STRING" }, undo: { type: "BOOLEAN" } }, required: ["date"] },
       },
       {
-        name: "custom_ride",
-        description: "Build a ride from steps (in % of FTP) and put it on a date, replacing that day's ride. Use it when the rider asks for a workout the library doesn't have. A step is {minutes, percent} (steady), {minutes, from_percent, to_percent} (ramp) or {repeat, steps: [steady or ramp steps]}.",
+        name: "build_workout",
+        description: "Build a ride (steps in % of FTP) or a run (steps in % of threshold pace) for a date and show it to the athlete as a preview with Save / Cancel. Nothing is saved until they agree; saving puts it on that day in place of the planned workout. Use it when the athlete asks for a workout the library doesn't have, a workout of the other sport, or to see how one would look. A step is {minutes, percent} (steady), {minutes, from_percent, to_percent} (ramp) or {repeat, steps: [steady or ramp steps]}.",
         parameters: {
           type: "OBJECT",
           properties: {
             date: { type: "STRING" },
-            name: { type: "STRING", description: "Short title, e.g. 'Threshold 2×8'" },
-            about: { type: "STRING", description: "One sentence on how to ride it" },
+            sport: { type: "STRING", enum: ["ride", "run"] },
+            name: { type: "STRING", description: "Short title, e.g. 'Threshold 2×8' or 'Tempo run 3×10'" },
+            about: { type: "STRING", description: "One sentence on how to do it" },
             steps: {
               type: "ARRAY",
               items: {
@@ -618,7 +628,7 @@ const TOOLS = [
               },
             },
           },
-          required: ["date", "name", "steps"],
+          required: ["date", "sport", "name", "steps"],
         },
       },
       {
@@ -628,28 +638,43 @@ const TOOLS = [
       },
       {
         name: "skip_ride",
-        description: "Skip the planned ride on a date (removes it from the calendar).",
+        description: "Skip the planned workout on a date (removes it from the calendar). Only when the athlete asks for a day off or to skip it; never to make room for another workout.",
         parameters: { type: "OBJECT", properties: { date: { type: "STRING" } }, required: ["date"] },
       },
     ],
   },
 ];
 
-function runTool(plan, call, today) {
+// The athlete's own words ask for a day off: a skip needs that, so the coach never drops a workout by itself
+// (it once skipped today's ride when asked to "create" a run in its place).
+export const asksToSkip = (text) =>
+  /\b(skip|rest|day off|off (today|tomorrow)|take (it|today|tomorrow|the day|\w+day) off|cancel|remove|drop|delete|no (ride|run|training|workout)|can'?t (ride|run|train|make it)|won'?t (ride|run|train|be able)|sick|ill\b|injur|travel|away)|praleis|poils|atšauk|nebus|negal/i.test(String(text || ""));
+
+// ctx: { lastUser: the athlete's latest message, drafts: [] collects workouts built for a preview }.
+function runTool(plan, call, today, ctx = {}) {
   // Dates may come back as "Sat 2026-12-05", the way the AI sees them in the plan data.
   const a = { ...(call.args || {}) };
   for (const k of ["date", "from", "to"]) if (typeof a[k] === "string") a[k] = (a[k].match(/\d{4}-\d{2}-\d{2}/) || [a[k]])[0];
   if (call.name === "find_workouts") {
-    const list = WORKOUTS.filter(
+    const sport = a.sport === "run" || (!a.sport && RUN_CATEGORIES.some((c) => c.id === a.category) && !CATEGORIES.some((c) => c.id === a.category)) ? "run" : "ride";
+    const list = libraryFor(sport).filter(
       (w) => w.cat === a.category && (!a.max_minutes || w.duration <= a.max_minutes * 60) && (!a.min_minutes || w.duration >= a.min_minutes * 60)
     ).slice(0, 25);
     return { workouts: list.map((w) => ({ id: w.id, name: w.name, minutes: Math.round(w.duration / 60), load: w.tss, level: w.level })) };
   }
+  if (call.name === "build_workout" || call.name === "custom_ride") {
+    const res = buildDraft({ ...a, sport: a.sport || (call.name === "custom_ride" ? "ride" : "") }, today);
+    if (res.error) return { error: res.error };
+    (ctx.drafts || []).push(res.draft);
+    return { ok: true, preview: `Showing ${res.draft.name} to the athlete for ${res.draft.date}; it's saved only when they agree.` };
+  }
   let res;
   if (call.name === "move_ride") res = moveSession(plan, String(a.from), String(a.to), today);
   else if (call.name === "set_ride") res = setWorkout(plan, String(a.date), String(a.workout_id), today);
-  else if (call.name === "skip_ride") res = skipSession(plan, String(a.date), today);
-  else if (call.name === "custom_ride") res = customRide(plan, a, today);
+  else if (call.name === "skip_ride") {
+    if (ctx.lastUser != null && !asksToSkip(ctx.lastUser)) return { error: "The athlete didn't ask to skip. To replace the workout, use set_ride or build_workout; otherwise leave it." };
+    res = skipSession(plan, String(a.date), today);
+  }
   else if (call.name === "recovery_week") res = setRecoveryWeek(plan, a.week, today, a.instead_of ?? null, { replan: a.replan !== false && a.replan !== "false" });
   else if (call.name === "strength_day") {
     res = a.undo ? undoStrength(plan, String(a.date), today) : makeStrength(plan, String(a.date), today);
@@ -690,9 +715,11 @@ export async function chat(env, plan, today, athlete, history) {
     // The last model may use all the time left; Gemini then also tries another lite model when busy.
     const t = { until: last ? end : Math.min(end, Date.now() + st.ms * scale), min: 1000 * scale, last, st };
     const changes = [];
-    const done = (out) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first } : {}) });
+    // A workout built with build_workout waits in the chat as a preview (draft) for the athlete's yes.
+    const ctx = { lastUser: [...h].reverse().find((m) => m.role === "user")?.text || "", drafts: [] };
+    const done = (out) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}) });
     try {
-      return done(ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t) : await workersChat(env, plan, today, athlete, h, changes, t));
+      return done(ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx));
     } catch (e) {
       if (changes.length) return done({ reply: "Done: " + changes.join(" "), changes });
       console.log(`chat: ${stepName(st)} failed: ${String(e?.message || e).slice(0, 200)}`);
@@ -708,7 +735,7 @@ export async function chat(env, plan, today, athlete, history) {
 // just to say so.
 const doneReply = (text, changes) => (text ? text : "Done: " + changes.join(" "));
 
-async function geminiChat(env, plan, today, athlete, h, changes, t) {
+async function geminiChat(env, plan, today, athlete, h, changes, t, ctx = {}) {
   const contents = h.map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
   contents[0] = { role: "user", parts: [{ text: `Plan data:\n${planContext(plan, today, athlete, CHAT_CONTEXT)}\n\n${contents[0].parts[0].text}` }] };
   for (let turn = 0; turn < 5; turn++) {
@@ -719,10 +746,12 @@ async function geminiChat(env, plan, today, athlete, h, changes, t) {
     if (!calls.length) return { reply: textOf(parts) || "Sorry, I don't have an answer for that.", changes };
     contents.push({ role: "model", parts });
     const results = calls.map((p) => {
-      const result = runTool(plan, p.functionCall, today);
+      const result = runTool(plan, p.functionCall, today, ctx);
       if (result.done) changes.push(result.done);
       return { name: p.functionCall.name, result };
     });
+    // A workout to preview: the card says the rest, no extra round trip.
+    if (ctx.drafts?.length) return { reply: textOf(parts), changes };
     if (results.every((r) => isChange(r.name) && r.result.done)) return { reply: doneReply(textOf(parts), changes), changes };
     contents.push({ role: "user", parts: results.map((r) => ({ functionResponse: { name: r.name, response: r.result } })) });
   }
@@ -740,7 +769,7 @@ function workersReply(text, changes) {
   return t || "Sorry, I couldn't do that just now. Try asking again in a moment. Your plan is unchanged.";
 }
 
-async function workersChat(env, plan, today, athlete, h, changes, t) {
+async function workersChat(env, plan, today, athlete, h, changes, t, ctx = {}) {
   const messages = [
     { role: "system", content: `${CHAT_PROMPT}\n\nPlan data:\n${planContext(plan, today, athlete, CHAT_CONTEXT)}` },
     ...h.map((m) => ({ role: m.role === "model" ? "assistant" : "user", content: m.text })),
@@ -758,11 +787,12 @@ async function workersChat(env, plan, today, athlete, h, changes, t) {
     if (!calls.length) return { reply: workersReply(text, changes), changes };
     let allDone = true;
     const results = calls.map((c) => {
-      const result = runTool(plan, { name: c.name, args: c.args }, today);
+      const result = runTool(plan, { name: c.name, args: c.args }, today, ctx);
       if (result.done) changes.push(result.done);
       if (!isChange(c.name) || !result.done) allDone = false;
       return result;
     });
+    if (ctx.drafts?.length) return { reply: workersReply(text, changes), changes };
     messages.push(...toolTurn(calls, results));
     if (allDone) return { reply: "Done: " + changes.join(" "), changes };
   }

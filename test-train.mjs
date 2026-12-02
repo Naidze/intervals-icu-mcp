@@ -50,7 +50,8 @@ globalThis.fetch = async (url, init = {}) => {
     if (body.generationConfig.responseMimeType === "application/json") return Response.json({ candidates: [{ content: { parts: [{ text: (body.systemInstruction.parts[0].text.includes("Each morning") ? G.dailyFn || (() => "{}") : G.planFn)(last.text, body) }] } }] });
     if (!body.tools) return Response.json({ candidates: [{ content: { parts: [{ text: "Easy day today: keep it relaxed." }] } }] });
     if (last.functionResponse) return Response.json({ candidates: [{ content: { parts: [{ text: "Moved it for you." }] } }] });
-    if (/custom/i.test(last.text || "") && G.custom) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "custom_ride", args: G.custom } }] } }] });
+    if (/custom/i.test(last.text || "") && G.custom) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "build_workout", args: G.custom } }] } }] });
+    if (/xskipx/i.test(last.text || "") && G.skipCall) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "skip_ride", args: G.skipCall } }] } }] });
     if (/recovery week/i.test(last.text || "") && G.recovery) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "recovery_week", args: G.recovery } }] } }] });
     if (/move/i.test(last.text)) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "move_ride", args: G.move } }] } }] });
     return Response.json({ candidates: [{ content: { parts: [{ text: "Your week looks good." }] } }] });
@@ -626,13 +627,19 @@ assert(G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse.response.er
 }
 // a workout the library doesn't have: the coach builds it from the rider's words
 G.custom = { date: gToday, name: "Threshold 2×8", about: "Two 8-minute efforts at threshold.", steps: [{ minutes: 10, from_percent: 50, to_percent: 75, label: "Warm-up" }, { repeat: 2, steps: [{ minutes: 8, percent: 98, label: "Threshold" }, { minutes: 4, percent: 55 }] }, { minutes: 10, percent: 50 }] };
-r = await post("/watts-next/coach", { q: "custom: I want 2x8 threshold today" });
+const beforeBuild = allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday)?.workoutId;
+r = await post("/watts-next/coach", { q: "custom: I want 2x8 threshold today", cid: "build01" }, { accept: "application/json" });
+let bj = await r.json();
+chatLog = JSON.parse(store.get("train:chat"));
+assert(chatLog.at(-1).draft?.status === "pending" && chatLog.at(-1).draft.from === "coach" && bj.card.includes("Threshold 2×8") && bj.card.includes('value="save"') && bj.card.includes("<svg") && bj.reply.includes("tap Save"), "the coach shows a workout it built as a preview card with Save and Cancel");
+assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday)?.workoutId === beforeBuild && !G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse, "nothing changes on the plan until it's saved, and no extra AI round trip");
+r = await post("/watts-next/coach", { q: "create" });
 gp = JSON.parse(store.get("train:plan"));
 chatLog = JSON.parse(store.get("train:chat"));
 const cs = allSessions(gp).find((x) => x.date === gToday);
 const cdef = gp.custom?.[cs?.workoutId];
-assert(cs && cs.workoutId.startsWith("my-") && cdef && cdef.cat === "threshold" && cs.role === "quality" && chatLog.at(-1).changes[0].includes("Threshold 2×8") && chatLog.at(-1).changes[0].includes("44 min"), "the coach builds a ride the library doesn't have and puts it on the day");
-assert(G.calls.find((c) => c.body?.tools)?.body.tools[0].functionDeclarations.some((f) => f.name === "custom_ride") && G.calls.find((c) => c.body?.tools)?.body.systemInstruction.parts[0].text.includes("custom_ride"), "the coach is told it can build rides");
+assert(cs && cs.workoutId.startsWith("my-") && cdef && cdef.cat === "threshold" && cs.role === "quality" && cs.status === "planned" && chatLog.at(-1).text.includes("Threshold 2×8") && chatLog.at(-1).text.includes("44 min") && chatLog.find((m) => m.cid === "build01" && m.role === "model").draft.status === "saved", "\"create\" saves the previewed workout and puts it on the day");
+assert(G.calls.find((c) => c.body?.tools)?.body.tools[0].functionDeclarations.some((f) => f.name === "build_workout") && G.calls.find((c) => c.body?.tools)?.body.systemInstruction.parts[0].text.includes("build_workout"), "the coach is told it can build workouts");
 const csent = JSON.parse(calls.findLast((c) => c.url.includes("/events/bulk")).init.body).find((e) => e.start_date_local.startsWith(gToday));
 assert(csent && csent.name === "Threshold 2×8" && csent.description.includes("2x\n- 8m 98%") && csent.description.includes("- 10m ramp 50-75%"), "the built ride goes to Intervals.icu with its steps");
 html = await (await req("/watts-next/")).text();
@@ -648,6 +655,40 @@ delete G.custom;
   await post(`/watts-next/day/${gToday}`, { action: "set", workout: "end-60" });
   const gq = JSON.parse(store.get("train:plan"));
   assert(!gq.custom?.[cs.workoutId] && allSessions(gq).find((x) => x.date === gToday).workoutId === "end-60", "a built ride no session uses any more is dropped from the plan");
+}
+{
+  // A run on a cycling plan, the way it was asked live: "a running version of today's tempo", "show me", "create".
+  const { isYes } = await import("./src/train/photo.js");
+  const { asksToSkip } = await import("./src/train/gemini.js");
+  assert(["create", "Create it", "yes please", "save it", "add it", "ok, create it", "Sukurk", "looks good!"].every(isYes) && !["create a run for friday", "no", "what about tomorrow?"].some(isYes), "\"create\" and similar answers save the preview");
+  const { toDraft, draftCard } = await import("./src/train/photo.js");
+  const pd = toDraft({ kind: "run", name: "Track 5×1 km", date: gToday, lines: ["5 x 1 km"], steps: [{ minutes: 10, from_percent: 70, to_percent: 80 }, { repeat: 5, steps: [{ minutes: 4, percent: 105 }, { minutes: 2, percent: 68 }] }, { minutes: 10, percent: 72 }] }, gToday, 230);
+  const pcard = draftCard("/watts-next", { ...pd, pace: 1000 / 270 }, "x1", gToday);
+  assert(pd.kind === "run" && pd.steps.length === 3 && pcard.includes("Pace graph") && pcard.includes("/km") && !pcard.includes(" W<"), "a run read from a photo previews in pace");
+  assert(asksToSkip("skip today") && asksToSkip("I can't ride today") && asksToSkip("I'm sick") && !asksToSkip("create") && !asksToSkip("show me how it would look like"), "only real day-off asks count as asking to skip");
+  const rideBefore = allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday);
+  G.custom = { date: gToday, sport: "run", name: "Tempo run 3×10", about: "Three 10-minute tempo blocks.", steps: [{ minutes: 10, from_percent: 70, to_percent: 80, label: "Warm-up" }, { repeat: 3, steps: [{ minutes: 10, percent: 93, label: "Tempo" }, { minutes: 3, percent: 70, label: "Jog" }] }, { minutes: 5, percent: 72, label: "Cool-down" }] };
+  r = await post("/watts-next/coach", { q: "custom: show me a running version of today's workout", cid: "runb01" }, { accept: "application/json" });
+  const rj = await r.json();
+  assert(rj.card.includes("Tempo run 3×10") && rj.card.includes("Pace graph") && !rj.card.includes(" W<") && rj.card.includes("93%"), "a run the coach builds shows as a run preview (pace graph, % of threshold pace without one set)");
+  assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).workoutId === rideBefore.workoutId, "the planned ride stays until the run is saved");
+  delete G.custom;
+  calls.length = 0;
+  r = await post("/watts-next/coach", { q: "create" });
+  const gr = JSON.parse(store.get("train:plan"));
+  const rs = allSessions(gr).find((x) => x.date === gToday);
+  assert(rs.status === "planned" && gr.custom[rs.workoutId]?.sport === "run" && gr.custom[rs.workoutId].cat === "steady", "\"create\" puts the run on today in place of the ride, not a rest day");
+  const rsent = calls.filter((c) => c.url.includes("/events/bulk")).flatMap((c) => JSON.parse(c.init.body)).find((e) => e.start_date_local.startsWith(gToday));
+  assert(rsent?.type === "Run" && rsent.name === "Tempo run 3×10" && rsent.description.includes("% Pace"), "and it goes to Intervals.icu as a Run");
+  // The coach can't skip a workout the athlete didn't ask to skip.
+  G.skipCall = { date: gToday };
+  await post("/watts-next/coach", { q: "xskipx: create" });
+  assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).status === "planned" && G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse.response.error.includes("didn't ask to skip"), "a skip the athlete didn't ask for is refused");
+  await post("/watts-next/coach", { q: "xskipx: skip today please" });
+  assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).status === "skipped", "a skip the athlete asked for works");
+  delete G.skipCall;
+  await post(`/watts-next/day/${gToday}`, { action: "unskip" });
+  store.delete("train:chat"); // a fresh chat for the tests below (it keeps the last 20 messages)
 }
 G.fail = true;
 r = await post("/watts-next/coach", { q: "hello", cid: "retry01" }, { accept: "application/json" });
@@ -721,7 +762,7 @@ assert(coachHtml.includes('class="composer"') && coachHtml.includes('id="go"') &
   // later questions see what the photo held
   r = await post("/watts-next/coach", { q: "what did I send?" });
   const hist = G.calls.at(-1).body.contents.map((c) => c.parts[0].text).join("\n");
-  assert(hist.includes("[Photo of a workout]") && hist.includes("Workout read from the rider's photo: Gym (strength)") && !hist.includes("base64"), "the text AIs see the photo's workout, not the image");
+  assert(hist.includes("[Photo of a workout]") && hist.includes("Workout read from the athlete's photo: Gym (strength)") && !hist.includes("base64"), "the text AIs see the photo's workout, not the image");
   G.planFn = keepPlanFn;
 }
 // a retired model: look up Google's model list, switch to the newest Flash, remember it
@@ -1918,7 +1959,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(fmtPace(paceAt(100, SPEED)) === "4:20" && fmtPace(paceAt(80, SPEED)) === "5:25", "pace at % of threshold speed: 80% of 4:20/km is 5:25/km");
   assert(zoneIn(79, "run") === 2 && zoneIn(79, "ride") === 3 && zoneIn(105, "run") === 5, "runs have their own zones");
   assert(workoutById("run-easy-50").zone === 2 && workoutById("run-easy-50-strides").zone === 2 && workoutById("run-vo2-5x3").zone === 5, "a few strides don't make an easy run a speed session");
-  assert(["easy", "long", "recovery"].every((c) => RUN_WORKOUTS.filter((w) => w.cat === c).every((w) => w.if < 0.82)), "easy, long and recovery runs stay easy");
+  assert(["easy", "long", "recovery"].every((c) => RUN_WORKOUTS.filter((w) => w.cat === c && !/-mp$/.test(w.id)).every((w) => w.if < 0.82)), "easy, long and recovery runs stay easy");
+  assert(RUN_WORKOUTS.filter((w) => /^run-long-\d+-mp$/.test(w.id)).every((w) => w.if < 0.86), "long runs with marathon-pace blocks stay moderate");
   const g = powerGraph(cruise.steps, unitsFor("run", { pace: SPEED }));
   assert(g.includes("Threshold 4:20/km") && g.includes(`>${fmtPace(paceAt(99, SPEED))}<`) && g.includes("Pace graph") && !g.includes(" W<"), "run graph: threshold pace line and paces on the blocks, no watts");
   const rr = stepRows(cruise.steps, unitsFor("run", { pace: SPEED }));
@@ -2092,5 +2134,62 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   await coachChat({ USERS, AI: { run: async (m, input) => (sys.push(input.messages[0].content), { response: "ok" }) }, AI_COOLDOWN_MS: 0 }, pl, today3, null, [{ role: "user", text: "hi" }]);
   assert(sys[0].includes("Sessions from 3 days ago to 10 days ahead") && planContext(pl, today3, null).includes("Sessions from 7 days ago to 14 days ahead"), "the chat sends 3 days back and 10 ahead; the daily jobs keep 7 and 14");
   delete G.busy; delete G.busyCode;
+}
+{
+  // Running plans: pick Running on the goal form and the rules build a running plan from the running library.
+  const { generatePlan, parseGoalForm } = await import("./src/train/plan.js");
+  const { addDays } = await import("./src/util.js");
+  const { RUN_PROFILES, hardCapFor, profileFor, rulesPrompt } = await import("./src/train/methods.js");
+  const T = "2026-12-02";
+  const fd = (o) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) for (const x of [].concat(v)) f.append(k, x); return f; };
+  const g = parseGoalForm(fd({ sport: "run", rtype: "event", rfocus: "half", date: "2027-04-11", name: "Vilnius half", level: "intermediate", day2: "60", day4: "60", day6: "45", day7: "120" }), T);
+  assert(g.goal.sport === "run" && g.goal.type === "event" && g.goal.focus === "half" && profileFor(g.goal) === RUN_PROFILES["run:event:half"], "the goal form reads a running goal from its own fields");
+  assert(parseGoalForm(fd({ sport: "run", rtype: "ftp", day2: "60", day4: "60" }), T).error && !parseGoalForm(fd({ sport: "run", rtype: "fitness", type: "ftp", day2: "60", day4: "60" }), T).goal.type.includes("ftp"), "cycling goals aren't running goals");
+  assert(parseGoalForm(fd({ sport: "run", rtype: "base", day2: "60" }), T).error === "Pick at least 2 days you can run.", "the days error says run");
+  assert(!parseGoalForm(fd({ type: "fitness", day2: "60", day4: "60" }), T).goal.sport, "a cycling goal stays as it was");
+  const isRunW = (id) => workoutById(id)?.sport === "run";
+  const plans = [
+    [{ sport: "run", type: "fitness" }, "intermediate", { 2: 60, 4: 60, 6: 45, 7: 120 }],
+    [{ sport: "run", type: "base" }, "beginner", { 2: 40, 4: 40, 7: 90 }],
+    [{ sport: "run", type: "event", focus: "5k", date: "2027-03-07", name: "5k" }, "advanced", { 1: 45, 2: 60, 3: 45, 5: 60, 7: 90 }],
+    [{ sport: "run", type: "event", focus: "marathon", date: "2027-04-18", name: "M" }, "advanced", { 1: 45, 2: 75, 3: 60, 4: 75, 6: 60, 7: 180 }],
+  ].map(([goal, level, days]) => generatePlan({ goal, level, days, strength: [1, 4] }, T));
+  assert(plans.every((p) => p.weeks.every((w) => w.sessions.every((s) => isRunW(s.workoutId)))), "running plans hold only runs");
+  const hard = (w) => w.sessions.filter((s) => s.role === "quality").length;
+  assert(plans.every((p) => p.weeks.every((w) => hard(w) <= (w.phase === "base" || w.recovery || w.phase === "taper" || p.level === "beginner" ? 1 : 2))), "at most two hard runs a week, one in the base phase, recovery weeks, the taper and for beginners");
+  assert(plans.every((p) => p.weeks.every((w) => w.sessions.every((s, i, a) => !(s.role === "quality" && a[i + 1]?.role === "quality" && a[i + 1].date === addDays(s.date, 1))))), "never two hard runs on consecutive days");
+  const longs = (p) => p.weeks.filter((w) => !w.recovery).map((w) => workoutById(w.sessions.find((s) => s.role === "long")?.workoutId)?.duration / 60 || 0);
+  const ml = longs(plans[3]);
+  assert(ml.every((m, i) => i === 0 || m <= ml[i - 1] + 15 || m <= 75) && Math.max(...ml) === 180 && ml[0] <= 60, `the marathon long run grows by at most 15 min a week up to 3 h (${ml.join(", ")})`);
+  assert(plans[3].weeks.some((w) => w.sessions.some((s) => /-mp$/.test(s.workoutId))) && plans[3].weeks.every((w, i, a) => !(i && /-mp$/.test(w.sessions.find((s) => s.role === "long")?.workoutId) && /-mp$/.test(a[i - 1].sessions.find((s) => s.role === "long")?.workoutId))), "marathon-pace long runs every other week");
+  assert(plans[3].weeks.at(-1).sessions.at(-1).workoutId === "run-shakeout-20" && plans[3].weeks.at(-1).sessions.at(-1).role === "openers", "a shakeout run the day before the race");
+  assert(plans.every((p) => p.weeks.every((w) => w.sessions.every((s) => !(s.role === "long" && w.recovery) || workoutById(s.workoutId).duration <= 3600))), "recovery weeks keep the long run to an hour");
+  const strengthRuns = plans.flatMap((p) => p.weeks.flatMap((w) => w.sessions.filter((s) => [1, 4].includes(new Date(s.date + "T12:00:00Z").getUTCDay() || 7))));
+  assert(strengthRuns.every((s) => s.role !== "quality" && workoutById(s.workoutId).duration <= 40 * 60), "runs on strength days are easy and at most 40 min");
+  const easyMax = { beginner: 40, intermediate: 50, advanced: 60 };
+  assert(plans.slice(0, 3).every((p) => p.weeks.every((w) => w.sessions.every((s) => !["endurance", "easy"].includes(s.role) || workoutById(s.workoutId).duration <= (RUN_PROFILES["run:" + (p.goal.type === "event" ? "event:" + p.goal.focus : p.goal.type)].easyMax[p.level] || easyMax[p.level]) * 60 + 120))), "easy runs stay within the goal's longest easy run");
+  const fit = generatePlan({ goal: { sport: "run", type: "fitness" }, level: "intermediate", days: { 2: 75, 4: 60, 6: 45, 7: 120 } }, T);
+  assert(fit.weeks.at(-1).sessions.some((s) => s.role === "test" && s.workoutId === "run-test-30"), "a running fitness plan ends with the threshold test");
+  assert(hardCapFor({ phase: "build" }, 6, "advanced", { sport: "run", type: "fitness" }, { 1: 60, 2: 60, 3: 60, 4: 60, 5: 60, 6: 60 }) === 2 && hardCapFor({ phase: "build" }, 6, "advanced", { type: "fitness" }, { 1: 60, 2: 60, 3: 60, 4: 60, 5: 60, 6: 60 }) === 3, "advanced runners get two hard runs where riders get three");
+  assert(rulesPrompt(plans[2]).includes("5 km race"), "the rules text names the running goal");
+
+  // Through the pages: the goal form has the sport choice, and posting Running builds a running plan.
+  let html = await (await req("/watts-next/plan/new")).text();
+  assert(html.includes('name="sport" value="run"') && html.includes('name="rtype" value="event"') && html.includes('name="rfocus" value="marathon"') && html.includes('id="rungoal" hidden'), "the goal form offers Cycling or Running, with the running goals hidden until picked");
+  let r = await post("/watts-next/plan", { sport: "run", rtype: "fitness", level: "intermediate", day2: "60", day4: "60", day6: "45", day7: "120", strength: "1", builder: "ai" });
+  assert(r.status === 303, "a running plan is made");
+  const saved = JSON.parse(store.get("train:plan"));
+  assert(saved.goal.sport === "run" && !saved.aiDaily && saved.builder !== "ai" && saved.weeks.every((w) => w.sessions.every((s) => s.date < T || isRunW(s.workoutId))), "it's a running plan built by the rules, with rules-based daily adjustments");
+  html = await (await req("/watts-next/plan")).text();
+  assert(html.includes("Completed runs stay") && html.includes("<h1>Run fitter</h1>") && html.includes("Long run") && html.includes("Easy running with strides") && !html.includes("Long ride"), "the plan page talks about runs");
+  html = await (await req("/watts-next/plan/new")).text();
+  assert(/name="sport" value="run" checked/.test(html) && !html.includes('id="rungoal" hidden') && html.includes("When can you <span class=\"sn\" data-ride=\"ride\" data-run=\"run\">run</span>?"), "a new plan starts from the running form when the current plan is a running one");
+  html = await (await req("/watts-next/plan/week")).text();
+  assert(html.includes(">run</span>?"), "Change your week asks when you can run");
+  html = await (await req("/watts-next/progress")).text();
+  assert(html.includes("Runs done") && !html.includes("Rides done"), "progress counts runs on a running plan");
+  r = await post("/watts-next/plan", { sport: "run", rtype: "event", day2: "60", day4: "60" });
+  html = await r.text();
+  assert(r.status === 400 && /name="sport" value="run" checked/.test(html) && html.includes("Pick the event date."), "a form error keeps Running picked");
 }
 console.log(`\nall ${n} train tests passed`);
