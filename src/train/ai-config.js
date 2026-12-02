@@ -14,8 +14,11 @@ export const AI_CONFIG = {
   chatModel: "@cf/google/gemma-4-26b-a4b-it",
   // Daily review, daily note, AI-built plans (nobody waits): GLM 4.7 Flash, the cheapest on neurons.
   workersModel: "@cf/zai-org/glm-4.7-flash",
-  // The second Workers AI model to try in both chains (when it's the chat's own model, the chat uses spareChatModel).
+  // The second Workers AI model to try in the background chain.
   spareModel: "@cf/google/gemma-4-26b-a4b-it",
+  // The chat's second Workers AI model: quick. It sometimes describes a workout or writes a call as text instead
+  // of calling the tool; the chat catches that (gemini.js promisesAction, writtenWorkout, cleanReply).
+  // Variable: WORKERS_CHAT_SPARE_MODEL.
   spareChatModel: "@cf/meta/llama-4-scout-17b-16e-instruct",
   // Empty: the "flash-latest" alias, or the newest Flash model when Google retires one (see gemini.js).
   geminiModel: "",
@@ -24,21 +27,21 @@ export const AI_CONFIG = {
   // Workout photos in the coach chat (photo.js): GLM 4.7 Flash reads text only, so photos go to Gemini (free tier
   // takes images) first and to this Workers AI vision model when Gemini fails. Variable: WORKERS_VISION_MODEL.
   visionModel: "@cf/meta/llama-4-scout-17b-16e-instruct",
-  // A model that timed out or failed is skipped for this long (for every rider), so the next message goes
+  // A model that timed out or failed is skipped for this long (5 min: one slow answer shouldn't keep the best model out for long) (for every rider), so the next message goes
   // straight to one that works. Variable: AI_COOLDOWN_MS (0 turns it off).
-  cooldownMs: 10 * 60 * 1000,
+  cooldownMs: 5 * 60 * 1000,
 };
 
 // The order models are asked in, and the most time each may take (ms). chat: the rider is waiting, so a slow
 // model hands over quickly (50 s in all, under the page's 55 s wait). background: nobody waits, so each model
 // gets a minute, Workers AI one retry after an error, and Gemini its usual retries.
-//   use: chat / main / spare (the Workers AI models above), lite (Gemini's lite model); no use: Gemini's main model.
+//   use: chat / chatSpare / main / spare (the Workers AI models above), lite (Gemini's lite model); no use: Gemini's main model.
 export const CHAINS = {
   chat: [
-    { ai: "workers-ai", use: "chat", ms: 18000 },
-    { ai: "workers-ai", use: "spare", ms: 12000 },
+    { ai: "workers-ai", use: "chat", ms: 20000 },
+    { ai: "workers-ai", use: "chatSpare", ms: 12000 },
     { ai: "gemini", ms: 8000 },
-    { ai: "gemini", use: "lite", ms: 12000 },
+    { ai: "gemini", use: "lite", ms: 10000 },
   ],
   background: [
     { ai: "workers-ai", use: "main", ms: 60000 },

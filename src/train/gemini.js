@@ -40,9 +40,9 @@ const stepKey = (st) => `${st.ai}:${st.model || "main"}`;
 // The steps of a job's chain (ai-config.js CHAINS) with their models: only AIs set up, no model twice, Gemini's
 // steps first when AI_FIRST says so.
 export function aiSteps(env, job) {
-  const wm = { main: env.WORKERS_AI_MODEL || AI_CONFIG.workersModel, chat: env.WORKERS_CHAT_MODEL || AI_CONFIG.chatModel, spare: env.WORKERS_SPARE_MODEL ?? AI_CONFIG.spareModel };
+  const wm = { main: env.WORKERS_AI_MODEL || AI_CONFIG.workersModel, chat: env.WORKERS_CHAT_MODEL || AI_CONFIG.chatModel, spare: env.WORKERS_SPARE_MODEL ?? AI_CONFIG.spareModel, chatSpare: env.WORKERS_CHAT_SPARE_MODEL ?? AI_CONFIG.spareChatModel };
   // The chat's spare is another model than its first one.
-  if (job === "chat" && wm.spare && wm.spare === wm.chat) wm.spare = wm.chat === AI_CONFIG.spareChatModel ? AI_CONFIG.spareModel : AI_CONFIG.spareChatModel;
+  if (wm.chatSpare && wm.chatSpare === wm.chat) wm.chatSpare = wm.chat === AI_CONFIG.spareModel ? AI_CONFIG.spareChatModel : AI_CONFIG.spareModel;
   const seen = new Set();
   const steps = (CHAINS[job] || CHAINS.background)
     .map((st) => ({ ...st, model: st.ai === "workers-ai" ? wm[st.use] || "" : st.use === "lite" ? env.GEMINI_LITE_MODEL || AI_CONFIG.geminiLiteModel : null }))
@@ -79,7 +79,7 @@ export async function liveSteps(env, job) {
   const usable = out ? all.filter((st) => st.ai !== "workers-ai") : all;
   const rested = usable.filter((st) => !(cool?.[stepKey(st)] > Date.now()));
   if (rested.length < usable.length) console.log(`AI: resting after a failure: ${usable.filter((st) => !rested.includes(st)).map(stepKey).join(", ")}`);
-  return { steps: rested.length ? rested : usable, skipped };
+  return { steps: rested.length ? rested : usable, skipped, resting: rested.length ? usable.filter((st) => !rested.includes(st)) : [] };
 }
 // After a failure: a used-up Workers AI allowance is remembered until midnight UTC; a model that was slow or
 // broke rests for a while (cooldownMs). A request Gemini refused as bad is our fault, not the model's.
@@ -709,8 +709,10 @@ export async function chat(env, plan, today, athlete, history) {
   while (h.length && h[0].role !== "user") h.shift(); // both want the conversation to start with the user
   const scale = env.COACH_TIME_SCALE ?? 1; // tests run the budget faster
   const end = Date.now() + CHAT_BUDGET_MS * scale;
-  const { steps, skipped } = await liveSteps(env, "chat");
+  const { steps, skipped, resting } = await liveSteps(env, "chat");
   const first = aiSteps(env, "chat")[0];
+  // Why the first model didn't answer, for the note under a backup's reply ("Gemma 4 took too long").
+  let firstWhy = resting.some((st) => stepKey(st) === stepKey(first)) ? `${stepName(first)} was skipped after failing a few minutes ago` : null;
   const fails = [...skipped];
   // An answer that promised a change it didn't make: kept in case no other model makes it.
   let unkept = null;
@@ -723,16 +725,18 @@ export async function chat(env, plan, today, athlete, history) {
     const changes = [];
     // A workout built with build_workout waits in the chat as a preview (draft) for the athlete's yes.
     const ctx = { lastUser: [...h].reverse().find((m) => m.role === "user")?.text || "", drafts: [] };
-    const done = (out) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}) });
+    const done = (out) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}) });
     try {
       const out = ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
       if (!out.promised) return done(out);
       console.log(`chat: ${stepName(st)} didn't make the change it described; trying the next model`);
+      if (stepKey(st) === stepKey(first)) firstWhy = `${stepName(first)} described it without building it`;
       unkept = unkept || done({ reply: out.reply, changes: [] });
     } catch (e) {
       if (changes.length) return done({ reply: "Done: " + changes.join(" "), changes });
       if (ctx.unkept) unkept = unkept || done({ reply: ctx.unkept, changes: [] });
       console.log(`chat: ${stepName(st)} failed: ${String(e?.message || e).slice(0, 200)}`);
+      if (stepKey(st) === stepKey(first)) firstWhy = whyFailed(ai, e, stepName(st)).replace(/ is used up \(it resets at midnight UTC\)/, " was used up");
       fails.push({ ai, model: st.model, e });
       await noteFail(env, st, e);
       if (ai === "gemini" && !fallsBack(e)) break;
@@ -757,6 +761,7 @@ async function geminiChat(env, plan, today, athlete, h, changes, t, ctx = {}) {
     if (!calls.length) {
       const reply = cleanReply(textOf(parts)) || "Sorry, I don't have an answer for that.";
       if (!changes.length && !ctx.drafts?.length && promisesAction(textOf(parts))) {
+        if (buildWritten(plan, textOf(parts), today, ctx)) return { reply, changes };
         if (!ctx.nudged) {
           ctx.nudged = true;
           ctx.unkept = reply;
@@ -789,10 +794,69 @@ const TOOL_NAMES = WORKERS_TOOLS.map((t) => t.name);
 // An answer that says something was built or changed ("Here's a preview", "I'll build a Tempo run") while no
 // tool was called: nothing happened, and the athlete sees no preview. The model is told so once and asked to make
 // the call; if it still doesn't, the next model in the chain gets a go (its plain answer is kept in case none does).
-const PROMISE = /\b(here'?s (a|the) preview|preview of (the|this|your|what)|i'?ll show you a preview|i'?ll (build|create|add|put|move|swap|skip|set|change|replace|make)\b|i'?ve (built|created|added|put|moved|swapped|skipped|set|changed|replaced|made)\b|i have (built|created|added|put|moved|swapped|skipped|set|changed|replaced|made)\b)/i;
-export const promisesAction = (text) => PROMISE.test(String(text || ""));
+const PROMISE = /(\[workout (the coach built|read from)|\bapp note\b|\bhere'?s (a|the) preview|\bpreview of (the|this|your|what)|\bi'?ll show you a preview|\bi'?ll (build|create|add|put|move|swap|skip|set|change|replace|make)\b|\bi'?ve (built|created|added|put|moved|swapped|skipped|set|changed|replaced|made)\b|\bi have (built|created|added|put|moved|swapped|skipped|set|changed|replaced|made)\b)/i;
+// Weaker: "Here's a 3-block tempo run:", "Let's see what it looks like", "I can build" count only when the answer
+// also spells out a workout (warm-up and cool-down), i.e. it wrote the workout instead of building it.
+const OFFER = /(\blet'?s see (what|how) it looks|\bhere'?s (a|an|the|your|another)\b[^.\n]{0,40}\b(run|ride|workout|session)\b|\bi can build\b)/i;
+const SPELLED = (t) => /warm-?\s?up/i.test(t) && /cool-?\s?down/i.test(t);
+export const promisesAction = (text) => PROMISE.test(String(text || "")) || (OFFER.test(String(text || "")) && SPELLED(String(text || "")));
 const NUDGE =
-  "(From the app, not the athlete) Your answer says you built or changed something, but you called no tool, so nothing happened and the athlete sees no preview. Make the tool call now: build_workout for a new workout (steps in %), or the plan tool for a change. Don't describe it in text.";
+  "(From the app, not the athlete) Your answer says you built or changed something, but you called no tool, so nothing happened and the athlete sees no preview. Make the tool call now: build_workout for a new workout (steps in %), or the plan tool for a change. Don't describe it in text, and never write the app's notes from the chat history.";
+
+// A workout a model wrote out as text instead of building it ("Warm-up: 10 minutes at 80%", "3 x 8 minutes at
+// 94%, with 4 minutes easy jog", or the history note's "10m ramp 70-80% Pace; 3 × 8m 94% Pace, 4m jog"), as
+// build_workout's steps, so the preview can be built from it. Returns { steps, sport } or null when it doesn't
+// read as a workout (at least two steps, with % targets).
+const MIN = "(\\d+(?:\\.\\d+)?)[\\s-]*(?:min(?:ute)?s?|m)\\b";
+const PCT = "(\\d{2,3})(?:\\s*[-–]\\s*(\\d{2,3}))?\\s*%";
+export function writtenWorkout(text, lastUser = "") {
+  // A copied history note holds the whole workout: read only that when it's there.
+  const all = String(text || "");
+  const note = /\[Workout (?:the coach built|read from the athlete's photo):([\s\S]*?)(?:\]|$)/.exec(all);
+  const t = note ? note[1] : all;
+  const sport = /\b(run|runs|running|jog|pace|km)\b/i.test(t) || /\b(run|running|jog)\b/i.test(lastUser) ? "run" : "ride";
+  const easy = sport === "run" ? 70 : 50;
+  const steps = [];
+  for (let line of t.split(/\n|;\s+/)) {
+    line = line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim();
+    if (!line || !/%/.test(line)) continue;
+    const label = (/^([A-Za-z][\w\s-]{1,24}):/.exec(line) || [])[1]?.trim();
+    const rep = new RegExp(`(\\d+)\\s*[x×]\\s*${MIN}[^%]*?${PCT}`, "i").exec(line);
+    if (rep) {
+      const p = rep[4] ? (Number(rep[3]) + Number(rep[4])) / 2 : Number(rep[3]);
+      const inner = [{ minutes: Number(rep[2]), percent: p, ...(label && !/block|interval|set/i.test(label) ? { label } : {}) }];
+      const rest = new RegExp(`${MIN}[^,.;%]*?\\b(jog|jogging|recover\\w*|rest|easy)`, "i").exec(line.slice(rep.index + rep[0].length));
+      if (rest) inner.push({ minutes: Number(rest[1]), percent: easy });
+      steps.push({ repeat: Number(rep[1]), steps: inner });
+      continue;
+    }
+    const ramp = new RegExp(`${MIN}[^%]*?(?:ramp[^%]*?|from\\s*)?(\\d{2,3})\\s*%?\\s*(?:[-–]|to)\\s*(\\d{2,3})\\s*%`, "i").exec(line);
+    if (ramp && (/ramp|from|warm/i.test(line))) {
+      steps.push({ minutes: Number(ramp[1]), from_percent: Number(ramp[2]), to_percent: Number(ramp[3]), ...(label ? { label } : {}) });
+      continue;
+    }
+    const st = new RegExp(`${MIN}[^%]*?${PCT}`, "i").exec(line);
+    if (st) steps.push({ minutes: Number(st[1]), percent: st[3] ? (Number(st[2]) + Number(st[3])) / 2 : Number(st[2]), ...(label ? { label } : {}) });
+  }
+  return steps.length >= 2 ? { steps, sport } : null;
+}
+// The workout's name from the answer ("I'll build a Tempo run 3x10", "Workout the coach built: Tempo run 3×8 (run)").
+function writtenName(text, sport) {
+  const t = String(text || "");
+  const m = /(?:coach built|build(?:ing)?|here'?s|create|made)\s*:?\s*(?:a|an|another|the|your)?\s*([A-Z0-9][^.:\n(]{2,40}?)(?=\s*(?:\(|for\b|:|\.|\n|with\b))/i.exec(t);
+  const name = m?.[1]?.trim().replace(/\s+/g, " ");
+  return name && !/^(preview|workout|run|ride)$/i.test(name) ? name.charAt(0).toUpperCase() + name.slice(1) : sport === "run" ? "Run" : "Ride";
+}
+// Builds the preview from an answer that wrote the workout out (see writtenWorkout). True when it worked.
+function buildWritten(plan, text, today, ctx) {
+  const w = writtenWorkout(text, ctx.lastUser || "");
+  if (!w) return false;
+  const date = /\btomorrow\b/i.test(text) ? addDays(today, 1) : today;
+  const res = runTool(plan, { name: "build_workout", args: { date, sport: w.sport, name: writtenName(text, w.sport), steps: w.steps } }, today, ctx);
+  if (res.error || !ctx.drafts?.length) return false;
+  console.log(`chat: built the workout the model wrote out as text (${w.steps.length} steps)`);
+  return true;
+}
 
 // Models sometimes write a tool call into the answer instead of making it, even half-formed:
 // `[{"set_ride","arguments":{...}}]`. The rider never sees that: code with a tool name or call JSON goes, and so
@@ -801,7 +865,11 @@ export function cleanReply(text) {
   const names = TOOL_NAMES.join("|");
   const tool = new RegExp(`\\b(${names})\\b`);
   const callish = (x) => tool.test(x) || /"(arguments|parameters|workout_id)"\s*:/.test(x);
-  let t = String(text || "").replace(/```[\s\S]*?(```|$)/g, (m) => (callish(m) ? "" : m));
+  let t = String(text || "")
+    .replace(/```[\s\S]*?(```|$)/g, (m) => (callish(m) ? "" : m))
+    // the chat history's notes about built or photo workouts, copied into the answer (old and current form)
+    .replace(/\[Workout (the coach built|read from the athlete's photo):[\s\S]*?(\]|$)/g, "")
+    .replace(/\(App note, not part of the reply:[^\n]*/g, "");
   t = t.split("\n").filter((line) => !callish(line)).join("\n");
   return t.replace(/\n{3,}/g, "\n\n").trim();
 }
@@ -830,6 +898,8 @@ async function workersChat(env, plan, today, athlete, h, changes, t, ctx = {}) {
     if (!calls.length) {
       const reply = workersReply(text, changes);
       if (!changes.length && !ctx.drafts?.length && promisesAction(text)) {
+        // It wrote the workout out: build that, rather than asking again.
+        if (buildWritten(plan, text, today, ctx)) return { reply, changes };
         if (!ctx.nudged) {
           ctx.nudged = true;
           ctx.unkept = reply;

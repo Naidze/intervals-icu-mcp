@@ -16,7 +16,7 @@ const CLIENT_WAIT_MS = 55000, POLL_MS = 4000, POLL_TRIES = 8;
 // Older messages kept only via "workers-ai" (Gemini was first then).
 const noteOf = (m) => m.viaNote || "";
 // Another model than the usual first one answered: say which.
-const viaNote = (out) => `Answered by ${stepName({ ai: out.via, model: out.model })} (${stepName(out.first)} was unavailable)`;
+const viaNote = (out) => `Answered by ${stepName({ ai: out.via, model: out.model })} (${out.firstWhy || `${stepName(out.first)} was unavailable`})`;
 // "Llama 4 Scout (or Gemma 4 and Gemini when it's slow or busy)"
 function chatModels(env) {
   const names = [...new Set(aiSteps(env, "chat").map((st) => (st.ai === "gemini" ? "Gemini" : stepName(st))))];

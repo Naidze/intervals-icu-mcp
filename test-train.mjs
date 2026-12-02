@@ -762,7 +762,7 @@ assert(coachHtml.includes('class="composer"') && coachHtml.includes('id="go"') &
   // later questions see what the photo held
   r = await post("/watts-next/coach", { q: "what did I send?" });
   const hist = G.calls.at(-1).body.contents.map((c) => c.parts[0].text).join("\n");
-  assert(hist.includes("[Photo of a workout]") && hist.includes("Workout read from the athlete's photo: Gym (strength)") && !hist.includes("base64"), "the text AIs see the photo's workout, not the image");
+  assert(hist.includes("[Photo of a workout]") && hist.includes('read_photo found "Gym" (strength)') && !hist.includes("base64"), "the text AIs see the photo's workout, not the image");
   G.planFn = keepPlanFn;
 }
 // a retired model: look up Google's model list, switch to the newest Flash, remember it
@@ -837,7 +837,7 @@ delete W.fail;
   assert(!q.includes('value="save"') && q.includes('value="cancel"') && q.includes("Answer the question above"), "while the coach asks about a line, there's no Save");
 }
 html = await (await req("/watts-next/coach")).text();
-assert(html.includes("Answered by Llama 4 Scout (Gemini was unavailable)"), "the chat says which model answered");
+assert(html.includes("Answered by Llama 4 Scout (Gemini&#39;s servers are busy)") || html.includes("Answered by Llama 4 Scout (Gemini's servers are busy)"), "the chat says which model answered");
 r = await post("/watts-next/coach", { q: "json busy" }, { accept: "application/json" });
 assert((await r.json()).via === "workers-ai", "and so does the JSON reply");
 gp = JSON.parse(store.get("train:plan"));
@@ -2081,7 +2081,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const ids = (job, e = base) => aiSteps(e, job).map((st) => stepName(st)).join(" > ");
   assert(ids("chat") === "Gemma 4 > Llama 4 Scout > Gemini > Gemini Flash-Lite", "chat: Gemma 4, then Llama 4 Scout, Gemini and Gemini Flash-Lite");
   assert(ids("background") === "GLM 4.7 Flash > Gemma 4 > Gemini", "background jobs: GLM, then Gemma 4 and Gemini");
-  assert(ids("chat", { ...base, AI_FIRST: "gemini" }) === "Gemini > Gemini Flash-Lite > Gemma 4 > Llama 4 Scout" && ids("chat", { ...base, WORKERS_SPARE_MODEL: "" }) === "Gemma 4 > Gemini > Gemini Flash-Lite" && ids("chat", { USERS, AI: base.AI }) === "Gemma 4 > Llama 4 Scout" && ids("chat", { ...base, WORKERS_CHAT_MODEL: "@cf/meta/llama-4-scout-17b-16e-instruct" }) === "Llama 4 Scout > Gemma 4 > Gemini > Gemini Flash-Lite", "AI_FIRST, an empty spare model and a missing Gemini key change the chain");
+  assert(ids("chat", { ...base, AI_FIRST: "gemini" }) === "Gemini > Gemini Flash-Lite > Gemma 4 > Llama 4 Scout" && ids("chat", { ...base, WORKERS_CHAT_SPARE_MODEL: "" }) === "Gemma 4 > Gemini > Gemini Flash-Lite" && ids("chat", { USERS, AI: base.AI }) === "Gemma 4 > Llama 4 Scout" && ids("chat", { ...base, WORKERS_CHAT_MODEL: "@cf/meta/llama-4-scout-17b-16e-instruct" }) === "Llama 4 Scout > Gemma 4 > Gemini > Gemini Flash-Lite", "AI_FIRST, an empty spare model and a missing Gemini key change the chain");
   assert(aiSteps(base, "chat").reduce((a, st) => a + st.ms, 0) <= 50000, "the chat chain fits in its 50 s");
   const pl = JSON.parse(store.get("train:plan"));
   const today3 = pl.start;
@@ -2101,11 +2101,11 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   R.hang.add(FIRST); R.calls = [];
   const t0 = Date.now();
   out = await coachChat(e3, pl, today3, null, [{ role: "user", text: "hi" }]);
-  assert(out.model === SECOND && out.reply === `${SECOND} here.` && stepName(out.first) === "Gemma 4" && Date.now() - t0 < 1000, "Gemma 4 too slow: Llama 4 Scout answers within the chat's time, and the answer says Gemma 4 was unavailable");
+  assert(out.model === SECOND && out.reply === `${SECOND} here.` && stepName(out.first) === "Gemma 4" && out.firstWhy === "Gemma 4 took too long" && Date.now() - t0 < 1000, "Gemma 4 too slow: Llama 4 Scout answers within the chat's time, and the answer says Gemma 4 was unavailable");
   assert(JSON.parse(store.get("train:ai-cool"))["workers-ai:" + FIRST] > Date.now(), "the slow model rests for a while (for everyone)");
   R.calls = [];
   out = await coachChat(e3, pl, today3, null, [{ role: "user", text: "hi" }]);
-  assert(out.model === SECOND && R.calls.join() === SECOND, "while it rests, the next message goes straight to the next model");
+  assert(out.model === SECOND && R.calls.join() === SECOND && out.firstWhy === "Gemma 4 was skipped after failing a few minutes ago", "while it rests, the next message goes straight to the next model, and says why");
   R.hang.add(SECOND);
   const cool = JSON.parse(store.get("train:ai-cool"));
   cool["workers-ai:" + SECOND] = Date.now() + 60000;
@@ -2223,8 +2223,29 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   P.calls = []; P.stubborn.add(SCOUT);
   out = await coachChat(e4, JSON.parse(JSON.stringify(pl)), day, { ftp: 230 }, [{ role: "user", text: "build it" }]);
   assert(out.draft?.name === "Tempo run 3×10" && out.model === GEMMA && P.calls.map((c) => c.model).join() === [SCOUT, SCOUT, GEMMA, GEMMA].join(), "still no call: Gemma 4 gets a go and builds it");
+  assert(out.firstWhy === "Llama 4 Scout described it without building it", "and the note says why the first model didn't answer");
+  // A model that writes the whole workout out (or copies the history note) gets its workout built as written
+  const { writtenWorkout } = await import("./src/train/gemini.js");
+  const wrote = "I can build another tempo run with 3 blocks.\n\nHere's a 3-block tempo run:\n\nWarm-up: 10 minutes at 80% of threshold pace\nTempo blocks: 3 x 8 minutes at 94% of threshold pace, with 4 minutes easy jogging recovery in between\nCool-down: 5 minutes at 70% of threshold pace\n\nLet's see what it looks like.";
+  assert(JSON.stringify(writtenWorkout(wrote).steps) === JSON.stringify([{ minutes: 10, percent: 80, label: "Warm-up" }, { repeat: 3, steps: [{ minutes: 8, percent: 94 }, { minutes: 4, percent: 70 }] }, { minutes: 5, percent: 70, label: "Cool-down" }]) && writtenWorkout(wrote).sport === "run", "a written-out workout reads as steps");
+  assert(JSON.stringify(writtenWorkout("x\n[Workout the coach built: Tempo run 3×8 (run) for Wed 2 Dec, shown as a preview.\n- 10m ramp 70-80% Pace\n- 3 × 8m 94% Pace, 4m jog\n- 5m 70% Pace]").steps) === JSON.stringify([{ minutes: 10, from_percent: 70, to_percent: 80 }, { repeat: 3, steps: [{ minutes: 8, percent: 94 }, { minutes: 4, percent: 70 }] }, { minutes: 5, percent: 70 }]), "so does a copied history note");
+  assert(writtenWorkout("Today's ride is 60 minutes at 65%.") === null, "one step isn't a written workout");
+  const W5 = { calls: 0 };
+  const e5 = { USERS, AI_COOLDOWN_MS: 0, WORKERS_CHAT_MODEL: SCOUT, AI: { run: async () => (W5.calls++, { response: wrote }) } };
+  out = await coachChat(e5, JSON.parse(JSON.stringify(pl)), day, { ftp: 230 }, [{ role: "user", text: "what about some other tempo workout with 3 blocks" }]);
+  assert(out.draft && out.draft.kind === "run" && out.model === SCOUT && W5.calls === 1 && /tempo run/i.test(out.draft.name), "Scout writing the workout out: the preview is built from it at once, no second call");
   P.calls = []; P.stubborn.add(GEMMA);
   out = await coachChat(e4, JSON.parse(JSON.stringify(pl)), day, { ftp: 230 }, [{ role: "user", text: "build it" }]);
   assert(!out.draft && out.model === SCOUT && out.reply.startsWith("I'll build a Tempo run") && out.reply.endsWith("(Nothing was built or changed yet: the coach couldn't make it just now. Try asking again.)") && !out.changes.length, "no model makes the call: the first answer is shown, saying nothing was made");
+}
+{
+  // Gemma copied the chat history's note about a built workout into its answer instead of calling build_workout
+  const { cleanReply, promisesAction } = await import("./src/train/gemini.js");
+  const { draftForHistory } = await import("./src/train/photo.js");
+  const copied = "I can build another tempo run with 3 blocks.\n\nHere's a 3-block tempo run:\n\nWarm-up: 10 minutes at 80% of threshold pace\nTempo blocks: 3 x 8 minutes at 94%\nCool-down: 5 minutes at 70%\n\nLet's see what it looks like.\n[Workout the coach built: Tempo run 3×8 (run) for Wed 2 Dec, shown as a preview, waiting for the athlete's yes (Save).\n- 10m ramp 70-80% Pace\n- 3 × 8m 94% Pace, 4m jog\n- 5m 70% Pace]";
+  assert(promisesAction(copied) && !cleanReply(copied).includes("Workout the coach built") && !cleanReply(copied).includes("5m 70% Pace]"), "a copied history note counts as not built, and never reaches the athlete");
+  assert(!promisesAction("Today's ride is a 60-minute endurance ride: warm up for 10 minutes and cool down at the end.") && !promisesAction("Here's your week: three rides and a rest day."), "explaining a workout isn't taken for building one");
+  const note = draftForHistory({ from: "coach", name: "Tempo run 3×8", kind: "run", date: "2026-12-02", status: "pending", steps: [{ d: 600, p: 75 }] });
+  assert(note.startsWith("\n(App note, not part of the reply: build_workout made") && note.trim().split("\n").length === 1 && cleanReply("Sure." + note) === "Sure.", "the history note is one line naming the tool, so a copy of it is dropped");
 }
 console.log(`\nall ${n} train tests passed`);
