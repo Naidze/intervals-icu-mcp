@@ -71,6 +71,7 @@ ul.steps li.rep>.repn span{font-size:13px;color:var(--muted)}ul.steps li.rep>ul.
 ul.steps li.rep li.rep{background:var(--card)}
 label{display:block;font-weight:600;margin:0 0 6px}
 input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
+[hidden]{display:none!important}
 button,.btn{display:inline-block;padding:10px 16px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:650;cursor:pointer;text-decoration:none}
 button.ghost,.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.row>.grow{flex:1;min-width:160px}

@@ -537,10 +537,14 @@ function garminCard(base, owner, url, { rider = false } = {}) {
   const uses = `Garmin's Body Battery and sleep score go into your daily readiness, and if Intervals.icu leaves out rides, sleep or HRV, Watts Next fills them in from Garmin.${rider ? "" : " Your Claude connector gets the Garmin tools too."}`;
   if (owner.garminKey) {
     const saved = owner.garminSavedAt ? dayLabel(owner.garminSavedAt.slice(0, 10), { day: "numeric", month: "short", year: "numeric" }) : "";
-    return `<div class="card">${flash}<div class="acct"><div class="grow"><b>Connected</b><span class="note" style="display:block;margin:0">${saved ? `Key added ${esc(saved)}` : "Key added"} · read-only</span></div>
+    // The key box stays hidden until Replace key is pressed (or a replacement just failed, to show why).
+    const open = !!err;
+    return `<div class="card">${flash}<div class="acct"><div class="grow"><b>Connected</b><span class="note" style="display:block;margin:0">${saved ? `Added ${esc(saved)}` : "Read-only"}</span></div>
+<button id="grep" class="ghost small" type="button"${open ? " hidden" : ""} onclick="this.hidden=true;var f=document.getElementById('grepf');f.hidden=false;f.querySelector('input[name=gkey]').focus()">Replace</button>
 <form method="post" action="${base}/settings/garmin" onsubmit="return confirm('Remove your Garmin key?')"><input type="hidden" name="action" value="remove"><button class="ghost small" type="submit">Remove</button></form></div>
-<p class="note">${uses} Keys expire after up to a year: when it stops working, create a new one in <a href="${GARMIN_KEY_URL}" target="_blank" rel="noopener">Garmin Connect → Personal API</a> and replace it here.</p>
-<form method="post" action="${base}/settings/garmin" style="margin-top:12px"><input type="hidden" name="action" value="save"><div class="row"><div class="grow">${keyField("New key")}</div><button class="ghost" type="submit">Replace</button></div></form></div>`;
+<p class="note">${uses} Read-only. Keys expire after up to a year: when it stops working, create a new one in <a href="${GARMIN_KEY_URL}" target="_blank" rel="noopener">Garmin Connect → Personal API</a> and replace it here.</p>
+<form id="grepf" method="post" action="${base}/settings/garmin" style="margin-top:12px"${open ? "" : " hidden"}><input type="hidden" name="action" value="save">${keyField("New key")}
+<div class="row" style="margin-top:12px"><button type="submit">Save new key</button><button class="ghost" type="button" onclick="this.form.hidden=true;this.form.reset();document.getElementById('grep').hidden=false">Cancel</button></div></form></div>`;
   }
   return `<form class="card" method="post" action="${base}/settings/garmin">${flash}<p class="note" style="margin-top:0">Optional. Add your own Garmin Personal API key and ${uses} Read-only: it can't change anything in Garmin.</p>
 <input type="hidden" name="action" value="save">${keyField("Garmin API key")}
