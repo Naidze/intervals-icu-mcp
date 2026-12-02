@@ -21,8 +21,8 @@ export const dayLabel = (day, opts = { weekday: "short", day: "numeric", month: 
 const daysBetween = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 const ROLE = { quality: "Key session", long: "Long ride", easy: "Easy", endurance: "Endurance", openers: "Openers", test: "FTP test" };
 const RUN_ROLE = { ...ROLE, long: "Long run", endurance: "Easy", openers: "Shakeout", test: "Threshold test" };
-// A session's role name: a run on a running plan has its own names; a run put on a cycling plan by hand has none.
-const roleName = (plan, s, w) => (w?.sport === "run" ? (isRunGoal(plan.goal) ? RUN_ROLE[s.role] : s.role === "test" ? "Test" : "") : ROLE[s.role]) || "";
+// A session's role name: runs have their own names ("Long run", "Threshold test").
+const roleName = (plan, s, w) => (w?.sport === "run" ? RUN_ROLE[s.role] : ROLE[s.role]) || "";
 
 const goalTitle = (plan) => goalName(plan.goal);
 
