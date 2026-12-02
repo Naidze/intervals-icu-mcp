@@ -49,7 +49,7 @@ export async function handleTrain(request, env, base, path, exec = null) {
 
   if (path === "/login" && method === "POST") {
     const form = await request.formData();
-    if (!checkToken(form.get("token"), env)) return loginPage(base, env, "That token doesn't match.", 401);
+    if (!checkToken(form.get("token"), env)) return loginPage(base, env, TOKEN_ERR, 401);
     return redirect(base + "/", { "set-cookie": await startSession(env, base) });
   }
   // "Sign in with Intervals.icu": the callback is the connector's (<BASE_PATH>/intervals/callback, the redirect URL
@@ -65,7 +65,7 @@ export async function handleTrain(request, env, base, path, exec = null) {
     const why = LOGIN_ERRORS[url.searchParams.get("err")];
     if (why) return loginPage(base, env, why, 200);
     if (session) return loginPage(base, env, "You don't have access to Watts Next any more.", 200, await endSession(request, env, base));
-    return loginPage(base, env);
+    return loginPage(base, env, "", 200, null, url);
   }
 
   if (path === "/logout" && method === "POST") return redirect(base + "/", { "set-cookie": await endSession(request, env, base) });
@@ -222,10 +222,13 @@ const LOGIN_ERRORS = {
   failed: "Intervals.icu didn't complete the sign-in. Try again.",
 };
 
-// Riders sign in with Intervals.icu; the admin token (the owner) sits behind "Owner sign-in".
-function loginPage(base, env, err = "", status = 200, cookie = null) {
+// Everyone, the owner too, signs in with Intervals.icu (the owner is recognised by the account picked in settings,
+// see isOwner). The admin token form isn't shown: it's only at <base>/?owner=1, as a fallback for the owner
+// (or the only way in while no Intervals.icu app is set up).
+function loginPage(base, env, err = "", status = 200, cookie = null, url = null) {
   const oauth = intervalsOAuthReady(env);
-  const tokenForm = `<form method="post" action="${base}/login"><label for="t">Admin token</label><input id="t" name="token" type="password" autocomplete="current-password" required${oauth ? "" : " autofocus"}>
+  const showToken = !oauth || url?.searchParams.get("owner") === "1" || err === TOKEN_ERR;
+  const tokenForm = `<form method="post" action="${base}/login"${oauth ? ' style="margin-top:14px"' : ""}><label for="t">Admin token</label><input id="t" name="token" type="password" autocomplete="current-password" required${oauth ? "" : " autofocus"}>
 <div style="margin-top:14px"><button type="submit"${oauth ? ' class="ghost"' : ""}>Sign in</button></div></form>`;
   const join = `${BASE_PATH}/join`;
   return trainPage(
@@ -235,13 +238,13 @@ function loginPage(base, env, err = "", status = 200, cookie = null) {
 <div class="card">${err ? `<p class="err" style="margin-top:0">${esc(err)}</p>` : ""}${
       oauth
         ? `<a class="btn" style="display:block;text-align:center" href="${base}/login/intervals">Sign in with Intervals.icu</a>
-<p class="note">For members of the Intervals.icu connector. Not one yet? <a href="${esc(join)}">Join here</a> with your invite code first.</p>
-<details class="owner-login"><summary class="note">Owner sign-in</summary>${tokenForm}</details>`
+<p class="note">For members of the Intervals.icu connector. Not one yet? <a href="${esc(join)}">Join here</a> with your invite code first.</p>${showToken ? tokenForm : ""}`
         : tokenForm
     }</div></div>`,
     { status, headers: cookie ? { "set-cookie": cookie } : {} }
   );
 }
+const TOKEN_ERR = "That token doesn't match.";
 
 const needOwner = (base) =>
   `<div class="flash">Pick which Intervals.icu account to train with in <a href="${base}/settings">Settings</a>.</div>`;
