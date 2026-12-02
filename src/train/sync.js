@@ -6,6 +6,7 @@ import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
 import { allSessions, planExternalId } from "./plan.js";
 import { SPORTS, sportOf } from "./sport.js";
+import { runHrZones, validZones } from "./owner.js";
 import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
 
 export const SYNC_DAYS = 14;
@@ -17,12 +18,12 @@ export async function loadPlan(env) {
   const plan = await env.USERS.get(PLAN_KEY, "json");
   useCustom(plan?.custom);
   if (plan) {
-    const [athlete, mine, by] = await Promise.all(["train:athlete", "train:runpace", "train:runby"].map((k) => env.USERS.get(k, k === "train:athlete" ? "json" : undefined).catch(() => null)));
+    const [athlete, mine, by, hr] = await Promise.all(["train:athlete", "train:runpace", "train:runby", "train:hrzones"].map((k) => env.USERS.get(k, k === "train:athlete" || k === "train:hrzones" ? "json" : undefined).catch(() => null)));
     setRunPace(plan, athlete?.runPace || Number(mine) || null);
     // Heart rate targets only with an LTHR in Intervals.icu (as in thresholds, owner.js).
     // (A setting saved by heart rate stays so while the athlete info cache refills.)
     Object.defineProperty(plan, "runBy", { value: by === "hr" && (athlete?.runLthr || !athlete) ? "hr" : "pace", enumerable: false, configurable: true, writable: true });
-    Object.defineProperty(plan, "runHr", { value: athlete?.runHr || null, enumerable: false, configurable: true, writable: true });
+    Object.defineProperty(plan, "runHr", { value: runHrZones({ ...(athlete || {}), myHr: validZones(hr?.max) ? { max: hr.max } : null }), enumerable: false, configurable: true, writable: true });
   }
   return plan;
 }

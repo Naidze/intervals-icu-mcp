@@ -10,7 +10,7 @@ import { riderRecord, takeAI, approveRider, approvedCount, deleteRiderData, list
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
 import { actionList, trainPage } from "./layout.js";
-import { athleteInfo, getOwner, ownerChoices, riderFor, setMyPace, setOwner, setRunBy, thresholds } from "./owner.js";
+import { athleteInfo, getOwner, ownerChoices, riderFor, runHrZones, setMyHrZones, setMyPace, setOwner, setRunBy, thresholds, validZones } from "./owner.js";
 import { RACES, SPORTS, bpmRange, fmtPace, hrZoneFor, paceAt, parsePace, parseTime, sportOf, thresholdFromRace, unitsOf } from "./sport.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
@@ -191,6 +191,7 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
   if (path === "/settings" && method === "GET") return settingsPage(ctx);
   if (path === "/settings/delete" && method === "POST" && !ctx.isOwner) return deleteMyData(request, ctx);
   if (path === "/settings/pace" && method === "POST") return savePace(ctx, await request.formData());
+  if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await request.formData());
   if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await request.formData());
   // Picking the account, riders and the Intervals.icu webhook are the owner's.
   if (path.startsWith("/settings/") && !ctx.isOwner) return redirect(base + "/settings");
@@ -395,17 +396,26 @@ ${targetsCard(base, athlete)}`;
 // What heart rate targets go by: the rider's own zones from Intervals.icu (Run settings, else another sport's), or
 // % of LTHR when there are none.
 function hrText(athlete) {
-  const z = athlete?.runHr;
+  const z = runHrZones(athlete);
   if (!z) return `Each step has a heart rate range from your LTHR (${athlete.runLthr} bpm): threshold reps at about 96-99%, easy running at 84-89%.`;
   const from = z.from === "run" ? "Run" : z.from === "ride" ? "Ride" : "";
-  const at = (p) => { const x = hrZoneFor(p, z); return `Z${x.n}${x.name ? " " + esc(x.name) : ""} (${bpmRange(x)})`; };
-  return `Each step uses your own heart rate zones from Intervals.icu${from ? ` (${from} settings)` : ""}: easy running in ${at(80)}, steady running in ${at(90)}, threshold reps in ${at(98)}, VO2max reps in ${at(108)}.`;
+  if (z.from === "watts") return `Each step uses the heart rate zones you set below: easy running in ${atZ(z, 80)}, steady running in ${atZ(z, 90)}, threshold reps in ${atZ(z, 98)}, VO2max reps in ${atZ(z, 108)}.`;
+  return `Each step uses your own heart rate zones from Intervals.icu${from ? ` (${from} settings)` : ""}: easy running in ${atZ(z, 80)}, steady running in ${atZ(z, 90)}, threshold reps in ${atZ(z, 98)}, VO2max reps in ${atZ(z, 108)}.`;
 }
-// The zones, as Intervals.icu has them, and which kind of run uses each.
+const atZ = (z, p) => { const x = hrZoneFor(p, z); return `Z${x.n}${x.name ? " " + esc(x.name) : ""} (${bpmRange(x)})`; };
+// The zones runs use, which kind of run goes in each, and the top of each zone to change (your own zones, kept in
+// Watts Next; Intervals.icu's stay as they are). Shown when runs go by heart rate.
 const ZONE_USE = ["Recovery jogs, cool-downs", "Easy and long runs", "Steady, marathon pace", "Threshold, tempo", "VO2max, 5 km pace", "Short fast reps (on pace)", ""];
-function hrZoneTable(z) {
-  const rows = z.max.map((hi, i) => `<tr><td><b>Z${i + 1}</b> ${esc(z.names[i] || "")}</td><td>${i ? `${z.max[i - 1] + 1}-${hi}` : `up to ${hi}`} bpm</td><td class="muted">${ZONE_USE[i] || ""}</td></tr>`).join("");
-  return `<table class="hrz"><tbody>${rows}</tbody></table><p class="note" style="margin-top:6px">To change them, edit the zones in your Intervals.icu settings. Zones from Garmin Connect don't come through to Intervals.icu, so if your watch uses different zones, set the same ones in both.</p>`;
+function hrZonesCard(base, athlete, err = "") {
+  const z = runHrZones(athlete);
+  if (!z) return "";
+  const own = z.from === "watts", icu = athlete?.runHr;
+  const rows = z.max.map((hi, i) => `<tr><td><b>Z${i + 1}</b> ${esc(z.names[i] || "")}<small class="muted" style="display:block">${ZONE_USE[i] || ""}</small></td><td class="zlo">${i ? `${z.max[i - 1] + 1} to` : "up to"}</td><td><input type="number" name="z${i + 1}" value="${hi}" min="80" max="230" inputmode="numeric" aria-label="Top of Z${i + 1} (bpm)"> bpm</td></tr>`).join("");
+  const src = own ? "Your own zones, set here." : `From your Intervals.icu ${icu?.from === "ride" ? "Ride" : icu?.from === "run" ? "Run" : ""} settings.`;
+  return `<form class="card" method="post" action="${base}/settings/hrzones" id="hrzones" style="margin-top:12px"><label style="margin-top:0">Heart rate zones for runs</label><p class="note" style="margin-top:0">${src} Change the top of any zone to use your own (say, the zones on your watch). Intervals.icu keeps its own zones; runs are sent with your bpm ranges.</p>
+${err ? `<div class="flash err">${esc(err)}</div>` : ""}<table class="hrz"><tbody>${rows}</tbody></table>
+<div class="row" style="margin-top:12px;gap:8px"><button type="submit">Save zones</button>${own ? `<button class="ghost" type="submit" name="reset" value="1">Use Intervals.icu zones</button>` : ""}</div>
+<p class="note">Zones from Garmin Connect don't come through to Intervals.icu, so if your watch uses different zones, set them here (or in both).</p></form>`;
 }
 
 // Pace or heart rate targets for runs. Heart rate goes as % of LTHR, which Intervals.icu turns into bpm from the
@@ -416,8 +426,8 @@ function targetsCard(base, athlete) {
   return `<form class="card" method="post" action="${base}/settings/pace" style="margin-top:12px"><label style="margin-top:0">Run targets</label><div class="opts">
 ${opt("pace", "Pace", "Each step has a pace range in min/km. Best on flat routes and the track.")}
 ${opt("hr", "Heart rate", lthr ? `${hrText(athlete)} Steadier on hills, in heat and on tired legs. Reps under 2 minutes keep a pace target, since heart rate can't catch up with them.` : "Needs a threshold heart rate (LTHR) in your Intervals.icu settings (Heart Rate Settings, Threshold HR).", !lthr)}</div>
-${by === "hr" && athlete?.runHr ? hrZoneTable(athlete.runHr) : ""}
-<div style="margin-top:12px"><button type="submit">Save</button></div><p class="note">Runs already on your calendar change at the next sync, or press Sync now on the Plan page.</p></form>`;
+<div style="margin-top:12px"><button type="submit">Save</button></div><p class="note">Runs already on your calendar change at the next sync, or press Sync now on the Plan page.</p></form>
+${by === "hr" ? hrZonesCard(base, athlete) : ""}`;
 }
 
 async function savePace({ env, base, athlete }, form) {
@@ -439,7 +449,27 @@ async function savePace({ env, base, athlete }, form) {
   return back("pace=saved");
 }
 
+// Your own heart rate zones for runs (the top bpm of each), or back to Intervals.icu's.
+async function saveHrZones({ env, base, athlete }, form) {
+  const back = (q) => redirect(`${base}/settings?${q}#hrzones`);
+  if (form.get("reset")) {
+    await setMyHrZones(env, null);
+    return back("hr=reset");
+  }
+  const n = runHrZones(athlete)?.max.length || 7;
+  const max = Array.from({ length: n }, (_, i) => Number(form.get("z" + (i + 1))));
+  if (!validZones(max)) return back("hr=bad");
+  // The same as Intervals.icu's: nothing of your own to keep.
+  if (athlete?.runHr && JSON.stringify(athlete.runHr.max) === JSON.stringify(max)) await setMyHrZones(env, null);
+  else await setMyHrZones(env, max);
+  return back("hr=saved");
+}
+
 function settingsFlash(url) {
+  const h = url.searchParams.get("hr");
+  if (h === "bad") return `<div class="flash err">Each zone's top needs to be a whole number of bpm (80-230), higher than the zone below it.</div>`;
+  if (h === "reset") return `<div class="flash ok">Runs use your Intervals.icu zones again.</div>`;
+  if (h === "saved") return `<div class="flash ok">Zones saved. Runs already on your calendar change at the next sync, or press Sync now on the Plan page.</div>`;
   const p = url.searchParams.get("pace");
   if (p === "bad") return `<div class="flash err">That doesn't look like a pace or a race time. Try 4:30 for a pace, or 24:30 (or 1:52:00) for a time.</div>`;
   if (p === "cleared") return `<div class="flash ok">Forgotten. Runs show in % until there's a threshold pace again.</div>`;

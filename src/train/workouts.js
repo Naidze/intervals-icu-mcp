@@ -388,6 +388,11 @@ const hrLine = (speed) => (s) => {
 const hrZoneLine = (speed, zones) => (s) => {
   if (s.d < HR_MIN_SECS && s.p != null) return runLine(speed)(s);
   const z = hrZoneFor(s.p != null ? s.p : (s.from + s.to) / 2, zones);
+  // Zones set in Watts Next: Intervals.icu doesn't know them, so the bpm range goes as % of LTHR.
+  if (zones.from === "watts" && zones.lthr) {
+    const pc = (bpm) => Math.round((bpm / zones.lthr) * 100);
+    return `- ${dur(s.d)} ${pc(z.lo || Math.round(z.hi * 0.9))}-${pc(z.hi)}% LTHR`;
+  }
   return `- ${dur(s.d)} Z${z.n} HR`;
 };
 
