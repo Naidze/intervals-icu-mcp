@@ -22,6 +22,7 @@ export async function loadPlan(env) {
     // Heart rate targets only with an LTHR in Intervals.icu (as in thresholds, owner.js).
     // (A setting saved by heart rate stays so while the athlete info cache refills.)
     Object.defineProperty(plan, "runBy", { value: by === "hr" && (athlete?.runLthr || !athlete) ? "hr" : "pace", enumerable: false, configurable: true, writable: true });
+    Object.defineProperty(plan, "runHr", { value: athlete?.runHr || null, enumerable: false, configurable: true, writable: true });
   }
   return plan;
 }
@@ -57,7 +58,7 @@ const RUN_NOTE = {
 };
 
 // The calendar workout for a session. A run goes as a Run with pace targets (see toIntervalsText).
-export function eventFor(s, pace = null, by = "pace") {
+export function eventFor(s, pace = null, by = "pace", hrZones = null) {
   const w = workoutById(s.workoutId);
   const sport = sportOf(w);
   const note = (sport === "run" ? (s.role ? RUN_NOTE[s.role] : "") : ROLE_NOTE[s.role]) || "";
@@ -66,7 +67,7 @@ export function eventFor(s, pace = null, by = "pace") {
     start_date_local: `${s.date}T00:00:00`,
     type: SPORTS[sport].type,
     name: w.name,
-    description: `${note} ${w.about}\n\n${toIntervalsText(w.steps, { sport, pace, by })}`.trim(),
+    description: `${note} ${w.about}\n\n${toIntervalsText(w.steps, { sport, pace, by, hrZones })}`.trim(),
     external_id: planExternalId(s.date),
   };
 }
@@ -85,7 +86,7 @@ export async function syncPlan(apiKey, plan, today, { all = false } = {}) {
   );
   plan.syncedThrough = end;
   if (!due.length) return 0;
-  const out = await intervals(apiKey, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify(due.map((s) => eventFor(s, plan.runPace, plan.runBy))) });
+  const out = await intervals(apiKey, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify(due.map((s) => eventFor(s, plan.runPace, plan.runBy, plan.runHr))) });
   const list = Array.isArray(out) ? out : [];
   due.forEach((s, i) => {
     const ev = list.find((e) => e && e.external_id === planExternalId(s.date)) || list[i];

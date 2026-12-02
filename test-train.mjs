@@ -2255,4 +2255,39 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const note = draftForHistory({ from: "coach", name: "Tempo run 3×8", kind: "run", date: "2026-12-02", status: "pending", steps: [{ d: 600, p: 75 }] });
   assert(note.startsWith("\n(App note, not part of the reply: build_workout made") && note.trim().split("\n").length === 1 && cleanReply("Sure." + note) === "Sure.", "the history note is one line naming the tool, so a copy of it is dropped");
 }
+{
+  // Heart rate run targets by the rider's own Intervals.icu zones (Run settings, else another sport's).
+  const { hrZoneFor, unitsFor } = await import("./src/train/sport.js");
+  const { toIntervalsText, workoutById: wb } = await import("./src/train/workouts.js");
+  const Z = { max: [157, 166, 175, 185, 190, 196, 205], names: ["Recovery", "Aerobic", "Tempo", "SubThreshold", "SuperThreshold", "Aerobic Capacity", "Anaerobic"], from: "run" };
+  assert(hrZoneFor(80, Z).n === 2 && hrZoneFor(80, Z).lo === 158 && hrZoneFor(80, Z).hi === 166 && hrZoneFor(98, Z).n === 4 && hrZoneFor(70, Z).lo === null && hrZoneFor(108, Z).name === "SuperThreshold", "a run step goes to the heart rate zone that matches its pace zone");
+  const u = unitsFor("run", { lthr: 186, runBy: "hr", hrZones: Z, pace: 1000 / 270 });
+  assert(u.at(80, 1800) === "Z2 · 158-166 bpm" && u.tag(80, 1800) === "158-166" && u.at(115, 30).endsWith("/km") && u.ramp(70, 80) === "Z1-Z2 · up to 166 bpm", "the app shows the zone and its bpm range; short reps keep pace");
+  const tx = toIntervalsText(wb("run-th-3x10").steps, { sport: "run", by: "hr", hrZones: Z, pace: 1000 / 270 });
+  assert(tx.includes("- 10m Z4 HR") && !tx.includes("LTHR"), "Intervals.icu gets zone targets (Z4 HR) it turns into the rider's bpm");
+  assert(toIntervalsText(wb("run-th-3x10").steps, { sport: "run", by: "hr", pace: 1000 / 270 }).includes("% LTHR"), "without zones, % of LTHR as before");
+  const { athleteInfo } = await import("./src/train/owner.js");
+  const saveFetch = globalThis.fetch;
+  let settings = [{ types: ["Ride"], ftp: 230, lthr: 186, hr_zones: [149, 166, 173, 185, 190, 196, 205], hr_zone_names: ["R"] }, { types: ["Run"], lthr: 186, hr_zones: Z.max, hr_zone_names: Z.names }];
+  globalThis.fetch = async (url, init) => (String(url).endsWith("/sport-settings") ? Response.json(settings) : saveFetch(url, init));
+  store.delete("train:athlete");
+  let ai = await athleteInfo(env, { cred: "ownerkey", name: "x" });
+  assert(ai.runHr.from === "run" && ai.runHr.max[0] === 157 && ai.runHr.names[1] === "Aerobic", "the Run settings' zones are read");
+  settings = [settings[0], { types: ["Run"], lthr: 186 }];
+  store.delete("train:athlete");
+  ai = await athleteInfo(env, { cred: "ownerkey", name: "x" });
+  assert(ai.runHr.from === "ride" && ai.runHr.max[0] === 149, "without run zones, the ride's");
+  settings = [{ types: ["Ride"], ftp: 230 }, { types: ["Run"], lthr: 186 }];
+  store.delete("train:athlete");
+  ai = await athleteInfo(env, { cred: "ownerkey", name: "x" });
+  assert(ai.runHr === null, "with none, no zones (then % of LTHR)");
+  settings = [{ types: ["Ride"], ftp: 230 }, { types: ["Run"], lthr: 186, hr_zones: Z.max, hr_zone_names: Z.names }];
+  store.delete("train:athlete");
+  await post("/watts-next/settings/pace", { runby: "hr" });
+  let html = await (await req("/watts-next/settings")).text();
+  assert(html.includes("Z2 Aerobic (158-166 bpm)") && html.includes('class="hrz"') && html.includes("Garmin Connect"), "settings show the zones runs use and say Garmin zones don't come through");
+  await post("/watts-next/settings/pace", { runby: "pace" });
+  globalThis.fetch = saveFetch;
+  store.delete("train:athlete");
+}
 console.log(`\nall ${n} train tests passed`);

@@ -8,7 +8,7 @@
 // Any step can carry a `label` shown in the step list.
 
 import { RUN_CATEGORIES, RUN_RAW } from "./runs.js";
-import { HR_MIN_SECS, ZONE_SETS, fmtPace, lthrPct, paceAt, sportOf, workAbove, zoneIn } from "./sport.js";
+import { HR_MIN_SECS, ZONE_SETS, fmtPace, hrZoneFor, lthrPct, paceAt, sportOf, workAbove, zoneIn } from "./sport.js";
 
 export { RUN_CATEGORIES };
 
@@ -383,10 +383,19 @@ const hrLine = (speed) => (s) => {
   return `- ${dur(s.d)} ${a}-${b}% LTHR`;
 };
 
+// Runs by the rider's own heart rate zones: "Z2 HR", which Intervals.icu (and the watch) read as that zone's bpm
+// range from the zones in its settings. A ramp goes by the zone of its middle. Short reps keep their pace.
+const hrZoneLine = (speed, zones) => (s) => {
+  if (s.d < HR_MIN_SECS && s.p != null) return runLine(speed)(s);
+  const z = hrZoneFor(s.p != null ? s.p : (s.from + s.to) / 2, zones);
+  return `- ${dur(s.d)} Z${z.n} HR`;
+};
+
 // Intervals.icu has one level of repeats, so a repeat holding a repeat is written out set by set.
-// opts: { sport: "ride" | "run", pace: threshold speed in m/s for runs, by: "pace" | "hr" (run targets) }.
-export function toIntervalsText(steps, { sport = "ride", pace = null, by = "pace" } = {}) {
-  const line = sport === "run" ? (by === "hr" ? hrLine(pace) : runLine(pace)) : rideLine;
+// opts: { sport: "ride" | "run", pace: threshold speed in m/s for runs, by: "pace" | "hr" (run targets),
+//   hrZones: the rider's heart rate zones (owner.js), for "Z2 HR" targets; without them, % of LTHR }.
+export function toIntervalsText(steps, { sport = "ride", pace = null, by = "pace", hrZones = null } = {}) {
+  const line = sport === "run" ? (by === "hr" ? (hrZones?.max?.length ? hrZoneLine(pace, hrZones) : hrLine(pace)) : runLine(pace)) : rideLine;
   const blocks = [];
   let loose = [];
   const flush = () => { if (loose.length) blocks.push(loose.join("\n")); loose = []; };

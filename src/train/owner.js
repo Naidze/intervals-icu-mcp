@@ -60,13 +60,24 @@ export async function athleteInfo(env, owner) {
   const lthr = run.lthr || ride.lthr || list.find((s) => s.lthr > 0)?.lthr || a?.lthr || null;
   const info = {
     id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", ftp: ride.ftp || ride.indoor_ftp || null,
-    runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: lthr, v: INFO_V,
+    runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: lthr, runHr: hrZonesOf(run, ride, list), v: INFO_V,
   };
   await env.USERS.put("train:athlete", JSON.stringify(info), { expirationTtl: 3600 });
   return withMyPace(env, info);
 }
 
-const INFO_V = 2;
+const INFO_V = 3;
+
+// The rider's heart rate zones for runs: the Run settings' zones, else the ride's, else any sport's. Intervals.icu
+// keeps them as the top bpm of each zone ([157, 166, 175, 185, 190, 196, 205]) with names. Zones made in Garmin
+// Connect aren't in the API: Intervals.icu works its zones out from the LTHR and max heart rate set there.
+function hrZonesOf(run, ride, list) {
+  const ok = (s) => Array.isArray(s?.hr_zones) && s.hr_zones.length >= 4 && s.hr_zones.every((x, i, a) => x > 60 && x < 240 && (!i || x > a[i - 1]));
+  const src = [["run", run], ["ride", ride], ...list.map((x) => ["other", x])].find(([, x]) => ok(x));
+  if (!src) return null;
+  const [from, x] = src;
+  return { max: x.hr_zones.map(Math.round), names: Array.isArray(x.hr_zone_names) ? x.hr_zone_names.map((n) => String(n || "").slice(0, 30)) : [], from };
+}
 
 // The threshold pace the rider gave in Watts Next (m/s), kept beside what comes from Intervals.icu.
 const MY_PACE = "train:runpace";
@@ -87,6 +98,7 @@ export const thresholds = (athlete) => ({
   pace: athlete?.runPace || athlete?.myPace || null,
   lthr: athlete?.runLthr || null,
   runBy: athlete?.runBy === "hr" && athlete?.runLthr ? "hr" : "pace",
+  hrZones: athlete?.runHr || null,
 });
 
 // Whose Watts Next a signed-in session opens: { owner, riderId, isOwner, waiting } or null (no longer a member, or

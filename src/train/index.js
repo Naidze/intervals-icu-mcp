@@ -11,7 +11,7 @@ import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../inter
 import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
 import { actionList, trainPage } from "./layout.js";
 import { athleteInfo, getOwner, ownerChoices, riderFor, setMyPace, setOwner, setRunBy, thresholds } from "./owner.js";
-import { RACES, SPORTS, fmtPace, paceAt, parsePace, parseTime, sportOf, thresholdFromRace, unitsOf } from "./sport.js";
+import { RACES, SPORTS, bpmRange, fmtPace, hrZoneFor, paceAt, parsePace, parseTime, sportOf, thresholdFromRace, unitsOf } from "./sport.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI } from "./gemini.js";
@@ -354,7 +354,7 @@ async function sendWorkout(ctx, w, form) {
     start_date_local: `${date}T00:00:00`,
     type: SPORTS[sportOf(w)].type,
     name: w.name,
-    description: `${w.about}\n\n${toIntervalsText(w.steps, { sport: sportOf(w), pace: ctx.thr?.pace, by: ctx.thr?.runBy })}`,
+    description: `${w.about}\n\n${toIntervalsText(w.steps, { sport: sportOf(w), pace: ctx.thr?.pace, by: ctx.thr?.runBy, hrZones: ctx.thr?.hrZones })}`,
     external_id: `train-${date}-${w.id}`,
   };
   try {
@@ -392,6 +392,22 @@ ${mine ? `<form method="post" action="${base}/settings/pace"><input type="hidden
 ${targetsCard(base, athlete)}`;
 }
 
+// What heart rate targets go by: the rider's own zones from Intervals.icu (Run settings, else another sport's), or
+// % of LTHR when there are none.
+function hrText(athlete) {
+  const z = athlete?.runHr;
+  if (!z) return `Each step has a heart rate range from your LTHR (${athlete.runLthr} bpm): threshold reps at about 96-99%, easy running at 84-89%.`;
+  const from = z.from === "run" ? "Run" : z.from === "ride" ? "Ride" : "";
+  const at = (p) => { const x = hrZoneFor(p, z); return `Z${x.n}${x.name ? " " + esc(x.name) : ""} (${bpmRange(x)})`; };
+  return `Each step uses your own heart rate zones from Intervals.icu${from ? ` (${from} settings)` : ""}: easy running in ${at(80)}, steady running in ${at(90)}, threshold reps in ${at(98)}, VO2max reps in ${at(108)}.`;
+}
+// The zones, as Intervals.icu has them, and which kind of run uses each.
+const ZONE_USE = ["Recovery jogs, cool-downs", "Easy and long runs", "Steady, marathon pace", "Threshold, tempo", "VO2max, 5 km pace", "Short fast reps (on pace)", ""];
+function hrZoneTable(z) {
+  const rows = z.max.map((hi, i) => `<tr><td><b>Z${i + 1}</b> ${esc(z.names[i] || "")}</td><td>${i ? `${z.max[i - 1] + 1}-${hi}` : `up to ${hi}`} bpm</td><td class="muted">${ZONE_USE[i] || ""}</td></tr>`).join("");
+  return `<table class="hrz"><tbody>${rows}</tbody></table><p class="note" style="margin-top:6px">To change them, edit the zones in your Intervals.icu settings. Zones from Garmin Connect don't come through to Intervals.icu, so if your watch uses different zones, set the same ones in both.</p>`;
+}
+
 // Pace or heart rate targets for runs. Heart rate goes as % of LTHR, which Intervals.icu turns into bpm from the
 // LTHR in its run settings, so it needs one there.
 function targetsCard(base, athlete) {
@@ -399,7 +415,8 @@ function targetsCard(base, athlete) {
   const opt = (v, title, sub, off = false) => `<label class="opt"${off ? ' style="opacity:.55"' : ""}><input type="radio" name="runby" value="${v}"${by === v ? " checked" : ""}${off ? " disabled" : ""}><span><b>${title}</b><small>${sub}</small></span></label>`;
   return `<form class="card" method="post" action="${base}/settings/pace" style="margin-top:12px"><label style="margin-top:0">Run targets</label><div class="opts">
 ${opt("pace", "Pace", "Each step has a pace range in min/km. Best on flat routes and the track.")}
-${opt("hr", "Heart rate", lthr ? `Each step has a heart rate range from your LTHR (${lthr} bpm): threshold reps at about 96-99%, easy running at 84-89%. Steadier on hills, in heat and on tired legs. Reps under 2 minutes keep a pace target, since heart rate can't catch up with them.` : "Needs a threshold heart rate (LTHR) in your Intervals.icu settings (Heart Rate Settings, Threshold HR).", !lthr)}</div>
+${opt("hr", "Heart rate", lthr ? `${hrText(athlete)} Steadier on hills, in heat and on tired legs. Reps under 2 minutes keep a pace target, since heart rate can't catch up with them.` : "Needs a threshold heart rate (LTHR) in your Intervals.icu settings (Heart Rate Settings, Threshold HR).", !lthr)}</div>
+${by === "hr" && athlete?.runHr ? hrZoneTable(athlete.runHr) : ""}
 <div style="margin-top:12px"><button type="submit">Save</button></div><p class="note">Runs already on your calendar change at the next sync, or press Sync now on the Plan page.</p></form>`;
 }
 
