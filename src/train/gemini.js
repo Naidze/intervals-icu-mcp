@@ -273,6 +273,21 @@ export const withWeekdays = (text) =>
     return Number.isNaN(t) ? d : `${WD[new Date(t).getUTCDay()]} ${d}`;
   });
 
+// When the last strength session was and when the next one is, counted here so the AI never works it out
+// itself (it said "strength yesterday" on a Wednesday after a Monday session).
+export function strengthLine(plan, today) {
+  const ago = (n) => (n === 0 ? "today" : n === 1 ? "yesterday, 1 day before today" : `${n} days before today`);
+  const ahead = (n) => (n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`);
+  let last = null, next = null;
+  for (let n = 0; n <= 14 && last == null; n++) {
+    const d = addDays(today, -n);
+    if (plan.lifts?.[d] || (n > 0 && isStrengthDay(plan, d))) last = n;
+  }
+  for (let n = 0; n <= 14 && next == null; n++) if (isStrengthDay(plan, addDays(today, n)) && !(n === 0 && plan.lifts?.[today])) next = n;
+  if (last == null && next == null) return "";
+  return `Strength sessions: ${last == null ? "none in the last 2 weeks" : `last on ${addDays(today, -last)} (${ago(last)})`}; ${next == null ? "none planned in the next 2 weeks" : `next on ${addDays(today, next)} (${ahead(next)})`}. Use these, never work out how long ago strength was yourself.`;
+}
+
 export function planContext(plan, today, athlete) {
   const wk = weekOf(plan, today);
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
@@ -285,6 +300,7 @@ export function planContext(plan, today, athlete) {
       plan.weeks.filter((w) => addDays(w.start, 6) >= addDays(today, -7)).slice(0, 8)
         .map((w) => `week ${w.n}: ${w.start} to ${addDays(w.start, 6)}, ${PHASES[w.phase].name}${w.recovery ? ", RECOVERY WEEK" : ""}, ${weekLoad(w)} TSS`).join("; "),
     `Strength training days (set by the rider's own coach; never plan hard rides on them or the day after): ${(plan.strength || []).map((d) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d - 1]).join(", ") || "none"}.${Object.keys(plan.strengthDates || {}).length ? ` One-off strength days: ${Object.keys(plan.strengthDates).sort().join(", ")}.` : ""}`,
+    strengthLine(plan, today),
     `Riding time per weekday (min): ${JSON.stringify(plan.days)}.`,
     wk?.days ? `This week only (changed by the rider; days not listed have no ride): ${JSON.stringify(wk.days)}.` : "",
     todayLine(plan, today),

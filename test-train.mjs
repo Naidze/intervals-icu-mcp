@@ -6,7 +6,9 @@ import { adaptToday, applyRpe, applyRuns, isCommute, isLift, markCompletion, mat
 import { dailyNote, noteContradicts, pickFlash, plainNote, planContext, todayLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
-import { aiAdapt, windowProblems } from "./src/train/aidaily.js";
+import { absDays, aiAdapt, windowProblems } from "./src/train/aidaily.js";
+import { adaptedNote } from "./src/train/planpages.js";
+import { strengthLine } from "./src/train/gemini.js";
 import { aiRetryDue } from "./src/train/daily.js";
 import { aiOrder, askJSON, chat as coachChat, readJSON, withWeekdays } from "./src/train/gemini.js";
 import { AI_CONFIG } from "./src/train/ai-config.js";
@@ -1659,5 +1661,22 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const viaG = await coachChat(e2, pl, today2, null, [{ role: "user", text: "how is my week?" }]);
   assert(viaG.via === "gemini" && viaG.reply && !viaG.changes.length, "Workers AI down: Gemini answers the chat");
   W2.fail = false;
+}
+{
+  // Today's "Adjusted from" note and how long ago strength was.
+  const line = strengthLine({ strength: [1, 4], lifts: { "2026-11-30": { time: 3600 } } }, "2026-12-02");
+  assert(line.includes("last on 2026-11-30 (2 days before today)") && line.includes("next on 2026-12-03 (tomorrow)"), "strength line counts the days since Monday's session");
+  assert(absDays("Had strength yesterday; easing today.", "2026-12-01") === "Had strength 2026-11-30; easing 2026-12-01.", "an AI reason keeps the dates it meant");
+  const tempo = WORKOUTS.find((w) => w.id === "tempo-3x10"), easy = WORKOUTS.find((w) => w.id === "end-60") || WORKOUTS.find((w) => w.cat === "endurance");
+  const same = { custom: {}, log: [{ date: "2026-12-02", kind: "ai", text: "Changed 2026-12-02 from Tempo 3×10 to X. Had strength 2026-12-01." }] };
+  const s1 = { date: "2026-12-02", workoutId: "tempo-3x10", original: "tempo-3x10", adapted: "manual", status: "planned" };
+  assert(adaptedNote(same, [s1], "2026-12-02") === "", "no Adjusted from note when the ride is the planned one");
+  const s2 = { ...s1, workoutId: easy.id };
+  const stale = { log: [{ date: "2026-12-02", kind: "ai", text: `Changed 2026-12-02 from ${tempo.name} to Something else. Had strength 2026-12-01.` }] };
+  const h2 = adaptedNote(stale, [s2], "2026-12-02");
+  assert(h2.includes(`Adjusted from <b>${tempo.name}</b>.`) && !h2.includes("strength"), "a reason about another change isn't shown");
+  const fresh = { log: [{ date: "2026-12-02", kind: "ai", text: `Changed 2026-12-02 from ${tempo.name} to ${easy.name}. Had strength 2026-11-30.` }] };
+  const h3 = adaptedNote(fresh, [s2], "2026-12-02");
+  assert(h3.includes("Had strength Mon 30 Nov.") && h3.includes(`Adjusted from <b>${tempo.name}</b>.`), "the reason for today's ride is shown with a plain date");
 }
 console.log(`\nall ${n} train tests passed`);
