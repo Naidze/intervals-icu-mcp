@@ -566,7 +566,10 @@ function runTool(plan, call, today) {
 // fails before changing anything, the second answers instead.
 // The whole chat answer has a time budget, so the rider gets a reply (or a clear "too slow") instead of a
 // request that hangs: each call gets a few seconds, and the first AI keeps enough back for the second to answer.
-const CHAT_BUDGET_MS = 40000, GEMINI_CALL_MS = 15000, SECOND_RESERVE_MS = 15000, WORKERS_CALL_MS = 20000;
+// Workers AI (GLM) with the plan and tools can take 20-30 s on a busy day (it timed out at 20 s on 2026-12-02,
+// then Gemini was busy too), so it gets up to 35 s per call and 38 s in all; Gemini keeps 12 s after it, which
+// is enough to answer or say it's busy. The whole answer stays under the page's 55 s wait (CLIENT_WAIT_MS).
+const CHAT_BUDGET_MS = 50000, GEMINI_CALL_MS = 15000, SECOND_RESERVE_MS = 12000, WORKERS_CALL_MS = 35000;
 const isChange = (name) => name !== "find_workouts";
 
 export async function chat(env, plan, today, athlete, history) {
@@ -640,7 +643,9 @@ async function workersChat(env, plan, today, athlete, h, changes, t) {
   for (let turn = 0; turn < 5; turn++) {
     const left = t.until - Date.now();
     if (left < t.min) throw new TooSlow("Workers AI");
-    const res = await withTimeout(runWorkersAI(env, messages, { tools: WORKERS_TOOLS, maxTokens: 1500 }), Math.min(t.workers, left), "Workers AI");
+    const t0 = Date.now();
+    const res = await withTimeout(runWorkersAI(env, messages, { tools: WORKERS_TOOLS, maxTokens: 1500 }), Math.min(t.workers, left), `Workers AI (step ${turn + 1}, ${Math.round(Math.min(t.workers, left) / 1000)} s allowed)`);
+    console.log(`chat: workers-ai step ${turn + 1} answered in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     let calls = toolCalls(res);
     // Llama sometimes writes the calls into its text instead; run those too, and never show them
     const { calls: written, text } = textCalls(replyText(res), TOOL_NAMES);
