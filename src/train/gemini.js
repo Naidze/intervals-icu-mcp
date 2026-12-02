@@ -40,9 +40,9 @@ const stepKey = (st) => `${st.ai}:${st.model || "main"}`;
 // The steps of a job's chain (ai-config.js CHAINS) with their models: only AIs set up, no model twice, Gemini's
 // steps first when AI_FIRST says so.
 export function aiSteps(env, job) {
-  const wm = { main: env.WORKERS_AI_MODEL || AI_CONFIG.workersModel, chat: env.WORKERS_CHAT_MODEL || AI_CONFIG.chatModel, spare: env.WORKERS_SPARE_MODEL ?? AI_CONFIG.spareModel };
+  const wm = { main: env.WORKERS_AI_MODEL || AI_CONFIG.workersModel, chat: env.WORKERS_CHAT_MODEL || AI_CONFIG.chatModel, spare: env.WORKERS_SPARE_MODEL ?? AI_CONFIG.spareModel, chatSpare: env.WORKERS_CHAT_SPARE_MODEL ?? AI_CONFIG.spareChatModel };
   // The chat's spare is another model than its first one.
-  if (job === "chat" && wm.spare && wm.spare === wm.chat) wm.spare = wm.chat === AI_CONFIG.spareChatModel ? AI_CONFIG.spareModel : AI_CONFIG.spareChatModel;
+  if (wm.chatSpare && wm.chatSpare === wm.chat) wm.chatSpare = wm.chat === AI_CONFIG.spareModel ? AI_CONFIG.spareChatModel : AI_CONFIG.spareModel;
   const seen = new Set();
   const steps = (CHAINS[job] || CHAINS.background)
     .map((st) => ({ ...st, model: st.ai === "workers-ai" ? wm[st.use] || "" : st.use === "lite" ? env.GEMINI_LITE_MODEL || AI_CONFIG.geminiLiteModel : null }))
@@ -761,6 +761,7 @@ async function geminiChat(env, plan, today, athlete, h, changes, t, ctx = {}) {
     if (!calls.length) {
       const reply = cleanReply(textOf(parts)) || "Sorry, I don't have an answer for that.";
       if (!changes.length && !ctx.drafts?.length && promisesAction(textOf(parts))) {
+        if (buildWritten(plan, textOf(parts), today, ctx)) return { reply, changes };
         if (!ctx.nudged) {
           ctx.nudged = true;
           ctx.unkept = reply;
@@ -802,6 +803,61 @@ export const promisesAction = (text) => PROMISE.test(String(text || "")) || (OFF
 const NUDGE =
   "(From the app, not the athlete) Your answer says you built or changed something, but you called no tool, so nothing happened and the athlete sees no preview. Make the tool call now: build_workout for a new workout (steps in %), or the plan tool for a change. Don't describe it in text, and never write the app's notes from the chat history.";
 
+// A workout a model wrote out as text instead of building it ("Warm-up: 10 minutes at 80%", "3 x 8 minutes at
+// 94%, with 4 minutes easy jog", or the history note's "10m ramp 70-80% Pace; 3 × 8m 94% Pace, 4m jog"), as
+// build_workout's steps, so the preview can be built from it. Returns { steps, sport } or null when it doesn't
+// read as a workout (at least two steps, with % targets).
+const MIN = "(\\d+(?:\\.\\d+)?)[\\s-]*(?:min(?:ute)?s?|m)\\b";
+const PCT = "(\\d{2,3})(?:\\s*[-–]\\s*(\\d{2,3}))?\\s*%";
+export function writtenWorkout(text, lastUser = "") {
+  // A copied history note holds the whole workout: read only that when it's there.
+  const all = String(text || "");
+  const note = /\[Workout (?:the coach built|read from the athlete's photo):([\s\S]*?)(?:\]|$)/.exec(all);
+  const t = note ? note[1] : all;
+  const sport = /\b(run|runs|running|jog|pace|km)\b/i.test(t) || /\b(run|running|jog)\b/i.test(lastUser) ? "run" : "ride";
+  const easy = sport === "run" ? 70 : 50;
+  const steps = [];
+  for (let line of t.split(/\n|;\s+/)) {
+    line = line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim();
+    if (!line || !/%/.test(line)) continue;
+    const label = (/^([A-Za-z][\w\s-]{1,24}):/.exec(line) || [])[1]?.trim();
+    const rep = new RegExp(`(\\d+)\\s*[x×]\\s*${MIN}[^%]*?${PCT}`, "i").exec(line);
+    if (rep) {
+      const p = rep[4] ? (Number(rep[3]) + Number(rep[4])) / 2 : Number(rep[3]);
+      const inner = [{ minutes: Number(rep[2]), percent: p, ...(label && !/block|interval|set/i.test(label) ? { label } : {}) }];
+      const rest = new RegExp(`${MIN}[^,.;%]*?\\b(jog|jogging|recover\\w*|rest|easy)`, "i").exec(line.slice(rep.index + rep[0].length));
+      if (rest) inner.push({ minutes: Number(rest[1]), percent: easy });
+      steps.push({ repeat: Number(rep[1]), steps: inner });
+      continue;
+    }
+    const ramp = new RegExp(`${MIN}[^%]*?(?:ramp[^%]*?|from\\s*)?(\\d{2,3})\\s*%?\\s*(?:[-–]|to)\\s*(\\d{2,3})\\s*%`, "i").exec(line);
+    if (ramp && (/ramp|from|warm/i.test(line))) {
+      steps.push({ minutes: Number(ramp[1]), from_percent: Number(ramp[2]), to_percent: Number(ramp[3]), ...(label ? { label } : {}) });
+      continue;
+    }
+    const st = new RegExp(`${MIN}[^%]*?${PCT}`, "i").exec(line);
+    if (st) steps.push({ minutes: Number(st[1]), percent: st[3] ? (Number(st[2]) + Number(st[3])) / 2 : Number(st[2]), ...(label ? { label } : {}) });
+  }
+  return steps.length >= 2 ? { steps, sport } : null;
+}
+// The workout's name from the answer ("I'll build a Tempo run 3x10", "Workout the coach built: Tempo run 3×8 (run)").
+function writtenName(text, sport) {
+  const t = String(text || "");
+  const m = /(?:coach built|build(?:ing)?|here'?s|create|made)\s*:?\s*(?:a|an|another|the|your)?\s*([A-Z0-9][^.:\n(]{2,40}?)(?=\s*(?:\(|for\b|:|\.|\n|with\b))/i.exec(t);
+  const name = m?.[1]?.trim().replace(/\s+/g, " ");
+  return name && !/^(preview|workout|run|ride)$/i.test(name) ? name.charAt(0).toUpperCase() + name.slice(1) : sport === "run" ? "Run" : "Ride";
+}
+// Builds the preview from an answer that wrote the workout out (see writtenWorkout). True when it worked.
+function buildWritten(plan, text, today, ctx) {
+  const w = writtenWorkout(text, ctx.lastUser || "");
+  if (!w) return false;
+  const date = /\btomorrow\b/i.test(text) ? addDays(today, 1) : today;
+  const res = runTool(plan, { name: "build_workout", args: { date, sport: w.sport, name: writtenName(text, w.sport), steps: w.steps } }, today, ctx);
+  if (res.error || !ctx.drafts?.length) return false;
+  console.log(`chat: built the workout the model wrote out as text (${w.steps.length} steps)`);
+  return true;
+}
+
 // Models sometimes write a tool call into the answer instead of making it, even half-formed:
 // `[{"set_ride","arguments":{...}}]`. The rider never sees that: code with a tool name or call JSON goes, and so
 // does any line that still names a tool (tool names never appear in plain text).
@@ -842,6 +898,8 @@ async function workersChat(env, plan, today, athlete, h, changes, t, ctx = {}) {
     if (!calls.length) {
       const reply = workersReply(text, changes);
       if (!changes.length && !ctx.drafts?.length && promisesAction(text)) {
+        // It wrote the workout out: build that, rather than asking again.
+        if (buildWritten(plan, text, today, ctx)) return { reply, changes };
         if (!ctx.nudged) {
           ctx.nudged = true;
           ctx.unkept = reply;
