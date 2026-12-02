@@ -56,6 +56,11 @@ globalThis.fetch = async (url, init = {}) => {
     return Response.json({ candidates: [{ content: { parts: [{ text: "Your week looks good." }] } }] });
   }
   if (String(url).startsWith("https://personal.connectapi.garmin.com/")) {
+    if ((init.headers.Authorization || "").startsWith("Bearer ")) {
+      GARMIN.paths = [...(GARMIN.paths || []), String(url).replace("https://personal.connectapi.garmin.com", "")];
+      for (const [frag, body] of Object.entries(GARMIN.data || {})) if (String(url).includes(frag)) return Response.json(body);
+      return new Response("none", { status: 404 });
+    }
     const k = (init.headers.Authorization || "").replace(/^ApiKey /, "");
     GARMIN.calls.push(k);
     return k === "good-garmin-key" || k === "newer-garmin-key" ? Response.json({ access_token: "gtok" }) : new Response("no", { status: 401 });
@@ -1726,9 +1731,17 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(r.status === 303 && rp && store.get("train:plan") === ownerPlan, "the rider's plan is saved in their own space");
   assert(calls.filter((c) => c.url.includes("/events/bulk")).at(-1).key === "rtok", "the rider's workouts go to their own calendar");
   html = await (await req("/watts-next/settings")).text();
-  assert(html.includes("Delete my Watts Next data") && !html.includes("Train with") && !html.includes("Instant updates") && !html.includes("Garmin"), "riders' settings leave out the owner's");
+  assert(html.includes("Delete my Watts Next data") && !html.includes("Train with") && !html.includes("Instant updates") && !html.includes("Riders"), "riders' settings leave out the owner's");
+  assert(html.includes('id="garmin"') && html.includes('name="consent"') && !html.includes("Claude connector"), "riders can add their own Garmin key, with a consent box");
   r = await post("/watts-next/settings/garmin", { action: "save", gkey: "good-garmin-key" });
-  assert(r.status === 303 && r.headers.get("location") === "/watts-next/settings" && !GARMIN.calls.length && !JSON.parse(store.get("train:rider:i2")).garminKey, "a rider can't add a Garmin key");
+  assert(decodeURIComponent(r.headers.get("location")).includes("garminerr=Please tick the box") && !GARMIN.calls.length, "a rider must tick the consent box");
+  r = await post("/watts-next/settings/garmin", { action: "save", gkey: "good-garmin-key", consent: "1" });
+  assert(r.headers.get("location") === "/watts-next/settings?garmin=saved#garmin" && JSON.parse(store.get("train:rider:i2")).garminKey === "good-garmin-key" && !JSON.parse(store.get("user:h2")).garminKey && store.has("garmin_token:i2"), "a rider's key goes on their Watts Next record only, not the connector's");
+  html = await (await req("/watts-next/settings")).text();
+  assert(html.includes("<b>Connected</b>") && !html.includes('name="consent"'), "the rider sees their Garmin connected");
+  r = await post("/watts-next/settings/garmin", { action: "remove" });
+  assert(!JSON.parse(store.get("train:rider:i2")).garminKey && !store.has("garmin_token:i2"), "a rider can remove their key");
+  await post("/watts-next/settings/garmin", { action: "save", gkey: "good-garmin-key", consent: "1" });
   r = await post("/watts-next/settings", { owner: "i2" });
   assert(r.status === 303 && store.get("train:owner") !== "i2", "a rider can't pick the account");
   r = await post("/watts-next/settings/riders", { id: "i2", action: "remove" });
@@ -1739,7 +1752,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const listed = await e2.USERS.list({ prefix: "train:aiuse:" });
   assert(listed.keys[0].name === "train:aiuse:2026-12-02", "listing inside a rider's space gives back the usual names");
   r = await post("/watts-next/settings/delete", {});
-  assert(r.status === 303 && ![...store.keys()].some((k) => k.startsWith("train:u:i2:")) && !store.has("train:rider:i2") && !(await listRiders(env)).i2 && store.get("train:plan") === ownerPlan, "Delete my data clears only that rider's data");
+  assert(r.status === 303 && ![...store.keys()].some((k) => k.startsWith("train:u:i2:")) && !store.has("train:rider:i2") && !store.has("garmin_token:i2") && !(await listRiders(env)).i2 && store.get("train:plan") === ownerPlan, "Delete my data clears only that rider's data, Garmin key too");
   html = await (await req("/watts-next/")).text();
   assert(html.includes("Admin token") && !html.includes("Sign in with Intervals.icu"), "signed out after deleting (no Intervals.icu app set up: token sign-in only)");
   const envO = { ...env, INTERVALS_CLIENT_ID: "c", INTERVALS_CLIENT_SECRET: "s" };
@@ -1764,7 +1777,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(html.includes('id="garmin"') && html.includes("Connect Garmin") && html.includes("personalApiToken"), "the owner can add a Garmin key in Settings");
   r = await postF("/watts-next/settings/garmin", { action: "save", gkey: "wrong-garmin-key" });
   let loc = decodeURIComponent(r.headers.get("location"));
-  assert(r.status === 303 && loc.includes("garminerr=Garmin rejected the API key (wrong, expired or revoked). Create a new one in Garmin Connect and paste it here.") && !JSON.parse(store.get("user:h1")).garminKey, "a key Garmin rejects isn't saved");
+  assert(r.status === 303 && loc.includes("garminerr=Garmin rejected the API key (wrong, expired or deleted). Create a new one in Garmin Connect and paste it here.") && !JSON.parse(store.get("user:h1")).garminKey, "a key Garmin rejects isn't saved");
   r = await postF("/watts-next/settings/garmin", { action: "save", gkey: "good-garmin-key" });
   const h1 = JSON.parse(store.get("user:h1"));
   assert(r.headers.get("location") === "/watts-next/settings?garmin=saved#garmin" && h1.garminKey === "good-garmin-key" && h1.apiKey === "memberkey" && JSON.parse(store.get("garmin_token:i1")).forKey === h1.garminSavedAt, "a good key goes on the owner's member record, its token cached");
@@ -1774,6 +1787,24 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(JSON.parse(store.get("user:h1")).garminKey === "newer-garmin-key", "Replace swaps the key");
   r = await postF("/watts-next/settings/garmin", { action: "remove" });
   assert(r.headers.get("location") === "/watts-next/settings?garmin=removed#garmin" && !JSON.parse(store.get("user:h1")).garminKey && !store.has("garmin_token:i1"), "Remove forgets the key and its token");
+  // With CREDENTIALS_KEY set, the key is stored encrypted and still works.
+  {
+    const { garminToken } = await import("./src/garmin/api.js");
+    const { garminFor } = await import("./src/users.js");
+    const { openSecret, sealSecret } = await import("./src/util.js");
+    const envC = { ...envF, CREDENTIALS_KEY: "test-secret" };
+    await worker.fetch(new Request(O + "/watts-next/settings/garmin", { method: "POST", body: new URLSearchParams({ action: "save", gkey: "good-garmin-key" }), headers: { cookie, origin: O } }), envC);
+    const sealed = JSON.parse(store.get("user:h1")).garminKey;
+    assert(sealed.startsWith("enc:v1:") && !sealed.includes("good-garmin-key"), "with CREDENTIALS_KEY the Garmin key is stored encrypted");
+    GARMIN.calls.length = 0;
+    await garminToken(envC, garminFor(JSON.parse(store.get("user:h1"))), true);
+    assert(GARMIN.calls.at(-1) === "good-garmin-key", "the encrypted key is decrypted to talk to Garmin");
+    assert((await openSecret(envC, await sealSecret(envC, "abc"))) === "abc" && (await openSecret(envF, "plain-key")) === "plain-key", "seal/open round trip; plain keys still read");
+    let threw = false;
+    try { await openSecret({ CREDENTIALS_KEY: "other" }, sealed); } catch { threw = true; }
+    assert(threw, "a different CREDENTIALS_KEY can't read it");
+    await worker.fetch(new Request(O + "/watts-next/settings/garmin", { method: "POST", body: new URLSearchParams({ action: "remove" }), headers: { cookie, origin: O } }), envC);
+  }
   // An owner who never joined the connector: the key stays on their Watts Next record, and survives signing in again.
   const envG = { ...env, OWNER_ATHLETE_ID: "i5" };
   const so = await finishWattsSignIn(envG, { athleteId: "i5", name: "Solo Owner", accessToken: "otok", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
@@ -1785,6 +1816,57 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(r5.garminKey === "good-garmin-key" && r5.accessToken === "otok2", "signing in again keeps the Garmin key");
   store.delete("train:rider:i5");
   cookie = ownerCookie;
+}
+{
+  // Garmin as a backup when Intervals.icu leaves Garmin data out (garminfill.js).
+  const { fillActivities, fillWellness, fromGarmin, garminActivities, garminDays, garminHrv, isStub, wellnessBlanked } = await import("./src/train/garminfill.js");
+  const rider = { athleteId: "i9", garminKey: "good-garmin-key", garminSavedAt: "2026-12-01T00:00:00Z" };
+  GARMIN.data = {
+    "/usersummary-service/": { data: [{ calendarDate: "2026-12-01", heartRate: { restingValue: 52 }, bodyBatteryHighestValue: 80 }, { calendarDate: "2026-12-02", heartRate: { restingValue: 58 }, bodyBattery: { highestValue: 61 } }] },
+    "/sleep-service/": [{ calendarDate: "2026-12-02", sleepTimeSeconds: 19800, sleepScores: { overall: { value: 55 } } }],
+    "/hrv-service/": { hrvSummaries: [{ calendarDate: "2026-12-01", lastNightAvg: 70 }, { calendarDate: "2026-12-02", lastNightAvg: 52 }] },
+    "/activitylist-service/": [
+      { activityId: 111, activityName: "Morning ride", startTimeLocal: "2026-12-01 07:02:00", activityType: { typeKey: "road_biking" }, duration: 3700, movingDuration: 3600, distance: 30000, averagePower: 180, normPower: 200, averageHR: 140 },
+      { activityId: 222, activityName: "Zwift", startTimeLocal: "2026-12-02 18:00:00", activityType: { typeKey: "virtual_ride" }, duration: 2700, trainingStressScore: 45 },
+    ],
+  };
+  const gd = await garminDays(env, rider, "2026-11-04", "2026-12-02");
+  assert(gd["2026-12-02"].restingHR === 58 && gd["2026-12-02"].bodyBattery === 61 && gd["2026-12-02"].sleepSecs === 19800 && gd["2026-12-02"].sleepScore === 55 && gd["2026-12-01"].bodyBattery === 80 && !gd["2026-12-02"].hrv, "Garmin's daily summaries and sleep are read by date");
+  const gh = await garminHrv(env, rider, "2026-11-04", "2026-12-02", gd);
+  assert(gh["2026-12-02"].hrv === 52 && gh["2026-12-02"].restingHR === 58, "overnight HRV is added on request");
+  const days = [{ id: "2026-12-01", ctl: 50, atl: 55 }, { id: "2026-12-02", ctl: 50, atl: 56, restingHR: 60 }];
+  assert(wellnessBlanked(days, gh) === false, "a day with some Intervals.icu recovery data isn't blanked");
+  assert(wellnessBlanked([{ id: "2026-12-02", ctl: 50 }], gh) === true, "a day with none while Garmin has some is blanked");
+  fillWellness(days, gh);
+  assert(days[1].restingHR === 60 && days[1].hrv === 52 && days[1].sleepSecs === 19800 && days[0].hrv === 70 && days[1].ctl === 50, "missing values come from Garmin; Intervals.icu's are kept");
+  const r = readiness(days);
+  assert(r.reasons.some((x) => /HRV 52/.test(x.text)) && r.reasons.some((x) => /sleep/.test(x.text)), "filled HRV and sleep count in readiness");
+  assert(isStub({ id: "i1", start_date_local: "2026-12-01T07:00:00", _note: "not available via the API" }) && isStub({ id: "i2", start_date_local: "x" }) && !isStub({ id: "i3", moving_time: 3600 }), "stubs: a note, or no time and no load");
+  const ga = await garminActivities(env, rider, "2026-11-25", "2026-12-02", 250);
+  assert(ga[0].type === "Ride" && ga[0].moving_time === 3600 && ga[0].icu_training_load === 64 && ga[1].type === "VirtualRide" && ga[1].icu_training_load === 45 && ga[1].moving_time === 2700, "Garmin activities in Intervals.icu's shape, load from TSS or NP and FTP");
+  const filled = fillActivities([{ id: "i500", start_date_local: "2026-12-01T07:00:00", _note: "blocked" }, { id: "i501", type: "WeightTraining", start_date_local: "2026-11-30T18:00:00", moving_time: 3000 }], ga);
+  assert(filled.length === 3 && filled[1].id === "i500" && filled[1].type === "Ride" && filled[1].moving_time === 3600 && filled[1].garmin && filled[2].id === "garmin-222" && filled[0].moving_time === 3000, "a stub takes Garmin's figures, a missing ride is added, full activities stay");
+  assert(fillActivities([{ id: "i600", type: "Ride", start_date_local: "2026-12-02T18:05:00", moving_time: 2600, icu_training_load: 40 }], [ga[1]]).length === 1, "a ride Intervals.icu has in full isn't added twice");
+  assert(fromGarmin({ activityId: 1, startTimeLocal: "2026-12-01 10:00:00", activityType: { typeKey: "strength_training" }, duration: 3000 }).type === "WeightTraining", "Garmin strength becomes WeightTraining");
+  // Through the daily read: Intervals.icu blanks today's recovery data and stubs the ride.
+  const { refreshReadiness } = await import("./src/train/daily.js");
+  const { loadPlan } = await import("./src/train/sync.js");
+  if (await loadPlan(env)) {
+    const today = "2026-12-02";
+    const saveW = MOCKW, saveA = MOCKA;
+    MOCKW = [{ id: "2026-12-01", ctl: 50, atl: 55, hrv: 70 }, { id: today, ctl: 50, atl: 56 }];
+    MOCKA = [{ id: "i700", start_date_local: "2026-12-02T18:01:00", _note: "blocked" }];
+    GARMIN.paths = [];
+    const pl = await refreshReadiness(env, { ...rider, cred: "ownerkey" }, today);
+    assert(pl.garminFill && pl.readiness.garmin && pl.readiness.reasons.some((x) => /HRV 52/.test(x.text)) && GARMIN.paths.some((p) => p.includes("/activitylist-service/")), "the daily read fills blanked recovery data and stub rides from Garmin");
+    MOCKW = [{ id: "2026-12-01", ctl: 50, atl: 55, hrv: 70, restingHR: 50 }, { id: today, ctl: 50, atl: 56, hrv: 65, restingHR: 51, sleepSecs: 27000 }];
+    MOCKA = [];
+    GARMIN.paths = [];
+    const pl2 = await refreshReadiness(env, { ...rider, cred: "ownerkey" }, today);
+    assert(!pl2.garminFill && !GARMIN.paths.some((p) => p.includes("/activitylist-service/") || p.includes("/hrv-service/")), "with Intervals.icu data complete, only the usual two Garmin requests are made");
+    MOCKW = saveW; MOCKA = saveA;
+  }
+  GARMIN.data = null;
 }
 
 {

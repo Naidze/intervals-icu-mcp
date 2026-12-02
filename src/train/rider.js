@@ -111,6 +111,7 @@ export async function touchRider(env, athleteId, today) {
 
 export async function removeRider(env, athleteId) {
   await env.USERS.delete("train:rider:" + athleteId);
+  await env.USERS.delete("garmin_token:" + athleteId);
   const all = await listRiders(env);
   if (!all[athleteId]) return;
   delete all[athleteId];

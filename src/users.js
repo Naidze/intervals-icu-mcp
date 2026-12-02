@@ -5,7 +5,7 @@
 // Lookups return the record plus `cred`, the credential to pass to intervals(). `cred` is never stored.
 
 import { garminTokenKey } from "./garmin/api.js";
-import { sha256, timingSafeEqual } from "./util.js";
+import { sealSecret, sha256, timingSafeEqual } from "./util.js";
 
 // The credential intervals() takes: the OAuth token when there is one, else the API key.
 export const credOf = (rec) => (rec?.accessToken ? { token: rec.accessToken } : rec?.apiKey || null);
@@ -59,13 +59,16 @@ async function garminHome(env, athleteId) {
 
 // Save a Garmin key (already checked with Garmin: `token` is what garminExchange returned) or, with key null, remove
 // it. Returns false when the athlete has no record to keep it on.
-export async function setGarminKey(env, athleteId, key, token = null) {
+// wattsOnly: a Watts Next rider's key, kept on their Watts Next record only (the connector's Garmin tools stay the
+// owner's).
+export async function setGarminKey(env, athleteId, key, token = null, { wattsOnly = false } = {}) {
   const id = String(athleteId || "");
-  const home = id ? await garminHome(env, id) : null;
+  const own = "train:rider:" + id;
+  const home = !id ? null : wattsOnly ? ((await env.USERS.get(own)) ? own : null) : await garminHome(env, id);
   if (!home) return false;
   const rec = await env.USERS.get(home, "json");
   if (key) {
-    rec.garminKey = key;
+    rec.garminKey = await sealSecret(env, key);
     rec.garminSavedAt = new Date().toISOString();
   } else {
     delete rec.garminKey;

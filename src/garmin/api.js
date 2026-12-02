@@ -1,6 +1,8 @@
 // Garmin Connect Personal API (per member, added at /garmin): token exchange and GET requests.
 
 // Each member can add their own Personal API key at /garmin; only their own connector gets the Garmin tools.
+import { openSecret } from "../util.js";
+
 const GARMIN_BASE = "https://personal.connectapi.garmin.com";
 export const garminTokenKey = (athleteId) => "garmin_token:" + athleteId;
 
@@ -13,14 +15,27 @@ function jwtExp(tok) {
   }
 }
 
-export async function garminExchange(apiKey) {
-  const res = await fetch(GARMIN_BASE + "/personalapitoken-service/personal-api/personal-api-key/token", {
+const tokenRequest = (apiKey) =>
+  fetch(GARMIN_BASE + "/personalapitoken-service/personal-api/personal-api-key/token", {
     method: "POST",
     headers: { Authorization: "ApiKey " + apiKey, Accept: "application/json, text/plain, */*" },
-  });
+    signal: AbortSignal.timeout(15000),
+  }).catch((e) => ({ status: 504, ok: false, text: async () => String(e?.message || e) }));
+
+export async function garminExchange(apiKey) {
+  let res = await tokenRequest(apiKey);
+  // Garmin's gateway sometimes times out (502/503/504): try once more after a short wait.
+  if (res.status >= 502 && res.status <= 504) {
+    await new Promise((r) => setTimeout(r, 1500));
+    res = await tokenRequest(apiKey);
+  }
   const text = await res.text();
-  if (res.status === 401 || res.status === 403) {
-    throw new Error("Garmin rejected the API key (wrong, expired or revoked). Create a new one in Garmin Connect and add it at /garmin or in Watts Next Settings.");
+  // 404: Garmin says no key with that id exists (deleted in Garmin Connect, or mistyped).
+  if (res.status === 401 || res.status === 403 || (res.status === 404 && /does not exist|NotFound/i.test(text))) {
+    throw new Error("Garmin rejected the API key (wrong, expired or deleted). Create a new one in Garmin Connect and add it at /garmin or in Watts Next Settings.");
+  }
+  if (res.status >= 500) {
+    throw new Error(`Garmin's sign-in service didn't answer (${res.status}). That's on Garmin's side: try again in a minute or two. A key you only just created can take a few minutes to start working.`);
   }
   if (!res.ok) throw new Error(`Garmin token request failed (${res.status}): ${text.slice(0, 200)}`);
   let token = text.trim();
@@ -38,7 +53,7 @@ export async function garminToken(env, g, force = false) {
     const c = await env.USERS.get(garminTokenKey(g.athleteId), "json");
     if (c && c.token && c.forKey === g.savedAt && c.exp - Date.now() > 10 * 60e3) return c.token;
   }
-  const t = await garminExchange(g.apiKey);
+  const t = await garminExchange(await openSecret(env, g.apiKey));
   await env.USERS.put(garminTokenKey(g.athleteId), JSON.stringify({ ...t, forKey: g.savedAt }));
   return t.token;
 }
