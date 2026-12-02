@@ -7,7 +7,9 @@
 //   any other rider    train:u:<athleteId>:plan
 // Keys shared by everyone (sessions, the owner pick, webhook link, Gemini model cache) are left as they are.
 
-const SHARED = ["train:sid:", "train:owner", "train:webhook:", "train:gemini-model", "train:u:", "train:riders"];
+import { userForSub } from "../users.js";
+
+const SHARED = ["train:sid:", "train:owner", "train:webhook:", "train:gemini-model", "train:u:", "train:riders", "train:rider:"];
 
 const isRiderKey = (key) => typeof key === "string" && key.startsWith("train:") && !SHARED.some((p) => key.startsWith(p));
 
@@ -49,6 +51,18 @@ export async function deleteRiderData(env, riderId) {
   } while (cursor);
   return n;
 }
+
+// A rider's Intervals.icu access. Riders don't need to be connector members: signing in to Watts Next saves its
+// own record, train:rider:<athleteId> = { name, athleteId, accessToken, scope }. Without one (a connector member who
+// signed in before, or the owner), the member record is used. Returns the record with `cred`, like userForSub.
+export async function riderRecord(env, athleteId) {
+  const own = athleteId && athleteId !== "owner" ? await env.USERS.get("train:rider:" + athleteId, "json") : null;
+  if (own?.accessToken) return { ...own, cred: { token: own.accessToken } };
+  return userForSub(athleteId, env);
+}
+
+export const saveRiderRecord = (env, athleteId, name, accessToken, scope = "") =>
+  env.USERS.put("train:rider:" + athleteId, JSON.stringify({ name: String(name || athleteId).slice(0, 80), athleteId, accessToken, scope, savedAt: new Date().toISOString() }));
 
 // Riders other than the owner, in one KV record: { <athleteId>: { name, joined, seen, approved } }.
 // Signing in with Intervals.icu asks to join (approved: false); the owner approves riders in Settings.
@@ -92,6 +106,7 @@ export async function touchRider(env, athleteId, today) {
 }
 
 export async function removeRider(env, athleteId) {
+  await env.USERS.delete("train:rider:" + athleteId);
   const all = await listRiders(env);
   if (!all[athleteId]) return;
   delete all[athleteId];

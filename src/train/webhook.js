@@ -10,8 +10,7 @@
 import { SCOPES, athleteKey, saveMemberToken } from "../intervals/oauth.js";
 import { timingSafeEqual } from "../util.js";
 import { athleteInfo, getOwner } from "./owner.js";
-import { listRiders, riderEnv } from "./rider.js";
-import { userForSub } from "../users.js";
+import { listRiders, riderEnv, riderRecord } from "./rider.js";
 import { runDaily } from "./daily.js";
 
 const AUTHORIZE = "https://intervals.icu/oauth/authorize";
@@ -52,7 +51,7 @@ export async function handleWebhook(request, env, today, exec = null) {
     else {
       const key = athleteKey(e.athlete_id);
       if (riders[key]?.approved && !jobs.has(key)) {
-        const rec = await userForSub(key, env);
+        const rec = await riderRecord(env, key);
         if (rec) jobs.set(key, rec);
       }
     }

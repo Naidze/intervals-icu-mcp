@@ -4,7 +4,7 @@
 
 import { intervals } from "../intervals/api.js";
 import { isOwner, userForSub } from "../users.js";
-import { listRiders } from "./rider.js";
+import { listRiders, riderRecord } from "./rider.js";
 
 export async function getOwner(env) {
   const picked = env.USERS ? await env.USERS.get("train:owner") : null;
@@ -57,7 +57,7 @@ export async function athleteInfo(env, owner) {
 // The admin token is always the owner, training with the account picked in settings.
 export async function riderFor(session, env) {
   if (!session?.athleteId) return { owner: await getOwner(env), riderId: "", isOwner: true };
-  const rec = await userForSub(session.athleteId, env);
+  const rec = await riderRecord(env, session.athleteId);
   if (!rec) return null;
   if (await isOwner(rec, env)) return { owner: (await getOwner(env)) || rec, riderId: "", isOwner: true };
   const entry = (await listRiders(env))[String(session.athleteId)];

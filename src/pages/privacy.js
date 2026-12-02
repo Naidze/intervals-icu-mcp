@@ -15,6 +15,7 @@ export function privacyPage(base) {
 ${h("What is stored")}
 <ul>
 <li><b>Members:</b> your name, Intervals.icu athlete id and Intervals.icu API key (or the access granted when you sign in), and, if you add one, your Garmin key and a Garmin access token.</li>
+<li><b>Watts Next riders:</b> your name, Intervals.icu athlete id and the access granted when you sign in, kept until you delete your Watts Next data or the owner removes you.</li>
 <li><b>Sign-in:</b> connector sign-in tokens (stored only as hashes) and registered app clients.</li>
 <li><b>Training coach (Watts Next, for the owner and riders the owner approves):</b> each rider's own training plan, its change log and notes, daily check-ins (how you feel, sick or injured), how hard rides felt, recent runs, and the last 20 coach chat messages.</li>
 </ul>

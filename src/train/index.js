@@ -2,12 +2,11 @@
 
 import { pwaResponse } from "./pwa.js";
 import { privacyPage } from "../pages/privacy.js";
-import { userForSub } from "../users.js";
 import { BASE_PATH } from "../config.js";
 import { intervals } from "../intervals/api.js";
 import { DATE_RE, addDays, escapeHtml } from "../util.js";
 import { checkToken, endSession, getSession, sameOrigin, startSession } from "./auth.js";
-import { takeAI, approveRider, approvedCount, deleteRiderData, listRiders, maxRiders, removeRider, riderEnv, touchRider } from "./rider.js";
+import { riderRecord, takeAI, approveRider, approvedCount, deleteRiderData, listRiders, maxRiders, removeRider, riderEnv, touchRider } from "./rider.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
 import { actionList, trainPage } from "./layout.js";
@@ -217,7 +216,6 @@ ${actionList([{ action: `${base}/logout`, title: "Sign out", sub: "Your request 
 
 const LOGIN_ERRORS = {
   waiting: "Too many riders are waiting to be approved right now. Try again in a few days.",
-  member: "Watts Next is for members of the Intervals.icu connector. Join it first, then sign in here.",
   denied: "You didn't allow access on Intervals.icu, so you're not signed in.",
   failed: "Intervals.icu didn't complete the sign-in. Try again.",
 };
@@ -230,7 +228,6 @@ function loginPage(base, env, err = "", status = 200, cookie = null, url = null)
   const showToken = !oauth || url?.searchParams.get("owner") === "1" || err === TOKEN_ERR;
   const tokenForm = `<form method="post" action="${base}/login"${oauth ? ' style="margin-top:14px"' : ""}><label for="t">Admin token</label><input id="t" name="token" type="password" autocomplete="current-password" required${oauth ? "" : " autofocus"}>
 <div style="margin-top:14px"><button type="submit"${oauth ? ' class="ghost"' : ""}>Sign in</button></div></form>`;
-  const join = `${BASE_PATH}/join`;
   return trainPage(
     base,
     "Sign in",
@@ -238,7 +235,7 @@ function loginPage(base, env, err = "", status = 200, cookie = null, url = null)
 <div class="card">${err ? `<p class="err" style="margin-top:0">${esc(err)}</p>` : ""}${
       oauth
         ? `<a class="btn" style="display:block;text-align:center" href="${base}/login/intervals">Sign in with Intervals.icu</a>
-<p class="note">For members of the Intervals.icu connector. Not one yet? <a href="${esc(join)}">Join here</a> with your invite code first.</p>${showToken ? tokenForm : ""}`
+<p class="note">New here? Sign in to ask to join. You can start once you're approved.</p>${showToken ? tokenForm : ""}`
         : tokenForm
     }</div></div>`,
     { status, headers: cookie ? { "set-cookie": cookie } : {} }
@@ -470,7 +467,7 @@ export async function scheduledTrain(env) {
   for (const [id] of riders) {
     if (done >= RIDERS_PER_CRON) break;
     try {
-      const rec = await userForSub(id, env);
+      const rec = await riderRecord(env, id);
       if (!rec) continue;
       const renv = riderEnv(env, id);
       const athlete = await athleteInfo(renv, rec).catch(() => null);
