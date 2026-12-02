@@ -10,7 +10,7 @@ import { riderRecord, takeAI, approveRider, approvedCount, deleteRiderData, list
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
 import { actionList, trainPage } from "./layout.js";
-import { athleteInfo, getOwner, ownerChoices, riderFor, setMyPace, setOwner, thresholds } from "./owner.js";
+import { athleteInfo, getOwner, ownerChoices, riderFor, setMyPace, setOwner, setRunBy, thresholds } from "./owner.js";
 import { RACES, SPORTS, fmtPace, paceAt, parsePace, parseTime, sportOf, thresholdFromRace, unitsOf } from "./sport.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
@@ -354,7 +354,7 @@ async function sendWorkout(ctx, w, form) {
     start_date_local: `${date}T00:00:00`,
     type: SPORTS[sportOf(w)].type,
     name: w.name,
-    description: `${w.about}\n\n${toIntervalsText(w.steps, { sport: sportOf(w), pace: ctx.thr?.pace })}`,
+    description: `${w.about}\n\n${toIntervalsText(w.steps, { sport: sportOf(w), pace: ctx.thr?.pace, by: ctx.thr?.runBy })}`,
     external_id: `train-${date}-${w.id}`,
   };
   try {
@@ -388,11 +388,27 @@ function paceCard({ base, athlete }) {
     : `<form method="post" action="${base}/settings/pace" class="paceform"><div class="row"><div class="grow"><label for="tp">Threshold pace (min:sec per km)</label><input id="tp" name="pace" autocomplete="off" placeholder="4:30" value="${mine ? fmtPace(paceAt(100, mine)) : ""}" pattern="\\d{1,2}:[0-5]\\d"></div><button type="submit">Save</button></div></form>
 <form method="post" action="${base}/settings/pace" class="paceform"><p class="note" style="margin:12px 0 6px">Don't know it? Use a race or hard solo run from the last couple of months:</p><div class="row"><div><label for="rd">Distance</label><select id="rd" name="race">${races}</select></div><div class="grow"><label for="rt">Time</label><input id="rt" name="time" autocomplete="off" placeholder="24:30" pattern="\\d{1,2}(:[0-5]\\d){1,2}"></div><button type="submit">Work it out</button></div></form>
 ${mine ? `<form method="post" action="${base}/settings/pace"><input type="hidden" name="clear" value="1"><button class="ghost small" type="submit" style="margin-top:10px">Forget it</button></form>` : ""}`;
-  return `<div class="card"><p class="note" style="margin-top:0;color:var(--ink)">${status}</p>${form}<p class="note">Threshold pace is about the pace you could race for an hour. Running workouts are set in % of it: easy runs near 80%, intervals around 100-110%.${now ? "" : " Without it, runs still go to your calendar in % of the threshold pace set in Intervals.icu."}</p></div>`;
+  return `<div class="card"><p class="note" style="margin-top:0;color:var(--ink)">${status}</p>${form}<p class="note">Threshold pace is about the pace you could race for an hour. Running workouts are set in % of it: easy runs near 80%, intervals around 100-110%.${now ? "" : " Without it, runs still go to your calendar in % of the threshold pace set in Intervals.icu."}</p></div>
+${targetsCard(base, athlete)}`;
 }
 
-async function savePace({ env, base }, form) {
+// Pace or heart rate targets for runs. Heart rate goes as % of LTHR, which Intervals.icu turns into bpm from the
+// LTHR in its run settings, so it needs one there.
+function targetsCard(base, athlete) {
+  const lthr = athlete?.runLthr, by = athlete?.runBy === "hr" && lthr ? "hr" : "pace";
+  const opt = (v, title, sub, off = false) => `<label class="opt"${off ? ' style="opacity:.55"' : ""}><input type="radio" name="runby" value="${v}"${by === v ? " checked" : ""}${off ? " disabled" : ""}><span><b>${title}</b><small>${sub}</small></span></label>`;
+  return `<form class="card" method="post" action="${base}/settings/pace"><label style="margin-top:0">Run targets</label><div class="opts">
+${opt("pace", "Pace", "Each step has a pace range in min/km. Best on flat routes and the track.")}
+${opt("hr", "Heart rate", lthr ? `Each step has a heart rate range from your LTHR (${lthr} bpm): threshold reps at about 96-99%, easy running at 84-89%. Steadier on hills, in heat and on tired legs. Reps under 2 minutes keep a pace target, since heart rate can't catch up with them.` : "Needs a lactate threshold heart rate (LTHR) in your Intervals.icu run settings.", !lthr)}</div>
+<div style="margin-top:12px"><button type="submit">Save</button></div><p class="note">Runs already on your calendar change at the next sync, or press Sync now on the Plan page.</p></form>`;
+}
+
+async function savePace({ env, base, athlete }, form) {
   const back = (q) => redirect(`${base}/settings?${q}#pace`);
+  if (form.get("runby")) {
+    await setRunBy(env, form.get("runby") === "hr" && athlete?.runLthr ? "hr" : "pace");
+    return back("pace=saved");
+  }
   if (form.get("clear")) {
     await setMyPace(env, null);
     return back("pace=cleared");

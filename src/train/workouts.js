@@ -8,7 +8,7 @@
 // Any step can carry a `label` shown in the step list.
 
 import { RUN_CATEGORIES, RUN_RAW } from "./runs.js";
-import { ZONE_SETS, fmtPace, paceAt, sportOf, workAbove, zoneIn } from "./sport.js";
+import { HR_MIN_SECS, ZONE_SETS, fmtPace, lthrPct, paceAt, sportOf, workAbove, zoneIn } from "./sport.js";
 
 export { RUN_CATEGORIES };
 
@@ -373,10 +373,20 @@ const runLine = (speed) => (s) => {
   return `- ${dur(s.d)} ramp ${pc(s.from)}-${pc(s.to)}/km Pace`;
 };
 
+// Runs by heart rate: % of LTHR (Intervals.icu works out the bpm from the rider's LTHR), a small range around the
+// target; ramps (warm-up, cool-down) as the range they cover. Reps under 2 minutes keep their pace target, since
+// heart rate can't catch up with them.
+const hrLine = (speed) => (s) => {
+  if (s.d < HR_MIN_SECS && s.p != null) return runLine(speed)(s);
+  if (s.p != null) return `- ${dur(s.d)} ${lthrPct(s.p) - 2}-${lthrPct(s.p) + 1}% LTHR`;
+  const [a, b] = [lthrPct(s.from), lthrPct(s.to)].sort((x, y) => x - y);
+  return `- ${dur(s.d)} ${a}-${b}% LTHR`;
+};
+
 // Intervals.icu has one level of repeats, so a repeat holding a repeat is written out set by set.
-// opts: { sport: "ride" | "run", pace: threshold speed in m/s for runs }.
-export function toIntervalsText(steps, { sport = "ride", pace = null } = {}) {
-  const line = sport === "run" ? runLine(pace) : rideLine;
+// opts: { sport: "ride" | "run", pace: threshold speed in m/s for runs, by: "pace" | "hr" (run targets) }.
+export function toIntervalsText(steps, { sport = "ride", pace = null, by = "pace" } = {}) {
+  const line = sport === "run" ? (by === "hr" ? hrLine(pace) : runLine(pace)) : rideLine;
   const blocks = [];
   let loose = [];
   const flush = () => { if (loose.length) blocks.push(loose.join("\n")); loose = []; };

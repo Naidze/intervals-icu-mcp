@@ -36,7 +36,7 @@ export function summaryLine(w, thr) {
   const workSecs = work.reduce((a, s) => a + s.d, 0);
   if (!workSecs) return longDur(w.duration);
   const ps = new Set(work.map((s) => s.p));
-  const at = ps.size === 1 ? ` at ${u.at(work[0].p) || `${work[0].p}%`}` : " of work";
+  const at = ps.size === 1 ? ` at ${u.at(work[0].p, work[0].d) || `${work[0].p}%`}` : " of work";
   return `${longDur(w.duration)} · ${longDur(workSecs)}${at}`;
 }
 
@@ -84,7 +84,7 @@ export function powerGraph(steps, units, { compact = false, ride = null, sport =
       shapes.push(`<rect class="z${z}" x="${f(x0)}" y="${f(y(s.p))}" width="${f(Math.max(x1 - x0 - (compact ? 0 : 0.6), 0.6))}" height="${f(y(0) - y(s.p))}"/>`);
       if (!compact && s.p > u.work && x1 - x0 >= 26) {
         const cx = f((x0 + x1) / 2);
-        if (u.tag(s.p)) labels.push(`<text class="gw" x="${cx}" y="${f(y(s.p) - 6)}">${u.tag(s.p)}</text>`);
+        if (u.tag(s.p, s.d)) labels.push(`<text class="gw" x="${cx}" y="${f(y(s.p) - 6)}">${u.tag(s.p, s.d)}</text>`);
         if (y(0) - y(s.p) > 30) labels.push(`<text class="gd" x="${cx}" y="${f((y(s.p) + y(0)) / 2 + 4)}">${shortDur(s.d)}</text>`);
       }
     } else {
@@ -171,7 +171,7 @@ export function zoneLegend(steps, units = null, sport = "ride") {
 export function stepRows(steps, units = null, sport = "ride") {
   const u = asUnits(units, sport);
   const pw = (s) =>
-    s.p != null ? { pct: `${s.p}%`, w: u.at(s.p) || "" } : { pct: `${s.from} → ${s.to}%`, w: u.ramp(s.from, s.to) || "" };
+    s.p != null ? { pct: `${s.p}%`, w: u.at(s.p, s.d) || "" } : { pct: `${s.from} → ${s.to}%`, w: u.ramp(s.from, s.to) || "" };
   const bar = (s) =>
     s.p != null ? `background:var(--z${segZone(s, u)})` : `background:linear-gradient(var(--z${u.zoneOf(Math.max(s.from, s.to))}),var(--z${u.zoneOf(Math.min(s.from, s.to))}))`;
   const nameOf = (s) => s.label || u.zones[segZone(s, u) - 1].name;

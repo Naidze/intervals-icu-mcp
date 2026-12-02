@@ -17,8 +17,10 @@ export async function loadPlan(env) {
   const plan = await env.USERS.get(PLAN_KEY, "json");
   useCustom(plan?.custom);
   if (plan) {
-    const [athlete, mine] = await Promise.all([env.USERS.get("train:athlete", "json").catch(() => null), env.USERS.get("train:runpace").catch(() => null)]);
+    const [athlete, mine, by] = await Promise.all(["train:athlete", "train:runpace", "train:runby"].map((k) => env.USERS.get(k, k === "train:athlete" ? "json" : undefined).catch(() => null)));
     setRunPace(plan, athlete?.runPace || Number(mine) || null);
+    // Heart rate targets only with an LTHR in Intervals.icu (as in thresholds, owner.js).
+    Object.defineProperty(plan, "runBy", { value: by === "hr" && athlete?.runLthr ? "hr" : "pace", enumerable: false, configurable: true, writable: true });
   }
   return plan;
 }
@@ -45,7 +47,7 @@ const ROLE_NOTE = {
 };
 
 // The calendar workout for a session. A run goes as a Run with pace targets (see toIntervalsText).
-export function eventFor(s, pace = null) {
+export function eventFor(s, pace = null, by = "pace") {
   const w = workoutById(s.workoutId);
   const sport = sportOf(w);
   const note = sport === "run" ? (s.role === "test" ? "Threshold test: see how far you've come." : "") : ROLE_NOTE[s.role] || "";
@@ -54,7 +56,7 @@ export function eventFor(s, pace = null) {
     start_date_local: `${s.date}T00:00:00`,
     type: SPORTS[sport].type,
     name: w.name,
-    description: `${note} ${w.about}\n\n${toIntervalsText(w.steps, { sport, pace })}`.trim(),
+    description: `${note} ${w.about}\n\n${toIntervalsText(w.steps, { sport, pace, by })}`.trim(),
     external_id: planExternalId(s.date),
   };
 }
@@ -73,7 +75,7 @@ export async function syncPlan(apiKey, plan, today, { all = false } = {}) {
   );
   plan.syncedThrough = end;
   if (!due.length) return 0;
-  const out = await intervals(apiKey, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify(due.map((s) => eventFor(s, plan.runPace))) });
+  const out = await intervals(apiKey, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify(due.map((s) => eventFor(s, plan.runPace, plan.runBy))) });
   const list = Array.isArray(out) ? out : [];
   due.forEach((s, i) => {
     const ev = list.find((e) => e && e.external_id === planExternalId(s.date)) || list[i];

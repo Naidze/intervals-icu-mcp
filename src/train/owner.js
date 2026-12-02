@@ -64,15 +64,24 @@ export async function athleteInfo(env, owner) {
 
 // The threshold pace the rider gave in Watts Next (m/s), kept beside what comes from Intervals.icu.
 const MY_PACE = "train:runpace";
+// runBy: "hr" when the rider wants runs set by heart rate (% of LTHR) instead of pace (train:runby).
+const RUN_BY = "train:runby";
 async function withMyPace(env, info) {
-  const mine = Number(await env.USERS.get(MY_PACE).catch(() => null)) || null;
-  return { ...info, myPace: mine };
+  const [mine, by] = await Promise.all([env.USERS.get(MY_PACE).catch(() => null), env.USERS.get(RUN_BY).catch(() => null)]);
+  return { ...info, myPace: Number(mine) || null, runBy: by === "hr" ? "hr" : "pace" };
 }
+export const setRunBy = (env, by) => (by === "hr" ? env.USERS.put(RUN_BY, "hr") : env.USERS.delete(RUN_BY));
 export const setMyPace = (env, speed) => (speed ? env.USERS.put(MY_PACE, String(speed)) : env.USERS.delete(MY_PACE));
 
 // The numbers workouts are shown and sent in: { ftp (W), pace (m/s) }. Intervals.icu's threshold pace wins, so a
 // change made there is used; the one from Watts Next settings fills in when Intervals.icu has none.
-export const thresholds = (athlete) => ({ ftp: athlete?.ftp || null, pace: athlete?.runPace || athlete?.myPace || null });
+// Heart rate targets need an LTHR in Intervals.icu (it works out the bpm), so without one runs stay on pace.
+export const thresholds = (athlete) => ({
+  ftp: athlete?.ftp || null,
+  pace: athlete?.runPace || athlete?.myPace || null,
+  lthr: athlete?.runLthr || null,
+  runBy: athlete?.runBy === "hr" && athlete?.runLthr ? "hr" : "pace",
+});
 
 // Whose Watts Next a signed-in session opens: { owner, riderId, isOwner, waiting } or null (no longer a member, or
 // the owner removed them). waiting: signed in but not approved yet (rider.js).

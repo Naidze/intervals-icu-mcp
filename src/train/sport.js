@@ -78,10 +78,47 @@ export const RACES = [
   ["42195", "Marathon"],
 ];
 
+// ---- heart rate ----
+// Runs can also be set by heart rate, in % of lactate threshold heart rate (LTHR), as Intervals.icu reads "95% LTHR".
+// A step's % of threshold pace maps onto % of LTHR along Friel's running zones (pace and heart rate zones line up):
+// easy running (75-87% pace) sits at about 84-89% LTHR, threshold (94-101%) at 94-100%, VO2max at 100-104%.
+const HR_MAP = [[60, 74], [70, 80], [75, 84], [87, 89], [94, 94], [101, 100], [112, 104], [130, 106]];
+export function lthrPct(p) {
+  if (p <= HR_MAP[0][0]) return HR_MAP[0][1];
+  for (let i = 1; i < HR_MAP.length; i++) {
+    const [x1, y1] = HR_MAP[i], [x0, y0] = HR_MAP[i - 1];
+    if (p <= x1) return Math.round(y0 + ((p - x0) * (y1 - y0)) / (x1 - x0));
+  }
+  return HR_MAP.at(-1)[1];
+}
+// Heart rate needs a couple of minutes to catch up, so reps shorter than this keep their pace target.
+export const HR_MIN_SECS = 120;
+export const RUN_TARGETS = { pace: "Pace", hr: "Heart rate" };
+
 // How a workout's numbers are shown: units for its sport and the rider's thresholds.
 // thr: { ftp (W), pace (m/s) }, or a number (an FTP, as older code passes it), or null.
 export function unitsFor(sport, thr) {
   const t = typeof thr === "number" ? { ftp: thr } : thr || {};
+  if (sport === "run" && t.runBy === "hr" && t.lthr) {
+    // Heart rate targets: bpm from LTHR; short reps (see HR_MIN_SECS) keep their pace.
+    const speed = t.pace || null, lthr = t.lthr;
+    const bpm = (p) => Math.round((lthrPct(p) * lthr) / 100);
+    const pace = (p) => (speed ? `${fmtPace(paceAt(p, speed))}/km` : null);
+    return {
+      sport: "run",
+      by: "hr",
+      zones: zonesFor("run"),
+      zoneOf: (p) => zoneIn(p, "run"),
+      work: workAbove("run"),
+      at: (p, d) => (d != null && d < HR_MIN_SECS ? pace(p) : `${bpm(p)} bpm`),
+      tag: (p, d) => (d != null && d < HR_MIN_SECS ? (speed ? fmtPace(paceAt(p, speed)) : null) : String(bpm(p))),
+      ramp: (a, b) => `${bpm(a)} → ${bpm(b)} bpm`,
+      ref: `LTHR ${lthr} bpm`,
+      meters: (d, p) => (speed ? (d * speed * p) / 100 : null),
+      unitName: "heart rate",
+      pctOf: "% of threshold pace",
+    };
+  }
   if (sport === "run") {
     const speed = t.pace || null;
     return {
