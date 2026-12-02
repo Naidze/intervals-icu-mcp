@@ -1746,6 +1746,10 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   html = await (await req("/watts-next/settings")).text();
   assert(html.includes("Train with") && !(await listRiders(env)).i2, "the owner signs in with Intervals.icu and gets their own settings, no approval");
   store.delete("train:owner");
+  const envF = { ...env, OWNER_ATHLETE_ID: "i1" };
+  cookie = ownerCookie;
+  html = await (await worker.fetch(new Request(O + "/watts-next/settings", { headers: { cookie } }), envF)).text();
+  assert(!html.includes("Train with") && html.includes("Intervals.icu i1") && html.includes(`action="/watts-next/logout"`) && html.includes("Riders"), "with OWNER_ATHLETE_ID the owner sees their account and Sign out, no picker");
   cookie = ownerCookie;
 }
 console.log(`\nall ${n} train tests passed`);
