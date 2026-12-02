@@ -42,8 +42,8 @@ const NOTE_V = 3; // 3: notes that called a done ride's day a rest day are writt
 // Recovery data and recent rides for today, and the readiness from them. `timed` wraps each call in a timeout.
 async function readToday(env, owner, today, timed = (p) => p, plan = null) {
   const [wellness, acts, garmin, checkin] = await Promise.all([
-    timed(intervals(owner.apiKey, `/athlete/0/wellness?oldest=${addDays(today, -28)}&newest=${today}`).catch(() => []), []),
-    timed(intervals(owner.apiKey, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`).catch(() => null), null),
+    timed(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -28)}&newest=${today}`).catch(() => []), []),
+    timed(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`).catch(() => null), null),
     timed(garminToday(env, owner, today).catch(() => null), null),
     getCheckin(env, today),
   ]);
@@ -101,7 +101,7 @@ export async function scoreDone(env, owner, plan, acts, today, ftp, timeoutMs = 
     const main = day.find((a) => a.id && a.id === s.actual.ids?.[0]) || day.filter((a) => !isCommute(a)).reduce((m, a) => (!m || (a.icu_training_load || 0) > (m.icu_training_load || 0) ? a : m), null);
     let watts = null, hr = null, failed = false;
     if (main?.id) {
-      const streams = await withTimeout(intervals(owner.apiKey, `/activity/${main.id}/streams?types=watts,heartrate,time`), timeoutMs, "data").catch(() => ((failed = true), null));
+      const streams = await withTimeout(intervals(owner.cred, `/activity/${main.id}/streams?types=watts,heartrate,time`), timeoutMs, "data").catch(() => ((failed = true), null));
       const get = (t) => (Array.isArray(streams) ? streams.find((x) => x?.type === t)?.data : null);
       watts = perSecond(get("watts"), get("time"));
       hr = perSecond(get("heartrate"), get("time"));
@@ -144,7 +144,7 @@ const needsLiftTrace = (d, l, today) => l?.id && !l.traced && (l.tries || 0) < 3
 export async function traceLifts(env, owner, plan, today, timeoutMs = 8000) {
   const due = Object.entries(plan.lifts || {}).filter(([d, l]) => needsLiftTrace(d, l, today)).slice(0, 1);
   for (const [d, l] of due) {
-    const streams = await withTimeout(intervals(owner.apiKey, `/activity/${l.id}/streams?types=heartrate,time`), timeoutMs, "data").catch(() => null);
+    const streams = await withTimeout(intervals(owner.cred, `/activity/${l.id}/streams?types=heartrate,time`), timeoutMs, "data").catch(() => null);
     if (!Array.isArray(streams)) { l.tries = (l.tries || 0) + 1; continue; }
     const get = (t) => streams.find((x) => x?.type === t)?.data;
     const hr = perSecond(get("heartrate"), get("time"));
@@ -160,7 +160,7 @@ const RIDE_CHECK_MS = 3 * 60 * 1000;
 export async function checkRides(env, owner, today, plan, ftp = null) {
   if (!plan || !owner) return plan;
 if (plan.ridesCheckedAt && Date.now() - Date.parse(plan.ridesCheckedAt) < RIDE_CHECK_MS) return plan;
-  const acts = await withTimeout(intervals(owner.apiKey, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`), 6000, "data").catch(() => null);
+  const acts = await withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`), 6000, "data").catch(() => null);
   if (!Array.isArray(acts)) return plan;
   const before = JSON.stringify(allSessions(plan).map((s) => [s.status, s.workoutId]));
   const changes = [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)];
@@ -170,7 +170,7 @@ if (plan.ridesCheckedAt && Date.now() - Date.parse(plan.ridesCheckedAt) < RIDE_C
   logChanges(plan, changes, today);
   await scoreDone(env, owner, plan, acts, today, ftp, 5000);
   if (changes.length || before !== JSON.stringify(allSessions(plan).map((s) => [s.status, s.workoutId]))) {
-    await withTimeout(syncPlan(owner.apiKey, plan, today), 6000, "sync").catch(() => null);
+    await withTimeout(syncPlan(owner.cred, plan, today), 6000, "sync").catch(() => null);
   }
   await savePlan(env, plan);
   return plan;
@@ -253,7 +253,7 @@ export async function runDaily(env, owner, today, { force = false, fresh = false
     if (text) plan.note = noteFor(plan, today, text);
   }
   try {
-    await (end ? withTimeout(syncPlan(owner.apiKey, plan, today), Math.max(3000, left()), "sync") : syncPlan(owner.apiKey, plan, today));
+    await (end ? withTimeout(syncPlan(owner.cred, plan, today), Math.max(3000, left()), "sync") : syncPlan(owner.cred, plan, today));
   } catch {
     // Calendar sync failed: the plan is still saved and the next run tries again.
   }
@@ -266,6 +266,6 @@ export async function recordRpe(env, owner, date, rpe, today) {
   if (!plan) return;
   const changes = applyRpe(plan, date, rpe, today);
   logChanges(plan, changes, today);
-  if (changes.length && owner) await syncPlan(owner.apiKey, plan, today).catch(() => null);
+  if (changes.length && owner) await syncPlan(owner.cred, plan, today).catch(() => null);
   await savePlan(env, plan);
 }

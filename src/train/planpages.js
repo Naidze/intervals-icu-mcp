@@ -380,8 +380,8 @@ export async function createPlan({ env, base, owner, athlete }, form, today) {
   if (owner) {
     try {
       // Upcoming days the new plan doesn't use lose the old plan's workout; the rest are replaced by the sync.
-      if (old) await removeFutureEvents(owner.apiKey, old, today, new Set(allSessions(plan).map((s) => s.date)));
-      await syncPlan(owner.apiKey, plan, today);
+      if (old) await removeFutureEvents(owner.cred, old, today, new Set(allSessions(plan).map((s) => s.date)));
+      await syncPlan(owner.cred, plan, today);
     } catch {
       syncErr = true;
     }
@@ -394,7 +394,7 @@ export async function syncNow({ env, base, owner }, today) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return redirect(base + "/");
   try {
-    await syncPlan(owner.apiKey, plan, today, { all: true });
+    await syncPlan(owner.cred, plan, today, { all: true });
   } catch {
     return redirect(base + "/?syncerr=1");
   }
@@ -404,7 +404,7 @@ export async function syncNow({ env, base, owner }, today) {
 
 export async function endPlan({ env, base, owner }, today) {
   const plan = await loadPlan(env);
-  if (plan && owner) await removeFutureEvents(owner.apiKey, plan, today);
+  if (plan && owner) await removeFutureEvents(owner.cred, plan, today);
   await deletePlanRecord(env);
   return redirect(base + "/");
 }
@@ -444,8 +444,8 @@ export async function changeWeek({ env, base, owner, athlete }, form, today) {
     try {
       // Days that no longer have a ride lose their calendar workout; the rest are re-sent.
       const gone = before.filter((s) => !keep.has(s.date));
-      await removeFutureEvents(owner.apiKey, { weeks: [{ sessions: gone }] }, today);
-      await syncPlan(owner.apiKey, plan, today, { all: true });
+      await removeFutureEvents(owner.cred, { weeks: [{ sessions: gone }] }, today);
+      await syncPlan(owner.cred, plan, today, { all: true });
     } catch {
       err = true;
     }
@@ -505,8 +505,8 @@ export async function changeThisWeek({ env, base, owner, athlete }, form, today)
   if (owner) {
     try {
       // Days that no longer have a ride lose their calendar workout; the new rides are sent.
-      await removeFutureEvents(owner.apiKey, { weeks: [{ sessions: before.filter((s) => !keep.has(s.date)) }] }, today);
-      await syncPlan(owner.apiKey, plan, today);
+      await removeFutureEvents(owner.cred, { weeks: [{ sessions: before.filter((s) => !keep.has(s.date)) }] }, today);
+      await syncPlan(owner.cred, plan, today);
     } catch {
       err = true;
     }

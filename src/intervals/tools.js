@@ -2,7 +2,7 @@
 
 import { callGarminTool } from "../garmin/tools.js";
 import { DATE_PROP, DATE_RE, READ_ONLY, addDays, checkRange, hm, isoDay, num, parts, r0, r1 } from "../util.js";
-import { API_BASE, intervals } from "./api.js";
+import { API_BASE, apiError, authHeader, intervals } from "./api.js";
 import { ACTIVITY_USED, activityLine, athleteText, eventLine, ifOf, otherFields, typeMatches, weeklySummary, wellnessFull, wellnessLine, zoneTimes } from "./format.js";
 
 const WORKOUT_FORMAT = `Intervals.icu workout text. One step per line starting with "- ", e.g. "- 10m ramp 45-70%", "- 3m 110%", "- 5m 50%". Durations: 30s, 3m, 1h. Power in % of FTP. A repeat block is a header line like "Main Set 4x" followed by its steps. Leave a blank line between blocks. Optional section headers: Warmup, Cooldown. Example:
@@ -152,7 +152,7 @@ export const buildTools = (guide, coach) => [
 
 export async function callTool(name, args, user, ctx = {}) {
   args = args || {};
-  const key = user.apiKey;
+  const key = user.cred;
 
   if (String(name).startsWith("garmin_")) {
     if (!ctx.garmin) throw new Error("Garmin isn't set up for this connector.");
@@ -261,9 +261,9 @@ export async function callTool(name, args, user, ctx = {}) {
     if (!SAFE.test(path) || path.includes("..")) {
       throw new Error("path must start with /athlete/0 or /activity/<id>, e.g. /athlete/0/wellness/2026-11-05");
     }
-    const res = await fetch(API_BASE + path, { headers: { Authorization: "Basic " + btoa("API_KEY:" + key), Accept: "application/json" } });
+    const res = await fetch(API_BASE + path, { headers: { Authorization: authHeader(key), Accept: "application/json" } });
     const text = await res.text();
-    if (!res.ok) throw new Error(`Intervals.icu ${res.status}: ${text.slice(0, 300)}`);
+    if (!res.ok) throw apiError(key, res.status, text.slice(0, 300));
     const ct = res.headers.get("content-type") || "";
     if (!/json|text/.test(ct) && text && !/^[\[{]/.test(text.trim())) throw new Error(`That path returns a file (${ct || "binary"}), not data.`);
     const MAX = 60000;

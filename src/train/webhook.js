@@ -7,6 +7,7 @@
 // client secret and that string to the Worker as INTERVALS_CLIENT_ID, INTERVALS_CLIENT_SECRET and INTERVALS_WEBHOOK_SECRET, then press
 // "Connect" in /train/settings so your account authorises the app (webhooks are only sent for athletes who did).
 
+import { SCOPES, athleteKey, saveMemberToken } from "../intervals/oauth.js";
 import { timingSafeEqual } from "../util.js";
 import { athleteInfo, getOwner } from "./owner.js";
 import { runDaily } from "./daily.js";
@@ -57,16 +58,17 @@ export async function handleWebhook(request, env, today, exec = null) {
   return Response.json({ ok: true, used: mine.length });
 }
 
-// Settings → Connect: send the owner to Intervals.icu to authorise the app (read activities).
+// Settings → Connect: send the owner to Intervals.icu to authorise the app. It asks for the same scopes as
+// "Connect Intervals.icu" on /join: authorising again replaces the athlete's token, so the member token must keep working.
 export async function connectStart(env, redirectUri) {
   const state = crypto.randomUUID();
   await env.USERS.put(STATE_KEY, state, { expirationTtl: 900 });
-  const q = new URLSearchParams({ client_id: env.INTERVALS_CLIENT_ID, redirect_uri: redirectUri, scope: "ACTIVITY:READ", state });
+  const q = new URLSearchParams({ client_id: env.INTERVALS_CLIENT_ID, redirect_uri: redirectUri, scope: SCOPES, state });
   return new Response(null, { status: 302, headers: { location: `${AUTHORIZE}?${q}` } });
 }
 
 // Back from Intervals.icu: check the state, swap the code for a token (that completes the authorisation)
-// and remember which athlete it is. The token itself isn't used for anything else.
+// and remember which athlete it is. If the athlete is a member, the new token replaces their stored one.
 export async function connectCallback(env, url, redirectUri) {
   const want = await env.USERS.get(STATE_KEY);
   await env.USERS.delete(STATE_KEY);
@@ -86,5 +88,6 @@ export async function connectCallback(env, url, redirectUri) {
   if (!res.ok || !data) return { error: `Intervals.icu said no (${res.status}).` };
   const athleteId = data.athlete?.id || data.athlete_id || null;
   await env.USERS.put(LINK_KEY, JSON.stringify({ athleteId, at: new Date().toISOString() }));
+  if (athleteId && data.access_token) await saveMemberToken(env, athleteKey(athleteId), data.access_token, data.scope || "");
   return { ok: true };
 }

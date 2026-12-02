@@ -9,29 +9,21 @@ Setup is one-time and takes about 10 minutes. The same guide is behind the **Ins
 1. Create a free account at **intervals.icu** if you don't have one yet.
 2. Go to **Settings** and connect the devices you use:
    - **Zwift:** click Connect. Workouts for the next 7 days show up in Zwift under Workouts → Custom → Intervals.icu.
-   - **Garmin:** click Connect and allow it to upload workouts.
+   - **Garmin:** click Connect, and allow it to upload workouts and download activities and wellness (sleep, HRV, resting heart rate).
    - **Wahoo:** click Connect, turn on **Upload planned workouts**, and set the workout type filter to **Ride**.
 3. Check that your **FTP** is correct in Intervals.icu, because workouts are set as a percentage of FTP. For Zwift, your FTP should match in both apps.
-4. Go to **Settings → Developer Settings** and copy your **API key**.
 
 ## 2. Get your personal connector
 
-1. Open the join link you were sent, and enter the invite code and your API key.
+1. Open the join link you were sent, enter the invite code, and press **Connect Intervals.icu**. Sign in on intervals.icu and allow access. (Or paste your API key from Intervals.icu → Settings → Developer Settings instead.)
 2. Copy the URL it shows you. **It's shown only once, so keep it private.** Anyone who has it can add workouts to your calendar.
    - Lost it? Join again. You'll get a new URL and the old one stops working.
 
 You can use the same URL in Claude and ChatGPT.
 
-## Optional: Garmin
+## Garmin
 
-To also give it Garmin data that Intervals.icu doesn't have (stress, Body Battery, and Garmin's own sleep and HRV detail):
-
-1. Create a **Personal API key** in [Garmin Connect → Personal API](https://connect.garmin.com/app/settings/personalApiToken).
-2. Add it in one of two places:
-   - **When you join:** open the optional "Use Garmin?" section on the join form, paste the key and tick the box.
-   - **Later:** open the **/garmin** page of the join site, e.g. `naidzinavicius.dev/intervals-mcp/garmin`, then paste your connector URL and the key, tick the box, and save.
-
-You can remove the key on the /garmin page at any time.
+Connect Garmin in Intervals.icu (step 1). Your rides, sleep, HRV and resting heart rate then reach Claude or ChatGPT through Intervals.icu.
 
 ## 3a. Claude
 
