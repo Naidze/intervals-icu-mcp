@@ -10,7 +10,7 @@ import { absDays, aiAdapt, windowProblems } from "./src/train/aidaily.js";
 import { adaptedNote } from "./src/train/planpages.js";
 import { strengthLine } from "./src/train/gemini.js";
 import { aiRetryDue } from "./src/train/daily.js";
-import { aiOrder, askJSON, chat as coachChat, readJSON, withWeekdays } from "./src/train/gemini.js";
+import { AIFailed, GeminiError, TooSlow, aiOrder, askJSON, chat as coachChat, geminiTrouble, liveOrder, readJSON, withWeekdays } from "./src/train/gemini.js";
 import { AI_CONFIG } from "./src/train/ai-config.js";
 import { replyText } from "./src/train/workersai.js";
 import { alternatives, makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
@@ -745,7 +745,7 @@ assert(busyNote === "Easy day today: keep it relaxed." && G.busyHits === 2 && G.
 G.busyHits = 0;
 await post("/watts-next/coach", { q: "busy" });
 chatLog = JSON.parse(store.get("train:chat"));
-assert(G.busyHits === 1 && chatLog.at(-1).text.startsWith("Gemini's servers are busy") && chatLog.at(-1).error, "in the chat, a busy Gemini isn't waited on or retried (the backup answers instead when there is one)");
+assert(G.busyHits === 1 && chatLog.at(-1).text === "Your week looks good." && /-lite/.test(G.calls.at(-1).url) && !chatLog.at(-1).error, "in the chat, a busy Gemini isn't waited on; with no other AI left, its lite model gets one go at once");
 G.busy = ["gemini-3-flash", "gemini-3-flash-lite", "gemini-3.5-flash-preview", "gemini-flash-latest", "gemini-2.0-flash", "gemini-flash-lite-latest"];
 await post("/watts-next/coach", { q: "all busy" });
 chatLog = JSON.parse(store.get("train:chat"));
@@ -770,6 +770,11 @@ await post("/watts-next/coach", { q: "busy everywhere" });
 chatLog = JSON.parse(store.get("train:chat"));
 assert(chatLog.at(-1).text === "Backup coach here: your week looks fine." && chatLog.at(-1).via === "workers-ai" && W.calls[0].model === "@cf/meta/llama-4-scout-17b-16e-instruct" && W.calls[0].input.messages[0].content.includes("Plan data:"), "Gemini busy: Workers AI answers with the plan context");
 assert(W.calls[0].input.tools.find((t) => t.name === "move_ride").parameters.type === "object" && W.calls[0].input.messages.at(-1).content === "busy everywhere", "Workers AI gets the same tools and the conversation");
+W.fail = true;
+await post("/watts-next/coach", { q: "both down" });
+chatLog = JSON.parse(store.get("train:chat"));
+assert(chatLog.at(-1).text === "The coach couldn't answer: Gemini's servers are busy, and Workers AI failed (AI down). Try again in a minute. Your plan is unchanged." && chatLog.at(-1).error, "both AIs fail in the chat: the message names each one and why, not only Gemini");
+delete W.fail;
 {
   const nW0 = W.calls.length;
   const r2 = await post("/watts-next/coach", { q: "", photo: "data:image/jpeg;base64,/9j/4AAQ", cid: "photow1" }, { accept: "application/json" });
@@ -1654,6 +1659,21 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   let why = null;
   await aiAdapt({ USERS, AI: glm }, JSON.parse(JSON.stringify(pl)), today2, { band: "go" }, null, null, { onFail: (w) => (why = w) });
   assert(why === "Workers AI's free daily allowance was used up", "and without Gemini, Today says the allowance ran out");
+  // the used-up allowance is remembered (for everyone) until midnight UTC: Workers AI is skipped, Gemini gets the whole wait
+  assert(store.has("train:ai-out") && (await liveOrder(e2)).order.join() === "gemini" && (await liveOrder({ USERS, AI: glm })).order.join() === "workers-ai", "a used-up allowance is remembered, and Workers AI is skipped while another AI is there");
+  {
+    const n0 = calls.length;
+    const res3 = await aiAdapt(e2, JSON.parse(JSON.stringify(pl)), today2, { band: "go" }, null, null, { timeoutMs: 5000 });
+    assert(res3?.via === "gemini" && calls.length === n0, "while it's used up, the review goes straight to Gemini");
+  }
+  store.delete("train:ai-out");
+  // the chat says which AI failed and why, not only the last one
+  const quota = new Error("4006: you have used up your daily free allocation of 10,000 neurons");
+  const busy = new GeminiError(503, "gemini-flash-latest", "overloaded");
+  assert(geminiTrouble(new AIFailed([{ ai: "workers-ai", e: quota }, { ai: "gemini", e: busy }])) === "The coach couldn't answer: Workers AI's free daily allowance is used up (it resets at midnight UTC), and Gemini's servers are busy. Try again in a minute", "both failed: each AI is named with its reason");
+  assert(geminiTrouble(new AIFailed([{ ai: "workers-ai", e: new TooSlow("Workers AI") }, { ai: "gemini", e: new GeminiError(429, "m", "quota") }])) === "The coach couldn't answer: Workers AI took too long, and Gemini's free quota is used up. Try again in a minute", "a slow Workers AI and Gemini out of quota");
+  assert(geminiTrouble(new AIFailed([{ ai: "workers-ai", e: new Error("5007: No such model @cf/x") }, { ai: "gemini", e: busy }])).startsWith("The coach couldn't answer: Workers AI failed (5007: No such model @cf/x), and Gemini"), "an unknown Workers AI error is shown as it came");
+  assert(geminiTrouble(new AIFailed([{ ai: "gemini", e: busy }])) === "Gemini's servers are busy right now. Try again in a minute", "one AI alone: the plain message");
   W2.fail = false;
   assert((await dailyNote(e2, pl, today2, null)) === "GLM note: easy spin.", "the daily note comes from GLM");
   // chat: GLM's tool calls run, and their results go back with the call ids
