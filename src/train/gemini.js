@@ -41,6 +41,8 @@ const stepKey = (st) => `${st.ai}:${st.model || "main"}`;
 // steps first when AI_FIRST says so.
 export function aiSteps(env, job) {
   const wm = { main: env.WORKERS_AI_MODEL || AI_CONFIG.workersModel, chat: env.WORKERS_CHAT_MODEL || AI_CONFIG.chatModel, spare: env.WORKERS_SPARE_MODEL ?? AI_CONFIG.spareModel };
+  // The chat's spare is another model than its first one.
+  if (job === "chat" && wm.spare && wm.spare === wm.chat) wm.spare = wm.chat === AI_CONFIG.spareChatModel ? AI_CONFIG.spareModel : AI_CONFIG.spareChatModel;
   const seen = new Set();
   const steps = (CHAINS[job] || CHAINS.background)
     .map((st) => ({ ...st, model: st.ai === "workers-ai" ? wm[st.use] || "" : st.use === "lite" ? env.GEMINI_LITE_MODEL || AI_CONFIG.geminiLiteModel : null }))
@@ -710,6 +712,8 @@ export async function chat(env, plan, today, athlete, history) {
   const { steps, skipped } = await liveSteps(env, "chat");
   const first = aiSteps(env, "chat")[0];
   const fails = [...skipped];
+  // An answer that promised a change it didn't make: kept in case no other model makes it.
+  let unkept = null;
   for (let i = 0; i < steps.length; i++) {
     const st = steps[i], ai = st.ai, last = i === steps.length - 1;
     if (i > 0 && end - Date.now() < 1000 * scale) break;
@@ -721,15 +725,20 @@ export async function chat(env, plan, today, athlete, history) {
     const ctx = { lastUser: [...h].reverse().find((m) => m.role === "user")?.text || "", drafts: [] };
     const done = (out) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}) });
     try {
-      return done(ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx));
+      const out = ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
+      if (!out.promised) return done(out);
+      console.log(`chat: ${stepName(st)} didn't make the change it described; trying the next model`);
+      unkept = unkept || done({ reply: out.reply, changes: [] });
     } catch (e) {
       if (changes.length) return done({ reply: "Done: " + changes.join(" "), changes });
+      if (ctx.unkept) unkept = unkept || done({ reply: ctx.unkept, changes: [] });
       console.log(`chat: ${stepName(st)} failed: ${String(e?.message || e).slice(0, 200)}`);
       fails.push({ ai, model: st.model, e });
       await noteFail(env, st, e);
       if (ai === "gemini" && !fallsBack(e)) break;
     }
   }
+  if (unkept) return { ...unkept, reply: `${unkept.reply}\n\n(Nothing was built or changed yet: the coach couldn't make it just now. Try asking again.)` };
   throw new AIFailed(fails);
 }
 
@@ -745,7 +754,20 @@ async function geminiChat(env, plan, today, athlete, h, changes, t, ctx = {}) {
     if (left < t.min) throw new TooSlow(stepName(t.st));
     const parts = await generate(env, { systemInstruction: { parts: [{ text: CHAT_PROMPT }] }, contents, tools: TOOLS }, { fast: true, model: t.st.model, lastResort: t.last, until: t.until, timeoutMs: left });
     const calls = parts.filter((p) => p.functionCall);
-    if (!calls.length) return { reply: cleanReply(textOf(parts)) || "Sorry, I don't have an answer for that.", changes };
+    if (!calls.length) {
+      const reply = cleanReply(textOf(parts)) || "Sorry, I don't have an answer for that.";
+      if (!changes.length && !ctx.drafts?.length && promisesAction(textOf(parts))) {
+        if (!ctx.nudged) {
+          ctx.nudged = true;
+          ctx.unkept = reply;
+          console.log(`chat: ${stepName(t.st)} described a change without a tool call; asking it to make the call`);
+          contents.push({ role: "model", parts: [{ text: textOf(parts) || " " }] }, { role: "user", parts: [{ text: NUDGE }] });
+          continue;
+        }
+        return { reply: ctx.unkept || reply, changes, promised: true };
+      }
+      return { reply, changes };
+    }
     contents.push({ role: "model", parts });
     const results = calls.map((p) => {
       const result = runTool(plan, p.functionCall, today, ctx);
@@ -764,6 +786,14 @@ const WORKERS_TOOLS = toTools(TOOLS[0].functionDeclarations);
 const TOOL_NAMES = WORKERS_TOOLS.map((t) => t.name);
 
 // The final text, with any leftover call syntax gone; falls back to the list of changes.
+// An answer that says something was built or changed ("Here's a preview", "I'll build a Tempo run") while no
+// tool was called: nothing happened, and the athlete sees no preview. The model is told so once and asked to make
+// the call; if it still doesn't, the next model in the chain gets a go (its plain answer is kept in case none does).
+const PROMISE = /\b(here'?s (a|the) preview|preview of (the|this|your|what)|i'?ll show you a preview|i'?ll (build|create|add|put|move|swap|skip|set|change|replace|make)\b|i'?ve (built|created|added|put|moved|swapped|skipped|set|changed|replaced|made)\b|i have (built|created|added|put|moved|swapped|skipped|set|changed|replaced|made)\b)/i;
+export const promisesAction = (text) => PROMISE.test(String(text || ""));
+const NUDGE =
+  "(From the app, not the athlete) Your answer says you built or changed something, but you called no tool, so nothing happened and the athlete sees no preview. Make the tool call now: build_workout for a new workout (steps in %), or the plan tool for a change. Don't describe it in text.";
+
 // Models sometimes write a tool call into the answer instead of making it, even half-formed:
 // `[{"set_ride","arguments":{...}}]`. The rider never sees that: code with a tool name or call JSON goes, and so
 // does any line that still names a tool (tool names never appear in plain text).
@@ -797,7 +827,20 @@ async function workersChat(env, plan, today, athlete, h, changes, t, ctx = {}) {
     // Llama sometimes writes the calls into its text instead; run those too, and never show them
     const { calls: written, text } = textCalls(replyText(res), TOOL_NAMES);
     if (!calls.length) calls = written;
-    if (!calls.length) return { reply: workersReply(text, changes), changes };
+    if (!calls.length) {
+      const reply = workersReply(text, changes);
+      if (!changes.length && !ctx.drafts?.length && promisesAction(text)) {
+        if (!ctx.nudged) {
+          ctx.nudged = true;
+          ctx.unkept = reply;
+          console.log(`chat: ${stepName(t.st)} described a change without a tool call; asking it to make the call`);
+          messages.push({ role: "assistant", content: text || " " }, { role: "user", content: NUDGE });
+          continue;
+        }
+        return { reply: ctx.unkept || reply, changes, promised: true };
+      }
+      return { reply, changes };
+    }
     let allDone = true;
     const results = calls.map((c) => {
       const result = runTool(plan, { name: c.name, args: c.args }, today, ctx);

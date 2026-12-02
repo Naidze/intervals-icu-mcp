@@ -797,6 +797,7 @@ assert(JSON.parse(store.get("train:chat")).at(-1).text.startsWith("Gemini's free
 // Workers AI as the backup: everything on Gemini busy, then Cloudflare answers
 const W = { calls: [] };
 env.WORKERS_AI_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct"; // these tests mimic Llama's answers
+env.WORKERS_CHAT_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
 env.AI = { async run(model, input) {
   W.calls.push({ model, input });
   if (W.fail) throw new Error("AI down");
@@ -2078,9 +2079,9 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const { aiSteps, stepName } = await import("./src/train/gemini.js");
   const base = { USERS, GEMINI_API_KEY: "k", AI: { run: async () => ({ response: "x" }) } };
   const ids = (job, e = base) => aiSteps(e, job).map((st) => stepName(st)).join(" > ");
-  assert(ids("chat") === "Llama 4 Scout > Gemma 4 > Gemini > Gemini Flash-Lite", "chat: Scout, then Gemma 4, Gemini and Gemini Flash-Lite");
+  assert(ids("chat") === "Gemma 4 > Llama 4 Scout > Gemini > Gemini Flash-Lite", "chat: Gemma 4, then Llama 4 Scout, Gemini and Gemini Flash-Lite");
   assert(ids("background") === "GLM 4.7 Flash > Gemma 4 > Gemini", "background jobs: GLM, then Gemma 4 and Gemini");
-  assert(ids("chat", { ...base, AI_FIRST: "gemini" }) === "Gemini > Gemini Flash-Lite > Llama 4 Scout > Gemma 4" && ids("chat", { ...base, WORKERS_SPARE_MODEL: "" }) === "Llama 4 Scout > Gemini > Gemini Flash-Lite" && ids("chat", { USERS, AI: base.AI }) === "Llama 4 Scout > Gemma 4", "AI_FIRST, an empty spare model and a missing Gemini key change the chain");
+  assert(ids("chat", { ...base, AI_FIRST: "gemini" }) === "Gemini > Gemini Flash-Lite > Gemma 4 > Llama 4 Scout" && ids("chat", { ...base, WORKERS_SPARE_MODEL: "" }) === "Gemma 4 > Gemini > Gemini Flash-Lite" && ids("chat", { USERS, AI: base.AI }) === "Gemma 4 > Llama 4 Scout" && ids("chat", { ...base, WORKERS_CHAT_MODEL: "@cf/meta/llama-4-scout-17b-16e-instruct" }) === "Llama 4 Scout > Gemma 4 > Gemini > Gemini Flash-Lite", "AI_FIRST, an empty spare model and a missing Gemini key change the chain");
   assert(aiSteps(base, "chat").reduce((a, st) => a + st.ms, 0) <= 50000, "the chat chain fits in its 50 s");
   const pl = JSON.parse(store.get("train:plan"));
   const today3 = pl.start;
@@ -2093,26 +2094,26 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     return { response: `${model} here.` };
   } };
   const e3 = { USERS, AI: ai, GEMINI_API_KEY: "k", COACH_TIME_SCALE: 0.01, AI_COOLDOWN_MS: 60000, AI_RETRY_MS: 0 };
-  const SCOUT = "@cf/meta/llama-4-scout-17b-16e-instruct", GEMMA = "@cf/google/gemma-4-26b-a4b-it", GLM = "@cf/zai-org/glm-4.7-flash";
+  const FIRST = "@cf/google/gemma-4-26b-a4b-it", SECOND = "@cf/meta/llama-4-scout-17b-16e-instruct", GLM = "@cf/zai-org/glm-4.7-flash";
   store.delete("train:ai-cool"); store.delete("train:ai-out");
   let out = await coachChat(e3, pl, today3, null, [{ role: "user", text: "hi" }]);
-  assert(out.model === SCOUT && !out.first && R.calls.join() === SCOUT, "the chat asks Llama 4 Scout first");
-  R.hang.add(SCOUT); R.calls = [];
+  assert(out.model === FIRST && !out.first && R.calls.join() === FIRST, "the chat asks Gemma 4 first");
+  R.hang.add(FIRST); R.calls = [];
   const t0 = Date.now();
   out = await coachChat(e3, pl, today3, null, [{ role: "user", text: "hi" }]);
-  assert(out.model === GEMMA && out.reply === `${GEMMA} here.` && stepName(out.first) === "Llama 4 Scout" && Date.now() - t0 < 1000, "Scout too slow: Gemma 4 answers within the chat's time, and the answer says Scout was unavailable");
-  assert(JSON.parse(store.get("train:ai-cool"))["workers-ai:" + SCOUT] > Date.now(), "the slow model rests for a while (for everyone)");
+  assert(out.model === SECOND && out.reply === `${SECOND} here.` && stepName(out.first) === "Gemma 4" && Date.now() - t0 < 1000, "Gemma 4 too slow: Llama 4 Scout answers within the chat's time, and the answer says Gemma 4 was unavailable");
+  assert(JSON.parse(store.get("train:ai-cool"))["workers-ai:" + FIRST] > Date.now(), "the slow model rests for a while (for everyone)");
   R.calls = [];
   out = await coachChat(e3, pl, today3, null, [{ role: "user", text: "hi" }]);
-  assert(out.model === GEMMA && R.calls.join() === GEMMA, "while it rests, the next message goes straight to the next model");
-  R.hang.add(GEMMA);
+  assert(out.model === SECOND && R.calls.join() === SECOND, "while it rests, the next message goes straight to the next model");
+  R.hang.add(SECOND);
   const cool = JSON.parse(store.get("train:ai-cool"));
-  cool["workers-ai:" + GEMMA] = Date.now() + 60000;
+  cool["workers-ai:" + SECOND] = Date.now() + 60000;
   store.set("train:ai-cool", JSON.stringify(cool));
   G.busy = ["gemini-flash-latest", "gemini-3-flash", "gemini-flash-lite-latest"]; G.busyCode = 503; delete G.gone;
   R.calls = [];
   out = await coachChat({ ...e3, GEMINI_API_KEY: "" }, pl, today3, null, [{ role: "user", text: "hi" }]).catch((e) => e);
-  assert(R.calls.length === 2 && geminiTrouble(out) === "The coach took too long to answer (Llama 4 Scout and Gemma 4 are slow right now). Try again in a minute", "when every model is resting, they're all tried anyway, and the message names each slow one");
+  assert(R.calls.length === 2 && geminiTrouble(out) === "The coach took too long to answer (Gemma 4 and Llama 4 Scout are slow right now). Try again in a minute", "when every model is resting, they're all tried anyway, and the message names each slow one");
   R.hang.clear();
   store.delete("train:ai-cool");
   // background jobs: GLM first, one more go after an error, then the next model
@@ -2120,7 +2121,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const note = await dailyNote(e3, pl, today3, null);
   assert(note === `${GLM} here.` && R.calls.join() === `${GLM},${GLM}`, "a background job tries GLM once more after an error");
   R.calls = []; R.fail.set(GLM, { n: 2, msg: "5000: upstream error" });
-  assert((await dailyNote(e3, pl, today3, null)) === `${GEMMA} here.` && R.calls.join() === `${GLM},${GLM},${GEMMA}`, "and then hands over to Gemma 4");
+  assert((await dailyNote(e3, pl, today3, null)) === `${FIRST} here.` && R.calls.join() === `${GLM},${GLM},${FIRST}`, "and then hands over to Gemma 4"); 
   store.delete("train:ai-cool");
   // a used-up allowance: the other Workers AI model isn't tried (it's the same allowance)
   R.calls = []; R.fail.set(GLM, { n: 1, msg: "4006: you have used up your daily free allocation of 10,000 neurons" });
@@ -2128,7 +2129,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(R.calls.join() === GLM && why === "Workers AI's free daily allowance is used up. It resets at midnight UTC", "a used-up allowance isn't tried again on Gemma 4");
   store.delete("train:ai-out"); store.delete("train:ai-cool"); R.fail.clear();
   // grouped reasons
-  assert(geminiTrouble(new AIFailed([{ ai: "workers-ai", model: SCOUT, e: new TooSlow("x") }, { ai: "workers-ai", model: GEMMA, e: new TooSlow("x") }, { ai: "gemini", e: new GeminiError(503, "m", "busy") }, { ai: "gemini", model: "gemini-flash-lite-latest", e: new GeminiError(503, "m", "busy") }])) === "The coach couldn't answer: Llama 4 Scout and Gemma 4 took too long, and Gemini's servers are busy. Try again in a minute", "the same reason is said once for the models it hit");
+  assert(geminiTrouble(new AIFailed([{ ai: "workers-ai", model: FIRST, e: new TooSlow("x") }, { ai: "workers-ai", model: SECOND, e: new TooSlow("x") }, { ai: "gemini", e: new GeminiError(503, "m", "busy") }, { ai: "gemini", model: "gemini-flash-lite-latest", e: new GeminiError(503, "m", "busy") }])) === "The coach couldn't answer: Gemma 4 and Llama 4 Scout took too long, and Gemini's servers are busy. Try again in a minute", "the same reason is said once for the models it hit");
   // the chat sends less plan data than the daily jobs
   const sys = [];
   await coachChat({ USERS, AI: { run: async (m, input) => (sys.push(input.messages[0].content), { response: "ok" }) }, AI_COOLDOWN_MS: 0 }, pl, today3, null, [{ role: "user", text: "hi" }]);
@@ -2199,5 +2200,31 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const c = cleanReply(leaked);
   assert(c === 'I found some run workouts for you. How about "Tempo run 20"?\n\nLet me know which one you prefer.', "a tool call written as text is taken out of the answer, with its line");
   assert(cleanReply("Easy day.\n```json\n{\"name\": \"skip_ride\", \"parameters\": {}}\n```") === "Easy day." && cleanReply("Ride easy today.") === "Ride easy today.", "code with a call goes; plain answers stay as they are");
+}
+{
+  // A model that says it built a workout but called no tool is asked once to make the call; if it still doesn't,
+  // the next model gets a go, and its plain answer is kept only when no model makes the call.
+  const { promisesAction } = await import("./src/train/gemini.js");
+  assert(promisesAction("I'll build a Tempo run 3x10 for today.\n\nHere's a preview of the workout:") && promisesAction("I'll show you a preview of what that would look like.") && !promisesAction("Today's ride is easy: keep it relaxed.") && !promisesAction("Would you like me to build it?"), "answers that claim a change are told apart");
+  const pl = JSON.parse(store.get("train:plan"));
+  const day = pl.start;
+  const SCOUT = "@cf/meta/llama-4-scout-17b-16e-instruct", GEMMA = "@cf/google/gemma-4-26b-a4b-it";
+  const args = { date: day, sport: "run", name: "Tempo run 3×10", about: "Three tempo blocks.", steps: [{ minutes: 10, from_percent: 70, to_percent: 80, label: "Warm-up" }, { repeat: 3, steps: [{ minutes: 10, percent: 93, label: "Tempo" }, { minutes: 3, percent: 70, label: "Jog" }] }, { minutes: 5, percent: 72, label: "Cool-down" }] };
+  const P = { calls: [], stubborn: new Set() };
+  const nudged = (input) => input.messages.some((m) => m.role === "user" && /From the app/.test(m.content));
+  const ai = { async run(model, input) {
+    P.calls.push({ model, nudged: nudged(input) });
+    if (nudged(input) && !P.stubborn.has(model)) return { response: "", tool_calls: [{ name: "build_workout", arguments: args }] };
+    return { response: "I'll build a Tempo run 3x10 for today.\n\nHere's a preview of the workout:\nWarm-up: 10 minutes" };
+  } };
+  const e4 = { USERS, AI: ai, AI_COOLDOWN_MS: 0, WORKERS_CHAT_MODEL: SCOUT };
+  let out = await coachChat(e4, JSON.parse(JSON.stringify(pl)), day, { ftp: 230 }, [{ role: "user", text: "build it" }]);
+  assert(out.draft?.name === "Tempo run 3×10" && out.model === SCOUT && P.calls.length === 2 && P.calls[1].nudged, "a preview described without the tool: the model is asked once more and the preview is built");
+  P.calls = []; P.stubborn.add(SCOUT);
+  out = await coachChat(e4, JSON.parse(JSON.stringify(pl)), day, { ftp: 230 }, [{ role: "user", text: "build it" }]);
+  assert(out.draft?.name === "Tempo run 3×10" && out.model === GEMMA && P.calls.map((c) => c.model).join() === [SCOUT, SCOUT, GEMMA, GEMMA].join(), "still no call: Gemma 4 gets a go and builds it");
+  P.calls = []; P.stubborn.add(GEMMA);
+  out = await coachChat(e4, JSON.parse(JSON.stringify(pl)), day, { ftp: 230 }, [{ role: "user", text: "build it" }]);
+  assert(!out.draft && out.model === SCOUT && out.reply.startsWith("I'll build a Tempo run") && out.reply.endsWith("(Nothing was built or changed yet: the coach couldn't make it just now. Try asking again.)") && !out.changes.length, "no model makes the call: the first answer is shown, saying nothing was made");
 }
 console.log(`\nall ${n} train tests passed`);
