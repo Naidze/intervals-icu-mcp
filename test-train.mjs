@@ -1782,7 +1782,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const h1 = JSON.parse(store.get("user:h1"));
   assert(r.headers.get("location") === "/watts-next/settings?garmin=saved#garmin" && h1.garminKey === "good-garmin-key" && h1.apiKey === "memberkey" && JSON.parse(store.get("garmin_token:i1")).forKey === h1.garminSavedAt, "a good key goes on the owner's member record, its token cached");
   html = await (await reqF("/watts-next/settings?garmin=saved")).text();
-  assert(html.includes("<b>Connected</b>") && html.includes("Replace") && !html.includes("Connect Garmin") && html.includes("recovery and Garmin data"), "Settings show Garmin connected, with Replace and Remove");
+  assert(html.includes("<b>Connected</b>") && html.includes(">Replace<") && /<form id="grepf"[^>]* hidden>/.test(html) && !html.includes("Connect Garmin") && html.includes("recovery and Garmin data"), "Settings show Garmin connected, with Replace and Remove");
   await postF("/watts-next/settings/garmin", { action: "save", gkey: "newer-garmin-key" });
   assert(JSON.parse(store.get("user:h1")).garminKey === "newer-garmin-key", "Replace swaps the key");
   r = await postF("/watts-next/settings/garmin", { action: "remove" });
