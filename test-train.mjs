@@ -1803,6 +1803,10 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     let threw = false;
     try { await openSecret({ CREDENTIALS_KEY: "other" }, sealed); } catch { threw = true; }
     assert(threw, "a different CREDENTIALS_KEY can't read it");
+    const { riderRecord, saveRiderRecord } = await import("./src/train/rider.js");
+    await saveRiderRecord(envC, "i808", "Enc Rider", "ridertok808");
+    assert(JSON.parse(store.get("train:rider:i808")).accessToken.startsWith("enc:v1:") && (await riderRecord(envC, "i808")).cred.token === "ridertok808", "a rider's Intervals.icu token is stored encrypted and read back");
+    store.delete("train:rider:i808");
     await worker.fetch(new Request(O + "/watts-next/settings/garmin", { method: "POST", body: new URLSearchParams({ action: "remove" }), headers: { cookie, origin: O } }), envC);
   }
   // An owner who never joined the connector: the key stays on their Watts Next record, and survives signing in again.

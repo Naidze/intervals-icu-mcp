@@ -8,7 +8,8 @@
 // The redirect URI to register on the app (Settings → Manage App): <origin><base>/intervals/callback,
 // e.g. https://naidzinavicius.dev/intervals-mcp/intervals/callback. INTERVALS_REDIRECT_URI overrides it.
 
-import { randomToken, sha256 } from "../util.js";
+import { sealRecord } from "../users.js";
+import { randomToken, sealSecret, sha256 } from "../util.js";
 import { intervals } from "./api.js";
 
 export const AUTHORIZE_URL = "https://intervals.icu/oauth/authorize";
@@ -85,6 +86,6 @@ export async function saveMemberToken(env, athleteId, accessToken, scope = "") {
   const hash = await env.USERS.get("athlete:" + athleteId);
   const rec = hash ? await env.USERS.get("user:" + hash, "json") : null;
   if (!rec) return false;
-  await env.USERS.put("user:" + hash, JSON.stringify({ ...rec, accessToken, scope, tokenSavedAt: new Date().toISOString() }));
+  await env.USERS.put("user:" + hash, JSON.stringify({ ...(await sealRecord(env, rec)), accessToken: await sealSecret(env, accessToken), scope, tokenSavedAt: new Date().toISOString() }));
   return true;
 }

@@ -5,7 +5,7 @@ import { intervals } from "../intervals/api.js";
 import { callbackUri, intervalsOAuthReady, saveMemberToken, startIntervalsSignIn } from "../intervals/oauth.js";
 import { page } from "../pages/layout.js";
 import { resolveUser } from "../users.js";
-import { escapeHtml, randomToken, sha256, timingSafeEqual } from "../util.js";
+import { escapeHtml, openSecret, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
 import { CODE_TTL, issuerOf, resourceOf } from "./common.js";
 
 const OAUTH_PARAMS = ["response_type", "client_id", "redirect_uri", "state", "code_challenge", "code_challenge_method", "resource", "scope"];
@@ -93,7 +93,7 @@ async function signIn(cred, invite, env) {
   const rec = hash ? await env.USERS.get("user:" + hash, "json") : null;
   if (rec) {
     // They proved they own the athlete: keep the member, take the newer key if it changed.
-    if (rec.apiKey !== cred) await env.USERS.put("user:" + hash, JSON.stringify({ ...rec, apiKey: cred }));
+    if ((await openSecret(env, rec.apiKey).catch(() => null)) !== cred) await env.USERS.put("user:" + hash, JSON.stringify({ ...rec, apiKey: await sealSecret(env, cred) }));
     return { sub: athleteId };
   }
   if (!env.INVITE_CODE || !timingSafeEqual(invite, env.INVITE_CODE)) {
@@ -102,7 +102,7 @@ async function signIn(cred, invite, env) {
   // New member, same record as /join. Their URL token is never shown; they can join again to get a URL.
   const newHash = await sha256(randomToken());
   const name = athlete?.name || athlete?.firstname || athleteId;
-  await env.USERS.put("user:" + newHash, JSON.stringify({ name, athleteId, apiKey: cred, created: new Date().toISOString(), via: "oauth" }));
+  await env.USERS.put("user:" + newHash, JSON.stringify({ name, athleteId, apiKey: await sealSecret(env, cred), created: new Date().toISOString(), via: "oauth" }));
   await env.USERS.put("athlete:" + athleteId, newHash);
   return { sub: athleteId };
 }
@@ -138,7 +138,7 @@ export async function finishAuthorize(request, env, base, done) {
     if (!done.payload.inviteOk) return authorizePage(base, chk.client, chk.req, "You're not a member yet. Open “New here?”, enter the invite code, and sign in again.", env);
     const now = new Date().toISOString();
     const hash = await sha256(randomToken());
-    await env.USERS.put("user:" + hash, JSON.stringify({ name: done.name, athleteId: done.athleteId, accessToken: done.accessToken, scope: done.scope, tokenSavedAt: now, created: now, via: "oauth" }));
+    await env.USERS.put("user:" + hash, JSON.stringify({ name: done.name, athleteId: done.athleteId, accessToken: await sealSecret(env, done.accessToken), scope: done.scope, tokenSavedAt: now, created: now, via: "oauth" }));
     await env.USERS.put("athlete:" + done.athleteId, hash);
   }
   return issueCode(request, env, base, chk, done.athleteId);

@@ -7,7 +7,8 @@
 //   any other rider    train:u:<athleteId>:plan
 // Keys shared by everyone (sessions, the owner pick, webhook link, Gemini model cache) are left as they are.
 
-import { userForSub } from "../users.js";
+import { userForSub, withCred } from "../users.js";
+import { sealSecret } from "../util.js";
 
 const SHARED = ["train:sid:", "train:owner", "train:webhook:", "train:gemini-model", "train:u:", "train:riders", "train:rider:"];
 
@@ -57,7 +58,10 @@ export async function deleteRiderData(env, riderId) {
 // signed in before, or the owner), the member record is used. Returns the record with `cred`, like userForSub.
 export async function riderRecord(env, athleteId) {
   const own = athleteId && athleteId !== "owner" ? await env.USERS.get("train:rider:" + athleteId, "json") : null;
-  if (own?.accessToken) return { ...own, cred: { token: own.accessToken } };
+  if (own?.accessToken) {
+    const rec = await withCred(env, own, "train:rider:" + athleteId);
+    if (rec) return rec;
+  }
   return userForSub(athleteId, env);
 }
 
@@ -65,7 +69,7 @@ export async function riderRecord(env, athleteId) {
 export async function saveRiderRecord(env, athleteId, name, accessToken, scope = "") {
   const prev = await env.USERS.get("train:rider:" + athleteId, "json");
   const keep = prev?.garminKey ? { garminKey: prev.garminKey, garminSavedAt: prev.garminSavedAt } : {};
-  await env.USERS.put("train:rider:" + athleteId, JSON.stringify({ name: String(name || athleteId).slice(0, 80), athleteId, accessToken, scope, savedAt: new Date().toISOString(), ...keep }));
+  await env.USERS.put("train:rider:" + athleteId, JSON.stringify({ name: String(name || athleteId).slice(0, 80), athleteId, accessToken: await sealSecret(env, accessToken), scope, savedAt: new Date().toISOString(), ...keep }));
 }
 
 // Riders other than the owner, in one KV record: { <athleteId>: { name, joined, seen, approved } }.
