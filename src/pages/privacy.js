@@ -31,7 +31,7 @@ ${h("Who else processes data")}
 <li><b>Claude or ChatGPT</b>: when you use the connector, the answers you ask for go to the AI app you connected, under that app's own privacy terms.</li>
 </ul>
 ${h("Your choices")}
-<p>You can remove your Garmin key at any time on the <a href="${base}/garmin">Garmin page</a>. To stop all access, remove the connector in Claude or ChatGPT and revoke the app in your Intervals.icu settings. To have your member record and anything else stored about you deleted, ask the person who invited you; it is removed from storage straight away.</p>
+<p>You can remove your Garmin key at any time on the <a href="${base}/garmin">Garmin page</a>, or Watts Next riders under Garmin in Watts Next Settings. To stop all access, remove the connector in Claude or ChatGPT and revoke the app in your Intervals.icu settings. To have your member record and anything else stored about you deleted, ask the person who invited you; it is removed from storage straight away.</p>
 ${h("Changes")}
 <p>If this policy changes, the date at the top changes with it.</p>
 </div>`
