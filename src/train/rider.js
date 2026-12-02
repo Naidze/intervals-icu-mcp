@@ -1,0 +1,114 @@
+// Each rider's own Watts Next data: plan, coach chat, check-ins, ride and strength traces, cached athlete info.
+//
+// The code everywhere uses fixed keys (train:plan, train:checkin:<date>, ...). riderEnv gives a request an env
+// whose USERS rewrites those keys into the rider's own space, so the rest of the code doesn't need to know
+// whose data it is:
+//   the owner          train:plan              (unchanged: the original single-user keys, nothing to migrate)
+//   any other rider    train:u:<athleteId>:plan
+// Keys shared by everyone (sessions, the owner pick, webhook link, Gemini model cache) are left as they are.
+
+const SHARED = ["train:sid:", "train:owner", "train:webhook:", "train:gemini-model", "train:u:", "train:riders"];
+
+const isRiderKey = (key) => typeof key === "string" && key.startsWith("train:") && !SHARED.some((p) => key.startsWith(p));
+
+// Where a rider's keys live; "" for the owner (the original keys).
+export const riderPrefix = (riderId) => (riderId == null || riderId === "" ? "" : `train:u:${riderId}:`);
+
+export function scopedKV(kv, riderId) {
+  const prefix = riderPrefix(riderId);
+  if (!prefix || !kv) return kv;
+  const k = (key) => (isRiderKey(key) ? prefix + key.slice("train:".length) : key);
+  return {
+    get: (key, ...rest) => kv.get(k(key), ...rest),
+    getWithMetadata: (key, ...rest) => kv.getWithMetadata(k(key), ...rest),
+    put: (key, ...rest) => kv.put(k(key), ...rest),
+    delete: (key) => kv.delete(k(key)),
+    list: (opts = {}) => (opts.prefix && isRiderKey(opts.prefix) ? listScoped(kv, prefix, opts) : kv.list(opts)),
+  };
+}
+
+// Listing inside a rider's space gives back names as the code knows them (train:...).
+async function listScoped(kv, prefix, opts) {
+  const page = await kv.list({ ...opts, prefix: prefix + opts.prefix.slice("train:".length) });
+  return { ...page, keys: page.keys.map((x) => ({ ...x, name: "train:" + x.name.slice(prefix.length) })) };
+}
+
+// The env for one rider: same bindings and secrets, USERS scoped to their data.
+export const riderEnv = (env, riderId) => (riderPrefix(riderId) ? { ...env, USERS: scopedKV(env.USERS, riderId) } : env);
+
+// Every key a rider has, for "Delete my data" (never the owner's: their keys aren't under train:u:).
+export async function deleteRiderData(env, riderId) {
+  const prefix = riderPrefix(riderId);
+  if (!prefix) return 0;
+  let cursor, n = 0;
+  do {
+    const page = await env.USERS.list({ prefix, cursor });
+    await Promise.all(page.keys.map((x) => env.USERS.delete(x.name)));
+    n += page.keys.length;
+    cursor = page.list_complete ? null : page.cursor;
+  } while (cursor);
+  return n;
+}
+
+// Riders other than the owner, in one KV record: { <athleteId>: { name, joined, seen, approved } }.
+// Signing in with Intervals.icu asks to join (approved: false); the owner approves riders in Settings.
+// "seen" is the last day they opened Watts Next (written at most once a day: KV's free plan allows 1,000 writes a
+// day), so the morning run can look after the most recently active riders first.
+const RIDERS_KEY = "train:riders";
+export const DEFAULT_MAX_RIDERS = 10;
+const MAX_WAITING = 20;
+export const maxRiders = (env) => Math.max(0, Number(env.WATTS_MAX_RIDERS) || DEFAULT_MAX_RIDERS);
+
+export const listRiders = async (env) => (await env.USERS.get(RIDERS_KEY, "json")) || {};
+const saveRiders = (env, all) => env.USERS.put(RIDERS_KEY, JSON.stringify(all));
+export const approvedCount = (all) => Object.values(all).filter((r) => r.approved).length;
+
+// Ask to join. Returns the rider's entry, or null when too many are already waiting.
+export async function requestRider(env, athleteId, name, today) {
+  const all = await listRiders(env);
+  if (all[athleteId]) return all[athleteId];
+  if (Object.values(all).filter((r) => !r.approved).length >= MAX_WAITING) return null;
+  all[athleteId] = { name: String(name || athleteId).slice(0, 80), joined: today, seen: today, approved: false };
+  await saveRiders(env, all);
+  return all[athleteId];
+}
+
+// The owner lets a rider in. Returns false when Watts Next is full (maxRiders approved riders).
+export async function approveRider(env, athleteId) {
+  const all = await listRiders(env);
+  if (!all[athleteId]) return false;
+  if (all[athleteId].approved) return true;
+  if (approvedCount(all) >= maxRiders(env)) return false;
+  all[athleteId].approved = true;
+  await saveRiders(env, all);
+  return true;
+}
+
+export async function touchRider(env, athleteId, today) {
+  const all = await listRiders(env);
+  if (!all[athleteId] || all[athleteId].seen === today) return;
+  all[athleteId].seen = today;
+  await saveRiders(env, all);
+}
+
+export async function removeRider(env, athleteId) {
+  const all = await listRiders(env);
+  if (!all[athleteId]) return;
+  delete all[athleteId];
+  await saveRiders(env, all);
+}
+
+// Daily AI allowance for riders other than the owner, so a few riders can't use up the free Workers AI and Gemini
+// quotas everyone shares. Counted in the rider's own space (train:aiuse:<date>), kept two days.
+// The morning review and coach note aren't counted: they run at most a few times a day anyway.
+export const AI_LIMITS = { chat: 15, plan: 3 };
+
+// Count one use; false when today's allowance of this kind is used up. `env` is the rider's (riderEnv).
+export async function takeAI(env, kind, today) {
+  const key = "train:aiuse:" + today;
+  const used = (await env.USERS.get(key, "json")) || {};
+  if ((used[kind] || 0) >= AI_LIMITS[kind]) return false;
+  used[kind] = (used[kind] || 0) + 1;
+  await env.USERS.put(key, JSON.stringify(used), { expirationTtl: 2 * 86400 });
+  return true;
+}

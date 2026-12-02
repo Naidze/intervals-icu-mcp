@@ -2,19 +2,22 @@
 
 import { pwaResponse } from "./pwa.js";
 import { privacyPage } from "../pages/privacy.js";
+import { userForSub } from "../users.js";
 import { BASE_PATH } from "../config.js";
 import { intervals } from "../intervals/api.js";
 import { DATE_RE, addDays, escapeHtml } from "../util.js";
-import { checkToken, endSession, isSignedIn, sameOrigin, startSession } from "./auth.js";
+import { checkToken, endSession, getSession, sameOrigin, startSession } from "./auth.js";
+import { takeAI, approveRider, approvedCount, deleteRiderData, listRiders, maxRiders, removeRider, riderEnv, touchRider } from "./rider.js";
+import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
 import { actionList, trainPage } from "./layout.js";
-import { athleteInfo, getOwner, ownerChoices, setOwner } from "./owner.js";
+import { athleteInfo, getOwner, ownerChoices, riderFor, setOwner } from "./owner.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI } from "./gemini.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
 import { RUN_BUDGET_MS, aiRetryDue, checkRides, noteStale, renewNote, getCheckin, getLiftTrace, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
-import { loadPlan } from "./sync.js";
+import { loadPlan, removeFutureEvents } from "./sync.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookLink, webhookReady } from "./webhook.js";
 import { CATEGORIES, WORKOUTS, toIntervalsText, workoutById } from "./workouts.js";
@@ -46,23 +49,39 @@ export async function handleTrain(request, env, base, path, exec = null) {
 
   if (path === "/login" && method === "POST") {
     const form = await request.formData();
-    if (!checkToken(form.get("token"), env)) return loginPage(base, "That token doesn't match.", 401);
+    if (!checkToken(form.get("token"), env)) return loginPage(base, env, "That token doesn't match.", 401);
     return redirect(base + "/", { "set-cookie": await startSession(env, base) });
   }
+  // "Sign in with Intervals.icu": the callback is the connector's (<BASE_PATH>/intervals/callback, the redirect URL
+  // registered on the app), which signs the rider in here, see wattsSignIn.
+  if (path === "/login/intervals" && method === "GET" && intervalsOAuthReady(env)) {
+    return startIntervalsSignIn(env, callbackUri(request, BASE_PATH, env), { purpose: "watts", base });
+  }
 
-  if (!(await isSignedIn(request, env))) {
+  const session = await getSession(request, env);
+  const rider = session ? await riderFor(session, env) : null;
+  if (!rider) {
     if (method !== "GET") return new Response("Sign in first", { status: 401 });
-    return loginPage(base);
+    const why = LOGIN_ERRORS[url.searchParams.get("err")];
+    if (why) return loginPage(base, env, why, 200);
+    if (session) return loginPage(base, env, "You don't have access to Watts Next any more.", 200, await endSession(request, env, base));
+    return loginPage(base, env);
   }
 
   if (path === "/logout" && method === "POST") return redirect(base + "/", { "set-cookie": await endSession(request, env, base) });
+  if (rider.waiting) return method === "GET" ? waitingPage(base, rider.owner) : new Response("Waiting for approval", { status: 403 });
 
-  const owner = await getOwner(env);
+  // From here on, env.USERS reads and writes this rider's own plan, chat and check-ins (rider.js).
+  const sharedEnv = env;
+  env = riderEnv(env, rider.riderId);
+  const owner = rider.owner;
   let athlete = null;
   if (owner) athlete = await athleteInfo(env, owner).catch(() => null);
-  const ctx = { env, base, url, owner, athlete, ftp: athlete?.ftp || null };
+  const ctx = { env, base, url, owner, athlete, ftp: athlete?.ftp || null, isOwner: rider.isOwner, riderId: rider.riderId, sharedEnv };
 
   const today = localDay(athlete?.timezone);
+  if (!rider.isOwner) ctx.aiAllowed = (kind) => takeAI(env, kind, today);
+  if (!rider.isOwner && method === "GET") await touchRider(sharedEnv, rider.riderId, today).catch(() => null);
   const res = await signedIn(request, env, base, path, exec, { url, method, owner, athlete, ctx, today });
   // A change from the coach chat, a day page or the week pages leaves today's coach note out of date: it's
   // written again in the background (renewNote does nothing when the note still fits the plan).
@@ -168,6 +187,11 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
     if (wm[2] && method === "POST") return sendWorkout(ctx, w, await request.formData());
   }
   if (path === "/settings" && method === "GET") return settingsPage(ctx);
+  if (path === "/settings/delete" && method === "POST" && !ctx.isOwner) return deleteMyData(request, ctx);
+  // Picking the account, Garmin and the Intervals.icu webhook are the owner's.
+  if (path.startsWith("/settings/") && !ctx.isOwner) return redirect(base + "/settings");
+  if (path === "/settings" && method === "POST" && !ctx.isOwner) return redirect(base + "/settings");
+  if (path === "/settings/riders" && method === "POST") return ridersAction(ctx, await request.formData());
   if (path === "/settings/connect" && method === "GET" && webhookReady(env)) return connectStart(env, url.origin + base + "/settings/connected");
   if (path === "/settings/connected" && method === "GET" && webhookReady(env)) {
     const res = await connectCallback(env, url, url.origin + base + "/settings/connected");
@@ -181,14 +205,41 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
   return new Response("Not found", { status: 404 });
 }
 
-function loginPage(base, err = "", status = 200) {
+// Signed in, not approved yet.
+function waitingPage(base, rec) {
+  return trainPage(
+    base,
+    "Waiting for approval",
+    `<div class="login"><h1>Almost there</h1><p class="sub">Thanks for signing in${rec?.name ? `, ${esc(rec.name)}` : ""}. Watts Next opens once the owner approves you. Come back to this page later; you'll stay signed in.</p>
+${actionList([{ action: `${base}/logout`, title: "Sign out", sub: "Your request stays, so you can sign in again later." }])}</div>`
+  );
+}
+
+const LOGIN_ERRORS = {
+  waiting: "Too many riders are waiting to be approved right now. Try again in a few days.",
+  member: "Watts Next is for members of the Intervals.icu connector. Join it first, then sign in here.",
+  denied: "You didn't allow access on Intervals.icu, so you're not signed in.",
+  failed: "Intervals.icu didn't complete the sign-in. Try again.",
+};
+
+// Riders sign in with Intervals.icu; the admin token (the owner) sits behind "Owner sign-in".
+function loginPage(base, env, err = "", status = 200, cookie = null) {
+  const oauth = intervalsOAuthReady(env);
+  const tokenForm = `<form method="post" action="${base}/login"><label for="t">Admin token</label><input id="t" name="token" type="password" autocomplete="current-password" required${oauth ? "" : " autofocus"}>
+<div style="margin-top:14px"><button type="submit"${oauth ? ' class="ghost"' : ""}>Sign in</button></div></form>`;
+  const join = `${BASE_PATH}/join`;
   return trainPage(
     base,
     "Sign in",
-    `<div class="login"><h1>Watts Next</h1><p class="sub">Your personal training plan. Sign in with your admin token; you'll stay signed in on this device.</p>
-<form class="card" method="post" action="${base}/login"><label for="t">Admin token</label><input id="t" name="token" type="password" autocomplete="current-password" required autofocus>
-${err ? `<p class="err">${esc(err)}</p>` : ""}<div style="margin-top:14px"><button type="submit">Sign in</button></div></form></div>`,
-    { status }
+    `<div class="login"><h1>Watts Next</h1><p class="sub">A training plan that adapts to you every day, built from your Intervals.icu rides and recovery.</p>
+<div class="card">${err ? `<p class="err" style="margin-top:0">${esc(err)}</p>` : ""}${
+      oauth
+        ? `<a class="btn" style="display:block;text-align:center" href="${base}/login/intervals">Sign in with Intervals.icu</a>
+<p class="note">For members of the Intervals.icu connector. Not one yet? <a href="${esc(join)}">Join here</a> with your invite code first.</p>
+<details class="owner-login"><summary class="note">Owner sign-in</summary>${tokenForm}</details>`
+        : tokenForm
+    }</div></div>`,
+    { status, headers: cookie ? { "set-cookie": cookie } : {} }
   );
 }
 
@@ -298,18 +349,47 @@ async function sendWorkout(ctx, w, form) {
   return redirect(`${base}/workouts/${w.id}?sent=${date}`);
 }
 
-async function settingsPage({ env, base, url, owner, athlete }) {
+// Settings for riders other than the owner: their account, signing out, and deleting what Watts Next keeps.
+function riderSettingsPage({ base, owner, athlete }) {
+  return trainPage(
+    base,
+    "Settings",
+    `<h1>Settings</h1><p class="sub">Signed in with Intervals.icu as ${esc(athlete?.name || owner?.name || "you")}.</p>
+<h2>Intervals.icu account</h2>
+<div class="card"><p class="note" style="margin:0">Your plan's workouts go to this account's calendar, and FTP and recovery data come from it.${athlete?.ftp ? ` Current FTP: ${athlete.ftp} W.` : ""} Change FTP and zones in Intervals.icu; Watts Next picks them up within the hour.</p></div>
+<h2>Session</h2>
+${actionList([{ action: `${base}/logout`, title: "Sign out", sub: "Otherwise you stay signed in on this device for 90 days." }])}
+<h2>Your data</h2>
+<form class="card" method="post" action="${base}/settings/delete" onsubmit="return confirm('Delete your plan, coach chat and check-ins? This can\\'t be undone.')"><p class="note" style="margin-top:0">Deletes your plan, coach chat, check-ins and saved ride graphs, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your rides on Intervals.icu stay. You also leave Watts Next; signing in again asks the owner to approve you again.</p><button class="ghost" type="submit">Delete my Watts Next data</button></form>`,
+    { active: "/settings" }
+  );
+}
+
+async function deleteMyData(request, { env, sharedEnv, base, owner, riderId, athlete }) {
+  const plan = await loadPlan(env).catch(() => null);
+  if (plan && owner) await removeFutureEvents(owner.cred, plan, localDay(athlete?.timezone)).catch(() => null);
+  await deleteRiderData(sharedEnv, riderId);
+  await removeRider(sharedEnv, riderId);
+  return redirect(base + "/", { "set-cookie": await endSession(request, sharedEnv, base) });
+}
+
+async function settingsPage(ctx) {
+  if (!ctx.isOwner) return riderSettingsPage(ctx);
+  const { env, base, url, owner, athlete } = ctx;
   const choices = await ownerChoices(env);
   const current = owner ? (owner.legacy ? "owner" : String(owner.athleteId)) : "";
   const flash = url.searchParams.get("saved")
     ? `<div class="flash ok">Saved.</div>`
-    : url.searchParams.get("err")
-      ? `<div class="flash err">That account isn't a member any more.</div>`
-      : "";
+    : url.searchParams.get("full")
+      ? `<div class="flash err">Watts Next is full (${maxRiders(env)} riders). Remove someone first, or raise WATTS_MAX_RIDERS in Cloudflare.</div>`
+      : url.searchParams.get("err")
+        ? `<div class="flash err">That account isn't a member any more.</div>`
+        : "";
   return trainPage(
     base,
     "Settings",
-    `${flash}<h1>Settings</h1><p class="sub">Only you can open these pages.</p>
+    `${flash}<h1>Settings</h1><p class="sub">Only you can see the account, riders and instant-update settings.</p>
+<h2>Riders</h2>${await ridersCard(env, base)}
 <h2>Intervals.icu account</h2>
 <form class="card" method="post" action="${base}/settings"><label for="o">Train with</label>
 ${
@@ -324,6 +404,29 @@ ${
 ${actionList([{ action: `${base}/logout`, title: "Sign out", sub: "Otherwise you stay signed in on this device for 90 days." }])}`,
     { active: "/settings" }
   );
+}
+
+// Riders who signed in with Intervals.icu: waiting ones first, each with Approve / Remove.
+async function ridersCard(env, base) {
+  const all = Object.entries(await listRiders(env)).sort(([, a], [, b]) => Number(!!a.approved) - Number(!!b.approved) || String(b.seen).localeCompare(String(a.seen)));
+  const count = approvedCount(Object.fromEntries(all));
+  if (!all.length) return `<div class="card"><p class="note" style="margin:0">No one else yet. Connector members can sign in with Intervals.icu at this page's address, then they show up here for you to approve. Up to ${maxRiders(env)} riders.</p></div>`;
+  const btn = (id, action, label, ghost) => `<form method="post" action="${base}/settings/riders"><input type="hidden" name="id" value="${esc(id)}"><input type="hidden" name="action" value="${action}"><button class="small${ghost ? " ghost" : ""}" type="submit">${label}</button></form>`;
+  const rows = all
+    .map(([id, r]) => `<li><div class="grow"><b>${esc(r.name || id)}</b><span class="note" style="display:block;margin:0">${r.approved ? `Last opened ${dayLabel(r.seen)}` : `Waiting since ${dayLabel(r.joined)}`}</span></div>${r.approved ? "" : btn(id, "approve", "Approve")}${btn(id, "remove", r.approved ? "Remove" : "Decline", true)}</li>`)
+    .join("");
+  return `<div class="card"><ul class="riders">${rows}</ul><p class="note">${count} of ${maxRiders(env)} places taken. Removing a rider deletes their plan, chat and check-ins here; workouts already on their Intervals.icu calendar stay.</p></div>`;
+}
+
+async function ridersAction({ sharedEnv, base }, form) {
+  const id = String(form.get("id") || "");
+  const action = form.get("action");
+  if (action === "approve") return redirect(`${base}/settings?${(await approveRider(sharedEnv, id)) ? "saved=1" : "full=1"}`);
+  if (action === "remove" && id) {
+    await removeRider(sharedEnv, id);
+    await deleteRiderData(sharedEnv, id);
+  }
+  return redirect(`${base}/settings?saved=1`);
 }
 
 // Intervals.icu webhook status and setup steps.
@@ -345,9 +448,36 @@ async function hookCard(env, base, url) {
 }
 
 // Cron trigger: adapt the plan each morning and keep the next 14 days on the calendar.
+// The owner first, then up to RIDERS_PER_CRON approved riders who opened Watts Next in the last two weeks, most
+// recent first, that this morning hasn't reached yet. A Free-plan run may make only 50 requests, and each rider
+// takes several (Intervals.icu, the AI coach); anyone left out gets their update when they open Today.
+const RIDERS_PER_CRON = 4;
+
 export async function scheduledTrain(env) {
   const owner = await getOwner(env);
-  if (!owner) return;
-  const athlete = await athleteInfo(env, owner).catch(() => null);
-  await runDaily(env, owner, localDay(athlete?.timezone), { force: true, athlete });
+  if (owner) {
+    const athlete = await athleteInfo(env, owner).catch(() => null);
+    await runDaily(env, owner, localDay(athlete?.timezone), { force: true, athlete }).catch((e) => console.log("morning run failed:", String(e?.message || e)));
+  }
+  const since = addDays(new Date().toISOString().slice(0, 10), -14);
+  const riders = Object.entries(await listRiders(env))
+    .filter(([, r]) => r.approved && String(r.seen) >= since)
+    .sort(([, a], [, b]) => String(b.seen).localeCompare(String(a.seen)));
+  let done = 0;
+  for (const [id] of riders) {
+    if (done >= RIDERS_PER_CRON) break;
+    try {
+      const rec = await userForSub(id, env);
+      if (!rec) continue;
+      const renv = riderEnv(env, id);
+      const athlete = await athleteInfo(renv, rec).catch(() => null);
+      const today = localDay(athlete?.timezone);
+      const plan = await loadPlan(renv);
+      if (!plan || plan.adaptedOn === today) continue;
+      done++;
+      await runDaily(renv, rec, today, { athlete });
+    } catch (e) {
+      console.log("morning run failed for a rider:", String(e?.message || e));
+    }
+  }
 }

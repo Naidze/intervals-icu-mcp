@@ -3,7 +3,8 @@
 // With nothing picked, the original setup's key is used if it exists.
 
 import { intervals } from "../intervals/api.js";
-import { userForSub } from "../users.js";
+import { isOwner, userForSub } from "../users.js";
+import { listRiders } from "./rider.js";
 
 export async function getOwner(env) {
   const picked = env.USERS ? await env.USERS.get("train:owner") : null;
@@ -47,4 +48,19 @@ export async function athleteInfo(env, owner) {
   const info = { id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", ftp: ride.ftp || ride.indoor_ftp || null };
   await env.USERS.put("train:athlete", JSON.stringify(info), { expirationTtl: 3600 });
   return info;
+}
+
+// Whose Watts Next a signed-in session opens: { owner, riderId, isOwner, waiting } or null (no longer a member, or
+// the owner removed them). waiting: signed in but not approved yet (rider.js).
+//   owner:    the rider's member record (Intervals.icu credential); the name is from when there was only one rider
+//   riderId:  "" for the owner (their data stays on the original keys), else the athlete id (see rider.js)
+// The admin token is always the owner, training with the account picked in settings.
+export async function riderFor(session, env) {
+  if (!session?.athleteId) return { owner: await getOwner(env), riderId: "", isOwner: true };
+  const rec = await userForSub(session.athleteId, env);
+  if (!rec) return null;
+  if (await isOwner(rec, env)) return { owner: (await getOwner(env)) || rec, riderId: "", isOwner: true };
+  const entry = (await listRiders(env))[String(session.athleteId)];
+  if (!entry) return null;
+  return { owner: rec, riderId: String(session.athleteId), isOwner: false, waiting: !entry.approved };
 }

@@ -157,7 +157,7 @@ export function homeWithPlan({ base, ftp, athlete, url, trace = null, liftTrace 
   const toGo = daysBetween(today, plan.goal.date);
   const aiF = AI_FLASH[url.searchParams.get("ai")];
   const flash = url.searchParams.get("made")
-    ? `<div class="flash ${url.searchParams.get("ai") === "none" ? "err" : "ok"}">Your plan is ready. The next ${SYNC_DAYS} days are on your Intervals.icu calendar.${aiF ? " " + aiF : ""}</div>`
+    ? `<div class="flash ${["none", "limit"].includes(url.searchParams.get("ai")) ? "err" : "ok"}">Your plan is ready. The next ${SYNC_DAYS} days are on your Intervals.icu calendar.${aiF ? " " + aiF : ""}</div>`
     : url.searchParams.get("synced")
       ? `<div class="flash ok">Synced to Intervals.icu.</div>`
       : url.searchParams.get("refreshed")
@@ -183,7 +183,7 @@ export function homeWithPlan({ base, ftp, athlete, url, trace = null, liftTrace 
         .join("")
     : plan.lifts?.[today]
       ? "" // the finished strength session's card below says it all
-      : `<div class="card"><h2 style="margin:0 0 4px">${isStrengthDay(plan, today) ? "Strength day" : "Rest day"}</h2><p class="note" style="margin:0">${isStrengthDay(plan, today) ? "Your strength coach's session today, no ride. " : ""}${
+      : `<div class="card"><h2 style="margin:0 0 4px">${isStrengthDay(plan, today) ? "Strength day" : "Rest day"}</h2><p class="note" style="margin:0">${isStrengthDay(plan, today) ? "Strength session today, no ride. " : ""}${
         next ? `Next: ${esc(workoutById(next.workoutId).name)} on ${dayLabel(next.date)}.` : "Nothing else planned."
       }</p></div>`;
 
@@ -201,7 +201,7 @@ export function homeWithPlan({ base, ftp, athlete, url, trace = null, liftTrace 
       const gym = (lift ? `<small class="gym">+ Strength${lifted ? " ✓" : ""}</small>` : "") + (run && (w || lift) ? `<small class="run">+ Run ${longDur(run.time)}</small>` : "");
       cells.push(
         `<a class="day${d === today ? " today" : ""}${d < today ? " past" : ""}${s ? " st-" + s.status : ""}" href="${base}/day/${d}"><b>${WEEKDAYS[i]} ${Number(d.slice(8))}${s ? statusMark(s) : ""}</b>${
-          w ? `<span>${esc(w.name)}</span><em>${longDur(w.duration)}</em>${gym}${powerGraph(w.steps, ftp, { compact: true })}` : gym && !run ? `<span>Strength${lifted ? ` <i class="mk ok" title="Done">✓</i>` : ""}</span><em>${lifted ? `Done · ${longDur(lifted.time)}` : "Your coach's session"}</em>` : run ? `<span>Run</span><em>${longDur(run.time)}${run.load ? ` · load ${run.load}` : ""}</em>${lift ? `<small class="gym">+ Strength${lifted ? " ✓" : ""}</small>` : ""}` : `<span class="rest">Rest</span>${off ? `<em>Skipped ${esc(workoutById(s.workoutId).name)}</em>` : ""}`
+          w ? `<span>${esc(w.name)}</span><em>${longDur(w.duration)}</em>${gym}${powerGraph(w.steps, ftp, { compact: true })}` : gym && !run ? `<span>Strength${lifted ? ` <i class="mk ok" title="Done">✓</i>` : ""}</span><em>${lifted ? `Done · ${longDur(lifted.time)}` : "Strength session"}</em>` : run ? `<span>Run</span><em>${longDur(run.time)}${run.load ? ` · load ${run.load}` : ""}</em>${lift ? `<small class="gym">+ Strength${lifted ? " ✓" : ""}</small>` : ""}` : `<span class="rest">Rest</span>${off ? `<em>Skipped ${esc(workoutById(s.workoutId).name)}</em>` : ""}`
         }</a>`
       );
     }
@@ -261,7 +261,7 @@ export function planPage({ base, ftp, url, env }, plan, today) {
       const gym = [0, 1, 2, 3, 4, 5, 6]
         .map((i) => addDays(w.start, i))
         .filter((d) => d >= plan.start && (isStrengthDay(plan, d) || plan.lifts?.[d]))
-        .map((d) => ({ date: d, k: 0, html: `<li class="strength${d < today ? " past" : ""}${d === today ? " today" : ""}"><span class="st">${plan.lifts?.[d] ? OK_MARK : ""}</span><span class="d">${dayLabel(d)}</span><a href="${base}/day/${d}">Strength training</a><span class="r">Your coach</span><span></span></li>` }));
+        .map((d) => ({ date: d, k: 0, html: `<li class="strength${d < today ? " past" : ""}${d === today ? " today" : ""}"><span class="st">${plan.lifts?.[d] ? OK_MARK : ""}</span><span class="d">${dayLabel(d)}</span><a href="${base}/day/${d}">Strength training</a><span class="r">Your session</span><span></span></li>` }));
       // Every other day of the plan is a rest day, shown in its place too.
       const taken = new Set([...gym, ...rides].map((x) => x.date));
       const rest = [0, 1, 2, 3, 4, 5, 6]
@@ -307,7 +307,7 @@ function weekCards(prev, plan) {
   const str = prev ? prev.getAll("strength").map(Number) : plan ? plan.strength || [] : DEFAULT_STRENGTH;
   const checks = WEEKDAYS.map((name, i) => `<label class="chk"><input type="checkbox" name="strength" value="${i + 1}"${str.includes(i + 1) ? " checked" : ""}><span>${name}</span></label>`).join("");
   return `<div class="card"><h2 class="first">When can you ride?</h2><p class="note" style="margin-top:0">The most time you have on each day. Pick at least 2 days.</p><div class="days">${days}</div></div>
-<div class="card"><h2 class="first">Strength training days</h2><p class="note" style="margin-top:0">Your strength coach plans these sessions. No key ride goes on them or the day after, and rides on those days stay short and easy.</p><div class="chks">${checks}</div></div>`;
+<div class="card"><h2 class="first">Strength training days</h2><p class="note" style="margin-top:0">Your strength sessions are planned outside Watts Next (by you or a coach). No key ride goes on them or the day after, and rides on those days stay short and easy.</p><div class="chks">${checks}</div></div>`;
 }
 
 const BUSY_RULES = ["Building your plan", "Laying out the phases and recovery weeks…", "Fitting workouts to your days…", "Sending the first two weeks to Intervals.icu…"];
@@ -353,6 +353,7 @@ const AI_FLASH = {
   all: "The AI coach picked every workout.",
   some: "The AI coach picked most workouts. A few weeks broke a training rule, so they use the rules' workouts.",
   none: "The AI coach couldn't build it this time, so this plan uses the training rules. Try again later from New plan.",
+  limit: "You've used today's AI plan builds, so the training rules built this one. The AI coach can build one again tomorrow.",
 };
 
 function aiMissed(plan) {
@@ -364,7 +365,8 @@ function aiMissed(plan) {
   return out.length ? `<ul class="note aiweeks">${out.map((x) => `<li>${x}</li>`).join("")}</ul>` : "";
 }
 
-export async function createPlan({ env, base, owner, athlete }, form, today) {
+export async function createPlan(ctx, form, today) {
+  const { env, base, owner, athlete } = ctx;
   const parsed = parseGoalForm(form, today);
   const ai = hasCoachAI(env);
   if (parsed.error) return newPlanPage(base, today, parsed.error, form, null, ai);
@@ -372,7 +374,10 @@ export async function createPlan({ env, base, owner, athlete }, form, today) {
   const plan = generatePlan(parsed, today);
   plan.ftpStart = athlete?.ftp || null;
   let aiNote = "";
-  if (ai && form.get("builder") === "ai") {
+  // Riders other than the owner have a few AI-built plans a day; past that the training rules build it.
+  const aiOk = ai && form.get("builder") === "ai" && (!ctx.aiAllowed || (await ctx.aiAllowed("plan")));
+  if (ai && form.get("builder") === "ai" && !aiOk) aiNote = "&ai=limit";
+  if (aiOk) {
     aiNote = aiResult(await aiFillPlan(env, plan, today, athlete));
     plan.aiDaily = true;
   }

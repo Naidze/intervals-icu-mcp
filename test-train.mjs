@@ -535,7 +535,7 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   dp = JSON.parse(store.get("train:plan"));
   assert(r.status === 303 && dp.strengthDates[sd.date] && !allSessions(dp).some((x) => x.date === sd.date) && calls.filter((c) => c.init.method === "DELETE").length === nDel2 + 1 && dp.log[0].text.startsWith("Made " + sd.date), "making it a strength day removes the ride from Intervals.icu and logs it");
   html = await (await req("/watts-next/day/" + sd.date)).text();
-  assert(html.includes("Strength day: your strength coach's session instead of") && html.includes('value="unstrength"'), "the strength day page offers undo");
+  assert(html.includes("Strength day: your strength session instead of") && html.includes('value="unstrength"'), "the strength day page offers undo");
   html = await (await req("/watts-next/plan")).text();
   assert(html.includes(">Strength training</a>"), "the plan page lists the one-off strength day");
   r = await post("/watts-next/day/" + sd.date, { action: "unstrength" });
@@ -1678,5 +1678,58 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const fresh = { log: [{ date: "2026-12-02", kind: "ai", text: `Changed 2026-12-02 from ${tempo.name} to ${easy.name}. Had strength 2026-11-30.` }] };
   const h3 = adaptedNote(fresh, [s2], "2026-12-02");
   assert(h3.includes("Had strength Mon 30 Nov.") && h3.includes(`Adjusted from <b>${tempo.name}</b>.`), "the reason for today's ride is shown with a plain date");
+}
+{
+  // Other riders: sign in with Intervals.icu, wait for the owner's approval, then get their own plan.
+  const { finishWattsSignIn } = await import("./src/train/signin.js");
+  const { scopedKV, takeAI, AI_LIMITS, listRiders } = await import("./src/train/rider.js");
+  const ownerCookie = (await post("/watts-next/login", { token: "admintok" })).headers.get("set-cookie").split(";")[0];
+  const ownerPlan = store.get("train:plan");
+  store.set("user:h2", JSON.stringify({ name: "Rider Two", athleteId: "i2", apiKey: "riderkey" }));
+  store.set("athlete:i2", "h2");
+  let r = await finishWattsSignIn(env, { athleteId: "i404", name: "Stranger", accessToken: "x", payload: { purpose: "watts", base: "/watts-next" } });
+  assert(r.status === 303 && r.headers.get("location") === "/watts-next/?err=member" && !r.headers.get("set-cookie"), "someone who isn't a connector member can't sign in");
+  r = await finishWattsSignIn(env, { athleteId: "i2", name: "Rider Two", accessToken: "rtok", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
+  const riderCookie = (r.headers.get("set-cookie") || "").split(";")[0];
+  assert(r.status === 303 && /^train_sid=[a-f0-9]{48}$/.test(riderCookie) && (await listRiders(env)).i2?.approved === false, "a member signing in asks to join and gets a session");
+  assert(JSON.parse(store.get("user:h2")).accessToken === "rtok", "the new Intervals.icu token is saved on the member record");
+  store.set("user:h2", JSON.stringify({ name: "Rider Two", athleteId: "i2", apiKey: "riderkey" })); // (the fetch mock speaks API keys)
+  cookie = riderCookie;
+  let html = await (await req("/watts-next/")).text();
+  assert(html.includes("Almost there") && !html.includes("Settings</span>"), "a rider waits until approved");
+  r = await post("/watts-next/settings/riders", { id: "i2", action: "approve" });
+  assert(r.status === 403 && !(await listRiders(env)).i2.approved, "a waiting rider can't approve themselves");
+  cookie = ownerCookie;
+  html = await (await req("/watts-next/settings")).text();
+  assert(html.includes("Rider Two") && html.includes('value="approve"'), "the owner sees the waiting rider in Settings");
+  r = await post("/watts-next/settings/riders", { id: "i2", action: "approve" });
+  assert(r.status === 303 && (await listRiders(env)).i2.approved, "the owner approves them");
+  cookie = riderCookie;
+  html = await (await req("/watts-next/")).text();
+  assert(!html.includes("Almost there") && store.get("train:plan") === ownerPlan, "an approved rider gets in, and the owner's plan is untouched");
+  r = await post("/watts-next/plan", { type: "fitness", level: "beginner", day2: "60", day6: "90" });
+  const rp = JSON.parse(store.get("train:u:i2:plan") || "null");
+  assert(r.status === 303 && rp && store.get("train:plan") === ownerPlan, "the rider's plan is saved in their own space");
+  assert(calls.filter((c) => c.url.includes("/events/bulk")).at(-1).key === "riderkey", "the rider's workouts go to their own calendar");
+  html = await (await req("/watts-next/settings")).text();
+  assert(html.includes("Delete my Watts Next data") && !html.includes("Train with") && !html.includes("Instant updates"), "riders' settings leave out the owner's");
+  r = await post("/watts-next/settings", { owner: "i2" });
+  assert(r.status === 303 && store.get("train:owner") !== "i2", "a rider can't pick the account");
+  r = await post("/watts-next/settings/riders", { id: "i2", action: "remove" });
+  assert((await listRiders(env)).i2, "a rider can't remove riders");
+  const e2 = { ...env, USERS: scopedKV(USERS, "i2") };
+  for (let i = 0; i < AI_LIMITS.chat; i++) await takeAI(e2, "chat", "2026-12-02");
+  assert(!(await takeAI(e2, "chat", "2026-12-02")) && (await takeAI(e2, "plan", "2026-12-02")) && store.has("train:u:i2:aiuse:2026-12-02"), "riders have a daily AI allowance in their own space");
+  const listed = await e2.USERS.list({ prefix: "train:aiuse:" });
+  assert(listed.keys[0].name === "train:aiuse:2026-12-02", "listing inside a rider's space gives back the usual names");
+  r = await post("/watts-next/settings/delete", {});
+  assert(r.status === 303 && ![...store.keys()].some((k) => k.startsWith("train:u:i2:")) && !(await listRiders(env)).i2 && store.get("train:plan") === ownerPlan, "Delete my data clears only that rider's data");
+  html = await (await req("/watts-next/")).text();
+  assert(html.includes("Owner sign-in") === false && html.includes("Admin token"), "signed out after deleting (no Intervals.icu app set up: token sign-in only)");
+  const envO = { ...env, INTERVALS_CLIENT_ID: "c", INTERVALS_CLIENT_SECRET: "s" };
+  cookie = "";
+  html = await (await worker.fetch(new Request(O + "/watts-next/"), envO)).text();
+  assert(html.includes("Sign in with Intervals.icu") && html.includes("Owner sign-in"), "the sign-in page offers Intervals.icu, with the admin token behind Owner sign-in");
+  cookie = ownerCookie;
 }
 console.log(`\nall ${n} train tests passed`);

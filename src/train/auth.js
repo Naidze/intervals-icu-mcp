@@ -1,5 +1,8 @@
-// Owner-only access to /train: sign in once with ADMIN_TOKEN, then a session cookie keeps you signed in.
+// Signing in to Watts Next: the owner with ADMIN_TOKEN, or any rider with "Sign in with Intervals.icu"
+// (members only, see signInWithIntervals in index.js). A session cookie then keeps them signed in.
 // Sessions are random tokens; KV keeps only their SHA-256 (train:sid:<hash>) and they expire on their own.
+// A session record is { created, athleteId } for a rider who signed in with Intervals.icu, or { created } for
+// the admin token (the owner).
 
 import { randomToken, sha256, timingSafeEqual } from "../util.js";
 
@@ -15,18 +18,27 @@ function cookieValue(request) {
   return "";
 }
 
-export async function isSignedIn(request, env) {
+// The session record, or null when not signed in.
+export async function getSession(request, env) {
   const sid = cookieValue(request);
-  if (!/^[a-f0-9]{48}$/.test(sid) || !env.USERS) return false;
-  return (await env.USERS.get("train:sid:" + (await sha256(sid)))) != null;
+  if (!/^[a-f0-9]{48}$/.test(sid) || !env.USERS) return null;
+  const raw = await env.USERS.get("train:sid:" + (await sha256(sid)));
+  if (raw == null) return null;
+  try {
+    return JSON.parse(raw) || {};
+  } catch {
+    return {};
+  }
 }
 
 export const checkToken = (token, env) => !!env.ADMIN_TOKEN && timingSafeEqual(String(token || ""), env.ADMIN_TOKEN);
 
 // Returns the Set-Cookie header for a new session.
-export async function startSession(env, base) {
+// `athleteId`: the rider who signed in with Intervals.icu; leave it out for the admin token.
+export async function startSession(env, base, athleteId = null) {
   const sid = randomToken();
-  await env.USERS.put("train:sid:" + (await sha256(sid)), JSON.stringify({ created: new Date().toISOString() }), {
+  const rec = { created: new Date().toISOString(), ...(athleteId ? { athleteId: String(athleteId) } : {}) };
+  await env.USERS.put("train:sid:" + (await sha256(sid)), JSON.stringify(rec), {
     expirationTtl: SESSION_DAYS * 86400,
   });
   return `${COOKIE}=${sid}; Path=${base}; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`;

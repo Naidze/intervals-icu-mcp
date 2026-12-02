@@ -16,11 +16,11 @@ ${h("What is stored")}
 <ul>
 <li><b>Members:</b> your name, Intervals.icu athlete id and Intervals.icu API key (or the access granted when you sign in), and, if you add one, your Garmin key and a Garmin access token.</li>
 <li><b>Sign-in:</b> connector sign-in tokens (stored only as hashes) and registered app clients.</li>
-<li><b>Training coach (owner only):</b> the training plan, its change log and notes, daily check-ins (how you feel, sick or injured), how hard rides felt, recent runs, and the last 20 coach chat messages.</li>
+<li><b>Training coach (Watts Next, for the owner and riders the owner approves):</b> each rider's own training plan, its change log and notes, daily check-ins (how you feel, sick or injured), how hard rides felt, recent runs, and the last 20 coach chat messages.</li>
 </ul>
 <p>Activities, wellness, HRV, sleep and calendar data are read from Intervals.icu and Garmin when needed and are not copied into storage, except for the small summaries above.</p>
 ${h("Where and for how long")}
-<p>Everything is kept in Cloudflare Workers KV for this Worker. Connector access tokens expire after 1 hour and refresh tokens after 90 days. Coach sign-in sessions last 90 days, check-ins 60 days, and the run list 60 days. The coach chat keeps only its last 20 messages. A training plan is kept until it is replaced or ended. A member record is kept until the member is removed.</p>
+<p>Everything is kept in Cloudflare Workers KV for this Worker. Connector access tokens expire after 1 hour and refresh tokens after 90 days. Coach sign-in sessions last 90 days, check-ins 60 days, and the run list 60 days. The coach chat keeps only its last 20 messages. A training plan is kept until it is replaced or ended, or until you press "Delete my Watts Next data" in its Settings (or the owner removes you), which deletes all of your Watts Next data. A member record is kept until the member is removed.</p>
 ${h("Who else processes data")}
 <ul>
 <li><b>Intervals.icu</b>: the source of your training data, and where planned workouts are written.</li>

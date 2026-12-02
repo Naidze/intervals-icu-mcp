@@ -42,7 +42,7 @@ export default {
 
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    // Watts Next, the personal training coach, owner only: naidzinavicius.dev/watts-next (own Worker route) or
+    // Watts Next, the training coach (the owner, and riders the owner approves): naidzinavicius.dev/watts-next (own Worker route) or
     // <base>/watts-next.
     for (const tb of [COACH_PATH, BASE_PATH + COACH_PATH]) {
       if (url.pathname === tb || url.pathname.startsWith(tb + "/")) return handleTrain(request, env, tb, url.pathname.slice(tb.length) || "/", ctx);
