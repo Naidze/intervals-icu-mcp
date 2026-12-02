@@ -4,7 +4,8 @@
 import { addDays } from "../util.js";
 import { ease, isHard, isWeeklyStrength, moveLater } from "./adapt.js";
 import { allSessions, daysOfWeek, rebuildWeek, weekLoad, weekOf, weekTime } from "./plan.js";
-import { WORKOUTS, workoutById } from "./workouts.js";
+import { sportOf } from "./sport.js";
+import { libraryFor, workoutById } from "./workouts.js";
 
 export const sessionAt = (plan, date) => allSessions(plan).find((s) => s.date === date) || null;
 
@@ -57,7 +58,7 @@ export function setWorkout(plan, date, workoutId, today) {
   let s = sessionAt(plan, date);
   if (s && s.status !== "planned" && s.status !== "skipped") return { error: "There's already a finished ride on that day." };
   if (!s) {
-    s = { date, workoutId: w.id, role: w.cat === "endurance" || w.cat === "recovery" ? "endurance" : "quality", status: "planned", adapted: "manual" };
+    s = { date, workoutId: w.id, role: ["endurance", "recovery", "easy", "long"].includes(w.cat) ? "endurance" : "quality", status: "planned", adapted: "manual" };
     place(plan, s);
     return { text: `Added ${w.name} on ${date}.` };
   }
@@ -67,7 +68,7 @@ export function setWorkout(plan, date, workoutId, today) {
   s.status = "planned";
   s.adapted = "manual";
   // The label follows the new workout: a hard one is a key session, an easy one isn't.
-  const hard = !["endurance", "recovery"].includes(w.cat);
+  const hard = !["endurance", "recovery", "easy", "long"].includes(w.cat);
   if (w.cat === "test") s.role = "test";
   else if (hard) s.role = "quality";
   else if (s.role === "quality" || s.role === "test") s.role = "endurance";
@@ -178,7 +179,8 @@ export function setRecoveryWeek(plan, n, today, insteadOf = null, { replan = tru
 // Alternatives for a session: similar (same type, about the same length), shorter, easier and harder.
 export function alternatives(s) {
   const w = workoutById(s.workoutId);
-  const same = WORKOUTS.filter((x) => x.cat === w.cat && x.id !== w.id);
+  const lib = libraryFor(sportOf(w));
+  const same = lib.filter((x) => x.cat === w.cat && x.id !== w.id);
   const byLevel = (a, b) => Math.abs(a.level - w.level) - Math.abs(b.level - w.level) || Math.abs(a.duration - w.duration) - Math.abs(b.duration - w.duration);
   const similar = same.filter((x) => Math.abs(x.duration - w.duration) <= Math.max(900, w.duration * 0.2)).sort(byLevel).slice(0, 6);
   const seen = new Set(similar.map((x) => x.id));
@@ -186,8 +188,8 @@ export function alternatives(s) {
   const shorter = same.filter((x) => x.duration <= w.duration - 600 && !seen.has(x.id)).sort((a, b) => b.duration - a.duration || byLevel(a, b)).slice(0, 3).filter(fresh);
   const easier = same.filter((x) => x.level < w.level && x.duration <= w.duration + 600 && !seen.has(x.id)).sort((a, b) => b.level - a.level).slice(0, 3).filter(fresh);
   const harder = same.filter((x) => x.level > w.level && x.duration <= w.duration + 600 && !seen.has(x.id)).sort((a, b) => a.level - b.level).slice(0, 3).filter(fresh);
-  // A different kind of day: an easy ride of about the same length or shorter.
-  const easy = WORKOUTS.filter((x) => (/^end-\d+$/.test(x.id) || x.cat === "recovery") && x.duration <= w.duration + 300 && x.id !== w.id && !seen.has(x.id))
+  // A different kind of day: an easy ride (or run) of about the same length or shorter.
+  const easy = lib.filter((x) => (/^end-\d+$/.test(x.id) || /^run-easy-\d+$/.test(x.id) || x.cat === "recovery") && x.duration <= w.duration + 300 && x.id !== w.id && !seen.has(x.id))
     .sort((a, b) => b.duration - a.duration)
     .slice(0, 2);
   return { similar, shorter, easier, harder, easy };

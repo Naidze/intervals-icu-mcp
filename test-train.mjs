@@ -32,7 +32,7 @@ store.set("user:h1", JSON.stringify({ name: "Naidze", athleteId: "i1", apiKey: "
 store.set("athlete:i1", "h1");
 
 const calls = [];
-let MOCKW = [], MOCKA = [], MOCKS = null;
+let MOCKW = [], MOCKA = [], MOCKS = null, MOCKRUN = null;
 const G = { calls: [] };
 globalThis.fetch = async (url, init = {}) => {
   if (String(url).startsWith("https://generativelanguage.googleapis.com/")) {
@@ -63,7 +63,7 @@ globalThis.fetch = async (url, init = {}) => {
   const key = auth.startsWith("Bearer ") ? auth.slice(7) : atob(auth.slice(6)).split(":")[1];
   calls.push({ url: String(url), key, init });
   if (url.endsWith("/athlete/0")) return Response.json({ id: "i1", name: key === "memberkey" ? "Naidze Member" : "Naidze Owner", timezone: "Europe/Vilnius" });
-  if (url.endsWith("/athlete/0/sport-settings")) return Response.json([{ types: ["Ride", "VirtualRide"], ftp: key === "memberkey" ? 250 : 230 }]);
+  if (url.endsWith("/athlete/0/sport-settings")) return Response.json([{ types: ["Ride", "VirtualRide"], ftp: key === "memberkey" ? 250 : 230 }, { types: ["Run", "VirtualRun", "TrailRun"], threshold_pace: MOCKRUN, lthr: 180 }]);
   if (/\/athlete\/0\/events\/\d+$/.test(url) && init.method === "DELETE") return new Response("", { status: 200 });
   if (url.includes("/events/bulk")) return Response.json(JSON.parse(init.body).map((e, i) => ({ id: 900 + i, ...e })));
   if (url.includes("/athlete/0/wellness?")) return Response.json(MOCKW);
@@ -1751,5 +1751,99 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   html = await (await worker.fetch(new Request(O + "/watts-next/settings", { headers: { cookie } }), envF)).text();
   assert(!html.includes("Train with") && html.includes("Intervals.icu i1") && html.includes(`action="/watts-next/logout"`) && html.includes("Riders"), "with OWNER_ATHLETE_ID the owner sees their account and Sign out, no picker");
   cookie = ownerCookie;
+}
+
+{
+  // Running: a starter library of runs in % of threshold pace, shown in min/km, sent to Intervals.icu as Run with
+  // pace targets, and put on any day of a (cycling) plan by hand.
+  const { RUN_WORKOUTS, RUN_CATEGORIES, libraryFor } = await import("./src/train/workouts.js");
+  const { fmtPace, paceAt, parsePace, parseTime, thresholdFromRace, unitsFor, zoneIn } = await import("./src/train/sport.js");
+  const { eventFor, loadPlan } = await import("./src/train/sync.js");
+  const { ease } = await import("./src/train/adapt.js");
+  const { pickWorkout } = await import("./src/train/plan.js");
+  const SPEED = 1000 / 260; // 4:20/km
+  assert(RUN_WORKOUTS.length >= 30 && RUN_WORKOUTS.every((w) => w.sport === "run"), `running library has ${RUN_WORKOUTS.length} runs`);
+  assert(new Set([...WORKOUTS, ...RUN_WORKOUTS].map((w) => w.id)).size === WORKOUTS.length + RUN_WORKOUTS.length, "run ids are unique and don't clash with rides");
+  assert(RUN_CATEGORIES.every((c) => RUN_WORKOUTS.some((w) => w.cat === c.id)), "every run category has runs");
+  assert(!WORKOUTS.some((w) => w.sport === "run") && libraryFor("ride") === WORKOUTS, "the cycling library (and so every cycling plan) has no runs");
+  assert(RUN_WORKOUTS.every((w) => w.level >= 1 && w.level <= 10 && w.tss > 0 && flatten(w.steps).every((x) => x.d > 0)), "every run has level, load and positive steps");
+  const lineOK = (re) => (t) => t.split("\n").every((l) => !l || re.test(l) || / \d+x$/.test(l));
+  assert(RUN_WORKOUTS.every((w) => lineOK(/^- (\d+h|\d+m(\d+s)?|\d+s) (ramp )?\d+(-\d+)?% Pace$/)(toIntervalsText(w.steps, { sport: "run" }))), "without a threshold pace, runs go as % Pace");
+  assert(RUN_WORKOUTS.every((w) => lineOK(/^- (\d+h|\d+m(\d+s)?|\d+s) (ramp )?\d+:\d\d-\d+:\d\d\/km Pace$/)(toIntervalsText(w.steps, { sport: "run", pace: SPEED }))), "with one, as pace ranges in min/km");
+  const cruise = workoutById("run-th-3x10");
+  const ct = toIntervalsText(cruise.steps, { sport: "run", pace: SPEED });
+  assert(ct.includes(`Main set 3x\n- 10m ${fmtPace(paceAt(97, SPEED))}-${fmtPace(paceAt(101, SPEED))}/km Pace`) && ct.startsWith("- 12m ramp 6:22-5:33/km Pace"), "cruise intervals: slower pace first, ramps as paces");
+  assert(fmtPace(paceAt(100, SPEED)) === "4:20" && fmtPace(paceAt(80, SPEED)) === "5:25", "pace at % of threshold speed: 80% of 4:20/km is 5:25/km");
+  assert(zoneIn(79, "run") === 2 && zoneIn(79, "ride") === 3 && zoneIn(105, "run") === 5, "runs have their own zones");
+  assert(workoutById("run-easy-50").zone === 2 && workoutById("run-easy-50-strides").zone === 2 && workoutById("run-vo2-5x3").zone === 5, "a few strides don't make an easy run a speed session");
+  assert(["easy", "long", "recovery"].every((c) => RUN_WORKOUTS.filter((w) => w.cat === c).every((w) => w.if < 0.82)), "easy, long and recovery runs stay easy");
+  const g = powerGraph(cruise.steps, unitsFor("run", { pace: SPEED }));
+  assert(g.includes("Threshold 4:20/km") && g.includes(`>${fmtPace(paceAt(99, SPEED))}<`) && g.includes("Pace graph") && !g.includes(" W<"), "run graph: threshold pace line and paces on the blocks, no watts");
+  const rr = stepRows(cruise.steps, unitsFor("run", { pace: SPEED }));
+  assert(rr.includes("10 min · 99% · ≈ 2.3 km") && rr.includes(`${fmtPace(paceAt(99, SPEED))}/km`), "run steps show their pace and about how far they come to");
+  assert(summaryLine(cruise, { ftp: 230, pace: SPEED }).endsWith(`30 min at ${fmtPace(paceAt(99, SPEED))}/km`) && summaryLine(ss, { ftp: 230, pace: SPEED }) === "1 h 13 · 40 min at 207 W", "summary lines follow the workout's sport");
+  assert(stepRows(cruise.steps, unitsFor("run", null)).includes("99%") && !powerGraph(cruise.steps, unitsFor("run", null)).includes("/km"), "without a threshold pace, runs show in % only");
+  assert(parsePace("4:30") === 270 && parsePace("4.30") == null && parsePace("12:00") == null && parseTime("24:30") === 1470 && parseTime("1:45:00") === 6300 && parseTime("24:75") == null, "paces and race times are read");
+  const tp = thresholdFromRace(5000, 20 * 60);
+  assert(tp > 3.85 && tp < 3.95 && thresholdFromRace(42195, 3 * 3600 + 30 * 60) < thresholdFromRace(10000, 45 * 60) && thresholdFromRace(5000, 60) == null, `a 20-minute 5 km gives a threshold pace of ${fmtPace(paceAt(100, tp))}/km`);
+  assert(eventFor({ date: "2027-01-05", workoutId: "run-th-3x10", role: "quality" }, SPEED).type === "Run" && eventFor({ date: "2027-01-05", workoutId: "ss-2x20", role: "quality" }, SPEED).type === "Ride", "planned runs go to the calendar as Run, rides as Ride");
+  assert(pickWorkout("threshold", 60, 5, [], [], [], "run").sport === "run" && !pickWorkout("threshold", 60, 5).sport, "picking stays within a sport");
+  // A run put on a cycling plan: done by a run that day (not a ride), and not counted again as an unplanned run.
+  const rp = { goal: { type: "fitness", date: "2027-02-01" }, weeks: [{ n: 1, start: "2026-11-30", phase: "base", sessions: [
+    { date: "2026-12-01", workoutId: "run-th-3x10", role: "quality", status: "planned", adapted: "manual" },
+    { date: "2026-12-02", workoutId: "end-60", role: "endurance", status: "planned" },
+    { date: "2026-12-03", workoutId: "ss-2x20", role: "quality", status: "planned" }] }] };
+  const runAct = { id: "r1", type: "Run", start_date_local: "2026-12-01T07:00:00", moving_time: 3500, icu_training_load: 75 };
+  markCompletion(rp, [{ id: "b1", type: "Ride", start_date_local: "2026-12-01T18:00:00", moving_time: 3500, icu_training_load: 75 }], "2026-12-02");
+  assert(rp.weeks[0].sessions[0].status === "missed", "a ride doesn't complete a planned run");
+  rp.weeks[0].sessions[0].status = "planned";
+  markCompletion(rp, [runAct], "2026-12-02");
+  assert(rp.weeks[0].sessions[0].status === "done" && rp.weeks[0].sessions[0].actual.ids[0] === "r1", "a run that day completes the planned run");
+  const ch = applyRuns(rp, [runAct], "2026-12-02");
+  assert(!rp.runs?.["2026-12-01"] && !ch.length, "the planned run isn't counted again as an unplanned one");
+  const es = { date: "2026-12-05", workoutId: "run-vo2-5x4", role: "quality", status: "planned" };
+  ease(es, "ease");
+  assert(workoutById(es.workoutId).sport === "run", `easing a run gives an easier run (${es.workoutId})`);
+  ease(es, "rest");
+  assert(workoutById(es.workoutId).sport === "run" && ["recovery", "easy"].includes(workoutById(es.workoutId).cat), "a rest-day ease of a run is an easy run, not a ride");
+  assert(Object.values(alternatives({ date: "2026-12-05", workoutId: "run-th-3x10" })).flat().every((w) => w.sport === "run"), "alternatives for a run are runs");
+
+  // Pages: the Running tab, the threshold pace setting, a run on the plan.
+  cookie = (await post("/watts-next/login", { token: "admintok" })).headers.get("set-cookie").split(";")[0];
+  store.delete("train:athlete");
+  store.delete("train:runpace");
+  let html = await (await req("/watts-next/workouts?s=run")).text();
+  assert(html.includes(`${RUN_WORKOUTS.length} structured runs`) && html.includes("Cruise intervals 3×10") && !html.includes("Sweet spot 2×20") && html.includes("Paces show once Watts Next knows your threshold pace"), "the library has a Running tab, asking for a threshold pace");
+  html = await (await req("/watts-next/workouts?s=run&c=threshold")).text();
+  assert(html.includes("s=run&amp;c=vo2max") || html.includes("s=run&c=vo2max"), "run category chips stay on the Running tab");
+  html = await (await req("/watts-next/settings")).text();
+  assert(html.includes('id="pace"') && html.includes("doesn't know your threshold pace") && html.includes('name="race"'), "settings ask for a threshold pace or a race time");
+  let r = await post("/watts-next/settings/pace", { pace: "nope" });
+  assert(r.headers.get("location").includes("pace=bad") && !store.has("train:runpace"), "a pace that isn't one is refused");
+  r = await post("/watts-next/settings/pace", { race: "5000", time: "20:00" });
+  assert(r.headers.get("location").includes("pace=saved") && Math.abs(Number(store.get("train:runpace")) - tp) < 1e-3, "a race time sets the threshold pace");
+  await post("/watts-next/settings/pace", { pace: "4:20" });
+  assert(Math.abs(Number(store.get("train:runpace")) - SPEED) < 1e-3, "or a pace");
+  html = await (await req("/watts-next/settings")).text();
+  assert(html.includes("<b>4:20/km</b>, set here"), "settings show the pace that was set");
+  html = await (await req("/watts-next/workouts/run-th-3x10")).text();
+  assert(html.includes("Threshold 4:20/km") && html.includes("Distance") && html.includes("Target TSS") && html.includes(`${fmtPace(paceAt(99, SPEED))}/km`) && html.includes("← Threshold"), "a run's page shows paces, distance and target TSS");
+  const sp = await loadPlan(env);
+  const day = allSessions(sp).find((x) => x.status === "planned" && x.date >= new Date().toISOString().slice(0, 10))?.date;
+  calls.length = 0;
+  r = await post("/watts-next/plan/put", { action: "set", workout: "run-th-3x10", date: day });
+  const after = await loadPlan(env);
+  const ev = calls.filter((c) => c.url.includes("/events/bulk")).flatMap((c) => JSON.parse(c.init.body)).find((e) => e.start_date_local.startsWith(day));
+  assert(allSessions(after).find((x) => x.date === day).workoutId === "run-th-3x10" && ev?.type === "Run" && ev.description.includes(`${fmtPace(paceAt(97, SPEED))}-${fmtPace(paceAt(101, SPEED))}/km Pace`), "a run put on the cycling plan goes to the calendar as a Run with paces");
+  assert(!JSON.parse(store.get("train:plan")).runPace && after.runPace === store.get("train:runpace") * 1, "the pace rides along with the plan without being saved in it");
+  html = await (await req(`/watts-next/day/${day}`)).text();
+  assert(html.includes("Change this run") && html.includes("Skip this run") && html.includes("Easy run instead") && html.includes("Threshold 4:20/km"), "the day page talks about the run");
+  r = await post("/watts-next/settings/pace", { clear: "1" });
+  MOCKRUN = 1000 / 255;
+  store.delete("train:athlete");
+  html = await (await req("/watts-next/settings")).text();
+  assert(html.includes("<b>4:15/km</b>, from your Intervals.icu run settings") && !html.includes('name="race"'), "Intervals.icu's threshold pace is used when it's set, with no form");
+  MOCKRUN = null;
+  store.delete("train:athlete");
 }
 console.log(`\nall ${n} train tests passed`);

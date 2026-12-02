@@ -9,18 +9,20 @@ import { alternatives, makeStrength, moveSession, moveTargets, sessionAt, setWor
 import { allSessions, weekLoad, weekOf } from "./plan.js";
 import { dayLabel } from "./planpages.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
+import { SPORTS, sportOf, unitsOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
 import { liftCard, rideLegend, rideSummary, scoreLine, TSS_TIP } from "./score.js";
 
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
 const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };
 
-function altList(base, date, title, list, ftp) {
+function altList(base, date, title, list, thr) {
   if (!list.length) return "";
+  const U = unitsOf(thr);
   return `<h3 class="alt">${title}</h3><div class="alts">${list
     .map(
       (w) => `<form method="post" action="${base}/day/${date}"><input type="hidden" name="action" value="set"><input type="hidden" name="workout" value="${w.id}">
-<button type="submit" class="altbtn"><b>${esc(w.name)}</b><span>${longDur(w.duration)} · ${w.tss} TSS · level ${w.level}</span>${powerGraph(w.steps, ftp, { compact: true })}</button></form>`
+<button type="submit" class="altbtn"><b>${esc(w.name)}</b><span>${longDur(w.duration)} · ${w.tss} TSS · level ${w.level}</span>${powerGraph(w.steps, U(w), { compact: true })}</button></form>`
     )
     .join("")}</div>`;
 }
@@ -31,7 +33,8 @@ function runLine(plan, date) {
   return r ? `<p class="runline">Run: ${longDur(r.time)}${r.load ? `, load ${r.load}` : ""}. Runs count toward your fatigue, and a hard or long one eases the next day's key ride.</p>` : "";
 }
 
-export function dayPage({ base, ftp, url, trace = null, liftTrace = null }, plan, date, today) {
+export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = null }, plan, date, today) {
+  const U = unitsOf(thr);
   const s = sessionAt(plan, date);
   const msg = url.searchParams.get("msg");
   const err = url.searchParams.get("err");
@@ -63,9 +66,9 @@ export function dayPage({ base, ftp, url, trace = null, liftTrace = null }, plan
     );
   }
   const w = workoutById(s.workoutId);
-  const card = `<div class="card"><div class="ghead"><h2><a href="${base}/workouts/${w.id}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))} · ${w.tss} TSS${TSS_TIP}</span></div>
-<div class="tag">${STATUS[s.status]}${s.adapted ? " · adjusted" : ""}</div>${powerGraph(w.steps, ftp, { ride: s.status === "done" ? trace : null })}${zoneLegend(w.steps)}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc) + scoreLine(s, esc, w) : ""}
-<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>${s.original && s.original !== s.workoutId ? `<p class="note">Originally ${esc(workoutById(s.original).name)}.</p>` : ""}${stepRows(w.steps, ftp)}
+  const card = `<div class="card"><div class="ghead"><h2><a href="${base}/workouts/${w.id}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, U(w)))} · ${w.tss} TSS${TSS_TIP}</span></div>
+<div class="tag">${STATUS[s.status]}${s.adapted ? " · adjusted" : ""}</div>${powerGraph(w.steps, U(w), { ride: s.status === "done" ? trace : null })}${zoneLegend(w.steps, U(w))}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc) + scoreLine(s, esc, w) : ""}
+<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>${s.original && s.original !== s.workoutId ? `<p class="note">Originally ${esc(workoutById(s.original).name)}.</p>` : ""}${stepRows(w.steps, U(w))}
 ${s.actual && s.rpe ? `<p class="note">You rated it RPE ${s.rpe}.</p>` : ""}</div>`;
 
   if (!editable || (s.status !== "planned" && s.status !== "skipped")) return trainPage(base, w.name, head + card, { active: "" });
@@ -78,6 +81,7 @@ ${s.actual && s.rpe ? `<p class="note">You rated it RPE ${s.rpe}.</p>` : ""}</di
     );
   }
   const alt = alternatives(s);
+  const noun = SPORTS[sportOf(w)].noun;
   const targets = moveTargets(plan, date, today);
   const moveForm = `<form class="card row" method="post" action="${base}/day/${date}"><input type="hidden" name="action" value="move"><div class="grow"><label for="to">Move to</label><select id="to" name="to">${targets
     .map((t) => `<option value="${t.date}">${dayLabel(t.date)}${t.other ? ` (swap with ${esc(workoutById(t.other.workoutId).name)})` : " (rest day)"}</option>`)
@@ -86,10 +90,10 @@ ${s.actual && s.rpe ? `<p class="note">You rated it RPE ${s.rpe}.</p>` : ""}</di
     base,
     w.name,
     `${head}${card}
-<h2>Change this ride</h2>${moveForm}
-<div class="card" style="margin-top:12px">${altList(base, date, "Similar", alt.similar, ftp)}${altList(base, date, "Shorter", alt.shorter, ftp)}${altList(base, date, "Easier", alt.easier, ftp)}${altList(base, date, "Harder", alt.harder, ftp)}${altList(base, date, "Easy ride instead", alt.easy, ftp)}
+<h2>Change this ${noun}</h2>${moveForm}
+<div class="card" style="margin-top:12px">${altList(base, date, "Similar", alt.similar, thr)}${altList(base, date, "Shorter", alt.shorter, thr)}${altList(base, date, "Easier", alt.easier, thr)}${altList(base, date, "Harder", alt.harder, thr)}${altList(base, date, `Easy ${noun} instead`, alt.easy, thr)}
 <p class="note">Or pick anything from the <a href="${base}/workouts?for=${date}">library</a>.</p></div>
-<h2>Other options</h2>${actionList([{ action: `${base}/day/${date}`, fields: { action: "skip" }, title: "Skip this ride", sub: "It's removed from your Intervals.icu calendar.", danger: true }, strengthAction])}`,
+<h2>Other options</h2>${actionList([{ action: `${base}/day/${date}`, fields: { action: "skip" }, title: `Skip this ${noun}`, sub: "It's removed from your Intervals.icu calendar.", danger: true }, strengthAction])}`,
     { active: "" }
   );
 }

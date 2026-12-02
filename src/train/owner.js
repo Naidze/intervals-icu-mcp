@@ -42,19 +42,37 @@ export async function ownerChoices(env) {
   return out;
 }
 
-// FTP (outdoor ride FTP, else indoor), name and time zone, cached for an hour.
+// FTP (outdoor ride FTP, else indoor), threshold pace and LTHR for running, name and time zone, cached for an hour.
+// runPace is the threshold pace (m/s) set in Intervals.icu; the rider can also give one in Watts Next settings
+// (train:runpace, see thresholds), for when it isn't set there.
 export async function athleteInfo(env, owner) {
   const cached = await env.USERS.get("train:athlete", "json");
-  if (cached) return cached;
+  if (cached) return withMyPace(env, cached);
   const [a, sports] = await Promise.all([
     intervals(owner.cred, "/athlete/0"),
     intervals(owner.cred, "/athlete/0/sport-settings").catch(() => null),
   ]);
   const ride = (Array.isArray(sports) ? sports : a?.sportSettings || []).find((s) => (s.types || []).includes("Ride")) || {};
-  const info = { id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", ftp: ride.ftp || ride.indoor_ftp || null };
+  const run = (Array.isArray(sports) ? sports : a?.sportSettings || []).find((s) => (s.types || []).includes("Run")) || {};
+  const info = {
+    id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", ftp: ride.ftp || ride.indoor_ftp || null,
+    runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: run.lthr || null,
+  };
   await env.USERS.put("train:athlete", JSON.stringify(info), { expirationTtl: 3600 });
-  return info;
+  return withMyPace(env, info);
 }
+
+// The threshold pace the rider gave in Watts Next (m/s), kept beside what comes from Intervals.icu.
+const MY_PACE = "train:runpace";
+async function withMyPace(env, info) {
+  const mine = Number(await env.USERS.get(MY_PACE).catch(() => null)) || null;
+  return { ...info, myPace: mine };
+}
+export const setMyPace = (env, speed) => (speed ? env.USERS.put(MY_PACE, String(speed)) : env.USERS.delete(MY_PACE));
+
+// The numbers workouts are shown and sent in: { ftp (W), pace (m/s) }. Intervals.icu's threshold pace wins, so a
+// change made there is used; the one from Watts Next settings fills in when Intervals.icu has none.
+export const thresholds = (athlete) => ({ ftp: athlete?.ftp || null, pace: athlete?.runPace || athlete?.myPace || null });
 
 // Whose Watts Next a signed-in session opens: { owner, riderId, isOwner, waiting } or null (no longer a member, or
 // the owner removed them). waiting: signed in but not approved yet (rider.js).

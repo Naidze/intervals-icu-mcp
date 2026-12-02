@@ -10,7 +10,8 @@ import { riderRecord, takeAI, approveRider, approvedCount, deleteRiderData, list
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
 import { actionList, trainPage } from "./layout.js";
-import { athleteInfo, getOwner, ownerChoices, riderFor, setOwner } from "./owner.js";
+import { athleteInfo, getOwner, ownerChoices, riderFor, setMyPace, setOwner, thresholds } from "./owner.js";
+import { RACES, SPORTS, fmtPace, paceAt, parsePace, parseTime, sportOf, thresholdFromRace, unitsOf } from "./sport.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI } from "./gemini.js";
@@ -19,7 +20,7 @@ import { RUN_BUDGET_MS, aiRetryDue, checkRides, noteStale, renewNote, getCheckin
 import { loadPlan, removeFutureEvents } from "./sync.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookLink, webhookReady } from "./webhook.js";
-import { CATEGORIES, WORKOUTS, toIntervalsText, workoutById } from "./workouts.js";
+import { categoriesFor, flatten, libraryFor, toIntervalsText, workoutById } from "./workouts.js";
 
 const redirect = (to, headers = {}) => new Response(null, { status: 303, headers: { location: to, ...headers } });
 const esc = escapeHtml;
@@ -76,7 +77,7 @@ export async function handleTrain(request, env, base, path, exec = null) {
   const owner = rider.owner;
   let athlete = null;
   if (owner) athlete = await athleteInfo(env, owner).catch(() => null);
-  const ctx = { env, base, url, owner, athlete, ftp: athlete?.ftp || null, isOwner: rider.isOwner, riderId: rider.riderId, sharedEnv };
+  const ctx = { env, base, url, owner, athlete, ftp: athlete?.ftp || null, thr: thresholds(athlete), isOwner: rider.isOwner, riderId: rider.riderId, sharedEnv };
 
   const today = localDay(athlete?.timezone);
   if (!rider.isOwner) ctx.aiAllowed = (kind) => takeAI(env, kind, today);
@@ -187,6 +188,7 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
   }
   if (path === "/settings" && method === "GET") return settingsPage(ctx);
   if (path === "/settings/delete" && method === "POST" && !ctx.isOwner) return deleteMyData(request, ctx);
+  if (path === "/settings/pace" && method === "POST") return savePace(ctx, await request.formData());
   // Picking the account, Garmin and the Intervals.icu webhook are the owner's.
   if (path.startsWith("/settings/") && !ctx.isOwner) return redirect(base + "/settings");
   if (path === "/settings" && method === "POST" && !ctx.isOwner) return redirect(base + "/settings");
@@ -253,16 +255,21 @@ const LENGTHS = [
   ["xl", "Over 2 h", 121, 1e9],
 ];
 
-function libraryPage({ base, url, owner, ftp }) {
+function libraryPage({ base, url, owner, ftp, thr = ftp }) {
+  const U = unitsOf(thr);
+  const sport = url.searchParams.get("s") === "run" ? "run" : "ride";
+  const cats = categoriesFor(sport);
   const c = url.searchParams.get("c") || "";
-  const cat = CATEGORIES.find((x) => x.id === c);
+  const cat = cats.find((x) => x.id === c);
   const len = LENGTHS.find((x) => x[0] === url.searchParams.get("d"));
   const forDay = DATE_RE.test(url.searchParams.get("for") || "") ? url.searchParams.get("for") : "";
-  const list = WORKOUTS.filter((w) => (!cat || w.cat === cat.id) && (!len || (w.duration / 60 >= len[2] && w.duration / 60 < len[3]))).sort(
+  const lib = libraryFor(sport);
+  const list = lib.filter((w) => (!cat || w.cat === cat.id) && (!len || (w.duration / 60 >= len[2] && w.duration / 60 < len[3]))).sort(
     (a, b) => (cat ? a.level - b.level || a.duration - b.duration : 0)
   );
-  const q = (cc, dd) => {
+  const q = (cc, dd, ss = sport) => {
     const p = new URLSearchParams();
+    if (ss === "run") p.set("s", "run");
     if (cc) p.set("c", cc);
     if (dd) p.set("d", dd);
     if (forDay) p.set("for", forDay);
@@ -270,7 +277,7 @@ function libraryPage({ base, url, owner, ftp }) {
     return `${base}/workouts${t ? "?" + t : ""}`;
   };
   const chips = [`<a href="${q("", len?.[0])}"${cat ? "" : ' class="on"'}>All</a>`]
-    .concat(CATEGORIES.map((x) => `<a href="${q(x.id, len?.[0])}"${cat === x ? ' class="on"' : ""}>${x.name}</a>`))
+    .concat(cats.map((x) => `<a href="${q(x.id, len?.[0])}"${cat === x ? ' class="on"' : ""}>${x.name}</a>`))
     .join("");
   const lens = [`<a href="${q(cat?.id, "")}"${len ? "" : ' class="on"'}>Any length</a>`]
     .concat(LENGTHS.map((x) => `<a href="${q(cat?.id, x[0])}"${len === x ? ' class="on"' : ""}>${x[1]}</a>`))
@@ -278,42 +285,45 @@ function libraryPage({ base, url, owner, ftp }) {
   const cards = list
     .map(
       (w) => `<a class="wk" href="${base}/workouts/${w.id}${forDay ? "?for=" + forDay : ""}"><h3>${esc(w.name)}</h3>
-<div class="meta">${longDur(w.duration)} · ${w.tss} TSS · level ${w.level}</div>${powerGraph(w.steps, ftp, { compact: true })}</a>`
+<div class="meta">${longDur(w.duration)} · ${w.tss} TSS · level ${w.level}</div>${powerGraph(w.steps, U(w), { compact: true })}</a>`
     )
     .join("");
   return trainPage(
     base,
     "Workouts",
-    `${owner ? "" : needOwner(base)}<h1>Workouts</h1><p class="sub">${cat ? esc(cat.blurb) : `${WORKOUTS.length} structured workouts, from easy spins to sprints. Power is in % of your FTP.`}</p>
-${forDay ? `<div class="flash">Pick a workout for ${dayLabel(forDay)}.</div>` : ""}<div class="chips">${chips}</div><div class="chips small">${lens}</div><p class="note">${list.length} workout${list.length === 1 ? "" : "s"}</p><div class="grid">${cards || `<p class="note">Nothing matches. Try another length.</p>`}</div>`,
+    `${owner ? "" : needOwner(base)}<h1>Workouts</h1><p class="sub">${cat ? esc(cat.blurb) : sport === "run" ? `${lib.length} structured runs, from easy jogs to fast reps. Pace is in % of your threshold pace${thr?.pace ? ` (${fmtPace(paceAt(100, thr.pace))}/km)` : ""}.` : `${lib.length} structured workouts, from easy spins to sprints. Power is in % of your FTP.`}</p>
+${sport === "run" && !thr?.pace ? `<div class="flash">Paces show once Watts Next knows your threshold pace. Set it in Intervals.icu (Settings, Run) or <a href="${base}/settings#pace">in Watts Next settings</a>.</div>` : ""}
+${forDay ? `<div class="flash">Pick a workout for ${dayLabel(forDay)}.</div>` : ""}<div class="chips sport"><a href="${q("", len?.[0], "ride")}"${sport === "ride" ? ' class="on"' : ""}>Cycling</a><a href="${q("", len?.[0], "run")}"${sport === "run" ? ' class="on"' : ""}>Running</a></div><div class="chips">${chips}</div><div class="chips small">${lens}</div><p class="note">${list.length} workout${list.length === 1 ? "" : "s"}</p><div class="grid">${cards || `<p class="note">Nothing matches. Try another length.</p>`}</div>`,
     { active: "/workouts" }
   );
 }
 
-function workoutPage({ base, url, owner, athlete, ftp }, w, msg = "", plan = null) {
+function workoutPage({ base, url, owner, athlete, ftp, thr = ftp }, w, msg = "", plan = null) {
+  const U = unitsOf(thr);
   const sent = url.searchParams.get("sent");
   const flash = msg
     ? `<div class="flash err">${esc(msg)}</div>`
     : sent && DATE_RE.test(sent)
       ? `<div class="flash ok">Added to your Intervals.icu calendar on ${dayLabel(sent)}.</div>`
       : "";
-  const cat = CATEGORIES.find((c) => c.id === w.cat);
+  const sport = sportOf(w);
+  const cat = categoriesFor(sport).find((c) => c.id === w.cat);
   const today = localDay(athlete?.timezone);
   return trainPage(
     base,
     w.name,
-    `<a class="back" href="${base}/workouts?c=${w.cat}">← ${esc(cat.name)}</a>${flash}
-<div class="card"><div class="ghead"><h2>${esc(w.name)}</h2><span>${esc(summaryLine(w, ftp))}</span></div>
-${powerGraph(w.steps, ftp)}${zoneLegend(w.steps)}
-<div class="stats"><div><b>${longDur(w.duration)}</b><span>Duration</span></div><div><b>${w.tss}</b><span>Target TSS</span></div><div><b>${w.if.toFixed(2)}</b><span>Intensity</span></div><div><b>${w.level}/10</b><span>Level</span></div></div>
+    `<a class="back" href="${base}/workouts?${sport === "run" ? "s=run&" : ""}c=${w.cat}">← ${esc(cat.name)}</a>${flash}
+<div class="card"><div class="ghead"><h2>${esc(w.name)}</h2><span>${esc(summaryLine(w, U(w)))}</span></div>
+${powerGraph(w.steps, U(w))}${zoneLegend(w.steps, U(w))}
+<div class="stats"><div><b>${longDur(w.duration)}</b><span>Duration</span></div>${sport === "run" && thr?.pace ? `<div><b>≈ ${runKm(w, thr.pace)} km</b><span>Distance</span></div>` : ""}<div><b>${w.tss}</b><span>Target TSS</span></div><div><b>${w.if.toFixed(2)}</b><span>Intensity</span></div><div><b>${w.level}/10</b><span>Level</span></div></div>
 <p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>
-${stepRows(w.steps, ftp)}</div>
+${stepRows(w.steps, U(w))}</div>
 ${
   plan
     ? (() => {
         const forDay = DATE_RE.test(url.searchParams.get("for") || "") ? url.searchParams.get("for") : today;
         return `<h2>Put on my plan</h2><form class="card row" method="post" action="${base}/plan/put"><input type="hidden" name="action" value="set"><input type="hidden" name="workout" value="${w.id}"><div class="grow"><label for="pd">Day</label><input id="pd" type="date" name="date" value="${forDay}" min="${today}" max="${plan.goal.date}" required></div><button type="submit">Use this workout</button></form>
-<p class="note">Replaces that day's ride in your plan (or adds one on a rest day) and updates your calendar.</p>`;
+<p class="note">Replaces that day's ${sport === "run" ? "workout" : "ride"} in your plan (or adds one on a rest day) and updates your calendar.${sport === "run" ? " A run on a cycling plan counts like any other session: it's done when you upload a run that day." : ""}</p>`;
       })()
     : ""
 }
@@ -328,6 +338,9 @@ ${
   );
 }
 
+// How far a run comes to at the rider's threshold pace (m/s), in km with one decimal.
+const runKm = (w, speed) => Math.round(flatten(w.steps).reduce((m, x) => m + (x.d * speed * (x.p != null ? x.p : (x.from + x.to) / 2)) / 100, 0) / 100) / 10;
+
 async function sendWorkout(ctx, w, form) {
   const { base, owner } = ctx;
   const date = String(form.get("date") || "");
@@ -336,9 +349,9 @@ async function sendWorkout(ctx, w, form) {
   const event = {
     category: "WORKOUT",
     start_date_local: `${date}T00:00:00`,
-    type: "Ride",
+    type: SPORTS[sportOf(w)].type,
     name: w.name,
-    description: `${w.about}\n\n${toIntervalsText(w.steps)}`,
+    description: `${w.about}\n\n${toIntervalsText(w.steps, { sport: sportOf(w), pace: ctx.thr?.pace })}`,
     external_id: `train-${date}-${w.id}`,
   };
   try {
@@ -356,14 +369,58 @@ function accountCard(base, owner, athlete, about) {
 <p class="note">${about} Change FTP and zones in Intervals.icu; Watts Next picks them up within the hour. You stay signed in on this device for 90 days unless you sign out.</p></div>`;
 }
 
+// Running: the threshold pace runs are shown and sent with. Intervals.icu's (Settings, Run) is used when it's set;
+// otherwise the rider can give one here, as a pace or from a recent race (thresholdFromRace).
+function paceCard({ base, athlete }) {
+  const icu = athlete?.runPace, mine = athlete?.myPace;
+  const now = icu || mine;
+  const races = RACES.map(([m, label]) => `<option value="${m}">${label}</option>`).join("");
+  const status = icu
+    ? `Threshold pace <b>${fmtPace(paceAt(100, icu))}/km</b>, from your Intervals.icu run settings. Change it there and Watts Next picks it up within the hour.`
+    : mine
+      ? `Threshold pace <b>${fmtPace(paceAt(100, mine))}/km</b>, set here. Intervals.icu has none, so runs go to your calendar with these paces written out.`
+      : `Watts Next doesn't know your threshold pace yet, so runs show in % only. The best place for it is Intervals.icu (Settings, Run, threshold pace). Or give it here:`;
+  const form = icu
+    ? ""
+    : `<form method="post" action="${base}/settings/pace" class="paceform"><div class="row"><div class="grow"><label for="tp">Threshold pace (min:sec per km)</label><input id="tp" name="pace" autocomplete="off" placeholder="4:30" value="${mine ? fmtPace(paceAt(100, mine)) : ""}" pattern="\\d{1,2}:[0-5]\\d"></div><button type="submit">Save</button></div></form>
+<form method="post" action="${base}/settings/pace" class="paceform"><p class="note" style="margin:12px 0 6px">Don't know it? Use a race or hard solo run from the last couple of months:</p><div class="row"><div><label for="rd">Distance</label><select id="rd" name="race">${races}</select></div><div class="grow"><label for="rt">Time</label><input id="rt" name="time" autocomplete="off" placeholder="24:30" pattern="\\d{1,2}(:[0-5]\\d){1,2}"></div><button type="submit">Work it out</button></div></form>
+${mine ? `<form method="post" action="${base}/settings/pace"><input type="hidden" name="clear" value="1"><button class="ghost small" type="submit" style="margin-top:10px">Forget it</button></form>` : ""}`;
+  return `<div class="card"><p class="note" style="margin-top:0;color:var(--ink)">${status}</p>${form}<p class="note">Threshold pace is about the pace you could race for an hour. Running workouts are set in % of it: easy runs near 80%, intervals around 100-110%.${now ? "" : " Without it, runs still go to your calendar in % of the threshold pace set in Intervals.icu."}</p></div>`;
+}
+
+async function savePace({ env, base }, form) {
+  const back = (q) => redirect(`${base}/settings?${q}#pace`);
+  if (form.get("clear")) {
+    await setMyPace(env, null);
+    return back("pace=cleared");
+  }
+  let speed = null;
+  const p = parsePace(form.get("pace"));
+  if (p) speed = Math.round((1000 / p) * 10000) / 10000;
+  else if (form.get("race")) speed = thresholdFromRace(Number(form.get("race")), parseTime(form.get("time")));
+  if (!speed) return back("pace=bad");
+  await setMyPace(env, speed);
+  return back("pace=saved");
+}
+
+function settingsFlash(url) {
+  const p = url.searchParams.get("pace");
+  if (p === "bad") return `<div class="flash err">That doesn't look like a pace or a race time. Try 4:30 for a pace, or 24:30 (or 1:52:00) for a time.</div>`;
+  if (p === "cleared") return `<div class="flash ok">Forgotten. Runs show in % until there's a threshold pace again.</div>`;
+  if (p === "saved" || url.searchParams.get("saved")) return `<div class="flash ok">Saved.</div>`;
+  return "";
+}
+
 // Settings for riders other than the owner: their account, signing out, and deleting what Watts Next keeps.
-function riderSettingsPage({ base, owner, athlete }) {
+function riderSettingsPage(ctx) {
+  const { base, owner, athlete, url } = ctx;
   return trainPage(
     base,
     "Settings",
-    `<h1>Settings</h1><p class="sub">Signed in with Intervals.icu as ${esc(athlete?.name || owner?.name || "you")}.</p>
+    `${settingsFlash(url)}<h1>Settings</h1><p class="sub">Signed in with Intervals.icu as ${esc(athlete?.name || owner?.name || "you")}.</p>
 <h2>Intervals.icu account</h2>
 ${accountCard(base, owner, athlete, "Your plan's workouts go to this account's calendar, and FTP and recovery data come from it.")}
+<h2 id="pace">Running</h2>${paceCard(ctx)}
 <h2>Your data</h2>
 <form class="card" method="post" action="${base}/settings/delete" onsubmit="return confirm('Delete your plan, coach chat and check-ins? This can\\'t be undone.')"><p class="note" style="margin-top:0">Deletes your plan, coach chat, check-ins and saved ride graphs, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your rides on Intervals.icu stay. You also leave Watts Next; signing in again asks the owner to approve you again.</p><button class="ghost" type="submit">Delete my Watts Next data</button></form>`,
     { active: "/settings" }
@@ -384,8 +441,8 @@ async function settingsPage(ctx) {
   const fixed = !!env.OWNER_ATHLETE_ID;
   const choices = fixed ? [] : await ownerChoices(env);
   const current = owner ? (owner.legacy ? "owner" : String(owner.athleteId)) : "";
-  const flash = url.searchParams.get("saved")
-    ? `<div class="flash ok">Saved.</div>`
+  const flash = url.searchParams.get("saved") || url.searchParams.get("pace")
+    ? settingsFlash(url)
     : url.searchParams.get("full")
       ? `<div class="flash err">Watts Next is full (${maxRiders(env)} riders). Remove someone first, or raise WATTS_MAX_RIDERS in Cloudflare.</div>`
       : url.searchParams.get("err")
@@ -409,6 +466,7 @@ ${
     : `<p class="note">No members yet. Join at the connector's join page first.</p>`
 }</form>`
 }
+<h2 id="pace">Running</h2>${paceCard(ctx)}
 <h2>Instant updates</h2>${await hookCard(env, base, url)}
 ${fixed ? "" : `<h2>Session</h2>
 ${actionList([{ action: `${base}/logout`, title: "Sign out", sub: "Otherwise you stay signed in on this device for 90 days." }])}`}`,

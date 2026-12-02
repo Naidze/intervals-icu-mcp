@@ -5,6 +5,7 @@ import { garminGet } from "../garmin/api.js";
 import { intervals } from "../intervals/api.js";
 import { garminFor } from "../users.js";
 import { addDays } from "../util.js";
+import { activityIs, sportOf } from "./sport.js";
 import { adaptToday, applyLifts, applyRpe, applyRuns, isCommute, isLift, isRun, logChanges, markCompletion, readiness } from "./adapt.js";
 import { dailyNote, hasCoachAI, noteContradicts, withTimeout } from "./gemini.js";
 import { aiAdapt } from "./aidaily.js";
@@ -96,14 +97,16 @@ export async function scoreDone(env, owner, plan, acts, today, ftp, timeoutMs = 
   for (const s of due) {
     const w = workoutById(s.workoutId);
     if (!w) { s.actual.noscore = true; continue; }
-    const day = (Array.isArray(acts) ? acts : []).filter((a) => /Ride/.test(a.type || "") && String(a.start_date_local || "").startsWith(s.date));
+    // A planned run is scored from the day's runs (from time and load for now: no power to follow the steps by).
+    const run = sportOf(w) === "run";
+    const day = (Array.isArray(acts) ? acts : []).filter((a) => activityIs(run ? "run" : "ride")(a) && String(a.start_date_local || "").startsWith(s.date));
     // The ride matched to the session (markCompletion), else the biggest non-commute ride of the day.
     const main = day.find((a) => a.id && a.id === s.actual.ids?.[0]) || day.filter((a) => !isCommute(a)).reduce((m, a) => (!m || (a.icu_training_load || 0) > (m.icu_training_load || 0) ? a : m), null);
     let watts = null, hr = null, failed = false;
     if (main?.id) {
-      const streams = await withTimeout(intervals(owner.cred, `/activity/${main.id}/streams?types=watts,heartrate,time`), timeoutMs, "data").catch(() => ((failed = true), null));
+      const streams = await withTimeout(intervals(owner.cred, `/activity/${main.id}/streams?types=${run ? "" : "watts,"}heartrate,time`), timeoutMs, "data").catch(() => ((failed = true), null));
       const get = (t) => (Array.isArray(streams) ? streams.find((x) => x?.type === t)?.data : null);
-      watts = perSecond(get("watts"), get("time"));
+      watts = run ? null : perSecond(get("watts"), get("time"));
       hr = perSecond(get("heartrate"), get("time"));
     }
     if (failed && (s.actual.tries = (s.actual.tries || 0) + 1) < 3) continue;
@@ -112,7 +115,7 @@ export async function scoreDone(env, owner, plan, acts, today, ftp, timeoutMs = 
       s.actual.time = main.moving_time || s.actual.time;
       s.actual.load = Math.round(main.icu_training_load ?? s.actual.load);
     }
-    const rideFtp = main?.icu_ftp || ftp;
+    const rideFtp = run ? null : main?.icu_ftp || ftp;
     const r = scoreRide(w, { time: s.actual.time, load: s.actual.load, watts, ftp: rideFtp });
     s.actual.score = r.score;
     s.actual.scored = { exec: r.exec, dur: r.dur, load: r.load, power: r.power, ...(r.worst ? { worst: r.worst } : {}) };
@@ -123,7 +126,8 @@ export async function scoreDone(env, owner, plan, acts, today, ftp, timeoutMs = 
       s.actual.ride = {
         id: main.id || null,
         name: main.name || null,
-        indoor: main.type === "VirtualRide" || !!main.trainer,
+        indoor: main.type === "VirtualRide" || main.type === "VirtualRun" || !!main.trainer,
+        ...(run ? { run: true, pace: Number.isFinite(main.distance) && main.distance > 0 && main.moving_time > 0 ? Math.round(main.moving_time / (main.distance / 1000)) : null } : {}),
         dist: Number.isFinite(main.distance) && main.distance > 0 ? Math.round(main.distance / 100) / 10 : null,
         avg: n(main.icu_average_watts ?? main.average_watts),
         np: n(main.icu_weighted_avg_watts ?? main.weighted_average_watts),

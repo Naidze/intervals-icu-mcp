@@ -1,8 +1,10 @@
-// Power graph of a workout as inline SVG, plus the step list under it.
+// Graph of a workout as inline SVG (power for rides, pace for runs), plus the step list under it.
+// The functions take `u`: the units from sport.js unitsFor(sport, thresholds), or a plain FTP number for a ride.
 // Blocks are coloured by zone through CSS classes z1..z6 (colours live in the page CSS, so dark mode works).
 
 import { escapeHtml } from "../util.js";
-import { ZONES, flatten, zoneOf } from "./workouts.js";
+import { asUnits, sportOf, unitsFor } from "./sport.js";
+import { flatten } from "./workouts.js";
 
 export const watts = (p, ftp) => (ftp ? Math.round((p * ftp) / 100) : null);
 
@@ -25,15 +27,16 @@ const clock = (s) => {
 };
 const stepDur = (s) => (s < 60 ? `${s} s` : s % 60 ? `${shortDur(s)}` : `${s / 60} min`);
 
-const segZone = (s) => zoneOf(s.p != null ? s.p : (s.from + s.to) / 2);
+const segZone = (s, u) => u.zoneOf(s.p != null ? s.p : (s.from + s.to) / 2);
 
-// Header summary, e.g. "54 min · 27 min at 200 W" or "62 min · 15 min of work".
-export function summaryLine(w, ftp) {
-  const work = flatten(w.steps).filter((s) => s.p != null && s.p > 75);
+// Header summary, e.g. "54 min · 27 min at 200 W", "50 min · 30 min at 4:25/km" or "62 min · 15 min of work".
+export function summaryLine(w, thr) {
+  const u = thr && typeof thr === "object" && thr.zoneOf ? thr : unitsFor(sportOf(w), thr);
+  const work = flatten(w.steps).filter((s) => s.p != null && s.p > u.work);
   const workSecs = work.reduce((a, s) => a + s.d, 0);
   if (!workSecs) return longDur(w.duration);
   const ps = new Set(work.map((s) => s.p));
-  const at = ps.size === 1 ? (ftp ? ` at ${watts(work[0].p, ftp)} W` : ` at ${work[0].p}%`) : " of work";
+  const at = ps.size === 1 ? ` at ${u.at(work[0].p) || `${work[0].p}%`}` : " of work";
   return `${longDur(w.duration)} · ${longDur(workSecs)}${at}`;
 }
 
@@ -58,14 +61,16 @@ document.addEventListener('pointerdown',function(e){if(!w.contains(e.target))hid
 // opts.compact: small sparkline for cards (no axes or labels).
 // ride: optional { step, ftp, w: [watts every `step` s], h: [bpm every `step` s] }: power drawn as a line over the
 // plan (in % of the ride's FTP), heart rate as a second line on its own scale.
-export function powerGraph(steps, ftp, { compact = false, ride = null } = {}) {
+export function powerGraph(steps, units, { compact = false, ride = null, sport = "ride" } = {}) {
+  const u = asUnits(units, sport);
   const segs = flatten(steps);
   const rp = ride?.w?.length && ride.ftp ? ride.w.map((v) => (v / ride.ftp) * 100) : null;
   const total = Math.max(segs.reduce((a, s) => a + s.d, 0), rp ? rp.length * ride.step : 0, ride?.h?.length ? ride.h.length * ride.step : 0) || 1;
   const maxP = Math.max(100, ...segs.map((s) => (s.p != null ? s.p : Math.max(s.from, s.to))), ...(rp ? [Math.min(160, Math.max(...rp))] : []));
   const yMax = compact ? Math.max(115, maxP) : Math.ceil((maxP + 12) / 10) * 10;
   const W = compact ? 300 : 640, H = compact ? 64 : 230;
-  const L = compact ? 0 : 48, Rm = compact ? 0 : 10, T = compact ? 2 : 28, B = compact ? 0 : 40;
+  const run = u.sport === "run";
+  const L = compact ? 0 : 48, Rm = compact ? 0 : 10, T = compact ? 2 : run && u.ref ? 44 : 28, B = compact ? 0 : 40;
   const pw = W - L - Rm, ph = H - T - B;
   const x = (t) => L + (t / total) * pw;
   const y = (p) => T + ph - (p / yMax) * ph;
@@ -74,12 +79,12 @@ export function powerGraph(steps, ftp, { compact = false, ride = null } = {}) {
   const shapes = [], labels = [];
   let t = 0;
   for (const s of segs) {
-    const x0 = x(t), x1 = x(t + s.d), z = segZone(s);
+    const x0 = x(t), x1 = x(t + s.d), z = segZone(s, u);
     if (s.p != null) {
       shapes.push(`<rect class="z${z}" x="${f(x0)}" y="${f(y(s.p))}" width="${f(Math.max(x1 - x0 - (compact ? 0 : 0.6), 0.6))}" height="${f(y(0) - y(s.p))}"/>`);
-      if (!compact && s.p > 75 && x1 - x0 >= 26) {
+      if (!compact && s.p > u.work && x1 - x0 >= 26) {
         const cx = f((x0 + x1) / 2);
-        if (ftp) labels.push(`<text class="gw" x="${cx}" y="${f(y(s.p) - 6)}">${watts(s.p, ftp)} W</text>`);
+        if (u.tag(s.p)) labels.push(`<text class="gw" x="${cx}" y="${f(y(s.p) - 6)}">${u.tag(s.p)}</text>`);
         if (y(0) - y(s.p) > 30) labels.push(`<text class="gd" x="${cx}" y="${f((y(s.p) + y(0)) / 2 + 4)}">${shortDur(s.d)}</text>`);
       }
     } else {
@@ -108,7 +113,7 @@ export function powerGraph(steps, ftp, { compact = false, ride = null } = {}) {
     }
   }
   if (compact) {
-    return `<svg class="graph compact" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Power profile">${shapes.join("")}</svg>`;
+    return `<svg class="graph compact" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${u.sport === "run" ? "Pace" : "Power"} profile">${shapes.join("")}</svg>`;
   }
 
   const axes = [];
@@ -116,7 +121,8 @@ export function powerGraph(steps, ftp, { compact = false, ride = null } = {}) {
     axes.push(`<text class="gy" x="${L - 6}" y="${f(y(p) + 4)}">${p}%</text>`);
   }
   axes.push(`<line class="gftp" x1="${L}" x2="${W - Rm}" y1="${f(y(100))}" y2="${f(y(100))}"/>`);
-  if (ftp) axes.push(`<text class="gftpl" x="${W - Rm}" y="${f(y(100) - 5)}">FTP ${ftp} W</text>`);
+  // A run's work blocks sit right at the line with their paces above it, so its label goes in the top margin.
+  if (u.ref) axes.push(run ? `<text class="gftpl" x="${W - Rm}" y="16">${u.ref}</text>` : `<text class="gftpl" x="${W - Rm}" y="${f(y(100) - 5)}">${u.ref}</text>`);
   const mins = total / 60;
   const tick = [5, 10, 15, 20, 30, 60].find((s) => mins / s <= 8) || 60;
   for (let m = 0; m <= mins + 0.01; m += tick) {
@@ -138,38 +144,44 @@ export function powerGraph(steps, ftp, { compact = false, ride = null } = {}) {
     const r = [];
     if (seg) {
       const pct = Math.round(seg.p != null ? seg.p : seg.from + ((seg.to - seg.from) * (mid - a)) / seg.d);
-      r.push(["Plan", ftp ? `${watts(pct, ftp)} W (${pct}%)` : `${pct}%`, `z${zoneOf(pct)}`]);
+      r.push(["Plan", u.at(pct) ? `${u.at(pct)} (${pct}%)` : `${pct}%`, `z${u.zoneOf(pct)}`]);
     }
     if (rp && ride.w[i] != null) r.push(["Your power", `${Math.round(ride.w[i])} W`, "ride"]);
     if (hrs && hrs[i] > 0) r.push(["Heart rate", `${Math.round(hrs[i])} bpm`, "hr"]);
-    if (r.length) pts.push({ x: f(x(mid)) / W, t: `${clock(at)}${seg ? ` · ${seg.label || ZONES[segZone(seg) - 1].name}` : ""}`, r });
+    if (r.length) pts.push({ x: f(x(mid)) / W, t: `${clock(at)}${seg ? ` · ${seg.label || u.zones[segZone(seg, u) - 1].name}` : ""}`, r });
   }
 
-  return `${hoverWrap(pts)}<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Power graph">${axes.join("")}${shapes.join("")}${labels.join("")}${hrAxis.join("")}</svg></div>`;
+  return `${hoverWrap(pts)}<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="${u.sport === "run" ? "Pace" : "Power"} graph">${axes.join("")}${shapes.join("")}${labels.join("")}${hrAxis.join("")}</svg></div>`;
 }
 
-export function zoneLegend(steps) {
-  const used = new Set(flatten(steps).map(segZone));
-  const range = (z) => (z.id === 1 ? `<${z.max + 1}%` : z.id === 6 ? `>${ZONES[4].max}%` : `${ZONES[z.id - 2].max + 1}-${z.max}%`);
-  return `<ul class="legend">${ZONES.filter((z) => used.has(z.id))
+export function zoneLegend(steps, units = null, sport = "ride") {
+  const u = asUnits(units, sport);
+  const Z = u.zones;
+  const used = new Set(flatten(steps).map((s) => segZone(s, u)));
+  const range = (z) => (z.id === 1 ? `<${z.max + 1}%` : z.id === 6 ? `>${Z[4].max}%` : `${Z[z.id - 2].max + 1}-${z.max}%`);
+  return `<ul class="legend">${Z.filter((z) => used.has(z.id))
     .map((z) => `<li><i class="sw z${z.id}"></i>Z${z.id} ${z.name.toLowerCase()} ${range(z)}</li>`)
     .join("")}</ul>`;
 }
 
 // One row per step. A repeat is a block: its count ("13×") on the left, spanning one row per step inside it (work,
-// then rest), each with its own duration, % FTP and watts, the way Garmin Connect shows repeats. A repeat inside a
-// repeat (sets of reps) is a block inside the block.
-export function stepRows(steps, ftp) {
+// then rest), each with its own duration, % FTP and watts (or % and pace for a run), the way Garmin Connect shows
+// repeats. A repeat inside a repeat (sets of reps) is a block inside the block. A run's steady steps also show about
+// how far they come to at that pace ("≈ 800 m").
+export function stepRows(steps, units = null, sport = "ride") {
+  const u = asUnits(units, sport);
   const pw = (s) =>
-    s.p != null
-      ? { pct: `${s.p}%`, w: ftp ? `${watts(s.p, ftp)} W` : "" }
-      : { pct: `${s.from} → ${s.to}%`, w: ftp ? `${watts(s.from, ftp)} → ${watts(s.to, ftp)} W` : "" };
+    s.p != null ? { pct: `${s.p}%`, w: u.at(s.p) || "" } : { pct: `${s.from} → ${s.to}%`, w: u.ramp(s.from, s.to) || "" };
   const bar = (s) =>
-    s.p != null ? `background:var(--z${segZone(s)})` : `background:linear-gradient(var(--z${zoneOf(Math.max(s.from, s.to))}),var(--z${zoneOf(Math.min(s.from, s.to))}))`;
-  const nameOf = (s) => s.label || ZONES[segZone(s) - 1].name;
+    s.p != null ? `background:var(--z${segZone(s, u)})` : `background:linear-gradient(var(--z${u.zoneOf(Math.max(s.from, s.to))}),var(--z${u.zoneOf(Math.min(s.from, s.to))}))`;
+  const nameOf = (s) => s.label || u.zones[segZone(s, u) - 1].name;
+  const far = (s) => {
+    const m = u.sport === "run" && s.p != null ? u.meters?.(s.d, s.p) : null;
+    return m ? ` · ≈ ${m >= 1000 ? `${(Math.round(m / 100) / 10).toString()} km` : `${Math.round(m / 50) * 50} m`}` : "";
+  };
   const row = (s) => {
     const { pct, w } = pw(s);
-    return `<li><i class="bar" style="${bar(s)}"></i><div><b>${escapeHtml(nameOf(s))}</b><span>${escapeHtml(`${stepDur(s.d)} · ${pct}`)}</span></div><em>${escapeHtml(w)}</em></li>`;
+    return `<li><i class="bar" style="${bar(s)}"></i><div><b>${escapeHtml(nameOf(s))}</b><span>${escapeHtml(`${stepDur(s.d)} · ${pct}${far(s)}`)}</span></div><em>${escapeHtml(w)}</em></li>`;
   };
   const total = (s) => (s.reps ? s.reps * s.steps.reduce((a, x) => a + total(x), 0) : s.d);
   const block = (s) =>
