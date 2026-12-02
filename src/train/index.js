@@ -349,6 +349,13 @@ async function sendWorkout(ctx, w, form) {
   return redirect(`${base}/workouts/${w.id}?sent=${date}`);
 }
 
+// The signed-in account (name, athlete id, FTP) with Sign out.
+function accountCard(base, owner, athlete, about) {
+  const id = athlete?.id || owner?.athleteId || "";
+  return `<div class="card"><div class="acct"><div class="grow"><b>${esc(athlete?.name || owner?.name || "You")}</b><span class="note" style="display:block;margin:0">${id ? `Intervals.icu ${esc(id)}` : "Intervals.icu"}${athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}</span></div><form method="post" action="${base}/logout"><button class="ghost small" type="submit">Sign out</button></form></div>
+<p class="note">${about} Change FTP and zones in Intervals.icu; Watts Next picks them up within the hour. You stay signed in on this device for 90 days unless you sign out.</p></div>`;
+}
+
 // Settings for riders other than the owner: their account, signing out, and deleting what Watts Next keeps.
 function riderSettingsPage({ base, owner, athlete }) {
   return trainPage(
@@ -356,9 +363,7 @@ function riderSettingsPage({ base, owner, athlete }) {
     "Settings",
     `<h1>Settings</h1><p class="sub">Signed in with Intervals.icu as ${esc(athlete?.name || owner?.name || "you")}.</p>
 <h2>Intervals.icu account</h2>
-<div class="card"><p class="note" style="margin:0">Your plan's workouts go to this account's calendar, and FTP and recovery data come from it.${athlete?.ftp ? ` Current FTP: ${athlete.ftp} W.` : ""} Change FTP and zones in Intervals.icu; Watts Next picks them up within the hour.</p></div>
-<h2>Session</h2>
-${actionList([{ action: `${base}/logout`, title: "Sign out", sub: "Otherwise you stay signed in on this device for 90 days." }])}
+${accountCard(base, owner, athlete, "Your plan's workouts go to this account's calendar, and FTP and recovery data come from it.")}
 <h2>Your data</h2>
 <form class="card" method="post" action="${base}/settings/delete" onsubmit="return confirm('Delete your plan, coach chat and check-ins? This can\\'t be undone.')"><p class="note" style="margin-top:0">Deletes your plan, coach chat, check-ins and saved ride graphs, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your rides on Intervals.icu stay. You also leave Watts Next; signing in again asks the owner to approve you again.</p><button class="ghost" type="submit">Delete my Watts Next data</button></form>`,
     { active: "/settings" }
@@ -376,7 +381,8 @@ async function deleteMyData(request, { env, sharedEnv, base, owner, riderId, ath
 async function settingsPage(ctx) {
   if (!ctx.isOwner) return riderSettingsPage(ctx);
   const { env, base, url, owner, athlete } = ctx;
-  const choices = await ownerChoices(env);
+  const fixed = !!env.OWNER_ATHLETE_ID;
+  const choices = fixed ? [] : await ownerChoices(env);
   const current = owner ? (owner.legacy ? "owner" : String(owner.athleteId)) : "";
   const flash = url.searchParams.get("saved")
     ? `<div class="flash ok">Saved.</div>`
@@ -391,17 +397,21 @@ async function settingsPage(ctx) {
     `${flash}<h1>Settings</h1><p class="sub">Only you can see the account, riders and instant-update settings.</p>
 <h2>Riders</h2>${await ridersCard(env, base)}
 <h2>Intervals.icu account</h2>
-<form class="card" method="post" action="${base}/settings"><label for="o">Train with</label>
+${
+  fixed
+    ? accountCard(base, owner, athlete, `Workouts go to this account's calendar, and FTP${owner?.garminKey ? ", recovery and Garmin data" : " and recovery data"} come from it.`)
+    : `<form class="card" method="post" action="${base}/settings"><label for="o">Train with</label>
 ${
   choices.length
     ? `<select id="o" name="owner">${choices.map((c) => `<option value="${esc(c.sub)}"${c.sub === current ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
 <p class="note">Workouts go to this account's calendar, and FTP${owner?.garminKey ? ", recovery and Garmin data" : " and recovery data"} come from it.${athlete?.ftp ? ` Current FTP: ${athlete.ftp} W.` : ""}</p>
 <div style="margin-top:12px"><button type="submit">Save</button></div>`
     : `<p class="note">No members yet. Join at the connector's join page first.</p>`
-}</form>
+}</form>`
+}
 <h2>Instant updates</h2>${await hookCard(env, base, url)}
-<h2>Session</h2>
-${actionList([{ action: `${base}/logout`, title: "Sign out", sub: "Otherwise you stay signed in on this device for 90 days." }])}`,
+${fixed ? "" : `<h2>Session</h2>
+${actionList([{ action: `${base}/logout`, title: "Sign out", sub: "Otherwise you stay signed in on this device for 90 days." }])}`}`,
     { active: "/settings" }
   );
 }

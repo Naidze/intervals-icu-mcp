@@ -1,12 +1,18 @@
-// Whose Intervals.icu account /train works with: the member picked in /train/settings
-// (KV train:owner = athlete id, or "owner" for the original single-user setup).
-// With nothing picked, the original setup's key is used if it exists.
+// Whose Intervals.icu account the owner's Watts Next works with: the OWNER_ATHLETE_ID account when that variable is
+// set (their connector member record, else the access saved when they signed in to Watts Next); otherwise the member
+// picked in settings (KV train:owner = athlete id, or "owner" for the original single-user setup). With nothing
+// picked, the original setup's key is used if it exists.
 
 import { intervals } from "../intervals/api.js";
 import { isOwner, userForSub } from "../users.js";
 import { listRiders, riderRecord } from "./rider.js";
 
 export async function getOwner(env) {
+  const fixed = env.OWNER_ATHLETE_ID ? String(env.OWNER_ATHLETE_ID) : "";
+  if (fixed) {
+    const rec = (await userForSub(fixed, env)) || (await riderRecord(env, fixed));
+    if (rec) return rec;
+  }
   const picked = env.USERS ? await env.USERS.get("train:owner") : null;
   if (picked) return userForSub(picked, env);
   return userForSub("owner", env);
