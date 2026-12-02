@@ -189,11 +189,11 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
   }
   if (path === "/settings" && method === "GET") return settingsPage(ctx);
   if (path === "/settings/delete" && method === "POST" && !ctx.isOwner) return deleteMyData(request, ctx);
-  // Picking the account, Garmin and the Intervals.icu webhook are the owner's.
+  if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await request.formData());
+  // Picking the account, riders and the Intervals.icu webhook are the owner's.
   if (path.startsWith("/settings/") && !ctx.isOwner) return redirect(base + "/settings");
   if (path === "/settings" && method === "POST" && !ctx.isOwner) return redirect(base + "/settings");
   if (path === "/settings/riders" && method === "POST") return ridersAction(ctx, await request.formData());
-  if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await request.formData());
   if (path === "/settings/connect" && method === "GET" && webhookReady(env)) return connectStart(env, url.origin + base + "/settings/connected");
   if (path === "/settings/connected" && method === "GET" && webhookReady(env)) {
     const res = await connectCallback(env, url, url.origin + base + "/settings/connected");
@@ -360,13 +360,14 @@ function accountCard(base, owner, athlete, about) {
 }
 
 // Settings for riders other than the owner: their account, signing out, and deleting what Watts Next keeps.
-function riderSettingsPage({ base, owner, athlete }) {
+function riderSettingsPage({ base, url, owner, athlete }) {
   return trainPage(
     base,
     "Settings",
     `<h1>Settings</h1><p class="sub">Signed in with Intervals.icu as ${esc(athlete?.name || owner?.name || "you")}.</p>
 <h2>Intervals.icu account</h2>
 ${accountCard(base, owner, athlete, "Your plan's workouts go to this account's calendar, and FTP and recovery data come from it.")}
+<h2 id="garmin">Garmin</h2>${garminCard(base, owner, url, { rider: true })}
 <h2>Your data</h2>
 <form class="card" method="post" action="${base}/settings/delete" onsubmit="return confirm('Delete your plan, coach chat and check-ins? This can\\'t be undone.')"><p class="note" style="margin-top:0">Deletes your plan, coach chat, check-ins and saved ride graphs, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your rides on Intervals.icu stay. You also leave Watts Next; signing in again asks the owner to approve you again.</p><button class="ghost" type="submit">Delete my Watts Next data</button></form>`,
     { active: "/settings" }
@@ -443,49 +444,58 @@ async function ridersAction({ sharedEnv, base }, form) {
   return redirect(`${base}/settings?saved=1`);
 }
 
-// The owner's Garmin Personal API key: Body Battery and Garmin's sleep score go into the daily readiness, and the
-// connector's Garmin tools use the same key. It's kept on the owner's connector member record (setGarminKey). Owner only:
-// Garmin's terms say a Personal API key is for its owner's own use.
+// A Garmin Personal API key, the owner's or a rider's own: Garmin's Body Battery and sleep score go into the daily
+// readiness, and rides, sleep, HRV and resting HR that Intervals.icu leaves out are filled in from Garmin
+// (garminfill.js). Each key only ever reads its own rider's data. The owner's key is kept on their connector member
+// record and the connector's Garmin tools use it too; a rider's is kept on their Watts Next record only
+// (setGarminKey). Garmin's terms say a Personal API key is for its owner's own use, so riders confirm they understand
+// that Watts Next stores theirs.
 const GARMIN_KEY_URL = "https://connect.garmin.com/app/settings/personalApiToken";
 const GARMIN_DONE = { removed: "Garmin key removed." };
+const RIDER_GARMIN_CONSENT = "I understand Garmin's terms say a Personal API key is for my own use, and that Watts Next, run by someone else, will store my key and use it only to read my own Garmin data. Garmin could revoke the key.";
 
-function garminCard(base, owner, url) {
+function garminCard(base, owner, url, { rider = false } = {}) {
   const err = url.searchParams.get("garminerr");
   const done = GARMIN_DONE[url.searchParams.get("garmin")];
   const flash = err ? `<p class="err" style="margin-top:0">${esc(err)}</p>` : done ? `<p class="ok" style="margin-top:0">${done}</p>` : "";
   if (!owner?.athleteId) return `<div class="card"><p class="note" style="margin:0">Garmin needs an Intervals.icu account. Pick one above first.</p></div>`;
   const keyField = (label) => `<label for="gkey">${label}</label><input id="gkey" name="gkey" type="password" autocomplete="off" required>`;
+  const uses = `Garmin's Body Battery and sleep score go into your daily readiness, and if Intervals.icu leaves out rides, sleep or HRV, Watts Next fills them in from Garmin.${rider ? "" : " Your Claude connector gets the Garmin tools too."}`;
   if (owner.garminKey) {
     const saved = owner.garminSavedAt ? dayLabel(owner.garminSavedAt.slice(0, 10), { day: "numeric", month: "short", year: "numeric" }) : "";
     return `<div class="card">${flash}<div class="acct"><div class="grow"><b>Connected</b><span class="note" style="display:block;margin:0">${saved ? `Key added ${esc(saved)}` : "Key added"} · read-only</span></div>
 <form method="post" action="${base}/settings/garmin" onsubmit="return confirm('Remove your Garmin key?')"><input type="hidden" name="action" value="remove"><button class="ghost small" type="submit">Remove</button></form></div>
-<p class="note">Garmin's Body Battery and sleep score go into your daily readiness, and your Claude connector gets the Garmin tools. Keys expire after up to a year: when it stops working, create a new one in <a href="${GARMIN_KEY_URL}" target="_blank" rel="noopener">Garmin Connect → Personal API</a> and replace it here.</p>
+<p class="note">${uses} Keys expire after up to a year: when it stops working, create a new one in <a href="${GARMIN_KEY_URL}" target="_blank" rel="noopener">Garmin Connect → Personal API</a> and replace it here.</p>
 <form method="post" action="${base}/settings/garmin" style="margin-top:12px"><input type="hidden" name="action" value="save"><div class="row"><div class="grow">${keyField("New key")}</div><button class="ghost" type="submit">Replace</button></div></form></div>`;
   }
-  return `<form class="card" method="post" action="${base}/settings/garmin">${flash}<p class="note" style="margin-top:0">Add your Garmin Personal API key and Garmin's Body Battery and sleep score go into your daily readiness. Your Claude connector gets the Garmin tools too (stress, Body Battery, Garmin's sleep and HRV). Read-only: it can't change anything in Garmin.</p>
+  return `<form class="card" method="post" action="${base}/settings/garmin">${flash}<p class="note" style="margin-top:0">Optional. Add your own Garmin Personal API key and ${uses} Read-only: it can't change anything in Garmin.</p>
 <input type="hidden" name="action" value="save">${keyField("Garmin API key")}
-<p class="note">Create one in <a href="${GARMIN_KEY_URL}" target="_blank" rel="noopener">Garmin Connect → Personal API</a>. It's for your own data only, so riders don't get this.</p>
+<p class="note">Create one in <a href="${GARMIN_KEY_URL}" target="_blank" rel="noopener">Garmin Connect → Personal API</a>. It's used only to read your own data.</p>
+${rider ? `<label class="opt" style="margin-top:12px"><input type="checkbox" name="consent" value="1" required><small>${RIDER_GARMIN_CONSENT}</small></label>` : ""}
 <div style="margin-top:12px"><button type="submit">Connect Garmin</button></div></form>`;
 }
 
-async function garminAction({ sharedEnv, base, owner }, form) {
+async function garminAction({ sharedEnv, base, owner, isOwner }, form) {
   const back = (q) => redirect(`${base}/settings?${q}#garmin`);
+  const err = (m) => back("garminerr=" + encodeURIComponent(m));
   const id = owner?.athleteId;
-  if (!id) return back("garminerr=" + encodeURIComponent("Pick an Intervals.icu account first."));
+  if (!id) return err("Pick an Intervals.icu account first.");
+  const opts = { wattsOnly: !isOwner };
   if (form.get("action") === "remove") {
-    await setGarminKey(sharedEnv, id, null);
+    await setGarminKey(sharedEnv, id, null, null, opts);
     return back("garmin=removed");
   }
   const key = String(form.get("gkey") || "").trim();
-  if (!/^[\x21-\x7e]{8,1024}$/.test(key)) return back("garminerr=" + encodeURIComponent("Paste your Garmin API key."));
+  if (!/^[\x21-\x7e]{8,1024}$/.test(key)) return err("Paste your Garmin API key.");
+  // Riders replacing a key already agreed when they first added it.
+  if (!isOwner && !owner.garminKey && form.get("consent") !== "1") return err("Please tick the box to confirm you understand how your key is used.");
   let token;
   try {
     token = await garminExchange(key);
   } catch (e) {
-    const msg = String(e?.message || e).replace(/ Create a new one in Garmin Connect.*$/, " Create a new one in Garmin Connect and paste it here.");
-    return back("garminerr=" + encodeURIComponent(msg.slice(0, 200)));
+    return err(String(e?.message || e).replace(/ Create a new one in Garmin Connect.*$/, " Create a new one in Garmin Connect and paste it here.").slice(0, 300));
   }
-  if (!(await setGarminKey(sharedEnv, id, key, token))) return back("garminerr=" + encodeURIComponent("Couldn't find your account record. Sign out and sign in with Intervals.icu again."));
+  if (!(await setGarminKey(sharedEnv, id, key, token, opts))) return err("Couldn't find your account record. Sign out and sign in with Intervals.icu again.");
   return back("garmin=saved");
 }
 

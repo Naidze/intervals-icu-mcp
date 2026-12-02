@@ -5,7 +5,7 @@ import { APP_NAME } from "../config.js";
 import { garminExchange, garminTokenKey } from "../garmin/api.js";
 import { getConfig } from "../texts.js";
 import { isOwner } from "../users.js";
-import { escapeHtml, sha256 } from "../util.js";
+import { escapeHtml, sealSecret, sha256 } from "../util.js";
 import { GARMIN_CONSENT, page } from "./layout.js";
 
 function garminForm(base, help, msg = "", ok = false) {
@@ -59,7 +59,7 @@ export async function handleGarminPage(request, env, base) {
   } catch (e) {
     return garminForm(base, help, e.message);
   }
-  rec.garminKey = key;
+  rec.garminKey = await sealSecret(env, key);
   rec.garminSavedAt = new Date().toISOString();
   await env.USERS.put("user:" + hash, JSON.stringify(rec));
   if (rec.athleteId) await env.USERS.put(garminTokenKey(rec.athleteId), JSON.stringify({ ...t, forKey: rec.garminSavedAt }));

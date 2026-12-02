@@ -58,3 +58,40 @@ export function plainDates(text, today) {
   const rel = (d) => (!today ? null : d === today ? "today" : d === addDays(today, 1) ? "tomorrow" : d === addDays(today, -1) ? "yesterday" : null);
   return String(text || "").replace(/\b(on\s+)?(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+)?(\d{4}-\d{2}-\d{2})\b/g, (m, on, d) => rel(d) || (on || "") + label(d));
 }
+
+// Secrets at rest (Garmin keys): AES-GCM with a key derived from the CREDENTIALS_KEY Cloudflare secret, so the
+// values in KV are unreadable without the Worker's secret. Sealed values look like "enc:v1:<base64 iv+ciphertext>".
+// Without CREDENTIALS_KEY set, values are stored as they are (and plain values are always read back as they are).
+const SEALED = "enc:v1:";
+const aesKeys = new Map();
+async function aesKey(secret) {
+  if (!aesKeys.has(secret)) {
+    const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("intervals-mcp credentials\n" + secret));
+    aesKeys.set(secret, await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]));
+  }
+  return aesKeys.get(secret);
+}
+const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+export async function sealSecret(env, text) {
+  if (!env?.CREDENTIALS_KEY || text == null) return text;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aesKey(env.CREDENTIALS_KEY), new TextEncoder().encode(text)));
+  const out = new Uint8Array(iv.length + ct.length);
+  out.set(iv);
+  out.set(ct, iv.length);
+  return SEALED + b64(out);
+}
+
+export async function openSecret(env, value) {
+  if (typeof value !== "string" || !value.startsWith(SEALED)) return value;
+  if (!env?.CREDENTIALS_KEY) throw new Error("A stored key is encrypted, but the CREDENTIALS_KEY secret isn't set in Cloudflare.");
+  const all = unb64(value.slice(SEALED.length));
+  try {
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(0, 12) }, await aesKey(env.CREDENTIALS_KEY), all.slice(12));
+    return new TextDecoder().decode(pt);
+  } catch {
+    throw new Error("A stored key couldn't be decrypted: CREDENTIALS_KEY changed since it was saved. Add the key again.");
+  }
+}
