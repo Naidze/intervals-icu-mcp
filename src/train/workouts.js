@@ -7,6 +7,11 @@
 //   { reps, steps }     repeat block
 // Any step can carry a `label` shown in the step list.
 
+import { RUN_CATEGORIES, RUN_RAW } from "./runs.js";
+import { HR_MIN_SECS, ZONE_SETS, fmtPace, lthrPct, paceAt, sportOf, workAbove, zoneIn } from "./sport.js";
+
+export { RUN_CATEGORIES };
+
 // ---- step builders (durations in minutes, fractions allowed) ----
 const S = (min, p, label) => ({ d: Math.round(min * 60), p, ...(label ? { label } : {}) });
 const R = (min, from, to, label) => ({ d: Math.round(min * 60), from, to, ...(label ? { label } : {}) });
@@ -17,16 +22,9 @@ const WU = (min = 10) => R(min, 45, 75, "Warm-up");
 const WU_OPENERS = () => [R(10, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")], "Openers"), S(3, 55, "Easy")];
 const CD = (min = 8) => R(min, 60, 40, "Cool-down");
 
-// ---- zones (% FTP), colour classes z1..z6 ----
-export const ZONES = [
-  { id: 1, name: "Recovery", max: 55 },
-  { id: 2, name: "Endurance", max: 75 },
-  { id: 3, name: "Tempo", max: 90 },
-  { id: 4, name: "Threshold", max: 105 },
-  { id: 5, name: "VO2max", max: 120 },
-  { id: 6, name: "Anaerobic", max: Infinity },
-];
-export const zoneOf = (p) => ZONES.find((z) => p <= z.max).id;
+// ---- zones (% FTP, or % threshold pace for runs: see sport.js), colour classes z1..z6 ----
+export const ZONES = ZONE_SETS.ride;
+export const zoneOf = (p, sport = "ride") => zoneIn(p, sport);
 
 export const CATEGORIES = [
   { id: "recovery", name: "Recovery", blurb: "Very easy spinning that helps you absorb training." },
@@ -295,32 +293,35 @@ export function flatten(steps) {
 const pAt = (seg, t) => (seg.p != null ? seg.p : seg.from + ((seg.to - seg.from) * t) / seg.d);
 
 // Duration, normalised intensity (IF), training load (TSS) and seconds in each zone.
-export function metrics(steps) {
+export function metrics(steps, sport = "ride") {
   const segs = flatten(steps);
+  const workP = workAbove(sport);
   let dur = 0, p4 = 0, work = 0;
   const zoneSecs = [0, 0, 0, 0, 0, 0];
   for (const s of segs) {
     for (let t = 0; t < s.d; t++) {
       const p = pAt(s, t + 0.5) / 100;
       p4 += p ** 4;
-      zoneSecs[zoneOf(p * 100) - 1]++;
+      zoneSecs[zoneIn(p * 100, sport) - 1]++;
     }
     dur += s.d;
-    if (s.p != null && s.p > 75) work += s.d;
+    if (s.p != null && s.p > workP) work += s.d;
   }
   const IF = dur ? (p4 / dur) ** 0.25 : 0;
   return { duration: dur, if: Math.round(IF * 100) / 100, tss: Math.round((dur / 3600) * IF * IF * 100), work, zoneSecs };
 }
 
 // Main zone of a workout: the highest zone it spends at least 5% of its time in (sprints: any time in Z6).
-const mainZone = (m) => {
-  for (let z = 6; z >= 1; z--) if (m.zoneSecs[z - 1] >= Math.min(60, m.duration * 0.05)) return z;
+// Runs need 5 minutes there, so a few strides don't make an easy run a speed session.
+const mainZone = (m, sport = "ride") => {
+  const need = sport === "run" ? Math.max(300, m.duration * 0.05) : Math.min(60, m.duration * 0.05);
+  for (let z = 6; z >= 1; z--) if (m.zoneSecs[z - 1] >= need) return z;
   return 1;
 };
 
 // Level 1-10 within its category, from training load: lets a plan pick an easier or harder version.
-function withLevels(list) {
-  for (const c of CATEGORIES) {
+function withLevels(list, cats = CATEGORIES) {
+  for (const c of cats) {
     const ws = list.filter((w) => w.cat === c.id);
     const lo = Math.min(...ws.map((w) => w.tss)), hi = Math.max(...ws.map((w) => w.tss));
     for (const w of ws) w.level = hi > lo ? 1 + Math.round(((w.tss - lo) / (hi - lo)) * 9) : 5;
@@ -331,12 +332,17 @@ function withLevels(list) {
 const ALL = [...RAW];
 for (const w of GEN) if (!ALL.some((x) => x.id === w.id)) ALL.push(w);
 
-export const WORKOUTS = withLevels(
-  ALL.map((w) => {
-    const m = metrics(w.steps);
-    return { ...w, duration: m.duration, tss: m.tss, if: m.if, work: m.work, zoneSecs: m.zoneSecs, zone: mainZone(m) };
-  })
-);
+const measured = (w) => {
+  const m = metrics(w.steps, sportOf(w));
+  return { ...w, duration: m.duration, tss: m.tss, if: m.if, work: m.work, zoneSecs: m.zoneSecs, zone: mainZone(m, sportOf(w)) };
+};
+// The cycling library. Plans, the coach and the AI pick rides from here.
+export const WORKOUTS = withLevels(ALL.map(measured));
+// The running library (runs.js), with the same numbers worked out.
+export const RUN_WORKOUTS = withLevels(RUN_RAW.map(measured), RUN_CATEGORIES);
+// A sport's library and categories.
+export const libraryFor = (sport) => (sport === "run" ? RUN_WORKOUTS : WORKOUTS);
+export const categoriesFor = (sport) => (sport === "run" ? RUN_CATEGORIES : CATEGORIES);
 // Workouts the coach built for you (plan.custom), registered when the plan is loaded (sync.js), so every page,
 // check and sync finds them like library workouts.
 const CUSTOM = new Map();
@@ -346,21 +352,41 @@ export function useCustom(defs) {
 }
 // A workout definition { id, cat, name, about, steps } with its duration, load, zones and level worked out.
 export function describe(def) {
-  const m = metrics(def.steps);
-  const same = WORKOUTS.filter((w) => w.cat === def.cat);
+  const m = metrics(def.steps, sportOf(def));
+  const same = libraryFor(sportOf(def)).filter((w) => w.cat === def.cat);
   const lo = Math.min(...same.map((w) => w.tss)), hi = Math.max(...same.map((w) => w.tss));
   const level = same.length && hi > lo ? Math.max(1, Math.min(10, 1 + Math.round(((m.tss - lo) / (hi - lo)) * 9))) : 5;
-  return { ...def, duration: m.duration, tss: m.tss, if: m.if, work: m.work, zoneSecs: m.zoneSecs, zone: mainZone(m), level, custom: true };
+  return { ...def, duration: m.duration, tss: m.tss, if: m.if, work: m.work, zoneSecs: m.zoneSecs, zone: mainZone(m, sportOf(def)), level, custom: true };
 }
-export const workoutById = (id) => WORKOUTS.find((w) => w.id === id) || CUSTOM.get(id) || null;
+export const workoutById = (id) => WORKOUTS.find((w) => w.id === id) || RUN_WORKOUTS.find((w) => w.id === id) || CUSTOM.get(id) || null;
 
 // ---- Intervals.icu workout text ----
 
 const dur = (s) => (s % 3600 === 0 ? `${s / 3600}h` : s % 60 === 0 ? `${s / 60}m` : s > 60 ? `${Math.floor(s / 60)}m${s % 60}s` : `${s}s`);
-const line = (s) => (s.p != null ? `- ${dur(s.d)} ${s.p}%` : `- ${dur(s.d)} ramp ${s.from}-${s.to}%`);
+const rideLine = (s) => (s.p != null ? `- ${dur(s.d)} ${s.p}%` : `- ${dur(s.d)} ramp ${s.from}-${s.to}%`);
+// Runs: with a known threshold pace (m/s), absolute paces (a small range around the target, slower first), which
+// Garmin and other watches show as a pace target. Without one, % of the threshold pace set in Intervals.icu.
+const runLine = (speed) => (s) => {
+  const pc = (p) => fmtPace(paceAt(p, speed));
+  if (!speed) return s.p != null ? `- ${dur(s.d)} ${s.p}% Pace` : `- ${dur(s.d)} ramp ${s.from}-${s.to}% Pace`;
+  if (s.p != null) return `- ${dur(s.d)} ${pc(s.p - 2)}-${pc(s.p + 2)}/km Pace`;
+  return `- ${dur(s.d)} ramp ${pc(s.from)}-${pc(s.to)}/km Pace`;
+};
+
+// Runs by heart rate: % of LTHR (Intervals.icu works out the bpm from the rider's LTHR), a small range around the
+// target; ramps (warm-up, cool-down) as the range they cover. Reps under 2 minutes keep their pace target, since
+// heart rate can't catch up with them.
+const hrLine = (speed) => (s) => {
+  if (s.d < HR_MIN_SECS && s.p != null) return runLine(speed)(s);
+  if (s.p != null) return `- ${dur(s.d)} ${lthrPct(s.p) - 2}-${lthrPct(s.p) + 1}% LTHR`;
+  const [a, b] = [lthrPct(s.from), lthrPct(s.to)].sort((x, y) => x - y);
+  return `- ${dur(s.d)} ${a}-${b}% LTHR`;
+};
 
 // Intervals.icu has one level of repeats, so a repeat holding a repeat is written out set by set.
-export function toIntervalsText(steps) {
+// opts: { sport: "ride" | "run", pace: threshold speed in m/s for runs, by: "pace" | "hr" (run targets) }.
+export function toIntervalsText(steps, { sport = "ride", pace = null, by = "pace" } = {}) {
+  const line = sport === "run" ? (by === "hr" ? hrLine(pace) : runLine(pace)) : rideLine;
   const blocks = [];
   let loose = [];
   const flush = () => { if (loose.length) blocks.push(loose.join("\n")); loose = []; };

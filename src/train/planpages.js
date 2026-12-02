@@ -1,5 +1,6 @@
 // Pages for the plan: Today (home), the plan overview, and setting a goal.
 
+import { unitsOf } from "./sport.js";
 import { addDays, escapeHtml as esc, plainDates } from "../util.js";
 import { longDur, powerGraph, summaryLine } from "./graph.js";
 import { actionList, trainPage } from "./layout.js";
@@ -150,7 +151,8 @@ export function noPlanHome(base, athlete, ftp, notice = "") {
   );
 }
 
-export function homeWithPlan({ base, ftp, athlete, url, trace = null, liftTrace = null }, plan, today) {
+export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null }, plan, today) {
+  const U = unitsOf(thr);
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
   const next = allSessions(plan).find((s) => s.date > today && s.status === "planned");
@@ -177,8 +179,8 @@ export function homeWithPlan({ base, ftp, athlete, url, trace = null, liftTrace 
           // Skipped (by you, or the coach when you asked): a day off, with a way back.
           if (s.status === "skipped")
             return `<div class="card"><h2 style="margin:0 0 4px">Rest day</h2><p class="note" style="margin:0">You're taking today off: ${esc(w.name)} is skipped and off your Intervals.icu calendar.${next ? ` Next: ${esc(workoutById(next.workoutId).name)} on ${dayLabel(next.date)}.` : ""}</p><form method="post" action="${base}/day/${s.date}" style="margin-top:10px"><input type="hidden" name="action" value="unskip"><button class="ghost small" type="submit">Bring it back</button></form></div>`;
-          return `<div class="card"><div class="ghead"><h2><a href="${base}/day/${s.date}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, ftp))} · ${w.tss} TSS${TSS_TIP}</span></div>
-<div class="tag">${ROLE[s.role] || ""}${s.status === "done" ? " · done" : ""}</div>${powerGraph(w.steps, ftp, { ride: s.status === "done" ? trace : null })}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc) + scoreLine(s, esc, w) : `<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>`}${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
+          return `<div class="card"><div class="ghead"><h2><a href="${base}/day/${s.date}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, U(w)))} · ${w.tss} TSS${TSS_TIP}</span></div>
+<div class="tag">${ROLE[s.role] || ""}${s.status === "done" ? " · done" : ""}</div>${powerGraph(w.steps, U(w), { ride: s.status === "done" ? trace : null })}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc) + scoreLine(s, esc, w) : `<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>`}${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
         })
         .join("")
     : plan.lifts?.[today]
@@ -201,7 +203,7 @@ export function homeWithPlan({ base, ftp, athlete, url, trace = null, liftTrace 
       const gym = (lift ? `<small class="gym">+ Strength${lifted ? " ✓" : ""}</small>` : "") + (run && (w || lift) ? `<small class="run">+ Run ${longDur(run.time)}</small>` : "");
       cells.push(
         `<a class="day${d === today ? " today" : ""}${d < today ? " past" : ""}${s ? " st-" + s.status : ""}" href="${base}/day/${d}"><b>${WEEKDAYS[i]} ${Number(d.slice(8))}${s ? statusMark(s) : ""}</b>${
-          w ? `<span>${esc(w.name)}</span><em>${longDur(w.duration)}</em>${gym}${powerGraph(w.steps, ftp, { compact: true })}` : gym && !run ? `<span>Strength${lifted ? ` <i class="mk ok" title="Done">✓</i>` : ""}</span><em>${lifted ? `Done · ${longDur(lifted.time)}` : "Strength session"}</em>` : run ? `<span>Run</span><em>${longDur(run.time)}${run.load ? ` · load ${run.load}` : ""}</em>${lift ? `<small class="gym">+ Strength${lifted ? " ✓" : ""}</small>` : ""}` : `<span class="rest">Rest</span>${off ? `<em>Skipped ${esc(workoutById(s.workoutId).name)}</em>` : ""}`
+          w ? `<span>${esc(w.name)}</span><em>${longDur(w.duration)}</em>${gym}${powerGraph(w.steps, U(w), { compact: true })}` : gym && !run ? `<span>Strength${lifted ? ` <i class="mk ok" title="Done">✓</i>` : ""}</span><em>${lifted ? `Done · ${longDur(lifted.time)}` : "Strength session"}</em>` : run ? `<span>Run</span><em>${longDur(run.time)}${run.load ? ` · load ${run.load}` : ""}</em>${lift ? `<small class="gym">+ Strength${lifted ? " ✓" : ""}</small>` : ""}` : `<span class="rest">Rest</span>${off ? `<em>Skipped ${esc(workoutById(s.workoutId).name)}</em>` : ""}`
         }</a>`
       );
     }
@@ -246,7 +248,8 @@ function loadChart(plan, today) {
   return `<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Planned weekly load"><defs><pattern id="lb-rec" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="6" class="lb-hatch"/></pattern></defs>${bars}</svg>`;
 }
 
-export function planPage({ base, ftp, url, env }, plan, today) {
+export function planPage({ base, ftp, thr = ftp, url, env }, plan, today) {
+  const U = unitsOf(thr);
   const cur = weekOf(plan, today);
   const ai = !!env && hasCoachAI(env);
   const weeks = plan.weeks

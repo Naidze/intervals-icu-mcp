@@ -6,7 +6,7 @@
 //   start, weeks: [{ n, start, phase, recovery, sessions: [{ date, workoutId, role, status }] }] }
 
 import { addDays } from "../util.js";
-import { WORKOUTS, workoutById } from "./workouts.js";
+import { WORKOUTS, libraryFor, workoutById } from "./workouts.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LIMITS, hardCapFor, profileFor, targetLevel, testWeeks } from "./methods.js";
 
 // Goal types and event kinds live in methods.js (the goal profiles); re-exported for the pages.
@@ -53,9 +53,11 @@ const qualityFor = (phase, goal) => profileFor(goal).quality[phase] || ["vo2max"
 // Pick the workout of a category that fits `minutes` and is closest to the target level.
 // `recent` workouts (the last few weeks') are allowed but count as 2 levels further away, so weeks don't repeat.
 // Workouts whose id holds one of `prefer` (the goal's signature sessions) count as 1.5 levels closer.
-export function pickWorkout(cat, minutes, level, avoid = [], recent = [], prefer = []) {
-  const fits = WORKOUTS.filter((w) => w.cat === cat && w.duration <= minutes * 60 && !avoid.includes(w.id));
-  const pool = fits.length ? fits : WORKOUTS.filter((w) => w.cat === cat && w.duration <= minutes * 60);
+// `sport` picks from the running library instead of the rides.
+export function pickWorkout(cat, minutes, level, avoid = [], recent = [], prefer = [], sport = "ride") {
+  const lib = libraryFor(sport);
+  const fits = lib.filter((w) => w.cat === cat && w.duration <= minutes * 60 && !avoid.includes(w.id));
+  const pool = fits.length ? fits : lib.filter((w) => w.cat === cat && w.duration <= minutes * 60);
   if (!pool.length) return null;
   return pool.reduce((best, w) => {
     const score = (x) => Math.abs(x.level - level) + (recent.includes(x.id) ? 2 : 0) - (prefer.some((f) => x.id.includes(f)) ? 1.5 : 0) - x.duration / 1e6; // tie: the longer one

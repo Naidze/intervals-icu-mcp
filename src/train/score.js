@@ -163,7 +163,7 @@ export function scoreLine(s, esc, w = null) {
   const pct = (x) => (x == null ? "" : Math.round(x * 100) + "%");
   const mins = (sec) => Math.round((sec || 0) / 60);
   const parts = [
-    sc.power ? `steps ${pct(sc.exec)}` : "no power data, so from time and load",
+    sc.power ? `steps ${pct(sc.exec)}` : a.ride?.run ? "from time and load" : "no power data, so from time and load",
     w ? `time ${mins(a.time)} of ${mins(w.duration)} min ${pct(sc.dur)}` : `time ${pct(sc.dur)}`,
     w ? `TSS ${a.load} of ${w.tss} ${pct(sc.load)}` : `TSS ${pct(sc.load)}`,
   ];
@@ -179,6 +179,7 @@ export function rideSummary(s, esc) {
   const bits = [
     m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`,
     r.dist ? `${r.dist} km` : "",
+    r.pace ? `${Math.floor(r.pace / 60)}:${String(r.pace % 60).padStart(2, "0")}/km` : "",
     r.avg ? `avg ${r.avg} W` : "",
     r.np ? `NP ${r.np} W` : "",
     r.hr ? `HR ${r.hr}${r.maxHr ? ` (max ${r.maxHr})` : ""}` : "",
@@ -186,7 +187,7 @@ export function rideSummary(s, esc) {
   ].filter(Boolean);
   const o = a.also;
   const also = o ? `<p class="note" style="margin:4px 0 0">Also: ${o.commutes === o.n ? `${o.n} commute${o.n > 1 ? "s" : ""}` : o.commutes ? `${o.n} more rides (${o.commutes} commute${o.commutes > 1 ? "s" : ""})` : `${o.n} more ride${o.n > 1 ? "s" : ""}`} · ${Math.round((o.time || 0) / 60)} min · ${o.load} TSS. They count for your weekly load and fatigue, not this workout's score.</p>` : "";
-  return `<p class="ridesum"><b>Your ride${r.name ? `: ${esc(r.name)}` : ""}</b> · ${bits.join(" · ")}</p>${also}`;
+  return `<p class="ridesum"><b>Your ${r.run ? "run" : "ride"}${r.name ? `: ${esc(r.name)}` : ""}</b> · ${bits.join(" · ")}</p>${also}`;
 }
 export const rideLegend = (trace) =>
   trace?.w?.length || trace?.h?.length

@@ -2,7 +2,7 @@
 // coaching methods (see docs/training-plans.md). One source for both builders: plan.js (the rules) reads the
 // numbers, and the AI coach gets the same rules as text from rulesPrompt(). Pure data and functions, no I/O.
 
-export const isHardCat = (cat) => cat !== "endurance" && cat !== "recovery";
+export const isHardCat = (cat) => !["endurance", "recovery", "easy", "long"].includes(cat);
 
 // Shared limits.
 export const LIMITS = {

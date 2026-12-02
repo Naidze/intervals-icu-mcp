@@ -3,6 +3,7 @@
 
 import { addDays } from "../util.js";
 import { allSessions, minutesOn, pickWorkout } from "./plan.js";
+import { activityIs, sportOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
 
 const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
@@ -10,7 +11,7 @@ const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : nul
 const pct = (v) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`;
 export const isHard = (s) => {
   const w = workoutById(s.workoutId);
-  return !!w && !["endurance", "recovery"].includes(w.cat);
+  return !!w && !["endurance", "recovery", "easy", "long"].includes(w.cat);
 };
 const hm = (secs) => `${Math.floor(secs / 3600)} h ${String(Math.round((secs % 3600) / 60)).padStart(2, "0")}`;
 
@@ -106,23 +107,25 @@ export function matchRide(w, rides) {
   return rides.filter((a) => !isCommute(a)).reduce((m, a) => (!m || fit(a) < fit(m) ? a : m), null);
 }
 
-// Mark past sessions done or missed from completed rides. Each session is matched to one ride (matchRide); it's
-// done if that ride's load is at least half the planned load (or it's 30 min long when there's no load). The
-// day's other rides (commutes, extra spins) are noted beside it in s.actual.also. Done sessions from the last two
-// days are matched again, so a workout uploaded after a ride that stood in for it takes its place. Returns changes.
+// Mark past sessions done or missed from completed rides (or runs, for a planned run). Each session is matched to
+// one activity of its sport (matchRide); it's done if that activity's load is at least half the planned load (or
+// it's 30 min long when there's no load). The day's other rides (commutes, extra spins) are noted beside it in
+// s.actual.also. Done sessions from the last two days are matched again, so a workout uploaded after a ride that
+// stood in for it takes its place. Returns changes.
 export function markCompletion(plan, activities, today) {
-  const rides = (activities || []).filter((a) => /Ride/.test(a.type || ""));
-  const byDay = {};
-  for (const a of rides) {
-    const d = String(a.start_date_local || "").slice(0, 10);
-    (byDay[d] = byDay[d] || []).push(a);
-  }
+  const daysOf = (list) => {
+    const out = {};
+    for (const a of list) (out[String(a.start_date_local || "").slice(0, 10)] ||= []).push(a);
+    return out;
+  };
+  const byDay = daysOf((activities || []).filter(activityIs("ride")));
+  const runsByDay = daysOf((activities || []).filter(activityIs("run")));
   const changes = [];
   for (const s of allSessions(plan)) {
     const recheck = s.status === "done" && s.date >= addDays(today, -2) && s.actual;
     if (s.date > today || (s.status !== "planned" && s.status !== "missed" && !recheck)) continue;
     const w = workoutById(s.workoutId);
-    const acts = byDay[s.date] || [];
+    const acts = (sportOf(w) === "run" ? runsByDay : byDay)[s.date] || [];
     // Today: done as soon as the ride is in (the webhook makes that minutes after uploading), never missed yet.
     if (s.date === today && !acts.length && !recheck) continue;
     const m = w && matchRide(w, acts);
@@ -145,7 +148,7 @@ export function markCompletion(plan, activities, today) {
   for (const [d, acts] of Object.entries(byDay)) {
     if (d >= today || d < addDays(today, -2)) continue;
     const load = acts.filter((a) => !isCommute(a)).reduce((t, a) => t + (num(a.icu_training_load) || 0), 0); // commutes aside
-    const planned = allSessions(plan).filter((s) => s.date === d).reduce((t, s) => t + (workoutById(s.workoutId)?.tss || 0), 0);
+    const planned = allSessions(plan).filter((s) => s.date === d && sportOf(workoutById(s.workoutId)) === "ride").reduce((t, s) => t + (workoutById(s.workoutId)?.tss || 0), 0);
     if (load >= 60 && load > planned * 1.4 + 20) {
       const next = allSessions(plan).find((s) => s.date > d && s.date >= today && s.status === "planned");
       if (next && next.date <= addDays(d, 2) && isHard(next) && !next.adapted) {
@@ -188,13 +191,15 @@ export function applyLifts(plan, activities, today) {
   plan.lifts = Object.fromEntries([...keep, ...Object.entries(byDay)].sort(([a], [b]) => a.localeCompare(b)));
 }
 
-// Runs (Run, TrailRun, VirtualRun) aren't planned, but they tire the legs. Each run in the last 14 days is kept
+// Runs (Run, TrailRun, VirtualRun) that weren't planned still tire the legs. Each one in the last 14 days is kept
 // on the plan for display (plan.runs: { date: { time, load } }), and a hard or long run yesterday or the day before
-// eases the next key ride if it falls on the day after the run. Returns changes.
+// eases the next key ride if it falls on the day after the run. A run that was a planned session (a run put on the
+// plan, see markCompletion) is that session, so it isn't counted again here. Returns changes.
 export const isRun = (a) => /Run/.test(a?.type || "");
 export function applyRuns(plan, activities, today) {
   const byDay = {};
-  for (const a of (activities || []).filter(isRun)) {
+  const planned = new Set(allSessions(plan).filter((s) => s.status === "done" && sportOf(workoutById(s.workoutId)) === "run").flatMap((s) => s.actual?.ids || []));
+  for (const a of (activities || []).filter((x) => isRun(x) && !(x.id && planned.has(x.id)))) {
     const d = String(a.start_date_local || "").slice(0, 10);
     if (!d || d > today) continue;
     const r = (byDay[d] = byDay[d] || { time: 0, load: 0 });
@@ -224,9 +229,10 @@ export function ease(s, band) {
   const w = workoutById(s.workoutId);
   const mins = Math.round(w.duration / 60);
   let alt = null;
-  if (band === "ease" && isHard(s)) alt = pickWorkout(w.cat, mins, Math.max(1, w.level - 4), [w.id]);
+  const sport = sportOf(w);
+  if (band === "ease" && isHard(s)) alt = pickWorkout(w.cat, mins, Math.max(1, w.level - 4), [w.id], [], [], sport);
   if (!alt || alt.level >= w.level) {
-    alt = band === "rest" ? pickWorkout("recovery", Math.min(mins, 45), 10) : pickWorkout("endurance", Math.min(mins, 75), 1);
+    alt = band === "rest" ? pickWorkout("recovery", Math.min(mins, 45), 10, [], [], [], sport) : pickWorkout(sport === "run" ? "easy" : "endurance", Math.min(mins, 75), 1, [], [], [], sport);
   }
   if (!alt || alt.id === w.id) return null;
   s.original = s.original || s.workoutId;
@@ -310,6 +316,7 @@ export function moveLater(plan, s, today, changes, w) {
       x.status === "planned" &&
       !isHard(x) &&
       x.role !== "long" &&
+      sportOf(workoutById(x.workoutId)) === sportOf(w) && // a ride never replaces a run you put on the plan, or back
       minutesOn(plan, x.date) * 60 >= w.duration &&
       !hardOn(addDays(x.date, -1)) &&
       !hardOn(addDays(x.date, 1)) &&
@@ -330,14 +337,14 @@ export function applyRpe(plan, date, rpe, today) {
   if (!s) return [];
   s.rpe = rpe;
   const w = workoutById(s.workoutId);
-  const expected = isHard(s) ? (w.cat === "tempo" || w.cat === "sweetspot" ? 7 : 8) : 4;
+  const expected = isHard(s) ? (w.cat === "tempo" || w.cat === "sweetspot" || w.cat === "steady" ? 7 : 8) : 4;
   const delta = rpe >= expected + 2 ? -2 : rpe <= expected - 3 && isHard(s) ? 1 : 0;
   if (!delta) return [];
   const changes = [];
   const next = allSessions(plan).filter((x) => x.date > date && x.date >= today && x.status === "planned" && isHard(x) && !x.adapted).slice(0, 2);
   for (const n of next) {
     const cur = workoutById(n.workoutId);
-    const alt = pickWorkout(cur.cat, Math.round(cur.duration / 60) + (delta > 0 ? 10 : 0), Math.max(1, Math.min(10, cur.level + delta * 2)), [cur.id]);
+    const alt = pickWorkout(cur.cat, Math.round(cur.duration / 60) + (delta > 0 ? 10 : 0), Math.max(1, Math.min(10, cur.level + delta * 2)), [cur.id], [], [], sportOf(cur));
     if (!alt || Math.sign(alt.level - cur.level) !== Math.sign(delta)) continue;
     n.original = n.original || n.workoutId;
     n.workoutId = alt.id;
