@@ -7,8 +7,7 @@
 import { addDays } from "../util.js";
 import { FEELINGS, isHard, isStrengthDay, restToday } from "./adapt.js";
 import { allSessions, minutesOn, weekOf } from "./plan.js";
-import { askJSON, isWorkersQuota, planContext, readJSON, whyFailed, withWeekdays } from "./gemini.js";
-import { AI_NAMES } from "./ai-config.js";
+import { askJSON, failGroups, isWorkersQuota, planContext, readJSON, stepName, withWeekdays } from "./gemini.js";
 import { moveSession, sessionAt, setWorkout, skipSession } from "./manage.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
 import { LIMITS, profileFor } from "./methods.js";
@@ -113,8 +112,10 @@ function apply(plan, c0, today) {
 
 // Why the AI couldn't answer, in a few plain words for the Today page (and the Worker log).
 export function failReason(e) {
-  if (e?.fails?.length > 1 && !e.fails.every((f) => f.e?.timeout)) return e.fails.map((f) => whyFailed(f.ai, f.e).replace(/ is used up \(it resets at midnight UTC\)/, " was used up").replace(/ is used up$/, " was used up").replace(/ are busy$/, " were busy")).join(", and ");
-  if (e?.fails?.length === 1) e = e.fails[0].e;
+  const groups = e?.fails?.length ? failGroups(e.fails) : [];
+  const past = (t) => t.replace(/ is used up \(it resets at midnight UTC\)/, " was used up").replace(/ is used up$/, " was used up").replace(/ are busy$/, " were busy");
+  if ((groups.length > 1 || groups[0]?.names.length > 1) && !e.fails.every((f) => f.e?.timeout)) return groups.map((g) => past(g.tpl.replace("\u0001", g.names.join(" and ")))).join(", and ");
+  if (groups.length) e = groups[0].f.e;
   if (e?.timeout) return "it took too long";
   if (isWorkersQuota(e)) return "Workers AI's free daily allowance was used up";
   if (e?.status === 429) return "Gemini's free quota was used up";
@@ -138,7 +139,7 @@ export async function aiAdapt(env, plan, today, ready, athlete, checkin, { timeo
     return fail(failReason(e), String(e?.message || e).slice(0, 200));
   }
   const out = readJSON(reply.text);
-  if (!out) return fail(`${AI_NAMES[reply.via] || "the AI"}'s answer couldn't be read`, `${reply.via}: ${String(reply.text || "").slice(0, 300)}`);
+  if (!out) return fail(`${stepName({ ai: reply.via, model: reply.model })}'s answer couldn't be read`, `${reply.via}: ${String(reply.text || "").slice(0, 300)}`);
   const end = addDays(today, DAYS);
   const changes = [];
   let rejected = 0;

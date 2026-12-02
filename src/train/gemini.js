@@ -11,7 +11,7 @@ import { PHASES, allSessions, weekLoad, weekOf } from "./plan.js";
 import { CATEGORIES, RUN_CATEGORIES, libraryFor, workoutById } from "./workouts.js";
 import { fmtPace, paceAt } from "./sport.js";
 import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls, toolTurn } from "./workersai.js";
-import { AI_CONFIG, AI_NAMES } from "./ai-config.js";
+import { AI_CONFIG, AI_NAMES, CHAINS, MODEL_NAMES } from "./ai-config.js";
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
 // Google retires model versions, so the model isn't hard-wired: GEMINI_MODEL if set, else the last model
@@ -35,23 +35,76 @@ export const isWorkersQuota = (e) => /\b(3036|4006)\b|neurons|daily free allocat
 // whole wait instead of what's left after Workers AI says no. Shared by all riders (rider.js SHARED).
 const OUT_KEY = "train:ai-out";
 const untilMidnightUTC = () => Math.max(60, Math.ceil((Date.UTC(...(() => { const d = new Date(); return [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1]; })()) - Date.now()) / 1000));
-async function noteFail(env, ai, e) {
-  if (ai === "workers-ai" && isWorkersQuota(e)) await env.USERS?.put(OUT_KEY, new Date().toISOString(), { expirationTtl: untilMidnightUTC() })?.catch?.(() => null);
+const COOL_KEY = "train:ai-cool";
+const stepKey = (st) => `${st.ai}:${st.model || "main"}`;
+// The steps of a job's chain (ai-config.js CHAINS) with their models: only AIs set up, no model twice, Gemini's
+// steps first when AI_FIRST says so.
+export function aiSteps(env, job) {
+  const wm = { main: env.WORKERS_AI_MODEL || AI_CONFIG.workersModel, chat: env.WORKERS_CHAT_MODEL || AI_CONFIG.chatModel, spare: env.WORKERS_SPARE_MODEL ?? AI_CONFIG.spareModel };
+  const seen = new Set();
+  const steps = (CHAINS[job] || CHAINS.background)
+    .map((st) => ({ ...st, model: st.ai === "workers-ai" ? wm[st.use] || "" : st.use === "lite" ? env.GEMINI_LITE_MODEL || AI_CONFIG.geminiLiteModel : null }))
+    .filter((st) => (st.ai === "gemini" ? hasGemini(env) : hasWorkersAI(env) && st.model))
+    .filter((st) => !seen.has(stepKey(st)) && seen.add(stepKey(st)));
+  return aiFirst(env) === "gemini" ? [...steps.filter((st) => st.ai === "gemini"), ...steps.filter((st) => st.ai !== "gemini")] : steps;
 }
-// The AIs to ask right now: aiOrder without Workers AI while its allowance is used up (when there's another AI).
-// skipped: [{ ai, e }] for the message to the rider.
-export async function liveOrder(env) {
-  const order = aiOrder(env);
-  if (order.length < 2 || !order.includes("workers-ai")) return { order, skipped: [] };
-  const out = await Promise.resolve(env.USERS?.get(OUT_KEY)).catch(() => null);
-  if (!out) return { order, skipped: [] };
-  return { order: order.filter((a) => a !== "workers-ai"), skipped: [{ ai: "workers-ai", e: new Error(`daily free allocation used up (since ${out})`) }] };
+// What to call a step's model for the rider.
+export const stepName = (st) => (st?.ai === "gemini" ? (/lite/.test(st.model || "") ? "Gemini Flash-Lite" : "Gemini") : MODEL_NAMES[st?.model] || AI_NAMES[st?.ai] || "the AI");
+const cooldown = (env) => Number(env.AI_COOLDOWN_MS ?? AI_CONFIG.cooldownMs) || 0;
+// KV that may be missing or fail: null instead of an error (the AI still gets asked).
+const kvGet = async (env, key, type) => {
+  try {
+    return (await env.USERS?.get?.(key, type)) ?? null;
+  } catch {
+    return null;
+  }
+};
+const kvPut = async (env, key, value, opts) => {
+  try {
+    await env.USERS?.put?.(key, value, opts);
+  } catch {}
+};
+// The steps to try right now: without Workers AI while its daily allowance is used up (when Gemini is there),
+// and without models resting after a recent failure (unless that leaves nothing). skipped: [{ ai, e }] for the
+// message to the rider.
+export async function liveSteps(env, job) {
+  const all = aiSteps(env, job);
+  const [out, cool] = await Promise.all([
+    all.some((st) => st.ai === "gemini") && all.some((st) => st.ai === "workers-ai") ? kvGet(env, OUT_KEY) : null,
+    cooldown(env) ? kvGet(env, COOL_KEY, "json") : null,
+  ]);
+  const skipped = out ? [{ ai: "workers-ai", e: new Error(`daily free allocation used up (since ${out})`) }] : [];
+  const usable = out ? all.filter((st) => st.ai !== "workers-ai") : all;
+  const rested = usable.filter((st) => !(cool?.[stepKey(st)] > Date.now()));
+  if (rested.length < usable.length) console.log(`AI: resting after a failure: ${usable.filter((st) => !rested.includes(st)).map(stepKey).join(", ")}`);
+  return { steps: rested.length ? rested : usable, skipped };
+}
+// After a failure: a used-up Workers AI allowance is remembered until midnight UTC; a model that was slow or
+// broke rests for a while (cooldownMs). A request Gemini refused as bad is our fault, not the model's.
+async function noteFail(env, st, e) {
+  if (st.ai === "workers-ai" && isWorkersQuota(e)) {
+    await kvPut(env, OUT_KEY, new Date().toISOString(), { expirationTtl: untilMidnightUTC() });
+    return;
+  }
+  const ms = cooldown(env);
+  if (!ms || (st.ai === "gemini" && !fallsBack(e))) return;
+  const now = Date.now();
+  const cool = Object.fromEntries(Object.entries((await kvGet(env, COOL_KEY, "json")) || {}).filter(([, t]) => t > now));
+  cool[stepKey(st)] = now + ms;
+  await kvPut(env, COOL_KEY, JSON.stringify(cool), { expirationTtl: Math.max(60, Math.ceil(ms / 1000) + 60) });
+}
+// Workers AI's allowance is for the whole account: once one model hits it, the others would too.
+const outOfNeurons = (st, fails) => st.ai === "workers-ai" && fails.some((f) => f.ai === "workers-ai" && isWorkersQuota(f.e));
+// The AIs to ask right now (one per AI), for code that only needs the order.
+export async function liveOrder(env, job = "background") {
+  const { steps, skipped } = await liveSteps(env, job);
+  return { order: [...new Set(steps.map((st) => st.ai))], skipped };
 }
 // Every AI that was asked failed: fails is [{ ai, e }] in the order they were asked, so the rider can be told
 // which one failed and why (not only the last one).
 export class AIFailed extends Error {
   constructor(fails) {
-    super(fails.map((f) => `${AI_NAMES[f.ai] || f.ai}: ${String(f.e?.message || f.e).slice(0, 150)}`).join("; ") || "No AI is set up");
+    super(fails.map((f) => `${stepName(f)}: ${String(f.e?.message || f.e).slice(0, 150)}`).join("; ") || "No AI is set up");
     this.fails = fails;
     const last = fails.at(-1)?.e;
     if (fails.length && fails.every((f) => f.e?.timeout)) this.timeout = true;
@@ -156,12 +209,12 @@ export async function generate(env, body, opts = {}) {
 }
 
 async function generateOnce(env, body, opts) {
-  let model = await geminiModel(env);
+  let model = opts.model || (await geminiModel(env));
   const attempt = (e, m, b) => attemptOnce(e, m, b, opts);
   let res = await attempt(env, model, body);
   let models = null;
   const list = async () => (models = models || (await listModels(env).catch(() => [])));
-  if (res.status === 404 && !env.GEMINI_MODEL && !AI_CONFIG.geminiModel) {
+  if (res.status === 404 && !opts.model && !env.GEMINI_MODEL && !AI_CONFIG.geminiModel) {
     const next = pickFlash(await list());
     if (next && next !== model) {
       model = next;
@@ -206,9 +259,8 @@ async function generateOnce(env, body, opts) {
   return parts;
 }
 
-// Why one AI failed, in a few plain words.
-export function whyFailed(ai, e) {
-  const name = AI_NAMES[ai] || "the AI";
+// Why one AI failed, in a few plain words. name: the model's name (default: the AI's).
+export function whyFailed(ai, e, name = AI_NAMES[ai] || "the AI") {
   if (ai === "workers-ai" && isWorkersQuota(e)) return "Workers AI's free daily allowance is used up (it resets at midnight UTC)";
   if (e?.timeout) return `${name} took too long`;
   if (ai === "gemini" && e?.status === 429) return "Gemini's free quota is used up";
@@ -217,23 +269,44 @@ export function whyFailed(ai, e) {
   const msg = String(e?.message || e || "").replace(/^(Ai)?Error:\s*/i, "").slice(0, 80);
   return `${name} failed${msg ? ` (${msg})` : ""}`;
 }
+const andList = (xs) => (xs.length < 2 ? xs.join("") : xs.length === 2 ? `${xs[0]} and ${xs[1]}` : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+const clauseList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")}, and ${xs.at(-1)}`);
+// Failures with the same reason, together: "Llama 4 Scout and Gemma 4 took too long". Gemini's steps all count as
+// "Gemini" here.
+export function failGroups(fails) {
+  const groups = [];
+  for (const f of fails) {
+    const name = f.ai === "gemini" ? "Gemini" : stepName(f);
+    const tpl = whyFailed(f.ai, f.e, "\u0001");
+    let g = groups.find((x) => x.ai === f.ai && x.tpl === tpl);
+    if (!g) groups.push((g = { ai: f.ai, tpl, names: [], f }));
+    if (!g.names.includes(name)) g.names.push(name);
+  }
+  return groups;
+}
 
-// What to tell the rider when the AI couldn't answer. With every AI's failure known (AIFailed), it names each
-// one and why; one AI alone gets the plain message.
+// What to tell the rider when the AI couldn't answer. With every model's failure known (AIFailed), it names each
+// one and why; one model alone (or one reason) gets the plain message.
 export function geminiTrouble(e) {
   const fails = e?.fails;
-  if (fails?.length > 1 && fails.every((f) => f.e?.timeout)) return `The coach took too long to answer (${fails.map((f) => AI_NAMES[f.ai]).join(" and ")} are slow right now). Try again in a minute`;
-  if (fails?.length > 1) {
-    const later = fails.every((f) => (f.ai === "workers-ai" && isWorkersQuota(f.e)) || (f.ai === "gemini" && f.e?.status === 429));
-    return `The coach couldn't answer: ${fails.map((f) => whyFailed(f.ai, f.e)).join(", and ")}. Try again ${later ? "later" : "in a minute"}`;
+  if (fails?.length) {
+    const groups = failGroups(fails), names = [...new Set(groups.flatMap((g) => g.names))];
+    if (fails.every((f) => f.e?.timeout)) return `The coach took too long to answer (${andList(names)} ${names.length > 1 ? "are" : "is"} slow right now). Try again in a minute`;
+    if (groups.length > 1 || groups[0].names.length > 1) {
+      const later = fails.every((f) => (f.ai === "workers-ai" && isWorkersQuota(f.e)) || (f.ai === "gemini" && f.e?.status === 429));
+      return `The coach couldn't answer: ${clauseList(groups.map((g) => g.tpl.replace("\u0001", andList(g.names))))}. Try again ${later ? "later" : "in a minute"}`;
+    }
+    const g = groups[0];
+    e = g.f.e;
+    if (isWorkersQuota(e)) return "Workers AI's free daily allowance is used up. It resets at midnight UTC";
+    if (e?.status === 429) return "Gemini's free quota is used up for now. Try again in a while";
+    if (e?.busy) return "Gemini's servers are busy right now. Try again in a minute";
+    return `The coach couldn't answer right now: ${g.tpl.replace("\u0001", g.names[0])}`;
   }
-  const one = fails?.length === 1 ? fails[0] : null;
-  if (one) e = one.e;
-  if (e?.timeout) return `The coach took too long to answer (${one ? AI_NAMES[one.ai] : "the AI services"} ${one ? "is" : "are"} slow right now). Try again in a minute`;
+  if (e?.timeout) return "The coach took too long to answer (the AI services are slow right now). Try again in a minute";
   if (isWorkersQuota(e)) return "Workers AI's free daily allowance is used up. It resets at midnight UTC";
   if (e?.status === 429) return "Gemini's free quota is used up for now. Try again in a while";
   if (e?.busy) return "Gemini's servers are busy right now. Try again in a minute";
-  if (one) return `The coach couldn't answer right now: ${whyFailed(one.ai, e)}`;
   return `The coach couldn't answer right now (${String(e?.message || e).slice(0, 120)})`;
 }
 
@@ -259,39 +332,61 @@ export function readJSON(text) {
   return null;
 }
 
-// When the rider waits (timeoutMs), the first AI gets a share of the time and the second one the rest.
-const share = (ms, more) => (more ? Math.max(1000, ms * 0.55) : ms);
+// How long a step may take: its own limit (ai-config.js CHAINS), and while the rider waits (end) a share of the
+// time left, so the next model still gets a go; the last one gets all that's left.
+const stepTime = (st, end, more, scale = 1) => {
+  const own = st.ms * scale;
+  if (!end) return own;
+  const left = end - Date.now();
+  return more ? Math.min(own, Math.max(1000, left * 0.55)) : left;
+};
+const retryMs = (env) => env.AI_RETRY_MS ?? env.GEMINI_RETRY_MS ?? 2000;
 
-// One-off JSON answer (daily review, AI-built plans): the AIs in order (aiOrder). Returns { text, via }.
-// An AI that fails, runs out of time or answers with something that isn't JSON hands over to the next one.
+// One Workers AI answer within ms; with no rider waiting, one more go after an error (not after a time-out or a
+// used-up allowance).
+async function workersOnce(env, st, messages, opts, ms, patient) {
+  const what = `${stepName(st)} (${Math.round(ms / 1000)} s allowed)`;
+  try {
+    return await withTimeout(runWorkersAI(env, messages, { ...opts, model: st.model }), ms, what);
+  } catch (e) {
+    if (!patient || e?.timeout || isWorkersQuota(e)) throw e;
+    console.log(`${stepName(st)} failed, trying once more: ${String(e?.message || e).slice(0, 150)}`);
+    await sleep(retryMs(env));
+    return withTimeout(runWorkersAI(env, messages, { ...opts, model: st.model }), ms, what);
+  }
+}
+
+// One-off JSON answer (daily review, AI-built plans): the background chain (ai-config.js). Returns { text, via, model }.
+// A model that fails, runs out of time or answers with something that isn't JSON hands over to the next one.
 // timeoutMs: the whole answer's time limit (while the rider waits): Gemini then doesn't wait or try other models
 // when busy.
 export async function askJSON(env, system, prompt, maxTokens = 6000, { timeoutMs = 0 } = {}) {
   const end = timeoutMs ? Date.now() + timeoutMs : 0;
-  const { order, skipped } = await liveOrder(env);
+  const { steps, skipped } = await liveSteps(env, "background");
   const fails = [...skipped];
   let unread = null;
-  for (let i = 0; i < order.length; i++) {
-    const more = i < order.length - 1, ai = order[i];
+  for (let i = 0; i < steps.length; i++) {
+    const more = i < steps.length - 1, st = steps[i], ai = st.ai;
     if (i > 0 && end && end - Date.now() < 1000) break;
+    if (outOfNeurons(st, fails)) continue;
+    const ms = stepTime(st, end, more);
     try {
       let text, finish;
       if (ai === "gemini") {
-        const opts = end ? { fast: true, lastResort: !more, until: end, timeoutMs: share(end - Date.now(), more) } : {};
-        const parts = await generate(env, { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }] }, { maxTokens, json: true, ...opts });
+        const opts = end ? { fast: true, lastResort: !more, until: end, timeoutMs: ms } : { timeoutMs: ms };
+        const parts = await generate(env, { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }] }, { maxTokens, json: true, model: st.model, ...opts });
         [text, finish] = [textOf(parts), parts.finishReason];
       } else {
-        const run = runWorkersAI(env, [{ role: "system", content: system }, { role: "user", content: prompt }], { maxTokens, json: true });
-        const res = end ? await withTimeout(run, share(end - Date.now(), more), "Workers AI") : await run;
+        const res = await workersOnce(env, st, [{ role: "system", content: system }, { role: "user", content: prompt }], { maxTokens, json: true }, ms, !end);
         [text, finish] = [replyText(res), res?.choices?.[0]?.finish_reason];
       }
-      if (readJSON(text) || !more) return { text, via: ai };
-      console.log(`${ai} JSON unreadable (finish ${finish || "?"}, ${text.length} chars): ${text.slice(0, 200)}`);
-      unread = unread || { text, via: ai };
+      if (readJSON(text) || !more) return { text, via: ai, model: st.model };
+      console.log(`${stepName(st)} JSON unreadable (finish ${finish || "?"}, ${text.length} chars): ${text.slice(0, 200)}`);
+      unread = unread || { text, via: ai, model: st.model };
     } catch (e) {
-      console.log(`${ai} failed: ${String(e?.message || e).slice(0, 200)}`);
-      fails.push({ ai, e });
-      await noteFail(env, ai, e);
+      console.log(`${stepName(st)} failed: ${String(e?.message || e).slice(0, 200)}`);
+      fails.push({ ai, model: st.model, e });
+      await noteFail(env, st, e);
       if (!more || (ai === "gemini" && !fallsBack(e))) break;
     }
   }
@@ -354,7 +449,9 @@ export function strengthLine(plan, today) {
   return `Strength sessions: ${last == null ? "none in the last 2 weeks" : `last on ${addDays(today, -last)} (${ago(last)})`}; ${next == null ? "none planned in the next 2 weeks" : `next on ${addDays(today, next)} (${ahead(next)})`}. Use these, never work out how long ago strength was yourself.`;
 }
 
-export function planContext(plan, today, athlete) {
+// back / ahead: days of sessions before and after today; log: how many recent changes. The chat sends less (see
+// CHAT_CONTEXT): smaller prompts answer faster and use fewer neurons.
+export function planContext(plan, today, athlete, { back = 7, ahead = 14, log = 5 } = {}) {
   const wk = weekOf(plan, today);
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
   const lines = [
@@ -374,16 +471,16 @@ export function planContext(plan, today, athlete) {
     wk?.days ? `This week only (changed by the rider; days not listed have no ride): ${JSON.stringify(wk.days)}.` : "",
     todayLine(plan, today),
     r ? `Readiness today ${r.score}/100 (${r.band}). Reasons: ${r.reasons.map((x) => x.text).join("; ") || "none"}. Form ${r.form == null ? "unknown" : Math.round(r.form)}.` : "No readiness data yet today.",
-    "Sessions from 7 days ago to 14 days ahead (date: workout id, name, minutes, load, status, role):",
+    `Sessions from ${back} days ago to ${ahead} days ahead (date: workout id, name, minutes, load, status, role):`,
     ...allSessions(plan)
-      .filter((s) => s.date >= addDays(today, -7) && s.date <= addDays(today, 14))
+      .filter((s) => s.date >= addDays(today, -back) && s.date <= addDays(today, ahead))
       .map((s) => {
         const w = workoutById(s.workoutId);
         return `${s.date}: ${w.id}, ${w.name}${w.sport === "run" ? " (run)" : ""}, ${Math.round(w.duration / 60)}, ${w.tss}, ${s.status}${s.adapted ? " (adjusted)" : ""}, ${s.role}${s.rpe ? `, RPE ${s.rpe}` : ""}`;
       }),
     `Runs (not planned, the rider runs occasionally; they add fatigue): ${Object.entries(plan.runs || {}).filter(([d]) => d >= addDays(today, -14)).map(([d, r]) => `${d} ${Math.round(r.time / 60)} min load ${r.load}`).join("; ") || "none in the last 2 weeks"}.`,
     // Dated, because a log line written yesterday says "today's ride" about yesterday.
-    "Recent changes (date: text; \"today\" in a line means that line's date): " + ((plan.log || []).slice(0, 5).map((l) => `${l.date || l.at}: ${l.text}`).join(" | ") || "none"),
+    "Recent changes (date: text; \"today\" in a line means that line's date): " + ((plan.log || []).slice(0, log).map((l) => `${l.date || l.at}: ${l.text}`).join(" | ") || "none"),
   ];
   return withWeekdays(lines.filter(Boolean).join("\n"));
 }
@@ -398,27 +495,28 @@ const NOTE_PROMPT =
 export async function dailyNote(env, plan, today, athlete, { timeoutMs = 0 } = {}) {
   const ctx = planContext(plan, today, athlete);
   const end = timeoutMs ? Date.now() + timeoutMs : 0;
-  const { order, skipped } = await liveOrder(env);
+  const { steps, skipped } = await liveSteps(env, "background");
   const fails = [...skipped];
   let misread = false;
-  for (let i = 0; i < order.length; i++) {
-    const more = i < order.length - 1, ai = order[i];
+  for (let i = 0; i < steps.length; i++) {
+    const more = i < steps.length - 1, st = steps[i], ai = st.ai;
     if (i > 0 && end && end - Date.now() < 1000) break;
+    if (outOfNeurons(st, fails)) continue;
+    const ms = stepTime(st, end, more);
     try {
       let t;
       if (ai === "gemini") {
-        const opts = end ? { fast: true, timeoutMs: share(end - Date.now(), more) } : {};
-        t = textOf(await generate(env, { systemInstruction: { parts: [{ text: NOTE_PROMPT }] }, contents: [{ role: "user", parts: [{ text: ctx }] }] }, opts));
+        const opts = end ? { fast: true, timeoutMs: ms } : { timeoutMs: ms };
+        t = textOf(await generate(env, { systemInstruction: { parts: [{ text: NOTE_PROMPT }] }, contents: [{ role: "user", parts: [{ text: ctx }] }] }, { model: st.model, ...opts }));
       } else {
-        const run = runWorkersAI(env, [{ role: "system", content: NOTE_PROMPT }, { role: "user", content: ctx }], { maxTokens: 400 });
-        t = replyText(end ? await withTimeout(run, share(end - Date.now(), more), "Workers AI") : await run);
+        t = replyText(await workersOnce(env, st, [{ role: "system", content: NOTE_PROMPT }, { role: "user", content: ctx }], { maxTokens: 400 }, ms, !end));
       }
       if (t && !noteContradicts(plan, today, t)) return t.slice(0, 700);
-      if (t) (misread = true), console.log(`daily note: ${ai} called a ride day a rest day: ${t.slice(0, 200)}`);
+      if (t) (misread = true), console.log(`daily note: ${stepName(st)} called a ride day a rest day: ${t.slice(0, 200)}`);
     } catch (e) {
-      console.log(`daily note: ${ai} failed: ${String(e?.message || e).slice(0, 200)}`);
-      fails.push({ ai, e });
-      await noteFail(env, ai, e);
+      console.log(`daily note: ${stepName(st)} failed: ${String(e?.message || e).slice(0, 200)}`);
+      fails.push({ ai, model: st.model, e });
+      await noteFail(env, st, e);
       if (!more || (ai === "gemini" && !fallsBack(e))) break;
     }
   }
@@ -594,33 +692,40 @@ function runTool(plan, call, today, ctx = {}) {
 // Workers AI (GLM) with the plan and tools can take 20-30 s on a busy day (it timed out at 20 s on 2026-12-02,
 // then Gemini was busy too), so it gets up to 35 s per call and 38 s in all; Gemini keeps 12 s after it, which
 // is enough to answer or say it's busy. The whole answer stays under the page's 55 s wait (CLIENT_WAIT_MS).
-const CHAT_BUDGET_MS = 50000, GEMINI_CALL_MS = 15000, SECOND_RESERVE_MS = 12000, WORKERS_CALL_MS = 35000;
+// The whole answer stays under the page's 55 s wait (coachpage.js CLIENT_WAIT_MS); each model in the chat chain
+// gets its own share (ai-config.js CHAINS), so a slow one hands over quickly.
+const CHAT_BUDGET_MS = 50000;
+// Less plan data than the daily jobs: 3 days back, 10 ahead, the last 3 changes.
+const CHAT_CONTEXT = { back: 3, ahead: 10, log: 3 };
 const isChange = (name) => name !== "find_workouts";
 
+// Returns { reply, changes, via (the AI), model, first (the model asked first, when another one answered) }.
 export async function chat(env, plan, today, athlete, history) {
   const h = [...history];
   while (h.length && h[0].role !== "user") h.shift(); // both want the conversation to start with the user
   const scale = env.COACH_TIME_SCALE ?? 1; // tests run the budget faster
   const end = Date.now() + CHAT_BUDGET_MS * scale;
-  const { order, skipped } = await liveOrder(env);
+  const { steps, skipped } = await liveSteps(env, "chat");
+  const first = aiSteps(env, "chat")[0];
   const fails = [...skipped];
-  for (let i = 0; i < order.length; i++) {
-    const more = i < order.length - 1, ai = order[i];
-    // The last AI to ask may use all the time left, and Gemini then tries its lite model when busy.
-    const last = !more;
-    const t = { until: end - (more ? SECOND_RESERVE_MS * scale : 0), gemini: (last ? CHAT_BUDGET_MS : GEMINI_CALL_MS) * scale, workers: WORKERS_CALL_MS * scale, min: 2000 * scale, last };
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i], ai = st.ai, last = i === steps.length - 1;
+    if (i > 0 && end - Date.now() < 1000 * scale) break;
+    if (outOfNeurons(st, fails)) continue;
+    // The last model may use all the time left; Gemini then also tries another lite model when busy.
+    const t = { until: last ? end : Math.min(end, Date.now() + st.ms * scale), min: 1000 * scale, last, st };
     const changes = [];
     // A workout built with build_workout waits in the chat as a preview (draft) for the athlete's yes.
     const ctx = { lastUser: [...h].reverse().find((m) => m.role === "user")?.text || "", drafts: [] };
+    const done = (out) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}) });
     try {
-      const out = ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
-      return { ...out, via: ai, ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}) };
+      return done(ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx));
     } catch (e) {
-      if (changes.length) return { reply: "Done: " + changes.join(" "), changes, via: ai };
-      console.log(`chat: ${ai} failed: ${String(e?.message || e).slice(0, 200)}`);
-      fails.push({ ai, e });
-      await noteFail(env, ai, e);
-      if (!more || (ai === "gemini" && !fallsBack(e))) break;
+      if (changes.length) return done({ reply: "Done: " + changes.join(" "), changes });
+      console.log(`chat: ${stepName(st)} failed: ${String(e?.message || e).slice(0, 200)}`);
+      fails.push({ ai, model: st.model, e });
+      await noteFail(env, st, e);
+      if (ai === "gemini" && !fallsBack(e)) break;
     }
   }
   throw new AIFailed(fails);
@@ -632,11 +737,11 @@ const doneReply = (text, changes) => (text ? text : "Done: " + changes.join(" ")
 
 async function geminiChat(env, plan, today, athlete, h, changes, t, ctx = {}) {
   const contents = h.map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
-  contents[0] = { role: "user", parts: [{ text: `Plan data:\n${planContext(plan, today, athlete)}\n\n${contents[0].parts[0].text}` }] };
+  contents[0] = { role: "user", parts: [{ text: `Plan data:\n${planContext(plan, today, athlete, CHAT_CONTEXT)}\n\n${contents[0].parts[0].text}` }] };
   for (let turn = 0; turn < 5; turn++) {
     const left = t.until - Date.now();
-    if (left < t.min) throw new TooSlow("Gemini");
-    const parts = await generate(env, { systemInstruction: { parts: [{ text: CHAT_PROMPT }] }, contents, tools: TOOLS }, { fast: true, lastResort: t.last, until: t.until, timeoutMs: Math.min(t.gemini, left) });
+    if (left < t.min) throw new TooSlow(stepName(t.st));
+    const parts = await generate(env, { systemInstruction: { parts: [{ text: CHAT_PROMPT }] }, contents, tools: TOOLS }, { fast: true, model: t.st.model, lastResort: t.last, until: t.until, timeoutMs: left });
     const calls = parts.filter((p) => p.functionCall);
     if (!calls.length) return { reply: textOf(parts) || "Sorry, I don't have an answer for that.", changes };
     contents.push({ role: "model", parts });
@@ -666,15 +771,15 @@ function workersReply(text, changes) {
 
 async function workersChat(env, plan, today, athlete, h, changes, t, ctx = {}) {
   const messages = [
-    { role: "system", content: `${CHAT_PROMPT}\n\nPlan data:\n${planContext(plan, today, athlete)}` },
+    { role: "system", content: `${CHAT_PROMPT}\n\nPlan data:\n${planContext(plan, today, athlete, CHAT_CONTEXT)}` },
     ...h.map((m) => ({ role: m.role === "model" ? "assistant" : "user", content: m.text })),
   ];
   for (let turn = 0; turn < 5; turn++) {
     const left = t.until - Date.now();
-    if (left < t.min) throw new TooSlow("Workers AI");
+    if (left < t.min) throw new TooSlow(stepName(t.st));
     const t0 = Date.now();
-    const res = await withTimeout(runWorkersAI(env, messages, { tools: WORKERS_TOOLS, maxTokens: 1500 }), Math.min(t.workers, left), `Workers AI (step ${turn + 1}, ${Math.round(Math.min(t.workers, left) / 1000)} s allowed)`);
-    console.log(`chat: workers-ai step ${turn + 1} answered in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    const res = await withTimeout(runWorkersAI(env, messages, { tools: WORKERS_TOOLS, maxTokens: 1500, model: t.st.model }), left, `${stepName(t.st)} (turn ${turn + 1}, ${Math.round(left / 1000)} s left)`);
+    console.log(`chat: ${stepName(t.st)} turn ${turn + 1} answered in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     let calls = toolCalls(res);
     // Llama sometimes writes the calls into its text instead; run those too, and never show them
     const { calls: written, text } = textCalls(replyText(res), TOOL_NAMES);

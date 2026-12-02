@@ -26,7 +26,7 @@ const USERS = {
   async list({ prefix }) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
 };
 // Most AI tests below were written with Gemini first; the Workers-AI-first default has its own tests.
-const env = { USERS, ADMIN_TOKEN: "admintok", PATH_TOKEN: "legacy", INTERVALS_API_KEY: "ownerkey", AI_FIRST: "gemini" };
+const env = { USERS, ADMIN_TOKEN: "admintok", PATH_TOKEN: "legacy", INTERVALS_API_KEY: "ownerkey", AI_FIRST: "gemini", AI_COOLDOWN_MS: 0 };
 // a member record, as /join creates it
 store.set("user:h1", JSON.stringify({ name: "Naidze", athleteId: "i1", apiKey: "memberkey" }));
 store.set("athlete:i1", "h1");
@@ -814,7 +814,7 @@ assert(W.calls[0].input.tools.find((t) => t.name === "move_ride").parameters.typ
 W.fail = true;
 await post("/watts-next/coach", { q: "both down" });
 chatLog = JSON.parse(store.get("train:chat"));
-assert(chatLog.at(-1).text === "The coach couldn't answer: Gemini's servers are busy, and Workers AI failed (AI down). Try again in a minute. Your plan is unchanged." && chatLog.at(-1).error, "both AIs fail in the chat: the message names each one and why, not only Gemini");
+assert(chatLog.at(-1).text === "The coach couldn't answer: Gemini's servers are busy, and Llama 4 Scout and Gemma 4 failed (AI down). Try again in a minute. Your plan is unchanged." && chatLog.at(-1).error, "both AIs fail in the chat: the message names each one and why, not only Gemini");
 delete W.fail;
 {
   const nW0 = W.calls.length;
@@ -836,7 +836,7 @@ delete W.fail;
   assert(!q.includes('value="save"') && q.includes('value="cancel"') && q.includes("Answer the question above"), "while the coach asks about a line, there's no Save");
 }
 html = await (await req("/watts-next/coach")).text();
-assert(html.includes("Answered by Workers AI (Gemini was unavailable)"), "the chat says which AI answered");
+assert(html.includes("Answered by Llama 4 Scout (Gemini was unavailable)"), "the chat says which model answered");
 r = await post("/watts-next/coach", { q: "json busy" }, { accept: "application/json" });
 assert((await r.json()).via === "workers-ai", "and so does the JSON reply");
 gp = JSON.parse(store.get("train:plan"));
@@ -1721,10 +1721,12 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const fut = allSessions(pl).filter((x) => x.date > today2 && x.status === "planned");
   W2.move = { from: fut[0].date, to: fut[1].date };
   const p3 = JSON.parse(JSON.stringify(pl));
-  const out = await coachChat(e2, p3, today2, null, [{ role: "user", text: "please move my ride" }]);
+  // (the chat's own model is Llama 4 Scout; here it's set to GLM to check GLM's OpenAI-shaped tool calls)
+  const e2g = { ...e2, WORKERS_CHAT_MODEL: "@cf/zai-org/glm-4.7-flash" };
+  const out = await coachChat(e2g, p3, today2, null, [{ role: "user", text: "please move my ride" }]);
   assert(out.via === "workers-ai" && out.changes.length === 1 && allSessions(p3).find((x) => x.date === fut[1].date).workoutId === fut[0].workoutId, "GLM changes the plan through the checked tools");
   assert(calls.at(-1).input.tools[0].type === "function" && calls.at(-1).input.tools[0].function.name, "GLM gets tools in the OpenAI shape");
-  const chatOk = await coachChat(e2, pl, today2, null, [{ role: "user", text: "how is my week?" }]);
+  const chatOk = await coachChat(e2g, pl, today2, null, [{ role: "user", text: "how is my week?" }]);
   assert(chatOk.via === "workers-ai" && chatOk.reply === "GLM coach: all good.", "chat answers come from GLM");
   // a tool turn in the OpenAI shape carries the ids
   const { toolTurn } = await import("./src/train/workersai.js");
@@ -2070,6 +2072,68 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(html.includes("<b>4:15/km</b>, from your Intervals.icu run settings") && !html.includes('name="race"'), "Intervals.icu's threshold pace is used when it's set, with no form");
   MOCKRUN = null;
   store.delete("train:athlete");
+}
+{
+  // Reliability: a chain of models per job, a quick hand-off in the chat, resting models after a failure
+  const { aiSteps, stepName } = await import("./src/train/gemini.js");
+  const base = { USERS, GEMINI_API_KEY: "k", AI: { run: async () => ({ response: "x" }) } };
+  const ids = (job, e = base) => aiSteps(e, job).map((st) => stepName(st)).join(" > ");
+  assert(ids("chat") === "Llama 4 Scout > Gemma 4 > Gemini > Gemini Flash-Lite", "chat: Scout, then Gemma 4, Gemini and Gemini Flash-Lite");
+  assert(ids("background") === "GLM 4.7 Flash > Gemma 4 > Gemini", "background jobs: GLM, then Gemma 4 and Gemini");
+  assert(ids("chat", { ...base, AI_FIRST: "gemini" }) === "Gemini > Gemini Flash-Lite > Llama 4 Scout > Gemma 4" && ids("chat", { ...base, WORKERS_SPARE_MODEL: "" }) === "Llama 4 Scout > Gemini > Gemini Flash-Lite" && ids("chat", { USERS, AI: base.AI }) === "Llama 4 Scout > Gemma 4", "AI_FIRST, an empty spare model and a missing Gemini key change the chain");
+  assert(aiSteps(base, "chat").reduce((a, st) => a + st.ms, 0) <= 50000, "the chat chain fits in its 50 s");
+  const pl = JSON.parse(store.get("train:plan"));
+  const today3 = pl.start;
+  const R = { calls: [], hang: new Set(), fail: new Map() };
+  const ai = { async run(model, input) {
+    R.calls.push(model);
+    if (R.hang.has(model)) return new Promise(() => {});
+    const f = R.fail.get(model);
+    if (f && f.n-- > 0) throw new Error(f.msg);
+    return { response: `${model} here.` };
+  } };
+  const e3 = { USERS, AI: ai, GEMINI_API_KEY: "k", COACH_TIME_SCALE: 0.01, AI_COOLDOWN_MS: 60000, AI_RETRY_MS: 0 };
+  const SCOUT = "@cf/meta/llama-4-scout-17b-16e-instruct", GEMMA = "@cf/google/gemma-4-26b-a4b-it", GLM = "@cf/zai-org/glm-4.7-flash";
+  store.delete("train:ai-cool"); store.delete("train:ai-out");
+  let out = await coachChat(e3, pl, today3, null, [{ role: "user", text: "hi" }]);
+  assert(out.model === SCOUT && !out.first && R.calls.join() === SCOUT, "the chat asks Llama 4 Scout first");
+  R.hang.add(SCOUT); R.calls = [];
+  const t0 = Date.now();
+  out = await coachChat(e3, pl, today3, null, [{ role: "user", text: "hi" }]);
+  assert(out.model === GEMMA && out.reply === `${GEMMA} here.` && stepName(out.first) === "Llama 4 Scout" && Date.now() - t0 < 1000, "Scout too slow: Gemma 4 answers within the chat's time, and the answer says Scout was unavailable");
+  assert(JSON.parse(store.get("train:ai-cool"))["workers-ai:" + SCOUT] > Date.now(), "the slow model rests for a while (for everyone)");
+  R.calls = [];
+  out = await coachChat(e3, pl, today3, null, [{ role: "user", text: "hi" }]);
+  assert(out.model === GEMMA && R.calls.join() === GEMMA, "while it rests, the next message goes straight to the next model");
+  R.hang.add(GEMMA);
+  const cool = JSON.parse(store.get("train:ai-cool"));
+  cool["workers-ai:" + GEMMA] = Date.now() + 60000;
+  store.set("train:ai-cool", JSON.stringify(cool));
+  G.busy = ["gemini-flash-latest", "gemini-3-flash", "gemini-flash-lite-latest"]; G.busyCode = 503; delete G.gone;
+  R.calls = [];
+  out = await coachChat({ ...e3, GEMINI_API_KEY: "" }, pl, today3, null, [{ role: "user", text: "hi" }]).catch((e) => e);
+  assert(R.calls.length === 2 && geminiTrouble(out) === "The coach took too long to answer (Llama 4 Scout and Gemma 4 are slow right now). Try again in a minute", "when every model is resting, they're all tried anyway, and the message names each slow one");
+  R.hang.clear();
+  store.delete("train:ai-cool");
+  // background jobs: GLM first, one more go after an error, then the next model
+  R.calls = []; R.fail.set(GLM, { n: 1, msg: "5000: upstream error" });
+  const note = await dailyNote(e3, pl, today3, null);
+  assert(note === `${GLM} here.` && R.calls.join() === `${GLM},${GLM}`, "a background job tries GLM once more after an error");
+  R.calls = []; R.fail.set(GLM, { n: 2, msg: "5000: upstream error" });
+  assert((await dailyNote(e3, pl, today3, null)) === `${GEMMA} here.` && R.calls.join() === `${GLM},${GLM},${GEMMA}`, "and then hands over to Gemma 4");
+  store.delete("train:ai-cool");
+  // a used-up allowance: the other Workers AI model isn't tried (it's the same allowance)
+  R.calls = []; R.fail.set(GLM, { n: 1, msg: "4006: you have used up your daily free allocation of 10,000 neurons" });
+  const why = await dailyNote({ ...e3, GEMINI_API_KEY: "" }, pl, today3, null).catch((e) => geminiTrouble(e));
+  assert(R.calls.join() === GLM && why === "Workers AI's free daily allowance is used up. It resets at midnight UTC", "a used-up allowance isn't tried again on Gemma 4");
+  store.delete("train:ai-out"); store.delete("train:ai-cool"); R.fail.clear();
+  // grouped reasons
+  assert(geminiTrouble(new AIFailed([{ ai: "workers-ai", model: SCOUT, e: new TooSlow("x") }, { ai: "workers-ai", model: GEMMA, e: new TooSlow("x") }, { ai: "gemini", e: new GeminiError(503, "m", "busy") }, { ai: "gemini", model: "gemini-flash-lite-latest", e: new GeminiError(503, "m", "busy") }])) === "The coach couldn't answer: Llama 4 Scout and Gemma 4 took too long, and Gemini's servers are busy. Try again in a minute", "the same reason is said once for the models it hit");
+  // the chat sends less plan data than the daily jobs
+  const sys = [];
+  await coachChat({ USERS, AI: { run: async (m, input) => (sys.push(input.messages[0].content), { response: "ok" }) }, AI_COOLDOWN_MS: 0 }, pl, today3, null, [{ role: "user", text: "hi" }]);
+  assert(sys[0].includes("Sessions from 3 days ago to 10 days ahead") && planContext(pl, today3, null).includes("Sessions from 7 days ago to 14 days ahead"), "the chat sends 3 days back and 10 ahead; the daily jobs keep 7 and 14");
+  delete G.busy; delete G.busyCode;
 }
 {
   // Running plans: pick Running on the goal form and the rules build a running plan from the running library.
