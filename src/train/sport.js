@@ -95,15 +95,49 @@ export function lthrPct(p) {
 export const HR_MIN_SECS = 120;
 export const RUN_TARGETS = { pace: "Pace", hr: "Heart rate" };
 
+// The rider's own heart rate zones (Intervals.icu Run settings, see owner.js): a run step goes to the zone that
+// matches its pace zone, so an easy run (pace Z2) is the rider's Z2 (Aerobic) exactly, a threshold rep their Z4
+// (SubThreshold, up to LTHR), a VO2max rep their Z5. zones: { max: [top bpm of each zone], names }.
+// Returns { n (1-based), name, lo, hi } or null.
+export function hrZoneFor(p, zones) {
+  if (!zones?.max?.length) return null;
+  const n = Math.min(zoneIn(p, "run"), zones.max.length);
+  const hi = zones.max[n - 1], lo = n > 1 ? zones.max[n - 2] + 1 : null;
+  return { n, name: zones.names?.[n - 1] || "", lo, hi };
+}
+// "158-166 bpm" (or "up to 157 bpm" for zone 1).
+export const bpmRange = (z) => (z.lo ? `${z.lo}-${z.hi} bpm` : `up to ${z.hi} bpm`);
+
 // How a workout's numbers are shown: units for its sport and the rider's thresholds.
 // thr: { ftp (W), pace (m/s) }, or a number (an FTP, as older code passes it), or null.
 export function unitsFor(sport, thr) {
   const t = typeof thr === "number" ? { ftp: thr } : thr || {};
-  if (sport === "run" && t.runBy === "hr" && t.lthr) {
+  if (sport === "run" && t.runBy === "hr" && (t.lthr || t.hrZones?.max?.length)) {
     // Heart rate targets: bpm from LTHR; short reps (see HR_MIN_SECS) keep their pace.
     const speed = t.pace || null, lthr = t.lthr;
     const bpm = (p) => Math.round((lthrPct(p) * lthr) / 100);
     const pace = (p) => (speed ? `${fmtPace(paceAt(p, speed))}/km` : null);
+    const zones = t.hrZones?.max?.length ? t.hrZones : null;
+    if (zones) {
+      // By the rider's own zones: "Z2 · 158-166 bpm"; the graph labels each block with its bpm range.
+      const z = (p) => hrZoneFor(p, zones);
+      const short = (p) => { const x = z(p); return x.lo ? `${x.lo}-${x.hi}` : `<${x.hi + 1}`; };
+      return {
+        sport: "run",
+        by: "hr",
+        hrZones: zones,
+        zones: zonesFor("run"),
+        zoneOf: (p) => zoneIn(p, "run"),
+        work: workAbove("run"),
+        at: (p, d) => (d != null && d < HR_MIN_SECS ? pace(p) : `Z${z(p).n} · ${bpmRange(z(p))}`),
+        tag: (p, d) => (d != null && d < HR_MIN_SECS ? (speed ? fmtPace(paceAt(p, speed)) : null) : short(p)),
+        ramp: (a, b) => { const x = z(Math.min(a, b)), y = z(Math.max(a, b)); return x.n === y.n ? `Z${x.n} · ${bpmRange(x)}` : `Z${x.n}-Z${y.n} · ${x.lo ? x.lo + "-" : "up to "}${y.hi} bpm`; },
+        ref: `LTHR ${lthr} bpm`,
+        meters: (d, p) => (speed ? (d * speed * p) / 100 : null),
+        unitName: "heart rate",
+        pctOf: "% of threshold pace",
+      };
+    }
     return {
       sport: "run",
       by: "hr",

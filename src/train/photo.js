@@ -220,7 +220,7 @@ export async function saveDraft({ owner }, plan, draft, date, today) {
     }
     // Outside the plan, or a finished ride already there: straight to Intervals.icu.
     const thr = draftThr(draft);
-    await putEvent(owner.cred, { type: sport === "run" ? "Run" : "Ride", date, name: draft.name, description: `${about}\n\n${toIntervalsText(draft.steps, sport === "run" ? { sport, pace: thr.pace, by: thr.runBy } : {})}`, id: `train-photo-${date}` });
+    await putEvent(owner.cred, { type: sport === "run" ? "Run" : "Ride", date, name: draft.name, description: `${about}\n\n${toIntervalsText(draft.steps, sport === "run" ? { sport, pace: thr.pace, by: thr.runBy, hrZones: thr.hrZones } : {})}`, id: `train-photo-${date}` });
     return { text: `Saved ${draft.name} for ${dayName(date, today)} (${longDur(flatten(draft.steps).reduce((a, s) => a + s.d, 0))}) in Intervals.icu.` };
   }
   await putEvent(owner.cred, { type: "WeightTraining", date, name: draft.name, description: draft.exercises.join("\n"), id: `train-photo-lift-${date}` });
@@ -302,11 +302,11 @@ export function draftCard(base, d, cid, today, error = "") {
 }
 
 // The thresholds a draft is shown with (kept on it when it was made): FTP for rides, pace or LTHR for runs.
-export const draftThr = (d) => ({ ftp: d.ftp || null, pace: d.pace || null, lthr: d.lthr || null, runBy: d.runBy || "pace" });
+export const draftThr = (d) => ({ ftp: d.ftp || null, pace: d.pace || null, lthr: d.lthr || null, runBy: d.runBy || "pace", hrZones: d.hrZones || null });
 // Stamps a draft with the athlete's thresholds, so its card shows watts or paces.
-export const withThr = (d, thr) => ({ ...d, ftp: thr?.ftp || d.ftp || null, ...(thr?.pace ? { pace: thr.pace } : {}), ...(thr?.lthr ? { lthr: thr.lthr } : {}), ...(thr?.runBy === "hr" ? { runBy: "hr" } : {}) });
+export const withThr = (d, thr) => ({ ...d, ftp: thr?.ftp || d.ftp || null, ...(thr?.pace ? { pace: thr.pace } : {}), ...(thr?.lthr ? { lthr: thr.lthr } : {}), ...(thr?.runBy === "hr" ? { runBy: "hr" } : {}), ...(thr?.hrZones ? { hrZones: thr.hrZones } : {}) });
 // What a corrected draft keeps from the one it replaces: where it came from and the thresholds.
-const keepSource = (d) => ({ ...(d.from ? { from: d.from } : {}), ...(d.pace ? { pace: d.pace } : {}), ...(d.lthr ? { lthr: d.lthr } : {}), ...(d.runBy ? { runBy: d.runBy } : {}) });
+const keepSource = (d) => ({ ...(d.from ? { from: d.from } : {}), ...(d.pace ? { pace: d.pace } : {}), ...(d.lthr ? { lthr: d.lthr } : {}), ...(d.runBy ? { runBy: d.runBy } : {}), ...(d.hrZones ? { hrZones: d.hrZones } : {}) });
 
 // A coach-built workout saved without an Intervals.icu account (a rider who hasn't picked one): plan only.
 function saveToPlan(plan, draft, date, today) {

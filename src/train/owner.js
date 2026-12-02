@@ -60,22 +60,46 @@ export async function athleteInfo(env, owner) {
   const lthr = run.lthr || ride.lthr || list.find((s) => s.lthr > 0)?.lthr || a?.lthr || null;
   const info = {
     id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", ftp: ride.ftp || ride.indoor_ftp || null,
-    runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: lthr, v: INFO_V,
+    runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: lthr, runHr: hrZonesOf(run, ride, list), v: INFO_V,
   };
   await env.USERS.put("train:athlete", JSON.stringify(info), { expirationTtl: 3600 });
   return withMyPace(env, info);
 }
 
-const INFO_V = 2;
+const INFO_V = 3;
+
+// The rider's heart rate zones for runs: the Run settings' zones, else the ride's, else any sport's. Intervals.icu
+// keeps them as the top bpm of each zone ([157, 166, 175, 185, 190, 196, 205]) with names. Zones made in Garmin
+// Connect aren't in the API: Intervals.icu works its zones out from the LTHR and max heart rate set there.
+function hrZonesOf(run, ride, list) {
+  const ok = (s) => Array.isArray(s?.hr_zones) && s.hr_zones.length >= 4 && s.hr_zones.every((x, i, a) => x > 60 && x < 240 && (!i || x > a[i - 1]));
+  const src = [["run", run], ["ride", ride], ...list.map((x) => ["other", x])].find(([, x]) => ok(x));
+  if (!src) return null;
+  const [from, x] = src;
+  return { max: x.hr_zones.map(Math.round), names: Array.isArray(x.hr_zone_names) ? x.hr_zone_names.map((n) => String(n || "").slice(0, 30)) : [], from };
+}
 
 // The threshold pace the rider gave in Watts Next (m/s), kept beside what comes from Intervals.icu.
 const MY_PACE = "train:runpace";
 // runBy: "hr" when the rider wants runs set by heart rate (% of LTHR) instead of pace (train:runby).
 const RUN_BY = "train:runby";
+// Heart rate zones the rider set in Watts Next (train:hrzones, { max: [top bpm of each zone] }), used instead of
+// Intervals.icu's.
+const MY_HR = "train:hrzones";
 async function withMyPace(env, info) {
-  const [mine, by] = await Promise.all([env.USERS.get(MY_PACE).catch(() => null), env.USERS.get(RUN_BY).catch(() => null)]);
-  return { ...info, myPace: Number(mine) || null, runBy: by === "hr" ? "hr" : "pace" };
+  const [mine, by, hr] = await Promise.all([env.USERS.get(MY_PACE).catch(() => null), env.USERS.get(RUN_BY).catch(() => null), env.USERS.get(MY_HR, "json").catch(() => null)]);
+  return { ...info, myPace: Number(mine) || null, runBy: by === "hr" ? "hr" : "pace", myHr: validZones(hr?.max) ? { max: hr.max } : null };
 }
+export const validZones = (max) => Array.isArray(max) && max.length >= 4 && max.length <= 7 && max.every((x, i) => Number.isInteger(x) && x >= 80 && x <= 230 && (!i || x > max[i - 1]));
+export const setMyHrZones = (env, max) => (max ? env.USERS.put(MY_HR, JSON.stringify({ max })) : env.USERS.delete(MY_HR));
+// The zones runs use: the rider's own from Watts Next (with Intervals.icu's zone names, and the LTHR to send them
+// as % of LTHR, since Intervals.icu's "Z2 HR" would use its own zones), else Intervals.icu's.
+export function runHrZones(athlete) {
+  const own = athlete?.myHr, icu = athlete?.runHr;
+  if (!own) return icu || null;
+  return { max: own.max, names: own.max.map((_, i) => icu?.names?.[i] || DEFAULT_HR_NAMES[i] || ""), from: "watts", lthr: athlete?.runLthr || null };
+}
+export const DEFAULT_HR_NAMES = ["Recovery", "Aerobic", "Tempo", "SubThreshold", "SuperThreshold", "Aerobic Capacity", "Anaerobic"];
 export const setRunBy = (env, by) => (by === "hr" ? env.USERS.put(RUN_BY, "hr") : env.USERS.delete(RUN_BY));
 export const setMyPace = (env, speed) => (speed ? env.USERS.put(MY_PACE, String(speed)) : env.USERS.delete(MY_PACE));
 
@@ -87,6 +111,7 @@ export const thresholds = (athlete) => ({
   pace: athlete?.runPace || athlete?.myPace || null,
   lthr: athlete?.runLthr || null,
   runBy: athlete?.runBy === "hr" && athlete?.runLthr ? "hr" : "pace",
+  hrZones: runHrZones(athlete),
 });
 
 // Whose Watts Next a signed-in session opens: { owner, riderId, isOwner, waiting } or null (no longer a member, or
