@@ -9,12 +9,14 @@
 // Gemma 4 26B 9,091 / 27,273, Llama 4 Scout 24,545 / 77,273. A chat message is about 6,000 tokens sent.
 export const AI_CONFIG = {
   first: "workers-ai",
-  // Coach chat, where the rider waits: Llama 4 Scout answers and calls the plan tools reliably, and quickly.
-  chatModel: "@cf/meta/llama-4-scout-17b-16e-instruct",
+  // Coach chat, where the rider waits: Gemma 4 has tool calling built in (Llama 4 Scout often described a change
+  // or wrote the call as text instead of making it) and costs about a third of Scout's neurons.
+  chatModel: "@cf/google/gemma-4-26b-a4b-it",
   // Daily review, daily note, AI-built plans (nobody waits): GLM 4.7 Flash, the cheapest on neurons.
   workersModel: "@cf/zai-org/glm-4.7-flash",
-  // The second Workers AI model to try in both chains.
+  // The second Workers AI model to try in both chains (when it's the chat's own model, the chat uses spareChatModel).
   spareModel: "@cf/google/gemma-4-26b-a4b-it",
+  spareChatModel: "@cf/meta/llama-4-scout-17b-16e-instruct",
   // Empty: the "flash-latest" alias, or the newest Flash model when Google retires one (see gemini.js).
   geminiModel: "",
   // Gemini's lite model has its own free quota and is rarely busy: the chat's last try.
