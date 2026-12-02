@@ -499,7 +499,7 @@ ${actionList([{ action: `${base}/logout`, title: "Sign out", sub: "Otherwise you
 async function ridersCard(env, base) {
   const all = Object.entries(await listRiders(env)).sort(([, a], [, b]) => Number(!!a.approved) - Number(!!b.approved) || String(b.seen).localeCompare(String(a.seen)));
   const count = approvedCount(Object.fromEntries(all));
-  if (!all.length) return `<div class="card"><p class="note" style="margin:0">No one else yet. Connector members can sign in with Intervals.icu at this page's address, then they show up here for you to approve. Up to ${maxRiders(env)} riders.</p></div>`;
+  if (!all.length) return `<div class="card"><p class="note" style="margin:0">No one else yet. Anyone with an Intervals.icu account can sign in at this page's address (they don't need the connector), then they show up here for you to approve. Up to ${maxRiders(env)} riders.</p></div>`;
   const btn = (id, action, label, ghost) => `<form method="post" action="${base}/settings/riders"><input type="hidden" name="id" value="${esc(id)}"><input type="hidden" name="action" value="${action}"><button class="small${ghost ? " ghost" : ""}" type="submit">${label}</button></form>`;
   const rows = all
     .map(([id, r]) => `<li><div class="grow"><b>${esc(r.name || id)}</b><span class="note" style="display:block;margin:0">${r.approved ? `Last opened ${dayLabel(r.seen)}` : `Waiting since ${dayLabel(r.joined)}`}</span></div>${r.approved ? "" : btn(id, "approve", "Approve")}${btn(id, "remove", r.approved ? "Remove" : "Decline", true)}</li>`)
