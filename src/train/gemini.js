@@ -789,10 +789,14 @@ const TOOL_NAMES = WORKERS_TOOLS.map((t) => t.name);
 // An answer that says something was built or changed ("Here's a preview", "I'll build a Tempo run") while no
 // tool was called: nothing happened, and the athlete sees no preview. The model is told so once and asked to make
 // the call; if it still doesn't, the next model in the chain gets a go (its plain answer is kept in case none does).
-const PROMISE = /\b(here'?s (a|the) preview|preview of (the|this|your|what)|i'?ll show you a preview|i'?ll (build|create|add|put|move|swap|skip|set|change|replace|make)\b|i'?ve (built|created|added|put|moved|swapped|skipped|set|changed|replaced|made)\b|i have (built|created|added|put|moved|swapped|skipped|set|changed|replaced|made)\b)/i;
-export const promisesAction = (text) => PROMISE.test(String(text || ""));
+const PROMISE = /(\[workout (the coach built|read from)|\bapp note\b|\bhere'?s (a|the) preview|\bpreview of (the|this|your|what)|\bi'?ll show you a preview|\bi'?ll (build|create|add|put|move|swap|skip|set|change|replace|make)\b|\bi'?ve (built|created|added|put|moved|swapped|skipped|set|changed|replaced|made)\b|\bi have (built|created|added|put|moved|swapped|skipped|set|changed|replaced|made)\b)/i;
+// Weaker: "Here's a 3-block tempo run:", "Let's see what it looks like", "I can build" count only when the answer
+// also spells out a workout (warm-up and cool-down), i.e. it wrote the workout instead of building it.
+const OFFER = /(\blet'?s see (what|how) it looks|\bhere'?s (a|an|the|your|another)\b[^.\n]{0,40}\b(run|ride|workout|session)\b|\bi can build\b)/i;
+const SPELLED = (t) => /warm-?\s?up/i.test(t) && /cool-?\s?down/i.test(t);
+export const promisesAction = (text) => PROMISE.test(String(text || "")) || (OFFER.test(String(text || "")) && SPELLED(String(text || "")));
 const NUDGE =
-  "(From the app, not the athlete) Your answer says you built or changed something, but you called no tool, so nothing happened and the athlete sees no preview. Make the tool call now: build_workout for a new workout (steps in %), or the plan tool for a change. Don't describe it in text.";
+  "(From the app, not the athlete) Your answer says you built or changed something, but you called no tool, so nothing happened and the athlete sees no preview. Make the tool call now: build_workout for a new workout (steps in %), or the plan tool for a change. Don't describe it in text, and never write the app's notes from the chat history.";
 
 // Models sometimes write a tool call into the answer instead of making it, even half-formed:
 // `[{"set_ride","arguments":{...}}]`. The rider never sees that: code with a tool name or call JSON goes, and so
@@ -801,7 +805,11 @@ export function cleanReply(text) {
   const names = TOOL_NAMES.join("|");
   const tool = new RegExp(`\\b(${names})\\b`);
   const callish = (x) => tool.test(x) || /"(arguments|parameters|workout_id)"\s*:/.test(x);
-  let t = String(text || "").replace(/```[\s\S]*?(```|$)/g, (m) => (callish(m) ? "" : m));
+  let t = String(text || "")
+    .replace(/```[\s\S]*?(```|$)/g, (m) => (callish(m) ? "" : m))
+    // the chat history's notes about built or photo workouts, copied into the answer (old and current form)
+    .replace(/\[Workout (the coach built|read from the athlete's photo):[\s\S]*?(\]|$)/g, "")
+    .replace(/\(App note, not part of the reply:[^\n]*/g, "");
   t = t.split("\n").filter((line) => !callish(line)).join("\n");
   return t.replace(/\n{3,}/g, "\n\n").trim();
 }

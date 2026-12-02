@@ -762,7 +762,7 @@ assert(coachHtml.includes('class="composer"') && coachHtml.includes('id="go"') &
   // later questions see what the photo held
   r = await post("/watts-next/coach", { q: "what did I send?" });
   const hist = G.calls.at(-1).body.contents.map((c) => c.parts[0].text).join("\n");
-  assert(hist.includes("[Photo of a workout]") && hist.includes("Workout read from the athlete's photo: Gym (strength)") && !hist.includes("base64"), "the text AIs see the photo's workout, not the image");
+  assert(hist.includes("[Photo of a workout]") && hist.includes('read_photo found "Gym" (strength)') && !hist.includes("base64"), "the text AIs see the photo's workout, not the image");
   G.planFn = keepPlanFn;
 }
 // a retired model: look up Google's model list, switch to the newest Flash, remember it
@@ -2226,5 +2226,15 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   P.calls = []; P.stubborn.add(GEMMA);
   out = await coachChat(e4, JSON.parse(JSON.stringify(pl)), day, { ftp: 230 }, [{ role: "user", text: "build it" }]);
   assert(!out.draft && out.model === SCOUT && out.reply.startsWith("I'll build a Tempo run") && out.reply.endsWith("(Nothing was built or changed yet: the coach couldn't make it just now. Try asking again.)") && !out.changes.length, "no model makes the call: the first answer is shown, saying nothing was made");
+}
+{
+  // Gemma copied the chat history's note about a built workout into its answer instead of calling build_workout
+  const { cleanReply, promisesAction } = await import("./src/train/gemini.js");
+  const { draftForHistory } = await import("./src/train/photo.js");
+  const copied = "I can build another tempo run with 3 blocks.\n\nHere's a 3-block tempo run:\n\nWarm-up: 10 minutes at 80% of threshold pace\nTempo blocks: 3 x 8 minutes at 94%\nCool-down: 5 minutes at 70%\n\nLet's see what it looks like.\n[Workout the coach built: Tempo run 3×8 (run) for Wed 2 Dec, shown as a preview, waiting for the athlete's yes (Save).\n- 10m ramp 70-80% Pace\n- 3 × 8m 94% Pace, 4m jog\n- 5m 70% Pace]";
+  assert(promisesAction(copied) && !cleanReply(copied).includes("Workout the coach built") && !cleanReply(copied).includes("5m 70% Pace]"), "a copied history note counts as not built, and never reaches the athlete");
+  assert(!promisesAction("Today's ride is a 60-minute endurance ride: warm up for 10 minutes and cool down at the end.") && !promisesAction("Here's your week: three rides and a rest day."), "explaining a workout isn't taken for building one");
+  const note = draftForHistory({ from: "coach", name: "Tempo run 3×8", kind: "run", date: "2026-12-02", status: "pending", steps: [{ d: 600, p: 75 }] });
+  assert(note.startsWith("\n(App note, not part of the reply: build_workout made") && note.trim().split("\n").length === 1 && cleanReply("Sure." + note) === "Sure.", "the history note is one line naming the tool, so a copy of it is dropped");
 }
 console.log(`\nall ${n} train tests passed`);

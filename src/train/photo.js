@@ -263,7 +263,13 @@ export function draftForHistory(d) {
   if (!d) return "";
   const what = d.kind === "strength" ? d.exercises.join("\n") : toIntervalsText(d.steps, { sport: d.kind });
   const st = { pending: "shown as a preview, waiting for the athlete's yes (Save)", saved: "saved", cancelled: "not saved", replaced: "replaced by a corrected version" }[d.status] || d.status;
-  return `\n[${d.from === "coach" ? "Workout the coach built" : "Workout read from the athlete's photo"}: ${d.name} (${d.kind}) for ${d.date}, ${st}.\n${what}]`;
+  // One line, written as the app's note naming the tool: models copied the earlier "[Workout the coach built: ...]"
+  // block into their answers instead of calling build_workout. If one copies this line, the chat drops it
+  // (gemini.js cleanReply) and asks for the real call.
+  const steps = String(what || "").split("\n").map((x) => x.replace(/^[-\s]+/, "").trim()).filter(Boolean).join("; ");
+  return d.from === "coach"
+    ? `\n(App note, not part of the reply: build_workout made "${d.name}" (${d.kind}) for ${d.date}, ${st}: ${steps}.)`
+    : `\n(App note, not part of the reply: read_photo found "${d.name}" (${d.kind}) for ${d.date}, ${st}: ${steps}.)`;
 }
 
 const STATUS = {
