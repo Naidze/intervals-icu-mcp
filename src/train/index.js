@@ -397,9 +397,9 @@ ${targetsCard(base, athlete)}`;
 function targetsCard(base, athlete) {
   const lthr = athlete?.runLthr, by = athlete?.runBy === "hr" && lthr ? "hr" : "pace";
   const opt = (v, title, sub, off = false) => `<label class="opt"${off ? ' style="opacity:.55"' : ""}><input type="radio" name="runby" value="${v}"${by === v ? " checked" : ""}${off ? " disabled" : ""}><span><b>${title}</b><small>${sub}</small></span></label>`;
-  return `<form class="card" method="post" action="${base}/settings/pace"><label style="margin-top:0">Run targets</label><div class="opts">
+  return `<form class="card" method="post" action="${base}/settings/pace" style="margin-top:12px"><label style="margin-top:0">Run targets</label><div class="opts">
 ${opt("pace", "Pace", "Each step has a pace range in min/km. Best on flat routes and the track.")}
-${opt("hr", "Heart rate", lthr ? `Each step has a heart rate range from your LTHR (${lthr} bpm): threshold reps at about 96-99%, easy running at 84-89%. Steadier on hills, in heat and on tired legs. Reps under 2 minutes keep a pace target, since heart rate can't catch up with them.` : "Needs a lactate threshold heart rate (LTHR) in your Intervals.icu run settings.", !lthr)}</div>
+${opt("hr", "Heart rate", lthr ? `Each step has a heart rate range from your LTHR (${lthr} bpm): threshold reps at about 96-99%, easy running at 84-89%. Steadier on hills, in heat and on tired legs. Reps under 2 minutes keep a pace target, since heart rate can't catch up with them.` : "Needs a threshold heart rate (LTHR) in your Intervals.icu settings (Heart Rate Settings, Threshold HR).", !lthr)}</div>
 <div style="margin-top:12px"><button type="submit">Save</button></div><p class="note">Runs already on your calendar change at the next sync, or press Sync now on the Plan page.</p></form>`;
 }
 
