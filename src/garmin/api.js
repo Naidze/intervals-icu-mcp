@@ -20,7 +20,7 @@ export async function garminExchange(apiKey) {
   });
   const text = await res.text();
   if (res.status === 401 || res.status === 403) {
-    throw new Error("Garmin rejected the API key (wrong, expired or revoked). Create a new one in Garmin Connect and add it at /garmin.");
+    throw new Error("Garmin rejected the API key (wrong, expired or revoked). Create a new one in Garmin Connect and add it at /garmin or in Watts Next Settings.");
   }
   if (!res.ok) throw new Error(`Garmin token request failed (${res.status}): ${text.slice(0, 200)}`);
   let token = text.trim();
