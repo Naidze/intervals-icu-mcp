@@ -2192,4 +2192,12 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   html = await r.text();
   assert(r.status === 400 && /name="sport" value="run" checked/.test(html) && html.includes("Pick the event date."), "a form error keeps Running picked");
 }
+{
+  // a tool call written into the answer (even half-formed) never reaches the athlete
+  const { cleanReply } = await import("./src/train/gemini.js");
+  const leaked = 'I found some run workouts for you. How about "Tempo run 20"?\n\nLet me know which one you prefer.\n\nFor example, I can add "run-th-tempo-20" on Wed 2 Dec with `[{"set_ride","arguments":{"date":"Wed 2 Dec","workout_id":"run-th-tempo-20"}}]`.';
+  const c = cleanReply(leaked);
+  assert(c === 'I found some run workouts for you. How about "Tempo run 20"?\n\nLet me know which one you prefer.', "a tool call written as text is taken out of the answer, with its line");
+  assert(cleanReply("Easy day.\n```json\n{\"name\": \"skip_ride\", \"parameters\": {}}\n```") === "Easy day." && cleanReply("Ride easy today.") === "Ride easy today.", "code with a call goes; plain answers stay as they are");
+}
 console.log(`\nall ${n} train tests passed`);
