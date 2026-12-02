@@ -10,7 +10,7 @@ import { APP_NAME } from "../config.js";
 import { intervals } from "../intervals/api.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { getConfig } from "../texts.js";
-import { escapeHtml, randomToken, sha256, timingSafeEqual } from "../util.js";
+import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
 import { page } from "./layout.js";
 
 const INTRO = `<p>Get a personal connector so Claude or ChatGPT can read your Intervals.icu training (history, fitness, fatigue and form), answer questions about it, suggest workouts, and add them to your calendar, including straight from a photo of the whiteboard.</p>`;
@@ -59,8 +59,8 @@ export async function createMember(env, { athleteId, name, apiKey = null, access
   const hash = await sha256(token);
   const now = new Date().toISOString();
   const rec = { name, athleteId, created: now, via, ...keep };
-  if (apiKey) rec.apiKey = apiKey;
-  if (accessToken) Object.assign(rec, { accessToken, scope, tokenSavedAt: now });
+  if (apiKey) rec.apiKey = await sealSecret(env, apiKey);
+  if (accessToken) Object.assign(rec, { accessToken: await sealSecret(env, accessToken), scope, tokenSavedAt: now });
   await env.USERS.put("user:" + hash, JSON.stringify(rec));
   if (athleteId) await env.USERS.put("athlete:" + athleteId, hash);
   return { token, rec };

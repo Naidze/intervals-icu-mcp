@@ -796,4 +796,26 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
   assert(tl2.result.tools.length && !tl2.result.tools.some((t) => t.name.startsWith("garmin_")), "members signed in with Intervals.icu get no Garmin tools");
 }
 
+{
+  // Credentials encrypted at rest with CREDENTIALS_KEY: Intervals.icu keys and tokens, and Garmin keys.
+  const { createMember } = await import("./src/pages/join.js");
+  const { resolveUser, userForSub } = await import("./src/users.js");
+  const { saveMemberToken } = await import("./src/intervals/oauth.js");
+  const envC = { ...env, CREDENTIALS_KEY: "test-secret" };
+  const { token } = await createMember(envC, { athleteId: "i700", name: "Enc", apiKey: "enckey123", via: "key" });
+  const hash = store.get("athlete:i700");
+  const raw = JSON.parse(store.get("user:" + hash));
+  assert(raw.apiKey.startsWith("enc:v1:") && !store.get("user:" + hash).includes("enckey123"), "a new member's API key is stored encrypted");
+  assert((await resolveUser(token, envC)).cred === "enckey123", "it's decrypted for Intervals.icu calls");
+  assert((await resolveUser(token, env)) === null, "without the secret an encrypted record can't be used");
+  await saveMemberToken(envC, "i700", "enctok999", "");
+  const raw2 = JSON.parse(store.get("user:" + hash));
+  assert(raw2.accessToken.startsWith("enc:v1:") && raw2.apiKey.startsWith("enc:v1:") && (await userForSub("i700", envC)).cred.token === "enctok999", "a fresh OAuth token is stored encrypted too");
+  store.set("athlete:i701", "h701");
+  store.set("user:h701", JSON.stringify({ name: "Old", athleteId: "i701", apiKey: "oldplain1", garminKey: "oldgarmin1" }));
+  const old = await userForSub("i701", envC);
+  const raw3 = JSON.parse(store.get("user:h701"));
+  assert(old.cred === "oldplain1" && raw3.apiKey.startsWith("enc:v1:") && raw3.garminKey.startsWith("enc:v1:"), "records saved before the secret are encrypted the first time they're read");
+}
+
 console.log(`\nall ${n} tests passed`);
