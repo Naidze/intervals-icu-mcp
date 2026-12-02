@@ -98,11 +98,15 @@ ${r ? `<div class="rhead"><div class="ring b-${r.band}" style="--v:${r.score}"><
 }
 
 // "Adjusted from X." plus the reason from the change log, in plain words: sentences that only repeat the swap
-// ("Changed 2026-12-01 from A to B.") are dropped and dates read as "today" / "Wed 2 Dec".
+// ("Changed 2026-12-01 from A to B.") are dropped and dates read as "today" / "Wed 2 Dec". Only a log line that
+// led to the ride on the day now gives the reason (an older change may be about a ride that was replaced again),
+// and a ride by the same name as the one planned isn't called adjusted.
 function adaptedNote(plan, todays, today) {
   const s = todays.find((x) => x.adapted && x.original && x.status !== "skipped");
   if (!s) return "";
-  const text = (plan.log || []).find((l) => l.date === s.date)?.text || "";
+  const now = workoutById(s.workoutId)?.name || "", was = workoutById(s.original)?.name || "";
+  if (!now || now === was) return "";
+  const text = (plan.log || []).find((l) => l.date === s.date && String(l.text || "").includes(now))?.text || "";
   const why = plainDates(
     text
       .split(/(?<=[.!?])\s+/)
@@ -110,12 +114,10 @@ function adaptedNote(plan, todays, today) {
       .join(" "),
     today
   );
-  const head = s.original !== s.workoutId ? `Adjusted from <b>${esc(workoutById(s.original).name)}</b>.` : "";
-  if (!head && !why) return "";
-  return `<div class="flash">${head}${head && why ? " " : ""}${esc(why)}</div>`;
+  return `<div class="flash">Adjusted from <b>${esc(was)}</b>.${why ? " " + esc(why) : ""}</div>`;
 }
 
-export { plainDates };
+export { plainDates, adaptedNote };
 
 function rpePrompts(plan, today, base) {
   const due = allSessions(plan).filter((s) => s.status === "done" && s.rpe == null && s.date >= addDays(today, -3) && s.date <= today);

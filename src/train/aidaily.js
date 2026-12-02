@@ -46,6 +46,7 @@ Rules you must follow:
 - Keep at least one full day off (no ride, no strength) every week; don't add rides on rest days.
 - Keep about 80% of riding easy. Don't change more than needed: 0 to 3 changes.
 - Every date in the data has its weekday next to it (e.g. "Wed 2026-12-02"). In the note, name days only with those weekdays, and describe the plan as it is after your changes.
+- For how long ago strength was, use the "Strength sessions" line. Each "why" is shown on the day it is about, so write it without "yesterday", "today" or "tomorrow": name days by their date (YYYY-MM-DD).
 Answer with JSON only:
 {"note": "2-3 short sentences for the rider about today as the TODAY line (and your changes) leave it: how to ride it and why anything changed; with no ride today, a rest or strength-day tip and the next ride (no greetings, no markdown, no medical advice)",
  "changes": [{"action": "swap", "date": "YYYY-MM-DD", "workout_id": "id", "why": "short reason"}, {"action": "move", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "why": "..."}, {"action": "skip", "date": "YYYY-MM-DD", "why": "..."}, {"action": "restore", "date": "YYYY-MM-DD", "why": "..."}]}`;
@@ -65,6 +66,14 @@ function prompt(plan, today, athlete, checkin) {
 }
 
 const clean = (t, n = 160) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
+
+// A reason is shown on the day it is about, maybe days after it was written: "yesterday" / "today" / "tomorrow"
+// become the dates they meant when written, and the page says them again from the day it is read (plainDates).
+export const absDays = (t, today) =>
+  String(t || "")
+    .replace(/\b(?:on\s+)?yesterday\b/gi, addDays(today, -1))
+    .replace(/\b(?:on\s+)?tomorrow\b/gi, addDays(today, 1))
+    .replace(/\btoday\b/gi, today);
 
 // "Sat 2026-12-05" (the weekday the AI sees in its data) or "2026-12-05" → "2026-12-05".
 const isoOf = (d) => (typeof d === "string" ? (d.match(/\d{4}-\d{2}-\d{2}/) || [d])[0] : d);
@@ -146,7 +155,7 @@ export async function aiAdapt(env, plan, today, ready, athlete, checkin, { timeo
       rejected++;
       continue;
     }
-    const why = clean(c.why);
+    const why = clean(absDays(c.why, today));
     changes.push({ date: isoOf(c.date) || isoOf(c.to) || today, kind: "ai", text: `${r.text}${why ? ` ${why.replace(/^[a-z]/, (x) => x.toUpperCase())}${/[.!?]$/.test(why) ? "" : "."}` : ""}` });
   }
   // Readiness says rest: today is a day off, whatever the AI said.
