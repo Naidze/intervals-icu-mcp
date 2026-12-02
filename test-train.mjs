@@ -2080,7 +2080,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const base = { USERS, GEMINI_API_KEY: "k", AI: { run: async () => ({ response: "x" }) } };
   const ids = (job, e = base) => aiSteps(e, job).map((st) => stepName(st)).join(" > ");
   assert(ids("chat") === "Gemma 4 > Llama 4 Scout > Gemini > Gemini Flash-Lite", "chat: Gemma 4, then Llama 4 Scout, Gemini and Gemini Flash-Lite");
-  assert(ids("background") === "GLM 4.7 Flash > Gemma 4 > Gemini", "background jobs: GLM, then Gemma 4 and Gemini");
+  assert(ids("background") === "GLM 4.7 Flash > Llama 4 Scout > Gemma 4 > Gemini", "background jobs: GLM, then Llama 4 Scout, Gemma 4 and Gemini");
+  assert(ids("background", { ...base, WORKERS_AI_MODEL: "@cf/meta/llama-4-scout-17b-16e-instruct" }).split(" > ").length === new Set(ids("background", { ...base, WORKERS_AI_MODEL: "@cf/meta/llama-4-scout-17b-16e-instruct" }).split(" > ")).size, "a model is never asked twice in one chain");
   assert(ids("chat", { ...base, AI_FIRST: "gemini" }) === "Gemini > Gemini Flash-Lite > Gemma 4 > Llama 4 Scout" && ids("chat", { ...base, WORKERS_CHAT_SPARE_MODEL: "" }) === "Gemma 4 > Gemini > Gemini Flash-Lite" && ids("chat", { USERS, AI: base.AI }) === "Gemma 4 > Llama 4 Scout" && ids("chat", { ...base, WORKERS_CHAT_MODEL: "@cf/meta/llama-4-scout-17b-16e-instruct" }) === "Llama 4 Scout > Gemma 4 > Gemini > Gemini Flash-Lite", "AI_FIRST, an empty spare model and a missing Gemini key change the chain");
   assert(aiSteps(base, "chat").reduce((a, st) => a + st.ms, 0) <= 50000, "the chat chain fits in its 50 s");
   const pl = JSON.parse(store.get("train:plan"));
@@ -2121,8 +2122,14 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const note = await dailyNote(e3, pl, today3, null);
   assert(note === `${GLM} here.` && R.calls.join() === `${GLM},${GLM}`, "a background job tries GLM once more after an error");
   R.calls = []; R.fail.set(GLM, { n: 2, msg: "5000: upstream error" });
-  assert((await dailyNote(e3, pl, today3, null)) === `${FIRST} here.` && R.calls.join() === `${GLM},${GLM},${FIRST}`, "and then hands over to Gemma 4"); 
+  assert((await dailyNote(e3, pl, today3, null)) === `${SECOND} here.` && R.calls.join() === `${GLM},${GLM},${SECOND}`, "and then hands over to Llama 4 Scout");
   store.delete("train:ai-cool");
+  // a resting model is named in the message, so it's clear why it wasn't asked
+  store.set("train:ai-cool", JSON.stringify({ ["workers-ai:" + GLM]: Date.now() + 60000 }));
+  R.calls = []; R.fail.set(SECOND, { n: 9, msg: "5000: upstream error" }); R.fail.set(FIRST, { n: 9, msg: "5000: upstream error" });
+  const restWhy = await dailyNote({ ...e3, GEMINI_API_KEY: "" }, pl, today3, null).catch((e) => geminiTrouble(e));
+  assert(!R.calls.includes(GLM) && restWhy.includes("GLM 4.7 Flash was resting after a recent failure") && restWhy.includes("Llama 4 Scout and Gemma 4"), "a resting model is named in the message");
+  store.delete("train:ai-cool"); R.fail.clear();
   // a used-up allowance: the other Workers AI model isn't tried (it's the same allowance)
   R.calls = []; R.fail.set(GLM, { n: 1, msg: "4006: you have used up your daily free allocation of 10,000 neurons" });
   const why = await dailyNote({ ...e3, GEMINI_API_KEY: "" }, pl, today3, null).catch((e) => geminiTrouble(e));
