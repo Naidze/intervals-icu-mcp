@@ -47,20 +47,26 @@ export async function ownerChoices(env) {
 // (train:runpace, see thresholds), for when it isn't set there.
 export async function athleteInfo(env, owner) {
   const cached = await env.USERS.get("train:athlete", "json");
-  if (cached) return withMyPace(env, cached);
+  // v: the shape of the cached info; an older one (cached before running, without LTHR) is read again.
+  if (cached?.v === INFO_V) return withMyPace(env, cached);
   const [a, sports] = await Promise.all([
     intervals(owner.cred, "/athlete/0"),
     intervals(owner.cred, "/athlete/0/sport-settings").catch(() => null),
   ]);
   const ride = (Array.isArray(sports) ? sports : a?.sportSettings || []).find((s) => (s.types || []).includes("Ride")) || {};
-  const run = (Array.isArray(sports) ? sports : a?.sportSettings || []).find((s) => (s.types || []).includes("Run")) || {};
+  const list = Array.isArray(sports) ? sports : a?.sportSettings || [];
+  const run = list.find((s) => (s.types || []).includes("Run")) || {};
+  // LTHR from the run settings, else any sport's (Intervals.icu often has one threshold heart rate for all).
+  const lthr = run.lthr || ride.lthr || list.find((s) => s.lthr > 0)?.lthr || a?.lthr || null;
   const info = {
     id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", ftp: ride.ftp || ride.indoor_ftp || null,
-    runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: run.lthr || null,
+    runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: lthr, v: INFO_V,
   };
   await env.USERS.put("train:athlete", JSON.stringify(info), { expirationTtl: 3600 });
   return withMyPace(env, info);
 }
+
+const INFO_V = 2;
 
 // The threshold pace the rider gave in Watts Next (m/s), kept beside what comes from Intervals.icu.
 const MY_PACE = "train:runpace";

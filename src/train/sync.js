@@ -20,7 +20,8 @@ export async function loadPlan(env) {
     const [athlete, mine, by] = await Promise.all(["train:athlete", "train:runpace", "train:runby"].map((k) => env.USERS.get(k, k === "train:athlete" ? "json" : undefined).catch(() => null)));
     setRunPace(plan, athlete?.runPace || Number(mine) || null);
     // Heart rate targets only with an LTHR in Intervals.icu (as in thresholds, owner.js).
-    Object.defineProperty(plan, "runBy", { value: by === "hr" && athlete?.runLthr ? "hr" : "pace", enumerable: false, configurable: true, writable: true });
+    // (A setting saved by heart rate stays so while the athlete info cache refills.)
+    Object.defineProperty(plan, "runBy", { value: by === "hr" && (athlete?.runLthr || !athlete) ? "hr" : "pace", enumerable: false, configurable: true, writable: true });
   }
   return plan;
 }
