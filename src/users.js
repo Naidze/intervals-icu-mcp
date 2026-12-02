@@ -4,6 +4,7 @@
 // "Connect Intervals.icu" (OAuth, preferred) and/or `apiKey` (a pasted personal API key, the fallback).
 // Lookups return the record plus `cred`, the credential to pass to intervals(). `cred` is never stored.
 
+import { garminTokenKey } from "./garmin/api.js";
 import { sha256, timingSafeEqual } from "./util.js";
 
 // The credential intervals() takes: the OAuth token when there is one, else the API key.
@@ -45,4 +46,33 @@ export async function isOwner(user, env) {
   if (env.OWNER_ATHLETE_ID) return id === String(env.OWNER_ATHLETE_ID);
   const picked = env.USERS ? await env.USERS.get("train:owner") : null;
   return !!picked && id === String(picked);
+}
+
+// Where an athlete's Garmin key is kept: their connector member record (so the connector's Garmin tools and Watts
+// Next share one key), else their Watts Next record (train:rider:<id>, for an owner who never joined the connector).
+async function garminHome(env, athleteId) {
+  const hash = await env.USERS.get("athlete:" + athleteId);
+  if (hash && (await env.USERS.get("user:" + hash))) return "user:" + hash;
+  const own = "train:rider:" + athleteId;
+  return (await env.USERS.get(own)) ? own : null;
+}
+
+// Save a Garmin key (already checked with Garmin: `token` is what garminExchange returned) or, with key null, remove
+// it. Returns false when the athlete has no record to keep it on.
+export async function setGarminKey(env, athleteId, key, token = null) {
+  const id = String(athleteId || "");
+  const home = id ? await garminHome(env, id) : null;
+  if (!home) return false;
+  const rec = await env.USERS.get(home, "json");
+  if (key) {
+    rec.garminKey = key;
+    rec.garminSavedAt = new Date().toISOString();
+  } else {
+    delete rec.garminKey;
+    delete rec.garminSavedAt;
+  }
+  await env.USERS.put(home, JSON.stringify(rec));
+  if (key && token) await env.USERS.put(garminTokenKey(id), JSON.stringify({ ...token, forKey: rec.garminSavedAt }));
+  else await env.USERS.delete(garminTokenKey(id));
+  return true;
 }

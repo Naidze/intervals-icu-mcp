@@ -34,6 +34,7 @@ store.set("athlete:i1", "h1");
 const calls = [];
 let MOCKW = [], MOCKA = [], MOCKS = null, MOCKRUN = null;
 const G = { calls: [] };
+const GARMIN = { calls: [] };
 globalThis.fetch = async (url, init = {}) => {
   if (String(url).startsWith("https://generativelanguage.googleapis.com/")) {
     if (String(url).includes("/models?")) { G.lists = (G.lists || 0) + 1; return Response.json({ models: G.models || [] }); }
@@ -53,6 +54,11 @@ globalThis.fetch = async (url, init = {}) => {
     if (/recovery week/i.test(last.text || "") && G.recovery) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "recovery_week", args: G.recovery } }] } }] });
     if (/move/i.test(last.text)) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "move_ride", args: G.move } }] } }] });
     return Response.json({ candidates: [{ content: { parts: [{ text: "Your week looks good." }] } }] });
+  }
+  if (String(url).startsWith("https://personal.connectapi.garmin.com/")) {
+    const k = (init.headers.Authorization || "").replace(/^ApiKey /, "");
+    GARMIN.calls.push(k);
+    return k === "good-garmin-key" || k === "newer-garmin-key" ? Response.json({ access_token: "gtok" }) : new Response("no", { status: 401 });
   }
   if (String(url) === "https://intervals.icu/api/oauth/token") {
     const f = new URLSearchParams(init.body);
@@ -1720,7 +1726,9 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(r.status === 303 && rp && store.get("train:plan") === ownerPlan, "the rider's plan is saved in their own space");
   assert(calls.filter((c) => c.url.includes("/events/bulk")).at(-1).key === "rtok", "the rider's workouts go to their own calendar");
   html = await (await req("/watts-next/settings")).text();
-  assert(html.includes("Delete my Watts Next data") && !html.includes("Train with") && !html.includes("Instant updates"), "riders' settings leave out the owner's");
+  assert(html.includes("Delete my Watts Next data") && !html.includes("Train with") && !html.includes("Instant updates") && !html.includes("Garmin"), "riders' settings leave out the owner's");
+  r = await post("/watts-next/settings/garmin", { action: "save", gkey: "good-garmin-key" });
+  assert(r.status === 303 && r.headers.get("location") === "/watts-next/settings" && !GARMIN.calls.length && !JSON.parse(store.get("train:rider:i2")).garminKey, "a rider can't add a Garmin key");
   r = await post("/watts-next/settings", { owner: "i2" });
   assert(r.status === 303 && store.get("train:owner") !== "i2", "a rider can't pick the account");
   r = await post("/watts-next/settings/riders", { id: "i2", action: "remove" });
@@ -1750,6 +1758,32 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   cookie = ownerCookie;
   html = await (await worker.fetch(new Request(O + "/watts-next/settings", { headers: { cookie } }), envF)).text();
   assert(!html.includes("Train with") && html.includes("Intervals.icu i1") && html.includes(`action="/watts-next/logout"`) && html.includes("Riders"), "with OWNER_ATHLETE_ID the owner sees their account and Sign out, no picker");
+  // The owner's Garmin key, from Settings: kept on their connector member record, shared with the connector.
+  const reqF = (path, init = {}) => worker.fetch(new Request(O + path, { ...init, headers: { cookie, ...(init.headers || {}) } }), envF);
+  const postF = (path, fields) => reqF(path, { method: "POST", body: new URLSearchParams(fields), headers: { origin: O } });
+  assert(html.includes('id="garmin"') && html.includes("Connect Garmin") && html.includes("personalApiToken"), "the owner can add a Garmin key in Settings");
+  r = await postF("/watts-next/settings/garmin", { action: "save", gkey: "wrong-garmin-key" });
+  let loc = decodeURIComponent(r.headers.get("location"));
+  assert(r.status === 303 && loc.includes("garminerr=Garmin rejected the API key (wrong, expired or revoked). Create a new one in Garmin Connect and paste it here.") && !JSON.parse(store.get("user:h1")).garminKey, "a key Garmin rejects isn't saved");
+  r = await postF("/watts-next/settings/garmin", { action: "save", gkey: "good-garmin-key" });
+  const h1 = JSON.parse(store.get("user:h1"));
+  assert(r.headers.get("location") === "/watts-next/settings?garmin=saved#garmin" && h1.garminKey === "good-garmin-key" && h1.apiKey === "memberkey" && JSON.parse(store.get("garmin_token:i1")).forKey === h1.garminSavedAt, "a good key goes on the owner's member record, its token cached");
+  html = await (await reqF("/watts-next/settings?garmin=saved")).text();
+  assert(html.includes("<b>Connected</b>") && html.includes("Replace") && !html.includes("Connect Garmin") && html.includes("recovery and Garmin data"), "Settings show Garmin connected, with Replace and Remove");
+  await postF("/watts-next/settings/garmin", { action: "save", gkey: "newer-garmin-key" });
+  assert(JSON.parse(store.get("user:h1")).garminKey === "newer-garmin-key", "Replace swaps the key");
+  r = await postF("/watts-next/settings/garmin", { action: "remove" });
+  assert(r.headers.get("location") === "/watts-next/settings?garmin=removed#garmin" && !JSON.parse(store.get("user:h1")).garminKey && !store.has("garmin_token:i1"), "Remove forgets the key and its token");
+  // An owner who never joined the connector: the key stays on their Watts Next record, and survives signing in again.
+  const envG = { ...env, OWNER_ATHLETE_ID: "i5" };
+  const so = await finishWattsSignIn(envG, { athleteId: "i5", name: "Solo Owner", accessToken: "otok", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
+  cookie = so.headers.get("set-cookie").split(";")[0];
+  r = await worker.fetch(new Request(O + "/watts-next/settings/garmin", { method: "POST", body: new URLSearchParams({ action: "save", gkey: "good-garmin-key" }), headers: { cookie, origin: O } }), envG);
+  assert(r.headers.get("location").includes("garmin=saved") && JSON.parse(store.get("train:rider:i5")).garminKey === "good-garmin-key", "without a connector record the key goes on the Watts Next record");
+  await finishWattsSignIn(envG, { athleteId: "i5", name: "Solo Owner", accessToken: "otok2", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
+  const r5 = JSON.parse(store.get("train:rider:i5"));
+  assert(r5.garminKey === "good-garmin-key" && r5.accessToken === "otok2", "signing in again keeps the Garmin key");
+  store.delete("train:rider:i5");
   cookie = ownerCookie;
 }
 

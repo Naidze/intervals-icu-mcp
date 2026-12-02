@@ -6,7 +6,7 @@ Every friend gets their own personal connector URL, tied to their own Intervals.
 
 | Path | What it is |
 | --- | --- |
-| `/garmin` | Owner only: add or remove your own Garmin key. Other members get Garmin data through Intervals.icu. |
+| `/garmin` | Owner only: add or remove your own Garmin key (also in Watts Next Settings). Other members get Garmin data through Intervals.icu. |
 | `/join` | Sign-up page. Enter the invite code and press **Connect Intervals.icu** (or paste an API key), and you get a personal URL. The page has an **Instructions** button. |
 | `/intervals/callback` | Where Intervals.icu sends people back after Connect Intervals.icu. See **Connect Intervals.icu** below. |
 | `/mcp/<token>` | Personal connector. See **Tools** below. |
@@ -61,9 +61,9 @@ Garmin's Personal API key is for its owner's own use, so direct Garmin access is
 
 The owner can add their own [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) key (create one at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken)), so Claude or ChatGPT can also read Garmin data that Intervals.icu doesn't have.
 
-- **Owner:** add the key at **`/garmin`** with your connector URL (it proves who you are), after ticking the consent box. Re-joining keeps the key. The join form no longer asks for a Garmin key.
+- **Owner:** add, replace or remove the key under **Garmin** in Watts Next Settings (signed in as the owner), or at **`/garmin`** with your connector URL (it proves who you are), after ticking the consent box. Both save to the same place: your connector member record, else (if you never joined the connector) your Watts Next record `train:rider:<athleteId>`. In Watts Next, Garmin's Body Battery and sleep score feed the daily readiness. Re-joining or signing in again keeps the key. The join form no longer asks for a Garmin key.
 - **Other members** get no Garmin tools, even if they saved a key before Garmin became owner-only. They can still remove an old key at `/garmin`.
-- **Admin:** the `/admin` members list shows who has Garmin connected. Keys are managed only at `/garmin`.
+- **Admin:** the `/admin` members list shows who has Garmin connected. Keys are managed at `/garmin` or in Watts Next Settings.
 
 Only that member's connector gets five extra read-only tools:
 

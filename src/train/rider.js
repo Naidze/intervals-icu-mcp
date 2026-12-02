@@ -61,8 +61,12 @@ export async function riderRecord(env, athleteId) {
   return userForSub(athleteId, env);
 }
 
-export const saveRiderRecord = (env, athleteId, name, accessToken, scope = "") =>
-  env.USERS.put("train:rider:" + athleteId, JSON.stringify({ name: String(name || athleteId).slice(0, 80), athleteId, accessToken, scope, savedAt: new Date().toISOString() }));
+// Signing in again keeps a Garmin key the owner saved here (see setGarminKey in users.js).
+export async function saveRiderRecord(env, athleteId, name, accessToken, scope = "") {
+  const prev = await env.USERS.get("train:rider:" + athleteId, "json");
+  const keep = prev?.garminKey ? { garminKey: prev.garminKey, garminSavedAt: prev.garminSavedAt } : {};
+  await env.USERS.put("train:rider:" + athleteId, JSON.stringify({ name: String(name || athleteId).slice(0, 80), athleteId, accessToken, scope, savedAt: new Date().toISOString(), ...keep }));
+}
 
 // Riders other than the owner, in one KV record: { <athleteId>: { name, joined, seen, approved } }.
 // Signing in with Intervals.icu asks to join (approved: false); the owner approves riders in Settings.
