@@ -565,6 +565,8 @@ You can change the plan with the tools, but only when the athlete asks for a cha
 - When a preview is waiting and the athlete says "create", "save", "yes" or similar, they mean that workout: don't build or change anything else.
 - Which weeks are recovery weeks is set with recovery_week (the Plan chart shows it); adding or easing rides doesn't make a week a recovery week. When the athlete asks to make a different week the recovery week, call recovery_week. If the athlete has already changed the sessions themselves or wants them kept, use replan: false.
 - After changing things, say in one or two sentences what you changed, only what the tools reported.
+- To change something, call the tool. Never write a tool call, JSON or a workout id in your answer, not even as an example.
+- When you suggest a workout of the other sport (a run on a cycling plan), build it with build_workout so the athlete sees the preview, rather than only naming library workouts.
 Plain text, no markdown tables. Write dates for the athlete like "Wed 2 Dec", "today" or "tomorrow", never as YYYY-MM-DD.`;
 
 const TOOLS = [
@@ -743,7 +745,7 @@ async function geminiChat(env, plan, today, athlete, h, changes, t, ctx = {}) {
     if (left < t.min) throw new TooSlow(stepName(t.st));
     const parts = await generate(env, { systemInstruction: { parts: [{ text: CHAT_PROMPT }] }, contents, tools: TOOLS }, { fast: true, model: t.st.model, lastResort: t.last, until: t.until, timeoutMs: left });
     const calls = parts.filter((p) => p.functionCall);
-    if (!calls.length) return { reply: textOf(parts) || "Sorry, I don't have an answer for that.", changes };
+    if (!calls.length) return { reply: cleanReply(textOf(parts)) || "Sorry, I don't have an answer for that.", changes };
     contents.push({ role: "model", parts });
     const results = calls.map((p) => {
       const result = runTool(plan, p.functionCall, today, ctx);
@@ -762,9 +764,20 @@ const WORKERS_TOOLS = toTools(TOOLS[0].functionDeclarations);
 const TOOL_NAMES = WORKERS_TOOLS.map((t) => t.name);
 
 // The final text, with any leftover call syntax gone; falls back to the list of changes.
+// Models sometimes write a tool call into the answer instead of making it, even half-formed:
+// `[{"set_ride","arguments":{...}}]`. The rider never sees that: code with a tool name or call JSON goes, and so
+// does any line that still names a tool (tool names never appear in plain text).
+export function cleanReply(text) {
+  const names = TOOL_NAMES.join("|");
+  const tool = new RegExp(`\\b(${names})\\b`);
+  const callish = (x) => tool.test(x) || /"(arguments|parameters|workout_id)"\s*:/.test(x);
+  let t = String(text || "").replace(/```[\s\S]*?(```|$)/g, (m) => (callish(m) ? "" : m));
+  t = t.split("\n").filter((line) => !callish(line)).join("\n");
+  return t.replace(/\n{3,}/g, "\n\n").trim();
+}
+
 function workersReply(text, changes) {
-  const bad = new RegExp(`\\b(${TOOL_NAMES.join("|")})\\s*\\(`);
-  const t = bad.test(text) ? "" : text;
+  const t = cleanReply(text);
   if (changes.length) return t ? t : "Done: " + changes.join(" ");
   return t || "Sorry, I couldn't do that just now. Try asking again in a moment. Your plan is unchanged.";
 }
