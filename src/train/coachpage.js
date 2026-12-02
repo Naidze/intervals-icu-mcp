@@ -1,5 +1,6 @@
 // The Coach page: chat with the AI coach (ai-config.js) about your training; it can move, swap and skip rides for you.
 
+import { AI_LIMITS } from "./rider.js";
 import { escapeHtml as esc, plainDates } from "../util.js";
 import { logChanges } from "./adapt.js";
 import { aiFirst, chat, geminiTrouble, hasCoachAI } from "./gemini.js";
@@ -149,6 +150,11 @@ export async function coachPost(ctx, form, today, json = false) {
     seen = null;
   }
   if (seen) return json ? Response.json(replyJson(seen, msgs, base, today)) : redirect(base + "/coach");
+  // Riders other than the owner have a daily number of coach messages (rider.js).
+  if (ctx.aiAllowed && !(await ctx.aiAllowed("chat"))) {
+    const text = `That's today's ${AI_LIMITS.chat} coach messages used. The coach is back tomorrow; your plan keeps adapting each morning as usual.`;
+    return json ? Response.json({ reply: text, changes: [], error: true }) : redirect(base + "/coach");
+  }
   const pending = pendingDraft(msgs);
   const thumb = photo ? thumbFromForm(form) : null;
   msgs.push({ role: "user", text: q, at: new Date().toISOString(), ...(photo ? { photo: thumb || "" } : {}), ...(cid ? { cid } : {}) });

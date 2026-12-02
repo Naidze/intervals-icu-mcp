@@ -91,7 +91,7 @@ export function unskipSession(plan, date, today) {
   return { text: `Brought back ${workoutById(s.workoutId).name} on ${date}.` };
 }
 
-// Make one day a strength day (your strength coach's session instead of a ride). The ride there comes off the
+// Make one day a strength day (your own strength session instead of a ride). The ride there comes off the
 // plan and the calendar, a hard ride the next day is eased, and a displaced key ride moves to a free easy day
 // this week when one fits. Undo brings the ride back. Returns { text, changes } or { error }.
 export function makeStrength(plan, date, today) {

@@ -10,6 +10,7 @@
 import { SCOPES, athleteKey, saveMemberToken } from "../intervals/oauth.js";
 import { timingSafeEqual } from "../util.js";
 import { athleteInfo, getOwner } from "./owner.js";
+import { listRiders, riderEnv, riderRecord } from "./rider.js";
 import { runDaily } from "./daily.js";
 
 const AUTHORIZE = "https://intervals.icu/oauth/authorize";
@@ -40,22 +41,37 @@ export async function handleWebhook(request, env, today, exec = null) {
   if (!ok(body?.secret) && !ok(auth)) return new Response("Forbidden", { status: 403 });
   const owner = await getOwner(env);
   const link = await webhookLink(env);
-  const mine = (body.events || []).filter(
-    (e) => ACTIVITY_EVENTS.has(e?.type) && owner && (String(e.athlete_id) === String(link?.athleteId) || String(e.athlete_id) === String(owner.athleteId))
-  );
-  if (!mine.length) return Response.json({ ok: true, used: 0 });
+  const riders = await listRiders(env);
+  // Whose plan each event is for: the owner's, or an approved rider's (their data is under their athlete id).
+  const jobs = new Map();
+  for (const e of body.events || []) {
+    if (!ACTIVITY_EVENTS.has(e?.type)) continue;
+    const id = String(e.athlete_id);
+    if (owner && (id === String(link?.athleteId) || id === String(owner.athleteId))) jobs.set("", owner);
+    else {
+      const key = athleteKey(e.athlete_id);
+      if (riders[key]?.approved && !jobs.has(key)) {
+        const rec = await riderRecord(env, key);
+        if (rec) jobs.set(key, rec);
+      }
+    }
+  }
+  if (!jobs.size) return Response.json({ ok: true, used: 0 });
   const job = (async () => {
-    try {
-      const athlete = await athleteInfo(env, owner).catch(() => null);
-      await env.USERS.put("train:webhook:last", new Date().toISOString());
-      await runDaily(env, owner, today(athlete?.timezone), { force: true, athlete });
-    } catch {
-      // The morning run catches up; don't make Intervals.icu retry.
+    if (jobs.has("")) await env.USERS.put("train:webhook:last", new Date().toISOString()).catch(() => null);
+    for (const [riderId, rec] of jobs) {
+      try {
+        const renv = riderEnv(env, riderId);
+        const athlete = await athleteInfo(renv, rec).catch(() => null);
+        await runDaily(renv, rec, today(athlete?.timezone), { force: true, athlete });
+      } catch {
+        // The morning run catches up; don't make Intervals.icu retry.
+      }
     }
   })();
   if (exec?.waitUntil) exec.waitUntil(job);
   else await job;
-  return Response.json({ ok: true, used: mine.length });
+  return Response.json({ ok: true, used: jobs.size });
 }
 
 // Settings → Connect: send the owner to Intervals.icu to authorise the app. It asks for the same scopes as

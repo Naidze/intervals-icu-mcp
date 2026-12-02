@@ -45,7 +45,7 @@ export function dayPage({ base, ftp, url, trace = null, liftTrace = null }, plan
     return trainPage(
       base,
       "Strength day",
-      `${head}<p class="sub">Strength day: your strength coach's session${was ? ` instead of ${esc(was.name)}` : ""}. No hard ride today or tomorrow.</p>${
+      `${head}<p class="sub">Strength day: your strength session${was ? ` instead of ${esc(was.name)}` : ""}. No hard ride today or tomorrow.</p>${
         editable ? `<h2>Other options</h2>${actionList([{ action: `${base}/day/${date}`, fields: { action: "unstrength" }, title: "Make it a riding day again", sub: was ? `${esc(was.name)} comes back.` : "It stops being a strength day." }])}` : ""
       }`,
       { active: "" }

@@ -261,7 +261,7 @@ export function todayLine(plan, today) {
   }
   const skipped = rides.length ? ` (${workoutById(rides[0].workoutId)?.name} was taken off)` : "";
   const lifted = plan.lifts?.[today] ? ` The strength session is done (${Math.round((plan.lifts[today].time || 0) / 60)} min).` : "";
-  return `TODAY (${today}): no ride${skipped}.${lifted} ${strength ? "It is a strength day: the rider does a session set by their own strength coach, so today's note is about that day (recovery, fuelling, keeping the legs fresh), not a ride." : "It is a rest day."}${nextTxt}`;
+  return `TODAY (${today}): no ride${skipped}.${lifted} ${strength ? "It is a strength day: the rider does their own strength session, planned outside Watts Next, so today's note is about that day (recovery, fuelling, keeping the legs fresh), not a ride." : "It is a rest day."}${nextTxt}`;
 }
 
 // Every date in text the AI reads gets its weekday ("Sat 2026-12-05"): models are poor at working out weekdays
@@ -422,7 +422,7 @@ const TOOLS = [
       },
       {
         name: "strength_day",
-        description: "Make a date a strength day (the rider's strength coach's session) instead of riding: removes that day's ride, eases a hard ride the next day, and moves a displaced key ride to a free easy day if one fits. undo: true makes it a riding day again.",
+        description: "Make a date a strength day (the rider's own strength session) instead of riding: removes that day's ride, eases a hard ride the next day, and moves a displaced key ride to a free easy day if one fits. undo: true makes it a riding day again.",
         parameters: { type: "OBJECT", properties: { date: { type: "STRING" }, undo: { type: "BOOLEAN" } }, required: ["date"] },
       },
       {

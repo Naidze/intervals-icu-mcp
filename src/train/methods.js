@@ -215,7 +215,7 @@ export function rulesPrompt(plan) {
     `Every ${LIMITS.recoveryEvery}th week is a recovery week: shorter rides, at most one hard ride and an easier one.`,
     `Hard rides are every category except endurance and recovery. Each week has a most-hard-rides limit; never two hard rides on consecutive days, also across weeks (Sunday then Monday). The day after a hard ride is easy.`,
     `Keep hard workouts to at most ${Math.round(prof.hardShare * 100)}% of the week's riding time. Put the long endurance ride on the day with the most time, at most ${longMax} min for this rider.`,
-    `Strength days (set by the rider's own strength coach): no hard ride on them or the day after, and rides on them are easy and at most ${LIMITS.strengthRideMax} min.`,
+    `Strength days (the rider's own sessions, planned outside Watts Next): no hard ride on them or the day after, and rides on them are easy and at most ${LIMITS.strengthRideMax} min.`,
     prof.prefer.length ? `Workouts that suit this goal best have these in their id: ${prof.prefer.join(", ")}. Prefer them when they fit.` : "",
     Object.keys(prof.long).length || Object.keys(prof.easy).length
       ? `Endurance variety: ${[...Object.entries(prof.long).filter(([, v]) => v).map(([p, v]) => `long ride in ${p} can be an endurance ride with "${v}" in its id`), ...Object.entries(prof.easy).map(([p, v]) => `one other endurance ride in ${p} can have "${v}" in its id`)].join("; ")}.`

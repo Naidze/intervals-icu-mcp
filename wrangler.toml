@@ -43,6 +43,8 @@ crons = ["30 4 * * *", "30 7 * * *"]
 binding = "USERS"
 id = "acf53130e469421785d01412cded9ef0"
 
+# Variable OWNER_ATHLETE_ID (set in Cloudflare, not here, since this repo is public): your Intervals.icu athlete id,
+# e.g. i12345. Signing in to Watts Next with that account makes you the owner (no approval, owner settings, Garmin).
 # Secrets (INVITE_CODE, ADMIN_TOKEN, and optionally PATH_TOKEN / INTERVALS_API_KEY)
 # are NOT in this file. They stay in Cloudflare and are kept across deploys.
 
