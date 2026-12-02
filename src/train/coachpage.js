@@ -7,7 +7,7 @@ import { aiFirst, chat, geminiTrouble, hasCoachAI } from "./gemini.js";
 import { AI_NAMES } from "./ai-config.js";
 import { HOVER_JS } from "./graph.js";
 import { trainPage } from "./layout.js";
-import { draftCard, draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm } from "./photo.js";
+import { draftCard, draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm, withThr } from "./photo.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 
 const CHAT_KEY = "train:chat";
@@ -167,7 +167,7 @@ export async function coachPost(ctx, form, today, json = false) {
     try {
       const { via, ...d } = await readPhoto(env, photo, q, today, athlete?.ftp);
       if (d.error) reply({ text: d.error, ...(pending ? { updates: [pending.cid] } : {}) });
-      else reply({ text: draftReply(d, today), draft: d, ...(via !== "gemini" ? { via, viaNote: "Read by Workers AI (Gemini was unavailable)" } : {}), ...(pending ? { updates: [pending.cid] } : {}) });
+      else reply({ text: draftReply(d, today), draft: withThr(d, ctx.thr), ...(via !== "gemini" ? { via, viaNote: "Read by Workers AI (Gemini was unavailable)" } : {}), ...(pending ? { updates: [pending.cid] } : {}) });
     } catch (e) {
       console.log("photo read failed:", String(e?.message || e));
       if (pending) pending.draft.status = "pending";
@@ -194,7 +194,7 @@ export async function coachPost(ctx, form, today, json = false) {
     if (revised && !revised.error) {
       const { via, ...d } = revised;
       pending.draft.status = "replaced";
-      reply({ text: draftReply(d, today), draft: d, updates: [pending.cid] });
+      reply({ text: draftReply(d, today), draft: withThr(d, ctx.thr), updates: [pending.cid] });
     } else if (revised?.error) {
       reply({ text: revised.error });
     } else {
@@ -206,7 +206,10 @@ export async function coachPost(ctx, form, today, json = false) {
         out = { reply: `${geminiTrouble(e)}. Your plan is unchanged.`, changes: [] };
         failed = true;
       }
-      reply({ text: out.reply, changes: out.changes, ...(out.via && out.via !== aiFirst(env) ? { via: out.via, viaNote: viaNote(aiFirst(env)) } : {}), ...(failed ? { error: true } : {}) });
+      // A workout the coach built waits as a preview card; an older preview still waiting is replaced by it.
+      const draft = out.draft ? withThr(out.draft, ctx.thr) : null;
+      if (draft && pending) pending.draft.status = "replaced";
+      reply({ text: draft ? [out.changes.length ? out.reply : "", draftReply(draft, today)].filter(Boolean).join(" ") : out.reply, changes: out.changes, ...(draft ? { draft, ...(pending ? { updates: [pending.cid] } : {}) } : {}), ...(out.via && out.via !== aiFirst(env) ? { via: out.via, viaNote: viaNote(aiFirst(env)) } : {}), ...(failed ? { error: true } : {}) });
       if (out.changes.length) {
         logChanges(plan, out.changes.map((text) => ({ date: today, kind: "coach", text: "Coach: " + text })), today);
         if (owner) await syncPlan(owner.cred, plan, today).catch(() => null);
