@@ -33,22 +33,18 @@ const DEFAULT_HELP = `<p>Send Claude or ChatGPT a photo of the whiteboard, or as
 <li>Go to <b>Settings</b> and connect the devices you use:
 <ul>
 <li><b>Zwift:</b> click Connect. Workouts for the next 7 days show up in Zwift under Workouts → Custom → Intervals.icu.</li>
-<li><b>Garmin:</b> click Connect and allow it to upload workouts.</li>
+<li><b>Garmin:</b> click Connect and allow it to upload workouts and download activities and wellness (sleep, HRV, resting heart rate).</li>
 <li><b>Wahoo:</b> click Connect, turn on <b>Upload planned workouts</b>, and set the workout type filter to <b>Ride</b>.</li>
 </ul></li>
 <li>Check that your <b>FTP</b> is correct in Intervals.icu, because workouts are set as a percentage of FTP. For Zwift, your FTP should match in both apps.</li>
-<li>Go to <b>Settings → Developer Settings</b> and copy your <b>API key</b>.</li>
 </ol>
 
 <h3>2. Get your personal connector</h3>
 <ol>
-<li>On this page, enter the invite code you were given and your API key.</li>
+<li>On this page, enter the invite code you were given and press <b>Connect Intervals.icu</b>. Sign in on intervals.icu and allow access. (If that button isn't there, paste your API key from Intervals.icu → Settings → Developer Settings instead.)</li>
 <li>Copy the URL it shows you. <b>It's shown only once, so keep it private.</b> Anyone who has it can add workouts to your calendar.</li>
 </ol>
 <p class="note">Lost it? Just join again. You'll get a new URL and the old one stops working.</p>
-
-<h3>Optional: Garmin</h3>
-<p>To also give it Garmin data that Intervals.icu doesn't have (stress, Body Battery, Garmin's own sleep and HRV detail), create a Personal API key in <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect → Personal API</a> and add it in the optional Garmin section when you join, or later on the <b>/garmin</b> page of this site together with your connector URL. You can remove it there any time.</p>
 
 <h3>3a. Claude</h3>
 <p class="note">Set this up on claude.ai in a web browser. After that, it works from the Claude mobile app too.</p>

@@ -194,7 +194,7 @@ const stepOut = (s) =>
 
 // Saves the draft for `date`. Mutates the plan (when there is one). Returns { text, changes } or { error }.
 export async function saveDraft({ owner }, plan, draft, date, today) {
-  if (!owner?.apiKey) return { error: "Pick your Intervals.icu account in Settings first, then try again." };
+  if (!owner?.cred) return { error: "Pick your Intervals.icu account in Settings first, then try again." };
   if (!DATE_RE.test(date) || date < today) return { error: "Pick today or a later day." };
   const changes = [];
   const onPlan = plan && weekOf(plan, date);
@@ -205,20 +205,20 @@ export async function saveDraft({ owner }, plan, draft, date, today) {
       if (!res.error) {
         changes.push({ date: today, kind: "coach", text: `Coach: ${res.text} (from your photo)` });
         logChanges(plan, changes, today);
-        await syncPlan(owner.apiKey, plan, today);
+        await syncPlan(owner.cred, plan, today);
         return { text: `Saved ${draft.name} for ${dayName(date, today)} (${longDur(res.workout.duration)}). It's on your plan and in Intervals.icu.`, planChanged: true };
       }
     }
     // Outside the plan, or a finished ride already there: straight to Intervals.icu.
-    await putEvent(owner.apiKey, { type: "Ride", date, name: draft.name, description: `${about}\n\n${toIntervalsText(draft.steps)}`, id: `train-photo-${date}` });
+    await putEvent(owner.cred, { type: "Ride", date, name: draft.name, description: `${about}\n\n${toIntervalsText(draft.steps)}`, id: `train-photo-${date}` });
     return { text: `Saved ${draft.name} for ${dayName(date, today)} (${longDur(flatten(draft.steps).reduce((a, s) => a + s.d, 0))}) in Intervals.icu.` };
   }
-  await putEvent(owner.apiKey, { type: "WeightTraining", date, name: draft.name, description: draft.exercises.join("\n"), id: `train-photo-lift-${date}` });
+  await putEvent(owner.cred, { type: "WeightTraining", date, name: draft.name, description: draft.exercises.join("\n"), id: `train-photo-lift-${date}` });
   if (onPlan && !isStrengthDay(plan, date)) {
     const res = makeStrength(plan, date, today);
     if (!res.error) {
       logChanges(plan, [{ date: today, kind: "coach", text: `Coach: ${res.text}` }, ...(res.changes || [])], today);
-      await syncPlan(owner.apiKey, plan, today);
+      await syncPlan(owner.cred, plan, today);
       return { text: `Saved ${draft.name} for ${dayName(date, today)} in Intervals.icu. ${res.text}`, planChanged: true };
     }
   }

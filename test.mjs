@@ -15,6 +15,8 @@ const env = { USERS, INVITE_CODE: "ride2026", ADMIN_TOKEN: "admintok", PATH_TOKE
 // --- mock Intervals.icu: keys -> athletes ---
 const athletes = { ownerkey: { id: "i1", name: "Naidze" }, tomaskey1: { id: "i2", name: "Tomas" }, rutakey12: { id: "i3", name: "Rūta" } };
 const calls = [];
+// mock Intervals.icu OAuth: authorization code -> { token, athlete key }, Bearer token -> API key of that athlete
+const IO = { codes: {}, tokens: {}, tokenCalls: [] };
 const MOCK = {
   events: {
     555: { id: 555, category: "WORKOUT", type: "Ride", name: "4x8 SS", start_date_local: "2026-11-07T00:00:00", moving_time: 4200, external_id: "claude-2026-11-07-1", description: "- 10m 50%" },
@@ -69,8 +71,17 @@ const garminFetch = async (url, init) => {
 };
 globalThis.fetch = async (url, init = {}) => {
   if (String(url).startsWith("https://personal.connectapi.garmin.com")) return garminFetch(String(url), init);
-  const key = atob(init.headers.Authorization.slice(6)).split(":")[1];
-  calls.push({ url, key, init });
+  if (String(url) === "https://intervals.icu/api/oauth/token") {
+    const f = Object.fromEntries(new URLSearchParams(String(init.body)));
+    IO.tokenCalls.push(f);
+    const grant = IO.codes[f.code];
+    if (!grant || f.client_secret !== "isecret") return new Response('{"error":"invalid"}', { status: 400 });
+    return Response.json({ token_type: "Bearer", access_token: grant.token, scope: "ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:READ", athlete: { id: grant.athlete.replace(/^i/, ""), name: "From token" } });
+  }
+  const authz = init.headers.Authorization;
+  const bearer = authz.startsWith("Bearer ") ? authz.slice(7) : null;
+  const key = bearer ? IO.tokens[bearer] : atob(authz.slice(6)).split(":")[1];
+  calls.push({ url, key, bearer, init });
   const a = athletes[key];
   if (!a) return new Response('{"error":"unauthorized"}', { status: 401 });
   if (url.endsWith("/athlete/0")) return Response.json(a);
@@ -381,13 +392,14 @@ assert(out.isError && out.content[0].text.includes("returns a file"), "binary do
 const qi = (await rpc(T, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.find((t) => t.name === "query_intervals");
 assert(qi.annotations.readOnlyHint, "query_intervals is read-only");
 
-// --- Garmin: each member adds their own key at /garmin ---
+// --- Garmin: owner-only (the account picked in Watts Next settings), at /garmin ---
 const gpost = (fields, prefix = "") => req(prefix + "/garmin", { method: "POST", body: new URLSearchParams(fields) }).then((x) => x.text());
 const setGarmin = (tok, gkey) => gpost({ url: "https://w.dev/mcp/" + tok, gkey, consent: "1", action: "save" });
 const toolNames = async (tok) => (await rpc(tok, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.map((t) => t.name);
 const gOwner = tokenFrom(await join("ride2026", "rutakey12")); // Rūta = i3
 const friendTok = tokenFrom(await join("ride2026", "tomaskey1")); // Tomas = i2
 const friendUrl = "https://w.dev/mcp/" + friendTok;
+await USERS.put("train:owner", "i3"); // Rūta is the owner in these tests
 
 assert((await req("/admin/garmin", { headers: { authorization: "Bearer admintok" } })).status === 404, "admin Garmin endpoint is gone");
 const apG = await (await req("/admin")).text();
@@ -397,13 +409,16 @@ assert(!(await toolNames(gOwner)).some((t) => t.startsWith("garmin_")), "no Garm
 let gp = await (await req("/garmin")).text();
 assert(gp.includes('name="url"') && gp.includes('name="gkey"') && gp.includes('name="consent"') && gp.includes("Garmin could revoke"), "/garmin page has URL, key and consent box");
 assert((await (await req("/intervals-mcp/garmin")).text()).includes('action="/intervals-mcp/garmin"'), "/garmin works under the path prefix");
-gp = await gpost({ url: friendUrl, gkey: G.goodKey, action: "save" });
-assert(gp.includes("tick the box") && !(await toolNames(friendTok)).includes("garmin_daily"), "consent is required");
+gp = await gpost({ url: "https://w.dev/mcp/" + gOwner, gkey: G.goodKey, action: "save" });
+assert(gp.includes("tick the box") && !(await toolNames(gOwner)).includes("garmin_daily"), "consent is required");
+gp = await setGarmin(friendTok, G.goodKey);
+assert(gp.includes("only for the site") && gp.includes("Connections") && !(await toolNames(friendTok)).includes("garmin_daily"), "other members can't add a Garmin key");
+assert(!JSON.parse([...store.entries()].find(([k, v]) => k.startsWith("user:") && JSON.parse(v).athleteId === "i2")[1]).garminKey, "friend's key not stored");
 gp = await setGarmin("a".repeat(48), G.goodKey);
 assert(gp.includes("isn&#39;t active") || gp.includes("isn't active"), "unknown connector URL refused");
 gp = await gpost({ url: "not a url", gkey: G.goodKey, consent: "1", action: "save" });
 assert(gp.includes("full connector URL"), "garbage URL refused");
-gp = await setGarmin(friendTok, "wrong-key-0000");
+gp = await setGarmin(gOwner, "wrong-key-0000");
 assert(gp.includes("rejected the API key") && gp.includes("/garmin") && !gp.includes("/admin"), "bad Garmin key refused with a /garmin hint");
 
 gp = await setGarmin(gOwner, G.goodKey);
@@ -452,61 +467,50 @@ assert(out.isError && out.content[0].text.includes("rejected the API key") && ou
 gp = await setGarmin(gOwner, "rotated-key-9999");
 assert(gp.includes("Garmin connected") && !(await call(gOwner, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] })).isError, "new key fixes it");
 
-// a second member with their own key
-G.goodKey = "friend-garmin-key-5555";
-gp = await setGarmin(friendTok, G.goodKey);
-assert(gp.includes("Garmin connected for Tomas") && (await toolNames(friendTok)).includes("garmin_daily"), "friend adds their own key");
+// a member who saved a key before Garmin became owner-only: no Garmin tools, and they can still remove it
+{
+  const h = await USERS.get("athlete:i2");
+  const rec = JSON.parse(store.get("user:" + h));
+  store.set("user:" + h, JSON.stringify({ ...rec, garminKey: "friend-old-key", garminSavedAt: "2026-11-20T00:00:00Z" }));
+}
+assert(!(await toolNames(friendTok)).includes("garmin_daily"), "a non-owner's old Garmin key gives no Garmin tools");
+out = await call(friendTok, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05" });
+assert(out.isError && out.content[0].text.includes("isn't set up"), "and Garmin calls are refused for them");
 const users2 = await (await admin("/admin/users")).json();
-assert(users2.find((u) => u.athleteId === "i2").garmin === true && users2.find((u) => u.athleteId === "i3").garmin === true && !JSON.stringify(users2).includes(G.goodKey), "admin list shows who has Garmin, never the key");
+assert(users2.find((u) => u.athleteId === "i3").garmin === true && !JSON.stringify(users2).includes(G.goodKey) && !JSON.stringify(users2).includes("friend-old-key"), "admin list shows who has Garmin, never the key");
+gp = await gpost({ url: friendUrl, action: "remove" });
+assert(gp.includes("was removed") && !JSON.parse(store.get("user:" + (await USERS.get("athlete:i2")))).garminKey, "a non-owner can remove an old key");
+G.goodKey = "rotated-key-9999";
 
 // rejoin keeps the key; old URL can't manage it; remove works (prefixed URL accepted)
-const friendTok2 = tokenFrom(await join("ride2026", "tomaskey1"));
-assert((await toolNames(friendTok2)).includes("garmin_daily"), "re-joining keeps the member's Garmin key");
-gp = await gpost({ url: friendUrl, action: "remove" });
+const ownerJoin = await join("ride2026", "rutakey12");
+const gOwner2 = tokenFrom(ownerJoin);
+assert((await toolNames(gOwner2)).includes("garmin_daily"), "re-joining keeps the owner's Garmin key");
+assert(ownerJoin.includes("/garmin") && ownerJoin.includes("kept from before"), "join success page shows the kept Garmin key + links to /garmin");
+gp = await gpost({ url: "https://w.dev/mcp/" + gOwner, action: "remove" });
 assert(gp.includes("isn&#39;t active") || gp.includes("isn't active"), "old URL can't manage Garmin after re-joining");
-gp = await gpost({ url: "https://w.dev/intervals-mcp/mcp/" + friendTok2, action: "remove" });
-assert(gp.includes("was removed") && !(await toolNames(friendTok2)).includes("garmin_daily") && !(await USERS.get("garmin_token:i2")), "member removes their Garmin key");
+gp = await gpost({ url: "https://w.dev/intervals-mcp/mcp/" + gOwner2, action: "remove" });
+assert(gp.includes("was removed") && !(await toolNames(gOwner2)).includes("garmin_daily") && !(await USERS.get("garmin_token:i3")), "owner removes their Garmin key");
 
 // admin removing a member clears their Garmin token
-await setGarmin(friendTok2, G.goodKey);
-assert(await USERS.get("garmin_token:i2"), "token cached after save");
-await admin("/admin/users/i2", "DELETE");
-assert(!(await USERS.get("garmin_token:i2")), "removing a member deletes their Garmin token");
+await setGarmin(gOwner2, G.goodKey);
+assert(await USERS.get("garmin_token:i3"), "token cached after save");
+await admin("/admin/users/i3", "DELETE");
+assert(!(await USERS.get("garmin_token:i3")), "removing a member deletes their Garmin token");
 
-html = await join("ride2026", "rutakey12");
-assert(html.includes("/garmin") && html.includes("Garmin connected (kept from before)"), "join success page shows kept Garmin + links to /garmin");
-assert((await (await req("/join")).text()).includes("Optional: Garmin"), "instructions mention the optional Garmin step");
+html = await join("ride2026", "tomaskey1");
+assert(!html.includes("kept from before") && html.includes("Connections") && html.includes("Garmin"), "a member's success page points to Garmin via Intervals.icu");
+assert((await (await req("/join")).text()).includes("download activities and wellness"), "instructions say Garmin data comes through Intervals.icu");
 
-// --- optional Garmin key on the join form ---
+// --- the join form no longer takes a Garmin key ---
 const joinWith = (fields) => req("/join", { method: "POST", body: new URLSearchParams({ invite: "ride2026", ...fields }) }).then((x) => x.text());
 let jp = await (await req("/join")).text();
-assert(jp.includes('<details class="opt">') && jp.includes('name="gkey"') && jp.includes('name="consent"') && !/name="gkey"[^>]*required/.test(jp), "join form has an optional, folded Garmin section");
-G.goodKey = "join-garmin-key-4242";
-jp = await joinWith({ key: "tomaskey1" });
-let jt = tokenFrom(jp);
-assert(jt && !(await toolNames(jt)).includes("garmin_daily") && jp.includes("Use Garmin?"), "joining without a Garmin key works as before");
-jp = await joinWith({ key: "tomaskey1", gkey: G.goodKey });
-jt = tokenFrom(jp);
-assert(jt && jp.includes("consent box wasn") && !(await toolNames(jt)).includes("garmin_daily"), "Garmin key without consent: joined, key not saved, told why");
-jp = await joinWith({ key: "tomaskey1", gkey: "wrong-key-1111", consent: "1" });
-jt = tokenFrom(jp);
-assert(jt && jp.includes("rejected the API key") && !(await toolNames(jt)).includes("garmin_daily"), "bad Garmin key: joined anyway, key not saved, told why");
-const tokCalls0 = G.tokenCalls;
-jp = await joinWith({ key: "tomaskey1", gkey: G.goodKey, consent: "1" });
-jt = tokenFrom(jp);
-assert(jt && jp.includes("Garmin connected") && (await toolNames(jt)).includes("garmin_daily") && (await USERS.get("garmin_token:i2")), "valid Garmin key at sign-up: saved, token cached, tools appear");
-out = await call(jt, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
-assert(!out.isError && G.tokenCalls === tokCalls0 + 1, "Garmin works straight after joining (no extra token exchange)");
-jp = await joinWith({ key: "tomaskey1" });
-jt = tokenFrom(jp);
-assert(jp.includes("kept from before") && (await toolNames(jt)).includes("garmin_daily"), "re-joining without a key keeps the saved one");
-G.goodKey = "join-garmin-key-new1";
-jp = await joinWith({ key: "tomaskey1", gkey: G.goodKey, consent: "1" });
-jt = tokenFrom(jp);
-const recNow = JSON.parse([...store.entries()].find(([k, v]) => k.startsWith("user:") && JSON.parse(v).athleteId === "i2")[1]);
-assert(recNow.garminKey === "join-garmin-key-new1" && !jp.includes("join-garmin-key-new1"), "re-joining with a new key replaces it; key never echoed");
+assert(!jp.includes('name="gkey"') && !jp.includes('name="consent"'), "join form has no Garmin key field");
+jp = await joinWith({ key: "tomaskey1", gkey: "join-garmin-key-4242", consent: "1" });
+const jt = tokenFrom(jp);
+assert(jt && !(await toolNames(jt)).includes("garmin_daily") && !JSON.parse(store.get("user:" + (await USERS.get("athlete:i2")))).garminKey, "a Garmin key posted to /join is ignored");
 const gpage = await (await req("/garmin")).text();
-assert(gpage.includes("Garmin could revoke") && jp.length > 0, "same consent wording on /garmin");
+assert(gpage.includes("Garmin could revoke") && gpage.includes("owner only"), "/garmin says it's for the owner and keeps the consent wording");
 
 // --- sleep detail and time-series sampling ---
 G.goodKey = "night-key-3333";
@@ -702,5 +706,94 @@ assert(calls.at(-1).key === "ownerkey", "legacy owner URL can sign in too");
 // unprefixed deployment (workers.dev) works the same
 r = await req("/authorize" + authQ({ resource: `${O}/mcp` }));
 assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize page posts to /authorize");
+
+// --- "Connect Intervals.icu" (Intervals.icu OAuth) ---
+{
+  const ienv = { ...env, INTERVALS_CLIENT_ID: "icid", INTERVALS_CLIENT_SECRET: "isecret" };
+  const ireq = (path, init = {}) => worker.fetch(new Request(O + path, init), ienv);
+  let h = await (await req(P + "/join")).text();
+  assert(!h.includes(`value="intervals"`) && /name="key"[^>]*required/.test(h), "without the app's secrets, /join asks for an API key as before");
+  h = await (await ireq(P + "/join")).text();
+  assert(h.includes(">Connect Intervals.icu<") && h.includes("Or paste an API key instead") && !/name="key"[^>]*required/.test(h), "with them, /join offers Connect Intervals.icu, API key folded away");
+  let rr = await ireq(P + "/join", { method: "POST", body: new URLSearchParams({ invite: "wrong", via: "intervals" }) });
+  assert(rr.status === 200 && (await rr.text()).includes("invite code isn&#39;t right"), "Connect still needs the invite code");
+  rr = await ireq(P + "/join", { method: "POST", body: new URLSearchParams({ invite: "ride2026", via: "intervals" }) });
+  let au = new URL(rr.headers.get("location"));
+  assert(rr.status === 302 && au.origin + au.pathname === "https://intervals.icu/oauth/authorize" && au.searchParams.get("client_id") === "icid" && au.searchParams.get("scope") === "ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:READ" && au.searchParams.get("redirect_uri") === O + P + "/intervals/callback" && au.searchParams.get("code_challenge_method") === "S256", "Connect sends you to Intervals.icu with the scopes, callback and PKCE");
+  const st = au.searchParams.get("state");
+  assert(![...store.keys()].some((k) => k.includes(st)), "the sign-in state is stored hashed");
+  IO.codes.c1 = { token: "itok-tomas", athlete: "i2" };
+  IO.tokens["itok-tomas"] = "tomaskey1";
+  rr = await ireq(`${P}/intervals/callback?code=c1&state=${st}`);
+  h = await rr.text();
+  const ct = tokenFrom(h);
+  const tf = IO.tokenCalls.at(-1);
+  assert(ct && h.includes("You're in, Tomas") && tf.client_id === "icid" && tf.code_verifier && (await challengeOf(tf.code_verifier)) === au.searchParams.get("code_challenge") && tf.redirect_uri === O + P + "/intervals/callback", "callback swaps the code (with the PKCE verifier) and shows the connector URL");
+  const trec = JSON.parse(store.get("user:" + (await USERS.get("athlete:i2"))));
+  assert(trec.accessToken === "itok-tomas" && !trec.apiKey && trec.via === "intervals" && trec.athleteId === "i2", "the member record keeps the OAuth token (same athlete id as API-key members), no API key");
+  rr = await ireq(`${P}/intervals/callback?code=c1&state=${st}`);
+  assert((await rr.text()).includes("expired or was already used"), "a sign-in state works once");
+  out = await call(ct, "list_events", { oldest: "2026-10-15", newest: "2026-10-15" });
+  assert(!out.isError && calls.at(-1).bearer === "itok-tomas", "MCP tools call Intervals.icu with the Bearer token");
+  out = await call(ct, "query_intervals", { path: "/athlete/0/sport-settings" });
+  assert(!out.isError && calls.at(-1).bearer === "itok-tomas", "query_intervals uses the Bearer token too");
+  delete IO.tokens["itok-tomas"];
+  out = await call(ct, "list_events", { oldest: "2026-10-15", newest: "2026-10-15" });
+  assert(out.isError && out.content[0].text.includes("Connect Intervals.icu again"), "a revoked token says how to fix it");
+  IO.tokens["itok-tomas"] = "tomaskey1";
+  // denied on Intervals.icu
+  rr = await ireq(P + "/join", { method: "POST", body: new URLSearchParams({ invite: "ride2026", via: "intervals" }) });
+  const st2 = new URL(rr.headers.get("location")).searchParams.get("state");
+  h = await (await ireq(`${P}/intervals/callback?error=access_denied&state=${st2}`)).text();
+  assert(h.includes("didn&#39;t allow access") && h.includes(">Connect Intervals.icu<"), "denying on Intervals.icu goes back to the join form with a reason");
+  // API key still works as the fallback, and replaces the token
+  h = await (await ireq(P + "/join", { method: "POST", body: new URLSearchParams({ invite: "ride2026", via: "key", key: "tomaskey1" }) })).text();
+  const kt = tokenFrom(h);
+  const krec = JSON.parse(store.get("user:" + (await USERS.get("athlete:i2"))));
+  assert(kt && krec.apiKey === "tomaskey1" && !krec.accessToken, "pasting an API key still works with OAuth on, and replaces the token");
+  h = await (await ireq(P + "/join", { method: "POST", body: new URLSearchParams({ invite: "ride2026", via: "key" }) })).text();
+  assert(h.includes("Paste your Intervals.icu API key, or use Connect"), "an empty key field explains both ways");
+  // admin shows how each member signed in
+  rr = await ireq(P + "/join", { method: "POST", body: new URLSearchParams({ invite: "ride2026", via: "intervals" }) });
+  IO.codes.c2 = { token: "itok-tomas2", athlete: "i2" };
+  IO.tokens["itok-tomas2"] = "tomaskey1";
+  await ireq(`${P}/intervals/callback?code=c2&state=${new URL(rr.headers.get("location")).searchParams.get("state")}`);
+  const ul = await (await admin("/admin/users")).json();
+  assert(ul.find((u) => u.athleteId === "i2").oauth === true && !JSON.stringify(ul).includes("itok-tomas2"), "admin list shows Intervals.icu connected, never the token");
+
+  // "Sign in with Intervals.icu" on the OAuth page an app (Claude) opens
+  const iauth = (fields, o = {}) => ireq(P + "/authorize", { method: "POST", body: new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(authQ(o).slice(1))), ...fields }) });
+  h = await (await ireq(P + "/authorize" + authQ())).text();
+  assert(h.includes(">Sign in with Intervals.icu<") && h.includes("Or use your connector URL or API key"), "authorize page offers Sign in with Intervals.icu");
+  rr = await iauth({ via: "intervals" });
+  au = new URL(rr.headers.get("location"));
+  assert(rr.status === 302 && au.origin === "https://intervals.icu", "Sign in with Intervals.icu goes to Intervals.icu");
+  IO.codes.c3 = { token: "itok-tomas3", athlete: "i2" };
+  IO.tokens["itok-tomas3"] = "tomaskey1";
+  rr = await ireq(`${P}/intervals/callback?code=c3&state=${au.searchParams.get("state")}`);
+  let back = new URL(rr.headers.get("location"));
+  assert(rr.status === 302 && back.origin + back.pathname === REDIRECT && back.searchParams.get("state") === "st8" && back.searchParams.get("code"), "an existing member comes back to the app with a code");
+  assert(JSON.parse(store.get("user:" + (await USERS.get("athlete:i2")))).accessToken === "itok-tomas3", "and their stored token is the new one");
+  let itk = await tokenReq({ grant_type: "authorization_code", code: back.searchParams.get("code"), code_verifier: VERIFIER }).then(jsonOf);
+  await mcpPost(P + "/mcp", itk.access_token, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_events", arguments: { oldest: "2026-10-15", newest: "2026-10-15" } } });
+  assert(calls.at(-1).bearer === "itok-tomas3", "the app's calls use the member's Intervals.icu token");
+  // a new athlete without the invite code is turned away; with it, they're added
+  athletes.mariuskey1 = { id: "i9", name: "Marius" };
+  IO.codes.c4 = { token: "itok-marius", athlete: "i9" };
+  IO.tokens["itok-marius"] = "mariuskey1";
+  rr = await iauth({ via: "intervals" });
+  h = await (await ireq(`${P}/intervals/callback?code=c4&state=${new URL(rr.headers.get("location")).searchParams.get("state")}`)).text();
+  assert(h.includes("not a member yet") && !(await USERS.get("athlete:i9")), "a new athlete needs the invite code");
+  rr = await iauth({ via: "intervals", invite: "nope" });
+  assert(rr.status === 200 && (await rr.text()).includes("invite code isn&#39;t right"), "a wrong invite code is caught before leaving");
+  rr = await iauth({ via: "intervals", invite: "ride2026" });
+  rr = await ireq(`${P}/intervals/callback?code=c4&state=${new URL(rr.headers.get("location")).searchParams.get("state")}`);
+  back = new URL(rr.headers.get("location"));
+  const mrec = JSON.parse(store.get("user:" + (await USERS.get("athlete:i9"))));
+  assert(back.searchParams.get("code") && mrec.accessToken === "itok-marius" && mrec.name === "Marius" && mrec.via === "oauth", "with the invite code, a new member is added with their token");
+  // Garmin stays owner-only for OAuth members too
+  const tl2 = await (await mcpPost(P + "/mcp", itk.access_token)).json();
+  assert(tl2.result.tools.length && !tl2.result.tools.some((t) => t.name.startsWith("garmin_")), "members signed in with Intervals.icu get no Garmin tools");
+}
 
 console.log(`\nall ${n} tests passed`);

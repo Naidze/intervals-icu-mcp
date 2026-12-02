@@ -2,6 +2,7 @@
 
 import { APP_NAME } from "../config.js";
 import { intervals } from "../intervals/api.js";
+import { callbackUri, intervalsOAuthReady, saveMemberToken, startIntervalsSignIn } from "../intervals/oauth.js";
 import { page } from "../pages/layout.js";
 import { resolveUser } from "../users.js";
 import { escapeHtml, randomToken, sha256, timingSafeEqual } from "../util.js";
@@ -35,7 +36,7 @@ async function checkAuthRequest(p, request, env, base) {
   return { client, req: { ...p, redirect_uri: redirectUri } };
 }
 
-function authorizePage(base, client, req, error = "") {
+function authorizePage(base, client, req, error = "", env = {}) {
   const hidden = OAUTH_PARAMS.filter((k) => req[k]).map((k) => `<input type="hidden" name="${k}" value="${escapeHtml(req[k])}">`).join("");
   const app = client.client_name || "An app";
   let host = "";
@@ -49,13 +50,23 @@ function authorizePage(base, client, req, error = "") {
 <div class="card"><form method="post" action="${base}/authorize">
 ${error ? `<p class="err">${escapeHtml(error)}</p>` : ""}
 ${hidden}
-<label for="cred">Your connector URL or Intervals.icu API key</label><input id="cred" name="cred" type="password" autocomplete="off" required>
+${
+  intervalsOAuthReady(env)
+    ? `<button type="submit" name="via" value="intervals" class="connect" formnovalidate>Sign in with Intervals.icu</button>
+<div class="hint">Sign in on intervals.icu and allow this app. No API key needed.</div>
+<details class="opt"><summary>Or use your connector URL or API key</summary>
+<label for="cred">Your connector URL or Intervals.icu API key</label><input id="cred" name="cred" type="password" autocomplete="off">
 <div class="hint">The personal URL you got when you joined, or your API key from Intervals.icu → Settings → Developer Settings.</div>
+<button type="submit" name="via" value="cred">Allow</button>
+</details>`
+    : `<label for="cred">Your connector URL or Intervals.icu API key</label><input id="cred" name="cred" type="password" autocomplete="off" required>
+<div class="hint">The personal URL you got when you joined, or your API key from Intervals.icu → Settings → Developer Settings.</div>
+<button type="submit" name="via" value="cred">Allow</button>`
+}
 <details class="opt"><summary>New here? Add the invite code</summary>
 <label for="invite">Invite code</label><input id="invite" name="invite" autocomplete="off">
-<div class="hint">Only needed the first time, together with your API key.</div>
+<div class="hint">Only needed the first time.</div>
 </details>
-<button type="submit">Allow</button>
 </form></div>`
   );
 }
@@ -103,10 +114,37 @@ export async function handleAuthorize(request, env, base) {
   const p = Object.fromEntries(OAUTH_PARAMS.map((k) => [k, String(src(k) ?? "").slice(0, 2000)]));
   const chk = await checkAuthRequest(p, request, env, base);
   if (chk.fail) return chk.fail;
-  if (!form) return authorizePage(base, chk.client, chk.req);
+  if (!form) return authorizePage(base, chk.client, chk.req, "", env);
 
-  const who = await signIn(String(form.get("cred") || "").trim(), String(form.get("invite") || "").trim(), env);
-  if (who.error) return authorizePage(base, chk.client, chk.req, who.error);
+  const invite = String(form.get("invite") || "").trim();
+  if (String(form.get("via")) === "intervals" && intervalsOAuthReady(env)) {
+    // Sign in on Intervals.icu first; the code for the app is issued on the way back (finishAuthorize).
+    const inviteOk = !!env.INVITE_CODE && !!invite && timingSafeEqual(invite, env.INVITE_CODE);
+    if (invite && !inviteOk) return authorizePage(base, chk.client, chk.req, "That invite code isn't right.", env);
+    return startIntervalsSignIn(env, callbackUri(request, base, env), { purpose: "authorize", req: chk.req, inviteOk });
+  }
+  const who = await signIn(String(form.get("cred") || "").trim(), invite, env);
+  if (who.error) return authorizePage(base, chk.client, chk.req, who.error, env);
+  return issueCode(request, env, base, chk, who.sub);
+}
+
+// Back from "Sign in with Intervals.icu": make sure the app's request is still valid, find or add the member
+// (new members only with the invite code given before), then send the app its code.
+export async function finishAuthorize(request, env, base, done) {
+  const chk = await checkAuthRequest(done.payload.req, request, env, base);
+  if (chk.fail) return chk.fail;
+  if (done.error) return authorizePage(base, chk.client, chk.req, done.error, env);
+  if (!(await saveMemberToken(env, done.athleteId, done.accessToken, done.scope))) {
+    if (!done.payload.inviteOk) return authorizePage(base, chk.client, chk.req, "You're not a member yet. Open “New here?”, enter the invite code, and sign in again.", env);
+    const now = new Date().toISOString();
+    const hash = await sha256(randomToken());
+    await env.USERS.put("user:" + hash, JSON.stringify({ name: done.name, athleteId: done.athleteId, accessToken: done.accessToken, scope: done.scope, tokenSavedAt: now, created: now, via: "oauth" }));
+    await env.USERS.put("athlete:" + done.athleteId, hash);
+  }
+  return issueCode(request, env, base, chk, done.athleteId);
+}
+
+async function issueCode(request, env, base, chk, sub) {
   const code = randomToken() + randomToken();
   await env.USERS.put(
     "oauth_code:" + (await sha256(code)),
@@ -114,7 +152,7 @@ export async function handleAuthorize(request, env, base) {
       clientId: chk.client.client_id,
       redirectUri: chk.req.redirect_uri,
       challenge: chk.req.code_challenge,
-      sub: who.sub,
+      sub,
       resource: resourceOf(request.url, base),
       exp: Date.now() + CODE_TTL * 1000,
     }),

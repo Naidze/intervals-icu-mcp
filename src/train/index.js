@@ -291,7 +291,7 @@ async function sendWorkout(ctx, w, form) {
     external_id: `train-${date}-${w.id}`,
   };
   try {
-    await intervals(owner.apiKey, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([event]) });
+    await intervals(owner.cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([event]) });
   } catch (e) {
     return workoutPage(ctx, w, "Intervals.icu didn't accept it: " + e.message);
   }

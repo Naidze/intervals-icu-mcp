@@ -115,7 +115,7 @@ export async function dayAction({ env, base, owner }, date, form, today) {
   let note = [res.text, ...(res.changes || []).map((c) => c.text)].join(" ");
   if (owner) {
     try {
-      await syncPlan(owner.apiKey, plan, today);
+      await syncPlan(owner.cred, plan, today);
     } catch {
       note += " Intervals.icu couldn't be reached; it syncs on the next update.";
     }
@@ -185,8 +185,8 @@ export async function progressPage({ base, owner, athlete }, plan, today) {
   let wellness = [], acts = [];
   if (owner) {
     [wellness, acts] = await Promise.all([
-      intervals(owner.apiKey, `/athlete/0/wellness?oldest=${from}&newest=${today}`).catch(() => []),
-      intervals(owner.apiKey, `/athlete/0/activities?oldest=${plan.start}&newest=${today}`).catch(() => []),
+      intervals(owner.cred, `/athlete/0/wellness?oldest=${from}&newest=${today}`).catch(() => []),
+      intervals(owner.cred, `/athlete/0/activities?oldest=${plan.start}&newest=${today}`).catch(() => []),
     ]);
   }
   const series = (Array.isArray(wellness) ? wellness : [])

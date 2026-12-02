@@ -203,7 +203,7 @@ export async function coachPost(ctx, form, today, json = false) {
       reply({ text: out.reply, changes: out.changes, ...(out.via && out.via !== aiFirst(env) ? { via: out.via, viaNote: viaNote(aiFirst(env)) } : {}), ...(failed ? { error: true } : {}) });
       if (out.changes.length) {
         logChanges(plan, out.changes.map((text) => ({ date: today, kind: "coach", text: "Coach: " + text })), today);
-        if (owner) await syncPlan(owner.apiKey, plan, today).catch(() => null);
+        if (owner) await syncPlan(owner.cred, plan, today).catch(() => null);
         planChanged = true;
       }
     }

@@ -6,8 +6,9 @@ Every friend gets their own personal connector URL, tied to their own Intervals.
 
 | Path | What it is |
 | --- | --- |
-| `/garmin` | Optional: members add or remove their own Garmin key. |
-| `/join` | Sign-up page. Enter the invite code and your Intervals.icu API key, and you get a personal URL. The page has an **Instructions** button. |
+| `/garmin` | Owner only: add or remove your own Garmin key. Other members get Garmin data through Intervals.icu. |
+| `/join` | Sign-up page. Enter the invite code and press **Connect Intervals.icu** (or paste an API key), and you get a personal URL. The page has an **Instructions** button. |
+| `/intervals/callback` | Where Intervals.icu sends people back after Connect Intervals.icu. See **Connect Intervals.icu** below. |
 | `/mcp/<token>` | Personal connector. See **Tools** below. |
 | `/mcp` | The same connector for everyone, with OAuth sign-in instead of a secret URL. See **OAuth** below. |
 | `/authorize`, `/token`, `/register`, `/.well-known/oauth-*` | The OAuth endpoints behind `/mcp`. |
@@ -41,11 +42,27 @@ The AI gets two editable instruction texts on `/admin`:
 
 Both are sent as the connector's instructions. The coaching text is also included in `get_training_overview`'s description, for apps that ignore server instructions.
 
-## Garmin Connect (optional, per member)
+## Connect Intervals.icu (OAuth)
 
-Members can add their own [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) key (create one at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken)), so Claude or ChatGPT can also read Garmin data that Intervals.icu doesn't have.
+Members sign in on intervals.icu and allow the app instead of pasting a personal API key. It uses the same Intervals.icu app as Watts Next's webhook.
 
-- **Members** can add their key in the optional, folded "Use Garmin?" section of the **join form**, or later at **`/garmin`** with their connector URL (it proves who they are). Both ask for the same consent tick. At sign-up, a missing tick or a rejected key never blocks joining; the success page says why the key wasn't saved. Keys are removed at `/garmin`. Re-joining keeps the key unless a new one is given.
+- **Setup:** on intervals.icu, open the app's **Manage App** page and add the redirect URI `https://naidzinavicius.dev/intervals-mcp/intervals/callback`. The Worker reads `INTERVALS_CLIENT_ID` and `INTERVALS_CLIENT_SECRET` (Cloudflare secrets). Until both are set, `/join` shows only the API key field, as before. `INTERVALS_REDIRECT_URI` overrides the redirect URI if the site moves.
+- **Scopes asked for:** `ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:READ`. That covers reading activities, wellness, FTP and zones, and managing planned workouts. WRITE includes READ.
+- **Flow:** authorization code with PKCE (S256). The state lives in KV for 15 minutes (`ioauth:<sha256(state)>`), and each one works once. Intervals.icu returns a Bearer token that doesn't expire. The Worker looks up the athlete with `/athlete/0`, so the member gets the same id (`i12345`) whether they used a key or OAuth. The token is stored on the member's record as `accessToken`, and every Intervals.icu call uses `Authorization: Bearer <token>`.
+- **On `/join`:** the invite code is still required. Joining again, whichever way, replaces the old URL and credential.
+- **On the OAuth sign-in page** (when Claude or ChatGPT connects to `/mcp`): **Sign in with Intervals.icu** works for members, and for new people too when they give the invite code first. The connector URL or API key field is still there, folded away.
+- **API key fallback:** pasting a key still works everywhere. A member's record uses the token when it has one, and otherwise the key.
+- **Revoked access:** if a member disconnects the app in Intervals.icu, tools answer with a message to connect again on `/join`.
+- **Watts Next:** Connect in `/watts-next/settings` now asks for the same scopes, because authorising again replaces the athlete's token on Intervals.icu. The new token is saved to the member's record.
+
+## Garmin Connect (owner only)
+
+Garmin's Personal API key is for its owner's own use, so direct Garmin access is limited to the site's owner. That means the original single-user setup, `OWNER_ATHLETE_ID` if it's set, or else the account picked in Watts Next settings. Everyone else connects Garmin in **Intervals.icu → Settings → Connections**. Their rides, sleep, HRV and resting heart rate then come in through Intervals.icu.
+
+The owner can add their own [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) key (create one at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken)), so Claude or ChatGPT can also read Garmin data that Intervals.icu doesn't have.
+
+- **Owner:** add the key at **`/garmin`** with your connector URL (it proves who you are), after ticking the consent box. Re-joining keeps the key. The join form no longer asks for a Garmin key.
+- **Other members** get no Garmin tools, even if they saved a key before Garmin became owner-only. They can still remove an old key at `/garmin`.
 - **Admin:** the `/admin` members list shows who has Garmin connected. Keys are managed only at `/garmin`.
 
 Only that member's connector gets five extra read-only tools:
@@ -113,7 +130,7 @@ Every push to `main` runs the tests and then deploys, using Cloudflare **Workers
    - **Root directory:** leave empty
 4. **Push a commit.** Then watch the build under *Settings → Builds* or the Worker's **Deployments** tab.
 
-Secrets (`INVITE_CODE`, `ADMIN_TOKEN`, `PATH_TOKEN`, `INTERVALS_API_KEY`) stay in Cloudflare. Deploys keep them, and they never go in the repo.
+Secrets (`INVITE_CODE`, `ADMIN_TOKEN`, `PATH_TOKEN`, `INTERVALS_API_KEY`, `INTERVALS_CLIENT_ID`, `INTERVALS_CLIENT_SECRET`) stay in Cloudflare. Deploys keep them, and they never go in the repo.
 
 **Day to day**: edit, run `npm test` locally, commit, then push to `main` and it's live about a minute later. If the tests fail, nothing is deployed.
 
@@ -212,12 +229,12 @@ Plain JavaScript modules, no runtime dependencies. Wrangler bundles them from `s
 | `src/config.js` | App name, version, `BASE_PATH`, supported MCP protocol versions |
 | `src/texts.js` | Default AI instructions (`DEFAULT_GUIDE`, `DEFAULT_COACH`) and help (`DEFAULT_HELP`), and loading the edited versions from KV |
 | `src/util.js` | Hashing, tokens, HTML escaping, date and number helpers |
-| `src/users.js` | Finding a member by connector URL token or OAuth subject |
+| `src/users.js` | Finding a member by connector URL token or OAuth subject, their Intervals.icu credential (`credOf`), and the owner check for Garmin (`isOwner`) |
 | `src/mcp.js` | MCP JSON-RPC handling and the stateless HTTP transport |
-| `src/intervals/` | `api.js` (Intervals.icu client), `format.js` (records to text), `tools.js` (tool definitions and calls) |
+| `src/intervals/` | `api.js` (Intervals.icu client, API key or Bearer token), `oauth.js` (Connect Intervals.icu), `format.js` (records to text), `tools.js` (tool definitions and calls) |
 | `src/garmin/` | `api.js` (Garmin token exchange and requests), `tools.js` (Garmin tools) |
 | `src/oauth/` | `common.js`, `discovery.js` (`.well-known` documents), `resource.js` (bearer check on `/mcp`), `register.js`, `authorize.js`, `token.js` |
-| `src/pages/` | `layout.js` (shared page shell), `join.js`, `garmin.js`, `admin.js` |
+| `src/pages/` | `layout.js` (shared page shell), `join.js`, `connect.js` (the Intervals.icu callback), `garmin.js`, `admin.js` |
 | `src/train/` | The training coach at `/watts-next`: `index.js` (routes and pages), `auth.js` (owner sign-in), `owner.js` (account and FTP), `workouts.js` (workout library and maths), `methods.js` (goal profiles and the rules as AI prompt text), `plan.js` (plan generator), `sync.js` (plan storage and Intervals.icu sync), `planpages.js` (Today, Plan and goal pages), `adapt.js` (readiness and plan changes), `daily.js` (the daily run), `manage.js` (move, swap, skip), `daypages.js` (day and Progress pages), `gemini.js` (Gemini note and chat with tools), `workersai.js` (Workers AI backup), `aiplan.js` (AI-built plans, checked against the rules), `aidaily.js` (AI daily adjustments), `webhook.js` (Intervals.icu webhook), `score.js` (workout score), `coachpage.js` (Coach page), `graph.js` (power graph), `layout.js` (page shell), `pwa.js` and `icons.js` (home-screen app) |
 | `test.mjs` | End-to-end tests against mocked KV and APIs (`npm test`) |
 | `test-train.mjs` | Tests for `/watts-next` (`npm test` runs both) |
@@ -227,8 +244,8 @@ Plain JavaScript modules, no runtime dependencies. Wrangler bundles them from `s
 - **ChatGPT:** add it under Settings → Plugins → Add → Add custom MCP server. This works on the free plan too. ChatGPT may ask you to approve each save.
 - **Gemini:** consumer accounts can't add custom connectors like this one.
 - **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
-- **Trust:** friends' API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can revoke their key in Intervals.icu at any time.
-- **Tests:** run `node test.mjs` (240 cases, with mocked KV, Intervals.icu and Garmin APIs).
+- **Trust:** friends' Intervals.icu tokens or API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can disconnect the app or revoke their key in Intervals.icu at any time.
+- **Tests:** run `node test.mjs` (264 cases, with mocked KV, Intervals.icu and Garmin APIs).
 
 ## Portfolio demo of /watts-next
 

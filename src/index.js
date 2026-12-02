@@ -1,6 +1,6 @@
 // Multi-user remote MCP server (Streamable HTTP, stateless JSON) for Intervals.icu.
 // Each person gets a personal connector URL: https://<worker>/mcp/<their token>
-// which maps to THEIR Intervals.icu API key, stored in Cloudflare KV.
+// which maps to THEIR Intervals.icu access (OAuth token from "Connect Intervals.icu", or an API key), stored in Cloudflare KV.
 // Or they add https://<worker>/mcp and sign in with OAuth (see src/oauth/).
 //
 // Works with any MCP client that takes a remote URL: Claude (custom connector), ChatGPT (developer mode app).
@@ -10,6 +10,7 @@
 // Secrets:
 //   INVITE_CODE  - shared code friends enter on /join (change it to stop new sign-ups)
 //   ADMIN_TOKEN  - for /admin (members, editable texts)
+//   INTERVALS_CLIENT_ID, INTERVALS_CLIENT_SECRET - the Intervals.icu app: turns on "Connect Intervals.icu" (src/intervals/oauth.js)
 // Optional legacy single-user secrets (your original setup keeps working):
 //   PATH_TOKEN, INTERVALS_API_KEY
 //
@@ -23,6 +24,7 @@ import { handleRegister } from "./oauth/register.js";
 import { handleOAuthMcp } from "./oauth/resource.js";
 import { handleToken } from "./oauth/token.js";
 import { adminPage, handleAdmin } from "./pages/admin.js";
+import { handleIntervalsCallback } from "./pages/connect.js";
 import { handleGarminPage } from "./pages/garmin.js";
 import { handleJoin } from "./pages/join.js";
 import { handleTrain, scheduledTrain } from "./train/index.js";
@@ -68,6 +70,7 @@ export default {
     if (path === "/token") return handleToken(request, env, base);
     if (path === "/register") return handleRegister(request, env);
     if (path === "/join") return handleJoin(request, env, base);
+    if (path === "/intervals/callback") return handleIntervalsCallback(request, env, base);
     if (path === "/privacy") return privacyPage(base);
     if (path === "/garmin") return handleGarminPage(request, env, base);
     if (path === "/admin" || path === "/admin/") {

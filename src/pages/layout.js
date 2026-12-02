@@ -47,6 +47,7 @@ textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}.row button{margin:0;width:auto;padding:10px 16px}
 .link{display:inline-block;text-decoration:none}
 .badge{display:inline-block;font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-bottom:10px}.badge.on{color:var(--accent);border-color:var(--accent)}
+.connect{background:#e6492d}.connect:hover{filter:brightness(1.05)}
 .danger{margin:0;width:auto;padding:8px 14px;background:transparent;color:var(--err);border:1px solid var(--line);border-radius:999px;font-size:14px}
 </style></head><body><main>
 ${help ? `<div class="top"><button type="button" class="ghost" id="open-help">Instructions</button></div>` : ""}

@@ -40,8 +40,8 @@ export async function athleteInfo(env, owner) {
   const cached = await env.USERS.get("train:athlete", "json");
   if (cached) return cached;
   const [a, sports] = await Promise.all([
-    intervals(owner.apiKey, "/athlete/0"),
-    intervals(owner.apiKey, "/athlete/0/sport-settings").catch(() => null),
+    intervals(owner.cred, "/athlete/0"),
+    intervals(owner.cred, "/athlete/0/sport-settings").catch(() => null),
   ]);
   const ride = (Array.isArray(sports) ? sports : a?.sportSettings || []).find((s) => (s.types || []).includes("Ride")) || {};
   const info = { id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", ftp: ride.ftp || ride.indoor_ftp || null };

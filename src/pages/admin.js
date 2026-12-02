@@ -61,7 +61,7 @@ function render(users){
   users.sort(function(a,b){return String(a.name).localeCompare(String(b.name));});
   users.forEach(function(u){
     var li=document.createElement('li'),who=document.createElement('div'),n=document.createElement('b'),s=document.createElement('span'),b=document.createElement('button');
-    who.className='who';n.textContent=u.name;s.textContent=u.athleteId+' · joined '+String(u.created||'').slice(0,10)+(u.garmin?' · Garmin connected':'');
+    who.className='who';n.textContent=u.name;s.textContent=u.athleteId+' · joined '+String(u.created||'').slice(0,10)+(u.oauth?' · Intervals.icu connected':' · API key')+(u.garmin?' · Garmin connected':'');
     who.appendChild(n);who.appendChild(s);
     b.type='button';b.className='danger';b.textContent='Remove';
     b.addEventListener('click',function(){
@@ -127,7 +127,7 @@ export async function handleAdmin(request, env, path) {
       for (const k of page.keys) {
         const hash = await env.USERS.get(k.name);
         const rec = hash ? await env.USERS.get("user:" + hash, "json") : null;
-        if (rec) users.push({ athleteId: rec.athleteId, name: rec.name, created: rec.created, garmin: !!rec.garminKey });
+        if (rec) users.push({ athleteId: rec.athleteId, name: rec.name, created: rec.created, garmin: !!rec.garminKey, oauth: !!rec.accessToken });
       }
       cursor = page.list_complete ? undefined : page.cursor;
     } while (cursor);
