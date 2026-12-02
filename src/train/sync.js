@@ -46,12 +46,21 @@ const ROLE_NOTE = {
   openers: "Day before your event: short and easy with a few openers to wake the legs.",
   test: "FTP test: see how far you've come.",
 };
+// For runs on a running plan. A run put by hand on a cycling plan gets no role note.
+const RUN_NOTE = {
+  quality: "Key run of the week.",
+  long: "Long run of the week: keep it relaxed and conversational unless it says otherwise.",
+  easy: "Easy run after a hard day: slow and relaxed.",
+  endurance: "Easy run: you should be able to talk.",
+  openers: "Day before your race: a short shakeout with a few strides.",
+  test: "Threshold test: see how far you've come.",
+};
 
 // The calendar workout for a session. A run goes as a Run with pace targets (see toIntervalsText).
 export function eventFor(s, pace = null, by = "pace") {
   const w = workoutById(s.workoutId);
   const sport = sportOf(w);
-  const note = sport === "run" ? (s.role === "test" ? "Threshold test: see how far you've come." : "") : ROLE_NOTE[s.role] || "";
+  const note = (sport === "run" ? (s.role ? RUN_NOTE[s.role] : "") : ROLE_NOTE[s.role]) || "";
   return {
     category: "WORKOUT",
     start_date_local: `${s.date}T00:00:00`,

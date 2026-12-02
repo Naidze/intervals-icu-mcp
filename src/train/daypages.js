@@ -9,7 +9,7 @@ import { alternatives, makeStrength, moveSession, moveTargets, sessionAt, setWor
 import { allSessions, weekLoad, weekOf } from "./plan.js";
 import { dayLabel } from "./planpages.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
-import { SPORTS, sportOf, unitsOf } from "./sport.js";
+import { SPORTS, fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
 import { liftCard, rideLegend, rideSummary, scoreLine, TSS_TIP } from "./score.js";
 
@@ -211,13 +211,18 @@ export async function progressPage({ base, owner, athlete }, plan, today) {
   const nowFit = series[series.length - 1];
   const ftpNow = athlete?.ftp;
   const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+  // A running plan counts runs first and rides as cross-training, and shows threshold pace instead of FTP.
+  const runPlan = plan.goal?.sport === "run";
+  const paceNow = athlete?.runPace || athlete?.myPace;
+  const mainHours = runPlan ? runHours : hours, otherHours = runPlan ? hours : runHours;
+  const thrStat = runPlan ? (paceNow ? stat(`${fmtPace(paceAt(100, paceNow))}/km`, "Threshold pace") : "") : ftpNow ? stat(plan.ftpStart && plan.ftpStart !== ftpNow ? `${plan.ftpStart} → ${ftpNow} W` : `${ftpNow} W`, "FTP") : "";
   return trainPage(
     base,
     "Progress",
     `<h1>Progress</h1><p class="sub">Since ${dayLabel(plan.start)}.</p>
-<div class="card"><div class="stats">${stat(rate == null ? "–" : rate + "%", "Rides done")}${stat(`${done}/${done + missed}`, "Done / due")}${restDays ? stat(String(restDays), restDays === 1 ? "Coach rest day" : "Coach rest days") : ""}${stat(hours.toFixed(1) + " h", "Ridden")}${avgScore != null ? stat(avgScore.toFixed(1), "Workout score") : ""}${runHours ? stat(runHours.toFixed(1) + " h", "Run") : ""}${
+<div class="card"><div class="stats">${stat(rate == null ? "–" : rate + "%", runPlan ? "Runs done" : "Rides done")}${stat(`${done}/${done + missed}`, "Done / due")}${restDays ? stat(String(restDays), restDays === 1 ? "Coach rest day" : "Coach rest days") : ""}${stat(mainHours.toFixed(1) + " h", runPlan ? "Run" : "Ridden")}${avgScore != null ? stat(avgScore.toFixed(1), "Workout score") : ""}${otherHours ? stat(otherHours.toFixed(1) + " h", runPlan ? "Ridden" : "Run") : ""}${
       startFit && nowFit ? stat(`${Math.round(startFit.ctl)} → ${Math.round(nowFit.ctl)}`, "Fitness (CTL)") : ""
-    }${ftpNow ? stat(plan.ftpStart && plan.ftpStart !== ftpNow ? `${plan.ftpStart} → ${ftpNow} W` : `${ftpNow} W`, "FTP") : ""}</div></div>
+    }${thrStat}</div></div>
 <h2>Fitness, fatigue and form</h2><div class="card">${lineChart(series, {
       lines: [
         { key: "ctl", name: "Fitness (CTL)", cls: "l-ctl" },
