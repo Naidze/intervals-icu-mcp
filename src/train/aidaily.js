@@ -7,7 +7,7 @@
 import { addDays } from "../util.js";
 import { FEELINGS, isHard, isStrengthDay, restToday } from "./adapt.js";
 import { allSessions, minutesOn, weekOf } from "./plan.js";
-import { askJSON, planContext, readJSON, withWeekdays } from "./gemini.js";
+import { askJSON, isWorkersQuota, planContext, readJSON, whyFailed, withWeekdays } from "./gemini.js";
 import { AI_NAMES } from "./ai-config.js";
 import { moveSession, sessionAt, setWorkout, skipSession } from "./manage.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
@@ -113,8 +113,10 @@ function apply(plan, c0, today) {
 
 // Why the AI couldn't answer, in a few plain words for the Today page (and the Worker log).
 export function failReason(e) {
+  if (e?.fails?.length > 1 && !e.fails.every((f) => f.e?.timeout)) return e.fails.map((f) => whyFailed(f.ai, f.e).replace(/ is used up \(it resets at midnight UTC\)/, " was used up").replace(/ is used up$/, " was used up").replace(/ are busy$/, " were busy")).join(", and ");
+  if (e?.fails?.length === 1) e = e.fails[0].e;
   if (e?.timeout) return "it took too long";
-  if (/\b3036\b|neurons|daily free allocation/i.test(String(e?.message || ""))) return "Workers AI's free daily allowance was used up";
+  if (isWorkersQuota(e)) return "Workers AI's free daily allowance was used up";
   if (e?.status === 429) return "Gemini's free quota was used up";
   if (e?.busy) return "the AI servers were busy";
   if (e?.status) return `Gemini error ${e.status}`;

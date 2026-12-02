@@ -10,7 +10,7 @@
 import { userForSub, withCred } from "../users.js";
 import { sealSecret } from "../util.js";
 
-const SHARED = ["train:sid:", "train:owner", "train:webhook:", "train:gemini-model", "train:u:", "train:riders", "train:rider:"];
+const SHARED = ["train:sid:", "train:owner", "train:webhook:", "train:gemini-model", "train:ai-out", "train:u:", "train:riders", "train:rider:"];
 
 const isRiderKey = (key) => typeof key === "string" && key.startsWith("train:") && !SHARED.some((p) => key.startsWith(p));
 
