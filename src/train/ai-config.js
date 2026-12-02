@@ -1,18 +1,55 @@
-// Which AI the coach uses (daily review, daily note, chat, AI-built plans). Edit and deploy to switch.
-// Without a deploy, Worker variables in Cloudflare override it: AI_FIRST ("workers-ai" or "gemini"),
-// WORKERS_AI_MODEL and GEMINI_MODEL.
+// Which AIs the coach uses. Edit and deploy to switch. Without a deploy, Worker variables in Cloudflare override
+// the models: WORKERS_CHAT_MODEL (chat), WORKERS_AI_MODEL (background jobs), WORKERS_SPARE_MODEL (second Workers AI
+// try in both; empty turns it off), GEMINI_MODEL, GEMINI_LITE_MODEL. AI_FIRST="gemini" asks Gemini before
+// Workers AI.
 //
-// The first AI answers; when it fails, is too slow or its answer can't be read, the other one gets a go.
-// Both are free: Workers AI uses the account's daily allowance (10,000 neurons; a daily review with GLM 4.7 Flash
-// costs about 30, so a few hundred answers a day), Gemini the free tier of the GEMINI_API_KEY.
+// Each job has a chain (CHAINS): when one model fails, is too slow, or its answer can't be read, the next one gets
+// a go. All are free: Workers AI shares the account's 10,000 neurons a day, Gemini uses the GEMINI_API_KEY free tier.
+// Neurons per million tokens sent / written (Cloudflare, Nov 2026): GLM 4.7 Flash 5,500 / 36,400,
+// Gemma 4 26B 9,091 / 27,273, Llama 4 Scout 24,545 / 77,273. A chat message is about 6,000 tokens sent.
 export const AI_CONFIG = {
   first: "workers-ai",
+  // Coach chat, where the rider waits: Llama 4 Scout answers and calls the plan tools reliably, and quickly.
+  chatModel: "@cf/meta/llama-4-scout-17b-16e-instruct",
+  // Daily review, daily note, AI-built plans (nobody waits): GLM 4.7 Flash, the cheapest on neurons.
   workersModel: "@cf/zai-org/glm-4.7-flash",
+  // The second Workers AI model to try in both chains.
+  spareModel: "@cf/google/gemma-4-26b-a4b-it",
   // Empty: the "flash-latest" alias, or the newest Flash model when Google retires one (see gemini.js).
   geminiModel: "",
+  // Gemini's lite model has its own free quota and is rarely busy: the chat's last try.
+  geminiLiteModel: "gemini-flash-lite-latest",
   // Workout photos in the coach chat (photo.js): GLM 4.7 Flash reads text only, so photos go to Gemini (free tier
   // takes images) first and to this Workers AI vision model when Gemini fails. Variable: WORKERS_VISION_MODEL.
   visionModel: "@cf/meta/llama-4-scout-17b-16e-instruct",
+  // A model that timed out or failed is skipped for this long (for every rider), so the next message goes
+  // straight to one that works. Variable: AI_COOLDOWN_MS (0 turns it off).
+  cooldownMs: 10 * 60 * 1000,
+};
+
+// The order models are asked in, and the most time each may take (ms). chat: the rider is waiting, so a slow
+// model hands over quickly (50 s in all, under the page's 55 s wait). background: nobody waits, so each model
+// gets a minute, Workers AI one retry after an error, and Gemini its usual retries.
+//   use: chat / main / spare (the Workers AI models above), lite (Gemini's lite model); no use: Gemini's main model.
+export const CHAINS = {
+  chat: [
+    { ai: "workers-ai", use: "chat", ms: 18000 },
+    { ai: "workers-ai", use: "spare", ms: 12000 },
+    { ai: "gemini", ms: 8000 },
+    { ai: "gemini", use: "lite", ms: 12000 },
+  ],
+  background: [
+    { ai: "workers-ai", use: "main", ms: 60000 },
+    { ai: "workers-ai", use: "spare", ms: 60000 },
+    { ai: "gemini", ms: 60000 },
+  ],
+};
+
+// Names the rider sees ("Answered by Gemma 4").
+export const MODEL_NAMES = {
+  "@cf/meta/llama-4-scout-17b-16e-instruct": "Llama 4 Scout",
+  "@cf/zai-org/glm-4.7-flash": "GLM 4.7 Flash",
+  "@cf/google/gemma-4-26b-a4b-it": "Gemma 4",
 };
 
 // How to talk to each Workers AI model. A model not listed here gets the plain options (max_tokens only).
@@ -22,10 +59,12 @@ export const AI_CONFIG = {
 //   json: takes response_format json_object
 //   maxOut: most tokens it may write per answer
 export const WORKERS_MODELS = {
-  // Default: tool calling and JSON mode built in, 131k context, cheap on neurons, free on the Free plan.
+  // Background jobs: tool calling and JSON mode built in, 131k context, cheap on neurons, free on the Free plan.
   "@cf/zai-org/glm-4.7-flash": { openai: true, json: true, maxOut: 8000, body: { chat_template_kwargs: { enable_thinking: false } } },
-  // The earlier default: works, but often writes tool calls as text (workersai.js textCalls handles that).
+  // Chat: quick; sometimes writes tool calls as text (workersai.js textCalls handles that).
   "@cf/meta/llama-4-scout-17b-16e-instruct": { maxOut: 4000 },
+  // Spare: tool calling built in, cheap on neurons, free on the Free plan. JSON mode not relied on (readJSON copes).
+  "@cf/google/gemma-4-26b-a4b-it": { openai: true, maxOut: 4000 },
 };
 
 export const AI_NAMES = { "workers-ai": "Workers AI", gemini: "Gemini" };

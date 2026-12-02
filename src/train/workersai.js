@@ -4,7 +4,7 @@
 import { AI_CONFIG, WORKERS_MODELS } from "./ai-config.js";
 
 export const workersModel = (env) => env.WORKERS_AI_MODEL || AI_CONFIG.workersModel;
-const profile = (env) => WORKERS_MODELS[workersModel(env)] || {};
+const profile = (model) => WORKERS_MODELS[model] || {};
 export const hasWorkersAI = (env) => !!env.AI && typeof env.AI.run === "function";
 
 // Gemini's schema (types in capitals) to JSON Schema.
@@ -143,10 +143,12 @@ function jsonEnd(s, i) {
 }
 
 // OpenAI-shaped models want tools as { type: "function", function: {...} }; others take them plain.
-export async function runWorkersAI(env, messages, { tools = null, maxTokens = 700, json = false } = {}) {
-  const p = profile(env);
+// model: which Workers AI model (default: the background one, workersModel).
+export async function runWorkersAI(env, messages, { tools = null, maxTokens = 700, json = false, model = null } = {}) {
+  const m = model || workersModel(env);
+  const p = profile(m);
   const max = Math.min(maxTokens, p.maxOut || maxTokens);
-  return env.AI.run(workersModel(env), {
+  return env.AI.run(m, {
     messages,
     max_tokens: max,
     temperature: 0.4,

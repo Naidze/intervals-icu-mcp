@@ -3,8 +3,7 @@
 import { AI_LIMITS } from "./rider.js";
 import { escapeHtml as esc, plainDates } from "../util.js";
 import { logChanges } from "./adapt.js";
-import { aiFirst, chat, geminiTrouble, hasCoachAI } from "./gemini.js";
-import { AI_NAMES } from "./ai-config.js";
+import { aiSteps, chat, geminiTrouble, hasCoachAI, stepName } from "./gemini.js";
 import { HOVER_JS } from "./graph.js";
 import { trainPage } from "./layout.js";
 import { draftCard, draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm } from "./photo.js";
@@ -15,8 +14,16 @@ const CHAT_KEY = "train:chat";
 const CLIENT_WAIT_MS = 55000, POLL_MS = 4000, POLL_TRIES = 8;
 // Shown under an answer from the second AI.
 // Older messages kept only via "workers-ai" (Gemini was first then).
-const noteOf = (m) => m.viaNote || (m.via === "workers-ai" ? viaNote("gemini") : "");
-const viaNote = (first) => `Answered by ${AI_NAMES[first === "gemini" ? "workers-ai" : "gemini"]} (${AI_NAMES[first]} was unavailable)`;
+const noteOf = (m) => m.viaNote || "";
+// Another model than the usual first one answered: say which.
+const viaNote = (out) => `Answered by ${stepName({ ai: out.via, model: out.model })} (${stepName(out.first)} was unavailable)`;
+// "Llama 4 Scout (or Gemma 4 and Gemini when it's slow or busy)"
+function chatModels(env) {
+  const names = [...new Set(aiSteps(env, "chat").map((st) => (st.ai === "gemini" ? "Gemini" : stepName(st))))];
+  if (!names.length) return "the AI";
+  const rest = names.slice(1);
+  return `${names[0]}${rest.length ? ` (or ${rest.length > 1 ? `${rest.slice(0, -1).join(", ")} and ${rest.at(-1)}` : rest[0]} when it's slow or busy)` : ""}`;
+}
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
 const SUGGESTIONS = [
   "Why is today's workout what it is?",
@@ -100,7 +107,7 @@ export async function coachPage({ env, base }, plan, today) {
   return trainPage(
     base,
     "Coach",
-    `<div class="chathead"><h1>Coach</h1>${msgs.length ? `<form method="post" action="${base}/coach" class="clearchat"><button class="ghost" type="submit" name="clear" value="1">Clear chat</button></form>` : ""}</div><p class="sub">Answers come from ${AI_NAMES[aiFirst(env)]} (or ${AI_NAMES[aiFirst(env) === "gemini" ? "workers-ai" : "gemini"]} when it's unavailable) using your plan and recovery data. It only changes your plan when you ask.</p>
+    `<div class="chathead"><h1>Coach</h1>${msgs.length ? `<form method="post" action="${base}/coach" class="clearchat"><button class="ghost" type="submit" name="clear" value="1">Clear chat</button></form>` : ""}</div><p class="sub">Answers come from ${chatModels(env)} using your plan and recovery data. It only changes your plan when you ask.</p>
 <div class="chat" id="chat" aria-live="polite">${list}</div>
 <div class="composer">
 <form method="post" action="${base}/coach" class="sugg" aria-label="Suggestions">${SUGGESTIONS.map((t) => `<button type="submit" name="q" value="${esc(t)}">${esc(t)}</button>`).join("")}</form>
@@ -200,13 +207,14 @@ export async function coachPost(ctx, form, today, json = false) {
     } else {
       let out, failed = false;
       try {
-        out = await chat(env, plan, today, athlete, msgs.slice(-12).map((m) => ({ role: m.role, text: historyText(m) })));
+        // The last 8 messages: enough for a conversation, and a smaller prompt answers faster.
+        out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m) => ({ role: m.role, text: historyText(m) })));
       } catch (e) {
         console.log("coach chat failed:", String(e?.message || e));
         out = { reply: `${geminiTrouble(e)}. Your plan is unchanged.`, changes: [] };
         failed = true;
       }
-      reply({ text: out.reply, changes: out.changes, ...(out.via && out.via !== aiFirst(env) ? { via: out.via, viaNote: viaNote(aiFirst(env)) } : {}), ...(failed ? { error: true } : {}) });
+      reply({ text: out.reply, changes: out.changes, ...(out.via ? { via: out.via } : {}), ...(out.first ? { viaNote: viaNote(out) } : {}), ...(failed ? { error: true } : {}) });
       if (out.changes.length) {
         logChanges(plan, out.changes.map((text) => ({ date: today, kind: "coach", text: "Coach: " + text })), today);
         if (owner) await syncPlan(owner.cred, plan, today).catch(() => null);
