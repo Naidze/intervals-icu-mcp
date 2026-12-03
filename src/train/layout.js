@@ -104,7 +104,7 @@ h2 .muted{color:var(--muted);font-weight:500;font-size:14px}
 .week .day em{font-style:normal;font-size:12px;color:var(--muted);margin-bottom:4px}.week .day .rest{color:var(--muted);font-weight:500}
 .week .day svg.graph.compact{height:28px;margin-top:auto}
 .week .day.today{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.week .day.past{opacity:.55}
-@media (max-width:640px){.week{grid-template-columns:1fr}.week .day{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:2px 10px}.week .day svg.graph.compact{grid-column:2/4;height:24px}.week .day em{margin:0}}
+@media (max-width:640px){.week{grid-template-columns:1fr}.week .day{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:2px 10px}.week .day svg.graph.compact{grid-column:2/4;height:24px}.week .day em{margin:0}.week .day small.xtra{grid-column:2/4}}
 .syncrow{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:24px;padding-top:14px;border-top:1px solid var(--line)}
 i.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ph);flex:none}
 ul.phlegend{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:4px;font-size:13px;color:var(--muted)}ul.phlegend li{display:flex;gap:8px;align-items:baseline}ul.phlegend b{color:var(--ink)}
@@ -186,6 +186,7 @@ button.send{flex:none;width:38px;height:38px;margin-bottom:1px;padding:0;border-
 .msg .tlabel{margin-left:6px;font-size:13px;color:var(--muted)}
 .msg.pmsg{width:100%;max-width:640px}.pcard{white-space:normal;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.pcard .ghead h2{font-size:16px}
 ul.lifts{margin:8px 0 0;padding-left:20px}ul.lifts li{padding:3px 0}
+.ghead span.pill.main{font-size:12px;font-weight:650;color:var(--accent);border:1px solid var(--accent);padding:1px 9px;border-radius:999px}form.mainpick{margin:10px 0 0}
 form.psave{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:14px}form.psave button{height:44px;padding:0 18px}
 label.pdate{display:flex;flex-direction:column;gap:4px;flex:1 1 130px;min-width:0;max-width:220px;margin:0;overflow:hidden;font-size:13px;font-weight:400;color:var(--muted)}label.pdate input{box-sizing:border-box;width:100%;min-width:0;height:44px;margin:0;font:inherit;font-size:16px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);color-scheme:light dark}label.pdate input{-webkit-appearance:none;appearance:none;display:block;max-width:100%;text-align:left}label.pdate input{line-height:42px}label.pdate input::-webkit-date-and-time-value{text-align:left;margin:0;line-height:42px;min-height:42px;display:flex;align-items:center}label.pdate input::-webkit-datetime-edit{padding:0}
 .pbtns{display:flex;gap:8px}p.pq{margin:12px 0 0;font-size:14px;color:var(--muted)}p.pq+form.psave{margin-top:8px}p.phint{font-size:12px;color:var(--muted);margin:8px 0 0}

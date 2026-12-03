@@ -13,6 +13,7 @@
 
 import { flatten } from "./workouts.js";
 import { hrGraph } from "./graph.js";
+import { sessionsOn } from "./adapt.js";
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const segTarget = (seg) => (seg.p != null ? seg.p : (seg.from + seg.to) / 2);
@@ -194,11 +195,29 @@ export const rideLegend = (trace) =>
     ? `<ul class="legend">${trace.w?.length ? `<li><i class="sw ride"></i>Your power (30 s average)</li>` : ""}${trace.h?.some((v) => v > 0) ? `<li><i class="sw hr"></i>Heart rate (bpm, right)</li>` : ""}</ul>`
     : "";
 
-// A finished strength session (plan.lifts[date]): its numbers and heart rate graph. No score: there's no plan for it.
-export function liftCard(plan, date, trace, esc) {
-  const l = plan.lifts?.[date];
-  if (!l) return "";
-  const m = Math.round((l.time || 0) / 60);
-  const bits = [m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`, l.hr ? `HR ${l.hr}${l.maxHr ? ` (max ${l.maxHr})` : ""}` : "", l.load ? `load ${l.load} (from heart rate)` : ""].filter(Boolean);
-  return `<div class="card lift"><div class="ghead"><h2>Strength <i class="mk ok" title="Done">✓</i></h2><span>Your coach's session</span></div><p class="ridesum"><b>${l.name ? esc(l.name) : "Strength training"}</b> · ${bits.join(" · ")}</p>${hrGraph(trace)}</div>`;
+// A day's finished strength and other sessions (sessionsOn: physio, yoga, swims...), one card each with its numbers
+// and heart rate graph. No score: there's no plan for them. With more than one, the main session (the one the plan
+// counts as the strength session) is marked, and any other can be made the main one.
+const TYPE_NAMES = { Other: "Other session", Yoga: "Yoga", Swim: "Swim", OpenWaterSwim: "Swim", Hike: "Hike", Rowing: "Rowing", VirtualRow: "Rowing" };
+const typeName = (t) => TYPE_NAMES[t] || (t ? String(t).replace(/([a-z])([A-Z])/g, "$1 $2") : "Other session");
+export function liftCards(plan, date, traces, esc, base, fromToday = false) {
+  const list = sessionsOn(plan, date);
+  if (!list.length) return "";
+  const main = plan.lifts?.[date];
+  const picked = !!plan.liftMain?.[date];
+  const btn = (id, label) => `<form method="post" action="${base}/day/${date}" class="mainpick"><input type="hidden" name="action" value="mainlift"><input type="hidden" name="id" value="${esc(id || "")}">${fromToday ? `<input type="hidden" name="back" value="today">` : ""}<button class="ghost small" type="submit">${label}</button></form>`;
+  return list
+    .map((l) => {
+      const isMain = !!main && !!l.id && main.id === l.id;
+      const gym = l.kind === "gym";
+      const m = Math.round((l.time || 0) / 60);
+      const bits = [m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`, l.hr ? `HR ${l.hr}${l.maxHr ? ` (max ${l.maxHr})` : ""}` : "", l.load ? `load ${l.load}${gym ? " (from heart rate)" : ""}` : ""].filter(Boolean);
+      const title = gym ? "Strength" : typeName(l.type);
+      const tag = isMain
+        ? list.length > 1 || !gym ? `<span class="pill main">Main session</span>` : `<span>Your coach's session</span>`
+        : `<span>${gym ? "Extra session" : "Not counted as strength"}</span>`;
+      const action = !l.id || !base ? "" : isMain ? (picked && !gym ? btn("", "Don't count it as strength") : "") : btn(l.id, gym || main ? "Make this the main session" : "Count it as my strength session");
+      return `<div class="card lift${isMain ? " main" : ""}"><div class="ghead"><h2>${title} <i class="mk ok" title="Done">✓</i></h2>${tag}</div><p class="ridesum"><b>${l.name ? esc(l.name) : gym ? "Strength training" : esc(typeName(l.type))}</b> · ${bits.join(" · ")}</p>${hrGraph(traces?.[l.id || ""])}${action}</div>`;
+    })
+    .join("");
 }

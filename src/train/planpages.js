@@ -9,8 +9,8 @@ import {
 } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
-import { liftCard, rideLegend, rideSummary, scoreBadge, scoreLine, TSS_TIP } from "./score.js";
-import { FEELINGS, isStrengthDay, logChanges } from "./adapt.js";
+import { liftCards, rideLegend, rideSummary, scoreBadge, scoreLine, TSS_TIP } from "./score.js";
+import { FEELINGS, isStrengthDay, logChanges, sessionsOn } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { AI_TRIES, noteStale, runDaily } from "./daily.js";
 import { hasCoachAI } from "./gemini.js";
@@ -167,6 +167,8 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
     ? `<div class="flash ${["none", "limit"].includes(url.searchParams.get("ai")) ? "err" : "ok"}">Your plan is ready. The next ${SYNC_DAYS} days are on your Intervals.icu calendar.${aiF ? " " + aiF : ""}</div>`
     : url.searchParams.get("synced")
       ? `<div class="flash ok">Synced to Intervals.icu.</div>`
+      : url.searchParams.get("mained")
+        ? `<div class="flash ok">Main session changed.</div>`
       : url.searchParams.get("refreshed")
         ? `<div class="flash ok">Today is refreshed with your latest data.</div>`
         : /^\d+$/.test(url.searchParams.get("refreshing") || "")
@@ -205,11 +207,13 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
       const run = plan.runs?.[d];
       const lifted = plan.lifts?.[d];
       const lift = isStrengthDay(plan, d) || !!lifted;
+      // Other sessions that day (physio, yoga...) that aren't the main strength one.
+      const extra = sessionsOn(plan, d).filter((x) => x.kind === "other" && x.id !== lifted?.id).map((x) => `<small class="gym xtra">+ ${esc(String(x.name || "Other").split(/\s+/)[0].slice(0, 14))}</small>`).join("");
       const gym = (lift ? `<small class="gym">+ Strength${lifted ? " ✓" : ""}</small>` : "") + (run && (w || lift) ? `<small class="run">+ Run ${longDur(run.time)}</small>` : "");
       cells.push(
         `<a class="day${d === today ? " today" : ""}${d < today ? " past" : ""}${s ? " st-" + s.status : ""}" href="${base}/day/${d}"><b>${WEEKDAYS[i]} ${Number(d.slice(8))}${s ? statusMark(s) : ""}</b>${
           w ? `<span>${esc(w.name)}</span><em>${longDur(w.duration)}</em>${gym}${powerGraph(w.steps, U(w), { compact: true })}` : gym && !run ? `<span>Strength${lifted ? ` <i class="mk ok" title="Done">✓</i>` : ""}</span><em>${lifted ? `Done · ${longDur(lifted.time)}` : "Strength session"}</em>` : run ? `<span>Run</span><em>${longDur(run.time)}${run.load ? ` · load ${run.load}` : ""}</em>${lift ? `<small class="gym">+ Strength${lifted ? " ✓" : ""}</small>` : ""}` : `<span class="rest">Rest</span>${off ? `<em>Skipped ${esc(workoutById(s.workoutId).name)}</em>` : ""}`
-        }</a>`
+        }${extra}</a>`
       );
     }
     strip = `<h2>This week <span class="muted">· ${PHASES[week.phase].name}${week.recovery ? " (recovery week)" : ""} · ${longDur(weekTime(week))} · <span style="white-space:nowrap">${weekLoad(week)} TSS${TSS_TIP}</span>${doneLine(week)}</span></h2><div class="week">${cells.join("")}</div>`;
@@ -225,7 +229,7 @@ ${phaseBar(plan, today)}
 ${readinessCard(plan, today, base, athlete?.timezone)}
 ${plan.note && plan.note.date === today ? `<div class="card coachnote"><b>Coach</b><p>${esc(plainDates(plan.note.text, today))}</p>${noteStale(plan, today) ? `<p class="note" id="note-stale" style="margin:6px 0 0">Your plan changed since this note. The coach is updating it…</p><script>setTimeout(function(){if(!/[?&]renewed=1/.test(location.search))location.replace(location.pathname+"?renewed=1")},8000)</script>` : ""}<a href="${base}/coach">Ask your coach →</a></div>` : ""}
 <h2>Today, ${dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>${adaptedNote(plan, todays, today)}${todayCard}
-${liftCard(plan, today, liftTrace, esc)}
+${liftCards(plan, today, liftTrace, esc, base, true)}
 ${rpePrompts(plan, today, base)}
 ${strip}
 ${changeLog(plan, today)}
@@ -269,7 +273,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }, plan, today) {
       const gym = [0, 1, 2, 3, 4, 5, 6]
         .map((i) => addDays(w.start, i))
         .filter((d) => d >= plan.start && (isStrengthDay(plan, d) || plan.lifts?.[d]))
-        .map((d) => ({ date: d, k: 0, html: `<li class="strength${d < today ? " past" : ""}${d === today ? " today" : ""}"><span class="st">${plan.lifts?.[d] ? OK_MARK : ""}</span><span class="d">${dayLabel(d)}</span><a href="${base}/day/${d}">Strength training</a><span class="r">Your session</span><span></span></li>` }));
+        .map((d) => ({ date: d, k: 0, html: `<li class="strength${d < today ? " past" : ""}${d === today ? " today" : ""}"><span class="st">${plan.lifts?.[d] ? OK_MARK : ""}</span><span class="d">${dayLabel(d)}</span><a href="${base}/day/${d}">${plan.lifts?.[d]?.kind === "other" && plan.lifts[d].name ? esc(plan.lifts[d].name) : "Strength training"}</a><span class="r">Your session</span><span></span></li>` }));
       // Every other day of the plan is a rest day, shown in its place too.
       const taken = new Set([...gym, ...rides].map((x) => x.date));
       const rest = [0, 1, 2, 3, 4, 5, 6]

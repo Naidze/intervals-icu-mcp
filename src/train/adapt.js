@@ -160,8 +160,12 @@ export function markCompletion(plan, activities, today) {
   return changes;
 }
 
-// Strength sessions (see isLift) aren't planned here either, but a finished one is kept for display
-// (plan.lifts: { date: { id, name, time, load, hr, maxHr } }), the last 7 days refreshed from the activities.
+// Strength sessions (see isLift) aren't planned here either, but each finished one is kept for display, and so is
+// any other session that isn't a ride, run or walk (physio, yoga, swims: "other"). plan.extras: { date: [{ id, name,
+// type, kind: "gym" | "other", time, load, hr, maxHr, traced }] }, the last 7 days refreshed from the activities.
+// One of a day's sessions is the main one, the strength session the plan counts (plan.lifts[date], same fields):
+// the rider's pick (plan.liftMain[date] = activity id) or else the day's first gym session. A day with only other
+// sessions has no main one unless the rider picks it.
 // What counts as a strength session: any gym-type activity (WeightTraining, Workout, Crossfit, HIIT, indoor
 // cardio machines, Pilates...) on any day, or anything named like one ("Strength", "Gym", "Weights"...).
 // Rides, runs, swims, walks and hikes never count. (Garmin's strength app often uploads as plain Workout.)
@@ -171,24 +175,67 @@ export function isLift(plan, a) {
   if (!a || /Ride|Run|Swim|Walk|Hike/.test(a.type || "")) return false;
   return GYM_TYPES.has(a.type) || LIFT_NAME.test(a.name || "");
 }
+// Any other session worth showing: not a ride, run or walk (walks are often logged all day long) and not gym work.
+export const isOtherSession = (plan, a) => !!a && !/Ride|Run|Walk/.test(a.type || "") && !isLift(plan, a);
+
+// A day's sessions: kept ones, or (older plans) the main one alone.
+export const sessionsOn = (plan, date) => plan.extras?.[date] || (plan.lifts?.[date] ? [{ kind: "gym", ...plan.lifts[date] }] : []);
+const pickMain = (plan, list, date) => {
+  const pick = plan.liftMain?.[date];
+  return (pick && list.find((x) => x.id === pick)) || list.find((x) => x.kind === "gym") || null;
+};
+const mainFields = ({ traced, tries, ...rest }) => rest;
+// Activities of one day as kept sessions (oldest first).
+function daySessions(plan, activities, date) {
+  return (activities || [])
+    .filter((a) => String(a.start_date_local || "").startsWith(date) && (isLift(plan, a) || isOtherSession(plan, a)))
+    .sort((a, b) => String(a.start_date_local).localeCompare(String(b.start_date_local)))
+    .map((a) => ({
+      id: a.id || null, name: a.name || null, type: a.type || null, kind: isLift(plan, a) ? "gym" : "other",
+      time: num(a.moving_time) || num(a.elapsed_time) || 0, load: Math.round(num(a.icu_training_load) || 0),
+      hr: num(a.average_heartrate) ? Math.round(a.average_heartrate) : null, maxHr: num(a.max_heartrate) ? Math.round(a.max_heartrate) : null,
+    }));
+}
+// Whether the day had a main (strength) session, straight from the activities (readiness reads this before
+// applyLifts runs).
+export const liftedOn = (plan, activities, date) => !!pickMain(plan, daySessions(plan, activities, date), date);
 
 export function applyLifts(plan, activities, today) {
-  const byDay = {};
-  for (const a of (activities || []).filter((x) => isLift(plan, x))) {
-    const d = String(a.start_date_local || "").slice(0, 10);
-    if (!d || d > today) continue;
-    const prev = byDay[d];
-    const time = num(a.moving_time) || num(a.elapsed_time) || 0;
-    if (prev) { prev.time += time; prev.load += Math.round(num(a.icu_training_load) || 0); continue; }
-    const old = plan.lifts?.[d];
-    byDay[d] = {
-      id: a.id || null, name: a.name || null, time, load: Math.round(num(a.icu_training_load) || 0),
-      hr: num(a.average_heartrate) ? Math.round(a.average_heartrate) : null, maxHr: num(a.max_heartrate) ? Math.round(a.max_heartrate) : null,
-      ...(old?.id === a.id && old?.traced ? { traced: true } : {}),
-    };
+  const days = new Set((activities || []).map((a) => String(a.start_date_local || "").slice(0, 10)).filter((d) => d && d <= today && d >= addDays(today, -7)));
+  const extras = {}, lifts = {};
+  for (const d of days) {
+    const old = sessionsOn(plan, d);
+    const list = daySessions(plan, activities, d).map((x) => {
+      const was = old.find((o) => o.id && o.id === x.id);
+      return was?.traced ? { ...x, traced: true } : x;
+    });
+    if (!list.length) continue;
+    extras[d] = list;
+    const main = pickMain(plan, list, d);
+    if (main) lifts[d] = mainFields(main);
   }
-  const keep = Object.entries(plan.lifts || {}).filter(([d]) => d >= addDays(today, -60) && !(d >= addDays(today, -7)));
-  plan.lifts = Object.fromEntries([...keep, ...Object.entries(byDay)].sort(([a], [b]) => a.localeCompare(b)));
+  const keep = (obj) => Object.entries(obj || {}).filter(([d]) => d >= addDays(today, -60) && !(d >= addDays(today, -7)));
+  const sorted = (entries) => Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b)));
+  plan.lifts = sorted([...keep(plan.lifts), ...Object.entries(lifts)]);
+  plan.extras = sorted([...keep(plan.extras), ...Object.entries(extras)]);
+  const picks = keep(plan.liftMain).concat(Object.entries(plan.liftMain || {}).filter(([d]) => d >= addDays(today, -7)));
+  if (picks.length) plan.liftMain = sorted(picks);
+  else delete plan.liftMain;
+}
+
+// The rider picks which of a day's sessions is the main one (id), or none of the other kind ("" = back to the
+// first gym session).
+export function chooseMain(plan, date, id) {
+  const list = sessionsOn(plan, date);
+  if (id && !list.some((x) => x.id === id)) return { error: "That session isn't on this day." };
+  if (id) (plan.liftMain ||= {})[date] = id;
+  else if (plan.liftMain) delete plan.liftMain[date];
+  const main = pickMain(plan, list, date);
+  plan.lifts ||= {};
+  if (main) plan.lifts[date] = mainFields(main);
+  else delete plan.lifts[date];
+  const label = (x) => x.name || (x.kind === "gym" ? "Strength training" : "That session");
+  return { text: main ? `${label(main)} is now the main session for ${date}.` : `No strength session counts for ${date} now.` };
 }
 
 // Runs (Run, TrailRun, VirtualRun) that weren't planned still tire the legs. Each one in the last 14 days is kept
