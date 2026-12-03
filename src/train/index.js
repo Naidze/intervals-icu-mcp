@@ -15,6 +15,7 @@ import { RACES, SPORTS, bpmRange, fmtPace, hrZoneFor, paceAt, parsePace, parseTi
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI } from "./gemini.js";
+import { usageCard, workersAIUsage } from "./aiusage.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
 import { RUN_BUDGET_MS, aiRetryDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteStale, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { loadPlan, removeFutureEvents } from "./sync.js";
@@ -556,6 +557,7 @@ async function settingsPage(ctx) {
     "Settings",
     `${flash}<h1>Settings</h1><p class="sub">Only you can see the account, riders, Garmin and instant-update settings.</p>
 <h2>Riders</h2>${await ridersCard(env, base)}
+${env.AI ? `<h2>Workers AI today</h2>${await aiUsageCard(env)}` : ""}
 <h2>Intervals.icu account</h2>
 ${
   fixed
@@ -576,6 +578,12 @@ ${fixed ? "" : `<h2>Session</h2>
 ${actionList([{ action: `${base}/logout`, title: "Sign out", sub: "Otherwise you stay signed in on this device for 90 days." }])}`}`,
     { active: "/settings" }
   );
+}
+
+// Today's Workers AI neurons against the free daily allowance (aiusage.js), and whether it's paused after running out.
+async function aiUsageCard(env) {
+  const [u, out] = await Promise.all([workersAIUsage(env), env.USERS.get("train:ai-out").catch(() => null)]);
+  return usageCard(u, { paused: !!out });
 }
 
 // Riders who signed in with Intervals.icu: waiting ones first, each with Approve / Remove.

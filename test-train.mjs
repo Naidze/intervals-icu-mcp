@@ -2374,4 +2374,31 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   globalThis.fetch = saveFetch;
   store.delete("train:athlete");
 }
+// --- Workers AI daily allowance in Settings (aiusage.js) ---
+{
+  const { workersAIUsage, usageCard, untilReset } = await import("./src/train/aiusage.js");
+  const now = new Date("2026-12-03T08:27:00Z");
+  assert((await workersAIUsage({}, now)).off && usageCard({ off: true, limit: 10000 }).includes("CF_API_TOKEN"), "without a token, the card says which secret to add");
+  const saveFetch = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, init = {}) => {
+    seen.push({ url: String(url), init });
+    if (String(url).endsWith("/accounts?per_page=5")) return Response.json({ result: [{ id: "0123456789abcdef0123456789abcdef" }] });
+    if (String(url).endsWith("/graphql")) {
+      if (init.headers.authorization !== "Bearer good") return new Response("{}", { status: 403 });
+      return Response.json({ data: { viewer: { accounts: [{ aiInferenceAdaptiveGroups: [{ sum: { totalNeurons: 2400.4 }, dimensions: { modelId: "@cf/google/gemma-4-26b-a4b-it" } }, { sum: { totalNeurons: 840 }, dimensions: { modelId: "@cf/zai-org/glm-4.7-flash" } }] }] } } });
+    }
+    return new Response("?", { status: 404 });
+  };
+  const u = await workersAIUsage({ CF_API_TOKEN: "good" }, now);
+  const q = JSON.parse(seen.find((c) => c.url.endsWith("/graphql")).init.body);
+  assert(Math.round(u.used) === 3240 && u.limit === 10000 && u.byModel[0].model === "gemma-4-26b-a4b-it", "today's neurons are summed per model");
+  assert(q.query.includes('accountTag:"0123456789abcdef0123456789abcdef"') && q.query.includes('datetime_geq:"2026-12-03T00:00:00.000Z"') && q.query.includes("aiInferenceAdaptiveGroups"), "it asks for today's Workers AI use since 00:00 UTC on the token's account");
+  const card = usageCard(u, { now });
+  assert(card.includes("3,240 <span>of 10,000 neurons") && card.includes("width:32.4%") && card.includes("Resets in 15 h 33 min"), "the card shows used, the bar and when it resets");
+  assert(usageCard({ used: 8500, limit: 10000, byModel: [] }, { now }).includes("quota high") && usageCard({ used: 100, limit: 10000, byModel: [] }, { paused: true, now }).includes("quota full"), "nearly used up and paused show as such");
+  assert((await workersAIUsage({ CF_API_TOKEN: "bad", CF_ACCOUNT_ID: "0123456789abcdef0123456789abcdef" }, now)).error.includes("Account Analytics"), "a refused token says which permission it needs");
+  assert(untilReset(new Date("2026-12-03T23:59:30Z")) === "1 min", "reset time rounds up");
+  globalThis.fetch = saveFetch;
+}
 console.log(`\nall ${n} train tests passed`);

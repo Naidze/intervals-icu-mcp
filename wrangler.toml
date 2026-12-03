@@ -56,6 +56,8 @@ id = "acf53130e469421785d01412cded9ef0"
 
 # Cloudflare Workers AI: the training coach's backup when Gemini is busy or out of quota (src/train/workersai.js).
 # Uses the account's free daily Workers AI allowance; no key needed.
+# Optional secret CF_API_TOKEN (Account > Account Analytics > Read) and variable CF_ACCOUNT_ID: Watts Next Settings then
+# shows today's Workers AI use against the free allowance, read from Cloudflare's analytics (src/train/aiusage.js).
 [ai]
 binding = "AI"
 
