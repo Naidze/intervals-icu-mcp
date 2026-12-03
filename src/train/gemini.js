@@ -4,7 +4,7 @@
 // The plan logic never depends on Gemini: it only explains, and acts through the same checked functions as the buttons.
 
 import { addDays } from "../util.js";
-import { isStrengthDay } from "./adapt.js";
+import { isStrengthDay, sessionsOn } from "./adapt.js";
 import { makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength } from "./manage.js";
 import { buildDraft } from "./custom.js";
 import { PHASES, allSessions, weekLoad, weekOf } from "./plan.js";
@@ -404,6 +404,11 @@ export async function askJSON(env, system, prompt, maxTokens = 6000, { timeoutMs
 // What Gemini knows about the plan: compact, plain text.
 // One plain line on what today is, so the coach doesn't take yesterday's ride (listed with the past sessions) for
 // today's: the ride(s) planned, a day off, or a strength day with no ride.
+// The day's other finished sessions (an extra gym session, physio...), apart from the main strength one.
+const otherTxt = (plan, today) => {
+  const rest = sessionsOn(plan, today).filter((x) => x.id !== plan.lifts?.[today]?.id);
+  return rest.length ? ` Also done today: ${rest.map((x) => `${x.name || x.type || "a session"} (${Math.round((x.time || 0) / 60)} min${x.kind === "other" ? ", not strength" : ", extra gym session"})`).join(", ")}.` : "";
+};
 export function todayLine(plan, today) {
   const rides = allSessions(plan).filter((s) => s.date === today);
   const live = rides.filter((s) => s.status !== "skipped");
@@ -425,11 +430,11 @@ export function todayLine(plan, today) {
       const left = live.filter((s) => s.status !== "done").map((s) => workoutById(s.workoutId)?.name);
       return `TODAY (${today}): a riding day, NOT a rest day. The rider has already done today's ride: ${how}.${left.length ? ` Still to ride today: ${left.join(" and ")}.` : ""}${also} So today's note is about the finished ride (how it went, recovery and fuelling for the rest of the day), not a ride still to do.${left.length ? "" : nextTxt}`;
     }
-    return `TODAY (${today}): ${what}.${also}`;
+    return `TODAY (${today}): ${what}.${also}${otherTxt(plan, today)}`;
   }
   const skipped = rides.length ? ` (${workoutById(rides[0].workoutId)?.name} was taken off)` : "";
   const lifted = plan.lifts?.[today] ? ` The strength session is done (${Math.round((plan.lifts[today].time || 0) / 60)} min).` : "";
-  return `TODAY (${today}): no ride${skipped}.${lifted} ${strength ? "It is a strength day: the rider does their own strength session, planned outside Watts Next, so today's note is about that day (recovery, fuelling, keeping the legs fresh), not a ride." : "It is a rest day."}${nextTxt}`;
+  return `TODAY (${today}): no ride${skipped}.${lifted}${otherTxt(plan, today)} ${strength ? "It is a strength day: the rider does their own strength session, planned outside Watts Next, so today's note is about that day (recovery, fuelling, keeping the legs fresh), not a ride." : "It is a rest day."}${nextTxt}`;
 }
 
 // Every date in text the AI reads gets its weekday ("Sat 2026-12-05"): models are poor at working out weekdays

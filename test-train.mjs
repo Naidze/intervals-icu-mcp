@@ -1418,13 +1418,31 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   MOCKS = [{ type: "heartrate", data: Array.from({ length: 3300 }, (_, i) => 90 + (i % 300 < 40 ? 40 : 5)) }];
   const th = await (await req("/watts-next/")).text();
   const pl2 = JSON.parse(store.get("train:plan"));
-  assert(pl2.lifts[tday]?.name === "Gym: legs" && pl2.lifts[tday].traced && JSON.parse(store.get("train:lift:" + tday)).h.length === 110, "a finished strength session is kept with its heart rate");
-  assert(th.includes('class="card lift"') && th.includes("Gym: legs") && th.includes("55 min") && th.includes("HR 102 (max 141)") && th.includes('aria-label="Heart rate graph"') && !/lift[^]*class="score/.test(th.split('class="card lift"')[1].split("</div></div>")[0]), "Today shows the strength session and its heart rate, without a score");
+  assert(pl2.lifts[tday]?.name === "Gym: legs" && pl2.extras[tday][0].traced && JSON.parse(store.get("train:lift:" + tday + ":i50")).h.length === 110, "a finished strength session is kept with its heart rate");
+  assert(th.includes('class="card lift') && th.includes("Gym: legs") && th.includes("55 min") && th.includes("HR 102 (max 141)") && th.includes('aria-label="Heart rate graph"') && !/lift[^]*class="score/.test(th.split('class="card lift')[1].split("</div></div>")[0]), "Today shows the strength session and its heart rate, without a score");
   const dh = await (await req("/watts-next/day/" + tday)).text();
-  assert(dh.includes('class="card lift"') && dh.includes("Gym: legs"), "the day page shows it too");
+  assert(dh.includes('class="card lift') && dh.includes("Gym: legs"), "the day page shows it too");
   assert(/Strength( <i class="mk ok"[^>]*>✓<\/i>| ✓)/.test(th) || /Strength ✓/.test(th), "the week shows the strength session as done");
+  // a second gym session and physio (type Other) each get their own card; the first gym session is the main one
+  const pm = JSON.parse(store.get("train:plan")); delete pm.ridesCheckedAt; store.set("train:plan", JSON.stringify(pm));
+  MOCKA = [MOCKA[0], { id: "i51", name: "Gym: upper", type: "WeightTraining", start_date_local: tday + "T18:00:00", moving_time: 2400, icu_training_load: 15 }, { id: "i52", name: "Physiotherapy", type: "Other", start_date_local: tday + "T12:00:00", moving_time: 2700, icu_training_load: 5 }, { id: "i53", name: "Walk", type: "Walk", start_date_local: tday + "T13:00:00", moving_time: 1200 }];
+  const tm = await (await req("/watts-next/")).text();
+  const pm2 = JSON.parse(store.get("train:plan"));
+  assert(pm2.extras[tday].map((x) => x.id).join() === "i50,i52,i51" && pm2.lifts[tday].id === "i50" && pm2.lifts[tday].time === 3300, "each gym and other session is kept on its own (walks left out); the first gym session is the main one");
+  assert((tm.match(/class="card lift/g) || []).length === 3 && tm.includes("Physiotherapy") && tm.includes("Gym: upper") && tm.includes("Main session") && tm.includes("Not counted as strength") && tm.includes("+ Physiotherap"), "Today shows a card for each session and marks the main one");
+  assert(todayLine(pm2, tday).includes("Physiotherapy (45 min, not strength)") && todayLine(pm2, tday).includes("Gym: upper (40 min, extra gym session)"), "the coach hears about the other sessions");
+  const mr = await post("/watts-next/day/" + tday, { action: "mainlift", id: "i52", back: "today" });
+  const pm3 = JSON.parse(store.get("train:plan"));
+  assert(mr.headers.get("location").endsWith("/?mained=1") && pm3.lifts[tday].id === "i52" && pm3.liftMain[tday] === "i52", "the rider picks physio as the main session");
+  delete pm3.ridesCheckedAt; store.set("train:plan", JSON.stringify(pm3));
+  await req("/watts-next/");
+  assert(JSON.parse(store.get("train:plan")).lifts[tday].id === "i52", "the pick stays when the activities are read again");
+  await post("/watts-next/day/" + tday, { action: "mainlift", id: "" });
+  assert(JSON.parse(store.get("train:plan")).lifts[tday].id === "i50", "undoing the pick goes back to the first gym session");
+  const bad = await post("/watts-next/day/" + tday, { action: "mainlift", id: "nope" });
+  assert(bad.headers.get("location").includes("err="), "an unknown session can't be picked");
   MOCKA = []; MOCKS = null;
-  const pl3 = JSON.parse(store.get("train:plan")); delete pl3.lifts; store.set("train:plan", JSON.stringify(pl3));
+  const pl3 = JSON.parse(store.get("train:plan")); delete pl3.lifts; delete pl3.extras; delete pl3.liftMain; store.set("train:plan", JSON.stringify(pl3));
   // Garmin's strength app uploads as a generic "Workout": named like strength, or on a strength day, it counts
   const sp = { strength: [1], strengthDates: {}, weeks: [] };
   const mon = "2026-11-30", tue = "2026-12-01";

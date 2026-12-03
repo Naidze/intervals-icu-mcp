@@ -2,7 +2,7 @@
 
 import { intervals } from "../intervals/api.js";
 import { addDays, escapeHtml as esc } from "../util.js";
-import { isRun, isWeeklyStrength, logChanges } from "./adapt.js";
+import { chooseMain, isRun, isWeeklyStrength, logChanges } from "./adapt.js";
 import { hoverWrap, longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
 import { actionList, trainPage } from "./layout.js";
 import { alternatives, makeStrength, moveSession, moveTargets, sessionAt, setWorkout, skipSession, undoStrength, unskipSession } from "./manage.js";
@@ -11,7 +11,7 @@ import { dayLabel } from "./planpages.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { SPORTS, fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
-import { liftCard, rideLegend, rideSummary, scoreLine, TSS_TIP } from "./score.js";
+import { liftCards, rideLegend, rideSummary, scoreLine, TSS_TIP } from "./score.js";
 
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
 const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };
@@ -39,7 +39,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   const msg = url.searchParams.get("msg");
   const err = url.searchParams.get("err");
   const flash = err ? `<div class="flash err">${esc(err)}</div>` : msg ? `<div class="flash ok">${esc(msg)}</div>` : "";
-  const head = `<a class="back" href="${base}/">← Today</a>${flash}<h1>${dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}</h1>${runLine(plan, date)}${liftCard(plan, date, liftTrace, esc)}`;
+  const head = `<a class="back" href="${base}/">← Today</a>${flash}<h1>${dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}</h1>${runLine(plan, date)}${liftCards(plan, date, liftTrace, esc, base)}`;
   const editable = date >= today && weekOf(plan, date);
 
   const oneOff = plan.strengthDates?.[date];
@@ -102,6 +102,13 @@ export async function dayAction({ env, base, owner }, date, form, today) {
   const plan = await loadPlan(env);
   if (!plan) return redirect(base + "/plan/new");
   const action = String(form.get("action") || "");
+  // Which of the day's sessions is the main (strength) one: nothing goes to Intervals.icu.
+  if (action === "mainlift") {
+    const r = chooseMain(plan, date, String(form.get("id") || ""));
+    if (r.error) return redirect(`${base}/day/${date}?err=${encodeURIComponent(r.error)}`);
+    await savePlan(env, plan);
+    return redirect(form.get("back") === "today" ? `${base}/?mained=1` : `${base}/day/${date}?msg=${encodeURIComponent(r.text)}`);
+  }
   let res;
   let back = date;
   if (action === "move") {

@@ -6,7 +6,7 @@ import { garminFor } from "../users.js";
 import { fillActivities, fillWellness, garminActivities, garminDays, garminHrv, garminOnly, isStub, wellnessBlanked } from "./garminfill.js";
 import { addDays } from "../util.js";
 import { activityIs, sportOf } from "./sport.js";
-import { adaptToday, applyLifts, applyRpe, applyRuns, isCommute, isLift, isRun, logChanges, markCompletion, readiness } from "./adapt.js";
+import { adaptToday, applyLifts, applyRpe, applyRuns, isCommute, isRun, liftedOn, logChanges, markCompletion, readiness, sessionsOn } from "./adapt.js";
 import { dailyNote, hasCoachAI, noteContradicts, withTimeout } from "./gemini.js";
 import { aiAdapt } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
@@ -55,8 +55,8 @@ async function readToday(env, owner, today, timed = (p) => p, plan = null, ftp =
   const garmin = g && (g.bodyBattery != null || g.sleepScore != null) ? { bodyBattery: g.bodyBattery ?? null, sleepScore: g.sleepScore ?? null } : null;
   // Today's record may not exist yet early in the morning: then readiness rests on the check-in and form only.
   if (!days.length || days[days.length - 1].id !== today) days.push({ id: today, ...(days.length ? { ctl: days[days.length - 1].ctl, atl: days[days.length - 1].atl } : {}) });
-  // Strength sessions: WeightTraining activities, or Workouts named or dated like one (see isLift).
-  const lifted = (d) => (Array.isArray(acts) ? acts : []).some((a) => (plan ? isLift(plan, a) : a.type === "WeightTraining") && String(a.start_date_local || "").startsWith(d));
+  // Strength sessions: the day's main session (the rider's pick, else the first gym-type one, see applyLifts).
+  const lifted = (d) => (plan ? liftedOn(plan, Array.isArray(acts) ? acts : [], d) : (Array.isArray(acts) ? acts : []).some((a) => a.type === "WeightTraining" && String(a.start_date_local || "").startsWith(d)));
   const strength = lifted(addDays(today, -1)) ? "yesterday" : lifted(today) ? "today" : null;
   const ranYesterday = (Array.isArray(acts) ? acts : []).filter((a) => isRun(a) && String(a.start_date_local || "").startsWith(addDays(today, -1)));
   const run = ranYesterday.length ? { time: ranYesterday.reduce((t, a) => t + (a.moving_time || 0), 0), load: Math.round(ranYesterday.reduce((t, a) => t + (a.icu_training_load || 0), 0)) } : null;
@@ -145,18 +145,28 @@ export async function scoreDone(env, owner, plan, acts, today, ftp, timeoutMs = 
   return due.length;
 }
 
-// Heart rate of a finished strength session, for its graph (KV train:lift:<date>, every 30 s): one per run.
-const liftKey = (date) => "train:lift:" + date;
-export const getLiftTrace = (env, date) => env.USERS.get(liftKey(date), "json").catch(() => null);
+// Heart rate of each finished strength or other session, for its graph (KV train:lift:<date>:<id>, every 30 s; older
+// ones under train:lift:<date>): two per run.
+const liftKey = (date, id) => "train:lift:" + date + (id ? ":" + id : "");
+export async function getLiftTraces(env, plan, date) {
+  const list = sessionsOn(plan, date);
+  const out = {};
+  await Promise.all(list.map(async (l) => {
+    let t = l.id ? await env.USERS.get(liftKey(date, l.id), "json").catch(() => null) : null;
+    if (!t && plan.lifts?.[date]?.id === l.id) t = await env.USERS.get(liftKey(date), "json").catch(() => null);
+    if (t) out[l.id || ""] = t;
+  }));
+  return out;
+}
 const needsLiftTrace = (d, l, today) => l?.id && !l.traced && (l.tries || 0) < 3 && d >= addDays(today, -3);
 export async function traceLifts(env, owner, plan, today, timeoutMs = 8000) {
-  const due = Object.entries(plan.lifts || {}).filter(([d, l]) => needsLiftTrace(d, l, today) && !garminOnly(l.id)).slice(0, 1);
+  const due = Object.entries(plan.extras || {}).flatMap(([d, list]) => list.map((l) => [d, l])).filter(([d, l]) => needsLiftTrace(d, l, today) && !garminOnly(l.id)).slice(0, 2);
   for (const [d, l] of due) {
     const streams = await withTimeout(intervals(owner.cred, `/activity/${l.id}/streams?types=heartrate,time`), timeoutMs, "data").catch(() => null);
     if (!Array.isArray(streams)) { l.tries = (l.tries || 0) + 1; continue; }
     const get = (t) => streams.find((x) => x?.type === t)?.data;
     const hr = perSecond(get("heartrate"), get("time"));
-    if (hr?.some((v) => v > 0)) await env.USERS.put(liftKey(d), JSON.stringify({ step: TRACE_STEP, h: traceOf(hr, true) }), { expirationTtl: 400 * 86400 }).catch(() => null);
+    if (hr?.some((v) => v > 0)) await env.USERS.put(liftKey(d, l.id), JSON.stringify({ step: TRACE_STEP, h: traceOf(hr, true) }), { expirationTtl: 400 * 86400 }).catch(() => null);
     l.traced = true;
     delete l.tries;
   }
@@ -167,7 +177,7 @@ export async function traceLifts(env, owner, plan, today, timeoutMs = 8000) {
 const RIDE_CHECK_MS = 3 * 60 * 1000;
 export const ridesCheckDue = (plan, now = Date.now()) => !!plan && !(plan.ridesCheckedAt && now - Date.parse(plan.ridesCheckedAt) < RIDE_CHECK_MS);
 // What a ride check can change on the pages: each ride's status, workout and score, runs and strength sessions.
-export const ridesSig = (plan) => JSON.stringify([allSessions(plan || { weeks: [] }).map((s) => [s.date, s.status, s.workoutId, s.actual?.score ?? null]), Object.keys(plan?.lifts || {}), plan?.runs || null]);
+export const ridesSig = (plan) => JSON.stringify([allSessions(plan || { weeks: [] }).map((s) => [s.date, s.status, s.workoutId, s.actual?.score ?? null]), Object.keys(plan?.lifts || {}), Object.values(plan?.extras || {}).map((l) => l.map((x) => x.id)), plan?.liftMain || null, plan?.runs || null]);
 export async function checkRides(env, owner, today, plan, ftp = null) {
   if (!plan || !owner) return plan;
   if (!ridesCheckDue(plan)) return plan;
