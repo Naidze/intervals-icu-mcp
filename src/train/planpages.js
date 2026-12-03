@@ -71,8 +71,8 @@ const BAND = {
 };
 
 // While a refresh runs in the background: ask every 2.5 s whether it has finished, then reload (up to about 45 s).
-const REFRESH_JS = (base) => `(function(){var el=document.getElementById('refreshing'),since=el.dataset.since,n=0;
-function done(){location.replace('${base}/?refreshed=1');}
+const REFRESH_JS = (base, after = "?refreshed=1") => `(function(){var el=document.getElementById('refreshing'),since=el.dataset.since,n=0;
+function done(){location.replace('${base}/${after}');}
 function check(){fetch('${base}/refresh/status?since='+since,{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.json();}).then(function(o){if(o.done)return done();next();}).catch(next);}
 function next(){if(++n>18){el.textContent="Still working on it. Pull to reload in a minute.";return;}setTimeout(check,2500);}
 setTimeout(check,1500);})();`;
@@ -154,14 +154,16 @@ export function noPlanHome(base, athlete, ftp, notice = "") {
   );
 }
 
-export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null }, plan, today) {
+export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0 }, plan, today) {
   const U = unitsOf(thr);
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
   const next = allSessions(plan).find((s) => s.date > today && s.status === "planned");
   const toGo = daysBetween(today, plan.goal.date);
   const aiF = AI_FLASH[url.searchParams.get("ai")];
-  const flash = url.searchParams.get("made")
+  const flash = updating
+    ? `<div class="flash" id="refreshing" data-since="${updating}"><span class="spin"></span> Getting today ready: reading your sleep, HRV and rides. This page updates by itself in a moment.</div><script>${REFRESH_JS(base, "")}</script>`
+    : url.searchParams.get("made")
     ? `<div class="flash ${["none", "limit"].includes(url.searchParams.get("ai")) ? "err" : "ok"}">Your plan is ready. The next ${SYNC_DAYS} days are on your Intervals.icu calendar.${aiF ? " " + aiF : ""}</div>`
     : url.searchParams.get("synced")
       ? `<div class="flash ok">Synced to Intervals.icu.</div>`

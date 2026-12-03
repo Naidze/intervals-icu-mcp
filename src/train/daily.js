@@ -165,9 +165,12 @@ export async function traceLifts(env, owner, plan, today, timeoutMs = 8000) {
 // Rides and strength sessions finished after the morning run: when the plan already adapted today, a page visit
 // still looks for new activities (at most every few minutes), marks sessions done and keeps strength sessions.
 const RIDE_CHECK_MS = 3 * 60 * 1000;
+export const ridesCheckDue = (plan, now = Date.now()) => !!plan && !(plan.ridesCheckedAt && now - Date.parse(plan.ridesCheckedAt) < RIDE_CHECK_MS);
+// What a ride check can change on the pages: each ride's status, workout and score, runs and strength sessions.
+export const ridesSig = (plan) => JSON.stringify([allSessions(plan || { weeks: [] }).map((s) => [s.date, s.status, s.workoutId, s.actual?.score ?? null]), Object.keys(plan?.lifts || {}), plan?.runs || null]);
 export async function checkRides(env, owner, today, plan, ftp = null) {
   if (!plan || !owner) return plan;
-if (plan.ridesCheckedAt && Date.now() - Date.parse(plan.ridesCheckedAt) < RIDE_CHECK_MS) return plan;
+  if (!ridesCheckDue(plan)) return plan;
   let acts = await withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`), 6000, "data").catch(() => null);
   if (!Array.isArray(acts)) return plan;
   // Fill from Garmin when Intervals.icu returned stubs, or the morning run found it leaving Garmin data out.
@@ -226,10 +229,13 @@ export async function renewNote(env, today, athlete) {
   await savePlan(env, now);
 }
 
+// The day's first run is still to do (a new day, or a note from before NOTE_V).
+export const dailyDue = (plan, today, env) => !!plan && !(plan.adaptedOn === today && (plan.note?.v === NOTE_V || !hasCoachAI(env)));
+
 export async function runDaily(env, owner, today, { force = false, fresh = false, athlete = null, budgetMs = 0 } = {}) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return plan;
-  if (plan.adaptedOn === today && !force && (plan.note?.v === NOTE_V || !hasCoachAI(env))) return checkRides(env, owner, today, plan, athlete?.ftp);
+  if (!force && !dailyDue(plan, today, env)) return checkRides(env, owner, today, plan, athlete?.ftp);
   const end = budgetMs ? Date.now() + budgetMs : 0;
   const left = () => (end ? end - Date.now() : Infinity);
   const { ready, record, acts, checkin } = await readToday(env, owner, today, end ? timer(Math.min(8000, left())) : undefined, plan, athlete?.ftp);

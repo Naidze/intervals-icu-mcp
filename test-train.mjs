@@ -1448,6 +1448,51 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   }
 }
 {
+  // on Cloudflare (waitUntil) Today shows the saved plan at once and never waits for Intervals.icu
+  const bgReq = (path, waits, init = {}) => worker.fetch(new Request(O + path, { ...init, headers: { cookie, ...(init.headers || {}) } }), env, { waitUntil: (p) => waits.push(p) });
+  const pq = JSON.parse(store.get("train:plan"));
+  const tq = allSessions(pq).find((s) => s.date === tday);
+  if (tq) {
+    tq.status = "planned"; delete tq.actual;
+    delete pq.ridesCheckedAt; pq.adaptedOn = tday; store.set("train:plan", JSON.stringify(pq));
+    MOCKA = [{ type: "Ride", start_date_local: tday + "T12:00:00", icu_training_load: 200, moving_time: 3600 }];
+    const n0 = calls.length, waits = [];
+    const th = await (await bgReq("/watts-next/", waits)).text();
+    assert(calls.length === n0 && th.includes("/watts-next/rides/check") && allSessions(JSON.parse(store.get("train:plan"))).find((s) => s.date === tday).status === "planned", "Today answers from the saved plan and asks for new rides after it shows");
+    let r = await bgReq("/watts-next/rides/check", waits, { method: "POST", headers: { origin: O } });
+    assert((await r.json()).changed === true && allSessions(JSON.parse(store.get("train:plan"))).find((s) => s.date === tday).status === "done", "the ride check finds the new ride and tells the page to reload");
+    r = await bgReq("/watts-next/rides/check", waits, { method: "POST", headers: { origin: O } });
+    assert((await r.json()).changed === false, "and says nothing changed the next time");
+    const th2 = await (await bgReq("/watts-next/", waits)).text();
+    assert(!th2.includes("/rides/check"), "no ride check again within a few minutes");
+    const ph = await (await bgReq("/watts-next/progress", waits)).text();
+    assert(ph.includes("Progress") && !ph.includes("/rides/check"), "Progress answers from the saved plan too");
+    // a new day before the morning run: the page shows at once and the update runs after the answer
+    const pd = JSON.parse(store.get("train:plan"));
+    pd.adaptedOn = "2000-01-01"; store.set("train:plan", JSON.stringify(pd));
+    const w2 = [];
+    const nh = await (await bgReq("/watts-next/", w2)).text();
+    assert(w2.length === 1 && nh.includes('id="refreshing"') && nh.includes("Getting today ready") && JSON.parse(store.get("train:plan")).adaptedOn === "2000-01-01", "the day's first update runs in the background while Today shows");
+    await Promise.all(w2);
+    assert(JSON.parse(store.get("train:plan")).adaptedOn === tday, "and finishes after the answer");
+    const st = await (await bgReq("/watts-next/refresh/status?since=" + nh.match(/data-since="(\d+)"/)[1], [])).json();
+    assert(st.done, "the page then sees it's done and reloads");
+    MOCKA = [];
+  }
+  // athlete info older than an hour: the page uses it and Intervals.icu is asked after the answer
+  const { athleteInfo: aiS } = await import("./src/train/owner.js");
+  const old = JSON.parse(store.get("train:athlete") || "null");
+  if (old) {
+    store.set("train:athlete", JSON.stringify({ ...old, ftp: 111, at: Date.now() - 2 * 3600e3 }));
+    const w3 = [];
+    const a1 = await aiS(env, { cred: "ownerkey", name: "x" }, { waitUntil: (p) => w3.push(p) });
+        assert(a1.ftp === 111 && w3.length === 1, "stale athlete info is used at once (the fresh copy is fetched after the answer)");
+    await Promise.all(w3);
+    const a2 = JSON.parse(store.get("train:athlete"));
+    assert(a2.ftp !== 111 && Date.now() - a2.at < 60000, "and refreshed in the background");
+  }
+}
+{
   // an eased ride keeps its note in step with the latest reading (an early resting HR of 86 became 68 later)
   const d = "2026-12-02";
   const pe = { weeks: [{ start: "2026-11-30", sessions: [{ date: d, workoutId: "end-45", original: "end-120", adapted: "ease", role: "endurance", status: "planned" }] }], log: [{ date: d, kind: "eased", text: "Eased today's ride (Endurance 2h → Endurance 45) because of resting HR 86, 32 above your norm.", at: d }] };

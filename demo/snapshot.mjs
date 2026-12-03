@@ -408,7 +408,7 @@ const queue = ["/"];
 const seen = new Set(queue);
 while (queue.length) {
   const route = queue.shift();
-  const res = await worker.fetch(new Request(ORIGIN + "/watts-next" + route, { headers: { cookie: "train_sid=" + SID } }), env, { waitUntil() {} });
+  const res = await worker.fetch(new Request(ORIGIN + "/watts-next" + route, { headers: { cookie: "train_sid=" + SID } }), env, {}); // no waitUntil: pages are worked out in full (no checks left for later)
   if (res.status !== 200) {
     console.warn("skip", route, res.status);
     continue;
