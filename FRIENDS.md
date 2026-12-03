@@ -25,6 +25,8 @@ You can use the same URL in Claude and ChatGPT.
 
 Connect Garmin in Intervals.icu (step 1). Your rides, sleep, HRV and resting heart rate then reach Claude or ChatGPT through Intervals.icu.
 
+Optional: to also let Claude or ChatGPT read stress, Body Battery and Garmin's own sleep and HRV detail, add your own [Garmin Personal API key](https://connect.garmin.com/app/settings/personalApiToken) at `/garmin` (with your connector URL) or in Watts Next Settings. It's used only to read your own Garmin data. Refresh the connector afterwards to see the Garmin tools.
+
 ## 3a. Claude
 
 Set this up on claude.ai in a web browser. After that, it works from the Claude mobile app too.
