@@ -15,7 +15,7 @@ import { AI_CONFIG } from "./src/train/ai-config.js";
 import { replyText } from "./src/train/workersai.js";
 import { alternatives, makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
-import { perSecond, scoreRide } from "./src/train/score.js";
+import { liftCards, perSecond, scoreRide } from "./src/train/score.js";
 import { draftCard, isNo, isYes, restInside, toDraft } from "./src/train/photo.js";
 
 const store = new Map();
@@ -1430,6 +1430,8 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   const pm2 = JSON.parse(store.get("train:plan"));
   assert(pm2.extras[tday].map((x) => x.id).join() === "i50,i52,i51" && pm2.lifts[tday].id === "i50" && pm2.lifts[tday].time === 3300, "each gym and other session is kept on its own (walks left out); the first gym session is the main one");
   assert((tm.match(/class="card lift/g) || []).length === 3 && tm.includes("Physiotherapy") && tm.includes("Gym: upper") && tm.includes("Main session") && tm.includes("Not counted as strength") && tm.includes("+ Physiotherap"), "Today shows a card for each session and marks the main one");
+  assert(/<h2>Gym: legs <i class="mk ok"/.test(tm) && /<h2>Physiotherapy <i class="mk ok"/.test(tm) && /<h2>Gym: upper <i/.test(tm) && !/<h2>Strength <i/.test(tm) && tm.includes('<p class="ridesum">Weight training · 55 min'), "each card is titled with the activity's own name, the type beside the numbers");
+  assert(liftCards({ extras: { [tday]: [{ id: "a", name: "Cardio", type: "Workout", kind: "gym", time: 600 }, { id: "b", name: "", type: "WeightTraining", kind: "gym", time: 600 }, { id: "c", name: null, type: "Yoga", kind: "other", time: 600 }] } }, tday, {}, (x) => x, "").match(/<h2>[^<]+/g).join("|") === "<h2>Cardio |<h2>Strength |<h2>Yoga ", "a Garmin Workout keeps its name (Cardio), an unnamed one falls back to its type");
   assert(todayLine(pm2, tday).includes("Physiotherapy (45 min, not strength)") && todayLine(pm2, tday).includes("Gym: upper (40 min, extra gym session)"), "the coach hears about the other sessions");
   const mr = await post("/watts-next/day/" + tday, { action: "mainlift", id: "i52", back: "today" });
   const pm3 = JSON.parse(store.get("train:plan"));

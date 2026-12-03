@@ -273,7 +273,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }, plan, today) {
       const gym = [0, 1, 2, 3, 4, 5, 6]
         .map((i) => addDays(w.start, i))
         .filter((d) => d >= plan.start && (isStrengthDay(plan, d) || plan.lifts?.[d]))
-        .map((d) => ({ date: d, k: 0, html: `<li class="strength${d < today ? " past" : ""}${d === today ? " today" : ""}"><span class="st">${plan.lifts?.[d] ? OK_MARK : ""}</span><span class="d">${dayLabel(d)}</span><a href="${base}/day/${d}">${plan.lifts?.[d]?.kind === "other" && plan.lifts[d].name ? esc(plan.lifts[d].name) : "Strength training"}</a><span class="r">Your session</span><span></span></li>` }));
+        .map((d) => ({ date: d, k: 0, html: `<li class="strength${d < today ? " past" : ""}${d === today ? " today" : ""}"><span class="st">${plan.lifts?.[d] ? OK_MARK : ""}</span><span class="d">${dayLabel(d)}</span><a href="${base}/day/${d}">${plan.lifts?.[d]?.name ? esc(plan.lifts[d].name) : "Strength training"}</a><span class="r">Your session</span><span></span></li>` }));
       // Every other day of the plan is a rest day, shown in its place too.
       const taken = new Set([...gym, ...rides].map((x) => x.date));
       const rest = [0, 1, 2, 3, 4, 5, 6]
