@@ -1,10 +1,9 @@
-// /garmin: the owner adds or removes their Garmin Personal API key. Other members get Garmin data through
-// Intervals.icu's own Garmin sync; they can still remove a key they saved before this was owner-only.
+// /garmin: a member adds or removes their own Garmin Personal API key. Their connector then gets the Garmin tools,
+// which read only their own Garmin data with that key (see memberGarmin in users.js).
 
 import { APP_NAME } from "../config.js";
 import { garminExchange, garminTokenKey } from "../garmin/api.js";
 import { getConfig } from "../texts.js";
-import { isOwner } from "../users.js";
 import { escapeHtml, sealSecret, sha256 } from "../util.js";
 import { GARMIN_CONSENT, page } from "./layout.js";
 
@@ -12,8 +11,8 @@ function garminForm(base, help, msg = "", ok = false) {
   return page(
     "Garmin · " + APP_NAME,
     `<h1>Add your Garmin data</h1>
-<p>For the site's owner only. Lets Claude or ChatGPT read Garmin data that Intervals.icu doesn't have: stress, Body Battery, and Garmin's own sleep and HRV detail. Read-only. It can't change anything in Garmin.</p>
-<p>Everyone else: in Intervals.icu → Settings → Connections, connect Garmin. Your rides, sleep, HRV and resting heart rate then come through Intervals.icu.</p>
+<p>Optional. Add your own Garmin Personal API key so Claude or ChatGPT can read Garmin data that Intervals.icu doesn't have: stress, Body Battery, and Garmin's own sleep and HRV detail. Your key is used only to read your own Garmin data. Read-only. It can't change anything in Garmin.</p>
+<p>Your rides, sleep, HRV and resting heart rate also come through Intervals.icu if you connect Garmin in Intervals.icu → Settings → Connections.</p>
 <div class="card"><form method="post" action="${base}/garmin">
 ${msg ? `<p class="${ok ? "ok" : "err"}">${escapeHtml(msg)}</p>` : ""}
 <label for="url">Your connector URL</label><input id="url" name="url" autocomplete="off" required placeholder="https://…/mcp/…">
@@ -47,9 +46,6 @@ export async function handleGarminPage(request, env, base) {
     return garminForm(base, help, "Your Garmin key was removed. Refresh the connector in Claude or ChatGPT.", true);
   }
 
-  if (!(await isOwner(rec, env))) {
-    return garminForm(base, help, "Direct Garmin access is only for the site's owner. Connect Garmin in Intervals.icu → Settings → Connections instead: your Garmin rides, sleep and HRV then reach Claude through Intervals.icu.");
-  }
   if (form.get("consent") !== "1") return garminForm(base, help, "Please tick the box to confirm you understand how your key is used.");
   const key = String(form.get("gkey") || "").trim();
   if (!/^[\x21-\x7e]{8,1024}$/.test(key)) return garminForm(base, help, "Paste your Garmin API key.");

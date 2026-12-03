@@ -6,7 +6,7 @@ Every friend gets their own personal connector URL, tied to their own Intervals.
 
 | Path | What it is |
 | --- | --- |
-| `/garmin` | Owner only: add or remove your own Garmin key (also in Watts Next Settings). Other members get Garmin data through Intervals.icu. |
+| `/garmin` | Any member: add or remove your own Garmin key (also in Watts Next Settings). Your connector then gets the Garmin tools, reading only your own Garmin data. |
 | `/join` | Sign-up page. Enter the invite code and press **Connect Intervals.icu** (or paste an API key), and you get a personal URL. The page has an **Instructions** button. |
 | `/intervals/callback` | Where Intervals.icu sends people back after Connect Intervals.icu. See **Connect Intervals.icu** below. |
 | `/mcp/<token>` | Personal connector. See **Tools** below. |
@@ -55,15 +55,16 @@ Members sign in on intervals.icu and allow the app instead of pasting a personal
 - **Revoked access:** if a member disconnects the app in Intervals.icu, tools answer with a message to connect again on `/join`.
 - **Watts Next:** Connect in `/watts-next/settings` now asks for the same scopes, because authorising again replaces the athlete's token on Intervals.icu. The new token is saved to the member's record.
 
-## Garmin Connect (owner only)
+## Garmin Connect (each member's own key)
 
-Garmin's Personal API key is for its owner's own use, so direct Garmin access is limited to the site's owner. That means the original single-user setup, `OWNER_ATHLETE_ID` if it's set, or else the account picked in Watts Next settings. Everyone else connects Garmin in **Intervals.icu → Settings → Connections**. Their rides, sleep, HRV and resting heart rate then come in through Intervals.icu.
+Garmin's Personal API key is for its owner's own use, so every key here is used only by the member who saved it, to read their own Garmin data. One member's key never serves another member. Everyone can also connect Garmin in **Intervals.icu → Settings → Connections**, so their rides, sleep, HRV and resting heart rate come in through Intervals.icu.
 
-The owner can add their own [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) key (create one at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken)), so Claude or ChatGPT can also read Garmin data that Intervals.icu doesn't have.
+Any member can add their own [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) key (create one at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken)), so Claude or ChatGPT can also read Garmin data that Intervals.icu doesn't have.
 
 - **Owner:** add, replace or remove the key under **Garmin** in Watts Next Settings (signed in as the owner), or at **`/garmin`** with your connector URL (it proves who you are), after ticking the consent box. Both save to the same place: your connector member record, else (if you never joined the connector) your Watts Next record `train:rider:<athleteId>`. In Watts Next, Garmin's Body Battery and sleep score feed the daily readiness. Re-joining or signing in again keeps the key. The join form no longer asks for a Garmin key.
-- **Other members** get no Garmin tools, even if they saved a key before Garmin became owner-only. They can still remove an old key at `/garmin`.
-- **Watts Next riders** can add their own key under **Garmin** in Watts Next Settings (after ticking a consent box). It's kept on their Watts Next record only (`train:rider:<athleteId>`) and only reads their own data for Watts Next; it never gives the connector Garmin tools. Removing a rider, or Delete my data, deletes it.
+- **Other members** add, replace or remove their key at **`/garmin`** with their connector URL, after ticking the consent box. It's kept on their member record.
+- **Watts Next riders** can add their own key under **Garmin** in Watts Next Settings (after ticking a consent box). It's kept on their Watts Next record (`train:rider:<athleteId>`). Removing a rider, or Delete my data, deletes it.
+- **Connector Garmin tools:** a member who has a key saved in either place gets the 5 `garmin_*` tools (`memberGarmin` in `src/users.js`). The key is looked up only by that member's own record and athlete id, and the cached Garmin token is per athlete (`garmin_token:<athleteId>`). If both places hold a key, the newer one is used. Members without a key see just the Intervals.icu tools.
 - **Encryption at rest:** set a `CREDENTIALS_KEY` secret in Cloudflare (any long random string) and every stored credential (Intervals.icu API keys and OAuth tokens on member and rider records, and Garmin keys) is saved AES-GCM encrypted (`enc:v1:…`). Records saved before the secret was set are encrypted the first time they're read. Don't change or delete the secret afterwards: encrypted records stop working, and members and riders have to sign in (or add their Garmin key) again.
 - **Backup for Intervals.icu (Watts Next):** if Intervals.icu leaves out Garmin data (activities as stubs without time or load, or a day without HRV, resting HR or sleep while Garmin has them), Watts Next fills the gaps from the rider's Garmin key (`src/train/garminfill.js`). Intervals.icu's own values are never overwritten. Normally this costs no extra requests; HRV and the activity list are fetched from Garmin only when missing.
 - **Admin:** the `/admin` members list shows who has Garmin connected. Keys are managed at `/garmin` or in Watts Next Settings.
@@ -234,7 +235,7 @@ Plain JavaScript modules, no runtime dependencies. Wrangler bundles them from `s
 | `src/config.js` | App name, version, `BASE_PATH`, supported MCP protocol versions |
 | `src/texts.js` | Default AI instructions (`DEFAULT_GUIDE`, `DEFAULT_COACH`) and help (`DEFAULT_HELP`), and loading the edited versions from KV |
 | `src/util.js` | Hashing, tokens, HTML escaping, date and number helpers |
-| `src/users.js` | Finding a member by connector URL token or OAuth subject, their Intervals.icu credential (`credOf`), and the owner check for Garmin (`isOwner`) |
+| `src/users.js` | Finding a member by connector URL token or OAuth subject, their Intervals.icu credential (`credOf`), the owner check (`isOwner`), and the member's own Garmin key for the connector (`memberGarmin`) |
 | `src/mcp.js` | MCP JSON-RPC handling and the stateless HTTP transport |
 | `src/intervals/` | `api.js` (Intervals.icu client, API key or Bearer token), `oauth.js` (Connect Intervals.icu), `format.js` (records to text), `tools.js` (tool definitions and calls) |
 | `src/garmin/` | `api.js` (Garmin token exchange and requests), `tools.js` (Garmin tools) |

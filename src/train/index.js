@@ -612,8 +612,8 @@ async function ridersAction({ sharedEnv, base }, form) {
 // A Garmin Personal API key, the owner's or a rider's own: Garmin's Body Battery and sleep score go into the daily
 // readiness, and rides, sleep, HRV and resting HR that Intervals.icu leaves out are filled in from Garmin
 // (garminfill.js). Each key only ever reads its own rider's data. The owner's key is kept on their connector member
-// record and the connector's Garmin tools use it too; a rider's is kept on their Watts Next record only
-// (setGarminKey). Garmin's terms say a Personal API key is for its owner's own use, so riders confirm they understand
+// record; a rider's on their Watts Next record (setGarminKey). Either way the connector's Garmin tools use it too,
+// for that member only (memberGarmin in users.js). Garmin's terms say a Personal API key is for its owner's own use, so riders confirm they understand
 // that Watts Next stores theirs.
 const GARMIN_KEY_URL = "https://connect.garmin.com/app/settings/personalApiToken";
 const GARMIN_DONE = { removed: "Garmin key removed." };
@@ -625,7 +625,7 @@ function garminCard(base, owner, url, { rider = false } = {}) {
   const flash = err ? `<p class="err" style="margin-top:0">${esc(err)}</p>` : done ? `<p class="ok" style="margin-top:0">${done}</p>` : "";
   if (!owner?.athleteId) return `<div class="card"><p class="note" style="margin:0">Garmin needs an Intervals.icu account. Pick one above first.</p></div>`;
   const keyField = (label) => `<label for="gkey">${label}</label><input id="gkey" name="gkey" type="password" autocomplete="off" required>`;
-  const uses = `Garmin's Body Battery and sleep score go into your daily readiness, and if Intervals.icu leaves out rides, sleep or HRV, Watts Next fills them in from Garmin.${rider ? "" : " Your Claude connector gets the Garmin tools too."}`;
+  const uses = `Garmin's Body Battery and sleep score go into your daily readiness, and if Intervals.icu leaves out rides, sleep or HRV, Watts Next fills them in from Garmin.${rider ? " If you also use the Claude connector, it gets the Garmin tools too, reading only your own data." : " Your Claude connector gets the Garmin tools too."}`;
   if (owner.garminKey) {
     const saved = owner.garminSavedAt ? dayLabel(owner.garminSavedAt.slice(0, 10), { day: "numeric", month: "short", year: "numeric" }) : "";
     // The key box stays hidden until Replace key is pressed (or a replacement just failed, to show why).

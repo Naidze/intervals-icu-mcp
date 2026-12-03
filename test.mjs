@@ -37,15 +37,17 @@ const MOCK = {
   ] },
 };
 const NIGHT0 = Date.UTC(2026, 10, 4, 22, 30);
-const G = { tokenCalls: 0, goodKey: "garmin-key-1234", seen: [] };
+const G = { tokenCalls: 0, goodKey: "garmin-key-1234", otherKeys: ["friend-key-5678", "friend-watts-key-9"], seen: [] };
 const b64u = (o) => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
 const garminFetch = async (url, init) => {
   const path = url.slice("https://personal.connectapi.garmin.com".length);
   const auth = init.headers.Authorization;
   if (path === "/personalapitoken-service/personal-api/personal-api-key/token") {
     G.tokenCalls++;
-    if (auth !== "ApiKey " + G.goodKey) return new Response("bad key", { status: 401 });
-    return new Response(`${b64u({ alg: "none" })}.${b64u({ exp: Math.floor(Date.now() / 1000) + 86400 })}.sig`, { headers: { "content-type": "text/plain" } });
+    const k = String(auth).replace(/^ApiKey /, "");
+    if (k !== G.goodKey && !G.otherKeys.includes(k)) return new Response("bad key", { status: 401 });
+    // the signature part names the key, so tests can see whose key a call used
+    return new Response(`${b64u({ alg: "none" })}.${b64u({ exp: Math.floor(Date.now() / 1000) + 86400 })}.sig-${k}`, { headers: { "content-type": "text/plain" } });
   }
   G.seen.push({ path, auth });
   if (!/^Bearer .+\..+\..+/.test(auth || "")) return new Response("no", { status: 401 });
@@ -392,7 +394,7 @@ assert(out.isError && out.content[0].text.includes("returns a file"), "binary do
 const qi = (await rpc(T, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.find((t) => t.name === "query_intervals");
 assert(qi.annotations.readOnlyHint, "query_intervals is read-only");
 
-// --- Garmin: owner-only (the account picked in Watts Next settings), at /garmin ---
+// --- Garmin: each member's own key, at /garmin (or Watts Next Settings) ---
 const gpost = (fields, prefix = "") => req(prefix + "/garmin", { method: "POST", body: new URLSearchParams(fields) }).then((x) => x.text());
 const setGarmin = (tok, gkey) => gpost({ url: "https://w.dev/mcp/" + tok, gkey, consent: "1", action: "save" });
 const toolNames = async (tok) => (await rpc(tok, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.map((t) => t.name);
@@ -411,9 +413,6 @@ assert(gp.includes('name="url"') && gp.includes('name="gkey"') && gp.includes('n
 assert((await (await req("/intervals-mcp/garmin")).text()).includes('action="/intervals-mcp/garmin"'), "/garmin works under the path prefix");
 gp = await gpost({ url: "https://w.dev/mcp/" + gOwner, gkey: G.goodKey, action: "save" });
 assert(gp.includes("tick the box") && !(await toolNames(gOwner)).includes("garmin_daily"), "consent is required");
-gp = await setGarmin(friendTok, G.goodKey);
-assert(gp.includes("only for the site") && gp.includes("Connections") && !(await toolNames(friendTok)).includes("garmin_daily"), "other members can't add a Garmin key");
-assert(!JSON.parse([...store.entries()].find(([k, v]) => k.startsWith("user:") && JSON.parse(v).athleteId === "i2")[1]).garminKey, "friend's key not stored");
 gp = await setGarmin("a".repeat(48), G.goodKey);
 assert(gp.includes("isn&#39;t active") || gp.includes("isn't active"), "unknown connector URL refused");
 gp = await gpost({ url: "not a url", gkey: G.goodKey, consent: "1", action: "save" });
@@ -467,19 +466,43 @@ assert(out.isError && out.content[0].text.includes("rejected the API key") && ou
 gp = await setGarmin(gOwner, "rotated-key-9999");
 assert(gp.includes("Garmin connected") && !(await call(gOwner, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] })).isError, "new key fixes it");
 
-// a member who saved a key before Garmin became owner-only: no Garmin tools, and they can still remove it
+// any member can add their own key: their connector gets the Garmin tools, which use only their key
+gp = await gpost({ url: friendUrl, gkey: "friend-key-5678", action: "save" });
+assert(gp.includes("tick the box") && !(await toolNames(friendTok)).includes("garmin_daily"), "members also need the consent box");
+gp = await setGarmin(friendTok, "friend-key-5678");
+assert(gp.includes("Garmin connected for Tomas") && !gp.includes("only for the site"), "a member adds their own key at /garmin");
+names = await toolNames(friendTok);
+assert(names.includes("garmin_daily") && names.length === 15, "a member with their own key sees the 5 Garmin tools");
+G.seen.length = 0;
+out = await call(friendTok, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
+assert(!out.isError && G.seen.length && G.seen.every((s) => s.auth.endsWith("sig-friend-key-5678")), "a member's Garmin calls use only their own key");
+G.seen.length = 0;
+out = await call(gOwner, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
+assert(!out.isError && G.seen.length && G.seen.every((s) => !s.auth.includes("friend")), "the owner's calls never use a member's key");
+// a key the member saved in Watts Next Settings (their train:rider record) works too, and only for them
+gp = await gpost({ url: friendUrl, action: "remove" });
+assert(!(await toolNames(friendTok)).includes("garmin_daily"), "removing the key removes the tools");
+await USERS.put("train:rider:i2", JSON.stringify({ name: "Tomas", athleteId: "i2", accessToken: "tok-i2", garminKey: "friend-watts-key-9", garminSavedAt: "2026-12-01T00:00:00Z" }));
+await USERS.put("train:rider:i9", JSON.stringify({ name: "Other", athleteId: "i9", accessToken: "tok-i9", garminKey: "someone-elses-key", garminSavedAt: "2026-12-01T00:00:00Z" }));
+assert((await toolNames(friendTok)).includes("garmin_daily"), "a key saved in Watts Next gives the member the Garmin tools");
+G.seen.length = 0;
+out = await call(friendTok, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
+assert(!out.isError && G.seen.length && G.seen.every((s) => s.auth.endsWith("sig-friend-watts-key-9")), "and its calls use that member's own Watts Next key");
+await USERS.delete("train:rider:i2");
+await USERS.delete("train:rider:i9");
+await USERS.delete("garmin_token:i2");
+assert(!(await toolNames(friendTok)).includes("garmin_daily"), "no key, no Garmin tools");
+// an old key on the member record (saved before) works again and can still be removed
 {
   const h = await USERS.get("athlete:i2");
   const rec = JSON.parse(store.get("user:" + h));
   store.set("user:" + h, JSON.stringify({ ...rec, garminKey: "friend-old-key", garminSavedAt: "2026-11-20T00:00:00Z" }));
 }
-assert(!(await toolNames(friendTok)).includes("garmin_daily"), "a non-owner's old Garmin key gives no Garmin tools");
-out = await call(friendTok, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05" });
-assert(out.isError && out.content[0].text.includes("isn't set up"), "and Garmin calls are refused for them");
+assert((await toolNames(friendTok)).includes("garmin_daily"), "a member's old Garmin key gives them the Garmin tools");
 const users2 = await (await admin("/admin/users")).json();
 assert(users2.find((u) => u.athleteId === "i3").garmin === true && !JSON.stringify(users2).includes(G.goodKey) && !JSON.stringify(users2).includes("friend-old-key"), "admin list shows who has Garmin, never the key");
 gp = await gpost({ url: friendUrl, action: "remove" });
-assert(gp.includes("was removed") && !JSON.parse(store.get("user:" + (await USERS.get("athlete:i2")))).garminKey, "a non-owner can remove an old key");
+assert(gp.includes("was removed") && !JSON.parse(store.get("user:" + (await USERS.get("athlete:i2")))).garminKey, "a member can remove their key");
 G.goodKey = "rotated-key-9999";
 
 // rejoin keeps the key; old URL can't manage it; remove works (prefixed URL accepted)
@@ -510,7 +533,7 @@ jp = await joinWith({ key: "tomaskey1", gkey: "join-garmin-key-4242", consent: "
 const jt = tokenFrom(jp);
 assert(jt && !(await toolNames(jt)).includes("garmin_daily") && !JSON.parse(store.get("user:" + (await USERS.get("athlete:i2")))).garminKey, "a Garmin key posted to /join is ignored");
 const gpage = await (await req("/garmin")).text();
-assert(gpage.includes("Garmin could revoke") && gpage.includes("owner only"), "/garmin says it's for the owner and keeps the consent wording");
+assert(gpage.includes("Garmin could revoke") && gpage.includes("only to read your own Garmin data") && !gpage.includes("owner only"), "/garmin is open to members and keeps the consent wording");
 
 // --- sleep detail and time-series sampling ---
 G.goodKey = "night-key-3333";

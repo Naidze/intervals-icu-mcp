@@ -4,7 +4,7 @@
 // - "Connect Intervals.icu" (when INTERVALS_CLIENT_ID / INTERVALS_CLIENT_SECRET are set): sign in on intervals.icu
 //   and allow the app; the member's record keeps the OAuth token (src/intervals/oauth.js).
 // - Pasting a personal Intervals.icu API key: the fallback, and the only way while OAuth isn't set up.
-// Garmin's Personal API is owner-only (see isOwner in users.js), so joining doesn't ask for a Garmin key.
+// Joining doesn't ask for a Garmin key: members add their own later at /garmin or in Watts Next Settings.
 
 import { APP_NAME } from "../config.js";
 import { intervals } from "../intervals/api.js";

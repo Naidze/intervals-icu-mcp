@@ -4,7 +4,7 @@ import { SERVER_INFO, SUPPORTED_VERSIONS } from "./config.js";
 import { GARMIN_TOOLS } from "./garmin/tools.js";
 import { buildTools, callTool } from "./intervals/tools.js";
 import { DEFAULT_COACH, DEFAULT_GUIDE, getConfig } from "./texts.js";
-import { garminFor, isOwner, resolveUser } from "./users.js";
+import { memberGarmin, resolveUser } from "./users.js";
 
 async function handleRpc(msg, user, texts) {
   const { id, method, params } = msg || {};
@@ -69,8 +69,8 @@ export async function serveMcp(request, user, env) {
     : { guide: DEFAULT_GUIDE, coach: DEFAULT_COACH };
   const needsGarmin = msgs.some((m) => m && (m.method === "tools/list" || m.method === "tools/call"));
   texts.env = env;
-  // Garmin tools only for the owner, see isOwner.
-  texts.garmin = needsGarmin && (await isOwner(user, env)) ? garminFor(user) : null;
+  // Garmin tools for any member who saved their own Garmin key, using only that key (see memberGarmin).
+  texts.garmin = needsGarmin ? await memberGarmin(user, env) : null;
   const replies = (await Promise.all(msgs.map((m) => handleRpc(m, user, texts)))).filter(Boolean);
   if (!replies.length) return new Response(null, { status: 202 });
   return Response.json(batch ? replies : replies[0]);

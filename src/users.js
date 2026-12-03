@@ -57,8 +57,7 @@ export async function userForSub(sub, env) {
   return withCred(env, rec, "user:" + hash);
 }
 
-// Is this member the site's owner? Garmin's Personal API is for the owner only (its terms: a key is for its
-// owner's own use); other members get Garmin data through Intervals.icu's own Garmin sync.
+// Is this member the site's owner? (Watts Next settings, the account picker, webhooks.)
 // The owner is the original single-user setup, OWNER_ATHLETE_ID if set, or the account picked in Watts Next settings.
 export async function isOwner(user, env) {
   if (!user) return false;
@@ -68,6 +67,22 @@ export async function isOwner(user, env) {
   if (env.OWNER_ATHLETE_ID) return id === String(env.OWNER_ATHLETE_ID);
   const picked = env.USERS ? await env.USERS.get("train:owner") : null;
   return !!picked && id === String(picked);
+}
+
+// The Garmin key a connector member's Garmin tools use: only ever the member's own, never anyone else's. Garmin's
+// terms say a Personal API key is for its owner's own use, so each member's tools read their own Garmin data with
+// their own key. It is on their member record (saved at /garmin, or by the owner in Watts Next) or on their Watts
+// Next record train:rider:<athleteId> (saved by a rider in Watts Next Settings), looked up by the member's own
+// athlete id. When both hold a key, the newer one wins.
+export async function memberGarmin(user, env) {
+  if (!user) return null;
+  const own = garminFor(user);
+  const id = user.athleteId ? String(user.athleteId) : "";
+  if (!id || !env.USERS) return own;
+  const rider = await env.USERS.get("train:rider:" + id, "json").catch(() => null);
+  if (!rider?.garminKey || String(rider.athleteId || id) !== id) return own;
+  const watts = garminFor({ ...rider, athleteId: id });
+  return own && String(own.savedAt || "") >= String(watts.savedAt || "") ? own : watts;
 }
 
 // Where an athlete's Garmin key is kept: their connector member record (so the connector's Garmin tools and Watts
@@ -81,8 +96,8 @@ async function garminHome(env, athleteId) {
 
 // Save a Garmin key (already checked with Garmin: `token` is what garminExchange returned) or, with key null, remove
 // it. Returns false when the athlete has no record to keep it on.
-// wattsOnly: a Watts Next rider's key, kept on their Watts Next record only (the connector's Garmin tools stay the
-// owner's).
+// wattsOnly: a Watts Next rider's key, kept on their Watts Next record (the connector finds it there too, see
+// memberGarmin).
 export async function setGarminKey(env, athleteId, key, token = null, { wattsOnly = false } = {}) {
   const id = String(athleteId || "");
   const own = "train:rider:" + id;
