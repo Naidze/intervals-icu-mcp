@@ -16,7 +16,7 @@ import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPag
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI } from "./gemini.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
-import { RUN_BUDGET_MS, aiRetryDue, checkRides, noteStale, renewNote, getCheckin, getLiftTrace, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
+import { RUN_BUDGET_MS, aiRetryDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteStale, renewNote, getCheckin, getLiftTrace, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { loadPlan, removeFutureEvents } from "./sync.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookLink, webhookReady } from "./webhook.js";
@@ -78,7 +78,7 @@ export async function handleTrain(request, env, base, path, exec = null) {
   env = riderEnv(env, rider.riderId);
   const owner = rider.owner;
   let athlete = null;
-  if (owner) athlete = await athleteInfo(env, owner).catch(() => null);
+  if (owner) athlete = await athleteInfo(env, owner, exec).catch(() => null);
   const ctx = { env, base, url, owner, athlete, ftp: athlete?.ftp || null, thr: thresholds(athlete), isOwner: rider.isOwner, riderId: rider.riderId, sharedEnv };
 
   const today = localDay(athlete?.timezone);
@@ -91,24 +91,59 @@ export async function handleTrain(request, env, base, path, exec = null) {
   return res;
 }
 
+// A page shown from the saved plan asks /rides/check for new rides after it loads, and reloads when one came in.
+const RIDES_JS = (base) => `fetch('${base}/rides/check',{method:'POST',credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(o){if(o.changed&&!document.querySelector('.busy'))location.reload();}).catch(function(){});`;
+async function ridesCheck(res, base) {
+  res = await res;
+  const html = (await res.text()).replace("</body>", `<script>${RIDES_JS(base)}</script></body>`);
+  return new Response(html, { status: res.status, headers: res.headers });
+}
+
 // These run the daily update themselves (which writes the note), or don't touch the plan.
-const NO_RENEW = new Set(["/refresh", "/checkin", "/plan", "/logout"]);
+const NO_RENEW = new Set(["/refresh", "/checkin", "/plan", "/logout", "/rides/check"]);
 
 async function signedIn(request, env, base, path, exec, { url, method, owner, athlete, ctx, today }) {
   if (path === "/" && method === "GET") {
-    // First visit of the day adapts the plan (the cron job usually got there first).
-    const plan = owner ? await runDaily(env, owner, today, { athlete, budgetMs: RUN_BUDGET_MS }).catch(() => loadPlan(env)) : await loadPlan(env);
+    // On Cloudflare (waitUntil) Today never waits for Intervals.icu or the AI coach: it shows the saved plan at once.
+    // The day's first update (when the cron job hasn't run yet) then runs after the answer and the page reloads
+    // when it's done; new rides are looked for from the page (see ridesCheck).
+    const bg = owner && exec?.waitUntil;
+    let plan, updating = 0;
+    if (bg) {
+      plan = await loadPlan(env);
+      if (plan && dailyDue(plan, today, env)) {
+        updating = Date.now();
+        exec.waitUntil(runDaily(env, owner, today, { athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("daily run failed:", String(e?.message || e))));
+      }
+    } else {
+      // First visit of the day adapts the plan (the cron job usually got there first).
+      plan = owner ? await runDaily(env, owner, today, { athlete, budgetMs: RUN_BUDGET_MS }).catch(() => loadPlan(env)) : await loadPlan(env);
+    }
     // The AI coach couldn't answer earlier today: ask again in the background (the page doesn't wait).
-    if (owner && exec?.waitUntil && aiRetryDue(plan, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
+    if (!updating && owner && exec?.waitUntil && aiRetryDue(plan, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
     // The note no longer fits the plan (changed since it was written): write it again in the background.
-    else if (owner && exec?.waitUntil && noteStale(plan, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
-    const trace = plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? await getRideTrace(env, today) : null;
-    const liftTrace = plan?.lifts?.[today] ? await getLiftTrace(env, today) : null;
-    return plan ? homeWithPlan({ ...ctx, trace, liftTrace }, plan, today) : noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));
+    else if (!updating && owner && exec?.waitUntil && noteStale(plan, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
+    const [trace, liftTrace] = await Promise.all([
+      plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null,
+      plan?.lifts?.[today] ? getLiftTrace(env, today) : null,
+    ]);
+    if (!plan) return noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));
+    const res = homeWithPlan({ ...ctx, trace, liftTrace, updating }, plan, today);
+    return bg && !updating && ridesCheckDue(plan) ? ridesCheck(res, base) : res;
+  }
+  // Looks for rides uploaded since the last check (Intervals.icu, at most every 3 min) after a page has shown; the
+  // page reloads only when something changed.
+  if (path === "/rides/check" && method === "POST") {
+    const before = await loadPlan(env);
+    if (!before || !owner) return Response.json({ changed: false });
+    const sig = ridesSig(before);
+    const plan = await checkRides(env, owner, today, before, athlete?.ftp).catch(() => null);
+    return Response.json({ changed: !!plan && ridesSig(plan) !== sig }, { headers: { "cache-control": "no-store" } });
   }
   if (path === "/plan" && method === "GET") {
-    const plan = await checkRides(env, owner, today, await loadPlan(env), athlete?.ftp).catch(() => loadPlan(env));
-    return plan ? planPage(ctx, plan, today) : redirect(base + "/plan/new");
+    const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, await loadPlan(env), athlete?.ftp).catch(() => loadPlan(env));
+    if (!plan) return redirect(base + "/plan/new");
+    return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(planPage(ctx, plan, today), base) : planPage(ctx, plan, today);
   }
   if (path === "/plan/new" && method === "GET") return newPlanPage(base, today, "", null, await loadPlan(env), hasCoachAI(env));
   if (path === "/plan/week" && method === "GET") {
@@ -175,8 +210,9 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
   if (path === "/coach/reply" && method === "GET") return coachReply(ctx, url.searchParams.get("cid"), today);
   if (path === "/coach" && method === "POST") return coachPost(ctx, await request.formData(), today, (request.headers.get("accept") || "").includes("application/json"));
   if (path === "/progress" && method === "GET") {
-    const plan = await checkRides(env, owner, today, await loadPlan(env), athlete?.ftp).catch(() => loadPlan(env));
-    return plan ? progressPage(ctx, plan, today) : redirect(base + "/plan/new");
+    const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, await loadPlan(env), athlete?.ftp).catch(() => loadPlan(env));
+    if (!plan) return redirect(base + "/plan/new");
+    return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(progressPage(ctx, plan, today), base) : progressPage(ctx, plan, today);
   }
   if (path === "/plan/sync" && method === "POST") return syncNow(ctx, today);
   if (path === "/plan/end" && method === "POST") return endPlan(ctx, today);

@@ -42,13 +42,24 @@ export async function ownerChoices(env) {
   return out;
 }
 
-// FTP (outdoor ride FTP, else indoor), threshold pace and LTHR for running, name and time zone, cached for an hour.
+// FTP (outdoor ride FTP, else indoor), threshold pace and LTHR for running, name and time zone, refreshed hourly.
 // runPace is the threshold pace (m/s) set in Intervals.icu; the rider can also give one in Watts Next settings
 // (train:runpace, see thresholds), for when it isn't set there.
-export async function athleteInfo(env, owner) {
+// Kept for a month and read again from Intervals.icu once it's an hour old: with `exec` (a page visit) the page
+// uses the cached copy and the new one is fetched after the answer (waitUntil), so a visit never waits for it.
+export async function athleteInfo(env, owner, exec = null) {
   const cached = await env.USERS.get("train:athlete", "json");
   // v: the shape of the cached info; an older one (cached before running, without LTHR) is read again.
-  if (cached?.v === INFO_V) return withMyPace(env, cached);
+  if (cached?.v === INFO_V) {
+    const stale = cached.at && Date.now() - cached.at > INFO_FRESH_MS;
+    if (stale && exec?.waitUntil) exec.waitUntil(fetchAthlete(env, owner).catch(() => null));
+    if (!stale || exec?.waitUntil) return withMyPace(env, cached);
+  }
+  // Intervals.icu didn't answer: an hour-old copy is better than none.
+  return withMyPace(env, await fetchAthlete(env, owner).catch((e) => { if (cached?.v === INFO_V) return cached; throw e; }));
+}
+
+async function fetchAthlete(env, owner) {
   const [a, sports] = await Promise.all([
     intervals(owner.cred, "/athlete/0"),
     intervals(owner.cred, "/athlete/0/sport-settings").catch(() => null),
@@ -60,12 +71,13 @@ export async function athleteInfo(env, owner) {
   const lthr = run.lthr || ride.lthr || list.find((s) => s.lthr > 0)?.lthr || a?.lthr || null;
   const info = {
     id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", ftp: ride.ftp || ride.indoor_ftp || null,
-    runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: lthr, runHr: hrZonesOf(run, ride, list), v: INFO_V,
+    runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: lthr, runHr: hrZonesOf(run, ride, list), v: INFO_V, at: Date.now(),
   };
-  await env.USERS.put("train:athlete", JSON.stringify(info), { expirationTtl: 3600 });
-  return withMyPace(env, info);
+  await env.USERS.put("train:athlete", JSON.stringify(info), { expirationTtl: 30 * 86400 });
+  return info;
 }
 
+const INFO_FRESH_MS = 3600 * 1000;
 const INFO_V = 3;
 
 // The rider's heart rate zones for runs: the Run settings' zones, else the ride's, else any sport's. Intervals.icu
