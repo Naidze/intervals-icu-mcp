@@ -90,7 +90,7 @@ nav .ico{display:none}@media (max-width:620px){nav .lbl{display:none}nav .ico{di
 .goalhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.goalhead>div:first-child{flex:1 1 220px;min-width:0}.goalhead .sub{margin-bottom:14px}
 .goalhead .acts{flex:0 1 auto;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;padding-top:2px}
 @media (max-width:640px){.goalhead.stack{flex-direction:column;gap:0}.goalhead.stack>div:first-child{flex:none}.goalhead.stack .sub{margin-bottom:12px}.goalhead.stack .acts{justify-content:flex-start;padding:0;margin-bottom:20px}}
-.card.aiplan{margin-bottom:14px}
+.card.aiplan{margin-bottom:14px}.card+.card.lift{margin-top:12px}
 .btn.small,button.small{padding:7px 12px;font-size:14px;white-space:nowrap}
 .phases{position:relative;display:flex;gap:3px;height:28px;margin:0 0 8px}
 .ph{background:color-mix(in srgb,var(--ph) 22%,var(--card));border-radius:6px;display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden}
