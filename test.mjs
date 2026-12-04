@@ -78,7 +78,7 @@ globalThis.fetch = async (url, init = {}) => {
     IO.tokenCalls.push(f);
     const grant = IO.codes[f.code];
     if (!grant || f.client_secret !== "isecret") return new Response('{"error":"invalid"}', { status: 400 });
-    return Response.json({ token_type: "Bearer", access_token: grant.token, scope: "ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:READ", athlete: { id: grant.athlete.replace(/^i/, ""), name: "From token" } });
+    return Response.json({ token_type: "Bearer", access_token: grant.token, scope: "ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:WRITE", athlete: { id: grant.athlete.replace(/^i/, ""), name: "From token" } });
   }
   const authz = init.headers.Authorization;
   const bearer = authz.startsWith("Bearer ") ? authz.slice(7) : null;
@@ -742,7 +742,7 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
   assert(rr.status === 200 && (await rr.text()).includes("invite code isn&#39;t right"), "Connect still needs the invite code");
   rr = await ireq(P + "/join", { method: "POST", body: new URLSearchParams({ invite: "ride2026", via: "intervals" }) });
   let au = new URL(rr.headers.get("location"));
-  assert(rr.status === 302 && au.origin + au.pathname === "https://intervals.icu/oauth/authorize" && au.searchParams.get("client_id") === "icid" && au.searchParams.get("scope") === "ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:READ" && au.searchParams.get("redirect_uri") === O + P + "/intervals/callback" && au.searchParams.get("code_challenge_method") === "S256", "Connect sends you to Intervals.icu with the scopes, callback and PKCE");
+  assert(rr.status === 302 && au.origin + au.pathname === "https://intervals.icu/oauth/authorize" && au.searchParams.get("client_id") === "icid" && au.searchParams.get("scope") === "ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:WRITE" && au.searchParams.get("redirect_uri") === O + P + "/intervals/callback" && au.searchParams.get("code_challenge_method") === "S256", "Connect sends you to Intervals.icu with the scopes, callback and PKCE");
   const st = au.searchParams.get("state");
   assert(![...store.keys()].some((k) => k.includes(st)), "the sign-in state is stored hashed");
   IO.codes.c1 = { token: "itok-tomas", athlete: "i2" };

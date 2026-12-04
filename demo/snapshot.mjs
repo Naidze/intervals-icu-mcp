@@ -335,7 +335,8 @@ function garminActs(oldest, newest) {
       startTimeLocal: a.start_date_local.replace("T", " "),
       startTimeGMT: a.start_date_local.replace("T", " "),
       duration: a.moving_time,
-      activityType: { typeKey: lift ? "strength_training" : a.type === "VirtualRide" ? "virtual_ride" : "road_biking" },
+      activityType: { typeKey: lift ? "strength_training" : a.type === "VirtualRide" ? "virtual_ride" : "road_biking", parentTypeId: lift ? 9 : 2 },
+      ...(lift || a.type === "VirtualRide" ? {} : { manufacturer: "GARMIN", normPower: a.icu_weighted_avg_watts || 180 }),
       activityTrainingLoad: Math.round(a.icu_training_load * 1.7),
       aerobicTrainingEffect: Math.round(te * 10) / 10,
       anaerobicTrainingEffect: hard ? 1.4 : lift ? 0.8 : 0.2,
@@ -359,6 +360,8 @@ function garminMock(path) {
   if (p.startsWith("/usersummary-service/v2/dailysummaries")) return { data: [] };
   if (p.startsWith("/activitylist-service/")) return garminActs(q("startDate"), q("endDate") > TODAY ? TODAY : q("endDate"));
   if (p.startsWith("/metrics-service/metrics/maxmet/daily/")) return range(p.match(/daily\/(\d{4}-\d\d-\d\d)\/(\d{4}-\d\d-\d\d)/)).filter((d) => dow(d) === 3).map((d) => ({ cycling: { calendarDate: d, vo2MaxPreciseValue: d < add(TODAY, -14) ? 49 : 50 } }));
+  // The FTP Garmin had on a ride recorded on the Garmin device.
+  if (p.startsWith("/activity-service/activity/")) return { summaryDTO: { functionalThresholdPower: 256 } };
   if (p.startsWith("/biometric-service/heartRateZones")) return [{ sport: "CYCLING", lactateThresholdHeartRateUsed: 171, maxHeartRateUsed: 192, zone1Floor: 105, zone2Floor: 135, zone3Floor: 151, zone4Floor: 163, zone5Floor: 172 }];
   return null;
 }
@@ -384,7 +387,7 @@ globalThis.fetch = async (input, init = {}) => {
   const p = u.pathname.replace("/api/v1", "");
   const q = (k) => u.searchParams.get(k);
   if (p === "/athlete/0") return Response.json({ id: "i0", name: "Demo Rider", timezone: TZ });
-  if (p === "/athlete/0/sport-settings") return Response.json([{ types: ["Ride", "VirtualRide"], ftp: FTP }]);
+  if (p === "/athlete/0/sport-settings") return Response.json([{ id: 1, types: ["Ride", "VirtualRide"], ftp: FTP, lthr: 168 }]);
   if (p === "/athlete/0/wellness") return Response.json(wellness(q("oldest"), q("newest")));
   if (p === "/athlete/0/activities") return Response.json(activities(q("oldest"), q("newest")));
   if (/^\/activity\/[^/]+\/streams$/.test(p)) return Response.json(streams(p.split("/")[2]));

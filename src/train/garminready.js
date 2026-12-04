@@ -310,8 +310,30 @@ export async function garminSnapshot(env, rider, today, timed = (p, f) => p.catc
     out.hr = { lthr: num(z.lactateThresholdHeartRateUsed), max: num(z.maxHeartRateUsed), rest: num(z.restingHeartRateUsed), floors: [1, 2, 3, 4, 5].map((i) => num(z[`zone${i}Floor`])) };
   }
 
+  // FTP: Garmin keeps it on each ride recorded on a Garmin device with power (the activity's summary, not the list),
+  // so it's read from the latest such ride, once per ride (KV train:gftp). Rides from apps (Zwift, TrainingPeaks
+  // Virtual) don't carry it.
+  const ftp = await garminFtp(env, listOf(actList, "activityList"), (id) => get(`/activity-service/activity/${id}`)).catch(() => null);
+  if (ftp) out.ftp = ftp;
+
   const has = ["bb", "sleep", "hrv", "stress", "load", "vo2"].some((k) => out[k]);
   return has ? out : null;
+}
+
+const FTP_KEY = "train:gftp";
+const isGarminPowerRide = (a) =>
+  (a?.activityType?.parentTypeId === 2 || /bik|cycl|ride/i.test(a?.activityType?.typeKey || "")) && String(a?.manufacturer || "").toUpperCase() === "GARMIN" && num(a?.normPower) != null;
+// { w, d, id }: the FTP Garmin had on the rider's latest Garmin-recorded power ride (d = its date), or the one kept
+// from an earlier ride when none is in the list.
+export async function garminFtp(env, acts, detail) {
+  const saved = await env.USERS.get(FTP_KEY, "json").catch(() => null);
+  const ride = acts.filter(isGarminPowerRide).sort((a, b) => String(b.startTimeLocal || "").localeCompare(String(a.startTimeLocal || "")))[0];
+  if (!ride || String(ride.activityId) === String(saved?.id)) return saved?.w ? saved : null;
+  const w = num((await detail(ride.activityId))?.summaryDTO?.functionalThresholdPower);
+  if (!w || w < 50 || w > 600) return saved?.w ? saved : null;
+  const out = { w: Math.round(w), d: String(ride.startTimeLocal || "").slice(0, 10), id: String(ride.activityId) };
+  await env.USERS.put(FTP_KEY, JSON.stringify(out), { expirationTtl: 400 * 86400 }).catch(() => null);
+  return out;
 }
 
 // Garmin-style readiness 0-100 from a snapshot: sleep score, sleep history, HRV status, recovery time, acute load

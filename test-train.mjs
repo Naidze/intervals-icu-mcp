@@ -1635,7 +1635,7 @@ if (p1.weeks[0].start <= yday) assert(/<b>0\.8 h<\/b><span>Run<\/span>/.test(htm
   assert(html.includes('href="/watts-next/settings/connect"') && html.includes(">Connect<"), "with the secrets set, settings offer Connect");
   r = await req("/watts-next/settings/connect");
   const authUrl = new URL(r.headers.get("location"));
-  assert(r.status === 302 && authUrl.origin + authUrl.pathname === "https://intervals.icu/oauth/authorize" && authUrl.searchParams.get("client_id") === "cid" && authUrl.searchParams.get("scope") === "ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:READ" && authUrl.searchParams.get("redirect_uri") === O + "/watts-next/settings/connected", "Connect sends you to Intervals.icu to authorise the app");
+  assert(r.status === 302 && authUrl.origin + authUrl.pathname === "https://intervals.icu/oauth/authorize" && authUrl.searchParams.get("client_id") === "cid" && authUrl.searchParams.get("scope") === "ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:WRITE" && authUrl.searchParams.get("redirect_uri") === O + "/watts-next/settings/connected", "Connect sends you to Intervals.icu to authorise the app");
   const st = authUrl.searchParams.get("state");
   r = await req("/watts-next/settings/connected?code=good&state=wrong");
   assert(r.headers.get("location").includes("hookerr=") && store.get("train:webhook:link") == null, "a wrong state is refused");
@@ -2438,8 +2438,9 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     "/activitylist-service/": [
       { activityId: 1, activityName: "Tempo 3×10", startTimeLocal: "2026-12-03 18:30:00", startTimeGMT: "2026-12-03 16:30:00", duration: 3400, activityType: { typeKey: "virtual_ride" }, activityTrainingLoad: 150, aerobicTrainingEffect: 4.0, anaerobicTrainingEffect: 0, trainingEffectLabel: "LACTATE_THRESHOLD" },
       { activityId: 2, activityName: "Endurance", startTimeLocal: "2026-11-30 18:30:00", startTimeGMT: "2026-11-30 16:30:00", duration: 3600, activityType: { typeKey: "virtual_ride" }, activityTrainingLoad: 70, aerobicTrainingEffect: 3.0, anaerobicTrainingEffect: 0, trainingEffectLabel: "AEROBIC_BASE" },
-      { activityId: 3, activityName: "Sprints", startTimeLocal: "2026-11-20 18:30:00", startTimeGMT: "2026-11-20 16:30:00", duration: 3000, activityType: { typeKey: "road_biking" }, activityTrainingLoad: 120, aerobicTrainingEffect: 2.5, anaerobicTrainingEffect: 3.5, trainingEffectLabel: "ANAEROBIC_CAPACITY" },
+      { activityId: 3, activityName: "Sprints", startTimeLocal: "2026-11-20 18:30:00", startTimeGMT: "2026-11-20 16:30:00", duration: 3000, activityType: { typeKey: "road_biking", parentTypeId: 2 }, manufacturer: "GARMIN", normPower: 210, activityTrainingLoad: 120, aerobicTrainingEffect: 2.5, anaerobicTrainingEffect: 3.5, trainingEffectLabel: "ANAEROBIC_CAPACITY" },
     ],
+    "/activity-service/activity/3": { summaryDTO: { functionalThresholdPower: 221 } },
     "/metrics-service/metrics/maxmet": [{ cycling: { calendarDate: "2026-11-10", vo2MaxPreciseValue: 43 } }, { cycling: { calendarDate: "2026-12-02", vo2MaxPreciseValue: 44 } }],
     "/biometric-service/heartRateZones": [{ sport: "DEFAULT", lactateThresholdHeartRateUsed: 186 }, { sport: "CYCLING", lactateThresholdHeartRateUsed: 188, maxHeartRateUsed: 210, zone1Floor: 120, zone2Floor: 157, zone3Floor: 167, zone4Floor: 176, zone5Floor: 185 }],
   };
@@ -2456,6 +2457,37 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(snap.recovery.hours > 0 && snap.recovery.after === "Tempo 3×10", "recovery time left after yesterday's hard ride");
   assert(snap.vo2.bike === 44 && snap.hr.lthr === 188 && snap.status?.label, "VO2max, cycling LTHR and a training status");
   assert(snap.acts.some((a) => a.te === 4 && a.label === "LACTATE_THRESHOLD"), "the last week's training effects are kept for the day pages");
+  assert(snap.ftp?.w === 221 && snap.ftp.d === "2026-11-20" && GARMIN.paths.filter((x) => x.startsWith("/activity-service/activity/")).length === 1, "FTP from the latest ride recorded on a Garmin device (not app rides)");
+  {
+    GARMIN.paths = [];
+    const again = await garminSnapshot(env, rider, T);
+    assert(again.ftp?.w === 221 && !GARMIN.paths.some((x) => x.startsWith("/activity-service/activity/")), "the ride's FTP is read once and kept");
+  }
+  {
+    // Offer to update Intervals.icu (garminthr.js).
+    const { thresholdOffer, offerCard, applyThresholds } = await import("./src/train/garminthr.js");
+    const ath = { ftp: 230, rideLthr: 186, runLthr: 186 };
+    const offer = thresholdOffer(snap, ath);
+    assert(offer.length === 2 && offer[0].key === "ftp" && offer[0].garmin === 221 && offer[0].icu === 230 && offer[1].garmin === 188 && offer[1].icu === 186, "FTP and LTHR are offered when Garmin's differ");
+    assert(thresholdOffer(snap, { ftp: 221, rideLthr: 188 }).length === 0 && thresholdOffer(snap, ath, { ftp: 221 }).length === 1, "nothing when they match; Not now hides that value");
+    const card = offerCard("/watts-next", offer);
+    assert(card.includes("Garmin has a different FTP and LTHR") && card.includes("230 W") && card.includes("221 W") && card.includes("20 Nov") && card.includes('name="do" value="skip"'), "the card shows both numbers and Update / Not now");
+    assert(!offerCard("/watts-next", offer, { back: "readiness" }).includes('value="skip"'), "the Readiness page has no Not now");
+    const saveF = globalThis.fetch, puts = [];
+    const settings = [{ id: 1, types: ["Ride"], ftp: 230, lthr: 186 }, { id: 2, types: ["Run"], lthr: 186 }, { id: 3, types: ["Swim"], lthr: 170 }];
+    globalThis.fetch = async (url, init = {}) => {
+      if (String(url).endsWith("/athlete/0/sport-settings")) return Response.json(settings);
+      const m = String(url).match(/sport-settings\/(\d+)$/);
+      if (m && init.method === "PUT") { puts.push([+m[1], JSON.parse(init.body)]); return Response.json({}); }
+      return saveF(url, init);
+    };
+    assert((await applyThresholds("k", { ftp: 221, lthr: 188 })) === "both" && JSON.stringify(puts) === JSON.stringify([[1, { ftp: 221 }], [1, { lthr: 188 }], [2, { lthr: 188 }]]), "update writes the ride FTP and every sport's LTHR that matched the ride's");
+    globalThis.fetch = async (url, init = {}) => (init.method === "PUT" ? new Response("forbidden", { status: 403 }) : String(url).endsWith("/sport-settings") ? Response.json(settings) : saveF(url, init));
+    let err = null;
+    await applyThresholds({ token: "t" }, { ftp: 221 }).catch((e) => (err = e));
+    assert(err?.scope && offerCard("/watts-next", offer, { err: "scope" }).includes("/watts-next/login/intervals"), "a sign-in without settings access is asked to sign in again");
+    globalThis.fetch = saveF;
+  }
   // Pure pieces.
   {
     const steady = Array.from({ length: 28 }, (_, i) => ({ day: `2026-11-${String(i + 1).padStart(2, "0")}`, load: 100 }));
