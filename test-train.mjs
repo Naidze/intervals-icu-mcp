@@ -651,10 +651,20 @@ await post("/watts-next/coach", { q: "custom nonsense" });
 assert(G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse.response.error && allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).workoutId === cs.workoutId, "steps that make no sense are refused");
 delete G.custom;
 {
-  // swapping it for a library ride drops the built one from the plan
+  // swapping it for a library ride drops the built one from the plan, unless the day was empty before it was
+  // built: then the session was made for it, so the built ride is the session's original ("Adjusted from …") and
+  // stays. Which of the two happens depends on the weekday the tests run (gToday), so both are checked.
   await post(`/watts-next/day/${gToday}`, { action: "set", workout: "end-60" });
   const gq = JSON.parse(store.get("train:plan"));
-  assert(!gq.custom?.[cs.workoutId] && allSessions(gq).find((x) => x.date === gToday).workoutId === "end-60", "a built ride no session uses any more is dropped from the plan");
+  const sq = allSessions(gq).find((x) => x.date === gToday);
+  const keptAsOriginal = sq.original === cs.workoutId;
+  assert(sq.workoutId === "end-60" && (keptAsOriginal ? !!gq.custom?.[cs.workoutId] : !gq.custom?.[cs.workoutId]), "a built ride no session uses any more is dropped from the plan (kept only as the session's original)");
+  if (keptAsOriginal) {
+    sq.original = "end-60";
+    const { savePlan } = await import("./src/train/sync.js");
+    await savePlan(env, gq);
+    assert(!JSON.parse(store.get("train:plan")).custom?.[cs.workoutId], "and dropped once nothing refers to it");
+  }
 }
 {
   // A run on a cycling plan, the way it was asked live: "a running version of today's tempo", "show me", "create".
