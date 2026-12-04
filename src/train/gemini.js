@@ -8,7 +8,7 @@ import { isStrengthDay, sessionsOn } from "./adapt.js";
 import { makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength } from "./manage.js";
 import { buildDraft } from "./custom.js";
 import { PHASES, allSessions, weekLoad, weekOf } from "./plan.js";
-import { CATEGORIES, RUN_CATEGORIES, libraryFor, workoutById } from "./workouts.js";
+import { CATEGORIES, RUN_CATEGORIES, flatten, libraryFor, workoutById } from "./workouts.js";
 import { fmtPace, paceAt } from "./sport.js";
 import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls, toolTurn } from "./workersai.js";
 import { AI_CONFIG, AI_NAMES, CHAINS, MODEL_NAMES } from "./ai-config.js";
@@ -579,6 +579,7 @@ You can change the plan with the tools, but only when the athlete asks for a cha
 - When the athlete asks for a specific session the library doesn't have (say "2x8 threshold"), asks for a workout of the other sport (a run on a cycling plan, a ride on a running plan), or asks to see how a workout would look, build it with build_workout: a warm-up, the main set exactly as asked, recoveries between efforts and a cool-down. It shows the athlete a preview with the steps and graph, and nothing changes until they tap Save or say yes; then it goes on that day in place of the planned workout. Keep it within their time for that day.
   Rides in % of FTP: Z1 50, Z2 65, tempo 82, sweet spot 90, threshold 97-100, VO2max 110-120.
   Runs in % of threshold pace (as speed, so higher is faster): easy 75-82, warm-up ramp 70-80, steady/marathon pace 88-92, tempo 92-95, threshold/cruise intervals 97-100, 10 km pace 102-104, 5 km/VO2max 105-110, strides 115-125, easy jog recoveries 65-72. Reps by time (e.g. 3 x 10 min), with jog recoveries inside the repeat. A run of the same purpose is usually shorter than the ride (about 45-60 min for a ride of 60-90 min).
+- An easy, base or recovery session stays easy all the way (runs 75-82% with a short warm-up ramp from 68, rides 60-70%): no tempo, steady or threshold blocks. Its total, warm-up and cool-down included, is the time the athlete asked for; for an easy run, an "easy" library run of that length (find_workouts) is usually best.
 - When a preview is waiting and the athlete says "create", "save", "yes" or similar, they mean that workout: don't build or change anything else.
 - Which weeks are recovery weeks is set with recovery_week (the Plan chart shows it); adding or easing rides doesn't make a week a recovery week. When the athlete asks to make a different week the recovery week, call recovery_week. If the athlete has already changed the sessions themselves or wants them kept, use replan: false.
 - After changing things, say in one or two sentences what you changed, only what the tools reported.
@@ -669,6 +670,80 @@ const TOOLS = [
 export const asksToSkip = (text) =>
   /\b(skip|rest|day off|off (today|tomorrow)|take (it|today|tomorrow|the day|\w+day) off|cancel|remove|drop|delete|no (ride|run|training|workout)|can'?t (ride|run|train|make it)|won'?t (ride|run|train|be able)|sick|ill\b|injur|travel|away)|praleis|poils|atšauk|nebus|negal/i.test(String(text || ""));
 
+// ---- keeping built workouts to what the athlete asked for ----
+
+// The length the athlete asked for, in minutes: "50min", "50 minutes", "1h", "1h30", "1.5 hours", "valandą".
+export function askedMinutes(text) {
+  const t = String(text || "");
+  const hm = /\b(\d)\s*h(?:ours?|rs?)?\s*(\d{1,2})\s*(?:m(?:in(?:ute)?s?)?)?\b/i.exec(t);
+  if (hm) return Number(hm[1]) * 60 + Number(hm[2]);
+  const h = /\b(\d+(?:[.,]\d+)?)\s*(?:h|hrs?|hours?|val\w*)\b/i.exec(t);
+  if (h) return Math.round(Number(h[1].replace(",", ".")) * 60);
+  const m = /\b(\d{2,3})\s*(?:-|\s)?(?:m|mins?|minutes?|min\.|minučių|min)\b/i.exec(t);
+  return m && Number(m[1]) >= 15 && Number(m[1]) <= 360 ? Number(m[1]) : null;
+}
+// The athlete asked for an easy session (base, easy, recovery, Z2), not a structured one.
+export const asksEasy = (text) => {
+  const t = String(text || "");
+  return /\b(base|easy|recovery|z2|zone ?2|aerobic|conversational|chill|relaxed|lengv\w*|ramus\w*|atsigavim\w*)\b/i.test(t) &&
+    !/\b(tempo|threshold|interval\w*|steady|vo2\w*|hill\w*|fartlek|sweet ?spot|progress\w*|race|marathon pace|\d+\s*[x×]\s*\d+)\b/i.test(t);
+};
+// The easiest a step may be pushed in an easy session: up to the top of Z2 (rides 75% FTP, runs 87% pace).
+// Strides (under a minute) are fine in an easy run.
+const EASY_MAX = { ride: 76, run: 87 };
+const tooHard = (steps, sport) => flatten(steps).some((st) => st.d >= 60 && Math.max(st.p ?? 0, st.from ?? 0, st.to ?? 0) > EASY_MAX[sport]);
+const minutesOf = (steps) => Math.round(flatten(steps).reduce((a, st) => a + st.d, 0) / 60);
+// An easy session of about `min` minutes: the library's own when one is that long, else the same shape.
+export function easyWorkout(sport, min) {
+  const cats = sport === "run" ? ["easy", "recovery"] : ["endurance", "recovery"];
+  const lib = libraryFor(sport).filter((w) => cats.includes(w.cat) && !/strides/i.test(w.id) && !tooHard(w.steps, sport));
+  const exact = lib.filter((w) => Math.abs(w.duration / 60 - min) <= 2).sort((a, b) => cats.indexOf(a.cat) - cats.indexOf(b.cat))[0];
+  if (exact) return { name: exact.name, about: exact.about, steps: exact.steps };
+  const m = Math.max(20, Math.round(min));
+  const R = (d, from, to, label) => ({ d: d * 60, from, to, ...(label ? { label } : {}) });
+  return sport === "run"
+    ? { name: `Easy run ${m}`, about: "Relaxed Z2 running at a pace you could chat at.", steps: [R(5, 68, 77, "Warm-up jog"), { d: (m - 8) * 60, p: 79, label: "Easy" }, R(3, 77, 68, "Cool-down jog")] }
+    : { name: `Endurance ${m}`, about: "Steady Z2 riding at a pace you could chat at.", steps: [R(10, 50, 65, "Warm-up"), { d: (m - 15) * 60, p: 68, label: "Endurance" }, R(5, 60, 50, "Cool-down")] };
+}
+// A library workout as a preview to Save.
+const libDraft = (w, date, name = w.name) => ({ kind: w.sport === "run" ? "run" : "ride", from: "coach", name, date, steps: w.steps, ...(w.about ? { note: w.about } : {}), status: "pending" });
+// Fixes a built workout that doesn't match the ask: an easy one with harder blocks, or the wrong length.
+// Returns { draft } (maybe replaced), or { error } to send back to the model once for a structured workout.
+function fitDraft(draft, ask, ctx) {
+  const sport = draft.kind;
+  const want = askedMinutes(ask);
+  const got = minutesOf(draft.steps);
+  const off = want && Math.abs(got - want) > Math.max(5, want * 0.1);
+  if (asksEasy(ask) && (tooHard(draft.steps, sport) || off)) {
+    const e = easyWorkout(sport, want || Math.min(got, 60));
+    console.log(`chat: built ${got} min${tooHard(draft.steps, sport) ? " with harder blocks" : ""} for an easy ask; using ${e.name}`);
+    return { draft: { ...draft, name: /^(base|easy|recovery)\b/i.test(draft.name) && !/\d/.test(draft.name) ? draft.name : e.name, steps: e.steps, note: e.about } };
+  }
+  if (off && !ctx.fitAsked) {
+    ctx.fitAsked = true;
+    return { error: `The athlete asked for ${want} minutes, but these steps add up to ${got}. Build it again so the steps add up to about ${want} minutes, warm-up and cool-down included.` };
+  }
+  return { draft };
+}
+
+// A library workout the coach's last answer suggested ("I suggest run-easy-50", "How about Easy run 50?"), for
+// the athlete's "create" or "yes": that workout, not a new one.
+export function suggestedWorkout(text) {
+  const t = String(text || "");
+  for (const id of t.match(/\b[a-z0-9]+(?:-[a-z0-9]+)+\b/gi) || []) {
+    const w = workoutById(id.toLowerCase());
+    if (w && !String(w.id).startsWith("my-")) return w;
+  }
+  const lower = t.toLowerCase();
+  let best = null;
+  for (const sport of ["run", "ride"]) for (const w of libraryFor(sport)) {
+    const n = w.name.toLowerCase();
+    if (lower.includes(n) && (!best || n.length > best.name.length)) best = w;
+  }
+  return best;
+}
+const CONFIRM = /^\s*((yes|ok|okay|sure),?\s*(please\s*)?)?(y|yes|yep|yeah|yup|ok|okay|sure|save( it)?|create( it)?|add( it)?|schedule( it)?|book it|put it (in|on)|looks good|perfect|great|do it|go ahead|let'?s do it|sounds good|that one|taip|gerai|tinka|sukurk|išsaugok)\b[\s.!👍]*(please)?[\s.!]*$/i;
+
 // ctx: { lastUser: the athlete's latest message, drafts: [] collects workouts built for a preview }.
 function runTool(plan, call, today, ctx = {}) {
   // Dates may come back as "Sat 2026-12-05", the way the AI sees them in the plan data.
@@ -684,6 +759,9 @@ function runTool(plan, call, today, ctx = {}) {
   if (call.name === "build_workout" || call.name === "custom_ride") {
     const res = buildDraft({ ...a, sport: a.sport || (call.name === "custom_ride" ? "ride" : "") }, today);
     if (res.error) return { error: res.error };
+    const fit = ctx.ask != null || ctx.lastUser != null ? fitDraft(res.draft, ctx.ask ?? ctx.lastUser, ctx) : res;
+    if (fit.error) return { error: fit.error };
+    res.draft = fit.draft;
     (ctx.drafts || []).push(res.draft);
     return { ok: true, preview: `Showing ${res.draft.name} to the athlete for ${res.draft.date}; it's saved only when they agree.` };
   }
@@ -733,6 +811,17 @@ export async function chat(env, plan, today, athlete, history) {
     firstWhy = why ? `${stepName(first)} was skipped because it ${why} a few minutes ago` : `${stepName(first)} was skipped after failing a few minutes ago`;
   }
   const fails = [...skipped];
+  // "create" / "yes" right after the coach suggested a library workout: that workout as a preview, no AI needed.
+  const lastUser = h.at(-1)?.role === "user" ? h.at(-1).text : "";
+  const prev = [...h].reverse().find((m) => m.role === "model")?.text || "";
+  if (CONFIRM.test(lastUser) && prev) {
+    const w = suggestedWorkout(prev.replace(/\(App note[^\n]*/g, ""));
+    if (w) {
+      const date = /\btomorrow\b/i.test(prev) ? addDays(today, 1) : today;
+      console.log(`chat: "${lastUser.trim()}" after the coach suggested ${w.id}: showing it`);
+      return { reply: "", changes: [], via: null, model: null, draft: libDraft(w, date) };
+    }
+  }
   // An answer that promised a change it didn't make: kept in case no other model makes it.
   let unkept = null;
   for (let i = 0; i < steps.length; i++) {
@@ -743,7 +832,9 @@ export async function chat(env, plan, today, athlete, history) {
     const t = { until: last ? end : Math.min(end, Date.now() + st.ms * scale), min: 1000 * scale, last, st };
     const changes = [];
     // A workout built with build_workout waits in the chat as a preview (draft) for the athlete's yes.
-    const ctx = { lastUser: [...h].reverse().find((m) => m.role === "user")?.text || "", drafts: [] };
+    const users = h.filter((m) => m.role === "user").map((m) => m.text || "");
+    // What the workout must match: the latest message, and the one before when the latest is only "create" or "yes".
+    const ctx = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", drafts: [] };
     const done = (out) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}) });
     try {
       const out = ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
@@ -931,6 +1022,11 @@ export function cleanReply(text) {
     .replace(/\[Workout (the coach built|read from the athlete's photo):[\s\S]*?(\]|$)/g, "")
     .replace(/\(App note, not part of the reply:[^\n]*/g, "");
   t = t.split("\n").filter((line) => !callish(line) && !PLACEHOLDER.test(line)).join("\n");
+  // A library id ("run-easy-50") reads as its name ("Easy run 50").
+  t = t.replace(/\b[a-z0-9]+(?:-[a-z0-9]+)+\b/g, (id) => {
+    const w = workoutById(id);
+    return w && !String(w.id).startsWith("my-") ? w.name : id;
+  });
   return t.replace(/\n{3,}/g, "\n\n").trim();
 }
 
