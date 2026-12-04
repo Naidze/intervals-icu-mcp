@@ -36,6 +36,8 @@ export const isWorkersQuota = (e) => /\b(3036|4006)\b|neurons|daily free allocat
 const OUT_KEY = "train:ai-out";
 const untilMidnightUTC = () => Math.max(60, Math.ceil((Date.UTC(...(() => { const d = new Date(); return [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1]; })()) - Date.now()) / 1000));
 const COOL_KEY = "train:ai-cool";
+// Why each resting model failed ("took too long"), so the note under a backup's answer can say it.
+const COOL_WHY_KEY = "train:ai-cool-why";
 const stepKey = (st) => `${st.ai}:${st.model || "main"}`;
 // The steps of a job's chain (ai-config.js CHAINS) with their models: only AIs set up, no model twice, Gemini's
 // steps first when AI_FIRST says so.
@@ -97,7 +99,10 @@ async function noteFail(env, st, e) {
   const now = Date.now();
   const cool = Object.fromEntries(Object.entries((await kvGet(env, COOL_KEY, "json")) || {}).filter(([, t]) => t > now));
   cool[stepKey(st)] = now + ms;
-  await kvPut(env, COOL_KEY, JSON.stringify(cool), { expirationTtl: Math.max(60, Math.ceil(ms / 1000) + 60) });
+  const ttl = { expirationTtl: Math.max(60, Math.ceil(ms / 1000) + 60) };
+  const whys = (await kvGet(env, COOL_WHY_KEY, "json")) || {};
+  whys[stepKey(st)] = whyFailed(st.ai, e, "\u0001").replace("\u0001 ", "").replace("\u0001", "it");
+  await Promise.all([kvPut(env, COOL_KEY, JSON.stringify(cool), ttl), kvPut(env, COOL_WHY_KEY, JSON.stringify(whys), ttl)]);
 }
 // Workers AI's allowance is for the whole account: once one model hits it, the others would too.
 const outOfNeurons = (st, fails) => st.ai === "workers-ai" && fails.some((f) => f.ai === "workers-ai" && isWorkersQuota(f.e));
@@ -722,7 +727,11 @@ export async function chat(env, plan, today, athlete, history) {
   const { steps, skipped, resting } = await liveSteps(env, "chat");
   const first = aiSteps(env, "chat")[0];
   // Why the first model didn't answer, for the note under a backup's reply ("Gemma 4 took too long").
-  let firstWhy = resting.some((st) => stepKey(st) === stepKey(first)) ? `${stepName(first)} was skipped after failing a few minutes ago` : null;
+  let firstWhy = null;
+  if (resting.some((st) => stepKey(st) === stepKey(first))) {
+    const why = ((await kvGet(env, COOL_WHY_KEY, "json")) || {})[stepKey(first)];
+    firstWhy = why ? `${stepName(first)} was skipped because it ${why} a few minutes ago` : `${stepName(first)} was skipped after failing a few minutes ago`;
+  }
   const fails = [...skipped];
   // An answer that promised a change it didn't make: kept in case no other model makes it.
   let unkept = null;
@@ -752,7 +761,10 @@ export async function chat(env, plan, today, athlete, history) {
       if (ai === "gemini" && !fallsBack(e)) break;
     }
   }
-  if (unkept) return { ...unkept, reply: `${unkept.reply}\n\n(Nothing was built or changed yet: the coach couldn't make it just now. Try asking again.)` };
+  if (unkept) {
+    const said = dropClaims(unkept.reply);
+    return { ...unkept, reply: `${said ? said + "\n\n" : ""}(Nothing was built or changed yet: the coach couldn't make it just now. Try asking again.)` };
+  }
   throw new AIFailed(fails);
 }
 
@@ -804,12 +816,36 @@ const TOOL_NAMES = WORKERS_TOOLS.map((t) => t.name);
 // An answer that says something was built or changed ("Here's a preview", "I'll build a Tempo run") while no
 // tool was called: nothing happened, and the athlete sees no preview. The model is told so once and asked to make
 // the call; if it still doesn't, the next model in the chain gets a go (its plain answer is kept in case none does).
-const PROMISE = /(\[workout (the coach built|read from)|\bapp note\b|\bhere'?s (a|the) preview|\bpreview of (the|this|your|what)|\bi'?ll show you a preview|\bi'?ll (build|create|add|put|move|swap|skip|set|change|replace|make)\b|\bi'?ve (built|created|added|put|moved|swapped|skipped|set|changed|replaced|made)\b|\bi have (built|created|added|put|moved|swapped|skipped|set|changed|replaced|made)\b)/i;
+const FUTURE = "build|create|add|put|move|swap|skip|set|change|replace|make|update|save|schedule|find|search|look for|show you";
+const PAST = "built|created|added|put|moved|swapped|skipped|set|changed|replaced|made|updated|saved|scheduled";
+// Without "have": the words that can't be read another way ("I set off at 7" isn't a claim).
+const PAST_BARE = "built|created|added|moved|swapped|skipped|changed|replaced|updated|saved|scheduled";
+const PROMISE = new RegExp(
+  `(\\[workout (the coach built|read from)|\\bapp note\\b|\\bhere'?s (a|the) preview|\\bpreview of (the|this|your|what)|\\bi'?ll show you a preview` +
+    `|\\b(i'?ll|i will|i'?m going to|i am going to|let me) (now |first |quickly )?(${FUTURE})\\b` +
+    `|\\bi( have|'ve) (just |now )?(${PAST})\\b(?! to\\b)|\\bi (just |now )?(${PAST_BARE})\\b(?! to\\b)|\\b(it|this|the (workout|run|ride)) (is|has been) (now )?(saved|added|scheduled|created|updated)\\b)`,
+  "i"
+);
+// A line that stands in for a tool's result: "[List of workouts that are base runs]", "[ Preview of 50 minutes ]".
+// A model writes these when it pretends to use a tool; nothing real is behind them.
+const PLACEHOLDER = /^\s*[-*]?\s*\[\s*(?!workout the coach|workout read)[A-Za-z][^\]\n]{3,}\]\s*$/im;
 // Weaker: "Here's a 3-block tempo run:", "Let's see what it looks like", "I can build" count only when the answer
 // also spells out a workout (warm-up and cool-down), i.e. it wrote the workout instead of building it.
 const OFFER = /(\blet'?s see (what|how) it looks|\bhere'?s (a|an|the|your|another)\b[^.\n]{0,40}\b(run|ride|workout|session)\b|\bi can build\b)/i;
 const SPELLED = (t) => /warm-?\s?up/i.test(t) && /cool-?\s?down/i.test(t);
-export const promisesAction = (text) => PROMISE.test(String(text || "")) || (OFFER.test(String(text || "")) && SPELLED(String(text || "")));
+export const promisesAction = (text) => PROMISE.test(String(text || "")) || PLACEHOLDER.test(String(text || "")) || (OFFER.test(String(text || "")) && SPELLED(String(text || "")));
+// What's left of an answer whose action never happened: sentences that claim it ("I changed today's workout",
+// "I'll find a base run") and placeholder lines go, so the athlete isn't told something was done.
+const CLAIM = new RegExp(`\\b(i'?ll|i will|i'?m going to|i am going to|let me|i (look for|search|find|show|build|create)\\b|i( have|'ve) (just |now )?(${PAST})\\b(?! to\\b)|i (just |now )?(${PAST_BARE})\\b(?! to\\b)|(it|this|the (workout|run|ride)) (is|has been) (now )?(saved|added|scheduled|created|updated)\\b|here'?s (a|the) preview|^(find|search for|look for|looking for) (workouts?|runs?|rides?)\\b|you can save it|save it or cancel|tap save)`, "i");
+export function dropClaims(text) {
+  const lines = String(text || "").split("\n").map((line) => {
+    if (PLACEHOLDER.test(line)) return null;
+    const parts = line.split(/(?<=[.!?])\s+/);
+    const kept = parts.filter((p) => !CLAIM.test(p));
+    return kept.length === parts.length ? line : kept.length ? kept.join(" ") : null;
+  });
+  return lines.filter((l) => l !== null).join("\n").replace(/^\s*(here is|here'?s)[^\n]*:\s*$/gim, (m, _a, off, all) => (/\S/.test(all.slice(off + m.length, off + m.length + 80)) ? m : "")).replace(/\n{3,}/g, "\n\n").trim();
+}
 const NUDGE =
   "(From the app, not the athlete) Your answer says you built or changed something, but you called no tool, so nothing happened and the athlete sees no preview. Make the tool call now: build_workout for a new workout (steps in %), or the plan tool for a change. Don't describe it in text, and never write the app's notes from the chat history.";
 
@@ -827,9 +863,21 @@ export function writtenWorkout(text, lastUser = "") {
   const sport = /\b(run|runs|running|jog|pace|km)\b/i.test(t) || /\b(run|running|jog)\b/i.test(lastUser) ? "run" : "ride";
   const easy = sport === "run" ? 70 : 50;
   const steps = [];
+  const listed = [];
   for (let line of t.split(/\n|;\s+/)) {
+    // "[ Preview of 50 minutes at 80% ]" stands in for a tool's result, it isn't a step
+    if (!note && PLACEHOLDER.test(line)) continue;
+    const bullet = /^\s*(?:[-*•]|\d+[.)])\s+/.test(line);
     line = line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim();
+    // "- 5 minutes cool down": an easy step with no % given
+    const easyStep = new RegExp(`^${MIN}\\s*(?:of\\s+)?(?:easy\\s+)?(cool-?\\s?down|warm-?\\s?up|easy)\\b`, "i").exec(line);
+    if (bullet && easyStep && !/%/.test(line)) {
+      listed.push(steps.length);
+      steps.push({ minutes: Number(easyStep[1]), percent: easy, label: /cool/i.test(easyStep[2]) ? "Cool-down" : /warm/i.test(easyStep[2]) ? "Warm-up" : "Easy" });
+      continue;
+    }
     if (!line || !/%/.test(line)) continue;
+    if (bullet) listed.push(steps.length);
     const label = (/^([A-Za-z][\w\s-]{1,24}):/.exec(line) || [])[1]?.trim();
     const rep = new RegExp(`(\\d+)\\s*[x×]\\s*${MIN}[^%]*?${PCT}`, "i").exec(line);
     if (rep) {
@@ -848,7 +896,9 @@ export function writtenWorkout(text, lastUser = "") {
     const st = new RegExp(`${MIN}[^%]*?${PCT}`, "i").exec(line);
     if (st) steps.push({ minutes: Number(st[1]), percent: st[3] ? (Number(st[2]) + Number(st[3])) / 2 : Number(st[2]), ...(label ? { label } : {}) });
   }
-  return steps.length >= 2 ? { steps, sport } : null;
+  // A list of steps after a summary line ("50 minutes at 80%", then "- 10 minutes at 75%" ...): only the list.
+  const use = listed.length >= 2 ? steps.filter((_, i) => listed.includes(i)) : steps;
+  return use.length >= 2 ? { steps: use, sport } : null;
 }
 // The workout's name from the answer ("I'll build a Tempo run 3x10", "Workout the coach built: Tempo run 3×8 (run)").
 function writtenName(text, sport) {
@@ -880,7 +930,7 @@ export function cleanReply(text) {
     // the chat history's notes about built or photo workouts, copied into the answer (old and current form)
     .replace(/\[Workout (the coach built|read from the athlete's photo):[\s\S]*?(\]|$)/g, "")
     .replace(/\(App note, not part of the reply:[^\n]*/g, "");
-  t = t.split("\n").filter((line) => !callish(line)).join("\n");
+  t = t.split("\n").filter((line) => !callish(line) && !PLACEHOLDER.test(line)).join("\n");
   return t.replace(/\n{3,}/g, "\n\n").trim();
 }
 
