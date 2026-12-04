@@ -14,16 +14,18 @@ import { athleteInfo, getOwner, ownerChoices, riderFor, runHrZones, setMyHrZones
 import { RACES, SPORTS, bpmRange, fmtPace, hrZoneFor, paceAt, parsePace, parseTime, sportOf, thresholdFromRace, unitsOf } from "./sport.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
-import { hasCoachAI } from "./gemini.js";
+import { hasCoachAI, withTimeout } from "./gemini.js";
+import { garminSnapshot, getSnapshot, putSnapshot } from "./garminready.js";
+import { readinessPage } from "./readypage.js";
 import { usageCard, workersAIUsage } from "./aiusage.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
 import { RUN_BUDGET_MS, aiRetryDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteStale, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
-import { loadPlan, removeFutureEvents } from "./sync.js";
+import { loadPlan, removeFutureEvents, savePlan } from "./sync.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookLink, webhookReady } from "./webhook.js";
 import { categoriesFor, flatten, libraryFor, toIntervalsText, workoutById } from "./workouts.js";
 import { garminExchange } from "../garmin/api.js";
-import { setGarminKey } from "../users.js";
+import { garminFor, setGarminKey } from "../users.js";
 
 const redirect = (to, headers = {}) => new Response(null, { status: 303, headers: { location: to, ...headers } });
 const esc = escapeHtml;
@@ -124,12 +126,13 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
     if (!updating && owner && exec?.waitUntil && aiRetryDue(plan, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
     // The note no longer fits the plan (changed since it was written): write it again in the background.
     else if (!updating && owner && exec?.waitUntil && noteStale(plan, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
-    const [trace, liftTrace] = await Promise.all([
+    const [trace, liftTrace, gsnap] = await Promise.all([
       plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null,
       plan ? getLiftTraces(env, plan, today) : null,
+      plan && garminFor(owner) ? getSnapshot(env, today) : null,
     ]);
     if (!plan) return noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));
-    const res = homeWithPlan({ ...ctx, trace, liftTrace, updating }, plan, today);
+    const res = homeWithPlan({ ...ctx, trace, liftTrace, updating, gsnap }, plan, today);
     return bg && !updating && ridesCheckDue(plan) ? ridesCheck(res, base) : res;
   }
   // Looks for rides uploaded since the last check (Intervals.icu, at most every 3 min) after a page has shown; the
@@ -210,6 +213,30 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
   if (path === "/coach" && method === "GET") return coachPage(ctx, await loadPlan(env), today);
   if (path === "/coach/reply" && method === "GET") return coachReply(ctx, url.searchParams.get("cid"), today);
   if (path === "/coach" && method === "POST") return coachPost(ctx, await request.formData(), today, (request.headers.get("accept") || "").includes("application/json"));
+  // Readiness page: the day's Garmin snapshot, read again from Garmin when it's over 20 minutes old.
+  if (path === "/readiness" && method === "GET") {
+    const plan = await loadPlan(env);
+    let snap = await getSnapshot(env, today);
+    let fetched = false;
+    if (owner && garminFor(owner) && (!snap || Date.now() - Date.parse(snap.at || "") > 20 * 60e3)) {
+      fetched = true;
+      const fresh = await garminSnapshot(env, owner, today, (p, f) => withTimeout(p, 8000, "data").catch(() => f)).catch(() => null);
+      if (fresh) {
+        snap = fresh;
+        await putSnapshot(env, today, fresh).catch(() => null);
+      }
+    }
+    return readinessPage(ctx, plan, snap, today, { fetched });
+  }
+  if (path === "/settings/readiness" && method === "POST") {
+    const plan = await loadPlan(env);
+    if (plan) {
+      plan.readinessSource = (await request.formData()).get("source") === "watts" ? "watts" : undefined;
+      await savePlan(env, plan);
+      if (owner) await refreshReadiness(env, owner, today).catch(() => null);
+    }
+    return redirect(base + "/settings?readiness=1#garmin");
+  }
   if (path === "/progress" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, await loadPlan(env), athlete?.ftp).catch(() => loadPlan(env));
     if (!plan) return redirect(base + "/plan/new");
@@ -515,8 +542,9 @@ function settingsFlash(url) {
 }
 
 // Settings for riders other than the owner: their account, signing out, and deleting what Watts Next keeps.
-function riderSettingsPage(ctx) {
+async function riderSettingsPage(ctx) {
   const { base, owner, athlete, url } = ctx;
+  const source = (await loadPlan(ctx.env))?.readinessSource;
   return trainPage(
     base,
     "Settings",
@@ -524,7 +552,7 @@ function riderSettingsPage(ctx) {
 <h2>Intervals.icu account</h2>
 ${accountCard(base, owner, athlete, "Your plan's workouts go to this account's calendar, and FTP and recovery data come from it.")}
 <h2 id="pace">Running</h2>${paceCard(ctx)}
-<h2 id="garmin">Garmin</h2>${garminCard(base, owner, url, { rider: true })}
+<h2 id="garmin">Garmin</h2>${garminCard(base, owner, url, { rider: true, source })}
 <h2>Your data</h2>
 <form class="card" method="post" action="${base}/settings/delete" onsubmit="return confirm('Delete your plan, coach chat and check-ins? This can\\'t be undone.')"><p class="note" style="margin-top:0">Deletes your plan, coach chat, check-ins and saved ride graphs, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your rides on Intervals.icu stay. You also leave Watts Next; signing in again asks the owner to approve you again.</p><button class="ghost" type="submit">Delete my Watts Next data</button></form>`,
     { active: "/settings" }
@@ -544,6 +572,7 @@ async function settingsPage(ctx) {
   const { env, base, url, owner, athlete } = ctx;
   const fixed = !!env.OWNER_ATHLETE_ID;
   const choices = fixed ? [] : await ownerChoices(env);
+  const source = (await loadPlan(env))?.readinessSource;
   const current = owner ? (owner.legacy ? "owner" : String(owner.athleteId)) : "";
   const flash = url.searchParams.get("saved") || url.searchParams.get("pace")
     ? settingsFlash(url)
@@ -572,7 +601,7 @@ ${
 }</form>`
 }
 <h2 id="pace">Running</h2>${paceCard(ctx)}
-<h2 id="garmin">Garmin</h2>${garminCard(base, owner, url)}
+<h2 id="garmin">Garmin</h2>${garminCard(base, owner, url, { source })}
 <h2>Instant updates</h2>${await hookCard(env, base, url)}
 ${fixed ? "" : `<h2>Session</h2>
 ${actionList([{ action: `${base}/logout`, title: "Sign out", sub: "Otherwise you stay signed in on this device for 90 days." }])}`}`,
@@ -619,13 +648,13 @@ const GARMIN_KEY_URL = "https://connect.garmin.com/app/settings/personalApiToken
 const GARMIN_DONE = { removed: "Garmin key removed." };
 const RIDER_GARMIN_CONSENT = "I understand Garmin's terms say a Personal API key is for my own use, and that Watts Next, run by someone else, will store my key and use it only to read my own Garmin data. Garmin could revoke the key.";
 
-function garminCard(base, owner, url, { rider = false } = {}) {
+function garminCard(base, owner, url, { rider = false, source = null } = {}) {
   const err = url.searchParams.get("garminerr");
   const done = GARMIN_DONE[url.searchParams.get("garmin")];
   const flash = err ? `<p class="err" style="margin-top:0">${esc(err)}</p>` : done ? `<p class="ok" style="margin-top:0">${done}</p>` : "";
   if (!owner?.athleteId) return `<div class="card"><p class="note" style="margin:0">Garmin needs an Intervals.icu account. Pick one above first.</p></div>`;
   const keyField = (label) => `<label for="gkey">${label}</label><input id="gkey" name="gkey" type="password" autocomplete="off" required>`;
-  const uses = `Garmin's Body Battery and sleep score go into your daily readiness, and if Intervals.icu leaves out rides, sleep or HRV, Watts Next fills them in from Garmin.${rider ? " If you also use the Claude connector, it gets the Garmin tools too, reading only your own data." : " Your Claude connector gets the Garmin tools too."}`;
+  const uses = `Garmin's sleep, HRV, Body Battery, stress and activity load give you Garmin-style readiness and the Readiness page, and if Intervals.icu leaves out rides, sleep or HRV, Watts Next fills them in from Garmin.${rider ? " If you also use the Claude connector, it gets the Garmin tools too, reading only your own data." : " Your Claude connector gets the Garmin tools too."}`;
   if (owner.garminKey) {
     const saved = owner.garminSavedAt ? dayLabel(owner.garminSavedAt.slice(0, 10), { day: "numeric", month: "short", year: "numeric" }) : "";
     // The key box stays hidden until Replace key is pressed (or a replacement just failed, to show why).
@@ -633,6 +662,7 @@ function garminCard(base, owner, url, { rider = false } = {}) {
     return `<div class="card">${flash}<div class="acct"><div class="grow"><b>Connected</b><span class="note" style="display:block;margin:0">${saved ? `Added ${esc(saved)}` : "Read-only"}</span></div>
 <button id="grep" class="ghost small" type="button"${open ? " hidden" : ""} onclick="this.hidden=true;var f=document.getElementById('grepf');f.hidden=false;f.querySelector('input[name=gkey]').focus()">Replace</button>
 <form method="post" action="${base}/settings/garmin" onsubmit="return confirm('Remove your Garmin key?')"><input type="hidden" name="action" value="remove"><button class="ghost small" type="submit">Remove</button></form></div>
+<form method="post" action="${base}/settings/readiness" class="rsrcform"><span class="note">Readiness on Today:</span><div class="feels"><button type="submit" name="source" value="garmin" class="feel${source !== "watts" ? " on" : ""}">Garmin-style</button><button type="submit" name="source" value="watts" class="feel${source === "watts" ? " on" : ""}">Watts Next's own</button></div></form>${url.searchParams.get("readiness") ? `<p class="ok" style="margin:6px 0 0">Readiness updated.</p>` : ""}
 <p class="note">${uses} Read-only. Keys expire after up to a year: when it stops working, create a new one in <a href="${GARMIN_KEY_URL}" target="_blank" rel="noopener">Garmin Connect → Personal API</a> and replace it here.</p>
 <form id="grepf" method="post" action="${base}/settings/garmin" style="margin-top:12px"${open ? "" : " hidden"}><input type="hidden" name="action" value="save">${keyField("New key")}
 <div class="row" style="margin-top:12px"><button type="submit">Save new key</button><button class="ghost" type="button" onclick="this.form.hidden=true;this.form.reset();document.getElementById('grep').hidden=false">Cancel</button></div></form></div>`;
