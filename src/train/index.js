@@ -273,7 +273,10 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
   if (path === "/workouts" && method === "GET") return libraryPage(ctx);
   const wm = path.match(/^\/workouts\/([a-z0-9-]+)(\/send)?$/);
   if (wm) {
-    const w = workoutById(wm[1]);
+    // A coach-built workout (plan.custom) is only for the rider whose plan has it: the registry of them is shared
+    // by everyone the Worker serves (workouts.js useCustom).
+    let w = workoutById(wm[1]);
+    if (w?.custom && !(await loadPlan(env))?.custom?.[w.id]) w = null;
     if (!w) return trainPage(base, "Not found", `<h1>Workout not found</h1><p class="sub"><a href="${base}/workouts">Back to workouts</a></p>`, { active: "/workouts", status: 404 });
     if (!wm[2] && method === "GET") return workoutPage(ctx, w, "", await loadPlan(env));
     if (wm[2] && method === "POST") return sendWorkout(ctx, w, await request.formData());
