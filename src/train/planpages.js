@@ -157,7 +157,7 @@ export function noPlanHome(base, athlete, ftp, notice = "") {
   );
 }
 
-export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null }, plan, today) {
+export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null }, plan, today) {
   const U = unitsOf(thr);
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
@@ -190,7 +190,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
           if (s.status === "skipped")
             return `<div class="card"><h2 style="margin:0 0 4px">Rest day</h2><p class="note" style="margin:0">You're taking today off: ${esc(w.name)} is skipped and off your Intervals.icu calendar.${next ? ` Next: ${esc(workoutById(next.workoutId).name)} on ${dayLabel(next.date)}.` : ""}</p><form method="post" action="${base}/day/${s.date}" style="margin-top:10px"><input type="hidden" name="action" value="unskip"><button class="ghost small" type="submit">Bring it back</button></form></div>`;
           return `<div class="card"><div class="ghead"><h2><a href="${base}/day/${s.date}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, U(w)))} · ${w.tss} TSS${TSS_TIP}</span></div>
-<div class="tag">${roleName(plan, s, w)}${s.status === "done" ? " · done" : ""}</div>${powerGraph(w.steps, U(w), { ride: s.status === "done" ? trace : null })}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc) + scoreLine(s, esc, w) : `<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>`}${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
+<div class="tag">${roleName(plan, s, w)}${s.status === "done" ? " · done" : ""}</div>${powerGraph(w.steps, U(w), { ride: s.status === "done" ? trace : null })}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc, te) + scoreLine(s, esc, w) : `<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>`}${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
         })
         .join("")
     : plan.lifts?.[today]
@@ -232,7 +232,7 @@ ${phaseBar(plan, today)}
 ${readinessCard(plan, today, base, athlete?.timezone, gsnap)}
 ${plan.note && plan.note.date === today ? `<div class="card coachnote"><b>Coach</b><p>${esc(plainDates(plan.note.text, today))}</p>${noteStale(plan, today) ? `<p class="note" id="note-stale" style="margin:6px 0 0">Your plan changed since this note. The coach is updating it…</p><script>setTimeout(function(){if(!/[?&]renewed=1/.test(location.search))location.replace(location.pathname+"?renewed=1")},8000)</script>` : ""}<a href="${base}/coach">Ask your coach →</a></div>` : ""}
 <h2>Today, ${dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>${adaptedNote(plan, todays, today)}${todayCard}
-${liftCards(plan, today, liftTrace, esc, base, true)}
+${liftCards(plan, today, liftTrace, esc, base, true, te)}
 ${rpePrompts(plan, today, base)}
 ${strip}
 ${changeLog(plan, today)}

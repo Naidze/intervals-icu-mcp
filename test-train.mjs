@@ -2469,6 +2469,19 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(["id=\"bb\"", "id=\"sleep\"", "id=\"hrv\"", "id=\"stress\"", "id=\"load\"", "id=\"status\"", "Garmin-style readiness", "Load focus", "250 W", "188 bpm", 'class="hov"'].every((x) => page.includes(x)), "the Readiness page has every section, hover charts, FTP and LTHR");
   const empty = await (await readinessPage({ base: "/watts-next", athlete: null }, null, null, T)).text();
   assert(empty.includes("No Garmin data yet"), "without Garmin data the page says so");
+  // Training effect per activity, kept per day and shown on activity details.
+  const { putTE, getTE, teFor, teLine } = await import("./src/train/garminready.js");
+  const scoped = { ...env, USERS: { ...USERS } };
+  await putTE(env, snap);
+  const te3 = await getTE(env, "2026-12-03");
+  assert(te3.length === 1 && te3[0].te === 4 && te3[0].label === "LACTATE_THRESHOLD", "yesterday's training effect is kept for its day page");
+  assert(teFor(te3, { start: "2026-12-03T18:34:00" })?.id === 1 && teFor(te3, { start: "2026-12-03T07:00:00" }) === null && teFor(te3, { name: "Tempo 3×10" })?.id === 1 && teFor(te3, { sport: "ride" })?.id === 1 && teFor(te3, { sport: "run" }) === null, "activities match by start time, else name, else the day's biggest ride");
+  const line = teLine({ te: 3.4, ate: 2.8, label: "TEMPO", load: 166.3, teMsg: "IMPROVING_AEROBIC_FITNESS_2" });
+  assert(line.includes("3.4") && line.includes("2.8") && line.includes("Tempo") && line.includes("load 166") && line.includes("Improving aerobic fitness") && line.includes("width:68%"), "the training effect line: both effects, label, load and Garmin's message");
+  assert(teLine(null) === "" && teLine({ load: 5 }) === "", "nothing without a training effect");
+  const { rideSummary, liftCards } = await import("./src/train/score.js");
+  assert(rideSummary({ actual: { load: 60, time: 3400, ride: { name: "Tempo 3×10", start: "2026-12-03T18:30:00" } } }, (x) => x, te3).includes("Garmin training effect"), "a done ride shows its training effect");
+  assert(!rideSummary({ actual: { load: 60, time: 3400, ride: { name: "Tempo 3×10" } } }, (x) => x, null).includes("training effect"), "and none without Garmin");
   GARMIN.data = {};
 }
 console.log(`\nall ${n} train tests passed`);

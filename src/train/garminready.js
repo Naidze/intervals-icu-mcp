@@ -30,6 +30,52 @@ const snapKey = (day) => "train:garmin:" + day;
 export const getSnapshot = (env, day) => env.USERS.get(snapKey(day), "json").catch(() => null);
 export const putSnapshot = (env, day, s) => env.USERS.put(snapKey(day), JSON.stringify(s), { expirationTtl: 14 * 86400 });
 
+// Garmin's training effect for each activity, kept per day (KV train:te:<date>) so day pages show it long after.
+// Only today's and yesterday's are written on each run (older days were written while they were recent).
+const teKey = (day) => "train:te:" + day;
+export const getTE = (env, day) => env.USERS.get(teKey(day), "json").catch(() => null);
+export async function putTE(env, snap) {
+  if (!snap?.acts) return;
+  for (const day of [addDays(snap.date, -1), snap.date]) {
+    const list = snap.acts.filter((a) => a.day === day && (a.te != null || a.load != null)).map(({ id, name, type, startLocal, load, te, ate, label, teMsg, ateMsg }) => ({ id, name, type, startLocal, load, te, ate, label, teMsg, ateMsg }));
+    if (!list.length) continue;
+    const old = await getTE(env, day);
+    if (JSON.stringify(old) !== JSON.stringify(list)) await env.USERS.put(teKey(day), JSON.stringify(list), { expirationTtl: 400 * 86400 }).catch(() => null);
+  }
+}
+// The Garmin activity behind an Intervals.icu one: started within 15 minutes, else the same name that day, else
+// (for a ride or run with no start time saved) that day's biggest load of the same sport.
+const startMsLocal = (x) => Date.parse(String(x || "").slice(0, 19) + "Z");
+export function teFor(list, { start = null, name = null, sport = null } = {}) {
+  if (!Array.isArray(list) || !list.length) return null;
+  if (start) {
+    const t = startMsLocal(start);
+    const near = list.filter((a) => Math.abs(startMsLocal(a.startLocal) - t) <= 15 * 60e3).sort((a, b) => Math.abs(startMsLocal(a.startLocal) - t) - Math.abs(startMsLocal(b.startLocal) - t));
+    if (near.length) return near[0];
+    return null;
+  }
+  const byName = name && list.find((a) => a.name && a.name === name);
+  if (byName) return byName;
+  if (sport) {
+    const re = sport === "run" ? /run/ : /cycl|bik|ride/;
+    return list.filter((a) => re.test(a.type || "")).sort((a, b) => (b.load || 0) - (a.load || 0))[0] || null;
+  }
+  return null;
+}
+const LABELS = { RECOVERY: "Recovery", AEROBIC_BASE: "Base", TEMPO: "Tempo", LACTATE_THRESHOLD: "Threshold", VO2MAX: "VO2 max", ANAEROBIC_CAPACITY: "Anaerobic", SPRINT: "Sprint" };
+// Garmin's message keys read like IMPROVING_AEROBIC_FITNESS_2: words, without the number.
+const msgText = (m) => {
+  const t = String(m || "").replace(/_\d+$/, "").replace(/_/g, " ").toLowerCase();
+  return t && !/^no /.test(t) ? t.charAt(0).toUpperCase() + t.slice(1) : "";
+};
+const TE_WORD = (v) => (v == null ? "" : v < 1 ? "none" : v < 2 ? "minor" : v < 3 ? "maintaining" : v < 4 ? "improving" : v < 5 ? "highly improving" : "overreaching");
+export function teLine(a, esc = (x) => x) {
+  if (!a || (a.te == null && a.ate == null)) return "";
+  const bar = (v, cls) => `<span class="tebar ${cls}"><i style="width:${Math.min(100, ((v || 0) / 5) * 100)}%"></i></span>`;
+  const msg = msgText(a.teMsg);
+  return `<div class="te"><div class="terow"><span>Aerobic</span>${bar(a.te, "ae")}<b>${a.te != null ? a.te.toFixed(1) : "–"}</b><em>${TE_WORD(a.te)}</em></div><div class="terow"><span>Anaerobic</span>${bar(a.ate, "an")}<b>${a.ate != null ? a.ate.toFixed(1) : "–"}</b><em>${TE_WORD(a.ate)}</em></div><p class="note sm" style="margin:4px 0 0"><b>Garmin training effect</b>${a.label && LABELS[a.label] ? ` · ${LABELS[a.label]}` : ""}${a.load != null ? ` · load ${Math.round(a.load)}` : ""}${msg ? ` · ${esc(msg)}` : ""}</p></div>`;
+}
+
 // Which part of each activity's load counts as low aerobic, high aerobic or anaerobic (Garmin's load focus).
 // The anaerobic share follows the anaerobic training effect; the aerobic rest goes by Garmin's label.
 const HIGH_AEROBIC = new Set(["TEMPO", "LACTATE_THRESHOLD", "VO2MAX"]);

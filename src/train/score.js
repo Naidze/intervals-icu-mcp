@@ -11,6 +11,7 @@
 //  - Load (15%): training load against the planned load.
 // Without a power stream the score rests on duration and load.
 
+import { teFor, teLine } from "./garminready.js";
 import { flatten } from "./workouts.js";
 import { hrGraph } from "./graph.js";
 import { sessionsOn } from "./adapt.js";
@@ -172,7 +173,7 @@ export function scoreLine(s, esc, w = null) {
 }
 
 // What you actually rode: "Your ride: Morning Ride · 53 min · 21.2 km · avg 124 W · NP 139 W · HR 151 (max 170) · 32 TSS".
-export function rideSummary(s, esc) {
+export function rideSummary(s, esc, te = null) {
   const a = s?.actual;
   if (!a) return "";
   const r = a.ride || {};
@@ -188,7 +189,8 @@ export function rideSummary(s, esc) {
   ].filter(Boolean);
   const o = a.also;
   const also = o ? `<p class="note" style="margin:4px 0 0">Also: ${o.commutes === o.n ? `${o.n} commute${o.n > 1 ? "s" : ""}` : o.commutes ? `${o.n} more rides (${o.commutes} commute${o.commutes > 1 ? "s" : ""})` : `${o.n} more ride${o.n > 1 ? "s" : ""}`} · ${Math.round((o.time || 0) / 60)} min · ${o.load} TSS. They count for your weekly load and fatigue, not this workout's score.</p>` : "";
-  return `<p class="ridesum"><b>Your ${r.run ? "run" : "ride"}${r.name ? `: ${esc(r.name)}` : ""}</b> · ${bits.join(" · ")}</p>${also}`;
+  const g = teFor(te, r.start ? { start: r.start } : { name: r.name, sport: r.run ? "run" : "ride" });
+  return `<p class="ridesum"><b>Your ${r.run ? "run" : "ride"}${r.name ? `: ${esc(r.name)}` : ""}</b> · ${bits.join(" · ")}</p>${teLine(g, esc)}${also}`;
 }
 export const rideLegend = (trace) =>
   trace?.w?.length || trace?.h?.length
@@ -205,7 +207,7 @@ const typeName = (t) => TYPE_NAMES[t] || (t ? String(t).replace(/([a-z])([A-Z])/
 const sessionTitle = (l) => String(l.name || "").trim() || (l.kind === "gym" ? "Strength" : typeName(l.type));
 // The type goes on the numbers line only when it says something the title doesn't ("Workout" never does).
 const sessionType = (l, title) => (l.type && !["Workout", "Other"].includes(l.type) && typeName(l.type).toLowerCase() !== title.toLowerCase() ? typeName(l.type) : "");
-export function liftCards(plan, date, traces, esc, base, fromToday = false) {
+export function liftCards(plan, date, traces, esc, base, fromToday = false, te = null) {
   const list = sessionsOn(plan, date);
   if (!list.length) return "";
   const main = plan.lifts?.[date];
@@ -222,7 +224,7 @@ export function liftCards(plan, date, traces, esc, base, fromToday = false) {
         ? list.length > 1 || !gym ? `<span class="pill main">Main session</span>` : `<span>Your coach's session</span>`
         : `<span>${gym ? "Extra session" : "Not counted as strength"}</span>`;
       const action = !l.id || !base ? "" : isMain ? (picked && !gym ? btn("", "Don't count it as strength") : "") : btn(l.id, gym || main ? "Make this the main session" : "Count it as my strength session");
-      return `<div class="card lift${isMain ? " main" : ""}"><div class="ghead"><h2>${esc(title)} <i class="mk ok" title="Done">✓</i></h2>${tag}</div><p class="ridesum">${bits.join(" · ")}</p>${hrGraph(traces?.[l.id || ""])}${action}</div>`;
+      return `<div class="card lift${isMain ? " main" : ""}"><div class="ghead"><h2>${esc(title)} <i class="mk ok" title="Done">✓</i></h2>${tag}</div><p class="ridesum">${bits.join(" · ")}</p>${teLine(teFor(te, l.start ? { start: l.start } : { name: l.name }), esc)}${hrGraph(traces?.[l.id || ""])}${action}</div>`;
     })
     .join("");
 }
