@@ -2373,6 +2373,35 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(S.n >= 3 && !out2.draft && !out2.changes.length && !/\[List of|\[ Preview|Save it|I'll find/.test(out2.reply) && out2.reply.endsWith("(Nothing was built or changed yet: the coach couldn't make it just now. Try asking again.)"), "placeholder text: asked again, then the next model; if none builds it, the athlete is told nothing was made");
 }
 {
+  // 2026-12-04: "create" after "I suggest run-easy-50" built a 1h05 run with 3×10 min Z3, and "I want 50min base
+  // run" built 1h25 with Z3 blocks. Easy asks stay easy and as long as asked; "create" takes the suggestion.
+  const { askedMinutes, asksEasy, suggestedWorkout, cleanReply, easyWorkout } = await import("./src/train/gemini.js");
+  const { flatten: fl } = await import("./src/train/workouts.js");
+  assert(askedMinutes("I want 50min base run") === 50 && askedMinutes("1h30 easy ride") === 90 && askedMinutes("run 45 minutes") === 45 && askedMinutes("create base run for today") === null && askedMinutes("2x8 threshold") === null, "the asked length is read");
+  assert(asksEasy("I want 50min base run") && asksEasy("easy run tomorrow") && !asksEasy("2x8 threshold today") && !asksEasy("base run with 3x10 steady"), "easy asks are told apart from structured ones");
+  assert(suggestedWorkout("I suggest run-easy-50. It is 50 minutes long with a load of 51.")?.id === "run-easy-50" && suggestedWorkout("How about Easy run 50 with strides?")?.id === "run-easy-50-strides" && !suggestedWorkout("Keep it easy today."), "the workout the coach suggested is found by id or name");
+  assert(cleanReply("I suggest run-easy-50. It is 50 minutes long.") === "I suggest Easy run 50. It is 50 minutes long.", "a workout id in the answer reads as its name");
+  const mins = (steps) => Math.round(fl(steps).reduce((a, x) => a + x.d, 0) / 60);
+  assert(mins(easyWorkout("run", 50).steps) === 50 && easyWorkout("run", 50).name === "Easy run 50" && Math.abs(mins(easyWorkout("run", 47).steps) - 47) <= 2 && mins(easyWorkout("run", 64).steps) === 64 && mins(easyWorkout("ride", 90).steps) === 90, "an easy workout of the asked length, from the library when it has one");
+  const pl = JSON.parse(store.get("train:plan"));
+  const SCOUT = "@cf/meta/llama-4-scout-17b-16e-instruct";
+  const z3 = (date) => ({ date, sport: "run", name: "50min base run", steps: [{ minutes: 10, percent: 75, label: "Warm-up" }, { repeat: 3, steps: [{ minutes: 10, percent: 88, label: "Steady" }, { minutes: 5, percent: 65, label: "Easy" }] }, { minutes: 30, percent: 75, label: "Cool-down" }] });
+  const B = { calls: 0, args: null };
+  const e8 = { USERS, AI_COOLDOWN_MS: 0, WORKERS_CHAT_MODEL: SCOUT, AI: { run: async () => (B.calls++, { response: "", tool_calls: [{ name: "build_workout", arguments: B.args }] }) } };
+  B.args = z3(pl.start);
+  let out = await coachChat(e8, JSON.parse(JSON.stringify(pl)), pl.start, { ftp: 230 }, [{ role: "user", text: "I want 50min base run" }]);
+  assert(out.draft?.kind === "run" && mins(out.draft.steps) === 50 && fl(out.draft.steps).every((x) => x.d < 60 || Math.max(x.p ?? 0, x.from ?? 0, x.to ?? 0) <= 87) && out.draft.name === "Easy run 50", "a base run built with Z3 blocks and 85 min becomes an easy 50 min run");
+  B.calls = 0;
+  out = await coachChat(e8, JSON.parse(JSON.stringify(pl)), pl.start, { ftp: 230 }, [{ role: "user", text: "I want to run base run today" }, { role: "model", text: "I suggest run-easy-50. It is 50 minutes long with a load of 51." }, { role: "user", text: "create" }]);
+  assert(B.calls === 0 && out.draft?.name === "Easy run 50" && JSON.stringify(out.draft.steps) === JSON.stringify(workoutById("run-easy-50").steps) && out.draft.date === pl.start && !out.changes.length, "\"create\" after a suggestion previews that library workout, with no AI call");
+  // a structured workout of the wrong length goes back to the model once
+  const seq = [{ date: pl.start, sport: "run", name: "Threshold 2×8", steps: [{ minutes: 30, percent: 75 }, { repeat: 2, steps: [{ minutes: 8, percent: 98 }, { minutes: 3, percent: 70 }] }, { minutes: 30, percent: 72 }] }, { date: pl.start, sport: "run", name: "Threshold 2×8", steps: [{ minutes: 12, percent: 75 }, { repeat: 2, steps: [{ minutes: 8, percent: 98 }, { minutes: 3, percent: 70 }] }, { minutes: 10, percent: 72 }] }];
+  const T = { msgs: [] };
+  const e9 = { USERS, AI_COOLDOWN_MS: 0, WORKERS_CHAT_MODEL: SCOUT, AI: { run: async (m, input) => (T.msgs.push(input.messages), { response: "", tool_calls: [{ name: "build_workout", arguments: seq[T.msgs.length - 1] }] }) } };
+  out = await coachChat(e9, JSON.parse(JSON.stringify(pl)), pl.start, { ftp: 230 }, [{ role: "user", text: "2x8 threshold run, 45 minutes" }]);
+  assert(T.msgs.length === 2 && JSON.stringify(T.msgs[1]).includes("asked for 45 minutes") && mins(out.draft.steps) === 44, "a 82 min build for a 45 min ask is sent back once, and the fitted one is shown");
+}
+{
   // Gemma copied the chat history's note about a built workout into its answer instead of calling build_workout
   const { cleanReply, promisesAction } = await import("./src/train/gemini.js");
   const { draftForHistory } = await import("./src/train/photo.js");
