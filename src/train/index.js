@@ -16,6 +16,7 @@ import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPag
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI, withTimeout } from "./gemini.js";
 import { garminSnapshot, getSnapshot, getTE, putSnapshot } from "./garminready.js";
+import { applyThresholds, getThrSkip, skipThresholds } from "./garminthr.js";
 import { readinessPage } from "./readypage.js";
 import { usageCard, workersAIUsage } from "./aiusage.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
@@ -126,14 +127,15 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
     if (!updating && owner && exec?.waitUntil && aiRetryDue(plan, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
     // The note no longer fits the plan (changed since it was written): write it again in the background.
     else if (!updating && owner && exec?.waitUntil && noteStale(plan, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
-    const [trace, liftTrace, gsnap, te] = await Promise.all([
+    const [trace, liftTrace, gsnap, te, thrSkip] = await Promise.all([
       plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null,
       plan ? getLiftTraces(env, plan, today) : null,
       plan && garminFor(owner) ? getSnapshot(env, today) : null,
       plan && garminFor(owner) ? getTE(env, today) : null,
+      plan && garminFor(owner) ? getThrSkip(env) : null,
     ]);
     if (!plan) return noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));
-    const res = homeWithPlan({ ...ctx, trace, liftTrace, updating, gsnap, te }, plan, today);
+    const res = homeWithPlan({ ...ctx, trace, liftTrace, updating, gsnap, te, thrSkip }, plan, today);
     return bg && !updating && ridesCheckDue(plan) ? ridesCheck(res, base) : res;
   }
   // Looks for rides uploaded since the last check (Intervals.icu, at most every 3 min) after a page has shown; the
@@ -228,6 +230,29 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
       }
     }
     return readinessPage(ctx, plan, snap, today, { fetched });
+  }
+  // Copy Garmin's FTP / LTHR into Intervals.icu (or hide the offer on Today until Garmin's numbers change).
+  if (path === "/thresholds" && method === "POST" && owner) {
+    const form = await request.formData();
+    const val = (k, lo, hi) => {
+      const n = Math.round(Number(form.get(k)));
+      return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
+    };
+    const vals = { ftp: val("ftp", 50, 600), lthr: val("lthr", 100, 230) };
+    const back = base + (form.get("back") === "readiness" ? "/readiness" : "/");
+    if (!vals.ftp && !vals.lthr) return redirect(back);
+    if (form.get("do") === "skip") {
+      await skipThresholds(env, vals);
+      return redirect(back);
+    }
+    try {
+      const done = await applyThresholds(owner.cred, vals);
+      await env.USERS.delete("train:athlete").catch(() => null);
+      return redirect(`${back}?thr=${done}`);
+    } catch (e) {
+      console.log("threshold update failed:", String(e?.message || e));
+      return redirect(`${back}?threrr=${e?.scope ? "scope" : "failed"}`);
+    }
   }
   if (path === "/settings/readiness" && method === "POST") {
     const plan = await loadPlan(env);

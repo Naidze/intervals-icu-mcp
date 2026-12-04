@@ -71,14 +71,14 @@ async function fetchAthlete(env, owner) {
   const lthr = run.lthr || ride.lthr || list.find((s) => s.lthr > 0)?.lthr || a?.lthr || null;
   const info = {
     id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", ftp: ride.ftp || ride.indoor_ftp || null,
-    runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: lthr, runHr: hrZonesOf(run, ride, list), v: INFO_V, at: Date.now(),
+    runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: lthr, rideLthr: ride.lthr || null, runHr: hrZonesOf(run, ride, list), v: INFO_V, at: Date.now(),
   };
   await env.USERS.put("train:athlete", JSON.stringify(info), { expirationTtl: 30 * 86400 });
   return info;
 }
 
 const INFO_FRESH_MS = 3600 * 1000;
-const INFO_V = 3;
+const INFO_V = 4;
 
 // The rider's heart rate zones for runs: the Run settings' zones, else the ride's, else any sport's. Intervals.icu
 // keeps them as the top bpm of each zone ([157, 166, 175, 185, 190, 196, 205]) with names. Zones made in Garmin

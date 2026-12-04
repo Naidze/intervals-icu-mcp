@@ -14,6 +14,7 @@ import { FEELINGS, isStrengthDay, logChanges, sessionsOn } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { AI_TRIES, noteStale, runDaily } from "./daily.js";
 import { hasCoachAI } from "./gemini.js";
+import { offerCard, thresholdOffer } from "./garminthr.js";
 
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
 export const dayLabel = (day, opts = { weekday: "short", day: "numeric", month: "short" }) =>
@@ -156,7 +157,7 @@ export function noPlanHome(base, athlete, ftp, notice = "") {
   );
 }
 
-export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null }, plan, today) {
+export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null, thrSkip = null }, plan, today) {
   const U = unitsOf(thr);
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
@@ -229,6 +230,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
     } · ${toGo > 0 ? `${toGo} days to go` : toGo === 0 ? "Today's the day" : "Done"}${isRunGoal(plan.goal) ? (athlete?.runPace || athlete?.myPace ? ` · Threshold ${fmtPace(paceAt(100, athlete.runPace || athlete.myPace))}/km` : "") : athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}</p></div><div class="acts"><a class="btn ghost small" href="${base}/plan">Full plan</a></div></div>
 ${phaseBar(plan, today)}
 ${readinessCard(plan, today, base, athlete?.timezone, gsnap)}
+${gsnap && gsnap.date === today ? offerCard(base, thresholdOffer(gsnap, athlete, thrSkip), { done: url.searchParams.get("thr"), err: url.searchParams.get("threrr") }) : ""}
 ${plan.note && plan.note.date === today ? `<div class="card coachnote"><b>Coach</b><p>${esc(plainDates(plan.note.text, today))}</p>${noteStale(plan, today) ? `<p class="note" id="note-stale" style="margin:6px 0 0">Your plan changed since this note. The coach is updating it…</p><script>setTimeout(function(){if(!/[?&]renewed=1/.test(location.search))location.replace(location.pathname+"?renewed=1")},8000)</script>` : ""}<a href="${base}/coach">Ask your coach →</a></div>` : ""}
 <h2>Today, ${dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>${adaptedNote(plan, todays, today)}${todayCard}
 ${liftCards(plan, today, liftTrace, esc, base, true, te)}

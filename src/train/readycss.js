@@ -33,4 +33,5 @@ svg.spark{width:100%;height:30px;display:block;margin-top:4px}.sparkline{fill:no
 .te{margin:8px 0 4px;max-width:520px}.terow{display:grid;grid-template-columns:78px 1fr 30px 112px;gap:8px;align-items:center;font-size:13px;margin:3px 0}.terow span{color:var(--muted)}.terow b{text-align:right}.terow em{font-style:normal;color:var(--muted);font-size:12.5px}
 .tebar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;display:block}.tebar i{display:block;height:100%;border-radius:4px}.tebar.ae i{background:var(--z3)}.tebar.an i{background:var(--z5)}
 @media (max-width:420px){.terow{grid-template-columns:72px 1fr 28px}.terow em{display:none}}
+.throffer{margin-top:12px}.throffer h3{margin:0 0 8px;font-size:16px}.throffer ul{list-style:none;margin:0 0 6px;padding:0}.throffer li{display:grid;grid-template-columns:56px 1fr;gap:0 10px;padding:6px 0;border-top:1px solid var(--line)}.throffer li:first-child{border-top:0}.throffer li small{grid-column:2;margin:0}.throffer s{color:var(--muted)}.throffer .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.note.bad{color:var(--err)}
 `;

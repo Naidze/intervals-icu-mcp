@@ -5,6 +5,7 @@ import { addDays, escapeHtml as esc } from "../util.js";
 import { hoverWrap } from "./graph.js";
 import { trainPage } from "./layout.js";
 import { FOCUS_TARGET } from "./garminready.js";
+import { offerCard, thresholdOffer } from "./garminthr.js";
 
 const r1 = (n) => Math.round(n * 10) / 10;
 const hm = (m) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m`;
@@ -133,7 +134,7 @@ function focusBars(f) {
 const SRC = `Worked out by Watts Next the way Garmin does it, from your Garmin sleep, HRV, Body Battery, stress and activity load. Garmin doesn't share its own Training Readiness, status or load figures outside its app, so these are estimates and can differ a little from your watch.`;
 
 // The Readiness page.
-export function readinessPage({ base, athlete }, plan, snap, today, { fetched = false } = {}) {
+export function readinessPage({ base, athlete, url }, plan, snap, today, { fetched = false } = {}) {
   const r = plan?.readiness?.date === today ? plan.readiness : null;
   const reasons = r?.reasons?.length ? `<ul class="why">${r.reasons.map((x) => `<li class="${x.delta < 0 ? "neg" : "pos"}">${esc(x.text)}</li>`).join("")}</ul>` : "";
   const head = r
@@ -158,16 +159,18 @@ export function readinessPage({ base, athlete }, plan, snap, today, { fetched = 
       if (snap.vo2?.bike != null) cells.push(`<div><span>VO2max (bike)</span><b>${Math.round(snap.vo2.bike)}</b>${spark((snap.vo2.trend || []).map((p) => p[1]))}</div>`);
       if (snap.vo2?.run != null) cells.push(`<div><span>VO2max (run)</span><b>${Math.round(snap.vo2.run)}</b></div>`);
       if (snap.recovery) cells.push(`<div><span>Recovery</span><b>${snap.recovery.hours ? `${snap.recovery.hours} h` : "Done"}</b>${snap.recovery.after ? `<em>after ${esc(snap.recovery.after)}</em>` : ""}</div>`);
-      if (athlete?.ftp) cells.push(`<div><span>FTP</span><b>${athlete.ftp} W</b><em>Intervals.icu</em></div>`);
+      if (snap.ftp?.w || athlete?.ftp) cells.push(`<div><span>FTP</span><b>${snap.ftp?.w || athlete.ftp} W</b><em>${snap.ftp?.w ? "Garmin" : "Intervals.icu"}</em></div>`);
       if (snap.hr?.lthr) cells.push(`<div><span>LTHR</span><b>${snap.hr.lthr} bpm</b><em>Garmin</em></div>`);
       sec.push(`<section class="ds card" id="status"><div class="dh"><h3>Training status</h3><span class="kv"><b class="gpos">${esc(snap.status?.label || "–")}</b></span></div>${snap.status ? `<p class="note sm" style="margin:0 0 8px">${esc(snap.status.text)}</p>` : ""}<div class="gstats">${cells.join("")}</div></section>`);
     }
   }
+  const q = url?.searchParams;
+  const offer = offerCard(base, thresholdOffer(snap, athlete), { back: "readiness", done: q?.get("thr"), err: q?.get("threrr") });
   const when = snap?.at ? new Date(snap.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: athlete?.timezone || "UTC" }) : null;
   return trainPage(
     base,
     "Readiness",
-    `<p class="note" style="margin:0 0 6px"><a href="${base}/">‹ Today</a></p><h1>Readiness</h1><p class="sub">${dShort(today)} · from your Garmin data${when ? ` · updated ${when}` : ""}</p>${head}<div class="dgrid">${sec.join("")}</div><p class="note sm" style="margin-top:16px">${SRC}</p>`,
+    `<p class="note" style="margin:0 0 6px"><a href="${base}/">‹ Today</a></p><h1>Readiness</h1><p class="sub">${dShort(today)} · from your Garmin data${when ? ` · updated ${when}` : ""}</p>${head}${offer}<div class="dgrid">${sec.join("")}</div><p class="note sm" style="margin-top:16px">${SRC}</p>`,
     { active: "" }
   );
 }

@@ -14,9 +14,9 @@ import { intervals } from "./api.js";
 
 export const AUTHORIZE_URL = "https://intervals.icu/oauth/authorize";
 export const TOKEN_URL = "https://intervals.icu/api/oauth/token";
-// Everything the MCP tools and Watts Next do: read activities, wellness and settings (FTP, zones), and
-// create, change and delete planned workouts. WRITE includes READ.
-export const SCOPES = "ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:READ";
+// Everything the MCP tools and Watts Next do: read activities and wellness, read settings (FTP, zones) and update
+// FTP / LTHR from Garmin (Watts Next), and create, change and delete planned workouts. WRITE includes READ.
+export const SCOPES = "ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:WRITE";
 const STATE_TTL = 900;
 
 export const intervalsOAuthReady = (env) => !!(env.INTERVALS_CLIENT_ID && env.INTERVALS_CLIENT_SECRET);
