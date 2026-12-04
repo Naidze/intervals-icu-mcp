@@ -1,7 +1,7 @@
 // Readiness from Garmin: the tiles on Today and the Readiness page (/readiness) with Body Battery, sleep, HRV,
 // stress, training load and training status. Drawn from the day's Garmin snapshot (garminready.js).
 
-import { escapeHtml as esc } from "../util.js";
+import { addDays, escapeHtml as esc } from "../util.js";
 import { hoverWrap } from "./graph.js";
 import { trainPage } from "./layout.js";
 import { FOCUS_TARGET } from "./garminready.js";
@@ -29,13 +29,13 @@ const stageBar = (n, cls = "") =>
   `<div class="stagebar ${cls}">${["deep", "light", "rem", "awake"].map((k) => (n[k] ? `<i class="s-${k}" style="flex:${n[k]}"></i>` : "")).join("")}</div>`;
 
 // The six tiles on Today; each opens its part of the Readiness page.
-export function readyTiles(snap, base) {
+export function readyTiles(snap, base, here = false) {
   if (!snap) return "";
-  const link = (id) => `${base}/readiness#${id}`;
+  const link = (id) => (here ? `#${id}` : `${base}/readiness#${id}`);
   const t = [];
   if (snap.bb) t.push(["bb", "Body Battery", snap.bb.high ?? snap.bb.now, [`low ${snap.bb.low}`, snap.bb.overnight != null ? `+${snap.bb.overnight} night` : null].filter(Boolean).join(" · "), spark(snap.bb.points.map((p) => p[1]), "bbs")]);
   if (snap.sleep) t.push(["sleep", "Sleep", snap.sleep.score ?? "–", snap.sleep.lastNight ? hm(snap.sleep.secs / 60) : `last ${dShort(snap.sleep.d)}`, stageBar(snap.sleep, "mini")]);
-  if (snap.hrv) t.push(["hrv", "HRV", `${snap.hrv.last} ms`, hrvWord(snap.hrv) || "Last night", spark(snap.hrv.nights.slice(-14).map((n) => n[1]), "hrvs")]);
+  if (snap.hrv) t.push(["hrv", "HRV", `${snap.hrv.last} ms`, snap.hrv.d >= addDays(snap.date, -1) ? hrvWord(snap.hrv) || "Last night" : `last ${dShort(snap.hrv.d)}`, spark(snap.hrv.nights.slice(-14).map((n) => n[1]), "hrvs")]);
   if (snap.load) t.push(["load", "Acute load", snap.load.acute, loadWord(snap.load), spark(snap.load.days.slice(-14).map((d) => d[1]), "lds")]);
   if (snap.stress) t.push(["stress", "Stress", Math.round(snap.stress.roll), `${stressWord(snap.stress.roll)} · 3-day avg`, spark(snap.stress.days.map((d) => d[2]), "sts")]);
   if (snap.status || snap.vo2) {
@@ -137,8 +137,8 @@ export function readinessPage({ base, athlete }, plan, snap, today, { fetched = 
   const r = plan?.readiness?.date === today ? plan.readiness : null;
   const reasons = r?.reasons?.length ? `<ul class="why">${r.reasons.map((x) => `<li class="${x.delta < 0 ? "neg" : "pos"}">${esc(x.text)}</li>`).join("")}</ul>` : "";
   const head = r
-    ? `<div class="card ready"><div class="rhead"><div class="ring b-${r.band}" style="--v:${r.score}"><b>${r.score}</b></div><div><h2>${BAND_WORD[r.band]}</h2><p class="note" style="margin:0">${r.source === "garmin" ? "Garmin-style readiness" : "Watts Next readiness"}${snap?.recovery?.hours ? ` · recovery done in ${snap.recovery.hours} h` : ""}</p></div></div>${reasons}</div>`
-    : "";
+    ? `<div class="card ready"><div class="rhead"><div class="ring b-${r.band}" style="--v:${r.score}"><b>${r.score}</b></div><div><h2>${BAND_WORD[r.band]}</h2><p class="note" style="margin:0">${r.source === "garmin" ? "Garmin-style readiness" : "Watts Next readiness"}${snap?.recovery?.hours ? ` · recovery done in ${snap.recovery.hours} h` : ""}</p></div></div>${reasons}${readyTiles(snap, base, true)}</div>`
+    : snap ? `<div class="card ready">${readyTiles(snap, base, true)}</div>` : "";
   const sec = [];
   if (!snap) {
     sec.push(`<div class="card"><p class="note" style="margin:0">${fetched ? "Garmin didn't answer just now. Try again in a minute." : "No Garmin data yet today."} Add your Garmin key in <a href="${base}/settings#garmin">Settings</a> if you haven't.</p></div>`);
@@ -148,7 +148,7 @@ export function readinessPage({ base, athlete }, plan, snap, today, { fetched = 
     if (snap.sleep)
       sec.push(`<section class="ds card" id="sleep"><div class="dh"><h3>Sleep</h3><span class="kv"><b>${snap.sleep.score ?? "–"}</b> ${cap(snap.sleep.quality || "")} · ${hm(snap.sleep.secs / 60)}${snap.sleep.lastNight ? "" : ` · ${dShort(snap.sleep.d)}`}${snap.sleep.need ? ` · need ${hm(snap.sleep.need)}` : ""}</span></div>${sleepStages(snap.sleep)}${snap.sleep.nights.length > 1 ? `<h4>Last ${snap.sleep.nights.length} nights</h4>${sleepWeek(snap.sleep.nights)}` : ""}<p class="note sm">Garmin shares each night's stage totals but not the stage-by-stage timeline.</p></section>`);
     if (snap.hrv)
-      sec.push(`<section class="ds card" id="hrv"><div class="dh"><h3>HRV status</h3><span class="kv"><b>${hrvWord(snap.hrv) || "–"}</b> · last night ${snap.hrv.last} ms${snap.hrv.week ? ` · 7-day avg ${snap.hrv.week} ms` : ""}</span></div>${lineChart(snap.hrv.nights, { band: snap.hrv.lo && snap.hrv.hi ? [snap.hrv.lo, snap.hrv.hi] : null, bandLabel: `Baseline ${snap.hrv.lo}–${snap.hrv.hi} ms`, cls: "dots", label: "Overnight HRV, last 4 weeks", unit: " ms", name: "Last night", avgName: "7-day avg" })}<p class="note sm">Dots = each night's average, dashed = 7-day average, green band = your baseline.</p></section>`);
+      sec.push(`<section class="ds card" id="hrv"><div class="dh"><h3>HRV status</h3><span class="kv"><b>${hrvWord(snap.hrv) || "–"}</b> · ${snap.hrv.d >= addDays(snap.date, -1) ? "last night" : dShort(snap.hrv.d)} ${snap.hrv.last} ms${snap.hrv.week ? ` · 7-day avg ${snap.hrv.week} ms` : ""}</span></div>${lineChart(snap.hrv.nights, { band: snap.hrv.lo && snap.hrv.hi ? [snap.hrv.lo, snap.hrv.hi] : null, bandLabel: `Baseline ${snap.hrv.lo}–${snap.hrv.hi} ms`, cls: "dots", label: "Overnight HRV, last 4 weeks", unit: " ms", name: "Last night", avgName: "7-day avg" })}<p class="note sm">Dots = each night's average, dashed = 7-day average, green band = your baseline.</p></section>`);
     if (snap.stress)
       sec.push(`<section class="ds card" id="stress"><div class="dh"><h3>Stress</h3><span class="kv"><b>${stressWord(snap.stress.roll)}</b> · 3-day avg ${Math.round(snap.stress.roll)}</span></div>${stressChart(snap.stress.days)}<p class="note sm">Bars = average stress each day, line = 3-day rolling average. It only lowers readiness when it stays high.</p></section>`);
     if (snap.load)

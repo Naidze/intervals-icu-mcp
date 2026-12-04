@@ -1,6 +1,5 @@
 // Pages for the plan: Today (home), the plan overview, and setting a goal.
 
-import { readyTiles } from "./readypage.js";
 import { fmtPace, paceAt, unitsOf } from "./sport.js";
 import { addDays, escapeHtml as esc, plainDates } from "../util.js";
 import { longDur, powerGraph, summaryLine } from "./graph.js";
@@ -89,8 +88,8 @@ const timeIn = (iso, tz) => {
 
 function readinessCard(plan, today, base, tz, snap = null) {
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
-  // With Garmin data: score, a link to the Readiness page and six tiles (readypage.js); the reasons move there.
-  const tiles = snap && snap.date === today ? readyTiles(snap, base) : "";
+  // With Garmin data: the score and a link to the Readiness page, where the tiles and graphs are (readypage.js).
+  const tiles = snap && snap.date === today;
   const c = r?.checkin;
   const feelBtns = Object.entries(FEELINGS)
     .reverse()
@@ -98,7 +97,7 @@ function readinessCard(plan, today, base, tz, snap = null) {
     .join("");
   const reasons = r && r.reasons.length ? `<ul class="why">${r.reasons.map((x) => `<li class="${x.delta < 0 ? "neg" : "pos"}">${esc(x.text)}</li>`).join("")}</ul>` : "";
   return `<div class="card ready">
-${r ? `<div class="rhead"><div class="ring b-${r.band}" style="--v:${r.score}"><b>${r.score}</b></div><div><h2>${BAND[r.band][0]}</h2><p class="note" style="margin:0">${BAND[r.band][1]}${r.form != null && !tiles ? ` Form ${Math.round(r.form)}.` : ""}</p></div>${tiles ? `<a class="more" href="${base}/readiness">Details ›</a>` : ""}</div>${tiles || reasons}${tiles ? `<p class="note sm rsrc">${r.source === "garmin" ? "Garmin-style readiness from your sleep, HRV, recovery, load and stress." : "Readiness from Watts Next's own rules; Garmin figures shown for reference."}</p>` : ""}${r.by === "ai" ? `<p class="note" style="margin:8px 0 0">The AI coach reviewed today and the coming days.</p>` : r.by === "rules-fallback" ? `<p class="note" style="margin:8px 0 0">The AI coach couldn't answer${r.aiError ? ` (${esc(r.aiError)})` : ""}, so the training rules adjusted today.${(r.aiTries || 0) < AI_TRIES ? " It will try again in a few minutes." : ""}</p>` : ""}` : `<h2 style="margin:0 0 4px">How are you today?</h2>`}
+${r ? `<div class="rhead"><div class="ring b-${r.band}" style="--v:${r.score}"><b>${r.score}</b></div><div><h2>${BAND[r.band][0]}</h2><p class="note" style="margin:0">${BAND[r.band][1]}${r.form != null && !tiles ? ` Form ${Math.round(r.form)}.` : ""}</p></div>${tiles ? `<a class="more" href="${base}/readiness">Details ›</a>` : ""}</div>${reasons}${r.by === "ai" ? `<p class="note" style="margin:8px 0 0">The AI coach reviewed today and the coming days.</p>` : r.by === "rules-fallback" ? `<p class="note" style="margin:8px 0 0">The AI coach couldn't answer${r.aiError ? ` (${esc(r.aiError)})` : ""}, so the training rules adjusted today.${(r.aiTries || 0) < AI_TRIES ? " It will try again in a few minutes." : ""}</p>` : ""}` : `<h2 style="margin:0 0 4px">How are you today?</h2>`}
 <form method="post" action="${base}/checkin" class="checkin"${plan.aiDaily ? ` data-busy="${busyAttr(BUSY_DAILY)}"` : ""}><span class="note">${c ? "Your check-in:" : "How do you feel?"}</span><div class="feels">${feelBtns}</div>
 <label class="sick"><input type="checkbox" role="switch" name="sick" value="1"${c?.sick ? " checked" : ""} onchange="this.form.requestSubmit()"> Sick or injured</label></form>
 <form method="post" action="${base}/refresh" class="refresh" data-busy="${busyAttr(BUSY_REFRESH)}"><span class="note">${r?.at ? `Updated ${timeIn(r.at, tz)}.` : ""} New sleep or HRV data?</span><button class="ghost small" type="submit">Refresh</button></form></div>`;
