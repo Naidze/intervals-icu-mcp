@@ -33,13 +33,13 @@ function runLine(plan, date) {
   return r ? `<p class="runline">Run: ${longDur(r.time)}${r.load ? `, load ${r.load}` : ""}. Runs count toward your fatigue, and a hard or long one eases the next day's key ride.</p>` : "";
 }
 
-export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = null }, plan, date, today) {
+export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = null, te = null }, plan, date, today) {
   const U = unitsOf(thr);
   const s = sessionAt(plan, date);
   const msg = url.searchParams.get("msg");
   const err = url.searchParams.get("err");
   const flash = err ? `<div class="flash err">${esc(err)}</div>` : msg ? `<div class="flash ok">${esc(msg)}</div>` : "";
-  const head = `<a class="back" href="${base}/">← Today</a>${flash}<h1>${dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}</h1>${runLine(plan, date)}${liftCards(plan, date, liftTrace, esc, base)}`;
+  const head = `<a class="back" href="${base}/">← Today</a>${flash}<h1>${dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}</h1>${runLine(plan, date)}${liftCards(plan, date, liftTrace, esc, base, false, te)}`;
   const editable = date >= today && weekOf(plan, date);
 
   const oneOff = plan.strengthDates?.[date];
@@ -67,7 +67,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   }
   const w = workoutById(s.workoutId);
   const card = `<div class="card"><div class="ghead"><h2><a href="${base}/workouts/${w.id}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, U(w)))} · ${w.tss} TSS${TSS_TIP}</span></div>
-<div class="tag">${STATUS[s.status]}${s.adapted ? " · adjusted" : ""}</div>${powerGraph(w.steps, U(w), { ride: s.status === "done" ? trace : null })}${zoneLegend(w.steps, U(w))}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc) + scoreLine(s, esc, w) : ""}
+<div class="tag">${STATUS[s.status]}${s.adapted ? " · adjusted" : ""}</div>${powerGraph(w.steps, U(w), { ride: s.status === "done" ? trace : null })}${zoneLegend(w.steps, U(w))}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc, te) + scoreLine(s, esc, w) : ""}
 <p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>${s.original && s.original !== s.workoutId ? `<p class="note">Originally ${esc(workoutById(s.original).name)}.</p>` : ""}${stepRows(w.steps, U(w))}
 ${s.actual && s.rpe ? `<p class="note">You rated it RPE ${s.rpe}.</p>` : ""}</div>`;
 

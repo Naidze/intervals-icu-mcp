@@ -4,7 +4,7 @@
 import { intervals } from "../intervals/api.js";
 import { garminFor } from "../users.js";
 import { fillActivities, fillWellness, garminActivities, garminDays, garminHrv, garminOnly, isStub, wellnessBlanked } from "./garminfill.js";
-import { garminReadiness, garminSnapshot, putSnapshot } from "./garminready.js";
+import { garminReadiness, garminSnapshot, putSnapshot, putTE } from "./garminready.js";
 import { addDays } from "../util.js";
 import { activityIs, sportOf } from "./sport.js";
 import { adaptToday, applyLifts, applyRpe, applyRuns, isCommute, isRun, liftedOn, logChanges, markCompletion, readiness, sessionsOn } from "./adapt.js";
@@ -39,7 +39,7 @@ async function readToday(env, owner, today, timed = (p) => p, plan = null, ftp =
     getCheckin(env, today),
     garminSnapshot(env, owner, today, (p, f) => timed(p.catch(() => f), f)).catch(() => null),
   ]);
-  if (snap) await putSnapshot(env, today, snap).catch(() => null);
+  if (snap) await Promise.all([putSnapshot(env, today, snap).catch(() => null), putTE(env, snap).catch(() => null)]);
   const days = (Array.isArray(wellness) ? wellness : []).filter((d) => d && d.id <= today).sort((a, b) => String(a.id).localeCompare(String(b.id)));
   let acts = acts0;
   let fill = false;
@@ -144,6 +144,7 @@ export async function scoreDone(env, owner, plan, acts, today, ftp, timeoutMs = 
       s.actual.ride = {
         id: main.id || null,
         name: main.name || null,
+        start: main.start_date_local || null,
         indoor: main.type === "VirtualRide" || main.type === "VirtualRun" || !!main.trainer,
         ...(run ? { run: true, pace: Number.isFinite(main.distance) && main.distance > 0 && main.moving_time > 0 ? Math.round(main.moving_time / (main.distance / 1000)) : null } : {}),
         dist: Number.isFinite(main.distance) && main.distance > 0 ? Math.round(main.distance / 100) / 10 : null,

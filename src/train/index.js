@@ -15,7 +15,7 @@ import { RACES, SPORTS, bpmRange, fmtPace, hrZoneFor, paceAt, parsePace, parseTi
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI, withTimeout } from "./gemini.js";
-import { garminSnapshot, getSnapshot, putSnapshot } from "./garminready.js";
+import { garminSnapshot, getSnapshot, getTE, putSnapshot } from "./garminready.js";
 import { readinessPage } from "./readypage.js";
 import { usageCard, workersAIUsage } from "./aiusage.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
@@ -126,13 +126,14 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
     if (!updating && owner && exec?.waitUntil && aiRetryDue(plan, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
     // The note no longer fits the plan (changed since it was written): write it again in the background.
     else if (!updating && owner && exec?.waitUntil && noteStale(plan, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
-    const [trace, liftTrace, gsnap] = await Promise.all([
+    const [trace, liftTrace, gsnap, te] = await Promise.all([
       plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null,
       plan ? getLiftTraces(env, plan, today) : null,
       plan && garminFor(owner) ? getSnapshot(env, today) : null,
+      plan && garminFor(owner) ? getTE(env, today) : null,
     ]);
     if (!plan) return noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));
-    const res = homeWithPlan({ ...ctx, trace, liftTrace, updating, gsnap }, plan, today);
+    const res = homeWithPlan({ ...ctx, trace, liftTrace, updating, gsnap, te }, plan, today);
     return bg && !updating && ridesCheckDue(plan) ? ridesCheck(res, base) : res;
   }
   // Looks for rides uploaded since the last check (Intervals.icu, at most every 3 min) after a page has shown; the
@@ -201,7 +202,7 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
   if (dm) {
     const plan = await loadPlan(env);
     if (!plan) return redirect(base + "/plan/new");
-    if (method === "GET") return dayPage({ ...ctx, trace: await getRideTrace(env, dm[1]), liftTrace: await getLiftTraces(env, plan, dm[1]) }, plan, dm[1], today);
+    if (method === "GET") return dayPage({ ...ctx, trace: await getRideTrace(env, dm[1]), liftTrace: await getLiftTraces(env, plan, dm[1]), te: garminFor(owner) ? await getTE(env, dm[1]) : null }, plan, dm[1], today);
     if (method === "POST") return dayAction(ctx, dm[1], await request.formData(), today);
   }
   if (path === "/plan/put" && method === "POST") {

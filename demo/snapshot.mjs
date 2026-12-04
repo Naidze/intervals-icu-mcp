@@ -339,6 +339,7 @@ function garminActs(oldest, newest) {
       activityTrainingLoad: Math.round(a.icu_training_load * 1.7),
       aerobicTrainingEffect: Math.round(te * 10) / 10,
       anaerobicTrainingEffect: hard ? 1.4 : lift ? 0.8 : 0.2,
+      aerobicTrainingEffectMessage: te >= 4 ? "HIGHLY_IMPROVING_AEROBIC_FITNESS_3" : te >= 3 ? "IMPROVING_AEROBIC_FITNESS_2" : te >= 2 ? "MAINTAINING_AEROBIC_BASE_7" : "RECOVERY_5",
       trainingEffectLabel: lift ? "AEROBIC_BASE" : hard ? (te > 3.8 ? "VO2MAX" : "LACTATE_THRESHOLD") : te < 2 ? "RECOVERY" : "AEROBIC_BASE",
     };
   });

@@ -191,7 +191,7 @@ function daySessions(plan, activities, date) {
     .filter((a) => String(a.start_date_local || "").startsWith(date) && (isLift(plan, a) || isOtherSession(plan, a)))
     .sort((a, b) => String(a.start_date_local).localeCompare(String(b.start_date_local)))
     .map((a) => ({
-      id: a.id || null, name: a.name || null, type: a.type || null, kind: isLift(plan, a) ? "gym" : "other",
+      id: a.id || null, name: a.name || null, type: a.type || null, kind: isLift(plan, a) ? "gym" : "other", start: a.start_date_local || null,
       time: num(a.moving_time) || num(a.elapsed_time) || 0, load: Math.round(num(a.icu_training_load) || 0),
       hr: num(a.average_heartrate) ? Math.round(a.average_heartrate) : null, maxHr: num(a.max_heartrate) ? Math.round(a.max_heartrate) : null,
     }));
