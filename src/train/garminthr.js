@@ -29,7 +29,7 @@ const shortDay = (d) => (d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-G
 // The card: one row per value with Garmin's and Intervals.icu's, one Update button for all and "Not now".
 // `back` is where to return ("" for Today, "readiness").
 export function offerCard(base, items, { back = "", done = null, err = null } = {}) {
-  if (done) return `<div class="flash">${done === "both" ? "FTP and LTHR" : NAMES[done] || "Thresholds"} updated in Intervals.icu.</div>`;
+  if (done) return `<div class="flash thrdone">${done === "both" ? "FTP and LTHR" : NAMES[done] || "Thresholds"} updated in Intervals.icu.</div>`;
   if (!items.length) return err ? errNote(base, err) : "";
   const rows = items
     .map((x) => `<li><b>${NAMES[x.key]}</b><span><s>${x.icu ? `${x.icu} ${x.unit}` : "not set"}</s> → <b>${x.garmin} ${x.unit}</b></span><small class="note">${x.key === "ftp" ? `Garmin, from your ride on ${shortDay(x.from)}` : "Garmin heart rate zones"}</small></li>`)
