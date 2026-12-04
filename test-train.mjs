@@ -1990,13 +1990,16 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     MOCKW = [{ id: "2026-12-01", ctl: 50, atl: 55, hrv: 70 }, { id: today, ctl: 50, atl: 56 }];
     MOCKA = [{ id: "i700", start_date_local: "2026-12-02T18:01:00", _note: "blocked" }];
     GARMIN.paths = [];
+    const pk = JSON.parse(store.get("train:plan"));
+    store.set("train:plan", JSON.stringify({ ...pk, readinessSource: "watts" })); // Watts Next's own readiness here (Garmin-style below)
     const pl = await refreshReadiness(env, { ...rider, cred: "ownerkey" }, today);
     assert(pl.garminFill && pl.readiness.garmin && pl.readiness.reasons.some((x) => /HRV 52/.test(x.text)) && GARMIN.paths.some((p) => p.includes("/activitylist-service/")), "the daily read fills blanked recovery data and stub rides from Garmin");
     MOCKW = [{ id: "2026-12-01", ctl: 50, atl: 55, hrv: 70, restingHR: 50 }, { id: today, ctl: 50, atl: 56, hrv: 65, restingHR: 51, sleepSecs: 27000 }];
     MOCKA = [];
     GARMIN.paths = [];
     const pl2 = await refreshReadiness(env, { ...rider, cred: "ownerkey" }, today);
-    assert(!pl2.garminFill && !GARMIN.paths.some((p) => p.includes("/activitylist-service/") || p.includes("/hrv-service/")), "with Intervals.icu data complete, only the usual two Garmin requests are made");
+    assert(!pl2.garminFill && !GARMIN.paths.some((p) => p.includes("limit=50") || p.includes("/hrv-service/hrv/daily/2026-11-04")), "with Intervals.icu data complete, no extra fill requests are made (the readiness snapshot's own aside)");
+    store.set("train:plan", JSON.stringify({ ...JSON.parse(store.get("train:plan")), readinessSource: undefined }));
     MOCKW = saveW; MOCKA = saveA;
   }
   GARMIN.data = null;
@@ -2402,5 +2405,70 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert((await workersAIUsage({ CF_API_TOKEN: "bad", CF_ACCOUNT_ID: "0123456789abcdef0123456789abcdef" }, now)).error.includes("Account Analytics"), "a refused token says which permission it needs");
   assert(untilReset(new Date("2026-12-03T23:59:30Z")) === "1 min", "reset time rounds up");
   globalThis.fetch = saveFetch;
+}
+{
+  // Garmin-style readiness and the Readiness page (garminready.js, readypage.js).
+  const { garminSnapshot, garminReadiness, acuteOn, focusSplit, recoveryLeft, trainingStatus } = await import("./src/train/garminready.js");
+  const { readyTiles, readinessPage } = await import("./src/train/readypage.js");
+  const rider = { athleteId: "i9", garminKey: "good-garmin-key", garminSavedAt: "2026-12-01T00:00:00Z" };
+  const T = "2026-12-04";
+  const t0 = Date.parse("2026-12-02T22:00:00Z"); // 00:00 local (UTC+2) on the 3rd
+  const bbVals = (from, n, start, step) => Array.from({ length: n }, (_, i) => [from + i * 30 * 60e3, Math.max(5, Math.min(100, Math.round(start + i * step)))]);
+  GARMIN.data = {
+    "/wellness-service/wellness/bodyBattery": [
+      { date: "2026-12-03", startTimestampGMT: "2026-12-02T22:00:00.0", startTimestampLocal: "2026-12-03T00:00:00.0", bodyBatteryValuesArray: bbVals(t0, 48, 80, -1.3) },
+      { date: T, startTimestampGMT: "2026-12-03T22:00:00.0", startTimestampLocal: "2026-12-04T00:00:00.0", bodyBatteryValuesArray: bbVals(t0 + 864e5, 16, 20, 4.5), bodyBatteryActivityEvent: [{ eventType: "SLEEP", eventStartTimeGmt: "2026-12-03T21:30:00.0", durationInMilliseconds: 8 * 36e5, bodyBatteryImpact: 65 }] },
+    ],
+    "/sleep-service/": [
+      { calendarDate: "2026-12-03", sleepTimeSeconds: 27000, deepSleepSeconds: 5400, lightSleepSeconds: 16200, remSleepSeconds: 5400, awakeSleepSeconds: 300, sleepScores: { overall: { value: 80, qualifierKey: "GOOD" } } },
+      { calendarDate: T, sleepTimeSeconds: 28800, deepSleepSeconds: 6000, lightSleepSeconds: 16800, remSleepSeconds: 6000, awakeSleepSeconds: 240, sleepScores: { overall: { value: 88, qualifierKey: "GOOD" } }, sleepNeed: { actual: 470 } },
+    ],
+    "/hrv-service/": { hrvSummaries: [{ calendarDate: "2026-12-03", lastNightAvg: 60, weeklyAvg: 64, status: "BALANCED", baseline: { balancedLow: 51, balancedUpper: 93 } }, { calendarDate: T, lastNightAvg: 72, weeklyAvg: 65, status: "BALANCED", baseline: { balancedLow: 51, balancedUpper: 93 } }] },
+    "/usersummary-service/stats/stress": [{ calendarDate: "2026-12-02", values: { overallStressLevel: 30 } }, { calendarDate: "2026-12-03", values: { overallStressLevel: 12 } }, { calendarDate: T, values: { overallStressLevel: 9 } }],
+    "/activitylist-service/": [
+      { activityId: 1, activityName: "Tempo 3×10", startTimeLocal: "2026-12-03 18:30:00", startTimeGMT: "2026-12-03 16:30:00", duration: 3400, activityType: { typeKey: "virtual_ride" }, activityTrainingLoad: 150, aerobicTrainingEffect: 4.0, anaerobicTrainingEffect: 0, trainingEffectLabel: "LACTATE_THRESHOLD" },
+      { activityId: 2, activityName: "Endurance", startTimeLocal: "2026-11-30 18:30:00", startTimeGMT: "2026-11-30 16:30:00", duration: 3600, activityType: { typeKey: "virtual_ride" }, activityTrainingLoad: 70, aerobicTrainingEffect: 3.0, anaerobicTrainingEffect: 0, trainingEffectLabel: "AEROBIC_BASE" },
+      { activityId: 3, activityName: "Sprints", startTimeLocal: "2026-11-20 18:30:00", startTimeGMT: "2026-11-20 16:30:00", duration: 3000, activityType: { typeKey: "road_biking" }, activityTrainingLoad: 120, aerobicTrainingEffect: 2.5, anaerobicTrainingEffect: 3.5, trainingEffectLabel: "ANAEROBIC_CAPACITY" },
+    ],
+    "/metrics-service/metrics/maxmet": [{ cycling: { calendarDate: "2026-11-10", vo2MaxPreciseValue: 43 } }, { cycling: { calendarDate: "2026-12-02", vo2MaxPreciseValue: 44 } }],
+    "/biometric-service/heartRateZones": [{ sport: "DEFAULT", lactateThresholdHeartRateUsed: 186 }, { sport: "CYCLING", lactateThresholdHeartRateUsed: 188, maxHeartRateUsed: 210, zone1Floor: 120, zone2Floor: 157, zone3Floor: 167, zone4Floor: 176, zone5Floor: 185 }],
+  };
+  const realNow = Date.now;
+  Date.now = () => Date.parse("2026-12-04T05:30:00Z");
+  const snap = await garminSnapshot(env, rider, T);
+  Date.now = realNow;
+  assert(snap.bb.now === 88 && snap.bb.high === 88 && snap.bb.overnight === 65 && snap.bb.low <= 25 && snap.bb.points.length > 30 && snap.bb.sleep[1] > snap.bb.sleep[0], "Body Battery: now, today's high, overnight charge, low and the 24 h line");
+  assert(snap.bb.acts.length === 1, "the activity inside the Body Battery window is marked");
+  assert(snap.sleep.score === 88 && snap.sleep.lastNight && snap.sleep.deep === 100 && snap.sleep.nights.length === 2, "sleep: last night's score and stages, and the nights before");
+  assert(snap.hrv.last === 72 && snap.hrv.lo === 51 && snap.hrv.status === "BALANCED" && snap.hrv.nights.length === 2, "HRV against its baseline");
+  assert(snap.stress.days.length === 3 && snap.stress.roll === 17, "stress: each day and the 3-day rolling average");
+  assert(snap.load.acute > 0 && snap.load.hi > snap.load.lo && snap.load.days.length === 28 && snap.load.focus.anaer > 0 && snap.load.focus.high > 0 && snap.load.focus.low > 0, "acute load, its optimal range and the load focus split");
+  assert(snap.recovery.hours > 0 && snap.recovery.after === "Tempo 3×10", "recovery time left after yesterday's hard ride");
+  assert(snap.vo2.bike === 44 && snap.hr.lthr === 188 && snap.status?.label, "VO2max, cycling LTHR and a training status");
+  assert(snap.acts.some((a) => a.te === 4 && a.label === "LACTATE_THRESHOLD"), "the last week's training effects are kept for the day pages");
+  // Pure pieces.
+  {
+    const steady = Array.from({ length: 28 }, (_, i) => ({ day: `2026-11-${String(i + 1).padStart(2, "0")}`, load: 100 }));
+    const a = acuteOn("2026-11-28", steady);
+    assert(a > 620 && a < 720, "steady daily loads of 100 give an acute load near the weekly total");
+  }
+  assert(focusSplit({ load: 100, te: 2, ate: 2, label: "TEMPO" }).anaer === 50 && focusSplit({ load: 100, te: 3, ate: 0, label: "AEROBIC_BASE" }).low === 100, "load focus splits by training effect and label");
+  assert(recoveryLeft([{ end: 0, te: 4 }], 10 * 36e5).hours === 46 && recoveryLeft([{ end: 0, te: 2 }], 30 * 36e5).hours === 0, "recovery counts down from each activity's end");
+  assert(trainingStatus(900, 300, []).key === "overreaching" && trainingStatus(300, 300, [["a", 43], ["b", 44]]).key === "productive" && trainingStatus(100, 300, [["a", 44], ["b", 43]]).key === "detraining", "training status from load ratio and VO2max trend");
+  // Readiness from the snapshot.
+  const gr = garminReadiness(snap);
+  assert(gr && gr.score >= 50 && gr.score <= 100 && gr.reasons.some((x) => /HRV 72 ms, balanced/.test(x.text)) && gr.reasons.some((x) => /sleep score 88/.test(x.text)), "Garmin-style readiness with its reasons");
+  assert(garminReadiness(snap, { feel: 1 }).score < gr.score - 20 && garminReadiness(snap, { feel: 4, sick: true }).band === "rest", "a check-in moves it; sick means rest");
+  assert(garminReadiness({ ...snap, sleep: null, hrv: null }) === null, "without last night's sleep and HRV it falls back to Watts Next's own");
+  const poor = garminReadiness({ ...snap, sleep: { ...snap.sleep, score: 40, nights: [{ score: 45 }, { score: 40 }] }, hrv: { ...snap.hrv, last: 38, week: 42, status: "UNBALANCED" }, recovery: { hours: 40 } });
+  assert(poor.band !== "go" && poor.reasons.some((x) => /40 h of recovery/.test(x.text)), "bad sleep, low HRV and recovery left lower it");
+  // Tiles and page.
+  const tiles = readyTiles(snap, "/watts-next");
+  assert((tiles.match(/class="tile"/g) || []).length === 6 && tiles.includes("/watts-next/readiness#hrv") && tiles.includes("72 ms"), "six tiles, each opening its part of the Readiness page");
+  const page = await (await readinessPage({ base: "/watts-next", athlete: { ftp: 250, timezone: "Europe/Vilnius" } }, { readiness: { date: T, score: gr.score, band: gr.band, reasons: gr.reasons, source: "garmin" } }, snap, T)).text();
+  assert(["id=\"bb\"", "id=\"sleep\"", "id=\"hrv\"", "id=\"stress\"", "id=\"load\"", "id=\"status\"", "Garmin-style readiness", "Load focus", "250 W", "188 bpm", 'class="hov"'].every((x) => page.includes(x)), "the Readiness page has every section, hover charts, FTP and LTHR");
+  const empty = await (await readinessPage({ base: "/watts-next", athlete: null }, null, null, T)).text();
+  assert(empty.includes("No Garmin data yet"), "without Garmin data the page says so");
+  GARMIN.data = {};
 }
 console.log(`\nall ${n} train tests passed`);

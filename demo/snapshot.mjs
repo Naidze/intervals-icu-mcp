@@ -63,7 +63,9 @@ const USERS = {
   async list({ prefix }) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
 };
 const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", GEMINI_API_KEY: "demo", GEMINI_MODEL: "demo-model", GEMINI_RETRY_MS: 0 };
-store.set("user:demo", JSON.stringify({ name: "Demo Rider", athleteId: "i0", apiKey: "demo" }));
+// The demo rider has a (made-up) Garmin key: Garmin's answers come from garminMock below, so Today shows the
+// Garmin readiness tiles and the Readiness page.
+store.set("user:demo", JSON.stringify({ name: "Demo Rider", athleteId: "i0", apiKey: "demo", garminKey: "demo-garmin", garminSavedAt: "2026-11-01T00:00:00Z" }));
 store.set("athlete:i0", "demo");
 store.set("train:owner", "i0");
 
@@ -285,8 +287,89 @@ function chatAnswer(body) {
 
 // ---------- fetch mock: Intervals.icu and Gemini ----------
 let eventId = 5000;
+
+// ---------- made-up Garmin answers (Personal API shapes) ----------
+const datesIn = (a, b) => { const out = []; for (let d = a; d <= b; d = add(d, 1)) out.push(d); return out; };
+const dayMs = (d) => Date.parse(d + "T00:00:00Z"); // demo time zone is UTC
+const bbMemo = new Map();
+function bbDay(d) {
+  // Carries on from the day before: charges while asleep (23:05-07:00), drains through the day, drops in the ride.
+  if (bbMemo.has(d)) return bbMemo.get(d);
+  const prev = d > add(TODAY, -40) ? bbDay(add(d, -1)) : null;
+  const ride = rideFor(d);
+  const vals = [];
+  let v = prev ? prev.bodyBatteryValuesArray.at(-1)[1] : 30;
+  for (let m = 0; m < 24 * 60; m += 15) {
+    const t = dayMs(d) + m * 60e3;
+    if (t > Date.now()) break;
+    if (m < 7 * 60 || m >= 23 * 60 + 5) v += (100 - v) * 0.045 + jitter(d + m, 0.3);
+    else if (ride && m >= 7 * 60 + 5 && m < 7 * 60 + 5 + ride.moving_time / 60) v -= 2.4;
+    else v -= 0.55 + rnd(d + "d" + m) * 0.35;
+    v = Math.max(5, Math.min(100, v));
+    vals.push([t, Math.round(v)]);
+  }
+  const atWake = vals[Math.min(vals.length - 1, 28)][1], atBed = prev ? prev.bodyBatteryValuesArray.find((x) => x[0] >= dayMs(add(d, -1)) + (23 * 60 + 5) * 60e3)?.[1] ?? vals[0][1] : vals[0][1];
+  const out = {
+    date: d,
+    startTimestampGMT: d + "T00:00:00.0",
+    startTimestampLocal: d + "T00:00:00.0",
+    bodyBatteryValuesArray: vals,
+    bodyBatteryActivityEvent: [{ eventType: "SLEEP", eventStartTimeGmt: add(d, -1) + "T23:05:00.0", durationInMilliseconds: 7.9 * 36e5, bodyBatteryImpact: atWake - atBed }],
+  };
+  bbMemo.set(d, out);
+  return out;
+}
+function sleepNight(d) {
+  const tot = Math.round((d === TODAY ? 7.7 : 7.2) * 3600 + jitter(d + "sl", 2000));
+  const deep = Math.round(tot * (0.19 + jitter(d + "dp", 0.04))), rem = Math.round(tot * (0.22 + jitter(d + "rm", 0.03)));
+  return { calendarDate: d, sleepTimeSeconds: tot, deepSleepSeconds: deep, remSleepSeconds: rem, lightSleepSeconds: tot - deep - rem, awakeSleepSeconds: Math.round(180 + rnd(d + "aw") * 600), sleepScores: { overall: { value: d === TODAY ? 86 : Math.round(80 + jitter(d + "ss", 8)), qualifierKey: "GOOD" } }, sleepNeed: { actual: 470 } };
+}
+function garminActs(oldest, newest) {
+  return activities(oldest, newest).map((a, i) => {
+    const hard = a.icu_training_load / Math.max(1, a.moving_time / 3600) > 70;
+    const lift = a.type === "WeightTraining";
+    const te = lift ? 2.4 : Math.min(4.6, 1.8 + a.icu_training_load / 45);
+    return {
+      activityId: 9000 + i,
+      activityName: a.name,
+      startTimeLocal: a.start_date_local.replace("T", " "),
+      startTimeGMT: a.start_date_local.replace("T", " "),
+      duration: a.moving_time,
+      activityType: { typeKey: lift ? "strength_training" : a.type === "VirtualRide" ? "virtual_ride" : "road_biking" },
+      activityTrainingLoad: Math.round(a.icu_training_load * 1.7),
+      aerobicTrainingEffect: Math.round(te * 10) / 10,
+      anaerobicTrainingEffect: hard ? 1.4 : lift ? 0.8 : 0.2,
+      trainingEffectLabel: lift ? "AEROBIC_BASE" : hard ? (te > 3.8 ? "VO2MAX" : "LACTATE_THRESHOLD") : te < 2 ? "RECOVERY" : "AEROBIC_BASE",
+    };
+  });
+}
+function garminMock(path) {
+  const u = new URL("https://x" + path), q = (k) => u.searchParams.get(k), p = u.pathname;
+  const range = (m) => (m ? datesIn(m[1], m[2] > TODAY ? TODAY : m[2]) : []);
+  if (p.startsWith("/wellness-service/wellness/bodyBattery/reports/daily")) return datesIn(q("startDate"), q("endDate")).map(bbDay);
+  if (p.startsWith("/sleep-service/sleep/dailySleepSummariesByDate")) return datesIn(q("startDate"), q("endDate")).map(sleepNight);
+  if (p.startsWith("/hrv-service/hrv/daily/")) {
+    return { hrvSummaries: range(p.match(/daily\/(\d{4}-\d\d-\d\d)\/(\d{4}-\d\d-\d\d)/)).map((d) => {
+      const v = Math.round((d === TODAY ? 66 : 61) + jitter(d + "hrv", 6));
+      return { calendarDate: d, lastNightAvg: v, weeklyAvg: Math.round(62 + jitter(d + "hw", 2)), status: "BALANCED", baseline: { balancedLow: 52, balancedUpper: 76 } };
+    }) };
+  }
+  if (p.startsWith("/usersummary-service/stats/stress/daily/")) return range(p.match(/daily\/(\d{4}-\d\d-\d\d)\/(\d{4}-\d\d-\d\d)/)).map((d) => ({ calendarDate: d, values: { overallStressLevel: Math.round(24 + jitter(d + "st", 9)) } }));
+  if (p.startsWith("/usersummary-service/v2/dailysummaries")) return { data: [] };
+  if (p.startsWith("/activitylist-service/")) return garminActs(q("startDate"), q("endDate") > TODAY ? TODAY : q("endDate"));
+  if (p.startsWith("/metrics-service/metrics/maxmet/daily/")) return range(p.match(/daily\/(\d{4}-\d\d-\d\d)\/(\d{4}-\d\d-\d\d)/)).filter((d) => dow(d) === 3).map((d) => ({ cycling: { calendarDate: d, vo2MaxPreciseValue: d < add(TODAY, -14) ? 49 : 50 } }));
+  if (p.startsWith("/biometric-service/heartRateZones")) return [{ sport: "CYCLING", lactateThresholdHeartRateUsed: 171, maxHeartRateUsed: 192, zone1Floor: 105, zone2Floor: 135, zone3Floor: 151, zone4Floor: 163, zone5Floor: 172 }];
+  return null;
+}
+
 globalThis.fetch = async (input, init = {}) => {
   const url = String(input);
+  if (url.startsWith("https://personal.connectapi.garmin.com/")) {
+    const path = url.slice("https://personal.connectapi.garmin.com".length);
+    if (path.startsWith("/personalapitoken-service/")) return new Response("e30." + btoa(JSON.stringify({ exp: 4102444800 })) + ".demo");
+    const body = garminMock(path);
+    return body == null ? new Response("not in the demo", { status: 404 }) : Response.json(body);
+  }
   if (url.startsWith("https://generativelanguage.googleapis.com/")) {
     if (url.includes("/models?")) return Response.json({ models: [] });
     const body = JSON.parse(init.body);
@@ -327,7 +410,7 @@ if (miss) MISSED.add(miss.date);
 // Each morning since the plan started, as the cron job would have run it.
 for (let d = PLAN_START; d <= TODAY; d = add(d, 1)) {
   planCache = await loadPlan(env);
-  await runDaily(env, { name: "Demo Rider", athleteId: "i0", apiKey: "demo" }, d, { force: true, athlete: { id: "i0", name: "Demo Rider", timezone: TZ, ftp: FTP } });
+  await runDaily(env, { name: "Demo Rider", athleteId: "i0", apiKey: "demo", garminKey: "demo-garmin", garminSavedAt: "2026-11-01T00:00:00Z" }, d, { force: true, athlete: { id: "i0", name: "Demo Rider", timezone: TZ, ftp: FTP } });
   planCache = await loadPlan(env);
 }
 // A couple of RPE answers, as the rider would have given them.

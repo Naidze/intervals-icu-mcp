@@ -4,6 +4,7 @@
 import { intervals } from "../intervals/api.js";
 import { garminFor } from "../users.js";
 import { fillActivities, fillWellness, garminActivities, garminDays, garminHrv, garminOnly, isStub, wellnessBlanked } from "./garminfill.js";
+import { garminReadiness, garminSnapshot, putSnapshot } from "./garminready.js";
 import { addDays } from "../util.js";
 import { activityIs, sportOf } from "./sport.js";
 import { adaptToday, applyLifts, applyRpe, applyRuns, isCommute, isRun, liftedOn, logChanges, markCompletion, readiness, sessionsOn } from "./adapt.js";
@@ -30,12 +31,15 @@ const NOTE_V = 3; // 3: notes that called a done ride's day a rest day are writt
 async function readToday(env, owner, today, timed = (p) => p, plan = null, ftp = null) {
   // Garmin (when the rider added a key): Body Battery and sleep score for readiness, and a backup for whatever
   // Intervals.icu leaves out (garminfill.js). HRV and activities are asked for only when they're missing.
-  const [wellness, acts0, gdays, checkin] = await Promise.all([
+  // The Garmin snapshot (garminready.js) feeds the Readiness page and, by default, Garmin-style readiness.
+  const [wellness, acts0, gdays, checkin, snap] = await Promise.all([
     timed(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -28)}&newest=${today}`).catch(() => []), []),
     timed(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`).catch(() => null), null),
     timed(garminDays(env, owner, addDays(today, -28), today).catch(() => null), null),
     getCheckin(env, today),
+    garminSnapshot(env, owner, today, (p, f) => timed(p.catch(() => f), f)).catch(() => null),
   ]);
+  if (snap) await putSnapshot(env, today, snap).catch(() => null);
   const days = (Array.isArray(wellness) ? wellness : []).filter((d) => d && d.id <= today).sort((a, b) => String(a.id).localeCompare(String(b.id)));
   let acts = acts0;
   let fill = false;
@@ -44,7 +48,8 @@ async function readToday(env, owner, today, timed = (p) => p, plan = null, ftp =
     const stubs = Array.isArray(acts0) && acts0.some(isStub);
     fill = blanked || stubs;
     const [withHrv, gacts] = await Promise.all([
-      blanked || !days.some((d) => d.id >= addDays(today, -1) && d.hrv) ? timed(garminHrv(env, owner, addDays(today, -28), today, gdays).catch(() => null), null) : null,
+      // Overnight HRV: from the snapshot when it has it, else its own request.
+      snap?.hrv ? hrvFromSnap(snap, gdays) : blanked || !days.some((d) => d.id >= addDays(today, -1) && d.hrv) ? timed(garminHrv(env, owner, addDays(today, -28), today, gdays).catch(() => null), null) : null,
       fill ? timed(garminActivities(env, owner, addDays(today, -7), today, ftp).catch(() => null), null) : null,
     ]);
     fillWellness(days, withHrv || gdays);
@@ -60,10 +65,19 @@ async function readToday(env, owner, today, timed = (p) => p, plan = null, ftp =
   const strength = lifted(addDays(today, -1)) ? "yesterday" : lifted(today) ? "today" : null;
   const ranYesterday = (Array.isArray(acts) ? acts : []).filter((a) => isRun(a) && String(a.start_date_local || "").startsWith(addDays(today, -1)));
   const run = ranYesterday.length ? { time: ranYesterday.reduce((t, a) => t + (a.moving_time || 0), 0), load: Math.round(ranYesterday.reduce((t, a) => t + (a.icu_training_load || 0), 0)) } : null;
-  const ready = readiness(days, garmin, checkin, { strength, run });
-  const record = { date: today, at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, garmin: !!garmin, checkin: checkin || null };
+  const own = readiness(days, garmin, checkin, { strength, run });
+  // Riders with a Garmin key get Garmin-style readiness unless they picked Watts Next's own in Settings.
+  const gr = plan?.readinessSource !== "watts" ? garminReadiness(snap, checkin) : null;
+  const ready = gr ? { ...gr, form: own.form } : own;
+  const record = { date: today, at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, garmin: !!garmin, source: gr ? "garmin" : undefined, checkin: checkin || null };
   return { ready, record, acts, checkin };
 }
+// The snapshot's HRV nights added to garminDays' result, as garminHrv would.
+const hrvFromSnap = (snap, gdays) => {
+  const out = { ...(gdays || {}) };
+  for (const [d, v] of snap.hrv.nights) if (v > 0) out[d] = { ...out[d], hrv: v };
+  return out;
+};
 const timer = (ms) => (p, fallback) => withTimeout(p, ms, "data").catch(() => fallback);
 
 // Refresh, first part (the rider waits for it): today's readiness from the latest data, saved straight away and

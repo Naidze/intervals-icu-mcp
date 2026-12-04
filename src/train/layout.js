@@ -4,6 +4,7 @@ import { escapeHtml } from "../util.js";
 import { HOVER_JS } from "./graph.js";
 import { headTags } from "./pwa.js";
 import { TSS_POP } from "./score.js";
+import { READY_CSS } from "./readycss.js";
 
 const NAV = [
   ["", "Today"],
@@ -201,7 +202,7 @@ button.danger{background:transparent;color:var(--err);border:1px solid var(--lin
 button.act{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;background:transparent;color:var(--ink);text-align:left;padding:14px 16px;border-radius:0;font-weight:400}
 button.act:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}button.act b{display:block;font-weight:650}button.act.danger b{color:var(--err)}button.act.danger{border:0}
 button.act small{display:block;font-size:13px;color:var(--muted);margin-top:2px}button.act i{font-style:normal;font-size:22px;line-height:1;color:var(--muted)}
-`;
+${READY_CSS}`;
 
 // A card of actions, one tappable row each: a bold title, a line on what it does, and a › (the "Other options" list).
 // items: { action (form URL), fields ({ name: value } hidden inputs), title, sub, danger, confirm (text shown on a
