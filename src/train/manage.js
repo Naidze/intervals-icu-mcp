@@ -53,7 +53,9 @@ export function moveSession(plan, from, to, today) {
 
 // Replace the workout on a day (or add one on a rest day).
 export function setWorkout(plan, date, workoutId, today) {
-  const w = workoutById(workoutId);
+  let w = workoutById(workoutId);
+  // Another rider's coach-built workout isn't this plan's (the registry of them is shared, workouts.js useCustom).
+  if (w?.custom && !plan.custom?.[w.id]) w = null;
   if (!w || date < today || !weekOf(plan, date)) return { error: "That workout can't go on that day." };
   let s = sessionAt(plan, date);
   if (s && s.status !== "planned" && s.status !== "skipped") return { error: "There's already a finished ride on that day." };

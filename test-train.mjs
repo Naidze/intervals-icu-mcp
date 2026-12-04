@@ -1890,6 +1890,31 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(!(await takeAI(e2, "chat", "2026-12-02")) && (await takeAI(e2, "plan", "2026-12-02")) && store.has("train:u:i2:aiuse:2026-12-02"), "riders have a daily AI allowance in their own space");
   const listed = await e2.USERS.list({ prefix: "train:aiuse:" });
   assert(listed.keys[0].name === "train:aiuse:2026-12-02", "listing inside a rider's space gives back the usual names");
+  {
+    // Every per-rider record, the Garmin readiness and threshold caches too, lands in the rider's own space.
+    const { putCheckin } = await import("./src/train/daily.js");
+    const { putSnapshot } = await import("./src/train/garminready.js");
+    const { skipThresholds, getThrSkip } = await import("./src/train/garminthr.js");
+    const before = new Map(store);
+    await putCheckin(e2, "2026-12-02", { legs: 2 });
+    await putSnapshot(e2, "2026-12-02", { score: 55 });
+    await skipThresholds(e2, { ftp: 250 });
+    for (const k of ["train:te:2026-12-02", "train:gftp", "train:chat", "train:ride:2026-12-02", "train:lift:2026-12-02:x", "train:runpace", "train:runby", "train:hrzones", "train:ai-cool"]) await e2.USERS.put(k, "{}");
+    const added = [...store.keys()].filter((k) => !before.has(k));
+    assert(added.length === 12 && added.every((k) => k.startsWith("train:u:i2:")), "check-ins, Garmin readiness, thresholds, chat and traces are all kept in the rider's own space");
+    assert(!store.has("train:garmin:2026-12-02") && !store.has("train:checkin:2026-12-02") && !(await getThrSkip(env)) && (await getThrSkip(e2)).ftp === 250, "the owner's keys don't see the rider's records");
+    for (const k of added) store.delete(k);
+    // A coach-built workout belongs to one plan: the shared registry of them doesn't let another rider open or use it.
+    const { placeCustom } = await import("./src/train/custom.js");
+    const other = { weeks: [{ start: "2030-01-07", sessions: [] }] };
+    assert(!setWorkout(structuredClone(other), "2030-01-09", "end-60", "2030-01-07").error, "a library workout can go on that day");
+    const mine = placeCustom({ weeks: [{ start: "2030-01-07", sessions: [] }] }, { name: "Secret ride", steps: [{ d: 3600, p: 60 }] }, "2030-01-08", "2030-01-07");
+    assert(mine.workout?.id && workoutById(mine.workout.id), "a custom workout is registered");
+    assert(setWorkout(other, "2030-01-09", mine.workout.id, "2030-01-07").error, "another plan can't put someone else's custom workout on a day");
+    cookie = riderCookie;
+    r = await req("/watts-next/workouts/" + mine.workout.id);
+    assert(r.status === 404 && !(await r.text()).includes("Secret ride"), "another rider can't open someone else's custom workout");
+  }
   r = await post("/watts-next/settings/delete", {});
   assert(r.status === 303 && ![...store.keys()].some((k) => k.startsWith("train:u:i2:")) && !store.has("train:rider:i2") && !store.has("garmin_token:i2") && !(await listRiders(env)).i2 && store.get("train:plan") === ownerPlan, "Delete my data clears only that rider's data, Garmin key too");
   html = await (await req("/watts-next/")).text();
