@@ -89,11 +89,19 @@ export async function syncPlan(apiKey, plan, today, { all = false } = {}) {
   if (!due.length) return 0;
   const out = await intervals(apiKey, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify(due.map((s) => eventFor(s, plan.runPace, plan.runBy, plan.runHr))) });
   const list = Array.isArray(out) ? out : [];
+  // Intervals.icu matches external_id only among workouts the same app made: one sent with the API key isn't
+  // replaced by one sent with the rider's sign-in (or the other way round), it gets a twin. The one it replaced on
+  // our side is deleted, so the calendar (and Intervals.icu's fitness projection) has one workout a day.
+  const stale = [];
   due.forEach((s, i) => {
     const ev = list.find((e) => e && e.external_id === planExternalId(s.date)) || list[i];
-    if (ev && ev.id != null) s.eventId = ev.id;
+    if (ev && ev.id != null) {
+      if (s.eventId != null && String(s.eventId) !== String(ev.id)) stale.push(s.eventId);
+      s.eventId = ev.id;
+    }
     s.synced = s.workoutId;
   });
+  if (stale.length) await Promise.all(stale.map((id) => intervals(apiKey, `/athlete/0/events/${id}`, { method: "DELETE" }).catch(() => null)));
   return due.length;
 }
 

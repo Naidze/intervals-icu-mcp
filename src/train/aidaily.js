@@ -74,6 +74,29 @@ export const absDays = (t, today) =>
     .replace(/\b(?:on\s+)?tomorrow\b/gi, addDays(today, 1))
     .replace(/\btoday\b/gi, today);
 
+// Small models still make up a strength day now and then ("Low form and strength day yesterday" on the day after
+// a rest day). A clause that ties strength to a date with no strength session and no strength day is dropped,
+// from a change's reason (after absDays) and from the note ("yesterday" there means today - 1).
+const strengthOn = (plan, d) => !!plan.lifts?.[d] || isStrengthDay(plan, d);
+export function dropFalseStrength(text, plan, today) {
+  const t = String(text || "");
+  if (!/strength/i.test(t)) return t;
+  const named = (part) => [...new Set([...(part.match(/\d{4}-\d{2}-\d{2}/g) || []), .../\byesterday\b/i.test(part) ? [addDays(today, -1)] : [], .../\btoday\b/i.test(part) ? [today] : []])];
+  const wrong = (part) => /strength/i.test(part) && named(part).some((d) => !strengthOn(plan, d));
+  return t
+    .split(/(?<=[.!?])\s+/)
+    .map((sentence) => {
+      if (!wrong(sentence)) return sentence;
+      // "Low form and strength day 2026-12-04." → "Low form."
+      const parts = sentence.replace(/[.!?]$/, "").split(/\s*(?:,|;|\band\b|\bplus\b)\s*/i).filter(Boolean);
+      const kept = parts.filter((x) => !wrong(x) && !/strength/i.test(x));
+      return kept.length && kept.length < parts.length ? kept.join(" and ").replace(/^[a-z]/, (c) => c.toUpperCase()) + "." : "";
+    })
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+}
+
 // "Sat 2026-12-05" (the weekday the AI sees in its data) or "2026-12-05" → "2026-12-05".
 const isoOf = (d) => (typeof d === "string" ? (d.match(/\d{4}-\d{2}-\d{2}/) || [d])[0] : d);
 
@@ -158,7 +181,7 @@ export async function aiAdapt(env, plan, today, ready, athlete, checkin, { timeo
       rejected++;
       continue;
     }
-    const why = clean(absDays(c.why, today));
+    const why = clean(dropFalseStrength(absDays(c.why, today), plan, today));
     changes.push({ date: isoOf(c.date) || isoOf(c.to) || today, kind: "ai", text: `${r.text}${why ? ` ${why.replace(/^[a-z]/, (x) => x.toUpperCase())}${/[.!?]$/.test(why) ? "" : "."}` : ""}` });
   }
   // Readiness says rest: today is a day off, whatever the AI said.
@@ -166,7 +189,7 @@ export async function aiAdapt(env, plan, today, ready, athlete, checkin, { timeo
   if (ready?.band === "rest" && s && s.adapted !== "manual") restToday(plan, s, today, changes, "because readiness says rest");
   // The AI wrote its note for all its changes. When one was undone, the note may describe a plan that isn't
   // there ("moved to Friday"), so it's dropped and the daily note is written afresh from the real plan.
-  const note = rejected ? "" : clean(out.note, 700);
+  const note = rejected ? "" : clean(dropFalseStrength(out.note, plan, today), 700);
   if (rejected) console.log(`AI daily review: ${rejected} change(s) undone, note rewritten from the plan`);
   return { changes, note: note || null, via: reply.via, rejected };
 }

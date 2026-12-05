@@ -35,6 +35,7 @@ const calls = [];
 let MOCKW = [], MOCKA = [], MOCKS = null, MOCKRUN = null;
 const G = { calls: [] };
 const GARMIN = { calls: [] };
+const EVENT_IDS = new Map();
 globalThis.fetch = async (url, init = {}) => {
   if (String(url).startsWith("https://generativelanguage.googleapis.com/")) {
     if (String(url).includes("/models?")) { G.lists = (G.lists || 0) + 1; return Response.json({ models: G.models || [] }); }
@@ -77,7 +78,8 @@ globalThis.fetch = async (url, init = {}) => {
   if (url.endsWith("/athlete/0")) return Response.json({ id: "i1", name: key === "memberkey" ? "Naidze Member" : "Naidze Owner", timezone: "Europe/Vilnius" });
   if (url.endsWith("/athlete/0/sport-settings")) return Response.json([{ types: ["Ride", "VirtualRide"], ftp: key === "memberkey" ? 250 : 230 }, { types: ["Run", "VirtualRun", "TrailRun"], threshold_pace: MOCKRUN, lthr: MOCKRUN ? 180 : null }]);
   if (/\/athlete\/0\/events\/\d+$/.test(url) && init.method === "DELETE") return new Response("", { status: 200 });
-  if (url.includes("/events/bulk")) return Response.json(JSON.parse(init.body).map((e, i) => ({ id: 900 + i, ...e })));
+  // Upsert as Intervals.icu does it: the same external_id keeps its event id.
+  if (url.includes("/events/bulk")) return Response.json(JSON.parse(init.body).map((e) => ({ id: EVENT_IDS.get(e.external_id) ?? (EVENT_IDS.set(e.external_id, 900 + EVENT_IDS.size), EVENT_IDS.get(e.external_id)), ...e })));
   if (url.includes("/athlete/0/wellness?")) return Response.json(MOCKW);
   if (url.includes("/athlete/0/activities?")) return Response.json(MOCKA);
   if (/\/activity\/[^/]+\/streams\?/.test(url)) return MOCKS ? Response.json(MOCKS) : new Response("no", { status: 500 });
@@ -2603,5 +2605,39 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(rideSummary({ actual: { load: 60, time: 3400, ride: { name: "Tempo 3×10", start: "2026-12-03T18:30:00" } } }, (x) => x, te3).includes("Garmin training effect"), "a done ride shows its training effect");
   assert(!rideSummary({ actual: { load: 60, time: 3400, ride: { name: "Tempo 3×10" } } }, (x) => x, null).includes("training effect"), "and none without Garmin");
   GARMIN.data = {};
+}
+{
+  // 2026-12-05: a rest day after Thursday's strength session; the AI wrote "Low form and strength day yesterday".
+  const { dropFalseStrength } = await import("./src/train/aidaily.js");
+  const { yesterdayLine } = await import("./src/train/gemini.js");
+  const { morningForm } = await import("./src/train/daily.js");
+  const { syncPlan } = await import("./src/train/sync.js");
+  const p = { strength: [1, 4], lifts: { "2026-12-03": { time: 3900 } }, weeks: [] };
+  assert(dropFalseStrength("Low form and strength day 2026-12-04.", p, "2026-12-05") === "Low form.", "a made-up strength day is dropped from a reason");
+  assert(dropFalseStrength("Keep it easy after the strength day yesterday. Ride at 65%.", p, "2026-12-05") === "Ride at 65%.", "and from the note");
+  assert(dropFalseStrength("Strength on 2026-12-03 still in the legs.", p, "2026-12-05") === "Strength on 2026-12-03 still in the legs.", "a real strength day stays");
+  assert(dropFalseStrength("Easy after strength yesterday.", p, "2026-12-04") === "Easy after strength yesterday.", "the day after Thursday's session may say so");
+  const yl = yesterdayLine(p, "2026-12-05");
+  assert(yl.includes("2026-12-04") && yl.includes("rest day") && yl.includes("NOT a strength day"), "the AI is told yesterday was a rest day");
+  assert(yesterdayLine(p, "2026-12-04").includes("strength session (65 min)"), "and when it was a strength day");
+  // Intervals.icu's record for today counts today's planned workouts; form is worked out from yesterday's.
+  const days = [{ id: "2026-12-04", ctl: 23.75959, atl: 30.214533 }, { id: "2026-12-05", ctl: 26.26, atl: 43.5 }];
+  morningForm(days, [], "2026-12-05");
+  assert(Math.round(days[1].ctl - days[1].atl) === -3, "morning form leaves out today's planned rides");
+  const d2 = [{ id: "2026-12-04", ctl: 23.75959, atl: 30.214533 }, { id: "2026-12-05", ctl: 1, atl: 1 }];
+  morningForm(d2, [{ start_date_local: "2026-12-05T08:00:00", icu_training_load: 88 }], "2026-12-05");
+  assert(Math.round(d2[1].atl) === 38 && Math.round(d2[1].ctl) === 25, "and counts what was done today");
+  // A calendar workout sent with another credential gets a twin instead of being replaced: the old one is deleted.
+  const saveFetch = globalThis.fetch;
+  const deleted = [];
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === "DELETE") { deleted.push(String(url).split("/").pop()); return new Response(""); }
+    if (String(url).includes("/events/bulk")) return Response.json(JSON.parse(init.body).map((e, i) => ({ id: 900 + i, external_id: e.external_id })));
+    return saveFetch(url, init);
+  };
+  const sp = { weeks: [{ start: "2026-11-30", sessions: [{ date: "2026-12-05", workoutId: WORKOUTS[0].id, status: "planned", role: "endurance", eventId: 161516545 }, { date: "2026-12-06", workoutId: WORKOUTS[0].id, status: "planned", role: "endurance", eventId: 900 + 1, synced: "x" }] }] };
+  await syncPlan("key", sp, "2026-12-05");
+  assert(deleted.length === 1 && deleted[0] === "161516545" && sp.weeks[0].sessions[0].eventId === 900, "the replaced twin is deleted from the calendar");
+  globalThis.fetch = saveFetch;
 }
 console.log(`\nall ${n} train tests passed`);

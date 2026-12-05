@@ -442,6 +442,22 @@ export function todayLine(plan, today) {
   return `TODAY (${today}): no ride${skipped}.${lifted}${otherTxt(plan, today)} ${strength ? "It is a strength day: the rider does their own strength session, planned outside Watts Next, so today's note is about that day (recovery, fuelling, keeping the legs fresh), not a ride." : "It is a rest day."}${nextTxt}`;
 }
 
+// One plain line on what yesterday was, so the coach doesn't guess it from the weekly strength days or the
+// sessions list (it once called a rest day after Thursday's strength session "strength day yesterday").
+export function yesterdayLine(plan, today) {
+  const y = addDays(today, -1);
+  const rides = allSessions(plan).filter((s) => s.date === y);
+  const done = rides.filter((s) => s.status === "done").map((s) => workoutById(s.workoutId)?.name).filter(Boolean);
+  const lift = plan.lifts?.[y];
+  const run = plan.runs?.[y];
+  const bits = [
+    done.length ? `rode ${done.join(" and ")}` : "",
+    lift ? `did a strength session (${Math.round((lift.time || 0) / 60)} min)` : isStrengthDay(plan, y) ? "had a strength day planned (no session recorded)" : "",
+    run ? `ran ${Math.round((run.time || 0) / 60)} min` : "",
+  ].filter(Boolean);
+  return `YESTERDAY (${y}): ${bits.length ? `the rider ${bits.join(", ")}.` : "a rest day: no ride, no strength session, no run."}${lift || isStrengthDay(plan, y) ? "" : " It was NOT a strength day."}`;
+}
+
 // Every date in text the AI reads gets its weekday ("Sat 2026-12-05"): models are poor at working out weekdays
 // from dates, and a note that says "moved to Friday" about a Saturday ride misleads the rider.
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -486,6 +502,7 @@ export function planContext(plan, today, athlete, { back = 7, ahead = 14, log = 
     strengthLine(plan, today),
     `Riding time per weekday (min): ${JSON.stringify(plan.days)}.`,
     wk?.days ? `This week only (changed by the rider; days not listed have no ride): ${JSON.stringify(wk.days)}.` : "",
+    yesterdayLine(plan, today),
     todayLine(plan, today),
     r ? `Readiness today ${r.score}/100 (${r.band}). Reasons: ${r.reasons.map((x) => x.text).join("; ") || "none"}. Form ${r.form == null ? "unknown" : Math.round(r.form)}.` : "No readiness data yet today.",
     `Sessions from ${back} days ago to ${ahead} days ahead (date: workout id, name, minutes, load, status, role):`,

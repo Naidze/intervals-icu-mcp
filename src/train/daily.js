@@ -15,6 +15,20 @@ import { allSessions } from "./plan.js";
 import { perSecond, scoreRide } from "./score.js";
 import { workoutById } from "./workouts.js";
 
+// Intervals.icu's record for today already counts today's planned workouts as if they were ridden (it projects
+// fitness and fatigue ahead), so in the morning its form looks a whole ride more tired than the rider is (a 2 h
+// ride took form from -3 to -13; a stray second workout on the calendar to -17). Today's fitness and fatigue are
+// worked out instead from yesterday's, with only what was actually done today (Intervals.icu's own formula:
+// 42- and 7-day exponential averages). Mutates the last record. Without yesterday's numbers it stays as it is.
+export function morningForm(days, acts, today) {
+  const t = days[days.length - 1], y = days[days.length - 2];
+  if (!t || t.id !== today || !y || y.id !== addDays(today, -1) || y.ctl == null || y.atl == null) return;
+  const load = acts.filter((a) => String(a.start_date_local || "").startsWith(today)).reduce((n, a) => n + (Number(a.icu_training_load) || 0), 0);
+  const step = (v, n) => v + (load - v) * (1 - Math.exp(-1 / n));
+  t.ctl = step(Number(y.ctl), 42);
+  t.atl = step(Number(y.atl), 7);
+}
+
 const checkinKey = (day) => "train:checkin:" + day;
 export const getCheckin = (env, day) => env.USERS.get(checkinKey(day), "json");
 export const putCheckin = (env, day, c) => env.USERS.put(checkinKey(day), JSON.stringify(c), { expirationTtl: 60 * 86400 });
@@ -60,6 +74,7 @@ async function readToday(env, owner, today, timed = (p) => p, plan = null, ftp =
   const garmin = g && (g.bodyBattery != null || g.sleepScore != null) ? { bodyBattery: g.bodyBattery ?? null, sleepScore: g.sleepScore ?? null } : null;
   // Today's record may not exist yet early in the morning: then readiness rests on the check-in and form only.
   if (!days.length || days[days.length - 1].id !== today) days.push({ id: today, ...(days.length ? { ctl: days[days.length - 1].ctl, atl: days[days.length - 1].atl } : {}) });
+  morningForm(days, Array.isArray(acts) ? acts : [], today);
   // Strength sessions: the day's main session (the rider's pick, else the first gym-type one, see applyLifts).
   const lifted = (d) => (plan ? liftedOn(plan, Array.isArray(acts) ? acts : [], d) : (Array.isArray(acts) ? acts : []).some((a) => a.type === "WeightTraining" && String(a.start_date_local || "").startsWith(d)));
   const strength = lifted(addDays(today, -1)) ? "yesterday" : lifted(today) ? "today" : null;
