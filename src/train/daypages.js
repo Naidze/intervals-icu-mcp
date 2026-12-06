@@ -2,7 +2,7 @@
 
 import { intervals } from "../intervals/api.js";
 import { addDays, escapeHtml as esc } from "../util.js";
-import { chooseMain, isRun, isWeeklyStrength, logChanges } from "./adapt.js";
+import { chooseMain, isRun, sessionsOn, isWeeklyStrength, logChanges } from "./adapt.js";
 import { hoverWrap, longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
 import { actionList, trainPage } from "./layout.js";
 import { alternatives, makeStrength, moveSession, moveTargets, sessionAt, setWorkout, skipSession, undoStrength, unskipSession } from "./manage.js";
@@ -27,9 +27,10 @@ function altList(base, date, title, list, thr) {
     .join("")}</div>`;
 }
 
-// A run on the day (runs aren't planned; they come from your activities).
+// A run on the day (runs aren't planned; they come from your activities), for older days kept without a run card.
 function runLine(plan, date) {
   const r = plan.runs?.[date];
+  if (r && sessionsOn(plan, date).some((x) => x.kind === "run")) return ""; // its card says it
   return r ? `<p class="runline">Run: ${longDur(r.time)}${r.load ? `, load ${r.load}` : ""}. Runs count toward your fatigue, and a hard or long one eases the next day's key ride.</p>` : "";
 }
 
@@ -39,7 +40,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   const msg = url.searchParams.get("msg");
   const err = url.searchParams.get("err");
   const flash = err ? `<div class="flash err">${esc(err)}</div>` : msg ? `<div class="flash ok">${esc(msg)}</div>` : "";
-  const head = `<a class="back" href="${base}/">← Today</a>${flash}<h1>${dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}</h1>${runLine(plan, date)}${liftCards(plan, date, liftTrace, esc, base, false, te)}`;
+  const head = `<a class="back" href="${base}/">← Today</a>${flash}<h1>${dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}</h1>${liftCards(plan, date, liftTrace, esc, base, false, te)}${runLine(plan, date)}`;
   const editable = date >= today && weekOf(plan, date);
 
   const oneOff = plan.strengthDates?.[date];

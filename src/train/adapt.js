@@ -165,7 +165,8 @@ export function markCompletion(plan, activities, today) {
 // type, kind: "gym" | "other", time, load, hr, maxHr, traced }] }, the last 7 days refreshed from the activities.
 // One of a day's sessions is the main one, the strength session the plan counts (plan.lifts[date], same fields):
 // the rider's pick (plan.liftMain[date] = activity id) or else the day's first gym session. A day with only other
-// sessions has no main one unless the rider picks it.
+// sessions has no main one unless the rider picks it. Runs that weren't a planned session are kept here too
+// (kind "run", with distance), so they get a card like strength sessions; they're never the main session.
 // What counts as a strength session: any gym-type activity (WeightTraining, Workout, Crossfit, HIIT, indoor
 // cardio machines, Pilates...) on any day, or anything named like one ("Strength", "Gym", "Weights"...).
 // Rides, runs, swims, walks and hikes never count. (Garmin's strength app often uploads as plain Workout.)
@@ -182,16 +183,19 @@ export const isOtherSession = (plan, a) => !!a && !/Ride|Run|Walk/.test(a.type |
 export const sessionsOn = (plan, date) => plan.extras?.[date] || (plan.lifts?.[date] ? [{ kind: "gym", ...plan.lifts[date] }] : []);
 const pickMain = (plan, list, date) => {
   const pick = plan.liftMain?.[date];
-  return (pick && list.find((x) => x.id === pick)) || list.find((x) => x.kind === "gym") || null;
+  return (pick && list.find((x) => x.id === pick && x.kind !== "run")) || list.find((x) => x.kind === "gym") || null;
 };
 const mainFields = ({ traced, tries, ...rest }) => rest;
 // Activities of one day as kept sessions (oldest first).
 function daySessions(plan, activities, date) {
+  const planned = plannedRunIds(plan);
+  const ranFree = (a) => isRun(a) && !(a.id && planned.has(a.id));
   return (activities || [])
-    .filter((a) => String(a.start_date_local || "").startsWith(date) && (isLift(plan, a) || isOtherSession(plan, a)))
+    .filter((a) => String(a.start_date_local || "").startsWith(date) && (isLift(plan, a) || isOtherSession(plan, a) || ranFree(a)))
     .sort((a, b) => String(a.start_date_local).localeCompare(String(b.start_date_local)))
     .map((a) => ({
-      id: a.id || null, name: a.name || null, type: a.type || null, kind: isLift(plan, a) ? "gym" : "other", start: a.start_date_local || null,
+      id: a.id || null, name: a.name || null, type: a.type || null, kind: isRun(a) ? "run" : isLift(plan, a) ? "gym" : "other", start: a.start_date_local || null,
+      ...(isRun(a) ? { dist: num(a.distance) ? Math.round(a.distance) : null, indoor: a.type === "VirtualRun" || !!a.trainer } : {}),
       time: num(a.moving_time) || num(a.elapsed_time) || 0, load: Math.round(num(a.icu_training_load) || 0),
       hr: num(a.average_heartrate) ? Math.round(a.average_heartrate) : null, maxHr: num(a.max_heartrate) ? Math.round(a.max_heartrate) : null,
     }));
@@ -227,7 +231,7 @@ export function applyLifts(plan, activities, today) {
 // first gym session).
 export function chooseMain(plan, date, id) {
   const list = sessionsOn(plan, date);
-  if (id && !list.some((x) => x.id === id)) return { error: "That session isn't on this day." };
+  if (id && !list.some((x) => x.id === id && x.kind !== "run")) return { error: "That session isn't on this day." };
   if (id) (plan.liftMain ||= {})[date] = id;
   else if (plan.liftMain) delete plan.liftMain[date];
   const main = pickMain(plan, list, date);
@@ -243,9 +247,11 @@ export function chooseMain(plan, date, id) {
 // eases the next key ride if it falls on the day after the run. A run that was a planned session (a run put on the
 // plan, see markCompletion) is that session, so it isn't counted again here. Returns changes.
 export const isRun = (a) => /Run/.test(a?.type || "");
+// Activity ids of runs that were planned sessions (shown on their session's card, not as a run of their own).
+const plannedRunIds = (plan) => new Set(allSessions(plan).filter((s) => s.status === "done" && sportOf(workoutById(s.workoutId)) === "run").flatMap((s) => s.actual?.ids || []));
 export function applyRuns(plan, activities, today) {
   const byDay = {};
-  const planned = new Set(allSessions(plan).filter((s) => s.status === "done" && sportOf(workoutById(s.workoutId)) === "run").flatMap((s) => s.actual?.ids || []));
+  const planned = plannedRunIds(plan);
   for (const a of (activities || []).filter((x) => isRun(x) && !(x.id && planned.has(x.id)))) {
     const d = String(a.start_date_local || "").slice(0, 10);
     if (!d || d > today) continue;

@@ -193,8 +193,8 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
 <div class="tag">${roleName(plan, s, w)}${s.status === "done" ? " · done" : ""}</div>${powerGraph(w.steps, U(w), { ride: s.status === "done" ? trace : null })}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc, te) + scoreLine(s, esc, w) : `<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>`}${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
         })
         .join("")
-    : plan.lifts?.[today]
-      ? "" // the finished strength session's card below says it all
+    : plan.lifts?.[today] || sessionsOn(plan, today).some((x) => x.kind === "run")
+      ? "" // the finished strength session's or run's card below says it all
       : `<div class="card"><h2 style="margin:0 0 4px">${isStrengthDay(plan, today) ? "Strength day" : "Rest day"}</h2><p class="note" style="margin:0">${isStrengthDay(plan, today) ? `Strength session today, no ${isRunGoal(plan.goal) ? "run" : "ride"}. ` : ""}${
         next ? `Next: ${esc(workoutById(next.workoutId).name)} on ${dayLabel(next.date)}.` : "Nothing else planned."
       }</p></div>`;
