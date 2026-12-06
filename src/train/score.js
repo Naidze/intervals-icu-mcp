@@ -15,6 +15,7 @@ import { teFor, teLine } from "./garminready.js";
 import { flatten } from "./workouts.js";
 import { hrGraph } from "./graph.js";
 import { sessionsOn } from "./adapt.js";
+import { fmtPace } from "./sport.js";
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const segTarget = (seg) => (seg.p != null ? seg.p : (seg.from + seg.to) / 2);
@@ -204,7 +205,12 @@ const TYPE_NAMES = { Other: "Other session", Yoga: "Yoga", Swim: "Swim", OpenWat
 const typeName = (t) => TYPE_NAMES[t] || (t ? String(t).replace(/([a-z])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`) : "Other session");
 // The card is titled with the activity's own name in Intervals.icu (Cardio, Physiotherapy...: Garmin uploads them
 // all as plain "Workout", so the name is what tells them apart, and a rename there shows here), else its type.
-const sessionTitle = (l) => String(l.name || "").trim() || (l.kind === "gym" ? "Strength" : typeName(l.type));
+const sessionTitle = (l) => String(l.name || "").trim() || (l.kind === "gym" ? "Strength" : l.kind === "run" ? "Run" : typeName(l.type));
+// A run's type, distance and pace (min/km), for its numbers line.
+const runBits = (l) => {
+  const km = l.dist ? l.dist / 1000 : 0;
+  return [l.indoor ? "Indoor run" : "", km ? `${km.toFixed(km < 10 ? 2 : 1)} km` : "", km && l.time ? `${fmtPace(l.time / km)} /km` : ""];
+};
 // The type goes on the numbers line only when it says something the title doesn't ("Workout" never does).
 const sessionType = (l, title) => (l.type && !["Workout", "Other"].includes(l.type) && typeName(l.type).toLowerCase() !== title.toLowerCase() ? typeName(l.type) : "");
 export function liftCards(plan, date, traces, esc, base, fromToday = false, te = null) {
@@ -217,14 +223,18 @@ export function liftCards(plan, date, traces, esc, base, fromToday = false, te =
     .map((l) => {
       const isMain = !!main && !!l.id && main.id === l.id;
       const gym = l.kind === "gym";
+      const run = l.kind === "run";
       const m = Math.round((l.time || 0) / 60);
       const title = sessionTitle(l);
-      const bits = [sessionType(l, title), m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`, l.hr ? `HR ${l.hr}${l.maxHr ? ` (max ${l.maxHr})` : ""}` : "", l.load ? `load ${l.load}${gym ? " (from heart rate)" : ""}` : ""].filter(Boolean);
-      const tag = isMain
+      const [runType, ...runNums] = run ? runBits(l) : [];
+      const bits = [run ? runType : sessionType(l, title), m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`, ...runNums, l.hr ? `HR ${l.hr}${l.maxHr ? ` (max ${l.maxHr})` : ""}` : "", l.load ? `load ${l.load}${gym ? " (from heart rate)" : ""}` : ""].filter(Boolean);
+      const tag = run
+        ? `<span>Unplanned run</span>`
+        : isMain
         ? list.length > 1 || !gym ? `<span class="pill main">Main session</span>` : `<span>Your coach's session</span>`
         : `<span>${gym ? "Extra session" : "Not counted as strength"}</span>`;
-      const action = !l.id || !base ? "" : isMain ? (picked && !gym ? btn("", "Don't count it as strength") : "") : btn(l.id, gym || main ? "Make this the main session" : "Count it as my strength session");
-      return `<div class="card lift${isMain ? " main" : ""}"><div class="ghead"><h2>${esc(title)} <i class="mk ok" title="Done">✓</i></h2>${tag}</div><p class="ridesum">${bits.join(" · ")}</p>${teLine(teFor(te, l.start ? { start: l.start } : { name: l.name }), esc)}${hrGraph(traces?.[l.id || ""])}${action}</div>`;
+      const action = run || !l.id || !base ? "" : isMain ? (picked && !gym ? btn("", "Don't count it as strength") : "") : btn(l.id, gym || main ? "Make this the main session" : "Count it as my strength session");
+      return `<div class="card lift${isMain ? " main" : ""}"><div class="ghead"><h2>${esc(title)} <i class="mk ok" title="Done">✓</i></h2>${tag}</div><p class="ridesum">${bits.join(" · ")}</p>${teLine(teFor(te, l.start ? { start: l.start } : { name: l.name, ...(run ? { sport: "run" } : {}) }), esc)}${hrGraph(traces?.[l.id || ""])}${action}</div>`;
     })
     .join("");
 }

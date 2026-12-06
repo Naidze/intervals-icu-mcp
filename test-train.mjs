@@ -2,7 +2,7 @@
 import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
-import { adaptToday, applyRpe, applyRuns, isCommute, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
+import { adaptToday, applyRpe, chooseMain, applyRuns, isCommute, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
 import { dailyNote, noteContradicts, pickFlash, plainNote, planContext, todayLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
@@ -1604,12 +1604,14 @@ if (!allSessions(p1).some((s) => s.date === yday)) {
   assert(allSessions(JSON.parse(store.get("train:plan"))).find((s) => s.date === yday).rpe === 9, "RPE saved");
 }
 // a run yesterday shows up and counts
-MOCKA = [...MOCKA, { type: "Run", start_date_local: yday + "T07:00:00", icu_training_load: 60, moving_time: 3000 }];
+MOCKA = [...MOCKA, { id: "i9001", name: "Morning run", type: "Run", start_date_local: yday + "T07:00:00", icu_training_load: 60, moving_time: 3000, distance: 10000, average_heartrate: 150, max_heartrate: 172 }];
 await post("/watts-next/checkin", { feel: "4" });
 p1 = JSON.parse(store.get("train:plan"));
 assert(p1.runs[yday].load === 60 && p1.readiness.reasons.some((x) => x.text.startsWith("run yesterday")), "the daily update picks up yesterday's run");
 html = await (await req("/watts-next/day/" + yday)).text();
-assert(html.includes('class="runline">Run: 50 min, load 60'), "the day page shows the run");
+assert(html.includes("<h2>Morning run <i") && html.includes("50 min · 10.0 km · 5:00 /km · HR 150 (max 172) · load 60") && html.includes("Unplanned run"), "the day page shows the run as a session card");
+assert(!html.includes('value="i9001"'), "a run can't be made the main strength session");
+assert(chooseMain(p1, yday, "i9001").error, "chooseMain refuses a run");
 html = await (await req("/watts-next/")).text();
 if (mondayOf(yday) === mondayOf(tday)) assert(html.includes("Run 50 min") || html.includes("<span>Run</span>"), "the week strip shows the run");
 html = await (await req("/watts-next/progress")).text();
