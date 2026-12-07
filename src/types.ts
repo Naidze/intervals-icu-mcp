@@ -38,11 +38,16 @@ export type Day = string;
 
 // ---- workouts (src/train/workouts.ts) ----
 
-/** One step: steady (d seconds at p %), a ramp (from → to %), or a repeat block. */
-export type Step =
-  | { d: number; p: number; label?: string }
-  | { d: number; from: number; to: number; label?: string }
-  | { reps: number; steps: Step[]; label?: string };
+/** One step: steady ({ d, p }: d seconds at p %), a ramp ({ d, from, to }), or a repeat block ({ reps, steps }). */
+export interface Step {
+  d?: number;
+  p?: number;
+  from?: number;
+  to?: number;
+  reps?: number;
+  steps?: Step[];
+  label?: string;
+}
 
 export interface Workout {
   id: string;

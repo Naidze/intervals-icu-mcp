@@ -5,16 +5,17 @@
 import { escapeHtml } from "../util.js";
 import { asUnits, sportOf, unitsFor } from "./sport.js";
 import { flatten } from "./workouts.js";
+import type { Step, Workout } from "../types.js";
 
-export const watts = (p, ftp) => (ftp ? Math.round((p * ftp) / 100) : null);
+export const watts = (p: number, ftp: number | null | undefined): number | null => (ftp ? Math.round((p * ftp) / 100) : null);
 
 // 9' for whole minutes, 30" for seconds, 1'30" for mixed.
-export function shortDur(s) {
+export function shortDur(s: number): string {
   const m = Math.floor(s / 60), r = s % 60;
   return m && r ? `${m}'${r}"` : m ? `${m}'` : `${r}"`;
 }
 // "54 min", "1 h 30", "2 h"
-export function longDur(s) {
+export function longDur(s: number): string {
   const m = Math.round(s / 60);
   if (m < 60) return `${m} min`;
   return m % 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m / 60} h`;
@@ -30,7 +31,7 @@ const stepDur = (s) => (s < 60 ? `${s} s` : s % 60 ? `${shortDur(s)}` : `${s / 6
 const segZone = (s, u) => u.zoneOf(s.p != null ? s.p : (s.from + s.to) / 2);
 
 // Header summary, e.g. "54 min · 27 min at 200 W", "50 min · 30 min at 4:25/km" or "62 min · 15 min of work".
-export function summaryLine(w, thr) {
+export function summaryLine(w: Workout, thr: any) {
   const u = thr && typeof thr === "object" && thr.zoneOf ? thr : unitsFor(sportOf(w), thr);
   const work = flatten(w.steps).filter((s) => s.p != null && s.p > u.work);
   const workSecs = work.reduce((a, s) => a + s.d, 0);
@@ -61,7 +62,7 @@ document.addEventListener('pointerdown',function(e){if(!w.contains(e.target))hid
 // opts.compact: small sparkline for cards (no axes or labels).
 // ride: optional { step, ftp, w: [watts every `step` s], h: [bpm every `step` s] }: power drawn as a line over the
 // plan (in % of the ride's FTP), heart rate as a second line on its own scale.
-export function powerGraph(steps, units, { compact = false, ride = null, sport = "ride" } = {}) {
+export function powerGraph(steps: Step[], units, { compact = false, ride = null, sport = "ride" } = {}) {
   const u = asUnits(units, sport);
   const segs = flatten(steps);
   const rp = ride?.w?.length && ride.ftp ? ride.w.map((v) => (v / ride.ftp) * 100) : null;
@@ -154,7 +155,7 @@ export function powerGraph(steps, units, { compact = false, ride = null, sport =
   return `${hoverWrap(pts)}<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="${u.sport === "run" ? "Pace" : "Power"} graph">${axes.join("")}${shapes.join("")}${labels.join("")}${hrAxis.join("")}</svg></div>`;
 }
 
-export function zoneLegend(steps, units = null, sport = "ride") {
+export function zoneLegend(steps: Step[], units = null, sport = "ride") {
   const u = asUnits(units, sport);
   const Z = u.zones;
   const used = new Set(flatten(steps).map((s) => segZone(s, u)));
@@ -168,7 +169,7 @@ export function zoneLegend(steps, units = null, sport = "ride") {
 // then rest), each with its own duration, % FTP and watts (or % and pace for a run), the way Garmin Connect shows
 // repeats. A repeat inside a repeat (sets of reps) is a block inside the block. A run's steady steps also show about
 // how far they come to at that pace ("≈ 800 m").
-export function stepRows(steps, units = null, sport = "ride") {
+export function stepRows(steps: Step[], units = null, sport = "ride") {
   const u = asUnits(units, sport);
   const pw = (s) =>
     s.p != null ? { pct: `${s.p}%`, w: u.at(s.p, s.d) || "" } : { pct: `${s.from} → ${s.to}%`, w: u.ramp(s.from, s.to) || "" };
