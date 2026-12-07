@@ -212,3 +212,16 @@ export function workoutPage({ base, url, owner, ftp, thr = ftp }: PageCtx, w: Wo
     { active: "/workouts", status: msg ? 502 : 200 }
   );
 }
+
+export const workoutNotFound = (base: string) =>
+  trainPage(
+    base,
+    "Not found",
+    <>
+      <h1>Workout not found</h1>
+      <p class="sub">
+        <a href={`${base}/workouts`}>Back to workouts</a>
+      </p>
+    </>,
+    { active: "/workouts", status: 404 }
+  );

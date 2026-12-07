@@ -1,0 +1,437 @@
+// Watts Next (/watts-next): the training coach's router and the handlers behind its forms. The pages are JSX
+// components in the *page.tsx / *pages.tsx files.
+
+import { pwaResponse } from "./pwa.js";
+import { privacyPage } from "../pages/privacy.js";
+import { BASE_PATH } from "../config.js";
+import { intervals } from "../intervals/api.js";
+import { DATE_RE, addDays } from "../util.js";
+import { checkToken, endSession, getSession, sameOrigin, startSession } from "./auth.js";
+import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeRider, riderEnv, touchRider } from "./rider.js";
+import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
+import { libraryPage, needOwner, workoutNotFound, workoutPage } from "./workoutpages.js";
+import { athleteInfo, getOwner, riderFor, runHrZones, setMyHrZones, setMyPace, setOwner, setRunBy, thresholds, validZones } from "./owner.js";
+import { SPORTS, parsePace, parseTime, sportOf, thresholdFromRace } from "./sport.js";
+import { changeThisWeek, changeWeek, thisWeekPage, createPlan, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
+import { coachPage, coachPost, coachReply } from "./coachpage.js";
+import { hasCoachAI, withTimeout } from "./gemini.js";
+import { garminSnapshot, getSnapshot, getTE, putSnapshot } from "./garminready.js";
+import { applyThresholds, getThrSkip, skipThresholds } from "./garminthr.js";
+import { readinessPage } from "./readypage.js";
+import { LOGIN_ERRORS, TOKEN_ERR, loginPage, settingsPage, waitingPage } from "./settingspage.js";
+import { dayAction, dayPage, progressPage } from "./daypages.js";
+import { RUN_BUDGET_MS, aiRetryDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteStale, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
+import { loadPlan, removeFutureEvents, savePlan } from "./sync.js";
+import { allSessions, weekOf } from "./plan.js";
+import { connectCallback, connectStart, handleWebhook, webhookReady } from "./webhook.js";
+import { toIntervalsText, workoutById } from "./workouts.js";
+import { garminExchange } from "../garmin/api.js";
+import { garminFor, setGarminKey } from "../users.js";
+
+const redirect = (to, headers = {}) => new Response(null, { status: 303, headers: { location: to, ...headers } });
+
+export const localDay = (tz, d = new Date()) => {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 10);
+  }
+};
+
+export async function handleTrain(request, env, base, path, exec = null) {
+  const url = new URL(request.url);
+  const method = request.method;
+
+  const app = pwaResponse(base, path, method); // home-screen app files, no sign-in needed
+  if (app) return app;
+
+  if (path === "/privacy" && method === "GET") return privacyPage(BASE_PATH); // public, linked from the Intervals.icu app
+
+  // Intervals.icu webhook: public, checked by its shared secret (before the same-origin and sign-in checks).
+  if (path === "/webhook" && method === "POST") return handleWebhook(request, env, (tz) => localDay(tz), exec);
+
+  if (method === "POST" && !sameOrigin(request)) return new Response("Forbidden", { status: 403 });
+
+  if (path === "/login" && method === "POST") {
+    const form = await request.formData();
+    if (!checkToken(form.get("token"), env)) return loginPage(base, env, TOKEN_ERR, 401);
+    return redirect(base + "/", { "set-cookie": await startSession(env, base) });
+  }
+  // "Sign in with Intervals.icu": the callback is the connector's (<BASE_PATH>/intervals/callback, the redirect URL
+  // registered on the app), which signs the rider in here, see wattsSignIn.
+  if (path === "/login/intervals" && method === "GET" && intervalsOAuthReady(env)) {
+    return startIntervalsSignIn(env, callbackUri(request, BASE_PATH, env), { purpose: "watts", base });
+  }
+
+  const session = await getSession(request, env);
+  const rider = session ? await riderFor(session, env) : null;
+  if (!rider) {
+    if (method !== "GET") return new Response("Sign in first", { status: 401 });
+    const why = LOGIN_ERRORS[url.searchParams.get("err")];
+    if (why) return loginPage(base, env, why, 200);
+    if (session) return loginPage(base, env, "You don't have access to Watts Next any more.", 200, await endSession(request, env, base));
+    return loginPage(base, env, "", 200, null, url);
+  }
+
+  if (path === "/logout" && method === "POST") return redirect(base + "/", { "set-cookie": await endSession(request, env, base) });
+  if (rider.waiting) return method === "GET" ? waitingPage(base, rider.owner) : new Response("Waiting for approval", { status: 403 });
+
+  // From here on, env.USERS reads and writes this rider's own plan, chat and check-ins (rider.js).
+  const sharedEnv = env;
+  env = riderEnv(env, rider.riderId);
+  const owner = rider.owner;
+  let athlete = null;
+  if (owner) athlete = await athleteInfo(env, owner, exec).catch(() => null);
+  const ctx: any = { env, base, url, owner, athlete, ftp: athlete?.ftp || null, thr: thresholds(athlete), isOwner: rider.isOwner, riderId: rider.riderId, sharedEnv };
+
+  const today = localDay(athlete?.timezone);
+  if (!rider.isOwner) ctx.aiAllowed = (kind) => takeAI(env, kind, today);
+  if (!rider.isOwner && method === "GET") await touchRider(sharedEnv, rider.riderId, today).catch(() => null);
+  const res = await signedIn(request, env, base, path, exec, { url, method, owner, athlete, ctx, today });
+  // A change from the coach chat, a day page or the week pages leaves today's coach note out of date: it's
+  // written again in the background (renewNote does nothing when the note still fits the plan).
+  if (method === "POST" && owner && exec?.waitUntil && !NO_RENEW.has(path)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
+  return res;
+}
+
+// A page shown from the saved plan asks /rides/check for new rides after it loads, and reloads when one came in.
+const RIDES_JS = (base) => `fetch('${base}/rides/check',{method:'POST',credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(o){if(o.changed&&!document.querySelector('.busy'))location.reload();}).catch(function(){});`;
+async function ridesCheck(res, base) {
+  res = await res;
+  const html = (await res.text()).replace("</body>", `<script>${RIDES_JS(base)}</script></body>`);
+  return new Response(html, { status: res.status, headers: res.headers });
+}
+
+// These run the daily update themselves (which writes the note), or don't touch the plan.
+const NO_RENEW = new Set(["/refresh", "/checkin", "/plan", "/logout", "/rides/check"]);
+
+async function signedIn(request, env, base, path, exec, { url, method, owner, athlete, ctx, today }) {
+  if (path === "/" && method === "GET") {
+    // On Cloudflare (waitUntil) Today never waits for Intervals.icu or the AI coach: it shows the saved plan at once.
+    // The day's first update (when the cron job hasn't run yet) then runs after the answer and the page reloads
+    // when it's done; new rides are looked for from the page (see ridesCheck).
+    const bg = owner && exec?.waitUntil;
+    let plan, updating = 0;
+    if (bg) {
+      plan = await loadPlan(env);
+      if (plan && dailyDue(plan, today, env)) {
+        updating = Date.now();
+        exec.waitUntil(runDaily(env, owner, today, { athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("daily run failed:", String(e?.message || e))));
+      }
+    } else {
+      // First visit of the day adapts the plan (the cron job usually got there first).
+      plan = owner ? await runDaily(env, owner, today, { athlete, budgetMs: RUN_BUDGET_MS }).catch(() => loadPlan(env)) : await loadPlan(env);
+    }
+    // The AI coach couldn't answer earlier today: ask again in the background (the page doesn't wait).
+    if (!updating && owner && exec?.waitUntil && aiRetryDue(plan, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
+    // The note no longer fits the plan (changed since it was written): write it again in the background.
+    else if (!updating && owner && exec?.waitUntil && noteStale(plan, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
+    const [trace, liftTrace, gsnap, te, thrSkip] = await Promise.all([
+      plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null,
+      plan ? getLiftTraces(env, plan, today) : null,
+      plan && garminFor(owner) ? getSnapshot(env, today) : null,
+      plan && garminFor(owner) ? getTE(env, today) : null,
+      plan && garminFor(owner) ? getThrSkip(env) : null,
+    ]);
+    if (!plan) return noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));
+    const res = homeWithPlan({ ...ctx, trace, liftTrace, updating, gsnap, te, thrSkip }, plan, today);
+    return bg && !updating && ridesCheckDue(plan) ? ridesCheck(res, base) : res;
+  }
+  // Looks for rides uploaded since the last check (Intervals.icu, at most every 3 min) after a page has shown; the
+  // page reloads only when something changed.
+  if (path === "/rides/check" && method === "POST") {
+    const before = await loadPlan(env);
+    if (!before || !owner) return Response.json({ changed: false });
+    const sig = ridesSig(before);
+    const plan = await checkRides(env, owner, today, before, athlete?.ftp).catch(() => null);
+    return Response.json({ changed: !!plan && ridesSig(plan) !== sig }, { headers: { "cache-control": "no-store" } });
+  }
+  if (path === "/plan" && method === "GET") {
+    const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, await loadPlan(env), athlete?.ftp).catch(() => loadPlan(env));
+    if (!plan) return redirect(base + "/plan/new");
+    return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(planPage(ctx, plan, today), base) : planPage(ctx, plan, today);
+  }
+  if (path === "/plan/new" && method === "GET") return newPlanPage(base, today, "", null, await loadPlan(env), hasCoachAI(env));
+  if (path === "/plan/week" && method === "GET") {
+    const plan = await loadPlan(env);
+    return plan ? weekPage(base, plan) : redirect(base + "/plan/new");
+  }
+  if (path === "/plan/week" && method === "POST") return changeWeek(ctx, await request.formData(), today);
+  if (path === "/plan/thisweek" && method === "GET") {
+    const plan = await loadPlan(env);
+    return plan && weekOf(plan, today) ? thisWeekPage(base, plan, today) : redirect(base + (plan ? "/plan" : "/plan/new"));
+  }
+  if (path === "/plan/thisweek" && method === "POST") return changeThisWeek(ctx, await request.formData(), today);
+  if (path === "/plan/daily" && method === "POST") return setAiDaily(ctx, await request.formData(), today);
+  if (path === "/plan" && method === "POST") return createPlan(ctx, await request.formData(), today);
+  // Refresh today's readiness, adjustments and note (new sleep or HRV data synced after the morning run).
+  // The new readiness is worked out and shown straight away; the adjustments and the coach's note follow after
+  // the answer (waitUntil), so a slow AI never holds the page. Today checks /refresh/status, then reloads.
+  if (path === "/refresh" && method === "POST") {
+    if (!owner) return redirect(base + "/");
+    const since = Date.now();
+    if (exec?.waitUntil) await refreshReadiness(env, owner, today).catch(() => null);
+    const job = runDaily(env, owner, today, { force: true, fresh: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("refresh failed:", String(e?.message || e)));
+    if (exec?.waitUntil) {
+      exec.waitUntil(job);
+      return redirect(`${base}/?refreshing=${since}`);
+    }
+    await job;
+    return redirect(base + "/?refreshed=1");
+  }
+  if (path === "/refresh/status" && method === "GET") {
+    const plan = await loadPlan(env);
+    const since = Number(url.searchParams.get("since") || 0);
+    const at = Date.parse(plan?.readiness?.at || "") || 0;
+    return Response.json({ done: at >= since && !plan?.readiness?.pending }, { headers: { "cache-control": "no-store" } });
+  }
+  if (path === "/checkin" && method === "POST") {
+    const form = await request.formData();
+    const feel = Number(form.get("feel"));
+    const prev: any = (await getCheckin(env, today)) || {};
+    await putCheckin(env, today, { feel: feel >= 1 && feel <= 5 ? feel : prev.feel || null, sick: form.get("sick") === "1", at: new Date().toISOString() });
+    if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch(() => null);
+    return redirect(base + "/");
+  }
+  if (path === "/rpe" && method === "POST") {
+    const form = await request.formData();
+    const rpe = Number(form.get("rpe")), date = String(form.get("date") || "");
+    if (DATE_RE.test(date) && rpe >= 1 && rpe <= 10) await recordRpe(env, owner, date, rpe, today);
+    return redirect(base + "/");
+  }
+  const dm = path.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/);
+  if (dm) {
+    const plan = await loadPlan(env);
+    if (!plan) return redirect(base + "/plan/new");
+    if (method === "GET") return dayPage({ ...ctx, trace: await getRideTrace(env, dm[1]), liftTrace: await getLiftTraces(env, plan, dm[1]), te: garminFor(owner) ? await getTE(env, dm[1]) : null }, plan, dm[1], today);
+    if (method === "POST") return dayAction(ctx, dm[1], await request.formData(), today);
+  }
+  if (path === "/plan/put" && method === "POST") {
+    const form = await request.formData();
+    const date = String(form.get("date") || "");
+    if (!DATE_RE.test(date)) return redirect(base + "/plan");
+    return dayAction(ctx, date, form, today);
+  }
+  if (path === "/coach" && method === "GET") return coachPage(ctx, await loadPlan(env), today);
+  if (path === "/coach/reply" && method === "GET") return coachReply(ctx, url.searchParams.get("cid"), today);
+  if (path === "/coach" && method === "POST") return coachPost(ctx, await request.formData(), today, (request.headers.get("accept") || "").includes("application/json"));
+  // Readiness page: the day's Garmin snapshot, read again from Garmin when it's over 20 minutes old.
+  if (path === "/readiness" && method === "GET") {
+    const plan = await loadPlan(env);
+    let snap = await getSnapshot(env, today);
+    let fetched = false;
+    if (owner && garminFor(owner) && (!snap || Date.now() - Date.parse(snap.at || "") > 20 * 60e3)) {
+      fetched = true;
+      const fresh = await garminSnapshot(env, owner, today, (p, f) => withTimeout(p, 8000, "data").catch(() => f)).catch(() => null);
+      if (fresh) {
+        snap = fresh;
+        await putSnapshot(env, today, fresh).catch(() => null);
+      }
+    }
+    return readinessPage(ctx, plan, snap, today, { fetched });
+  }
+  // Copy Garmin's FTP / LTHR into Intervals.icu (or hide the offer on Today until Garmin's numbers change).
+  if (path === "/thresholds" && method === "POST" && owner) {
+    const form = await request.formData();
+    const val = (k, lo, hi) => {
+      const n = Math.round(Number(form.get(k)));
+      return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
+    };
+    const vals = { ftp: val("ftp", 50, 600), lthr: val("lthr", 100, 230) };
+    const back = base + (form.get("back") === "readiness" ? "/readiness" : "/");
+    if (!vals.ftp && !vals.lthr) return redirect(back);
+    if (form.get("do") === "skip") {
+      await skipThresholds(env, vals);
+      return redirect(back);
+    }
+    try {
+      const done = await applyThresholds(owner.cred, vals);
+      await env.USERS.delete("train:athlete").catch(() => null);
+      return redirect(`${back}?thr=${done}`);
+    } catch (e: any) {
+      console.log("threshold update failed:", String(e?.message || e));
+      return redirect(`${back}?threrr=${e?.scope ? "scope" : "failed"}`);
+    }
+  }
+  if (path === "/settings/readiness" && method === "POST") {
+    const plan = await loadPlan(env);
+    if (plan) {
+      plan.readinessSource = (await request.formData()).get("source") === "watts" ? "watts" : undefined;
+      await savePlan(env, plan);
+      if (owner) await refreshReadiness(env, owner, today).catch(() => null);
+    }
+    return redirect(base + "/settings?readiness=1#garmin");
+  }
+  if (path === "/progress" && method === "GET") {
+    const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, await loadPlan(env), athlete?.ftp).catch(() => loadPlan(env));
+    if (!plan) return redirect(base + "/plan/new");
+    return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(progressPage(ctx, plan, today), base) : progressPage(ctx, plan, today);
+  }
+  if (path === "/plan/sync" && method === "POST") return syncNow(ctx, today);
+  if (path === "/plan/end" && method === "POST") return endPlan(ctx, today);
+  if (path === "/workouts" && method === "GET") return libraryPage(ctx);
+  const wm = path.match(/^\/workouts\/([a-z0-9-]+)(\/send)?$/);
+  if (wm) {
+    // A coach-built workout (plan.custom) is only for the rider whose plan has it: the registry of them is shared
+    // by everyone the Worker serves (workouts.js useCustom).
+    let w = workoutById(wm[1]);
+    if (w?.custom && !(await loadPlan(env))?.custom?.[w.id]) w = null;
+    if (!w) return workoutNotFound(base);
+    if (!wm[2] && method === "GET") return workoutPage(ctx, w, localDay(athlete?.timezone), "", await loadPlan(env));
+    if (wm[2] && method === "POST") return sendWorkout(ctx, w, await request.formData());
+  }
+  if (path === "/settings" && method === "GET") return settingsPage(ctx);
+  if (path === "/settings/delete" && method === "POST" && !ctx.isOwner) return deleteMyData(request, ctx);
+  if (path === "/settings/pace" && method === "POST") return savePace(ctx, await request.formData());
+  if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await request.formData());
+  if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await request.formData());
+  // Picking the account, riders and the Intervals.icu webhook are the owner's.
+  if (path.startsWith("/settings/") && !ctx.isOwner) return redirect(base + "/settings");
+  if (path === "/settings" && method === "POST" && !ctx.isOwner) return redirect(base + "/settings");
+  if (path === "/settings/riders" && method === "POST") return ridersAction(ctx, await request.formData());
+  if (path === "/settings/connect" && method === "GET" && webhookReady(env)) return connectStart(env, url.origin + base + "/settings/connected");
+  if (path === "/settings/connected" && method === "GET" && webhookReady(env)) {
+    const res = await connectCallback(env, url, url.origin + base + "/settings/connected");
+    return redirect(`${base}/settings?${res.error ? "hookerr=" + encodeURIComponent(res.error) : "hooked=1"}`);
+  }
+  if (path === "/settings" && method === "POST") {
+    const form = await request.formData();
+    const ok = await setOwner(env, String(form.get("owner") || ""));
+    return redirect(`${base}/settings?${ok ? "saved=1" : "err=1"}`);
+  }
+  return new Response("Not found", { status: 404 });
+}
+
+async function sendWorkout(ctx, w, form) {
+  const { base, owner } = ctx;
+  const date = String(form.get("date") || "");
+  if (!owner) return redirect(base + "/settings");
+  if (!DATE_RE.test(date)) return workoutPage(ctx, w, localDay(ctx.athlete?.timezone), "Pick a date.");
+  const event = {
+    category: "WORKOUT",
+    start_date_local: `${date}T00:00:00`,
+    type: SPORTS[sportOf(w)].type,
+    name: w.name,
+    description: `${w.about}\n\n${toIntervalsText(w.steps, { sport: sportOf(w), pace: ctx.thr?.pace, by: ctx.thr?.runBy, hrZones: ctx.thr?.hrZones })}`,
+    external_id: `train-${date}-${w.id}`,
+  };
+  try {
+    await intervals(owner.cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([event]) });
+  } catch (e: any) {
+    return workoutPage(ctx, w, localDay(ctx.athlete?.timezone), "Intervals.icu didn't accept it: " + e.message);
+  }
+  return redirect(`${base}/workouts/${w.id}?sent=${date}`);
+}
+
+async function savePace({ env, base, athlete }, form) {
+  const back = (q) => redirect(`${base}/settings?${q}#pace`);
+  if (form.get("runby")) {
+    await setRunBy(env, form.get("runby") === "hr" && athlete?.runLthr ? "hr" : "pace");
+    return back("pace=saved");
+  }
+  if (form.get("clear")) {
+    await setMyPace(env, null);
+    return back("pace=cleared");
+  }
+  let speed = null;
+  const p = parsePace(form.get("pace"));
+  if (p) speed = Math.round((1000 / p) * 10000) / 10000;
+  else if (form.get("race")) speed = thresholdFromRace(Number(form.get("race")), parseTime(form.get("time")));
+  if (!speed) return back("pace=bad");
+  await setMyPace(env, speed);
+  return back("pace=saved");
+}
+
+// Your own heart rate zones for runs (the top bpm of each), or back to Intervals.icu's.
+async function saveHrZones({ env, base, athlete }, form) {
+  const back = (q) => redirect(`${base}/settings?${q}#hrzones`);
+  if (form.get("reset")) {
+    await setMyHrZones(env, null);
+    return back("hr=reset");
+  }
+  const n = runHrZones(athlete)?.max.length || 7;
+  const max = Array.from({ length: n }, (_, i) => Number(form.get("z" + (i + 1))));
+  if (!validZones(max)) return back("hr=bad");
+  // The same as Intervals.icu's: nothing of your own to keep.
+  if (athlete?.runHr && JSON.stringify(athlete.runHr.max) === JSON.stringify(max)) await setMyHrZones(env, null);
+  else await setMyHrZones(env, max);
+  return back("hr=saved");
+}
+
+async function deleteMyData(request, { env, sharedEnv, base, owner, riderId, athlete }) {
+  const plan = await loadPlan(env).catch(() => null);
+  if (plan && owner) await removeFutureEvents(owner.cred, plan, localDay(athlete?.timezone)).catch(() => null);
+  await deleteRiderData(sharedEnv, riderId);
+  await removeRider(sharedEnv, riderId);
+  return redirect(base + "/", { "set-cookie": await endSession(request, sharedEnv, base) });
+}
+
+async function ridersAction({ sharedEnv, base }, form) {
+  const id = String(form.get("id") || "");
+  const action = form.get("action");
+  if (action === "approve") return redirect(`${base}/settings?${(await approveRider(sharedEnv, id)) ? "saved=1" : "full=1"}`);
+  if (action === "remove" && id) {
+    await removeRider(sharedEnv, id);
+    await deleteRiderData(sharedEnv, id);
+  }
+  return redirect(`${base}/settings?saved=1`);
+}
+
+async function garminAction({ sharedEnv, base, owner, isOwner }, form) {
+  const back = (q) => redirect(`${base}/settings?${q}#garmin`);
+  const err = (m) => back("garminerr=" + encodeURIComponent(m));
+  const id = owner?.athleteId;
+  if (!id) return err("Pick an Intervals.icu account first.");
+  const opts = { wattsOnly: !isOwner };
+  if (form.get("action") === "remove") {
+    await setGarminKey(sharedEnv, id, null, null, opts);
+    return back("garmin=removed");
+  }
+  const key = String(form.get("gkey") || "").trim();
+  if (!/^[\x21-\x7e]{8,1024}$/.test(key)) return err("Paste your Garmin API key.");
+  // Riders replacing a key already agreed when they first added it.
+  if (!isOwner && !owner.garminKey && form.get("consent") !== "1") return err("Please tick the box to confirm you understand how your key is used.");
+  let token;
+  try {
+    token = await garminExchange(key);
+  } catch (e: any) {
+    return err(String(e?.message || e).replace(/ Create a new one in Garmin Connect.*$/, " Create a new one in Garmin Connect and paste it here.").slice(0, 300));
+  }
+  if (!(await setGarminKey(sharedEnv, id, key, token, opts))) return err("Couldn't find your account record. Sign out and sign in with Intervals.icu again.");
+  return back("garmin=saved");
+}
+
+// Cron trigger: adapt the plan each morning and keep the next 14 days on the calendar.
+// The owner first, then up to RIDERS_PER_CRON approved riders who opened Watts Next in the last two weeks, most
+// recent first, that this morning hasn't reached yet. A Free-plan run may make only 50 requests, and each rider
+// takes several (Intervals.icu, the AI coach); anyone left out gets their update when they open Today.
+const RIDERS_PER_CRON = 4;
+
+export async function scheduledTrain(env) {
+  const owner = await getOwner(env);
+  if (owner) {
+    const athlete = await athleteInfo(env, owner).catch(() => null);
+    await runDaily(env, owner, localDay(athlete?.timezone), { force: true, athlete }).catch((e) => console.log("morning run failed:", String(e?.message || e)));
+  }
+  const since = addDays(new Date().toISOString().slice(0, 10), -14);
+  const riders = Object.entries<any>(await listRiders(env))
+    .filter(([, r]) => r.approved && String(r.seen) >= since)
+    .sort(([, a], [, b]) => String(b.seen).localeCompare(String(a.seen)));
+  let done = 0;
+  for (const [id] of riders) {
+    if (done >= RIDERS_PER_CRON) break;
+    try {
+      const rec = await riderRecord(env, id);
+      if (!rec) continue;
+      const renv = riderEnv(env, id);
+      const athlete = await athleteInfo(renv, rec).catch(() => null);
+      const today = localDay(athlete?.timezone);
+      const plan = await loadPlan(renv);
+      if (!plan || plan.adaptedOn === today) continue;
+      done++;
+      await runDaily(renv, rec, today, { athlete });
+    } catch (e: any) {
+      console.log("morning run failed for a rider:", String(e?.message || e));
+    }
+  }
+}

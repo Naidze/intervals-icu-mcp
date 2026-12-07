@@ -1,0 +1,538 @@
+// Watts Next's account pages: sign-in, waiting for approval, and Settings (the owner's and a rider's).
+// The handlers that save what these forms send stay in index.ts.
+
+import { ActionList, trainPage } from "./layout.js";
+import { dayLabel } from "./planpages.js";
+import { approvedCount, listRiders, maxRiders } from "./rider.js";
+import { intervalsOAuthReady } from "../intervals/oauth.js";
+import { ownerChoices, runHrZones } from "./owner.js";
+import { RACES, bpmRange, fmtPace, hrZoneFor, paceAt } from "./sport.js";
+import { loadPlan } from "./sync.js";
+import { UsageCard, workersAIUsage } from "./aiusage.js";
+import { webhookLink, webhookReady } from "./webhook.js";
+import type { Child } from "./jsx.js";
+import type { Env } from "../types.js";
+
+// ---------- sign-in ----------
+
+// Signed in, not approved yet.
+export function waitingPage(base: string, rec: any) {
+  return trainPage(
+    base,
+    "Waiting for approval",
+    <div class="login">
+      <h1>Almost there</h1>
+      <p class="sub">Thanks for signing in{rec?.name ? `, ${rec.name}` : ""}. Watts Next opens once the owner approves you. Come back to this page later; you'll stay signed in.</p>
+      <ActionList items={[{ action: `${base}/logout`, title: "Sign out", sub: "Your request stays, so you can sign in again later." }]} />
+    </div>
+  );
+}
+
+export const LOGIN_ERRORS = {
+  waiting: "Too many riders are waiting to be approved right now. Try again in a few days.",
+  denied: "You didn't allow access on Intervals.icu, so you're not signed in.",
+  failed: "Intervals.icu didn't complete the sign-in. Try again.",
+};
+export const TOKEN_ERR = "That token doesn't match.";
+
+// Everyone, the owner too, signs in with Intervals.icu (the owner is recognised by the account picked in settings,
+// see isOwner). The admin token form isn't shown: it's only at <base>/?owner=1, as a fallback for the owner
+// (or the only way in while no Intervals.icu app is set up).
+export function loginPage(base: string, env: Env, err = "", status = 200, cookie: string | null = null, url: URL | null = null) {
+  const oauth = intervalsOAuthReady(env);
+  const showToken = !oauth || url?.searchParams.get("owner") === "1" || err === TOKEN_ERR;
+  const tokenForm = (
+    <form method="post" action={`${base}/login`} class={oauth ? "mt-[14px]" : undefined}>
+      <label for="t">Admin token</label>
+      <input id="t" name="token" type="password" autocomplete="current-password" required autofocus={!oauth} />
+      <div class="mt-[14px]">
+        <button type="submit" class={oauth ? "ghost" : undefined}>Sign in</button>
+      </div>
+    </form>
+  );
+  return trainPage(
+    base,
+    "Sign in",
+    <div class="login">
+      <h1>Watts Next</h1>
+      <p class="sub">A training plan that adapts to you every day, built from your Intervals.icu rides and recovery.</p>
+      <div class="card">
+        {err ? <p class="err mt-0">{err}</p> : null}
+        {oauth ? (
+          <>
+            <a class="btn block text-center" href={`${base}/login/intervals`}>Sign in with Intervals.icu</a>
+            <p class="note">New here? Sign in to ask to join. You can start once you're approved.</p>
+            {showToken ? tokenForm : null}
+          </>
+        ) : (
+          tokenForm
+        )}
+      </div>
+    </div>,
+    { status, headers: cookie ? { "set-cookie": cookie } : {} }
+  );
+}
+
+// ---------- settings cards ----------
+
+// The signed-in account (name, athlete id, FTP) with Sign out.
+function AccountCard({ base, owner, athlete, about }: { base: string; owner: any; athlete: any; about: string }) {
+  const id = athlete?.id || owner?.athleteId || "";
+  return (
+    <div class="card">
+      <div class="acct">
+        <div class="grow">
+          <b>{athlete?.name || owner?.name || "You"}</b>
+          <span class="note block m-0">
+            {id ? `Intervals.icu ${id}` : "Intervals.icu"}
+            {athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}
+          </span>
+        </div>
+        <form method="post" action={`${base}/logout`}>
+          <button class="ghost small" type="submit">Sign out</button>
+        </form>
+      </div>
+      <p class="note">{about} Change FTP and zones in Intervals.icu; Watts Next picks them up within the hour. You stay signed in on this device for 90 days unless you sign out.</p>
+    </div>
+  );
+}
+
+// Running: the threshold pace runs are shown and sent with. Intervals.icu's (Settings, Run) is used when it's set;
+// otherwise the rider can give one here, as a pace or from a recent race (thresholdFromRace).
+function PaceCard({ base, athlete }: { base: string; athlete: any }) {
+  const icu = athlete?.runPace, mine = athlete?.myPace;
+  const now = icu || mine;
+  const status = icu ? (
+    <>Threshold pace <b>{fmtPace(paceAt(100, icu))}/km</b>, from your Intervals.icu run settings. Change it there and Watts Next picks it up within the hour.</>
+  ) : mine ? (
+    <>Threshold pace <b>{fmtPace(paceAt(100, mine))}/km</b>, set here. Intervals.icu has none, so runs go to your calendar with these paces written out.</>
+  ) : (
+    "Watts Next doesn't know your threshold pace yet, so runs show in % only. The best place for it is Intervals.icu (Settings, Run, threshold pace). Or give it here:"
+  );
+  const form = icu ? null : (
+    <>
+      <form method="post" action={`${base}/settings/pace`} class="paceform">
+        <div class="row">
+          <div class="grow">
+            <label for="tp">Threshold pace (min:sec per km)</label>
+            <input id="tp" name="pace" autocomplete="off" placeholder="4:30" value={mine ? fmtPace(paceAt(100, mine)) : ""} pattern="\d{1,2}:[0-5]\d" />
+          </div>
+          <button type="submit">Save</button>
+        </div>
+      </form>
+      <form method="post" action={`${base}/settings/pace`} class="paceform">
+        <p class="note mx-0 mt-3 mb-1.5">Don't know it? Use a race or hard solo run from the last couple of months:</p>
+        <div class="row">
+          <div>
+            <label for="rd">Distance</label>
+            <select id="rd" name="race">
+              {RACES.map(([m, label]) => (
+                <option value={String(m)}>{label}</option>
+              ))}
+            </select>
+          </div>
+          <div class="grow">
+            <label for="rt">Time</label>
+            <input id="rt" name="time" autocomplete="off" placeholder="24:30" pattern="\d{1,2}(:[0-5]\d){1,2}" />
+          </div>
+          <button type="submit">Work it out</button>
+        </div>
+      </form>
+      {mine ? (
+        <form method="post" action={`${base}/settings/pace`}>
+          <input type="hidden" name="clear" value="1" />
+          <button class="ghost small mt-2.5" type="submit">Forget it</button>
+        </form>
+      ) : null}
+    </>
+  );
+  return (
+    <>
+      <div class="card">
+        <p class="note mt-0 text-ink">{status}</p>
+        {form}
+        <p class="note">
+          Threshold pace is about the pace you could race for an hour. Running workouts are set in % of it: easy runs near 80%, intervals around 100-110%.
+          {now ? "" : " Without it, runs still go to your calendar in % of the threshold pace set in Intervals.icu."}
+        </p>
+      </div>
+      <TargetsCard base={base} athlete={athlete} />
+    </>
+  );
+}
+
+// What heart rate targets go by: the rider's own zones from Intervals.icu (Run settings, else another sport's), or
+// % of LTHR when there are none.
+function hrText(athlete: any) {
+  const z = runHrZones(athlete);
+  if (!z) return `Each step has a heart rate range from your LTHR (${athlete.runLthr} bpm): threshold reps at about 96-99%, easy running at 84-89%.`;
+  const from = z.from === "run" ? "Run" : z.from === "ride" ? "Ride" : "";
+  const zones = `easy running in ${atZ(z, 80)}, steady running in ${atZ(z, 90)}, threshold reps in ${atZ(z, 98)}, VO2max reps in ${atZ(z, 108)}.`;
+  if (z.from === "watts") return `Each step uses the heart rate zones you set below: ${zones}`;
+  return `Each step uses your own heart rate zones from Intervals.icu${from ? ` (${from} settings)` : ""}: ${zones}`;
+}
+const atZ = (z: any, p: number) => {
+  const x = hrZoneFor(p, z);
+  return `Z${x.n}${x.name ? " " + x.name : ""} (${bpmRange(x)})`;
+};
+
+// The zones runs use, which kind of run goes in each, and the top of each zone to change (your own zones, kept in
+// Watts Next; Intervals.icu's stay as they are). Shown when runs go by heart rate.
+const ZONE_USE = ["Recovery jogs, cool-downs", "Easy and long runs", "Steady, marathon pace", "Threshold, tempo", "VO2max, 5 km pace", "Short fast reps (on pace)", ""];
+function HrZonesCard({ base, athlete, err = "" }: { base: string; athlete: any; err?: string }) {
+  const z = runHrZones(athlete);
+  if (!z) return null;
+  const own = z.from === "watts", icu = athlete?.runHr;
+  const src = own ? "Your own zones, set here." : `From your Intervals.icu ${icu?.from === "ride" ? "Ride" : icu?.from === "run" ? "Run" : ""} settings.`;
+  return (
+    <form class="card mt-3" method="post" action={`${base}/settings/hrzones`} id="hrzones">
+      <label class="mt-0">Heart rate zones for runs</label>
+      <p class="note mt-0">{src} Change the top of any zone to use your own (say, the zones on your watch). Intervals.icu keeps its own zones; runs are sent with your bpm ranges.</p>
+      {err ? <div class="flash err">{err}</div> : null}
+      <table class="hrz">
+        <tbody>
+          {z.max.map((hi, i) => (
+            <tr>
+              <td>
+                <b>Z{i + 1}</b> {z.names[i] || ""}
+                <small class="muted block">{ZONE_USE[i] || ""}</small>
+              </td>
+              <td class="zlo">{i ? `${z.max[i - 1] + 1} to` : "up to"}</td>
+              <td>
+                <input type="number" name={`z${i + 1}`} value={String(hi)} min="80" max="230" inputmode="numeric" aria-label={`Top of Z${i + 1} (bpm)`} /> bpm
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div class="row mt-3 gap-2">
+        <button type="submit">Save zones</button>
+        {own ? <button class="ghost" type="submit" name="reset" value="1">Use Intervals.icu zones</button> : null}
+      </div>
+      <p class="note">Zones from Garmin Connect don't come through to Intervals.icu, so if your watch uses different zones, set them here (or in both).</p>
+    </form>
+  );
+}
+
+// Pace or heart rate targets for runs. Heart rate goes as % of LTHR, which Intervals.icu turns into bpm from the
+// LTHR in its run settings, so it needs one there.
+function TargetsCard({ base, athlete }: { base: string; athlete: any }) {
+  const lthr = athlete?.runLthr, by = athlete?.runBy === "hr" && lthr ? "hr" : "pace";
+  const Opt = ({ v, title, sub, off = false }: { v: string; title: string; sub: string; off?: boolean }) => (
+    <label class={off ? "opt opacity-55" : "opt"}>
+      <input type="radio" name="runby" value={v} checked={by === v} disabled={off} />
+      <span>
+        <b>{title}</b>
+        <small>{sub}</small>
+      </span>
+    </label>
+  );
+  return (
+    <>
+      <form class="card mt-3" method="post" action={`${base}/settings/pace`}>
+        <label class="mt-0">Run targets</label>
+        <div class="opts">
+          <Opt v="pace" title="Pace" sub="Each step has a pace range in min/km. Best on flat routes and the track." />
+          <Opt
+            v="hr"
+            title="Heart rate"
+            sub={lthr ? `${hrText(athlete)} Steadier on hills, in heat and on tired legs. Reps under 2 minutes keep a pace target, since heart rate can't catch up with them.` : "Needs a threshold heart rate (LTHR) in your Intervals.icu settings (Heart Rate Settings, Threshold HR)."}
+            off={!lthr}
+          />
+        </div>
+        <div class="mt-3">
+          <button type="submit">Save</button>
+        </div>
+        <p class="note">Runs already on your calendar change at the next sync, or press Sync now on the Plan page.</p>
+      </form>
+      {by === "hr" ? <HrZonesCard base={base} athlete={athlete} /> : null}
+    </>
+  );
+}
+
+function SettingsFlash({ url }: { url: URL }) {
+  const h = url.searchParams.get("hr");
+  if (h === "bad") return <div class="flash err">Each zone's top needs to be a whole number of bpm (80-230), higher than the zone below it.</div>;
+  if (h === "reset") return <div class="flash ok">Runs use your Intervals.icu zones again.</div>;
+  if (h === "saved") return <div class="flash ok">Zones saved. Runs already on your calendar change at the next sync, or press Sync now on the Plan page.</div>;
+  const p = url.searchParams.get("pace");
+  if (p === "bad") return <div class="flash err">That doesn't look like a pace or a race time. Try 4:30 for a pace, or 24:30 (or 1:52:00) for a time.</div>;
+  if (p === "cleared") return <div class="flash ok">Forgotten. Runs show in % until there's a threshold pace again.</div>;
+  if (p === "saved" || url.searchParams.get("saved")) return <div class="flash ok">Saved.</div>;
+  return null;
+}
+
+// Riders who signed in with Intervals.icu: waiting ones first, each with Approve / Remove.
+async function ridersCard(env: Env, base: string): Promise<Child> {
+  const all = Object.entries(await listRiders(env)).sort(([, a]: [string, any], [, b]: [string, any]) => Number(!!a.approved) - Number(!!b.approved) || String(b.seen).localeCompare(String(a.seen)));
+  const count = approvedCount(Object.fromEntries(all));
+  if (!all.length)
+    return (
+      <div class="card">
+        <p class="note m-0">No one else yet. Anyone with an Intervals.icu account can sign in at this page's address (they don't need the connector), then they show up here for you to approve. Up to {maxRiders(env)} riders.</p>
+      </div>
+    );
+  const Btn = ({ id, action, label, ghost = false }: { id: string; action: string; label: string; ghost?: boolean }) => (
+    <form method="post" action={`${base}/settings/riders`}>
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="action" value={action} />
+      <button class={`small${ghost ? " ghost" : ""}`} type="submit">{label}</button>
+    </form>
+  );
+  return (
+    <div class="card">
+      <ul class="riders">
+        {all.map(([id, r]: [string, any]) => (
+          <li>
+            <div class="grow">
+              <b>{r.name || id}</b>
+              <span class="note block m-0">{r.approved ? `Last opened ${dayLabel(r.seen)}` : `Waiting since ${dayLabel(r.joined)}`}</span>
+            </div>
+            {r.approved ? null : <Btn id={id} action="approve" label="Approve" />}
+            <Btn id={id} action="remove" label={r.approved ? "Remove" : "Decline"} ghost />
+          </li>
+        ))}
+      </ul>
+      <p class="note">{count} of {maxRiders(env)} places taken. Removing a rider deletes their plan, chat and check-ins here; workouts already on their Intervals.icu calendar stay.</p>
+    </div>
+  );
+}
+
+// Today's Workers AI neurons against the free daily allowance (aiusage.js), and whether it's paused after running out.
+async function aiUsageCard(env: Env): Promise<Child> {
+  const [u, out] = await Promise.all([workersAIUsage(env), env.USERS.get("train:ai-out").catch(() => null)]);
+  return <UsageCard u={u} paused={!!out} />;
+}
+
+// A Garmin Personal API key, the owner's or a rider's own: Garmin's Body Battery and sleep score go into the daily
+// readiness, and rides, sleep, HRV and resting HR that Intervals.icu leaves out are filled in from Garmin
+// (garminfill.js). Each key only ever reads its own rider's data. The owner's key is kept on their connector member
+// record; a rider's on their Watts Next record (setGarminKey). Either way the connector's Garmin tools use it too,
+// for that member only (memberGarmin in users.js). Garmin's terms say a Personal API key is for its owner's own use,
+// so riders confirm they understand that Watts Next stores theirs.
+const GARMIN_KEY_URL = "https://connect.garmin.com/app/settings/personalApiToken";
+const GARMIN_DONE = { removed: "Garmin key removed." };
+const RIDER_GARMIN_CONSENT = "I understand Garmin's terms say a Personal API key is for my own use, and that Watts Next, run by someone else, will store my key and use it only to read my own Garmin data. Garmin could revoke the key.";
+const GarminLink = () => (
+  <a href={GARMIN_KEY_URL} target="_blank" rel="noopener">Garmin Connect → Personal API</a>
+);
+
+function GarminCard({ base, owner, url, rider = false, source = null }: { base: string; owner: any; url: URL; rider?: boolean; source?: string | null }) {
+  const err = url.searchParams.get("garminerr");
+  const done = GARMIN_DONE[url.searchParams.get("garmin")];
+  const flash = err ? <p class="err mt-0">{err}</p> : done ? <p class="ok mt-0">{done}</p> : null;
+  if (!owner?.athleteId)
+    return (
+      <div class="card">
+        <p class="note m-0">Garmin needs an Intervals.icu account. Pick one above first.</p>
+      </div>
+    );
+  const KeyField = ({ label }: { label: string }) => (
+    <>
+      <label for="gkey">{label}</label>
+      <input id="gkey" name="gkey" type="password" autocomplete="off" required />
+    </>
+  );
+  const uses = `Garmin's sleep, HRV, Body Battery, stress and activity load give you Garmin-style readiness and the Readiness page, and if Intervals.icu leaves out rides, sleep or HRV, Watts Next fills them in from Garmin.${rider ? " If you also use the Claude connector, it gets the Garmin tools too, reading only your own data." : " Your Claude connector gets the Garmin tools too."}`;
+  if (owner.garminKey) {
+    const saved = owner.garminSavedAt ? dayLabel(owner.garminSavedAt.slice(0, 10), { day: "numeric", month: "short", year: "numeric" }) : "";
+    // The key box stays hidden until Replace key is pressed (or a replacement just failed, to show why).
+    const open = !!err;
+    return (
+      <div class="card">
+        {flash}
+        <div class="acct">
+          <div class="grow">
+            <b>Connected</b>
+            <span class="note block m-0">{saved ? `Added ${saved}` : "Read-only"}</span>
+          </div>
+          <button id="grep" class="ghost small" type="button" hidden={open} onclick="this.hidden=true;var f=document.getElementById('grepf');f.hidden=false;f.querySelector('input[name=gkey]').focus()">Replace</button>
+          <form method="post" action={`${base}/settings/garmin`} onsubmit="return confirm('Remove your Garmin key?')">
+            <input type="hidden" name="action" value="remove" />
+            <button class="ghost small" type="submit">Remove</button>
+          </form>
+        </div>
+        <form method="post" action={`${base}/settings/readiness`} class="rsrcform">
+          <span class="note">Readiness on Today:</span>
+          <div class="feels">
+            <button type="submit" name="source" value="garmin" class={`feel${source !== "watts" ? " on" : ""}`}>Garmin-style</button>
+            <button type="submit" name="source" value="watts" class={`feel${source === "watts" ? " on" : ""}`}>Watts Next's own</button>
+          </div>
+        </form>
+        {url.searchParams.get("readiness") ? <p class="ok mx-0 mt-1.5 mb-0">Readiness updated.</p> : null}
+        <p class="note">
+          {uses} Read-only. Keys expire after up to a year: when it stops working, create a new one in <GarminLink /> and replace it here.
+        </p>
+        <form id="grepf" method="post" action={`${base}/settings/garmin`} class="mt-3" hidden={!open}>
+          <input type="hidden" name="action" value="save" />
+          <KeyField label="New key" />
+          <div class="row mt-3">
+            <button type="submit">Save new key</button>
+            <button class="ghost" type="button" onclick="this.form.hidden=true;this.form.reset();document.getElementById('grep').hidden=false">Cancel</button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+  return (
+    <form class="card" method="post" action={`${base}/settings/garmin`}>
+      {flash}
+      <p class="note mt-0">Optional. Add your own Garmin Personal API key and {uses} Read-only: it can't change anything in Garmin.</p>
+      <input type="hidden" name="action" value="save" />
+      <KeyField label="Garmin API key" />
+      <p class="note">
+        Create one in <GarminLink />. It's used only to read your own data.
+      </p>
+      {rider ? (
+        <label class="opt mt-3">
+          <input type="checkbox" name="consent" value="1" required />
+          <small>{RIDER_GARMIN_CONSENT}</small>
+        </label>
+      ) : null}
+      <div class="mt-3">
+        <button type="submit">Connect Garmin</button>
+      </div>
+    </form>
+  );
+}
+
+// Intervals.icu webhook status and setup steps.
+async function hookCard(env: Env, base: string, url: URL): Promise<Child> {
+  const err = url.searchParams.get("hookerr");
+  const flash = err ? <p class="err">{err}</p> : url.searchParams.get("hooked") ? <p class="note text-accent">Connected.</p> : null;
+  if (!webhookReady(env)) {
+    const here = url.origin + base;
+    return (
+      <div class="card">
+        <p class="note mt-0">Rides are picked up at the morning runs, when you open Today or check in. To pick them up within a minute or two of uploading:</p>
+        <ol class="note">
+          <li>
+            Create an app at <a href="https://intervals.icu/oauth/apply" rel="noopener">intervals.icu/oauth/apply</a> and wait for it to be approved.
+          </li>
+          <li>
+            In Intervals.icu Settings, find the app and press Manage App. Add the redirect URL <code>{here}/settings/connected</code> and the webhook URL <code>{here}/webhook</code> ticking ACTIVITY_UPLOADED and ACTIVITY_ANALYZED. For the webhook authorization header, make up a long random string and enter <code>Bearer &lt;string&gt;</code>.
+          </li>
+          <li>
+            In Cloudflare, add the secrets <code>INTERVALS_CLIENT_ID</code> and <code>INTERVALS_CLIENT_SECRET</code> from that page, and <code>INTERVALS_WEBHOOK_SECRET</code> set to the same random string.
+          </li>
+          <li>Come back here and press Connect.</li>
+        </ol>
+      </div>
+    );
+  }
+  const link = await webhookLink(env);
+  const last = await env.USERS.get("train:webhook:last");
+  return (
+    <div class="card row">
+      {flash}
+      <div class="grow note m-0">
+        {link ? `Connected. New rides are picked up within a minute or two of uploading.${last ? ` Last update ${last.slice(0, 16).replace("T", " ")} UTC.` : ""}` : "Set up in Cloudflare. Connect your Intervals.icu account so it sends new rides here."}
+      </div>
+      <a class={`btn${link ? " ghost" : ""}`} href={`${base}/settings/connect`}>{link ? "Reconnect" : "Connect"}</a>
+    </div>
+  );
+}
+
+// ---------- the pages ----------
+
+// Settings for riders other than the owner: their account, signing out, and deleting what Watts Next keeps.
+async function riderSettingsPage(ctx: any) {
+  const { base, owner, athlete, url } = ctx;
+  const source = (await loadPlan(ctx.env))?.readinessSource;
+  return trainPage(
+    base,
+    "Settings",
+    <>
+      <SettingsFlash url={url} />
+      <h1>Settings</h1>
+      <p class="sub">Signed in with Intervals.icu as {athlete?.name || owner?.name || "you"}.</p>
+      <h2>Intervals.icu account</h2>
+      <AccountCard base={base} owner={owner} athlete={athlete} about="Your plan's workouts go to this account's calendar, and FTP and recovery data come from it." />
+      <h2 id="pace">Running</h2>
+      <PaceCard base={base} athlete={athlete} />
+      <h2 id="garmin">Garmin</h2>
+      <GarminCard base={base} owner={owner} url={url} rider source={source} />
+      <h2>Your data</h2>
+      <form class="card" method="post" action={`${base}/settings/delete`} onsubmit="return confirm('Delete your plan, coach chat and check-ins? This can\'t be undone.')">
+        <p class="note mt-0">Deletes your plan, coach chat, check-ins and saved ride graphs, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your rides on Intervals.icu stay. You also leave Watts Next; signing in again asks the owner to approve you again.</p>
+        <button class="ghost" type="submit">Delete my Watts Next data</button>
+      </form>
+    </>,
+    { active: "/settings" }
+  );
+}
+
+export async function settingsPage(ctx: any) {
+  if (!ctx.isOwner) return riderSettingsPage(ctx);
+  const { env, base, url, owner, athlete } = ctx;
+  const fixed = !!env.OWNER_ATHLETE_ID;
+  const [choices, plan, riders, usage, hook] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookCard(env, base, url)]);
+  const source = plan?.readinessSource;
+  const current = owner ? (owner.legacy ? "owner" : String(owner.athleteId)) : "";
+  const q = url.searchParams;
+  const flash =
+    q.get("saved") || q.get("pace") ? (
+      <SettingsFlash url={url} />
+    ) : q.get("full") ? (
+      <div class="flash err">Watts Next is full ({maxRiders(env)} riders). Remove someone first, or raise WATTS_MAX_RIDERS in Cloudflare.</div>
+    ) : q.get("err") ? (
+      <div class="flash err">That account isn't a member any more.</div>
+    ) : null;
+  const about = `Workouts go to this account's calendar, and FTP${owner?.garminKey ? ", recovery and Garmin data" : " and recovery data"} come from it.`;
+  return trainPage(
+    base,
+    "Settings",
+    <>
+      {flash}
+      <h1>Settings</h1>
+      <p class="sub">Only you can see the account, riders, Garmin and instant-update settings.</p>
+      <h2>Riders</h2>
+      {riders}
+      {usage ? (
+        <>
+          <h2>Workers AI today</h2>
+          {usage}
+        </>
+      ) : null}
+      <h2>Intervals.icu account</h2>
+      {fixed ? (
+        <AccountCard base={base} owner={owner} athlete={athlete} about={about} />
+      ) : (
+        <form class="card" method="post" action={`${base}/settings`}>
+          <label for="o">Train with</label>
+          {choices.length ? (
+            <>
+              <select id="o" name="owner">
+                {choices.map((c) => (
+                  <option value={c.sub} selected={c.sub === current}>{c.name}</option>
+                ))}
+              </select>
+              <p class="note">
+                {about}
+                {athlete?.ftp ? ` Current FTP: ${athlete.ftp} W.` : ""}
+              </p>
+              <div class="mt-3">
+                <button type="submit">Save</button>
+              </div>
+            </>
+          ) : (
+            <p class="note">No members yet. Join at the connector's join page first.</p>
+          )}
+        </form>
+      )}
+      <h2 id="pace">Running</h2>
+      <PaceCard base={base} athlete={athlete} />
+      <h2 id="garmin">Garmin</h2>
+      <GarminCard base={base} owner={owner} url={url} source={source} />
+      <h2>Instant updates</h2>
+      {hook}
+      {fixed ? null : (
+        <>
+          <h2>Session</h2>
+          <ActionList items={[{ action: `${base}/logout`, title: "Sign out", sub: "Otherwise you stay signed in on this device for 90 days." }]} />
+        </>
+      )}
+    </>,
+    { active: "/settings" }
+  );
+}
