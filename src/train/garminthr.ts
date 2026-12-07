@@ -24,29 +24,6 @@ export function thresholdOffer(snap, athlete, skip = null) {
   return out;
 }
 
-const NAMES = { ftp: "FTP", lthr: "LTHR" };
-const shortDay = (d) => (d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "");
-
-// The card: one row per value with Garmin's and Intervals.icu's, one Update button for all and "Not now".
-// `back` is where to return ("" for Today, "readiness").
-export function offerCard(base, items, { back = "", done = null, err = null } = {}) {
-  if (done) return `<div class="flash thrdone">${done === "both" ? "FTP and LTHR" : NAMES[done] || "Thresholds"} updated in Intervals.icu.</div>`;
-  if (!items.length) return err ? errNote(base, err) : "";
-  const rows = items
-    .map((x) => `<li><b>${NAMES[x.key]}</b><span><s>${x.icu ? `${x.icu} ${x.unit}` : "not set"}</s> → <b>${x.garmin} ${x.unit}</b></span><small class="note">${x.key === "ftp" ? `Garmin, from your ride on ${shortDay(x.from)}` : "Garmin heart rate zones"}</small></li>`)
-    .join("");
-  const what = items.map((x) => NAMES[x.key]).join(" and ");
-  return `<form class="card throffer" method="post" action="${base}/thresholds"><input type="hidden" name="back" value="${back}">
-<h3>Garmin has a different ${what}</h3><ul>${rows}</ul>
-<p class="note">Update Intervals.icu so your workouts and training load use Garmin's numbers.${items.some((x) => x.key === "lthr") ? " Heart rate zones stay as they are." : ""}</p>${err ? errNote(base, err) : ""}
-<div class="acts">${items.map((x) => `<input type="hidden" name="${x.key}" value="${x.garmin}">`).join("")}<button type="submit" name="do" value="update">Update ${what}</button>${back === "" ? `<button class="ghost" type="submit" name="do" value="skip">Not now</button>` : ""}</div></form>`;
-}
-
-const errNote = (base, err) =>
-  err === "scope"
-    ? `<p class="note bad">Intervals.icu didn't let Watts Next change your settings. <a href="${base}/login/intervals">Sign in with Intervals.icu again</a> to allow it, then try again.</p>`
-    : `<p class="note bad">Intervals.icu didn't take the update. Try again in a minute.</p>`;
-
 // Write the values to Intervals.icu. Returns "ftp" | "lthr" | "both"; throws { scope: true } when the
 // sign-in doesn't allow changing settings.
 export async function applyThresholds(cred, { ftp = null, lthr = null }) {

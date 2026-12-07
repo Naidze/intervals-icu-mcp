@@ -1,13 +1,14 @@
 // The Coach page: chat with the AI coach (ai-config.js) about your training; it can move, swap and skip rides for you.
 
 import { AI_LIMITS } from "./rider.js";
-import { escapeHtml as esc, plainDates } from "../util.js";
+import { plainDates } from "../util.js";
 import { logChanges } from "./adapt.js";
 import { aiSteps, chat, geminiTrouble, hasCoachAI, stepName } from "./gemini.js";
 import { HOVER_JS } from "./graph.js";
 import { trainPage } from "./layout.js";
 import { Raw, render } from "./jsx.js";
-import { draftCard, draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm, withThr } from "./photo.js";
+import { DraftCard, draftCard } from "./cards.js";
+import { draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm, withThr } from "./photo.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 
 const CHAT_KEY = "train:chat";
@@ -42,7 +43,7 @@ const SUGGESTIONS = [
 // server whether the reply to this message (its id `cid`) has landed, for a little while, before giving up.
 // The camera button sends a workout photo (on a phone it offers the camera or the photo library): the page shrinks
 // it (1600 px JPEG for reading, a small copy for the chat history) and sends it like a message, with whatever is
-// typed in the box as its caption. The answer can carry a preview card (photo.js draftCard) whose Save / Cancel
+// typed in the box as its caption. The answer can carry a preview card (cards.tsx DraftCard) whose Save / Cancel
 // buttons post in the background and swap the card for the result.
 const CHAT_JS = `(function(){
 var chat=document.getElementById('chat'),ask=document.getElementById('ask'),q=document.getElementById('q'),go=document.getElementById('go'),
@@ -170,14 +171,13 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
 
 // One chat message. A photo you sent shows as a small picture; a workout read from one shows its preview card.
 function Msg({ m, base, today }: { m: any; base: string; today: string }) {
-  const card = m.draft ? draftCard(base, m.draft, m.cid || "", today) : "";
   return (
-    <div class={`msg ${m.role}${m.error ? " err" : ""}${card ? " pmsg" : ""}`}>
+    <div class={`msg ${m.role}${m.error ? " err" : ""}${m.draft ? " pmsg" : ""}`}>
       {m.photo ? <img class="pthumb" src={m.photo} alt="Workout photo" /> : null}
       {m.text}
       {m.changes?.length ? <small>Changed: {m.changes.join(" ")}</small> : null}
       {noteOf(m) ? <small>{noteOf(m)}</small> : null}
-      <Raw html={card} />
+      {m.draft ? <DraftCard base={base} d={m.draft} cid={m.cid || ""} today={today} /> : null}
     </div>
   );
 }

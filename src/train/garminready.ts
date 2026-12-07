@@ -63,20 +63,6 @@ export function teFor(list, { start = null, name = null, sport = null } = {}) {
   }
   return null;
 }
-const LABELS = { RECOVERY: "Recovery", AEROBIC_BASE: "Base", TEMPO: "Tempo", LACTATE_THRESHOLD: "Threshold", VO2MAX: "VO2 max", ANAEROBIC_CAPACITY: "Anaerobic", SPRINT: "Sprint" };
-// Garmin's message keys read like IMPROVING_AEROBIC_FITNESS_2: words, without the number.
-const msgText = (m) => {
-  const t = String(m || "").replace(/_\d+$/, "").replace(/_/g, " ").toLowerCase();
-  return t && !/^no /.test(t) ? t.charAt(0).toUpperCase() + t.slice(1) : "";
-};
-const TE_WORD = (v) => (v == null ? "" : v < 1 ? "none" : v < 2 ? "minor" : v < 3 ? "maintaining" : v < 4 ? "improving" : v < 5 ? "highly improving" : "overreaching");
-export function teLine(a, esc = (x) => x) {
-  if (!a || (a.te == null && a.ate == null)) return "";
-  const bar = (v, cls) => `<span class="tebar ${cls}"><i style="width:${Math.min(100, ((v || 0) / 5) * 100)}%"></i></span>`;
-  const msg = msgText(a.teMsg);
-  return `<div class="te"><div class="terow"><span>Aerobic</span>${bar(a.te, "ae")}<b>${a.te != null ? a.te.toFixed(1) : "–"}</b><em>${TE_WORD(a.te)}</em></div><div class="terow"><span>Anaerobic</span>${bar(a.ate, "an")}<b>${a.ate != null ? a.ate.toFixed(1) : "–"}</b><em>${TE_WORD(a.ate)}</em></div><p class="note sm" style="margin:4px 0 0"><b>Garmin training effect</b>${a.label && LABELS[a.label] ? ` · ${LABELS[a.label]}` : ""}${a.load != null ? ` · load ${Math.round(a.load)}` : ""}${msg ? ` · ${esc(msg)}` : ""}</p></div>`;
-}
-
 // Which part of each activity's load counts as low aerobic, high aerobic or anaerobic (Garmin's load focus).
 // The anaerobic share follows the anaerobic training effect; the aerobic rest goes by Garmin's label.
 const HIGH_AEROBIC = new Set(["TEMPO", "LACTATE_THRESHOLD", "VO2MAX"]);
