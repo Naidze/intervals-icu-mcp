@@ -6,17 +6,18 @@ import { ease, isHard, isWeeklyStrength, moveLater } from "./adapt.js";
 import { allSessions, daysOfWeek, rebuildWeek, weekLoad, weekOf, weekTime } from "./plan.js";
 import { sportOf } from "./sport.js";
 import { libraryFor, workoutById } from "./workouts.js";
+import type { Day, Plan, Week } from "../types.js";
 
-export const sessionAt = (plan, date) => allSessions(plan).find((s) => s.date === date) || null;
+export const sessionAt = (plan: Plan, date: Day) => allSessions(plan).find((s) => s.date === date) || null;
 
 // The calendar workout on a day that no longer has a ride gets deleted on the next sync.
-function vacate(plan, s) {
+function vacate(plan: Plan, s) {
   if (s.eventId != null) (plan.pendingDeletes = plan.pendingDeletes || []).push(s.eventId);
   delete s.eventId;
   delete s.synced;
 }
 
-function place(plan, s) {
+function place(plan: Plan, s) {
   const wk = weekOf(plan, s.date);
   if (!wk) return false;
   wk.sessions.push(s);
@@ -24,7 +25,7 @@ function place(plan, s) {
   return true;
 }
 
-function unplace(plan, s) {
+function unplace(plan: Plan, s) {
   for (const w of plan.weeks) {
     const i = w.sessions.indexOf(s);
     if (i >= 0) w.sessions.splice(i, 1);
@@ -32,7 +33,7 @@ function unplace(plan, s) {
 }
 
 // Move a planned ride. If the other day has a planned ride, the two swap days.
-export function moveSession(plan, from, to, today) {
+export function moveSession(plan: Plan, from, to, today: Day) {
   const s = sessionAt(plan, from);
   if (!s || s.status !== "planned" || to < today || to === from || !weekOf(plan, to)) return { error: "That ride can't be moved there." };
   const other = sessionAt(plan, to);
@@ -52,7 +53,7 @@ export function moveSession(plan, from, to, today) {
 }
 
 // Replace the workout on a day (or add one on a rest day).
-export function setWorkout(plan, date, workoutId, today) {
+export function setWorkout(plan: Plan, date: Day, workoutId, today: Day) {
   let w = workoutById(workoutId);
   // Another rider's coach-built workout isn't this plan's (the registry of them is shared, workouts.js useCustom).
   if (w?.custom && !plan.custom?.[w.id]) w = null;
@@ -78,7 +79,7 @@ export function setWorkout(plan, date, workoutId, today) {
   return { text: `Changed ${date} from ${was.name} to ${w.name}.` };
 }
 
-export function skipSession(plan, date, today) {
+export function skipSession(plan: Plan, date: Day, today: Day) {
   const s = sessionAt(plan, date);
   if (!s || s.status !== "planned" || date < today) return { error: "That ride can't be skipped." };
   s.status = "skipped";
@@ -87,7 +88,7 @@ export function skipSession(plan, date, today) {
   return { text: `Skipped ${workoutById(s.workoutId).name} on ${date}.` };
 }
 
-export function unskipSession(plan, date, today) {
+export function unskipSession(plan: Plan, date: Day, today: Day) {
   const s = sessionAt(plan, date);
   if (!s || s.status !== "skipped" || date < today) return { error: "Nothing to bring back." };
   s.status = "planned";
@@ -97,7 +98,7 @@ export function unskipSession(plan, date, today) {
 // Make one day a strength day (your own strength session instead of a ride). The ride there comes off the
 // plan and the calendar, a hard ride the next day is eased, and a displaced key ride moves to a free easy day
 // this week when one fits. Undo brings the ride back. Returns { text, changes } or { error }.
-export function makeStrength(plan, date, today) {
+export function makeStrength(plan: Plan, date: Day, today: Day) {
   if (date < today || !weekOf(plan, date)) return { error: "That day can't be changed." };
   if (plan.strengthDates?.[date] || isWeeklyStrength(plan, date)) return { error: "That's already a strength day." };
   const s = sessionAt(plan, date);
@@ -121,7 +122,7 @@ export function makeStrength(plan, date, today) {
   return { text: `Made ${date} a strength day${name ? ` (took ${name} off the plan)` : ""}.`, changes };
 }
 
-export function undoStrength(plan, date, today) {
+export function undoStrength(plan: Plan, date: Day, today: Day) {
   const entry = plan.strengthDates?.[date];
   if (!entry || date < today) return { error: "Nothing to undo there." };
   delete plan.strengthDates[date];
@@ -135,7 +136,7 @@ export function undoStrength(plan, date, today) {
 
 // Re-plan a week from today on by the rules (its recovery flag may have changed). Done rides and rides you
 // skipped stay; days that lose their ride lose the calendar workout too, the rest is replaced on the next sync.
-function refillWeek(plan, week, today) {
+function refillWeek(plan: Plan, week: Week, today: Day) {
   const before = week.sessions.filter((s) => s.date >= today && s.status === "planned" && s.eventId != null);
   rebuildWeek(plan, week, daysOfWeek(plan, week), today, { keepSkipped: true });
   const kept = new Set(week.sessions.filter((s) => s.date >= today && s.status === "planned").map((s) => s.date));
@@ -198,7 +199,7 @@ export function alternatives(s) {
 }
 
 // Days a ride can move to: from today to the end of next week, within the plan.
-export function moveTargets(plan, from, today) {
+export function moveTargets(plan: Plan, from, today: Day) {
   const wk = weekOf(plan, today) || plan.weeks[0];
   const end = addDays(wk.start, 13);
   const out = [];

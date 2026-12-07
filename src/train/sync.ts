@@ -8,17 +8,18 @@ import { allSessions, planExternalId } from "./plan.js";
 import { SPORTS, sportOf } from "./sport.js";
 import { runHrZones, validZones } from "./owner.js";
 import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
+import type { Env, Plan } from "../types.js";
 
 export const SYNC_DAYS = 14;
 const PLAN_KEY = "train:plan";
 
 // The plan also carries (not saved) the threshold pace runs are sent with: Intervals.icu's (from the cached athlete
 // info), else the one given in Watts Next settings. See runPace.
-export async function loadPlan(env) {
-  const plan = await env.USERS.get(PLAN_KEY, "json");
+export async function loadPlan(env: Env) {
+  const plan = await env.USERS.get<Plan>(PLAN_KEY, "json");
   useCustom(plan?.custom);
   if (plan) {
-    const [athlete, mine, by, hr] = await Promise.all(["train:athlete", "train:runpace", "train:runby", "train:hrzones"].map((k) => env.USERS.get(k, k === "train:athlete" || k === "train:hrzones" ? "json" : undefined).catch(() => null)));
+    const [athlete, mine, by, hr]: any[] = await Promise.all(["train:athlete", "train:runpace", "train:runby", "train:hrzones"].map((k) => env.USERS.get(k, k === "train:athlete" || k === "train:hrzones" ? "json" : undefined).catch(() => null)));
     setRunPace(plan, athlete?.runPace || Number(mine) || null);
     // Heart rate targets only with an LTHR in Intervals.icu (as in thresholds, owner.js).
     // (A setting saved by heart rate stays so while the athlete info cache refills.)
@@ -28,9 +29,9 @@ export async function loadPlan(env) {
   return plan;
 }
 // Kept off the saved plan (not enumerable, so JSON leaves it out).
-export const setRunPace = (plan, speed) => Object.defineProperty(plan, "runPace", { value: speed || null, enumerable: false, configurable: true, writable: true });
+export const setRunPace = (plan: Plan, speed) => Object.defineProperty(plan, "runPace", { value: speed || null, enumerable: false, configurable: true, writable: true });
 // Workouts the coach built (plan.custom) stay only while a session uses them.
-export function savePlan(env, plan) {
+export function savePlan(env: Env, plan: Plan) {
   if (plan.custom) {
     const used = new Set(plan.weeks.flatMap((w) => w.sessions).flatMap((s) => [s.workoutId, s.original]));
     for (const id of Object.keys(plan.custom)) if (!used.has(id)) delete plan.custom[id];
@@ -38,7 +39,7 @@ export function savePlan(env, plan) {
   }
   return env.USERS.put(PLAN_KEY, JSON.stringify(plan));
 }
-export const deletePlanRecord = (env) => env.USERS.delete(PLAN_KEY);
+export const deletePlanRecord = (env: Env) => env.USERS.delete(PLAN_KEY);
 
 const ROLE_NOTE = {
   quality: "Key session of the week.",
@@ -107,7 +108,7 @@ export async function syncPlan(apiKey, plan, today, { all = false } = {}) {
 
 // Remove calendar workouts this plan put there on or after `from` (when a plan is replaced or ended).
 // Best effort: a workout already deleted in Intervals.icu is fine.
-export async function removeFutureEvents(apiKey, plan, from, keepDates = new Set()) {
+export async function removeFutureEvents(apiKey, plan: Plan, from, keepDates = new Set()) {
   const gone = allSessions(plan).filter((s) => s.eventId != null && s.date >= from && !keepDates.has(s.date) && s.status === "planned");
   await Promise.all(gone.map((s) => intervals(apiKey, `/athlete/0/events/${s.eventId}`, { method: "DELETE" }).catch(() => null)));
   return gone.length;

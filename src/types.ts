@@ -53,7 +53,7 @@ export interface Workout {
   duration: number; // seconds
   tss: number;
   steps: Step[];
-  [extra: string]: unknown;
+  [extra: string]: any;
 }
 
 // ---- the plan (KV train:plan, see plan.ts) ----
@@ -68,7 +68,7 @@ export interface Actual {
   ids?: string[];
   score?: number | null;
   also?: { n: number; commutes: number; time: number; load: number };
-  [extra: string]: unknown;
+  [extra: string]: any;
 }
 
 export interface Session {
@@ -83,7 +83,7 @@ export interface Session {
   original?: string;
   eventId?: string | number;
   synced?: string;
-  [extra: string]: unknown;
+  [extra: string]: any;
 }
 
 export type Phase = "base" | "build" | "peak" | "taper";
@@ -94,7 +94,7 @@ export interface Week {
   phase: Phase;
   recovery: boolean;
   sessions: Session[];
-  [extra: string]: unknown;
+  [extra: string]: any;
 }
 
 export interface Goal {
@@ -103,7 +103,7 @@ export interface Goal {
   date?: Day;
   name?: string;
   focus?: string;
-  [extra: string]: unknown;
+  [extra: string]: any;
 }
 
 export interface Plan {
@@ -119,15 +119,15 @@ export interface Plan {
   weeks: Week[];
   aiDaily?: boolean;
   ftpStart?: number;
-  note?: unknown;
-  readiness?: unknown;
+  note?: any;
+  readiness?: any;
   runs?: Record<Day, { time: number; load?: number; [extra: string]: unknown }>;
-  lifts?: Record<Day, unknown>;
-  extras?: Record<Day, unknown>;
-  liftMain?: Record<Day, unknown>;
+  lifts?: Record<Day, any>;
+  extras?: Record<Day, any[]>;
+  liftMain?: Record<Day, any>;
   custom?: Record<string, Workout>;
-  log?: unknown[];
-  pendingDeletes?: unknown[];
-  strengthDates?: unknown;
-  [extra: string]: unknown;
+  log?: any[];
+  pendingDeletes?: any[];
+  strengthDates?: any;
+  [extra: string]: any;
 }
