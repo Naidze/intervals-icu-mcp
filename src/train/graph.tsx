@@ -21,24 +21,24 @@ export function longDur(s: number): string {
   return m % 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m / 60} h`;
 }
 // "12:30" (minutes:seconds into the workout), "1:05:00" past an hour.
-const clock = (s) => {
+const clock = (s: number) => {
   s = Math.round(s);
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = String(s % 60).padStart(2, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
 };
-const stepDur = (s) => (s < 60 ? `${s} s` : s % 60 ? `${shortDur(s)}` : `${s / 60} min`);
+const stepDur = (s: any) => (s < 60 ? `${s} s` : s % 60 ? `${shortDur(s)}` : `${s / 60} min`);
 
-const segZone = (s, u) => u.zoneOf(s.p != null ? s.p : (s.from + s.to) / 2);
+const segZone = (s: any, u: any) => u.zoneOf(s.p != null ? s.p : (s.from + s.to) / 2);
 
 // Header summary, e.g. "54 min · 27 min at 200 W", "50 min · 30 min at 4:25/km" or "62 min · 15 min of work".
 export function summaryLine(w: Partial<Workout>, thr: any) {
   const u = thr && typeof thr === "object" && thr.zoneOf ? thr : unitsFor(sportOf(w), thr);
-  const work = flatten(w.steps).filter((s) => s.p != null && s.p > u.work);
-  const workSecs = work.reduce((a, s) => a + s.d, 0);
-  if (!workSecs) return longDur(w.duration);
-  const ps = new Set(work.map((s) => s.p));
+  const work = flatten(w.steps).filter((s: any) => s.p != null && s.p > u.work);
+  const workSecs = work.reduce((a: any, s: any) => a + s.d, 0);
+  if (!workSecs) return longDur(w.duration!);
+  const ps = new Set(work.map((s: any) => s.p));
   const at = ps.size === 1 ? ` at ${u.at(work[0].p, work[0].d) || `${work[0].p}%`}` : " of work";
-  return `${longDur(w.duration)} · ${longDur(workSecs)}${at}`;
+  return `${longDur(w.duration!)} · ${longDur(workSecs)}${at}`;
 }
 
 // Hover (or tap) on a chart: a guide line and a tooltip with the values at that point.
@@ -79,9 +79,9 @@ interface GraphOpts {
 export function PowerGraph({ steps, units, compact = false, ride = null, sport = "ride" }: { steps: Step[]; units: any } & GraphOpts) {
   const u = asUnits(units, sport);
   const segs = flatten(steps);
-  const rp = ride?.w?.length && ride.ftp ? ride.w.map((v) => (v / ride.ftp) * 100) : null;
-  const total = Math.max(segs.reduce((a, s) => a + s.d, 0), rp ? rp.length * ride.step : 0, ride?.h?.length ? ride.h.length * ride.step : 0) || 1;
-  const maxP = Math.max(100, ...segs.map((s) => (s.p != null ? s.p : Math.max(s.from, s.to))), ...(rp ? [Math.min(160, Math.max(...rp))] : []));
+  const rp = ride?.w?.length && ride.ftp ? ride.w.map((v) => (v / ride.ftp!) * 100) : null;
+  const total = Math.max(segs.reduce((a: any, s: any) => a + s.d, 0), rp ? rp.length * ride!.step : 0, ride?.h?.length ? ride.h.length * ride.step : 0) || 1;
+  const maxP = Math.max(100, ...segs.map((s: any) => (s.p != null ? s.p : Math.max(s.from, s.to))), ...(rp ? [Math.min(160, Math.max(...rp))] : []));
   const yMax = compact ? Math.max(115, maxP) : Math.ceil((maxP + 12) / 10) * 10;
   const W = compact ? 300 : 640, H = compact ? 64 : 230;
   const run = u.sport === "run";
@@ -109,7 +109,7 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
   }
 
   if (rp) {
-    const pts = rp.map((p, i) => `${f(x((i + 0.5) * ride.step))},${f(y(Math.min(p, yMax)))}`).join(" ");
+    const pts = rp.map((p, i) => `${f(x((i + 0.5) * ride!.step))},${f(y(Math.min(p, yMax)))}`).join(" ");
     shapes.push(<polyline class="gride" points={pts} />);
   }
   // Heart rate on its own scale (bpm, labelled on the right): from a little under the lowest to a little over
@@ -122,7 +122,7 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
       const lo = Math.max(30, Math.floor((Math.min(...vals) - 10) / 10) * 10), hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
       const yh = (v: number) => T + ph - ((v - lo) / (hi - lo)) * ph;
       const runs: string[][] = [[]];
-      hrs.forEach((v, i) => (v > 0 ? runs[runs.length - 1].push(`${f(x((i + 0.5) * ride.step))},${f(yh(v))}`) : runs[runs.length - 1].length && runs.push([])));
+      hrs.forEach((v, i) => (v > 0 ? runs[runs.length - 1].push(`${f(x((i + 0.5) * ride!.step))},${f(yh(v))}`) : runs[runs.length - 1].length && runs.push([])));
       for (const r of runs) if (r.length > 1) shapes.push(<polyline class="ghr" points={r.join(" ")} />);
       if (!compact) for (const v of [lo, hi]) hrAxis.push(<text class="ghrl" x={W - Rm} y={f(yh(v) + (v === lo ? -4 : 12))}>{v} bpm</text>);
     }
@@ -148,7 +148,7 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
   axes.push(<line class="gbase" x1={L} x2={W - Rm} y1={f(y(0))} y2={f(y(0))} />);
 
   // Hover points: every 30 s of a ride (its trace step), or every minute of a planned workout.
-  const step = rp || hrs ? ride.step : total > 5400 ? 60 : 30;
+  const step = rp || hrs ? ride!.step : total > 5400 ? 60 : 30;
   const pts = [];
   for (let at = 0, i = 0; at < total; at += step, i++) {
     const mid = at + step / 2;
@@ -162,7 +162,7 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
       const pct = Math.round(seg.p != null ? seg.p : seg.from + ((seg.to - seg.from) * (mid - a)) / seg.d);
       r.push(["Plan", u.at(pct) ? `${u.at(pct)} (${pct}%)` : `${pct}%`, `z${u.zoneOf(pct)}`]);
     }
-    if (rp && ride.w[i] != null) r.push(["Your power", `${Math.round(ride.w[i])} W`, "ride"]);
+    if (rp && ride!.w![i] != null) r.push(["Your power", `${Math.round(ride!.w![i])} W`, "ride"]);
     if (hrs && hrs[i] > 0) r.push(["Heart rate", `${Math.round(hrs[i])} bpm`, "hr"]);
     if (r.length) pts.push({ x: f(x(mid)) / W, t: `${clock(at)}${seg ? ` · ${seg.label || u.zones[segZone(seg, u) - 1].name}` : ""}`, r });
   }
@@ -178,16 +178,16 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
     </Hover>
   );
 }
-export const powerGraph = (steps: Step[], units, opts: GraphOpts = {}) => render(<PowerGraph steps={steps} units={units} {...opts} />);
+export const powerGraph = (steps: Step[], units: any, opts: GraphOpts = {}) => render(<PowerGraph steps={steps} units={units} {...opts} />);
 
 export function ZoneLegend({ steps, units = null, sport = "ride" }: { steps: Step[]; units?: any; sport?: string }) {
   const u = asUnits(units, sport);
   const Z = u.zones;
-  const used = new Set(flatten(steps).map((s) => segZone(s, u)));
-  const range = (z) => (z.id === 1 ? `<${z.max + 1}%` : z.id === 6 ? `>${Z[4].max}%` : `${Z[z.id - 2].max + 1}-${z.max}%`);
+  const used = new Set(flatten(steps).map((s: any) => segZone(s, u)));
+  const range = (z: any) => (z.id === 1 ? `<${z.max + 1}%` : z.id === 6 ? `>${Z[4].max}%` : `${Z[z.id - 2].max + 1}-${z.max}%`);
   return (
     <ul class="legend">
-      {Z.filter((z) => used.has(z.id)).map((z) => (
+      {Z.filter((z: any) => used.has(z.id)).map((z: any) => (
         <li>
           <i class={`sw z${z.id}`}></i>Z{z.id} {z.name.toLowerCase()} {range(z)}
         </li>
@@ -195,7 +195,7 @@ export function ZoneLegend({ steps, units = null, sport = "ride" }: { steps: Ste
     </ul>
   );
 }
-export const zoneLegend = (steps: Step[], units = null, sport = "ride") => render(<ZoneLegend steps={steps} units={units} sport={sport} />);
+export const zoneLegend = (steps: Step[], units: any = null, sport = "ride") => render(<ZoneLegend steps={steps} units={units} sport={sport} />);
 
 // One row per step. A repeat is a block: its count ("13×") on the left, spanning one row per step inside it (work,
 // then rest), each with its own duration, % FTP and watts (or % and pace for a run), the way Garmin Connect shows
@@ -203,12 +203,12 @@ export const zoneLegend = (steps: Step[], units = null, sport = "ride") => rende
 // how far they come to at that pace ("≈ 800 m").
 export function StepRows({ steps, units = null, sport = "ride" }: { steps: Step[]; units?: any; sport?: string }) {
   const u = asUnits(units, sport);
-  const pw = (s) =>
+  const pw = (s: Step) =>
     s.p != null ? { pct: `${s.p}%`, w: u.at(s.p, s.d) || "" } : { pct: `${s.from} → ${s.to}%`, w: u.ramp(s.from, s.to) || "" };
-  const bar = (s) =>
-    s.p != null ? `background:var(--z${segZone(s, u)})` : `background:linear-gradient(var(--z${u.zoneOf(Math.max(s.from, s.to))}),var(--z${u.zoneOf(Math.min(s.from, s.to))}))`;
-  const nameOf = (s) => s.label || u.zones[segZone(s, u) - 1].name;
-  const far = (s) => {
+  const bar = (s: Step) =>
+    s.p != null ? `background:var(--z${segZone(s, u)})` : `background:linear-gradient(var(--z${u.zoneOf(Math.max(s.from!, s.to!))}),var(--z${u.zoneOf(Math.min(s.from!, s.to!))}))`;
+  const nameOf = (s: Step) => s.label || u.zones[segZone(s, u) - 1].name;
+  const far = (s: Step) => {
     const m = u.sport === "run" && s.p != null ? u.meters?.(s.d, s.p) : null;
     return m ? ` · ≈ ${m >= 1000 ? `${(Math.round(m / 100) / 10).toString()} km` : `${Math.round(m / 50) * 50} m`}` : "";
   };
@@ -225,7 +225,7 @@ export function StepRows({ steps, units = null, sport = "ride" }: { steps: Step[
       </li>
     );
   };
-  const total = (s: Step): number => (s.reps ? s.reps * s.steps.reduce((a, x) => a + total(x), 0) : s.d);
+  const total = (s: Step): number => (s.reps ? s.reps * s.steps!.reduce((a, x) => a + total(x), 0) : s.d!);
   const Block = ({ s }: { s: Step }) => (
     <li class="rep">
       <div class="repn">
@@ -234,15 +234,15 @@ export function StepRows({ steps, units = null, sport = "ride" }: { steps: Step[
           Repeat {s.reps} times · {longDur(total(s))}
         </span>
       </div>
-      <ul class="steps">{s.steps.map((x) => (x.reps ? <Block s={x} /> : <Row s={x} />))}</ul>
+      <ul class="steps">{s.steps!.map((x) => (x.reps ? <Block s={x} /> : <Row s={x} />))}</ul>
     </li>
   );
   const named = steps.map((s, i) =>
-    s.label || s.p != null || s.reps ? s : i === 0 && s.to > s.from ? { ...s, label: "Warm-up" } : i === steps.length - 1 && s.to < s.from ? { ...s, label: "Cool-down" } : s
+    s.label || s.p != null || s.reps ? s : i === 0 && s.to! > s.from! ? { ...s, label: "Warm-up" } : i === steps.length - 1 && s.to! < s.from! ? { ...s, label: "Cool-down" } : s
   );
   return <ul class="steps">{named.map((s) => (s.reps ? <Block s={s} /> : <Row s={s} />))}</ul>;
 }
-export const stepRows = (steps: Step[], units = null, sport = "ride") => render(<StepRows steps={steps} units={units} sport={sport} />);
+export const stepRows = (steps: Step[], units: any = null, sport = "ride") => render(<StepRows steps={steps} units={units} sport={sport} />);
 
 // Heart rate on its own: for a strength session, with no planned workout behind it. trace: { step, h: [bpm] }.
 export function HrGraph({ trace }: { trace: { step: number; h?: number[] } | null }) {
@@ -250,12 +250,12 @@ export function HrGraph({ trace }: { trace: { step: number; h?: number[] } | nul
   const vals = hrs.filter((v) => v > 0);
   if (vals.length < 2) return null;
   const W = 640, H = 200, L = 48, Rm = 10, T = 32, B = 40, pw = W - L - Rm, ph = H - T - B;
-  const total = hrs.length * trace.step;
+  const total = hrs.length * trace!.step;
   const lo = Math.max(30, Math.floor((Math.min(...vals) - 10) / 10) * 10), hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
   const f = (v: number) => Math.round(v * 10) / 10;
   const x = (t: number) => L + (t / total) * pw, y = (v: number) => T + ph - ((v - lo) / (hi - lo)) * ph;
   const runs: string[][] = [[]];
-  hrs.forEach((v, i) => (v > 0 ? runs[runs.length - 1].push(`${f(x((i + 0.5) * trace.step))},${f(y(v))}`) : runs[runs.length - 1].length && runs.push([])));
+  hrs.forEach((v, i) => (v > 0 ? runs[runs.length - 1].push(`${f(x((i + 0.5) * trace!.step))},${f(y(v))}`) : runs[runs.length - 1].length && runs.push([])));
   const axes: Child[] = [];
   const mid = Math.round((lo + hi) / 20) * 10;
   for (const v of [lo, mid, hi]) axes.push(<text class="gy" x={L - 6} y={f(y(v) + 4)}>{v}</text>);
@@ -265,7 +265,7 @@ export function HrGraph({ trace }: { trace: { step: number; h?: number[] } | nul
   for (let m = 0; m <= mins + 0.01; m += tick) axes.push(<text class="gx" x={f(x(m * 60))} y={H - B + 22}>{m}</text>);
   axes.push(<text class="gx" x={W - Rm} y={H - 2} text-anchor="end">min</text>);
   axes.push(<text class="gy" x={L - 6} y={14}>bpm</text>);
-  const pts = hrs.flatMap((v, i) => (v > 0 ? [{ x: f(x((i + 0.5) * trace.step)) / W, t: clock(i * trace.step), r: [["Heart rate", `${Math.round(v)} bpm`, "hr"]] }] : []));
+  const pts = hrs.flatMap((v, i) => (v > 0 ? [{ x: f(x((i + 0.5) * trace!.step)) / W, t: clock(i * trace!.step), r: [["Heart rate", `${Math.round(v)} bpm`, "hr"]] }] : []));
   return (
     <Hover pts={pts}>
       <svg class="graph" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Heart rate graph">
@@ -275,4 +275,4 @@ export function HrGraph({ trace }: { trace: { step: number; h?: number[] } | nul
     </Hover>
   );
 }
-export const hrGraph = (trace) => render(<HrGraph trace={trace} />);
+export const hrGraph = (trace: any) => render(<HrGraph trace={trace} />);

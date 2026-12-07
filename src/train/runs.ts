@@ -29,8 +29,8 @@ export const RUN_CATEGORIES = [
   { id: "test", name: "Test", blurb: "Find your current threshold pace." },
 ];
 
-const W = [];
-const push = (w) => W.push({ ...w, sport: "run" });
+const W: any = [];
+const push = (w: any) => W.push({ ...w, sport: "run" });
 
 // Recovery
 for (const m of [20, 30, 40]) push({ id: `run-rec-${m}`, cat: "recovery", name: `Recovery run ${m}`, about: "Very easy jogging. If you can't hold a full conversation, slow down. Walking breaks are fine.", steps: [R(5, 62, 70), S(m - 10, 72), R(5, 70, 62)] });
@@ -70,7 +70,7 @@ push({ id: "run-test-30", cat: "test", name: "Threshold test 30 min", about: "Ru
 
 
 // ---- more sizes and kinds (running plans) ----
-const lname = (m) => (m >= 120 ? (m % 60 ? `${Math.floor(m / 60)}h${m % 60}` : `${m / 60}h`) : `${m}`);
+const lname = (m: number) => (m >= 120 ? (m % 60 ? `${Math.floor(m / 60)}h${m % 60}` : `${m / 60}h`) : `${m}`);
 // Recovery and easy
 for (const m of [25]) push({ id: `run-rec-${m}`, cat: "recovery", name: `Recovery run ${m}`, about: "Very easy jogging. If you can't hold a full conversation, slow down. Walking breaks are fine.", steps: [R(5, 62, 70), S(m - 10, 72), R(5, 70, 62)] });
 for (const m of [35, 45, 55, 90]) push({ id: `run-easy-${m}`, cat: "easy", name: `Easy run ${m}`, about: "Relaxed Z2 running at a pace you could chat at.", steps: [R(5, 68, 77), S(m - 8, 79), R(3, 77, 68)] });

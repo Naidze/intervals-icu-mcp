@@ -173,7 +173,7 @@ function hrText(athlete: any) {
 }
 const atZ = (z: any, p: number) => {
   const x = hrZoneFor(p, z);
-  return `Z${x.n}${x.name ? " " + x.name : ""} (${bpmRange(x)})`;
+  return `Z${x!.n}${x!.name ? " " + x!.name : ""} (${bpmRange(x)})`;
 };
 
 // The zones runs use, which kind of run goes in each, and the top of each zone to change (your own zones, kept in
@@ -191,7 +191,7 @@ function HrZonesCard({ base, athlete, err = "" }: { base: string; athlete: any; 
       {err ? <div class="flash err">{err}</div> : null}
       <table class="hrz">
         <tbody>
-          {z.max.map((hi, i) => (
+          {z.max.map((hi: any, i: number) => (
             <tr>
               <td>
                 <b>Z{i + 1}</b> {z.names[i] || ""}
@@ -311,7 +311,7 @@ async function aiUsageCard(env: Env): Promise<Child> {
 // for that member only (memberGarmin in users.js). Garmin's terms say a Personal API key is for its owner's own use,
 // so riders confirm they understand that Watts Next stores theirs.
 const GARMIN_KEY_URL = "https://connect.garmin.com/app/settings/personalApiToken";
-const GARMIN_DONE = { removed: "Garmin key removed." };
+const GARMIN_DONE: Record<string, string> = { removed: "Garmin key removed." };
 const RIDER_GARMIN_CONSENT = "I understand Garmin's terms say a Personal API key is for my own use, and that Watts Next, run by someone else, will store my key and use it only to read my own Garmin data. Garmin could revoke the key.";
 const GarminLink = () => (
   <a href={GARMIN_KEY_URL} target="_blank" rel="noopener">Garmin Connect → Personal API</a>
@@ -319,7 +319,7 @@ const GarminLink = () => (
 
 function GarminCard({ base, owner, url, rider = false, source = null }: { base: string; owner: any; url: URL; rider?: boolean; source?: string | null }) {
   const err = url.searchParams.get("garminerr");
-  const done = GARMIN_DONE[url.searchParams.get("garmin")];
+  const done = GARMIN_DONE[url.searchParams.get("garmin")!];
   const flash = err ? <p class="err mt-0">{err}</p> : done ? <p class="ok mt-0">{done}</p> : null;
   if (!owner?.athleteId)
     return (
@@ -503,7 +503,7 @@ export async function settingsPage(ctx: any) {
           {choices.length ? (
             <>
               <select id="o" name="owner">
-                {choices.map((c) => (
+                {choices.map((c: any) => (
                   <option value={c.sub} selected={c.sub === current}>{c.name}</option>
                 ))}
               </select>

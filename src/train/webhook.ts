@@ -27,7 +27,7 @@ export const webhookLink = (env: Env) => env.USERS.get<any>(LINK_KEY, "json");
 // for a valid secret (Intervals.icu retries anything else), even when the event isn't ours.
 // With exec (the Worker's ctx), it answers at once and updates the plan after the answer (waitUntil), so
 // Intervals.icu never waits on the AI coach.
-export async function handleWebhook(request: Request, env: Env, today: (tz?: string) => Day, exec = null) {
+export async function handleWebhook(request: Request, env: Env, today: (tz?: string) => Day, exec: any = null) {
   if (!env.INTERVALS_WEBHOOK_SECRET) return new Response("Not configured", { status: 404 });
   let body;
   try {
@@ -38,7 +38,7 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
   // Either the "secret" Intervals.icu puts in the body, or the webhook authorization header set on Manage App
   // ("Bearer <secret>" or just the secret).
   const auth = String(request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  const ok = (v) => !!v && timingSafeEqual(String(v), env.INTERVALS_WEBHOOK_SECRET);
+  const ok = (v: string) => !!v && timingSafeEqual(String(v), env.INTERVALS_WEBHOOK_SECRET);
   if (!ok(body?.secret) && !ok(auth)) return new Response("Forbidden", { status: 403 });
   const owner = await getOwner(env);
   const link = await webhookLink(env);
@@ -51,7 +51,7 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
     if (owner && (id === String(link?.athleteId) || id === String(owner.athleteId))) jobs.set("", owner);
     else {
       const key = athleteKey(e.athlete_id);
-      if (riders[key]?.approved && !jobs.has(key)) {
+      if (riders[key!]?.approved && !jobs.has(key)) {
         const rec = await riderRecord(env, key);
         if (rec) jobs.set(key, rec);
       }
@@ -77,16 +77,16 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
 
 // Settings → Connect: send the owner to Intervals.icu to authorise the app. It asks for the same scopes as
 // "Connect Intervals.icu" on /join: authorising again replaces the athlete's token, so the member token must keep working.
-export async function connectStart(env: Env, redirectUri) {
+export async function connectStart(env: Env, redirectUri: string) {
   const state = crypto.randomUUID();
   await env.USERS.put(STATE_KEY, state, { expirationTtl: 900 });
-  const q = new URLSearchParams({ client_id: env.INTERVALS_CLIENT_ID, redirect_uri: redirectUri, scope: SCOPES, state });
+  const q = new URLSearchParams({ client_id: env.INTERVALS_CLIENT_ID!, redirect_uri: redirectUri, scope: SCOPES, state });
   return new Response(null, { status: 302, headers: { location: `${AUTHORIZE}?${q}` } });
 }
 
 // Back from Intervals.icu: check the state, swap the code for a token (that completes the authorisation)
 // and remember which athlete it is. If the athlete is a member, the new token replaces their stored one.
-export async function connectCallback(env: Env, url, redirectUri) {
+export async function connectCallback(env: Env, url: any, redirectUri: string) {
   const want = await env.USERS.get(STATE_KEY);
   await env.USERS.delete(STATE_KEY);
   if (url.searchParams.get("error")) return { error: "Intervals.icu didn't authorise the app." };
@@ -95,8 +95,8 @@ export async function connectCallback(env: Env, url, redirectUri) {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      client_id: env.INTERVALS_CLIENT_ID,
-      client_secret: env.INTERVALS_CLIENT_SECRET,
+      client_id: env.INTERVALS_CLIENT_ID!,
+      client_secret: env.INTERVALS_CLIENT_SECRET!,
       code: url.searchParams.get("code") || "",
       redirect_uri: redirectUri,
     }),

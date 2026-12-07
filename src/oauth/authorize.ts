@@ -11,7 +11,7 @@ import type { Env } from "../types.js";
 
 const OAUTH_PARAMS = ["response_type", "client_id", "redirect_uri", "state", "code_challenge", "code_challenge_method", "resource", "scope"];
 
-function redirectWith(redirectUri, params) {
+function redirectWith(redirectUri: any, params: any) {
   const u = new URL(redirectUri);
   for (const [k, v] of Object.entries(params)) if (v != null && v !== "") u.searchParams.set(k, String(v));
   return new Response(null, { status: 302, headers: { location: u.toString(), "cache-control": "no-store" } });
@@ -19,8 +19,8 @@ function redirectWith(redirectUri, params) {
 
 // Check an authorization request. Returns { fail: Response } or { req, client }.
 // Bad client_id or redirect_uri: shown as a page (never redirect to an unverified URI). Other errors go back to the client.
-async function checkAuthRequest(p, request: Request, env: Env, base) {
-  const errPage = (msg) => ({ fail: page("Can't connect · " + APP_NAME, `<h1>Can't connect</h1><div class="card"><p class="err">${escapeHtml(msg)}</p><p>Go back to the app and add the connector again.</p></div>`) });
+async function checkAuthRequest(p: any, request: Request, env: Env, base: any) {
+  const errPage = (msg: any) => ({ fail: page("Can't connect · " + APP_NAME, `<h1>Can't connect</h1><div class="card"><p class="err">${escapeHtml(msg)}</p><p>Go back to the app and add the connector again.</p></div>`) });
   if (!env.USERS) return { fail: new Response("Not configured", { status: 503 }) };
   const client = p.client_id && /^[a-f0-9]{48}$/.test(p.client_id) ? await env.USERS.get<any>("oauth_client:" + p.client_id, "json") : null;
   if (!client) return errPage("This app isn't registered with the server (unknown client_id).");
@@ -28,7 +28,7 @@ async function checkAuthRequest(p, request: Request, env: Env, base) {
   if (!redirectUri && client.redirect_uris.length === 1) redirectUri = client.redirect_uris[0];
   if (!redirectUri || !client.redirect_uris.includes(redirectUri)) return errPage("The app's redirect address doesn't match what it registered.");
   const iss = issuerOf(request.url, base);
-  const back = (error, description) => ({ fail: redirectWith(redirectUri, { error, error_description: description, state: p.state, iss }) });
+  const back = (error: string, description: string) => ({ fail: redirectWith(redirectUri, { error, error_description: description, state: p.state, iss }) });
   if (p.response_type !== "code") return back("unsupported_response_type", "Only response_type=code is supported.");
   if (!p.code_challenge || p.code_challenge_method !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(p.code_challenge)) {
     return back("invalid_request", "PKCE with code_challenge_method=S256 is required.");
@@ -37,7 +37,7 @@ async function checkAuthRequest(p, request: Request, env: Env, base) {
   return { client, req: { ...p, redirect_uri: redirectUri } };
 }
 
-function authorizePage(base, client, req, error = "", env = {}) {
+function authorizePage(base: any, client: any, req: any, error = "", env = {}) {
   const hidden = OAUTH_PARAMS.filter((k) => req[k]).map((k) => `<input type="hidden" name="${k}" value="${escapeHtml(req[k])}">`).join("");
   const app = client.client_name || "An app";
   let host = "";
@@ -73,7 +73,7 @@ ${
 }
 
 // Who is signing in. Returns { sub } or { error }.
-async function signIn(cred, invite, env: Env) {
+async function signIn(cred: any, invite: any, env: Env) {
   const tok = cred.match(/\/mcp\/([^/?#\s]+)\/?$/) || cred.match(/^([a-f0-9]{48})$/);
   if (tok) {
     const u = await resolveUser(tok[1], env);
@@ -108,10 +108,10 @@ async function signIn(cred, invite, env: Env) {
   return { sub: athleteId };
 }
 
-export async function handleAuthorize(request: Request, env: Env, base) {
+export async function handleAuthorize(request: Request, env: Env, base: string) {
   if (request.method !== "GET" && request.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const form = request.method === "POST" ? await request.formData() : null;
-  const src = form ? (k) => form.get(k) : (k) => new URL(request.url).searchParams.get(k);
+  const src = form ? (k: any) => form.get(k) : (k: any) => new URL(request.url).searchParams.get(k);
   const p = Object.fromEntries(OAUTH_PARAMS.map((k) => [k, String(src(k) ?? "").slice(0, 2000)]));
   const chk: any = await checkAuthRequest(p, request, env, base);
   if (chk.fail) return chk.fail;
@@ -131,7 +131,7 @@ export async function handleAuthorize(request: Request, env: Env, base) {
 
 // Back from "Sign in with Intervals.icu": make sure the app's request is still valid, find or add the member
 // (new members only with the invite code given before), then send the app its code.
-export async function finishAuthorize(request: Request, env: Env, base, done) {
+export async function finishAuthorize(request: Request, env: Env, base: any, done: any) {
   const chk: any = await checkAuthRequest(done.payload.req, request, env, base);
   if (chk.fail) return chk.fail;
   if (done.error) return authorizePage(base, chk.client, chk.req, done.error, env);
@@ -145,7 +145,7 @@ export async function finishAuthorize(request: Request, env: Env, base, done) {
   return issueCode(request, env, base, chk, done.athleteId);
 }
 
-async function issueCode(request: Request, env: Env, base, chk, sub) {
+async function issueCode(request: Request, env: Env, base: any, chk: any, sub: any) {
   const code = randomToken() + randomToken();
   await env.USERS.put(
     "oauth_code:" + (await sha256(code)),

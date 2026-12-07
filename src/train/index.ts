@@ -27,10 +27,11 @@ import { connectCallback, connectStart, handleWebhook, webhookReady } from "./we
 import { toIntervalsText, workoutById } from "./workouts.js";
 import { garminExchange } from "../garmin/api.js";
 import { garminFor, setGarminKey } from "../users.js";
+import type { Env, Workout } from "../types.js";
 
-const redirect = (to, headers = {}) => new Response(null, { status: 303, headers: { location: to, ...headers } });
+const redirect = (to: string, headers = {}) => new Response(null, { status: 303, headers: { location: to, ...headers } });
 
-export const localDay = (tz, d = new Date()) => {
+export const localDay = (tz: any, d = new Date()) => {
   try {
     return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
   } catch {
@@ -38,7 +39,7 @@ export const localDay = (tz, d = new Date()) => {
   }
 };
 
-export async function handleTrain(request, env, base, path, exec = null) {
+export async function handleTrain(request: any, env: any, base: string, path: string, exec: any = null) {
   const url = new URL(request.url);
   const method = request.method;
 
@@ -67,7 +68,7 @@ export async function handleTrain(request, env, base, path, exec = null) {
   const rider = session ? await riderFor(session, env) : null;
   if (!rider) {
     if (method !== "GET") return new Response("Sign in first", { status: 401 });
-    const why = LOGIN_ERRORS[url.searchParams.get("err")];
+    const why = LOGIN_ERRORS[url.searchParams.get("err") as keyof typeof LOGIN_ERRORS];
     if (why) return loginPage(base, env, why, 200);
     if (session) return loginPage(base, env, "You don't have access to Watts Next any more.", 200, await endSession(request, env, base));
     return loginPage(base, env, "", 200, null, url);
@@ -85,7 +86,7 @@ export async function handleTrain(request, env, base, path, exec = null) {
   const ctx: any = { env, base, url, owner, athlete, ftp: athlete?.ftp || null, thr: thresholds(athlete), isOwner: rider.isOwner, riderId: rider.riderId, sharedEnv };
 
   const today = localDay(athlete?.timezone);
-  if (!rider.isOwner) ctx.aiAllowed = (kind) => takeAI(env, kind, today);
+  if (!rider.isOwner) ctx.aiAllowed = (kind: any) => takeAI(env, kind, today);
   if (!rider.isOwner && method === "GET") await touchRider(sharedEnv, rider.riderId, today).catch(() => null);
   const res = await signedIn(request, env, base, path, exec, { url, method, owner, athlete, ctx, today });
   // A change from the coach chat, a day page or the week pages leaves today's coach note out of date: it's
@@ -95,8 +96,8 @@ export async function handleTrain(request, env, base, path, exec = null) {
 }
 
 // A page shown from the saved plan asks /rides/check for new rides after it loads, and reloads when one came in.
-const RIDES_JS = (base) => `fetch('${base}/rides/check',{method:'POST',credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(o){if(o.changed&&!document.querySelector('.busy'))location.reload();}).catch(function(){});`;
-async function ridesCheck(res, base) {
+const RIDES_JS = (base: any) => `fetch('${base}/rides/check',{method:'POST',credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(o){if(o.changed&&!document.querySelector('.busy'))location.reload();}).catch(function(){});`;
+async function ridesCheck(res: any, base: any) {
   res = await res;
   const html = (await res.text()).replace("</body>", `<script>${RIDES_JS(base)}</script></body>`);
   return new Response(html, { status: res.status, headers: res.headers });
@@ -105,7 +106,7 @@ async function ridesCheck(res, base) {
 // These run the daily update themselves (which writes the note), or don't touch the plan.
 const NO_RENEW = new Set(["/refresh", "/checkin", "/plan", "/logout", "/rides/check"]);
 
-async function signedIn(request, env, base, path, exec, { url, method, owner, athlete, ctx, today }) {
+async function signedIn(request: any, env: Env, base: string, path: string, exec: any, { url, method, owner, athlete, ctx, today }: any) {
   if (path === "/" && method === "GET") {
     // On Cloudflare (waitUntil) Today never waits for Intervals.icu or the AI coach: it shows the saved plan at once.
     // The day's first update (when the cron job hasn't run yet) then runs after the answer and the page reloads
@@ -123,9 +124,9 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
       plan = owner ? await runDaily(env, owner, today, { athlete, budgetMs: RUN_BUDGET_MS }).catch(() => loadPlan(env)) : await loadPlan(env);
     }
     // The AI coach couldn't answer earlier today: ask again in the background (the page doesn't wait).
-    if (!updating && owner && exec?.waitUntil && aiRetryDue(plan, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
+    if (!updating && owner && exec?.waitUntil && aiRetryDue(plan!, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
     // The note no longer fits the plan (changed since it was written): write it again in the background.
-    else if (!updating && owner && exec?.waitUntil && noteStale(plan, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
+    else if (!updating && owner && exec?.waitUntil && noteStale(plan!, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
     const [trace, liftTrace, gsnap, te, thrSkip] = await Promise.all([
       plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null,
       plan ? getLiftTraces(env, plan, today) : null,
@@ -147,7 +148,7 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
     return Response.json({ changed: !!plan && ridesSig(plan) !== sig }, { headers: { "cache-control": "no-store" } });
   }
   if (path === "/plan" && method === "GET") {
-    const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, await loadPlan(env), athlete?.ftp).catch(() => loadPlan(env));
+    const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
     if (!plan) return redirect(base + "/plan/new");
     return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(planPage(ctx, plan, today), base) : planPage(ctx, plan, today);
   }
@@ -233,7 +234,7 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
   // Copy Garmin's FTP / LTHR into Intervals.icu (or hide the offer on Today until Garmin's numbers change).
   if (path === "/thresholds" && method === "POST" && owner) {
     const form = await request.formData();
-    const val = (k, lo, hi) => {
+    const val = (k: string, lo: number, hi: number) => {
       const n = Math.round(Number(form.get(k)));
       return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
     };
@@ -263,7 +264,7 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
     return redirect(base + "/settings?readiness=1#garmin");
   }
   if (path === "/progress" && method === "GET") {
-    const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, await loadPlan(env), athlete?.ftp).catch(() => loadPlan(env));
+    const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
     if (!plan) return redirect(base + "/plan/new");
     return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(progressPage(ctx, plan, today), base) : progressPage(ctx, plan, today);
   }
@@ -302,7 +303,7 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
   return new Response("Not found", { status: 404 });
 }
 
-async function sendWorkout(ctx, w, form) {
+async function sendWorkout(ctx: any, w: Workout, form: any) {
   const { base, owner } = ctx;
   const date = String(form.get("date") || "");
   if (!owner) return redirect(base + "/settings");
@@ -323,8 +324,8 @@ async function sendWorkout(ctx, w, form) {
   return redirect(`${base}/workouts/${w.id}?sent=${date}`);
 }
 
-async function savePace({ env, base, athlete }, form) {
-  const back = (q) => redirect(`${base}/settings?${q}#pace`);
+async function savePace({ env, base, athlete }: any, form: any) {
+  const back = (q: string) => redirect(`${base}/settings?${q}#pace`);
   if (form.get("runby")) {
     await setRunBy(env, form.get("runby") === "hr" && athlete?.runLthr ? "hr" : "pace");
     return back("pace=saved");
@@ -343,8 +344,8 @@ async function savePace({ env, base, athlete }, form) {
 }
 
 // Your own heart rate zones for runs (the top bpm of each), or back to Intervals.icu's.
-async function saveHrZones({ env, base, athlete }, form) {
-  const back = (q) => redirect(`${base}/settings?${q}#hrzones`);
+async function saveHrZones({ env, base, athlete }: any, form: any) {
+  const back = (q: string) => redirect(`${base}/settings?${q}#hrzones`);
   if (form.get("reset")) {
     await setMyHrZones(env, null);
     return back("hr=reset");
@@ -358,7 +359,7 @@ async function saveHrZones({ env, base, athlete }, form) {
   return back("hr=saved");
 }
 
-async function deleteMyData(request, { env, sharedEnv, base, owner, riderId, athlete }) {
+async function deleteMyData(request: any, { env, sharedEnv, base, owner, riderId, athlete }: any) {
   const plan = await loadPlan(env).catch(() => null);
   if (plan && owner) await removeFutureEvents(owner.cred, plan, localDay(athlete?.timezone)).catch(() => null);
   await deleteRiderData(sharedEnv, riderId);
@@ -366,7 +367,7 @@ async function deleteMyData(request, { env, sharedEnv, base, owner, riderId, ath
   return redirect(base + "/", { "set-cookie": await endSession(request, sharedEnv, base) });
 }
 
-async function ridersAction({ sharedEnv, base }, form) {
+async function ridersAction({ sharedEnv, base }: any, form: any) {
   const id = String(form.get("id") || "");
   const action = form.get("action");
   if (action === "approve") return redirect(`${base}/settings?${(await approveRider(sharedEnv, id)) ? "saved=1" : "full=1"}`);
@@ -377,9 +378,9 @@ async function ridersAction({ sharedEnv, base }, form) {
   return redirect(`${base}/settings?saved=1`);
 }
 
-async function garminAction({ sharedEnv, base, owner, isOwner }, form) {
-  const back = (q) => redirect(`${base}/settings?${q}#garmin`);
-  const err = (m) => back("garminerr=" + encodeURIComponent(m));
+async function garminAction({ sharedEnv, base, owner, isOwner }: any, form: any) {
+  const back = (q: string) => redirect(`${base}/settings?${q}#garmin`);
+  const err = (m: string|number|boolean) => back("garminerr=" + encodeURIComponent(m));
   const id = owner?.athleteId;
   if (!id) return err("Pick an Intervals.icu account first.");
   const opts = { wattsOnly: !isOwner };
@@ -407,7 +408,7 @@ async function garminAction({ sharedEnv, base, owner, isOwner }, form) {
 // takes several (Intervals.icu, the AI coach); anyone left out gets their update when they open Today.
 const RIDERS_PER_CRON = 4;
 
-export async function scheduledTrain(env) {
+export async function scheduledTrain(env: Env) {
   const owner = await getOwner(env);
   if (owner) {
     const athlete = await athleteInfo(env, owner).catch(() => null);

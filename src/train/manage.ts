@@ -6,18 +6,18 @@ import { ease, isHard, isWeeklyStrength, moveLater } from "./adapt.js";
 import { allSessions, daysOfWeek, rebuildWeek, weekLoad, weekOf, weekTime } from "./plan.js";
 import { sportOf } from "./sport.js";
 import { libraryFor, workoutById } from "./workouts.js";
-import type { Day, Plan, Week } from "../types.js";
+import type { Day, Plan, Session, Week } from "../types.js";
 
 export const sessionAt = (plan: Plan, date: Day) => allSessions(plan).find((s) => s.date === date) || null;
 
 // The calendar workout on a day that no longer has a ride gets deleted on the next sync.
-function vacate(plan: Plan, s) {
+function vacate(plan: Plan, s: Session) {
   if (s.eventId != null) (plan.pendingDeletes = plan.pendingDeletes || []).push(s.eventId);
   delete s.eventId;
   delete s.synced;
 }
 
-function place(plan: Plan, s) {
+function place(plan: Plan, s: Session) {
   const wk = weekOf(plan, s.date);
   if (!wk) return false;
   wk.sessions.push(s);
@@ -25,7 +25,7 @@ function place(plan: Plan, s) {
   return true;
 }
 
-function unplace(plan: Plan, s) {
+function unplace(plan: Plan, s: Session) {
   for (const w of plan.weeks) {
     const i = w.sessions.indexOf(s);
     if (i >= 0) w.sessions.splice(i, 1);
@@ -33,7 +33,7 @@ function unplace(plan: Plan, s) {
 }
 
 // Move a planned ride. If the other day has a planned ride, the two swap days.
-export function moveSession(plan: Plan, from, to, today: Day) {
+export function moveSession(plan: Plan, from: string, to: Day, today: Day) {
   const s = sessionAt(plan, from);
   if (!s || s.status !== "planned" || to < today || to === from || !weekOf(plan, to)) return { error: "That ride can't be moved there." };
   const other = sessionAt(plan, to);
@@ -53,7 +53,7 @@ export function moveSession(plan: Plan, from, to, today: Day) {
 }
 
 // Replace the workout on a day (or add one on a rest day).
-export function setWorkout(plan: Plan, date: Day, workoutId, today: Day) {
+export function setWorkout(plan: Plan, date: Day, workoutId: string, today: Day) {
   let w = workoutById(workoutId);
   // Another rider's coach-built workout isn't this plan's (the registry of them is shared, workouts.js useCustom).
   if (w?.custom && !plan.custom?.[w.id]) w = null;
@@ -143,36 +143,36 @@ function refillWeek(plan: Plan, week: Week, today: Day) {
   for (const s of before) if (!kept.has(s.date)) (plan.pendingDeletes = plan.pendingDeletes || []).push(s.eventId);
 }
 
-const span = (w) => `${w.start} to ${addDays(w.start, 6)}`;
-const sizeOf = (w) => `${Math.round(weekTime(w) / 360) / 10} h, ${weekLoad(w)} TSS`;
+const span = (w: any) => `${w.start} to ${addDays(w.start, 6)}`;
+const sizeOf = (w: Week) => `${Math.round(weekTime(w) / 360) / 10} h, ${weekLoad(w)} TSS`;
 
 // Make week `n` the recovery week. The recovery week it replaces is `insteadOf`, or else the nearest recovery
 // week up to 3 weeks away that isn't over (none: week n just becomes an extra recovery week). The Plan chart
 // follows the flag. With replan, both weeks are re-planned by the usual rules from today on, so the lighter week
 // really moves; without it only the marking moves (the rider already changed the rides, or wants them kept).
 // Returns { text } or { error }. Mutates the plan.
-export function setRecoveryWeek(plan, n, today, insteadOf = null, { replan = true } = {}) {
-  const wk = plan.weeks.find((w) => w.n === Number(n));
-  const over = (w) => addDays(w.start, 6) < today;
+export function setRecoveryWeek(plan: Plan, n: any, today: Day, insteadOf: any = null, { replan = true }: any = {}) {
+  const wk = plan.weeks.find((w: any) => w.n === Number(n));
+  const over = (w: any) => addDays(w.start, 6) < today;
   if (!wk) return { error: `There's no week ${n} in this plan (it has ${plan.weeks.length}).` };
   if (over(wk)) return { error: `Week ${n} is already over.` };
   if (wk.phase === "taper") return { error: `Week ${n} is the taper, which is already light.` };
   if (wk.recovery) return { error: `Week ${n} is already a recovery week.` };
   let old = null;
   if (insteadOf != null && insteadOf !== "") {
-    old = plan.weeks.find((w) => w.n === Number(insteadOf));
+    old = plan.weeks.find((w: any) => w.n === Number(insteadOf));
     if (!old || !old.recovery) return { error: `Week ${insteadOf} isn't a recovery week.` };
     if (over(old)) return { error: `Week ${insteadOf} is already over.` };
   } else {
     old = plan.weeks
-      .filter((w) => w.recovery && !over(w) && Math.abs(w.n - wk.n) <= 3)
-      .sort((a, b) => Math.abs(a.n - wk.n) - Math.abs(b.n - wk.n) || a.n - b.n)[0] || null;
+      .filter((w: any) => w.recovery && !over(w) && Math.abs(w.n - wk.n) <= 3)
+      .sort((a: any, b: any) => Math.abs(a.n - wk.n) - Math.abs(b.n - wk.n) || a.n - b.n)[0] || null;
   }
   wk.recovery = true;
   if (old) old.recovery = false;
   // In week order: each week's variety check looks at the weeks before it.
   if (replan) for (const w of [old, wk].filter(Boolean).sort((a, b) => a.n - b.n)) refillWeek(plan, w, today);
-  const how = (w) => (replan ? `, re-planned (${sizeOf(w)})` : ` (rides unchanged, ${sizeOf(w)})`);
+  const how = (w: any) => (replan ? `, re-planned (${sizeOf(w)})` : ` (rides unchanged, ${sizeOf(w)})`);
   return {
     text: `Week ${wk.n} (${span(wk)}) is now the recovery week${how(wk)}.` +
       (old ? ` Week ${old.n} (${span(old)}) is a normal training week again${how(old)}.` : ""),
@@ -180,26 +180,26 @@ export function setRecoveryWeek(plan, n, today, insteadOf = null, { replan = tru
 }
 
 // Alternatives for a session: similar (same type, about the same length), shorter, easier and harder.
-export function alternatives(s) {
+export function alternatives(s: Session) {
   const w = workoutById(s.workoutId);
   const lib = libraryFor(sportOf(w));
-  const same = lib.filter((x) => x.cat === w.cat && x.id !== w.id);
-  const byLevel = (a, b) => Math.abs(a.level - w.level) - Math.abs(b.level - w.level) || Math.abs(a.duration - w.duration) - Math.abs(b.duration - w.duration);
-  const similar = same.filter((x) => Math.abs(x.duration - w.duration) <= Math.max(900, w.duration * 0.2)).sort(byLevel).slice(0, 6);
-  const seen = new Set(similar.map((x) => x.id));
-  const fresh = (x) => !seen.has(x.id) && (seen.add(x.id), true);
-  const shorter = same.filter((x) => x.duration <= w.duration - 600 && !seen.has(x.id)).sort((a, b) => b.duration - a.duration || byLevel(a, b)).slice(0, 3).filter(fresh);
-  const easier = same.filter((x) => x.level < w.level && x.duration <= w.duration + 600 && !seen.has(x.id)).sort((a, b) => b.level - a.level).slice(0, 3).filter(fresh);
-  const harder = same.filter((x) => x.level > w.level && x.duration <= w.duration + 600 && !seen.has(x.id)).sort((a, b) => a.level - b.level).slice(0, 3).filter(fresh);
+  const same = lib.filter((x: any) => x.cat === w.cat && x.id !== w.id);
+  const byLevel = (a: any, b: any) => Math.abs(a.level - w.level) - Math.abs(b.level - w.level) || Math.abs(a.duration - w.duration) - Math.abs(b.duration - w.duration);
+  const similar = same.filter((x: any) => Math.abs(x.duration - w.duration) <= Math.max(900, w.duration * 0.2)).sort(byLevel).slice(0, 6);
+  const seen = new Set(similar.map((x: any) => x.id));
+  const fresh = (x: any) => !seen.has(x.id) && (seen.add(x.id), true);
+  const shorter = same.filter((x: any) => x.duration <= w.duration - 600 && !seen.has(x.id)).sort((a: any, b: any) => b.duration - a.duration || byLevel(a, b)).slice(0, 3).filter(fresh);
+  const easier = same.filter((x: any) => x.level < w.level && x.duration <= w.duration + 600 && !seen.has(x.id)).sort((a: any, b: any) => b.level - a.level).slice(0, 3).filter(fresh);
+  const harder = same.filter((x: any) => x.level > w.level && x.duration <= w.duration + 600 && !seen.has(x.id)).sort((a: any, b: any) => a.level - b.level).slice(0, 3).filter(fresh);
   // A different kind of day: an easy ride (or run) of about the same length or shorter.
-  const easy = lib.filter((x) => (/^end-\d+$/.test(x.id) || /^run-easy-\d+$/.test(x.id) || x.cat === "recovery") && x.duration <= w.duration + 300 && x.id !== w.id && !seen.has(x.id))
-    .sort((a, b) => b.duration - a.duration)
+  const easy = lib.filter((x: any) => (/^end-\d+$/.test(x.id) || /^run-easy-\d+$/.test(x.id) || x.cat === "recovery") && x.duration <= w.duration + 300 && x.id !== w.id && !seen.has(x.id))
+    .sort((a: any, b: any) => b.duration - a.duration)
     .slice(0, 2);
   return { similar, shorter, easier, harder, easy };
 }
 
 // Days a ride can move to: from today to the end of next week, within the plan.
-export function moveTargets(plan: Plan, from, today: Day) {
+export function moveTargets(plan: Plan, from: string, today: Day) {
   const wk = weekOf(plan, today) || plan.weeks[0];
   const end = addDays(wk.start, 13);
   const out = [];

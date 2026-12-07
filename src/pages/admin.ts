@@ -9,7 +9,7 @@ import type { Env } from "../types.js";
 
 // Browser page for admins. The page itself is public and holds no data;
 // it calls /admin/* with the token typed in, which is kept only in memory.
-export function adminPage(base) {
+export function adminPage(base: string) {
   return page(
     "Admin · " + APP_NAME,
     `<h1>Admin</h1>
@@ -108,13 +108,13 @@ document.getElementById('auth').addEventListener('submit',function(e){
   );
 }
 
-async function configView(env: Env, name) {
+async function configView(env: Env, name: string) {
   const stored = env.USERS ? await env.USERS.get(CONFIG_KEYS[name]) : null;
   const custom = !!(stored && stored.trim());
   return { value: custom ? stored : configDefault(name), custom };
 }
 
-export async function handleAdmin(request: Request, env: Env, path) {
+export async function handleAdmin(request: Request, env: Env, path: string) {
   const auth = request.headers.get("authorization") || "";
   const given = auth.startsWith("Bearer ") ? auth.slice(7) : "";
   if (!env.ADMIN_TOKEN || !env.USERS || !timingSafeEqual(given, env.ADMIN_TOKEN)) {
@@ -122,7 +122,7 @@ export async function handleAdmin(request: Request, env: Env, path) {
   }
   if (path === "/admin/users" && request.method === "GET") {
     const users = [];
-    let cursor;
+    let cursor: string | undefined;
     do {
       const page = await env.USERS.list({ prefix: "athlete:", cursor });
       for (const k of page.keys) {

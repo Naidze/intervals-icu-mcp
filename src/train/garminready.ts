@@ -15,30 +15,30 @@ import { addDays } from "../util.js";
 import { FEELINGS } from "./adapt.js";
 import type { Day, Env } from "../types.js";
 
-const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-const round = (v, d = 0) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
-const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
-const listOf = (x, ...keys) => {
+const num = (v: any) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const round = (v: any, d = 0) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
+const avg = (xs: any) => (xs.length ? xs.reduce((a: any, b: any) => a + b, 0) / xs.length : null);
+const listOf = (x: any, ...keys: any) => {
   if (Array.isArray(x)) return x;
   for (const k of keys) if (Array.isArray(x?.[k])) return x[k];
   return x && typeof x === "object" && (x.calendarDate || x.date) ? [x] : [];
 };
-const dayOf = (r) => String(r?.calendarDate || r?.date || "").slice(0, 10);
+const dayOf = (r: any) => String(r?.calendarDate || r?.date || "").slice(0, 10);
 // Garmin's GMT timestamps come as "2026-12-03T22:00:00.0" or "2026-12-03 16:55:12" (no zone).
-const gmtMs = (s) => (s ? Date.parse(String(s).replace(" ", "T").replace(/\.\d+$/, "") + "Z") : NaN);
+const gmtMs = (s: any) => (s ? Date.parse(String(s).replace(" ", "T").replace(/\.\d+$/, "") + "Z") : NaN);
 
 const snapKey = (day: Day) => "train:garmin:" + day;
 export const getSnapshot = (env: Env, day: Day) => env.USERS.get<any>(snapKey(day), "json").catch(() => null);
-export const putSnapshot = (env: Env, day: Day, s) => env.USERS.put(snapKey(day), JSON.stringify(s), { expirationTtl: 14 * 86400 });
+export const putSnapshot = (env: Env, day: Day, s: any) => env.USERS.put(snapKey(day), JSON.stringify(s), { expirationTtl: 14 * 86400 });
 
 // Garmin's training effect for each activity, kept per day (KV train:te:<date>) so day pages show it long after.
 // Only today's and yesterday's are written on each run (older days were written while they were recent).
 const teKey = (day: Day) => "train:te:" + day;
 export const getTE = (env: Env, day: Day) => env.USERS.get<any>(teKey(day), "json").catch(() => null);
-export async function putTE(env: Env, snap) {
+export async function putTE(env: Env, snap: any) {
   if (!snap?.acts) return;
   for (const day of [addDays(snap.date, -1), snap.date]) {
-    const list = snap.acts.filter((a) => a.day === day && (a.te != null || a.load != null)).map(({ id, name, type, startLocal, load, te, ate, label, teMsg, ateMsg }) => ({ id, name, type, startLocal, load, te, ate, label, teMsg, ateMsg }));
+    const list = snap.acts.filter((a: any) => a.day === day && (a.te != null || a.load != null)).map(({ id, name, type, startLocal, load, te, ate, label, teMsg, ateMsg }: any) => ({ id, name, type, startLocal, load, te, ate, label, teMsg, ateMsg }));
     if (!list.length) continue;
     const old = await getTE(env, day);
     if (JSON.stringify(old) !== JSON.stringify(list)) await env.USERS.put(teKey(day), JSON.stringify(list), { expirationTtl: 400 * 86400 }).catch(() => null);
@@ -46,8 +46,8 @@ export async function putTE(env: Env, snap) {
 }
 // The Garmin activity behind an Intervals.icu one: started within 15 minutes, else the same name that day, else
 // (for a ride or run with no start time saved) that day's biggest load of the same sport.
-const startMsLocal = (x) => Date.parse(String(x || "").slice(0, 19) + "Z");
-export function teFor(list, { start = null, name = null, sport = null } = {}) {
+const startMsLocal = (x: any) => Date.parse(String(x || "").slice(0, 19) + "Z");
+export function teFor(list: any, { start = null, name = null, sport = null }: any = {}) {
   if (!Array.isArray(list) || !list.length) return null;
   if (start) {
     const t = startMsLocal(start);
@@ -67,7 +67,7 @@ export function teFor(list, { start = null, name = null, sport = null } = {}) {
 // The anaerobic share follows the anaerobic training effect; the aerobic rest goes by Garmin's label.
 const HIGH_AEROBIC = new Set(["TEMPO", "LACTATE_THRESHOLD", "VO2MAX"]);
 const ANAEROBIC = new Set(["ANAEROBIC_CAPACITY", "SPRINT"]);
-export function focusSplit(a) {
+export function focusSplit(a: any) {
   const load = num(a.load) || 0;
   if (!load) return { low: 0, high: 0, anaer: 0 };
   const ae = num(a.te) || 0, an = num(a.ate) || 0;
@@ -77,12 +77,12 @@ export function focusSplit(a) {
   return HIGH_AEROBIC.has(a.label) || ANAEROBIC.has(a.label) ? { low: 0, high: aer, anaer: load * anShare } : { low: aer, high: 0, anaer: load * anShare };
 }
 // Rough Garmin-style targets for the 4-week split (share of the total).
-export const FOCUS_TARGET = { low: [0.3, 0.55], high: [0.25, 0.45], anaer: [0.08, 0.2] };
+export const FOCUS_TARGET: Record<string, number[]> = { low: [0.3, 0.55], high: [0.25, 0.45], anaer: [0.08, 0.2] };
 
 // Acute load: Garmin's is a 7-day weighted sum of activity loads. Each day's loads fade with a 7-day time constant,
 // scaled so a steady week sums to about the same as the plain 7-day total.
 const ACUTE_TAU = 7;
-export function acuteOn(day: Day, acts) {
+export function acuteOn(day: Day, acts: any) {
   let s = 0;
   for (const a of acts) {
     const age = (Date.parse(day + "T12:00:00Z") - Date.parse(a.day + "T12:00:00Z")) / 864e5;
@@ -92,15 +92,15 @@ export function acuteOn(day: Day, acts) {
   return s * (1 - Math.exp(-1 / ACUTE_TAU)) * ACUTE_TAU;
 }
 // Chronic load (4-week weekly average) → the optimal acute range, like Garmin's 0.8-1.5 of the long-term load.
-export function chronicOn(day: Day, acts) {
+export function chronicOn(day: Day, acts: any) {
   const from = addDays(day, -27);
-  const total = acts.filter((a) => a.day >= from && a.day <= day).reduce((t, a) => t + (a.load || 0), 0);
+  const total = acts.filter((a: any) => a.day >= from && a.day <= day).reduce((t: any, a: any) => t + (a.load || 0), 0);
   return total / 4;
 }
 
 // Hours of recovery still left, from the hard sessions in the last 4 days: each training effect sets a recovery
 // time (TE 2 ≈ 14 h, 3 ≈ 31 h, 4 ≈ 56 h, 5 = 87 h), counting down from the activity's end.
-export function recoveryLeft(acts, nowMs) {
+export function recoveryLeft(acts: any, nowMs: number) {
   let best = 0, after = null;
   for (const a of acts) {
     const end = num(a.end);
@@ -117,10 +117,10 @@ export function recoveryLeft(acts, nowMs) {
 }
 
 // Garmin-style training status from VO2max trend and acute vs chronic load.
-export function trainingStatus(acute, chronic, vo2) {
+export function trainingStatus(acute: number, chronic: number, vo2: any) {
   if (!chronic && !acute) return null;
   const ratio = chronic ? acute / chronic : 2;
-  const pts = (vo2 || []).filter((p) => p[1] != null);
+  const pts = (vo2 || []).filter((p: any) => p[1] != null);
   const trend = pts.length >= 2 ? pts[pts.length - 1][1] - pts[0][1] : 0;
   if (ratio > 1.5) return { key: "overreaching", label: "Overreaching", text: "Load well above your usual: plan some easier days." };
   if (ratio < 0.8) return trend < 0 ? { key: "detraining", label: "Detraining", text: "Load is low and fitness is slipping." } : { key: "recovery", label: "Recovery", text: "Lighter load lets you recover." };
@@ -131,10 +131,10 @@ export function trainingStatus(acute, chronic, vo2) {
 
 // Read and condense everything for `today` (the rider's local date). Each call fails on its own; a snapshot with
 // nothing in it is null.
-export async function garminSnapshot(env: Env, rider, today: Day, timed = (p, f) => p.catch(() => f)) {
+export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (p: any, f: any) => p.catch(() => f)) {
   const g = garminFor(rider);
   if (!g) return null;
-  const get = (path) => timed(garminGet(env, g, path), null);
+  const get = (path: string) => timed(garminGet(env, g, path), null);
   const [bbRep, sleeps, hrvRes, stressRes, actList, maxmet, zones] = await Promise.all([
     get(`/wellness-service/wellness/bodyBattery/reports/daily?startDate=${addDays(today, -1)}&endDate=${today}`),
     get(`/sleep-service/sleep/dailySleepSummariesByDate?startDate=${addDays(today, -6)}&endDate=${today}`),
@@ -161,7 +161,7 @@ export async function garminSnapshot(env: Env, rider, today: Day, timed = (p, f)
     const keep = [];
     let lastT = -Infinity;
     for (const p of pts) if (p[0] >= start && (p[0] - lastT >= 15 * 60e3 || p === pts[pts.length - 1])) keep.push([Math.round((p[0] - start) / 60e3), p[1]]), (lastT = p[0]);
-    const sleepEv = (todayRep?.bodyBatteryActivityEvent || []).find((e) => e.eventType === "SLEEP");
+    const sleepEv = (todayRep?.bodyBatteryActivityEvent || []).find((e: any) => e.eventType === "SLEEP");
     const sl0 = gmtMs(sleepEv?.eventStartTimeGmt), sl1 = sl0 + (num(sleepEv?.durationInMilliseconds) || 0);
     const todays = pts.filter((p) => p[0] + offMs >= Date.parse(today + "T00:00:00Z"));
     out.bb = {
@@ -188,7 +188,7 @@ export async function garminSnapshot(env: Env, rider, today: Day, timed = (p, f)
       secs: num(s.sleepTimeSeconds),
       need: num(s.sleepNeed?.actual),
     }))
-    .filter((n) => n.d && n.secs > 0)
+    .filter((n) => n.d && n.secs! > 0)
     .sort((a, b) => a.d.localeCompare(b.d));
   if (nights.length) {
     const last = nights[nights.length - 1];
@@ -196,7 +196,7 @@ export async function garminSnapshot(env: Env, rider, today: Day, timed = (p, f)
   }
 
   // HRV: last night's average against Garmin's baseline, and 4 weeks of nights.
-  const hs = listOf(hrvRes, "hrvSummaries").filter((h) => num(h.lastNightAvg) > 0).sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
+  const hs = listOf(hrvRes, "hrvSummaries").filter((h) => num(h.lastNightAvg)! > 0).sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
   if (hs.length) {
     const h = hs[hs.length - 1];
     out.hrv = {
@@ -212,7 +212,7 @@ export async function garminSnapshot(env: Env, rider, today: Day, timed = (p, f)
 
   // Stress: each day's average and a 3-day rolling average.
   const st = listOf(stressRes)
-    .map((s): [string, number] => [dayOf(s), num(s.values?.overallStressLevel) ?? num(s.overallStressLevel)])
+    .map((s): [string, number] => [dayOf(s), (num(s.values?.overallStressLevel) ?? num(s.overallStressLevel))!])
     .filter((x) => x[0] && x[1] != null && x[1] >= 0)
     .sort((a, b) => a[0].localeCompare(b[0]));
   if (st.length) {
@@ -264,8 +264,8 @@ export async function garminSnapshot(env: Env, rider, today: Day, timed = (p, f)
       out.bb.acts = acts
         .filter((a) => a.end && a.end > t0)
         .map((a) => {
-          const st = gmtMs(actList.find((x) => x.activityId === a.id)?.startTimeGMT);
-          return [Math.round((st - t0) / 60e3), Math.round((a.end - t0) / 60e3)];
+          const st = gmtMs(actList.find((x: any) => x.activityId === a.id)?.startTimeGMT);
+          return [Math.round((st - t0) / 60e3), Math.round((a.end! - t0) / 60e3)];
         })
         .filter((m) => Number.isFinite(m[0]) && m[1] > 0);
     }
@@ -287,7 +287,7 @@ export async function garminSnapshot(env: Env, rider, today: Day, timed = (p, f)
     out.vo2 = { bike: bike.length ? bike[bike.length - 1][1] : null, run: run.length ? run[run.length - 1][1] : null, trend: (bike.length ? bike : run).slice(-12) };
   }
   if (out.load) {
-    const trend = (out.vo2?.trend || []).filter((p) => p[0] >= addDays(today, -27));
+    const trend = (out.vo2?.trend || []).filter((p: any[]) => p[0] >= addDays(today, -27));
     out.status = trainingStatus(out.load.acute, Math.max(1, (out.load.lo + out.load.hi) / 2.3), trend);
   }
 
@@ -300,7 +300,7 @@ export async function garminSnapshot(env: Env, rider, today: Day, timed = (p, f)
   // FTP: Garmin keeps it on each ride recorded on a Garmin device with power (the activity's summary, not the list),
   // so it's read from the latest such ride, once per ride (KV train:gftp). Rides from apps (Zwift, TrainingPeaks
   // Virtual) don't carry it.
-  const ftp = await garminFtp(env, listOf(actList, "activityList"), (id) => get(`/activity-service/activity/${id}`)).catch(() => null);
+  const ftp = await garminFtp(env, listOf(actList, "activityList"), (id: any) => get(`/activity-service/activity/${id}`)).catch(() => null);
   if (ftp) out.ftp = ftp;
 
   const has = ["bb", "sleep", "hrv", "stress", "load", "vo2"].some((k) => out[k]);
@@ -308,13 +308,13 @@ export async function garminSnapshot(env: Env, rider, today: Day, timed = (p, f)
 }
 
 const FTP_KEY = "train:gftp";
-const isGarminPowerRide = (a) =>
+const isGarminPowerRide = (a: any) =>
   (a?.activityType?.parentTypeId === 2 || /bik|cycl|ride/i.test(a?.activityType?.typeKey || "")) && String(a?.manufacturer || "").toUpperCase() === "GARMIN" && num(a?.normPower) != null;
 // { w, d, id }: the FTP Garmin had on the rider's latest Garmin-recorded power ride (d = its date), or the one kept
 // from an earlier ride when none is in the list.
-export async function garminFtp(env: Env, acts, detail) {
+export async function garminFtp(env: Env, acts: any, detail: any) {
   const saved = await env.USERS.get<any>(FTP_KEY, "json").catch(() => null);
-  const ride = acts.filter(isGarminPowerRide).sort((a, b) => String(b.startTimeLocal || "").localeCompare(String(a.startTimeLocal || "")))[0];
+  const ride = acts.filter(isGarminPowerRide).sort((a: any, b: any) => String(b.startTimeLocal || "").localeCompare(String(a.startTimeLocal || "")))[0];
   if (!ride || String(ride.activityId) === String(saved?.id)) return saved?.w ? saved : null;
   const w = num((await detail(ride.activityId))?.summaryDTO?.functionalThresholdPower);
   if (!w || w < 50 || w > 600) return saved?.w ? saved : null;
@@ -326,10 +326,10 @@ export async function garminFtp(env: Env, acts, detail) {
 // Garmin-style readiness 0-100 from a snapshot: sleep score, sleep history, HRV status, recovery time, acute load
 // and stress history, like Garmin's own factors. Needs at least two of sleep, HRV and Body Battery from last night
 // (else null and Watts Next's own readiness is used). Check-in and sick/injured work as in readiness() (adapt.js).
-export function garminReadiness(snap, checkin = null) {
+export function garminReadiness(snap: any, checkin: any = null) {
   if (!snap) return null;
   const today = snap.date;
-  const fresh = (d) => d && d >= addDays(today, -1);
+  const fresh = (d: Day) => d && d >= addDays(today, -1);
   const sleepOk = snap.sleep?.lastNight && snap.sleep.score != null;
   const hrvOk = snap.hrv && fresh(snap.hrv.d) && snap.hrv.last != null;
   const bbOk = snap.bb && snap.bb.high != null;
@@ -337,18 +337,18 @@ export function garminReadiness(snap, checkin = null) {
 
   const parts = []; // [weight, 0-100, reason text, delta-ish sign]
   const reasons = [];
-  const why = (good, text) => reasons.push({ delta: good ? 1 : -1, text });
+  const why = (good: boolean, text: string) => reasons.push({ delta: good ? 1 : -1, text });
   if (sleepOk) {
     const s = snap.sleep.score;
     parts.push([0.25, s]);
     if (s < 60) why(false, `sleep score ${s}`);
     else if (s >= 85) why(true, `sleep score ${s}`);
   }
-  const hist = (snap.sleep?.nights || []).slice(-3).map((n) => n.score).filter((v) => v != null);
+  const hist = (snap.sleep?.nights || []).slice(-3).map((n: any) => n.score).filter((v: any) => v != null);
   if (hist.length >= 2) {
     const h = avg(hist);
     parts.push([0.1, h]);
-    if (h < 60) why(false, `poor sleep the last ${hist.length} nights`);
+    if (h! < 60) why(false, `poor sleep the last ${hist.length} nights`);
   }
   if (hrvOk) {
     const { last, week, lo, hi } = snap.hrv;

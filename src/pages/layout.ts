@@ -2,7 +2,7 @@
 
 import { escapeHtml } from "../util.js";
 
-const helpDialog = (html) => `<dialog id="help" aria-labelledby="help-title">
+const helpDialog = (html: boolean) => `<dialog id="help" aria-labelledby="help-title">
 <div class="dlg-head"><h2 id="help-title">How it works</h2><button type="button" class="ghost" id="close-help">Close</button></div>
 <div class="dlg-body">${html}</div>
 </dialog>`;
@@ -16,7 +16,7 @@ d.addEventListener('click',function(e){if(e.target===d)d.close();});})();
 </script>`;
 
 // help: HTML for the Instructions dialog, or false for no dialog.
-export function page(title, inner, { help = false, script = "" } = {}) {
+export function page(title: any, inner: string, { help = false, script = "" }: any = {}) {
   return new Response(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title>
 <style>

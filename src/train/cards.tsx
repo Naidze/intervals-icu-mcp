@@ -65,8 +65,8 @@ export function ScoreLine({ s, w = null }: { s: any; w?: Partial<Workout> | null
   if (!a || a.score == null) return null;
   const sc = a.scored || {};
   const verdict = a.score >= 9 ? "Spot on." : a.score >= 8 ? "Close to the plan." : a.score >= 6 ? "Partly to plan." : "Quite far from the plan.";
-  const pct = (x) => (x == null ? "" : Math.round(x * 100) + "%");
-  const mins = (sec) => Math.round((sec || 0) / 60);
+  const pct = (x: any) => (x == null ? "" : Math.round(x * 100) + "%");
+  const mins = (sec: any) => Math.round((sec || 0) / 60);
   const parts = [
     sc.power ? `steps ${pct(sc.exec)}` : a.ride?.run ? "from time and load" : "no power data, so from time and load",
     w ? `time ${mins(a.time)} of ${mins(w.duration)} min ${pct(sc.dur)}` : `time ${pct(sc.dur)}`,
@@ -85,13 +85,13 @@ export function ScoreLine({ s, w = null }: { s: any; w?: Partial<Workout> | null
 }
 
 // Garmin's training effect for one activity: aerobic and anaerobic bars, label, load and Garmin's message.
-const LABELS = { RECOVERY: "Recovery", AEROBIC_BASE: "Base", TEMPO: "Tempo", LACTATE_THRESHOLD: "Threshold", VO2MAX: "VO2 max", ANAEROBIC_CAPACITY: "Anaerobic", SPRINT: "Sprint" };
+const LABELS: Record<string, string> = { RECOVERY: "Recovery", AEROBIC_BASE: "Base", TEMPO: "Tempo", LACTATE_THRESHOLD: "Threshold", VO2MAX: "VO2 max", ANAEROBIC_CAPACITY: "Anaerobic", SPRINT: "Sprint" };
 // Garmin's message keys read like IMPROVING_AEROBIC_FITNESS_2: words, without the number.
-const msgText = (m) => {
+const msgText = (m: any) => {
   const t = String(m || "").replace(/_\d+$/, "").replace(/_/g, " ").toLowerCase();
   return t && !/^no /.test(t) ? t.charAt(0).toUpperCase() + t.slice(1) : "";
 };
-const TE_WORD = (v) => (v == null ? "" : v < 1 ? "none" : v < 2 ? "minor" : v < 3 ? "maintaining" : v < 4 ? "improving" : v < 5 ? "highly improving" : "overreaching");
+const TE_WORD = (v: any) => (v == null ? "" : v < 1 ? "none" : v < 2 ? "minor" : v < 3 ? "maintaining" : v < 4 ? "improving" : v < 5 ? "highly improving" : "overreaching");
 export function TeLine({ a }: { a: any }) {
   if (!a || (a.te == null && a.ate == null)) return null;
   const Row = ({ name, v, cls }: { name: string; v: number | null; cls: string }) => (
@@ -164,7 +164,7 @@ export const RideLegend = ({ trace }: { trace: any }) =>
           <i class="sw ride"></i>Your power (30 s average)
         </li>
       ) : null}
-      {trace.h?.some((v) => v > 0) ? (
+      {trace.h?.some((v: number) => v > 0) ? (
         <li>
           <i class="sw hr"></i>Heart rate (bpm, right)
         </li>
@@ -185,18 +185,18 @@ export const DoneWorkout = ({ s, trace, te, w }: { s: any; trace: any; te: any; 
 // A day's finished strength and other sessions (sessionsOn: physio, yoga, swims...), one card each with its numbers
 // and heart rate graph. No score: there's no plan for them. With more than one, the main session (the one the plan
 // counts as the strength session) is marked, and any other can be made the main one.
-const TYPE_NAMES = { Other: "Other session", Yoga: "Yoga", Swim: "Swim", OpenWaterSwim: "Swim", Hike: "Hike", Rowing: "Rowing", VirtualRow: "Rowing" };
-const typeName = (t) => TYPE_NAMES[t] || (t ? String(t).replace(/([a-z])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`) : "Other session");
+const TYPE_NAMES: Record<string, string> = { Other: "Other session", Yoga: "Yoga", Swim: "Swim", OpenWaterSwim: "Swim", Hike: "Hike", Rowing: "Rowing", VirtualRow: "Rowing" };
+const typeName = (t: string|number) => TYPE_NAMES[t] || (t ? String(t).replace(/([a-z])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`) : "Other session");
 // The card is titled with the activity's own name in Intervals.icu (Cardio, Physiotherapy...: Garmin uploads them
 // all as plain "Workout", so the name is what tells them apart, and a rename there shows here), else its type.
-const sessionTitle = (l) => String(l.name || "").trim() || (l.kind === "gym" ? "Strength" : l.kind === "run" ? "Run" : typeName(l.type));
+const sessionTitle = (l: any) => String(l.name || "").trim() || (l.kind === "gym" ? "Strength" : l.kind === "run" ? "Run" : typeName(l.type));
 // A run's type, distance and pace (min/km), for its numbers line.
-const runBits = (l) => {
+const runBits = (l: any) => {
   const km = l.dist ? l.dist / 1000 : 0;
   return [l.indoor ? "Indoor run" : "", km ? `${km.toFixed(km < 10 ? 2 : 1)} km` : "", km && l.time ? `${fmtPace(l.time / km)} /km` : ""];
 };
 // The type goes on the numbers line only when it says something the title doesn't ("Workout" never does).
-const sessionType = (l, title) => (l.type && !["Workout", "Other"].includes(l.type) && typeName(l.type).toLowerCase() !== title.toLowerCase() ? typeName(l.type) : "");
+const sessionType = (l: any, title: string) => (l.type && !["Workout", "Other"].includes(l.type) && typeName(l.type).toLowerCase() !== title.toLowerCase() ? typeName(l.type) : "");
 
 export function LiftCards({ plan, date, traces, base, fromToday = false, te = null }: { plan: Plan; date: Day; traces: any; base: string; fromToday?: boolean; te?: any }) {
   const list = sessionsOn(plan, date);
@@ -252,8 +252,8 @@ export const liftCards = (plan: Plan, date: Day, traces: any, base: string, from
 
 // ---------- Garmin's thresholds ----------
 
-const NAMES = { ftp: "FTP", lthr: "LTHR" };
-const shortDay = (d) => (d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "");
+const NAMES: Record<string, string> = { ftp: "FTP", lthr: "LTHR" };
+const shortDay = (d: string) => (d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "");
 const ThrError = ({ base, err }: { base: string; err: string }) =>
   err === "scope" ? (
     <p class="note bad">
@@ -319,7 +319,7 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
   const ride = d.kind === "ride" || d.kind === "run";
   const sport = d.kind === "run" ? "run" : "ride";
   const u = unitsFor(sport, draftThr(d));
-  const w: Partial<Workout> | null = ride ? { steps: d.steps, duration: flatten(d.steps).reduce((a, s) => a + s.d, 0), sport } : null;
+  const w: Partial<Workout> | null = ride ? { steps: d.steps, duration: flatten(d.steps).reduce((a: any, s: any) => a + s.d, 0), sport } : null;
   const Cancel = () => <button type="submit" name="pact" value="cancel" class="ghost">Cancel</button>;
   let foot: Child;
   // While the coach asks about a line it couldn't read, there's no Save: the answer comes first.
@@ -357,7 +357,7 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
     <div class="pcard" id={`pc-${cid}`}>
       <div class="ghead">
         <h2>{d.name}</h2>
-        <span>{ride ? summaryLine(w, u) : "Strength"}</span>
+        <span>{ride ? summaryLine(w!, u) : "Strength"}</span>
       </div>
       {ride ? (
         <>
@@ -367,7 +367,7 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
         </>
       ) : (
         <ul class="lifts">
-          {d.exercises.map((e) => (
+          {d.exercises.map((e: any) => (
             <li>{e}</li>
           ))}
         </ul>

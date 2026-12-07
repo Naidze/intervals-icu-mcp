@@ -4,15 +4,17 @@
 // faster. Load (hours × IF² × 100), zones, repeats and graphs then work the same way for both sports.
 // Pure functions, no I/O.
 
+import { Workout } from "../types";
+
 export const SPORTS = {
   ride: { id: "ride", name: "Cycling", noun: "ride", type: "Ride", ref: "FTP" },
   run: { id: "run", name: "Running", noun: "run", type: "Run", ref: "threshold pace" },
 };
-export const sportOf = (w) => (w?.sport === "run" ? "run" : "ride");
+export const sportOf = (w: any) => (w?.sport === "run" ? "run" : "ride");
 
 // Zones, colour classes z1..z6. Cycling: % FTP (Coggan). Running: % of threshold speed, close to Intervals.icu's
 // default pace zones (Friel): easy running sits around 75-87%, marathon pace about 90%, threshold 95-100%.
-export const ZONE_SETS = {
+export const ZONE_SETS: Record<string, { id: number; name: string; max: number; }[]> = {
   ride: [
     { id: 1, name: "Recovery", max: 55 },
     { id: 2, name: "Endurance", max: 75 },
@@ -30,17 +32,17 @@ export const ZONE_SETS = {
     { id: 6, name: "Speed", max: Infinity },
   ],
 };
-export const zonesFor = (sport) => ZONE_SETS[sport] || ZONE_SETS.ride;
-export const zoneIn = (p, sport = "ride") => zonesFor(sport).find((z) => p <= z.max).id;
+export const zonesFor = (sport: string) => ZONE_SETS[sport] || ZONE_SETS.ride;
+export const zoneIn = (p: number, sport = "ride") => zonesFor(sport).find((z: any) => p <= z.max)!.id;
 // Above this a step is "work" (Z3 and up): the time the header counts and the graph labels.
-export const workAbove = (sport) => zonesFor(sport)[1].max;
+export const workAbove = (sport: string) => zonesFor(sport)[1].max;
 
 // ---- pace ----
 // Threshold pace is kept as speed in m/s, the way Intervals.icu stores it (sport settings threshold_pace).
 // Seconds per km at p % of threshold speed.
-export const paceAt = (p, speed) => (speed && p > 0 ? 1000 / ((speed * p) / 100) : null);
+export const paceAt = (p: number, speed: number) => (speed && p > 0 ? 1000 / ((speed * p) / 100) : null);
 // "4:35" (or "1:02:10" for very slow paces, which don't happen in practice).
-export function fmtPace(secPerKm) {
+export function fmtPace(secPerKm: any) {
   if (!secPerKm || !Number.isFinite(secPerKm)) return "";
   let s = Math.round(secPerKm);
   const m = Math.floor(s / 60);
@@ -48,14 +50,14 @@ export function fmtPace(secPerKm) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 // "4:35" -> 275 s/km, null when it isn't a pace.
-export function parsePace(text) {
+export function parsePace(text: any) {
   const m = String(text || "").trim().match(/^(\d{1,2}):([0-5]\d)$/);
   if (!m) return null;
   const s = Number(m[1]) * 60 + Number(m[2]);
   return s >= 150 && s <= 600 ? s : null; // 2:30 to 10:00 per km
 }
 // "22:30" or "1:45:00" -> seconds.
-export function parseTime(text) {
+export function parseTime(text: any) {
   const parts = String(text || "").trim().split(":");
   if (parts.length < 2 || parts.length > 3 || parts.some((x) => !/^\d{1,2}$/.test(x))) return null;
   const n = parts.map(Number);
@@ -64,7 +66,7 @@ export function parseTime(text) {
 }
 // Threshold pace from a race or time trial: the pace you could hold for about an hour, from Riegel's formula
 // (time grows with distance to the power 1.06). Returns m/s, or null for a result that can't be right.
-export function thresholdFromRace(meters, seconds) {
+export function thresholdFromRace(meters: number, seconds: any) {
   if (!(meters >= 1000 && seconds >= 120)) return null;
   const speed = meters / seconds;
   if (speed < 1.5 || speed > 7) return null;
@@ -83,13 +85,13 @@ export const RACES = [
 // A step's % of threshold pace maps onto % of LTHR along Friel's running zones (pace and heart rate zones line up):
 // easy running (75-87% pace) sits at about 84-89% LTHR, threshold (94-101%) at 94-100%, VO2max at 100-104%.
 const HR_MAP = [[60, 74], [70, 80], [75, 84], [87, 89], [94, 94], [101, 100], [112, 104], [130, 106]];
-export function lthrPct(p) {
+export function lthrPct(p: number) {
   if (p <= HR_MAP[0][0]) return HR_MAP[0][1];
   for (let i = 1; i < HR_MAP.length; i++) {
     const [x1, y1] = HR_MAP[i], [x0, y0] = HR_MAP[i - 1];
     if (p <= x1) return Math.round(y0 + ((p - x0) * (y1 - y0)) / (x1 - x0));
   }
-  return HR_MAP.at(-1)[1];
+  return HR_MAP.at(-1)![1];
 }
 // Heart rate needs a couple of minutes to catch up, so reps shorter than this keep their pace target.
 export const HR_MIN_SECS = 120;
@@ -99,41 +101,41 @@ export const RUN_TARGETS = { pace: "Pace", hr: "Heart rate" };
 // matches its pace zone, so an easy run (pace Z2) is the rider's Z2 (Aerobic) exactly, a threshold rep their Z4
 // (SubThreshold, up to LTHR), a VO2max rep their Z5. zones: { max: [top bpm of each zone], names }.
 // Returns { n (1-based), name, lo, hi } or null.
-export function hrZoneFor(p, zones) {
+export function hrZoneFor(p: number, zones: any) {
   if (!zones?.max?.length) return null;
   const n = Math.min(zoneIn(p, "run"), zones.max.length);
   const hi = zones.max[n - 1], lo = n > 1 ? zones.max[n - 2] + 1 : null;
   return { n, name: zones.names?.[n - 1] || "", lo, hi };
 }
 // "158-166 bpm" (or "up to 157 bpm" for zone 1).
-export const bpmRange = (z) => (z.lo ? `${z.lo}-${z.hi} bpm` : `up to ${z.hi} bpm`);
+export const bpmRange = (z: any) => (z.lo ? `${z.lo}-${z.hi} bpm` : `up to ${z.hi} bpm`);
 
 // How a workout's numbers are shown: units for its sport and the rider's thresholds.
 // thr: { ftp (W), pace (m/s) }, or a number (an FTP, as older code passes it), or null.
-export function unitsFor(sport, thr) {
+export function unitsFor(sport: string, thr: any) {
   const t = typeof thr === "number" ? { ftp: thr } : thr || {};
   if (sport === "run" && t.runBy === "hr" && (t.lthr || t.hrZones?.max?.length)) {
     // Heart rate targets: bpm from LTHR; short reps (see HR_MIN_SECS) keep their pace.
     const speed = t.pace || null, lthr = t.lthr;
-    const bpm = (p) => Math.round((lthrPct(p) * lthr) / 100);
-    const pace = (p) => (speed ? `${fmtPace(paceAt(p, speed))}/km` : null);
+    const bpm = (p: any) => Math.round((lthrPct(p) * lthr) / 100);
+    const pace = (p: any) => (speed ? `${fmtPace(paceAt(p, speed))}/km` : null);
     const zones = t.hrZones?.max?.length ? t.hrZones : null;
     if (zones) {
       // By the rider's own zones: "Z2 · 158-166 bpm"; the graph labels each block with its bpm range.
-      const z = (p) => hrZoneFor(p, zones);
-      const short = (p) => { const x = z(p); return x.lo ? `${x.lo}-${x.hi}` : `<${x.hi + 1}`; };
+      const z = (p: number) => hrZoneFor(p, zones);
+      const short = (p: any) => { const x = z(p); return x!.lo ? `${x!.lo}-${x!.hi}` : `<${x!.hi + 1}`; };
       return {
         sport: "run",
         by: "hr",
         hrZones: zones,
         zones: zonesFor("run"),
-        zoneOf: (p) => zoneIn(p, "run"),
+        zoneOf: (p: any) => zoneIn(p, "run"),
         work: workAbove("run"),
-        at: (p, d) => (d != null && d < HR_MIN_SECS ? pace(p) : `Z${z(p).n} · ${bpmRange(z(p))}`),
-        tag: (p, d) => (d != null && d < HR_MIN_SECS ? (speed ? fmtPace(paceAt(p, speed)) : null) : short(p)),
-        ramp: (a, b) => { const x = z(Math.min(a, b)), y = z(Math.max(a, b)); return x.n === y.n ? `Z${x.n} · ${bpmRange(x)}` : `Z${x.n}-Z${y.n} · ${x.lo ? x.lo + "-" : "up to "}${y.hi} bpm`; },
+        at: (p: any, d: any) => (d != null && d < HR_MIN_SECS ? pace(p) : `Z${z(p)!.n} · ${bpmRange(z(p))}`),
+        tag: (p: any, d: any) => (d != null && d < HR_MIN_SECS ? (speed ? fmtPace(paceAt(p, speed)) : null) : short(p)),
+        ramp: (a: number, b: number) => { const x = z(Math.min(a, b)), y = z(Math.max(a, b)); return x!.n === y!.n ? `Z${x!.n} · ${bpmRange(x)}` : `Z${x!.n}-Z${y!.n} · ${x!.lo ? x!.lo + "-" : "up to "}${y!.hi} bpm`; },
         ref: `LTHR ${lthr} bpm`,
-        meters: (d, p) => (speed ? (d * speed * p) / 100 : null),
+        meters: (d: number, p: number) => (speed ? (d * speed * p) / 100 : null),
         unitName: "heart rate",
         pctOf: "% of threshold pace",
       };
@@ -142,13 +144,13 @@ export function unitsFor(sport, thr) {
       sport: "run",
       by: "hr",
       zones: zonesFor("run"),
-      zoneOf: (p) => zoneIn(p, "run"),
+      zoneOf: (p: any) => zoneIn(p, "run"),
       work: workAbove("run"),
-      at: (p, d) => (d != null && d < HR_MIN_SECS ? pace(p) : `${bpm(p)} bpm`),
-      tag: (p, d) => (d != null && d < HR_MIN_SECS ? (speed ? fmtPace(paceAt(p, speed)) : null) : String(bpm(p))),
-      ramp: (a, b) => `${bpm(a)} → ${bpm(b)} bpm`,
+      at: (p: any, d: any) => (d != null && d < HR_MIN_SECS ? pace(p) : `${bpm(p)} bpm`),
+      tag: (p: any, d: any) => (d != null && d < HR_MIN_SECS ? (speed ? fmtPace(paceAt(p, speed)) : null) : String(bpm(p))),
+      ramp: (a: any, b: any) => `${bpm(a)} → ${bpm(b)} bpm`,
       ref: `LTHR ${lthr} bpm`,
-      meters: (d, p) => (speed ? (d * speed * p) / 100 : null),
+      meters: (d: number, p: number) => (speed ? (d * speed * p) / 100 : null),
       unitName: "heart rate",
       pctOf: "% of threshold pace",
     };
@@ -158,40 +160,40 @@ export function unitsFor(sport, thr) {
     return {
       sport: "run",
       zones: zonesFor("run"),
-      zoneOf: (p) => zoneIn(p, "run"),
+      zoneOf: (p: any) => zoneIn(p, "run"),
       work: workAbove("run"),
       // Value at p %: "4:35/km", or null without a threshold pace.
-      at: (p) => (speed ? `${fmtPace(paceAt(p, speed))}/km` : null),
+      at: (p: any) => (speed ? `${fmtPace(paceAt(p, speed))}/km` : null),
       // Short label on graph blocks.
-      tag: (p) => (speed ? fmtPace(paceAt(p, speed)) : null),
-      ramp: (a, b) => (speed ? `${fmtPace(paceAt(a, speed))} → ${fmtPace(paceAt(b, speed))}/km` : null),
+      tag: (p: any) => (speed ? fmtPace(paceAt(p, speed)) : null),
+      ramp: (a: any, b: any) => (speed ? `${fmtPace(paceAt(a, speed))} → ${fmtPace(paceAt(b, speed))}/km` : null),
       ref: speed ? `Threshold ${fmtPace(paceAt(100, speed))}/km` : null,
       // Distance of d seconds at p % (m), for "≈ 800 m" on reps.
-      meters: (d, p) => (speed ? (d * speed * p) / 100 : null),
+      meters: (d: number, p: number) => (speed ? (d * speed * p) / 100 : null),
       unitName: "pace",
       pctOf: "% of threshold pace",
     };
   }
   const ftp = t.ftp || null;
-  const w = (p) => Math.round((p * ftp) / 100);
+  const w = (p: number) => Math.round((p * ftp) / 100);
   return {
     sport: "ride",
     zones: zonesFor("ride"),
-    zoneOf: (p) => zoneIn(p, "ride"),
+    zoneOf: (p: any) => zoneIn(p, "ride"),
     work: workAbove("ride"),
-    at: (p) => (ftp ? `${w(p)} W` : null),
-    tag: (p) => (ftp ? `${w(p)} W` : null),
-    ramp: (a, b) => (ftp ? `${w(a)} → ${w(b)} W` : null),
+    at: (p: any) => (ftp ? `${w(p)} W` : null),
+    tag: (p: any) => (ftp ? `${w(p)} W` : null),
+    ramp: (a: any, b: any) => (ftp ? `${w(a)} → ${w(b)} W` : null),
     ref: ftp ? `FTP ${ftp} W` : null,
     unitName: "power",
     pctOf: "% of FTP",
   };
 }
-export const asUnits = (u, sport = "ride") => (u && typeof u === "object" && u.zoneOf ? u : unitsFor(sport, u));
+export const asUnits = (u: any, sport = "ride") => (u && typeof u === "object" && u.zoneOf ? u : unitsFor(sport, u));
 
 // Which activities are which sport.
-export const isRideActivity = (a) => /Ride/.test(a?.type || "");
-export const isRunActivity = (a) => /Run/.test(a?.type || "");
-export const activityIs = (sport) => (sport === "run" ? isRunActivity : isRideActivity);
+export const isRideActivity = (a: any) => /Ride/.test(a?.type || "");
+export const isRunActivity = (a: any) => /Run/.test(a?.type || "");
+export const activityIs = (sport: string) => (sport === "run" ? isRunActivity : isRideActivity);
 // unitsOf(thr)(w): the units for a workout's sport.
-export const unitsOf = (thr) => (w) => unitsFor(sportOf(w), thr);
+export const unitsOf = (thr: any) => (w: any) => unitsFor(sportOf(w), thr);

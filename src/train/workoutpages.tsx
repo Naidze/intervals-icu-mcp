@@ -7,7 +7,7 @@ import { trainPage } from "./layout.js";
 import { dayLabel } from "./planpages.js";
 import { fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
 import { categoriesFor, flatten, libraryFor } from "./workouts.js";
-import type { Plan, Workout } from "../types.js";
+import type { Plan, Step, Workout } from "../types.js";
 
 interface PageCtx {
   base: string;
@@ -59,8 +59,8 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
   const forDay = DATE_RE.test(url.searchParams.get("for") || "") ? url.searchParams.get("for") : "";
   const lib = libraryFor(sport);
   const list = lib
-    .filter((w) => (!cat || w.cat === cat.id) && (!len || (w.duration / 60 >= len[2] && w.duration / 60 < len[3])))
-    .sort((a, b) => (cat ? a.level - b.level || a.duration - b.duration : 0));
+    .filter((w: any) => (!cat || w.cat === cat.id) && (!len || (w.duration / 60 >= len[2] && w.duration / 60 < len[3])))
+    .sort((a: any, b: any) => (cat ? a.level - b.level || a.duration - b.duration : 0));
   const q = (cc?: string, dd?: string, ss = sport) => {
     const p = new URLSearchParams();
     if (ss === "run") p.set("s", "run");
@@ -109,7 +109,7 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
       </p>
       <div class="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
         {list.length ? (
-          list.map((w) => (
+          list.map((w: any) => (
             <a
               class="wk block no-underline bg-card border border-solid border-line rounded-[14px] pt-3.5 px-3.5 pb-2.5 transition-[border-color] duration-150 hover:border-accent"
               href={`${base}/workouts/${w.id}${forDay ? "?for=" + forDay : ""}`}
@@ -132,7 +132,7 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
 
 // How far a run comes to at the rider's threshold pace (m/s), in km with one decimal.
 const runKm = (w: Workout, speed: number) =>
-  Math.round(flatten(w.steps).reduce((m, x) => m + (x.d * speed * (x.p != null ? x.p : (x.from + x.to) / 2)) / 100, 0) / 100) / 10;
+  Math.round(flatten(w.steps).reduce((m: number, x: any) => m + (x.d * speed * (x.p != null ? x.p : (x.from + x.to) / 2)) / 100, 0) / 100) / 10;
 
 const Stat = ({ value, label }: { value: Child; label: string }) => (
   <div>
@@ -164,7 +164,7 @@ export function workoutPage({ base, url, owner, ftp, thr = ftp }: PageCtx, w: Wo
     w.name,
     <>
       <a class="back" href={`${base}/workouts?${sport === "run" ? "s=run&" : ""}c=${w.cat}`}>
-        ← {cat.name}
+        ← {cat!.name}
       </a>
       {msg ? <div class="flash err">{msg}</div> : sent && DATE_RE.test(sent) ? <div class="flash ok">Added to your Intervals.icu calendar on {dayLabel(sent)}.</div> : null}
       <div class="card">
@@ -187,7 +187,7 @@ export function workoutPage({ base, url, owner, ftp, thr = ftp }: PageCtx, w: Wo
       {plan ? (
         <>
           <h2>Put on my plan</h2>
-          <DateForm action={`${base}/plan/put`} id="pd" label="Day" value={forDay} min={today} max={plan.goal.date} button="Use this workout">
+          <DateForm action={`${base}/plan/put`} id="pd" label="Day" value={forDay!} min={today} max={plan.goal.date} button="Use this workout">
             <input type="hidden" name="action" value="set" />
             <input type="hidden" name="workout" value={w.id} />
           </DateForm>

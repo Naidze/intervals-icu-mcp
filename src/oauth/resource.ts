@@ -6,7 +6,7 @@ import { sha256 } from "../util.js";
 import { OAUTH_SCOPE, jsonNoStore, prmUrlOf, resourceOf, withCors } from "./common.js";
 import type { Env } from "../types.js";
 
-function unauthorized(request: Request, base, error?: string) {
+function unauthorized(request: Request, base: any, error?: string) {
   const params = [`resource_metadata="${prmUrlOf(request.url, base)}"`, `scope="${OAUTH_SCOPE}"`];
   if (error) params.unshift(`error="invalid_token"`, `error_description="${error}"`);
   return withCors(
@@ -16,7 +16,7 @@ function unauthorized(request: Request, base, error?: string) {
   );
 }
 
-export async function handleOAuthMcp(request: Request, env: Env, base) {
+export async function handleOAuthMcp(request: Request, env: Env, base: string) {
   if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));
   const auth = request.headers.get("authorization") || "";
   const m = auth.match(/^Bearer\s+([A-Za-z0-9._~+/-]+=*)$/i);

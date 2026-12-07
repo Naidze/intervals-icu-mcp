@@ -21,18 +21,18 @@ export const SCOPES = "ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:WRITE
 const STATE_TTL = 900;
 
 export const intervalsOAuthReady = (env: Partial<Env>) => !!(env.INTERVALS_CLIENT_ID && env.INTERVALS_CLIENT_SECRET);
-export const callbackUri = (request: Request, base, env: Env) => env.INTERVALS_REDIRECT_URI || new URL(request.url).origin + base + "/intervals/callback";
+export const callbackUri = (request: Request, base: string, env: Env) => env.INTERVALS_REDIRECT_URI || new URL(request.url).origin + base + "/intervals/callback";
 
-const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64url = (buf: any) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 // Send the browser to Intervals.icu. `payload` (what to do once back) is kept server-side under the state.
-export async function startIntervalsSignIn(env: Env, redirectUri, payload) {
+export async function startIntervalsSignIn(env: Env, redirectUri: string, payload: any) {
   const state = randomToken();
   const verifier = randomToken() + randomToken();
   const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
   await env.USERS.put("ioauth:" + (await sha256(state)), JSON.stringify({ payload, verifier, redirectUri }), { expirationTtl: STATE_TTL });
   const q = new URLSearchParams({
-    client_id: env.INTERVALS_CLIENT_ID,
+    client_id: env.INTERVALS_CLIENT_ID!,
     redirect_uri: redirectUri,
     scope: SCOPES,
     state,
@@ -44,7 +44,7 @@ export async function startIntervalsSignIn(env: Env, redirectUri, payload) {
 
 // Back from Intervals.icu at <base>/intervals/callback. Returns { error } or
 // { payload, accessToken, scope, athleteId, name }. The state works once.
-export async function finishIntervalsSignIn(env: Env, url) {
+export async function finishIntervalsSignIn(env: Env, url: any) {
   const state = url.searchParams.get("state") || "";
   const key = "ioauth:" + (await sha256(state));
   const saved = state ? await env.USERS.get<any>(key, "json") : null;
@@ -57,8 +57,8 @@ export async function finishIntervalsSignIn(env: Env, url) {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
       body: new URLSearchParams({
-        client_id: env.INTERVALS_CLIENT_ID,
-        client_secret: env.INTERVALS_CLIENT_SECRET,
+        client_id: env.INTERVALS_CLIENT_ID!,
+        client_secret: env.INTERVALS_CLIENT_SECRET!,
         code: url.searchParams.get("code") || "",
         code_verifier: saved.verifier,
         redirect_uri: saved.redirectUri,
@@ -79,11 +79,11 @@ export async function finishIntervalsSignIn(env: Env, url) {
 }
 
 // Athlete ids: the API says "i12345", the token response may say "12345".
-export const athleteKey = (id) => (id == null || id === "" ? null : /^\d+$/.test(String(id)) ? "i" + id : String(id));
+export const athleteKey = (id: any) => (id == null || id === "" ? null : /^\d+$/.test(String(id)) ? "i" + id : String(id));
 
 // Save a fresh token on an existing member's record (signing in again replaces the old token on Intervals.icu's side,
 // so the stored one must follow). Returns true when the athlete is a member.
-export async function saveMemberToken(env: Env, athleteId, accessToken, scope = "") {
+export async function saveMemberToken(env: Env, athleteId: any, accessToken: any, scope = "") {
   const hash = await env.USERS.get("athlete:" + athleteId);
   const rec = hash ? await env.USERS.get<any>("user:" + hash, "json") : null;
   if (!rec) return false;

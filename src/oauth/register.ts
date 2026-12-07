@@ -4,7 +4,7 @@ import { randomToken } from "../util.js";
 import { OAUTH_SCOPE, jsonNoStore, oauthError, withCors } from "./common.js";
 import type { Env } from "../types.js";
 
-function validRedirectUri(u) {
+function validRedirectUri(u: string) {
   let p;
   try {
     p = new URL(u);
@@ -33,7 +33,7 @@ export async function handleRegister(request: Request, env: Env) {
     return withCors(oauthError("invalid_redirect_uri", "redirect_uris must be https URLs, http loopback URLs or app schemes."));
   }
   const grants = Array.isArray(body.grant_types) ? body.grant_types : ["authorization_code", "refresh_token"];
-  if (!grants.includes("authorization_code") || grants.some((g) => !["authorization_code", "refresh_token"].includes(g))) {
+  if (!grants.includes("authorization_code") || grants.some((g: string) => !["authorization_code", "refresh_token"].includes(g))) {
     return withCors(oauthError("invalid_client_metadata", "Only authorization_code and refresh_token grants are supported."));
   }
   const client = {

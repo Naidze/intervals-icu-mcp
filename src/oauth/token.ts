@@ -5,12 +5,12 @@ import { randomToken, sha256, timingSafeEqual } from "../util.js";
 import { ACCESS_TTL, OAUTH_SCOPE, REFRESH_TTL, jsonNoStore, oauthError, resourceOf, withCors } from "./common.js";
 import type { Env } from "../types.js";
 
-async function pkceS256(verifier) {
+async function pkceS256(verifier: string) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-async function issueTokens(env: Env, grant) {
+async function issueTokens(env: Env, grant: any) {
   const access = randomToken() + randomToken();
   const refresh = randomToken() + randomToken();
   const base = { sub: grant.sub, clientId: grant.clientId, resource: grant.resource, scope: OAUTH_SCOPE };
@@ -19,7 +19,7 @@ async function issueTokens(env: Env, grant) {
   return jsonNoStore({ access_token: access, token_type: "Bearer", expires_in: ACCESS_TTL, refresh_token: refresh, scope: OAUTH_SCOPE });
 }
 
-export async function handleToken(request: Request, env: Env, base) {
+export async function handleToken(request: Request, env: Env, base: string) {
   if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));
   if (request.method !== "POST") return withCors(new Response("Method not allowed", { status: 405 }));
   if (!env.USERS) return withCors(oauthError("temporarily_unavailable", "Not configured", 503));
@@ -29,7 +29,7 @@ export async function handleToken(request: Request, env: Env, base) {
   } catch {
     return withCors(oauthError("invalid_request", "Send the request as application/x-www-form-urlencoded."));
   }
-  const get = (k) => String(form.get(k) ?? "");
+  const get = (k: string) => String(form.get(k) ?? "");
   // Public clients send client_id in the body; accept it from HTTP Basic too (a secret, if any, is ignored).
   let clientId = get("client_id");
   const basic = (request.headers.get("authorization") || "").match(/^Basic\s+(.+)$/i);
@@ -40,7 +40,7 @@ export async function handleToken(request: Request, env: Env, base) {
   }
   const client = /^[a-f0-9]{48}$/.test(clientId) ? await env.USERS.get<any>("oauth_client:" + clientId, "json") : null;
   if (!client) return withCors(oauthError("invalid_client", "Unknown client_id.", 401));
-  const resourceOk = (r) => !r || r.replace(/\/$/, "") === resourceOf(request.url, base);
+  const resourceOk = (r: string) => !r || r.replace(/\/$/, "") === resourceOf(request.url, base);
 
   const grantType = get("grant_type");
   if (grantType === "authorization_code") {

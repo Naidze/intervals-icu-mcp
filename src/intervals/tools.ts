@@ -16,7 +16,7 @@ Main Set 4x
 Cooldown
 - 10m ramp 55-40%`;
 
-export const buildTools = (guide, coach) => [
+export const buildTools = (guide: string, coach: string) => [
   {
     name: "create_workout",
     description:
@@ -150,7 +150,7 @@ export const buildTools = (guide, coach) => [
   },
 ];
 
-export async function callTool(name, args, user, ctx: any = {}) {
+export async function callTool(name: string, args: any, user: any, ctx: any = {}) {
   args = args || {};
   const key = user.cred;
 

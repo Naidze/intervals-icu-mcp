@@ -12,13 +12,13 @@
 // Without a power stream the score rests on duration and load.
 
 import { flatten } from "./workouts.js";
-import type { Workout } from "../types.js";
+import type { Step, Workout } from "../types.js";
 
-const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-const segTarget = (seg) => (seg.p != null ? seg.p : (seg.from + seg.to) / 2);
+const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const segTarget = (seg: any) => (seg.p != null ? seg.p : (seg.from + seg.to) / 2);
 
 // Power per second from a stream (with an optional time stream; gaps count as 0 W).
-export function perSecond(watts, time) {
+export function perSecond(watts: any, time: any) {
   if (!Array.isArray(watts) || !watts.length) return null;
   if (!Array.isArray(time) || time.length !== watts.length) return watts.map((w) => (Number.isFinite(w) ? w : 0));
   const t0 = time[0] || 0;
@@ -31,14 +31,14 @@ export function perSecond(watts, time) {
 }
 
 // Power of the window [a, a+len): plain mean for short windows, normalised for 2 min and longer.
-function windowPower(cum, cum4, roll, a, len) {
+function windowPower(cum: any, cum4: any, roll: any, a: number, len: number) {
   if (len < 120) return (cum[a + len] - cum[a]) / len;
   const from = a + 29, to = a + len; // rolling 30 s values that lie inside the window
   if (to <= from) return (cum[a + len] - cum[a]) / len;
   return Math.pow((cum4[to] - cum4[from]) / (to - from), 0.25);
 }
 
-function prep(p) {
+function prep(p: any) {
   const n = p.length;
   const cum = new Float64Array(n + 1);
   for (let i = 0; i < n; i++) cum[i + 1] = cum[i] + p[i];
@@ -49,7 +49,7 @@ function prep(p) {
   return { cum, cum4, roll, n };
 }
 
-function stepScore(r, pct) {
+function stepScore(r: number, pct: number) {
   if (pct >= 150) return clamp((r - 0.6) / 0.25); // sprints: 85% of the target or more is a full sprint
   if (pct >= 80) {
     const off = Math.abs(r - 1);
@@ -62,8 +62,8 @@ function stepScore(r, pct) {
 }
 
 // Follow the plan through the ride. Returns per-step results { label, pct, target, power, score, work }.
-export function matchSteps(steps, power, ftp) {
-  const segs = flatten(steps).filter((s) => s.d > 0);
+export function matchSteps(steps: Step[], power: any, ftp: number) {
+  const segs = flatten(steps).filter((s: any) => s.d > 0);
   const P = prep(power);
   const out = [];
   let planT = 0, drift = 0, cursor = 0;
@@ -87,7 +87,7 @@ export function matchSteps(steps, power, ftp) {
         for (let a = lo; a <= hi; a += stepBy) vals.push([a, windowPower(P.cum, P.cum4, P.roll, a, len)]);
         const exp = Math.round(expected);
         const hit = vals.filter(([, w]) => w >= (pct / 100) * ftp * 0.97);
-        const near = (v) => v[1] * (1 - 0.0003 * Math.abs(v[0] - exp)); // otherwise: strong and near the plan's timing
+        const near = (v: number[]) => v[1] * (1 - 0.0003 * Math.abs(v[0] - exp)); // otherwise: strong and near the plan's timing
         start = hit.length
           ? hit.reduce((m, v) => (Math.abs(v[0] - exp) < Math.abs(m[0] - exp) ? v : m))[0]
           : vals.reduce((m, v) => (near(v) > near(m) ? v : m))[0];
@@ -102,12 +102,12 @@ export function matchSteps(steps, power, ftp) {
   return out;
 }
 
-const durScore = (actual, planned) => {
+const durScore = (actual: number, planned: number) => {
   if (!planned) return 1;
   const r = actual / planned;
   return r < 1 ? clamp((r - 0.5) / 0.45) : r <= 1.3 ? 1 : clamp(1 - (r - 1.3) / 0.7, 0.5, 1);
 };
-const loadScore = (actual, planned) => {
+const loadScore = (actual: any, planned: number) => {
   if (!planned || actual == null) return 1;
   const r = actual / planned;
   return r < 0.85 ? clamp((r - 0.4) / 0.45) : r <= 1.25 ? 1 : clamp(1 - (r - 1.25) / 0.75);
@@ -115,7 +115,7 @@ const loadScore = (actual, planned) => {
 
 // Score a ride. w: the planned workout (steps, duration, tss). ride: { time, load, watts?, ftp }.
 // Returns { score (0-10, one decimal), exec, dur, load, power: bool, worst?: text }.
-export function scoreRide(w: Workout, ride) {
+export function scoreRide(w: Workout, ride: any) {
   const dur = durScore(ride.time || 0, w.duration);
   const load = loadScore(ride.load, w.tss);
   const ftp = ride.ftp;
@@ -139,10 +139,10 @@ export function scoreRide(w: Workout, ride) {
     }
   }
   const total = exec == null ? 0.5 * dur + 0.5 * load : 0.7 * exec + 0.15 * dur + 0.15 * load;
-  const r = (x) => (x == null ? null : Math.round(x * 100) / 100);
+  const r = (x: any) => (x == null ? null : Math.round(x * 100) / 100);
   return { score: Math.round(total * 100) / 10, exec: r(exec), dur: r(dur), load: r(load), power: exec != null, ...(worst ? { worst } : {}) };
 }
 
-export const scoreClass = (v) => (v >= 8 ? "sc-hi" : v >= 6 ? "sc-mid" : "sc-lo");
+export const scoreClass = (v: number) => (v >= 8 ? "sc-hi" : v >= 6 ? "sc-mid" : "sc-lo");
 export const scoreText = (v: number | null | undefined): string => (v == null ? "" : v.toFixed(1));
 

@@ -5,18 +5,18 @@ import { addDays } from "../util.js";
 import { allSessions, minutesOn, pickWorkout } from "./plan.js";
 import { activityIs, sportOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
-import type { Day, Plan } from "../types.js";
+import type { Day, Plan, Session } from "../types.js";
 
-const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
-const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
-const pct = (v) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`;
-export const isHard = (s) => {
+const num = (v: number) => (typeof v === "number" && isFinite(v) ? v : null);
+const avg = (xs: any) => (xs.length ? xs.reduce((a: any, b: any) => a + b, 0) / xs.length : null);
+const pct = (v: number) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`;
+export const isHard = (s: Session) => {
   const w = workoutById(s.workoutId);
   return !!w && !["endurance", "recovery", "easy", "long"].includes(w.cat);
 };
-const hm = (secs) => `${Math.floor(secs / 3600)} h ${String(Math.round((secs % 3600) / 60)).padStart(2, "0")}`;
+const hm = (secs: number) => `${Math.floor(secs / 3600)} h ${String(Math.round((secs % 3600) / 60)).padStart(2, "0")}`;
 
-export const FEELINGS = {
+export const FEELINGS: Record<string, string> = {
   5: "Great",
   4: "Good",
   3: "OK",
@@ -29,13 +29,13 @@ export const FEELINGS = {
 // - garmin: { bodyBattery, sleepScore } for today, if available
 // - checkin: { feel: 1-5, sick: bool } from the rider, if given
 // Starts at 75 and moves with each signal; every signal that counts adds a reason.
-export function readiness(wellness, garmin = null, checkin = null, { strength = null, run = null } = {}) {
+export function readiness(wellness: any, garmin: any = null, checkin: any = null, { strength = null, run = null }: any = {}) {
   const days = Array.isArray(wellness) ? wellness : [];
   const today = days[days.length - 1] || {};
   const prior = days.slice(-29, -1);
   let score = 75;
-  const reasons = [];
-  const add = (delta, text) => {
+  const reasons: any = [];
+  const add = (delta: number, text: string) => {
     score += delta;
     reasons.push({ delta, text });
   };
@@ -69,8 +69,8 @@ export function readiness(wellness, garmin = null, checkin = null, { strength = 
     else if (bb >= 85) add(4, `Body Battery ${bb}`);
   }
   // Intervals.icu subjective scales: 1 = best, 4 = worst.
-  if (num(today.soreness) >= 3) add(-8, "sore legs");
-  if (num(today.fatigue) >= 3) add(-8, "feeling fatigued");
+  if (num(today.soreness)! >= 3) add(-8, "sore legs");
+  if (num(today.fatigue)! >= 3) add(-8, "feeling fatigued");
 
   const ctl = num(today.ctl), atl = num(today.atl);
   const form = ctl != null && atl != null ? ctl - atl : null;
@@ -84,7 +84,7 @@ export function readiness(wellness, garmin = null, checkin = null, { strength = 
   if (strength === "yesterday") add(-8, "strength session yesterday");
   else if (strength === "today") add(-5, "strength session today");
   // A run yesterday (from the activities): { time, load }.
-  if (run && (num(run.load) >= 40 || num(run.time) >= 60 * 60)) add(num(run.load) >= 80 ? -10 : -5, `run yesterday (${Math.round(run.time / 60)} min${run.load ? `, load ${run.load}` : ""})`);
+  if (run && (num(run.load)! >= 40 || num(run.time)! >= 60 * 60)) add(num(run.load)! >= 80 ? -10 : -5, `run yesterday (${Math.round(run.time / 60)} min${run.load ? `, load ${run.load}` : ""})`);
 
   if (checkin) {
     const f = Number(checkin.feel);
@@ -100,12 +100,12 @@ export function readiness(wellness, garmin = null, checkin = null, { strength = 
 
 // Commutes: flagged as such in Intervals.icu, or named like one. They count for load and fatigue, but never stand
 // in for a planned workout.
-export const isCommute = (a) => !!a?.commute || /commut|to work|from work|į darbą|iš darbo/i.test(a?.name || "");
+export const isCommute = (a: any) => !!a?.commute || /commut|to work|from work|į darbą|iš darbo/i.test(a?.name || "");
 
 // The ride that best matches a planned workout: not a commute, closest in time and load.
-export function matchRide(w, rides) {
-  const fit = (a) => Math.abs((num(a.moving_time) || 0) - w.duration) / (w.duration || 1) + (w.tss ? Math.abs((num(a.icu_training_load) || 0) - w.tss) / w.tss : 0);
-  return rides.filter((a) => !isCommute(a)).reduce((m, a) => (!m || fit(a) < fit(m) ? a : m), null);
+export function matchRide(w: any, rides: any) {
+  const fit = (a: any) => Math.abs((num(a.moving_time) || 0) - w.duration) / (w.duration || 1) + (w.tss ? Math.abs((num(a.icu_training_load) || 0) - w.tss) / w.tss : 0);
+  return rides.filter((a: any) => !isCommute(a)).reduce((m: any, a: any) => (!m || fit(a) < fit(m) ? a : m), null);
 }
 
 // Mark past sessions done or missed from completed rides (or runs, for a planned run). Each session is matched to
@@ -113,9 +113,9 @@ export function matchRide(w, rides) {
 // it's 30 min long when there's no load). The day's other rides (commutes, extra spins) are noted beside it in
 // s.actual.also. Done sessions from the last two days are matched again, so a workout uploaded after a ride that
 // stood in for it takes its place. Returns changes.
-export function markCompletion(plan: Plan, activities, today: Day) {
+export function markCompletion(plan: Plan, activities: any, today: Day) {
   const daysOf = (list: any[]): Record<string, any[]> => {
-    const out = {};
+    const out: Record<string, any> = {};
     for (const a of list) (out[String(a.start_date_local || "").slice(0, 10)] ||= []).push(a);
     return out;
   };
@@ -133,7 +133,7 @@ export function markCompletion(plan: Plan, activities, today: Day) {
     const load = num(m?.icu_training_load) || 0;
     const time = num(m?.moving_time) || 0;
     if (m && (load >= w.tss * 0.5 || (!load && time >= 1800))) {
-      if (recheck && s.actual.ids?.[0] === m.id && m.id) continue;
+      if (recheck && s.actual!.ids?.[0] === m.id && m.id) continue;
       const others = acts.filter((a) => a !== m);
       s.status = "done";
       s.actual = {
@@ -173,28 +173,28 @@ export function markCompletion(plan: Plan, activities, today: Day) {
 // Rides, runs, swims, walks and hikes never count. (Garmin's strength app often uploads as plain Workout.)
 const GYM_TYPES = new Set(["WeightTraining", "Workout", "Crossfit", "HighIntensityIntervalTraining", "Elliptical", "StairStepper", "Pilates", "Training", "Strength", "Cardio"]);
 const LIFT_NAME = /strength|gym|weight|lift|cardio|jėg|sporto sal/i;
-export function isLift(plan: Plan, a) {
+export function isLift(plan: Plan, a: any) {
   if (!a || /Ride|Run|Swim|Walk|Hike/.test(a.type || "")) return false;
   return GYM_TYPES.has(a.type) || LIFT_NAME.test(a.name || "");
 }
 // Any other session worth showing: not a ride, run or walk (walks are often logged all day long) and not gym work.
-export const isOtherSession = (plan: Plan, a) => !!a && !/Ride|Run|Walk/.test(a.type || "") && !isLift(plan, a);
+export const isOtherSession = (plan: Plan, a: any) => !!a && !/Ride|Run|Walk/.test(a.type || "") && !isLift(plan, a);
 
 // A day's sessions: kept ones, or (older plans) the main one alone.
 export const sessionsOn = (plan: Plan, date: Day) => plan.extras?.[date] || (plan.lifts?.[date] ? [{ kind: "gym", ...plan.lifts[date] }] : []);
-const pickMain = (plan: Plan, list, date: Day) => {
+const pickMain = (plan: Plan, list: any, date: Day) => {
   const pick = plan.liftMain?.[date];
-  return (pick && list.find((x) => x.id === pick && x.kind !== "run")) || list.find((x) => x.kind === "gym") || null;
+  return (pick && list.find((x: any) => x.id === pick && x.kind !== "run")) || list.find((x: any) => x.kind === "gym") || null;
 };
-const mainFields = ({ traced, tries, ...rest }) => rest;
+const mainFields = ({ traced, tries, ...rest }: any) => rest;
 // Activities of one day as kept sessions (oldest first).
-function daySessions(plan: Plan, activities, date: Day) {
+function daySessions(plan: Plan, activities: any, date: Day) {
   const planned = plannedRunIds(plan);
-  const ranFree = (a) => isRun(a) && !(a.id && planned.has(a.id));
+  const ranFree = (a: any) => isRun(a) && !(a.id && planned.has(a.id));
   return (activities || [])
-    .filter((a) => String(a.start_date_local || "").startsWith(date) && (isLift(plan, a) || isOtherSession(plan, a) || ranFree(a)))
-    .sort((a, b) => String(a.start_date_local).localeCompare(String(b.start_date_local)))
-    .map((a) => ({
+    .filter((a: any) => String(a.start_date_local || "").startsWith(date) && (isLift(plan, a) || isOtherSession(plan, a) || ranFree(a)))
+    .sort((a: any, b: any) => String(a.start_date_local).localeCompare(String(b.start_date_local)))
+    .map((a: any) => ({
       id: a.id || null, name: a.name || null, type: a.type || null, kind: isRun(a) ? "run" : isLift(plan, a) ? "gym" : "other", start: a.start_date_local || null,
       ...(isRun(a) ? { dist: num(a.distance) ? Math.round(a.distance) : null, indoor: a.type === "VirtualRun" || !!a.trainer } : {}),
       time: num(a.moving_time) || num(a.elapsed_time) || 0, load: Math.round(num(a.icu_training_load) || 0),
@@ -203,14 +203,14 @@ function daySessions(plan: Plan, activities, date: Day) {
 }
 // Whether the day had a main (strength) session, straight from the activities (readiness reads this before
 // applyLifts runs).
-export const liftedOn = (plan: Plan, activities, date: Day) => !!pickMain(plan, daySessions(plan, activities, date), date);
+export const liftedOn = (plan: Plan, activities: any, date: Day) => !!pickMain(plan, daySessions(plan, activities, date), date);
 
-export function applyLifts(plan: Plan, activities, today: Day) {
-  const days = new Set<string>((activities || []).map((a) => String(a.start_date_local || "").slice(0, 10)).filter((d) => d && d <= today && d >= addDays(today, -7)));
+export function applyLifts(plan: Plan, activities: any, today: Day) {
+  const days = new Set<string>((activities || []).map((a: any) => String(a.start_date_local || "").slice(0, 10)).filter((d: Day) => d && d <= today && d >= addDays(today, -7)));
   const extras: Record<string, any[]> = {}, lifts: Record<string, any> = {};
   for (const d of days) {
     const old = sessionsOn(plan, d);
-    const list = daySessions(plan, activities, d).map((x) => {
+    const list = daySessions(plan, activities, d).map((x: any) => {
       const was = old.find((o) => o.id && o.id === x.id);
       return was?.traced ? { ...x, traced: true } : x;
     });
@@ -219,8 +219,8 @@ export function applyLifts(plan: Plan, activities, today: Day) {
     const main = pickMain(plan, list, d);
     if (main) lifts[d] = mainFields(main);
   }
-  const keep = (obj) => Object.entries(obj || {}).filter(([d]) => d >= addDays(today, -60) && !(d >= addDays(today, -7)));
-  const sorted = (entries) => Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b)));
+  const keep = (obj: any) => Object.entries(obj || {}).filter(([d]) => d >= addDays(today, -60) && !(d >= addDays(today, -7)));
+  const sorted = (entries: any) => Object.fromEntries(entries.sort(([a]: string[], [b]: string[]) => a.localeCompare(b)));
   plan.lifts = sorted([...keep(plan.lifts), ...Object.entries(lifts)]);
   plan.extras = sorted([...keep(plan.extras), ...Object.entries(extras)]);
   const picks = keep(plan.liftMain).concat(Object.entries(plan.liftMain || {}).filter(([d]) => d >= addDays(today, -7)));
@@ -230,7 +230,7 @@ export function applyLifts(plan: Plan, activities, today: Day) {
 
 // The rider picks which of a day's sessions is the main one (id), or none of the other kind ("" = back to the
 // first gym session).
-export function chooseMain(plan: Plan, date: Day, id) {
+export function chooseMain(plan: Plan, date: Day, id: string) {
   const list = sessionsOn(plan, date);
   if (id && !list.some((x) => x.id === id && x.kind !== "run")) return { error: "That session isn't on this day." };
   if (id) (plan.liftMain ||= {})[date] = id;
@@ -239,7 +239,7 @@ export function chooseMain(plan: Plan, date: Day, id) {
   plan.lifts ||= {};
   if (main) plan.lifts[date] = mainFields(main);
   else delete plan.lifts[date];
-  const label = (x) => x.name || (x.kind === "gym" ? "Strength training" : "That session");
+  const label = (x: any) => x.name || (x.kind === "gym" ? "Strength training" : "That session");
   return { text: main ? `${label(main)} is now the main session for ${date}.` : `No strength session counts for ${date} now.` };
 }
 
@@ -247,13 +247,13 @@ export function chooseMain(plan: Plan, date: Day, id) {
 // on the plan for display (plan.runs: { date: { time, load } }), and a hard or long run yesterday or the day before
 // eases the next key ride if it falls on the day after the run. A run that was a planned session (a run put on the
 // plan, see markCompletion) is that session, so it isn't counted again here. Returns changes.
-export const isRun = (a) => /Run/.test(a?.type || "");
+export const isRun = (a: any) => /Run/.test(a?.type || "");
 // Activity ids of runs that were planned sessions (shown on their session's card, not as a run of their own).
 const plannedRunIds = (plan: Plan) => new Set(allSessions(plan).filter((s) => s.status === "done" && sportOf(workoutById(s.workoutId)) === "run").flatMap((s) => s.actual?.ids || []));
-export function applyRuns(plan: Plan, activities, today: Day) {
+export function applyRuns(plan: Plan, activities: any, today: Day) {
   const byDay: Record<string, { time: number; load: number }> = {};
   const planned = plannedRunIds(plan);
-  for (const a of (activities || []).filter((x) => isRun(x) && !(x.id && planned.has(x.id)))) {
+  for (const a of (activities || []).filter((x: any) => isRun(x) && !(x.id && planned.has(x.id)))) {
     const d = String(a.start_date_local || "").slice(0, 10);
     if (!d || d > today) continue;
     const r = (byDay[d] = byDay[d] || { time: 0, load: 0 });
@@ -279,7 +279,7 @@ export function applyRuns(plan: Plan, activities, today: Day) {
 
 // Swap a session for an easier one. band "ease": same type, about 3 levels easier; "rest": easy endurance or recovery.
 // Returns a short description, or null if nothing changed.
-export function ease(s, band) {
+export function ease(s: Session, band: string) {
   const w = workoutById(s.workoutId);
   const mins = Math.round(w.duration / 60);
   let alt = null;
@@ -297,8 +297,8 @@ export function ease(s, band) {
 
 // Adjust today's session to readiness. A key session skipped for low readiness moves to a later
 // easy day this week if one has room and isn't next to another hard day.
-export function adaptToday(plan: Plan, today: Day, ready) {
-  const changes = [];
+export function adaptToday(plan: Plan, today: Day, ready: any) {
+  const changes: any = [];
   // Feeling better after all (e.g. a good check-in): bring back a ride that became a day off.
   const off = allSessions(plan).find((x) => x.date === today && x.status === "skipped" && x.adapted === "rest-day");
   if (off && ready.band === "go") {
@@ -307,7 +307,7 @@ export function adaptToday(plan: Plan, today: Day, ready) {
     // Its key session was moved later: put that day back as it was.
     const moved = allSessions(plan).find((x) => x.date > today && x.adapted === "moved" && x.workoutId === off.workoutId && x.status === "planned" && x.original);
     if (moved) {
-      moved.workoutId = moved.original;
+      moved.workoutId = moved.original!;
       moved.role = isHard(moved) ? "quality" : "endurance";
       delete moved.original;
       delete moved.adapted;
@@ -327,7 +327,7 @@ export function adaptToday(plan: Plan, today: Day, ready) {
     changes.push({ date: today, kind: "restored", text: `Back to ${workoutById(s.workoutId).name} today (was eased to ${was.name}): readiness is good again.` });
     return changes;
   }
-  const why = ready.reasons.filter((r) => r.delta < 0).map((r) => r.text).slice(0, 3).join(", ");
+  const why = ready.reasons.filter((r: any) => r.delta < 0).map((r: any) => r.text).slice(0, 3).join(", ");
   // Already eased today and still not ready: keep the ride as it is, but let the note give today's latest reasons
   // (an early-morning reading can change once the watch has synced; Refresh and check-ins run this again).
   if (s.adapted === "ease" && s.original && ready.band !== "go") {
@@ -348,7 +348,7 @@ export function adaptToday(plan: Plan, today: Day, ready) {
 
 // Readiness says rest (or the rider is sick or injured): today becomes a day off. A key session moves to a later
 // easy day this week when one fits; the ride comes off the calendar.
-export function restToday(plan: Plan, s, today: Day, changes, why) {
+export function restToday(plan: Plan, s: Session, today: Day, changes: any, why: string) {
   const w = workoutById(s.workoutId);
   if (isHard(s)) moveLater(plan, s, today, changes, w);
   s.status = "skipped";
@@ -359,11 +359,11 @@ export function restToday(plan: Plan, s, today: Day, changes, why) {
   changes.unshift({ date: today, kind: "rest", text: `Today is a rest day instead of ${w.name}, ${why}.` });
 }
 
-export function moveLater(plan: Plan, s, today: Day, changes, w) {
+export function moveLater(plan: Plan, s: Session, today: Day, changes: any, w: any) {
   const week = plan.weeks.find((wk) => wk.sessions.includes(s)) || plan.weeks.find((wk) => s.date >= wk.start && s.date <= addDays(wk.start, 6));
   if (!week) return;
   const sessions = allSessions(plan);
-  const hardOn = (d) => sessions.some((x) => x.date === d && x !== s && x.status !== "missed" && isHard(x));
+  const hardOn = (d: string) => sessions.some((x) => x.date === d && x !== s && x.status !== "missed" && isHard(x));
   const target = week.sessions.find(
     (x) =>
       x.date > today &&
@@ -386,7 +386,7 @@ export function moveLater(plan: Plan, s, today: Day, changes, w) {
 }
 
 // After a ride, its RPE (1-10) nudges the next key sessions: much harder than expected → easier, easy → harder.
-export function applyRpe(plan: Plan, date: Day, rpe, today: Day) {
+export function applyRpe(plan: Plan, date: Day, rpe: number, today: Day) {
   const s = allSessions(plan).find((x) => x.date === date);
   if (!s) return [];
   s.rpe = rpe;
@@ -409,9 +409,9 @@ export function applyRpe(plan: Plan, date: Day, rpe, today: Day) {
 }
 
 // Keep the last 30 changes on the plan for the Today page.
-export function logChanges(plan: Plan, changes, at) {
+export function logChanges(plan: Plan, changes: any, at: string) {
   if (!changes.length) return;
-  plan.log = [...changes.map((c) => ({ ...c, at })), ...(plan.log || [])].slice(0, 30);
+  plan.log = [...changes.map((c: any) => ({ ...c, at })), ...(plan.log || [])].slice(0, 30);
 }
 
 // Strength days: ISO weekdays in plan.strength (every week), plus one-off dates in plan.strengthDates

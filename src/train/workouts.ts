@@ -9,7 +9,7 @@
 
 import { RUN_CATEGORIES, RUN_RAW } from "./runs.js";
 import { HR_MIN_SECS, ZONE_SETS, fmtPace, hrZoneFor, lthrPct, paceAt, sportOf, workAbove, zoneIn } from "./sport.js";
-import type { Step } from "../types.js";
+import type { Step, Workout } from "../types.js";
 
 export { RUN_CATEGORIES };
 
@@ -25,7 +25,7 @@ const CD = (min = 8) => R(min, 60, 40, "Cool-down");
 
 // ---- zones (% FTP, or % threshold pace for runs: see sport.js), colour classes z1..z6 ----
 export const ZONES = ZONE_SETS.ride;
-export const zoneOf = (p, sport = "ride") => zoneIn(p, sport);
+export const zoneOf = (p: number, sport = "ride") => zoneIn(p, sport);
 
 export const CATEGORIES = [
   { id: "recovery", name: "Recovery", blurb: "Very easy spinning that helps you absorb training." },
@@ -115,12 +115,12 @@ const RAW = [
 // Each family is a formula (reps × length at a power, recovery in proportion), so the library covers
 // short, medium and long versions of every type. Ids are stable: <family>-<reps>x<length>.
 
-const wu = (total) => (total >= 60 ? WU(12) : total >= 40 ? WU(10) : WU(8));
-const cd = (total) => (total >= 60 ? CD(10) : CD(7));
-const fmtLen = (min) => (min < 1 ? `${Math.round(min * 60)}s` : Number.isInteger(min) ? `${min}` : `${Math.floor(min)}:${String(Math.round((min % 1) * 60)).padStart(2, "0")}`);
-const idLen = (min) => (min < 1 ? `${Math.round(min * 60)}s` : Number.isInteger(min) ? `${min}` : `${Math.round(min * 60)}s`);
+const wu = (total: number) => (total >= 60 ? WU(12) : total >= 40 ? WU(10) : WU(8));
+const cd = (total: number) => (total >= 60 ? CD(10) : CD(7));
+const fmtLen = (min: any) => (min < 1 ? `${Math.round(min * 60)}s` : Number.isInteger(min) ? `${min}` : `${Math.floor(min)}:${String(Math.round((min % 1) * 60)).padStart(2, "0")}`);
+const idLen = (min: any) => (min < 1 ? `${Math.round(min * 60)}s` : Number.isInteger(min) ? `${min}` : `${Math.round(min * 60)}s`);
 
-function intervals(fam, cat, name, reps, len, p, rest, restP, about, opts: { openers?: boolean; label?: string; extra?: Step[] } = {}) {
+function intervals(fam: string, cat: string, name: string, reps: number, len: number, p: any, rest: number, restP: number, about: string, opts: { openers?: boolean; label?: string; extra?: Step[] } = {}) {
   const work = reps * len;
   const steps = [...(opts.openers ? WU_OPENERS() : [wu(work)]), X(reps, [S(len, p, opts.label || name), S(rest, restP, "Easy")])];
   if (opts.extra) steps.push(...opts.extra);
@@ -128,9 +128,9 @@ function intervals(fam, cat, name, reps, len, p, rest, restP, about, opts: { ope
   return { id: `${fam}-${reps}x${idLen(len)}`, cat, name: `${name} ${reps}×${fmtLen(len)}${len < 1 ? "" : ""}`, about, steps };
 }
 
-const GEN = [];
+const GEN: any = [];
 // Repeat counts must be whole numbers (checked in tests).
-const push = (w) => GEN.push(w);
+const push = (w: any) => GEN.push(w);
 
 // Recovery
 push({ id: "rec-20", cat: "recovery", name: "Easy spin 20", about: "A short flush after a race or a hard day.", steps: [R(4, 40, 50), S(12, 50), R(4, 50, 40)] });
@@ -224,7 +224,7 @@ push({ id: "test-profile", cat: "test", name: "Power profile 1-5-20", about: "Al
 push({ id: "test-5min", cat: "test", name: "5-minute test", about: "A single 5-minute all-out effort: a good check of VO2max power.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")]), S(5, 55), S(5, 115, "5 minutes all-out"), CD(10)] });
 
 // Express versions (under 50 min) for busy days
-const EX = (id, cat, name, about, main) => push({ id, cat, name: name + " express", about, steps: [WU(6), ...main, CD(5)] });
+const EX = (id: string, cat: string, name: string, about: string, main: Step[]) => push({ id, cat, name: name + " express", about, steps: [WU(6), ...main, CD(5)] });
 EX("tempo-x-2x10", "tempo", "Tempo 2×10", "Short tempo session: 20 minutes of work.", [X(2, [S(10, 84, "Tempo"), S(3, 55, "Easy")])]);
 EX("tempo-x-30", "tempo", "Tempo 30", "Half an hour of steady tempo.", [S(30, 81, "Tempo")]);
 EX("ss-x-3x8", "sweetspot", "Sweet spot 3×8", "Three short sweet spot blocks.", [X(3, [S(8, 91, "Sweet spot"), S(3, 55, "Easy")])]);
@@ -282,7 +282,7 @@ push({ id: "th-tt-2x20-race", cat: "threshold", name: "TT efforts 2×20 at FTP",
 // ---- maths ----
 
 // Expand repeats into a flat list of steady/ramp segments.
-export function flatten(steps) {
+export function flatten(steps: any): any[] {
   const out = [];
   for (const s of steps) {
     if (s.reps) for (let i = 0; i < s.reps; i++) out.push(...flatten(s.steps));
@@ -291,10 +291,10 @@ export function flatten(steps) {
   return out;
 }
 
-const pAt = (seg, t) => (seg.p != null ? seg.p : seg.from + ((seg.to - seg.from) * t) / seg.d);
+const pAt = (seg: any, t: number) => (seg.p != null ? seg.p : seg.from + ((seg.to - seg.from) * t) / seg.d);
 
 // Duration, normalised intensity (IF), training load (TSS) and seconds in each zone.
-export function metrics(steps, sport = "ride") {
+export function metrics(steps: any, sport = "ride") {
   const segs = flatten(steps);
   const workP = workAbove(sport);
   let dur = 0, p4 = 0, work = 0;
@@ -314,17 +314,17 @@ export function metrics(steps, sport = "ride") {
 
 // Main zone of a workout: the highest zone it spends at least 5% of its time in (sprints: any time in Z6).
 // Runs need 5 minutes there, so a few strides don't make an easy run a speed session.
-const mainZone = (m, sport = "ride") => {
+const mainZone = (m: any, sport = "ride") => {
   const need = sport === "run" ? Math.max(300, m.duration * 0.05) : Math.min(60, m.duration * 0.05);
   for (let z = 6; z >= 1; z--) if (m.zoneSecs[z - 1] >= need) return z;
   return 1;
 };
 
 // Level 1-10 within its category, from training load: lets a plan pick an easier or harder version.
-function withLevels(list, cats = CATEGORIES) {
+function withLevels(list: any, cats = CATEGORIES) {
   for (const c of cats) {
-    const ws = list.filter((w) => w.cat === c.id);
-    const lo = Math.min(...ws.map((w) => w.tss)), hi = Math.max(...ws.map((w) => w.tss));
+    const ws = list.filter((w: any) => w.cat === c.id);
+    const lo = Math.min(...ws.map((w: any) => w.tss)), hi = Math.max(...ws.map((w: any) => w.tss));
     for (const w of ws) w.level = hi > lo ? 1 + Math.round(((w.tss - lo) / (hi - lo)) * 9) : 5;
   }
   return list;
@@ -333,7 +333,7 @@ function withLevels(list, cats = CATEGORIES) {
 const ALL = [...RAW];
 for (const w of GEN) if (!ALL.some((x) => x.id === w.id)) ALL.push(w);
 
-const measured = (w) => {
+const measured = (w: any) => {
   const m = metrics(w.steps, sportOf(w));
   return { ...w, duration: m.duration, tss: m.tss, if: m.if, work: m.work, zoneSecs: m.zoneSecs, zone: mainZone(m, sportOf(w)) };
 };
@@ -342,33 +342,33 @@ export const WORKOUTS = withLevels(ALL.map(measured));
 // The running library (runs.js), with the same numbers worked out.
 export const RUN_WORKOUTS = withLevels(RUN_RAW.map(measured), RUN_CATEGORIES);
 // A sport's library and categories.
-export const libraryFor = (sport) => (sport === "run" ? RUN_WORKOUTS : WORKOUTS);
-export const categoriesFor = (sport) => (sport === "run" ? RUN_CATEGORIES : CATEGORIES);
+export const libraryFor = (sport: string) => (sport === "run" ? RUN_WORKOUTS : WORKOUTS);
+export const categoriesFor = (sport: string) => (sport === "run" ? RUN_CATEGORIES : CATEGORIES);
 // Workouts the coach built for you (plan.custom), registered when the plan is loaded (sync.js), so every page,
 // check and sync finds them like library workouts.
 const CUSTOM = new Map<string, any>();
 // Ids are unique, so earlier ones are kept (a plan read before a save still finds its rides).
-export function useCustom(defs) {
+export function useCustom(defs: any) {
   for (const d of Object.values(defs || {}) as any[]) if (d && d.id && Array.isArray(d.steps)) CUSTOM.set(d.id, describe(d));
 }
 // A workout definition { id, cat, name, about, steps } with its duration, load, zones and level worked out.
-export function describe(def) {
+export function describe(def: any) {
   const m = metrics(def.steps, sportOf(def));
-  const same = libraryFor(sportOf(def)).filter((w) => w.cat === def.cat);
-  const lo = Math.min(...same.map((w) => w.tss)), hi = Math.max(...same.map((w) => w.tss));
+  const same = libraryFor(sportOf(def)).filter((w: any) => w.cat === def.cat);
+  const lo = Math.min(...same.map((w: any) => w.tss)), hi = Math.max(...same.map((w: any) => w.tss));
   const level = same.length && hi > lo ? Math.max(1, Math.min(10, 1 + Math.round(((m.tss - lo) / (hi - lo)) * 9))) : 5;
   return { ...def, duration: m.duration, tss: m.tss, if: m.if, work: m.work, zoneSecs: m.zoneSecs, zone: mainZone(m, sportOf(def)), level, custom: true };
 }
-export const workoutById = (id) => WORKOUTS.find((w) => w.id === id) || RUN_WORKOUTS.find((w) => w.id === id) || CUSTOM.get(id) || null;
+export const workoutById = (id: any) => WORKOUTS.find((w: any) => w.id === id) || RUN_WORKOUTS.find((w: any) => w.id === id) || CUSTOM.get(id) || null;
 
 // ---- Intervals.icu workout text ----
 
-const dur = (s) => (s % 3600 === 0 ? `${s / 3600}h` : s % 60 === 0 ? `${s / 60}m` : s > 60 ? `${Math.floor(s / 60)}m${s % 60}s` : `${s}s`);
-const rideLine = (s) => (s.p != null ? `- ${dur(s.d)} ${s.p}%` : `- ${dur(s.d)} ramp ${s.from}-${s.to}%`);
+const dur = (s: number) => (s % 3600 === 0 ? `${s / 3600}h` : s % 60 === 0 ? `${s / 60}m` : s > 60 ? `${Math.floor(s / 60)}m${s % 60}s` : `${s}s`);
+const rideLine = (s: any) => (s.p != null ? `- ${dur(s.d)} ${s.p}%` : `- ${dur(s.d)} ramp ${s.from}-${s.to}%`);
 // Runs: with a known threshold pace (m/s), absolute paces (a small range around the target, slower first), which
 // Garmin and other watches show as a pace target. Without one, % of the threshold pace set in Intervals.icu.
-const runLine = (speed) => (s) => {
-  const pc = (p) => fmtPace(paceAt(p, speed));
+const runLine = (speed: any) => (s: any) => {
+  const pc = (p: number) => fmtPace(paceAt(p, speed));
   if (!speed) return s.p != null ? `- ${dur(s.d)} ${s.p}% Pace` : `- ${dur(s.d)} ramp ${s.from}-${s.to}% Pace`;
   if (s.p != null) return `- ${dur(s.d)} ${pc(s.p - 2)}-${pc(s.p + 2)}/km Pace`;
   return `- ${dur(s.d)} ramp ${pc(s.from)}-${pc(s.to)}/km Pace`;
@@ -377,7 +377,7 @@ const runLine = (speed) => (s) => {
 // Runs by heart rate: % of LTHR (Intervals.icu works out the bpm from the rider's LTHR), a small range around the
 // target; ramps (warm-up, cool-down) as the range they cover. Reps under 2 minutes keep their pace target, since
 // heart rate can't catch up with them.
-const hrLine = (speed) => (s) => {
+const hrLine = (speed: any) => (s: any) => {
   if (s.d < HR_MIN_SECS && s.p != null) return runLine(speed)(s);
   if (s.p != null) return `- ${dur(s.d)} ${lthrPct(s.p) - 2}-${lthrPct(s.p) + 1}% LTHR`;
   const [a, b] = [lthrPct(s.from), lthrPct(s.to)].sort((x, y) => x - y);
@@ -386,28 +386,28 @@ const hrLine = (speed) => (s) => {
 
 // Runs by the rider's own heart rate zones: "Z2 HR", which Intervals.icu (and the watch) read as that zone's bpm
 // range from the zones in its settings. A ramp goes by the zone of its middle. Short reps keep their pace.
-const hrZoneLine = (speed, zones) => (s) => {
+const hrZoneLine = (speed: any, zones: any) => (s: any) => {
   if (s.d < HR_MIN_SECS && s.p != null) return runLine(speed)(s);
   const z = hrZoneFor(s.p != null ? s.p : (s.from + s.to) / 2, zones);
   // Zones set in Watts Next: Intervals.icu doesn't know them, so the bpm range goes as % of LTHR.
   if (zones.from === "watts" && zones.lthr) {
-    const pc = (bpm) => Math.round((bpm / zones.lthr) * 100);
-    return `- ${dur(s.d)} ${pc(z.lo || Math.round(z.hi * 0.9))}-${pc(z.hi)}% LTHR`;
+    const pc = (bpm: number) => Math.round((bpm / zones.lthr) * 100);
+    return `- ${dur(s.d)} ${pc(z!.lo || Math.round(z!.hi * 0.9))}-${pc(z!.hi)}% LTHR`;
   }
-  return `- ${dur(s.d)} Z${z.n} HR`;
+  return `- ${dur(s.d)} Z${z!.n} HR`;
 };
 
 // Intervals.icu has one level of repeats, so a repeat holding a repeat is written out set by set.
 // opts: { sport: "ride" | "run", pace: threshold speed in m/s for runs, by: "pace" | "hr" (run targets),
 //   hrZones: the rider's heart rate zones (owner.js), for "Z2 HR" targets; without them, % of LTHR }.
-export function toIntervalsText(steps, { sport = "ride", pace = null, by = "pace", hrZones = null } = {}) {
+export function toIntervalsText(steps: Step[], { sport = "ride", pace = null, by = "pace", hrZones = null }: any = {}) {
   const line = sport === "run" ? (by === "hr" ? (hrZones?.max?.length ? hrZoneLine(pace, hrZones) : hrLine(pace)) : runLine(pace)) : rideLine;
-  const blocks = [];
-  let loose = [];
+  const blocks: string[] = [];
+  let loose: string[] = [];
   const flush = () => { if (loose.length) blocks.push(loose.join("\n")); loose = []; };
-  const emit = (s, name?: string) => {
+  const emit = (s: any, name?: string) => {
     if (!s.reps) return loose.push(line(s));
-    if (s.steps.some((x) => x.reps)) {
+    if (s.steps.some((x: any) => x.reps)) {
       for (let i = 0; i < s.reps; i++) for (const x of s.steps) emit(x, `Set ${i + 1}`);
       return;
     }

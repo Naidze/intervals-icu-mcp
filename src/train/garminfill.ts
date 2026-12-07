@@ -9,27 +9,27 @@ import { garminGet } from "../garmin/api.js";
 import { garminFor } from "../users.js";
 import type { Env } from "../types.js";
 
-const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const num = (v: any) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 // Garmin answers with a bare list, or a list inside an object, or one object for a single day.
-const listOf = (x, ...keys) => {
+const listOf = (x: any, ...keys: string[]) => {
   if (Array.isArray(x)) return x;
   for (const k of keys) if (Array.isArray(x?.[k])) return x[k];
   return x && typeof x === "object" && x.calendarDate ? [x] : [];
 };
-const dayOf = (r) => String(r?.calendarDate || "").slice(0, 10);
+const dayOf = (r: any) => String(r?.calendarDate || "").slice(0, 10);
 
 // Garmin's daily figures for a date range: { "<date>": { bodyBattery, sleepScore, sleepSecs, restingHR, hrv } }.
 // Overnight HRV is a separate request (garminHrv), asked for only when Intervals.icu doesn't have it.
-export async function garminDays(env: Env, rider, oldest, newest) {
+export async function garminDays(env: Env, rider: any, oldest: string, newest: string) {
   const g = garminFor(rider);
   if (!g) return null;
-  const soft = (path) => garminGet(env, g, path).catch(() => null);
+  const soft = (path: string) => garminGet(env, g, path).catch(() => null);
   const [sum, sleep] = await Promise.all([
     soft(`/usersummary-service/v2/dailysummaries?startDate=${oldest}&endDate=${newest}`),
     soft(`/sleep-service/sleep/dailySleepSummariesByDate?startDate=${oldest}&endDate=${newest}`),
   ]);
-  const out = {};
-  const at = (d) => (out[d] = out[d] || {});
+  const out: Record<string, any> = {};
+  const at = (d: string) => (out[d] = out[d] || {});
   for (const s of listOf(sum, "data", "summaries", "dailySummaries")) {
     const d = dayOf(s);
     if (!d) continue;
@@ -50,11 +50,11 @@ export async function garminDays(env: Env, rider, oldest, newest) {
 }
 
 // Garmin's overnight HRV (last night's average) for a date range, added to `days` (garminDays' result, or {}).
-export async function garminHrv(env, rider, oldest, newest, days = {}) {
+export async function garminHrv(env: Env, rider: any, oldest: string, newest: string, days = {}) {
   const g = garminFor(rider);
   if (!g) return days;
   const res = await garminGet(env, g, `/hrv-service/hrv/daily/${oldest}/${newest}`).catch(() => null);
-  const out = { ...(days || {}) };
+  const out: Record<string, any> = { ...(days || {}) };
   for (const s of listOf(res, "hrvSummaries", "data")) {
     const d = dayOf(s);
     const v = num(s.lastNightAvg) ?? num(s.lastNightAverage) ?? num(s.hrvValue);
@@ -67,11 +67,11 @@ const WELLNESS_FIELDS = ["hrv", "restingHR", "sleepSecs", "sleepScore"];
 
 // Fill missing HRV, resting HR and sleep in Intervals.icu's wellness days (oldest first) from Garmin's.
 // Days Intervals.icu has no record for are added. Returns how many values came from Garmin.
-export function fillWellness(days, garmin) {
+export function fillWellness(days: any, garmin: any) {
   if (!garmin) return 0;
   let n = 0;
-  for (const [d, g] of Object.entries(garmin)) {
-    let day = days.find((x) => x.id === d);
+  for (const [d, g] of Object.entries<any>(garmin)) {
+    let day = days.find((x: any) => x.id === d);
     if (!day) days.push((day = { id: d }));
     for (const f of WELLNESS_FIELDS) {
       if (g[f] != null && (day[f] == null || day[f] === 0)) {
@@ -80,32 +80,32 @@ export function fillWellness(days, garmin) {
       }
     }
   }
-  days.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  days.sort((a: any, b: any) => String(a.id).localeCompare(String(b.id)));
   return n;
 }
 
 // Did Intervals.icu leave out Garmin's recovery data? Its latest day has none of HRV, resting HR or sleep while
 // Garmin has some for that day.
-export function wellnessBlanked(days, garmin) {
+export function wellnessBlanked(days: any, garmin: any) {
   if (!garmin) return false;
   const last = [...days].reverse().find((d) => garmin[d.id]);
   if (!last) return false;
-  const has = (o) => WELLNESS_FIELDS.some((f) => o[f] != null && o[f] !== 0);
+  const has = (o: any) => WELLNESS_FIELDS.some((f) => o[f] != null && o[f] !== 0);
   return !has(last) && has(garmin[last.id]);
 }
 
 // An activity Intervals.icu returned without its data (like its Strava stubs): no time and no load.
-export const isStub = (a) => !!a && (!!a._note || (a.moving_time == null && a.elapsed_time == null && a.icu_training_load == null));
+export const isStub = (a: any) => !!a && (!!a._note || (a.moving_time == null && a.elapsed_time == null && a.icu_training_load == null));
 
 // Garmin's activity list for a date range, in the shape Watts Next reads from Intervals.icu.
-export async function garminActivities(env: Env, rider, oldest, newest, ftp = null) {
+export async function garminActivities(env: Env, rider: any, oldest: string, newest: string, ftp: any = null) {
   const g = garminFor(rider);
   if (!g) return null;
   const list = await garminGet(env, g, `/activitylist-service/activities/search/activities?start=0&limit=50&startDate=${oldest}&endDate=${newest}`).catch(() => null);
   return Array.isArray(list) ? list.map((a) => fromGarmin(a, ftp)).filter(Boolean) : null;
 }
 
-function typeOf(key) {
+function typeOf(key: any) {
   const k = String(key || "");
   if (/virtual|indoor_cycling/.test(k)) return "VirtualRide";
   if (/cycling|biking|ride|bmx|gravel/.test(k)) return "Ride";
@@ -117,7 +117,7 @@ function typeOf(key) {
   return "Workout";
 }
 
-export function fromGarmin(a, ftp = null) {
+export function fromGarmin(a: any, ftp: any = null) {
   const start = String(a?.startTimeLocal || "").replace(" ", "T");
   if (!/^\d{4}-\d{2}-\d{2}T/.test(start)) return null;
   const time = Math.round(num(a.movingDuration) ?? num(a.duration) ?? 0);
@@ -143,13 +143,13 @@ export function fromGarmin(a, ftp = null) {
   };
 }
 
-const startMs = (a) => Date.parse(String(a.start_date_local || "").slice(0, 19) + "Z");
-const near = (a, b) => Math.abs(startMs(a) - startMs(b)) <= 15 * 60e3;
+const startMs = (a: any) => Date.parse(String(a.start_date_local || "").slice(0, 19) + "Z");
+const near = (a: any, b: any) => Math.abs(startMs(a) - startMs(b)) <= 15 * 60e3;
 
 // Intervals.icu's activities with Garmin's filled in: a stub takes the figures of the Garmin activity that started
 // within 15 minutes of it (keeping its Intervals.icu id), and Garmin activities Intervals.icu doesn't list at all
 // are added. Activities Intervals.icu returned in full are left as they are. Returns a new list.
-export function fillActivities(acts, garmin) {
+export function fillActivities(acts: any, garmin: any) {
   const list = Array.isArray(acts) ? acts.map((a) => ({ ...a })) : [];
   if (!Array.isArray(garmin) || !garmin.length) return list;
   const used = new Set();
@@ -166,4 +166,4 @@ export function fillActivities(acts, garmin) {
 }
 
 // Activity ids that only exist on Garmin (no Intervals.icu streams to read).
-export const garminOnly = (id) => String(id || "").startsWith("garmin-");
+export const garminOnly = (id: any) => String(id || "").startsWith("garmin-");

@@ -5,8 +5,8 @@ import { page } from "./layout.js";
 
 const UPDATED = "27 November 2026";
 
-export function privacyPage(base) {
-  const h = (t) => `<h2 style="font-size:17px;margin:22px 0 6px">${t}</h2>`;
+export function privacyPage(base: string) {
+  const h = (t: string) => `<h2 style="font-size:17px;margin:22px 0 6px">${t}</h2>`;
   return page(
     "Privacy policy",
     `<h1>Privacy policy</h1><p>Last updated ${UPDATED}.</p>

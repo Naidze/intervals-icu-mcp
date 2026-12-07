@@ -10,10 +10,10 @@ const API = "https://api.cloudflare.com/client/v4";
 // The free allowance: 10,000 neurons a day for the whole account, reset at 00:00 UTC. WORKERS_AI_DAILY overrides it.
 export const dailyNeurons = (env: Env) => Number(env.WORKERS_AI_DAILY) || 10000;
 // Values written into the query (Cloudflare's scalar types are its own, e.g. lowercase string), checked first.
-const query = (acct, s, e) => `{viewer{accounts(filter:{accountTag:"${acct}"}){aiInferenceAdaptiveGroups(limit:1000,filter:{datetime_geq:"${s}",datetime_leq:"${e}"}){sum{totalNeurons}dimensions{modelId}}}}}`;
+const query = (acct: any, s: string, e: string) => `{viewer{accounts(filter:{accountTag:"${acct}"}){aiInferenceAdaptiveGroups(limit:1000,filter:{datetime_geq:"${s}",datetime_leq:"${e}"}){sum{totalNeurons}dimensions{modelId}}}}}`;
 let accountCache = "";
 
-const call = async (env, path, init: RequestInit = {}) => {
+const call = async (env: Env, path: string, init: RequestInit = {}) => {
   const r = await fetch(API + path, { ...init, headers: { authorization: `Bearer ${env.CF_API_TOKEN}`, "content-type": "application/json", ...(init.headers || {}) }, signal: AbortSignal.timeout(5000) });
   const body = await r.json<any>().catch(() => null);
   if (r.status === 401 || r.status === 403) throw new Error("Cloudflare refused the token. Check that CF_API_TOKEN has Account Analytics: Read.");
@@ -53,7 +53,7 @@ export async function workersAIUsage(env: Env, now = new Date()) {
   }
 }
 
-const fmt = (n) => Math.round(n).toLocaleString("en-US");
+const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
 // "15 h 33 min" until 00:00 UTC.
 export function untilReset(now = new Date()) {
   const mins = Math.max(1, Math.ceil((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) - now.getTime()) / 60000));
@@ -98,7 +98,7 @@ export function UsageCard({ u, paused = false, now = new Date() }: { u: any; pau
       </p>
       {u.byModel.length ? (
         <ul class="quota-models">
-          {u.byModel.slice(0, 5).map((x) => (
+          {u.byModel.slice(0, 5).map((x: any) => (
             <li>
               <span>{x.model}</span>
               <em>{fmt(x.neurons)}</em>

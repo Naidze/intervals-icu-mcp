@@ -10,23 +10,24 @@ import { Raw, render } from "./jsx.js";
 import { DraftCard, draftCard } from "./cards.js";
 import { draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm, withThr } from "./photo.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
+import type { Env } from "../types.js";
 
 const CHAT_KEY = "train:chat";
 // The server answers within about 40 s (see chat in gemini.js); the page waits a bit longer, then checks back.
 const CLIENT_WAIT_MS = 55000, POLL_MS = 4000, POLL_TRIES = 8;
 // Shown under an answer from the second AI.
 // Older messages kept only via "workers-ai" (Gemini was first then).
-const noteOf = (m) => m.viaNote || "";
+const noteOf = (m: any) => m.viaNote || "";
 // Another model than the usual first one answered: say which.
-const viaNote = (out) => `Answered by ${stepName({ ai: out.via, model: out.model })} (${out.firstWhy || `${stepName(out.first)} was unavailable`})`;
+const viaNote = (out: any) => `Answered by ${stepName({ ai: out.via, model: out.model })} (${out.firstWhy || `${stepName(out.first)} was unavailable`})`;
 // "Llama 4 Scout (or Gemma 4 and Gemini when it's slow or busy)"
-function chatModels(env) {
-  const names = [...new Set(aiSteps(env, "chat").map((st) => (st.ai === "gemini" ? "Gemini" : stepName(st))))];
+function chatModels(env: Env) {
+  const names = [...new Set(aiSteps(env, "chat").map((st: any) => (st.ai === "gemini" ? "Gemini" : stepName(st))))];
   if (!names.length) return "the AI";
   const rest = names.slice(1);
   return `${names[0]}${rest.length ? ` (or ${rest.length > 1 ? `${rest.slice(0, -1).join(", ")} and ${rest.at(-1)}` : rest[0]} when it's slow or busy)` : ""}`;
 }
-const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
+const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
 const SUGGESTIONS = [
   "Why is today's workout what it is?",
   "I'm away this weekend, can you rearrange my week?",
@@ -111,7 +112,7 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
   const list = render(
     msgs.length ? (
       <>
-        {msgs.map((m) => (
+        {msgs.map((m: any) => (
           <Msg m={m} base={base} today={today} />
         ))}
       </>
@@ -183,15 +184,15 @@ function Msg({ m, base, today }: { m: any; base: string; today: string }) {
 }
 
 // What the AIs see of a message: a photo as a note, a workout read from one with its steps and whether it's saved.
-const historyText = (m) => (m.photo !== undefined ? `[Photo of a workout]${m.text ? " " + m.text : ""}` : m.text) + draftForHistory(m.draft);
+const historyText = (m: any) => (m.photo !== undefined ? `[Photo of a workout]${m.text ? " " + m.text : ""}` : m.text) + draftForHistory(m.draft);
 
 // The newest coach message, if it's a workout preview still waiting for a yes.
-const pendingDraft = (msgs) => {
+const pendingDraft = (msgs: any) => {
   const m = [...msgs].reverse().find((x) => x.role === "model");
   return m?.draft?.status === "pending" ? m : null;
 };
 
-export async function coachPost(ctx, form, today, json = false) {
+export async function coachPost(ctx: any, form: any, today: string, json = false) {
   const { env, base, owner, athlete } = ctx;
   if (form.get("clear")) {
     await env.USERS.delete(CHAT_KEY);
@@ -206,10 +207,10 @@ export async function coachPost(ctx, form, today, json = false) {
   if ((!q && !photo) || !plan || !hasCoachAI(env)) return json ? Response.json({ reply: "The coach isn't available right now.", changes: [], error: true }) : redirect(base + "/coach");
   const msgs = ((await env.USERS.get(CHAT_KEY, "json")) || []).slice(-19);
   // The same message sent again (the page checking back): the answer it already got.
-  let seen = cid && msgs.find((m) => m.role === "model" && m.cid === cid);
+  let seen = cid && msgs.find((m: any) => m.role === "model" && m.cid === cid);
   // Retry after a failed answer: forget the failed try (your message and the error) and ask again.
   if (seen?.error && form.get("retry")) {
-    msgs.splice(0, msgs.length, ...msgs.filter((m) => m.cid !== cid));
+    msgs.splice(0, msgs.length, ...msgs.filter((m: any) => m.cid !== cid));
     seen = null;
   }
   if (seen) return json ? Response.json(replyJson(seen, msgs, base, today)) : redirect(base + "/coach");
@@ -221,7 +222,7 @@ export async function coachPost(ctx, form, today, json = false) {
   const pending = pendingDraft(msgs);
   const thumb = photo ? thumbFromForm(form) : null;
   msgs.push({ role: "user", text: q, at: new Date().toISOString(), ...(photo ? { photo: thumb || "" } : {}), ...(cid ? { cid } : {}) });
-  const reply = (fields) => msgs.push({ role: "model", ...fields, ...(fields.text ? { text: plainDates(fields.text) } : {}), ...(cid ? { cid } : {}), at: new Date().toISOString() });
+  const reply = (fields: any) => msgs.push({ role: "model", ...fields, ...(fields.text ? { text: plainDates(fields.text) } : {}), ...(cid ? { cid } : {}), at: new Date().toISOString() });
   let planChanged = false;
 
   if (photo) {
@@ -264,7 +265,7 @@ export async function coachPost(ctx, form, today, json = false) {
       let out, failed = false;
       try {
         // The last 8 messages: enough for a conversation, and a smaller prompt answers faster.
-        out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m) => ({ role: m.role, text: historyText(m) })));
+        out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m: any) => ({ role: m.role, text: historyText(m) })));
       } catch (e: any) {
         console.log("coach chat failed:", String(e?.message || e));
         out = { reply: `${geminiTrouble(e)}. Your plan is unchanged.`, changes: [] };
@@ -275,7 +276,7 @@ export async function coachPost(ctx, form, today, json = false) {
       if (draft && pending) pending.draft.status = "replaced";
       reply({ text: draft ? [out.changes.length ? out.reply : "", draftReply(draft, today)].filter(Boolean).join(" ") : out.reply, changes: out.changes, ...(draft ? { draft, ...(pending ? { updates: [pending.cid] } : {}) } : {}), ...(out.via ? { via: out.via } : {}), ...(out.first ? { viaNote: viaNote(out) } : {}), ...(failed ? { error: true } : {}) });
       if (out.changes.length) {
-        logChanges(plan, out.changes.map((text) => ({ date: today, kind: "coach", text: "Coach: " + text })), today);
+        logChanges(plan, out.changes.map((text: string) => ({ date: today, kind: "coach", text: "Coach: " + text })), today);
         if (owner) await syncPlan(owner.cred, plan, today).catch(() => null);
         planChanged = true;
       }
@@ -287,7 +288,7 @@ export async function coachPost(ctx, form, today, json = false) {
 }
 
 // Saving can fail on Intervals.icu's side: say so instead of failing the whole answer.
-async function saveDraftSafe(ctx, plan, draft, date, today): Promise<any> {
+async function saveDraftSafe(ctx: any, plan: any, draft: any, date: string, today: any): Promise<any> {
   try {
     return await saveDraft(ctx, plan, draft, date, today);
   } catch (e: any) {
@@ -297,11 +298,11 @@ async function saveDraftSafe(ctx, plan, draft, date, today): Promise<any> {
 }
 
 // Save / Cancel on a preview card. Answers with the updated card (JSON) or goes back to the chat.
-async function draftAction(ctx, form, pact, today, json) {
+async function draftAction(ctx: any, form: any, pact: string, today: string, json: boolean) {
   const { env, base } = ctx;
   const did = String(form.get("did") || "");
   const msgs = (await env.USERS.get(CHAT_KEY, "json")) || [];
-  const m = msgs.find((x) => x.role === "model" && x.cid === did && x.draft);
+  const m = msgs.find((x: any) => x.role === "model" && x.cid === did && x.draft);
   if (!m) return json ? Response.json({ card: "" }) : redirect(base + "/coach");
   let error = "";
   if (m.draft.status === "pending") {
@@ -314,7 +315,7 @@ async function draftAction(ctx, form, pact, today, json) {
       if (res.error) error = res.error;
       else {
         Object.assign(m.draft, { status: "saved", date, savedText: res.text });
-        if (res.planChanged) await savePlan(env, plan);
+        if (res.planChanged) await savePlan(env, plan!);
       }
     }
     await env.USERS.put(CHAT_KEY, JSON.stringify(msgs));
@@ -324,15 +325,15 @@ async function draftAction(ctx, form, pact, today, json) {
 
 // A coach answer for the page: its text and notes, a preview card when it carries one, and new versions of the
 // cards it changed (a preview saved or replaced by this answer).
-function replyJson(m, msgs, base, today) {
-  const card = (x) => draftCard(base, x.draft, x.cid || "", today);
-  const updates = (m.updates || []).map((id) => msgs.find((x) => x.role === "model" && x.cid === id && x.draft)).filter(Boolean).map((x) => ({ id: x.cid, html: card(x) }));
+function replyJson(m: any, msgs: any, base: string, today: string) {
+  const card = (x: any) => draftCard(base, x.draft, x.cid || "", today);
+  const updates = (m.updates || []).map((id: any) => msgs.find((x: any) => x.role === "model" && x.cid === id && x.draft)).filter(Boolean).map((x: any) => ({ id: x.cid, html: card(x) }));
   return { reply: m.text, changes: m.changes || [], via: m.via || null, viaNote: noteOf(m) || null, ...(m.error ? { error: true } : {}), ...(m.draft ? { card: card(m) } : {}), ...(updates.length ? { updates } : {}) };
 }
 
 // GET /coach/reply?cid=…: the answer to that message once it's saved, else { pending: true }.
-export async function coachReply({ env, base }, cid, today) {
+export async function coachReply({ env, base }: any, cid: any, today: any) {
   const msgs = (await env.USERS.get(CHAT_KEY, "json")) || [];
-  const m = cid && msgs.find((x) => x.role === "model" && x.cid === cid);
+  const m = cid && msgs.find((x: any) => x.role === "model" && x.cid === cid);
   return Response.json(m ? replyJson(m, msgs, base, today) : { pending: true }, { headers: { "cache-control": "no-store" } });
 }

@@ -36,7 +36,7 @@ export const AI_CONFIG = {
 // model hands over quickly (50 s in all, under the page's 55 s wait). background: nobody waits, so each model
 // gets a minute, Workers AI one retry after an error, and Gemini its usual retries.
 //   use: chat / chatSpare / main / spare (the Workers AI models above), lite (Gemini's lite model); no use: Gemini's main model.
-export const CHAINS = {
+export const CHAINS: Record<string, any[]> = {
   chat: [
     { ai: "workers-ai", use: "chat", ms: 20000 },
     { ai: "workers-ai", use: "chatSpare", ms: 12000 },
@@ -52,7 +52,7 @@ export const CHAINS = {
 };
 
 // Names the rider sees ("Answered by Gemma 4").
-export const MODEL_NAMES = {
+export const MODEL_NAMES: Record<string, string> = {
   "@cf/meta/llama-4-scout-17b-16e-instruct": "Llama 4 Scout",
   "@cf/zai-org/glm-4.7-flash": "GLM 4.7 Flash",
   "@cf/google/gemma-4-26b-a4b-it": "Gemma 4",
@@ -64,7 +64,7 @@ export const MODEL_NAMES = {
 //         to the answer)
 //   json: takes response_format json_object
 //   maxOut: most tokens it may write per answer
-export const WORKERS_MODELS = {
+export const WORKERS_MODELS: Record<string, any> = {
   // Background jobs: tool calling and JSON mode built in, 131k context, cheap on neurons, free on the Free plan.
   "@cf/zai-org/glm-4.7-flash": { openai: true, json: true, maxOut: 8000, body: { chat_template_kwargs: { enable_thinking: false } } },
   // Chat: quick; sometimes writes tool calls as text (workersai.js textCalls handles that).
@@ -73,4 +73,4 @@ export const WORKERS_MODELS = {
   "@cf/google/gemma-4-26b-a4b-it": { openai: true, maxOut: 4000 },
 };
 
-export const AI_NAMES = { "workers-ai": "Workers AI", gemini: "Gemini" };
+export const AI_NAMES: Record<string, string> = { "workers-ai": "Workers AI", gemini: "Gemini" };

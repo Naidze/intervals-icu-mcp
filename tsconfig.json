@@ -14,11 +14,11 @@
     "jsxImportSource": "hono/jsx",
     "isolatedModules": true,
     "skipLibCheck": true,
-    // strict, except two checks still to switch on (about 1,450 and 400 places, mostly in the pages
-    // that move to JSX): implicit any and null checks.
+    // fully strict. Many parameters are still typed `any` explicitly (added when noImplicitAny was
+    // switched on); narrow them to real types as the code is touched.
     "strict": true,
-    "noImplicitAny": false,
-    "strictNullChecks": false,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src"]
