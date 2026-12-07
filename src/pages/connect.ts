@@ -6,8 +6,9 @@ import { finishAuthorize } from "../oauth/authorize.js";
 import { finishWattsSignIn } from "../train/signin.js";
 import { getConfig } from "../texts.js";
 import { connectorPage, createMember, joinForm } from "./join.js";
+import type { Env } from "../types.js";
 
-export async function handleIntervalsCallback(request, env, base) {
+export async function handleIntervalsCallback(request: Request, env: Env, base) {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
   if (!env.USERS) return new Response("Not configured", { status: 503 });
   const done = await finishIntervalsSignIn(env, new URL(request.url));

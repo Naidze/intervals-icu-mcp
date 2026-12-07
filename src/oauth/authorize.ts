@@ -7,21 +7,22 @@ import { page } from "../pages/layout.js";
 import { resolveUser } from "../users.js";
 import { escapeHtml, openSecret, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
 import { CODE_TTL, issuerOf, resourceOf } from "./common.js";
+import type { Env } from "../types.js";
 
 const OAUTH_PARAMS = ["response_type", "client_id", "redirect_uri", "state", "code_challenge", "code_challenge_method", "resource", "scope"];
 
 function redirectWith(redirectUri, params) {
   const u = new URL(redirectUri);
-  for (const [k, v] of Object.entries(params)) if (v != null && v !== "") u.searchParams.set(k, v);
+  for (const [k, v] of Object.entries(params)) if (v != null && v !== "") u.searchParams.set(k, String(v));
   return new Response(null, { status: 302, headers: { location: u.toString(), "cache-control": "no-store" } });
 }
 
 // Check an authorization request. Returns { fail: Response } or { req, client }.
 // Bad client_id or redirect_uri: shown as a page (never redirect to an unverified URI). Other errors go back to the client.
-async function checkAuthRequest(p, request, env, base) {
+async function checkAuthRequest(p, request: Request, env: Env, base) {
   const errPage = (msg) => ({ fail: page("Can't connect · " + APP_NAME, `<h1>Can't connect</h1><div class="card"><p class="err">${escapeHtml(msg)}</p><p>Go back to the app and add the connector again.</p></div>`) });
   if (!env.USERS) return { fail: new Response("Not configured", { status: 503 }) };
-  const client = p.client_id && /^[a-f0-9]{48}$/.test(p.client_id) ? await env.USERS.get("oauth_client:" + p.client_id, "json") : null;
+  const client = p.client_id && /^[a-f0-9]{48}$/.test(p.client_id) ? await env.USERS.get<any>("oauth_client:" + p.client_id, "json") : null;
   if (!client) return errPage("This app isn't registered with the server (unknown client_id).");
   let redirectUri = p.redirect_uri;
   if (!redirectUri && client.redirect_uris.length === 1) redirectUri = client.redirect_uris[0];
@@ -72,7 +73,7 @@ ${
 }
 
 // Who is signing in. Returns { sub } or { error }.
-async function signIn(cred, invite, env) {
+async function signIn(cred, invite, env: Env) {
   const tok = cred.match(/\/mcp\/([^/?#\s]+)\/?$/) || cred.match(/^([a-f0-9]{48})$/);
   if (tok) {
     const u = await resolveUser(tok[1], env);
@@ -90,7 +91,7 @@ async function signIn(cred, invite, env) {
   const athleteId = athlete?.id ? String(athlete.id) : null;
   if (!athleteId) return { error: "Intervals.icu didn't return an athlete for that key." };
   const hash = await env.USERS.get("athlete:" + athleteId);
-  const rec = hash ? await env.USERS.get("user:" + hash, "json") : null;
+  const rec = hash ? await env.USERS.get<any>("user:" + hash, "json") : null;
   if (rec) {
     // They proved they own the athlete: keep the member, take the newer key if it changed.
     if ((await openSecret(env, rec.apiKey).catch(() => null)) !== cred) await env.USERS.put("user:" + hash, JSON.stringify({ ...rec, apiKey: await sealSecret(env, cred) }));
@@ -107,12 +108,12 @@ async function signIn(cred, invite, env) {
   return { sub: athleteId };
 }
 
-export async function handleAuthorize(request, env, base) {
+export async function handleAuthorize(request: Request, env: Env, base) {
   if (request.method !== "GET" && request.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const form = request.method === "POST" ? await request.formData() : null;
   const src = form ? (k) => form.get(k) : (k) => new URL(request.url).searchParams.get(k);
   const p = Object.fromEntries(OAUTH_PARAMS.map((k) => [k, String(src(k) ?? "").slice(0, 2000)]));
-  const chk = await checkAuthRequest(p, request, env, base);
+  const chk: any = await checkAuthRequest(p, request, env, base);
   if (chk.fail) return chk.fail;
   if (!form) return authorizePage(base, chk.client, chk.req, "", env);
 
@@ -130,8 +131,8 @@ export async function handleAuthorize(request, env, base) {
 
 // Back from "Sign in with Intervals.icu": make sure the app's request is still valid, find or add the member
 // (new members only with the invite code given before), then send the app its code.
-export async function finishAuthorize(request, env, base, done) {
-  const chk = await checkAuthRequest(done.payload.req, request, env, base);
+export async function finishAuthorize(request: Request, env: Env, base, done) {
+  const chk: any = await checkAuthRequest(done.payload.req, request, env, base);
   if (chk.fail) return chk.fail;
   if (done.error) return authorizePage(base, chk.client, chk.req, done.error, env);
   if (!(await saveMemberToken(env, done.athleteId, done.accessToken, done.scope))) {
@@ -144,7 +145,7 @@ export async function finishAuthorize(request, env, base, done) {
   return issueCode(request, env, base, chk, done.athleteId);
 }
 
-async function issueCode(request, env, base, chk, sub) {
+async function issueCode(request: Request, env: Env, base, chk, sub) {
   const code = randomToken() + randomToken();
   await env.USERS.put(
     "oauth_code:" + (await sha256(code)),

@@ -1,4 +1,5 @@
 // AI instruction texts and the friend-facing help, editable in /admin (stored in KV, with these code defaults).
+import type { Env } from "./types.js";
 
 // AI instructions: how to turn a photo of a workout (often a gym whiteboard, often in Lithuanian) into a workout.
 // Sent both as server instructions and inside the create_workout description, so it works
@@ -75,7 +76,7 @@ export const CONFIG_KEYS = { guide: "config:guide", coach: "config:coach", help:
 export const configDefault = (name) => (name === "guide" ? DEFAULT_GUIDE : name === "coach" ? DEFAULT_COACH : DEFAULT_HELP);
 export const CONFIG_MAX = 20000;
 
-export async function getConfig(env, name) {
+export async function getConfig(env: Env, name) {
   const fallback = configDefault(name);
   if (!env.USERS) return fallback;
   try {

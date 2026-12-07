@@ -159,7 +159,7 @@ export async function aiAdapt(env, plan, today, ready, athlete, checkin, { timeo
   let reply;
   try {
     reply = await askJSON(env, SYSTEM, prompt(plan, today, athlete, checkin), 3000, { timeoutMs });
-  } catch (e) {
+  } catch (e: any) {
     return fail(failReason(e), String(e?.message || e).slice(0, 200));
   }
   const out = readJSON(reply.text);

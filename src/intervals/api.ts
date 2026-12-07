@@ -18,7 +18,7 @@ export function apiError(cred, status, text) {
   return new Error(`Intervals.icu ${status}: ${String(text).slice(0, 500)}`);
 }
 
-export async function intervals(cred, path, init = {}) {
+export async function intervals(cred, path, init: any = {}) {
   const res = await fetch(API_BASE + path, {
     ...init,
     headers: {

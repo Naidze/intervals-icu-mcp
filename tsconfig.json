@@ -11,7 +11,11 @@
     "noEmit": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "strict": false,
+    // strict, except two checks still to switch on (about 1,450 and 400 places, mostly in the pages
+    // that move to JSX): implicit any and null checks.
+    "strict": true,
+    "noImplicitAny": false,
+    "strictNullChecks": false,
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src"]

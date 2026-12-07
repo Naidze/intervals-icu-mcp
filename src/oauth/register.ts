@@ -2,6 +2,7 @@
 
 import { randomToken } from "../util.js";
 import { OAUTH_SCOPE, jsonNoStore, oauthError, withCors } from "./common.js";
+import type { Env } from "../types.js";
 
 function validRedirectUri(u) {
   let p;
@@ -17,13 +18,13 @@ function validRedirectUri(u) {
   return /^[a-z][a-z0-9+.-]*:$/.test(p.protocol) && !["javascript:", "data:", "file:", "vbscript:", "blob:", "about:"].includes(p.protocol);
 }
 
-export async function handleRegister(request, env) {
+export async function handleRegister(request: Request, env: Env) {
   if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));
   if (request.method !== "POST") return withCors(new Response("Method not allowed", { status: 405 }));
   if (!env.USERS) return withCors(oauthError("temporarily_unavailable", "Not configured", 503));
   let body;
   try {
-    body = await request.json();
+    body = await request.json<any>();
   } catch {
     return withCors(oauthError("invalid_client_metadata", "Body must be JSON."));
   }

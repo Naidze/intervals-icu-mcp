@@ -11,6 +11,7 @@
 import { sealRecord } from "../users.js";
 import { randomToken, sealSecret, sha256 } from "../util.js";
 import { intervals } from "./api.js";
+import type { Env } from "../types.js";
 
 export const AUTHORIZE_URL = "https://intervals.icu/oauth/authorize";
 export const TOKEN_URL = "https://intervals.icu/api/oauth/token";
@@ -19,13 +20,13 @@ export const TOKEN_URL = "https://intervals.icu/api/oauth/token";
 export const SCOPES = "ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:WRITE";
 const STATE_TTL = 900;
 
-export const intervalsOAuthReady = (env) => !!(env.INTERVALS_CLIENT_ID && env.INTERVALS_CLIENT_SECRET);
-export const callbackUri = (request, base, env) => env.INTERVALS_REDIRECT_URI || new URL(request.url).origin + base + "/intervals/callback";
+export const intervalsOAuthReady = (env: Partial<Env>) => !!(env.INTERVALS_CLIENT_ID && env.INTERVALS_CLIENT_SECRET);
+export const callbackUri = (request: Request, base, env: Env) => env.INTERVALS_REDIRECT_URI || new URL(request.url).origin + base + "/intervals/callback";
 
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 // Send the browser to Intervals.icu. `payload` (what to do once back) is kept server-side under the state.
-export async function startIntervalsSignIn(env, redirectUri, payload) {
+export async function startIntervalsSignIn(env: Env, redirectUri, payload) {
   const state = randomToken();
   const verifier = randomToken() + randomToken();
   const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
@@ -43,14 +44,14 @@ export async function startIntervalsSignIn(env, redirectUri, payload) {
 
 // Back from Intervals.icu at <base>/intervals/callback. Returns { error } or
 // { payload, accessToken, scope, athleteId, name }. The state works once.
-export async function finishIntervalsSignIn(env, url) {
+export async function finishIntervalsSignIn(env: Env, url) {
   const state = url.searchParams.get("state") || "";
   const key = "ioauth:" + (await sha256(state));
-  const saved = state ? await env.USERS.get(key, "json") : null;
+  const saved = state ? await env.USERS.get<any>(key, "json") : null;
   if (saved) await env.USERS.delete(key);
   if (!saved) return { error: "That sign-in link expired or was already used. Start again." };
   if (url.searchParams.get("error")) return { error: "You didn't allow access on Intervals.icu, so nothing was connected.", payload: saved.payload };
-  let res, data;
+  let res: Response, data;
   try {
     res = await fetch(TOKEN_URL, {
       method: "POST",
@@ -63,7 +64,7 @@ export async function finishIntervalsSignIn(env, url) {
         redirect_uri: saved.redirectUri,
       }),
     });
-    data = await res.json().catch(() => null);
+    data = await res.json<any>().catch(() => null);
   } catch {
     return { error: "Couldn't reach Intervals.icu. Try again in a minute.", payload: saved.payload };
   }
@@ -82,9 +83,9 @@ export const athleteKey = (id) => (id == null || id === "" ? null : /^\d+$/.test
 
 // Save a fresh token on an existing member's record (signing in again replaces the old token on Intervals.icu's side,
 // so the stored one must follow). Returns true when the athlete is a member.
-export async function saveMemberToken(env, athleteId, accessToken, scope = "") {
+export async function saveMemberToken(env: Env, athleteId, accessToken, scope = "") {
   const hash = await env.USERS.get("athlete:" + athleteId);
-  const rec = hash ? await env.USERS.get("user:" + hash, "json") : null;
+  const rec = hash ? await env.USERS.get<any>("user:" + hash, "json") : null;
   if (!rec) return false;
   await env.USERS.put("user:" + hash, JSON.stringify({ ...(await sealRecord(env, rec)), accessToken: await sealSecret(env, accessToken), scope, tokenSavedAt: new Date().toISOString() }));
   return true;

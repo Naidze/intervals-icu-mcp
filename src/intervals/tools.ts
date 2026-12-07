@@ -150,7 +150,7 @@ export const buildTools = (guide, coach) => [
   },
 ];
 
-export async function callTool(name, args, user, ctx = {}) {
+export async function callTool(name, args, user, ctx: any = {}) {
   args = args || {};
   const key = user.cred;
 
@@ -321,7 +321,7 @@ export async function callTool(name, args, user, ctx = {}) {
     let ev;
     try {
       ev = await intervals(key, `/athlete/0/events/${id}`);
-    } catch (e) {
+    } catch (e: any) {
       if (/Intervals\.icu 404/.test(e.message)) throw new Error(`No event with id ${id}. Call list_events to find the right id.`);
       throw e;
     }
@@ -336,7 +336,7 @@ export async function callTool(name, args, user, ctx = {}) {
     }
 
     const { date, name: title, description, type } = args;
-    const change = {};
+    const change: any = {};
     if (date != null) {
       if (!DATE_RE.test(date)) throw new Error("date must be YYYY-MM-DD");
       change.start_date_local = `${date}T00:00:00`;

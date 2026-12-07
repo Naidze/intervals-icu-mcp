@@ -32,7 +32,7 @@ function authServerMetadata(url, base) {
 
 // Well-known documents. `rest` is whatever follows the document name; RFC 8414/9728 put the
 // resource or issuer path there (e.g. /.well-known/oauth-protected-resource/intervals-mcp/mcp).
-export function handleWellKnown(request, path, base) {
+export function handleWellKnown(request: Request, path, base) {
   const m = path.match(/^\/\.well-known\/(oauth-protected-resource|oauth-authorization-server|openid-configuration)(\/.*)?$/);
   if (!m) return null;
   if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));

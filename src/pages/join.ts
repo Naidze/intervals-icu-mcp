@@ -12,13 +12,14 @@ import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../inter
 import { getConfig } from "../texts.js";
 import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
 import { page } from "./layout.js";
+import type { Env } from "../types.js";
 
 const INTRO = `<p>Get a personal connector so Claude or ChatGPT can read your Intervals.icu training (history, fitness, fatigue and form), answer questions about it, suggest workouts, and add them to your calendar, including straight from a photo of the whiteboard.</p>`;
 
 const keyFields = (required) => `<label for="key">Your Intervals.icu API key</label><input id="key" name="key" autocomplete="off"${required ? " required" : ""}>
 <div class="hint">Intervals.icu → Settings → Developer Settings → API key. It's stored only on this server and used only to read your training and manage your planned workouts.</div>`;
 
-export function joinForm(help, base, error = "", env = {}) {
+export function joinForm(help, base, error = "", env: Partial<Env> = {}) {
   const oauth = intervalsOAuthReady(env);
   const body = oauth
     ? `<label for="invite">Invite code</label><input id="invite" name="invite" autocomplete="off" required>
@@ -45,12 +46,12 @@ ${body}
 
 // Make (or replace) a member and their connector URL token. One active URL per Intervals.icu athlete:
 // joining again replaces the old URL and credential, keeping a saved Garmin key.
-export async function createMember(env, { athleteId, name, apiKey = null, accessToken = null, scope = "", via }) {
-  let keep = {};
+export async function createMember(env: Env, { athleteId, name, apiKey = null, accessToken = null, scope = "", via }) {
+  let keep: any = {};
   if (athleteId) {
     const prev = await env.USERS.get("athlete:" + athleteId);
     if (prev) {
-      const old = await env.USERS.get("user:" + prev, "json");
+      const old = await env.USERS.get<any>("user:" + prev, "json");
       if (old?.garminKey) keep = { garminKey: old.garminKey, garminSavedAt: old.garminSavedAt };
       await env.USERS.delete("user:" + prev);
     }
@@ -58,7 +59,7 @@ export async function createMember(env, { athleteId, name, apiKey = null, access
   const token = randomToken();
   const hash = await sha256(token);
   const now = new Date().toISOString();
-  const rec = { name, athleteId, created: now, via, ...keep };
+  const rec: any = { name, athleteId, created: now, via, ...keep };
   if (apiKey) rec.apiKey = await sealSecret(env, apiKey);
   if (accessToken) Object.assign(rec, { accessToken: await sealSecret(env, accessToken), scope, tokenSavedAt: now });
   await env.USERS.put("user:" + hash, JSON.stringify(rec));
@@ -95,7 +96,7 @@ ${garmin ? `<p class="ok" style="margin:12px 0 0">Garmin direct access kept from
   );
 }
 
-export async function handleJoin(request, env, base) {
+export async function handleJoin(request: Request, env: Env, base) {
   if (!env.USERS || !env.INVITE_CODE) return new Response("Sign-up is not configured", { status: 503 });
   if (request.method !== "GET" && request.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const help = await getConfig(env, "help");

@@ -137,7 +137,7 @@ function easyPick(plan, week, minutes, picks, avoid = []) {
   const top = Math.max(...pool.map((w) => w.duration));
   const near = pool.filter((w) => w.duration >= top * 0.75);
   const flav = !week.recovery && profileFor(plan.goal).easy?.[week.phase];
-  const hasFlav = flav && Object.values(picks).some((id: string) => id.includes(flav));
+  const hasFlav = flav && (Object.values(picks) as string[]).some((id) => id.includes(flav));
   const score = (w) => (avoid.includes(w.id) ? 100 : 0) - (flav && !hasFlav && w.id.includes(flav) ? 10 : 0) - (/^end-\d+$/.test(w.id) ? 1 : 0) - w.duration / top;
   return near.reduce((a, b) => (score(b) < score(a) ? b : a));
 }
@@ -301,7 +301,7 @@ export async function aiFillPlan(env, plan, from, athlete, { only = null } = {})
   let reply;
   try {
     reply = await askJSON(env, systemFor(plan), prompt(plan, todo, athlete, from), 8000);
-  } catch (e) {
+  } catch (e: any) {
     return { weeks: 0, total: todo.size, error: String(e?.message || e) };
   }
   const out = parseReply(reply.text);

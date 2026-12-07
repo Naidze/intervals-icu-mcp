@@ -5,6 +5,7 @@ import { GARMIN_TOOLS } from "./garmin/tools.js";
 import { buildTools, callTool } from "./intervals/tools.js";
 import { DEFAULT_COACH, DEFAULT_GUIDE, getConfig } from "./texts.js";
 import { memberGarmin, resolveUser } from "./users.js";
+import type { Env } from "./types.js";
 
 async function handleRpc(msg, user, texts) {
   const { id, method, params } = msg || {};
@@ -26,7 +27,7 @@ async function handleRpc(msg, user, texts) {
       try {
         const text = await callTool(params?.name, params?.arguments, user, texts);
         return ok({ content: [{ type: "text", text }] });
-      } catch (e) {
+      } catch (e: any) {
         if (e.code === -32602) return err(-32602, e.message);
         return ok({ content: [{ type: "text", text: String(e.message || e) }], isError: true });
       }
@@ -36,13 +37,13 @@ async function handleRpc(msg, user, texts) {
   }
 }
 
-export async function handleMcp(request, token, env) {
+export async function handleMcp(request: Request, token, env: Env) {
   const user = await resolveUser(token, env);
   if (!user) return new Response("Not found", { status: 404 });
   return serveMcp(request, user, env);
 }
 
-export async function serveMcp(request, user, env) {
+export async function serveMcp(request: Request, user, env: Env) {
   if (request.method !== "POST") {
     return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
   }
@@ -51,7 +52,7 @@ export async function serveMcp(request, user, env) {
   const headerVersion = request.headers.get("mcp-protocol-version");
   let body;
   try {
-    body = await request.json();
+    body = await request.json<any>();
   } catch {
     return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, { status: 400 });
   }
@@ -64,7 +65,7 @@ export async function serveMcp(request, user, env) {
     );
   }
   const needsTexts = msgs.some((m) => m && (m.method === "initialize" || m.method === "tools/list"));
-  const texts = needsTexts
+  const texts: any = needsTexts
     ? { guide: await getConfig(env, "guide"), coach: await getConfig(env, "coach") }
     : { guide: DEFAULT_GUIDE, coach: DEFAULT_COACH };
   const needsGarmin = msgs.some((m) => m && (m.method === "tools/list" || m.method === "tools/call"));

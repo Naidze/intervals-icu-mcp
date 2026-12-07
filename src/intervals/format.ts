@@ -56,7 +56,7 @@ export function weeklySummary(acts) {
         ["", hm(w.secs)],
         ["", w.m ? `${r0(w.m / 1000)} km` : null],
         ["load", r0(w.load)],
-        ["", Object.entries(w.byType).sort((a, b) => b[1] - a[1]).map(([t, secs]) => `${t} ${hm(secs)}`).join(", ")]
+        ["", Object.entries(w.byType as Record<string, number>).sort((a, b) => b[1] - a[1]).map(([t, secs]) => `${t} ${hm(secs)}`).join(", ")]
       )
     )
     .join("\n");

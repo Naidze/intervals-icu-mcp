@@ -218,7 +218,7 @@ async function attemptOnce(env: Env, model, body, opts) {
 export async function generate(env, body, opts: any = {}) {
   try {
     return await generateOnce(env, body, opts);
-  } catch (e) {
+  } catch (e: any) {
     throw slowFetch(e) ? new TooSlow("Gemini") : e;
   }
 }
@@ -364,7 +364,7 @@ async function workersOnce(env: Env, st, messages, opts, ms, patient) {
   const what = `${stepName(st)} (${Math.round(ms / 1000)} s allowed)`;
   try {
     return await withTimeout(runWorkersAI(env, messages, { ...opts, model: st.model }), ms, what);
-  } catch (e) {
+  } catch (e: any) {
     if (!patient || e?.timeout || isWorkersQuota(e)) throw e;
     console.log(`${stepName(st)} failed, trying once more: ${String(e?.message || e).slice(0, 150)}`);
     await sleep(retryMs(env));
@@ -399,7 +399,7 @@ export async function askJSON(env, system, prompt, maxTokens = 6000, { timeoutMs
       if (readJSON(text) || !more) return { text, via: ai, model: st.model };
       console.log(`${stepName(st)} JSON unreadable (finish ${finish || "?"}, ${text.length} chars): ${text.slice(0, 200)}`);
       unread = unread || { text, via: ai, model: st.model };
-    } catch (e) {
+    } catch (e: any) {
       console.log(`${stepName(st)} failed: ${String(e?.message || e).slice(0, 200)}`);
       fails.push({ ai, model: st.model, e });
       await noteFail(env, st, e);
@@ -551,7 +551,7 @@ export async function dailyNote(env, plan, today, athlete, { timeoutMs = 0 } = {
       }
       if (t && !noteContradicts(plan, today, t)) return t.slice(0, 700);
       if (t) (misread = true), console.log(`daily note: ${stepName(st)} called a ride day a rest day: ${t.slice(0, 200)}`);
-    } catch (e) {
+    } catch (e: any) {
       console.log(`daily note: ${stepName(st)} failed: ${String(e?.message || e).slice(0, 200)}`);
       fails.push({ ai, model: st.model, e });
       await noteFail(env, st, e);
@@ -863,7 +863,7 @@ export async function chat(env: Env, plan: Plan, today: Day, athlete, history) {
       console.log(`chat: ${stepName(st)} didn't make the change it described; trying the next model`);
       if (stepKey(st) === stepKey(first)) firstWhy = `${stepName(first)} described it without building it`;
       unkept = unkept || done({ reply: out.reply, changes: [] });
-    } catch (e) {
+    } catch (e: any) {
       if (changes.length) return done({ reply: "Done: " + changes.join(" "), changes });
       if (ctx.unkept) unkept = unkept || done({ reply: ctx.unkept, changes: [] });
       console.log(`chat: ${stepName(st)} failed: ${String(e?.message || e).slice(0, 200)}`);

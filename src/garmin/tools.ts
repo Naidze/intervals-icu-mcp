@@ -2,6 +2,7 @@
 
 import { DATE_PROP, DATE_RE, READ_ONLY, checkRange, num } from "../util.js";
 import { garminGet } from "./api.js";
+import type { Env } from "../types.js";
 
 // Drop empty values and round long decimals. Long arrays (time series such as stress, Body Battery, HR or sleep
 // stages) follow the samples setting: "none" replaces them with a count, a number thins them evenly to that many
@@ -111,7 +112,7 @@ export const GARMIN_TOOLS = [
   },
 ];
 
-export async function callGarminTool(name, args, env, g) {
+export async function callGarminTool(name, args, env: Env, g) {
   if (name === "garmin_daily") {
     const { oldest, newest } = args;
     checkRange(oldest, newest, 27);
@@ -128,7 +129,7 @@ export async function callGarminTool(name, args, env, g) {
       want.filter((k) => paths[k]).map(async (k) => {
         try {
           out[k] = await garminGet(env, g, paths[k]);
-        } catch (e) {
+        } catch (e: any) {
           if (/rejected the API key/.test(e.message)) throw e;
           out[k] = { error: e.message };
         }
