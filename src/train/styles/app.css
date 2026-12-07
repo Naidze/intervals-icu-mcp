@@ -1,14 +1,19 @@
-/* Tailwind for Watts Next. Built by scripts/build-css.mjs into src/train/styles/tailwind.gen.ts (not committed),
-   which the page shell inlines like the rest of the CSS.
-   No preflight (Tailwind's CSS reset): the pages keep their own base styles from layout. The older styles there
-   sit in a `legacy` cascade layer declared before Tailwind's, so a Tailwind class always wins over an old rule. */
-@layer theme, utilities;
+/* All of Watts Next's CSS. Built by scripts/build-css.mjs into src/train/styles/tailwind.gen.ts (not committed),
+   which the page shell inlines, so pages need no stylesheet request.
+   No preflight (Tailwind's CSS reset): base.css sets the page's own base styles. The app's component styles
+   (base.css, readiness.css) sit in the `components` layer, below Tailwind's utilities, so a utility class on an
+   element always wins over a component rule. */
+@layer components, theme, utilities;
 @import "tailwindcss/theme.css" layer(theme);
+@import "./base.css" layer(components);
+@import "./readiness.css" layer(components);
 @import "tailwindcss/utilities.css" layer(utilities);
 
 /* Scan only Watts Next's own code for class names. */
 @source not "../../../node_modules";
 @source "../";
+@source not "./base.css";
+@source not "./readiness.css";
 /* Old class names that are also Tailwind utilities with other effects: .ring is the readiness ring, not a
    box-shadow ring. (.grid and .grow are fine: the old CSS already sets what Tailwind would.) */
 @source not inline("ring");
