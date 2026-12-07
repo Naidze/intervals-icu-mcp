@@ -63,3 +63,7 @@ binding = "AI"
 
 [previews.ai]
 binding = "AI"
+
+# Builds the Tailwind CSS (src/train/styles/tailwind.gen.ts) before every deploy, preview and dev run.
+[build]
+command = "npm run css"

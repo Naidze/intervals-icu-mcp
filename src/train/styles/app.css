@@ -1,0 +1,35 @@
+/* Tailwind for Watts Next. Built by scripts/build-css.mjs into src/train/styles/tailwind.gen.ts (not committed),
+   which the page shell inlines like the rest of the CSS.
+   No preflight (Tailwind's CSS reset): the pages keep their own base styles from layout. Utilities sit in a
+   cascade layer, so the older unlayered CSS in layout wins wherever both style the same thing. */
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* Scan only Watts Next's own code for class names. */
+@source not "../../../node_modules";
+@source "../";
+/* Old class names that are also Tailwind utilities with other effects: .ring is the readiness ring, not a
+   box-shadow ring. (.grid and .grow are fine: the old CSS already sets what Tailwind would.) */
+@source not inline("ring");
+
+/* The app's colours, as Tailwind colours (bg-card, text-muted, border-line, bg-z4…). They point at the CSS
+   variables in layout, so light and dark mode keep working with no dark: classes. */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-soft: var(--soft);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-err: var(--err);
+  --color-z1: var(--z1);
+  --color-z2: var(--z2);
+  --color-z3: var(--z3);
+  --color-z4: var(--z4);
+  --color-z5: var(--z5);
+  --color-z6: var(--z6);
+  --color-gtext: var(--gtext);
+}
