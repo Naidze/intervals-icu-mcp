@@ -15,8 +15,10 @@ import { AI_CONFIG } from "./src/train/ai-config.js";
 import { replyText } from "./src/train/workersai.js";
 import { alternatives, makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
-import { liftCards, perSecond, scoreRide } from "./src/train/score.js";
-import { draftCard, isNo, isYes, restInside, toDraft } from "./src/train/photo.js";
+import { perSecond, scoreRide } from "./src/train/score.js";
+import { liftCards } from "./src/train/cards.js";
+import { isNo, isYes, restInside, toDraft } from "./src/train/photo.js";
+import { draftCard } from "./src/train/cards.js";
 
 const store = new Map();
 const USERS = {
@@ -673,7 +675,7 @@ delete G.custom;
   const { isYes } = await import("./src/train/photo.js");
   const { asksToSkip } = await import("./src/train/gemini.js");
   assert(["create", "Create it", "yes please", "save it", "add it", "ok, create it", "Sukurk", "looks good!"].every(isYes) && !["create a run for friday", "no", "what about tomorrow?"].some(isYes), "\"create\" and similar answers save the preview");
-  const { toDraft, draftCard } = await import("./src/train/photo.js");
+  const { toDraft } = await import("./src/train/photo.js");
   const pd = toDraft({ kind: "run", name: "Track 5×1 km", date: gToday, lines: ["5 x 1 km"], steps: [{ minutes: 10, from_percent: 70, to_percent: 80 }, { repeat: 5, steps: [{ minutes: 4, percent: 105 }, { minutes: 2, percent: 68 }] }, { minutes: 10, percent: 72 }] }, gToday, 230);
   const pcard = draftCard("/watts-next", { ...pd, pace: 1000 / 270 }, "x1", gToday);
   assert(pd.kind === "run" && pd.steps.length === 3 && pcard.includes("Pace graph") && pcard.includes("/km") && !pcard.includes(" W<"), "a run read from a photo previews in pace");
@@ -1443,7 +1445,7 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   assert(pm2.extras[tday].map((x) => x.id).join() === "i50,i52,i51" && pm2.lifts[tday].id === "i50" && pm2.lifts[tday].time === 3300, "each gym and other session is kept on its own (walks left out); the first gym session is the main one");
   assert((tm.match(/class="card lift/g) || []).length === 3 && tm.includes("Physiotherapy") && tm.includes("Gym: upper") && tm.includes("Main session") && tm.includes("Not counted as strength") && tm.includes("+ Physiotherap"), "Today shows a card for each session and marks the main one");
   assert(/<h2>Gym: legs <i class="mk ok"/.test(tm) && /<h2>Physiotherapy <i class="mk ok"/.test(tm) && /<h2>Gym: upper <i/.test(tm) && !/<h2>Strength <i/.test(tm) && tm.includes('<p class="ridesum">Weight training · 55 min'), "each card is titled with the activity's own name, the type beside the numbers");
-  assert(liftCards({ extras: { [tday]: [{ id: "a", name: "Cardio", type: "Workout", kind: "gym", time: 600 }, { id: "b", name: "", type: "WeightTraining", kind: "gym", time: 600 }, { id: "c", name: null, type: "Yoga", kind: "other", time: 600 }] } }, tday, {}, (x) => x, "").match(/<h2>[^<]+/g).join("|") === "<h2>Cardio |<h2>Strength |<h2>Yoga ", "a Garmin Workout keeps its name (Cardio), an unnamed one falls back to its type");
+  assert(liftCards({ extras: { [tday]: [{ id: "a", name: "Cardio", type: "Workout", kind: "gym", time: 600 }, { id: "b", name: "", type: "WeightTraining", kind: "gym", time: 600 }, { id: "c", name: null, type: "Yoga", kind: "other", time: 600 }] } }, tday, {}, "").match(/<h2>[^<]+/g).join("|") === "<h2>Cardio |<h2>Strength |<h2>Yoga ", "a Garmin Workout keeps its name (Cardio), an unnamed one falls back to its type");
   assert(todayLine(pm2, tday).includes("Physiotherapy (45 min, not strength)") && todayLine(pm2, tday).includes("Gym: upper (40 min, extra gym session)"), "the coach hears about the other sessions");
   const mr = await post("/watts-next/day/" + tday, { action: "mainlift", id: "i52", back: "today" });
   const pm3 = JSON.parse(store.get("train:plan"));
@@ -1729,9 +1731,11 @@ assert(html.includes('action="/watts-next/login"'), "session is gone after sign-
     assert(plainDates("Missed X on 2026-12-01. Eased 2026-12-02 and 2026-12-05.", "2026-12-01") === "Missed X today. Eased tomorrow and Sat 5 Dec.", "change log dates read as today / tomorrow / Sat 5 Dec");
     assert(plainDates("The next quality session is the Tempo 3x10 on Wed 2026-12-02.", "2026-12-01") === "The next quality session is the Tempo 3x10 tomorrow." && plainDates("Moved to Fri 2026-12-04.") === "Moved to Fri 4 Dec.", "weekday + ISO date reads as one plain date");
   }
-  const { TSS_POP: ti, rideSummary: rs, scoreLine: sl } = await import("./src/train/score.js");
+  const { TssPop, RideSummary, ScoreLine } = await import("./src/train/cards.js");
+  const { render: rnd } = await import("./src/train/jsx.js");
+  const ti = rnd(TssPop()), rs = (s) => rnd(RideSummary({ s })), sl = (s, w) => rnd(ScoreLine({ s, w }));
   const fakeS = { actual: { time: 3180, load: 32, ride: { name: "R" }, score: 9, scored: { power: true, exec: 0.9, dur: 1, load: 1 } } };
-  assert(rs(fakeS, (x) => x).includes("32 TSS") && sl(fakeS, (x) => x, { duration: 2700, tss: 31 }).includes("TSS 32 of 31") && ti.includes("What is TSS?") && ti.includes("IF²"), "finished rides show TSS, with how it's worked out");
+  assert(rs(fakeS).includes("32 TSS") && sl(fakeS, { duration: 2700, tss: 31 }).includes("TSS 32 of 31") && ti.includes("What is TSS?") && ti.includes("IF²"), "finished rides show TSS, with how it's worked out");
   const { planPage: pp } = await import("./src/train/planpages.js");
   const pl = await pp({ base: "/watts-next", ftp: 230, url: new URL("https://x/train/plan") }, generatePlan(parseGoalForm(form({ type: "ftp", level: "intermediate", day2: "60", day4: "60", day6: "90" }), "2026-11-30"), "2026-11-30"), "2026-11-30").text();
   assert(/<span class="du">[^<]*<small> · \d+ TSS<\/small>/.test(pl), "Plan rows show each workout's TSS");
@@ -2547,7 +2551,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   }
   {
     // Offer to update Intervals.icu (garminthr.js).
-    const { thresholdOffer, offerCard, applyThresholds } = await import("./src/train/garminthr.js");
+    const { thresholdOffer, applyThresholds } = await import("./src/train/garminthr.js");
+    const { offerCard } = await import("./src/train/cards.js");
     const ath = { ftp: 230, rideLthr: 186, runLthr: 186 };
     const offer = thresholdOffer(snap, ath);
     assert(offer.length === 2 && offer[0].key === "ftp" && offer[0].garmin === 221 && offer[0].icu === 230 && offer[1].garmin === 188 && offer[1].icu === 186, "FTP and LTHR are offered when Garmin's differ");
@@ -2594,7 +2599,10 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const empty = await (await readinessPage({ base: "/watts-next", athlete: null }, null, null, T)).text();
   assert(empty.includes("No Garmin data yet"), "without Garmin data the page says so");
   // Training effect per activity, kept per day and shown on activity details.
-  const { putTE, getTE, teFor, teLine } = await import("./src/train/garminready.js");
+  const { putTE, getTE, teFor } = await import("./src/train/garminready.js");
+  const { teLine, RideSummary: RS } = await import("./src/train/cards.js");
+  const { render: rnd2 } = await import("./src/train/jsx.js");
+  const rideSummary = (s, te) => rnd2(RS({ s, te }));
   const scoped = { ...env, USERS: { ...USERS } };
   await putTE(env, snap);
   const te3 = await getTE(env, "2026-12-03");
@@ -2603,9 +2611,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const line = teLine({ te: 3.4, ate: 2.8, label: "TEMPO", load: 166.3, teMsg: "IMPROVING_AEROBIC_FITNESS_2" });
   assert(line.includes("3.4") && line.includes("2.8") && line.includes("Tempo") && line.includes("load 166") && line.includes("Improving aerobic fitness") && line.includes("width:68%"), "the training effect line: both effects, label, load and Garmin's message");
   assert(teLine(null) === "" && teLine({ load: 5 }) === "", "nothing without a training effect");
-  const { rideSummary, liftCards } = await import("./src/train/score.js");
-  assert(rideSummary({ actual: { load: 60, time: 3400, ride: { name: "Tempo 3×10", start: "2026-12-03T18:30:00" } } }, (x) => x, te3).includes("Garmin training effect"), "a done ride shows its training effect");
-  assert(!rideSummary({ actual: { load: 60, time: 3400, ride: { name: "Tempo 3×10" } } }, (x) => x, null).includes("training effect"), "and none without Garmin");
+  assert(rideSummary({ actual: { load: 60, time: 3400, ride: { name: "Tempo 3×10", start: "2026-12-03T18:30:00" } } }, te3).includes("Garmin training effect"), "a done ride shows its training effect");
+  assert(!rideSummary({ actual: { load: 60, time: 3400, ride: { name: "Tempo 3×10" } } }, null).includes("training effect"), "and none without Garmin");
   GARMIN.data = {};
 }
 {

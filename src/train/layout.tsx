@@ -3,7 +3,7 @@
 import { HOVER_JS } from "./graph.js";
 import { HeadTags } from "./pwa.js";
 import { html, Raw, render, type Child } from "./jsx.js";
-import { TSS_POP } from "./score.js";
+import { TssPop } from "./cards.js";
 import { READY_CSS } from "./readycss.js";
 import { TAILWIND_CSS } from "./styles/tailwind.gen.js";
 
@@ -312,7 +312,7 @@ export function trainPage(base: string, title: string, inner: Child, { active = 
         <main>
           <Raw html={body} />
         </main>
-        {body.includes('popovertarget="tss-pop"') ? <Raw html={TSS_POP} /> : null}
+        {body.includes('popovertarget="tss-pop"') ? <TssPop /> : null}
         <script dangerouslySetInnerHTML={{ __html: BUSY_JS }} />
         {body.includes('class="hov"') ? <script dangerouslySetInnerHTML={{ __html: HOVER_JS }} /> : null}
       </body>

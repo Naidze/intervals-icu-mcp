@@ -2,7 +2,7 @@
 
 import { DATE_RE, addDays } from "../util.js";
 import { PowerGraph, StepRows, ZoneLegend, longDur, summaryLine } from "./graph.js";
-import { render, type Child } from "./jsx.js";
+import type { Child } from "./jsx.js";
 import { trainPage } from "./layout.js";
 import { dayLabel } from "./planpages.js";
 import { fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
@@ -25,8 +25,6 @@ export const NeedOwner = ({ base }: { base: string }) => (
   </div>
 );
 
-/** NeedOwner as an HTML string, for pages still built from strings. */
-export const needOwner = (base: string) => render(<NeedOwner base={base} />);
 
 const LENGTHS: [string, string, number, number][] = [
   ["short", "Under 50 min", 0, 50],

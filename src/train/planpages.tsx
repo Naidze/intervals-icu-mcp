@@ -1,21 +1,22 @@
 // Pages for the plan: Today (home), the plan overview, and setting a goal.
 
 import { fmtPace, paceAt, unitsOf } from "./sport.js";
-import { addDays, escapeHtml as esc, plainDates } from "../util.js";
+import { addDays, plainDates } from "../util.js";
 import { PowerGraph, longDur, summaryLine } from "./graph.js";
-import { ActionList, actionList, trainPage } from "./layout.js";
-import { Raw, render, type Child } from "./jsx.js";
+import { ActionList, trainPage } from "./layout.js";
+import { render, type Child } from "./jsx.js";
+import { NeedOwner } from "./workoutpages.js";
 import {
   FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime,
 } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
-import { liftCards, rideLegend, rideSummary, scoreBadge, scoreLine, TSS_TIP } from "./score.js";
+import { DoneWorkout, LiftCards, OfferCard, OkMark, PlanMark, StatusMark, TssTip } from "./cards.js";
 import { FEELINGS, isStrengthDay, logChanges, sessionsOn } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { AI_TRIES, noteStale, runDaily } from "./daily.js";
 import { hasCoachAI } from "./gemini.js";
-import { offerCard, thresholdOffer } from "./garminthr.js";
+import { thresholdOffer } from "./garminthr.js";
 
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
 export const dayLabel = (day: string, opts: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }) =>
@@ -67,14 +68,6 @@ function doneLine(week) {
   const t = done.reduce((a, s) => a + (s.actual.time || 0), 0), l = done.reduce((a, s) => a + (s.actual.load || 0), 0);
   return ` · done ${longDur(t)}, ${l} TSS`;
 }
-
-// The Plan list's status column: one mark per row, so rows stay on one line.
-const OK_MARK = `<i class="mk ok" title="Done">✓</i>`;
-const planMark = (s) =>
-  `<span class="st">${s.status === "done" ? scoreBadge(s).trim() || OK_MARK : s.status === "missed" ? `<i class="mk miss" title="Missed">✕</i>` : s.adapted && s.status !== "skipped" ? `<i class="mk ad" title="Adjusted">↻</i>` : ""}</span>`;
-
-const statusMark = (s) =>
-  s.status === "done" ? ` <i class="mk ok" title="Done">✓</i>${scoreBadge(s)}` : s.status === "missed" ? ` <i class="mk miss" title="Missed">✕</i>` : s.adapted ? ` <i class="mk ad" title="Adjusted">↻</i>` : "";
 
 const BAND = {
   go: ["Ready to train", "Go ahead with today's plan."],
@@ -239,12 +232,12 @@ function ChangeLog({ plan, today }: { plan: any; today: string }) {
   );
 }
 
-export function noPlanHome(base: string, athlete: any, ftp: number | null, notice = "") {
+export function noPlanHome(base: string, athlete: any, ftp: number | null, noAccount = false) {
   return trainPage(
     base,
     "Today",
     <>
-      <Raw html={notice} />
+      {noAccount ? <NeedOwner base={base} /> : null}
       <h1>{athlete?.name ? `Hi, ${athlete.name.split(" ")[0]}` : "Welcome"}</h1>
       <p class="sub">{ftp ? `FTP ${ftp} W. ` : ""}Tell me what you're training for and when you can ride. You'll get a plan built in phases, and it goes straight to your Intervals.icu calendar.</p>
       <a class="btn" href={`${base}/plan/new`}>
@@ -337,7 +330,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
             </h2>
             <span>
               {summaryLine(w, U(w))} · {w.tss} TSS
-              <Raw html={TSS_TIP} />
+              <TssTip />
             </span>
           </div>
           <div class="tag">
@@ -345,7 +338,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
             {s.status === "done" ? " · done" : ""}
           </div>
           <PowerGraph steps={w.steps} units={U(w)} ride={s.status === "done" ? trace : null} />
-          {s.status === "done" ? <Raw html={rideLegend(trace) + rideSummary(s, esc, te) + scoreLine(s, esc, w)} /> : <p class="note text-[15px] text-ink">{w.about}</p>}
+          {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} /> : <p class="note text-[15px] text-ink">{w.about}</p>}
           {s.status === "planned" ? (
             <a class="btn ghost small" href={`${base}/day/${s.date}`}>
               Move, swap or shorten
@@ -383,7 +376,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
         <a class={`day${d === today ? " today" : ""}${d < today ? " past" : ""}${s ? " st-" + s.status : ""}`} href={`${base}/day/${d}`}>
           <b>
             {WEEKDAYS[i]} {Number(d.slice(8))}
-            {s ? <Raw html={statusMark(s)} /> : null}
+            {s ? <StatusMark s={s} /> : null}
           </b>
           {w ? (
             <>
@@ -397,7 +390,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
             <>
               <span>
                 Strength{lifted ? " " : ""}
-                {lifted ? <Raw html={OK_MARK} /> : null}
+                {lifted ? <OkMark /> : null}
               </span>
               <em>{lifted ? `Done · ${longDur(lifted.time)}` : "Strength session"}</em>
             </>
@@ -429,7 +422,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
             {week.recovery ? " (recovery week)" : ""} · {longDur(weekTime(week))} ·{" "}
             <span class="whitespace-nowrap">
               {weekLoad(week)} TSS
-              <Raw html={TSS_TIP} />
+              <TssTip />
             </span>
             {doneLine(week)}
           </span>
@@ -460,7 +453,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
       </div>
       <PhaseBar plan={plan} today={today} />
       <ReadinessCard plan={plan} today={today} base={base} tz={athlete?.timezone} snap={gsnap} />
-      {gsnap && gsnap.date === today ? <Raw html={offerCard(base, thresholdOffer(gsnap, athlete, thrSkip), { done: q("thr"), err: q("threrr") })} /> : null}
+      {gsnap && gsnap.date === today ? <OfferCard base={base} items={thresholdOffer(gsnap, athlete, thrSkip)} done={q("thr")} err={q("threrr")} /> : null}
       {plan.note && plan.note.date === today ? (
         <div class="card coachnote">
           <b>Coach</b>
@@ -479,7 +472,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
       <h2>Today, {dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>
       <AdaptedNote plan={plan} todays={todays} today={today} />
       {todayCard}
-      <Raw html={liftCards(plan, today, liftTrace, esc, base, true, te)} />
+      <LiftCards plan={plan} date={today} traces={liftTrace} base={base} fromToday te={te} />
       <RpePrompts plan={plan} today={today} base={base} />
       {week ? <Strip /> : null}
       <ChangeLog plan={plan} today={today} />
@@ -548,7 +541,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
           k: 1,
           el: (
             <li class={`restday st-skipped${s.date < today ? " past" : ""}${s.date === today ? " today" : ""}`}>
-              <Raw html={planMark(s)} />
+              <PlanMark s={s} />
               <span class="d">{dayLabel(s.date)}</span>
               <a class="rn" href={`${base}/day/${s.date}`}>
                 Rest day
@@ -563,7 +556,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
         k: 1,
         el: (
           <li class={`${s.date < today ? "past" : ""}${s.date === today ? " today" : ""} st-${s.status}`}>
-            <Raw html={planMark(s)} />
+            <PlanMark s={s} />
             <span class="d">{dayLabel(s.date)}</span>
             <a href={`${base}/day/${s.date}`}>{wk.name}</a>
             <span class="r">{roleName(plan, s, wk)}</span>
@@ -583,7 +576,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
         k: 0,
         el: (
           <li class={rowClass(d, today, "strength")}>
-            <span class="st">{plan.lifts?.[d] ? <Raw html={OK_MARK} /> : null}</span>
+            <span class="st">{plan.lifts?.[d] ? <OkMark /> : null}</span>
             <span class="d">{dayLabel(d)}</span>
             <a href={`${base}/day/${d}`}>{plan.lifts?.[d]?.name ? plan.lifts[d].name : "Strength training"}</a>
             <span class="r">Your session</span>
@@ -704,7 +697,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
       </ul>
       <h2>
         Weekly load (TSS)
-        <Raw html={TSS_TIP} />
+        <TssTip />
       </h2>
       <div class="card">
         <LoadChart plan={plan} today={today} />
@@ -814,7 +807,6 @@ const BUSY_RULES = ["Building your plan", "Laying out the phases and recovery we
 const BUSY_AI = ["The AI coach is building your plan", "Laying out the phases and recovery weeks…", "Looking at your goal and riding days…", "Picking workouts from the library…", "Balancing hard and easy days…", "Keeping key rides away from strength days…", "Checking every week against the training rules…", "Sending the first two weeks to Intervals.icu…", "Almost there. AI answers can take up to a minute…"];
 const BUSY_WEEK_AI = ["Updating your plan", "Rebuilding from today…", "The AI coach is picking workouts for your new week…", "Checking every week against the training rules…", "Updating your Intervals.icu calendar…"];
 const BUSY_DAILY = ["The AI coach is reviewing today", "Reading your readiness and check-in…", "Looking at your recent rides…", "Checking the coming week…", "Checking changes against the training rules…"];
-const busyAttr = (list) => esc(JSON.stringify(list));
 
 // Running goals have their own fields (rtype, rfocus), so switching sport keeps what you picked for each.
 const RUN_EVENT_HINT = "A plan to race day: base, build and race-specific weeks, then a taper.";

@@ -1,10 +1,10 @@
 // A day in the plan (move, swap, shorten, skip) and the Progress page.
 
 import { intervals } from "../intervals/api.js";
-import { addDays, escapeHtml as esc } from "../util.js";
+import { addDays } from "../util.js";
 import { chooseMain, isRun, sessionsOn, isWeeklyStrength, logChanges } from "./adapt.js";
 import { Hover, PowerGraph, StepRows, ZoneLegend, longDur, summaryLine } from "./graph.js";
-import { Raw, type Child } from "./jsx.js";
+import type { Child } from "./jsx.js";
 import { ActionList, trainPage, type Action } from "./layout.js";
 import { alternatives, makeStrength, moveSession, moveTargets, sessionAt, setWorkout, skipSession, undoStrength, unskipSession } from "./manage.js";
 import { allSessions, weekLoad, weekOf } from "./plan.js";
@@ -13,7 +13,7 @@ const dayLabel = dayLabelJs as (day: string, opts?: Intl.DateTimeFormatOptions) 
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { SPORTS, fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
-import { liftCards, rideLegend, rideSummary, scoreLine, TSS_TIP } from "./score.js";
+import { DoneWorkout, LiftCards, TssTip } from "./cards.js";
 
 const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
 const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };
@@ -67,7 +67,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
       </a>
       {err ? <div class="flash err">{err}</div> : msg ? <div class="flash ok">{msg}</div> : null}
       <h1>{dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}</h1>
-      <Raw html={liftCards(plan, date, liftTrace, esc, base, false, te)} />
+      <LiftCards plan={plan} date={date} traces={liftTrace} base={base} te={te} />
       <RunLine plan={plan} date={date} />
     </>
   );
@@ -127,7 +127,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         </h2>
         <span>
           {summaryLine(w, U(w))} · {w.tss} TSS
-          <Raw html={TSS_TIP} />
+          <TssTip />
         </span>
       </div>
       <div class="tag">
@@ -136,7 +136,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
       </div>
       <PowerGraph steps={w.steps} units={U(w)} ride={s.status === "done" ? trace : null} />
       <ZoneLegend steps={w.steps} units={U(w)} />
-      {s.status === "done" ? <Raw html={rideLegend(trace) + rideSummary(s, esc, te) + scoreLine(s, esc, w)} /> : null}
+      {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} /> : null}
       <p class="note text-[15px] text-ink">{w.about}</p>
       {s.original && s.original !== s.workoutId ? <p class="note">Originally {workoutById(s.original).name}.</p> : null}
       <StepRows steps={w.steps} units={U(w)} />
@@ -419,7 +419,7 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
       </div>
       <h2>
         Weekly load (TSS): planned and done
-        <Raw html={TSS_TIP} />
+        <TssTip />
       </h2>
       <div class="card">
         <LoadBars plan={plan} actual={actual} today={today} />

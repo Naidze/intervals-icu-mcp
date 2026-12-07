@@ -10,21 +10,20 @@
 // syncs to Intervals.icu with the rest of the plan; on a day outside the plan it goes straight to Intervals.icu.
 // A strength session goes to Intervals.icu as WeightTraining, and the day becomes a strength day on the plan.
 
-import { DATE_RE, addDays, escapeHtml as esc } from "../util.js";
+import { DATE_RE, addDays } from "../util.js";
 import { intervals } from "../intervals/api.js";
 import { getConfig } from "../texts.js";
 import { isStrengthDay, logChanges } from "./adapt.js";
 import { AI_CONFIG } from "./ai-config.js";
 import { parseSteps, placeCustom } from "./custom.js";
 import { TooSlow, askJSON, generate, hasGemini, readJSON, textOf, withTimeout, withWeekdays } from "./gemini.js";
-import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
+import { longDur } from "./graph.js";
 import { makeStrength } from "./manage.js";
 import { weekOf } from "./plan.js";
 import { syncPlan } from "./sync.js";
 import { flatten, toIntervalsText } from "./workouts.js";
-import { unitsFor } from "./sport.js";
 import { hasWorkersAI, replyText } from "./workersai.js";
-import type { Day, Env, Plan, Workout } from "../types.js";
+import type { Day, Env, Plan } from "../types.js";
 
 export const visionModel = (env: Env) => env.WORKERS_VISION_MODEL || AI_CONFIG.visionModel;
 export const hasVision = (env: Env) => hasGemini(env) || hasWorkersAI(env);
@@ -271,35 +270,6 @@ export function draftForHistory(d) {
   return d.from === "coach"
     ? `\n(App note, not part of the reply: build_workout made "${d.name}" (${d.kind}) for ${d.date}, ${st}: ${steps}.)`
     : `\n(App note, not part of the reply: read_photo found "${d.name}" (${d.kind}) for ${d.date}, ${st}: ${steps}.)`;
-}
-
-const STATUS = {
-  saved: (d, today) => `<p class="pstate ok">✓ ${esc(d.savedText || `Saved for ${dayName(d.date, today)}.`)}</p>`,
-  cancelled: () => `<p class="pstate">Not saved.</p>`,
-  replaced: () => `<p class="pstate">Changed: see the updated version below.</p>`,
-};
-
-// The preview card under the coach's message: name, length, power graph and steps (or the exercises), the day,
-// and Save / Cancel while it waits.
-export function draftCard(base, d, cid, today: Day, error = "") {
-  const ride = d.kind === "ride" || d.kind === "run";
-  const sport = d.kind === "run" ? "run" : "ride";
-  const u = unitsFor(sport, draftThr(d));
-  const w: Partial<Workout> | null = ride ? { steps: d.steps, duration: flatten(d.steps).reduce((a, s) => a + s.d, 0), sport } : null;
-  const body = ride
-    ? `${powerGraph(d.steps, u, { sport })}${zoneLegend(d.steps, u, sport)}${stepRows(d.steps, u, sport)}`
-    : `<ul class="lifts">${d.exercises.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>`;
-  // While the coach asks about a line it couldn't read, there's no Save: the answer comes first.
-  const foot =
-    d.status === "pending" && d.question
-      ? `<p class="pq">Answer the question above and I'll update the workout before you save it.</p><form method="post" action="${base}/coach" class="psave"><input type="hidden" name="did" value="${esc(cid)}"><div class="pbtns"><button type="submit" name="pact" value="cancel" class="ghost">Cancel</button></div></form>`
-      : d.status === "pending"
-      ? `<form method="post" action="${base}/coach" class="psave"><input type="hidden" name="did" value="${esc(cid)}">
-<label class="pdate"><span>Day</span><input type="date" name="date" value="${esc(d.date)}" min="${esc(today)}" required></label>
-<div class="pbtns"><button type="submit" name="pact" value="cancel" class="ghost">Cancel</button><button type="submit" name="pact" value="save">Save</button></div></form>
-<p class="phint">${ride ? "Saving puts it on your plan for that day, in place of any planned workout, and on Intervals.icu." : "Saving adds it to Intervals.icu as a strength session and makes that day a strength day on your plan."}</p>`
-      : (STATUS[d.status] || STATUS.cancelled)(d, today);
-  return `<div class="pcard" id="pc-${esc(cid)}"><div class="ghead"><h2>${esc(d.name)}</h2><span>${ride ? esc(summaryLine(w, u)) : "Strength"}</span></div>${body}${error ? `<p class="perr">${esc(error)}</p>` : ""}${foot}</div>`;
 }
 
 // The thresholds a draft is shown with (kept on it when it was made): FTP for rides, pace or LTHR for runs.

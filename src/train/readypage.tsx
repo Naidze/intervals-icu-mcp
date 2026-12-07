@@ -5,8 +5,9 @@ import { addDays } from "../util.js";
 import { Hover } from "./graph.js";
 import { trainPage } from "./layout.js";
 import { FOCUS_TARGET } from "./garminready.js";
-import { offerCard, thresholdOffer } from "./garminthr.js";
-import { Raw, render, type Child } from "./jsx.js";
+import { thresholdOffer } from "./garminthr.js";
+import { OfferCard } from "./cards.js";
+import { render, type Child } from "./jsx.js";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const hm = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m`;
@@ -335,7 +336,6 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
     </div>
   ) : null;
   const q = url?.searchParams;
-  const offer = offerCard(base, thresholdOffer(snap, athlete), { back: "readiness", done: q?.get("thr"), err: q?.get("threrr") });
   const when = snap?.at ? new Date(snap.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: athlete?.timezone || "UTC" }) : null;
   return trainPage(
     base,
@@ -349,7 +349,7 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
         {dShort(today)} · from your Garmin data{when ? ` · updated ${when}` : ""}
       </p>
       {head}
-      <Raw html={offer} />
+      <OfferCard base={base} items={thresholdOffer(snap, athlete)} back="readiness" done={q?.get("thr")} err={q?.get("threrr")} />
       <div class="dgrid">
         <Sections snap={snap} athlete={athlete} base={base} fetched={fetched} />
       </div>

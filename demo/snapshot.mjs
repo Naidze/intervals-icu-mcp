@@ -79,7 +79,8 @@ const { chat } = await import("../src/train/gemini.js");
 const { workoutById, flatten } = await import("../src/train/workouts.js");
 const { pwaResponse } = await import("../src/train/pwa.js");
 const { sha256 } = await import("../src/util.js");
-const { toDraft, draftCard, draftReply, withThr, dayName: photoDay } = await import("../src/train/photo.js");
+const { toDraft, draftReply, withThr, dayName: photoDay } = await import("../src/train/photo.js");
+const { draftCard } = await import("../src/train/cards.js");
 
 // ---------- the plan's ride history ----------
 const MISSED = new Set(); // filled after the plan exists: one ride the rider "didn't do"

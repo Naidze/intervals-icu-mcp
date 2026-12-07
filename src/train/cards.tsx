@@ -1,0 +1,381 @@
+// Small cards and marks shared by several Watts Next pages: the workout score, what you rode, Garmin's training
+// effect, strength and other session cards, the Garmin threshold offer, the coach's workout preview and the status
+// marks in plan lists. The logic behind them stays in score.ts, garminready.ts, garminthr.ts and photo.ts.
+
+import { HrGraph, PowerGraph, StepRows, ZoneLegend, summaryLine } from "./graph.js";
+import { scoreClass, scoreText } from "./score.js";
+import { teFor } from "./garminready.js";
+import { sessionsOn } from "./adapt.js";
+import { fmtPace, unitsFor } from "./sport.js";
+import { flatten } from "./workouts.js";
+import { dayName, draftThr } from "./photo.js";
+import { render, type Child } from "./jsx.js";
+import type { Day, Plan, Workout } from "../types.js";
+
+// ---------- TSS ----------
+
+// "What is TSS?": a small (i) after a TSS figure opens one shared popover (TssPop, added once per page by the layout).
+export const TssTip = () => (
+  <button type="button" class="info" popovertarget="tss-pop" aria-label="What is TSS?">i</button>
+);
+export const TssPop = () => (
+  <div id="tss-pop" popover class="pop">
+    <b>What is TSS?</b>
+    <p>Training Stress Score: how much a ride takes out of you, from how long and how hard it is. TSS = hours × IF² × 100, where IF (intensity factor) is your normalised power ÷ FTP. An hour flat out at FTP is 100; an hour easy at 65% of FTP is about 42.</p>
+    <p>A planned workout's target TSS comes from its steps. A finished ride's TSS comes from Intervals.icu, from your power. Without power, Intervals.icu estimates it from heart rate, and strength sessions show a heart-rate load.</p>
+    <button type="button" class="ghost small" popovertarget="tss-pop" popovertargetaction="hide">Got it</button>
+  </div>
+);
+
+// ---------- status marks ----------
+
+export const OkMark = () => <i class="mk ok" title="Done">✓</i>;
+const MissMark = () => <i class="mk miss" title="Missed">✕</i>;
+const AdaptedMark = () => <i class="mk ad" title="Adjusted">↻</i>;
+
+// A small score badge for lists.
+export const ScoreBadge = ({ s }: { s: any }) =>
+  s?.actual?.score != null ? (
+    <b class={`score ${scoreClass(s.actual.score)}`} title="Workout score: how closely the ride followed the plan">{scoreText(s.actual.score)}</b>
+  ) : null;
+
+// The Plan list's status column: one mark per row, so rows stay on one line.
+export const PlanMark = ({ s }: { s: any }) => (
+  <span class="st">{s.status === "done" ? (s.actual?.score != null ? <ScoreBadge s={s} /> : <OkMark />) : s.status === "missed" ? <MissMark /> : s.adapted && s.status !== "skipped" ? <AdaptedMark /> : null}</span>
+);
+// After a session's name: done (with its score), missed or adjusted.
+export const StatusMark = ({ s }: { s: any }) =>
+  s.status === "done" ? (
+    <>
+      {" "}
+      <OkMark />
+      {s.actual?.score != null ? <> <ScoreBadge s={s} /></> : null}
+    </>
+  ) : s.status === "missed" ? (
+    <> <MissMark /></>
+  ) : s.adapted ? (
+    <> <AdaptedMark /></>
+  ) : null;
+
+// ---------- a finished workout ----------
+
+// The parts show what was compared: "time 53 of 45 min (fine up to +30%)", "TSS 32 of 31".
+export function ScoreLine({ s, w = null }: { s: any; w?: Partial<Workout> | null }) {
+  const a = s?.actual;
+  if (!a || a.score == null) return null;
+  const sc = a.scored || {};
+  const verdict = a.score >= 9 ? "Spot on." : a.score >= 8 ? "Close to the plan." : a.score >= 6 ? "Partly to plan." : "Quite far from the plan.";
+  const pct = (x) => (x == null ? "" : Math.round(x * 100) + "%");
+  const mins = (sec) => Math.round((sec || 0) / 60);
+  const parts = [
+    sc.power ? `steps ${pct(sc.exec)}` : a.ride?.run ? "from time and load" : "no power data, so from time and load",
+    w ? `time ${mins(a.time)} of ${mins(w.duration)} min ${pct(sc.dur)}` : `time ${pct(sc.dur)}`,
+    w ? `TSS ${a.load} of ${w.tss} ${pct(sc.load)}` : `TSS ${pct(sc.load)}`,
+  ];
+  return (
+    <p class="scoreline">
+      <b class={`score big ${scoreClass(a.score)}`}>{scoreText(a.score)}</b>
+      <span>
+        <b>Workout score</b> {verdict}
+        {sc.worst ? ` Furthest off: ${sc.worst}.` : ""}
+        <span class="note block m-0">{parts.join(" · ")}</span>
+      </span>
+    </p>
+  );
+}
+
+// Garmin's training effect for one activity: aerobic and anaerobic bars, label, load and Garmin's message.
+const LABELS = { RECOVERY: "Recovery", AEROBIC_BASE: "Base", TEMPO: "Tempo", LACTATE_THRESHOLD: "Threshold", VO2MAX: "VO2 max", ANAEROBIC_CAPACITY: "Anaerobic", SPRINT: "Sprint" };
+// Garmin's message keys read like IMPROVING_AEROBIC_FITNESS_2: words, without the number.
+const msgText = (m) => {
+  const t = String(m || "").replace(/_\d+$/, "").replace(/_/g, " ").toLowerCase();
+  return t && !/^no /.test(t) ? t.charAt(0).toUpperCase() + t.slice(1) : "";
+};
+const TE_WORD = (v) => (v == null ? "" : v < 1 ? "none" : v < 2 ? "minor" : v < 3 ? "maintaining" : v < 4 ? "improving" : v < 5 ? "highly improving" : "overreaching");
+export function TeLine({ a }: { a: any }) {
+  if (!a || (a.te == null && a.ate == null)) return null;
+  const Row = ({ name, v, cls }: { name: string; v: number | null; cls: string }) => (
+    <div class="terow">
+      <span>{name}</span>
+      <span class={`tebar ${cls}`}>
+        <i style={`width:${Math.min(100, ((v || 0) / 5) * 100)}%`}></i>
+      </span>
+      <b>{v != null ? v.toFixed(1) : "–"}</b>
+      <em>{TE_WORD(v)}</em>
+    </div>
+  );
+  const msg = msgText(a.teMsg);
+  return (
+    <div class="te">
+      <Row name="Aerobic" v={a.te} cls="ae" />
+      <Row name="Anaerobic" v={a.ate} cls="an" />
+      <p class="note sm mx-0 mt-1 mb-0">
+        <b>Garmin training effect</b>
+        {a.label && LABELS[a.label] ? ` · ${LABELS[a.label]}` : ""}
+        {a.load != null ? ` · load ${Math.round(a.load)}` : ""}
+        {msg ? ` · ${msg}` : ""}
+      </p>
+    </div>
+  );
+}
+/** TeLine as an HTML string. */
+export const teLine = (a: any) => render(<TeLine a={a} />);
+
+// What you actually rode: "Your ride: Morning Ride · 53 min · 21.2 km · avg 124 W · NP 139 W · HR 151 (max 170) · 32 TSS".
+export function RideSummary({ s, te = null }: { s: any; te?: any }) {
+  const a = s?.actual;
+  if (!a) return null;
+  const r = a.ride || {};
+  const m = Math.round((a.time || 0) / 60);
+  const bits = [
+    m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`,
+    r.dist ? `${r.dist} km` : "",
+    r.pace ? `${Math.floor(r.pace / 60)}:${String(r.pace % 60).padStart(2, "0")}/km` : "",
+    r.avg ? `avg ${r.avg} W` : "",
+    r.np ? `NP ${r.np} W` : "",
+    r.hr ? `HR ${r.hr}${r.maxHr ? ` (max ${r.maxHr})` : ""}` : "",
+    `${a.load} TSS`,
+  ].filter(Boolean);
+  const o = a.also;
+  const g = teFor(te, r.start ? { start: r.start } : { name: r.name, sport: r.run ? "run" : "ride" });
+  return (
+    <>
+      <p class="ridesum">
+        <b>
+          Your {r.run ? "run" : "ride"}
+          {r.name ? `: ${r.name}` : ""}
+        </b>{" "}
+        · {bits.join(" · ")}
+      </p>
+      <TeLine a={g} />
+      {o ? (
+        <p class="note mx-0 mt-1 mb-0">
+          Also: {o.commutes === o.n ? `${o.n} commute${o.n > 1 ? "s" : ""}` : o.commutes ? `${o.n} more rides (${o.commutes} commute${o.commutes > 1 ? "s" : ""})` : `${o.n} more ride${o.n > 1 ? "s" : ""}`} · {Math.round((o.time || 0) / 60)} min · {o.load} TSS. They count for your weekly load and fatigue, not this workout's score.
+        </p>
+      ) : null}
+    </>
+  );
+}
+export const RideLegend = ({ trace }: { trace: any }) =>
+  trace?.w?.length || trace?.h?.length ? (
+    <ul class="legend">
+      {trace.w?.length ? (
+        <li>
+          <i class="sw ride"></i>Your power (30 s average)
+        </li>
+      ) : null}
+      {trace.h?.some((v) => v > 0) ? (
+        <li>
+          <i class="sw hr"></i>Heart rate (bpm, right)
+        </li>
+      ) : null}
+    </ul>
+  ) : null;
+/** A finished workout: legend for its graph, what you rode, Garmin's training effect and the score. */
+export const DoneWorkout = ({ s, trace, te, w }: { s: any; trace: any; te: any; w?: Partial<Workout> | null }) => (
+  <>
+    <RideLegend trace={trace} />
+    <RideSummary s={s} te={te} />
+    <ScoreLine s={s} w={w} />
+  </>
+);
+
+// ---------- strength and other sessions ----------
+
+// A day's finished strength and other sessions (sessionsOn: physio, yoga, swims...), one card each with its numbers
+// and heart rate graph. No score: there's no plan for them. With more than one, the main session (the one the plan
+// counts as the strength session) is marked, and any other can be made the main one.
+const TYPE_NAMES = { Other: "Other session", Yoga: "Yoga", Swim: "Swim", OpenWaterSwim: "Swim", Hike: "Hike", Rowing: "Rowing", VirtualRow: "Rowing" };
+const typeName = (t) => TYPE_NAMES[t] || (t ? String(t).replace(/([a-z])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`) : "Other session");
+// The card is titled with the activity's own name in Intervals.icu (Cardio, Physiotherapy...: Garmin uploads them
+// all as plain "Workout", so the name is what tells them apart, and a rename there shows here), else its type.
+const sessionTitle = (l) => String(l.name || "").trim() || (l.kind === "gym" ? "Strength" : l.kind === "run" ? "Run" : typeName(l.type));
+// A run's type, distance and pace (min/km), for its numbers line.
+const runBits = (l) => {
+  const km = l.dist ? l.dist / 1000 : 0;
+  return [l.indoor ? "Indoor run" : "", km ? `${km.toFixed(km < 10 ? 2 : 1)} km` : "", km && l.time ? `${fmtPace(l.time / km)} /km` : ""];
+};
+// The type goes on the numbers line only when it says something the title doesn't ("Workout" never does).
+const sessionType = (l, title) => (l.type && !["Workout", "Other"].includes(l.type) && typeName(l.type).toLowerCase() !== title.toLowerCase() ? typeName(l.type) : "");
+
+export function LiftCards({ plan, date, traces, base, fromToday = false, te = null }: { plan: Plan; date: Day; traces: any; base: string; fromToday?: boolean; te?: any }) {
+  const list = sessionsOn(plan, date);
+  if (!list.length) return null;
+  const main = plan.lifts?.[date];
+  const picked = !!plan.liftMain?.[date];
+  const Btn = ({ id, label }: { id: string; label: string }) => (
+    <form method="post" action={`${base}/day/${date}`} class="mainpick">
+      <input type="hidden" name="action" value="mainlift" />
+      <input type="hidden" name="id" value={id || ""} />
+      {fromToday ? <input type="hidden" name="back" value="today" /> : null}
+      <button class="ghost small" type="submit">{label}</button>
+    </form>
+  );
+  return (
+    <>
+      {list.map((l) => {
+        const isMain = !!main && !!l.id && main.id === l.id;
+        const gym = l.kind === "gym";
+        const run = l.kind === "run";
+        const m = Math.round((l.time || 0) / 60);
+        const title = sessionTitle(l);
+        const [runType, ...runNums] = run ? runBits(l) : [];
+        const bits = [run ? runType : sessionType(l, title), m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`, ...runNums, l.hr ? `HR ${l.hr}${l.maxHr ? ` (max ${l.maxHr})` : ""}` : "", l.load ? `load ${l.load}${gym ? " (from heart rate)" : ""}` : ""].filter(Boolean);
+        const tag = run ? (
+          <span>Unplanned run</span>
+        ) : isMain ? (
+          list.length > 1 || !gym ? <span class="pill main">Main session</span> : <span>Your coach's session</span>
+        ) : (
+          <span>{gym ? "Extra session" : "Not counted as strength"}</span>
+        );
+        const action = run || !l.id || !base ? null : isMain ? (picked && !gym ? <Btn id="" label="Don't count it as strength" /> : null) : <Btn id={l.id} label={gym || main ? "Make this the main session" : "Count it as my strength session"} />;
+        return (
+          <div class={`card lift${isMain ? " main" : ""}`}>
+            <div class="ghead">
+              <h2>
+                {title} <OkMark />
+              </h2>
+              {tag}
+            </div>
+            <p class="ridesum">{bits.join(" · ")}</p>
+            <TeLine a={teFor(te, l.start ? { start: l.start } : { name: l.name, ...(run ? { sport: "run" } : {}) })} />
+            <HrGraph trace={traces?.[l.id || ""]} />
+            {action}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+/** LiftCards as an HTML string. */
+export const liftCards = (plan: Plan, date: Day, traces: any, base: string, fromToday = false, te: any = null) => render(<LiftCards plan={plan} date={date} traces={traces} base={base} fromToday={fromToday} te={te} />);
+
+// ---------- Garmin's thresholds ----------
+
+const NAMES = { ftp: "FTP", lthr: "LTHR" };
+const shortDay = (d) => (d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "");
+const ThrError = ({ base, err }: { base: string; err: string }) =>
+  err === "scope" ? (
+    <p class="note bad">
+      Intervals.icu didn't let Watts Next change your settings. <a href={`${base}/login/intervals`}>Sign in with Intervals.icu again</a> to allow it, then try again.
+    </p>
+  ) : (
+    <p class="note bad">Intervals.icu didn't take the update. Try again in a minute.</p>
+  );
+
+// The offer to copy Garmin's FTP / LTHR (garminthr.ts thresholdOffer): one row per value with Garmin's and
+// Intervals.icu's, one Update button for all and "Not now". `back` is where to return ("" for Today, "readiness").
+export function OfferCard({ base, items, back = "", done = null, err = null }: { base: string; items: any[]; back?: string; done?: string | null; err?: string | null }) {
+  if (done) return <div class="flash thrdone">{done === "both" ? "FTP and LTHR" : NAMES[done] || "Thresholds"} updated in Intervals.icu.</div>;
+  if (!items.length) return err ? <ThrError base={base} err={err} /> : null;
+  const what = items.map((x) => NAMES[x.key]).join(" and ");
+  return (
+    <form class="card throffer" method="post" action={`${base}/thresholds`}>
+      <input type="hidden" name="back" value={back} />
+      <h3>Garmin has a different {what}</h3>
+      <ul>
+        {items.map((x) => (
+          <li>
+            <b>{NAMES[x.key]}</b>
+            <span>
+              <s>{x.icu ? `${x.icu} ${x.unit}` : "not set"}</s> → <b>{x.garmin} {x.unit}</b>
+            </span>
+            <small class="note">{x.key === "ftp" ? `Garmin, from your ride on ${shortDay(x.from)}` : "Garmin heart rate zones"}</small>
+          </li>
+        ))}
+      </ul>
+      <p class="note">
+        Update Intervals.icu so your workouts and training load use Garmin's numbers.
+        {items.some((x) => x.key === "lthr") ? " Heart rate zones stay as they are." : ""}
+      </p>
+      {err ? <ThrError base={base} err={err} /> : null}
+      <div class="acts">
+        {items.map((x) => (
+          <input type="hidden" name={x.key} value={String(x.garmin)} />
+        ))}
+        <button type="submit" name="do" value="update">Update {what}</button>
+        {back === "" ? <button class="ghost" type="submit" name="do" value="skip">Not now</button> : null}
+      </div>
+    </form>
+  );
+}
+/** OfferCard as an HTML string. */
+export const offerCard = (base: string, items: any[], opts: { back?: string; done?: string | null; err?: string | null } = {}) => render(<OfferCard base={base} items={items} {...opts} />);
+
+// ---------- the coach's workout preview ----------
+
+const DraftState = ({ d, today }: { d: any; today: Day }) =>
+  d.status === "saved" ? (
+    <p class="pstate ok">✓ {d.savedText || `Saved for ${dayName(d.date, today)}.`}</p>
+  ) : d.status === "replaced" ? (
+    <p class="pstate">Changed: see the updated version below.</p>
+  ) : (
+    <p class="pstate">Not saved.</p>
+  );
+
+// The preview card under the coach's message: name, length, power graph and steps (or the exercises), the day,
+// and Save / Cancel while it waits.
+export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d: any; cid: string; today: Day; error?: string }) {
+  const ride = d.kind === "ride" || d.kind === "run";
+  const sport = d.kind === "run" ? "run" : "ride";
+  const u = unitsFor(sport, draftThr(d));
+  const w: Partial<Workout> | null = ride ? { steps: d.steps, duration: flatten(d.steps).reduce((a, s) => a + s.d, 0), sport } : null;
+  const Cancel = () => <button type="submit" name="pact" value="cancel" class="ghost">Cancel</button>;
+  let foot: Child;
+  // While the coach asks about a line it couldn't read, there's no Save: the answer comes first.
+  if (d.status === "pending" && d.question)
+    foot = (
+      <>
+        <p class="pq">Answer the question above and I'll update the workout before you save it.</p>
+        <form method="post" action={`${base}/coach`} class="psave">
+          <input type="hidden" name="did" value={cid} />
+          <div class="pbtns">
+            <Cancel />
+          </div>
+        </form>
+      </>
+    );
+  else if (d.status === "pending")
+    foot = (
+      <>
+        <form method="post" action={`${base}/coach`} class="psave">
+          <input type="hidden" name="did" value={cid} />
+          <label class="pdate">
+            <span>Day</span>
+            <input type="date" name="date" value={d.date} min={today} required />
+          </label>
+          <div class="pbtns">
+            <Cancel />
+            <button type="submit" name="pact" value="save">Save</button>
+          </div>
+        </form>
+        <p class="phint">{ride ? "Saving puts it on your plan for that day, in place of any planned workout, and on Intervals.icu." : "Saving adds it to Intervals.icu as a strength session and makes that day a strength day on your plan."}</p>
+      </>
+    );
+  else foot = <DraftState d={d} today={today} />;
+  return (
+    <div class="pcard" id={`pc-${cid}`}>
+      <div class="ghead">
+        <h2>{d.name}</h2>
+        <span>{ride ? summaryLine(w, u) : "Strength"}</span>
+      </div>
+      {ride ? (
+        <>
+          <PowerGraph steps={d.steps} units={u} sport={sport} />
+          <ZoneLegend steps={d.steps} units={u} sport={sport} />
+          <StepRows steps={d.steps} units={u} sport={sport} />
+        </>
+      ) : (
+        <ul class="lifts">
+          {d.exercises.map((e) => (
+            <li>{e}</li>
+          ))}
+        </ul>
+      )}
+      {error ? <p class="perr">{error}</p> : null}
+      {foot}
+    </div>
+  );
+}
+/** DraftCard as an HTML string: the coach chat sends it to the page as JSON when a draft changes. */
+export const draftCard = (base: string, d: any, cid: string, today: Day, error = "") => render(<DraftCard base={base} d={d} cid={cid} today={today} error={error} />);

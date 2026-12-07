@@ -9,7 +9,7 @@ import { DATE_RE, addDays } from "../util.js";
 import { checkToken, endSession, getSession, sameOrigin, startSession } from "./auth.js";
 import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeRider, riderEnv, touchRider } from "./rider.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
-import { libraryPage, needOwner, workoutNotFound, workoutPage } from "./workoutpages.js";
+import { libraryPage, workoutNotFound, workoutPage } from "./workoutpages.js";
 import { athleteInfo, getOwner, riderFor, runHrZones, setMyHrZones, setMyPace, setOwner, setRunBy, thresholds, validZones } from "./owner.js";
 import { SPORTS, parsePace, parseTime, sportOf, thresholdFromRace } from "./sport.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
@@ -133,7 +133,7 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
       plan && garminFor(owner) ? getTE(env, today) : null,
       plan && garminFor(owner) ? getThrSkip(env) : null,
     ]);
-    if (!plan) return noPlanHome(base, athlete, ctx.ftp, owner ? "" : needOwner(base));
+    if (!plan) return noPlanHome(base, athlete, ctx.ftp, !owner);
     const res = homeWithPlan({ ...ctx, trace, liftTrace, updating, gsnap, te, thrSkip }, plan, today);
     return bg && !updating && ridesCheckDue(plan) ? ridesCheck(res, base) : res;
   }
