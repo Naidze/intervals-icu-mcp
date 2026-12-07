@@ -26,6 +26,7 @@ const ORIGIN = "https://demo.invalid";
 
 // ---------- made-up rider ----------
 const FTP = 250, FTP_START = 241, TZ = "UTC";
+const RUN_PACE = 1000 / 270; // threshold pace 4:30 /km, as speed (m/s) the way Intervals.icu keeps it
 const STRENGTH = [1, 4]; // Mon + Thu, set by the rider's own strength coach
 const iso = (d) => d.toISOString().slice(0, 10);
 const add = (day, n) => iso(new Date(Date.parse(day + "T12:00:00Z") + n * 864e5));
@@ -78,7 +79,7 @@ const { chat } = await import("../src/train/gemini.js");
 const { workoutById, flatten } = await import("../src/train/workouts.js");
 const { pwaResponse } = await import("../src/train/pwa.js");
 const { sha256 } = await import("../src/util.js");
-const { toDraft, draftCard, draftReply, dayName: photoDay } = await import("../src/train/photo.js");
+const { toDraft, draftCard, draftReply, withThr, dayName: photoDay } = await import("../src/train/photo.js");
 
 // ---------- the plan's ride history ----------
 const MISSED = new Set(); // filled after the plan exists: one ride the rider "didn't do"
@@ -117,13 +118,24 @@ function liftFor(d) {
   if (!STRENGTH.includes(dow(d)) || d >= TODAY) return null;
   return { id: "demo-s-" + d, type: "WeightTraining", name: "Strength", start_date_local: d + "T18:00:00", moving_time: 3000 + Math.round(jitter(d, 300)), icu_training_load: 32, average_heartrate: 104, max_heartrate: 148 };
 }
+// Last Monday the rider also had physio after the gym (Garmin uploads it as a plain "Workout", like the gym
+// session), so that day shows two session cards and the main one can be picked.
+const PHYSIO_DAY = add(mondayOf(TODAY), TODAY === mondayOf(TODAY) ? -7 : 0);
+function physioFor(d) {
+  if (d !== PHYSIO_DAY || d >= TODAY) return null;
+  return { id: "demo-x-" + d, type: "Workout", name: "Physio", start_date_local: d + "T19:10:00", moving_time: 1980, icu_training_load: 9, average_heartrate: 92, max_heartrate: 118 };
+}
+// And an unplanned treadmill run (it wasn't on the plan, so it gets its own card with pace and heart rate).
+const RUN_DAY = add(mondayOf(TODAY), -1); // last Sunday, after the long ride
+function runFor(d) {
+  if (d !== RUN_DAY || d >= TODAY) return null;
+  return { id: "demo-run-" + d, type: "VirtualRun", trainer: true, name: "Treadmill run", start_date_local: d + "T17:30:00", moving_time: 1860, elapsed_time: 1900, distance: 5600, icu_training_load: 31, average_heartrate: 151, max_heartrate: 167 };
+}
 function activities(oldest, newest) {
   const out = [];
   for (let d = oldest; d <= newest; d = add(d, 1)) {
-    const r = d >= PLAN_START ? rideFor(d) : null;
-    const l = d >= PLAN_START ? liftFor(d) : null;
-    if (r) out.push(r);
-    if (l) out.push(l);
+    if (d < PLAN_START) continue;
+    for (const a of [rideFor(d), liftFor(d), physioFor(d), runFor(d)]) if (a) out.push(a);
   }
   return out;
 }
@@ -131,6 +143,18 @@ function activities(oldest, newest) {
 function streams(id) {
   const d = id.slice(-10);
   const t = [], hr = [];
+  if (id.startsWith("demo-x-") || id.startsWith("demo-run-")) {
+    // Physio: calm, a little up during the exercises. Treadmill run: easy, then a few strides at the end.
+    const run = id.startsWith("demo-run-");
+    let h = run ? 95 : 78;
+    for (let i = 0; i < (run ? 1860 : 1980); i++) {
+      const target = run ? (i < 240 ? 135 : i > 1500 && (i - 1500) % 90 < 25 ? 166 : 152) : i % 240 < 50 ? 108 : 88;
+      h += (target - h) / 30;
+      t.push(i);
+      hr.push(Math.round(h + jitter(d + i, 1.5)));
+    }
+    return [{ type: "heartrate", data: hr }, { type: "time", data: t }];
+  }
   if (id.startsWith("demo-s-")) {
     let h = 80;
     for (let i = 0; i < 3000; i++) {
@@ -169,7 +193,7 @@ function wellness(oldest, newest) {
   for (let d = add(PLAN_START, -120); d <= newest; d = add(d, 1)) {
     let load;
     if (d < PLAN_START) load = { 2: 35, 3: 40, 6: 85, 7: 50 }[dow(d)] || 0;
-    else load = (rideFor(d)?.icu_training_load || 0) + (liftFor(d)?.icu_training_load || 0);
+    else load = [rideFor(d), liftFor(d), physioFor(d), runFor(d)].reduce((t, a) => t + (a?.icu_training_load || 0), 0);
     if (d < PLAN_START) load *= 0.85 + rnd(d) * 0.3;
     ctl += (load - ctl) / 42;
     atl += (load - atl) / 7;
@@ -191,7 +215,9 @@ function wellness(oldest, newest) {
 
 // ---------- the AI coach, canned ----------
 // It sees what Gemini would see (the plan context), and answers from it with simple rules.
-const ctxLines = (text) => text.split("\n");
+// The prompt writes dates with their weekday ("Wed 2026-12-02"); the rules below read plain dates.
+const plainDays = (text) => String(text).replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d{4}-\d{2}-\d{2})/g, "$2");
+const ctxLines = (text) => plainDays(text).split("\n");
 const lineWith = (text, start) => ctxLines(text).find((l) => l.startsWith(start)) || "";
 const sessionsIn = (text) =>
   ctxLines(text)
@@ -201,6 +227,7 @@ const sessionsIn = (text) =>
 const dayName = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
 
 function noteFor(ctx) {
+  ctx = plainDays(ctx);
   const today = lineWith(ctx, "TODAY");
   const ss = sessionsIn(ctx);
   const day = (today.match(/TODAY \((\d{4}-\d{2}-\d{2})\)/) || [])[1] || TODAY;
@@ -219,7 +246,7 @@ function noteFor(ctx) {
 }
 
 function chatAnswer(body) {
-  const first = body.contents[0].parts[0].text;
+  const first = plainDays(body.contents[0].parts[0].text);
   const ctx = first.split("\n\n")[0];
   const last = body.contents.at(-1).parts[0];
   const question = body.contents.filter((c) => c.role === "user" && c.parts[0].text).at(-1).parts[0].text.split("\n\n").at(-1);
@@ -280,7 +307,26 @@ function chatAnswer(body) {
     const missed = past.filter((s) => s.status === "missed");
     const load = done.reduce((t, s) => t + s.load, 0);
     const form = (lineWith(ctx, "Readiness today").match(/Form (-?\d+)/) || [])[1];
-    return text(`Going well. In the last 7 days you rode ${done.length} of ${past.length} planned sessions${missed.length ? ` (${missed.map((s) => dayName(s.date)).join(", ")} was missed, and the plan simply moved on)` : ""}, about ${load} load in total. ${form != null ? `Form is ${form}, ${+form < -20 ? "a solid training block: keep sleep high" : "so you're absorbing the work well"}.` : ""} FTP has gone from ${FTP_START} to ${FTP} W since the plan started.`.trim());
+    return text(`Going well. Lately you rode ${done.length} of ${past.length} planned sessions${missed.length ? ` (${missed.map((s) => dayName(s.date)).join(", ")} was missed, and the plan simply moved on)` : ""}, about ${load} load in total. ${form != null ? `Form is ${form}, ${+form < -20 ? "a solid training block: keep sleep high" : "so you're absorbing the work well"}.` : ""} FTP has gone from ${FTP_START} to ${FTP} W since the plan started.`.trim());
+  }
+  if (/threshold run/i.test(question)) {
+    const day = today || TODAY;
+    const fri = add(day, (5 - dow(day) + 7) % 7 || 7);
+    return calls({
+      name: "build_workout",
+      args: {
+        date: fri, sport: "run", name: "Threshold run 3×8", about: "Settle into each 8 minutes at threshold pace and keep the jogs truly easy.",
+        steps: [
+          { minutes: 12, from_percent: 70, to_percent: 85, label: "Warm-up" },
+          { repeat: 3, steps: [{ minutes: 8, percent: 100, label: "Threshold" }, { minutes: 2, percent: 70, label: "Jog" }] },
+          { minutes: 10, from_percent: 80, to_percent: 70, label: "Cool-down" },
+        ],
+      },
+    });
+  }
+  if (/recovery week/i.test(question)) {
+    const n = +(lineWith(ctx, "This is week").match(/week (\d+) of/) || [])[1];
+    return n ? calls({ name: "recovery_week", args: { week: n + 1 } }) : text("I couldn't find next week in your plan.");
   }
   return text("I can explain today's ride, rearrange your week around plans, shorten a session or report how training is going.");
 }
@@ -327,19 +373,20 @@ function sleepNight(d) {
 function garminActs(oldest, newest) {
   return activities(oldest, newest).map((a, i) => {
     const hard = a.icu_training_load / Math.max(1, a.moving_time / 3600) > 70;
-    const lift = a.type === "WeightTraining";
-    const te = lift ? 2.4 : Math.min(4.6, 1.8 + a.icu_training_load / 45);
+    const lift = a.type === "WeightTraining" || a.type === "Workout";
+    const run = a.type === "VirtualRun";
+    const te = a.type === "Workout" ? 1.2 : lift ? 2.4 : run ? 2.8 : Math.min(4.6, 1.8 + a.icu_training_load / 45);
     return {
       activityId: 9000 + i,
       activityName: a.name,
       startTimeLocal: a.start_date_local.replace("T", " "),
       startTimeGMT: a.start_date_local.replace("T", " "),
       duration: a.moving_time,
-      activityType: { typeKey: lift ? "strength_training" : a.type === "VirtualRide" ? "virtual_ride" : "road_biking", parentTypeId: lift ? 9 : 2 },
-      ...(lift || a.type === "VirtualRide" ? {} : { manufacturer: "GARMIN", normPower: a.icu_weighted_avg_watts || 180 }),
+      activityType: { typeKey: lift ? "strength_training" : run ? "treadmill_running" : a.type === "VirtualRide" ? "virtual_ride" : "road_biking", parentTypeId: lift ? 9 : run ? 1 : 2 },
+      ...(lift || run || a.type === "VirtualRide" ? {} : { manufacturer: "GARMIN", normPower: a.icu_weighted_avg_watts || 180 }),
       activityTrainingLoad: Math.round(a.icu_training_load * 1.7),
       aerobicTrainingEffect: Math.round(te * 10) / 10,
-      anaerobicTrainingEffect: hard ? 1.4 : lift ? 0.8 : 0.2,
+      anaerobicTrainingEffect: hard ? 1.4 : a.type === "Workout" ? 0.1 : lift ? 0.8 : 0.2,
       aerobicTrainingEffectMessage: te >= 4 ? "HIGHLY_IMPROVING_AEROBIC_FITNESS_3" : te >= 3 ? "IMPROVING_AEROBIC_FITNESS_2" : te >= 2 ? "MAINTAINING_AEROBIC_BASE_7" : "RECOVERY_5",
       trainingEffectLabel: lift ? "AEROBIC_BASE" : hard ? (te > 3.8 ? "VO2MAX" : "LACTATE_THRESHOLD") : te < 2 ? "RECOVERY" : "AEROBIC_BASE",
     };
@@ -387,7 +434,11 @@ globalThis.fetch = async (input, init = {}) => {
   const p = u.pathname.replace("/api/v1", "");
   const q = (k) => u.searchParams.get(k);
   if (p === "/athlete/0") return Response.json({ id: "i0", name: "Demo Rider", timezone: TZ });
-  if (p === "/athlete/0/sport-settings") return Response.json([{ id: 1, types: ["Ride", "VirtualRide"], ftp: FTP, lthr: 168 }]);
+  if (p === "/athlete/0/sport-settings")
+    return Response.json([
+      { id: 1, types: ["Ride", "VirtualRide"], ftp: FTP, lthr: 168 },
+      { id: 2, types: ["Run", "VirtualRun"], threshold_pace: RUN_PACE, lthr: 174 }, // 4:30 /km
+    ]);
   if (p === "/athlete/0/wellness") return Response.json(wellness(q("oldest"), q("newest")));
   if (p === "/athlete/0/activities") return Response.json(activities(q("oldest"), q("newest")));
   if (/^\/activity\/[^/]+\/streams$/.test(p)) return Response.json(streams(p.split("/")[2]));
@@ -432,12 +483,26 @@ const SUGGESTIONS = [
   "I only have 45 minutes today.",
   "How is my training going?",
 ];
-const athlete = { id: "i0", name: "Demo Rider", timezone: TZ, ftp: FTP };
+// Two more, shown only in the demo (the real chat takes anything): a run built on a cycling plan, and moving the
+// recovery week. They go under the app's own suggestion buttons.
+const DEMO_SUGGESTIONS = ["Build me a threshold run for Friday.", "I'm travelling next week, make it a recovery week."];
+const athlete = { id: "i0", name: "Demo Rider", timezone: TZ, ftp: FTP, runPace: RUN_PACE, runLthr: 174 };
 const replies = {};
-for (const qq of SUGGESTIONS) {
+const RUN_THR = { ftp: FTP, pace: RUN_PACE, lthr: 174 };
+const drafts = {}; // preview cards the demo chat can show, by id: { card, saved, cancelled, savedText }
+const draftSet = (cid, d) => {
+  const savedText = `Saved ${d.name} for ${photoDay(d.date, TODAY)} (${Math.round(d.steps.reduce(function m(t, x) { return t + (x.repeat ? x.repeat * x.steps.reduce(m, 0) : x.d || 0); }, 0) / 60)} min). It's on your plan and in Intervals.icu.`;
+  drafts[cid] = { card: draftCard(BASE, { ...d, status: "pending" }, cid, TODAY), cancelled: draftCard(BASE, { ...d, status: "cancelled" }, cid, TODAY), saved: draftCard(BASE, { ...d, status: "saved", savedText }, cid, TODAY), savedText };
+};
+for (const qq of [...SUGGESTIONS, ...DEMO_SUGGESTIONS]) {
   const copy = JSON.parse(store.get("train:plan"));
   const out = await chat(env, copy, TODAY, athlete, [{ role: "user", text: qq }]);
   replies[qq] = { reply: out.reply, changes: out.changes || [] };
+  if (out.draft) {
+    const cid = "demo" + Object.keys(drafts).length;
+    draftSet(cid, withThr(out.draft, RUN_THR));
+    replies[qq] = { reply: [out.changes?.length ? out.reply : "", draftReply(out.draft, TODAY)].filter(Boolean).join(" "), changes: out.changes || [], draft: cid };
+  }
 }
 // A workout photo: whatever the visitor sends, this whiteboard (as the AI would read it) comes back, for tomorrow.
 const photoCid = "demophoto";
@@ -479,7 +544,7 @@ await USERS.put(
 
 // ---------- crawl and write ----------
 const SKIP = [/^\/settings/, /^\/privacy/, /^\/logout/, /^\/login/, /^\/coach\/reply/, /^\/refresh/];
-const KEEP_PARAMS = new Set(["c", "d"]); // library filters; other query strings (flash messages, "for" a day) are dropped
+const KEEP_PARAMS = new Set(["c", "d", "s"]); // library filters (category, length, sport); other query strings (flash messages, "for" a day) are dropped
 function staticPath(rel) {
   const u = new URL(rel, ORIGIN);
   let path = u.pathname.replace(/\/$/, "") || "";
@@ -532,8 +597,13 @@ function finish(html, route) {
   html = html.replace(/<input type="file" id="photo"([^>]*)>/, '<input type="file" id="photo"$1 disabled tabindex="-1" aria-hidden="true">').replace('<label for="photo" class="pbtn"', '<label class="pbtn" role="button" tabindex="0"');
   // demo.js and demo.css carry a version, so a browser holding an older copy picks up the new one.
   const v = (f) => createHash("sha256").update(readFileSync(join(HERE, f))).digest("hex").slice(0, 10);
-  const extra = `<link rel="stylesheet" href="${BASE}/demo.css?v=${v("demo.css")}"><script>window.DEMO=${JSON.stringify({ base: BASE, home: "/portfolio", replies: route === "/coach" ? replies : null, photo: route === "/coach" ? photo : null })}</script><script src="${BASE}/demo.js?v=${v("demo.js")}"></script>`;
+  const extra = `<link rel="stylesheet" href="${BASE}/demo.css?v=${v("demo.css")}"><script>window.DEMO=${JSON.stringify({ base: BASE, home: "/portfolio", replies: route === "/coach" ? replies : null, drafts: route === "/coach" ? drafts : null, photo: route === "/coach" ? photo : null })}</script><script src="${BASE}/demo.js?v=${v("demo.js")}"></script>`;
   html = html.replace("</head>", extra + "</head>");
+  // The demo-only suggestions, after the app's own.
+  if (route === "/coach") {
+    const attr = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+    html = html.replace(/(<form[^>]*class="sugg"[^>]*>[\s\S]*?)(<\/form>)/, (all, head, end) => head + DEMO_SUGGESTIONS.map((t) => `<button type="submit" name="q" value="${attr(t)}">${attr(t)}</button>`).join("") + end);
+  }
   html = html.replace(/<body([^>]*)>/, `<body$1><div class="demo-bar"><span><b>Demo</b> with made-up sample data. Changes aren't saved.</span><a href="/portfolio">← Portfolio</a></div>`);
   return html;
 }
