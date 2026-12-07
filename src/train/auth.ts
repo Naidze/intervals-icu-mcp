@@ -10,7 +10,7 @@ import type { Env } from "../types.js";
 export const SESSION_DAYS = 90;
 const COOKIE = "train_sid";
 
-function cookieValue(request) {
+function cookieValue(request: Request) {
   const raw = request.headers.get("cookie") || "";
   for (const part of raw.split(";")) {
     const [k, ...v] = part.trim().split("=");
@@ -20,7 +20,7 @@ function cookieValue(request) {
 }
 
 // The session record, or null when not signed in.
-export async function getSession(request, env: Env) {
+export async function getSession(request: Request, env: Env) {
   const sid = cookieValue(request);
   if (!/^[a-f0-9]{48}$/.test(sid) || !env.USERS) return null;
   const raw = await env.USERS.get("train:sid:" + (await sha256(sid)));
@@ -45,14 +45,14 @@ export async function startSession(env: Env, base, athleteId = null) {
   return `${COOKIE}=${sid}; Path=${base}; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`;
 }
 
-export async function endSession(request, env: Env, base) {
+export async function endSession(request: Request, env: Env, base) {
   const sid = cookieValue(request);
   if (/^[a-f0-9]{48}$/.test(sid)) await env.USERS.delete("train:sid:" + (await sha256(sid)));
   return `${COOKIE}=; Path=${base}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
 }
 
 // Form posts must come from this site (the SameSite cookie already blocks most cross-site posts).
-export function sameOrigin(request) {
+export function sameOrigin(request: Request) {
   const origin = request.headers.get("origin");
   return !origin || origin === new URL(request.url).origin;
 }

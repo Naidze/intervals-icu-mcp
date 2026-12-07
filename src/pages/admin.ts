@@ -5,6 +5,7 @@ import { garminTokenKey } from "../garmin/api.js";
 import { CONFIG_KEYS, CONFIG_MAX, configDefault } from "../texts.js";
 import { timingSafeEqual } from "../util.js";
 import { page } from "./layout.js";
+import type { Env } from "../types.js";
 
 // Browser page for admins. The page itself is public and holds no data;
 // it calls /admin/* with the token typed in, which is kept only in memory.
@@ -80,14 +81,14 @@ function fillConfig(cfg){
     show(cfg[k]);
     box.querySelector('[data-save]').onclick=function(){
       st.textContent='Saving…';
-      call('/admin/config/'+k,'PUT',ta.value).then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t||r.status);});return r.json();})
+      call('/admin/config/'+k,'PUT',ta.value).then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t||r.status);});return r.json<any>();})
       .then(function(c){show(c);st.textContent='Saved. Live now.';}).catch(function(e){st.textContent='Not saved: '+e.message;});
     };
     var rb=box.querySelector('[data-reset]');
     rb.onclick=function(){
       if(rb.dataset.armed!=='1'){rb.dataset.armed='1';rb.textContent='Tap again to reset';return;}
       rb.dataset.armed='';rb.textContent='Reset to default';st.textContent='Resetting…';
-      call('/admin/config/'+k,'DELETE').then(function(r){if(!r.ok)throw 0;return r.json();})
+      call('/admin/config/'+k,'DELETE').then(function(r){if(!r.ok)throw 0;return r.json<any>();})
       .then(function(c){show(c);st.textContent='Back to the default.';}).catch(function(){st.textContent='Could not reset.';});
     };
   });
@@ -97,7 +98,7 @@ document.getElementById('auth').addEventListener('submit',function(e){
   Promise.all([call('/admin/users'),call('/admin/config')]).then(function(rs){
     if(rs[0].status===404)throw new Error('That admin token isn\\'t right.');
     if(!rs[0].ok||!rs[1].ok)throw new Error('Something went wrong.');
-    return Promise.all([rs[0].json(),rs[1].json()]);
+    return Promise.all([rs[0].json<any>(),rs[1].json<any>()]);
   }).then(function(d){render(d[0]);fillConfig(d[1]);panel.hidden=false;})
   .catch(function(err){panel.hidden=true;say(err.message);});
 });
@@ -107,13 +108,13 @@ document.getElementById('auth').addEventListener('submit',function(e){
   );
 }
 
-async function configView(env, name) {
+async function configView(env: Env, name) {
   const stored = env.USERS ? await env.USERS.get(CONFIG_KEYS[name]) : null;
   const custom = !!(stored && stored.trim());
   return { value: custom ? stored : configDefault(name), custom };
 }
 
-export async function handleAdmin(request, env, path) {
+export async function handleAdmin(request: Request, env: Env, path) {
   const auth = request.headers.get("authorization") || "";
   const given = auth.startsWith("Bearer ") ? auth.slice(7) : "";
   if (!env.ADMIN_TOKEN || !env.USERS || !timingSafeEqual(given, env.ADMIN_TOKEN)) {
@@ -126,10 +127,10 @@ export async function handleAdmin(request, env, path) {
       const page = await env.USERS.list({ prefix: "athlete:", cursor });
       for (const k of page.keys) {
         const hash = await env.USERS.get(k.name);
-        const rec = hash ? await env.USERS.get("user:" + hash, "json") : null;
+        const rec = hash ? await env.USERS.get<any>("user:" + hash, "json") : null;
         if (rec) users.push({ athleteId: rec.athleteId, name: rec.name, created: rec.created, garmin: !!rec.garminKey, oauth: !!rec.accessToken });
       }
-      cursor = page.list_complete ? undefined : page.cursor;
+      cursor = page.list_complete ? undefined : (page as any).cursor;
     } while (cursor);
     return Response.json(users);
   }

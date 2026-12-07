@@ -3,13 +3,14 @@
 import { userForSub } from "../users.js";
 import { randomToken, sha256, timingSafeEqual } from "../util.js";
 import { ACCESS_TTL, OAUTH_SCOPE, REFRESH_TTL, jsonNoStore, oauthError, resourceOf, withCors } from "./common.js";
+import type { Env } from "../types.js";
 
 async function pkceS256(verifier) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-async function issueTokens(env, grant) {
+async function issueTokens(env: Env, grant) {
   const access = randomToken() + randomToken();
   const refresh = randomToken() + randomToken();
   const base = { sub: grant.sub, clientId: grant.clientId, resource: grant.resource, scope: OAUTH_SCOPE };
@@ -18,7 +19,7 @@ async function issueTokens(env, grant) {
   return jsonNoStore({ access_token: access, token_type: "Bearer", expires_in: ACCESS_TTL, refresh_token: refresh, scope: OAUTH_SCOPE });
 }
 
-export async function handleToken(request, env, base) {
+export async function handleToken(request: Request, env: Env, base) {
   if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));
   if (request.method !== "POST") return withCors(new Response("Method not allowed", { status: 405 }));
   if (!env.USERS) return withCors(oauthError("temporarily_unavailable", "Not configured", 503));
@@ -37,14 +38,14 @@ export async function handleToken(request, env, base) {
       clientId = decodeURIComponent(atob(basic[1]).split(":")[0]);
     } catch {}
   }
-  const client = /^[a-f0-9]{48}$/.test(clientId) ? await env.USERS.get("oauth_client:" + clientId, "json") : null;
+  const client = /^[a-f0-9]{48}$/.test(clientId) ? await env.USERS.get<any>("oauth_client:" + clientId, "json") : null;
   if (!client) return withCors(oauthError("invalid_client", "Unknown client_id.", 401));
   const resourceOk = (r) => !r || r.replace(/\/$/, "") === resourceOf(request.url, base);
 
   const grantType = get("grant_type");
   if (grantType === "authorization_code") {
     const key = "oauth_code:" + (await sha256(get("code")));
-    const rec = get("code") ? await env.USERS.get(key, "json") : null;
+    const rec = get("code") ? await env.USERS.get<any>(key, "json") : null;
     if (rec) await env.USERS.delete(key); // single use
     if (!rec || !(rec.exp > Date.now()) || rec.clientId !== client.client_id) return withCors(oauthError("invalid_grant", "The code is invalid, expired or already used."));
     if (get("redirect_uri") && get("redirect_uri") !== rec.redirectUri) return withCors(oauthError("invalid_grant", "redirect_uri doesn't match."));
@@ -57,7 +58,7 @@ export async function handleToken(request, env, base) {
   }
   if (grantType === "refresh_token") {
     const key = "oauth_rt:" + (await sha256(get("refresh_token")));
-    const rec = get("refresh_token") ? await env.USERS.get(key, "json") : null;
+    const rec = get("refresh_token") ? await env.USERS.get<any>(key, "json") : null;
     if (!rec || !(rec.exp > Date.now()) || rec.clientId !== client.client_id) return withCors(oauthError("invalid_grant", "The refresh token is invalid or expired."));
     if (!resourceOk(get("resource"))) return withCors(oauthError("invalid_target", "Unknown resource."));
     if (!(await userForSub(rec.sub, env))) {

@@ -6,6 +6,7 @@ import { garminExchange, garminTokenKey } from "../garmin/api.js";
 import { getConfig } from "../texts.js";
 import { escapeHtml, sealSecret, sha256 } from "../util.js";
 import { GARMIN_CONSENT, page } from "./layout.js";
+import type { Env } from "../types.js";
 
 function garminForm(base, help, msg = "", ok = false) {
   return page(
@@ -26,7 +27,7 @@ ${msg ? `<p class="${ok ? "ok" : "err"}">${escapeHtml(msg)}</p>` : ""}
   );
 }
 
-export async function handleGarminPage(request, env, base) {
+export async function handleGarminPage(request: Request, env: Env, base) {
   if (!env.USERS) return new Response("Not configured", { status: 503 });
   const help = await getConfig(env, "help");
   if (request.method === "GET") return garminForm(base, help);
@@ -35,7 +36,7 @@ export async function handleGarminPage(request, env, base) {
   const m = String(form.get("url") || "").trim().match(/(?:\/mcp\/)?([a-f0-9]{48})\/?$/);
   if (!m) return garminForm(base, help, "Paste the full connector URL you got when you joined.");
   const hash = await sha256(m[1]);
-  const rec = await env.USERS.get("user:" + hash, "json");
+  const rec = await env.USERS.get<any>("user:" + hash, "json");
   if (!rec) return garminForm(base, help, "That connector URL isn't active. If you joined again, use the newest URL.");
 
   if (String(form.get("action")) === "remove") {
@@ -52,7 +53,7 @@ export async function handleGarminPage(request, env, base) {
   let t;
   try {
     t = await garminExchange(key);
-  } catch (e) {
+  } catch (e: any) {
     return garminForm(base, help, e.message);
   }
   rec.garminKey = await sealSecret(env, key);

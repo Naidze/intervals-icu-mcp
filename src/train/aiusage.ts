@@ -48,7 +48,7 @@ export async function workersAIUsage(env: Env, now = new Date()) {
     }
     const list = Object.entries(byModel).map(([model, neurons]) => ({ model, neurons })).filter((x) => x.neurons > 0).sort((a, b) => b.neurons - a.neurons);
     return { used: list.reduce((a, x) => a + x.neurons, 0), limit, byModel: list };
-  } catch (e) {
+  } catch (e: any) {
     return { error: e?.name === "TimeoutError" ? "Cloudflare didn't answer in time." : String(e?.message || e), limit };
   }
 }

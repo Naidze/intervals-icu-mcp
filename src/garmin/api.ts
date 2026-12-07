@@ -2,6 +2,7 @@
 
 // Each member can add their own Personal API key at /garmin; only their own connector gets the Garmin tools.
 import { openSecret } from "../util.js";
+import type { Env } from "../types.js";
 
 const GARMIN_BASE = "https://personal.connectapi.garmin.com";
 export const garminTokenKey = (athleteId) => "garmin_token:" + athleteId;
@@ -48,9 +49,9 @@ export async function garminExchange(apiKey) {
   return { token, exp: jwtExp(token) || Date.now() + 23 * 3600e3 };
 }
 
-export async function garminToken(env, g, force = false) {
+export async function garminToken(env: Env, g, force = false) {
   if (!force) {
-    const c = await env.USERS.get(garminTokenKey(g.athleteId), "json");
+    const c = await env.USERS.get<any>(garminTokenKey(g.athleteId), "json");
     if (c && c.token && c.forKey === g.savedAt && c.exp - Date.now() > 10 * 60e3) return c.token;
   }
   const t = await garminExchange(await openSecret(env, g.apiKey));
@@ -58,7 +59,7 @@ export async function garminToken(env, g, force = false) {
   return t.token;
 }
 
-export async function garminGet(env, g, path) {
+export async function garminGet(env: Env, g, path) {
   const get = (token, accept = "application/json") => fetch(GARMIN_BASE + path, { headers: { Authorization: "Bearer " + token, Accept: accept } });
   let res = await get(await garminToken(env, g));
   if (res.status === 401) res = await get(await garminToken(env, g, true));

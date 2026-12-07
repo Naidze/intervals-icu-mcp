@@ -35,6 +35,6 @@ export function withCors(res) {
   return out;
 }
 
-export const jsonNoStore = (obj, status = 200, extra = {}) =>
+export const jsonNoStore = (obj, status = 200, extra: any = {}) =>
   Response.json(obj, { status, headers: { "cache-control": "no-store", pragma: "no-cache", ...extra } });
 export const oauthError = (error, description, status = 400) => jsonNoStore({ error, error_description: description }, status);

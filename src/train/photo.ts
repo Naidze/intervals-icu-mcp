@@ -163,7 +163,7 @@ export async function readPhoto(env: Env, photo, caption, today: Day, ftp) {
       if (o) return { ...toDraft(o, today, ftp), via: ai };
       console.log(`photo: ${ai} answer unreadable: ${String(text).slice(0, 200)}`);
       err = err || new Error("unreadable");
-    } catch (e) {
+    } catch (e: any) {
       console.log(`photo: ${ai} failed: ${String(e?.message || e).slice(0, 200)}`);
       err = err || e;
     }
