@@ -72,25 +72,32 @@
     if (/\/coach(\/reply)?(\?|$)/.test(new URL(url, location.href).pathname + "?")) {
       var b = init && init.body && init.body.get ? init.body : null;
       var q = b ? String(b.get("q") || "") : "";
-      var r = (D.replies || {})[q], P = D.photo;
+      var r = (D.replies || {})[q], P = D.photo, C = D.drafts || {};
+      // The preview cards: the photo's and those the coach builds (D.drafts), by id. pending = the one waiting.
+      var cardOf = function (id) { return id === (P && P.cid) ? P : C[id]; };
       var body;
-      if (P && b && b.get("pact")) {
-        // Save or Cancel on the photo preview card
-        body = { card: b.get("pact") === "save" ? P.saved : P.cancelled };
-        P.done = true;
+      if (b && b.get("pact")) {
+        // Save or Cancel on a preview card
+        var c = cardOf(String(b.get("did") || "")) || {};
+        body = { card: b.get("pact") === "save" ? c.saved : c.cancelled };
+        if (D.pending === b.get("did")) D.pending = null;
       } else if (P && b && b.get("photo")) {
         body = { reply: P.reply, changes: [], via: null, viaNote: P.note, card: P.card };
-        P.done = false;
-      } else if (P && P.done === false && /^\s*(y|yes|yep|yeah|ok|okay|sure|save( it)?|taip)\b[\s.!]*$/i.test(q)) {
-        body = { reply: P.savedText, changes: [], via: null, updates: [{ id: P.cid, html: P.saved }] };
-        P.done = true;
-      } else if (P && P.done === false && /^\s*(no|cancel|ne)\b[\s.!]*$/i.test(q)) {
-        body = { reply: "OK, I won't save it.", changes: [], via: null, updates: [{ id: P.cid, html: P.cancelled }] };
-        P.done = true;
+        D.pending = P.cid;
+      } else if (D.pending && /^\s*(y|yes|yep|yeah|ok|okay|sure|save( it)?|taip)\b[\s.!]*$/i.test(q)) {
+        var s = cardOf(D.pending);
+        body = { reply: s.savedText, changes: [], via: null, updates: [{ id: D.pending, html: s.saved }] };
+        D.pending = null;
+      } else if (D.pending && /^\s*(no|cancel|ne)\b[\s.!]*$/i.test(q)) {
+        body = { reply: "OK, I won't save it.", changes: [], via: null, updates: [{ id: D.pending, html: cardOf(D.pending).cancelled }] };
+        D.pending = null;
+      } else if (r && r.draft && C[r.draft]) {
+        body = { reply: r.reply, changes: [], via: null, card: C[r.draft].card };
+        D.pending = r.draft;
       } else {
         body = r
           ? { reply: r.reply, changes: r.changes || [], via: null }
-          : { reply: "In this demo I can only answer the suggested questions below, or turn a photo into a sample workout. The real coach (Gemini, with Cloudflare Workers AI as backup) answers anything about your plan and can move, swap or build rides for you.", changes: [], via: null };
+          : { reply: "In this demo I can only answer the suggested questions below, or turn a photo into a sample workout. The real coach (free AI models: Gemma 4 on Cloudflare Workers AI first, then Llama 4 Scout and Gemini) answers anything about your plan and can move, swap or build rides and runs for you.", changes: [], via: null };
       }
       return new Promise(function (res) {
         setTimeout(function () { res(new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } })); }, (b && b.get("photo") ? 2200 : b && b.get("pact") ? 500 : 900) + Math.random() * 700);
