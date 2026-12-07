@@ -5,6 +5,7 @@
 
 import { describe, flatten, useCustom } from "./workouts.js";
 import { setWorkout } from "./manage.js";
+import type { Day } from "../types.js";
 
 const num = (x) => (typeof x === "string" ? Number(x.replace(/[^\d.]/g, "")) : Number(x));
 const clampPct = (p) => Number.isFinite(p) && p >= 30 && p <= 200;
@@ -63,7 +64,7 @@ export function parseSteps(list) {
 
 // A workout the coach built, checked, as a draft for the chat's preview card (nothing is saved yet).
 // Returns { draft } or { error }.
-export function buildDraft(args, today) {
+export function buildDraft(args, today: Day) {
   const sport = args?.sport === "run" ? "run" : "ride";
   const steps = parseSteps(args?.steps);
   if (!steps) return { error: `Steps need minutes and a % of ${sport === "run" ? "threshold pace" : "FTP"} (30-200), or a repeat with steps.` };
@@ -77,7 +78,7 @@ export function buildDraft(args, today) {
 
 // Keeps a workout made of our own steps on the plan (plan.custom) and puts it on `date`, in place of that day's
 // workout. Returns { text, workout } or { error }. Mutates the plan.
-export function placeCustom(plan, { name, about, steps, sport = "ride" }, date, today, aboutDefault = "") {
+export function placeCustom(plan, { name, about, steps, sport = "ride" }, date, today, aboutDefault = ""): { error?: string; text?: string; workout?: any } {
   const id = "my-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const run = sport === "run";
   const def = { id, cat: categoryOf(steps, sport), name: String(name || "").trim().slice(0, 60) || (run ? "Custom run" : "Custom ride"), about: String(about || "").trim().slice(0, 240) || aboutDefault, steps, ...(run ? { sport: "run" } : {}) };

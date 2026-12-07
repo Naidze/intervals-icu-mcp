@@ -7,6 +7,7 @@
 
 import { garminGet } from "../garmin/api.js";
 import { garminFor } from "../users.js";
+import type { Env } from "../types.js";
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 // Garmin answers with a bare list, or a list inside an object, or one object for a single day.
@@ -19,7 +20,7 @@ const dayOf = (r) => String(r?.calendarDate || "").slice(0, 10);
 
 // Garmin's daily figures for a date range: { "<date>": { bodyBattery, sleepScore, sleepSecs, restingHR, hrv } }.
 // Overnight HRV is a separate request (garminHrv), asked for only when Intervals.icu doesn't have it.
-export async function garminDays(env, rider, oldest, newest) {
+export async function garminDays(env: Env, rider, oldest, newest) {
   const g = garminFor(rider);
   if (!g) return null;
   const soft = (path) => garminGet(env, g, path).catch(() => null);
@@ -97,7 +98,7 @@ export function wellnessBlanked(days, garmin) {
 export const isStub = (a) => !!a && (!!a._note || (a.moving_time == null && a.elapsed_time == null && a.icu_training_load == null));
 
 // Garmin's activity list for a date range, in the shape Watts Next reads from Intervals.icu.
-export async function garminActivities(env, rider, oldest, newest, ftp = null) {
+export async function garminActivities(env: Env, rider, oldest, newest, ftp = null) {
   const g = garminFor(rider);
   if (!g) return null;
   const list = await garminGet(env, g, `/activitylist-service/activities/search/activities?start=0&limit=50&startDate=${oldest}&endDate=${newest}`).catch(() => null);

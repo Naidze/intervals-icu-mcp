@@ -31,7 +31,7 @@ const stepDur = (s) => (s < 60 ? `${s} s` : s % 60 ? `${shortDur(s)}` : `${s / 6
 const segZone = (s, u) => u.zoneOf(s.p != null ? s.p : (s.from + s.to) / 2);
 
 // Header summary, e.g. "54 min · 27 min at 200 W", "50 min · 30 min at 4:25/km" or "62 min · 15 min of work".
-export function summaryLine(w: Workout, thr: any) {
+export function summaryLine(w: Partial<Workout>, thr: any) {
   const u = thr && typeof thr === "object" && thr.zoneOf ? thr : unitsFor(sportOf(w), thr);
   const work = flatten(w.steps).filter((s) => s.p != null && s.p > u.work);
   const workSecs = work.reduce((a, s) => a + s.d, 0);

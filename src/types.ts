@@ -17,7 +17,8 @@ export interface Env {
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
   GEMINI_LITE_MODEL?: string;
-  GEMINI_RETRY_MS?: string | number;
+  // Numbers below are strings when set in Cloudflare (the code converts them) and numbers in the tests.
+  GEMINI_RETRY_MS?: number;
   CF_API_TOKEN?: string;
   CF_ACCOUNT_ID?: string;
   WORKERS_AI_MODEL?: string;
@@ -25,12 +26,12 @@ export interface Env {
   WORKERS_SPARE_MODEL?: string;
   WORKERS_CHAT_SPARE_MODEL?: string;
   WORKERS_VISION_MODEL?: string;
-  WORKERS_AI_DAILY?: string | number;
-  WATTS_MAX_RIDERS?: string | number;
-  COACH_TIME_SCALE?: string | number;
+  WORKERS_AI_DAILY?: number;
+  WATTS_MAX_RIDERS?: number;
+  COACH_TIME_SCALE?: number;
   AI_FIRST?: string;
-  AI_RETRY_MS?: string | number;
-  AI_COOLDOWN_MS?: string | number;
+  AI_RETRY_MS?: number;
+  AI_COOLDOWN_MS?: number;
 }
 
 /** A calendar day, YYYY-MM-DD. */
@@ -86,7 +87,7 @@ export interface Session {
   adapted?: string;
   /** The workout before the coach or the rider changed it. */
   original?: string;
-  eventId?: string | number;
+  eventId?: number;
   synced?: string;
   [extra: string]: any;
 }
