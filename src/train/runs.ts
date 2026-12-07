@@ -4,11 +4,12 @@
 //
 // Running plans (methods.js RUN_PROFILES) pick from it by category: easy and long runs by length, hard sessions
 // by level within their category.
+import type { Step } from "../types.js";
 
-const S = (min, p, label) => ({ d: Math.round(min * 60), p, ...(label ? { label } : {}) });
-const R = (min, from, to, label) => ({ d: Math.round(min * 60), from, to, ...(label ? { label } : {}) });
-const X = (reps, steps, label) => ({ reps, steps, ...(label ? { label } : {}) });
-const sec = (s) => s / 60;
+const S = (min: number, p: number, label?: string): Step => ({ d: Math.round(min * 60), p, ...(label ? { label } : {}) });
+const R = (min: number, from: number, to: number, label?: string): Step => ({ d: Math.round(min * 60), from, to, ...(label ? { label } : {}) });
+const X = (reps: number, steps: Step[], label?: string): Step => ({ reps, steps, ...(label ? { label } : {}) });
+const sec = (s: number) => s / 60;
 
 const WU = (min = 10) => R(min, 68, 78, "Warm-up jog");
 const CD = (min = 8) => R(min, 76, 68, "Cool-down jog");

@@ -9,14 +9,15 @@
 
 import { RUN_CATEGORIES, RUN_RAW } from "./runs.js";
 import { HR_MIN_SECS, ZONE_SETS, fmtPace, hrZoneFor, lthrPct, paceAt, sportOf, workAbove, zoneIn } from "./sport.js";
+import type { Step } from "../types.js";
 
 export { RUN_CATEGORIES };
 
 // ---- step builders (durations in minutes, fractions allowed) ----
-const S = (min, p, label) => ({ d: Math.round(min * 60), p, ...(label ? { label } : {}) });
-const R = (min, from, to, label) => ({ d: Math.round(min * 60), from, to, ...(label ? { label } : {}) });
-const X = (reps, steps, label) => ({ reps, steps, ...(label ? { label } : {}) });
-const sec = (s) => s / 60;
+const S = (min: number, p: number, label?: string): Step => ({ d: Math.round(min * 60), p, ...(label ? { label } : {}) });
+const R = (min: number, from: number, to: number, label?: string): Step => ({ d: Math.round(min * 60), from, to, ...(label ? { label } : {}) });
+const X = (reps: number, steps: Step[], label?: string): Step => ({ reps, steps, ...(label ? { label } : {}) });
+const sec = (s: number) => s / 60;
 
 const WU = (min = 10) => R(min, 45, 75, "Warm-up");
 const WU_OPENERS = () => [R(10, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")], "Openers"), S(3, 55, "Easy")];
@@ -119,7 +120,7 @@ const cd = (total) => (total >= 60 ? CD(10) : CD(7));
 const fmtLen = (min) => (min < 1 ? `${Math.round(min * 60)}s` : Number.isInteger(min) ? `${min}` : `${Math.floor(min)}:${String(Math.round((min % 1) * 60)).padStart(2, "0")}`);
 const idLen = (min) => (min < 1 ? `${Math.round(min * 60)}s` : Number.isInteger(min) ? `${min}` : `${Math.round(min * 60)}s`);
 
-function intervals(fam, cat, name, reps, len, p, rest, restP, about, opts = {}) {
+function intervals(fam, cat, name, reps, len, p, rest, restP, about, opts: { openers?: boolean; label?: string; extra?: Step[] } = {}) {
   const work = reps * len;
   const steps = [...(opts.openers ? WU_OPENERS() : [wu(work)]), X(reps, [S(len, p, opts.label || name), S(rest, restP, "Easy")])];
   if (opts.extra) steps.push(...opts.extra);
@@ -142,7 +143,7 @@ for (const m of [45, 105, 210, 240]) {
 }
 for (const m of [60, 90, 120]) {
   const sets = m / 30;
-  push({ id: `end-${m}-cadence`, cat: "endurance", name: `Endurance ${m} with cadence drills`, about: "Z2 riding with spin-ups: 1 minute fast (110+ rpm), then a low-cadence minute (60 rpm) at the same power.", steps: [R(10, 45, 65), X(sets, [S(18, 68), S(1, 68, "Fast cadence 110+"), S(1, 68, "Low cadence 60"), S(sec(30), 50, "Easy")].concat([]), "Drills"), S(m - 10 - sets * 20.5 - 5, 68), R(5, 60, 45)].filter((x) => x.d !== 0 && !(x.d < 0)) });
+  push({ id: `end-${m}-cadence`, cat: "endurance", name: `Endurance ${m} with cadence drills`, about: "Z2 riding with spin-ups: 1 minute fast (110+ rpm), then a low-cadence minute (60 rpm) at the same power.", steps: [R(10, 45, 65), X(sets, [S(18, 68), S(1, 68, "Fast cadence 110+"), S(1, 68, "Low cadence 60"), S(sec(30), 50, "Easy")].concat([]), "Drills"), S(m - 10 - sets * 20.5 - 5, 68), R(5, 60, 45)].filter((x: any) => x.d !== 0 && !(x.d < 0)) });
 }
 push({ id: "end-60-bursts", cat: "endurance", name: "Endurance 60 with bursts", about: "Short Z2 ride with 10-second bursts every 5 minutes.", steps: [R(10, 45, 65), X(8, [S(sec(10), 160, "Burst"), S(sec(290), 66, "Endurance")]), S(5, 66), R(5, 60, 45)] });
 push({ id: "end-150-bursts", cat: "endurance", name: "Endurance 2h30 with bursts", about: "Long Z2 ride with sprint-like bursts in the second half to practise fresh legs when tired.", steps: [R(10, 45, 65), S(70, 67), X(10, [S(sec(15), 160, "Burst"), S(sec(285), 66, "Endurance")]), S(15, 66), R(5, 60, 45)] });
@@ -345,10 +346,10 @@ export const libraryFor = (sport) => (sport === "run" ? RUN_WORKOUTS : WORKOUTS)
 export const categoriesFor = (sport) => (sport === "run" ? RUN_CATEGORIES : CATEGORIES);
 // Workouts the coach built for you (plan.custom), registered when the plan is loaded (sync.js), so every page,
 // check and sync finds them like library workouts.
-const CUSTOM = new Map();
+const CUSTOM = new Map<string, any>();
 // Ids are unique, so earlier ones are kept (a plan read before a save still finds its rides).
 export function useCustom(defs) {
-  for (const d of Object.values(defs || {})) if (d && d.id && Array.isArray(d.steps)) CUSTOM.set(d.id, describe(d));
+  for (const d of Object.values(defs || {}) as any[]) if (d && d.id && Array.isArray(d.steps)) CUSTOM.set(d.id, describe(d));
 }
 // A workout definition { id, cat, name, about, steps } with its duration, load, zones and level worked out.
 export function describe(def) {
@@ -404,7 +405,7 @@ export function toIntervalsText(steps, { sport = "ride", pace = null, by = "pace
   const blocks = [];
   let loose = [];
   const flush = () => { if (loose.length) blocks.push(loose.join("\n")); loose = []; };
-  const emit = (s, name) => {
+  const emit = (s, name?: string) => {
     if (!s.reps) return loose.push(line(s));
     if (s.steps.some((x) => x.reps)) {
       for (let i = 0; i < s.reps; i++) for (const x of s.steps) emit(x, `Set ${i + 1}`);

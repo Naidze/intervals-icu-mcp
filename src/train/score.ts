@@ -16,6 +16,7 @@ import { flatten } from "./workouts.js";
 import { hrGraph } from "./graph.js";
 import { sessionsOn } from "./adapt.js";
 import { fmtPace } from "./sport.js";
+import type { Day, Plan, Workout } from "../types.js";
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const segTarget = (seg) => (seg.p != null ? seg.p : (seg.from + seg.to) / 2);
@@ -118,7 +119,7 @@ const loadScore = (actual, planned) => {
 
 // Score a ride. w: the planned workout (steps, duration, tss). ride: { time, load, watts?, ftp }.
 // Returns { score (0-10, one decimal), exec, dur, load, power: bool, worst?: text }.
-export function scoreRide(w, ride) {
+export function scoreRide(w: Workout, ride) {
   const dur = durScore(ride.time || 0, w.duration);
   const load = loadScore(ride.load, w.tss);
   const ftp = ride.ftp;
@@ -152,7 +153,7 @@ export const TSS_TIP = `<button type="button" class="info" popovertarget="tss-po
 export const TSS_POP = `<div id="tss-pop" popover class="pop"><b>What is TSS?</b><p>Training Stress Score: how much a ride takes out of you, from how long and how hard it is. TSS = hours × IF² × 100, where IF (intensity factor) is your normalised power ÷ FTP. An hour flat out at FTP is 100; an hour easy at 65% of FTP is about 42.</p><p>A planned workout's target TSS comes from its steps. A finished ride's TSS comes from Intervals.icu, from your power. Without power, Intervals.icu estimates it from heart rate, and strength sessions show a heart-rate load.</p><button type="button" class="ghost small" popovertarget="tss-pop" popovertargetaction="hide">Got it</button></div>`;
 
 export const scoreClass = (v) => (v >= 8 ? "sc-hi" : v >= 6 ? "sc-mid" : "sc-lo");
-export const scoreText = (v) => (v == null ? "" : v.toFixed(1));
+export const scoreText = (v: number | null | undefined): string => (v == null ? "" : v.toFixed(1));
 
 // A small score badge for lists, and a line explaining it for the Today and day pages.
 export const scoreBadge = (s) =>
@@ -213,7 +214,7 @@ const runBits = (l) => {
 };
 // The type goes on the numbers line only when it says something the title doesn't ("Workout" never does).
 const sessionType = (l, title) => (l.type && !["Workout", "Other"].includes(l.type) && typeName(l.type).toLowerCase() !== title.toLowerCase() ? typeName(l.type) : "");
-export function liftCards(plan, date, traces, esc, base, fromToday = false, te = null) {
+export function liftCards(plan: Plan, date: Day, traces, esc, base, fromToday = false, te = null) {
   const list = sessionsOn(plan, date);
   if (!list.length) return "";
   const main = plan.lifts?.[date];
