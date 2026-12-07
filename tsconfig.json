@@ -9,6 +9,9 @@
     "allowJs": true,
     "checkJs": false,
     "noEmit": true,
+    // Pages are .tsx, rendered to HTML strings on the Worker with Hono's JSX (no browser framework).
+    "jsx": "react-jsx",
+    "jsxImportSource": "hono/jsx",
     "isolatedModules": true,
     "skipLibCheck": true,
     // strict, except two checks still to switch on (about 1,450 and 400 places, mostly in the pages

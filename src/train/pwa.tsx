@@ -7,16 +7,22 @@ import { ICON_180, ICON_192, ICON_512 } from "./icons.js";
 const BG = "#f4f5f2"; // matches the light page background in layout.js
 
 // <head> tags for every /train page.
-export function headTags(base) {
-  return `<link rel="manifest" href="${base}/manifest.webmanifest">
-<link rel="icon" type="image/png" sizes="192x192" href="${base}/icon-192.png">
-<link rel="apple-touch-icon" href="${base}/apple-touch-icon.png">
-<meta name="theme-color" content="${BG}" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#121414" media="(prefers-color-scheme: dark)">
-<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Watts Next"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("${base}/sw.js",{scope:"${base}/"}).catch(()=>{}))</script>`;
-}
+export const HeadTags = ({ base }: { base: string }) => (
+  <>
+    <link rel="manifest" href={`${base}/manifest.webmanifest`} />
+    <link rel="icon" type="image/png" sizes="192x192" href={`${base}/icon-192.png`} />
+    <link rel="apple-touch-icon" href={`${base}/apple-touch-icon.png`} />
+    <meta name="theme-color" content={BG} media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121414" media="(prefers-color-scheme: dark)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Watts Next" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <script
+      dangerouslySetInnerHTML={{ __html: `if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("${base}/sw.js",{scope:"${base}/"}).catch(()=>{}))` }}
+    />
+  </>
+);
 
 export function manifest(base) {
   return {

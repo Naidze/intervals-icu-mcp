@@ -1,8 +1,8 @@
 // Page shell for /train: header with navigation, shared styles (incl. zone colours for graphs).
 
-import { escapeHtml } from "../util.js";
 import { HOVER_JS } from "./graph.js";
-import { headTags } from "./pwa.js";
+import { HeadTags } from "./pwa.js";
+import { html, Raw, render, type Child } from "./jsx.js";
 import { TSS_POP } from "./score.js";
 import { READY_CSS } from "./readycss.js";
 import { TAILWIND_CSS } from "./styles/tailwind.gen.js";
@@ -207,15 +207,47 @@ ${READY_CSS}`;
 
 // A card of actions, one tappable row each: a bold title, a line on what it does, and a › (the "Other options" list).
 // items: { action (form URL), fields ({ name: value } hidden inputs), title, sub, danger, confirm (text shown on a
-// first tap; the second tap submits), attrs (extra form attributes, already escaped) }. Falsy items are left out.
-export function actionList(items) {
-  const rows = items.filter(Boolean).map((a) => {
-    const hidden = Object.entries(a.fields || {}).map(([k, v]) => `<input type="hidden" name="${escapeHtml(k)}" value="${escapeHtml(v)}">`).join("");
-    const arm = a.confirm ? ` onclick="return this.dataset.armed?true:(this.dataset.armed=1,this.querySelector('b').textContent=${escapeHtml(JSON.stringify(a.confirm))},false)"` : "";
-    return `<form method="post" action="${a.action}"${a.attrs ? " " + a.attrs : ""}>${hidden}<button class="act${a.danger ? " danger" : ""}" type="submit"${arm}><span><b>${a.title}</b>${a.sub ? `<small>${a.sub}</small>` : ""}</span><i aria-hidden="true">›</i></button></form>`;
-  });
-  return rows.length ? `<div class="card actions">${rows.join("")}</div>` : "";
+// first tap; the second tap submits), attrs (extra form attributes) }. Falsy items are left out.
+// A title or sub given as a string is HTML built the old way (already escaped).
+export interface Action {
+  action: string;
+  fields?: Record<string, string | number>;
+  title: Child;
+  sub?: Child;
+  danger?: boolean;
+  confirm?: string;
+  attrs?: Record<string, string>;
 }
+const asHtml = (x: Child) => (typeof x === "string" ? <Raw html={x} /> : x);
+
+export function ActionList({ items }: { items: (Action | null | undefined | false | "")[] }) {
+  const rows = items.filter(Boolean) as Action[];
+  if (!rows.length) return null;
+  return (
+    <div class="card actions">
+      {rows.map((a) => (
+        <form method="post" action={a.action} {...(a.attrs || {})}>
+          {Object.entries(a.fields || {}).map(([k, v]) => (
+            <input type="hidden" name={k} value={String(v)} />
+          ))}
+          <button
+            class={"act" + (a.danger ? " danger" : "")}
+            type="submit"
+            onclick={a.confirm ? `return this.dataset.armed?true:(this.dataset.armed=1,this.querySelector('b').textContent=${JSON.stringify(a.confirm)},false)` : undefined}
+          >
+            <span>
+              <b>{asHtml(a.title)}</b>
+              {a.sub ? <small>{asHtml(a.sub)}</small> : null}
+            </span>
+            <i aria-hidden="true">›</i>
+          </button>
+        </form>
+      ))}
+    </div>
+  );
+}
+/** ActionList as an HTML string, for pages still built from strings. */
+export const actionList = (items: Parameters<typeof ActionList>[0]["items"]) => render(<ActionList items={items} />);
 
 // active: the nav path that is current ("" for Today), or null for pages without nav (sign-in).
 // Forms with data-busy (a JSON list of status texts; data-busy-ai when the AI coach is picked) show a
@@ -234,22 +266,65 @@ f.querySelectorAll('button[type=submit]').forEach(function(b){setTimeout(functio
 addEventListener('pageshow',function(ev){if(ev.persisted){clearInterval(tick);o.remove();delete f.dataset.sent;f.querySelectorAll('button[type=submit]').forEach(function(b){b.disabled=false;});}});
 });})();`;
 
-export function trainPage(base, title, inner, { active = null, status = 200, headers = {} } = {}) {
-  const nav =
-    active == null
-      ? ""
-      : `<nav>${NAV.map(
-          ([p, n]) =>
-            `<a href="${base}${p || "/"}"${p === active ? ' class="on" aria-current="page"' : ""}${p === "/settings" ? ' aria-label="Settings"' : ""}>${p === "/settings" ? '<span class="lbl">Settings</span><span class="ico" aria-hidden="true">⚙</span>' : n}</a>`
-        ).join("")}</nav>`;
-  return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="robots" content="noindex"><title>${escapeHtml(title)} · Watts Next</title>${headTags(base)}<style>${CSS}${TAILWIND_CSS}</style></head><body>
-<header class="top"><div class="bar-in"><a class="brand" href="${base}/"><i></i>Watts Next</a>${nav}</div></header>
-<main>${inner}</main>${inner.includes('popovertarget="tss-pop"') ? TSS_POP : ""}<script>${BUSY_JS}</script>${inner.includes('class="hov"') ? `<script>${HOVER_JS}</script>` : ""}</body></html>`,
-    {
-      status,
-      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", ...headers },
-    }
+interface PageOpts {
+  active?: string | null;
+  status?: number;
+  headers?: Record<string, string>;
+}
+
+function Nav({ base, active }: { base: string; active: string }) {
+  return (
+    <nav>
+      {NAV.map(([p, n]) => (
+        <a href={`${base}${p || "/"}`} {...(p === active ? { class: "on", "aria-current": "page" } : {})} {...(p === "/settings" ? { "aria-label": "Settings" } : {})}>
+          {p === "/settings" ? (
+            <>
+              <span class="lbl">Settings</span>
+              <span class="ico" aria-hidden="true">⚙</span>
+            </>
+          ) : (
+            n
+          )}
+        </a>
+      ))}
+    </nav>
   );
+}
+
+// The page shell: head (PWA tags, all CSS), header with navigation, the page, and the shared scripts.
+// inner: JSX, or an HTML string from a page still built the old way.
+export function trainPage(base: string, title: string, inner: Child, { active = null, status = 200, headers = {} }: PageOpts = {}) {
+  const body = html(inner);
+  const page = (
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+        <meta name="robots" content="noindex" />
+        <title>{title} · Watts Next</title>
+        <HeadTags base={base} />
+        <style dangerouslySetInnerHTML={{ __html: CSS + TAILWIND_CSS }} />
+      </head>
+      <body>
+        <header class="top">
+          <div class="bar-in">
+            <a class="brand" href={`${base}/`}>
+              <i></i>Watts Next
+            </a>
+            {active == null ? null : <Nav base={base} active={active} />}
+          </div>
+        </header>
+        <main>
+          <Raw html={body} />
+        </main>
+        {body.includes('popovertarget="tss-pop"') ? <Raw html={TSS_POP} /> : null}
+        <script dangerouslySetInnerHTML={{ __html: BUSY_JS }} />
+        {body.includes('class="hov"') ? <script dangerouslySetInnerHTML={{ __html: HOVER_JS }} /> : null}
+      </body>
+    </html>
+  );
+  return new Response("<!doctype html>" + render(page), {
+    status,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", ...headers },
+  });
 }
