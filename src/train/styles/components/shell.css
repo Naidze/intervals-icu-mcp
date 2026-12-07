@@ -1,0 +1,97 @@
+/* Page shell: top bar, brand, navigation and headings. */
+header.top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+.bar-in {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.brand {
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brand i {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, var(--z2), var(--z3) 55%, var(--z5));
+}
+nav {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+  overflow-x: auto;
+}
+nav a {
+  text-decoration: none;
+  color: var(--muted);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+nav a.on {
+  background: var(--soft);
+  color: var(--ink);
+}
+main {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 24px 16px 64px;
+}
+h1 {
+  font-size: 24px;
+  letter-spacing: -0.01em;
+  margin: 0 0 4px;
+}
+h2 {
+  font-size: 17px;
+  margin: 28px 0 10px;
+}
+p.sub {
+  color: var(--muted);
+  margin: 0 0 20px;
+}
+@media (max-width: 520px) {
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  nav {
+    gap: 0;
+  }
+  nav a {
+    padding: 6px 8px;
+    font-size: 14px;
+  }
+}
+nav .ico {
+  display: none;
+}
+@media (max-width: 620px) {
+  nav .lbl {
+    display: none;
+  }
+  nav .ico {
+    display: inline;
+  }
+}
+@media (max-width: 620px) {
+  nav a {
+    padding: 6px 7px;
+    font-size: 13px;
+  }
+}

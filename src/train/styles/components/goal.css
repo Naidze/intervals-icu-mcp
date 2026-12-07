@@ -1,0 +1,135 @@
+/* Goal header and the goal form (options, HR zones table, day pickers). */
+.goalhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.goalhead > div:first-child {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.goalhead .sub {
+  margin-bottom: 14px;
+}
+.goalhead .acts {
+  flex: 0 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 2px;
+}
+@media (max-width: 640px) {
+  .goalhead.stack {
+    flex-direction: column;
+    gap: 0;
+  }
+  .goalhead.stack > div:first-child {
+    flex: none;
+  }
+  .goalhead.stack .sub {
+    margin-bottom: 12px;
+  }
+  .goalhead.stack .acts {
+    justify-content: flex-start;
+    padding: 0;
+    margin-bottom: 20px;
+  }
+}
+form#goal .card {
+  margin-bottom: 12px;
+}
+h2.first {
+  margin-top: 0;
+}
+.opts {
+  display: grid;
+  gap: 8px;
+}
+.opts.two {
+  grid-template-columns: 1fr 1fr;
+}
+table.hrz {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+  font-size: 14px;
+}
+table.hrz td {
+  padding: 6px 4px;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+table.hrz input {
+  width: 64px;
+  display: inline-block;
+  padding: 6px 8px;
+}
+table.hrz td:last-child {
+  white-space: nowrap;
+}
+table.hrz td.zlo {
+  white-space: nowrap;
+  color: var(--muted);
+}
+table.hrz td:nth-child(2) {
+  white-space: nowrap;
+}
+label.opt {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-weight: 400;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+label.opt input {
+  width: auto;
+  margin-top: 4px;
+}
+label.opt b {
+  display: block;
+  font-weight: 600;
+}
+label.opt small {
+  color: var(--muted);
+  font-size: 13px;
+}
+label.opt:has(input:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--card));
+}
+.evf {
+  margin-top: 14px;
+}
+.days {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+label.dayopt {
+  margin: 0;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--muted);
+}
+label.dayopt span {
+  display: block;
+  margin-bottom: 4px;
+}
+label.dayopt small {
+  margin-left: 6px;
+  font-weight: 500;
+  color: var(--accent, inherit);
+}
+label.dayopt.past {
+  opacity: 0.5;
+}
+a.oneoff {
+  color: inherit;
+  text-decoration: underline dotted;
+}

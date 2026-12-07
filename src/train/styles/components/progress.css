@@ -1,0 +1,77 @@
+/* Progress page charts and hover tooltips. */
+.hov {
+  position: relative;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.hov-line {
+  position: absolute;
+  top: 0;
+  bottom: 22px;
+  width: 1px;
+  background: var(--muted);
+  pointer-events: none;
+  opacity: 0.6;
+}
+.hov-tip {
+  position: absolute;
+  top: 4px;
+  z-index: 3;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.hov-tip > b {
+  display: block;
+  margin-bottom: 2px;
+}
+.hov-tip div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.hov-tip div b {
+  color: var(--ink);
+}
+svg .ln {
+  fill: none;
+  stroke-width: 2.2;
+}
+svg .l-ctl {
+  stroke: var(--z2);
+}
+svg .l-atl {
+  stroke: var(--z5);
+}
+svg .l-form {
+  stroke: var(--z3);
+  stroke-dasharray: 4 3;
+}
+i.sw.l-ctl {
+  background: var(--z2);
+}
+i.sw.l-atl {
+  background: var(--z5);
+}
+i.sw.l-form {
+  background: var(--z3);
+}
+svg .lb.plan {
+  fill: var(--line);
+}
+svg .lb.act {
+  fill: var(--accent);
+}
+i.sw.plan {
+  background: var(--line);
+}
+i.sw.act {
+  background: var(--accent);
+}

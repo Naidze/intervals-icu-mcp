@@ -1,0 +1,21 @@
+/* The coach's note card on Today. */
+.coachnote {
+  margin-top: 12px;
+  border-left: 4px solid var(--accent);
+}
+.coachnote b {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+.coachnote p {
+  color: var(--ink);
+  margin: 4px 0 6px;
+}
+.coachnote a {
+  font-size: 14px;
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}

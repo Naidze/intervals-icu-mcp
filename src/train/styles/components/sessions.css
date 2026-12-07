@@ -1,0 +1,75 @@
+/* Session lists (week rows, day sessions, strength and run labels). */
+ul.sess {
+  list-style: none;
+  padding: 0 0 10px 2px;
+  margin: 0;
+}
+ul.sess li {
+  display: grid;
+  grid-template-columns: 32px 90px 1fr auto auto;
+  gap: 4px 12px;
+  padding: 5px 0;
+  font-size: 14px;
+  align-items: center;
+}
+ul.sess li .st {
+  text-align: center;
+}
+ul.sess li .st b.score {
+  font-size: 12px;
+  padding: 3px 5px;
+  min-width: 26px;
+  text-align: center;
+  vertical-align: 0;
+}
+ul.sess li .du {
+  white-space: nowrap;
+}
+ul.sess li .du small {
+  font-size: 12px;
+}
+ul.sess li .d,
+ul.sess li span {
+  color: var(--muted);
+  font-size: 13px;
+}
+ul.sess li a {
+  font-weight: 600;
+  text-decoration: none;
+}
+ul.sess li.past {
+  opacity: 0.55;
+}
+ul.sess li.today a {
+  color: var(--accent);
+}
+@media (max-width: 640px) {
+  ul.sess li {
+    grid-template-columns: 32px 76px 1fr auto;
+    gap: 4px 10px;
+  }
+  ul.sess li .r {
+    display: none;
+  }
+}
+small.gym {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--z5);
+}
+small.run {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--z2);
+}
+.runline {
+  color: var(--muted);
+  margin: -6px 0 14px;
+}
+ul.sess li.strength a {
+  color: var(--z5);
+}
+ul.sess li.restday .rn {
+  font-style: italic;
+}
