@@ -113,7 +113,7 @@ const t3030 = toIntervalsText(workoutById("vo2-30-30").steps);
 assert(t3030.includes("Set 1 8x\n- 30s 125%\n- 30s 50%") && t3030.includes("Set 3 8x") && !/\d+x\n\S+ \d+x/.test(t3030), "nested repeats are written out set by set");
 assert(toIntervalsText(workoutById("sp-6x15").steps).includes("- 4m45s 50%"), "mixed minute/second durations");
 const g = powerGraph(ss.steps, 230);
-assert(g.includes("FTP 230 W") && g.includes(">207 W<") && g.includes(">20'<"), "graph has FTP line, watts and duration labels");
+assert(g.includes("FTP 230 W") && g.includes(">207 W<") && g.includes(">20&#39;<"), "graph has FTP line, watts and duration labels");
 assert(g.includes('class="z2"') && g.includes("<polygon"), "graph colours by zone and draws ramps as slopes");
 assert(!powerGraph(ss.steps, 230, { compact: true }).includes("<text"), "compact graph has no labels");
 assert(summaryLine(ss, 230) === "1 h 13 · 40 min at 207 W", "summary line: " + summaryLine(ss, 230));
@@ -424,11 +424,11 @@ assert(calls.some((c) => c.key === "ownerkey" && c.url.endsWith("/sport-settings
 
 // --- library ---
 html = await (await req("/watts-next/workouts")).text();
-assert((html.match(/class="wk"/g) || []).length === WORKOUTS.length, "library lists every workout");
+assert((html.match(/class="wk[ "]/g) || []).length === WORKOUTS.length, "library lists every workout");
 html = await (await req("/watts-next/workouts?c=vo2max")).text();
-assert((html.match(/class="wk"/g) || []).length === WORKOUTS.filter((w) => w.cat === "vo2max").length && html.includes('class="on">VO2max'), "category filter");
+assert((html.match(/class="wk[ "]/g) || []).length === WORKOUTS.filter((w) => w.cat === "vo2max").length && html.includes('aria-current="page">VO2max'), "category filter");
 html = await (await req("/watts-next/workouts?c=threshold&d=short")).text();
-assert((html.match(/class="wk"/g) || []).length === WORKOUTS.filter((w) => w.cat === "threshold" && w.duration < 50 * 60).length && html.includes('class="on">Under 50 min'), "length filter combines with type");
+assert((html.match(/class="wk[ "]/g) || []).length === WORKOUTS.filter((w) => w.cat === "threshold" && w.duration < 50 * 60).length && html.includes('aria-current="page">Under 50 min'), "length filter combines with type");
 html = await (await req("/watts-next/workouts/ss-2x20")).text();
 assert(html.includes("<svg") && html.includes("207 W") && html.includes('name="date"') && html.includes('value="20'), "workout page: graph in watts and a date to send");
 r = await req("/watts-next/workouts/nope");

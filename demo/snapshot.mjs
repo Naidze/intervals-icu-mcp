@@ -567,7 +567,7 @@ while (queue.length) {
   }
   let html = await res.text();
   html = html.replace(/href="\/watts-next([^"]*)"/g, (all, rel) => {
-    const r = rel || "/";
+    const r = (rel || "/").replace(/&amp;/g, "&"); // JSX pages write & in links as &amp; (valid HTML)
     if (SKIP.some((re) => re.test(r))) return `href="#" data-demo-off`;
     if (/\.(png|webmanifest|js)$/.test(r)) return all;
     const sp = staticPath(r);

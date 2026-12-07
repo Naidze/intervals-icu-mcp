@@ -1,7 +1,7 @@
 /* Tailwind for Watts Next. Built by scripts/build-css.mjs into src/train/styles/tailwind.gen.ts (not committed),
    which the page shell inlines like the rest of the CSS.
-   No preflight (Tailwind's CSS reset): the pages keep their own base styles from layout. Utilities sit in a
-   cascade layer, so the older unlayered CSS in layout wins wherever both style the same thing. */
+   No preflight (Tailwind's CSS reset): the pages keep their own base styles from layout. The older styles there
+   sit in a `legacy` cascade layer declared before Tailwind's, so a Tailwind class always wins over an old rule. */
 @layer theme, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
