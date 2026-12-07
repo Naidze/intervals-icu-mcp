@@ -108,7 +108,7 @@ How it works:
 The Worker answers at **`https://naidzinavicius.dev/intervals-mcp/...`** and at the old `*.workers.dev` address. Any other path on the domain stays on GitHub Pages.
 
 - `wrangler.toml` holds the route `naidzinavicius.dev/intervals-mcp*` and `workers_dev = true`, so a Git deploy sets both up. The domain's DNS must be on Cloudflare.
-- The code strips an optional `/intervals-mcp` prefix (`BASE_PATH` in `src/config.js`). Every link it generates (join form, connector URLs, admin calls) keeps whichever address the request came in on.
+- The code strips an optional `/intervals-mcp` prefix (`BASE_PATH` in `src/config.ts`). Every link it generates (join form, connector URLs, admin calls) keeps whichever address the request came in on.
 - New sign-ups through `naidzinavicius.dev/intervals-mcp/join` get `https://naidzinavicius.dev/intervals-mcp/mcp/<token>`. Existing workers.dev URLs keep working, and any token works on both addresses.
 
 New addresses:
@@ -227,14 +227,14 @@ Watts Next is a training coach in the same Worker (the app name in page titles, 
 
 ## Code layout
 
-Plain JavaScript modules, no runtime dependencies. Wrangler bundles them from `src/index.js`.
+TypeScript and JavaScript modules (moving to TypeScript file by file), no runtime dependencies. Wrangler bundles them from `src/index.ts`; `npm test` type-checks with `tsc` and runs the tests with `tsx`. Shared types (the Worker's `Env`, the plan, sessions, workouts) are in `src/types.ts`.
 
 | Path | What's in it |
 | --- | --- |
-| `src/index.js` | The router: maps each path to its handler |
-| `src/config.js` | App name, version, `BASE_PATH`, supported MCP protocol versions |
+| `src/index.ts` | The router: maps each path to its handler |
+| `src/config.ts` | App name, version, `BASE_PATH`, supported MCP protocol versions |
 | `src/texts.js` | Default AI instructions (`DEFAULT_GUIDE`, `DEFAULT_COACH`) and help (`DEFAULT_HELP`), and loading the edited versions from KV |
-| `src/util.js` | Hashing, tokens, HTML escaping, date and number helpers |
+| `src/util.ts` | Hashing, tokens, HTML escaping, date and number helpers |
 | `src/users.js` | Finding a member by connector URL token or OAuth subject, their Intervals.icu credential (`credOf`), the owner check (`isOwner`), and the member's own Garmin key for the connector (`memberGarmin`) |
 | `src/mcp.js` | MCP JSON-RPC handling and the stateless HTTP transport |
 | `src/intervals/` | `api.js` (Intervals.icu client, API key or Bearer token), `oauth.js` (Connect Intervals.icu), `format.js` (records to text), `tools.js` (tool definitions and calls) |
@@ -251,7 +251,7 @@ Plain JavaScript modules, no runtime dependencies. Wrangler bundles them from `s
 - **Gemini:** consumer accounts can't add custom connectors like this one.
 - **Cost:** a group of about 10 fits well inside Cloudflare's free tier.
 - **Trust:** friends' Intervals.icu tokens or API keys are stored in your KV, so you, as the Cloudflare account owner, could read them. Tell them that. Anyone can disconnect the app or revoke their key in Intervals.icu at any time.
-- **Tests:** run `node test.mjs` (264 cases, with mocked KV, Intervals.icu and Garmin APIs).
+- **Tests:** run `npm test` (type check, then the tests with mocked KV, Intervals.icu and Garmin APIs).
 
 ## Portfolio demo of /watts-next
 

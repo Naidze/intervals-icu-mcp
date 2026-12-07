@@ -1,0 +1,18 @@
+{
+  // Type checking only: Wrangler (esbuild) builds the Worker, tsx runs the tests and the demo.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "types": ["@cloudflare/workers-types"],
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "strict": false,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src"]
+}

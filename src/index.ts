@@ -33,14 +33,15 @@ import { handleTrain, scheduledTrain } from "./train/index.js";
 const COACH_PATH = "/watts-next";
 const OLD_COACH_PATH = "/train";
 import { privacyPage } from "./pages/privacy.js";
+import type { Env } from "./types.js";
 
 export default {
   // Cron trigger (wrangler.toml [triggers]): the training coach's daily plan update.
-  async scheduled(event, env, ctx) {
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(scheduledTrain(env));
   },
 
-  async fetch(request, env, ctx) {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     // Watts Next, the training coach (the owner, and riders the owner approves): naidzinavicius.dev/watts-next (own Worker route) or
     // <base>/watts-next.
@@ -80,4 +81,4 @@ export default {
     if (path === "/") return Response.redirect(url.origin + base + "/join", 302);
     return new Response("Not found", { status: 404 });
   },
-};
+} satisfies ExportedHandler<Env>;
