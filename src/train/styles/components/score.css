@@ -1,0 +1,47 @@
+/* Workout score badges and done/missed marks. */
+b.score {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 5px;
+  color: #fff;
+  vertical-align: 1px;
+}
+b.score.big {
+  font-size: 18px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  margin-right: 10px;
+  vertical-align: 0;
+}
+b.score.sc-hi {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+b.score.sc-mid {
+  background: var(--z4);
+  color: #222;
+}
+b.score.sc-lo {
+  background: var(--err);
+  color: var(--card);
+}
+p.scoreline {
+  display: flex;
+  align-items: flex-start;
+  margin: 12px 0 4px;
+}
+i.mk {
+  font-style: normal;
+  font-weight: 700;
+}
+i.mk.ok {
+  color: var(--accent);
+}
+i.mk.miss {
+  color: var(--err);
+}
+i.mk.ad {
+  color: var(--z5);
+}

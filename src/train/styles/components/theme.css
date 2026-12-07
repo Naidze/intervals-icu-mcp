@@ -1,0 +1,61 @@
+/* Colours (light and dark), zone colours and page basics. */
+:root {
+  --bg: #f4f5f2;
+  --card: #fff;
+  --ink: #17191a;
+  --muted: #676d70;
+  --line: #e1e3de;
+  --soft: #eceee9;
+  --accent: #1f7a5a;
+  --accent-ink: #fff;
+  --err: #b3261e;
+  --z1: #9aa0a6;
+  --z2: #4a7fe0;
+  --z3: #3aa565;
+  --z4: #e2b52b;
+  --z5: #ec8432;
+  --z6: #d9473f;
+  --gtext: #454b4f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121414;
+    --card: #1b1e1e;
+    --ink: #eceeec;
+    --muted: #9aa19f;
+    --line: #2d3231;
+    --soft: #242828;
+    --accent: #5cc49a;
+    --accent-ink: #0d1a14;
+    --err: #ff8a80;
+    --z1: #6f767b;
+    --z2: #5b8ff0;
+    --z3: #4cb977;
+    --z4: #e9c03f;
+    --z5: #f39447;
+    --z6: #e9594f;
+    --gtext: #c9cfcd;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+}
+body {
+  margin: 0;
+  overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    15px/1.5 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+}
+a {
+  color: inherit;
+}

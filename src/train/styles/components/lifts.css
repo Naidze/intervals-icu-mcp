@@ -1,0 +1,19 @@
+/* Strength and other session cards (main-session pick). */
+ul.lifts {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+ul.lifts li {
+  padding: 3px 0;
+}
+.ghead span.pill.main {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  padding: 1px 9px;
+  border-radius: 999px;
+}
+form.mainpick {
+  margin: 10px 0 0;
+}

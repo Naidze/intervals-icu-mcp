@@ -1,0 +1,57 @@
+/* The (i) info button and its popover. */
+button.info {
+  display: inline-grid;
+  place-items: center;
+  width: 0.85em;
+  height: 0.85em;
+  min-width: 12px;
+  min-height: 12px;
+  max-width: 14px;
+  max-height: 14px;
+  padding: 0;
+  margin: 0 0 0 4px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  background: none;
+  color: var(--muted);
+  font:
+    italic 700 9px/1 Georgia,
+    serif;
+  vertical-align: baseline;
+  position: relative;
+  top: -0.05em;
+  cursor: pointer;
+  opacity: 0.9;
+}
+button.info::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+button.info:hover {
+  color: var(--accent);
+}
+.pop {
+  max-width: min(380px, calc(100vw - 32px));
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.pop::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+}
+.pop > b {
+  font-size: 16px;
+}
+.pop p {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+.pop button {
+  margin-top: 14px;
+}

@@ -1,0 +1,99 @@
+/* Labels, inputs, buttons, rows, notes and messages, checkbox pills. */
+label {
+  display: block;
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+input,
+select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+[hidden] {
+  display: none !important;
+}
+button,
+.btn {
+  display: inline-block;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  text-decoration: none;
+}
+button.ghost,
+.btn.ghost {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+.row > .grow {
+  flex: 1;
+  min-width: 160px;
+}
+.note {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 8px;
+}
+.ok {
+  color: var(--accent);
+  font-weight: 600;
+}
+.err {
+  color: var(--err);
+  font-weight: 600;
+}
+.flash {
+  padding: 10px 14px;
+  border-radius: 10px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.btn.small,
+button.small {
+  padding: 7px 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.chks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+label.chk {
+  margin: 0;
+  font-weight: 600;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+label.chk input {
+  width: auto;
+}
+label.chk:has(input:checked) {
+  border-color: var(--z5);
+  background: color-mix(in srgb, var(--z5) 10%, var(--card));
+}
