@@ -2,9 +2,9 @@
 
 import { fmtPace, paceAt, unitsOf } from "./sport.js";
 import { addDays, escapeHtml as esc, plainDates } from "../util.js";
-import { longDur, powerGraph, summaryLine } from "./graph.js";
+import { PowerGraph, longDur, summaryLine } from "./graph.js";
 import { ActionList, actionList, trainPage } from "./layout.js";
-import { Raw, render } from "./jsx.js";
+import { Raw, render, type Child } from "./jsx.js";
 import {
   FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime,
 } from "./plan.js";
@@ -98,32 +98,85 @@ const timeIn = (iso, tz) => {
   }
 };
 
-function readinessCard(plan, today, base, tz, snap = null) {
+function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; today: string; base: string; tz?: string; snap?: any }) {
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
   // With Garmin data: the score and a link to the Readiness page, where the tiles and graphs are (readypage.js).
   const tiles = snap && snap.date === today;
   const c = r?.checkin;
-  const feelBtns = Object.entries(FEELINGS)
-    .reverse()
-    .map(([v, l]) => `<button type="submit" name="feel" value="${v}" class="feel${c && String(c.feel) === v ? " on" : ""}">${l}</button>`)
-    .join("");
-  const reasons = r && r.reasons.length ? `<ul class="why">${r.reasons.map((x) => `<li class="${x.delta < 0 ? "neg" : "pos"}">${esc(x.text)}</li>`).join("")}</ul>` : "";
-  return `<div class="card ready">
-${r ? `<div class="rhead"><div class="ring b-${r.band}" style="--v:${r.score}"><b>${r.score}</b></div><div><h2>${BAND[r.band][0]}</h2><p class="note" style="margin:0">${BAND[r.band][1]}${r.form != null && !tiles ? ` Form ${Math.round(r.form)}.` : ""}</p></div>${tiles ? `<a class="more" href="${base}/readiness">Details ›</a>` : ""}</div>${reasons}${r.by === "ai" ? `<p class="note" style="margin:8px 0 0">The AI coach reviewed today and the coming days.</p>` : r.by === "rules-fallback" ? `<p class="note" style="margin:8px 0 0">The AI coach couldn't answer${r.aiError ? ` (${esc(r.aiError)})` : ""}, so the training rules adjusted today.${(r.aiTries || 0) < AI_TRIES ? " It will try again in a few minutes." : ""}</p>` : ""}` : `<h2 style="margin:0 0 4px">How are you today?</h2>`}
-<form method="post" action="${base}/checkin" class="checkin"${plan.aiDaily ? ` data-busy="${busyAttr(BUSY_DAILY)}"` : ""}><span class="note">${c ? "Your check-in:" : "How do you feel?"}</span><div class="feels">${feelBtns}</div>
-<label class="sick"><input type="checkbox" role="switch" name="sick" value="1"${c?.sick ? " checked" : ""} onchange="this.form.requestSubmit()"> Sick or injured</label></form>
-<form method="post" action="${base}/refresh" class="refresh" data-busy="${busyAttr(BUSY_REFRESH)}"><span class="note">${r?.at ? `Updated ${timeIn(r.at, tz)}.` : ""} New sleep or HRV data?</span><button class="ghost small" type="submit">Refresh</button></form></div>`;
+  return (
+    <div class="card ready">
+      {r ? (
+        <>
+          <div class="rhead">
+            <div class={`ring b-${r.band}`} style={`--v:${r.score}`}>
+              <b>{r.score}</b>
+            </div>
+            <div>
+              <h2>{BAND[r.band][0]}</h2>
+              <p class="note m-0">
+                {BAND[r.band][1]}
+                {r.form != null && !tiles ? ` Form ${Math.round(r.form)}.` : ""}
+              </p>
+            </div>
+            {tiles ? (
+              <a class="more" href={`${base}/readiness`}>
+                Details ›
+              </a>
+            ) : null}
+          </div>
+          {r.reasons.length ? (
+            <ul class="why">
+              {r.reasons.map((x) => (
+                <li class={x.delta < 0 ? "neg" : "pos"}>{x.text}</li>
+              ))}
+            </ul>
+          ) : null}
+          {r.by === "ai" ? (
+            <p class="note mt-2 mx-0 mb-0">The AI coach reviewed today and the coming days.</p>
+          ) : r.by === "rules-fallback" ? (
+            <p class="note mt-2 mx-0 mb-0">
+              The AI coach couldn't answer{r.aiError ? ` (${r.aiError})` : ""}, so the training rules adjusted today.
+              {(r.aiTries || 0) < AI_TRIES ? " It will try again in a few minutes." : ""}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <h2 class="m-0 mb-1">How are you today?</h2>
+      )}
+      <form method="post" action={`${base}/checkin`} class="checkin" data-busy={plan.aiDaily ? JSON.stringify(BUSY_DAILY) : undefined}>
+        <span class="note">{c ? "Your check-in:" : "How do you feel?"}</span>
+        <div class="feels">
+          {Object.entries(FEELINGS)
+            .reverse()
+            .map(([v, l]) => (
+              <button type="submit" name="feel" value={v} class={`feel${c && String(c.feel) === v ? " on" : ""}`}>
+                {l as string}
+              </button>
+            ))}
+        </div>
+        <label class="sick">
+          <input type="checkbox" role="switch" name="sick" value="1" checked={!!c?.sick} onchange="this.form.requestSubmit()" /> Sick or injured
+        </label>
+      </form>
+      <form method="post" action={`${base}/refresh`} class="refresh" data-busy={JSON.stringify(BUSY_REFRESH)}>
+        <span class="note">{r?.at ? `Updated ${timeIn(r.at, tz)}.` : ""} New sleep or HRV data?</span>
+        <button class="ghost small" type="submit">
+          Refresh
+        </button>
+      </form>
+    </div>
+  );
 }
 
 // "Adjusted from X." plus the reason from the change log, in plain words: sentences that only repeat the swap
 // ("Changed 2026-12-01 from A to B.") are dropped and dates read as "today" / "Wed 2 Dec". Only a log line that
 // led to the ride on the day now gives the reason (an older change may be about a ride that was replaced again),
 // and a ride by the same name as the one planned isn't called adjusted.
-function adaptedNote(plan, todays, today) {
+function AdaptedNote({ plan, todays, today }: { plan: any; todays: any[]; today: string }) {
   const s = todays.find((x) => x.adapted && x.original && x.status !== "skipped");
-  if (!s) return "";
+  if (!s) return null;
   const now = workoutById(s.workoutId)?.name || "", was = workoutById(s.original)?.name || "";
-  if (!now || now === was) return "";
+  if (!now || now === was) return null;
   const text = (plan.log || []).find((l) => l.date === s.date && String(l.text || "").includes(now))?.text || "";
   const why = plainDates(
     text
@@ -132,86 +185,185 @@ function adaptedNote(plan, todays, today) {
       .join(" "),
     today
   );
-  return `<div class="flash">Adjusted from <b>${esc(was)}</b>.${why ? " " + esc(why) : ""}</div>`;
+  return (
+    <div class="flash">
+      Adjusted from <b>{was}</b>.{why ? " " + why : ""}
+    </div>
+  );
 }
+const adaptedNote = (plan, todays, today) => render(<AdaptedNote plan={plan} todays={todays} today={today} />);
 
 export { plainDates, adaptedNote };
 
-function rpePrompts(plan, today, base) {
+function RpePrompts({ plan, today, base }: { plan: any; today: string; base: string }) {
   const due = allSessions(plan).filter((s) => s.status === "done" && s.rpe == null && s.date >= addDays(today, -3) && s.date <= today);
-  if (!due.length) return "";
-  return due
-    .map((s) => {
-      const w = workoutById(s.workoutId);
-      return `<form class="card rpe" method="post" action="${base}/rpe"><input type="hidden" name="date" value="${s.date}"><div><b>How hard was ${esc(w.name)}?</b><span class="note" style="display:block;margin:0">${dayLabel(s.date)} · 1 = very easy, 10 = all-out</span></div><div class="rpes">${Array.from(
-        { length: 10 },
-        (_, i) => `<button type="submit" name="rpe" value="${i + 1}">${i + 1}</button>`
-      ).join("")}</div></form>`;
-    })
-    .join("");
+  return (
+    <>
+      {due.map((s) => (
+        <form class="card rpe" method="post" action={`${base}/rpe`}>
+          <input type="hidden" name="date" value={s.date} />
+          <div>
+            <b>How hard was {workoutById(s.workoutId).name}?</b>
+            <span class="note block m-0">{dayLabel(s.date)} · 1 = very easy, 10 = all-out</span>
+          </div>
+          <div class="rpes">
+            {Array.from({ length: 10 }, (_, i) => (
+              <button type="submit" name="rpe" value={i + 1}>
+                {i + 1}
+              </button>
+            ))}
+          </div>
+        </form>
+      ))}
+    </>
+  );
 }
 
-function changeLog(plan, today) {
+function ChangeLog({ plan, today }: { plan: any; today: string }) {
   const log = (plan.log || []).slice(0, 6);
-  if (!log.length) return "";
-  return `<h2>Recent changes</h2><div class="card"><ul class="list">${log.map((l) => `<li><div>${esc(plainDates(l.text, today))}</div><span>${dayLabel(l.at)}</span></li>`).join("")}</ul></div>`;
+  if (!log.length) return null;
+  return (
+    <>
+      <h2>Recent changes</h2>
+      <div class="card">
+        <ul class="list">
+          {log.map((l) => (
+            <li>
+              <div>{plainDates(l.text, today)}</div>
+              <span>{dayLabel(l.at)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </>
+  );
 }
 
-export function noPlanHome(base, athlete, ftp, notice = "") {
+export function noPlanHome(base: string, athlete: any, ftp: number | null, notice = "") {
   return trainPage(
     base,
     "Today",
-    `${notice}<h1>${athlete?.name ? `Hi, ${esc(athlete.name.split(" ")[0])}` : "Welcome"}</h1>
-<p class="sub">${ftp ? `FTP ${ftp} W. ` : ""}Tell me what you're training for and when you can ride. You'll get a plan built in phases, and it goes straight to your Intervals.icu calendar.</p>
-<a class="btn" href="${base}/plan/new">Set your goal</a> <a class="btn ghost" href="${base}/workouts">Browse workouts</a>`,
+    <>
+      <Raw html={notice} />
+      <h1>{athlete?.name ? `Hi, ${athlete.name.split(" ")[0]}` : "Welcome"}</h1>
+      <p class="sub">{ftp ? `FTP ${ftp} W. ` : ""}Tell me what you're training for and when you can ride. You'll get a plan built in phases, and it goes straight to your Intervals.icu calendar.</p>
+      <a class="btn" href={`${base}/plan/new`}>
+        Set your goal
+      </a>{" "}
+      <a class="btn ghost" href={`${base}/workouts`}>
+        Browse workouts
+      </a>
+    </>,
     { active: "" }
   );
 }
 
-export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null, thrSkip = null }, plan, today) {
+// A small "Rest day" card: title and one line.
+const RestCard = ({ title, children }: { title: string; children: Child }) => (
+  <div class="card">
+    <h2 class="m-0 mb-1">{title}</h2>
+    {children}
+  </div>
+);
+
+export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null, thrSkip = null }: any, plan: any, today: string) {
   const U = unitsOf(thr);
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
   const next = allSessions(plan).find((s) => s.date > today && s.status === "planned");
   const toGo = daysBetween(today, plan.goal.date);
-  const aiF = AI_FLASH[url.searchParams.get("ai")];
-  const flash = updating
-    ? `<div class="flash" id="refreshing" data-since="${updating}"><span class="spin"></span> Getting today ready: reading your sleep, HRV and rides. This page updates by itself in a moment.</div><script>${REFRESH_JS(base, "")}</script>`
-    : url.searchParams.get("made")
-    ? `<div class="flash ${["none", "limit"].includes(url.searchParams.get("ai")) ? "err" : "ok"}">Your plan is ready. The next ${SYNC_DAYS} days are on your Intervals.icu calendar.${aiF ? " " + aiF : ""}</div>`
-    : url.searchParams.get("synced")
-      ? `<div class="flash ok">Synced to Intervals.icu.</div>`
-      : url.searchParams.get("mained")
-        ? `<div class="flash ok">Main session changed.</div>`
-      : url.searchParams.get("refreshed")
-        ? `<div class="flash ok">Today is refreshed with your latest data.</div>`
-        : /^\d+$/.test(url.searchParams.get("refreshing") || "")
-          ? `<div class="flash" id="refreshing" data-since="${url.searchParams.get("refreshing")}"><span class="spin"></span> Your latest data is in. The coach is updating today's ride and note, and this page updates by itself in a moment.</div><script>${REFRESH_JS(base)}</script>`
-        : url.searchParams.get("syncerr")
-        ? `<div class="flash err">Couldn't reach Intervals.icu. Try Sync now again in a moment.</div>`
-        : "";
+  const q = (k: string) => url.searchParams.get(k);
+  const aiF = AI_FLASH[q("ai")];
+  const nextLine = next ? ` Next: ${workoutById(next.workoutId).name} on ${dayLabel(next.date)}.` : "";
+  const Refreshing = ({ since, after, children }: { since: string | number; after?: string; children: Child }) => (
+    <>
+      <div class="flash" id="refreshing" data-since={since}>
+        <span class="spin"></span> {children}
+      </div>
+      <script dangerouslySetInnerHTML={{ __html: REFRESH_JS(base, after) }} />
+    </>
+  );
+  const flash = updating ? (
+    <Refreshing since={updating} after="">
+      Getting today ready: reading your sleep, HRV and rides. This page updates by itself in a moment.
+    </Refreshing>
+  ) : q("made") ? (
+    <div class={`flash ${["none", "limit"].includes(q("ai")) ? "err" : "ok"}`}>
+      Your plan is ready. The next {SYNC_DAYS} days are on your Intervals.icu calendar.{aiF ? " " + aiF : ""}
+    </div>
+  ) : q("synced") ? (
+    <div class="flash ok">Synced to Intervals.icu.</div>
+  ) : q("mained") ? (
+    <div class="flash ok">Main session changed.</div>
+  ) : q("refreshed") ? (
+    <div class="flash ok">Today is refreshed with your latest data.</div>
+  ) : /^\d+$/.test(q("refreshing") || "") ? (
+    <Refreshing since={q("refreshing")}>Your latest data is in. The coach is updating today's ride and note, and this page updates by itself in a moment.</Refreshing>
+  ) : q("syncerr") ? (
+    <div class="flash err">Couldn't reach Intervals.icu. Try Sync now again in a moment.</div>
+  ) : null;
 
-  const todayCard = todays.length
-    ? todays
-        .map((s) => {
-          const w = workoutById(s.workoutId);
-          if (s.adapted === "rest-day" && s.status === "skipped")
-            return `<div class="card"><h2 style="margin:0 0 4px">Rest day</h2><p class="note" style="margin:0">${esc(w.name)} is off today so you can recover. If you feel better later today, check in again and it comes back.${next ? ` Next: ${esc(workoutById(next.workoutId).name)} on ${dayLabel(next.date)}.` : ""}</p></div>`;
-          // Skipped (by you, or the coach when you asked): a day off, with a way back.
-          if (s.status === "skipped")
-            return `<div class="card"><h2 style="margin:0 0 4px">Rest day</h2><p class="note" style="margin:0">You're taking today off: ${esc(w.name)} is skipped and off your Intervals.icu calendar.${next ? ` Next: ${esc(workoutById(next.workoutId).name)} on ${dayLabel(next.date)}.` : ""}</p><form method="post" action="${base}/day/${s.date}" style="margin-top:10px"><input type="hidden" name="action" value="unskip"><button class="ghost small" type="submit">Bring it back</button></form></div>`;
-          return `<div class="card"><div class="ghead"><h2><a href="${base}/day/${s.date}">${esc(w.name)}</a></h2><span>${esc(summaryLine(w, U(w)))} · ${w.tss} TSS${TSS_TIP}</span></div>
-<div class="tag">${roleName(plan, s, w)}${s.status === "done" ? " · done" : ""}</div>${powerGraph(w.steps, U(w), { ride: s.status === "done" ? trace : null })}${s.status === "done" ? rideLegend(trace) + rideSummary(s, esc, te) + scoreLine(s, esc, w) : `<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>`}${s.status === "planned" ? `<a class="btn ghost small" href="${base}/day/${s.date}">Move, swap or shorten</a>` : ""}</div>`;
-        })
-        .join("")
-    : plan.lifts?.[today] || sessionsOn(plan, today).some((x) => x.kind === "run")
-      ? "" // the finished strength session's or run's card below says it all
-      : `<div class="card"><h2 style="margin:0 0 4px">${isStrengthDay(plan, today) ? "Strength day" : "Rest day"}</h2><p class="note" style="margin:0">${isStrengthDay(plan, today) ? `Strength session today, no ${isRunGoal(plan.goal) ? "run" : "ride"}. ` : ""}${
-        next ? `Next: ${esc(workoutById(next.workoutId).name)} on ${dayLabel(next.date)}.` : "Nothing else planned."
-      }</p></div>`;
+  const todayCard = todays.length ? (
+    todays.map((s) => {
+      const w = workoutById(s.workoutId);
+      if (s.adapted === "rest-day" && s.status === "skipped")
+        return (
+          <RestCard title="Rest day">
+            <p class="note m-0">
+              {w.name} is off today so you can recover. If you feel better later today, check in again and it comes back.{nextLine}
+            </p>
+          </RestCard>
+        );
+      // Skipped (by you, or the coach when you asked): a day off, with a way back.
+      if (s.status === "skipped")
+        return (
+          <RestCard title="Rest day">
+            <p class="note m-0">
+              You're taking today off: {w.name} is skipped and off your Intervals.icu calendar.{nextLine}
+            </p>
+            <form method="post" action={`${base}/day/${s.date}`} class="mt-2.5">
+              <input type="hidden" name="action" value="unskip" />
+              <button class="ghost small" type="submit">
+                Bring it back
+              </button>
+            </form>
+          </RestCard>
+        );
+      return (
+        <div class="card">
+          <div class="ghead">
+            <h2>
+              <a href={`${base}/day/${s.date}`}>{w.name}</a>
+            </h2>
+            <span>
+              {summaryLine(w, U(w))} · {w.tss} TSS
+              <Raw html={TSS_TIP} />
+            </span>
+          </div>
+          <div class="tag">
+            {roleName(plan, s, w)}
+            {s.status === "done" ? " · done" : ""}
+          </div>
+          <PowerGraph steps={w.steps} units={U(w)} ride={s.status === "done" ? trace : null} />
+          {s.status === "done" ? <Raw html={rideLegend(trace) + rideSummary(s, esc, te) + scoreLine(s, esc, w)} /> : <p class="note text-[15px] text-ink">{w.about}</p>}
+          {s.status === "planned" ? (
+            <a class="btn ghost small" href={`${base}/day/${s.date}`}>
+              Move, swap or shorten
+            </a>
+          ) : null}
+        </div>
+      );
+    })
+  ) : plan.lifts?.[today] || sessionsOn(plan, today).some((x) => x.kind === "run") ? null : ( // the finished strength session's or run's card below says it all
+    <RestCard title={isStrengthDay(plan, today) ? "Strength day" : "Rest day"}>
+      <p class="note m-0">
+        {isStrengthDay(plan, today) ? `Strength session today, no ${isRunGoal(plan.goal) ? "run" : "ride"}. ` : ""}
+        {next ? `Next: ${workoutById(next.workoutId).name} on ${dayLabel(next.date)}.` : "Nothing else planned."}
+      </p>
+    </RestCard>
+  );
 
-  let strip = "";
-  if (week) {
+  const Strip = () => {
     const cells = [];
     for (let i = 0; i < 7; i++) {
       const d = addDays(week.start, i);
@@ -222,33 +374,117 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
       const lifted = plan.lifts?.[d];
       const lift = isStrengthDay(plan, d) || !!lifted;
       // Other sessions that day (physio, yoga...) that aren't the main strength one.
-      const extra = sessionsOn(plan, d).filter((x) => x.kind === "other" && x.id !== lifted?.id).map((x) => `<small class="gym xtra">+ ${esc(String(x.name || "Other").split(/\s+/)[0].slice(0, 14))}</small>`).join("");
-      const gym = (lift ? `<small class="gym">+ Strength${lifted ? " ✓" : ""}</small>` : "") + (run && (w || lift) ? `<small class="run">+ Run ${longDur(run.time)}</small>` : "");
+      const extra = sessionsOn(plan, d)
+        .filter((x) => x.kind === "other" && x.id !== lifted?.id)
+        .map((x) => <small class="gym xtra">+ {String(x.name || "Other").split(/\s+/)[0].slice(0, 14)}</small>);
+      const Gym = () => (lift ? <small class="gym">+ Strength{lifted ? " ✓" : ""}</small> : null);
+      const hasGym = lift || (run && (w || lift));
       cells.push(
-        `<a class="day${d === today ? " today" : ""}${d < today ? " past" : ""}${s ? " st-" + s.status : ""}" href="${base}/day/${d}"><b>${WEEKDAYS[i]} ${Number(d.slice(8))}${s ? statusMark(s) : ""}</b>${
-          w ? `<span>${esc(w.name)}</span><em>${longDur(w.duration)}</em>${gym}${powerGraph(w.steps, U(w), { compact: true })}` : gym && !run ? `<span>Strength${lifted ? ` <i class="mk ok" title="Done">✓</i>` : ""}</span><em>${lifted ? `Done · ${longDur(lifted.time)}` : "Strength session"}</em>` : run ? `<span>Run</span><em>${longDur(run.time)}${run.load ? ` · load ${run.load}` : ""}</em>${lift ? `<small class="gym">+ Strength${lifted ? " ✓" : ""}</small>` : ""}` : `<span class="rest">Rest</span>${off ? `<em>Skipped ${esc(workoutById(s.workoutId).name)}</em>` : ""}`
-        }${extra}</a>`
+        <a class={`day${d === today ? " today" : ""}${d < today ? " past" : ""}${s ? " st-" + s.status : ""}`} href={`${base}/day/${d}`}>
+          <b>
+            {WEEKDAYS[i]} {Number(d.slice(8))}
+            {s ? <Raw html={statusMark(s)} /> : null}
+          </b>
+          {w ? (
+            <>
+              <span>{w.name}</span>
+              <em>{longDur(w.duration)}</em>
+              <Gym />
+              {run && (w || lift) ? <small class="run">+ Run {longDur(run.time)}</small> : null}
+              <PowerGraph steps={w.steps} units={U(w)} compact />
+            </>
+          ) : hasGym && !run ? (
+            <>
+              <span>
+                Strength{lifted ? " " : ""}
+                {lifted ? <Raw html={OK_MARK} /> : null}
+              </span>
+              <em>{lifted ? `Done · ${longDur(lifted.time)}` : "Strength session"}</em>
+            </>
+          ) : run ? (
+            <>
+              <span>Run</span>
+              <em>
+                {longDur(run.time)}
+                {run.load ? ` · load ${run.load}` : ""}
+              </em>
+              <Gym />
+            </>
+          ) : (
+            <>
+              <span class="rest">Rest</span>
+              {off ? <em>Skipped {workoutById(s.workoutId).name}</em> : null}
+            </>
+          )}
+          {extra}
+        </a>
       );
     }
-    strip = `<h2>This week <span class="muted">· ${PHASES[week.phase].name}${week.recovery ? " (recovery week)" : ""} · ${longDur(weekTime(week))} · <span style="white-space:nowrap">${weekLoad(week)} TSS${TSS_TIP}</span>${doneLine(week)}</span></h2><div class="week">${cells.join("")}</div>`;
-  }
+    return (
+      <>
+        <h2>
+          This week{" "}
+          <span class="muted">
+            · {PHASES[week.phase].name}
+            {week.recovery ? " (recovery week)" : ""} · {longDur(weekTime(week))} ·{" "}
+            <span class="whitespace-nowrap">
+              {weekLoad(week)} TSS
+              <Raw html={TSS_TIP} />
+            </span>
+            {doneLine(week)}
+          </span>
+        </h2>
+        <div class="week">{cells}</div>
+      </>
+    );
+  };
 
   return trainPage(
     base,
     "Today",
-    `${flash}<div class="goalhead"><div><h1>${esc(goalTitle(plan))}</h1><p class="sub">${
-      week ? `Week ${week.n} of ${plan.weeks.length}` : today < plan.start ? "Starts soon" : "Plan finished"
-    } · ${toGo > 0 ? `${toGo} days to go` : toGo === 0 ? "Today's the day" : "Done"}${isRunGoal(plan.goal) ? (athlete?.runPace || athlete?.myPace ? ` · Threshold ${fmtPace(paceAt(100, athlete.runPace || athlete.myPace))}/km` : "") : athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}</p></div><div class="acts"><a class="btn ghost small" href="${base}/plan">Full plan</a></div></div>
-${render(<PhaseBar plan={plan} today={today} />)}
-${readinessCard(plan, today, base, athlete?.timezone, gsnap)}
-${gsnap && gsnap.date === today ? offerCard(base, thresholdOffer(gsnap, athlete, thrSkip), { done: url.searchParams.get("thr"), err: url.searchParams.get("threrr") }) : ""}
-${plan.note && plan.note.date === today ? `<div class="card coachnote"><b>Coach</b><p>${esc(plainDates(plan.note.text, today))}</p>${noteStale(plan, today) ? `<p class="note" id="note-stale" style="margin:6px 0 0">Your plan changed since this note. The coach is updating it…</p><script>setTimeout(function(){if(!/[?&]renewed=1/.test(location.search))location.replace(location.pathname+"?renewed=1")},8000)</script>` : ""}<a href="${base}/coach">Ask your coach →</a></div>` : ""}
-<h2>Today, ${dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>${adaptedNote(plan, todays, today)}${todayCard}
-${liftCards(plan, today, liftTrace, esc, base, true, te)}
-${rpePrompts(plan, today, base)}
-${strip}
-${changeLog(plan, today)}
-${render(<SyncNote plan={plan} base={base} />)}`,
+    <>
+      {flash}
+      <div class="goalhead">
+        <div>
+          <h1>{goalTitle(plan)}</h1>
+          <p class="sub">
+            {week ? `Week ${week.n} of ${plan.weeks.length}` : today < plan.start ? "Starts soon" : "Plan finished"} · {toGo > 0 ? `${toGo} days to go` : toGo === 0 ? "Today's the day" : "Done"}
+            {isRunGoal(plan.goal) ? (athlete?.runPace || athlete?.myPace ? ` · Threshold ${fmtPace(paceAt(100, athlete.runPace || athlete.myPace))}/km` : "") : athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}
+          </p>
+        </div>
+        <div class="acts">
+          <a class="btn ghost small" href={`${base}/plan`}>
+            Full plan
+          </a>
+        </div>
+      </div>
+      <PhaseBar plan={plan} today={today} />
+      <ReadinessCard plan={plan} today={today} base={base} tz={athlete?.timezone} snap={gsnap} />
+      {gsnap && gsnap.date === today ? <Raw html={offerCard(base, thresholdOffer(gsnap, athlete, thrSkip), { done: q("thr"), err: q("threrr") })} /> : null}
+      {plan.note && plan.note.date === today ? (
+        <div class="card coachnote">
+          <b>Coach</b>
+          <p>{plainDates(plan.note.text, today)}</p>
+          {noteStale(plan, today) ? (
+            <>
+              <p class="note mt-1.5 mx-0 mb-0" id="note-stale">
+                Your plan changed since this note. The coach is updating it…
+              </p>
+              <script dangerouslySetInnerHTML={{ __html: `setTimeout(function(){if(!/[?&]renewed=1/.test(location.search))location.replace(location.pathname+"?renewed=1")},8000)` }} />
+            </>
+          ) : null}
+          <a href={`${base}/coach`}>Ask your coach →</a>
+        </div>
+      ) : null}
+      <h2>Today, {dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>
+      <AdaptedNote plan={plan} todays={todays} today={today} />
+      {todayCard}
+      <Raw html={liftCards(plan, today, liftTrace, esc, base, true, te)} />
+      <RpePrompts plan={plan} today={today} base={base} />
+      {week ? <Strip /> : null}
+      <ChangeLog plan={plan} today={today} />
+      <SyncNote plan={plan} base={base} />
+    </>,
     { active: "" }
   );
 }

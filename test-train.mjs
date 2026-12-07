@@ -1237,7 +1237,7 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   const pk2 = JSON.parse(store.get("train:plan"));
   html = await (await req("/watts-next/")).text();
   const todayPart = html.slice(html.indexOf("<h2>Today,"), html.indexOf("<h2>This week"));
-  assert(todayPart.includes("Rest day") && todayPart.includes("You're taking today off") && todayPart.includes('value="unskip"') && !todayPart.includes("Move, swap or shorten") && !todayPart.includes("<svg"), "a skipped ride today: Today shows a rest day with a way back, not the workout");
+  assert(todayPart.includes("Rest day") && todayPart.includes("You&#39;re taking today off") && todayPart.includes('value="unskip"') && !todayPart.includes("Move, swap or shorten") && !todayPart.includes("<svg"), "a skipped ride today: Today shows a rest day with a way back, not the workout");
   assert(html.includes(`Skipped ${name.replace(/&/g, "&amp;")}`) && weekLoad(pk2.weeks.find((w) => w.n === wk.n)) === loadBefore - workoutById(ride.workoutId).tss, "the week strip shows it as rest and the week's load drops");
   html = await (await req("/watts-next/plan")).text();
   assert(html.includes('class="restday st-skipped') && html.includes(`Skipped ${name.replace(/&/g, "&amp;")}`), "the Plan page shows the skipped day as a rest day");
