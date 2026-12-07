@@ -6,6 +6,7 @@ import { logChanges } from "./adapt.js";
 import { aiSteps, chat, geminiTrouble, hasCoachAI, stepName } from "./gemini.js";
 import { HOVER_JS } from "./graph.js";
 import { trainPage } from "./layout.js";
+import { Raw, render } from "./jsx.js";
 import { draftCard, draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm, withThr } from "./photo.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 
@@ -90,40 +91,95 @@ grow();if(chat.querySelector('.msg'))bottom(false);
 const PHOTO_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1.3-2h6l1.3 2h1.2A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="12.5" r="3.4" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>`;
 const SEND_ICON = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-export async function coachPage({ env, base }, plan, today) {
+export async function coachPage({ env, base }: any, plan: any, today: string) {
   if (!hasCoachAI(env)) {
     return trainPage(
       base,
       "Coach",
-      `<h1>Coach</h1><p class="sub">Chat with an AI coach about your plan. It needs Cloudflare Workers AI (the <code>AI</code> binding in wrangler.toml) or a Gemini API key (a secret called <code>GEMINI_API_KEY</code> on the Worker in Cloudflare, created at aistudio.google.com/apikey).</p>`,
+      <>
+        <h1>Coach</h1>
+        <p class="sub">
+          Chat with an AI coach about your plan. It needs Cloudflare Workers AI (the <code>AI</code> binding in wrangler.toml) or a Gemini API key (a secret called <code>GEMINI_API_KEY</code> on the Worker in Cloudflare, created at aistudio.google.com/apikey).
+        </p>
+      </>,
       { active: "/coach" }
     );
   }
   if (!plan) return redirect(base + "/plan/new");
   const msgs = (await env.USERS.get(CHAT_KEY, "json")) || [];
-  const list = msgs.length
-    ? msgs.map((m) => msgHtml(m, base, today)).join("")
-    : `<p class="note">Ask about today's workout, your week, how training is going, or ask for changes, like moving rides around a trip. Got a workout on a whiteboard or in your notes? Send a photo with the camera button and the coach turns it into a planned workout.</p>`;
+  const list = render(
+    msgs.length ? (
+      <>
+        {msgs.map((m) => (
+          <Msg m={m} base={base} today={today} />
+        ))}
+      </>
+    ) : (
+      <p class="note">
+        Ask about today's workout, your week, how training is going, or ask for changes, like moving rides around a trip. Got a workout on a whiteboard or in your notes? Send a photo with the camera button and the coach turns it into a planned workout.
+      </p>
+    )
+  );
   return trainPage(
     base,
     "Coach",
-    `<div class="chathead"><h1>Coach</h1>${msgs.length ? `<form method="post" action="${base}/coach" class="clearchat"><button class="ghost" type="submit" name="clear" value="1">Clear chat</button></form>` : ""}</div><p class="sub">Answers come from ${chatModels(env)} using your plan and recovery data. It only changes your plan when you ask.</p>
-<div class="chat" id="chat" aria-live="polite">${list}</div>
-<div class="composer">
-<form method="post" action="${base}/coach" class="sugg" aria-label="Suggestions">${SUGGESTIONS.map((t) => `<button type="submit" name="q" value="${esc(t)}">${esc(t)}</button>`).join("")}</form>
-<form id="ask" method="post" action="${base}/coach" enctype="multipart/form-data"><input type="file" id="photo" name="photo" accept="image/*" class="sr"><label for="photo" class="pbtn" title="Send a workout photo">${PHOTO_ICON}<span class="sr">Send a workout photo</span></label><label for="q" class="sr">Message</label><textarea id="q" class="ask" name="q" rows="1" maxlength="1000" placeholder="Message your coach" enterkeyhint="send"></textarea><button id="go" class="send" type="submit" aria-label="Send">${SEND_ICON}</button></form>
-</div>
-${list.includes('class="hov"') ? "" : `<script>${HOVER_JS}</script>`}<script>${CHAT_JS}</script>`,
+    <>
+      <div class="chathead">
+        <h1>Coach</h1>
+        {msgs.length ? (
+          <form method="post" action={`${base}/coach`} class="clearchat">
+            <button class="ghost" type="submit" name="clear" value="1">
+              Clear chat
+            </button>
+          </form>
+        ) : null}
+      </div>
+      <p class="sub">Answers come from {chatModels(env)} using your plan and recovery data. It only changes your plan when you ask.</p>
+      <div class="chat" id="chat" aria-live="polite">
+        <Raw html={list} />
+      </div>
+      <div class="composer">
+        <form method="post" action={`${base}/coach`} class="sugg" aria-label="Suggestions">
+          {SUGGESTIONS.map((t) => (
+            <button type="submit" name="q" value={t}>
+              {t}
+            </button>
+          ))}
+        </form>
+        <form id="ask" method="post" action={`${base}/coach`} enctype="multipart/form-data">
+          <input type="file" id="photo" name="photo" accept="image/*" class="sr" />
+          <label for="photo" class="pbtn" title="Send a workout photo">
+            <Raw html={PHOTO_ICON} />
+            <span class="sr">Send a workout photo</span>
+          </label>
+          <label for="q" class="sr">
+            Message
+          </label>
+          <textarea id="q" class="ask" name="q" rows={1} maxlength={1000} placeholder="Message your coach" enterkeyhint="send"></textarea>
+          <button id="go" class="send" type="submit" aria-label="Send">
+            <Raw html={SEND_ICON} />
+          </button>
+        </form>
+      </div>
+      {list.includes('class="hov"') ? null : <script dangerouslySetInnerHTML={{ __html: HOVER_JS }} />}
+      <script dangerouslySetInnerHTML={{ __html: CHAT_JS }} />
+    </>,
     { active: "/coach" }
   );
 }
 
 // One chat message. A photo you sent shows as a small picture; a workout read from one shows its preview card.
-function msgHtml(m, base, today) {
-  const img = m.photo ? `<img class="pthumb" src="${esc(m.photo)}" alt="Workout photo">` : "";
-  const small = `${m.changes?.length ? `<small>Changed: ${esc(m.changes.join(" "))}</small>` : ""}${noteOf(m) ? `<small>${esc(noteOf(m))}</small>` : ""}`;
+function Msg({ m, base, today }: { m: any; base: string; today: string }) {
   const card = m.draft ? draftCard(base, m.draft, m.cid || "", today) : "";
-  return `<div class="msg ${m.role}${m.error ? " err" : ""}${card ? " pmsg" : ""}">${img}${esc(m.text)}${small}${card}</div>`;
+  return (
+    <div class={`msg ${m.role}${m.error ? " err" : ""}${card ? " pmsg" : ""}`}>
+      {m.photo ? <img class="pthumb" src={m.photo} alt="Workout photo" /> : null}
+      {m.text}
+      {m.changes?.length ? <small>Changed: {m.changes.join(" ")}</small> : null}
+      {noteOf(m) ? <small>{noteOf(m)}</small> : null}
+      <Raw html={card} />
+    </div>
+  );
 }
 
 // What the AIs see of a message: a photo as a note, a workout read from one with its steps and whether it's saved.
@@ -175,7 +231,7 @@ export async function coachPost(ctx, form, today, json = false) {
       const { via, ...d } = await readPhoto(env, photo, q, today, athlete?.ftp);
       if (d.error) reply({ text: d.error, ...(pending ? { updates: [pending.cid] } : {}) });
       else reply({ text: draftReply(d, today), draft: withThr(d, ctx.thr), ...(via !== "gemini" ? { via, viaNote: "Read by Workers AI (Gemini was unavailable)" } : {}), ...(pending ? { updates: [pending.cid] } : {}) });
-    } catch (e) {
+    } catch (e: any) {
       console.log("photo read failed:", String(e?.message || e));
       if (pending) pending.draft.status = "pending";
       reply({ text: `${geminiTrouble(e)}. Nothing was saved.`, error: true });
@@ -197,7 +253,7 @@ export async function coachPost(ctx, form, today, json = false) {
   } else {
     // While a preview waits, a message about it ("make it Friday", "the last block is 10 min") changes it.
     let revised = null;
-    if (pending) revised = await reviseDraft(env, pending.draft, q, today).catch((e) => (console.log("photo revise failed:", String(e?.message || e)), null));
+    if (pending) revised = await reviseDraft(env, pending.draft, q, today).catch((e: any) => (console.log("photo revise failed:", String(e?.message || e)), null));
     if (revised && !revised.error) {
       const { via, ...d } = revised;
       pending.draft.status = "replaced";
@@ -209,7 +265,7 @@ export async function coachPost(ctx, form, today, json = false) {
       try {
         // The last 8 messages: enough for a conversation, and a smaller prompt answers faster.
         out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m) => ({ role: m.role, text: historyText(m) })));
-      } catch (e) {
+      } catch (e: any) {
         console.log("coach chat failed:", String(e?.message || e));
         out = { reply: `${geminiTrouble(e)}. Your plan is unchanged.`, changes: [] };
         failed = true;
@@ -231,10 +287,10 @@ export async function coachPost(ctx, form, today, json = false) {
 }
 
 // Saving can fail on Intervals.icu's side: say so instead of failing the whole answer.
-async function saveDraftSafe(ctx, plan, draft, date, today) {
+async function saveDraftSafe(ctx, plan, draft, date, today): Promise<any> {
   try {
     return await saveDraft(ctx, plan, draft, date, today);
-  } catch (e) {
+  } catch (e: any) {
     console.log("photo save failed:", String(e?.message || e));
     return { error: `Couldn't save it to Intervals.icu just now (${String(e?.message || e).slice(0, 100)}). Try again in a minute.` };
   }
