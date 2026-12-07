@@ -8,7 +8,7 @@ import { escapeHtml, sealSecret, sha256 } from "../util.js";
 import { GARMIN_CONSENT, page } from "./layout.js";
 import type { Env } from "../types.js";
 
-function garminForm(base, help, msg = "", ok = false) {
+function garminForm(base: any, help: any, msg = "", ok = false) {
   return page(
     "Garmin · " + APP_NAME,
     `<h1>Add your Garmin data</h1>
@@ -27,7 +27,7 @@ ${msg ? `<p class="${ok ? "ok" : "err"}">${escapeHtml(msg)}</p>` : ""}
   );
 }
 
-export async function handleGarminPage(request: Request, env: Env, base) {
+export async function handleGarminPage(request: Request, env: Env, base: string) {
   if (!env.USERS) return new Response("Not configured", { status: 503 });
   const help = await getConfig(env, "help");
   if (request.method === "GET") return garminForm(base, help);

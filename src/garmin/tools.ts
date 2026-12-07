@@ -7,13 +7,13 @@ import type { Env } from "../types.js";
 // Drop empty values and round long decimals. Long arrays (time series such as stress, Body Battery, HR or sleep
 // stages) follow the samples setting: "none" replaces them with a count, a number thins them evenly to that many
 // points (first and last kept), "all" passes them through. A thinned array gets a sibling "<key>_sampling" note.
-function parseSamples(v, dflt) {
+function parseSamples(v: string, dflt: string|number) {
   if (v === "all" || v === "none") return v;
   const n = parseInt(v, 10);
   return Number.isFinite(n) ? Math.min(5000, Math.max(10, n)) : dflt;
 }
 
-function thin(arr, max) {
+function thin(arr: any, max: number) {
   if (arr.length <= max) return arr;
   const out = [];
   for (let i = 0; i < max; i++) out.push(arr[Math.round((i * (arr.length - 1)) / (max - 1))]);
@@ -21,16 +21,16 @@ function thin(arr, max) {
 }
 
 const LONG = 60;
-function compact(v, samples = "none") {
+function compact(v: any, samples: string | number = "none"): any {
   if (v == null || v === "") return undefined;
   if (Array.isArray(v)) {
     if (v.length > LONG && samples === "none") return `[${v.length} samples omitted; ask with samples = a number or "all" to get them]`;
     const src = v.length > LONG && typeof samples === "number" ? thin(v, samples) : v;
-    const arr = src.map((x) => compact(x, samples)).filter((x) => x !== undefined);
+    const arr = src.map((x: any) => compact(x, samples)).filter((x: any) => x !== undefined);
     return arr.length ? arr : undefined;
   }
   if (typeof v === "object") {
-    const o = {};
+    const o: Record<string, any> = {};
     for (const [k, x] of Object.entries(v)) {
       const c = compact(x, samples);
       if (c === undefined) continue;
@@ -46,11 +46,11 @@ function compact(v, samples = "none") {
 }
 
 const OUT_MAX = 60000;
-const clip = (s) =>
+const clip = (s: string) =>
   s.length > OUT_MAX ? s.slice(0, OUT_MAX) + `\n…(truncated: ${s.length} characters in total; narrow the date range or ask for fewer samples)` : s;
-const garminText = (obj, samples = "none") => clip(typeof obj === "string" ? obj : JSON.stringify(compact(obj, samples) ?? {}));
+const garminText = (obj: any, samples: string | number = "none") => clip(typeof obj === "string" ? obj : JSON.stringify(compact(obj, samples) ?? {}));
 
-const SAMPLES_PROP = (dflt) => ({
+const SAMPLES_PROP = (dflt: string|number) => ({
   description: `Long time series (stress, Body Battery, HR, sleep stages, etc.): "none" = just a count, a number = thinned evenly to that many points, "all" = everything (can be cut off past ~60,000 characters). Default ${JSON.stringify(dflt)}.`,
   anyOf: [{ type: "string", enum: ["none", "all"] }, { type: "integer", minimum: 10, maximum: 5000 }],
 });
@@ -112,21 +112,21 @@ export const GARMIN_TOOLS = [
   },
 ];
 
-export async function callGarminTool(name, args, env: Env, g) {
+export async function callGarminTool(name: string, args: any, env: Env, g: any) {
   if (name === "garmin_daily") {
     const { oldest, newest } = args;
     checkRange(oldest, newest, 27);
     const want = Array.isArray(args.sections) && args.sections.length ? args.sections : ["summary", "stress", "body_battery", "sleep", "hrv"];
-    const paths = {
+    const paths: Record<string, string> = {
       summary: `/usersummary-service/v2/dailysummaries?startDate=${oldest}&endDate=${newest}`,
       stress: `/usersummary-service/stats/stress/daily/${oldest}/${newest}`,
       body_battery: `/wellness-service/wellness/bodyBattery/reports/daily?startDate=${oldest}&endDate=${newest}`,
       sleep: `/sleep-service/sleep/dailySleepSummariesByDate?startDate=${oldest}&endDate=${newest}`,
       hrv: `/hrv-service/hrv/daily/${oldest}/${newest}`,
     };
-    const out = {};
+    const out: Record<string, any> = {};
     await Promise.all(
-      want.filter((k) => paths[k]).map(async (k) => {
+      want.filter((k: string|number) => paths[k]).map(async (k: string|number) => {
         try {
           out[k] = await garminGet(env, g, paths[k]);
         } catch (e: any) {
@@ -140,7 +140,7 @@ export async function callGarminTool(name, args, env: Env, g) {
   if (name === "garmin_sleep") {
     const date = String(args.date || "");
     if (!DATE_RE.test(date)) throw new Error("date must be YYYY-MM-DD (the morning you woke up)");
-    const soft = (p) =>
+    const soft = (p: string) =>
       garminGet(env, g, p).catch((e) => {
         if (/rejected the API key/.test(e.message)) throw e;
         return { error: e.message };
@@ -151,7 +151,7 @@ export async function callGarminTool(name, args, env: Env, g) {
       soft(`/wellness-service/wellness/bodyBattery/reports/daily?startDate=${date}&endDate=${date}`),
     ]);
     const s0 = num(sleep?.sleepStartTimestampGMT), s1 = num(sleep?.sleepEndTimestampGMT);
-    const inNight = (row) => Array.isArray(row) && (s0 == null || s1 == null || (row[0] >= s0 && row[0] <= s1));
+    const inNight = (row: number[]) => Array.isArray(row) && (s0 == null || s1 == null || (row[0] >= s0 && row[0] <= s1));
     const hrValues = Array.isArray(hr?.heartRateValues) ? hr.heartRateValues.filter(inNight) : null;
     const bbDay = Array.isArray(bb) ? bb[0] : bb;
     const out = {
@@ -165,7 +165,7 @@ export async function callGarminTool(name, args, env: Env, g) {
             columns: ["timestamp_ms", "level"],
             charged: bbDay?.charged,
             drained: bbDay?.drained,
-            sleep_event: Array.isArray(bbDay?.bodyBatteryActivityEvent) ? bbDay.bodyBatteryActivityEvent.find((e) => e.eventType === "SLEEP") : undefined,
+            sleep_event: Array.isArray(bbDay?.bodyBatteryActivityEvent) ? bbDay.bodyBatteryActivityEvent.find((e: any) => e.eventType === "SLEEP") : undefined,
           },
       not_available: "Garmin's Personal API has no sleep-stage timeline or stress timeline; use the stage totals and avgSleepStress in sleep.",
     };

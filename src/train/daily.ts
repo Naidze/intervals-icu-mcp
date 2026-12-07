@@ -14,25 +14,25 @@ import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { allSessions } from "./plan.js";
 import { perSecond, scoreRide } from "./score.js";
 import { workoutById } from "./workouts.js";
-import type { Day, Env, Plan } from "../types.js";
+import type { Day, Env, Plan, Session } from "../types.js";
 
 // Intervals.icu's record for today already counts today's planned workouts as if they were ridden (it projects
 // fitness and fatigue ahead), so in the morning its form looks a whole ride more tired than the rider is (a 2 h
 // ride took form from -3 to -13; a stray second workout on the calendar to -17). Today's fitness and fatigue are
 // worked out instead from yesterday's, with only what was actually done today (Intervals.icu's own formula:
 // 42- and 7-day exponential averages). Mutates the last record. Without yesterday's numbers it stays as it is.
-export function morningForm(days, acts, today: Day) {
+export function morningForm(days: any, acts: any, today: Day) {
   const t = days[days.length - 1], y = days[days.length - 2];
   if (!t || t.id !== today || !y || y.id !== addDays(today, -1) || y.ctl == null || y.atl == null) return;
-  const load = acts.filter((a) => String(a.start_date_local || "").startsWith(today)).reduce((n, a) => n + (Number(a.icu_training_load) || 0), 0);
-  const step = (v, n) => v + (load - v) * (1 - Math.exp(-1 / n));
+  const load = acts.filter((a: any) => String(a.start_date_local || "").startsWith(today)).reduce((n: number, a: any) => n + (Number(a.icu_training_load) || 0), 0);
+  const step = (v: number, n: number) => v + (load - v) * (1 - Math.exp(-1 / n));
   t.ctl = step(Number(y.ctl), 42);
   t.atl = step(Number(y.atl), 7);
 }
 
 const checkinKey = (day: Day) => "train:checkin:" + day;
 export const getCheckin = (env: Env, day: Day) => env.USERS.get(checkinKey(day), "json");
-export const putCheckin = (env: Env, day: Day, c) => env.USERS.put(checkinKey(day), JSON.stringify(c), { expirationTtl: 60 * 86400 });
+export const putCheckin = (env: Env, day: Day, c: any) => env.USERS.put(checkinKey(day), JSON.stringify(c), { expirationTtl: 60 * 86400 });
 
 // force: run even if it already ran today (after a check-in). fresh: also write today's note again (Refresh on
 // Today, e.g. after the watch synced sleep and HRV later). budgetMs: a time limit for the whole run while the
@@ -43,7 +43,7 @@ export const RUN_BUDGET_MS = 25000;
 const NOTE_V = 3; // 3: notes that called a done ride's day a rest day are written again
 
 // Recovery data and recent rides for today, and the readiness from them. `timed` wraps each call in a timeout.
-async function readToday(env: Env, owner, today: Day, timed: Timed = (p) => p, plan = null, ftp = null) {
+async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) => p, plan: any = null, ftp: any = null) {
   // Garmin (when the rider added a key): Body Battery and sleep score for readiness, and a backup for whatever
   // Intervals.icu leaves out (garminfill.js). HRV and activities are asked for only when they're missing.
   // The Garmin snapshot (garminready.js) feeds the Readiness page and, by default, Garmin-style readiness.
@@ -77,7 +77,7 @@ async function readToday(env: Env, owner, today: Day, timed: Timed = (p) => p, p
   if (!days.length || days[days.length - 1].id !== today) days.push({ id: today, ...(days.length ? { ctl: days[days.length - 1].ctl, atl: days[days.length - 1].atl } : {}) });
   morningForm(days, Array.isArray(acts) ? acts : [], today);
   // Strength sessions: the day's main session (the rider's pick, else the first gym-type one, see applyLifts).
-  const lifted = (d) => (plan ? liftedOn(plan, Array.isArray(acts) ? acts : [], d) : (Array.isArray(acts) ? acts : []).some((a) => a.type === "WeightTraining" && String(a.start_date_local || "").startsWith(d)));
+  const lifted = (d: string) => (plan ? liftedOn(plan, Array.isArray(acts) ? acts : [], d) : (Array.isArray(acts) ? acts : []).some((a) => a.type === "WeightTraining" && String(a.start_date_local || "").startsWith(d)));
   const strength = lifted(addDays(today, -1)) ? "yesterday" : lifted(today) ? "today" : null;
   const ranYesterday = (Array.isArray(acts) ? acts : []).filter((a) => isRun(a) && String(a.start_date_local || "").startsWith(addDays(today, -1)));
   const run = ranYesterday.length ? { time: ranYesterday.reduce((t, a) => t + (a.moving_time || 0), 0), load: Math.round(ranYesterday.reduce((t, a) => t + (a.icu_training_load || 0), 0)) } : null;
@@ -89,7 +89,7 @@ async function readToday(env: Env, owner, today: Day, timed: Timed = (p) => p, p
   return { ready, record, acts, checkin };
 }
 // The snapshot's HRV nights added to garminDays' result, as garminHrv would.
-const hrvFromSnap = (snap, gdays) => {
+const hrvFromSnap = (snap: any, gdays: any) => {
   const out = { ...(gdays || {}) };
   for (const [d, v] of snap.hrv.nights) if (v > 0) out[d] = { ...out[d], hrv: v };
   return out;
@@ -99,7 +99,7 @@ const timer = (ms: number): Timed => (p, fallback) => withTimeout(p, ms, "data")
 
 // Refresh, first part (the rider waits for it): today's readiness from the latest data, saved straight away and
 // marked pending; runDaily then finishes in the background (adjustments and the coach's note).
-export async function refreshReadiness(env: Env, owner, today: Day) {
+export async function refreshReadiness(env: Env, owner: any, today: Day) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return plan;
   const { record } = await readToday(env, owner, today, timer(8000), plan);
@@ -113,52 +113,52 @@ export async function refreshReadiness(env: Env, owner, today: Day) {
 // from duration and load only.
 // v2 also keeps the ride's own numbers (s.actual.ride) and its power trace (KV train:ride:<date>); v3 adds heart rate; v4 scores only the matched ride (not commutes).
 const SCORE_V = 4;
-const needsScore = (s, today: Day) => s.status === "done" && s.actual && (s.actual.score == null || s.actual.v !== SCORE_V) && !s.actual.noscore && s.date >= addDays(today, -3) && s.date <= today;
+const needsScore = (s: Session, today: Day) => s.status === "done" && s.actual && (s.actual.score == null || s.actual.v !== SCORE_V) && !s.actual.noscore && s.date >= addDays(today, -3) && s.date <= today;
 const rideKey = (date: Day) => "train:ride:" + date;
 export const getRideTrace = (env: Env, date: Day) => env.USERS.get(rideKey(date), "json").catch(() => null);
 // Power every 30 s (average of each half minute) for drawing over the planned graph.
 const TRACE_STEP = 30;
 // Heart rate (skipZeros): gaps and dropouts are left out of each average, and a half minute with none is 0 (a gap).
-export function traceOf(values, skipZeros = false) {
+export function traceOf(values: any, skipZeros = false) {
   const out = [];
   for (let i = 0; i < values.length; i += TRACE_STEP) {
-    const part = values.slice(i, i + TRACE_STEP).filter((v) => !skipZeros || v > 0);
-    out.push(part.length ? Math.round(part.reduce((t, w) => t + w, 0) / part.length) : 0);
+    const part = values.slice(i, i + TRACE_STEP).filter((v: number) => !skipZeros || v > 0);
+    out.push(part.length ? Math.round(part.reduce((t: any, w: any) => t + w, 0) / part.length) : 0);
   }
   return out;
 }
-export async function scoreDone(env: Env, owner, plan: Plan, acts, today: Day, ftp, timeoutMs = 8000) {
+export async function scoreDone(env: Env, owner: any, plan: Plan, acts: any, today: Day, ftp: any, timeoutMs = 8000) {
   const due = allSessions(plan).filter((s) => needsScore(s, today)).slice(0, 2);
   for (const s of due) {
     const w = workoutById(s.workoutId);
-    if (!w) { s.actual.noscore = true; continue; }
+    if (!w) { s.actual!.noscore = true; continue; }
     // A planned run is scored from the day's runs (from time and load for now: no power to follow the steps by).
     const run = sportOf(w) === "run";
     const day = (Array.isArray(acts) ? acts : []).filter((a) => activityIs(run ? "run" : "ride")(a) && String(a.start_date_local || "").startsWith(s.date));
     // The ride matched to the session (markCompletion), else the biggest non-commute ride of the day.
-    const main = day.find((a) => a.id && a.id === s.actual.ids?.[0]) || day.filter((a) => !isCommute(a)).reduce((m, a) => (!m || (a.icu_training_load || 0) > (m.icu_training_load || 0) ? a : m), null);
+    const main = day.find((a) => a.id && a.id === s.actual!.ids?.[0]) || day.filter((a) => !isCommute(a)).reduce((m, a) => (!m || (a.icu_training_load || 0) > (m.icu_training_load || 0) ? a : m), null);
     let watts = null, hr = null, failed = false;
     if (main?.id && !garminOnly(main.id) && !isStub(main)) {
       const streams = await withTimeout(intervals(owner.cred, `/activity/${main.id}/streams?types=${run ? "" : "watts,"}heartrate,time`), timeoutMs, "data").catch(() => ((failed = true), null));
-      const get = (t) => (Array.isArray(streams) ? streams.find((x) => x?.type === t)?.data : null);
+      const get = (t: string) => (Array.isArray(streams) ? streams.find((x) => x?.type === t)?.data : null);
       watts = run ? null : perSecond(get("watts"), get("time"));
       hr = perSecond(get("heartrate"), get("time"));
     }
-    if (failed && (s.actual.tries = (s.actual.tries || 0) + 1) < 3) continue;
+    if (failed && (s.actual!.tries = (s.actual!.tries || 0) + 1) < 3) continue;
     if (main) {
       // Only the matched ride's time and load (older entries added up every ride of the day).
-      s.actual.time = main.moving_time || s.actual.time;
-      s.actual.load = Math.round(main.icu_training_load ?? s.actual.load);
+      s.actual!.time = main.moving_time || s.actual!.time;
+      s.actual!.load = Math.round(main.icu_training_load ?? s.actual!.load);
     }
     const rideFtp = run ? null : main?.icu_ftp || ftp;
-    const r = scoreRide(w, { time: s.actual.time, load: s.actual.load, watts, ftp: rideFtp });
-    s.actual.score = r.score;
-    s.actual.scored = { exec: r.exec, dur: r.dur, load: r.load, power: r.power, ...(r.worst ? { worst: r.worst } : {}) };
-    s.actual.v = SCORE_V;
-    delete s.actual.tries;
+    const r = scoreRide(w, { time: s.actual!.time, load: s.actual!.load, watts, ftp: rideFtp });
+    s.actual!.score = r.score;
+    s.actual!.scored = { exec: r.exec, dur: r.dur, load: r.load, power: r.power, ...(r.worst ? { worst: r.worst } : {}) };
+    s.actual!.v = SCORE_V;
+    delete s.actual!.tries;
     if (main) {
-      const n = (x) => (Number.isFinite(x) && x > 0 ? Math.round(x) : null);
-      s.actual.ride = {
+      const n = (x: any) => (Number.isFinite(x) && x > 0 ? Math.round(x) : null);
+      s.actual!.ride = {
         id: main.id || null,
         name: main.name || null,
         start: main.start_date_local || null,
@@ -182,7 +182,7 @@ export async function scoreDone(env: Env, owner, plan: Plan, acts, today: Day, f
 const liftKey = (date: Day, id?: string) => "train:lift:" + date + (id ? ":" + id : "");
 export async function getLiftTraces(env: Env, plan: Plan, date: Day) {
   const list = sessionsOn(plan, date);
-  const out = {};
+  const out: Record<string, any> = {};
   await Promise.all(list.map(async (l) => {
     let t = l.id ? await env.USERS.get(liftKey(date, l.id), "json").catch(() => null) : null;
     if (!t && plan.lifts?.[date]?.id === l.id) t = await env.USERS.get(liftKey(date), "json").catch(() => null);
@@ -190,13 +190,13 @@ export async function getLiftTraces(env: Env, plan: Plan, date: Day) {
   }));
   return out;
 }
-const needsLiftTrace = (d, l, today: Day) => l?.id && !l.traced && (l.tries || 0) < 3 && d >= addDays(today, -3);
-export async function traceLifts(env: Env, owner, plan: Plan, today: Day, timeoutMs = 8000) {
+const needsLiftTrace = (d: Day, l: any, today: Day) => l?.id && !l.traced && (l.tries || 0) < 3 && d >= addDays(today, -3);
+export async function traceLifts(env: Env, owner: any, plan: Plan, today: Day, timeoutMs = 8000) {
   const due = Object.entries(plan.extras || {}).flatMap(([d, list]: [string, any[]]) => list.map((l) => [d, l])).filter(([d, l]) => needsLiftTrace(d, l, today) && !garminOnly(l.id)).slice(0, 2);
   for (const [d, l] of due) {
     const streams = await withTimeout(intervals(owner.cred, `/activity/${l.id}/streams?types=heartrate,time`), timeoutMs, "data").catch(() => null);
     if (!Array.isArray(streams)) { l.tries = (l.tries || 0) + 1; continue; }
-    const get = (t) => streams.find((x) => x?.type === t)?.data;
+    const get = (t: string) => streams.find((x) => x?.type === t)?.data;
     const hr = perSecond(get("heartrate"), get("time"));
     if (hr?.some((v) => v > 0)) await env.USERS.put(liftKey(d, l.id), JSON.stringify({ step: TRACE_STEP, h: traceOf(hr, true) }), { expirationTtl: 400 * 86400 }).catch(() => null);
     l.traced = true;
@@ -207,10 +207,10 @@ export async function traceLifts(env: Env, owner, plan: Plan, today: Day, timeou
 // Rides and strength sessions finished after the morning run: when the plan already adapted today, a page visit
 // still looks for new activities (at most every few minutes), marks sessions done and keeps strength sessions.
 const RIDE_CHECK_MS = 3 * 60 * 1000;
-export const ridesCheckDue = (plan, now = Date.now()) => !!plan && !(plan.ridesCheckedAt && now - Date.parse(plan.ridesCheckedAt) < RIDE_CHECK_MS);
+export const ridesCheckDue = (plan: Plan, now = Date.now()) => !!plan && !(plan.ridesCheckedAt && now - Date.parse(plan.ridesCheckedAt) < RIDE_CHECK_MS);
 // What a ride check can change on the pages: each ride's status, workout and score, runs and strength sessions.
 export const ridesSig = (plan: Plan) => JSON.stringify([allSessions(plan || { weeks: [] }).map((s) => [s.date, s.status, s.workoutId, s.actual?.score ?? null]), Object.keys(plan?.lifts || {}), Object.values(plan?.extras || {}).map((l: any[]) => l.map((x) => x.id)), plan?.liftMain || null, plan?.runs || null]);
-export async function checkRides(env: Env, owner, today: Day, plan: Plan, ftp = null) {
+export async function checkRides(env: Env, owner: any, today: Day, plan: Plan, ftp: any = null) {
   if (!plan || !owner) return plan;
   if (!ridesCheckDue(plan)) return plan;
   let acts = await withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`), 6000, "data").catch(() => null);
@@ -251,12 +251,12 @@ export function noteSig(plan: Plan, today: Day) {
   return [...rides, ...lifts.map((d) => "S" + d)].join("|");
 }
 export const noteStale = (plan: Plan, today: Day) => !!(plan?.note && plan.note.date === today && plan.note.sig != null && plan.note.sig !== noteSig(plan, today));
-const noteFor = (plan: Plan, today: Day, text) => ({ date: today, text, v: NOTE_V, sig: noteSig(plan, today) });
+const noteFor = (plan: Plan, today: Day, text: string) => ({ date: today, text, v: NOTE_V, sig: noteSig(plan, today) });
 
 // The plan changed after today's note was written: write it again from the plan as it is now (in the
 // background, after a change in the coach chat, on a day page, or on a Today visit that finds it out of date).
 const RENEW_MS = 2 * 60 * 1000;
-export async function renewNote(env: Env, today: Day, athlete) {
+export async function renewNote(env: Env, today: Day, athlete: any) {
   const plan = await loadPlan(env);
   if (!plan || !hasCoachAI(env) || !noteStale(plan, today)) return;
   if (plan.note.renewAt && Date.now() - Date.parse(plan.note.renewAt) < RENEW_MS) return;
@@ -274,7 +274,7 @@ export async function renewNote(env: Env, today: Day, athlete) {
 // The day's first run is still to do (a new day, or a note from before NOTE_V).
 export const dailyDue = (plan: Plan, today: Day, env: Env) => !!plan && !(plan.adaptedOn === today && (plan.note?.v === NOTE_V || !hasCoachAI(env)));
 
-export async function runDaily(env, owner, today, { force = false, fresh = false, athlete = null, budgetMs = 0 } = {}) {
+export async function runDaily(env: Env, owner: any, today: string, { force = false, fresh = false, athlete = null, budgetMs = 0 }: any = {}) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return plan;
   if (!force && !dailyDue(plan, today, env)) return checkRides(env, owner, today, plan, athlete?.ftp);
@@ -293,7 +293,7 @@ export async function runDaily(env, owner, today, { force = false, fresh = false
   const aiTime = end ? Math.min(18000, left() - 5000) : 0;
   let aiError = null;
   const ai = plan.aiDaily && hasCoachAI(env) && (!end || aiTime >= 3000)
-    ? await aiAdapt(env, plan, today, ready, athlete, checkin, { timeoutMs: aiTime, onFail: (why) => (aiError = why) }).catch(() => null)
+    ? await aiAdapt(env, plan, today, ready, athlete, checkin, { timeoutMs: aiTime, onFail: (why: any) => (aiError = why) }).catch(() => null)
     : null;
   if (plan.aiDaily && !ai && !aiError) aiError = hasCoachAI(env) ? "there wasn't enough time left" : "no AI is set up";
   plan.readiness.by = plan.aiDaily ? (ai ? "ai" : "rules-fallback") : "rules";
@@ -322,7 +322,7 @@ export async function runDaily(env, owner, today, { force = false, fresh = false
   return plan;
 }
 
-export async function recordRpe(env: Env, owner, date: Day, rpe, today: Day) {
+export async function recordRpe(env: Env, owner: any, date: Day, rpe: number, today: Day) {
   const plan = await loadPlan(env);
   if (!plan) return;
   const changes = applyRpe(plan, date, rpe, today);

@@ -3,7 +3,7 @@
 // numbers, and the AI coach gets the same rules as text from rulesPrompt(). Pure data and functions, no I/O.
 import type { Goal, Plan, Week } from "../types.js";
 
-export const isHardCat = (cat) => !["endurance", "recovery", "easy", "long"].includes(cat);
+export const isHardCat = (cat: string) => !["endurance", "recovery", "easy", "long"].includes(cat);
 
 // Shared limits.
 export const LIMITS = {
@@ -13,7 +13,7 @@ export const LIMITS = {
   defaultWeeks: 12,
 };
 
-export const LEVEL_SHIFT = { beginner: -2, intermediate: 0, advanced: 2 };
+export const LEVEL_SHIFT: Record<string, number> = { beginner: -2, intermediate: 0, advanced: 2 };
 
 // Profiles. Keys: goal type, or "event:<focus>" for events.
 //   split: share of the non-taper weeks for base / build / peak (peak 0 = no peak phase)
@@ -27,7 +27,7 @@ export const LEVEL_SHIFT = { beginner: -2, intermediate: 0, advanced: 2 };
 //   test: the test that ends a non-event plan; testBuild: also test at the start of the build phase
 //   intensity: how the week's intensity is spread, for the AI prompt
 //   focus: what the plan is for, in one line, for the AI prompt
-const P = (o) => ({
+const P = (o: any) => ({
   split: [0.45, 0.35, 0.2],
   hard: { base: 1, build: 2, peak: 2 },
   long: {},
@@ -41,7 +41,7 @@ const P = (o) => ({
   ...o,
 });
 
-export const PROFILES = {
+export const PROFILES: Record<string, any> = {
   fitness: P({
     label: "Get fitter and ride more",
     hint: "A balanced 12 weeks: endurance, sweet spot, then some threshold and VO2max. Ends with an FTP test.",
@@ -156,7 +156,7 @@ export const PROFILES = {
 // the week, and long runs that grow gradually. Keys: "run:<type>" or "run:event:<focus>".
 //   quality: run categories (runs.js) per phase; long / easy: id fragments for the long run and one easy run
 //   longMax: longest run (min) by level; easyMax: longest other easy run (min) by level
-const RP = (o) => ({
+const RP = (o: any) => ({
   split: [0.45, 0.35, 0.2],
   hard: { base: 1, build: 2, peak: 2 },
   long: {},
@@ -170,7 +170,7 @@ const RP = (o) => ({
   intensity: "80/20: about 80% of running time easy, the rest threshold and faster",
   ...o,
 });
-export const RUN_PROFILES = {
+export const RUN_PROFILES: Record<string, any> = {
   "run:fitness": RP({
     label: "Run fitter",
     hint: "A balanced 12 weeks: easy running, a growing long run, then threshold and VO2max sessions. Ends with a threshold test.",
@@ -224,30 +224,30 @@ export const RUN_PROFILES = {
     focus: "a marathon: a long run that grows to about three hours with marathon-pace blocks, steady running, threshold",
   }),
 };
-export const RUN_GOAL_TYPES = { event: "Get ready for a race", fitness: RUN_PROFILES["run:fitness"].label, base: RUN_PROFILES["run:base"].label };
+export const RUN_GOAL_TYPES: Record<string, any> = { event: "Get ready for a race", fitness: RUN_PROFILES["run:fitness"].label, base: RUN_PROFILES["run:base"].label };
 export const RUN_GOAL_HINTS = { fitness: RUN_PROFILES["run:fitness"].hint, base: RUN_PROFILES["run:base"].hint };
 export const RUN_FOCUS = Object.fromEntries(["5k", "10k", "half", "marathon"].map((k) => [k, RUN_PROFILES["run:event:" + k].label]));
-export const isRunGoal = (goal) => goal?.sport === "run";
+export const isRunGoal = (goal: any) => goal?.sport === "run";
 
 // Goal types and event kinds, as shown on the goal form.
-export const GOAL_TYPES = Object.fromEntries(["event", "ftp", "fitness", "base", "weight", "climb", "sprint"].map((k) => [k, k === "event" ? "Get ready for an event" : PROFILES[k].label]));
+export const GOAL_TYPES: Record<string, any> = Object.fromEntries(["event", "ftp", "fitness", "base", "weight", "climb", "sprint"].map((k) => [k, k === "event" ? "Get ready for an event" : PROFILES[k].label]));
 export const GOAL_HINTS = Object.fromEntries(Object.keys(GOAL_TYPES).filter((k) => PROFILES[k]).map((k) => [k, PROFILES[k].hint]));
 export const FOCUS = Object.fromEntries(["endurance", "race", "crit", "climb", "tt"].map((k) => [k, PROFILES["event:" + k].label]));
 
-export function profileFor(goal) {
+export function profileFor(goal: Goal) {
   if (isRunGoal(goal)) return goal.type === "event" ? RUN_PROFILES["run:event:" + goal.focus] || RUN_PROFILES["run:event:10k"] : RUN_PROFILES["run:" + goal.type] || RUN_PROFILES["run:fitness"];
   if (goal?.type === "event") return PROFILES["event:" + goal.focus] || PROFILES["event:endurance"];
   return PROFILES[goal?.type] || PROFILES.fitness;
 }
 
-export const goalLabel = (goal) => (goal?.type === "event" ? `${goal.name || "event"} on ${goal.date} (${profileFor(goal).label.toLowerCase()}${isRunGoal(goal) ? " run" : ""})` : profileFor(goal).label.toLowerCase());
+export const goalLabel = (goal: Goal) => (goal?.type === "event" ? `${goal.name || "event"} on ${goal.date} (${profileFor(goal).label.toLowerCase()}${isRunGoal(goal) ? " run" : ""})` : profileFor(goal).label.toLowerCase());
 
 const weekMinutes = (days: Record<string, number>): number => Object.values(days || {}).reduce((a: number, m: number) => a + (m >= 30 ? m : 0), 0);
-export const isCrunched = (days) => weekMinutes(days) <= LIMITS.crunchedMinutes;
+export const isCrunched = (days: any) => weekMinutes(days) <= LIMITS.crunchedMinutes;
 
 // Most hard rides in a week. `n` = riding days that week. Beginners get at most 2; time-crunched riders
 // (Carmichael) get 2 even in base and even on 3 days; advanced riders 3 in build/peak with 5+ days.
-export function hardCapFor({ phase, recovery }, n, level, goal, days) {
+export function hardCapFor({ phase, recovery }: Week, n: number, level: string, goal: Goal, days: any) {
   if (n <= 1) return 0;
   if (phase === "taper" || recovery) return 1;
   const prof = profileFor(goal);
@@ -263,7 +263,7 @@ export function hardCapFor({ phase, recovery }, n, level, goal, days) {
 }
 
 // Difficulty 1-10 for a week's workouts: rises through each phase, drops in recovery weeks and the taper.
-export const targetLevel = (phase, weekInPhase, recovery, level) =>
+export const targetLevel = (phase: string, weekInPhase: number, recovery: boolean, level: string) =>
   Math.max(1, Math.min(10, 3 + weekInPhase * 2 + (LEVEL_SHIFT[level] || 0) - (recovery ? 3 : 0) - (phase === "taper" ? 3 : 0)));
 
 // Which weeks may hold a test: the last week of a non-event plan, and for FTP plans the first build week.
@@ -278,7 +278,7 @@ export function testWeeks(plan: { goal: Goal; weeks: Pick<Week, "n" | "phase">[]
   return out;
 }
 
-const PHASE_TEXT = {
+const PHASE_TEXT: Record<string, string> = {
   base: "aerobic foundation: endurance riding, the long ride grows week by week",
   build: "more intensity at the goal's key efforts",
   peak: "the most goal-specific hard sessions, volume eases a little",

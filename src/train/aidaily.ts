@@ -11,16 +11,16 @@ import { askJSON, failGroups, isWorkersQuota, planContext, readJSON, stepName, w
 import { moveSession, sessionAt, setWorkout, skipSession } from "./manage.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
 import { LIMITS, profileFor } from "./methods.js";
-import type { Day, Plan } from "../types.js";
+import type { Day, Plan, Session } from "../types.js";
 
 const DAYS = 7; // today and the next 6 days
-const active = (s) => s.status === "planned" || s.status === "done";
+const active = (s: Session) => s.status === "planned" || s.status === "done";
 
 // Rule problems in a date range, as a set of strings (compared before and after a change).
-export function windowProblems(plan: Plan, from, to) {
+export function windowProblems(plan: Plan, from: Day, to: Day) {
   const out = new Set();
   const ss = allSessions(plan).filter((s) => active(s) && s.date >= addDays(from, -1) && s.date <= to);
-  const hardOn = (d) => ss.some((s) => s.date === d && isHard(s));
+  const hardOn = (d: string) => ss.some((s) => s.date === d && isHard(s));
   for (const s of ss) {
     if (s.date < from || s.status !== "planned") continue;
     const w = workoutById(s.workoutId);
@@ -51,10 +51,10 @@ Answer with JSON only:
 {"note": "2-3 short sentences for the rider about today as the TODAY line (and your changes) leave it: how to ride it and why anything changed; with no ride today, a rest or strength-day tip and the next ride (no greetings, no markdown, no medical advice)",
  "changes": [{"action": "swap", "date": "YYYY-MM-DD", "workout_id": "id", "why": "short reason"}, {"action": "move", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "why": "..."}, {"action": "skip", "date": "YYYY-MM-DD", "why": "..."}, {"action": "restore", "date": "YYYY-MM-DD", "why": "..."}]}`;
 
-function prompt(plan: Plan, today: Day, athlete, checkin) {
+function prompt(plan: Plan, today: Day, athlete: any, checkin: any) {
   const maxMin = Math.max(30, ...Object.values(plan.days || {}), ...(Object.values(weekOf(plan, today)?.days || {}) as number[]));
-  const lib = WORKOUTS.filter((w) => w.duration <= maxMin * 60 && w.cat !== "test")
-    .map((w) => `${w.id}|${w.cat}|${Math.round(w.duration / 60)}|${w.level}|${w.tss}`)
+  const lib = WORKOUTS.filter((w: any) => w.duration <= maxMin * 60 && w.cat !== "test")
+    .map((w: any) => `${w.id}|${w.cat}|${Math.round(w.duration / 60)}|${w.level}|${w.tss}`)
     .join("\n");
   const originals = allSessions(plan)
     .filter((s) => s.date >= today && s.date < addDays(today, DAYS) && s.original && s.original !== s.workoutId)
@@ -65,11 +65,11 @@ function prompt(plan: Plan, today: Day, athlete, checkin) {
   return [planContext(plan, today, athlete), goal, c, originals.length ? withWeekdays(`Adjusted sessions (restore puts these back):\n${originals.join("\n")}`) : "", `Library (id|category|minutes|level|load):\n${lib}`].filter(Boolean).join("\n\n");
 }
 
-const clean = (t, n = 160) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
+const clean = (t: string, n = 160) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
 
 // A reason is shown on the day it is about, maybe days after it was written: "yesterday" / "today" / "tomorrow"
 // become the dates they meant when written, and the page says them again from the day it is read (plainDates).
-export const absDays = (t, today: Day) =>
+export const absDays = (t: any, today: Day) =>
   String(t || "")
     .replace(/\b(?:on\s+)?yesterday\b/gi, addDays(today, -1))
     .replace(/\b(?:on\s+)?tomorrow\b/gi, addDays(today, 1))
@@ -78,12 +78,12 @@ export const absDays = (t, today: Day) =>
 // Small models still make up a strength day now and then ("Low form and strength day yesterday" on the day after
 // a rest day). A clause that ties strength to a date with no strength session and no strength day is dropped,
 // from a change's reason (after absDays) and from the note ("yesterday" there means today - 1).
-const strengthOn = (plan: Plan, d) => !!plan.lifts?.[d] || isStrengthDay(plan, d);
-export function dropFalseStrength(text, plan: Plan, today: Day) {
+const strengthOn = (plan: Plan, d: string) => !!plan.lifts?.[d] || isStrengthDay(plan, d);
+export function dropFalseStrength(text: string, plan: Plan, today: Day) {
   const t = String(text || "");
   if (!/strength/i.test(t)) return t;
-  const named = (part) => [...new Set([...(part.match(/\d{4}-\d{2}-\d{2}/g) || []), .../\byesterday\b/i.test(part) ? [addDays(today, -1)] : [], .../\btoday\b/i.test(part) ? [today] : []])];
-  const wrong = (part) => /strength/i.test(part) && named(part).some((d) => !strengthOn(plan, d));
+  const named = (part: string) => [...new Set([...(part.match(/\d{4}-\d{2}-\d{2}/g) || []), .../\byesterday\b/i.test(part) ? [addDays(today, -1)] : [], .../\btoday\b/i.test(part) ? [today] : []])];
+  const wrong = (part: string) => /strength/i.test(part) && named(part).some((d) => !strengthOn(plan, d));
   return t
     .split(/(?<=[.!?])\s+/)
     .map((sentence) => {
@@ -99,26 +99,26 @@ export function dropFalseStrength(text, plan: Plan, today: Day) {
 }
 
 // "Sat 2026-12-05" (the weekday the AI sees in its data) or "2026-12-05" → "2026-12-05".
-const isoOf = (d) => (typeof d === "string" ? (d.match(/\d{4}-\d{2}-\d{2}/) || [d])[0] : d);
+const isoOf = (d: string) => (typeof d === "string" ? (d.match(/\d{4}-\d{2}-\d{2}/) || [d])[0] : d);
 
-function apply(plan: Plan, c0, today: Day) {
+function apply(plan: Plan, c0: any, today: Day) {
   const c = { ...c0, date: isoOf(c0.date), from: isoOf(c0.from), to: isoOf(c0.to) };
   const end = addDays(today, DAYS - 1);
   // Rides you chose yourself (on a day page or in the coach chat) stay as you set them.
-  const mine = (d) => sessionAt(plan, d)?.adapted === "manual";
+  const mine = (d: string) => sessionAt(plan, d)?.adapted === "manual";
   if ([c.date, c.from, c.to].some((d) => typeof d === "string" && mine(d))) return { error: "your choice" };
-  const inWin = (d) => typeof d === "string" && d >= today && d <= end;
+  const inWin = (d: unknown) => typeof d === "string" && d >= today && d <= end;
   if (c.action === "swap" && inWin(c.date)) {
     const s = sessionAt(plan, c.date);
     if (s && s.status === "done") return { error: "done" };
     const r = setWorkout(plan, c.date, String(c.workout_id || ""), today);
-    if (!r.error) sessionAt(plan, c.date).adapted = "ai";
+    if (!r.error) sessionAt(plan, c.date)!.adapted = "ai";
     return r;
   }
   if (c.action === "move" && inWin(c.from) && inWin(c.to)) return moveSession(plan, c.from, c.to, today);
   if (c.action === "skip" && inWin(c.date)) {
     const r = skipSession(plan, c.date, today);
-    if (!r.error) sessionAt(plan, c.date).adapted = "rest-day"; // the coach's rest day, not one you chose
+    if (!r.error) sessionAt(plan, c.date)!.adapted = "rest-day"; // the coach's rest day, not one you chose
     return r;
   }
   if (c.action === "restore" && inWin(c.date)) {
@@ -135,10 +135,10 @@ function apply(plan: Plan, c0, today: Day) {
 }
 
 // Why the AI couldn't answer, in a few plain words for the Today page (and the Worker log).
-export function failReason(e) {
+export function failReason(e: any) {
   const groups = e?.fails?.length ? failGroups(e.fails) : [];
-  const past = (t) => t.replace(/ is used up \(it resets at midnight UTC\)/, " was used up").replace(/ is used up$/, " was used up").replace(/ are busy$/, " were busy");
-  if ((groups.length > 1 || groups[0]?.names.length > 1) && !e.fails.every((f) => f.e?.timeout)) return groups.map((g) => past(g.tpl.replace("\u0001", g.names.join(" and ")))).join(", and ");
+  const past = (t: string) => t.replace(/ is used up \(it resets at midnight UTC\)/, " was used up").replace(/ is used up$/, " was used up").replace(/ are busy$/, " were busy");
+  if ((groups.length > 1 || groups[0]?.names.length > 1) && !e.fails.every((f: any) => f.e?.timeout)) return groups.map((g: any) => past(g.tpl.replace("\u0001", g.names.join(" and ")))).join(", and ");
   if (groups.length) e = groups[0].f.e;
   if (e?.timeout) return "it took too long";
   if (isWorkersQuota(e)) return "Workers AI's free daily allowance was used up";
@@ -150,8 +150,8 @@ export function failReason(e) {
 
 // Returns { changes, note, via, rejected } or null when the AI couldn't answer (then the rules adapt instead);
 // onFail(reason) hears why.
-export async function aiAdapt(env, plan, today, ready, athlete, checkin, { timeoutMs = 0, onFail = null } = {}) {
-  const fail = (why, detail = "") => {
+export async function aiAdapt(env: any, plan: any, today: string, ready: any, athlete: any, checkin: any, { timeoutMs = 0, onFail = null }: any = {}) {
+  const fail = (why: string, detail = "") => {
     console.log(`AI daily review failed: ${why}${detail ? ` (${detail})` : ""}`);
     onFail?.(why);
     return null;
@@ -173,7 +173,7 @@ export async function aiAdapt(env, plan, today, ready, athlete, checkin, { timeo
     const snap = JSON.stringify({ weeks: plan.weeks, pendingDeletes: plan.pendingDeletes });
     const r = apply(plan, c, today);
     const now = r.error ? null : windowProblems(plan, today, end);
-    if (r.error || [...now].some((p) => !before.has(p))) {
+    if (r.error || [...now!].some((p) => !before.has(p))) {
       // Not allowed, or it broke a rule: undo it.
       const back = JSON.parse(snap);
       plan.weeks = back.weeks;

@@ -72,11 +72,11 @@ const DEFAULT_HELP = `<p>Send Claude or ChatGPT a photo of the whiteboard, or as
 <li><b>Wahoo</b> doesn't support ramps, so warm-ups show as a fixed power target.</li>
 </ul>`;
 
-export const CONFIG_KEYS = { guide: "config:guide", coach: "config:coach", help: "config:help" };
-export const configDefault = (name) => (name === "guide" ? DEFAULT_GUIDE : name === "coach" ? DEFAULT_COACH : DEFAULT_HELP);
+export const CONFIG_KEYS: Record<string, string> = { guide: "config:guide", coach: "config:coach", help: "config:help" };
+export const configDefault = (name: string) => (name === "guide" ? DEFAULT_GUIDE : name === "coach" ? DEFAULT_COACH : DEFAULT_HELP);
 export const CONFIG_MAX = 20000;
 
-export async function getConfig(env: Env, name) {
+export async function getConfig(env: Env, name: string) {
   const fallback = configDefault(name);
   if (!env.USERS) return fallback;
   try {

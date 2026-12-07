@@ -3,13 +3,13 @@
 import { DATE_RE, addDays, hm, num, parts, r0, r1, r2 } from "../util.js";
 import { intervals } from "./api.js";
 
-const isRide = (t) => /Ride$/.test(t || "");
-export const typeMatches = (want, t) => !want || t === want || (want === "Ride" && isRide(t));
+const isRide = (t: any) => /Ride$/.test(t || "");
+export const typeMatches = (want: string, t: any) => !want || t === want || (want === "Ride" && isRide(t));
 
 // Intensity factor: Intervals.icu reports icu_intensity as a percentage (e.g. 85.3); show it as IF 0.85.
-export const ifOf = (a) => (num(a.icu_intensity) == null ? null : r2(a.icu_intensity > 3 ? a.icu_intensity / 100 : a.icu_intensity));
+export const ifOf = (a: any) => (num(a.icu_intensity) == null ? null : r2(a.icu_intensity > 3 ? a.icu_intensity / 100 : a.icu_intensity));
 
-export function activityLine(a) {
+export function activityLine(a: any) {
   const km = num(a.distance) ? r1(a.distance / 1000) : null;
   return parts(
     ["", (a.start_date_local || "").slice(0, 10)],
@@ -31,7 +31,7 @@ export function activityLine(a) {
   );
 }
 
-export function weeklySummary(acts) {
+export function weeklySummary(acts: any) {
   const weeks = new Map();
   for (const a of acts) {
     const day = (a.start_date_local || "").slice(0, 10);
@@ -64,7 +64,7 @@ export function weeklySummary(acts) {
 
 // Every other non-empty scalar field of a record, as "key value", for "show me everything" questions.
 const NOISE_KEY = /(^id$|_id$|^updated$|^created$|sync|oauth|^file_|_url$|^timezone$|^analyzed$|^temp[A-Z]|^locked$|^deleted$|^source$|^external_id$|^strava_id$)/;
-export function otherFields(obj, used) {
+export function otherFields(obj: any, used: any) {
   return Object.entries(obj || {})
     .filter(([k, v]) => !used.has(k) && !NOISE_KEY.test(k) && v != null && v !== "" && v !== false && (typeof v !== "object"))
     .map(([k, v]) => `${k} ${typeof v === "number" ? (Number.isInteger(v) ? v : r2(v)) : typeof v === "string" ? v.slice(0, 80) : v}`)
@@ -74,29 +74,29 @@ export function otherFields(obj, used) {
 const WELLNESS_USED = new Set(["id", "ctl", "atl", "rampRate", "hrv", "restingHR", "sleepSecs", "sleepScore", "readiness", "weight", "soreness", "fatigue", "stress", "mood", "motivation", "comments"]);
 
 // Per-sport power model estimates Intervals.icu keeps on each wellness day (eFTP, W', Pmax).
-function sportInfoText(w) {
+function sportInfoText(w: any) {
   if (!Array.isArray(w.sportInfo) || !w.sportInfo.length) return "";
   return w.sportInfo
-    .map((si) => parts(["", si.type], ["eFTP", r0(si.eftp) ? `${r0(si.eftp)} W` : null], ["W'", num(si.wPrime) ? `${r1(si.wPrime / 1000)} kJ` : null], ["Pmax", r0(si.pMax) ? `${r0(si.pMax)} W` : null]))
-    .filter((t) => t.includes(" "))
+    .map((si: any) => parts(["", si.type], ["eFTP", r0(si.eftp) ? `${r0(si.eftp)} W` : null], ["W'", num(si.wPrime) ? `${r1(si.wPrime / 1000)} kJ` : null], ["Pmax", r0(si.pMax) ? `${r0(si.pMax)} W` : null]))
+    .filter((t: string|string[]) => t.includes(" "))
     .join(" · ");
 }
 
-export function wellnessFull(w) {
+export function wellnessFull(w: any) {
   const extra = [otherFields(w, WELLNESS_USED), sportInfoText(w)].filter(Boolean).join(" · ");
   return extra ? `${wellnessLine(w)} · ${extra}` : wellnessLine(w);
 }
 
-export function zoneTimes(a) {
+export function zoneTimes(a: any) {
   const out = [];
   const pz = Array.isArray(a.icu_zone_times) ? a.icu_zone_times : null;
   if (pz && pz.length) {
-    const txt = pz.map((z, i) => (typeof z === "object" ? [z.id || `Z${i + 1}`, z.secs] : [`Z${i + 1}`, z])).filter(([, secs]) => num(secs)).map(([id, secs]) => `${id} ${hm(secs)}`).join(", ");
+    const txt = pz.map((z: any, i: number) => (typeof z === "object" ? [z.id || `Z${i + 1}`, z.secs] : [`Z${i + 1}`, z])).filter(([, secs]: any[]) => num(secs)).map(([id, secs]: any[]) => `${id} ${hm(secs)}`).join(", ");
     if (txt) out.push("Time in power zones: " + txt);
   }
   const hz = Array.isArray(a.icu_hr_zone_times) ? a.icu_hr_zone_times : null;
   if (hz && hz.length) {
-    const txt = hz.map((secs, i) => [`Z${i + 1}`, secs]).filter(([, secs]) => num(secs)).map(([id, secs]) => `${id} ${hm(secs)}`).join(", ");
+    const txt = hz.map((secs: any, i: number) => [`Z${i + 1}`, secs]).filter(([, secs]: any[]) => num(secs)).map(([id, secs]: any[]) => `${id} ${hm(secs)}`).join(", ");
     if (txt) out.push("Time in HR zones: " + txt);
   }
   return out;
@@ -104,7 +104,7 @@ export function zoneTimes(a) {
 
 export const ACTIVITY_USED = new Set(["id", "start_date_local", "start_date", "type", "name", "description", "moving_time", "distance", "total_elevation_gain", "icu_training_load", "icu_intensity", "icu_average_watts", "icu_weighted_avg_watts", "icu_ftp", "average_heartrate", "max_heartrate", "icu_rpe", "rpe", "trainer", "race", "elapsed_time", "icu_eftp", "icu_joules", "power_load", "hr_load", "feel", "compliance", "interval_summary", "icu_zone_times", "icu_hr_zone_times"]);
 
-export function wellnessLine(w) {
+export function wellnessLine(w: any) {
   const ctl = num(w.ctl), atl = num(w.atl);
   return parts(
     ["", w.id],
@@ -127,7 +127,7 @@ export function wellnessLine(w) {
   );
 }
 
-export function eventLine(e) {
+export function eventLine(e: any) {
   return parts(
     ["", (e.start_date_local || "").slice(0, 10)],
     ["", e.category],
@@ -139,7 +139,7 @@ export function eventLine(e) {
   );
 }
 
-function zonesText(z, names, unit) {
+function zonesText(z: any, names: any, unit: string) {
   if (!Array.isArray(z) || !z.length) return null;
   let lo = 0;
   return z
@@ -152,7 +152,7 @@ function zonesText(z, names, unit) {
     .join(", ");
 }
 
-function sportLine(s) {
+function sportLine(s: any) {
   return parts(
     ["", (s.types || []).join("/") || "Sport"],
     ["FTP", r0(s.ftp) ? `${r0(s.ftp)} W` : null],
@@ -164,7 +164,7 @@ function sportLine(s) {
   );
 }
 
-export async function athleteText(apiKey) {
+export async function athleteText(apiKey: string) {
   const [a, sports] = await Promise.all([
     intervals(apiKey, "/athlete/0"),
     intervals(apiKey, "/athlete/0/sport-settings").catch(() => null),

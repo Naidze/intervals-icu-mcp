@@ -5,11 +5,11 @@ import { AI_CONFIG, WORKERS_MODELS } from "./ai-config.js";
 import type { Env } from "../types.js";
 
 export const workersModel = (env: Env) => env.WORKERS_AI_MODEL || AI_CONFIG.workersModel;
-const profile = (model) => WORKERS_MODELS[model] || {};
+const profile = (model: string) => WORKERS_MODELS[model] || {};
 export const hasWorkersAI = (env: Env) => !!env.AI && typeof env.AI.run === "function";
 
 // Gemini's schema (types in capitals) to JSON Schema.
-function schema(s) {
+function schema(s: any) {
   if (!s || typeof s !== "object") return s;
   const out = { ...s };
   if (out.type) out.type = String(out.type).toLowerCase();
@@ -17,14 +17,14 @@ function schema(s) {
   if (out.items) out.items = schema(out.items);
   return out;
 }
-export const toTools = (decls) => decls.map((d) => ({ name: d.name, description: d.description, parameters: schema(d.parameters) }));
+export const toTools = (decls: any) => decls.map((d: any) => ({ name: d.name, description: d.description, parameters: schema(d.parameters) }));
 
 // Tool calls come back as [{ name, arguments }] or, on some models, OpenAI-style
 // [{ function: { name, arguments: "<json>" } }]. Returns [{ name, args }].
-export function toolCalls(res) {
+export function toolCalls(res: any) {
   const raw = res?.tool_calls || res?.choices?.[0]?.message?.tool_calls || [];
   return raw
-    .map((c) => {
+    .map((c: any) => {
       const f = c.function || c;
       let args = f.arguments ?? f.parameters ?? {};
       if (typeof args === "string") {
@@ -41,7 +41,7 @@ export function toolCalls(res) {
 // Workers AI answers as { response } or in the OpenAI shape ({ choices }); when the model's answer is JSON,
 // response can come back already parsed as an object, so it's turned back into text.
 // A reasoning model's thinking, if it shows up in the text, is left out.
-export const replyText = (res) => {
+export const replyText = (res: any) => {
   const r = res?.response ?? res?.choices?.[0]?.message?.content ?? "";
   return (r && typeof r === "object" ? JSON.stringify(r) : String(r)).replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
 };
@@ -49,12 +49,12 @@ export const replyText = (res) => {
 // Llama sometimes writes its tool calls into the reply text instead of returning them, either Python-style,
 // [set_ride(date="2026-11-28", workout_id="rec-30")], or as JSON, {"name": "skip_ride", "parameters": {...}}.
 // Pulls out calls to the known tools and returns { calls: [{ name, args }], text } with the calls removed.
-export function textCalls(text, names) {
+export function textCalls(text: string, names: any) {
   let s = String(text || "").replace(/<\|python_(start|end)\|>|<\|eom\|>|<\|eot\|>/g, "");
   const calls = [];
   const cut = [];
   // Python-style: name(key=value, ...)
-  const re = new RegExp(`\\b(${names.map((n) => n.replace(/[^\w]/g, "")).join("|")})\\s*\\(`, "g");
+  const re = new RegExp(`\\b(${names.map((n: string) => n.replace(/[^\w]/g, "")).join("|")})\\s*\\(`, "g");
   for (let m; (m = re.exec(s)); ) {
     const parsed = pyArgs(s, m.index + m[0].length);
     if (!parsed) continue;
@@ -87,8 +87,8 @@ export function textCalls(text, names) {
 }
 
 // key=value, ... up to the closing ")". Values: quoted strings, numbers, True/False/None, or JSON.
-function pyArgs(s, i) {
-  const args = {};
+function pyArgs(s: any, i: number) {
+  const args: Record<string, any> = {};
   const ws = () => { while (/\s/.test(s[i] || "")) i++; };
   for (;;) {
     ws();
@@ -127,7 +127,7 @@ function pyArgs(s, i) {
 }
 
 // Index just past the bracketed JSON value starting at i, or -1.
-function jsonEnd(s, i) {
+function jsonEnd(s: any, i: number) {
   let depth = 0, str = false;
   for (let j = i; j < s.length; j++) {
     const c = s[j];
@@ -145,15 +145,15 @@ function jsonEnd(s, i) {
 
 // OpenAI-shaped models want tools as { type: "function", function: {...} }; others take them plain.
 // model: which Workers AI model (default: the background one, workersModel).
-export async function runWorkersAI(env, messages, { tools = null, maxTokens = 700, json = false, model = null } = {}) {
+export async function runWorkersAI(env: Env, messages: any, { tools = null, maxTokens = 700, json = false, model = null }: any = {}) {
   const m = model || workersModel(env);
   const p = profile(m);
   const max = Math.min(maxTokens, p.maxOut || maxTokens);
-  return env.AI.run(m, {
+  return env.AI!.run(m, {
     messages,
     max_tokens: max,
     temperature: 0.4,
-    ...(tools ? { tools: p.openai ? tools.map((t) => ({ type: "function", function: t })) : tools } : {}),
+    ...(tools ? { tools: p.openai ? tools.map((t: any) => ({ type: "function", function: t })) : tools } : {}),
     ...(json && p.json ? { response_format: { type: "json_object" } } : {}),
     ...(p.body || {}),
   });
@@ -161,15 +161,15 @@ export async function runWorkersAI(env, messages, { tools = null, maxTokens = 70
 
 // The assistant's tool calls and their results, as the next request's messages: with ids in the OpenAI shape
 // when the model gave ids, else the plain form Llama understands.
-export function toolTurn(calls, results) {
-  if (calls.every((c) => c.id)) {
+export function toolTurn(calls: any, results: any) {
+  if (calls.every((c: any) => c.id)) {
     return [
-      { role: "assistant", content: "", tool_calls: calls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) },
-      ...calls.map((c, i) => ({ role: "tool", tool_call_id: c.id, name: c.name, content: JSON.stringify(results[i]) })),
+      { role: "assistant", content: "", tool_calls: calls.map((c: any) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) },
+      ...calls.map((c: any, i: string|number) => ({ role: "tool", tool_call_id: c.id, name: c.name, content: JSON.stringify(results[i]) })),
     ];
   }
   return [
-    { role: "assistant", content: JSON.stringify(calls.map((c) => ({ name: c.name, arguments: c.args }))) },
-    ...calls.map((c, i) => ({ role: "tool", name: c.name, content: JSON.stringify(results[i]) })),
+    { role: "assistant", content: JSON.stringify(calls.map((c: any) => ({ name: c.name, arguments: c.args }))) },
+    ...calls.map((c: any, i: string|number) => ({ role: "tool", name: c.name, content: JSON.stringify(results[i]) })),
   ];
 }

@@ -15,7 +15,7 @@ import { SPORTS, fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
 import { DoneWorkout, LiftCards, TssTip } from "./cards.js";
 
-const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
+const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
 const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };
 
 function AltList({ base, date, title, list, thr }: { base: string; date: string; title: string; list: any[]; thr: any }) {
@@ -94,7 +94,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
     );
   }
   const weekly = isWeeklyStrength(plan, date);
-  const strengthAction: Action | false = editable && !weekly && {
+  const strengthAction: Action | false = !!editable && !weekly && {
     action: `${base}/day/${date}`,
     fields: { action: "strength" },
     title: <>Make this a strength day</>,
@@ -195,7 +195,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   );
 }
 
-export async function dayAction({ env, base, owner }, date, form, today) {
+export async function dayAction({ env, base, owner }: any, date: string, form: any, today: string) {
   const plan = await loadPlan(env);
   if (!plan) return redirect(base + "/plan/new");
   const action = String(form.get("action") || "");
@@ -204,9 +204,9 @@ export async function dayAction({ env, base, owner }, date, form, today) {
     const r = chooseMain(plan, date, String(form.get("id") || ""));
     if (r.error) return redirect(`${base}/day/${date}?err=${encodeURIComponent(r.error)}`);
     await savePlan(env, plan);
-    return redirect(form.get("back") === "today" ? `${base}/?mained=1` : `${base}/day/${date}?msg=${encodeURIComponent(r.text)}`);
+    return redirect(form.get("back") === "today" ? `${base}/?mained=1` : `${base}/day/${date}?msg=${encodeURIComponent(r.text!)}`);
   }
-  let res;
+  let res: any;
   let back = date;
   if (action === "move") {
     const to = String(form.get("to") || "");
@@ -220,7 +220,7 @@ export async function dayAction({ env, base, owner }, date, form, today) {
   else res = { error: "Unknown action." };
   if (res.error) return redirect(`${base}/day/${date}?err=${encodeURIComponent(res.error)}`);
   logChanges(plan, [{ date: back, kind: "manual", text: res.text }, ...(res.changes || [])], today);
-  let note = [res.text, ...(res.changes || []).map((c) => c.text)].join(" ");
+  let note = [res.text, ...(res.changes || []).map((c: any) => c.text)].join(" ");
   if (owner) {
     try {
       await syncPlan(owner.cred, plan, today);
@@ -292,19 +292,19 @@ function LineChart({ series, W = 640, H = 200, lines }: { series: any[]; W?: num
 
 function LoadBars({ plan, actual, today }: { plan: any; actual: Record<string, number>; today: string }) {
   const W = 640, H = 170, B = 22, T = 8;
-  const weeks = plan.weeks.filter((w) => w.start <= today);
+  const weeks = plan.weeks.filter((w: any) => w.start <= today);
   if (!weeks.length) return <p class="note">Your first week hasn't started yet.</p>;
   const planned = weeks.map(weekLoad);
-  const done = weeks.map((w) => actual[w.start] || 0);
+  const done = weeks.map((w: any) => actual[w.start] || 0);
   const max = Math.max(1, ...planned, ...done);
   const bw = W / Math.max(weeks.length, 6);
   const h = (v: number) => ((H - B - T) * v) / max;
-  const pts = weeks.map((w, i) => ({ x: (i * bw + bw / 2) / W, t: `Week ${w.n} · ${dayLabel(w.start, { day: "numeric", month: "short" })}`, r: [["Planned", String(planned[i]), "plan"], ["Done", String(done[i]), "act"]] }));
+  const pts = weeks.map((w: any, i: number) => ({ x: (i * bw + bw / 2) / W, t: `Week ${w.n} · ${dayLabel(w.start, { day: "numeric", month: "short" })}`, r: [["Planned", String(planned[i]), "plan"], ["Done", String(done[i]), "act"]] }));
   return (
     <>
       <Hover pts={pts}>
         <svg class="graph" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Planned and actual weekly load">
-          {weeks.map((w, i) => {
+          {weeks.map((w: any, i: number) => {
             const x = i * bw;
             return (
               <>
@@ -353,7 +353,7 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
   const missed = sess.filter((s) => s.status === "missed" || (s.status === "skipped" && s.adapted !== "rest-day")).length;
   const rate = done + missed ? Math.round((done / (done + missed)) * 100) : null;
   const scored = allSessions(plan).filter((s) => s.status === "done" && s.actual?.score != null);
-  const avgScore = scored.length ? scored.reduce((t, s) => t + s.actual.score, 0) / scored.length : null;
+  const avgScore = scored.length ? scored.reduce((t, s) => t + s.actual!.score!, 0) / scored.length : null;
   const from = plan.start < addDays(today, -180) ? addDays(today, -180) : addDays(plan.start, -14);
   let wellness = [], acts = [];
   if (owner) {

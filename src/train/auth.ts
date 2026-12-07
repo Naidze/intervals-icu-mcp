@@ -32,11 +32,11 @@ export async function getSession(request: Request, env: Env) {
   }
 }
 
-export const checkToken = (token, env: Env) => !!env.ADMIN_TOKEN && timingSafeEqual(String(token || ""), env.ADMIN_TOKEN);
+export const checkToken = (token: any, env: Env) => !!env.ADMIN_TOKEN && timingSafeEqual(String(token || ""), env.ADMIN_TOKEN);
 
 // Returns the Set-Cookie header for a new session.
 // `athleteId`: the rider who signed in with Intervals.icu; leave it out for the admin token.
-export async function startSession(env: Env, base, athleteId = null) {
+export async function startSession(env: Env, base: any, athleteId: any = null) {
   const sid = randomToken();
   const rec = { created: new Date().toISOString(), ...(athleteId ? { athleteId: String(athleteId) } : {}) };
   await env.USERS.put("train:sid:" + (await sha256(sid)), JSON.stringify(rec), {
@@ -45,7 +45,7 @@ export async function startSession(env: Env, base, athleteId = null) {
   return `${COOKIE}=${sid}; Path=${base}; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`;
 }
 
-export async function endSession(request: Request, env: Env, base) {
+export async function endSession(request: Request, env: Env, base: any) {
   const sid = cookieValue(request);
   if (/^[a-f0-9]{48}$/.test(sid)) await env.USERS.delete("train:sid:" + (await sha256(sid)));
   return `${COOKIE}=; Path=${base}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;

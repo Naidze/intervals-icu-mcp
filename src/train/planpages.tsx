@@ -6,9 +6,7 @@ import { PowerGraph, longDur, summaryLine } from "./graph.js";
 import { ActionList, trainPage } from "./layout.js";
 import { render, type Child } from "./jsx.js";
 import { NeedOwner } from "./workoutpages.js";
-import {
-  FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime,
-} from "./plan.js";
+import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
 import { DoneWorkout, LiftCards, OfferCard, OkMark, PlanMark, StatusMark, TssTip } from "./cards.js";
@@ -17,22 +15,23 @@ import { aiFillPlan } from "./aiplan.js";
 import { AI_TRIES, noteStale, runDaily } from "./daily.js";
 import { hasCoachAI } from "./gemini.js";
 import { thresholdOffer } from "./garminthr.js";
+import type { Day, Session, Week } from "../types.js";
 
-const redirect = (to) => new Response(null, { status: 303, headers: { location: to } });
+const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
 export const dayLabel = (day: string, opts: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }) =>
   new Date(day + "T12:00:00Z").toLocaleDateString("en-GB", { ...opts, timeZone: "UTC" });
-const daysBetween = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
-const ROLE = { quality: "Key session", long: "Long ride", easy: "Easy", endurance: "Endurance", openers: "Openers", test: "FTP test" };
-const RUN_ROLE = { ...ROLE, long: "Long run", endurance: "Easy", openers: "Shakeout", test: "Threshold test" };
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+const ROLE: Record<string, string> = { quality: "Key session", long: "Long ride", easy: "Easy", endurance: "Endurance", openers: "Openers", test: "FTP test" };
+const RUN_ROLE: Record<string, string> = { ...ROLE, long: "Long run", endurance: "Easy", openers: "Shakeout", test: "Threshold test" };
 // A session's role name: runs have their own names ("Long run", "Threshold test").
-const roleName = (plan, s, w) => (w?.sport === "run" ? RUN_ROLE[s.role] : ROLE[s.role]) || "";
+const roleName = (plan: any, s: Session, w: any) => (w?.sport === "run" ? RUN_ROLE[s.role!] : ROLE[s.role!]) || "";
 
-const goalTitle = (plan) => goalName(plan.goal);
+const goalTitle = (plan: any) => goalName(plan.goal);
 
 function PhaseBar({ plan, today }: { plan: any; today: string }) {
   const n = plan.weeks.length;
   const cur = weekOf(plan, today);
-  const groups = [];
+  const groups: { phase: string; n: number; on?: boolean }[] = [];
   for (const w of plan.weeks) {
     const last = groups[groups.length - 1];
     if (last && last.phase === w.phase) last.n++;
@@ -62,28 +61,28 @@ const SyncNote = ({ plan, base }: { plan: any; base: string }) => (
 );
 
 // "· done 53 min, 32 TSS" next to the week's planned time and load, once something is done.
-function doneLine(week) {
-  const done = week.sessions.filter((s) => s.status === "done" && s.actual);
+function doneLine(week: any) {
+  const done = week.sessions.filter((s: any) => s.status === "done" && s.actual);
   if (!done.length) return "";
-  const t = done.reduce((a, s) => a + (s.actual.time || 0), 0), l = done.reduce((a, s) => a + (s.actual.load || 0), 0);
+  const t = done.reduce((a: any, s: any) => a + (s.actual.time || 0), 0), l = done.reduce((a: any, s: any) => a + (s.actual.load || 0), 0);
   return ` · done ${longDur(t)}, ${l} TSS`;
 }
 
-const BAND = {
+const BAND: Record<string, string[]> = {
   go: ["Ready to train", "Go ahead with today's plan."],
   ease: ["Take it a bit easier", "Today's key session is eased."],
   rest: ["Recover today", "Today is a day off. Hard work moves later in the week if there's room."],
 };
 
 // While a refresh runs in the background: ask every 2.5 s whether it has finished, then reload (up to about 45 s).
-const REFRESH_JS = (base, after = "?refreshed=1") => `(function(){var el=document.getElementById('refreshing'),since=el.dataset.since,n=0;
+const REFRESH_JS = (base: any, after = "?refreshed=1") => `(function(){var el=document.getElementById('refreshing'),since=el.dataset.since,n=0;
 function done(){location.replace('${base}/${after}');}
 function check(){fetch('${base}/refresh/status?since='+since,{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.json();}).then(function(o){if(o.done)return done();next();}).catch(next);}
 function next(){if(++n>18){el.textContent="Still working on it. Pull to reload in a minute.";return;}setTimeout(check,2500);}
 setTimeout(check,1500);})();`;
 const BUSY_REFRESH = ["Refreshing today", "Fetching your latest sleep, HRV and rides…", "Working out your readiness…", "Checking today's ride…", "Writing today's note…"];
 // "Updated 9:41" in the rider's time zone.
-const timeIn = (iso, tz) => {
+const timeIn = (iso: string|number|Date, tz: any) => {
   try {
     return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz || "UTC" });
   } catch {
@@ -119,7 +118,7 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
           </div>
           {r.reasons.length ? (
             <ul class="why">
-              {r.reasons.map((x) => (
+              {r.reasons.map((x: any) => (
                 <li class={x.delta < 0 ? "neg" : "pos"}>{x.text}</li>
               ))}
             </ul>
@@ -170,11 +169,11 @@ function AdaptedNote({ plan, todays, today }: { plan: any; todays: any[]; today:
   if (!s) return null;
   const now = workoutById(s.workoutId)?.name || "", was = workoutById(s.original)?.name || "";
   if (!now || now === was) return null;
-  const text = (plan.log || []).find((l) => l.date === s.date && String(l.text || "").includes(now))?.text || "";
+  const text = (plan.log || []).find((l: any) => l.date === s.date && String(l.text || "").includes(now))?.text || "";
   const why = plainDates(
     text
       .split(/(?<=[.!?])\s+/)
-      .filter((x) => x && !/^(Changed \d{4}-\d{2}-\d{2} from .+ to .+|Back to .+ \(was .+\))\.$/.test(x))
+      .filter((x: string) => x && !/^(Changed \d{4}-\d{2}-\d{2} from .+ to .+|Back to .+ \(was .+\))\.$/.test(x))
       .join(" "),
     today
   );
@@ -184,7 +183,7 @@ function AdaptedNote({ plan, todays, today }: { plan: any; todays: any[]; today:
     </div>
   );
 }
-const adaptedNote = (plan, todays, today) => render(<AdaptedNote plan={plan} todays={todays} today={today} />);
+const adaptedNote = (plan: any, todays: any, today: string) => render(<AdaptedNote plan={plan} todays={todays} today={today} />);
 
 export { plainDates, adaptedNote };
 
@@ -220,7 +219,7 @@ function ChangeLog({ plan, today }: { plan: any; today: string }) {
       <h2>Recent changes</h2>
       <div class="card">
         <ul class="list">
-          {log.map((l) => (
+          {log.map((l: any) => (
             <li>
               <div>{plainDates(l.text, today)}</div>
               <span>{dayLabel(l.at)}</span>
@@ -268,7 +267,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
   const q = (k: string) => url.searchParams.get(k);
   const aiF = AI_FLASH[q("ai")];
   const nextLine = next ? ` Next: ${workoutById(next.workoutId).name} on ${dayLabel(next.date)}.` : "";
-  const Refreshing = ({ since, after, children }: { since: string | number; after?: string; children: Child }) => (
+  const Refreshing = ({ since, after, children }: { since: Day; after?: string; children: Child }) => (
     <>
       <div class="flash" id="refreshing" data-since={since}>
         <span class="spin"></span> {children}
@@ -359,8 +358,8 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
   const Strip = () => {
     const cells = [];
     for (let i = 0; i < 7; i++) {
-      const d = addDays(week.start, i);
-      const s = week.sessions.find((x) => x.date === d);
+      const d = addDays(week!.start, i);
+      const s = week!.sessions.find((x) => x.date === d);
       const off = s?.status === "skipped"; // a rest day now: shown as rest, not as the ride
       const w = s && !off && workoutById(s.workoutId);
       const run = plan.runs?.[d];
@@ -418,10 +417,10 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
         <h2>
           This week{" "}
           <span class="muted">
-            · {PHASES[week.phase].name}
-            {week.recovery ? " (recovery week)" : ""} · {longDur(weekTime(week))} ·{" "}
+            · {PHASES[week!.phase].name}
+            {week!.recovery ? " (recovery week)" : ""} · {longDur(weekTime(week!))} ·{" "}
             <span class="whitespace-nowrap">
-              {weekLoad(week)} TSS
+              {weekLoad(week!)} TSS
               <TssTip />
             </span>
             {doneLine(week)}
@@ -495,7 +494,7 @@ function LoadChart({ plan, today }: { plan: any; today: string }) {
           <rect width="3" height="6" class="lb-hatch" />
         </pattern>
       </defs>
-      {plan.weeks.map((w, i) => {
+      {plan.weeks.map((w: any, i: number) => {
         const h = ((H - B - T) * loads[i]) / max;
         const x = i * bw + bw * 0.15, y = H - B - h;
         const past = cur ? w.n < cur.n : today > plan.goal.date;
@@ -533,7 +532,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
   const aiFlash = AI_FLASH[q("ai")] ? " " + AI_FLASH[q("ai")] : "";
   const Week = ({ w }: { w: any }) => {
     // Rides and strength days, each on its own row in date order (strength first on a shared day).
-    const rides = w.sessions.map((s) => {
+    const rides = w.sessions.map((s: any) => {
       const wk = workoutById(s.workoutId);
       if (s.status === "skipped")
         return {
@@ -640,7 +639,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
       </details>
     );
   };
-  const used = [...new Set(plan.weeks.map((w) => w.phase))] as string[];
+  const used = [...new Set(plan.weeks.map((w: any) => w.phase))] as string[];
   return trainPage(
     base,
     "Plan",
@@ -705,7 +704,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
       </div>
       <h2>Weeks</h2>
       <div class="card weeks">
-        {plan.weeks.map((w) => (
+        {plan.weeks.map((w: any) => (
           <Week w={w} />
         ))}
       </div>
@@ -747,7 +746,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
 }
 
 const DAY_OPTIONS = [0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
-const DEFAULT_DAYS = { 2: 60, 3: 60, 5: 60, 6: 120, 7: 90 };
+const DEFAULT_DAYS: Record<string, number> = { 2: 60, 3: 60, 5: 60, 6: 120, 7: 90 };
 const DEFAULT_STRENGTH = [1, 4];
 
 // The riding-days and strength-days cards, shared by the goal form and "Change your week".
@@ -822,7 +821,7 @@ const Radio = ({ name, value, label, checked, hint = "" }: { name: string; value
   </label>
 );
 
-export function newPlanPage(base: string, today: string, err = "", prev = null, plan = null, ai = false) {
+export function newPlanPage(base: string, today: string, err = "", prev: any = null, plan: any = null, ai = false) {
   const v = (k: string, d = "") => prev?.get(k) ?? d;
   const sport = prev ? (prev.get("sport") === "run" ? "run" : "ride") : plan && isRunGoal(plan.goal) ? "run" : "ride";
   const run = sport === "run";
@@ -854,7 +853,7 @@ export function newPlanPage(base: string, today: string, err = "", prev = null, 
           </div>
           <div class="opts" id="rungoal" hidden={!run}>
             {Object.entries(RUN_GOAL_TYPES).map(([k, l]) => (
-              <Radio name="rtype" value={k} label={l} checked={rtype === k} hint={k === "event" ? RUN_EVENT_HINT : RUN_GOAL_HINTS[k] || ""} />
+              <Radio name="rtype" value={k} label={l} checked={rtype === k} hint={k === "event" ? RUN_EVENT_HINT : (RUN_GOAL_HINTS as Record<string, string>)[k] || ""} />
             ))}
           </div>
           <div id="event" class="evf" hidden={!isEvent}>
@@ -933,8 +932,8 @@ export function newPlanPage(base: string, today: string, err = "", prev = null, 
 // ---- actions ----
 
 // How the AI build went, for the page after: all weeks, some (the rest from the rules), or none.
-const aiResult = (r) => (r.total ? `&ai=${r.weeks === r.total ? "all" : r.weeks ? "some" : "none"}` : "");
-const AI_FLASH = {
+const aiResult = (r: any) => (r.total ? `&ai=${r.weeks === r.total ? "all" : r.weeks ? "some" : "none"}` : "");
+const AI_FLASH: Record<string, string> = {
   all: "The AI coach picked every workout.",
   some: "The AI coach picked most workouts. A few weeks broke a training rule, so they use the rules' workouts.",
   none: "The AI coach couldn't build it this time, so this plan uses the training rules. Try again later from New plan.",
@@ -956,7 +955,7 @@ function AiMissed({ plan }: { plan: any }) {
   ) : null;
 }
 
-export async function createPlan(ctx, form, today) {
+export async function createPlan(ctx: any, form: any, today: string) {
   const { env, base, owner, athlete } = ctx;
   const parsed: any = parseGoalForm(form, today);
   const ai = hasCoachAI(env);
@@ -988,7 +987,7 @@ export async function createPlan(ctx, form, today) {
   return redirect(`${base}/?${syncErr ? "syncerr=1" : "made=1"}${aiNote}`);
 }
 
-export async function syncNow({ env, base, owner }, today) {
+export async function syncNow({ env, base, owner }: any, today: any) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return redirect(base + "/");
   try {
@@ -1000,14 +999,14 @@ export async function syncNow({ env, base, owner }, today) {
   return redirect(base + "/?synced=1");
 }
 
-export async function endPlan({ env, base, owner }, today) {
+export async function endPlan({ env, base, owner }: any, today: any) {
   const plan = await loadPlan(env);
   if (plan && owner) await removeFutureEvents(owner.cred, plan, today);
   await deletePlanRecord(env);
   return redirect(base + "/");
 }
 
-export function weekPage(base: string, plan: any, err = "", prev = null) {
+export function weekPage(base: string, plan: any, err = "", prev: any = null) {
   return trainPage(
     base,
     "Change your usual week",
@@ -1027,7 +1026,7 @@ export function weekPage(base: string, plan: any, err = "", prev = null) {
   );
 }
 
-export async function setAiDaily({ env, base, owner, athlete }, form, today) {
+export async function setAiDaily({ env, base, owner, athlete }: any, form: any, today: string) {
   const plan = await loadPlan(env);
   if (!plan) return redirect(base + "/plan/new");
   plan.aiDaily = form.get("ai") === "1" && hasCoachAI(env) && !isRunGoal(plan.goal);
@@ -1037,7 +1036,7 @@ export async function setAiDaily({ env, base, owner, athlete }, form, today) {
   return redirect(`${base}/plan?daily=1`);
 }
 
-export async function changeWeek({ env, base, owner, athlete }, form, today) {
+export async function changeWeek({ env, base, owner, athlete }: any, form: any, today: Day) {
   const plan = await loadPlan(env);
   if (!plan) return redirect(base + "/plan/new");
   const wk: any = parseDaysForm(form);
@@ -1069,9 +1068,9 @@ const BUSY_THIS_WEEK = ["Updating this week", "Fitting the week to your time…"
 const BUSY_THIS_WEEK_AI = ["Updating this week", "The AI coach is fitting this week to your time…", "Checking the week against the training rules…", "Updating your Intervals.icu calendar…"];
 
 // One-off riding time for the current week: the rest of this week is re-planned, your usual week stays.
-export function thisWeekPage(base: string, plan: any, today: string, err = "", prev = null) {
+export function thisWeekPage(base: string, plan: any, today: string, err = "", prev: any = null) {
   const wk = weekOf(plan, today);
-  const days = daysOfWeek(plan, wk);
+  const days = daysOfWeek(plan, wk!);
   const busy = JSON.stringify(plan.builder === "ai" ? BUSY_THIS_WEEK_AI : BUSY_THIS_WEEK);
   return trainPage(
     base,
@@ -1082,7 +1081,7 @@ export function thisWeekPage(base: string, plan: any, today: string, err = "", p
       </a>
       <h1>This week only</h1>
       <p class="sub">
-        Week {wk.n}, {dayLabel(wk.start, { day: "numeric", month: "short" })} to {dayLabel(addDays(wk.start, 6), { day: "numeric", month: "short" })}. Set the time you have on each day left this week, or "No ride" for days you can't ride. The rest of this week is re-planned. Your usual week, strength days and rides you've done stay as they are.
+        Week {wk!.n}, {dayLabel(wk!.start, { day: "numeric", month: "short" })} to {dayLabel(addDays(wk!.start, 6), { day: "numeric", month: "short" })}. Set the time you have on each day left this week, or "No ride" for days you can't ride. The rest of this week is re-planned. Your usual week, strength days and rides you've done stay as they are.
       </p>
       {err ? <div class="flash err">{err}</div> : null}
       <form method="post" action={`${base}/plan/thisweek`} id="goal" data-busy={busy}>
@@ -1090,7 +1089,7 @@ export function thisWeekPage(base: string, plan: any, today: string, err = "", p
           <h2 class="first">Your time this week</h2>
           <div class="days">
             {WEEKDAYS.map((name, i) => {
-              const d = i + 1, date = addDays(wk.start, i);
+              const d = i + 1, date = addDays(wk!.start, i);
               const cur = Number(prev ? prev.get("day" + d) || 0 : days[d] || 0);
               const usual = Number(plan.days[d] || 0);
               const label = (
@@ -1126,7 +1125,7 @@ export function thisWeekPage(base: string, plan: any, today: string, err = "", p
         </div>
         <button type="submit">Update this week</button>
       </form>
-      {wk.days ? (
+      {wk!.days ? (
         <form method="post" action={`${base}/plan/thisweek`} data-busy={busy} class="mt-3">
           <input type="hidden" name="reset" value="1" />
           <button class="ghost" type="submit">
@@ -1139,13 +1138,13 @@ export function thisWeekPage(base: string, plan: any, today: string, err = "", p
   );
 }
 
-export async function changeThisWeek({ env, base, owner, athlete }, form, today) {
+export async function changeThisWeek({ env, base, owner, athlete }: any, form: any, today: Day) {
   const plan = await loadPlan(env);
   if (!plan) return redirect(base + "/plan/new");
   const wk = weekOf(plan, today);
   if (!wk) return redirect(base + "/plan");
   const old = daysOfWeek(plan, wk);
-  const days = {};
+  const days: Record<string, any> = {};
   for (let d = 1; d <= 7; d++) {
     const date = addDays(wk.start, d - 1);
     const m = form.get("reset") ? Number(plan.days[d] || 0) : date < today ? Number(old[d] || 0) : Number(form.get("day" + d) || 0);

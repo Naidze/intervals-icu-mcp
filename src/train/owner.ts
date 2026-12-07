@@ -19,7 +19,7 @@ export async function getOwner(env: Env) {
   return userForSub("owner", env);
 }
 
-export async function setOwner(env: Env, sub) {
+export async function setOwner(env: Env, sub: string) {
   if (!(await userForSub(sub, env))) return false;
   await env.USERS.put("train:owner", sub);
   await env.USERS.delete("train:athlete");
@@ -30,7 +30,7 @@ export async function setOwner(env: Env, sub) {
 export async function ownerChoices(env: Env) {
   const out = [];
   if (env.PATH_TOKEN && env.INTERVALS_API_KEY) out.push({ sub: "owner", name: "Original setup (your own key)" });
-  let cursor;
+  let cursor: string | undefined;
   do {
     const page = await env.USERS.list({ prefix: "athlete:", cursor });
     for (const k of page.keys) {
@@ -48,7 +48,7 @@ export async function ownerChoices(env: Env) {
 // (train:runpace, see thresholds), for when it isn't set there.
 // Kept for a month and read again from Intervals.icu once it's an hour old: with `exec` (a page visit) the page
 // uses the cached copy and the new one is fetched after the answer (waitUntil), so a visit never waits for it.
-export async function athleteInfo(env: Env, owner, exec = null) {
+export async function athleteInfo(env: Env, owner: any, exec: any = null) {
   const cached = await env.USERS.get<any>("train:athlete", "json");
   // v: the shape of the cached info; an older one (cached before running, without LTHR) is read again.
   if (cached?.v === INFO_V) {
@@ -60,16 +60,16 @@ export async function athleteInfo(env: Env, owner, exec = null) {
   return withMyPace(env, await fetchAthlete(env, owner).catch((e) => { if (cached?.v === INFO_V) return cached; throw e; }));
 }
 
-async function fetchAthlete(env: Env, owner) {
+async function fetchAthlete(env: Env, owner: any) {
   const [a, sports] = await Promise.all([
     intervals(owner.cred, "/athlete/0"),
     intervals(owner.cred, "/athlete/0/sport-settings").catch(() => null),
   ]);
-  const ride = (Array.isArray(sports) ? sports : a?.sportSettings || []).find((s) => (s.types || []).includes("Ride")) || {};
+  const ride = (Array.isArray(sports) ? sports : a?.sportSettings || []).find((s: any) => (s.types || []).includes("Ride")) || {};
   const list = Array.isArray(sports) ? sports : a?.sportSettings || [];
-  const run = list.find((s) => (s.types || []).includes("Run")) || {};
+  const run = list.find((s: any) => (s.types || []).includes("Run")) || {};
   // LTHR from the run settings, else any sport's (Intervals.icu often has one threshold heart rate for all).
-  const lthr = run.lthr || ride.lthr || list.find((s) => s.lthr > 0)?.lthr || a?.lthr || null;
+  const lthr = run.lthr || ride.lthr || list.find((s: any) => s.lthr > 0)?.lthr || a?.lthr || null;
   const info = {
     id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", ftp: ride.ftp || ride.indoor_ftp || null,
     runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: lthr, rideLthr: ride.lthr || null, runHr: hrZonesOf(run, ride, list), v: INFO_V, at: Date.now(),
@@ -84,12 +84,12 @@ const INFO_V = 4;
 // The rider's heart rate zones for runs: the Run settings' zones, else the ride's, else any sport's. Intervals.icu
 // keeps them as the top bpm of each zone ([157, 166, 175, 185, 190, 196, 205]) with names. Zones made in Garmin
 // Connect aren't in the API: Intervals.icu works its zones out from the LTHR and max heart rate set there.
-function hrZonesOf(run, ride, list) {
-  const ok = (s) => Array.isArray(s?.hr_zones) && s.hr_zones.length >= 4 && s.hr_zones.every((x, i, a) => x > 60 && x < 240 && (!i || x > a[i - 1]));
-  const src = [["run", run], ["ride", ride], ...list.map((x) => ["other", x])].find(([, x]) => ok(x));
+function hrZonesOf(run: any, ride: any, list: any) {
+  const ok = (s: any) => Array.isArray(s?.hr_zones) && s.hr_zones.length >= 4 && s.hr_zones.every((x: number, i: number, a: number[]) => x > 60 && x < 240 && (!i || x > a[i - 1]));
+  const src = [["run", run], ["ride", ride], ...list.map((x: any) => ["other", x])].find(([, x]) => ok(x));
   if (!src) return null;
   const [from, x] = src;
-  return { max: x.hr_zones.map(Math.round), names: Array.isArray(x.hr_zone_names) ? x.hr_zone_names.map((n) => String(n || "").slice(0, 30)) : [], from };
+  return { max: x.hr_zones.map(Math.round), names: Array.isArray(x.hr_zone_names) ? x.hr_zone_names.map((n: any) => String(n || "").slice(0, 30)) : [], from };
 }
 
 // The threshold pace the rider gave in Watts Next (m/s), kept beside what comes from Intervals.icu.
@@ -99,27 +99,27 @@ const RUN_BY = "train:runby";
 // Heart rate zones the rider set in Watts Next (train:hrzones, { max: [top bpm of each zone] }), used instead of
 // Intervals.icu's.
 const MY_HR = "train:hrzones";
-async function withMyPace(env: Env, info) {
+async function withMyPace(env: Env, info: any) {
   const [mine, by, hr] = await Promise.all([env.USERS.get(MY_PACE).catch(() => null), env.USERS.get(RUN_BY).catch(() => null), env.USERS.get<any>(MY_HR, "json").catch(() => null)]);
   return { ...info, myPace: Number(mine) || null, runBy: by === "hr" ? "hr" : "pace", myHr: validZones(hr?.max) ? { max: hr.max } : null };
 }
-export const validZones = (max) => Array.isArray(max) && max.length >= 4 && max.length <= 7 && max.every((x, i) => Number.isInteger(x) && x >= 80 && x <= 230 && (!i || x > max[i - 1]));
-export const setMyHrZones = (env: Env, max) => (max ? env.USERS.put(MY_HR, JSON.stringify({ max })) : env.USERS.delete(MY_HR));
+export const validZones = (max: any) => Array.isArray(max) && max.length >= 4 && max.length <= 7 && max.every((x, i) => Number.isInteger(x) && x >= 80 && x <= 230 && (!i || x > max[i - 1]));
+export const setMyHrZones = (env: Env, max: any) => (max ? env.USERS.put(MY_HR, JSON.stringify({ max })) : env.USERS.delete(MY_HR));
 // The zones runs use: the rider's own from Watts Next (with Intervals.icu's zone names, and the LTHR to send them
 // as % of LTHR, since Intervals.icu's "Z2 HR" would use its own zones), else Intervals.icu's.
-export function runHrZones(athlete) {
+export function runHrZones(athlete: any) {
   const own = athlete?.myHr, icu = athlete?.runHr;
   if (!own) return icu || null;
-  return { max: own.max, names: own.max.map((_, i) => icu?.names?.[i] || DEFAULT_HR_NAMES[i] || ""), from: "watts", lthr: athlete?.runLthr || null };
+  return { max: own.max, names: own.max.map((_: any, i: number) => icu?.names?.[i] || DEFAULT_HR_NAMES[i] || ""), from: "watts", lthr: athlete?.runLthr || null };
 }
 export const DEFAULT_HR_NAMES = ["Recovery", "Aerobic", "Tempo", "SubThreshold", "SuperThreshold", "Aerobic Capacity", "Anaerobic"];
-export const setRunBy = (env: Env, by) => (by === "hr" ? env.USERS.put(RUN_BY, "hr") : env.USERS.delete(RUN_BY));
-export const setMyPace = (env: Env, speed) => (speed ? env.USERS.put(MY_PACE, String(speed)) : env.USERS.delete(MY_PACE));
+export const setRunBy = (env: Env, by: string) => (by === "hr" ? env.USERS.put(RUN_BY, "hr") : env.USERS.delete(RUN_BY));
+export const setMyPace = (env: Env, speed: any) => (speed ? env.USERS.put(MY_PACE, String(speed)) : env.USERS.delete(MY_PACE));
 
 // The numbers workouts are shown and sent in: { ftp (W), pace (m/s) }. Intervals.icu's threshold pace wins, so a
 // change made there is used; the one from Watts Next settings fills in when Intervals.icu has none.
 // Heart rate targets need an LTHR in Intervals.icu (it works out the bpm), so without one runs stay on pace.
-export const thresholds = (athlete) => ({
+export const thresholds = (athlete: any) => ({
   ftp: athlete?.ftp || null,
   pace: athlete?.runPace || athlete?.myPace || null,
   lthr: athlete?.runLthr || null,
@@ -132,7 +132,7 @@ export const thresholds = (athlete) => ({
 //   owner:    the rider's member record (Intervals.icu credential); the name is from when there was only one rider
 //   riderId:  "" for the owner (their data stays on the original keys), else the athlete id (see rider.js)
 // The admin token is always the owner, training with the account picked in settings.
-export async function riderFor(session, env: Env) {
+export async function riderFor(session: any, env: Env) {
   if (!session?.athleteId) return { owner: await getOwner(env), riderId: "", isOwner: true };
   const rec = await riderRecord(env, session.athleteId);
   if (!rec) return null;

@@ -7,11 +7,11 @@ import { DEFAULT_COACH, DEFAULT_GUIDE, getConfig } from "./texts.js";
 import { memberGarmin, resolveUser } from "./users.js";
 import type { Env } from "./types.js";
 
-async function handleRpc(msg, user, texts) {
+async function handleRpc(msg: any, user: any, texts: any) {
   const { id, method, params } = msg || {};
   const isNotification = id === undefined || id === null;
-  const ok = (result) => ({ jsonrpc: "2.0", id, result });
-  const err = (code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
+  const ok = (result: any) => ({ jsonrpc: "2.0", id, result });
+  const err = (code: number, message: string) => ({ jsonrpc: "2.0", id, error: { code, message } });
 
   switch (method) {
     case "initialize": {
@@ -37,13 +37,13 @@ async function handleRpc(msg, user, texts) {
   }
 }
 
-export async function handleMcp(request: Request, token, env: Env) {
+export async function handleMcp(request: Request, token: any, env: Env) {
   const user = await resolveUser(token, env);
   if (!user) return new Response("Not found", { status: 404 });
   return serveMcp(request, user, env);
 }
 
-export async function serveMcp(request: Request, user, env: Env) {
+export async function serveMcp(request: Request, user: any, env: Env) {
   if (request.method !== "POST") {
     return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
   }
@@ -58,21 +58,21 @@ export async function serveMcp(request: Request, user, env: Env) {
   }
   const batch = Array.isArray(body);
   const msgs = batch ? body : [body];
-  if (headerVersion && !SUPPORTED_VERSIONS.includes(headerVersion) && !msgs.some((m) => m && m.method === "initialize")) {
+  if (headerVersion && !SUPPORTED_VERSIONS.includes(headerVersion) && !msgs.some((m: any) => m && m.method === "initialize")) {
     return Response.json(
       { jsonrpc: "2.0", id: null, error: { code: -32600, message: `Unsupported MCP-Protocol-Version: ${headerVersion}. Supported: ${SUPPORTED_VERSIONS.join(", ")}` } },
       { status: 400 },
     );
   }
-  const needsTexts = msgs.some((m) => m && (m.method === "initialize" || m.method === "tools/list"));
+  const needsTexts = msgs.some((m: any) => m && (m.method === "initialize" || m.method === "tools/list"));
   const texts: any = needsTexts
     ? { guide: await getConfig(env, "guide"), coach: await getConfig(env, "coach") }
     : { guide: DEFAULT_GUIDE, coach: DEFAULT_COACH };
-  const needsGarmin = msgs.some((m) => m && (m.method === "tools/list" || m.method === "tools/call"));
+  const needsGarmin = msgs.some((m: any) => m && (m.method === "tools/list" || m.method === "tools/call"));
   texts.env = env;
   // Garmin tools for any member who saved their own Garmin key, using only that key (see memberGarmin).
   texts.garmin = needsGarmin ? await memberGarmin(user, env) : null;
-  const replies = (await Promise.all(msgs.map((m) => handleRpc(m, user, texts)))).filter(Boolean);
+  const replies = (await Promise.all(msgs.map((m: any) => handleRpc(m, user, texts)))).filter(Boolean);
   if (!replies.length) return new Response(null, { status: 202 });
   return Response.json(batch ? replies : replies[0]);
 }

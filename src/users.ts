@@ -10,7 +10,7 @@ import type { Env } from "./types.js";
 
 // The credential intervals() takes: the OAuth token when there is one, else the API key. Both may be stored
 // encrypted (sealSecret, with the CREDENTIALS_KEY secret); `cred` is always the plain value, never stored.
-export async function credOf(env: Env, rec) {
+export async function credOf(env: Env, rec: any) {
   if (rec?.accessToken) return { token: await openSecret(env, rec.accessToken) };
   return rec?.apiKey ? openSecret(env, rec.apiKey) : null;
 }
@@ -18,19 +18,19 @@ export async function credOf(env: Env, rec) {
 // Fields holding Intervals.icu or Garmin credentials. Records saved before CREDENTIALS_KEY was set are encrypted the
 // first time they're read with it set (one KV write per record).
 const SECRET_FIELDS = ["accessToken", "apiKey", "garminKey"];
-const isPlain = (v) => typeof v === "string" && v && !v.startsWith("enc:");
-export async function sealRecord(env: Env, rec) {
+const isPlain = (v: string) => typeof v === "string" && v && !v.startsWith("enc:");
+export async function sealRecord(env: Env, rec: any) {
   const out = { ...rec };
   for (const f of SECRET_FIELDS) if (isPlain(out[f])) out[f] = await sealSecret(env, out[f]);
   return out;
 }
-async function sealOld(env: Env, kvKey, rec) {
+async function sealOld(env: Env, kvKey: any, rec: any) {
   if (!env.CREDENTIALS_KEY || !rec || !SECRET_FIELDS.some((f) => isPlain(rec[f]))) return rec;
   const sealed = await sealRecord(env, rec);
   await env.USERS.put(kvKey, JSON.stringify(sealed)).catch(() => null);
   return sealed;
 }
-export async function withCred(env: Env, rec, kvKey = null) {
+export async function withCred(env: Env, rec: any, kvKey: any = null) {
   if (!rec) return null;
   if (kvKey) rec = await sealOld(env, kvKey, rec);
   const cred = await credOf(env, rec).catch(() => null);
@@ -39,18 +39,18 @@ export async function withCred(env: Env, rec, kvKey = null) {
 const legacyOwner = (env: Env) => ({ name: "owner", athleteId: null, apiKey: env.INTERVALS_API_KEY, cred: env.INTERVALS_API_KEY, legacy: true });
 
 // Resolve a URL token to a user record { name, athleteId, cred, ... } or null.
-export async function resolveUser(token, env: Env) {
+export async function resolveUser(token: any, env: Env) {
   if (env.PATH_TOKEN && env.INTERVALS_API_KEY && timingSafeEqual(token, env.PATH_TOKEN)) return legacyOwner(env);
   if (!env.USERS || !/^[a-f0-9]{48}$/.test(token)) return null;
   const key = "user:" + (await sha256(token));
   return withCred(env, await env.USERS.get<any>(key, "json"), key);
 }
 
-const userKey = (user) => (user.athleteId ? String(user.athleteId) : "owner");
-export const garminFor = (user) => (user.garminKey ? { apiKey: user.garminKey, athleteId: userKey(user), savedAt: user.garminSavedAt } : null);
+const userKey = (user: any) => (user.athleteId ? String(user.athleteId) : "owner");
+export const garminFor = (user: any) => (user.garminKey ? { apiKey: user.garminKey, athleteId: userKey(user), savedAt: user.garminSavedAt } : null);
 
 // The member an OAuth grant belongs to: "owner" (legacy PATH_TOKEN setup) or an Intervals.icu athlete id.
-export async function userForSub(sub, env: Env) {
+export async function userForSub(sub: string, env: Env) {
   if (sub === "owner") return env.PATH_TOKEN && env.INTERVALS_API_KEY ? legacyOwner(env) : null;
   if (!env.USERS) return null;
   const hash = await env.USERS.get("athlete:" + sub);
@@ -60,7 +60,7 @@ export async function userForSub(sub, env: Env) {
 
 // Is this member the site's owner? (Watts Next settings, the account picker, webhooks.)
 // The owner is the original single-user setup, OWNER_ATHLETE_ID if set, or the account picked in Watts Next settings.
-export async function isOwner(user, env: Env) {
+export async function isOwner(user: any, env: Env) {
   if (!user) return false;
   if (user.legacy) return true;
   const id = user.athleteId ? String(user.athleteId) : "";
@@ -75,7 +75,7 @@ export async function isOwner(user, env: Env) {
 // their own key. It is on their member record (saved at /garmin, or by the owner in Watts Next) or on their Watts
 // Next record train:rider:<athleteId> (saved by a rider in Watts Next Settings), looked up by the member's own
 // athlete id. When both hold a key, the newer one wins.
-export async function memberGarmin(user, env: Env) {
+export async function memberGarmin(user: any, env: Env) {
   if (!user) return null;
   const own = garminFor(user);
   const id = user.athleteId ? String(user.athleteId) : "";
@@ -83,12 +83,12 @@ export async function memberGarmin(user, env: Env) {
   const rider = await env.USERS.get<any>("train:rider:" + id, "json").catch(() => null);
   if (!rider?.garminKey || String(rider.athleteId || id) !== id) return own;
   const watts = garminFor({ ...rider, athleteId: id });
-  return own && String(own.savedAt || "") >= String(watts.savedAt || "") ? own : watts;
+  return own && String(own.savedAt || "") >= String(watts!.savedAt || "") ? own : watts;
 }
 
 // Where an athlete's Garmin key is kept: their connector member record (so the connector's Garmin tools and Watts
 // Next share one key), else their Watts Next record (train:rider:<id>, for an owner who never joined the connector).
-async function garminHome(env: Env, athleteId) {
+async function garminHome(env: Env, athleteId: string) {
   const hash = await env.USERS.get("athlete:" + athleteId);
   if (hash && (await env.USERS.get("user:" + hash))) return "user:" + hash;
   const own = "train:rider:" + athleteId;
@@ -99,7 +99,7 @@ async function garminHome(env: Env, athleteId) {
 // it. Returns false when the athlete has no record to keep it on.
 // wattsOnly: a Watts Next rider's key, kept on their Watts Next record (the connector finds it there too, see
 // memberGarmin).
-export async function setGarminKey(env: Env, athleteId, key, token = null, { wattsOnly = false } = {}) {
+export async function setGarminKey(env: Env, athleteId: any, key: any, token: any = null, { wattsOnly = false }: any = {}) {
   const id = String(athleteId || "");
   const own = "train:rider:" + id;
   const home = !id ? null : wattsOnly ? ((await env.USERS.get(own)) ? own : null) : await garminHome(env, id);

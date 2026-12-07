@@ -17,9 +17,9 @@ export const CODE_TTL = 600;
 export const ACCESS_TTL = 3600;
 export const REFRESH_TTL = 90 * 86400;
 
-export const issuerOf = (url, base) => new URL(url).origin + base;
-export const resourceOf = (url, base) => issuerOf(url, base) + "/mcp";
-export const prmUrlOf = (url, base) => issuerOf(url, base) + "/.well-known/oauth-protected-resource";
+export const issuerOf = (url: any, base: any) => new URL(url).origin + base;
+export const resourceOf = (url: any, base: any) => issuerOf(url, base) + "/mcp";
+export const prmUrlOf = (url: any, base: any) => issuerOf(url, base) + "/.well-known/oauth-protected-resource";
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -29,12 +29,12 @@ const CORS = {
   "access-control-max-age": "86400",
 };
 
-export function withCors(res) {
+export function withCors(res: any) {
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(CORS)) out.headers.set(k, v);
   return out;
 }
 
-export const jsonNoStore = (obj, status = 200, extra: any = {}) =>
+export const jsonNoStore = (obj: any, status = 200, extra: any = {}) =>
   Response.json(obj, { status, headers: { "cache-control": "no-store", pragma: "no-cache", ...extra } });
-export const oauthError = (error, description, status = 400) => jsonNoStore({ error, error_description: description }, status);
+export const oauthError = (error: string, description: string, status = 400) => jsonNoStore({ error, error_description: description }, status);

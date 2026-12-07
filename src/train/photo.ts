@@ -33,7 +33,7 @@ const MAX_PHOTO = 8 * 1024 * 1024, MAX_THUMB = 80 * 1024;
 const DATA_URL = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
 
 // { mime, data (base64) } from the form's photo field, or null.
-export async function photoFromForm(form) {
+export async function photoFromForm(form: any) {
   const v = form.get("photo");
   if (typeof v === "string") {
     const m = v.length <= MAX_PHOTO * 1.4 && DATA_URL.exec(v);
@@ -48,7 +48,7 @@ export async function photoFromForm(form) {
   return null;
 }
 // The small copy kept in the chat history (made by the page), or null.
-export function thumbFromForm(form) {
+export function thumbFromForm(form: any) {
   const v = form.get("thumb");
   return typeof v === "string" && v.length <= MAX_THUMB && DATA_URL.test(v) ? v : null;
 }
@@ -56,7 +56,7 @@ export function thumbFromForm(form) {
 // Steps 1-3 of the photo guide (reading the photo); the rest is about the MCP's own tools.
 async function guideRules(env: Env) {
   const guide = await getConfig(env, "guide");
-  const lines = guide.split("\n").filter((l) => /^[123]\.\s/.test(l.trim()));
+  const lines = guide.split("\n").filter((l: string) => /^[123]\.\s/.test(l.trim()));
   return lines.length ? lines.join("\n") : guide;
 }
 
@@ -75,7 +75,7 @@ kind "none" when the photo isn't a workout. "question": only when a line is unre
 
 const datesLine = (today: Day) => withWeekdays(`Today is ${today}. Tomorrow is ${addDays(today, 1)}. The next days: ${[2, 3, 4, 5, 6].map((n) => addDays(today, n)).join(", ")}.`);
 
-async function photoPrompt(env: Env, today: Day, ftp) {
+async function photoPrompt(env: Env, today: Day, ftp: any) {
   return `You read photos of workouts (a gym whiteboard, notes, a screenshot) for the athlete's cycling and running training app and turn them into a workout.
 ${await guideRules(env)}
 Date: the day the rider's message asks for ("for tomorrow", "on Friday"), else today. Use the weekdays written next to the dates below.
@@ -84,11 +84,11 @@ ${FORMAT}`;
 }
 
 // What a reply from either AI turns into: a checked draft, or { error } with what to tell the rider.
-export function toDraft(o, today: Day, ftp) {
+export function toDraft(o: any, today: Day, ftp: any) {
   if (!o || typeof o !== "object") return { error: "I couldn't read a workout in that photo. Try a sharper, closer photo, or type it out." };
   const kind = o.kind === "strength" ? "strength" : o.kind === "ride" ? "ride" : o.kind === "run" ? "run" : null;
   if (!kind) return { error: String(o.question || "").trim().slice(0, 300) || "That doesn't look like a workout to me. Send a photo of the whiteboard or your notes." };
-  const lines = (Array.isArray(o.lines) ? o.lines : []).map((l) => String(l).trim().slice(0, 120)).filter(Boolean).slice(0, 40);
+  const lines = (Array.isArray(o.lines) ? o.lines : []).map((l: any) => String(l).trim().slice(0, 120)).filter(Boolean).slice(0, 40);
   const date = DATE_RE.test(String(o.date || "")) && o.date >= today && o.date <= addDays(today, 90) ? o.date : today;
   const d: any = { kind, name: String(o.name || "").trim().slice(0, 60) || (kind === "strength" ? "Strength session" : kind === "run" ? "Run from photo" : "Workout from photo"), date, lines, ftp: ftp || null, status: "pending" };
   const q = String(o.question || "").trim().slice(0, 300);
@@ -98,11 +98,11 @@ export function toDraft(o, today: Day, ftp) {
   if (kind !== "strength") {
     const steps = restInside(parseSteps(o.steps));
     if (!steps) return { error: q || "I could read the photo but couldn't make the steps out. Try a sharper photo, or type the workout." };
-    const total = flatten(steps).reduce((a, s) => a + s.d, 0);
+    const total = flatten(steps).reduce((a: any, s: any) => a + s.d, 0);
     if (total < 5 * 60 || total > 6 * 3600) return { error: "The workout I read doesn't add up to a sensible length (5 minutes to 6 hours). Try a sharper photo, or type it." };
     d.steps = steps;
   } else {
-    d.exercises = (Array.isArray(o.exercises) ? o.exercises : []).map((e) => String(e).trim().slice(0, 120)).filter(Boolean).slice(0, 30);
+    d.exercises = (Array.isArray(o.exercises) ? o.exercises : []).map((e: any) => String(e).trim().slice(0, 120)).filter(Boolean).slice(0, 30);
     if (!d.exercises.length) d.exercises = lines.length ? lines : ["Strength session"];
   }
   return d;
@@ -110,7 +110,7 @@ export function toDraft(o, today: Day, ftp) {
 
 // A repeat of one work step followed by a short easy step: that's the rest between reps, written outside the repeat
 // by mistake ("13 x 30 s Z4, T 15 s" read as 13 × 30 s, then 15 s easy once). It goes inside.
-export function restInside(steps) {
+export function restInside(steps: any) {
   if (!steps) return steps;
   const out = [];
   for (let i = 0; i < steps.length; i++) {
@@ -126,7 +126,7 @@ export function restInside(steps) {
 // Reads the photo: Gemini first, the Workers AI vision model when Gemini fails, is too slow or answers with
 // something that isn't JSON. Returns a draft or { error }.
 const PHOTO_BUDGET_MS = 45000;
-export async function readPhoto(env: Env, photo, caption, today: Day, ftp) {
+export async function readPhoto(env: Env, photo: any, caption: string, today: Day, ftp: any) {
   const scale = env.COACH_TIME_SCALE ?? 1;
   const end = Date.now() + PHOTO_BUDGET_MS * scale;
   const system = await photoPrompt(env, today, ftp);
@@ -148,7 +148,7 @@ export async function readPhoto(env: Env, photo, caption, today: Day, ftp) {
         );
         text = textOf(parts);
       } else {
-        const run = env.AI.run(visionModel(env), {
+        const run = env.AI!.run(visionModel(env), {
           messages: [
             { role: "system", content: system },
             { role: "user", content: [{ type: "text", text: ask }, { type: "image_url", image_url: { url: `data:${photo.mime};base64,${photo.data}` } }] },
@@ -173,15 +173,15 @@ export async function readPhoto(env: Env, photo, caption, today: Day, ftp) {
 // ---- after the preview: yes, no, or a change ----
 
 // "create" after the coach shows a workout means save that workout (the coach once skipped a ride on it instead).
-export const isYes = (t) => /^\s*((yes|ok|okay|sure),?\s*(please\s*)?)?(y|yes|yep|yeah|yup|ok|okay|sure|save( it)?|create( it)?|add( it)?|schedule( it)?|book it|put it (in|on)|looks good|perfect|great|do it|go ahead|let'?s do it|taip|gerai|tinka|sukurk|išsaugok)\b[\s.!👍]*(please)?[\s.!]*$/i.test(t);
-export const isNo = (t) => /^\s*(no|nope|cancel|don'?t( save)?|ne|nereikia)\b[\s.!]*$/i.test(t);
+export const isYes = (t: string) => /^\s*((yes|ok|okay|sure),?\s*(please\s*)?)?(y|yes|yep|yeah|yup|ok|okay|sure|save( it)?|create( it)?|add( it)?|schedule( it)?|book it|put it (in|on)|looks good|perfect|great|do it|go ahead|let'?s do it|taip|gerai|tinka|sukurk|išsaugok)\b[\s.!👍]*(please)?[\s.!]*$/i.test(t);
+export const isNo = (t: string) => /^\s*(no|nope|cancel|don'?t( save)?|ne|nereikia)\b[\s.!]*$/i.test(t);
 
 const REVISE_FORMAT = `${FORMAT}
 Also add "intent": "change" when the rider's message corrects or answers something about this workout (a line, a step, the date, the name), or "other" when it's about something else (then copy the draft unchanged).`;
 
 // The rider's message while a preview waits: a change to the draft (a new draft), or null when it's about
 // something else. Text AIs only: the photo's lines are in the draft.
-export async function reviseDraft(env: Env, draft, text, today: Day) {
+export async function reviseDraft(env: Env, draft: any, text: string, today: Day) {
   const system = `You fix a workout ${draft.from === "coach" ? "the coach built" : "that was read from a photo"} for a cycling and running training app, following the athlete's message.
 ${await guideRules(env)}
 ${datesLine(today)}${draft.ftp ? ` Rider FTP ${draft.ftp} W.` : ""}
@@ -195,11 +195,11 @@ ${REVISE_FORMAT}`;
   return { ...d, ...(d.error ? {} : keepSource(draft)), via };
 }
 // Our step back to the AI's shape.
-const stepOut = (s) =>
+const stepOut = (s: any) =>
   s.reps ? { repeat: s.reps, steps: s.steps.map(stepOut) } : { minutes: Math.round((s.d / 60) * 100) / 100, ...(s.p != null ? { percent: s.p } : { from_percent: s.from, to_percent: s.to }), ...(s.label ? { label: s.label } : {}) };
 
 // Saves the draft for `date`. Mutates the plan (when there is one). Returns { text, changes } or { error }.
-export async function saveDraft({ owner }, plan, draft, date, today) {
+export async function saveDraft({ owner }: any, plan: Plan, draft: any, date: Day, today: Day) {
   if (!owner?.cred && draft.from === "coach" && plan && weekOf(plan, date)) return saveToPlan(plan, draft, date, today);
   if (!owner?.cred) return { error: "Pick your Intervals.icu account in Settings first, then try again." };
   if (!DATE_RE.test(date) || date < today) return { error: "Pick today or a later day." };
@@ -221,7 +221,7 @@ export async function saveDraft({ owner }, plan, draft, date, today) {
     // Outside the plan, or a finished ride already there: straight to Intervals.icu.
     const thr = draftThr(draft);
     await putEvent(owner.cred, { type: sport === "run" ? "Run" : "Ride", date, name: draft.name, description: `${about}\n\n${toIntervalsText(draft.steps, sport === "run" ? { sport, pace: thr.pace, by: thr.runBy, hrZones: thr.hrZones } : {})}`, id: `train-photo-${date}` });
-    return { text: `Saved ${draft.name} for ${dayName(date, today)} (${longDur(flatten(draft.steps).reduce((a, s) => a + s.d, 0))}) in Intervals.icu.` };
+    return { text: `Saved ${draft.name} for ${dayName(date, today)} (${longDur(flatten(draft.steps).reduce((a: any, s: any) => a + s.d, 0))}) in Intervals.icu.` };
   }
   await putEvent(owner.cred, { type: "WeightTraining", date, name: draft.name, description: draft.exercises.join("\n"), id: `train-photo-lift-${date}` });
   if (onPlan && !isStrengthDay(plan, date)) {
@@ -235,7 +235,7 @@ export async function saveDraft({ owner }, plan, draft, date, today) {
   return { text: `Saved ${draft.name} for ${dayName(date, today)} in Intervals.icu.` };
 }
 
-const putEvent = (apiKey, { type, date, name, description, id }) =>
+const putEvent = (apiKey: string, { type, date, name, description, id }: any) =>
   intervals(apiKey, "/athlete/0/events/bulk?upsert=true", {
     method: "POST",
     body: JSON.stringify([{ category: "WORKOUT", start_date_local: `${date}T00:00:00`, type, name, description, external_id: id }]),
@@ -244,14 +244,14 @@ const putEvent = (apiKey, { type, date, name, description, id }) =>
 // ---- in the chat ----
 
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-export const dayName = (d, today: Day) => {
+export const dayName = (d: string, today: Day) => {
   const t = new Date(d + "T12:00:00Z");
   const label = `${WD[t.getUTCDay()]} ${t.getUTCDate()} ${MON[t.getUTCMonth()]}`;
   return d === today ? `today (${label})` : d === addDays(today, 1) ? `tomorrow (${label})` : label;
 };
 
 // The coach's words over the preview.
-export function draftReply(d, today: Day) {
+export function draftReply(d: any, today: Day) {
   if (d.question) return d.question;
   const when = dayName(d.date, today);
   if (d.from === "coach") return `Here's ${d.name} for ${when}. Check it and tap Save to put it on your plan, or tell me what to change.`;
@@ -259,10 +259,10 @@ export function draftReply(d, today: Day) {
 }
 
 // What the text AIs see of a photo message later in the chat.
-export function draftForHistory(d) {
+export function draftForHistory(d: any) {
   if (!d) return "";
   const what = d.kind === "strength" ? d.exercises.join("\n") : toIntervalsText(d.steps, { sport: d.kind });
-  const st = { pending: "shown as a preview, waiting for the athlete's yes (Save)", saved: "saved", cancelled: "not saved", replaced: "replaced by a corrected version" }[d.status] || d.status;
+  const st = ({ pending: "shown as a preview, waiting for the athlete's yes (Save)", saved: "saved", cancelled: "not saved", replaced: "replaced by a corrected version" } as Record<string, string>)[d.status] || d.status;
   // One line, written as the app's note naming the tool: models copied the earlier "[Workout the coach built: ...]"
   // block into their answers instead of calling build_workout. If one copies this line, the chat drops it
   // (gemini.js cleanReply) and asks for the real call.
@@ -273,14 +273,14 @@ export function draftForHistory(d) {
 }
 
 // The thresholds a draft is shown with (kept on it when it was made): FTP for rides, pace or LTHR for runs.
-export const draftThr = (d) => ({ ftp: d.ftp || null, pace: d.pace || null, lthr: d.lthr || null, runBy: d.runBy || "pace", hrZones: d.hrZones || null });
+export const draftThr = (d: any) => ({ ftp: d.ftp || null, pace: d.pace || null, lthr: d.lthr || null, runBy: d.runBy || "pace", hrZones: d.hrZones || null });
 // Stamps a draft with the athlete's thresholds, so its card shows watts or paces.
-export const withThr = (d, thr) => ({ ...d, ftp: thr?.ftp || d.ftp || null, ...(thr?.pace ? { pace: thr.pace } : {}), ...(thr?.lthr ? { lthr: thr.lthr } : {}), ...(thr?.runBy === "hr" ? { runBy: "hr" } : {}), ...(thr?.hrZones ? { hrZones: thr.hrZones } : {}) });
+export const withThr = (d: any, thr: any) => ({ ...d, ftp: thr?.ftp || d.ftp || null, ...(thr?.pace ? { pace: thr.pace } : {}), ...(thr?.lthr ? { lthr: thr.lthr } : {}), ...(thr?.runBy === "hr" ? { runBy: "hr" } : {}), ...(thr?.hrZones ? { hrZones: thr.hrZones } : {}) });
 // What a corrected draft keeps from the one it replaces: where it came from and the thresholds.
-const keepSource = (d) => ({ ...(d.from ? { from: d.from } : {}), ...(d.pace ? { pace: d.pace } : {}), ...(d.lthr ? { lthr: d.lthr } : {}), ...(d.runBy ? { runBy: d.runBy } : {}), ...(d.hrZones ? { hrZones: d.hrZones } : {}) });
+const keepSource = (d: any) => ({ ...(d.from ? { from: d.from } : {}), ...(d.pace ? { pace: d.pace } : {}), ...(d.lthr ? { lthr: d.lthr } : {}), ...(d.runBy ? { runBy: d.runBy } : {}), ...(d.hrZones ? { hrZones: d.hrZones } : {}) });
 
 // A coach-built workout saved without an Intervals.icu account (a rider who hasn't picked one): plan only.
-function saveToPlan(plan: Plan, draft, date: Day, today: Day) {
+function saveToPlan(plan: Plan, draft: any, date: Day, today: Day) {
   const res = placeCustom(plan, { name: draft.name, about: draft.note || "Built by your coach from what you asked for.", steps: draft.steps, sport: draft.kind }, date, today);
   if (res.error) return res;
   logChanges(plan, [{ date: today, kind: "coach", text: `Coach: ${res.text}` }], today);

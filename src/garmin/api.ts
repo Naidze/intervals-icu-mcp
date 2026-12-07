@@ -5,9 +5,9 @@ import { openSecret } from "../util.js";
 import type { Env } from "../types.js";
 
 const GARMIN_BASE = "https://personal.connectapi.garmin.com";
-export const garminTokenKey = (athleteId) => "garmin_token:" + athleteId;
+export const garminTokenKey = (athleteId: string) => "garmin_token:" + athleteId;
 
-function jwtExp(tok) {
+function jwtExp(tok: string) {
   try {
     const p = JSON.parse(atob(tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
     return typeof p.exp === "number" ? p.exp * 1000 : null;
@@ -16,14 +16,14 @@ function jwtExp(tok) {
   }
 }
 
-const tokenRequest = (apiKey) =>
+const tokenRequest = (apiKey: string) =>
   fetch(GARMIN_BASE + "/personalapitoken-service/personal-api/personal-api-key/token", {
     method: "POST",
     headers: { Authorization: "ApiKey " + apiKey, Accept: "application/json, text/plain, */*" },
     signal: AbortSignal.timeout(15000),
-  }).catch((e) => ({ status: 504, ok: false, text: async () => String(e?.message || e) }));
+  }).catch((e: any) => ({ status: 504, ok: false, text: async () => String(e?.message || e) }));
 
-export async function garminExchange(apiKey) {
+export async function garminExchange(apiKey: string) {
   let res = await tokenRequest(apiKey);
   // Garmin's gateway sometimes times out (502/503/504): try once more after a short wait.
   if (res.status >= 502 && res.status <= 504) {
@@ -49,18 +49,18 @@ export async function garminExchange(apiKey) {
   return { token, exp: jwtExp(token) || Date.now() + 23 * 3600e3 };
 }
 
-export async function garminToken(env: Env, g, force = false) {
+export async function garminToken(env: Env, g: any, force = false) {
   if (!force) {
     const c = await env.USERS.get<any>(garminTokenKey(g.athleteId), "json");
     if (c && c.token && c.forKey === g.savedAt && c.exp - Date.now() > 10 * 60e3) return c.token;
   }
-  const t = await garminExchange(await openSecret(env, g.apiKey));
+  const t = await garminExchange((await openSecret(env, g.apiKey)) as string);
   await env.USERS.put(garminTokenKey(g.athleteId), JSON.stringify({ ...t, forKey: g.savedAt }));
   return t.token;
 }
 
-export async function garminGet(env: Env, g, path) {
-  const get = (token, accept = "application/json") => fetch(GARMIN_BASE + path, { headers: { Authorization: "Bearer " + token, Accept: accept } });
+export async function garminGet(env: Env, g: any, path: string) {
+  const get = (token: string, accept = "application/json") => fetch(GARMIN_BASE + path, { headers: { Authorization: "Bearer " + token, Accept: accept } });
   let res = await get(await garminToken(env, g));
   if (res.status === 401) res = await get(await garminToken(env, g, true));
   if (res.status === 406) res = await get(await garminToken(env, g), "*/*");

@@ -3,7 +3,7 @@
 import { APP_NAME, BASE_PATH } from "../config.js";
 import { OAUTH_SCOPE, issuerOf, resourceOf, withCors } from "./common.js";
 
-function protectedResourceMetadata(url, base) {
+function protectedResourceMetadata(url: any, base: any) {
   return {
     resource: resourceOf(url, base),
     authorization_servers: [issuerOf(url, base)],
@@ -13,7 +13,7 @@ function protectedResourceMetadata(url, base) {
   };
 }
 
-function authServerMetadata(url, base) {
+function authServerMetadata(url: any, base: any) {
   const iss = issuerOf(url, base);
   return {
     issuer: iss,
@@ -32,7 +32,7 @@ function authServerMetadata(url, base) {
 
 // Well-known documents. `rest` is whatever follows the document name; RFC 8414/9728 put the
 // resource or issuer path there (e.g. /.well-known/oauth-protected-resource/intervals-mcp/mcp).
-export function handleWellKnown(request: Request, path, base) {
+export function handleWellKnown(request: Request, path: string, base: string) {
   const m = path.match(/^\/\.well-known\/(oauth-protected-resource|oauth-authorization-server|openid-configuration)(\/.*)?$/);
   if (!m) return null;
   if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));

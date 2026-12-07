@@ -9,24 +9,24 @@ import { PHASES, WEEKDAYS, daysOfWeek, restDays } from "./plan.js";
 import { askJSON } from "./gemini.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
 import { LIMITS, goalLabel, hardCapFor, isHardCat, profileFor, rulesPrompt, targetLevel, testWeeks } from "./methods.js";
-import type { Day, Plan, Week } from "../types.js";
+import type { Day, Plan, Session, Week } from "../types.js";
 
-const hardW = (w) => !!w && isHardCat(w.cat);
+const hardW = (w: any) => !!w && isHardCat(w.cat);
 const weekdayOf = (day: Day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
-const mins = (w) => Math.round(w.duration / 60);
+const mins = (w: any) => Math.round(w.duration / 60);
 
 // Most hard rides a week may have: the goal profile's limit, the same one the rules use (methods.js).
-export const hardCap = (week: Week, slots, level, plan: Plan) => hardCapFor(week, slots.length, level, plan?.goal, plan ? daysOfWeek(plan, week) : undefined);
+export const hardCap = (week: Week, slots: any, level: string, plan: Plan) => hardCapFor(week, slots.length, level, plan?.goal, plan ? daysOfWeek(plan, week) : undefined);
 
 const isKeyWeek = (week: Week) => (week.phase === "build" || week.phase === "peak") && !week.recovery;
 // Hard rides a Build or Peak week should have: its limit, or fewer when the days don't allow more (a hard ride
 // can't go on a strength day, the day after one, next to another hard ride, or on the long ride's day).
-export function keyTarget(plan: Plan, week: Week, slots, hardDates) {
+export function keyTarget(plan: Plan, week: Week, slots: any, hardDates: any) {
   if (!isKeyWeek(week)) return 0;
   const cap = hardCap(week, slots, plan.level, plan);
-  const fitsHard = (m) => WORKOUTS.some((w) => isHardCat(w.cat) && w.cat !== "test" && w.duration <= m * 60);
-  const longest = slots.reduce((a, b) => (!a || b.minutes > a.minutes || (b.minutes === a.minutes && b.date > a.date) ? b : a), null);
-  const ok = slots.filter((s) => !s.strength && !isStrengthDay(plan, addDays(s.date, -1)) && !hardDates.has(addDays(s.date, -1)) && fitsHard(s.minutes) && (s !== longest || slots.length <= cap));
+  const fitsHard = (m: number) => WORKOUTS.some((w: any) => isHardCat(w.cat) && w.cat !== "test" && w.duration <= m * 60);
+  const longest = slots.reduce((a: any, b: any) => (!a || b.minutes > a.minutes || (b.minutes === a.minutes && b.date > a.date) ? b : a), null);
+  const ok = slots.filter((s: any) => !s.strength && !isStrengthDay(plan, addDays(s.date, -1)) && !hardDates.has(addDays(s.date, -1)) && fitsHard(s.minutes) && (s !== longest || slots.length <= cap));
   let n = 0, last = null;
   for (const s of ok) {
     if (last && s.date <= addDays(last, 1)) continue;
@@ -37,7 +37,7 @@ export function keyTarget(plan: Plan, week: Week, slots, hardDates) {
 }
 
 // Riding days of a week from `from` on: [{ date, minutes, strength }]. One-off strength days have no ride.
-export function weekSlots(plan: Plan, week: Week, from) {
+export function weekSlots(plan: Plan, week: Week, from: Day) {
   const out = [];
   const days = daysOfWeek(plan, week);
   const off = restDays(days, plan.strength || [], week.recovery);
@@ -46,7 +46,7 @@ export function weekSlots(plan: Plan, week: Week, from) {
     if (!m || m < 30 || off.includes(d)) continue;
     const date = addDays(week.start, d - 1);
     if (date < from || plan.strengthDates?.[date]) continue;
-    if (plan.goal.type === "event" ? date >= plan.goal.date : date > plan.goal.date) continue;
+    if (plan.goal.type === "event" ? date >= plan.goal.date! : date > plan.goal.date!) continue;
     out.push({ date, minutes: m, strength: isStrengthDay(plan, date) });
   }
   return out;
@@ -55,10 +55,10 @@ export function weekSlots(plan: Plan, week: Week, from) {
 // Checks one week's picks ({ date: workoutId }) against the rules. `hardDates` holds the hard rides outside
 // this week that come before it (so Sunday then Monday counts). Returns null when fine, or the first broken rule
 // as { code, date, msg }; checkWeek returns just the message.
-export function weekProblem(plan: Plan, week: Week, slots, picks, hardDates, isLast) {
-  const byDate = Object.fromEntries(slots.map((s) => [s.date, s]));
+export function weekProblem(plan: Plan, week: Week, slots: any, picks: any, hardDates: any, isLast: any) {
+  const byDate = Object.fromEntries(slots.map((s: any) => [s.date, s]));
   const days = Object.keys(picks).sort();
-  const P = (code, date, msg) => ({ code, date, msg });
+  const P = (code: string, date: any, msg: string) => ({ code, date, msg });
   if (slots.length && !days.length) return P("none", null, "no rides");
   let hard = 0, hardTime = 0, time = 0;
   const hardHere = [];
@@ -94,9 +94,9 @@ export const checkWeek = (...a: Parameters<typeof weekProblem>) => weekProblem(.
 
 // The time an easy day should use: endurance close to the day's minutes (up to 90, or 60 the day after a hard
 // ride or on a strength day). Recovery and taper weeks, and the day before an event, may stay short.
-function easyMinutes(plan: Plan, week: Week, slot, picks, hardDates) {
+function easyMinutes(plan: Plan, week: Week, slot: any, picks: any, hardDates: any) {
   if (week.recovery || week.phase === "taper") return 0;
-  if (plan.goal.type === "event" && slot.date === addDays(plan.goal.date, -1)) return 0;
+  if (plan.goal.type === "event" && slot.date === addDays(plan.goal.date!, -1)) return 0;
   const prev = addDays(slot.date, -1);
   const afterHard = hardDates.has(prev) || hardW(workoutById(picks[prev]));
   const room = slot.strength ? Math.min(slot.minutes, LIMITS.strengthRideMax) : slot.minutes;
@@ -107,9 +107,9 @@ function easyMinutes(plan: Plan, week: Week, slot, picks, hardDates) {
 // leaves most of its time unused, the same workout on the same weekday three weeks running. `prev` maps
 // "weeks back" (1, 2) to { weekday: workout id }. Returns { code, date, msg } or null. These go to the retry;
 // what's left is polished afterwards (polishWeek), and a week is never dropped for them.
-export function softProblem(plan, week, slots, picks, hardDates, prev = {}) {
-  const P = (code, date, msg) => ({ code, date, msg });
-  const byDate = Object.fromEntries(slots.map((s) => [s.date, s]));
+export function softProblem(plan: Plan, week: Week, slots: any, picks: any, hardDates: any, prev: Record<number, any> = {}) {
+  const P = (code: string, date: any, msg: string) => ({ code, date, msg });
+  const byDate = Object.fromEntries(slots.map((s: any) => [s.date, s]));
   const days = Object.keys(picks).filter((d) => byDate[d] && workoutById(picks[d])).sort();
   const hard = days.filter((d) => hardW(workoutById(picks[d]))).length;
   const need = keyTarget(plan, week, slots, hardDates);
@@ -130,25 +130,25 @@ export function softProblem(plan, week, slots, picks, hardDates, prev = {}) {
 // An easy ride for `minutes` of room: endurance close to that time (no tempo), the goal's easy variation for
 // the phase when the week doesn't have one yet, and not `avoid` (last week's ride that weekday) when there's
 // another choice.
-function easyPick(plan, week, minutes, picks, avoid = []) {
+function easyPick(plan: any, week: any, minutes: number, picks: any, avoid: any[] = []) {
   const limit = minutes * 60;
-  const pool = WORKOUTS.filter((w) => w.cat === "endurance" && !/tempo|ssfinish/.test(w.id) && w.duration <= limit);
+  const pool = WORKOUTS.filter((w: any) => w.cat === "endurance" && !/tempo|ssfinish/.test(w.id) && w.duration <= limit);
   if (!pool.length) return easyFor(minutes);
-  const top = Math.max(...pool.map((w) => w.duration));
-  const near = pool.filter((w) => w.duration >= top * 0.75);
+  const top = Math.max(...pool.map((w: any) => w.duration));
+  const near = pool.filter((w: any) => w.duration >= top * 0.75);
   const flav = !week.recovery && profileFor(plan.goal).easy?.[week.phase];
   const hasFlav = flav && (Object.values(picks) as string[]).some((id) => id.includes(flav));
-  const score = (w) => (avoid.includes(w.id) ? 100 : 0) - (flav && !hasFlav && w.id.includes(flav) ? 10 : 0) - (/^end-\d+$/.test(w.id) ? 1 : 0) - w.duration / top;
-  return near.reduce((a, b) => (score(b) < score(a) ? b : a));
+  const score = (w: any) => (avoid.includes(w.id) ? 100 : 0) - (flav && !hasFlav && w.id.includes(flav) ? 10 : 0) - (/^end-\d+$/.test(w.id) ? 1 : 0) - w.duration / top;
+  return near.reduce((a: any, b: any) => (score(b) < score(a) ? b : a));
 }
 
 // Safe touch-ups after the checks: short easy rides get the day's time, and a workout repeated on the same
 // weekday three weeks running is swapped for a different one of the same kind. A change is kept only when the
 // week still passes every rule. Returns the number of changes.
-export function polishWeek(plan, week, slots, picks, hardDates, isLast, prev = {}) {
-  const byDate = Object.fromEntries(slots.map((s) => [s.date, s]));
+export function polishWeek(plan: Plan, week: Week, slots: any, picks: any, hardDates: any, isLast: any, prev: Record<number, any> = {}) {
+  const byDate = Object.fromEntries(slots.map((s: any) => [s.date, s]));
   let n = 0;
-  const tryPick = (d, id) => {
+  const tryPick = (d: string, id: any) => {
     if (!id || id === picks[d]) return false;
     const was = picks[d];
     picks[d] = id;
@@ -173,8 +173,8 @@ export function polishWeek(plan, week, slots, picks, hardDates, isLast, prev = {
     if (prev[1]?.[wd] === id && prev[2]?.[wd] === id) {
       const cur = workoutById(id);
       const room = (slot.strength ? Math.min(slot.minutes, LIMITS.strengthRideMax) : slot.minutes) * 60;
-      const alt = WORKOUTS.filter((x) => x.cat === cur.cat && x.id !== id && x.duration <= room && (cur.cat !== "endurance" || !/tempo|ssfinish/.test(x.id) || /tempo|ssfinish/.test(id)))
-        .sort((a, b) => Math.abs(a.duration - cur.duration) / 600 + Math.abs(a.level - cur.level) - (Math.abs(b.duration - cur.duration) / 600 + Math.abs(b.level - cur.level)))[0];
+      const alt = WORKOUTS.filter((x: any) => x.cat === cur.cat && x.id !== id && x.duration <= room && (cur.cat !== "endurance" || !/tempo|ssfinish/.test(x.id) || /tempo|ssfinish/.test(id)))
+        .sort((a: any, b: any) => Math.abs(a.duration - cur.duration) / 600 + Math.abs(a.level - cur.level) - (Math.abs(b.duration - cur.duration) / 600 + Math.abs(b.level - cur.level)))[0];
       if (alt) tryPick(d, alt.id);
     }
   }
@@ -182,24 +182,24 @@ export function polishWeek(plan, week, slots, picks, hardDates, isLast, prev = {
 }
 
 // An easy ride that fits: the longest plain endurance ride, else recovery.
-function easyFor(minutes) {
-  const end = WORKOUTS.filter((w) => w.cat === "endurance" && /^end-\d+$/.test(w.id) && w.duration <= minutes * 60);
-  const pool = end.length ? end : WORKOUTS.filter((w) => w.cat === "recovery" && w.duration <= minutes * 60);
-  return pool.length ? pool.reduce((a, b) => (b.duration > a.duration ? b : a)) : null;
+function easyFor(minutes: number) {
+  const end = WORKOUTS.filter((w: any) => w.cat === "endurance" && /^end-\d+$/.test(w.id) && w.duration <= minutes * 60);
+  const pool = end.length ? end : WORKOUTS.filter((w: any) => w.cat === "recovery" && w.duration <= minutes * 60);
+  return pool.length ? pool.reduce((a: any, b: any) => (b.duration > a.duration ? b : a)) : null;
 }
 // The same kind of workout, shorter: closest in level among those that fit.
-function shorterOf(w, minutes) {
-  const fit = WORKOUTS.filter((x) => x.cat === w.cat && x.duration <= minutes * 60);
-  return fit.length ? fit.reduce((a, b) => (Math.abs(b.level - w.level) < Math.abs(a.level - w.level) ? b : a)) : null;
+function shorterOf(w: any, minutes: number) {
+  const fit = WORKOUTS.filter((x: any) => x.cat === w.cat && x.duration <= minutes * 60);
+  return fit.length ? fit.reduce((a: any, b: any) => (Math.abs(b.level - w.level) < Math.abs(a.level - w.level) ? b : a)) : null;
 }
 
 // Small slips the AI makes (a workout a bit too long, a hard ride on a day that must be easy, one hard ride too
 // many) are fixed in place: the ride becomes a shorter one of the same kind or an easy one. Returns the fixed
 // picks and what was changed, or null when the week can't be fixed this way.
-export function repairWeek(plan: Plan, week: Week, slots, picks, hardDates, isLast) {
+export function repairWeek(plan: Plan, week: Week, slots: any, picks: any, hardDates: any, isLast: any) {
   const p = { ...picks };
   const fixes = [];
-  const byDate = Object.fromEntries(slots.map((s) => [s.date, s]));
+  const byDate = Object.fromEntries(slots.map((s: any) => [s.date, s]));
   for (let i = 0; i < 8; i++) {
     const bad = weekProblem(plan, week, slots, p, hardDates, isLast);
     if (!bad) return { picks: p, fixes };
@@ -216,10 +216,10 @@ export function repairWeek(plan: Plan, week: Week, slots, picks, hardDates, isLa
 }
 
 // Roles for the AI's picks, so the pages and the daily adaptation treat them like the rules' sessions.
-function roleFor(plan: Plan, w, date: Day, picks, slots) {
+function roleFor(plan: Plan, w: any, date: Day, picks: any, slots: any) {
   if (w.cat === "test") return "test";
   if (hardW(w)) return "quality";
-  if (plan.goal.type === "event" && date === addDays(plan.goal.date, -1)) return "openers";
+  if (plan.goal.type === "event" && date === addDays(plan.goal.date!, -1)) return "openers";
   const prevHard = hardW(workoutById(picks[addDays(date, -1)]));
   if (prevHard || isStrengthDay(plan, date) || w.cat === "recovery") return "easy";
   const longest = Object.keys(picks).filter((d) => !hardW(workoutById(picks[d]))).sort((a, b) => workoutById(picks[b]).duration - workoutById(picks[a]).duration)[0];
@@ -243,10 +243,10 @@ Rules you must follow, from well-known training plans:
 ${rulesPrompt(plan)}
 Answer with JSON only: {"summary": "two or three sentences for the rider on how the plan is built", "plan": {"YYYY-MM-DD": "workout id", ...}}`;
 
-function prompt(plan: Plan, todo, athlete, today: Day, retry = "") {
+function prompt(plan: Plan, todo: any, athlete: any, today: Day, retry = "") {
   const g = plan.goal;
-  const lib = WORKOUTS.map((w) => `${w.id}|${w.cat}|${mins(w)}|${w.level}|${w.tss}`).join("\n");
-  const seen = {};
+  const lib = WORKOUTS.map((w: any) => `${w.id}|${w.cat}|${mins(w)}|${w.level}|${w.tss}`).join("\n");
+  const seen: Record<string, any> = {};
   const weeks = plan.weeks.map((w) => {
     seen[w.phase] = (seen[w.phase] || 0) + (w.recovery ? 0 : 1);
     const inPhase = Math.max(0, seen[w.phase] - 1);
@@ -254,7 +254,7 @@ function prompt(plan: Plan, todo, athlete, today: Day, retry = "") {
     if (!t) return "";
     const target = targetLevel(w.phase, inPhase, w.recovery, plan.level);
     const days = t.slots
-      .map((s) => {
+      .map((s: any) => {
         const why = s.strength ? `strength day: easy only, at most ${Math.min(s.minutes, LIMITS.strengthRideMax)} min` : isStrengthDay(plan, addDays(s.date, -1)) ? "day after strength: easy only" : "";
         return `${WEEKDAYS[weekdayOf(s.date) - 1]} ${s.date} up to ${s.strength ? Math.min(s.minutes, LIMITS.strengthRideMax) : s.minutes} min${why ? ` (${why})` : ""}`;
       })
@@ -272,7 +272,7 @@ function prompt(plan: Plan, todo, athlete, today: Day, retry = "") {
 }
 
 // The JSON object in a reply (models sometimes wrap it in a code fence or add a sentence).
-export function parseReply(text) {
+export function parseReply(text: any) {
   const s = String(text || "");
   const a = s.indexOf("{"), b = s.lastIndexOf("}");
   if (a < 0 || b < a) return null;
@@ -287,12 +287,12 @@ export function parseReply(text) {
 // Fills the plan's weeks from `from` on with the AI's picks (only week `only` when given, for a change to this
 // week). The plan comes from the rules (generatePlan, replanFuture or rebuildWeek), so every week that fails the
 // checks just keeps its rules workouts. Mutates the plan. Returns { weeks: AI weeks used, total, via, error? }.
-export async function aiFillPlan(env, plan, from, athlete, { only = null } = {}) {
+export async function aiFillPlan(env: any, plan: Plan, from: Day, athlete: any, { only = null }: any = {}) {
   plan.builder = "ai";
   const todo = new Map();
-  const hardBefore = (w) =>
-    new Set(plan.weeks.flatMap((x) => x.sessions).filter((s) => s.date < w.start || (s.date < from && s.date <= addDays(w.start, 6))).filter((s) => hardW(workoutById(s.workoutId))).map((s) => s.date));
-  plan.weeks.forEach((w, i) => {
+  const hardBefore = (w: any) =>
+    new Set(plan.weeks.flatMap((x: any) => x.sessions).filter((s: any) => s.date < w.start || (s.date < from && s.date <= addDays(w.start, 6))).filter((s: any) => hardW(workoutById(s.workoutId))).map((s: any) => s.date));
+  plan.weeks.forEach((w: Week, i: number) => {
     if (addDays(w.start, 6) < from || (only != null && w.n !== only)) return;
     const slots = weekSlots(plan, w, from);
     if (slots.length) todo.set(w.n, { slots, cap: hardCap(w, slots, plan.level, plan), need: keyTarget(plan, w, slots, hardBefore(w)), isLast: i === plan.weeks.length - 1 });
@@ -308,14 +308,14 @@ export async function aiFillPlan(env, plan, from, athlete, { only = null } = {})
   if (!out) return { weeks: 0, total: todo.size, via: reply.via, error: "unreadable answer" };
   const all = Object.fromEntries(Object.entries(out.plan).filter(([d, id]) => /^\d{4}-\d{2}-\d{2}$/.test(d) && typeof id === "string"));
 
-  const picksFor = (src, w) => Object.fromEntries(Object.entries(src).filter(([d]) => d >= w.start && d <= addDays(w.start, 6) && d >= from));
+  const picksFor = (src: any, w: any) => Object.fromEntries(Object.entries(src).filter(([d]) => d >= w.start && d <= addDays(w.start, 6) && d >= from));
   // The workouts by weekday 1 and 2 weeks before week w: the plan's sessions, with `over` (date: id) on top.
-  const prevOf = (w, over = {}) => {
-    const out = {};
+  const prevOf = (w: any, over = {}) => {
+    const out: Record<string, any> = {};
     for (const back of [1, 2]) {
-      const pw = plan.weeks.find((x) => x.n === w.n - back);
+      const pw = plan.weeks.find((x: any) => x.n === w.n - back);
       if (!pw) continue;
-      const ids = Object.fromEntries(pw.sessions.filter((s) => s.status !== "skipped").map((s) => [s.date, s.workoutId]));
+      const ids = Object.fromEntries(pw.sessions.filter((s: any) => s.status !== "skipped").map((s: any) => [s.date, s.workoutId]));
       if (todo.has(pw.n)) Object.assign(ids, picksFor(over, pw));
       out[back] = Object.fromEntries(Object.entries(ids).map(([d, id]) => [weekdayOf(d), id]));
     }
@@ -382,14 +382,14 @@ export async function aiFillPlan(env, plan, from, athlete, { only = null } = {})
     // Earlier weeks are final by now, so the repeat check sees what the plan really has.
     polished += polishWeek(plan, w, t.slots, picks, hardDates, t.isLast, prevOf(w, {}));
     w.ai = true;
-    const keep = w.sessions.filter((s) => s.date < from || (s.date === from && s.status !== "planned"));
-    const taken = new Set(keep.map((s) => s.date));
+    const keep = w.sessions.filter((s: any) => s.date < from || (s.date === from && s.status !== "planned"));
+    const taken = new Set(keep.map((s: any) => s.date));
     const fresh = Object.keys(picks)
       .sort()
       .filter((date) => !taken.has(date))
       .map((date) => {
         const wk = workoutById(picks[date]);
-        return { date, workoutId: wk.id, role: roleFor(plan, wk, date, picks, t.slots), status: "planned" };
+        return { date, workoutId: wk.id, role: roleFor(plan, wk, date, picks, t.slots), status: "planned" } as Session;
       });
     w.sessions = [...keep, ...fresh].sort((a, b) => a.date.localeCompare(b.date));
     used++;

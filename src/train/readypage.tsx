@@ -15,7 +15,7 @@ const dShort = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-
 const clockAt = (ms: number) => new Date(ms).toISOString().slice(11, 16);
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : "");
 
-export const BAND_WORD = { go: "Ready to train", ease: "Take it easier", rest: "Rest today" };
+export const BAND_WORD: Record<string, string> = { go: "Ready to train", ease: "Take it easier", rest: "Rest today" };
 export const loadWord = (l: any) => (!l ? "" : l.acute > l.hi ? "High" : l.acute < l.lo ? "Low" : "Optimal");
 export const stressWord = (v: number | null | undefined) => (v == null ? "" : v <= 25 ? "Low" : v <= 50 ? "Medium" : "High");
 const hrvWord = (h: any) => cap(String(h?.status || "").replace(/_/g, " ")) || (h?.lo && h.last < h.lo ? "Below baseline" : "");
@@ -42,14 +42,14 @@ export function ReadyTiles({ snap, base, here = false }: { snap: any; base: stri
   if (!snap) return null;
   const link = (id: string) => (here ? `#${id}` : `${base}/readiness#${id}`);
   const t: [string, string, unknown, string, Child][] = [];
-  if (snap.bb) t.push(["bb", "Body Battery", snap.bb.high ?? snap.bb.now, [`low ${snap.bb.low}`, snap.bb.overnight != null ? `+${snap.bb.overnight} night` : null].filter(Boolean).join(" · "), <Spark vals={snap.bb.points.map((p) => p[1])} cls="bbs" />]);
+  if (snap.bb) t.push(["bb", "Body Battery", snap.bb.high ?? snap.bb.now, [`low ${snap.bb.low}`, snap.bb.overnight != null ? `+${snap.bb.overnight} night` : null].filter(Boolean).join(" · "), <Spark vals={snap.bb.points.map((p: any) => p[1])} cls="bbs" />]);
   if (snap.sleep) t.push(["sleep", "Sleep", snap.sleep.score ?? "–", snap.sleep.lastNight ? hm(snap.sleep.secs / 60) : `last ${dShort(snap.sleep.d)}`, <StageBar n={snap.sleep} cls="mini" />]);
-  if (snap.hrv) t.push(["hrv", "HRV", `${snap.hrv.last} ms`, snap.hrv.d >= addDays(snap.date, -1) ? hrvWord(snap.hrv) || "Last night" : `last ${dShort(snap.hrv.d)}`, <Spark vals={snap.hrv.nights.slice(-14).map((n) => n[1])} cls="hrvs" />]);
-  if (snap.load) t.push(["load", "Acute load", snap.load.acute, loadWord(snap.load), <Spark vals={snap.load.days.slice(-14).map((d) => d[1])} cls="lds" />]);
-  if (snap.stress) t.push(["stress", "Stress", Math.round(snap.stress.roll), `${stressWord(snap.stress.roll)} · 3-day avg`, <Spark vals={snap.stress.days.map((d) => d[2])} cls="sts" />]);
+  if (snap.hrv) t.push(["hrv", "HRV", `${snap.hrv.last} ms`, snap.hrv.d >= addDays(snap.date, -1) ? hrvWord(snap.hrv) || "Last night" : `last ${dShort(snap.hrv.d)}`, <Spark vals={snap.hrv.nights.slice(-14).map((n: any) => n[1])} cls="hrvs" />]);
+  if (snap.load) t.push(["load", "Acute load", snap.load.acute, loadWord(snap.load), <Spark vals={snap.load.days.slice(-14).map((d: any) => d[1])} cls="lds" />]);
+  if (snap.stress) t.push(["stress", "Stress", Math.round(snap.stress.roll), `${stressWord(snap.stress.roll)} · 3-day avg`, <Spark vals={snap.stress.days.map((d: any) => d[2])} cls="sts" />]);
   if (snap.status || snap.vo2) {
     const bits = [snap.vo2?.bike != null ? `VO2max ${Math.round(snap.vo2.bike)}` : snap.vo2?.run != null ? `VO2max ${Math.round(snap.vo2.run)}` : null, snap.recovery?.hours ? `rec. ${snap.recovery.hours} h` : null].filter(Boolean).join(" · ");
-    t.push(["status", "Status", snap.status?.label || "–", bits, <Spark vals={(snap.vo2?.trend || []).map((p) => p[1])} />]);
+    t.push(["status", "Status", snap.status?.label || "–", bits, <Spark vals={(snap.vo2?.trend || []).map((p: any) => p[1])} />]);
   }
   if (!t.length) return null;
   return (
@@ -73,15 +73,15 @@ const W = 360;
 function BbChart({ bb }: { bb: any }) {
   const h = 150, span = 24 * 60;
   const x = (m: number) => (m / span) * W, y = (v: number) => h - 22 - (v / 100) * (h - 34);
-  const pts = bb.points.map((p) => `${r1(x(p[0]))},${r1(y(p[1]))}`);
+  const pts = bb.points.map((p: number[]) => `${r1(x(p[0]))},${r1(y(p[1]))}`);
   const area = `M${r1(x(bb.points[0][0]))},${y(0)} L${pts.join(" L")} L${r1(x(bb.points[bb.points.length - 1][0]))},${y(0)} Z`;
   const sl = bb.sleep && bb.sleep[1] > 0 ? [Math.max(0, bb.sleep[0]), Math.min(span, bb.sleep[1])] : null;
-  const acts = (bb.acts || []).filter((a) => a[1] > 0 && a[0] < span);
+  const acts = (bb.acts || []).filter((a: number[]) => a[1] > 0 && a[0] < span);
   // Hour labels every 6 h at whole local hours.
   const ticks: number[] = [];
   const firstH = Math.ceil(((bb.start / 60e3) % 1440) / 360) * 360 - ((bb.start / 60e3) % 1440);
   for (let m = firstH; m <= span; m += 360) ticks.push(m);
-  const hov = bb.points.filter((_, i) => i % 2 === 0 || i === bb.points.length - 1).map((p) => ({ x: p[0] / span, t: clockAt(bb.start + p[0] * 60e3), r: [["Body Battery", String(p[1]), "z2"]] }));
+  const hov = bb.points.filter((_: any, i: number) => i % 2 === 0 || i === bb.points.length - 1).map((p: any) => ({ x: p[0] / span, t: clockAt(bb.start + p[0] * 60e3), r: [["Body Battery", String(p[1]), "z2"]] }));
   return (
     <Hover pts={hov}>
       <svg viewBox={`0 0 ${W} ${h}`} class="ch" role="img" aria-label="Body Battery over the last 24 hours">
@@ -91,7 +91,7 @@ function BbChart({ bb }: { bb: any }) {
             <text x={r1(x(sl[0]) + 4)} y="16" class="ax">Sleep</text>
           </>
         ) : null}
-        {acts.map((a) => (
+        {acts.map((a: number[]) => (
           <rect x={r1(x(Math.max(0, a[0])))} y="4" width={r1(Math.max(2, x(Math.min(span, a[1])) - x(Math.max(0, a[0]))))} height={h - 26} class="actband" />
         ))}
         {[25, 50, 75].map((v) => <line x1="0" x2={W} y1={r1(y(v))} y2={r1(y(v))} class="gl" />)}
@@ -255,7 +255,7 @@ function Sections({ snap, athlete, base, fetched }: { snap: any; athlete: any; b
     );
   const { bb, sleep, hrv, stress, load } = snap;
   const cells: Child[] = [];
-  if (snap.vo2?.bike != null) cells.push(<div><span>VO2max (bike)</span><b>{Math.round(snap.vo2.bike)}</b><Spark vals={(snap.vo2.trend || []).map((p) => p[1])} /></div>);
+  if (snap.vo2?.bike != null) cells.push(<div><span>VO2max (bike)</span><b>{Math.round(snap.vo2.bike)}</b><Spark vals={(snap.vo2.trend || []).map((p: any) => p[1])} /></div>);
   if (snap.vo2?.run != null) cells.push(<div><span>VO2max (run)</span><b>{Math.round(snap.vo2.run)}</b></div>);
   if (snap.recovery) cells.push(<div><span>Recovery</span><b>{snap.recovery.hours ? `${snap.recovery.hours} h` : "Done"}</b>{snap.recovery.after ? <em>after {snap.recovery.after}</em> : null}</div>);
   if (snap.ftp?.w || athlete?.ftp) cells.push(<div><span>FTP</span><b>{snap.ftp?.w || athlete.ftp} W</b><em>{snap.ftp?.w ? "Garmin" : "Intervals.icu"}</em></div>);
@@ -289,7 +289,7 @@ function Sections({ snap, athlete, base, fetched }: { snap: any; athlete: any; b
       ) : null}
       {load ? (
         <Sec id="load" title="Acute load" kv={<><b>{load.acute}</b> {loadWord(load)}</>}>
-          <LineChart rows={load.days.map((d) => [d[0], d[1]])} h={130} band={load.hi ? [load.lo, load.hi] : null} bandLabel={`Optimal ${load.lo}–${load.hi}`} cls="loadline" label="Acute load, 4 weeks" name="Acute load" />
+          <LineChart rows={load.days.map((d: any) => [d[0], d[1]])} h={130} band={load.hi ? [load.lo, load.hi] : null} bandLabel={`Optimal ${load.lo}–${load.hi}`} cls="loadline" label="Acute load, 4 weeks" name="Acute load" />
           <h4>Load focus · 4 weeks</h4>
           <FocusBars f={load.focus} />
         </Sec>
@@ -305,7 +305,7 @@ function Sections({ snap, athlete, base, fetched }: { snap: any; athlete: any; b
 }
 
 // The Readiness page.
-export function readinessPage({ base, athlete, url }: { base: string; athlete: any; url?: URL }, plan: any, snap: any, today: string, { fetched = false } = {}) {
+export function readinessPage({ base, athlete, url }: { base: string; athlete: any; url?: URL }, plan: any, snap: any, today: string, { fetched = false }: any = {}) {
   const r = plan?.readiness?.date === today ? plan.readiness : null;
   const head = r ? (
     <div class="card ready">
@@ -323,7 +323,7 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
       </div>
       {r.reasons?.length ? (
         <ul class="why">
-          {r.reasons.map((x) => (
+          {r.reasons.map((x: any) => (
             <li class={x.delta < 0 ? "neg" : "pos"}>{x.text}</li>
           ))}
         </ul>

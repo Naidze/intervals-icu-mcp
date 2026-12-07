@@ -25,7 +25,7 @@ export function timingSafeEqual(a: unknown, b: unknown): boolean {
 }
 
 export function escapeHtml(s: unknown): string {
-  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" } as Record<string, string>)[c]);
 }
 
 const DAY_MS = 864e5;
@@ -46,7 +46,7 @@ export const r1 = (v: unknown): number | null => (num(v) == null ? null : Math.r
 export const r2 = (v: unknown): number | null => (num(v) == null ? null : Math.round((v as number) * 100) / 100);
 export const hm = (secs: number | null | undefined): string | null => {
   if (num(secs) == null) return null;
-  const m = Math.round(secs / 60);
+  const m = Math.round(secs! / 60);
   return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : `${m}m`;
 };
 
@@ -71,7 +71,7 @@ async function aesKey(secret: string): Promise<CryptoKey> {
     const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("intervals-mcp credentials\n" + secret));
     aesKeys.set(secret, await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]));
   }
-  return aesKeys.get(secret);
+  return aesKeys.get(secret)!;
 }
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));

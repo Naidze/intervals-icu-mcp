@@ -13,26 +13,26 @@ import { FOCUS, GOAL_HINTS, GOAL_TYPES, LIMITS, RUN_FOCUS, RUN_GOAL_HINTS, RUN_G
 // Goal types and event kinds live in methods.js (the goal profiles); re-exported for the pages.
 export { FOCUS, GOAL_HINTS, GOAL_TYPES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES };
 // [label, hint]
-export const LEVELS = {
+export const LEVELS: Record<string, string[]> = {
   beginner: ["New to structured training", "Few or no interval sessions so far. Hard days stay shorter."],
   intermediate: ["Some structured training", "You've done intervals before and train most weeks."],
   advanced: ["Experienced", "Years of structured training. Harder sessions and more of them."],
 };
-export const PHASES = {
+export const PHASES: Record<string, { name: string; about: string; }> = {
   base: { name: "Base", about: "Aerobic foundation: mostly endurance with one tempo or sweet spot day." },
   build: { name: "Build", about: "More intensity: sweet spot, threshold and some VO2max." },
   peak: { name: "Peak", about: "Race-specific hard sessions while volume eases a little." },
   taper: { name: "Taper", about: "Shorter, sharper rides so you arrive fresh." },
 };
 // The same phases for a running plan.
-export const RUN_PHASE_ABOUT = {
+export const RUN_PHASE_ABOUT: Record<string, string> = {
   base: "Easy running with strides, a long run that grows, and one hill or steady session.",
   build: "Threshold and VO2max sessions on top of the easy running.",
   peak: "Race-pace sessions while the long run holds steady.",
   taper: "Less running, a little sharp work so you arrive fresh.",
 };
-export const phaseAbout = (phase, goal) => (isRunGoal(goal) ? RUN_PHASE_ABOUT[phase] : PHASES[phase].about);
-export const goalName = (goal) => (goal.type === "event" ? goal.name : (isRunGoal(goal) ? RUN_GOAL_TYPES : GOAL_TYPES)[goal.type]);
+export const phaseAbout = (phase: string, goal: any) => (isRunGoal(goal) ? RUN_PHASE_ABOUT[phase] : PHASES[phase].about);
+export const goalName = (goal: any) => (goal.type === "event" ? goal.name : (isRunGoal(goal) ? RUN_GOAL_TYPES : GOAL_TYPES)[goal.type]);
 export { isRunGoal };
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -40,11 +40,11 @@ const MIN_WEEKS = 4, MAX_WEEKS = 24, DEFAULT_WEEKS = LIMITS.defaultWeeks;
 
 const weekday = (day: Day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1; // 1 = Monday
 export const mondayOf = (day: Day) => addDays(day, 1 - weekday(day));
-const daysBetween = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 
 // Phases for n weeks, split by the goal's profile (base / build / peak shares). Event plans end in a
 // 1-week taper (2 for long plans).
-export function phaseLayout(n, withTaper, split = [0.45, 0.35, 0.2]) {
+export function phaseLayout(n: any, withTaper: boolean, split = [0.45, 0.35, 0.2]) {
   const taper = withTaper ? (n >= 12 ? 2 : 1) : 0;
   const rest = n - taper;
   const peak = split[2] ? Math.max(1, Math.round(rest * split[2])) : 0;
@@ -54,24 +54,24 @@ export function phaseLayout(n, withTaper, split = [0.45, 0.35, 0.2]) {
 }
 
 // Every 4th week is a recovery week (never the last two weeks of an event plan, never the taper).
-function recoveryWeeks(phases, isEvent) {
-  return phases.map((p, i) => p !== "taper" && (i + 1) % LIMITS.recoveryEvery === 0 && !(isEvent && i >= phases.length - 2));
+function recoveryWeeks(phases: any, isEvent: boolean) {
+  return phases.map((p: string, i: number) => p !== "taper" && (i + 1) % LIMITS.recoveryEvery === 0 && !(isEvent && i >= phases.length - 2));
 }
 
 // Hard session categories per phase and goal, in order of priority (the first one goes on the best day).
-const qualityFor = (phase, goal) => profileFor(goal).quality[phase] || ["vo2max"];
+const qualityFor = (phase: string|number, goal: Goal) => profileFor(goal).quality[phase] || ["vo2max"];
 
 // Pick the workout of a category that fits `minutes` and is closest to the target level.
 // `recent` workouts (the last few weeks') are allowed but count as 2 levels further away, so weeks don't repeat.
 // Workouts whose id holds one of `prefer` (the goal's signature sessions) count as 1.5 levels closer.
 // `sport` picks from the running library instead of the rides.
-export function pickWorkout(cat, minutes, level, avoid = [], recent = [], prefer = [], sport = "ride") {
+export function pickWorkout(cat: string, minutes: number, level: number, avoid: any[] = [], recent: any[] = [], prefer: any[] = [], sport = "ride") {
   const lib = libraryFor(sport);
-  const fits = lib.filter((w) => w.cat === cat && w.duration <= minutes * 60 && !avoid.includes(w.id));
-  const pool = fits.length ? fits : lib.filter((w) => w.cat === cat && w.duration <= minutes * 60);
+  const fits = lib.filter((w: any) => w.cat === cat && w.duration <= minutes * 60 && !avoid.includes(w.id));
+  const pool = fits.length ? fits : lib.filter((w: any) => w.cat === cat && w.duration <= minutes * 60);
   if (!pool.length) return null;
-  return pool.reduce((best, w) => {
-    const score = (x) => Math.abs(x.level - level) + (recent.includes(x.id) ? 2 : 0) - (prefer.some((f) => x.id.includes(f)) ? 1.5 : 0) - x.duration / 1e6; // tie: the longer one
+  return pool.reduce((best: any, w: any) => {
+    const score = (x: any) => Math.abs(x.level - level) + (recent.includes(x.id) ? 2 : 0) - (prefer.some((f) => x.id.includes(f)) ? 1.5 : 0) - x.duration / 1e6; // tie: the longer one
     const d = score(w), bd = score(best);
     return d < bd ? w : best;
   });
@@ -80,46 +80,46 @@ export function pickWorkout(cat, minutes, level, avoid = [], recent = [], prefer
 // Longest endurance (or recovery) ride that fits, capped at `capMin`. With a `flavour` (an id fragment such as
 // "tempo" or "lowcad"), the longest endurance ride of that kind that fits, if there is one.
 // Runs: the longest easy run (or, with `long`, long run) that fits; flavours "strides", "prog", "mp".
-function enduranceFor(minutes, capMin, flavour = "", sport = "ride", long = false) {
+function enduranceFor(minutes: number, capMin: number, flavour = "", sport = "ride", long = false) {
   const limit = Math.min(minutes, capMin) * 60;
   const lib = libraryFor(sport);
   const cat = sport === "run" ? (long ? "long" : "easy") : "endurance";
   const plain = sport === "run" ? (long ? /^run-long-\d+$/ : /^run-easy-\d+$/) : /^end-\d+$/;
-  const longest = (list) => (list.length ? list.reduce((a, b) => (b.duration > a.duration ? b : a)) : null);
+  const longest = (list: any) => (list.length ? list.reduce((a: any, b: any) => (b.duration > a.duration ? b : a)) : null);
   if (flavour) {
-    const best = longest(lib.filter((w) => w.cat === cat && w.id.includes(flavour) && w.duration <= limit));
+    const best = longest(lib.filter((w: any) => w.cat === cat && w.id.includes(flavour) && w.duration <= limit));
     // Only when it isn't much shorter than the plain one would be.
     if (best && best.duration >= limit * 0.75) return best;
   }
-  const end = longest(lib.filter((w) => w.cat === cat && plain.test(w.id) && w.duration <= limit));
+  const end = longest(lib.filter((w: any) => w.cat === cat && plain.test(w.id) && w.duration <= limit));
   if (end) return end;
   // A long run that doesn't fit falls back to the longest easy run.
   if (sport === "run" && long) return enduranceFor(minutes, capMin, "", sport);
-  return longest(lib.filter((w) => w.cat === "recovery" && !/shakeout/.test(w.id) && w.duration <= limit));
+  return longest(lib.filter((w: any) => w.cat === "recovery" && !/shakeout/.test(w.id) && w.duration <= limit));
 }
 
 // Choose which available days get hard sessions: spread out, never two in a row, long day kept for endurance.
 // Strength days (set by the rider's own coach): no key ride on them or the day after, when the week allows.
-function chooseQualityDays(avail, days, count, longDay, strength = []) {
-  const cand = avail.filter((d) => d !== longDay || avail.length <= count);
-  let best = null;
-  const pick = (start, chosen) => {
+function chooseQualityDays(avail: number[], days: any, count: number, longDay: number, strength: any[] = []) {
+  const cand = avail.filter((d: any) => d !== longDay || avail.length <= count);
+  let best: any = null;
+  const pick = (start: number, chosen: any) => {
     if (chosen.length === count) {
-      if (!chosen.every((d, i) => i === 0 || d - chosen[i - 1] > 1)) return;
+      if (!chosen.every((d: number, i: number) => i === 0 || d - chosen[i - 1] > 1)) return;
       // Prefer a rest day before a hard one, and avoid Sunday then Monday (hard days back to back across weeks).
       // Also prefer days with more time, and not the day after the long ride.
-      const prev = (d) => (d === 1 ? 7 : d - 1);
+      const prev = (d: number) => (d === 1 ? 7 : d - 1);
       const score =
-        chosen.reduce((s, d) => s + Math.min(days[d], 120) / 15 + (avail.includes(prev(d)) ? 0 : 5) - (prev(d) === longDay ? 8 : 0), 0) -
+        chosen.reduce((s: number, d: number) => s + Math.min(days[d], 120) / 15 + (avail.includes(prev(d)) ? 0 : 5) - (prev(d) === longDay ? 8 : 0), 0) -
         (chosen.includes(1) && chosen.includes(7) ? 10 : 0) -
-        chosen.reduce((s, d) => s + (strength.includes(d) ? 40 : 0) + (strength.includes(prev(d)) ? 25 : 0), 0);
+        chosen.reduce((s: number, d: any) => s + (strength.includes(d) ? 40 : 0) + (strength.includes(prev(d)) ? 25 : 0), 0);
       if (!best || score > best.score) best = { chosen: [...chosen], score };
       return;
     }
     for (let i = start; i < cand.length; i++) pick(i + 1, [...chosen, cand[i]]);
   };
   pick(0, []);
-  return best ? best.chosen : cand.filter((_, i) => i % 2 === 0).slice(0, count);
+  return best ? best.chosen : cand.filter((_: any, i: number) => i % 2 === 0).slice(0, count);
 }
 
 // Build one week's sessions.
@@ -127,13 +127,13 @@ function chooseQualityDays(avail, days, count, longDay, strength = []) {
 // When the riding and strength days leave fewer, the riding days with the least time come off (never the
 // longest ride's day, nor a ride on a strength day, which wouldn't free the day), preferring the day after a
 // strength day or the long ride. At least 2 riding days stay. Returns the ISO weekdays to leave without a ride.
-export function restDays(days, strength = [], recovery = false) {
+export function restDays(days: number[], strength: any[] = [], recovery = false) {
   const ride = Object.keys(days).map(Number).filter((d) => days[d] >= 30);
   const busy = new Set([...ride, ...strength]);
   let need = (recovery ? 2 : 1) - (7 - busy.size);
   if (need <= 0 || !ride.length) return [];
   const longDay = ride.reduce((a, b) => (days[b] > days[a] || (days[b] === days[a] && b > a) ? b : a));
-  const prev = (d) => (d === 1 ? 7 : d - 1);
+  const prev = (d: number) => (d === 1 ? 7 : d - 1);
   const cand = ride
     .filter((d) => d !== longDay && !strength.includes(d))
     .map((d) => ({ d, score: days[d] - (strength.includes(prev(d)) ? 25 : 0) - (prev(d) === longDay ? 20 : 0) }))
@@ -147,18 +147,18 @@ export function restDays(days, strength = [], recovery = false) {
   return out;
 }
 
-export function buildWeek({ weekStart, phase, recovery, weekInPhase, goal, level, days, isLast, isTest = isLast && goal.type !== "event", recent = [], strength = [], loadWeek = weekInPhase }) {
+export function buildWeek({ weekStart, phase, recovery, weekInPhase, goal, level, days, isLast, isTest = isLast && goal.type !== "event", recent = [], strength = [], loadWeek = weekInPhase }: any) {
   const off = restDays(days, strength, recovery);
   const avail = Object.keys(days).map(Number).filter((d) => days[d] >= 30 && !off.includes(d)).sort((a, b) => a - b);
   if (!avail.length) return [];
   const longDay = avail.reduce((a, b) => (days[b] > days[a] || (days[b] === days[a] && b > a) ? b : a));
   // Rotate the hard-session types week to week, so e.g. base alternates sweet spot and tempo.
   const all = qualityFor(phase, goal);
-  const cats = all.map((_, i) => all[(i + weekInPhase) % all.length]);
+  const cats = all.map((_: any, i: any) => all[(i + weekInPhase) % all.length]);
   const prof = profileFor(goal);
   const sport = isRunGoal(goal) ? "run" : "ride";
   const run = sport === "run";
-  const nQuality = Math.min(hardCapFor({ phase, recovery }, avail.length, level, goal, days), cats.length);
+  const nQuality = Math.min(hardCapFor({ phase, recovery } as Week, avail.length, level, goal, days), cats.length);
   const qDays = avail.length === 1 ? [] : chooseQualityDays(avail, days, nQuality, longDay, strength);
 
   // Level progresses through each phase and drops in recovery weeks and the taper.
@@ -179,8 +179,8 @@ export function buildWeek({ weekStart, phase, recovery, weekInPhase, goal, level
   const afterHardCap = run ? 40 : 60;
   const strengthMax = run ? 40 : LIMITS.strengthRideMax;
 
-  const sessions = [];
-  const used = [];
+  const sessions: any = [];
+  const used: any = [];
   let easyFlavoured = false;
   avail.forEach((d) => {
     const date = addDays(weekStart, d - 1);
@@ -221,19 +221,19 @@ export function buildWeek({ weekStart, phase, recovery, weekInPhase, goal, level
 }
 
 // Validates and normalises the goal form. Returns { error } or { goal, level, days }.
-export function parseDaysForm(form) {
-  const days = {};
+export function parseDaysForm(form: any) {
+  const days: Record<string, any> = {};
   for (let d = 1; d <= 7; d++) {
     const m = Number(form.get("day" + d) || 0);
     if (m >= 30 && m <= 360) days[d] = Math.round(m);
   }
   if (Object.keys(days).length < 2) return { error: `Pick at least 2 days you can ${form.get("sport") === "run" ? "run" : "ride"}.` };
-  const strength = [...new Set(form.getAll("strength").map(Number).filter((d) => d >= 1 && d <= 7))].sort();
+  const strength = [...new Set(form.getAll("strength").map(Number).filter((d: number) => d >= 1 && d <= 7))].sort();
   return { days, strength };
 }
 
 // Running goals use their own fields (rtype, rfocus), so both sets can sit on one form.
-export function parseGoalForm(form, today: Day) {
+export function parseGoalForm(form: any, today: Day) {
   const run = form.get("sport") === "run";
   const type = String(form.get(run ? "rtype" : "type") || "");
   if (!(run ? RUN_GOAL_TYPES : GOAL_TYPES)[type]) return { error: "Pick a goal." };
@@ -257,23 +257,23 @@ export function parseGoalForm(form, today: Day) {
 
 // Generate the whole plan. The first week starts on the Monday of `today` (or `start`, when re-planning
 // an existing plan); days before today are left out.
-export function generatePlan({ goal, level, days, strength = [] }, today, start = mondayOf(today)) {
+export function generatePlan({ goal, level, days, strength = [] }: any, today: Day, start = mondayOf(today)) {
   const isEvent = goal.type === "event";
   const n = isEvent ? Math.max(MIN_WEEKS, Math.min(MAX_WEEKS, Math.ceil((daysBetween(start, goal.date) + 1) / 7))) : DEFAULT_WEEKS;
   const phases = phaseLayout(n, isEvent, profileFor(goal).split);
   const tests = testWeeks({ goal, weeks: phases.map((phase, i) => ({ n: i + 1, phase })) });
   const rec = recoveryWeeks(phases, isEvent);
-  const weeks = [];
-  const seen = {};
-  let recent = [];
+  const weeks: any = [];
+  const seen: Record<string, any> = {};
+  let recent: any = [];
   let loadWeek = 0;
   phases.forEach((phase, i) => {
     seen[phase] = (seen[phase] || 0) + (rec[i] ? 0 : 1);
     const weekStart = addDays(start, i * 7);
     const built = buildWeek({ weekStart, phase, recovery: rec[i], weekInPhase: Math.max(0, seen[phase] - 1), goal, level, days, isLast: i === n - 1, isTest: tests.has(i + 1), recent, strength, loadWeek });
     if (!rec[i]) loadWeek++;
-    recent = [...built.map((s) => s.workoutId), ...recent].slice(0, 15); // about the last 3 weeks
-    const sessions = built.filter((s) => s.date >= today);
+    recent = [...built.map((s: any) => s.workoutId), ...recent].slice(0, 15); // about the last 3 weeks
+    const sessions = built.filter((s: any) => s.date >= today);
     weeks.push({ n: i + 1, start: weekStart, phase, recovery: rec[i], sessions });
   });
   if (!isEvent) goal.date = addDays(start, n * 7 - 1);
@@ -287,7 +287,7 @@ export const sessionOn = (plan: Plan, date: Day) => allSessions(plan).filter((s)
 export const weekOf = (plan: Plan, date: Day) => plan.weeks.find((w) => date >= w.start && date <= addDays(w.start, 6)) || null;
 // Riding time for a week: its own days when you changed them for that week only, else your usual week.
 export const daysOfWeek = (plan: Plan, week: Week) => week?.days || plan.days || {};
-export const minutesOn = (plan: Plan, date: Day) => Number(daysOfWeek(plan, weekOf(plan, date))[weekday(date)] || 0);
+export const minutesOn = (plan: Plan, date: Day) => Number(daysOfWeek(plan, weekOf(plan, date)!)[weekday(date)] || 0);
 // Skipped rides (a rest day instead) don't count toward the week.
 const counted = (week: Week) => week.sessions.filter((s) => s.status !== "skipped");
 export const weekLoad = (week: Week) => counted(week).reduce((a, s) => a + (workoutById(s.workoutId)?.tss || 0), 0);
@@ -298,21 +298,21 @@ export const planExternalId = (date: Day) => `train-plan-${date}`;
 
 // New riding or strength days mid-plan: rebuild from today on with the same goal and phases;
 // sessions before today (done, missed or skipped) stay as they were.
-export function replanFuture(plan, { days, strength }, today) {
+export function replanFuture(plan: Plan, { days, strength }: any, today: Day) {
   const fresh = generatePlan({ goal: { ...plan.goal }, level: plan.level, days, strength }, today, plan.start);
   plan.days = days;
   plan.strength = strength;
-  plan.weeks = plan.weeks.map((w, i) => {
+  plan.weeks = plan.weeks.map((w: any, i: string|number) => {
     const nw = fresh.weeks[i];
-    const keep = w.sessions.filter((s) => s.date < today);
+    const keep = w.sessions.filter((s: any) => s.date < today);
     const { days: _oneOff, ...rest } = w; // a new usual week replaces any change made for one week only
-    return { ...rest, sessions: [...keep, ...(nw ? nw.sessions.filter((s) => s.date >= today) : [])] };
+    return { ...rest, sessions: [...keep, ...(nw ? nw.sessions.filter((s: any) => s.date >= today) : [])] };
   });
   return plan;
 }
 
-const sameDays = (a, b) => {
-  const norm = (d) => JSON.stringify(Object.keys(d || {}).filter((k) => d[k] >= 30).sort().map((k) => [k, Number(d[k])]));
+const sameDays = (a: any, b: any) => {
+  const norm = (d: any) => JSON.stringify(Object.keys(d || {}).filter((k) => d[k] >= 30).sort().map((k) => [k, Number(d[k])]));
   return norm(a) === norm(b);
 };
 
@@ -320,24 +320,24 @@ const sameDays = (a, b) => {
 // The week's sessions from today on are rebuilt by the rules with that time; done rides, earlier days and
 // today's skipped ride stay (with keepSkipped, every ride you skipped stays skipped). Your usual week (plan.days)
 // and strength days don't change. Mutates the plan.
-export function rebuildWeek(plan, week, days, today, { keepSkipped = false } = {}) {
+export function rebuildWeek(plan: Plan, week: Week, days: any, today: Day, { keepSkipped = false }: any = {}) {
   const i = plan.weeks.indexOf(week);
   if (i < 0) return plan;
-  const clean = {};
+  const clean: Record<string, any> = {};
   for (let d = 1; d <= 7; d++) if (Number(days[d]) >= 30) clean[d] = Math.min(360, Math.round(Number(days[d])));
   if (sameDays(clean, plan.days)) delete week.days;
   else week.days = clean;
   let inPhase = 0;
   for (const w of plan.weeks.slice(0, i + 1)) if (w.phase === week.phase && !w.recovery) inPhase++;
-  const loadWeek = plan.weeks.slice(0, i).filter((w) => !w.recovery).length;
-  const recent = plan.weeks.slice(Math.max(0, i - 3), i).flatMap((w) => w.sessions.map((s) => s.workoutId));
+  const loadWeek = plan.weeks.slice(0, i).filter((w: any) => !w.recovery).length;
+  const recent = plan.weeks.slice(Math.max(0, i - 3), i).flatMap((w: any) => w.sessions.map((s: any) => s.workoutId));
   const built = buildWeek({
     weekStart: week.start, phase: week.phase, recovery: week.recovery, weekInPhase: Math.max(0, inPhase - 1), goal: plan.goal, level: plan.level,
     days: clean, isLast: i === plan.weeks.length - 1, isTest: testWeeks(plan).has(week.n), recent, strength: plan.strength || [], loadWeek,
   });
-  const keep = week.sessions.filter((s) => s.date < today || s.status === "done" || (s.date === today && s.status !== "planned") || (keepSkipped && s.status === "skipped"));
-  const taken = new Set(keep.map((s) => s.date));
-  week.sessions = [...keep, ...built.filter((s) => s.date >= today && s.date >= plan.start && !taken.has(s.date))].sort((a, b) => a.date.localeCompare(b.date));
+  const keep = week.sessions.filter((s: any) => s.date < today || s.status === "done" || (s.date === today && s.status !== "planned") || (keepSkipped && s.status === "skipped"));
+  const taken = new Set(keep.map((s: any) => s.date));
+  week.sessions = [...keep, ...built.filter((s: any) => s.date >= today && s.date >= plan.start && !taken.has(s.date))].sort((a, b) => a.date.localeCompare(b.date));
   delete week.ai;
   delete week.aiIssue;
   delete week.aiFixed;

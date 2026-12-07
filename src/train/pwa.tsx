@@ -24,7 +24,7 @@ export const HeadTags = ({ base }: { base: string }) => (
   </>
 );
 
-export function manifest(base) {
+export function manifest(base: string) {
   return {
     id: base + "/",
     name: "Watts Next",
@@ -46,7 +46,7 @@ export function manifest(base) {
 
 const VERSION = "train-v1";
 
-function serviceWorker(base) {
+function serviceWorker(base: string) {
   return `const C=${JSON.stringify(VERSION)},OFF=${JSON.stringify(base + "/offline")};
 self.addEventListener("install",e=>{e.waitUntil(caches.open(C).then(c=>c.add(OFF)).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
@@ -54,12 +54,12 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
 `;
 }
 
-const OFFLINE = (base) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+const OFFLINE = (base: any) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Offline · Watts Next</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:${BG};color:#17191a;font:16px/1.5 system-ui,sans-serif;text-align:center;padding:24px}
 @media (prefers-color-scheme:dark){body{background:#121414;color:#eceeec}}a{color:inherit;font-weight:600}</style></head>
 <body><div><h1 style="font-size:22px">You're offline</h1><p>Watts Next needs a connection to load your plan.</p><p><a href="${base}/">Try again</a></p></div></body></html>`;
 
-function png(b64) {
+function png(b64: string) {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -67,7 +67,7 @@ function png(b64) {
 }
 
 // Returns a Response for the app files, or null when the path is something else.
-export function pwaResponse(base, path, method) {
+export function pwaResponse(base: string, path: string, method: string) {
   if (method !== "GET" && method !== "HEAD") return null;
   if (path === "/manifest.webmanifest")
     return new Response(JSON.stringify(manifest(base)), {

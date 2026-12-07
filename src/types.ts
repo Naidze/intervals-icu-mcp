@@ -131,7 +131,8 @@ export interface Plan {
   lifts?: Record<Day, any>;
   extras?: Record<Day, any[]>;
   liftMain?: Record<Day, any>;
-  custom?: Record<string, Workout>;
+  /** Workouts the coach built (custom.ts): their definition; useCustom works out level, duration and TSS. */
+  custom?: Record<string, Pick<Workout, "id" | "cat" | "name" | "about" | "steps"> & { sport?: string }>;
   log?: any[];
   pendingDeletes?: any[];
   strengthDates?: any;
