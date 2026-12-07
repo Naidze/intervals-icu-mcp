@@ -35,14 +35,6 @@ main{max-width:880px;margin:0 auto;padding:24px 16px 64px}
 h1{font-size:24px;letter-spacing:-.01em;margin:0 0 4px}h2{font-size:17px;margin:28px 0 10px}
 p.sub{color:var(--muted);margin:0 0 20px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
-a.wk{display:block;text-decoration:none;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 14px 10px;transition:border-color .15s}
-a.wk:hover{border-color:var(--accent)}
-.wk h3{font-size:15px;margin:0 0 2px}.wk .meta{font-size:13px;color:var(--muted);margin-bottom:10px}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
-.chips a{text-decoration:none;font-size:13px;font-weight:550;padding:5px 12px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--card)}
-.chips.small{margin-top:-8px}.chips.small a{font-size:12px;padding:3px 10px}
-.chips a.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .stats{display:flex;flex-wrap:wrap;gap:8px 24px;margin:14px 0 4px}
 .stats div{display:flex;flex-direction:column}.stats b{font-size:18px}.stats span{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .ghead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px;margin-bottom:6px}
@@ -249,6 +241,10 @@ export function ActionList({ items }: { items: (Action | null | undefined | fals
 /** ActionList as an HTML string, for pages still built from strings. */
 export const actionList = (items: Parameters<typeof ActionList>[0]["items"]) => render(<ActionList items={items} />);
 
+// The page CSS: the older hand-written styles in a `legacy` cascade layer under Tailwind's, so a Tailwind
+// class on an element always wins over an old rule. Pages move to Tailwind classes one by one; their old rules go.
+const STYLES = `@layer legacy,theme,utilities;@layer legacy{${CSS}}` + TAILWIND_CSS;
+
 // active: the nav path that is current ("" for Today), or null for pages without nav (sign-in).
 // Forms with data-busy (a JSON list of status texts; data-busy-ai when the AI coach is picked) show a
 // full-screen "working" overlay while the server builds, cycling through the texts, and can't be sent twice.
@@ -303,7 +299,7 @@ export function trainPage(base: string, title: string, inner: Child, { active = 
         <meta name="robots" content="noindex" />
         <title>{title} · Watts Next</title>
         <HeadTags base={base} />
-        <style dangerouslySetInnerHTML={{ __html: CSS + TAILWIND_CSS }} />
+        <style dangerouslySetInnerHTML={{ __html: STYLES }} />
       </head>
       <body>
         <header class="top">

@@ -10,6 +10,7 @@ import { riderRecord, takeAI, approveRider, approvedCount, deleteRiderData, list
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { longDur, powerGraph, stepRows, summaryLine, zoneLegend } from "./graph.js";
 import { actionList, trainPage } from "./layout.js";
+import { libraryPage, needOwner, workoutPage } from "./workoutpages.js";
 import { athleteInfo, getOwner, ownerChoices, riderFor, runHrZones, setMyHrZones, setMyPace, setOwner, setRunBy, thresholds, validZones } from "./owner.js";
 import { RACES, SPORTS, bpmRange, fmtPace, hrZoneFor, paceAt, parsePace, parseTime, sportOf, thresholdFromRace, unitsOf } from "./sport.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, dayLabel, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
@@ -278,7 +279,7 @@ async function signedIn(request, env, base, path, exec, { url, method, owner, at
     let w = workoutById(wm[1]);
     if (w?.custom && !(await loadPlan(env))?.custom?.[w.id]) w = null;
     if (!w) return trainPage(base, "Not found", `<h1>Workout not found</h1><p class="sub"><a href="${base}/workouts">Back to workouts</a></p>`, { active: "/workouts", status: 404 });
-    if (!wm[2] && method === "GET") return workoutPage(ctx, w, "", await loadPlan(env));
+    if (!wm[2] && method === "GET") return workoutPage(ctx, w, localDay(athlete?.timezone), "", await loadPlan(env));
     if (wm[2] && method === "POST") return sendWorkout(ctx, w, await request.formData());
   }
   if (path === "/settings" && method === "GET") return settingsPage(ctx);
@@ -342,107 +343,11 @@ function loginPage(base, env, err = "", status = 200, cookie = null, url = null)
 }
 const TOKEN_ERR = "That token doesn't match.";
 
-const needOwner = (base) =>
-  `<div class="flash">Pick which Intervals.icu account to train with in <a href="${base}/settings">Settings</a>.</div>`;
-
-const LENGTHS = [
-  ["short", "Under 50 min", 0, 50],
-  ["medium", "50-75 min", 50, 76],
-  ["long", "75-120 min", 76, 121],
-  ["xl", "Over 2 h", 121, 1e9],
-];
-
-function libraryPage({ base, url, owner, ftp, thr = ftp }) {
-  const U = unitsOf(thr);
-  const sport = url.searchParams.get("s") === "run" ? "run" : "ride";
-  const cats = categoriesFor(sport);
-  const c = url.searchParams.get("c") || "";
-  const cat = cats.find((x) => x.id === c);
-  const len = LENGTHS.find((x) => x[0] === url.searchParams.get("d"));
-  const forDay = DATE_RE.test(url.searchParams.get("for") || "") ? url.searchParams.get("for") : "";
-  const lib = libraryFor(sport);
-  const list = lib.filter((w) => (!cat || w.cat === cat.id) && (!len || (w.duration / 60 >= len[2] && w.duration / 60 < len[3]))).sort(
-    (a, b) => (cat ? a.level - b.level || a.duration - b.duration : 0)
-  );
-  const q = (cc, dd, ss = sport) => {
-    const p = new URLSearchParams();
-    if (ss === "run") p.set("s", "run");
-    if (cc) p.set("c", cc);
-    if (dd) p.set("d", dd);
-    if (forDay) p.set("for", forDay);
-    const t = p.toString();
-    return `${base}/workouts${t ? "?" + t : ""}`;
-  };
-  const chips = [`<a href="${q("", len?.[0])}"${cat ? "" : ' class="on"'}>All</a>`]
-    .concat(cats.map((x) => `<a href="${q(x.id, len?.[0])}"${cat === x ? ' class="on"' : ""}>${x.name}</a>`))
-    .join("");
-  const lens = [`<a href="${q(cat?.id, "")}"${len ? "" : ' class="on"'}>Any length</a>`]
-    .concat(LENGTHS.map((x) => `<a href="${q(cat?.id, x[0])}"${len === x ? ' class="on"' : ""}>${x[1]}</a>`))
-    .join("");
-  const cards = list
-    .map(
-      (w) => `<a class="wk" href="${base}/workouts/${w.id}${forDay ? "?for=" + forDay : ""}"><h3>${esc(w.name)}</h3>
-<div class="meta">${longDur(w.duration)} · ${w.tss} TSS · level ${w.level}</div>${powerGraph(w.steps, U(w), { compact: true })}</a>`
-    )
-    .join("");
-  return trainPage(
-    base,
-    "Workouts",
-    `${owner ? "" : needOwner(base)}<h1>Workouts</h1><p class="sub">${cat ? esc(cat.blurb) : sport === "run" ? `${lib.length} structured runs, from easy jogs to fast reps. Pace is in % of your threshold pace${thr?.pace ? ` (${fmtPace(paceAt(100, thr.pace))}/km)` : ""}.` : `${lib.length} structured workouts, from easy spins to sprints. Power is in % of your FTP.`}</p>
-${sport === "run" && !thr?.pace ? `<div class="flash">Paces show once Watts Next knows your threshold pace. Set it in Intervals.icu (Settings, Run) or <a href="${base}/settings#pace">in Watts Next settings</a>.</div>` : ""}
-${forDay ? `<div class="flash">Pick a workout for ${dayLabel(forDay)}.</div>` : ""}<div class="chips sport"><a href="${q("", len?.[0], "ride")}"${sport === "ride" ? ' class="on"' : ""}>Cycling</a><a href="${q("", len?.[0], "run")}"${sport === "run" ? ' class="on"' : ""}>Running</a></div><div class="chips">${chips}</div><div class="chips small">${lens}</div><p class="note">${list.length} workout${list.length === 1 ? "" : "s"}</p><div class="grid">${cards || `<p class="note">Nothing matches. Try another length.</p>`}</div>`,
-    { active: "/workouts" }
-  );
-}
-
-function workoutPage({ base, url, owner, athlete, ftp, thr = ftp }, w, msg = "", plan = null) {
-  const U = unitsOf(thr);
-  const sent = url.searchParams.get("sent");
-  const flash = msg
-    ? `<div class="flash err">${esc(msg)}</div>`
-    : sent && DATE_RE.test(sent)
-      ? `<div class="flash ok">Added to your Intervals.icu calendar on ${dayLabel(sent)}.</div>`
-      : "";
-  const sport = sportOf(w);
-  const cat = categoriesFor(sport).find((c) => c.id === w.cat);
-  const today = localDay(athlete?.timezone);
-  return trainPage(
-    base,
-    w.name,
-    `<a class="back" href="${base}/workouts?${sport === "run" ? "s=run&" : ""}c=${w.cat}">← ${esc(cat.name)}</a>${flash}
-<div class="card"><div class="ghead"><h2>${esc(w.name)}</h2><span>${esc(summaryLine(w, U(w)))}</span></div>
-${powerGraph(w.steps, U(w))}${zoneLegend(w.steps, U(w))}
-<div class="stats"><div><b>${longDur(w.duration)}</b><span>Duration</span></div>${sport === "run" && thr?.pace ? `<div><b>≈ ${runKm(w, thr.pace)} km</b><span>Distance</span></div>` : ""}<div><b>${w.tss}</b><span>Target TSS</span></div><div><b>${w.if.toFixed(2)}</b><span>Intensity</span></div><div><b>${w.level}/10</b><span>Level</span></div></div>
-<p class="note" style="font-size:15px;color:var(--ink)">${esc(w.about)}</p>
-${stepRows(w.steps, U(w))}</div>
-${
-  plan
-    ? (() => {
-        const forDay = DATE_RE.test(url.searchParams.get("for") || "") ? url.searchParams.get("for") : today;
-        return `<h2>Put on my plan</h2><form class="card row" method="post" action="${base}/plan/put"><input type="hidden" name="action" value="set"><input type="hidden" name="workout" value="${w.id}"><div class="grow"><label for="pd">Day</label><input id="pd" type="date" name="date" value="${forDay}" min="${today}" max="${plan.goal.date}" required></div><button type="submit">Use this workout</button></form>
-<p class="note">Replaces that day's ${sport === "run" ? "workout" : "ride"} in your plan (or adds one on a rest day) and updates your calendar.${sport === "run" ? " A run on a cycling plan counts like any other session: it's done when you upload a run that day." : ""}</p>`;
-      })()
-    : ""
-}
-<h2>${plan ? "Or just add it to your calendar" : "Add to your calendar"}</h2>
-${
-  owner
-    ? `<form class="card row" method="post" action="${base}/workouts/${w.id}/send"><div class="grow"><label for="d">Date</label><input id="d" type="date" name="date" value="${today}" min="${addDays(today, -1)}" required></div><button type="submit">Send to Intervals.icu</button></form>
-<p class="note">It syncs on from Intervals.icu to Zwift, Garmin or Wahoo if you connected them there. Sending it again for the same day replaces it.</p>`
-    : needOwner(base)
-}`,
-    { active: "/workouts", status: msg ? 502 : 200 }
-  );
-}
-
-// How far a run comes to at the rider's threshold pace (m/s), in km with one decimal.
-const runKm = (w, speed) => Math.round(flatten(w.steps).reduce((m, x) => m + (x.d * speed * (x.p != null ? x.p : (x.from + x.to) / 2)) / 100, 0) / 100) / 10;
-
 async function sendWorkout(ctx, w, form) {
   const { base, owner } = ctx;
   const date = String(form.get("date") || "");
   if (!owner) return redirect(base + "/settings");
-  if (!DATE_RE.test(date)) return workoutPage(ctx, w, "Pick a date.");
+  if (!DATE_RE.test(date)) return workoutPage(ctx, w, localDay(ctx.athlete?.timezone), "Pick a date.");
   const event = {
     category: "WORKOUT",
     start_date_local: `${date}T00:00:00`,
@@ -454,7 +359,7 @@ async function sendWorkout(ctx, w, form) {
   try {
     await intervals(owner.cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([event]) });
   } catch (e) {
-    return workoutPage(ctx, w, "Intervals.icu didn't accept it: " + e.message);
+    return workoutPage(ctx, w, localDay(ctx.athlete?.timezone), "Intervals.icu didn't accept it: " + e.message);
   }
   return redirect(`${base}/workouts/${w.id}?sent=${date}`);
 }
