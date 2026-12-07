@@ -460,7 +460,7 @@ assert(html.includes("FTP 250 W") && html.includes("225 W"), "FTP now comes from
 r = await req("/watts-next/plan");
 assert(r.status === 303 && r.headers.get("location") === "/watts-next/plan/new", "no plan yet: /plan goes to the goal form");
 html = await (await req("/watts-next/plan/new")).text();
-assert(html.includes('name="type" value="event" checked') && html.includes('name="day6"') && html.includes('<option value="120" selected>'), "goal form with sensible default days");
+assert(html.includes('name="type" value="event" checked') && html.includes('name="day6"') && html.includes('<option value="120" selected="">'), "goal form with sensible default days");
 assert(html.includes('name="strength" value="1" checked') && html.includes('name="strength" value="4" checked'), "strength days default to Monday and Thursday");
 r = await post("/watts-next/plan", { type: "event", date: "2026-12-02", name: "Too soon", day2: "60", day4: "60" });
 assert(r.status === 400 && (await r.text()).includes("weeks away"), "form errors are shown");
@@ -1024,7 +1024,7 @@ assert(r.headers.get("location").includes("ai=some"), "the result is passed on")
 html = await (await req("/watts-next/?made=1&ai=some")).text();
 assert(html.includes("The AI coach picked most workouts"), "Today says how the AI build went");
 html = await (await req("/watts-next/plan")).text();
-assert(html.includes("Built by the AI coach") && html.includes("Mostly steady endurance") && html.includes("Week 3 uses the rules' workouts (no rides)") && html.includes("Week 2: adjusted to fit the rules (hard ride on strength day"), "the plan page says which weeks didn't pass and why, and what was adjusted");
+assert(html.includes("Built by the AI coach") && html.includes("Mostly steady endurance") && html.includes("Week 3 uses the rules&#39; workouts (no rides)") && html.includes("Week 2: adjusted to fit the rules (hard ride on strength day"), "the plan page says which weeks didn't pass and why, and what was adjusted");
 html = await (await req("/watts-next/plan/new")).text();
 assert(html.includes('name="builder" value="ai" checked'), "the form remembers the AI choice");
 // changing the week asks the AI again for the weeks from today
