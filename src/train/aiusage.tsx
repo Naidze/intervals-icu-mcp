@@ -3,7 +3,7 @@
 // Needs the Cloudflare secret CF_API_TOKEN (a token with Account > Account Analytics > Read) and, optionally,
 // the variable CF_ACCOUNT_ID (else it's looked up with the token, once per Worker instance).
 
-import { escapeHtml as esc } from "../util.js";
+import { render } from "./jsx.js";
 import type { Env } from "../types.js";
 
 const API = "https://api.cloudflare.com/client/v4";
@@ -62,20 +62,52 @@ export function untilReset(now = new Date()) {
 
 // The Settings card: a bar of today's neurons against the free allowance.
 // paused: Workers AI is being skipped until midnight UTC after Cloudflare said the allowance was used up.
-export function usageCard(u, { paused = false, now = new Date() } = {}) {
+export function UsageCard({ u, paused = false, now = new Date() }: { u: any; paused?: boolean; now?: Date }) {
   const reset = `Resets in ${untilReset(now)} (00:00 UTC).`;
-  if (u.off) {
-    return `<div class="card"><p class="note" style="margin:0">To see how much of the free Workers AI allowance (${fmt(u.limit)} neurons a day) is used today, add a Cloudflare API token: in Cloudflare, My Profile &gt; API Tokens &gt; Create Token &gt; Custom token, permission <b>Account &gt; Account Analytics &gt; Read</b>. Then add it to the intervals-mcp Worker as the secret <b>CF_API_TOKEN</b> (Settings &gt; Variables and Secrets).</p></div>`;
-  }
-  if (u.error) return `<div class="card"><p class="note" style="margin:0">Couldn't read today's Workers AI use. ${esc(u.error)}</p>${paused ? `<p class="note">Workers AI is paused until midnight UTC: Cloudflare said today's allowance is used up.</p>` : ""}</div>`;
+  if (u.off)
+    return (
+      <div class="card">
+        <p class="note m-0">
+          To see how much of the free Workers AI allowance ({fmt(u.limit)} neurons a day) is used today, add a Cloudflare API token: in Cloudflare, My Profile &gt; API Tokens &gt; Create Token &gt; Custom token, permission <b>Account &gt; Account Analytics &gt; Read</b>. Then add it to the intervals-mcp Worker as the secret <b>CF_API_TOKEN</b> (Settings &gt; Variables and Secrets).
+        </p>
+      </div>
+    );
+  if (u.error)
+    return (
+      <div class="card">
+        <p class="note m-0">Couldn't read today's Workers AI use. {u.error}</p>
+        {paused ? <p class="note">Workers AI is paused until midnight UTC: Cloudflare said today's allowance is used up.</p> : null}
+      </div>
+    );
   const pct = u.limit ? (u.used / u.limit) * 100 : 0;
   const level = pct >= 100 || paused ? "full" : pct >= 80 ? "high" : "";
-  const models = u.byModel.length
-    ? `<ul class="quota-models">${u.byModel.slice(0, 5).map((x) => `<li><span>${esc(x.model)}</span><em>${fmt(x.neurons)}</em></li>`).join("")}</ul>`
-    : "";
-  return `<div class="card quota${level ? " " + level : ""}">
-<div class="quota-head"><b>${fmt(u.used)} <span>of ${fmt(u.limit)} neurons</span></b><em>${Math.min(999, Math.round(pct))}%</em></div>
-<div class="quota-bar" role="progressbar" aria-label="Workers AI used today" aria-valuemin="0" aria-valuemax="${u.limit}" aria-valuenow="${Math.round(u.used)}"><i style="width:${Math.min(100, pct).toFixed(1)}%"></i></div>
-<p class="note">${paused ? "Used up: Workers AI is skipped until midnight UTC and Gemini answers instead. " : pct >= 80 ? "Nearly used up. When it runs out, Gemini answers instead. " : ""}${reset} Cloudflare's numbers can lag a few minutes.</p>${models}
-</div>`;
+  return (
+    <div class={`card quota${level ? " " + level : ""}`}>
+      <div class="quota-head">
+        <b>
+          {fmt(u.used)} <span>of {fmt(u.limit)} neurons</span>
+        </b>
+        <em>{Math.min(999, Math.round(pct))}%</em>
+      </div>
+      <div class="quota-bar" role="progressbar" aria-label="Workers AI used today" aria-valuemin="0" aria-valuemax={String(u.limit)} aria-valuenow={String(Math.round(u.used))}>
+        <i style={`width:${Math.min(100, pct).toFixed(1)}%`}></i>
+      </div>
+      <p class="note">
+        {paused ? "Used up: Workers AI is skipped until midnight UTC and Gemini answers instead. " : pct >= 80 ? "Nearly used up. When it runs out, Gemini answers instead. " : ""}
+        {reset} Cloudflare's numbers can lag a few minutes.
+      </p>
+      {u.byModel.length ? (
+        <ul class="quota-models">
+          {u.byModel.slice(0, 5).map((x) => (
+            <li>
+              <span>{x.model}</span>
+              <em>{fmt(x.neurons)}</em>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
 }
+/** The card as an HTML string. */
+export const usageCard = (u: any, opts: { paused?: boolean; now?: Date } = {}) => render(<UsageCard u={u} {...opts} />);

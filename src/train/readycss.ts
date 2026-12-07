@@ -7,7 +7,6 @@ export const READY_CSS = `
 a.tile{display:flex;flex-direction:column;text-decoration:none;background:var(--soft);border-radius:12px;padding:9px 11px;line-height:1.25;min-width:0}
 a.tile:hover{outline:1px solid var(--accent)}
 a.tile .tk{font-size:12px;color:var(--muted)}a.tile b{font-size:18px}a.tile em{font-size:12px;color:var(--muted);font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rsrc{margin:10px 0 0}
 .rsrcform{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:12px 0 0}.rsrcform .note{margin:0}
 .dgrid{display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px}
 @media (min-width:760px){.dgrid{grid-template-columns:1fr 1fr}}
