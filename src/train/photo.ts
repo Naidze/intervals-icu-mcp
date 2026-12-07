@@ -24,9 +24,10 @@ import { syncPlan } from "./sync.js";
 import { flatten, toIntervalsText } from "./workouts.js";
 import { unitsFor } from "./sport.js";
 import { hasWorkersAI, replyText } from "./workersai.js";
+import type { Day, Env, Plan, Workout } from "../types.js";
 
-export const visionModel = (env) => env.WORKERS_VISION_MODEL || AI_CONFIG.visionModel;
-export const hasVision = (env) => hasGemini(env) || hasWorkersAI(env);
+export const visionModel = (env: Env) => env.WORKERS_VISION_MODEL || AI_CONFIG.visionModel;
+export const hasVision = (env: Env) => hasGemini(env) || hasWorkersAI(env);
 
 // The page sends a JPEG data URL; without JavaScript the form sends the file itself.
 const MAX_PHOTO = 8 * 1024 * 1024, MAX_THUMB = 80 * 1024;
@@ -54,7 +55,7 @@ export function thumbFromForm(form) {
 }
 
 // Steps 1-3 of the photo guide (reading the photo); the rest is about the MCP's own tools.
-async function guideRules(env) {
+async function guideRules(env: Env) {
   const guide = await getConfig(env, "guide");
   const lines = guide.split("\n").filter((l) => /^[123]\.\s/.test(l.trim()));
   return lines.length ? lines.join("\n") : guide;
@@ -73,9 +74,9 @@ The rest between reps ("T 15 s", or an easy bit after each rep) goes inside the 
 kind "none" when the photo isn't a workout. "question": only when a line is unreadable or ambiguous, ask about that line only; else "".
 "note": one short sentence on anything you assumed, else "".`;
 
-const datesLine = (today) => withWeekdays(`Today is ${today}. Tomorrow is ${addDays(today, 1)}. The next days: ${[2, 3, 4, 5, 6].map((n) => addDays(today, n)).join(", ")}.`);
+const datesLine = (today: Day) => withWeekdays(`Today is ${today}. Tomorrow is ${addDays(today, 1)}. The next days: ${[2, 3, 4, 5, 6].map((n) => addDays(today, n)).join(", ")}.`);
 
-async function photoPrompt(env, today, ftp) {
+async function photoPrompt(env: Env, today: Day, ftp) {
   return `You read photos of workouts (a gym whiteboard, notes, a screenshot) for the athlete's cycling and running training app and turn them into a workout.
 ${await guideRules(env)}
 Date: the day the rider's message asks for ("for tomorrow", "on Friday"), else today. Use the weekdays written next to the dates below.
@@ -84,13 +85,13 @@ ${FORMAT}`;
 }
 
 // What a reply from either AI turns into: a checked draft, or { error } with what to tell the rider.
-export function toDraft(o, today, ftp) {
+export function toDraft(o, today: Day, ftp) {
   if (!o || typeof o !== "object") return { error: "I couldn't read a workout in that photo. Try a sharper, closer photo, or type it out." };
   const kind = o.kind === "strength" ? "strength" : o.kind === "ride" ? "ride" : o.kind === "run" ? "run" : null;
   if (!kind) return { error: String(o.question || "").trim().slice(0, 300) || "That doesn't look like a workout to me. Send a photo of the whiteboard or your notes." };
   const lines = (Array.isArray(o.lines) ? o.lines : []).map((l) => String(l).trim().slice(0, 120)).filter(Boolean).slice(0, 40);
   const date = DATE_RE.test(String(o.date || "")) && o.date >= today && o.date <= addDays(today, 90) ? o.date : today;
-  const d = { kind, name: String(o.name || "").trim().slice(0, 60) || (kind === "strength" ? "Strength session" : kind === "run" ? "Run from photo" : "Workout from photo"), date, lines, ftp: ftp || null, status: "pending" };
+  const d: any = { kind, name: String(o.name || "").trim().slice(0, 60) || (kind === "strength" ? "Strength session" : kind === "run" ? "Run from photo" : "Workout from photo"), date, lines, ftp: ftp || null, status: "pending" };
   const q = String(o.question || "").trim().slice(0, 300);
   const note = String(o.note || "").trim().slice(0, 300);
   if (q) d.question = q;
@@ -126,7 +127,7 @@ export function restInside(steps) {
 // Reads the photo: Gemini first, the Workers AI vision model when Gemini fails, is too slow or answers with
 // something that isn't JSON. Returns a draft or { error }.
 const PHOTO_BUDGET_MS = 45000;
-export async function readPhoto(env, photo, caption, today, ftp) {
+export async function readPhoto(env: Env, photo, caption, today: Day, ftp) {
   const scale = env.COACH_TIME_SCALE ?? 1;
   const end = Date.now() + PHOTO_BUDGET_MS * scale;
   const system = await photoPrompt(env, today, ftp);
@@ -181,7 +182,7 @@ Also add "intent": "change" when the rider's message corrects or answers somethi
 
 // The rider's message while a preview waits: a change to the draft (a new draft), or null when it's about
 // something else. Text AIs only: the photo's lines are in the draft.
-export async function reviseDraft(env, draft, text, today) {
+export async function reviseDraft(env: Env, draft, text, today: Day) {
   const system = `You fix a workout ${draft.from === "coach" ? "the coach built" : "that was read from a photo"} for a cycling and running training app, following the athlete's message.
 ${await guideRules(env)}
 ${datesLine(today)}${draft.ftp ? ` Rider FTP ${draft.ftp} W.` : ""}
@@ -244,14 +245,14 @@ const putEvent = (apiKey, { type, date, name, description, id }) =>
 // ---- in the chat ----
 
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-export const dayName = (d, today) => {
+export const dayName = (d, today: Day) => {
   const t = new Date(d + "T12:00:00Z");
   const label = `${WD[t.getUTCDay()]} ${t.getUTCDate()} ${MON[t.getUTCMonth()]}`;
   return d === today ? `today (${label})` : d === addDays(today, 1) ? `tomorrow (${label})` : label;
 };
 
 // The coach's words over the preview.
-export function draftReply(d, today) {
+export function draftReply(d, today: Day) {
   if (d.question) return d.question;
   const when = dayName(d.date, today);
   if (d.from === "coach") return `Here's ${d.name} for ${when}. Check it and tap Save to put it on your plan, or tell me what to change.`;
@@ -280,11 +281,11 @@ const STATUS = {
 
 // The preview card under the coach's message: name, length, power graph and steps (or the exercises), the day,
 // and Save / Cancel while it waits.
-export function draftCard(base, d, cid, today, error = "") {
+export function draftCard(base, d, cid, today: Day, error = "") {
   const ride = d.kind === "ride" || d.kind === "run";
   const sport = d.kind === "run" ? "run" : "ride";
   const u = unitsFor(sport, draftThr(d));
-  const w = ride ? { steps: d.steps, duration: flatten(d.steps).reduce((a, s) => a + s.d, 0), sport } : null;
+  const w: Partial<Workout> | null = ride ? { steps: d.steps, duration: flatten(d.steps).reduce((a, s) => a + s.d, 0), sport } : null;
   const body = ride
     ? `${powerGraph(d.steps, u, { sport })}${zoneLegend(d.steps, u, sport)}${stepRows(d.steps, u, sport)}`
     : `<ul class="lifts">${d.exercises.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>`;
@@ -309,7 +310,7 @@ export const withThr = (d, thr) => ({ ...d, ftp: thr?.ftp || d.ftp || null, ...(
 const keepSource = (d) => ({ ...(d.from ? { from: d.from } : {}), ...(d.pace ? { pace: d.pace } : {}), ...(d.lthr ? { lthr: d.lthr } : {}), ...(d.runBy ? { runBy: d.runBy } : {}), ...(d.hrZones ? { hrZones: d.hrZones } : {}) });
 
 // A coach-built workout saved without an Intervals.icu account (a rider who hasn't picked one): plan only.
-function saveToPlan(plan, draft, date, today) {
+function saveToPlan(plan: Plan, draft, date: Day, today: Day) {
   const res = placeCustom(plan, { name: draft.name, about: draft.note || "Built by your coach from what you asked for.", steps: draft.steps, sport: draft.kind }, date, today);
   if (res.error) return res;
   logChanges(plan, [{ date: today, kind: "coach", text: `Coach: ${res.text}` }], today);

@@ -4,23 +4,24 @@
 // the variable CF_ACCOUNT_ID (else it's looked up with the token, once per Worker instance).
 
 import { escapeHtml as esc } from "../util.js";
+import type { Env } from "../types.js";
 
 const API = "https://api.cloudflare.com/client/v4";
 // The free allowance: 10,000 neurons a day for the whole account, reset at 00:00 UTC. WORKERS_AI_DAILY overrides it.
-export const dailyNeurons = (env) => Number(env.WORKERS_AI_DAILY) || 10000;
+export const dailyNeurons = (env: Env) => Number(env.WORKERS_AI_DAILY) || 10000;
 // Values written into the query (Cloudflare's scalar types are its own, e.g. lowercase string), checked first.
 const query = (acct, s, e) => `{viewer{accounts(filter:{accountTag:"${acct}"}){aiInferenceAdaptiveGroups(limit:1000,filter:{datetime_geq:"${s}",datetime_leq:"${e}"}){sum{totalNeurons}dimensions{modelId}}}}}`;
 let accountCache = "";
 
-const call = async (env, path, init = {}) => {
+const call = async (env, path, init: RequestInit = {}) => {
   const r = await fetch(API + path, { ...init, headers: { authorization: `Bearer ${env.CF_API_TOKEN}`, "content-type": "application/json", ...(init.headers || {}) }, signal: AbortSignal.timeout(5000) });
-  const body = await r.json().catch(() => null);
+  const body = await r.json<any>().catch(() => null);
   if (r.status === 401 || r.status === 403) throw new Error("Cloudflare refused the token. Check that CF_API_TOKEN has Account Analytics: Read.");
   if (!r.ok) throw new Error(`Cloudflare answered ${r.status}.`);
   return body;
 };
 
-async function accountId(env) {
+async function accountId(env: Env) {
   if (env.CF_ACCOUNT_ID) return String(env.CF_ACCOUNT_ID).trim();
   if (accountCache) return accountCache;
   const list = (await call(env, "/accounts?per_page=5"))?.result || [];
@@ -30,7 +31,7 @@ async function accountId(env) {
 
 // { used, limit, byModel: [{ model, neurons }] } for today (UTC), or { off: true } without a token,
 // or { error } when Cloudflare can't be asked.
-export async function workersAIUsage(env, now = new Date()) {
+export async function workersAIUsage(env: Env, now = new Date()) {
   const limit = dailyNeurons(env);
   if (!env.CF_API_TOKEN) return { off: true, limit };
   try {
@@ -40,7 +41,7 @@ export async function workersAIUsage(env, now = new Date()) {
     const body = await call(env, "/graphql", { method: "POST", body: JSON.stringify({ query: query(acct, start.toISOString(), now.toISOString()) }) });
     if (body?.errors?.length) throw new Error(`Cloudflare: ${body.errors[0].message}`);
     const rows = body?.data?.viewer?.accounts?.[0]?.aiInferenceAdaptiveGroups || [];
-    const byModel = {};
+    const byModel: Record<string, number> = {};
     for (const r of rows) {
       const m = String(r.dimensions?.modelId || "other").replace(/^@cf\/[^/]+\//, "");
       byModel[m] = (byModel[m] || 0) + (Number(r.sum?.totalNeurons) || 0);
@@ -55,7 +56,7 @@ export async function workersAIUsage(env, now = new Date()) {
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
 // "15 h 33 min" until 00:00 UTC.
 export function untilReset(now = new Date()) {
-  const mins = Math.max(1, Math.ceil((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) - now) / 60000));
+  const mins = Math.max(1, Math.ceil((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) - now.getTime()) / 60000));
   return mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`;
 }
 

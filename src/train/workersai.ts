@@ -2,10 +2,11 @@
 // with Gemini as the backup. Free allowance per day on Cloudflare's side; what's sent isn't used for training.
 
 import { AI_CONFIG, WORKERS_MODELS } from "./ai-config.js";
+import type { Env } from "../types.js";
 
-export const workersModel = (env) => env.WORKERS_AI_MODEL || AI_CONFIG.workersModel;
+export const workersModel = (env: Env) => env.WORKERS_AI_MODEL || AI_CONFIG.workersModel;
 const profile = (model) => WORKERS_MODELS[model] || {};
-export const hasWorkersAI = (env) => !!env.AI && typeof env.AI.run === "function";
+export const hasWorkersAI = (env: Env) => !!env.AI && typeof env.AI.run === "function";
 
 // Gemini's schema (types in capitals) to JSON Schema.
 function schema(s) {

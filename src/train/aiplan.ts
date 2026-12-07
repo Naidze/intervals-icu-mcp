@@ -9,18 +9,19 @@ import { PHASES, WEEKDAYS, daysOfWeek, restDays } from "./plan.js";
 import { askJSON } from "./gemini.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
 import { LIMITS, goalLabel, hardCapFor, isHardCat, profileFor, rulesPrompt, targetLevel, testWeeks } from "./methods.js";
+import type { Day, Plan, Week } from "../types.js";
 
 const hardW = (w) => !!w && isHardCat(w.cat);
-const weekdayOf = (day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
+const weekdayOf = (day: Day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
 const mins = (w) => Math.round(w.duration / 60);
 
 // Most hard rides a week may have: the goal profile's limit, the same one the rules use (methods.js).
-export const hardCap = (week, slots, level, plan) => hardCapFor(week, slots.length, level, plan?.goal, plan ? daysOfWeek(plan, week) : undefined);
+export const hardCap = (week: Week, slots, level, plan: Plan) => hardCapFor(week, slots.length, level, plan?.goal, plan ? daysOfWeek(plan, week) : undefined);
 
-const isKeyWeek = (week) => (week.phase === "build" || week.phase === "peak") && !week.recovery;
+const isKeyWeek = (week: Week) => (week.phase === "build" || week.phase === "peak") && !week.recovery;
 // Hard rides a Build or Peak week should have: its limit, or fewer when the days don't allow more (a hard ride
 // can't go on a strength day, the day after one, next to another hard ride, or on the long ride's day).
-export function keyTarget(plan, week, slots, hardDates) {
+export function keyTarget(plan: Plan, week: Week, slots, hardDates) {
   if (!isKeyWeek(week)) return 0;
   const cap = hardCap(week, slots, plan.level, plan);
   const fitsHard = (m) => WORKOUTS.some((w) => isHardCat(w.cat) && w.cat !== "test" && w.duration <= m * 60);
@@ -36,7 +37,7 @@ export function keyTarget(plan, week, slots, hardDates) {
 }
 
 // Riding days of a week from `from` on: [{ date, minutes, strength }]. One-off strength days have no ride.
-export function weekSlots(plan, week, from) {
+export function weekSlots(plan: Plan, week: Week, from) {
   const out = [];
   const days = daysOfWeek(plan, week);
   const off = restDays(days, plan.strength || [], week.recovery);
@@ -54,7 +55,7 @@ export function weekSlots(plan, week, from) {
 // Checks one week's picks ({ date: workoutId }) against the rules. `hardDates` holds the hard rides outside
 // this week that come before it (so Sunday then Monday counts). Returns null when fine, or the first broken rule
 // as { code, date, msg }; checkWeek returns just the message.
-export function weekProblem(plan, week, slots, picks, hardDates, isLast) {
+export function weekProblem(plan: Plan, week: Week, slots, picks, hardDates, isLast) {
   const byDate = Object.fromEntries(slots.map((s) => [s.date, s]));
   const days = Object.keys(picks).sort();
   const P = (code, date, msg) => ({ code, date, msg });
@@ -89,11 +90,11 @@ export function weekProblem(plan, week, slots, picks, hardDates, isLast) {
   }
   return null;
 }
-export const checkWeek = (...a) => weekProblem(...a)?.msg ?? null;
+export const checkWeek = (...a: Parameters<typeof weekProblem>) => weekProblem(...a)?.msg ?? null;
 
 // The time an easy day should use: endurance close to the day's minutes (up to 90, or 60 the day after a hard
 // ride or on a strength day). Recovery and taper weeks, and the day before an event, may stay short.
-function easyMinutes(plan, week, slot, picks, hardDates) {
+function easyMinutes(plan: Plan, week: Week, slot, picks, hardDates) {
   if (week.recovery || week.phase === "taper") return 0;
   if (plan.goal.type === "event" && slot.date === addDays(plan.goal.date, -1)) return 0;
   const prev = addDays(slot.date, -1);
@@ -136,7 +137,7 @@ function easyPick(plan, week, minutes, picks, avoid = []) {
   const top = Math.max(...pool.map((w) => w.duration));
   const near = pool.filter((w) => w.duration >= top * 0.75);
   const flav = !week.recovery && profileFor(plan.goal).easy?.[week.phase];
-  const hasFlav = flav && Object.values(picks).some((id) => id.includes(flav));
+  const hasFlav = flav && Object.values(picks).some((id: string) => id.includes(flav));
   const score = (w) => (avoid.includes(w.id) ? 100 : 0) - (flav && !hasFlav && w.id.includes(flav) ? 10 : 0) - (/^end-\d+$/.test(w.id) ? 1 : 0) - w.duration / top;
   return near.reduce((a, b) => (score(b) < score(a) ? b : a));
 }
@@ -195,7 +196,7 @@ function shorterOf(w, minutes) {
 // Small slips the AI makes (a workout a bit too long, a hard ride on a day that must be easy, one hard ride too
 // many) are fixed in place: the ride becomes a shorter one of the same kind or an easy one. Returns the fixed
 // picks and what was changed, or null when the week can't be fixed this way.
-export function repairWeek(plan, week, slots, picks, hardDates, isLast) {
+export function repairWeek(plan: Plan, week: Week, slots, picks, hardDates, isLast) {
   const p = { ...picks };
   const fixes = [];
   const byDate = Object.fromEntries(slots.map((s) => [s.date, s]));
@@ -215,7 +216,7 @@ export function repairWeek(plan, week, slots, picks, hardDates, isLast) {
 }
 
 // Roles for the AI's picks, so the pages and the daily adaptation treat them like the rules' sessions.
-function roleFor(plan, w, date, picks, slots) {
+function roleFor(plan: Plan, w, date: Day, picks, slots) {
   if (w.cat === "test") return "test";
   if (hardW(w)) return "quality";
   if (plan.goal.type === "event" && date === addDays(plan.goal.date, -1)) return "openers";
@@ -226,12 +227,12 @@ function roleFor(plan, w, date, picks, slots) {
 }
 
 // General instructions, then the goal's own rules from methods.js (the same ones the rule builder uses).
-const easyFlavours = (plan) => {
+const easyFlavours = (plan: Plan) => {
   const p = profileFor(plan.goal);
   const fl = [...new Set([...Object.values(p.easy || {}), ...Object.values(p.long || {})].filter(Boolean))];
   return fl.length ? ` (for this goal: ids with ${fl.map((f) => `"${f}"`).join(", ")}, besides the plain end- rides)` : "";
 };
-const systemFor = (plan) => `You are an experienced cycling coach building a structured training plan.
+const systemFor = (plan: Plan) => `You are an experienced cycling coach building a structured training plan.
 You get the rider, the goal, the weeks (phase, recovery week or not, riding days with the minutes available) and a workout library.
 For every riding day pick one workout id from the library, or leave the day out for rest. Days not listed are rest days (at least one full day off every week, two in recovery weeks): never put a ride on them. Use only ids from the library, and a workout's minutes must not exceed the minutes given for that day. Days marked "easy only" get endurance or recovery, never a hard ride.
 In Build and Peak weeks (not recovery weeks) use the number of key sessions given for the week: they are what moves fitness on.
@@ -242,7 +243,7 @@ Rules you must follow, from well-known training plans:
 ${rulesPrompt(plan)}
 Answer with JSON only: {"summary": "two or three sentences for the rider on how the plan is built", "plan": {"YYYY-MM-DD": "workout id", ...}}`;
 
-function prompt(plan, todo, athlete, today, retry = "") {
+function prompt(plan: Plan, todo, athlete, today: Day, retry = "") {
   const g = plan.goal;
   const lib = WORKOUTS.map((w) => `${w.id}|${w.cat}|${mins(w)}|${w.level}|${w.tss}`).join("\n");
   const seen = {};

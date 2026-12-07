@@ -10,14 +10,15 @@ import { saveMemberToken } from "../intervals/oauth.js";
 import { isOwner, userForSub } from "../users.js";
 import { startSession } from "./auth.js";
 import { requestRider, saveRiderRecord } from "./rider.js";
+import type { Env } from "../types.js";
 
-const back = (base, query, cookie) =>
+const back = (base, query, cookie?: string) =>
   new Response(null, { status: 303, headers: { location: base + "/" + (query ? "?" + query : ""), "cache-control": "no-store", ...(cookie ? { "set-cookie": cookie } : {}) } });
 
 // The Watts Next paths a sign-in may return to.
 const BASES = new Set(["/watts-next", "/intervals-mcp/watts-next"]);
 
-export async function finishWattsSignIn(env, done) {
+export async function finishWattsSignIn(env: Env, done) {
   const base = BASES.has(done.payload?.base) ? done.payload.base : "/watts-next";
   if (done.error) return back(base, done.payload && /didn't allow/.test(done.error) ? "err=denied" : "err=failed");
   const member = await userForSub(done.athleteId, env);

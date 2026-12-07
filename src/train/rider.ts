@@ -9,6 +9,7 @@
 
 import { userForSub, withCred } from "../users.js";
 import { sealSecret } from "../util.js";
+import type { Day, Env } from "../types.js";
 
 const SHARED = ["train:sid:", "train:owner", "train:webhook:", "train:gemini-model", "train:ai-out", "train:u:", "train:riders", "train:rider:"];
 
@@ -26,7 +27,7 @@ export function scopedKV(kv, riderId) {
     getWithMetadata: (key, ...rest) => kv.getWithMetadata(k(key), ...rest),
     put: (key, ...rest) => kv.put(k(key), ...rest),
     delete: (key) => kv.delete(k(key)),
-    list: (opts = {}) => (opts.prefix && isRiderKey(opts.prefix) ? listScoped(kv, prefix, opts) : kv.list(opts)),
+    list: (opts: any = {}) => (opts.prefix && isRiderKey(opts.prefix) ? listScoped(kv, prefix, opts) : kv.list(opts)),
   };
 }
 
@@ -37,10 +38,10 @@ async function listScoped(kv, prefix, opts) {
 }
 
 // The env for one rider: same bindings and secrets, USERS scoped to their data.
-export const riderEnv = (env, riderId) => (riderPrefix(riderId) ? { ...env, USERS: scopedKV(env.USERS, riderId) } : env);
+export const riderEnv = (env: Env, riderId) => (riderPrefix(riderId) ? { ...env, USERS: scopedKV(env.USERS, riderId) } : env);
 
 // Every key a rider has, for "Delete my data" (never the owner's: their keys aren't under train:u:).
-export async function deleteRiderData(env, riderId) {
+export async function deleteRiderData(env: Env, riderId) {
   const prefix = riderPrefix(riderId);
   if (!prefix) return 0;
   let cursor, n = 0;
@@ -48,7 +49,7 @@ export async function deleteRiderData(env, riderId) {
     const page = await env.USERS.list({ prefix, cursor });
     await Promise.all(page.keys.map((x) => env.USERS.delete(x.name)));
     n += page.keys.length;
-    cursor = page.list_complete ? null : page.cursor;
+    cursor = page.list_complete ? null : (page as any).cursor;
   } while (cursor);
   return n;
 }
@@ -56,8 +57,8 @@ export async function deleteRiderData(env, riderId) {
 // A rider's Intervals.icu access. Riders don't need to be connector members: signing in to Watts Next saves its
 // own record, train:rider:<athleteId> = { name, athleteId, accessToken, scope }. Without one (a connector member who
 // signed in before, or the owner), the member record is used. Returns the record with `cred`, like userForSub.
-export async function riderRecord(env, athleteId) {
-  const own = athleteId && athleteId !== "owner" ? await env.USERS.get("train:rider:" + athleteId, "json") : null;
+export async function riderRecord(env: Env, athleteId) {
+  const own = athleteId && athleteId !== "owner" ? await env.USERS.get<any>("train:rider:" + athleteId, "json") : null;
   if (own?.accessToken) {
     const rec = await withCred(env, own, "train:rider:" + athleteId);
     if (rec) return rec;
@@ -66,8 +67,8 @@ export async function riderRecord(env, athleteId) {
 }
 
 // Signing in again keeps a Garmin key the owner saved here (see setGarminKey in users.js).
-export async function saveRiderRecord(env, athleteId, name, accessToken, scope = "") {
-  const prev = await env.USERS.get("train:rider:" + athleteId, "json");
+export async function saveRiderRecord(env: Env, athleteId, name, accessToken, scope = "") {
+  const prev = await env.USERS.get<any>("train:rider:" + athleteId, "json");
   const keep = prev?.garminKey ? { garminKey: prev.garminKey, garminSavedAt: prev.garminSavedAt } : {};
   await env.USERS.put("train:rider:" + athleteId, JSON.stringify({ name: String(name || athleteId).slice(0, 80), athleteId, accessToken: await sealSecret(env, accessToken), scope, savedAt: new Date().toISOString(), ...keep }));
 }
@@ -79,14 +80,14 @@ export async function saveRiderRecord(env, athleteId, name, accessToken, scope =
 const RIDERS_KEY = "train:riders";
 export const DEFAULT_MAX_RIDERS = 10;
 const MAX_WAITING = 20;
-export const maxRiders = (env) => Math.max(0, Number(env.WATTS_MAX_RIDERS) || DEFAULT_MAX_RIDERS);
+export const maxRiders = (env: Env) => Math.max(0, Number(env.WATTS_MAX_RIDERS) || DEFAULT_MAX_RIDERS);
 
-export const listRiders = async (env) => (await env.USERS.get(RIDERS_KEY, "json")) || {};
-const saveRiders = (env, all) => env.USERS.put(RIDERS_KEY, JSON.stringify(all));
-export const approvedCount = (all) => Object.values(all).filter((r) => r.approved).length;
+export const listRiders = async (env: Env): Promise<Record<string, any>> => (await env.USERS.get<any>(RIDERS_KEY, "json")) || {};
+const saveRiders = (env: Env, all) => env.USERS.put(RIDERS_KEY, JSON.stringify(all));
+export const approvedCount = (all: Record<string, any>) => Object.values(all).filter((r) => r.approved).length;
 
 // Ask to join. Returns the rider's entry, or null when too many are already waiting.
-export async function requestRider(env, athleteId, name, today) {
+export async function requestRider(env: Env, athleteId, name, today: Day) {
   const all = await listRiders(env);
   if (all[athleteId]) return all[athleteId];
   if (Object.values(all).filter((r) => !r.approved).length >= MAX_WAITING) return null;
@@ -96,7 +97,7 @@ export async function requestRider(env, athleteId, name, today) {
 }
 
 // The owner lets a rider in. Returns false when Watts Next is full (maxRiders approved riders).
-export async function approveRider(env, athleteId) {
+export async function approveRider(env: Env, athleteId) {
   const all = await listRiders(env);
   if (!all[athleteId]) return false;
   if (all[athleteId].approved) return true;
@@ -106,14 +107,14 @@ export async function approveRider(env, athleteId) {
   return true;
 }
 
-export async function touchRider(env, athleteId, today) {
+export async function touchRider(env: Env, athleteId, today: Day) {
   const all = await listRiders(env);
   if (!all[athleteId] || all[athleteId].seen === today) return;
   all[athleteId].seen = today;
   await saveRiders(env, all);
 }
 
-export async function removeRider(env, athleteId) {
+export async function removeRider(env: Env, athleteId) {
   await env.USERS.delete("train:rider:" + athleteId);
   await env.USERS.delete("garmin_token:" + athleteId);
   const all = await listRiders(env);
@@ -128,9 +129,9 @@ export async function removeRider(env, athleteId) {
 export const AI_LIMITS = { chat: 15, plan: 3 };
 
 // Count one use; false when today's allowance of this kind is used up. `env` is the rider's (riderEnv).
-export async function takeAI(env, kind, today) {
+export async function takeAI(env: Env, kind, today: Day) {
   const key = "train:aiuse:" + today;
-  const used = (await env.USERS.get(key, "json")) || {};
+  const used = (await env.USERS.get<any>(key, "json")) || {};
   if ((used[kind] || 0) >= AI_LIMITS[kind]) return false;
   used[kind] = (used[kind] || 0) + 1;
   await env.USERS.put(key, JSON.stringify(used), { expirationTtl: 2 * 86400 });

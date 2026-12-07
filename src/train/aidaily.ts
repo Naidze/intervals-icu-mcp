@@ -11,12 +11,13 @@ import { askJSON, failGroups, isWorkersQuota, planContext, readJSON, stepName, w
 import { moveSession, sessionAt, setWorkout, skipSession } from "./manage.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
 import { LIMITS, profileFor } from "./methods.js";
+import type { Day, Plan } from "../types.js";
 
 const DAYS = 7; // today and the next 6 days
 const active = (s) => s.status === "planned" || s.status === "done";
 
 // Rule problems in a date range, as a set of strings (compared before and after a change).
-export function windowProblems(plan, from, to) {
+export function windowProblems(plan: Plan, from, to) {
   const out = new Set();
   const ss = allSessions(plan).filter((s) => active(s) && s.date >= addDays(from, -1) && s.date <= to);
   const hardOn = (d) => ss.some((s) => s.date === d && isHard(s));
@@ -50,8 +51,8 @@ Answer with JSON only:
 {"note": "2-3 short sentences for the rider about today as the TODAY line (and your changes) leave it: how to ride it and why anything changed; with no ride today, a rest or strength-day tip and the next ride (no greetings, no markdown, no medical advice)",
  "changes": [{"action": "swap", "date": "YYYY-MM-DD", "workout_id": "id", "why": "short reason"}, {"action": "move", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "why": "..."}, {"action": "skip", "date": "YYYY-MM-DD", "why": "..."}, {"action": "restore", "date": "YYYY-MM-DD", "why": "..."}]}`;
 
-function prompt(plan, today, athlete, checkin) {
-  const maxMin = Math.max(30, ...Object.values(plan.days || {}), ...Object.values(weekOf(plan, today)?.days || {}));
+function prompt(plan: Plan, today: Day, athlete, checkin) {
+  const maxMin = Math.max(30, ...Object.values(plan.days || {}), ...(Object.values(weekOf(plan, today)?.days || {}) as number[]));
   const lib = WORKOUTS.filter((w) => w.duration <= maxMin * 60 && w.cat !== "test")
     .map((w) => `${w.id}|${w.cat}|${Math.round(w.duration / 60)}|${w.level}|${w.tss}`)
     .join("\n");
@@ -68,7 +69,7 @@ const clean = (t, n = 160) => String(t || "").replace(/\s+/g, " ").trim().slice(
 
 // A reason is shown on the day it is about, maybe days after it was written: "yesterday" / "today" / "tomorrow"
 // become the dates they meant when written, and the page says them again from the day it is read (plainDates).
-export const absDays = (t, today) =>
+export const absDays = (t, today: Day) =>
   String(t || "")
     .replace(/\b(?:on\s+)?yesterday\b/gi, addDays(today, -1))
     .replace(/\b(?:on\s+)?tomorrow\b/gi, addDays(today, 1))
@@ -77,8 +78,8 @@ export const absDays = (t, today) =>
 // Small models still make up a strength day now and then ("Low form and strength day yesterday" on the day after
 // a rest day). A clause that ties strength to a date with no strength session and no strength day is dropped,
 // from a change's reason (after absDays) and from the note ("yesterday" there means today - 1).
-const strengthOn = (plan, d) => !!plan.lifts?.[d] || isStrengthDay(plan, d);
-export function dropFalseStrength(text, plan, today) {
+const strengthOn = (plan: Plan, d) => !!plan.lifts?.[d] || isStrengthDay(plan, d);
+export function dropFalseStrength(text, plan: Plan, today: Day) {
   const t = String(text || "");
   if (!/strength/i.test(t)) return t;
   const named = (part) => [...new Set([...(part.match(/\d{4}-\d{2}-\d{2}/g) || []), .../\byesterday\b/i.test(part) ? [addDays(today, -1)] : [], .../\btoday\b/i.test(part) ? [today] : []])];
@@ -100,7 +101,7 @@ export function dropFalseStrength(text, plan, today) {
 // "Sat 2026-12-05" (the weekday the AI sees in its data) or "2026-12-05" → "2026-12-05".
 const isoOf = (d) => (typeof d === "string" ? (d.match(/\d{4}-\d{2}-\d{2}/) || [d])[0] : d);
 
-function apply(plan, c0, today) {
+function apply(plan: Plan, c0, today: Day) {
   const c = { ...c0, date: isoOf(c0.date), from: isoOf(c0.from), to: isoOf(c0.to) };
   const end = addDays(today, DAYS - 1);
   // Rides you chose yourself (on a day page or in the coach chat) stay as you set them.

@@ -7,9 +7,10 @@
 // again (KV train:thrskip); the Readiness page always shows it while the numbers differ.
 
 import { intervals } from "../intervals/api.js";
+import type { Env } from "../types.js";
 
 const SKIP_KEY = "train:thrskip";
-export const getThrSkip = (env) => env.USERS.get(SKIP_KEY, "json").catch(() => null);
+export const getThrSkip = (env: Env) => env.USERS.get<any>(SKIP_KEY, "json").catch(() => null);
 
 // [{ key: "ftp"|"lthr", garmin, icu, unit, from }] for each value that differs, leaving out what the rider
 // dismissed (when `skip` is given).
