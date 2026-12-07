@@ -6,6 +6,7 @@
 //   start, weeks: [{ n, start, phase, recovery, sessions: [{ date, workoutId, role, status }] }] }
 
 import { addDays } from "../util.js";
+import type { Day, Goal, Plan, Session, Week } from "../types.js";
 import { libraryFor, workoutById } from "./workouts.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LIMITS, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, hardCapFor, isRunGoal, profileFor, targetLevel, testWeeks } from "./methods.js";
 
@@ -37,8 +38,8 @@ export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 const MIN_WEEKS = 4, MAX_WEEKS = 24, DEFAULT_WEEKS = LIMITS.defaultWeeks;
 
-const weekday = (day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1; // 1 = Monday
-export const mondayOf = (day) => addDays(day, 1 - weekday(day));
+const weekday = (day: Day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1; // 1 = Monday
+export const mondayOf = (day: Day) => addDays(day, 1 - weekday(day));
 const daysBetween = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 
 // Phases for n weeks, split by the goal's profile (base / build / peak shares). Event plans end in a
@@ -232,11 +233,11 @@ export function parseDaysForm(form) {
 }
 
 // Running goals use their own fields (rtype, rfocus), so both sets can sit on one form.
-export function parseGoalForm(form, today) {
+export function parseGoalForm(form, today: Day) {
   const run = form.get("sport") === "run";
   const type = String(form.get(run ? "rtype" : "type") || "");
   if (!(run ? RUN_GOAL_TYPES : GOAL_TYPES)[type]) return { error: "Pick a goal." };
-  const goal = run ? { sport: "run", type } : { type };
+  const goal: Goal = run ? { sport: "run", type } : { type };
   if (type === "event") {
     const date = String(form.get("date") || "");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Pick the event date." };
@@ -281,19 +282,19 @@ export function generatePlan({ goal, level, days, strength = [] }, today, start 
 
 // ---- reading a plan ----
 
-export const allSessions = (plan) => plan.weeks.flatMap((w) => w.sessions);
-export const sessionOn = (plan, date) => allSessions(plan).filter((s) => s.date === date);
-export const weekOf = (plan, date) => plan.weeks.find((w) => date >= w.start && date <= addDays(w.start, 6)) || null;
+export const allSessions = (plan: Pick<Plan, "weeks">): Session[] => plan.weeks.flatMap((w) => w.sessions);
+export const sessionOn = (plan: Plan, date: Day) => allSessions(plan).filter((s) => s.date === date);
+export const weekOf = (plan: Plan, date: Day) => plan.weeks.find((w) => date >= w.start && date <= addDays(w.start, 6)) || null;
 // Riding time for a week: its own days when you changed them for that week only, else your usual week.
-export const daysOfWeek = (plan, week) => week?.days || plan.days || {};
-export const minutesOn = (plan, date) => Number(daysOfWeek(plan, weekOf(plan, date))[weekday(date)] || 0);
+export const daysOfWeek = (plan: Plan, week: Week) => week?.days || plan.days || {};
+export const minutesOn = (plan: Plan, date: Day) => Number(daysOfWeek(plan, weekOf(plan, date))[weekday(date)] || 0);
 // Skipped rides (a rest day instead) don't count toward the week.
-const counted = (week) => week.sessions.filter((s) => s.status !== "skipped");
-export const weekLoad = (week) => counted(week).reduce((a, s) => a + (workoutById(s.workoutId)?.tss || 0), 0);
-export const weekTime = (week) => counted(week).reduce((a, s) => a + (workoutById(s.workoutId)?.duration || 0), 0);
+const counted = (week: Week) => week.sessions.filter((s) => s.status !== "skipped");
+export const weekLoad = (week: Week) => counted(week).reduce((a, s) => a + (workoutById(s.workoutId)?.tss || 0), 0);
+export const weekTime = (week: Week) => counted(week).reduce((a, s) => a + (workoutById(s.workoutId)?.duration || 0), 0);
 
 // External id for the plan's workout on a date: one plan workout per day, so re-syncing replaces it.
-export const planExternalId = (date) => `train-plan-${date}`;
+export const planExternalId = (date: Day) => `train-plan-${date}`;
 
 // New riding or strength days mid-plan: rebuild from today on with the same goal and phases;
 // sessions before today (done, missed or skipped) stay as they were.

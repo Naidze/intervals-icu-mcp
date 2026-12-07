@@ -1,6 +1,7 @@
 // Training methods: the goal profiles every plan is built from, distilled from well-known cycling plans and
 // coaching methods (see docs/training-plans.md). One source for both builders: plan.js (the rules) reads the
 // numbers, and the AI coach gets the same rules as text from rulesPrompt(). Pure data and functions, no I/O.
+import type { Goal, Plan, Week } from "../types.js";
 
 export const isHardCat = (cat) => !["endurance", "recovery", "easy", "long"].includes(cat);
 
@@ -241,7 +242,7 @@ export function profileFor(goal) {
 
 export const goalLabel = (goal) => (goal?.type === "event" ? `${goal.name || "event"} on ${goal.date} (${profileFor(goal).label.toLowerCase()}${isRunGoal(goal) ? " run" : ""})` : profileFor(goal).label.toLowerCase());
 
-const weekMinutes = (days) => Object.values(days || {}).reduce((a, m) => a + (m >= 30 ? m : 0), 0);
+const weekMinutes = (days: Record<string, number>): number => Object.values(days || {}).reduce((a: number, m: number) => a + (m >= 30 ? m : 0), 0);
 export const isCrunched = (days) => weekMinutes(days) <= LIMITS.crunchedMinutes;
 
 // Most hard rides in a week. `n` = riding days that week. Beginners get at most 2; time-crunched riders
@@ -266,7 +267,7 @@ export const targetLevel = (phase, weekInPhase, recovery, level) =>
   Math.max(1, Math.min(10, 3 + weekInPhase * 2 + (LEVEL_SHIFT[level] || 0) - (recovery ? 3 : 0) - (phase === "taper" ? 3 : 0)));
 
 // Which weeks may hold a test: the last week of a non-event plan, and for FTP plans the first build week.
-export function testWeeks(plan) {
+export function testWeeks(plan: { goal: Goal; weeks: Pick<Week, "n" | "phase">[] }) {
   const weeks = plan.weeks || [];
   if (plan.goal?.type === "event" || !weeks.length) return new Set();
   const out = new Set([weeks.length]);
@@ -285,7 +286,7 @@ const PHASE_TEXT = {
 };
 
 // The rules as text for the AI coach, specific to this plan's goal.
-export function rulesPrompt(plan) {
+export function rulesPrompt(plan: Plan) {
   const prof = profileFor(plan.goal);
   const crunched = isCrunched(plan.days);
   const phases = ["base", "build", "peak", "taper"].filter((p) => plan.weeks.some((w) => w.phase === p));
