@@ -5,6 +5,7 @@ import { HOVER_JS } from "./graph.js";
 import { headTags } from "./pwa.js";
 import { TSS_POP } from "./score.js";
 import { READY_CSS } from "./readycss.js";
+import { TAILWIND_CSS } from "./styles/tailwind.gen.js";
 
 const NAV = [
   ["", "Today"],
@@ -243,7 +244,7 @@ export function trainPage(base, title, inner, { active = null, status = 200, hea
         ).join("")}</nav>`;
   return new Response(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="robots" content="noindex"><title>${escapeHtml(title)} · Watts Next</title>${headTags(base)}<style>${CSS}</style></head><body>
+<meta name="robots" content="noindex"><title>${escapeHtml(title)} · Watts Next</title>${headTags(base)}<style>${CSS}${TAILWIND_CSS}</style></head><body>
 <header class="top"><div class="bar-in"><a class="brand" href="${base}/"><i></i>Watts Next</a>${nav}</div></header>
 <main>${inner}</main>${inner.includes('popovertarget="tss-pop"') ? TSS_POP : ""}<script>${BUSY_JS}</script>${inner.includes('class="hov"') ? `<script>${HOVER_JS}</script>` : ""}</body></html>`,
     {

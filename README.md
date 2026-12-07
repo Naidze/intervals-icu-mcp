@@ -227,7 +227,7 @@ Watts Next is a training coach in the same Worker (the app name in page titles, 
 
 ## Code layout
 
-TypeScript modules (the Watts Next pages are moving to JSX next), no runtime dependencies. Wrangler bundles them from `src/index.ts`; `npm test` type-checks with `tsc` and runs the tests with `tsx`. Shared types (the Worker's `Env`, the plan, sessions, workouts) are in `src/types.ts`.
+TypeScript modules (the Watts Next pages are moving to JSX next), no runtime dependencies. Wrangler bundles them from `src/index.ts`; `npm test` type-checks with `tsc` and runs the tests with `tsx`. Shared types (the Worker's `Env`, the plan, sessions, workouts) are in `src/types.ts`. Watts Next's styles use Tailwind: `src/train/styles/app.css` (the app's colours as Tailwind colours, no CSS reset) is built by `npm run css` into `src/train/styles/tailwind.gen.ts` (not committed), which the page shell inlines. `npm test`, `npm run demo` and every `wrangler` deploy, preview or dev run build it first.
 
 | Path | What's in it |
 | --- | --- |
