@@ -43,7 +43,11 @@
 .card.aiplan {
   margin-bottom: 14px;
 }
-.card + .card.lift {
+.card + .card.lift,
+.card.lift + .card {
+  margin-top: 12px;
+}
+.card + .runline {
   margin-top: 12px;
 }
 .tag {
@@ -63,4 +67,21 @@ h2 .muted {
   color: var(--muted);
   font-weight: 500;
   font-size: 14px;
+}
+
+/* A card's footer: text left, one action right, under a divider (wraps on narrow screens). */
+form.cardfoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+form.cardfoot span {
+  flex: 1 1 140px;
+  color: var(--muted);
+  font-size: 13px;
 }

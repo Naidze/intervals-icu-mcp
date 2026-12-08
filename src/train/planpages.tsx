@@ -9,7 +9,7 @@ import { NeedOwner } from "./workoutpages.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
-import { DoneWorkout, LiftCards, OfferCard, OkMark, PlanMark, StatusMark, TssTip } from "./cards.js";
+import { DoneWorkout, LiftCards, OfferCard, OkMark, PlanMark, StatusMark, TssTip, UnmatchButton } from "./cards.js";
 import { FEELINGS, isStrengthDay, logChanges, sessionsOn } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { AI_TRIES, noteStale, runDaily } from "./daily.js";
@@ -164,7 +164,8 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
 // ("Changed 2026-12-01 from A to B.") are dropped and dates read as "today" / "Wed 2 Dec". Only a log line that
 // led to the ride on the day now gives the reason (an older change may be about a ride that was replaced again),
 // and a ride by the same name as the one planned isn't called adjusted.
-function AdaptedNote({ plan, todays, today }: { plan: any; todays: any[]; today: string }) {
+// A ride still to do gets a button to put the planned workout back (it stays put: a manual change isn't eased again).
+function AdaptedNote({ plan, todays, today, base = "" }: { plan: any; todays: any[]; today: string; base?: string }) {
   const s = todays.find((x) => x.adapted && x.original && x.status !== "skipped");
   if (!s) return null;
   const now = workoutById(s.workoutId)?.name || "", was = workoutById(s.original)?.name || "";
@@ -180,6 +181,13 @@ function AdaptedNote({ plan, todays, today }: { plan: any; todays: any[]; today:
   return (
     <div class="flash">
       Adjusted from <b>{was}</b>.{why ? " " + why : ""}
+      {base && s.status === "planned" && s.date >= today ? (
+        <form method="post" action={`${base}/day/${s.date}`} class="mainpick">
+          <input type="hidden" name="action" value="set" />
+          <input type="hidden" name="workout" value={s.original} />
+          <button class="ghost small" type="submit">Put it back</button>
+        </form>
+      ) : null}
     </div>
   );
 }
@@ -338,6 +346,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
           </div>
           <PowerGraph steps={w.steps} units={U(w)} ride={s.status === "done" ? trace : null} />
           {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : <p class="note text-[15px] text-ink">{w.about}</p>}
+          {s.status === "done" && s.actual?.ids?.length ? <UnmatchButton base={base} date={s.date} fromToday /> : null}
           {s.status === "planned" ? (
             <a class="btn ghost small" href={`${base}/day/${s.date}`}>
               Move, swap or shorten
@@ -469,7 +478,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
         </div>
       ) : null}
       <h2>Today, {dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>
-      <AdaptedNote plan={plan} todays={todays} today={today} />
+      <AdaptedNote plan={plan} todays={todays} today={today} base={base} />
       {todayCard}
       <LiftCards plan={plan} date={today} traces={liftTrace} base={base} fromToday te={te} />
       <RpePrompts plan={plan} today={today} base={base} />

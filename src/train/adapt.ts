@@ -113,12 +113,14 @@ export function matchRide(w: any, rides: any) {
 // it's 30 min long when there's no load). The day's other rides (commutes, extra spins) are noted beside it in
 // s.actual.also. Done sessions from the last two days are matched again, so a workout uploaded after a ride that
 // stood in for it takes its place. Returns changes.
+const MIN_TIME = 0.5;
 export function markCompletion(plan: Plan, activities: any, today: Day) {
   const daysOf = (list: any[]): Record<string, any[]> => {
     const out: Record<string, any> = {};
     for (const a of list) (out[String(a.start_date_local || "").slice(0, 10)] ||= []).push(a);
     return out;
   };
+  pruneUnmatched(plan, today);
   const byDay = daysOf((activities || []).filter(activityIs("ride")));
   const runsByDay = daysOf((activities || []).filter(activityIs("run")));
   const changes = [];
@@ -126,14 +128,17 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
     const recheck = s.status === "done" && s.date >= addDays(today, -2) && s.actual;
     if (s.date > today || (s.status !== "planned" && s.status !== "missed" && !recheck)) continue;
     const w = workoutById(s.workoutId);
-    const acts = (sportOf(w) === "run" ? runsByDay : byDay)[s.date] || [];
+    const off = new Set(plan.unmatched?.[s.date] || []);
+    const acts = ((sportOf(w) === "run" ? runsByDay : byDay)[s.date] || []).filter((a: any) => !(a.id && off.has(a.id)));
     // Today: done as soon as the ride is in (the webhook makes that minutes after uploading), never missed yet.
     if (s.date === today && !acts.length && !recheck) continue;
     const m = w && matchRide(w, acts);
     const load = num(m?.icu_training_load) || 0;
     const time = num(m?.moving_time) || 0;
     // A short ride (a commute, a spin to the shops) never stands in for the workout: it needs half its time too.
-    if (m && time >= w.duration * 0.5 && (load >= w.tss * 0.5 || (!load && time >= 1800))) {
+    // The rider can still take a ride off the workout (unmatchRide).
+    const fits = m && time >= w.duration * MIN_TIME && (load >= w.tss * 0.5 || (!load && time >= 1800));
+    if (fits) {
       if (recheck && s.actual!.ids?.[0] === m.id && m.id) continue;
       const others = acts.filter((a) => a !== m);
       s.status = "done";
@@ -141,6 +146,14 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
         load: Math.round(load), time, rpe: num(m.icu_rpe) ?? s.actual?.rpe ?? null, ids: [m.id].filter(Boolean),
         ...(others.length ? { also: { n: others.length, commutes: others.filter(isCommute).length, time: others.reduce((t, a) => t + (num(a.moving_time) || 0), 0), load: Math.round(others.reduce((t, a) => t + (num(a.icu_training_load) || 0), 0)) } } : {}),
       };
+    } else if (recheck) {
+      // Its ride doesn't count any more (a short ride matched before this rule, or the ride was deleted): today's
+      // session is planned again, an earlier one missed.
+      const was = s.actual!.ids?.[0];
+      delete s.actual;
+      delete s.rpe;
+      s.status = s.date < today ? "missed" : "planned";
+      changes.push({ date: s.date, kind: s.status, text: `${w.name} on ${s.date} isn't done: ${was && off.has(was) ? "you took that ride off it" : was ? "that ride doesn't count as it any more" : "its ride is gone"}.` });
     } else if (s.status === "planned" && s.date < today) {
       s.status = "missed";
       changes.push({ date: s.date, kind: "missed", text: `Missed ${w.name} on ${s.date}.` });
@@ -160,6 +173,38 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
     }
   }
   return changes;
+}
+
+// The rider says the ride matched to a day's workout wasn't it (a commute picked up before the evening workout):
+// the workout is planned again (missed on an earlier day), the ride gets a card of its own and is never matched
+// again. rematchRide undoes it; the next ride check matches as usual.
+export function unmatchRide(plan: Plan, date: Day, today: Day) {
+  const s = allSessions(plan).find((x) => x.date === date && x.status === "done" && x.actual?.ids?.length);
+  if (!s) return { error: "No ride counts as a workout on that day." };
+  const ids = s.actual!.ids!;
+  const list = new Set([...(plan.unmatched?.[date] || []), ...ids]);
+  (plan.unmatched ||= {})[date] = [...list];
+  delete s.actual;
+  delete s.rpe;
+  s.status = date < today ? "missed" : "planned";
+  delete plan.ridesCheckedAt; // look again at once: another ride that day may be the workout
+  const w = workoutById(s.workoutId);
+  return { text: `That ride no longer counts as ${w?.name || "the workout"}.` };
+}
+export function rematchRide(plan: Plan, date: Day, id: string, today: Day) {
+  const list = plan.unmatched?.[date] || [];
+  if (!list.includes(id)) return { error: "That ride isn't taken off a workout." };
+  plan.unmatched![date] = list.filter((x) => x !== id);
+  if (!plan.unmatched![date].length) delete plan.unmatched![date];
+  if (!Object.keys(plan.unmatched!).length) delete plan.unmatched;
+  delete plan.ridesCheckedAt;
+  return { text: "That ride can count as the workout again." };
+}
+// Old entries go after 60 days.
+export function pruneUnmatched(plan: Plan, today: Day) {
+  if (!plan.unmatched) return;
+  for (const d of Object.keys(plan.unmatched)) if (d < addDays(today, -60)) delete plan.unmatched[d];
+  if (!Object.keys(plan.unmatched).length) delete plan.unmatched;
 }
 
 // Strength sessions (see isLift) aren't planned here either, but each finished one is kept for display, and so is
