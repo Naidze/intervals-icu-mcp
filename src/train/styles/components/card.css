@@ -87,10 +87,6 @@ div.cardfoot span {
   color: var(--muted);
   font-size: 13px;
 }
-div.cardfoot .footacts {
-  display: flex;
-  gap: 6px;
-}
 [id="move"],
 [id="swap"],
 [id="shorter"] {
