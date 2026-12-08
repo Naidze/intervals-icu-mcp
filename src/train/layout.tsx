@@ -1,6 +1,7 @@
 // Page shell for /train: header with navigation, shared styles (incl. zone colours for graphs).
 
 import { HOVER_JS } from "./graph.js";
+import { RING_JS } from "./cards.js";
 import { HeadTags } from "./pwa.js";
 import { html, Raw, render, type Child } from "./jsx.js";
 import { TssPop } from "./cards.js";
@@ -131,6 +132,7 @@ export function trainPage(base: string, title: string, inner: Child, { active = 
         {body.includes('popovertarget="tss-pop"') ? <TssPop /> : null}
         <script dangerouslySetInnerHTML={{ __html: BUSY_JS }} />
         {body.includes('class="hov"') ? <script dangerouslySetInnerHTML={{ __html: HOVER_JS }} /> : null}
+        {body.includes('class="ring ') ? <script dangerouslySetInnerHTML={{ __html: RING_JS }} /> : null}
       </body>
     </html>
   );
