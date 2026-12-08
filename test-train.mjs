@@ -1,6 +1,6 @@
 // Tests for /watts-next (owner-only training coach): mock KV + Intervals.icu, drive the worker end to end.
 import worker from "./src/index.js";
-import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
+import { WORKOUTS, CATEGORIES, cadenceOf, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
 import { adaptToday, applyLifts, applyRpe, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
 import { dailyNote, noteContradicts, pickFlash, plainNote, planContext, todayLine } from "./src/train/gemini.js";
@@ -101,7 +101,7 @@ const post = (path, fields, headers = {}) => req(path, { method: "POST", body: n
 assert(WORKOUTS.length >= 180, `library has ${WORKOUTS.length} workouts`);
 assert(CATEGORIES.filter((c) => c.id !== "test" && c.id !== "recovery").every((c) => WORKOUTS.filter((w) => w.cat === c.id).length >= 10), "at least 10 of each training type");
 assert(WORKOUTS.every((w) => flatten(w.steps).every((s) => s.d > 0)), "every step has a positive length");
-assert(WORKOUTS.every((w) => !/\d+x\n\S.* \d+x/.test(toIntervalsText(w.steps)) && toIntervalsText(w.steps).split("\n").every((l) => !l || /^- (\d+h|\d+m(\d+s)?|\d+s) (ramp \d+-\d+%|\d+%)$/.test(l) || / \d+x$/.test(l))), "every workout converts to valid Intervals.icu text");
+assert(WORKOUTS.every((w) => !/\d+x\n\S.* \d+x/.test(toIntervalsText(w.steps)) && toIntervalsText(w.steps).split("\n").every((l) => !l || /^- (\d+h|\d+m(\d+s)?|\d+s) (ramp \d+-\d+%|\d+%)( \d+(-\d+)?rpm)?$/.test(l) || / \d+x$/.test(l))), "every workout converts to valid Intervals.icu text");
 for (const c of ["tempo", "sweetspot", "threshold", "vo2max", "anaerobic"]) assert(WORKOUTS.some((w) => w.cat === c && w.duration <= 50 * 60), `a ${c} workout fits in 50 min`);
 assert(new Set(WORKOUTS.map((w) => w.id)).size === WORKOUTS.length, "workout ids are unique");
 assert(CATEGORIES.every((c) => WORKOUTS.some((w) => w.cat === c.id)), "every category has workouts");
@@ -112,6 +112,11 @@ assert(metrics([{ d: 600, from: 50, to: 100 }]).zoneSecs.reduce((a, b) => a + b)
 const ss = workoutById("ss-2x20");
 assert(toIntervalsText(ss.steps).includes("Main set 2x\n- 20m 90%\n- 5m 55%"), "repeat block in Intervals.icu text");
 assert(toIntervalsText(ss.steps).startsWith("- 10m ramp 45-75%"), "ramp step in Intervals.icu text");
+// Cadence targets from step labels go into the Intervals.icu text, so trainer apps get them.
+assert(toIntervalsText(workoutById("end-60-lowcad").steps).includes("- 4m 76% 60-65rpm\n- 11m 67%"), "low-cadence block carries 60-65rpm");
+assert(cadenceOf("Fast cadence 110+") === "110-120rpm" && cadenceOf("Low cadence 60") === "60rpm" && cadenceOf("Low cadence 65 rpm") === "65rpm" && cadenceOf("Climb 60-70 rpm") === "60-70rpm" && cadenceOf("Normal cadence") === "85-95rpm", "cadence read from labels");
+assert(cadenceOf("Endurance") === null && cadenceOf("Tempo 3x10") === null && cadenceOf(undefined) === null, "no cadence without cadence or rpm in the label");
+assert(!toIntervalsText(workoutById("end-60-lowcad").steps, { sport: "run" }).includes("rpm"), "runs never get rpm");
 const t3030 = toIntervalsText(workoutById("vo2-30-30").steps);
 assert(t3030.includes("Set 1 8x\n- 30s 125%\n- 30s 50%") && t3030.includes("Set 3 8x") && !/\d+x\n\S+ \d+x/.test(t3030), "nested repeats are written out set by set");
 assert(toIntervalsText(workoutById("sp-6x15").steps).includes("- 4m45s 50%"), "mixed minute/second durations");
@@ -2718,6 +2723,18 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const sp = { weeks: [{ start: "2026-11-30", sessions: [{ date: "2026-12-05", workoutId: WORKOUTS[0].id, status: "planned", role: "endurance", eventId: 161516545 }, { date: "2026-12-06", workoutId: WORKOUTS[0].id, status: "planned", role: "endurance", eventId: 900 + 1, synced: "x" }] }] };
   await syncPlan("key", sp, "2026-12-05");
   assert(deleted.length === 1 && deleted[0] === "161516545" && sp.weeks[0].sessions[0].eventId === 900, "the replaced twin is deleted from the calendar");
+  // Rides with cadence steps that were sent before cadence went into the text are sent once more; others aren't.
+  const sent = [];
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes("/events/bulk")) { const b = JSON.parse(init.body); sent.push(...b); return Response.json(b.map((e, i) => ({ id: 950 + i, external_id: e.external_id }))); }
+    return new Response("");
+  };
+  const cp = { weeks: [{ start: "2026-12-07", sessions: [{ date: "2026-12-08", workoutId: "end-60-lowcad", status: "planned", role: "endurance", eventId: 1, synced: "end-60-lowcad" }, { date: "2026-12-09", workoutId: "rec-30", status: "planned", role: "recovery", eventId: 2, synced: "rec-30" }] }] };
+  await syncPlan("key", cp, "2026-12-08");
+  assert(sent.length === 1 && sent[0].description.includes("60-65rpm") && cp.weeks[0].sessions[0].synced === "end-60-lowcad+rpm", "a cadence ride sent before is sent again with rpm");
+  sent.length = 0;
+  await syncPlan("key", cp, "2026-12-08");
+  assert(sent.length === 0, "and only once");
   globalThis.fetch = saveFetch;
 }
 console.log(`\nall ${n} train tests passed`);

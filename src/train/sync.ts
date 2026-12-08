@@ -7,7 +7,7 @@ import { addDays } from "../util.js";
 import { allSessions, planExternalId } from "./plan.js";
 import { SPORTS, sportOf } from "./sport.js";
 import { runHrZones, validZones } from "./owner.js";
-import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
+import { cadenceOf, flatten, toIntervalsText, useCustom, workoutById } from "./workouts.js";
 import type { Day, Env, Plan, Session } from "../types.js";
 
 export const SYNC_DAYS = 14;
@@ -74,6 +74,13 @@ export function eventFor(s: Session, pace: any = null, by = "pace", hrZones: any
   };
 }
 
+// What a session was last sent as: its workout id, plus "+rpm" for a ride whose steps carry cadence targets, so
+// rides sent before cadence went into the workout text are sent once more with it.
+export const syncKey = (s: Session) => {
+  const w = workoutById(s.workoutId);
+  return w && sportOf(w) !== "run" && flatten(w.steps).some((x: any) => cadenceOf(x.label)) ? `${s.workoutId}+rpm` : s.workoutId;
+};
+
 // Push planned sessions in [today, today + SYNC_DAYS) to Intervals.icu. Mutates the plan (eventId, synced); returns how many were sent.
 // Only new or changed sessions are sent, so edits you make in Intervals.icu stay, unless `all` is set (Sync now).
 export async function syncPlan(apiKey: string, plan: any, today: Day, { all = false }: any = {}) {
@@ -84,7 +91,7 @@ export async function syncPlan(apiKey: string, plan: any, today: Day, { all = fa
   }
   const end = addDays(today, SYNC_DAYS - 1);
   const due = allSessions(plan).filter(
-    (s) => s.status === "planned" && s.date >= today && s.date <= end && workoutById(s.workoutId) && (all || s.synced !== s.workoutId)
+    (s) => s.status === "planned" && s.date >= today && s.date <= end && workoutById(s.workoutId) && (all || s.synced !== syncKey(s))
   );
   plan.syncedThrough = end;
   if (!due.length) return 0;
@@ -100,7 +107,7 @@ export async function syncPlan(apiKey: string, plan: any, today: Day, { all = fa
       if (s.eventId != null && String(s.eventId) !== String(ev.id)) stale.push(s.eventId);
       s.eventId = ev.id;
     }
-    s.synced = s.workoutId;
+    s.synced = syncKey(s);
   });
   if (stale.length) await Promise.all(stale.map((id) => intervals(apiKey, `/athlete/0/events/${id}`, { method: "DELETE" }).catch(() => null)));
   return due.length;

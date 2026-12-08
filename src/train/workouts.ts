@@ -364,7 +364,27 @@ export const workoutById = (id: any) => WORKOUTS.find((w: any) => w.id === id) |
 // ---- Intervals.icu workout text ----
 
 const dur = (s: number) => (s % 3600 === 0 ? `${s / 3600}h` : s % 60 === 0 ? `${s / 60}m` : s > 60 ? `${Math.floor(s / 60)}m${s % 60}s` : `${s}s`);
-const rideLine = (s: any) => (s.p != null ? `- ${dur(s.d)} ${s.p}%` : `- ${dur(s.d)} ramp ${s.from}-${s.to}%`);
+// Cadence target of a ride step, read from its label ("Low cadence 60-65 rpm", "Fast cadence 110+", "Climb 60-70 rpm",
+// "Normal cadence"), as Intervals.icu text ("60-65rpm"). Intervals.icu carries it into the .zwo/.fit files that
+// trainer apps and head units load. Labels that don't speak of cadence or rpm give none.
+export function cadenceOf(label?: string): string | null {
+  const l = String(label || "").toLowerCase();
+  if (!/cadence|rpm/.test(l)) return null;
+  const ok = (n: number) => n >= 40 && n <= 150;
+  let m = /(\d{2,3})\s*[-–]\s*(\d{2,3})\s*(?:rpm)?/.exec(l);
+  if (m && ok(+m[1]) && ok(+m[2]) && +m[1] < +m[2]) return `${m[1]}-${m[2]}rpm`;
+  m = /(\d{2,3})\s*\+/.exec(l);
+  if (m && ok(+m[1])) return `${m[1]}-${+m[1] + 10}rpm`;
+  m = /(\d{2,3})\s*rpm/.exec(l) || /cadence\s*(?:of\s*)?(\d{2,3})\b/.exec(l);
+  if (m && ok(+m[1])) return `${m[1]}rpm`;
+  if (/normal cadence/.test(l)) return "85-95rpm";
+  return null;
+}
+const rideLine = (s: any) => {
+  const base = s.p != null ? `- ${dur(s.d)} ${s.p}%` : `- ${dur(s.d)} ramp ${s.from}-${s.to}%`;
+  const cad = cadenceOf(s.label);
+  return cad ? `${base} ${cad}` : base;
+};
 // Runs: with a known threshold pace (m/s), absolute paces (a small range around the target, slower first), which
 // Garmin and other watches show as a pace target. Without one, % of the threshold pace set in Intervals.icu.
 const runLine = (speed: any) => (s: any) => {

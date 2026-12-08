@@ -5,7 +5,7 @@ import { DATE_PROP, DATE_RE, READ_ONLY, addDays, checkRange, hm, isoDay, num, pa
 import { API_BASE, apiError, authHeader, intervals } from "./api.js";
 import { ACTIVITY_USED, activityLine, athleteText, eventLine, ifOf, otherFields, typeMatches, weeklySummary, wellnessFull, wellnessLine, zoneTimes } from "./format.js";
 
-const WORKOUT_FORMAT = `Intervals.icu workout text. One step per line starting with "- ", e.g. "- 10m ramp 45-70%", "- 3m 110%", "- 5m 50%". Durations: 30s, 3m, 1h. Power in % of FTP. A repeat block is a header line like "Main Set 4x" followed by its steps. Leave a blank line between blocks. Optional section headers: Warmup, Cooldown. Example:
+const WORKOUT_FORMAT = `Intervals.icu workout text. One step per line starting with "- ", e.g. "- 10m ramp 45-70%", "- 3m 110%", "- 5m 50%". Durations: 30s, 3m, 1h. Power in % of FTP. Optional cadence after the power: "- 5m 80% 60-65rpm" or "- 1m 60% 110rpm". A repeat block is a header line like "Main Set 4x" followed by its steps. Leave a blank line between blocks. Optional section headers: Warmup, Cooldown. Example:
 Warmup
 - 10m ramp 45-70%
 
