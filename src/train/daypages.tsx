@@ -146,9 +146,20 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         <ZoneLegend steps={w.steps} units={U(w)} />
         {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : null}
         <p class="note text-[15px] text-ink">{w.about}</p>
-        {s.original && s.original !== s.workoutId ? <p class="note">Originally {workoutById(s.original).name}.</p> : null}
+        {s.original && s.original !== s.workoutId && !(s.status === "planned" && date >= today) ? <p class="note">Originally {workoutById(s.original).name}.</p> : null}
         <StepRows steps={w.steps} units={U(w)} />
         {s.actual && s.rpe ? <p class="note">You rated it RPE {s.rpe}.</p> : null}
+        {s.original && s.original !== s.workoutId && s.status === "planned" && date >= today ? (
+          // Adjusted (readiness, coach, a swap): one tap puts the planned workout back, as on Today.
+          <form method="post" action={`${base}/day/${date}`} class="cardfoot">
+            <input type="hidden" name="action" value="set" />
+            <input type="hidden" name="workout" value={s.original} />
+            <span>
+              Originally <b>{workoutById(s.original).name}</b>.
+            </span>
+            <button class="ghost small" type="submit">Put it back</button>
+          </form>
+        ) : null}
         {s.status === "done" && s.actual?.ids?.length ? <UnmatchButton base={base} date={date} /> : null}
       </div>
       {extras}
