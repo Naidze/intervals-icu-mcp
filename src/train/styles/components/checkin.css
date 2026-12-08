@@ -8,16 +8,20 @@ form.checkin {
   gap: 8px 12px;
   align-items: center;
 }
+/* Same footer row as the cards' (card.css form.cardfoot): text left, button right, under a divider. */
 form.refresh {
-  margin-top: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
   display: flex;
-  gap: 8px 12px;
+  gap: 8px 16px;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
 }
 form.refresh .note {
   margin: 0;
+  flex: 1 1 140px;
 }
 .feels {
   display: flex;
