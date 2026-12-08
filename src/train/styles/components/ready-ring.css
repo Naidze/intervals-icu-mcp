@@ -12,7 +12,7 @@
 }
 /* The ring is five colour steps (red, orange, amber, green, blue), notched where one ends. The arc is filled up to
    the score over a faint track of the whole scale, so it ends in the score's own colour --c (t-1 to t-5,
-   readyTier in cards.tsx), which also tints the middle and the number. */
+   readyTier in cards.tsx), which also colours the number. */
 .ring {
   --c: var(--accent);
   --gap: var(--card);
@@ -50,7 +50,7 @@
   width: 50px;
   height: 50px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--c) 13%, var(--card));
+  background: var(--card);
   color: color-mix(in srgb, var(--c) 72%, var(--ink));
   display: grid;
   place-items: center;
