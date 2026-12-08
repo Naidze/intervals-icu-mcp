@@ -4,7 +4,7 @@
 
 import { render, type Child } from "./jsx.js";
 import { asUnits, sportOf, unitsFor } from "./sport.js";
-import { flatten } from "./workouts.js";
+import { cadenceOf, flatten } from "./workouts.js";
 import type { Step, Workout } from "../types.js";
 
 export const watts = (p: number, ftp: number | null | undefined): number | null => (ftp ? Math.round((p * ftp) / 100) : null);
@@ -212,6 +212,11 @@ export function StepRows({ steps, units = null, sport = "ride" }: { steps: Step[
     const m = u.sport === "run" && s.p != null ? u.meters?.(s.d, s.p) : null;
     return m ? ` · ≈ ${m >= 1000 ? `${(Math.round(m / 100) / 10).toString()} km` : `${Math.round(m / 50) * 50} m`}` : "";
   };
+  // A ride step's cadence target, the one sent to Intervals.icu ("60-65rpm" → " · 60-65 rpm").
+  const rpm = (s: Step) => {
+    const c = u.sport === "run" ? null : cadenceOf(s.label);
+    return c ? ` · ${c.replace("rpm", " rpm")}` : "";
+  };
   const Row = ({ s }: { s: Step }) => {
     const { pct, w } = pw(s);
     return (
@@ -219,7 +224,7 @@ export function StepRows({ steps, units = null, sport = "ride" }: { steps: Step[
         <i class="bar" style={bar(s)}></i>
         <div>
           <b>{nameOf(s)}</b>
-          <span>{`${stepDur(s.d)} · ${pct}${far(s)}`}</span>
+          <span>{`${stepDur(s.d)} · ${pct}${far(s)}${rpm(s)}`}</span>
         </div>
         <em>{w}</em>
       </li>
