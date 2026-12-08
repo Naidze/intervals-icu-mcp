@@ -10,30 +10,66 @@
 .rhead h2 {
   margin: 0 0 2px;
 }
+/* The ring is five colour steps (red, orange, amber, green, blue), notched where one ends. The arc is filled up to
+   the score over a faint track of the whole scale, so it ends in the score's own colour --c (t-1 to t-5,
+   readyTier in cards.tsx), which also colours the number. */
 .ring {
   --c: var(--accent);
+  --gap: var(--card);
+  --scale:
+    var(--z6) 0 25%, var(--z5) 0 45%, var(--z4) 0 65%, var(--z3) 0 85%,
+    var(--z2) 0;
+  position: relative;
   flex: none;
   width: 64px;
   height: 64px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: conic-gradient(var(--c) calc(var(--v) * 1%), var(--soft) 0);
+  background:
+    conic-gradient(
+      var(--gap) 0 0.5%,
+      transparent 0 24.5%,
+      var(--gap) 0 25.5%,
+      transparent 0 44.5%,
+      var(--gap) 0 45.5%,
+      transparent 0 64.5%,
+      var(--gap) 0 65.5%,
+      transparent 0 84.5%,
+      var(--gap) 0 85.5%,
+      transparent 0 99.5%,
+      var(--gap) 0
+    ),
+    conic-gradient(
+      transparent calc(var(--v) * 1%),
+      color-mix(in srgb, var(--card) 78%, transparent) 0
+    ),
+    conic-gradient(var(--scale));
 }
 .ring b {
   width: 50px;
   height: 50px;
   border-radius: 50%;
   background: var(--card);
+  color: color-mix(in srgb, var(--c) 72%, var(--ink));
   display: grid;
   place-items: center;
   font-size: 19px;
 }
-.ring.b-ease {
+.ring.t-1 {
+  --c: var(--z6);
+}
+.ring.t-2 {
+  --c: var(--z5);
+}
+.ring.t-3 {
   --c: var(--z4);
 }
-.ring.b-rest {
-  --c: var(--z6);
+.ring.t-4 {
+  --c: var(--z3);
+}
+.ring.t-5 {
+  --c: var(--z2);
 }
 ul.why {
   list-style: none;

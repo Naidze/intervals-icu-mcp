@@ -6,7 +6,7 @@ import { Hover } from "./graph.js";
 import { trainPage } from "./layout.js";
 import { FOCUS_TARGET } from "./garminready.js";
 import { thresholdOffer } from "./garminthr.js";
-import { OfferCard } from "./cards.js";
+import { OfferCard, ReadyRing } from "./cards.js";
 import { render, type Child } from "./jsx.js";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -310,9 +310,7 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
   const head = r ? (
     <div class="card ready">
       <div class="rhead">
-        <div class={`ring b-${r.band}`} style={`--v:${r.score}`}>
-          <b>{r.score}</b>
-        </div>
+        <ReadyRing score={r.score} />
         <div>
           <h2>{BAND_WORD[r.band]}</h2>
           <p class="note m-0">

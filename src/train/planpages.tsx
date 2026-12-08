@@ -9,7 +9,7 @@ import { NeedOwner } from "./workoutpages.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
-import { DoneWorkout, LiftCards, OfferCard, OkMark, PlanMark, StatusMark, TssTip, UnmatchButton } from "./cards.js";
+import { DoneWorkout, LiftCards, OfferCard, OkMark, PlanMark, ReadyRing, StatusMark, TssTip, UnmatchButton } from "./cards.js";
 import { FEELINGS, isStrengthDay, logChanges, sessionsOn } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { AI_TRIES, noteStale, runDaily } from "./daily.js";
@@ -100,9 +100,7 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
       {r ? (
         <>
           <div class="rhead">
-            <div class={`ring b-${r.band}`} style={`--v:${r.score}`}>
-              <b>{r.score}</b>
-            </div>
+            <ReadyRing score={r.score} />
             <div>
               <h2>{BAND[r.band][0]}</h2>
               <p class="note m-0">
