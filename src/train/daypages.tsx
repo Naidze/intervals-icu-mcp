@@ -157,7 +157,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
             <span>
               Originally <b>{workoutById(s.original).name}</b>.
             </span>
-            <button class="ghost small" type="submit">Put it back</button>
+            <button class="ghost small" type="submit">Bring back</button>
           </form>
         ) : null}
         {s.status === "done" && s.actual?.ids?.length ? <UnmatchButton base={base} date={date} /> : null}

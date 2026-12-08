@@ -185,7 +185,7 @@ function AdaptedNote({ plan, todays, today, base = "" }: { plan: any; todays: an
         <form method="post" action={`${base}/day/${s.date}`} class="mainpick">
           <input type="hidden" name="action" value="set" />
           <input type="hidden" name="workout" value={s.original} />
-          <button class="ghost small" type="submit">Put it back</button>
+          <button class="ghost small" type="submit">Bring back</button>
         </form>
       ) : null}
     </div>

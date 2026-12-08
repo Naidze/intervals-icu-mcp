@@ -1394,13 +1394,13 @@ await post("/watts-next/plan/end", {});
   { const q = mk(); q.weeks[0].sessions[0].workoutId = "rec-30"; markCompletion(q, [{ ...ride, moving_time: 800 }], d); assert(q.weeks[0].sessions[0].status === "planned", "a ride under half the planned time doesn't count"); }
   { const q = mk(); q.weeks[0].sessions[0].workoutId = "rec-30"; markCompletion(q, [{ ...ride, moving_time: 1500, icu_training_load: 10 }], d); assert(q.weeks[0].sessions[0].status === "done", "a ride of most of the planned time does"); }
   html = adaptedNote({ log: [] }, [{ date: d, workoutId: "rec-30", original: "th-3x10", adapted: "rest", status: "planned" }], d);
-  assert(!html.includes("Put it back"), "no Put back button without a base");
+  assert(!html.includes("Bring back"), "no Put back button without a base");
   {
     const dp = { start: "2026-11-30", goal: { date: "2027-03-01" }, weeks: [{ start: "2026-11-30", n: 1, phase: "base", sessions: [{ date: d, workoutId: "rec-30", original: "th-3x10", adapted: "rest", role: "endurance", status: "planned" }] }], log: [] };
     const page = await (await dayPage({ base: "/watts-next", ftp: 250, url: new URL("https://x/watts-next/day/" + d) }, dp, d, d)).text();
-    assert(page.includes('class="cardfoot"') && page.includes('name="workout" value="th-3x10"') && page.includes("Put it back"), "the adjusted ride's day page can put the planned workout back too");
+    assert(page.includes('class="cardfoot"') && page.includes('name="workout" value="th-3x10"') && page.includes("Bring back"), "the adjusted ride's day page can put the planned workout back too");
     dp.weeks[0].sessions[0].status = "done";
-    assert(!(await (await dayPage({ base: "/watts-next", ftp: 250, url: new URL("https://x/watts-next/day/" + d) }, dp, d, d)).text()).includes("Put it back"), "not once it's done");
+    assert(!(await (await dayPage({ base: "/watts-next", ftp: 250, url: new URL("https://x/watts-next/day/" + d) }, dp, d, d)).text()).includes("Bring back"), "not once it's done");
   }
 }
 
