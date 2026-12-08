@@ -43,7 +43,11 @@
 .card.aiplan {
   margin-bottom: 14px;
 }
-.card + .card.lift {
+.card + .card.lift,
+.card.lift + .card {
+  margin-top: 12px;
+}
+.card + .runline {
   margin-top: 12px;
 }
 .tag {

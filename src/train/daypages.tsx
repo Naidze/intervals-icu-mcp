@@ -67,6 +67,11 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
       </a>
       {err ? <div class="flash err">{err}</div> : msg ? <div class="flash ok">{msg}</div> : null}
       <h1>{dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}</h1>
+    </>
+  );
+  // The day's finished sessions that weren't the plan (strength, runs, extra rides...) go below the planned one.
+  const extras = (
+    <>
       <LiftCards plan={plan} date={date} traces={liftTrace} base={base} te={te} />
       <RunLine plan={plan} date={date} />
     </>
@@ -87,6 +92,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
       "Strength day",
       <>
         <p class="sub">Strength day: your strength session{was ? ` instead of ${was.name}` : ""}. No hard ride today or tomorrow.</p>
+        {extras}
         {editable
           ? others([{ action: `${base}/day/${date}`, fields: { action: "unstrength" }, title: <>Make it a riding day again</>, sub: was ? <>{was.name} comes back.</> : <>It stops being a strength day.</> }])
           : null}
@@ -109,6 +115,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
           {weekly ? "Strength day (one of your weekly strength days)." : plan.runs?.[date] ? "No ride planned." : "Rest day."}
           {editable ? " Want to ride anyway? Pick any workout in the library and use “Put on my plan”." : ""}
         </p>
+        {extras}
         {editable ? (
           <a class="btn" href={`${base}/workouts?for=${date}`}>
             Pick a workout
@@ -120,28 +127,31 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   }
   const w = workoutById(s.workoutId);
   const card = (
-    <div class="card">
-      <div class="ghead">
-        <h2>
-          <a href={`${base}/workouts/${w.id}`}>{w.name}</a>
-        </h2>
-        <span>
-          {summaryLine(w, U(w))} · {w.tss} TSS
-          <TssTip />
-        </span>
+    <>
+      <div class="card">
+        <div class="ghead">
+          <h2>
+            <a href={`${base}/workouts/${w.id}`}>{w.name}</a>
+          </h2>
+          <span>
+            {summaryLine(w, U(w))} · {w.tss} TSS
+            <TssTip />
+          </span>
+        </div>
+        <div class="tag">
+          {STATUS[s.status]}
+          {s.adapted ? " · adjusted" : ""}
+        </div>
+        <PowerGraph steps={w.steps} units={U(w)} ride={s.status === "done" ? trace : null} />
+        <ZoneLegend steps={w.steps} units={U(w)} />
+        {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : null}
+        <p class="note text-[15px] text-ink">{w.about}</p>
+        {s.original && s.original !== s.workoutId ? <p class="note">Originally {workoutById(s.original).name}.</p> : null}
+        <StepRows steps={w.steps} units={U(w)} />
+        {s.actual && s.rpe ? <p class="note">You rated it RPE {s.rpe}.</p> : null}
       </div>
-      <div class="tag">
-        {STATUS[s.status]}
-        {s.adapted ? " · adjusted" : ""}
-      </div>
-      <PowerGraph steps={w.steps} units={U(w)} ride={s.status === "done" ? trace : null} />
-      <ZoneLegend steps={w.steps} units={U(w)} />
-      {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : null}
-      <p class="note text-[15px] text-ink">{w.about}</p>
-      {s.original && s.original !== s.workoutId ? <p class="note">Originally {workoutById(s.original).name}.</p> : null}
-      <StepRows steps={w.steps} units={U(w)} />
-      {s.actual && s.rpe ? <p class="note">You rated it RPE {s.rpe}.</p> : null}
-    </div>
+      {extras}
+    </>
   );
 
   if (!editable || (s.status !== "planned" && s.status !== "skipped")) return page(w.name, card);
