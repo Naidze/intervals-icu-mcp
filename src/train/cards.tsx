@@ -172,6 +172,15 @@ export const RideLegend = ({ trace }: { trace: any }) =>
       ) : null}
     </ul>
   ) : null;
+/** "Don't count this ride": takes the ride off a done workout (adapt.ts unmatchRide). */
+export const UnmatchButton = ({ base, date, fromToday = false }: { base: string; date: Day; fromToday?: boolean }) =>
+  base ? (
+    <form method="post" action={`${base}/day/${date}`} class="mainpick">
+      <input type="hidden" name="action" value="unmatch" />
+      {fromToday ? <input type="hidden" name="back" value="today" /> : null}
+      <button class="ghost small" type="submit">Don't count this ride</button>
+    </form>
+  ) : null;
 /** A finished workout: legend for its graph, what you rode, Garmin's training effect and the score. */
 export const DoneWorkout = ({ s, trace, te, w, cards = false }: { s: any; trace: any; te: any; w?: Partial<Workout> | null; cards?: boolean }) => (
   <>
@@ -237,7 +246,15 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
         ) : (
           <span>{gym ? "Extra session" : "Not counted as strength"}</span>
         );
-        const action = run || ride || !l.id || !base ? null : isMain ? (picked && !gym ? <Btn id="" label="Don't count it as strength" /> : null) : <Btn id={l.id} label={gym || main ? "Make this the main session" : "Count it as my strength session"} />;
+        const taken = ride && !!l.id && !!plan.unmatched?.[date]?.includes(l.id);
+        const action = taken && base ? (
+          <form method="post" action={`${base}/day/${date}`} class="mainpick">
+            <input type="hidden" name="action" value="rematch" />
+            <input type="hidden" name="id" value={l.id} />
+            {fromToday ? <input type="hidden" name="back" value="today" /> : null}
+            <button class="ghost small" type="submit">Count it as the workout</button>
+          </form>
+        ) : run || ride || !l.id || !base ? null : isMain ? (picked && !gym ? <Btn id="" label="Don't count it as strength" /> : null) : <Btn id={l.id} label={gym || main ? "Make this the main session" : "Count it as my strength session"} />;
         return (
           <div class={`card lift${isMain ? " main" : ""}`}>
             <div class="ghead">

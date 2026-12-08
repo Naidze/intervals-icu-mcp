@@ -2,7 +2,7 @@
 
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
-import { chooseMain, isRun, sessionsOn, isWeeklyStrength, logChanges } from "./adapt.js";
+import { chooseMain, isRun, sessionsOn, isWeeklyStrength, logChanges, rematchRide, unmatchRide } from "./adapt.js";
 import { Hover, PowerGraph, StepRows, ZoneLegend, longDur, summaryLine } from "./graph.js";
 import type { Child } from "./jsx.js";
 import { ActionList, trainPage, type Action } from "./layout.js";
@@ -13,7 +13,7 @@ const dayLabel = dayLabelJs as (day: string, opts?: Intl.DateTimeFormatOptions) 
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { SPORTS, fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
-import { DoneWorkout, LiftCards, TssTip } from "./cards.js";
+import { DoneWorkout, LiftCards, TssTip, UnmatchButton } from "./cards.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
 const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };
@@ -145,6 +145,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         <PowerGraph steps={w.steps} units={U(w)} ride={s.status === "done" ? trace : null} />
         <ZoneLegend steps={w.steps} units={U(w)} />
         {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : null}
+        {s.status === "done" && s.actual?.ids?.length ? <UnmatchButton base={base} date={date} /> : null}
         <p class="note text-[15px] text-ink">{w.about}</p>
         {s.original && s.original !== s.workoutId ? <p class="note">Originally {workoutById(s.original).name}.</p> : null}
         <StepRows steps={w.steps} units={U(w)} />
@@ -215,6 +216,14 @@ export async function dayAction({ env, base, owner }: any, date: string, form: a
     if (r.error) return redirect(`${base}/day/${date}?err=${encodeURIComponent(r.error)}`);
     await savePlan(env, plan);
     return redirect(form.get("back") === "today" ? `${base}/?mained=1` : `${base}/day/${date}?msg=${encodeURIComponent(r.text!)}`);
+  }
+  // A ride taken off the day's workout, or let back on: the next ride check (at once) does the rest.
+  if (action === "unmatch" || action === "rematch") {
+    const r = action === "unmatch" ? unmatchRide(plan, date, today) : rematchRide(plan, date, String(form.get("id") || ""), today);
+    if (r.error) return redirect(`${base}/day/${date}?err=${encodeURIComponent(r.error)}`);
+    logChanges(plan, [{ date, kind: "manual", text: r.text }], today);
+    await savePlan(env, plan);
+    return redirect(form.get("back") === "today" ? `${base}/` : `${base}/day/${date}?msg=${encodeURIComponent(r.text || "")}`);
   }
   let res: any;
   let back = date;

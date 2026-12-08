@@ -2,7 +2,7 @@
 import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
-import { adaptToday, applyLifts, applyRpe, chooseMain, applyRuns, isCommute, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
+import { adaptToday, applyLifts, applyRpe, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
 import { dailyNote, noteContradicts, pickFlash, plainNote, planContext, todayLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
@@ -1368,16 +1368,29 @@ await post("/watts-next/plan/end", {});
   assert(p.weeks[0].sessions[0].actual.ids[0] === "w1" && p.extras[d].map((x) => x.id).join() === "r1,c2" && p.extras[d][1].commute, "the matched workout has no extra card; the other rides do");
   html = liftCards(p, d, {}, "/watts-next", true);
   assert(html.includes("Commute") && html.includes("Extra ride"), "commutes are labelled as such");
-  // an eased ride (Easy spin 30) once matched the 15 min morning ride: it's planned again, the ride an extra card
-  const ez = { weeks: [{ start: "2026-11-30", sessions: [{ date: d, workoutId: "rec-30", original: "th-3x10", adapted: "rest", role: "endurance", status: "done", rpe: 3, actual: { load: 9, time: 900, ids: ["r1"], score: 3.9 } }] }], log: [] };
-  const ch = markCompletion(ez, [ride], d);
-  applyLifts(ez, [ride], d);
+  // an eased ride (Easy spin 30) matched the 15 min morning ride; the rider takes it off: planned again, the ride
+  // an extra card that is never matched again, until let back on
+  const ez = { weeks: [{ start: "2026-11-30", sessions: [{ date: d, workoutId: "rec-30", original: "th-3x10", adapted: "rest", role: "endurance", status: "planned" }] }], log: [] };
   const es = ez.weeks[0].sessions[0];
-  assert(es.status === "planned" && !es.actual && es.rpe == null && ch.length === 1 && ez.extras[d][0].id === "r1", "a short ride that matched an eased ride no longer counts: planned again, with its own card");
-  es.status = "done"; es.actual = { load: 9, time: 900, ids: ["r1"] };
-  markCompletion(ez, [ride], addDays0(d, 1));
-  assert(es.status === "missed", "the same on an earlier day makes it missed");
-  { const q = mk(); q.weeks[0].sessions[0].workoutId = "rec-30"; markCompletion(q, [{ ...ride, moving_time: 1100 }], d); assert(q.weeks[0].sessions[0].status === "planned", "a ride under two thirds of the planned time doesn't count"); }
+  markCompletion(ez, [ride], d);
+  assert(es.status === "done" && es.actual.ids[0] === "r1", "the closest ride is matched to the eased workout");
+  es.rpe = 3;
+  assert(unmatchRide(ez, d, d).text && es.status === "planned" && !es.actual && es.rpe == null && ez.unmatched[d].join() === "r1", "Don't count this ride: the workout is planned again");
+  markCompletion(ez, [ride], d);
+  applyLifts(ez, [ride], d);
+  assert(es.status === "planned" && ez.extras[d][0].id === "r1", "a ride taken off is never matched again and gets its own card");
+  html = liftCards(ez, d, {}, "/watts-next", true);
+  assert(html.includes('value="rematch"') && html.includes("Count it as the workout"), "its card can let it count again");
+  assert(unmatchRide(ez, d, d).error, "nothing to take off when no ride counts");
+  assert(rematchRide(ez, d, "r1", d).text && !ez.unmatched, "Count it as the workout: the ride can be matched again");
+  markCompletion(ez, [ride], d);
+  assert(es.status === "done" && es.actual.ids[0] === "r1", "and it is");
+  unmatchRide(ez, d, addDays0(d, 1));
+  assert(es.status === "missed", "on an earlier day the workout is missed instead");
+  ez.unmatched = { "2026-09-01": ["x"], [d]: ["r1"] };
+  markCompletion(ez, [ride], d);
+  assert(Object.keys(ez.unmatched).join() === d, "old entries are dropped after 60 days");
+  { const q = mk(); q.weeks[0].sessions[0].workoutId = "rec-30"; markCompletion(q, [{ ...ride, moving_time: 800 }], d); assert(q.weeks[0].sessions[0].status === "planned", "a ride under half the planned time doesn't count"); }
   { const q = mk(); q.weeks[0].sessions[0].workoutId = "rec-30"; markCompletion(q, [{ ...ride, moving_time: 1500, icu_training_load: 10 }], d); assert(q.weeks[0].sessions[0].status === "done", "a ride of most of the planned time does"); }
   html = adaptedNote({ log: [] }, [{ date: d, workoutId: "rec-30", original: "th-3x10", adapted: "rest", status: "planned" }], d);
   assert(!html.includes("Put it back"), "no Put back button without a base");
