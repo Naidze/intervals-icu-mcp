@@ -18,13 +18,38 @@ import type { Day, Plan, Workout } from "../types.js";
 // fresh). The steps line up with the advice bands: below 45 rest, 45-64 take it easier, 65+ ready to train.
 export const readyTier = (score: number) => (score >= 85 ? 5 : score >= 65 ? 4 : score >= 45 ? 3 : score >= 25 ? 2 : 1);
 
-// The ring on Today and the Readiness page: the arc runs through the colour scale up to the score and ends in the
-// score's own colour, which also tints the number (ready-ring.css).
+// What each colour step means, shown when you hover or tap a section of the ring: [from, to, name, advice].
+export const READY_STEPS: [number, number, string, string][] = [
+  [0, 24, "Very low", "Rest today"],
+  [25, 44, "Low", "Rest or a very easy spin"],
+  [45, 64, "Moderate", "Take it easier"],
+  [65, 84, "Good", "Ready to train"],
+  [85, 100, "High", "Fresh for hard work"],
+];
+
+// The ring on Today and the Readiness page, styled like the Plan page's phase bar: all five colour steps, the one
+// the score falls in bright and the others dimmed, with a tick at the score (ready-ring.css). Hover or tap a
+// section for what it means (RING_JS).
 export const ReadyRing = ({ score }: { score: number }) => (
-  <div class={`ring t-${readyTier(score)}`} style={`--v:${score}`} role="img" aria-label={`Readiness ${score} of 100`}>
+  <div class={`ring t-${readyTier(score)}`} data-t={readyTier(score)} style={`--v:${score}`} role="img" aria-label={`Readiness ${score} of 100: ${READY_STEPS[readyTier(score) - 1][2].toLowerCase()}`}>
     <b>{score}</b>
+    <span class="ring-tip" hidden></span>
   </div>
 );
+
+// Hover (or tap) a section of the ring: a label with its range and advice. The middle shows the score's own step.
+export const RING_JS = `(function(){var S=${JSON.stringify(READY_STEPS)};document.querySelectorAll('.ring').forEach(function(r){
+var tip=r.querySelector('.ring-tip');if(!tip)return;
+function show(e){var b=r.getBoundingClientRect(),dx=e.clientX-b.left-b.width/2,dy=e.clientY-b.top-b.height/2,i;
+if(Math.hypot(dx,dy)<b.width*0.39)i=+r.dataset.t-1;
+else{var p=(Math.atan2(dx,-dy)/(2*Math.PI)+1)%1*100;for(i=S.length-1;i>0&&p<S[i][0];i--);}
+var s=S[i];tip.innerHTML='';var h=document.createElement('b'),sw=document.createElement('i');sw.className='sw s'+(i+1);h.appendChild(sw);
+h.appendChild(document.createTextNode(s[0]+'–'+s[1]+' · '+s[2]));tip.appendChild(h);
+var d=document.createElement('div');d.textContent=s[3];tip.appendChild(d);tip.hidden=false;
+r.dataset.hl=i+1;}
+function hide(){tip.hidden=true;delete r.dataset.hl;}
+r.addEventListener('pointermove',show);r.addEventListener('pointerdown',show);r.addEventListener('pointerleave',function(e){if(e.pointerType==='mouse')hide();});
+document.addEventListener('pointerdown',function(e){if(!r.contains(e.target))hide();});});})();`;
 
 // ---------- TSS ----------
 

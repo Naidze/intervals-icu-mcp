@@ -10,23 +10,32 @@
 .rhead h2 {
   margin: 0 0 2px;
 }
-/* The ring is five colour steps (red, orange, amber, green, blue), notched where one ends. The arc is filled up to
-   the score over a faint track of the whole scale, so it ends in the score's own colour --c (t-1 to t-5,
-   readyTier in cards.tsx), which also colours the number. */
+/* The ring is the five readiness colour steps (red, orange, amber, green, blue), notched where one ends, styled like
+   the Plan page's phase bar: the step the score falls in is bright, the others are dimmed, and a tick marks the
+   score. t-1 to t-5 (readyTier in cards.tsx) pick the bright step; --c is its colour, which also colours the number. */
 .ring {
   --c: var(--accent);
   --gap: var(--card);
-  --scale:
-    var(--z6) 0 25%, var(--z5) 0 45%, var(--z4) 0 65%, var(--z3) 0 85%,
-    var(--z2) 0;
+  --s1: color-mix(in srgb, var(--z6) 20%, var(--card));
+  --s2: color-mix(in srgb, var(--z5) 20%, var(--card));
+  --s3: color-mix(in srgb, var(--z4) 20%, var(--card));
+  --s4: color-mix(in srgb, var(--z3) 20%, var(--card));
+  --s5: color-mix(in srgb, var(--z2) 20%, var(--card));
   position: relative;
   flex: none;
   width: 64px;
+  cursor: default;
+  touch-action: manipulation;
   height: 64px;
   border-radius: 50%;
   display: grid;
   place-items: center;
   background:
+    conic-gradient(
+      transparent calc(var(--v) * 1% - 0.9%),
+      var(--ink) 0 calc(var(--v) * 1% + 0.9%),
+      transparent 0
+    ),
     conic-gradient(
       var(--gap) 0 0.5%,
       transparent 0 24.5%,
@@ -41,12 +50,14 @@
       var(--gap) 0
     ),
     conic-gradient(
-      transparent calc(var(--v) * 1%),
-      color-mix(in srgb, var(--card) 78%, transparent) 0
-    ),
-    conic-gradient(var(--scale));
+      var(--s1) 0 25%,
+      var(--s2) 0 45%,
+      var(--s3) 0 65%,
+      var(--s4) 0 85%,
+      var(--s5) 0
+    );
 }
-.ring b {
+.ring > b {
   width: 50px;
   height: 50px;
   border-radius: 50%;
@@ -58,18 +69,92 @@
 }
 .ring.t-1 {
   --c: var(--z6);
+  --s1: var(--z6);
 }
 .ring.t-2 {
   --c: var(--z5);
+  --s2: var(--z5);
 }
 .ring.t-3 {
   --c: var(--z4);
+  --s3: var(--z4);
 }
 .ring.t-4 {
   --c: var(--z3);
+  --s4: var(--z3);
 }
 .ring.t-5 {
   --c: var(--z2);
+  --s5: var(--z2);
+}
+/* The label for a hovered or tapped section (RING_JS in cards.tsx). */
+.ring-tip {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.ring-tip[hidden] {
+  display: none;
+}
+.ring-tip b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  background: none;
+  font-size: 13px;
+  color: var(--ink);
+}
+.ring-tip div {
+  color: var(--muted);
+}
+.ring-tip i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+.ring-tip .s1 {
+  background: var(--z6);
+}
+.ring-tip .s2 {
+  background: var(--z5);
+}
+.ring-tip .s3 {
+  background: var(--z4);
+}
+.ring-tip .s4 {
+  background: var(--z3);
+}
+.ring-tip .s5 {
+  background: var(--z2);
+}
+/* The hovered section lights up too. */
+.ring[data-hl="1"] {
+  --s1: var(--z6);
+}
+.ring[data-hl="2"] {
+  --s2: var(--z5);
+}
+.ring[data-hl="3"] {
+  --s3: var(--z4);
+}
+.ring[data-hl="4"] {
+  --s4: var(--z3);
+}
+.ring[data-hl="5"] {
+  --s5: var(--z2);
 }
 ul.why {
   list-style: none;
