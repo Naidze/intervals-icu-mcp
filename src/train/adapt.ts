@@ -132,7 +132,8 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
     const m = w && matchRide(w, acts);
     const load = num(m?.icu_training_load) || 0;
     const time = num(m?.moving_time) || 0;
-    if (m && (load >= w.tss * 0.5 || (!load && time >= 1800))) {
+    // A short ride (a commute, a spin to the shops) never stands in for the workout: it needs half its time too.
+    if (m && time >= w.duration * 0.5 && (load >= w.tss * 0.5 || (!load && time >= 1800))) {
       if (recheck && s.actual!.ids?.[0] === m.id && m.id) continue;
       const others = acts.filter((a) => a !== m);
       s.status = "done";
@@ -167,7 +168,9 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
 // One of a day's sessions is the main one, the strength session the plan counts (plan.lifts[date], same fields):
 // the rider's pick (plan.liftMain[date] = activity id) or else the day's first gym session. A day with only other
 // sessions has no main one unless the rider picks it. Runs that weren't a planned session are kept here too
-// (kind "run", with distance), so they get a card like strength sessions; they're never the main session.
+// (kind "run", with distance), so they get a card like strength sessions; they're never the main session. So are
+// rides that aren't a planned session's ride (kind "ride": commutes, extra spins, a ride on a rest day), with
+// distance and whether it's a commute; markCompletion runs first, so a ride matched later drops its card.
 // What counts as a strength session: any gym-type activity (WeightTraining, Workout, Crossfit, HIIT, indoor
 // cardio machines, Pilates...) on any day, or anything named like one ("Strength", "Gym", "Weights"...).
 // Rides, runs, swims, walks and hikes never count. (Garmin's strength app often uploads as plain Workout.)
@@ -182,21 +185,25 @@ export const isOtherSession = (plan: Plan, a: any) => !!a && !/Ride|Run|Walk/.te
 
 // A day's sessions: kept ones, or (older plans) the main one alone.
 export const sessionsOn = (plan: Plan, date: Day) => plan.extras?.[date] || (plan.lifts?.[date] ? [{ kind: "gym", ...plan.lifts[date] }] : []);
+// Runs and rides on a session card: never the main (strength) session.
+const isCardio = (x: any) => x?.kind === "run" || x?.kind === "ride";
 const pickMain = (plan: Plan, list: any, date: Day) => {
   const pick = plan.liftMain?.[date];
-  return (pick && list.find((x: any) => x.id === pick && x.kind !== "run")) || list.find((x: any) => x.kind === "gym") || null;
+  return (pick && list.find((x: any) => x.id === pick && !isCardio(x))) || list.find((x: any) => x.kind === "gym") || null;
 };
 const mainFields = ({ traced, tries, ...rest }: any) => rest;
 // Activities of one day as kept sessions (oldest first).
 function daySessions(plan: Plan, activities: any, date: Day) {
-  const planned = plannedRunIds(plan);
+  const planned = plannedRunIds(plan), matched = plannedRideIds(plan);
   const ranFree = (a: any) => isRun(a) && !(a.id && planned.has(a.id));
+  const rodeFree = (a: any) => isRide(a) && !(a.id && matched.has(a.id));
   return (activities || [])
-    .filter((a: any) => String(a.start_date_local || "").startsWith(date) && (isLift(plan, a) || isOtherSession(plan, a) || ranFree(a)))
+    .filter((a: any) => String(a.start_date_local || "").startsWith(date) && (isLift(plan, a) || isOtherSession(plan, a) || ranFree(a) || rodeFree(a)))
     .sort((a: any, b: any) => String(a.start_date_local).localeCompare(String(b.start_date_local)))
     .map((a: any) => ({
-      id: a.id || null, name: a.name || null, type: a.type || null, kind: isRun(a) ? "run" : isLift(plan, a) ? "gym" : "other", start: a.start_date_local || null,
+      id: a.id || null, name: a.name || null, type: a.type || null, kind: isRun(a) ? "run" : isRide(a) ? "ride" : isLift(plan, a) ? "gym" : "other", start: a.start_date_local || null,
       ...(isRun(a) ? { dist: num(a.distance) ? Math.round(a.distance) : null, indoor: a.type === "VirtualRun" || !!a.trainer } : {}),
+      ...(isRide(a) ? { dist: num(a.distance) ? Math.round(a.distance) : null, indoor: a.type === "VirtualRide" || !!a.trainer, ...(isCommute(a) ? { commute: true } : {}) } : {}),
       time: num(a.moving_time) || num(a.elapsed_time) || 0, load: Math.round(num(a.icu_training_load) || 0),
       hr: num(a.average_heartrate) ? Math.round(a.average_heartrate) : null, maxHr: num(a.max_heartrate) ? Math.round(a.max_heartrate) : null,
     }));
@@ -232,7 +239,7 @@ export function applyLifts(plan: Plan, activities: any, today: Day) {
 // first gym session).
 export function chooseMain(plan: Plan, date: Day, id: string) {
   const list = sessionsOn(plan, date);
-  if (id && !list.some((x) => x.id === id && x.kind !== "run")) return { error: "That session isn't on this day." };
+  if (id && !list.some((x) => x.id === id && !isCardio(x))) return { error: "That session isn't on this day." };
   if (id) (plan.liftMain ||= {})[date] = id;
   else if (plan.liftMain) delete plan.liftMain[date];
   const main = pickMain(plan, list, date);
@@ -250,6 +257,9 @@ export function chooseMain(plan: Plan, date: Day, id: string) {
 export const isRun = (a: any) => /Run/.test(a?.type || "");
 // Activity ids of runs that were planned sessions (shown on their session's card, not as a run of their own).
 const plannedRunIds = (plan: Plan) => new Set(allSessions(plan).filter((s) => s.status === "done" && sportOf(workoutById(s.workoutId)) === "run").flatMap((s) => s.actual?.ids || []));
+// Activity ids of rides matched to a planned session (shown on its card); the day's other rides get their own.
+const plannedRideIds = (plan: Plan) => new Set(allSessions(plan).filter((s) => s.status === "done" && sportOf(workoutById(s.workoutId)) !== "run").flatMap((s) => s.actual?.ids || []));
+const isRide = activityIs("ride");
 export function applyRuns(plan: Plan, activities: any, today: Day) {
   const byDay: Record<string, { time: number; load: number }> = {};
   const planned = plannedRunIds(plan);
