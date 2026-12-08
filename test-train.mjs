@@ -128,6 +128,7 @@ assert(summaryLine(ss, 230) === "1 h 13 · 40 min at 207 W", "summary line: " + 
 const rows = stepRows(ss.steps, 230);
 assert(/<li class="rep"><div class="repn"><b>2×<\/b><span>Repeat 2 times · [^<]*<\/span><\/div><ul class="steps"><li>.*?<b>Sweet spot<\/b><span>20 min · 90%<\/span>/.test(rows) && rows.includes("104 → 173 W"), "a repeat is a block: its count beside the steps inside it; ramps in watts");
 const nestedRows = stepRows(workoutById("vo2-30-30").steps, 230);
+assert(stepRows(workoutById("end-60-cadence").steps, 230).includes("1 min · 68% · 110-120 rpm") && !stepRows(workoutById("rec-30").steps, 230).includes("rpm"), "step list shows the cadence target");
 assert(/<b>3×<\/b><span>[^<]*<\/span><\/div><ul class="steps">(<li>.*?<\/li>)*<li class="rep"><div class="repn"><b>8×<\/b>/.test(nestedRows), "sets of reps: a block inside the block");
 
 
