@@ -438,6 +438,14 @@ html = await (await req("/watts-next/workouts?c=vo2max")).text();
 assert((html.match(/class="wk[ "]/g) || []).length === WORKOUTS.filter((w) => w.cat === "vo2max").length && html.includes('aria-current="page">VO2max'), "category filter");
 html = await (await req("/watts-next/workouts?c=threshold&d=short")).text();
 assert((html.match(/class="wk[ "]/g) || []).length === WORKOUTS.filter((w) => w.cat === "threshold" && w.duration < 50 * 60).length && html.includes('aria-current="page">Under 50 min'), "length filter combines with type");
+html = await (await req("/watts-next/workouts?c=sweetspot&q=2x20")).text();
+{
+  const shown = (html.match(/<a data-q="[^"]*" class="wk[ "]/g) || []).length;
+  const want = WORKOUTS.filter((w) => w.cat === "sweetspot" && /2×20/.test(w.name)).length;
+  assert(want > 0 && shown === want && html.includes('name="q" value="2x20"') && html.includes("c=threshold&amp;q=2x20") && html.includes('name="c" value="sweetspot"'), "search: 2x20 finds the 2×20 cards, chips and form keep both filters");
+}
+html = await (await req("/watts-next/workouts?q=zzzz")).text();
+assert(!/<a data-q="[^"]*" class="wk/.test(html) && html.includes("Nothing matches \u201czzzz\u201d") && html.includes(">0 workouts<"), "search with no match says so");
 html = await (await req("/watts-next/workouts/ss-2x20")).text();
 assert(html.includes("<svg") && html.includes("207 W") && html.includes('name="date"') && html.includes('value="20'), "workout page: graph in watts and a date to send");
 r = await req("/watts-next/workouts/nope");
