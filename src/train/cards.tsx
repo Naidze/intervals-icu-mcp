@@ -12,6 +12,20 @@ import { dayName, draftThr } from "./photo.js";
 import { render, type Child } from "./jsx.js";
 import type { Day, Plan, Workout } from "../types.js";
 
+// ---------- readiness ring ----------
+
+// Readiness score 0-100 in five colour steps, from red (worn out) through orange and amber to green and blue (fully
+// fresh). The steps line up with the advice bands: below 45 rest, 45-64 take it easier, 65+ ready to train.
+export const readyTier = (score: number) => (score >= 85 ? 5 : score >= 65 ? 4 : score >= 45 ? 3 : score >= 25 ? 2 : 1);
+
+// The ring on Today and the Readiness page: the arc runs through the colour scale up to the score and ends in the
+// score's own colour, which also tints the number (ready-ring.css).
+export const ReadyRing = ({ score }: { score: number }) => (
+  <div class={`ring t-${readyTier(score)}`} style={`--v:${score}`} role="img" aria-label={`Readiness ${score} of 100`}>
+    <b>{score}</b>
+  </div>
+);
+
 // ---------- TSS ----------
 
 // "What is TSS?": a small (i) after a TSS figure opens one shared popover (TssPop, added once per page by the layout).
