@@ -18,12 +18,14 @@ import { DoneWorkout, LiftCards, TssTip, UnmatchButton } from "./cards.js";
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
 const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };
 
-function AltList({ base, date, title, list, thr }: { base: string; date: string; title: string; list: any[]; thr: any }) {
+function AltList({ base, date, title, list, thr, id }: { base: string; date: string; title: string; list: any[]; thr: any; id?: string }) {
   if (!list.length) return null;
   const U = unitsOf(thr);
   return (
     <>
-      <h3 class="alt">{title}</h3>
+      <h3 class="alt" id={id}>
+        {title}
+      </h3>
       <div class="alts">
         {list.map((w) => (
           <form method="post" action={`${base}/day/${date}`}>
@@ -183,7 +185,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
     w.name,
     <>
       {card}
-      <h2>Change this {noun}</h2>
+      <h2 id="move">Change this {noun}</h2>
       <form class="card row" method="post" action={`${base}/day/${date}`}>
         <input type="hidden" name="action" value="move" />
         <div class="grow">
@@ -199,9 +201,11 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         </div>
         <button type="submit">Move</button>
       </form>
-      <div class="card mt-3">
+      {/* Today's Move / Swap / Shorten buttons jump here (#move, #swap, #shorter). */}
+      <div class="card mt-3" id="swap">
+        {alt.shorter.length ? null : <span id="shorter"></span>}
         <AltList base={base} date={date} title="Similar" list={alt.similar} thr={thr} />
-        <AltList base={base} date={date} title="Shorter" list={alt.shorter} thr={thr} />
+        <AltList base={base} date={date} title="Shorter" list={alt.shorter} thr={thr} id="shorter" />
         <AltList base={base} date={date} title="Easier" list={alt.easier} thr={thr} />
         <AltList base={base} date={date} title="Harder" list={alt.harder} thr={thr} />
         <AltList base={base} date={date} title={`Easy ${noun} instead`} list={alt.easy} thr={thr} />
