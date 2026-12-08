@@ -416,7 +416,7 @@ export async function askJSON(env: Env, system: string, prompt: string, maxToken
 // The day's other finished sessions (an extra gym session, physio...), apart from the main strength one.
 const otherTxt = (plan: Plan, today: Day) => {
   const rest = sessionsOn(plan, today).filter((x) => x.id !== plan.lifts?.[today]?.id);
-  return rest.length ? ` Also done today: ${rest.map((x) => `${x.name || x.type || "a session"} (${Math.round((x.time || 0) / 60)} min${x.kind === "run" ? ", a run" : x.kind === "other" ? ", not strength" : ", extra gym session"})`).join(", ")}.` : "";
+  return rest.length ? ` Also done today: ${rest.map((x) => `${x.name || x.type || "a session"} (${Math.round((x.time || 0) / 60)} min${x.kind === "run" ? ", a run" : x.kind === "ride" ? (x.commute ? ", a commute ride, not the planned workout" : ", an extra ride, not the planned workout") : x.kind === "other" ? ", not strength" : ", extra gym session"})`).join(", ")}.` : "";
 };
 export function todayLine(plan: Plan, today: Day) {
   const rides = allSessions(plan).filter((s) => s.date === today);

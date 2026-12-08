@@ -132,11 +132,17 @@ function runFor(d) {
   if (d !== RUN_DAY || d >= TODAY) return null;
   return { id: "demo-run-" + d, type: "VirtualRun", trainer: true, name: "Treadmill run", start_date_local: d + "T17:30:00", moving_time: 1860, elapsed_time: 1900, distance: 5600, icu_training_load: 31, average_heartrate: 151, max_heartrate: 167 };
 }
+// And bike commutes: this morning's (the workout is still to come tonight) and yesterday's (before that day's
+// workout). They get cards of their own and never count as the planned workout.
+function commuteFor(d) {
+  if (d !== TODAY && d !== add(TODAY, -1)) return null;
+  return { id: "demo-c-" + d, type: "Ride", commute: true, name: "Ride to work", start_date_local: d + "T07:05:00", moving_time: 1080, elapsed_time: 1200, distance: 5200, icu_training_load: 11, average_heartrate: 128, max_heartrate: 151 };
+}
 function activities(oldest, newest) {
   const out = [];
   for (let d = oldest; d <= newest; d = add(d, 1)) {
     if (d < PLAN_START) continue;
-    for (const a of [rideFor(d), liftFor(d), physioFor(d), runFor(d)]) if (a) out.push(a);
+    for (const a of [rideFor(d), liftFor(d), physioFor(d), runFor(d), commuteFor(d)]) if (a) out.push(a);
   }
   return out;
 }
@@ -144,6 +150,17 @@ function activities(oldest, newest) {
 function streams(id) {
   const d = id.slice(-10);
   const t = [], hr = [];
+  if (id.startsWith("demo-c-")) {
+    // A commute: steady, a little harder up the hills, stops at the lights.
+    let h = 90;
+    for (let i = 0; i < 1080; i++) {
+      const target = i % 300 > 240 ? 112 : i % 420 < 90 ? 145 : 128;
+      h += (target - h) / 30;
+      t.push(i);
+      hr.push(Math.round(h + jitter(d + i, 1.5)));
+    }
+    return [{ type: "heartrate", data: hr }, { type: "time", data: t }];
+  }
   if (id.startsWith("demo-x-") || id.startsWith("demo-run-")) {
     // Physio: calm, a little up during the exercises. Treadmill run: easy, then a few strides at the end.
     const run = id.startsWith("demo-run-");
@@ -194,7 +211,7 @@ function wellness(oldest, newest) {
   for (let d = add(PLAN_START, -120); d <= newest; d = add(d, 1)) {
     let load;
     if (d < PLAN_START) load = { 2: 35, 3: 40, 6: 85, 7: 50 }[dow(d)] || 0;
-    else load = [rideFor(d), liftFor(d), physioFor(d), runFor(d)].reduce((t, a) => t + (a?.icu_training_load || 0), 0);
+    else load = [rideFor(d), liftFor(d), physioFor(d), runFor(d), commuteFor(d)].reduce((t, a) => t + (a?.icu_training_load || 0), 0);
     if (d < PLAN_START) load *= 0.85 + rnd(d) * 0.3;
     ctl += (load - ctl) / 42;
     atl += (load - atl) / 7;

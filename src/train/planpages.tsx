@@ -337,7 +337,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
             {s.status === "done" ? " · done" : ""}
           </div>
           <PowerGraph steps={w.steps} units={U(w)} ride={s.status === "done" ? trace : null} />
-          {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} /> : <p class="note text-[15px] text-ink">{w.about}</p>}
+          {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : <p class="note text-[15px] text-ink">{w.about}</p>}
           {s.status === "planned" ? (
             <a class="btn ghost small" href={`${base}/day/${s.date}`}>
               Move, swap or shorten
@@ -346,7 +346,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
         </div>
       );
     })
-  ) : plan.lifts?.[today] || sessionsOn(plan, today).some((x) => x.kind === "run") ? null : ( // the finished strength session's or run's card below says it all
+  ) : plan.lifts?.[today] || sessionsOn(plan, today).some((x) => x.kind === "run" || x.kind === "ride") ? null : ( // the finished strength session's, run's or ride's card below says it all
     <RestCard title={isStrengthDay(plan, today) ? "Strength day" : "Rest day"}>
       <p class="note m-0">
         {isStrengthDay(plan, today) ? `Strength session today, no ${isRunGoal(plan.goal) ? "run" : "ride"}. ` : ""}
@@ -365,10 +365,10 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
       const run = plan.runs?.[d];
       const lifted = plan.lifts?.[d];
       const lift = isStrengthDay(plan, d) || !!lifted;
-      // Other sessions that day (physio, yoga...) that aren't the main strength one.
+      // Other sessions that day (physio, yoga..., extra rides and commutes) that aren't the main strength one.
       const extra = sessionsOn(plan, d)
-        .filter((x) => x.kind === "other" && x.id !== lifted?.id)
-        .map((x) => <small class="gym xtra">+ {String(x.name || "Other").split(/\s+/)[0].slice(0, 14)}</small>);
+        .filter((x) => (x.kind === "other" || x.kind === "ride") && x.id !== lifted?.id)
+        .map((x) => <small class="gym xtra">+ {x.kind === "ride" ? (x.commute ? "Commute" : "Ride") : String(x.name || "Other").split(/\s+/)[0].slice(0, 14)}</small>);
       const Gym = () => (lift ? <small class="gym">+ Strength{lifted ? " ✓" : ""}</small> : null);
       const hasGym = lift || (run && (w || lift));
       cells.push(

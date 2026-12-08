@@ -136,7 +136,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
       </div>
       <PowerGraph steps={w.steps} units={U(w)} ride={s.status === "done" ? trace : null} />
       <ZoneLegend steps={w.steps} units={U(w)} />
-      {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} /> : null}
+      {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : null}
       <p class="note text-[15px] text-ink">{w.about}</p>
       {s.original && s.original !== s.workoutId ? <p class="note">Originally {workoutById(s.original).name}.</p> : null}
       <StepRows steps={w.steps} units={U(w)} />

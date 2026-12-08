@@ -122,7 +122,8 @@ export function TeLine({ a }: { a: any }) {
 export const teLine = (a: any) => render(<TeLine a={a} />);
 
 // What you actually rode: "Your ride: Morning Ride · 53 min · 21.2 km · avg 124 W · NP 139 W · HR 151 (max 170) · 32 TSS".
-export function RideSummary({ s, te = null }: { s: any; te?: any }) {
+// `cards`: the day's other rides have cards of their own (LiftCards), so the "Also:" line is left out.
+export function RideSummary({ s, te = null, cards = false }: { s: any; te?: any; cards?: boolean }) {
   const a = s?.actual;
   if (!a) return null;
   const r = a.ride || {};
@@ -136,7 +137,7 @@ export function RideSummary({ s, te = null }: { s: any; te?: any }) {
     r.hr ? `HR ${r.hr}${r.maxHr ? ` (max ${r.maxHr})` : ""}` : "",
     `${a.load} TSS`,
   ].filter(Boolean);
-  const o = a.also;
+  const o = cards ? null : a.also;
   const g = teFor(te, r.start ? { start: r.start } : { name: r.name, sport: r.run ? "run" : "ride" });
   return (
     <>
@@ -172,10 +173,10 @@ export const RideLegend = ({ trace }: { trace: any }) =>
     </ul>
   ) : null;
 /** A finished workout: legend for its graph, what you rode, Garmin's training effect and the score. */
-export const DoneWorkout = ({ s, trace, te, w }: { s: any; trace: any; te: any; w?: Partial<Workout> | null }) => (
+export const DoneWorkout = ({ s, trace, te, w, cards = false }: { s: any; trace: any; te: any; w?: Partial<Workout> | null; cards?: boolean }) => (
   <>
     <RideLegend trace={trace} />
-    <RideSummary s={s} te={te} />
+    <RideSummary s={s} te={te} cards={cards} />
     <ScoreLine s={s} w={w} />
   </>
 );
@@ -189,11 +190,16 @@ const TYPE_NAMES: Record<string, string> = { Other: "Other session", Yoga: "Yoga
 const typeName = (t: string|number) => TYPE_NAMES[t] || (t ? String(t).replace(/([a-z])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`) : "Other session");
 // The card is titled with the activity's own name in Intervals.icu (Cardio, Physiotherapy...: Garmin uploads them
 // all as plain "Workout", so the name is what tells them apart, and a rename there shows here), else its type.
-const sessionTitle = (l: any) => String(l.name || "").trim() || (l.kind === "gym" ? "Strength" : l.kind === "run" ? "Run" : typeName(l.type));
+const sessionTitle = (l: any) => String(l.name || "").trim() || (l.kind === "gym" ? "Strength" : l.kind === "run" ? "Run" : l.kind === "ride" ? (l.commute ? "Commute" : "Ride") : typeName(l.type));
 // A run's type, distance and pace (min/km), for its numbers line.
 const runBits = (l: any) => {
   const km = l.dist ? l.dist / 1000 : 0;
   return [l.indoor ? "Indoor run" : "", km ? `${km.toFixed(km < 10 ? 2 : 1)} km` : "", km && l.time ? `${fmtPace(l.time / km)} /km` : ""];
+};
+// A ride's distance and average speed, for its numbers line.
+const rideBits = (l: any) => {
+  const km = l.dist ? l.dist / 1000 : 0;
+  return [l.indoor ? "Indoor ride" : "", km ? `${km.toFixed(km < 10 ? 1 : 0)} km` : "", km && l.time ? `${(km / (l.time / 3600)).toFixed(1)} km/h` : ""];
 };
 // The type goes on the numbers line only when it says something the title doesn't ("Workout" never does).
 const sessionType = (l: any, title: string) => (l.type && !["Workout", "Other"].includes(l.type) && typeName(l.type).toLowerCase() !== title.toLowerCase() ? typeName(l.type) : "");
@@ -217,18 +223,21 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
         const isMain = !!main && !!l.id && main.id === l.id;
         const gym = l.kind === "gym";
         const run = l.kind === "run";
+        const ride = l.kind === "ride";
         const m = Math.round((l.time || 0) / 60);
         const title = sessionTitle(l);
-        const [runType, ...runNums] = run ? runBits(l) : [];
-        const bits = [run ? runType : sessionType(l, title), m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`, ...runNums, l.hr ? `HR ${l.hr}${l.maxHr ? ` (max ${l.maxHr})` : ""}` : "", l.load ? `load ${l.load}${gym ? " (from heart rate)" : ""}` : ""].filter(Boolean);
+        const [runType, ...runNums] = run ? runBits(l) : ride ? rideBits(l) : [];
+        const bits = [run || ride ? runType : sessionType(l, title), m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`, ...runNums, l.hr ? `HR ${l.hr}${l.maxHr ? ` (max ${l.maxHr})` : ""}` : "", l.load ? `load ${l.load}${gym ? " (from heart rate)" : ""}` : ""].filter(Boolean);
         const tag = run ? (
           <span>Unplanned run</span>
+        ) : ride ? (
+          <span>{l.commute ? "Commute" : "Extra ride"}</span>
         ) : isMain ? (
           list.length > 1 || !gym ? <span class="pill main">Main session</span> : <span>Your coach's session</span>
         ) : (
           <span>{gym ? "Extra session" : "Not counted as strength"}</span>
         );
-        const action = run || !l.id || !base ? null : isMain ? (picked && !gym ? <Btn id="" label="Don't count it as strength" /> : null) : <Btn id={l.id} label={gym || main ? "Make this the main session" : "Count it as my strength session"} />;
+        const action = run || ride || !l.id || !base ? null : isMain ? (picked && !gym ? <Btn id="" label="Don't count it as strength" /> : null) : <Btn id={l.id} label={gym || main ? "Make this the main session" : "Count it as my strength session"} />;
         return (
           <div class={`card lift${isMain ? " main" : ""}`}>
             <div class="ghead">
@@ -238,8 +247,9 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
               {tag}
             </div>
             <p class="ridesum">{bits.join(" · ")}</p>
-            <TeLine a={teFor(te, l.start ? { start: l.start } : { name: l.name, ...(run ? { sport: "run" } : {}) })} />
+            <TeLine a={teFor(te, l.start ? { start: l.start } : { name: l.name, ...(run ? { sport: "run" } : ride ? { sport: "ride" } : {}) })} />
             <HrGraph trace={traces?.[l.id || ""]} />
+            {ride ? <p class="note sm mx-0 mt-1 mb-0">Counts for your load and fatigue, not as a planned workout.</p> : null}
             {action}
           </div>
         );

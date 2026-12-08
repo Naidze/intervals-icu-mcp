@@ -2,7 +2,7 @@
 import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
-import { adaptToday, applyRpe, chooseMain, applyRuns, isCommute, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
+import { adaptToday, applyLifts, applyRpe, chooseMain, applyRuns, isCommute, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
 import { dailyNote, noteContradicts, pickFlash, plainNote, planContext, todayLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
@@ -1350,6 +1350,24 @@ await post("/watts-next/plan/end", {});
   markCompletion(p, [spin, wk], d);
   assert(p.weeks[0].sessions[0].actual.ids[0] === "w1" && p.weeks[0].sessions[0].actual.score == null && p.weeks[0].sessions[0].actual.also.n === 1, "the workout uploaded later replaces it and is scored again");
   assert(matchRide(w, [c1, c2]) === null, "no ride to match when there are only commutes");
+  // a short morning ride (not flagged, plain name) with the workout still to come in the evening
+  p = mk();
+  const ride = { id: "r1", type: "Ride", name: "Vilnius Cycling", start_date_local: d + "T07:40:00", moving_time: 900, distance: 3827, icu_training_load: 9, average_heartrate: 131, max_heartrate: 177 };
+  const hard = { ...ride, id: "r2", moving_time: 1200, icu_training_load: Math.ceil(w.tss * 0.6) };
+  markCompletion(p, [ride], d);
+  applyLifts(p, [ride], d);
+  assert(p.weeks[0].sessions[0].status === "planned" && p.extras[d].length === 1 && p.extras[d][0].kind === "ride" && !p.lifts[d], "a short ride gets a card of its own; the workout stays planned");
+  markCompletion(p, [hard], d);
+  assert(p.weeks[0].sessions[0].status === "planned", "a short hard ride doesn't stand in for the workout either");
+  let html = liftCards(p, d, {}, "/watts-next", true);
+  assert(html.includes("Vilnius Cycling") && html.includes("Extra ride") && html.includes("15 min · 3.8 km · 15.3 km/h · HR 131 (max 177) · load 9") && !html.includes("mainlift"), "the ride card shows its numbers and can't be made the main session");
+  assert(chooseMain(p, d, "r1").error, "chooseMain refuses a ride");
+  // the evening workout arrives: it's the session's ride, the commutes keep their cards
+  markCompletion(p, [ride, c2, wk], d);
+  applyLifts(p, [ride, c2, wk], d);
+  assert(p.weeks[0].sessions[0].actual.ids[0] === "w1" && p.extras[d].map((x) => x.id).join() === "r1,c2" && p.extras[d][1].commute, "the matched workout has no extra card; the other rides do");
+  html = liftCards(p, d, {}, "/watts-next", true);
+  assert(html.includes("Commute") && html.includes("Extra ride"), "commutes are labelled as such");
 }
 
 {
