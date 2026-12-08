@@ -350,7 +350,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
             <div class="cardfoot">
               <span>Move it to another day, swap it or make it shorter.</span>
               <a class="btn ghost small" href={`${base}/day/${s.date}#move`}>
-                Change workout
+                Change
               </a>
             </div>
           ) : null}
