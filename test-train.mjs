@@ -1368,6 +1368,19 @@ await post("/watts-next/plan/end", {});
   assert(p.weeks[0].sessions[0].actual.ids[0] === "w1" && p.extras[d].map((x) => x.id).join() === "r1,c2" && p.extras[d][1].commute, "the matched workout has no extra card; the other rides do");
   html = liftCards(p, d, {}, "/watts-next", true);
   assert(html.includes("Commute") && html.includes("Extra ride"), "commutes are labelled as such");
+  // an eased ride (Easy spin 30) once matched the 15 min morning ride: it's planned again, the ride an extra card
+  const ez = { weeks: [{ start: "2026-11-30", sessions: [{ date: d, workoutId: "rec-30", original: "th-3x10", adapted: "rest", role: "endurance", status: "done", rpe: 3, actual: { load: 9, time: 900, ids: ["r1"], score: 3.9 } }] }], log: [] };
+  const ch = markCompletion(ez, [ride], d);
+  applyLifts(ez, [ride], d);
+  const es = ez.weeks[0].sessions[0];
+  assert(es.status === "planned" && !es.actual && es.rpe == null && ch.length === 1 && ez.extras[d][0].id === "r1", "a short ride that matched an eased ride no longer counts: planned again, with its own card");
+  es.status = "done"; es.actual = { load: 9, time: 900, ids: ["r1"] };
+  markCompletion(ez, [ride], addDays0(d, 1));
+  assert(es.status === "missed", "the same on an earlier day makes it missed");
+  { const q = mk(); q.weeks[0].sessions[0].workoutId = "rec-30"; markCompletion(q, [{ ...ride, moving_time: 1100 }], d); assert(q.weeks[0].sessions[0].status === "planned", "a ride under two thirds of the planned time doesn't count"); }
+  { const q = mk(); q.weeks[0].sessions[0].workoutId = "rec-30"; markCompletion(q, [{ ...ride, moving_time: 1500, icu_training_load: 10 }], d); assert(q.weeks[0].sessions[0].status === "done", "a ride of most of the planned time does"); }
+  html = adaptedNote({ log: [] }, [{ date: d, workoutId: "rec-30", original: "th-3x10", adapted: "rest", status: "planned" }], d);
+  assert(!html.includes("Put it back"), "no Put back button without a base");
 }
 
 {

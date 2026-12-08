@@ -113,6 +113,7 @@ export function matchRide(w: any, rides: any) {
 // it's 30 min long when there's no load). The day's other rides (commutes, extra spins) are noted beside it in
 // s.actual.also. Done sessions from the last two days are matched again, so a workout uploaded after a ride that
 // stood in for it takes its place. Returns changes.
+const MIN_TIME = 2 / 3;
 export function markCompletion(plan: Plan, activities: any, today: Day) {
   const daysOf = (list: any[]): Record<string, any[]> => {
     const out: Record<string, any> = {};
@@ -132,8 +133,10 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
     const m = w && matchRide(w, acts);
     const load = num(m?.icu_training_load) || 0;
     const time = num(m?.moving_time) || 0;
-    // A short ride (a commute, a spin to the shops) never stands in for the workout: it needs half its time too.
-    if (m && time >= w.duration * 0.5 && (load >= w.tss * 0.5 || (!load && time >= 1800))) {
+    // A short ride (a commute, a spin to the shops) never stands in for the workout, even an eased, shorter one:
+    // it needs two thirds of its time too.
+    const fits = m && time >= w.duration * MIN_TIME && (load >= w.tss * 0.5 || (!load && time >= 1800));
+    if (fits) {
       if (recheck && s.actual!.ids?.[0] === m.id && m.id) continue;
       const others = acts.filter((a) => a !== m);
       s.status = "done";
@@ -141,6 +144,14 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
         load: Math.round(load), time, rpe: num(m.icu_rpe) ?? s.actual?.rpe ?? null, ids: [m.id].filter(Boolean),
         ...(others.length ? { also: { n: others.length, commutes: others.filter(isCommute).length, time: others.reduce((t, a) => t + (num(a.moving_time) || 0), 0), load: Math.round(others.reduce((t, a) => t + (num(a.icu_training_load) || 0), 0)) } } : {}),
       };
+    } else if (recheck) {
+      // Its ride doesn't count any more (a short ride matched before this rule, or the ride was deleted): today's
+      // session is planned again, an earlier one missed.
+      const was = s.actual!.ids?.[0];
+      delete s.actual;
+      delete s.rpe;
+      s.status = s.date < today ? "missed" : "planned";
+      changes.push({ date: s.date, kind: s.status, text: `${w.name} on ${s.date} isn't done: ${was ? "that ride was too short to count as it" : "its ride is gone"}.` });
     } else if (s.status === "planned" && s.date < today) {
       s.status = "missed";
       changes.push({ date: s.date, kind: "missed", text: `Missed ${w.name} on ${s.date}.` });
