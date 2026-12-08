@@ -6,7 +6,9 @@ import { HrGraph, PowerGraph, StepRows, ZoneLegend, summaryLine } from "./graph.
 import { scoreClass, scoreText } from "./score.js";
 import { teFor } from "./garminready.js";
 import { sessionsOn } from "./adapt.js";
-import { fmtPace, unitsFor } from "./sport.js";
+import { allSessions } from "./plan.js";
+import { workoutById } from "./workouts.js";
+import { fmtPace, sportOf, unitsFor } from "./sport.js";
 import { flatten } from "./workouts.js";
 import { dayName, draftThr } from "./photo.js";
 import { render, type Child } from "./jsx.js";
@@ -264,6 +266,7 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
   const list = sessionsOn(plan, date);
   if (!list.length) return null;
   const main = plan.lifts?.[date];
+  const openRide = (plan.weeks ? allSessions(plan) : []).some((x) => x.date === date && (x.status === "planned" || x.status === "missed") && sportOf(workoutById(x.workoutId)) !== "run");
   const picked = !!plan.liftMain?.[date];
   const Btn = ({ id, label }: { id: string; label: string }) => (
     <form method="post" action={`${base}/day/${date}`} class="mainpick">
@@ -293,8 +296,10 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
         ) : (
           <span>{gym ? "Extra session" : "Not counted as strength"}</span>
         );
+        // Any extra ride can be added to the day's ride workout while that isn't done (or was this ride's).
         const taken = ride && !!l.id && !!plan.unmatched?.[date]?.includes(l.id);
-        const action = taken && base ? (
+        const canAdd = ride && !!l.id && !!base && (taken || openRide);
+        const action = canAdd ? (
           <CardFoot base={base} date={date} action="rematch" id={l.id} label="Add to plan" fromToday={fromToday}>
             Counts for your load and fatigue, not as a planned workout.
           </CardFoot>
@@ -310,7 +315,7 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
             <p class="ridesum">{bits.join(" · ")}</p>
             <TeLine a={teFor(te, l.start ? { start: l.start } : { name: l.name, ...(run ? { sport: "run" } : ride ? { sport: "ride" } : {}) })} />
             <HrGraph trace={traces?.[l.id || ""]} />
-            {ride && !taken ? <p class="note sm mx-0 mt-1 mb-0">Counts for your load and fatigue, not as a planned workout.</p> : null}
+            {ride && !canAdd ? <p class="note sm mx-0 mt-1 mb-0">Counts for your load and fatigue, not as a planned workout.</p> : null}
             {action}
           </div>
         );
