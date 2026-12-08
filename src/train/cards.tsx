@@ -172,14 +172,22 @@ export const RideLegend = ({ trace }: { trace: any }) =>
       ) : null}
     </ul>
   ) : null;
-/** "Don't count this ride": takes the ride off a done workout (adapt.ts unmatchRide). */
+/** A card's footer row: a line of text on the left, one button on the right (above a divider). */
+const CardFoot = ({ base, date, action, id, label, fromToday = false, children }: { base: string; date: Day; action: string; id?: string; label: string; fromToday?: boolean; children?: any }) => (
+  <form method="post" action={`${base}/day/${date}`} class="cardfoot">
+    <input type="hidden" name="action" value={action} />
+    {id ? <input type="hidden" name="id" value={id} /> : null}
+    {fromToday ? <input type="hidden" name="back" value="today" /> : null}
+    <span>{children}</span>
+    <button class="ghost small" type="submit">{label}</button>
+  </form>
+);
+/** "Remove from plan": takes the ride off a done workout (adapt.ts unmatchRide); it becomes an extra ride. */
 export const UnmatchButton = ({ base, date, fromToday = false }: { base: string; date: Day; fromToday?: boolean }) =>
   base ? (
-    <form method="post" action={`${base}/day/${date}`} class="mainpick">
-      <input type="hidden" name="action" value="unmatch" />
-      {fromToday ? <input type="hidden" name="back" value="today" /> : null}
-      <button class="ghost small" type="submit">Don't count this ride</button>
-    </form>
+    <CardFoot base={base} date={date} action="unmatch" label="Remove from plan" fromToday={fromToday}>
+      Not this workout? Keep it as an extra ride.
+    </CardFoot>
   ) : null;
 /** A finished workout: legend for its graph, what you rode, Garmin's training effect and the score. */
 export const DoneWorkout = ({ s, trace, te, w, cards = false }: { s: any; trace: any; te: any; w?: Partial<Workout> | null; cards?: boolean }) => (
@@ -248,12 +256,9 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
         );
         const taken = ride && !!l.id && !!plan.unmatched?.[date]?.includes(l.id);
         const action = taken && base ? (
-          <form method="post" action={`${base}/day/${date}`} class="mainpick">
-            <input type="hidden" name="action" value="rematch" />
-            <input type="hidden" name="id" value={l.id} />
-            {fromToday ? <input type="hidden" name="back" value="today" /> : null}
-            <button class="ghost small" type="submit">Count it as the workout</button>
-          </form>
+          <CardFoot base={base} date={date} action="rematch" id={l.id} label="Add to plan" fromToday={fromToday}>
+            Counts for your load and fatigue, not as a planned workout.
+          </CardFoot>
         ) : run || ride || !l.id || !base ? null : isMain ? (picked && !gym ? <Btn id="" label="Don't count it as strength" /> : null) : <Btn id={l.id} label={gym || main ? "Make this the main session" : "Count it as my strength session"} />;
         return (
           <div class={`card lift${isMain ? " main" : ""}`}>
@@ -266,7 +271,7 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
             <p class="ridesum">{bits.join(" · ")}</p>
             <TeLine a={teFor(te, l.start ? { start: l.start } : { name: l.name, ...(run ? { sport: "run" } : ride ? { sport: "ride" } : {}) })} />
             <HrGraph trace={traces?.[l.id || ""]} />
-            {ride ? <p class="note sm mx-0 mt-1 mb-0">Counts for your load and fatigue, not as a planned workout.</p> : null}
+            {ride && !taken ? <p class="note sm mx-0 mt-1 mb-0">Counts for your load and fatigue, not as a planned workout.</p> : null}
             {action}
           </div>
         );
