@@ -12,7 +12,7 @@
 }
 /* The ring is the five readiness colour steps (red, orange, amber, green, blue), notched where one ends, styled like
    the Plan page's phase bar: the step the score falls in is bright, the others are dimmed, and a tick marks the
-   score. t-1 to t-5 (readyTier in cards.tsx) pick the bright step; --c is its colour. */
+   score. t-1 to t-5 (readyTier in cards.tsx) pick the bright step; --c is its colour, which also colours the number. */
 .ring {
   --c: var(--accent);
   --gap: var(--card);
@@ -62,7 +62,7 @@
   height: 50px;
   border-radius: 50%;
   background: var(--card);
-  color: var(--ink);
+  color: color-mix(in srgb, var(--c) 72%, var(--ink));
   display: grid;
   place-items: center;
   font-size: 19px;
