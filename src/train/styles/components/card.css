@@ -70,7 +70,8 @@ h2 .muted {
 }
 
 /* A card's footer: text left, one action right, under a divider (wraps on narrow screens). */
-form.cardfoot {
+form.cardfoot,
+div.cardfoot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -80,8 +81,18 @@ form.cardfoot {
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
-form.cardfoot span {
+form.cardfoot span,
+div.cardfoot span {
   flex: 1 1 140px;
   color: var(--muted);
   font-size: 13px;
+}
+div.cardfoot .footacts {
+  display: flex;
+  gap: 6px;
+}
+[id="move"],
+[id="swap"],
+[id="shorter"] {
+  scroll-margin-top: 72px;
 }

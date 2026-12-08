@@ -346,9 +346,15 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
           {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : <p class="note text-[15px] text-ink">{w.about}</p>}
           {s.status === "done" && s.actual?.ids?.length ? <UnmatchButton base={base} date={s.date} fromToday /> : null}
           {s.status === "planned" ? (
-            <a class="btn ghost small" href={`${base}/day/${s.date}`}>
-              Move, swap or shorten
-            </a>
+            // Three changes, three buttons: each opens its part of the day page.
+            <div class="cardfoot">
+              <span>Another day, another workout or less time?</span>
+              <div class="footacts">
+                <a class="btn ghost small" href={`${base}/day/${s.date}#move`}>Move</a>
+                <a class="btn ghost small" href={`${base}/day/${s.date}#swap`}>Swap</a>
+                <a class="btn ghost small" href={`${base}/day/${s.date}#shorter`}>Shorten</a>
+              </div>
+            </div>
           ) : null}
         </div>
       );
