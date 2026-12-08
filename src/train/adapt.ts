@@ -121,6 +121,7 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
     return out;
   };
   pruneUnmatched(plan, today);
+  prunePicked(plan, today);
   const byDay = daysOf((activities || []).filter(activityIs("ride")));
   const runsByDay = daysOf((activities || []).filter(activityIs("run")));
   const changes = [];
@@ -132,12 +133,14 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
     const acts = ((sportOf(w) === "run" ? runsByDay : byDay)[s.date] || []).filter((a: any) => !(a.id && off.has(a.id)));
     // Today: done as soon as the ride is in (the webhook makes that minutes after uploading), never missed yet.
     if (s.date === today && !acts.length && !recheck) continue;
-    const m = w && matchRide(w, acts);
+    const pick = plan.picked?.[s.date];
+    const pm = pick ? acts.find((a: any) => a.id === pick) : null;
+    const m = pm || (w && matchRide(w, acts));
     const load = num(m?.icu_training_load) || 0;
     const time = num(m?.moving_time) || 0;
     // A short ride (a commute, a spin to the shops) never stands in for the workout: it needs half its time too.
     // The rider can still take a ride off the workout (unmatchRide).
-    const fits = m && time >= w.duration * MIN_TIME && (load >= w.tss * 0.5 || (!load && time >= 1800));
+    const fits = !!pm || (m && time >= w.duration * MIN_TIME && (load >= w.tss * 0.5 || (!load && time >= 1800)));
     if (fits) {
       if (recheck && s.actual!.ids?.[0] === m.id && m.id) continue;
       const others = acts.filter((a) => a !== m);
@@ -182,6 +185,8 @@ export function unmatchRide(plan: Plan, date: Day, today: Day) {
   const s = allSessions(plan).find((x) => x.date === date && x.status === "done" && x.actual?.ids?.length);
   if (!s) return { error: "No ride counts as a workout on that day." };
   const ids = s.actual!.ids!;
+  if (plan.picked?.[date] && ids.includes(plan.picked[date])) delete plan.picked[date];
+  if (plan.picked && !Object.keys(plan.picked).length) delete plan.picked;
   const list = new Set([...(plan.unmatched?.[date] || []), ...ids]);
   (plan.unmatched ||= {})[date] = [...list];
   delete s.actual;
@@ -191,14 +196,20 @@ export function unmatchRide(plan: Plan, date: Day, today: Day) {
   const w = workoutById(s.workoutId);
   return { text: `That ride no longer counts as ${w?.name || "the workout"}.` };
 }
+// "Add to plan": any extra ride of the day (a commute, one taken off before) counts as the day's ride workout,
+// whatever its length; the next ride check (at once) marks it done.
 export function rematchRide(plan: Plan, date: Day, id: string, today: Day) {
-  const list = plan.unmatched?.[date] || [];
-  if (!list.includes(id)) return { error: "That ride isn't taken off a workout." };
-  plan.unmatched![date] = list.filter((x) => x !== id);
-  if (!plan.unmatched![date].length) delete plan.unmatched![date];
-  if (!Object.keys(plan.unmatched!).length) delete plan.unmatched;
+  const s = allSessions(plan).find((x) => x.date === date && x.status !== "skipped" && sportOf(workoutById(x.workoutId)) !== "run");
+  if (!id || !s) return { error: "There's no ride planned on that day." };
+  const list = (plan.unmatched?.[date] || []).filter((x) => x !== id);
+  if (plan.unmatched) {
+    if (list.length) plan.unmatched[date] = list;
+    else delete plan.unmatched[date];
+    if (!Object.keys(plan.unmatched).length) delete plan.unmatched;
+  }
+  (plan.picked ||= {})[date] = id;
   delete plan.ridesCheckedAt;
-  return { text: "That ride can count as the workout again." };
+  return { text: `That ride now counts as ${workoutById(s.workoutId)?.name || "the workout"}.` };
 }
 // Old entries go after 60 days.
 export function pruneUnmatched(plan: Plan, today: Day) {
@@ -206,6 +217,10 @@ export function pruneUnmatched(plan: Plan, today: Day) {
   for (const d of Object.keys(plan.unmatched)) if (d < addDays(today, -60)) delete plan.unmatched[d];
   if (!Object.keys(plan.unmatched).length) delete plan.unmatched;
 }
+const prunePicked = (plan: Plan, today: Day) => {
+  for (const d of Object.keys(plan.picked || {})) if (d < addDays(today, -60)) delete plan.picked![d];
+  if (plan.picked && !Object.keys(plan.picked).length) delete plan.picked;
+};
 
 // Strength sessions (see isLift) aren't planned here either, but each finished one is kept for display, and so is
 // any other session that isn't a ride, run or walk (physio, yoga, swims: "other"). plan.extras: { date: [{ id, name,

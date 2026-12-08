@@ -133,6 +133,8 @@ export interface Plan {
   liftMain?: Record<Day, any>;
   // Rides the rider took off a planned workout ("Don't count this ride"): never matched to one again.
   unmatched?: Record<Day, string[]>;
+  // The ride the rider added to the day's workout ("Add to plan"): counts as it whatever its length.
+  picked?: Record<Day, string>;
   /** Workouts the coach built (custom.ts): their definition; useCustom works out level, duration and TSS. */
   custom?: Record<string, Pick<Workout, "id" | "cat" | "name" | "about" | "steps"> & { sport?: string }>;
   log?: any[];

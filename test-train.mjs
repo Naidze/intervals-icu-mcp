@@ -1391,6 +1391,25 @@ await post("/watts-next/plan/end", {});
   ez.unmatched = { "2026-09-01": ["x"], [d]: ["r1"] };
   markCompletion(ez, [ride], d);
   assert(Object.keys(ez.unmatched).join() === d, "old entries are dropped after 60 days");
+  {
+    // a short ride that never matched (too short) can be added to the plan too, and then counts whatever its length
+    const q = mk(), ev = { ...ride, id: "r9", moving_time: 960, icu_training_load: 10 };
+    markCompletion(q, [ride, ev], d);
+    applyLifts(q, [ride, ev], d);
+    assert(q.weeks[0].sessions[0].status === "planned" && q.extras[d].length === 2, "two short rides: both extra, the workout still planned");
+    let h = liftCards(q, d, {}, "/watts-next", true);
+    assert((h.match(/value="rematch"/g) || []).length === 2, "both can be added to the plan");
+    assert(rematchRide(q, d, "r9", d).text && q.picked[d] === "r9", "Add to plan picks that ride");
+    markCompletion(q, [ride, ev], d);
+    applyLifts(q, [ride, ev], d);
+    assert(q.weeks[0].sessions[0].status === "done" && q.weeks[0].sessions[0].actual.ids[0] === "r9" && q.extras[d].map((x) => x.id).join() === "r1", "it counts as the workout; the other stays an extra ride");
+    h = liftCards(q, d, {}, "/watts-next", true);
+    assert(!h.includes('value="rematch"'), "once the workout is done, extra rides can't be added on top");
+    unmatchRide(q, d, d);
+    assert(!q.picked && q.weeks[0].sessions[0].status === "planned", "Remove from plan drops the pick");
+    const none = { weeks: [{ start: "2026-11-30", sessions: [] }], log: [] };
+    assert(rematchRide(none, d, "r1", d).error, "nothing to add to on a day without a ride");
+  }
   { const q = mk(); q.weeks[0].sessions[0].workoutId = "rec-30"; markCompletion(q, [{ ...ride, moving_time: 800 }], d); assert(q.weeks[0].sessions[0].status === "planned", "a ride under half the planned time doesn't count"); }
   { const q = mk(); q.weeks[0].sessions[0].workoutId = "rec-30"; markCompletion(q, [{ ...ride, moving_time: 1500, icu_training_load: 10 }], d); assert(q.weeks[0].sessions[0].status === "done", "a ride of most of the planned time does"); }
   html = adaptedNote({ log: [] }, [{ date: d, workoutId: "rec-30", original: "th-3x10", adapted: "rest", status: "planned" }], d);
