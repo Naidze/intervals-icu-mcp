@@ -187,7 +187,24 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
     <>
       {card}
       <h2 id="move">Change this {noun}</h2>
-      <form class="card row" method="post" action={`${base}/day/${date}`}>
+      {/* Today's Change button and the Plan page jump here (#move = the section heading, #swap, #shorter). */}
+      <div class="card" id="swap">
+        {alt.shorter.length ? null : <span id="shorter"></span>}
+        {/* The way out of the suggestions comes first, so it's seen before the long list (same row style as card footers). */}
+        <div class="cardhead">
+          <span>None of these? Pick any workout from the library.</span>
+          <a class="btn ghost small" href={`${base}/workouts?for=${date}`}>
+            Browse library
+          </a>
+        </div>
+        <AltList base={base} date={date} title="Similar" list={alt.similar} thr={thr} />
+        <AltList base={base} date={date} title="Shorter" list={alt.shorter} thr={thr} id="shorter" />
+        <AltList base={base} date={date} title="Easier" list={alt.easier} thr={thr} />
+        <AltList base={base} date={date} title="Harder" list={alt.harder} thr={thr} />
+        <AltList base={base} date={date} title={`Easy ${noun} instead`} list={alt.easy} thr={thr} />
+      </div>
+      {/* Moving the day comes after the swap picks: swapping is the more common change. */}
+      <form class="card row mt-3" method="post" action={`${base}/day/${date}`}>
         <input type="hidden" name="action" value="move" />
         <div class="grow">
           <label for="to">Move to</label>
@@ -202,18 +219,6 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         </div>
         <button type="submit">Move</button>
       </form>
-      {/* Today's Move / Swap / Shorten buttons jump here (#move, #swap, #shorter). */}
-      <div class="card mt-3" id="swap">
-        {alt.shorter.length ? null : <span id="shorter"></span>}
-        <AltList base={base} date={date} title="Similar" list={alt.similar} thr={thr} />
-        <AltList base={base} date={date} title="Shorter" list={alt.shorter} thr={thr} id="shorter" />
-        <AltList base={base} date={date} title="Easier" list={alt.easier} thr={thr} />
-        <AltList base={base} date={date} title="Harder" list={alt.harder} thr={thr} />
-        <AltList base={base} date={date} title={`Easy ${noun} instead`} list={alt.easy} thr={thr} />
-        <p class="note">
-          Or pick anything from the <a href={`${base}/workouts?for=${date}`}>library</a>.
-        </p>
-      </div>
       {others([
         { action: `${base}/day/${date}`, fields: { action: "skip" }, title: <>Skip this {noun}</>, sub: <>It's removed from your Intervals.icu calendar.</>, danger: true },
         strengthAction,

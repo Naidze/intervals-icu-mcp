@@ -81,8 +81,20 @@ div.cardfoot {
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
+/* The same row at the top of a card (the swap list's "Browse library"), with the divider below. */
+div.cardhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0 0 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
 form.cardfoot span,
-div.cardfoot span {
+div.cardfoot span,
+div.cardhead span {
   flex: 1 1 140px;
   color: var(--muted);
   font-size: 13px;
