@@ -1737,6 +1737,8 @@ assert(r.status === 303 && JSON.parse(store.get("train:checkin:" + tday)).feel =
   gh = await (await req("/watts-next/")).text();
   assert(!gh.includes("Go longer") && gh.includes("Bring back") && gh.includes("because you feel great"), "then Today shows the Adjusted note with Bring back instead of the offer");
   await post(`/watts-next/day/${tday}`, { action: "set", workout: ts.workoutId });
+  gh = await (await req("/watts-next/")).text();
+  assert(gh.includes("Feeling great? Go longer") && !gh.includes("Adjusted from"), "Bring back to the planned ride: the Go longer offer is back");
   const gp2 = JSON.parse(store.get("train:plan"));
   const g2 = allSessions(gp2).find((s) => s.date === tday);
   delete g2.adapted;

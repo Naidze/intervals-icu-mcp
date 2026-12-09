@@ -193,13 +193,14 @@ function AdaptedNote({ plan, todays, today, base = "" }: { plan: any; todays: an
     );
   return <div class="flash">{text_}</div>;
 }
-// A Great check-in with nothing eased today: offer a longer take on the ride (same kind, about 15 min more) as a
+// A Great check-in with today's ride as planned (nothing eased, or put back): offer a longer take on the ride (same kind, about 15 min more) as a
 // footer-style row. Taking it is a manual change, so Today's "Adjusted from" note then offers Bring back.
 function LongerOffer({ plan, todays, today, base }: { plan: any; todays: any[]; today: string; base: string }) {
   const c = plan.readiness?.date === today ? plan.readiness.checkin : null;
   if (!c || Number(c.feel) !== 5 || c.sick) return null;
   const s = todays.find((x) => x.status === "planned");
-  if (!s || s.adapted) return null;
+  // Only while the ride is the planned one: never set (or put back with Bring back), or put back by Great.
+  if (!s || (s.original && s.original !== s.workoutId) || ["ease", "rest", "rpe-easier", "run"].includes(s.adapted)) return null;
   const w = workoutById(s.workoutId), alt = longerOption(plan, s);
   if (!w || !alt) return null;
   const more = Math.round((alt.duration - w.duration) / 60);
