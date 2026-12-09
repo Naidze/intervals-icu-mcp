@@ -9,7 +9,7 @@ import { NeedOwner } from "./workoutpages.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
-import { DoneWorkout, LiftCards, OfferCard, OkMark, PlanMark, ReadyRing, StatusMark, TssTip, UnmatchButton } from "./cards.js";
+import { DoneWorkout, LiftCards, OfferCard, OkMark, PlanMark, ReadyRing, StatusMark, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
 import { FEELINGS, isStrengthDay, logChanges, sessionsOn } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { AI_TRIES, noteStale, runDaily } from "./daily.js";
@@ -344,6 +344,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
           </div>
           <PowerGraph steps={w.steps} units={U(w)} ride={s.status === "done" ? trace : null} />
           {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : <p class="note text-[15px] text-ink">{w.about}</p>}
+          {s.status === "done" && s.actual ? <ShareFoot base={base} date={s.date} fromToday run={w?.sport === "run"} /> : null}
           {s.status === "done" && s.actual?.ids?.length ? <UnmatchButton base={base} date={s.date} fromToday /> : null}
           {s.status === "planned" ? (
             // One button: the day page's "Change this ride" part (move, swap, shorter...).

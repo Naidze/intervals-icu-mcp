@@ -20,6 +20,7 @@ import { applyThresholds, getThrSkip, skipThresholds } from "./garminthr.js";
 import { readinessPage } from "./readypage.js";
 import { LOGIN_ERRORS, TOKEN_ERR, loginPage, settingsPage, waitingPage } from "./settingspage.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
+import { shareCard, sharePage } from "./share.js";
 import { RUN_BUDGET_MS, aiRetryDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteStale, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { loadPlan, removeFutureEvents, savePlan } from "./sync.js";
 import { allSessions, weekOf } from "./plan.js";
@@ -206,6 +207,15 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (!plan) return redirect(base + "/plan/new");
     if (method === "GET") return dayPage({ ...ctx, trace: await getRideTrace(env, dm[1]), liftTrace: await getLiftTraces(env, plan, dm[1]), te: garminFor(owner) ? await getTE(env, dm[1]) : null }, plan, dm[1], today);
     if (method === "POST") return dayAction(ctx, dm[1], await request.formData(), today);
+  }
+  const sm = path.match(/^\/share\/(\d{4}-\d{2}-\d{2})(?:\/([A-Za-z0-9_-]+))?$/);
+  if (sm && method === "GET") {
+    const plan = await loadPlan(env);
+    if (!plan) return redirect(base + "/");
+    const [, date, id = ""] = sm;
+    const card = shareCard(plan, date, id ? null : await getRideTrace(env, date), id ? await getLiftTraces(env, plan, date) : null, id);
+    const back = url.searchParams.get("back") === "today" ? base + "/" : `${base}/day/${date}`;
+    return card ? sharePage(base, card, back) : redirect(back);
   }
   if (path === "/plan/put" && method === "POST") {
     const form = await request.formData();
