@@ -1,0 +1,83 @@
+/* A finished workout's result panel (cards.tsx DoneWorkout): what you rode as a grid of numbers, the workout
+   score, Garmin's training effect and your RPE, in one soft block with even gaps, apart from the plan below it. */
+.done {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 16px 0 0;
+  padding: 16px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+.done > * {
+  margin: 0;
+}
+.ridehead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin-bottom: -6px;
+}
+.ridehead span {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ridehead b {
+  font-weight: 600;
+  font-size: 15px;
+}
+dl.ridestats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 12px 16px;
+}
+dl.ridestats div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+}
+dl.ridestats dd {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+dl.ridestats dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+/* The score and Garmin's bars each get a divider above, so the panel reads as three groups. */
+.done p.scoreline,
+.done .te {
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.done .te {
+  max-width: none;
+}
+.done .te .terow {
+  max-width: 520px;
+}
+.done .tebar {
+  background: var(--line);
+}
+.done p.scoreline .note {
+  margin-top: 4px;
+}
+/* The plan's description and steps, then the footer rows, each with a clear gap. */
+.done + p.note {
+  margin-top: 20px;
+}
+.done + .cardfoot,
+ul.steps + .cardfoot {
+  margin-top: 20px;
+}
+ul.legend + ul.legend {
+  margin-top: 2px;
+}

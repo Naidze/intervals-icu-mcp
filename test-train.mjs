@@ -1695,7 +1695,7 @@ if (!allSessions(p1).some((s) => s.date === yday)) {
   assert(sc.score >= 9 && sc.scored.exec >= 0.95 && sc.scored.power && calls.some((c) => c.url.includes("/activity/i9/streams?types=watts")), `a ride that follows the plan scores high (${sc.score})`);
   const dh = await (await req("/watts-next/day/" + yday)).text();
   assert(dh.includes("Workout score") && dh.includes(sc.score.toFixed(1)), "the day page shows the workout score");
-  assert(dh.includes("Your ride: Zwift - Watopia") && dh.includes("35.2 km") && dh.includes("NP 196 W") && dh.includes("HR 141 (max 168)") && dh.includes("70 of 73 min"), "the day page shows the ride itself and what the score compared");
+  assert(dh.includes("<span>Your ride</span><b>Zwift - Watopia</b>") && dh.includes("35.2 km") && dh.includes("<dt>NP</dt><dd>196 W</dd>") && dh.includes("<dt>HR · max 168</dt><dd>141 bpm</dd>") && dh.includes("70 of 73 min"), "the day page shows the ride itself and what the score compared");
   const tr = JSON.parse(store.get("train:ride:" + yday));
   assert(tr.step === 30 && tr.w.length === Math.ceil(MOCKS[0].data.length / 30) && dh.includes('class="gride"') && dh.includes("Your power"), "the ride's power is drawn over the planned graph");
   assert(tr.h.length === tr.w.length && tr.h.every((v) => v > 0) && dh.includes('class="ghr"') && dh.includes("bpm") && dh.includes("Heart rate"), "heart rate is drawn as a second line, dropouts left out");
@@ -2739,9 +2739,9 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(empty.includes("No Garmin data yet"), "without Garmin data the page says so");
   // Training effect per activity, kept per day and shown on activity details.
   const { putTE, getTE, teFor } = await import("./src/train/garminready.js");
-  const { teLine, RideSummary: RS } = await import("./src/train/cards.js");
+  const { teLine, DoneWorkout: DW } = await import("./src/train/cards.js");
   const { render: rnd2 } = await import("./src/train/jsx.js");
-  const rideSummary = (s, te) => rnd2(RS({ s, te }));
+  const rideSummary = (s, te) => rnd2(DW({ s, te, trace: null }));
   const scoped = { ...env, USERS: { ...USERS } };
   await putTE(env, snap);
   const te3 = await getTE(env, "2026-12-03");

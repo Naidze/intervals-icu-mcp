@@ -150,7 +150,6 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         <p class="note text-[15px] text-ink">{w.about}</p>
         {s.original && s.original !== s.workoutId && !(s.status === "planned" && date >= today) ? <p class="note">Originally {workoutById(s.original).name}.</p> : null}
         <StepRows steps={w.steps} units={U(w)} />
-        {s.actual && s.rpe ? <p class="note">You rated it RPE {s.rpe}.</p> : null}
         {s.original && s.original !== s.workoutId && s.status === "planned" && date >= today ? (
           // Adjusted (readiness, coach, a swap): one tap puts the planned workout back, as on Today.
           <form method="post" action={`${base}/day/${date}`} class="cardfoot">
