@@ -161,7 +161,7 @@ export function sharePage(base: string, card: ShareCard, back: string) {
           </button>
         </div>
         <p class="note sm mx-0 mt-2.5 mb-0" id="sharemsg" role="status" aria-live="polite">
-          For Instagram Stories: tap Copy, open a new story and paste it in. The card comes in as a sticker you can move and resize.
+          For stories: tap Copy, open a new story and paste it in. The card comes in as a sticker you can move and resize.
         </p>
       </div>
       <p class="mt-3.5">
@@ -228,14 +228,14 @@ document.querySelectorAll('.seg').forEach(function(g){g.addEventListener('click'
 g.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-checked',x===b?'true':'false');});st[g.dataset.opt]=b.dataset.v;draw();});});
 var inp=document.getElementById('sharephoto'),off=document.getElementById('photooff'),pb=document.getElementById('photobtn'),pos=document.querySelector('[data-opt=pos]'),note=document.getElementById('photonote');
 function photoUi(){var on=!!st.img;off.hidden=!on;pb.hidden=on;pos.hidden=!on;note.textContent=on?'Your photo stays on this phone: nothing is uploaded.':'Add a photo to put the card on it, or share the card alone as a sticker.';
-copy.hidden=on;say(on?'Share sends the photo with the card on it (1080×1920, story size). Or save it and post it from your photos.':'For Instagram Stories: tap Copy, open a new story and paste it in. The card comes in as a sticker you can move and resize.');}
+copy.hidden=on;say(on?'Share sends the photo with the card on it (1080×1920, story size). Or save it and post it from your photos.':'For stories: tap Copy, open a new story and paste it in. The card comes in as a sticker you can move and resize.');}
 inp.addEventListener('change',function(){var f=inp.files&&inp.files[0];if(!f)return;var im=new Image();im.onload=function(){st.img=im;draw();photoUi();};im.onerror=function(){say('That photo could not be opened. Try another one.');};im.src=URL.createObjectURL(f);inp.value='';});
 off.addEventListener('click',function(){st.img=null;draw();photoUi();});
 var go=document.getElementById('sharego'),copy=document.getElementById('sharecopy'),save=document.getElementById('sharesave');
 var canFiles=!!(navigator.canShare&&navigator.canShare({files:[new File([''],'x.png',{type:'image/png'})]}));go.hidden=!canFiles;
 go.addEventListener('click',function(){blob().then(function(b){var f=new File([b],name(),{type:b.type});return navigator.share({files:[f]});}).catch(function(e){if(e&&e.name!=='AbortError')say('Sharing didn\\'t work here. Use Save, then post it from your photos.');});});
 copy.addEventListener('click',function(){if(!window.ClipboardItem||!navigator.clipboard||!navigator.clipboard.write){say('This browser can\\'t copy pictures. Use Save instead.');return;}
-navigator.clipboard.write([new ClipboardItem({'image/png':blob()})]).then(function(){say('Copied. Open a new Instagram story and paste it in (tap and hold, then Paste).');},function(){say('Copying didn\\'t work here. Use Save instead.');});});
+navigator.clipboard.write([new ClipboardItem({'image/png':blob()})]).then(function(){say('Copied. Open a new story and paste it in (tap and hold, then Paste).');},function(){say('Copying didn\\'t work here. Use Save instead.');});});
 save.addEventListener('click',function(){blob().then(function(b){var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name();document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1000);});});
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(draw);draw();
 })();`;

@@ -227,7 +227,7 @@ const CardFoot = ({ base, date, action, id, label, fromToday = false, children }
 export const ShareFoot = ({ base, date, id = "", fromToday = false, run = false }: { base: string; date: Day; id?: string; fromToday?: boolean; run?: boolean }) =>
   base ? (
     <div class="cardfoot">
-      <span>Post it to your Instagram story, on a photo or as a sticker.</span>
+      <span>Post it to your story, on a photo or as a sticker.</span>
       <a class="btn ghost small" href={`${base}/share/${date}${id ? "/" + encodeURIComponent(id) : ""}${fromToday ? "?back=today" : ""}`} aria-label={`Share this ${run ? "run" : "ride"}`}>
         Share
       </a>
