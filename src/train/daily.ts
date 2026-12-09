@@ -274,7 +274,7 @@ export async function renewNote(env: Env, today: Day, athlete: any) {
 // The day's first run is still to do (a new day, or a note from before NOTE_V).
 export const dailyDue = (plan: Plan, today: Day, env: Env) => !!plan && !(plan.adaptedOn === today && (plan.note?.v === NOTE_V || !hasCoachAI(env)));
 
-export async function runDaily(env: Env, owner: any, today: string, { force = false, fresh = false, athlete = null, budgetMs = 0 }: any = {}) {
+export async function runDaily(env: Env, owner: any, today: string, { force = false, fresh = false, athlete = null, budgetMs = 0, tapped = false }: any = {}) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return plan;
   if (!force && !dailyDue(plan, today, env)) return checkRides(env, owner, today, plan, athlete?.ftp);
@@ -286,9 +286,9 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   plan.readiness = { ...record, ...(prev?.aiTries ? { aiTries: prev.aiTries } : {}) };
   const facts = Array.isArray(acts) ? [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)] : [];
   if (Array.isArray(acts)) applyLifts(plan, acts, today);
-  // A Great check-in puts back today's eased ride first, so the AI review (or the rules) and the note see it.
+  // A Great check-in puts back today's eased ride first (tapped: this run is the check-in itself), so the AI review (or the rules) and the note see it.
   const ready = { ...ready0, great: Number((checkin as any)?.feel) === 5 && !(checkin as any)?.sick };
-  const great = greatRestore(plan, today, ready, (p: any) => windowProblems(p, today, addDays(today, 7)));
+  const great = greatRestore(plan, today, ready, (p: any) => windowProblems(p, today, addDays(today, 7)), { tapped });
   // With AI daily adjustments on, the AI coach decides (checked against the rules); otherwise, or when it
   // can't answer, the rules adapt today's ride to readiness.
   // In a timed run the AI review comes first and gets most of what's left (scoring rides and drawing traces can

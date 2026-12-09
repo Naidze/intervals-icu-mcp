@@ -192,7 +192,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     const feel = Number(form.get("feel"));
     const prev: any = (await getCheckin(env, today)) || {};
     await putCheckin(env, today, { feel: feel >= 1 && feel <= 5 ? feel : prev.feel || null, sick: form.get("sick") === "1", at: new Date().toISOString() });
-    if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch(() => null);
+    if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS, tapped: true }).catch(() => null);
     return redirect(base + "/");
   }
   if (path === "/rpe" && method === "POST") {

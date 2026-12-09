@@ -384,7 +384,9 @@ const GREAT_UNDO = ["ease", "rest", "rpe-easier", "ai"];
 // comes back, unless readiness still says rest. The ride is marked adapted "great" so the rules and the AI don't ease
 // it again while the check-in stays Great (a later Tired check-in can). `problems(plan)` (the AI review's rule check)
 // undoes a put-back that would break a rule, e.g. a hard ride next to one the AI moved in.
-export function greatRestore(plan: Plan, today: Day, ready: any, problems: ((p: Plan) => Set<unknown>) | null = null) {
+// An easier ride you picked yourself (on the day page or in the coach chat) is put back too, but only by the
+// check-in tap itself (`tapped`): a later run (Refresh, a ride upload) never overrides a pick made after it.
+export function greatRestore(plan: Plan, today: Day, ready: any, problems: ((p: Plan) => Set<unknown>) | null = null, { tapped = false } = {}) {
   const changes: any = [];
   if (!ready?.great || ready.band === "rest") return changes;
   const before = problems ? problems(plan) : null;
@@ -411,9 +413,11 @@ export function greatRestore(plan: Plan, today: Day, ready: any, problems: ((p: 
     return changes;
   }
   const s = allSessions(plan).find((x) => x.date === today && x.status === "planned");
-  if (!s || !s.original || s.original === s.workoutId || !GREAT_UNDO.includes(String(s.adapted))) return changes;
-  const was = workoutById(s.workoutId);
-  if (!workoutById(s.original)) return changes;
+  if (!s || !s.original || s.original === s.workoutId) return changes;
+  const was = workoutById(s.workoutId), orig = workoutById(s.original);
+  if (!was || !orig) return changes;
+  const easierPick = s.adapted === "manual" && tapped && (orig.tss || 0) > (was.tss || 0);
+  if (!GREAT_UNDO.includes(String(s.adapted)) && !easierPick) return changes;
   s.workoutId = s.original;
   s.role = isHard(s) ? "quality" : s.role === "quality" ? "endurance" : s.role;
   s.adapted = "great";
@@ -423,7 +427,7 @@ export function greatRestore(plan: Plan, today: Day, ready: any, problems: ((p: 
     plan.weeks = JSON.parse(snap);
     return changes;
   }
-  changes.push({ date: today, kind: "restored", text: `Back to ${workoutById(s.workoutId).name} today (was eased to ${was.name}): you feel great.` });
+  changes.push({ date: today, kind: "restored", text: `Back to ${orig.name} today (was ${easierPick ? "changed" : "eased"} to ${was.name}): you feel great.` });
   return changes;
 }
 

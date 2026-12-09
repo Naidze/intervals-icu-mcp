@@ -273,6 +273,11 @@ assert(q2.workoutId === q2Was.id && !q2.adapted && ch[0].kind === "restored", "f
   adaptToday(gp, gq2.date, { band: "ease", reasons: [], score: 55 });
   gq2.adapted = "run";
   assert(greatRestore(gp, gq2.date, { band: "go", reasons: [], score: 80, great: true }).length === 0 && gq2.workoutId !== was2, "a ride eased after a run stays eased");
+  // An easier ride you picked yourself: put back only by the Great tap itself, and never a harder pick.
+  gq2.adapted = "manual";
+  assert(greatRestore(gp, gq2.date, { band: "go", reasons: [], score: 80, great: true }).length === 0 && gq2.workoutId !== was2, "a later run doesn't override your own easier pick");
+  const mch = greatRestore(gp, gq2.date, { band: "go", reasons: [], score: 80, great: true }, null, { tapped: true });
+  assert(gq2.workoutId === was2 && gq2.adapted === "great" && mch[0].text.includes("was changed to"), "tapping Great puts back the planned ride over your own easier pick");
   // A rest day the coach made comes back on Great, and the rule check can veto a put-back.
   const rp = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "75", day3: "60", day4: "75", day6: "150", day7: "90" }), "2026-11-30"), "2026-11-30");
   const rq = rp.weeks[1].sessions.find((s) => s.role === "quality");
@@ -293,6 +298,8 @@ assert(q2.workoutId === q2Was.id && !q2.adapted && ch[0].kind === "restored", "f
   lp.days = { 3: 60 };
   ls.workoutId = "end-60";
   assert(longerOption(lp, ls) === null, "no longer option when the day has no more time");
+  Object.assign(ls, { workoutId: "end-75", original: "end-60", adapted: "manual" });
+  assert(greatRestore(lp, ls.date, { band: "go", reasons: [], score: 80, great: true }, null, { tapped: true }).length === 0 && ls.workoutId === "end-75", "Go longer isn't undone by tapping Great again");
 }
 
 const past = ap.weeks[1].sessions.filter((s) => s.date < ap.weeks[2].start && s.status !== "skipped"); // the rest day stays a rest day
