@@ -8,7 +8,7 @@ import { isStrengthDay, sessionsOn } from "./adapt.js";
 import { makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength } from "./manage.js";
 import { buildDraft } from "./custom.js";
 import { PHASES, allSessions, weekLoad, weekOf } from "./plan.js";
-import { CATEGORIES, RUN_CATEGORIES, flatten, libraryFor, workoutById } from "./workouts.js";
+import { CATEGORIES, RUN_CATEGORIES, flatten, libraryFor, toIntervalsText, workoutById } from "./workouts.js";
 import { fmtPace, paceAt } from "./sport.js";
 import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls, toolTurn } from "./workersai.js";
 import { AI_CONFIG, AI_NAMES, CHAINS, MODEL_NAMES } from "./ai-config.js";
@@ -439,7 +439,12 @@ export function todayLine(plan: Plan, today: Day) {
       const left = live.filter((s) => s.status !== "done").map((s) => workoutById(s.workoutId)?.name);
       return `TODAY (${today}): a riding day, NOT a rest day. The rider has already done today's ride: ${how}.${left.length ? ` Still to ride today: ${left.join(" and ")}.` : ""}${also} So today's note is about the finished ride (how it went, recovery and fuelling for the rest of the day), not a ride still to do.${left.length ? "" : nextTxt}`;
     }
-    return `TODAY (${today}): ${what}.${also}${otherTxt(plan, today)}`;
+    // The steps of what's still to do, so "a similar run" or "the same but shorter" can be built from them.
+    const steps = live.filter((s) => s.status === "planned").map((s) => {
+      const w = workoutById(s.workoutId);
+      return w?.steps ? ` ${w.name} steps (${w.sport === "run" ? "% of threshold pace" : "% of FTP"}): ${toIntervalsText(w.steps, { sport: w.sport === "run" ? "run" : "ride" }).split("\n").map((x: string) => x.replace(/^[-\s]+/, "").trim()).filter(Boolean).join("; ")}.` : "";
+    }).join("");
+    return `TODAY (${today}): ${what}.${steps}${also}${otherTxt(plan, today)}`;
   }
   const skipped = rides.length ? ` (${workoutById(rides[0].workoutId)?.name} was taken off)` : "";
   const lifted = plan.lifts?.[today] ? ` The strength session is done (${Math.round((plan.lifts[today].time || 0) / 60)} min).` : "";
@@ -632,7 +637,7 @@ const TOOLS = [
       },
       {
         name: "set_ride",
-        description: "Put a library workout (ride or run) on a date: replaces that day's workout, or adds one on a rest day.",
+        description: "Put a library workout (ride or run) on a date: replaces that day's workout, or adds one on a rest day. One swap is shown to the athlete as a preview (steps and graph) with Save / Cancel and changes nothing until they agree.",
         parameters: { type: "OBJECT", properties: { date: { type: "STRING" }, workout_id: { type: "STRING" } }, required: ["date", "workout_id"] },
       },
       {
@@ -727,7 +732,7 @@ export function easyWorkout(sport: string, min: number) {
     : { name: `Endurance ${m}`, about: "Steady Z2 riding at a pace you could chat at.", steps: [R(10, 50, 65, "Warm-up"), { d: (m - 15) * 60, p: 68, label: "Endurance" }, R(5, 60, 50, "Cool-down")] };
 }
 // A library workout as a preview to Save.
-const libDraft = (w: any, date: Day, name = w.name) => ({ kind: w.sport === "run" ? "run" : "ride", from: "coach", name, date, steps: w.steps, ...(w.about ? { note: w.about } : {}), status: "pending" });
+const libDraft = (w: any, date: Day, name = w.name) => ({ kind: w.sport === "run" ? "run" : "ride", from: "coach", workoutId: w.id, name, date, steps: w.steps, ...(w.about ? { note: w.about } : {}), status: "pending" });
 // Fixes a built workout that doesn't match the ask: an easy one with harder blocks, or the wrong length.
 // Returns { draft } (maybe replaced), or { error } to send back to the model once for a structured workout.
 function fitDraft(draft: any, ask: any, ctx: any) {
@@ -785,6 +790,16 @@ function runTool(plan: Plan, call: any, today: string, ctx: any = {}) {
     res.draft = fit.draft;
     (ctx.drafts || []).push(res.draft);
     return { ok: true, preview: `Showing ${res.draft!.name} to the athlete for ${res.draft!.date}; it's saved only when they agree.` };
+  }
+  // One workout swapped for a library one: a preview with its steps and graph first (like build_workout), so the
+  // athlete sees what they get before anything changes. Several swaps in one answer (a week reshuffle) still
+  // happen at once. A friend asked for "a similar run" and got only "Done", with no graph to check.
+  if (call.name === "set_ride" && ctx.drafts && !ctx.manySwaps) {
+    const date = String(a.date), w = workoutById(String(a.workout_id));
+    const check = setWorkout(structuredClone(plan), date, String(a.workout_id), today);
+    if (check.error) return { error: check.error };
+    ctx.drafts.push(libDraft(w, date));
+    return { ok: true, preview: `Showing ${w.name} to the athlete for ${date}; it goes on the plan only when they agree.` };
   }
   let res;
   if (call.name === "move_ride") res = moveSession(plan, String(a.from), String(a.to), today);
@@ -908,6 +923,7 @@ async function geminiChat(env: Env, plan: Plan, today: string, athlete: any, h: 
       return { reply, changes };
     }
     contents.push({ role: "model", parts });
+    ctx.manySwaps = calls.filter((p: any) => p.functionCall.name === "set_ride").length > 1;
     const results = calls.map((p: any) => {
       const result = runTool(plan, p.functionCall, today, ctx);
       if (result.done) changes.push(result.done);
@@ -929,11 +945,15 @@ const TOOL_NAMES = WORKERS_TOOLS.map((t: any) => t.name);
 // tool was called: nothing happened, and the athlete sees no preview. The model is told so once and asked to make
 // the call; if it still doesn't, the next model in the chain gets a go (its plain answer is kept in case none does).
 const FUTURE = "build|create|add|put|move|swap|skip|set|change|replace|make|update|save|schedule|find|search|look for|show you";
-const PAST = "built|created|added|put|moved|swapped|skipped|set|changed|replaced|made|updated|saved|scheduled";
+const PAST = "built|created|added|put|moved|swapped|switched|skipped|set|changed|replaced|made|updated|saved|scheduled";
 // Without "have": the words that can't be read another way ("I set off at 7" isn't a claim).
-const PAST_BARE = "built|created|added|moved|swapped|skipped|changed|replaced|updated|saved|scheduled";
+const PAST_BARE = "built|created|added|moved|swapped|switched|skipped|changed|replaced|updated|saved|scheduled";
+// An answer that opens with "Done!" or "Swapped it" but called no tool: the coach answered a friend's "change it
+// to a similar run" with only "Done", and nothing changed. Only at the start: "once you're done" or "today's ride
+// was changed this morning" (the app's own change) don't count.
+const SAID_DONE = `^\\W*(done|all set|all done|sorted)\\b(?! with\\b)|^\\W*(${PAST_BARE})\\b(?! to\\b)`;
 const PROMISE = new RegExp(
-  `(\\[workout (the coach built|read from)|\\bapp note\\b|\\bhere'?s (a|the) preview|\\bpreview of (the|this|your|what)|\\bi'?ll show you a preview` +
+  `(${SAID_DONE}|\\[workout (the coach built|read from)|\\bapp note\\b|\\bhere'?s (a|the) preview|\\bpreview of (the|this|your|what)|\\bi'?ll show you a preview` +
     `|\\b(i'?ll|i will|i'?m going to|i am going to|let me) (now |first |quickly )?(${FUTURE})\\b` +
     `|\\bi( have|'ve) (just |now )?(${PAST})\\b(?! to\\b)|\\bi (just |now )?(${PAST_BARE})\\b(?! to\\b)|\\b(it|this|the (workout|run|ride)) (is|has been) (now )?(saved|added|scheduled|created|updated)\\b)`,
   "i"
@@ -948,7 +968,7 @@ const SPELLED = (t: string) => /warm-?\s?up/i.test(t) && /cool-?\s?down/i.test(t
 export const promisesAction = (text: string) => PROMISE.test(String(text || "")) || PLACEHOLDER.test(String(text || "")) || (OFFER.test(String(text || "")) && SPELLED(String(text || "")));
 // What's left of an answer whose action never happened: sentences that claim it ("I changed today's workout",
 // "I'll find a base run") and placeholder lines go, so the athlete isn't told something was done.
-const CLAIM = new RegExp(`\\b(i'?ll|i will|i'?m going to|i am going to|let me|i (look for|search|find|show|build|create)\\b|i( have|'ve) (just |now )?(${PAST})\\b(?! to\\b)|i (just |now )?(${PAST_BARE})\\b(?! to\\b)|(it|this|the (workout|run|ride)) (is|has been) (now )?(saved|added|scheduled|created|updated)\\b|here'?s (a|the) preview|^(find|search for|look for|looking for) (workouts?|runs?|rides?)\\b|you can save it|save it or cancel|tap save)`, "i");
+const CLAIM = new RegExp(`${SAID_DONE}|\\b(i'?ll|i will|i'?m going to|i am going to|let me|i (look for|search|find|show|build|create)\\b|i( have|'ve) (just |now )?(${PAST})\\b(?! to\\b)|i (just |now )?(${PAST_BARE})\\b(?! to\\b)|(it|this|the (workout|run|ride)) (is|has been) (now )?(saved|added|scheduled|created|updated)\\b|here'?s (a|the) preview|^(find|search for|look for|looking for) (workouts?|runs?|rides?)\\b|you can save it|save it or cancel|tap save)`, "i");
 export function dropClaims(text: any) {
   const lines = String(text || "").split("\n").map((line) => {
     if (PLACEHOLDER.test(line)) return null;
@@ -1089,6 +1109,7 @@ async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h:
       return { reply, changes };
     }
     let allDone = true;
+    ctx.manySwaps = calls.filter((c: any) => c.name === "set_ride").length > 1;
     const results = calls.map((c: any) => {
       const result = runTool(plan, { name: c.name, args: c.args }, today, ctx);
       if (result.done) changes.push(result.done);

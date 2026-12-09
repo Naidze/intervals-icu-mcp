@@ -18,10 +18,10 @@ import { AI_CONFIG } from "./ai-config.js";
 import { parseSteps, placeCustom } from "./custom.js";
 import { TooSlow, askJSON, generate, hasGemini, readJSON, textOf, withTimeout, withWeekdays } from "./gemini.js";
 import { longDur } from "./graph.js";
-import { makeStrength } from "./manage.js";
+import { makeStrength, setWorkout } from "./manage.js";
 import { weekOf } from "./plan.js";
 import { syncPlan } from "./sync.js";
-import { flatten, toIntervalsText } from "./workouts.js";
+import { flatten, toIntervalsText, workoutById } from "./workouts.js";
 import { hasWorkersAI, replyText } from "./workersai.js";
 import type { Day, Env, Plan } from "../types.js";
 
@@ -210,7 +210,7 @@ export async function saveDraft({ owner }: any, plan: Plan, draft: any, date: Da
     const about = [coach ? "" : "From your workout photo.", draft.note || (coach ? "Built by your coach from what you asked for." : "")].filter(Boolean).join(" ");
     const sport = draft.kind;
     if (onPlan) {
-      const res = placeCustom(plan, { name: draft.name, about, steps: draft.steps, sport }, date, today);
+      const res = placeDraft(plan, draft, about, date, today);
       if (!res.error) {
         changes.push({ date: today, kind: "coach", text: `Coach: ${res.text}${coach ? "" : " (from your photo)"}` });
         logChanges(plan, changes, today);
@@ -279,9 +279,18 @@ export const withThr = (d: any, thr: any) => ({ ...d, ftp: thr?.ftp || d.ftp || 
 // What a corrected draft keeps from the one it replaces: where it came from and the thresholds.
 const keepSource = (d: any) => ({ ...(d.from ? { from: d.from } : {}), ...(d.pace ? { pace: d.pace } : {}), ...(d.lthr ? { lthr: d.lthr } : {}), ...(d.runBy ? { runBy: d.runBy } : {}), ...(d.hrZones ? { hrZones: d.hrZones } : {}) });
 
+// A previewed library workout (the coach's set_ride) goes on the day as itself; a built one is kept on the plan
+// as the athlete's own (placeCustom). Returns { text, workout } or { error }.
+function placeDraft(plan: Plan, draft: any, about: string, date: Day, today: Day): { error?: string; text?: string; workout?: any } {
+  const w = draft.workoutId && workoutById(draft.workoutId);
+  if (!w) return placeCustom(plan, { name: draft.name, about, steps: draft.steps, sport: draft.kind }, date, today);
+  const res = setWorkout(plan, date, w.id, today);
+  return res.error ? res : { text: res.text, workout: w };
+}
+
 // A coach-built workout saved without an Intervals.icu account (a rider who hasn't picked one): plan only.
 function saveToPlan(plan: Plan, draft: any, date: Day, today: Day) {
-  const res = placeCustom(plan, { name: draft.name, about: draft.note || "Built by your coach from what you asked for.", steps: draft.steps, sport: draft.kind }, date, today);
+  const res = placeDraft(plan, draft, draft.note || "Built by your coach from what you asked for.", date, today);
   if (res.error) return res;
   logChanges(plan, [{ date: today, kind: "coach", text: `Coach: ${res.text}` }], today);
   return { text: `Saved ${draft.name} for ${dayName(date, today)} (${longDur(res.workout.duration)}). It's on your plan.`, planChanged: true };
