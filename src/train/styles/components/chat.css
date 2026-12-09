@@ -86,11 +86,25 @@
 .chathead + p.sub {
   margin-top: 6px;
 }
+/* The chat page fills the screen, so the composer sits at the bottom even when the chat is short or empty
+   (and stays stuck there while scrolling a long chat). */
+body:has(.composer) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+body:has(.composer) main {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
 .composer {
   position: sticky;
   bottom: 0;
   z-index: 4;
-  margin: 0 -16px -64px;
+  margin: auto -16px -64px;
   padding: 8px 16px calc(12px + env(safe-area-inset-bottom));
   background: color-mix(in srgb, var(--bg) 90%, transparent);
   -webkit-backdrop-filter: blur(8px);
