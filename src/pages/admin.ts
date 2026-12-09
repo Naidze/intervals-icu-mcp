@@ -81,14 +81,14 @@ function fillConfig(cfg){
     show(cfg[k]);
     box.querySelector('[data-save]').onclick=function(){
       st.textContent='Saving…';
-      call('/admin/config/'+k,'PUT',ta.value).then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t||r.status);});return r.json<any>();})
+      call('/admin/config/'+k,'PUT',ta.value).then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t||r.status);});return r.json();})
       .then(function(c){show(c);st.textContent='Saved. Live now.';}).catch(function(e){st.textContent='Not saved: '+e.message;});
     };
     var rb=box.querySelector('[data-reset]');
     rb.onclick=function(){
       if(rb.dataset.armed!=='1'){rb.dataset.armed='1';rb.textContent='Tap again to reset';return;}
       rb.dataset.armed='';rb.textContent='Reset to default';st.textContent='Resetting…';
-      call('/admin/config/'+k,'DELETE').then(function(r){if(!r.ok)throw 0;return r.json<any>();})
+      call('/admin/config/'+k,'DELETE').then(function(r){if(!r.ok)throw 0;return r.json();})
       .then(function(c){show(c);st.textContent='Back to the default.';}).catch(function(){st.textContent='Could not reset.';});
     };
   });
@@ -98,7 +98,7 @@ document.getElementById('auth').addEventListener('submit',function(e){
   Promise.all([call('/admin/users'),call('/admin/config')]).then(function(rs){
     if(rs[0].status===404)throw new Error('That admin token isn\\'t right.');
     if(!rs[0].ok||!rs[1].ok)throw new Error('Something went wrong.');
-    return Promise.all([rs[0].json<any>(),rs[1].json<any>()]);
+    return Promise.all([rs[0].json(),rs[1].json()]);
   }).then(function(d){render(d[0]);fillConfig(d[1]);panel.hidden=false;})
   .catch(function(err){panel.hidden=true;say(err.message);});
 });

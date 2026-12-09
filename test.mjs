@@ -222,6 +222,15 @@ assert((await rpc(tTomas2, { jsonrpc: "2.0", id: 1, method: "tools/list" })).bod
 const ap = await (await req("/admin")).text();
 assert(ap.includes('id="tok"') && !ap.includes("Tomas") && !ap.includes('id="open-help"'), "/admin page loads, shows no data before token");
 assert((await admin("/admin/users", "GET", "wrong")).status === 404, "admin rejects bad token");
+// Inline page scripts run as plain browser JavaScript: TypeScript syntax there
+// (e.g. r.json<any>()) breaks the whole page, which no type check catches.
+for (const path of ["/admin", "/join", "/garmin", "/privacy"]) {
+  const pg = await (await req(path)).text();
+  const scripts = [...pg.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  let bad = "";
+  for (const js of scripts) { try { new Function(js); } catch (e) { bad = e.message; } }
+  assert(!bad, `${path}: inline scripts are valid JavaScript${bad ? " (" + bad + ")" : ""}`);
+}
 let users = await (await admin("/admin/users")).json();
 assert(users.length === 2 && users.some((u) => u.name === "Tomas") && !JSON.stringify(users).includes("key"), "admin lists users without keys");
 r = await admin("/admin/users/i3", "DELETE");
