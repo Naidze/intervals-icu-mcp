@@ -628,8 +628,13 @@ chatLog = JSON.parse(store.get("train:chat"));
 assert(chatLog.at(-1).changes[0].includes("Swapped") && allSessions(gp).find((x) => x.date === gFut[1].date).workoutId === gFut[0].workoutId && gp.log[0].text.startsWith("Coach:"), "the coach can change the plan through the same checked moves");
 assert(G.calls.length === nMove + 1 && chatLog.at(-1).text.startsWith("Done: Swapped"), "a change that worked is the answer: no extra AI round trip to say so");
 G.move = { from: "2020-01-01", to: gFut[1].date };
+const nPast = G.calls.length;
 await post("/watts-next/coach", { q: "move something into the past" });
-assert(G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse.response.error, "invalid changes are refused and reported to Gemini");
+assert(G.calls.slice(nPast).some((c) => c.body.contents.at(-1).parts[0].functionResponse?.response.error), "invalid changes are refused and reported to Gemini");
+// The mock then answers "Moved it for you." although the move failed: it's asked to make the call instead, and
+// that claim is never passed on.
+chatLog = JSON.parse(store.get("train:chat"));
+assert(!chatLog.at(-1).text.includes("Moved it") && !chatLog.at(-1).changes.length, "a reply that claims a change after the tool refused it isn't shown as done");
 // the coach moves the recovery marking; the Plan chart stripes the new week
 {
   const recNow = gp.weeks.find((w) => w.recovery && w.start > gToday);
@@ -667,8 +672,9 @@ assert(html.includes("Threshold 2×8") && html.includes(">Key session<") && html
 html = await (await req(`/watts-next/day/${gToday}`)).text();
 assert(r.status === 303 && html.includes("Threshold 2×8"), "and so does its day page");
 G.custom = { date: gToday, name: "Nonsense", steps: [{ minutes: 2, percent: 900 }] };
+const nNonsense = G.calls.length;
 await post("/watts-next/coach", { q: "custom nonsense" });
-assert(G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse.response.error && allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).workoutId === cs.workoutId, "steps that make no sense are refused");
+assert(G.calls.slice(nNonsense).some((c) => c.body.contents.at(-1).parts[0].functionResponse?.response.error) && allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).workoutId === cs.workoutId, "steps that make no sense are refused");
 delete G.custom;
 {
   // swapping it for a library ride drops the built one from the plan, unless the day was empty before it was
@@ -712,8 +718,9 @@ delete G.custom;
   assert(rsent?.type === "Run" && rsent.name === "Tempo run 3×10" && rsent.description.includes("% Pace"), "and it goes to Intervals.icu as a Run");
   // The coach can't skip a workout the athlete didn't ask to skip.
   G.skipCall = { date: gToday };
+  const nSkip = G.calls.length;
   await post("/watts-next/coach", { q: "xskipx: create" });
-  assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).status === "planned" && G.calls.at(-1).body.contents.at(-1).parts[0].functionResponse.response.error.includes("didn't ask to skip"), "a skip the athlete didn't ask for is refused");
+  assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).status === "planned" && G.calls.slice(nSkip).some((c) => c.body.contents.at(-1).parts[0].functionResponse?.response.error?.includes("didn't ask to skip")), "a skip the athlete didn't ask for is refused");
   await post("/watts-next/coach", { q: "xskipx: skip today please" });
   assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).status === "skipped", "a skip the athlete asked for works");
   delete G.skipCall;
@@ -880,11 +887,23 @@ assert(chatLog.at(-1).changes.length === 1 && allSessions(gp).find((x) => x.date
 delete W.move;
 // Llama writing its calls as text (seen live): they run, and the syntax never reaches the rider
 W.text = [`I'll adjust today's ride. I will swap it with an easier ride.\n[set_ride(date="${wFut[2].date}", workout_id="rec-30"), find_workouts(category="recovery", max_minutes=66, min_minutes=30)]`, "Swapped it for Easy spin 30 so your legs can recover."];
-await post("/watts-next/coach", { q: "my legs are still sore today" });
+const wasW2 = allSessions(gp).find((x) => x.date === wFut[2].date).workoutId;
+r = await post("/watts-next/coach", { q: "my legs are still sore today" }, { accept: "application/json" });
+let wj = await r.json();
 gp = JSON.parse(store.get("train:plan"));
 chatLog = JSON.parse(store.get("train:chat"));
-assert(allSessions(gp).find((x) => x.date === wFut[2].date).workoutId === "rec-30" && chatLog.at(-1).changes.length === 1 && chatLog.at(-1).text === "Swapped it for Easy spin 30 so your legs can recover.", "text-form tool calls from Workers AI are run");
-assert(W.calls.at(-1).input.messages.filter((m) => m.role === "tool").length === 2, "both written calls run and their results go back to the model");
+// One swap is a preview first (steps and graph), then "yes" puts that library workout itself on the day.
+assert(allSessions(gp).find((x) => x.date === wFut[2].date).workoutId === wasW2 && chatLog.at(-1).draft?.workoutId === "rec-30" && chatLog.at(-1).draft.status === "pending" && wj.card.includes("<svg") && wj.card.includes('value="save"') && !chatLog.at(-1).changes.length, "text-form tool calls from Workers AI are run, and a swap shows a preview first");
+await post("/watts-next/coach", { q: "yes" });
+gp = JSON.parse(store.get("train:plan"));
+chatLog = JSON.parse(store.get("train:chat"));
+assert(allSessions(gp).find((x) => x.date === wFut[2].date).workoutId === "rec-30" && chatLog.at(-1).text.includes("Saved Easy spin 30") && !Object.keys(gp.custom || {}).some((k) => gp.custom[k].name === "Easy spin 30"), "\"yes\" puts the library workout on the day (not a copy)");
+// Two swaps in one answer (a reshuffle) still happen at once, and both results go back to the model.
+W.text = [`[set_ride(date="${wFut[2].date}", workout_id="end-60"), set_ride(date="${wFut[3].date}", workout_id="rec-30")]`, "Swapped both."];
+await post("/watts-next/coach", { q: "swap both please" });
+gp = JSON.parse(store.get("train:plan"));
+chatLog = JSON.parse(store.get("train:chat"));
+assert(allSessions(gp).find((x) => x.date === wFut[2].date).workoutId === "end-60" && allSessions(gp).find((x) => x.date === wFut[3].date).workoutId === "rec-30" && chatLog.at(-1).changes.length === 2 && !chatLog.at(-1).draft, "several swaps in one answer happen at once");
 W.text = [`{"name": "skip_ride", "parameters": {"date": "${wFut[3].date}"}}`, ""];
 await post("/watts-next/coach", { q: "skip it" });
 gp = JSON.parse(store.get("train:plan"));
@@ -2447,6 +2466,34 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   P.calls = []; P.stubborn.add(GEMMA);
   out = await coachChat(e4, JSON.parse(JSON.stringify(pl)), day, { ftp: 230 }, [{ role: "user", text: "build it" }]);
   assert(!out.draft && out.model === SCOUT && !out.reply.includes("I'll build") && out.reply.startsWith("Warm-up: 10 minutes") && out.reply.endsWith("(Nothing was built or changed yet: the coach couldn't make it just now. Try asking again.)") && !out.changes.length, "no model makes the call: the first answer is shown, saying nothing was made");
+}
+{
+  // Seen live (a friend, 2026-12-09): "change today's workout to a similar run" (5×2 min VO2max with HR targets)
+  // got only "Done", and nothing changed. A bare "Done" is now a claim without a call: the model is asked once
+  // to make it, and a swap shows the run's steps and graph as a preview before anything changes.
+  const { promisesAction, todayLine } = await import("./src/train/gemini.js");
+  assert(promisesAction("Done.") && promisesAction("Done! Enjoy the run.") && promisesAction("Swapped it for VO2max 6×2.") && !promisesAction("Once you're done, eat well.") && !promisesAction("Done with today? Great job.") && !promisesAction("Today's ride was changed this morning because your HRV was low."), "a bare \"Done\" with no tool call counts as a claim; \"done\" elsewhere doesn't");
+  const pl = JSON.parse(store.get("train:plan"));
+  const day = allSessions(pl).find((x) => x.status === "planned" && x.date >= gToday)?.date;
+  const SCOUT = "@cf/meta/llama-4-scout-17b-16e-instruct";
+  const F = { calls: [], stubborn: false };
+  const nudged = (input) => input.messages.some((m) => m.role === "user" && /From the app/.test(m.content));
+  const e = { USERS, AI_COOLDOWN_MS: 0, WORKERS_CHAT_MODEL: SCOUT, AI: { async run(model, input) {
+    F.calls.push({ nudged: nudged(input), system: input.messages[0].content });
+    if (nudged(input) && !F.stubborn) return { response: "", tool_calls: [{ name: "set_ride", arguments: { date: day, workout_id: "run-vo2-6x2" } }] };
+    return { response: "Done." };
+  } } };
+  const ask = [{ role: "user", text: "Can you change today's workout to a similar run? 5x2min VO2max with HR targets" }];
+  const p1 = JSON.parse(JSON.stringify(pl));
+  const before = allSessions(p1).find((x) => x.date === day).workoutId;
+  let out = await coachChat(e, p1, day, { ftp: 230, runLthr: 186 }, ask);
+  assert(out.draft?.workoutId === "run-vo2-6x2" && out.draft.kind === "run" && out.draft.steps.length && F.calls.length === 2 && F.calls[1].nudged && !out.changes.length && allSessions(p1).find((x) => x.date === day).workoutId === before, "\"Done\" with no call: asked again, the run swap becomes a preview and nothing changes yet");
+  assert(F.calls[0].system.includes("steps (% of"), "the coach sees today's steps, so it can build a similar one");
+  const card = draftCard("/watts-next", { ...out.draft, lthr: 186, runBy: "hr" }, "f1", day);
+  assert(card.includes("<svg") && card.includes('value="save"') && card.includes("VO2max 6×2"), "the run preview card has the step graph and Save");
+  F.calls = []; F.stubborn = true;
+  out = await coachChat(e, JSON.parse(JSON.stringify(pl)), day, { ftp: 230 }, ask);
+  assert(!out.draft && !out.changes.length && !/^Done/.test(out.reply) && out.reply.includes("Nothing was built or changed yet"), "still no call: the athlete is told nothing changed, never just \"Done\"");
 }
 {
   // 2026-12-04: Llama 4 Scout (Gemma 4 resting) pretended to use the tools: placeholder lines for a tool's result,
