@@ -264,7 +264,11 @@ export async function dayAction({ env, base, owner }: any, date: string, form: a
     const to = String(form.get("to") || "");
     res = moveSession(plan, date, to, today);
     if (!res.error) back = to;
-  } else if (action === "set") res = setWorkout(plan, date, String(form.get("workout") || ""), today);
+  } else if (action === "set") {
+    res = setWorkout(plan, date, String(form.get("workout") || ""), today);
+    // Today's "Go longer" after a Great check-in: the reason shows in Today's "Adjusted from" note.
+    if (!res.error && form.get("why") === "great") res.text += " Made longer because you feel great.";
+  }
   else if (action === "skip") res = skipSession(plan, date, today);
   else if (action === "unskip") res = unskipSession(plan, date, today);
   else if (action === "strength") res = makeStrength(plan, date, today);
@@ -281,6 +285,7 @@ export async function dayAction({ env, base, owner }: any, date: string, form: a
     }
   }
   await savePlan(env, plan);
+  if (form.get("back") === "today") return redirect(`${base}/`);
   return redirect(`${base}/day/${back}?msg=${encodeURIComponent(note)}`);
 }
 

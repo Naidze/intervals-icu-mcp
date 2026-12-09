@@ -4,7 +4,8 @@
 import { addDays } from "../util.js";
 import { allSessions, minutesOn, pickWorkout } from "./plan.js";
 import { activityIs, sportOf } from "./sport.js";
-import { workoutById } from "./workouts.js";
+import { libraryFor, workoutById } from "./workouts.js";
+import { LIMITS } from "./methods.js";
 import type { Day, Plan, Session } from "../types.js";
 
 const num = (v: number) => (typeof v === "number" && isFinite(v) ? v : null);
@@ -376,6 +377,73 @@ export function ease(s: Session, band: string) {
   return `${w.name} → ${alt.name}`;
 }
 
+// Eased rides a Great check-in puts back. Not "run" (the run is still in the legs), "moved" or "manual" (your own pick).
+const GREAT_UNDO = ["ease", "rest", "rpe-easier", "ai"];
+
+// A Great check-in (ready.great): today's eased ride goes back to what was planned, and a ride turned into a day off
+// comes back, unless readiness still says rest. The ride is marked adapted "great" so the rules and the AI don't ease
+// it again while the check-in stays Great (a later Tired check-in can). `problems(plan)` (the AI review's rule check)
+// undoes a put-back that would break a rule, e.g. a hard ride next to one the AI moved in.
+export function greatRestore(plan: Plan, today: Day, ready: any, problems: ((p: Plan) => Set<unknown>) | null = null) {
+  const changes: any = [];
+  if (!ready?.great || ready.band === "rest") return changes;
+  const before = problems ? problems(plan) : null;
+  const snap = JSON.stringify(plan.weeks);
+  const broke = () => !!before && [...problems!(plan)].some((p) => !before.has(p));
+  const off = allSessions(plan).find((x) => x.date === today && x.status === "skipped" && x.adapted === "rest-day");
+  if (off) {
+    off.status = "planned";
+    off.adapted = "great";
+    delete off.synced;
+    const moved = allSessions(plan).find((x) => x.date > today && x.adapted === "moved" && x.workoutId === off.workoutId && x.status === "planned" && x.original);
+    if (moved) {
+      moved.workoutId = moved.original!;
+      moved.role = isHard(moved) ? "quality" : "endurance";
+      delete moved.original;
+      delete moved.adapted;
+      delete moved.synced;
+    }
+    if (broke()) {
+      plan.weeks = JSON.parse(snap);
+      return changes;
+    }
+    changes.push({ date: today, kind: "restored", text: `${workoutById(off.workoutId).name} is back on today: you feel great.` });
+    return changes;
+  }
+  const s = allSessions(plan).find((x) => x.date === today && x.status === "planned");
+  if (!s || !s.original || s.original === s.workoutId || !GREAT_UNDO.includes(String(s.adapted))) return changes;
+  const was = workoutById(s.workoutId);
+  if (!workoutById(s.original)) return changes;
+  s.workoutId = s.original;
+  s.role = isHard(s) ? "quality" : s.role === "quality" ? "endurance" : s.role;
+  s.adapted = "great";
+  delete s.original;
+  delete s.synced;
+  if (broke()) {
+    plan.weeks = JSON.parse(snap);
+    return changes;
+  }
+  changes.push({ date: today, kind: "restored", text: `Back to ${workoutById(s.workoutId).name} today (was eased to ${was.name}): you feel great.` });
+  return changes;
+}
+
+// Feeling great with nothing eased: a longer take on today's ride to offer (same kind of workout, about 15 min more,
+// no more than 2 levels harder), when it fits the day's time. Null when there's none.
+export function longerOption(plan: Plan, s: Session | null | undefined) {
+  if (!s || s.status !== "planned") return null;
+  const w = workoutById(s.workoutId);
+  if (!w || w.custom || w.cat === "test") return null;
+  const mins = minutesOn(plan, s.date);
+  const cap = (isStrengthDay(plan, s.date) ? Math.min(mins || LIMITS.strengthRideMax, LIMITS.strengthRideMax) : mins || Infinity) * 60;
+  const family = (id: string) => id.replace(/-[^-]*$/, "");
+  const lib = libraryFor(sportOf(w)).filter(
+    (x: any) => x.cat === w.cat && x.id !== w.id && x.duration >= w.duration + 8 * 60 && x.duration <= w.duration + 25 * 60 && x.duration <= cap && x.level >= w.level && x.level <= w.level + 2
+  );
+  if (!lib.length) return null;
+  const score = (x: any) => Math.abs(x.duration - w.duration - 15 * 60) / 60 + (family(x.id) === family(w.id) ? 0 : 6) + (x.level - w.level) * 2;
+  return lib.reduce((a: any, b: any) => (score(b) < score(a) ? b : a));
+}
+
 // Adjust today's session to readiness. A key session skipped for low readiness moves to a later
 // easy day this week if one has room and isn't next to another hard day.
 export function adaptToday(plan: Plan, today: Day, ready: any) {
@@ -416,7 +484,9 @@ export function adaptToday(plan: Plan, today: Day, ready: any) {
     if (entry && why) entry.text = `Eased today's ride (${workoutById(s.original).name} → ${workoutById(s.workoutId).name}) because of ${why}.`;
     return changes;
   }
-  if (s.adapted || ready.band === "go") return changes;
+  // Put back after a Great check-in: stays while the check-in is Great.
+  if (s.adapted === "great" && ready.great) return changes;
+  if ((s.adapted && s.adapted !== "great") || ready.band === "go") return changes;
   const before = workoutById(s.workoutId);
   if (ready.band === "rest") {
     restToday(plan, s, today, changes, `because of ${why || "low readiness"}`);

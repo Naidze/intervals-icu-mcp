@@ -2,7 +2,7 @@
 import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, cadenceOf, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
-import { adaptToday, applyLifts, applyRpe, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
+import { adaptToday, applyLifts, applyRpe, greatRestore, longerOption, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
 import { dailyNote, noteContradicts, pickFlash, plainNote, planContext, todayLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
@@ -250,6 +250,50 @@ ch = adaptToday(ap, q2.date, { band: "ease", reasons: [{ delta: -12, text: "HRV 
 assert(q2.adapted === "ease" && workoutById(q2.workoutId).level < q2Was.level, "middling readiness: an easier version");
 ch = adaptToday(ap, q2.date, { band: "go", reasons: [], score: 80 });
 assert(q2.workoutId === q2Was.id && !q2.adapted && ch[0].kind === "restored", "feeling better again restores the planned session");
+{
+  // A Great check-in puts back an eased ride even when readiness is only "ease", and it stays put.
+  const gp = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "75", day3: "60", day4: "75", day6: "150", day7: "90" }), "2026-11-30"), "2026-11-30");
+  const gq = gp.weeks[2].sessions.find((s) => s.role === "quality");
+  const gWas = gq.workoutId;
+  adaptToday(gp, gq.date, { band: "ease", reasons: [{ delta: -12, text: "HRV low" }], score: 55 });
+  assert(gq.adapted === "ease" && gq.workoutId !== gWas, "set-up: eased");
+  const eRdy = { band: "ease", reasons: [{ delta: -12, text: "HRV low" }], score: 58 };
+  assert(greatRestore(gp, gq.date, eRdy).length === 0 && gq.adapted === "ease", "Good/OK check-in: no Great put-back");
+  let gch = greatRestore(gp, gq.date, { ...eRdy, great: true });
+  assert(gq.workoutId === gWas && gq.adapted === "great" && !gq.original && gch[0].kind === "restored" && gch[0].text.includes("you feel great"), "Great: the eased ride is back");
+  assert(adaptToday(gp, gq.date, { ...eRdy, great: true }).length === 0 && gq.workoutId === gWas, "the rules don't ease it again while the check-in is Great");
+  adaptToday(gp, gq.date, { band: "ease", reasons: [{ delta: -15, text: "you feel tired" }], score: 50 });
+  assert(gq.adapted === "ease" && gq.workoutId !== gWas, "a later Tired check-in can ease it again");
+  assert(greatRestore(gp, gq.date, { band: "rest", reasons: [], score: 30, great: true }).length === 0 && gq.adapted === "ease", "Great doesn't override a rest reading");
+  // Rpe-eased rides come back too; a run-eased one doesn't.
+  gq.adapted = "rpe-easier";
+  assert(greatRestore(gp, gq.date, { band: "go", reasons: [], score: 80, great: true }).length === 1 && gq.workoutId === gWas, "Great puts back an RPE-eased ride");
+  const gq2 = gp.weeks[3].sessions.find((s) => s.role === "quality");
+  const was2 = gq2.workoutId;
+  adaptToday(gp, gq2.date, { band: "ease", reasons: [], score: 55 });
+  gq2.adapted = "run";
+  assert(greatRestore(gp, gq2.date, { band: "go", reasons: [], score: 80, great: true }).length === 0 && gq2.workoutId !== was2, "a ride eased after a run stays eased");
+  // A rest day the coach made comes back on Great, and the rule check can veto a put-back.
+  const rp = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "75", day3: "60", day4: "75", day6: "150", day7: "90" }), "2026-11-30"), "2026-11-30");
+  const rq = rp.weeks[1].sessions.find((s) => s.role === "quality");
+  adaptToday(rp, rq.date, { band: "rest", reasons: [{ delta: -30, text: "HRV low" }], score: 30 });
+  assert(rq.status === "skipped", "set-up: rest day");
+  const veto = JSON.parse(JSON.stringify(rp));
+  assert(greatRestore(veto, rq.date, { band: "ease", reasons: [], score: 50, great: true }, () => new Set(["x" + Math.random()])).length === 0 && allSessions(veto).find((s) => s.date === rq.date).status === "skipped", "a put-back that breaks a rule is undone");
+  gch = greatRestore(rp, rq.date, { band: "ease", reasons: [], score: 50, great: true });
+  assert(rq.status === "planned" && rq.adapted === "great" && !allSessions(rp).some((s) => s.adapted === "moved") && gch[0].text.includes("back on today"), "Great: the coach's rest day is a riding day again");
+  // Longer option: same kind, about 15 min more, fits the day.
+  const ls = { date: "2026-12-09", workoutId: "end-60", status: "planned" };
+  const lp = { weeks: [{ start: "2026-12-07", sessions: [ls] }], days: { 3: 120 } };
+  const lo = longerOption(lp, ls);
+  assert(lo && lo.cat === "endurance" && lo.duration === 75 * 60, "longer endurance: " + lo?.id);
+  ls.workoutId = "ss-3x10";
+  const lo2 = longerOption(lp, ls);
+  assert(lo2 && lo2.cat === "sweetspot" && lo2.duration > 60 * 60 && lo2.duration <= 85 * 60 && lo2.level <= workoutById("ss-3x10").level + 2, "longer sweet spot: " + lo2?.id);
+  lp.days = { 3: 60 };
+  ls.workoutId = "end-60";
+  assert(longerOption(lp, ls) === null, "no longer option when the day has no more time");
+}
 
 const past = ap.weeks[1].sessions.filter((s) => s.date < ap.weeks[2].start && s.status !== "skipped"); // the rest day stays a rest day
 const acts = [{ type: "Ride", start_date_local: past[0].date + "T17:00:00", icu_training_load: 80, moving_time: 4000, icu_rpe: 7 }];
@@ -1673,6 +1717,33 @@ assert(html.includes("Today is refreshed with your latest data"), "and says so")
 r = await post("/watts-next/checkin", { feel: "5" });
 p1 = JSON.parse(store.get("train:plan"));
 assert(r.status === 303 && JSON.parse(store.get("train:checkin:" + tday)).feel === 5 && p1.readiness.checkin.feel === 5, "check-in is saved and re-runs the update");
+{
+  // Great with nothing eased: Today offers a longer take on the ride; taking it comes back to Today, with Bring back.
+  // Set-up: today is a plain 60-min ride on a day with 90 min to spare.
+  const ts0 = allSessions(p1).find((s) => s.date === tday);
+  Object.assign(ts0, { workoutId: "end-60", status: "planned" });
+  delete ts0.adapted;
+  delete ts0.original;
+  p1.days = { ...p1.days, [String(((new Date(tday + "T12:00:00Z").getUTCDay() + 6) % 7) + 1)]: 90 };
+  store.set("train:plan", JSON.stringify(p1));
+  const ts = allSessions(p1).find((s) => s.date === tday && s.status === "planned");
+  const alt = longerOption(p1, ts);
+  let gh = await (await req("/watts-next/")).text();
+  assert(ts && !ts.adapted && alt && gh.includes("Feeling great? Go longer") && gh.includes(`value="${alt.id}"`), "Great check-in: Today offers a longer ride (" + alt?.id + ")");
+  const gr = await post(`/watts-next/day/${tday}`, { action: "set", workout: alt.id, why: "great", back: "today" });
+  const gp1 = JSON.parse(store.get("train:plan"));
+  const gs = allSessions(gp1).find((s) => s.date === tday);
+  assert(gr.status === 303 && gr.headers.get("location").endsWith("/watts-next/") && gs.workoutId === alt.id && gs.original === ts.workoutId && gs.adapted === "manual", "Go longer swaps the ride and returns to Today");
+  gh = await (await req("/watts-next/")).text();
+  assert(!gh.includes("Go longer") && gh.includes("Bring back") && gh.includes("because you feel great"), "then Today shows the Adjusted note with Bring back instead of the offer");
+  await post(`/watts-next/day/${tday}`, { action: "set", workout: ts.workoutId });
+  const gp2 = JSON.parse(store.get("train:plan"));
+  const g2 = allSessions(gp2).find((s) => s.date === tday);
+  delete g2.adapted;
+  delete g2.original;
+  store.set("train:plan", JSON.stringify(gp2));
+  p1 = gp2;
+}
 r = await post("/watts-next/checkin", { feel: "3", sick: "1" });
 p1 = JSON.parse(store.get("train:plan"));
 assert(p1.readiness.band === "rest" && p1.readiness.reasons.some((x) => x.text.includes("sick")), "sick check-in: rest");
