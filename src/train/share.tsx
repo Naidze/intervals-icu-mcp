@@ -147,10 +147,11 @@ export function sharePage(base: string, card: ShareCard, back: string) {
           </div>
         </div>
         <div class="sharestats" role="group" aria-label="Numbers on the card">
-          <span>Numbers on the card (up to {MAX_STATS})</span>
+          <span>Numbers on the card, in the order you pick them (up to {MAX_STATS})</span>
           <div class="chips">
             {card.stats.map(([k, , on], i) => (
               <button type="button" class="chip" aria-pressed={on ? "true" : "false"} data-i={String(i)}>
+                <i aria-hidden="true">{on ? String(card.stats.slice(0, i + 1).filter((x) => x[2]).length) : ""}</i>
                 {k}
               </button>
             ))}
@@ -210,7 +211,7 @@ if(out.length>n){out=out.slice(0,n);var l=out[n-1];while(l&&c.measureText(l+'…
 function card(c,x,y,W,draw){var L=LOOK[st.look],k=W/1000,p=56*k,iw=W-2*p,yy=p,hasBars=D.bars.length>0;
 c.save();c.translate(x,y);
 c.font='750 '+Math.round(54*k)+'px '+FONT;var tl=lines(c,D.title,iw,2);
-var S=D.stats.filter(function(x){return x[2];}),gh=hasBars?220*k:0,rows=Math.ceil(S.length/2);
+var S=order.map(function(i){return D.stats[i];}),gh=hasBars?220*k:0,rows=Math.ceil(S.length/2);
 var H=p+(hasBars?gh+44*k:0)+34*k+18*k+tl.length*64*k+30*k+rows*128*k+16*k+40*k+p;
 if(!draw){c.restore();return H;}
 if(L.bg){c.fillStyle=L.bg;rr(c,0,0,W,H,48*k);c.fill();}
@@ -243,8 +244,11 @@ function name(){return D.file+(st.img?'.jpg':'.png');}
 function say(t){msg.textContent=t;}
 document.querySelectorAll('.seg').forEach(function(g){g.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
 g.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-checked',x===b?'true':'false');});st[g.dataset.opt]=b.dataset.v;draw();});});
-document.querySelectorAll('.chip').forEach(function(b){b.addEventListener('click',function(){var x=D.stats[+b.dataset.i],n=D.stats.filter(function(y){return y[2];}).length;
-if(!x[2]&&n>=${MAX_STATS}){say('The card fits ${MAX_STATS} numbers. Take one off first.');return;}if(x[2]&&n<=1)return;x[2]=!x[2];b.setAttribute('aria-pressed',x[2]?'true':'false');draw();});});
+// The numbers go on the card in the order they were picked (top left first); each chip shows its place.
+var order=[];D.stats.forEach(function(x,i){if(x[2])order.push(i);});
+function chips(){document.querySelectorAll('.chip').forEach(function(b){var at=order.indexOf(+b.dataset.i);b.setAttribute('aria-pressed',at>=0?'true':'false');b.querySelector('i').textContent=at>=0?String(at+1):'';});}
+document.querySelectorAll('.chip').forEach(function(b){b.addEventListener('click',function(){var i=+b.dataset.i,at=order.indexOf(i);
+if(at>=0)order.splice(at,1);else if(order.length>=${MAX_STATS}){say('The card fits ${MAX_STATS} numbers. Take one off first.');return;}else order.push(i);chips();draw();});});
 var inp=document.getElementById('sharephoto'),off=document.getElementById('photooff'),pb=document.getElementById('photobtn'),pos=document.querySelector('[data-opt=pos]'),note=document.getElementById('photonote');
 function photoUi(){var on=!!st.img;off.hidden=!on;pb.hidden=on;pos.hidden=!on;note.textContent=on?'Your photo stays on this phone: nothing is uploaded.':'Add a photo to put the card on it, or share the card alone as a sticker.';
 copy.hidden=on;say(on?'Share sends the photo with the card on it (1080×1920, story size). Or save it and post it from your photos.':'For stories: tap Copy, open a new story and paste it in. The card comes in as a sticker you can move and resize.');}

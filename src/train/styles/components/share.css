@@ -107,3 +107,19 @@
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--ink);
 }
+.chip i {
+  font-style: normal;
+  display: none;
+  min-width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+.chip[aria-pressed="true"] i {
+  display: inline-block;
+}
