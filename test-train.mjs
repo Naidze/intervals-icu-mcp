@@ -2491,6 +2491,17 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(F.calls[0].system.includes("steps (% of"), "the coach sees today's steps, so it can build a similar one");
   const card = draftCard("/watts-next", { ...out.draft, lthr: 186, runBy: "hr" }, "f1", day);
   assert(card.includes("<svg") && card.includes('value="save"') && card.includes("VO2max 6×2"), "the run preview card has the step graph and Save");
+  // Seen live the same day: Scout wrote build_workout as text with {key=value} steps; it was shown raw.
+  const { textCalls } = await import("./src/train/workersai.js");
+  const { cleanReply } = await import("./src/train/gemini.js");
+  const loose = `[build_workout(date="${day}", sport="run", name="Threshold run 3×8", steps=[\n    {minutes=10, percent=70, label="Warm-up"},\n    {repeat=3, steps=[\n        {minutes=8, percent=97, label="Threshold"},\n        {minutes=4, percent=70, label="Recovery"}\n    ]},\n    {minutes=5, percent=70, label="Cool-down"}\n])]`;
+  const lc = textCalls(loose, ["build_workout"]);
+  assert(lc.calls.length === 1 && lc.calls[0].args.steps[1].repeat === 3 && lc.calls[0].args.steps[1].steps[0].percent === 97 && lc.text === "", "a text call with {key=value} steps is read as a call");
+  const e2 = { USERS, AI_COOLDOWN_MS: 0, WORKERS_CHAT_MODEL: SCOUT, AI: { run: async () => ({ response: loose }) } };
+  const lo = await coachChat(e2, JSON.parse(JSON.stringify(pl)), day, { ftp: 230 }, [{ role: "user", text: "give 3x8min threhold run for today" }]);
+  assert(lo.draft?.kind === "run" && lo.draft.name === "Threshold run 3×8" && !/minutes=|\]\)/.test(lo.reply), "and becomes a run preview, with no call text in the reply");
+  const frag = loose.split("\n").slice(1).join("\n");
+  assert(cleanReply(frag) === "" && cleanReply("Here you go.\n" + frag) === "Here you go.", "call pieces that can't be read never reach the athlete");
   F.calls = []; F.stubborn = true;
   out = await coachChat(e, JSON.parse(JSON.stringify(pl)), day, { ftp: 230 }, ask);
   assert(!out.draft && !out.changes.length && !/^Done/.test(out.reply) && out.reply.includes("Nothing was built or changed yet"), "still no call: the athlete is told nothing changed, never just \"Done\"");
