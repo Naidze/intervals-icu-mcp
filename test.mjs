@@ -180,6 +180,25 @@ assert(calls.at(-1).key === "rutakey12", "Rūta's workout uses Rūta's key");
 const ev = JSON.parse(calls.at(-1).init.body)[0];
 assert(ev.category === "WORKOUT" && ev.external_id === "claude-2026-10-15-1" && calls.at(-1).url.includes("/athlete/0/events/bulk?upsert=true"), "event body + endpoint");
 
+// Runs: a bare "%" / "Z5" is power, which Garmin drops for runs, so the workout must carry HR or pace targets.
+const runCall = (text, type = "Run") => rpc(tRuta, { jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "create_workout", arguments: { date: "2026-10-16", name: "5x2 VO2max", type, description: text } } });
+let nBulk = calls.filter((c) => c.url.includes("/events/bulk")).length;
+r = await runCall("Warmup\n- 10m Z2\n\nMain Set 5x\n- 2m Z5\n- 2m 60%");
+assert(r.body.result.isError && /Not saved/.test(r.body.result.content[0].text) && r.body.result.content[0].text.includes("- 2m Z5") && r.body.result.content[0].text.includes("Z5 HR"), "run with power-only steps is refused with the HR/pace syntax");
+assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nBulk, "refused run never reaches Intervals.icu");
+r = await runCall("Warmup\n- 10m Z1-Z2 HR\n\nMain Set 5x\n- 2m Z5 HR\n- 2m Z1 HR\n\nCooldown\n- 10m Z1 HR");
+let runEv = JSON.parse(calls.filter((c) => c.url.includes("/events/bulk")).at(-1).init.body)[0];
+assert(runEv.type === "Run" && runEv.description.includes("- 2m Z5 HR") && /Saved/.test(r.body.result.content[0].text), "HR-zone run is saved as type Run with its targets");
+assert(/no LTHR \/ heart rate zones/.test(r.body.result.content[0].text), "warns when the athlete has no Run LTHR / HR zones");
+MOCK.sports.push({ types: ["Run", "VirtualRun"], lthr: 186, hr_zones: [157, 166, 175, 185, 190, 196, 205], threshold_pace: 4.0 });
+r = await runCall("- 10m Z2 Pace\n- 3m 95-100% LTHR\n- 1km 4:10-4:20/km Pace\n- 2m 300w\n- 1m");
+assert(/Saved/.test(r.body.result.content[0].text) && !/Warning/.test(r.body.result.content[0].text), "pace, % LTHR, absolute pace, watts and target-less steps pass; no warning with Run settings set");
+r = await rpc(tRuta, { jsonrpc: "2.0", id: 12, method: "tools/call", params: { name: "get_athlete", arguments: {} } });
+assert(r.body.result.content[0].text.includes("threshold pace 4:10/km"), "get_athlete shows the Run threshold pace");
+MOCK.sports.pop();
+r = await runCall("- 5m 75%", "Ride");
+assert(/Saved/.test(r.body.result.content[0].text), "rides keep bare % FTP");
+
 r = await rpc(tRuta, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_events", arguments: { oldest: "2026-10-15", newest: "2026-10-15" } } });
 assert(r.body.result.content[0].text.includes("Rūta's ride"), "list_events per user");
 
