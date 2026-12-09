@@ -17,7 +17,8 @@ export interface ShareCard {
   sport: "ride" | "run";
   kicker: string;
   title: string;
-  stats: [string, string][];
+  /** Every number there is: [label, value, on the card by default]. Four are on to start with; the page picks. */
+  stats: [string, string, boolean][];
   bars: number[];
   zones: number[];
   graph: "power" | "hr" | "plan" | "";
@@ -25,6 +26,10 @@ export interface ShareCard {
 }
 
 const MAX_BARS = 48;
+/** Most numbers on the card at once (three rows of two). */
+export const MAX_STATS = 6;
+// The numbers there are, in card order; the first four are on by default.
+const pick = (list: (string[] | null)[]): [string, string, boolean][] => list.filter(Boolean).map((x, i) => [x![0], x![1], i < 4]);
 const dateText = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 // 1:57 (h:mm), or 45 min under an hour.
 const timeText = (s: number) => {
@@ -79,16 +84,13 @@ export function shareCard(plan: any, date: string, trace: any, traces: any, id =
     if (!l) return null;
     const run = l.kind === "run";
     const km = l.dist ? l.dist / 1000 : 0;
-    const stats: [string, string][] = [["Time", timeText(l.time)]];
-    if (km) stats.push(["Distance", kmText(km)]);
-    if (km && l.time) stats.push(run ? ["Pace", `${fmtPace(l.time / km)} /km`] : ["Speed", `${(km / (l.time / 3600)).toFixed(1)} km/h`]);
-    if (l.hr) stats.push(["Heart rate", `${l.hr} bpm`]);
-    if (l.load && stats.length < 4) stats.push(["Load", `${l.load} TSS`]);
+    const pace = km && l.time ? (run ? ["Pace", `${fmtPace(l.time / km)} /km`] : ["Speed", `${(km / (l.time / 3600)).toFixed(1)} km/h`]) : null;
+    const stats = pick([["Time", timeText(l.time)], km ? ["Distance", kmText(km)] : null, pace, l.load ? ["Load", `${l.load} TSS`] : null, l.hr ? ["Heart rate", `${l.hr} bpm`] : null, l.maxHr ? ["Max HR", `${l.maxHr} bpm`] : null]);
     return {
       sport: run ? "run" : "ride",
       kicker: `${run ? "Run" : l.commute ? "Commute" : "Ride"} · ${dateText(date)}`,
       title: String(l.name || "").trim() || (run ? "Run" : l.commute ? "Commute" : "Ride"),
-      stats: stats.slice(0, 4),
+      stats,
       ...shareBars(traces?.[l.id], null, run ? "run" : "ride"),
       file: `watts-next-${date}-${run ? "run" : "ride"}`,
     };
@@ -98,18 +100,23 @@ export function shareCard(plan: any, date: string, trace: any, traces: any, id =
   const w = workoutById(s.workoutId);
   const a: any = s.actual, r = a.ride || {};
   const run = sportOf(w) === "run";
-  const stats: [string, string][] = [["Time", timeText(a.time)]];
-  if (r.dist) stats.push(["Distance", kmText(r.dist)]);
-  if (run && r.pace) stats.push(["Pace", `${fmtPace(r.pace)} /km`]);
-  else if (r.avg) stats.push(["Avg power", `${r.avg} W`]);
-  else if (r.np) stats.push(["NP", `${r.np} W`]);
-  if (a.score != null) stats.push(["Workout score", scoreText(a.score)]);
-  for (const extra of [r.hr ? ["Heart rate", `${r.hr} bpm`] : null, a.load != null ? ["Load", `${a.load} TSS`] : null]) if (extra && stats.length < 4) stats.push(extra as [string, string]);
+  const speed = !run && r.dist && a.time ? ["Speed", `${(r.dist / (a.time / 3600)).toFixed(1)} km/h`] : null;
+  const stats = pick([
+    ["Time", timeText(a.time)],
+    r.dist ? ["Distance", kmText(r.dist)] : null,
+    run ? (r.pace ? ["Pace", `${fmtPace(r.pace)} /km`] : null) : r.avg ? ["Avg power", `${r.avg} W`] : null,
+    a.load != null ? ["Load", `${a.load} TSS`] : null,
+    !run && r.np ? ["NP", `${r.np} W`] : null,
+    r.hr ? ["Heart rate", `${r.hr} bpm`] : null,
+    r.maxHr ? ["Max HR", `${r.maxHr} bpm`] : null,
+    speed,
+    a.score != null ? ["Workout score", scoreText(a.score)] : null,
+  ]);
   return {
     sport: run ? "run" : "ride",
     kicker: `${run ? "Run" : "Ride"} · ${dateText(date)}`,
     title: w?.name || r.name || (run ? "Run" : "Ride"),
-    stats: stats.slice(0, 4),
+    stats,
     ...shareBars(trace, w, run ? "run" : "ride"),
     file: `watts-next-${date}`,
   };
@@ -125,7 +132,7 @@ export function sharePage(base: string, card: ShareCard, back: string) {
       <h1>Share your {card.sport}</h1>
       <div class="card share">
         <div class="sharebox" id="sharebox">
-          <canvas id="sharecv" role="img" aria-label={`${card.title}: ${card.stats.map(([k, v]) => `${k} ${v}`).join(", ")}`}></canvas>
+          <canvas id="sharecv" role="img" aria-label={`${card.title}: ${card.stats.filter((x) => x[2]).map(([k, v]) => `${k} ${v}`).join(", ")}`}></canvas>
         </div>
         <div class="shareopts">
           <div class="seg" role="radiogroup" aria-label="Look" data-opt="look">
@@ -137,6 +144,16 @@ export function sharePage(base: string, card: ShareCard, back: string) {
             <button type="button" role="radio" aria-checked="false" data-v="top">Top</button>
             <button type="button" role="radio" aria-checked="false" data-v="mid">Middle</button>
             <button type="button" role="radio" aria-checked="true" data-v="bottom">Bottom</button>
+          </div>
+        </div>
+        <div class="sharestats" role="group" aria-label="Numbers on the card">
+          <span>Numbers on the card (up to {MAX_STATS})</span>
+          <div class="chips">
+            {card.stats.map(([k, , on], i) => (
+              <button type="button" class="chip" aria-pressed={on ? "true" : "false"} data-i={String(i)}>
+                {k}
+              </button>
+            ))}
           </div>
         </div>
         <div class="cardfoot">
@@ -193,7 +210,7 @@ if(out.length>n){out=out.slice(0,n);var l=out[n-1];while(l&&c.measureText(l+'…
 function card(c,x,y,W,draw){var L=LOOK[st.look],k=W/1000,p=56*k,iw=W-2*p,yy=p,hasBars=D.bars.length>0;
 c.save();c.translate(x,y);
 c.font='750 '+Math.round(54*k)+'px '+FONT;var tl=lines(c,D.title,iw,2);
-var gh=hasBars?220*k:0,rows=Math.ceil(D.stats.length/2);
+var S=D.stats.filter(function(x){return x[2];}),gh=hasBars?220*k:0,rows=Math.ceil(S.length/2);
 var H=p+(hasBars?gh+44*k:0)+34*k+18*k+tl.length*64*k+30*k+rows*128*k+16*k+40*k+p;
 if(!draw){c.restore();return H;}
 if(L.bg){c.fillStyle=L.bg;rr(c,0,0,W,H,48*k);c.fill();}
@@ -207,9 +224,9 @@ if('letterSpacing' in c)c.letterSpacing=Math.round(2*k)+'px';c.fillText(D.kicker
 yy+=34*k+18*k;c.fillStyle=L.ink;c.font='750 '+Math.round(54*k)+'px '+FONT;
 for(var j=0;j<tl.length;j++){c.fillText(tl[j],p,yy+50*k);yy+=64*k;}
 yy+=30*k;
-for(var s=0;s<D.stats.length;s++){var cx=p+(s%2)*(iw/2),cy=yy+Math.floor(s/2)*128*k;
-c.fillStyle=L.mute;c.font='600 '+Math.round(26*k)+'px '+FONT;c.fillText(D.stats[s][0],cx,cy+28*k);
-c.fillStyle=L.ink;c.font='750 '+Math.round(56*k)+'px '+FONT;c.fillText(D.stats[s][1],cx,cy+92*k);}
+for(var s=0;s<S.length;s++){var cx=p+(s%2)*(iw/2),cy=yy+Math.floor(s/2)*128*k;
+c.fillStyle=L.mute;c.font='600 '+Math.round(26*k)+'px '+FONT;c.fillText(S[s][0],cx,cy+28*k);
+c.fillStyle=L.ink;c.font='750 '+Math.round(56*k)+'px '+FONT;c.fillText(S[s][1],cx,cy+92*k);}
 yy+=rows*128*k+16*k;
 var m=40*k,g=c.createLinearGradient(p,yy,p+m,yy+m);g.addColorStop(0,'#5b8ff0');g.addColorStop(.55,'#4cb977');g.addColorStop(1,'#f39447');
 c.fillStyle=g;rr(c,p,yy,m,m,11*k);c.fill();
@@ -226,6 +243,8 @@ function name(){return D.file+(st.img?'.jpg':'.png');}
 function say(t){msg.textContent=t;}
 document.querySelectorAll('.seg').forEach(function(g){g.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
 g.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-checked',x===b?'true':'false');});st[g.dataset.opt]=b.dataset.v;draw();});});
+document.querySelectorAll('.chip').forEach(function(b){b.addEventListener('click',function(){var x=D.stats[+b.dataset.i],n=D.stats.filter(function(y){return y[2];}).length;
+if(!x[2]&&n>=${MAX_STATS}){say('The card fits ${MAX_STATS} numbers. Take one off first.');return;}if(x[2]&&n<=1)return;x[2]=!x[2];b.setAttribute('aria-pressed',x[2]?'true':'false');draw();});});
 var inp=document.getElementById('sharephoto'),off=document.getElementById('photooff'),pb=document.getElementById('photobtn'),pos=document.querySelector('[data-opt=pos]'),note=document.getElementById('photonote');
 function photoUi(){var on=!!st.img;off.hidden=!on;pb.hidden=on;pos.hidden=!on;note.textContent=on?'Your photo stays on this phone: nothing is uploaded.':'Add a photo to put the card on it, or share the card alone as a sticker.';
 copy.hidden=on;say(on?'Share sends the photo with the card on it (1080×1920, story size). Or save it and post it from your photos.':'For stories: tap Copy, open a new story and paste it in. The card comes in as a sticker you can move and resize.');}
