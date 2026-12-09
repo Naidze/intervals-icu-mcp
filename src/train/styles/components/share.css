@@ -1,0 +1,125 @@
+/* Share page: the card's preview (on a checkerboard: the sticker is see-through), its options and buttons. */
+.sharebox {
+  display: flex;
+  justify-content: center;
+  padding: 18px;
+  border-radius: 12px;
+  background-color: var(--soft);
+  background-image:
+    linear-gradient(45deg, var(--line) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--line) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--line) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--line) 75%);
+  background-size: 20px 20px;
+  background-position:
+    0 0,
+    0 10px,
+    10px -10px,
+    -10px 0;
+}
+/* The clear look is white text for photos: previewed on a dark checkerboard. */
+.sharebox.dim {
+  --soft: #3b4040;
+  --line: #2e3232;
+}
+.sharebox canvas {
+  display: block;
+  width: 100%;
+  max-width: 380px;
+  height: auto;
+}
+.sharebox.photo {
+  padding: 0;
+  background: none;
+}
+.sharebox.photo canvas {
+  max-width: none;
+  width: auto;
+  max-height: 62vh;
+  border-radius: 12px;
+}
+.shareopts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 14px;
+}
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+.seg[hidden] {
+  display: none;
+}
+.seg button {
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 14px;
+}
+.seg button[aria-checked="true"] {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+.share .cardfoot .btn[hidden],
+.share .cardfoot button[hidden],
+.sharebtns button[hidden] {
+  display: none;
+}
+.sharebtns {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.sharebtns button {
+  flex: 1;
+}
+.sharestats {
+  margin-top: 14px;
+}
+.sharestats > span {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 14px;
+}
+.chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--ink);
+}
+.chip i {
+  font-style: normal;
+  display: none;
+  min-width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+.chip[aria-pressed="true"] i {
+  display: inline-block;
+}

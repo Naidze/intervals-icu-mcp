@@ -13,7 +13,7 @@ const dayLabel = dayLabelJs as (day: string, opts?: Intl.DateTimeFormatOptions) 
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { SPORTS, fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
-import { DoneWorkout, LiftCards, TssTip, UnmatchButton } from "./cards.js";
+import { DoneWorkout, LiftCards, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
 const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };
@@ -162,6 +162,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
             <button class="ghost small" type="submit">Bring back</button>
           </form>
         ) : null}
+        {s.status === "done" && s.actual ? <ShareFoot base={base} date={date} run={w?.sport === "run"} /> : null}
         {s.status === "done" && s.actual?.ids?.length ? <UnmatchButton base={base} date={date} /> : null}
       </div>
       {extras}

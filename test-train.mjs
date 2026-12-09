@@ -20,6 +20,7 @@ import { perSecond, scoreRide } from "./src/train/score.js";
 import { liftCards } from "./src/train/cards.js";
 import { isNo, isYes, restInside, toDraft } from "./src/train/photo.js";
 import { draftCard } from "./src/train/cards.js";
+import { shareBars, shareCard, sharePage } from "./src/train/share.js";
 
 const store = new Map();
 const USERS = {
@@ -2745,5 +2746,32 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   await syncPlan("key", cp, "2026-12-08");
   assert(sent.length === 0, "and only once");
   globalThis.fetch = saveFetch;
+}
+
+// ---------- sharing a finished workout ----------
+{
+  const w = WORKOUTS.find((x) => x.sport !== "run" && x.duration >= 3600);
+  const d = "2026-12-01";
+  const p = { weeks: [{ start: "2026-11-30", sessions: [{ date: d, workoutId: w.id, status: "done", role: "key", actual: { time: 7020, load: 88, score: 9.4, ride: { dist: 57.7, avg: 144, np: 160, hr: 140 } } }] }],
+    extras: { [d]: [{ id: "i77", kind: "ride", name: "Commute", commute: true, time: 1500, dist: 8200, hr: 120, load: 12 }, { id: "i78", kind: "run", name: "Treadmill", time: 1800, dist: 5000, hr: 150, load: 30 }, { id: "i79", kind: "gym", time: 3000 }] } };
+  const trace = { step: 30, ftp: 250, w: Array.from({ length: 234 }, (_, i) => (i % 40 < 20 ? 280 : 150)), h: [] };
+  const c = shareCard(p, d, trace, null);
+  assert(c.title === w.name && c.kicker === "Ride · Tue 1 Dec", "share card: the workout's name and day");
+  assert(JSON.stringify(c.stats.filter((x) => x[2]).map((x) => x.slice(0, 2))) === JSON.stringify([["Time", "1:57"], ["Distance", "57.7 km"], ["Avg power", "144 W"], ["Load", "88 TSS"]]), "time, distance, power and load on the card to start with");
+  assert(c.stats.map((x) => x[0]).join() === "Time,Distance,Avg power,Load,NP,Heart rate,Speed,Workout score", "NP, heart rate, speed and the score to add");
+  assert(c.graph === "power" && c.bars.length === 48 && c.bars.every((b) => b > 0 && b <= 1) && c.zones.includes(4) && c.zones.includes(2), "48 bars of power, coloured by zone");
+  const noTrace = shareCard(p, d, null, null);
+  assert(noTrace.graph === "plan" && noTrace.bars.length > 0, "no ride data: the planned workout's shape");
+  const ride = shareCard(p, d, null, { i77: { step: 30, h: [110, 0, 125, 130] } }, "i77");
+  assert(ride.kicker.startsWith("Commute") && ride.stats.filter((x) => x[2]).map((x) => x[0]).join() === "Time,Distance,Speed,Load" && ride.stats[4][0] === "Heart rate" && ride.graph === "hr" && ride.bars[1] === 0, "an extra ride: speed and heart rate, gaps stay gaps");
+  const run = shareCard(p, d, null, null, "i78");
+  assert(run.sport === "run" && run.stats[2][1] === "6:00 /km" && run.file.endsWith("-run"), "an unplanned run: pace");
+  assert(shareCard(p, d, null, null, "i79") === null && shareCard(p, "2026-12-02", null, null) === null, "nothing to share for a gym session or an undone day");
+  assert(shareBars(null).bars.length === 0, "no bars without any data");
+  const html = await sharePage("/watts-next", { ...c, title: "</script><b>x" }, "/watts-next/").text();
+  assert(!html.includes("</script><b>") && html.includes("id=\"sharecv\"") && html.includes("Copy") && (html.match(/class="chip"/g) || []).length === 8 && (html.match(/aria-pressed="true"/g) || []).length === 4, "share page: the data can't close its script tag");
+  const day = dayPage({ base: "/watts-next", ftp: 250, url: new URL("https://x/watts-next/day/" + d) }, p, d, "2026-12-02");
+  const dh = await day.text();
+  assert(dh.includes(`href="/watts-next/share/${d}"`) && dh.includes(`href="/watts-next/share/${d}/i77"`) && dh.includes(`href="/watts-next/share/${d}/i78"`) && !dh.includes("/share/" + d + "/i79"), "Share on the done workout and on extra rides and runs, not the gym");
 }
 console.log(`\nall ${n} train tests passed`);
