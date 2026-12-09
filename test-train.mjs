@@ -7,7 +7,7 @@ import { dailyNote, noteContradicts, pickFlash, plainNote, planContext, todayLin
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
 import { absDays, aiAdapt, windowProblems } from "./src/train/aidaily.js";
-import { adaptedNote } from "./src/train/planpages.js";
+import { adaptedNote, changeText } from "./src/train/planpages.js";
 import { dayPage } from "./src/train/daypages.js";
 import { strengthLine } from "./src/train/gemini.js";
 import { aiRetryDue } from "./src/train/daily.js";
@@ -2837,5 +2837,14 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const day = dayPage({ base: "/watts-next", ftp: 250, url: new URL("https://x/watts-next/day/" + d) }, p, d, "2026-12-02");
   const dh = await day.text();
   assert(dh.includes(`href="/watts-next/share/${d}"`) && dh.includes(`href="/watts-next/share/${d}/i77"`) && dh.includes(`href="/watts-next/share/${d}/i78"`) && !dh.includes("/share/" + d + "/i79"), "Share on the done workout and on extra rides and runs, not the gym");
+}
+// Plan's "Recent changes": no "today" / "yesterday" (read on later days), and no repeat of the row's own day.
+{
+  assert(changeText({ date: "2026-12-09", text: "Changed 2026-12-09 from Sweet spot 3×10 to Endurance 60." }) === "Changed from Sweet spot 3×10 to Endurance 60.", "change log: the row's day isn't repeated");
+  assert(changeText({ date: "2026-12-06", text: "Missed Easy spin 45 on 2026-12-06." }) === "Missed Easy spin 45.", "change log: 'on <day>' dropped");
+  assert(changeText({ date: "2026-12-06", text: "That ride no longer counts as Easy spin 30." }) === "The ride no longer counts as Easy spin 30.", "change log: 'that ride' becomes the day's ride");
+  assert(changeText({ date: "2026-12-09", text: "Eased today's ride (A) because of high RPE yesterday." }) === "Eased the ride (A) because of high RPE the day before.", "change log: no relative days");
+  assert(changeText({ date: "2026-12-10", text: "Made 2026-12-10 a strength day (took A off the plan)." }) === "Made it a strength day (took A off the plan).", "change log: strength day");
+  assert(changeText({ date: "2026-12-10", text: "A felt harder (RPE 9), so 2026-12-11 is now B (was C)." }).includes("Fri 11 Dec"), "change log: other days read as dates");
 }
 console.log(`\nall ${n} train tests passed`);

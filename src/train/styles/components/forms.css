@@ -127,3 +127,14 @@ label.chk:has(input:checked) {
   border-color: var(--z5);
   background: color-mix(in srgb, var(--z5) 10%, var(--card));
 }
+/* A note with one button on the right (Today's "Adjusted from …  Bring back"), like a card's footer row. */
+form.flash.flashfoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+form.flash.flashfoot > span {
+  flex: 1 1 200px;
+}

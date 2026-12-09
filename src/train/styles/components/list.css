@@ -27,3 +27,16 @@ ul.list span {
   font-size: 14px;
   margin-bottom: 10px;
 }
+/* Plan's "Recent changes": the day the change is about on the left, the change on the right. */
+ul.list.changes li {
+  justify-content: flex-start;
+  align-items: baseline;
+}
+ul.list.changes span {
+  flex: none;
+  width: 78px;
+}
+ul.list.changes div {
+  flex: 1;
+  min-width: 0;
+}

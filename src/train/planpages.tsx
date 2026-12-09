@@ -176,18 +176,22 @@ function AdaptedNote({ plan, todays, today, base = "" }: { plan: any; todays: an
       .join(" "),
     today
   );
-  return (
-    <div class="flash">
+  const text_ = (
+    <>
       Adjusted from <b>{was}</b>.{why ? " " + why : ""}
-      {base && s.status === "planned" && s.date >= today ? (
-        <form method="post" action={`${base}/day/${s.date}`} class="mainpick">
-          <input type="hidden" name="action" value="set" />
-          <input type="hidden" name="workout" value={s.original} />
-          <button class="ghost small" type="submit">Bring back</button>
-        </form>
-      ) : null}
-    </div>
+    </>
   );
+  // A ride still to do: the note is a footer-style row, the reason on the left and "Bring back" on the right.
+  if (base && s.status === "planned" && s.date >= today)
+    return (
+      <form method="post" action={`${base}/day/${s.date}`} class="flash flashfoot">
+        <input type="hidden" name="action" value="set" />
+        <input type="hidden" name="workout" value={s.original} />
+        <span>{text_}</span>
+        <button class="ghost small" type="submit">Bring back</button>
+      </form>
+    );
+  return <div class="flash">{text_}</div>;
 }
 const adaptedNote = (plan: any, todays: any, today: string) => render(<AdaptedNote plan={plan} todays={todays} today={today} />);
 
@@ -217,18 +221,49 @@ function RpePrompts({ plan, today, base }: { plan: any; today: string; base: str
   );
 }
 
+// A change-log line for the Plan page, read on any later day: the row already names the day the change is about
+// (l.date), so the text drops its own mention of that day, says "the ride" / "that day" instead of "today" /
+// "today's ride", and any other date reads as "Wed 2 Dec" (never "yesterday", which went stale by the next morning).
+export function changeText(l: { date?: string; at?: string; text?: string }): string {
+  const d = l.date || l.at || "";
+  let t = String(l.text || "");
+  if (d) {
+    t = t
+      .replace(new RegExp(`\\s+on\\s+${d}\\b`, "g"), "")
+      .replace(new RegExp(`^Changed ${d} from`), "Changed from")
+      .replace(new RegExp(`^Made ${d} a strength day`), "Made it a strength day")
+      .replace(new RegExp(`^(Made|Eased) ${d}\\b`), (_, v) => `${v} the ride`)
+      .replace(new RegExp(`^${d} is a riding day again`), "A riding day again")
+      .replace(new RegExp(`\\bso ${d} is now\\b`), "so this day is now")
+      .replace(new RegExp(`^Moved (.+) to ${d} \\(`), "Moved $1 here (");
+  }
+  t = t
+    .replace(/^That ride /, "The ride ")
+    .replace(/\btoday's ride\b/g, "the ride")
+    .replace(/^Today is a rest day instead of/, "Rest day instead of")
+    .replace(/ is back on today:/, " is back:")
+    .replace(/^(Back to .+?) today \(/, "$1 (")
+    .replace(/\bthe plan from today on\b/, "the plan from then on")
+    .replace(/\btoday\b/gi, (m) => (m[0] === "T" ? "That day" : "that day"))
+    .replace(/\btomorrow\b/gi, (m) => (m[0] === "T" ? "The next day" : "the next day"))
+    .replace(/\byesterday\b/gi, (m) => (m[0] === "T" ? "The day before" : "the day before"));
+  t = plainDates(t);
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+// "Recent changes" on the Plan page: the newest few changes from the last two weeks, each with the day it is about.
 function ChangeLog({ plan, today }: { plan: any; today: string }) {
-  const log = (plan.log || []).slice(0, 6);
+  const log = (plan.log || []).filter((l: any) => (l.at || l.date || "") >= addDays(today, -14)).slice(0, 8);
   if (!log.length) return null;
   return (
     <>
       <h2>Recent changes</h2>
       <div class="card">
-        <ul class="list">
+        <ul class="list changes">
           {log.map((l: any) => (
             <li>
-              <div>{plainDates(l.text, today)}</div>
-              <span>{dayLabel(l.at)}</span>
+              <span>{dayLabel(l.date || l.at)}</span>
+              <div>{changeText(l)}</div>
             </li>
           ))}
         </ul>
@@ -486,7 +521,6 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
       <LiftCards plan={plan} date={today} traces={liftTrace} base={base} fromToday te={te} />
       <RpePrompts plan={plan} today={today} base={base} />
       {week ? <Strip /> : null}
-      <ChangeLog plan={plan} today={today} />
       <SyncNote plan={plan} base={base} />
     </>,
     { active: "" }
@@ -720,6 +754,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
           <Week w={w} />
         ))}
       </div>
+      <ChangeLog plan={plan} today={today} />
       <SyncNote plan={plan} base={base} />
       {ai && !isRunGoal(plan.goal) ? (
         <>
