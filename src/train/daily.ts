@@ -7,9 +7,9 @@ import { fillActivities, fillWellness, garminActivities, garminDays, garminHrv, 
 import { garminReadiness, garminSnapshot, putSnapshot, putTE } from "./garminready.js";
 import { addDays } from "../util.js";
 import { activityIs, sportOf } from "./sport.js";
-import { adaptToday, applyLifts, applyRpe, applyRuns, isCommute, isRun, liftedOn, logChanges, markCompletion, readiness, sessionsOn } from "./adapt.js";
+import { adaptToday, applyLifts, greatRestore, applyRpe, applyRuns, isCommute, isRun, liftedOn, logChanges, markCompletion, readiness, sessionsOn } from "./adapt.js";
 import { dailyNote, hasCoachAI, noteContradicts, withTimeout } from "./gemini.js";
-import { aiAdapt } from "./aidaily.js";
+import { aiAdapt, windowProblems } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { allSessions } from "./plan.js";
 import { perSecond, scoreRide } from "./score.js";
@@ -280,12 +280,15 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   if (!force && !dailyDue(plan, today, env)) return checkRides(env, owner, today, plan, athlete?.ftp);
   const end = budgetMs ? Date.now() + budgetMs : 0;
   const left = () => (end ? end - Date.now() : Infinity);
-  const { ready, record, acts, checkin } = await readToday(env, owner, today, end ? timer(Math.min(8000, left())) : undefined, plan, athlete?.ftp);
+  const { ready: ready0, record, acts, checkin } = await readToday(env, owner, today, end ? timer(Math.min(8000, left())) : undefined, plan, athlete?.ftp);
   // AI retries after a failed review today carry over (see aiRetryDue).
   const prev = plan.readiness?.date === today ? plan.readiness : null;
   plan.readiness = { ...record, ...(prev?.aiTries ? { aiTries: prev.aiTries } : {}) };
   const facts = Array.isArray(acts) ? [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)] : [];
   if (Array.isArray(acts)) applyLifts(plan, acts, today);
+  // A Great check-in puts back today's eased ride first, so the AI review (or the rules) and the note see it.
+  const ready = { ...ready0, great: Number((checkin as any)?.feel) === 5 && !(checkin as any)?.sick };
+  const great = greatRestore(plan, today, ready, (p: any) => windowProblems(p, today, addDays(today, 7)));
   // With AI daily adjustments on, the AI coach decides (checked against the rules); otherwise, or when it
   // can't answer, the rules adapt today's ride to readiness.
   // In a timed run the AI review comes first and gets most of what's left (scoring rides and drawing traces can
@@ -303,7 +306,7 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   }
   if (Array.isArray(acts)) await scoreDone(env, owner, plan, acts, today, athlete?.ftp, end ? Math.max(1000, Math.min(5000, left() - 8000)) : 15000);
   if (Array.isArray(acts)) await traceLifts(env, owner, plan, today, end ? Math.max(1000, Math.min(4000, left() - 8000)) : 15000);
-  const changes = [...facts, ...(ai ? ai.changes : adaptToday(plan, today, ready))];
+  const changes = [...facts, ...great, ...(ai ? ai.changes : adaptToday(plan, today, ready))];
   logChanges(plan, changes, today);
   plan.adaptedOn = today;
   if (ai?.note && !noteContradicts(plan, today, ai.note)) plan.note = noteFor(plan, today, ai.note);

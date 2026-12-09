@@ -38,7 +38,7 @@ export function windowProblems(plan: Plan, from: Day, to: Day) {
 
 const SYSTEM = `You are the rider's cycling coach. Each morning you decide whether the next days of the plan should change.
 You get the plan data (readiness with its reasons, the check-in, recent rides and RPE, runs, strength days, the sessions around today) and a workout library.
-Decide like a good coach: keep the plan when the rider is fine; ease or swap today's ride when readiness is low or the rider is sore, ill or tired; move a key session to a better day this week rather than drop it; put back a ride that was eased if the rider has recovered.
+Decide like a good coach: keep the plan when the rider is fine; ease or swap today's ride when readiness is low or the rider is sore, ill or tired; move a key session to a better day this week rather than drop it; put back a ride that was eased if the rider has recovered. A "Great" check-in (5/5) already put today's eased ride back: keep today as it is unless readiness says rest.
 Rules you must follow:
 - Only change days from today to 6 days ahead. Use only workout ids from the library, and a workout must fit the time the rider has that weekday.
 - Hard rides are every category except endurance and recovery. Never two hard rides on consecutive days, never a hard ride on a strength day or the day after one; rides on strength days are easy and at most ${LIMITS.strengthRideMax} min.
@@ -101,11 +101,15 @@ export function dropFalseStrength(text: string, plan: Plan, today: Day) {
 // "Sat 2026-12-05" (the weekday the AI sees in its data) or "2026-12-05" → "2026-12-05".
 const isoOf = (d: string) => (typeof d === "string" ? (d.match(/\d{4}-\d{2}-\d{2}/) || [d])[0] : d);
 
-function apply(plan: Plan, c0: any, today: Day) {
+function apply(plan: Plan, c0: any, today: Day, great = false) {
   const c = { ...c0, date: isoOf(c0.date), from: isoOf(c0.from), to: isoOf(c0.to) };
   const end = addDays(today, DAYS - 1);
   // Rides you chose yourself (on a day page or in the coach chat) stay as you set them.
-  const mine = (d: string) => sessionAt(plan, d)?.adapted === "manual";
+  // So does a ride put back after a Great check-in, while the check-in stays Great.
+  const mine = (d: string) => {
+    const a = sessionAt(plan, d)?.adapted;
+    return a === "manual" || (great && a === "great");
+  };
   if ([c.date, c.from, c.to].some((d) => typeof d === "string" && mine(d))) return { error: "your choice" };
   const inWin = (d: unknown) => typeof d === "string" && d >= today && d <= end;
   if (c.action === "swap" && inWin(c.date)) {
@@ -171,7 +175,7 @@ export async function aiAdapt(env: any, plan: any, today: string, ready: any, at
     if (!c || typeof c !== "object") continue;
     const before = windowProblems(plan, today, end);
     const snap = JSON.stringify({ weeks: plan.weeks, pendingDeletes: plan.pendingDeletes });
-    const r = apply(plan, c, today);
+    const r = apply(plan, c, today, !!ready?.great);
     const now = r.error ? null : windowProblems(plan, today, end);
     if (r.error || [...now!].some((p) => !before.has(p))) {
       // Not allowed, or it broke a rule: undo it.

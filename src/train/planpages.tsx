@@ -10,7 +10,7 @@ import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINT
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
 import { DoneWorkout, LiftCards, OfferCard, OkMark, PlanMark, ReadyRing, StatusMark, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
-import { FEELINGS, isStrengthDay, logChanges, sessionsOn } from "./adapt.js";
+import { FEELINGS, isStrengthDay, logChanges, longerOption, sessionsOn } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { AI_TRIES, noteStale, runDaily } from "./daily.js";
 import { hasCoachAI } from "./gemini.js";
@@ -193,6 +193,30 @@ function AdaptedNote({ plan, todays, today, base = "" }: { plan: any; todays: an
     );
   return <div class="flash">{text_}</div>;
 }
+// A Great check-in with nothing eased today: offer a longer take on the ride (same kind, about 15 min more) as a
+// footer-style row. Taking it is a manual change, so Today's "Adjusted from" note then offers Bring back.
+function LongerOffer({ plan, todays, today, base }: { plan: any; todays: any[]; today: string; base: string }) {
+  const c = plan.readiness?.date === today ? plan.readiness.checkin : null;
+  if (!c || Number(c.feel) !== 5 || c.sick) return null;
+  const s = todays.find((x) => x.status === "planned");
+  if (!s || s.adapted) return null;
+  const w = workoutById(s.workoutId), alt = longerOption(plan, s);
+  if (!w || !alt) return null;
+  const more = Math.round((alt.duration - w.duration) / 60);
+  return (
+    <form method="post" action={`${base}/day/${s.date}`} class="flash flashfoot">
+      <input type="hidden" name="action" value="set" />
+      <input type="hidden" name="workout" value={alt.id} />
+      <input type="hidden" name="why" value="great" />
+      <input type="hidden" name="back" value="today" />
+      <span>
+        Feeling great? Go longer: <b>{alt.name}</b> (+{more} min).
+      </span>
+      <button class="ghost small" type="submit">Go longer</button>
+    </form>
+  );
+}
+
 const adaptedNote = (plan: any, todays: any, today: string) => render(<AdaptedNote plan={plan} todays={todays} today={today} />);
 
 export { plainDates, adaptedNote };
@@ -517,6 +541,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
       ) : null}
       <h2>Today, {dayLabel(today, { weekday: "long", day: "numeric", month: "long" })}</h2>
       <AdaptedNote plan={plan} todays={todays} today={today} base={base} />
+      <LongerOffer plan={plan} todays={todays} today={today} base={base} />
       {todayCard}
       <LiftCards plan={plan} date={today} traces={liftTrace} base={base} fromToday te={te} />
       <RpePrompts plan={plan} today={today} base={base} />
