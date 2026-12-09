@@ -152,6 +152,12 @@ function zonesText(z: any, names: any, unit: string) {
     .join(", ");
 }
 
+// m/s -> "4:05/km".
+const paceKm = (speed: number) => {
+  const secs = Math.round(1000 / speed);
+  return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}/km`;
+};
+
 function sportLine(s: any) {
   return parts(
     ["", (s.types || []).join("/") || "Sport"],
@@ -160,7 +166,9 @@ function sportLine(s: any) {
     ["LTHR", r0(s.lthr)],
     ["max HR", r0(s.max_hr)],
     ["power zones (% FTP)", zonesText(s.power_zones, s.power_zone_names, "%")],
-    ["HR zones", zonesText(s.hr_zones, s.hr_zone_names, "")]
+    ["HR zones", zonesText(s.hr_zones, s.hr_zone_names, "")],
+    ["threshold pace", s.threshold_pace > 0 ? paceKm(s.threshold_pace) : null],
+    ["pace zones (% threshold pace)", zonesText(s.pace_zones, s.pace_zone_names, "%")]
   );
 }
 

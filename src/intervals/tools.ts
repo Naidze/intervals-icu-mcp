@@ -5,7 +5,7 @@ import { DATE_PROP, DATE_RE, READ_ONLY, addDays, checkRange, hm, isoDay, num, pa
 import { API_BASE, apiError, authHeader, intervals } from "./api.js";
 import { ACTIVITY_USED, activityLine, athleteText, eventLine, ifOf, otherFields, typeMatches, weeklySummary, wellnessFull, wellnessLine, zoneTimes } from "./format.js";
 
-const WORKOUT_FORMAT = `Intervals.icu workout text. One step per line starting with "- ", e.g. "- 10m ramp 45-70%", "- 3m 110%", "- 5m 50%". Durations: 30s, 3m, 1h. Power in % of FTP. Optional cadence after the power: "- 5m 80% 60-65rpm" or "- 1m 60% 110rpm". A repeat block is a header line like "Main Set 4x" followed by its steps. Leave a blank line between blocks. Optional section headers: Warmup, Cooldown. Example:
+const WORKOUT_FORMAT = `Intervals.icu workout text. One step per line starting with "- ", e.g. "- 10m ramp 45-70%", "- 3m 110%", "- 5m 50%". Durations: 30s, 3m, 1h (runs can also use distance: 400mtr, 1km). Rides: power in % of FTP. Optional cadence after the power: "- 5m 80% 60-65rpm" or "- 1m 60% 110rpm". A repeat block is a header line like "Main Set 4x" followed by its steps. Leave a blank line between blocks. Optional section headers: Warmup, Cooldown. Example:
 Warmup
 - 10m ramp 45-70%
 
@@ -14,7 +14,61 @@ Main Set 4x
 - 3m 50%
 
 Cooldown
-- 10m ramp 55-40%`;
+- 10m ramp 55-40%
+
+Runs (type Run): a bare "%" or "Z5" is POWER, which a watch without a running power meter ignores, so the run reaches Garmin with no targets. Give every run step a heart rate or pace target instead:
+- heart rate zone: "- 2m Z5 HR", "- 10m Z2 HR", zone range "- 10m Z1-Z2 HR", % of max HR "- 2m 90-95% HR"
+- % of threshold heart rate: "- 2m 95-100% LTHR"
+- pace zone: "- 5m Z2 Pace"; % of threshold pace: "- 3m 95-100% Pace"; absolute pace: "- 1km 4:10-4:20/km Pace"
+HR and pace zones are the athlete's own Run zones in Intervals.icu (get_athlete shows them). Example run:
+Warmup
+- 10m Z1-Z2 HR
+
+Main Set 5x
+- 2m Z5 HR
+- 2m Z1 HR
+
+Cooldown
+- 10m Z1 HR`;
+
+// Sports whose steps need a heart rate or pace target: a bare "110%" or "Z5" is read as power, which a watch
+// without a power meter for that sport drops, so the workout reaches Garmin with no targets.
+const HR_PACE_SPORTS = new Set(["Run", "VirtualRun", "TrailRun", "Swim"]);
+
+// Step lines of a run/swim whose intensity is power ("- 2m 110%", "- 2m Z5") rather than HR or pace.
+// Watts ("250w") and steps with no intensity at all (e.g. "- 2m" walk breaks) pass.
+export function powerOnlySteps(text: string) {
+  return String(text)
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("-"))
+    .filter((l) => /(\d\s*%|\bZ\d)/i.test(l) && !/\b(HR|LTHR|Pace)\b/i.test(l) && !/\d\s*w\b/i.test(l));
+}
+
+function checkTargets(type: string, text: string) {
+  if (!HR_PACE_SPORTS.has(type)) return;
+  const bad = powerOnlySteps(text);
+  if (bad.length)
+    throw new Error(
+      `Not saved: in a ${type} workout these steps have a power target ("%" or "Z5" alone means power), which Garmin drops for runs without a power meter: ${bad.slice(0, 3).join(" | ")}. ` +
+        `Use heart rate or pace instead, e.g. "- 2m Z5 HR", "- 2m 95-100% LTHR", "- 5m Z2 Pace" or "- 3m 95-100% Pace", or watts ("- 2m 300w") for a running power meter.`
+    );
+}
+
+// Where a run's HR / pace targets would not resolve: the athlete's Run settings lack LTHR / HR zones / threshold pace.
+async function runTargetWarning(key: string, type: string, text: string) {
+  const usesHr = /\b(HR|LTHR)\b/i.test(text), usesPace = /\bPace\b/i.test(text) && !/\/km\s+Pace|\/mi\s+Pace/i.test(text);
+  if (!usesHr && !usesPace) return "";
+  const list = await intervals(key, "/athlete/0/sport-settings").catch(() => null);
+  if (!Array.isArray(list)) return "";
+  const s = list.find((x: any) => (x.types || []).includes(type)) || list.find((x: any) => (x.types || []).includes("Run"));
+  const missing = [];
+  if (usesHr && !(s?.lthr > 0) && !(s?.hr_zones?.length)) missing.push("LTHR / heart rate zones");
+  if (usesPace && !(s?.threshold_pace > 0)) missing.push("threshold pace");
+  return missing.length
+    ? ` Warning: the athlete's ${type} settings in Intervals.icu have no ${missing.join(" or ")}, so those targets can't be worked out and the workout may reach the watch without them. Ask the user to set them in Intervals.icu (Settings, ${type}) and save the workout again.`
+    : "";
+}
 
 export const buildTools = (guide: string, coach: string) => [
   {
@@ -163,6 +217,7 @@ export async function callTool(name: string, args: any, user: any, ctx: any = {}
     const { date, name: title, description, type = "Ride", slot = 1 } = args;
     if (!DATE_RE.test(date || "")) throw new Error("date must be YYYY-MM-DD");
     if (!title || !description) throw new Error("name and description are required");
+    checkTargets(type, description);
     const event = {
       category: "WORKOUT",
       start_date_local: `${date}T00:00:00`,
@@ -177,7 +232,8 @@ export async function callTool(name: string, args: any, user: any, ctx: any = {}
     });
     const e = Array.isArray(out) ? out[0] : out;
     const mins = e && e.moving_time ? Math.round(e.moving_time / 60) : null;
-    return `Saved "${title}" on ${date} (event id ${e?.id ?? "?"}${mins ? `, ${mins} min` : ""}).`;
+    const warn = HR_PACE_SPORTS.has(type) ? await runTargetWarning(key, type, description) : "";
+    return `Saved "${title}" on ${date} (event id ${e?.id ?? "?"}${mins ? `, ${mins} min` : ""}).${warn}`;
   }
 
   if (name === "list_events") {
@@ -348,6 +404,7 @@ export async function callTool(name: string, args: any, user: any, ctx: any = {}
     if (description != null) {
       if (!String(description).trim()) throw new Error("description can't be empty");
       change.description = String(description);
+      checkTargets(type ?? ev.type, change.description);
     }
     if (type != null) change.type = type;
     if (!Object.keys(change).length) throw new Error("nothing to change: pass date, name, description or type");
