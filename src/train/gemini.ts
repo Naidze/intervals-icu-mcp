@@ -965,7 +965,10 @@ const PLACEHOLDER = /^\s*[-*]?\s*\[\s*(?!workout the coach|workout read)[A-Za-z]
 // also spells out a workout (warm-up and cool-down), i.e. it wrote the workout instead of building it.
 const OFFER = /(\blet'?s see (what|how) it looks|\bhere'?s (a|an|the|your|another)\b[^.\n]{0,40}\b(run|ride|workout|session)\b|\bi can build\b)/i;
 const SPELLED = (t: string) => /warm-?\s?up/i.test(t) && /cool-?\s?down/i.test(t);
-export const promisesAction = (text: string) => PROMISE.test(String(text || "")) || PLACEHOLDER.test(String(text || "")) || (OFFER.test(String(text || "")) && SPELLED(String(text || "")));
+// Pieces of a tool call left in the text that couldn't be read as one ("{minutes=10, percent=70, ...}" under a
+// half-written build_workout): the model meant to call the tool, so it's asked to, and the pieces never show.
+const CALL_BITS = /\{\s*['"]?(minutes|repeat|percent|from_percent|to_percent|workout_id)['"]?\s*[=:]/i;
+export const promisesAction = (text: string) => CALL_BITS.test(String(text || "")) || PROMISE.test(String(text || "")) || PLACEHOLDER.test(String(text || "")) || (OFFER.test(String(text || "")) && SPELLED(String(text || "")));
 // What's left of an answer whose action never happened: sentences that claim it ("I changed today's workout",
 // "I'll find a base run") and placeholder lines go, so the athlete isn't told something was done.
 const CLAIM = new RegExp(`${SAID_DONE}|\\b(i'?ll|i will|i'?m going to|i am going to|let me|i (look for|search|find|show|build|create)\\b|i( have|'ve) (just |now )?(${PAST})\\b(?! to\\b)|i (just |now )?(${PAST_BARE})\\b(?! to\\b)|(it|this|the (workout|run|ride)) (is|has been) (now )?(saved|added|scheduled|created|updated)\\b|here'?s (a|the) preview|^(find|search for|look for|looking for) (workouts?|runs?|rides?)\\b|you can save it|save it or cancel|tap save)`, "i");
@@ -1056,7 +1059,7 @@ function buildWritten(plan: Plan, text: string, today: Day, ctx: any) {
 export function cleanReply(text: any) {
   const names = TOOL_NAMES.join("|");
   const tool = new RegExp(`\\b(${names})\\b`);
-  const callish = (x: string) => tool.test(x) || /"(arguments|parameters|workout_id)"\s*:/.test(x);
+  const callish = (x: string) => tool.test(x) || /"(arguments|parameters|workout_id)"\s*:/.test(x) || CALL_BITS.test(x) || /^\s*[\[\](){},;]+\s*$/.test(x);
   let t = String(text || "")
     .replace(/```[\s\S]*?(```|$)/g, (m) => (callish(m) ? "" : m))
     // the chat history's notes about built or photo workouts, copied into the answer (old and current form)

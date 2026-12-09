@@ -111,7 +111,8 @@ function pyArgs(s: any, i: number) {
     } else if (s[i] === "{" || s[i] === "[") {
       const end = jsonEnd(s, i);
       if (end < 0) return null;
-      try { v = JSON.parse(s.slice(i, end)); } catch { return null; }
+      v = looseJSON(s.slice(i, end));
+      if (v === undefined) return null;
       i = end;
     } else {
       const t = /^[^,)\s]+/.exec(s.slice(i));
@@ -124,6 +125,31 @@ function pyArgs(s: any, i: number) {
     if (s[i] === ",") i++;
     else if (s[i] !== ")") return null;
   }
+}
+
+// JSON, or the Python-ish form Llama 4 Scout writes inside a text call (seen live 2026-12-09):
+// [{minutes=10, percent=70, label="Warm-up"}, {repeat=3, steps=[...]}] or {'minutes': 10, 'x': True}.
+// Returns the value, or undefined when it can't be read either way.
+export function looseJSON(t: string) {
+  try { return JSON.parse(t); } catch {}
+  // Rewrite outside strings only: bare keys get quotes, = and ' become JSON, Python literals become JSON ones.
+  let out = "", str: string | null = null;
+  for (let j = 0; j < t.length; j++) {
+    const c = t[j];
+    if (str) {
+      if (c === "\\") { out += c + (t[++j] ?? ""); continue; }
+      if (c === str) { out += '"'; str = null; continue; }
+      out += c === '"' ? '\\"' : c;
+      continue;
+    }
+    if (c === '"' || c === "'") { str = c; out += '"'; continue; }
+    const key = /^([A-Za-z_]\w*)\s*[=:]/.exec(t.slice(j));
+    if (key && /[{,]\s*$/.test(out)) { out += `"${key[1]}":`; j += key[0].length - 1; continue; }
+    const lit = /^(True|False|None)\b/.exec(t.slice(j));
+    if (lit) { out += lit[1] === "True" ? "true" : lit[1] === "False" ? "false" : "null"; j += lit[0].length - 1; continue; }
+    out += c;
+  }
+  try { return JSON.parse(out.replace(/,\s*([}\]])/g, "$1")); } catch { return undefined; }
 }
 
 // Index just past the bracketed JSON value starting at i, or -1.
