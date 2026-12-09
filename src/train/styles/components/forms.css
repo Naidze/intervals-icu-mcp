@@ -15,6 +15,36 @@ select {
   font: inherit;
   font-size: 16px;
 }
+/* Own chevron, inset from the edge like the text (the browser's arrow sat flush against the border). */
+select {
+  appearance: none;
+  padding-right: 40px;
+  /* Mid grey reads on both the light and the dark field. */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238a9093' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 16px center;
+  background-size: 12px 8px;
+  background-repeat: no-repeat;
+}
+/* iOS Safari gives a date field its own centred look and a minimum width that pushed it past the card's
+   edge: same reset as the coach chat's date (chat.css label.pdate), so it fits and lines up left like the rest. */
+input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  height: 46px;
+  line-height: 24px;
+  text-align: left;
+  color-scheme: light dark;
+}
+input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
+}
+input[type="date"]::-webkit-datetime-edit {
+  padding: 0;
+}
 [hidden] {
   display: none !important;
 }
