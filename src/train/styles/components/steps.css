@@ -71,13 +71,19 @@ ul.steps li.rep > .repn span {
 ul.steps li.rep > ul.steps {
   margin: 0;
 }
-ul.steps li.rep > ul.steps > li {
+/* Plain steps inside a repeat block (a nested block keeps its own padding). */
+ul.steps li.rep > ul.steps > li:not(.rep) {
   padding: 8px 0;
   border-top-color: color-mix(in srgb, var(--line) 70%, transparent);
 }
 ul.steps li.rep > ul.steps > li:first-child {
   border-top: 0;
 }
+/* A block inside a block: same 12px inset as its parent, with an even gap around it. */
 ul.steps li.rep li.rep {
   background: var(--card);
+  margin: 6px 0;
+}
+ul.steps li.rep li.rep:last-child {
+  margin-bottom: 8px;
 }
