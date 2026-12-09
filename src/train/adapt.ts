@@ -196,11 +196,22 @@ export function unmatchRide(plan: Plan, date: Day, today: Day) {
   const w = workoutById(s.workoutId);
   return { text: `That ride no longer counts as ${w?.name || "the workout"}.` };
 }
-// "Add to plan": any extra ride of the day (a commute, one taken off before) counts as the day's ride workout,
-// whatever its length; the next ride check (at once) marks it done.
+// "Add to plan" / "Swap": any extra ride of the day (a commute, one taken off before) counts as the day's ride
+// workout, whatever its length; the next ride check (at once) marks it done. If another ride already did the
+// workout, that one becomes an extra ride (it can be swapped back the same way).
 export function rematchRide(plan: Plan, date: Day, id: string, today: Day) {
-  const s = allSessions(plan).find((x) => x.date === date && x.status !== "skipped" && sportOf(workoutById(x.workoutId)) !== "run");
+  const list0 = allSessions(plan).filter((x) => x.date === date && x.status !== "skipped" && sportOf(workoutById(x.workoutId)) !== "run");
+  const s = list0.find((x) => x.status === "done") || list0[0];
   if (!id || !s) return { error: "There's no ride planned on that day." };
+  if (date < addDays(today, -7)) return { error: "That day is too long ago to change." };
+  if (s.status === "done" && s.actual?.ids?.[0] === id) return { text: "That ride already counts as the workout." };
+  const swapped = s.status === "done";
+  if (swapped) {
+    // Planned (missed) again until the ride check matches the picked ride, so this works past the 2-day recheck too.
+    delete s.actual;
+    delete s.rpe;
+    s.status = date < today ? "missed" : "planned";
+  }
   const list = (plan.unmatched?.[date] || []).filter((x) => x !== id);
   if (plan.unmatched) {
     if (list.length) plan.unmatched[date] = list;
@@ -209,7 +220,7 @@ export function rematchRide(plan: Plan, date: Day, id: string, today: Day) {
   }
   (plan.picked ||= {})[date] = id;
   delete plan.ridesCheckedAt;
-  return { text: `That ride now counts as ${workoutById(s.workoutId)?.name || "the workout"}.` };
+  return { text: `That ride now counts as ${workoutById(s.workoutId)?.name || "the workout"}${swapped ? "; the other ride is an extra ride" : ""}.` };
 }
 // Old entries go after 60 days.
 export function pruneUnmatched(plan: Plan, today: Day) {

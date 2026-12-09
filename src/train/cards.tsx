@@ -276,7 +276,11 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
   const list = sessionsOn(plan, date);
   if (!list.length) return null;
   const main = plan.lifts?.[date];
-  const openRide = (plan.weeks ? allSessions(plan) : []).some((x) => x.date === date && (x.status === "planned" || x.status === "missed") && sportOf(workoutById(x.workoutId)) !== "run");
+  // The day's ride workout, if any: an extra ride can be added to it, or swapped in for the ride that did it.
+  const daySess = (plan.weeks ? allSessions(plan) : []).filter((x) => x.date === date && x.status !== "skipped" && sportOf(workoutById(x.workoutId)) !== "run");
+  const rideSess = daySess.find((x) => x.status === "done") || daySess[0];
+  const swap = rideSess?.status === "done";
+  const wName = workoutById(rideSess?.workoutId)?.name || "the workout";
   const picked = !!plan.liftMain?.[date];
   const Btn = ({ id, label }: { id: string; label: string }) => (
     <form method="post" action={`${base}/day/${date}`} class="mainpick">
@@ -306,12 +310,12 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
         ) : (
           <span>{gym ? "Extra session" : "Not counted as strength"}</span>
         );
-        // Any extra ride can be added to the day's ride workout while that isn't done (or was this ride's).
-        const taken = ride && !!l.id && !!plan.unmatched?.[date]?.includes(l.id);
-        const canAdd = ride && !!l.id && !!base && (taken || openRide);
+        // Every extra ride offers the same action: "Add to plan" while the day's ride workout isn't done, "Swap" once
+        // another ride did it (that ride becomes an extra ride, with its own Swap to undo).
+        const canAdd = ride && !!l.id && !!base && !!rideSess;
         const action = canAdd ? (
-          <CardFoot base={base} date={date} action="rematch" id={l.id} label="Add to plan" fromToday={fromToday}>
-            Counts for your load and fatigue, not as a planned workout.
+          <CardFoot base={base} date={date} action="rematch" id={l.id} label={swap ? "Swap" : "Add to plan"} fromToday={fromToday}>
+            {swap ? `Counts for your load, not as ${wName}. Swap to count this ride instead.` : "Counts for your load and fatigue, not as a planned workout."}
           </CardFoot>
         ) : run || ride || !l.id || !base ? null : isMain ? (picked && !gym ? <Btn id="" label="Don't count it as strength" /> : null) : <Btn id={l.id} label={gym || main ? "Make this the main session" : "Count it as my strength session"} />;
         return (
