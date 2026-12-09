@@ -148,50 +148,56 @@ export function TeLine({ a }: { a: any }) {
   const msg = msgText(a.teMsg);
   return (
     <div class="te">
-      <Row name="Aerobic" v={a.te} cls="ae" />
-      <Row name="Anaerobic" v={a.ate} cls="an" />
-      <p class="note sm mx-0 mt-1 mb-0">
+      <p class="note sm mx-0 mt-0 mb-1">
         <b>Garmin training effect</b>
         {a.label && LABELS[a.label] ? ` · ${LABELS[a.label]}` : ""}
         {a.load != null ? ` · load ${Math.round(a.load)}` : ""}
         {msg ? ` · ${msg}` : ""}
       </p>
+      <Row name="Aerobic" v={a.te} cls="ae" />
+      <Row name="Anaerobic" v={a.ate} cls="an" />
     </div>
   );
 }
 /** TeLine as an HTML string. */
 export const teLine = (a: any) => render(<TeLine a={a} />);
 
-// What you actually rode: "Your ride: Morning Ride · 53 min · 21.2 km · avg 124 W · NP 139 W · HR 151 (max 170) · 32 TSS".
-// `cards`: the day's other rides have cards of their own (LiftCards), so the "Also:" line is left out.
-export function RideSummary({ s, te = null, cards = false }: { s: any; te?: any; cards?: boolean }) {
+// What you actually rode: "Your ride · Morning Ride" over a grid of numbers (time, distance, power, HR, TSS),
+// then, unless the day's other rides have cards of their own (`cards`), an "Also:" line.
+const hm = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
+export function RideSummary({ s, cards = false }: { s: any; cards?: boolean }) {
   const a = s?.actual;
   if (!a) return null;
   const r = a.ride || {};
   const m = Math.round((a.time || 0) / 60);
-  const bits = [
-    m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`,
-    r.dist ? `${r.dist} km` : "",
-    r.pace ? `${Math.floor(r.pace / 60)}:${String(r.pace % 60).padStart(2, "0")}/km` : "",
-    r.avg ? `avg ${r.avg} W` : "",
-    r.np ? `NP ${r.np} W` : "",
-    r.hr ? `HR ${r.hr}${r.maxHr ? ` (max ${r.maxHr})` : ""}` : "",
-    `${a.load} TSS`,
-  ].filter(Boolean);
+  const stats: [string, any][] = (
+    [
+      ["Time", hm(m)],
+      r.dist ? ["Distance", `${r.dist} km`] : null,
+      r.pace ? ["Pace", `${Math.floor(r.pace / 60)}:${String(r.pace % 60).padStart(2, "0")}/km`] : null,
+      r.avg ? ["Avg power", `${r.avg} W`] : null,
+      r.np ? ["NP", `${r.np} W`] : null,
+      r.hr ? [r.maxHr ? `HR · max ${r.maxHr}` : "Heart rate", `${r.hr} bpm`] : null,
+      ["Load", `${a.load} TSS`],
+    ] as ([string, any] | null)[]
+  ).filter((x): x is [string, any] => !!x);
   const o = cards ? null : a.also;
-  const g = teFor(te, r.start ? { start: r.start } : { name: r.name, sport: r.run ? "run" : "ride" });
   return (
     <>
-      <p class="ridesum">
-        <b>
-          Your {r.run ? "run" : "ride"}
-          {r.name ? `: ${r.name}` : ""}
-        </b>{" "}
-        · {bits.join(" · ")}
-      </p>
-      <TeLine a={g} />
+      <div class="ridehead">
+        <span>Your {r.run ? "run" : "ride"}</span>
+        {r.name ? <b>{r.name}</b> : null}
+      </div>
+      <dl class="ridestats">
+        {stats.map(([k, v]) => (
+          <div>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
       {o ? (
-        <p class="note mx-0 mt-1 mb-0">
+        <p class="note m-0">
           Also: {o.commutes === o.n ? `${o.n} commute${o.n > 1 ? "s" : ""}` : o.commutes ? `${o.n} more rides (${o.commutes} commute${o.commutes > 1 ? "s" : ""})` : `${o.n} more ride${o.n > 1 ? "s" : ""}`} · {Math.round((o.time || 0) / 60)} min · {o.load} TSS. They count for your weekly load and fatigue, not this workout's score.
         </p>
       ) : null}
@@ -240,12 +246,17 @@ export const UnmatchButton = ({ base, date, fromToday = false }: { base: string;
       Not this workout? Keep it as an extra ride.
     </CardFoot>
   ) : null;
-/** A finished workout: legend for its graph, what you rode, Garmin's training effect and the score. */
+/** A finished workout: legend for its graph, then one panel with what you rode, the score, Garmin's training
+ * effect and your RPE, so the result reads as one block apart from the plan's description and steps below it. */
 export const DoneWorkout = ({ s, trace, te, w, cards = false }: { s: any; trace: any; te: any; w?: Partial<Workout> | null; cards?: boolean }) => (
   <>
     <RideLegend trace={trace} />
-    <RideSummary s={s} te={te} cards={cards} />
-    <ScoreLine s={s} w={w} />
+    <div class="done">
+      <RideSummary s={s} cards={cards} />
+      <ScoreLine s={s} w={w} />
+      <TeLine a={teFor(te, s.actual?.ride?.start ? { start: s.actual.ride.start } : { name: s.actual?.ride?.name, sport: s.actual?.ride?.run ? "run" : "ride" })} />
+      {s.actual && s.rpe ? <p class="note m-0">You rated it RPE {s.rpe}.</p> : null}
+    </div>
   </>
 );
 

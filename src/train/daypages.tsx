@@ -16,6 +16,12 @@ import { workoutById } from "./workouts.js";
 import { DoneWorkout, LiftCards, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
+// "8 steps": every step you'd ride, a repeat block's steps counted once per repeat.
+const stepTotal = (list: any[]): number => list.reduce((n, x) => n + (x.reps ? x.reps * stepTotal(x.steps || []) : 1), 0);
+const stepCount = (list: any[]) => {
+  const n = stepTotal(list || []);
+  return `${n} step${n === 1 ? "" : "s"}`;
+};
 const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };
 
 function AltList({ base, date, title, list, thr, id }: { base: string; date: string; title: string; list: any[]; thr: any; id?: string }) {
@@ -149,8 +155,14 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : null}
         <p class="note text-[15px] text-ink">{w.about}</p>
         {s.original && s.original !== s.workoutId && !(s.status === "planned" && date >= today) ? <p class="note">Originally {workoutById(s.original).name}.</p> : null}
-        <StepRows steps={w.steps} units={U(w)} />
-        {s.actual && s.rpe ? <p class="note">You rated it RPE {s.rpe}.</p> : null}
+        {/* The steps fold away: closed once the workout is done (the result panel is what matters then), open before. */}
+        <details class="stepsx" open={s.status !== "done"}>
+          <summary>
+            <span>Workout steps</span>
+            <em>{stepCount(w.steps)}</em>
+          </summary>
+          <StepRows steps={w.steps} units={U(w)} />
+        </details>
         {s.original && s.original !== s.workoutId && s.status === "planned" && date >= today ? (
           // Adjusted (readiness, coach, a swap): one tap puts the planned workout back, as on Today.
           <form method="post" action={`${base}/day/${date}`} class="cardfoot">
