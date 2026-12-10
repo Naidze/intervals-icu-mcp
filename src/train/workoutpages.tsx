@@ -203,20 +203,19 @@ const Stat = ({ value, label }: { value: Child; label: string }) => (
   </div>
 );
 
-// A form card with one date field and its button.
-// A date and a footer-style row under it: what the button does on the left, one short button on the right.
-const DateForm = ({ action, id, label, value, min, max, button, note, children }: { action: string; id: string; label: string; value: string; min: string; max?: string; button: string; note: Child; children?: Child }) => (
-  <form class="card" method="post" action={action}>
-    {children}
-    <label for={id}>{label}</label>
-    <input id={id} type="date" name="date" value={value} min={min} max={max} required />
-    <div class="cardfoot">
-      <span>{note}</span>
-      <button class="ghost small" type="submit">
-        {button}
-      </button>
-    </div>
-  </form>
+// One card, one date, then a footer-style row per action (what it does on the left, one short button right).
+// The buttons post the same form to different places (formaction).
+const UseRow = ({ title, note, action, button }: { title: string; note: Child; action: string; button: string }) => (
+  <div class="cardfoot">
+    <span>
+      <b class="font-semibold text-ink">{title}</b>
+      <br />
+      {note}
+    </span>
+    <button class="ghost small" type="submit" formaction={action}>
+      {button}
+    </button>
+  </div>
 );
 
 export function workoutPage({ base, url, owner, ftp, thr = ftp }: PageCtx, w: Workout, today: string, msg = "", plan: Plan | null = null) {
@@ -250,32 +249,29 @@ export function workoutPage({ base, url, owner, ftp, thr = ftp }: PageCtx, w: Wo
         <p class="note text-[15px] text-ink">{w.about as string}</p>
         <StepRows steps={w.steps} units={U(w)} />
       </div>
-      {plan ? (
-        <>
-          <h2>Put on my plan</h2>
-          <DateForm action={`${base}/plan/put`} id="pd" label="Day" value={forDay!} min={today} max={plan.goal.date} button="Use"
-            note={
-              <>
-                Replaces that day's {sport === "run" ? "workout" : "ride"} in your plan (or adds one on a rest day) and updates your calendar.
-                {sport === "run" ? " A run on a cycling plan counts like any other session: it's done when you upload a run that day." : ""}
-              </>
-            }
-          >
-            <input type="hidden" name="action" value="set" />
-            <input type="hidden" name="workout" value={w.id} />
-          </DateForm>
-        </>
+      <h2>Use this workout</h2>
+      {plan || owner ? (
+        <form class="card" method="post" action={plan ? `${base}/plan/put` : `${base}/workouts/${w.id}/send`}>
+          <input type="hidden" name="action" value="set" />
+          <input type="hidden" name="workout" value={w.id} />
+          <div class="flex items-center justify-between gap-4">
+            <label for="d" class="m-0">
+              Day
+            </label>
+            <input id="d" class="w-[190px]" type="date" name="date" value={plan ? forDay! : today} min={addDays(today, -1)} required />
+          </div>
+          {plan ? (
+            <UseRow
+              title="Put on my plan"
+              note={`Replaces that day's ${sport === "run" ? "workout" : "ride"} and updates your calendar.`}
+              action={`${base}/plan/put`}
+              button="Use"
+            />
+          ) : null}
+          {owner ? <UseRow title={plan ? "Only add to calendar" : "Add to calendar"} note="Sends it to Intervals.icu, then on to Zwift, Garmin or Wahoo. Sending it again for the same day replaces it." action={`${base}/workouts/${w.id}/send`} button="Send" /> : null}
+        </form>
       ) : null}
-      <h2>{plan ? "Or just add it to your calendar" : "Add to your calendar"}</h2>
-      {owner ? (
-        <>
-          <DateForm action={`${base}/workouts/${w.id}/send`} id="d" label="Date" value={today} min={addDays(today, -1)} button="Send"
-            note="Sends it to Intervals.icu, which syncs it on to Zwift, Garmin or Wahoo if you connected them there. Sending it again for the same day replaces it."
-          />
-        </>
-      ) : (
-        <NeedOwner base={base} />
-      )}
+      {owner ? null : <NeedOwner base={base} />}
     </>,
     { active: "/workouts", status: msg ? 502 : 200 }
   );
