@@ -14,7 +14,7 @@ import { scoreText } from "./score.js";
 
 /** What the card shows. bars: heights 0-1; zones: 1-6 (zone colour) or 0 (heart rate colour). */
 export interface ShareCard {
-  sport: "ride" | "run";
+  sport: "ride" | "run" | "session";
   kicker: string;
   title: string;
   /** Every number there is: [label, value, on the card by default]. Four are on to start with; the page picks. */
@@ -80,8 +80,9 @@ export function shareBars(trace: any, w: any = null, sport = "ride"): Pick<Share
  */
 export function shareCard(plan: any, date: string, trace: any, traces: any, id = ""): ShareCard | null {
   if (id) {
-    const l = sessionsOn(plan, date).find((x: any) => x.id === id && (x.kind === "ride" || x.kind === "run"));
+    const l = sessionsOn(plan, date).find((x: any) => x.id === id);
     if (!l) return null;
+    if (l.kind !== "ride" && l.kind !== "run") return sessionCard(l, date, traces);
     const run = l.kind === "run";
     const km = l.dist ? l.dist / 1000 : 0;
     const pace = km && l.time ? (run ? ["Pace", `${fmtPace(l.time / km)} /km`] : ["Speed", `${(km / (l.time / 3600)).toFixed(1)} km/h`]) : null;
@@ -119,6 +120,23 @@ export function shareCard(plan: any, date: string, trace: any, traces: any, id =
     stats,
     ...shareBars(trace, w, run ? "run" : "ride"),
     file: `watts-next-${date}`,
+  };
+}
+
+// A strength or other session (gym, physio, yoga...): no distance or power, so time, heart rate and load, with
+// the heart rate as the bars. Titled with its name in Intervals.icu (Cardio, Physiotherapy...), like its day card.
+const TYPE_WORDS: Record<string, string> = { Other: "Session", Workout: "Session", OpenWaterSwim: "Swim", VirtualRow: "Rowing", WeightTraining: "Strength" };
+const typeWord = (t: string) => TYPE_WORDS[t] || (t ? String(t).replace(/([a-z])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`) : "Session");
+function sessionCard(l: any, date: string, traces: any): ShareCard {
+  const kind = l.kind === "gym" ? "Strength" : typeWord(l.type);
+  const stats = pick([["Time", timeText(l.time)], l.hr ? ["Heart rate", `${l.hr} bpm`] : null, l.load ? ["Load", `${l.load} TSS`] : null, l.maxHr ? ["Max HR", `${l.maxHr} bpm`] : null]);
+  return {
+    sport: "session",
+    kicker: `${kind} · ${dateText(date)}`,
+    title: String(l.name || "").trim() || kind,
+    stats,
+    ...shareBars(traces?.[l.id], null, "ride"),
+    file: `watts-next-${date}-${kind.toLowerCase().replace(/\s+/g, "-")}`,
   };
 }
 

@@ -104,3 +104,8 @@ div.cardhead span {
 [id="shorter"] {
   scroll-margin-top: 72px;
 }
+/* A page button (day page "Pick a workout") right under a card gets the same 20px gap as a card's footer rows. */
+.card + .btn,
+.card + button {
+  margin-top: 20px;
+}

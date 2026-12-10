@@ -17,3 +17,21 @@ ul.lifts li {
 form.mainpick {
   margin: 10px 0 0;
 }
+/* Room in a session card: the heart rate graph clear of Garmin's bars, and the footer rows (Share, Add to plan)
+ * 20px below the graph, like the done workout's result panel. */
+.card.lift .te + .hov,
+.card.lift .te + svg.graph {
+  margin-top: 20px;
+}
+.card.lift .cardfoot {
+  margin-top: 20px;
+}
+.card.lift .cardfoot + .cardfoot {
+  margin-top: 14px;
+}
+.card.lift .cardfoot + form.mainpick {
+  margin-top: 14px;
+}
+.card.lift .hov + p.note {
+  margin-top: 14px;
+}
