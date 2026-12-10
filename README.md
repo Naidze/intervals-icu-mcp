@@ -31,8 +31,17 @@ Your original single-user URL (`PATH_TOKEN` + `INTERVALS_API_KEY`) keeps working
 | `get_wellness` | Daily fitness (CTL), fatigue (ATL), form and ramp rate, plus **every** wellness value recorded that day: HRV, resting HR, sleep, weight, readiness, VO2max, SpO2, respiration, steps, body fat, blood pressure, feel scores, notes. Up to 1 year. |
 | `query_intervals` | Read-only escape hatch. Gets any Intervals.icu API path under `/athlete/0` or `/activity/<id>` and returns raw JSON, truncated at about 60k characters. Covers power curves, second-by-second streams, and single raw records. |
 | `list_events` | Planned events in a date range. Each line ends with the event id used by `update_workout` and `delete_workout`. |
+| `add_calendar_entry` | Adds a note, a race (A/B/C) or a sick, injured or holiday day or period. |
+| `update_calendar_entry` | Changes a note, race or sick/injured/holiday entry (dates, title, text). Never a workout. |
+| `delete_calendar_entry` | Deletes a note, race or sick/injured/holiday entry. Never a workout. |
+| `update_activity` | Edits a finished activity: name, description, feel (1-5), RPE (1-10), and/or adds a comment. |
+| `log_wellness` | Saves how you feel (soreness, fatigue, stress, mood, motivation, injury, sleep quality, 1-4) and nutrition for a day. Never touches device data. |
+| `get_workout_library` | Your saved library workouts by folder (and plans), optionally with their steps. |
+| `save_workout_to_library` | Saves a workout to a library folder. Same format and run HR/pace rules as `create_workout`. |
 
-All read tools are marked read-only, so ChatGPT doesn't ask for approval to read. Only the three write tools change anything. Their descriptions tell the AI to show what will change and wait for a yes. `update_workout` and `delete_workout` only touch **planned workouts**, never notes, races or completed activities.
+All read tools are marked read-only, so ChatGPT doesn't ask for approval to read. Only the write tools change anything. Their descriptions tell the AI to show what will change and wait for a yes. `update_workout` and `delete_workout` only touch **planned workouts**; `update_calendar_entry` and `delete_calendar_entry` only touch notes, races and sick/injured/holiday entries. No tool deletes a completed activity.
+
+Members who joined with **Connect Intervals.icu** gave the app activity and wellness read access only (plus calendar and settings write), so `update_activity`, `log_wellness` and the library tools answer that this connection lacks the permission. Members who joined with an API key can use everything.
 
 When a workout saved by the connector is moved to another date, it gets a new internal id, so a later `create_workout` for its old date won't overwrite it. Output is compact text with one line per item, so long histories fit in the chat.
 
