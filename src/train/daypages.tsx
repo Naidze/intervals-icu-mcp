@@ -121,13 +121,17 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
       <>
         <p class="sub">
           {weekly ? "Strength day (one of your weekly strength days)." : plan.runs?.[date] ? "No ride planned." : "Rest day."}
-          {editable ? " Want to ride anyway? Pick any workout in the library and use “Put on my plan”." : ""}
         </p>
         {extras}
         {editable ? (
-          <a class="btn" href={`${base}/workouts?for=${date}`}>
-            Pick a workout
-          </a>
+          <div class="card rowcard">
+            <div class="cardfoot">
+              <span>Want to ride anyway? Pick any workout in the library and use “Put on my plan”.</span>
+              <a class="btn ghost small" href={`${base}/workouts?for=${date}`}>
+                Pick a workout
+              </a>
+            </div>
+          </div>
         ) : null}
         {strengthAction ? others([strengthAction]) : null}
       </>
