@@ -6,7 +6,7 @@
 // Joining doesn't ask for a Garmin key: members add their own later at /garmin or in Watts Next Settings.
 
 import { APP_NAME } from "../config.js";
-import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
+import { callbackUri, intervalsOAuthReady, saveRiderToken, startIntervalsSignIn } from "../intervals/oauth.js";
 import { getConfig } from "../texts.js";
 import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
 import { page } from "./layout.js";
@@ -49,6 +49,7 @@ export async function createMember(env: Env, { athleteId, name, apiKey = null, a
   const rec: any = { name, athleteId, created: now, via, ...keep };
   if (apiKey) rec.apiKey = await sealSecret(env, apiKey);
   if (accessToken) Object.assign(rec, { accessToken: await sealSecret(env, accessToken), scope, tokenSavedAt: now });
+  if (accessToken && athleteId) await saveRiderToken(env, athleteId, accessToken, scope);
   await env.USERS.put("user:" + hash, JSON.stringify(rec));
   if (athleteId) await env.USERS.put("athlete:" + athleteId, hash);
   return { rec };

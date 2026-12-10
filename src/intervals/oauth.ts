@@ -83,9 +83,21 @@ export async function finishIntervalsSignIn(env: Env, url: any) {
 // Athlete ids: the API says "i12345", the token response may say "12345".
 export const athleteKey = (id: any) => (id == null || id === "" ? null : /^\d+$/.test(String(id)) ? "i" + id : String(id));
 
-// Save a fresh token on an existing member's record (signing in again replaces the old token on Intervals.icu's side,
-// so the stored one must follow). Returns true when the athlete is a member.
+// The same for a Watts Next rider's own record (train:rider:<id>): the connector and Watts Next share one
+// Intervals.icu app, so a sign-in on either side replaces the token the other one holds. Without this, signing in
+// to the connector would leave Watts Next with a dead token.
+export async function saveRiderToken(env: Env, athleteId: any, accessToken: any, scope = "") {
+  const key = "train:rider:" + athleteId;
+  const rec = athleteId ? await env.USERS.get<any>(key, "json") : null;
+  if (!rec) return;
+  await env.USERS.put(key, JSON.stringify({ ...(await sealRecord(env, rec)), accessToken: await sealSecret(env, accessToken), scope, savedAt: new Date().toISOString() }));
+}
+
+// Save a fresh token on an existing member's record, and on their Watts Next record if they have one (signing in
+// again replaces the old token on Intervals.icu's side, so every stored copy must follow). Returns true when the
+// athlete is a member.
 export async function saveMemberToken(env: Env, athleteId: any, accessToken: any, scope = "") {
+  await saveRiderToken(env, athleteId, accessToken, scope);
   const hash = await env.USERS.get("athlete:" + athleteId);
   const rec = hash ? await env.USERS.get<any>("user:" + hash, "json") : null;
   if (!rec) return false;
