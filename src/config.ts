@@ -1,6 +1,6 @@
 // App-wide constants: name, version, URL prefix, supported MCP protocol versions.
 
-export const APP_NAME = "Intervals.icu for Claude & ChatGPT";
+export const APP_NAME = "intervals.icu MCP";
 export const SERVER_INFO = { name: "intervals-icu", title: APP_NAME, version: "2.3.0" };
 
 // Optional path prefix, for serving under e.g. https://naidzinavicius.dev/intervals-mcp via a Worker route.

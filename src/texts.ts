@@ -42,17 +42,17 @@ const DEFAULT_HELP = `<p>Send Claude or ChatGPT a photo of the whiteboard, or as
 <li>Check that your <b>FTP</b> is correct in Intervals.icu, because workouts are set as a percentage of FTP. For Zwift, your FTP should match in both apps.</li>
 </ol>
 
-<h3>2. Get your personal connector</h3>
+<h3>2. Join</h3>
 <ol>
-<li>On this page, enter the invite code you were given and press <b>Connect Intervals.icu</b>. Sign in on intervals.icu and allow access. (If that button isn't there, paste your API key from Intervals.icu → Settings → Developer Settings instead.)</li>
-<li>Copy the URL it shows you. <b>It's shown only once, so keep it private.</b> Anyone who has it can add workouts to your calendar.</li>
+<li>On this page, enter the invite code you were given and press <b>Connect Intervals.icu</b>. Sign in on intervals.icu and allow access.</li>
+<li>The next page shows the connector URL. It's the same for everyone; signing in with Intervals.icu is what makes it yours.</li>
 </ol>
-<p class="note">Lost it? Just join again. You'll get a new URL and the old one stops working.</p>
 
 <h3>3a. Claude</h3>
 <p class="note">Set this up on claude.ai in a web browser. After that, it works from the Claude mobile app too.</p>
 <ol>
-<li>Go to <b>Settings → Connectors → Add custom connector</b>. Name it <b>Intervals.icu</b>, paste your URL, and save. Leave the OAuth fields empty.</li>
+<li>Go to <b>Settings → Connectors → Add custom connector</b>. Name it <b>Intervals.icu</b>, paste the connector URL, and save. Leave the OAuth fields empty.</li>
+<li>Press <b>Connect</b> and sign in with Intervals.icu.</li>
 <li>In a chat, check that the Intervals.icu connector is switched on in the tools/connectors menu.</li>
 </ol>
 
@@ -60,9 +60,10 @@ const DEFAULT_HELP = `<p>Send Claude or ChatGPT a photo of the whiteboard, or as
 <p class="note">Set this up on chatgpt.com in a web browser. After that, it works from the ChatGPT mobile app too.</p>
 <ol>
 <li>Go to <b>Settings → Plugins → Add → Add custom MCP server</b>.</li>
-<li>Name it <b>Intervals.icu</b>, paste your URL, choose no authentication, and save.</li>
+<li>Name it <b>Intervals.icu</b>, paste the connector URL, choose <b>OAuth</b>, save, and sign in with Intervals.icu.</li>
 <li>In a chat, check that the Intervals.icu plugin is switched on. ChatGPT may ask you to approve each save. That's expected.</li>
 </ol>
+<p class="note">Had a personal URL ending in /mcp/… before? It no longer works. Remove that connector and add the new one; you're still a member, so no invite code is needed.</p>
 
 <h3>4. Use it</h3>
 <p>Send a photo of the board and say something like <i>"add this for tomorrow"</i>. You'll be shown the workout that was read. Check it, then reply <b>yes</b>.</p>

@@ -1,14 +1,19 @@
 // /garmin: a member adds or removes their own Garmin Personal API key. Their connector then gets the Garmin tools,
 // which read only their own Garmin data with that key (see memberGarmin in users.js).
+// Members prove who they are by signing in with Intervals.icu; the key waits (encrypted, 15 minutes) in the
+// sign-in state and is saved on the way back (finishGarminSignIn).
 
 import { APP_NAME } from "../config.js";
-import { garminExchange, garminTokenKey } from "../garmin/api.js";
+import { garminExchange } from "../garmin/api.js";
+import { callbackUri, intervalsOAuthReady, saveMemberToken, startIntervalsSignIn } from "../intervals/oauth.js";
 import { getConfig } from "../texts.js";
-import { escapeHtml, sealSecret, sha256 } from "../util.js";
+import { setGarminKey } from "../users.js";
+import { escapeHtml, openSecret, sealSecret } from "../util.js";
 import { GARMIN_CONSENT, page } from "./layout.js";
 import type { Env } from "../types.js";
 
-function garminForm(base: any, help: any, msg = "", ok = false) {
+function garminForm(base: any, help: any, msg = "", ok = false, env: Partial<Env> = {}) {
+  const ready = intervalsOAuthReady(env);
   return page(
     "Garmin · " + APP_NAME,
     `<h1>Add your Garmin data</h1>
@@ -16,12 +21,18 @@ function garminForm(base: any, help: any, msg = "", ok = false) {
 <p>Your rides, sleep, HRV and resting heart rate also come through Intervals.icu if you connect Garmin in Intervals.icu → Settings → Connections.</p>
 <div class="card"><form method="post" action="${base}/garmin">
 ${msg ? `<p class="${ok ? "ok" : "err"}">${escapeHtml(msg)}</p>` : ""}
-<label for="url">Your connector URL</label><input id="url" name="url" autocomplete="off" required placeholder="https://…/mcp/…">
-<div class="hint">The personal URL you got when you joined. It shows this is you.</div>
-<label for="gkey">Garmin API key</label><input id="gkey" name="gkey" type="password" autocomplete="off">
+${
+  ready
+    ? `<label for="gkey">Garmin API key</label><input id="gkey" name="gkey" type="password" autocomplete="off">
 <div class="hint">Create one in <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect → Personal API</a>. Keys expire after up to a year, then add the new one here.</div>
 <label class="check"><input type="checkbox" name="consent" value="1"> ${GARMIN_CONSENT}</label>
-<div class="row"><button type="submit" name="action" value="save">Save Garmin key</button><button type="submit" name="action" value="remove" class="ghost" formnovalidate>Remove my Garmin key</button></div>
+<button type="submit" name="action" value="save" class="connect">Sign in with Intervals.icu and save</button>
+<div class="hint">Signing in shows it's you. Use the same Intervals.icu account as your connector.</div>
+<details class="opt"><summary>Remove my Garmin key</summary>
+<button type="submit" name="action" value="remove" class="ghost" style="margin-top:12px" formnovalidate>Sign in with Intervals.icu and remove</button>
+</details>`
+    : `<p class="err">Garmin keys can't be added here right now.</p>`
+}
 </form></div>`,
     { help }
   );
@@ -30,35 +41,41 @@ ${msg ? `<p class="${ok ? "ok" : "err"}">${escapeHtml(msg)}</p>` : ""}
 export async function handleGarminPage(request: Request, env: Env, base: string) {
   if (!env.USERS) return new Response("Not configured", { status: 503 });
   const help = await getConfig(env, "help");
-  if (request.method === "GET") return garminForm(base, help);
+  if (request.method === "GET") return garminForm(base, help, "", false, env);
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  if (!intervalsOAuthReady(env)) return garminForm(base, help, "", false, env);
   const form = await request.formData();
-  const m = String(form.get("url") || "").trim().match(/(?:\/mcp\/)?([a-f0-9]{48})\/?$/);
-  if (!m) return garminForm(base, help, "Paste the full connector URL you got when you joined.");
-  const hash = await sha256(m[1]);
-  const rec = await env.USERS.get<any>("user:" + hash, "json");
-  if (!rec) return garminForm(base, help, "That connector URL isn't active. If you joined again, use the newest URL.");
+  const start = (payload: any) => startIntervalsSignIn(env, callbackUri(request, base, env), { purpose: "garmin", ...payload });
 
-  if (String(form.get("action")) === "remove") {
-    delete rec.garminKey;
-    delete rec.garminSavedAt;
-    await env.USERS.put("user:" + hash, JSON.stringify(rec));
-    if (rec.athleteId) await env.USERS.delete(garminTokenKey(rec.athleteId));
-    return garminForm(base, help, "Your Garmin key was removed. Refresh the connector in Claude or ChatGPT.", true);
-  }
+  if (String(form.get("action")) === "remove") return start({ action: "remove" });
 
-  if (form.get("consent") !== "1") return garminForm(base, help, "Please tick the box to confirm you understand how your key is used.");
+  if (form.get("consent") !== "1") return garminForm(base, help, "Please tick the box to confirm you understand how your key is used.", false, env);
   const key = String(form.get("gkey") || "").trim();
-  if (!/^[\x21-\x7e]{8,1024}$/.test(key)) return garminForm(base, help, "Paste your Garmin API key.");
-  let t;
+  if (!/^[\x21-\x7e]{8,1024}$/.test(key)) return garminForm(base, help, "Paste your Garmin API key.", false, env);
+  // Check the key with Garmin before the sign-in round trip, so a bad key is reported right away.
+  let token;
   try {
-    t = await garminExchange(key);
+    token = await garminExchange(key);
   } catch (e: any) {
-    return garminForm(base, help, e.message);
+    return garminForm(base, help, e.message, false, env);
   }
-  rec.garminKey = await sealSecret(env, key);
-  rec.garminSavedAt = new Date().toISOString();
-  await env.USERS.put("user:" + hash, JSON.stringify(rec));
-  if (rec.athleteId) await env.USERS.put(garminTokenKey(rec.athleteId), JSON.stringify({ ...t, forKey: rec.garminSavedAt }));
-  return garminForm(base, help, `Garmin connected for ${rec.name}. Refresh the connector in Claude or ChatGPT to see the Garmin tools.`, true);
+  return start({ action: "save", key: await sealSecret(env, key), token: await sealSecret(env, JSON.stringify(token)) });
+}
+
+// Back from Intervals.icu (src/pages/connect.ts): save or remove the key on the member who signed in.
+export async function finishGarminSignIn(request: Request, env: Env, base: string, done: any) {
+  const help = await getConfig(env, "help");
+  if (done.error) return garminForm(base, help, done.error, false, env);
+  // Signing in replaced the member's Intervals.icu token, so keep the new one (false: not a member).
+  if (!(await saveMemberToken(env, done.athleteId, done.accessToken, done.scope))) {
+    return garminForm(base, help, "That Intervals.icu account isn't a member yet. Join first with the invite code.", false, env);
+  }
+  if (done.payload.action === "remove") {
+    await setGarminKey(env, done.athleteId, null);
+    return garminForm(base, help, "Your Garmin key was removed. Refresh the connector in Claude or ChatGPT.", true, env);
+  }
+  const key = await openSecret(env, done.payload.key).catch(() => null);
+  const token = await openSecret(env, done.payload.token).then((t: any) => JSON.parse(t)).catch(() => null);
+  if (!key || !(await setGarminKey(env, done.athleteId, key, token))) return garminForm(base, help, "Couldn't save the key. Try again.", false, env);
+  return garminForm(base, help, `Garmin connected for ${done.name}. Refresh the connector in Claude or ChatGPT to see the Garmin tools.`, true, env);
 }

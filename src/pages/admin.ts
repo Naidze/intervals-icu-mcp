@@ -62,7 +62,7 @@ function render(users){
   users.sort(function(a,b){return String(a.name).localeCompare(String(b.name));});
   users.forEach(function(u){
     var li=document.createElement('li'),who=document.createElement('div'),n=document.createElement('b'),s=document.createElement('span'),b=document.createElement('button');
-    who.className='who';n.textContent=u.name;s.textContent=u.athleteId+' · joined '+String(u.created||'').slice(0,10)+(u.oauth?' · Intervals.icu connected':' · API key')+(u.garmin?' · Garmin connected':'');
+    who.className='who';n.textContent=u.name;s.textContent=u.athleteId+' · joined '+String(u.created||'').slice(0,10)+(u.oauth?' · Intervals.icu connected':' · old API key, not signed in with Intervals.icu yet')+(u.garmin?' · Garmin connected':'');
     who.appendChild(n);who.appendChild(s);
     b.type='button';b.className='danger';b.textContent='Remove';
     b.addEventListener('click',function(){
