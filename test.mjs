@@ -18,6 +18,11 @@ const calls = [];
 // mock Intervals.icu OAuth: authorization code -> { token, athlete key }, Bearer token -> API key of that athlete
 const IO = { codes: {}, tokens: {}, tokenCalls: [] };
 const MOCK = {
+  folders: [
+    { id: 11, type: "FOLDER", name: "Hard days", children: [{ id: 21, type: "Ride", name: "VO2 5x4", moving_time: 3600, icu_training_load: 80, description: "Main Set 5x\n- 4m 112%\n- 4m 50%" }] },
+    { id: 12, type: "FOLDER", name: "Runs", children: [] },
+    { id: 13, type: "PLAN", name: "Base plan", children: [{ id: 22, type: "Ride", name: "Z2", moving_time: 5400, day: 0 }] },
+  ],
   events: {
     555: { id: 555, category: "WORKOUT", type: "Ride", name: "4x8 SS", start_date_local: "2026-11-07T00:00:00", moving_time: 4200, external_id: "claude-2026-11-07-1", description: "- 10m 50%" },
     556: { id: 556, category: "NOTE", name: "Travel", start_date_local: "2026-11-08T00:00:00" },
@@ -97,6 +102,14 @@ globalThis.fetch = async (url, init = {}) => {
     if (method === "DELETE") { delete MOCK.events[evm[1]]; return new Response("", { status: 200 }); }
     if (method === "PUT") { Object.assign(ev, JSON.parse(init.body)); return Response.json(ev); }
   }
+  const m = init.method || "GET";
+  if (MOCK.forbid && m !== "GET") return new Response('{"error":"forbidden"}', { status: 403 });
+  if (url.endsWith("/athlete/0/events") && m === "POST") return Response.json({ id: 700, ...JSON.parse(init.body) });
+  if (/\/activity\/i100$/.test(url) && m === "PUT") return Response.json({ ...MOCK.activities[1], ...JSON.parse(init.body) });
+  if (/\/activity\/i100\/messages$/.test(url) && m === "POST") return Response.json({ id: 1, ...JSON.parse(init.body) });
+  if (/\/athlete\/0\/wellness\/2026-11-05$/.test(url) && m === "PUT") return Response.json({ ...MOCK.wellness[41], ...JSON.parse(init.body) });
+  if (url.endsWith("/athlete/0/folders")) return Response.json(MOCK.folders);
+  if (url.endsWith("/athlete/0/workouts") && m === "POST") return Response.json({ id: 900, moving_time: 2700, ...JSON.parse(init.body) });
   if (/\/athlete\/0\/wellness\/2026-11-05$/.test(url)) return Response.json(MOCK.wellness[41]);
   if (/\/activity\/i100\/streams/.test(url)) return Response.json([{ type: "watts", data: Array.from({ length: 20000 }, (_, i) => 200 + (i % 50)) }]);
   if (/\/activity\/i100\/file$/.test(url)) return new Response(new Uint8Array([14, 16, 0, 0]), { headers: { "content-type": "application/octet-stream" } });
@@ -216,7 +229,7 @@ html = await join("ride2026", "tomaskey1");
 const tTomas2 = tokenFrom(html);
 assert(tTomas2 && tTomas2 !== tTomas, "rejoin issues new URL");
 assert((await rpc(tTomas, { jsonrpc: "2.0", id: 1, method: "tools/list" })).status === 404, "old URL revoked after rejoin");
-assert((await rpc(tTomas2, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.length === 10, "new URL works");
+assert((await rpc(tTomas2, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.length === 17, "new URL works");
 
 // --- admin ---
 const ap = await (await req("/admin")).text();
@@ -286,7 +299,7 @@ html = await req(P + "/join", { method: "POST", body: new URLSearchParams({ invi
 const prefTok = tokenFrom(html);
 assert(prefTok && html.includes(`https://w.dev${P}/mcp/${prefTok}`), "prefix: join hands out a /intervals-mcp/mcp/ URL");
 r = await req(P + "/mcp/" + prefTok, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
-assert(r.status === 200 && (await r.json()).result.tools.length === 10, "prefix: connector URL works");
+assert(r.status === 200 && (await r.json()).result.tools.length === 17, "prefix: connector URL works");
 assert((await rpc(prefTok, { jsonrpc: "2.0", id: 1, method: "tools/list" })).status === 200, "same token also works without prefix");
 
 const apP = await (await req(P + "/admin")).text();
@@ -301,7 +314,7 @@ const T = tokenFrom(await join("ride2026", "tomaskey1"));
 r = await rpc(T, { jsonrpc: "2.0", id: 1, method: "tools/list" });
 const tools = Object.fromEntries(r.body.result.tools.map((t) => [t.name, t]));
 assert(["get_training_overview", "get_athlete", "list_activities", "get_activity", "get_wellness", "list_events", "create_workout"].every((n) => tools[n]), "read tools + create listed");
-assert(Object.values(tools).filter((t) => !["create_workout", "update_workout", "delete_workout"].includes(t.name)).every((t) => t.annotations?.readOnlyHint), "every read tool is marked read-only");
+assert(Object.values(tools).filter((t) => !["create_workout", "update_workout", "delete_workout", "add_calendar_entry", "update_calendar_entry", "delete_calendar_entry", "update_activity", "log_wellness", "save_workout_to_library"].includes(t.name)).every((t) => t.annotations?.readOnlyHint), "every read tool is marked read-only");
 assert(tools.get_training_overview.description.includes("form = CTL - ATL"), "overview description carries coaching rules");
 r = await rpc(T, { jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
 assert(r.body.result.instructions.includes("lengvai") && r.body.result.instructions.includes("get_training_overview"), "instructions = photo guide + coaching");
@@ -357,7 +370,7 @@ assert(apC.includes('data-key="coach"') && apC.includes("suggesting workouts"), 
 // --- editing and deleting planned workouts ---
 r = await rpc(T, { jsonrpc: "2.0", id: 1, method: "tools/list" });
 const tl2 = Object.fromEntries(r.body.result.tools.map((t) => [t.name, t]));
-assert(tl2.update_workout && tl2.delete_workout && r.body.result.tools.length === 10, "update_workout + delete_workout listed (10 tools)");
+assert(tl2.update_workout && tl2.delete_workout && r.body.result.tools.length === 17, "update_workout + delete_workout listed (17 tools)");
 assert(tl2.update_workout.annotations.destructiveHint && !tl2.update_workout.annotations.readOnlyHint && tl2.delete_workout.description.includes("wait for their yes"), "write tools are destructive and require a yes");
 out = await call(T, "list_events", { oldest: "2026-11-01", newest: "2026-11-30" });
 assert(out.content[0].text.includes("id"), "list_events lines include the event id");
@@ -391,6 +404,61 @@ assert(out.isError && out.content[0].text.includes("No event with id 999"), "unk
 const before = calls.length;
 out = await call(T, "delete_workout", { id: "555" });
 assert(!out.isError && out.content[0].text.startsWith("Deleted:") && !MOCK.events[555] && calls.slice(before).some((c) => c.init.method === "DELETE"), "delete removes the workout");
+
+// --- calendar entries, activity edits, wellness, library ---
+out = await call(T, "add_calendar_entry", { category: "NOTE", date: "2026-11-13", name: "Travelling" });
+body = JSON.parse(calls.at(-1).init.body);
+assert(!out.isError && calls.at(-1).init.method === "POST" && calls.at(-1).url.endsWith("/athlete/0/events") && body.category === "NOTE" && body.start_date_local === "2026-11-13T00:00:00" && out.content[0].text.includes("Added:"), "add_calendar_entry adds a note");
+out = await call(T, "add_calendar_entry", { category: "SICK", date: "2026-11-10", end_date: "2026-11-12", name: "Flu" });
+body = JSON.parse(calls.at(-1).init.body);
+assert(!out.isError && body.end_date_local === "2026-11-12T00:00:00", "sick period with an end date");
+out = await call(T, "add_calendar_entry", { category: "RACE_A", date: "2027-05-01", name: "Gran Fondo", type: "Ride" });
+assert(!out.isError && JSON.parse(calls.at(-1).init.body).type === "Ride", "race with a sport");
+out = await call(T, "add_calendar_entry", { category: "WORKOUT", date: "2026-11-13", name: "x" });
+assert(out.isError, "add_calendar_entry refuses workouts");
+out = await call(T, "add_calendar_entry", { category: "RACE_A", date: "2026-11-13", end_date: "2026-11-14", name: "x" });
+assert(out.isError, "races are one day");
+out = await call(T, "add_calendar_entry", { category: "SICK", date: "2026-11-13", end_date: "2026-11-12", name: "x" });
+assert(out.isError, "end before start rejected");
+MOCK.events[558] = { id: 558, category: "NOTE", name: "Travel", start_date_local: "2026-11-08T00:00:00" };
+out = await call(T, "update_calendar_entry", { id: "558", name: "Travelling to Riga" });
+body = JSON.parse(calls.at(-1).init.body);
+assert(!out.isError && body.name === "Travelling to Riga" && body.category === "NOTE" && out.content[0].text.includes("Was:"), "update_calendar_entry edits a note");
+out = await call(T, "update_calendar_entry", { id: "557", name: "x" });
+assert(out.isError && out.content[0].text.includes("update_workout"), "update_calendar_entry points workouts to update_workout");
+out = await call(T, "delete_calendar_entry", { id: "557" });
+assert(out.isError && MOCK.events[557], "delete_calendar_entry never deletes workouts");
+out = await call(T, "delete_calendar_entry", { id: "558" });
+assert(!out.isError && !MOCK.events[558], "delete_calendar_entry deletes a note");
+
+out = await call(T, "update_activity", { id: "i100", feel: 2, rpe: 8, comment: "Felt strong" });
+const actPut = calls.find((c, i) => i > calls.length - 4 && c.init.method === "PUT");
+const msg = calls.at(-1);
+assert(!out.isError && JSON.parse(actPut.init.body).icu_rpe === 8 && JSON.parse(actPut.init.body).feel === 2 && msg.url.endsWith("/activity/i100/messages") && JSON.parse(msg.init.body).content === "Felt strong", "update_activity sets feel, RPE and adds a comment");
+assert(out.content[0].text.includes("RPE: 7 -> 8"), "update_activity reports old -> new");
+out = await call(T, "update_activity", { id: "i100", rpe: 11 });
+assert(out.isError, "rpe out of range rejected");
+out = await call(T, "update_activity", { id: "i100" });
+assert(out.isError && out.content[0].text.includes("nothing to change"), "update_activity with nothing rejected");
+
+out = await call(T, "log_wellness", { date: "2026-11-05", soreness: 3, mood: 1, kcal: 2500.4, comments: "Tired legs" });
+body = JSON.parse(calls.at(-1).init.body);
+assert(!out.isError && calls.at(-1).init.method === "PUT" && body.id === "2026-11-05" && body.soreness === 3 && body.mood === 1 && body.kcalConsumed === 2500 && body.comments === "Tired legs" && !("hrv" in body) && !("weight" in body), "log_wellness saves only the given fields");
+out = await call(T, "log_wellness", { date: "2026-11-05", mood: 5 });
+assert(out.isError, "wellness scale is 1-4");
+
+out = await call(T, "get_workout_library", {});
+txt = out.content[0].text;
+assert(txt.includes('Folder "Hard days"') && txt.includes('"VO2 5x4"') && txt.includes('Plan "Base plan"') && !txt.includes("112%"), "library lists folders and workouts");
+out = await call(T, "get_workout_library", { folder: "hard", steps: true });
+assert(out.content[0].text.includes("- 4m 112%") && !out.content[0].text.includes("Runs"), "library folder filter + steps");
+out = await call(T, "save_workout_to_library", { folder: "hard days", name: "Threshold 3x10", description: "Main Set 3x\n- 10m 97%\n- 5m 50%" });
+body = JSON.parse(calls.at(-1).init.body);
+assert(!out.isError && calls.at(-1).url.endsWith("/athlete/0/workouts") && body.folder_id === 11 && body.type === "Ride", "save_workout_to_library saves to the named folder");
+out = await call(T, "save_workout_to_library", { folder: "Runs", name: "Intervals", type: "Run", description: "- 2m 110%" });
+assert(out.isError && out.content[0].text.includes("heart rate or pace"), "library run with power targets is refused");
+out = await call(T, "save_workout_to_library", { folder: "nope", name: "x", description: "- 1m 50%" });
+assert(out.isError && out.content[0].text.includes("Hard days"), "unknown folder lists the folders");
 
 // --- all fields + raw queries ---
 out = await call(T, "get_wellness", { oldest: "2026-11-05", newest: "2026-11-05" });
@@ -454,7 +522,7 @@ assert(gp.includes("Garmin connected for Rūta"), "owner adds their key at /garm
 const ownerRec = JSON.parse([...store.entries()].find(([k, v]) => k.startsWith("user:") && JSON.parse(v).athleteId === "i3")[1]);
 assert(ownerRec.garminKey === G.goodKey && !gp.includes(G.goodKey), "key stored in the member's record, never echoed");
 let names = await toolNames(gOwner);
-assert(["garmin_daily", "garmin_sleep", "garmin_activities", "garmin_activity", "garmin_query"].every((t) => names.includes(t)) && names.length === 15, "owner sees the 5 Garmin tools");
+assert(["garmin_daily", "garmin_sleep", "garmin_activities", "garmin_activity", "garmin_query"].every((t) => names.includes(t)) && names.length === 22, "owner sees the 5 Garmin tools");
 assert(!(await toolNames(friendTok)).some((t) => t.startsWith("garmin_")), "members without a key don't see Garmin tools");
 out = await call(friendTok, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05" });
 assert(out.isError && out.content[0].text.includes("isn't set up"), "calling a Garmin tool without a key is refused");
@@ -501,7 +569,7 @@ assert(gp.includes("tick the box") && !(await toolNames(friendTok)).includes("ga
 gp = await setGarmin(friendTok, "friend-key-5678");
 assert(gp.includes("Garmin connected for Tomas") && !gp.includes("only for the site"), "a member adds their own key at /garmin");
 names = await toolNames(friendTok);
-assert(names.includes("garmin_daily") && names.length === 15, "a member with their own key sees the 5 Garmin tools");
+assert(names.includes("garmin_daily") && names.length === 22, "a member with their own key sees the 5 Garmin tools");
 G.seen.length = 0;
 out = await call(friendTok, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
 assert(!out.isError && G.seen.length && G.seen.every((s) => s.auth.endsWith("sig-friend-key-5678")), "a member's Garmin calls use only their own key");
@@ -705,7 +773,7 @@ assert(r.status === 401 && (await r.json()).error === "invalid_client", "unknown
 // using the token
 r = await mcpPost(P + "/mcp", tk.access_token);
 const oBody = await r.json();
-assert(r.status === 200 && oBody.result.tools.length === 10 && r.headers.get("access-control-allow-origin") === "*", "OAuth bearer token works on /mcp");
+assert(r.status === 200 && oBody.result.tools.length === 17 && r.headers.get("access-control-allow-origin") === "*", "OAuth bearer token works on /mcp");
 r = await mcpPost(P + "/mcp", tk.access_token, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_events", arguments: { oldest: "2026-10-15", newest: "2026-10-15" } } });
 assert(calls.at(-1).key === "linakey123" && (await r.json()).result.content[0].text.includes("Lina's ride"), "OAuth token acts as the signed-in member");
 r = await mcpPost("/mcp", tk.access_token);
@@ -789,6 +857,10 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
   assert(!out.isError && calls.at(-1).bearer === "itok-tomas", "MCP tools call Intervals.icu with the Bearer token");
   out = await call(ct, "query_intervals", { path: "/athlete/0/sport-settings" });
   assert(!out.isError && calls.at(-1).bearer === "itok-tomas", "query_intervals uses the Bearer token too");
+  MOCK.forbid = true;
+  out = await call(ct, "log_wellness", { date: "2026-11-05", mood: 2 });
+  MOCK.forbid = false;
+  assert(out.isError && out.content[0].text.includes("without that permission"), "a write the OAuth scope doesn't allow says why");
   delete IO.tokens["itok-tomas"];
   out = await call(ct, "list_events", { oldest: "2026-10-15", newest: "2026-10-15" });
   assert(out.isError && out.content[0].text.includes("Connect Intervals.icu again"), "a revoked token says how to fix it");
