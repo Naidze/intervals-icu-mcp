@@ -4,7 +4,7 @@ import { SERVER_INFO, SUPPORTED_VERSIONS } from "./config.js";
 import { GARMIN_TOOLS } from "./garmin/tools.js";
 import { buildTools, callTool } from "./intervals/tools.js";
 import { DEFAULT_COACH, DEFAULT_GUIDE, getConfig } from "./texts.js";
-import { memberGarmin, resolveUser } from "./users.js";
+import { memberGarmin } from "./users.js";
 import type { Env } from "./types.js";
 
 async function handleRpc(msg: any, user: any, texts: any) {
@@ -35,12 +35,6 @@ async function handleRpc(msg: any, user: any, texts: any) {
       if (isNotification) return null;
       return err(-32601, `Method not found: ${method}`);
   }
-}
-
-export async function handleMcp(request: Request, token: any, env: Env) {
-  const user = await resolveUser(token, env);
-  if (!user) return new Response("Not found", { status: 404 });
-  return serveMcp(request, user, env);
 }
 
 export async function serveMcp(request: Request, user: any, env: Env) {

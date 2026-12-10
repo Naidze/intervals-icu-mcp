@@ -2,20 +2,20 @@
 
 A remote MCP server on Cloudflare Workers that connects **Claude** or **ChatGPT** to your Intervals.icu account. It can read your training history, fitness, fatigue, form and wellness, answer questions about them, suggest workouts, and add workouts to your calendar, including straight from a photo of a gym whiteboard. Zwift, Garmin and Wahoo then sync planned workouts from each person's Intervals account.
 
-Every friend gets their own personal connector URL, tied to their own Intervals.icu account. The same URL works in both apps.
+Everyone adds the same connector URL, `<base>/mcp`, and signs in with Intervals.icu (OAuth); new members also give the invite code. The same URL works in both apps.
 
 | Path | What it is |
 | --- | --- |
-| `/garmin` | Any member: add or remove your own Garmin key (also in Watts Next Settings). Your connector then gets the Garmin tools, reading only your own Garmin data. |
-| `/join` | Sign-up page. Enter the invite code and press **Connect Intervals.icu** (or paste an API key), and you get a personal URL. The page has an **Instructions** button. |
+| `/garmin` | Any member: add or remove your own Garmin key (also in Watts Next Settings); you sign in with Intervals.icu to show it's you. Your connector then gets the Garmin tools, reading only your own Garmin data. |
+| `/join` | Sign-up page. Enter the invite code and press **Connect Intervals.icu**; the next page shows the connector URL and how to add it. The page has an **Instructions** button. |
 | `/intervals/callback` | Where Intervals.icu sends people back after Connect Intervals.icu. See **Connect Intervals.icu** below. |
-| `/mcp/<token>` | Personal connector. See **Tools** below. |
-| `/mcp` | The same connector for everyone, with OAuth sign-in instead of a secret URL. See **OAuth** below. |
+| `/mcp` | The connector, with OAuth sign-in (Sign in with Intervals.icu). See **Tools** and **OAuth** below. |
+| `/mcp/<token>` | Retired personal connector URLs: answer 410 with how to switch to `/mcp`. |
 | `/authorize`, `/token`, `/register`, `/.well-known/oauth-*` | The OAuth endpoints behind `/mcp`. |
 | `/admin` | Admin page (needs `ADMIN_TOKEN`). Shows members with Remove buttons, and edits the AI instructions and the friend instructions. |
 | `/admin/users`, `/admin/config` | JSON endpoints behind the admin page (Bearer `ADMIN_TOKEN`). |
 
-Your original single-user URL (`PATH_TOKEN` + `INTERVALS_API_KEY`) keeps working. URL tokens are stored only as SHA-256 hashes. If someone joins again, their old URL stops working.
+Personal `/mcp/<token>` URLs and API-key sign-in were removed (OAuth only). Members who joined with an API key keep their record and just sign in with Intervals.icu once. OAuth grants made earlier through the legacy single-user setup (`PATH_TOKEN` + `INTERVALS_API_KEY`) keep working until they expire.
 
 ## Tools
 
@@ -41,7 +41,7 @@ Your original single-user URL (`PATH_TOKEN` + `INTERVALS_API_KEY`) keeps working
 
 All read tools are marked read-only, so ChatGPT doesn't ask for approval to read. Only the write tools change anything. Their descriptions tell the AI to show what will change and wait for a yes. `update_workout` and `delete_workout` only touch **planned workouts**; `update_calendar_entry` and `delete_calendar_entry` only touch notes, races and sick/injured/holiday entries. No tool deletes a completed activity.
 
-Members who joined with **Connect Intervals.icu** gave the app activity and wellness read access only (plus calendar and settings write), so `update_activity`, `log_wellness` and the library tools answer that this connection lacks the permission. Members who joined with an API key can use everything.
+Sign-in asks for activity, wellness, calendar, settings and library write access, so every member can use every tool. A member whose Intervals.icu token was granted before that (activity and wellness read only) gets a message to reconnect for `update_activity`, `log_wellness` and the library tools; signing in with Intervals.icu again fixes it.
 
 When a workout saved by the connector is moved to another date, it gets a new internal id, so a later `create_workout` for its old date won't overwrite it. Output is compact text with one line per item, so long histories fit in the chat.
 
@@ -53,15 +53,15 @@ Both are sent as the connector's instructions. The coaching text is also include
 
 ## Connect Intervals.icu (OAuth)
 
-Members sign in on intervals.icu and allow the app instead of pasting a personal API key. It uses the same Intervals.icu app as Watts Next's webhook.
+Members sign in on intervals.icu and allow the app. It's the only way in: API-key sign-up and personal URLs were removed. It uses the same Intervals.icu app as Watts Next's webhook.
 
-- **Setup:** on intervals.icu, open the app's **Manage App** page and add the redirect URI `https://naidzinavicius.dev/intervals-mcp/intervals/callback`. The Worker reads `INTERVALS_CLIENT_ID` and `INTERVALS_CLIENT_SECRET` (Cloudflare secrets). Until both are set, `/join` shows only the API key field, as before. `INTERVALS_REDIRECT_URI` overrides the redirect URI if the site moves.
-- **Scopes asked for:** `ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:WRITE`. That covers reading activities, wellness, FTP and zones, managing planned workouts, and (Watts Next) updating FTP and LTHR from Garmin when the rider asks. WRITE includes READ.
+- **Setup:** on intervals.icu, open the app's **Manage App** page and add the redirect URI `https://naidzinavicius.dev/intervals-mcp/intervals/callback`. The Worker reads `INTERVALS_CLIENT_ID` and `INTERVALS_CLIENT_SECRET` (Cloudflare secrets). Until both are set, nobody can join or sign in. `INTERVALS_REDIRECT_URI` overrides the redirect URI if the site moves.
+- **Scopes asked for:** `ACTIVITY:WRITE,WELLNESS:WRITE,CALENDAR:WRITE,SETTINGS:WRITE,LIBRARY:WRITE`. That covers reading and editing activities, reading and logging wellness, FTP and zones, planned workouts and calendar entries, the workout library, and (Watts Next) updating FTP and LTHR from Garmin when the rider asks. WRITE includes READ. Tokens granted earlier keep their old, narrower scope until the member signs in again.
 - **Flow:** authorization code with PKCE (S256). The state lives in KV for 15 minutes (`ioauth:<sha256(state)>`), and each one works once. Intervals.icu returns a Bearer token that doesn't expire. The Worker looks up the athlete with `/athlete/0`, so the member gets the same id (`i12345`) whether they used a key or OAuth. The token is stored on the member's record as `accessToken`, and every Intervals.icu call uses `Authorization: Bearer <token>`.
-- **On `/join`:** the invite code is still required. Joining again, whichever way, replaces the old URL and credential.
-- **On the OAuth sign-in page** (when Claude or ChatGPT connects to `/mcp`): **Sign in with Intervals.icu** works for members, and for new people too when they give the invite code first. The connector URL or API key field is still there, folded away.
-- **API key fallback:** pasting a key still works everywhere. A member's record uses the token when it has one, and otherwise the key.
-- **Revoked access:** if a member disconnects the app in Intervals.icu, tools answer with a message to connect again on `/join`.
+- **On `/join`:** the invite code is still required. Joining again replaces the old credential (a saved Garmin key is kept). The page after shows the `/mcp` URL and how to add it.
+- **On the OAuth sign-in page** (when Claude or ChatGPT connects to `/mcp`): **Sign in with Intervals.icu** works for members, and for new people too when they give the invite code first.
+- **Old API-key members:** their record keeps working with the stored key until they sign in with Intervals.icu, which adds a token that is used from then on.
+- **Revoked access:** if a member disconnects the app in Intervals.icu, tools answer with a message to connect again.
 - **Watts Next:** Connect in `/watts-next/settings` now asks for the same scopes, because authorising again replaces the athlete's token on Intervals.icu. The new token is saved to the member's record.
 
 ## Garmin Connect (each member's own key)
@@ -70,8 +70,8 @@ Garmin's Personal API key is for its owner's own use, so every key here is used 
 
 Any member can add their own [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) key (create one at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken)), so Claude or ChatGPT can also read Garmin data that Intervals.icu doesn't have.
 
-- **Owner:** add, replace or remove the key under **Garmin** in Watts Next Settings (signed in as the owner), or at **`/garmin`** with your connector URL (it proves who you are), after ticking the consent box. Both save to the same place: your connector member record, else (if you never joined the connector) your Watts Next record `train:rider:<athleteId>`. In Watts Next, Garmin's Body Battery and sleep score feed the daily readiness. Re-joining or signing in again keeps the key. The join form no longer asks for a Garmin key.
-- **Other members** add, replace or remove their key at **`/garmin`** with their connector URL, after ticking the consent box. It's kept on their member record.
+- **Owner:** add, replace or remove the key under **Garmin** in Watts Next Settings (signed in as the owner), or at **`/garmin`** by signing in with Intervals.icu (it proves who you are), after ticking the consent box. Both save to the same place: your connector member record, else (if you never joined the connector) your Watts Next record `train:rider:<athleteId>`. In Watts Next, Garmin's Body Battery and sleep score feed the daily readiness. Re-joining or signing in again keeps the key. The join form no longer asks for a Garmin key.
+- **Other members** add, replace or remove their key at **`/garmin`** by signing in with Intervals.icu, after ticking the consent box. It's kept on their member record.
 - **Watts Next riders** can add their own key under **Garmin** in Watts Next Settings (after ticking a consent box). It's kept on their Watts Next record (`train:rider:<athleteId>`). Removing a rider, or Delete my data, deletes it.
 - **Connector Garmin tools:** a member who has a key saved in either place gets the 5 `garmin_*` tools (`memberGarmin` in `src/users.ts`). The key is looked up only by that member's own record and athlete id, and the cached Garmin token is per athlete (`garmin_token:<athleteId>`). If both places hold a key, the newer one is used. Members without a key see just the Intervals.icu tools.
 - **Encryption at rest:** set a `CREDENTIALS_KEY` secret in Cloudflare (any long random string) and every stored credential (Intervals.icu API keys and OAuth tokens on member and rider records, and Garmin keys) is saved AES-GCM encrypted (`enc:v1:…`). Records saved before the secret was set are encrypted the first time they're read. Don't change or delete the secret afterwards: encrypted records stop working, and members and riders have to sign in (or add their Garmin key) again.
@@ -101,15 +101,15 @@ How it works:
 - **Not in the Personal API:** VO2max, training readiness, training status and race predictions return 404. Writing, such as sending workouts to the watch, isn't possible.
 - **Garmin's terms:** they say a Personal API key is for its owner's own use. The `/garmin` page requires each member to confirm they understand that this shared service stores and uses their key, and that Garmin could revoke it.
 
-## OAuth (optional, alongside the personal URLs)
+## OAuth
 
-`https://naidzinavicius.dev/intervals-mcp/mcp` (or `<worker>.workers.dev/mcp`) follows the [MCP authorization spec](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization). An app that supports it (Claude custom connectors, ChatGPT, MCP Inspector, Cursor, …) can be given that one URL; it registers itself, opens a sign-in page, and gets its own tokens. Personal `/mcp/<token>` URLs keep working exactly as before.
+`https://naidzinavicius.dev/intervals-mcp/mcp` (or `<worker>.workers.dev/mcp`) follows the [MCP authorization spec](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization). An app that supports it (Claude custom connectors, ChatGPT, MCP Inspector, Cursor, …) can be given that one URL; it registers itself, opens a sign-in page, and gets its own tokens. It's the only connector URL: the old personal `/mcp/<token>` URLs answer `410` with a message to switch.
 
-- **Sign-in page** (`/authorize`): the member presses **Sign in with Intervals.icu** (when the Intervals.icu app is set up, see **Connect Intervals.icu**), or pastes their connector URL or Intervals.icu API key (folded away when the button is there). Someone who isn't a member yet adds the invite code first and is signed up (they show up in `/admin`; they can visit `/join` later for a personal URL).
+- **Sign-in page** (`/authorize`): the member presses **Sign in with Intervals.icu** (see **Connect Intervals.icu**). Someone who isn't a member yet opens **New here?**, adds the invite code, and is signed up (they show up in `/admin`).
 - **Discovery:** an unauthenticated request to `/mcp` gets `401` with `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource"`. Protected-resource metadata (RFC 9728) and authorization-server metadata (RFC 8414) are served under the `/intervals-mcp` prefix and at the root, path-inserted URLs (`/.well-known/oauth-protected-resource/intervals-mcp/mcp`, `/.well-known/oauth-authorization-server/intervals-mcp`). The root ones need the two extra routes in `wrangler.toml`.
 - **Clients:** dynamic client registration (RFC 7591), public clients only (`token_endpoint_auth_method: none`). Redirect URIs must be https, http loopback, or an app scheme.
 - **Flow:** authorization code with PKCE (S256 only, required). Codes last 10 minutes and are single use. Access tokens last 1 hour, refresh tokens 90 days and are rotated on every use. Tokens are bound to the `/mcp` URL they were issued for (RFC 8707 `resource`).
-- **Members:** tokens point at the athlete, not at the URL token, so re-joining keeps OAuth connections working. Removing a member in `/admin` cuts off their tokens. Codes and tokens are stored only as SHA-256 hashes (`oauth_code:`, `oauth_at:`, `oauth_rt:`; clients under `oauth_client:`).
+- **Members:** tokens point at the athlete, so re-joining keeps OAuth connections working. Removing a member in `/admin` cuts off their tokens. Codes and tokens are stored only as SHA-256 hashes (`oauth_code:`, `oauth_at:`, `oauth_rt:`; clients under `oauth_client:`).
 - **CORS** is open on `/mcp` and the OAuth endpoints so browser-based clients work.
 
 ## Custom domain: naidzinavicius.dev/intervals-mcp
@@ -117,8 +117,8 @@ How it works:
 The Worker answers at **`https://naidzinavicius.dev/intervals-mcp/...`** and at the old `*.workers.dev` address. Any other path on the domain stays on GitHub Pages.
 
 - `wrangler.toml` holds the route `naidzinavicius.dev/intervals-mcp*` and `workers_dev = true`, so a Git deploy sets both up. The domain's DNS must be on Cloudflare.
-- The code strips an optional `/intervals-mcp` prefix (`BASE_PATH` in `src/config.ts`). Every link it generates (join form, connector URLs, admin calls) keeps whichever address the request came in on.
-- New sign-ups through `naidzinavicius.dev/intervals-mcp/join` get `https://naidzinavicius.dev/intervals-mcp/mcp/<token>`. Existing workers.dev URLs keep working, and any token works on both addresses.
+- The code strips an optional `/intervals-mcp` prefix (`BASE_PATH` in `src/config.ts`). Every link it generates (join form, the connector URL, admin calls) keeps whichever address the request came in on.
+- Sign-ups through `naidzinavicius.dev/intervals-mcp/join` are shown `https://naidzinavicius.dev/intervals-mcp/mcp`. OAuth tokens are bound to the address they were issued for.
 
 New addresses:
 
@@ -244,7 +244,7 @@ TypeScript modules. Wrangler bundles them from `src/index.ts`; `npm test` type-c
 | `src/config.ts` | App name, version, `BASE_PATH`, supported MCP protocol versions |
 | `src/texts.ts` | Default AI instructions (`DEFAULT_GUIDE`, `DEFAULT_COACH`) and help (`DEFAULT_HELP`), and loading the edited versions from KV |
 | `src/util.ts` | Hashing, tokens, HTML escaping, date and number helpers |
-| `src/users.ts` | Finding a member by connector URL token or OAuth subject, their Intervals.icu credential (`credOf`), the owner check (`isOwner`), and the member's own Garmin key for the connector (`memberGarmin`) |
+| `src/users.ts` | Finding a member by OAuth subject, their Intervals.icu credential (`credOf`), the owner check (`isOwner`), and the member's own Garmin key for the connector (`memberGarmin`) |
 | `src/mcp.ts` | MCP JSON-RPC handling and the stateless HTTP transport |
 | `src/intervals/` | `api.ts` (Intervals.icu client, API key or Bearer token), `oauth.ts` (Connect Intervals.icu), `format.ts` (records to text), `tools.ts` (tool definitions and calls) |
 | `src/garmin/` | `api.ts` (Garmin token exchange and requests), `tools.ts` (Garmin tools) |

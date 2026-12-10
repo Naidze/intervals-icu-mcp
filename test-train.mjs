@@ -1831,7 +1831,7 @@ if (p1.weeks[0].start <= yday) assert(/<b>0\.8 h<\/b><span>Run<\/span>/.test(htm
   assert(html.includes('href="/watts-next/settings/connect"') && html.includes(">Connect<"), "with the secrets set, settings offer Connect");
   r = await req("/watts-next/settings/connect");
   const authUrl = new URL(r.headers.get("location"));
-  assert(r.status === 302 && authUrl.origin + authUrl.pathname === "https://intervals.icu/oauth/authorize" && authUrl.searchParams.get("client_id") === "cid" && authUrl.searchParams.get("scope") === "ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:WRITE" && authUrl.searchParams.get("redirect_uri") === O + "/watts-next/settings/connected", "Connect sends you to Intervals.icu to authorise the app");
+  assert(r.status === 302 && authUrl.origin + authUrl.pathname === "https://intervals.icu/oauth/authorize" && authUrl.searchParams.get("client_id") === "cid" && authUrl.searchParams.get("scope") === "ACTIVITY:WRITE,WELLNESS:WRITE,CALENDAR:WRITE,SETTINGS:WRITE,LIBRARY:WRITE" && authUrl.searchParams.get("redirect_uri") === O + "/watts-next/settings/connected", "Connect sends you to Intervals.icu to authorise the app");
   const st = authUrl.searchParams.get("state");
   r = await req("/watts-next/settings/connected?code=good&state=wrong");
   assert(r.headers.get("location").includes("hookerr=") && store.get("train:webhook:link") == null, "a wrong state is refused");

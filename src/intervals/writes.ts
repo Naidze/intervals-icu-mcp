@@ -2,9 +2,9 @@
 // workouts (notes, races, sick / injured / holiday days), editing a finished activity, logging how you feel, and
 // the workout library. The original create/update/delete_workout tools still handle planned workouts.
 //
-// OAuth members: their Intervals.icu token has ACTIVITY:READ, WELLNESS:READ, CALENDAR:WRITE, SETTINGS:WRITE
-// (see SCOPES in oauth.ts), so calendar entries work for everyone, while activity edits, wellness and the library
-// need a member who joined with an API key (or a wider scope later). A refused request says so plainly.
+// OAuth members: since OAuth-only sign-in, the Intervals.icu token asks for ACTIVITY, WELLNESS, CALENDAR, SETTINGS
+// and LIBRARY write (see SCOPES in oauth.ts). A member whose token is older (narrower) gets a 403 for activity
+// edits, wellness and the library until they sign in with Intervals.icu again; a refused request says so plainly.
 
 import { DATE_PROP, DATE_RE, READ_ONLY, hm, parts } from "../util.js";
 import { intervals } from "./api.js";
@@ -160,7 +160,7 @@ async function call(cred: any, path: string, init: any = {}, what = "") {
     return await intervals(cred, path, init);
   } catch (e: any) {
     if (/Intervals\.icu 403/.test(e.message) && cred && typeof cred === "object") {
-      throw new Error(`Intervals.icu didn't allow this${what ? ` (${what})` : ""}: this connection was set up without that permission. Joining with an Intervals.icu API key instead allows it.`);
+      throw new Error(`Intervals.icu didn't allow this${what ? ` (${what})` : ""}: this connection was set up before that permission was asked for. Reconnect the connector in Claude or ChatGPT (sign in with Intervals.icu again) to allow it.`);
     }
     throw e;
   }

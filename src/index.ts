@@ -1,7 +1,7 @@
 // Multi-user remote MCP server (Streamable HTTP, stateless JSON) for Intervals.icu.
-// Each person gets a personal connector URL: https://<worker>/mcp/<their token>
-// which maps to THEIR Intervals.icu access (OAuth token from "Connect Intervals.icu", or an API key), stored in Cloudflare KV.
-// Or they add https://<worker>/mcp and sign in with OAuth (see src/oauth/).
+// Everyone adds https://<worker>/mcp and signs in with Intervals.icu (OAuth, see src/oauth/); new members also give
+// the invite code. Each member's Intervals.icu access is stored in Cloudflare KV. The old personal /mcp/<token> URLs
+// are retired: they answer 410 with how to switch.
 //
 // Works with any MCP client that takes a remote URL: Claude (custom connector), ChatGPT (developer mode app).
 //
@@ -17,7 +17,6 @@
 // This file is only the router. The rest of the code is split by area, see "Code layout" in README.md.
 
 import { BASE_PATH } from "./config.js";
-import { handleMcp } from "./mcp.js";
 import { handleAuthorize } from "./oauth/authorize.js";
 import { handleWellKnown } from "./oauth/discovery.js";
 import { handleRegister } from "./oauth/register.js";
@@ -63,8 +62,7 @@ export default {
       base = BASE_PATH;
       path = path.slice(BASE_PATH.length) || "/";
     }
-    const mcp = path.match(/^\/mcp\/([^/]+)\/?$/);
-    if (mcp) return handleMcp(request, mcp[1], env);
+    if (/^\/mcp\/[^/]+\/?$/.test(path)) return retiredUrl(url.origin + base);
     if (path === "/mcp" || path === "/mcp/") return handleOAuthMcp(request, env, base);
     if (path.startsWith("/.well-known/")) return handleWellKnown(request, path, base) || new Response("Not found", { status: 404 });
     if (path === "/authorize") return handleAuthorize(request, env, base);
@@ -82,3 +80,9 @@ export default {
     return new Response("Not found", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;
+
+// A personal connector URL from before OAuth-only. Clients show the message (JSON-RPC error) where they can.
+function retiredUrl(root: string) {
+  const message = `Personal connector URLs no longer work. Remove this connector, add ${root}/mcp instead, and sign in with Intervals.icu. You stay a member; no invite code needed.`;
+  return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message } }, { status: 410 });
+}

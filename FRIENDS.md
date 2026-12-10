@@ -13,33 +13,33 @@ Setup is one-time and takes about 10 minutes. The same guide is behind the **Ins
    - **Wahoo:** click Connect, turn on **Upload planned workouts**, and set the workout type filter to **Ride**.
 3. Check that your **FTP** is correct in Intervals.icu, because workouts are set as a percentage of FTP. For Zwift, your FTP should match in both apps.
 
-## 2. Get your personal connector
+## 2. Join
 
-1. Open the join link you were sent, enter the invite code, and press **Connect Intervals.icu**. Sign in on intervals.icu and allow access. (Or paste your API key from Intervals.icu → Settings → Developer Settings instead.)
-2. Copy the URL it shows you. **It's shown only once, so keep it private.** Anyone who has it can add workouts to your calendar.
-   - Lost it? Join again. You'll get a new URL and the old one stops working.
+1. Open the join link you were sent, enter the invite code, and press **Connect Intervals.icu**. Sign in on intervals.icu and allow access.
+2. The next page shows the connector URL (it ends in `/mcp`). It's the same for everyone; signing in with Intervals.icu is what makes it yours.
 
-You can use the same URL in Claude and ChatGPT.
+Had a personal URL ending in `/mcp/…` before? It no longer works. Remove that connector and add the new one; you're still a member, so no invite code is needed.
 
 ## Garmin
 
 Connect Garmin in Intervals.icu (step 1). Your rides, sleep, HRV and resting heart rate then reach Claude or ChatGPT through Intervals.icu.
 
-Optional: to also let Claude or ChatGPT read stress, Body Battery and Garmin's own sleep and HRV detail, add your own [Garmin Personal API key](https://connect.garmin.com/app/settings/personalApiToken) at `/garmin` (with your connector URL) or in Watts Next Settings. It's used only to read your own Garmin data. Refresh the connector afterwards to see the Garmin tools.
+Optional: to also let Claude or ChatGPT read stress, Body Battery and Garmin's own sleep and HRV detail, add your own [Garmin Personal API key](https://connect.garmin.com/app/settings/personalApiToken) at `/garmin` (you sign in with Intervals.icu there) or in Watts Next Settings. It's used only to read your own Garmin data. Refresh the connector afterwards to see the Garmin tools.
 
 ## 3a. Claude
 
 Set this up on claude.ai in a web browser. After that, it works from the Claude mobile app too.
 
-1. Go to **Settings → Connectors → Add custom connector**. Name it **Intervals.icu**, paste your URL, and save. Leave the OAuth fields empty.
-2. In a chat, check that the Intervals.icu connector is switched on in the tools/connectors menu.
+1. Go to **Settings → Connectors → Add custom connector**. Name it **Intervals.icu**, paste the connector URL, and save. Leave the OAuth fields empty.
+2. Press **Connect** and sign in with Intervals.icu.
+3. In a chat, check that the Intervals.icu connector is switched on in the tools/connectors menu.
 
 ## 3b. ChatGPT
 
 Set this up on chatgpt.com in a web browser. After that, it works from the ChatGPT mobile app too.
 
 1. Go to **Settings → Plugins → Add → Add custom MCP server**.
-2. Name it **Intervals.icu**, paste your URL, choose no authentication, and save.
+2. Name it **Intervals.icu**, paste the connector URL, choose **OAuth**, save, and sign in with Intervals.icu.
 3. In a chat, check that the Intervals.icu plugin is switched on. ChatGPT may ask you to approve each save. That's expected.
 
 ## 4. Use it

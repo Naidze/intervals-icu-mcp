@@ -1,15 +1,14 @@
 // OAuth (MCP authorization spec): shared constants and response helpers.
 
-// A second way to connect: the plain URL <base>/mcp, protected by OAuth 2.1 instead of a secret in the URL.
+// The connector: the plain URL <base>/mcp, protected by OAuth 2.1.
 // The Worker is both the protected resource and its own authorization server:
 //   <base>/.well-known/oauth-protected-resource   RFC 9728 (also at /.well-known/oauth-protected-resource<base>/mcp)
 //   <base>/.well-known/oauth-authorization-server RFC 8414 (also at /.well-known/oauth-authorization-server<base>)
 //   <base>/register   dynamic client registration (RFC 7591), public clients only
-//   <base>/authorize  sign-in page: the member's connector URL, or their Intervals.icu API key (+ invite code if new)
+//   <base>/authorize  sign-in page: Sign in with Intervals.icu (+ invite code if new)
 //   <base>/token      authorization_code (PKCE S256 required) and refresh_token (rotated)
-// Tokens point at the member's athlete id, not at their URL token, so re-joining (which rotates the URL)
-// keeps OAuth connections working, and removing a member in /admin cuts them off.
-// The personal /mcp/<token> URLs work exactly as before.
+// Tokens point at the member's athlete id, so re-joining keeps OAuth connections working, and removing a member in
+// /admin cuts them off. The old personal /mcp/<token> URLs are retired (410, see index.ts).
 // KV keys: oauth_client:<id>, oauth_code:<sha256>, oauth_at:<sha256>, oauth_rt:<sha256>.
 
 export const OAUTH_SCOPE = "intervals";

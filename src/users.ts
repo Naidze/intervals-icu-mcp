@@ -1,7 +1,8 @@
-// Looking up a member: from a connector URL token, an OAuth subject, and their optional Garmin key.
+// Looking up a member: from an OAuth subject, and their optional Garmin key.
 //
-// Member records (KV user:<sha256(url token)>) hold an Intervals.icu credential: `accessToken` from
-// "Connect Intervals.icu" (OAuth, preferred) and/or `apiKey` (a pasted personal API key, the fallback).
+// Member records (KV user:<hash>, found via athlete:<id>) hold an Intervals.icu credential: `accessToken` from
+// "Connect Intervals.icu" (OAuth) and/or `apiKey` (a pasted API key, only on members who joined before
+// OAuth-only; signing in with Intervals.icu adds a token, which then wins).
 // Lookups return the record plus `cred`, the credential to pass to intervals(). `cred` is never stored.
 
 import { garminTokenKey } from "./garmin/api.js";
@@ -37,14 +38,6 @@ export async function withCred(env: Env, rec: any, kvKey: any = null) {
   return cred ? { ...rec, cred } : null;
 }
 const legacyOwner = (env: Env) => ({ name: "owner", athleteId: null, apiKey: env.INTERVALS_API_KEY, cred: env.INTERVALS_API_KEY, legacy: true });
-
-// Resolve a URL token to a user record { name, athleteId, cred, ... } or null.
-export async function resolveUser(token: any, env: Env) {
-  if (env.PATH_TOKEN && env.INTERVALS_API_KEY && timingSafeEqual(token, env.PATH_TOKEN)) return legacyOwner(env);
-  if (!env.USERS || !/^[a-f0-9]{48}$/.test(token)) return null;
-  const key = "user:" + (await sha256(token));
-  return withCred(env, await env.USERS.get<any>(key, "json"), key);
-}
 
 const userKey = (user: any) => (user.athleteId ? String(user.athleteId) : "owner");
 export const garminFor = (user: any) => (user.garminKey ? { apiKey: user.garminKey, athleteId: userKey(user), savedAt: user.garminSavedAt } : null);
