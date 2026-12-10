@@ -104,3 +104,15 @@ div.cardhead span {
 [id="shorter"] {
   scroll-margin-top: 72px;
 }
+/* A card that is only a footer-style row (day page "Pick a workout"): text left, one button right, no divider. */
+.card.rowcard {
+  padding: 14px 18px;
+}
+.card.rowcard > .cardfoot {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.card + .card.rowcard {
+  margin-top: 12px;
+}

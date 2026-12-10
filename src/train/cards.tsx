@@ -230,11 +230,11 @@ const CardFoot = ({ base, date, action, id, label, fromToday = false, children }
   </form>
 );
 /** "Share": the row that opens the Share page (share.tsx) for a finished workout, or one extra ride or run (id). */
-export const ShareFoot = ({ base, date, id = "", fromToday = false, run = false }: { base: string; date: Day; id?: string; fromToday?: boolean; run?: boolean }) =>
+export const ShareFoot = ({ base, date, id = "", fromToday = false, run = false, what = "" }: { base: string; date: Day; id?: string; fromToday?: boolean; run?: boolean; what?: string }) =>
   base ? (
     <div class="cardfoot">
       <span>Post it to your story, on a photo or as a sticker.</span>
-      <a class="btn ghost small" href={`${base}/share/${date}${id ? "/" + encodeURIComponent(id) : ""}${fromToday ? "?back=today" : ""}`} aria-label={`Share this ${run ? "run" : "ride"}`}>
+      <a class="btn ghost small" href={`${base}/share/${date}${id ? "/" + encodeURIComponent(id) : ""}${fromToday ? "?back=today" : ""}`} aria-label={`Share this ${what || (run ? "run" : "ride")}`}>
         Share
       </a>
     </div>
@@ -341,7 +341,7 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
             <TeLine a={teFor(te, l.start ? { start: l.start } : { name: l.name, ...(run ? { sport: "run" } : ride ? { sport: "ride" } : {}) })} />
             <HrGraph trace={traces?.[l.id || ""]} />
             {ride && !canAdd ? <p class="note sm mx-0 mt-1 mb-0">Counts for your load and fatigue, not as a planned workout.</p> : null}
-            {(run || ride) && l.id ? <ShareFoot base={base} date={date} id={l.id} fromToday={fromToday} run={run} /> : null}
+            {l.id ? <ShareFoot base={base} date={date} id={l.id} fromToday={fromToday} run={run} what={run || ride ? "" : "session"} /> : null}
             {action}
           </div>
         );
