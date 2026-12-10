@@ -36,6 +36,7 @@ export const CATEGORIES = [
   { id: "vo2max", name: "VO2max", blurb: "Hard 2-6 minute efforts that lift your aerobic ceiling." },
   { id: "anaerobic", name: "Anaerobic", blurb: "Short, very hard efforts for attacks and climbs." },
   { id: "sprint", name: "Sprint", blurb: "All-out sprints with full recovery." },
+  { id: "openers", name: "Openers", blurb: "Short, sharp rides for the day before a race." },
   { id: "test", name: "Test", blurb: "Find your current FTP." },
 ];
 
@@ -278,6 +279,82 @@ push({ id: "an-bridge-6x", cat: "anaerobic", name: "Bridge and hold 6×", about:
 // Time trial
 push({ id: "th-tt-pacing-60", cat: "threshold", name: "TT pacing 60", about: "Twenty minutes each at tempo, sweet spot and threshold without a break: practice for pacing a long time trial evenly.", steps: [wu(60), S(20, 85, "Tempo"), S(20, 91, "Sweet spot"), S(20, 97, "Threshold"), cd(60)] });
 push({ id: "th-tt-2x20-race", cat: "threshold", name: "TT efforts 2×20 at FTP", about: "Two 20-minute efforts at 100% with a strong finish: the last 2 minutes of each at 105%. Ride your TT position.", steps: [...WU_OPENERS(), X(2, [S(18, 99, "TT pace"), S(2, 105, "Finish"), S(8, 55, "Easy")]), cd(40)] });
+
+// ---- library expansion (2026-12): short sessions, openers, durability, race simulations, published protocols, tests, cadence ----
+// Structures from common coaching practice and published sports-science protocols, written for this library.
+
+// Short sessions (under 45 min) for busy days
+for (const m of [30, 40]) push({ id: `end-${m}`, cat: "endurance", name: `Endurance ${m}`, about: "A short steady Z2 ride. Better than skipping the day.", steps: [R(5, 45, 65), S(m - 8, 68), R(3, 60, 45)] });
+push({ id: "end-40-spinups", cat: "endurance", name: "Endurance 40 with spin-ups", about: "Short Z2 ride with 30-second spin-ups at 110+ rpm every 5 minutes. Smooth pedalling, not more power.", steps: [R(5, 45, 65), X(5, [S(sec(30), 68, "Fast cadence 110+"), S(4.5, 68, "Endurance")]), S(4, 66), R(3, 60, 45)] });
+EX("ss-x-20", "sweetspot", "Sweet spot 20", "One 20-minute sweet spot block in a short ride.", [S(20, 90, "Sweet spot")]);
+EX("ss-x-4x6", "sweetspot", "Sweet spot 4×6", "Four short sweet spot blocks with 2-minute recoveries.", [X(4, [S(6, 92, "Sweet spot"), S(2, 55, "Easy")])]);
+EX("th-x-2x8", "threshold", "Threshold 2×8", "Two 8-minute efforts at FTP.", [X(2, [S(8, 99, "Threshold"), S(4, 55, "Easy")])]);
+EX("th-x-ou-2x6", "threshold", "Over-unders 2×6", "Two 6-minute blocks of 1 minute at 95% and 1 minute at 108%.", [X(2, [X(3, [S(1, 95, "Under"), S(1, 108, "Over")]), S(4, 55, "Easy")])]);
+EX("th-x-20", "threshold", "Threshold 20", "One 20-minute effort just under FTP.", [S(20, 96, "Threshold")]);
+EX("vo2-x-3x3", "vo2max", "VO2max 3×3", "Three 3-minute efforts: the shortest useful VO2max session.", [X(3, [S(3, 115, "VO2max"), S(3, 50, "Easy")])]);
+EX("vo2-x-40-20", "vo2max", "40/20s 2×6", "Two sets of 40 seconds hard, 20 seconds easy.", [X(2, [X(6, [S(sec(40), 120, "On"), S(sec(20), 50, "Off")]), S(4, 50, "Easy")])]);
+EX("vo2-x-8x1", "vo2max", "VO2max 8×1", "One minute hard, one minute easy, eight times.", [X(8, [S(1, 122, "VO2max"), S(1, 50, "Easy")])]);
+EX("an-x-20-10", "anaerobic", "20/10s 2×8", "Two sets of 8 × 20 seconds very hard, 10 seconds easy.", [X(2, [X(8, [S(sec(20), 145, "On"), S(sec(10), 50, "Off")]), S(4, 50, "Easy")])]);
+EX("sp-x-4x15s", "sprint", "Sprints 4×15s", "Four all-out sprints with full recovery. ERG mode off.", [S(4, 65), X(4, [S(sec(15), 200, "Sprint"), S(sec(225), 50, "Easy")])]);
+
+// Recovery, and pre-race openers (own category: light, but not for a recovery day, and plans never pick them)
+push({ id: "rec-flush-25", cat: "recovery", name: "Flush 25", about: "Very easy spinning after a race or a hard group ride. Light gear, high cadence.", steps: [R(3, 40, 50), S(19, 48, "Easy, cadence 90-100 rpm"), R(3, 50, 40)] });
+push({ id: "rec-40-highcad", cat: "recovery", name: "Easy spin 40 with high cadence", about: "Recovery ride with 1-minute pick-ups at 100-110 rpm. The power stays easy.", steps: [R(5, 40, 50), X(5, [S(1, 52, "Cadence 100-110 rpm"), S(4, 50, "Easy")]), S(5, 50), R(5, 50, 40)] });
+push({ id: "rec-60-drills", cat: "recovery", name: "Pedalling drills 60", about: "Easy hour with single-leg drills and high-cadence spin-ups for a smoother pedal stroke.", steps: [R(8, 40, 52), X(3, [S(1, 50, "Left leg only"), S(1, 50, "Right leg only"), S(2, 50, "Both legs")]), S(10, 52), X(4, [S(1, 54, "Fast cadence 110+"), S(3, 50, "Normal cadence")]), S(12, 52), R(6, 52, 40)] });
+push({ id: "rec-75", cat: "recovery", name: "Easy spin 75", about: "A long, very easy ride for an active rest day. Well below endurance pace.", steps: [R(5, 40, 52), S(65, 52), R(5, 52, 40)] });
+push({ id: "open-30", cat: "openers", name: "Pre-race openers 30", about: "The day before a race: easy riding with three short efforts to wake the legs. You should finish fresher than you started.", steps: [R(8, 45, 65), X(3, [S(1, 105, "Opener"), S(2, 50, "Easy")]), X(3, [S(sec(10), 160, "Jump"), S(sec(110), 50, "Easy")]), R(7, 55, 40)] });
+push({ id: "open-45", cat: "openers", name: "Pre-race openers 45", about: "Day before a race: a short tempo build, then a few hard 30-second efforts. Short and sharp, not tiring.", steps: [R(10, 45, 65), R(5, 70, 90, "Build to tempo"), S(5, 55, "Easy"), X(3, [S(sec(30), 120, "Opener"), S(2.5, 50, "Easy")]), S(9, 55), R(7, 55, 40)] });
+
+// Durability: hard work at the end of a long ride, when you're already tired (what decides long races)
+const DUR = (id: string, cat: string, name: string, about: string, z2: number, main: Step[]) => push({ id, cat, name, about, steps: [R(10, 45, 65), S(z2, 68, "Endurance"), ...main, CD(8)] });
+DUR("dur-120-th-3x8", "threshold", "Long ride + threshold 3×8 (2h)", "75 minutes of Z2, then three 8-minute efforts at FTP on tired legs.", 75, [X(3, [S(8, 97, "Threshold"), S(4, 55, "Easy")])]);
+DUR("dur-150-th-2x15", "threshold", "Long ride + threshold 2×15 (2h30)", "Long Z2 then two 15-minute threshold efforts. Hold the power when the legs are heavy.", 90, [X(2, [S(15, 95, "Threshold"), S(6, 55, "Easy")])]);
+DUR("dur-120-vo2-5x3", "vo2max", "Long ride + VO2max 5×3 (2h)", "80 minutes of Z2 then five 3-minute VO2max efforts. Eat well before the hard part.", 80, [X(5, [S(3, 112, "VO2max"), S(3, 50, "Easy")])]);
+DUR("dur-180-vo2-4x4", "vo2max", "Long ride + VO2max 4×4 (3h)", "Two and a half hours of Z2 then four 4-minute efforts: the end of a long race.", 130, [X(4, [S(4, 110, "VO2max"), S(4, 50, "Easy")])]);
+DUR("dur-150-ss-3x12", "sweetspot", "Long ride + sweet spot 3×12 (2h30)", "Long Z2 then three sweet spot blocks. Fuel 60-90 g of carbs per hour.", 87, [X(3, [S(12, 90, "Sweet spot"), S(5, 55, "Easy")])]);
+DUR("dur-180-ss-2x20", "sweetspot", "Long ride + sweet spot 2×20 (3h)", "Two hours of Z2 then two 20-minute sweet spot blocks, like the last climbs of a long day.", 115, [X(2, [S(20, 89, "Sweet spot"), S(6, 55, "Easy")])]);
+DUR("dur-120-sp-6x10s", "sprint", "Long ride + sprints (2h)", "90 minutes of Z2, then six sprints: the finish of a long road race. ERG mode off.", 90, [X(6, [S(sec(10), 190, "Sprint"), S(sec(170), 55, "Easy")])]);
+DUR("dur-150-an-6x1", "anaerobic", "Long ride + anaerobic 6×1 (2h30)", "Long Z2 then six hard minutes: attacks late in a race.", 105, [X(6, [S(1, 128, "Hard"), S(3, 50, "Easy")])]);
+
+// Mixed sessions and race simulations
+push({ id: "mix-th-vo2", cat: "threshold", name: "Threshold 2×10 + VO2max 4×2", about: "Two threshold blocks, then four 2-minute VO2max efforts on top. Two kinds of fitness in one ride.", steps: [...WU_OPENERS(), X(2, [S(10, 98, "Threshold"), S(4, 55, "Easy")]), S(4, 55, "Easy"), X(4, [S(2, 118, "VO2max"), S(2, 50, "Easy")]), cd(60)] });
+push({ id: "mix-ss-vo2", cat: "sweetspot", name: "Sweet spot 2×15 + 5×1 hard", about: "Two sweet spot blocks, then five 1-minute efforts to finish. Hard efforts on tired legs.", steps: [wu(60), X(2, [S(15, 90, "Sweet spot"), S(5, 55, "Easy")]), X(5, [S(1, 120, "Hard"), S(2, 50, "Easy")]), cd(60)] });
+push({ id: "mix-vo2-sprint", cat: "vo2max", name: "VO2max 5×3 + sprints", about: "Five 3-minute VO2max efforts, then four short sprints. ERG mode off for the sprints.", steps: [...WU_OPENERS(), X(5, [S(3, 115, "VO2max"), S(3, 50, "Easy")]), S(5, 55), X(4, [S(sec(10), 190, "Sprint"), S(sec(170), 50, "Easy")]), cd(45)] });
+push({ id: "race-road-90", cat: "threshold", name: "Road race simulation 90", about: "Tempo riding with surges, three 5-minute climbs above FTP and a hard finish: a road race in 90 minutes.", steps: [R(10, 45, 70), X(3, [S(10, 78, "Tempo"), X(3, [S(sec(20), 130, "Surge"), S(sec(40), 80, "Tempo")]), S(5, 104, "Climb"), S(3, 55, "Easy")]), S(10, 75, "Bunch"), S(1, 130, "Attack"), S(sec(15), 190, "Sprint"), S(4, 55, "Easy"), R(8, 60, 40, "Cool-down")] });
+push({ id: "race-crit-60", cat: "anaerobic", name: "Crit simulation 3×8", about: "Three sets of 8 × 15 seconds hard out of the corners, 45 seconds at tempo. Then a sprint.", steps: [...WU_OPENERS(), X(3, [X(8, [S(sec(15), 160, "Jump"), S(sec(45), 82, "Tempo")]), S(5, 50, "Easy")]), S(sec(15), 190, "Sprint"), S(4, 50, "Easy"), cd(45)] });
+push({ id: "race-gravel-120", cat: "tempo", name: "Gravel race simulation 2h", about: "Long tempo with punchy 1-minute rises every 10 minutes, like a rolling gravel course. Fuel as you would in the race.", steps: [R(10, 45, 70), X(6, [S(9, 78, "Tempo"), S(1, 115, "Punchy rise")]), S(30, 68, "Endurance"), X(2, [S(9, 80, "Tempo"), S(1, 118, "Punchy rise")]), R(10, 60, 40, "Cool-down")] });
+push({ id: "race-group-90", cat: "tempo", name: "Fast group ride 90", about: "Z2 and tempo with 30-second surges, like taking pulls and closing gaps in a fast group.", steps: [R(10, 45, 70), S(15, 68), X(4, [X(4, [S(sec(30), 125, "Surge"), S(2.5, 80, "Tempo")]), S(3, 65, "Sit in")]), S(5, 68), R(8, 60, 40, "Cool-down")] });
+push({ id: "race-hillclimb-sim", cat: "threshold", name: "Hill climb simulation", about: "A 16-minute climb paced the way you'd race it: 10 minutes at FTP, 5 just above and an all-out last minute. Twice.", steps: [...WU_OPENERS(), X(2, [S(10, 100, "Climb"), S(5, 105, "Steeper"), S(1, 120, "To the top"), S(8, 50, "Easy")]), cd(40)] });
+push({ id: "race-breakaway", cat: "threshold", name: "Breakaway simulation 3×10", about: "Attack for 2 minutes to get away, then hold just under FTP for 8 minutes to stay away.", steps: [...WU_OPENERS(), X(3, [S(2, 115, "Attack"), S(8, 93, "Hold the gap"), S(5, 55, "Easy")]), cd(40)] });
+push({ id: "race-sprint-finish", cat: "sprint", name: "Sprint finish simulation", about: "Tempo, then three lead-outs: a minute fast, 20 seconds harder and a 10-second sprint. ERG mode off.", steps: [...WU_OPENERS(), S(20, 78, "Tempo"), S(5, 55), X(3, [S(1, 105, "Lead-out"), S(sec(20), 125, "Wind up"), S(sec(10), 200, "Sprint"), S(5, 50, "Easy")]), cd(45)] });
+
+// Published protocols (our own versions of well-studied interval structures)
+push({ id: "vo2-30-15-2x13", cat: "vo2max", name: "30/15s 2×13", about: "Two sets of 13 × 30 seconds hard, 15 seconds easy: the short-interval session studied by Rønnestad, in a shorter form.", steps: [...WU_OPENERS(), X(2, [X(13, [S(sec(30), 120, "On"), S(sec(15), 50, "Off")]), S(3, 50, "Easy")]), cd(40)] });
+push({ id: "vo2-30-15-4x10", cat: "vo2max", name: "30/15s 4×10", about: "Four sets of 10 × 30 seconds hard, 15 seconds easy. Lots of time near VO2max in short bites.", steps: [...WU_OPENERS(), X(4, [X(10, [S(sec(30), 118, "On"), S(sec(15), 50, "Off")]), S(3, 50, "Easy")]), cd(50)] });
+push({ id: "vo2-30-30-1x20", cat: "vo2max", name: "30/30s 20 min", about: "20 minutes of 30 seconds hard, 30 seconds easy without a break, as in Billat's 30-30 sessions.", steps: [...WU_OPENERS(), X(20, [S(sec(30), 120, "On"), S(sec(30), 55, "Off")]), S(5, 55), cd(40)] });
+push({ id: "vo2-8x2-30", cat: "vo2max", name: "VO2max 8×2:30", about: "Eight 2½-minute efforts with 5 minutes easy, after the Laursen-style sessions at peak aerobic power.", steps: [...WU_OPENERS(), X(8, [S(2.5, 115, "VO2max"), S(5, 50, "Easy")]), cd(70)] });
+push({ id: "th-4x16", cat: "threshold", name: "Threshold 4×16", about: "Four 16-minute efforts just under FTP with 3 minutes between, like Seiler's long-interval sessions. Even pacing.", steps: [...WU_OPENERS(), X(4, [S(16, 93, "Threshold"), S(3, 55, "Easy")]), cd(70)] });
+push(intervals("th", "threshold", "Threshold", 4, 15, 95, 5, 55, "Four 15-minute efforts at FTP. A big session: fuel it.", { openers: true }));
+push(intervals("th", "threshold", "Threshold", 2, 30, 94, 8, 55, "Two 30-minute efforts just under FTP. Builds the long sustained power of time trials.", { openers: true }));
+push({ id: "th-norway-5x6", cat: "threshold", name: "Threshold 5×6, short rests", about: "Five 6-minute efforts just under FTP with only 1 minute between, the Norwegian way: lots of time at threshold, controlled.", steps: [...WU_OPENERS(), X(5, [S(6, 95, "Threshold"), S(1, 55, "Easy")]), cd(45)] });
+push({ id: "th-norway-10x3", cat: "threshold", name: "Threshold 10×3, short rests", about: "Ten 3-minute efforts at FTP with 1 minute between. Short reps keep the effort controlled.", steps: [...WU_OPENERS(), X(10, [S(3, 98, "Threshold"), S(1, 55, "Easy")]), cd(45)] });
+push({ id: "an-sit-4x30", cat: "anaerobic", name: "All-out 4×30s", about: "Four 30-second all-out efforts with 4 minutes of easy spinning, the sprint-interval protocol from Gibala's studies. ERG mode off.", steps: [...WU_OPENERS(), X(4, [S(sec(30), 170, "All out"), S(4, 45, "Easy")]), cd(30)] });
+push({ id: "an-sit-6x30", cat: "anaerobic", name: "All-out 6×30s", about: "Six 30-second all-out efforts with 4 minutes easy. Very hard on the body for its length: keep it rare. ERG mode off.", steps: [...WU_OPENERS(), X(6, [S(sec(30), 165, "All out"), S(4, 45, "Easy")]), cd(40)] });
+push({ id: "an-20-40-3x10", cat: "anaerobic", name: "20/40s 3×10", about: "Three sets of 10 × 20 seconds hard, 40 seconds easy. Repeated hard efforts like a hilly race.", steps: [...WU_OPENERS(), X(3, [X(10, [S(sec(20), 140, "On"), S(sec(40), 55, "Off")]), S(5, 50, "Easy")]), cd(50)] });
+
+// Tests
+push({ id: "test-cp-3-12", cat: "test", name: "Critical power test 3 + 12", about: "All out for 3 minutes, 30 minutes easy, then all out for 12 minutes. The two averages give your critical power (close to FTP) and your anaerobic reserve.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")]), S(5, 55), S(3, 125, "Test: all out 3 min"), S(30, 50, "Easy"), S(12, 103, "Test: all out 12 min"), CD(10)] });
+push({ id: "test-12min", cat: "test", name: "FTP test 12 min", about: "A single 12-minute effort as hard as you can hold evenly. FTP is about 92% of the average.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")]), S(5, 55), S(12, 105, "Test: as hard as you can hold"), CD(10)] });
+push({ id: "test-sprint", cat: "test", name: "Sprint and 30-second test", about: "Two all-out 10-second sprints for peak power, then an all-out 30 seconds for anaerobic capacity. ERG mode off.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(10), 150, "Opener"), S(sec(110), 55, "Easy")]), S(5, 55), X(2, [S(sec(10), 220, "Test: sprint"), S(5, 50, "Easy")]), S(sec(30), 170, "Test: all out 30s"), S(5, 50, "Easy"), CD(10)] });
+push({ id: "test-3min", cat: "test", name: "3-minute all-out test", about: "Three minutes all out from the start, holding nothing back. The power you can still push at the end is close to your critical power.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")]), S(5, 55), S(3, 130, "Test: all out 3 min"), S(10, 50, "Easy"), CD(8)] });
+
+// Cadence and torque
+push({ id: "tempo-torque-5x5", cat: "tempo", name: "Torque tempo 5×5", about: "Tempo at 55-60 rpm, seated, upper body still. Strength on the bike without the gym. Stop if your knees complain.", steps: [wu(25), X(5, [S(5, 82, "Low cadence 55-60 rpm"), S(3, 55, "Normal cadence")]), cd(25)] });
+push({ id: "ss-highcad-3x10", cat: "sweetspot", name: "High-cadence sweet spot 3×10", about: "Sweet spot at 100-105 rpm. Teaches you to hold power with a fast, smooth pedal stroke.", steps: [wu(30), X(3, [S(10, 89, "Cadence 100-105 rpm"), S(4, 55, "Easy")]), cd(30)] });
+push({ id: "end-75-spinups", cat: "endurance", name: "Endurance 75 with spin-ups", about: "Z2 with a 1-minute spin-up every 5 minutes, building cadence to 120 rpm without bouncing.", steps: [R(10, 45, 65), X(10, [S(1, 68, "Spin-up 100-120 rpm"), S(4, 68, "Normal cadence")]), S(10, 68), R(5, 60, 45)] });
+push({ id: "an-torque-6x30", cat: "anaerobic", name: "Torque efforts 6×30s", about: "30 seconds hard in a big gear at 50-60 rpm, seated. Strength for steep ramps. ERG mode off.", steps: [...WU_OPENERS(), X(6, [S(sec(30), 125, "Low cadence 50-60 rpm"), S(4, 50, "Easy")]), cd(40)] });
+push({ id: "th-cadence-3x9", cat: "threshold", name: "Threshold cadence ladder 3×9", about: "Threshold blocks of 3 minutes each at 70, 90 and 105 rpm. Same power, different cadence.", steps: [...WU_OPENERS(), X(3, [S(3, 96, "Cadence 70 rpm"), S(3, 96, "Cadence 90 rpm"), S(3, 96, "Cadence 105 rpm"), S(5, 55, "Easy")]), cd(40)] });
+push({ id: "end-90-legs", cat: "endurance", name: "Endurance 90 with single-leg drills", about: "Steady Z2 with sets of single-leg pedalling in the middle (clip one foot out on the trainer).", steps: [R(10, 45, 65), S(25, 68), X(4, [S(1, 60, "Left leg only"), S(1, 60, "Right leg only"), S(4, 68, "Both legs")]), S(26, 68), R(5, 60, 45)] });
 
 // ---- maths ----
 

@@ -3,7 +3,7 @@
 // numbers, and the AI coach gets the same rules as text from rulesPrompt(). Pure data and functions, no I/O.
 import type { Goal, Plan, Week } from "../types.js";
 
-export const isHardCat = (cat: string) => !["endurance", "recovery", "easy", "long"].includes(cat);
+export const isHardCat = (cat: string) => !["endurance", "recovery", "easy", "long", "walkrun", "openers"].includes(cat);
 
 // Shared limits.
 export const LIMITS = {
