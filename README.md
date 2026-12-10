@@ -70,8 +70,8 @@ Garmin's Personal API key is for its owner's own use, so every key here is used 
 
 Any member can add their own [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) key (create one at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken)), so Claude or ChatGPT can also read Garmin data that Intervals.icu doesn't have.
 
-- **Owner:** add, replace or remove the key under **Garmin** in Watts Next Settings (signed in as the owner), or at **`/garmin`** with your connector URL (it proves who you are), after ticking the consent box. Both save to the same place: your connector member record, else (if you never joined the connector) your Watts Next record `train:rider:<athleteId>`. In Watts Next, Garmin's Body Battery and sleep score feed the daily readiness. Re-joining or signing in again keeps the key. The join form no longer asks for a Garmin key.
-- **Other members** add, replace or remove their key at **`/garmin`** with their connector URL, after ticking the consent box. It's kept on their member record.
+- **Owner:** add, replace or remove the key under **Garmin** in Watts Next Settings (signed in as the owner), or at **`/garmin`** by signing in with Intervals.icu (it proves who you are), after ticking the consent box. Both save to the same place: your connector member record, else (if you never joined the connector) your Watts Next record `train:rider:<athleteId>`. In Watts Next, Garmin's Body Battery and sleep score feed the daily readiness. Re-joining or signing in again keeps the key. The join form no longer asks for a Garmin key.
+- **Other members** add, replace or remove their key at **`/garmin`** by signing in with Intervals.icu, after ticking the consent box. It's kept on their member record.
 - **Watts Next riders** can add their own key under **Garmin** in Watts Next Settings (after ticking a consent box). It's kept on their Watts Next record (`train:rider:<athleteId>`). Removing a rider, or Delete my data, deletes it.
 - **Connector Garmin tools:** a member who has a key saved in either place gets the 5 `garmin_*` tools (`memberGarmin` in `src/users.ts`). The key is looked up only by that member's own record and athlete id, and the cached Garmin token is per athlete (`garmin_token:<athleteId>`). If both places hold a key, the newer one is used. Members without a key see just the Intervals.icu tools.
 - **Encryption at rest:** set a `CREDENTIALS_KEY` secret in Cloudflare (any long random string) and every stored credential (Intervals.icu API keys and OAuth tokens on member and rider records, and Garmin keys) is saved AES-GCM encrypted (`enc:v1:…`). Records saved before the secret was set are encrypted the first time they're read. Don't change or delete the secret afterwards: encrypted records stop working, and members and riders have to sign in (or add their Garmin key) again.
@@ -117,8 +117,8 @@ How it works:
 The Worker answers at **`https://naidzinavicius.dev/intervals-mcp/...`** and at the old `*.workers.dev` address. Any other path on the domain stays on GitHub Pages.
 
 - `wrangler.toml` holds the route `naidzinavicius.dev/intervals-mcp*` and `workers_dev = true`, so a Git deploy sets both up. The domain's DNS must be on Cloudflare.
-- The code strips an optional `/intervals-mcp` prefix (`BASE_PATH` in `src/config.ts`). Every link it generates (join form, connector URLs, admin calls) keeps whichever address the request came in on.
-- New sign-ups through `naidzinavicius.dev/intervals-mcp/join` get `https://naidzinavicius.dev/intervals-mcp/mcp/<token>`. Existing workers.dev URLs keep working, and any token works on both addresses.
+- The code strips an optional `/intervals-mcp` prefix (`BASE_PATH` in `src/config.ts`). Every link it generates (join form, the connector URL, admin calls) keeps whichever address the request came in on.
+- Sign-ups through `naidzinavicius.dev/intervals-mcp/join` are shown `https://naidzinavicius.dev/intervals-mcp/mcp`. OAuth tokens are bound to the address they were issued for.
 
 New addresses:
 
@@ -244,7 +244,7 @@ TypeScript modules. Wrangler bundles them from `src/index.ts`; `npm test` type-c
 | `src/config.ts` | App name, version, `BASE_PATH`, supported MCP protocol versions |
 | `src/texts.ts` | Default AI instructions (`DEFAULT_GUIDE`, `DEFAULT_COACH`) and help (`DEFAULT_HELP`), and loading the edited versions from KV |
 | `src/util.ts` | Hashing, tokens, HTML escaping, date and number helpers |
-| `src/users.ts` | Finding a member by connector URL token or OAuth subject, their Intervals.icu credential (`credOf`), the owner check (`isOwner`), and the member's own Garmin key for the connector (`memberGarmin`) |
+| `src/users.ts` | Finding a member by OAuth subject, their Intervals.icu credential (`credOf`), the owner check (`isOwner`), and the member's own Garmin key for the connector (`memberGarmin`) |
 | `src/mcp.ts` | MCP JSON-RPC handling and the stateless HTTP transport |
 | `src/intervals/` | `api.ts` (Intervals.icu client, API key or Bearer token), `oauth.ts` (Connect Intervals.icu), `format.ts` (records to text), `tools.ts` (tool definitions and calls) |
 | `src/garmin/` | `api.ts` (Garmin token exchange and requests), `tools.ts` (Garmin tools) |
