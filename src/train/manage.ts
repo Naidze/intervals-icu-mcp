@@ -61,7 +61,7 @@ export function setWorkout(plan: Plan, date: Day, workoutId: string, today: Day)
   let s = sessionAt(plan, date);
   if (s && s.status !== "planned" && s.status !== "skipped") return { error: "There's already a finished ride on that day." };
   if (!s) {
-    s = { date, workoutId: w.id, role: ["endurance", "recovery", "easy", "long"].includes(w.cat) ? "endurance" : "quality", status: "planned", adapted: "manual" };
+    s = { date, workoutId: w.id, role: ["endurance", "recovery", "easy", "long", "walkrun", "openers"].includes(w.cat) ? "endurance" : "quality", status: "planned", adapted: "manual" };
     place(plan, s);
     return { text: `Added ${w.name} on ${date}.` };
   }
@@ -71,7 +71,7 @@ export function setWorkout(plan: Plan, date: Day, workoutId: string, today: Day)
   s.status = "planned";
   s.adapted = "manual";
   // The label follows the new workout: a hard one is a key session, an easy one isn't.
-  const hard = !["endurance", "recovery", "easy", "long"].includes(w.cat);
+  const hard = !["endurance", "recovery", "easy", "long", "walkrun", "openers"].includes(w.cat);
   if (w.cat === "test") s.role = "test";
   else if (hard) s.role = "quality";
   else if (s.role === "quality" || s.role === "test") s.role = "endurance";

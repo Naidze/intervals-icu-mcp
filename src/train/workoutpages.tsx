@@ -204,14 +204,18 @@ const Stat = ({ value, label }: { value: Child; label: string }) => (
 );
 
 // A form card with one date field and its button.
-const DateForm = ({ action, id, label, value, min, max, button, children }: { action: string; id: string; label: string; value: string; min: string; max?: string; button: string; children?: Child }) => (
-  <form class="card row" method="post" action={action}>
+// A date and a footer-style row under it: what the button does on the left, one short button on the right.
+const DateForm = ({ action, id, label, value, min, max, button, note, children }: { action: string; id: string; label: string; value: string; min: string; max?: string; button: string; note: Child; children?: Child }) => (
+  <form class="card" method="post" action={action}>
     {children}
-    <div class="grow">
-      <label for={id}>{label}</label>
-      <input id={id} type="date" name="date" value={value} min={min} max={max} required />
+    <label for={id}>{label}</label>
+    <input id={id} type="date" name="date" value={value} min={min} max={max} required />
+    <div class="cardfoot">
+      <span>{note}</span>
+      <button class="ghost small" type="submit">
+        {button}
+      </button>
     </div>
-    <button type="submit">{button}</button>
   </form>
 );
 
@@ -249,21 +253,25 @@ export function workoutPage({ base, url, owner, ftp, thr = ftp }: PageCtx, w: Wo
       {plan ? (
         <>
           <h2>Put on my plan</h2>
-          <DateForm action={`${base}/plan/put`} id="pd" label="Day" value={forDay!} min={today} max={plan.goal.date} button="Use this workout">
+          <DateForm action={`${base}/plan/put`} id="pd" label="Day" value={forDay!} min={today} max={plan.goal.date} button="Use"
+            note={
+              <>
+                Replaces that day's {sport === "run" ? "workout" : "ride"} in your plan (or adds one on a rest day) and updates your calendar.
+                {sport === "run" ? " A run on a cycling plan counts like any other session: it's done when you upload a run that day." : ""}
+              </>
+            }
+          >
             <input type="hidden" name="action" value="set" />
             <input type="hidden" name="workout" value={w.id} />
           </DateForm>
-          <p class="note">
-            Replaces that day's {sport === "run" ? "workout" : "ride"} in your plan (or adds one on a rest day) and updates your calendar.
-            {sport === "run" ? " A run on a cycling plan counts like any other session: it's done when you upload a run that day." : ""}
-          </p>
         </>
       ) : null}
       <h2>{plan ? "Or just add it to your calendar" : "Add to your calendar"}</h2>
       {owner ? (
         <>
-          <DateForm action={`${base}/workouts/${w.id}/send`} id="d" label="Date" value={today} min={addDays(today, -1)} button="Send to Intervals.icu" />
-          <p class="note">It syncs on from Intervals.icu to Zwift, Garmin or Wahoo if you connected them there. Sending it again for the same day replaces it.</p>
+          <DateForm action={`${base}/workouts/${w.id}/send`} id="d" label="Date" value={today} min={addDays(today, -1)} button="Send"
+            note="Sends it to Intervals.icu, which syncs it on to Zwift, Garmin or Wahoo if you connected them there. Sending it again for the same day replaces it."
+          />
         </>
       ) : (
         <NeedOwner base={base} />

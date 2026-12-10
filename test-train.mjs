@@ -100,7 +100,7 @@ const post = (path, fields, headers = {}) => req(path, { method: "POST", body: n
 
 // --- library maths ---
 assert(WORKOUTS.length >= 180, `library has ${WORKOUTS.length} workouts`);
-assert(CATEGORIES.filter((c) => c.id !== "test" && c.id !== "recovery").every((c) => WORKOUTS.filter((w) => w.cat === c.id).length >= 10), "at least 10 of each training type");
+assert(CATEGORIES.filter((c) => !["test", "recovery", "openers"].includes(c.id)).every((c) => WORKOUTS.filter((w) => w.cat === c.id).length >= 10), "at least 10 of each training type");
 assert(WORKOUTS.every((w) => flatten(w.steps).every((s) => s.d > 0)), "every step has a positive length");
 assert(WORKOUTS.every((w) => !/\d+x\n\S.* \d+x/.test(toIntervalsText(w.steps)) && toIntervalsText(w.steps).split("\n").every((l) => !l || /^- (\d+h|\d+m(\d+s)?|\d+s) (ramp \d+-\d+%|\d+%)( \d+(-\d+)?rpm)?$/.test(l) || / \d+x$/.test(l))), "every workout converts to valid Intervals.icu text");
 for (const c of ["tempo", "sweetspot", "threshold", "vo2max", "anaerobic"]) assert(WORKOUTS.some((w) => w.cat === c && w.duration <= 50 * 60), `a ${c} workout fits in 50 min`);
@@ -2251,6 +2251,11 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(new Set([...WORKOUTS, ...RUN_WORKOUTS].map((w) => w.id)).size === WORKOUTS.length + RUN_WORKOUTS.length, "run ids are unique and don't clash with rides");
   assert(RUN_CATEGORIES.every((c) => RUN_WORKOUTS.some((w) => w.cat === c.id)), "every run category has runs");
   assert(!WORKOUTS.some((w) => w.sport === "run") && libraryFor("ride") === WORKOUTS, "the cycling library (and so every cycling plan) has no runs");
+  {
+    const { isHardCat } = await import("./src/train/methods.js");
+    assert(!isHardCat("walkrun") && !isHardCat("openers") && RUN_WORKOUTS.filter((w) => w.cat === "walkrun").length >= 10 && WORKOUTS.some((w) => w.cat === "openers"), "run/walk and pre-race openers count as easy days");
+    assert(RUN_WORKOUTS.filter((w) => w.cat === "walkrun").every((w) => flatten(w.steps).some((x) => x.label === "Walk") && w.zone <= 2), "run/walk sessions walk and stay easy");
+  }
   assert(RUN_WORKOUTS.every((w) => w.level >= 1 && w.level <= 10 && w.tss > 0 && flatten(w.steps).every((x) => x.d > 0)), "every run has level, load and positive steps");
   const lineOK = (re) => (t) => t.split("\n").every((l) => !l || re.test(l) || / \d+x$/.test(l));
   assert(RUN_WORKOUTS.every((w) => lineOK(/^- (\d+h|\d+m(\d+s)?|\d+s) (ramp )?\d+(-\d+)?% Pace$/)(toIntervalsText(w.steps, { sport: "run" }))), "without a threshold pace, runs go as % Pace");

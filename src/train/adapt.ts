@@ -13,7 +13,7 @@ const avg = (xs: any) => (xs.length ? xs.reduce((a: any, b: any) => a + b, 0) / 
 const pct = (v: number) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`;
 export const isHard = (s: Session) => {
   const w = workoutById(s.workoutId);
-  return !!w && !["endurance", "recovery", "easy", "long"].includes(w.cat);
+  return !!w && !["endurance", "recovery", "easy", "long", "walkrun", "openers"].includes(w.cat);
 };
 const hm = (secs: number) => `${Math.floor(secs / 3600)} h ${String(Math.round((secs % 3600) / 60)).padStart(2, "0")}`;
 
