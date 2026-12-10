@@ -9,7 +9,7 @@ import { trainPage } from "./layout.js";
 import { Raw, render } from "./jsx.js";
 import { DraftCard, draftCard } from "./cards.js";
 import { draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm, withThr } from "./photo.js";
-import { loadPlan, savePlan, syncPlan } from "./sync.js";
+import { deleteEvents, loadPlan, otherEvents, savePlan, syncPlan } from "./sync.js";
 import type { Env } from "../types.js";
 
 const CHAT_KEY = "train:chat";
@@ -265,7 +265,18 @@ export async function coachPost(ctx: any, form: any, today: string, json = false
       let out, failed = false;
       try {
         // The last 8 messages: enough for a conversation, and a smaller prompt answers faster.
-        out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m: any) => ({ role: m.role, text: historyText(m) })));
+        // What else is on the calendar, so "remove the 8x1 on Saturday" finds that one, not the plan's workout.
+        const calendar = owner ? await otherEvents(owner.cred, plan, today).catch((e: any) => (console.log("coach: calendar read failed:", String(e?.message || e)), null)) : null;
+        out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m: any) => ({ role: m.role, text: historyText(m) })), { calendar });
+        if (out.removals?.length) {
+          try {
+            await deleteEvents(owner.cred, out.removals);
+          } catch (e: any) {
+            console.log("coach: calendar delete failed:", String(e?.message || e));
+            const gone = (t: string) => t.startsWith("Removed ") && t.includes(" from your calendar ");
+            out = { ...out, reply: `Couldn't remove it from Intervals.icu just now (${String(e?.message || e).slice(0, 80)}). Try again in a minute.`, changes: out.changes.filter((t: string) => !gone(t)) };
+          }
+        }
       } catch (e: any) {
         console.log("coach chat failed:", String(e?.message || e));
         out = { reply: `${geminiTrouble(e)}. Your plan is unchanged.`, changes: [] };

@@ -493,7 +493,7 @@ export function strengthLine(plan: Plan, today: Day) {
 
 // back / ahead: days of sessions before and after today; log: how many recent changes. The chat sends less (see
 // CHAT_CONTEXT): smaller prompts answer faster and use fewer neurons.
-export function planContext(plan: any, today: string, athlete: any, { back = 7, ahead = 14, log = 5 }: any = {}) {
+export function planContext(plan: any, today: string, athlete: any, { back = 7, ahead = 14, log = 5, calendar = null }: any = {}) {
   const wk = weekOf(plan, today);
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
   const lines = [
@@ -521,12 +521,18 @@ export function planContext(plan: any, today: string, athlete: any, { back = 7, 
         const w = workoutById(s.workoutId);
         return `${s.date}: ${w.id}, ${w.name}${w.sport === "run" ? " (run)" : ""}, ${Math.round(w.duration / 60)}, ${w.tss}, ${s.status}${s.adapted ? " (adjusted)" : ""}, ${s.role}${s.rpe ? `, RPE ${s.rpe}` : ""}`;
       }),
+    calendar ? calendarLine(calendar) : "",
     `Runs (not planned, the rider runs occasionally; they add fatigue): ${Object.entries(plan.runs || {}).filter(([d]) => d >= addDays(today, -14)).map(([d, r]: [string, any]) => `${d} ${Math.round(r.time / 60)} min load ${r.load}`).join("; ") || "none in the last 2 weeks"}.`,
     // Dated, because a log line written yesterday says "today's ride" about yesterday.
     "Recent changes (date: text; \"today\" in a line means that line's date): " + ((plan.log || []).slice(0, log).map((l: any) => `${l.date || l.at}: ${l.text}`).join(" | ") || "none"),
   ];
   return withWeekdays(lines.filter(Boolean).join("\n"));
 }
+
+// Workouts and notes on the athlete's Intervals.icu calendar that aren't the plan's (sync.ts otherEvents).
+const calendarLine = (items: any[]) =>
+  "Other items on the athlete's Intervals.icu calendar, NOT part of the plan (added by hand or by another app; remove_calendar_item removes one): " +
+  (items.length ? items.map((e) => `${e.date}: ${e.name}${e.category === "NOTE" ? " (note)" : e.minutes ? `, ${e.minutes} min` : ""}`).join("; ") : "none") + ".";
 
 const NOTE_PROMPT =
   "You are a friendly, concise cycling coach. Write 2-3 short sentences for the rider about today, going by the TODAY line: what the session is for and how to ride it, " +
@@ -602,6 +608,7 @@ You can change the plan with the tools, but only when the athlete asks for a cha
 - Only change days from today on. Keep about 80% of training easy, never put two hard days in a row, and never put a hard session on a strength day or the day after one.
 - To find workouts, call find_workouts (sport "ride" or "run"); only use workout ids it returns or that appear in the plan.
 - Never skip or remove a planned workout unless the athlete asks for a day off or to skip it. Replacing a workout is not skipping: put the new one on the day and the old one goes.
+- The calendar can also hold items that aren't part of the plan (the "Other items" line). When the athlete asks to remove one of those, call remove_calendar_item for it and leave the plan's workout alone. skip_ride is only for the plan's own workout, and only when the athlete names that one or the whole day. If the athlete names a workout that is neither on the plan nor in the other items, say you can't find it on their calendar and change nothing.
 - When the athlete asks for a specific session the library doesn't have (say "2x8 threshold"), asks for a workout of the other sport (a run on a cycling plan, a ride on a running plan), or asks to see how a workout would look, build it with build_workout: a warm-up, the main set exactly as asked, recoveries between efforts and a cool-down. It shows the athlete a preview with the steps and graph, and nothing changes until they tap Save or say yes; then it goes on that day in place of the planned workout. Keep it within their time for that day.
   Rides in % of FTP: Z1 50, Z2 65, tempo 82, sweet spot 90, threshold 97-100, VO2max 110-120.
   Runs in % of threshold pace (as speed, so higher is faster): easy 75-82, warm-up ramp 70-80, steady/marathon pace 88-92, tempo 92-95, threshold/cruise intervals 97-100, 10 km pace 102-104, 5 km/VO2max 105-110, strides 115-125, easy jog recoveries 65-72. Reps by time (e.g. 3 x 10 min), with jog recoveries inside the repeat. A run of the same purpose is usually shorter than the ride (about 45-60 min for a ride of 60-90 min).
@@ -683,6 +690,11 @@ const TOOLS = [
         parameters: { type: "OBJECT", properties: { week: { type: "INTEGER" }, instead_of: { type: "INTEGER" }, replan: { type: "BOOLEAN" } }, required: ["week"] },
       },
       {
+        name: "remove_calendar_item",
+        description: "Remove a workout or note that is on the athlete's calendar but NOT part of the plan (listed under Other items), e.g. one they added by hand. The plan isn't changed. Only when the athlete asks to remove or delete it.",
+        parameters: { type: "OBJECT", properties: { date: { type: "STRING" }, name: { type: "STRING", description: "The item's name as listed" } }, required: ["date"] },
+      },
+      {
         name: "skip_ride",
         description: "Skip the planned workout on a date (removes it from the calendar). Only when the athlete asks for a day off or to skip it; never to make room for another workout.",
         parameters: { type: "OBJECT", properties: { date: { type: "STRING" } }, required: ["date"] },
@@ -695,6 +707,30 @@ const TOOLS = [
 // (it once skipped today's ride when asked to "create" a run in its place).
 export const asksToSkip = (text: any) =>
   /\b(skip|rest|day off|off (today|tomorrow)|take (it|today|tomorrow|the day|\w+day) off|cancel|remove|drop|delete|no (ride|run|training|workout)|can'?t (ride|run|train|make it)|won'?t (ride|run|train|be able)|sick|ill\b|injur|travel|away)|praleis|poils|atšauk|nebus|negal/i.test(String(text || ""));
+
+// "8×1", "8 x 1", "2x20": how riders name interval sessions. Compared without spaces, × as x.
+const plainName = (t: any) => String(t || "").toLowerCase().replace(/×/g, "x").replace(/(\d)\s*x\s*(\d)/g, "$1x$2");
+const repsIn = (t: any): string[] => plainName(t).match(/\b\d+x\d+\b/g) || [];
+// The athlete's message names a workout other than `planName` (the plan's workout that day): one of the other
+// calendar items, or "8x1" when the plan's workout isn't an 8x1. Returns what they named, or null.
+export function namesOther(text: any, planName: string, items: any[] = []) {
+  const t = plainName(text), p = plainName(planName);
+  if (p && t.includes(p)) return null;
+  for (const e of items) {
+    const n = plainName(e.name);
+    if ((n.length > 3 && t.includes(n)) || repsIn(n).some((r) => repsIn(t).includes(r))) return e.name;
+  }
+  const reps = repsIn(t).filter((r) => !repsIn(p).includes(r));
+  return reps.length ? reps[0] : null;
+}
+// The calendar item the coach meant: by date, then the closest name (the only one that day when no name is given; never another one).
+export function findItem(items: any[], date: string, name: any) {
+  const day = items.filter((e) => e.date === date);
+  if (!day.length) return null;
+  const n = plainName(name);
+  return day.find((e) => plainName(e.name) === n) || day.find((e) => n && (plainName(e.name).includes(n) || n.includes(plainName(e.name)))) ||
+    day.find((e) => repsIn(e.name).some((r) => repsIn(n).includes(r))) || (!n && day.length === 1 ? day[0] : null);
+}
 
 // ---- keeping built workouts to what the athlete asked for ----
 
@@ -806,7 +842,24 @@ function runTool(plan: Plan, call: any, today: string, ctx: any = {}) {
   else if (call.name === "set_ride") res = setWorkout(plan, String(a.date), String(a.workout_id), today);
   else if (call.name === "skip_ride") {
     if (ctx.lastUser != null && !asksToSkip(ctx.lastUser)) return { error: "The athlete didn't ask to skip. To replace the workout, use set_ride or build_workout; otherwise leave it." };
+    // "Remove 8x1 intervals on Saturday" while Saturday's plan workout is Endurance 2h with tempo: not that one.
+    const planned = allSessions(plan).find((s) => s.date === String(a.date) && s.status === "planned");
+    const other = planned && ctx.lastUser != null ? namesOther(ctx.lastUser, workoutById(planned.workoutId)?.name, ctx.calendar || []) : null;
+    if (planned && other) {
+      const item = findItem(ctx.calendar || [], String(a.date), other);
+      return { error: item
+        ? `The athlete named ${item.name}, which is on the calendar but not the plan's ${workoutById(planned.workoutId)?.name}. Use remove_calendar_item for it and leave the plan's workout.`
+        : `The athlete named ${other}, not the plan's ${workoutById(planned.workoutId)?.name} on that day. Leave the plan's workout; say you can't find ${other} on their calendar.` };
+    }
     res = skipSession(plan, String(a.date), today);
+  }
+  else if (call.name === "remove_calendar_item") {
+    if (ctx.lastUser != null && !asksToSkip(ctx.lastUser)) return { error: "The athlete didn't ask to remove anything. Leave the calendar as it is." };
+    const item = findItem(ctx.calendar || [], String(a.date), a.name);
+    if (!item) return { error: `There's no other calendar item${a.name ? ` called ${a.name}` : ""} on ${a.date}. Tell the athlete you can't find it; don't skip the plan's workout instead.` };
+    ctx.calendar = ctx.calendar.filter((e: any) => e !== item);
+    (ctx.removals = ctx.removals || []).push(item.id);
+    return { ok: true, done: `Removed ${item.name} from your calendar on ${item.date}.` };
   }
   else if (call.name === "recovery_week") res = setRecoveryWeek(plan, a.week, today, a.instead_of ?? null, { replan: a.replan !== false && a.replan !== "false" });
   else if (call.name === "strength_day") {
@@ -833,7 +886,8 @@ const CHAT_CONTEXT = { back: 3, ahead: 10, log: 3 };
 const isChange = (name: string) => name !== "find_workouts";
 
 // Returns { reply, changes, via (the AI), model, first (the model asked first, when another one answered) }.
-export async function chat(env: Env, plan: Plan, today: Day, athlete: any, history: any) {
+// opts.calendar: other items on the athlete's calendar (sync.ts otherEvents); removing one adds its id to removals.
+export async function chat(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null } = {}) {
   const h = [...history];
   while (h.length && h[0].role !== "user") h.shift(); // both want the conversation to start with the user
   const scale = env.COACH_TIME_SCALE ?? 1; // tests run the budget faster
@@ -870,8 +924,8 @@ export async function chat(env: Env, plan: Plan, today: Day, athlete: any, histo
     // A workout built with build_workout waits in the chat as a preview (draft) for the athlete's yes.
     const users = h.filter((m) => m.role === "user").map((m) => m.text || "");
     // What the workout must match: the latest message, and the one before when the latest is only "create" or "yes".
-    const ctx: any = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", drafts: [] };
-    const done = (out: any) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}) });
+    const ctx: any = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", drafts: [], calendar: opts.calendar ? [...opts.calendar] : null, removals: [] };
+    const done = (out: any) => ({ ...out, removals: ctx.removals, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}) });
     try {
       const out = ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
       if (!out.promised) return done(out);
@@ -901,7 +955,7 @@ const doneReply = (text: any, changes: any) => (text ? text : "Done: " + changes
 
 async function geminiChat(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any = {}) {
   const contents = h.map((m: any) => ({ role: m.role, parts: [{ text: m.text }] }));
-  contents[0] = { role: "user", parts: [{ text: `Plan data:\n${planContext(plan, today, athlete, CHAT_CONTEXT)}\n\n${contents[0].parts[0].text}` }] };
+  contents[0] = { role: "user", parts: [{ text: `Plan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar })}\n\n${contents[0].parts[0].text}` }] };
   for (let turn = 0; turn < 5; turn++) {
     const left = t.until - Date.now();
     if (left < t.min) throw new TooSlow(stepName(t.st));
@@ -1082,7 +1136,7 @@ function workersReply(text: string, changes: any) {
 
 async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any = {}) {
   const messages = [
-    { role: "system", content: `${CHAT_PROMPT}\n\nPlan data:\n${planContext(plan, today, athlete, CHAT_CONTEXT)}` },
+    { role: "system", content: `${CHAT_PROMPT}\n\nPlan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar })}` },
     ...h.map((m: any) => ({ role: m.role === "model" ? "assistant" : "user", content: m.text })),
   ];
   for (let turn = 0; turn < 5; turn++) {

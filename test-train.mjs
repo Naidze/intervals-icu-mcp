@@ -56,6 +56,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (!body.tools) return Response.json({ candidates: [{ content: { parts: [{ text: "Easy day today: keep it relaxed." }] } }] });
     if (last.functionResponse) return Response.json({ candidates: [{ content: { parts: [{ text: "Moved it for you." }] } }] });
     if (/custom/i.test(last.text || "") && G.custom) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "build_workout", args: G.custom } }] } }] });
+    if (/xremovex/i.test(last.text || "") && G.removeCall) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "remove_calendar_item", args: G.removeCall } }] } }] });
     if (/xskipx/i.test(last.text || "") && G.skipCall) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "skip_ride", args: G.skipCall } }] } }] });
     if (/recovery week/i.test(last.text || "") && G.recovery) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "recovery_week", args: G.recovery } }] } }] });
     if (/move/i.test(last.text)) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "move_ride", args: G.move } }] } }] });
@@ -87,6 +88,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (url.includes("/athlete/0/wellness?")) return Response.json(MOCKW);
   if (url.includes("/athlete/0/activities?")) return Response.json(MOCKA);
   if (/\/activity\/[^/]+\/streams\?/.test(url)) return MOCKS ? Response.json(MOCKS) : new Response("no", { status: 500 });
+  if (url.includes("/athlete/0/events?") && G.events) return Response.json(G.events);
   if (url.includes("/athlete/0/events?")) return Response.json([{ category: "WORKOUT", name: "Sweet spot 2×20", start_date_local: "2026-11-28T00:00:00", moving_time: 4380 }, { category: "NOTE", name: "Travel", start_date_local: "2026-11-29T00:00:00" }]);
   return new Response("?", { status: 404 });
 };
@@ -769,6 +771,38 @@ delete G.custom;
   assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).status === "skipped", "a skip the athlete asked for works");
   delete G.skipCall;
   await post(`/watts-next/day/${gToday}`, { action: "unskip" });
+  // "Remove 8x1 intervals this Saturday": an 8×1 the rider added to the calendar themselves, next to the plan's
+  // Endurance ride. The coach once skipped the Endurance ride instead.
+  const { namesOther } = await import("./src/train/gemini.js");
+  const own = { id: 4242, date: gToday, name: "Anaerobic 8×1", category: "WORKOUT", minutes: 59 };
+  assert(namesOther("remove 8x1 intervals from my calendar this saturday", "Endurance 2h with tempo", [own]) === "Anaerobic 8×1" && namesOther("remove 8x1 intervals", "Endurance 2h with tempo") === "8x1" &&
+    namesOther("skip the 2x20 tomorrow", "Threshold 2×20") === null && namesOther("skip saturday", "Endurance 2h with tempo", [own]) === null && namesOther("skip endurance 2h with tempo", "Endurance 2h with tempo", [own]) === null,
+    "a message naming another workout than the plan's is told apart");
+  const planName = workoutById(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).workoutId).name;
+  G.events = [own, { id: 7, date: gToday, start_date_local: gToday + "T00:00:00", name: planName, category: "WORKOUT", external_id: "train-plan-" + gToday }].map((e) => ({ start_date_local: gToday + "T00:00:00", moving_time: 3540, ...e }));
+  G.skipCall = { date: gToday };
+  let nG = G.calls.length;
+  await post("/watts-next/coach", { q: "xskipx: remove 8x1 intervals from my calendar today" });
+  const sawItem = G.calls.slice(nG).some((c) => c.body.contents[0].parts[0].text.includes("Other items on the athlete's Intervals.icu calendar") && c.body.contents[0].parts[0].text.includes("Anaerobic 8×1, 59 min") && !c.body.contents[0].parts[0].text.includes(`${planName}, 59 min`));
+  assert(sawItem, "the coach sees the rider's own calendar workouts, not the plan's");
+  assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).status === "planned" && G.calls.slice(nG).some((c) => c.body.contents.at(-1).parts[0].functionResponse?.response.error?.includes("remove_calendar_item")), "asked to remove the 8x1, the coach can't skip the plan's other workout");
+  delete G.skipCall;
+  G.removeCall = { date: gToday, name: "8x1" };
+  const nDel = calls.length;
+  r = await post("/watts-next/coach", { q: "xremovex: remove 8x1 intervals from my calendar today", cid: "rm8x1a" }, { accept: "application/json" });
+  const rmj = await r.json();
+  assert(calls.slice(nDel).some((c) => c.url.endsWith("/athlete/0/events/4242") && c.init.method === "DELETE") && !calls.slice(nDel).some((c) => c.url.endsWith("/athlete/0/events/7") && c.init.method === "DELETE") && allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).status === "planned" && JSON.stringify(rmj).includes("Removed Anaerobic 8×1 from your calendar"), "remove_calendar_item deletes that calendar workout and leaves the plan alone");
+  nG = G.calls.length;
+  G.removeCall = { date: gToday, name: "Sweet spot" };
+  const nDel2 = calls.length;
+  await post("/watts-next/coach", { q: "xremovex: delete the sweet spot today" });
+  assert(!calls.slice(nDel2).some((c) => c.init.method === "DELETE") && G.calls.slice(nG).some((c) => c.body.contents.at(-1).parts[0].functionResponse?.response.error?.includes("no other calendar item")), "an item that isn't there isn't removed, and the plan's workout isn't taken instead");
+  G.removeCall = { date: gToday, name: "8x1" };
+  nG = G.calls.length;
+  const nDel3 = calls.length;
+  await post("/watts-next/coach", { q: "xremovex: what's on today?" });
+  assert(!calls.slice(nDel3).some((c) => c.init.method === "DELETE"), "nothing is removed unless the rider asks");
+  delete G.removeCall; delete G.events;
   store.delete("train:chat"); // a fresh chat for the tests below (it keeps the last 20 messages)
 }
 G.fail = true;
