@@ -849,7 +849,13 @@ assert(r.status === 401 && r.headers.get("www-authenticate").includes("no longer
 assert((await tokenReq({ grant_type: "refresh_token", refresh_token: tk3.refresh_token }).then(jsonOf)).error === "invalid_grant", "removed member can't refresh");
 
 // an existing member, and a new member with the invite code
+store.set("train:rider:i3", JSON.stringify({ name: "Rūta", athleteId: "i3", accessToken: "old-watts-token", scope: "", garminKey: "keepme" }));
 code = await getCode("i3");
+{
+  const wr = JSON.parse(store.get("train:rider:i3"));
+  assert(wr.accessToken.startsWith("otok-") && wr.garminKey === "keepme" && wr.accessToken === JSON.parse(store.get("user:" + (await USERS.get("athlete:i3")))).accessToken, "a connector sign-in also updates the Watts Next rider's token (one token per app), keeping the rest");
+}
+store.delete("train:rider:i3");
 tk = await tokenReq({ grant_type: "authorization_code", code, code_verifier: VERIFIER }).then(jsonOf);
 await mcpPost(P + "/mcp", tk.access_token, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_events", arguments: { oldest: "2026-10-15", newest: "2026-10-15" } } });
 assert(calls.at(-1).key === "rutakey12" && calls.at(-1).bearer, "an existing (API-key) member signs in with Intervals.icu; their new token is used");
