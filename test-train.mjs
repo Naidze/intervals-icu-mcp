@@ -2,7 +2,7 @@
 import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, cadenceOf, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
-import { adaptToday, applyLifts, applyRpe, greatRestore, longerOption, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
+import { adaptToday, isWeeklyStrength, applyLifts, applyRpe, greatRestore, longerOption, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
 import { dailyNote, noteContradicts, pickFlash, plainNote, planContext, todayLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
@@ -1305,6 +1305,12 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   const tw = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date());
   const pk = JSON.parse(store.get("train:plan"));
   const wk = pk.weeks.find((w) => tw >= w.start && tw <= addDaysT(w.start, 6));
+  // A ride on a weekly strength day shows as Strength in the week strip, so make today an ordinary riding day
+  // (otherwise this fails whenever the tests run on the strength day set above).
+  if (isWeeklyStrength(pk, tw)) {
+    pk.strength = pk.strength.filter((d) => !isWeeklyStrength({ strength: [d] }, tw));
+    store.set("train:plan", JSON.stringify(pk));
+  }
   if (!wk.sessions.some((x) => x.date === tw && x.status === "planned")) {
     wk.sessions = wk.sessions.filter((x) => x.date !== tw);
     wk.sessions.push({ date: tw, workoutId: "ss-2x10-express" in Object.fromEntries(WORKOUTS.map((w) => [w.id, 1])) ? "ss-2x10-express" : WORKOUTS.find((w) => w.cat === "sweetspot").id, role: "quality", status: "planned" });
@@ -2903,13 +2909,15 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(ride.kicker.startsWith("Commute") && ride.stats.filter((x) => x[2]).map((x) => x[0]).join() === "Time,Distance,Speed,Load" && ride.stats[4][0] === "Heart rate" && ride.graph === "hr" && ride.bars[1] === 0, "an extra ride: speed and heart rate, gaps stay gaps");
   const run = shareCard(p, d, null, null, "i78");
   assert(run.sport === "run" && run.stats[2][1] === "6:00 /km" && run.file.endsWith("-run"), "an unplanned run: pace");
-  assert(shareCard(p, d, null, null, "i79") === null && shareCard(p, "2026-12-02", null, null) === null, "nothing to share for a gym session or an undone day");
+  const gym = shareCard(p, d, null, { i79: { step: 30, h: [100, 120, 140, 110] } }, "i79");
+  assert(gym.sport === "session" && gym.kicker.startsWith("Strength · ") && gym.stats.every((x) => !["Distance", "Speed", "Pace"].includes(x[0])) && gym.stats[0][0] === "Time" && gym.graph === "hr", "a gym session: time, heart rate and load, heart rate bars");
+  assert(shareCard(p, d, null, null, "i00") === null && shareCard(p, "2026-12-02", null, null) === null, "nothing to share for an unknown activity or an undone day");
   assert(shareBars(null).bars.length === 0, "no bars without any data");
   const html = await sharePage("/watts-next", { ...c, title: "</script><b>x" }, "/watts-next/").text();
   assert(!html.includes("</script><b>") && html.includes("id=\"sharecv\"") && html.includes("Copy") && (html.match(/class="chip"/g) || []).length === 8 && (html.match(/aria-pressed="true"/g) || []).length === 4, "share page: the data can't close its script tag");
   const day = dayPage({ base: "/watts-next", ftp: 250, url: new URL("https://x/watts-next/day/" + d) }, p, d, "2026-12-02");
   const dh = await day.text();
-  assert(dh.includes(`href="/watts-next/share/${d}"`) && dh.includes(`href="/watts-next/share/${d}/i77"`) && dh.includes(`href="/watts-next/share/${d}/i78"`) && !dh.includes("/share/" + d + "/i79"), "Share on the done workout and on extra rides and runs, not the gym");
+  assert(dh.includes(`href="/watts-next/share/${d}"`) && dh.includes(`href="/watts-next/share/${d}/i77"`) && dh.includes(`href="/watts-next/share/${d}/i78"`) && dh.includes(`href="/watts-next/share/${d}/i79"`) && dh.includes('aria-label="Share this session"'), "Share on the done workout, extra rides and runs, and gym sessions");
 }
 // Plan's "Recent changes": no "today" / "yesterday" (read on later days), and no repeat of the row's own day.
 {
