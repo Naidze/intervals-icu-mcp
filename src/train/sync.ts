@@ -120,3 +120,20 @@ export async function removeFutureEvents(apiKey: string, plan: Plan, from: Day, 
   await Promise.all(gone.map((s) => intervals(apiKey, `/athlete/0/events/${s.eventId}`, { method: "DELETE" }).catch(() => null)));
   return gone.length;
 }
+
+// What else is on the calendar from today on: workouts and notes Watts Next didn't put there (added by hand, from
+// a workout page's "Only add to calendar", by the MCP connector or another app). The coach sees them so it can
+// remove the one the rider names, rather than skip the plan's workout that day. (Asked to "remove 8x1 intervals
+// this saturday", it once skipped Saturday's Endurance 2h with tempo, because it couldn't see the 8x1.)
+export type CalendarItem = { id: number; date: Day; name: string; category: string; minutes: number | null };
+export async function otherEvents(apiKey: any, plan: Plan, today: Day, days = 10): Promise<CalendarItem[]> {
+  const list = await intervals(apiKey, `/athlete/0/events?oldest=${today}&newest=${addDays(today, days)}`);
+  const ours = new Set(allSessions(plan).filter((s) => s.eventId != null).map((s) => String(s.eventId)));
+  const planned = new Set(allSessions(plan).filter((s) => s.status === "planned").map((s) => `${s.date}|${workoutById(s.workoutId)?.name}`));
+  return (Array.isArray(list) ? list : [])
+    .filter((e: any) => e && e.id != null && ["WORKOUT", "NOTE"].includes(e.category))
+    .filter((e: any) => !String(e.external_id || "").startsWith("train-plan-") && !ours.has(String(e.id)))
+    .map((e: any) => ({ id: e.id, date: String(e.start_date_local || "").slice(0, 10), name: String(e.name || (e.category === "NOTE" ? "Note" : "Workout")), category: e.category, minutes: e.moving_time ? Math.round(e.moving_time / 60) : null }))
+    // A twin of the plan's own workout (sent by another app with the same name) is the plan's, not another item.
+    .filter((e) => e.date >= today && !planned.has(`${e.date}|${e.name}`));
+}
