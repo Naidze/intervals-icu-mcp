@@ -48,7 +48,21 @@
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
 }
+/* Past days fade, but their marks (✓, score, ✕) stay bright: each part fades on its own, not the whole card. */
 .week .day.past {
+  background: color-mix(in srgb, var(--card) 55%, var(--bg));
+  border-color: color-mix(in srgb, var(--line) 55%, var(--bg));
+}
+.week .day.past > b,
+.week .day.past em,
+.week .day.past .rest {
+  color: color-mix(in srgb, var(--muted) 55%, transparent);
+}
+.week .day.past span {
+  color: color-mix(in srgb, var(--ink) 55%, transparent);
+}
+.week .day.past svg.graph.compact,
+.week .day.past small {
   opacity: 0.55;
 }
 @media (max-width: 640px) {
@@ -71,9 +85,6 @@
   .week .day small.xtra {
     grid-column: 2/4;
   }
-}
-.week .day.st-done {
-  opacity: 1;
 }
 .week .day.st-missed span {
   text-decoration: line-through;

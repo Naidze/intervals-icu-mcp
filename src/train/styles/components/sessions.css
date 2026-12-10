@@ -37,7 +37,8 @@ ul.sess li a {
   font-weight: 600;
   text-decoration: none;
 }
-ul.sess li.past {
+/* Past rows fade, but the status column (score, ✓, ✕) stays bright. */
+ul.sess li.past > :not(.st) {
   opacity: 0.55;
 }
 ul.sess li.today a {
