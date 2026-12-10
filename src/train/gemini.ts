@@ -12,6 +12,7 @@ import { CATEGORIES, RUN_CATEGORIES, flatten, libraryFor, toIntervalsText, worko
 import { fmtPace, paceAt } from "./sport.js";
 import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls, toolTurn } from "./workersai.js";
 import { AI_CONFIG, AI_NAMES, CHAINS, MODEL_NAMES } from "./ai-config.js";
+import { MCP_GROUPS, MCP_NAMES, declsFor, groupsFor, moreToolsDecl, runMcpTool } from "./coachtools.js";
 import type { Day, Env, Plan, Week } from "../types.js";
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -531,8 +532,8 @@ export function planContext(plan: any, today: string, athlete: any, { back = 7, 
 
 // Workouts and notes on the athlete's Intervals.icu calendar that aren't the plan's (sync.ts otherEvents).
 const calendarLine = (items: any[]) =>
-  "Other items on the athlete's Intervals.icu calendar, NOT part of the plan (added by hand or by another app; remove_calendar_item removes one): " +
-  (items.length ? items.map((e) => `${e.date}: ${e.name}${e.category === "NOTE" ? " (note)" : e.minutes ? `, ${e.minutes} min` : ""}`).join("; ") : "none") + ".";
+  "Other items on the athlete's Intervals.icu calendar, NOT part of the plan (added by hand or by another app; delete_workout or delete_calendar_entry removes one by its id): " +
+  (items.length ? items.map((e) => `${e.date}: ${e.name}${e.category === "NOTE" ? " (note)" : e.minutes ? `, ${e.minutes} min` : ""} (id ${e.id})`).join("; ") : "none") + ".";
 
 const NOTE_PROMPT =
   "You are a friendly, concise cycling coach. Write 2-3 short sentences for the rider about today, going by the TODAY line: what the session is for and how to ride it, " +
@@ -608,13 +609,14 @@ You can change the plan with the tools, but only when the athlete asks for a cha
 - Only change days from today on. Keep about 80% of training easy, never put two hard days in a row, and never put a hard session on a strength day or the day after one.
 - To find workouts, call find_workouts (sport "ride" or "run"); only use workout ids it returns or that appear in the plan.
 - Never skip or remove a planned workout unless the athlete asks for a day off or to skip it. Replacing a workout is not skipping: put the new one on the day and the old one goes.
-- The calendar can also hold items that aren't part of the plan (the "Other items" line). When the athlete asks to remove one of those, call remove_calendar_item for it and leave the plan's workout alone. skip_ride is only for the plan's own workout, and only when the athlete names that one or the whole day. If the athlete names a workout that is neither on the plan nor in the other items, say you can't find it on their calendar and change nothing.
+- The calendar can also hold items that aren't part of the plan (the "Other items" line). When the athlete asks to remove one of those, delete it by its id (delete_workout for a workout, delete_calendar_entry for a note) and leave the plan's workout alone. skip_ride is only for the plan's own workout, and only when the athlete names that one or the whole day. If the athlete names a workout that is neither on the plan nor in the other items, say you can't find it on their calendar and change nothing.
 - When the athlete asks for a specific session the library doesn't have (say "2x8 threshold"), asks for a workout of the other sport (a run on a cycling plan, a ride on a running plan), or asks to see how a workout would look, build it with build_workout: a warm-up, the main set exactly as asked, recoveries between efforts and a cool-down. It shows the athlete a preview with the steps and graph, and nothing changes until they tap Save or say yes; then it goes on that day in place of the planned workout. Keep it within their time for that day.
   Rides in % of FTP: Z1 50, Z2 65, tempo 82, sweet spot 90, threshold 97-100, VO2max 110-120.
   Runs in % of threshold pace (as speed, so higher is faster): easy 75-82, warm-up ramp 70-80, steady/marathon pace 88-92, tempo 92-95, threshold/cruise intervals 97-100, 10 km pace 102-104, 5 km/VO2max 105-110, strides 115-125, easy jog recoveries 65-72. Reps by time (e.g. 3 x 10 min), with jog recoveries inside the repeat. A run of the same purpose is usually shorter than the ride (about 45-60 min for a ride of 60-90 min).
 - An easy, base or recovery session stays easy all the way (runs 75-82% with a short warm-up ramp from 68, rides 60-70%): no tempo, steady or threshold blocks. Its total, warm-up and cool-down included, is the time the athlete asked for; for an easy run, an "easy" library run of that length (find_workouts) is usually best.
 - When a preview is waiting and the athlete says "create", "save", "yes" or similar, they mean that workout: don't build or change anything else.
 - Which weeks are recovery weeks is set with recovery_week (the Plan chart shows it); adding or easing rides doesn't make a week a recovery week. When the athlete asks to make a different week the recovery week, call recovery_week. If the athlete has already changed the sessions themselves or wants them kept, use replan: false.
+- more_tools loads Intervals.icu and Garmin tools (finished activities, wellness, the calendar, the rider's library, Garmin data) when a question needs data the plan doesn't have or a change outside the plan. The plan's own workouts are changed only with the plan tools above (set_ride, move_ride, skip_ride, build_workout), never with delete_workout or update_workout. Read tools answer questions; use write tools only when the athlete asks for that change.
 - After changing things, say in one or two sentences what you changed, only what the tools reported.
 - To change something, call the tool. Never write a tool call, JSON or a workout id in your answer, not even as an example.
 - When you suggest a workout of the other sport (a run on a cycling plan), build it with build_workout so the athlete sees the preview, rather than only naming library workouts.
@@ -688,11 +690,6 @@ const TOOLS = [
         name: "recovery_week",
         description: "Make a plan week (by its number) the recovery week. instead_of: the recovery week it replaces, which becomes a normal training week (left out: the nearest recovery week). replan (default true): re-plan both weeks by the rules so the lighter rides move with it; false only moves the recovery marking and keeps the rides.",
         parameters: { type: "OBJECT", properties: { week: { type: "INTEGER" }, instead_of: { type: "INTEGER" }, replan: { type: "BOOLEAN" } }, required: ["week"] },
-      },
-      {
-        name: "remove_calendar_item",
-        description: "Remove a workout or note that is on the athlete's calendar but NOT part of the plan (listed under Other items), e.g. one they added by hand. The plan isn't changed. Only when the athlete asks to remove or delete it.",
-        parameters: { type: "OBJECT", properties: { date: { type: "STRING" }, name: { type: "STRING", description: "The item's name as listed" } }, required: ["date"] },
       },
       {
         name: "skip_ride",
@@ -848,18 +845,10 @@ function runTool(plan: Plan, call: any, today: string, ctx: any = {}) {
     if (planned && other) {
       const item = findItem(ctx.calendar || [], String(a.date), other);
       return { error: item
-        ? `The athlete named ${item.name}, which is on the calendar but not the plan's ${workoutById(planned.workoutId)?.name}. Use remove_calendar_item for it and leave the plan's workout.`
+        ? `The athlete named ${item.name}, which is on the calendar but not the plan's ${workoutById(planned.workoutId)?.name}. Delete it with ${item.category === "NOTE" ? "delete_calendar_entry" : "delete_workout"} (id ${item.id}) and leave the plan's workout.`
         : `The athlete named ${other}, not the plan's ${workoutById(planned.workoutId)?.name} on that day. Leave the plan's workout; say you can't find ${other} on their calendar.` };
     }
     res = skipSession(plan, String(a.date), today);
-  }
-  else if (call.name === "remove_calendar_item") {
-    if (ctx.lastUser != null && !asksToSkip(ctx.lastUser)) return { error: "The athlete didn't ask to remove anything. Leave the calendar as it is." };
-    const item = findItem(ctx.calendar || [], String(a.date), a.name);
-    if (!item) return { error: `There's no other calendar item${a.name ? ` called ${a.name}` : ""} on ${a.date}. Tell the athlete you can't find it; don't skip the plan's workout instead.` };
-    ctx.calendar = ctx.calendar.filter((e: any) => e !== item);
-    (ctx.removals = ctx.removals || []).push(item.id);
-    return { ok: true, done: `Removed ${item.name} from your calendar on ${item.date}.` };
   }
   else if (call.name === "recovery_week") res = setRecoveryWeek(plan, a.week, today, a.instead_of ?? null, { replan: a.replan !== false && a.replan !== "false" });
   else if (call.name === "strength_day") {
@@ -883,11 +872,29 @@ function runTool(plan: Plan, call: any, today: string, ctx: any = {}) {
 const CHAT_BUDGET_MS = 50000;
 // Less plan data than the daily jobs: 3 days back, 10 ahead, the last 3 changes.
 const CHAT_CONTEXT = { back: 3, ahead: 10, log: 3 };
-const isChange = (name: string) => name !== "find_workouts";
+// (A connector tool's change is said by the model in its own words, so it gets another turn.)
+const isChange = (name: string) => name !== "find_workouts" && name !== "more_tools" && !MCP_NAMES.has(name);
+// The tools for this turn: the coach's own, more_tools, and the connector groups loaded so far (coachtools.ts).
+const declsNow = (ctx: any) => [...TOOLS[0].functionDeclarations, ...(ctx.mcp ? [moreToolsDecl(!!ctx.mcp.garmin), ...declsFor([...ctx.groups])] : [])];
+// One tool call: the coach's own (runTool) or the connector's (runMcpTool); more_tools loads a group.
+async function callAny(plan: Plan, call: any, today: string, ctx: any) {
+  if (call.name === "more_tools") {
+    const g = String(call.args?.group || "");
+    if (!ctx.mcp || !MCP_GROUPS[g] || (g === "garmin" && !ctx.mcp.garmin)) return { error: "No such tool group." };
+    ctx.groups.add(g);
+    return { ok: true, loaded: MCP_GROUPS[g].tools };
+  }
+  if (MCP_NAMES.has(call.name)) {
+    if (!ctx.mcp || ![...ctx.groups].some((g: string) => MCP_GROUPS[g].tools.includes(call.name))) return { error: `Load its group with more_tools first.` };
+    return runMcpTool(plan, call.name, call.args || {}, ctx.mcp, ctx.lastUser ?? null, asksToSkip);
+  }
+  return runTool(plan, call, today, ctx);
+}
 
 // Returns { reply, changes, via (the AI), model, first (the model asked first, when another one answered) }.
-// opts.calendar: other items on the athlete's calendar (sync.ts otherEvents); removing one adds its id to removals.
-export async function chat(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null } = {}) {
+// opts.calendar: other items on the athlete's calendar (sync.ts otherEvents).
+// opts.mcp: { cred, env, garmin } for the connector's tools (coachtools.ts); left out, the coach has only its own.
+export async function chat(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any } = {}) {
   const h = [...history];
   while (h.length && h[0].role !== "user") h.shift(); // both want the conversation to start with the user
   const scale = env.COACH_TIME_SCALE ?? 1; // tests run the budget faster
@@ -924,8 +931,9 @@ export async function chat(env: Env, plan: Plan, today: Day, athlete: any, histo
     // A workout built with build_workout waits in the chat as a preview (draft) for the athlete's yes.
     const users = h.filter((m) => m.role === "user").map((m) => m.text || "");
     // What the workout must match: the latest message, and the one before when the latest is only "create" or "yes".
-    const ctx: any = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", drafts: [], calendar: opts.calendar ? [...opts.calendar] : null, removals: [] };
-    const done = (out: any) => ({ ...out, removals: ctx.removals, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}) });
+    const ctx: any = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", drafts: [], calendar: opts.calendar ? [...opts.calendar] : null, mcp: opts.mcp || null,
+      groups: new Set(opts.mcp ? groupsFor(users.at(-1), !!opts.mcp.garmin, !!opts.calendar?.length) : []) };
+    const done = (out: any) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}) });
     try {
       const out = ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
       if (!out.promised) return done(out);
@@ -959,7 +967,7 @@ async function geminiChat(env: Env, plan: Plan, today: string, athlete: any, h: 
   for (let turn = 0; turn < 5; turn++) {
     const left = t.until - Date.now();
     if (left < t.min) throw new TooSlow(stepName(t.st));
-    const parts = await generate(env, { systemInstruction: { parts: [{ text: CHAT_PROMPT }] }, contents, tools: TOOLS }, { fast: true, model: t.st.model, lastResort: t.last, until: t.until, timeoutMs: left });
+    const parts = await generate(env, { systemInstruction: { parts: [{ text: CHAT_PROMPT }] }, contents, tools: [{ functionDeclarations: declsNow(ctx) }] }, { fast: true, model: t.st.model, lastResort: t.last, until: t.until, timeoutMs: left });
     const calls = parts.filter((p: any) => p.functionCall);
     if (!calls.length) {
       const reply = cleanReply(textOf(parts)) || "Sorry, I don't have an answer for that.";
@@ -978,11 +986,12 @@ async function geminiChat(env: Env, plan: Plan, today: string, athlete: any, h: 
     }
     contents.push({ role: "model", parts });
     ctx.manySwaps = calls.filter((p: any) => p.functionCall.name === "set_ride").length > 1;
-    const results = calls.map((p: any) => {
-      const result = runTool(plan, p.functionCall, today, ctx);
+    const results = [];
+    for (const p of calls) {
+      const result: any = await callAny(plan, p.functionCall, today, ctx);
       if (result.done) changes.push(result.done);
-      return { name: p.functionCall.name, result };
-    });
+      results.push({ name: p.functionCall.name, result });
+    }
     // A workout to preview: the card says the rest, no extra round trip.
     if (ctx.drafts?.length) return { reply: textOf(parts), changes };
     if (results.every((r: any) => isChange(r.name) && r.result.done)) return { reply: doneReply(textOf(parts), changes), changes };
@@ -992,7 +1001,7 @@ async function geminiChat(env: Env, plan: Plan, today: string, athlete: any, h: 
 }
 
 const WORKERS_TOOLS = toTools(TOOLS[0].functionDeclarations);
-const TOOL_NAMES = WORKERS_TOOLS.map((t: any) => t.name);
+const TOOL_NAMES = [...WORKERS_TOOLS.map((t: any) => t.name), "more_tools", ...MCP_NAMES];
 
 // The final text, with any leftover call syntax gone; falls back to the list of changes.
 // An answer that says something was built or changed ("Here's a preview", "I'll build a Tempo run") while no
@@ -1143,11 +1152,12 @@ async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h:
     const left = t.until - Date.now();
     if (left < t.min) throw new TooSlow(stepName(t.st));
     const t0 = Date.now();
-    const res = await withTimeout(runWorkersAI(env, messages, { tools: WORKERS_TOOLS, maxTokens: 1500, model: t.st.model }), left, `${stepName(t.st)} (turn ${turn + 1}, ${Math.round(left / 1000)} s left)`);
+    const tools = ctx.mcp ? toTools(declsNow(ctx)) : WORKERS_TOOLS;
+    const res = await withTimeout(runWorkersAI(env, messages, { tools, maxTokens: 1500, model: t.st.model }), left, `${stepName(t.st)} (turn ${turn + 1}, ${Math.round(left / 1000)} s left)`);
     console.log(`chat: ${stepName(t.st)} turn ${turn + 1} answered in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     let calls = toolCalls(res);
     // Llama sometimes writes the calls into its text instead; run those too, and never show them
-    const { calls: written, text } = textCalls(replyText(res), TOOL_NAMES);
+    const { calls: written, text } = textCalls(replyText(res), tools.map((x: any) => x.name));
     if (!calls.length) calls = written;
     if (!calls.length) {
       const reply = workersReply(text, changes);
@@ -1167,12 +1177,13 @@ async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h:
     }
     let allDone = true;
     ctx.manySwaps = calls.filter((c: any) => c.name === "set_ride").length > 1;
-    const results = calls.map((c: any) => {
-      const result = runTool(plan, { name: c.name, args: c.args }, today, ctx);
+    const results: any[] = [];
+    for (const c of calls) {
+      const result: any = await callAny(plan, { name: c.name, args: c.args }, today, ctx);
       if (result.done) changes.push(result.done);
       if (!isChange(c.name) || !result.done) allDone = false;
-      return result;
-    });
+      results.push(result);
+    }
     if (ctx.drafts?.length) return { reply: workersReply(text, changes), changes };
     messages.push(...toolTurn(calls, results));
     if (allDone) return { reply: "Done: " + changes.join(" "), changes };

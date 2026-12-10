@@ -137,7 +137,3 @@ export async function otherEvents(apiKey: any, plan: Plan, today: Day, days = 10
     // A twin of the plan's own workout (sent by another app with the same name) is the plan's, not another item.
     .filter((e) => e.date >= today && !planned.has(`${e.date}|${e.name}`));
 }
-// Delete calendar items the coach removed. Best effort: one already gone is fine.
-export async function deleteEvents(apiKey: any, ids: number[]) {
-  await Promise.all(ids.map((id) => intervals(apiKey, `/athlete/0/events/${id}`, { method: "DELETE" })));
-}

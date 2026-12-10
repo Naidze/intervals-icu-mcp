@@ -56,7 +56,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (!body.tools) return Response.json({ candidates: [{ content: { parts: [{ text: "Easy day today: keep it relaxed." }] } }] });
     if (last.functionResponse) return Response.json({ candidates: [{ content: { parts: [{ text: "Moved it for you." }] } }] });
     if (/custom/i.test(last.text || "") && G.custom) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "build_workout", args: G.custom } }] } }] });
-    if (/xremovex/i.test(last.text || "") && G.removeCall) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "remove_calendar_item", args: G.removeCall } }] } }] });
+    if (/xmcpx/i.test(last.text || "") && G.mcpCall) return Response.json({ candidates: [{ content: { parts: [{ functionCall: G.mcpCall }] } }] });
     if (/xskipx/i.test(last.text || "") && G.skipCall) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "skip_ride", args: G.skipCall } }] } }] });
     if (/recovery week/i.test(last.text || "") && G.recovery) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "recovery_week", args: G.recovery } }] } }] });
     if (/move/i.test(last.text)) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "move_ride", args: G.move } }] } }] });
@@ -89,6 +89,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (url.includes("/athlete/0/activities?")) return Response.json(MOCKA);
   if (/\/activity\/[^/]+\/streams\?/.test(url)) return MOCKS ? Response.json(MOCKS) : new Response("no", { status: 500 });
   if (url.includes("/athlete/0/events?") && G.events) return Response.json(G.events);
+  if (/\/athlete\/0\/events\/\d+$/.test(url) && !init.method && G.events) { const ev = G.events.find((e) => url.endsWith("/" + e.id)); return ev ? Response.json(ev) : new Response("no", { status: 404 }); }
   if (url.includes("/athlete/0/events?")) return Response.json([{ category: "WORKOUT", name: "Sweet spot 2×20", start_date_local: "2026-11-28T00:00:00", moving_time: 4380 }, { category: "NOTE", name: "Travel", start_date_local: "2026-11-29T00:00:00" }]);
   return new Response("?", { status: 404 });
 };
@@ -785,24 +786,40 @@ delete G.custom;
   await post("/watts-next/coach", { q: "xskipx: remove 8x1 intervals from my calendar today" });
   const sawItem = G.calls.slice(nG).some((c) => c.body.contents[0].parts[0].text.includes("Other items on the athlete's Intervals.icu calendar") && c.body.contents[0].parts[0].text.includes("Anaerobic 8×1, 59 min") && !c.body.contents[0].parts[0].text.includes(`${planName}, 59 min`));
   assert(sawItem, "the coach sees the rider's own calendar workouts, not the plan's");
-  assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).status === "planned" && G.calls.slice(nG).some((c) => c.body.contents.at(-1).parts[0].functionResponse?.response.error?.includes("remove_calendar_item")), "asked to remove the 8x1, the coach can't skip the plan's other workout");
+  const toolsOf = (c) => c.body.tools[0].functionDeclarations.map((d) => d.name);
+  assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).status === "planned" && G.calls.slice(nG).some((c) => c.body.contents.at(-1).parts[0].functionResponse?.response.error?.includes("delete_workout (id 4242)")), "asked to remove the 8x1, the coach can't skip the plan's other workout and is told the 8x1's id");
+  assert(G.calls.slice(nG).every((c) => toolsOf(c).includes("delete_workout") && toolsOf(c).includes("list_events") && !toolsOf(c).includes("get_wellness")), "a message about removing something comes with the connector's calendar tools only");
   delete G.skipCall;
-  G.removeCall = { date: gToday, name: "8x1" };
+  // The connector's own delete_workout removes the 8x1, the plan stays.
+  G.mcpCall = { name: "delete_workout", args: { id: "4242" } };
   const nDel = calls.length;
-  r = await post("/watts-next/coach", { q: "xremovex: remove 8x1 intervals from my calendar today", cid: "rm8x1a" }, { accept: "application/json" });
-  const rmj = await r.json();
-  assert(calls.slice(nDel).some((c) => c.url.endsWith("/athlete/0/events/4242") && c.init.method === "DELETE") && !calls.slice(nDel).some((c) => c.url.endsWith("/athlete/0/events/7") && c.init.method === "DELETE") && allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).status === "planned" && JSON.stringify(rmj).includes("Removed Anaerobic 8×1 from your calendar"), "remove_calendar_item deletes that calendar workout and leaves the plan alone");
   nG = G.calls.length;
-  G.removeCall = { date: gToday, name: "Sweet spot" };
+  r = await post("/watts-next/coach", { q: "xmcpx: remove 8x1 intervals from my calendar today", cid: "rm8x1a" }, { accept: "application/json" });
+  await r.json();
+  assert(calls.slice(nDel).some((c) => c.url.endsWith("/athlete/0/events/4242") && c.init.method === "DELETE") && allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).status === "planned", "delete_workout (the connector's tool) deletes that calendar workout and leaves the plan alone");
+  assert(G.calls.slice(nG).some((c) => c.body.contents.at(-1).parts[0].functionResponse?.response.result?.includes("Anaerobic 8×1")) && JSON.parse(store.get("train:plan")).log.some((l) => l.text.includes("Deleted") && l.text.includes("Anaerobic 8×1") && !l.text.includes("4242")), "the model gets the tool's answer to word its reply, and the change is logged");
+  // Never the plan's own calendar workout.
+  const planEv = allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).eventId;
+  G.mcpCall = { name: "delete_workout", args: { id: String(planEv) } };
   const nDel2 = calls.length;
-  await post("/watts-next/coach", { q: "xremovex: delete the sweet spot today" });
-  assert(!calls.slice(nDel2).some((c) => c.init.method === "DELETE") && G.calls.slice(nG).some((c) => c.body.contents.at(-1).parts[0].functionResponse?.response.error?.includes("no other calendar item")), "an item that isn't there isn't removed, and the plan's workout isn't taken instead");
-  G.removeCall = { date: gToday, name: "8x1" };
   nG = G.calls.length;
+  await post("/watts-next/coach", { q: "xmcpx: delete today's workout from the calendar" });
+  assert(planEv != null && !calls.slice(nDel2).some((c) => c.init.method === "DELETE") && G.calls.slice(nG).some((c) => c.body.contents.at(-1).parts[0].functionResponse?.response.error?.includes("plan's own workout")), "the connector's delete can't take the plan's own workout");
+  // Nothing is deleted unless the rider asks, and a tool from a group not loaded is refused.
+  G.mcpCall = { name: "delete_workout", args: { id: "4242" } };
   const nDel3 = calls.length;
-  await post("/watts-next/coach", { q: "xremovex: what's on today?" });
-  assert(!calls.slice(nDel3).some((c) => c.init.method === "DELETE"), "nothing is removed unless the rider asks");
-  delete G.removeCall; delete G.events;
+  await post("/watts-next/coach", { q: "xmcpx: what's on the calendar today?" });
+  assert(!calls.slice(nDel3).some((c) => c.init.method === "DELETE"), "nothing is deleted unless the rider asks");
+  G.mcpCall = { name: "get_wellness", args: { oldest: gToday, newest: gToday } };
+  nG = G.calls.length;
+  await post("/watts-next/coach", { q: "xmcpx: why is today's workout what it is?" });
+  assert(G.calls.slice(nG).every((c) => !toolsOf(c).includes("list_events") && toolsOf(c).includes("more_tools") && toolsOf(c).includes("set_ride")) && G.calls.slice(nG).some((c) => c.body.contents.at(-1).parts[0].functionResponse?.response.error?.includes("more_tools first")), "an ordinary message gets only the coach's tools and more_tools");
+  // more_tools loads a group for the next turn.
+  G.mcpCall = { name: "more_tools", args: { group: "wellness" } };
+  nG = G.calls.length;
+  await post("/watts-next/coach", { q: "xmcpx: how has my week been?" });
+  assert(G.calls.slice(nG).length >= 2 && !toolsOf(G.calls[nG]).includes("get_wellness") && toolsOf(G.calls.at(-1)).includes("get_wellness") && !toolsOf(G.calls.at(-1)).includes("garmin_daily"), "more_tools loads that group's tools for the next turn (no Garmin tools without a Garmin key)");
+  delete G.mcpCall; delete G.events;
   store.delete("train:chat"); // a fresh chat for the tests below (it keeps the last 20 messages)
 }
 G.fail = true;
