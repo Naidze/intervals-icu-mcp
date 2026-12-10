@@ -697,6 +697,46 @@ assert(!chatLog.at(-1).text.includes("Moved it") && !chatLog.at(-1).changes.leng
   assert(G.calls.at(-1).body.systemInstruction.parts[0].text.includes("recovery_week"), "the coach is told how to move a recovery week");
   G.recovery = null;
 }
+// Leaving the page while the coach types: your message is saved before the answer, the answer runs in waitUntil
+// (so a dropped request doesn't stop it), and coming back shows typing dots until the answer lands.
+{
+  const waits = [];
+  let savedFirst = null;
+  const realPut = env.USERS.put.bind(env.USERS);
+  env.USERS.put = async (k, v, o) => {
+    if (k === "train:chat" && savedFirst === null) savedFirst = JSON.parse(v);
+    return realPut(k, v, o);
+  };
+  r = await worker.fetch(new Request(O + "/watts-next/coach", { method: "POST", body: new URLSearchParams({ q: "How is my week?", cid: "leave01" }), headers: { origin: O, cookie, accept: "application/json" } }), env, { waitUntil: (p) => waits.push(p) });
+  env.USERS.put = realPut;
+  const lj = await r.json();
+  assert(savedFirst?.at(-1).role === "user" && savedFirst.at(-1).cid === "leave01" && waits.length >= 1 && lj.reply === "Your week looks good.", "your message is saved before the coach answers, and the answer runs in waitUntil");
+  r = await post("/watts-next/coach", { q: "How is my week?", cid: "leave01" }, { accept: "application/json" });
+  assert((await r.json()).reply === "Your week looks good.", "the same message again gets the saved answer, not a second one");
+  // still being answered: a resend waits for it instead of asking twice, and the page shows typing dots
+  const log0 = JSON.parse(store.get("train:chat"));
+  store.set("train:chat", JSON.stringify([...log0, { role: "user", text: "Still typing?", cid: "leave02", at: new Date().toISOString() }]));
+  const nCalls = G.calls.length;
+  r = await post("/watts-next/coach", { q: "Still typing?", cid: "leave02" }, { accept: "application/json" });
+  assert((await r.json()).pending && G.calls.length === nCalls, "a message still being answered isn't asked twice");
+  html = await (await req("/watts-next/coach")).text();
+  assert(html.includes('class="msg model typing" data-cid="leave02"') && html.includes("Still typing?") && (await (await req("/watts-next/coach/reply?cid=leave02")).json()).pending, "back on the page, your message shows with the coach typing");
+  // never answered (cut off): an error with Retry, and Retry asks again
+  store.set("train:chat", JSON.stringify([...log0, { role: "user", text: "Lost one", cid: "leave03", at: new Date(Date.now() - 600000).toISOString() }]));
+  html = await (await req("/watts-next/coach")).text();
+  assert(html.includes('class="msg model err" data-cid="leave03"') && html.includes("No answer came back") && html.includes('class="retry"') && !html.includes("typing\" data-cid"), "a message that never got an answer says so, with Retry");
+  r = await post("/watts-next/coach", { q: "Lost one", cid: "leave03", retry: "1" }, { accept: "application/json" });
+  chatLog = JSON.parse(store.get("train:chat"));
+  assert((await r.json()).reply && chatLog.filter((m) => m.cid === "leave03").length === 2 && chatLog.at(-2).text === "Lost one", "Retry answers the lost message once");
+  // cleared while the coach was typing: the answer doesn't bring the old chat back
+  const realGet = env.USERS.get.bind(env.USERS);
+  let gets = 0;
+  env.USERS.get = async (k, t) => (k === "train:chat" && ++gets === 2 ? (store.delete("train:chat"), null) : realGet(k, t));
+  await post("/watts-next/coach", { q: "How is my week?", cid: "leave04" }, { accept: "application/json" });
+  env.USERS.get = realGet;
+  assert(!store.get("train:chat"), "clearing the chat while the coach types keeps it cleared");
+}
+
 // a workout the library doesn't have: the coach builds it from the rider's words
 G.custom = { date: gToday, name: "Threshold 2×8", about: "Two 8-minute efforts at threshold.", steps: [{ minutes: 10, from_percent: 50, to_percent: 75, label: "Warm-up" }, { repeat: 2, steps: [{ minutes: 8, percent: 98, label: "Threshold" }, { minutes: 4, percent: 55 }] }, { minutes: 10, percent: 50 }] };
 const beforeBuild = allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday)?.workoutId;

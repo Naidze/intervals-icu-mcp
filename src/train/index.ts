@@ -84,7 +84,7 @@ export async function handleTrain(request: any, env: any, base: string, path: st
   const owner = rider.owner;
   let athlete = null;
   if (owner) athlete = await athleteInfo(env, owner, exec).catch(() => null);
-  const ctx: any = { env, base, url, owner, athlete, ftp: athlete?.ftp || null, thr: thresholds(athlete), isOwner: rider.isOwner, riderId: rider.riderId, sharedEnv };
+  const ctx: any = { env, base, url, exec, owner, athlete, ftp: athlete?.ftp || null, thr: thresholds(athlete), isOwner: rider.isOwner, riderId: rider.riderId, sharedEnv };
 
   const today = localDay(athlete?.timezone);
   if (!rider.isOwner) ctx.aiAllowed = (kind: any) => takeAI(env, kind, today);

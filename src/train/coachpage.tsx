@@ -62,12 +62,14 @@ function show(t,o,m){var stay=near();t.remove();var n=[];if(o.changes&&o.changes
  if(o.error){var b=document.createElement('button');b.type='button';b.className='retry';b.textContent='Retry';b.onclick=function(){d.remove();m.retry=true;queue.unshift(m);next();};d.appendChild(b);}
  if(stay)bottom(true);}
 function post(m){var fd=new FormData();fd.append('q',m.text);fd.append('cid',m.cid);if(m.retry)fd.append('retry','1');if(m.photo){fd.append('photo',m.photo);fd.append('thumb',m.thumb);}
- var ac=window.AbortController?new AbortController():null,timer=ac&&setTimeout(function(){ac.abort();},${CLIENT_WAIT_MS}),tries=0,reached=false;
- function check(){return fetch(ask.action+'/reply?cid='+m.cid,{headers:{accept:'application/json'},credentials:'same-origin',cache:'no-store'}).then(function(r){reached=true;return r.ok?r.json():{pending:true};}).catch(function(){return {pending:true};}).then(function(o){if(!o.pending)return o;if(++tries>${POLL_TRIES}||(!reached&&navigator.onLine===false))return {error:true,reply:reached?"The coach didn't answer in time. If you asked for a change, check the Plan page before trying again.":"Couldn't reach the coach. Check your connection and try again."};return new Promise(function(r){setTimeout(r,${POLL_MS});}).then(check);});}
+ var ac=window.AbortController?new AbortController():null,timer=ac&&setTimeout(function(){ac.abort();},${CLIENT_WAIT_MS});
  return fetch(ask.action,{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin',signal:ac?ac.signal:undefined})
- .then(function(r){reached=true;if(!r.ok)throw new Error(r.status);return r.json();})
- .catch(function(){return check();})
+ .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+ .then(function(o){return o.pending?wait(m.cid,${POLL_TRIES},true):o;},function(){return wait(m.cid,${POLL_TRIES},false);})
  .then(function(o){if(timer)clearTimeout(timer);return o;});}
+function wait(cid,max,reached){var tries=0;
+ function check(){return fetch(ask.action+'/reply?cid='+cid,{headers:{accept:'application/json'},credentials:'same-origin',cache:'no-store'}).then(function(r){reached=true;return r.ok?r.json():{pending:true};}).catch(function(){return {pending:true};}).then(function(o){if(!o.pending)return o;if(++tries>max||(!reached&&navigator.onLine===false))return {error:true,reply:reached?"The coach didn't answer in time. If you asked for a change, check the Plan page before trying again.":"Couldn't reach the coach. Check your connection and try again."};return new Promise(function(r){setTimeout(r,${POLL_MS});}).then(check);});}
+ return check();}
 function next(){if(busy||!queue.length)return;busy=true;var m=queue.shift(),t=typing(m.photo);bottom(true);
  post(m).then(function(o){show(t,o,m);},function(){show(t,{error:true,reply:"Couldn't reach the coach. Check your connection."},m);}).then(function(){busy=false;next();});}
 function send(text){text=(text||'').trim();if(!text)return;
@@ -88,6 +90,13 @@ ask.addEventListener('submit',function(e){e.preventDefault();var v=q.value;q.val
 document.querySelector('.sugg').addEventListener('submit',function(e){e.preventDefault();if(e.submitter)send(e.submitter.value);});
 q.addEventListener('input',grow);
 q.addEventListener('keydown',function(e){if(e.key!=='Enter'||e.isComposing)return;if(e.metaKey||e.ctrlKey||(desk&&!e.shiftKey)){e.preventDefault();ask.requestSubmit?ask.requestSubmit():ask.dispatchEvent(new Event('submit',{cancelable:true}));}});
+// Back on the page while the coach is still answering a message: keep the dots and wait for its answer.
+var w=chat.querySelector('.typing[data-cid]');
+if(w){busy=true;var wm={text:w.getAttribute('data-q')||'',cid:w.getAttribute('data-cid')};
+ wait(wm.cid,+w.getAttribute('data-tries')||${POLL_TRIES},true).then(function(o){show(w,o,wm);}).then(function(){busy=false;next();});}
+// A message that never got an answer (the coach was cut off): Retry asks again.
+var lost=chat.querySelector('.msg.err[data-cid] .retry');
+if(lost){var ld=lost.parentNode;lost.onclick=function(){ld.remove();queue.unshift({text:ld.getAttribute('data-q')||'',cid:ld.getAttribute('data-cid'),retry:true});next();};}
 grow();if(chat.querySelector('.msg'))bottom(false);
 })();`;
 
@@ -116,6 +125,7 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
         {msgs.map((m: any) => (
           <Msg m={m} base={base} today={today} />
         ))}
+        <Unanswered msgs={msgs} />
       </>
     ) : (
       <p class="note">
@@ -184,6 +194,40 @@ function Msg({ m, base, today }: { m: any; base: string; today: string }) {
   );
 }
 
+// Your last message when it has no answer yet. Within ANSWER_WAIT_MS of sending it the coach may still be typing
+// (you left the page and came back): typing dots, and the page checks back for the answer. Later than that the
+// answer was lost (cut off): say so, with Retry (not for a photo, which the page no longer has).
+const ANSWER_WAIT_MS = 120000;
+export function unanswered(msgs: any[], now = Date.now()) {
+  const m = [...msgs].reverse().find((x) => x.role === "user");
+  if (!m?.cid || msgs.some((x) => x.role === "model" && x.cid === m.cid)) return null;
+  const left = ANSWER_WAIT_MS - (now - Date.parse(m.at || "") || 0);
+  return { m, typing: left > 0, tries: Math.max(3, Math.ceil(left / POLL_MS)) };
+}
+function Unanswered({ msgs }: { msgs: any[] }) {
+  const u = unanswered(msgs);
+  if (!u) return null;
+  if (u.typing)
+    return (
+      <div class="msg model typing" data-cid={u.m.cid} data-q={u.m.text} data-tries={String(u.tries)}>
+        <i></i>
+        <i></i>
+        <i></i>
+        <span class="sr">Coach is typing</span>
+      </div>
+    );
+  return (
+    <div class="msg model err" data-cid={u.m.cid} data-q={u.m.text}>
+      {u.m.photo !== undefined ? "No answer came back for this photo. Send it again if you still need it." : "No answer came back for this message."}
+      {u.m.photo !== undefined ? null : (
+        <button type="button" class="retry">
+          Retry
+        </button>
+      )}
+    </div>
+  );
+}
+
 // What the AIs see of a message: a photo as a note, a workout read from one with its steps and whether it's saved.
 const historyText = (m: any) => (m.photo !== undefined ? `[Photo of a workout]${m.text ? " " + m.text : ""}` : m.text) + draftForHistory(m.draft);
 
@@ -210,7 +254,8 @@ export async function coachPost(ctx: any, form: any, today: string, json = false
   // The same message sent again (the page checking back): the answer it already got.
   let seen = cid && msgs.find((m: any) => m.role === "model" && m.cid === cid);
   // Retry after a failed answer: forget the failed try (your message and the error) and ask again.
-  if (seen?.error && form.get("retry")) {
+  // (Also when no answer was saved, e.g. the coach was cut off.)
+  if (form.get("retry") && (!seen || seen.error)) {
     msgs.splice(0, msgs.length, ...msgs.filter((m: any) => m.cid !== cid));
     seen = null;
   }
@@ -220,9 +265,24 @@ export async function coachPost(ctx: any, form: any, today: string, json = false
     const text = `That's today's ${AI_LIMITS.chat} coach messages used. The coach is back tomorrow; your plan keeps adapting each morning as usual.`;
     return json ? Response.json({ reply: text, changes: [], error: true }) : redirect(base + "/coach");
   }
+  // Already asked and still being answered (the page sent it twice): the page checks back for the answer.
+  if (cid && msgs.some((m: any) => m.role === "user" && m.cid === cid)) return json ? Response.json({ pending: true }, { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
   const pending = pendingDraft(msgs);
   const thumb = photo ? thumbFromForm(form) : null;
   msgs.push({ role: "user", text: q, at: new Date().toISOString(), ...(photo ? { photo: thumb || "" } : {}), ...(cid ? { cid } : {}) });
+  // Your message is saved before the coach starts, so it's still there if you leave the page while it types.
+  await env.USERS.put(CHAT_KEY, JSON.stringify(msgs.slice(-20)));
+  // The answer runs in waitUntil, so leaving the page (which drops the request) doesn't stop it: the reply is
+  // saved and shows when you come back (coachPage shows the typing dots and checks /coach/reply meanwhile).
+  const work = answer(ctx, { q, cid, photo, plan, msgs, pending, today });
+  if (ctx.exec?.waitUntil) ctx.exec.waitUntil(work.catch((e: any) => console.log("coach answer failed:", String(e?.message || e))));
+  await work;
+  return json ? Response.json(replyJson(msgs[msgs.length - 1], msgs, base, today), { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
+}
+
+// Works out the coach's answer to the message just saved (the last of msgs) and saves it.
+async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: any) {
+  const { env, owner, athlete } = ctx;
   const reply = (fields: any) => msgs.push({ role: "model", ...fields, ...(fields.text ? { text: plainDates(fields.text) } : {}), ...(cid ? { cid } : {}), at: new Date().toISOString() });
   let planChanged = false;
 
@@ -286,8 +346,10 @@ export async function coachPost(ctx: any, form: any, today: string, json = false
     }
   }
   if (planChanged) await savePlan(env, plan);
+  // Cleared while the coach was typing: don't bring the old chat back.
+  const now = (await env.USERS.get(CHAT_KEY, "json")) || [];
+  if (cid && !now.some((m: any) => m.role === "user" && m.cid === cid)) return;
   await env.USERS.put(CHAT_KEY, JSON.stringify(msgs.slice(-20)));
-  return json ? Response.json(replyJson(msgs[msgs.length - 1], msgs, base, today), { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
 }
 
 // Saving can fail on Intervals.icu's side: say so instead of failing the whole answer.
