@@ -1360,7 +1360,7 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   let pw = JSON.parse(store.get("train:plan"));
   const usual = JSON.stringify(pw.days);
   html = await (await req("/watts-next/plan")).text();
-  assert(html.includes("/plan/thisweek") && html.includes("Change your usual week"), "the Plan page links to changing this week only");
+  assert(html.includes("/plan/thisweek") && html.includes("Your usual week") && html.includes("planmenu"), "the Plan page links to changing this week only");
   html = await (await req("/watts-next/plan/thisweek")).text();
   assert(html.includes("This week only") && html.includes(`name="day${wdT}"`) && (wdT === 1 || html.includes("dayopt past")), "the page has a time for each day left this week; past days are locked");
   const curW = pw.weeks.find((w) => tw >= w.start && tw <= addDaysT(w.start, 6));

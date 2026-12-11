@@ -740,26 +740,37 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
     base,
     "Plan",
     <>
-      <div class="goalhead stack">
+      <div class="goalhead">
         <div>
           <h1>{goalTitle(plan)}</h1>
           <p class="sub">
             {dayLabel(plan.start)} to {dayLabel(plan.goal.date)} · {plan.weeks.length} weeks · {LEVELS[plan.level][0]}
           </p>
         </div>
-        <div class="acts">
-          {cur ? (
-            <a class="btn ghost small" href={`${base}/plan/thisweek`}>
-              This week only
+        <details class="planmenu">
+          <summary class="btn ghost small iconbtn" aria-label="Change plan" title="Change plan">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </summary>
+          <div class="mlist">
+            {cur ? (
+              <a href={`${base}/plan/thisweek`}>
+                <b>This week only</b>
+                <span>Other riding time, just this week</span>
+              </a>
+            ) : null}
+            <a href={`${base}/plan/week`}>
+              <b>Your usual week</b>
+              <span>Days and hours you normally ride</span>
             </a>
-          ) : null}
-          <a class="btn ghost small" href={`${base}/plan/week`}>
-            Change your usual week
-          </a>
-          <a class="btn ghost small" href={`${base}/plan/new`}>
-            New plan
-          </a>
-        </div>
+            <a href={`${base}/plan/new`}>
+              <b>New plan</b>
+              <span>Start over with a new goal</span>
+            </a>
+          </div>
+        </details>
+        <script dangerouslySetInnerHTML={{ __html: MENU_JS }} />
       </div>
       {q("daily") ? <div class="flash ok">{plan.aiDaily ? "The AI coach now makes the daily adjustments, starting with today." : "The training rules now make the daily adjustments."}</div> : null}
       {q("thisweek") ? (
@@ -774,12 +785,15 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
         <div class="flash err">Plan updated, but Intervals.icu couldn't be reached. Use Sync now in a moment.</div>
       ) : null}
       {plan.builder === "ai" ? (
-        <div class="card aiplan">
-          <b>Built by the AI coach</b>
-          {plan.aiSummary ? <p class="note mt-1.5 mx-0 mb-0">{plan.aiSummary}</p> : null}
+        <details class="aiplan">
+          <summary>
+            <span>Built by the AI coach</span>
+            <em>About this plan</em>
+          </summary>
+          {plan.aiSummary ? <p class="note mt-0">{plan.aiSummary}</p> : null}
           <AiMissed plan={plan} />
-          <p class="note mt-1.5 mx-0 mb-0">{plan.aiDaily ? "The AI coach also makes the daily adjustments." : "Daily adjustments follow the training rules."}</p>
-        </div>
+          <p class="note">{plan.aiDaily ? "The AI coach also makes the daily adjustments." : "Daily adjustments follow the training rules."}</p>
+        </details>
       ) : null}
       <PhaseBar plan={plan} today={today} />
       <ul class="phlegend">
@@ -1036,6 +1050,9 @@ const AI_FLASH: Record<string, string> = {
   none: "The AI coach couldn't build it this time, so this plan uses the training rules. Try again later from New plan.",
   limit: "You've used today's AI plan builds, so the training rules built this one. The AI coach can build one again tomorrow.",
 };
+
+// The Plan page's pencil menu closes on a tap outside it or on Escape.
+const MENU_JS = `(function(){var m=document.querySelector("details.planmenu");if(!m)return;document.addEventListener("click",function(e){if(m.open&&!m.contains(e.target))m.open=false});document.addEventListener("keydown",function(e){if(e.key==="Escape")m.open=false})})()`;
 
 function AiMissed({ plan }: { plan: any }) {
   const out = [];

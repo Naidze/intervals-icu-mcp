@@ -40,9 +40,6 @@
   color: var(--muted);
   font-size: 14px;
 }
-.card.aiplan {
-  margin-bottom: 14px;
-}
 .card + .card.lift,
 .card.lift + .card {
   margin-top: 12px;

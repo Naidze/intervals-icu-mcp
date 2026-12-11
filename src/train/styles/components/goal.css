@@ -1,4 +1,100 @@
 /* Goal header and the goal form (options, HR zones table, day pickers). */
+/* Plan page: a pencil button by the title opens the change menu (this week, usual week, new plan). */
+details.planmenu {
+  position: relative;
+  flex: none;
+  margin-top: 2px;
+}
+details.planmenu summary {
+  list-style: none;
+}
+details.planmenu summary::-webkit-details-marker {
+  display: none;
+}
+.btn.iconbtn {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+}
+details.planmenu[open] .iconbtn {
+  background: var(--soft);
+}
+details.planmenu .mlist {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 4;
+  width: 260px;
+  max-width: calc(100vw - 32px);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 6px 0;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+}
+details.planmenu .mlist a {
+  display: block;
+  padding: 10px 16px;
+  text-decoration: none;
+  border-top: 1px solid var(--line);
+}
+details.planmenu .mlist a:first-child {
+  border-top: 0;
+}
+details.planmenu .mlist a:hover {
+  background: var(--soft);
+}
+details.planmenu .mlist b {
+  display: block;
+  font-weight: 600;
+}
+details.planmenu .mlist span {
+  color: var(--muted);
+  font-size: 13px;
+}
+/* Plan page: the AI coach's summary folds behind one row, like the day page's workout steps. */
+details.aiplan {
+  margin: 0 0 18px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+details.aiplan summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  cursor: pointer;
+  list-style: none;
+}
+details.aiplan summary::-webkit-details-marker {
+  display: none;
+}
+details.aiplan summary span {
+  flex: 1;
+  font-weight: 600;
+}
+details.aiplan summary em {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--muted);
+}
+details.aiplan summary::after {
+  content: "";
+  width: 12px;
+  height: 8px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238a9093' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat center / 12px 8px;
+  transition: transform 0.15s;
+}
+details.aiplan[open] summary::after {
+  transform: rotate(180deg);
+}
+details.aiplan > :last-child {
+  margin-bottom: 12px;
+}
+
 .goalhead {
   display: flex;
   justify-content: space-between;
