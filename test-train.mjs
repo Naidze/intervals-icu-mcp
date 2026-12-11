@@ -1830,6 +1830,25 @@ assert(r.status === 303 && JSON.parse(store.get("train:checkin:" + tday)).feel =
   p1 = pn;
 }
 {
+  // Opening Today checks readiness again with the latest data (no AI: the note and the ride stay), at most every 5 min.
+  const bg = (path, init = {}) => worker.fetch(new Request(O + path, { ...init, headers: { cookie, ...(init.headers || {}) } }), env, { waitUntil: () => {} });
+  const pr = JSON.parse(store.get("train:plan"));
+  pr.readiness.checkedAt = pr.readiness.at = "2000-01-01T00:00:00Z";
+  delete pr.readiness.pending;
+  store.set("train:plan", JSON.stringify(pr));
+  const savedW = MOCKW;
+  MOCKW = [...MOCKW.slice(0, -1), { id: tday, hrv: 75, restingHR: 50, sleepSecs: 8 * 3600, ctl: 55, atl: 50 }];
+  const th = await (await bg("/watts-next/")).text();
+  assert(th.includes("/watts-next/rides/check?ready=1"), "Today asks for a readiness check after it shows");
+  let r = await bg("/watts-next/rides/check?ready=1", { method: "POST", headers: { origin: O } });
+  const pa = JSON.parse(store.get("train:plan"));
+  assert((await r.json()).changed === true && !pa.readiness.reasons.some((x) => /HRV 40/.test(x.text)) && !pa.readiness.pending && JSON.stringify(pa.note) === JSON.stringify(pr.note) && pa.readiness.by === pr.readiness.by, "new data changes readiness and the page reloads; the coach's note and review stay (no AI)");
+  r = await bg("/watts-next/rides/check?ready=1", { method: "POST", headers: { origin: O } });
+  assert((await r.json()).changed === false && !(await (await bg("/watts-next/")).text()).includes("rides/check?ready=1"), "not again within 5 minutes");
+  MOCKW = savedW;
+  p1 = JSON.parse(store.get("train:plan"));
+}
+{
   // Great with nothing eased: Today offers a longer take on the ride; taking it comes back to Today, with Bring back.
   // Set-up: today is a plain 60-min ride on a day with 90 min to spare.
   // (Some weekdays have no ride in the test plan: then one is added, so this doesn't fail on those days.)
@@ -2866,6 +2885,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
       { calendarDate: T, sleepTimeSeconds: 28800, deepSleepSeconds: 6000, lightSleepSeconds: 16800, remSleepSeconds: 6000, awakeSleepSeconds: 240, sleepScores: { overall: { value: 88, qualifierKey: "GOOD" } }, sleepNeed: { actual: 470 } },
     ],
     "/hrv-service/": { hrvSummaries: [{ calendarDate: "2026-12-03", lastNightAvg: 60, weeklyAvg: 64, status: "BALANCED", baseline: { balancedLow: 51, balancedUpper: 93 } }, { calendarDate: T, lastNightAvg: 72, weeklyAvg: 65, status: "BALANCED", baseline: { balancedLow: 51, balancedUpper: 93 } }] },
+    "/usersummary-service/v2/dailysummaries": { data: [...Array.from({ length: 10 }, (_, i) => ({ calendarDate: `2026-11-${21 + i}`, heartRate: { restingValue: 50 + (i % 3) } })), { calendarDate: "2026-12-03", heartRate: { restingValue: 52 } }, { calendarDate: T, heartRate: { restingValue: 58 } }] },
     "/usersummary-service/stats/stress": [{ calendarDate: "2026-12-02", values: { overallStressLevel: 30 } }, { calendarDate: "2026-12-03", values: { overallStressLevel: 12 } }, { calendarDate: T, values: { overallStressLevel: 9 } }],
     "/activitylist-service/": [
       { activityId: 1, activityName: "Tempo 3×10", startTimeLocal: "2026-12-03 18:30:00", startTimeGMT: "2026-12-03 16:30:00", duration: 3400, activityType: { typeKey: "virtual_ride" }, activityTrainingLoad: 150, aerobicTrainingEffect: 4.0, anaerobicTrainingEffect: 0, trainingEffectLabel: "LACTATE_THRESHOLD" },
@@ -2972,9 +2992,10 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   }
   // Tiles and page.
   const tiles = readyTiles(snap, "/watts-next");
-  assert((tiles.match(/class="tile"/g) || []).length === 6 && tiles.includes("/watts-next/readiness#hrv") && tiles.includes("72 ms"), "six tiles, each opening its part of the Readiness page");
+  assert(snap.rhr?.now === 58 && snap.rhr.norm === 51 && snap.rhr.d === T && snap.rhr.days.length === 12, "resting HR from Garmin's daily summaries, against the weeks before");
+  assert((tiles.match(/class="tile"/g) || []).length === 7 && tiles.includes("/watts-next/readiness#hrv") && tiles.includes("72 ms") && tiles.includes("58 bpm") && tiles.includes("+7 on your 51"), "seven tiles (resting HR too), each opening its part of the Readiness page");
   const page = await (await readinessPage({ base: "/watts-next", athlete: { ftp: 250, timezone: "Europe/Vilnius" } }, { readiness: { date: T, score: gr.score, band: gr.band, reasons: gr.reasons, source: "garmin" } }, snap, T)).text();
-  assert(["id=\"bb\"", "id=\"sleep\"", "id=\"hrv\"", "id=\"stress\"", "id=\"load\"", "id=\"status\"", "Garmin-style readiness", "Load focus", "250 W", "188 bpm", 'class="hov"'].every((x) => page.includes(x)), "the Readiness page has every section, hover charts, FTP and LTHR");
+  assert(["id=\"bb\"", "id=\"sleep\"", "id=\"hrv\"", "id=\"rhr\"", "id=\"stress\"", "id=\"load\"", "id=\"status\"", "Garmin-style readiness", "Load focus", "250 W", "188 bpm", 'class="hov"'].every((x) => page.includes(x)), "the Readiness page has every section, hover charts, FTP and LTHR");
   {
     const night = { ignored: true, choice: null, auto: { kind: "stopped", from: "01:02", to: null } };
     const np = await (await readinessPage({ base: "/watts-next", athlete: null }, { readiness: { date: T, score: 80, band: "go", reasons: [], source: "garmin", night } }, snap, T)).text();

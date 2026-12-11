@@ -136,7 +136,7 @@ export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (
   const g = garminFor(rider);
   if (!g) return null;
   const get = (path: string) => timed(garminGet(env, g, path), null);
-  const [bbRep, sleeps, hrvRes, stressRes, actList, maxmet, zones, hrDay] = await Promise.all([
+  const [bbRep, sleeps, hrvRes, stressRes, actList, maxmet, zones, hrDay, sums] = await Promise.all([
     get(`/wellness-service/wellness/bodyBattery/reports/daily?startDate=${addDays(today, -1)}&endDate=${today}`),
     get(`/sleep-service/sleep/dailySleepSummariesByDate?startDate=${addDays(today, -6)}&endDate=${today}`),
     get(`/hrv-service/hrv/daily/${addDays(today, -27)}/${today}`),
@@ -145,6 +145,7 @@ export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (
     get(`/metrics-service/metrics/maxmet/daily/${addDays(today, -59)}/${today}`),
     get(`/biometric-service/heartRateZones/v2`),
     get(`/wellness-service/wellness/dailyHeartRate?date=${today}`),
+    get(`/usersummary-service/v2/dailysummaries?startDate=${addDays(today, -27)}&endDate=${today}`),
   ]);
   const now = Date.now();
   const out: any = { date: today, at: new Date(now).toISOString() };
@@ -305,6 +306,22 @@ export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (
   const ftp = await garminFtp(env, listOf(actList, "activityList"), (id: any) => get(`/activity-service/activity/${id}`)).catch(() => null);
   if (ftp) out.ftp = ftp;
 
+  // Resting HR: each day's (Garmin's daily summary), its 7-day rolling average and the norm (the 4 weeks before).
+  const rh = listOf(sums, "data")
+    .map((x): [string, number] => [dayOf(x), num(x?.heartRate?.restingValue)!])
+    .filter((x) => x[0] && x[1] > 0)
+    .sort((a, b) => a[0].localeCompare(b[0]));
+  if (rh.length) {
+    const last = rh[rh.length - 1];
+    const prior = rh.filter((x) => x[0] < last[0]).map((x) => x[1]);
+    out.rhr = {
+      d: last[0],
+      now: last[1],
+      norm: prior.length >= 3 ? Math.round(avg(prior)!) : null,
+      days: rh.map((x, i) => [x[0], x[1], round(avg(rh.slice(Math.max(0, i - 6), i + 1).map((y) => y[1])), 1)]),
+    };
+  }
+
   // Last night's heart-rate record: a watch that stopped recording (night.ts). Not kept when the night is whole.
   if (hrDay?.startTimestampGMT) {
     const lastSleep = listOf(sleeps, "data", "dailySleepSummaries", "sleepSummaries").find((s) => dayOf(s) === today);
@@ -313,7 +330,7 @@ export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (
     if (night) out.night = night;
   }
 
-  const has = ["bb", "sleep", "hrv", "stress", "load", "vo2", "night"].some((k) => out[k]);
+  const has = ["bb", "sleep", "hrv", "rhr", "stress", "load", "vo2", "night"].some((k) => out[k]);
   return has ? out : null;
 }
 
