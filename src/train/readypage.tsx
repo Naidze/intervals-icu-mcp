@@ -1,4 +1,4 @@
-// Readiness from Garmin: the tiles on Today and the Readiness page (/readiness) with Body Battery, sleep, HRV,
+// Readiness from Garmin: the compact stats on Today (ReadyMini), the tiles and the Readiness page (/readiness) with Body Battery, sleep, HRV,
 // stress, training load and training status. Drawn from the day's Garmin snapshot (garminready.js).
 
 import { addDays } from "../util.js";
@@ -368,5 +368,57 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
       <p class="note sm mt-4">{SRC}</p>
     </>,
     { active: "" }
+  );
+}
+
+// ---------- compact stats on Today ----------
+// Last night's sleep stages as a small ring (deep, light, REM, awake, like the stage bar), notched between stages.
+const STAGE_COL: Record<string, string> = { deep: "#2f4fb5", light: "#6d9cf0", rem: "#b07be6", awake: "#e88aa8" };
+function StageRing({ n }: { n: any }) {
+  const tot = STAGES.reduce((a, k) => a + (n[k] || 0), 0);
+  if (!tot) return null;
+  let at = 0;
+  const stops: string[] = [];
+  for (const k of STAGES) {
+    if (!n[k]) continue;
+    const from = r1((at / tot) * 100), to = r1(((at += n[k]) / tot) * 100);
+    stops.push(`var(--card) ${from}% ${from + 1.5}%`, `${STAGE_COL[k]} 0 ${to}%`);
+  }
+  return <span class="sring" style={`background:conic-gradient(${stops.join(",")})`} aria-hidden="true"></span>;
+}
+export function miniStats(snap: any) {
+  const s: { id: string; kl: string; v: string; u: string; t: string; g?: Child }[] = [];
+  if (!snap) return s;
+  // In the rider's order: sleep score, HRV, resting HR, recovery time, stress, acute load.
+  if (snap.sleep?.score != null) { const v = snap.sleep.score; s.push({ id: "sleep", kl: "Sleep score", v: String(v), u: "", t: v >= 80 ? "good" : v < 60 ? "bad" : "", g: <StageRing n={snap.sleep} /> }); }
+  if (snap.hrv) { const st = String(snap.hrv.status || "").toLowerCase(); s.push({ id: "hrv", kl: "HRV", v: String(snap.hrv.last), u: "ms", t: st === "balanced" ? "good" : st ? "bad" : "", g: <Spark vals={snap.hrv.nights.slice(-14).map((n: any) => n[1])} cls="hrvs" /> }); }
+  if (snap.rhr) { const d = snap.rhr.norm == null ? 0 : snap.rhr.now - snap.rhr.norm; s.push({ id: "rhr", kl: "Resting HR", v: String(snap.rhr.now), u: "bpm", t: d >= 4 ? "bad" : snap.rhr.norm != null ? "good" : "", g: <Spark vals={snap.rhr.days.slice(-14).map((d: any) => d[1])} cls="rhrs" /> }); }
+  if (snap.recovery?.hours != null) { const h = snap.recovery.hours; s.push({ id: "status", kl: "Recovery", v: h > 0 ? String(h) : "Done", u: h > 0 ? "h left" : "", t: h <= 12 ? "good" : h >= 24 ? "bad" : "" }); }
+  if (snap.stress) { const w = stressWord(snap.stress.roll); s.push({ id: "stress", kl: "Stress", v: String(Math.round(snap.stress.roll)), u: "", t: w === "Low" ? "good" : w === "High" ? "bad" : "", g: <Spark vals={snap.stress.days.map((d: any) => d[2])} cls="sts" /> }); }
+  if (snap.load) { const w = loadWord(snap.load); s.push({ id: "load", kl: "Acute load", v: String(snap.load.acute), u: "", t: w === "Optimal" ? "good" : w === "High" ? "bad" : "", g: <Spark vals={snap.load.days.slice(-14).map((d: any) => d[1])} cls="lds" /> }); }
+  return s;
+}
+// The compact stats on Today (under the readiness ring): a 3 x 2 grid (6 across on wide screens), each cell a
+// label, a dot (green good, orange worth a look, grey no verdict), the value and a tiny 2-week graph beside it.
+// Each opens its part of the Readiness page. Recovery has no graph.
+export function ReadyMini({ snap, base }: { snap: any; base: string }) {
+  const s = miniStats(snap);
+  if (!s.length) return null;
+  return (
+    <div class="rmini">
+      {s.map((x) => (
+        <a href={`${base}/readiness#${x.id}`} class={x.t}>
+          <span>{x.kl}</span>
+          <div>
+            <b>
+              <i></i>
+              {x.v}
+              {x.u ? <small> {x.u}</small> : null}
+            </b>
+            {x.g}
+          </div>
+        </a>
+      ))}
+    </div>
   );
 }

@@ -15,6 +15,7 @@ import { aiFillPlan } from "./aiplan.js";
 import { AI_TRIES, noteStale, runDaily } from "./daily.js";
 import { hasCoachAI } from "./gemini.js";
 import { thresholdOffer } from "./garminthr.js";
+import { ReadyMini } from "./readypage.js";
 import type { Day, Session, Week } from "../types.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
@@ -92,7 +93,8 @@ const timeIn = (iso: string|number|Date, tz: any) => {
 
 function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; today: string; base: string; tz?: string; snap?: any }) {
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
-  // With Garmin data: the score and a link to the Readiness page, where the tiles and graphs are (readypage.js).
+  // With Garmin data: the score, a compact grid of the main stats (ReadyMini) and a link to the Readiness page,
+  // where the full tiles and graphs are.
   const tiles = snap && snap.date === today;
   const c = r?.checkin;
   return (
@@ -114,6 +116,7 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
               </a>
             ) : null}
           </div>
+          {tiles ? <ReadyMini snap={snap} base={base} /> : null}
           {r.reasons.length ? (
             <ul class="why">
               {r.reasons.map((x: any) => (
