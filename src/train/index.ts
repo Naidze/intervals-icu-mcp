@@ -23,6 +23,7 @@ import { dayAction, dayPage, progressPage } from "./daypages.js";
 import { shareCard, sharePage } from "./share.js";
 import { RUN_BUDGET_MS, aiRetryDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteStale, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { loadPlan, removeFutureEvents, savePlan } from "./sync.js";
+import { setNight } from "./night.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookReady } from "./webhook.js";
 import { toIntervalsText, workoutById } from "./workouts.js";
@@ -105,7 +106,7 @@ async function ridesCheck(res: any, base: any) {
 }
 
 // These run the daily update themselves (which writes the note), or don't touch the plan.
-const NO_RENEW = new Set(["/refresh", "/checkin", "/plan", "/logout", "/rides/check"]);
+const NO_RENEW = new Set(["/refresh", "/checkin", "/night", "/plan", "/logout", "/rides/check"]);
 
 async function signedIn(request: any, env: Env, base: string, path: string, exec: any, { url, method, owner, athlete, ctx, today }: any) {
   if (path === "/" && method === "GET") {
@@ -193,6 +194,17 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     const prev: any = (await getCheckin(env, today)) || {};
     await putCheckin(env, today, { feel: feel >= 1 && feel <= 5 ? feel : prev.feel || null, sick: form.get("sick") === "1", at: new Date().toISOString() });
     if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch(() => null);
+    return redirect(base + "/");
+  }
+  // Leave last night's watch data out of readiness (ignore=1) or count it again (ignore=0), night.ts.
+  if (path === "/night" && method === "POST") {
+    const form = await request.formData();
+    const plan = await loadPlan(env);
+    if (plan) {
+      setNight(plan, today, form.get("ignore") === "1");
+      await savePlan(env, plan);
+      if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch(() => null);
+    }
     return redirect(base + "/");
   }
   if (path === "/rpe" && method === "POST") {

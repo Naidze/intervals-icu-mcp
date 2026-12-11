@@ -13,6 +13,7 @@ import { garminGet } from "../garmin/api.js";
 import { garminFor } from "../users.js";
 import { addDays } from "../util.js";
 import { FEELINGS } from "./adapt.js";
+import { nightGap } from "./night.js";
 import type { Day, Env } from "../types.js";
 
 const num = (v: any) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -135,7 +136,7 @@ export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (
   const g = garminFor(rider);
   if (!g) return null;
   const get = (path: string) => timed(garminGet(env, g, path), null);
-  const [bbRep, sleeps, hrvRes, stressRes, actList, maxmet, zones] = await Promise.all([
+  const [bbRep, sleeps, hrvRes, stressRes, actList, maxmet, zones, hrDay] = await Promise.all([
     get(`/wellness-service/wellness/bodyBattery/reports/daily?startDate=${addDays(today, -1)}&endDate=${today}`),
     get(`/sleep-service/sleep/dailySleepSummariesByDate?startDate=${addDays(today, -6)}&endDate=${today}`),
     get(`/hrv-service/hrv/daily/${addDays(today, -27)}/${today}`),
@@ -143,6 +144,7 @@ export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (
     get(`/activitylist-service/activities/search/activities?start=0&limit=100&startDate=${addDays(today, -55)}&endDate=${today}`),
     get(`/metrics-service/metrics/maxmet/daily/${addDays(today, -59)}/${today}`),
     get(`/biometric-service/heartRateZones/v2`),
+    get(`/wellness-service/wellness/dailyHeartRate?date=${today}`),
   ]);
   const now = Date.now();
   const out: any = { date: today, at: new Date(now).toISOString() };
@@ -303,7 +305,15 @@ export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (
   const ftp = await garminFtp(env, listOf(actList, "activityList"), (id: any) => get(`/activity-service/activity/${id}`)).catch(() => null);
   if (ftp) out.ftp = ftp;
 
-  const has = ["bb", "sleep", "hrv", "stress", "load", "vo2"].some((k) => out[k]);
+  // Last night's heart-rate record: a watch that stopped recording (night.ts). Not kept when the night is whole.
+  if (hrDay?.startTimestampGMT) {
+    const lastSleep = listOf(sleeps, "data", "dailySleepSummaries", "sleepSummaries").find((s) => dayOf(s) === today);
+    const ends = [gmtMs(lastSleep?.sleepEndTimestampGMT), num(lastSleep?.sleepEndTimestampGMT)!, out.bb?.sleep ? out.bb.start - offMs + out.bb.sleep[1] * 60e3 : NaN].filter((t) => Number.isFinite(t) && t > 0);
+    const night = nightGap(hrDay, now, ends.length ? Math.max(...ends) : null);
+    if (night) out.night = night;
+  }
+
+  const has = ["bb", "sleep", "hrv", "stress", "load", "vo2", "night"].some((k) => out[k]);
   return has ? out : null;
 }
 
@@ -326,14 +336,17 @@ export async function garminFtp(env: Env, acts: any, detail: any) {
 // Garmin-style readiness 0-100 from a snapshot: sleep score, sleep history, HRV status, recovery time, acute load
 // and stress history, like Garmin's own factors. Needs at least two of sleep, HRV and Body Battery from last night
 // (else null and Watts Next's own readiness is used). Check-in and sick/injured work as in readiness() (adapt.js).
-export function garminReadiness(snap: any, checkin: any = null) {
+// skipNight: last night is left out (night.ts): its sleep, HRV and Body Battery charge don't count, and the score
+// rests on the earlier nights, recovery time, load and stress.
+export function garminReadiness(snap: any, checkin: any = null, { skipNight = false } = {}) {
   if (!snap) return null;
   const today = snap.date;
   const fresh = (d: Day) => d && d >= addDays(today, -1);
-  const sleepOk = snap.sleep?.lastNight && snap.sleep.score != null;
-  const hrvOk = snap.hrv && fresh(snap.hrv.d) && snap.hrv.last != null;
-  const bbOk = snap.bb && snap.bb.high != null;
-  if ([sleepOk, hrvOk, bbOk].filter(Boolean).length < 2) return null;
+  const sleepOk = !skipNight && snap.sleep?.lastNight && snap.sleep.score != null;
+  const hrvOk = !skipNight && snap.hrv && fresh(snap.hrv.d) && snap.hrv.last != null;
+  const bbOk = !skipNight && snap.bb && snap.bb.high != null;
+  if (!skipNight && [sleepOk, hrvOk, bbOk].filter(Boolean).length < 2) return null;
+  if (skipNight && snap.recovery?.hours == null && !snap.load && snap.stress?.roll == null) return null;
 
   const parts = []; // [weight, 0-100, reason text, delta-ish sign]
   const reasons = [];
@@ -344,7 +357,7 @@ export function garminReadiness(snap: any, checkin: any = null) {
     if (s < 60) why(false, `sleep score ${s}`);
     else if (s >= 85) why(true, `sleep score ${s}`);
   }
-  const hist = (snap.sleep?.nights || []).slice(-3).map((n: any) => n.score).filter((v: any) => v != null);
+  const hist = (snap.sleep?.nights || []).filter((n: any) => !skipNight || n.d !== today).slice(-3).map((n: any) => n.score).filter((v: any) => v != null);
   if (hist.length >= 2) {
     const h = avg(hist);
     parts.push([0.1, h]);

@@ -13,6 +13,7 @@ import { fmtPace, paceAt } from "./sport.js";
 import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls, toolTurn } from "./workersai.js";
 import { AI_CONFIG, AI_NAMES, CHAINS, MODEL_NAMES } from "./ai-config.js";
 import { MCP_GROUPS, MCP_NAMES, declsFor, groupsFor, moreToolsDecl, runMcpTool } from "./coachtools.js";
+import { nightChoice, nightText, setNight } from "./night.js";
 import type { Day, Env, Plan, Week } from "../types.js";
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -492,6 +493,12 @@ export function strengthLine(plan: Plan, today: Day) {
   return `Strength sessions: ${last == null ? "none in the last 2 weeks" : `last on ${addDays(today, -last)} (${ago(last)})`}; ${next == null ? "none planned in the next 2 weeks" : `next on ${addDays(today, next)} (${ahead(next)})`}. Use these, never work out how long ago strength was yourself.`;
 }
 
+// Last night's watch data, for the coach: left out of readiness or not, and why (night.ts).
+const nightLine = (n: any) =>
+  !n ? "" : n.ignored
+    ? ` Last night's watch data (sleep, HRV, resting HR, Body Battery) is left out of readiness${n.choice ? " at the athlete's request" : ` because the watch stopped recording${n.auto?.from ? ` at ${n.auto.from}` : ""}`}; don't treat it as a bad night.`
+    : n.auto ? ` ${nightText(n.auto)} Last night still counts; the athlete can ask to leave it out.` : "";
+
 // back / ahead: days of sessions before and after today; log: how many recent changes. The chat sends less (see
 // CHAT_CONTEXT): smaller prompts answer faster and use fewer neurons.
 export function planContext(plan: any, today: string, athlete: any, { back = 7, ahead = 14, log = 5, calendar = null }: any = {}) {
@@ -514,7 +521,7 @@ export function planContext(plan: any, today: string, athlete: any, { back = 7, 
     wk?.days ? `This week only (changed by the rider; days not listed have no ride): ${JSON.stringify(wk.days)}.` : "",
     yesterdayLine(plan, today),
     todayLine(plan, today),
-    r ? `Readiness today ${r.score}/100 (${r.band}). Reasons: ${r.reasons.map((x: any) => x.text).join("; ") || "none"}. Form ${r.form == null ? "unknown" : Math.round(r.form)}.` : "No readiness data yet today.",
+    r ? `Readiness today ${r.score}/100 (${r.band}). Reasons: ${r.reasons.map((x: any) => x.text).join("; ") || "none"}. Form ${r.form == null ? "unknown" : Math.round(r.form)}.${nightLine(r.night)}` : "No readiness data yet today.",
     `Sessions from ${back} days ago to ${ahead} days ahead (date: workout id, name, minutes, load, status, role):`,
     ...allSessions(plan)
       .filter((s) => s.date >= addDays(today, -back) && s.date <= addDays(today, ahead))
@@ -617,6 +624,7 @@ You can change the plan with the tools, but only when the athlete asks for a cha
 - When a preview is waiting and the athlete says "create", "save", "yes" or similar, they mean that workout: don't build or change anything else.
 - Which weeks are recovery weeks is set with recovery_week (the Plan chart shows it); adding or easing rides doesn't make a week a recovery week. When the athlete asks to make a different week the recovery week, call recovery_week. If the athlete has already changed the sessions themselves or wants them kept, use replan: false.
 - more_tools loads Intervals.icu and Garmin tools (finished activities, wellness, the calendar, the rider's library, Garmin data) when a question needs data the plan doesn't have or a change outside the plan. The plan's own workouts are changed only with the plan tools above (set_ride, move_ride, skip_ride, build_workout), never with delete_workout or update_workout. Read tools answer questions; use write tools only when the athlete asks for that change.
+- When the athlete says last night's watch data is wrong (the watch died, was charging, wasn't worn, a resting HR or sleep that can't be right), call last_night with ignore true; with ignore false when they want it counted again. Don't skip or ease rides for it yourself: readiness is worked out again after.
 - After changing things, say in one or two sentences what you changed, only what the tools reported.
 - To change something, call the tool. Never write a tool call, JSON or a workout id in your answer, not even as an example.
 - When you suggest a workout of the other sport (a run on a cycling plan), build it with build_workout so the athlete sees the preview, rather than only naming library workouts.
@@ -695,6 +703,11 @@ const TOOLS = [
         name: "skip_ride",
         description: "Skip the planned workout on a date (removes it from the calendar). Only when the athlete asks for a day off or to skip it; never to make room for another workout.",
         parameters: { type: "OBJECT", properties: { date: { type: "STRING" } }, required: ["date"] },
+      },
+      {
+        name: "last_night",
+        description: "Leave last night's watch data (sleep, HRV, resting HR, Body Battery) out of today's readiness, when the athlete says it's wrong (the watch died, was charging or wasn't worn). ignore false counts it again. Readiness and today's ride are then worked out again.",
+        parameters: { type: "OBJECT", properties: { ignore: { type: "BOOLEAN" } }, required: ["ignore"] },
       },
     ],
   },
@@ -849,6 +862,12 @@ function runTool(plan: Plan, call: any, today: string, ctx: any = {}) {
         : `The athlete named ${other}, not the plan's ${workoutById(planned.workoutId)?.name} on that day. Leave the plan's workout; say you can't find ${other} on their calendar.` };
     }
     res = skipSession(plan, String(a.date), today);
+  }
+  else if (call.name === "last_night") {
+    const ignore = a.ignore !== false && a.ignore !== "false";
+    if (nightChoice(plan, today) === ignore) return { ok: true, done: ignore ? "Last night is already left out of readiness." : "Last night already counts." };
+    setNight(plan, today, ignore, "coach");
+    res = { text: ignore ? "Left last night's watch data out of today's readiness." : "Counted last night's watch data in today's readiness again." };
   }
   else if (call.name === "recovery_week") res = setRecoveryWeek(plan, a.week, today, a.instead_of ?? null, { replan: a.replan !== false && a.replan !== "false" });
   else if (call.name === "strength_day") {
