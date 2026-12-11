@@ -460,3 +460,13 @@ svg.spark {
 .rmini .sparkline {
   stroke-width: 1.5;
 }
+.rmini .bbring {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: conic-gradient(var(--z2) calc(var(--v) * 1%), color-mix(in srgb, var(--z2) 20%, var(--card)) 0);
+  -webkit-mask: radial-gradient(circle, transparent 5px, #000 5.5px);
+  mask: radial-gradient(circle, transparent 5px, #000 5.5px);
+}

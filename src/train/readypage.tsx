@@ -372,11 +372,15 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
 }
 
 // ---------- compact stats on Today ----------
+// Body Battery as a small ring (like the readiness ring): the arc filled to the level, 0-100.
+const BbRing = ({ v }: { v: number }) => (
+  <span class="bbring" style={`--v:${Math.max(0, Math.min(100, Number(v) || 0))}`} aria-hidden="true"></span>
+);
 // Each stat: id (Readiness page section), label, value, unit, tone (good / bad / "" no verdict) and its tiny graph.
 export function miniStats(snap: any) {
   const s: { id: string; kl: string; v: string; u: string; t: string; g?: Child }[] = [];
   if (!snap) return s;
-  if (snap.bb) { const v = snap.bb.high ?? snap.bb.now; s.push({ id: "bb", kl: "Body Battery", v: String(v), u: "", t: v >= 60 ? "good" : v < 30 ? "bad" : "", g: <Spark vals={snap.bb.points.map((p: any) => p[1])} cls="bbs" /> }); }
+  if (snap.bb) { const v = snap.bb.high ?? snap.bb.now; s.push({ id: "bb", kl: "Body Battery", v: String(v), u: "", t: v >= 60 ? "good" : v < 30 ? "bad" : "", g: <BbRing v={v} /> }); }
   if (snap.hrv) { const st = String(snap.hrv.status || "").toLowerCase(); s.push({ id: "hrv", kl: "HRV", v: String(snap.hrv.last), u: "ms", t: st === "balanced" ? "good" : st && st !== "balanced" ? "bad" : "", g: <Spark vals={snap.hrv.nights.slice(-14).map((n: any) => n[1])} cls="hrvs" /> }); }
   if (snap.rhr) { const d = snap.rhr.norm == null ? 0 : snap.rhr.now - snap.rhr.norm; s.push({ id: "rhr", kl: "Resting HR", v: String(snap.rhr.now), u: "bpm", t: d >= 4 ? "bad" : snap.rhr.norm != null ? "good" : "", g: <Spark vals={snap.rhr.days.slice(-14).map((d: any) => d[1])} cls="rhrs" /> }); }
   if (snap.load) { const w = loadWord(snap.load); s.push({ id: "load", kl: "Acute load", v: String(snap.load.acute), u: "", t: w === "Optimal" ? "good" : w === "High" ? "bad" : "", g: <Spark vals={snap.load.days.slice(-14).map((d: any) => d[1])} cls="lds" /> }); }
