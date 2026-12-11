@@ -137,17 +137,8 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
       ) : (
         <h2 class="m-0 mb-1">How are you today?</h2>
       )}
-      <form method="post" action={`${base}/checkin`} class="checkin" data-busy={plan.aiDaily ? JSON.stringify(BUSY_DAILY) : undefined}>
-        <span class="note">{c ? "Your check-in:" : "How do you feel?"}</span>
-        <div class="feels">
-          {Object.entries(FEELINGS)
-            .reverse()
-            .map(([v, l]) => (
-              <button type="submit" name="feel" value={v} class={`feel${c && String(c.feel) === v ? " on" : ""}`}>
-                {l as string}
-              </button>
-            ))}
-        </div>
+      <form method="post" action={`${base}/checkin`} class={`checkin${Number(c?.feel) >= 1 ? "" : " unset"}`} data-busy={plan.aiDaily ? JSON.stringify(BUSY_DAILY) : undefined}>
+        <FeelSlider feel={c?.feel} />
         <label class="sick">
           <input type="checkbox" role="switch" name="sick" value="1" checked={!!c?.sick} onchange="this.form.requestSubmit()" /> Sick or injured
         </label>
@@ -159,6 +150,35 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
         </button>
       </form>
     </div>
+  );
+}
+
+// Check-in feel as a 1-5 slider (PR: check-in slider). Lifting the finger saves it (change event); the words under
+// it are submit buttons (name "pick"), so a tap jumps there, which iOS Safari's slider track can't do, and they work
+// without JS. Before a check-in the thumb sits on OK, greyed, and "set" stays 0 so the Sick toggle doesn't save OK.
+const FEEL_COLOR: Record<string, string> = { 1: "var(--z6)", 2: "var(--z5)", 3: "var(--z4)", 4: "var(--z3)", 5: "var(--accent)" };
+const FEEL_JS = `var f=this.form,v=this.value,w=${JSON.stringify(FEELINGS)},c=${JSON.stringify(FEEL_COLOR)};f.classList.remove('unset');f.elements.set.value='1';var o=f.querySelector('.ckval');o.textContent=w[v]+' \u00b7 '+v+'/5';o.style.color=c[v];this.style.setProperty('--thumb',c[v]);f.querySelectorAll('.ckticks button').forEach(function(b){b.classList.toggle('on',b.value===v)})`;
+function FeelSlider({ feel }: { feel?: number | null }) {
+  const set = Number(feel) >= 1 && Number(feel) <= 5;
+  const v = set ? String(feel) : "3";
+  return (
+    <>
+      <div class="ckhead">
+        <span class="note">How do you feel?</span>
+        <b class="ckval" style={set ? `color:${FEEL_COLOR[v]}` : undefined}>
+          {set ? `${FEELINGS[v]} · ${v}/5` : "Slide to pick"}
+        </b>
+      </div>
+      <input type="hidden" name="set" value={set ? "1" : "0"} />
+      <input type="range" class="feelrange" name="feel" min="1" max="5" step="1" value={v} aria-label="How do you feel" style={set ? `--thumb:${FEEL_COLOR[v]}` : undefined} oninput={FEEL_JS} onchange="this.form.requestSubmit()" />
+      <div class="ckticks">
+        {["1", "2", "3", "4", "5"].map((k) => (
+          <button type="submit" name="pick" value={k} class={set && k === v ? "on" : undefined}>
+            {FEELINGS[k]}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 

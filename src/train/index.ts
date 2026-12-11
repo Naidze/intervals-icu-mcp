@@ -194,7 +194,8 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   }
   if (path === "/checkin" && method === "POST") {
     const form = await request.formData();
-    const feel = Number(form.get("feel"));
+    // The slider's words post "pick"; the slider itself posts "feel", counted only once it was moved ("set" = 1).
+    const feel = Number(form.get("pick") || (form.get("set") === "0" ? 0 : form.get("feel")));
     const prev: any = (await getCheckin(env, today)) || {};
     await putCheckin(env, today, { feel: feel >= 1 && feel <= 5 ? feel : prev.feel || null, sick: form.get("sick") === "1", at: new Date().toISOString() });
     if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch(() => null);
