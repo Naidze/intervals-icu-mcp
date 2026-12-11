@@ -14,7 +14,6 @@ import { mkdirSync, writeFileSync, rmSync, copyFileSync, readFileSync } from "no
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-globalThis.__READY_MINI = process.env.READY_MINI || "";
 
 const OUT = process.argv[2];
 const BASE = (process.argv[3] || "/portfolio/watts-next").replace(/\/$/, "");

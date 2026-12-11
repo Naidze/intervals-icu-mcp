@@ -93,10 +93,10 @@ const timeIn = (iso: string|number|Date, tz: any) => {
 
 function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; today: string; base: string; tz?: string; snap?: any }) {
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
-  // With Garmin data: the score and a link to the Readiness page, where the tiles and graphs are (readypage.js).
+  // With Garmin data: the score, a compact grid of the main stats (ReadyMini) and a link to the Readiness page,
+  // where the full tiles and graphs are.
   const tiles = snap && snap.date === today;
   const c = r?.checkin;
-  const mini = tiles ? String((globalThis as any).__READY_MINI || "") : "";
   return (
     <div class="card ready">
       {r ? (
@@ -110,13 +110,13 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
                 {r.form != null && !tiles ? ` Form ${Math.round(r.form)}.` : ""}
               </p>
             </div>
-            {tiles && mini !== "c" ? (
+            {tiles ? (
               <a class="more" href={`${base}/readiness`}>
                 Details ›
               </a>
             ) : null}
           </div>
-          {["a", "b", "d", "e"].includes(mini) ? <ReadyMini snap={snap} base={base} v={mini} /> : null}
+          {tiles ? <ReadyMini snap={snap} base={base} /> : null}
           {r.reasons.length ? (
             <ul class="why">
               {r.reasons.map((x: any) => (
@@ -124,7 +124,6 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
               ))}
             </ul>
           ) : null}
-          {mini === "c" ? <ReadyMini snap={snap} base={base} v="c" /> : null}
           {tiles ? <NightHint r={r} /> : <NightRow r={r} base={base} />}
           {r.by === "ai" ? (
             <p class="note mt-2 mx-0 mb-0">The AI coach reviewed today and the coming days.</p>

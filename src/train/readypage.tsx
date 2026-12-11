@@ -1,4 +1,4 @@
-// Readiness from Garmin: the tiles on Today and the Readiness page (/readiness) with Body Battery, sleep, HRV,
+// Readiness from Garmin: the compact stats on Today (ReadyMini), the tiles and the Readiness page (/readiness) with Body Battery, sleep, HRV,
 // stress, training load and training status. Drawn from the day's Garmin snapshot (garminready.js).
 
 import { addDays } from "../util.js";
@@ -371,95 +371,40 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
   );
 }
 
-// ---------- PROTOTYPE: compact readiness stats on Today (variant picked by globalThis.__READY_MINI) ----------
-// Each stat: id (Readiness page section), short + long label, value, unit, tone (good / bad / "" neutral).
+// ---------- compact stats on Today ----------
+// Each stat: id (Readiness page section), label, value, unit, tone (good / bad / "" no verdict) and its tiny graph.
 export function miniStats(snap: any) {
-  const s: { id: string; k: string; kl: string; v: string; u: string; t: string; g?: Child }[] = [];
+  const s: { id: string; kl: string; v: string; u: string; t: string; g?: Child }[] = [];
   if (!snap) return s;
-  if (snap.bb) { const v = snap.bb.high ?? snap.bb.now; s.push({ id: "bb", k: "Battery", kl: "Body Battery", v: String(v), u: "", t: v >= 60 ? "good" : v < 30 ? "bad" : "", g: <Spark vals={snap.bb.points.map((p: any) => p[1])} cls="bbs" /> }); }
-  if (snap.hrv) { const st = String(snap.hrv.status || "").toLowerCase(); s.push({ id: "hrv", k: "HRV", kl: "HRV", v: String(snap.hrv.last), u: "ms", t: st === "balanced" ? "good" : st && st !== "balanced" ? "bad" : "", g: <Spark vals={snap.hrv.nights.slice(-14).map((n: any) => n[1])} cls="hrvs" /> }); }
-  if (snap.rhr) { const d = snap.rhr.norm == null ? 0 : snap.rhr.now - snap.rhr.norm; s.push({ id: "rhr", k: "RHR", kl: "Resting HR", v: String(snap.rhr.now), u: "bpm", t: d >= 4 ? "bad" : snap.rhr.norm != null ? "good" : "", g: <Spark vals={snap.rhr.days.slice(-14).map((d: any) => d[1])} cls="rhrs" /> }); }
-  if (snap.load) { const w = loadWord(snap.load); s.push({ id: "load", k: "Load", kl: "Acute load", v: String(snap.load.acute), u: "", t: w === "Optimal" ? "good" : w === "High" ? "bad" : "", g: <Spark vals={snap.load.days.slice(-14).map((d: any) => d[1])} cls="lds" /> }); }
-  if (snap.stress) { const w = stressWord(snap.stress.roll); s.push({ id: "stress", k: "Stress", kl: "Stress", v: String(Math.round(snap.stress.roll)), u: "", t: w === "Low" ? "good" : w === "High" ? "bad" : "", g: <Spark vals={snap.stress.days.map((d: any) => d[2])} cls="sts" /> }); }
-  if (snap.status?.label) { const k = snap.status.key; s.push({ id: "status", k: "", kl: "Status", v: snap.status.label, u: "", t: k === "productive" || k === "maintaining" ? "good" : k === "overreaching" || k === "unproductive" || k === "detraining" ? "bad" : "", g: <Spark vals={(snap.vo2?.trend || []).map((p: any) => p[1])} /> }); }
+  if (snap.bb) { const v = snap.bb.high ?? snap.bb.now; s.push({ id: "bb", kl: "Body Battery", v: String(v), u: "", t: v >= 60 ? "good" : v < 30 ? "bad" : "", g: <Spark vals={snap.bb.points.map((p: any) => p[1])} cls="bbs" /> }); }
+  if (snap.hrv) { const st = String(snap.hrv.status || "").toLowerCase(); s.push({ id: "hrv", kl: "HRV", v: String(snap.hrv.last), u: "ms", t: st === "balanced" ? "good" : st && st !== "balanced" ? "bad" : "", g: <Spark vals={snap.hrv.nights.slice(-14).map((n: any) => n[1])} cls="hrvs" /> }); }
+  if (snap.rhr) { const d = snap.rhr.norm == null ? 0 : snap.rhr.now - snap.rhr.norm; s.push({ id: "rhr", kl: "Resting HR", v: String(snap.rhr.now), u: "bpm", t: d >= 4 ? "bad" : snap.rhr.norm != null ? "good" : "", g: <Spark vals={snap.rhr.days.slice(-14).map((d: any) => d[1])} cls="rhrs" /> }); }
+  if (snap.load) { const w = loadWord(snap.load); s.push({ id: "load", kl: "Acute load", v: String(snap.load.acute), u: "", t: w === "Optimal" ? "good" : w === "High" ? "bad" : "", g: <Spark vals={snap.load.days.slice(-14).map((d: any) => d[1])} cls="lds" /> }); }
+  if (snap.stress) { const w = stressWord(snap.stress.roll); s.push({ id: "stress", kl: "Stress", v: String(Math.round(snap.stress.roll)), u: "", t: w === "Low" ? "good" : w === "High" ? "bad" : "", g: <Spark vals={snap.stress.days.map((d: any) => d[2])} cls="sts" /> }); }
+  if (snap.status?.label) { const k = snap.status.key; s.push({ id: "status", kl: "Status", v: snap.status.label, u: "", t: k === "productive" || k === "maintaining" ? "good" : k === "overreaching" || k === "unproductive" || k === "detraining" ? "bad" : "" }); }
   return s;
 }
-export function ReadyMini({ snap, base, v }: { snap: any; base: string; v: string }) {
+// The compact stats on Today (under the readiness ring): a 3 x 2 grid (6 across on wide screens), each cell a
+// label, a dot (green good, orange worth a look, grey no verdict), the value and a tiny 2-week graph beside it.
+// Each opens its part of the Readiness page. Status is a word, so it's set smaller and has no graph.
+export function ReadyMini({ snap, base }: { snap: any; base: string }) {
   const s = miniStats(snap);
   if (!s.length) return null;
-  const link = (id: string) => `${base}/readiness#${id}`;
-  // A: one line of six numbers, a small label with a coloured dot under each.
-  if (v === "a")
-    return (
-      <div class="rmini-a">
-        {s.map((x) => (
-          <a href={link(x.id)} class={x.t}>
-            <b>{x.v}</b>
-            <span>
-              <i></i>
-              {x.k || x.kl}
-            </span>
-          </a>
-        ))}
-      </div>
-    );
-  // D: the grid with a tiny graph to the right of each value. E: the grid with a tiny graph under each value.
-  if (v === "d" || v === "e")
-    return (
-      <div class={`rmini-b rmini-${v}`}>
-        {s.map((x) => (
-          <a href={link(x.id)} class={x.t}>
-            <span>{x.kl}</span>
-            <div class="rmv">
-              <b>
-                <i></i>
-                {x.v}
-                {x.u ? <small> {x.u}</small> : null}
-              </b>
-              {x.g}
-            </div>
-          </a>
-        ))}
-      </div>
-    );
-  // B: tiny 3 x 2 grid: label over value, no graphs.
-  if (v === "b")
-    return (
-      <div class="rmini-b">
-        {s.map((x) => (
-          <a href={link(x.id)} class={x.t}>
-            <span>{x.kl}</span>
+  return (
+    <div class="rmini">
+      {s.map((x) => (
+        <a href={`${base}/readiness#${x.id}`} class={`${x.t}${x.id === "status" ? " word" : ""}`}>
+          <span>{x.kl}</span>
+          <div>
             <b>
               <i></i>
               {x.v}
               {x.u ? <small> {x.u}</small> : null}
             </b>
-          </a>
-        ))}
-      </div>
-    );
-  // C: a footer-style row: three short lines of stats (two each) on the left, Details on the right.
-  const rows = [0, 2, 4].map((i) => s.slice(i, i + 2)).filter((r) => r.length);
-  const line = (xs: typeof s) => (
-    <span>
-      {xs.map((x, i) => (
-        <>
-          {i ? <em> · </em> : null}
-          <i class={x.t}></i>
-          {x.k ? x.k + " " : ""}<b>{x.v}</b>
-          {x.u ? " " + x.u : ""}
-        </>
+            {x.g}
+          </div>
+        </a>
       ))}
-    </span>
-  );
-  return (
-    <div class="rmini-c">
-      <div>
-        {rows.map(line)}
-      </div>
-      <a class="btn ghost small" href={`${base}/readiness`}>
-        Details
-      </a>
     </div>
   );
 }
