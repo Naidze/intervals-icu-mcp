@@ -519,3 +519,23 @@ svg.spark {
 .rmini-c .btn {
   flex: none;
 }
+/* PROTOTYPE D/E: tiny graphs in the grid. */
+.rmini-d .rmv {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rmini-d svg.spark {
+  flex: 1 1 0;
+  min-width: 18px;
+  height: 16px;
+  margin: 0;
+}
+.rmini-e svg.spark {
+  height: 14px;
+  margin-top: 3px;
+}
+.rmini-d .sparkline,
+.rmini-e .sparkline {
+  stroke-width: 1.5;
+}

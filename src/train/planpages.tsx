@@ -116,7 +116,7 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
               </a>
             ) : null}
           </div>
-          {mini === "a" || mini === "b" ? <ReadyMini snap={snap} base={base} v={mini} /> : null}
+          {["a", "b", "d", "e"].includes(mini) ? <ReadyMini snap={snap} base={base} v={mini} /> : null}
           {r.reasons.length ? (
             <ul class="why">
               {r.reasons.map((x: any) => (
