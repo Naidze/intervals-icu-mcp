@@ -381,3 +381,141 @@ svg.spark {
 .note.bad {
   color: var(--err);
 }
+/* PROTOTYPE: compact readiness stats on Today. Dot colours: good = green, bad = orange, neutral = muted. */
+.rmini-a i,
+.rmini-c i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  margin-right: 5px;
+  vertical-align: 1px;
+}
+.rmini-a .good i,
+.rmini-c i.good {
+  background: var(--z3);
+}
+.rmini-a .bad i,
+.rmini-c i.bad {
+  background: var(--z5);
+}
+.rmini-a {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 8px 2px 0;
+  border-top: 1px solid var(--line);
+}
+.rmini-a a {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-decoration: none;
+  line-height: 1.2;
+  min-width: 0;
+}
+.rmini-a b {
+  font-size: 15px;
+  color: var(--ink);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.rmini-a span {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.rmini-a i {
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+}
+.rmini-b {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  margin-top: 12px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+@media (min-width: 760px) {
+  .rmini-b {
+    grid-template-columns: repeat(6, 1fr);
+  }
+}
+.rmini-b a {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px;
+  text-decoration: none;
+  line-height: 1.25;
+  background: var(--card);
+  min-width: 0;
+}
+.rmini-b span {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rmini-b b {
+  font-size: 15px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.rmini-b small {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.rmini-b i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  margin-right: 5px;
+  vertical-align: 2px;
+}
+.rmini-b .good i {
+  background: var(--z3);
+}
+.rmini-b .bad i {
+  background: var(--z5);
+}
+.rmini-c {
+  display: flex;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.rmini-c > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  color: var(--muted);
+  min-width: 0;
+}
+.rmini-c em {
+  font-style: normal;
+  opacity: 0.6;
+}
+.rmini-c span {
+  white-space: nowrap;
+}
+.rmini-c b {
+  color: var(--ink);
+  font-weight: 650;
+}
+.rmini-c .btn {
+  flex: none;
+}

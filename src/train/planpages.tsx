@@ -15,6 +15,7 @@ import { aiFillPlan } from "./aiplan.js";
 import { AI_TRIES, noteStale, runDaily } from "./daily.js";
 import { hasCoachAI } from "./gemini.js";
 import { thresholdOffer } from "./garminthr.js";
+import { ReadyMini } from "./readypage.js";
 import type { Day, Session, Week } from "../types.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
@@ -95,6 +96,7 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
   // With Garmin data: the score and a link to the Readiness page, where the tiles and graphs are (readypage.js).
   const tiles = snap && snap.date === today;
   const c = r?.checkin;
+  const mini = tiles ? String((globalThis as any).__READY_MINI || "") : "";
   return (
     <div class="card ready">
       {r ? (
@@ -108,12 +110,13 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
                 {r.form != null && !tiles ? ` Form ${Math.round(r.form)}.` : ""}
               </p>
             </div>
-            {tiles ? (
+            {tiles && mini !== "c" ? (
               <a class="more" href={`${base}/readiness`}>
                 Details ›
               </a>
             ) : null}
           </div>
+          {mini === "a" || mini === "b" ? <ReadyMini snap={snap} base={base} v={mini} /> : null}
           {r.reasons.length ? (
             <ul class="why">
               {r.reasons.map((x: any) => (
@@ -121,6 +124,7 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
               ))}
             </ul>
           ) : null}
+          {mini === "c" ? <ReadyMini snap={snap} base={base} v="c" /> : null}
           {tiles ? <NightHint r={r} /> : <NightRow r={r} base={base} />}
           {r.by === "ai" ? (
             <p class="note mt-2 mx-0 mb-0">The AI coach reviewed today and the coming days.</p>

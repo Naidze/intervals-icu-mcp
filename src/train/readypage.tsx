@@ -370,3 +370,77 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
     { active: "" }
   );
 }
+
+// ---------- PROTOTYPE: compact readiness stats on Today (variant picked by globalThis.__READY_MINI) ----------
+// Each stat: id (Readiness page section), short + long label, value, unit, tone (good / bad / "" neutral).
+export function miniStats(snap: any) {
+  const s: { id: string; k: string; kl: string; v: string; u: string; t: string }[] = [];
+  if (!snap) return s;
+  if (snap.bb) { const v = snap.bb.high ?? snap.bb.now; s.push({ id: "bb", k: "Battery", kl: "Body Battery", v: String(v), u: "", t: v >= 60 ? "good" : v < 30 ? "bad" : "" }); }
+  if (snap.hrv) { const st = String(snap.hrv.status || "").toLowerCase(); s.push({ id: "hrv", k: "HRV", kl: "HRV", v: String(snap.hrv.last), u: "ms", t: st === "balanced" ? "good" : st && st !== "balanced" ? "bad" : "" }); }
+  if (snap.rhr) { const d = snap.rhr.norm == null ? 0 : snap.rhr.now - snap.rhr.norm; s.push({ id: "rhr", k: "RHR", kl: "Resting HR", v: String(snap.rhr.now), u: "bpm", t: d >= 4 ? "bad" : snap.rhr.norm != null ? "good" : "" }); }
+  if (snap.load) { const w = loadWord(snap.load); s.push({ id: "load", k: "Load", kl: "Acute load", v: String(snap.load.acute), u: "", t: w === "Optimal" ? "good" : w === "High" ? "bad" : "" }); }
+  if (snap.stress) { const w = stressWord(snap.stress.roll); s.push({ id: "stress", k: "Stress", kl: "Stress", v: String(Math.round(snap.stress.roll)), u: "", t: w === "Low" ? "good" : w === "High" ? "bad" : "" }); }
+  if (snap.status?.label) { const k = snap.status.key; s.push({ id: "status", k: "", kl: "Status", v: snap.status.label, u: "", t: k === "productive" || k === "maintaining" ? "good" : k === "overreaching" || k === "unproductive" || k === "detraining" ? "bad" : "" }); }
+  return s;
+}
+export function ReadyMini({ snap, base, v }: { snap: any; base: string; v: string }) {
+  const s = miniStats(snap);
+  if (!s.length) return null;
+  const link = (id: string) => `${base}/readiness#${id}`;
+  // A: one line of six numbers, a small label with a coloured dot under each.
+  if (v === "a")
+    return (
+      <div class="rmini-a">
+        {s.map((x) => (
+          <a href={link(x.id)} class={x.t}>
+            <b>{x.v}</b>
+            <span>
+              <i></i>
+              {x.k || x.kl}
+            </span>
+          </a>
+        ))}
+      </div>
+    );
+  // B: tiny 3 x 2 grid: label over value, no graphs.
+  if (v === "b")
+    return (
+      <div class="rmini-b">
+        {s.map((x) => (
+          <a href={link(x.id)} class={x.t}>
+            <span>{x.kl}</span>
+            <b>
+              <i></i>
+              {x.v}
+              {x.u ? <small> {x.u}</small> : null}
+            </b>
+          </a>
+        ))}
+      </div>
+    );
+  // C: a footer-style row: three short lines of stats (two each) on the left, Details on the right.
+  const rows = [0, 2, 4].map((i) => s.slice(i, i + 2)).filter((r) => r.length);
+  const line = (xs: typeof s) => (
+    <span>
+      {xs.map((x, i) => (
+        <>
+          {i ? <em> · </em> : null}
+          <i class={x.t}></i>
+          {x.k ? x.k + " " : ""}<b>{x.v}</b>
+          {x.u ? " " + x.u : ""}
+        </>
+      ))}
+    </span>
+  );
+  return (
+    <div class="rmini-c">
+      <div>
+        {rows.map(line)}
+      </div>
+      <a class="btn ghost small" href={`${base}/readiness`}>
+        Details
+      </a>
+    </div>
+  );
+}
