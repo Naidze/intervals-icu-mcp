@@ -455,14 +455,10 @@ svg.spark {
 }
 .rmini .sring {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   margin-left: auto;
   border-radius: 50%;
-  background: conic-gradient(
-    var(--z2) calc(var(--v) * 1%),
-    color-mix(in srgb, var(--z2) 20%, var(--card)) 0
-  );
-  -webkit-mask: radial-gradient(circle, transparent 5px, #000 5.5px);
-  mask: radial-gradient(circle, transparent 5px, #000 5.5px);
+  -webkit-mask: radial-gradient(circle, transparent 5.5px, #000 6px);
+  mask: radial-gradient(circle, transparent 5.5px, #000 6px);
 }

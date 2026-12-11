@@ -372,16 +372,25 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
 }
 
 // ---------- compact stats on Today ----------
-// A 0-100 score (sleep) as a small ring, like the readiness ring: the arc filled to the score.
-const ScoreRing = ({ v }: { v: number }) => (
-  <span class="sring" style={`--v:${Math.max(0, Math.min(100, Number(v) || 0))}`} aria-hidden="true"></span>
-);
-// Each stat: id (Readiness page section), label, value, unit, tone (good / bad / "" no verdict) and its tiny graph.
+// Last night's sleep stages as a small ring (deep, light, REM, awake, like the stage bar), notched between stages.
+const STAGE_COL: Record<string, string> = { deep: "#2f4fb5", light: "#6d9cf0", rem: "#b07be6", awake: "#e88aa8" };
+function StageRing({ n }: { n: any }) {
+  const tot = STAGES.reduce((a, k) => a + (n[k] || 0), 0);
+  if (!tot) return null;
+  let at = 0;
+  const stops: string[] = [];
+  for (const k of STAGES) {
+    if (!n[k]) continue;
+    const from = r1((at / tot) * 100), to = r1(((at += n[k]) / tot) * 100);
+    stops.push(`var(--card) ${from}% ${from + 1.5}%`, `${STAGE_COL[k]} 0 ${to}%`);
+  }
+  return <span class="sring" style={`background:conic-gradient(${stops.join(",")})`} aria-hidden="true"></span>;
+}
 export function miniStats(snap: any) {
   const s: { id: string; kl: string; v: string; u: string; t: string; g?: Child }[] = [];
   if (!snap) return s;
   // In the rider's order: sleep score, HRV, resting HR, recovery time, stress, acute load.
-  if (snap.sleep?.score != null) { const v = snap.sleep.score; s.push({ id: "sleep", kl: "Sleep score", v: String(v), u: "", t: v >= 80 ? "good" : v < 60 ? "bad" : "", g: <ScoreRing v={v} /> }); }
+  if (snap.sleep?.score != null) { const v = snap.sleep.score; s.push({ id: "sleep", kl: "Sleep score", v: String(v), u: "", t: v >= 80 ? "good" : v < 60 ? "bad" : "", g: <StageRing n={snap.sleep} /> }); }
   if (snap.hrv) { const st = String(snap.hrv.status || "").toLowerCase(); s.push({ id: "hrv", kl: "HRV", v: String(snap.hrv.last), u: "ms", t: st === "balanced" ? "good" : st ? "bad" : "", g: <Spark vals={snap.hrv.nights.slice(-14).map((n: any) => n[1])} cls="hrvs" /> }); }
   if (snap.rhr) { const d = snap.rhr.norm == null ? 0 : snap.rhr.now - snap.rhr.norm; s.push({ id: "rhr", kl: "Resting HR", v: String(snap.rhr.now), u: "bpm", t: d >= 4 ? "bad" : snap.rhr.norm != null ? "good" : "", g: <Spark vals={snap.rhr.days.slice(-14).map((d: any) => d[1])} cls="rhrs" /> }); }
   if (snap.recovery?.hours != null) { const h = snap.recovery.hours; s.push({ id: "status", kl: "Recovery", v: h > 0 ? String(h) : "Done", u: h > 0 ? "h left" : "", t: h <= 12 ? "good" : h >= 24 ? "bad" : "" }); }
