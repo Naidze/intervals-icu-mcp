@@ -424,13 +424,6 @@ svg.spark {
   color: var(--ink);
   white-space: nowrap;
 }
-.rmini .word b {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 19px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .rmini small {
   font-size: 11px;
   color: var(--muted);
@@ -460,7 +453,7 @@ svg.spark {
 .rmini .sparkline {
   stroke-width: 1.5;
 }
-.rmini .bbring {
+.rmini .sring {
   flex: none;
   width: 18px;
   height: 18px;
