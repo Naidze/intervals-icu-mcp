@@ -2870,7 +2870,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 {
   // Garmin-style readiness and the Readiness page (garminready.js, readypage.js).
   const { garminSnapshot, garminReadiness, acuteOn, focusSplit, recoveryLeft, trainingStatus } = await import("./src/train/garminready.js");
-  const { readyTiles, readinessPage } = await import("./src/train/readypage.js");
+  const { readyTiles, readinessPage, miniStats } = await import("./src/train/readypage.js");
   const rider = { athleteId: "i9", garminKey: "good-garmin-key", garminSavedAt: "2026-12-01T00:00:00Z" };
   const T = "2026-12-04";
   const t0 = Date.parse("2026-12-02T22:00:00Z"); // 00:00 local (UTC+2) on the 3rd
@@ -2994,6 +2994,14 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const tiles = readyTiles(snap, "/watts-next");
   assert(snap.rhr?.now === 58 && snap.rhr.norm === 51 && snap.rhr.d === T && snap.rhr.days.length === 12, "resting HR from Garmin's daily summaries, against the weeks before");
   assert((tiles.match(/class="tile"/g) || []).length === 7 && tiles.includes("/watts-next/readiness#hrv") && tiles.includes("72 ms") && tiles.includes("58 bpm") && tiles.includes("+7 on your 51"), "seven tiles (resting HR too), each opening its part of the Readiness page");
+  {
+    // Today's compact grid: always six cells in the rider's order; a missing or old stat keeps its cell with a dash.
+    const all = miniStats(snap);
+    assert(all.map((x) => x.id).join() === "sleep,hrv,rhr,status,stress,load", "the compact grid has six cells in the rider's order");
+    const gaps = miniStats({ ...snap, sleep: null, rhr: { ...snap.rhr, d: "2026-01-01" } });
+    assert(gaps.length === 6 && gaps[0].v === "–" && gaps[2].v === "–" && gaps[1].v !== "–", "no sleep, or an old resting HR, shows a dash in its cell");
+    assert(miniStats({ date: T }).length === 0, "with nothing at all there's no grid");
+  }
   const page = await (await readinessPage({ base: "/watts-next", athlete: { ftp: 250, timezone: "Europe/Vilnius" } }, { readiness: { date: T, score: gr.score, band: gr.band, reasons: gr.reasons, source: "garmin" } }, snap, T)).text();
   assert(["id=\"bb\"", "id=\"sleep\"", "id=\"hrv\"", "id=\"rhr\"", "id=\"stress\"", "id=\"load\"", "id=\"status\"", "Garmin-style readiness", "Load focus", "250 W", "188 bpm", 'class="hov"'].every((x) => page.includes(x)), "the Readiness page has every section, hover charts, FTP and LTHR");
   {
