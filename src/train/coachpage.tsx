@@ -10,6 +10,7 @@ import { Raw, render } from "./jsx.js";
 import { DraftCard, draftCard } from "./cards.js";
 import { draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm, withThr } from "./photo.js";
 import { loadPlan, otherEvents, savePlan, syncPlan } from "./sync.js";
+import { RUN_BUDGET_MS, runDaily } from "./daily.js";
 import { garminFor } from "../users.js";
 import type { Env } from "../types.js";
 
@@ -283,6 +284,7 @@ export async function coachPost(ctx: any, form: any, today: string, json = false
 // Works out the coach's answer to the message just saved (the last of msgs) and saves it.
 async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: any) {
   const { env, owner, athlete } = ctx;
+  const nightBefore = JSON.stringify(plan.night ?? null);
   const reply = (fields: any) => msgs.push({ role: "model", ...fields, ...(fields.text ? { text: plainDates(fields.text) } : {}), ...(cid ? { cid } : {}), at: new Date().toISOString() });
   let planChanged = false;
 
@@ -346,6 +348,9 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
     }
   }
   if (planChanged) await savePlan(env, plan);
+  // The coach left last night out (or counted it again): readiness and today's ride are worked out again.
+  if (planChanged && owner && JSON.stringify(plan.night ?? null) !== nightBefore)
+    await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e: any) => console.log("coach: readiness rerun failed:", String(e?.message || e)));
   // Cleared while the coach was typing: don't bring the old chat back.
   const now = (await env.USERS.get(CHAT_KEY, "json")) || [];
   if (cid && !now.some((m: any) => m.role === "user" && m.cid === cid)) return;

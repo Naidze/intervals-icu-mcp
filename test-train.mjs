@@ -1815,9 +1815,30 @@ r = await post("/watts-next/checkin", { feel: "5" });
 p1 = JSON.parse(store.get("train:plan"));
 assert(r.status === 303 && JSON.parse(store.get("train:checkin:" + tday)).feel === 5 && p1.readiness.checkin.feel === 5, "check-in is saved and re-runs the update");
 {
+  // Last night's watch data: "Leave out" on the readiness card, then "Count it" (night.ts).
+  let html = await (await req("/watts-next/")).text();
+  assert(html.includes("Watch data wrong last night?") && html.includes('action="/watts-next/night"') && html.includes(">Leave out<"), "a bad night reading offers Leave out");
+  r = await post("/watts-next/night", { ignore: "1" });
+  let pn = JSON.parse(store.get("train:plan"));
+  assert(r.status === 303 && pn.night.date === tday && pn.night.ignore === true && pn.readiness.night.ignored && !pn.readiness.reasons.some((x) => /HRV|sleep|resting HR/.test(x.text)), "Leave out drops last night's HRV and sleep from readiness");
+  assert(planContext(pn, tday, { ftp: 250 }).includes("left out of readiness at the athlete's request; don't treat it as a bad night"), "the coach is told the night is left out");
+  html = await (await req("/watts-next/")).text();
+  assert(html.includes("Last night is left out of readiness.") && html.includes(">Count it<"), "Today says so, with Count it");
+  r = await post("/watts-next/night", { ignore: "0" });
+  pn = JSON.parse(store.get("train:plan"));
+  assert(pn.night.ignore === false && pn.readiness.reasons.some((x) => /HRV/.test(x.text)), "Count it puts last night back");
+  p1 = pn;
+}
+{
   // Great with nothing eased: Today offers a longer take on the ride; taking it comes back to Today, with Bring back.
   // Set-up: today is a plain 60-min ride on a day with 90 min to spare.
-  const ts0 = allSessions(p1).find((s) => s.date === tday);
+  // (Some weekdays have no ride in the test plan: then one is added, so this doesn't fail on those days.)
+  let ts0 = allSessions(p1).find((s) => s.date === tday);
+  if (!ts0) {
+    const wk = p1.weeks.find((w) => w.start <= tday && addDays0(w.start, 6) >= tday);
+    ts0 = { ...structuredClone(allSessions(p1).find((s) => s.workoutId)), date: tday };
+    wk.sessions.push(ts0);
+  }
   Object.assign(ts0, { workoutId: "end-60", status: "planned" });
   delete ts0.adapted;
   delete ts0.original;
@@ -2916,11 +2937,49 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(garminReadiness({ ...snap, sleep: null, hrv: null }) === null, "without last night's sleep and HRV it falls back to Watts Next's own");
   const poor = garminReadiness({ ...snap, sleep: { ...snap.sleep, score: 40, nights: [{ score: 45 }, { score: 40 }] }, hrv: { ...snap.hrv, last: 38, week: 42, status: "UNBALANCED" }, recovery: { hours: 40 } });
   assert(poor.band !== "go" && poor.reasons.some((x) => /40 h of recovery/.test(x.text)), "bad sleep, low HRV and recovery left lower it");
+  {
+    // Last night's watch data (night.ts): holes in the heart-rate record, never the length of the night.
+    const { nightGap, nightText, nightIgnored, dropNight, setNight, nightChoice } = await import("./src/train/night.js");
+    const day0 = Date.parse("2026-12-10T22:00:00Z"); // 00:00 local (UTC+2) on the 11th
+    const rec = (pts) => ({ startTimestampGMT: "2026-12-10T22:00:00.0", startTimestampLocal: "2026-12-11T00:00:00.0", heartRateValues: pts });
+    const every2 = (fromMin, toMin, bpm = 55) => Array.from({ length: Math.floor((toMin - fromMin) / 2) + 1 }, (_, i) => [day0 + (fromMin + i * 2) * 60e3, bpm]);
+    const morning = day0 + 9 * 36e5;
+    // 2026-12-11: the watch died at 01:03 (heart rate from midnight to 01:03, then nothing).
+    const died = nightGap(rec(every2(0, 63, 70)), morning);
+    assert(died?.kind === "stopped" && died.from === "01:02" && nightText(died) === "No heart rate from your watch after 01:02." && nightIgnored(null, died), "a watch that stopped at 01:03 leaves last night out by itself");
+    // A real short night: up until 03:30, asleep until 05:45, watch on all along. It counts.
+    assert(nightGap(rec(every2(0, 9 * 60)), morning) === null, "a short night with the watch on is a real night");
+    // Asleep 22:00-03:00, up for an early flight, watch off from 03:30: the night was over before the hole.
+    assert(nightGap(rec(every2(0, 210)), morning, day0 + 3 * 36e5) === null, "taking the watch off after waking isn't a dead watch");
+    assert(nightGap(rec(every2(0, 210)), morning)?.kind === "stopped", "without a sleep end the same hole counts");
+    // Off from midnight to 02:30, then on: unclear, so the card asks.
+    const gap = nightGap(rec(every2(150, 9 * 60)), morning);
+    assert(gap?.kind === "gap" && gap.from === null && gap.to === "02:30" && !nightIgnored(null, gap) && nightText(gap) === "Your watch recorded nothing until 02:30.", "a hole in the middle of the night only asks");
+    assert(nightGap(rec([]), morning)?.kind === "stopped" && nightText(nightGap(rec([]), morning)) === "No heart rate from your watch last night.", "no heart rate at all overnight");
+    assert(nightGap(rec(every2(0, 30)), day0 + 90 * 60e3) === null, "too early in the night to tell");
+    assert(nightIgnored(false, died) === false && nightIgnored(true, null) === true, "the rider's choice wins either way");
+    const p = {};
+    setNight(p, "2026-12-11", true);
+    assert(nightChoice(p, "2026-12-11") === true && nightChoice(p, "2026-12-12") === null, "the choice is for that day only");
+    // Left out: resting HR, HRV and sleep don't count, good or bad.
+    const norm = Array.from({ length: 10 }, (_, i) => ({ id: `2026-12-0${i}`, restingHR: 57, hrv: 60 }));
+    const today = { id: "2026-12-11", restingHR: 68, hrv: 40, sleepSecs: 3600, ctl: 23, atl: 30 };
+    const bad = readiness([...norm, { ...today }]);
+    const left = readiness([...norm, dropNight({ ...today })]);
+    assert(bad.reasons.some((x) => /resting HR 68/.test(x.text)) && !left.reasons.some((x) => /resting HR|HRV|sleep/.test(x.text)) && left.score > bad.score + 30, "a night left out no longer lowers readiness");
+    const skip = garminReadiness(snap, null, { skipNight: true });
+    assert(skip && !skip.reasons.some((x) => /sleep score|HRV|Body Battery/.test(x.text)), "Garmin-style readiness without last night still works from recovery, load and stress");
+  }
   // Tiles and page.
   const tiles = readyTiles(snap, "/watts-next");
   assert((tiles.match(/class="tile"/g) || []).length === 6 && tiles.includes("/watts-next/readiness#hrv") && tiles.includes("72 ms"), "six tiles, each opening its part of the Readiness page");
   const page = await (await readinessPage({ base: "/watts-next", athlete: { ftp: 250, timezone: "Europe/Vilnius" } }, { readiness: { date: T, score: gr.score, band: gr.band, reasons: gr.reasons, source: "garmin" } }, snap, T)).text();
   assert(["id=\"bb\"", "id=\"sleep\"", "id=\"hrv\"", "id=\"stress\"", "id=\"load\"", "id=\"status\"", "Garmin-style readiness", "Load focus", "250 W", "188 bpm", 'class="hov"'].every((x) => page.includes(x)), "the Readiness page has every section, hover charts, FTP and LTHR");
+  {
+    const night = { ignored: true, choice: null, auto: { kind: "stopped", from: "01:02", to: null } };
+    const np = await (await readinessPage({ base: "/watts-next", athlete: null }, { readiness: { date: T, score: 80, band: "go", reasons: [], source: "garmin", night } }, snap, T)).text();
+    assert(np.includes("No heart rate from your watch after 01:02. Last night is left out of readiness.") && np.includes(">Count it<") && np.includes('name="back" value="readiness"'), "the Readiness page has the watch-data row, coming back to itself");
+  }
   const empty = await (await readinessPage({ base: "/watts-next", athlete: null }, null, null, T)).text();
   assert(empty.includes("No Garmin data yet"), "without Garmin data the page says so");
   // Training effect per activity, kept per day and shown on activity details.

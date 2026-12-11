@@ -9,7 +9,7 @@ import { NeedOwner } from "./workoutpages.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
-import { DoneWorkout, LiftCards, OfferCard, OkMark, PlanMark, ReadyRing, StatusMark, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
+import { DoneWorkout, LiftCards, NightHint, NightRow, OfferCard, OkMark, PlanMark, ReadyRing, StatusMark, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
 import { FEELINGS, isStrengthDay, logChanges, longerOption, sessionsOn } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { AI_TRIES, noteStale, runDaily } from "./daily.js";
@@ -121,6 +121,7 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
               ))}
             </ul>
           ) : null}
+          {tiles ? <NightHint r={r} /> : <NightRow r={r} base={base} />}
           {r.by === "ai" ? (
             <p class="note mt-2 mx-0 mb-0">The AI coach reviewed today and the coming days.</p>
           ) : r.by === "rules-fallback" ? (

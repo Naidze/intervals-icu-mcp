@@ -6,7 +6,7 @@ import { Hover } from "./graph.js";
 import { trainPage } from "./layout.js";
 import { FOCUS_TARGET } from "./garminready.js";
 import { thresholdOffer } from "./garminthr.js";
-import { OfferCard, ReadyRing } from "./cards.js";
+import { NightRow, OfferCard, ReadyRing } from "./cards.js";
 import { render, type Child } from "./jsx.js";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -326,6 +326,7 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
           ))}
         </ul>
       ) : null}
+      <NightRow r={r} base={base} back="readiness" />
       <ReadyTiles snap={snap} base={base} here />
     </div>
   ) : snap ? (

@@ -7,6 +7,7 @@ import { fillActivities, fillWellness, garminActivities, garminDays, garminHrv, 
 import { garminReadiness, garminSnapshot, putSnapshot, putTE } from "./garminready.js";
 import { addDays } from "../util.js";
 import { activityIs, sportOf } from "./sport.js";
+import { dropNight, nightChoice, nightIgnored } from "./night.js";
 import { adaptToday, applyLifts, greatRestore, applyRpe, applyRuns, isCommute, isRun, liftedOn, logChanges, markCompletion, readiness, sessionsOn } from "./adapt.js";
 import { dailyNote, hasCoachAI, noteContradicts, withTimeout } from "./gemini.js";
 import { aiAdapt, windowProblems } from "./aidaily.js";
@@ -71,10 +72,16 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
     if (gacts) acts = fillActivities(acts0, gacts);
   }
   if (plan) plan.garminFill = fill || undefined;
-  const g = gdays?.[today];
+  // Last night left out (the watch died or wasn't worn, night.ts): by the rider's or coach's choice, else when the
+  // watch stopped recording. Its sleep, HRV, resting HR and Body Battery then don't count, good or bad.
+  const autoNight = snap?.date === today ? snap.night || null : null;
+  const choice = nightChoice(plan, today);
+  const skipNight = nightIgnored(choice, autoNight);
+  const g = skipNight ? null : gdays?.[today];
   const garmin = g && (g.bodyBattery != null || g.sleepScore != null) ? { bodyBattery: g.bodyBattery ?? null, sleepScore: g.sleepScore ?? null } : null;
   // Today's record may not exist yet early in the morning: then readiness rests on the check-in and form only.
   if (!days.length || days[days.length - 1].id !== today) days.push({ id: today, ...(days.length ? { ctl: days[days.length - 1].ctl, atl: days[days.length - 1].atl } : {}) });
+  if (skipNight) dropNight(days[days.length - 1]);
   morningForm(days, Array.isArray(acts) ? acts : [], today);
   // Strength sessions: the day's main session (the rider's pick, else the first gym-type one, see applyLifts).
   const lifted = (d: string) => (plan ? liftedOn(plan, Array.isArray(acts) ? acts : [], d) : (Array.isArray(acts) ? acts : []).some((a) => a.type === "WeightTraining" && String(a.start_date_local || "").startsWith(d)));
@@ -83,9 +90,11 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   const run = ranYesterday.length ? { time: ranYesterday.reduce((t, a) => t + (a.moving_time || 0), 0), load: Math.round(ranYesterday.reduce((t, a) => t + (a.icu_training_load || 0), 0)) } : null;
   const own = readiness(days, garmin, checkin, { strength, run });
   // Riders with a Garmin key get Garmin-style readiness unless they picked Watts Next's own in Settings.
-  const gr = plan?.readinessSource !== "watts" ? garminReadiness(snap, checkin) : null;
+  const gr = plan?.readinessSource !== "watts" ? garminReadiness(snap, checkin, { skipNight }) : null;
   const ready = gr ? { ...gr, form: own.form } : own;
-  const record = { date: today, at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, garmin: !!garmin, source: gr ? "garmin" : undefined, checkin: checkin || null };
+  // night: what the card shows (left out or not, why, and whether it was the rider's choice or auto-detect).
+  const night = skipNight || autoNight || choice === false ? { ignored: skipNight, auto: autoNight, choice } : undefined;
+  const record = { date: today, at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, garmin: !!garmin, source: gr ? "garmin" : undefined, checkin: checkin || null, night };
   return { ready, record, acts, checkin };
 }
 // The snapshot's HRV nights added to garminDays' result, as garminHrv would.
