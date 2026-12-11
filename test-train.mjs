@@ -2975,6 +2975,11 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert((tiles.match(/class="tile"/g) || []).length === 6 && tiles.includes("/watts-next/readiness#hrv") && tiles.includes("72 ms"), "six tiles, each opening its part of the Readiness page");
   const page = await (await readinessPage({ base: "/watts-next", athlete: { ftp: 250, timezone: "Europe/Vilnius" } }, { readiness: { date: T, score: gr.score, band: gr.band, reasons: gr.reasons, source: "garmin" } }, snap, T)).text();
   assert(["id=\"bb\"", "id=\"sleep\"", "id=\"hrv\"", "id=\"stress\"", "id=\"load\"", "id=\"status\"", "Garmin-style readiness", "Load focus", "250 W", "188 bpm", 'class="hov"'].every((x) => page.includes(x)), "the Readiness page has every section, hover charts, FTP and LTHR");
+  {
+    const night = { ignored: true, choice: null, auto: { kind: "stopped", from: "01:02", to: null } };
+    const np = await (await readinessPage({ base: "/watts-next", athlete: null }, { readiness: { date: T, score: 80, band: "go", reasons: [], source: "garmin", night } }, snap, T)).text();
+    assert(np.includes("No heart rate from your watch after 01:02. Last night is left out of readiness.") && np.includes(">Count it<") && np.includes('name="back" value="readiness"'), "the Readiness page has the watch-data row, coming back to itself");
+  }
   const empty = await (await readinessPage({ base: "/watts-next", athlete: null }, null, null, T)).text();
   assert(empty.includes("No Garmin data yet"), "without Garmin data the page says so");
   // Training effect per activity, kept per day and shown on activity details.

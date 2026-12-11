@@ -6,9 +6,8 @@ import { Hover } from "./graph.js";
 import { trainPage } from "./layout.js";
 import { FOCUS_TARGET } from "./garminready.js";
 import { thresholdOffer } from "./garminthr.js";
-import { OfferCard, ReadyRing } from "./cards.js";
+import { NightRow, OfferCard, ReadyRing } from "./cards.js";
 import { render, type Child } from "./jsx.js";
-import { nightText } from "./night.js";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const hm = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m`;
@@ -327,11 +326,7 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
           ))}
         </ul>
       ) : null}
-      {r.night?.ignored ? (
-        <p class="note mt-2 mx-0 mb-0">
-          {r.night.choice ? "" : nightText(r.night.auto) + " "}Last night's sleep, HRV and resting HR are left out of readiness. The tiles below still show what the watch sent.
-        </p>
-      ) : null}
+      <NightRow r={r} base={base} back="readiness" />
       <ReadyTiles snap={snap} base={base} here />
     </div>
   ) : snap ? (

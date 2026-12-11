@@ -12,7 +12,44 @@ import { fmtPace, sportOf, unitsFor } from "./sport.js";
 import { flatten } from "./workouts.js";
 import { dayName, draftThr } from "./photo.js";
 import { render, type Child } from "./jsx.js";
+import { nightText } from "./night.js";
 import type { Day, Plan, Workout } from "../types.js";
+
+// Last night's watch data (night.ts), as a footer-style row under the reasons (the Readiness page; Today for
+// riders without one): left out (why, and "Count it"),
+// or a hole the watch left / a bad night reading, with "Leave out". Nothing when the night looks fine.
+const NIGHT_REASON = /resting HR|HRV|sleep|Body Battery/i;
+export function NightRow({ r, base, back = "" }: { r: any; base: string; back?: string }) {
+  const n = r.night || {};
+  const badNight = (r.reasons || []).some((x: any) => x.delta < 0 && NIGHT_REASON.test(x.text));
+  let text = "", ignore = true;
+  if (n.ignored) {
+    text = `${n.choice ? "" : nightText(n.auto) + " "}Last night is left out of readiness.`;
+    ignore = false;
+  } else if (n.auto) text = `${nightText(n.auto)} Leave last night out?`;
+  else if (badNight) text = "Watch data wrong last night?";
+  if (!text) return null;
+  return (
+    <form method="post" action={`${base}/night`} class="refresh night" data-busy={JSON.stringify(BUSY_NIGHT)}>
+      <input type="hidden" name="ignore" value={ignore ? "1" : "0"} />
+      {back ? <input type="hidden" name="back" value={back} /> : null}
+      <span class="note">{text}</span>
+      <button class="ghost small" type="submit">
+        {ignore ? "Leave out" : "Count it"}
+      </button>
+    </form>
+  );
+}
+const BUSY_NIGHT = ["Updating readiness", "Working out your readiness…", "Checking today's ride…", "Writing today's note…"];
+
+// Today, with a Readiness page: only a short line when last night is left out (it changes the score); the row
+// with its button is on the Readiness page (the rider's ask, 2026-12-11).
+export const NightHint = ({ r }: { r: any }) =>
+  r.night?.ignored ? (
+    <p class="note mt-2 mx-0 mb-0">
+      Last night is left out{r.night.choice ? "" : r.night.auto?.from ? ` (watch stopped at ${r.night.auto.from})` : " (no watch data)"}.
+    </p>
+  ) : null;
 
 // ---------- readiness ring ----------
 

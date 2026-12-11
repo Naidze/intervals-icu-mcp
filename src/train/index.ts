@@ -205,7 +205,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       await savePlan(env, plan);
       if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch(() => null);
     }
-    return redirect(base + "/");
+    return redirect(base + (form.get("back") === "readiness" ? "/readiness" : "/"));
   }
   if (path === "/rpe" && method === "POST") {
     const form = await request.formData();

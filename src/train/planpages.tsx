@@ -9,11 +9,10 @@ import { NeedOwner } from "./workoutpages.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
-import { DoneWorkout, LiftCards, OfferCard, OkMark, PlanMark, ReadyRing, StatusMark, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
+import { DoneWorkout, LiftCards, NightHint, NightRow, OfferCard, OkMark, PlanMark, ReadyRing, StatusMark, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
 import { FEELINGS, isStrengthDay, logChanges, longerOption, sessionsOn } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { AI_TRIES, noteStale, runDaily } from "./daily.js";
-import { nightText } from "./night.js";
 import { hasCoachAI } from "./gemini.js";
 import { thresholdOffer } from "./garminthr.js";
 import type { Day, Session, Week } from "../types.js";
@@ -91,31 +90,6 @@ const timeIn = (iso: string|number|Date, tz: any) => {
   }
 };
 
-// Last night's watch data (night.ts), as a footer-style row under the reasons: left out (why, and "Count it"),
-// or a hole the watch left / a bad night reading, with "Leave out". Nothing when the night looks fine.
-const NIGHT_REASON = /resting HR|HRV|sleep|Body Battery/i;
-function NightRow({ r, base }: { r: any; base: string }) {
-  const n = r.night || {};
-  const badNight = (r.reasons || []).some((x: any) => x.delta < 0 && NIGHT_REASON.test(x.text));
-  let text = "", ignore = true;
-  if (n.ignored) {
-    text = `${n.choice ? "" : nightText(n.auto) + " "}Last night is left out of readiness.`;
-    ignore = false;
-  } else if (n.auto) text = `${nightText(n.auto)} Leave last night out?`;
-  else if (badNight) text = "Watch data wrong last night?";
-  if (!text) return null;
-  return (
-    <form method="post" action={`${base}/night`} class="refresh night" data-busy={JSON.stringify(BUSY_NIGHT)}>
-      <input type="hidden" name="ignore" value={ignore ? "1" : "0"} />
-      <span class="note">{text}</span>
-      <button class="ghost small" type="submit">
-        {ignore ? "Leave out" : "Count it"}
-      </button>
-    </form>
-  );
-}
-const BUSY_NIGHT = ["Updating readiness", "Working out your readiness…", "Checking today's ride…", "Writing today's note…"];
-
 function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; today: string; base: string; tz?: string; snap?: any }) {
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
   // With Garmin data: the score and a link to the Readiness page, where the tiles and graphs are (readypage.js).
@@ -147,7 +121,7 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
               ))}
             </ul>
           ) : null}
-          <NightRow r={r} base={base} />
+          {tiles ? <NightHint r={r} /> : <NightRow r={r} base={base} />}
           {r.by === "ai" ? (
             <p class="note mt-2 mx-0 mb-0">The AI coach reviewed today and the coming days.</p>
           ) : r.by === "rules-fallback" ? (
