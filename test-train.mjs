@@ -1883,6 +1883,18 @@ assert(r.status === 303 && JSON.parse(store.get("train:checkin:" + tday)).feel =
   store.set("train:plan", JSON.stringify(gp2));
   p1 = gp2;
 }
+{
+  // Check-in slider: a word under it posts "pick" (wins over the slider), and the Sick toggle before the slider
+  // was moved ("set" = 0) keeps the feel already saved instead of saving the slider's resting OK.
+  await post("/watts-next/checkin", { set: "1", feel: "3", pick: "2" });
+  assert(JSON.parse(store.get("train:checkin:" + tday)).feel === 2, "check-in slider: a tapped word is saved");
+  await post("/watts-next/checkin", { set: "0", feel: "3", sick: "1" });
+  assert(JSON.parse(store.get("train:checkin:" + tday)).feel === 2, "check-in slider: untouched slider doesn't overwrite the feel");
+  await post("/watts-next/checkin", { set: "1", feel: "4" });
+  assert(JSON.parse(store.get("train:checkin:" + tday)).feel === 4, "check-in slider: a moved slider is saved");
+  const th = await (await req("/watts-next/")).text();
+  assert(th.includes('class="feelrange"') && th.includes('value="4"') && th.includes("Good · 4/5") && !th.includes("checkin unset"), "Today shows the check-in as a slider on the saved feel");
+}
 r = await post("/watts-next/checkin", { feel: "3", sick: "1" });
 p1 = JSON.parse(store.get("train:plan"));
 assert(p1.readiness.band === "rest" && p1.readiness.reasons.some((x) => x.text.includes("sick")), "sick check-in: rest");
