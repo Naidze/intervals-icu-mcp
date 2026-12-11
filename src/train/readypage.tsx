@@ -37,7 +37,13 @@ const StageBar = ({ n, cls = "" }: { n: any; cls?: string }) => (
   <div class={`stagebar ${cls}`}>{STAGES.map((k) => (n[k] ? <i class={`s-${k}`} style={`flex:${n[k]}`}></i> : null))}</div>
 );
 
-// The six tiles on Today; each opens its part of the Readiness page.
+// "Normal", "+11 on your norm": today's resting HR against the 4 weeks before (readiness counts +4 and more).
+const rhrWord = (r: any) => {
+  if (r.norm == null) return "Today";
+  const d = r.now - r.norm;
+  return d >= 4 ? `+${d} on your ${r.norm}` : d <= -4 ? `${d} on your ${r.norm}` : `Normal · ${r.norm} avg`;
+};
+// The tiles on Today; each opens its part of the Readiness page.
 export function ReadyTiles({ snap, base, here = false }: { snap: any; base: string; here?: boolean }) {
   if (!snap) return null;
   const link = (id: string) => (here ? `#${id}` : `${base}/readiness#${id}`);
@@ -45,6 +51,7 @@ export function ReadyTiles({ snap, base, here = false }: { snap: any; base: stri
   if (snap.bb) t.push(["bb", "Body Battery", snap.bb.high ?? snap.bb.now, [`low ${snap.bb.low}`, snap.bb.overnight != null ? `+${snap.bb.overnight} night` : null].filter(Boolean).join(" · "), <Spark vals={snap.bb.points.map((p: any) => p[1])} cls="bbs" />]);
   if (snap.sleep) t.push(["sleep", "Sleep", snap.sleep.score ?? "–", snap.sleep.lastNight ? hm(snap.sleep.secs / 60) : `last ${dShort(snap.sleep.d)}`, <StageBar n={snap.sleep} cls="mini" />]);
   if (snap.hrv) t.push(["hrv", "HRV", `${snap.hrv.last} ms`, snap.hrv.d >= addDays(snap.date, -1) ? hrvWord(snap.hrv) || "Last night" : `last ${dShort(snap.hrv.d)}`, <Spark vals={snap.hrv.nights.slice(-14).map((n: any) => n[1])} cls="hrvs" />]);
+  if (snap.rhr) t.push(["rhr", "Resting HR", `${snap.rhr.now} bpm`, snap.rhr.d !== snap.date ? `last ${dShort(snap.rhr.d)}` : rhrWord(snap.rhr), <Spark vals={snap.rhr.days.slice(-14).map((d: any) => d[1])} cls="rhrs" />]);
   if (snap.load) t.push(["load", "Acute load", snap.load.acute, loadWord(snap.load), <Spark vals={snap.load.days.slice(-14).map((d: any) => d[1])} cls="lds" />]);
   if (snap.stress) t.push(["stress", "Stress", Math.round(snap.stress.roll), `${stressWord(snap.stress.roll)} · 3-day avg`, <Spark vals={snap.stress.days.map((d: any) => d[2])} cls="sts" />]);
   if (snap.status || snap.vo2) {
@@ -279,6 +286,12 @@ function Sections({ snap, athlete, base, fetched }: { snap: any; athlete: any; b
         <Sec id="hrv" title="HRV status" kv={<><b>{hrvWord(hrv) || "–"}</b> · {hrv.d >= addDays(snap.date, -1) ? "last night" : dShort(hrv.d)} {hrv.last} ms{hrv.week ? ` · 7-day avg ${hrv.week} ms` : ""}</>}>
           <LineChart rows={hrv.nights} band={hrv.lo && hrv.hi ? [hrv.lo, hrv.hi] : null} bandLabel={`Baseline ${hrv.lo}–${hrv.hi} ms`} cls="dots" label="Overnight HRV, last 4 weeks" unit=" ms" name="Last night" avgName="7-day avg" />
           <p class="note sm">Dots = each night's average, dashed = 7-day average, green band = your baseline.</p>
+        </Sec>
+      ) : null}
+      {snap.rhr ? (
+        <Sec id="rhr" title="Resting HR" kv={<><b>{snap.rhr.now} bpm</b> · {snap.rhr.d !== snap.date ? dShort(snap.rhr.d) : rhrWord(snap.rhr)}</>}>
+          <LineChart rows={snap.rhr.days} band={null} cls="dots" label="Resting heart rate, last 4 weeks" unit=" bpm" name="Resting HR" avgName="7-day avg" />
+          <p class="note sm">Dots = each day's resting HR from Garmin, dashed = 7-day average. 4 bpm or more above your norm lowers Watts Next readiness.</p>
         </Sec>
       ) : null}
       {stress ? (

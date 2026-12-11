@@ -21,7 +21,7 @@ import { readinessPage } from "./readypage.js";
 import { LOGIN_ERRORS, TOKEN_ERR, loginPage, settingsPage, waitingPage } from "./settingspage.js";
 import { dayAction, dayPage, progressPage } from "./daypages.js";
 import { shareCard, sharePage } from "./share.js";
-import { RUN_BUDGET_MS, aiRetryDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteStale, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
+import { RUN_BUDGET_MS, aiRetryDue, checkReadiness, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteStale, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { loadPlan, removeFutureEvents, savePlan } from "./sync.js";
 import { setNight } from "./night.js";
 import { allSessions, weekOf } from "./plan.js";
@@ -98,10 +98,12 @@ export async function handleTrain(request: any, env: any, base: string, path: st
 }
 
 // A page shown from the saved plan asks /rides/check for new rides after it loads, and reloads when one came in.
-const RIDES_JS = (base: any) => `fetch('${base}/rides/check',{method:'POST',credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(o){if(o.changed&&!document.querySelector('.busy'))location.reload();}).catch(function(){});`;
-async function ridesCheck(res: any, base: any) {
+// With ?ready=1 (Today, the Readiness page) it also reads the latest Garmin / Intervals.icu data for today's
+// readiness (no AI, at most every 5 min), and the page reloads when readiness changed.
+const RIDES_JS = (base: any, ready = false) => `fetch('${base}/rides/check${ready ? "?ready=1" : ""}',{method:'POST',credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(o){if(o.changed&&!document.querySelector('.busy'))location.reload();}).catch(function(){});`;
+async function ridesCheck(res: any, base: any, ready = false) {
   res = await res;
-  const html = (await res.text()).replace("</body>", `<script>${RIDES_JS(base)}</script></body>`);
+  const html = (await res.text()).replace("</body>", `<script>${RIDES_JS(base, ready)}</script></body>`);
   return new Response(html, { status: res.status, headers: res.headers });
 }
 
@@ -138,7 +140,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     ]);
     if (!plan) return noPlanHome(base, athlete, ctx.ftp, !owner);
     const res = homeWithPlan({ ...ctx, trace, liftTrace, updating, gsnap, te, thrSkip }, plan, today);
-    return bg && !updating && ridesCheckDue(plan) ? ridesCheck(res, base) : res;
+    return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today)) ? ridesCheck(res, base, true) : res;
   }
   // Looks for rides uploaded since the last check (Intervals.icu, at most every 3 min) after a page has shown; the
   // page reloads only when something changed.
@@ -147,7 +149,9 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (!before || !owner) return Response.json({ changed: false });
     const sig = ridesSig(before);
     const plan = await checkRides(env, owner, today, before, athlete?.ftp).catch(() => null);
-    return Response.json({ changed: !!plan && ridesSig(plan) !== sig }, { headers: { "cache-control": "no-store" } });
+    // After the ride check (it saves the plan first), so the two never overwrite each other.
+    const ready = url.searchParams.get("ready") === "1" ? await checkReadiness(env, owner, today).catch(() => false) : false;
+    return Response.json({ changed: (!!plan && ridesSig(plan) !== sig) || ready }, { headers: { "cache-control": "no-store" } });
   }
   if (path === "/plan" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
@@ -238,12 +242,13 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/coach" && method === "GET") return coachPage(ctx, await loadPlan(env), today);
   if (path === "/coach/reply" && method === "GET") return coachReply(ctx, url.searchParams.get("cid"), today);
   if (path === "/coach" && method === "POST") return coachPost(ctx, await request.formData(), today, (request.headers.get("accept") || "").includes("application/json"));
-  // Readiness page: the day's Garmin snapshot, read again from Garmin when it's over 20 minutes old.
+  // Readiness page: the day's Garmin snapshot, read again from Garmin when it's over 5 minutes old. Readiness itself
+  // is checked again after the page shows (rides check with ready=1), like on Today.
   if (path === "/readiness" && method === "GET") {
     const plan = await loadPlan(env);
     let snap = await getSnapshot(env, today);
     let fetched = false;
-    if (owner && garminFor(owner) && (!snap || Date.now() - Date.parse(snap.at || "") > 20 * 60e3)) {
+    if (owner && garminFor(owner) && (!snap || Date.now() - Date.parse(snap.at || "") > 5 * 60e3)) {
       fetched = true;
       const fresh = await garminSnapshot(env, owner, today, (p, f) => withTimeout(p, 8000, "data").catch(() => f)).catch(() => null);
       if (fresh) {
@@ -251,7 +256,8 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
         await putSnapshot(env, today, fresh).catch(() => null);
       }
     }
-    return readinessPage(ctx, plan, snap, today, { fetched });
+    const page = readinessPage(ctx, plan, snap, today, { fetched });
+    return exec?.waitUntil && owner && plan && readyCheckDue(plan, today) ? ridesCheck(page, base, true) : page;
   }
   // Copy Garmin's FTP / LTHR into Intervals.icu (or hide the offer on Today until Garmin's numbers change).
   if (path === "/thresholds" && method === "POST" && owner) {

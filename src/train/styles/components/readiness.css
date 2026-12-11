@@ -290,6 +290,9 @@ svg.spark {
 .sts {
   stroke: var(--ink);
 }
+.rhrs {
+  stroke: var(--err);
+}
 .te {
   margin: 8px 0 4px;
   max-width: 520px;

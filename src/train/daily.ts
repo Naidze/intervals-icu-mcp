@@ -106,6 +106,24 @@ const hrvFromSnap = (snap: any, gdays: any) => {
 type Timed = <T>(p: Promise<T>, fallback?: T) => Promise<T>;
 const timer = (ms: number): Timed => (p, fallback) => withTimeout(p, ms, "data").catch(() => fallback);
 
+// On page open (no AI): today's readiness worked out again from the latest Garmin / Intervals.icu data, at most
+// every READY_CHECK_MS. Only the readiness record changes (score, reasons, the night); the ride adjustments and the
+// coach's note stay until the next daily run or Refresh, so no AI is asked. Returns whether readiness changed.
+export const READY_CHECK_MS = 5 * 60 * 1000;
+export const readyCheckDue = (plan: Plan | null, today: Day, now = Date.now()) =>
+  !!plan?.readiness && plan.readiness.date === today && !plan.readiness.pending && !(now - Date.parse(plan.readiness.checkedAt || plan.readiness.at || "") < READY_CHECK_MS);
+const readySig = (r: any) => JSON.stringify([r?.score, r?.band, (r?.reasons || []).map((x: any) => x.text), r?.night || null]);
+export async function checkReadiness(env: Env, owner: any, today: Day) {
+  const plan = await loadPlan(env);
+  if (!plan || !owner || !readyCheckDue(plan, today)) return false;
+  const { record } = await readToday(env, owner, today, timer(6000), plan);
+  const changed = readySig(record) !== readySig(plan.readiness);
+  const keep = { by: plan.readiness.by, aiError: plan.readiness.aiError, aiTries: plan.readiness.aiTries };
+  plan.readiness = changed ? { ...record, ...keep, checkedAt: record.at } : { ...plan.readiness, checkedAt: new Date().toISOString() };
+  await savePlan(env, plan);
+  return changed;
+}
+
 // Refresh, first part (the rider waits for it): today's readiness from the latest data, saved straight away and
 // marked pending; runDaily then finishes in the background (adjustments and the coach's note).
 export async function refreshReadiness(env: Env, owner: any, today: Day) {

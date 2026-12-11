@@ -422,7 +422,8 @@ function garminMock(path) {
     }) };
   }
   if (p.startsWith("/usersummary-service/stats/stress/daily/")) return range(p.match(/daily\/(\d{4}-\d\d-\d\d)\/(\d{4}-\d\d-\d\d)/)).map((d) => ({ calendarDate: d, values: { overallStressLevel: Math.round(24 + jitter(d + "st", 9)) } }));
-  if (p.startsWith("/usersummary-service/v2/dailysummaries")) return { data: [] };
+  // Each day's resting HR (the Readiness page's resting HR tile), around the same norm as the wellness mock.
+  if (p.startsWith("/usersummary-service/v2/dailysummaries")) return { data: datesIn(q("startDate"), q("endDate") > TODAY ? TODAY : q("endDate")).map((d) => ({ calendarDate: d, heartRate: { restingValue: Math.round(47 + jitter(d + "rhr", 2)) } })) };
   if (p.startsWith("/activitylist-service/")) return garminActs(q("startDate"), q("endDate") > TODAY ? TODAY : q("endDate"));
   if (p.startsWith("/metrics-service/metrics/maxmet/daily/")) return range(p.match(/daily\/(\d{4}-\d\d-\d\d)\/(\d{4}-\d\d-\d\d)/)).filter((d) => dow(d) === 3).map((d) => ({ cycling: { calendarDate: d, vo2MaxPreciseValue: d < add(TODAY, -14) ? 49 : 50 } }));
   // The FTP Garmin had on a ride recorded on the Garmin device.
