@@ -16,7 +16,7 @@ import { AI_CONFIG } from "./src/train/ai-config.js";
 import { replyText } from "./src/train/workersai.js";
 import { alternatives, makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
-import { perSecond, scoreRide, matchSteps } from "./src/train/score.js";
+import { perSecond, scoreRide, matchSteps, alignRide } from "./src/train/score.js";
 import { liftCards } from "./src/train/cards.js";
 import { isNo, isYes, restInside, toDraft } from "./src/train/photo.js";
 import { draftCard } from "./src/train/cards.js";
@@ -1510,6 +1510,21 @@ await post("/watts-next/plan/end", {});
     assert(/^Tempo \d of 2: 10 of 15 min at 1[67]\d W, target 181 W$/.test(ss.worst) && ss.score >= 7.3 && ss.score < 8.5, `the explanation says how much of the rep was done (${ss.score}, ${ss.worst})`);
     const full = scoreRide(tw, { time: tw.duration, load: tw.tss, ftp: f, watts: rideOf(tw, undefined, 0).map((x) => x * 221 / 230) });
     assert(full.score >= 9.5 && !full.worst, "full reps on target still score close to 10");
+    // the ride graph lines the plan up with the ride: cut tempo minutes and the unridden end are skipped pieces,
+    // the closing cool-down sits at the end of the ride
+    const cd = [...short.slice(0, short.length - 300), ...Array.from({ length: 300 }, (_, i) => 120 - i / 10)];
+    const pcs = alignRide(tw.steps, cd, f);
+    const skips = pcs.filter((p) => "skip" in p);
+    assert(skips.length === 3 && skips[0].seg === 2 && skips[0].skip >= 280 && skips[0].skip <= 360 && skips[1].seg === 4 && skips[2].seg === 5, `cut tempo minutes and the unridden end are skipped (${pcs.map((p) => p.seg + ("skip" in p ? " skip " + p.skip : " " + p.a + "-" + p.b)).join(", ")})`);
+    const last = pcs[pcs.length - 1];
+    assert(last.seg === 6 && last.b === cd.length && last.a === cd.length - 300, "the cool-down is put at the end of the ride");
+    let t = 0;
+    assert(pcs.every((p) => ("skip" in p ? true : p.a >= t && ((t = p.b), true))), "ridden pieces follow each other without overlapping");
+    const tr = { step: 30, ftp: f, w: Array.from({ length: Math.floor(cd.length / 30) }, (_, i) => cd.slice(i * 30, i * 30 + 30).reduce((a, b) => a + b, 0) / 30) };
+    const gh = powerGraph(tw.steps, f, { ride: tr });
+    assert((gh.match(/gskip/g) || []).length === 3 && gh.includes("10/15&#39;") && gh.includes("not ridden"), "the graph dims the skipped parts and labels the cut reps 10/15'");
+    const ok = powerGraph(tw.steps, f, { ride: { step: 30, ftp: f, w: Array.from({ length: tw.duration / 30 }, () => 0.68 * f) } });
+    assert(ok.includes('aria-label="Power graph"'), "a ride without the efforts still draws");
   }
 }
 

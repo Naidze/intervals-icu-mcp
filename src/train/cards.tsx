@@ -2,7 +2,7 @@
 // effect, strength and other session cards, the Garmin threshold offer, the coach's workout preview and the status
 // marks in plan lists. The logic behind them stays in score.ts, garminready.ts, garminthr.ts and photo.ts.
 
-import { HrGraph, PowerGraph, StepRows, ZoneLegend, summaryLine } from "./graph.js";
+import { HrGraph, PowerGraph, StepRows, ZoneLegend, alignTrace, summaryLine } from "./graph.js";
 import { scoreClass, scoreText } from "./score.js";
 import { teFor } from "./garminready.js";
 import { sessionsOn } from "./adapt.js";
@@ -241,7 +241,7 @@ export function RideSummary({ s, cards = false }: { s: any; cards?: boolean }) {
     </>
   );
 }
-export const RideLegend = ({ trace }: { trace: any }) =>
+export const RideLegend = ({ trace, steps }: { trace: any; steps?: any }) =>
   trace?.w?.length || trace?.h?.length ? (
     <ul class="legend">
       {trace.w?.length ? (
@@ -252,6 +252,11 @@ export const RideLegend = ({ trace }: { trace: any }) =>
       {trace.h?.some((v: number) => v > 0) ? (
         <li>
           <i class="sw hr"></i>Heart rate (bpm, right)
+        </li>
+      ) : null}
+      {alignTrace(steps, trace).some((p) => "skip" in p) ? (
+        <li>
+          <i class="sw skip"></i>Not ridden
         </li>
       ) : null}
     </ul>
@@ -287,7 +292,7 @@ export const UnmatchButton = ({ base, date, fromToday = false }: { base: string;
  * effect and your RPE, so the result reads as one block apart from the plan's description and steps below it. */
 export const DoneWorkout = ({ s, trace, te, w, cards = false }: { s: any; trace: any; te: any; w?: Partial<Workout> | null; cards?: boolean }) => (
   <>
-    <RideLegend trace={trace} />
+    <RideLegend trace={trace} steps={w?.steps} />
     <div class="done">
       <RideSummary s={s} cards={cards} />
       <ScoreLine s={s} w={w} />
