@@ -161,3 +161,11 @@ i.sw.z5 {
 i.sw.z6 {
   background: var(--z6);
 }
+/* A part of the plan that wasn't ridden (ride graph lined up with the plan). */
+svg .gskip {
+  opacity: 0.32;
+}
+i.sw.skip {
+  background: var(--gtext);
+  opacity: 0.32;
+}

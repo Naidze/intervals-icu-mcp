@@ -5,6 +5,7 @@
 import { render, type Child } from "./jsx.js";
 import { asUnits, sportOf, unitsFor } from "./sport.js";
 import { cadenceOf, flatten } from "./workouts.js";
+import { alignRide, type Piece } from "./score.js";
 import type { Step, Workout } from "../types.js";
 
 export const watts = (p: number, ftp: number | null | undefined): number | null => (ftp ? Math.round((p * ftp) / 100) : null);
@@ -67,6 +68,14 @@ w.addEventListener('pointermove',show);w.addEventListener('pointerdown',show);w.
 document.addEventListener('pointerdown',function(e){if(!w.contains(e.target))hide();});
 });};window.wnHover();`;
 
+// The plan lined up with a ride's 30 s power trace (score.ts alignRide), [] without power.
+export function alignTrace(steps: Step[] | undefined, ride: { step: number; ftp?: number; w?: number[] } | null | undefined) {
+  if (!steps?.length || !ride?.w?.length || !ride.ftp) return [];
+  const sec: number[] = [];
+  for (const v of ride.w) for (let k = 0; k < ride.step; k++) sec.push(Number.isFinite(v) ? v : 0);
+  return alignRide(steps, sec, ride.ftp);
+}
+
 interface GraphOpts {
   compact?: boolean;
   ride?: { step: number; ftp?: number; w?: number[]; h?: number[] } | null;
@@ -78,9 +87,34 @@ interface GraphOpts {
 // plan (in % of the ride's FTP), heart rate as a second line on its own scale.
 export function PowerGraph({ steps, units, compact = false, ride = null, sport = "ride" }: { steps: Step[]; units: any } & GraphOpts) {
   const u = asUnits(units, sport);
-  const segs = flatten(steps);
+  const segs = flatten(steps).filter((s: any) => s.d > 0);
   const rp = ride?.w?.length && ride.ftp ? ride.w.map((v) => (v / ride.ftp!) * 100) : null;
-  const total = Math.max(segs.reduce((a: any, s: any) => a + s.d, 0), rp ? rp.length * ride!.step : 0, ride?.h?.length ? ride.h.length * ride.step : 0) || 1;
+  const rstep = ride?.step || 30;
+  // With a power trace, the plan is lined up with the ride: each step drawn where it was ridden, the parts nobody
+  // rode dimmed in place (score.ts alignRide). The x axis then runs through the plan as ridden, not the clock.
+  const pieces: (Piece & { g0: number; g1: number })[] = [];
+  let total = 0;
+  const aligned = !!(rp && !compact && u.sport !== "run" && segs.length);
+  if (aligned) {
+    for (const p of alignTrace(steps, ride)) {
+      const len = "skip" in p ? p.skip : p.b - p.a;
+      pieces.push({ ...p, g0: total, g1: total + len });
+      total += len;
+    }
+  } else {
+    segs.forEach((s: any, i: number) => {
+      pieces.push({ seg: i, f0: 0, f1: 1, a: total, b: total + s.d, g0: total, g1: total + s.d });
+      total += s.d;
+    });
+    total = Math.max(total, rp ? rp.length * rstep : 0, ride?.h?.length ? ride.h.length * rstep : 0);
+  }
+  total = total || 1;
+  // ride second -> graph time (null where the ride isn't on the graph)
+  const toG = (t: number): number | null => {
+    if (!aligned) return t;
+    for (const p of pieces) if (!("skip" in p) && t >= p.a && t < p.b) return p.g0 + (t - p.a);
+    return null;
+  };
   const maxP = Math.max(100, ...segs.map((s: any) => (s.p != null ? s.p : Math.max(s.from, s.to))), ...(rp ? [Math.min(160, Math.max(...rp))] : []));
   const yMax = compact ? Math.max(115, maxP) : Math.ceil((maxP + 12) / 10) * 10;
   const W = compact ? 300 : 640, H = compact ? 64 : 230;
@@ -92,25 +126,49 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
   const f = (v: number) => Math.round(v * 10) / 10;
 
   const shapes: Child[] = [], labels: Child[] = [];
-  let t = 0;
-  for (const s of segs) {
-    const x0 = x(t), x1 = x(t + s.d), z = segZone(s, u);
+  const pctAt = (s: any, fr: number) => (s.p != null ? s.p : s.from + (s.to - s.from) * fr);
+  for (const pc of pieces) {
+    const s: any = segs[pc.seg];
+    if (!s) continue; // riding outside the plan: no block
+    const x0 = x(pc.g0), x1 = x(pc.g1), z = segZone(s, u);
+    const skip = "skip" in pc;
+    const cls = `z${z}${skip ? " gskip" : ""}`;
     if (s.p != null) {
-      shapes.push(<rect class={`z${z}`} x={f(x0)} y={f(y(s.p))} width={f(Math.max(x1 - x0 - (compact ? 0 : 0.6), 0.6))} height={f(y(0) - y(s.p))} />);
-      if (!compact && s.p > u.work && x1 - x0 >= 26) {
+      shapes.push(<rect class={cls} x={f(x0)} y={f(y(s.p))} width={f(Math.max(x1 - x0 - (compact ? 0 : 0.6), 0.6))} height={f(y(0) - y(s.p))} />);
+      if (!compact && !skip && s.p > u.work && x1 - x0 >= 26) {
         const cx = f((x0 + x1) / 2);
+        const rode = pc.g1 - pc.g0;
+        const part = aligned && rode < s.d - 30;
         if (u.tag(s.p, s.d)) labels.push(<text class="gw" x={cx} y={f(y(s.p) - 6)}>{u.tag(s.p, s.d)}</text>);
-        if (y(0) - y(s.p) > 30) labels.push(<text class="gd" x={cx} y={f((y(s.p) + y(0)) / 2 + 4)}>{shortDur(s.d)}</text>);
+        if (y(0) - y(s.p) > 30) labels.push(<text class="gd" x={cx} y={f((y(s.p) + y(0)) / 2 + 4)}>{part ? `${s.d >= 120 ? Math.round(rode / 60) : shortDur(rode).replace(/["']$/, "")}/${shortDur(s.d)}` : shortDur(s.d)}</text>);
       }
     } else {
-      shapes.push(<polygon class={`z${z}`} points={`${f(x0)},${f(y(0))} ${f(x0)},${f(y(s.from))} ${f(x1)},${f(y(s.to))} ${f(x1)},${f(y(0))}`} />);
+      const p0 = pctAt(s, pc.f0), p1 = pctAt(s, pc.f1);
+      shapes.push(<polygon class={cls} points={`${f(x0)},${f(y(0))} ${f(x0)},${f(y(p0))} ${f(x1)},${f(y(p1))} ${f(x1)},${f(y(0))}`} />);
     }
-    t += s.d;
   }
 
+  // A trace drawn through toG: the line breaks where the ride leaves the graph or a skipped part sits between.
+  const line = (vals: number[], yv: (v: number) => number, ok: (v: number) => boolean, cls: string) => {
+    const runs: string[][] = [[]];
+    let last: number | null = null;
+    vals.forEach((v, i) => {
+      const g = toG((i + 0.5) * rstep);
+      if (g == null || !ok(v) || (last != null && g - last > rstep * 1.5)) {
+        if (runs[runs.length - 1].length) runs.push([]);
+        if (g == null || !ok(v)) {
+          last = null;
+          return;
+        }
+      }
+      runs[runs.length - 1].push(`${f(x(g))},${f(yv(v))}`);
+      last = g;
+    });
+    for (const r of runs) if (r.length > 1) shapes.push(<polyline class={cls} points={r.join(" ")} />);
+  };
   if (rp) {
-    const pts = rp.map((p, i) => `${f(x((i + 0.5) * ride!.step))},${f(y(Math.min(p, yMax)))}`).join(" ");
-    shapes.push(<polyline class="gride" points={pts} />);
+    if (aligned) line(rp, (p) => y(Math.min(p, yMax)), (p) => Number.isFinite(p), "gride");
+    else shapes.push(<polyline class="gride" points={rp.map((p, i) => `${f(x((i + 0.5) * rstep))},${f(y(Math.min(p, yMax)))}`).join(" ")} />);
   }
   // Heart rate on its own scale (bpm, labelled on the right): from a little under the lowest to a little over
   // the highest reading, so the line uses the graph's height. Gaps (0) break the line.
@@ -121,9 +179,7 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
     if (vals.length > 1) {
       const lo = Math.max(30, Math.floor((Math.min(...vals) - 10) / 10) * 10), hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
       const yh = (v: number) => T + ph - ((v - lo) / (hi - lo)) * ph;
-      const runs: string[][] = [[]];
-      hrs.forEach((v, i) => (v > 0 ? runs[runs.length - 1].push(`${f(x((i + 0.5) * ride!.step))},${f(yh(v))}`) : runs[runs.length - 1].length && runs.push([])));
-      for (const r of runs) if (r.length > 1) shapes.push(<polyline class="ghr" points={r.join(" ")} />);
+      line(hrs, yh, (v) => v > 0, "ghr");
       if (!compact) for (const v of [lo, hi]) hrAxis.push(<text class="ghrl" x={W - Rm} y={f(yh(v) + (v === lo ? -4 : 12))}>{v} bpm</text>);
     }
   }
@@ -147,24 +203,46 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
   axes.push(<text class="gx" x={W - Rm} y={H - 2} text-anchor="end">min</text>);
   axes.push(<line class="gbase" x1={L} x2={W - Rm} y1={f(y(0))} y2={f(y(0))} />);
 
-  // Hover points: every 30 s of a ride (its trace step), or every minute of a planned workout.
-  const step = rp || hrs ? ride!.step : total > 5400 ? 60 : 30;
+  // Hover points: every 30 s of a ride (its trace step), or every minute of a planned workout; a skipped part
+  // says so, with the plan's target.
+  const step = rp || hrs ? rstep : total > 5400 ? 60 : 30;
   const pts = [];
-  for (let at = 0, i = 0; at < total; at += step, i++) {
-    const mid = at + step / 2;
-    let a = 0, seg = null;
-    for (const s of segs) {
-      if (mid < a + s.d) { seg = s; break; }
-      a += s.d;
+  const name = (s: any) => s.label || u.zones[segZone(s, u) - 1].name;
+  const planRow = (s: any, fr: number) => {
+    const pct = Math.round(pctAt(s, fr));
+    return ["Plan", u.at(pct) ? `${u.at(pct)} (${pct}%)` : `${pct}%`, `z${u.zoneOf(pct)}`];
+  };
+  for (const pc of pieces) {
+    const s: any = segs[pc.seg];
+    const len = pc.g1 - pc.g0;
+    const by = "skip" in pc ? 60 : step;
+    for (let k = 0; k < len; k += by) {
+      const mid = Math.min(len, k + by / 2);
+      const fr = pc.f0 + ((pc.f1 - pc.f0) * mid) / (len || 1);
+      const r: any[] = [];
+      if (s) r.push(planRow(s, fr));
+      let t: string;
+      if ("skip" in pc) {
+        r.push(["Skipped", "not ridden", "skip"]);
+        t = `Skipped${s ? ` · ${name(s)}` : ""}`;
+      } else {
+        const i = Math.floor((aligned ? pc.a + k : pc.g0 + k) / rstep);
+        if (rp && ride!.w![i] != null) r.push(["Your power", `${Math.round(ride!.w![i])} W`, "ride"]);
+        if (hrs && hrs[i] > 0) r.push(["Heart rate", `${Math.round(hrs[i])} bpm`, "hr"]);
+        t = `${clock(aligned ? pc.a + k : pc.g0 + k)}${s ? ` · ${name(s)}` : ""}`;
+      }
+      if (r.length) pts.push({ x: f(x(pc.g0 + mid)) / W, t, r });
     }
-    const r = [];
-    if (seg) {
-      const pct = Math.round(seg.p != null ? seg.p : seg.from + ((seg.to - seg.from) * (mid - a)) / seg.d);
-      r.push(["Plan", u.at(pct) ? `${u.at(pct)} (${pct}%)` : `${pct}%`, `z${u.zoneOf(pct)}`]);
+  }
+  // Past the plan (a ride longer than its workout, not lined up): the ride on its own.
+  if (!aligned && (rp || hrs)) {
+    const planEnd = pieces.length ? pieces[pieces.length - 1].g1 : 0;
+    for (let at = planEnd; at < total; at += step) {
+      const i = Math.floor(at / step), r: any[] = [];
+      if (rp && ride!.w![i] != null) r.push(["Your power", `${Math.round(ride!.w![i])} W`, "ride"]);
+      if (hrs && hrs[i] > 0) r.push(["Heart rate", `${Math.round(hrs[i])} bpm`, "hr"]);
+      if (r.length) pts.push({ x: f(x(at + step / 2)) / W, t: clock(at), r });
     }
-    if (rp && ride!.w![i] != null) r.push(["Your power", `${Math.round(ride!.w![i])} W`, "ride"]);
-    if (hrs && hrs[i] > 0) r.push(["Heart rate", `${Math.round(hrs[i])} bpm`, "hr"]);
-    if (r.length) pts.push({ x: f(x(mid)) / W, t: `${clock(at)}${seg ? ` · ${seg.label || u.zones[segZone(seg, u) - 1].name}` : ""}`, r });
   }
 
   return (

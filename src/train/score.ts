@@ -148,8 +148,81 @@ export function matchSteps(steps: Step[], power: any, ftp: number) {
       }
     }
     if (work) workEnd = cursor;
-    out.push({ label: seg.label || "", pct, d: len, target: Math.round(target), power: Math.round(got), score, work, ...(done ? { done } : {}) });
+    out.push({ label: seg.label || "", pct, d: len, target: Math.round(target), power: Math.round(got), score, work, start, ...(done ? { done } : {}) });
   }
+  return out;
+}
+
+// A piece of the ride graph: part of planned step `seg` (index into the flattened steps), either ridden (from
+// second a to b of the ride) or skipped (d seconds of the plan nobody rode). f0..f1 is the fraction of the step
+// it covers, for drawing ramps. seg -1: riding outside any planned step.
+export type Piece = { seg: number; f0: number; f1: number } & ({ a: number; b: number } | { skip: number });
+
+// Line the plan up with the ride: hard steps sit where they were found (matchSteps, only those ridden at 75% of
+// the target or more), the easy steps fill the time between them, and whatever wasn't ridden becomes a skipped
+// piece right after the part that was: the cut from a shortened effort, the end of a block that was cut short.
+// A closing cool-down (a falling ramp) is put at the end of the ride, so a ride that stops early still shows it.
+export function alignRide(steps: Step[], power: number[], ftp: number): Piece[] {
+  const segs = flatten(steps).filter((s: any) => s.d > 0);
+  const n = power.length;
+  if (!segs.length || !n || !ftp) return [];
+  const m = matchSteps(steps, power, ftp);
+  // anchors: hard steps ridden, in order and not overlapping
+  const at: ({ a: number; b: number } | null)[] = segs.map(() => null);
+  let end = 0;
+  segs.forEach((s: any, i: number) => {
+    const r: any = m[i];
+    if (!r || !r.work || r.power < 0.75 * r.target) return;
+    const len = r.done || r.d;
+    if (r.start < end || r.start + len > n) return;
+    at[i] = { a: r.start, b: r.start + len };
+    end = r.start + len;
+  });
+  const out: Piece[] = [];
+  const easy = (s: any) => segTarget(s) < 80;
+  const put = (i: number, a: number, b: number) => {
+    const d = segs[i].d, rode = b - a;
+    if (rode > 0) out.push({ seg: i, f0: 0, f1: Math.min(1, rode / d), a, b });
+    if (rode < d) out.push({ seg: i, f0: rode / d, f1: 1, skip: d - rode });
+  };
+  // Fill [g0, g1) of the ride with steps lo..hi-1 (none anchored).
+  const fill = (lo: number, hi: number, g0: number, g1: number, last: boolean) => {
+    const idx = [];
+    for (let i = lo; i < hi; i++) idx.push(i);
+    const ridable = idx.filter((i) => easy(segs[i]));
+    let tailCd = -1, cdLen = 0;
+    const lastI = idx[idx.length - 1];
+    if (last && lastI != null && easy(segs[lastI]) && segs[lastI].p == null && segs[lastI].from > segs[lastI].to) {
+      tailCd = lastI;
+      cdLen = Math.min(segs[lastI].d, g1 - g0);
+    }
+    const stop = g1 - cdLen;
+    const pool = ridable.filter((i) => i !== tailCd);
+    let t = g0;
+    for (const i of idx) {
+      if (i === tailCd) break;
+      if (!easy(segs[i])) {
+        put(i, t, t); // a hard step not ridden: all skipped
+        continue;
+      }
+      const isLast = i === pool[pool.length - 1];
+      const take = isLast ? stop - t : Math.min(segs[i].d, stop - t);
+      put(i, t, t + Math.max(0, take));
+      t += Math.max(0, take);
+    }
+    if (t < stop && !pool.length) out.push({ seg: -1, f0: 0, f1: 1, a: t, b: stop });
+    if (tailCd >= 0) put(tailCd, stop, g1);
+  };
+  let prev = -1, g = 0;
+  segs.forEach((_: any, i: number) => {
+    const an = at[i];
+    if (!an) return;
+    fill(prev + 1, i, g, an.a, false);
+    put(i, an.a, an.b);
+    prev = i;
+    g = an.b;
+  });
+  fill(prev + 1, segs.length, g, n, true);
   return out;
 }
 
