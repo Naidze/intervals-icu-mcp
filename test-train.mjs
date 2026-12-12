@@ -1715,7 +1715,7 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   assert(th.includes('class="card lift') && th.includes("Gym: legs") && th.includes("55 min") && th.includes("HR 102 (max 141)") && th.includes('aria-label="Heart rate graph"') && !/lift[^]*class="score/.test(th.split('class="card lift')[1].split("</div></div>")[0]), "Today shows the strength session and its heart rate, without a score");
   const dh = await (await req("/watts-next/day/" + tday)).text();
   assert(dh.includes('class="card lift') && dh.includes("Gym: legs"), "the day page shows it too");
-  assert(/Strength( <i class="mk ok"[^>]*>✓<\/i>| ✓)/.test(th) || /Strength ✓/.test(th), "the week shows the strength session as done");
+  assert(/<b>\w{3} \d+ <i class="mk ok"[^>]*>✓<\/i><\/b><span>Strength<\/span><em>Done/.test(th), "the week shows the strength session as done, its ✓ by the date like rides");
   // a second gym session and physio (type Other) each get their own card; the first gym session is the main one
   const pm = JSON.parse(store.get("train:plan")); delete pm.ridesCheckedAt; store.set("train:plan", JSON.stringify(pm));
   MOCKA = [MOCKA[0], { id: "i51", name: "Gym: upper", type: "WeightTraining", start_date_local: tday + "T18:00:00", moving_time: 2400, icu_training_load: 15 }, { id: "i52", name: "Physiotherapy", type: "Other", start_date_local: tday + "T12:00:00", moving_time: 2700, icu_training_load: 5 }, { id: "i53", name: "Walk", type: "Walk", start_date_local: tday + "T13:00:00", moving_time: 1200 }];

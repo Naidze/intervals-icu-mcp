@@ -471,7 +471,18 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
         <a class={`day${d === today ? " today" : ""}${d < today ? " past" : ""}${s ? " st-" + s.status : ""}`} href={`${base}/day/${d}`}>
           <b>
             {WEEKDAYS[i]} {Number(d.slice(8))}
-            {s ? <StatusMark s={s} /> : null}
+            {/* Every done day gets its ✓ here by the date: rides (score badge below), strength and runs alike. */}
+            {/* A ride taken off for the day doesn't hide the ✓ of the strength session or run shown instead. */}
+            {s && !off ? (
+              <StatusMark s={s} />
+            ) : lifted || run ? (
+              <>
+                {" "}
+                <OkMark />
+              </>
+            ) : s ? (
+              <StatusMark s={s} />
+            ) : null}
           </b>
           {w ? (
             <>
@@ -483,10 +494,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
             </>
           ) : hasGym && !run ? (
             <>
-              <span>
-                Strength{lifted ? " " : ""}
-                {lifted ? <OkMark /> : null}
-              </span>
+              <span>Strength</span>
               <em>{lifted ? `Done · ${longDur(lifted.time)}` : "Strength session"}</em>
             </>
           ) : run ? (
