@@ -6,7 +6,10 @@
 //    drift), and count three times as much as easy ones. Steps of 2 minutes and longer use a normalised power
 //    (30 s rolling, 4th-power mean), so coasting outdoors isn't held against an endurance ride; shorter ones use
 //    the plain average. On target is within ±5% (sprints: at least 85%), and the score falls to 0 at ±25%. Easy
-//    steps only lose points for riding well above (or far below) them.
+//    steps only lose points for riding well above (or far below) them. A hard step that was cut short (say 10
+//    minutes of a planned 15 at the right power) is found as the effort itself: its power is judged on the part
+//    ridden, and the step's score is scaled by how much of it was done, rather than averaging the power over the
+//    full planned window with easy riding in it.
 //  - Duration (15%): moving time against the planned time; short rides lose points, long ones only from +30%.
 //  - Load (15%): training load against the planned load.
 // Without a power stream the score rests on duration and load.
@@ -49,6 +52,34 @@ function prep(p: any) {
   return { cum, cum4, roll, n };
 }
 
+// The longest effort at or near the target power in [lo, hi): seconds where the 30 s average (centred) is at
+// least thr, with dips of up to 20 s bridged (a gear change, a drink). The effort must start by `latest`; its
+// length is capped at maxLen. Returns { a, len } or null.
+function effortRun(P: any, lo: number, hi: number, latest: number, thr: number, maxLen: number): { a: number; len: number } | null {
+  const c = (t: number) => {
+    const a = Math.max(0, t - 15), b = Math.min(P.n, t + 15);
+    return (P.cum[b] - P.cum[a]) / (b - a);
+  };
+  let best = null as { a: number; len: number } | null;
+  let start = -1, last = -1;
+  const close = () => {
+    if (start < 0 || start > latest) return;
+    const len = Math.min(maxLen, last - start + 1);
+    if (!best || len > best.len) best = { a: start, len };
+  };
+  for (let t = lo; t < hi; t++) {
+    if (c(t) >= thr) {
+      if (start < 0 || t - last > 20) {
+        close();
+        start = t;
+      }
+      last = t;
+    }
+  }
+  close();
+  return best;
+}
+
 function stepScore(r: number, pct: number) {
   if (pct >= 150) return clamp((r - 0.6) / 0.25); // sprints: 85% of the target or more is a full sprint
   if (pct >= 80) {
@@ -66,7 +97,7 @@ export function matchSteps(steps: Step[], power: any, ftp: number) {
   const segs = flatten(steps).filter((s: any) => s.d > 0);
   const P = prep(power);
   const out = [];
-  let planT = 0, drift = 0, cursor = 0;
+  let planT = 0, drift = 0, cursor = 0, workEnd = 0;
   for (const seg of segs) {
     const len = Math.round(seg.d);
     const pct = segTarget(seg);
@@ -96,8 +127,28 @@ export function matchSteps(steps: Step[], power: any, ftp: number) {
     } else start = Math.max(start, Math.min(cursor, P.n - len));
     cursor = start + len;
     const target = (pct / 100) * ftp;
-    const got = windowPower(P.cum, P.cum4, P.roll, start, len);
-    out.push({ label: seg.label || "", pct, d: len, target: Math.round(target), power: Math.round(got), score: stepScore(target ? got / target : 0, pct), work });
+    let got = windowPower(P.cum, P.cum4, P.roll, start, len);
+    let score = stepScore(target ? got / target : 0, pct);
+    let done = 0;
+    if (work && pct < 150 && len >= 180 && score < 0.95 && target) {
+      // Cut short? Find the effort itself near where the plan put it and judge the part that was ridden.
+      const lo = Math.max(workEnd, start - 300), latest = start + 300;
+      const run = effortRun(P, lo, Math.min(P.n, latest + len), latest, 0.88 * target, len);
+      if (run && run.len >= Math.max(60, len * 0.25) && run.len < len) {
+        const pw = windowPower(P.cum, P.cum4, P.roll, run.a, run.len);
+        const part = stepScore(pw / target, pct) * clamp(run.len / (0.95 * len));
+        if (part >= score - 0.02) {
+          score = part;
+          got = pw;
+          done = run.len;
+          start = run.a;
+          drift = start - (planT - len);
+          cursor = start + done;
+        }
+      }
+    }
+    if (work) workEnd = cursor;
+    out.push({ label: seg.label || "", pct, d: len, target: Math.round(target), power: Math.round(got), score, work, ...(done ? { done } : {}) });
   }
   return out;
 }
@@ -135,7 +186,11 @@ export function scoreRide(w: Workout, ride: any) {
     if (low && low.score < 0.9) {
       const same = pool.filter((s) => s.label === low.label && s.pct === low.pct);
       const nth = same.length > 1 ? ` ${same.indexOf(low) + 1} of ${same.length}` : "";
-      worst = `${low.label || (low.work ? "Effort" : "Easy part")}${nth}: ${low.power} W against ${low.target} W`;
+      const name = `${low.label || (low.work ? "Effort" : "Easy part")}${nth}`;
+      const min = (sec: number) => Math.round(sec / 60);
+      worst = low.done
+        ? `${name}: ${min(low.done)} of ${min(low.d)} min at ${low.power} W, target ${low.target} W`
+        : `${name}: ${low.power} W against ${low.target} W`;
     }
   }
   const total = exec == null ? 0.5 * dur + 0.5 * load : 0.7 * exec + 0.15 * dur + 0.15 * load;
