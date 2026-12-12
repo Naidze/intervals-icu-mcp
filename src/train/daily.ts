@@ -138,8 +138,8 @@ export async function refreshReadiness(env: Env, owner: any, today: Day) {
 // Score rides marked done (0-10 against the planned workout) from their power streams: a few per run, each
 // stream call time-limited; a ride whose stream can't be read is tried again on later runs, then scored
 // from duration and load only.
-// v2 also keeps the ride's own numbers (s.actual.ride) and its power trace (KV train:ride:<date>); v3 adds heart rate; v4 scores only the matched ride (not commutes).
-const SCORE_V = 4;
+// v2 also keeps the ride's own numbers (s.actual.ride) and its power trace (KV train:ride:<date>); v3 adds heart rate; v4 scores only the matched ride (not commutes); v5 judges cut-short efforts on the part ridden.
+const SCORE_V = 5;
 const needsScore = (s: Session, today: Day) => s.status === "done" && s.actual && (s.actual.score == null || s.actual.v !== SCORE_V) && !s.actual.noscore && s.date >= addDays(today, -3) && s.date <= today;
 const rideKey = (date: Day) => "train:ride:" + date;
 export const getRideTrace = (env: Env, date: Day) => env.USERS.get(rideKey(date), "json").catch(() => null);

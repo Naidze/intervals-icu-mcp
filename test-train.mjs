@@ -16,7 +16,7 @@ import { AI_CONFIG } from "./src/train/ai-config.js";
 import { replyText } from "./src/train/workersai.js";
 import { alternatives, makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
-import { perSecond, scoreRide } from "./src/train/score.js";
+import { perSecond, scoreRide, matchSteps } from "./src/train/score.js";
 import { liftCards } from "./src/train/cards.js";
 import { isNo, isYes, restInside, toDraft } from "./src/train/photo.js";
 import { draftCard } from "./src/train/cards.js";
@@ -1499,6 +1499,18 @@ await post("/watts-next/plan/end", {});
   const np = scoreRide(e, { time: e.duration * 0.5, load: e.tss * 0.5, ftp });
   assert(!np.power && np.score < 3, "without power the score comes from time and load");
   assert(perSecond([100, 200], [0, 2]).join() === "100,0,200", "power stream gaps count as 0 W");
+  // tempo reps cut short (10 of 15 min) at the right power, the second one a few minutes early
+  {
+    const tw = workoutById("end-120-tempo"), f = 221;
+    const seg = (n, x) => Array.from({ length: n }, (_, i) => x + ((i % 5) - 2));
+    const short = [...seg(600, 115), ...seg(1800, 145), ...seg(600, 175), ...seg(25, 0), ...seg(935, 118), ...seg(180, 180), ...seg(420, 170), ...seg(900, 109)];
+    const st = matchSteps(tw.steps, short, f).filter((x) => x.work);
+    assert(st.length === 2 && st.every((x) => x.done >= 540 && x.done <= 600 && x.power >= 168 && x.score > 0.6 && x.score < 0.75), `each cut-short rep is judged on the 10 minutes ridden (${st.map((x) => x.done + "s " + x.power + "W " + x.score.toFixed(2))})`);
+    const ss = scoreRide(tw, { time: 5400, load: 66, watts: short, ftp: f });
+    assert(/^Tempo \d of 2: 10 of 15 min at 1[67]\d W, target 181 W$/.test(ss.worst) && ss.score >= 7.3 && ss.score < 8.5, `the explanation says how much of the rep was done (${ss.score}, ${ss.worst})`);
+    const full = scoreRide(tw, { time: tw.duration, load: tw.tss, ftp: f, watts: rideOf(tw, undefined, 0).map((x) => x * 221 / 230) });
+    assert(full.score >= 9.5 && !full.worst, "full reps on target still score close to 10");
+  }
 }
 
 // --- commutes ---
