@@ -625,6 +625,7 @@ You can change the plan with the tools, but only when the athlete asks for a cha
 - Which weeks are recovery weeks is set with recovery_week (the Plan chart shows it); adding or easing rides doesn't make a week a recovery week. When the athlete asks to make a different week the recovery week, call recovery_week. If the athlete has already changed the sessions themselves or wants them kept, use replan: false.
 - more_tools loads Intervals.icu and Garmin tools (finished activities, wellness, the calendar, the rider's library, Garmin data) when a question needs data the plan doesn't have or a change outside the plan. The plan's own workouts are changed only with the plan tools above (set_ride, move_ride, skip_ride, build_workout), never with delete_workout or update_workout. Read tools answer questions; use write tools only when the athlete asks for that change.
 - When the athlete says last night's watch data is wrong (the watch died, was charging, wasn't worn, a resting HR or sleep that can't be right), call last_night with ignore true; with ignore false when they want it counted again. Don't skip or ease rides for it yourself: readiness is worked out again after.
+- "Tomorrow" is exactly the day after today, and a weekday is the date written next to it in the data. When the athlete wants to rest or ease off for a session or event ("rest my legs for tomorrow's strength", "fresh for Saturday's race"), change the ride(s) BEFORE that day: for tomorrow's session that is today's ride. Never change the day of that session or a later day for it. If the day the athlete names has no ride, say so; don't change another day instead.
 - After changing things, say in one or two sentences what you changed, only what the tools reported.
 - To change something, call the tool. Never write a tool call, JSON or a workout id in your answer, not even as an example.
 - When you suggest a workout of the other sport (a run on a cycling plan), build it with build_workout so the athlete sees the preview, rather than only naming library workouts.
@@ -712,6 +713,29 @@ const TOOLS = [
     ],
   },
 ];
+
+// "Rest my legs for tomorrow's strength", "easy before Saturday's race": the athlete wants to be fresh for a session
+// on a later day, so only rides BEFORE it may change. Returns that session's date, or null. The coach once took
+// "maybe rest legs for tomorrow's strength" on Sun 13 Dec as "ease tomorrow's ride" and picked Tue 15 (2026-12-13).
+const WEEKDAY_RE = "monday|tuesday|wednesday|thursday|friday|saturday|sunday";
+export function freshFor(text: any, today: Day): Day | null {
+  const t = String(text || "").toLowerCase().replace(/[’`]/g, "'");
+  if (!/\b(rest|fresh|recover\w*|ease|easy|easier|light\w*|save (my )?legs|spare|tired legs)\b/.test(t)) return null;
+  // "for tomorrow's strength", "before tomorrow", "Saturday's race". Not "an easy ride for tomorrow" (that one is
+  // tomorrow's) and not "ease tomorrow's ride" (that is the day itself).
+  const day = `(tomorrow|${WEEKDAY_RE})`, own = "(?:'s|s)", what = "(?:strength|gym|lift\\w*|weights|leg day|race|event|game|match|session|workout|ride|run)";
+  const m = new RegExp(`\\b(?:for|ahead of)\\s+(?:my\\s+|the\\s+)?${day}${own}\\s+${what}\\b`).exec(t) ||
+    new RegExp(`\\bbefore\\s+(?:my\\s+|the\\s+)?${day}(?:${own})?\\b`).exec(t) ||
+    new RegExp(`\\b${day}${own}\\s+(?:strength|gym|lift\\w*|weights|leg day|race|event|game|match)\\b`).exec(t);
+  if (!m) return null;
+  if (m[1] === "tomorrow") return addDays(today, 1);
+  const want = WEEKDAY_RE.split("|").indexOf(m[1]); // 0 = Monday
+  for (let n = 1; n <= 7; n++) {
+    const d = addDays(today, n);
+    if ((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7 === want) return d;
+  }
+  return null;
+}
 
 // The athlete's own words ask for a day off: a skip needs that, so the coach never drops a workout by itself
 // (it once skipped today's ride when asked to "create" a run in its place).
@@ -827,6 +851,12 @@ function runTool(plan: Plan, call: any, today: string, ctx: any = {}) {
       (w: any) => w.cat === a.category && (!a.max_minutes || w.duration <= a.max_minutes * 60) && (!a.min_minutes || w.duration >= a.min_minutes * 60)
     ).slice(0, 25);
     return { workouts: list.map((w: any) => ({ id: w.id, name: w.name, minutes: Math.round(w.duration / 60), load: w.tss, level: w.level })) };
+  }
+  // Resting for a later session: a change on that day or after it doesn't help, the day before does.
+  const event = ctx.lastUser != null && ["set_ride", "skip_ride", "build_workout", "custom_ride"].includes(call.name) ? freshFor(ctx.lastUser, today) : null;
+  if (event && typeof a.date === "string" && a.date >= event) {
+    const before = addDays(event, -1);
+    return { error: `The athlete wants to be fresh for their session on ${event}, so change a ride BEFORE it: ${before}${before === today ? " (today)" : ""}, not ${a.date}. If ${before} has no ride, say so and change nothing.` };
   }
   if (call.name === "build_workout" || call.name === "custom_ride") {
     const res = buildDraft({ ...a, sport: a.sport || (call.name === "custom_ride" ? "ride" : "") }, today);
@@ -1026,10 +1056,12 @@ const TOOL_NAMES = [...WORKERS_TOOLS.map((t: any) => t.name), "more_tools", ...M
 // An answer that says something was built or changed ("Here's a preview", "I'll build a Tempo run") while no
 // tool was called: nothing happened, and the athlete sees no preview. The model is told so once and asked to make
 // the call; if it still doesn't, the next model in the chain gets a go (its plain answer is kept in case none does).
-const FUTURE = "build|create|add|put|move|swap|skip|set|change|replace|make|update|save|schedule|find|search|look for|show you";
-const PAST = "built|created|added|put|moved|swapped|switched|skipped|set|changed|replaced|made|updated|saved|scheduled";
+// "ease", "shorten" too: the coach once answered "I'll ease tomorrow's ride. Changed Tue 15 Dec from Endurance 60 to
+// Endurance 30." with no tool call, so nothing changed while the athlete read that it had (2026-12-13).
+const FUTURE = "build|create|add|put|move|swap|skip|set|change|replace|make|update|save|schedule|find|search|look for|show you|ease|shorten|lighten|reduce|lower|cut|trim|remove|cancel";
+const PAST = "built|created|added|put|moved|swapped|switched|skipped|set|changed|replaced|made|updated|saved|scheduled|eased|shortened|lightened|reduced|lowered|trimmed|removed|cancelled";
 // Without "have": the words that can't be read another way ("I set off at 7" isn't a claim).
-const PAST_BARE = "built|created|added|moved|swapped|switched|skipped|changed|replaced|updated|saved|scheduled";
+const PAST_BARE = "built|created|added|moved|swapped|switched|skipped|changed|replaced|updated|saved|scheduled|eased|shortened|lightened|reduced|lowered|trimmed|removed|cancelled";
 // An answer that opens with "Done!" or "Swapped it" but called no tool: the coach answered a friend's "change it
 // to a similar run" with only "Done", and nothing changed. Only at the start: "once you're done" or "today's ride
 // was changed this morning" (the app's own change) don't count.
