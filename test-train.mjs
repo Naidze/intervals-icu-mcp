@@ -812,6 +812,19 @@ delete G.custom;
   assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === gToday).status === "skipped", "a skip the athlete asked for works");
   delete G.skipCall;
   await post(`/watts-next/day/${gToday}`, { action: "unskip" });
+  // "Maybe rest legs for tomorrow's strength?" (2026-12-13) means today's ride. The coach eased the ride two days
+  // later instead. A change on the strength day or after it is refused and the model is told which day to change.
+  G.skipCall = { date: addDays0(gToday, 2) };
+  const nFresh = G.calls.length;
+  await post("/watts-next/coach", { q: "xskipx: maybe rest legs for tomorrows strength?" });
+  assert(G.calls.slice(nFresh).some((c) => c.body.contents.at(-1).parts[0].functionResponse?.response.error?.includes(`BEFORE it: ${gToday} (today)`)) &&
+    allSessions(JSON.parse(store.get("train:plan"))).every((x) => x.date !== addDays0(gToday, 2) || x.status !== "skipped"), "resting for tomorrow's strength can't change a later day; the coach is pointed at today");
+  const { freshFor } = await import("./src/train/gemini.js");
+  assert(freshFor("maybe rest legs for tomorrows strength?", "2026-12-13") === "2026-12-14" && freshFor("easy before Saturday's race", "2026-12-13") === "2026-12-19" &&
+    freshFor("ease tomorrow's ride", "2026-12-13") === null && freshFor("build an easy ride for tomorrow", "2026-12-13") === null && freshFor("skip tomorrow", "2026-12-13") === null,
+    "resting for a later session is told apart from changing that day");
+  delete G.skipCall;
+  await post(`/watts-next/day/${gToday}`, { action: "unskip" });
   // "Remove 8x1 intervals this Saturday": an 8×1 the rider added to the calendar themselves, next to the plan's
   // Endurance ride. The coach once skipped the Endurance ride instead.
   const { namesOther } = await import("./src/train/gemini.js");
@@ -2726,6 +2739,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   // got only "Done", and nothing changed. A bare "Done" is now a claim without a call: the model is asked once
   // to make it, and a swap shows the run's steps and graph as a preview before anything changes.
   const { promisesAction, todayLine } = await import("./src/train/gemini.js");
+  assert(promisesAction("I'll ease tomorrow's ride.\nChanged Tue 15 Dec from Endurance 60 to Endurance 30.") && promisesAction("I've shortened today's ride to 30 min.") && !promisesAction("An easy ride today keeps your legs fresh."), "\"I'll ease\" / \"I've shortened\" without a tool call count as claims");
   assert(promisesAction("Done.") && promisesAction("Done! Enjoy the run.") && promisesAction("Swapped it for VO2max 6×2.") && !promisesAction("Once you're done, eat well.") && !promisesAction("Done with today? Great job.") && !promisesAction("Today's ride was changed this morning because your HRV was low."), "a bare \"Done\" with no tool call counts as a claim; \"done\" elsewhere doesn't");
   const pl = JSON.parse(store.get("train:plan"));
   const day = allSessions(pl).find((x) => x.status === "planned" && x.date >= gToday)?.date;
