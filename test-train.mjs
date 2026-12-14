@@ -2973,6 +2973,25 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   Date.now = realNow;
   assert(snap.bb.now === 88 && snap.bb.high === 88 && snap.bb.overnight === 65 && snap.bb.low <= 25 && snap.bb.points.length > 30 && snap.bb.sleep[1] > snap.bb.sleep[0], "Body Battery: now, today's high, overnight charge, low and the 24 h line");
   assert(snap.bb.acts.length === 1, "the activity inside the Body Battery window is marked");
+  assert(snap.bb.points[0][0] === 0 && snap.bb.ev.length === 1 && snap.bb.ev[0][0] === "sleep" && snap.bb.ev[0][3] === 65, "Body Battery: yesterday's points fill the 24 h window from its edge, and Garmin's sleep event carries its charge");
+  {
+    // Garmin's real report: ~6 key points a day, and events with their charge or drain.
+    const saved = GARMIN.data["/wellness-service/wellness/bodyBattery"];
+    const ev = (type, start, mins, impact) => ({ eventType: type, eventStartTimeGmt: start, durationInMilliseconds: mins * 60e3, bodyBatteryImpact: impact });
+    GARMIN.data["/wellness-service/wellness/bodyBattery"] = [
+      { date: "2026-12-03", startTimestampGMT: "2026-12-02T22:00:00.0", startTimestampLocal: "2026-12-03T00:00:00.0", bodyBatteryValuesArray: [[Date.parse("2026-12-02T22:00:00Z"), 15], [Date.parse("2026-12-03T05:00:00Z"), 80], [Date.parse("2026-12-03T10:00:00Z"), 60], [Date.parse("2026-12-03T20:00:00Z"), 30]], bodyBatteryActivityEvent: [ev("STRESS", "2026-12-03T09:00:00.0", 60, -7)] },
+      { date: T, startTimestampGMT: "2026-12-03T22:00:00.0", startTimestampLocal: "2026-12-04T00:00:00.0", bodyBatteryValuesArray: [[Date.parse("2026-12-03T22:00:00Z"), 28], [Date.parse("2026-12-04T05:00:00Z"), 90]], bodyBatteryActivityEvent: [ev("SLEEP", "2026-12-03T21:30:00.0", 450, 62), ev("STRESS", "2026-12-03T09:00:00.0", 60, -7)] },
+    ];
+    Date.now = () => Date.parse("2026-12-04T05:30:00Z");
+    const s2 = await garminSnapshot(env, rider, T);
+    Date.now = realNow;
+    GARMIN.data["/wellness-service/wellness/bodyBattery"] = saved;
+    // Window 2026-12-03 05:00 → 12-04 05:00: yesterday's 05:00, 10:00 and 20:00 readings, then today's two.
+    assert(s2.bb.points.length === 5 && s2.bb.points[0][0] === 0 && s2.bb.points[0][1] === 80 && s2.bb.points[4][1] === 90 && s2.bb.low === 28, "Body Battery keeps every Garmin reading of the last 24 h, yesterday's included");
+    assert(s2.bb.ev.length === 2 && s2.bb.ev[0][0] === "stress" && s2.bb.ev[0][3] === -7 && s2.bb.ev[1][0] === "sleep" && s2.bb.ev[1][3] === 62, "Garmin's events in the window, each once, with their charge or drain");
+    const pg = await (await readinessPage({ base: "/watts-next", athlete: null }, { readiness: { date: T, score: 70, band: "go", reasons: [], source: "garmin" } }, s2, T)).text();
+    assert(pg.includes('class="stressband"') && pg.includes("Sleep +62") && pg.includes("−7") && (pg.match(/class="bbdot"/g) || []).length === 5, "the Body Battery chart shades the events, labels them and dots Garmin's readings");
+  }
   assert(snap.sleep.score === 88 && snap.sleep.lastNight && snap.sleep.deep === 100 && snap.sleep.nights.length === 2, "sleep: last night's score and stages, and the nights before");
   assert(snap.hrv.last === 72 && snap.hrv.lo === 51 && snap.hrv.status === "BALANCED" && snap.hrv.nights.length === 2, "HRV against its baseline");
   assert(snap.stress.days.length === 3 && snap.stress.roll === 17, "stress: each day and the 3-day rolling average");

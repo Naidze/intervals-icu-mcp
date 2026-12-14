@@ -130,6 +130,49 @@ export function trainingStatus(acute: number, chronic: number, vo2: any) {
   return { key: "maintaining", label: "Maintaining", text: "Load keeps your fitness where it is." };
 }
 
+// Body Battery from Garmin's daily reports (yesterday's and today's), see garminSnapshot. Exported for previews.
+export function bbWindow(bbRep: any, today: Day) {
+  const reps = listOf(bbRep).filter((r) => Array.isArray(r?.bodyBatteryValuesArray));
+  const pts = reps.flatMap((r) => r.bodyBatteryValuesArray).filter((p) => Array.isArray(p) && num(p[0]) != null && num(p[1]) != null).sort((a, b) => a[0] - b[0]);
+  const todayRep = reps.find((r) => dayOf(r) === today);
+  const offMs = (() => {
+    const r = todayRep || reps[0];
+    const d = gmtMs(r?.startTimestampLocal) - gmtMs(r?.startTimestampGMT);
+    return Number.isFinite(d) ? d : 0;
+  })();
+  if (!pts.length) return { offMs, bb: null };
+  const end = pts[pts.length - 1][0], start = end - 24 * 36e5;
+  const keep: number[][] = [];
+  const before = pts.filter((p) => p[0] < start).pop(), after = pts.find((p) => p[0] >= start);
+  if (before && after && after[0] > start) keep.push([0, Math.round(before[1] + ((after[1] - before[1]) * (start - before[0])) / (after[0] - before[0]))]);
+  let lastT = -Infinity;
+  for (const p of pts) if (p[0] >= start && (p[0] - lastT >= 3 * 60e3 || p === pts[pts.length - 1])) keep.push([Math.round((p[0] - start) / 60e3), p[1]]), (lastT = p[0]);
+  const sleepEv = (todayRep?.bodyBatteryActivityEvent || []).find((e: any) => e.eventType === "SLEEP");
+  const sl0 = gmtMs(sleepEv?.eventStartTimeGmt), sl1 = sl0 + (num(sleepEv?.durationInMilliseconds) || 0);
+  const todays = pts.filter((p) => p[0] + offMs >= Date.parse(today + "T00:00:00Z"));
+  const seen = new Set();
+  const ev = reps
+    .flatMap((r) => (Array.isArray(r.bodyBatteryActivityEvent) ? r.bodyBatteryActivityEvent : []))
+    .map((e: any) => {
+      const s0 = gmtMs(e?.eventStartTimeGmt), s1 = s0 + (num(e?.durationInMilliseconds) || 0);
+      return [String(e?.eventType || "").toLowerCase(), Math.round((s0 - start) / 60e3), Math.round((s1 - start) / 60e3), num(e?.bodyBatteryImpact)];
+    })
+    .filter((e: any[]) => e[0] && Number.isFinite(e[1]) && e[2] > Math.max(0, e[1]) && e[1] < 1440 && !seen.has(e[0] + e[1]) && seen.add(e[0] + e[1]))
+    .sort((a: any[], b: any[]) => a[1] - b[1]);
+  const bb = {
+    start: start + offMs, // local time of the first point, as ms "in UTC" (for hour labels)
+    points: keep,
+    now: pts[pts.length - 1][1],
+    high: todays.length ? Math.max(...todays.map((p) => p[1])) : null,
+    low: Math.min(...keep.map((p) => p[1])),
+    overnight: num(sleepEv?.bodyBatteryImpact),
+    sleep: Number.isFinite(sl0) && sl1 > sl0 ? [Math.round((sl0 - start) / 60e3), Math.round((sl1 - start) / 60e3)] : null,
+    ev,
+    edge: keep.length > 0 && keep[0][0] === 0 && !!before && !!after && after[0] > start, // first point is worked out at the window's edge
+  };
+  return { offMs, bb };
+}
+
 // Read and condense everything for `today` (the rider's local date). Each call fails on its own; a snapshot with
 // nothing in it is null.
 export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (p: any, f: any) => p.catch(() => f)) {
@@ -150,33 +193,13 @@ export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (
   const now = Date.now();
   const out: any = { date: today, at: new Date(now).toISOString() };
 
-  // Body Battery: the last 24 h (15-min points, [minutes from start, level]), the night's charge and the day's figures.
-  const reps = listOf(bbRep).filter((r) => Array.isArray(r?.bodyBatteryValuesArray));
-  const pts = reps.flatMap((r) => r.bodyBatteryValuesArray).filter((p) => Array.isArray(p) && num(p[0]) != null && num(p[1]) != null).sort((a, b) => a[0] - b[0]);
-  const todayRep = reps.find((r) => dayOf(r) === today);
-  const offMs = (() => {
-    const r = todayRep || reps[0];
-    const d = gmtMs(r?.startTimestampLocal) - gmtMs(r?.startTimestampGMT);
-    return Number.isFinite(d) ? d : 0;
-  })();
-  if (pts.length) {
-    const end = pts[pts.length - 1][0], start = end - 24 * 36e5;
-    const keep = [];
-    let lastT = -Infinity;
-    for (const p of pts) if (p[0] >= start && (p[0] - lastT >= 15 * 60e3 || p === pts[pts.length - 1])) keep.push([Math.round((p[0] - start) / 60e3), p[1]]), (lastT = p[0]);
-    const sleepEv = (todayRep?.bodyBatteryActivityEvent || []).find((e: any) => e.eventType === "SLEEP");
-    const sl0 = gmtMs(sleepEv?.eventStartTimeGmt), sl1 = sl0 + (num(sleepEv?.durationInMilliseconds) || 0);
-    const todays = pts.filter((p) => p[0] + offMs >= Date.parse(today + "T00:00:00Z"));
-    out.bb = {
-      start: start + offMs, // local time of the first point, as ms "in UTC" (for hour labels)
-      points: keep,
-      now: pts[pts.length - 1][1],
-      high: todays.length ? Math.max(...todays.map((p) => p[1])) : null,
-      low: Math.min(...keep.map((p) => p[1])),
-      overnight: num(sleepEv?.bodyBatteryImpact),
-      sleep: Number.isFinite(sl0) && sl1 > sl0 ? [Math.round((sl0 - start) / 60e3), Math.round((sl1 - start) / 60e3)] : null,
-    };
-  }
+  // Body Battery: the last 24 h as [minutes from start, level], the night's charge and the day's figures. Garmin's
+  // Personal API gives only its key points (about 6 a day: midnight, wake, peaks, turns, latest; the dense curve
+  // in Garmin's app isn't shared), so every point of yesterday's and today's reports inside the window is kept, and
+  // the line starts at the window's edge from yesterday's points either side of it. Garmin's events (sleep, workouts,
+  // stress, rest) with their charge or drain explain each rise and drop: ev = [kind, start, end, impact].
+  const { offMs, bb: bbOut } = bbWindow(bbRep, today);
+  if (bbOut) out.bb = bbOut;
 
   // Sleep: last night's stages and score, and the last 7 nights.
   const nights = listOf(sleeps, "data", "dailySleepSummaries", "sleepSummaries")

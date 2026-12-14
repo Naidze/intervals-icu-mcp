@@ -124,6 +124,46 @@ svg.ch {
 .actband {
   fill: color-mix(in srgb, var(--z5) 16%, transparent);
 }
+.stressband {
+  fill: color-mix(in srgb, var(--z6) 14%, transparent);
+}
+.restband {
+  fill: color-mix(in srgb, var(--z3) 16%, transparent);
+}
+.ev-sleep,
+.ev-nap {
+  fill: var(--z2);
+}
+.ev-activity {
+  fill: var(--z5);
+}
+.ev-stress {
+  fill: var(--z6);
+}
+.ev-recovery {
+  fill: var(--z3);
+}
+.bbdot {
+  fill: var(--card);
+  stroke: var(--z2);
+  stroke-width: 2;
+}
+.evk {
+  padding: 0 4px;
+  border-radius: 4px;
+}
+.sleepk {
+  background: color-mix(in srgb, var(--z2) 18%, transparent);
+}
+.actk {
+  background: color-mix(in srgb, var(--z5) 22%, transparent);
+}
+.stressk {
+  background: color-mix(in srgb, var(--z6) 20%, transparent);
+}
+.restk {
+  background: color-mix(in srgb, var(--z3) 22%, transparent);
+}
 .bbarea {
   fill: color-mix(in srgb, var(--z2) 22%, transparent);
 }

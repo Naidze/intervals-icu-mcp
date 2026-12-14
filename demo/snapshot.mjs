@@ -362,7 +362,7 @@ function bbDay(d) {
   const prev = d > add(TODAY, -40) ? bbDay(add(d, -1)) : null;
   const ride = rideFor(d);
   const vals = [];
-  let v = prev ? prev.bodyBatteryValuesArray.at(-1)[1] : 30;
+  let v = prev ? prev._last : 30;
   for (let m = 0; m < 24 * 60; m += 15) {
     const t = dayMs(d) + m * 60e3;
     if (t > Date.now()) break;
@@ -372,14 +372,23 @@ function bbDay(d) {
     v = Math.max(5, Math.min(100, v));
     vals.push([t, Math.round(v)]);
   }
-  const atWake = vals[Math.min(vals.length - 1, 28)][1], atBed = prev ? prev.bodyBatteryValuesArray.find((x) => x[0] >= dayMs(add(d, -1)) + (23 * 60 + 5) * 60e3)?.[1] ?? vals[0][1] : vals[0][1];
+  const atWake = vals[Math.min(vals.length - 1, 28)][1], atBed = prev ? prev._all.find((x) => x[0] >= dayMs(add(d, -1)) + (23 * 60 + 5) * 60e3)?.[1] ?? vals[0][1] : vals[0][1];
+  // Garmin's report keeps only key points (midnight, wake, turns, bedtime, latest), plus events with their impact.
+  const at = (m) => vals.find((x) => x[0] >= dayMs(d) + m * 60e3);
+  const rideEnd = ride ? 7 * 60 + 5 + Math.round(ride.moving_time / 60) : null;
+  const keys = [0, 7 * 60, ride ? 7 * 60 + 5 : null, rideEnd, 13 * 60 + 30, 15 * 60, 23 * 60 + 5].filter((m) => m != null).map(at);
+  const key = [...new Set([...keys, vals.at(-1)].filter(Boolean))].sort((a, b) => a[0] - b[0]);
+  const events = [{ eventType: "SLEEP", eventStartTimeGmt: add(d, -1) + "T23:05:00.0", durationInMilliseconds: 7.9 * 36e5, bodyBatteryImpact: atWake - atBed }];
+  if (ride && at(rideEnd)) events.push({ eventType: "ACTIVITY", eventStartTimeGmt: d + "T07:05:00.0", durationInMilliseconds: ride.moving_time * 1e3, bodyBatteryImpact: at(rideEnd)[1] - at(7 * 60 + 5)[1] });
+  if (at(15 * 60)) events.push({ eventType: "STRESS", eventStartTimeGmt: d + "T13:30:00.0", durationInMilliseconds: 90 * 60e3, bodyBatteryImpact: at(15 * 60)[1] - at(13 * 60 + 30)[1] });
   const out = {
     date: d,
     startTimestampGMT: d + "T00:00:00.0",
     startTimestampLocal: d + "T00:00:00.0",
-    bodyBatteryValuesArray: vals,
-    bodyBatteryActivityEvent: [{ eventType: "SLEEP", eventStartTimeGmt: add(d, -1) + "T23:05:00.0", durationInMilliseconds: 7.9 * 36e5, bodyBatteryImpact: atWake - atBed }],
+    bodyBatteryValuesArray: key,
+    bodyBatteryActivityEvent: events,
   };
+  Object.defineProperties(out, { _last: { value: vals.at(-1)?.[1] ?? v }, _all: { value: vals } });
   bbMemo.set(d, out);
   return out;
 }
