@@ -469,6 +469,23 @@ export function yesterdayLine(plan: Plan, today: Day) {
   return `YESTERDAY (${y}): ${bits.length ? `the rider ${bits.join(", ")}.` : "a rest day: no ride, no strength session, no run."}${lift || isStrengthDay(plan, y) ? "" : " It was NOT a strength day."}`;
 }
 
+// One plain line on what tomorrow holds, by its workout name and kind, so a note or answer about tomorrow never
+// guesses it (on Mon 14 Dec a note called Tuesday's Endurance 60 a "recovery ride", while an old chat message
+// said Endurance 30).
+const KIND: Record<string, string> = { quality: "a key session", long: "the long ride", easy: "an easy ride", endurance: "an endurance ride", openers: "openers", test: "a test" };
+export function tomorrowLine(plan: Plan, today: Day) {
+  const d = addDays(today, 1);
+  const live = allSessions(plan).filter((s) => s.date === d && s.status !== "skipped");
+  const strength = isStrengthDay(plan, d) ? " It is a strength day with the rider's own coach." : "";
+  if (!live.length) return `TOMORROW (${d}): no ride.${strength}`;
+  const what = live.map((s) => {
+    const w = workoutById(s.workoutId);
+    const kind = w?.sport === "run" ? "a run" : KIND[s.role!] || "a ride";
+    return `${w?.name} (${Math.round((w?.duration || 0) / 60)} min, ${w?.tss} TSS, ${kind}${s.status === "done" ? ", already done" : ""})`;
+  }).join(" and ");
+  return `TOMORROW (${d}): ${what}. Call it by this name; it is not a recovery ride unless its name says so.${strength}`;
+}
+
 // Every date in text the AI reads gets its weekday ("Sat 2026-12-05"): models are poor at working out weekdays
 // from dates, and a note that says "moved to Friday" about a Saturday ride misleads the rider.
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -521,6 +538,7 @@ export function planContext(plan: any, today: string, athlete: any, { back = 7, 
     wk?.days ? `This week only (changed by the rider; days not listed have no ride): ${JSON.stringify(wk.days)}.` : "",
     yesterdayLine(plan, today),
     todayLine(plan, today),
+    tomorrowLine(plan, today),
     r ? `Readiness today ${r.score}/100 (${r.band}). Reasons: ${r.reasons.map((x: any) => x.text).join("; ") || "none"}. Form ${r.form == null ? "unknown" : Math.round(r.form)}.${nightLine(r.night)}` : "No readiness data yet today.",
     `Sessions from ${back} days ago to ${ahead} days ahead (date: workout id, name, minutes, load, status, role):`,
     ...allSessions(plan)
@@ -568,8 +586,8 @@ export async function dailyNote(env: Env, plan: Plan, today: string, athlete: an
       } else {
         t = replyText(await workersOnce(env, st, [{ role: "system", content: NOTE_PROMPT }, { role: "user", content: ctx }], { maxTokens: 400 }, ms, !end));
       }
-      if (t && !noteContradicts(plan, today, t)) return t.slice(0, 700);
-      if (t) (misread = true), console.log(`daily note: ${stepName(st)} called a ride day a rest day: ${t.slice(0, 200)}`);
+      if (t && !noteMisreads(plan, today, t)) return t.slice(0, 700);
+      if (t) (misread = true), console.log(`daily note: ${stepName(st)} misread the plan: ${t.slice(0, 200)}`);
     } catch (e: any) {
       console.log(`daily note: ${stepName(st)} failed: ${String(e?.message || e).slice(0, 200)}`);
       fails.push({ ai, model: st.model, e });
@@ -594,11 +612,36 @@ export function noteContradicts(plan: Plan, today: Day, text: string) {
   return String(text || "").split(/(?<=[.!?])\s+/).some((x) => /\btoday\b/i.test(x) && REST_WORDS.test(x) && !OTHER_DAY.test(x));
 }
 
+// A note that gets tomorrow wrong: it talks about tomorrow's ride but names another one ("Recovery ride tomorrow"
+// when tomorrow is Endurance 60), or promises a ride on a day with none. Only sentences about tomorrow count.
+const RIDE_WORDS = /\b(ride|spin|session|workout|run|endurance|recovery|tempo|threshold|sweet ?spot|vo2|intervals?)\b/i;
+const NO_RIDE = /\b(rest day|day off|no ride|off the bike|strength)\b/i;
+export function noteWrongTomorrow(plan: Plan, today: Day, text: string) {
+  const d = addDays(today, 1);
+  const names = allSessions(plan).filter((s) => s.date === d && s.status !== "skipped").map((s) => String(workoutById(s.workoutId)?.name || "").toLowerCase()).filter(Boolean);
+  const strength = isStrengthDay(plan, d);
+  return String(text || "").split(/(?<=[.!?])\s+/).some((x) => {
+    if (!/\btomorrow\b/i.test(x) || !RIDE_WORDS.test(x)) return false;
+    // "Strength session tomorrow" on a strength day is right, whatever rides there are.
+    if (strength && /\b(strength|gym)\b/i.test(x) && !/\b(ride|spin)\b/i.test(x)) return false;
+    const low = x.toLowerCase();
+    if (!names.length) return !NO_RIDE.test(x);
+    return !names.some((n) => low.includes(n));
+  });
+}
+export const noteMisreads = (plan: Plan, today: Day, text: string) => noteContradicts(plan, today, text) || noteWrongTomorrow(plan, today, text);
+
 // When no AI wrote a note that fits, a plain one from the plan, so a wrong note never stays up.
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dayWords = (d: Day, today: Day) => {
+  if (d === addDays(today, 1)) return "tomorrow";
+  const t = new Date(d + "T12:00:00Z");
+  return `on ${WD[t.getUTCDay()]} ${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]}`;
+};
 export function plainNote(plan: Plan, today: Day) {
   const ss = allSessions(plan).filter((s) => s.date === today && (s.status === "planned" || s.status === "done"));
   const next = allSessions(plan).find((s) => s.date > today && s.status === "planned");
-  const nextTxt = next ? ` Next ride: ${workoutById(next.workoutId)?.name} on ${next.date}.` : "";
+  const nextTxt = next ? ` Next ride: ${workoutById(next.workoutId)?.name} ${dayWords(next.date, today)}.` : "";
   const done = ss.find((s) => s.status === "done");
   if (done) {
     const a = done.actual || {};
@@ -606,7 +649,9 @@ export function plainNote(plan: Plan, today: Day) {
     return `${workoutById(done.workoutId)?.name} is done${bits.length ? ` (${bits.join(", ")})` : ""}. Eat and drink well to recover for the rest of the day.${nextTxt}`;
   }
   if (ss.length) return `Today's ride is ${workoutById(ss[0].workoutId)?.name}. Ride it as planned and keep the easy parts easy.`;
-  return null;
+  // No ride today: a strength or rest day, and what comes next (a note that got tomorrow wrong lands here).
+  if (isStrengthDay(plan, today)) return `Today is a strength day: keep the legs fresh around your session.${nextTxt}`;
+  return `Today is a rest day.${nextTxt}`;
 }
 
 // ---- chat with tools ----
@@ -629,6 +674,7 @@ You can change the plan with the tools, but only when the athlete asks for a cha
 - After changing things, say in one or two sentences what you changed, only what the tools reported.
 - To change something, call the tool. Never write a tool call, JSON or a workout id in your answer, not even as an example.
 - When you suggest a workout of the other sport (a run on a cycling plan), build it with build_workout so the athlete sees the preview, rather than only naming library workouts.
+- The plan data is what is planned now. Earlier chat messages can be out of date or wrong (a change may not have happened): when asked what is planned on a day, answer from the plan data, never from an earlier message.
 Plain text, no markdown tables. Write dates for the athlete like "Wed 2 Dec", "today" or "tomorrow", never as YYYY-MM-DD.`;
 
 const TOOLS = [
@@ -944,7 +990,7 @@ async function callAny(plan: Plan, call: any, today: string, ctx: any) {
 // opts.calendar: other items on the athlete's calendar (sync.ts otherEvents).
 // opts.mcp: { cred, env, garmin } for the connector's tools (coachtools.ts); left out, the coach has only its own.
 export async function chat(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any } = {}) {
-  const h = [...history];
+  const h: any[] = history.map(olderReply(today));
   while (h.length && h[0].role !== "user") h.shift(); // both want the conversation to start with the user
   const scale = env.COACH_TIME_SCALE ?? 1; // tests run the budget faster
   const end = Date.now() + CHAT_BUDGET_MS * scale;
@@ -1005,6 +1051,15 @@ export async function chat(env: Env, plan: Plan, today: Day, athlete: any, histo
   }
   throw new AIFailed(fails);
 }
+
+// A coach reply from an earlier day ({ at }) gets a note that the plan may have changed since: on Mon 14 Dec the
+// coach answered "Endurance 30" for Tuesday from Sunday's reply that claimed a change it never made, while the
+// plan (and Intervals.icu) still had Endurance 60. cleanReply strips the note if a model copies it.
+export const olderReply = (today: Day) => (m: any) => {
+  const day = String(m.at || "").slice(0, 10);
+  if (m.role !== "model" || !day || day >= today) return { role: m.role, text: m.text };
+  return { role: m.role, text: `${m.text}\n(App note, not part of the reply: written on ${withWeekdays(day)}. The plan may have changed since; the plan data is what is planned now.)` };
+};
 
 // After tool calls that only changed the plan, and all worked, the answer is ready: no extra AI round trip
 // just to say so.

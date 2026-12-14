@@ -330,7 +330,7 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
         // The last 8 messages: enough for a conversation, and a smaller prompt answers faster.
         // What else is on the calendar, so "remove the 8x1 on Saturday" finds that one, not the plan's workout.
         const calendar = owner ? await otherEvents(owner.cred, plan, today).catch((e: any) => (console.log("coach: calendar read failed:", String(e?.message || e)), null)) : null;
-        out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m: any) => ({ role: m.role, text: historyText(m) })), { calendar, mcp: owner ? { cred: owner.cred, env, garmin: garminFor(owner) } : null });
+        out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m: any) => ({ role: m.role, text: historyText(m), at: m.at })), { calendar, mcp: owner ? { cred: owner.cred, env, garmin: garminFor(owner) } : null });
       } catch (e: any) {
         console.log("coach chat failed:", String(e?.message || e));
         out = { reply: `${geminiTrouble(e)}. Your plan is unchanged.`, changes: [] };

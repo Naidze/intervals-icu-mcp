@@ -3,7 +3,7 @@ import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, cadenceOf, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
 import { adaptToday, isWeeklyStrength, applyLifts, applyRpe, greatRestore, longerOption, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
-import { dailyNote, noteContradicts, pickFlash, plainNote, planContext, todayLine } from "./src/train/gemini.js";
+import { dailyNote, noteContradicts, noteWrongTomorrow, olderReply, pickFlash, plainNote, planContext, todayLine, tomorrowLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
 import { absDays, aiAdapt, windowProblems } from "./src/train/aidaily.js";
@@ -530,7 +530,9 @@ assert(html.includes('name="strength" value="1" checked') && html.includes('name
 r = await post("/watts-next/plan", { type: "event", date: "2026-12-02", name: "Too soon", day2: "60", day4: "60" });
 assert(r.status === 400 && (await r.text()).includes("weeks away"), "form errors are shown");
 const nBulk = calls.filter((c) => c.url.includes("/events/bulk")).length;
-r = await post("/watts-next/plan", { ...evForm });
+// The web pages run on the real date: the event ~30 weeks from now (a Sunday), so the plan keeps 20+ weeks.
+const webEv = (() => { const t = new Date(Date.now() + 210 * 864e5); t.setUTCDate(t.getUTCDate() + ((7 - t.getUTCDay()) % 7)); return t.toISOString().slice(0, 10); })();
+r = await post("/watts-next/plan", { ...evForm, date: webEv });
 assert(r.status === 303 && r.headers.get("location") === "/watts-next/?made=1", "plan created");
 let stored = JSON.parse(store.get("train:plan"));
 const bulk = calls.filter((c) => c.url.includes("/events/bulk"));
@@ -1702,6 +1704,22 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   const n1 = await dailyNote(ai(bad), pd, "2026-12-01", null);
   assert(!/rest day/i.test(n1) && /Endurance 60 is done/.test(n1), "a misread note is replaced by a plain one");
   assert((await dailyNote(ai("Nice steady Endurance 60 today."), pd, "2026-12-01", null)) === "Nice steady Endurance 60 today.", "a fitting note is kept");
+  // tomorrow's ride by name (Mon 14 Dec: the note said "Recovery ride tomorrow" while Tuesday was Endurance 60)
+  const tm = tomorrowLine(pd, "2026-12-01");
+  assert(/TOMORROW \(2026-12-02\): Endurance 45 \(45 min, \d+ TSS, an endurance ride\)/.test(tm) && /not a recovery ride/.test(tm), "the TOMORROW line names tomorrow's ride and its kind");
+  assert(/TOMORROW \(Wed 2026-12-02\)/.test(planContext(pd, "2026-12-01", null)), "the plan data has the TOMORROW line");
+  assert(noteWrongTomorrow(pd, "2026-12-01", "Endurance 60 went well. Recovery ride tomorrow as planned."), "a note naming the wrong ride for tomorrow is caught");
+  assert(!noteWrongTomorrow(pd, "2026-12-01", "Endurance 60 went well. Endurance 45 tomorrow, keep it easy."), "the right ride for tomorrow is fine");
+  assert(!noteWrongTomorrow(pd, "2026-12-01", "Sleep well tonight, tomorrow will feel better."), "tomorrow without a ride is fine");
+  assert(noteWrongTomorrow(pd, "2026-12-02", "Rest up. Endurance ride tomorrow."), "a ride promised for a day with none is caught");
+  assert(!noteWrongTomorrow(pd, "2026-12-02", "Tomorrow is a rest day, no ride."), "a rest day tomorrow is fine");
+  assert(!noteWrongTomorrow(pt, "2026-11-29", "Easy today. Strength session tomorrow with your coach."), "tomorrow's strength session is fine");
+  const n3 = await dailyNote(ai("Endurance 60 went well. Recovery ride tomorrow as planned."), pd, "2026-12-01", null);
+  assert(/Endurance 60 is done/.test(n3) && /Next ride: Endurance 45 tomorrow\./.test(n3), "a note with the wrong ride tomorrow is replaced by a plain one");
+  assert(/strength day/.test(plainNote(pt, "2026-11-30")), "the plain note on a strength day says so");
+  // an earlier day's coach reply is marked as possibly out of date (it said Endurance 30 after a change that never happened)
+  const hist = [{ role: "user", text: "ease tomorrow", at: "2026-12-13T10:00:00Z" }, { role: "model", text: "Changed Tue 15 Dec to Endurance 30.", at: "2026-12-13T10:00:05Z" }, { role: "model", text: "Hi", at: "2026-12-14T09:00:00Z" }].map(olderReply("2026-12-14"));
+  assert(/changed since/.test(hist[1].text) && /Sun 2026-12-13/.test(hist[1].text) && hist[0].text === "ease tomorrow" && hist[2].text === "Hi", "only earlier days' coach replies get the out-of-date note");
 }
 {
   // a note written before the TODAY line is written again, even when today's update already ran
@@ -1712,7 +1730,7 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   store.set("train:plan", JSON.stringify(pn));
   await req("/watts-next/");
   const pn2 = JSON.parse(store.get("train:plan"));
-  assert(pn2.note.v === 3 && !pn2.note.text.includes("old note"), "an old note for today is written again");
+  assert(pn2.note.v === 4 && !pn2.note.text.includes("old note"), "an old note for today is written again");
   delete env.GEMINI_API_KEY;
 }
 {
