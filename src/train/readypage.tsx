@@ -99,9 +99,9 @@ const W = 360;
 const BB_EV: Record<string, [string, string, string]> = {
   sleep: ["sleepband", "Sleep", "z2"],
   nap: ["sleepband", "Nap", "z2"],
-  activity: ["actband", "Activity", "z5"],
-  stress: ["stressband", "Stress", "z6"],
-  recovery: ["restband", "Rest", "z3"],
+  activity: ["actband", "Activity", "z3"],
+  stress: ["stressband", "Stress", "z5"],
+  recovery: ["restband", "Rest", "z1"],
 };
 const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0");
 function BbChart({ bb }: { bb: any }) {
