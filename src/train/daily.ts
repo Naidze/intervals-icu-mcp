@@ -9,7 +9,7 @@ import { addDays } from "../util.js";
 import { activityIs, sportOf } from "./sport.js";
 import { dropNight, nightChoice, nightIgnored } from "./night.js";
 import { adaptToday, applyLifts, greatRestore, applyRpe, applyRuns, isCommute, isRun, liftedOn, logChanges, markCompletion, readiness, sessionsOn } from "./adapt.js";
-import { dailyNote, hasCoachAI, noteContradicts, withTimeout } from "./gemini.js";
+import { dailyNote, hasCoachAI, noteMisreads, withTimeout } from "./gemini.js";
 import { aiAdapt, windowProblems } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { allSessions } from "./plan.js";
@@ -41,7 +41,7 @@ export const putCheckin = (env: Env, day: Day, c: any) => env.USERS.put(checkinK
 // note); without it (the cron job) everything waits as long as it needs. Returns the plan (or null without one).
 export const RUN_BUDGET_MS = 25000;
 // v2: notes written with the TODAY line (earlier ones could describe yesterday's ride on a strength day).
-const NOTE_V = 3; // 3: notes that called a done ride's day a rest day are written again
+const NOTE_V = 4; // 3: notes that called a done ride's day a rest day are written again; 4: notes that got tomorrow's ride wrong
 
 // Recovery data and recent rides for today, and the readiness from them. `timed` wraps each call in a timeout.
 async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) => p, plan: any = null, ftp: any = null) {
@@ -336,7 +336,7 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   const changes = [...facts, ...great, ...(ai ? ai.changes : adaptToday(plan, today, ready))];
   logChanges(plan, changes, today);
   plan.adaptedOn = today;
-  if (ai?.note && !noteContradicts(plan, today, ai.note)) plan.note = noteFor(plan, today, ai.note);
+  if (ai?.note && !noteMisreads(plan, today, ai.note)) plan.note = noteFor(plan, today, ai.note);
   // Gemini's note for the day: once a day, and again when the plan changed (or the note predates NOTE_V).
   else if (hasCoachAI(env) && (fresh || plan.note?.date !== today || plan.note?.v !== NOTE_V || changes.length)) {
     const noteTime = end ? Math.min(10000, left() - 3000) : 0;
