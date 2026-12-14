@@ -208,7 +208,7 @@ export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (
       week: num(h.weeklyAvg),
       lo: num(h.baseline?.balancedLow),
       hi: num(h.baseline?.balancedUpper),
-      status: h.status || null,
+      status: hrvStatus(h) ? h.status : null,
       nights: hs.map((x) => [dayOf(x), num(x.lastNightAvg), num(x.weeklyAvg)]),
     };
   }
@@ -350,6 +350,13 @@ export async function garminFtp(env: Env, acts: any, detail: any) {
   return out;
 }
 
+// Garmin's HRV status in lower case ("balanced", "unbalanced", "low", "poor"), or "" when it has none. Garmin sends
+// "NONE" when it has too few recent nights for a status (after days without the watch), which is no status at all.
+export const hrvStatus = (h: any) => {
+  const s = String(h?.status || "").toLowerCase().replace(/_/g, " ");
+  return s === "none" || s === "no status" ? "" : s;
+};
+
 // Garmin-style readiness 0-100 from a snapshot: sleep score, sleep history, HRV status, recovery time, acute load
 // and stress history, like Garmin's own factors. Needs at least two of sleep, HRV and Body Battery from last night
 // (else null and Watts Next's own readiness is used). Check-in and sick/injured work as in readiness() (adapt.js).
@@ -387,7 +394,7 @@ export function garminReadiness(snap: any, checkin: any = null, { skipNight = fa
     if (lo && hi) s = v < lo ? Math.max(15, 60 - ((lo - v) / lo) * 200) : v > hi ? 70 : 70 + Math.min(30, ((v - lo) / Math.max(1, hi - lo)) * 40);
     if (lo && last < lo * 0.85) s -= 15;
     parts.push([0.2, Math.max(0, Math.min(100, s))]);
-    const st = String(snap.hrv.status || "").toLowerCase();
+    const st = hrvStatus(snap.hrv);
     if (st === "balanced") why(true, `HRV ${last} ms, balanced`);
     else if (st) why(false, `HRV ${last} ms, ${st}`);
     else if (lo && v < lo) why(false, `HRV ${last} ms, below your baseline`);

@@ -4,7 +4,7 @@
 import { addDays } from "../util.js";
 import { Hover } from "./graph.js";
 import { trainPage } from "./layout.js";
-import { FOCUS_TARGET } from "./garminready.js";
+import { FOCUS_TARGET, hrvStatus } from "./garminready.js";
 import { thresholdOffer } from "./garminthr.js";
 import { NightRow, OfferCard, ReadyRing } from "./cards.js";
 import { render, type Child } from "./jsx.js";
@@ -18,7 +18,24 @@ const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCa
 export const BAND_WORD: Record<string, string> = { go: "Ready to train", ease: "Take it easier", rest: "Rest today" };
 export const loadWord = (l: any) => (!l ? "" : l.acute > l.hi ? "High" : l.acute < l.lo ? "Low" : "Optimal");
 export const stressWord = (v: number | null | undefined) => (v == null ? "" : v <= 25 ? "Low" : v <= 50 ? "Medium" : "High");
-const hrvWord = (h: any) => cap(String(h?.status || "").replace(/_/g, " ")) || (h?.lo && h.last < h.lo ? "Below baseline" : "");
+const hrvWord = (h: any) => cap(hrvStatus(h)) || (h?.lo && h.last < h.lo ? "Below baseline" : "");
+// Days from a to b (YYYY-MM-DD).
+const dayGap = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+// One value per day for the n days up to `to`, null where there's no row: [[date, value, ...]] by date, so missing
+// days stay empty in the small graphs instead of the nights either side sitting next to each other.
+const byDay = (rows: any[], to: string, n = 14, k = 1) => {
+  const m = new Map(rows.map((r) => [r[0], r[k]]));
+  return Array.from({ length: n }, (_, i) => m.get(addDays(to, i - n + 1)) ?? null);
+};
+// Polyline point strings for [x, y, date] points, split where more than one day is missing in between.
+const segs = (pts: [number, number, string][]) => {
+  const out: string[][] = [];
+  pts.forEach((p, i) => {
+    if (!i || dayGap(pts[i - 1][2], p[2]) > 2) out.push([]);
+    out[out.length - 1].push(`${r1(p[0])},${r1(p[1])}`);
+  });
+  return out.map((s) => s.join(" "));
+};
 const STAGES = ["deep", "light", "rem", "awake"] as const;
 
 // ---------- small graphs for the tiles ----------
@@ -26,10 +43,11 @@ function Spark({ vals, cls = "" }: { vals: (number | null)[]; cls?: string }) {
   const v = vals.filter((x) => x != null);
   if (v.length < 2) return null;
   const lo = Math.min(...v), hi = Math.max(...v), w = 120, h = 34;
-  const pts = vals.map((x, i) => (x == null ? null : `${r1((i / (vals.length - 1)) * w)},${r1(3 + (1 - (x - lo) / (hi - lo || 1)) * (h - 6))}`)).filter(Boolean);
+  // Index i stands for day i, so a run of 2+ empty days breaks the line (one missing night is bridged).
+  const pts = vals.flatMap((x, i): [number, number, string][] => (x == null ? [] : [[(i / (vals.length - 1)) * w, 3 + (1 - (x - lo) / (hi - lo || 1)) * (h - 6), addDays("2000-01-01", i)]]));
   return (
     <svg viewBox={`0 0 ${w} ${h}`} class="spark" preserveAspectRatio="none" aria-hidden="true">
-      <polyline points={pts.join(" ")} class={`sparkline ${cls}`} />
+      {segs(pts).map((p) => <polyline points={p} class={`sparkline ${cls}`} />)}
     </svg>
   );
 }
@@ -50,10 +68,10 @@ export function ReadyTiles({ snap, base, here = false }: { snap: any; base: stri
   const t: [string, string, unknown, string, Child][] = [];
   if (snap.bb) t.push(["bb", "Body Battery", snap.bb.high ?? snap.bb.now, [`low ${snap.bb.low}`, snap.bb.overnight != null ? `+${snap.bb.overnight} night` : null].filter(Boolean).join(" · "), <Spark vals={snap.bb.points.map((p: any) => p[1])} cls="bbs" />]);
   if (snap.sleep) t.push(["sleep", "Sleep", snap.sleep.score ?? "–", snap.sleep.lastNight ? hm(snap.sleep.secs / 60) : `last ${dShort(snap.sleep.d)}`, <StageBar n={snap.sleep} cls="mini" />]);
-  if (snap.hrv) t.push(["hrv", "HRV", `${snap.hrv.last} ms`, snap.hrv.d >= addDays(snap.date, -1) ? hrvWord(snap.hrv) || "Last night" : `last ${dShort(snap.hrv.d)}`, <Spark vals={snap.hrv.nights.slice(-14).map((n: any) => n[1])} cls="hrvs" />]);
-  if (snap.rhr) t.push(["rhr", "Resting HR", `${snap.rhr.now} bpm`, snap.rhr.d !== snap.date ? `last ${dShort(snap.rhr.d)}` : rhrWord(snap.rhr), <Spark vals={snap.rhr.days.slice(-14).map((d: any) => d[1])} cls="rhrs" />]);
+  if (snap.hrv) t.push(["hrv", "HRV", `${snap.hrv.last} ms`, snap.hrv.d >= addDays(snap.date, -1) ? hrvWord(snap.hrv) || "Last night" : `last ${dShort(snap.hrv.d)}`, <Spark vals={byDay(snap.hrv.nights, snap.date)} cls="hrvs" />]);
+  if (snap.rhr) t.push(["rhr", "Resting HR", `${snap.rhr.now} bpm`, snap.rhr.d !== snap.date ? `last ${dShort(snap.rhr.d)}` : rhrWord(snap.rhr), <Spark vals={byDay(snap.rhr.days, snap.date)} cls="rhrs" />]);
   if (snap.load) t.push(["load", "Acute load", snap.load.acute, loadWord(snap.load), <Spark vals={snap.load.days.slice(-14).map((d: any) => d[1])} cls="lds" />]);
-  if (snap.stress) t.push(["stress", "Stress", Math.round(snap.stress.roll), `${stressWord(snap.stress.roll)} · 3-day avg`, <Spark vals={snap.stress.days.map((d: any) => d[2])} cls="sts" />]);
+  if (snap.stress) t.push(["stress", "Stress", Math.round(snap.stress.roll), `${stressWord(snap.stress.roll)} · 3-day avg`, <Spark vals={byDay(snap.stress.days, snap.date, 14, 2)} cls="sts" />]);
   if (snap.status || snap.vo2) {
     const bits = [snap.vo2?.bike != null ? `VO2max ${Math.round(snap.vo2.bike)}` : snap.vo2?.run != null ? `VO2max ${Math.round(snap.vo2.run)}` : null, snap.recovery?.hours ? `rec. ${snap.recovery.hours} h` : null].filter(Boolean).join(" · ");
     t.push(["status", "Status", snap.status?.label || "–", bits, <Spark vals={(snap.vo2?.trend || []).map((p: any) => p[1])} />]);
@@ -128,29 +146,38 @@ function SleepStages({ n }: { n: any }) {
     </>
   );
 }
-function SleepWeek({ nights }: { nights: any[] }) {
-  const h = 130, n = nights.length, bw = Math.min(30, (W / n) * 0.6), gap = n > 1 ? (W - bw * n) / (n - 1) : 0;
-  const max = Math.max(480, ...nights.map((x) => x.deep + x.light + x.rem + x.awake)) * 1.12;
+function SleepWeek({ nights, to }: { nights: any[]; to: string }) {
+  // Always the last 7 nights up to `to`, one fixed slot each (oldest left); a night with no data is an empty slot.
+  const n = 7, slots = Array.from({ length: n }, (_, i) => addDays(to, i - n + 1));
+  const byD = new Map(nights.map((x) => [x.d, x]));
+  const h = 130, bw = Math.min(30, (W / n) * 0.6), gap = (W - bw * n) / (n - 1);
+  const have = slots.map((d) => byD.get(d)).filter(Boolean);
+  const max = Math.max(480, ...have.map((x: any) => x.deep + x.light + x.rem + x.awake)) * 1.12;
   const y = (m: number) => (m / max) * (h - 22);
-  const hov = nights.map((x, i) => ({ x: n > 1 ? (i * (bw + gap) + bw / 2) / W : 0.5, t: dShort(x.d), r: [["Score", x.score == null ? "–" : String(x.score), "z3"], ["Deep", hm(x.deep), "s-deep"], ["Light", hm(x.light), "s-light"], ["REM", hm(x.rem), "s-rem"], ["Awake", hm(x.awake), "s-awake"]] }));
+  const cx = (i: number) => i * (bw + gap) + bw / 2;
+  const hov = slots.flatMap((d, i) => {
+    const x = byD.get(d);
+    return x ? [{ x: cx(i) / W, t: dShort(d), r: [["Score", x.score == null ? "–" : String(x.score), "z3"], ["Deep", hm(x.deep), "s-deep"], ["Light", hm(x.light), "s-light"], ["REM", hm(x.rem), "s-rem"], ["Awake", hm(x.awake), "s-awake"]] }] : [];
+  });
   return (
     <Hover pts={hov}>
-      <svg viewBox={`0 0 ${W} ${h}`} class="ch" role="img" aria-label="Sleep stages, last nights">
-        {nights.map((x, i) => {
+      <svg viewBox={`0 0 ${W} ${h}`} class="ch" role="img" aria-label="Sleep stages, last 7 nights">
+        {slots.map((d, i) => {
+          const x = byD.get(d);
           let top = h - 18;
           const bars: Child[] = [];
-          for (const k of STAGES) {
-            const hh = y(x[k]);
-            if (!hh) continue;
-            top -= hh;
-            bars.push(<rect x={r1(i * (bw + gap))} y={r1(top)} width={r1(bw)} height={r1(hh)} class={`f-${k}`} />);
-          }
-          const cx = r1(i * (bw + gap) + bw / 2);
+          if (x)
+            for (const k of STAGES) {
+              const hh = y(x[k]);
+              if (!hh) continue;
+              top -= hh;
+              bars.push(<rect x={r1(i * (bw + gap))} y={r1(top)} width={r1(bw)} height={r1(hh)} class={`f-${k}`} />);
+            }
           return (
             <>
               {bars}
-              <text x={cx} y={h - 4} class="ax" text-anchor="middle">{dShort(x.d).slice(0, 2)}</text>
-              {x.score != null ? <text x={cx} y={r1(top - 4)} class="ax" text-anchor="middle">{x.score}</text> : null}
+              <text x={r1(cx(i))} y={h - 4} class="ax" text-anchor="middle">{dShort(d).slice(0, 2)}</text>
+              {x?.score != null ? <text x={r1(cx(i))} y={r1(top - 4)} class="ax" text-anchor="middle">{x.score}</text> : null}
             </>
           );
         })}
@@ -158,15 +185,19 @@ function SleepWeek({ nights }: { nights: any[] }) {
     </Hover>
   );
 }
-interface LineOpts { h?: number; band?: number[] | null; bandLabel?: string; cls?: string; avgCls?: string; label?: string; unit?: string; name?: string; avgName?: string }
-function LineChart({ rows, h = 140, band = null, bandLabel = "", cls = "", avgCls = "", label = "", unit = "", name = "", avgName = "" }: { rows: any[] } & LineOpts) {
-  // rows: [[date, value, avg?]]
+interface LineOpts { h?: number; band?: number[] | null; bandLabel?: string; cls?: string; avgCls?: string; label?: string; unit?: string; name?: string; avgName?: string; to?: string; days?: number }
+function LineChart({ rows, h = 140, band = null, bandLabel = "", cls = "", avgCls = "", label = "", unit = "", name = "", avgName = "", to = "", days = 28 }: { rows: any[] } & LineOpts) {
+  // rows: [[date, value, avg?]], placed on a date axis (the `days` days up to `to`, or first to last row), so
+  // missing days show as gaps and the lines break across them.
   const vals = rows.flatMap((r) => [r[1], r[2]]).concat(band || []).filter((v) => v != null);
   const lo0 = Math.min(...vals), hi0 = Math.max(...vals), pad = (hi0 - lo0 || 10) * 0.15;
   const lo = lo0 - pad, hi = hi0 + pad, n = rows.length;
-  const x = (i: number) => 8 + (n > 1 ? i / (n - 1) : 0.5) * (W - 16), y = (v: number) => 6 + (1 - (v - lo) / (hi - lo)) * (h - 28);
-  const line = (k: number) => rows.map((r, i) => (r[k] == null ? null : `${r1(x(i))},${r1(y(r[k]))}`)).filter(Boolean).join(" ");
-  const hov = rows.map((r, i) => ({ x: x(i) / W, t: dShort(r[0]), r: [[name, r[1] == null ? "–" : `${Math.round(r[1])}${unit}`, "z3"], ...(avgName && r[2] != null ? [[avgName, `${Math.round(r[2])}${unit}`, "z1"]] : [])] }));
+  const end = to && to > rows[n - 1][0] ? to : rows[n - 1][0];
+  const start = to ? [rows[0][0], addDays(end, 1 - days)].sort()[0] : rows[0][0];
+  const span = Math.max(1, dayGap(start, end));
+  const x = (d: string) => 8 + (n > 1 || to ? dayGap(start, d) / span : 0.5) * (W - 16), y = (v: number) => 6 + (1 - (v - lo) / (hi - lo)) * (h - 28);
+  const line = (k: number) => segs(rows.filter((r) => r[k] != null).map((r): [number, number, string] => [x(r[0]), y(r[k]), r[0]]));
+  const hov = rows.map((r) => ({ x: x(r[0]) / W, t: dShort(r[0]), r: [[name, r[1] == null ? "–" : `${Math.round(r[1])}${unit}`, "z3"], ...(avgName && r[2] != null ? [[avgName, `${Math.round(r[2])}${unit}`, "z1"]] : [])] }));
   return (
     <Hover pts={hov}>
       <svg viewBox={`0 0 ${W} ${h}`} class="ch" role="img" aria-label={label}>
@@ -176,36 +207,39 @@ function LineChart({ rows, h = 140, band = null, bandLabel = "", cls = "", avgCl
             <text x={W - 4} y={r1(y(band[1]) + 12)} class="ax" text-anchor="end">{bandLabel}</text>
           </>
         ) : null}
-        {rows.some((r) => r[2] != null) ? <polyline points={line(2)} class={avgCls || "avgline"} /> : null}
+        {line(2).map((p) => <polyline points={p} class={avgCls || "avgline"} />)}
         {cls === "dots" ? (
-          rows.map((r, i) => (r[1] == null ? null : <circle cx={r1(x(i))} cy={r1(y(r[1]))} r={i === n - 1 ? 5 : 3} class={`dot${i === n - 1 ? " now" : ""}`} />))
+          rows.map((r, i) => (r[1] == null ? null : <circle cx={r1(x(r[0]))} cy={r1(y(r[1]))} r={i === n - 1 ? 5 : 3} class={`dot${i === n - 1 ? " now" : ""}`} />))
         ) : (
           <>
-            <polyline points={line(1)} class={cls} />
-            <circle cx={r1(x(n - 1))} cy={r1(y(rows[n - 1][1]))} r="5" class="dot now" />
+            {line(1).map((p) => <polyline points={p} class={cls} />)}
+            <circle cx={r1(x(rows[n - 1][0]))} cy={r1(y(rows[n - 1][1]))} r="5" class="dot now" />
           </>
         )}
-        <text x="8" y={h - 4} class="ax">{dShort(rows[0][0])}</text>
-        <text x={W - 8} y={h - 4} class="ax" text-anchor="end">{dShort(rows[n - 1][0])}</text>
+        <text x="8" y={h - 4} class="ax">{dShort(start)}</text>
+        <text x={W - 8} y={h - 4} class="ax" text-anchor="end">{dShort(end)}</text>
       </svg>
     </Hover>
   );
 }
-function StressChart({ days }: { days: any[] }) {
-  const h = 120, n = days.length, bw = Math.min(18, (W / n) * 0.6), gap = n > 1 ? (W - bw * n) / (n - 1) : 0;
+function StressChart({ days, to = "" }: { days: any[]; to?: string }) {
+  // One slot per calendar day (first day to `to`), so days without stress data stay empty.
+  const h = 120, end = to && to > days[days.length - 1][0] ? to : days[days.length - 1][0], n = dayGap(days[0][0], end) + 1;
+  const bw = Math.min(18, (W / n) * 0.6), gap = n > 1 ? (W - bw * n) / (n - 1) : 0;
   const max = Math.max(60, ...days.map((d) => d[1])), y = (v: number) => (v / max) * (h - 24);
   const col = (v: number) => (v <= 25 ? "var(--z2)" : v <= 50 ? "var(--z4)" : "var(--z5)");
-  const cx = (i: number) => i * (bw + gap) + bw / 2;
-  const hov = days.map((d, i) => ({ x: cx(i) / W, t: dShort(d[0]), r: [["Day average", String(d[1]), "z2"], ["3-day average", String(Math.round(d[2])), "z1"]] }));
+  const slot = (d: string) => dayGap(days[0][0], d);
+  const cx = (d: string) => slot(d) * (bw + gap) + bw / 2;
+  const hov = days.map((d) => ({ x: cx(d[0]) / W, t: dShort(d[0]), r: [["Day average", String(d[1]), "z2"], ["3-day average", String(Math.round(d[2])), "z1"]] }));
   return (
     <Hover pts={hov}>
       <svg viewBox={`0 0 ${W} ${h}`} class="ch" role="img" aria-label="Average stress per day">
-        {days.map((d, i) => (
-          <rect x={r1(i * (bw + gap))} y={r1(h - 20 - y(d[1]))} width={r1(bw)} height={r1(y(d[1]))} rx="3" fill={col(d[1])} opacity=".45" />
+        {days.map((d) => (
+          <rect x={r1(slot(d[0]) * (bw + gap))} y={r1(h - 20 - y(d[1]))} width={r1(bw)} height={r1(y(d[1]))} rx="3" fill={col(d[1])} opacity=".45" />
         ))}
-        <polyline points={days.map((d, i) => `${r1(cx(i))},${r1(h - 20 - y(d[2]))}`).join(" ")} class="rollline" />
+        {segs(days.map((d): [number, number, string] => [cx(d[0]), h - 20 - y(d[2]), d[0]])).map((p) => <polyline points={p} class="rollline" />)}
         <text x="0" y={h - 4} class="ax">{dShort(days[0][0])}</text>
-        <text x={W} y={h - 4} class="ax" text-anchor="end">{dShort(days[n - 1][0])}</text>
+        <text x={W} y={h - 4} class="ax" text-anchor="end">{dShort(end)}</text>
       </svg>
     </Hover>
   );
@@ -278,25 +312,25 @@ function Sections({ snap, athlete, base, fetched }: { snap: any; athlete: any; b
       {sleep ? (
         <Sec id="sleep" title="Sleep" kv={<><b>{sleep.score ?? "–"}</b> {cap(sleep.quality || "")} · {hm(sleep.secs / 60)}{sleep.lastNight ? "" : ` · ${dShort(sleep.d)}`}{sleep.need ? ` · need ${hm(sleep.need)}` : ""}</>}>
           <SleepStages n={sleep} />
-          {sleep.nights.length > 1 ? <><h4>Last {sleep.nights.length} nights</h4><SleepWeek nights={sleep.nights} /></> : null}
+          {sleep.nights.length ? <><h4>Last 7 nights</h4><SleepWeek nights={sleep.nights} to={snap.date} /></> : null}
           <p class="note sm">Garmin shares each night's stage totals but not the stage-by-stage timeline.</p>
         </Sec>
       ) : null}
       {hrv ? (
-        <Sec id="hrv" title="HRV status" kv={<><b>{hrvWord(hrv) || "–"}</b> · {hrv.d >= addDays(snap.date, -1) ? "last night" : dShort(hrv.d)} {hrv.last} ms{hrv.week ? ` · 7-day avg ${hrv.week} ms` : ""}</>}>
-          <LineChart rows={hrv.nights} band={hrv.lo && hrv.hi ? [hrv.lo, hrv.hi] : null} bandLabel={`Baseline ${hrv.lo}–${hrv.hi} ms`} cls="dots" label="Overnight HRV, last 4 weeks" unit=" ms" name="Last night" avgName="7-day avg" />
-          <p class="note sm">Dots = each night's average, dashed = 7-day average, green band = your baseline.</p>
+        <Sec id="hrv" title="HRV status" kv={<><b>{hrvWord(hrv) || "No status"}</b> · {hrv.d >= addDays(snap.date, -1) ? "last night" : dShort(hrv.d)} {hrv.last} ms{hrv.week ? ` · 7-day avg ${hrv.week} ms` : ""}</>}>
+          <LineChart rows={hrv.nights} band={hrv.lo && hrv.hi ? [hrv.lo, hrv.hi] : null} bandLabel={`Baseline ${hrv.lo}–${hrv.hi} ms`} cls="dots" to={snap.date} label="Overnight HRV, last 4 weeks" unit=" ms" name="Last night" avgName="7-day avg" />
+          <p class="note sm">Dots = each night's average, dashed = 7-day average, green band = your baseline.{hrvWord(hrv) ? "" : " Garmin gives no status until it has enough recent nights."}</p>
         </Sec>
       ) : null}
       {snap.rhr ? (
         <Sec id="rhr" title="Resting HR" kv={<><b>{snap.rhr.now} bpm</b> · {snap.rhr.d !== snap.date ? dShort(snap.rhr.d) : rhrWord(snap.rhr)}</>}>
-          <LineChart rows={snap.rhr.days} band={null} cls="dots" label="Resting heart rate, last 4 weeks" unit=" bpm" name="Resting HR" avgName="7-day avg" />
+          <LineChart rows={snap.rhr.days} band={null} cls="dots" to={snap.date} label="Resting heart rate, last 4 weeks" unit=" bpm" name="Resting HR" avgName="7-day avg" />
           <p class="note sm">Dots = each day's resting HR from Garmin, dashed = 7-day average. 4 bpm or more above your norm lowers Watts Next readiness.</p>
         </Sec>
       ) : null}
       {stress ? (
         <Sec id="stress" title="Stress" kv={<><b>{stressWord(stress.roll)}</b> · 3-day avg {Math.round(stress.roll)}</>}>
-          <StressChart days={stress.days} />
+          <StressChart days={stress.days} to={snap.date} />
           <p class="note sm">Bars = average stress each day, line = 3-day rolling average. It only lowers readiness when it stays high.</p>
         </Sec>
       ) : null}
@@ -393,10 +427,10 @@ export function miniStats(snap: any) {
   const none = (id: string, kl: string) => s.push({ id, kl, v: "–", u: "no data", t: "" });
   // In the rider's order: sleep score, HRV, resting HR, recovery time, stress, acute load.
   if (snap.sleep?.score != null && snap.sleep.lastNight) { const v = snap.sleep.score; s.push({ id: "sleep", kl: "Sleep score", v: String(v), u: "", t: v >= 80 ? "good" : v < 60 ? "bad" : "", g: <StageRing n={snap.sleep} /> }); } else none("sleep", "Sleep score");
-  if (snap.hrv && snap.hrv.d >= addDays(snap.date, -1)) { const st = String(snap.hrv.status || "").toLowerCase(); s.push({ id: "hrv", kl: "HRV", v: String(snap.hrv.last), u: "ms", t: st === "balanced" ? "good" : st ? "bad" : "", g: <Spark vals={snap.hrv.nights.slice(-14).map((n: any) => n[1])} cls="hrvs" /> }); } else none("hrv", "HRV");
-  if (snap.rhr && snap.rhr.d === snap.date) { const d = snap.rhr.norm == null ? 0 : snap.rhr.now - snap.rhr.norm; s.push({ id: "rhr", kl: "Resting HR", v: String(snap.rhr.now), u: "bpm", t: d >= 4 ? "bad" : snap.rhr.norm != null ? "good" : "", g: <Spark vals={snap.rhr.days.slice(-14).map((d: any) => d[1])} cls="rhrs" /> }); } else none("rhr", "Resting HR");
+  if (snap.hrv && snap.hrv.d >= addDays(snap.date, -1)) { const st = hrvStatus(snap.hrv); s.push({ id: "hrv", kl: "HRV", v: String(snap.hrv.last), u: "ms", t: st === "balanced" ? "good" : st ? "bad" : "", g: <Spark vals={byDay(snap.hrv.nights, snap.date)} cls="hrvs" /> }); } else none("hrv", "HRV");
+  if (snap.rhr && snap.rhr.d === snap.date) { const d = snap.rhr.norm == null ? 0 : snap.rhr.now - snap.rhr.norm; s.push({ id: "rhr", kl: "Resting HR", v: String(snap.rhr.now), u: "bpm", t: d >= 4 ? "bad" : snap.rhr.norm != null ? "good" : "", g: <Spark vals={byDay(snap.rhr.days, snap.date)} cls="rhrs" /> }); } else none("rhr", "Resting HR");
   if (snap.recovery?.hours != null) { const h = snap.recovery.hours; s.push({ id: "status", kl: "Recovery", v: h > 0 ? String(h) : "Done", u: h > 0 ? "h left" : "", t: h <= 12 ? "good" : h >= 24 ? "bad" : "" }); } else none("status", "Recovery");
-  if (snap.stress) { const w = stressWord(snap.stress.roll); s.push({ id: "stress", kl: "Stress", v: String(Math.round(snap.stress.roll)), u: "", t: w === "Low" ? "good" : w === "High" ? "bad" : "", g: <Spark vals={snap.stress.days.map((d: any) => d[2])} cls="sts" /> }); } else none("stress", "Stress");
+  if (snap.stress) { const w = stressWord(snap.stress.roll); s.push({ id: "stress", kl: "Stress", v: String(Math.round(snap.stress.roll)), u: "", t: w === "Low" ? "good" : w === "High" ? "bad" : "", g: <Spark vals={byDay(snap.stress.days, snap.date, 14, 2)} cls="sts" /> }); } else none("stress", "Stress");
   if (snap.load) { const w = loadWord(snap.load); s.push({ id: "load", kl: "Acute load", v: String(snap.load.acute), u: "", t: w === "Optimal" ? "good" : w === "High" ? "bad" : "", g: <Spark vals={snap.load.days.slice(-14).map((d: any) => d[1])} cls="lds" /> }); } else none("load", "Acute load");
   // Nothing at all: no grid.
   return s.every((x) => x.v === "–") ? [] : s;

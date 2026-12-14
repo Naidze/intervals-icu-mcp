@@ -3080,6 +3080,22 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const np = await (await readinessPage({ base: "/watts-next", athlete: null }, { readiness: { date: T, score: 80, band: "go", reasons: [], source: "garmin", night } }, snap, T)).text();
     assert(np.includes("No heart rate from your watch after 01:02. Last night is left out of readiness.") && np.includes(">Count it<") && np.includes('name="back" value="readiness"'), "the Readiness page has the watch-data row, coming back to itself");
   }
+  {
+    // Missing nights stay gaps: a real date axis, lines broken across them, Garmin's "NONE" HRV status isn't a status.
+    const { hrvStatus } = await import("./src/train/garminready.js");
+    assert(hrvStatus({ status: "NONE" }) === "" && hrvStatus({ status: "BALANCED" }) === "balanced", "Garmin's NONE HRV status counts as no status");
+    const d = (k) => addDays0(T, -k);
+    const hrv = { d: T, last: 81, week: null, lo: 51, hi: 92, status: "NONE", nights: [[d(27), 70, 65], [d(26), 72, 66], [d(25), 69, 67], [d(2), 75, null], [d(1), 78, null], [T, 81, null]] };
+    const gs = { ...snap, hrv, sleep: { ...snap.sleep, nights: snap.sleep.nights.slice(-1) } };
+    const gp = await (await readinessPage({ base: "/watts-next", athlete: null }, null, gs, T)).text();
+    const sec = gp.slice(gp.indexOf('id="hrv"'), gp.indexOf('id="rhr"'));
+    const cxs = [...sec.matchAll(/<circle cx="([\d.]+)"/g)].map((m) => +m[1]);
+    assert(cxs.length === 6 && cxs[3] - cxs[2] > 10 * (cxs[1] - cxs[0]), "HRV dots sit on their dates, so 3 weeks without nights show as a gap");
+    assert(sec.includes("No status") && !sec.includes(">None<"), "HRV with no Garmin status says No status, not None");
+    assert(gr.reasons.every((r) => !/none/i.test(r)) && !garminReadiness(gs).reasons.some((r) => /, none/.test(r.text || r)), "readiness never says HRV is 'none'");
+    const sl = gp.slice(gp.indexOf('id="sleep"'), gp.indexOf('id="hrv"'));
+    assert(sl.includes("Last 7 nights") && (sl.match(/class="ax" text-anchor="middle">[A-Z][a-z]</g) || []).length === 7 && (sl.match(/class="f-deep"/g) || []).length === 1, "sleep always shows 7 night slots, empty where there's no night");
+  }
   const empty = await (await readinessPage({ base: "/watts-next", athlete: null }, null, null, T)).text();
   assert(empty.includes("No Garmin data yet"), "without Garmin data the page says so");
   // Training effect per activity, kept per day and shown on activity details.
