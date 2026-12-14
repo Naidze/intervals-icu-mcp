@@ -95,38 +95,87 @@ export const readyTiles = (snap: any, base: string, here = false) => render(<Rea
 
 // ---------- full graphs ----------
 const W = 360;
+// Garmin's Body Battery events: band class, name and hover swatch.
+const BB_EV: Record<string, [string, string, string]> = {
+  sleep: ["sleepband", "Sleep", "z2"],
+  nap: ["sleepband", "Nap", "z2"],
+  activity: ["actband", "Activity", "z3"],
+  stress: ["stressband", "Stress", "z5"],
+  recovery: ["restband", "Rest", "z1"],
+};
+const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0");
 function BbChart({ bb }: { bb: any }) {
-  const h = 150, span = 24 * 60;
-  const x = (m: number) => (m / span) * W, y = (v: number) => h - 22 - (v / 100) * (h - 34);
+  const h = 160, span = 24 * 60, top = 24;
+  const x = (m: number) => (m / span) * W, y = (v: number) => h - 22 - (v / 100) * (h - 22 - top);
+  const clip = (e: number[]) => [Math.max(0, e[0]), Math.min(span, e[1])];
   const pts = bb.points.map((p: number[]) => `${r1(x(p[0]))},${r1(y(p[1]))}`);
   const area = `M${r1(x(bb.points[0][0]))},${y(0)} L${pts.join(" L")} L${r1(x(bb.points[bb.points.length - 1][0]))},${y(0)} Z`;
-  const sl = bb.sleep && bb.sleep[1] > 0 ? [Math.max(0, bb.sleep[0]), Math.min(span, bb.sleep[1])] : null;
-  const acts = (bb.acts || []).filter((a: number[]) => a[1] > 0 && a[0] < span);
+  // Events: Garmin's own (sleep, activities, stress, rest), each with its charge or drain. Older snapshots have
+  // only the sleep window and the activity list's rides.
+  const ev: any[] = (bb.ev || []).filter((e: any[]) => BB_EV[e[0]] && e[2] > 0 && e[1] < span);
+  if (!ev.some((e) => e[0] === "sleep") && bb.sleep && bb.sleep[1] > 0) ev.push(["sleep", bb.sleep[0], bb.sleep[1], bb.overnight]);
+  for (const a of bb.acts || []) if (a[1] > 0 && a[0] < span && !ev.some((e) => e[0] === "activity" && e[1] < a[1] && e[2] > a[0])) ev.push(["activity", a[0], a[1], null]);
+  ev.sort((a, b) => a[1] - b[1]);
+  // Labels over each band ("Sleep +65", "−13"), pushed apart so close ones don't overlap.
+  let lastEnd = -Infinity;
+  const labels = ev.map((e) => {
+    const [s0, s1] = clip([e[1], e[2]]);
+    const txt = e[0] === "sleep" || e[0] === "nap" ? `${BB_EV[e[0]][1]}${e[3] != null ? " " + signed(e[3]) : ""}` : e[3] ? signed(e[3]) : "";
+    const w = txt.length * 6.2;
+    let lx = Math.min(W - w - 2, Math.max(2, (x(s0) + x(s1)) / 2 - w / 2));
+    if (lx < lastEnd + 4) lx = lastEnd + 4;
+    if (txt) lastEnd = lx + w;
+    return txt && lx + w <= W + 1 ? <text x={r1(lx)} y="14" class={`ax ev-${e[0]}`}>{txt}</text> : null;
+  });
   // Hour labels every 6 h at whole local hours.
   const ticks: number[] = [];
   const firstH = Math.ceil(((bb.start / 60e3) % 1440) / 360) * 360 - ((bb.start / 60e3) % 1440);
   for (let m = firstH; m <= span; m += 360) ticks.push(m);
-  const hov = bb.points.filter((_: any, i: number) => i % 2 === 0 || i === bb.points.length - 1).map((p: any) => ({ x: p[0] / span, t: clockAt(bb.start + p[0] * 60e3), r: [["Body Battery", String(p[1]), "z2"]] }));
+  // Hover: each of Garmin's points, and each event with its time and charge or drain.
+  const hov = [
+    ...bb.points.map((p: any) => ({ x: p[0] / span, t: clockAt(bb.start + p[0] * 60e3), r: [["Body Battery", String(p[1]), "z2"]] })),
+    ...ev.map((e) => {
+      const [s0, s1] = clip([e[1], e[2]]);
+      return { x: (s0 + s1) / 2 / span, t: `${clockAt(bb.start + e[1] * 60e3)}–${clockAt(bb.start + e[2] * 60e3)}`, r: [[BB_EV[e[0]][1], e[3] != null ? signed(e[3]) : "–", BB_EV[e[0]][2]]] };
+    }),
+  ].sort((a, b) => a.x - b.x);
   return (
     <Hover pts={hov}>
       <svg viewBox={`0 0 ${W} ${h}`} class="ch" role="img" aria-label="Body Battery over the last 24 hours">
-        {sl ? (
-          <>
-            <rect x={r1(x(sl[0]))} y="4" width={r1(x(sl[1]) - x(sl[0]))} height={h - 26} class="sleepband" />
-            <text x={r1(x(sl[0]) + 4)} y="16" class="ax">Sleep</text>
-          </>
-        ) : null}
-        {acts.map((a: number[]) => (
-          <rect x={r1(x(Math.max(0, a[0])))} y="4" width={r1(Math.max(2, x(Math.min(span, a[1])) - x(Math.max(0, a[0]))))} height={h - 26} class="actband" />
-        ))}
+        {ev.map((e) => {
+          const [s0, s1] = clip([e[1], e[2]]);
+          return <rect x={r1(x(s0))} y={top - 4} width={r1(Math.max(2, x(s1) - x(s0)))} height={h - 22 - top + 4} class={BB_EV[e[0]][0]} />;
+        })}
+        {labels}
         {[25, 50, 75].map((v) => <line x1="0" x2={W} y1={r1(y(v))} y2={r1(y(v))} class="gl" />)}
         <path d={area} class="bbarea" />
         <polyline points={pts.join(" ")} class="bbline" />
+        {bb.points.map((p: number[], i: number) => (i === 0 && bb.edge ? null : <circle cx={r1(x(p[0]))} cy={r1(y(p[1]))} r="2.5" class="bbdot" />))}
         {ticks.map((m) => (
           <text x={r1(Math.min(W - 8, Math.max(8, x(m))))} y={h - 4} class="ax" text-anchor="middle">{clockAt(bb.start + m * 60e3).slice(0, 2)}:00</text>
         ))}
       </svg>
     </Hover>
+  );
+}
+// The note's key: only the kinds of band the chart shows.
+function BbKey({ bb }: { bb: any }) {
+  const has = new Set((bb.ev || []).map((e: any[]) => (e[0] === "nap" ? "sleep" : e[0])));
+  if (bb.sleep) has.add("sleep");
+  if ((bb.acts || []).length) has.add("activity");
+  const k = ([["sleep", "sleepk", "sleep"], ["activity", "actk", "activity"], ["stress", "stressk", "stress"], ["recovery", "restk", "rest"]] as const).filter((x) => has.has(x[0]));
+  if (!k.length) return null;
+  return (
+    <>
+      {"Shaded: "}
+      {k.map((x, i) => (
+        <>
+          {i ? (i === k.length - 1 ? " and " : ", ") : ""}
+          <span class={`evk ${x[1]}`}>{x[2]}</span>
+        </>
+      ))}
+      {k.length > 1 ? ", with what each charged or drained." : ", with what it charged or drained."}
+    </>
   );
 }
 function SleepStages({ n }: { n: any }) {
@@ -306,7 +355,7 @@ function Sections({ snap, athlete, base, fetched }: { snap: any; athlete: any; b
       {bb ? (
         <Sec id="bb" title="Body Battery" kv={<><b>{bb.now}</b> now · high {bb.high ?? "–"} · low {bb.low}{bb.overnight != null ? <> · <span class="gpos">+{bb.overnight}</span> overnight</> : null}</>}>
           <BbChart bb={bb} />
-          <p class="note sm">The last 24 hours. Blue band = sleep{(bb.acts || []).length ? ", orange = activities" : ""}.</p>
+          <p class="note sm">The last 24 hours. Dots are Garmin's readings: it shares only these key points, not the minute-by-minute curve from its app. <BbKey bb={bb} /></p>
         </Sec>
       ) : null}
       {sleep ? (
