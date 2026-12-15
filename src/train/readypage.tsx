@@ -197,36 +197,47 @@ function SleepStages({ n }: { n: any }) {
 }
 function SleepWeek({ nights, to }: { nights: any[]; to: string }) {
   // Always the last 7 nights up to `to`, one fixed slot each (oldest left); a night with no data is an empty slot.
+  // Bar height = time in bed by stage, on an hours axis (left); the number on top is the sleep score, not the height.
   const n = 7, slots = Array.from({ length: n }, (_, i) => addDays(to, i - n + 1));
   const byD = new Map(nights.map((x) => [x.d, x]));
-  const h = 130, bw = Math.min(30, (W / n) * 0.6), gap = (W - bw * n) / (n - 1);
+  const ax = 24, cw = W - ax, h = 150, base = h - 18;
+  const bw = Math.min(30, (cw / n) * 0.6), gap = (cw - bw * n) / (n - 1);
   const have = slots.map((d) => byD.get(d)).filter(Boolean);
-  const max = Math.max(480, ...have.map((x: any) => x.deep + x.light + x.rem + x.awake)) * 1.12;
-  const y = (m: number) => (m / max) * (h - 22);
-  const cx = (i: number) => i * (bw + gap) + bw / 2;
+  const most = Math.max(480, ...have.map((x: any) => x.deep + x.light + x.rem + x.awake));
+  const max = most * 1.2 + 20;
+  const y = (m: number) => (m / max) * (base - 4);
+  const ticks = Array.from({ length: Math.floor(most / 120) + 1 }, (_, i) => i * 120);
+  const left = (i: number) => ax + i * (bw + gap);
+  const cx = (i: number) => left(i) + bw / 2;
   const hov = slots.flatMap((d, i) => {
     const x = byD.get(d);
-    return x ? [{ x: cx(i) / W, t: dShort(d), r: [["Score", x.score == null ? "–" : String(x.score), "z3"], ["Deep", hm(x.deep), "s-deep"], ["Light", hm(x.light), "s-light"], ["REM", hm(x.rem), "s-rem"], ["Awake", hm(x.awake), "s-awake"]] }] : [];
+    return x ? [{ x: cx(i) / W, t: dShort(d), r: [["Score", x.score == null ? "–" : String(x.score), "z3"], ["Asleep", hm(x.deep + x.light + x.rem), "z1"], ["Deep", hm(x.deep), "s-deep"], ["Light", hm(x.light), "s-light"], ["REM", hm(x.rem), "s-rem"], ["Awake", hm(x.awake), "s-awake"]] }] : [];
   });
   return (
     <Hover pts={hov}>
-      <svg viewBox={`0 0 ${W} ${h}`} class="ch" role="img" aria-label="Sleep stages, last 7 nights">
+      <svg viewBox={`0 0 ${W} ${h}`} class="ch" role="img" aria-label="Sleep stages in hours, last 7 nights, with each night's sleep score">
+        {ticks.map((m) => (
+          <>
+            {m ? <line x1={ax} x2={W} y1={r1(base - y(m))} y2={r1(base - y(m))} class="gl" /> : <line x1={ax} x2={W} y1={base} y2={base} class="gl0" />}
+            <text x="0" y={r1(base - y(m) + 3.5)} class="ax">{m / 60}h</text>
+          </>
+        ))}
         {slots.map((d, i) => {
           const x = byD.get(d);
-          let top = h - 18;
+          let top = base;
           const bars: Child[] = [];
           if (x)
             for (const k of STAGES) {
               const hh = y(x[k]);
               if (!hh) continue;
               top -= hh;
-              bars.push(<rect x={r1(i * (bw + gap))} y={r1(top)} width={r1(bw)} height={r1(hh)} class={`f-${k}`} />);
+              bars.push(<rect x={r1(left(i))} y={r1(top)} width={r1(bw)} height={r1(hh)} class={`f-${k}`} />);
             }
           return (
             <>
               {bars}
               <text x={r1(cx(i))} y={h - 4} class="ax" text-anchor="middle">{dShort(d).slice(0, 2)}</text>
-              {x?.score != null ? <text x={r1(cx(i))} y={r1(top - 4)} class="ax" text-anchor="middle">{x.score}</text> : null}
+              {x?.score != null ? <text x={r1(cx(i))} y={r1(top - 5)} class="sscore" text-anchor="middle">{x.score}</text> : null}
             </>
           );
         })}
@@ -362,7 +373,7 @@ function Sections({ snap, athlete, base, fetched }: { snap: any; athlete: any; b
         <Sec id="sleep" title="Sleep" kv={<><b>{sleep.score ?? "–"}</b> {cap(sleep.quality || "")} · {hm(sleep.secs / 60)}{sleep.lastNight ? "" : ` · ${dShort(sleep.d)}`}{sleep.need ? ` · need ${hm(sleep.need)}` : ""}</>}>
           <SleepStages n={sleep} />
           {sleep.nights.length ? <><h4>Last 7 nights</h4><SleepWeek nights={sleep.nights} to={snap.date} /></> : null}
-          <p class="note sm">Garmin shares each night's stage totals but not the stage-by-stage timeline.</p>
+          <p class="note sm">Bar height = hours in bed by stage, number on top = that night's sleep score (a long night can still score lower). Garmin shares each night's stage totals but not the stage-by-stage timeline.</p>
         </Sec>
       ) : null}
       {hrv ? (
