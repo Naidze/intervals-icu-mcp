@@ -68,8 +68,22 @@ w.addEventListener('pointermove',show);w.addEventListener('pointerdown',show);w.
 document.addEventListener('pointerdown',function(e){if(!w.contains(e.target))hide();});
 });};window.wnHover();`;
 
-// The plan lined up with a ride's 30 s power trace (score.ts alignRide), [] without power.
-export function alignTrace(steps: Step[] | undefined, ride: { step: number; ftp?: number; w?: number[] } | null | undefined) {
+type RideTrace = { step: number; ftp?: number; w?: number[]; h?: number[] };
+// The ride without its pauses: a half-minute with no power and no heart rate was stopped (auto-pause at lights,
+// a café): the trace runs on the clock, so a pause is a row of empty half-minutes. Leaving them out lines the
+// riding up with the workout's steps, and what's left of the plan shows as not ridden. Without heart rate a
+// pause can't be told from coasting, so the trace is kept as it is.
+export function movingRide<T extends RideTrace | null | undefined>(ride: T): T {
+  const w = ride?.w, h = ride?.h;
+  if (!w?.length || h?.length !== w.length) return ride;
+  const keep = w.map((v, i) => v > 0 || h[i] > 0);
+  if (keep.every(Boolean)) return ride;
+  return { ...ride!, w: w.filter((_, i) => keep[i]), h: h.filter((_, i) => keep[i]) };
+}
+
+// The plan lined up with a ride's 30 s power trace (score.ts alignRide), [] without power. Pauses left out.
+export function alignTrace(steps: Step[] | undefined, trace: RideTrace | null | undefined) {
+  const ride = movingRide(trace);
   if (!steps?.length || !ride?.w?.length || !ride.ftp) return [];
   const sec: number[] = [];
   for (const v of ride.w) for (let k = 0; k < ride.step; k++) sec.push(Number.isFinite(v) ? v : 0);
@@ -86,6 +100,7 @@ interface GraphOpts {
 // ride: optional { step, ftp, w: [watts every `step` s], h: [bpm every `step` s] }: power drawn as a line over the
 // plan (in % of the ride's FTP), heart rate as a second line on its own scale.
 export function PowerGraph({ steps, units, compact = false, ride = null, sport = "ride" }: { steps: Step[]; units: any } & GraphOpts) {
+  ride = movingRide(ride);
   const u = asUnits(units, sport);
   const segs = flatten(steps).filter((s: any) => s.d > 0);
   const rp = ride?.w?.length && ride.ftp ? ride.w.map((v) => (v / ride.ftp!) * 100) : null;

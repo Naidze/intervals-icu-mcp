@@ -2149,6 +2149,19 @@ assert(html.includes('action="/watts-next/login"'), "session is gone after sign-
   const rp = dec(rideG)[5];
   assert(rp.r.some((r) => r[0] === "Your power" && r[1] === "200 W") && rp.r.some((r) => r[0] === "Heart rate" && r[1] === "150 bpm"), "hover shows your power and heart rate");
   assert(!powerGraph(hw.steps, 230, { compact: true }).includes("hov"), "sparklines have no hover");
+  {
+    const { movingRide, alignTrace } = await import("./src/train/graph.js");
+    // A 6-minute stop (no power, no heart rate) is left out, so the riding lines up with the steps.
+    const w = Array(40).fill(150), h = Array(40).fill(140);
+    for (let i = 10; i < 22; i++) w[i] = h[i] = 0;
+    const m = movingRide({ step: 30, ftp: 230, w, h });
+    assert(m.w.length === 28 && m.h.length === 28 && m.w.every((v) => v > 0), "pauses are left out of a ride's trace");
+    const coast = Array(40).fill(150); coast[5] = 0;
+    assert(movingRide({ step: 30, ftp: 230, w: coast, h: Array(40).fill(140) }).w.length === 40, "coasting with heart rate stays in");
+    assert(movingRide({ step: 30, ftp: 230, w }).w.length === 40, "no heart rate: trace kept as it is");
+    const rode = (t) => alignTrace(hw.steps, t).reduce((a, p) => a + ("skip" in p ? 0 : p.b - p.a), 0);
+    assert(rode({ step: 30, ftp: 230, w, h }) === 28 * 30, "steps are lined up with the time ridden, not the clock");
+  }
   const hg = hrGraph({ step: 30, h: [120, 130, 0, 140] });
   assert(dec(hg).length === 3 && dec(hg)[2].t === "1:30", "strength heart rate graph has hover points");
   // Pauses (0s) don't break the line: one polyline; a ride's graph (moving) leaves the paused time out of the axis.
