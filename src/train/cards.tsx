@@ -381,7 +381,7 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
             </div>
             <p class="ridesum">{bits.join(" · ")}</p>
             <TeLine a={teFor(te, l.start ? { start: l.start } : { name: l.name, ...(run ? { sport: "run" } : ride ? { sport: "ride" } : {}) })} />
-            <HrGraph trace={traces?.[l.id || ""]} />
+            <HrGraph trace={traces?.[l.id || ""]} moving={run || ride} />
             {ride && !canAdd ? <p class="note sm mx-0 mt-1 mb-0">Counts for your load and fatigue, not as a planned workout.</p> : null}
             {l.id ? <ShareFoot base={base} date={date} id={l.id} fromToday={fromToday} run={run} what={run || ride ? "" : "session"} /> : null}
             {action}

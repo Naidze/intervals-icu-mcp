@@ -59,7 +59,7 @@ export function shareBars(trace: any, w: any = null, sport = "ride"): Pick<Share
   }
   const hs: number[] = trace?.h || [];
   if (hs.filter((v) => v > 0).length > 1) {
-    const b = squeeze(hs);
+    const b = squeeze(hs.filter((v) => v > 0)); // pauses and dropouts left out, as on the card's graph
     const vals = b.filter((v) => v > 0);
     const lo = Math.min(...vals) * 0.8, hi = Math.max(...vals);
     return { bars: b.map((v) => (v > 0 ? Math.max(0.05, (v - lo) / (hi - lo || 1)) : 0)), zones: b.map(() => 0), graph: "hr" };
