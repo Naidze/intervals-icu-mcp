@@ -3,7 +3,7 @@ import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, cadenceOf, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
 import { adaptToday, isWeeklyStrength, applyLifts, applyRpe, greatRestore, longerOption, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
-import { dailyNote, noteContradicts, noteWrongTomorrow, olderReply, pickFlash, plainNote, planContext, todayLine, tomorrowLine } from "./src/train/gemini.js";
+import { dailyNote, dayLines, datesIn, fixWrongDays, noteContradicts, noteWrongTomorrow, replyWrongDays, olderReply, pickFlash, plainNote, planContext, todayLine, tomorrowLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
 import { absDays, aiAdapt, windowProblems } from "./src/train/aidaily.js";
@@ -1725,6 +1725,30 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   const n3 = await dailyNote(ai("Endurance 60 went well. Recovery ride tomorrow as planned."), pd, "2026-12-01", null);
   assert(/Endurance 60 is done/.test(n3) && /Next ride: Endurance 45 tomorrow\./.test(n3), "a note with the wrong ride tomorrow is replaced by a plain one");
   assert(/strength day/.test(plainNote(pt, "2026-11-30")), "the plain note on a strength day says so");
+  {
+    // 15 Dec: the chat said Mon 21 and Tue 22 Dec had Endurance 60 while the plan had a strength day and a rest day
+    const pw = { start: "2026-12-14", goal: { type: "event", date: "2027-04-18", name: "R", focus: "x" }, level: "intermediate", strength: [4], strengthDates: { "2026-12-21": {}, "2026-12-23": {} }, strengthOff: { "2026-12-24": true }, days: {}, log: [],
+      weeks: [{ n: 1, start: "2026-12-14", phase: "base", sessions: [{ date: "2026-12-15", workoutId: "end-60", role: "endurance", status: "planned" }, { date: "2026-12-16", workoutId: "end-60", role: "endurance", status: "planned" }] },
+        { n: 2, start: "2026-12-21", phase: "base", recovery: true, sessions: [{ date: "2026-12-26", workoutId: "end-120", role: "long", status: "skipped" }] }] };
+    const dl = dayLines(pw, "2026-12-15", "2026-12-27");
+    assert(dl.length === 14 && dl.includes("2026-12-22: no ride, rest day") && dl.includes("2026-12-21: no ride, strength day with the rider's own coach") && dl.includes("2026-12-24: no ride, rest day") && dl.some((l) => /^2026-12-26: .*skipped/.test(l)) && dl.includes("2026-12-26: no ride now (the planned one was skipped)"), "the plan data has a line for every day, the empty ones too");
+    assert(/Tue 2026-12-22: no ride, rest day/.test(planContext(pw, "2026-12-15", null, { back: 3, ahead: 10 })), "and the chat's plan data says Tue 22 Dec has no ride");
+    assert(datesIn("On Tue 22 Dec you have", "2026-12-15").join() === "2026-12-22" && datesIn("ride on Dec 22nd", "2026-12-15").join() === "2026-12-22" && datesIn("3 Jan", "2026-12-15").join() === "2027-01-03", "dates in a reply are read");
+    const bad = "On Mon 21 Dec you have Endurance 60.\nOn Tue 22 Dec you have Endurance 60.\nOn Wed 23 Dec you have strength training.\nOn Thu 17 Dec you have strength training.\nI'll keep it.";
+    assert(replyWrongDays(pw, "2026-12-15", bad).map((w) => w.date).join() === "2026-12-21,2026-12-22", "the rides made up for Mon 21 and Tue 22 Dec are caught, the real strength days are not");
+    assert(!replyWrongDays(pw, "2026-12-15", "Tomorrow you have Endurance 60. I could put Endurance 60 on Tue 22 Dec too, it's a rest day now.").length, "the right ride and a suggestion are fine");
+    assert(replyWrongDays(pw, "2026-12-15", "Thu 24 Dec is a strength day.").length === 1 && !replyWrongDays(pw, "2026-12-15", "Sat 26 Dec: Endurance 2h was skipped.").length, "strength on a skipped strength day is caught; a skipped ride said as skipped is fine");
+    const fixed = fixWrongDays(pw, "2026-12-15", bad);
+    assert(/^On Mon 21 Dec there's no ride planned: it's a strength day\. On Tue 22 Dec there's no ride planned\./.test(fixed) && !/Endurance 60/.test(fixed) && /Wed 23 Dec you have strength/.test(fixed), "when no model gets it right, the wrong lines go and the plan's days are said");
+    // in the chat: the first model makes it up, the next one answers from the plan
+    const says = { "@cf/google/gemma-4-26b-a4b-it": bad, "@cf/meta/llama-4-scout-17b-16e-instruct": "Tue 22 Dec is a rest day with no ride. Want me to put an easy ride there?" };
+    const ea = { USERS: {}, COACH_TIME_SCALE: 0.01, AI_RETRY_MS: 0, AI: { run: async (m) => ({ response: says[m] || bad }) } };
+    const o1 = await coachChat(ea, JSON.parse(JSON.stringify(pw)), "2026-12-15", null, [{ role: "user", text: "evaluate and plan a ride for Dec 22" }]);
+    assert(o1.reply === says["@cf/meta/llama-4-scout-17b-16e-instruct"], "a chat answer with a made-up ride goes to the next model");
+    says["@cf/meta/llama-4-scout-17b-16e-instruct"] = bad;
+    const o2 = await coachChat(ea, JSON.parse(JSON.stringify(pw)), "2026-12-15", null, [{ role: "user", text: "evaluate and plan a ride for Dec 22" }]);
+    assert(/no ride planned/.test(o2.reply) && !/Endurance 60/.test(o2.reply), "when every model makes it up, the answer is put right from the plan");
+  }
   // an earlier day's coach reply is marked as possibly out of date (it said Endurance 30 after a change that never happened)
   const hist = [{ role: "user", text: "ease tomorrow", at: "2026-12-13T10:00:00Z" }, { role: "model", text: "Changed Tue 15 Dec to Endurance 30.", at: "2026-12-13T10:00:05Z" }, { role: "model", text: "Hi", at: "2026-12-14T09:00:00Z" }].map(olderReply("2026-12-14"));
   assert(/changed since/.test(hist[1].text) && /Sun 2026-12-13/.test(hist[1].text) && hist[0].text === "ease tomorrow" && hist[2].text === "Hi", "only earlier days' coach replies get the out-of-date note");
@@ -2655,7 +2679,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   // the chat sends less plan data than the daily jobs
   const sys = [];
   await coachChat({ USERS, AI: { run: async (m, input) => (sys.push(input.messages[0].content), { response: "ok" }) }, AI_COOLDOWN_MS: 0 }, pl, today3, null, [{ role: "user", text: "hi" }]);
-  assert(sys[0].includes("Sessions from 3 days ago to 10 days ahead") && planContext(pl, today3, null).includes("Sessions from 7 days ago to 14 days ahead"), "the chat sends 3 days back and 10 ahead; the daily jobs keep 7 and 14");
+  assert(sys[0].includes("Every day from 3 days ago to 10 days ahead") && planContext(pl, today3, null).includes("Every day from 7 days ago to 14 days ahead"), "the chat sends 3 days back and 10 ahead; the daily jobs keep 7 and 14");
   delete G.busy; delete G.busyCode;
 }
 {

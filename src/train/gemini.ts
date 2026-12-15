@@ -8,7 +8,7 @@ import { isStrengthDay, sessionsOn } from "./adapt.js";
 import { makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength } from "./manage.js";
 import { buildDraft } from "./custom.js";
 import { PHASES, allSessions, weekLoad, weekOf } from "./plan.js";
-import { CATEGORIES, RUN_CATEGORIES, flatten, libraryFor, toIntervalsText, workoutById } from "./workouts.js";
+import { CATEGORIES, RUN_CATEGORIES, RUN_WORKOUTS, WORKOUTS, flatten, libraryFor, toIntervalsText, workoutById } from "./workouts.js";
 import { fmtPace, paceAt } from "./sport.js";
 import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls, toolTurn } from "./workersai.js";
 import { AI_CONFIG, AI_NAMES, CHAINS, MODEL_NAMES } from "./ai-config.js";
@@ -510,6 +510,25 @@ export function strengthLine(plan: Plan, today: Day) {
   return `Strength sessions: ${last == null ? "none in the last 2 weeks" : `last on ${addDays(today, -last)} (${ago(last)})`}; ${next == null ? "none planned in the next 2 weeks" : `next on ${addDays(today, next)} (${ahead(next)})`}. Use these, never work out how long ago strength was yourself.`;
 }
 
+// One line per day, the empty ones too: with only the days that had sessions, Llama 4 Scout filled the gaps
+// itself (15 Dec: it said Mon 21 and Tue 22 Dec had Endurance 60, while the Plan showed a strength day and a rest
+// day there).
+export function dayLines(plan: Plan, from: Day, to: Day) {
+  const out: string[] = [];
+  const ss = allSessions(plan);
+  for (let d = from < plan.start ? plan.start : from; d <= to && (!plan.goal?.date || d <= plan.goal.date); d = addDays(d, 1)) {
+    const strength = isStrengthDay(plan, d) ? ", strength day with the rider's own coach" : "";
+    const mine = ss.filter((s) => s.date === d);
+    for (const s of mine) {
+      const w = workoutById(s.workoutId);
+      out.push(`${d}: ${w.id}, ${w.name}${w.sport === "run" ? " (run)" : ""}, ${Math.round(w.duration / 60)}, ${w.tss}, ${s.status}${s.adapted ? " (adjusted)" : ""}, ${s.role}${s.rpe ? `, RPE ${s.rpe}` : ""}${strength}`);
+    }
+    if (!mine.length) out.push(`${d}: no ride${strength || ", rest day"}`);
+    else if (mine.every((s) => s.status === "skipped")) out.push(`${d}: no ride now (the planned one was skipped)${strength}`);
+  }
+  return out;
+}
+
 // Last night's watch data, for the coach: left out of readiness or not, and why (night.ts).
 const nightLine = (n: any) =>
   !n ? "" : n.ignored
@@ -540,13 +559,8 @@ export function planContext(plan: any, today: string, athlete: any, { back = 7, 
     todayLine(plan, today),
     tomorrowLine(plan, today),
     r ? `Readiness today ${r.score}/100 (${r.band}). Reasons: ${r.reasons.map((x: any) => x.text).join("; ") || "none"}. Form ${r.form == null ? "unknown" : Math.round(r.form)}.${nightLine(r.night)}` : "No readiness data yet today.",
-    `Sessions from ${back} days ago to ${ahead} days ahead (date: workout id, name, minutes, load, status, role):`,
-    ...allSessions(plan)
-      .filter((s) => s.date >= addDays(today, -back) && s.date <= addDays(today, ahead))
-      .map((s) => {
-        const w = workoutById(s.workoutId);
-        return `${s.date}: ${w.id}, ${w.name}${w.sport === "run" ? " (run)" : ""}, ${Math.round(w.duration / 60)}, ${w.tss}, ${s.status}${s.adapted ? " (adjusted)" : ""}, ${s.role}${s.rpe ? `, RPE ${s.rpe}` : ""}`;
-      }),
+    `Every day from ${back} days ago to ${ahead} days ahead (date: workout id, name, minutes, load, status, role). A day with no ride says so: never say a day has a ride or workout that isn't on its line here.`,
+    ...dayLines(plan, addDays(today, -back), addDays(today, ahead)),
     calendar ? calendarLine(calendar) : "",
     `Runs (not planned, the rider runs occasionally; they add fatigue): ${Object.entries(plan.runs || {}).filter(([d]) => d >= addDays(today, -14)).map(([d, r]: [string, any]) => `${d} ${Math.round(r.time / 60)} min load ${r.load}`).join("; ") || "none in the last 2 weeks"}.`,
     // Dated, because a log line written yesterday says "today's ride" about yesterday.
@@ -630,6 +644,80 @@ export function noteWrongTomorrow(plan: Plan, today: Day, text: string) {
   });
 }
 export const noteMisreads = (plan: Plan, today: Day, text: string) => noteContradicts(plan, today, text) || noteWrongTomorrow(plan, today, text);
+
+// ---- chat answers that get a day's plan wrong ----
+// 15 Dec: asked about Tue 22 Dec, Llama 4 Scout answered "On Mon 21 Dec you have Endurance 60. On Tue 22 Dec you
+// have Endurance 60." while the plan had a strength day and a rest day there. A sentence that states what is on
+// one date ("you have", "is", "planned") and names a workout that isn't on that date, or strength on a day that
+// isn't a strength day, is a misread. Suggestions ("I could put Endurance 60 on Tue 22 Dec") don't count.
+const MONTH_RE = "(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
+const MONTH_IX: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const STATES = /\b(you have|you've got|you got|there'?s|there is|is|are|planned|scheduled|on the plan|on your plan)\b/i;
+const PROPOSES = /\b(could|can|suggest|how about|what about|i'?ll|i will|let'?s|let me|would|should|instead|maybe|try|want|swap|move|replace|change|put|add|build|if)\b|\?/i;
+// The dates a sentence names, as YYYY-MM-DD (the year that puts them nearest today).
+export function datesIn(text: string, today: Day): Day[] {
+  const out = new Set<Day>();
+  const near = (m: number, d: number) => {
+    const y = Number(today.slice(0, 4));
+    const pick = [y - 1, y, y + 1].map((yy) => `${yy}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`)
+      .sort((a, b) => Math.abs(Date.parse(a) - Date.parse(today)) - Math.abs(Date.parse(b) - Date.parse(today)))[0];
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) out.add(pick);
+  };
+  for (const m of text.matchAll(/(?<![\w-])(\d{4}-\d{2}-\d{2})(?![\w-])/g)) out.add(m[1]);
+  for (const m of text.matchAll(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH_RE}(?![a-z])`, "gi"))) near(MONTH_IX[m[2].toLowerCase().slice(0, 3)], Number(m[1]));
+  for (const m of text.matchAll(new RegExp(`\\b${MONTH_RE}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?![:\\d])`, "gi"))) near(MONTH_IX[m[1].toLowerCase().slice(0, 3)], Number(m[2]));
+  if (/\btomorrow\b/i.test(text)) out.add(addDays(today, 1));
+  if (/\btoday\b/i.test(text)) out.add(today);
+  return [...out];
+}
+let NAMES: string[] | null = null;
+const workoutNames = () => (NAMES ||= [...new Set([...WORKOUTS, ...RUN_WORKOUTS].map((w: any) => String(w.name || "").toLowerCase()).filter((n) => n.length > 4))].sort((a, b) => b.length - a.length));
+// The workout names a sentence holds (longest first, so "endurance 2h with tempo" isn't also "endurance 2h").
+function namesIn(low: string) {
+  const found: string[] = [];
+  let rest = low;
+  for (const n of workoutNames()) {
+    const re = new RegExp(`(?<![\\w])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`, "i");
+    if (re.test(rest)) (found.push(n), (rest = rest.replace(re, " ")));
+  }
+  return found;
+}
+// The dates a chat answer gets wrong (each with the sentence), or [] when it fits the plan.
+export function replyWrongDays(plan: Plan, today: Day, text: string) {
+  const wrong: { date: Day; sentence: string }[] = [];
+  for (const line of String(text || "").split("\n")) for (const x of line.split(/(?<=[.!?])\s+/)) {
+    if (!STATES.test(x) || PROPOSES.test(x)) continue;
+    const ds = datesIn(x, today);
+    if (ds.length !== 1) continue;
+    const d = ds[0];
+    if (d < plan.start || (plan.goal?.date && d > plan.goal.date)) continue;
+    const low = x.toLowerCase();
+    const live = allSessions(plan).filter((s) => s.date === d && s.status !== "skipped").map((s) => String(workoutById(s.workoutId)?.name || "").toLowerCase());
+    const skipped = /\b(skip|skipped|cancel|cancelled|removed|off)\b/i.test(x) ? allSessions(plan).filter((s) => s.date === d).map((s) => String(workoutById(s.workoutId)?.name || "").toLowerCase()) : [];
+    const named = namesIn(low);
+    const badName = named.some((n) => !live.includes(n) && !skipped.includes(n));
+    const badStrength = /\bstrength\b/i.test(x) && !named.length && !/\b(no|not|isn'?t|without)\b/i.test(x) && !isStrengthDay(plan, d) && !plan.lifts?.[d];
+    if (badName || badStrength) wrong.push({ date: d, sentence: x });
+  }
+  return wrong;
+}
+// What the plan has on a day, in one sentence for the athlete.
+export function dayFact(plan: Plan, d: Day, today: Day) {
+  const live = allSessions(plan).filter((s) => s.date === d && s.status !== "skipped");
+  const when = d === today ? "Today" : d === addDays(today, 1) ? "Tomorrow" : dayWords(d, today).replace(/^on /, "On ");
+  const strength = isStrengthDay(plan, d);
+  if (live.length) return `${when} you have ${live.map((s) => workoutById(s.workoutId)?.name).join(" and ")}${strength ? ", and it's a strength day" : ""}.`;
+  return `${when} there's no ride planned${strength ? ": it's a strength day" : ""}.`;
+}
+// A misread answer when no model got it right: the wrong sentences go, and what the plan really has is said.
+export function fixWrongDays(plan: Plan, today: Day, text: string) {
+  const wrong = replyWrongDays(plan, today, text);
+  if (!wrong.length) return text;
+  const bad = new Set(wrong.map((w) => w.sentence));
+  const kept = String(text).split("\n").map((line) => line.split(/(?<=[.!?])\s+/).filter((x) => !bad.has(x)).join(" ")).filter((l) => l.trim()).join("\n").trim();
+  const facts = [...new Set(wrong.map((w) => w.date))].sort().map((d) => dayFact(plan, d, today)).join(" ");
+  return `${facts}${kept ? "\n\n" + kept : ""}`;
+}
 
 // When no AI wrote a note that fits, a plain one from the plan, so a wrong note never stays up.
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -1016,6 +1104,8 @@ export async function chat(env: Env, plan: Plan, today: Day, athlete: any, histo
   }
   // An answer that promised a change it didn't make: kept in case no other model makes it.
   let unkept = null;
+  // An answer that misread a day's plan, with the wrong sentences put right: kept in case no model gets it right.
+  let misread: any = null;
   for (let i = 0; i < steps.length; i++) {
     const st = steps[i], ai = st.ai, last = i === steps.length - 1;
     if (i > 0 && end - Date.now() < 1000 * scale) break;
@@ -1031,6 +1121,12 @@ export async function chat(env: Env, plan: Plan, today: Day, athlete: any, histo
     const done = (out: any) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}) });
     try {
       const out = ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
+      // An answer that gets a day's plan wrong (a ride on a rest day): the next model gets a go.
+      if (!out.promised && !out.changes?.length && !ctx.drafts.length && replyWrongDays(plan, today, out.reply).length) {
+        console.log(`chat: ${stepName(st)} misread the plan: ${String(out.reply).slice(0, 200)}`);
+        misread = misread || done({ ...out, reply: fixWrongDays(plan, today, out.reply) });
+        continue;
+      }
       if (!out.promised) return done(out);
       console.log(`chat: ${stepName(st)} didn't make the change it described; trying the next model`);
       if (stepKey(st) === stepKey(first)) firstWhy = `${stepName(first)} described it without building it`;
@@ -1045,6 +1141,7 @@ export async function chat(env: Env, plan: Plan, today: Day, athlete: any, histo
       if (ai === "gemini" && !fallsBack(e)) break;
     }
   }
+  if (misread) return misread;
   if (unkept) {
     const said = dropClaims(unkept.reply);
     return { ...unkept, reply: `${said ? said + "\n\n" : ""}(Nothing was built or changed yet: the coach couldn't make it just now. Try asking again.)` };
