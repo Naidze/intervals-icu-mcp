@@ -64,18 +64,19 @@ export const actionList = (items: Parameters<typeof ActionList>[0]["items"]) => 
 // active: the nav path that is current ("" for Today), or null for pages without nav (sign-in).
 // Forms with data-busy (a JSON list of status texts; data-busy-ai when the AI coach is picked) show a
 // full-screen "working" overlay while the server builds, cycling through the texts, and can't be sent twice.
+// The page behind the overlay can't scroll while it's up (html.busy-lock).
 const BUSY_JS = `(function(){
 document.addEventListener('submit',function(e){var f=e.target;if(!f||!f.dataset||!f.dataset.busy)return;
 if(f.dataset.sent){e.preventDefault();return;}f.dataset.sent='1';
 var ai=f.dataset.busyAi&&f.elements.builder&&f.elements.builder.value==='ai';var t;try{t=JSON.parse(ai?f.dataset.busyAi:f.dataset.busy);}catch(x){t=['Working…'];}
 var o=document.createElement('div');o.className='busy';o.setAttribute('role','status');o.setAttribute('aria-live','polite');
 o.innerHTML='<div class="busy-in"><div class="spin"></div><h2></h2><p></p><div class="busy-bar"><i></i></div></div>';
-o.querySelector('h2').textContent=t[0];document.body.appendChild(o);
+o.querySelector('h2').textContent=t[0];document.body.appendChild(o);document.documentElement.classList.add('busy-lock');
 var p=o.querySelector('p'),bar=o.querySelector('.busy-bar i'),i=0;p.textContent=t.length>1?t[1]:'';
 var tick=setInterval(function(){i++;var n=t.length>1?1+(i%(t.length-1)):0;p.style.opacity=0;setTimeout(function(){p.textContent=t[n]||'';p.style.opacity=1;},300);bar.style.width=Math.min(92,100*(1-Math.pow(.85,i)))+'%';},2400);
 setTimeout(function(){bar.style.width='12%';},50);
 f.querySelectorAll('button[type=submit]').forEach(function(b){setTimeout(function(){b.disabled=true;},0);});
-addEventListener('pageshow',function(ev){if(ev.persisted){clearInterval(tick);o.remove();delete f.dataset.sent;f.querySelectorAll('button[type=submit]').forEach(function(b){b.disabled=false;});}});
+addEventListener('pageshow',function(ev){if(ev.persisted){clearInterval(tick);o.remove();document.documentElement.classList.remove('busy-lock');delete f.dataset.sent;f.querySelectorAll('button[type=submit]').forEach(function(b){b.disabled=false;});}});
 });})();`;
 
 interface PageOpts {

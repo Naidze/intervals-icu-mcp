@@ -10,6 +10,14 @@
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
   animation: fadein 0.2s ease-out;
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+/* Page behind the overlay stays put (wheel, touch, keys). */
+html.busy-lock,
+html.busy-lock body {
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 .busy-in {
   max-width: 320px;
