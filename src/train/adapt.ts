@@ -232,6 +232,8 @@ export function pruneUnmatched(plan: Plan, today: Day) {
 const prunePicked = (plan: Plan, today: Day) => {
   for (const d of Object.keys(plan.picked || {})) if (d < addDays(today, -60)) delete plan.picked![d];
   if (plan.picked && !Object.keys(plan.picked).length) delete plan.picked;
+  for (const d of Object.keys(plan.strengthOff || {})) if (d < addDays(today, -60)) delete plan.strengthOff![d];
+  if (plan.strengthOff && !Object.keys(plan.strengthOff).length) delete plan.strengthOff;
 };
 
 // Strength sessions (see isLift) aren't planned here either, but each finished one is kept for display, and so is
@@ -567,8 +569,11 @@ export function logChanges(plan: Plan, changes: any, at: string) {
 
 // Strength days: ISO weekdays in plan.strength (every week), plus one-off dates in plan.strengthDates
 // ({ "YYYY-MM-DD": { ride } }, made from a single day; ride is what was planned there, to bring back).
+// plan.strengthOff ({ "YYYY-MM-DD": true }) skips one weekly strength day: that date is a normal day.
 const isoDow = (day: Day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
-export const isWeeklyStrength = (plan: Plan, day: Day) => (plan.strength || []).includes(isoDow(day));
+export const isWeeklyStrength = (plan: Plan, day: Day) => (plan.strength || []).includes(isoDow(day)) && !plan.strengthOff?.[day];
+// A weekly strength weekday the rider skipped this once.
+export const isStrengthSkipped = (plan: Plan, day: Day) => !!plan.strengthOff?.[day] && (plan.strength || []).includes(isoDow(day));
 export const isStrengthDay = (plan: Plan, day: Day) => isWeeklyStrength(plan, day) || !!plan.strengthDates?.[day];
 // A strength day, or the day after one.
 export const strengthNear = (plan: Plan, day: Day) => isStrengthDay(plan, day) || isStrengthDay(plan, addDays(day, -1));

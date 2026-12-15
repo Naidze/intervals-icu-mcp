@@ -2,7 +2,7 @@
 // or put any library workout on a day. Pure functions on the plan; the calendar catches up on the next sync.
 
 import { addDays } from "../util.js";
-import { ease, isHard, isWeeklyStrength, moveLater } from "./adapt.js";
+import { ease, isHard, isStrengthSkipped, isWeeklyStrength, moveLater } from "./adapt.js";
 import { allSessions, daysOfWeek, rebuildWeek, weekLoad, weekOf, weekTime } from "./plan.js";
 import { sportOf } from "./sport.js";
 import { libraryFor, workoutById } from "./workouts.js";
@@ -132,6 +132,21 @@ export function undoStrength(plan: Plan, date: Day, today: Day) {
     place(plan, back);
   }
   return { text: `${date} is a riding day again${back ? `: ${workoutById(back.workoutId).name} is back` : ""}.`, changes: [] };
+}
+
+// Skip one of the weekly strength days this once (the rider's coach moved or dropped it): that date becomes a
+// normal day, so the next day's ride is no longer held back. The weekly strength days stay as they are.
+export function skipStrength(plan: Plan, date: Day, today: Day) {
+  if (date < today) return { error: "That day can't be changed." };
+  if (!isWeeklyStrength(plan, date)) return { error: "That isn't one of your weekly strength days." };
+  plan.strengthOff = { ...(plan.strengthOff || {}), [date]: true };
+  return { text: `Skipped strength on ${date}.`, changes: [] };
+}
+
+export function unskipStrength(plan: Plan, date: Day, today: Day) {
+  if (date < today || !isStrengthSkipped(plan, date)) return { error: "Nothing to undo there." };
+  delete plan.strengthOff![date];
+  return { text: `${date} is a strength day again.`, changes: [] };
 }
 
 // Re-plan a week from today on by the rules (its recovery flag may have changed). Done rides and rides you

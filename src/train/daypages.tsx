@@ -2,11 +2,11 @@
 
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
-import { chooseMain, isRun, sessionsOn, isWeeklyStrength, logChanges, rematchRide, unmatchRide } from "./adapt.js";
+import { chooseMain, isRun, sessionsOn, isStrengthSkipped, isWeeklyStrength, logChanges, rematchRide, unmatchRide } from "./adapt.js";
 import { Hover, PowerGraph, StepRows, ZoneLegend, longDur, summaryLine } from "./graph.js";
 import type { Child } from "./jsx.js";
 import { ActionList, trainPage, type Action } from "./layout.js";
-import { alternatives, makeStrength, moveSession, moveTargets, sessionAt, setWorkout, skipSession, undoStrength, unskipSession } from "./manage.js";
+import { alternatives, makeStrength, moveSession, moveTargets, sessionAt, setWorkout, skipSession, skipStrength, undoStrength, unskipSession, unskipStrength } from "./manage.js";
 import { allSessions, weekLoad, weekOf } from "./plan.js";
 import { dayLabel as dayLabelJs } from "./planpages.js";
 const dayLabel = dayLabelJs as (day: string, opts?: Intl.DateTimeFormatOptions) => string;
@@ -108,25 +108,33 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
     );
   }
   const weekly = isWeeklyStrength(plan, date);
-  const strengthAction: Action | false = !!editable && !weekly && {
-    action: `${base}/day/${date}`,
-    fields: { action: "strength" },
-    title: <>Make this a strength day</>,
-    sub: <>{s ? "The ride comes off your calendar. " : ""}No hard ride the next day.</>,
-  };
+  const skippedLift = isStrengthSkipped(plan, date);
+  // A weekly strength day can be skipped this once (and put back); any other day can become a strength day.
+  const strengthAction: Action | false = !!editable && (
+    weekly
+      ? { action: `${base}/day/${date}`, fields: { action: "skipstrength" }, title: <>Skip strength this time</>, sub: <>Only this day becomes a normal day. Your weekly strength days stay.</> }
+      : skippedLift
+        ? { action: `${base}/day/${date}`, fields: { action: "unskipstrength" }, title: <>Make it a strength day again</>, sub: <>No hard ride the next day.</> }
+        : {
+            action: `${base}/day/${date}`,
+            fields: { action: "strength" },
+            title: <>Make this a strength day</>,
+            sub: <>{s ? "The ride comes off your calendar. " : ""}No hard ride the next day.</>,
+          }
+  );
 
   if (!s) {
     return page(
       weekly ? "Strength day" : "Rest day",
       <>
         <p class="sub">
-          {weekly ? "Strength day (one of your weekly strength days)." : plan.runs?.[date] ? "No ride planned." : "Rest day."}
+          {weekly ? "Strength day (one of your weekly strength days)." : plan.runs?.[date] ? "No ride planned." : skippedLift ? "Rest day. You skipped strength this time." : "Rest day."}
         </p>
         {extras}
         {editable ? (
           <div class="card rowcard">
             <div class="cardfoot">
-              <span>Want to ride anyway? Pick any workout in the library and use “Put on my plan”.</span>
+              <span>Want to ride{weekly ? " anyway" : ""}? Pick any workout in the library and use “Put on my plan”.</span>
               <a class="btn ghost small" href={`${base}/workouts?for=${date}`}>
                 Pick a workout
               </a>
@@ -277,6 +285,8 @@ export async function dayAction({ env, base, owner }: any, date: string, form: a
   else if (action === "unskip") res = unskipSession(plan, date, today);
   else if (action === "strength") res = makeStrength(plan, date, today);
   else if (action === "unstrength") res = undoStrength(plan, date, today);
+  else if (action === "skipstrength") res = skipStrength(plan, date, today);
+  else if (action === "unskipstrength") res = unskipStrength(plan, date, today);
   else res = { error: "Unknown action." };
   if (res.error) return redirect(`${base}/day/${date}?err=${encodeURIComponent(res.error)}`);
   logChanges(plan, [{ date: back, kind: "manual", text: res.text }, ...(res.changes || [])], today);
