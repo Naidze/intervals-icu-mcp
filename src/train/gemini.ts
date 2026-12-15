@@ -7,7 +7,7 @@ import { addDays } from "../util.js";
 import { isStrengthDay, sessionsOn } from "./adapt.js";
 import { makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength } from "./manage.js";
 import { buildDraft } from "./custom.js";
-import { PHASES, allSessions, weekLoad, weekOf } from "./plan.js";
+import { PHASES, allSessions, minutesOn, weekLoad, weekOf } from "./plan.js";
 import { CATEGORIES, RUN_CATEGORIES, RUN_WORKOUTS, WORKOUTS, flatten, libraryFor, toIntervalsText, workoutById } from "./workouts.js";
 import { fmtPace, paceAt } from "./sport.js";
 import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls, toolTurn } from "./workersai.js";
@@ -1077,7 +1077,62 @@ async function callAny(plan: Plan, call: any, today: string, ctx: any) {
 // Returns { reply, changes, via (the AI), model, first (the model asked first, when another one answered) }.
 // opts.calendar: other items on the athlete's calendar (sync.ts otherEvents).
 // opts.mcp: { cred, env, garmin } for the connector's tools (coachtools.ts); left out, the coach has only its own.
+// "Plan a ride for Dec 22" on a day with no ride, and no model put one there: the app picks an easy one that fits
+// the day and shows it as a preview (Save / Cancel). 15 Dec: Gemma 4 timed out, and Llama 4 Scout answered
+// "I'll keep it. No changes." and then nothing at all, so the rider never got a workout for the day they asked.
+const ASKS_FOR = /\b(plan|add|put|give|suggest|schedule|pick|find|need|want|create|make|build|get)\b/i;
+const A_SESSION = /\b(ride|workout|session|spin|training|run)\b/i;
+export function askedDay(plan: Plan, today: Day, ask: string): Day | null {
+  const t = String(ask || "");
+  if (!ASKS_FOR.test(t) || !A_SESSION.test(t) || /\b(skip|remove|delete|cancel|move|swap|no ride|day off|rest)\b/i.test(t)) return null;
+  const ds = datesIn(t, today);
+  if (ds.length !== 1) return null;
+  const d = ds[0];
+  if (d < today || !weekOf(plan, d)) return null;
+  return allSessions(plan).some((s) => s.date === d && s.status !== "skipped") ? null : d;
+}
+// An easy library session for a free day: the day's usual time (or what the athlete asked), shorter on a
+// strength day and in a recovery week. Never a hard one: the plan's key sessions are placed by the plan.
+export function rideForDay(plan: Plan, d: Day, ask = "") {
+  // The sport asked for ("a run on dec 22" on a cycling plan), else the plan's.
+  const run = /\b(run|running|jog)\b/i.test(ask) ? true : /\b(ride|spin|bike|cycling)\b/i.test(ask) ? false : plan.goal?.sport === "run";
+  const strength = isStrengthDay(plan, d);
+  const recovery = !!weekOf(plan, d)?.recovery;
+  let min = askedMinutes(ask) || minutesOn(plan, d) || 60;
+  if (strength) min = Math.min(min, 45);
+  if (recovery) min = Math.min(min, 60);
+  min = Math.max(30, Math.min(min, 120));
+  const pool = libraryFor(run ? "run" : "ride").filter((w: any) => (strength && !run ? /^rec-\d+$/ : run ? /^run-easy-\d+$/ : /^end-\d+$/).test(w.id));
+  const w = pool.sort((a: any, b: any) => Math.abs(a.duration / 60 - min) - Math.abs(b.duration / 60 - min) || a.duration - b.duration)[0];
+  const why = [recovery ? "it's a recovery week" : "", strength ? "it's a strength day" : ""].filter(Boolean);
+  return { w, why };
+}
+function withAskedRide(plan: Plan, today: Day, history: any[], out: any) {
+  const last = history.at(-1);
+  if (last?.role !== "user" || out?.changes?.length || out?.draft) return out;
+  const d = askedDay(plan, today, last.text);
+  if (!d) return out;
+  const { w, why } = rideForDay(plan, d, last.text);
+  if (!w) return out;
+  const when = d === today ? "today" : d === addDays(today, 1) ? "tomorrow" : dayWords(d, today).replace(/^on /, "");
+  console.log(`chat: no model put a ride on ${d}; showing ${w.id}`);
+  const reply = `${when[0].toUpperCase()}${when.slice(1)} has no ${w.sport === "run" ? "run" : "ride"} yet. Here's an easy one that fits${why.length ? ` (${why.join(" and ")}, so I kept it easy and short)` : ""}: ${w.name}. Save it to put it on your plan.`;
+  return { ...(out || { via: null, model: null }), reply, changes: [], draft: libDraft(w, d) };
+}
+
 export async function chat(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any } = {}) {
+  let out;
+  try {
+    out = await chatModels(env, plan, today, athlete, history, opts);
+  } catch (e) {
+    const fixed = withAskedRide(plan, today, history, null);
+    if (fixed) return fixed;
+    throw e;
+  }
+  return withAskedRide(plan, today, history, out);
+}
+
+async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any } = {}) {
   const h: any[] = history.map(olderReply(today));
   while (h.length && h[0].role !== "user") h.shift(); // both want the conversation to start with the user
   const scale = env.COACH_TIME_SCALE ?? 1; // tests run the budget faster

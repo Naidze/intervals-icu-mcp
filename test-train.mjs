@@ -3,7 +3,7 @@ import worker from "./src/index.js";
 import { WORKOUTS, CATEGORIES, cadenceOf, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
 import { adaptToday, isWeeklyStrength, applyLifts, applyRpe, greatRestore, longerOption, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
-import { dailyNote, dayLines, datesIn, fixWrongDays, noteContradicts, noteWrongTomorrow, replyWrongDays, olderReply, pickFlash, plainNote, planContext, todayLine, tomorrowLine } from "./src/train/gemini.js";
+import { askedDay, rideForDay, dailyNote, dayLines, datesIn, fixWrongDays, noteContradicts, noteWrongTomorrow, replyWrongDays, olderReply, pickFlash, plainNote, planContext, todayLine, tomorrowLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
 import { absDays, aiAdapt, windowProblems } from "./src/train/aidaily.js";
@@ -1743,11 +1743,24 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
     // in the chat: the first model makes it up, the next one answers from the plan
     const says = { "@cf/google/gemma-4-26b-a4b-it": bad, "@cf/meta/llama-4-scout-17b-16e-instruct": "Tue 22 Dec is a rest day with no ride. Want me to put an easy ride there?" };
     const ea = { USERS: {}, COACH_TIME_SCALE: 0.01, AI_RETRY_MS: 0, AI: { run: async (m) => ({ response: says[m] || bad }) } };
-    const o1 = await coachChat(ea, JSON.parse(JSON.stringify(pw)), "2026-12-15", null, [{ role: "user", text: "evaluate and plan a ride for Dec 22" }]);
+    const o1 = await coachChat(ea, JSON.parse(JSON.stringify(pw)), "2026-12-15", null, [{ role: "user", text: "what's on my plan for Dec 22?" }]);
     assert(o1.reply === says["@cf/meta/llama-4-scout-17b-16e-instruct"], "a chat answer with a made-up ride goes to the next model");
     says["@cf/meta/llama-4-scout-17b-16e-instruct"] = bad;
-    const o2 = await coachChat(ea, JSON.parse(JSON.stringify(pw)), "2026-12-15", null, [{ role: "user", text: "evaluate and plan a ride for Dec 22" }]);
+    const o2 = await coachChat(ea, JSON.parse(JSON.stringify(pw)), "2026-12-15", null, [{ role: "user", text: "what's on my plan for Dec 22?" }]);
     assert(/no ride planned/.test(o2.reply) && !/Endurance 60/.test(o2.reply), "when every model makes it up, the answer is put right from the plan");
+    // "plan a ride for dec 22": Scout answered "I'll keep it. No changes.", then nothing; the app shows an easy ride for that day
+    assert(askedDay(pw, "2026-12-15", "evaluate and plan a ride for Dec 22") === "2026-12-22" && askedDay(pw, "2026-12-15", "plan a ride for dec 22") === "2026-12-22", "asking for a ride on a free day is read");
+    assert(askedDay(pw, "2026-12-15", "plan a ride for dec 16") === null && askedDay(pw, "2026-12-15", "how was dec 22?") === null && askedDay(pw, "2026-12-15", "skip the ride on dec 22") === null && askedDay(pw, "2026-12-15", "plan a ride for dec 10") === null, "not for a day that has a ride, a question, a skip or a past day");
+    pw.weeks[1].days = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 120, 7: 120 };
+    assert(rideForDay(pw, "2026-12-22").w.id === "end-60" && rideForDay(pw, "2026-12-21").w.id === "rec-45" && rideForDay(pw, "2026-12-22", "plan a 45 min ride for dec 22").w.id === "end-45", "an easy ride: 60 min in a recovery week, an easy spin on a strength day, the asked length");
+    says["@cf/google/gemma-4-26b-a4b-it"] = says["@cf/meta/llama-4-scout-17b-16e-instruct"] = "On Tue 22 Dec there's no ride planned. I'll keep it. No changes.";
+    const o3 = await coachChat(ea, JSON.parse(JSON.stringify(pw)), "2026-12-15", null, [{ role: "user", text: "evaluate and plan a ride for Dec 22" }]);
+    assert(o3.draft?.workoutId === "end-60" && o3.draft.date === "2026-12-22" && o3.draft.status === "pending" && /Tue 22 Dec has no ride yet/.test(o3.reply) && /recovery week/.test(o3.reply) && !o3.changes.length, "no model put a ride there: the app shows Endurance 60 for Tue 22 Dec to save");
+    says["@cf/google/gemma-4-26b-a4b-it"] = says["@cf/meta/llama-4-scout-17b-16e-instruct"] = "";
+    const o4 = await coachChat(ea, JSON.parse(JSON.stringify(pw)), "2026-12-15", null, [{ role: "user", text: "plan a ride for dec 22" }]);
+    assert(o4.draft?.workoutId === "end-60" && !/Sorry/.test(o4.reply), "an empty answer gets the ride too, not a sorry");
+    const o5 = await coachChat(ea, JSON.parse(JSON.stringify(pw)), "2026-12-15", null, [{ role: "user", text: "how is my week?" }]);
+    assert(!o5.draft, "other questions get no ride");
   }
   // an earlier day's coach reply is marked as possibly out of date (it said Endurance 30 after a change that never happened)
   const hist = [{ role: "user", text: "ease tomorrow", at: "2026-12-13T10:00:00Z" }, { role: "model", text: "Changed Tue 15 Dec to Endurance 30.", at: "2026-12-13T10:00:05Z" }, { role: "model", text: "Hi", at: "2026-12-14T09:00:00Z" }].map(olderReply("2026-12-14"));
@@ -2846,7 +2859,9 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   S.n = 0;
   const e7 = { USERS, AI_COOLDOWN_MS: 0, WORKERS_CHAT_MODEL: SCOUT, AI: { run: async () => (S.n++, { response: fakeFind }) } };
   const out2 = await coachChat(e7, JSON.parse(JSON.stringify(pl)), pl.start, { ftp: 230 }, [{ role: "user", text: "I want to run base run today" }]);
-  assert(S.n >= 3 && !out2.draft && !out2.changes.length && !/\[List of|\[ Preview|Save it|I'll find/.test(out2.reply) && out2.reply.endsWith("(Nothing was built or changed yet: the coach couldn't make it just now. Try asking again.)"), "placeholder text: asked again, then the next model; if none builds it, the athlete is told nothing was made");
+  assert(S.n >= 3 && !out2.changes.length && !/\[List of|\[ Preview|I'll find/.test(out2.reply), "placeholder text: asked again, then the next model");
+  // none built it: on a day with no session the app shows an easy run of its own (a day with one keeps the "nothing was made" answer)
+  assert(out2.draft?.kind === "run" && /^run-easy-/.test(out2.draft.workoutId) && /^Today has no run yet/.test(out2.reply), "if none builds it on a day with no session, the app shows an easy run of its own");
 }
 {
   // 2026-12-04: "create" after "I suggest run-easy-50" built a 1h05 run with 3×10 min Z3, and "I want 50min base
