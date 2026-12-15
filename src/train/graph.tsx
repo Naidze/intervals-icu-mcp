@@ -149,12 +149,14 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
   }
 
   // A trace drawn through toG: the line breaks where the ride leaves the graph or a skipped part sits between.
-  const line = (vals: number[], yv: (v: number) => number, ok: (v: number) => boolean, cls: string) => {
+  // bridge: readings that fail ok() (heart rate 0 = paused or no signal) are stepped over, the line joined across them.
+  const line = (vals: number[], yv: (v: number) => number, ok: (v: number) => boolean, cls: string, bridge = false) => {
     const runs: string[][] = [[]];
-    let last: number | null = null;
+    let last: number | null = null, lastI = 0;
     vals.forEach((v, i) => {
       const g = toG((i + 0.5) * rstep);
-      if (g == null || !ok(v) || (last != null && g - last > rstep * 1.5)) {
+      if (bridge && g != null && !ok(v)) return;
+      if (g == null || !ok(v) || (last != null && g - last > (i - lastI) * rstep + rstep * 0.5)) {
         if (runs[runs.length - 1].length) runs.push([]);
         if (g == null || !ok(v)) {
           last = null;
@@ -163,6 +165,7 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
       }
       runs[runs.length - 1].push(`${f(x(g))},${f(yv(v))}`);
       last = g;
+      lastI = i;
     });
     for (const r of runs) if (r.length > 1) shapes.push(<polyline class={cls} points={r.join(" ")} />);
   };
@@ -171,7 +174,7 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
     else shapes.push(<polyline class="gride" points={rp.map((p, i) => `${f(x((i + 0.5) * rstep))},${f(y(Math.min(p, yMax)))}`).join(" ")} />);
   }
   // Heart rate on its own scale (bpm, labelled on the right): from a little under the lowest to a little over
-  // the highest reading, so the line uses the graph's height. Gaps (0) break the line.
+  // the highest reading, so the line uses the graph's height. Gaps (0: paused, no signal) are joined over.
   const hrs = ride?.h?.length ? ride.h : null;
   const hrAxis: Child[] = [];
   if (hrs) {
@@ -179,7 +182,7 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
     if (vals.length > 1) {
       const lo = Math.max(30, Math.floor((Math.min(...vals) - 10) / 10) * 10), hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
       const yh = (v: number) => T + ph - ((v - lo) / (hi - lo)) * ph;
-      line(hrs, yh, (v) => v > 0, "ghr");
+      line(hrs, yh, (v) => v > 0, "ghr", true);
       if (!compact) for (const v of [lo, hi]) hrAxis.push(<text class="ghrl" x={W - Rm} y={f(yh(v) + (v === lo ? -4 : 12))}>{v} bpm</text>);
     }
   }
@@ -327,9 +330,11 @@ export function StepRows({ steps, units = null, sport = "ride" }: { steps: Step[
 }
 export const stepRows = (steps: Step[], units: any = null, sport = "ride") => render(<StepRows steps={steps} units={units} sport={sport} />);
 
-// Heart rate on its own: for a strength session, with no planned workout behind it. trace: { step, h: [bpm] }.
-export function HrGraph({ trace }: { trace: { step: number; h?: number[] } | null }) {
-  const hrs = trace?.h || [];
+// Heart rate on its own: for a strength session or an extra ride/run, with no planned workout behind it.
+// trace: { step, h: [bpm] }, 0 = no reading. moving: leave the empty half-minutes out (a ride's auto-pauses at
+// lights), so the x axis is time on the move like the card's minutes; else the line is joined across them.
+export function HrGraph({ trace, moving = false }: { trace: { step: number; h?: number[] } | null; moving?: boolean }) {
+  const hrs = moving ? (trace?.h || []).filter((v) => v > 0) : trace?.h || [];
   const vals = hrs.filter((v) => v > 0);
   if (vals.length < 2) return null;
   const W = 640, H = 200, L = 48, Rm = 10, T = 32, B = 40, pw = W - L - Rm, ph = H - T - B;
@@ -337,8 +342,7 @@ export function HrGraph({ trace }: { trace: { step: number; h?: number[] } | nul
   const lo = Math.max(30, Math.floor((Math.min(...vals) - 10) / 10) * 10), hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
   const f = (v: number) => Math.round(v * 10) / 10;
   const x = (t: number) => L + (t / total) * pw, y = (v: number) => T + ph - ((v - lo) / (hi - lo)) * ph;
-  const runs: string[][] = [[]];
-  hrs.forEach((v, i) => (v > 0 ? runs[runs.length - 1].push(`${f(x((i + 0.5) * trace!.step))},${f(y(v))}`) : runs[runs.length - 1].length && runs.push([])));
+  const line = hrs.flatMap((v, i) => (v > 0 ? [`${f(x((i + 0.5) * trace!.step))},${f(y(v))}`] : []));
   const axes: Child[] = [];
   const mid = Math.round((lo + hi) / 20) * 10;
   for (const v of [lo, mid, hi]) axes.push(<text class="gy" x={L - 6} y={f(y(v) + 4)}>{v}</text>);
@@ -353,9 +357,9 @@ export function HrGraph({ trace }: { trace: { step: number; h?: number[] } | nul
     <Hover pts={pts}>
       <svg class="graph" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Heart rate graph">
         {axes}
-        {runs.filter((r) => r.length > 1).map((r) => <polyline class="ghr" points={r.join(" ")} />)}
+        <polyline class="ghr" points={line.join(" ")} />
       </svg>
     </Hover>
   );
 }
-export const hrGraph = (trace: any) => render(<HrGraph trace={trace} />);
+export const hrGraph = (trace: any, moving = false) => render(<HrGraph trace={trace} moving={moving} />);

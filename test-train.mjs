@@ -2151,6 +2151,14 @@ assert(html.includes('action="/watts-next/login"'), "session is gone after sign-
   assert(!powerGraph(hw.steps, 230, { compact: true }).includes("hov"), "sparklines have no hover");
   const hg = hrGraph({ step: 30, h: [120, 130, 0, 140] });
   assert(dec(hg).length === 3 && dec(hg)[2].t === "1:30", "strength heart rate graph has hover points");
+  // Pauses (0s) don't break the line: one polyline; a ride's graph (moving) leaves the paused time out of the axis.
+  const paused = [120, 130, 0, 0, 0, 0, 140, 150, 0, 145];
+  const lines = (h) => (h.match(/class="ghr"/g) || []).length;
+  assert(lines(hrGraph({ step: 30, h: paused })) === 1, "strength heart rate joined across a gap");
+  const mv = hrGraph({ step: 30, h: paused }, true);
+  assert(lines(mv) === 1 && dec(mv).length === 5 && dec(mv)[4].t === "2:00", "ride heart rate graph runs on moving time, pauses left out");
+  const pausedRide = powerGraph(hw.steps, 230, { ride: { step: 30, ftp: 230, w: Array(n0).fill(200), h: Array(n0).fill(150).map((v, i) => (i % 7 === 3 ? 0 : v)) } });
+  assert(lines(pausedRide) === 1, "heart rate over a planned ride is joined across dropouts");
 }
 
 // No pinch or double-tap zoom and no overscroll bounce on phones; inputs at 16px so iOS doesn't zoom on focus.
@@ -3243,7 +3251,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const noTrace = shareCard(p, d, null, null);
   assert(noTrace.graph === "plan" && noTrace.bars.length > 0, "no ride data: the planned workout's shape");
   const ride = shareCard(p, d, null, { i77: { step: 30, h: [110, 0, 125, 130] } }, "i77");
-  assert(ride.kicker.startsWith("Commute") && ride.stats.filter((x) => x[2]).map((x) => x[0]).join() === "Time,Distance,Speed,Load" && ride.stats[4][0] === "Heart rate" && ride.graph === "hr" && ride.bars[1] === 0, "an extra ride: speed and heart rate, gaps stay gaps");
+  assert(ride.kicker.startsWith("Commute") && ride.stats.filter((x) => x[2]).map((x) => x[0]).join() === "Time,Distance,Speed,Load" && ride.stats[4][0] === "Heart rate" && ride.graph === "hr" && ride.bars.length === 3 && ride.bars.every((b) => b > 0), "an extra ride: speed and heart rate, pauses left out of the bars");
   const run = shareCard(p, d, null, null, "i78");
   assert(run.sport === "run" && run.stats[2][1] === "6:00 /km" && run.file.endsWith("-run"), "an unplanned run: pace");
   const gym = shareCard(p, d, null, { i79: { step: 30, h: [100, 120, 140, 110] } }, "i79");
