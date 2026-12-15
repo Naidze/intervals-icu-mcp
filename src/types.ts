@@ -140,5 +140,7 @@ export interface Plan {
   log?: any[];
   pendingDeletes?: any[];
   strengthDates?: any;
+  /** Weekly strength days skipped once ("Skip strength this time"): those dates are normal days. */
+  strengthOff?: Record<Day, true>;
   [extra: string]: any;
 }

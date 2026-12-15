@@ -10,7 +10,7 @@ import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINT
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
 import { DoneWorkout, LiftCards, NightHint, NightRow, OfferCard, OkMark, PlanMark, ReadyRing, StatusMark, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
-import { FEELINGS, isStrengthDay, logChanges, longerOption, sessionsOn } from "./adapt.js";
+import { FEELINGS, isStrengthDay, isWeeklyStrength, logChanges, longerOption, sessionsOn } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { AI_TRIES, noteStale, runDaily } from "./daily.js";
 import { hasCoachAI } from "./gemini.js";
@@ -442,12 +442,21 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
         </div>
       );
     })
-  ) : plan.lifts?.[today] || sessionsOn(plan, today).some((x) => x.kind === "run" || x.kind === "ride") ? null : ( // the finished strength session's, run's or ride's card below says it all
+  ) : plan.lifts?.[today] || (sessionsOn(plan, today).some((x) => x.kind === "run" || x.kind === "ride") && !isWeeklyStrength(plan, today)) ? null : ( // a strength day still to come keeps its card (and Skip) above a commute // the finished strength session's, run's or ride's card below says it all
     <RestCard title={isStrengthDay(plan, today) ? "Strength day" : "Rest day"}>
       <p class="note m-0">
         {isStrengthDay(plan, today) ? `Strength session today, no ${isRunGoal(plan.goal) ? "run" : "ride"}. ` : ""}
         {next ? `Next: ${workoutById(next.workoutId).name} on ${dayLabel(next.date)}.` : "Nothing else planned."}
       </p>
+      {isWeeklyStrength(plan, today) ? (
+        // Not lifting today after all: one tap makes it a normal day (just today; the weekly days stay).
+        <form method="post" action={`${base}/day/${today}`} class="cardfoot">
+          <input type="hidden" name="action" value="skipstrength" />
+          <input type="hidden" name="back" value="today" />
+          <span>No strength today?</span>
+          <button class="ghost small" type="submit">Skip</button>
+        </form>
+      ) : null}
     </RestCard>
   );
 

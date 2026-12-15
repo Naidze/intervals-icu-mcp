@@ -14,7 +14,7 @@ import { aiRetryDue } from "./src/train/daily.js";
 import { AIFailed, GeminiError, TooSlow, aiOrder, askJSON, chat as coachChat, geminiTrouble, liveOrder, readJSON, withWeekdays } from "./src/train/gemini.js";
 import { AI_CONFIG } from "./src/train/ai-config.js";
 import { replyText } from "./src/train/workersai.js";
-import { alternatives, makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength, unskipSession } from "./src/train/manage.js";
+import { alternatives, makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, skipStrength, undoStrength, unskipSession, unskipStrength } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
 import { perSecond, scoreRide, matchSteps, alignRide } from "./src/train/score.js";
 import { liftCards } from "./src/train/cards.js";
@@ -369,6 +369,14 @@ assert(!readiness([...base28, { id: "t", ctl: 60, atl: 62 }], null, null, { run:
   }
   const sp2 = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "75", day3: "60", day4: "75", day6: "150", day7: "90", strength: ["1"] }), "2026-11-30"), "2026-11-30");
   assert(makeStrength(sp2, sp2.weeks[2].start, sp2.weeks[1].start).error === "That's already a strength day.", "a weekly strength day is already one");
+  // skipping one weekly strength day this once
+  const mon = sp2.weeks[2].start, now2 = sp2.weeks[1].start;
+  res = skipStrength(sp2, mon, now2);
+  assert(!res.error && !isWeeklyStrength(sp2, mon) && isWeeklyStrength(sp2, addDays0(mon, 7)) && sp2.strength.includes(1), "skipping strength once makes only that date a normal day");
+  assert(skipStrength(sp2, mon, now2).error && skipStrength(sp2, addDays0(mon, 1), now2).error && skipStrength(sp2, addDays0(mon, -14), now2).error, "can't skip twice, a non-strength day, or in the past");
+  res = unskipStrength(sp2, mon, now2);
+  assert(!res.error && isWeeklyStrength(sp2, mon) && !sp2.strengthOff[mon], "undo makes it a strength day again");
+  assert(unskipStrength(sp2, mon, now2).error, "nothing to undo twice");
 }
 // --- moving the recovery week ---
 {
@@ -547,7 +555,7 @@ html = await (await req("/watts-next/?made=1")).text();
 assert(html.includes("Your plan is ready") && html.includes("Fondo") && html.includes("Week ") && html.includes('class="phases"'), "home shows goal, week and phases");
 assert(html.includes('class="week"') && (html.match(/class="day/g) || []).length === 7, "home shows this week day by day");
 html = await (await req("/watts-next/plan")).text();
-assert(html.includes("Weekly load") && (html.match(/class="wkrow"/g) || []).length + (html.match(/class="wkrow" open/g) || []).length >= 20, "plan page lists every week");
+assert(html.includes("Weekly load") && (html.match(/class="wkrow"/g) || []).length + (html.match(/class="wkrow" open/g) || []).length >= stored.weeks.length, "plan page lists every week");
 assert(html.includes("Taper") && html.includes("Peak"), "plan page shows phases");
 
 // re-plan: old future workouts on days the new plan doesn't use are deleted
