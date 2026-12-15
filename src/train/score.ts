@@ -161,7 +161,9 @@ export type Piece = { seg: number; f0: number; f1: number } & ({ a: number; b: n
 // Line the plan up with the ride: hard steps sit where they were found (matchSteps, only those ridden at 75% of
 // the target or more), the easy steps fill the time between them, and whatever wasn't ridden becomes a skipped
 // piece right after the part that was: the cut from a shortened effort, the end of a block that was cut short.
-// A closing cool-down (a falling ramp) is put at the end of the ride, so a ride that stops early still shows it.
+// A closing cool-down (a falling ramp) is put at the end of the ride, so a ride that stops early after its efforts
+// still shows it. A ride where no effort was found (an endurance ride, all easy steps) just runs through the steps
+// in order: cut short, it stays in one piece and the rest of the plan, cool-down too, is not ridden.
 export function alignRide(steps: Step[], power: number[], ftp: number): Piece[] {
   const segs = flatten(steps).filter((s: any) => s.d > 0);
   const n = power.length;
@@ -222,7 +224,7 @@ export function alignRide(steps: Step[], power: number[], ftp: number): Piece[] 
     prev = i;
     g = an.b;
   });
-  fill(prev + 1, segs.length, g, n, true);
+  fill(prev + 1, segs.length, g, n, prev >= 0);
   return out;
 }
 

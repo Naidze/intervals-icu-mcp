@@ -1541,6 +1541,13 @@ await post("/watts-next/plan/end", {});
     assert(skips.length === 3 && skips[0].seg === 2 && skips[0].skip >= 280 && skips[0].skip <= 360 && skips[1].seg === 4 && skips[2].seg === 5, `cut tempo minutes and the unridden end are skipped (${pcs.map((p) => p.seg + ("skip" in p ? " skip " + p.skip : " " + p.a + "-" + p.b)).join(", ")})`);
     const last = pcs[pcs.length - 1];
     assert(last.seg === 6 && last.b === cd.length && last.a === cd.length - 300, "the cool-down is put at the end of the ride");
+    // an endurance ride cut short (no efforts to find): one piece through the steps, the cool-down not ridden
+    {
+      const e60 = workoutById("end-60"), short31 = Array.from({ length: 1860 }, (_, i) => 120 + 40 * Math.sin(i / 50));
+      const p60 = alignRide(e60.steps, short31, f);
+      const rodeP = p60.filter((p) => !("skip" in p));
+      assert(rodeP.length === 2 && rodeP[0].seg === 0 && rodeP[1].seg === 1 && rodeP[1].b === 1860 && p60.some((p) => p.seg === 2 && "skip" in p && p.skip === 300), `a cut-short endurance ride stays in one piece (${p60.map((p) => p.seg + ("skip" in p ? " skip " + p.skip : " " + p.a + "-" + p.b)).join(", ")})`);
+    }
     let t = 0;
     assert(pcs.every((p) => ("skip" in p ? true : p.a >= t && ((t = p.b), true))), "ridden pieces follow each other without overlapping");
     const tr = { step: 30, ftp: f, w: Array.from({ length: Math.floor(cd.length / 30) }, (_, i) => cd.slice(i * 30, i * 30 + 30).reduce((a, b) => a + b, 0) / 30) };
