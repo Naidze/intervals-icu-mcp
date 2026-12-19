@@ -2174,6 +2174,24 @@ assert(html.includes('action="/watts-next/login"'), "session is gone after sign-
     assert(movingRide({ step: 30, ftp: 230, w }).w.length === 40, "no heart rate: trace kept as it is");
     const rode = (t) => alignTrace(hw.steps, t).reduce((a, p) => a + ("skip" in p ? 0 : p.b - p.a), 0);
     assert(rode({ step: 30, ftp: 230, w, h }) === 28 * 30, "steps are lined up with the time ridden, not the clock");
+    // 10×30s with 3 openers (2026-12-19): on the 30 s trace a 30 s effort is smeared over two half minutes, so the
+    // 3rd opener was missed, the 1st anaerobic rep taken for it and the last two reps shown as not ridden. Every
+    // phase of the half minutes must still find all 13 efforts in place.
+    const aw = workoutById("an-10x30s"), sec = [];
+    const add = (n, f) => { for (let i = 0; i < n; i++) sec.push(f(i)); };
+    add(600, (i) => 100 + (65 * i) / 600);
+    for (let k = 0; k < 3; k++) { add(30, () => 239); add(90, () => 120); }
+    add(180, () => 120);
+    for (let k = 0; k < 10; k++) { add(30, () => 330); add(120, () => 110); }
+    add(420, () => 110);
+    for (const shift of [0, 10, 15, 20, 29]) {
+      const s2 = [...Array(shift).fill(100), ...sec];
+      const tw = Array.from({ length: Math.ceil(s2.length / 30) }, (_, i) => { const p = s2.slice(i * 30, i * 30 + 30); return p.reduce((a, b) => a + b, 0) / p.length; });
+      const pcs = alignTrace(aw.steps, { step: 30, ftp: 221, w: tw });
+      const hard = pcs.filter((p) => !("skip" in p) && p.seg > 0 && [1, 3, 5].concat(Array.from({ length: 10 }, (_, k) => 8 + 2 * k)).includes(p.seg));
+      const late = hard.every((p, i) => Math.abs(p.a - (600 + shift + (i < 3 ? i * 120 : 540 + (i - 3) * 150))) <= 30);
+      assert(!pcs.some((p) => "skip" in p) && hard.length === 13 && late, `a 10×30s ride's efforts all line up on the 30 s trace (shift ${shift}: ${hard.map((p) => p.seg + "@" + p.a).join(" ")})`);
+    }
   }
   const hg = hrGraph({ step: 30, h: [120, 130, 0, 140] });
   assert(dec(hg).length === 3 && dec(hg)[2].t === "1:30", "strength heart rate graph has hover points");

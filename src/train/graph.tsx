@@ -87,7 +87,7 @@ export function alignTrace(steps: Step[] | undefined, trace: RideTrace | null | 
   if (!steps?.length || !ride?.w?.length || !ride.ftp) return [];
   const sec: number[] = [];
   for (const v of ride.w) for (let k = 0; k < ride.step; k++) sec.push(Number.isFinite(v) ? v : 0);
-  return alignRide(steps, sec, ride.ftp);
+  return alignRide(steps, sec, ride.ftp, ride.step);
 }
 
 interface GraphOpts {
