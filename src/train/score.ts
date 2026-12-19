@@ -92,8 +92,16 @@ function stepScore(r: number, pct: number) {
   return 1;
 }
 
+// The power a window must reach to count as the effort for a step (target w): 97% of it on a per-second stream.
+// The ride graph only keeps 30 s averages (res 30), and there a short effort is smeared over two half minutes with
+// the easy riding around it: a 30 s rep split down the middle shows as half effort, half easy. So for steps under
+// 4 half minutes on such a trace, anything well clear of easy riding (50% FTP) towards the target counts.
+// Without this the 3rd opener of a 10×30s ride was missed and the next harder rep taken for it (2026-12-19).
+const hitPower = (target: number, len: number, ftp: number, res: number) => (res > 1 && len < 4 * res ? 0.5 * ftp + Math.max(0, target - 0.5 * ftp) * 0.45 : 0.97 * target);
+
 // Follow the plan through the ride. Returns per-step results { label, pct, target, power, score, work }.
-export function matchSteps(steps: Step[], power: any, ftp: number) {
+// res: seconds per reading the power was averaged over (1 for a per-second stream; the graph's trace is 30).
+export function matchSteps(steps: Step[], power: any, ftp: number, res = 1) {
   const segs = flatten(steps).filter((s: any) => s.d > 0);
   const P = prep(power);
   const out = [];
@@ -117,10 +125,14 @@ export function matchSteps(steps: Step[], power: any, ftp: number) {
         const vals = [];
         for (let a = lo; a <= hi; a += stepBy) vals.push([a, windowPower(P.cum, P.cum4, P.roll, a, len)]);
         const exp = Math.round(expected);
-        const hit = vals.filter(([, w]) => w >= (pct / 100) * ftp * 0.97);
+        const need = hitPower((pct / 100) * ftp, len, ftp, res);
+        const hit = vals.filter(([, w]) => w >= need);
         const near = (v: number[]) => v[1] * (1 - 0.0003 * Math.abs(v[0] - exp)); // otherwise: strong and near the plan's timing
-        start = hit.length
-          ? hit.reduce((m, v) => (Math.abs(v[0] - exp) < Math.abs(m[0] - exp) ? v : m))[0]
+        // On a coarse trace every effort shows as a short run of hits, its edges only just over the bar: take the
+        // strongest window of each run, so the step sits on the effort, not half beside it.
+        const peaks = res > 1 ? hit.filter((v, i) => (i === 0 || hit[i - 1][0] !== v[0] - stepBy || hit[i - 1][1] < v[1]) && (i === hit.length - 1 || hit[i + 1][0] !== v[0] + stepBy || hit[i + 1][1] <= v[1])) : hit;
+        start = peaks.length
+          ? peaks.reduce((m, v) => (Math.abs(v[0] - exp) < Math.abs(m[0] - exp) ? v : m))[0]
           : vals.reduce((m, v) => (near(v) > near(m) ? v : m))[0];
       }
       drift = start - (planT - len);
@@ -164,17 +176,17 @@ export type Piece = { seg: number; f0: number; f1: number } & ({ a: number; b: n
 // A closing cool-down (a falling ramp) is put at the end of the ride, so a ride that stops early after its efforts
 // still shows it. A ride where no effort was found (an endurance ride, all easy steps) just runs through the steps
 // in order: cut short, it stays in one piece and the rest of the plan, cool-down too, is not ridden.
-export function alignRide(steps: Step[], power: number[], ftp: number): Piece[] {
+export function alignRide(steps: Step[], power: number[], ftp: number, res = 1): Piece[] {
   const segs = flatten(steps).filter((s: any) => s.d > 0);
   const n = power.length;
   if (!segs.length || !n || !ftp) return [];
-  const m = matchSteps(steps, power, ftp);
+  const m = matchSteps(steps, power, ftp, res);
   // anchors: hard steps ridden, in order and not overlapping
   const at: ({ a: number; b: number } | null)[] = segs.map(() => null);
   let end = 0;
   segs.forEach((s: any, i: number) => {
     const r: any = m[i];
-    if (!r || !r.work || r.power < 0.75 * r.target) return;
+    if (!r || !r.work || r.power < Math.min(0.75 * r.target, hitPower(r.target, r.d, ftp, res))) return;
     const len = r.done || r.d;
     if (r.start < end || r.start + len > n) return;
     at[i] = { a: r.start, b: r.start + len };
