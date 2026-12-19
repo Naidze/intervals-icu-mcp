@@ -41,7 +41,7 @@ export const putCheckin = (env: Env, day: Day, c: any) => env.USERS.put(checkinK
 // note); without it (the cron job) everything waits as long as it needs. Returns the plan (or null without one).
 export const RUN_BUDGET_MS = 25000;
 // v2: notes written with the TODAY line (earlier ones could describe yesterday's ride on a strength day).
-const NOTE_V = 4; // 3: notes that called a done ride's day a rest day are written again; 4: notes that got tomorrow's ride wrong
+const NOTE_V = 5; // 5: warmer notes (praise for a done ride, what the session is good for); 3: notes that called a done ride's day a rest day are written again; 4: notes that got tomorrow's ride wrong
 
 // Recovery data and recent rides for today, and the readiness from them. `timed` wraps each call in a timeout.
 async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) => p, plan: any = null, ftp: any = null) {

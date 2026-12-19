@@ -420,6 +420,18 @@ const otherTxt = (plan: Plan, today: Day) => {
   const rest = sessionsOn(plan, today).filter((x) => x.id !== plan.lifts?.[today]?.id);
   return rest.length ? ` Also done today: ${rest.map((x) => `${x.name || x.type || "a session"} (${Math.round((x.time || 0) / 60)} min${x.kind === "run" ? ", a run" : x.kind === "ride" ? (x.commute ? ", a commute ride, not the planned workout" : ", an extra ride, not the planned workout") : x.kind === "other" ? ", not strength" : ", extra gym session"})`).join(", ")}.` : "";
 };
+// What a session is good for, from its library category, so a note can say why it helps ("rides like this
+// build ...") from facts rather than a guess.
+export function purposeOf(w: any) {
+  if (!w) return "";
+  const c = (w.sport === "run" ? RUN_CATEGORIES : CATEGORIES).find((x: any) => x.id === w.cat);
+  return c?.blurb ? `${c.name}: ${c.blurb.replace(/\.$/, "")}` : "";
+}
+const purposeTxt = (ids: string[]) => {
+  const bits = [...new Set(ids.map((id) => purposeOf(workoutById(id))).filter(Boolean))];
+  return bits.length ? ` What it is good for: ${bits.join("; ")}.` : "";
+};
+
 export function todayLine(plan: Plan, today: Day) {
   const rides = allSessions(plan).filter((s) => s.date === today);
   const live = rides.filter((s) => s.status !== "skipped");
@@ -439,14 +451,14 @@ export function todayLine(plan: Plan, today: Day) {
         return `${workoutById(s.workoutId)?.name}${bits.length ? ` (${bits.join(", ")})` : ""}`;
       }).join(" and ");
       const left = live.filter((s) => s.status !== "done").map((s) => workoutById(s.workoutId)?.name);
-      return `TODAY (${today}): a riding day, NOT a rest day. The rider has already done today's ride: ${how}.${left.length ? ` Still to ride today: ${left.join(" and ")}.` : ""}${also} So today's note is about the finished ride (how it went, recovery and fuelling for the rest of the day), not a ride still to do.${left.length ? "" : nextTxt}`;
+      return `TODAY (${today}): a riding day, NOT a rest day. The rider has already done today's ride: ${how}.${purposeTxt(done.map((s) => s.workoutId))}${left.length ? ` Still to ride today: ${left.join(" and ")}.` : ""}${also} So today's note is about the finished ride (how it went, recovery and fuelling for the rest of the day), not a ride still to do.${left.length ? "" : nextTxt}`;
     }
     // The steps of what's still to do, so "a similar run" or "the same but shorter" can be built from them.
     const steps = live.filter((s) => s.status === "planned").map((s) => {
       const w = workoutById(s.workoutId);
       return w?.steps ? ` ${w.name} steps (${w.sport === "run" ? "% of threshold pace" : "% of FTP"}): ${toIntervalsText(w.steps, { sport: w.sport === "run" ? "run" : "ride" }).split("\n").map((x: string) => x.replace(/^[-\s]+/, "").trim()).filter(Boolean).join("; ")}.` : "";
     }).join("");
-    return `TODAY (${today}): ${what}.${steps}${also}${otherTxt(plan, today)}`;
+    return `TODAY (${today}): ${what}.${steps}${purposeTxt(live.map((s) => s.workoutId))}${also}${otherTxt(plan, today)}`;
   }
   const skipped = rides.length ? ` (${workoutById(rides[0].workoutId)?.name} was taken off)` : "";
   const lifted = plan.lifts?.[today] ? ` The strength session is done (${Math.round((plan.lifts[today].time || 0) / 60)} min).` : "";
@@ -577,7 +589,8 @@ const calendarLine = (items: any[]) =>
 const NOTE_PROMPT =
   "You are a friendly, concise cycling coach. Write 2-3 short sentences for the rider about today, going by the TODAY line: what the session is for and how to ride it, " +
   "and if today's plan was adjusted, why. If TODAY says the ride is already done, it is a riding day, never a rest day: say how it went from the numbers and give a recovery tip. If TODAY says there is no ride (a rest or strength day), don't describe a ride: say it's a rest or strength day, give a tip for it and mention the next ride. " +
-  "Sessions and changes from earlier days are background only. Write dates like \"Wed 2 Dec\" or \"tomorrow\", never as YYYY-MM-DD. Use the numbers given. When you name another day, use the weekday written next to its date in the data, never work one out yourself, and only mention a session where the data shows it. No greetings, no lists, no markdown, no medical advice.";
+  "Sound like a warm, encouraging coach who is on the rider's side, not a report. With a finished ride, start with honest praise that fits the workout score (out of 10): 8 or more, a real \"Well done!\" or \"Great job!\"; 6 to 8, credit for getting it done and one thing to take from it; under 6 or no score, kind words for showing up, never a scolding. Vary the words. With a ride still to do, add a line of encouragement. In one sentence say what sessions like this do for the rider, going by \"What it is good for\" in the TODAY line (e.g. \"Rides like this build...\" or \"Sessions like this help...\"), without making up other benefits. " +
+  "Sessions and changes from earlier days are background only. Write dates like \"Wed 2 Dec\" or \"tomorrow\", never as YYYY-MM-DD. Use the numbers given. When you name another day, use the weekday written next to its date in the data, never work one out yourself, and only mention a session where the data shows it. No greetings (\"Hi\", \"Good morning\"), no lists, no markdown, no medical advice.";
 
 // Today's note. Returns text or null. The AIs in order; the next one when one fails, says nothing, or calls a
 // ride day a rest day.
@@ -726,6 +739,42 @@ const dayWords = (d: Day, today: Day) => {
   const t = new Date(d + "T12:00:00Z");
   return `on ${WD[t.getUTCDay()]} ${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]}`;
 };
+// A warm opener for a finished ride, picked by the score and changed day to day so it doesn't read canned.
+const PRAISE = { top: ["Well done!", "Great job!", "Brilliant work!"], mid: ["Good job!", "Nice work getting it done!", "Solid session!"], low: ["Good on you for getting out there.", "Every ride counts, nice one for doing it.", "Well done for showing up today."] };
+export function praiseFor(score: any, today: Day) {
+  const v = score == null ? null : Number(score);
+  const list = v != null && v >= 8 ? PRAISE.top : v != null && v >= 6 ? PRAISE.mid : PRAISE.low;
+  return list[Number(today.slice(-2)) % list.length];
+}
+// "Sessions like this ..." by category, for the plain note when no AI wrote one.
+const HELPS: Record<string, string> = {
+  recovery: "Easy sessions like this help your body absorb the hard work.",
+  endurance: "Steady rides like this build the aerobic base everything else sits on.",
+  tempo: "Tempo work like this builds muscular endurance for long efforts.",
+  sweetspot: "Sweet spot work like this gives you a lot of fitness for the fatigue it costs.",
+  threshold: "Threshold work like this is what pushes your FTP up.",
+  vo2max: "Hard efforts like these lift your aerobic ceiling.",
+  anaerobic: "Short, hard efforts like these sharpen you for attacks and climbs.",
+  sprint: "Sprints like these build top-end power.",
+  openers: "Openers like this wake the legs up for race day.",
+  test: "A test like this keeps your zones true.",
+};
+const RUN_HELPS: Record<string, string> = {
+  walkrun: "Run/walk sessions like this build your running legs step by step.",
+  recovery: "Easy runs like this help your body absorb the hard work.",
+  easy: "Easy runs like this build your aerobic engine with little strain.",
+  long: "Long runs like this build the endurance everything else sits on.",
+  steady: "Steady running like this builds strength for longer, faster efforts.",
+  threshold: "Threshold work like this raises the pace you can hold.",
+  vo2max: "Hard reps like these lift your aerobic ceiling.",
+  hills: "Hill reps like these build strength and power with less pounding.",
+  race: "Race-pace work like this teaches your body the pace you're aiming for.",
+  speed: "Speed work like this sharpens your form and leg speed.",
+};
+const helpsTxt = (w: any) => {
+  const t = w && (w.sport === "run" ? RUN_HELPS : HELPS)[w.cat];
+  return t ? ` ${t}` : "";
+};
 export function plainNote(plan: Plan, today: Day) {
   const ss = allSessions(plan).filter((s) => s.date === today && (s.status === "planned" || s.status === "done"));
   const next = allSessions(plan).find((s) => s.date > today && s.status === "planned");
@@ -734,9 +783,13 @@ export function plainNote(plan: Plan, today: Day) {
   if (done) {
     const a = done.actual || {};
     const bits = [a.time ? `${Math.round(a.time / 60)} min` : "", a.load ? `${a.load} TSS` : "", a.score != null ? `workout score ${Number(a.score).toFixed(1)}` : ""].filter(Boolean);
-    return `${workoutById(done.workoutId)?.name} is done${bits.length ? ` (${bits.join(", ")})` : ""}. Eat and drink well to recover for the rest of the day.${nextTxt}`;
+    const w = workoutById(done.workoutId);
+    return `${praiseFor(a.score, today)} ${w?.name} is done${bits.length ? ` (${bits.join(", ")})` : ""}.${helpsTxt(w)} Eat and drink well to recover for the rest of the day.${nextTxt}`;
   }
-  if (ss.length) return `Today's ride is ${workoutById(ss[0].workoutId)?.name}. Ride it as planned and keep the easy parts easy.`;
+  if (ss.length) {
+    const w = workoutById(ss[0].workoutId);
+    return `Today's ride is ${w?.name}.${helpsTxt(w)} Ride it as planned and keep the easy parts easy. You've got this!`;
+  }
   // No ride today: a strength or rest day, and what comes next (a note that got tomorrow wrong lands here).
   if (isStrengthDay(plan, today)) return `Today is a strength day: keep the legs fresh around your session.${nextTxt}`;
   return `Today is a rest day.${nextTxt}`;
