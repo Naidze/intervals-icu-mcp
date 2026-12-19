@@ -1714,6 +1714,12 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   assert(!noteContradicts(pd, "2026-12-01", "Endurance 60 went well. Tomorrow is a rest day."), "a rest day on another day is fine");
   assert(!noteContradicts(pt, "2026-11-30", bad), "a real rest day's note is fine");
   assert(/Endurance 60 is done \(60 min, 39 TSS, workout score 10\.0\)/.test(plainNote(pd, "2026-12-01")), "the plain note names the done ride");
+  assert(/What it is good for: Endurance: Long steady Z2 riding/.test(dl), "the TODAY line says what the session is good for");
+  const pn = plainNote(pd, "2026-12-01");
+  assert(/^(Well done!|Great job!|Brilliant work!) /.test(pn) && /aerobic base/.test(pn), "a top-score done ride gets praise and what rides like it build");
+  const pl = JSON.parse(JSON.stringify(pd));
+  pl.weeks[0].sessions[1].actual.score = 4.2;
+  assert(!/Well done!|Great job!/.test(plainNote(pl, "2026-12-01")) && /showing up|counts|getting out/.test(plainNote(pl, "2026-12-01")), "a low score gets kind words, not top praise");
   // the AI calls the done ride's day a rest day: the next AI writes it, else a plain note from the plan
   const ai = (text) => ({ USERS: {}, AI: { run: async () => ({ response: text }) } });
   const n1 = await dailyNote(ai(bad), pd, "2026-12-01", null);
@@ -1782,7 +1788,7 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   store.set("train:plan", JSON.stringify(pn));
   await req("/watts-next/");
   const pn2 = JSON.parse(store.get("train:plan"));
-  assert(pn2.note.v === 4 && !pn2.note.text.includes("old note"), "an old note for today is written again");
+  assert(pn2.note.v === 5 && !pn2.note.text.includes("old note"), "an old note for today is written again");
   delete env.GEMINI_API_KEY;
 }
 {
