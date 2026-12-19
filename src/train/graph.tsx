@@ -73,7 +73,19 @@ type RideTrace = { step: number; ftp?: number; w?: number[]; h?: number[] };
 // a café): the trace runs on the clock, so a pause is a row of empty half-minutes. Leaving them out lines the
 // riding up with the workout's steps, and what's left of the plan shows as not ridden. Without heart rate a
 // pause can't be told from coasting, so the trace is kept as it is.
+// The tail is trimmed too: the last couple of minutes of a ride where you'd stopped pedalling (under a quarter of
+// FTP) but hadn't pressed stop yet would otherwise draw the line diving to 0 at the end of the cool-down.
+const TAIL_MAX = 4; // half-minutes
+function trimTail<T extends RideTrace>(ride: T): T {
+  const w = ride.w!, low = 0.25 * (ride.ftp || 0);
+  if (!low) return ride;
+  let n = w.length;
+  while (n > 0 && w.length - n < TAIL_MAX && w[n - 1] < low) n--;
+  if (n === w.length || !w.slice(0, n).some((v) => v >= low)) return ride;
+  return { ...ride, w: w.slice(0, n), ...(ride.h?.length === w.length ? { h: ride.h.slice(0, n) } : {}) };
+}
 export function movingRide<T extends RideTrace | null | undefined>(ride: T): T {
+  if (ride?.w?.length) ride = trimTail(ride) as T;
   const w = ride?.w, h = ride?.h;
   if (!w?.length || h?.length !== w.length) return ride;
   const keep = w.map((v, i) => v > 0 || h[i] > 0);

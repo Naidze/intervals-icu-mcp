@@ -2172,6 +2172,11 @@ assert(html.includes('action="/watts-next/login"'), "session is gone after sign-
     const coast = Array(40).fill(150); coast[5] = 0;
     assert(movingRide({ step: 30, ftp: 230, w: coast, h: Array(40).fill(140) }).w.length === 40, "coasting with heart rate stays in");
     assert(movingRide({ step: 30, ftp: 230, w }).w.length === 40, "no heart rate: trace kept as it is");
+    // Stopped pedalling before pressing stop (19 Dec: 88 W then 35 s of 0 W): the line doesn't dive to 0 at the end.
+    const tail = movingRide({ step: 30, ftp: 221, w: [...Array(20).fill(110), 60, 4, 0], h: Array(23).fill(140) });
+    assert(tail.w.length === 21 && tail.h.length === 21 && tail.w[20] === 60, "trailing half-minutes without pedalling are trimmed");
+    assert(movingRide({ step: 30, ftp: 221, w: [...Array(20).fill(110), ...Array(8).fill(0)], h: Array(28).fill(140) }).w.length === 24, "at most 2 minutes are trimmed off the end");
+    assert(movingRide({ step: 30, ftp: 221, w: Array(6).fill(20), h: Array(6).fill(100) }).w.length === 6, "a ride that's all easy keeps its trace");
     const rode = (t) => alignTrace(hw.steps, t).reduce((a, p) => a + ("skip" in p ? 0 : p.b - p.a), 0);
     assert(rode({ step: 30, ftp: 230, w, h }) === 28 * 30, "steps are lined up with the time ridden, not the clock");
     // 10×30s with 3 openers (2026-12-19): on the 30 s trace a 30 s effort is smeared over two half minutes, so the
