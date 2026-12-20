@@ -42,3 +42,9 @@
   opacity: 1;
   transform: translate(-50%, 0);
 }
+/* On phones the bottom tabs sit where the toast would be. */
+@media (max-width: 899px) {
+  body.has-nav .demo-toast {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+}
