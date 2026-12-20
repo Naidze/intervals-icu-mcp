@@ -53,9 +53,13 @@ p.sub {
   }
 }
 
-/* Settings icon in the top bar (phones; the side nav has its own link). */
-.top-set {
+/* Workouts and Settings icons in the top bar (phones; the side nav has its own links). */
+.top-icons {
   margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+.top-set {
   display: flex;
   padding: 6px;
   border-radius: 10px;
