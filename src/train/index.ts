@@ -5,7 +5,7 @@ import { pwaResponse } from "./pwa.js";
 import { privacyPage } from "../pages/privacy.js";
 import { BASE_PATH } from "../config.js";
 import { intervals } from "../intervals/api.js";
-import { DATE_RE, addDays } from "../util.js";
+import { DATE_RE, addDays, hm } from "../util.js";
 import { checkToken, endSession, getSession, sameOrigin, startSession } from "./auth.js";
 import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeRider, riderEnv, touchRider } from "./rider.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
@@ -26,7 +26,9 @@ import { loadPlan, removeFutureEvents, savePlan } from "./sync.js";
 import { setNight } from "./night.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookReady } from "./webhook.js";
-import { toIntervalsText, workoutById } from "./workouts.js";
+import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
+import { NEXT_SLOT, NextRide } from "./layout.js";
+import { render } from "./jsx.js";
 import { garminExchange } from "../garmin/api.js";
 import { garminFor, setGarminKey } from "../users.js";
 import type { Env, Workout } from "../types.js";
@@ -94,7 +96,29 @@ export async function handleTrain(request: any, env: any, base: string, path: st
   // A change from the coach chat, a day page or the week pages leaves today's coach note out of date: it's
   // written again in the background (renewNote does nothing when the note still fits the plan).
   if (method === "POST" && owner && exec?.waitUntil && !NO_RENEW.has(path)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
-  return res;
+  return method === "GET" ? withNextRide(res, env, base, today) : res;
+}
+
+// The side nav's "Next ride" card (layout.tsx leaves a slot for it): the next planned session from today on, read
+// from the saved plan. Pages without the nav, redirects and other answers pass through untouched.
+async function withNextRide(res: Response, env: Env, base: string, today: string) {
+  if (!res || res.status !== 200 || !(res.headers.get("content-type") || "").startsWith("text/html")) return res;
+  const page = await res.text();
+  let card = "";
+  if (page.includes(NEXT_SLOT)) {
+    const plan = await env.USERS.get<any>("train:plan", "json").catch(() => null);
+    if (plan?.weeks) {
+      useCustom(plan.custom);
+      const s = allSessions(plan).find((x) => x.date >= today && x.status === "planned" && workoutById(x.workoutId));
+      const w = s && workoutById(s.workoutId);
+      if (s && w) {
+        const when = s.date === today ? "Today" : s.date === addDays(today, 1) ? "Tomorrow" : new Date(s.date + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
+        const sub = [hm(w.duration), w.tss ? `${Math.round(w.tss)} TSS` : null].filter(Boolean).join(" · ");
+        card = render(NextRide({ base, href: `/day/${s.date}`, label: w.sport === "run" ? "Next run" : "Next ride", when, name: w.name, sub }));
+      }
+    }
+  }
+  return new Response(page.replace(NEXT_SLOT, card), { status: res.status, headers: res.headers });
 }
 
 // A page shown from the saved plan asks /rides/check for new rides after it loads, and reloads when one came in.

@@ -447,9 +447,6 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
     base,
     "Readiness",
     <>
-      <p class="note mt-0 mb-1.5">
-        <a href={`${base}/`}>‹ Today</a>
-      </p>
       <h1>Readiness</h1>
       <p class="sub">
         {dShort(today)} · from your Garmin data{when ? ` · updated ${when}` : ""}
@@ -461,7 +458,7 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
       </div>
       <p class="note sm mt-4">{SRC}</p>
     </>,
-    { active: "" }
+    { active: "/readiness" }
   );
 }
 

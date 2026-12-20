@@ -7,14 +7,26 @@ import { html, Raw, render, type Child } from "./jsx.js";
 import { TssPop } from "./cards.js";
 import { TAILWIND_CSS } from "./styles/tailwind.gen.js";
 
-const NAV = [
-  ["", "Today"],
-  ["/plan", "Plan"],
-  ["/workouts", "Workouts"],
-  ["/progress", "Progress"],
-  ["/coach", "Coach"],
-  ["/settings", "Settings"],
+// Main navigation: a side nav on wide screens (grouped, with the next ride under it) and a bottom tab bar on
+// phones. Settings sits at the foot of the side nav and as an icon in the phone's top bar.
+const ICONS: Record<string, string> = {
+  "": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  "/plan": '<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  "/workouts": '<path d="M4 20v-6M9 20V8M14 20v-9M19 20V4"/>',
+  "/progress": '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  "/coach": '<path d="M21 12a8 8 0 0 1-11.8 7L4 20.5l1.5-4.6A8 8 0 1 1 21 12z"/>',
+  "/readiness": '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
+  "/settings": '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+};
+const NAME: Record<string, string> = { "": "Today", "/plan": "Plan", "/workouts": "Workouts", "/progress": "Progress", "/coach": "Coach", "/readiness": "Readiness", "/settings": "Settings" };
+const SIDE: [string, string[]][] = [
+  ["Training", ["", "/plan", "/workouts"]],
+  ["You", ["/readiness", "/progress"]],
+  ["Help", ["/coach"]],
 ];
+const TABS = ["", "/plan", "/coach", "/readiness", "/progress"];
+/** Where the side nav's "Next ride" card goes; filled in by the router (withNextRide, index.ts). */
+export const NEXT_SLOT = "<!--wn-next-->";
 
 // A card of actions, one tappable row each: a bold title, a line on what it does, and a › (the "Other options" list).
 // items: { action (form URL), fields ({ name: value } hidden inputs), title, sub, danger, confirm (text shown on a
@@ -85,22 +97,57 @@ interface PageOpts {
   headers?: Record<string, string>;
 }
 
-function Nav({ base, active }: { base: string; active: string }) {
+const Icon = ({ p }: { p: string }) => (
+  <Raw html={`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[p]}</svg>`} />
+);
+function NavLink({ base, p, active, cls = "" }: { base: string; p: string; active: string; cls?: string }) {
+  const on = p === active;
   return (
-    <nav>
-      {NAV.map(([p, n]) => (
-        <a href={`${base}${p || "/"}`} {...(p === active ? { class: "on", "aria-current": "page" } : {})} {...(p === "/settings" ? { "aria-label": "Settings" } : {})}>
-          {p === "/settings" ? (
-            <>
-              <span class="lbl">Settings</span>
-              <span class="ico" aria-hidden="true">⚙</span>
-            </>
-          ) : (
-            n
-          )}
-        </a>
+    <a href={`${base}${p || "/"}`} class={`${cls}${on ? " on" : ""}`.trim() || undefined} {...(on ? { "aria-current": "page" } : {})}>
+      <Icon p={p} />
+      <span>{NAME[p]}</span>
+    </a>
+  );
+}
+function SideNav({ base, active }: { base: string; active: string }) {
+  return (
+    <aside class="snav" aria-label="Main">
+      <a class="brand" href={`${base}/`}>
+        <i></i>Watts Next
+      </a>
+      {SIDE.map(([sec, ps]) => (
+        <>
+          <div class="sn-sec">{sec}</div>
+          {ps.map((p) => (
+            <NavLink base={base} p={p} active={active} />
+          ))}
+        </>
+      ))}
+      <Raw html={NEXT_SLOT} />
+      <div class="sn-foot">
+        <NavLink base={base} p="/settings" active={active} />
+      </div>
+    </aside>
+  );
+}
+function Tabs({ base, active }: { base: string; active: string }) {
+  return (
+    <nav class="tabs" aria-label="Main">
+      {TABS.map((p) => (
+        <NavLink base={base} p={p} active={active} cls={p === "/coach" ? "mid" : ""} />
       ))}
     </nav>
+  );
+}
+/** The side nav's "Next ride" card: the next planned session from today on. */
+export function NextRide({ base, href, label, when, name, sub }: { base: string; href: string; label: string; when: string; name: string; sub: string }) {
+  return (
+    <a class="sn-next" href={base + href}>
+      <span class="nx-k">{label}</span>
+      <span class="nx-t">{when}</span>
+      <span class="nx-n">{name}</span>
+      {sub ? <span class="nx-s">{sub}</span> : null}
+    </a>
   );
 }
 
@@ -118,18 +165,24 @@ export function trainPage(base: string, title: string, inner: Child, { active = 
         <HeadTags base={base} />
         <style dangerouslySetInnerHTML={{ __html: TAILWIND_CSS }} />
       </head>
-      <body>
+      <body class={active == null ? undefined : "has-nav"}>
+        {active == null ? null : <SideNav base={base} active={active} />}
         <header class="top">
           <div class="bar-in">
             <a class="brand" href={`${base}/`}>
               <i></i>Watts Next
             </a>
-            {active == null ? null : <Nav base={base} active={active} />}
+            {active == null ? null : (
+              <a class={`top-set${active === "/settings" ? " on" : ""}`} href={`${base}/settings`} aria-label="Settings" {...(active === "/settings" ? { "aria-current": "page" } : {})}>
+                <Icon p="/settings" />
+              </a>
+            )}
           </div>
         </header>
         <main>
           <Raw html={body} />
         </main>
+        {active == null ? null : <Tabs base={base} active={active} />}
         {body.includes('popovertarget="tss-pop"') ? <TssPop /> : null}
         <script dangerouslySetInnerHTML={{ __html: BUSY_JS }} />
         {body.includes('class="hov"') ? <script dangerouslySetInnerHTML={{ __html: HOVER_JS }} /> : null}
