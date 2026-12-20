@@ -8,7 +8,7 @@ import { TssPop } from "./cards.js";
 import { TAILWIND_CSS } from "./styles/tailwind.gen.js";
 
 // Main navigation: a side nav on wide screens (grouped, with the next ride under it) and a bottom tab bar on
-// phones. Settings sits at the foot of the side nav and as an icon in the phone's top bar.
+// phones. Settings sits at the foot of the side nav; on phones Workouts (not a tab) and Settings are icons in the top bar.
 const ICONS: Record<string, string> = {
   "": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   "/plan": '<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>',
@@ -173,9 +173,13 @@ export function trainPage(base: string, title: string, inner: Child, { active = 
               <i></i>Watts Next
             </a>
             {active == null ? null : (
-              <a class={`top-set${active === "/settings" ? " on" : ""}`} href={`${base}/settings`} aria-label="Settings" {...(active === "/settings" ? { "aria-current": "page" } : {})}>
-                <Icon p="/settings" />
-              </a>
+              <div class="top-icons">
+                {(["/workouts", "/settings"] as const).map((p) => (
+                  <a class={`top-set${active === p ? " on" : ""}`} href={`${base}${p}`} aria-label={NAME[p]} {...(active === p ? { "aria-current": "page" } : {})}>
+                    <Icon p={p} />
+                  </a>
+                ))}
+              </div>
             )}
           </div>
         </header>

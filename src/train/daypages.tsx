@@ -85,7 +85,8 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
     </>
   );
   const editable = date >= today && weekOf(plan, date);
-  const page = (title: string, body: Child) => trainPage(base, title, <>{head}{body}</>, { active: "" });
+  // Today's own day page belongs to Today; any other day to Plan.
+  const page = (title: string, body: Child) => trainPage(base, title, <>{head}{body}</>, { active: date === today ? "" : "/plan" });
   const others = (items: (Action | false | null)[]) => (
     <>
       <h2>Other options</h2>
