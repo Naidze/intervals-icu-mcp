@@ -86,7 +86,8 @@ globalThis.fetch = async (url, init = {}) => {
   const key = auth.startsWith("Bearer ") ? auth.slice(7) : atob(auth.slice(6)).split(":")[1];
   calls.push({ url: String(url), key, init });
   if (url.endsWith("/athlete/0")) return Response.json({ id: "i1", name: key === "memberkey" ? "Naidze Member" : "Naidze Owner", timezone: "Europe/Vilnius" });
-  if (url.endsWith("/athlete/0/sport-settings")) return Response.json([{ types: ["Ride", "VirtualRide"], ftp: key === "memberkey" ? 250 : 230 }, { types: ["Run", "VirtualRun", "TrailRun"], threshold_pace: MOCKRUN, lthr: MOCKRUN ? 180 : null }]);
+  if (/\/athlete\/0\/sport-settings\/\d+$/.test(url) && init.method === "PUT") return Response.json({});
+  if (url.endsWith("/athlete/0/sport-settings")) return Response.json([{ id: 11, types: ["Ride", "VirtualRide"], ftp: key === "memberkey" ? 250 : 230 }, { types: ["Run", "VirtualRun", "TrailRun"], threshold_pace: MOCKRUN, lthr: MOCKRUN ? 180 : null }]);
   if (/\/athlete\/0\/events\/\d+$/.test(url) && init.method === "DELETE") return new Response("", { status: 200 });
   // Upsert as Intervals.icu does it: the same external_id keeps its event id.
   if (url.includes("/events/bulk")) return Response.json(JSON.parse(init.body).map((e) => ({ id: EVENT_IDS.get(e.external_id) ?? (EVENT_IDS.set(e.external_id, 900 + EVENT_IDS.size), EVENT_IDS.get(e.external_id)), ...e })));
@@ -532,6 +533,16 @@ r = await post("/watts-next/settings", { owner: "i1" });
 assert(r.headers.get("location").endsWith("saved=1") && store.get("train:owner") === "i1", "member picked");
 html = await (await req("/watts-next/workouts/ss-2x20")).text();
 assert(html.includes("FTP 250 W") && html.includes("225 W"), "FTP now comes from the picked member's account");
+// --- settings: change FTP (written to the Intervals.icu Ride settings) ---
+html = await (await req("/watts-next/settings")).text();
+assert(html.includes('id="ftp"') && html.includes('name="ftp"') && html.includes('value="250"') && html.includes("Now 250 W in Intervals.icu."), "settings has an FTP field with the current FTP");
+r = await post("/watts-next/thresholds", { back: "settings", ftp: "262" });
+const ftpPut = calls.find((c) => c.url.endsWith("/sport-settings/11") && c.init.method === "PUT");
+assert(r.headers.get("location") === "/watts-next/settings?thr=ftp#ftp" && ftpPut && JSON.parse(ftpPut.init.body).ftp === 262 && store.get("train:athlete") == null, "saving FTP writes the Ride settings and comes back to Settings");
+html = await (await req("/watts-next/settings?thr=ftp")).text();
+assert(html.includes("Saved. Intervals.icu now has"), "Settings confirms the new FTP");
+r = await post("/watts-next/thresholds", { back: "settings", ftp: "9999" });
+assert(r.headers.get("location") === "/watts-next/settings", "an FTP out of range changes nothing");
 
 
 // --- plan pages ---

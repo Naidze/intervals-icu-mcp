@@ -3,6 +3,7 @@
 
 import { ActionList, DEFAULT_TABS, TAB_PAGES, TabsPreview, cleanTabs, tabName, trainPage } from "./layout.js";
 import { dayLabel } from "./planpages.js";
+import { ThrError } from "./cards.js";
 import { approvedCount, listRiders, maxRiders } from "./rider.js";
 import { intervalsOAuthReady } from "../intervals/oauth.js";
 import { ownerChoices, runHrZones } from "./owner.js";
@@ -86,15 +87,33 @@ function AccountCard({ base, owner, athlete, about }: { base: string; owner: any
           <b>{athlete?.name || owner?.name || "You"}</b>
           <span class="note block m-0">
             {id ? `Intervals.icu ${id}` : "Intervals.icu"}
-            {athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}
           </span>
         </div>
         <form method="post" action={`${base}/logout`}>
           <button class="ghost small" type="submit">Sign out</button>
         </form>
       </div>
-      <p class="note">{about} Change FTP and zones in Intervals.icu; Watts Next picks them up within the hour. You stay signed in on this device for 90 days unless you sign out.</p>
+      <p class="note">{about} Change zones in Intervals.icu; Watts Next picks them up within the hour. You stay signed in on this device for 90 days unless you sign out.</p>
     </div>
+  );
+}
+
+// Cycling FTP: shown from Intervals.icu's Ride settings and changed there through POST /thresholds (the same write
+// as the Garmin FTP offer), so workouts on the Intervals.icu calendar and the watch follow it too.
+function FtpCard({ base, athlete, url }: { base: string; athlete: any; url: URL }) {
+  const done = url.searchParams.get("thr"), err = url.searchParams.get("threrr");
+  return (
+    <form class="card mt-3" id="ftp" method="post" action={`${base}/thresholds`}>
+      <input type="hidden" name="back" value="settings" />
+      <label for="ftpw" class="mt-0">Cycling FTP (watts)</label>
+      <input id="ftpw" name="ftp" type="number" inputmode="numeric" min="50" max="600" step="1" required placeholder="220" value={athlete?.ftp ? String(athlete.ftp) : ""} />
+      <p class="note">Ride targets are set in % of it. Saving changes the FTP in your Intervals.icu Ride settings, so workouts there and on your watch use it too.</p>
+      {err ? <ThrError base={base} err={err} /> : null}
+      <div class="cardfoot">
+        <span class={done ? "text-accent" : ""}>{done ? `Saved. Intervals.icu now has ${athlete?.ftp ? `${athlete.ftp} W` : "it"}.` : athlete?.ftp ? `Now ${athlete.ftp} W in Intervals.icu.` : "Not set in Intervals.icu yet."}</span>
+        <button class="small" type="submit">Save</button>
+      </div>
+    </form>
   );
 }
 
@@ -617,6 +636,7 @@ async function riderSettingsPage(ctx: any) {
       <Group id="account" title="Account">
         <h2>Intervals.icu account</h2>
         <AccountCard base={base} owner={owner} athlete={athlete} about="Your plan's workouts go to this account's calendar, and FTP and recovery data come from it." />
+        {athlete ? <FtpCard base={base} athlete={athlete} url={url} /> : null}
       </Group>
       <Group id="training" title="Training data">
         <h2 id="pace">Running</h2>
@@ -680,10 +700,7 @@ export async function settingsPage(ctx: any) {
                     <option value={c.sub} selected={c.sub === current}>{c.name}</option>
                   ))}
                 </select>
-                <p class="note">
-                  {about}
-                  {athlete?.ftp ? ` Current FTP: ${athlete.ftp} W.` : ""}
-                </p>
+                <p class="note">{about}</p>
                 <div class="mt-3">
                   <button type="submit">Save</button>
                 </div>
@@ -693,6 +710,7 @@ export async function settingsPage(ctx: any) {
             )}
           </form>
         )}
+        {athlete ? <FtpCard base={base} athlete={athlete} url={url} /> : null}
         {fixed ? null : <ActionList items={[{ action: `${base}/logout`, title: "Sign out", sub: "Otherwise you stay signed in on this device for 90 days." }]} />}
       </Group>
       <Group id="training" title="Training data">
