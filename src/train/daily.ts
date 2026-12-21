@@ -9,7 +9,7 @@ import { addDays } from "../util.js";
 import { activityIs, sportOf } from "./sport.js";
 import { dropNight, nightChoice, nightIgnored } from "./night.js";
 import { adaptToday, applyLifts, greatRestore, applyRpe, applyRuns, isCommute, isRun, liftedOn, logChanges, markCompletion, readiness, sessionsOn } from "./adapt.js";
-import { dailyNote, hasCoachAI, noteMisreads, withTimeout } from "./gemini.js";
+import { dailyNote, hasCoachAI, noteMisreads, plainNote, withTimeout } from "./gemini.js";
 import { aiAdapt, windowProblems } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { allSessions } from "./plan.js";
@@ -282,23 +282,36 @@ export function noteSig(plan: Plan, today: Day) {
   return [...rides, ...lifts.map((d) => "S" + d), ...lifted].join("|");
 }
 export const noteStale = (plan: Plan, today: Day) => !!(plan?.note && plan.note.date === today && plan.note.sig != null && plan.note.sig !== noteSig(plan, today));
-const noteFor = (plan: Plan, today: Day, text: string) => ({ date: today, text, v: NOTE_V, sig: noteSig(plan, today) });
+// plain: written from the plan because no AI answered; the AI is asked again on a later visit (PLAIN_RETRY_MS).
+const noteFor = (plan: Plan, today: Day, text: string, plain = false) => ({ date: today, text, v: NOTE_V, sig: noteSig(plan, today), at: new Date().toISOString(), ...(plain ? { plain: true } : {}) });
+const PLAIN_RETRY_MS = 20 * 60 * 1000;
+const plainRetryDue = (plan: Plan, today: Day, now = Date.now()) => !!(plan?.note?.plain && plan.note.date === today && now - (Date.parse(plan.note.at) || 0) >= PLAIN_RETRY_MS);
+// Today's note should be written again: the plan changed since, or it's a plain note and the AI may answer now.
+export const noteDue = (plan: Plan, today: Day) => noteStale(plan, today) || plainRetryDue(plan, today);
 
 // The plan changed after today's note was written: write it again from the plan as it is now (in the
 // background, after a change in the coach chat, on a day page, or on a Today visit that finds it out of date).
 const RENEW_MS = 2 * 60 * 1000;
 export async function renewNote(env: Env, today: Day, athlete: any) {
   const plan = await loadPlan(env);
-  if (!plan || !hasCoachAI(env) || !noteStale(plan, today)) return;
+  if (!plan || !hasCoachAI(env) || !noteDue(plan, today)) return;
   if (plan.note.renewAt && Date.now() - Date.parse(plan.note.renewAt) < RENEW_MS) return;
+  const stale = noteStale(plan, today);
   plan.note.renewAt = new Date().toISOString();
   await savePlan(env, plan);
-  const sig = noteSig(plan, today);
   const text = await dailyNote(env, plan, today, athlete, { timeoutMs: 20000 }).catch((e) => (console.log("note renew failed:", String(e?.message || e)), null));
   const now = await loadPlan(env);
   if (!now) return;
-  if (text && noteSig(now, today) === sig) now.note = noteFor(now, today, text);
-  else if (now.note) delete now.note.renewAt;
+  // The AI's note fits the plan as it is now (the plan can change while the AI writes: then it's asked again
+  // on the next visit). With no AI answer, a note that no longer fits the plan becomes a plain note from the
+  // plan, which is right, rather than staying wrong under "The coach is updating it…" all day (21 Dec: the
+  // strength session was done in the morning and the note still said "focus on recovery" at 2 pm).
+  if (text && noteSig(now, today) === noteSig(plan, today)) now.note = noteFor(now, today, text);
+  else if (!text && stale) now.note = noteFor(now, today, plainNote(now, today), true);
+  else if (now.note) {
+    delete now.note.renewAt;
+    if (now.note.plain) now.note.at = new Date().toISOString();
+  }
   await savePlan(env, now);
 }
 
@@ -342,10 +355,12 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   plan.adaptedOn = today;
   if (ai?.note && !noteMisreads(plan, today, ai.note)) plan.note = noteFor(plan, today, ai.note);
   // Gemini's note for the day: once a day, and again when the plan changed (or the note predates NOTE_V).
-  else if (hasCoachAI(env) && (fresh || plan.note?.date !== today || plan.note?.v !== NOTE_V || changes.length)) {
+  else if (hasCoachAI(env) && (fresh || plan.note?.date !== today || plan.note?.v !== NOTE_V || changes.length || noteDue(plan, today))) {
     const noteTime = end ? Math.min(10000, left() - 3000) : 0;
     const text = !end || noteTime >= 2000 ? await dailyNote(env, plan, today, athlete, { timeoutMs: noteTime }).catch(() => null) : null;
     if (text) plan.note = noteFor(plan, today, text);
+    // No AI answer and the note left is wrong for today's plan: a plain one from the plan.
+    else if (noteStale(plan, today)) plan.note = noteFor(plan, today, plainNote(plan, today), true);
   }
   try {
     await (end ? withTimeout(syncPlan(owner.cred, plan, today), Math.max(3000, left()), "sync") : syncPlan(owner.cred, plan, today));
