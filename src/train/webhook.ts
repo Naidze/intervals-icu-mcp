@@ -10,7 +10,7 @@
 import { SCOPES, athleteKey, saveMemberToken } from "../intervals/oauth.js";
 import { timingSafeEqual } from "../util.js";
 import { athleteInfo, getOwner } from "./owner.js";
-import { listRiders, riderEnv, riderRecord } from "./rider.js";
+import { listRiders, riderEnv, riderRecord, withClaudeKey } from "./rider.js";
 import { runDaily } from "./daily.js";
 import type { Day, Env } from "../types.js";
 
@@ -62,7 +62,7 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
     if (jobs.has("")) await env.USERS.put("train:webhook:last", new Date().toISOString()).catch(() => null);
     for (const [riderId, rec] of jobs) {
       try {
-        const renv = riderEnv(env, riderId);
+        const { env: renv } = await withClaudeKey(env, riderEnv(env, riderId), riderId, rec);
         const athlete = await athleteInfo(renv, rec).catch(() => null);
         await runDaily(renv, rec, today(athlete?.timezone), { force: true, athlete });
       } catch {

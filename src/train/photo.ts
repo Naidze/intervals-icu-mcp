@@ -23,6 +23,7 @@ import { weekOf } from "./plan.js";
 import { syncPlan } from "./sync.js";
 import { flatten, toIntervalsText, workoutById } from "./workouts.js";
 import { hasWorkersAI, replyText } from "./workersai.js";
+import { addUsage, claudeText, emptyUse, hasClaude, runClaude, saveClaudeUse } from "./claude.js";
 import type { Day, Env, Plan } from "../types.js";
 
 export const visionModel = (env: Env) => env.WORKERS_VISION_MODEL || AI_CONFIG.visionModel;
@@ -123,7 +124,7 @@ export function restInside(steps: any) {
   return out;
 }
 
-// Reads the photo: Gemini first, the Workers AI vision model when Gemini fails, is too slow or answers with
+// Reads the photo: Claude first when the rider has an Anthropic key, then Gemini, the Workers AI vision model when Gemini fails, is too slow or answers with
 // something that isn't JSON. Returns a draft or { error }.
 const PHOTO_BUDGET_MS = 45000;
 export async function readPhoto(env: Env, photo: any, caption: string, today: Day, ftp: any) {
@@ -131,7 +132,7 @@ export async function readPhoto(env: Env, photo: any, caption: string, today: Da
   const end = Date.now() + PHOTO_BUDGET_MS * scale;
   const system = await photoPrompt(env, today, ftp);
   const ask = caption ? `The rider's message with the photo: "${caption}"` : "The rider sent this photo without a message.";
-  const order = [hasGemini(env) && "gemini", hasWorkersAI(env) && "workers-ai"].filter(Boolean);
+  const order = [hasClaude(env) && "claude", hasGemini(env) && "gemini", hasWorkersAI(env) && "workers-ai"].filter(Boolean);
   let err = null;
   for (let i = 0; i < order.length; i++) {
     const ai = order[i], more = i < order.length - 1;
@@ -140,7 +141,12 @@ export async function readPhoto(env: Env, photo: any, caption: string, today: Da
     const ms = more ? Math.max(1000, left * 0.55) : left;
     try {
       let text;
-      if (ai === "gemini") {
+      if (ai === "claude") {
+        const media = /^image\/(jpeg|png|gif|webp)$/.test(photo.mime) ? photo.mime : "image/jpeg";
+        const res = await withTimeout(runClaude(env, { prompt: system, context: "", messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: media, data: photo.data } }, { type: "text", text: ask }] }], tools: [], maxTokens: 3000, timeoutMs: ms }), ms, "Claude");
+        await saveClaudeUse(env, addUsage(emptyUse(), res.usage)).catch(() => null);
+        text = claudeText(res).replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
+      } else if (ai === "gemini") {
         const parts = await generate(
           env,
           { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ inline_data: { mime_type: photo.mime, data: photo.data } }, { text: ask }] }] },

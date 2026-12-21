@@ -463,11 +463,11 @@ function GarminCard({ base, owner, url, rider = false, source = null }: { base: 
 
 // Coach AI: a rider's own Anthropic key, so their coach chat uses Claude Haiku (paid by them, not the owner).
 // Same pattern as GarminCard: Connected + Replace / Remove, or the key field with what it's for and how it's kept.
-const CLAUDE_DONE: Record<string, string> = { saved: "Key saved. Your coach chat now uses Claude Haiku 5.5.", removed: "Anthropic key removed. The coach uses the free models again." };
+const CLAUDE_DONE: Record<string, string> = { saved: "Key saved. Your coach now uses Claude Haiku 5.5.", removed: "Anthropic key removed. The coach uses the free models again." };
 const ClaudeLink = () => (
   <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Anthropic Console → API Keys</a>
 );
-const CLAUDE_PRIVACY = "Your key is stored encrypted, used only for your own coach chat and sent only to Anthropic. Nobody else's chat uses it, and you can remove it any time.";
+const CLAUDE_PRIVACY = "Your key is stored encrypted, used only for your own coach and sent only to Anthropic. Nobody else's chat uses it, and you can remove it any time.";
 // "Claude this month": answers, tokens and the estimated cost at list price, from the rider's own count.
 const fmtTokens = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 const fmtUsd = (x: number) => (x < 0.01 ? "under $0.01" : `about $${x < 10 ? x.toFixed(2) : x.toFixed(0)}`);
@@ -487,7 +487,7 @@ function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse = true
   const err = url.searchParams.get("claudeerr");
   const done = CLAUDE_DONE[url.searchParams.get("claude")!];
   const flash = err ? <p class="err mt-0">{err}</p> : done ? <p class="ok mt-0">{done}</p> : null;
-  const privacy = isOwner ? "Your key is stored encrypted, used only for your own coach chat and sent only to Anthropic. Riders never use it: they add their own key, or get the free models." : CLAUDE_PRIVACY;
+  const privacy = isOwner ? "Your key is stored encrypted, used only for your own coach and sent only to Anthropic. Riders never use it: they add their own key, or get the free models." : CLAUDE_PRIVACY;
   const KeyField = ({ label }: { label: string }) => (
     <>
       <label for="ckey">{label}</label>
@@ -523,7 +523,7 @@ function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse = true
           </form>
         </div>
         {showUse ? <ClaudeUse use={use} /> : null}
-        <p class="note">Your coach chat uses Claude Haiku 5.5 first, and the free models when it's unavailable or your credit runs out. Anthropic bills you directly. {privacy}</p>
+        <p class="note">Your coach uses Claude Haiku 5.5 first for everything: chat, Today's note, the morning review, plan builds and workout photos. The free models step in when it's unavailable or your credit runs out. Anthropic bills you directly. {privacy}</p>
         <ReplaceForm open={open} label="New key" button="Save new key" />
       </div>
     );
@@ -548,7 +548,7 @@ function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse = true
   return (
     <form class="card" method="post" action={`${base}/settings/claude`}>
       {flash}
-      <p class="note mt-0">Optional. The coach chat runs on free AI models, which are sometimes slow or busy. Add your own Anthropic API key and it uses Claude Haiku 5.5 instead: quicker and more reliable, usually well under $1 a month, billed to you by Anthropic.</p>
+      <p class="note mt-0">Optional. The coach runs on free AI models, which are sometimes slow or busy. Add your own Anthropic API key and the chat, Today's note, morning review, plan builds and photos use Claude Haiku 5.5 instead: quicker and more reliable, usually well under $1 a month, billed to you by Anthropic.</p>
       <input type="hidden" name="action" value="save" />
       <KeyField label="Anthropic API key" />
       <p class="note">

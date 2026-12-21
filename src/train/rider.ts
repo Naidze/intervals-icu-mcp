@@ -9,6 +9,7 @@
 
 import { userForSub, withCred } from "../users.js";
 import { openSecret, sealSecret } from "../util.js";
+import { ownerClaudeKey } from "./claude.js";
 import type { Day, Env } from "../types.js";
 
 const SHARED = ["train:sid:", "train:owner", "train:webhook:", "train:gemini-model", "train:ai-out", "train:u:", "train:riders", "train:rider:"];
@@ -150,6 +151,18 @@ export async function takeAI(env: Env, kind: string|number, today: Day) {
 export async function riderClaudeKey(env: Env, rec: any) {
   if (!rec?.anthropicKey) return null;
   return (await openSecret(env, rec.anthropicKey).catch(() => null)) || null;
+}
+// A rider space's env with its Anthropic key: a rider's own saved key, or for the owner ("") the key saved in
+// Settings, else the ANTHROPIC_API_KEY secret. renv is riderEnv(sharedEnv, riderId), which already drops the
+// owner's secret for riders. Returns { env, source } (source "saved" | "secret" | null).
+export async function withClaudeKey(sharedEnv: Env, renv: Env, riderId: string, rec: any): Promise<{ env: Env; source: string | null }> {
+  if (riderPrefix(riderId)) {
+    const key = await riderClaudeKey(sharedEnv, rec);
+    return key ? { env: { ...renv, ANTHROPIC_API_KEY: String(key) }, source: "saved" } : { env: renv, source: null };
+  }
+  const saved = await ownerClaudeKey(renv).catch(() => null);
+  if (saved) return { env: { ...renv, ANTHROPIC_API_KEY: String(saved.key) }, source: "saved" };
+  return { env: renv, source: renv.ANTHROPIC_API_KEY ? "secret" : null };
 }
 // Save (key) or remove (null) a rider's Anthropic key. False when they have no record to keep it on.
 export async function setRiderClaudeKey(env: Env, athleteId: string, key: string | null) {

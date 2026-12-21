@@ -7,7 +7,7 @@ import { BASE_PATH } from "../config.js";
 import { intervals } from "../intervals/api.js";
 import { DATE_RE, addDays, hm } from "../util.js";
 import { checkToken, endSession, getSession, sameOrigin, startSession } from "./auth.js";
-import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeRider, riderClaudeKey, riderEnv, setRiderClaudeKey, touchRider } from "./rider.js";
+import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeRider, riderClaudeKey, riderEnv, setRiderClaudeKey, withClaudeKey, touchRider } from "./rider.js";
 import { checkClaudeKey, ownerClaudeKey, setOwnerClaudeKey } from "./claude.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { libraryPage, workoutNotFound, workoutPage } from "./workoutpages.js";
@@ -92,12 +92,13 @@ export async function handleTrain(request: any, env: any, base: string, path: st
   // A rider's coach chat uses Claude only with their own Anthropic key (riderEnv leaves the owner's out).
   // The owner's key saved in Settings wins over the ANTHROPIC_API_KEY secret (read only where the chat or
   // Settings need it). claudeKey: where the key in use comes from, for Settings.
+  // Every AI job the rider sees (chat, Today's note, morning review, plan builds) uses it first.
   let claudeKey: any = null;
   if (!rider.isOwner) {
     const key = await riderClaudeKey(sharedEnv, owner);
     if (key) env = { ...env, ANTHROPIC_API_KEY: key };
     if (key) claudeKey = { source: "saved", savedAt: owner?.anthropicSavedAt || null };
-  } else if (path.startsWith("/coach") || path.startsWith("/settings")) {
+  } else {
     const saved = await ownerClaudeKey(env);
     if (saved) env = { ...env, ANTHROPIC_API_KEY: saved.key };
     claudeKey = saved ? { source: "saved", savedAt: saved.savedAt } : env.ANTHROPIC_API_KEY ? { source: "secret" } : null;
@@ -619,7 +620,8 @@ export async function scheduledTrain(env: Env) {
   const owner = await getOwner(env);
   if (owner) {
     const athlete = await athleteInfo(env, owner).catch(() => null);
-    await runDaily(env, owner, localDay(athlete?.timezone), { force: true, athlete }).catch((e) => console.log("morning run failed:", String(e?.message || e)));
+    const { env: oenv } = await withClaudeKey(env, env, "", owner);
+    await runDaily(oenv, owner, localDay(athlete?.timezone), { force: true, athlete }).catch((e) => console.log("morning run failed:", String(e?.message || e)));
   }
   const since = addDays(new Date().toISOString().slice(0, 10), -14);
   const riders = Object.entries<any>(await listRiders(env))
@@ -631,7 +633,7 @@ export async function scheduledTrain(env: Env) {
     try {
       const rec = await riderRecord(env, id);
       if (!rec) continue;
-      const renv = riderEnv(env, id);
+      const { env: renv } = await withClaudeKey(env, riderEnv(env, id), id, rec);
       const athlete = await athleteInfo(renv, rec).catch(() => null);
       const today = localDay(athlete?.timezone);
       const plan = await loadPlan(renv);
