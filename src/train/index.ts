@@ -356,7 +356,9 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
     };
     const vals = { ftp: val("ftp", 50, 600), lthr: val("lthr", 100, 230) };
-    const back = base + (form.get("back") === "readiness" ? "/readiness" : "/");
+    const to = form.get("back");
+    const back = base + (to === "readiness" ? "/readiness" : to === "settings" ? "/settings" : "/");
+    const hash = to === "settings" ? "#ftp" : "";
     if (!vals.ftp && !vals.lthr) return redirect(back);
     if (form.get("do") === "skip") {
       await skipThresholds(env, vals);
@@ -365,10 +367,10 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     try {
       const done = await applyThresholds(owner.cred, vals);
       await env.USERS.delete("train:athlete").catch(() => null);
-      return redirect(`${back}?thr=${done}`);
+      return redirect(`${back}?thr=${done}${hash}`);
     } catch (e: any) {
       console.log("threshold update failed:", String(e?.message || e));
-      return redirect(`${back}?threrr=${e?.scope ? "scope" : "failed"}`);
+      return redirect(`${back}?threrr=${e?.scope ? "scope" : "failed"}${hash}`);
     }
   }
   if (path === "/settings/readiness" && method === "POST") {
