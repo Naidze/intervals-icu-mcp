@@ -93,6 +93,15 @@ export const actionList = (items: Parameters<typeof ActionList>[0]["items"]) => 
 // Forms with data-busy (a JSON list of status texts; data-busy-ai when the AI coach is picked) show a
 // full-screen "working" overlay while the server builds, cycling through the texts, and can't be sent twice.
 // The page behind the overlay can't scroll while it's up (html.busy-lock).
+// More sheet: close on a tap outside it. Safari on iPhone doesn't light-dismiss a popover when the tap lands on
+// something that isn't clickable (or on the backdrop), so do it by hand: any press outside the sheet's box closes it,
+// and the click that follows is swallowed so the tap doesn't also open a link under the dimmed page.
+const SHEET_JS = `(function(){var s=document.getElementById('more-sheet'),eat=0;if(!s||!s.hidePopover)return;
+document.addEventListener('pointerdown',function(e){if(!s.matches(':popover-open'))return;
+if(e.target.closest&&e.target.closest('[popovertarget="more-sheet"]'))return;
+var r=s.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)return;
+e.preventDefault();s.hidePopover();eat=Date.now();},true);
+document.addEventListener('click',function(e){if(Date.now()-eat<600){eat=0;e.preventDefault();e.stopPropagation();}},true);})();`;
 const BUSY_JS = `(function(){
 document.addEventListener('submit',function(e){var f=e.target;if(!f||!f.dataset||!f.dataset.busy)return;
 if(f.dataset.sent){e.preventDefault();return;}f.dataset.sent='1';
@@ -238,6 +247,7 @@ export function trainPage(base: string, title: string, inner: Child, { active = 
           <Raw html={body} />
         </main>
         {active == null ? null : <Raw html={tabsHtml(base, active)} />}
+        {active == null ? null : <script dangerouslySetInnerHTML={{ __html: SHEET_JS }} />}
         {body.includes('popovertarget="tss-pop"') ? <TssPop /> : null}
         <script dangerouslySetInnerHTML={{ __html: BUSY_JS }} />
         {body.includes('class="hov"') ? <script dangerouslySetInnerHTML={{ __html: HOVER_JS }} /> : null}

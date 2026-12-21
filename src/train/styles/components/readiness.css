@@ -309,6 +309,12 @@ svg.ch {
   font-size: 12px;
   color: var(--muted);
 }
+.gstats .gcl {
+  grid-column: 1;
+}
+.gstats .gcr {
+  grid-column: 2;
+}
 .gstats b {
   font-size: 17px;
 }
@@ -509,4 +515,39 @@ svg.spark {
   border-radius: 50%;
   -webkit-mask: radial-gradient(circle, transparent 5.5px, #000 6px);
   mask: radial-gradient(circle, transparent 5.5px, #000 6px);
+}
+/* Recovery time: one small line at the top of Readiness, a dot coloured like Today's cells. */
+.recov {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--muted);
+  scroll-margin-top: 70px;
+}
+.recov b {
+  color: var(--ink);
+  font-weight: 650;
+}
+.recov i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  transform: translateY(-1px);
+}
+.recov.good i {
+  background: var(--z3);
+}
+.recov.bad i {
+  background: var(--z5);
+}
+.recov:target b {
+  color: var(--accent);
+}
+.ts-h {
+  scroll-margin-top: 70px;
 }
