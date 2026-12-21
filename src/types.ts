@@ -15,6 +15,8 @@ export interface Env {
   OWNER_ATHLETE_ID?: string;
   CREDENTIALS_KEY?: string;
   GEMINI_API_KEY?: string;
+  ANTHROPIC_API_KEY?: string;
+  CLAUDE_MODEL?: string;
   GEMINI_MODEL?: string;
   GEMINI_LITE_MODEL?: string;
   // Numbers below are strings when set in Cloudflare (the code converts them) and numbers in the tests.

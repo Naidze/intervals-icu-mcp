@@ -12,6 +12,7 @@ import { CATEGORIES, RUN_CATEGORIES, RUN_WORKOUTS, WORKOUTS, flatten, libraryFor
 import { fmtPace, paceAt } from "./sport.js";
 import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls, toolTurn } from "./workersai.js";
 import { AI_CONFIG, AI_NAMES, CHAINS, MODEL_NAMES } from "./ai-config.js";
+import { claudeCalls, claudeModel, claudeText, claudeTools, hasClaude, runClaude } from "./claude.js";
 import { MCP_GROUPS, MCP_NAMES, declsFor, groupsFor, moreToolsDecl, runMcpTool } from "./coachtools.js";
 import { nightChoice, nightText, setNight } from "./night.js";
 import type { Day, Env, Plan, Week } from "../types.js";
@@ -24,7 +25,7 @@ const DEFAULT_MODEL = "gemini-flash-latest";
 const MODEL_KEY = "train:gemini-model";
 export const hasGemini = (env: Env) => !!env.GEMINI_API_KEY;
 // Any AI for the coach: Workers AI or Gemini (either alone works too).
-export const hasCoachAI = (env: Env) => hasGemini(env) || hasWorkersAI(env);
+export const hasCoachAI = (env: Env) => hasGemini(env) || hasWorkersAI(env) || hasClaude(env);
 // The AIs to ask, in order (ai-config.js, or the AI_FIRST variable): only those set up.
 export const aiFirst = (env: Env) => ((env.AI_FIRST || AI_CONFIG.first) === "gemini" ? "gemini" : "workers-ai");
 export function aiOrder(env: Env) {
@@ -50,8 +51,8 @@ export function aiSteps(env: Env, job: string) {
   if (wm.chatSpare && wm.chatSpare === wm.chat) wm.chatSpare = wm.chat === AI_CONFIG.spareModel ? AI_CONFIG.spareChatModel : AI_CONFIG.spareModel;
   const seen = new Set();
   const steps = (CHAINS[job] || CHAINS.background)
-    .map((st: any) => ({ ...st, model: st.ai === "workers-ai" ? wm[st.use] || "" : st.use === "lite" ? env.GEMINI_LITE_MODEL || AI_CONFIG.geminiLiteModel : null }))
-    .filter((st: any) => (st.ai === "gemini" ? hasGemini(env) : hasWorkersAI(env) && st.model))
+    .map((st: any) => ({ ...st, model: st.ai === "claude" ? claudeModel(env) : st.ai === "workers-ai" ? wm[st.use] || "" : st.use === "lite" ? env.GEMINI_LITE_MODEL || AI_CONFIG.geminiLiteModel : null }))
+    .filter((st: any) => (st.ai === "claude" ? hasClaude(env) : st.ai === "gemini" ? hasGemini(env) : hasWorkersAI(env) && st.model))
     .filter((st: any) => !seen.has(stepKey(st)) && seen.add(stepKey(st)));
   return aiFirst(env) === "gemini" ? [...steps.filter((st: any) => st.ai === "gemini"), ...steps.filter((st: any) => st.ai !== "gemini")] : steps;
 }
@@ -283,6 +284,10 @@ export function whyFailed(ai: string, e: any, name = AI_NAMES[ai] || "the AI") {
   if (e?.timeout) return `${name} took too long`;
   if (ai === "gemini" && e?.status === 429) return "Gemini's free quota is used up";
   if (ai === "gemini" && e?.busy) return "Gemini's servers are busy";
+  if (ai === "claude" && /credit balance/i.test(String(e?.message || ""))) return "Claude's API credit has run out";
+  if (ai === "claude" && e?.status === 401) return "Claude's API key isn't valid";
+  if (ai === "claude" && e?.status === 429) return "Claude's spend or rate limit was reached";
+  if (ai === "claude" && (e?.status === 529 || e?.status >= 500)) return `${name} is busy`;
   if (e?.status) return `${name} answered with error ${e.status}`;
   const msg = String(e?.message || e || "").replace(/^(Ai)?Error:\s*/i, "").slice(0, 80);
   return `${name} failed${msg ? ` (${msg})` : ""}`;
@@ -1228,7 +1233,7 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
       groups: new Set(opts.mcp ? groupsFor(users.at(-1), !!opts.mcp.garmin, !!opts.calendar?.length) : []) };
     const done = (out: any) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}) });
     try {
-      const out = ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
+      const out = ai === "claude" ? await claudeChat(env, plan, today, athlete, h, changes, t, ctx) : ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
       // An answer that gets a day's plan wrong (a ride on a rest day): the next model gets a go.
       if (!out.promised && !out.changes?.length && !ctx.drafts.length && replyWrongDays(plan, today, out.reply).length) {
         console.log(`chat: ${stepName(st)} misread the plan: ${String(out.reply).slice(0, 200)}`);
@@ -1497,6 +1502,54 @@ async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h:
     }
     if (ctx.drafts?.length) return { reply: workersReply(text, changes), changes };
     messages.push(...toolTurn(calls, results));
+    if (allDone) return { reply: "Done: " + changes.join(" "), changes };
+  }
+  return { reply: changes.length ? "Done: " + changes.join(" ") : "Sorry, that took too many steps. Try asking in a simpler way.", changes };
+}
+
+// Claude (claude.ts): the same loop as workersChat, with Anthropic's message shape. The coach prompt and tools
+// are cached; the plan data goes in a second system block so a new day doesn't throw the cache away.
+async function claudeChat(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any = {}) {
+  const context = `Plan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar })}`;
+  const messages: any[] = h.map((m: any) => ({ role: m.role === "model" ? "assistant" : "user", content: String(m.text || "").trim() || "(empty)" }));
+  for (let turn = 0; turn < 5; turn++) {
+    const left = t.until - Date.now();
+    if (left < t.min) throw new TooSlow(stepName(t.st));
+    const t0 = Date.now();
+    const tools = claudeTools(declsNow(ctx));
+    const res = await withTimeout(runClaude(env, { prompt: CHAT_PROMPT, context, messages, tools, maxTokens: 1500, timeoutMs: left }), left, `${stepName(t.st)} (turn ${turn + 1}, ${Math.round(left / 1000)} s left)`);
+    const u: any = res.usage || {};
+    console.log(`chat: ${stepName(t.st)} turn ${turn + 1} answered in ${((Date.now() - t0) / 1000).toFixed(1)} s (tokens in ${u.input_tokens}, cached ${u.cache_read_input_tokens || 0}, cache write ${u.cache_creation_input_tokens || 0}, out ${u.output_tokens})`);
+    const calls = claudeCalls(res);
+    const text = claudeText(res);
+    if (!calls.length) {
+      const reply = workersReply(text, changes);
+      if (!changes.length && !ctx.drafts?.length && promisesAction(text)) {
+        if (buildWritten(plan, text, today, ctx)) return { reply, changes };
+        if (!ctx.nudged) {
+          ctx.nudged = true;
+          ctx.unkept = reply;
+          console.log(`chat: ${stepName(t.st)} described a change without a tool call; asking it to make the call`);
+          messages.push({ role: "assistant", content: res.content }, { role: "user", content: NUDGE });
+          continue;
+        }
+        return { reply: ctx.unkept || reply, changes, promised: true };
+      }
+      return { reply, changes };
+    }
+    let allDone = true;
+    ctx.manySwaps = calls.filter((c: any) => c.name === "set_ride").length > 1;
+    const results: any[] = [];
+    for (const c of calls) {
+      const result: any = await callAny(plan, { name: c.name, args: c.args }, today, ctx);
+      if (result.done) changes.push(result.done);
+      if (!isChange(c.name) || !result.done) allDone = false;
+      results.push({ type: "tool_result", tool_use_id: c.id, content: JSON.stringify(result), ...(result.error ? { is_error: true } : {}) });
+    }
+    if (ctx.drafts?.length) return { reply: workersReply(text, changes), changes };
+    // The whole answer goes back (thinking included), then every result in one message.
+    messages.push({ role: "assistant", content: res.content }, { role: "user", content: results });
+    // Only plan changes, all made: the list of changes is the answer (the text before the calls is "Let me...").
     if (allDone) return { reply: "Done: " + changes.join(" "), changes };
   }
   return { reply: changes.length ? "Done: " + changes.join(" ") : "Sorry, that took too many steps. Try asking in a simpler way.", changes };
