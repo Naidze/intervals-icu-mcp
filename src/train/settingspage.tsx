@@ -8,6 +8,7 @@ import { intervalsOAuthReady } from "../intervals/oauth.js";
 import { ownerChoices, runHrZones } from "./owner.js";
 import { RACES, bpmRange, fmtPace, hrZoneFor, paceAt } from "./sport.js";
 import { loadPlan } from "./sync.js";
+import { claudeCost, claudeUse } from "./claude.js";
 import { UsageCard, workersAIUsage } from "./aiusage.js";
 import { webhookLink, webhookReady } from "./webhook.js";
 import type { Child } from "./jsx.js";
@@ -441,6 +442,103 @@ function GarminCard({ base, owner, url, rider = false, source = null }: { base: 
   );
 }
 
+// Coach AI: a rider's own Anthropic key, so their coach chat uses Claude Haiku (paid by them, not the owner).
+// Same pattern as GarminCard: Connected + Replace / Remove, or the key field with what it's for and how it's kept.
+const CLAUDE_DONE: Record<string, string> = { saved: "Key saved. Your coach chat now uses Claude Haiku 5.5.", removed: "Anthropic key removed. The coach uses the free models again." };
+const ClaudeLink = () => (
+  <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Anthropic Console → API Keys</a>
+);
+const CLAUDE_PRIVACY = "Your key is stored encrypted, used only for your own coach chat and sent only to Anthropic. Nobody else's chat uses it, and you can remove it any time.";
+// "Claude this month": answers, tokens and the estimated cost at list price, from the rider's own count.
+const fmtTokens = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+const fmtUsd = (x: number) => (x < 0.01 ? "under $0.01" : `about $${x < 10 ? x.toFixed(2) : x.toFixed(0)}`);
+function ClaudeUse({ use }: { use: any }) {
+  if (!use?.msgs) return <p class="note mb-0">Claude this month: no answers yet.</p>;
+  const tokens = use.input + use.cacheRead + use.cacheWrite + use.output;
+  return (
+    <p class="note mb-0">
+      Claude this month: <b>{use.msgs}</b> {use.msgs === 1 ? "answer" : "answers"} · {fmtTokens(tokens)} tokens · <b>{fmtUsd(claudeCost(use))}</b>. An estimate at list price; the Anthropic Console has the exact bill.
+    </p>
+  );
+}
+function ClaudeCard({ base, owner, url, use }: { base: string; owner: any; url: URL; use: any }) {
+  const err = url.searchParams.get("claudeerr");
+  const done = CLAUDE_DONE[url.searchParams.get("claude")!];
+  const flash = err ? <p class="err mt-0">{err}</p> : done ? <p class="ok mt-0">{done}</p> : null;
+  const KeyField = ({ label }: { label: string }) => (
+    <>
+      <label for="ckey">{label}</label>
+      <input id="ckey" name="ckey" type="password" autocomplete="off" placeholder="sk-ant-..." required />
+    </>
+  );
+  if (owner?.anthropicKey) {
+    const saved = owner.anthropicSavedAt ? dayLabel(owner.anthropicSavedAt.slice(0, 10), { day: "numeric", month: "short", year: "numeric" }) : "";
+    const open = !!err;
+    return (
+      <div class="card">
+        {flash}
+        <div class="acct">
+          <div class="grow">
+            <b>Claude Haiku 5.5</b>
+            <span class="note block m-0">{saved ? `Your key, added ${saved}` : "Your key"}</span>
+          </div>
+          <button id="crep" class="ghost small" type="button" hidden={open} onclick="this.hidden=true;var f=document.getElementById('crepf');f.hidden=false;f.querySelector('input[name=ckey]').focus()">Replace</button>
+          <form method="post" action={`${base}/settings/claude`} onsubmit="return confirm('Remove your Anthropic key? The coach goes back to the free models.')">
+            <input type="hidden" name="action" value="remove" />
+            <button class="ghost small" type="submit">Remove</button>
+          </form>
+        </div>
+        <ClaudeUse use={use} />
+        <p class="note">Your coach chat uses Claude Haiku 5.5 first, and the free models when it's unavailable or your credit runs out. Anthropic bills you directly. {CLAUDE_PRIVACY}</p>
+        <form id="crepf" method="post" action={`${base}/settings/claude`} class="mt-3" hidden={!open}>
+          <input type="hidden" name="action" value="save" />
+          <KeyField label="New key" />
+          <div class="row mt-3">
+            <button type="submit">Save new key</button>
+            <button class="ghost" type="button" onclick="this.form.hidden=true;this.form.reset();document.getElementById('crep').hidden=false">Cancel</button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+  return (
+    <form class="card" method="post" action={`${base}/settings/claude`}>
+      {flash}
+      <p class="note mt-0">Optional. The coach chat runs on free AI models, which are sometimes slow or busy. Add your own Anthropic API key and it uses Claude Haiku 5.5 instead: quicker and more reliable, usually well under $1 a month, billed to you by Anthropic.</p>
+      <input type="hidden" name="action" value="save" />
+      <KeyField label="Anthropic API key" />
+      <p class="note">
+        Create one in <ClaudeLink />, add a few dollars of credit, and set a monthly spend limit there so it can never cost more. {CLAUDE_PRIVACY}
+      </p>
+      <div class="cardfoot">
+        <span>Checked with Anthropic before it's saved.</span>
+        <button class="small" type="submit">Use my key</button>
+      </div>
+    </form>
+  );
+}
+// The owner's coach chat: Claude with the ANTHROPIC_API_KEY secret (only for the owner), or how to turn it on.
+function OwnerClaudeCard({ env, use }: { env: Env; use: any }) {
+  return (
+    <div class="card">
+      {env.ANTHROPIC_API_KEY ? (
+        <>
+          <div class="acct">
+            <div class="grow">
+              <b>Claude Haiku 5.5</b>
+              <span class="note block m-0">On, with the ANTHROPIC_API_KEY secret</span>
+            </div>
+          </div>
+          <ClaudeUse use={use} />
+        </>
+      ) : (
+        <p class="note m-0">Off. Add an ANTHROPIC_API_KEY secret in Cloudflare and your coach chat uses Claude Haiku 5.5, with the free models behind it.</p>
+      )}
+      <p class="note mb-0">Your key is only used for your own chat. Riders use Claude only with their own key, added in their Settings; without one they get the free models.</p>
+    </div>
+  );
+}
+
 // Intervals.icu webhook status and setup steps.
 async function hookCard(env: Env, base: string, url: URL): Promise<Child> {
   const err = url.searchParams.get("hookerr");
@@ -483,7 +581,8 @@ async function hookCard(env: Env, base: string, url: URL): Promise<Child> {
 // Settings for riders other than the owner: their account, signing out, and deleting what Watts Next keeps.
 async function riderSettingsPage(ctx: any) {
   const { base, owner, athlete, url } = ctx;
-  const source = (await loadPlan(ctx.env))?.readinessSource;
+  const [plan, use] = await Promise.all([loadPlan(ctx.env), owner?.anthropicKey ? claudeUse(ctx.env) : null]);
+  const source = plan?.readinessSource;
   return trainPage(
     base,
     "Settings",
@@ -497,6 +596,8 @@ async function riderSettingsPage(ctx: any) {
       <PaceCard base={base} athlete={athlete} />
       <h2 id="garmin">Garmin</h2>
       <GarminCard base={base} owner={owner} url={url} rider source={source} />
+      <h2 id="claude">Coach AI</h2>
+      <ClaudeCard base={base} owner={owner} url={url} use={use} />
       <h2 id="tabs">Phone tabs</h2>
       <TabsCard base={base} url={url} saved={await savedTabs(ctx.env)} />
       <h2>Your data</h2>
@@ -513,7 +614,7 @@ export async function settingsPage(ctx: any) {
   if (!ctx.isOwner) return riderSettingsPage(ctx);
   const { env, base, url, owner, athlete } = ctx;
   const fixed = !!env.OWNER_ATHLETE_ID;
-  const [choices, plan, riders, usage, hook, tabs] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookCard(env, base, url), savedTabs(env)]);
+  const [choices, plan, riders, usage, hook, claude, tabs] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookCard(env, base, url), env.ANTHROPIC_API_KEY ? claudeUse(env) : null, savedTabs(env)]);
   const source = plan?.readinessSource;
   const current = owner ? (owner.legacy ? "owner" : String(owner.athleteId)) : "";
   const q = url.searchParams;
@@ -571,6 +672,8 @@ export async function settingsPage(ctx: any) {
       <PaceCard base={base} athlete={athlete} />
       <h2 id="garmin">Garmin</h2>
       <GarminCard base={base} owner={owner} url={url} source={source} />
+      <h2 id="claude">Coach AI</h2>
+      <OwnerClaudeCard env={env} use={claude} />
       <h2 id="tabs">Phone tabs</h2>
       <TabsCard base={base} url={url} saved={tabs} />
       <h2>Instant updates</h2>

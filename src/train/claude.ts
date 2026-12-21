@@ -50,3 +50,48 @@ export async function runClaude(env: Env, { prompt, context, messages, tools, ma
 export const claudeText = (res: Anthropic.Message) => res.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
 export const claudeCalls = (res: Anthropic.Message) =>
   res.content.flatMap((b) => (b.type === "tool_use" ? [{ id: b.id, name: b.name, args: (b.input || {}) as any }] : []));
+
+// Is this a working Anthropic key? Asks for the coach's model (free, no tokens). Returns null when it works, else
+// what to tell the rider.
+export async function checkClaudeKey(env: Env, key: string) {
+  const client = new Anthropic({ apiKey: key, baseURL: "https://api.anthropic.com", maxRetries: 0, timeout: 10000 });
+  try {
+    await client.models.retrieve(claudeModel(env));
+    return null;
+  } catch (e: any) {
+    if (e instanceof Anthropic.AuthenticationError) return "Anthropic didn't accept that key. Check that you copied all of it.";
+    if (e instanceof Anthropic.PermissionDeniedError) return "That key can't use Claude Haiku. Check the key's workspace in the Anthropic Console.";
+    return `Couldn't check the key with Anthropic just now (${String(e?.message || e).slice(0, 120)}). Try again in a minute.`;
+  }
+}
+
+// "Claude this month" in Settings: tokens per month in the rider's own space (env is the rider's), one KV write
+// per chat answer. { msgs, input, cacheRead, cacheWrite, output }.
+const useKey = (month: string) => `train:claude-use:${month}`;
+export const thisMonth = () => new Date().toISOString().slice(0, 7);
+export function addUsage(sum: any, u: any) {
+  sum.input += u?.input_tokens || 0;
+  sum.cacheRead += u?.cache_read_input_tokens || 0;
+  sum.cacheWrite += u?.cache_creation_input_tokens || 0;
+  sum.output += u?.output_tokens || 0;
+  return sum;
+}
+export const emptyUse = () => ({ msgs: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0 });
+export async function saveClaudeUse(env: Env, turn: any) {
+  if (!env.USERS || !(turn.input || turn.output || turn.cacheRead || turn.cacheWrite)) return;
+  const k = useKey(thisMonth());
+  const cur: any = { ...emptyUse(), ...((await env.USERS.get(k, "json").catch(() => null)) || {}) };
+  for (const f of ["input", "cacheRead", "cacheWrite", "output"]) cur[f] += turn[f] || 0;
+  cur.msgs += 1;
+  // kept a little over a year
+  await env.USERS.put(k, JSON.stringify(cur), { expirationTtl: 400 * 86400 }).catch(() => null);
+}
+export async function claudeUse(env: Env, month = thisMonth()) {
+  const u = await env.USERS?.get?.(useKey(month), "json").catch(() => null);
+  return u ? { ...emptyUse(), ...u } : null;
+}
+// Estimated cost in $ at the model's list price (AI_CONFIG.claudePrice).
+export function claudeCost(u: any) {
+  const p = AI_CONFIG.claudePrice;
+  return (u.input * p.input + u.cacheRead * p.cacheRead + u.cacheWrite * p.cacheWrite + u.output * p.output) / 1e6;
+}

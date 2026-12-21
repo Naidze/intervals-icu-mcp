@@ -15,6 +15,9 @@ export const AI_CONFIG = {
   // Coach chat's first model when ANTHROPIC_API_KEY is set: reliable tool calls, about $0.40 a month per rider
   // ($0.10 / $0.50 per million tokens in / out). Background jobs never use it.
   claudeModel: "claude-haiku-5-5",
+  // Its price in $ per million tokens (Dec 2026, prompts up to 100k tokens), for the "Claude this month" estimate
+  // in Settings: sent, read from the cache, written to the cache, written by the model (thinking included).
+  claudePrice: { input: 0.1, cacheRead: 0.01, cacheWrite: 0.125, output: 0.5 },
   // Coach chat, where the rider waits: Gemma 4 has tool calling built in (Llama 4 Scout often described a change
   // or wrote the call as text instead of making it) and costs about a third of Scout's neurons.
   chatModel: "@cf/google/gemma-4-26b-a4b-it",
