@@ -9,6 +9,8 @@ import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem }
 import { absDays, aiAdapt, windowProblems } from "./src/train/aidaily.js";
 import { adaptedNote, changeText } from "./src/train/planpages.js";
 import { dayPage } from "./src/train/daypages.js";
+import { fuelFor } from "./src/train/fuel.js";
+import { raceOutlook } from "./src/train/planpages.js";
 import { historyScan, isHardActivity, pickKind, pickSport, pickWorkout, recentFrom, suggestToday } from "./src/train/suggest.js";
 import { addFact, brainLine, forgetByText, guessBranch, planFacts, removeFact } from "./src/train/brain.js";
 import { strengthLine } from "./src/train/gemini.js";
@@ -3459,5 +3461,19 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   store.set("train:plan", savedPlan);
   store.delete("train:suggest");
   MOCKW = savedW;
+}
+// Fueling line (fuel.ts) and the race countdown (planpages.tsx raceOutlook).
+{
+  assert(fuelFor({ duration: 45 * 60, if: 0.9 }) === null, "fuel: nothing for a short ride");
+  assert(/plenty/.test(fuelFor({ duration: 75 * 60, if: 0.65 }).text), "fuel: an easy hour and a bit: a bottle");
+  assert(/30-60 g/.test(fuelFor({ duration: 75 * 60, if: 0.85 }).text) && fuelFor({ duration: 75 * 60, if: 0.85 }).before, "fuel: a hard 75 min: 30-60 g and a meal before");
+  assert(/60-90 g/.test(fuelFor({ duration: 180 * 60, if: 0.66 }).text), "fuel: a 3 h ride: 60-90 g per hour");
+  assert(fuelFor({ duration: 60 * 60, if: 0.8, sport: "run" }) === null && /30-45 g/.test(fuelFor({ duration: 90 * 60, sport: "run" }).text), "fuel: runs from 75 min, less per hour");
+  const p = JSON.parse(JSON.stringify(plan));
+  const day = p.weeks[1].start;
+  p.readiness = { date: day, ctl: 40, atl: 45 };
+  const o = raceOutlook(p, day);
+  assert(o && o.toGo > 0 && o.cur && o.taper > day && o.fit && o.fit.ctl > 0 && Number.isFinite(o.fit.form), "race countdown: days, phase, taper and race-day form");
+  assert(raceOutlook(ftpPlan, ftpPlan.start) === null, "race countdown: only for events");
 }
 console.log(`\nall ${n} train tests passed`);

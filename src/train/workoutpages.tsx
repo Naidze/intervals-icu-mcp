@@ -4,6 +4,7 @@ import { DATE_RE, addDays } from "../util.js";
 import { PowerGraph, StepRows, ZoneLegend, longDur, summaryLine } from "./graph.js";
 import type { Child } from "./jsx.js";
 import { trainPage } from "./layout.js";
+import { FuelNote } from "./cards.js";
 import { dayLabel } from "./planpages.js";
 import { fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
 import { categoriesFor, flatten, libraryFor } from "./workouts.js";
@@ -247,6 +248,7 @@ export function workoutPage({ base, url, owner, ftp, thr = ftp }: PageCtx, w: Wo
           <Stat value={`${w.level}/10`} label="Level" />
         </div>
         <p class="note text-[15px] text-ink">{w.about as string}</p>
+        <FuelNote w={w} />
         <StepRows steps={w.steps} units={U(w)} />
       </div>
       <h2>Use this workout</h2>

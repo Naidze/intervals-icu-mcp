@@ -4,7 +4,7 @@
 
 import { trainPage } from "./layout.js";
 import { PowerGraph, summaryLine } from "./graph.js";
-import { ReadyRing } from "./cards.js";
+import { FuelNote, ReadyRing } from "./cards.js";
 import { LEVELS, WEEKDAYS } from "./plan.js";
 import { longDur } from "./graph.js";
 import { unitsOf } from "./sport.js";
@@ -155,6 +155,7 @@ export function dailyHome({ base, athlete, thr, ftp, url }: any, state: SuggestS
           </div>
           <PowerGraph steps={w.steps} units={U(w)} compact={true} sport={pick.sport} />
           <p class="sg-why">{pick.why}</p>
+          <FuelNote w={w} />
           <form class="cardfoot" method="post" action={`${base}/suggest`}>
             <input type="hidden" name="do" value="send" />
             <span>{pick.sent ? "On your Intervals.icu calendar for today." : "Put it on your Intervals.icu calendar, so it reaches your watch or trainer app."}</span>

@@ -11,7 +11,7 @@ import { NeedOwner } from "./workoutpages.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
-import { DoneWorkout, LiftCards, NightHint, NightRow, OfferCard, OkMark, PlanMark, ReadyRing, StatusMark, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
+import { FuelNote, DoneWorkout, LiftCards, NightHint, NightRow, OfferCard, OkMark, PlanMark, ReadyRing, StatusMark, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
 import { FEELINGS, isStrengthDay, isWeeklyStrength, logChanges, longerOption, sessionsOn } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { AI_TRIES, noteStale, runDaily } from "./daily.js";
@@ -50,6 +50,95 @@ function PhaseBar({ plan, today }: { plan: any; today: string }) {
         </div>
       ))}
       <i class="now" style={`left:${(done * 100).toFixed(1)}%`}></i>
+    </div>
+  );
+}
+
+// Race countdown (event goals): days to go, where the plan is, when the taper starts, and fitness and form on race
+// day if the plan is ridden as it stands (planned load from today on, CTL/ATL as Intervals.icu works them out).
+export function raceOutlook(plan: any, today: string) {
+  const g = plan.goal;
+  if (g?.type !== "event" || !g.date || today > g.date) return null;
+  const toGo = daysBetween(today, g.date);
+  const cur = weekOf(plan, today);
+  const taper = plan.weeks.find((w: any) => w.phase === "taper");
+  let ctl = Number(plan.readiness?.ctl), atl = Number(plan.readiness?.atl);
+  let fit: { ctlNow: number; ctl: number; form: number } | null = null;
+  if (plan.readiness?.date && Number.isFinite(ctl) && Number.isFinite(atl)) {
+    const load: Record<string, number> = {};
+    for (const s of allSessions(plan)) {
+      if (s.date < today || s.date >= g.date) continue;
+      const t = s.status === "done" ? Number(s.actual?.load) || 0 : s.status === "planned" ? Number(workoutById(s.workoutId)?.tss) || 0 : 0;
+      load[s.date] = (load[s.date] || 0) + t;
+    }
+    const ctlNow = ctl;
+    for (let d = today; d < g.date; d = addDays(d, 1)) {
+      ctl += ((load[d] || 0) - ctl) / 42;
+      atl += ((load[d] || 0) - atl) / 7;
+    }
+    fit = { ctlNow, ctl, form: ctl - atl };
+  }
+  return { toGo, weeks: Math.floor(toGo / 7), days: toGo % 7, cur, taper: taper && taper.start > today ? taper.start : null, fit };
+}
+const formWord = (f: number) => (f > 25 ? "very fresh" : f >= 5 ? "fresh, ready to race" : f >= -10 ? "about even" : "still tired");
+function RaceCountdown({ plan, today }: { plan: any; today: string }) {
+  const o = raceOutlook(plan, today);
+  if (!o) return null;
+  const run = isRunGoal(plan.goal);
+  return (
+    <div class="card race">
+      <div class="race-top">
+        <div class="race-n">
+          <b>{o.toGo}</b>
+          <span>{o.toGo === 1 ? "day" : "days"}</span>
+        </div>
+        <div>
+          <span class="tag">Race countdown</span>
+          <h2>{o.toGo === 0 ? `${plan.goal.name} is today` : `to ${plan.goal.name}`}</h2>
+          <p class="note m-0">
+            {dayLabel(plan.goal.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}
+            {o.toGo >= 7 ? ` · ${o.weeks} ${o.weeks === 1 ? "week" : "weeks"}${o.days ? ` ${o.days} ${o.days === 1 ? "day" : "days"}` : ""}` : ""}
+          </p>
+        </div>
+      </div>
+      <div class="stats race-stats">
+        {o.cur ? (
+          <div>
+            <b>{PHASES[o.cur.phase].name}</b>
+            <span>
+              Week {o.cur.n} of {plan.weeks.length}
+            </span>
+          </div>
+        ) : null}
+        {o.taper ? (
+          <div>
+            <b>{dayLabel(o.taper, { weekday: "short", day: "numeric", month: "short" })}</b>
+            <span>Taper starts</span>
+          </div>
+        ) : null}
+        {o.fit ? (
+          <div>
+            <b>
+              {Math.round(o.fit.ctlNow)} → {Math.round(o.fit.ctl)}
+            </b>
+            <span>Fitness by race day</span>
+          </div>
+        ) : null}
+        {o.fit ? (
+          <div>
+            <b>
+              {o.fit.form >= 0 ? "+" : ""}
+              {Math.round(o.fit.form)}
+            </b>
+            <span>Race-day form</span>
+          </div>
+        ) : null}
+      </div>
+      {o.fit ? (
+        <p class="note mb-0">
+          If you {run ? "run" : "ride"} the plan as it stands, you arrive {formWord(o.fit.form)}.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -432,7 +521,12 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
             {s.status === "done" ? " · done" : ""}
           </div>
           <PowerGraph steps={w.steps} units={U(w)} ride={s.status === "done" ? trace : null} />
-          {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : <p class="note text-[15px] text-ink">{w.about}</p>}
+          {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : (
+            <>
+              <p class="note text-[15px] text-ink">{w.about}</p>
+              <FuelNote w={w} />
+            </>
+          )}
           {s.status === "done" && s.actual ? <ShareFoot base={base} date={s.date} fromToday run={w?.sport === "run"} /> : null}
           {s.status === "done" && s.actual?.ids?.length ? <UnmatchButton base={base} date={s.date} fromToday /> : null}
           {s.status === "planned" ? (
@@ -558,7 +652,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
         <div>
           <h1>{goalTitle(plan)}</h1>
           <p class="sub">
-            {week ? `Week ${week.n} of ${plan.weeks.length}` : today < plan.start ? "Starts soon" : "Plan finished"} · {toGo > 0 ? `${toGo} days to go` : toGo === 0 ? "Today's the day" : "Done"}
+            {week ? `Week ${week.n} of ${plan.weeks.length}` : today < plan.start ? "Starts soon" : "Plan finished"} · {raceOutlook(plan, today) ? "Event plan" : toGo > 0 ? `${toGo} days to go` : toGo === 0 ? "Today's the day" : "Done"}
             {isRunGoal(plan.goal) ? (athlete?.runPace || athlete?.myPace ? ` · Threshold ${fmtPace(paceAt(100, athlete.runPace || athlete.myPace))}/km` : "") : athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}
           </p>
         </div>
@@ -569,6 +663,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
         </div>
       </div>
       <PhaseBar plan={plan} today={today} />
+      <RaceCountdown plan={plan} today={today} />
       <ReadinessCard plan={plan} today={today} base={base} tz={athlete?.timezone} snap={gsnap} />
       {gsnap && gsnap.date === today ? <OfferCard base={base} items={thresholdOffer(gsnap, athlete, thrSkip)} done={q("thr")} err={q("threrr")} /> : null}
       {plan.note && plan.note.date === today ? (

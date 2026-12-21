@@ -13,7 +13,7 @@ const dayLabel = dayLabelJs as (day: string, opts?: Intl.DateTimeFormatOptions) 
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { SPORTS, fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
-import { DoneWorkout, LiftCards, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
+import { FuelNote, DoneWorkout, LiftCards, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
 // "8 steps": every step you'd ride, a repeat block's steps counted once per repeat.
@@ -167,6 +167,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         <ZoneLegend steps={w.steps} units={U(w)} />
         {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : null}
         <p class="note text-[15px] text-ink">{w.about}</p>
+        {s.status === "planned" ? <FuelNote w={w} /> : null}
         {s.original && s.original !== s.workoutId && !(s.status === "planned" && date >= today) ? <p class="note">Originally {workoutById(s.original).name}.</p> : null}
         {/* The steps fold away: closed once the workout is done (the result panel is what matters then), open before. */}
         <details class="stepsx" open={s.status !== "done"}>
