@@ -9,6 +9,9 @@ import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem }
 import { absDays, aiAdapt, windowProblems } from "./src/train/aidaily.js";
 import { adaptedNote, changeText } from "./src/train/planpages.js";
 import { dayPage } from "./src/train/daypages.js";
+import { fuelFor } from "./src/train/fuel.js";
+import { raceOutlook } from "./src/train/planpages.js";
+import { historyScan, isHardActivity, pickKind, pickSport, pickWorkout, recentFrom, suggestToday } from "./src/train/suggest.js";
 import { addFact, brainLine, forgetByText, guessBranch, planFacts, removeFact } from "./src/train/brain.js";
 import { strengthLine } from "./src/train/gemini.js";
 import { aiRetryDue } from "./src/train/daily.js";
@@ -2141,6 +2144,8 @@ if (p1.weeks[0].start <= yday) assert(/<b>0\.8 h<\/b><span>Run<\/span>/.test(htm
     hp = JSON.parse(store.get("train:plan"));
   }
   MOCKA = [];
+  const savedW = MOCKW;
+  MOCKW = [];
   hp.adaptedOn = "2000-01-01";
   store.set("train:plan", JSON.stringify(hp));
   for (const k of ["INTERVALS_WEBHOOK_SECRET", "INTERVALS_CLIENT_ID", "INTERVALS_CLIENT_SECRET"]) delete env[k];
@@ -3395,5 +3400,80 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   out = await coachChat(ek, JSON.parse(JSON.stringify(pl)), today3, null, [{ role: "user", text: "hi" }]);
   assert(out.via !== "claude" && out.firstWhy === "Claude's API key isn't valid", "a wrong key: a free model answers");
   globalThis.fetch = saveFetch;
+}
+// Daily suggestions (suggest.ts): riders without a plan get one workout a day.
+{
+  const D = "2026-12-16"; // a Wednesday
+  const act = (d, type, mins, extra = {}) => ({ type, start_date_local: d + "T17:00:00", moving_time: mins * 60, ...extra });
+  const prefs = { sport: "both", runShare: 40, minutes: { 1: 0, 2: 60, 3: 75, 4: 0, 5: 45, 6: 120, 7: 90 }, level: "intermediate" };
+  assert(isHardActivity({ icu_intensity: 90, moving_time: 3600 }) && !isHardActivity({ icu_intensity: 70, moving_time: 3600 }) && isHardActivity({ moving_time: 3600, icu_training_load: 85 }), "suggest: hard sessions by IF or load per hour");
+  const r1 = recentFrom([act("2026-12-15", "Ride", 60, { icu_intensity: 92 }), act("2026-12-12", "Run", 40), act(D, "Ride", 18, { commute: true })], D);
+  assert(r1.hardDays.join() === "2026-12-15" && r1.rides === 1 && r1.runs === 1 && r1.doneToday.length === 1, "suggest: recent days read (today apart)");
+  assert(pickKind(prefs, r1, { band: "go", score: 80 }, null, D).kind === "easy", "suggest: easy the day after a hard one");
+  const r0 = recentFrom([], D);
+  assert(pickKind(prefs, r0, { band: "go", score: 80 }, null, D).kind === "hard", "suggest: rested and ready: a key session");
+  assert(pickKind(prefs, r0, { band: "go", score: 80 }, null, "2026-12-17").kind === "rest", "suggest: a rest weekday gets no workout");
+  assert(pickKind(prefs, r0, { band: "rest", score: 30 }, null, D).kind === "rest", "suggest: low readiness: rest");
+  assert(pickKind(prefs, r0, { band: "go", score: 80 }, { sick: true }, D).kind === "rest", "suggest: sick: rest");
+  assert(pickKind(prefs, r0, { band: "go", score: 80 }, null, "2026-12-19").kind === "long", "suggest: the longest day is the long one");
+  const rides = recentFrom([1, 2, 3, 4, 5].map((k) => act(`2026-12-1${k}`, "Ride", 60)), D);
+  assert(pickSport(prefs, rides, D).sport === "run" && pickSport({ ...prefs, sport: "ride" }, rides, D).sport === "ride", "suggest: a run when runs are below the asked share");
+  const runs = recentFrom([1, 2, 3].map((k) => act(`2026-12-1${k}`, "Run", 40)), D);
+  assert(pickSport(prefs, runs, D).sport === "ride", "suggest: a ride when runs are above it");
+  const w = pickWorkout(prefs, "ride", "hard", {}, D);
+  assert(w && w.duration <= 80 * 60 && ["sweetspot", "threshold", "vo2max", "tempo"].includes(w.cat), "suggest: a hard ride that fits the day");
+  const w2 = pickWorkout(prefs, "ride", "hard", {}, D, 1);
+  assert(w2 && w2.id !== w.id, "suggest: Another gives a different one");
+  const wr = pickWorkout(prefs, "run", "easy", {}, D);
+  assert(wr && wr.sport === "run" && wr.cat === "easy" && wr.duration <= 61 * 60, "suggest: easy run, shorter than the ride time");
+  const st = { prefs, picks: {} };
+  const p1 = suggestToday(st, r0, { band: "go", score: 80 }, null, D);
+  assert(p1.id && st.picks[D] === p1 && suggestToday(st, r0, { band: "go", score: 80 }, null, D) === p1, "suggest: today's pick is kept");
+  const p2 = suggestToday(st, r0, { band: "go", score: 80 }, null, D, { easy: true });
+  assert(p2.kind === "easy" && p2.id !== p1.id, "suggest: Easy instead");
+  // 90 days: rides Tue/Thu/Sat, a run most Sundays, strength on Mondays.
+  const hist = [];
+  for (let k = 1; k <= 12; k++) {
+    const mon = new Date(Date.parse("2026-09-21T12:00:00Z") + k * 7 * 864e5).toISOString().slice(0, 10);
+    const at = (n) => new Date(Date.parse(mon + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+    hist.push(act(at(1), "Ride", 60, { icu_intensity: k % 2 ? 90 : 70 }), act(at(3), "VirtualRide", 60), act(at(5), "Ride", 150), act(at(6), "Run", 45), act(at(0), "WeightTraining", 50));
+  }
+  const h = historyScan(hist, D);
+  assert(h && h.minutes[2] === 60 && h.minutes[4] === 60 && h.minutes[6] === 150 && h.minutes[7] === 45 && !h.minutes[1] && h.sport === "both" && h.runShare >= 20 && h.runShare <= 30 && h.strength.join() === "1", "suggest: 90-day history fills the form");
+  assert(historyScan([act("2026-12-10", "Ride", 60)], D) === null, "suggest: too little history: nothing filled in");
+  // The pages: no plan, daily suggestions on.
+  const savedPlan = store.get("train:plan");
+  store.delete("train:plan");
+  MOCKA = [];
+  const savedW = MOCKW;
+  MOCKW = [];
+  let r = await req("/watts-next/");
+  let html = await r.text();
+  assert(html.includes("Just tell me what to do today") && html.includes("/suggest/setup"), "suggest: no plan offers daily suggestions");
+  r = await post("/watts-next/suggest/setup", { sport: "both", share: "40", day1: "60", day2: "60", day3: "60", day4: "60", day5: "60", day6: "60", day7: "60", level: "intermediate" });
+  assert(r.status === 303 && JSON.parse(store.get("train:suggest")).prefs.runShare === 40, "suggest: setup saved");
+  html = await (await req("/watts-next/")).text();
+  assert(/Suggested (ride|run)/.test(html) && html.includes("Your mix:</b> 60% rides, 40% runs"), "suggest: Today shows the suggestion");
+  const before = calls.length;
+  r = await post("/watts-next/suggest", { do: "send" });
+  const sent = calls.slice(before).find((c) => c.url.includes("/events/bulk"));
+  assert(r.status === 303 && sent && JSON.parse(sent.init.body)[0].external_id.startsWith("train-daily-") && Object.values(JSON.parse(store.get("train:suggest")).picks)[0].sent, "suggest: Send puts it on the calendar");
+  store.set("train:plan", savedPlan);
+  store.delete("train:suggest");
+  MOCKW = savedW;
+}
+// Fueling line (fuel.ts) and the race countdown (planpages.tsx raceOutlook).
+{
+  assert(fuelFor({ duration: 45 * 60, if: 0.9 }) === null, "fuel: nothing for a short ride");
+  assert(/plenty/.test(fuelFor({ duration: 75 * 60, if: 0.65 }).text), "fuel: an easy hour and a bit: a bottle");
+  assert(/30-60 g/.test(fuelFor({ duration: 75 * 60, if: 0.85 }).text) && fuelFor({ duration: 75 * 60, if: 0.85 }).before, "fuel: a hard 75 min: 30-60 g and a meal before");
+  assert(/60-90 g/.test(fuelFor({ duration: 180 * 60, if: 0.66 }).text), "fuel: a 3 h ride: 60-90 g per hour");
+  assert(fuelFor({ duration: 60 * 60, if: 0.8, sport: "run" }) === null && /30-45 g/.test(fuelFor({ duration: 90 * 60, sport: "run" }).text), "fuel: runs from 75 min, less per hour");
+  const p = JSON.parse(JSON.stringify(plan));
+  const day = p.weeks[1].start;
+  p.readiness = { date: day, ctl: 40, atl: 45 };
+  const o = raceOutlook(p, day);
+  assert(o && o.toGo > 0 && o.cur && o.taper > day && o.fit && o.fit.ctl > 0 && Number.isFinite(o.fit.form), "race countdown: days, phase, taper and race-day form");
+  assert(raceOutlook(ftpPlan, ftpPlan.start) === null, "race countdown: only for events");
 }
 console.log(`\nall ${n} train tests passed`);

@@ -94,9 +94,10 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   const ready = gr ? { ...gr, form: own.form } : own;
   // night: what the card shows (left out or not, why, and whether it was the rider's choice or auto-detect).
   const night = skipNight || autoNight || choice === false ? { ignored: skipNight, auto: autoNight, choice } : undefined;
-  const record = { date: today, at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, garmin: !!garmin, source: gr ? "garmin" : undefined, checkin: checkin || null, night };
+  const record = { date: today, at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: gr ? "garmin" : undefined, checkin: checkin || null, night };
   return { ready, record, acts, checkin };
 }
+const num1 = (v: any) => (v == null || !Number.isFinite(Number(v)) ? undefined : Math.round(Number(v) * 10) / 10);
 // The snapshot's HRV nights added to garminDays' result, as garminHrv would.
 const hrvFromSnap = (snap: any, gdays: any) => {
   const out = { ...(gdays || {}) };

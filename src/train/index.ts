@@ -11,6 +11,9 @@ import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeR
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { libraryPage, workoutNotFound, workoutPage } from "./workoutpages.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
+import { historyPrev, historyScan, loadSuggest, prefsFromForm, recentFrom, saveSuggest, suggestToday } from "./suggest.js";
+import { dailyHome, setupPage } from "./suggestpage.js";
+import { readiness } from "./adapt.js";
 import { athleteInfo, getOwner, riderFor, runHrZones, setMyHrZones, setMyPace, setOwner, setRunBy, thresholds, validZones } from "./owner.js";
 import { SPORTS, parsePace, parseTime, sportOf, thresholdFromRace } from "./sport.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
@@ -163,7 +166,11 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       plan && garminFor(owner) ? getTE(env, today) : null,
       plan && garminFor(owner) ? getThrSkip(env) : null,
     ]);
-    if (!plan) return noPlanHome(base, athlete, ctx.ftp, !owner);
+    if (!plan) {
+      const st = await loadSuggest(env);
+      if (st.prefs && owner) return suggestHome(ctx, st, today);
+      return noPlanHome(base, athlete, ctx.ftp, !owner);
+    }
     const res = homeWithPlan({ ...ctx, trace, liftTrace, updating, gsnap, te, thrSkip }, plan, today);
     return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today)) ? ridesCheck(res, base, true) : res;
   }
@@ -183,7 +190,26 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (!plan) return redirect(base + "/plan/new");
     return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(planPage(ctx, plan, today), base) : planPage(ctx, plan, today);
   }
-  if (path === "/plan/new" && method === "GET") return newPlanPage(base, today, "", null, await loadPlan(env), hasCoachAI(env));
+  if (path === "/plan/new" && method === "GET") {
+    const plan = await loadPlan(env);
+    // First plan: the form is filled in from the last 90 days on Intervals.icu.
+    const hist = !plan && owner ? await history(owner, today) : null;
+    return newPlanPage(base, today, "", hist ? historyPrev(hist) : null, plan, hasCoachAI(env), hist);
+  }
+  if (path === "/suggest/setup" && method === "GET") {
+    const st = await loadSuggest(env);
+    return setupPage(ctx, st, !st.prefs && owner ? await history(owner, today) : null);
+  }
+  if (path === "/suggest/setup" && method === "POST") {
+    const st = await loadSuggest(env);
+    const prefs = prefsFromForm(await request.formData());
+    if ("error" in prefs) return setupPage(ctx, st, null, prefs.error);
+    st.prefs = prefs;
+    delete st.picks[today]; // picked again with the new preferences
+    await saveSuggest(env, st, today);
+    return redirect(base + "/");
+  }
+  if (path === "/suggest" && method === "POST") return suggestAction(ctx, await request.formData(), today);
   if (path === "/plan/week" && method === "GET") {
     const plan = await loadPlan(env);
     return plan ? weekPage(base, plan) : redirect(base + "/plan/new");
@@ -357,6 +383,71 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     return redirect(`${base}/settings?${ok ? "saved=1" : "err=1"}`);
   }
   return new Response("Not found", { status: 404 });
+}
+
+// ---------- daily suggestions (suggest.ts) ----------
+// The last 90 days of activities, read once for the setup forms. Null when there's too little or the read fails.
+async function history(owner: any, today: string) {
+  const acts = await withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -90)}&newest=${today}`), 8000, "history").catch(() => null);
+  return Array.isArray(acts) ? historyScan(acts, today) : null;
+}
+// What today's suggestion is worked out from: the last two weeks of activities, readiness from wellness and the check-in.
+async function suggestInputs(env: Env, owner: any, today: string) {
+  const [acts, wellness, checkin] = await Promise.all([
+    withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -14)}&newest=${today}`), 6000, "activities").catch(() => []),
+    withTimeout(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -28)}&newest=${today}`), 6000, "wellness").catch(() => []),
+    getCheckin(env, today).catch(() => null),
+  ]);
+  const recent = recentFrom(Array.isArray(acts) ? acts : [], today);
+  const ready = Array.isArray(wellness) && wellness.length ? readiness(wellness, null, checkin) : null;
+  return { recent, ready, checkin };
+}
+async function suggestHome(ctx: any, st: any, today: string) {
+  const { recent, ready, checkin } = await suggestInputs(ctx.env, ctx.owner, today);
+  const had = st.picks[today];
+  const pick = suggestToday(st, recent, ready, checkin, today);
+  if (pick !== had) await saveSuggest(ctx.env, st, today);
+  return dailyHome(ctx, st, pick, recent, ready, today);
+}
+// The day's workout on the rider's Intervals.icu calendar; one per day (the same external_id is replaced).
+async function sendSuggestion(ctx: any, w: Workout, date: string) {
+  const event = {
+    category: "WORKOUT",
+    start_date_local: `${date}T00:00:00`,
+    type: SPORTS[sportOf(w)].type,
+    name: w.name,
+    description: `${w.about}\n\n${toIntervalsText(w.steps, { sport: sportOf(w), pace: ctx.thr?.pace, by: ctx.thr?.runBy, hrZones: ctx.thr?.hrZones })}`,
+    external_id: `train-daily-${date}`,
+  };
+  await intervals(ctx.owner.cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([event]) });
+}
+// Send / Another / Easy on Today's suggestion. A new pick replaces one already sent on the calendar too.
+async function suggestAction(ctx: any, form: any, today: string) {
+  const { env, base, owner } = ctx;
+  const st = await loadSuggest(env);
+  if (!st.prefs || !owner) return redirect(base + "/");
+  const act = String(form.get("do") || "");
+  let pick = st.picks[today];
+  const wasSent = !!pick?.sent;
+  if (act === "another" || act === "easy") {
+    const { recent, ready, checkin } = await suggestInputs(env, owner, today);
+    pick = suggestToday(st, recent, ready, checkin, today, { another: act === "another", easy: act === "easy" })!;
+  }
+  let q = "";
+  if (pick?.id && (act === "send" || wasSent)) {
+    const w = workoutById(pick.id);
+    try {
+      if (w) await sendSuggestion(ctx, w, today);
+      pick.sent = true;
+      q = act === "send" ? "?sent=1" : "";
+    } catch (e: any) {
+      console.log("suggestion send failed:", String(e?.message || e));
+      pick.sent = false;
+      q = "?err=send";
+    }
+  }
+  await saveSuggest(env, st, today);
+  return redirect(base + "/" + q);
 }
 
 async function sendWorkout(ctx: any, w: Workout, form: any) {
