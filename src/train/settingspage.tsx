@@ -523,7 +523,7 @@ function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse = true
           </form>
         </div>
         {showUse ? <ClaudeUse use={use} /> : null}
-        <p class="note">Your coach uses Claude Haiku 5.5 first for everything: chat, Today's note, the morning review, plan builds and workout photos. The free models step in when it's unavailable or your credit runs out. Anthropic bills you directly. {privacy}</p>
+        <p class="note">Your coach uses Claude Haiku 5.5 first for the chat and workout photos. Today's note, the morning review and plan builds start on the free Llama 4 Scout, and Claude takes over when it fails. The free models step in when Claude is unavailable or your credit runs out. Anthropic bills you directly. {privacy}</p>
         <ReplaceForm open={open} label="New key" button="Save new key" />
       </div>
     );
@@ -548,7 +548,7 @@ function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse = true
   return (
     <form class="card" method="post" action={`${base}/settings/claude`}>
       {flash}
-      <p class="note mt-0">Optional. The coach runs on free AI models, which are sometimes slow or busy. Add your own Anthropic API key and the chat, Today's note, morning review, plan builds and photos use Claude Haiku 5.5 instead: quicker and more reliable, usually well under $1 a month, billed to you by Anthropic.</p>
+      <p class="note mt-0">Optional. The coach runs on free AI models, which are sometimes slow or busy. Add your own Anthropic API key and the chat and workout photos use Claude Haiku 5.5 (and Today's note, the morning review and plan builds fall back to it when the free model fails): quicker and more reliable, usually well under $1 a month, billed to you by Anthropic.</p>
       <input type="hidden" name="action" value="save" />
       <KeyField label="Anthropic API key" />
       <p class="note">

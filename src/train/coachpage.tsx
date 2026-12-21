@@ -17,6 +17,7 @@ import { loadBrain, saveBrain } from "./brain.js";
 import { loadSuggest, saveSuggest, suggestInputs, suggestToday } from "./suggest.js";
 import { dailyAnswer, dailyContext } from "./dailycoach.js";
 import type { Env } from "../types.js";
+import { hasClaude } from "./claude.js";
 
 const CHAT_KEY = "train:chat";
 // The server answers within about 40 s (see chat in gemini.js); the page waits a bit longer, then checks back.
@@ -321,6 +322,11 @@ export async function coachPost(ctx: any, form: any, today: string, json = false
   return json ? Response.json(replyJson(msgs[msgs.length - 1], msgs, base, today), { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
 }
 
+// The line under a photo read by a backup AI (the first one was unavailable), or "".
+const photoNote = (env: any, via: string) =>
+  hasClaude(env) ? (via === "gemini" ? "Read by Gemini (Claude Haiku was unavailable)" : via === "workers-ai" ? "Read by Workers AI (Claude Haiku and Gemini were unavailable)" : "")
+  : via === "workers-ai" ? "Read by Workers AI (Gemini was unavailable)" : "";
+
 // Works out the coach's answer to the message just saved (the last of msgs) and saves it.
 async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: any) {
   const { env, owner, athlete } = ctx;
@@ -334,7 +340,7 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
     try {
       const { via, ...d } = await readPhoto(env, photo, q, today, athlete?.ftp);
       if (d.error) reply({ text: d.error, ...(pending ? { updates: [pending.cid] } : {}) });
-      else reply({ text: draftReply(d, today), draft: withThr(d, ctx.thr), ...(via !== "gemini" ? { via, viaNote: "Read by Workers AI (Gemini was unavailable)" } : {}), ...(pending ? { updates: [pending.cid] } : {}) });
+      else reply({ text: draftReply(d, today), draft: withThr(d, ctx.thr), ...(photoNote(env, via) ? { via, viaNote: photoNote(env, via) } : {}), ...(pending ? { updates: [pending.cid] } : {}) });
     } catch (e: any) {
       console.log("photo read failed:", String(e?.message || e));
       if (pending) pending.draft.status = "pending";

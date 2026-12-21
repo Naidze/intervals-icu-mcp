@@ -23,7 +23,7 @@ import { alternatives, makeStrength, moveSession, setRecoveryWeek, setWorkout, s
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
 import { perSecond, scoreRide, matchSteps, alignRide } from "./src/train/score.js";
 import { liftCards } from "./src/train/cards.js";
-import { isNo, isYes, restInside, toDraft } from "./src/train/photo.js";
+import { NOT_A_WORKOUT, isNo, isYes, restInside, toDraft } from "./src/train/photo.js";
 import { draftCard } from "./src/train/cards.js";
 import { shareBars, shareCard, sharePage } from "./src/train/share.js";
 import { putQuiet, getQuiet, resetQuiet } from "./src/train/kvquiet.js";
@@ -997,11 +997,19 @@ assert(coachHtml.includes('class="composer"') && coachHtml.includes('id="go"') &
   photoAnswer = () => ({ kind: "none", question: "" });
   r = await post("/watts-next/coach", { q: "", photo: PHOTO, cid: "photo07" }, { accept: "application/json" });
   pj = await r.json();
-  assert(!pj.card && pj.reply.includes("doesn't look like a workout"), "a photo that isn't a workout gets a plain answer");
+  assert(!pj.card && pj.reply === NOT_A_WORKOUT, "a photo that isn't a workout gets the fixed answer");
   // later questions see what the photo held
   r = await post("/watts-next/coach", { q: "what did I send?" });
   const hist = G.calls.at(-1).body.contents.map((c) => c.parts[0].text).join("\n");
   assert(hist.includes("[Photo of a workout]") && hist.includes('read_photo found "Gym" (strength)') && !hist.includes("base64"), "the text AIs see the photo's workout, not the image");
+  photoAnswer = () => ({ kind: "none", question: "Is this a cat?" });
+  r = await post("/watts-next/coach", { q: "", photo: PHOTO, cid: "photo07b" }, { accept: "application/json" });
+  pj = await r.json();
+  assert(!pj.card && pj.reply === NOT_A_WORKOUT, "the AI's own words about a non-workout are never shown");
+  photoAnswer = () => "not json at all";
+  r = await post("/watts-next/coach", { q: "", photo: PHOTO, cid: "photo07c" }, { accept: "application/json" });
+  pj = await r.json();
+  assert(!pj.card && pj.reply === NOT_A_WORKOUT, "an answer that can't be read as a workout gets the fixed answer too");
   G.planFn = keepPlanFn;
 }
 // a retired model: look up Google's model list, switch to the newest Flash, remember it
@@ -2866,7 +2874,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const base = { USERS, GEMINI_API_KEY: "k", AI: { run: async () => ({ response: "x" }) } };
   const ids = (job, e = base) => aiSteps(e, job).map((st) => stepName(st)).join(" > ");
   assert(ids("chat") === "Gemma 4 > Llama 4 Scout > Gemini > Gemini Flash-Lite", "chat: Gemma 4, then Llama 4 Scout, Gemini and Gemini Flash-Lite");
-  assert(ids("background") === "GLM 4.7 Flash > Llama 4 Scout > Gemma 4 > Gemini", "background jobs: GLM, then Llama 4 Scout, Gemma 4 and Gemini");
+  assert(ids("background") === "Llama 4 Scout > GLM 4.7 Flash > Gemma 4 > Gemini", "background jobs: Llama 4 Scout, then GLM, Gemma 4 and Gemini");
   assert(ids("background", { ...base, WORKERS_AI_MODEL: "@cf/meta/llama-4-scout-17b-16e-instruct" }).split(" > ").length === new Set(ids("background", { ...base, WORKERS_AI_MODEL: "@cf/meta/llama-4-scout-17b-16e-instruct" }).split(" > ")).size, "a model is never asked twice in one chain");
   assert(ids("chat", { ...base, AI_FIRST: "gemini" }) === "Gemini > Gemini Flash-Lite > Gemma 4 > Llama 4 Scout" && ids("chat", { ...base, WORKERS_CHAT_SPARE_MODEL: "" }) === "Gemma 4 > Gemini > Gemini Flash-Lite" && ids("chat", { USERS, AI: base.AI }) === "Gemma 4 > Llama 4 Scout" && ids("chat", { ...base, WORKERS_CHAT_MODEL: "@cf/meta/llama-4-scout-17b-16e-instruct" }) === "Llama 4 Scout > Gemma 4 > Gemini > Gemini Flash-Lite", "AI_FIRST, an empty spare model and a missing Gemini key change the chain");
   assert(aiSteps(base, "chat").reduce((a, st) => a + st.ms, 0) <= 50000, "the chat chain fits in its 50 s");
@@ -2903,12 +2911,12 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(R.calls.length === 2 && geminiTrouble(out) === "The coach took too long to answer (Gemma 4 and Llama 4 Scout are slow right now). Try again in a minute", "when every model is resting, they're all tried anyway, and the message names each slow one");
   R.hang.clear();
   store.delete("train:ai-cool");
-  // background jobs: GLM first, one more go after an error, then the next model
-  R.calls = []; R.fail.set(GLM, { n: 1, msg: "5000: upstream error" });
+  // background jobs: Llama 4 Scout first, one more go after an error, then the next model
+  R.calls = []; R.fail.set(SECOND, { n: 1, msg: "5000: upstream error" });
   const note = await dailyNote(e3, pl, today3, null);
-  assert(note === `${GLM} here.` && R.calls.join() === `${GLM},${GLM}`, "a background job tries GLM once more after an error");
-  R.calls = []; R.fail.set(GLM, { n: 2, msg: "5000: upstream error" });
-  assert((await dailyNote(e3, pl, today3, null)) === `${SECOND} here.` && R.calls.join() === `${GLM},${GLM},${SECOND}`, "and then hands over to Llama 4 Scout");
+  assert(note === `${SECOND} here.` && R.calls.join() === `${SECOND},${SECOND}`, "a background job tries Llama 4 Scout once more after an error");
+  R.calls = []; R.fail.set(SECOND, { n: 2, msg: "5000: upstream error" });
+  assert((await dailyNote(e3, pl, today3, null)) === `${GLM} here.` && R.calls.join() === `${SECOND},${SECOND},${GLM}`, "and then hands over to GLM 4.7 Flash");
   store.delete("train:ai-cool");
   // a resting model is named in the message, so it's clear why it wasn't asked
   store.set("train:ai-cool", JSON.stringify({ ["workers-ai:" + GLM]: Date.now() + 60000 }));
@@ -2923,9 +2931,9 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   store.delete("train:ai-cool-why");
   store.delete("train:ai-cool"); R.fail.clear();
   // a used-up allowance: the other Workers AI model isn't tried (it's the same allowance)
-  R.calls = []; R.fail.set(GLM, { n: 1, msg: "4006: you have used up your daily free allocation of 10,000 neurons" });
+  R.calls = []; R.fail.set(SECOND, { n: 1, msg: "4006: you have used up your daily free allocation of 10,000 neurons" });
   const why = await dailyNote({ ...e3, GEMINI_API_KEY: "" }, pl, today3, null).catch((e) => geminiTrouble(e));
-  assert(R.calls.join() === GLM && why === "Workers AI's free daily allowance is used up. It resets at midnight UTC", "a used-up allowance isn't tried again on Gemma 4");
+  assert(R.calls.join() === SECOND && why === "Workers AI's free daily allowance is used up. It resets at midnight UTC", "a used-up allowance isn't tried again on GLM or Gemma 4");
   store.delete("train:ai-out"); store.delete("train:ai-cool"); R.fail.clear();
   // grouped reasons
   assert(geminiTrouble(new AIFailed([{ ai: "workers-ai", model: FIRST, e: new TooSlow("x") }, { ai: "workers-ai", model: SECOND, e: new TooSlow("x") }, { ai: "gemini", e: new GeminiError(503, "m", "busy") }, { ai: "gemini", model: "gemini-flash-lite-latest", e: new GeminiError(503, "m", "busy") }])) === "The coach couldn't answer: Gemma 4 and Llama 4 Scout took too long, and Gemini's servers are busy. Try again in a minute", "the same reason is said once for the models it hit");
@@ -3539,7 +3547,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const ek = { ...base, ANTHROPIC_API_KEY: "sk-test" };
   assert(ids("chat", ek) === "Claude Haiku 5.5 > Gemma 4 > Llama 4 Scout > Gemini > Gemini Flash-Lite", "with the key, Claude Haiku 5.5 answers first and the free models stay behind it");
   assert(!ids("background", base).includes("Claude"), "no Anthropic key: background jobs use only the free models");
-  assert(ids("background", ek) === "Claude Haiku 5.5 > GLM 4.7 Flash > Llama 4 Scout > Gemma 4 > Gemini", "with a key, Claude Haiku 5.5 is first for Today's note, the morning review and plan builds too, the free models behind it");
+  assert(ids("background", ek) === "Llama 4 Scout > Claude Haiku 5.5 > GLM 4.7 Flash > Gemma 4 > Gemini", "with a key, Llama 4 Scout still writes Today's note, the morning review and plan builds; Claude Haiku 5.5 takes over when it fails");
+  assert(ids("photo", ek).startsWith("Claude Haiku 5.5 > ") && !ids("photo", base).includes("Claude"), "fixing a photo's workout asks Claude first");
   const today3 = "2026-11-30";
   const pl = generatePlan(parseGoalForm(form({ type: "ftp", level: "intermediate", day2: "60", day4: "60", day6: "90" }), today3), today3);
   const fut = allSessions(pl).filter((x) => x.date >= today3 && x.status !== "skipped" && x.type !== "strength");
@@ -3603,11 +3612,13 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const month = `train:claude-use:${new Date().toISOString().slice(0, 7)}`;
   const before = JSON.parse(store.get(month)).msgs;
   const j = await askJSON(ek, "Answer in JSON.", "Plan my week", 4000);
-  assert(j.via === "claude" && readJSON(j.text)?.ok === 1 && A.bodies[0].key === "sk-test" && !A.bodies[0].body.tools && A.bodies[0].body.system.length === 1, "AI jobs (morning review, plan builds) ask Claude first, without tools; a fenced JSON answer is read");
+  assert(j.via === "claude" && readJSON(j.text)?.ok === 1 && A.bodies[0].key === "sk-test" && !A.bodies[0].body.tools && A.bodies[0].body.system.length === 1, "AI jobs (morning review, plan builds) go to Claude, without tools, when Scout's answer isn't JSON; a fenced JSON answer is read");
   assert(JSON.parse(store.get(month)).msgs === before + 1, "an AI job's Claude tokens count in Claude this month");
   A.mode = "text"; A.bodies = [];
-  const note = await dailyNote(ek, JSON.parse(JSON.stringify(pl)), today3, null);
-  assert(note === "Your week looks good." && A.bodies.length === 1 && A.bodies[0].body.system[0].text.includes("friendly, concise cycling coach"), "Today's note is written by Claude when there's a key");
+  const scoutNote = await dailyNote({ ...ek, AI: { run: async () => ({ response: "Scout's note." }) } }, JSON.parse(JSON.stringify(pl)), today3, null);
+  assert(scoutNote === "Scout's note." && A.bodies.length === 0, "with a key, Llama 4 Scout still writes Today's note and Claude isn't asked");
+  const note = await dailyNote({ ...ek, AI: { run: async () => { throw new Error("5000: upstream error"); } }, AI_RETRY_MS: 0 }, JSON.parse(JSON.stringify(pl)), today3, null);
+  assert(note === "Your week looks good." && A.bodies.length === 1 && A.bodies[0].body.system[0].text.includes("friendly, concise cycling coach"), "when Llama 4 Scout fails, Claude writes Today's note");
   A.status = 500; A.msg = "overloaded"; A.bodies = [];
   const j2 = await askJSON(ek, "Answer in JSON.", "Plan my week", 4000).catch((e) => e);
   assert(A.bodies.length === 1 && j2?.via !== "claude", "Claude failing hands the job to the free models");

@@ -27,6 +27,7 @@ export interface Env {
   WORKERS_CHAT_MODEL?: string;
   WORKERS_SPARE_MODEL?: string;
   WORKERS_CHAT_SPARE_MODEL?: string;
+  WORKERS_FIRST_MODEL?: string;
   WORKERS_VISION_MODEL?: string;
   WORKERS_AI_DAILY?: number;
   WATTS_MAX_RIDERS?: number;
