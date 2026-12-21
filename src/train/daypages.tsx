@@ -14,6 +14,7 @@ import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { SPORTS, fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
 import { WeightCard } from "./weight.js";
+import { TrainingStatus } from "./readypage.js";
 import { FuelNote, DoneWorkout, LiftCards, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
@@ -419,7 +420,7 @@ const Stat = ({ value, label }: { value: Child; label: string }) => (
   </div>
 );
 
-export async function progressPage({ base, owner, athlete }: any, plan: any, today: string) {
+export async function progressPage({ base, owner, athlete }: any, plan: any, today: string, snap: any = null) {
   const sess = allSessions(plan).filter((s) => s.date < today);
   const done = sess.filter((s) => s.status === "done").length;
   // A rest day the coach gave you (low readiness, sick or injured) isn't due; a ride you skipped yourself counts as missed.
@@ -481,6 +482,7 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
           ) : null}
         </div>
       </div>
+      <TrainingStatus snap={snap} athlete={athlete} />
       <h2>Fitness, fatigue and form</h2>
       <div class="card">
         <LineChart
@@ -555,7 +557,7 @@ function DoneBars({ weeks, today }: { weeks: { start: string; ride: number; run:
   );
 }
 
-export async function dailyProgressPage({ base, owner, athlete }: any, today: string, weeksBack = 12) {
+export async function dailyProgressPage({ base, owner, athlete }: any, today: string, snap: any = null, weeksBack = 12) {
   const first = addDays(monday(today), -7 * (weeksBack - 1));
   let wellness: any = [], acts: any = [];
   if (owner) {
@@ -601,6 +603,7 @@ export async function dailyProgressPage({ base, owner, athlete }: any, today: st
           {paceNow ? <Stat value={`${fmtPace(paceAt(100, paceNow))}/km`} label="Threshold pace" /> : null}
         </div>
       </div>
+      <TrainingStatus snap={snap} athlete={athlete} />
       <h2>Fitness, fatigue and form</h2>
       <div class="card">
         <LineChart
