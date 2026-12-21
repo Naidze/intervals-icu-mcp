@@ -81,3 +81,37 @@ svg .lb.run {
 i.sw.run {
   background: var(--z2);
 }
+/* Weight: weigh-in dots and the trend line through them. */
+svg .wdot {
+  fill: var(--z2);
+  opacity: 0.55;
+}
+@media (prefers-color-scheme: dark) {
+  svg .wdot,
+  i.sw.l-wkg {
+    opacity: 0.75;
+  }
+}
+svg .l-wtr {
+  stroke: var(--accent);
+  stroke-width: 2.4;
+}
+svg .wnow {
+  fill: var(--accent);
+  stroke: var(--card);
+  stroke-width: 2;
+}
+i.sw.l-wkg {
+  background: var(--z2);
+  opacity: 0.55;
+  border-radius: 50%;
+}
+i.sw.l-wtr {
+  background: var(--accent);
+}
+i.sw.l-wfat {
+  background: var(--z4);
+}
+svg.wgraph {
+  margin-top: 14px;
+}

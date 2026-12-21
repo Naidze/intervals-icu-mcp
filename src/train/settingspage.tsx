@@ -103,9 +103,9 @@ function AccountCard({ base, owner, athlete, about }: { base: string; owner: any
 function FtpCard({ base, athlete, url }: { base: string; athlete: any; url: URL }) {
   const done = url.searchParams.get("thr"), err = url.searchParams.get("threrr");
   return (
-    <form class="card mt-3" id="ftp" method="post" action={`${base}/thresholds`}>
+    <form class="card" id="ftp" method="post" action={`${base}/thresholds`}>
       <input type="hidden" name="back" value="settings" />
-      <label for="ftpw" class="mt-0">Cycling FTP (watts)</label>
+      <label for="ftpw" class="mt-0">FTP (watts)</label>
       <input id="ftpw" name="ftp" type="number" inputmode="numeric" min="50" max="600" step="1" required placeholder="220" value={athlete?.ftp ? String(athlete.ftp) : ""} />
       <p class="note">Ride targets are set in % of it. Saving changes the FTP in your Intervals.icu Ride settings, so workouts there and on your watch use it too.</p>
       {err ? <ThrError base={base} err={err} /> : null}
@@ -480,19 +480,34 @@ function ClaudeUse({ use }: { use: any }) {
     </p>
   );
 }
-function ClaudeCard({ base, owner, url, use }: { base: string; owner: any; url: URL; use: any }) {
+// claudeKey (from index.ts): { source: "saved", savedAt } for a key saved here, { source: "secret" } when the owner's
+// chat uses the ANTHROPIC_API_KEY Cloudflare secret, or null. The owner saves a key here too (KV train:claude-key);
+// a saved key wins over the secret, so the secret can be deleted.
+function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse = true }: { base: string; url: URL; use: any; claudeKey: any; isOwner?: boolean; showUse?: boolean }) {
   const err = url.searchParams.get("claudeerr");
   const done = CLAUDE_DONE[url.searchParams.get("claude")!];
   const flash = err ? <p class="err mt-0">{err}</p> : done ? <p class="ok mt-0">{done}</p> : null;
+  const privacy = isOwner ? "Your key is stored encrypted, used only for your own coach chat and sent only to Anthropic. Riders never use it: they add their own key, or get the free models." : CLAUDE_PRIVACY;
   const KeyField = ({ label }: { label: string }) => (
     <>
       <label for="ckey">{label}</label>
       <input id="ckey" name="ckey" type="password" autocomplete="off" placeholder="sk-ant-..." required />
     </>
   );
-  if (owner?.anthropicKey) {
-    const saved = owner.anthropicSavedAt ? dayLabel(owner.anthropicSavedAt.slice(0, 10), { day: "numeric", month: "short", year: "numeric" }) : "";
-    const open = !!err;
+  const ReplaceForm = ({ open, label, button }: { open: boolean; label: string; button: string }) => (
+    <form id="crepf" method="post" action={`${base}/settings/claude`} class="mt-3" hidden={!open}>
+      <input type="hidden" name="action" value="save" />
+      <KeyField label={label} />
+      <div class="row mt-3">
+        <button type="submit">{button}</button>
+        <button class="ghost" type="button" onclick="this.form.hidden=true;this.form.reset();document.getElementById('crep').hidden=false">Cancel</button>
+      </div>
+    </form>
+  );
+  const reveal = "this.hidden=true;var f=document.getElementById('crepf');f.hidden=false;f.querySelector('input[name=ckey]').focus()";
+  const open = !!err;
+  if (claudeKey?.source === "saved") {
+    const saved = claudeKey.savedAt ? dayLabel(String(claudeKey.savedAt).slice(0, 10), { day: "numeric", month: "short", year: "numeric" }) : "";
     return (
       <div class="card">
         {flash}
@@ -501,22 +516,32 @@ function ClaudeCard({ base, owner, url, use }: { base: string; owner: any; url: 
             <b>Claude Haiku 5.5</b>
             <span class="note block m-0">{saved ? `Your key, added ${saved}` : "Your key"}</span>
           </div>
-          <button id="crep" class="ghost small" type="button" hidden={open} onclick="this.hidden=true;var f=document.getElementById('crepf');f.hidden=false;f.querySelector('input[name=ckey]').focus()">Replace</button>
+          <button id="crep" class="ghost small" type="button" hidden={open} onclick={reveal}>Replace</button>
           <form method="post" action={`${base}/settings/claude`} onsubmit="return confirm('Remove your Anthropic key? The coach goes back to the free models.')">
             <input type="hidden" name="action" value="remove" />
             <button class="ghost small" type="submit">Remove</button>
           </form>
         </div>
-        <ClaudeUse use={use} />
-        <p class="note">Your coach chat uses Claude Haiku 5.5 first, and the free models when it's unavailable or your credit runs out. Anthropic bills you directly. {CLAUDE_PRIVACY}</p>
-        <form id="crepf" method="post" action={`${base}/settings/claude`} class="mt-3" hidden={!open}>
-          <input type="hidden" name="action" value="save" />
-          <KeyField label="New key" />
-          <div class="row mt-3">
-            <button type="submit">Save new key</button>
-            <button class="ghost" type="button" onclick="this.form.hidden=true;this.form.reset();document.getElementById('crep').hidden=false">Cancel</button>
+        {showUse ? <ClaudeUse use={use} /> : null}
+        <p class="note">Your coach chat uses Claude Haiku 5.5 first, and the free models when it's unavailable or your credit runs out. Anthropic bills you directly. {privacy}</p>
+        <ReplaceForm open={open} label="New key" button="Save new key" />
+      </div>
+    );
+  }
+  if (isOwner && claudeKey?.source === "secret") {
+    return (
+      <div class="card">
+        {flash}
+        <div class="acct">
+          <div class="grow">
+            <b>Claude Haiku 5.5</b>
+            <span class="note block m-0">On, with the ANTHROPIC_API_KEY secret</span>
           </div>
-        </form>
+          <button id="crep" class="ghost small" type="button" hidden={open} onclick={reveal}>Save key here</button>
+        </div>
+        {showUse ? <ClaudeUse use={use} /> : null}
+        <p class="note">Save your key here instead and it's used in place of the secret; then you can delete ANTHROPIC_API_KEY in Cloudflare. {privacy}</p>
+        <ReplaceForm open={open} label="Anthropic API key" button="Save key" />
       </div>
     );
   }
@@ -527,7 +552,7 @@ function ClaudeCard({ base, owner, url, use }: { base: string; owner: any; url: 
       <input type="hidden" name="action" value="save" />
       <KeyField label="Anthropic API key" />
       <p class="note">
-        Create one in <ClaudeLink />, add a few dollars of credit, and set a monthly spend limit there so it can never cost more. {CLAUDE_PRIVACY}
+        Create one in <ClaudeLink />, add a few dollars of credit, and set a monthly spend limit there so it can never cost more. {privacy}
       </p>
       <div class="cardfoot">
         <span>Checked with Anthropic before it's saved.</span>
@@ -536,25 +561,23 @@ function ClaudeCard({ base, owner, url, use }: { base: string; owner: any; url: 
     </form>
   );
 }
-// The owner's coach chat: Claude with the ANTHROPIC_API_KEY secret (only for the owner), or how to turn it on.
-function OwnerClaudeCard({ env, use }: { env: Env; use: any }) {
+
+// Settings sections come in groups: a small label, then the cards; Jumps is the row of links to each group at the top.
+function Group({ id, title, children }: { id: string; title: string; children?: Child }) {
   return (
-    <div class="card">
-      {env.ANTHROPIC_API_KEY ? (
-        <>
-          <div class="acct">
-            <div class="grow">
-              <b>Claude Haiku 5.5</b>
-              <span class="note block m-0">On, with the ANTHROPIC_API_KEY secret</span>
-            </div>
-          </div>
-          <ClaudeUse use={use} />
-        </>
-      ) : (
-        <p class="note m-0">Off. Add an ANTHROPIC_API_KEY secret in Cloudflare and your coach chat uses Claude Haiku 5.5, with the free models behind it.</p>
-      )}
-      <p class="note mb-0">Your key is only used for your own chat. Riders use Claude only with their own key, added in their Settings; without one they get the free models.</p>
-    </div>
+    <section class="setgrp" id={id}>
+      <p class="setgrp-t">{title}</p>
+      {children}
+    </section>
+  );
+}
+function Jumps({ items }: { items: [string, string][] }) {
+  return (
+    <nav class="setjump" aria-label="Settings sections">
+      {items.map(([id, label]) => (
+        <a href={`#${id}`}>{label}</a>
+      ))}
+    </nav>
   );
 }
 
@@ -597,10 +620,10 @@ async function hookCard(env: Env, base: string, url: URL): Promise<Child> {
 
 // ---------- the pages ----------
 
-// Settings for riders other than the owner: their account, signing out, and deleting what Watts Next keeps.
+// Settings for riders other than the owner, in groups: account, training data, coach & app, and deleting what Watts Next keeps.
 async function riderSettingsPage(ctx: any) {
   const { base, owner, athlete, url } = ctx;
-  const [plan, use] = await Promise.all([loadPlan(ctx.env), owner?.anthropicKey ? claudeUse(ctx.env) : null]);
+  const [plan, use, tabs] = await Promise.all([loadPlan(ctx.env), ctx.claudeKey ? claudeUse(ctx.env) : null, savedTabs(ctx.env)]);
   const source = plan?.readinessSource;
   return trainPage(
     base,
@@ -609,22 +632,34 @@ async function riderSettingsPage(ctx: any) {
       <SettingsFlash url={url} />
       <h1>Settings</h1>
       <p class="sub">Signed in with Intervals.icu as {athlete?.name || owner?.name || "you"}.</p>
-      <h2>Intervals.icu account</h2>
-      <AccountCard base={base} owner={owner} athlete={athlete} about="Your plan's workouts go to this account's calendar, and FTP and recovery data come from it." />
-      {athlete ? <FtpCard base={base} athlete={athlete} url={url} /> : null}
-      <h2 id="pace">Running</h2>
-      <PaceCard base={base} athlete={athlete} />
-      <h2 id="garmin">Garmin</h2>
-      <GarminCard base={base} owner={owner} url={url} rider source={source} />
-      <h2 id="claude">Coach AI</h2>
-      <ClaudeCard base={base} owner={owner} url={url} use={use} />
-      <h2 id="tabs">Phone tabs</h2>
-      <TabsCard base={base} url={url} saved={await savedTabs(ctx.env)} />
-      <h2>Your data</h2>
-      <form class="card" method="post" action={`${base}/settings/delete`} onsubmit="return confirm('Delete your plan, coach chat and check-ins? This can\'t be undone.')">
-        <p class="note mt-0">Deletes your plan, coach chat, check-ins and saved ride graphs, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your rides on Intervals.icu stay. You also leave Watts Next; signing in again asks the owner to approve you again.</p>
-        <button class="ghost" type="submit">Delete my Watts Next data</button>
-      </form>
+      <Jumps items={[["account", "Account"], ["training", "Training data"], ["app", "App"]]} />
+      <Group id="account" title="Account">
+        <h2>Intervals.icu account</h2>
+        <AccountCard base={base} owner={owner} athlete={athlete} about="Your plan's workouts go to this account's calendar, and FTP and recovery data come from it." />
+        <h2 id="garmin">Garmin</h2>
+        <GarminCard base={base} owner={owner} url={url} rider source={source} />
+        <h2 id="claude">Coach AI</h2>
+        <ClaudeCard base={base} url={url} use={use} claudeKey={ctx.claudeKey} />
+        <h2 id="data">Your data</h2>
+        <form class="card" method="post" action={`${base}/settings/delete`} onsubmit="return confirm('Delete your plan, coach chat and check-ins? This can\'t be undone.')">
+          <p class="note mt-0">Deletes your plan, coach chat, check-ins and saved ride graphs, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your rides on Intervals.icu stay. You also leave Watts Next; signing in again asks the owner to approve you again.</p>
+          <button class="ghost" type="submit">Delete my Watts Next data</button>
+        </form>
+      </Group>
+      <Group id="training" title="Training data">
+        {athlete ? (
+          <>
+            <h2>Cycling</h2>
+            <FtpCard base={base} athlete={athlete} url={url} />
+          </>
+        ) : null}
+        <h2 id="pace">Running</h2>
+        <PaceCard base={base} athlete={athlete} />
+      </Group>
+      <Group id="app" title="App">
+        <h2 id="tabs">Phone tabs</h2>
+        <TabsCard base={base} url={url} saved={tabs} />
+      </Group>
     </>,
     { active: "/settings" }
   );
@@ -634,7 +669,7 @@ export async function settingsPage(ctx: any) {
   if (!ctx.isOwner) return riderSettingsPage(ctx);
   const { env, base, url, owner, athlete } = ctx;
   const fixed = !!env.OWNER_ATHLETE_ID;
-  const [choices, plan, riders, usage, hook, claude, tabs] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookCard(env, base, url), env.ANTHROPIC_API_KEY ? claudeUse(env) : null, savedTabs(env)]);
+  const [choices, plan, riders, usage, hook, claude, tabs] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookCard(env, base, url), ctx.claudeKey ? claudeUse(env) : null, savedTabs(env)]);
   const source = plan?.readinessSource;
   const current = owner ? (owner.legacy ? "owner" : String(owner.athleteId)) : "";
   const q = url.searchParams;
@@ -654,54 +689,71 @@ export async function settingsPage(ctx: any) {
       {flash}
       <h1>Settings</h1>
       <p class="sub">Only you can see the account, riders, Garmin and instant-update settings.</p>
-      <h2>Riders</h2>
-      {riders}
-      {usage ? (
-        <>
-          <h2>Workers AI today</h2>
-          {usage}
-        </>
-      ) : null}
-      <h2>Intervals.icu account</h2>
-      {fixed ? (
-        <AccountCard base={base} owner={owner} athlete={athlete} about={about} />
-      ) : (
-        <form class="card" method="post" action={`${base}/settings`}>
-          <label for="o">Train with</label>
-          {choices.length ? (
-            <>
-              <select id="o" name="owner">
-                {choices.map((c: any) => (
-                  <option value={c.sub} selected={c.sub === current}>{c.name}</option>
-                ))}
-              </select>
-              <p class="note">{about}</p>
-              <div class="mt-3">
-                <button type="submit">Save</button>
-              </div>
-            </>
-          ) : (
-            <p class="note">No members yet. Join at the connector's join page first.</p>
-          )}
-        </form>
-      )}
-      {athlete ? <FtpCard base={base} athlete={athlete} url={url} /> : null}
-      <h2 id="pace">Running</h2>
-      <PaceCard base={base} athlete={athlete} />
-      <h2 id="garmin">Garmin</h2>
-      <GarminCard base={base} owner={owner} url={url} source={source} />
-      <h2 id="claude">Coach AI</h2>
-      <OwnerClaudeCard env={env} use={claude} />
-      <h2 id="tabs">Phone tabs</h2>
-      <TabsCard base={base} url={url} saved={tabs} />
-      <h2>Instant updates</h2>
-      {hook}
-      {fixed ? null : (
-        <>
-          <h2>Session</h2>
-          <ActionList items={[{ action: `${base}/logout`, title: "Sign out", sub: "Otherwise you stay signed in on this device for 90 days." }]} />
-        </>
-      )}
+      <Jumps items={[["account", "Account"], ["training", "Training data"], ["app", "App"], ["manage", "Management"]]} />
+      <Group id="account" title="Account">
+        <h2>Intervals.icu account</h2>
+        {fixed ? (
+          <AccountCard base={base} owner={owner} athlete={athlete} about={about} />
+        ) : (
+          <form class="card" method="post" action={`${base}/settings`}>
+            <label for="o">Train with</label>
+            {choices.length ? (
+              <>
+                <select id="o" name="owner">
+                  {choices.map((c: any) => (
+                    <option value={c.sub} selected={c.sub === current}>{c.name}</option>
+                  ))}
+                </select>
+                <p class="note">{about}</p>
+                <div class="mt-3">
+                  <button type="submit">Save</button>
+                </div>
+              </>
+            ) : (
+              <p class="note">No members yet. Join at the connector's join page first.</p>
+            )}
+          </form>
+        )}
+        <h2 id="garmin">Garmin</h2>
+        <GarminCard base={base} owner={owner} url={url} source={source} />
+        <h2 id="claude">Coach AI</h2>
+        <ClaudeCard base={base} url={url} use={claude} claudeKey={ctx.claudeKey} isOwner showUse={false} />
+        <h2 id="hook">Instant updates</h2>
+        {hook}
+        {fixed ? null : <ActionList items={[{ action: `${base}/logout`, title: "Sign out", sub: "Otherwise you stay signed in on this device for 90 days." }]} />}
+      </Group>
+      <Group id="training" title="Training data">
+        {athlete ? (
+          <>
+            <h2>Cycling</h2>
+            <FtpCard base={base} athlete={athlete} url={url} />
+          </>
+        ) : null}
+        <h2 id="pace">Running</h2>
+        <PaceCard base={base} athlete={athlete} />
+      </Group>
+      <Group id="app" title="App">
+        <h2 id="tabs">Phone tabs</h2>
+        <TabsCard base={base} url={url} saved={tabs} />
+      </Group>
+      <Group id="manage" title="Management">
+        <h2 id="riders">Riders</h2>
+        {riders}
+        {usage ? (
+          <>
+            <h2>Workers AI today</h2>
+            {usage}
+          </>
+        ) : null}
+        {ctx.claudeKey ? (
+          <>
+            <h2>Claude this month</h2>
+            <div class="card">
+              <ClaudeUse use={claude} />
+            </div>
+          </>
+        ) : null}
+      </Group>
     </>,
     { active: "/settings" }
   );

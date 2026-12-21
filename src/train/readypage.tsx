@@ -64,7 +64,8 @@ const rhrWord = (r: any) => {
 // The tiles on Today; each opens its part of the Readiness page.
 export function ReadyTiles({ snap, base, here = false }: { snap: any; base: string; here?: boolean }) {
   if (!snap) return null;
-  const link = (id: string) => (here ? `#${id}` : `${base}/readiness#${id}`);
+  // Training status lives on Progress, so its tile opens Progress from anywhere.
+  const link = (id: string) => (id === "status" ? `${base}/progress#status` : here ? `#${id}` : `${base}/readiness#${id}`);
   const t: [string, string, unknown, string, Child][] = [];
   if (snap.bb) t.push(["bb", "Body Battery", snap.bb.high ?? snap.bb.now, [`low ${snap.bb.low}`, snap.bb.overnight != null ? `+${snap.bb.overnight} night` : null].filter(Boolean).join(" · "), <Spark vals={snap.bb.points.map((p: any) => p[1])} cls="bbs" />]);
   if (snap.sleep) t.push(["sleep", "Sleep", snap.sleep.score ?? "–", snap.sleep.lastNight ? hm(snap.sleep.secs / 60) : `last ${dShort(snap.sleep.d)}`, <StageBar n={snap.sleep} cls="mini" />]);
@@ -73,7 +74,7 @@ export function ReadyTiles({ snap, base, here = false }: { snap: any; base: stri
   if (snap.load) t.push(["load", "Acute load", snap.load.acute, loadWord(snap.load), <Spark vals={snap.load.days.slice(-14).map((d: any) => d[1])} cls="lds" />]);
   if (snap.stress) t.push(["stress", "Stress", Math.round(snap.stress.roll), `${stressWord(snap.stress.roll)} · 3-day avg`, <Spark vals={byDay(snap.stress.days, snap.date, 14, 2)} cls="sts" />]);
   if (snap.status || snap.vo2) {
-    const bits = [snap.vo2?.bike != null ? `VO2max ${Math.round(snap.vo2.bike)}` : snap.vo2?.run != null ? `VO2max ${Math.round(snap.vo2.run)}` : null, snap.recovery?.hours ? `rec. ${snap.recovery.hours} h` : null].filter(Boolean).join(" · ");
+    const bits = snap.vo2?.bike != null ? `VO2max ${Math.round(snap.vo2.bike)}` : snap.vo2?.run != null ? `VO2max ${Math.round(snap.vo2.run)}` : "";
     t.push(["status", "Status", snap.status?.label || "–", bits, <Spark vals={(snap.vo2?.trend || []).map((p: any) => p[1])} />]);
   }
   if (!t.length) return null;
@@ -355,12 +356,6 @@ function Sections({ snap, athlete, base, fetched }: { snap: any; athlete: any; b
       </div>
     );
   const { bb, sleep, hrv, stress, load } = snap;
-  const cells: Child[] = [];
-  if (snap.vo2?.bike != null) cells.push(<div><span>VO2max (bike)</span><b>{Math.round(snap.vo2.bike)}</b><Spark vals={(snap.vo2.trend || []).map((p: any) => p[1])} /></div>);
-  if (snap.vo2?.run != null) cells.push(<div><span>VO2max (run)</span><b>{Math.round(snap.vo2.run)}</b></div>);
-  if (snap.recovery) cells.push(<div><span>Recovery</span><b>{snap.recovery.hours ? `${snap.recovery.hours} h` : "Done"}</b>{snap.recovery.after ? <em>after {snap.recovery.after}</em> : null}</div>);
-  if (snap.ftp?.w || athlete?.ftp) cells.push(<div><span>FTP</span><b>{snap.ftp?.w || athlete.ftp} W</b><em>{snap.ftp?.w ? "Garmin" : "Intervals.icu"}</em></div>);
-  if (snap.hr?.lthr) cells.push(<div><span>LTHR</span><b>{snap.hr.lthr} bpm</b><em>Garmin</em></div>);
   return (
     <>
       {bb ? (
@@ -401,13 +396,47 @@ function Sections({ snap, athlete, base, fetched }: { snap: any; athlete: any; b
           <FocusBars f={load.focus} />
         </Sec>
       ) : null}
-      {snap.status || snap.vo2 || snap.hr || snap.recovery ? (
-        <Sec id="status" title="Training status" kv={<b class="gpos">{snap.status?.label || "–"}</b>}>
-          {snap.status ? <p class="note sm mt-0 mb-2">{snap.status.text}</p> : null}
-          <div class="gstats">{cells}</div>
-        </Sec>
-      ) : null}
     </>
+  );
+}
+
+// Training status (Garmin-style status, VO2max, LTHR, Garmin's FTP when it differs), shown on Progress.
+export function TrainingStatus({ snap, athlete }: { snap: any; athlete: any }) {
+  if (!snap || !(snap.status || snap.vo2 || snap.hr?.lthr)) return null;
+  const cells: Child[] = [];
+  // Bike on the left (VO2max, FTP), run on the right (VO2max, LTHR); each pinned to its column so a missing one leaves its spot empty.
+  const ftp = snap.ftp?.w || athlete?.ftp;
+  if (snap.vo2?.bike != null) cells.push(<div class="gcl"><span>VO2max (bike)</span><b>{Math.round(snap.vo2.bike)}</b><Spark vals={(snap.vo2.trend || []).map((p: any) => p[1])} /></div>);
+  if (snap.vo2?.run != null) cells.push(<div class="gcr"><span>VO2max (run)</span><b>{Math.round(snap.vo2.run)}</b></div>);
+  if (ftp) cells.push(<div class="gcl"><span>FTP</span><b>{ftp} W</b><em>{!snap.ftp?.w ? "Intervals.icu" : athlete?.ftp && athlete.ftp !== snap.ftp.w ? `Garmin · Intervals.icu has ${athlete.ftp} W` : "Garmin"}</em></div>);
+  if (snap.hr?.lthr) cells.push(<div class="gcr"><span>LTHR</span><b>{snap.hr.lthr} bpm</b><em>Garmin</em></div>);
+  return (
+    <>
+      <h2 id="status" class="ts-h">Training status</h2>
+      <div class="card">
+        <p class="note mt-0 mb-2.5">
+          <b class="gpos">{snap.status?.label || "No status yet"}.</b> {snap.status?.text || ""}
+        </p>
+        {cells.length ? <div class="gstats">{cells}</div> : null}
+        <p class="note sm mb-0">Estimated by Watts Next from your Garmin data; Garmin doesn't share its own status.</p>
+      </div>
+    </>
+  );
+}
+
+// Recovery time as a small pill at the top of Readiness (Today's Recovery cell links here).
+function Recovery({ snap }: { snap: any }) {
+  const rc = snap?.recovery;
+  if (!rc) return null;
+  const h = rc.hours || 0;
+  return (
+    <p class={`recov ${h <= 12 ? "good" : h >= 24 ? "bad" : ""}`} id="recovery">
+      <i></i>
+      <span>
+        Recovery <b>{h ? `${h} h left` : "done"}</b>
+        {rc.after ? ` · after ${rc.after}` : ""}
+      </span>
+    </p>
   );
 }
 
@@ -422,8 +451,8 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
           <h2>{BAND_WORD[r.band]}</h2>
           <p class="note m-0">
             {r.source === "garmin" ? "Garmin-style readiness" : "Watts Next readiness"}
-            {snap?.recovery?.hours ? ` · recovery done in ${snap.recovery.hours} h` : ""}
           </p>
+          <Recovery snap={snap} />
         </div>
       </div>
       {r.reasons?.length ? (
@@ -438,6 +467,7 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
     </div>
   ) : snap ? (
     <div class="card ready">
+      <Recovery snap={snap} />
       <ReadyTiles snap={snap} base={base} here />
     </div>
   ) : null;
@@ -486,7 +516,7 @@ export function miniStats(snap: any) {
   if (snap.sleep?.score != null && snap.sleep.lastNight) { const v = snap.sleep.score; s.push({ id: "sleep", kl: "Sleep score", v: String(v), u: "", t: v >= 80 ? "good" : v < 60 ? "bad" : "", g: <StageRing n={snap.sleep} /> }); } else none("sleep", "Sleep score");
   if (snap.hrv && snap.hrv.d >= addDays(snap.date, -1)) { const st = hrvStatus(snap.hrv); s.push({ id: "hrv", kl: "HRV", v: String(snap.hrv.last), u: "ms", t: st === "balanced" ? "good" : st ? "bad" : "", g: <Spark vals={byDay(snap.hrv.nights, snap.date)} cls="hrvs" /> }); } else none("hrv", "HRV");
   if (snap.rhr && snap.rhr.d === snap.date) { const d = snap.rhr.norm == null ? 0 : snap.rhr.now - snap.rhr.norm; s.push({ id: "rhr", kl: "Resting HR", v: String(snap.rhr.now), u: "bpm", t: d >= 4 ? "bad" : snap.rhr.norm != null ? "good" : "", g: <Spark vals={byDay(snap.rhr.days, snap.date)} cls="rhrs" /> }); } else none("rhr", "Resting HR");
-  if (snap.recovery?.hours != null) { const h = snap.recovery.hours; s.push({ id: "status", kl: "Recovery", v: h > 0 ? String(h) : "Done", u: h > 0 ? "h left" : "", t: h <= 12 ? "good" : h >= 24 ? "bad" : "" }); } else none("status", "Recovery");
+  if (snap.recovery?.hours != null) { const h = snap.recovery.hours; s.push({ id: "recovery", kl: "Recovery", v: h > 0 ? String(h) : "Done", u: h > 0 ? "h left" : "", t: h <= 12 ? "good" : h >= 24 ? "bad" : "" }); } else none("recovery", "Recovery");
   if (snap.stress) { const w = stressWord(snap.stress.roll); s.push({ id: "stress", kl: "Stress", v: String(Math.round(snap.stress.roll)), u: "", t: w === "Low" ? "good" : w === "High" ? "bad" : "", g: <Spark vals={byDay(snap.stress.days, snap.date, 14, 2)} cls="sts" /> }); } else none("stress", "Stress");
   if (snap.load) { const w = loadWord(snap.load); s.push({ id: "load", kl: "Acute load", v: String(snap.load.acute), u: "", t: w === "Optimal" ? "good" : w === "High" ? "bad" : "", g: <Spark vals={snap.load.days.slice(-14).map((d: any) => d[1])} cls="lds" /> }); } else none("load", "Acute load");
   // Nothing at all: no grid.
