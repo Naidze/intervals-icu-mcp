@@ -3532,6 +3532,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     if (!String(url).startsWith("https://api.anthropic.com/")) return saveFetch(url, init);
     const body = JSON.parse(init.body);
     const hd = new Headers(init.headers);
+    A.betas = hd.get("anthropic-beta") || "";
     A.bodies.push({ body, key: hd.get("x-api-key") || (hd.get("authorization") || "").replace(/^Bearer /, "") });
     if (A.status) return new Response(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: A.msg || "nope" } }), { status: A.status, headers: { "content-type": "application/json" } });
     const msg = (content, stop) => Response.json({ id: "msg_1", type: "message", role: "assistant", model: body.model, content, stop_reason: stop, usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 2000 } });
@@ -3544,6 +3545,14 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   let out = await coachChat(ek, JSON.parse(JSON.stringify(pl)), today3, null, [{ role: "user", text: "move my ride" }]);
   const b0 = A.bodies[0];
   assert(out.via === "claude" && out.model === "claude-haiku-5-5" && !out.first && out.changes.length === 1 && out.reply.startsWith("Done: "), "Claude makes the change with a tool call; the answer lists it");
+  assert(b0.body.thinking?.type === "adaptive" && b0.body.thinking.block_binding?.prefix_mismatch_behavior === "drop_block" && A.betas?.includes("thinking-binding-controls-2026-08-01"), "Claude may drop its earlier thinking when the tools change mid-answer, instead of refusing the request");
+  {
+    const { mcpDecls } = await import("./src/train/coachtools.js");
+    const bad = [];
+    const walk = (x, p) => { if (!x || typeof x !== "object") return; if (!x.type) bad.push(p); if (x.type === "OBJECT" && !Object.keys(x.properties || {}).length) bad.push(p + " empty"); for (const [k, v] of Object.entries(x.properties || {})) walk(v, p + "." + k); if (x.items) walk(x.items, p + "[]"); };
+    for (const [n, d] of Object.entries(mcpDecls())) if (d.parameters) walk(d.parameters, n);
+    assert(!bad.length && !mcpDecls().get_athlete.parameters, "every connector tool sent to Gemini has typed fields and no empty objects (Gemini refused get_athlete's)");
+  }
   assert(b0.key === "sk-test" && b0.body.model === "claude-haiku-5-5" && b0.body.output_config.effort === "low" && b0.body.cache_control?.type === "ephemeral", "the key, model, low effort and conversation caching are sent");
   const use1 = JSON.parse(store.get(`train:claude-use:${new Date().toISOString().slice(0, 7)}`) || "null");
   assert(use1 && use1.msgs === 1 && use1.input === 100 && use1.cacheRead === 2000 && use1.output === 20, "the answer's tokens are counted for the month");

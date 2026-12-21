@@ -53,7 +53,9 @@ const firstSentence = (t: any, max: number) => {
 function toGeminiSchema(s: any): any {
   if (!s || typeof s !== "object") return s;
   const out: any = {};
-  if (s.type) out.type = String(Array.isArray(s.type) ? s.type[0] : s.type).toUpperCase();
+  // Gemini refuses a field without a type (with "Request contains an invalid argument"): anyOf (e.g. Garmin's
+  // samples, "none" or a number) is sent as a string.
+  out.type = s.type ? String(Array.isArray(s.type) ? s.type[0] : s.type).toUpperCase() : "STRING";
   if (s.description) out.description = firstSentence(s.description, 120);
   if (Array.isArray(s.enum)) out.enum = s.enum.map(String);
   if (s.items) out.items = toGeminiSchema(s.items);
@@ -66,7 +68,9 @@ export function mcpDecls(): Record<string, any> {
   if (DECLS) return DECLS;
   DECLS = {};
   for (const t of [...buildTools("", ""), ...GARMIN_TOOLS] as any[]) {
-    DECLS[t.name] = { name: t.name, description: firstSentence(t.description, 220), parameters: toGeminiSchema(t.inputSchema) };
+    // A tool without arguments (get_athlete) has no parameters: Gemini refuses an OBJECT without properties.
+    const parameters = toGeminiSchema(t.inputSchema);
+    DECLS[t.name] = { name: t.name, description: firstSentence(t.description, 220), ...(parameters?.properties && Object.keys(parameters.properties).length ? { parameters } : {}) };
   }
   return DECLS;
 }
