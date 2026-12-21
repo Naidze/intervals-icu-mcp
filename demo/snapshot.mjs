@@ -214,6 +214,11 @@ function streams(id) {
   }
   return [{ type: "watts", data: watts }, { type: "heartrate", data: hr }, { type: "time", data: t }];
 }
+function weighIn(d) {
+  const days = (Date.parse(TODAY) - Date.parse(d)) / 864e5;
+  const kg = 74.6 + Math.min(days, 150) * 0.011 + jitter(d + "kg", 0.45);
+  return { weight: Math.round(kg * 10) / 10, bodyFat: Math.round((17.2 + Math.min(days, 150) * 0.006 + jitter(d + "bf", 0.3)) * 10) / 10 };
+}
 // Fitness (CTL) and fatigue (ATL) from the daily loads, with recovery numbers around a steady norm.
 function wellness(oldest, newest) {
   let ctl = 29, atl = 28;
@@ -236,6 +241,8 @@ function wellness(oldest, newest) {
       hrv: Math.round((today ? 66 : 61) + jitter(d + "hrv", 6)),
       sleepSecs: Math.round((today ? 7.6 : 7.1) * 3600 + jitter(d + "sl", 2400)),
       sleepScore: Math.round(80 + jitter(d + "ss", 8)),
+      // Smart-scale weigh-ins on most mornings (a week away in the autumn with none), slowly coming down.
+      ...(rnd(d + "wt") < 0.6 && !(d >= add(TODAY, -62) && d <= add(TODAY, -52)) ? weighIn(d) : {}),
     });
   }
   return out;
