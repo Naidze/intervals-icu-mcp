@@ -140,9 +140,11 @@ export const thresholds = (athlete: any) => ({
 // The admin token is always the owner, training with the account picked in settings.
 export async function riderFor(session: any, env: Env) {
   if (!session?.athleteId) return { owner: await getOwner(env), riderId: "", isOwner: true };
+  // The owner's own sign-in: their member record is read at the same time as their rider record, not after it.
+  const ownerP = env.OWNER_ATHLETE_ID && String(session.athleteId) === String(env.OWNER_ATHLETE_ID) ? getOwner(env).catch(() => null) : null;
   const rec = await riderRecord(env, session.athleteId);
   if (!rec) return null;
-  if (await isOwner(rec, env)) return { owner: (await getOwner(env)) || rec, riderId: "", isOwner: true };
+  if (await isOwner(rec, env)) return { owner: (await (ownerP || getOwner(env))) || rec, riderId: "", isOwner: true };
   const entry = (await listRiders(env))[String(session.athleteId)];
   if (!entry) return null;
   return { owner: rec, riderId: String(session.athleteId), isOwner: false, waiting: !entry.approved };

@@ -33,9 +33,16 @@ import { connectCallback, connectStart, handleWebhook, webhookReady } from "./we
 import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
 import { NEXT_SLOT, NextRide, TABS_END, TABS_START, cleanTabs, tabsHtml } from "./layout.js";
 import { render } from "./jsx.js";
+import { prefetch, readCache } from "./kvread.js";
 import { garminExchange } from "../garmin/api.js";
 import { garminFor, setGarminKey } from "../users.js";
 import type { Env, Workout } from "../types.js";
+
+// What Today reads besides the day's Garmin data and traces: the plan and the settings loadPlan reads with it, the
+// athlete info, the phone tabs (side nav) and the owner's saved Claude key.
+// Answered without a sign-in: nothing to read ahead for.
+const PUBLIC_GET = new Set(["/privacy", "/offline", "/sw.js", "/manifest.webmanifest"]);
+const TODAY_KEYS = ["train:plan", "train:athlete", "train:runpace", "train:runby", "train:hrzones", "train:tabs", "train:claude-key"];
 
 const redirect = (to: string, headers = {}) => new Response(null, { status: 303, headers: { location: to, ...headers } });
 
@@ -47,7 +54,22 @@ export const localDay = (tz: any, d = new Date()) => {
   }
 };
 
+// A page view (GET) reads each KV key once and the keys Today needs all together (kvread.ts); the reads go straight
+// to KV again once the answer is ready.
 export async function handleTrain(request: any, env: any, base: string, path: string, exec: any = null) {
+  if (request.method !== "GET" || !env?.USERS) return trainRoutes(request, env, base, path, exec);
+  const cache = readCache(env.USERS);
+  // Read with the session: the owner's member and rider records (a page view by someone else wastes 2 reads).
+  const id = env.OWNER_ATHLETE_ID ? String(env.OWNER_ATHLETE_ID) : "";
+  if (id && !PUBLIC_GET.has(path)) prefetch(cache.kv, ["athlete:" + id, "train:rider:" + id]);
+  try {
+    return await trainRoutes(request, { ...env, USERS: cache.kv }, base, path, exec);
+  } finally {
+    cache.end();
+  }
+}
+
+async function trainRoutes(request: any, env: any, base: string, path: string, exec: any = null) {
   const url = new URL(request.url);
   const method = request.method;
 
@@ -93,18 +115,22 @@ export async function handleTrain(request: any, env: any, base: string, path: st
   // The owner's key saved in Settings wins over the ANTHROPIC_API_KEY secret (read only where the chat or
   // Settings need it). claudeKey: where the key in use comes from, for Settings.
   // Every AI job the rider sees (chat, Today's note, morning review, plan builds) uses it first.
+  // Today's reads all start together (they used to wait for each other, ~100-200 ms each when not cached nearby).
+  if (method === "GET" && path === "/") prefetch(env.USERS, rider.isOwner ? TODAY_KEYS : TODAY_KEYS.filter((k) => k !== "train:claude-key"));
   let claudeKey: any = null;
+  // The Claude key and the athlete info don't depend on each other: read both at once.
+  const [key, athlete] = await Promise.all([
+    rider.isOwner ? ownerClaudeKey(env).catch(() => null) : riderClaudeKey(sharedEnv, owner),
+    owner ? athleteInfo(env, owner, exec).catch(() => null) : null,
+  ]);
   if (!rider.isOwner) {
-    const key = await riderClaudeKey(sharedEnv, owner);
     if (key) env = { ...env, ANTHROPIC_API_KEY: key };
     if (key) claudeKey = { source: "saved", savedAt: owner?.anthropicSavedAt || null };
   } else {
-    const saved = await ownerClaudeKey(env);
+    const saved: any = key;
     if (saved) env = { ...env, ANTHROPIC_API_KEY: saved.key };
     claudeKey = saved ? { source: "saved", savedAt: saved.savedAt } : env.ANTHROPIC_API_KEY ? { source: "secret" } : null;
   }
-  let athlete = null;
-  if (owner) athlete = await athleteInfo(env, owner, exec).catch(() => null);
   const ctx: any = { env, base, url, exec, owner, athlete, ftp: athlete?.ftp || null, thr: thresholds(athlete), isOwner: rider.isOwner, riderId: rider.riderId, sharedEnv, claudeKey };
 
   // The coach for riders on daily suggestions puts a new pick on the calendar in place of one already sent.
