@@ -392,8 +392,10 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   }
   if (path === "/progress" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
-    if (!plan) return (await loadSuggest(env)).prefs ? dailyProgressPage(ctx, today) : redirect(base + "/plan/new");
-    return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(progressPage(ctx, plan, today), base) : progressPage(ctx, plan, today);
+    // Training status from the day's Garmin snapshot (Readiness and Today keep it fresh).
+    const snap = owner && garminFor(owner) ? await getSnapshot(env, today).catch(() => null) : null;
+    if (!plan) return (await loadSuggest(env)).prefs ? dailyProgressPage(ctx, today, snap) : redirect(base + "/plan/new");
+    return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(progressPage(ctx, plan, today, snap), base) : progressPage(ctx, plan, today, snap);
   }
   if (path === "/plan/sync" && method === "POST") return syncNow(ctx, today);
   if (path === "/plan/end" && method === "POST") return endPlan(ctx, today);

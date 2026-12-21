@@ -3202,7 +3202,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 {
   // Garmin-style readiness and the Readiness page (garminready.js, readypage.js).
   const { garminSnapshot, garminReadiness, acuteOn, focusSplit, recoveryLeft, trainingStatus } = await import("./src/train/garminready.js");
-  const { readyTiles, readinessPage, miniStats } = await import("./src/train/readypage.js");
+  const { readyTiles, readinessPage, miniStats, TrainingStatus } = await import("./src/train/readypage.js");
   const rider = { athleteId: "i9", garminKey: "good-garmin-key", garminSavedAt: "2026-12-01T00:00:00Z" };
   const T = "2026-12-04";
   const t0 = Date.parse("2026-12-02T22:00:00Z"); // 00:00 local (UTC+2) on the 3rd
@@ -3348,13 +3348,20 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   {
     // Today's compact grid: always six cells in the rider's order; a missing or old stat keeps its cell with a dash.
     const all = miniStats(snap);
-    assert(all.map((x) => x.id).join() === "sleep,hrv,rhr,status,stress,load", "the compact grid has six cells in the rider's order");
+    assert(all.map((x) => x.id).join() === "sleep,hrv,rhr,recovery,stress,load", "the compact grid has six cells in the rider's order");
     const gaps = miniStats({ ...snap, sleep: null, rhr: { ...snap.rhr, d: "2026-01-01" } });
     assert(gaps.length === 6 && gaps[0].v === "–" && gaps[2].v === "–" && gaps[1].v !== "–", "no sleep, or an old resting HR, shows a dash in its cell");
     assert(miniStats({ date: T }).length === 0, "with nothing at all there's no grid");
   }
   const page = await (await readinessPage({ base: "/watts-next", athlete: { ftp: 250, timezone: "Europe/Vilnius" } }, { readiness: { date: T, score: gr.score, band: gr.band, reasons: gr.reasons, source: "garmin" } }, snap, T)).text();
-  assert(["id=\"bb\"", "id=\"sleep\"", "id=\"hrv\"", "id=\"rhr\"", "id=\"stress\"", "id=\"load\"", "id=\"status\"", "Garmin-style readiness", "Load focus", "250 W", "188 bpm", 'class="hov"'].every((x) => page.includes(x)), "the Readiness page has every section, hover charts, FTP and LTHR");
+  assert(["id=\"bb\"", "id=\"sleep\"", "id=\"hrv\"", "id=\"rhr\"", "id=\"stress\"", "id=\"load\"", "Garmin-style readiness", "Load focus", 'class="hov"'].every((x) => page.includes(x)), "the Readiness page has every section and hover charts");
+  assert(!page.includes('id="status"') && page.includes("/watts-next/progress#status"), "Training status isn't on Readiness; its tile opens Progress");
+  if (snap.recovery) assert(page.includes('id="recovery"') && page.includes("Recovery"), "recovery time is a small pill at the top of Readiness");
+  {
+    const { render: rr } = await import("./src/train/jsx.js");
+    const ts = rr(TrainingStatus({ snap, athlete: { ftp: 250 } }));
+    assert(ts.includes('id="status"') && ts.includes("188 bpm") && !ts.includes("Recovery"), "Training status (for Progress) has VO2max and LTHR, no recovery");
+  }
   {
     const night = { ignored: true, choice: null, auto: { kind: "stopped", from: "01:02", to: null } };
     const np = await (await readinessPage({ base: "/watts-next", athlete: null }, { readiness: { date: T, score: 80, band: "go", reasons: [], source: "garmin", night } }, snap, T)).text();
