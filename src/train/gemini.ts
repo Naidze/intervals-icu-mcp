@@ -432,6 +432,11 @@ const purposeTxt = (ids: string[]) => {
   return bits.length ? ` What it is good for: ${bits.join("; ")}.` : "";
 };
 
+// A finished strength (gym) session in words, with the numbers the Today card shows.
+const liftBits = (l: any) => [l.time ? `${Math.round(l.time / 60)} min` : "", l.hr ? `average HR ${l.hr}` : "", l.maxHr ? `max HR ${l.maxHr}` : "", l.load ? `load ${l.load}` : ""].filter(Boolean).join(", ");
+const liftTxt = (l: any) => `${l.name || "Strength training"}${liftBits(l) ? ` (${liftBits(l)})` : ""}`;
+const LIFT_HOW = "Only these numbers are known, not the exercises, sets or weights, so never name exercises.";
+
 export function todayLine(plan: Plan, today: Day) {
   const rides = allSessions(plan).filter((s) => s.date === today);
   const live = rides.filter((s) => s.status !== "skipped");
@@ -440,7 +445,8 @@ export function todayLine(plan: Plan, today: Day) {
   const strength = isStrengthDay(plan, today);
   if (live.length) {
     const what = live.map((s) => `${workoutById(s.workoutId)?.name} (${s.status}${s.adapted ? ", adjusted" : ""})`).join(" and ");
-    const also = strength ? " It is also a strength day with the rider's own coach." : "";
+    const lift = plan.lifts?.[today];
+    const also = lift ? ` The rider has also done their strength session today: ${liftTxt(lift)}; give it a word of credit too.` : strength ? " It is also a strength day with the rider's own coach." : "";
     const done = live.filter((s) => s.status === "done");
     // A finished ride is spelled out: with "(done)" alone, models took the day for a rest day and only
     // talked about the next ride.
@@ -461,8 +467,11 @@ export function todayLine(plan: Plan, today: Day) {
     return `TODAY (${today}): ${what}.${steps}${purposeTxt(live.map((s) => s.workoutId))}${also}${otherTxt(plan, today)}`;
   }
   const skipped = rides.length ? ` (${workoutById(rides[0].workoutId)?.name} was taken off)` : "";
-  const lifted = plan.lifts?.[today] ? ` The strength session is done (${Math.round((plan.lifts[today].time || 0) / 60)} min).` : "";
-  return `TODAY (${today}): no ride${skipped}.${lifted}${otherTxt(plan, today)} ${strength ? "It is a strength day: the rider does their own strength session, planned outside Watts Next, so today's note is about that day (recovery, fuelling, keeping the legs fresh), not a ride." : "It is a rest day."}${nextTxt}`;
+  const lift = plan.lifts?.[today];
+  // A finished strength session is spelled out like a finished ride: with "is done (66 min)" alone, models
+  // wrote the same "focus on recovery" note as before the session and never said how it went.
+  if (lift) return `TODAY (${today}): no ride${skipped}, a strength day. The rider has ALREADY DONE today's strength session with their own coach: ${liftTxt(lift)}.${otherTxt(plan, today)} So today's note is about the finished session: credit for getting it done, how hard it was going by the heart rate and load, then recovery and fuelling for the rest of the day. ${LIFT_HOW}${nextTxt}`;
+  return `TODAY (${today}): no ride${skipped}.${otherTxt(plan, today)} ${strength ? "It is a strength day: the rider does their own strength session, planned outside Watts Next, and it isn't recorded yet, so today's note is about that day (recovery, fuelling, keeping the legs fresh), not a ride." : "It is a rest day."}${nextTxt}`;
 }
 
 // One plain line on what yesterday was, so the coach doesn't guess it from the weekly strength days or the
@@ -588,7 +597,7 @@ const calendarLine = (items: any[]) =>
 
 const NOTE_PROMPT =
   "You are a friendly, concise cycling coach. Write 2-3 short sentences for the rider about today, going by the TODAY line: what the session is for and how to ride it, " +
-  "and if today's plan was adjusted, why. If TODAY says the ride is already done, it is a riding day, never a rest day: say how it went from the numbers and give a recovery tip. If TODAY says there is no ride (a rest or strength day), don't describe a ride: say it's a rest or strength day, give a tip for it and mention the next ride. " +
+  "and if today's plan was adjusted, why. If TODAY says the ride is already done, it is a riding day, never a rest day: say how it went from the numbers and give a recovery tip. If TODAY says the strength session is already done, the note is about that session: start with warm credit for it, say how hard it was from the heart rate and load given, then a recovery tip and the next ride. If TODAY says there is no ride and no finished session (a rest or strength day), don't describe a ride: say it's a rest or strength day, give a tip for it and mention the next ride. " +
   "Sound like a warm, encouraging coach who is on the rider's side, not a report. With a finished ride, start with honest praise that fits the workout score (out of 10): 8 or more, a real \"Well done!\" or \"Great job!\"; 6 to 8, credit for getting it done and one thing to take from it; under 6 or no score, kind words for showing up, never a scolding. Vary the words. With a ride still to do, add a line of encouragement. In one sentence say what sessions like this do for the rider, going by \"What it is good for\" in the TODAY line (e.g. \"Rides like this build...\" or \"Sessions like this help...\"), without making up other benefits. " +
   "Sessions and changes from earlier days are background only. Write dates like \"Wed 2 Dec\" or \"tomorrow\", never as YYYY-MM-DD. Use the numbers given. When you name another day, use the weekday written next to its date in the data, never work one out yourself, and only mention a session where the data shows it. No greetings (\"Hi\", \"Good morning\"), no lists, no markdown, no medical advice.";
 
@@ -791,6 +800,8 @@ export function plainNote(plan: Plan, today: Day) {
     return `Today's ride is ${w?.name}.${helpsTxt(w)} Ride it as planned and keep the easy parts easy. You've got this!`;
   }
   // No ride today: a strength or rest day, and what comes next (a note that got tomorrow wrong lands here).
+  const lift = plan.lifts?.[today];
+  if (lift) return `Nice work getting your strength session done${liftBits(lift) ? ` (${liftBits(lift)})` : ""}! Eat well and keep the rest of the day easy so your legs recover.${nextTxt}`;
   if (isStrengthDay(plan, today)) return `Today is a strength day: keep the legs fresh around your session.${nextTxt}`;
   return `Today is a rest day.${nextTxt}`;
 }

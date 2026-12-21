@@ -1739,6 +1739,18 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   assert(/Endurance 60 is done/.test(n3) && /Next ride: Endurance 45 tomorrow\./.test(n3), "a note with the wrong ride tomorrow is replaced by a plain one");
   assert(/strength day/.test(plainNote(pt, "2026-11-30")), "the plain note on a strength day says so");
   {
+    // 21 Dec: the strength session was done (66 min, HR 149) but the note still only said "focus on recovery"
+    const pl = JSON.parse(JSON.stringify(pt));
+    const before = todayLine(pl, "2026-11-30");
+    const { noteSig } = await import("./src/train/daily.js");
+    const sig0 = noteSig(pl, "2026-11-30");
+    pl.lifts = { "2026-11-30": { id: "i9", name: "Strength", kind: "gym", time: 3960, hr: 149, maxHr: 186, load: 51 } };
+    const tl = todayLine(pl, "2026-11-30");
+    assert(/isn't recorded yet/.test(before) && /ALREADY DONE today's strength session/.test(tl) && /66 min, average HR 149, max HR 186, load 51/.test(tl) && /never name exercises/.test(tl), "a finished strength session is spelled out for the note, with its numbers");
+    assert(noteSig(pl, "2026-11-30") !== sig0, "recording today's strength session makes the morning note out of date");
+    assert(/Nice work getting your strength session done \(66 min/.test(plainNote(pl, "2026-11-30")), "the plain note credits a finished strength session");
+  }
+  {
     // 15 Dec: the chat said Mon 21 and Tue 22 Dec had Endurance 60 while the plan had a strength day and a rest day
     const pw = { start: "2026-12-14", goal: { type: "event", date: "2027-04-18", name: "R", focus: "x" }, level: "intermediate", strength: [4], strengthDates: { "2026-12-21": {}, "2026-12-23": {} }, strengthOff: { "2026-12-24": true }, days: {}, log: [],
       weeks: [{ n: 1, start: "2026-12-14", phase: "base", sessions: [{ date: "2026-12-15", workoutId: "end-60", role: "endurance", status: "planned" }, { date: "2026-12-16", workoutId: "end-60", role: "endurance", status: "planned" }] },
