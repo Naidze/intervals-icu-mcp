@@ -1333,7 +1333,8 @@ aip = JSON.parse(store.get("train:plan"));
 assert(aip.readiness.by === "rules-fallback", "AI unavailable: the rules adapt instead");
 html = await (await req("/watts-next/")).text();
 assert(html.includes("the training rules adjusted today"), "and Today says so");
-assert(aip.readiness.aiError === "Gemini's answer couldn't be read" && /\(Gemini(&#39;|')s answer couldn(&#39;|')t be read\)/.test(html), "Today says why the AI coach couldn't answer");
+assert(aip.readiness.aiError === "Gemini's answer couldn't be read" && /\(Gemini(&#39;|')s answer couldn(&#39;|')t be read\)/.test(html), "Today says why the AI coach couldn't answer, behind a small warning sign");
+assert(html.includes('class="warnbtn"') && html.includes('id="aiwarn-pop"') && !/<p class="note[^"]*">\s*The AI coach couldn/.test(html), "the reason sits in the warning sign's popover, not as a line on the card");
 {
   // Gemini's answer unreadable: the backup AI answers instead, even when it hands back an already parsed object
   const env2 = { ...env, AI: { run: async () => ({ response: { note: "Backup says ride easy.", changes: [] } }) } };
@@ -3614,6 +3615,11 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const j = await askJSON(ek, "Answer in JSON.", "Plan my week", 4000);
   assert(j.via === "claude" && readJSON(j.text)?.ok === 1 && A.bodies[0].key === "sk-test" && !A.bodies[0].body.tools && A.bodies[0].body.system.length === 1, "AI jobs (morning review, plan builds) go to Claude, without tools, when Scout's answer isn't JSON; a fenced JSON answer is read");
   assert(JSON.parse(store.get(month)).msgs === before + 1, "an AI job's Claude tokens count in Claude this month");
+  {
+    const { runClaude } = await import("./src/train/claude.js");
+    const rc = await runClaude(ek, { prompt: "x", context: "", messages: [{ role: "user", content: "hi" }], tools: [], timeoutMs: 1500.7 }).catch((e) => e);
+    assert(!(rc instanceof Error), "a time limit with a fraction still reaches Claude (the SDK wants whole ms)");
+  }
   A.mode = "text"; A.bodies = [];
   const scoutNote = await dailyNote({ ...ek, AI: { run: async () => ({ response: "Scout's note." }) } }, JSON.parse(JSON.stringify(pl)), today3, null);
   assert(scoutNote === "Scout's note." && A.bodies.length === 0, "with a key, Llama 4 Scout still writes Today's note and Claude isn't asked");

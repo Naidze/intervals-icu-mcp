@@ -182,6 +182,31 @@ const timeIn = (iso: string|number|Date, tz: any) => {
   }
 };
 
+// The AI coach couldn't review today: a small warning sign by the title; a tap (or hover) tells why.
+const aiWhy = (r: any) =>
+  `The AI coach couldn't answer${r.aiError ? ` (${r.aiError})` : ""}, so the training rules adjusted today.${(r.aiTries || 0) < AI_TRIES ? " It will try again in a few minutes." : ""}`;
+function AiWarn({ r }: { r: any }) {
+  return (
+    <button type="button" class="warnbtn" popovertarget="aiwarn-pop" aria-label="The AI coach couldn't answer" title={aiWhy(r)}>
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M8 1.6 15.2 14H.8Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+          <path d="M8 6v3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          <circle cx="8" cy="11.7" r=".95" fill="currentColor" />
+        </svg>
+    </button>
+  );
+}
+// Its popover, outside the title so it doesn't take the heading's font.
+const AiWarnPop = ({ r }: { r: any }) => (
+  <div id="aiwarn-pop" popover class="pop">
+    <b>AI coach unavailable</b>
+    <p>{aiWhy(r)}</p>
+    <button type="button" class="ghost small" popovertarget="aiwarn-pop" popovertargetaction="hide">
+      Got it
+    </button>
+  </div>
+);
+
 function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; today: string; base: string; tz?: string; snap?: any }) {
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
   // With Garmin data: the score, a compact grid of the main stats (ReadyMini) and a link to the Readiness page,
@@ -195,7 +220,10 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
           <div class="rhead">
             <ReadyRing score={r.score} />
             <div>
-              <h2>{BAND[r.band][0]}</h2>
+              <h2>
+                {BAND[r.band][0]}
+                {r.by === "rules-fallback" ? <AiWarn r={r} /> : null}
+              </h2>
               <p class="note m-0">
                 {BAND[r.band][1]}
                 {r.form != null && !tiles ? ` Form ${Math.round(r.form)}.` : ""}
@@ -207,6 +235,7 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
               </a>
             ) : null}
           </div>
+          {r.by === "rules-fallback" ? <AiWarnPop r={r} /> : null}
           {tiles ? <ReadyMini snap={snap} base={base} /> : null}
           {r.reasons.length ? (
             <ul class="why">
@@ -218,11 +247,6 @@ function ReadinessCard({ plan, today, base, tz, snap = null }: { plan: any; toda
           {tiles ? <NightHint r={r} /> : <NightRow r={r} base={base} />}
           {r.by === "ai" ? (
             <p class="note mt-2 mx-0 mb-0">The AI coach reviewed today and the coming days.</p>
-          ) : r.by === "rules-fallback" ? (
-            <p class="note mt-2 mx-0 mb-0">
-              The AI coach couldn't answer{r.aiError ? ` (${r.aiError})` : ""}, so the training rules adjusted today.
-              {(r.aiTries || 0) < AI_TRIES ? " It will try again in a few minutes." : ""}
-            </p>
           ) : null}
         </>
       ) : (
