@@ -52,7 +52,7 @@ const stepKey = (st: any) => `${st.ai}:${st.model || "main"}`;
 // The steps of a job's chain (ai-config.js CHAINS) with their models: only AIs set up, no model twice, Gemini's
 // steps first when AI_FIRST says so.
 export function aiSteps(env: Env, job: string) {
-  const wm: Record<string, string> = { main: env.WORKERS_AI_MODEL || AI_CONFIG.workersModel, chat: env.WORKERS_CHAT_MODEL || AI_CONFIG.chatModel, spare: env.WORKERS_SPARE_MODEL ?? AI_CONFIG.spareModel, chatSpare: env.WORKERS_CHAT_SPARE_MODEL ?? AI_CONFIG.spareChatModel };
+  const wm: Record<string, string> = { first: env.WORKERS_FIRST_MODEL ?? AI_CONFIG.firstModel, main: env.WORKERS_AI_MODEL || AI_CONFIG.workersModel, chat: env.WORKERS_CHAT_MODEL || AI_CONFIG.chatModel, spare: env.WORKERS_SPARE_MODEL ?? AI_CONFIG.spareModel, chatSpare: env.WORKERS_CHAT_SPARE_MODEL ?? AI_CONFIG.spareChatModel };
   // The chat's spare is another model than its first one.
   if (wm.chatSpare && wm.chatSpare === wm.chat) wm.chatSpare = wm.chat === AI_CONFIG.spareModel ? AI_CONFIG.spareChatModel : AI_CONFIG.spareModel;
   const seen = new Set();
@@ -406,9 +406,9 @@ const fenced = (t: string) => String(t || "").replace(/^\s*```(?:json)?\s*/i, ""
 // A model that fails, runs out of time or answers with something that isn't JSON hands over to the next one.
 // timeoutMs: the whole answer's time limit (while the rider waits): Gemini then doesn't wait or try other models
 // when busy.
-export async function askJSON(env: Env, system: string, prompt: string, maxTokens = 6000, { timeoutMs = 0 }: any = {}) {
+export async function askJSON(env: Env, system: string, prompt: string, maxTokens = 6000, { timeoutMs = 0, job = "background" }: any = {}) {
   const end = timeoutMs ? Date.now() + timeoutMs : 0;
-  const { steps, skipped } = await liveSteps(env, "background");
+  const { steps, skipped } = await liveSteps(env, job);
   const fails = [...skipped];
   let unread = null;
   for (let i = 0; i < steps.length; i++) {

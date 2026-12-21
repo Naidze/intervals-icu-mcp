@@ -2,9 +2,10 @@
 // a planned workout. The coach reads it with the MCP's photo guide (texts.js, editable in /admin), shows the steps,
 // the date and the power graph in the chat, and saves only when the rider says yes.
 //
-// GLM 4.7 Flash (the chat's first AI) reads text only, so photos go to Gemini Flash first (its free tier takes
-// images) and to a Workers AI vision model (ai-config.js visionModel) when Gemini fails. The page shrinks the photo
-// before sending it (about 1600 px, JPEG), so it stays well inside both limits.
+// Claude Haiku reads the photo first when the rider has an Anthropic key, then Gemini Flash (its free tier takes
+// images), then a Workers AI vision model (ai-config.ts visionModel). The page shrinks the photo before sending it
+// (about 1600 px, JPEG), so it stays well inside every limit. Anything that can't be turned into a workout (not a
+// workout, unreadable, steps that don't add up) gets the same fixed answer (NOT_A_WORKOUT), never an AI's words.
 //
 // Saving: a ride goes on the plan for that day (in place of the planned ride, like a ride the coach built) and
 // syncs to Intervals.icu with the rest of the plan; on a day outside the plan it goes straight to Intervals.icu.
@@ -27,7 +28,7 @@ import { addUsage, claudeText, emptyUse, hasClaude, runClaude, saveClaudeUse } f
 import type { Day, Env, Plan } from "../types.js";
 
 export const visionModel = (env: Env) => env.WORKERS_VISION_MODEL || AI_CONFIG.visionModel;
-export const hasVision = (env: Env) => hasGemini(env) || hasWorkersAI(env);
+export const hasVision = (env: Env) => hasClaude(env) || hasGemini(env) || hasWorkersAI(env);
 
 // The page sends a JPEG data URL; without JavaScript the form sends the file itself.
 const MAX_PHOTO = 8 * 1024 * 1024, MAX_THUMB = 80 * 1024;
@@ -84,11 +85,16 @@ ${datesLine(today)}${ftp ? ` Rider FTP ${ftp} W.` : ""}
 ${FORMAT}`;
 }
 
-// What a reply from either AI turns into: a checked draft, or { error } with what to tell the rider.
+// The fixed answer when an upload can't be turned into a workout.
+export const NOT_A_WORKOUT =
+  "That doesn't look like a workout I can read, so nothing was saved. I turn photos of workouts into your plan: a gym whiteboard, your notes or a screenshot that lists the steps, " +
+  "like \"10 min warm-up, 4 × 3 min Z5 with 3 min easy, 10 min cool-down\" or \"Pull-ups 4 × 8\". Send a sharper, closer photo of the workout, or type it out here.";
+
+// What a reply from the AI turns into: a checked draft, or { error } with what to tell the rider.
 export function toDraft(o: any, today: Day, ftp: any) {
-  if (!o || typeof o !== "object") return { error: "I couldn't read a workout in that photo. Try a sharper, closer photo, or type it out." };
+  if (!o || typeof o !== "object") return { error: NOT_A_WORKOUT };
   const kind = o.kind === "strength" ? "strength" : o.kind === "ride" ? "ride" : o.kind === "run" ? "run" : null;
-  if (!kind) return { error: String(o.question || "").trim().slice(0, 300) || "That doesn't look like a workout to me. Send a photo of the whiteboard or your notes." };
+  if (!kind) return { error: NOT_A_WORKOUT };
   const lines = (Array.isArray(o.lines) ? o.lines : []).map((l: any) => String(l).trim().slice(0, 120)).filter(Boolean).slice(0, 40);
   const date = DATE_RE.test(String(o.date || "")) && o.date >= today && o.date <= addDays(today, 90) ? o.date : today;
   const d: any = { kind, name: String(o.name || "").trim().slice(0, 60) || (kind === "strength" ? "Strength session" : kind === "run" ? "Run from photo" : "Workout from photo"), date, lines, ftp: ftp || null, status: "pending" };
@@ -98,9 +104,9 @@ export function toDraft(o: any, today: Day, ftp: any) {
   if (note) d.note = note;
   if (kind !== "strength") {
     const steps = restInside(parseSteps(o.steps));
-    if (!steps) return { error: q || "I could read the photo but couldn't make the steps out. Try a sharper photo, or type the workout." };
+    if (!steps) return { error: NOT_A_WORKOUT };
     const total = flatten(steps).reduce((a: any, s: any) => a + s.d, 0);
-    if (total < 5 * 60 || total > 6 * 3600) return { error: "The workout I read doesn't add up to a sensible length (5 minutes to 6 hours). Try a sharper photo, or type it." };
+    if (total < 5 * 60 || total > 6 * 3600) return { error: NOT_A_WORKOUT };
     d.steps = steps;
   } else {
     d.exercises = (Array.isArray(o.exercises) ? o.exercises : []).map((e: any) => String(e).trim().slice(0, 120)).filter(Boolean).slice(0, 30);
@@ -124,8 +130,9 @@ export function restInside(steps: any) {
   return out;
 }
 
-// Reads the photo: Claude first when the rider has an Anthropic key, then Gemini, the Workers AI vision model when Gemini fails, is too slow or answers with
-// something that isn't JSON. Returns a draft or { error }.
+// Reads the photo: Claude first when the rider has an Anthropic key, then Gemini, then the Workers AI vision model,
+// each taking over when the one before fails, is too slow or answers with something that isn't JSON. Returns a
+// draft or { error }; when every AI answered but none with a workout, the error is NOT_A_WORKOUT.
 const PHOTO_BUDGET_MS = 45000;
 export async function readPhoto(env: Env, photo: any, caption: string, today: Day, ftp: any) {
   const scale = env.COACH_TIME_SCALE ?? 1;
@@ -133,7 +140,7 @@ export async function readPhoto(env: Env, photo: any, caption: string, today: Da
   const system = await photoPrompt(env, today, ftp);
   const ask = caption ? `The rider's message with the photo: "${caption}"` : "The rider sent this photo without a message.";
   const order = [hasClaude(env) && "claude", hasGemini(env) && "gemini", hasWorkersAI(env) && "workers-ai"].filter(Boolean);
-  let err = null;
+  let err = null, unreadable = false;
   for (let i = 0; i < order.length; i++) {
     const ai = order[i], more = i < order.length - 1;
     const left = end - Date.now();
@@ -167,12 +174,14 @@ export async function readPhoto(env: Env, photo: any, caption: string, today: Da
       const o = readJSON(text);
       if (o) return { ...toDraft(o, today, ftp), via: ai };
       console.log(`photo: ${ai} answer unreadable: ${String(text).slice(0, 200)}`);
-      err = err || new Error("unreadable");
+      unreadable = true;
     } catch (e: any) {
       console.log(`photo: ${ai} failed: ${String(e?.message || e).slice(0, 200)}`);
       err = err || e;
     }
   }
+  // An AI looked at it and couldn't make a workout out of it: the fixed answer, not an AI error.
+  if (unreadable) return { error: NOT_A_WORKOUT, via: "" };
   throw err || new TooSlow("Reading the photo");
 }
 
@@ -194,7 +203,7 @@ ${datesLine(today)}${draft.ftp ? ` Rider FTP ${draft.ftp} W.` : ""}
 ${REVISE_FORMAT}`;
   const current = { kind: draft.kind, name: draft.name, date: draft.date, lines: draft.lines || [], ...(draft.steps ? { steps: draft.steps.map(stepOut) } : {}), ...(draft.exercises ? { exercises: draft.exercises } : {}) };
   const prompt = withWeekdays(`The workout as read now:\n${JSON.stringify(current)}\n\nThe rider says: "${text}"`);
-  const { text: out, via } = await askJSON(env, system, prompt, 3000, { timeoutMs: 35000 * (env.COACH_TIME_SCALE ?? 1) });
+  const { text: out, via } = await askJSON(env, system, prompt, 3000, { timeoutMs: 35000 * (env.COACH_TIME_SCALE ?? 1), job: "photo" });
   const o = readJSON(out);
   if (!o || o.intent !== "change") return null;
   const d = toDraft(o, today, draft.ftp);

@@ -3,8 +3,9 @@
 // try in both; empty turns it off), GEMINI_MODEL, GEMINI_LITE_MODEL. AI_FIRST="gemini" asks Gemini before
 // Workers AI.
 //
-// Claude (paid, the rider's own Anthropic key): first in everything the rider sees (coach chat, Today's note,
-// the morning review, plan builds, photos) when they have a key; left out without one. Variable: CLAUDE_MODEL.
+// Claude (paid, the rider's own Anthropic key): first in the coach chat and for workout photos when they have a key;
+// for Today's note, the morning review and plan builds Llama 4 Scout goes first and Claude takes over when it
+// fails. Left out without a key. Variable: CLAUDE_MODEL.
 //
 // Each job has a chain (CHAINS): when one model fails, is too slow, or its answer can't be read, the next one gets
 // a go. All but Claude are free: Workers AI shares the account's 10,000 neurons a day, Gemini uses the GEMINI_API_KEY free tier.
@@ -23,6 +24,9 @@ export const AI_CONFIG = {
   chatModel: "@cf/google/gemma-4-26b-a4b-it",
   // Daily review, daily note, AI-built plans (nobody waits): GLM 4.7 Flash, the cheapest on neurons.
   workersModel: "@cf/zai-org/glm-4.7-flash",
+  // The first model for background jobs (Today's note, the morning review, plan builds): free, and the owner is happy
+  // with its notes. Claude (with a key) takes over when it fails. Variable: WORKERS_FIRST_MODEL.
+  firstModel: "@cf/meta/llama-4-scout-17b-16e-instruct",
   // The second Workers AI model to try in the background chain.
   spareModel: "@cf/google/gemma-4-26b-a4b-it",
   // The chat's second Workers AI model: quick. It sometimes describes a workout or writes a call as text instead
@@ -33,8 +37,8 @@ export const AI_CONFIG = {
   geminiModel: "",
   // Gemini's lite model has its own free quota and is rarely busy: the chat's last try.
   geminiLiteModel: "gemini-flash-lite-latest",
-  // Workout photos in the coach chat (photo.js): GLM 4.7 Flash reads text only, so photos go to Gemini (free tier
-  // takes images) first and to this Workers AI vision model when Gemini fails. Variable: WORKERS_VISION_MODEL.
+  // Workout photos in the coach chat (photo.ts): Claude first (with a key), then Gemini (free tier takes images), then
+  // this Workers AI vision model. Variable: WORKERS_VISION_MODEL.
   visionModel: "@cf/meta/llama-4-scout-17b-16e-instruct",
   // A model that timed out or failed is skipped for this long (5 min: one slow answer shouldn't keep the best model out for long) (for every rider), so the next message goes
   // straight to one that works. Variable: AI_COOLDOWN_MS (0 turns it off).
@@ -45,7 +49,7 @@ export const AI_CONFIG = {
 // model hands over quickly (50 s in all, under the page's 55 s wait). background: nobody waits, so each model
 // gets a minute, Workers AI one retry after an error, and Gemini its usual retries.
 //   ai "claude": only with an Anthropic key (the rider's own; the owner's saved key or secret).
-//   use: chat / chatSpare / main / spare (the Workers AI models above), lite (Gemini's lite model); no use: Gemini's main model.
+//   use: first / chat / chatSpare / main / spare (the Workers AI models above), lite (Gemini's lite model); no use: Gemini's main model.
 export const CHAINS: Record<string, any[]> = {
   chat: [
     { ai: "claude", ms: 20000 },
@@ -54,10 +58,20 @@ export const CHAINS: Record<string, any[]> = {
     { ai: "gemini", ms: 8000 },
     { ai: "gemini", use: "lite", ms: 10000 },
   ],
+  // Today's note, the morning review, plan builds: Llama 4 Scout first (30 s, so Claude still has time when it
+  // hangs), Claude when Scout fails or its answer can't be read, then the other free models.
   background: [
+    { ai: "workers-ai", use: "first", ms: 30000 },
     { ai: "claude", ms: 60000 },
     { ai: "workers-ai", use: "main", ms: 60000 },
     { ai: "workers-ai", use: "chatSpare", ms: 60000 },
+    { ai: "workers-ai", use: "spare", ms: 60000 },
+    { ai: "gemini", ms: 60000 },
+  ],
+  // Fixing a workout read from a photo (the rider's "make it Friday"): Claude first, like reading the photo.
+  photo: [
+    { ai: "claude", ms: 30000 },
+    { ai: "workers-ai", use: "main", ms: 60000 },
     { ai: "workers-ai", use: "spare", ms: 60000 },
     { ai: "gemini", ms: 60000 },
   ],
