@@ -55,3 +55,29 @@ button.info:hover {
 .pop button {
   margin-top: 14px;
 }
+
+/* A small warning sign (the AI coach couldn't answer) that opens a popover. */
+button.warnbtn {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin: 0 0 0 8px;
+  border: 0;
+  background: none;
+  color: var(--z4);
+  vertical-align: -1px;
+  position: relative;
+  cursor: pointer;
+}
+button.warnbtn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+button.warnbtn::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}

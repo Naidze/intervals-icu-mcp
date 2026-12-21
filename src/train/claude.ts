@@ -24,7 +24,7 @@ export function claudeTools(decls: any[]): Anthropic.Tool[] {
 // cached too (top-level cache_control), so the second and later turns of one answer re-read it cheaply.
 // No retries here: when Claude fails or is slow, the chat chain hands over to the next model.
 export async function runClaude(env: Env, { prompt, context, messages, tools, maxTokens = 1500, timeoutMs }: { prompt: string; context: string; messages: Anthropic.MessageParam[]; tools: Anthropic.Tool[]; maxTokens?: number; timeoutMs: number }) {
-  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: "https://api.anthropic.com", maxRetries: 0, timeout: Math.max(1000, timeoutMs) });
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: "https://api.anthropic.com", maxRetries: 0, timeout: Math.max(1000, Math.round(timeoutMs)) });
   try {
     const body: any = {
       model: claudeModel(env),
