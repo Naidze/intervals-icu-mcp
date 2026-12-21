@@ -1,58 +1,57 @@
-/* About you: the coach's mind map (aboutpage.tsx). Phones: "You" on top, branches in one column, lines down a spine
-   on the left (--mm-stack: 1, read by MM_JS). Wide screens: branches either side of "You", curved lines. */
-.mm {
-  --mm-stack: 1;
+/* About you (aboutpage.tsx): the 3D knowledge graph card, then the facts as cards per branch. */
+.kg {
   position: relative;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 14px;
-  padding: 18px 18px 18px 30px;
+  padding: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 65%),
+    var(--card);
 }
-.mm svg.mm-lines {
+.kg canvas {
+  display: block;
+  width: 100%;
+  height: 440px;
+  touch-action: none;
+  cursor: grab;
+}
+.kg-tip {
   position: absolute;
-  inset: 0;
+  top: 12px;
+  left: 16px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
   pointer-events: none;
-  overflow: visible;
 }
-.mm svg.mm-lines path {
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  opacity: 0.55;
-}
-.mm-col {
-  display: grid;
-  gap: 14px;
-  align-content: center;
-}
-.mm-mid {
-  order: -1;
-  display: flex;
-  justify-content: flex-start;
-  margin-left: -18px;
-}
-.mm-you {
-  position: relative;
+.kg-info {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 116px;
-  height: 116px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-ink);
-  box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 16%, transparent);
-  text-align: center;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  backdrop-filter: blur(6px);
 }
-.mm-you b {
-  font-size: 22px;
-  line-height: 1.1;
+.kg-info b {
+  font-size: 14px;
 }
-.mm-you small {
+.kg-info span {
   font-size: 12px;
-  opacity: 0.85;
-  padding: 0 10px;
+  color: var(--muted);
+}
+h2.kg-h {
+  margin: 24px 0 10px;
+  font-size: 17px;
+}
+.mm {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
 }
 .mm-br {
   position: relative;
@@ -139,21 +138,20 @@ button.mm-x:hover {
   min-width: 0;
   width: auto;
 }
-@media (min-width: 880px) {
+@media (min-width: 720px) {
   .mm {
-    --mm-stack: 0;
-    grid-template-columns: 1fr 170px 1fr;
-    gap: 28px;
-    padding: 24px;
+    grid-template-columns: 1fr 1fr;
   }
-  .mm-mid {
-    order: 0;
-    justify-content: center;
-    align-items: center;
-    margin: 0;
+  .kg canvas {
+    height: 520px;
   }
-  .mm-you {
-    width: 132px;
-    height: 132px;
+  .kg-info {
+    left: auto;
+    width: 340px;
+  }
+}
+@media (min-width: 1100px) {
+  .mm {
+    grid-template-columns: 1fr 1fr 1fr;
   }
 }
