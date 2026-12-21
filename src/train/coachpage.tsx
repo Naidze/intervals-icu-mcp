@@ -12,6 +12,9 @@ import { draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, rev
 import { loadPlan, otherEvents, savePlan, syncPlan } from "./sync.js";
 import { RUN_BUDGET_MS, runDaily } from "./daily.js";
 import { garminFor } from "../users.js";
+import { loadBrain, saveBrain } from "./brain.js";
+import { loadSuggest, saveSuggest, suggestInputs, suggestToday } from "./suggest.js";
+import { dailyAnswer, dailyContext } from "./dailycoach.js";
 import type { Env } from "../types.js";
 
 const CHAT_KEY = "train:chat";
@@ -36,6 +39,8 @@ const SUGGESTIONS = [
   "I only have 45 minutes today.",
   "How is my training going?",
 ];
+// For riders on daily suggestions (no plan).
+const DAILY_SUGGESTIONS = ["Why this workout today?", "I only have 30 minutes today.", "Can I do a run instead?", "How is my training going?"];
 
 // In the browser it works like a messenger: your message shows and the box clears straight away, a typing
 // indicator shows while the coach answers, and the box stays usable, so you can write the next message (it's
@@ -58,7 +63,7 @@ function grow(){q.style.height='auto';q.style.height=Math.min(q.scrollHeight+2,1
 function typing(photo){var t=bubble('model typing','');t.innerHTML='<i></i><i></i><i></i>'+(photo?'<span class="tlabel">Reading your photo</span>':'<span class="sr">Coach is typing</span>');return t;}
 function hov(){if(window.wnHover)window.wnHover();}
 function card(d,o){if(o.card){d.classList.add('pmsg');d.insertAdjacentHTML('beforeend',o.card);}(o.updates||[]).forEach(function(u){var c=document.getElementById('pc-'+u.id);if(c)c.outerHTML=u.html;});hov();}
-function show(t,o,m){var stay=near();t.remove();var n=[];if(o.changes&&o.changes.length)n.push('Changed: '+o.changes.join(' '));if(o.viaNote)n.push(o.viaNote);
+function show(t,o,m){var stay=near();t.remove();var n=[];if(o.changes&&o.changes.length)n.push('Changed: '+o.changes.join(' '));if(o.memNote)n.push(o.memNote);if(o.viaNote)n.push(o.viaNote);
  var d=bubble(o.error?'model err':'model',o.reply,n.join(' · '));card(d,o);
  if(o.error){var b=document.createElement('button');b.type='button';b.className='retry';b.textContent='Retry';b.onclick=function(){d.remove();m.retry=true;queue.unshift(m);next();};d.appendChild(b);}
  if(stay)bottom(true);}
@@ -118,7 +123,9 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
       { active: "/coach" }
     );
   }
-  if (!plan) return redirect(base + "/plan/new");
+  // No plan: the coach works for riders on daily suggestions (dailycoach.ts), without photos.
+  const daily = !plan && !!(await loadSuggest(env)).prefs;
+  if (!plan && !daily) return redirect(base + "/plan/new");
   const msgs = (await env.USERS.get(CHAT_KEY, "json")) || [];
   const list = render(
     msgs.length ? (
@@ -130,7 +137,9 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
       </>
     ) : (
       <p class="note">
-        Ask about today's workout, your week, how training is going, or ask for changes, like moving rides around a trip. Got a workout on a whiteboard or in your notes? Send a photo with the camera button and the coach turns it into a planned workout.
+        {daily
+          ? "Ask about today's suggestion, how training is going, or for a different workout today: shorter, easier, harder or the other sport."
+          : "Ask about today's workout, your week, how training is going, or ask for changes, like moving rides around a trip. Got a workout on a whiteboard or in your notes? Send a photo with the camera button and the coach turns it into a planned workout."}
       </p>
     )
   );
@@ -139,7 +148,10 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
     "Coach",
     <>
       <div class="chathead">
-        <h1>Coach</h1>
+        <h1>
+          Coach
+          <button type="button" class="info" popovertarget="coach-pop" aria-label="About the coach">i</button>
+        </h1>
         {msgs.length ? (
           <form method="post" action={`${base}/coach`} class="clearchat">
             <button class="ghost" type="submit" name="clear" value="1">
@@ -148,24 +160,38 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
           </form>
         ) : null}
       </div>
-      <p class="sub">Answers come from {chatModels(env)} using your plan and recovery data. It only changes your plan when you ask.</p>
+      {/* What the coach is and isn't, behind the (i) by the title, so the chat starts right under it. */}
+      <div id="coach-pop" popover class="pop">
+        <b>About the coach</b>
+        <p>Answers come from {chatModels(env)}.</p>
+        {daily ? (
+          <p>It uses your recent training, recovery data and <a href={`${base}/about-you`}>what it knows about you</a>, and only changes today's suggestion when you ask.</p>
+        ) : (
+          <p>It uses your plan, recovery data and <a href={`${base}/about-you`}>what it knows about you</a>, and only changes your plan when you ask.</p>
+        )}
+        <button type="button" class="ghost small" popovertarget="coach-pop" popovertargetaction="hide">Got it</button>
+      </div>
       <div class="chat" id="chat" aria-live="polite">
         <Raw html={list} />
       </div>
       <div class="composer">
         <form method="post" action={`${base}/coach`} class="sugg" aria-label="Suggestions">
-          {SUGGESTIONS.map((t) => (
+          {(daily ? DAILY_SUGGESTIONS : SUGGESTIONS).map((t) => (
             <button type="submit" name="q" value={t}>
               {t}
             </button>
           ))}
         </form>
         <form id="ask" method="post" action={`${base}/coach`} enctype="multipart/form-data">
-          <input type="file" id="photo" name="photo" accept="image/*" class="sr" />
-          <label for="photo" class="pbtn" title="Send a workout photo">
-            <Raw html={PHOTO_ICON} />
-            <span class="sr">Send a workout photo</span>
-          </label>
+          {daily ? null : (
+            <>
+              <input type="file" id="photo" name="photo" accept="image/*" class="sr" />
+              <label for="photo" class="pbtn" title="Send a workout photo">
+                <Raw html={PHOTO_ICON} />
+                <span class="sr">Send a workout photo</span>
+              </label>
+            </>
+          )}
           <label for="q" class="sr">
             Message
           </label>
@@ -189,6 +215,11 @@ function Msg({ m, base, today }: { m: any; base: string; today: string }) {
       {m.photo ? <img class="pthumb" src={m.photo} alt="Workout photo" /> : null}
       {m.text}
       {m.changes?.length ? <small>Changed: {m.changes.join(" ")}</small> : null}
+      {memNote(m) ? (
+        <small>
+          {memNote(m)} <a href={`${base}/about-you`}>See what your coach knows</a>
+        </small>
+      ) : null}
       {noteOf(m) ? <small>{noteOf(m)}</small> : null}
       {m.draft ? <DraftCard base={base} d={m.draft} cid={m.cid || ""} today={today} /> : null}
     </div>
@@ -229,6 +260,13 @@ function Unanswered({ msgs }: { msgs: any[] }) {
   );
 }
 
+// What the coach saved to (or took off) your profile with this answer (brain.ts): "Remembered: …".
+export function memNote(m: any) {
+  const r: any[] = m.remembered || [];
+  const saved = r.filter((x) => x.text).map((x) => x.text), gone = r.filter((x) => x.forgot).map((x) => x.forgot);
+  return [saved.length ? `Remembered: ${saved.join("; ").replace(/\.$/, "")}.` : "", gone.length ? `Forgot: ${gone.join("; ").replace(/\.$/, "")}.` : ""].filter(Boolean).join(" ");
+}
+
 // What the AIs see of a message: a photo as a note, a workout read from one with its steps and whether it's saved.
 const historyText = (m: any) => (m.photo !== undefined ? `[Photo of a workout]${m.text ? " " + m.text : ""}` : m.text) + draftForHistory(m.draft);
 
@@ -250,7 +288,8 @@ export async function coachPost(ctx: any, form: any, today: string, json = false
   const cid = /^[a-z0-9]{6,24}$/.test(String(form.get("cid") || "")) ? String(form.get("cid")) : null;
   const photo = await photoFromForm(form);
   const plan = await loadPlan(env);
-  if ((!q && !photo) || !plan || !hasCoachAI(env)) return json ? Response.json({ reply: "The coach isn't available right now.", changes: [], error: true }) : redirect(base + "/coach");
+  const daily = !plan ? await loadSuggest(env) : null;
+  if ((!q && !photo) || !(plan || daily?.prefs) || !hasCoachAI(env)) return json ? Response.json({ reply: "The coach isn't available right now.", changes: [], error: true }) : redirect(base + "/coach");
   const msgs = ((await env.USERS.get(CHAT_KEY, "json")) || []).slice(-19);
   // The same message sent again (the page checking back): the answer it already got.
   let seen = cid && msgs.find((m: any) => m.role === "model" && m.cid === cid);
@@ -275,7 +314,7 @@ export async function coachPost(ctx: any, form: any, today: string, json = false
   await env.USERS.put(CHAT_KEY, JSON.stringify(msgs.slice(-20)));
   // The answer runs in waitUntil, so leaving the page (which drops the request) doesn't stop it: the reply is
   // saved and shows when you come back (coachPage shows the typing dots and checks /coach/reply meanwhile).
-  const work = answer(ctx, { q, cid, photo, plan, msgs, pending, today });
+  const work = plan ? answer(ctx, { q, cid, photo, plan, msgs, pending, today }) : dailyReply(ctx, { q, cid, photo, msgs, today });
   if (ctx.exec?.waitUntil) ctx.exec.waitUntil(work.catch((e: any) => console.log("coach answer failed:", String(e?.message || e))));
   await work;
   return json ? Response.json(replyJson(msgs[msgs.length - 1], msgs, base, today), { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
@@ -325,12 +364,13 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
     } else if (revised?.error) {
       reply({ text: revised.error });
     } else {
-      let out, failed = false;
+      let out, failed = false, brain: any = null;
       try {
         // The last 8 messages: enough for a conversation, and a smaller prompt answers faster.
         // What else is on the calendar, so "remove the 8x1 on Saturday" finds that one, not the plan's workout.
         const calendar = owner ? await otherEvents(owner.cred, plan, today).catch((e: any) => (console.log("coach: calendar read failed:", String(e?.message || e)), null)) : null;
-        out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m: any) => ({ role: m.role, text: historyText(m), at: m.at })), { calendar, mcp: owner ? { cred: owner.cred, env, garmin: garminFor(owner) } : null });
+        brain = await loadBrain(env).catch(() => null);
+        out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m: any) => ({ role: m.role, text: historyText(m), at: m.at })), { calendar, mcp: owner ? { cred: owner.cred, env, garmin: garminFor(owner) } : null, brain });
       } catch (e: any) {
         console.log("coach chat failed:", String(e?.message || e));
         out = { reply: `${geminiTrouble(e)}. Your plan is unchanged.`, changes: [] };
@@ -339,7 +379,12 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
       // A workout the coach built waits as a preview card; an older preview still waiting is replaced by it.
       const draft = out.draft ? withThr(out.draft, ctx.thr) : null;
       if (draft && pending) pending.draft.status = "replaced";
-      reply({ text: draft ? [out.changes.length ? out.reply : "", draftReply(draft, today)].filter(Boolean).join(" ") : out.reply, changes: out.changes, ...(draft ? { draft, ...(pending ? { updates: [pending.cid] } : {}) } : {}), ...(out.via ? { via: out.via } : {}), ...(out.first ? { viaNote: viaNote(out) } : {}), ...(failed ? { error: true } : {}) });
+      // Facts the coach remembered or forgot (remember / forget tools): the profile is saved, the plan untouched.
+      if (out.remembered?.length && brain) {
+        await saveBrain(env, brain).catch((e: any) => console.log("coach: profile save failed:", String(e?.message || e)));
+        if (/^Sorry, I (don't|couldn't)/.test(out.reply || "")) out.reply = "Got it, I'll keep that in mind.";
+      }
+      reply({ text: draft ? [out.changes.length ? out.reply : "", draftReply(draft, today)].filter(Boolean).join(" ") : out.reply, changes: out.changes, ...(out.remembered?.length ? { remembered: out.remembered } : {}), ...(draft ? { draft, ...(pending ? { updates: [pending.cid] } : {}) } : {}), ...(out.via ? { via: out.via } : {}), ...(out.first ? { viaNote: viaNote(out) } : {}), ...(failed ? { error: true } : {}) });
       if (out.changes.length) {
         logChanges(plan, out.changes.map((text: string) => ({ date: today, kind: "coach", text: "Coach: " + text })), today);
         if (owner) await syncPlan(owner.cred, plan, today).catch(() => null);
@@ -352,6 +397,33 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
   if (planChanged && owner && JSON.stringify(plan.night ?? null) !== nightBefore)
     await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e: any) => console.log("coach: readiness rerun failed:", String(e?.message || e)));
   // Cleared while the coach was typing: don't bring the old chat back.
+  const now = (await env.USERS.get(CHAT_KEY, "json")) || [];
+  if (cid && !now.some((m: any) => m.role === "user" && m.cid === cid)) return;
+  await env.USERS.put(CHAT_KEY, JSON.stringify(msgs.slice(-20)));
+}
+
+// The answer for a rider on daily suggestions (no plan): today's pick can change, facts can be remembered.
+async function dailyReply(ctx: any, { q, cid, photo, msgs, today }: any) {
+  const { env, owner, athlete } = ctx;
+  const reply = (fields: any) => msgs.push({ role: "model", ...fields, ...(fields.text ? { text: plainDates(fields.text) } : {}), ...(cid ? { cid } : {}), at: new Date().toISOString() });
+  if (photo || !owner) reply({ text: photo ? "Workout photos need a plan for now. Tell me in words what you'd like to do today instead." : "The coach isn't available right now." });
+  else {
+    try {
+      const [state, brain, inputs] = await Promise.all([loadSuggest(env), loadBrain(env), suggestInputs(env, owner, today)]);
+      const had = state.picks[today];
+      const pick = suggestToday(state, inputs.recent, inputs.ready, inputs.checkin, today);
+      const context = dailyContext(state, pick, inputs.recent, inputs.acts, inputs.ready, athlete, brain, today);
+      const out = await dailyAnswer(env, state, brain, msgs.slice(-8).map((m: any) => ({ role: m.role, text: m.text || "" })), context, today);
+      // A new pick that was already on the calendar goes there in its place.
+      if (out.changes.length && state.picks[today]?.sent && ctx.sendDaily) await ctx.sendDaily(state.picks[today], today).catch(() => (state.picks[today].sent = false));
+      if (out.changes.length || state.picks[today] !== had) await saveSuggest(env, state, today);
+      if (out.remembered.length) await saveBrain(env, brain);
+      reply({ text: out.reply, changes: out.changes, ...(out.remembered.length ? { remembered: out.remembered } : {}), via: out.via });
+    } catch (e: any) {
+      console.log("daily coach failed:", String(e?.message || e));
+      reply({ text: `${geminiTrouble(e)}. Nothing changed.`, error: true });
+    }
+  }
   const now = (await env.USERS.get(CHAT_KEY, "json")) || [];
   if (cid && !now.some((m: any) => m.role === "user" && m.cid === cid)) return;
   await env.USERS.put(CHAT_KEY, JSON.stringify(msgs.slice(-20)));
@@ -398,7 +470,7 @@ async function draftAction(ctx: any, form: any, pact: string, today: string, jso
 function replyJson(m: any, msgs: any, base: string, today: string) {
   const card = (x: any) => draftCard(base, x.draft, x.cid || "", today);
   const updates = (m.updates || []).map((id: any) => msgs.find((x: any) => x.role === "model" && x.cid === id && x.draft)).filter(Boolean).map((x: any) => ({ id: x.cid, html: card(x) }));
-  return { reply: m.text, changes: m.changes || [], via: m.via || null, viaNote: noteOf(m) || null, ...(m.error ? { error: true } : {}), ...(m.draft ? { card: card(m) } : {}), ...(updates.length ? { updates } : {}) };
+  return { reply: m.text, changes: m.changes || [], via: m.via || null, viaNote: noteOf(m) || null, memNote: memNote(m) || null, ...(m.error ? { error: true } : {}), ...(m.draft ? { card: card(m) } : {}), ...(updates.length ? { updates } : {}) };
 }
 
 // GET /coach/reply?cid=…: the answer to that message once it's saved, else { pending: true }.

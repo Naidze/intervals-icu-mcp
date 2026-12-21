@@ -9,6 +9,10 @@ import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem }
 import { absDays, aiAdapt, windowProblems } from "./src/train/aidaily.js";
 import { adaptedNote, changeText } from "./src/train/planpages.js";
 import { dayPage } from "./src/train/daypages.js";
+import { fuelFor } from "./src/train/fuel.js";
+import { raceOutlook } from "./src/train/planpages.js";
+import { historyScan, isHardActivity, pickKind, pickSport, pickWorkout, recentFrom, suggestToday } from "./src/train/suggest.js";
+import { addFact, brainLine, forgetByText, guessBranch, planFacts, removeFact } from "./src/train/brain.js";
 import { strengthLine } from "./src/train/gemini.js";
 import { aiRetryDue } from "./src/train/daily.js";
 import { AIFailed, GeminiError, TooSlow, aiOrder, askJSON, chat as coachChat, geminiTrouble, liveOrder, readJSON, withWeekdays } from "./src/train/gemini.js";
@@ -81,7 +85,8 @@ globalThis.fetch = async (url, init = {}) => {
   const key = auth.startsWith("Bearer ") ? auth.slice(7) : atob(auth.slice(6)).split(":")[1];
   calls.push({ url: String(url), key, init });
   if (url.endsWith("/athlete/0")) return Response.json({ id: "i1", name: key === "memberkey" ? "Naidze Member" : "Naidze Owner", timezone: "Europe/Vilnius" });
-  if (url.endsWith("/athlete/0/sport-settings")) return Response.json([{ types: ["Ride", "VirtualRide"], ftp: key === "memberkey" ? 250 : 230 }, { types: ["Run", "VirtualRun", "TrailRun"], threshold_pace: MOCKRUN, lthr: MOCKRUN ? 180 : null }]);
+  if (/\/athlete\/0\/sport-settings\/\d+$/.test(url) && init.method === "PUT") return Response.json({});
+  if (url.endsWith("/athlete/0/sport-settings")) return Response.json([{ id: 11, types: ["Ride", "VirtualRide"], ftp: key === "memberkey" ? 250 : 230 }, { types: ["Run", "VirtualRun", "TrailRun"], threshold_pace: MOCKRUN, lthr: MOCKRUN ? 180 : null }]);
   if (/\/athlete\/0\/events\/\d+$/.test(url) && init.method === "DELETE") return new Response("", { status: 200 });
   // Upsert as Intervals.icu does it: the same external_id keeps its event id.
   if (url.includes("/events/bulk")) return Response.json(JSON.parse(init.body).map((e) => ({ id: EVENT_IDS.get(e.external_id) ?? (EVENT_IDS.set(e.external_id, 900 + EVENT_IDS.size), EVENT_IDS.get(e.external_id)), ...e })));
@@ -527,6 +532,16 @@ r = await post("/watts-next/settings", { owner: "i1" });
 assert(r.headers.get("location").endsWith("saved=1") && store.get("train:owner") === "i1", "member picked");
 html = await (await req("/watts-next/workouts/ss-2x20")).text();
 assert(html.includes("FTP 250 W") && html.includes("225 W"), "FTP now comes from the picked member's account");
+// --- settings: change FTP (written to the Intervals.icu Ride settings) ---
+html = await (await req("/watts-next/settings")).text();
+assert(html.includes('id="ftp"') && html.includes('name="ftp"') && html.includes('value="250"') && html.includes("Now 250 W in Intervals.icu."), "settings has an FTP field with the current FTP");
+r = await post("/watts-next/thresholds", { back: "settings", ftp: "262" });
+const ftpPut = calls.find((c) => c.url.endsWith("/sport-settings/11") && c.init.method === "PUT");
+assert(r.headers.get("location") === "/watts-next/settings?thr=ftp#ftp" && ftpPut && JSON.parse(ftpPut.init.body).ftp === 262 && store.get("train:athlete") == null, "saving FTP writes the Ride settings and comes back to Settings");
+html = await (await req("/watts-next/settings?thr=ftp")).text();
+assert(html.includes("Saved. Intervals.icu now has"), "Settings confirms the new FTP");
+r = await post("/watts-next/thresholds", { back: "settings", ftp: "9999" });
+assert(r.headers.get("location") === "/watts-next/settings", "an FTP out of range changes nothing");
 
 
 // --- plan pages ---
@@ -1739,6 +1754,18 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   assert(/Endurance 60 is done/.test(n3) && /Next ride: Endurance 45 tomorrow\./.test(n3), "a note with the wrong ride tomorrow is replaced by a plain one");
   assert(/strength day/.test(plainNote(pt, "2026-11-30")), "the plain note on a strength day says so");
   {
+    // 21 Dec: the strength session was done (66 min, HR 149) but the note still only said "focus on recovery"
+    const pl = JSON.parse(JSON.stringify(pt));
+    const before = todayLine(pl, "2026-11-30");
+    const { noteSig } = await import("./src/train/daily.js");
+    const sig0 = noteSig(pl, "2026-11-30");
+    pl.lifts = { "2026-11-30": { id: "i9", name: "Strength", kind: "gym", time: 3960, hr: 149, maxHr: 186, load: 51 } };
+    const tl = todayLine(pl, "2026-11-30");
+    assert(/isn't recorded yet/.test(before) && /ALREADY DONE today's strength session/.test(tl) && /66 min, average HR 149, max HR 186, load 51/.test(tl) && /never name exercises/.test(tl), "a finished strength session is spelled out for the note, with its numbers");
+    assert(noteSig(pl, "2026-11-30") !== sig0, "recording today's strength session makes the morning note out of date");
+    assert(/Nice work getting your strength session done \(66 min/.test(plainNote(pl, "2026-11-30")), "the plain note credits a finished strength session");
+  }
+  {
     // 15 Dec: the chat said Mon 21 and Tue 22 Dec had Endurance 60 while the plan had a strength day and a rest day
     const pw = { start: "2026-12-14", goal: { type: "event", date: "2027-04-18", name: "R", focus: "x" }, level: "intermediate", strength: [4], strengthDates: { "2026-12-21": {}, "2026-12-23": {} }, strengthOff: { "2026-12-24": true }, days: {}, log: [],
       weeks: [{ n: 1, start: "2026-12-14", phase: "base", sessions: [{ date: "2026-12-15", workoutId: "end-60", role: "endurance", status: "planned" }, { date: "2026-12-16", workoutId: "end-60", role: "endurance", status: "planned" }] },
@@ -2128,6 +2155,8 @@ if (p1.weeks[0].start <= yday) assert(/<b>0\.8 h<\/b><span>Run<\/span>/.test(htm
     hp = JSON.parse(store.get("train:plan"));
   }
   MOCKA = [];
+  const savedW = MOCKW;
+  MOCKW = [];
   hp.adaptedOn = "2000-01-01";
   store.set("train:plan", JSON.stringify(hp));
   for (const k of ["INTERVALS_WEBHOOK_SECRET", "INTERVALS_CLIENT_ID", "INTERVALS_CLIENT_SECRET"]) delete env[k];
@@ -2373,6 +2402,16 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   html = await (await req("/watts-next/settings")).text();
   assert(html.includes("Delete my Watts Next data") && !html.includes("Train with") && !html.includes("Instant updates") && !html.includes("Riders"), "riders' settings leave out the owner's");
   assert(html.includes('id="garmin"') && html.includes('name="consent"') && html.includes("reading only your own data"), "riders can add their own Garmin key, with a consent box");
+  assert(html.includes('id="tabs"') && /<nav class="tabs"[^>]*>[\s\S]*?>Today<[\s\S]*?>Plan<[\s\S]*?class="mid[^"]*"[\s\S]*?>Coach<[\s\S]*?>Progress<[\s\S]*?>More</.test(html), "phone tabs: Today, Plan, Coach (raised), Progress, More by default");
+  assert(/id="more-sheet"[\s\S]*?>Readiness<[\s\S]*?>Workouts<[\s\S]*?>About you<[\s\S]*?>Settings</.test(html) && html.includes('class="tab on"'), "More lists the other pages and Settings, and lights up on Settings");
+  r = await post("/watts-next/settings/tabs", { t0: "", t1: "/plan", t2: "/coach", t3: "/readiness" });
+  assert(r.headers.get("location") === "/watts-next/settings?tabs=saved#tabs" && store.get("train:u:i2:tabs") === JSON.stringify(["", "/plan", "/coach", "/readiness"]) && !store.has("train:tabs"), "a rider's phone tabs are saved in their own space");
+  r = await post("/watts-next/settings/tabs", { t0: "", t1: "/coach", t2: "/coach", t3: "/readiness" });
+  assert(store.get("train:u:i2:tabs") === JSON.stringify(["", "/coach", "/plan", "/readiness"]), "picking a page another tab shows swaps the two");
+  html = await (await req("/watts-next/progress")).text();
+  assert(/<nav class="tabs"[^>]*>[\s\S]*?>Today<[\s\S]*?>Coach<[\s\S]*?class="mid[^"]*"[\s\S]*?>Plan<[\s\S]*?>Readiness<[\s\S]*?>More</.test(html) && /id="more-sheet"[\s\S]*?class="on"[^>]*>[\s\S]*?>Progress</.test(html) && (html.match(/<nav class="tabs"/g) || []).length === 1, "pages show the rider's own tabs, Progress under More");
+  r = await post("/watts-next/settings/tabs", { reset: "1" });
+  assert(r.headers.get("location") === "/watts-next/settings?tabs=reset#tabs" && !store.has("train:u:i2:tabs"), "Reset goes back to the default tabs");
   r = await post("/watts-next/settings/garmin", { action: "save", gkey: "good-garmin-key" });
   assert(decodeURIComponent(r.headers.get("location")).includes("garminerr=Please tick the box") && !GARMIN.calls.length, "a rider must tick the consent box");
   r = await post("/watts-next/settings/garmin", { action: "save", gkey: "good-garmin-key", consent: "1" });
@@ -2382,6 +2421,62 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   r = await post("/watts-next/settings/garmin", { action: "remove" });
   assert(!JSON.parse(store.get("train:rider:i2")).garminKey && !store.has("garmin_token:i2"), "a rider can remove their key");
   await post("/watts-next/settings/garmin", { action: "save", gkey: "good-garmin-key", consent: "1" });
+  {
+    // A rider's own Anthropic key: their coach chat uses Claude with it; the owner's key is never theirs.
+    const saveFetch = globalThis.fetch;
+    const keysBefore = new Set(store.keys());
+    const AK = { keys: [], models: 0 };
+    globalThis.fetch = async (url, init = {}) => {
+      if (!String(url).startsWith("https://api.anthropic.com/")) return saveFetch(url, init);
+      const hd = new Headers(init.headers);
+      const key = hd.get("x-api-key") || (hd.get("authorization") || "").replace(/^Bearer /, "");
+      AK.keys.push(key);
+      if (String(url).includes("/v1/models/")) {
+        AK.models++;
+        return key.includes("bad") ? new Response(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }), { status: 401, headers: { "content-type": "application/json" } }) : Response.json({ type: "model", id: "claude-haiku-5-5", display_name: "Claude Haiku 5.5" });
+      }
+      return Response.json({ id: "msg_r", type: "message", role: "assistant", model: "claude-haiku-5-5", content: [{ type: "text", text: "Claude says hi." }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 5 } });
+    };
+    const OWNER_KEY = "sk-ant-owner-0000000000000000000000", RIDER_KEY = "sk-ant-rider-1111111111111111111111";
+    env.ANTHROPIC_API_KEY = OWNER_KEY;
+    html = await (await req("/watts-next/coach")).text();
+    assert(!html.includes("Claude Haiku"), "a rider without a key doesn't get the owner's Claude");
+    await post("/watts-next/coach", { q: "hi" });
+    assert(!AK.keys.includes(OWNER_KEY), "a rider's chat never uses the owner's Anthropic key");
+    html = await (await req("/watts-next/settings")).text();
+    assert(html.includes('id="claude"') && html.includes('name="ckey"') && html.includes("stored encrypted, used only for your own coach chat"), "riders can add their own Anthropic key, with a note on how it's kept");
+    r = await post("/watts-next/settings/claude", { action: "save", ckey: "hello" });
+    assert(decodeURIComponent(r.headers.get("location")).includes("claudeerr=Paste your Anthropic API key") && !AK.models, "something that isn't a key isn't sent anywhere");
+    r = await post("/watts-next/settings/claude", { action: "save", ckey: "sk-ant-bad-22222222222222222222222" });
+    assert(decodeURIComponent(r.headers.get("location")).includes("Anthropic didn't accept that key") && !JSON.parse(store.get("train:rider:i2")).anthropicKey, "a key Anthropic refuses isn't saved");
+    r = await post("/watts-next/settings/claude", { action: "save", ckey: RIDER_KEY });
+    assert(r.headers.get("location") === "/watts-next/settings?claude=saved#claude" && JSON.parse(store.get("train:rider:i2")).anthropicKey === RIDER_KEY, "a working key is saved on the rider's record");
+    html = await (await req("/watts-next/settings")).text();
+    assert(html.includes("<b>Claude Haiku 5.5</b>") && html.includes("Your key, added"), "the rider sees their key in use");
+    assert(html.includes("Claude this month: no answers yet"), "no Claude answers yet this month");
+    html = await (await req("/watts-next/coach")).text();
+    assert(html.includes("Answers come from Claude Haiku 5.5"), "the rider's coach page names Claude");
+    AK.keys = [];
+    await post("/watts-next/coach", { q: "hi again" });
+    assert(AK.keys.length && AK.keys.every((k) => k === RIDER_KEY), "the rider's chat uses only their own key");
+    html = await (await req("/watts-next/settings")).text();
+    assert(/Claude this month: <b>1<\/b> answer · 15 tokens · <b>under \$0.01<\/b>/.test(html) && store.has(`train:u:i2:claude-use:${new Date().toISOString().slice(0, 7)}`), "the rider's Settings count their own Claude answers and cost, kept in their own space");
+    await finishWattsSignIn(env, { athleteId: "i2", name: "Rider Two", accessToken: "rtok", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
+    assert(JSON.parse(store.get("train:rider:i2")).anthropicKey === RIDER_KEY, "signing in again keeps the key");
+    r = await post("/watts-next/settings/claude", { action: "remove" });
+    assert(r.headers.get("location") === "/watts-next/settings?claude=removed#claude" && !JSON.parse(store.get("train:rider:i2")).anthropicKey, "a rider can remove their key");
+    cookie = ownerCookie;
+    html = await (await req("/watts-next/settings")).text();
+    assert(html.includes("On, with the ANTHROPIC_API_KEY secret") && !html.includes('name="ckey"'), "the owner sees their own key's status");
+    const seen = AK.models;
+    await post("/watts-next/settings/claude", { action: "save", ckey: RIDER_KEY });
+    assert(AK.models === seen, "the owner's key comes from the secret, not a form");
+    cookie = riderCookie;
+    delete env.ANTHROPIC_API_KEY;
+    globalThis.fetch = saveFetch;
+    // (the chat these checks left in the rider's space would upset the counts below)
+    for (const k of [...store.keys()]) if (k.startsWith("train:u:i2:") && !keysBefore.has(k)) store.delete(k);
+  }
   r = await post("/watts-next/settings", { owner: "i2" });
   assert(r.status === 303 && store.get("train:owner") !== "i2", "a rider can't pick the account");
   r = await post("/watts-next/settings/riders", { id: "i2", action: "remove" });
@@ -2390,7 +2485,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   for (let i = 0; i < AI_LIMITS.chat; i++) await takeAI(e2, "chat", "2026-12-02");
   assert(!(await takeAI(e2, "chat", "2026-12-02")) && (await takeAI(e2, "plan", "2026-12-02")) && store.has("train:u:i2:aiuse:2026-12-02"), "riders have a daily AI allowance in their own space");
   const listed = await e2.USERS.list({ prefix: "train:aiuse:" });
-  assert(listed.keys[0].name === "train:aiuse:2026-12-02", "listing inside a rider's space gives back the usual names");
+  assert(listed.keys.some((k) => k.name === "train:aiuse:2026-12-02") && listed.keys.every((k) => k.name.startsWith("train:aiuse:")), "listing inside a rider's space gives back the usual names");
   {
     // Every per-rider record, the Garmin readiness and threshold caches too, lands in the rider's own space.
     const { putCheckin } = await import("./src/train/daily.js");
@@ -3321,5 +3416,203 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(changeText({ date: "2026-12-09", text: "Eased today's ride (A) because of high RPE yesterday." }) === "Eased the ride (A) because of high RPE the day before.", "change log: no relative days");
   assert(changeText({ date: "2026-12-10", text: "Made 2026-12-10 a strength day (took A off the plan)." }) === "Made it a strength day (took A off the plan).", "change log: strength day");
   assert(changeText({ date: "2026-12-10", text: "A felt harder (RPE 9), so 2026-12-11 is now B (was C)." }).includes("Fri 11 Dec"), "change log: other days read as dates");
+}
+// What the coach knows (brain.ts): facts, dedupe, forget by words, the line the AI reads.
+{
+  const b = { facts: [] };
+  const a = addFact(b, "", "My left knee hurts on long climbs", "you");
+  assert(a.fact?.branch === "health", "brain: knee guessed as health");
+  assert(addFact(b, "gear", "my LEFT knee hurts on long climbs", "coach").fact === a.fact && b.facts.length === 1, "brain: same fact not added twice");
+  addFact(b, "likes", "Hates long Z2 indoors", "coach");
+  assert(guessBranch("Works night shifts") === "life", "brain: work is life");
+  const line = brainLine(b);
+  assert(line.includes("Health: My left knee hurts") && line.includes("Likes: Hates long Z2"), "brain: line lists facts by branch");
+  assert(brainLine({ facts: [] }) === "", "brain: nothing known, no line");
+  assert(forgetByText(b, "Left knee hurts on climbs")?.text.includes("knee") && b.facts.length === 1, "brain: forget by words");
+  assert(forgetByText(b, "something else entirely") === null, "brain: forget needs a match");
+  assert(removeFact(b, b.facts[0].id) && b.facts.length === 0, "brain: remove by id");
+  const pf = planFacts({ goal: { type: "event", name: "Fondo", date: "2027-04-03" }, strength: [1, 4], days: { 2: 60, 6: 120 } }, { ftp: 250 });
+  assert(pf.some((f) => f.text === "Cycling plan: Fondo on Sat, 3 Apr 2027") && pf.some((f) => f.text.startsWith("Strength on Mon and Thu")) && pf.some((f) => f.text === "FTP 250 W"), "brain: plan facts");
+  assert(planContext(ftpPlan, TODAY, { ftp: 250 }, { brain: { facts: [{ id: "x", branch: "health", text: "Sore knee", by: "you", at: "" }] } }).includes("Health: Sore knee"), "brain: plan context carries it");
+}
+{
+  // Claude Haiku first in the coach chat when ANTHROPIC_API_KEY is set; background jobs never use it.
+  const { aiSteps, stepName } = await import("./src/train/gemini.js");
+  const base = { USERS, GEMINI_API_KEY: "k", AI: { run: async () => ({ response: "x" }) }, AI_COOLDOWN_MS: 0, COACH_TIME_SCALE: 0.05 };
+  const ids = (job, e) => aiSteps(e, job).map((st) => stepName(st)).join(" > ");
+  assert(ids("chat", base) === "Gemma 4 > Llama 4 Scout > Gemini > Gemini Flash-Lite", "no Anthropic key: the chat chain is as before");
+  const ek = { ...base, ANTHROPIC_API_KEY: "sk-test" };
+  assert(ids("chat", ek) === "Claude Haiku 5.5 > Gemma 4 > Llama 4 Scout > Gemini > Gemini Flash-Lite", "with the key, Claude Haiku 5.5 answers first and the free models stay behind it");
+  assert(!ids("background", ek).includes("Claude"), "background jobs stay on the free models");
+  const today3 = "2026-11-30";
+  const pl = generatePlan(parseGoalForm(form({ type: "ftp", level: "intermediate", day2: "60", day4: "60", day6: "90" }), today3), today3);
+  const fut = allSessions(pl).filter((x) => x.date >= today3 && x.status !== "skipped" && x.type !== "strength");
+  const saveFetch = globalThis.fetch;
+  const A = { bodies: [], mode: "move", status: 0 };
+  globalThis.fetch = async (url, init = {}) => {
+    if (!String(url).startsWith("https://api.anthropic.com/")) return saveFetch(url, init);
+    const body = JSON.parse(init.body);
+    const hd = new Headers(init.headers);
+    A.bodies.push({ body, key: hd.get("x-api-key") || (hd.get("authorization") || "").replace(/^Bearer /, "") });
+    if (A.status) return new Response(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: A.msg || "nope" } }), { status: A.status, headers: { "content-type": "application/json" } });
+    const msg = (content, stop) => Response.json({ id: "msg_1", type: "message", role: "assistant", model: body.model, content, stop_reason: stop, usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 2000 } });
+    const last = body.messages.at(-1);
+    if (A.mode === "move" && typeof last.content === "string") return msg([{ type: "thinking", thinking: "", signature: "sig" }, { type: "text", text: "Let me move it." }, { type: "tool_use", id: "tu_1", name: "move_ride", input: { from: fut[0].date, to: fut[1].date } }], "tool_use");
+    if (A.mode === "find" && typeof last.content === "string") return msg([{ type: "tool_use", id: "tu_2", name: "find_workouts", input: { category: "endurance", sport: "ride" } }], "tool_use");
+    return msg([{ type: "text", text: "Your week looks good." }], "end_turn");
+  };
+  let out = await coachChat(ek, JSON.parse(JSON.stringify(pl)), today3, null, [{ role: "user", text: "move my ride" }]);
+  const b0 = A.bodies[0];
+  assert(out.via === "claude" && out.model === "claude-haiku-5-5" && !out.first && out.changes.length === 1 && out.reply.startsWith("Done: "), "Claude makes the change with a tool call; the answer lists it");
+  assert(b0.key === "sk-test" && b0.body.model === "claude-haiku-5-5" && b0.body.output_config.effort === "low" && b0.body.cache_control?.type === "ephemeral", "the key, model, low effort and conversation caching are sent");
+  const use1 = JSON.parse(store.get(`train:claude-use:${new Date().toISOString().slice(0, 7)}`) || "null");
+  assert(use1 && use1.msgs === 1 && use1.input === 100 && use1.cacheRead === 2000 && use1.output === 20, "the answer's tokens are counted for the month");
+  assert(b0.body.system[0].cache_control?.type === "ephemeral" && b0.body.system[1].text.startsWith("Plan data:") && !b0.body.system[1].cache_control && b0.body.tools.at(-1).cache_control?.type === "ephemeral" && b0.body.tools.every((t) => t.input_schema.type === "object"), "the coach prompt and tools are cached; the plan data comes after the cache mark");
+  A.bodies = []; A.mode = "find";
+  out = await coachChat(ek, JSON.parse(JSON.stringify(pl)), today3, null, [{ role: "user", text: "find me an endurance ride" }]);
+  const tr = A.bodies[1]?.body.messages.at(-1).content[0];
+  assert(out.via === "claude" && out.reply === "Your week looks good." && tr?.type === "tool_result" && tr.tool_use_id === "tu_2" && A.bodies[1].body.messages.at(-2).role === "assistant", "a look-up tool's result goes back to Claude with its id, and Claude answers");
+  const use2 = JSON.parse(store.get(`train:claude-use:${new Date().toISOString().slice(0, 7)}`));
+  assert(use2.msgs === 2 && use2.input === 300 && use2.output === 60, "an answer with two turns adds both turns' tokens, as one more answer");
+  A.bodies = []; A.mode = "text"; A.status = 400; A.msg = "Your credit balance is too low to access the Anthropic API.";
+  out = await coachChat(ek, JSON.parse(JSON.stringify(pl)), today3, null, [{ role: "user", text: "hi" }]);
+  assert(out.via !== "claude" && stepName(out.first) === "Claude Haiku 5.5" && out.firstWhy === "Claude's API credit has run out", "no credit left: a free model answers and says why");
+  A.status = 401; A.msg = "invalid x-api-key";
+  out = await coachChat(ek, JSON.parse(JSON.stringify(pl)), today3, null, [{ role: "user", text: "hi" }]);
+  assert(out.via !== "claude" && out.firstWhy === "Claude's API key isn't valid", "a wrong key: a free model answers");
+  globalThis.fetch = saveFetch;
+}
+// Daily suggestions (suggest.ts): riders without a plan get one workout a day.
+{
+  const D = "2026-12-16"; // a Wednesday
+  const act = (d, type, mins, extra = {}) => ({ type, start_date_local: d + "T17:00:00", moving_time: mins * 60, ...extra });
+  const prefs = { sport: "both", runShare: 40, minutes: { 1: 0, 2: 60, 3: 75, 4: 0, 5: 45, 6: 120, 7: 90 }, level: "intermediate" };
+  assert(isHardActivity({ icu_intensity: 90, moving_time: 3600 }) && !isHardActivity({ icu_intensity: 70, moving_time: 3600 }) && isHardActivity({ moving_time: 3600, icu_training_load: 85 }), "suggest: hard sessions by IF or load per hour");
+  const r1 = recentFrom([act("2026-12-15", "Ride", 60, { icu_intensity: 92 }), act("2026-12-12", "Run", 40), act(D, "Ride", 18, { commute: true })], D);
+  assert(r1.hardDays.join() === "2026-12-15" && r1.rides === 1 && r1.runs === 1 && r1.doneToday.length === 1, "suggest: recent days read (today apart)");
+  assert(pickKind(prefs, r1, { band: "go", score: 80 }, null, D).kind === "easy", "suggest: easy the day after a hard one");
+  const r0 = recentFrom([], D);
+  assert(pickKind(prefs, r0, { band: "go", score: 80 }, null, D).kind === "hard", "suggest: rested and ready: a key session");
+  assert(pickKind(prefs, r0, { band: "go", score: 80 }, null, "2026-12-17").kind === "rest", "suggest: a rest weekday gets no workout");
+  assert(pickKind(prefs, r0, { band: "rest", score: 30 }, null, D).kind === "rest", "suggest: low readiness: rest");
+  assert(pickKind(prefs, r0, { band: "go", score: 80 }, { sick: true }, D).kind === "rest", "suggest: sick: rest");
+  assert(pickKind(prefs, r0, { band: "go", score: 80 }, null, "2026-12-19").kind === "long", "suggest: the longest day is the long one");
+  const rides = recentFrom([1, 2, 3, 4, 5].map((k) => act(`2026-12-1${k}`, "Ride", 60)), D);
+  assert(pickSport(prefs, rides, D).sport === "run" && pickSport({ ...prefs, sport: "ride" }, rides, D).sport === "ride", "suggest: a run when runs are below the asked share");
+  const runs = recentFrom([1, 2, 3].map((k) => act(`2026-12-1${k}`, "Run", 40)), D);
+  assert(pickSport(prefs, runs, D).sport === "ride", "suggest: a ride when runs are above it");
+  const w = pickWorkout(prefs, "ride", "hard", {}, D);
+  assert(w && w.duration <= 80 * 60 && ["sweetspot", "threshold", "vo2max", "tempo"].includes(w.cat), "suggest: a hard ride that fits the day");
+  const w2 = pickWorkout(prefs, "ride", "hard", {}, D, 1);
+  assert(w2 && w2.id !== w.id, "suggest: Another gives a different one");
+  const wr = pickWorkout(prefs, "run", "easy", {}, D);
+  assert(wr && wr.sport === "run" && wr.cat === "easy" && wr.duration <= 61 * 60, "suggest: easy run, shorter than the ride time");
+  const st = { prefs, picks: {} };
+  const p1 = suggestToday(st, r0, { band: "go", score: 80 }, null, D);
+  assert(p1.id && st.picks[D] === p1 && suggestToday(st, r0, { band: "go", score: 80 }, null, D) === p1, "suggest: today's pick is kept");
+  const p2 = suggestToday(st, r0, { band: "go", score: 80 }, null, D, { easy: true });
+  assert(p2.kind === "easy" && p2.id !== p1.id, "suggest: Easy instead");
+  // 90 days: rides Tue/Thu/Sat, a run most Sundays, strength on Mondays.
+  const hist = [];
+  for (let k = 1; k <= 12; k++) {
+    const mon = new Date(Date.parse("2026-09-21T12:00:00Z") + k * 7 * 864e5).toISOString().slice(0, 10);
+    const at = (n) => new Date(Date.parse(mon + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+    hist.push(act(at(1), "Ride", 60, { icu_intensity: k % 2 ? 90 : 70 }), act(at(3), "VirtualRide", 60), act(at(5), "Ride", 150), act(at(6), "Run", 45), act(at(0), "WeightTraining", 50));
+  }
+  const h = historyScan(hist, D);
+  assert(h && h.minutes[2] === 60 && h.minutes[4] === 60 && h.minutes[6] === 150 && h.minutes[7] === 45 && !h.minutes[1] && h.sport === "both" && h.runShare >= 20 && h.runShare <= 30 && h.strength.join() === "1", "suggest: 90-day history fills the form");
+  assert(historyScan([act("2026-12-10", "Ride", 60)], D) === null, "suggest: too little history: nothing filled in");
+  // The pages: no plan, daily suggestions on.
+  const savedPlan = store.get("train:plan");
+  store.delete("train:plan");
+  MOCKA = [];
+  const savedW = MOCKW;
+  MOCKW = [];
+  let r = await req("/watts-next/");
+  let html = await r.text();
+  assert(html.includes("Just tell me what to do today") && html.includes("/suggest/setup"), "suggest: no plan offers daily suggestions");
+  r = await post("/watts-next/suggest/setup", { sport: "both", share: "40", day1: "60", day2: "60", day3: "60", day4: "60", day5: "60", day6: "60", day7: "60", level: "intermediate" });
+  assert(r.status === 303 && JSON.parse(store.get("train:suggest")).prefs.runShare === 40, "suggest: setup saved");
+  html = await (await req("/watts-next/")).text();
+  assert(/Suggested (ride|run)/.test(html) && html.includes("Your mix:</b> 60% rides, 40% runs"), "suggest: Today shows the suggestion");
+  const before = calls.length;
+  r = await post("/watts-next/suggest", { do: "send" });
+  const sent = calls.slice(before).find((c) => c.url.includes("/events/bulk"));
+  assert(r.status === 303 && sent && JSON.parse(sent.init.body)[0].external_id.startsWith("train-daily-") && Object.values(JSON.parse(store.get("train:suggest")).picks)[0].sent, "suggest: Send puts it on the calendar");
+  store.set("train:plan", savedPlan);
+  store.delete("train:suggest");
+  MOCKW = savedW;
+}
+// Fueling line (fuel.ts) and the race countdown (planpages.tsx raceOutlook).
+{
+  assert(fuelFor({ duration: 45 * 60, if: 0.9 }) === null, "fuel: nothing for a short ride");
+  assert(/plenty/.test(fuelFor({ duration: 75 * 60, if: 0.65 }).text), "fuel: an easy hour and a bit: a bottle");
+  assert(/30-60 g/.test(fuelFor({ duration: 75 * 60, if: 0.85 }).text) && fuelFor({ duration: 75 * 60, if: 0.85 }).before, "fuel: a hard 75 min: 30-60 g and a meal before");
+  assert(/60-90 g/.test(fuelFor({ duration: 180 * 60, if: 0.66 }).text), "fuel: a 3 h ride: 60-90 g per hour");
+  assert(fuelFor({ duration: 60 * 60, if: 0.8, sport: "run" }) === null && /30-45 g/.test(fuelFor({ duration: 90 * 60, sport: "run" }).text), "fuel: runs from 75 min, less per hour");
+  const p = JSON.parse(JSON.stringify(plan));
+  const day = p.weeks[1].start;
+  p.readiness = { date: day, ctl: 40, atl: 45 };
+  const o = raceOutlook(p, day);
+  assert(o && o.toGo > 0 && o.cur && o.taper > day && o.fit && o.fit.ctl > 0 && Number.isFinite(o.fit.form), "race countdown: days, phase, taper and race-day form");
+  assert(raceOutlook(ftpPlan, ftpPlan.start) === null, "race countdown: only for events");
+}
+// Coach chat and Progress for a rider without a plan (dailycoach.ts, daypages.tsx dailyProgressPage).
+{
+  const savedPlan = store.get("train:plan");
+  const savedFn = G.planFn, savedW = MOCKW, savedA = MOCKA, savedKey = env.GEMINI_API_KEY, savedG = { fail: G.fail, hang: G.hang, busy: G.busy };
+  env.GEMINI_API_KEY = "gem-key";
+  G.fail = G.hang = false;
+  G.busy = null;
+  store.delete("train:plan");
+  store.delete("train:brain");
+  MOCKW = [];
+  MOCKA = [];
+  // No plan and no daily suggestions: both still send you to make a plan.
+  store.delete("train:suggest");
+  let r = await req("/watts-next/progress");
+  assert(r.status === 303 && r.headers.get("location").endsWith("/plan/new"), "no plan, no suggestions: Progress asks for a plan");
+  const minutes = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((d) => [d, 60]));
+  store.set("train:suggest", JSON.stringify({ prefs: { sport: "both", runShare: 40, minutes, level: "intermediate" }, picks: {} }));
+  let html = await (await req("/watts-next/coach")).text();
+  assert(html.includes(`name="q"`), "daily rider: the coach page works without a plan");
+  let ctxSeen = "";
+  G.planFn = (text, body) => {
+    if (!body.systemInstruction.parts[0].text.includes("don't follow a plan")) return savedFn(text, body);
+    ctxSeen = body.contents[0].parts[0].text;
+    return JSON.stringify({ reply: "Sure, a short easy run today.", workout_id: "run-easy-30", remember: ["Your left knee gets sore after long runs."], forget: [] });
+  };
+  r = await post("/watts-next/coach", { q: "My knee is a bit sore after long runs, can I do a short easy run today?" });
+  const st = JSON.parse(store.get("train:suggest"));
+  const tdy = Object.keys(st.picks).sort().at(-1);
+  assert(st.picks[tdy]?.id === "run-easy-30" && st.picks[tdy].why.includes("coach"), "daily coach: the workout it picks becomes today's suggestion");
+  assert(JSON.parse(store.get("train:brain")).facts.some((f) => /knee/.test(f.text)), "daily coach: remembers what you told it");
+  assert(ctxSeen.includes("Library for today") && ctxSeen.includes("40% of suggestions runs"), "daily coach: sees the library and your preferences");
+  html = await (await req("/watts-next/coach")).text();
+  assert(html.includes("Sure, a short easy run today.") && html.includes("Remembered"), "daily coach: the answer and the remembered note show in the chat");
+  // A made-up id or one too long for the day doesn't change anything.
+  G.planFn = (text, body) => body.systemInstruction.parts[0].text.includes("don't follow a plan") ? JSON.stringify({ reply: "Here you go.", workout_id: "no-such-ride" }) : savedFn(text, body);
+  await post("/watts-next/coach", { q: "give me something else" });
+  assert(JSON.parse(store.get("train:suggest")).picks[tdy].id === "run-easy-30", "daily coach: an unknown workout id is ignored");
+  // Progress: the last 12 weeks, rides and runs.
+  const t0 = new Date().toISOString().slice(0, 10);
+  MOCKW = Array.from({ length: 30 }, (_, i) => ({ id: addDays0(t0, i - 29), ctl: 30 + i * 0.5, atl: 35 + (i % 4) }));
+  MOCKA = [
+    { id: "pa1", type: "Ride", start_date_local: addDays0(t0, -3) + "T18:00:00", moving_time: 3600, icu_training_load: 60 },
+    { id: "pa2", type: "Run", start_date_local: addDays0(t0, -10) + "T07:00:00", moving_time: 1800, icu_training_load: 30 },
+    { id: "pa3", type: "Ride", start_date_local: addDays0(t0, -200) + "T07:00:00", moving_time: 3600, icu_training_load: 60 },
+  ];
+  r = await req("/watts-next/progress");
+  html = await r.text();
+  assert(r.status === 200 && html.includes("Your last 12 weeks") && html.includes("1.0 h") && html.includes("Ridden · 1 ride") && html.includes("Run · 1 run"), "daily rider: Progress shows time ridden and run");
+  assert(html.includes("Fitness (CTL)") && html.includes("Weekly load") && html.includes("Make a plan"), "daily rider: Progress has the fitness chart, weekly load and a plan offer");
+  store.set("train:plan", savedPlan);
+  store.delete("train:suggest");
+  store.delete("train:brain");
+  G.planFn = savedFn;
+  Object.assign(G, savedG);
+  env.GEMINI_API_KEY = savedKey;
+  MOCKW = savedW;
+  MOCKA = savedA;
 }
 console.log(`\nall ${n} train tests passed`);

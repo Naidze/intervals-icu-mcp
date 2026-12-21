@@ -69,6 +69,16 @@ const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", GEMINI_API_KEY: "demo",
 store.set("user:demo", JSON.stringify({ name: "Demo Rider", athleteId: "i0", apiKey: "demo", garminKey: "demo-garmin", garminSavedAt: "2026-11-01T00:00:00Z" }));
 store.set("athlete:i0", "demo");
 store.set("train:owner", "i0");
+// What the coach knows about the demo rider (About you page, brain.ts): some typed, some remembered from chat.
+store.set("train:brain", JSON.stringify({ facts: [
+  { id: "f1", branch: "goals", text: "Wants to finish the gran fondo under 5 hours", by: "you", at: "2026-11-02T08:00:00Z" },
+  { id: "f2", branch: "training", text: "Bike-commutes 25 min each way on weekdays", by: "coach", at: "2026-11-05T08:00:00Z" },
+  { id: "f3", branch: "health", text: "Left knee gets sore on long climbs", by: "coach", at: "2026-11-09T08:00:00Z" },
+  { id: "f4", branch: "life", text: "Busy at work in the last week of each month", by: "you", at: "2026-11-10T08:00:00Z" },
+  { id: "f5", branch: "likes", text: "Loves over-unders, finds long Z2 indoors boring", by: "you", at: "2026-11-12T08:00:00Z" },
+  { id: "f6", branch: "gear", text: "Smart trainer at home, power meter on the road bike", by: "you", at: "2026-11-12T08:10:00Z" },
+  { id: "f7", branch: "health", text: "Sleeps badly after late evening sessions", by: "coach", at: "2026-11-20T08:00:00Z" },
+] }));
 
 // Imported after the env exists (modules read nothing at import time, but keep it obvious).
 const { default: worker } = await import("../src/index.js");
@@ -570,6 +580,17 @@ await USERS.put(
   ])
 );
 
+// DEMO_DAILY=1: a rider without a plan, on daily suggestions (40% runs). Only for previews, not the portfolio.
+if (process.env.DEMO_DAILY) {
+  store.delete("train:plan");
+  store.set("train:suggest", JSON.stringify({ prefs: { sport: "both", runShare: 40, minutes: { 1: 0, 2: 60, 3: 75, 4: 0, 5: 45, 6: 120, 7: 90 }, level: "intermediate" }, picks: { [TODAY]: { id: "rec-45", seed: 0, kind: "recovery", sport: "ride", cat: "recovery", why: "Picked with your coach in chat.", at: new Date().toISOString() } } }));
+  const at = new Date().toISOString();
+  store.set("train:chat", JSON.stringify([
+    { role: "user", text: "My knee is a bit sore after Sunday's long run. Can I do something short and easy today?", at },
+    { role: "model", text: "Yes, keep it easy and off your feet today: I swapped in Easy spin 45, a light spin that keeps the legs moving without loading the knee. If it still hurts on Thursday, tell me and I'll keep the runs short this week.", changes: ["Today's suggestion is now Easy spin 45."], remembered: [{ text: "Your knee gets sore after long runs.", branch: "health" }], at },
+  ]));
+}
+
 // ---------- crawl and write ----------
 const SKIP = [/^\/settings/, /^\/privacy/, /^\/logout/, /^\/login/, /^\/coach\/reply/, /^\/refresh/];
 const KEEP_PARAMS = new Set(["c", "d", "s"]); // library filters (category, length, sport); other query strings (flash messages, "for" a day) are dropped
@@ -620,6 +641,8 @@ function finish(html, route) {
     .replace(/href="[^"]*\/icon-192\.png"/, `href="${BASE}/icon-192.png"`);
   // The Settings tab is about the owner's accounts: not part of the demo.
   html = html.replace(/<a href="#" data-demo-off aria-label="Settings">.*?<\/a>/g, "");
+  // Nor is changing the phone tabs (Settings): the More sheet leaves out Settings and "Change your tabs".
+  html = html.replace(/<a href="#" data-demo-off>(?:(?!<\/a>)[\s\S])*?<span>Settings<\/span>[\s\S]*?<\/a>/g, "").replace(/<a class="sheet-edit"[^>]*data-demo-off>[^<]*<\/a>/g, "");
   // The camera button in the demo never opens the camera or a file picker: the label no longer points at the file
   // input, and the input is disabled (demo.js sends the sample photo through it instead).
   html = html.replace(/<input type="file" id="photo"([^>]*?)\/?>/, '<input type="file" id="photo"$1 disabled tabindex="-1" aria-hidden="true">').replace('<label for="photo" class="pbtn"', '<label class="pbtn" role="button" tabindex="0"');

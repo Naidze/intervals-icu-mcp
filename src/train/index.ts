@@ -7,9 +7,13 @@ import { BASE_PATH } from "../config.js";
 import { intervals } from "../intervals/api.js";
 import { DATE_RE, addDays, hm } from "../util.js";
 import { checkToken, endSession, getSession, sameOrigin, startSession } from "./auth.js";
-import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeRider, riderEnv, touchRider } from "./rider.js";
+import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeRider, riderClaudeKey, riderEnv, setRiderClaudeKey, touchRider } from "./rider.js";
+import { checkClaudeKey } from "./claude.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { libraryPage, workoutNotFound, workoutPage } from "./workoutpages.js";
+import { aboutPage, aboutPost } from "./aboutpage.js";
+import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, suggestToday } from "./suggest.js";
+import { dailyHome, setupPage } from "./suggestpage.js";
 import { athleteInfo, getOwner, riderFor, runHrZones, setMyHrZones, setMyPace, setOwner, setRunBy, thresholds, validZones } from "./owner.js";
 import { SPORTS, parsePace, parseTime, sportOf, thresholdFromRace } from "./sport.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
@@ -19,7 +23,7 @@ import { garminSnapshot, getSnapshot, getTE, putSnapshot } from "./garminready.j
 import { applyThresholds, getThrSkip, skipThresholds } from "./garminthr.js";
 import { readinessPage } from "./readypage.js";
 import { LOGIN_ERRORS, TOKEN_ERR, loginPage, settingsPage, waitingPage } from "./settingspage.js";
-import { dayAction, dayPage, progressPage } from "./daypages.js";
+import { dailyProgressPage, dayAction, dayPage, progressPage } from "./daypages.js";
 import { shareCard, sharePage } from "./share.js";
 import { RUN_BUDGET_MS, aiRetryDue, checkReadiness, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteStale, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { loadPlan, removeFutureEvents, savePlan } from "./sync.js";
@@ -27,7 +31,7 @@ import { setNight } from "./night.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookReady } from "./webhook.js";
 import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
-import { NEXT_SLOT, NextRide } from "./layout.js";
+import { NEXT_SLOT, NextRide, TABS_END, TABS_START, cleanTabs, tabsHtml } from "./layout.js";
 import { render } from "./jsx.js";
 import { garminExchange } from "../garmin/api.js";
 import { garminFor, setGarminKey } from "../users.js";
@@ -85,10 +89,17 @@ export async function handleTrain(request: any, env: any, base: string, path: st
   const sharedEnv = env;
   env = riderEnv(env, rider.riderId);
   const owner = rider.owner;
+  // A rider's coach chat uses Claude only with their own Anthropic key (riderEnv leaves the owner's out).
+  if (!rider.isOwner) {
+    const key = await riderClaudeKey(sharedEnv, owner);
+    if (key) env = { ...env, ANTHROPIC_API_KEY: key };
+  }
   let athlete = null;
   if (owner) athlete = await athleteInfo(env, owner, exec).catch(() => null);
   const ctx: any = { env, base, url, exec, owner, athlete, ftp: athlete?.ftp || null, thr: thresholds(athlete), isOwner: rider.isOwner, riderId: rider.riderId, sharedEnv };
 
+  // The coach for riders on daily suggestions puts a new pick on the calendar in place of one already sent.
+  ctx.sendDaily = (pick: any, date: string) => (pick?.id && workoutById(pick.id) ? sendSuggestion(ctx, workoutById(pick.id)!, date) : Promise.resolve());
   const today = localDay(athlete?.timezone);
   if (!rider.isOwner) ctx.aiAllowed = (kind: any) => takeAI(env, kind, today);
   if (!rider.isOwner && method === "GET") await touchRider(sharedEnv, rider.riderId, today).catch(() => null);
@@ -118,7 +129,35 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
       }
     }
   }
-  return new Response(page.replace(NEXT_SLOT, card), { status: res.status, headers: res.headers });
+  let out = page.replace(NEXT_SLOT, card);
+  // The phone tabs: the rider's own pick (Settings, Phone tabs) in place of the default ones.
+  const a = out.indexOf(TABS_START), b = out.indexOf(TABS_END);
+  if (a >= 0 && b > a) {
+    const saved = await env.USERS.get<any>("train:tabs", "json").catch(() => null);
+    if (saved) {
+      const active = (out.slice(a, b).match(/data-active="([^"]*)"/) || [])[1] ?? "";
+      out = out.slice(0, a) + tabsHtml(base, active, cleanTabs(saved)) + out.slice(b + TABS_END.length);
+    }
+  }
+  return new Response(out, { status: res.status, headers: res.headers });
+}
+
+// Settings, Phone tabs: the four tabs a rider wants on their phone. Each select saves as it changes; picking a page
+// another slot already shows swaps the two. "reset" goes back to the defaults.
+async function saveTabs({ env, base }: any, form: any) {
+  if (form.get("reset")) {
+    await env.USERS.delete("train:tabs");
+    return redirect(`${base}/settings?tabs=reset#tabs`);
+  }
+  const old = cleanTabs(await env.USERS.get("train:tabs", "json").catch(() => null));
+  const picked = [0, 1, 2, 3].map((i) => String(form.get("t" + i) ?? old[i]));
+  for (let i = 0; i < 4; i++) {
+    if (picked[i] === old[i]) continue;
+    const j = picked.findIndex((p, k) => k !== i && p === picked[i]);
+    if (j >= 0) picked[j] = old[i];
+  }
+  await env.USERS.put("train:tabs", JSON.stringify(cleanTabs(picked)));
+  return redirect(`${base}/settings?tabs=saved#tabs`);
 }
 
 // A page shown from the saved plan asks /rides/check for new rides after it loads, and reloads when one came in.
@@ -162,7 +201,11 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       plan && garminFor(owner) ? getTE(env, today) : null,
       plan && garminFor(owner) ? getThrSkip(env) : null,
     ]);
-    if (!plan) return noPlanHome(base, athlete, ctx.ftp, !owner);
+    if (!plan) {
+      const st = await loadSuggest(env);
+      if (st.prefs && owner) return suggestHome(ctx, st, today);
+      return noPlanHome(base, athlete, ctx.ftp, !owner);
+    }
     const res = homeWithPlan({ ...ctx, trace, liftTrace, updating, gsnap, te, thrSkip }, plan, today);
     return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today)) ? ridesCheck(res, base, true) : res;
   }
@@ -179,10 +222,29 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   }
   if (path === "/plan" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
-    if (!plan) return redirect(base + "/plan/new");
+    if (!plan) return (await loadSuggest(env)).prefs ? dailyProgressPage(ctx, today) : redirect(base + "/plan/new");
     return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(planPage(ctx, plan, today), base) : planPage(ctx, plan, today);
   }
-  if (path === "/plan/new" && method === "GET") return newPlanPage(base, today, "", null, await loadPlan(env), hasCoachAI(env));
+  if (path === "/plan/new" && method === "GET") {
+    const plan = await loadPlan(env);
+    // First plan: the form is filled in from the last 90 days on Intervals.icu.
+    const hist = !plan && owner ? await history(owner, today) : null;
+    return newPlanPage(base, today, "", hist ? historyPrev(hist) : null, plan, hasCoachAI(env), hist);
+  }
+  if (path === "/suggest/setup" && method === "GET") {
+    const st = await loadSuggest(env);
+    return setupPage(ctx, st, !st.prefs && owner ? await history(owner, today) : null);
+  }
+  if (path === "/suggest/setup" && method === "POST") {
+    const st = await loadSuggest(env);
+    const prefs = prefsFromForm(await request.formData());
+    if ("error" in prefs) return setupPage(ctx, st, null, prefs.error);
+    st.prefs = prefs;
+    delete st.picks[today]; // picked again with the new preferences
+    await saveSuggest(env, st, today);
+    return redirect(base + "/");
+  }
+  if (path === "/suggest" && method === "POST") return suggestAction(ctx, await request.formData(), today);
   if (path === "/plan/week" && method === "GET") {
     const plan = await loadPlan(env);
     return plan ? weekPage(base, plan) : redirect(base + "/plan/new");
@@ -264,6 +326,8 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (!DATE_RE.test(date)) return redirect(base + "/plan");
     return dayAction(ctx, date, form, today);
   }
+  if (path === "/about-you" && method === "GET") return aboutPage(ctx, await loadPlan(env));
+  if (path === "/about-you" && method === "POST") return aboutPost(ctx, await request.formData(), await loadPlan(env));
   if (path === "/coach" && method === "GET") return coachPage(ctx, await loadPlan(env), today);
   if (path === "/coach/reply" && method === "GET") return coachReply(ctx, url.searchParams.get("cid"), today);
   if (path === "/coach" && method === "POST") return coachPost(ctx, await request.formData(), today, (request.headers.get("accept") || "").includes("application/json"));
@@ -292,7 +356,9 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
     };
     const vals = { ftp: val("ftp", 50, 600), lthr: val("lthr", 100, 230) };
-    const back = base + (form.get("back") === "readiness" ? "/readiness" : "/");
+    const to = form.get("back");
+    const back = base + (to === "readiness" ? "/readiness" : to === "settings" ? "/settings" : "/");
+    const hash = to === "settings" ? "#ftp" : "";
     if (!vals.ftp && !vals.lthr) return redirect(back);
     if (form.get("do") === "skip") {
       await skipThresholds(env, vals);
@@ -301,10 +367,10 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     try {
       const done = await applyThresholds(owner.cred, vals);
       await env.USERS.delete("train:athlete").catch(() => null);
-      return redirect(`${back}?thr=${done}`);
+      return redirect(`${back}?thr=${done}${hash}`);
     } catch (e: any) {
       console.log("threshold update failed:", String(e?.message || e));
-      return redirect(`${back}?threrr=${e?.scope ? "scope" : "failed"}`);
+      return redirect(`${back}?threrr=${e?.scope ? "scope" : "failed"}${hash}`);
     }
   }
   if (path === "/settings/readiness" && method === "POST") {
@@ -318,7 +384,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   }
   if (path === "/progress" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
-    if (!plan) return redirect(base + "/plan/new");
+    if (!plan) return (await loadSuggest(env)).prefs ? dailyProgressPage(ctx, today) : redirect(base + "/plan/new");
     return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(progressPage(ctx, plan, today), base) : progressPage(ctx, plan, today);
   }
   if (path === "/plan/sync" && method === "POST") return syncNow(ctx, today);
@@ -339,6 +405,8 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/settings/pace" && method === "POST") return savePace(ctx, await request.formData());
   if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await request.formData());
   if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await request.formData());
+  if (path === "/settings/tabs" && method === "POST") return saveTabs(ctx, await request.formData());
+  if (path === "/settings/claude" && method === "POST" && !ctx.isOwner) return claudeKeyAction(ctx, await request.formData());
   // Picking the account, riders and the Intervals.icu webhook are the owner's.
   if (path.startsWith("/settings/") && !ctx.isOwner) return redirect(base + "/settings");
   if (path === "/settings" && method === "POST" && !ctx.isOwner) return redirect(base + "/settings");
@@ -354,6 +422,60 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     return redirect(`${base}/settings?${ok ? "saved=1" : "err=1"}`);
   }
   return new Response("Not found", { status: 404 });
+}
+
+// ---------- daily suggestions (suggest.ts) ----------
+// The last 90 days of activities, read once for the setup forms. Null when there's too little or the read fails.
+async function history(owner: any, today: string) {
+  const acts = await withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -90)}&newest=${today}`), 8000, "history").catch(() => null);
+  return Array.isArray(acts) ? historyScan(acts, today) : null;
+}
+async function suggestHome(ctx: any, st: any, today: string) {
+  const { recent, ready, checkin } = await suggestInputs(ctx.env, ctx.owner, today);
+  const had = st.picks[today];
+  const pick = suggestToday(st, recent, ready, checkin, today);
+  if (pick !== had) await saveSuggest(ctx.env, st, today);
+  return dailyHome(ctx, st, pick, recent, ready, today);
+}
+// The day's workout on the rider's Intervals.icu calendar; one per day (the same external_id is replaced).
+async function sendSuggestion(ctx: any, w: Workout, date: string) {
+  const event = {
+    category: "WORKOUT",
+    start_date_local: `${date}T00:00:00`,
+    type: SPORTS[sportOf(w)].type,
+    name: w.name,
+    description: `${w.about}\n\n${toIntervalsText(w.steps, { sport: sportOf(w), pace: ctx.thr?.pace, by: ctx.thr?.runBy, hrZones: ctx.thr?.hrZones })}`,
+    external_id: `train-daily-${date}`,
+  };
+  await intervals(ctx.owner.cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([event]) });
+}
+// Send / Another / Easy on Today's suggestion. A new pick replaces one already sent on the calendar too.
+async function suggestAction(ctx: any, form: any, today: string) {
+  const { env, base, owner } = ctx;
+  const st = await loadSuggest(env);
+  if (!st.prefs || !owner) return redirect(base + "/");
+  const act = String(form.get("do") || "");
+  let pick = st.picks[today];
+  const wasSent = !!pick?.sent;
+  if (act === "another" || act === "easy") {
+    const { recent, ready, checkin } = await suggestInputs(env, owner, today);
+    pick = suggestToday(st, recent, ready, checkin, today, { another: act === "another", easy: act === "easy" })!;
+  }
+  let q = "";
+  if (pick?.id && (act === "send" || wasSent)) {
+    const w = workoutById(pick.id);
+    try {
+      if (w) await sendSuggestion(ctx, w, today);
+      pick.sent = true;
+      q = act === "send" ? "?sent=1" : "";
+    } catch (e: any) {
+      console.log("suggestion send failed:", String(e?.message || e));
+      pick.sent = false;
+      q = "?err=send";
+    }
+  }
+  await saveSuggest(env, st, today);
+  return redirect(base + "/" + q);
 }
 
 async function sendWorkout(ctx: any, w: Workout, form: any) {
@@ -453,6 +575,22 @@ async function garminAction({ sharedEnv, base, owner, isOwner }: any, form: any)
   }
   if (!(await setGarminKey(sharedEnv, id, key, token, opts))) return err("Couldn't find your account record. Sign out and sign in with Intervals.icu again.");
   return back("garmin=saved");
+}
+
+// A rider's own Anthropic key for their coach chat: checked with Anthropic, then saved encrypted; or removed.
+async function claudeKeyAction({ sharedEnv, base, riderId }: any, form: any) {
+  const back = (q: string) => redirect(`${base}/settings?${q}#claude`);
+  const err = (m: string) => back("claudeerr=" + encodeURIComponent(m));
+  if (form.get("action") === "remove") {
+    await setRiderClaudeKey(sharedEnv, riderId, null);
+    return back("claude=removed");
+  }
+  const key = String(form.get("ckey") || "").trim();
+  if (!/^sk-ant-[\w-]{20,300}$/.test(key)) return err("Paste your Anthropic API key (it starts with sk-ant-).");
+  const why = await checkClaudeKey(sharedEnv, key);
+  if (why) return err(why);
+  if (!(await setRiderClaudeKey(sharedEnv, riderId, key))) return err("Couldn't find your account record. Sign out and sign in with Intervals.icu again.");
+  return back("claude=saved");
 }
 
 // Cron trigger: adapt the plan each morning and keep the next 14 days on the calendar.

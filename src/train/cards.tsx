@@ -2,6 +2,7 @@
 // effect, strength and other session cards, the Garmin threshold offer, the coach's workout preview and the status
 // marks in plan lists. The logic behind them stays in score.ts, garminready.ts, garminthr.ts and photo.ts.
 
+import { fuelFor } from "./fuel.js";
 import { HrGraph, PowerGraph, StepRows, ZoneLegend, alignTrace, summaryLine } from "./graph.js";
 import { scoreClass, scoreText } from "./score.js";
 import { teFor } from "./garminready.js";
@@ -398,7 +399,7 @@ export const liftCards = (plan: Plan, date: Day, traces: any, base: string, from
 
 const NAMES: Record<string, string> = { ftp: "FTP", lthr: "LTHR" };
 const shortDay = (d: string) => (d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "");
-const ThrError = ({ base, err }: { base: string; err: string }) =>
+export const ThrError = ({ base, err }: { base: string; err: string }) =>
   err === "scope" ? (
     <p class="note bad">
       Intervals.icu didn't let Watts Next change your settings. <a href={`${base}/login/intervals`}>Sign in with Intervals.icu again</a> to allow it, then try again.
@@ -523,3 +524,18 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
 }
 /** DraftCard as an HTML string: the coach chat sends it to the page as JSON when a draft changes. */
 export const draftCard = (base: string, d: any, cid: string, today: Day, error = "") => render(<DraftCard base={base} d={d} cid={cid} today={today} error={error} />);
+
+// "Fuel" line under a planned workout (fuel.ts): carbs per hour and when to start, for long or hard sessions.
+export function FuelNote({ w }: { w: any }) {
+  const f = fuelFor(w);
+  if (!f) return null;
+  return (
+    <p class="fuel">
+      <b>Fuel</b>
+      <span>
+        {f.text}
+        {f.before ? ` ${f.before}` : ""}
+      </span>
+    </p>
+  );
+}

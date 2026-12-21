@@ -94,9 +94,10 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   const ready = gr ? { ...gr, form: own.form } : own;
   // night: what the card shows (left out or not, why, and whether it was the rider's choice or auto-detect).
   const night = skipNight || autoNight || choice === false ? { ignored: skipNight, auto: autoNight, choice } : undefined;
-  const record = { date: today, at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, garmin: !!garmin, source: gr ? "garmin" : undefined, checkin: checkin || null, night };
+  const record = { date: today, at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: gr ? "garmin" : undefined, checkin: checkin || null, night };
   return { ready, record, acts, checkin };
 }
+const num1 = (v: any) => (v == null || !Number.isFinite(Number(v)) ? undefined : Math.round(Number(v) * 10) / 10);
 // The snapshot's HRV nights added to garminDays' result, as garminHrv would.
 const hrvFromSnap = (snap: any, gdays: any) => {
   const out = { ...(gdays || {}) };
@@ -269,13 +270,16 @@ export function aiRetryDue(plan: Plan, today: Day, now = Date.now()) {
   return !!(plan?.aiDaily && r && r.date === today && r.by === "rules-fallback" && !r.pending && (r.aiTries || 0) < AI_TRIES && now - (Date.parse(r.at) || 0) >= AI_RETRY_MS);
 }
 
-// The plan the coach's note was written for: today and the next 6 days (rides, status, strength days). When it
+// The plan the coach's note was written for: today and the next 6 days (rides, status, strength days, today's
+// finished strength session). When it
 // changes later (a ride moved in the coach chat or on a day page, a new week), the note is out of date.
 export function noteSig(plan: Plan, today: Day) {
   const end = addDays(today, 7);
   const rides = allSessions(plan).filter((s) => s.date >= today && s.date < end).map((s) => `${s.date}:${s.workoutId}:${s.status}`);
   const lifts = Object.keys(plan.strengthDates || {}).filter((d) => d >= today && d < end);
-  return [...rides, ...lifts.map((d) => "S" + d)].join("|");
+  // Today's strength session once it's recorded, so a note written before the session is written again after it.
+  const lifted = plan.lifts?.[today] ? [`L${today}:${plan.lifts[today].id || ""}`] : [];
+  return [...rides, ...lifts.map((d) => "S" + d), ...lifted].join("|");
 }
 export const noteStale = (plan: Plan, today: Day) => !!(plan?.note && plan.note.date === today && plan.note.sig != null && plan.note.sig !== noteSig(plan, today));
 const noteFor = (plan: Plan, today: Day, text: string) => ({ date: today, text, v: NOTE_V, sig: noteSig(plan, today) });
