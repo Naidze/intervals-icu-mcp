@@ -85,9 +85,15 @@
   padding: 6px 12px;
   font-size: 13px;
 }
+/* the (i) sits in the middle of the title's height */
+.chathead h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .chathead h1 button.info {
-  margin-left: 6px;
-  top: -0.2em;
+  margin: 0;
+  top: 0;
 }
 /* The chat page fills the screen, so the composer sits at the bottom even when the chat is short or empty
    (and stays stuck there while scrolling a long chat). */
