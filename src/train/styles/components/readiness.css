@@ -309,6 +309,12 @@ svg.ch {
   font-size: 12px;
   color: var(--muted);
 }
+.gstats .gcl {
+  grid-column: 1;
+}
+.gstats .gcr {
+  grid-column: 2;
+}
 .gstats b {
   font-size: 17px;
 }

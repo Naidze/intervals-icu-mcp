@@ -404,10 +404,12 @@ function Sections({ snap, athlete, base, fetched }: { snap: any; athlete: any; b
 export function TrainingStatus({ snap, athlete }: { snap: any; athlete: any }) {
   if (!snap || !(snap.status || snap.vo2 || snap.hr?.lthr)) return null;
   const cells: Child[] = [];
-  if (snap.vo2?.bike != null) cells.push(<div><span>VO2max (bike)</span><b>{Math.round(snap.vo2.bike)}</b><Spark vals={(snap.vo2.trend || []).map((p: any) => p[1])} /></div>);
-  if (snap.vo2?.run != null) cells.push(<div><span>VO2max (run)</span><b>{Math.round(snap.vo2.run)}</b></div>);
-  if (snap.ftp?.w && snap.ftp.w !== athlete?.ftp) cells.push(<div><span>FTP (Garmin)</span><b>{snap.ftp.w} W</b><em>Intervals.icu has {athlete?.ftp ? `${athlete.ftp} W` : "none"}</em></div>);
-  if (snap.hr?.lthr) cells.push(<div><span>LTHR</span><b>{snap.hr.lthr} bpm</b><em>Garmin</em></div>);
+  // Bike on the left (VO2max, FTP), run on the right (VO2max, LTHR); each pinned to its column so a missing one leaves its spot empty.
+  const ftp = snap.ftp?.w || athlete?.ftp;
+  if (snap.vo2?.bike != null) cells.push(<div class="gcl"><span>VO2max (bike)</span><b>{Math.round(snap.vo2.bike)}</b><Spark vals={(snap.vo2.trend || []).map((p: any) => p[1])} /></div>);
+  if (snap.vo2?.run != null) cells.push(<div class="gcr"><span>VO2max (run)</span><b>{Math.round(snap.vo2.run)}</b></div>);
+  if (ftp) cells.push(<div class="gcl"><span>FTP</span><b>{ftp} W</b><em>{!snap.ftp?.w ? "Intervals.icu" : athlete?.ftp && athlete.ftp !== snap.ftp.w ? `Garmin · Intervals.icu has ${athlete.ftp} W` : "Garmin"}</em></div>);
+  if (snap.hr?.lthr) cells.push(<div class="gcr"><span>LTHR</span><b>{snap.hr.lthr} bpm</b><em>Garmin</em></div>);
   return (
     <>
       <h2 id="status" class="ts-h">Training status</h2>
