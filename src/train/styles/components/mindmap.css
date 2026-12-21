@@ -1,0 +1,157 @@
+/* About you (aboutpage.tsx): the 3D knowledge graph card, then the facts as cards per branch. */
+.kg {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 65%),
+    var(--card);
+}
+.kg canvas {
+  display: block;
+  width: 100%;
+  height: 440px;
+  touch-action: none;
+  cursor: grab;
+}
+.kg-tip {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.kg-info {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  backdrop-filter: blur(6px);
+}
+.kg-info b {
+  font-size: 14px;
+}
+.kg-info span {
+  font-size: 12px;
+  color: var(--muted);
+}
+h2.kg-h {
+  margin: 24px 0 10px;
+  font-size: 17px;
+}
+.mm {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+.mm-br {
+  position: relative;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--c);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.mm-br h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.mm-br h2 i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--c);
+}
+.mm-br ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mm-br li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 6px 5px 11px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c) 14%, var(--card));
+  font-size: 13px;
+  line-height: 1.35;
+}
+.mm-br li.auto {
+  padding-right: 11px;
+  background: var(--soft);
+  color: var(--gtext);
+}
+.mm-br li em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.mm-br li form {
+  display: contents;
+}
+button.mm-x {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+  flex: none;
+}
+button.mm-x:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+.mm-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mm-add {
+  margin-top: 12px;
+}
+.mm-add .cardfoot select {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+@media (min-width: 720px) {
+  .mm {
+    grid-template-columns: 1fr 1fr;
+  }
+  .kg canvas {
+    height: 520px;
+  }
+  .kg-info {
+    left: auto;
+    width: 340px;
+  }
+}
+@media (min-width: 1100px) {
+  .mm {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+}

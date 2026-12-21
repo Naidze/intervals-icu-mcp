@@ -69,6 +69,16 @@ const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", GEMINI_API_KEY: "demo",
 store.set("user:demo", JSON.stringify({ name: "Demo Rider", athleteId: "i0", apiKey: "demo", garminKey: "demo-garmin", garminSavedAt: "2026-11-01T00:00:00Z" }));
 store.set("athlete:i0", "demo");
 store.set("train:owner", "i0");
+// What the coach knows about the demo rider (About you page, brain.ts): some typed, some remembered from chat.
+store.set("train:brain", JSON.stringify({ facts: [
+  { id: "f1", branch: "goals", text: "Wants to finish the gran fondo under 5 hours", by: "you", at: "2026-11-02T08:00:00Z" },
+  { id: "f2", branch: "training", text: "Bike-commutes 25 min each way on weekdays", by: "coach", at: "2026-11-05T08:00:00Z" },
+  { id: "f3", branch: "health", text: "Left knee gets sore on long climbs", by: "coach", at: "2026-11-09T08:00:00Z" },
+  { id: "f4", branch: "life", text: "Busy at work in the last week of each month", by: "you", at: "2026-11-10T08:00:00Z" },
+  { id: "f5", branch: "likes", text: "Loves over-unders, finds long Z2 indoors boring", by: "you", at: "2026-11-12T08:00:00Z" },
+  { id: "f6", branch: "gear", text: "Smart trainer at home, power meter on the road bike", by: "you", at: "2026-11-12T08:10:00Z" },
+  { id: "f7", branch: "health", text: "Sleeps badly after late evening sessions", by: "coach", at: "2026-11-20T08:00:00Z" },
+] }));
 
 // Imported after the env exists (modules read nothing at import time, but keep it obvious).
 const { default: worker } = await import("../src/index.js");
