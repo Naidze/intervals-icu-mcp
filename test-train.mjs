@@ -1,5 +1,6 @@
 // Tests for /watts-next (owner-only training coach): mock KV + Intervals.icu, drive the worker end to end.
 import worker from "./src/index.js";
+import { mdHtml } from "./src/train/markdown.js";
 import { WORKOUTS, CATEGORIES, cadenceOf, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
 import { adaptToday, isWeeklyStrength, applyLifts, applyRpe, greatRestore, longerOption, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
@@ -2456,15 +2457,35 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     assert(r.headers.get("location") === "/watts-next/settings?claude=removed#claude" && !JSON.parse(store.get("train:rider:i2")).anthropicKey, "a rider can remove their key");
     cookie = ownerCookie;
     html = await (await req("/watts-next/settings")).text();
-    assert(html.includes("On, with the ANTHROPIC_API_KEY secret") && !html.includes('name="ckey"'), "the owner sees their own key's status");
-    const seen = AK.models;
-    await post("/watts-next/settings/claude", { action: "save", ckey: RIDER_KEY });
-    assert(AK.models === seen, "the owner's key comes from the secret, not a form");
+    assert(html.includes("On, with the ANTHROPIC_API_KEY secret") && html.includes("Save key here") && /id="crepf"[^>]*hidden/.test(html), "the owner sees the secret in use, with a hidden form to save a key here instead");
+    assert(html.includes('class="setjump"') && html.includes('id="app"') && html.indexOf('id="account"') < html.indexOf('id="training"') && html.indexOf('id="training"') < html.indexOf('id="app"') && html.indexOf('id="app"') < html.indexOf('id="riders"') && html.indexOf('id="riders"') < html.indexOf('id="advanced"'), "owner Settings come in groups: account, training data, coach & app, riders, advanced");
+    const OWNER_SAVED = "sk-ant-saved-3333333333333333333333";
+    r = await post("/watts-next/settings/claude", { action: "save", ckey: OWNER_SAVED });
+    const ownerRec = JSON.parse(store.get("train:claude-key") || "null");
+    assert(r.headers.get("location") === "/watts-next/settings?claude=saved#claude" && ownerRec?.key && (!env.CREDENTIALS_KEY || ownerRec.key !== OWNER_SAVED) && ownerRec.savedAt, "the owner can save their key in Settings (sealed when CREDENTIALS_KEY is set)");
+    assert(!JSON.parse(store.get("train:rider:i2")).anthropicKey && ![...store.keys()].some((k) => k.startsWith("train:u:") && k.endsWith(":claude-key")), "the owner's saved key isn't in any rider's space");
+    html = await (await req("/watts-next/settings")).text();
+    assert(html.includes("Your key, added") && !html.includes("On, with the ANTHROPIC_API_KEY secret") && html.includes("Riders never use it"), "with a saved key the owner sees it in use instead of the secret");
+    AK.keys = [];
+    await post("/watts-next/coach", { q: "owner hi" });
+    assert(AK.keys.length && AK.keys.every((k) => k === OWNER_SAVED), "the owner's chat uses the saved key over the secret");
+    delete env.ANTHROPIC_API_KEY;
+    AK.keys = [];
+    await post("/watts-next/coach", { q: "owner hi, no secret" });
+    assert(AK.keys.length && AK.keys.every((k) => k === OWNER_SAVED), "with the secret deleted the owner's chat still uses Claude with the saved key");
+    cookie = riderCookie;
+    AK.keys = [];
+    await post("/watts-next/coach", { q: "rider hi" });
+    assert(!AK.keys.includes(OWNER_SAVED), "a rider's chat never uses the owner's saved key");
+    cookie = ownerCookie;
+    r = await post("/watts-next/settings/claude", { action: "remove" });
+    html = await (await req("/watts-next/settings")).text();
+    assert(r.headers.get("location") === "/watts-next/settings?claude=removed#claude" && !store.has("train:claude-key") && html.includes('name="ckey"') && html.includes("Use my key"), "the owner can remove the saved key; with no secret the key form shows");
     cookie = riderCookie;
     delete env.ANTHROPIC_API_KEY;
     globalThis.fetch = saveFetch;
     // (the chat these checks left in the rider's space would upset the counts below)
-    for (const k of [...store.keys()]) if (k.startsWith("train:u:i2:") && !keysBefore.has(k)) store.delete(k);
+    for (const k of [...store.keys()]) if ((k.startsWith("train:u:i2:") || k.startsWith("train:claude-use:")) && !keysBefore.has(k)) store.delete(k);
   }
   r = await post("/watts-next/settings", { owner: "i2" });
   assert(r.status === 303 && store.get("train:owner") !== "i2", "a rider can't pick the account");
@@ -3603,5 +3624,13 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   env.GEMINI_API_KEY = savedKey;
   MOCKW = savedW;
   MOCKA = savedA;
+}
+// Coach answers: Markdown the models write becomes safe HTML (bold, lists), never raw ** or injected tags.
+{
+  const h = mdHtml("Good work today.\n\n**This week:**\n- Mon: *easy* 45 min\n- Wed: 4x8 min `Z4`\n\n1. Eat\n2. Sleep");
+  assert(h === '<p>Good work today.</p><p><b>This week:</b></p><ul><li>Mon: <i>easy</i> 45 min</li><li>Wed: 4x8 min <code>Z4</code></li></ul><ol><li>Eat</li><li>Sleep</li></ol>', "markdown: paragraphs, bold, italic, code, bullet and numbered lists");
+  assert(mdHtml("<script>alert(1)</script> **<img src=x>**") === "<p>&lt;script&gt;alert(1)&lt;/script&gt; <b>&lt;img src=x&gt;</b></p>", "markdown: HTML in an answer is escaped, never run");
+  assert(mdHtml("Line one\nline two") === "<p>Line one<br>line two</p>" && mdHtml("## Plan\nRide 2*30 min, 3 * 4") === "<p><b>Plan</b></p><p>Ride 2*30 min, 3 * 4</p>", "markdown: line breaks kept, headings become bold lines, lone stars stay");
+  assert(mdHtml("Use snake_case_names and 5 x 3") === "<p>Use snake_case_names and 5 x 3</p>", "markdown: underscores inside words stay");
 }
 console.log(`\nall ${n} train tests passed`);
