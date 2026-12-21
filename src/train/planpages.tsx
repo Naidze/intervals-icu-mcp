@@ -4,6 +4,8 @@ import { fmtPace, paceAt, unitsOf } from "./sport.js";
 import { addDays, plainDates } from "../util.js";
 import { PowerGraph, longDur, summaryLine } from "./graph.js";
 import { ActionList, trainPage } from "./layout.js";
+import { StartChoices } from "./suggestpage.js";
+import { historyLine, type History } from "./suggest.js";
 import { render, type Child } from "./jsx.js";
 import { NeedOwner } from "./workoutpages.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
@@ -328,13 +330,16 @@ export function noPlanHome(base: string, athlete: any, ftp: number | null, noAcc
     <>
       {noAccount ? <NeedOwner base={base} /> : null}
       <h1>{athlete?.name ? `Hi, ${athlete.name.split(" ")[0]}` : "Welcome"}</h1>
-      <p class="sub">{ftp ? `FTP ${ftp} W. ` : ""}Tell me what you're training for and when you can ride. You'll get a plan built in phases, and it goes straight to your Intervals.icu calendar.</p>
-      <a class="btn" href={`${base}/plan/new`}>
-        Set your goal
-      </a>{" "}
-      <a class="btn ghost" href={`${base}/workouts`}>
-        Browse workouts
-      </a>
+      <p class="sub">{ftp ? `FTP ${ftp} W. ` : ""}How do you want to train? You can switch any time.</p>
+      <StartChoices base={base} />
+      <div class="card rowcard">
+        <div class="cardfoot">
+          <span>Or just look around the workout library.</span>
+          <a class="btn ghost" href={`${base}/workouts`}>
+            Browse
+          </a>
+        </div>
+      </div>
     </>,
     { active: "" }
   );
@@ -949,7 +954,7 @@ const Radio = ({ name, value, label, checked, hint = "" }: { name: string; value
   </label>
 );
 
-export function newPlanPage(base: string, today: string, err = "", prev: any = null, plan: any = null, ai = false) {
+export function newPlanPage(base: string, today: string, err = "", prev: any = null, plan: any = null, ai = false, hist: History | null = null) {
   const v = (k: string, d = "") => prev?.get(k) ?? d;
   const sport = prev ? (prev.get("sport") === "run" ? "run" : "ride") : plan && isRunGoal(plan.goal) ? "run" : "ride";
   const run = sport === "run";
@@ -962,7 +967,7 @@ export function newPlanPage(base: string, today: string, err = "", prev: any = n
     <>
       <h1>Set your goal</h1>
       <p class="sub">Your plan starts this week. You can change days and workouts later.</p>
-      {err ? <div class="flash err">{err}</div> : null}
+      {err ? <div class="flash err">{err}</div> : hist ? <div class="flash ok">{historyLine(hist)} Your days, level and strength days below are filled in from that.</div> : null}
       <form method="post" action={`${base}/plan`} id="goal" data-busy={JSON.stringify(BUSY_RULES)} data-busy-ai={JSON.stringify(BUSY_AI)}>
         <div class="card">
           <h2 class="first">Cycling or running?</h2>

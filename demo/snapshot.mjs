@@ -580,6 +580,12 @@ await USERS.put(
   ])
 );
 
+// DEMO_DAILY=1: a rider without a plan, on daily suggestions (40% runs). Only for previews, not the portfolio.
+if (process.env.DEMO_DAILY) {
+  store.delete("train:plan");
+  store.set("train:suggest", JSON.stringify({ prefs: { sport: "both", runShare: 40, minutes: { 1: 0, 2: 60, 3: 75, 4: 0, 5: 45, 6: 120, 7: 90 }, level: "intermediate" }, picks: {} }));
+}
+
 // ---------- crawl and write ----------
 const SKIP = [/^\/settings/, /^\/privacy/, /^\/logout/, /^\/login/, /^\/coach\/reply/, /^\/refresh/];
 const KEEP_PARAMS = new Set(["c", "d", "s"]); // library filters (category, length, sport); other query strings (flash messages, "for" a day) are dropped

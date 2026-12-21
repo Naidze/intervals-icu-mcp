@@ -155,3 +155,40 @@ button.mm-x:hover {
     grid-template-columns: 1fr 1fr 1fr;
   }
 }
+
+/* Daily suggestions (suggestpage.tsx). */
+.sg-ready {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.sg-ready > div:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sg-ready small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.sg-why {
+  margin: 12px 0 0;
+  font-size: 15px;
+}
+.share-box {
+  margin-top: 16px;
+}
+.share-box input[type="range"] {
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--accent);
+}
+.rowcard .cardfoot b.text-ink {
+  font-weight: 650;
+}
+#sugg-setup .card + .card,
+.sg-done + .card {
+  margin-top: 12px;
+}
