@@ -8,7 +8,7 @@ import { intervals } from "../intervals/api.js";
 import { DATE_RE, addDays, hm } from "../util.js";
 import { checkToken, endSession, getSession, sameOrigin, startSession } from "./auth.js";
 import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeRider, riderClaudeKey, riderEnv, setRiderClaudeKey, touchRider } from "./rider.js";
-import { checkClaudeKey } from "./claude.js";
+import { checkClaudeKey, ownerClaudeKey, setOwnerClaudeKey } from "./claude.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { libraryPage, workoutNotFound, workoutPage } from "./workoutpages.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
@@ -90,13 +90,21 @@ export async function handleTrain(request: any, env: any, base: string, path: st
   env = riderEnv(env, rider.riderId);
   const owner = rider.owner;
   // A rider's coach chat uses Claude only with their own Anthropic key (riderEnv leaves the owner's out).
+  // The owner's key saved in Settings wins over the ANTHROPIC_API_KEY secret (read only where the chat or
+  // Settings need it). claudeKey: where the key in use comes from, for Settings.
+  let claudeKey: any = null;
   if (!rider.isOwner) {
     const key = await riderClaudeKey(sharedEnv, owner);
     if (key) env = { ...env, ANTHROPIC_API_KEY: key };
+    if (key) claudeKey = { source: "saved", savedAt: owner?.anthropicSavedAt || null };
+  } else if (path.startsWith("/coach") || path.startsWith("/settings")) {
+    const saved = await ownerClaudeKey(env);
+    if (saved) env = { ...env, ANTHROPIC_API_KEY: saved.key };
+    claudeKey = saved ? { source: "saved", savedAt: saved.savedAt } : env.ANTHROPIC_API_KEY ? { source: "secret" } : null;
   }
   let athlete = null;
   if (owner) athlete = await athleteInfo(env, owner, exec).catch(() => null);
-  const ctx: any = { env, base, url, exec, owner, athlete, ftp: athlete?.ftp || null, thr: thresholds(athlete), isOwner: rider.isOwner, riderId: rider.riderId, sharedEnv };
+  const ctx: any = { env, base, url, exec, owner, athlete, ftp: athlete?.ftp || null, thr: thresholds(athlete), isOwner: rider.isOwner, riderId: rider.riderId, sharedEnv, claudeKey };
 
   // The coach for riders on daily suggestions puts a new pick on the calendar in place of one already sent.
   ctx.sendDaily = (pick: any, date: string) => (pick?.id && workoutById(pick.id) ? sendSuggestion(ctx, workoutById(pick.id)!, date) : Promise.resolve());
@@ -406,7 +414,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await request.formData());
   if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await request.formData());
   if (path === "/settings/tabs" && method === "POST") return saveTabs(ctx, await request.formData());
-  if (path === "/settings/claude" && method === "POST" && !ctx.isOwner) return claudeKeyAction(ctx, await request.formData());
+  if (path === "/settings/claude" && method === "POST") return claudeKeyAction(ctx, await request.formData());
   // Picking the account, riders and the Intervals.icu webhook are the owner's.
   if (path.startsWith("/settings/") && !ctx.isOwner) return redirect(base + "/settings");
   if (path === "/settings" && method === "POST" && !ctx.isOwner) return redirect(base + "/settings");
@@ -577,18 +585,24 @@ async function garminAction({ sharedEnv, base, owner, isOwner }: any, form: any)
   return back("garmin=saved");
 }
 
-// A rider's own Anthropic key for their coach chat: checked with Anthropic, then saved encrypted; or removed.
-async function claudeKeyAction({ sharedEnv, base, riderId }: any, form: any) {
+// Your own Anthropic key for your coach chat: checked with Anthropic, then saved encrypted; or removed. A rider's
+// goes on their record, the owner's in the owner's space (it then wins over the ANTHROPIC_API_KEY secret).
+async function claudeKeyAction({ env, sharedEnv, base, riderId, isOwner }: any, form: any) {
   const back = (q: string) => redirect(`${base}/settings?${q}#claude`);
   const err = (m: string) => back("claudeerr=" + encodeURIComponent(m));
   if (form.get("action") === "remove") {
-    await setRiderClaudeKey(sharedEnv, riderId, null);
+    if (isOwner) await setOwnerClaudeKey(env, null);
+    else await setRiderClaudeKey(sharedEnv, riderId, null);
     return back("claude=removed");
   }
   const key = String(form.get("ckey") || "").trim();
   if (!/^sk-ant-[\w-]{20,300}$/.test(key)) return err("Paste your Anthropic API key (it starts with sk-ant-).");
   const why = await checkClaudeKey(sharedEnv, key);
   if (why) return err(why);
+  if (isOwner) {
+    await setOwnerClaudeKey(env, key);
+    return back("claude=saved");
+  }
   if (!(await setRiderClaudeKey(sharedEnv, riderId, key))) return err("Couldn't find your account record. Sign out and sign in with Intervals.icu again.");
   return back("claude=saved");
 }

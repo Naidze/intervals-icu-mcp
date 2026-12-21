@@ -5,6 +5,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { AI_CONFIG } from "./ai-config.js";
 import { toTools } from "./workersai.js";
+import { openSecret, sealSecret } from "../util.js";
 import type { Env } from "../types.js";
 
 export const hasClaude = (env: Env) => !!env.ANTHROPIC_API_KEY;
@@ -94,4 +95,18 @@ export async function claudeUse(env: Env, month = thisMonth()) {
 export function claudeCost(u: any) {
   const p = AI_CONFIG.claudePrice;
   return (u.input * p.input + u.cacheRead * p.cacheRead + u.cacheWrite * p.cacheWrite + u.output * p.output) / 1e6;
+}
+
+// The owner's own Anthropic key, saved in Settings (KV train:claude-key in the owner's space, encrypted with
+// CREDENTIALS_KEY): wins over the ANTHROPIC_API_KEY secret, so the secret can be deleted. Riders' scoped KV can't
+// reach it. Returns { key, savedAt } or null.
+const OWNER_KEY = "train:claude-key";
+export async function ownerClaudeKey(env: Env) {
+  const rec = await env.USERS?.get<any>(OWNER_KEY, "json").catch(() => null);
+  const key = rec?.key ? await openSecret(env, rec.key).catch(() => null) : null;
+  return key ? { key, savedAt: rec.savedAt || null } : null;
+}
+export async function setOwnerClaudeKey(env: Env, key: string | null) {
+  if (key) await env.USERS.put(OWNER_KEY, JSON.stringify({ key: await sealSecret(env, key), savedAt: new Date().toISOString() }));
+  else await env.USERS.delete(OWNER_KEY);
 }

@@ -7,6 +7,7 @@ import { aiSteps, chat, geminiTrouble, hasCoachAI, stepName } from "./gemini.js"
 import { HOVER_JS } from "./graph.js";
 import { trainPage } from "./layout.js";
 import { Raw, render } from "./jsx.js";
+import { mdHtml } from "./markdown.js";
 import { DraftCard, draftCard } from "./cards.js";
 import { draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm, withThr } from "./photo.js";
 import { loadPlan, otherEvents, savePlan, syncPlan } from "./sync.js";
@@ -58,13 +59,13 @@ var chat=document.getElementById('chat'),ask=document.getElementById('ask'),q=do
 queue=[],busy=false,desk=window.matchMedia&&matchMedia('(hover:hover) and (pointer:fine)').matches;
 function bottom(smooth){window.scrollTo({top:document.documentElement.scrollHeight,behavior:smooth?'smooth':'auto'});}
 function near(){return window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-160;}
-function bubble(cls,text,small){var d=document.createElement('div');d.className='msg '+cls;d.textContent=text;if(small){var s=document.createElement('small');s.textContent=small;d.appendChild(s);}var n=chat.querySelector('p.note');if(n)n.remove();chat.appendChild(d);var w=chat.querySelector('.typing');if(w&&w!==d)chat.appendChild(w);return d;}
+function bubble(cls,text,small,html){var d=document.createElement('div');d.className='msg '+cls;if(html){var x=document.createElement('div');x.className='md';x.innerHTML=html;d.appendChild(x);}else d.textContent=text;if(small){var s=document.createElement('small');s.textContent=small;d.appendChild(s);}var n=chat.querySelector('p.note');if(n)n.remove();chat.appendChild(d);var w=chat.querySelector('.typing');if(w&&w!==d)chat.appendChild(w);return d;}
 function grow(){q.style.height='auto';q.style.height=Math.min(q.scrollHeight+2,160)+'px';go.disabled=!q.value.trim();}
 function typing(photo){var t=bubble('model typing','');t.innerHTML='<i></i><i></i><i></i>'+(photo?'<span class="tlabel">Reading your photo</span>':'<span class="sr">Coach is typing</span>');return t;}
 function hov(){if(window.wnHover)window.wnHover();}
 function card(d,o){if(o.card){d.classList.add('pmsg');d.insertAdjacentHTML('beforeend',o.card);}(o.updates||[]).forEach(function(u){var c=document.getElementById('pc-'+u.id);if(c)c.outerHTML=u.html;});hov();}
 function show(t,o,m){var stay=near();t.remove();var n=[];if(o.changes&&o.changes.length)n.push('Changed: '+o.changes.join(' '));if(o.memNote)n.push(o.memNote);if(o.viaNote)n.push(o.viaNote);
- var d=bubble(o.error?'model err':'model',o.reply,n.join(' · '));card(d,o);
+ var d=bubble(o.error?'model err':'model',o.reply,n.join(' · '),o.html);card(d,o);
  if(o.error){var b=document.createElement('button');b.type='button';b.className='retry';b.textContent='Retry';b.onclick=function(){d.remove();m.retry=true;queue.unshift(m);next();};d.appendChild(b);}
  if(stay)bottom(true);}
 function post(m){var fd=new FormData();fd.append('q',m.text);fd.append('cid',m.cid);if(m.retry)fd.append('retry','1');if(m.photo){fd.append('photo',m.photo);fd.append('thumb',m.thumb);}
@@ -213,7 +214,7 @@ function Msg({ m, base, today }: { m: any; base: string; today: string }) {
   return (
     <div class={`msg ${m.role}${m.error ? " err" : ""}${m.draft ? " pmsg" : ""}`}>
       {m.photo ? <img class="pthumb" src={m.photo} alt="Workout photo" /> : null}
-      {m.text}
+      {m.role === "model" && m.text ? <div class="md"><Raw html={mdHtml(m.text)} /></div> : m.text}
       {m.changes?.length ? <small>Changed: {m.changes.join(" ")}</small> : null}
       {memNote(m) ? (
         <small>
@@ -470,7 +471,7 @@ async function draftAction(ctx: any, form: any, pact: string, today: string, jso
 function replyJson(m: any, msgs: any, base: string, today: string) {
   const card = (x: any) => draftCard(base, x.draft, x.cid || "", today);
   const updates = (m.updates || []).map((id: any) => msgs.find((x: any) => x.role === "model" && x.cid === id && x.draft)).filter(Boolean).map((x: any) => ({ id: x.cid, html: card(x) }));
-  return { reply: m.text, changes: m.changes || [], via: m.via || null, viaNote: noteOf(m) || null, memNote: memNote(m) || null, ...(m.error ? { error: true } : {}), ...(m.draft ? { card: card(m) } : {}), ...(updates.length ? { updates } : {}) };
+  return { reply: m.text, html: m.text ? mdHtml(m.text) : null, changes: m.changes || [], via: m.via || null, viaNote: noteOf(m) || null, memNote: memNote(m) || null, ...(m.error ? { error: true } : {}), ...(m.draft ? { card: card(m) } : {}), ...(updates.length ? { updates } : {}) };
 }
 
 // GET /coach/reply?cid=…: the answer to that message once it's saved, else { pending: true }.
