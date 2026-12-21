@@ -113,3 +113,15 @@ div.cardhead span {
 .card + .card.rowcard {
   margin-top: 12px;
 }
+/* Owner Settings: the instant-update setup steps, folded under the account card's footer row. */
+details.hooksetup {
+  margin-top: 10px;
+}
+details.hooksetup summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 13px;
+}
+details.hooksetup ol {
+  margin-bottom: 0;
+}

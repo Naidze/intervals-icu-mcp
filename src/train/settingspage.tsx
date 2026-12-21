@@ -78,7 +78,7 @@ export function loginPage(base: string, env: Env, err = "", status = 200, cookie
 // ---------- settings cards ----------
 
 // The signed-in account (name, athlete id, FTP) with Sign out.
-function AccountCard({ base, owner, athlete, about }: { base: string; owner: any; athlete: any; about: string }) {
+function AccountCard({ base, owner, athlete, about, children }: { base: string; owner: any; athlete: any; about: string; children?: Child }) {
   const id = athlete?.id || owner?.athleteId || "";
   return (
     <div class="card">
@@ -94,6 +94,7 @@ function AccountCard({ base, owner, athlete, about }: { base: string; owner: any
         </form>
       </div>
       <p class="note">{about} Change zones in Intervals.icu; Watts Next picks them up within the hour. You stay signed in on this device for 90 days unless you sign out.</p>
+      {children}
     </div>
   );
 }
@@ -581,40 +582,47 @@ function Jumps({ items }: { items: [string, string][] }) {
   );
 }
 
-// Intervals.icu webhook status and setup steps.
-async function hookCard(env: Env, base: string, url: URL): Promise<Child> {
+// Instant updates (the Intervals.icu webhook): a footer row at the bottom of the owner's account card, with its
+// status and a Connect/Reconnect button, or the setup steps folded away while it isn't set up in Cloudflare.
+async function hookRow(env: Env, base: string, url: URL): Promise<Child> {
   const err = url.searchParams.get("hookerr");
-  const flash = err ? <p class="err">{err}</p> : url.searchParams.get("hooked") ? <p class="note text-accent">Connected.</p> : null;
+  const flash = err ? <p class="err">{err}</p> : url.searchParams.get("hooked") ? <p class="note text-accent">Instant updates connected.</p> : null;
   if (!webhookReady(env)) {
     const here = url.origin + base;
     return (
-      <div class="card">
-        <p class="note mt-0">Rides are picked up at the morning runs, when you open Today or check in. To pick them up within a minute or two of uploading:</p>
-        <ol class="note">
-          <li>
-            Create an app at <a href="https://intervals.icu/oauth/apply" rel="noopener">intervals.icu/oauth/apply</a> and wait for it to be approved.
-          </li>
-          <li>
-            In Intervals.icu Settings, find the app and press Manage App. Add the redirect URL <code>{here}/settings/connected</code> and the webhook URL <code>{here}/webhook</code> ticking ACTIVITY_UPLOADED and ACTIVITY_ANALYZED. For the webhook authorization header, make up a long random string and enter <code>Bearer &lt;string&gt;</code>.
-          </li>
-          <li>
-            In Cloudflare, add the secrets <code>INTERVALS_CLIENT_ID</code> and <code>INTERVALS_CLIENT_SECRET</code> from that page, and <code>INTERVALS_WEBHOOK_SECRET</code> set to the same random string.
-          </li>
-          <li>Come back here and press Connect.</li>
-        </ol>
-      </div>
+      <>
+        <div class="cardfoot" id="hook">
+          <span>Instant updates are off. Rides come in at the morning runs, when you open Today or check in.</span>
+        </div>
+        <details class="hooksetup">
+          <summary>Set up instant updates</summary>
+          <ol class="note">
+            <li>
+              Create an app at <a href="https://intervals.icu/oauth/apply" rel="noopener">intervals.icu/oauth/apply</a> and wait for it to be approved.
+            </li>
+            <li>
+              In Intervals.icu Settings, find the app and press Manage App. Add the redirect URL <code>{here}/settings/connected</code> and the webhook URL <code>{here}/webhook</code> ticking ACTIVITY_UPLOADED and ACTIVITY_ANALYZED. For the webhook authorization header, make up a long random string and enter <code>Bearer &lt;string&gt;</code>.
+            </li>
+            <li>
+              In Cloudflare, add the secrets <code>INTERVALS_CLIENT_ID</code> and <code>INTERVALS_CLIENT_SECRET</code> from that page, and <code>INTERVALS_WEBHOOK_SECRET</code> set to the same random string.
+            </li>
+            <li>Come back here and press Connect.</li>
+          </ol>
+        </details>
+      </>
     );
   }
-  const link = await webhookLink(env);
-  const last = await env.USERS.get("train:webhook:last");
+  const [link, last] = await Promise.all([webhookLink(env), env.USERS.get("train:webhook:last")]);
   return (
-    <div class="card row">
+    <>
       {flash}
-      <div class="grow note m-0">
-        {link ? `Connected. New rides are picked up within a minute or two of uploading.${last ? ` Last update ${last.slice(0, 16).replace("T", " ")} UTC.` : ""}` : "Set up in Cloudflare. Connect your Intervals.icu account so it sends new rides here."}
+      <div class="cardfoot" id="hook">
+        <span>
+          {link ? `Instant updates on: new rides arrive a minute or two after uploading.${last ? ` Last ${last.slice(0, 16).replace("T", " ")} UTC.` : ""}` : "Instant updates are off. Connect so Intervals.icu sends new rides here."}
+        </span>
+        <a class={`btn small${link ? " ghost" : ""}`} href={`${base}/settings/connect`}>{link ? "Reconnect" : "Connect"}</a>
       </div>
-      <a class={`btn${link ? " ghost" : ""}`} href={`${base}/settings/connect`}>{link ? "Reconnect" : "Connect"}</a>
-    </div>
+    </>
   );
 }
 
@@ -669,7 +677,7 @@ export async function settingsPage(ctx: any) {
   if (!ctx.isOwner) return riderSettingsPage(ctx);
   const { env, base, url, owner, athlete } = ctx;
   const fixed = !!env.OWNER_ATHLETE_ID;
-  const [choices, plan, riders, usage, hook, claude, tabs] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookCard(env, base, url), ctx.claudeKey ? claudeUse(env) : null, savedTabs(env)]);
+  const [choices, plan, riders, usage, hook, claude, tabs] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookRow(env, base, url), ctx.claudeKey ? claudeUse(env) : null, savedTabs(env)]);
   const source = plan?.readinessSource;
   const current = owner ? (owner.legacy ? "owner" : String(owner.athleteId)) : "";
   const q = url.searchParams;
@@ -693,7 +701,9 @@ export async function settingsPage(ctx: any) {
       <Group id="account" title="Account">
         <h2>Intervals.icu account</h2>
         {fixed ? (
-          <AccountCard base={base} owner={owner} athlete={athlete} about={about} />
+          <AccountCard base={base} owner={owner} athlete={athlete} about={about}>
+            {hook}
+          </AccountCard>
         ) : (
           <form class="card" method="post" action={`${base}/settings`}>
             <label for="o">Train with</label>
@@ -712,14 +722,13 @@ export async function settingsPage(ctx: any) {
             ) : (
               <p class="note">No members yet. Join at the connector's join page first.</p>
             )}
+            {hook}
           </form>
         )}
         <h2 id="garmin">Garmin</h2>
         <GarminCard base={base} owner={owner} url={url} source={source} />
         <h2 id="claude">Coach AI</h2>
         <ClaudeCard base={base} url={url} use={claude} claudeKey={ctx.claudeKey} isOwner showUse={false} />
-        <h2 id="hook">Instant updates</h2>
-        {hook}
         {fixed ? null : <ActionList items={[{ action: `${base}/logout`, title: "Sign out", sub: "Otherwise you stay signed in on this device for 90 days." }]} />}
       </Group>
       <Group id="training" title="Training data">
