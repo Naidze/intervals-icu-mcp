@@ -11,6 +11,7 @@ import { askJSON, failGroups, isWorkersQuota, planContext, readJSON, stepName, w
 import { moveSession, sessionAt, setWorkout, skipSession } from "./manage.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
 import { LIMITS, profileFor } from "./methods.js";
+import { loadBrain, type Brain } from "./brain.js";
 import type { Day, Plan, Session } from "../types.js";
 
 const DAYS = 7; // today and the next 6 days
@@ -51,7 +52,7 @@ Answer with JSON only:
 {"note": "2-3 short sentences for the rider about today as the TODAY line (and your changes) leave it: how to ride it and why anything changed; with no ride today, a rest or strength-day tip and the next ride. Warm and encouraging like a coach on the rider's side: a done ride starts with honest praise fitting its score (8+ \"Well done!\", 6-8 credit for getting it done, lower kind words, never scolding); add one sentence on what sessions like this do for the rider, from \"What it is good for\" in the TODAY line (no greetings, no markdown, no medical advice)",
  "changes": [{"action": "swap", "date": "YYYY-MM-DD", "workout_id": "id", "why": "short reason"}, {"action": "move", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "why": "..."}, {"action": "skip", "date": "YYYY-MM-DD", "why": "..."}, {"action": "restore", "date": "YYYY-MM-DD", "why": "..."}]}`;
 
-function prompt(plan: Plan, today: Day, athlete: any, checkin: any) {
+function prompt(plan: Plan, today: Day, athlete: any, checkin: any, brain: Brain | null = null) {
   const maxMin = Math.max(30, ...Object.values(plan.days || {}), ...(Object.values(weekOf(plan, today)?.days || {}) as number[]));
   const lib = WORKOUTS.filter((w: any) => w.duration <= maxMin * 60 && w.cat !== "test")
     .map((w: any) => `${w.id}|${w.cat}|${Math.round(w.duration / 60)}|${w.level}|${w.tss}`)
@@ -62,7 +63,7 @@ function prompt(plan: Plan, today: Day, athlete: any, checkin: any) {
   const c = checkin ? `Check-in today: ${[checkin.feel ? `feels ${checkin.feel}/5 (${FEELINGS[checkin.feel] || ""})` : "", checkin.sick ? "sick or injured" : ""].filter(Boolean).join(", ") || "given"}.` : "No check-in today.";
   const prof = profileFor(plan.goal);
   const goal = `What this plan is for: ${prof.focus}. Intensity spread: ${prof.intensity}. When swapping a hard session, prefer one of the goal's key categories for this phase.`;
-  return [planContext(plan, today, athlete), goal, c, originals.length ? withWeekdays(`Adjusted sessions (restore puts these back):\n${originals.join("\n")}`) : "", `Library (id|category|minutes|level|load):\n${lib}`].filter(Boolean).join("\n\n");
+  return [planContext(plan, today, athlete, { brain }), goal, c, originals.length ? withWeekdays(`Adjusted sessions (restore puts these back):\n${originals.join("\n")}`) : "", `Library (id|category|minutes|level|load):\n${lib}`].filter(Boolean).join("\n\n");
 }
 
 const clean = (t: string, n = 160) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -162,7 +163,7 @@ export async function aiAdapt(env: any, plan: any, today: string, ready: any, at
   };
   let reply;
   try {
-    reply = await askJSON(env, SYSTEM, prompt(plan, today, athlete, checkin), 3000, { timeoutMs });
+    reply = await askJSON(env, SYSTEM, prompt(plan, today, athlete, checkin, await loadBrain(env).catch(() => null)), 3000, { timeoutMs });
   } catch (e: any) {
     return fail(failReason(e), String(e?.message || e).slice(0, 200));
   }

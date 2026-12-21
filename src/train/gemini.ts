@@ -14,6 +14,7 @@ import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls, t
 import { AI_CONFIG, AI_NAMES, CHAINS, MODEL_NAMES } from "./ai-config.js";
 import { MCP_GROUPS, MCP_NAMES, declsFor, groupsFor, moreToolsDecl, runMcpTool } from "./coachtools.js";
 import { nightChoice, nightText, setNight } from "./night.js";
+import { addFact, brainLine, forgetByText, isBranch, loadBrain, BRANCHES, type Brain } from "./brain.js";
 import type { Day, Env, Plan, Week } from "../types.js";
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -549,7 +550,7 @@ const nightLine = (n: any) =>
 
 // back / ahead: days of sessions before and after today; log: how many recent changes. The chat sends less (see
 // CHAT_CONTEXT): smaller prompts answer faster and use fewer neurons.
-export function planContext(plan: any, today: string, athlete: any, { back = 7, ahead = 14, log = 5, calendar = null }: any = {}) {
+export function planContext(plan: any, today: string, athlete: any, { back = 7, ahead = 14, log = 5, calendar = null, brain = null }: any = {}) {
   const wk = weekOf(plan, today);
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
   const lines = [
@@ -557,6 +558,7 @@ export function planContext(plan: any, today: string, athlete: any, { back = 7, 
     plan.goal?.sport === "run"
       ? "This is a RUNNING plan: the sessions are runs (steps in % of threshold pace). Rides are cross-training unless the athlete asks for one."
       : "This is a CYCLING plan: the sessions are rides (steps in % of FTP). The athlete can ask for a run on any day.",
+    brainLine(brain),
     `Goal: ${plan.goal.type === "event" ? `${plan.goal.name} on ${plan.goal.date} (${plan.goal.focus})` : plan.goal.type}. Plan ${plan.start} to ${plan.goal.date}, level ${plan.level}.`,
     wk ? `This is week ${wk.n} of ${plan.weeks.length}, ${PHASES[wk.phase].name} phase${wk.recovery ? " (recovery week)" : ""}.` : "",
     // Week numbers with their dates, so "make week 5 the recovery week" means the right days.
@@ -595,7 +597,7 @@ const NOTE_PROMPT =
 // Today's note. Returns text or null. The AIs in order; the next one when one fails, says nothing, or calls a
 // ride day a rest day.
 export async function dailyNote(env: Env, plan: Plan, today: string, athlete: any, { timeoutMs = 0 }: any = {}) {
-  const ctx = planContext(plan, today, athlete);
+  const ctx = planContext(plan, today, athlete, { brain: await loadBrain(env).catch(() => null) });
   const end = timeoutMs ? Date.now() + timeoutMs : 0;
   const { steps, skipped } = await liveSteps(env, "background");
   const fails = [...skipped];
@@ -812,6 +814,7 @@ You can change the plan with the tools, but only when the athlete asks for a cha
 - more_tools loads Intervals.icu and Garmin tools (finished activities, wellness, the calendar, the rider's library, Garmin data) when a question needs data the plan doesn't have or a change outside the plan. The plan's own workouts are changed only with the plan tools above (set_ride, move_ride, skip_ride, build_workout), never with delete_workout or update_workout. Read tools answer questions; use write tools only when the athlete asks for that change.
 - When the athlete says last night's watch data is wrong (the watch died, was charging, wasn't worn, a resting HR or sleep that can't be right), call last_night with ignore true; with ignore false when they want it counted again. Don't skip or ease rides for it yourself: readiness is worked out again after.
 - "Tomorrow" is exactly the day after today, and a weekday is the date written next to it in the data. When the athlete wants to rest or ease off for a session or event ("rest my legs for tomorrow's strength", "fresh for Saturday's race"), change the ride(s) BEFORE that day: for tomorrow's session that is today's ride. Never change the day of that session or a later day for it. If the day the athlete names has no ride, say so; don't change another day instead.
+- When the athlete tells you something lasting about themselves (an injury, their weekly routine, work or family limits, gear, what they love or hate, a goal), call remember with one short sentence, then answer as usual. When they say it no longer holds, call forget. Don't remember moods, one-off plans or what the plan data already says. Follow the "What you know about the athlete" line in every answer.
 - After changing things, say in one or two sentences what you changed, only what the tools reported.
 - To change something, call the tool. Never write a tool call, JSON or a workout id in your answer, not even as an example.
 - When you suggest a workout of the other sport (a run on a cycling plan), build it with build_workout so the athlete sees the preview, rather than only naming library workouts.
@@ -849,6 +852,23 @@ const TOOLS = [
         name: "strength_day",
         description: "Make a date a strength day (the rider's own strength session) instead of riding: removes that day's ride, eases a hard ride the next day, and moves a displaced key ride to a free easy day if one fits. undo: true makes it a riding day again.",
         parameters: { type: "OBJECT", properties: { date: { type: "STRING" }, undo: { type: "BOOLEAN" } }, required: ["date"] },
+      },
+      {
+        name: "remember",
+        description: "Save a lasting fact about the athlete to their profile (the \"What you know about the athlete\" line), so you keep it in mind from now on: an injury or niggle, their schedule or habits, work and family limits, likes and dislikes, gear, goals. Only facts the athlete told you about themselves that will still matter in a few weeks; not today's mood, a one-off change or anything already in the plan data. The athlete sees it on their About you page and can remove it.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            fact: { type: "STRING", description: "One short sentence in the second person, e.g. 'Left knee hurts on long climbs' or 'Works night shifts every other week'" },
+            branch: { type: "STRING", enum: BRANCHES.map((b) => b.id) },
+          },
+          required: ["fact"],
+        },
+      },
+      {
+        name: "forget",
+        description: "Remove a fact from the athlete's profile when they say it no longer holds (\"my knee is fine now\") or ask you to forget it.",
+        parameters: { type: "OBJECT", properties: { fact: { type: "STRING", description: "The fact's words, as in the profile line" } }, required: ["fact"] },
       },
       {
         name: "build_workout",
@@ -1028,6 +1048,23 @@ export function suggestedWorkout(text: any) {
 const CONFIRM = /^\s*((yes|ok|okay|sure),?\s*(please\s*)?)?(y|yes|yep|yeah|yup|ok|okay|sure|save( it)?|create( it)?|add( it)?|schedule( it)?|book it|put it (in|on)|looks good|perfect|great|do it|go ahead|let'?s do it|sounds good|that one|taip|gerai|tinka|sukurk|išsaugok)\b[\s.!👍]*(please)?[\s.!]*$/i;
 
 // ctx: { lastUser: the athlete's latest message, drafts: [] collects workouts built for a preview }.
+// remember / forget change the rider's profile (brain.ts), not the plan: the result has no "done", so the model gets
+// another turn to answer in its own words, and the plan isn't synced for it. ctx.remembered lists what changed
+// (shown under the answer; coachpage.tsx saves the profile).
+function brainTool(name: string, a: any, ctx: any): any {
+  if (!ctx.brain) return { error: "The profile isn't available right now." };
+  if (name === "forget") {
+    const f = forgetByText(ctx.brain, a.fact);
+    if (!f) return { error: "No such fact in the profile." };
+    ctx.remembered.push({ forgot: f.text });
+    return { ok: true, forgotten: f.text };
+  }
+  const { fact, error } = addFact(ctx.brain, isBranch(a.branch) ? a.branch : null, a.fact, "coach");
+  if (error || !fact) return { error: error || "Couldn't save it." };
+  if (!ctx.remembered.some((r: any) => r.text === fact.text)) ctx.remembered.push({ text: fact.text, branch: fact.branch });
+  return { ok: true, saved: fact.text };
+}
+
 function runTool(plan: Plan, call: any, today: string, ctx: any = {}) {
   // Dates may come back as "Sat 2026-12-05", the way the AI sees them in the plan data.
   const a = { ...(call.args || {}) };
@@ -1091,6 +1128,7 @@ function runTool(plan: Plan, call: any, today: string, ctx: any = {}) {
     res = a.undo ? undoStrength(plan, String(a.date), today) : makeStrength(plan, String(a.date), today);
     if (!res.error && res.changes?.length) res = { text: [res.text, ...res.changes.map((c) => c.text)].join(" ") };
   }
+  else if (call.name === "remember" || call.name === "forget") return brainTool(call.name, a, ctx);
   else return { error: "Unknown tool." };
   return res.error ? { error: res.error } : { ok: true, done: res.text };
 }
@@ -1109,7 +1147,7 @@ const CHAT_BUDGET_MS = 50000;
 // Less plan data than the daily jobs: 3 days back, 10 ahead, the last 3 changes.
 const CHAT_CONTEXT = { back: 3, ahead: 10, log: 3 };
 // (A connector tool's change is said by the model in its own words, so it gets another turn.)
-const isChange = (name: string) => name !== "find_workouts" && name !== "more_tools" && !MCP_NAMES.has(name);
+const isChange = (name: string) => name !== "find_workouts" && name !== "more_tools" && name !== "remember" && name !== "forget" && !MCP_NAMES.has(name);
 // The tools for this turn: the coach's own, more_tools, and the connector groups loaded so far (coachtools.ts).
 const declsNow = (ctx: any) => [...TOOLS[0].functionDeclarations, ...(ctx.mcp ? [moreToolsDecl(!!ctx.mcp.garmin), ...declsFor([...ctx.groups])] : [])];
 // One tool call: the coach's own (runTool) or the connector's (runMcpTool); more_tools loads a group.
@@ -1173,7 +1211,7 @@ function withAskedRide(plan: Plan, today: Day, history: any[], out: any) {
   return { ...(out || { via: null, model: null }), reply, changes: [], draft: libDraft(w, d) };
 }
 
-export async function chat(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any } = {}) {
+export async function chat(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any; brain?: Brain | null } = {}) {
   let out;
   try {
     out = await chatModels(env, plan, today, athlete, history, opts);
@@ -1185,7 +1223,7 @@ export async function chat(env: Env, plan: Plan, today: Day, athlete: any, histo
   return withAskedRide(plan, today, history, out);
 }
 
-async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any } = {}) {
+async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any; brain?: Brain | null } = {}) {
   const h: any[] = history.map(olderReply(today));
   while (h.length && h[0].role !== "user") h.shift(); // both want the conversation to start with the user
   const scale = env.COACH_TIME_SCALE ?? 1; // tests run the budget faster
@@ -1224,9 +1262,9 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
     // A workout built with build_workout waits in the chat as a preview (draft) for the athlete's yes.
     const users = h.filter((m) => m.role === "user").map((m) => m.text || "");
     // What the workout must match: the latest message, and the one before when the latest is only "create" or "yes".
-    const ctx: any = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", drafts: [], calendar: opts.calendar ? [...opts.calendar] : null, mcp: opts.mcp || null,
+    const ctx: any = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", drafts: [], calendar: opts.calendar ? [...opts.calendar] : null, mcp: opts.mcp || null, brain: opts.brain || null, remembered: [],
       groups: new Set(opts.mcp ? groupsFor(users.at(-1), !!opts.mcp.garmin, !!opts.calendar?.length) : []) };
-    const done = (out: any) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}) });
+    const done = (out: any) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}), ...(ctx.remembered.length ? { remembered: ctx.remembered } : {}) });
     try {
       const out = ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
       // An answer that gets a day's plan wrong (a ride on a rest day): the next model gets a go.
@@ -1272,7 +1310,7 @@ const doneReply = (text: any, changes: any) => (text ? text : "Done: " + changes
 
 async function geminiChat(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any = {}) {
   const contents = h.map((m: any) => ({ role: m.role, parts: [{ text: m.text }] }));
-  contents[0] = { role: "user", parts: [{ text: `Plan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar })}\n\n${contents[0].parts[0].text}` }] };
+  contents[0] = { role: "user", parts: [{ text: `Plan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain })}\n\n${contents[0].parts[0].text}` }] };
   for (let turn = 0; turn < 5; turn++) {
     const left = t.until - Date.now();
     if (left < t.min) throw new TooSlow(stepName(t.st));
@@ -1280,7 +1318,7 @@ async function geminiChat(env: Env, plan: Plan, today: string, athlete: any, h: 
     const calls = parts.filter((p: any) => p.functionCall);
     if (!calls.length) {
       const reply = cleanReply(textOf(parts)) || "Sorry, I don't have an answer for that.";
-      if (!changes.length && !ctx.drafts?.length && promisesAction(textOf(parts))) {
+      if (!changes.length && !ctx.drafts?.length && !ctx.remembered?.length && promisesAction(textOf(parts))) {
         if (buildWritten(plan, textOf(parts), today, ctx)) return { reply, changes };
         if (!ctx.nudged) {
           ctx.nudged = true;
@@ -1456,7 +1494,7 @@ function workersReply(text: string, changes: any) {
 
 async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any = {}) {
   const messages = [
-    { role: "system", content: `${CHAT_PROMPT}\n\nPlan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar })}` },
+    { role: "system", content: `${CHAT_PROMPT}\n\nPlan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain })}` },
     ...h.map((m: any) => ({ role: m.role === "model" ? "assistant" : "user", content: m.text })),
   ];
   for (let turn = 0; turn < 5; turn++) {
@@ -1472,7 +1510,7 @@ async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h:
     if (!calls.length) calls = written;
     if (!calls.length) {
       const reply = workersReply(text, changes);
-      if (!changes.length && !ctx.drafts?.length && promisesAction(text)) {
+      if (!changes.length && !ctx.drafts?.length && !ctx.remembered?.length && promisesAction(text)) {
         // It wrote the workout out: build that, rather than asking again.
         if (buildWritten(plan, text, today, ctx)) return { reply, changes };
         if (!ctx.nudged) {

@@ -16,12 +16,13 @@ const ICONS: Record<string, string> = {
   "/progress": '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   "/coach": '<path d="M21 12a8 8 0 0 1-11.8 7L4 20.5l1.5-4.6A8 8 0 1 1 21 12z"/>',
   "/readiness": '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
+  "/about-you": '<circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="6" r="2"/><circle cx="19.5" cy="6" r="2"/><circle cx="4.5" cy="18" r="2"/><circle cx="19.5" cy="18" r="2"/><path d="M6.3 7l3.2 3.2M17.7 7l-3.2 3.2M6.3 17l3.2-3.2M17.7 17l-3.2-3.2"/>',
   "/settings": '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
 };
-const NAME: Record<string, string> = { "": "Today", "/plan": "Plan", "/workouts": "Workouts", "/progress": "Progress", "/coach": "Coach", "/readiness": "Readiness", "/settings": "Settings" };
+const NAME: Record<string, string> = { "": "Today", "/plan": "Plan", "/workouts": "Workouts", "/progress": "Progress", "/coach": "Coach", "/readiness": "Readiness", "/about-you": "About you", "/settings": "Settings" };
 const SIDE: [string, string[]][] = [
   ["Training", ["", "/plan", "/workouts"]],
-  ["You", ["/readiness", "/progress"]],
+  ["You", ["/readiness", "/progress", "/about-you"]],
   ["Help", ["/coach"]],
 ];
 const TABS = ["", "/plan", "/coach", "/readiness", "/progress"];

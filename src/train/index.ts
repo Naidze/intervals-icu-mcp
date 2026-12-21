@@ -10,6 +10,7 @@ import { checkToken, endSession, getSession, sameOrigin, startSession } from "./
 import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeRider, riderEnv, touchRider } from "./rider.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { libraryPage, workoutNotFound, workoutPage } from "./workoutpages.js";
+import { aboutPage, aboutPost } from "./aboutpage.js";
 import { athleteInfo, getOwner, riderFor, runHrZones, setMyHrZones, setMyPace, setOwner, setRunBy, thresholds, validZones } from "./owner.js";
 import { SPORTS, parsePace, parseTime, sportOf, thresholdFromRace } from "./sport.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
@@ -264,6 +265,8 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (!DATE_RE.test(date)) return redirect(base + "/plan");
     return dayAction(ctx, date, form, today);
   }
+  if (path === "/about-you" && method === "GET") return aboutPage(ctx, await loadPlan(env));
+  if (path === "/about-you" && method === "POST") return aboutPost(ctx, await request.formData(), await loadPlan(env));
   if (path === "/coach" && method === "GET") return coachPage(ctx, await loadPlan(env), today);
   if (path === "/coach/reply" && method === "GET") return coachReply(ctx, url.searchParams.get("cid"), today);
   if (path === "/coach" && method === "POST") return coachPost(ctx, await request.formData(), today, (request.headers.get("accept") || "").includes("application/json"));

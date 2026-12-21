@@ -12,6 +12,7 @@ import { draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, rev
 import { loadPlan, otherEvents, savePlan, syncPlan } from "./sync.js";
 import { RUN_BUDGET_MS, runDaily } from "./daily.js";
 import { garminFor } from "../users.js";
+import { loadBrain, saveBrain } from "./brain.js";
 import type { Env } from "../types.js";
 
 const CHAT_KEY = "train:chat";
@@ -58,7 +59,7 @@ function grow(){q.style.height='auto';q.style.height=Math.min(q.scrollHeight+2,1
 function typing(photo){var t=bubble('model typing','');t.innerHTML='<i></i><i></i><i></i>'+(photo?'<span class="tlabel">Reading your photo</span>':'<span class="sr">Coach is typing</span>');return t;}
 function hov(){if(window.wnHover)window.wnHover();}
 function card(d,o){if(o.card){d.classList.add('pmsg');d.insertAdjacentHTML('beforeend',o.card);}(o.updates||[]).forEach(function(u){var c=document.getElementById('pc-'+u.id);if(c)c.outerHTML=u.html;});hov();}
-function show(t,o,m){var stay=near();t.remove();var n=[];if(o.changes&&o.changes.length)n.push('Changed: '+o.changes.join(' '));if(o.viaNote)n.push(o.viaNote);
+function show(t,o,m){var stay=near();t.remove();var n=[];if(o.changes&&o.changes.length)n.push('Changed: '+o.changes.join(' '));if(o.memNote)n.push(o.memNote);if(o.viaNote)n.push(o.viaNote);
  var d=bubble(o.error?'model err':'model',o.reply,n.join(' · '));card(d,o);
  if(o.error){var b=document.createElement('button');b.type='button';b.className='retry';b.textContent='Retry';b.onclick=function(){d.remove();m.retry=true;queue.unshift(m);next();};d.appendChild(b);}
  if(stay)bottom(true);}
@@ -148,7 +149,9 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
           </form>
         ) : null}
       </div>
-      <p class="sub">Answers come from {chatModels(env)} using your plan and recovery data. It only changes your plan when you ask.</p>
+      <p class="sub">
+        Answers come from {chatModels(env)} using your plan, recovery data and <a href={`${base}/about-you`}>what it knows about you</a>. It only changes your plan when you ask.
+      </p>
       <div class="chat" id="chat" aria-live="polite">
         <Raw html={list} />
       </div>
@@ -189,6 +192,11 @@ function Msg({ m, base, today }: { m: any; base: string; today: string }) {
       {m.photo ? <img class="pthumb" src={m.photo} alt="Workout photo" /> : null}
       {m.text}
       {m.changes?.length ? <small>Changed: {m.changes.join(" ")}</small> : null}
+      {memNote(m) ? (
+        <small>
+          {memNote(m)} <a href={`${base}/about-you`}>See what your coach knows</a>
+        </small>
+      ) : null}
       {noteOf(m) ? <small>{noteOf(m)}</small> : null}
       {m.draft ? <DraftCard base={base} d={m.draft} cid={m.cid || ""} today={today} /> : null}
     </div>
@@ -227,6 +235,13 @@ function Unanswered({ msgs }: { msgs: any[] }) {
       )}
     </div>
   );
+}
+
+// What the coach saved to (or took off) your profile with this answer (brain.ts): "Remembered: …".
+export function memNote(m: any) {
+  const r: any[] = m.remembered || [];
+  const saved = r.filter((x) => x.text).map((x) => x.text), gone = r.filter((x) => x.forgot).map((x) => x.forgot);
+  return [saved.length ? `Remembered: ${saved.join("; ")}.` : "", gone.length ? `Forgot: ${gone.join("; ")}.` : ""].filter(Boolean).join(" ");
 }
 
 // What the AIs see of a message: a photo as a note, a workout read from one with its steps and whether it's saved.
@@ -325,12 +340,13 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
     } else if (revised?.error) {
       reply({ text: revised.error });
     } else {
-      let out, failed = false;
+      let out, failed = false, brain: any = null;
       try {
         // The last 8 messages: enough for a conversation, and a smaller prompt answers faster.
         // What else is on the calendar, so "remove the 8x1 on Saturday" finds that one, not the plan's workout.
         const calendar = owner ? await otherEvents(owner.cred, plan, today).catch((e: any) => (console.log("coach: calendar read failed:", String(e?.message || e)), null)) : null;
-        out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m: any) => ({ role: m.role, text: historyText(m), at: m.at })), { calendar, mcp: owner ? { cred: owner.cred, env, garmin: garminFor(owner) } : null });
+        brain = await loadBrain(env).catch(() => null);
+        out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m: any) => ({ role: m.role, text: historyText(m), at: m.at })), { calendar, mcp: owner ? { cred: owner.cred, env, garmin: garminFor(owner) } : null, brain });
       } catch (e: any) {
         console.log("coach chat failed:", String(e?.message || e));
         out = { reply: `${geminiTrouble(e)}. Your plan is unchanged.`, changes: [] };
@@ -339,7 +355,12 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
       // A workout the coach built waits as a preview card; an older preview still waiting is replaced by it.
       const draft = out.draft ? withThr(out.draft, ctx.thr) : null;
       if (draft && pending) pending.draft.status = "replaced";
-      reply({ text: draft ? [out.changes.length ? out.reply : "", draftReply(draft, today)].filter(Boolean).join(" ") : out.reply, changes: out.changes, ...(draft ? { draft, ...(pending ? { updates: [pending.cid] } : {}) } : {}), ...(out.via ? { via: out.via } : {}), ...(out.first ? { viaNote: viaNote(out) } : {}), ...(failed ? { error: true } : {}) });
+      // Facts the coach remembered or forgot (remember / forget tools): the profile is saved, the plan untouched.
+      if (out.remembered?.length && brain) {
+        await saveBrain(env, brain).catch((e: any) => console.log("coach: profile save failed:", String(e?.message || e)));
+        if (/^Sorry, I (don't|couldn't)/.test(out.reply || "")) out.reply = "Got it, I'll keep that in mind.";
+      }
+      reply({ text: draft ? [out.changes.length ? out.reply : "", draftReply(draft, today)].filter(Boolean).join(" ") : out.reply, changes: out.changes, ...(out.remembered?.length ? { remembered: out.remembered } : {}), ...(draft ? { draft, ...(pending ? { updates: [pending.cid] } : {}) } : {}), ...(out.via ? { via: out.via } : {}), ...(out.first ? { viaNote: viaNote(out) } : {}), ...(failed ? { error: true } : {}) });
       if (out.changes.length) {
         logChanges(plan, out.changes.map((text: string) => ({ date: today, kind: "coach", text: "Coach: " + text })), today);
         if (owner) await syncPlan(owner.cred, plan, today).catch(() => null);
@@ -398,7 +419,7 @@ async function draftAction(ctx: any, form: any, pact: string, today: string, jso
 function replyJson(m: any, msgs: any, base: string, today: string) {
   const card = (x: any) => draftCard(base, x.draft, x.cid || "", today);
   const updates = (m.updates || []).map((id: any) => msgs.find((x: any) => x.role === "model" && x.cid === id && x.draft)).filter(Boolean).map((x: any) => ({ id: x.cid, html: card(x) }));
-  return { reply: m.text, changes: m.changes || [], via: m.via || null, viaNote: noteOf(m) || null, ...(m.error ? { error: true } : {}), ...(m.draft ? { card: card(m) } : {}), ...(updates.length ? { updates } : {}) };
+  return { reply: m.text, changes: m.changes || [], via: m.via || null, viaNote: noteOf(m) || null, memNote: memNote(m) || null, ...(m.error ? { error: true } : {}), ...(m.draft ? { card: card(m) } : {}), ...(updates.length ? { updates } : {}) };
 }
 
 // GET /coach/reply?cid=…: the answer to that message once it's saved, else { pending: true }.

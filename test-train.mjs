@@ -9,6 +9,7 @@ import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem }
 import { absDays, aiAdapt, windowProblems } from "./src/train/aidaily.js";
 import { adaptedNote, changeText } from "./src/train/planpages.js";
 import { dayPage } from "./src/train/daypages.js";
+import { addFact, brainLine, forgetByText, guessBranch, planFacts, removeFact } from "./src/train/brain.js";
 import { strengthLine } from "./src/train/gemini.js";
 import { aiRetryDue } from "./src/train/daily.js";
 import { AIFailed, GeminiError, TooSlow, aiOrder, askJSON, chat as coachChat, geminiTrouble, liveOrder, readJSON, withWeekdays } from "./src/train/gemini.js";
@@ -3321,5 +3322,23 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(changeText({ date: "2026-12-09", text: "Eased today's ride (A) because of high RPE yesterday." }) === "Eased the ride (A) because of high RPE the day before.", "change log: no relative days");
   assert(changeText({ date: "2026-12-10", text: "Made 2026-12-10 a strength day (took A off the plan)." }) === "Made it a strength day (took A off the plan).", "change log: strength day");
   assert(changeText({ date: "2026-12-10", text: "A felt harder (RPE 9), so 2026-12-11 is now B (was C)." }).includes("Fri 11 Dec"), "change log: other days read as dates");
+}
+// What the coach knows (brain.ts): facts, dedupe, forget by words, the line the AI reads.
+{
+  const b = { facts: [] };
+  const a = addFact(b, "", "My left knee hurts on long climbs", "you");
+  assert(a.fact?.branch === "health", "brain: knee guessed as health");
+  assert(addFact(b, "gear", "my LEFT knee hurts on long climbs", "coach").fact === a.fact && b.facts.length === 1, "brain: same fact not added twice");
+  addFact(b, "likes", "Hates long Z2 indoors", "coach");
+  assert(guessBranch("Works night shifts") === "life", "brain: work is life");
+  const line = brainLine(b);
+  assert(line.includes("Health: My left knee hurts") && line.includes("Likes: Hates long Z2"), "brain: line lists facts by branch");
+  assert(brainLine({ facts: [] }) === "", "brain: nothing known, no line");
+  assert(forgetByText(b, "Left knee hurts on climbs")?.text.includes("knee") && b.facts.length === 1, "brain: forget by words");
+  assert(forgetByText(b, "something else entirely") === null, "brain: forget needs a match");
+  assert(removeFact(b, b.facts[0].id) && b.facts.length === 0, "brain: remove by id");
+  const pf = planFacts({ goal: { type: "event", name: "Fondo", date: "2027-04-03" }, strength: [1, 4], days: { 2: 60, 6: 120 } }, { ftp: 250 });
+  assert(pf.some((f) => f.text === "Cycling plan: Fondo on Sat, 3 Apr 2027") && pf.some((f) => f.text.startsWith("Strength on Mon and Thu")) && pf.some((f) => f.text === "FTP 250 W"), "brain: plan facts");
+  assert(planContext(ftpPlan, TODAY, { ftp: 250 }, { brain: { facts: [{ id: "x", branch: "health", text: "Sore knee", by: "you", at: "" }] } }).includes("Health: Sore knee"), "brain: plan context carries it");
 }
 console.log(`\nall ${n} train tests passed`);
