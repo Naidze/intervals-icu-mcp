@@ -2395,6 +2395,62 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   r = await post("/watts-next/settings/garmin", { action: "remove" });
   assert(!JSON.parse(store.get("train:rider:i2")).garminKey && !store.has("garmin_token:i2"), "a rider can remove their key");
   await post("/watts-next/settings/garmin", { action: "save", gkey: "good-garmin-key", consent: "1" });
+  {
+    // A rider's own Anthropic key: their coach chat uses Claude with it; the owner's key is never theirs.
+    const saveFetch = globalThis.fetch;
+    const keysBefore = new Set(store.keys());
+    const AK = { keys: [], models: 0 };
+    globalThis.fetch = async (url, init = {}) => {
+      if (!String(url).startsWith("https://api.anthropic.com/")) return saveFetch(url, init);
+      const hd = new Headers(init.headers);
+      const key = hd.get("x-api-key") || (hd.get("authorization") || "").replace(/^Bearer /, "");
+      AK.keys.push(key);
+      if (String(url).includes("/v1/models/")) {
+        AK.models++;
+        return key.includes("bad") ? new Response(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }), { status: 401, headers: { "content-type": "application/json" } }) : Response.json({ type: "model", id: "claude-haiku-5-5", display_name: "Claude Haiku 5.5" });
+      }
+      return Response.json({ id: "msg_r", type: "message", role: "assistant", model: "claude-haiku-5-5", content: [{ type: "text", text: "Claude says hi." }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 5 } });
+    };
+    const OWNER_KEY = "sk-ant-owner-0000000000000000000000", RIDER_KEY = "sk-ant-rider-1111111111111111111111";
+    env.ANTHROPIC_API_KEY = OWNER_KEY;
+    html = await (await req("/watts-next/coach")).text();
+    assert(!html.includes("Claude Haiku"), "a rider without a key doesn't get the owner's Claude");
+    await post("/watts-next/coach", { q: "hi" });
+    assert(!AK.keys.includes(OWNER_KEY), "a rider's chat never uses the owner's Anthropic key");
+    html = await (await req("/watts-next/settings")).text();
+    assert(html.includes('id="claude"') && html.includes('name="ckey"') && html.includes("stored encrypted, used only for your own coach chat"), "riders can add their own Anthropic key, with a note on how it's kept");
+    r = await post("/watts-next/settings/claude", { action: "save", ckey: "hello" });
+    assert(decodeURIComponent(r.headers.get("location")).includes("claudeerr=Paste your Anthropic API key") && !AK.models, "something that isn't a key isn't sent anywhere");
+    r = await post("/watts-next/settings/claude", { action: "save", ckey: "sk-ant-bad-22222222222222222222222" });
+    assert(decodeURIComponent(r.headers.get("location")).includes("Anthropic didn't accept that key") && !JSON.parse(store.get("train:rider:i2")).anthropicKey, "a key Anthropic refuses isn't saved");
+    r = await post("/watts-next/settings/claude", { action: "save", ckey: RIDER_KEY });
+    assert(r.headers.get("location") === "/watts-next/settings?claude=saved#claude" && JSON.parse(store.get("train:rider:i2")).anthropicKey === RIDER_KEY, "a working key is saved on the rider's record");
+    html = await (await req("/watts-next/settings")).text();
+    assert(html.includes("<b>Claude Haiku 5.5</b>") && html.includes("Your key, added"), "the rider sees their key in use");
+    assert(html.includes("Claude this month: no answers yet"), "no Claude answers yet this month");
+    html = await (await req("/watts-next/coach")).text();
+    assert(html.includes("Answers come from Claude Haiku 5.5"), "the rider's coach page names Claude");
+    AK.keys = [];
+    await post("/watts-next/coach", { q: "hi again" });
+    assert(AK.keys.length && AK.keys.every((k) => k === RIDER_KEY), "the rider's chat uses only their own key");
+    html = await (await req("/watts-next/settings")).text();
+    assert(/Claude this month: <b>1<\/b> answer · 15 tokens · <b>under \$0.01<\/b>/.test(html) && store.has(`train:u:i2:claude-use:${new Date().toISOString().slice(0, 7)}`), "the rider's Settings count their own Claude answers and cost, kept in their own space");
+    await finishWattsSignIn(env, { athleteId: "i2", name: "Rider Two", accessToken: "rtok", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
+    assert(JSON.parse(store.get("train:rider:i2")).anthropicKey === RIDER_KEY, "signing in again keeps the key");
+    r = await post("/watts-next/settings/claude", { action: "remove" });
+    assert(r.headers.get("location") === "/watts-next/settings?claude=removed#claude" && !JSON.parse(store.get("train:rider:i2")).anthropicKey, "a rider can remove their key");
+    cookie = ownerCookie;
+    html = await (await req("/watts-next/settings")).text();
+    assert(html.includes("On, with the ANTHROPIC_API_KEY secret") && !html.includes('name="ckey"'), "the owner sees their own key's status");
+    const seen = AK.models;
+    await post("/watts-next/settings/claude", { action: "save", ckey: RIDER_KEY });
+    assert(AK.models === seen, "the owner's key comes from the secret, not a form");
+    cookie = riderCookie;
+    delete env.ANTHROPIC_API_KEY;
+    globalThis.fetch = saveFetch;
+    // (the chat these checks left in the rider's space would upset the counts below)
+    for (const k of [...store.keys()]) if (k.startsWith("train:u:i2:") && !keysBefore.has(k)) store.delete(k);
+  }
   r = await post("/watts-next/settings", { owner: "i2" });
   assert(r.status === 303 && store.get("train:owner") !== "i2", "a rider can't pick the account");
   r = await post("/watts-next/settings/riders", { id: "i2", action: "remove" });
@@ -2403,7 +2459,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   for (let i = 0; i < AI_LIMITS.chat; i++) await takeAI(e2, "chat", "2026-12-02");
   assert(!(await takeAI(e2, "chat", "2026-12-02")) && (await takeAI(e2, "plan", "2026-12-02")) && store.has("train:u:i2:aiuse:2026-12-02"), "riders have a daily AI allowance in their own space");
   const listed = await e2.USERS.list({ prefix: "train:aiuse:" });
-  assert(listed.keys[0].name === "train:aiuse:2026-12-02", "listing inside a rider's space gives back the usual names");
+  assert(listed.keys.some((k) => k.name === "train:aiuse:2026-12-02") && listed.keys.every((k) => k.name.startsWith("train:aiuse:")), "listing inside a rider's space gives back the usual names");
   {
     // Every per-rider record, the Garmin readiness and threshold caches too, lands in the rider's own space.
     const { putCheckin } = await import("./src/train/daily.js");
@@ -3383,11 +3439,15 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const b0 = A.bodies[0];
   assert(out.via === "claude" && out.model === "claude-haiku-5-5" && !out.first && out.changes.length === 1 && out.reply.startsWith("Done: "), "Claude makes the change with a tool call; the answer lists it");
   assert(b0.key === "sk-test" && b0.body.model === "claude-haiku-5-5" && b0.body.output_config.effort === "low" && b0.body.cache_control?.type === "ephemeral", "the key, model, low effort and conversation caching are sent");
+  const use1 = JSON.parse(store.get(`train:claude-use:${new Date().toISOString().slice(0, 7)}`) || "null");
+  assert(use1 && use1.msgs === 1 && use1.input === 100 && use1.cacheRead === 2000 && use1.output === 20, "the answer's tokens are counted for the month");
   assert(b0.body.system[0].cache_control?.type === "ephemeral" && b0.body.system[1].text.startsWith("Plan data:") && !b0.body.system[1].cache_control && b0.body.tools.at(-1).cache_control?.type === "ephemeral" && b0.body.tools.every((t) => t.input_schema.type === "object"), "the coach prompt and tools are cached; the plan data comes after the cache mark");
   A.bodies = []; A.mode = "find";
   out = await coachChat(ek, JSON.parse(JSON.stringify(pl)), today3, null, [{ role: "user", text: "find me an endurance ride" }]);
   const tr = A.bodies[1]?.body.messages.at(-1).content[0];
   assert(out.via === "claude" && out.reply === "Your week looks good." && tr?.type === "tool_result" && tr.tool_use_id === "tu_2" && A.bodies[1].body.messages.at(-2).role === "assistant", "a look-up tool's result goes back to Claude with its id, and Claude answers");
+  const use2 = JSON.parse(store.get(`train:claude-use:${new Date().toISOString().slice(0, 7)}`));
+  assert(use2.msgs === 2 && use2.input === 300 && use2.output === 60, "an answer with two turns adds both turns' tokens, as one more answer");
   A.bodies = []; A.mode = "text"; A.status = 400; A.msg = "Your credit balance is too low to access the Anthropic API.";
   out = await coachChat(ek, JSON.parse(JSON.stringify(pl)), today3, null, [{ role: "user", text: "hi" }]);
   assert(out.via !== "claude" && stepName(out.first) === "Claude Haiku 5.5" && out.firstWhy === "Claude's API credit has run out", "no credit left: a free model answers and says why");

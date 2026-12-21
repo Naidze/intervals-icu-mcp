@@ -12,7 +12,7 @@ import { CATEGORIES, RUN_CATEGORIES, RUN_WORKOUTS, WORKOUTS, flatten, libraryFor
 import { fmtPace, paceAt } from "./sport.js";
 import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls, toolTurn } from "./workersai.js";
 import { AI_CONFIG, AI_NAMES, CHAINS, MODEL_NAMES } from "./ai-config.js";
-import { claudeCalls, claudeModel, claudeText, claudeTools, hasClaude, runClaude } from "./claude.js";
+import { addUsage, claudeCalls, claudeModel, claudeText, claudeTools, emptyUse, hasClaude, runClaude, saveClaudeUse } from "./claude.js";
 import { MCP_GROUPS, MCP_NAMES, declsFor, groupsFor, moreToolsDecl, runMcpTool } from "./coachtools.js";
 import { nightChoice, nightText, setNight } from "./night.js";
 import { addFact, brainLine, forgetByText, isBranch, loadBrain, BRANCHES, type Brain } from "./brain.js";
@@ -1581,7 +1581,17 @@ async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h:
 
 // Claude (claude.ts): the same loop as workersChat, with Anthropic's message shape. The coach prompt and tools
 // are cached; the plan data goes in a second system block so a new day doesn't throw the cache away.
+// Every call's tokens are added up and saved once for the answer (Settings → "Claude this month"), also when it
+// fails part-way.
 async function claudeChat(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any = {}) {
+  ctx.claudeUse = emptyUse();
+  try {
+    return await claudeTurns(env, plan, today, athlete, h, changes, t, ctx);
+  } finally {
+    await saveClaudeUse(env, ctx.claudeUse);
+  }
+}
+async function claudeTurns(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any) {
   const context = `Plan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain })}`;
   const messages: any[] = h.map((m: any) => ({ role: m.role === "model" ? "assistant" : "user", content: String(m.text || "").trim() || "(empty)" }));
   for (let turn = 0; turn < 5; turn++) {
@@ -1591,6 +1601,7 @@ async function claudeChat(env: Env, plan: Plan, today: string, athlete: any, h: 
     const tools = claudeTools(declsNow(ctx));
     const res = await withTimeout(runClaude(env, { prompt: CHAT_PROMPT, context, messages, tools, maxTokens: 1500, timeoutMs: left }), left, `${stepName(t.st)} (turn ${turn + 1}, ${Math.round(left / 1000)} s left)`);
     const u: any = res.usage || {};
+    addUsage(ctx.claudeUse, u);
     console.log(`chat: ${stepName(t.st)} turn ${turn + 1} answered in ${((Date.now() - t0) / 1000).toFixed(1)} s (tokens in ${u.input_tokens}, cached ${u.cache_read_input_tokens || 0}, cache write ${u.cache_creation_input_tokens || 0}, out ${u.output_tokens})`);
     const calls = claudeCalls(res);
     const text = claudeText(res);
