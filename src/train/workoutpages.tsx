@@ -76,6 +76,27 @@ i.addEventListener("input",function(){clearTimeout(t);t=setTimeout(run,200)});
 f.addEventListener("submit",function(ev){ev.preventDefault();clearTimeout(t);run();i.blur()});
 x.addEventListener("click",function(){i.value="";run();i.focus()})})()`;
 
+// Library layout the rider picked: list (1 column on a phone), grid (2) or small grid (3). Kept in this browser only.
+const VIEWS: [string, string, Child][] = [
+  ["list", "List", <><rect x="4" y="4.5" width="16" height="6" rx="1.5" /><rect x="4" y="13.5" width="16" height="6" rx="1.5" /></>],
+  ["grid", "Grid", <><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></>],
+  ["dense", "Small grid", <>{[4, 10, 16].flatMap((y) => [4, 10, 16].map((x) => <rect x={x} y={y} width="4.4" height="4.4" rx="1" />))}</>],
+];
+const ViewToggle = () => (
+  <div class="wkview" role="group" aria-label="Layout">
+    {VIEWS.map(([id, label, icon]) => (
+      <button type="button" data-view={id} aria-label={label} title={label} aria-pressed={id === "list" ? "true" : "false"}>
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">{icon}</svg>
+      </button>
+    ))}
+  </div>
+);
+// Set before the cards paint, so a saved grid doesn't flash as a list first.
+const VIEW_EARLY_JS = `try{var v=localStorage.getItem("wn-libview");if(v==="grid"||v==="dense")document.getElementById("wkgrid").setAttribute("data-view",v)}catch(e){}`;
+const VIEW_JS = `;(function(){var g=document.getElementById("wkgrid"),bs=[].slice.call(document.querySelectorAll(".wkview button"));if(!g)return;
+function set(v){g.setAttribute("data-view",v);bs.forEach(function(b){b.setAttribute("aria-pressed",b.getAttribute("data-view")===v?"true":"false")})}
+set(g.getAttribute("data-view"));bs.forEach(function(b){b.addEventListener("click",function(){var v=b.getAttribute("data-view");set(v);try{localStorage.setItem("wn-libview",v)}catch(e){}})})})()`;
+
 export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
   const U = unitsOf(thr);
   const sport = url.searchParams.get("s") === "run" ? "run" : "ride";
@@ -165,20 +186,24 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
           <Chip small href={q(cat?.id, x[0])} on={len === x}>{x[1]}</Chip>
         ))}
       </Chips>
-      <p class="note" id="wkn">
-        {shown} workout{shown === 1 ? "" : "s"}
-      </p>
-      <div class="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
+      <div class="wkbar">
+        <p class="note" id="wkn">
+          {shown} workout{shown === 1 ? "" : "s"}
+        </p>
+        <ViewToggle />
+      </div>
+      <div class="wkgrid" id="wkgrid" data-view="list">
+        <script dangerouslySetInnerHTML={{ __html: VIEW_EARLY_JS }} />
         {list.map(({ w, hay }: { w: any; hay: string }) => (
             <a
               data-q={hay}
               hidden={!matches(hay, ws)}
-              class="wk block no-underline bg-card border border-solid border-line rounded-[14px] pt-3.5 px-3.5 pb-2.5 transition-[border-color] duration-150 hover:border-accent"
+              class="wk block no-underline bg-card border border-solid border-line rounded-[14px] transition-[border-color] duration-150 hover:border-accent"
               href={`${base}/workouts/${w.id}${forDay ? "?for=" + forDay : ""}`}
             >
-              <h3 class="text-[15px] m-0 mb-0.5">{w.name}</h3>
-              <div class="text-[13px] text-muted mb-2.5">
-                {longDur(w.duration)} · {w.tss} TSS · level {w.level}
+              <h3>{w.name}</h3>
+              <div class="wkmeta">
+                {longDur(w.duration)} · {w.tss} TSS<span class="wklvl"> · level {w.level}</span>
               </div>
               <PowerGraph steps={w.steps} units={U(w)} compact />
             </a>
@@ -187,7 +212,7 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
           {search ? `Nothing matches \u201c${search}\u201d.` : "Nothing matches. Try another length."}
         </p>
       </div>
-      <script dangerouslySetInnerHTML={{ __html: SEARCH_JS }} />
+      <script dangerouslySetInnerHTML={{ __html: SEARCH_JS + VIEW_JS }} />
     </>,
     { active: "/workouts" }
   );

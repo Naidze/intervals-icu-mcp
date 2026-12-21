@@ -1,0 +1,130 @@
+/* Workout library: count + layout toggle row, and the card grid in its three layouts (list, grid, small grid). */
+.wkbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.wkbar .note {
+  margin: 0;
+}
+.wkview {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+}
+.wkview button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.wkview button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.wkview svg {
+  width: 16px;
+  height: 16px;
+}
+
+.wkgrid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+}
+.wkgrid .wk {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 14px 10px;
+  min-width: 0;
+}
+/* Cards in a row stretch to the tallest; the graph sits at the bottom so the graphs line up. */
+.wkgrid .wk svg.graph {
+  margin-top: auto;
+}
+.wkgrid .wk[hidden] {
+  display: none;
+}
+.wkgrid .wk h3 {
+  font-size: 15px;
+  margin: 0 0 2px;
+}
+.wkgrid .wkmeta {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.wkgrid > .note {
+  grid-column: 1 / -1;
+}
+
+/* Grid: 2 across on a phone, 4 on a wide screen. */
+.wkgrid[data-view="grid"] {
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+}
+.wkgrid[data-view="grid"] .wk {
+  padding: 12px 12px 10px;
+  border-radius: 12px;
+}
+.wkgrid[data-view="grid"] .wk h3 {
+  font-size: 14px;
+  line-height: 1.25;
+}
+.wkgrid[data-view="grid"] .wkmeta {
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.wkgrid[data-view="grid"] svg.graph.compact {
+  height: 44px;
+}
+
+/* Small grid: 3 across on a phone, 6 on a wide screen; level is left out so the line fits. */
+.wkgrid[data-view="dense"] {
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+}
+.wkgrid[data-view="dense"] .wk {
+  padding: 9px 9px 8px;
+  border-radius: 10px;
+}
+.wkgrid[data-view="dense"] .wk h3 {
+  font-size: 12.5px;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.5em;
+}
+.wkgrid[data-view="dense"] .wkmeta {
+  font-size: 11px;
+  margin-bottom: 6px;
+  white-space: nowrap;
+}
+.wkgrid[data-view="dense"] .wklvl {
+  display: none;
+}
+.wkgrid[data-view="dense"] svg.graph.compact {
+  height: 34px;
+  border-radius: 4px;
+}
+@media (max-width: 520px) {
+  .wkgrid[data-view="grid"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wkgrid[data-view="dense"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
