@@ -59,7 +59,11 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
   }
   if (!jobs.size) return Response.json({ ok: true, used: 0 });
   const job = (async () => {
-    if (jobs.has("")) await env.USERS.put("train:webhook:last", new Date().toISOString()).catch(() => null);
+    // "Last event" in Settings: at most once an hour (each upload sends two or three events).
+    if (jobs.has("")) {
+      const last = Date.parse((await env.USERS.get("train:webhook:last").catch(() => null)) || "") || 0;
+      if (Date.now() - last > 3600e3) await env.USERS.put("train:webhook:last", new Date().toISOString()).catch(() => null);
+    }
     for (const [riderId, rec] of jobs) {
       try {
         const { env: renv } = await withClaudeKey(env, riderEnv(env, riderId), riderId, rec);

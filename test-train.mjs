@@ -26,6 +26,10 @@ import { liftCards } from "./src/train/cards.js";
 import { isNo, isYes, restInside, toDraft } from "./src/train/photo.js";
 import { draftCard } from "./src/train/cards.js";
 import { shareBars, shareCard, sharePage } from "./src/train/share.js";
+import { putQuiet, getQuiet, resetQuiet } from "./src/train/kvquiet.js";
+import { loadPlan, savePlan } from "./src/train/sync.js";
+import { scopedKV } from "./src/train/rider.js";
+import { noteDue } from "./src/train/daily.js";
 
 const store = new Map();
 const USERS = {
@@ -1938,6 +1942,20 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
     assert(!th2.includes("/rides/check"), "no ride check again within a few minutes");
     const ph = await (await bgReq("/watts-next/progress", waits)).text();
     assert(ph.includes("Progress") && !ph.includes("/rides/check"), "Progress answers from the saved plan too");
+    // KV free plan (1,000 writes a day): a ride check that finds nothing new writes nothing, and the next visit
+    // still knows it was just checked (kept in memory, kvquiet.ts)
+    const pk = JSON.parse(store.get("train:plan"));
+    pk.ridesCheckedAt = new Date(Date.now() - 3600e3).toISOString(); store.set("train:plan", JSON.stringify(pk));
+    resetQuiet();
+    const putsBefore = [];
+    const realPutK = env.USERS.put;
+    env.USERS.put = async (k, v, o) => { putsBefore.push(k); return realPutK.call(env.USERS, k, v, o); };
+    const na0 = calls.filter((c) => c.url.includes("/activities")).length;
+    r = await bgReq("/watts-next/rides/check", waits, { method: "POST", headers: { origin: O } });
+    assert((await r.json()).changed === false && calls.filter((c) => c.url.includes("/activities")).length === na0 + 1 && !putsBefore.includes("train:plan"), "a ride check that finds nothing new doesn't write the plan");
+    const th3 = await (await bgReq("/watts-next/", waits)).text();
+    assert(!th3.includes("/rides/check") && JSON.parse(store.get("train:plan")).ridesCheckedAt === pk.ridesCheckedAt, "and the next visit knows it was just checked, without a write");
+    env.USERS.put = realPutK;
     // a new day before the morning run: the page shows at once and the update runs after the answer
     const pd = JSON.parse(store.get("train:plan"));
     pd.adaptedOn = "2000-01-01"; store.set("train:plan", JSON.stringify(pd));
@@ -2871,13 +2889,13 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const t0 = Date.now();
   out = await coachChat(e3, pl, today3, null, [{ role: "user", text: "hi" }]);
   assert(out.model === SECOND && out.reply === `${SECOND} here.` && stepName(out.first) === "Gemma 4" && out.firstWhy === "Gemma 4 took too long" && Date.now() - t0 < 1000, "Gemma 4 too slow: Llama 4 Scout answers within the chat's time, and the answer says Gemma 4 was unavailable");
-  assert(JSON.parse(store.get("train:ai-cool"))["workers-ai:" + FIRST] > Date.now(), "the slow model rests for a while (for everyone)");
+  assert(JSON.parse(store.get("train:ai-cool")).until["workers-ai:" + FIRST] > Date.now() && !store.has("train:ai-cool-why"), "the slow model rests for a while (for everyone), its reason in the same record (one KV write)");
   R.calls = [];
   out = await coachChat(e3, pl, today3, null, [{ role: "user", text: "hi" }]);
   assert(out.model === SECOND && R.calls.join() === SECOND && out.firstWhy === "Gemma 4 was skipped because it took too long a few minutes ago", "while it rests, the next message goes straight to the next model, and says why it failed");
   R.hang.add(SECOND);
   const cool = JSON.parse(store.get("train:ai-cool"));
-  cool["workers-ai:" + SECOND] = Date.now() + 60000;
+  cool.until["workers-ai:" + SECOND] = Date.now() + 60000;
   store.set("train:ai-cool", JSON.stringify(cool));
   G.busy = ["gemini-flash-latest", "gemini-3-flash", "gemini-flash-lite-latest"]; G.busyCode = 503; delete G.gone;
   R.calls = [];
@@ -2898,8 +2916,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   R.calls = []; R.fail.set(SECOND, { n: 9, msg: "5000: upstream error" }); R.fail.set(FIRST, { n: 9, msg: "5000: upstream error" });
   const restWhy = await dailyNote({ ...e3, GEMINI_API_KEY: "" }, pl, today3, null).catch((e) => geminiTrouble(e));
   assert(!R.calls.includes(GLM) && restWhy.includes("GLM 4.7 Flash was resting after a recent failure") && restWhy.includes("Llama 4 Scout and Gemma 4"), "a resting model is named in the message");
-  store.set("train:ai-cool", JSON.stringify({ ["workers-ai:" + GLM]: Date.now() + 60000 }));
-  store.set("train:ai-cool-why", JSON.stringify({ ["workers-ai:" + GLM]: "took too long" }));
+  store.set("train:ai-cool", JSON.stringify({ until: { ["workers-ai:" + GLM]: Date.now() + 60000 }, why: { ["workers-ai:" + GLM]: "took too long" } }));
   R.calls = []; R.fail.set(SECOND, { n: 9, msg: "5000: upstream error" }); R.fail.set(FIRST, { n: 9, msg: "5000: upstream error" });
   const restWhy2 = await dailyNote({ ...e3, GEMINI_API_KEY: "" }, pl, today3, null).catch((e) => geminiTrouble(e));
   assert(restWhy2.includes("GLM 4.7 Flash was resting (it took too long a few minutes ago)"), "a resting model's message says why it's resting");
@@ -3738,5 +3755,54 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(mdHtml("<script>alert(1)</script> **<img src=x>**") === "<p>&lt;script&gt;alert(1)&lt;/script&gt; <b>&lt;img src=x&gt;</b></p>", "markdown: HTML in an answer is escaped, never run");
   assert(mdHtml("Line one\nline two") === "<p>Line one<br>line two</p>" && mdHtml("## Plan\nRide 2*30 min, 3 * 4") === "<p><b>Plan</b></p><p>Ride 2*30 min, 3 * 4</p>", "markdown: line breaks kept, headings become bold lines, lone stars stay");
   assert(mdHtml("Use snake_case_names and 5 x 3") === "<p>Use snake_case_names and 5 x 3</p>", "markdown: underscores inside words stay");
+}
+// Fewer KV writes (free plan: 1,000 a day): records are written only when something besides a "checked at" time changed.
+{
+  resetQuiet();
+  const kv = new Map();
+  let puts = 0;
+  const K = { get: async (k, t) => (kv.has(k) ? (t === "json" ? JSON.parse(kv.get(k)) : kv.get(k)) : null), put: async (k, v) => { puts++; kv.set(k, v); }, delete: async (k) => void kv.delete(k) };
+  const e = { USERS: K };
+  kv.set("train:plan", JSON.stringify({ weeks: [], ridesCheckedAt: "2026-12-21T08:00:00.000Z", readiness: { date: "2026-12-21", score: 70, checkedAt: "2026-12-21T08:00:00.000Z" } }));
+  let p = await loadPlan(e);
+  p.ridesCheckedAt = "2026-12-21T09:00:00.000Z"; p.readiness.checkedAt = "2026-12-21T09:00:00.000Z";
+  await savePlan(e, p);
+  assert(puts === 0, "kv: only the check times moved: the plan isn't written");
+  p = await loadPlan(e);
+  assert(p.ridesCheckedAt === "2026-12-21T09:00:00.000Z" && p.readiness.checkedAt === "2026-12-21T09:00:00.000Z", "kv: the next load in this instance gets the newer check times");
+  p.readiness.score = 60;
+  await savePlan(e, p);
+  assert(puts === 1 && JSON.parse(kv.get("train:plan")).readiness.score === 60, "kv: a real change is written (with its check times)");
+  await savePlan(e, p);
+  assert(puts === 1, "kv: saving the same plan again writes nothing");
+  // another request wrote a different plan meanwhile: the noted times aren't put on it
+  kv.set("train:plan", JSON.stringify({ weeks: [], ridesCheckedAt: "2026-12-21T07:00:00.000Z", readiness: { date: "2026-12-21", score: 50 } }));
+  p = await loadPlan(e);
+  p.ridesCheckedAt = "2026-12-21T10:00:00.000Z";
+  await savePlan(e, p);
+  kv.set("train:plan", JSON.stringify({ weeks: [1], ridesCheckedAt: "2026-12-21T07:00:00.000Z" }));
+  assert((await loadPlan(e)).ridesCheckedAt === "2026-12-21T07:00:00.000Z", "kv: noted times only go back on the record they were noted for");
+  // riders' notes are their own
+  const r1 = { USERS: scopedKV(K, "i9") };
+  kv.set("train:u:i9:plan", JSON.stringify({ weeks: [1], ridesCheckedAt: "2026-12-21T07:00:00.000Z" }));
+  assert((await loadPlan(r1)).ridesCheckedAt === "2026-12-21T07:00:00.000Z", "kv: one rider's noted times never land on another's plan");
+  // Garmin snapshot: written when Garmin's numbers changed, not when only `at` moved
+  puts = 0;
+  await putQuiet(e, "train:garmin:2026-12-21", { date: "2026-12-21", at: "a1", bb: 50 }, ["at"]);
+  await putQuiet(e, "train:garmin:2026-12-21", { date: "2026-12-21", at: "a2", bb: 50 }, ["at"]);
+  assert(puts === 1 && (await getQuiet(e, "train:garmin:2026-12-21", ["at"])).at === "a2", "kv: a snapshot with the same numbers isn't written again, its new time is kept in memory");
+  await putQuiet(e, "train:garmin:2026-12-21", { date: "2026-12-21", at: "a3", bb: 45 }, ["at"]);
+  assert(puts === 2, "kv: new numbers are written");
+  // a plain note (no AI answered) is retried after 20, 40, 80 and 160 min, then not again that day
+  const day = "2026-12-21";
+  const pn = { weeks: [], note: { date: day, plain: true, sig: null, at: new Date(Date.now() - 25 * 60e3).toISOString() } };
+  assert(noteDue(pn, day), "kv: a plain note is retried after 20 min");
+  pn.note.tries = 1;
+  assert(!noteDue(pn, day), "kv: after a failed retry it waits 40 min");
+  pn.note.at = new Date(Date.now() - 41 * 60e3).toISOString();
+  assert(noteDue(pn, day), "kv: and then tries again");
+  pn.note.tries = 4; pn.note.at = new Date(Date.now() - 600 * 60e3).toISOString();
+  assert(!noteDue(pn, day), "kv: after 4 tries the plain note stays for the day");
+  resetQuiet();
 }
 console.log(`\nall ${n} train tests passed`);

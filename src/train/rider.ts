@@ -24,6 +24,8 @@ export function scopedKV(kv: any, riderId: any) {
   if (!prefix || !kv) return kv;
   const k = (key: string) => (isRiderKey(key) ? prefix + key.slice("train:".length) : key);
   return {
+    // Whose space this is (kvquiet.ts keeps its notes per rider).
+    scope: prefix,
     get: (key: any, ...rest: any) => kv.get(k(key), ...rest),
     getWithMetadata: (key: any, ...rest: any) => kv.getWithMetadata(k(key), ...rest),
     put: (key: any, ...rest: any) => kv.put(k(key), ...rest),
