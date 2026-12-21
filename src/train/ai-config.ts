@@ -3,12 +3,18 @@
 // try in both; empty turns it off), GEMINI_MODEL, GEMINI_LITE_MODEL. AI_FIRST="gemini" asks Gemini before
 // Workers AI.
 //
+// Claude (paid, ANTHROPIC_API_KEY secret): first in the coach chat when the key is set; left out without it.
+// Variable: CLAUDE_MODEL.
+//
 // Each job has a chain (CHAINS): when one model fails, is too slow, or its answer can't be read, the next one gets
-// a go. All are free: Workers AI shares the account's 10,000 neurons a day, Gemini uses the GEMINI_API_KEY free tier.
+// a go. All but Claude are free: Workers AI shares the account's 10,000 neurons a day, Gemini uses the GEMINI_API_KEY free tier.
 // Neurons per million tokens sent / written (Cloudflare, Nov 2026): GLM 4.7 Flash 5,500 / 36,400,
 // Gemma 4 26B 9,091 / 27,273, Llama 4 Scout 24,545 / 77,273. A chat message is about 6,000 tokens sent.
 export const AI_CONFIG = {
   first: "workers-ai",
+  // Coach chat's first model when ANTHROPIC_API_KEY is set: reliable tool calls, about $0.40 a month per rider
+  // ($0.10 / $0.50 per million tokens in / out). Background jobs never use it.
+  claudeModel: "claude-haiku-5-5",
   // Coach chat, where the rider waits: Gemma 4 has tool calling built in (Llama 4 Scout often described a change
   // or wrote the call as text instead of making it) and costs about a third of Scout's neurons.
   chatModel: "@cf/google/gemma-4-26b-a4b-it",
@@ -35,9 +41,11 @@ export const AI_CONFIG = {
 // The order models are asked in, and the most time each may take (ms). chat: the rider is waiting, so a slow
 // model hands over quickly (50 s in all, under the page's 55 s wait). background: nobody waits, so each model
 // gets a minute, Workers AI one retry after an error, and Gemini its usual retries.
+//   ai "claude": only with ANTHROPIC_API_KEY set (the chat only, so the free models do the daily jobs).
 //   use: chat / chatSpare / main / spare (the Workers AI models above), lite (Gemini's lite model); no use: Gemini's main model.
 export const CHAINS: Record<string, any[]> = {
   chat: [
+    { ai: "claude", ms: 20000 },
     { ai: "workers-ai", use: "chat", ms: 20000 },
     { ai: "workers-ai", use: "chatSpare", ms: 12000 },
     { ai: "gemini", ms: 8000 },
@@ -53,6 +61,7 @@ export const CHAINS: Record<string, any[]> = {
 
 // Names the rider sees ("Answered by Gemma 4").
 export const MODEL_NAMES: Record<string, string> = {
+  "claude-haiku-5-5": "Claude Haiku 5.5",
   "@cf/meta/llama-4-scout-17b-16e-instruct": "Llama 4 Scout",
   "@cf/zai-org/glm-4.7-flash": "GLM 4.7 Flash",
   "@cf/google/gemma-4-26b-a4b-it": "Gemma 4",
@@ -73,4 +82,4 @@ export const WORKERS_MODELS: Record<string, any> = {
   "@cf/google/gemma-4-26b-a4b-it": { openai: true, maxOut: 4000 },
 };
 
-export const AI_NAMES: Record<string, string> = { "workers-ai": "Workers AI", gemini: "Gemini" };
+export const AI_NAMES: Record<string, string> = { "workers-ai": "Workers AI", gemini: "Gemini", claude: "Claude" };

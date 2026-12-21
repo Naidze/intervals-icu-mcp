@@ -1740,6 +1740,18 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   assert(/Endurance 60 is done/.test(n3) && /Next ride: Endurance 45 tomorrow\./.test(n3), "a note with the wrong ride tomorrow is replaced by a plain one");
   assert(/strength day/.test(plainNote(pt, "2026-11-30")), "the plain note on a strength day says so");
   {
+    // 21 Dec: the strength session was done (66 min, HR 149) but the note still only said "focus on recovery"
+    const pl = JSON.parse(JSON.stringify(pt));
+    const before = todayLine(pl, "2026-11-30");
+    const { noteSig } = await import("./src/train/daily.js");
+    const sig0 = noteSig(pl, "2026-11-30");
+    pl.lifts = { "2026-11-30": { id: "i9", name: "Strength", kind: "gym", time: 3960, hr: 149, maxHr: 186, load: 51 } };
+    const tl = todayLine(pl, "2026-11-30");
+    assert(/isn't recorded yet/.test(before) && /ALREADY DONE today's strength session/.test(tl) && /66 min, average HR 149, max HR 186, load 51/.test(tl) && /never name exercises/.test(tl), "a finished strength session is spelled out for the note, with its numbers");
+    assert(noteSig(pl, "2026-11-30") !== sig0, "recording today's strength session makes the morning note out of date");
+    assert(/Nice work getting your strength session done \(66 min/.test(plainNote(pl, "2026-11-30")), "the plain note credits a finished strength session");
+  }
+  {
     // 15 Dec: the chat said Mon 21 and Tue 22 Dec had Endurance 60 while the plan had a strength day and a rest day
     const pw = { start: "2026-12-14", goal: { type: "event", date: "2027-04-18", name: "R", focus: "x" }, level: "intermediate", strength: [4], strengthDates: { "2026-12-21": {}, "2026-12-23": {} }, strengthOff: { "2026-12-24": true }, days: {}, log: [],
       weeks: [{ n: 1, start: "2026-12-14", phase: "base", sessions: [{ date: "2026-12-15", workoutId: "end-60", role: "endurance", status: "planned" }, { date: "2026-12-16", workoutId: "end-60", role: "endurance", status: "planned" }] },
@@ -3340,5 +3352,48 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const pf = planFacts({ goal: { type: "event", name: "Fondo", date: "2027-04-03" }, strength: [1, 4], days: { 2: 60, 6: 120 } }, { ftp: 250 });
   assert(pf.some((f) => f.text === "Cycling plan: Fondo on Sat, 3 Apr 2027") && pf.some((f) => f.text.startsWith("Strength on Mon and Thu")) && pf.some((f) => f.text === "FTP 250 W"), "brain: plan facts");
   assert(planContext(ftpPlan, TODAY, { ftp: 250 }, { brain: { facts: [{ id: "x", branch: "health", text: "Sore knee", by: "you", at: "" }] } }).includes("Health: Sore knee"), "brain: plan context carries it");
+}
+{
+  // Claude Haiku first in the coach chat when ANTHROPIC_API_KEY is set; background jobs never use it.
+  const { aiSteps, stepName } = await import("./src/train/gemini.js");
+  const base = { USERS, GEMINI_API_KEY: "k", AI: { run: async () => ({ response: "x" }) }, AI_COOLDOWN_MS: 0, COACH_TIME_SCALE: 0.05 };
+  const ids = (job, e) => aiSteps(e, job).map((st) => stepName(st)).join(" > ");
+  assert(ids("chat", base) === "Gemma 4 > Llama 4 Scout > Gemini > Gemini Flash-Lite", "no Anthropic key: the chat chain is as before");
+  const ek = { ...base, ANTHROPIC_API_KEY: "sk-test" };
+  assert(ids("chat", ek) === "Claude Haiku 5.5 > Gemma 4 > Llama 4 Scout > Gemini > Gemini Flash-Lite", "with the key, Claude Haiku 5.5 answers first and the free models stay behind it");
+  assert(!ids("background", ek).includes("Claude"), "background jobs stay on the free models");
+  const today3 = "2026-11-30";
+  const pl = generatePlan(parseGoalForm(form({ type: "ftp", level: "intermediate", day2: "60", day4: "60", day6: "90" }), today3), today3);
+  const fut = allSessions(pl).filter((x) => x.date >= today3 && x.status !== "skipped" && x.type !== "strength");
+  const saveFetch = globalThis.fetch;
+  const A = { bodies: [], mode: "move", status: 0 };
+  globalThis.fetch = async (url, init = {}) => {
+    if (!String(url).startsWith("https://api.anthropic.com/")) return saveFetch(url, init);
+    const body = JSON.parse(init.body);
+    const hd = new Headers(init.headers);
+    A.bodies.push({ body, key: hd.get("x-api-key") || (hd.get("authorization") || "").replace(/^Bearer /, "") });
+    if (A.status) return new Response(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: A.msg || "nope" } }), { status: A.status, headers: { "content-type": "application/json" } });
+    const msg = (content, stop) => Response.json({ id: "msg_1", type: "message", role: "assistant", model: body.model, content, stop_reason: stop, usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 2000 } });
+    const last = body.messages.at(-1);
+    if (A.mode === "move" && typeof last.content === "string") return msg([{ type: "thinking", thinking: "", signature: "sig" }, { type: "text", text: "Let me move it." }, { type: "tool_use", id: "tu_1", name: "move_ride", input: { from: fut[0].date, to: fut[1].date } }], "tool_use");
+    if (A.mode === "find" && typeof last.content === "string") return msg([{ type: "tool_use", id: "tu_2", name: "find_workouts", input: { category: "endurance", sport: "ride" } }], "tool_use");
+    return msg([{ type: "text", text: "Your week looks good." }], "end_turn");
+  };
+  let out = await coachChat(ek, JSON.parse(JSON.stringify(pl)), today3, null, [{ role: "user", text: "move my ride" }]);
+  const b0 = A.bodies[0];
+  assert(out.via === "claude" && out.model === "claude-haiku-5-5" && !out.first && out.changes.length === 1 && out.reply.startsWith("Done: "), "Claude makes the change with a tool call; the answer lists it");
+  assert(b0.key === "sk-test" && b0.body.model === "claude-haiku-5-5" && b0.body.output_config.effort === "low" && b0.body.cache_control?.type === "ephemeral", "the key, model, low effort and conversation caching are sent");
+  assert(b0.body.system[0].cache_control?.type === "ephemeral" && b0.body.system[1].text.startsWith("Plan data:") && !b0.body.system[1].cache_control && b0.body.tools.at(-1).cache_control?.type === "ephemeral" && b0.body.tools.every((t) => t.input_schema.type === "object"), "the coach prompt and tools are cached; the plan data comes after the cache mark");
+  A.bodies = []; A.mode = "find";
+  out = await coachChat(ek, JSON.parse(JSON.stringify(pl)), today3, null, [{ role: "user", text: "find me an endurance ride" }]);
+  const tr = A.bodies[1]?.body.messages.at(-1).content[0];
+  assert(out.via === "claude" && out.reply === "Your week looks good." && tr?.type === "tool_result" && tr.tool_use_id === "tu_2" && A.bodies[1].body.messages.at(-2).role === "assistant", "a look-up tool's result goes back to Claude with its id, and Claude answers");
+  A.bodies = []; A.mode = "text"; A.status = 400; A.msg = "Your credit balance is too low to access the Anthropic API.";
+  out = await coachChat(ek, JSON.parse(JSON.stringify(pl)), today3, null, [{ role: "user", text: "hi" }]);
+  assert(out.via !== "claude" && stepName(out.first) === "Claude Haiku 5.5" && out.firstWhy === "Claude's API credit has run out", "no credit left: a free model answers and says why");
+  A.status = 401; A.msg = "invalid x-api-key";
+  out = await coachChat(ek, JSON.parse(JSON.stringify(pl)), today3, null, [{ role: "user", text: "hi" }]);
+  assert(out.via !== "claude" && out.firstWhy === "Claude's API key isn't valid", "a wrong key: a free model answers");
+  globalThis.fetch = saveFetch;
 }
 console.log(`\nall ${n} train tests passed`);

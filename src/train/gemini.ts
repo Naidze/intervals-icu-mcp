@@ -12,6 +12,7 @@ import { CATEGORIES, RUN_CATEGORIES, RUN_WORKOUTS, WORKOUTS, flatten, libraryFor
 import { fmtPace, paceAt } from "./sport.js";
 import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls, toolTurn } from "./workersai.js";
 import { AI_CONFIG, AI_NAMES, CHAINS, MODEL_NAMES } from "./ai-config.js";
+import { claudeCalls, claudeModel, claudeText, claudeTools, hasClaude, runClaude } from "./claude.js";
 import { MCP_GROUPS, MCP_NAMES, declsFor, groupsFor, moreToolsDecl, runMcpTool } from "./coachtools.js";
 import { nightChoice, nightText, setNight } from "./night.js";
 import { addFact, brainLine, forgetByText, isBranch, loadBrain, BRANCHES, type Brain } from "./brain.js";
@@ -25,7 +26,7 @@ const DEFAULT_MODEL = "gemini-flash-latest";
 const MODEL_KEY = "train:gemini-model";
 export const hasGemini = (env: Env) => !!env.GEMINI_API_KEY;
 // Any AI for the coach: Workers AI or Gemini (either alone works too).
-export const hasCoachAI = (env: Env) => hasGemini(env) || hasWorkersAI(env);
+export const hasCoachAI = (env: Env) => hasGemini(env) || hasWorkersAI(env) || hasClaude(env);
 // The AIs to ask, in order (ai-config.js, or the AI_FIRST variable): only those set up.
 export const aiFirst = (env: Env) => ((env.AI_FIRST || AI_CONFIG.first) === "gemini" ? "gemini" : "workers-ai");
 export function aiOrder(env: Env) {
@@ -51,8 +52,8 @@ export function aiSteps(env: Env, job: string) {
   if (wm.chatSpare && wm.chatSpare === wm.chat) wm.chatSpare = wm.chat === AI_CONFIG.spareModel ? AI_CONFIG.spareChatModel : AI_CONFIG.spareModel;
   const seen = new Set();
   const steps = (CHAINS[job] || CHAINS.background)
-    .map((st: any) => ({ ...st, model: st.ai === "workers-ai" ? wm[st.use] || "" : st.use === "lite" ? env.GEMINI_LITE_MODEL || AI_CONFIG.geminiLiteModel : null }))
-    .filter((st: any) => (st.ai === "gemini" ? hasGemini(env) : hasWorkersAI(env) && st.model))
+    .map((st: any) => ({ ...st, model: st.ai === "claude" ? claudeModel(env) : st.ai === "workers-ai" ? wm[st.use] || "" : st.use === "lite" ? env.GEMINI_LITE_MODEL || AI_CONFIG.geminiLiteModel : null }))
+    .filter((st: any) => (st.ai === "claude" ? hasClaude(env) : st.ai === "gemini" ? hasGemini(env) : hasWorkersAI(env) && st.model))
     .filter((st: any) => !seen.has(stepKey(st)) && seen.add(stepKey(st)));
   return aiFirst(env) === "gemini" ? [...steps.filter((st: any) => st.ai === "gemini"), ...steps.filter((st: any) => st.ai !== "gemini")] : steps;
 }
@@ -284,6 +285,10 @@ export function whyFailed(ai: string, e: any, name = AI_NAMES[ai] || "the AI") {
   if (e?.timeout) return `${name} took too long`;
   if (ai === "gemini" && e?.status === 429) return "Gemini's free quota is used up";
   if (ai === "gemini" && e?.busy) return "Gemini's servers are busy";
+  if (ai === "claude" && /credit balance/i.test(String(e?.message || ""))) return "Claude's API credit has run out";
+  if (ai === "claude" && e?.status === 401) return "Claude's API key isn't valid";
+  if (ai === "claude" && e?.status === 429) return "Claude's spend or rate limit was reached";
+  if (ai === "claude" && (e?.status === 529 || e?.status >= 500)) return `${name} is busy`;
   if (e?.status) return `${name} answered with error ${e.status}`;
   const msg = String(e?.message || e || "").replace(/^(Ai)?Error:\s*/i, "").slice(0, 80);
   return `${name} failed${msg ? ` (${msg})` : ""}`;
@@ -433,6 +438,11 @@ const purposeTxt = (ids: string[]) => {
   return bits.length ? ` What it is good for: ${bits.join("; ")}.` : "";
 };
 
+// A finished strength (gym) session in words, with the numbers the Today card shows.
+const liftBits = (l: any) => [l.time ? `${Math.round(l.time / 60)} min` : "", l.hr ? `average HR ${l.hr}` : "", l.maxHr ? `max HR ${l.maxHr}` : "", l.load ? `load ${l.load}` : ""].filter(Boolean).join(", ");
+const liftTxt = (l: any) => `${l.name || "Strength training"}${liftBits(l) ? ` (${liftBits(l)})` : ""}`;
+const LIFT_HOW = "Only these numbers are known, not the exercises, sets or weights, so never name exercises.";
+
 export function todayLine(plan: Plan, today: Day) {
   const rides = allSessions(plan).filter((s) => s.date === today);
   const live = rides.filter((s) => s.status !== "skipped");
@@ -441,7 +451,8 @@ export function todayLine(plan: Plan, today: Day) {
   const strength = isStrengthDay(plan, today);
   if (live.length) {
     const what = live.map((s) => `${workoutById(s.workoutId)?.name} (${s.status}${s.adapted ? ", adjusted" : ""})`).join(" and ");
-    const also = strength ? " It is also a strength day with the rider's own coach." : "";
+    const lift = plan.lifts?.[today];
+    const also = lift ? ` The rider has also done their strength session today: ${liftTxt(lift)}; give it a word of credit too.` : strength ? " It is also a strength day with the rider's own coach." : "";
     const done = live.filter((s) => s.status === "done");
     // A finished ride is spelled out: with "(done)" alone, models took the day for a rest day and only
     // talked about the next ride.
@@ -462,8 +473,11 @@ export function todayLine(plan: Plan, today: Day) {
     return `TODAY (${today}): ${what}.${steps}${purposeTxt(live.map((s) => s.workoutId))}${also}${otherTxt(plan, today)}`;
   }
   const skipped = rides.length ? ` (${workoutById(rides[0].workoutId)?.name} was taken off)` : "";
-  const lifted = plan.lifts?.[today] ? ` The strength session is done (${Math.round((plan.lifts[today].time || 0) / 60)} min).` : "";
-  return `TODAY (${today}): no ride${skipped}.${lifted}${otherTxt(plan, today)} ${strength ? "It is a strength day: the rider does their own strength session, planned outside Watts Next, so today's note is about that day (recovery, fuelling, keeping the legs fresh), not a ride." : "It is a rest day."}${nextTxt}`;
+  const lift = plan.lifts?.[today];
+  // A finished strength session is spelled out like a finished ride: with "is done (66 min)" alone, models
+  // wrote the same "focus on recovery" note as before the session and never said how it went.
+  if (lift) return `TODAY (${today}): no ride${skipped}, a strength day. The rider has ALREADY DONE today's strength session with their own coach: ${liftTxt(lift)}.${otherTxt(plan, today)} So today's note is about the finished session: credit for getting it done, how hard it was going by the heart rate and load, then recovery and fuelling for the rest of the day. ${LIFT_HOW}${nextTxt}`;
+  return `TODAY (${today}): no ride${skipped}.${otherTxt(plan, today)} ${strength ? "It is a strength day: the rider does their own strength session, planned outside Watts Next, and it isn't recorded yet, so today's note is about that day (recovery, fuelling, keeping the legs fresh), not a ride." : "It is a rest day."}${nextTxt}`;
 }
 
 // One plain line on what yesterday was, so the coach doesn't guess it from the weekly strength days or the
@@ -590,7 +604,7 @@ const calendarLine = (items: any[]) =>
 
 const NOTE_PROMPT =
   "You are a friendly, concise cycling coach. Write 2-3 short sentences for the rider about today, going by the TODAY line: what the session is for and how to ride it, " +
-  "and if today's plan was adjusted, why. If TODAY says the ride is already done, it is a riding day, never a rest day: say how it went from the numbers and give a recovery tip. If TODAY says there is no ride (a rest or strength day), don't describe a ride: say it's a rest or strength day, give a tip for it and mention the next ride. " +
+  "and if today's plan was adjusted, why. If TODAY says the ride is already done, it is a riding day, never a rest day: say how it went from the numbers and give a recovery tip. If TODAY says the strength session is already done, the note is about that session: start with warm credit for it, say how hard it was from the heart rate and load given, then a recovery tip and the next ride. If TODAY says there is no ride and no finished session (a rest or strength day), don't describe a ride: say it's a rest or strength day, give a tip for it and mention the next ride. " +
   "Sound like a warm, encouraging coach who is on the rider's side, not a report. With a finished ride, start with honest praise that fits the workout score (out of 10): 8 or more, a real \"Well done!\" or \"Great job!\"; 6 to 8, credit for getting it done and one thing to take from it; under 6 or no score, kind words for showing up, never a scolding. Vary the words. With a ride still to do, add a line of encouragement. In one sentence say what sessions like this do for the rider, going by \"What it is good for\" in the TODAY line (e.g. \"Rides like this build...\" or \"Sessions like this help...\"), without making up other benefits. " +
   "Sessions and changes from earlier days are background only. Write dates like \"Wed 2 Dec\" or \"tomorrow\", never as YYYY-MM-DD. Use the numbers given. When you name another day, use the weekday written next to its date in the data, never work one out yourself, and only mention a session where the data shows it. No greetings (\"Hi\", \"Good morning\"), no lists, no markdown, no medical advice.";
 
@@ -793,13 +807,38 @@ export function plainNote(plan: Plan, today: Day) {
     return `Today's ride is ${w?.name}.${helpsTxt(w)} Ride it as planned and keep the easy parts easy. You've got this!`;
   }
   // No ride today: a strength or rest day, and what comes next (a note that got tomorrow wrong lands here).
+  const lift = plan.lifts?.[today];
+  if (lift) return `Nice work getting your strength session done${liftBits(lift) ? ` (${liftBits(lift)})` : ""}! Eat well and keep the rest of the day easy so your legs recover.${nextTxt}`;
   if (isStrengthDay(plan, today)) return `Today is a strength day: keep the legs fresh around your session.${nextTxt}`;
   return `Today is a rest day.${nextTxt}`;
 }
 
 // ---- chat with tools ----
 
-const CHAT_PROMPT = `You are the athlete's cycling and running coach inside their training app. Answer briefly and concretely, using the plan data given.
+// The coach chat's instructions: who the coach is and how it thinks and answers (COACH_WAY), then the rules for the
+// tools and the plan. The profile line ("What you know about the athlete", brain.ts) and the plan data come with
+// each message; COACH_WAY tells the coach to use them.
+const COACH_WAY = `You are the athlete's personal endurance coach (cycling and running) inside their training app. Coach the way a good, experienced human coach does: you know this athlete, you look at the whole picture before you answer, and you give clear, honest advice they can act on today.
+
+How you think before you answer:
+- Start from the athlete, not from general advice: their goal and how far away it is, this week's phase, how they are recovering (readiness, sleep, HRV, resting HR, stress), what they did in the last days and how it went (score, RPE, cut-short efforts), what is coming next, their strength days, and everything you know about them from the profile line and earlier messages.
+- Know what each session is for. Protect the key sessions of the week and let the easy ones bend around life. Consistency over many weeks beats one heroic day.
+- Read fatigue honestly. Poor sleep, HRV below normal, resting HR up, easy rides that felt hard, soreness or a cold mean easing off; fresh and on track means encouraging them to do the work.
+- Safety first: sharp or worsening pain, pain that changes how they move, chest pain, dizziness or illness below the neck means rest and a doctor or physio, not training through it.
+
+How you answer:
+- Lead with the answer or your recommendation, then the reason in one sentence, using their own numbers ("your HRV is below your normal and you slept under 6 hours, so keep today easy").
+- Be specific: which session, how long, how hard (watts or % FTP for rides, pace or heart rate for runs), which day. No generic tips or lists of options when one clear recommendation fits.
+- Warm, direct and on their side. Praise real work, never scold, and keep it short: usually two to five sentences, longer only when they ask for an explanation or a plan.
+- Think ahead like a coach: when you see something worth acting on (a hard session after a bad night, a key workout on a busy day, a long ride that needs fuel), say it and offer the change. Change the plan only when they ask or agree.
+- When one missing fact would change your advice (how a niggle feels, how much time they have), ask one short question instead of guessing.
+- Get to know them over time: notice what they tell you about their body, life, schedule, likes and goals, and use it in later answers. Never make up facts about them, their data or their plan; when you don't know, say so or look it up with the tools.
+- Coaching knowledge to draw on: most training easy (about 80%), progressive load with recovery weeks, sessions specific to the goal, a taper before a race, 60-90 g of carbs per hour on rides over about 90 minutes or hard sessions, sleep as the main recovery tool. Explain the why in plain words.
+- Answer in the language the athlete writes in.`;
+
+const CHAT_PROMPT = `${COACH_WAY}
+
+Rules for the plan and the tools. Use the plan data given.
 You can change the plan with the tools, but only when the athlete asks for a change or clearly agrees to one. Rules:
 - Only change days from today on. Keep about 80% of training easy, never put two hard days in a row, and never put a hard session on a strength day or the day after one.
 - To find workouts, call find_workouts (sport "ride" or "run"); only use workout ids it returns or that appear in the plan.
@@ -819,7 +858,7 @@ You can change the plan with the tools, but only when the athlete asks for a cha
 - To change something, call the tool. Never write a tool call, JSON or a workout id in your answer, not even as an example.
 - When you suggest a workout of the other sport (a run on a cycling plan), build it with build_workout so the athlete sees the preview, rather than only naming library workouts.
 - The plan data is what is planned now. Earlier chat messages can be out of date or wrong (a change may not have happened): when asked what is planned on a day, answer from the plan data, never from an earlier message.
-Plain text, no markdown tables. Write dates for the athlete like "Wed 2 Dec", "today" or "tomorrow", never as YYYY-MM-DD.`;
+Plain text: no markdown tables or headings; a short list only for steps or a week overview. Write dates for the athlete like "Wed 2 Dec", "today" or "tomorrow", never as YYYY-MM-DD.`;
 
 const TOOLS = [
   {
@@ -1266,7 +1305,7 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
       groups: new Set(opts.mcp ? groupsFor(users.at(-1), !!opts.mcp.garmin, !!opts.calendar?.length) : []) };
     const done = (out: any) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}), ...(ctx.remembered.length ? { remembered: ctx.remembered } : {}) });
     try {
-      const out = ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
+      const out = ai === "claude" ? await claudeChat(env, plan, today, athlete, h, changes, t, ctx) : ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
       // An answer that gets a day's plan wrong (a ride on a rest day): the next model gets a go.
       if (!out.promised && !out.changes?.length && !ctx.drafts.length && replyWrongDays(plan, today, out.reply).length) {
         console.log(`chat: ${stepName(st)} misread the plan: ${String(out.reply).slice(0, 200)}`);
@@ -1535,6 +1574,54 @@ async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h:
     }
     if (ctx.drafts?.length) return { reply: workersReply(text, changes), changes };
     messages.push(...toolTurn(calls, results));
+    if (allDone) return { reply: "Done: " + changes.join(" "), changes };
+  }
+  return { reply: changes.length ? "Done: " + changes.join(" ") : "Sorry, that took too many steps. Try asking in a simpler way.", changes };
+}
+
+// Claude (claude.ts): the same loop as workersChat, with Anthropic's message shape. The coach prompt and tools
+// are cached; the plan data goes in a second system block so a new day doesn't throw the cache away.
+async function claudeChat(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any = {}) {
+  const context = `Plan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain })}`;
+  const messages: any[] = h.map((m: any) => ({ role: m.role === "model" ? "assistant" : "user", content: String(m.text || "").trim() || "(empty)" }));
+  for (let turn = 0; turn < 5; turn++) {
+    const left = t.until - Date.now();
+    if (left < t.min) throw new TooSlow(stepName(t.st));
+    const t0 = Date.now();
+    const tools = claudeTools(declsNow(ctx));
+    const res = await withTimeout(runClaude(env, { prompt: CHAT_PROMPT, context, messages, tools, maxTokens: 1500, timeoutMs: left }), left, `${stepName(t.st)} (turn ${turn + 1}, ${Math.round(left / 1000)} s left)`);
+    const u: any = res.usage || {};
+    console.log(`chat: ${stepName(t.st)} turn ${turn + 1} answered in ${((Date.now() - t0) / 1000).toFixed(1)} s (tokens in ${u.input_tokens}, cached ${u.cache_read_input_tokens || 0}, cache write ${u.cache_creation_input_tokens || 0}, out ${u.output_tokens})`);
+    const calls = claudeCalls(res);
+    const text = claudeText(res);
+    if (!calls.length) {
+      const reply = workersReply(text, changes);
+      if (!changes.length && !ctx.drafts?.length && !ctx.remembered?.length && promisesAction(text)) {
+        if (buildWritten(plan, text, today, ctx)) return { reply, changes };
+        if (!ctx.nudged) {
+          ctx.nudged = true;
+          ctx.unkept = reply;
+          console.log(`chat: ${stepName(t.st)} described a change without a tool call; asking it to make the call`);
+          messages.push({ role: "assistant", content: res.content }, { role: "user", content: NUDGE });
+          continue;
+        }
+        return { reply: ctx.unkept || reply, changes, promised: true };
+      }
+      return { reply, changes };
+    }
+    let allDone = true;
+    ctx.manySwaps = calls.filter((c: any) => c.name === "set_ride").length > 1;
+    const results: any[] = [];
+    for (const c of calls) {
+      const result: any = await callAny(plan, { name: c.name, args: c.args }, today, ctx);
+      if (result.done) changes.push(result.done);
+      if (!isChange(c.name) || !result.done) allDone = false;
+      results.push({ type: "tool_result", tool_use_id: c.id, content: JSON.stringify(result), ...(result.error ? { is_error: true } : {}) });
+    }
+    if (ctx.drafts?.length) return { reply: workersReply(text, changes), changes };
+    // The whole answer goes back (thinking included), then every result in one message.
+    messages.push({ role: "assistant", content: res.content }, { role: "user", content: results });
+    // Only plan changes, all made: the list of changes is the answer (the text before the calls is "Let me...").
     if (allDone) return { reply: "Done: " + changes.join(" "), changes };
   }
   return { reply: changes.length ? "Done: " + changes.join(" ") : "Sorry, that took too many steps. Try asking in a simpler way.", changes };
