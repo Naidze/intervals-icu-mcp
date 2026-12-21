@@ -26,17 +26,22 @@ export function claudeTools(decls: any[]): Anthropic.Tool[] {
 export async function runClaude(env: Env, { prompt, context, messages, tools, maxTokens = 1500, timeoutMs }: { prompt: string; context: string; messages: Anthropic.MessageParam[]; tools: Anthropic.Tool[]; maxTokens?: number; timeoutMs: number }) {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: "https://api.anthropic.com", maxRetries: 0, timeout: Math.max(1000, timeoutMs) });
   try {
-    return await client.messages.create({
+    const body: any = {
       model: claudeModel(env),
       max_tokens: maxTokens,
       // Low effort: a chat answer, where the rider waits. Thinking stays on (with it off, models sometimes write
       // a tool call as text instead of making it).
       output_config: { effort: "low" },
+      // Haiku 5.5 binds each thinking block to the request that made it (system, tools, earlier messages). The chat
+      // loads more tools mid-answer (more_tools), which changes the tool list, and Anthropic then refused the earlier
+      // thinking with a 400 ("bound to a different conversation"). drop_block lets it drop such blocks instead.
+      thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
       cache_control: { type: "ephemeral" },
       system: [{ type: "text", text: prompt, cache_control: { type: "ephemeral" } }, ...(context ? [{ type: "text" as const, text: context }] : [])],
       ...(tools.length ? { tools } : {}),
       messages,
-    });
+    };
+    return (await client.messages.create(body, { headers: { "anthropic-beta": "thinking-binding-controls-2026-08-01" } })) as Anthropic.Message;
   } catch (e: any) {
     // The chain's error notes read .status and .timeout.
     if (e instanceof Anthropic.APIConnectionTimeoutError) throw Object.assign(new Error("Claude took too long"), { timeout: true });
