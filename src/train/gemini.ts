@@ -40,9 +40,14 @@ export const isWorkersQuota = (e: any) => /\b(3036|4006)\b|neurons|daily free al
 // whole wait instead of what's left after Workers AI says no. Shared by all riders (rider.js SHARED).
 const OUT_KEY = "train:ai-out";
 const untilMidnightUTC = () => Math.max(60, Math.ceil(((() => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1); })() - Date.now()) / 1000));
+// Models resting after a failure and why each failed ("took too long", so the note under a backup's answer can say
+// it), in one record so a failure costs one KV write: { until: { step: time }, why: { step: text } }.
 const COOL_KEY = "train:ai-cool";
-// Why each resting model failed ("took too long"), so the note under a backup's answer can say it.
-const COOL_WHY_KEY = "train:ai-cool-why";
+async function readCool(env: Env): Promise<{ until: Record<string, number>; why: Record<string, string> }> {
+  const v = (await kvGet(env, COOL_KEY, "json")) || {};
+  // (Before 21 Dec the record was { step: time } and the reasons were kept under train:ai-cool-why.)
+  return v.until ? { until: v.until || {}, why: v.why || {} } : { until: v, why: {} };
+}
 const stepKey = (st: any) => `${st.ai}:${st.model || "main"}`;
 // The steps of a job's chain (ai-config.js CHAINS) with their models: only AIs set up, no model twice, Gemini's
 // steps first when AI_FIRST says so.
@@ -80,15 +85,15 @@ export async function liveSteps(env: Env, job: string) {
   const all = aiSteps(env, job);
   const [out, cool] = await Promise.all([
     all.some((st: any) => st.ai === "gemini") && all.some((st: any) => st.ai === "workers-ai") ? kvGet(env, OUT_KEY) : null,
-    cooldown(env) ? kvGet(env, COOL_KEY, "json") : null,
+    cooldown(env) ? readCool(env) : null,
   ]);
   const skipped = out ? [{ ai: "workers-ai", e: new Error(`daily free allocation used up (since ${out})`) }] : [];
   // Models resting after a recent failure are named in the message too ("GLM 4.7 Flash was resting after a
   // recent failure"), so a failure doesn't look like the model was never asked.
   // Claude never rests: it's the rider's own paid key, so every message tries it and says why when it fails.
   const usable = out ? all.filter((st: any) => st.ai !== "workers-ai") : all;
-  const rested = usable.filter((st: any) => st.ai === "claude" || !(cool?.[stepKey(st)] > Date.now()));
-  const whys = rested.length < usable.length ? (await kvGet(env, COOL_WHY_KEY, "json")) || {} : {};
+  const rested = usable.filter((st: any) => st.ai === "claude" || !(cool?.until[stepKey(st)]! > Date.now()));
+  const whys = cool?.why || {};
   const restErr = (st: any) => Object.assign(new Error("resting after a recent failure"), { rest: true, why: whys[stepKey(st)] || "" });
   if (rested.length < usable.length) console.log(`AI: resting after a failure: ${usable.filter((st: any) => !rested.includes(st)).map(stepKey).join(", ")}`);
   const resting = rested.length ? usable.filter((st: any) => !rested.includes(st)) : [];
@@ -104,12 +109,12 @@ async function noteFail(env: Env, st: any, e: any) {
   const ms = cooldown(env);
   if (!ms || st.ai === "claude" || (st.ai === "gemini" && !fallsBack(e))) return;
   const now = Date.now();
-  const cool: Record<string, number> = Object.fromEntries(Object.entries((await kvGet(env, COOL_KEY, "json")) || {}).filter(([, t]) => (t as number) > now)) as Record<string, number>;
-  cool[stepKey(st)] = now + ms;
-  const ttl = { expirationTtl: Math.max(60, Math.ceil(ms / 1000) + 60) };
-  const whys = (await kvGet(env, COOL_WHY_KEY, "json")) || {};
-  whys[stepKey(st)] = whyFailed(st.ai, e, "\u0001").replace("\u0001 ", "").replace("\u0001", "it");
-  await Promise.all([kvPut(env, COOL_KEY, JSON.stringify(cool), ttl), kvPut(env, COOL_WHY_KEY, JSON.stringify(whys), ttl)]);
+  const old = await readCool(env);
+  const until: Record<string, number> = Object.fromEntries(Object.entries(old.until).filter(([, t]) => (t as number) > now));
+  until[stepKey(st)] = now + ms;
+  const why: Record<string, string> = Object.fromEntries(Object.entries(old.why).filter(([k]) => until[k]));
+  why[stepKey(st)] = whyFailed(st.ai, e, "\u0001").replace("\u0001 ", "").replace("\u0001", "it");
+  await kvPut(env, COOL_KEY, JSON.stringify({ until, why }), { expirationTtl: Math.max(60, Math.ceil(ms / 1000) + 60) });
 }
 // Workers AI's allowance is for the whole account: once one model hits it, the others would too.
 const outOfNeurons = (st: any, fails: any) => st.ai === "workers-ai" && fails.some((f: any) => f.ai === "workers-ai" && isWorkersQuota(f.e));
@@ -1331,7 +1336,7 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
   // Why the first model didn't answer, for the note under a backup's reply ("Gemma 4 took too long").
   let firstWhy: any = null;
   if (resting.some((st: any) => stepKey(st) === stepKey(first))) {
-    const why = ((await kvGet(env, COOL_WHY_KEY, "json")) || {})[stepKey(first)];
+    const why = (await readCool(env)).why[stepKey(first)];
     firstWhy = why ? `${stepName(first)} was skipped because it ${why} a few minutes ago` : `${stepName(first)} was skipped after failing a few minutes ago`;
   }
   const fails = [...skipped];

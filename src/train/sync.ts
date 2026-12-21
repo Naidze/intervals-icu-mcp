@@ -8,6 +8,7 @@ import { allSessions, planExternalId } from "./plan.js";
 import { SPORTS, sportOf } from "./sport.js";
 import { runHrZones, validZones } from "./owner.js";
 import { cadenceOf, flatten, toIntervalsText, useCustom, workoutById } from "./workouts.js";
+import { forget, note, overlay, steady } from "./kvquiet.js";
 import type { Day, Env, Plan, Session } from "../types.js";
 
 export const SYNC_DAYS = 14;
@@ -15,10 +16,16 @@ const PLAN_KEY = "train:plan";
 
 // The plan also carries (not saved) the threshold pace runs are sent with: Intervals.icu's (from the cached athlete
 // info), else the one given in Watts Next settings. See runPace.
+// Times that move on every check (rides looked for, readiness checked, a note rewrite under way): changing only
+// these doesn't write the plan (kvquiet.ts), so browsing costs no KV writes.
+export const PLAN_VOLATILE = ["ridesCheckedAt", "readiness.checkedAt", "note.renewAt"];
+// The steady JSON of each plan object as loaded or last saved, so savePlan can tell whether anything changed.
+const stored = new WeakMap<object, string>();
 export async function loadPlan(env: Env) {
-  const plan = await env.USERS.get<Plan>(PLAN_KEY, "json");
+  const plan = overlay(env, PLAN_KEY, await env.USERS.get<Plan>(PLAN_KEY, "json"), PLAN_VOLATILE) as Plan | null;
   useCustom(plan?.custom);
   if (plan) {
+    stored.set(plan, steady(plan, PLAN_VOLATILE));
     const [athlete, mine, by, hr]: any[] = await Promise.all(["train:athlete", "train:runpace", "train:runby", "train:hrzones"].map((k) => (k === "train:athlete" || k === "train:hrzones" ? env.USERS.get(k, "json") : env.USERS.get(k)).catch(() => null)));
     setRunPace(plan, athlete?.runPace || Number(mine) || null);
     // Heart rate targets only with an LTHR in Intervals.icu (as in thresholds, owner.js).
@@ -37,6 +44,13 @@ export function savePlan(env: Env, plan: Plan) {
     for (const id of Object.keys(plan.custom)) if (!used.has(id)) delete plan.custom[id];
     if (!Object.keys(plan.custom).length) delete plan.custom;
   }
+  const now = steady(plan, PLAN_VOLATILE);
+  if (stored.get(plan) === now) {
+    note(env, PLAN_KEY, plan, PLAN_VOLATILE, now);
+    return Promise.resolve();
+  }
+  stored.set(plan, now);
+  forget(env, PLAN_KEY);
   return env.USERS.put(PLAN_KEY, JSON.stringify(plan));
 }
 export const deletePlanRecord = (env: Env) => env.USERS.delete(PLAN_KEY);

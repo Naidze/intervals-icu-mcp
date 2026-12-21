@@ -284,8 +284,14 @@ export function noteSig(plan: Plan, today: Day) {
 export const noteStale = (plan: Plan, today: Day) => !!(plan?.note && plan.note.date === today && plan.note.sig != null && plan.note.sig !== noteSig(plan, today));
 // plain: written from the plan because no AI answered; the AI is asked again on a later visit (PLAIN_RETRY_MS).
 const noteFor = (plan: Plan, today: Day, text: string, plain = false) => ({ date: today, text, v: NOTE_V, sig: noteSig(plan, today), at: new Date().toISOString(), ...(plain ? { plain: true } : {}) });
+// 20 min after the plain note, then 40, 80 and 160 min after each try that got no answer, then not again that day
+// (each try writes the plan, and an AI that's down for the day shouldn't use up KV writes every 20 min).
 const PLAIN_RETRY_MS = 20 * 60 * 1000;
-const plainRetryDue = (plan: Plan, today: Day, now = Date.now()) => !!(plan?.note?.plain && plan.note.date === today && now - (Date.parse(plan.note.at) || 0) >= PLAIN_RETRY_MS);
+const PLAIN_TRIES = 4;
+const plainRetryDue = (plan: Plan, today: Day, now = Date.now()) => {
+  const n = plan?.note;
+  return !!(n?.plain && n.date === today && (n.tries || 0) < PLAIN_TRIES && now - (Date.parse(n.at) || 0) >= PLAIN_RETRY_MS * 2 ** (n.tries || 0));
+};
 // Today's note should be written again: the plan changed since, or it's a plain note and the AI may answer now.
 export const noteDue = (plan: Plan, today: Day) => noteStale(plan, today) || plainRetryDue(plan, today);
 
@@ -310,7 +316,10 @@ export async function renewNote(env: Env, today: Day, athlete: any) {
   else if (!text && stale) now.note = noteFor(now, today, plainNote(now, today), true);
   else if (now.note) {
     delete now.note.renewAt;
-    if (now.note.plain) now.note.at = new Date().toISOString();
+    if (now.note.plain) {
+      now.note.at = new Date().toISOString();
+      now.note.tries = (now.note.tries || 0) + 1;
+    }
   }
   await savePlan(env, now);
 }

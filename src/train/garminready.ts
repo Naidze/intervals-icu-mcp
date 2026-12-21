@@ -14,6 +14,7 @@ import { garminFor } from "../users.js";
 import { addDays } from "../util.js";
 import { FEELINGS } from "./adapt.js";
 import { nightGap } from "./night.js";
+import { getQuiet, putQuiet } from "./kvquiet.js";
 import type { Day, Env } from "../types.js";
 
 const num = (v: any) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -29,8 +30,11 @@ const dayOf = (r: any) => String(r?.calendarDate || r?.date || "").slice(0, 10);
 const gmtMs = (s: any) => (s ? Date.parse(String(s).replace(" ", "T").replace(/\.\d+$/, "") + "Z") : NaN);
 
 const snapKey = (day: Day) => "train:garmin:" + day;
-export const getSnapshot = (env: Env, day: Day) => env.USERS.get<any>(snapKey(day), "json").catch(() => null);
-export const putSnapshot = (env: Env, day: Day, s: any) => env.USERS.put(snapKey(day), JSON.stringify(s), { expirationTtl: 14 * 86400 });
+// Written only when Garmin's numbers changed: a fetch that brings the same data only moves `at` (kept in memory,
+// kvquiet.ts), so opening Today or Readiness every few minutes costs no KV writes.
+const SNAP_VOLATILE = ["at"];
+export const getSnapshot = (env: Env, day: Day) => getQuiet(env, snapKey(day), SNAP_VOLATILE).catch(() => null);
+export const putSnapshot = (env: Env, day: Day, s: any) => putQuiet(env, snapKey(day), s, SNAP_VOLATILE, { expirationTtl: 14 * 86400 });
 
 // Garmin's training effect for each activity, kept per day (KV train:te:<date>) so day pages show it long after.
 // Only today's and yesterday's are written on each run (older days were written while they were recent).

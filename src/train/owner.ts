@@ -6,6 +6,7 @@
 import { intervals } from "../intervals/api.js";
 import { isOwner, userForSub } from "../users.js";
 import { listRiders, riderRecord } from "./rider.js";
+import { getQuiet, putChanged, steady } from "./kvquiet.js";
 import type { Env } from "../types.js";
 
 export async function getOwner(env: Env) {
@@ -49,7 +50,7 @@ export async function ownerChoices(env: Env) {
 // Kept for a month and read again from Intervals.icu once it's an hour old: with `exec` (a page visit) the page
 // uses the cached copy and the new one is fetched after the answer (waitUntil), so a visit never waits for it.
 export async function athleteInfo(env: Env, owner: any, exec: any = null) {
-  const cached = await env.USERS.get<any>("train:athlete", "json");
+  const cached = await getQuiet(env, "train:athlete", INFO_VOLATILE);
   // v: the shape of the cached info; an older one (cached before running, without LTHR) is read again.
   if (cached?.v === INFO_V) {
     const stale = cached.at && Date.now() - cached.at > INFO_FRESH_MS;
@@ -74,11 +75,16 @@ async function fetchAthlete(env: Env, owner: any) {
     id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", ftp: ride.ftp || ride.indoor_ftp || null,
     runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: lthr, rideLthr: ride.lthr || null, runHr: hrZonesOf(run, ride, list), v: INFO_V, at: Date.now(),
   };
-  await env.USERS.put("train:athlete", JSON.stringify(info), { expirationTtl: 30 * 86400 });
+  // Written only when something in it changed (FTP, zones, ...): the hourly re-read alone only moves `at` (kvquiet.ts).
+  // The copy kept a month is written again once a week anyway, so it doesn't expire while nothing changes.
+  const old = await env.USERS.get<any>("train:athlete", "json").catch(() => null);
+  const weekOld = !old?.at || Date.now() - old.at > 7 * 86400e3;
+  await putChanged(env, "train:athlete", info, INFO_VOLATILE, old && !weekOld ? steady(old, INFO_VOLATILE) : null, { expirationTtl: 30 * 86400 });
   return info;
 }
 
 const INFO_FRESH_MS = 3600 * 1000;
+const INFO_VOLATILE = ["at"];
 const INFO_V = 4;
 
 // The rider's heart rate zones for runs: the Run settings' zones, else the ride's, else any sport's. Intervals.icu
