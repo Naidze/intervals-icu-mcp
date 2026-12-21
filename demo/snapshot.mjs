@@ -583,7 +583,12 @@ await USERS.put(
 // DEMO_DAILY=1: a rider without a plan, on daily suggestions (40% runs). Only for previews, not the portfolio.
 if (process.env.DEMO_DAILY) {
   store.delete("train:plan");
-  store.set("train:suggest", JSON.stringify({ prefs: { sport: "both", runShare: 40, minutes: { 1: 0, 2: 60, 3: 75, 4: 0, 5: 45, 6: 120, 7: 90 }, level: "intermediate" }, picks: {} }));
+  store.set("train:suggest", JSON.stringify({ prefs: { sport: "both", runShare: 40, minutes: { 1: 0, 2: 60, 3: 75, 4: 0, 5: 45, 6: 120, 7: 90 }, level: "intermediate" }, picks: { [TODAY]: { id: "rec-45", seed: 0, kind: "recovery", sport: "ride", cat: "recovery", why: "Picked with your coach in chat.", at: new Date().toISOString() } } }));
+  const at = new Date().toISOString();
+  store.set("train:chat", JSON.stringify([
+    { role: "user", text: "My knee is a bit sore after Sunday's long run. Can I do something short and easy today?", at },
+    { role: "model", text: "Yes, keep it easy and off your feet today: I swapped in Easy spin 45, a light spin that keeps the legs moving without loading the knee. If it still hurts on Thursday, tell me and I'll keep the runs short this week.", changes: ["Today's suggestion is now Easy spin 45."], remembered: [{ text: "Your knee gets sore after long runs.", branch: "health" }], at },
+  ]));
 }
 
 // ---------- crawl and write ----------

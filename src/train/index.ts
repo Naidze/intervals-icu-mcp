@@ -12,9 +12,8 @@ import { checkClaudeKey } from "./claude.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { libraryPage, workoutNotFound, workoutPage } from "./workoutpages.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
-import { historyPrev, historyScan, loadSuggest, prefsFromForm, recentFrom, saveSuggest, suggestToday } from "./suggest.js";
+import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, suggestToday } from "./suggest.js";
 import { dailyHome, setupPage } from "./suggestpage.js";
-import { readiness } from "./adapt.js";
 import { athleteInfo, getOwner, riderFor, runHrZones, setMyHrZones, setMyPace, setOwner, setRunBy, thresholds, validZones } from "./owner.js";
 import { SPORTS, parsePace, parseTime, sportOf, thresholdFromRace } from "./sport.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
@@ -24,7 +23,7 @@ import { garminSnapshot, getSnapshot, getTE, putSnapshot } from "./garminready.j
 import { applyThresholds, getThrSkip, skipThresholds } from "./garminthr.js";
 import { readinessPage } from "./readypage.js";
 import { LOGIN_ERRORS, TOKEN_ERR, loginPage, settingsPage, waitingPage } from "./settingspage.js";
-import { dayAction, dayPage, progressPage } from "./daypages.js";
+import { dailyProgressPage, dayAction, dayPage, progressPage } from "./daypages.js";
 import { shareCard, sharePage } from "./share.js";
 import { RUN_BUDGET_MS, aiRetryDue, checkReadiness, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteStale, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { loadPlan, removeFutureEvents, savePlan } from "./sync.js";
@@ -99,6 +98,8 @@ export async function handleTrain(request: any, env: any, base: string, path: st
   if (owner) athlete = await athleteInfo(env, owner, exec).catch(() => null);
   const ctx: any = { env, base, url, exec, owner, athlete, ftp: athlete?.ftp || null, thr: thresholds(athlete), isOwner: rider.isOwner, riderId: rider.riderId, sharedEnv };
 
+  // The coach for riders on daily suggestions puts a new pick on the calendar in place of one already sent.
+  ctx.sendDaily = (pick: any, date: string) => (pick?.id && workoutById(pick.id) ? sendSuggestion(ctx, workoutById(pick.id)!, date) : Promise.resolve());
   const today = localDay(athlete?.timezone);
   if (!rider.isOwner) ctx.aiAllowed = (kind: any) => takeAI(env, kind, today);
   if (!rider.isOwner && method === "GET") await touchRider(sharedEnv, rider.riderId, today).catch(() => null);
@@ -221,7 +222,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   }
   if (path === "/plan" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
-    if (!plan) return redirect(base + "/plan/new");
+    if (!plan) return (await loadSuggest(env)).prefs ? dailyProgressPage(ctx, today) : redirect(base + "/plan/new");
     return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(planPage(ctx, plan, today), base) : planPage(ctx, plan, today);
   }
   if (path === "/plan/new" && method === "GET") {
@@ -381,7 +382,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   }
   if (path === "/progress" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
-    if (!plan) return redirect(base + "/plan/new");
+    if (!plan) return (await loadSuggest(env)).prefs ? dailyProgressPage(ctx, today) : redirect(base + "/plan/new");
     return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(progressPage(ctx, plan, today), base) : progressPage(ctx, plan, today);
   }
   if (path === "/plan/sync" && method === "POST") return syncNow(ctx, today);
@@ -426,17 +427,6 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
 async function history(owner: any, today: string) {
   const acts = await withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -90)}&newest=${today}`), 8000, "history").catch(() => null);
   return Array.isArray(acts) ? historyScan(acts, today) : null;
-}
-// What today's suggestion is worked out from: the last two weeks of activities, readiness from wellness and the check-in.
-async function suggestInputs(env: Env, owner: any, today: string) {
-  const [acts, wellness, checkin] = await Promise.all([
-    withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -14)}&newest=${today}`), 6000, "activities").catch(() => []),
-    withTimeout(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -28)}&newest=${today}`), 6000, "wellness").catch(() => []),
-    getCheckin(env, today).catch(() => null),
-  ]);
-  const recent = recentFrom(Array.isArray(acts) ? acts : [], today);
-  const ready = Array.isArray(wellness) && wellness.length ? readiness(wellness, null, checkin) : null;
-  return { recent, ready, checkin };
 }
 async function suggestHome(ctx: any, st: any, today: string) {
   const { recent, ready, checkin } = await suggestInputs(ctx.env, ctx.owner, today);

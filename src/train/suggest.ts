@@ -11,6 +11,10 @@ import { addDays } from "../util.js";
 import { isHardCat } from "./methods.js";
 import { libraryFor } from "./workouts.js";
 import { isRunActivity, isRideActivity } from "./sport.js";
+import { intervals } from "../intervals/api.js";
+import { readiness } from "./adapt.js";
+import { getCheckin } from "./daily.js";
+import { withTimeout } from "./gemini.js";
 import type { Env } from "../types.js";
 
 export const SUGGEST_KEY = "train:suggest";
@@ -264,4 +268,17 @@ export function historyLine(h: History) {
   const n = Math.round(h.sessionsPerWeek), hard = Math.round(h.hardPerWeek);
   const days = h.weeks >= 12 ? "last 90 days" : `last ${h.weeks} weeks`;
   return `Your ${days} on Intervals.icu: about ${h.hoursPerWeek} h a week in ${n} ${n === 1 ? "session" : "sessions"}${share}, ${hard ? `${hard} hard a week` : "few hard ones"}, longest ${Math.floor(h.longest / 60)} h ${String(h.longest % 60).padStart(2, "0")}.`;
+}
+
+// What today's suggestion is worked out from: the last two weeks of activities, readiness from wellness and the check-in.
+export async function suggestInputs(env: Env, owner: any, today: string) {
+  const [acts, wellness, checkin] = await Promise.all([
+    withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -14)}&newest=${today}`), 6000, "activities").catch(() => []),
+    withTimeout(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -28)}&newest=${today}`), 6000, "wellness").catch(() => []),
+    getCheckin(env, today).catch(() => null),
+  ]);
+  const list = Array.isArray(acts) ? acts : [];
+  const recent = recentFrom(list, today);
+  const ready = Array.isArray(wellness) && wellness.length ? readiness(wellness, null, checkin) : null;
+  return { recent, ready, checkin, acts: list };
 }

@@ -418,6 +418,45 @@ export async function askJSON(env: Env, system: string, prompt: string, maxToken
   throw fails.length ? new AIFailed(fails) : new TooSlow("The AI coach");
 }
 
+// A JSON answer to a conversation, from the chat chain (Claude when set up, then the free models): the coach for
+// riders without a plan (dailycoach.ts), which needs no tools. history: [{ role: "user" | "model", text }].
+// Returns { text, via, model, first? } like askJSON; throws AIFailed when no model answered.
+export async function askChatJSON(env: Env, system: string, context: string, history: { role: string; text: string }[], { maxTokens = 1200, timeoutMs = CHAT_BUDGET_MS }: any = {}) {
+  const end = Date.now() + timeoutMs;
+  const { steps, skipped } = await liveSteps(env, "chat");
+  const fails = [...skipped];
+  const h = history.filter((m) => m.text);
+  while (h.length && h[0].role !== "user") h.shift();
+  for (let i = 0; i < steps.length; i++) {
+    const more = i < steps.length - 1, st = steps[i], ai = st.ai;
+    if (i > 0 && end - Date.now() < 1000) break;
+    if (outOfNeurons(st, fails)) continue;
+    const ms = more ? Math.min(st.ms || 20000, end - Date.now() - 1000) : end - Date.now();
+    try {
+      let text;
+      if (ai === "claude") {
+        const res = await runClaude(env, { prompt: system, context, messages: h.map((m) => ({ role: m.role === "model" ? "assistant" : "user", content: m.text })), tools: [], maxTokens, timeoutMs: ms });
+        text = claudeText(res);
+      } else if (ai === "gemini") {
+        const contents = h.map((m) => ({ role: m.role === "model" ? "model" : "user", parts: [{ text: m.text }] }));
+        contents[0] = { role: "user", parts: [{ text: `${context}\n\n${contents[0].parts[0].text}` }] };
+        text = textOf(await generate(env, { systemInstruction: { parts: [{ text: system }] }, contents }, { maxTokens, json: true, model: st.model, fast: true, lastResort: !more, until: end, timeoutMs: ms }));
+      } else {
+        const res = await workersOnce(env, st, [{ role: "system", content: `${system}\n\n${context}` }, ...h.map((m) => ({ role: m.role === "model" ? "assistant" : "user", content: m.text }))], { maxTokens, json: true }, ms, false);
+        text = replyText(res);
+      }
+      if (readJSON(text)) return { text, via: ai, model: st.model };
+      console.log(`daily coach: ${stepName(st)} JSON unreadable: ${String(text).slice(0, 200)}`);
+    } catch (e: any) {
+      console.log(`daily coach: ${stepName(st)} failed: ${String(e?.message || e).slice(0, 200)}`);
+      fails.push({ ai, model: st.model, e });
+      await noteFail(env, st, e);
+      if (!more) break;
+    }
+  }
+  throw new AIFailed(fails);
+}
+
 // What Gemini knows about the plan: compact, plain text.
 // One plain line on what today is, so the coach doesn't take yesterday's ride (listed with the past sessions) for
 // today's: the ride(s) planned, a day off, or a strength day with no ride.
