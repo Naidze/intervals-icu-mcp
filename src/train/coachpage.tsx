@@ -148,7 +148,10 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
     "Coach",
     <>
       <div class="chathead">
-        <h1>Coach</h1>
+        <h1>
+          Coach
+          <button type="button" class="info" popovertarget="coach-pop" aria-label="About the coach">i</button>
+        </h1>
         {msgs.length ? (
           <form method="post" action={`${base}/coach`} class="clearchat">
             <button class="ghost" type="submit" name="clear" value="1">
@@ -157,17 +160,17 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
           </form>
         ) : null}
       </div>
-      <p class="sub">
+      {/* What the coach is and isn't, behind the (i) by the title, so the chat starts right under it. */}
+      <div id="coach-pop" popover class="pop">
+        <b>About the coach</b>
+        <p>Answers come from {chatModels(env)}.</p>
         {daily ? (
-          <>
-            Answers come from {chatModels(env)} using your recent training, recovery data and <a href={`${base}/about-you`}>what it knows about you</a>. It only changes today's suggestion when you ask.
-          </>
+          <p>It uses your recent training, recovery data and <a href={`${base}/about-you`}>what it knows about you</a>, and only changes today's suggestion when you ask.</p>
         ) : (
-          <>
-            Answers come from {chatModels(env)} using your plan, recovery data and <a href={`${base}/about-you`}>what it knows about you</a>. It only changes your plan when you ask.
-          </>
+          <p>It uses your plan, recovery data and <a href={`${base}/about-you`}>what it knows about you</a>, and only changes your plan when you ask.</p>
         )}
-      </p>
+        <button type="button" class="ghost small" popovertarget="coach-pop" popovertargetaction="hide">Got it</button>
+      </div>
       <div class="chat" id="chat" aria-live="polite">
         <Raw html={list} />
       </div>
