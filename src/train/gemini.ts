@@ -85,12 +85,14 @@ export async function liveSteps(env: Env, job: string) {
   const skipped = out ? [{ ai: "workers-ai", e: new Error(`daily free allocation used up (since ${out})`) }] : [];
   // Models resting after a recent failure are named in the message too ("GLM 4.7 Flash was resting after a
   // recent failure"), so a failure doesn't look like the model was never asked.
-  const restErr = () => Object.assign(new Error("resting after a recent failure"), { rest: true });
+  // Claude never rests: it's the rider's own paid key, so every message tries it and says why when it fails.
   const usable = out ? all.filter((st: any) => st.ai !== "workers-ai") : all;
-  const rested = usable.filter((st: any) => !(cool?.[stepKey(st)] > Date.now()));
+  const rested = usable.filter((st: any) => st.ai === "claude" || !(cool?.[stepKey(st)] > Date.now()));
+  const whys = rested.length < usable.length ? (await kvGet(env, COOL_WHY_KEY, "json")) || {} : {};
+  const restErr = (st: any) => Object.assign(new Error("resting after a recent failure"), { rest: true, why: whys[stepKey(st)] || "" });
   if (rested.length < usable.length) console.log(`AI: resting after a failure: ${usable.filter((st: any) => !rested.includes(st)).map(stepKey).join(", ")}`);
   const resting = rested.length ? usable.filter((st: any) => !rested.includes(st)) : [];
-  return { steps: rested.length ? rested : usable, skipped: [...skipped, ...resting.map((st: any) => ({ ai: st.ai, model: st.model, e: restErr() }))], resting };
+  return { steps: rested.length ? rested : usable, skipped: [...skipped, ...resting.map((st: any) => ({ ai: st.ai, model: st.model, e: restErr(st) }))], resting };
 }
 // After a failure: a used-up Workers AI allowance is remembered until midnight UTC; a model that was slow or
 // broke rests for a while (cooldownMs). A request Gemini refused as bad is our fault, not the model's.
@@ -100,7 +102,7 @@ async function noteFail(env: Env, st: any, e: any) {
     return;
   }
   const ms = cooldown(env);
-  if (!ms || (st.ai === "gemini" && !fallsBack(e))) return;
+  if (!ms || st.ai === "claude" || (st.ai === "gemini" && !fallsBack(e))) return;
   const now = Date.now();
   const cool: Record<string, number> = Object.fromEntries(Object.entries((await kvGet(env, COOL_KEY, "json")) || {}).filter(([, t]) => (t as number) > now)) as Record<string, number>;
   cool[stepKey(st)] = now + ms;
@@ -281,7 +283,7 @@ async function generateOnce(env: Env, body: any, opts: any) {
 // Why one AI failed, in a few plain words. name: the model's name (default: the AI's).
 export function whyFailed(ai: string, e: any, name = AI_NAMES[ai] || "the AI") {
   if (ai === "workers-ai" && isWorkersQuota(e)) return "Workers AI's free daily allowance is used up (it resets at midnight UTC)";
-  if (e?.rest) return `${name} was resting after a recent failure`;
+  if (e?.rest) return e.why ? `${name} was resting (it ${e.why} a few minutes ago)` : `${name} was resting after a recent failure`;
   if (e?.timeout) return `${name} took too long`;
   if (ai === "gemini" && e?.status === 429) return "Gemini's free quota is used up";
   if (ai === "gemini" && e?.busy) return "Gemini's servers are busy";
@@ -289,7 +291,11 @@ export function whyFailed(ai: string, e: any, name = AI_NAMES[ai] || "the AI") {
   if (ai === "claude" && e?.status === 401) return "Claude's API key isn't valid";
   if (ai === "claude" && e?.status === 429) return "Claude's spend or rate limit was reached";
   if (ai === "claude" && (e?.status === 529 || e?.status >= 500)) return `${name} is busy`;
-  if (e?.status) return `${name} answered with error ${e.status}`;
+  if (e?.status) {
+    // A bad request says what was wrong (an expired API key, a request it can't read): shown, so it can be fixed.
+    const said = e.status >= 400 && e.status < 500 ? /"message":\s*"([^"]{1,140})/.exec(String(e.message || ""))?.[1] || String(e.message || "").replace(/^Claude:\s*\d+\s*/, "").replace(/\s*\(path:.*$/, "").slice(0, 140) : "";
+    return `${name} answered with error ${e.status}${said && !/^Gemini \d/.test(said) ? ` (${said.replace(/\.$/, "")})` : ""}`;
+  }
   const msg = String(e?.message || e || "").replace(/^(Ai)?Error:\s*/i, "").slice(0, 80);
   return `${name} failed${msg ? ` (${msg})` : ""}`;
 }
@@ -380,6 +386,17 @@ async function workersOnce(env: Env, st: any, messages: any, opts: any, ms: numb
   }
 }
 
+// One Claude answer without tools (Today's note, the morning review, plan builds, the no-plan coach): its text,
+// with the tokens counted as one answer in the rider's "Claude this month".
+async function claudeOnce(env: Env, opts: { prompt: string; context: string; messages: any[]; maxTokens: number; timeoutMs: number }, what = "Claude") {
+  const res = await withTimeout(runClaude(env, { ...opts, tools: [] }), opts.timeoutMs, what);
+  const u: any = res.usage || {};
+  console.log(`${what}: Claude answered (tokens in ${u.input_tokens}, cached ${u.cache_read_input_tokens || 0}, out ${u.output_tokens})`);
+  await saveClaudeUse(env, { ...addUsage(emptyUse(), u) }).catch(() => null);
+  return claudeText(res);
+}
+const fenced = (t: string) => String(t || "").replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
+
 // One-off JSON answer (daily review, AI-built plans): the background chain (ai-config.js). Returns { text, via, model }.
 // A model that fails, runs out of time or answers with something that isn't JSON hands over to the next one.
 // timeoutMs: the whole answer's time limit (while the rider waits): Gemini then doesn't wait or try other models
@@ -396,7 +413,9 @@ export async function askJSON(env: Env, system: string, prompt: string, maxToken
     const ms = stepTime(st, end, more);
     try {
       let text, finish;
-      if (ai === "gemini") {
+      if (ai === "claude") {
+        text = fenced(await claudeOnce(env, { prompt: system, context: "", messages: [{ role: "user", content: prompt }], maxTokens, timeoutMs: ms }, "AI job"));
+      } else if (ai === "gemini") {
         const opts = end ? { fast: true, lastResort: !more, until: end, timeoutMs: ms } : { timeoutMs: ms };
         const parts = await generate(env, { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }] }, { maxTokens, json: true, model: st.model, ...opts });
         [text, finish] = [textOf(parts), parts.finishReason];
@@ -435,8 +454,7 @@ export async function askChatJSON(env: Env, system: string, context: string, his
     try {
       let text;
       if (ai === "claude") {
-        const res = await runClaude(env, { prompt: system, context, messages: h.map((m) => ({ role: m.role === "model" ? "assistant" : "user", content: m.text })), tools: [], maxTokens, timeoutMs: ms });
-        text = claudeText(res);
+        text = fenced(await claudeOnce(env, { prompt: system, context, messages: h.map((m) => ({ role: m.role === "model" ? "assistant" : "user", content: m.text })), maxTokens, timeoutMs: ms }, "daily coach"));
       } else if (ai === "gemini") {
         const contents = h.map((m) => ({ role: m.role === "model" ? "model" : "user", parts: [{ text: m.text }] }));
         contents[0] = { role: "user", parts: [{ text: `${context}\n\n${contents[0].parts[0].text}` }] };
@@ -662,7 +680,9 @@ export async function dailyNote(env: Env, plan: Plan, today: string, athlete: an
     const ms = stepTime(st, end, more);
     try {
       let t;
-      if (ai === "gemini") {
+      if (ai === "claude") {
+        t = await claudeOnce(env, { prompt: NOTE_PROMPT, context: "", messages: [{ role: "user", content: ctx }], maxTokens: 1200, timeoutMs: ms }, "daily note");
+      } else if (ai === "gemini") {
         const opts = end ? { fast: true, timeoutMs: ms } : { timeoutMs: ms };
         t = textOf(await generate(env, { systemInstruction: { parts: [{ text: NOTE_PROMPT }] }, contents: [{ role: "user", parts: [{ text: ctx }] }] }, { model: st.model, ...opts }));
       } else {

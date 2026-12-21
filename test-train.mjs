@@ -2486,7 +2486,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     await post("/watts-next/coach", { q: "hi" });
     assert(!AK.keys.includes(OWNER_KEY), "a rider's chat never uses the owner's Anthropic key");
     html = await (await req("/watts-next/settings")).text();
-    assert(html.includes('id="claude"') && html.includes('name="ckey"') && html.includes("stored encrypted, used only for your own coach chat"), "riders can add their own Anthropic key, with a note on how it's kept");
+    assert(html.includes('id="claude"') && html.includes('name="ckey"') && html.includes("stored encrypted, used only for your own coach and sent"), "riders can add their own Anthropic key, with a note on how it's kept");
     r = await post("/watts-next/settings/claude", { action: "save", ckey: "hello" });
     assert(decodeURIComponent(r.headers.get("location")).includes("claudeerr=Paste your Anthropic API key") && !AK.models, "something that isn't a key isn't sent anywhere");
     r = await post("/watts-next/settings/claude", { action: "save", ckey: "sk-ant-bad-22222222222222222222222" });
@@ -2894,9 +2894,16 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   store.delete("train:ai-cool");
   // a resting model is named in the message, so it's clear why it wasn't asked
   store.set("train:ai-cool", JSON.stringify({ ["workers-ai:" + GLM]: Date.now() + 60000 }));
+  store.delete("train:ai-cool-why");
   R.calls = []; R.fail.set(SECOND, { n: 9, msg: "5000: upstream error" }); R.fail.set(FIRST, { n: 9, msg: "5000: upstream error" });
   const restWhy = await dailyNote({ ...e3, GEMINI_API_KEY: "" }, pl, today3, null).catch((e) => geminiTrouble(e));
   assert(!R.calls.includes(GLM) && restWhy.includes("GLM 4.7 Flash was resting after a recent failure") && restWhy.includes("Llama 4 Scout and Gemma 4"), "a resting model is named in the message");
+  store.set("train:ai-cool", JSON.stringify({ ["workers-ai:" + GLM]: Date.now() + 60000 }));
+  store.set("train:ai-cool-why", JSON.stringify({ ["workers-ai:" + GLM]: "took too long" }));
+  R.calls = []; R.fail.set(SECOND, { n: 9, msg: "5000: upstream error" }); R.fail.set(FIRST, { n: 9, msg: "5000: upstream error" });
+  const restWhy2 = await dailyNote({ ...e3, GEMINI_API_KEY: "" }, pl, today3, null).catch((e) => geminiTrouble(e));
+  assert(restWhy2.includes("GLM 4.7 Flash was resting (it took too long a few minutes ago)"), "a resting model's message says why it's resting");
+  store.delete("train:ai-cool-why");
   store.delete("train:ai-cool"); R.fail.clear();
   // a used-up allowance: the other Workers AI model isn't tried (it's the same allowance)
   R.calls = []; R.fail.set(GLM, { n: 1, msg: "4006: you have used up your daily free allocation of 10,000 neurons" });
@@ -3514,7 +3521,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(ids("chat", base) === "Gemma 4 > Llama 4 Scout > Gemini > Gemini Flash-Lite", "no Anthropic key: the chat chain is as before");
   const ek = { ...base, ANTHROPIC_API_KEY: "sk-test" };
   assert(ids("chat", ek) === "Claude Haiku 5.5 > Gemma 4 > Llama 4 Scout > Gemini > Gemini Flash-Lite", "with the key, Claude Haiku 5.5 answers first and the free models stay behind it");
-  assert(!ids("background", ek).includes("Claude"), "background jobs stay on the free models");
+  assert(!ids("background", base).includes("Claude"), "no Anthropic key: background jobs use only the free models");
+  assert(ids("background", ek) === "Claude Haiku 5.5 > GLM 4.7 Flash > Llama 4 Scout > Gemma 4 > Gemini", "with a key, Claude Haiku 5.5 is first for Today's note, the morning review and plan builds too, the free models behind it");
   const today3 = "2026-11-30";
   const pl = generatePlan(parseGoalForm(form({ type: "ftp", level: "intermediate", day2: "60", day4: "60", day6: "90" }), today3), today3);
   const fut = allSessions(pl).filter((x) => x.date >= today3 && x.status !== "skipped" && x.type !== "strength");
@@ -3528,6 +3536,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     if (A.status) return new Response(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: A.msg || "nope" } }), { status: A.status, headers: { "content-type": "application/json" } });
     const msg = (content, stop) => Response.json({ id: "msg_1", type: "message", role: "assistant", model: body.model, content, stop_reason: stop, usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 2000 } });
     const last = body.messages.at(-1);
+    if (A.mode === "json") return msg([{ type: "text", text: '```json\n{"ok": 1}\n```' }], "end_turn");
     if (A.mode === "move" && typeof last.content === "string") return msg([{ type: "thinking", thinking: "", signature: "sig" }, { type: "text", text: "Let me move it." }, { type: "tool_use", id: "tu_1", name: "move_ride", input: { from: fut[0].date, to: fut[1].date } }], "tool_use");
     if (A.mode === "find" && typeof last.content === "string") return msg([{ type: "tool_use", id: "tu_2", name: "find_workouts", input: { category: "endurance", sport: "ride" } }], "tool_use");
     return msg([{ type: "text", text: "Your week looks good." }], "end_turn");
@@ -3551,6 +3560,42 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   A.status = 401; A.msg = "invalid x-api-key";
   out = await coachChat(ek, JSON.parse(JSON.stringify(pl)), today3, null, [{ role: "user", text: "hi" }]);
   assert(out.via !== "claude" && out.firstWhy === "Claude's API key isn't valid", "a wrong key: a free model answers");
+  {
+    const ec = { ...ek, AI_COOLDOWN_MS: 60000 };
+    A.bodies = [];
+    await coachChat(ec, JSON.parse(JSON.stringify(pl)), today3, null, [{ role: "user", text: "hi" }]);
+    await coachChat(ec, JSON.parse(JSON.stringify(pl)), today3, null, [{ role: "user", text: "hi again" }]);
+    assert(A.bodies.length === 2 && !String(store.get("train:ai-cool") || "").includes("claude"), "Claude never rests after a failure: every message tries it again");
+    store.delete("train:ai-cool"); store.delete("train:ai-cool-why");
+  }
+  {
+    const { whyFailed } = await import("./src/train/gemini.js");
+    assert(whyFailed("gemini", { status: 400, message: 'Gemini 400 (gemini-flash-lite-latest): {"error":{"code":400,"message":"API key expired. Please renew the API key."}}' }, "Gemini") === "Gemini answered with error 400 (API key expired. Please renew the API key)", "a 400 says what was wrong");
+    assert(whyFailed("claude", { status: 400, message: "Claude: 400 prompt is too long (path: /v1/messages, type: invalid_request_error)" }, "Claude Haiku 5.5") === "Claude Haiku 5.5 answered with error 400 (prompt is too long)", "a Claude 400 says what was wrong");
+  }
+  A.status = 0; A.bodies = []; A.mode = "json";
+  const month = `train:claude-use:${new Date().toISOString().slice(0, 7)}`;
+  const before = JSON.parse(store.get(month)).msgs;
+  const j = await askJSON(ek, "Answer in JSON.", "Plan my week", 4000);
+  assert(j.via === "claude" && readJSON(j.text)?.ok === 1 && A.bodies[0].key === "sk-test" && !A.bodies[0].body.tools && A.bodies[0].body.system.length === 1, "AI jobs (morning review, plan builds) ask Claude first, without tools; a fenced JSON answer is read");
+  assert(JSON.parse(store.get(month)).msgs === before + 1, "an AI job's Claude tokens count in Claude this month");
+  A.mode = "text"; A.bodies = [];
+  const note = await dailyNote(ek, JSON.parse(JSON.stringify(pl)), today3, null);
+  assert(note === "Your week looks good." && A.bodies.length === 1 && A.bodies[0].body.system[0].text.includes("friendly, concise cycling coach"), "Today's note is written by Claude when there's a key");
+  A.status = 500; A.msg = "overloaded"; A.bodies = [];
+  const j2 = await askJSON(ek, "Answer in JSON.", "Plan my week", 4000).catch((e) => e);
+  assert(A.bodies.length === 1 && j2?.via !== "claude", "Claude failing hands the job to the free models");
+  A.status = 0;
+  {
+    const { withClaudeKey, riderEnv: rEnv } = await import("./src/train/rider.js");
+    const shared = { ...ek, ANTHROPIC_API_KEY: "sk-owner-secret" };
+    const r1 = await withClaudeKey(shared, rEnv(shared, "i77"), "i77", { athleteId: "i77" });
+    assert(!r1.env.ANTHROPIC_API_KEY && r1.source === null, "morning runs: a rider without a key never gets the owner's key");
+    const r2 = await withClaudeKey(shared, rEnv(shared, "i77"), "i77", { athleteId: "i77", anthropicKey: "sk-rider-own" });
+    assert(r2.env.ANTHROPIC_API_KEY === "sk-rider-own" && r2.env.USERS !== shared.USERS, "morning runs: a rider's own key, in their own space");
+    const r3 = await withClaudeKey(shared, shared, "", {});
+    assert(r3.env.ANTHROPIC_API_KEY === (store.has("train:claude-key") ? r3.env.ANTHROPIC_API_KEY : "sk-owner-secret") && r3.source, "morning runs: the owner's saved key or secret");
+  }
   globalThis.fetch = saveFetch;
 }
 // Daily suggestions (suggest.ts): riders without a plan get one workout a day.

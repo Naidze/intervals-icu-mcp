@@ -1,6 +1,7 @@
-// Claude (Anthropic API): the coach chat's first model when the ANTHROPIC_API_KEY secret is set. Paid per token
-// (Claude Haiku 5.5: $0.10 / $0.50 per million tokens in / out, cache reads a tenth of that), so only the chat
-// uses it; the daily jobs stay on the free models. Without the key nothing here runs and the chat works as before.
+// Claude (Anthropic API): the first model for everything a rider sees (chat, Today's note, morning review, plan
+// builds, photos) when they have an Anthropic key: their own, or for the owner the key saved in Settings or the
+// ANTHROPIC_API_KEY secret. Paid per token by the key's owner (Claude Haiku 5.5: $0.10 / $0.50 per million tokens
+// in / out, cache reads a tenth of that). Without a key nothing here runs and the free models do everything.
 
 import Anthropic from "@anthropic-ai/sdk";
 import { AI_CONFIG } from "./ai-config.js";
@@ -32,11 +33,8 @@ export async function runClaude(env: Env, { prompt, context, messages, tools, ma
       // a tool call as text instead of making it).
       output_config: { effort: "low" },
       cache_control: { type: "ephemeral" },
-      system: [
-        { type: "text", text: prompt, cache_control: { type: "ephemeral" } },
-        { type: "text", text: context },
-      ],
-      tools,
+      system: [{ type: "text", text: prompt, cache_control: { type: "ephemeral" } }, ...(context ? [{ type: "text" as const, text: context }] : [])],
+      ...(tools.length ? { tools } : {}),
       messages,
     });
   } catch (e: any) {
