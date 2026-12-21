@@ -232,10 +232,15 @@ p.sub {
   .tabs a.mid.on {
     color: var(--accent);
   }
-  /* The coach chat's message box sits just above the tabs. */
+  /* The coach chat's message box sits just above the tabs. Its own margin keeps that room below it in the page
+     (main's bottom padding is dropped), so at the end of the chat the last message stops above the box instead
+     of being hidden under it. */
+  body.has-nav:has(.composer) main {
+    padding-bottom: 0;
+  }
   body.has-nav .composer {
     bottom: calc(64px + env(safe-area-inset-bottom));
-    margin-bottom: -96px;
+    margin-bottom: calc(64px + env(safe-area-inset-bottom));
   }
 }
 

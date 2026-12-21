@@ -399,7 +399,7 @@ export const liftCards = (plan: Plan, date: Day, traces: any, base: string, from
 
 const NAMES: Record<string, string> = { ftp: "FTP", lthr: "LTHR" };
 const shortDay = (d: string) => (d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "");
-const ThrError = ({ base, err }: { base: string; err: string }) =>
+export const ThrError = ({ base, err }: { base: string; err: string }) =>
   err === "scope" ? (
     <p class="note bad">
       Intervals.icu didn't let Watts Next change your settings. <a href={`${base}/login/intervals`}>Sign in with Intervals.icu again</a> to allow it, then try again.
