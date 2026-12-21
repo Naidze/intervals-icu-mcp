@@ -632,7 +632,7 @@ async function riderSettingsPage(ctx: any) {
       <SettingsFlash url={url} />
       <h1>Settings</h1>
       <p class="sub">Signed in with Intervals.icu as {athlete?.name || owner?.name || "you"}.</p>
-      <Jumps items={[["account", "Account"], ["training", "Training data"], ["app", "App"], ["data", "Your data"]]} />
+      <Jumps items={[["account", "Account"], ["training", "Training data"], ["app", "App"]]} />
       <Group id="account" title="Account">
         <h2>Intervals.icu account</h2>
         <AccountCard base={base} owner={owner} athlete={athlete} about="Your plan's workouts go to this account's calendar, and FTP and recovery data come from it." />
@@ -640,6 +640,11 @@ async function riderSettingsPage(ctx: any) {
         <GarminCard base={base} owner={owner} url={url} rider source={source} />
         <h2 id="claude">Coach AI</h2>
         <ClaudeCard base={base} url={url} use={use} claudeKey={ctx.claudeKey} />
+        <h2 id="data">Your data</h2>
+        <form class="card" method="post" action={`${base}/settings/delete`} onsubmit="return confirm('Delete your plan, coach chat and check-ins? This can\'t be undone.')">
+          <p class="note mt-0">Deletes your plan, coach chat, check-ins and saved ride graphs, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your rides on Intervals.icu stay. You also leave Watts Next; signing in again asks the owner to approve you again.</p>
+          <button class="ghost" type="submit">Delete my Watts Next data</button>
+        </form>
       </Group>
       <Group id="training" title="Training data">
         {athlete ? (
@@ -654,12 +659,6 @@ async function riderSettingsPage(ctx: any) {
       <Group id="app" title="App">
         <h2 id="tabs">Phone tabs</h2>
         <TabsCard base={base} url={url} saved={tabs} />
-      </Group>
-      <Group id="data" title="Your data">
-        <form class="card" method="post" action={`${base}/settings/delete`} onsubmit="return confirm('Delete your plan, coach chat and check-ins? This can\'t be undone.')">
-          <p class="note mt-0">Deletes your plan, coach chat, check-ins and saved ride graphs, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your rides on Intervals.icu stay. You also leave Watts Next; signing in again asks the owner to approve you again.</p>
-          <button class="ghost" type="submit">Delete my Watts Next data</button>
-        </form>
       </Group>
     </>,
     { active: "/settings" }
