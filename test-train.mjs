@@ -3476,4 +3476,62 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(o && o.toGo > 0 && o.cur && o.taper > day && o.fit && o.fit.ctl > 0 && Number.isFinite(o.fit.form), "race countdown: days, phase, taper and race-day form");
   assert(raceOutlook(ftpPlan, ftpPlan.start) === null, "race countdown: only for events");
 }
+// Coach chat and Progress for a rider without a plan (dailycoach.ts, daypages.tsx dailyProgressPage).
+{
+  const savedPlan = store.get("train:plan");
+  const savedFn = G.planFn, savedW = MOCKW, savedA = MOCKA, savedKey = env.GEMINI_API_KEY, savedG = { fail: G.fail, hang: G.hang, busy: G.busy };
+  env.GEMINI_API_KEY = "gem-key";
+  G.fail = G.hang = false;
+  G.busy = null;
+  store.delete("train:plan");
+  store.delete("train:brain");
+  MOCKW = [];
+  MOCKA = [];
+  // No plan and no daily suggestions: both still send you to make a plan.
+  store.delete("train:suggest");
+  let r = await req("/watts-next/progress");
+  assert(r.status === 303 && r.headers.get("location").endsWith("/plan/new"), "no plan, no suggestions: Progress asks for a plan");
+  const minutes = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((d) => [d, 60]));
+  store.set("train:suggest", JSON.stringify({ prefs: { sport: "both", runShare: 40, minutes, level: "intermediate" }, picks: {} }));
+  let html = await (await req("/watts-next/coach")).text();
+  assert(html.includes(`name="q"`), "daily rider: the coach page works without a plan");
+  let ctxSeen = "";
+  G.planFn = (text, body) => {
+    if (!body.systemInstruction.parts[0].text.includes("don't follow a plan")) return savedFn(text, body);
+    ctxSeen = body.contents[0].parts[0].text;
+    return JSON.stringify({ reply: "Sure, a short easy run today.", workout_id: "run-easy-30", remember: ["Your left knee gets sore after long runs."], forget: [] });
+  };
+  r = await post("/watts-next/coach", { q: "My knee is a bit sore after long runs, can I do a short easy run today?" });
+  const st = JSON.parse(store.get("train:suggest"));
+  const tdy = Object.keys(st.picks).sort().at(-1);
+  assert(st.picks[tdy]?.id === "run-easy-30" && st.picks[tdy].why.includes("coach"), "daily coach: the workout it picks becomes today's suggestion");
+  assert(JSON.parse(store.get("train:brain")).facts.some((f) => /knee/.test(f.text)), "daily coach: remembers what you told it");
+  assert(ctxSeen.includes("Library for today") && ctxSeen.includes("40% of suggestions runs"), "daily coach: sees the library and your preferences");
+  html = await (await req("/watts-next/coach")).text();
+  assert(html.includes("Sure, a short easy run today.") && html.includes("Remembered"), "daily coach: the answer and the remembered note show in the chat");
+  // A made-up id or one too long for the day doesn't change anything.
+  G.planFn = (text, body) => body.systemInstruction.parts[0].text.includes("don't follow a plan") ? JSON.stringify({ reply: "Here you go.", workout_id: "no-such-ride" }) : savedFn(text, body);
+  await post("/watts-next/coach", { q: "give me something else" });
+  assert(JSON.parse(store.get("train:suggest")).picks[tdy].id === "run-easy-30", "daily coach: an unknown workout id is ignored");
+  // Progress: the last 12 weeks, rides and runs.
+  const t0 = new Date().toISOString().slice(0, 10);
+  MOCKW = Array.from({ length: 30 }, (_, i) => ({ id: addDays0(t0, i - 29), ctl: 30 + i * 0.5, atl: 35 + (i % 4) }));
+  MOCKA = [
+    { id: "pa1", type: "Ride", start_date_local: addDays0(t0, -3) + "T18:00:00", moving_time: 3600, icu_training_load: 60 },
+    { id: "pa2", type: "Run", start_date_local: addDays0(t0, -10) + "T07:00:00", moving_time: 1800, icu_training_load: 30 },
+    { id: "pa3", type: "Ride", start_date_local: addDays0(t0, -200) + "T07:00:00", moving_time: 3600, icu_training_load: 60 },
+  ];
+  r = await req("/watts-next/progress");
+  html = await r.text();
+  assert(r.status === 200 && html.includes("Your last 12 weeks") && html.includes("1.0 h") && html.includes("Ridden · 1 ride") && html.includes("Run · 1 run"), "daily rider: Progress shows time ridden and run");
+  assert(html.includes("Fitness (CTL)") && html.includes("Weekly load") && html.includes("Make a plan"), "daily rider: Progress has the fitness chart, weekly load and a plan offer");
+  store.set("train:plan", savedPlan);
+  store.delete("train:suggest");
+  store.delete("train:brain");
+  G.planFn = savedFn;
+  Object.assign(G, savedG);
+  env.GEMINI_API_KEY = savedKey;
+  MOCKW = savedW;
+  MOCKA = savedA;
+}
 console.log(`\nall ${n} train tests passed`);

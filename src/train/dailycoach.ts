@@ -1,0 +1,83 @@
+// The coach chat for riders on daily suggestions (no plan). No plan tools: the AI answers in JSON with its reply,
+// optionally a library workout for today (it replaces today's suggestion, and the calendar entry when it was sent)
+// and facts to remember or forget (brain.ts). Same chat chain as the plan coach (askChatJSON).
+
+import { addDays } from "../util.js";
+import { askChatJSON, readJSON, withWeekdays } from "./gemini.js";
+import { addFact, brainLine, forgetByText, type Brain } from "./brain.js";
+import { isHardCat } from "./methods.js";
+import { libraryFor, workoutById } from "./workouts.js";
+import { isHardActivity, type Pick, type Recent, type SuggestState } from "./suggest.js";
+import { fmtPace, paceAt } from "./sport.js";
+import type { Env } from "../types.js";
+
+const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const isoDow = (d: string) => ((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
+
+export const DAILY_PROMPT = `You are the athlete's cycling and running coach inside their training app. They don't follow a plan: each day the app suggests one workout from its library, from their readiness, their last two weeks and their preferences. Answer briefly and concretely, from the data given, like a coach on their side.
+Answer with JSON only: {"reply": "your answer, plain text, no markdown", "workout_id": null or a library id, "remember": [], "forget": []}
+- workout_id: only when the athlete asks for a different workout today, a shorter or longer one, another sport, or easier/harder. Pick from the "Library for today" list only; it replaces today's suggestion. Otherwise null. Say in the reply what you picked and why, in one sentence.
+- Keep about 80% easy: never a hard session the day after a hard one, not when readiness is low or they feel ill; a rest-day suggestion stays rest unless they ask to train.
+- remember: lasting facts the athlete told you about themselves (injury, routine, work or family limits, gear, likes, goals), one short sentence each in the second person. forget: facts from the profile that no longer hold, in the profile's words. Not moods or one-off plans.
+- Follow the "What you know about the athlete" line. Never invent sessions they did; the recent activities list is all there is.
+- Write dates like "Wed 2 Dec", "today" or "tomorrow", never YYYY-MM-DD.`;
+
+export function dailyContext(state: SuggestState, pick: Pick | null, recent: Recent, acts: any[], ready: any, athlete: any, brain: Brain | null, today: string) {
+  const p = state.prefs!;
+  const w = pick?.id ? workoutById(pick.id) : null;
+  const pace = athlete?.runPace || athlete?.myPace;
+  const lines = [
+    `Today is ${today}. FTP ${athlete?.ftp || "unknown"} W. Threshold running pace ${pace ? fmtPace(paceAt(100, pace)) + "/km" : "unknown"}.`,
+    `Preferences: ${p.sport === "both" ? `rides and runs, ${p.runShare}% of suggestions runs` : p.sport === "run" ? "runs only" : "rides only"}; level ${p.level}; time per weekday: ${WD.map((d, i) => `${d} ${p.minutes[i + 1] ? p.minutes[i + 1] + " min" : "rest"}`).join(", ")}.`,
+    brainLine(brain),
+    ready ? `Readiness today ${ready.score}/100 (${ready.band}). Reasons: ${ready.reasons.map((r: any) => r.text).join("; ") || "none"}. Form ${ready.form == null ? "unknown" : Math.round(ready.form)}.` : "No readiness data today.",
+    pick ? (w ? `Today's suggestion: ${w.name} (id ${w.id}, ${w.sport === "run" ? "run" : "ride"}, ${w.cat}, ${Math.round(w.duration / 60)} min, load ${w.tss}), a ${pick.kind} day. Why: ${pick.why}${pick.sent ? " It is on their Intervals.icu calendar." : ""}` : `Today is a rest day. Why: ${pick.why}`) : "No suggestion yet today.",
+    recent.doneToday.length ? `Done today: ${recent.doneToday.map((a: any) => `${a.name || a.type} ${Math.round((a.moving_time || 0) / 60)} min`).join("; ")}.` : "Nothing done yet today.",
+    "Activities in the last 14 days (date: type, minutes, load, hard?): " +
+      ((acts || []).filter((a) => String(a.start_date_local || "").slice(0, 10) >= addDays(today, -14)).map((a) => `${String(a.start_date_local).slice(0, 10)}: ${a.type}${a.commute ? " (commute)" : ""}, ${Math.round((a.moving_time || 0) / 60)} min, load ${Math.round(a.icu_training_load || 0)}${isHardActivity(a) ? ", hard" : ""}`).join("; ") || "none"),
+    `Library for today (id|sport|category|minutes|level), up to ${p.minutes[isoDow(today)] || 60} min:\n${libraryLines(p.minutes[isoDow(today)] || 60, p.sport)}`,
+  ];
+  return withWeekdays(lines.filter(Boolean).join("\n"));
+}
+
+// A short library list for the day: per category the workouts closest to the day's time (rides, runs or both).
+export function libraryLines(minutes: number, sport: string) {
+  const out: string[] = [];
+  for (const sp of sport === "both" ? ["ride", "run"] : [sport]) {
+    const max = (sp === "run" ? Math.max(30, Math.round(minutes * 0.85)) : minutes) + 5;
+    const lib = libraryFor(sp).filter((w: any) => w.duration <= max * 60 && w.cat !== "test");
+    const cats = [...new Set(lib.map((w: any) => w.cat))];
+    for (const c of cats)
+      lib.filter((w: any) => w.cat === c).sort((a: any, b: any) => b.duration - a.duration).slice(0, 4)
+        .forEach((w: any) => out.push(`${w.id}|${sp}|${w.cat}|${Math.round(w.duration / 60)}|${w.level}`));
+  }
+  return out.join("\n");
+}
+
+// The answer, applied: today's pick changed (state) and facts remembered (brain). The caller saves both.
+export async function dailyAnswer(env: Env, state: SuggestState, brain: Brain, history: { role: string; text: string }[], context: string, today: string) {
+  const res = await askChatJSON(env, DAILY_PROMPT, context, history);
+  const j: any = readJSON(res.text) || {};
+  const reply = String(j.reply || "").trim() || "Sorry, I don't have an answer for that.";
+  const changes: string[] = [];
+  const remembered: any[] = [];
+  const minutes = state.prefs?.minutes[isoDow(today)] || 60;
+  const w = j.workout_id ? workoutById(String(j.workout_id)) : null;
+  // Only a library workout that fits the day (a little slack for runs' shorter times).
+  if (w && !w.custom && w.duration <= (minutes + 10) * 60) {
+    const old = state.picks[today];
+    if (old?.id !== w.id) {
+      state.picks[today] = { id: w.id, seed: old?.seed || 0, kind: isHardCat(w.cat) ? "hard" : w.cat === "recovery" ? "recovery" : "easy", sport: w.sport === "run" ? "run" : "ride", cat: w.cat, why: "Picked with your coach in chat.", sent: old?.sent, at: new Date().toISOString() };
+      changes.push(`Today's suggestion is now ${w.name}.`);
+    }
+  }
+  for (const f of Array.isArray(j.remember) ? j.remember.slice(0, 3) : []) {
+    const { fact } = addFact(brain, null, f, "coach");
+    if (fact) remembered.push({ text: fact.text, branch: fact.branch });
+  }
+  for (const f of Array.isArray(j.forget) ? j.forget.slice(0, 3) : []) {
+    const gone = forgetByText(brain, f);
+    if (gone) remembered.push({ forgot: gone.text });
+  }
+  return { reply, changes, remembered, via: res.via, model: res.model };
+}

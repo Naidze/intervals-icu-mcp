@@ -502,3 +502,129 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
     { active: "/progress" }
   );
 }
+
+// ---- Progress for a rider without a plan (daily suggestions) ----
+// Nothing planned to compare with, so it shows what you did over the last 12 weeks: time ridden and run, sessions,
+// fitness then and now, and weekly load split into rides and runs.
+
+const monday = (d: string) => addDays(d, -((new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7));
+
+function DoneBars({ weeks, today }: { weeks: { start: string; ride: number; run: number }[]; today: string }) {
+  const W = 640, H = 170, B = 22, T = 8;
+  const max = Math.max(1, ...weeks.map((w) => w.ride + w.run));
+  const bw = W / weeks.length;
+  const h = (v: number) => ((H - B - T) * v) / max;
+  const anyRun = weeks.some((w) => w.run);
+  const pts = weeks.map((w, i) => ({ x: (i * bw + bw / 2) / W, t: `Week of ${dayLabel(w.start, { day: "numeric", month: "short" })}`, r: [["Rides", String(Math.round(w.ride)), "act"], ...(anyRun ? [["Runs", String(Math.round(w.run)), "run"]] : [])] }));
+  return (
+    <>
+      <Hover pts={pts}>
+        <svg class="graph" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Weekly load">
+          {weeks.map((w, i) => {
+            const x = (i * bw + bw * 0.2).toFixed(1), bwid = (bw * 0.6).toFixed(1);
+            const yRide = H - B - h(w.ride);
+            return (
+              <>
+                <rect class="lb act" x={x} y={yRide.toFixed(1)} width={bwid} height={h(w.ride).toFixed(1)} rx="2" />
+                {w.run ? <rect class="lb run" x={x} y={(yRide - h(w.run)).toFixed(1)} width={bwid} height={h(w.run).toFixed(1)} rx="2" /> : null}
+                {i % 2 === (weeks.length - 1) % 2 ? (
+                  <text class="gx" x={(i * bw + bw / 2).toFixed(1)} y={H - 6}>
+                    {w.start <= today && addDays(w.start, 6) >= today ? "Now" : dayLabel(w.start, { day: "numeric", month: "numeric" })}
+                  </text>
+                ) : null}
+              </>
+            );
+          })}
+        </svg>
+      </Hover>
+      <ul class="legend">
+        <li>
+          <i class="sw act"></i>Rides
+        </li>
+        {anyRun ? (
+          <li>
+            <i class="sw run"></i>Runs
+          </li>
+        ) : null}
+      </ul>
+    </>
+  );
+}
+
+export async function dailyProgressPage({ base, owner, athlete }: any, today: string, weeksBack = 12) {
+  const first = addDays(monday(today), -7 * (weeksBack - 1));
+  let wellness: any = [], acts: any = [];
+  if (owner) {
+    [wellness, acts] = await Promise.all([
+      intervals(owner.cred, `/athlete/0/wellness?oldest=${first}&newest=${today}`).catch(() => []),
+      intervals(owner.cred, `/athlete/0/activities?oldest=${first}&newest=${today}`).catch(() => []),
+    ]);
+  }
+  const series = (Array.isArray(wellness) ? wellness : [])
+    .filter((d: any) => d && d.id && d.ctl != null)
+    .sort((a: any, b: any) => a.id.localeCompare(b.id))
+    .map((d: any) => ({ id: d.id, ctl: d.ctl, atl: d.atl, form: d.ctl - d.atl }));
+  const weeks = Array.from({ length: weeksBack }, (_, i) => ({ start: addDays(first, 7 * i), ride: 0, run: 0 }));
+  let rideH = 0, runH = 0, rides = 0, runs = 0, other = 0;
+  for (const a of Array.isArray(acts) ? acts : []) {
+    const d = String(a.start_date_local || "").slice(0, 10);
+    if (d < first || d > today) continue;
+    const wk = weeks[Math.floor((Date.parse(monday(d)) - Date.parse(first)) / (7 * 864e5))];
+    const load = a.icu_training_load || 0, hrs = (a.moving_time || 0) / 3600;
+    if (/Ride/.test(a.type || "")) {
+      rides++, rideH += hrs;
+      if (wk) wk.ride += load;
+    } else if (isRun(a)) {
+      runs++, runH += hrs;
+      if (wk) wk.run += load;
+    } else other++;
+  }
+  const startFit = series[0], nowFit = series[series.length - 1];
+  const paceNow = athlete?.runPace || athlete?.myPace;
+  return trainPage(
+    base,
+    "Progress",
+    <>
+      <h1>Progress</h1>
+      <p class="sub">Your last {weeksBack} weeks, since {dayLabel(first)}.</p>
+      <div class="card">
+        <div class="stats">
+          <Stat value={rideH.toFixed(1) + " h"} label={`Ridden · ${rides} ride${rides === 1 ? "" : "s"}`} />
+          {runs ? <Stat value={runH.toFixed(1) + " h"} label={`Run · ${runs} run${runs === 1 ? "" : "s"}`} /> : null}
+          {other ? <Stat value={String(other)} label={other === 1 ? "Other session" : "Other sessions"} /> : null}
+          {startFit && nowFit ? <Stat value={`${Math.round(startFit.ctl)} → ${Math.round(nowFit.ctl)}`} label="Fitness (CTL)" /> : null}
+          {athlete?.ftp ? <Stat value={`${athlete.ftp} W`} label="FTP" /> : null}
+          {paceNow ? <Stat value={`${fmtPace(paceAt(100, paceNow))}/km`} label="Threshold pace" /> : null}
+        </div>
+      </div>
+      <h2>Fitness, fatigue and form</h2>
+      <div class="card">
+        <LineChart
+          series={series}
+          lines={[
+            { key: "ctl", name: "Fitness (CTL)", cls: "l-ctl" },
+            { key: "atl", name: "Fatigue (ATL)", cls: "l-atl" },
+            { key: "form", name: "Form", cls: "l-form" },
+          ]}
+        />
+        <p class="note">Fitness climbs when you train steadily week after week. A dip in form after hard days is normal.</p>
+      </div>
+      <h2>
+        Weekly load (TSS)
+        <TssTip />
+      </h2>
+      <div class="card">
+        <DoneBars weeks={weeks} today={today} />
+      </div>
+      <div class="card rowcard">
+        <div class="cardfoot">
+          <span>Training for something? A plan adds planned load to compare with and a countdown to your event.</span>
+          <a class="btn ghost small" href={`${base}/plan/new`}>
+            Make a plan
+          </a>
+        </div>
+      </div>
+    </>,
+    { active: "/progress" }
+  );
+}

@@ -13,6 +13,8 @@ import { loadPlan, otherEvents, savePlan, syncPlan } from "./sync.js";
 import { RUN_BUDGET_MS, runDaily } from "./daily.js";
 import { garminFor } from "../users.js";
 import { loadBrain, saveBrain } from "./brain.js";
+import { loadSuggest, saveSuggest, suggestInputs, suggestToday } from "./suggest.js";
+import { dailyAnswer, dailyContext } from "./dailycoach.js";
 import type { Env } from "../types.js";
 
 const CHAT_KEY = "train:chat";
@@ -37,6 +39,8 @@ const SUGGESTIONS = [
   "I only have 45 minutes today.",
   "How is my training going?",
 ];
+// For riders on daily suggestions (no plan).
+const DAILY_SUGGESTIONS = ["Why this workout today?", "I only have 30 minutes today.", "Can I do a run instead?", "How is my training going?"];
 
 // In the browser it works like a messenger: your message shows and the box clears straight away, a typing
 // indicator shows while the coach answers, and the box stays usable, so you can write the next message (it's
@@ -119,7 +123,9 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
       { active: "/coach" }
     );
   }
-  if (!plan) return redirect(base + "/plan/new");
+  // No plan: the coach works for riders on daily suggestions (dailycoach.ts), without photos.
+  const daily = !plan && !!(await loadSuggest(env)).prefs;
+  if (!plan && !daily) return redirect(base + "/plan/new");
   const msgs = (await env.USERS.get(CHAT_KEY, "json")) || [];
   const list = render(
     msgs.length ? (
@@ -131,7 +137,9 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
       </>
     ) : (
       <p class="note">
-        Ask about today's workout, your week, how training is going, or ask for changes, like moving rides around a trip. Got a workout on a whiteboard or in your notes? Send a photo with the camera button and the coach turns it into a planned workout.
+        {daily
+          ? "Ask about today's suggestion, how training is going, or for a different workout today: shorter, easier, harder or the other sport."
+          : "Ask about today's workout, your week, how training is going, or ask for changes, like moving rides around a trip. Got a workout on a whiteboard or in your notes? Send a photo with the camera button and the coach turns it into a planned workout."}
       </p>
     )
   );
@@ -150,25 +158,37 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
         ) : null}
       </div>
       <p class="sub">
-        Answers come from {chatModels(env)} using your plan, recovery data and <a href={`${base}/about-you`}>what it knows about you</a>. It only changes your plan when you ask.
+        {daily ? (
+          <>
+            Answers come from {chatModels(env)} using your recent training, recovery data and <a href={`${base}/about-you`}>what it knows about you</a>. It only changes today's suggestion when you ask.
+          </>
+        ) : (
+          <>
+            Answers come from {chatModels(env)} using your plan, recovery data and <a href={`${base}/about-you`}>what it knows about you</a>. It only changes your plan when you ask.
+          </>
+        )}
       </p>
       <div class="chat" id="chat" aria-live="polite">
         <Raw html={list} />
       </div>
       <div class="composer">
         <form method="post" action={`${base}/coach`} class="sugg" aria-label="Suggestions">
-          {SUGGESTIONS.map((t) => (
+          {(daily ? DAILY_SUGGESTIONS : SUGGESTIONS).map((t) => (
             <button type="submit" name="q" value={t}>
               {t}
             </button>
           ))}
         </form>
         <form id="ask" method="post" action={`${base}/coach`} enctype="multipart/form-data">
-          <input type="file" id="photo" name="photo" accept="image/*" class="sr" />
-          <label for="photo" class="pbtn" title="Send a workout photo">
-            <Raw html={PHOTO_ICON} />
-            <span class="sr">Send a workout photo</span>
-          </label>
+          {daily ? null : (
+            <>
+              <input type="file" id="photo" name="photo" accept="image/*" class="sr" />
+              <label for="photo" class="pbtn" title="Send a workout photo">
+                <Raw html={PHOTO_ICON} />
+                <span class="sr">Send a workout photo</span>
+              </label>
+            </>
+          )}
           <label for="q" class="sr">
             Message
           </label>
@@ -241,7 +261,7 @@ function Unanswered({ msgs }: { msgs: any[] }) {
 export function memNote(m: any) {
   const r: any[] = m.remembered || [];
   const saved = r.filter((x) => x.text).map((x) => x.text), gone = r.filter((x) => x.forgot).map((x) => x.forgot);
-  return [saved.length ? `Remembered: ${saved.join("; ")}.` : "", gone.length ? `Forgot: ${gone.join("; ")}.` : ""].filter(Boolean).join(" ");
+  return [saved.length ? `Remembered: ${saved.join("; ").replace(/\.$/, "")}.` : "", gone.length ? `Forgot: ${gone.join("; ").replace(/\.$/, "")}.` : ""].filter(Boolean).join(" ");
 }
 
 // What the AIs see of a message: a photo as a note, a workout read from one with its steps and whether it's saved.
@@ -265,7 +285,8 @@ export async function coachPost(ctx: any, form: any, today: string, json = false
   const cid = /^[a-z0-9]{6,24}$/.test(String(form.get("cid") || "")) ? String(form.get("cid")) : null;
   const photo = await photoFromForm(form);
   const plan = await loadPlan(env);
-  if ((!q && !photo) || !plan || !hasCoachAI(env)) return json ? Response.json({ reply: "The coach isn't available right now.", changes: [], error: true }) : redirect(base + "/coach");
+  const daily = !plan ? await loadSuggest(env) : null;
+  if ((!q && !photo) || !(plan || daily?.prefs) || !hasCoachAI(env)) return json ? Response.json({ reply: "The coach isn't available right now.", changes: [], error: true }) : redirect(base + "/coach");
   const msgs = ((await env.USERS.get(CHAT_KEY, "json")) || []).slice(-19);
   // The same message sent again (the page checking back): the answer it already got.
   let seen = cid && msgs.find((m: any) => m.role === "model" && m.cid === cid);
@@ -290,7 +311,7 @@ export async function coachPost(ctx: any, form: any, today: string, json = false
   await env.USERS.put(CHAT_KEY, JSON.stringify(msgs.slice(-20)));
   // The answer runs in waitUntil, so leaving the page (which drops the request) doesn't stop it: the reply is
   // saved and shows when you come back (coachPage shows the typing dots and checks /coach/reply meanwhile).
-  const work = answer(ctx, { q, cid, photo, plan, msgs, pending, today });
+  const work = plan ? answer(ctx, { q, cid, photo, plan, msgs, pending, today }) : dailyReply(ctx, { q, cid, photo, msgs, today });
   if (ctx.exec?.waitUntil) ctx.exec.waitUntil(work.catch((e: any) => console.log("coach answer failed:", String(e?.message || e))));
   await work;
   return json ? Response.json(replyJson(msgs[msgs.length - 1], msgs, base, today), { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
@@ -373,6 +394,33 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
   if (planChanged && owner && JSON.stringify(plan.night ?? null) !== nightBefore)
     await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e: any) => console.log("coach: readiness rerun failed:", String(e?.message || e)));
   // Cleared while the coach was typing: don't bring the old chat back.
+  const now = (await env.USERS.get(CHAT_KEY, "json")) || [];
+  if (cid && !now.some((m: any) => m.role === "user" && m.cid === cid)) return;
+  await env.USERS.put(CHAT_KEY, JSON.stringify(msgs.slice(-20)));
+}
+
+// The answer for a rider on daily suggestions (no plan): today's pick can change, facts can be remembered.
+async function dailyReply(ctx: any, { q, cid, photo, msgs, today }: any) {
+  const { env, owner, athlete } = ctx;
+  const reply = (fields: any) => msgs.push({ role: "model", ...fields, ...(fields.text ? { text: plainDates(fields.text) } : {}), ...(cid ? { cid } : {}), at: new Date().toISOString() });
+  if (photo || !owner) reply({ text: photo ? "Workout photos need a plan for now. Tell me in words what you'd like to do today instead." : "The coach isn't available right now." });
+  else {
+    try {
+      const [state, brain, inputs] = await Promise.all([loadSuggest(env), loadBrain(env), suggestInputs(env, owner, today)]);
+      const had = state.picks[today];
+      const pick = suggestToday(state, inputs.recent, inputs.ready, inputs.checkin, today);
+      const context = dailyContext(state, pick, inputs.recent, inputs.acts, inputs.ready, athlete, brain, today);
+      const out = await dailyAnswer(env, state, brain, msgs.slice(-8).map((m: any) => ({ role: m.role, text: m.text || "" })), context, today);
+      // A new pick that was already on the calendar goes there in its place.
+      if (out.changes.length && state.picks[today]?.sent && ctx.sendDaily) await ctx.sendDaily(state.picks[today], today).catch(() => (state.picks[today].sent = false));
+      if (out.changes.length || state.picks[today] !== had) await saveSuggest(env, state, today);
+      if (out.remembered.length) await saveBrain(env, brain);
+      reply({ text: out.reply, changes: out.changes, ...(out.remembered.length ? { remembered: out.remembered } : {}), via: out.via });
+    } catch (e: any) {
+      console.log("daily coach failed:", String(e?.message || e));
+      reply({ text: `${geminiTrouble(e)}. Nothing changed.`, error: true });
+    }
+  }
   const now = (await env.USERS.get(CHAT_KEY, "json")) || [];
   if (cid && !now.some((m: any) => m.role === "user" && m.cid === cid)) return;
   await env.USERS.put(CHAT_KEY, JSON.stringify(msgs.slice(-20)));

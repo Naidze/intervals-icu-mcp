@@ -75,3 +75,9 @@ i.sw.plan {
 i.sw.act {
   background: var(--accent);
 }
+svg .lb.run {
+  fill: var(--z2);
+}
+i.sw.run {
+  background: var(--z2);
+}
