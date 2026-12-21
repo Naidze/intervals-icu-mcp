@@ -1,7 +1,7 @@
 // Watts Next's account pages: sign-in, waiting for approval, and Settings (the owner's and a rider's).
 // The handlers that save what these forms send stay in index.ts.
 
-import { ActionList, trainPage } from "./layout.js";
+import { ActionList, DEFAULT_TABS, TAB_PAGES, TabsPreview, cleanTabs, tabName, trainPage } from "./layout.js";
 import { dayLabel } from "./planpages.js";
 import { approvedCount, listRiders, maxRiders } from "./rider.js";
 import { intervalsOAuthReady } from "../intervals/oauth.js";
@@ -262,6 +262,51 @@ function SettingsFlash({ url }: { url: URL }) {
   return null;
 }
 
+// Phone tabs: the four tabs at the bottom of the screen on a phone (the middle one raised); everything else is
+// under More. Each select saves as it changes (saveTabs in index.ts swaps two slots when a page is picked twice).
+const SLOT = ["First tab", "Second tab", "Middle (raised)", "Fourth tab"];
+const savedTabs = (env: Env) => env.USERS.get<any>("train:tabs", "json").catch(() => null);
+function TabsCard({ base, url, saved }: { base: string; url: URL; saved: unknown }) {
+  const tabs = cleanTabs(saved);
+  const q = url.searchParams.get("tabs");
+  return (
+    <form class="card" method="post" action={`${base}/settings/tabs`}>
+      {q ? <p class="note mt-0 text-accent">{q === "reset" ? "Back to the default tabs." : "Saved."}</p> : null}
+      <p class="note mt-0">The tabs at the bottom of the screen on your phone. More is always last and has every other page, and Settings.</p>
+      <TabsPreview tabs={tabs} />
+      {tabs.map((t, i) => (
+        <div class="tabrow">
+          <label for={"t" + i}>{SLOT[i]}</label>
+          <select id={"t" + i} name={"t" + i} onchange="this.form.requestSubmit()">
+            {TAB_PAGES.map((p) => (
+              <option value={p} selected={p === t}>
+                {tabName(p)}
+              </option>
+            ))}
+          </select>
+        </div>
+      ))}
+      <noscript>
+        <div class="mt-[14px]">
+          <button type="submit">Save</button>
+        </div>
+      </noscript>
+      {saved ? (
+        <div class="cardfoot">
+          <span>
+            <b class="font-semibold text-ink">Use the default tabs</b>
+            <br />
+            {DEFAULT_TABS.map(tabName).join(", ")}, More.
+          </span>
+          <button class="ghost small" type="submit" name="reset" value="1">
+            Reset
+          </button>
+        </div>
+      ) : null}
+    </form>
+  );
+}
+
 // Riders who signed in with Intervals.icu: waiting ones first, each with Approve / Remove.
 async function ridersCard(env: Env, base: string): Promise<Child> {
   const all = Object.entries(await listRiders(env)).sort(([, a]: [string, any], [, b]: [string, any]) => Number(!!a.approved) - Number(!!b.approved) || String(b.seen).localeCompare(String(a.seen)));
@@ -452,6 +497,8 @@ async function riderSettingsPage(ctx: any) {
       <PaceCard base={base} athlete={athlete} />
       <h2 id="garmin">Garmin</h2>
       <GarminCard base={base} owner={owner} url={url} rider source={source} />
+      <h2 id="tabs">Phone tabs</h2>
+      <TabsCard base={base} url={url} saved={await savedTabs(ctx.env)} />
       <h2>Your data</h2>
       <form class="card" method="post" action={`${base}/settings/delete`} onsubmit="return confirm('Delete your plan, coach chat and check-ins? This can\'t be undone.')">
         <p class="note mt-0">Deletes your plan, coach chat, check-ins and saved ride graphs, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your rides on Intervals.icu stay. You also leave Watts Next; signing in again asks the owner to approve you again.</p>
@@ -466,7 +513,7 @@ export async function settingsPage(ctx: any) {
   if (!ctx.isOwner) return riderSettingsPage(ctx);
   const { env, base, url, owner, athlete } = ctx;
   const fixed = !!env.OWNER_ATHLETE_ID;
-  const [choices, plan, riders, usage, hook] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookCard(env, base, url)]);
+  const [choices, plan, riders, usage, hook, tabs] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookCard(env, base, url), savedTabs(env)]);
   const source = plan?.readinessSource;
   const current = owner ? (owner.legacy ? "owner" : String(owner.athleteId)) : "";
   const q = url.searchParams;
@@ -524,6 +571,8 @@ export async function settingsPage(ctx: any) {
       <PaceCard base={base} athlete={athlete} />
       <h2 id="garmin">Garmin</h2>
       <GarminCard base={base} owner={owner} url={url} source={source} />
+      <h2 id="tabs">Phone tabs</h2>
+      <TabsCard base={base} url={url} saved={tabs} />
       <h2>Instant updates</h2>
       {hook}
       {fixed ? null : (

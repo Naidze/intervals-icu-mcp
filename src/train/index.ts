@@ -31,7 +31,7 @@ import { setNight } from "./night.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookReady } from "./webhook.js";
 import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
-import { NEXT_SLOT, NextRide } from "./layout.js";
+import { NEXT_SLOT, NextRide, TABS_END, TABS_START, cleanTabs, tabsHtml } from "./layout.js";
 import { render } from "./jsx.js";
 import { garminExchange } from "../garmin/api.js";
 import { garminFor, setGarminKey } from "../users.js";
@@ -122,7 +122,35 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
       }
     }
   }
-  return new Response(page.replace(NEXT_SLOT, card), { status: res.status, headers: res.headers });
+  let out = page.replace(NEXT_SLOT, card);
+  // The phone tabs: the rider's own pick (Settings, Phone tabs) in place of the default ones.
+  const a = out.indexOf(TABS_START), b = out.indexOf(TABS_END);
+  if (a >= 0 && b > a) {
+    const saved = await env.USERS.get<any>("train:tabs", "json").catch(() => null);
+    if (saved) {
+      const active = (out.slice(a, b).match(/data-active="([^"]*)"/) || [])[1] ?? "";
+      out = out.slice(0, a) + tabsHtml(base, active, cleanTabs(saved)) + out.slice(b + TABS_END.length);
+    }
+  }
+  return new Response(out, { status: res.status, headers: res.headers });
+}
+
+// Settings, Phone tabs: the four tabs a rider wants on their phone. Each select saves as it changes; picking a page
+// another slot already shows swaps the two. "reset" goes back to the defaults.
+async function saveTabs({ env, base }: any, form: any) {
+  if (form.get("reset")) {
+    await env.USERS.delete("train:tabs");
+    return redirect(`${base}/settings?tabs=reset#tabs`);
+  }
+  const old = cleanTabs(await env.USERS.get("train:tabs", "json").catch(() => null));
+  const picked = [0, 1, 2, 3].map((i) => String(form.get("t" + i) ?? old[i]));
+  for (let i = 0; i < 4; i++) {
+    if (picked[i] === old[i]) continue;
+    const j = picked.findIndex((p, k) => k !== i && p === picked[i]);
+    if (j >= 0) picked[j] = old[i];
+  }
+  await env.USERS.put("train:tabs", JSON.stringify(cleanTabs(picked)));
+  return redirect(`${base}/settings?tabs=saved#tabs`);
 }
 
 // A page shown from the saved plan asks /rides/check for new rides after it loads, and reloads when one came in.
@@ -368,6 +396,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/settings/pace" && method === "POST") return savePace(ctx, await request.formData());
   if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await request.formData());
   if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await request.formData());
+  if (path === "/settings/tabs" && method === "POST") return saveTabs(ctx, await request.formData());
   // Picking the account, riders and the Intervals.icu webhook are the owner's.
   if (path.startsWith("/settings/") && !ctx.isOwner) return redirect(base + "/settings");
   if (path === "/settings" && method === "POST" && !ctx.isOwner) return redirect(base + "/settings");
