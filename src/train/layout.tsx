@@ -116,6 +116,12 @@ f.querySelectorAll('button[type=submit]').forEach(function(b){setTimeout(functio
 addEventListener('pageshow',function(ev){if(ev.persisted){clearInterval(tick);o.remove();document.documentElement.classList.remove('busy-lock');delete f.dataset.sent;f.querySelectorAll('button[type=submit]').forEach(function(b){b.disabled=false;});}});
 });})();`;
 
+// Phone tabs shrink to icons while scrolling down and come back on the way up (or near the top). Not on the coach
+// chat, where the message box sits right above the tabs.
+const TABS_JS = `(function(){if(document.querySelector('.composer'))return;var d=document.documentElement,y=0;
+addEventListener('scroll',function(){var n=Math.max(0,Math.min(scrollY,d.scrollHeight-innerHeight));
+if(n<40||n<y-6)d.classList.remove('tabs-min');else if(n>y+6)d.classList.add('tabs-min');else return;y=n;},{passive:true});})();`;
+
 interface PageOpts {
   active?: string | null;
   status?: number;
@@ -250,6 +256,7 @@ export function trainPage(base: string, title: string, inner: Child, { active = 
         {active == null ? null : <script dangerouslySetInnerHTML={{ __html: SHEET_JS }} />}
         {body.includes('popovertarget="tss-pop"') ? <TssPop /> : null}
         <script dangerouslySetInnerHTML={{ __html: BUSY_JS }} />
+        {active == null ? null : <script dangerouslySetInnerHTML={{ __html: TABS_JS }} />}
         {body.includes('class="hov"') ? <script dangerouslySetInnerHTML={{ __html: HOVER_JS }} /> : null}
         {body.includes('class="ring ') ? <script dangerouslySetInnerHTML={{ __html: RING_JS }} /> : null}
       </body>
