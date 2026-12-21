@@ -13,6 +13,7 @@ const dayLabel = dayLabelJs as (day: string, opts?: Intl.DateTimeFormatOptions) 
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { SPORTS, fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
+import { WeightCard } from "./weight.js";
 import { FuelNote, DoneWorkout, LiftCards, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
@@ -428,15 +429,17 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
   const scored = allSessions(plan).filter((s) => s.status === "done" && s.actual?.score != null);
   const avgScore = scored.length ? scored.reduce((t, s) => t + s.actual!.score!, 0) / scored.length : null;
   const from = plan.start < addDays(today, -180) ? addDays(today, -180) : addDays(plan.start, -14);
+  // Weight changes slowly, so its graph looks back at least 90 days even on a young plan.
+  const weightFrom = [from, addDays(today, -89)].sort()[0];
   let wellness = [], acts = [];
   if (owner) {
     [wellness, acts] = await Promise.all([
-      intervals(owner.cred, `/athlete/0/wellness?oldest=${from}&newest=${today}`).catch(() => []),
+      intervals(owner.cred, `/athlete/0/wellness?oldest=${weightFrom}&newest=${today}`).catch(() => []),
       intervals(owner.cred, `/athlete/0/activities?oldest=${plan.start}&newest=${today}`).catch(() => []),
     ]);
   }
   const series = (Array.isArray(wellness) ? wellness : [])
-    .filter((d) => d && d.id && d.ctl != null)
+    .filter((d) => d && d.id && d.id >= from && d.ctl != null)
     .sort((a, b) => a.id.localeCompare(b.id))
     .map((d) => ({ id: d.id, ctl: d.ctl, atl: d.atl, form: d.ctl - d.atl }));
   const actual: Record<string, number> = {};
@@ -498,6 +501,7 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
         <LoadBars plan={plan} actual={actual} today={today} />
         {runHours ? <p class="note">Done includes your runs.</p> : null}
       </div>
+      <WeightCard wellness={wellness} from={weightFrom} today={today} ftp={runPlan ? null : ftpNow} />
     </>,
     { active: "/progress" }
   );
@@ -616,6 +620,7 @@ export async function dailyProgressPage({ base, owner, athlete }: any, today: st
       <div class="card">
         <DoneBars weeks={weeks} today={today} />
       </div>
+      <WeightCard wellness={wellness} from={first} today={today} ftp={athlete?.ftp} />
       <div class="card rowcard">
         <div class="cardfoot">
           <span>Training for something? A plan adds planned load to compare with and a countdown to your event.</span>

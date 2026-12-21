@@ -91,7 +91,11 @@ globalThis.fetch = async (url, init = {}) => {
   if (/\/athlete\/0\/events\/\d+$/.test(url) && init.method === "DELETE") return new Response("", { status: 200 });
   // Upsert as Intervals.icu does it: the same external_id keeps its event id.
   if (url.includes("/events/bulk")) return Response.json(JSON.parse(init.body).map((e) => ({ id: EVENT_IDS.get(e.external_id) ?? (EVENT_IDS.set(e.external_id, 900 + EVENT_IDS.size), EVENT_IDS.get(e.external_id)), ...e })));
-  if (url.includes("/athlete/0/wellness?")) return Response.json(MOCKW);
+  if (url.includes("/athlete/0/wellness?")) {
+    // Like Intervals.icu: only the days asked for.
+    const q = new URL(url, "https://x").searchParams, lo = q.get("oldest") || "", hi = q.get("newest") || "9999";
+    return Response.json(MOCKW.filter((w) => !w.id || (w.id >= lo && w.id <= hi)));
+  }
   if (url.includes("/athlete/0/activities?")) return Response.json(MOCKA);
   if (/\/activity\/[^/]+\/streams\?/.test(url)) return MOCKS ? Response.json(MOCKS) : new Response("no", { status: 500 });
   if (url.includes("/athlete/0/events?") && G.events) return Response.json(G.events);
@@ -655,7 +659,27 @@ html = await (await req("/watts-next/progress")).text();
 assert(html.includes("Fitness, fatigue and form") && html.includes("<path") && html.includes("Weekly load (TSS): planned and done"), "progress page with fitness chart and weekly load");
 {
   const hv = [...html.matchAll(/class="hov" data-pts="([^"]*)"/g)].map((m) => JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")));
-  assert(hv.length === 2 && hv[0].length === 20 && hv[0][19].r.map((r) => r[0]).join() === "Fitness (CTL),Fatigue (ATL),Form" && hv[0][19].r[0][1] === "59" && hv[1][0].r[0][0] === "Planned" && html.includes("querySelectorAll('.hov')"), "progress charts carry their values for the hover tooltip");
+  assert(hv.length === 2 && hv[0].length === 15 && hv[0][14].r.map((r) => r[0]).join() === "Fitness (CTL),Fatigue (ATL),Form" && hv[0][14].r[0][1] === "59" && hv[1][0].r[0][0] === "Planned" && html.includes("querySelectorAll('.hov')"), "progress charts carry their values for the hover tooltip");
+}
+{
+  // Weight: weigh-ins over 90 days even on a young plan, carried-over repeats dropped, trend + W/kg.
+  assert(!html.includes("<h2>Weight</h2>"), "no weight section without weigh-ins");
+  MOCKW = [
+    { id: addDays0(tdy, -80), weight: 80, bodyFat: 20 },
+    { id: addDays0(tdy, -40), weight: 79, bodyFat: 19.5 },
+    { id: addDays0(tdy, -39), weight: 79 },
+    { id: addDays0(tdy, -10), weight: 78.4, bodyFat: 19 },
+    { id: addDays0(tdy, -2), weight: 78.6 },
+    { id: addDays0(tdy, -1), weight: 78.6 },
+    ...Array.from({ length: 5 }, (_, i) => ({ id: addDays0(tdy, i - 4), ctl: 40, atl: 45 })),
+  ];
+  const { weighIns } = await import("./src/train/weight.tsx");
+  const wi = weighIns(MOCKW);
+  assert(wi.length === 4 && wi[1].restart && !wi[3].restart && wi[3].trend > 78.4 && wi[3].trend < 78.6, "weigh-ins drop carried-over days, trend breaks after a long gap");
+  html = await (await req("/watts-next/progress")).text();
+  const hv = [...html.matchAll(/class="hov" data-pts="([^"]*)"/g)].map((m) => JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&")));
+  const w = hv.find((h) => h[0]?.r?.[0]?.[0] === "Weight");
+  assert(html.includes("<h2>Weight</h2>") && html.includes("78.6 kg") && html.includes("W/kg") && w && w.length === 4 && w[0].r[2][1] === "20.0%", "progress page shows the weight graph with W/kg and body fat");
 }
 {
   // A rest day the coach gave you isn't a ride you owed; a ride you skipped yourself is missed.
