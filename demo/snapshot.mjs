@@ -636,6 +636,8 @@ function finish(html, route) {
     .replace(/href="[^"]*\/icon-192\.png"/, `href="${BASE}/icon-192.png"`);
   // The Settings tab is about the owner's accounts: not part of the demo.
   html = html.replace(/<a href="#" data-demo-off aria-label="Settings">.*?<\/a>/g, "");
+  // Nor is changing the phone tabs (Settings): the More sheet leaves out Settings and "Change your tabs".
+  html = html.replace(/<a href="#" data-demo-off>(?:(?!<\/a>)[\s\S])*?<span>Settings<\/span>[\s\S]*?<\/a>/g, "").replace(/<a class="sheet-edit"[^>]*data-demo-off>[^<]*<\/a>/g, "");
   // The camera button in the demo never opens the camera or a file picker: the label no longer points at the file
   // input, and the input is disabled (demo.js sends the sample photo through it instead).
   html = html.replace(/<input type="file" id="photo"([^>]*?)\/?>/, '<input type="file" id="photo"$1 disabled tabindex="-1" aria-hidden="true">').replace('<label for="photo" class="pbtn"', '<label class="pbtn" role="button" tabindex="0"');

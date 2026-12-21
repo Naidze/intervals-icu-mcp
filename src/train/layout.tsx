@@ -8,7 +8,8 @@ import { TssPop } from "./cards.js";
 import { TAILWIND_CSS } from "./styles/tailwind.gen.js";
 
 // Main navigation: a side nav on wide screens (grouped, with the next ride under it) and a bottom tab bar on
-// phones. Settings sits at the foot of the side nav; on phones Workouts (not a tab) and Settings are icons in the top bar.
+// phones. Settings sits at the foot of the side nav. On phones the rider picks four tabs (Settings, Phone tabs);
+// the fifth is More, a sheet with every other page and Settings.
 const ICONS: Record<string, string> = {
   "": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   "/plan": '<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>',
@@ -25,7 +26,21 @@ const SIDE: [string, string[]][] = [
   ["You", ["/readiness", "/progress", "/about-you"]],
   ["Help", ["/coach"]],
 ];
-const TABS = ["", "/plan", "/coach", "/readiness", "/progress"];
+/** Pages a phone tab can show, in the order the More sheet lists them. */
+export const TAB_PAGES = ["", "/plan", "/coach", "/readiness", "/progress", "/workouts", "/about-you"];
+/** The phone tabs before a rider picks their own: the third (middle) one is raised. More is always fifth. */
+export const DEFAULT_TABS = ["", "/plan", "/coach", "/progress"];
+/** Four distinct tab pages from what was saved; anything missing or unknown falls back to the defaults. */
+export function cleanTabs(saved: unknown): string[] {
+  const out: string[] = [];
+  for (const p of Array.isArray(saved) ? saved : []) if (TAB_PAGES.includes(p) && !out.includes(p) && out.length < 4) out.push(p);
+  for (const p of [...DEFAULT_TABS, ...TAB_PAGES]) if (out.length < 4 && !out.includes(p)) out.push(p);
+  return out;
+}
+export const tabName = (p: string) => NAME[p];
+/** The phone tab bar and its More sheet sit between these, so the router can swap in a rider's own tabs. */
+export const TABS_START = "<!--wn-tabs-->";
+export const TABS_END = "<!--/wn-tabs-->";
 /** Where the side nav's "Next ride" card goes; filled in by the router (withNextRide, index.ts). */
 export const NEXT_SLOT = "<!--wn-next-->";
 
@@ -131,13 +146,57 @@ function SideNav({ base, active }: { base: string; active: string }) {
     </aside>
   );
 }
-function Tabs({ base, active }: { base: string; active: string }) {
+const MORE_ICON = '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>';
+// Phone tabs: the rider's four (the middle one raised), then More. More lights up on a page that has no tab of its own.
+function Tabs({ base, active, tabs }: { base: string; active: string; tabs: string[] }) {
+  const rest = [...TAB_PAGES.filter((p) => !tabs.includes(p)), "/settings"];
+  const moreOn = !tabs.includes(active);
   return (
-    <nav class="tabs" aria-label="Main">
-      {TABS.map((p) => (
-        <NavLink base={base} p={p} active={active} cls={p === "/coach" ? "mid" : ""} />
+    <>
+      <nav class="tabs" aria-label="Main" data-active={active}>
+        {tabs.map((p, i) => (
+          <NavLink base={base} p={p} active={active} cls={i === 2 ? "mid" : ""} />
+        ))}
+        <button type="button" class={`tab${moreOn ? " on" : ""}`} popovertarget="more-sheet" aria-label="More">
+          <Raw html={`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MORE_ICON}</svg>`} />
+          <span>More</span>
+        </button>
+      </nav>
+      <div id="more-sheet" popover class="sheet" aria-label="More">
+        <div class="sheet-grab" aria-hidden="true"></div>
+        <div class="sheet-list">
+          {rest.map((p) => (
+            <a href={`${base}${p || "/"}`} class={p === active ? "on" : undefined} {...(p === active ? { "aria-current": "page" } : {})}>
+              <Icon p={p} />
+              <span>{NAME[p]}</span>
+              <i aria-hidden="true">›</i>
+            </a>
+          ))}
+        </div>
+        <a class="sheet-edit" href={`${base}/settings#tabs`}>
+          Change your tabs
+        </a>
+      </div>
+    </>
+  );
+}
+/** The phone tabs as HTML, with the markers the router looks for. */
+export const tabsHtml = (base: string, active: string, tabs: string[] = DEFAULT_TABS) => TABS_START + render(<Tabs base={base} active={active} tabs={tabs} />) + TABS_END;
+/** A small copy of the tab bar, for the Phone tabs card in Settings. */
+export function TabsPreview({ tabs }: { tabs: string[] }) {
+  return (
+    <div class="tabprev" aria-hidden="true">
+      {tabs.map((p, i) => (
+        <span class={i === 2 ? "mid" : undefined}>
+          <Icon p={p} />
+          <span>{NAME[p]}</span>
+        </span>
       ))}
-    </nav>
+      <span>
+        <Raw html={`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${MORE_ICON}</svg>`} />
+        <span>More</span>
+      </span>
+    </div>
   );
 }
 /** The side nav's "Next ride" card: the next planned session from today on. */
@@ -173,21 +232,12 @@ export function trainPage(base: string, title: string, inner: Child, { active = 
             <a class="brand" href={`${base}/`}>
               <i></i>Watts Next
             </a>
-            {active == null ? null : (
-              <div class="top-icons">
-                {(["/workouts", "/settings"] as const).map((p) => (
-                  <a class={`top-set${active === p ? " on" : ""}`} href={`${base}${p}`} aria-label={NAME[p]} {...(active === p ? { "aria-current": "page" } : {})}>
-                    <Icon p={p} />
-                  </a>
-                ))}
-              </div>
-            )}
           </div>
         </header>
         <main>
           <Raw html={body} />
         </main>
-        {active == null ? null : <Tabs base={base} active={active} />}
+        {active == null ? null : <Raw html={tabsHtml(base, active)} />}
         {body.includes('popovertarget="tss-pop"') ? <TssPop /> : null}
         <script dangerouslySetInnerHTML={{ __html: BUSY_JS }} />
         {body.includes('class="hov"') ? <script dangerouslySetInnerHTML={{ __html: HOVER_JS }} /> : null}

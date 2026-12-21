@@ -53,25 +53,10 @@ p.sub {
   }
 }
 
-/* Workouts and Settings icons in the top bar (phones; the side nav has its own links). */
-.top-icons {
-  margin-left: auto;
-  display: flex;
-  gap: 4px;
-}
-.top-set {
-  display: flex;
-  padding: 6px;
-  border-radius: 10px;
-  color: var(--muted);
-}
-.top-set.on {
-  color: var(--ink);
-  background: var(--soft);
-}
 .snav svg,
 .tabs svg,
-.top-set svg {
+.sheet svg,
+.tabprev svg {
   width: 22px;
   height: 22px;
   flex: none;
@@ -202,8 +187,19 @@ p.sub {
     backdrop-filter: blur(10px);
     border-top: 1px solid var(--line);
   }
-  .tabs a {
+  .tabs a,
+  .tabs button.tab {
     flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    font-family: inherit;
+    line-height: normal;
+    cursor: pointer;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -214,7 +210,8 @@ p.sub {
     text-decoration: none;
     color: var(--muted);
   }
-  .tabs a.on {
+  .tabs a.on,
+  .tabs button.tab.on {
     color: var(--accent);
   }
   .tabs a.mid {
@@ -240,4 +237,119 @@ p.sub {
     bottom: calc(64px + env(safe-area-inset-bottom));
     margin-bottom: -96px;
   }
+}
+
+/* More: a sheet from the bottom with every page that isn't a tab, then Settings. */
+.sheet {
+  position: fixed;
+  inset: auto 0 0 0;
+  width: 100%;
+  max-width: 560px;
+  max-height: 80vh;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 8px 16px calc(20px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.25);
+}
+.sheet::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+}
+.sheet-grab {
+  width: 36px;
+  height: 4px;
+  margin: 0 auto 12px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.sheet-list a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.sheet-list a svg {
+  color: var(--muted);
+}
+.sheet-list a.on,
+.sheet-list a.on svg {
+  color: var(--accent);
+}
+.sheet-list a span {
+  flex: 1;
+}
+.sheet-list a i {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+}
+.sheet-edit {
+  display: block;
+  padding: 16px 4px 4px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+/* Settings, Phone tabs: a small copy of the tab bar. */
+.tabprev {
+  display: flex;
+  margin: 4px 0 16px;
+  padding: 18px 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.tabprev > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tabprev > span > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.tabprev > span.mid {
+  color: var(--ink);
+}
+.tabprev > span.mid svg {
+  width: 40px;
+  height: 40px;
+  box-sizing: border-box;
+  margin-top: -14px;
+  padding: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.tabrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 10px;
+}
+.tabrow label {
+  margin: 0;
+}
+.tabrow select {
+  width: 190px;
 }
