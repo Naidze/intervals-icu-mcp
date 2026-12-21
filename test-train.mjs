@@ -1789,6 +1789,23 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
     assert(/isn't recorded yet/.test(before) && /ALREADY DONE today's strength session/.test(tl) && /66 min, average HR 149, max HR 186, load 51/.test(tl) && /never name exercises/.test(tl), "a finished strength session is spelled out for the note, with its numbers");
     assert(noteSig(pl, "2026-11-30") !== sig0, "recording today's strength session makes the morning note out of date");
     assert(/Nice work getting your strength session done \(66 min/.test(plainNote(pl, "2026-11-30")), "the plain note credits a finished strength session");
+    // 21 Dec, 2 pm: the note stayed stale under "The coach is updating it…" because no AI answered the rewrite
+    const { renewNote, noteStale, noteDue } = await import("./src/train/daily.js");
+    const kv = new Map();
+    const USERS = { get: async (k, t) => (kv.has(k) ? (t === "json" ? JSON.parse(kv.get(k)) : kv.get(k)) : null), put: async (k, v) => void kv.set(k, v), delete: async (k) => void kv.delete(k) };
+    const down = { USERS, AI: { run: async () => { throw new Error("timed out"); } } };
+    pl.note = { date: "2026-11-30", text: "Today is a strength day, focus on recovery.", v: 5, sig: sig0 };
+    kv.set("train:plan", JSON.stringify(pl));
+    await renewNote(down, "2026-11-30", null);
+    let pr = JSON.parse(kv.get("train:plan"));
+    assert(!noteStale(pr, "2026-11-30") && /Nice work getting your strength session done/.test(pr.note.text) && pr.note.plain, "no AI answer: a stale note becomes a plain note from the plan, not stuck as updating");
+    assert(!noteDue(pr, "2026-11-30"), "a fresh plain note isn't asked for again right away");
+    pr.note.at = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+    kv.set("train:plan", JSON.stringify(pr));
+    assert(noteDue(pr, "2026-11-30"), "later, the AI is asked again for a plain note");
+    await renewNote({ USERS, AI: { run: async () => ({ response: "Great work on that strength session, 66 minutes at HR 149 is solid. Eat well tonight." }) } }, "2026-11-30", null);
+    pr = JSON.parse(kv.get("train:plan"));
+    assert(/Great work on that strength session/.test(pr.note.text) && !pr.note.plain, "and its answer replaces the plain note");
   }
   {
     // 15 Dec: the chat said Mon 21 and Tue 22 Dec had Endurance 60 while the plan had a strength day and a rest day
