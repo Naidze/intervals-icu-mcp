@@ -2196,7 +2196,7 @@ if (p1.weeks[0].start <= yday) assert(/<b>0\.8 h<\/b><span>Run<\/span>/.test(htm
   const tokCall = calls.findLast((c) => c.url === "https://intervals.icu/api/oauth/token");
   assert(r.headers.get("location") === "/watts-next/settings?hooked=1" && JSON.parse(store.get("train:webhook:link")).athleteId === "i77" && tokCall.form.client_secret === "csecret" && tokCall.form.code === "good", "the callback swaps the code and remembers the athlete");
   html = await (await req("/watts-next/settings")).text();
-  assert(html.includes("Connected. New rides are picked up"), "settings show it's connected");
+  assert(html.includes("Instant updates on: new rides arrive"), "settings show it's connected");
   r = await hook({ secret: "hooksecret", events: [{ type: "ACTIVITY_UPLOADED", athlete_id: "someone-else" }, { type: "CALENDAR_UPDATED", athlete_id: "i77" }] });
   assert(r.status === 200 && (await r.json()).used === 0, "other athletes' and non-activity events are ignored");
   // a ride today, uploaded now
