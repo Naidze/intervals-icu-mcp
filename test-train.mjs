@@ -30,6 +30,7 @@ import { putQuiet, getQuiet, resetQuiet } from "./src/train/kvquiet.js";
 import { loadPlan, savePlan } from "./src/train/sync.js";
 import { scopedKV } from "./src/train/rider.js";
 import { noteDue } from "./src/train/daily.js";
+import { prefetch, readCache } from "./src/train/kvread.js";
 
 const store = new Map();
 const USERS = {
@@ -3831,4 +3832,31 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(!noteDue(pn, day), "kv: after 4 tries the plain note stays for the day");
   resetQuiet();
 }
+// --- one page view reads each KV key once (kvread.ts) ---
+{
+  const m = new Map([["a", JSON.stringify({ x: 1 })], ["train:plan", "{}"]]);
+  let reads = 0;
+  const raw = { async get(k, t) { reads++; const v = m.get(k) ?? null; return v != null && t === "json" ? JSON.parse(v) : v; }, async put(k, v) { m.set(k, v); }, async delete(k) { m.delete(k); }, async list() { return { keys: [] }; } };
+  const c = readCache(raw);
+  const [p1, p2] = await Promise.all([c.kv.get("a", "json"), c.kv.get("a", "json")]);
+  assert(reads === 1 && p1.x === 1 && p1 !== p2, "kvread: a key read twice in one view is read once, each caller gets its own copy");
+  p1.x = 9;
+  assert((await c.kv.get("a", "json")).x === 1 && (await c.kv.get("a")) === '{"x":1}', "kvread: changing one copy changes no other read; text reads share the same read");
+  await c.kv.put("a", JSON.stringify({ x: 2 }));
+  assert((await c.kv.get("a", "json")).x === 2 && reads === 2, "kvread: a write forgets the key");
+  await c.kv.delete("a");
+  assert((await c.kv.get("a", "json")) === null, "kvread: a delete forgets the key");
+  reads = 0;
+  prefetch(c.kv, ["b", "c"]);
+  await c.kv.get("b"); await c.kv.get("c");
+  assert(reads === 2, "kvread: prefetched keys aren't read again");
+  const scoped = scopedKV(c.kv, "77");
+  m.set("train:u:77:plan", '{"r":1}');
+  assert((await scoped.get("train:plan", "json")).r === 1 && scoped.scope === "train:u:77:", "kvread: a rider's scoped store reads its own keys through the cache");
+  c.end();
+  reads = 0;
+  m.set("b", "new");
+  assert((await c.kv.get("b")) === "new" && reads === 1, "kvread: after the answer, reads go to KV again (background jobs see newer data)");
+}
+
 console.log(`\nall ${n} train tests passed`);
