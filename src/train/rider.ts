@@ -8,7 +8,7 @@
 // Keys shared by everyone (sessions, the owner pick, webhook link, Gemini model cache) are left as they are.
 
 import { userForSub, withCred } from "../users.js";
-import { sealSecret } from "../util.js";
+import { openSecret, sealSecret } from "../util.js";
 import type { Day, Env } from "../types.js";
 
 const SHARED = ["train:sid:", "train:owner", "train:webhook:", "train:gemini-model", "train:ai-out", "train:u:", "train:riders", "train:rider:"];
@@ -37,8 +37,10 @@ async function listScoped(kv: any, prefix: any, opts: any) {
   return { ...page, keys: page.keys.map((x: any) => ({ ...x, name: "train:" + x.name.slice(prefix.length) })) };
 }
 
-// The env for one rider: same bindings and secrets, USERS scoped to their data.
-export const riderEnv = (env: Env, riderId: string) => (riderPrefix(riderId) ? { ...env, USERS: scopedKV(env.USERS, riderId) } : env);
+// The env for one rider: same bindings and secrets, USERS scoped to their data. Never the owner's Anthropic key
+// (the owner pays for it): a rider's coach chat uses Claude only with their own key (riderClaudeKey), set on the
+// request's env in index.ts.
+export const riderEnv = (env: Env, riderId: string) => (riderPrefix(riderId) ? { ...env, USERS: scopedKV(env.USERS, riderId), ANTHROPIC_API_KEY: undefined } : env);
 
 // Every key a rider has, for "Delete my data" (never the owner's: their keys aren't under train:u:).
 export async function deleteRiderData(env: Env, riderId: string) {
@@ -66,10 +68,14 @@ export async function riderRecord(env: Env, athleteId: any) {
   return userForSub(athleteId, env);
 }
 
-// Signing in again keeps a Garmin key the owner saved here (see setGarminKey in users.js).
+// Signing in again keeps a Garmin key the owner saved here (see setGarminKey in users.js) and the rider's own
+// Anthropic key.
 export async function saveRiderRecord(env: Env, athleteId: string, name: any, accessToken: any, scope = "") {
   const prev = await env.USERS.get<any>("train:rider:" + athleteId, "json");
-  const keep = prev?.garminKey ? { garminKey: prev.garminKey, garminSavedAt: prev.garminSavedAt } : {};
+  const keep = {
+    ...(prev?.garminKey ? { garminKey: prev.garminKey, garminSavedAt: prev.garminSavedAt } : {}),
+    ...(prev?.anthropicKey ? { anthropicKey: prev.anthropicKey, anthropicSavedAt: prev.anthropicSavedAt } : {}),
+  };
   await env.USERS.put("train:rider:" + athleteId, JSON.stringify({ name: String(name || athleteId).slice(0, 80), athleteId, accessToken: await sealSecret(env, accessToken), scope, savedAt: new Date().toISOString(), ...keep }));
 }
 
@@ -135,5 +141,28 @@ export async function takeAI(env: Env, kind: string|number, today: Day) {
   if ((used[kind] || 0) >= AI_LIMITS[kind]) return false;
   used[kind] = (used[kind] || 0) + 1;
   await env.USERS.put(key, JSON.stringify(used), { expirationTtl: 2 * 86400 });
+  return true;
+}
+
+// A rider's own Anthropic API key (Settings → Coach AI): kept encrypted (CREDENTIALS_KEY) on their record
+// train:rider:<id>, used only for their own coach chat and sent only to Anthropic. rec: that record (rider.owner),
+// or read here. Returns the plain key or null.
+export async function riderClaudeKey(env: Env, rec: any) {
+  if (!rec?.anthropicKey) return null;
+  return (await openSecret(env, rec.anthropicKey).catch(() => null)) || null;
+}
+// Save (key) or remove (null) a rider's Anthropic key. False when they have no record to keep it on.
+export async function setRiderClaudeKey(env: Env, athleteId: string, key: string | null) {
+  const k = "train:rider:" + athleteId;
+  const rec = athleteId ? await env.USERS.get<any>(k, "json") : null;
+  if (!rec) return false;
+  if (key) {
+    rec.anthropicKey = await sealSecret(env, key);
+    rec.anthropicSavedAt = new Date().toISOString();
+  } else {
+    delete rec.anthropicKey;
+    delete rec.anthropicSavedAt;
+  }
+  await env.USERS.put(k, JSON.stringify(rec));
   return true;
 }

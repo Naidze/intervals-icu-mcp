@@ -75,6 +75,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  /* the room the subtitle used to give, now that it's behind the (i) */
+  margin-bottom: 16px;
 }
 .chathead h1 {
   margin-bottom: 0;
@@ -83,8 +85,15 @@
   padding: 6px 12px;
   font-size: 13px;
 }
-.chathead + p.sub {
-  margin-top: 6px;
+/* the (i) sits in the middle of the title's height */
+.chathead h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chathead h1 button.info {
+  margin: 0;
+  top: 0;
 }
 /* The chat page fills the screen, so the composer sits at the bottom even when the chat is short or empty
    (and stays stuck there while scrolling a long chat). */
