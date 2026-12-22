@@ -20,6 +20,9 @@ const RESTS = Object.fromEntries([
   ["benchpress", { seat: 41.9 }], ["latpull", { seat: 39 }], ["cablerow", { seat: 32.5 }], ["legext", { seat: 42.5 }], ["legcurl", { seat: 42.5 }],
 ]);
 
+// How far a free ankle points or pulls up before it gives way (degrees from a right angle), and what a foot can stand on.
+const POINT = 20, PULL = -15, ON = /^(box|bench|press|row|pad|bar-up$)/;
+
 // ---------- the file: gzipped, a JSON header, then plain number arrays ----------
 async function read(url) {
   const res = await fetch(url);
@@ -301,8 +304,14 @@ export async function athlete(who, file, jointsAt) {
       place("upperleg02." + s, qT);
       place("lowerleg01." + s, qS);
       place("lowerleg02." + s, qS);
-      place("foot." + s, qA);
-      place("toe2-1." + s, qB); // on tiptoe the toes stay flat
+      // A foot in the air hangs loosely from the shin instead of keeping the angle it had to the floor.
+      const air = ON.test(x.prop || "") ? 0 : step(1.5 * scale, 13 * scale, Math.min(...ends.map((e) => e.applyMatrix4(M).y))), ahead = r.toe.clone().applyQuaternion(qA);
+      // Its angle to the shin: 0 square, 90 pointing straight on, more would be bent over backwards.
+      const front = perp(fw, sh), square = Math.atan2(ahead.dot(sh), ahead.dot(front)) / RAD, flex = square < -90 ? square + 360 : square;
+      const give = (over, most) => over - most * (1 - Math.exp(-over / most)), over = flex > POINT ? give(flex - POINT, 18) : flex < PULL ? -give(PULL - flex, 12) : 0;
+      const loose = about(V().crossVectors(front, sh).normalize(), -over * air * step(0.3, 0.8, Math.hypot(ahead.dot(sh), ahead.dot(front))) * RAD);
+      place("foot." + s, qA.premultiply(loose));
+      place("toe2-1." + s, qB.premultiply(loose).slerp(qA, air)); // on tiptoe the toes stay flat
       // ---- arm ----
       const sp = B["upperarm01." + s].at.clone(), { to, el, hd, pm, k = 1, curl } = plan.side[s];
       const arm = ik(sp, to, r.a1, r.a2, el), upper = dir(sp, arm.mid), fo = dir(arm.mid, arm.end), ln = dir(sp, arm.end), w = perp(el, ln);
