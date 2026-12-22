@@ -84,7 +84,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
       { active: date === today ? "" : "/plan" }
     );
   // The day's finished sessions that weren't the plan (strength, runs, extra rides...).
-  const Cards = () => <LiftCards plan={plan} date={date} traces={liftTrace} base={base} te={te} />;
+  const Cards = () => <LiftCards plan={plan} date={date} traces={liftTrace} base={base} te={te} hrTops={thr?.hrTops} />;
 
   const oneOff = plan.strengthDates?.[date];
   if (oneOff) {
@@ -193,7 +193,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
             <Reps d={debrief.d} />
           </Fold>
         ) : null}
-        <ZonesFold z={a?.zones} />
+        <ZonesFold z={a?.zones} tops={thr?.hrTops?.[run ? "run" : "ride"]} trace={trace} />
         {name ? (
           <Fold name={name.charAt(0).toUpperCase() + name.slice(1)} hint={[a?.score != null ? scoreText(a.score) : "", s.rpe ? `RPE ${s.rpe}` : ""].filter(Boolean).join(" · ")}>
             <div class="done">

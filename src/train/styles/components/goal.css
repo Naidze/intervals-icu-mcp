@@ -73,25 +73,25 @@ table.hrz {
   margin-top: 12px;
   font-size: 14px;
 }
+table.hrz th {
+  padding: 0 4px 6px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
 table.hrz td {
   padding: 6px 4px;
   border-top: 1px solid var(--line);
   vertical-align: middle;
 }
 table.hrz input {
-  width: 64px;
+  width: 72px;
   display: inline-block;
   padding: 6px 8px;
 }
-table.hrz td:last-child {
-  white-space: nowrap;
-}
-table.hrz td.zlo {
-  white-space: nowrap;
-  color: var(--muted);
-}
-table.hrz td:nth-child(2) {
-  white-space: nowrap;
+table.hrz :is(th, td):not(:first-child) {
+  width: 80px;
 }
 label.opt {
   display: flex;

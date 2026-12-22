@@ -7,6 +7,7 @@ import { addDays } from "../util.js";
 import { isStrengthDay, sessionsOn } from "./adapt.js";
 import { makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength } from "./manage.js";
 import { buildDraft } from "./custom.js";
+import { modelById, ownZones } from "./hrmodels.js";
 import { ABILITY } from "./profile.js";
 import { PHASES, allSessions, minutesOn, weekLoad, weekOf } from "./plan.js";
 import { CATEGORIES, RUN_CATEGORIES, RUN_WORKOUTS, WORKOUTS, flatten, libraryFor, toIntervalsText, workoutById } from "./workouts.js";
@@ -625,6 +626,15 @@ const nightLine = (n: any) =>
     ? ` Last night's watch data (sleep, HRV, resting HR, Body Battery) is left out of readiness${n.choice ? " at the athlete's request" : ` because the watch stopped recording${n.auto?.from ? ` at ${n.auto.from}` : ""}`}; don't treat it as a bad night.`
     : n.auto ? ` ${nightText(n.auto)} Last night still counts; the athlete can ask to leave it out.` : "";
 
+// The heart rate zones picked in Settings: the training data tools only know Intervals.icu's.
+function hrZonesLine(athlete: any): string[] {
+  const tops = (sport: "ride" | "run") => ownZones(athlete, sport)?.max.map((t, i) => `Z${i + 1} to ${t}`).join(", ");
+  const ride = tops("ride"), run = tops("run");
+  if (!ride && !run) return [];
+  const m = modelById(athlete?.myHr?.model);
+  return [`The athlete's own heart rate zones${m ? ` (${m.label})` : ""}, bpm; use these, not the ones in Intervals.icu:${ride ? ` rides ${ride}.` : ""}${run ? ` runs ${run}.` : ""}`];
+}
+
 // back / ahead: days of sessions before and after today; log: how many recent changes. The chat sends less (see
 // CHAT_CONTEXT): smaller prompts answer faster and use fewer neurons.
 export function planContext(plan: any, today: string, athlete: any, { back = 7, ahead = 14, log = 5, calendar = null, brain = null }: any = {}) {
@@ -632,6 +642,7 @@ export function planContext(plan: any, today: string, athlete: any, { back = 7, 
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
   const lines = [
     `Today is ${today}. Rider FTP ${athlete?.ftp || "unknown"} W. Threshold running pace ${athlete?.runPace || athlete?.myPace ? fmtPace(paceAt(100, athlete.runPace || athlete.myPace)) + "/km" : "unknown"}.`,
+    ...hrZonesLine(athlete),
     plan.goal?.sport === "run"
       ? "This is a RUNNING plan: the sessions are runs (steps in % of threshold pace). Rides are cross-training unless the athlete asks for one."
       : "This is a CYCLING plan: the sessions are rides (steps in % of FTP). The athlete can ask for a run on any day.",

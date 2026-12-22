@@ -14,7 +14,8 @@ import { libraryPage, workoutNotFound, workoutPage } from "./workoutpages.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
 import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, suggestToday } from "./suggest.js";
 import { dailyHome, setupPage } from "./suggestpage.js";
-import { athleteInfo, getOwner, riderFor, runHrZones, setMyHrZones, setMyPace, setOwner, setRunBy, thresholds, validZones } from "./owner.js";
+import { modelById, modelZones, ownZones, validZones } from "./hrmodels.js";
+import { athleteInfo, getOwner, riderFor, runHrZones, setMyHrZones, setMyPace, setOwner, setRunBy, thresholds } from "./owner.js";
 import { SPORTS, parsePace, parseTime, sportOf, thresholdFromRace } from "./sport.js";
 import { homeWithPlan } from "./todaypage.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, weekPage, endPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
@@ -597,19 +598,35 @@ async function savePace({ env, base, athlete }: any, form: any) {
   return back("pace=saved");
 }
 
-// Your own heart rate zones for runs (the top bpm of each), or back to Intervals.icu's.
+// Heart rate zones: a zone model, the top bpm of each zone changed by hand (z1.. for runs, b1.. for rides), or back
+// to Intervals.icu's. Numbers that are just the model's (or Intervals.icu's) aren't kept, so they follow the LTHR.
 async function saveHrZones({ env, base, athlete }: any, form: any) {
   const back = (q: string) => redirect(`${base}/settings?${q}#hrzones`);
-  if (form.get("reset")) {
+  const same = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
+  if (form.get("reset") || form.get("model") === "icu") {
     await setMyHrZones(env, null);
     return back("hr=reset");
   }
+  if (form.get("model")) {
+    const m = modelById(form.get("model"));
+    if (!m || !modelZones(m, athlete, "run") || !modelZones(m, athlete, "ride")) return back("hr=need");
+    await setMyHrZones(env, { model: m.id });
+    return back("hr=model");
+  }
+  const m = modelById(athlete?.myHr?.model);
   const n = runHrZones(athlete)?.max.length || 7;
-  const max = Array.from({ length: n }, (_, i) => Number(form.get("z" + (i + 1))));
-  if (!validZones(max)) return back("hr=bad");
-  // The same as Intervals.icu's: nothing of your own to keep.
-  if (athlete?.runHr && JSON.stringify(athlete.runHr.max) === JSON.stringify(max)) await setMyHrZones(env, null);
-  else await setMyHrZones(env, max);
+  const read = (k: string) => Array.from({ length: n }, (_, i) => Number(form.get(k + (i + 1))));
+  const max = read("z"), sentRide = form.get("b1") != null;
+  let ride: any = sentRide ? read("b") : ownZones(athlete, "ride")?.max || null;
+  if (!validZones(max) || (sentRide && !validZones(ride))) return back("hr=bad");
+  const std = (sport: "run" | "ride") => (m ? modelZones(m, athlete, sport) : (sport === "run" ? athlete?.runHr : athlete?.rideHr)?.max);
+  const stdRide = !ride || same(ride, std("ride"));
+  if (same(max, std("run")) && stdRide) await setMyHrZones(env, m ? { model: m.id } : null);
+  else {
+    // Without a model, rides left at Intervals.icu's zones keep following them.
+    if (!m && stdRide) ride = null;
+    await setMyHrZones(env, { ...(m ? { model: m.id } : {}), max, ...(ride ? { ride } : {}) });
+  }
   return back("hr=saved");
 }
 

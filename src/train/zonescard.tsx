@@ -1,6 +1,6 @@
 // "Time in zones" on a finished workout or session: a row that opens to a bar per zone, for power and for heart rate.
 
-import type { Zones } from "./zones.js";
+import { inOwnZones, type Zones } from "./zones.js";
 
 export const zoneTime = (s: number) => {
   if (s < 60) return `${s} s`;
@@ -16,6 +16,8 @@ const share = (v: number, total: number) => {
 
 function Bars({ title, list, tops, unit }: { title: string; list: number[]; tops?: number[]; unit: string }) {
   const total = list.reduce((t, v) => t + v, 0), top = Math.max(...list);
+  // Three zones (easy, moderate, hard) take the colours of easy, threshold and VO2max riding.
+  const colour = (i: number) => (list.length === 3 ? [2, 4, 5][i] : Math.min(i + 1, 6));
   // The first five always, higher ones up to the last that was reached.
   const n = Math.max(Math.min(5, list.length), ...list.map((v, i) => (v > 0 ? i + 1 : 0)));
   return (
@@ -28,7 +30,7 @@ function Bars({ title, list, tops, unit }: { title: string; list: number[]; tops
             <span>{range(tops, i, unit)}</span>
             <strong>{v ? zoneTime(v) : "–"}</strong>
             <em>{v ? share(v, total) : ""}</em>
-            <i aria-hidden="true">{v ? <u style={`width:${((v / top) * 100).toFixed(1)}%;background:var(--z${Math.min(i + 1, 6)})`}></u> : null}</i>
+            <i aria-hidden="true">{v ? <u style={`width:${((v / top) * 100).toFixed(1)}%;background:var(--z${colour(i)})`}></u> : null}</i>
           </li>
         ))}
       </ol>
@@ -36,7 +38,9 @@ function Bars({ title, list, tops, unit }: { title: string; list: number[]; tops
   );
 }
 
-export function ZonesFold({ z }: { z?: Zones | null }) {
+/** tops: the rider's own heart rate zones, if they picked some; trace: the heart rate to count them from. */
+export function ZonesFold({ z: icu, tops, trace }: { z?: Zones | null; tops?: number[] | null; trace?: any }) {
+  const z = inOwnZones(icu, tops, trace);
   const main = z?.p || z?.h;
   if (!z || !main) return null;
   const most = main.indexOf(Math.max(...main));

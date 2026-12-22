@@ -6,6 +6,7 @@
 import { intervals } from "../intervals/api.js";
 import { isOwner, userForSub } from "../users.js";
 import { listRiders, riderRecord } from "./rider.js";
+import { ownTops, ownZones, savedZones } from "./hrmodels.js";
 import { getQuiet, putChanged, steady } from "./kvquiet.js";
 import type { Env } from "../types.js";
 
@@ -73,7 +74,8 @@ async function fetchAthlete(env: Env, owner: any) {
   const lthr = run.lthr || ride.lthr || list.find((s: any) => s.lthr > 0)?.lthr || a?.lthr || null;
   const info = {
     id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", sex: a?.sex || null, ftp: ride.ftp || ride.indoor_ftp || null,
-    runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: lthr, rideLthr: ride.lthr || null, runHr: hrZonesOf(run, ride, list), v: INFO_V, at: Date.now(),
+    runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: lthr, rideLthr: ride.lthr || null, runHr: hrZonesOf(run, ride, list), rideHr: hrZonesOf(ride, run, list),
+    runMax: maxHr(run) || maxHr(list.find(maxHr)), rideMax: maxHr(ride) || maxHr(list.find(maxHr)), v: INFO_V, at: Date.now(),
   };
   // Written only when something in it changed (FTP, zones, ...): the hourly re-read alone only moves `at` (kvquiet.ts).
   // The copy kept a month is written again once a week anyway, so it doesn't expire while nothing changes.
@@ -85,16 +87,17 @@ async function fetchAthlete(env: Env, owner: any) {
 
 const INFO_FRESH_MS = 3600 * 1000;
 const INFO_VOLATILE = ["at"];
-const INFO_V = 5;
+const INFO_V = 6;
+const maxHr = (s: any) => (s?.max_hr > 100 && s.max_hr < 240 ? Math.round(s.max_hr) : null);
 
-// The rider's heart rate zones for runs: the Run settings' zones, else the ride's, else any sport's. Intervals.icu
+// The rider's heart rate zones for a sport: its own settings' zones, else the other's, else any sport's. Intervals.icu
 // keeps them as the top bpm of each zone ([157, 166, 175, 185, 190, 196, 205]) with names. Zones made in Garmin
 // Connect aren't in the API: Intervals.icu works its zones out from the LTHR and max heart rate set there.
-function hrZonesOf(run: any, ride: any, list: any) {
-  const ok = (s: any) => Array.isArray(s?.hr_zones) && s.hr_zones.length >= 4 && s.hr_zones.every((x: number, i: number, a: number[]) => x > 60 && x < 240 && (!i || x > a[i - 1]));
-  const src = [["run", run], ["ride", ride], ...list.map((x: any) => ["other", x])].find(([, x]) => ok(x));
+function hrZonesOf(first: any, second: any, list: any) {
+  const ok = (s: any) => Array.isArray(s?.hr_zones) && s.hr_zones.length >= 3 && s.hr_zones.every((x: number, i: number, a: number[]) => x > 60 && x < 240 && (!i || x > a[i - 1]));
+  const src = [first, second, ...list].find(ok);
   if (!src) return null;
-  const [from, x] = src;
+  const x = src, types = x.types || [], from = types.includes("Run") ? "run" : types.includes("Ride") ? "ride" : "other";
   return { max: x.hr_zones.map(Math.round), names: Array.isArray(x.hr_zone_names) ? x.hr_zone_names.map((n: any) => String(n || "").slice(0, 30)) : [], from };
 }
 
@@ -102,21 +105,20 @@ function hrZonesOf(run: any, ride: any, list: any) {
 const MY_PACE = "train:runpace";
 // runBy: "hr" when the rider wants runs set by heart rate (% of LTHR) instead of pace (train:runby).
 const RUN_BY = "train:runby";
-// Heart rate zones the rider set in Watts Next (train:hrzones, { max: [top bpm of each zone] }), used instead of
+// Heart rate zones the rider picked or set in Watts Next (train:hrzones, see hrmodels.ts), used instead of
 // Intervals.icu's.
 const MY_HR = "train:hrzones";
 async function withMyPace(env: Env, info: any) {
   const [mine, by, hr] = await Promise.all([env.USERS.get(MY_PACE).catch(() => null), env.USERS.get(RUN_BY).catch(() => null), env.USERS.get<any>(MY_HR, "json").catch(() => null)]);
-  return { ...info, myPace: Number(mine) || null, runBy: by === "hr" ? "hr" : "pace", myHr: validZones(hr?.max) ? { max: hr.max } : null };
+  return { ...info, myPace: Number(mine) || null, runBy: by === "hr" ? "hr" : "pace", myHr: savedZones(hr) };
 }
-export const validZones = (max: any) => Array.isArray(max) && max.length >= 4 && max.length <= 7 && max.every((x, i) => Number.isInteger(x) && x >= 80 && x <= 230 && (!i || x > max[i - 1]));
-export const setMyHrZones = (env: Env, max: any) => (max ? env.USERS.put(MY_HR, JSON.stringify({ max })) : env.USERS.delete(MY_HR));
+export const setMyHrZones = (env: Env, rec: any) => (rec ? env.USERS.put(MY_HR, JSON.stringify(rec)) : env.USERS.delete(MY_HR));
 // The zones runs use: the rider's own from Watts Next (with Intervals.icu's zone names, and the LTHR to send them
 // as % of LTHR, since Intervals.icu's "Z2 HR" would use its own zones), else Intervals.icu's.
 export function runHrZones(athlete: any) {
-  const own = athlete?.myHr, icu = athlete?.runHr;
+  const own = ownZones(athlete, "run"), icu = athlete?.runHr;
   if (!own) return icu || null;
-  return { max: own.max, names: own.max.map((_: any, i: number) => icu?.names?.[i] || DEFAULT_HR_NAMES[i] || ""), from: "watts", lthr: athlete?.runLthr || null };
+  return { max: own.max, names: own.max.map((_: any, i: number) => own.names[i] || icu?.names?.[i] || DEFAULT_HR_NAMES[i] || ""), from: "watts", lthr: athlete?.runLthr || null };
 }
 export const DEFAULT_HR_NAMES = ["Recovery", "Aerobic", "Tempo", "SubThreshold", "SuperThreshold", "Aerobic Capacity", "Anaerobic"];
 export const setRunBy = (env: Env, by: string) => (by === "hr" ? env.USERS.put(RUN_BY, "hr") : env.USERS.delete(RUN_BY));
@@ -131,6 +133,8 @@ export const thresholds = (athlete: any) => ({
   lthr: athlete?.runLthr || null,
   runBy: athlete?.runBy === "hr" && athlete?.runLthr ? "hr" : "pace",
   hrZones: runHrZones(athlete),
+  // The rider's own zones for "Time in zones" (null: Intervals.icu's).
+  hrTops: ownTops(athlete),
 });
 
 // Whose Watts Next a signed-in session opens: { owner, riderId, isOwner, waiting } or null (no longer a member, or

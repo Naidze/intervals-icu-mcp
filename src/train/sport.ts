@@ -99,11 +99,11 @@ export const RUN_TARGETS = { pace: "Pace", hr: "Heart rate" };
 
 // The rider's own heart rate zones (Intervals.icu Run settings, see owner.js): a run step goes to the zone that
 // matches its pace zone, so an easy run (pace Z2) is the rider's Z2 (Aerobic) exactly, a threshold rep their Z4
-// (SubThreshold, up to LTHR), a VO2max rep their Z5. zones: { max: [top bpm of each zone], names }.
+// (SubThreshold, up to LTHR), a VO2max rep their Z5. With 3 zones: easy runs Z1, steady and threshold Z2, faster Z3. zones: { max: [top bpm of each zone], names }.
 // Returns { n (1-based), name, lo, hi } or null.
 export function hrZoneFor(p: number, zones: any) {
   if (!zones?.max?.length) return null;
-  const n = Math.min(zoneIn(p, "run"), zones.max.length);
+  const z = zoneIn(p, "run"), n = zones.max.length === 3 ? Math.min(Math.ceil(z / 2), 3) : Math.min(z, zones.max.length);
   const hi = zones.max[n - 1], lo = n > 1 ? zones.max[n - 2] + 1 : null;
   return { n, name: zones.names?.[n - 1] || "", lo, hi };
 }
