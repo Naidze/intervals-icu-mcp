@@ -32,8 +32,8 @@ function theme() {
   probe.remove();
   C = {
     skin: [0.8, 0.56, 0.41], shirt: [0.17, 0.62, 0.46], shorts: [0.2, 0.27, 0.42], shoe: [0.93, 0.93, 0.91], white: [0.95, 0.95, 0.93],
-    eye: [0.16, 0.1, 0.08], hair: [0.24, 0.16, 0.12], lip: [0.66, 0.36, 0.3], help2: [0.96, 0.62, 0.16],
-    main: dk ? [0.918, 0.29, 0.227] : [0.812, 0.208, 0.153], help: dk ? [0.812, 0.525, 0.455] : [0.89, 0.604, 0.525],
+    eye: [0.16, 0.1, 0.08], hair: [0.24, 0.16, 0.12], lip: [0.66, 0.36, 0.3],
+    main: dk ? [0.918, 0.29, 0.227] : [0.812, 0.208, 0.153], help: [0.96, 0.62, 0.16],
     body: dk ? [0.47, 0.5, 0.5] : [0.66, 0.69, 0.69], muscle: dk ? [0.62, 0.65, 0.65] : [0.82, 0.84, 0.84],
     prop: [0.29, 0.5, 0.88], prop2: [0.22, 0.38, 0.7], metal: [0.62, 0.65, 0.68], wall: dk ? [0.3, 0.33, 0.33] : [0.78, 0.8, 0.78],
     shadow: bg.map((v) => (dk ? v * 0.45 : v * 0.88)), gloss: 0.05,
@@ -100,7 +100,6 @@ function show(el) {
   const pressed = () => {
     for (const b of el.querySelectorAll("[data-look]")) b.setAttribute("aria-pressed", String((b.dataset.look === "muscles") === pref.muscles));
     for (const b of el.querySelectorAll("[data-speed]")) b.setAttribute("aria-pressed", String(+b.dataset.speed === speed));
-    el.classList.toggle("muscles", pref.muscles);
   };
   // Several exercises: each plays a couple of rounds, then the next.
   const next = () => {

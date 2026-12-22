@@ -6,7 +6,7 @@ import type { Move, Muscle, Pose, XY, XYZ } from "./poses.js";
 
 type RGB = [number, number, number];
 /** Colours, worked out from the page's theme (client.js). */
-export type Colors = Record<"skin" | "shirt" | "shorts" | "shoe" | "white" | "eye" | "hair" | "lip" | "help2" | "main" | "help" | "body" | "muscle" | "prop" | "prop2" | "metal" | "wall" | "shadow", RGB>;
+export type Colors = Record<"skin" | "shirt" | "shorts" | "shoe" | "white" | "eye" | "hair" | "lip" | "main" | "help" | "body" | "muscle" | "prop" | "prop2" | "metal" | "wall" | "shadow", RGB>;
 export interface Mesh {
   p: number[];
   n: number[];
@@ -348,7 +348,7 @@ export function build(x: Move, ph: number, C: Colors, yaw = 0, { muscles = false
   const tor = frame(j.neck, j.hips, j.tw);
   const col = (m: Muscle, near: boolean): RGB => {
     const on = !x.side || near || ["abs", "lowerback", "traps", "chest"].includes(m);
-    return on && x.m.includes(m) ? C.main : on && x.s.includes(m) ? (ath ? C.help2 : C.help) : C.muscle;
+    return on && x.m.includes(m) ? C.main : on && x.s.includes(m) ? C.help : C.muscle;
   };
   const cloth = (k: Bone, t: number) => (!ath ? 0 : k === "torso" ? 1.3 : k === "thigh" ? 1.3 * (1 - step(0.5, 0.6, t)) : k === "up" && !woman ? 1.3 * (1 - step(0.38, 0.47, t)) : 0);
   const put = (k: Bone, F: Frame, side: 1 | -1) => {
@@ -500,7 +500,7 @@ export function build(x: Move, ph: number, C: Colors, yaw = 0, { muscles = false
 /** Everything the body reaches at these moments (a whole round when none are given), to frame it: centre, length, height and depth. */
 export function bounds(x: Move, at?: number[]): { at: XYZ; w: number; h: number; d: number } {
   const lo: XYZ = [1e9, 0, 1e9], hi: XYZ = [-1e9, 0, -1e9], C = {} as Colors;
-  for (const k of ["skin", "shirt", "shorts", "shoe", "white", "eye", "hair", "lip", "help2", "main", "help", "body", "muscle", "prop", "prop2", "metal", "wall", "shadow"] as const) C[k] = [0, 0, 0];
+  for (const k of ["skin", "shirt", "shorts", "shoe", "white", "eye", "hair", "lip", "main", "help", "body", "muscle", "prop", "prop2", "metal", "wall", "shadow"] as const) C[k] = [0, 0, 0];
   const bare = { ...x, prop: x.prop?.startsWith("wall") || x.prop?.startsWith("bar") ? undefined : x.prop };
   for (const ph of at || (x.fr.length > 2 ? [0, 0.25, 0.75] : [0, 0.5])) {
     const { p } = build(bare, ph, C);
