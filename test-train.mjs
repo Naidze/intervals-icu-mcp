@@ -26,6 +26,10 @@ import { perSecond, scoreRide, matchSteps, alignRide } from "./src/train/score.j
 import { liftCards } from "./src/train/cards.js";
 import { NOT_A_WORKOUT, isNo, isYes, restInside, toDraft } from "./src/train/photo.js";
 import { draftCard } from "./src/train/cards.js";
+import { compareRides, debriefFromTrace, debriefLine, debriefOf, earlierLike, likeness, pastRides } from "./src/train/debrief.js";
+import { YEAR_JS, recapYear, yearCards, yearPage, yearStats } from "./src/train/year.js";
+import { loadDebrief } from "./src/train/debriefcard.js";
+import { traceOf } from "./src/train/daily.js";
 import { shareBars, shareCard, sharePage } from "./src/train/share.js";
 import { putQuiet, getQuiet, resetQuiet } from "./src/train/kvquiet.js";
 import { loadPlan, savePlan } from "./src/train/sync.js";
@@ -3925,6 +3929,125 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   reads = 0;
   m.set("b", "new");
   assert((await c.kv.get("b")) === "new" && reads === 1, "kvread: after the answer, reads go to KV again (background jobs see newer data)");
+}
+
+// --- ride debrief (debrief.ts) ---
+{
+  const FTP = 220;
+  // A ride along the workout: k(rep number, % FTP) scales each hard step's power; heart rate follows, plus `climb` beats per rep.
+  const rideAlong = (w, k = () => 1, { climb = 0, late = 0, hr0 = 150 } = {}) => {
+    const watts = new Array(late).fill(90), hr = new Array(late).fill(110);
+    let rep = 0;
+    for (const s of flatten(w.steps)) {
+      const p = s.p ?? (s.from + s.to) / 2, work = p >= 80;
+      if (work) rep++;
+      for (let i = 0; i < s.d; i++) {
+        const v = s.p ?? s.from + ((s.to - s.from) * i) / s.d;
+        watts.push(Math.round((FTP * v) / 100 * (work ? k(rep, i / s.d) : 1)));
+        hr.push(Math.round(work ? hr0 + 10 + climb * (rep - 1) : hr0 - 20));
+      }
+    }
+    return { watts, hr };
+  };
+  const reps = WORKOUTS.find((w) => w.cat === "threshold" && (() => { const h = flatten(w.steps).filter((s) => (s.p ?? 0) >= 95); return h.length >= 4 && h.length <= 6 && h.every((s) => s.d === h[0].d && s.p === h[0].p && s.d >= 240) && flatten(w.steps).every((s) => (s.p ?? 0) < 80 || (s.p ?? 0) >= 95); })());
+  const N = flatten(reps.steps).filter((s) => (s.p ?? 0) >= 95).length;
+  const even = rideAlong(reps);
+  const de = debriefOf(reps.steps, even.watts, even.hr, FTP);
+  assert(de.kind === "reps" && de.reps.length === N && de.n === N && Math.abs(de.fade) < 1 && de.moments.length === 2 && de.moments.every((m) => m.tone === "good"), `debrief: ${reps.name} ridden to plan: all reps, a good start and a good end`);
+  const faded = rideAlong(reps, (r) => (r === N ? 0.92 : 1), { climb: 3 });
+  const df = debriefOf(reps.steps, faded.watts, faded.hr, FTP);
+  assert(df.moments.map((m) => m.title).join("|").match(/Right on target.*Heart rate started to climb.*last rep slipped to \d+ W/) && df.fade >= 7 && df.fade <= 9, `debrief: a fading last rep and a climbing heart rate are both found (${df.fade}%)`);
+  assert(df.moments.every((m, i) => !i || m.seg >= df.moments[i - 1].seg), "debrief: moments run from left to right, like their pins");
+  const hot = rideAlong(reps, (r) => (r === 1 ? 1.08 : r === N ? 0.93 : 1));
+  const dh = debriefOf(reps.steps, hot.watts, hot.hr, FTP);
+  assert(/strong start/i.test(dh.moments[0].title) && /Next time open at \d+ W/.test(dh.tip), "debrief: a first rep over target and a fade: open calmer next time");
+  const short = rideAlong(reps, (r) => (r === N ? 0.5 : 1));
+  const ds = debriefOf(reps.steps, short.watts, short.hr, FTP);
+  assert(ds.reps.length === N - 1 && ds.n === N && new RegExp(`^You did ${N - 1} of ${N} reps`).test(ds.tip), "debrief: a rep ridden easy counts as not done");
+  assert(!/slipped/.test(JSON.stringify(ds.moments)), "debrief: and isn't called a fade");
+  // no power, no FTP, no steps: nothing to say
+  assert(debriefOf(reps.steps, null, even.hr, FTP) === null && debriefOf(reps.steps, even.watts, even.hr, null) === null && debriefOf(null, even.watts, even.hr, FTP) === null, "debrief: none without power, FTP or a workout");
+  assert(debriefOf(reps.steps, even.watts, null, FTP).hr === null, "debrief: works without heart rate");
+  // short reps: every second is needed, the 30 s trace can't say
+  const sprints = WORKOUTS.find((w) => w.name === "Anaerobic 10×30s");
+  const sp = rideAlong(sprints, () => 1, { climb: 1 });
+  const dsp = debriefOf(sprints.steps, sp.watts, sp.hr, FTP);
+  assert(dsp.reps.length === 10 && dsp.d === 30 && dsp.reps[0].hr > 0, "debrief: 10×30s: ten reps, with their peak heart rate");
+  assert(debriefFromTrace(sprints.steps, { step: 30, ftp: FTP, w: traceOf(sp.watts), h: traceOf(sp.hr, true) }) === null, "debrief: none for 30 s reps from the 30 s trace");
+  const old = debriefFromTrace(reps.steps, { step: 30, ftp: FTP, w: traceOf(faded.watts), h: traceOf(faded.hr, true) });
+  assert(old.reps.length === N && old.fade >= 5, "debrief: an older ride's trace is enough for long reps");
+  // steady ride: drift
+  const easy = workoutById("end-90") || WORKOUTS.find((w) => w.cat === "endurance" && w.duration >= 5000 && flatten(w.steps).every((s) => (s.p ?? 0) < 80));
+  const L = easy.duration, p = flatten(easy.steps).filter((s) => s.p != null).sort((a, b) => b.d - a.d)[0].p;
+  const flat = new Array(L).fill(Math.round((FTP * p) / 100));
+  const same = debriefOf(easy.steps, flat, new Array(L).fill(140), FTP);
+  assert(same.kind === "steady" && same.steady === 1 && Math.abs(same.drift) < 0.1 && /stayed with you/.test(same.moments[1].title), "debrief: a steady ride with a steady heart rate: no drift");
+  const dr = debriefOf(easy.steps, flat, flat.map((_, i) => Math.round(130 + (20 * i) / L)), FTP);
+  assert(dr.drift > 5 && dr.drift < 9 && /crept up/.test(dr.moments[1].title), `debrief: a climbing heart rate is drift (${dr.drift}%)`);
+  const spiky = flat.map((v, i) => (i % 900 < 60 && i > 900 ? 300 : v));
+  assert(/above your FTP/.test(JSON.stringify(debriefOf(easy.steps, spiky, null, FTP).moments)), "debrief: time over FTP on an easy ride is named");
+  // stops (no power, no heart rate) don't count as riding
+  const stop = [...flat.slice(0, 2000), ...new Array(1200).fill(0), ...flat.slice(2000)], stopH = [...new Array(2000).fill(140), ...new Array(1200).fill(0), ...new Array(L - 2000).fill(140)];
+  assert(debriefOf(easy.steps, stop, stopH, FTP).steady === 1, "debrief: a café stop isn't riding out of range");
+  // comparing
+  assert(likeness(reps.id, reps.id) === 3 && likeness(reps.id, easy.id) === 0 && likeness(reps.id, sprints.id) === 0, "debrief: only alike workouts are compared");
+  const done = (date, workoutId) => ({ date, workoutId, status: "done", actual: { scored: { power: true } } });
+  const plan = { weeks: [{ sessions: [done("2026-12-01", reps.id), done("2026-12-08", easy.id), done("2026-12-15", reps.id), { ...done("2026-12-20", reps.id), status: "planned" }] }], past: [{ date: "2026-10-01", workoutId: reps.id }] };
+  const cur = plan.weeks[0].sessions[2];
+  assert(earlierLike(plan, cur).map((x) => x.date).join() === "2026-12-01,2026-10-01", "debrief: earlier rides like it, newest first, from the plan before too");
+  assert(pastRides(plan, "2026-12-22").map((x) => x.date).join() === "2026-10-01,2026-12-01,2026-12-08,2026-12-15", "debrief: a new plan takes along the done rides");
+  const c = compareRides(de, df, { date: "2026-12-01", workoutId: reps.id }, true);
+  assert(c.rows[0][1].startsWith("+") && c.rows[0][2] === true && c.rows[1][2] === true && /^Fade, was 8%$/.test(c.rows[2][0]), `debrief: more power at a lower heart rate is better (${JSON.stringify(c.rows)})`);
+  let writes = 0;
+  const kv = { async get(k) { return k === "train:ride:2026-12-01" ? { step: 30, ftp: FTP, w: [], d: df } : null; }, async put() { writes++; } };
+  const ld = await loadDebrief({ USERS: kv }, plan, "2026-12-15", { step: 30, ftp: FTP, w: [1], d: de });
+  assert(ld.cmp.date === "2026-12-01" && ld.cmp.same && writes === 0, "debrief: opening a ride compares it and writes nothing");
+  assert((await loadDebrief({ USERS: kv }, plan, "2026-12-20", null)) === null, "debrief: none for a ride still to do");
+  // Today's After view: the same debrief, its pins as HTML above the stretched graph
+  {
+    const { homeWithPlan } = await import("./src/train/todaypage.js");
+    const day = { ...cur, actual: { ...cur.actual, time: 3600, load: 60, score: 8 } };
+    const tp = { start: "2026-12-14", goal: { type: "fitness", date: "2027-03-01" }, weeks: [{ n: 1, start: "2026-12-14", phase: "base", sessions: [day] }] };
+    const show = async (debrief) => (await homeWithPlan({ base: "/w", ftp: FTP, thr: { ftp: FTP }, url: new URL("https://x/w/"), trace: { step: 30, ftp: FTP, w: traceOf(faded.watts), h: traceOf(faded.hr, true) }, debrief }, tp, "2026-12-15")).text();
+    const on = await show({ d: df, cmp: c }), pinsAt = [...(on.match(/<div class="hpins"[\s\S]*?<\/div>/)?.[0] || "").matchAll(/left:([\d.]+)%/g)].map((m) => +m[1]);
+    assert(on.includes('class="debrief"') && pinsAt.length === df.moments.length && pinsAt.every((v, i) => v >= 4 && v <= 96 && (!i || v - pinsAt[i - 1] >= 7.9)), `debrief: on Today's After view with its pins side by side (${pinsAt})`);
+    const off = await show(null);
+    assert(!off.includes('class="debrief"') && !off.includes('class="hpins"'), "debrief: Today without one shows no empty part");
+  }
+  const html = await dayPage({ base: "/watts-next", ftp: FTP, thr: { ftp: FTP }, url: new URL("https://x/watts-next/day/2026-12-15"), trace: { step: 30, ftp: FTP, w: traceOf(faded.watts), h: traceOf(faded.hr, true) }, debrief: { d: df, cmp: c } }, { ...plan, start: "2026-11-30", weeks: [{ n: 1, start: "2026-11-30", phase: "base", sessions: plan.weeks[0].sessions.map((s) => ({ ...s, actual: { ...s.actual, time: 3600, load: 60, score: 8 } })) }] }, "2026-12-15", "2026-12-22").text();
+  assert((html.match(/class="gpin /g) || []).length === df.moments.length && /class="debrief"/.test(html) && /Against the last time you did it/.test(html) && /coach\?ask=/.test(html), "debrief: the day page shows it with a pin on the graph for each moment");
+  assert(/ × \d+ min at a target of \d+ W/.test(debriefLine(df)) && todayLine({ ...plan, weeks: [{ sessions: [{ ...cur, date: "2026-12-22", actual: { time: 3600, debrief: debriefLine(df) } }] }] }, "2026-12-22").includes(debriefLine(df)), "debrief: the coach's note gets the reps");
+}
+
+// --- the year in cards (year.tsx) ---
+{
+  assert(recapYear("2026-12-01") === 2026 && recapYear("2027-01-31") === 2026 && recapYear("2027-02-01") === null && recapYear("2026-11-30") === null, "year: on offer in December and January");
+  const a = (day, type, h, km = 0, o = {}) => ({ id: day + type, type, name: type, start_date_local: day + "T08:00:00", moving_time: h * 3600, distance: km * 1000, ...o });
+  const list = [
+    a("2025-12-31", "Ride", 9, 300), // the year before
+    a("2026-01-01", "Ride", 2, 60, { icu_ftp: 200, icu_ctl: 20, total_elevation_gain: 400 }),
+    a("2026-01-08", "VirtualRide", 1, 30, { icu_ftp: 210, icu_ctl: 22 }),
+    a("2026-01-10", "Run", 1, 10, { icu_ctl: 23 }),
+    a("2026-01-10", "WeightTraining", 1, 0, { icu_ctl: 23 }),
+    a("2026-01-14", "Golf", 2, 9),
+    a("2026-03-04", "Ride", 4, 120, { icu_ftp: 205, icu_ctl: 30, total_elevation_gain: 1500 }),
+    a("2026-03-05", "Ride", 0.5, 8, { commute: true, icu_ftp: 205 }),
+    { id: "stub", start_date_local: "2026-03-06T08:00:00" }, // Strava stub: no data
+  ];
+  const y = yearStats(list, 2026, "2026-12-22");
+  assert(y.sessions === 7 && y.hours === 11.5 && y.activeDays === 6 && y.soFar, "year: only this year's real sessions count");
+  assert(y.km === 228 && y.climb === 1900 && y.rides === 4 && y.runs === 1, "year: distance is rides and runs, not golf");
+  assert(y.streak === 3 && y.commutes === 1 && y.sports[0][0] === "Cycling" && y.sports.length === 4, `year: weeks in a row, commutes and sports (${y.streak}, ${y.commutes})`);
+  assert(y.longRide.km === 120 && y.longRun.km === 10 && y.bigClimb.m === 1500 && y.bigWeek.start === "2026-03-02" && y.bigWeek.hours === 4.5, "year: the biggest days");
+  assert(y.ftp.best === 210 && y.ftp.first === 200 && y.ftp.last === 205 && y.days.length === 365 && y.days[0] === 2 && yearStats(list, 2026, "2027-01-05").soFar === false, "year: FTP, days, and a finished year isn't 'so far'");
+  assert(yearStats(list.slice(0, 3), 2026, "2026-12-22") === null && yearStats(null, 2026, "2026-12-22") === null, "year: too little to look back on");
+  const cards = yearCards(y);
+  assert(cards[0].big === 12 && cards.find((c) => c.look === "green").first === 3 && !cards.some((c) => c.art === "fit"), "year: the cards (1 Jan 2026 is a Thursday), no fitness card from a few weeks");
+  let bad = "";
+  try { new Function(YEAR_JS); } catch (e) { bad = String(e); }
+  assert(!bad, "year: the page's script parses " + bad);
+  const none = await (await yearPage({ base: "/watts-next", owner: null }, 2026, "2026-12-22")).text();
+  assert(/be reached/.test(none) && !/<canvas/.test(none), "year: says so when Intervals.icu can't be read");
 }
 
 // Season simulator (season.ts, seasonpage.tsx): the change on a copy, apply, undo and cancel.

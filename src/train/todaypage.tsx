@@ -11,6 +11,7 @@ import { render, type Child } from "./jsx.js";
 import { PHASES, allSessions, goalName, isRunGoal, weekLoad, weekOf, weekTime } from "./plan.js";
 import { SYNC_DAYS } from "./sync.js";
 import { flatten, workoutById } from "./workouts.js";
+import { debriefPins } from "./debriefcard.js";
 import { DoneWorkout, FuelNote, LiftCards, NightHint, NightRow, OfferCard, ReadyRing, RideLegend, ScoreBadge, ShareFoot, TssTip, UnmatchButton } from "./cards.js";
 import { FEELINGS, isStrengthDay, isWeeklyStrength, longerOption, sessionsOn } from "./adapt.js";
 import { AI_TRIES, noteStale } from "./daily.js";
@@ -333,7 +334,7 @@ function WeekBars({ plan, week, today, base, U }: { plan: any; week: any; today:
   );
 }
 
-export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null, thrSkip = null }: any, plan: any, today: string) {
+export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null, thrSkip = null, debrief = null }: any, plan: any, today: string) {
   const U = unitsOf(thr);
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
@@ -646,7 +647,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
             >
               <p class="lead">{a ? `${longDur(a.time || 0)} · ${a.load} TSS` : summaryLine(w, u)}</p>
             </Hero>
-            <PowerGraph steps={w.steps} units={u} ride={trace} hero="ha" />
+            <PowerGraph steps={w.steps} units={u} ride={trace} hero="ha" pins={debriefPins(debrief)} />
             <RideLegend trace={trace} steps={w.steps} bare />
           </>
         ) : (
@@ -678,7 +679,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
       </section>
       {done ? (
         <section class="v-after">
-          <DoneWorkout s={s} trace={null} te={te} w={w} cards={others.some((x) => x.kind === "ride")} />
+          <DoneWorkout base={base} debrief={debrief} s={s} trace={null} te={te} w={w} cards={others.some((x) => x.kind === "ride")} />
           <AdaptedNote plan={plan} todays={todays} today={today} base={base} />
           <RpePrompts plan={plan} today={today} base={base} />
           {a ? <ShareFoot base={base} date={s.date} fromToday run={run} /> : null}

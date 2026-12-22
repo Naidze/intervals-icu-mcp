@@ -1,0 +1,57 @@
+/* "Your 2026" (year.tsx): story-size cards side by side, one snapping into the middle at a time. */
+/* As wide as fits with the arrows and the Share row still on the screen. */
+.yr {
+  --yw: max(220px, min(340px, 84vw, calc((100svh - 390px) * 0.5625)));
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  padding: 4px max(0px, calc(50% - var(--yw) / 2));
+  border-radius: 20px;
+}
+.yr::-webkit-scrollbar {
+  display: none;
+}
+.yr canvas {
+  flex: none;
+  width: var(--yw);
+  height: auto;
+  aspect-ratio: 9 / 16;
+  border-radius: 20px;
+  scroll-snap-align: center;
+}
+.yrnav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin: 14px 0;
+}
+.yrnav button:disabled {
+  opacity: 0.35;
+}
+#yrdots {
+  display: flex;
+  gap: 7px;
+}
+#yrdots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line);
+}
+#yrdots i.on {
+  background: var(--accent);
+}
+.yrrow {
+  margin-bottom: 16px;
+}
+.yrrow b {
+  display: block;
+  color: var(--ink);
+  font-size: 15px;
+}
+#yrshare[hidden] {
+  display: none;
+}

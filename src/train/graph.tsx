@@ -107,6 +107,8 @@ interface GraphOpts {
   hero?: string;
   ride?: { step: number; ftp?: number; w?: number[]; h?: number[] } | null;
   sport?: string;
+  /** Numbered markers above the steps where something happened (the ride debrief): seg = index of the flattened step, at = where in it (0-1, default the middle). */
+  pins?: { seg: number; at?: number; n: number; tone: string }[];
 }
 
 // compact: small sparkline for cards (no axes or labels).
@@ -114,7 +116,7 @@ interface GraphOpts {
 // the drawing stretches and its labels are HTML on top. The value is a prefix for the gradient ids, unique on the page.
 // ride: optional { step, ftp, w: [watts every `step` s], h: [bpm every `step` s] }: power drawn as a line over the
 // plan (in % of the ride's FTP), heart rate as a second line on its own scale.
-export function PowerGraph({ steps, units, compact = false, hero, ride = null, sport = "ride" }: { steps: Step[]; units: any } & GraphOpts) {
+export function PowerGraph({ steps, units, compact = false, hero, ride = null, sport = "ride", pins = [] }: { steps: Step[]; units: any } & GraphOpts) {
   ride = movingRide(ride);
   const u = asUnits(units, sport);
   const segs = flatten(steps).filter((s: any) => s.d > 0);
@@ -147,10 +149,12 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
   };
   const maxP = Math.max(100, ...segs.map((s: any) => (s.p != null ? s.p : Math.max(s.from, s.to))), ...(rp ? [Math.min(160, Math.max(...rp))] : []));
   const yMax = compact ? Math.max(115, maxP) : Math.ceil((maxP + 12) / 10) * 10;
-  const W = compact ? 300 : hero ? 1000 : 640, H = compact ? 64 : hero ? 300 : 230;
+  // Pins sit in a row of their own above the graph, so they never cover a step's watts (in HTML on the hero graph).
+  const pinRow = pins.length && !compact && !hero ? 34 : 0;
+  const W = compact ? 300 : hero ? 1000 : 640, H = compact ? 64 : hero ? 300 : 230 + pinRow;
   const run = u.sport === "run";
   const bare = compact || !!hero;
-  const L = bare ? 0 : 48, Rm = bare ? 0 : 10, T = compact ? 2 : hero ? 34 : run && u.ref ? 44 : 28, B = bare ? 0 : 40;
+  const L = bare ? 0 : 48, Rm = bare ? 0 : 10, T = compact ? 2 : hero ? 34 : (run && u.ref ? 44 : 28) + pinRow, B = bare ? 0 : 40;
   const pw = W - L - Rm, ph = H - T - B;
   const x = (t: number) => L + (t / total) * pw;
   const y = (p: number) => T + ph - (p / yMax) * ph;
@@ -186,6 +190,31 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
       const p0 = pctAt(s, pc.f0), p1 = pctAt(s, pc.f1);
       shapes.push(<polygon class={cls} style={fill} points={`${f(x0)},${f(y(0))} ${f(x0)},${f(y(p0))} ${f(x1)},${f(y(p1))} ${f(x1)},${f(y(0))}`} />);
     }
+  }
+
+  // Where each pin's moment is on the graph; pins of parts that aren't drawn are left out.
+  const pinned = compact
+    ? []
+    : pins.flatMap((pin) => {
+        const pc = pieces.filter((p) => p.seg === pin.seg && !("skip" in p));
+        const s: any = segs[pin.seg];
+        return pc.length && s ? [{ ...pin, s, x: x(pc[0].g0 + (pc[pc.length - 1].g1 - pc[0].g0) * (pin.at ?? 0.5)) }] : [];
+      });
+  // Pins on neighbouring or shared steps stand side by side, at least `gap` apart and never past the right edge.
+  const spread = (gap: number, edge: number) => {
+    const at = pinned.map((p) => p.x);
+    for (let i = 0; i < at.length; i++) at[i] = Math.max(edge, at[i], i ? at[i - 1] + gap : 0);
+    for (let i = at.length - 1; i >= 0; i--) at[i] = Math.min(at[i], i < at.length - 1 ? at[i + 1] - gap : W - Rm - edge);
+    return at.map(f);
+  };
+  if (pinRow) {
+    const at = spread(32, L + 14);
+    pinned.forEach(({ s, n, tone, x: px }, i) => {
+      const top = y(s.p != null ? s.p : Math.max(s.from, s.to)) - (s.p > u.work ? 24 : 4);
+      if (top > 34) labels.push(<line class="gpinl" x1={at[i]} y1={30} x2={f(px)} y2={f(top)} />);
+      labels.push(<circle class={`gpin ${tone}`} cx={at[i]} cy={16} r={14} />);
+      labels.push(<text class="gpint" x={at[i]} y={16} dy="0.35em">{n}</text>);
+    });
   }
 
   // A trace drawn through toG: the line breaks where the ride leaves the graph or a skipped part sits between.
@@ -288,9 +317,17 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
     }
   }
 
-  if (hero)
+  if (hero) {
+    const at = spread(80, 40);
     return (
       <div class="herograph">
+        {pinned.length ? (
+          <div class="hpins" aria-hidden="true">
+            {pinned.map((p, i) => (
+              <i class={p.tone} style={`left:${f((at[i] / W) * 100)}%`}>{p.n}</i>
+            ))}
+          </div>
+        ) : null}
         <Hover pts={pts}>
           <svg class="graph" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${label} graph`}>
             <defs>
@@ -307,6 +344,7 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
         </Hover>
       </div>
     );
+  }
   return (
     <Hover pts={pts}>
       <svg class="graph" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label} graph`}>

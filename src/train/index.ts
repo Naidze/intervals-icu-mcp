@@ -26,6 +26,8 @@ import { applyThresholds, getThrSkip, skipThresholds } from "./garminthr.js";
 import { readinessPage } from "./readypage.js";
 import { LOGIN_ERRORS, TOKEN_ERR, loginPage, settingsPage, waitingPage } from "./settingspage.js";
 import { dailyProgressPage, dayAction, dayPage, progressPage } from "./daypages.js";
+import { loadDebrief } from "./debriefcard.js";
+import { recapYear, yearPage } from "./year.js";
 import { shareCard, sharePage } from "./share.js";
 import { RUN_BUDGET_MS, aiRetryDue, checkReadiness, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteDue, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { addDevice, dropDevices, loadPush, savePush, sendTo, validSub, vapid, type Kind } from "./push.js";
@@ -243,8 +245,12 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (!updating && owner && exec?.waitUntil && aiRetryDue(plan!, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
     // The note no longer fits the plan (changed since it was written): write it again in the background.
     else if (!updating && owner && exec?.waitUntil && noteDue(plan!, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
-    const [trace, liftTrace, gsnap, te, thrSkip] = await Promise.all([
-      plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null,
+    // The debrief needs the trace, so it follows it while the other reads run beside them. While the day's first
+    // update runs it is left out: the page reloads by itself when that's done.
+    const ride = plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null;
+    const [trace, debrief, liftTrace, gsnap, te, thrSkip] = await Promise.all([
+      ride,
+      ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
       plan && garminFor(owner) ? getSnapshot(env, today) : null,
       plan && garminFor(owner) ? getTE(env, today) : null,
@@ -255,7 +261,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       if (st.prefs && owner) return suggestHome(ctx, st, today);
       return noPlanHome(base, athlete, ctx.ftp, !owner);
     }
-    const res = homeWithPlan({ ...ctx, trace, liftTrace, updating, gsnap, te, thrSkip }, plan, today);
+    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, te, thrSkip }, plan, today);
     return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today)) ? ridesCheck(res, base, true) : res;
   }
   // Looks for rides uploaded since the last check (Intervals.icu, at most every 3 min) after a page has shown; the
@@ -363,7 +369,10 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (dm) {
     const plan = await loadPlan(env);
     if (!plan) return redirect(base + "/plan/new");
-    if (method === "GET") return dayPage({ ...ctx, trace: await getRideTrace(env, dm[1]), liftTrace: await getLiftTraces(env, plan, dm[1]), te: garminFor(owner) ? await getTE(env, dm[1]) : null }, plan, dm[1], today);
+    if (method === "GET") {
+      const trace = await getRideTrace(env, dm[1]);
+      return dayPage({ ...ctx, trace, debrief: await loadDebrief(env, plan, dm[1], trace), liftTrace: await getLiftTraces(env, plan, dm[1]), te: garminFor(owner) ? await getTE(env, dm[1]) : null }, plan, dm[1], today);
+    }
     if (method === "POST") return dayAction(ctx, dm[1], await request.formData(), today);
   }
   const sm = path.match(/^\/share\/(\d{4}-\d{2}-\d{2})(?:\/([A-Za-z0-9_-]+))?$/);
@@ -436,6 +445,13 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       if (owner) await refreshReadiness(env, owner, today).catch(() => null);
     }
     return redirect(base + "/settings?readiness=1#garmin");
+  }
+  // The year in cards: the one on offer now, or any year by its number.
+  const ym = path.match(/^\/year(?:\/(20\d\d))?$/);
+  if (ym && method === "GET") {
+    const now = Number(today.slice(0, 4));
+    const year = ym[1] ? Number(ym[1]) : recapYear(today) || now;
+    return year > now ? redirect(`${base}/progress`) : yearPage(ctx, year, today);
   }
   if (path === "/progress" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));

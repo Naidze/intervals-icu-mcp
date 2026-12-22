@@ -1,0 +1,174 @@
+/* Ride debrief (debriefcard.tsx): numbered moments, rep by rep, the last ride like it. Pins on the graph match. */
+svg .gpin,
+.hpins i,
+.dbmoments i {
+  --tone: var(--z3);
+}
+svg .gpin.ok,
+.hpins i.ok,
+.dbmoments i.ok {
+  --tone: var(--z4);
+}
+svg .gpin.watch,
+.hpins i.watch,
+.dbmoments i.watch {
+  --tone: var(--z5);
+}
+svg .gpin {
+  fill: var(--tone);
+}
+svg .gpinl {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+svg .gpint {
+  text-anchor: middle;
+  font-size: 15px;
+  font-weight: 700;
+  fill: #121414;
+}
+/* The graph is drawn at about its own size on a wide screen, and at half of it on a phone. */
+@media (min-width: 561px) {
+  svg .gpin {
+    r: 10px;
+  }
+  svg .gpint {
+    font-size: 12px;
+  }
+}
+/* On Today's big graph the pins are HTML above it, because that drawing stretches. */
+.hpins {
+  position: relative;
+  height: 26px;
+}
+.hpins i {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.debrief {
+  margin: 18px 0 20px;
+}
+.debrief ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dbmoments li {
+  display: flex;
+  gap: 12px;
+}
+.dbmoments li + li {
+  margin-top: 12px;
+}
+.hpins i,
+.dbmoments i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--tone);
+  color: #121414;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+}
+.dbmoments b,
+.dbmoments span {
+  display: block;
+}
+.dbmoments b {
+  font-weight: 650;
+}
+.dbmoments span {
+  color: var(--muted);
+  font-size: 14px;
+}
+.debrief h3 {
+  margin: 22px 0 10px;
+  font-size: 15px;
+}
+.debrief h3 span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  margin-left: 4px;
+}
+.dbreps li {
+  display: grid;
+  grid-template-columns: 34px 1fr 52px 62px;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.dbreps li + li {
+  margin-top: 8px;
+}
+.dbreps span,
+.dbreps em {
+  color: var(--muted);
+  font-style: normal;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.dbreps strong,
+.dbreps em {
+  text-align: right;
+}
+.dbreps strong {
+  font-weight: 650;
+}
+.dbreps i {
+  position: relative;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--soft);
+}
+.dbreps i b {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--z3);
+}
+.dbreps i b.ok {
+  background: var(--z4);
+}
+.dbreps i b.watch {
+  background: var(--z5);
+}
+.dbreps i u {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--ink);
+}
+dl.dbcmp {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin: 0;
+}
+.dbcmp div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.dbcmp dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.dbcmp dd {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.dbcmp dd.good {
+  color: var(--accent);
+}
+.debrief .dbtip {
+  margin: 20px 0 16px;
+}

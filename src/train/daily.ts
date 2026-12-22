@@ -14,6 +14,7 @@ import { aiAdapt, windowProblems } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { allSessions } from "./plan.js";
 import { perSecond, scoreRide } from "./score.js";
+import { debriefLine, debriefOf } from "./debrief.js";
 import { workoutById } from "./workouts.js";
 import type { Day, Env, Plan, Session } from "../types.js";
 
@@ -139,8 +140,8 @@ export async function refreshReadiness(env: Env, owner: any, today: Day) {
 // Score rides marked done (0-10 against the planned workout) from their power streams: a few per run, each
 // stream call time-limited; a ride whose stream can't be read is tried again on later runs, then scored
 // from duration and load only.
-// v2 also keeps the ride's own numbers (s.actual.ride) and its power trace (KV train:ride:<date>); v3 adds heart rate; v4 scores only the matched ride (not commutes); v5 judges cut-short efforts on the part ridden.
-const SCORE_V = 5;
+// v2 also keeps the ride's own numbers (s.actual.ride) and its power trace (KV train:ride:<date>); v3 adds heart rate; v4 scores only the matched ride (not commutes); v5 judges cut-short efforts on the part ridden; v6 adds the ride debrief.
+const SCORE_V = 6;
 const needsScore = (s: Session, today: Day) => s.status === "done" && s.actual && (s.actual.score == null || s.actual.v !== SCORE_V) && !s.actual.noscore && s.date >= addDays(today, -3) && s.date <= today;
 const rideKey = (date: Day) => "train:ride:" + date;
 export const getRideTrace = (env: Env, date: Day) => env.USERS.get(rideKey(date), "json").catch(() => null);
@@ -200,7 +201,11 @@ export async function scoreDone(env: Env, owner: any, plan: Plan, acts: any, tod
         ftp: n(rideFtp),
       };
     }
-    if ((watts?.length && rideFtp) || hr?.length) await env.USERS.put(rideKey(s.date), JSON.stringify({ step: TRACE_STEP, ftp: rideFtp, w: watts?.length && rideFtp ? traceOf(watts) : [], h: hr?.length ? traceOf(hr, true) : [] }), { expirationTtl: 400 * 86400 }).catch(() => null);
+    // What happened inside the ride (debrief.ts), kept in the same record as its trace; a line of it for the coach.
+    const debrief = run ? null : debriefOf(w.steps, watts, hr, rideFtp);
+    if (debrief) s.actual!.debrief = debriefLine(debrief);
+    else delete s.actual!.debrief;
+    if ((watts?.length && rideFtp) || hr?.length) await env.USERS.put(rideKey(s.date), JSON.stringify({ step: TRACE_STEP, ftp: rideFtp, w: watts?.length && rideFtp ? traceOf(watts) : [], h: hr?.length ? traceOf(hr, true) : [], ...(debrief ? { d: debrief } : {}) }), { expirationTtl: 400 * 86400 }).catch(() => null);
   }
   return due.length;
 }

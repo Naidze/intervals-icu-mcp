@@ -9,6 +9,7 @@ import { NeedOwner } from "./workoutpages.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, MAX_WEEKS, TOO_FAR, firstEventDay, lastEventDay, maxPlanNote, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
 import { deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
+import { pastRides } from "./debrief.js";
 import { OkMark, PlanMark, TssTip } from "./cards.js";
 import { isStrengthDay, logChanges } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
@@ -747,6 +748,7 @@ export async function createPlan(ctx: any, form: any, today: string) {
   const old = await loadPlan(env);
   const plan: any = generatePlan(parsed, today);
   plan.ftpStart = athlete?.ftp || null;
+  if (old) plan.past = pastRides(old, today); // so a ride debrief can still look back past a new plan
   let aiNote = "";
   // Riders other than the owner have a few AI-built plans a day; past that the training rules build it.
   // Running plans are built by the rules for now (the AI coach's prompts know cycling).
