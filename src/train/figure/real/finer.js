@@ -38,6 +38,8 @@ const FINER = {
   burpee: () => ({ el: [-1, 0, 0.45] }),
   butterfly: () => ({ hands: [2, 8, 0.5], fingers: [30, 45, 45, 45, 45] }), fold: () => ({ hands: [0, 4, 0] }),
   knee: () => ({ hand: behindThigh, fingers: [20, 34, 34, 34, 34] }),
+  // `leg`: where the thigh and the shin point, in degrees from straight down towards the front.
+  legext: (k) => ({ leg: [87, -10 + 91 * k] }), legcurl: (k) => ({ leg: [-85, -94 - 96 * k] }),
   dog: () => ({ el: [-0.25, 0.1, 1], gaze: 0.68 }),
   deadlift: () => ({ gaze: 0.6 }), rdl: () => ({ gaze: 0.75 }),
 };

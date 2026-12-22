@@ -511,11 +511,15 @@ export function build(x: Move, ph: number, C: Colors, yaw = 0, { muscles = false
   const rod = (a: XYZ, b: XYZ, r = 2, c = C.wall) => cyl(G, a, b, r, c, 12);
   const legs = (xs: number[], top: number, w: number) => xs.forEach((x) => [1, -1].forEach((s) => rod(P2(x, top, w * s), P2(x, 171.5, w * s), 1.8)));
   const both = add(grip(j.near), grip(j.far)).map((v) => v / 2) as XYZ;
-  // The padded roller of a leg machine: behind (1) or in front of (-1) the ankles, turning round the knee.
-  const roller = (q: 1 | -1) => {
+  // The padded roller of a leg machine: behind (1) or in front of (-1) the ankles, turning round a hub at the knee that `to` joins to the seat.
+  const roller = (q: 1 | -1, to: (z: number) => XYZ) => {
     const o = j.near, d = nrm(add(o.ankle, o.knee, -1)), c = add(add(o.ankle, d, -4), [d[1] * q, -d[0] * q, 0], 7.5);
     cyl(G, [c[0], c[1], -19], [c[0], c[1], 19], 4.4, C.prop, 18);
-    for (const s of [1, -1]) rod([o.knee[0], o.knee[1], 21 * s], [c[0], c[1], 21 * s], 1.6, C.metal);
+    for (const s of [1, -1]) {
+      rod([o.knee[0], o.knee[1], 21 * s], [c[0], c[1], 21 * s], 1.6, C.metal);
+      cyl(G, [o.knee[0], o.knee[1], 19 * s], [o.knee[0], o.knee[1], 23.5 * s], 4.4, C.wall, 18);
+      rod([o.knee[0], o.knee[1], 21 * s], to(14 * s), 2);
+    }
   };
   if (pr === "db-z")
     for (const o of [j.near, j.far]) {
@@ -584,13 +588,13 @@ export function build(x: Move, ph: number, C: Colors, yaw = 0, { muscles = false
   if (pr === "curl-m") {
     slab(P2(78, 132.5), P2(182, 132.5), 3.5, 17, C.prop);
     legs([90, 170], 136, 13);
-    roller(1);
+    roller(1, (z) => P2(90, 140, z));
   }
   if (pr === "ext-m") {
     slab(P2(80, 132.5), P2(132, 132.5), 3.5, 18, C.prop);
     slab(P2(82, 132), P2(72, 76), 3.5, 17, C.prop);
     legs([88, 124], 136, 14);
-    roller(-1);
+    roller(-1, (z) => P2(124, 141, z));
   }
   if (pr === "pad") {
     cyl(G, P2(52, 151, -22), P2(52, 151, 22), 4.6, C.prop, 18);
