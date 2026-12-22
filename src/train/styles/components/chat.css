@@ -242,6 +242,32 @@ button.send:disabled {
 .pcard .ghead h2 {
   font-size: 16px;
 }
+/* cancelled: one quiet line, and the bubble shrinks back to its text */
+.msg.pmsg:has(.pcard.off) {
+  width: auto;
+  max-width: 85%;
+}
+.pcard.off {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 8px;
+  padding-top: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  /* clear of the sticky header and the composer when scrolled to */
+  scroll-margin: 80px 0 160px;
+}
+.pcard.off .pname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: line-through;
+}
+.pcard.off span:last-child {
+  flex: none;
+}
 form.psave {
   display: flex;
   flex-wrap: wrap;
