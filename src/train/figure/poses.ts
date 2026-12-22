@@ -47,7 +47,7 @@ export interface Pose {
 export type Muscle =
   | "quads" | "hams" | "glutes" | "adductors" | "flexors" | "calves" | "shins" | "biceps" | "triceps"
   | "forearms" | "shoulders" | "lats" | "traps" | "lowerback" | "chest" | "obliques" | "abs";
-export type Prop = "bar-h" | "bar-sh" | "bar-hip" | "db-h" | "db-ch" | "bench" | "bench-f" | "box" | "wall" | "wall-b" | "band-f" | "band-k" | "band-h";
+export type Prop = "bar-h" | "bar-up" | "bar-sh" | "bar-hip" | "db-h" | "db-ch" | "bench" | "bench-f" | "box" | "wall" | "wall-b" | "band-f" | "band-k" | "band-h";
 export interface Move {
   fr: Pose[];
   /** Main and helping muscles. */
@@ -89,6 +89,11 @@ const fours = P([100, 122], 80, [62, 166], [62, 166], 0, { H: [149, 165], H2: [1
 const pushTop = P([114, 132], 72, [36, 157], [36, 157], 0, { H: [166, 168], H2: [166, 168], a: 75, a2: 75 });
 const bridgeUp = P([108, 138], -117, [148, 164], [148, 164], 0, { H: [116, 166] });
 const lying = P([100, 140], 90, [44, 156], [44, 156], 0, { roll: 90, tilt: 0, W: [124, 170, -12], W2: [186, 150, -14], Q: [0.4, 0.2, 1], Q2: [0, 1, 0], a: 190, a2: 190 });
+// Hanging from a bar at [118, -12] with the hands z apart, then the chin over it.
+const hang = ([z, Q]: [number, XYZ]) => {
+  const hands = { W: [118, -12, z] as XYZ, W2: [118, -12, -z] as XYZ, Q, Q2: [Q[0], Q[1], -Q[2]] as XYZ, a: 62, a2: 62 };
+  return [P([117, 86], 0, [94, 150], [94, 150], 0, hands), P([112, 45], -7, [90, 110], [90, 110], 0, hands)];
+};
 
 export const MOVES: Record<string, Move> = {
   // ---- legs ----
@@ -134,6 +139,8 @@ export const MOVES: Record<string, Move> = {
   // ---- upper body ----
   row: { m: ["lats", "traps"], s: ["biceps", "shoulders", "lowerback"], hz: 18, ez: 20, fz: 9, kz: 10, prop: "db-h", fr: [P([100, 94], 66, F, F, [0, 50]), P([100, 94], 66, F, F, [-22, 18])] },
   bentrow: { m: ["lats", "traps"], s: ["biceps", "lowerback", "hams"], hz: 20, ez: 23, fz: 9, kz: 10, prop: "bar-h", fr: [P([98, 94], 62, F, F, [-4, 50]), P([98, 94], 62, F, F, [-20, 24])] },
+  pullup: { m: ["lats", "biceps"], s: ["traps", "forearms", "abs"], prop: "bar-up", view: [-0.95, 0.06], fr: hang([26, [-0.1, 1, 0.7]]) },
+  chinup: { m: ["lats", "biceps"], s: ["traps", "forearms", "abs"], prop: "bar-up", view: [0.85, 0.06], fr: hang([15, [0.8, 1, 0.1]]) },
   press: { m: ["shoulders", "triceps"], s: ["traps", "abs"], hz: 20, ez: 23, fz: 9, kz: 9, prop: "db-h", view: [0.9, 0.12], fr: [P([120, 84], 0, F, F, [12, -4]), P([120, 84], 0, F, F, [3, -50])] },
   pushup: { m: ["chest", "triceps"], s: ["shoulders", "abs"], hz: 21, ez: 30, fz: 6, kz: 7, fr: [pushTop, P([118, 151], 86, [36, 157], [36, 157], 0, { H: [166, 168], a: 75, a2: 75 })] },
   kneepush: { m: ["chest", "triceps"], s: ["shoulders", "abs"], hz: 21, ez: 30, fz: 7, kz: 7, fr: [P([101, 145], 62, [29, 146], [29, 146], 0, { H: [164, 168], a: 215, a2: 215 }), P([105, 155], 76, [29, 146], [29, 146], 0, { H: [164, 168], a: 215, a2: 215 })] },

@@ -22,7 +22,9 @@ export interface LogItem {
 
 // ---------- what takes a weight ----------
 // Bodyweight moves that are often done holding one.
-const CAN_LOAD = new Set(["splitsquat", "lunge", "sidelunge", "stepup", "stepdown", "boxsquat1", "slrdl", "gluteb", "bridge", "calf", "calf2", "soleus"]);
+const CAN_LOAD = new Set(["splitsquat", "lunge", "sidelunge", "stepup", "stepdown", "boxsquat1", "slrdl", "gluteb", "bridge", "calf", "calf2", "soleus", "pullup", "chinup"]);
+/** The weight comes on top of the body's own. */
+const ADDED = new Set(["pullup", "chinup"]);
 const barbell = (x: Exercise) => x.kit.includes("barbell");
 const dumbbells = (x: Exercise) => x.kit.includes("dumbbells");
 export const takesWeight = (x: Exercise, s: Pick<GymSession, "kind" | "physio">) => (x.id ? !x.mob && (barbell(x) || dumbbells(x) || CAN_LOAD.has(x.id)) : s.kind === "strength" || !!s.physio);
@@ -117,7 +119,7 @@ export const icuStrength = (log: LogItem[]) => ({
   exercises: log.map((l) => {
     const x = l.id ? exerciseById(l.id) : null, m = l.id ? MOVES[l.id] : null, kg = l.s.some((q) => q[1] > 0);
     return {
-      external_id: keyOf(l), name: logName(l), measure: l.hold ? (kg ? "weight_time" : "time") : kg ? "weight_reps" : "reps",
+      external_id: keyOf(l), name: logName(l), measure: l.hold ? (kg ? "weight_time" : "time") : kg ? (ADDED.has(l.id || "") ? "weighted_reps" : "weight_reps") : "reps",
       ...(m ? { muscles: m.m.map((k) => ICU[k]), secondary: m.s.map((k) => ICU[k]) } : {}),
       ...(l.side ? { per_side: true } : {}), ...(x && kg && inPairs(x) ? { implements: 2 } : {}),
       sets: l.s.map(([n, w]) => ({ type: "normal", ...(l.hold ? { seconds: n } : { reps: n }), ...(w ? { kg: w } : {}) })),

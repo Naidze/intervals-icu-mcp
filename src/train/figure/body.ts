@@ -454,6 +454,11 @@ export function build(x: Move, ph: number, C: Colors, yaw = 0, { muscles = false
     }
   };
   if (pr === "bar-h" || pr === "bar-hip") bar(g[0], g[1]);
+  if (pr === "bar-up") {
+    // A pull-up bar on two posts, where the fists are.
+    cyl(G, [-2, 187, -62], [-2, 187, 62], 1.6, C.metal, 14);
+    for (const s of [1, -1]) cyl(G, [-2, 0, 62 * s], [-2, 188.6, 62 * s], 2, C.wall, 14);
+  }
   if (pr === "bar-sh") {
     const b = add(add(j.neck, tor.n, 10.5), tor.d, 1);
     bar(b[0], b[1]);

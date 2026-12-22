@@ -22,7 +22,7 @@ export const AVOID: Record<string, string[]> = {
   jumps: ["jumpsq", "pogo", "mclimb"],
   bending_forward: ["deadlift", "rdl", "dbrdl", "slrdl", "bentrow", "row", "fold", "hamst", "hamstand", "seattwist"],
   weight_on_hands: ["pushup", "kneepush", "incpush", "plank", "sideplank", "bear", "mclimb", "birddog", "dog", "cobra", "wgs", "adductor"],
-  arms_overhead: ["press", "lats", "dog"],
+  arms_overhead: ["press", "pullup", "chinup", "lats", "dog"],
   weights: ["backsquat", "goblet", "dbsplit", "deadlift", "rdl", "dbrdl", "row", "bentrow", "press", "floorpress"],
 };
 const list = (v: any): string[] => (Array.isArray(v) ? v : typeof v === "string" ? v.split(/[,\s]+/) : []).map((x) => String(x).trim()).filter(Boolean);

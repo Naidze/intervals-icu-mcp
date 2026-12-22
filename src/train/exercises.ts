@@ -3,8 +3,8 @@
 
 import { MOVES, type Muscle } from "./figure/poses.js";
 
-export type Kit = "dumbbells" | "barbell" | "bench" | "band";
-export const KIT: Record<Kit, string> = { dumbbells: "Dumbbells", barbell: "Barbell", bench: "Bench or box", band: "Band" };
+export type Kit = "dumbbells" | "barbell" | "bench" | "band" | "pullbar";
+export const KIT: Record<Kit, string> = { dumbbells: "Dumbbells", barbell: "Barbell", bench: "Bench or box", band: "Band", pullbar: "Pull-up bar" };
 export const KITS = Object.keys(KIT) as Kit[];
 
 export type Area = "legs" | "glutes" | "calves" | "core" | "upper" | "hips" | "thighs" | "ankles" | "back";
@@ -83,6 +83,8 @@ const STRENGTH: Row[] = [
   // upper body
   ["row", "Dumbbell row", "upper", ["dumbbells"], ["Hinge at the hips, flat back", "Pull the elbows to your hips", "Lower under control"], "Holds your position on the bars for hours.", ["db row", "rows", "irklavimas su svarmenimis", "svarmenų trauka"]],
   ["bentrow", "Barbell row", "upper", ["barbell"], ["Hinge until your chest is low", "Pull the bar to your belly", "Don't jerk with your back"], "A strong upper back for climbing out of the saddle.", ["bent over row", "bb row", "pendlay row", "štangos trauka pasilenkus", "irklavimas su štanga"]],
+  ["pullup", "Pull-up", "upper", ["pullbar"], ["Palms away from you, a bit wider than your shoulders", "Shoulders down first, then pull your elbows to your ribs", "Lower all the way, no swinging"], "The most upper back for the least time. A band under your feet makes it easier.", ["pull ups", "pullups", "pu", "wide grip pull up", "weighted pull up", "strict pull up", "assisted pull up", "banded pull up", "prisitraukimai", "prisitraukimas", "prisitraukimai prie skersinio", "prisitraukimai su svoriu", "prisitraukimai su guma"]],
+  ["chinup", "Chin-up", "upper", ["pullbar"], ["Palms towards you, hands shoulder width", "Pull until your chin is over the bar", "Lower slowly to straight arms"], "The pull-up with more help from your arms, so usually the easier one.", ["chin ups", "chinups", "weighted chin up", "reverse grip pull up", "prisitraukimai atvirkščiu griebimu", "prisitraukimai siauru suėmimu"]],
   ["press", "Overhead press", "upper", ["dumbbells"], ["Weights at your shoulders, ribs down", "Press straight up", "Lower slowly to the shoulders"], "Shoulders that don't tire on rough roads.", ["shoulder press", "db press", "ohp", "military press", "spaudimas virš galvos", "svarmenų spaudimas"]],
   ["pushup", "Push-up", "upper", [], ["Body in one straight line", "Elbows back, not out", "Lower your hips and chest together"], "Upper body support without extra weight to carry.", ["push ups", "pushups", "press up", "atsispaudimai"]],
   ["kneepush", "Push-up on your knees", "upper", [], ["Straight line from knees to head", "Lower your chest, not your belly", "Move to full push-ups when 12 feel easy"], "The way in to full push-ups.", ["knee push up", "knee pushups", "atsispaudimai nuo kelių"]],
