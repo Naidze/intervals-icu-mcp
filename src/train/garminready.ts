@@ -14,7 +14,7 @@ import { garminFor } from "../users.js";
 import { addDays } from "../util.js";
 import { FEELINGS } from "./adapt.js";
 import { nightGap } from "./night.js";
-import { getQuiet, putQuiet } from "./kvquiet.js";
+import { getQuiet, putQuiet, steady } from "./kvquiet.js";
 import type { Day, Env } from "../types.js";
 
 const num = (v: any) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -34,6 +34,8 @@ const snapKey = (day: Day) => "train:garmin:" + day;
 // kvquiet.ts), so opening Today or Readiness every few minutes costs no KV writes.
 const SNAP_VOLATILE = ["at"];
 export const getSnapshot = (env: Env, day: Day) => getQuiet(env, snapKey(day), SNAP_VOLATILE).catch(() => null);
+/** Whether two snapshots say the same, whenever they were read. */
+export const sameSnapshot = (a: any, b: any) => steady(a, SNAP_VOLATILE) === steady(b, SNAP_VOLATILE);
 export const putSnapshot = (env: Env, day: Day, s: any) => putQuiet(env, snapKey(day), s, SNAP_VOLATILE, { expirationTtl: 14 * 86400 });
 
 // Garmin's training effect for each activity, kept per day (KV train:te:<date>) so day pages show it long after.

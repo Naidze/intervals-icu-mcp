@@ -97,7 +97,7 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   // night: what the card shows (left out or not, why, and whether it was the rider's choice or auto-detect).
   const night = skipNight || autoNight || choice === false ? { ignored: skipNight, auto: autoNight, choice } : undefined;
   const record = { date: today, at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: gr ? "garmin" : undefined, checkin: checkin || null, night };
-  return { ready, record, acts, checkin };
+  return { ready, record, acts, checkin, snap };
 }
 const num1 = (v: any) => (v == null || !Number.isFinite(Number(v)) ? undefined : Math.round(Number(v) * 10) / 10);
 // The snapshot's HRV nights added to garminDays' result, as garminHrv would.
@@ -116,15 +116,16 @@ export const READY_CHECK_MS = 5 * 60 * 1000;
 export const readyCheckDue = (plan: Plan | null, today: Day, now = Date.now()) =>
   !!plan?.readiness && plan.readiness.date === today && !plan.readiness.pending && !(now - Date.parse(plan.readiness.checkedAt || plan.readiness.at || "") < READY_CHECK_MS);
 const readySig = (r: any) => JSON.stringify([r?.score, r?.band, (r?.reasons || []).map((x: any) => x.text), r?.night || null]);
-export async function checkReadiness(env: Env, owner: any, today: Day) {
+// Returns whether readiness changed, and the Garmin snapshot it read (null when it wasn't time to check again).
+export async function checkReadiness(env: Env, owner: any, today: Day): Promise<{ changed: boolean; snap: any }> {
   const plan = await loadPlan(env);
-  if (!plan || !owner || !readyCheckDue(plan, today)) return false;
-  const { record } = await readToday(env, owner, today, timer(6000), plan);
+  if (!plan || !owner || !readyCheckDue(plan, today)) return { changed: false, snap: null };
+  const { record, snap } = await readToday(env, owner, today, timer(6000), plan);
   const changed = readySig(record) !== readySig(plan.readiness);
   const keep = { by: plan.readiness.by, aiError: plan.readiness.aiError, aiTries: plan.readiness.aiTries };
   plan.readiness = changed ? { ...record, ...keep, checkedAt: record.at } : { ...plan.readiness, checkedAt: new Date().toISOString() };
   await savePlan(env, plan);
-  return changed;
+  return { changed, snap };
 }
 
 // Refresh, first part (the rider waits for it): today's readiness from the latest data, saved straight away and

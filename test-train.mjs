@@ -498,7 +498,7 @@ for (const [p, n] of [["icon-192.png", 192], ["icon-512.png", 512], ["apple-touc
 }
 r = await req("/watts-next/sw.js");
 const sw = await r.text();
-assert(r.status === 200 && /javascript/.test(r.headers.get("content-type")) && sw.includes('"/watts-next/offline"') && sw.includes('mode!=="navigate"'), "service worker only handles page loads, with an offline fallback");
+assert(r.status === 200 && /javascript/.test(r.headers.get("content-type")) && sw.includes('"/watts-next/offline"') && sw.includes('mode==="navigate"'), "service worker handles page loads, with an offline fallback");
 r = await req("/watts-next/offline");
 assert(r.status === 200 && (await r.text()).includes("You're offline"), "offline page");
 r = await req("/intervals-mcp/watts-next/manifest.webmanifest");
@@ -4513,6 +4513,97 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   await backfillZones(who, old, "2026-12-22");
   assert(asked.length === calls, "zones: only once");
   globalThis.fetch = keep;
+}
+
+// --- pages that open at once (pagecache.ts): the service worker's copies ---
+{
+  const code = await (await req("/watts-next/sw.js")).text();
+  const stores = new Map(), on = {}, asked = [], sentTo = [];
+  const open = async (name) => {
+    if (!stores.has(name)) stores.set(name, new Map());
+    const m = stores.get(name);
+    return { match: async (k) => m.get(k)?.clone(), put: async (k, r) => void m.set(k, r), delete: async (k) => m.delete(k), keys: async () => [...m.keys()], add: async () => {} };
+  };
+  let page = "one", keepIt = "1", status = 200, hold = null;
+  const fakeFetch = async (q, init = {}) => {
+    const u = typeof q === "string" ? q : new URL(q.url).pathname, method = q.method || "GET";
+    asked.push(method + " " + u + (init.headers?.["x-wn-warm"] ? " warm" : ""));
+    const said = page;
+    if (hold) await hold;
+    if (u.endsWith("/rides/check")) return Response.json({ changed: true });
+    return new Response(`${said}<script data-live>look()</script>`, { status, headers: { "content-type": "text/html", ...(keepIt ? { "x-wn-keep": keepIt } : {}) } });
+  };
+  const self = { addEventListener: (k, f) => (on[k] = f), location: { origin: "https://x.dev" }, skipWaiting() {}, clients: { claim() {} } };
+  new Function("self", "caches", "fetch", code)(self, { open, match: async () => new Response("offline"), delete: async (k) => stores.delete(k), keys: async () => [...stores.keys()] }, fakeFetch);
+  const go = async (path, method = "GET", mode = "navigate") => {
+    let out = null; const waits = [];
+    on.fetch({ request: { url: "https://x.dev/watts-next" + path, method, mode }, respondWith: (p) => (out = p), waitUntil: (p) => waits.push(p) });
+    const text = out && (await (await out).text());
+    return { text, done: () => Promise.all(waits) };
+  };
+  const say = async (data) => { const w = []; on.message({ data, source: { postMessage: (m) => sentTo.push(m) }, ports: [], waitUntil: (p) => w.push(p) }); await Promise.all(w); return sentTo.at(-1); };
+  const shown = () => say({ wn: "shown", path: "/watts-next/plan" });
+  const kept = () => stores.get("wn-pages")?.size || 0;
+
+  let v = await go("/plan"); await v.done();
+  assert(v.text.startsWith("one") && kept() === 1, "pages: the first visit comes from the network and is kept");
+  v = await go("/plan");
+  let m = await shown(); await v.done();
+  assert(v.text === "one" && m.changed === false && m.live === "look()" && asked.length === 2, "pages: the next one shows the copy, asks again behind it, and only then looks for rides");
+  page = "two";
+  v = await go("/plan"); m = await shown(); await v.done();
+  assert(v.text === "one" && m.changed === true, "pages: the page is told when it changed");
+  await say({ wn: "swap", path: "/watts-next/plan" });
+  let k = asked.length;
+  v = await go("/plan"); m = await shown(); await v.done();
+  assert(v.text === "two" && !m.changed && asked.length === k, "pages: the swap shows the new copy without asking a third time");
+  await say({ wn: "warm", paths: ["/watts-next/coach", "/watts-next/plan", "https://evil.example/"] });
+  assert(asked.at(-1) === "GET /watts-next/coach warm" && asked.length === k + 1 && kept() === 2, "pages: only tabs without a recent copy are fetched ahead");
+  await go("/checkin", "POST");
+  assert(kept() === 0, "pages: a form forgets every copy");
+  await go("/plan").then((x) => x.done());
+  v = await go("/push/off", "POST", "cors"); await v.done();
+  assert(v.text === null && kept() === 0, "pages: so does any other POST, which goes out untouched");
+  await go("/plan").then((x) => x.done());
+  await go("/rides/check", "POST", "cors");
+  assert(kept() === 0, "pages: and a check that found a new ride");
+  // A copy asked for before a change must not be kept after it.
+  let free; hold = new Promise((r) => (free = r));
+  const w = say({ wn: "warm", paths: ["/watts-next/plan"] });
+  await new Promise((r) => setTimeout(r, 5));
+  hold = null;
+  await go("/checkin", "POST");
+  free(); await w;
+  assert(kept() === 0, "pages: an answer from before a change is never kept");
+  await go("/plan?saved=1").then((x) => x.done());
+  assert(kept() === 0, "pages: with a query string nothing is kept");
+  await go("/plan").then((x) => x.done()); await go("/coach").then((x) => x.done());
+  status = 503; v = await go("/plan"); m = await shown(); await v.done();
+  assert(v.text === "two" && !m.changed && kept() === 2, "pages: a server hiccup leaves the copy");
+  status = 200; keepIt = "no"; v = await go("/plan"); m = await shown(); await v.done();
+  assert(m.changed && kept() === 1, "pages: a page in the middle of an update isn't kept, the others are");
+  keepIt = ""; v = await go("/coach"); await v.done();
+  assert(kept() === 0, "pages: signed out, every copy goes");
+  keepIt = "1"; await go("/plan").then((x) => x.done());
+  const old = stores.get("wn-pages").get("/watts-next/plan");
+  old.headers.set("x-wn-at", String(Date.now() - 2 * 36e5)); page = "three";
+  v = await go("/plan"); await v.done();
+  assert(v.text.startsWith("three"), "pages: a copy over an hour old isn't shown");
+}
+// The router says which pages may be kept, and starts nothing in the background for a page fetched ahead.
+{
+  const { startSession } = await import("./src/train/auth.js");
+  const s = new Map([["user:h1", JSON.stringify({ name: "N", athleteId: "i1", apiKey: "k" })], ["athlete:i1", "h1"], ["train:athlete", JSON.stringify({ v: 5, at: Date.now(), name: "N", timezone: "UTC", ftp: 250 })]]);
+  const kv = { async get(k, t) { const v = s.get(k); return v == null ? null : t === "json" ? JSON.parse(v) : v; }, async put(k, v) { s.set(k, v); }, async delete(k) { s.delete(k); }, async list() { return { keys: [], list_complete: true }; } };
+  const e2 = { USERS: kv, ADMIN_TOKEN: "admintok", OWNER_ATHLETE_ID: "i1" };
+  const ck = (await startSession(e2, "/watts-next")).split(";")[0];
+  const today = new Date().toISOString().slice(0, 10);
+  s.set("train:plan", JSON.stringify(generatePlan(parseGoalForm(form({ type: "ftp", level: "beginner", day2: "60", day4: "60", day6: "120" }), today), today)));
+  const get = async (path, headers = {}, c = ck) => { const waits = []; const r = await worker.fetch(new Request("https://x.dev/watts-next" + path, { headers: { cookie: c, ...headers } }), e2, { waitUntil: (p) => waits.push(p) }); return { r, html: await r.text(), waits }; };
+  const keepOf = async (path, c) => (await get(path, {}, c)).r.headers.get("x-wn-keep");
+  assert((await keepOf("/plan")) === "1" && (await keepOf("/coach")) === "1" && (await keepOf("/plan?x=1")) === "no" && (await keepOf("/plan", "")) == null, "pages: signed-in pages may be kept, not with a query string, never the sign-in page");
+  const a = await get("/", { "x-wn-warm": "1" });
+  assert(a.html.includes('id="refreshing"') && a.r.headers.get("x-wn-keep") === "no" && a.waits.length === 0, "pages: fetched ahead, Today starts no update and isn't kept while one is due");
 }
 
 console.log(`\nall ${n} train tests passed`);
