@@ -4489,7 +4489,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   globalThis.fetch = realFetch;
 }
 
-// --- rider profile (profile.ts, profilepage.tsx) and the plan's weak-spot rides (plan.ts applyFocus) ---
+// --- athlete profile (profile.ts, profilepage.tsx) and the plan's weak-spot rides (plan.ts applyFocus) ---
 {
   const { ABILITIES, SECS, riderProfile, focusFor, goalNeeds } = await import("./src/train/profile.js");
   const { applyFocus, dropFocus, isFocused, rebuildWeek } = await import("./src/train/plan.js");
@@ -4557,13 +4557,59 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(own.workoutId === "th-3x10" && !allSessions(gp2).some((s) => s.focus) && !gp2.focus, "focus: taking it out leaves a ride you picked yourself");
   const run = generatePlan({ goal: { sport: "run", type: "fitness" }, level: "intermediate", days: { 2: 60, 4: 60, 6: 90 } }, T);
   run.focus = { id: "short", cat: "anaerobic", every: 2, week: 1, at: T };
-  assert(!applyFocus(run, T).length, "focus: running plans are left alone");
+  assert(!applyFocus(run, T).length, "focus: a cycling weak spot never lands in a running plan");
+
+  // Running (runprofile.ts).
+  const { RUN_WORKOUTS } = await import("./src/train/workouts.js");
+  const { DISTANCES, RUN_ABILITIES, runnerProfile, typicalTime, levelOf } = await import("./src/train/runprofile.js");
+  const D = DISTANCES.map((d) => d.m), at = (m) => D.indexOf(m);
+  assert(Math.abs(typicalTime(5000, 40) - 1448) < 5 && Math.abs(typicalTime(21097.5, 40) - 6659) < 15 && Math.abs(levelOf(10000, 3003) - 40) < 0.1, "run profile: the formula gives the published times (24:08 and 1:50:59 at level 40)");
+  // One hard run per distance: that far, no further, with the stretches inside it slower than the best for their length.
+  const paces = (rel, today = T, extra = []) => ({
+    distances: D.map((d) => (d === 21097.5 ? 21097.5 : d)),
+    curves: [...D.map((m, i) => ({ id: "r" + i, start_date_local: plus(today, -50 - i) + "T10:00:00", secs: D.slice(0, i + 1).map((k) => Math.round((typicalTime(m, 40) / rel[i]) * (k / m))) })).filter((_, i) => rel[i]), ...extra],
+  });
+  const ONES = D.map(() => 1);
+  let rp = runnerProfile(paces(ONES), null, T);
+  assert(rp.ready && !rp.weak && !rp.strong && rp.points.every((x) => x.tested), "run profile: the typical shape is an all-rounder: " + JSON.stringify(tone(rp)));
+  rp = runnerProfile(paces([1, 1, 1, 1, 1, 1, 0.94, 0.94]), null, T);
+  assert(rp.weak?.id === "run-long" && !rp.strong, "run profile: slow long races are the weak spot: " + JSON.stringify(tone(rp)));
+  rp = runnerProfile(paces([0, 0, 0, 0, 0, 0, 0, 1]), null, T);
+  assert(!rp.ready && !rp.weak && rp.points.length === 8 && rp.points.filter((x) => x.tested).map((x) => x.m).join() === "21097.5", "run profile: the first 5 km of a half marathon aren't a 5 km test");
+  assert(rp.races.length === 3 && rp.races[2].from.own && !rp.races[0].from.own && Math.abs(rp.races[0].secs - 1448) < 6, "run profile: shorter race times come from the half marathon");
+  const easy = Array.from({ length: 9 }, (_, i) => ({ start_date_local: plus(T, -i * 5) + "T10:00:00", secs: D.slice(0, 6).map((m) => Math.round(m * 0.4)) })); // 6:40/km
+  rp = runnerProfile({ distances: D, curves: easy }, 3.33, T); // threshold 5:00/km
+  assert(!rp.ready && rp.points.every((x) => !x.tested) && rp.races.every((x) => !x.from) && Math.abs(rp.races[1].secs - 2980) < 40, "run profile: easy runs are no tests; race times come from the threshold pace then");
+  rp = runnerProfile({ distances: D, curves: easy }, null, T);
+  assert(!rp.ready && !rp.weak && !rp.strong, "run profile: only easy runs and no threshold pace says nothing about strengths");
+  rp = runnerProfile(paces(ONES, T, [{ start_date_local: plus(T, -2) + "T10:00:00", secs: [30, 200, 400] }, { start_date_local: plus(T, -200) + "T10:00:00", secs: [70] }]), null, T);
+  assert(rp.points[0].secs === Math.round(typicalTime(400, 40)) && rp.points[1].recent === 200, "run profile: GPS jumps and runs over half a year old are left out");
+  rp = runnerProfile(paces([0.88, 0.94, 0.94, 0, 0, 1, 1, 1]), null, T);
+  assert(!rp.weak && tone(rp)["run-short"] === "untested", "run profile: the quick parts of an interval session aren't a weak spot");
+  assert(runnerProfile({ distances: D, curves: [] }, 3.3, T) === null && runnerProfile(null, null, T) === null, "run profile: no runs, no profile");
+  assert(RUN_ABILITIES.every((a) => RUN_WORKOUTS.some((w) => w.cat === a.cat)), "run profile: every ability has runs that train it");
+  let runSwaps = 0, runPlans = 0;
+  for (const [type, focus] of [["fitness"], ["base"], ["event", "5k"], ["event", "10k"], ["event", "half"], ["event", "marathon"]])
+    for (const level of ["beginner", "intermediate", "advanced"])
+      for (const a of RUN_ABILITIES) {
+        const pl = generatePlan({ goal: { sport: "run", type, ...(focus ? { focus, name: "X", date: plus(T, 89) } : {}) }, level, days: { 2: 60, 4: 60, 5: 45, 7: 120 }, strength: [1] }, T);
+        const before = JSON.stringify(pl.weeks), was = pl.weeks.map(hardDays);
+        pl.focus = focusFor(pl, a.id, T);
+        const list = applyFocus(pl, plus(T, 1));
+        runSwaps += list.length, runPlans++;
+        const ok = pl.weeks.every((w, i) => hardDays(w) === was[i] && w.sessions.filter(isFocused).length <= 1) && list.every((c) => { const x = workoutById(c.from).duration, y = workoutById(c.to); return y.sport === "run" && y.cat === a.cat && y.duration >= x * 0.7 && y.duration <= x + 300; });
+        dropFocus(pl, plus(T, 1));
+        if (!ok || JSON.stringify(pl.weeks) !== before) assert(false, `focus: running ${type} ${focus || ""} ${level} ${a.id}`);
+      }
+  assert(runSwaps > 100, `focus: running plans keep their hard runs' number, days and length, and come back exactly (${runSwaps} swaps over ${runPlans} plans)`);
 
   // The pages, end to end.
   const keep = new Map(store), keepFetch = globalThis.fetch, keepCookie = cookie;
   const today = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Vilnius" }) + " UTC").toISOString().slice(0, 10);
   let bests = curves([902, 710, 510, 370, 330, 270, 226, 205], today), asked = 0;
+  let times = paces([1, 1, 1, 1, 1, 1, 0.94, 0.94], today);
   globalThis.fetch = async (url, init) => {
+    if (String(url).includes("/activity-pace-curves")) return times ? Response.json(times) : new Response("down", { status: 503 });
     if (!String(url).includes("/activity-power-curves")) return keepFetch(url, init);
     asked++;
     return bests ? Response.json(bests) : new Response("down", { status: 503 });
@@ -4606,6 +4652,27 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   store.delete("train:plan");
   await post("/watts-next/plan", goalForm);
   assert(JSON.parse(store.get("train:plan")).weeks.length === 12 && !JSON.parse(store.get("train:plan")).focus, "new plan: built as usual when the power data can't be read");
+  // Running side.
+  page = await (await req("/watts-next/profile?s=run")).text();
+  assert(page.includes("Athlete profile") && page.includes("Weak spot: endurance") && page.includes("Race times") && page.includes("24:06") && !page.includes("Add to my plan"), "profile page: Running on a cycling plan shows the runner, and offers no change to the plan");
+  await post("/watts-next/profile", { focus: "run-long" });
+  assert(!JSON.parse(store.get("train:plan")).focus, "profile page: a running weak spot doesn't go in a cycling plan");
+  const runLive = generatePlan({ goal: { sport: "run", type: "event", focus: "half", name: "Half", date: plus(today, 89) }, level: "intermediate", days: { 2: 60, 4: 60, 5: 45, 7: 120 }, strength: [] }, today);
+  store.set("train:plan", JSON.stringify(runLive));
+  page = await (await req("/watts-next/profile")).text();
+  assert(page.includes("Weak spot: endurance") && page.includes("Add to my plan"), "profile page: opens on Running with a running plan");
+  await post("/watts-next/profile", { focus: "run-long" });
+  now = JSON.parse(store.get("train:plan"));
+  const rday = allSessions(now).find(isFocused);
+  assert(now.focus.id === "run-long" && workoutById(rday.workoutId).cat === "steady" && planContext(now, today, {}).includes("a key run trains it"), "profile page: adds the runs for the weak spot");
+  assert((await (await req("/watts-next/day/" + rday.date)).text()).includes("your weak spot, your pace past an hour"), "day page: says why the run is there");
+  times = null;
+  page = await (await req("/watts-next/profile")).text();
+  assert(/didn(&#39;|')t answer/.test(page) && page.includes("Take them out"), "profile page: Running says when Intervals.icu is down");
+  times = paces([1, 1, 1, 1, 1, 1, 0.94, 0.94], today);
+  store.delete("train:plan");
+  await post("/watts-next/plan", { sport: "run", rtype: "event", rfocus: "half", name: "Half", date: plus(today, 89), level: "intermediate", day2: "60", day4: "60", day5: "45", day7: "120" });
+  assert(JSON.parse(store.get("train:plan")).focus?.id === "run-long", "new running plan: trains the weak spot when the goal needs it");
   store.clear();
   for (const [k, v] of keep) store.set(k, v);
   globalThis.fetch = keepFetch;

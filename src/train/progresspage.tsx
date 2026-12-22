@@ -320,7 +320,7 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
       {notes.length ? <p class="note sm">{notes.join(" ")}</p> : null}
       <h2>Your numbers</h2>
       <Numbers series={series} snap={snap} note="Fitness should climb through base and build, then form rises in the taper." weight={<WeightRows wellness={wellness} from={weightFrom} today={today} ftp={runPlan ? null : ftpNow} />} />
-      {runPlan ? null : <ProfileRow base={base} />}
+      <ProfileRow base={base} run={runPlan} />
       <YearRow base={base} today={today} />
     </div>,
     { active: "/progress" }
@@ -396,7 +396,7 @@ export async function dailyProgressPage({ base, owner, athlete }: any, today: st
       {other ? <p class="note sm">You also did {count(other, "other session")}.</p> : null}
       <h2>Your numbers</h2>
       <Numbers series={series} snap={snap} pace={paceNow} note="Fitness climbs when you train steadily week after week. A dip in form after hard days is normal." weight={<WeightRows wellness={wellness} from={first} today={today} ftp={athlete?.ftp} />} />
-      {rides ? <ProfileRow base={base} /> : null}
+      {rides || runs ? <ProfileRow base={base} run={!rides} /> : null}
       <YearRow base={base} today={today} />
       <ActRow title="Training for something?" sub="A plan adds planned load to compare with and a countdown to your event." button="Make a plan" href={`${base}/plan/new`} />
     </div>,

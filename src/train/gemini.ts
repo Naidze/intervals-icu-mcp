@@ -9,7 +9,7 @@ import { makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, un
 import { buildDraft } from "./custom.js";
 import { modelById, ownZones } from "./hrmodels.js";
 import { ABILITY } from "./profile.js";
-import { PHASES, allSessions, minutesOn, weekLoad, weekOf } from "./plan.js";
+import { PHASES, allSessions, isRunGoal, minutesOn, weekLoad, weekOf } from "./plan.js";
 import { CATEGORIES, RUN_CATEGORIES, RUN_WORKOUTS, WORKOUTS, flatten, libraryFor, toIntervalsText, workoutById } from "./workouts.js";
 import { fmtPace, paceAt } from "./sport.js";
 import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls, toolTurn } from "./workersai.js";
@@ -656,7 +656,7 @@ export function planContext(plan: any, today: string, athlete: any, { back = 7, 
     `Strength training days (set by the rider's own coach; never plan hard rides on them or the day after): ${(plan.strength || []).map((d: number) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d - 1]).join(", ") || "none"}.${Object.keys(plan.strengthDates || {}).length ? ` One-off strength days: ${Object.keys(plan.strengthDates).sort().join(", ")}.` : ""}${Object.keys(plan.strengthOff || {}).length ? ` Skipped this once (normal days, no strength): ${Object.keys(plan.strengthOff).sort().join(", ")}.` : ""}`,
     strengthLine(plan, today),
     `Riding time per weekday (min): ${JSON.stringify(plan.days)}.`,
-    plan.focus && ABILITY[plan.focus.id] ? `Weak spot from the rider's power profile: ${ABILITY[plan.focus.id].about}. On purpose, a key ride trains it ${plan.focus.every === 2 ? "every two or three weeks" : "about once a month"}.` : "",
+    plan.focus && ABILITY[plan.focus.id] ? `Weak spot from the rider's ${isRunGoal(plan.goal) ? "pace" : "power"} profile: ${ABILITY[plan.focus.id].about}. On purpose, a key ${isRunGoal(plan.goal) ? "run" : "ride"} trains it ${plan.focus.every === 2 ? "every two or three weeks" : "about once a month"}.` : "",
     wk?.days ? `This week only (changed by the rider; days not listed have no ride): ${JSON.stringify(wk.days)}.` : "",
     (plan.timeOff || []).some((o: any) => o.to >= today) ? `Time off (the rider is away, no rides; don't plan any there unless asked): ${plan.timeOff.filter((o: any) => o.to >= today).map((o: any) => `${o.from} to ${o.to}`).join("; ")}.` : "",
     yesterdayLine(plan, today),

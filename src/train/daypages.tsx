@@ -139,10 +139,10 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   const hasOriginal = s.original && s.original !== s.workoutId;
   const open = s.status === "planned" && !!editable;
 
-  // A key ride put here for the rider's weak spot (Rider profile) says so.
+  // A key ride put here for the rider's weak spot (Athlete profile) says so.
   const weak = isFocused(s) && ABILITY[plan.focus?.id] ? (
     <p class="note">
-      This one trains your weak spot, {ABILITY[plan.focus.id].about}. It took the place of {workoutById(s.focus.from)?.name || "another key ride"}. <a href={`${base}/profile`}>Rider profile</a>
+      This one trains your weak spot, {ABILITY[plan.focus.id].about}. It took the place of {workoutById(s.focus.from)?.name || `another key ${w?.sport === "run" ? "run" : "ride"}`}. <a href={`${base}/profile`}>Athlete profile</a>
     </p>
   ) : null;
 
