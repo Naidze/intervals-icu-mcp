@@ -7,6 +7,7 @@
 
 import { sessionsOn } from "./adapt.js";
 import { trainPage } from "./layout.js";
+import { LOGO_JS } from "./logo.js";
 import { allSessions } from "./plan.js";
 import { fmtPace, sportOf, zoneIn } from "./sport.js";
 import { flatten, workoutById } from "./workouts.js";
@@ -223,7 +224,7 @@ var LOOK={dark:{bg:'rgba(24,27,27,.94)',inset:'rgba(255,255,255,.06)',ink:'#f2f4
 light:{bg:'rgba(255,255,255,.95)',inset:'rgba(23,25,26,.05)',ink:'#17191a',mute:'#676d70',z:ZL},
 clear:{bg:null,inset:null,ink:'#fff',mute:'rgba(255,255,255,.85)',z:ZD,shadow:1}};
 function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
-function lines(c,t,max,n){var w=String(t).split(/\\s+/),out=[],cur='';for(var i=0;i<w.length;i++){var s=cur?cur+' '+w[i]:w[i];if(c.measureText(s).width>max&&cur){out.push(cur);cur=w[i];}else cur=s;}if(cur)out.push(cur);
+${LOGO_JS}function lines(c,t,max,n){var w=String(t).split(/\\s+/),out=[],cur='';for(var i=0;i<w.length;i++){var s=cur?cur+' '+w[i]:w[i];if(c.measureText(s).width>max&&cur){out.push(cur);cur=w[i];}else cur=s;}if(cur)out.push(cur);
 if(out.length>n){out=out.slice(0,n);var l=out[n-1];while(l&&c.measureText(l+'…').width>max)l=l.slice(0,-1);out[n-1]=l.replace(/\\s+$/,'')+'…';}return out;}
 // The card at (x,y), W wide (layout in units of W/1000). Returns its height; draw=false only measures.
 function card(c,x,y,W,draw){var L=LOOK[st.look],k=W/1000,p=56*k,iw=W-2*p,yy=p,hasBars=D.bars.length>0;
@@ -247,8 +248,7 @@ for(var s=0;s<S.length;s++){var cx=p+(s%2)*(iw/2),cy=yy+Math.floor(s/2)*128*k;
 c.fillStyle=L.mute;c.font='600 '+Math.round(26*k)+'px '+FONT;c.fillText(S[s][0],cx,cy+28*k);
 c.fillStyle=L.ink;c.font='750 '+Math.round(56*k)+'px '+FONT;c.fillText(S[s][1],cx,cy+92*k);}
 yy+=rows*128*k+16*k;
-var m=40*k,g=c.createLinearGradient(p,yy,p+m,yy+m);g.addColorStop(0,'#5b8ff0');g.addColorStop(.55,'#4cb977');g.addColorStop(1,'#f39447');
-c.fillStyle=g;rr(c,p,yy,m,m,11*k);c.fill();
+var m=40*k;logo(c,p,yy,m);
 c.fillStyle=L.ink;c.font='700 '+Math.round(30*k)+'px '+FONT;c.fillText('Watts Next',p+m+16*k,yy+30*k);
 c.restore();return H;}
 function draw(){var c=cv.getContext('2d');
