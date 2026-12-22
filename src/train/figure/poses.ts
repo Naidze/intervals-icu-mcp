@@ -6,6 +6,8 @@
 // Knees and elbows are worked out (they never stretch). Near = the side facing you (the figure's right side when
 // it faces right), and the working side of one-sided exercises.
 
+import { rolls } from "./rolls.js";
+
 export type XY = [number, number];
 export type XYZ = [number, number, number];
 export interface Pose {
@@ -40,6 +42,8 @@ export interface Pose {
   /** The trunk moved sideways; turned (degrees, the near shoulder back). */
   z?: number;
   tw?: number;
+  /** Where the middle of the foam roller is: x, and z to you. */
+  o?: XY;
   /** The whole body turned on its long axis (90 = on its far side) and then tipped up at the head end. */
   roll?: number;
   tilt?: number;
@@ -48,7 +52,7 @@ export type Muscle =
   | "quads" | "hams" | "glutes" | "adductors" | "flexors" | "calves" | "shins" | "biceps" | "triceps"
   | "forearms" | "shoulders" | "lats" | "traps" | "lowerback" | "chest" | "obliques" | "abs";
 export type Prop = "bar-h" | "bar-up" | "bar-sh" | "bar-hip" | "db-h" | "db-ch" | "bench" | "bench-f" | "box" | "wall" | "wall-b" | "band-f" | "band-k" | "band-h"
-  | "db-z" | "kb" | "bar-fr" | "bench-p" | "bench-c" | "dip" | "wheel" | "band-p" | "band-s" | "pull-m" | "row-m" | "press-m" | "curl-m" | "ext-m" | "pad";
+  | "db-z" | "kb" | "bar-fr" | "bench-p" | "bench-c" | "dip" | "wheel" | "band-p" | "band-s" | "pull-m" | "row-m" | "press-m" | "curl-m" | "ext-m" | "pad" | "roller" | "roller-x";
 export interface Move {
   fr: Pose[];
   /** Main and helping muscles. */
@@ -65,6 +69,8 @@ export interface Move {
   /** Held still (a stretch: eases in, holds, eases out). */
   hold?: 1;
   ease?: 1;
+  /** Moves the whole time, but is counted in seconds: foam rolling. */
+  roll?: 1;
   /** Seconds for one round (4 by default, 10 for a stretch). */
   sec?: number;
   /** Which moment to show in a still picture (0-1). */
@@ -245,6 +251,8 @@ export const MOVES: Record<string, Move> = {
     P([94, 160], -2, [128, 164], [175, 163], 0, { tw: 52, a2: -80, A: [130, 164, -14], K: [0, -1, 0.2], A2: [175, 163, -8], K2: [0, -1, 0], W: [64, 163, 14], W2: [124, 130, 14], Q: [-1, 0, 0.4], Q2: [0.4, -0.3, -1] })] },
   chest: { arc: 1, m: ["chest", "shoulders"], s: ["biceps"], hz: 6, ez: 16, fz: 9, kz: 9, hold: 1, ease: 1, view: [0.55, 0.12], fr: [P([120, 84], 2, F, F, [-14, 48]), P([120, 84], -5, F, F, [-36, 35])] },
   legswing: { arcf: 1, m: ["flexors", "hams"], s: ["glutes"], hz: 18, ez: 20, fz: 8, kz: 8, side: 1, sec: 2, fr: [P([118, 84], 3, [78, 150], F, [2, 50], { a: 60 }), P([118, 84], -3, [162, 146], F, [2, 50], { a: -20 })] },
+  // ---- foam rolling ----
+  ...rolls(P, crossed),
 };
 
 /** Seconds one round of the movement takes. */

@@ -3,14 +3,14 @@
 
 import { MOVES, type Muscle } from "./figure/poses.js";
 
-export type Kit = "dumbbells" | "barbell" | "bench" | "band" | "pullbar" | "kettlebell" | "dipbars" | "wheel" | "machines";
-export const KIT: Record<Kit, string> = { dumbbells: "Dumbbells", barbell: "Barbell", bench: "Bench or box", band: "Band", pullbar: "Pull-up bar", kettlebell: "Kettlebell", dipbars: "Dip bars", wheel: "Ab wheel", machines: "Gym machines" };
+export type Kit = "dumbbells" | "barbell" | "bench" | "band" | "pullbar" | "kettlebell" | "dipbars" | "wheel" | "machines" | "roller";
+export const KIT: Record<Kit, string> = { dumbbells: "Dumbbells", barbell: "Barbell", bench: "Bench or box", band: "Band", pullbar: "Pull-up bar", kettlebell: "Kettlebell", dipbars: "Dip bars", wheel: "Ab wheel", machines: "Gym machines", roller: "Foam roller" };
 export const KITS = Object.keys(KIT) as Kit[];
 
-export type Area = "legs" | "glutes" | "calves" | "core" | "upper" | "hips" | "thighs" | "ankles" | "back";
+export type Area = "legs" | "glutes" | "calves" | "core" | "upper" | "hips" | "thighs" | "ankles" | "back" | "roll";
 export const AREAS: Record<"strength" | "mobility", [Area, string][]> = {
   strength: [["legs", "Legs"], ["glutes", "Glutes and hips"], ["calves", "Calves and feet"], ["core", "Core"], ["upper", "Upper body"]],
-  mobility: [["hips", "Hips"], ["thighs", "Thighs"], ["ankles", "Calves and ankles"], ["back", "Back and shoulders"]],
+  mobility: [["hips", "Hips"], ["thighs", "Thighs"], ["ankles", "Calves and ankles"], ["back", "Back and shoulders"], ["roll", "Foam rolling"]],
 };
 export const MUSCLE: Record<Muscle, string> = {
   quads: "Quads", hams: "Hamstrings", glutes: "Glutes", adductors: "Inner thighs", flexors: "Hip flexors", calves: "Calves", shins: "Shins", biceps: "Biceps", triceps: "Triceps",
@@ -149,11 +149,24 @@ const MOBILITY: Row[] = [
   ["lyingtwist", "Lying twist", "back", [], ["On your back, arms out wide", "Let both knees fall to one side", "Both shoulders stay heavy"], "A relaxed end to any session.", ["supine twist", "spinal twist", "sukimas gulint"]],
   ["seattwist", "Seated twist", "back", [], ["One foot over the other leg", "Sit tall, then turn towards the bent knee", "Turn a bit more as you breathe out"], "Glutes and side of the back together.", ["seated spinal twist", "sukimas sėdint"]],
   ["chest", "Chest opener", "back", [], ["Hands together behind your back", "Straighten your arms and lift them a little", "Chest up, chin level"], "Opens a chest that's been over the bars.", ["chest stretch", "krūtinės tempimas"]],
+  // foam rolling
+  ["rollcalf", "Calf roll", "roll", ["roller"], ["Hands behind you, hips off the floor", "Roll from above the ankle to below the knee", "Turn your feet in and out. Cross your legs for more pressure"], "For calves that feel like wood after a run or a cold ride.", ["foam roll calves", "calf rolling", "blauzdų volavimas", "blauzdų masažas su voleliu"]],
+  ["rollshin", "Shin roll", "roll", ["roller"], ["Hands on the floor, shins on the roller", "Turn your toes in a little: roll the muscle, not the bone", "Lean on your hands to make it lighter"], "The muscle beside the shin works on every step.", ["foam roll shins", "tibialis roll", "blauzdikaulio volavimas"]],
+  ["rollham", "Hamstring roll", "roll", ["roller"], ["Hands behind you, roller under your thighs", "Roll from under your seat to above the knee", "Stop before the back of the knee"], "Loosens the back of the thighs, good before a hamstring stretch.", ["foam roll hamstrings", "hamstring rolling", "užpakalinės šlaunų dalies volavimas"]],
+  ["rollquad", "Quad roll", "roll", ["roller"], ["On your forearms, roller under your thighs", "Roll from below the hip to above the knee", "Slow down where it feels tight"], "The muscle that does most of the work on the bike.", ["foam roll quads", "quad rolling", "keturgalvio volavimas", "šlaunų volavimas"]],
+  ["rollhip", "Hip front roll", "roll", ["roller"], ["On your forearms, roller just below the front of your hip", "Other knee out to the side", "Small moves, off the hip bone"], "For the front of the hip, short from hours of sitting and riding.", ["hip flexor roll", "foam roll hip flexors", "tfl roll", "klubo lenkėjų volavimas"]],
+  ["rollit", "Outer thigh roll", "roll", ["roller"], ["On your side, forearm under your shoulder", "Roll from below the hip to above the knee", "Too much? Put your top foot on the floor in front of you"], "The outside of the thigh. The tender one, so start light.", ["it band roll", "itb roll", "foam roll it band", "iliotibial band roll", "išorinės šlaunies volavimas"]],
+  ["rolladd", "Inner thigh roll", "roll", ["roller"], ["Face down, one knee out to the side over the roller", "Roll from above the knee towards the groin", "Shift your hips from side to side"], "Inner thighs steady the knee on every pedal stroke.", ["adductor roll", "foam roll adductors", "groin roll", "vidinės šlaunies volavimas"]],
+  ["rollglute", "Glute roll", "roll", ["roller"], ["Sit on the roller, one ankle over the other knee", "Lean towards the crossed side", "Small moves, stay on the soft part"], "Gets into the seat muscles after a long time in the saddle.", ["piriformis roll", "foam roll glutes", "glute rolling", "sėdmenų volavimas"]],
+  ["rollback", "Upper back roll", "roll", ["roller"], ["Hug yourself, hips off the floor", "Roll from the middle of your back to the top of your shoulder blades", "Never down onto your lower back"], "Loosens a back that was bent over the bars.", ["foam roll upper back", "thoracic roll", "t spine roll", "nugaros volavimas", "viršutinės nugaros volavimas"]],
+  ["rolllats", "Side back roll", "roll", ["roller"], ["On your side, lower arm long over your head", "Roller just below your armpit", "Small moves, roll back a little for a new spot"], "The big back muscle, for shoulders that feel stiff overhead.", ["lat roll", "foam roll lats", "plačiųjų volavimas"]],
+  ["rollext", "Back bend over the roller", "roll", ["roller"], ["Roller under your shoulder blades, hands hold your head", "Lean back over it as you breathe out", "Hips stay down, ribs don't flare"], "The opposite of the riding position, one piece of the back at a time.", ["thoracic extension", "t spine extension", "foam roller extension", "krūtininės dalies tiesimas"]],
+  ["rollopen", "Chest opener on the roller", "roll", ["roller"], ["Lie along the roller, head and tailbone on it", "Arms out wide, palms up, let them hang", "Roller too short? Use a rolled-up towel"], "Lets the front of the shoulders go. Nice as the last one.", ["foam roller chest opener", "snow angel", "krūtinės atvėrimas ant volelio"]],
 ];
 
 export const EXERCISES: Exercise[] = [...STRENGTH.map((r) => [r, false] as const), ...MOBILITY.map((r) => [r, true] as const)].map(([[id, n, area, kit, cue, why, aka], mob]) => {
   const m = MOVES[id];
-  return { id, n, area, mob, kit, cue, why, aka, side: !!m.side || id === "sideplank" || id === "lyingtwist", hold: !!m.hold || id === "farmer", rep: Math.min(6, m.ease ? 6 : m.sec ?? 4) };
+  return { id, n, area, mob, kit, cue, why, aka, side: !!m.side || id === "sideplank" || id === "lyingtwist", hold: !!m.hold || !!m.roll || id === "farmer", rep: Math.min(6, m.ease ? 6 : m.sec ?? 4) };
 });
 const BY_ID = new Map(EXERCISES.map((x) => [x.id, x]));
 export const exerciseById = (id: string) => BY_ID.get(id) || null;

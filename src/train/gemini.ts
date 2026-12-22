@@ -984,7 +984,7 @@ const TOOLS = [
       },
       {
         name: "find_session",
-        description: "Search strength or mobility sessions (the app's library and the ones the athlete built), already fitted to their equipment. Returns id, name, minutes, type and exercises.",
+        description: "Search strength or mobility sessions, foam rolling too (kind mobility) (the app's library and the ones the athlete built), already fitted to their equipment. Returns id, name, minutes, type and exercises.",
         parameters: {
           type: "OBJECT",
           properties: {
@@ -1351,7 +1351,7 @@ async function callAny(plan: Plan, call: any, today: string, ctx: any) {
 const ASKS_FOR = /\b(plan|add|put|give|suggest|schedule|pick|find|need|want|create|make|build|get)\b/i;
 const A_SESSION = /\b(ride|workout|session|spin|training|run)\b/i;
 // A strength or mobility session is no ride.
-const GYM_ASK = /\b(strength|gym|weights|lift\w*|core|mobility|stretch\w*|yoga|physio\w*)\b/i;
+const GYM_ASK = /\b(strength|gym|weights|lift\w*|core|mobility|stretch\w*|foam\W?roll\w*|yoga|physio\w*)\b/i;
 export function askedDay(plan: Plan, today: Day, ask: string): Day | null {
   const t = String(ask || "");
   if (!ASKS_FOR.test(t) || !A_SESSION.test(t) || /\b(skip|remove|delete|cancel|move|swap|no ride|day off|rest)\b/i.test(t) || GYM_ASK.test(t)) return null;

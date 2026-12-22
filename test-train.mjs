@@ -713,12 +713,18 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   const slots = G2.GYM.flatMap((s) => s.x.flatMap(([o]) => o));
   assert(slots.every((id) => exerciseById(id)) && new Set(G2.GYM.map((s) => s.id)).size === G2.GYM.length, "gym: sessions only use exercises from the library");
   const kits = Array.from({ length: 2 ** KITS.length }, (_, m) => KITS.filter((_, i) => m & (1 << i)));
-  assert(kits.every((k) => G2.GYM.every((s) => { const it = G2.gymItems(s, k); return it.length >= 3 && it.every((i) => hasKit(i.x, k)) && new Set(it.map((i) => i.x.id)).size === it.length; })), "gym: with any equipment a session keeps at least three exercises, no repeats, nothing the rider lacks");
+  assert(kits.every((k) => G2.GYM.every((s) => { const it = G2.gymItems(s, k); return it.length >= 3 && it.every((i) => hasKit(i.x, [...k, ...(s.needs || [])])) && new Set(it.map((i) => i.x.id)).size === it.length; })), "gym: with any equipment a session keeps at least three exercises, no repeats, nothing the rider lacks");
   const mins = (kind) => G2.GYM.filter((s) => s.kind === kind).map((s) => G2.gymMinutes(s, G2.gymItems(s, KITS)));
   assert(mins("mobility").some((m) => m >= 25 && m <= 35) && mins("mobility").some((m) => m >= 55 && m <= 65) && mins("mobility").some((m) => m <= 12), "gym: mobility comes short, for half an hour and for an hour");
   const inGym = new Set(G2.GYM.flatMap((s) => G2.gymItems(s, KITS).map((i) => i.x.id))), added = "frontsquat walklunge boxjump legpress legext sumo kbswing legcurl nordic crunch situp russian pallof abwheel hangleg copenhagen benchpress dips curl triext latraise latpull cablerow facepull farmer burpee pullup chinup".split(" ");
   assert(added.every((id) => inGym.has(id)), `gym: every one of the newer exercises is in a ready-made session (${added.filter((id) => !inGym.has(id)).join(", ")})`);
   assert(G2.gymItems(G2.gymById("s-pull"), ["pullbar"])[0].x.id === "pullup" && G2.gymItems(G2.gymById("s-pull"), [])[0].instead?.id === "pullup", "gym: pull-ups with a bar, something else without one");
+  // Foam rolling: the body goes twice as far as the roller, and nobody is told they have no use for it.
+  const rolls = EXERCISES.filter((x) => x.area === "roll"), rolling = G2.GYM.filter((s) => s.cat === "roll");
+  assert(rolls.length === 12 && rolls.every((x) => x.mob && x.kit.join() === "roller" && MOVES[x.id].fr.every((p) => p.o)) && rolls.every((x) => rolling.some((s) => s.x.some(([o]) => o.includes(x.id)))), "gym: every rolling move has a roller and a session");
+  assert(rolls.filter((x) => MOVES[x.id].roll).every((x) => { const [a, b] = MOVES[x.id].fr, went = (p) => p.h[0] + (p.z || 0); return x.hold && Math.abs(went(a) - went(b) - 2 * (a.o[0] - b.o[0] + a.o[1] - b.o[1])) < 1e-6; }), "gym: the body rolls over the roller without slipping, and it's counted in seconds");
+  assert(rolling.length === 8 && rolling.every((s) => G2.gymItems(s, []).every((i) => !i.instead || i.instead.id === "couch") && G2.lacks(s, []) === "foam roller" && !G2.lacks(s, ["roller"])), "gym: a rolling session stays one without the roller ticked, and says it's needed");
+  assert(/lower back/.test(G2.mobilityHow(G2.gymItems(rolling[0], []))) && !/Roll/.test(G2.mobilityHow(G2.gymItems(G2.gymById("m-hips"), []))), "gym: how to roll is only on the rolling sessions");
   const heavy = G2.gymById("s-heavy"), swapped = G2.gymItems(heavy, ["dumbbells"]);
   assert(swapped[0].instead && G2.gymItems(heavy, KITS).every((i) => !i.instead), "gym: says what was swapped for the equipment");
   assert(G2.gymItems(heavy, [], swapped.map((i) => i.x.id)).map((i) => i.x.id).join() === swapped.map((i) => i.x.id).join(), "gym: a planned session keeps the exercises it was put there with");
@@ -729,7 +735,7 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   h = await (await req("/watts-next/workouts")).text();
   assert(h.includes(">Strength<") && !h.includes("/figure.js"), "gym: the ride library links to it and doesn't load the 3D athlete");
   h = await (await req("/watts-next/workouts/exercises?s=mobility")).text();
-  assert(h.includes("Stretches") && (h.split('id="bodyask"')[0].match(/data-still=/g) || []).length === EXERCISES.filter((x) => x.mob).length, "gym: the stretches");
+  assert(h.includes(">Moves <") && h.includes("Foam rolling") && (h.split('id="bodyask"')[0].match(/data-still=/g) || []).length === EXERCISES.filter((x) => x.mob).length, "gym: the stretches");
   h = await (await req("/watts-next/workouts/exercise/goblet")).text();
   assert(h.includes("<h1>Goblet squat</h1>") && h.includes("data-stage=") && h.includes("Hold the weight close"), "gym: an exercise page");
   assert((await req("/watts-next/workouts/exercise/nope")).status === 404 && (await req("/watts-next/workouts/session/nope")).status === 404, "gym: unknown ones aren't found");
