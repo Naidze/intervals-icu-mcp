@@ -854,7 +854,7 @@ function finish(html, route) {
     .replace(/<link rel="apple-touch-icon"[^>]*>\n?/, "")
     .replace(/<meta name="(mobile-web-app-capable|apple-mobile-web-app-[a-z-]+)"[^>]*>/g, "")
     .replace(/<script>if\("serviceWorker"[^<]*<\/script>/, "")
-    .replace(/href="[^"]*\/icon-192\.png"/, `href="${BASE}/icon-192.png"`);
+    .replace(/href="[^"]*\/icon-192\.png(\?v=\d+)?"/, `href="${BASE}/icon-192.png$1"`);
   // The 3D athlete's script is written once, for the main demo.
   if (BASE !== MAIN) html = html.replaceAll(`${BASE}/figure.js`, `${MAIN}/figure.js`);
   // Settings: nobody should type a real key into a demo, so the key fields are off. The demo never

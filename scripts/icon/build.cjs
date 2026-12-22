@@ -1,0 +1,3 @@
+const fs=require('fs'),{chromium}=require('playwright');(async()=>{const b=await chromium.launch(),svg=fs.readFileSync('scripts/icon/icon.svg','utf8');let o='// Home-screen icons for Watts Next (PNG, base64), drawn from scripts/icon/icon.svg: workout bars, the yellow one is next.\n';
+for(const n of [192,180,512]){const p=await b.newPage({viewport:{width:n,height:n}});await p.setContent(`<style>body{margin:0}svg{display:block;width:${n}px;height:${n}px}</style>${svg}`);o+=`export const ICON_${n} = "${(await p.screenshot()).toString('base64')}";\n`}
+fs.writeFileSync('src/train/icons.ts',o);await b.close()})()
