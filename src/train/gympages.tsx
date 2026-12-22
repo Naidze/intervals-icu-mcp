@@ -129,7 +129,7 @@ export function gymLibraryPage(ctx: Ctx, kit: Kit[] | null, own: GymSession[]) {
   const href = (c: string, d = len?.[0] || "") => `${base}/workouts${query({ s: kind, c, d, for: forDay, q: search })}`, c = yours ? "own" : cat?.[0] || sport;
   return listPage(ctx, {
     kind, kit, own, tab: "sessions", path: "/workouts", unit: "session", search, blurb: cat?.[2],
-    note: kit?.length ? "fit your equipment" : "no equipment needed",
+    note: cat?.[0] === "roll" ? "with a foam roller" : kit?.length ? "fit your equipment" : "no equipment needed",
     shown: list.filter((x) => matches(x.hay, ws)).length,
     keep: { c, d: len?.[0] || "" },
     menus: (
