@@ -2348,6 +2348,43 @@ assert(html.includes('action="/watts-next/login"'), "session is gone after sign-
   assert(lines(hrGraph({ step: 30, h: paused })) === 1, "strength heart rate joined across a gap");
   const mv = hrGraph({ step: 30, h: paused }, true);
   assert(lines(mv) === 1 && dec(mv).length === 5 && dec(mv)[4].t === "2:00", "ride heart rate graph runs on moving time, pauses left out");
+  // A run's pace: a second line on the heart rate graph, and a line over a planned run.
+  {
+    const { paceScale } = await import("./src/train/graph.js");
+    const paceLines = (h) => (h.match(/class="gride"/g) || []).length;
+    const v = [2.5, 2.7, 0, 0, 2.6, 2.6], h = [130, 140, 138, 0, 150, 152];
+    const g = hrGraph({ step: 30, h, v }, true);
+    assert(paceLines(g) === 1 && lines(g) === 1 && g.includes("min/km") && g.includes("Heart rate (left)"), "a run's graph has a pace line, a heart rate line and a legend");
+    assert(dec(g).length === 5 && dec(g)[0].r[0].join() === "Pace,6:40/km,ride" && dec(g)[2].r.length === 1, "hover shows the pace, and only heart rate while standing still");
+    assert(paceLines(hg) === 0 && !hg.includes("legend"), "without a speed the heart rate graph stays as it was");
+    const only = hrGraph({ step: 30, h: [], v });
+    assert(paceLines(only) === 1 && lines(only) === 0 && !only.includes("bpm"), "a run without heart rate still shows its pace");
+    assert(paceScale([2.6, 2.6, 2.6, 0.3]).lo >= 1 && paceScale([0, 2]) === null, "a few slow steps don't squash the pace scale");
+    const rw = workoutById("run-vo2-5x3"), n = Math.ceil(rw.duration / 30);
+    const ride = { step: 30, ftp: null, w: [], h: Array(n).fill(150), v: Array(n).fill(3) };
+    for (const thr of [{ pace: 1000 / 270 }, {}]) {
+      const pg = powerGraph(rw.steps, thr, { ride, sport: "run" });
+      assert(paceLines(pg) === 1 && dec(pg).some((p) => p.r.some((r) => r[0] === "Your pace" && r[1] === "5:33/km")), `a planned run shows your pace ${thr.pace ? "against threshold pace" : "without a threshold pace"}`);
+    }
+    // 3 m/s with a 4:30 threshold is 81%: the line sits at the height of an 81% block.
+    const flat = powerGraph([{ d: 600, p: 81 }], { pace: 1000 / 270 }, { ride: { ...ride, v: Array(20).fill(3), h: [] }, sport: "run" });
+    const top = +flat.match(/<rect[^>]* y="([\d.]+)"/)[1], ly = +flat.match(/class="gride" points="[\d.]+,([\d.]+)/)[1];
+    assert(Math.abs(top - ly) < 0.5, "pace is drawn on the plan's scale");
+    // Reading the speed: a new run once, a run kept before pace was read once more, other sessions left alone.
+    const { traceLifts, getLiftTraces, speedTrace } = await import("./src/train/daily.js");
+    assert(speedTrace([...Array(15).fill(0), ...Array(15).fill(2.5), ...Array(30).fill(0)]).join() === "2.5,0", "standing still is left out of a half minute's pace");
+    const kv = new Map(), tenv = { USERS: { get: async (k) => (kv.has(k) ? JSON.parse(kv.get(k)) : null), put: async (k, x) => void kv.set(k, x) } };
+    const tplan = { weeks: [], extras: { "2026-11-20": [{ id: "r1", kind: "run", traced: true }, { id: "g1", kind: "gym", traced: true }], "2026-12-02": [{ id: "r2", kind: "run" }] } };
+    const was = MOCKS, t = Array.from({ length: 60 }, (_, i) => i);
+    MOCKS = [{ type: "time", data: t }, { type: "heartrate", data: t.map(() => 150) }, { type: "velocity_smooth", data: t.map(() => 2.756) }];
+    const from = calls.length;
+    await traceLifts(tenv, { cred: { athleteId: "i1", apiKey: "k" } }, tplan, "2026-12-02");
+    await traceLifts(tenv, { cred: { athleteId: "i1", apiKey: "k" } }, tplan, "2026-12-02");
+    MOCKS = was;
+    const asked = calls.slice(from).map((c) => c.url);
+    assert(asked.length === 2 && asked.every((u) => u.includes("velocity_smooth")), "each run's speed is read once");
+    assert((await getLiftTraces(tenv, tplan, "2026-11-20")).r1.v.join() === "2.76,2.76", "an older run gets its pace");
+  }
   const pausedRide = powerGraph(hw.steps, 230, { ride: { step: 30, ftp: 230, w: Array(n0).fill(200), h: Array(n0).fill(150).map((v, i) => (i % 7 === 3 ? 0 : v)) } });
   assert(lines(pausedRide) === 1, "heart rate over a planned ride is joined across dropouts");
 }
