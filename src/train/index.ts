@@ -6,7 +6,7 @@ import { privacyPage } from "../pages/privacy.js";
 import { BASE_PATH } from "../config.js";
 import { intervals } from "../intervals/api.js";
 import { DATE_RE, addDays, hm } from "../util.js";
-import { checkToken, endSession, getSession, sameOrigin, sessionHash, startSession } from "./auth.js";
+import { checkToken, endSession, hasSession, getSession, sameOrigin, sessionHash, startSession } from "./auth.js";
 import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeRider, riderClaudeKey, riderEnv, setRiderClaudeKey, withClaudeKey, touchRider } from "./rider.js";
 import { checkClaudeKey, ownerClaudeKey, setOwnerClaudeKey } from "./claude.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
@@ -23,7 +23,7 @@ import { changeThisWeek, changeWeek, thisWeekPage, createPlan, weekPage, endPlan
 import { changeWhatIf, whatIfPage } from "./seasonpage.js";
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI, withTimeout } from "./gemini.js";
-import { garminSnapshot, getSnapshot, getTE, putSnapshot } from "./garminready.js";
+import { garminSnapshot, getSnapshot, getTE, putSnapshot, sameSnapshot } from "./garminready.js";
 import { applyThresholds, getThrSkip, skipThresholds } from "./garminthr.js";
 import { readinessPage } from "./readypage.js";
 import { LOGIN_ERRORS, TOKEN_ERR, loginPage, settingsPage, waitingPage } from "./settingspage.js";
@@ -44,15 +44,32 @@ import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
 import { NEXT_SLOT, NextRide, SIDE_END, SIDE_START, TABS_END, TABS_START, cleanTabs, sideHtml, tabsHtml } from "./layout.js";
 import { render } from "./jsx.js";
 import { prefetch, readCache } from "./kvread.js";
+import { KEEP_HEADER, LIVE_ATTR, WARM_HEADER } from "./pagecache.js";
 import { garminExchange } from "../garmin/api.js";
 import { garminFor, setGarminKey } from "../users.js";
 import type { Env, Workout } from "../types.js";
 
-// What Today reads besides the day's Garmin data and traces: the plan and the settings loadPlan reads with it, the
-// athlete info, the phone tabs (side nav) and the owner's saved Claude key.
 // Answered without a sign-in: nothing to read ahead for.
 const PUBLIC_GET = new Set(["/privacy", "/offline", "/sw.js", "/manifest.webmanifest"]);
-const TODAY_KEYS = ["train:plan", "train:athlete", "train:runpace", "train:runby", "train:hrzones", "train:tabs", "train:claude-key"];
+// What every page reads: the plan and the settings loadPlan reads with it, the athlete info, the phone tabs (side
+// nav) and the owner's saved Claude key.
+const PAGE_KEYS = ["train:plan", "train:athlete", "train:runpace", "train:runby", "train:hrzones", "train:tabs", "train:claude-key"];
+
+// And what each page reads on top. day: today where the rider is; a wrong guess only costs a read.
+function pageKeys(path: string, day: string) {
+  const own: Record<string, string[]> = {
+    "/": ["train:garmin:" + day, "train:te:" + day, "train:thrskip"],
+    "/readiness": ["train:garmin:" + day],
+    "/progress": ["train:garmin:" + day],
+    "/coach": ["train:chat"],
+    "/about-you": ["train:brain"],
+    "/settings": ["train:push", "train:vapid"],
+  };
+  const d = path.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
+  return [...PAGE_KEYS, ...(d ? ["train:ride:" + d, "train:te:" + d] : own[path] || [])];
+}
+// Pages the service worker may keep a copy of (pagecache.ts).
+const KEPT = /^\/(|plan|coach|readiness|progress|profile|workouts(\/[a-z0-9-]+)?|about-you|settings|day\/\d{4}-\d{2}-\d{2})$/;
 
 const redirect = (to: string, headers = {}) => new Response(null, { status: 303, headers: { location: to, ...headers } });
 
@@ -71,7 +88,9 @@ export async function handleTrain(request: any, env: any, base: string, path: st
   const cache = readCache(env.USERS);
   // Read with the session: the owner's member and rider records (a page view by someone else wastes 2 reads).
   const id = env.OWNER_ATHLETE_ID ? String(env.OWNER_ATHLETE_ID) : "";
-  if (id && !PUBLIC_GET.has(path)) prefetch(cache.kv, ["athlete:" + id, "train:rider:" + id]);
+  // The owner's page data starts with them too (their keys carry no athlete id); other riders' as soon as the session
+  // says who they are.
+  if (id && !PUBLIC_GET.has(path) && hasSession(request)) prefetch(cache.kv, ["athlete:" + id, "train:rider:" + id, ...pageKeys(path, localDay(request.cf?.timezone))]);
   try {
     return await trainRoutes(request, { ...env, USERS: cache.kv }, base, path, exec);
   } finally {
@@ -130,8 +149,8 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
   // The owner's key saved in Settings wins over the ANTHROPIC_API_KEY secret (read only where the chat or
   // Settings need it). claudeKey: where the key in use comes from, for Settings.
   // Every AI job the rider sees (chat, Today's note, morning review, plan builds) uses it first.
-  // Today's reads all start together (they used to wait for each other, ~100-200 ms each when not cached nearby).
-  if (method === "GET" && path === "/") prefetch(env.USERS, rider.isOwner ? TODAY_KEYS : TODAY_KEYS.filter((k) => k !== "train:claude-key"));
+  // A page's reads all start together (they used to wait for each other, ~100-200 ms each when not cached nearby).
+  if (method === "GET") prefetch(env.USERS, pageKeys(path, localDay(request.cf?.timezone)).filter((k) => rider.isOwner || k !== "train:claude-key"));
   let claudeKey: any = null;
   // The Claude key and the athlete info don't depend on each other: read both at once.
   const [key, athlete] = await Promise.all([
@@ -157,14 +176,14 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
   // A change from the coach chat, a day page or the week pages leaves today's coach note out of date: it's
   // written again in the background (renewNote does nothing when the note still fits the plan).
   if (method === "POST" && owner && exec?.waitUntil && !NO_RENEW.has(path)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
-  return withNextRide(res, env, base, today);
+  return withNextRide(res, env, base, today, method === "GET" && KEPT.test(path) && !url.search);
 }
 
 // The side nav's "Next ride" card (layout.tsx leaves a slot for it): the next planned session from today on, read
 // from the saved plan. Without a plan, Plan leaves the side nav, the phone tabs and the More sheet (Today offers to
 // make one). Forms shown again with an error (400) get the same nav. Pages without the nav, redirects and other
 // answers pass through untouched.
-async function withNextRide(res: Response, env: Env, base: string, today: string) {
+async function withNextRide(res: Response, env: Env, base: string, today: string, keep = false) {
   if (!res || (res.status !== 200 && res.status !== 400) || !(res.headers.get("content-type") || "").startsWith("text/html")) return res;
   const page = await res.text();
   let card = "", hasPlan = true;
@@ -194,7 +213,10 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
       if (!hasPlan && c >= 0 && d > c) out = out.slice(0, c) + sideHtml(base, active, false) + out.slice(d + SIDE_END.length);
     }
   }
-  return new Response(out, { status: res.status, headers: res.headers });
+  const headers = new Headers(res.headers);
+  // A page in the middle of an update (today's data or note) reloads itself when that's done: no copy of it is kept.
+  headers.set(KEEP_HEADER, keep && res.status === 200 && !out.includes('id="refreshing"') && !out.includes('id="note-stale"') ? "1" : "no");
+  return new Response(out, { status: res.status, headers });
 }
 
 // Settings, Phone tabs: the four tabs a rider wants on their phone. Each select saves as it changes; picking a page
@@ -218,10 +240,12 @@ async function saveTabs({ env, base }: any, form: any) {
 // A page shown from the saved plan asks /rides/check for new rides after it loads, and reloads when one came in.
 // With ?ready=1 (Today, the Readiness page) it also reads the latest Garmin / Intervals.icu data for today's
 // readiness (no AI, at most every 5 min), and the page reloads when readiness changed.
-const RIDES_JS = (base: any, ready = false) => `fetch('${base}/rides/check${ready ? "?ready=1" : ""}',{method:'POST',credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(o){if(o.changed&&!document.querySelector('.busy'))location.reload();}).catch(function(){});`;
-async function ridesCheck(res: any, base: any, ready = false) {
+// snap: the page shows Garmin's numbers (Readiness), so it reloads when any of those changed too.
+// Never twice within a minute: a page read back from KV can lag behind what the check saved.
+const RIDES_JS = (base: any, ready = false, snap = false) => `fetch('${base}/rides/check${ready ? "?ready=1" : ""}${snap ? "&snap=1" : ""}',{method:'POST',credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(o){if(!o.changed||document.querySelector('.busy'))return;var k='wn-reload:'+location.pathname,t=0;try{t=+sessionStorage.getItem(k)||0;sessionStorage.setItem(k,Date.now());}catch(e){}if(Date.now()-t>6e4)location.reload();}).catch(function(){});`;
+async function ridesCheck(res: any, base: any, ready = false, snap = false) {
   res = await res;
-  const html = (await res.text()).replace("</body>", `<script>${RIDES_JS(base, ready)}</script></body>`);
+  const html = (await res.text()).replace("</body>", `<script ${LIVE_ATTR}>${RIDES_JS(base, ready, snap)}</script></body>`);
   return new Response(html, { status: res.status, headers: res.headers });
 }
 
@@ -229,6 +253,8 @@ async function ridesCheck(res: any, base: any, ready = false) {
 const NO_RENEW = new Set(["/refresh", "/checkin", "/night", "/plan", "/logout", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
 
 async function signedIn(request: any, env: Env, base: string, path: string, exec: any, { url, method, owner, athlete, ctx, today }: any) {
+  // Fetched ahead by the service worker, not opened by the rider: the saved page only, no updates, no AI.
+  const warm = method === "GET" && !!request.headers.get(WARM_HEADER);
   if (path === "/" && method === "GET") {
     // On Cloudflare (waitUntil) Today never waits for Intervals.icu or the AI coach: it shows the saved plan at once.
     // The day's first update (when the cron job hasn't run yet) then runs after the answer and the page reloads
@@ -239,16 +265,16 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       plan = await loadPlan(env);
       if (plan && dailyDue(plan, today, env)) {
         updating = Date.now();
-        exec.waitUntil(runDaily(env, owner, today, { athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("daily run failed:", String(e?.message || e))));
+        if (!warm) exec.waitUntil(runDaily(env, owner, today, { athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("daily run failed:", String(e?.message || e))));
       }
     } else {
       // First visit of the day adapts the plan (the cron job usually got there first).
       plan = owner ? await runDaily(env, owner, today, { athlete, budgetMs: RUN_BUDGET_MS }).catch(() => loadPlan(env)) : await loadPlan(env);
     }
     // The AI coach couldn't answer earlier today: ask again in the background (the page doesn't wait).
-    if (!updating && owner && exec?.waitUntil && aiRetryDue(plan!, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
+    if (!warm && !updating && owner && exec?.waitUntil && aiRetryDue(plan!, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
     // The note no longer fits the plan (changed since it was written): write it again in the background.
-    else if (!updating && owner && exec?.waitUntil && noteDue(plan!, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
+    else if (!warm && !updating && owner && exec?.waitUntil && noteDue(plan!, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
     // The debrief needs the trace, so it follows it while the other reads run beside them. While the day's first
     // update runs it is left out: the page reloads by itself when that's done.
     const ride = plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null;
@@ -271,13 +297,15 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   // Looks for rides uploaded since the last check (Intervals.icu, at most every 3 min) after a page has shown; the
   // page reloads only when something changed.
   if (path === "/rides/check" && method === "POST") {
-    const before = await loadPlan(env);
+    const wantSnap = url.searchParams.get("snap") === "1" && owner && garminFor(owner);
+    const [before, snapBefore] = await Promise.all([loadPlan(env), wantSnap ? getSnapshot(env, today) : null]);
     if (!before || !owner) return Response.json({ changed: false });
     const sig = ridesSig(before);
     const plan = await checkRides(env, owner, today, before, athlete?.ftp).catch(() => null);
     // After the ride check (it saves the plan first), so the two never overwrite each other.
-    const ready = url.searchParams.get("ready") === "1" ? await checkReadiness(env, owner, today).catch(() => false) : false;
-    return Response.json({ changed: (!!plan && ridesSig(plan) !== sig) || ready }, { headers: { "cache-control": "no-store" } });
+    const ready = url.searchParams.get("ready") === "1" ? await checkReadiness(env, owner, today).catch(() => null) : null;
+    const snapNew = !!(wantSnap && ready?.snap && !sameSnapshot(ready.snap, snapBefore));
+    return Response.json({ changed: (!!plan && ridesSig(plan) !== sig) || !!ready?.changed || snapNew }, { headers: { "cache-control": "no-store" } });
   }
   if (path === "/plan" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
@@ -374,8 +402,9 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     const plan = await loadPlan(env);
     if (!plan) return redirect(base + "/plan/new");
     if (method === "GET") {
-      const trace = await getRideTrace(env, dm[1]);
-      return dayPage({ ...ctx, trace, debrief: await loadDebrief(env, plan, dm[1], trace), liftTrace: await getLiftTraces(env, plan, dm[1]), te: garminFor(owner) ? await getTE(env, dm[1]) : null }, plan, dm[1], today);
+      const ride = getRideTrace(env, dm[1]);
+      const [trace, debrief, liftTrace, te] = await Promise.all([ride, ride.then((t) => loadDebrief(env, plan, dm[1], t)), getLiftTraces(env, plan, dm[1]), garminFor(owner) ? getTE(env, dm[1]) : null]);
+      return dayPage({ ...ctx, trace, debrief, liftTrace, te }, plan, dm[1], today);
     }
     if (method === "POST") return dayAction(ctx, dm[1], await request.formData(), today);
   }
@@ -399,13 +428,14 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/coach" && method === "GET") return coachPage(ctx, await loadPlan(env), today);
   if (path === "/coach/reply" && method === "GET") return coachReply(ctx, url.searchParams.get("cid"), today);
   if (path === "/coach" && method === "POST") return coachPost(ctx, await request.formData(), today, (request.headers.get("accept") || "").includes("application/json"));
-  // Readiness page: the day's Garmin snapshot, read again from Garmin when it's over 5 minutes old. Readiness itself
-  // is checked again after the page shows (rides check with ready=1), like on Today.
+  // Readiness page: the day's saved Garmin snapshot; Garmin and readiness are checked again after the page shows (rides
+  // check with ready=1 and snap=1), like on Today. Only the day's first visit, or one that can't check later, waits
+  // for Garmin (up to 8 s).
   if (path === "/readiness" && method === "GET") {
-    const plan = await loadPlan(env);
-    let snap = await getSnapshot(env, today);
+    let [plan, snap] = await Promise.all([loadPlan(env), getSnapshot(env, today)]);
     let fetched = false;
-    if (owner && garminFor(owner) && (!snap || Date.now() - Date.parse(snap.at || "") > 5 * 60e3)) {
+    const later = exec?.waitUntil && owner && plan && readyCheckDue(plan, today);
+    if (!warm && !(snap && later) && owner && garminFor(owner) && (!snap || Date.now() - Date.parse(snap.at || "") > 5 * 60e3)) {
       fetched = true;
       const fresh = await garminSnapshot(env, owner, today, (p, f) => withTimeout(p, 8000, "data").catch(() => f)).catch(() => null);
       if (fresh) {
@@ -414,7 +444,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       }
     }
     const page = readinessPage(ctx, plan, snap, today, { fetched });
-    return exec?.waitUntil && owner && plan && readyCheckDue(plan, today) ? ridesCheck(page, base, true) : page;
+    return later ? ridesCheck(page, base, true, !fetched) : page;
   }
   // Copy Garmin's FTP / LTHR into Intervals.icu (or hide the offer on Today until Garmin's numbers change).
   if (path === "/thresholds" && method === "POST" && owner) {

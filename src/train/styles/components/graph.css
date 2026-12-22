@@ -93,6 +93,9 @@ svg .ghrl {
   font-size: 11px;
   text-anchor: end;
 }
+svg .gpace {
+  text-anchor: end;
+}
 i.sw.hr {
   background: none;
   border-top: 2px solid var(--err);

@@ -217,14 +217,16 @@ function streams(id) {
   if (id.startsWith("demo-x-") || id.startsWith("demo-run-")) {
     // Physio: calm, a little up during the exercises. Treadmill run: easy, then a few strides at the end.
     const run = id.startsWith("demo-run-");
+    const speed = []; // m/s: a slow start, steady, then the strides
     let h = run ? 95 : 78;
     for (let i = 0; i < (run ? 1860 : 1980); i++) {
       const target = run ? (i < 240 ? 135 : i > 1500 && (i - 1500) % 90 < 25 ? 166 : 152) : i % 240 < 50 ? 108 : 88;
       h += (target - h) / 30;
       t.push(i);
       hr.push(Math.round(h + jitter(d + i, 1.5)));
+      speed.push((i < 240 ? 2.6 : target === 166 ? 4.1 : 3) + 0.08 * Math.sin(i / 60) + jitter(d + "v" + i, 0.1));
     }
-    return [{ type: "heartrate", data: hr }, { type: "time", data: t }];
+    return [{ type: "heartrate", data: hr }, ...(run ? [{ type: "velocity_smooth", data: speed }] : []), { type: "time", data: t }];
   }
   if (id.startsWith("demo-s-")) {
     let h = 80;

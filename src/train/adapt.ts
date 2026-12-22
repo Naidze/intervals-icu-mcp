@@ -295,7 +295,7 @@ export function applyLifts(plan: Plan, activities: any, today: Day) {
     const old = sessionsOn(plan, d);
     const list = daySessions(plan, activities, d).map((x: any) => {
       const was = old.find((o) => o.id && o.id === x.id);
-      return was?.traced ? { ...x, traced: true } : x;
+      return was?.traced ? { ...x, traced: was.traced } : x;
     });
     if (!list.length) continue;
     extras[d] = list;
