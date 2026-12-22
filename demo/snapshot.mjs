@@ -832,7 +832,7 @@ while (queue.length) {
     const ask = r.startsWith("/coach?ask=") ? r.slice("/coach".length) : "";
     if (ask) askLinks.push([route, r]);
     if (SKIP.some((re) => re.test(r))) return `href="#" data-demo-off`;
-    if (/\.(png|webmanifest|js)$/.test(r)) return all;
+    if (/\.(png|webmanifest|js)(\?|$)/.test(r)) return all;
     const sp = staticPath(r);
     if (IN_MAIN.some((re) => re.test(r))) return `href="${MAIN}${sp.href.slice(BASE.length)}${attr(ask)}"`;
     if (!seen.has(sp.route)) {
