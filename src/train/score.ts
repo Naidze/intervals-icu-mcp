@@ -10,11 +10,13 @@
 //    minutes of a planned 15 at the right power) is found as the effort itself: its power is judged on the part
 //    ridden, and the step's score is scaled by how much of it was done, rather than averaging the power over the
 //    full planned window with easy riding in it.
+//    A steady ride (every step under 80% FTP: endurance, recovery) is judged by its time in zones instead, when
+//    the ride has them: see zoneExec.
 //  - Duration (15%): moving time against the planned time; short rides lose points, long ones only from +30%.
 //  - Load (15%): training load against the planned load.
 // Without a power stream the score rests on duration and load.
 
-import { flatten } from "./workouts.js";
+import { flatten, metrics } from "./workouts.js";
 import type { Step, Workout } from "../types.js";
 
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -251,14 +253,44 @@ const loadScore = (actual: any, planned: number) => {
   return r < 0.85 ? clamp((r - 0.4) / 0.45) : r <= 1.25 ? 1 : clamp(1 - (r - 1.25) / 0.75);
 };
 
-// Score a ride. w: the planned workout (steps, duration, tss). ride: { time, load, watts?, ftp }.
-// Returns { score (0-10, one decimal), exec, dur, load, power: bool, worst?: text }.
+// How well a steady ride stayed in its zones, 0 to 1. What an endurance ride asks for is staying in Z2, not a power
+// for each minute, and hills and traffic lights are no mistake. z: seconds ridden in Z1 to Z6, the same numbers as
+// the ride's time in zones bars (zones.ts). Null when the workout has efforts to hit (those go by steps: zones only
+// see totals, so scattered minutes would count like proper intervals) or the ride has no six-zone times.
+//  - Too hard: time above the planned zone beyond what the plan has, the zone right above it at half weight. Free up to 5% of the ride
+//    (10% outdoors, for hills and starts), nothing left at 40 points more.
+//  - Too easy: time below the planned zone beyond what the plan has (warm-up, cool-down). Free up to 10 points
+//    (35 outdoors: every second of coasting and soft pedalling counts as Z1 there), nothing left at 50 more.
+export function zoneExec(steps: Step[], z: number[] | null | undefined, indoor = false): { exec: number; worst?: string } | null {
+  if (!Array.isArray(z) || z.length !== 6) return null;
+  const segs = flatten(steps).filter((s: any) => s.d > 0);
+  if (!segs.length || segs.some((s: any) => segTarget(s) >= 80)) return null;
+  const sum = (l: number[]) => l.reduce((t, v) => t + v, 0);
+  const plan = metrics(steps).zoneSecs, planned = sum(plan), total = sum(z);
+  if (!total) return null;
+  // The planned zone: the one with the most time. (Not the highest: low-cadence blocks at 76% sit on the edge of
+  // Z3, and a trainer holding 75% there is no mistake.) Steady Z3 rides keep going by their steps.
+  const top = plan.indexOf(Math.max(...plan));
+  if (top > 1) return null;
+  const above = sum(z.slice(top + 1)), below = sum(z.slice(0, top));
+  const over = (l: number[], all: number) => (sum(l.slice(top + 1)) - l[top + 1] / 2) / all;
+  const hard = clamp((over(z, total) - over(plan, planned) - (indoor ? 0.05 : 0.1)) / 0.4);
+  const easy = clamp((below / total - sum(plan.slice(0, top)) / planned - (indoor ? 0.1 : 0.35)) / 0.5);
+  const exec = clamp(1 - hard - easy);
+  if (exec >= 0.9) return { exec };
+  const min = (sec: number) => Math.round(sec / 60);
+  return { exec, worst: hard >= easy ? `${min(above)} of ${min(total)} min above Z${top + 1}` : `${min(below)} of ${min(total)} min below Z${top + 1}` };
+}
+
+// Score a ride. w: the planned workout (steps, duration, tss). ride: { time, load, watts?, ftp, zones?, indoor? }.
+// Returns { score (0-10, one decimal), exec, dur, load, power: bool, by?: "zones", worst?: text }.
 export function scoreRide(w: Workout, ride: any) {
   const dur = durScore(ride.time || 0, w.duration);
   const load = loadScore(ride.load, w.tss);
   const ftp = ride.ftp;
-  const steps = ride.watts && ftp ? matchSteps(w.steps, ride.watts, ftp) : [];
-  let exec = null, worst = null;
+  const zoned = zoneExec(w.steps, ride.zones, ride.indoor);
+  const steps = !zoned && ride.watts && ftp ? matchSteps(w.steps, ride.watts, ftp) : [];
+  let exec = zoned?.exec ?? null, worst = zoned?.worst ?? null;
   if (steps.length) {
     let tw = 0, ts = 0;
     for (const s of steps) {
@@ -282,7 +314,7 @@ export function scoreRide(w: Workout, ride: any) {
   }
   const total = exec == null ? 0.5 * dur + 0.5 * load : 0.7 * exec + 0.15 * dur + 0.15 * load;
   const r = (x: any) => (x == null ? null : Math.round(x * 100) / 100);
-  return { score: Math.round(total * 100) / 10, exec: r(exec), dur: r(dur), load: r(load), power: exec != null, ...(worst ? { worst } : {}) };
+  return { score: Math.round(total * 100) / 10, exec: r(exec), dur: r(dur), load: r(load), power: exec != null, ...(zoned ? { by: "zones" } : {}), ...(worst ? { worst } : {}) };
 }
 
 export const scoreClass = (v: number) => (v >= 8 ? "sc-hi" : v >= 6 ? "sc-mid" : "sc-lo");

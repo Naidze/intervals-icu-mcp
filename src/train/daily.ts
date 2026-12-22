@@ -16,7 +16,7 @@ import { allSessions } from "./plan.js";
 import { perSecond, scoreRide } from "./score.js";
 import { debriefLine, debriefOf } from "./debrief.js";
 import { workoutById } from "./workouts.js";
-import { applyZones, backfillZones } from "./zones.js";
+import { applyZones, backfillZones, zonesOf } from "./zones.js";
 import type { Day, Env, Plan, Session } from "../types.js";
 
 // Intervals.icu's record for today already counts today's planned workouts as if they were ridden (it projects
@@ -141,8 +141,8 @@ export async function refreshReadiness(env: Env, owner: any, today: Day) {
 // Score rides marked done (0-10 against the planned workout) from their power streams: a few per run, each
 // stream call time-limited; a ride whose stream can't be read is tried again on later runs, then scored
 // from duration and load only.
-// v2 also keeps the ride's own numbers (s.actual.ride) and its power trace (KV train:ride:<date>); v3 adds heart rate; v4 scores only the matched ride (not commutes); v5 judges cut-short efforts on the part ridden; v6 adds the ride debrief.
-const SCORE_V = 6;
+// v2 also keeps the ride's own numbers (s.actual.ride) and its power trace (KV train:ride:<date>); v3 adds heart rate; v4 scores only the matched ride (not commutes); v5 judges cut-short efforts on the part ridden; v6 adds the ride debrief; v7 scores steady rides by time in zones.
+const SCORE_V = 7;
 const needsScore = (s: Session, today: Day) => s.status === "done" && s.actual && (s.actual.score == null || s.actual.v !== SCORE_V) && !s.actual.noscore && s.date >= addDays(today, -3) && s.date <= today;
 const rideKey = (date: Day) => "train:ride:" + date;
 export const getRideTrace = (env: Env, date: Day) => env.USERS.get(rideKey(date), "json").catch(() => null);
@@ -181,9 +181,10 @@ export async function scoreDone(env: Env, owner: any, plan: Plan, acts: any, tod
       s.actual!.load = Math.round(main.icu_training_load ?? s.actual!.load);
     }
     const rideFtp = run ? null : main?.icu_ftp || ftp;
-    const r = scoreRide(w, { time: s.actual!.time, load: s.actual!.load, watts, ftp: rideFtp });
+    const indoor = main?.type === "VirtualRide" || main?.type === "VirtualRun" || !!main?.trainer;
+    const r = scoreRide(w, { time: s.actual!.time, load: s.actual!.load, watts, ftp: rideFtp, zones: run ? null : zonesOf(main)?.p, indoor });
     s.actual!.score = r.score;
-    s.actual!.scored = { exec: r.exec, dur: r.dur, load: r.load, power: r.power, ...(r.worst ? { worst: r.worst } : {}) };
+    s.actual!.scored = { exec: r.exec, dur: r.dur, load: r.load, power: r.power, ...(r.by ? { by: r.by } : {}), ...(r.worst ? { worst: r.worst } : {}) };
     s.actual!.v = SCORE_V;
     delete s.actual!.tries;
     if (main) {
@@ -192,7 +193,7 @@ export async function scoreDone(env: Env, owner: any, plan: Plan, acts: any, tod
         id: main.id || null,
         name: main.name || null,
         start: main.start_date_local || null,
-        indoor: main.type === "VirtualRide" || main.type === "VirtualRun" || !!main.trainer,
+        indoor,
         ...(run ? { run: true, pace: Number.isFinite(main.distance) && main.distance > 0 && main.moving_time > 0 ? Math.round(main.moving_time / (main.distance / 1000)) : null } : {}),
         dist: Number.isFinite(main.distance) && main.distance > 0 ? Math.round(main.distance / 100) / 10 : null,
         avg: n(main.icu_average_watts ?? main.average_watts),

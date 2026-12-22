@@ -22,7 +22,7 @@ import { AI_CONFIG } from "./src/train/ai-config.js";
 import { replyText } from "./src/train/workersai.js";
 import { alternatives, makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, skipStrength, undoStrength, unskipSession, unskipStrength } from "./src/train/manage.js";
 import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/train/plan.js";
-import { perSecond, scoreRide, matchSteps, alignRide } from "./src/train/score.js";
+import { perSecond, scoreRide, zoneExec, matchSteps, alignRide } from "./src/train/score.js";
 import { liftCards } from "./src/train/cards.js";
 import { NOT_A_WORKOUT, isNo, isYes, restInside, toDraft } from "./src/train/photo.js";
 import { draftCard } from "./src/train/cards.js";
@@ -1583,6 +1583,23 @@ delete env.GEMINI_API_KEY;
 await post("/watts-next/plan/end", {});
 
 // --- workout score ---
+{
+  // steady rides go by time in zones, workouts with efforts by their steps
+  const e = workoutById("end-120"), min = (l) => l.map((m) => m * 60);
+  const at = (l, indoor) => scoreRide(e, { time: 7033, load: 90, ftp: 221, zones: min(l), indoor });
+  const hilly = at([46, 43, 15, 7, 3, 2]);
+  assert(hilly.by === "zones" && hilly.score >= 8.5 && hilly.score < 9.5 && hilly.worst === "27 of 116 min above Z2", `a hilly endurance ride loses a little for the time above Z2 (${hilly.score}, ${hilly.worst})`);
+  assert(at([40, 68, 6, 2, 1, 0]).score === 10, "coasting and a few short hills outdoors cost nothing");
+  assert(at([15, 102, 0, 0, 0, 0], true).score === 10, "a steady indoor ride in Z2 scores 10");
+  assert(at([5, 20, 60, 32, 0, 0]).score < 5, "an endurance ride ridden at tempo and threshold scores low");
+  const soft = at([117, 0, 0, 0, 0, 0]);
+  assert(soft.exec < 0.2 && soft.worst === "117 of 117 min below Z2", `all of it in Z1 isn't an endurance ride (${soft.exec}, ${soft.worst})`);
+  assert(at([60, 57, 0, 0, 0, 0], true).score < at([60, 57, 0, 0, 0, 0]).score, "soft pedalling is only excused outdoors");
+  assert(zoneExec(workoutById("rec-45").steps, min([44, 1, 0, 0, 0, 0])).exec === 1 && zoneExec(workoutById("rec-45").steps, min([5, 40, 0, 0, 0, 0])).exec < 0.4, "a recovery ride should stay in Z1");
+  for (const id of ["vo2-5x4", "end-120-tempo", "end-90-bursts"]) assert(zoneExec(workoutById(id).steps, min([20, 60, 10, 5, 5, 5])) === null, `${id} has efforts, so it's scored by its steps`);
+  assert(zoneExec(workoutById("end-60-lowcad").steps, [556, 3022, 42, 0, 0, 0], true).exec === 1, "blocks planned on the edge of Z3 and held just under it are fine");
+  assert(zoneExec(e.steps, null) === null && zoneExec(e.steps, min([60, 50, 7])) === null, "no zones, or not the six we use: back to the steps");
+}
 {
   const ftp = 230;
   const rideOf = (w, f = (p) => p, lead = 0) => {
