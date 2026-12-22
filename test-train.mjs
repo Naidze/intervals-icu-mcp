@@ -3773,6 +3773,12 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(JSON.parse(store.get("train:suggest")).picks[tdy].id === "run-easy-30", "daily coach: an unknown workout id is ignored");
   // Progress: the last 12 weeks, rides and runs.
   const t0 = new Date().toISOString().slice(0, 10);
+  // Nothing with a load yet (new rider, or sessions without power or heart rate): a note, not an empty chart.
+  for (const acts of [[], [{ id: "pa0", type: "Ride", start_date_local: addDays0(t0, -3) + "T18:00:00", moving_time: 3600, icu_training_load: null }]]) {
+    MOCKA = acts;
+    html = await (await req("/watts-next/progress")).text();
+    assert(html.includes("Your weekly load shows up here once") && !html.includes('aria-label="Weekly load"'), "daily rider: weekly load without data says so instead of an empty chart");
+  }
   MOCKW = Array.from({ length: 30 }, (_, i) => ({ id: addDays0(t0, i - 29), ctl: 30 + i * 0.5, atl: 35 + (i % 4) }));
   MOCKA = [
     { id: "pa1", type: "Ride", start_date_local: addDays0(t0, -3) + "T18:00:00", moving_time: 3600, icu_training_load: 60 },
@@ -3783,6 +3789,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   html = await r.text();
   assert(r.status === 200 && html.includes("Your last 12 weeks") && html.includes("1.0 h") && html.includes("Ridden · 1 ride") && html.includes("Run · 1 run"), "daily rider: Progress shows time ridden and run");
   assert(html.includes("Fitness (CTL)") && html.includes("Weekly load") && html.includes("Make a plan"), "daily rider: Progress has the fitness chart, weekly load and a plan offer");
+  assert(html.includes('aria-label="Weekly load"') && !html.includes("Your weekly load shows up here once"), "daily rider: weekly load draws bars once there is data");
   store.set("train:plan", savedPlan);
   store.delete("train:suggest");
   store.delete("train:brain");
