@@ -673,6 +673,7 @@ const photo = {
 
 // What the demo rider has at home: strength sessions fit it.
 store.set("train:kit", JSON.stringify(["dumbbells", "bench"]));
+store.set("train:figure", "man");
 
 // Sign-in for the pages: a session in KV for an all-zero cookie.
 const SID = "0".repeat(48);

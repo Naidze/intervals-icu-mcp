@@ -56,6 +56,8 @@ export const SIDE_END = "<!--/wn-side-->";
 /** The phone tab bar and its More sheet sit between these, so the router can swap in a rider's own tabs. */
 export const TABS_START = "<!--wn-tabs-->";
 export const TABS_END = "<!--/wn-tabs-->";
+/** Whether the 3D athlete is a man or a woman, on pages that show it; filled in by the router too. */
+export const FIGURE_SLOT = "<!--wn-figure-->";
 /** Where the side nav's "Next ride" card goes; filled in by the router (withNextRide, index.ts). */
 export const NEXT_SLOT = "<!--wn-next-->";
 
@@ -327,6 +329,7 @@ export function trainPage(base: string, title: string, inner: Child, { active = 
         <script dangerouslySetInnerHTML={{ __html: BUSY_JS }} />
         {active == null ? null : <script dangerouslySetInnerHTML={{ __html: TABS_JS }} />}
         {active == null ? null : <script dangerouslySetInnerHTML={{ __html: PAGES_JS }} />}
+        {/data-st(ill|age)=/.test(body) ? <Raw html={FIGURE_SLOT} /> : null}
         {/data-st(ill|age)=/.test(body) ? <script src={`${base}/figure.js?v=${FIGURE_V}`} defer /> : null}
         {body.includes('class="hov"') ? <script dangerouslySetInnerHTML={{ __html: HOVER_JS }} /> : null}
         {body.includes('class="ring ') ? <script dangerouslySetInnerHTML={{ __html: RING_JS }} /> : null}

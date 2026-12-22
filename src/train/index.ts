@@ -11,9 +11,9 @@ import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeR
 import { checkClaudeKey, ownerClaudeKey, setOwnerClaudeKey } from "./claude.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { libraryPage, workoutNotFound, workoutPage } from "./workoutpages.js";
-import { gymAhead, gymById, gymItems, loadKit, putGym, saveKit, sendGym, type GymSession } from "./gym.js";
+import { cleanOwn, copyOf, deleteOwn, gymAhead, gymById, gymItems, gymOn, loadBody, loadKit, loadOwn, putGym, refreshOwn, saveBody, saveKit, saveOwn, sendGym, type GymSession } from "./gym.js";
 import { exerciseById } from "./exercises.js";
-import { exercisePage, exercisesPage, gymLibraryPage, sessionPage } from "./gympages.js";
+import { exercisePage, exercisesPage, figureHtml, buildPage, gymLibraryPage, sessionPage } from "./gympages.js";
 import { logChanges } from "./adapt.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
 import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, suggestToday } from "./suggest.js";
@@ -45,7 +45,7 @@ import { setNight } from "./night.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookReady } from "./webhook.js";
 import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
-import { NEXT_SLOT, NextRide, SIDE_END, SIDE_START, TABS_END, TABS_START, cleanTabs, sideHtml, tabsHtml } from "./layout.js";
+import { FIGURE_SLOT, NEXT_SLOT, NextRide, SIDE_END, SIDE_START, TABS_END, TABS_START, cleanTabs, sideHtml, tabsHtml } from "./layout.js";
 import { render } from "./jsx.js";
 import { prefetch, readCache } from "./kvread.js";
 import { KEEP_HEADER, LIVE_ATTR, WARM_HEADER } from "./pagecache.js";
@@ -71,6 +71,7 @@ function pageKeys(path: string, day: string) {
     "/settings": ["train:push", "train:vapid"],
   };
   const d = path.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
+  if (path.startsWith("/workouts")) return [...PAGE_KEYS, "train:figure", "train:kit", "train:gym"];
   return [...PAGE_KEYS, ...(d ? ["train:ride:" + d, "train:te:" + d] : own[path] || [])];
 }
 // Pages the service worker may keep a copy of (pagecache.ts).
@@ -207,6 +208,7 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
     }
   }
   let out = page.replace(NEXT_SLOT, card);
+  if (out.includes(FIGURE_SLOT)) out = out.replace(FIGURE_SLOT, out.includes('id="figure"') ? "" : figureHtml(base, await loadBody(env)));
   // The phone tabs: the rider's own pick (Settings, Phone tabs) in place of the default ones.
   const a = out.indexOf(TABS_START), b = out.indexOf(TABS_END);
   if (a >= 0 && b > a) {
@@ -507,27 +509,39 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/plan/sync" && method === "POST") return syncNow(ctx, today);
   if (path === "/plan/end" && method === "POST") return endPlan(ctx, today);
   const kit = () => loadKit(env);
-  if (path === "/workouts" && method === "GET") return ["strength", "mobility"].includes(url.searchParams.get("s")) ? gymLibraryPage(ctx, await kit()) : libraryPage(ctx);
-  if (path === "/workouts/exercises" && method === "GET") return exercisesPage(ctx, await kit());
+  if (path === "/workouts" && method === "GET") return ["strength", "mobility"].includes(url.searchParams.get("s")) ? gymLibraryPage(ctx, await kit(), await loadOwn(env)) : libraryPage(ctx);
+  if (path === "/workouts/exercises" && method === "GET") return exercisesPage(ctx, await kit(), await loadOwn(env));
   if (path === "/workouts/kit" && method === "POST") {
     const form = await request.formData(), back = String(form.get("back") || "");
     await saveKit(env, form.getAll("kit").map(String));
     return redirect(base + (/^\/workouts[/?]/.test(back) ? back : "/workouts?s=strength"));
   }
+  // Building a session: a new one, a copy of a library one (its id), or changing an own one.
+  const bm = path.match(/^\/workouts\/build(?:\/([a-z0-9-]+))?$/);
+  if (bm && method === "GET") {
+    const id = bm[1] || "", [k, own] = await Promise.all([kit(), loadOwn(env)]), from = gymById(id) || own.find((o) => o.id === id);
+    if (id && !from) return workoutNotFound(base);
+    const kind = String(url.searchParams.get("s"));
+    return buildPage(ctx, from ? copyOf(from, k) : cleanOwn({ kind: ["mobility", "physio"].includes(kind) ? kind : "strength" }).s, k, from && !from.own ? from : null);
+  }
+  if (bm && method === "POST") return saveSession(ctx, await request.formData(), today);
   const xm = path.match(/^\/workouts\/exercise\/([a-z0-9]+)$/);
   if (xm && method === "GET") {
     const x = exerciseById(xm[1]);
     return x ? exercisePage(ctx, x) : workoutNotFound(base);
   }
-  const gm = path.match(/^\/workouts\/session\/([a-z0-9-]+)(\/put)?$/);
+  const gm = path.match(/^\/workouts\/session\/([a-z0-9-]+)(\/put|\/delete)?$/);
   if (gm) {
-    const s = gymById(gm[1]);
+    const [k, plan, own] = await Promise.all([kit(), loadPlan(env), gm[1].startsWith("my-") ? loadOwn(env) : ([] as GymSession[])]);
+    // A deleted own session still opens from the days it's on.
+    const s = gymById(gm[1]) || own.find((o) => o.id === gm[1]) || Object.keys(plan?.gym || {}).flatMap((d) => gymOn(plan, d)).find((x) => x.s.id === gm[1])?.s;
     if (!s) return workoutNotFound(base);
-    if (!gm[2] && method === "GET") {
-      const [k, plan] = await Promise.all([kit(), loadPlan(env)]);
-      return sessionPage(ctx, s, k, today, plan);
+    if (!gm[2] && method === "GET") return sessionPage(ctx, s, k, today, plan, "", own.includes(s));
+    if (gm[2] === "/delete" && method === "POST") {
+      await deleteOwn(env, s.id);
+      return redirect(`${base}/workouts?s=${s.kind}&c=own`);
     }
-    if (gm[2] && method === "POST") return useSession(ctx, s, await request.formData(), today);
+    if (gm[2] === "/put" && method === "POST") return useSession(ctx, s, await request.formData(), today);
   }
   const wm = path.match(/^\/workouts\/([a-z0-9-]+)(\/send)?$/);
   if (wm) {
@@ -547,6 +561,11 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path.startsWith("/push/") && method === "POST") return pushAction(request, env, path);
   if (path === "/settings/push" && method === "POST") return savePushKinds(ctx, await request.formData());
   if (path === "/settings/tabs" && method === "POST") return saveTabs(ctx, await request.formData());
+  if (path === "/settings/figure" && method === "POST") {
+    const form = await request.formData();
+    await saveBody(env, String(form.get("body") || ""));
+    return form.get("ask") ? new Response(null, { status: 204 }) : redirect(`${base}/settings?figure=saved#figure`);
+  }
   if (path === "/settings/claude" && method === "POST") return claudeKeyAction(ctx, await request.formData());
   // Picking the account, riders and the Intervals.icu webhook are the owner's.
   if (path.startsWith("/settings/") && !ctx.isOwner) return redirect(base + "/settings");
@@ -642,6 +661,26 @@ async function sendWorkout(ctx: any, w: Workout, form: any) {
 
 // Puts a strength or mobility session on a day of the plan (and the calendar), or only on the calendar when there's no
 // plan or the day is outside it.
+// The builder's Save. Days ahead that have the session follow a change.
+async function saveSession(ctx: any, form: any, today: string) {
+  const { env, base, owner } = ctx;
+  let raw: any = null;
+  try {
+    raw = JSON.parse(String(form.get("def") || ""));
+  } catch {}
+  const got = cleanOwn(raw), kit = await loadKit(env);
+  if (got.error) return buildPage(ctx, got.s, kit, null, got.error);
+  const { s, error } = await saveOwn(env, got.s);
+  if (error) return buildPage(ctx, got.s, kit, null, error);
+  const plan = got.s.id ? await loadPlan(env) : null;
+  let late = "";
+  if (plan && refreshOwn(plan, s, today)) {
+    if (owner) await syncPlan(owner.cred, plan, today).catch(() => (late = "&late=1"));
+    await savePlan(env, plan);
+  }
+  return redirect(`${base}/workouts/session/${s.id}?saved=1${late}`);
+}
+
 async function useSession(ctx: any, s: GymSession, form: any, today: string) {
   const { env, base, owner } = ctx, date = String(form.get("date") || "");
   const [kit, plan] = await Promise.all([loadKit(env), loadPlan(env)]);

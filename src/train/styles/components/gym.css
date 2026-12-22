@@ -383,3 +383,268 @@ canvas[data-still] {
   font-size: 13px;
   color: var(--muted);
 }
+
+/* Man or woman: the question on the first visit, and the row in Settings. */
+#bodyask {
+  width: min(400px, calc(100% - 32px));
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--ink);
+}
+#bodyask::backdrop,
+#b-pick::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+#bodyask h2 {
+  margin: 0 0 16px;
+  font-size: 19px;
+  text-align: center;
+}
+#bodyask h2:focus {
+  outline: none;
+}
+#bodyask .note {
+  margin: 14px 0 0;
+  text-align: center;
+}
+.bodypick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  max-width: 360px;
+}
+.bodypick button {
+  padding: 12px 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+}
+.bodypick button:hover {
+  border-color: var(--muted);
+}
+.bodypick button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.bodypick canvas {
+  height: 130px;
+  margin-bottom: 8px;
+}
+
+/* "Build your own", first in the list. */
+.gymgrid .newcard {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+}
+.gymgrid[data-view="dense"] .newcard {
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+.newcard i,
+.nostill {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 22px;
+  font-style: normal;
+  font-weight: 500;
+}
+.newcard b,
+.newcard small {
+  display: block;
+}
+.newcard b {
+  font-weight: 650;
+}
+.newcard small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.gymgrid[data-view="dense"] .newcard small {
+  display: none;
+}
+/* A typed-in exercise has no picture: its first letter. */
+.nostill {
+  margin: 0 22px;
+  color: var(--muted);
+  font-size: 17px;
+  font-weight: 600;
+}
+.exrow .exnote {
+  color: var(--ink);
+}
+
+/* The builder. */
+.tday > .flash:not([hidden]) + .hero {
+  margin-top: 20px;
+}
+#b-err {
+  margin-bottom: 20px;
+}
+.build label[for] {
+  margin-top: 18px;
+}
+.b-kind {
+  width: fit-content;
+  margin-top: 16px;
+}
+.b-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+#b-list {
+  margin-bottom: 12px;
+}
+.b-item {
+  border-top: 1px solid var(--line);
+}
+.b-item > summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 0;
+  list-style: none;
+  cursor: pointer;
+}
+.b-item > summary::-webkit-details-marker {
+  display: none;
+}
+.b-item > summary::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 4px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.b-item[open] > summary::after {
+  transform: rotate(-135deg);
+}
+.b-item canvas {
+  flex: none;
+  width: 84px;
+  height: 68px;
+}
+.b-item > summary > span {
+  flex: 1;
+  min-width: 0;
+}
+.b-item summary b,
+.b-item summary small {
+  display: block;
+}
+.b-item summary b {
+  font-weight: 600;
+}
+.b-item summary small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.b-edit {
+  display: grid;
+  gap: 12px;
+  padding: 4px 0 18px;
+}
+.b-step {
+  display: flex;
+  align-items: center;
+}
+.b-step span {
+  flex: 1;
+  font-weight: 600;
+}
+.b-step output {
+  width: 84px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.b-step button {
+  width: 44px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 20px;
+  touch-action: manipulation;
+}
+.b-opts,
+.b-foot {
+  display: flex;
+  gap: 8px;
+}
+.b-foot button:last-child {
+  margin-left: auto;
+}
+#b-pick {
+  width: min(560px, 100%);
+  max-width: none;
+  height: min(86dvh, 820px);
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--ink);
+}
+#b-pick[open] {
+  display: flex;
+  flex-direction: column;
+}
+.b-top {
+  display: flex;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.b-rows {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+}
+.b-rows h3 {
+  margin: 18px 0 8px;
+}
+.b-rows .exrow {
+  width: 100%;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  font-weight: 400;
+}
+.b-rows .exrow em {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+.b-rows .exrow.in em {
+  color: var(--muted);
+}
+@media (max-width: 560px) {
+  /* From the bottom, like the More sheet. */
+  #b-pick {
+    margin: auto 0 0;
+    border-radius: 18px 18px 0 0;
+  }
+}

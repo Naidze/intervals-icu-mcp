@@ -4,10 +4,12 @@
 
 import { DATE_RE } from "../util.js";
 import { AREAS, EXERCISES, KIT, KITS, MUSCLE, exerciseById, hasKit, needsText, type Exercise, type Kit } from "./exercises.js";
+import { BUILD_JS } from "./gymbuild.js";
 import { MOVES } from "./figure/poses.js";
-import { GYM, GYM_CATS, SPORT_TEXT, doseText, gymItems, gymMinutes, gymOn, secsText, warmUpOf, type GymItem, type GymKind, type GymSession } from "./gym.js";
+import { GYM, GYM_CATS, SPORT_TEXT, doseText, gymItems, gymMinutes, gymOn, kindText, secsText, warmUpOf, type Body, type GymItem, type GymKind, type GymSession } from "./gym.js";
 import type { Child } from "./jsx.js";
-import { trainPage } from "./layout.js";
+import { render } from "./jsx.js";
+import { ActRow, OpenRow, trainPage } from "./layout.js";
 import { dayLabel } from "./planpages.js";
 import { Hero, HeroStats } from "./todaypage.js";
 import { CATS_JS, LEN_JS, NeedOwner, Pick, SearchBox, SportSwitch, VIEW_EARLY_JS, VIEW_JS, ViewToggle, fold, matches, searchJs, words } from "./workoutpages.js";
@@ -58,8 +60,8 @@ const KitMenu = ({ base, kit, back }: { base: string; kit: Kit[] | null; back: s
   </details>
 );
 // Sessions | Exercises
-const Tabs = ({ base, kind, on, forDay, children }: { base: string; kind: GymKind; on: "sessions" | "exercises"; forDay: string; children: Child }) => {
-  const s = kind, n = { sessions: GYM.filter((x) => x.kind === kind).length, exercises: EXERCISES.filter((x) => x.mob === (kind === "mobility")).length };
+const Tabs = ({ base, kind, on, own, forDay, children }: { base: string; kind: GymKind; on: "sessions" | "exercises"; own: GymSession[]; forDay: string; children: Child }) => {
+  const s = kind, n = { sessions: [...own, ...GYM].filter((x) => x.kind === kind).length, exercises: EXERCISES.filter((x) => x.mob === (kind === "mobility")).length };
   return (
     <div class="gymtabs">
     <nav aria-label="Show">
@@ -71,7 +73,7 @@ const Tabs = ({ base, kind, on, forDay, children }: { base: string; kind: GymKin
   );
 };
 // The part both lists share: title, tabs, search row, chips, count.
-function listPage(ctx: Ctx, o: { kind: GymKind; tab: "sessions" | "exercises"; path: string; unit: string; note: string; blurb?: string; kit: Kit[] | null; menus?: Child; cats: Child; shown: number; search: string; keep: Record<string, string>; cards: Child }) {
+function listPage(ctx: Ctx, o: { kind: GymKind; tab: "sessions" | "exercises"; path: string; unit: string; note: string; blurb?: string; kit: Kit[] | null; own: GymSession[]; menus?: Child; cats: Child; shown: number; search: string; keep: Record<string, string>; cards: Child }) {
   const { base, owner, url } = ctx, forDay = dayOf(url);
   return trainPage(
     base,
@@ -82,7 +84,7 @@ function listPage(ctx: Ctx, o: { kind: GymKind; tab: "sessions" | "exercises"; p
         <h1>Workouts</h1>
         <SportSwitch base={base} on={o.kind} forDay={forDay} />
       </div>
-      <Tabs base={base} kind={o.kind} on={o.tab} forDay={forDay}>
+      <Tabs base={base} kind={o.kind} on={o.tab} own={o.own} forDay={forDay}>
         <KitMenu base={base} kit={o.kit} back={url.pathname.slice(base.length) + url.search} />
       </Tabs>
       {forDay ? <div class="flash">Pick a session for {dayLabel(forDay)}.</div> : null}
@@ -108,21 +110,24 @@ function listPage(ctx: Ctx, o: { kind: GymKind; tab: "sessions" | "exercises"; p
   );
 }
 
+/** "For cycling", or whose own session it is. */
+const tag = (s: GymSession) => (s.physio ? "Yours · physio" : s.own ? "Yours" : SPORT_TEXT[s.sport]);
 const CARD = "wk no-underline bg-card border border-solid border-line rounded-[14px] transition-[border-color] duration-150 hover:border-accent";
 
-export function gymLibraryPage(ctx: Ctx, kit: Kit[] | null) {
+export function gymLibraryPage(ctx: Ctx, kit: Kit[] | null, own: GymSession[]) {
   const { base, url } = ctx, kind = kindOf(url), forDay = dayOf(url), get = (k: string) => url.searchParams.get(k) || "";
   const cats = GYM_CATS[kind], cat = cats.find((c) => c[0] === get("c")), sport = !cat && ["ride", "run"].includes(get("c")) ? get("c") : "", len = LENGTHS.find((l) => l[0] === get("d"));
   const search = get("q").trim().slice(0, 60), ws = words(search);
-  const list = GYM.filter((s) => s.kind === kind && (!cat || s.cat === cat[0]) && (!sport || s.sport === sport || s.sport === "both"))
+  const mine = own.filter((s) => s.kind === kind), yours = get("c") === "own";
+  const list = [...mine, ...(yours ? [] : GYM)].filter((s) => s.kind === kind && (!cat || s.cat === cat[0]) && (!sport || s.sport === sport || s.sport === "both"))
     .map((s) => {
       const items = gymItems(s, kit || []);
-      return { s, items, min: gymMinutes(s, items), hay: fold([s.n, s.about, cats.find((c) => c[0] === s.cat)![1], SPORT_TEXT[s.sport], ...items.map((i) => i.x.n)].join(" ")) };
+      return { s, items, min: gymMinutes(s, items), hay: fold([s.n, s.about, s.own ? "yours own" : cats.find((c) => c[0] === s.cat)![1], tag(s), ...items.map((i) => i.x.n)].join(" ")) };
     })
     .filter((x) => !len || len[2](x.min));
-  const href = (c: string, d = len?.[0] || "") => `${base}/workouts${query({ s: kind, c, d, for: forDay, q: search })}`, c = cat?.[0] || sport;
+  const href = (c: string, d = len?.[0] || "") => `${base}/workouts${query({ s: kind, c, d, for: forDay, q: search })}`, c = yours ? "own" : cat?.[0] || sport;
   return listPage(ctx, {
-    kind, kit, tab: "sessions", path: "/workouts", unit: "session", search, blurb: cat?.[2],
+    kind, kit, own, tab: "sessions", path: "/workouts", unit: "session", search, blurb: cat?.[2],
     note: kit?.length ? "fit your equipment" : "no equipment needed",
     shown: list.filter((x) => matches(x.hay, ws)).length,
     keep: { c, d: len?.[0] || "" },
@@ -138,22 +143,33 @@ export function gymLibraryPage(ctx: Ctx, kit: Kit[] | null) {
     cats: (
       <>
         <Pick href={href("")} on={!c}>All</Pick>
+        <Pick href={href("own")} on={yours}>Yours</Pick>
         <Pick href={href("ride")} on={sport === "ride"}>For cycling</Pick>
         <Pick href={href("run")} on={sport === "run"}>For running</Pick>
         {cats.map((x) => <Pick href={href(x[0])} on={cat === x}>{x[1]}</Pick>)}
       </>
     ),
-    cards: list.map(({ s, items, min, hay }) => (
+    cards: (
+      <>
+      {!cat && !sport && !len ? (
+        <a class={`${CARD} newcard`} href={`${base}/workouts/build${query({ s: kind })}`}>
+          <i aria-hidden="true">+</i>
+          <span><b>Build your own</b><small>{kind === "mobility" ? "Stretches, or what your physio gave you" : "Your exercises, sets and rests"}</small></span>
+        </a>
+      ) : null}
+      {list.map(({ s, items, min, hay }) => (
       <a data-q={hay} hidden={!matches(hay, ws)} class={CARD} href={`${base}/workouts/session/${s.id}${query({ for: forDay })}`}>
         <h3>{s.n}</h3>
-        <div class="wkmeta">{min} min · {items.length} exercises<span class="wklvl"> · {SPORT_TEXT[s.sport].toLowerCase()}</span></div>
-        <div class="stills">{items.slice(0, 4).map((i) => <Still id={i.x.id} />)}</div>
+        <div class="wkmeta">{min} min · {items.length} exercise{items.length === 1 ? "" : "s"}<span class="wklvl"> · {tag(s).toLowerCase()}</span></div>
+        <div class="stills">{items.filter((i) => i.x.id).slice(0, 4).map((i) => <Still id={i.x.id} />)}</div>
       </a>
-    )),
+      ))}
+      </>
+    ),
   });
 }
 
-export function exercisesPage(ctx: Ctx, kit: Kit[] | null) {
+export function exercisesPage(ctx: Ctx, kit: Kit[] | null, own: GymSession[]) {
   const { base, url } = ctx, kind = kindOf(url), forDay = dayOf(url), get = (k: string) => url.searchParams.get(k) || "";
   const areas = AREAS[kind], area = areas.find((a) => a[0] === get("c")), search = get("q").trim().slice(0, 60), ws = words(search);
   const list = EXERCISES.filter((x) => x.mob === (kind === "mobility") && (!area || x.area === area[0])).map((x) => ({
@@ -161,7 +177,7 @@ export function exercisesPage(ctx: Ctx, kit: Kit[] | null) {
   }));
   const href = (c: string) => `${base}/workouts/exercises${query({ s: kind, c, for: forDay, q: search })}`;
   return listPage(ctx, {
-    kind, kit, tab: "exercises", path: "/workouts/exercises", unit: kind === "mobility" ? "move" : "exercise", search,
+    kind, kit, own, tab: "exercises", path: "/workouts/exercises", unit: kind === "mobility" ? "move" : "exercise", search,
     note: "working muscles in red",
     shown: list.filter((x) => matches(x.hay, ws)).length,
     keep: { c: area?.[0] || "" },
@@ -182,6 +198,37 @@ export function exercisesPage(ctx: Ctx, kit: Kit[] | null) {
 }
 
 // ---------- the athlete ----------
+const BODIES: [Body, string][] = [["man", "Man"], ["woman", "Woman"]];
+const BodyPick = ({ on }: { on?: Body | null }) => (
+  <div class="bodypick">
+    {BODIES.map(([id, name]) => (
+      <button type="submit" name="body" value={id} aria-pressed={on === undefined ? undefined : on === id ? "true" : "false"}>
+        <canvas data-still="goblet" data-body={id} aria-hidden="true"></canvas>
+        {name}
+      </button>
+    ))}
+  </div>
+);
+/** What the router writes on pages with the athlete: the rider's choice, or the question when there's none yet. */
+export const figureHtml = (base: string, body: Body | null) =>
+  render(
+    body ? (
+      <script dangerouslySetInnerHTML={{ __html: `window.WN_BODY="${body}"` }} />
+    ) : (
+      <dialog id="bodyask" data-save={`${base}/settings/figure`} aria-labelledby="bodyask-h">
+        <h2 id="bodyask-h" tabindex={-1} autofocus>Who should show the exercises?</h2>
+        <BodyPick />
+        <p class="note">You can change it in Settings.</p>
+      </dialog>
+    )
+  );
+/** Settings, 3D athlete: a tap saves. */
+export const FigureCard = ({ base, body, saved }: { base: string; body: Body | null; saved: boolean }) => (
+  <form method="post" action={`${base}/settings/figure`}>
+    <p class={saved ? "note mt-0 text-accent" : "note mt-0"}>{saved ? "Saved." : "Shows every exercise and stretch."}</p>
+    <BodyPick on={body} />
+  </form>
+);
 const Seg = ({ label, children }: { label: string; children: Child }) => <div class="figseg" role="group" aria-label={label}>{children}</div>;
 const VIEWS: [string, string][] = [["Side", "0,.1"], ["3/4", ".62,.2"], ["Front", "1.5708,.1"], ["Back", "-1.5708,.1"], ["Top", "0,1.35"]];
 /** The moving 3D athlete. `ids`: one exercise, or several that take turns. */
@@ -198,10 +245,6 @@ const Stage = ({ ids, label, full = false }: { ids: string[]; label: string; ful
           <button type="button" data-speed=".35" aria-pressed="false">Slow</button>
           <button type="button" data-speed="0" aria-pressed="false">Pause</button>
         </Seg>
-        <Seg label="Body">
-          <button type="button" data-body="man" aria-pressed="true">Man</button>
-          <button type="button" data-body="woman" aria-pressed="false">Woman</button>
-        </Seg>
         <Seg label="Look">
           <button type="button" data-look="athlete" aria-pressed="true">Athlete</button>
           <button type="button" data-look="muscles" aria-pressed="false">Muscles</button>
@@ -212,28 +255,34 @@ const Stage = ({ ids, label, full = false }: { ids: string[]; label: string; ful
 );
 
 /** The exercises of a session as rows: picture, name, sets and reps. */
-const ExRows = ({ base, items, from }: { base: string; items: GymItem[]; from: string }) => (
+const ExRows = ({ base, items, from, kit }: { base: string; items: GymItem[]; from: string; kit: Kit[] | null }) => (
   <div class="exrows">
-    {items.map((i) => (
-      <a class="exrow" href={`${base}/workouts/exercise/${i.x.id}${query({ from })}`}>
-        <Still id={i.x.id} />
+    {items.map((i) => {
+      const El = i.x.id ? "a" : "div";
+      return (
+      <El class="exrow" href={i.x.id ? `${base}/workouts/exercise/${i.x.id}${query({ from })}` : undefined}>
+        {i.x.id ? <Still id={i.x.id} /> : <i class="nostill" aria-hidden="true">{i.x.n[0].toUpperCase()}</i>}
         <span>
           <b>{i.x.n}</b>
           <small>
             {doseText(i)}
             {i.rest >= 30 ? ` · rest ${secsText(i.rest)}` : ""}
             {i.instead ? ` · instead of ${midSentence(i.instead.n)}` : ""}
+            {from.startsWith("my-") && !hasKit(i.x, kit || []) ? ` · needs ${needsText(i.x).toLowerCase()}` : ""}
           </small>
+          {i.note ? <small class="exnote">{i.note}</small> : null}
         </span>
-        <em aria-hidden="true">›</em>
-      </a>
-    ))}
+        {i.x.id ? <em aria-hidden="true">›</em> : null}
+      </El>
+      );
+    })}
   </div>
 );
 
-export function sessionPage({ base, url, owner }: Ctx, s: GymSession, kit: Kit[] | null, today: string, plan: Plan | null, msg = "") {
-  const items = gymItems(s, kit || []), min = gymMinutes(s, items), strength = s.kind === "strength", cat = GYM_CATS[s.kind].find((c) => c[0] === s.cat)!, warm = warmUpOf(s);
+export function sessionPage({ base, url, owner }: Ctx, s: GymSession, kit: Kit[] | null, today: string, plan: Plan | null, msg = "", mine = false) {
+  const items = gymItems(s, kit || []), min = gymMinutes(s, items), strength = s.kind === "strength", cat = GYM_CATS[s.kind].find((c) => c[0] === s.cat) || ["own", "Yours"], warm = warmUpOf(s);
   const sent = url.searchParams.get("sent") || "", swapped = items.some((i) => i.instead);
+  const ids = [...new Set(items.map((i) => i.x.id).filter(Boolean))];
   const forDay = dayOf(url) >= today ? dayOf(url) : today;
   const on = plan ? Object.keys(plan.gym || {}).filter((d) => d >= today && gymOn(plan, d).some((x) => x.s.id === s.id)).sort() : [];
   return trainPage(
@@ -241,11 +290,11 @@ export function sessionPage({ base, url, owner }: Ctx, s: GymSession, kit: Kit[]
     s.n,
     <div class="tday">
       <a class="back" href={`${base}/workouts${query({ s: s.kind, c: s.cat })}`}>← {cat[1]}</a>
-      {msg ? <div class="flash err">{msg}</div> : DATE_RE.test(sent) ? <div class="flash ok">Added to your Intervals.icu calendar on {dayLabel(sent)}.</div> : null}
-      <Hero eyebrow={`${strength ? "Strength" : "Mobility"} · ${SPORT_TEXT[s.sport]}`} title={s.n}>
-        <p class="lead">{s.about}</p>
+      {msg ? <div class="flash err">{msg}</div> : DATE_RE.test(sent) ? <div class="flash ok">Added to your Intervals.icu calendar on {dayLabel(sent)}.</div> : url.searchParams.get("saved") ? <div class="flash ok">Saved.{url.searchParams.get("late") ? " Intervals.icu couldn't be reached, so your calendar still has the old one: use Sync now on the Plan page." : ""}</div> : null}
+      <Hero eyebrow={`${kindText(s)} · ${s.own ? "Yours" : SPORT_TEXT[s.sport]}`} title={s.n}>
+        {s.about ? <p class="lead">{s.about}</p> : null}
       </Hero>
-      <Stage ids={items.map((i) => i.x.id)} label={s.n} />
+      {ids.length ? <Stage ids={ids} label={s.n} /> : null}
       <HeroStats
         items={[
           [`${min} min`, "Duration"],
@@ -259,16 +308,28 @@ export function sessionPage({ base, url, owner }: Ctx, s: GymSession, kit: Kit[]
       <p class="note gymhow">
         {strength
           ? `${warm ? `Warm up for ${warm} minutes first: an easy spin, a jog or a brisk walk. ` : ""}Stop each set when you could still do two more with good form.`
-          : "Go to a gentle pull, never pain, and keep breathing."}
+          : s.physio ? "Do them the way your physio showed you. If something hurts more than they said it would, stop and ask them." : "Go to a gentle pull, never pain, and keep breathing."}
       </p>
-      <ExRows base={base} items={items} from={s.id} />
-      <div class="actrow">
+      <ExRows base={base} items={items} from={s.id} kit={kit} />
+      {s.own ? null : <div class="actrow">
         <span>
           <b>Your equipment</b>
           <small>{kit?.length ? kit.map((k) => KIT[k]).join(", ") : "None set"}{swapped ? ". Some exercises are swapped to fit it." : ""}</small>
         </span>
         <KitMenu base={base} kit={kit} back={url.pathname.slice(base.length) + (dayOf(url) ? query({ for: dayOf(url) }) : "")} />
-      </div>
+      </div>}
+      {s.own ? null : <ActRow title="Make it your own" sub="Copy it and change anything." button="Copy" label="Copy this session" href={`${base}/workouts/build/${s.id}`} />}
+      {mine ? (
+        <>
+          <ActRow title="Change this session" sub="Days you already put it on follow." button="Edit" label="Edit this session" href={`${base}/workouts/build/${s.id}`} />
+          <OpenRow title="Delete this session" sub="Days you already put it on keep it." button="Delete">
+            <form method="post" action={`${base}/workouts/session/${s.id}/delete`} onsubmit="return confirm('Delete this session from your list?')">
+              <p class="note mt-0">It goes from your list for good.</p>
+              <button class="danger" type="submit">Delete it</button>
+            </form>
+          </OpenRow>
+        </>
+      ) : null}
       {plan || owner ? (
         <form method="post" action={`${base}/workouts/session/${s.id}/put`}>
           <h2>Use this session</h2>
@@ -356,7 +417,7 @@ export const GymRows = ({ base, plan, date }: { base: string; plan: Plan; date: 
       {list.map(({ s, e }) => (
         <a class="gymcard" href={`${base}/workouts/session/${s.id}`}>
           <span class="gymcard-h">
-            <span><b>{s.n}</b><small>{s.kind === "strength" ? "Strength" : "Mobility"} · {e.min} min</small></span>
+            <span><b>{s.n}</b><small>{kindText(s)} · {e.min} min</small></span>
             <em aria-hidden="true">›</em>
           </span>
           <span class="stills">{e.x.slice(0, 4).map((id) => <Still id={id} />)}</span>
@@ -365,3 +426,73 @@ export const GymRows = ({ base, plan, date }: { base: string; plan: Plan; date: 
     </div>
   );
 };
+
+// ---------- the builder ----------
+/** `from`: the library session it was copied from. The list, the steppers and the picker are gymbuild.ts. */
+export function buildPage({ base, url }: Ctx, s: GymSession, kit: Kit[] | null, from: GymSession | null, msg = "") {
+  const kind = s.physio ? "physio" : s.kind, back = from || (s.id ? s : null);
+  const def = { id: s.id, kind, n: s.n, about: s.about, own: s.own || [] };
+  // What the script needs of each exercise: name, each side, held, seconds a rep, needs equipment.
+  const ex = Object.fromEntries(EXERCISES.map((x) => [x.id, [x.n, +x.side, +x.hold, x.rep, x.kit.length, +x.mob]]));
+  const json = JSON.stringify({ def, ex }).replace(/</g, "\\u003c");
+  return trainPage(
+    base,
+    s.id ? "Edit session" : "New session",
+    <div class="tday build">
+      <a class="back" href={back ? `${base}/workouts/session/${back.id}` : `${base}/workouts${query({ s: s.kind })}`}>← {back ? back.n : s.kind === "mobility" ? "Mobility" : "Strength"}</a>
+      <Hero eyebrow={from ? `Copied from ${from.n}` : s.id ? kindText(s) : "Your own"} title={s.id ? "Edit session" : "New session"} />
+      <div class="flash err" id="b-err" role="alert" hidden={!msg}>{msg}</div>
+      <form method="post" action={`${base}/workouts/build`} id="b-form">
+        <input type="hidden" name="def" id="b-def" />
+        {s.id ? null : (
+          <div class="figseg b-kind" role="radiogroup" aria-label="Kind">
+            {[["strength", "Strength"], ["mobility", "Mobility"], ["physio", "Physio"]].map(([id, n]) => <button type="button" role="radio" data-kind={id} aria-checked={id === kind ? "true" : "false"} aria-pressed={id === kind ? "true" : "false"}>{n}</button>)}
+          </div>
+        )}
+        <p class="note" id="b-physio" hidden={kind !== "physio"}>Type the exercises the way your physio wrote them. The AI coach never changes them.</p>
+        <label for="b-n">Name</label>
+        <input id="b-n" type="text" maxlength={60} autocomplete="off" value={s.n} placeholder="Leg day" />
+        <label for="b-about">What it's for <span class="muted">(optional)</span></label>
+        <input id="b-about" type="text" maxlength={200} autocomplete="off" value={s.about} />
+        <div class="b-head"><h2>Exercises</h2><span id="b-sum" class="muted" aria-live="polite"></span></div>
+        <div id="b-list"></div>
+        <ActRowButton id="b-add" title="From the library" sub="All with the 3D athlete." button="Add" />
+        <ActRowButton id="b-type" title="Type your own" sub="Anything the library doesn't have." button="Type" />
+        <div class="actrow">
+          <span><b>{s.id ? "Save the changes" : "Save the session"}</b><small>{s.id ? "Days you already put it on follow." : "Then put it on any day."}</small></span>
+          <button class="ghost small" type="submit">Save</button>
+        </div>
+      </form>
+      <dialog id="b-pick" aria-label="Add exercises">
+        <div class="b-top">
+          <input type="search" id="b-q" placeholder="Search" aria-label="Search exercises" autocomplete="off" />
+          <button class="ghost small" type="button" id="b-done">Done</button>
+        </div>
+        <div class="b-rows">
+          {(s.kind === "mobility" ? [true, false] : [false, true]).map((mob) => (
+            <section>
+              <h3>{mob ? "Stretches and mobility" : "Strength"}</h3>
+              {EXERCISES.filter((x) => x.mob === mob).map((x) => (
+                <button type="button" class="exrow" data-x={x.id} data-q={fold([x.n, ...x.aka, ...MOVES[x.id].m.map((m) => MUSCLE[m])].join(" "))}>
+                  <Still id={x.id} />
+                  <span><b>{x.n}</b><small>{MOVES[x.id].m.map((m) => MUSCLE[m]).join(", ")}{hasKit(x, kit || []) ? "" : ` · needs ${needsText(x).toLowerCase()}`}</small></span>
+                  <em>Add</em>
+                </button>
+              ))}
+            </section>
+          ))}
+          <p class="note" id="b-none" hidden>Nothing matches. Close this and type your own.</p>
+        </div>
+      </dialog>
+      <script type="application/json" id="b-data" dangerouslySetInnerHTML={{ __html: json }} />
+      <script dangerouslySetInnerHTML={{ __html: BUILD_JS }} />
+    </div>,
+    { active: "/workouts", status: msg ? 400 : 200 }
+  );
+}
+const ActRowButton = ({ id, title, sub, button }: { id: string; title: string; sub: string; button: string }) => (
+  <div class="actrow">
+    <span><b>{title}</b><small>{sub}</small></span>
+    <button class="ghost small" type="button" id={id}>{button}</button>
+  </div>
+);

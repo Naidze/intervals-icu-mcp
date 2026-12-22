@@ -89,7 +89,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   const Cards = () => <LiftCards plan={plan} date={date} traces={liftTrace} base={base} te={te} hrTops={thr?.hrTops} />;
 
   // Strength and mobility from the library: what's on the day, taking it off, and picking one.
-  const gym = gymOn(plan, date), lift = gym.find((x) => x.s.kind === "strength"), mobility = gym.some((x) => x.s.kind === "mobility");
+  const gym = gymOn(plan, date), lift = gym.find((x) => x.s.kind === "strength"), mobility = gym.some((x) => x.s.kind === "mobility" && !x.s.physio);
   const gymRows = !editable ? null : (
     <>
       {gym.map(({ s: g }) => (
