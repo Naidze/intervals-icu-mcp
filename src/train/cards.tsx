@@ -454,18 +454,24 @@ const DraftState = ({ d, today }: { d: any; today: Day }) =>
     <p class="pstate ok">✓ {d.savedText || `Saved for ${dayName(d.date, today)}.`}</p>
   ) : d.status === "replaced" ? (
     <p class="pstate">Changed: see the updated version below.</p>
-  ) : (
-    <p class="pstate">Not saved.</p>
-  );
+  ) : null;
 
 // The preview card under the coach's message: name, length, power graph and steps (or the exercises), the day,
-// and Save / Cancel while it waits.
+// and Save / Cancel while it waits. Cancelled, it folds into one line.
 export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d: any; cid: string; today: Day; error?: string }) {
+  if (d.status === "cancelled")
+    return (
+      <div class="pcard off" id={`pc-${cid}`}>
+        <span class="pname">{d.name}</span>
+        <span>Not saved</span>
+      </div>
+    );
   const ride = d.kind === "ride" || d.kind === "run";
   const sport = d.kind === "run" ? "run" : "ride";
   const u = unitsFor(sport, draftThr(d));
   const w: Partial<Workout> | null = ride ? { steps: d.steps, duration: flatten(d.steps).reduce((a: any, s: any) => a + s.d, 0), sport } : null;
-  const Cancel = () => <button type="submit" name="pact" value="cancel" class="ghost">Cancel</button>;
+  // formnovalidate: the day doesn't matter when cancelling, so a past one must not block it.
+  const Cancel = () => <button type="submit" name="pact" value="cancel" class="ghost" formnovalidate>Cancel</button>;
   let foot: Child;
   // While the coach asks about a line it couldn't read, there's no Save: the answer comes first.
   if (d.status === "pending" && d.question)

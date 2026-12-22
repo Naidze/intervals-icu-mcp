@@ -994,6 +994,9 @@ assert(coachHtml.includes('class="composer"') && coachHtml.includes('id="go"') &
   r = await post("/watts-next/coach", { q: "no", cid: "photo06" }, { accept: "application/json" });
   pj = await r.json();
   assert(pj.updates[0].html.includes("Not saved") && JSON.parse(store.get("train:chat")).find((m) => m.cid === "photo05" && m.draft).draft.status === "cancelled", "no drops the preview");
+  const offCard = pj.updates[0].html;
+  assert(offCard.includes("pcard off") && !offCard.includes("<svg") && !offCard.includes("<form"), "a cancelled preview folds into one line");
+  assert(/value="cancel"[^>]*formnovalidate/.test(draftCard("/watts-next", { ...JSON.parse(store.get("train:chat")).find((m) => m.cid === "photo05" && m.draft).draft, status: "pending", question: "" }, "x2", gToday)), "Cancel skips the date check");
   // not a workout
   photoAnswer = () => ({ kind: "none", question: "" });
   r = await post("/watts-next/coach", { q: "", photo: PHOTO, cid: "photo07" }, { accept: "application/json" });

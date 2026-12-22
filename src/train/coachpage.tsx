@@ -92,7 +92,9 @@ chat.addEventListener('submit',function(e){var f=e.target;if(!f.classList||!f.cl
  var fd=new FormData(f),b=e.submitter,bs=f.querySelectorAll('button'),c=f.closest('.pcard');fd.append('pact',b?b.value:'save');
  for(var i=0;i<bs.length;i++)bs[i].disabled=true;if(b&&b.value==='save')b.textContent='Saving…';
  fetch(f.action,{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
- .then(function(o){if(c&&o.card){c.outerHTML=o.card;hov();}})
+ .then(function(o){if(c&&o.card){var id=c.id;c.outerHTML=o.card;hov();
+  // A cancelled card folds into one line: keep that line in view.
+  var n=document.getElementById(id);if(n&&n.classList.contains('off'))n.scrollIntoView({block:'nearest'});}})
  .catch(function(){for(var i=0;i<bs.length;i++)bs[i].disabled=false;if(b&&b.value==='save')b.textContent='Save';var p=c&&c.querySelector('p.perr');if(c&&!p){p=document.createElement('p');p.className='perr';f.parentNode.insertBefore(p,f);}if(p)p.textContent="Couldn't reach the coach. Check your connection and try again.";});});
 ask.addEventListener('submit',function(e){e.preventDefault();var v=q.value;q.value='';grow();if(desk)q.focus();send(v);});
 document.querySelector('.sugg').addEventListener('submit',function(e){e.preventDefault();if(e.submitter)send(e.submitter.value);});
