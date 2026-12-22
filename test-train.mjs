@@ -715,6 +715,9 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   assert(kits.every((k) => G2.GYM.every((s) => { const it = G2.gymItems(s, k); return it.length >= 3 && it.every((i) => hasKit(i.x, k)) && new Set(it.map((i) => i.x.id)).size === it.length; })), "gym: with any equipment a session keeps at least three exercises, no repeats, nothing the rider lacks");
   const mins = (kind) => G2.GYM.filter((s) => s.kind === kind).map((s) => G2.gymMinutes(s, G2.gymItems(s, KITS)));
   assert(mins("mobility").some((m) => m >= 25 && m <= 35) && mins("mobility").some((m) => m >= 55 && m <= 65) && mins("mobility").some((m) => m <= 12), "gym: mobility comes short, for half an hour and for an hour");
+  const inGym = new Set(G2.GYM.flatMap((s) => G2.gymItems(s, KITS).map((i) => i.x.id))), added = "frontsquat walklunge boxjump legpress legext sumo kbswing legcurl nordic crunch situp russian pallof abwheel hangleg copenhagen benchpress dips curl triext latraise latpull cablerow facepull farmer burpee pullup chinup".split(" ");
+  assert(added.every((id) => inGym.has(id)), `gym: every one of the newer exercises is in a ready-made session (${added.filter((id) => !inGym.has(id)).join(", ")})`);
+  assert(G2.gymItems(G2.gymById("s-pull"), ["pullbar"])[0].x.id === "pullup" && G2.gymItems(G2.gymById("s-pull"), [])[0].instead?.id === "pullup", "gym: pull-ups with a bar, something else without one");
   const heavy = G2.gymById("s-heavy"), swapped = G2.gymItems(heavy, ["dumbbells"]);
   assert(swapped[0].instead && G2.gymItems(heavy, KITS).every((i) => !i.instead), "gym: says what was swapped for the equipment");
   assert(G2.gymItems(heavy, [], swapped.map((i) => i.x.id)).map((i) => i.x.id).join() === swapped.map((i) => i.x.id).join(), "gym: a planned session keeps the exercises it was put there with");

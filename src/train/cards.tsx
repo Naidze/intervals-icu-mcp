@@ -17,6 +17,7 @@ import { render, type Child } from "./jsx.js";
 import { nightText } from "./night.js";
 import { ZonesFold } from "./zonescard.js";
 import type { Day, Plan, Workout } from "../types.js";
+import { gymDone } from "./gym.js";
 
 // Last night's watch data (night.ts), as a footer-style row under the reasons (the Readiness page; Today for
 // riders without one): left out (why, and "Count it"),
@@ -389,7 +390,7 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
         ) : ride ? (
           <span>{l.commute ? "Commute" : "Extra ride"}</span>
         ) : isMain ? (
-          list.length > 1 || !gym ? <span class="pill main">Main session</span> : <span>Your coach's session</span>
+          list.length > 1 || !gym ? <span class="pill main">Main session</span> : <span>{gymDone(plan, date) ? "From your watch" : "Your coach's session"}</span>
         ) : (
           <span>{gym ? "Extra session" : "Not counted as strength"}</span>
         );

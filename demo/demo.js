@@ -1,7 +1,8 @@
 // Portfolio demo: the pages are static snapshots, so forms can't post. Show a note instead, and give the
 // Coach chat canned answers (worked out when the snapshot was made) so it still types and replies. A photo sent
 // in the chat gets a canned workout preview, whose Save and Cancel work on the page only. The camera button doesn't
-// open the camera or the file picker: it sends the sample whiteboard photo (whiteboard.jpg) straight away.
+// open the camera or the file picker: it sends a sample whiteboard photo straight away, first a ride (whiteboard.jpg),
+// then a strength session (whiteboard-strength.jpg).
 (function () {
   var D = window.DEMO || {};
   var NOTES = [
@@ -22,6 +23,13 @@
     [/\/plan\/whatif$/, "In the real app this fits your plan around the change and updates your Intervals.icu calendar, and you can undo it."],
     [/\/plan\/(week|thisweek)$/, "In the real app this re-plans the rest of your plan around the new week."],
     [/\/plan$/, "In the real app this builds a new periodised plan for your goal and sends it to Intervals.icu."],
+    [/\/plan\/strength$/, "In the real app this puts strength and mobility sessions in the whole plan, fitted to your equipment and phase."],
+    [/\/plan\/(sync|end|daily)$/, "In the real app this changes the plan and your Intervals.icu calendar."],
+    [/\/workouts\/kit$/, "In the real app this keeps your equipment, and every session swaps in exercises you can do with it."],
+    [/\/workouts\/build/, "In the real app this saves the session to your own ones, ready to follow or put on a day."],
+    [/\/workouts\/session\/[^/]+\/put$/, "In the real app this puts the session on that day of your plan and on your Intervals.icu calendar."],
+    [/\/workouts\/session\/[^/]+\/(delete|record)$/, "In the real app this deletes the session, or adds it to Intervals.icu with its sets."],
+    [/\/workouts(\/exercises)?$/, "In the real app this searches the library."],
     [/\/send$/, "In the real app this puts the workout on your Intervals.icu calendar, which syncs to Zwift or Garmin."],
   ];
   var timer;
@@ -90,7 +98,7 @@
     var input = document.getElementById("photo"), q = document.getElementById("q");
     if (!input || sending || typeof DataTransfer !== "function") return;
     sending = true;
-    realFetch(D.base + "/whiteboard.jpg").then(function (r) { return r.blob(); }).then(function (b) {
+    realFetch(D.base + (D.board ? "/whiteboard-strength.jpg" : "/whiteboard.jpg")).then(function (r) { return r.blob(); }).then(function (b) {
       var dt = new DataTransfer();
       dt.items.add(new File([b], "whiteboard.jpg", { type: "image/jpeg" }));
       input.files = dt.files;
@@ -105,12 +113,20 @@
   // The chat posts with fetch: answer from the canned replies.
   window.fetch = function (input, init) {
     var url = String(input && input.url ? input.url : input);
+    // A strength session followed to the end: back to its page after the note.
+    var gym = new URL(url, location.href).pathname.match(/^(.*\/workouts\/session\/[^/]+)\/done$/);
+    if (gym) {
+      toast("In the real app this saves your sets and weights for next time and adds them to your Intervals.icu activity.");
+      return new Promise(function (res) {
+        setTimeout(function () { res(new Response(JSON.stringify({ to: gym[1] + "/" }), { headers: { "content-type": "application/json" } })); }, 3200);
+      });
+    }
     if (/\/coach(\/reply)?(\?|$)/.test(new URL(url, location.href).pathname + "?")) {
       var b = init && init.body && init.body.get ? init.body : null;
       var q = b ? String(b.get("q") || "") : "";
       var r = (D.replies || {})[q], P = D.photo, C = D.drafts || {};
       // The preview cards: the photo's and those the coach builds (D.drafts), by id. pending = the one waiting.
-      var cardOf = function (id) { return id === (P && P.cid) ? P : C[id]; };
+      var cardOf = function (id) { return P && id === P.cid ? P : P && P.next && id === P.next.cid ? P.next : C[id]; };
       var body;
       if (b && b.get("pact")) {
         // Save or Cancel on a preview card
@@ -118,8 +134,11 @@
         body = { card: b.get("pact") === "save" ? c.saved : c.cancelled };
         if (D.pending === b.get("did")) D.pending = null;
       } else if (P && b && b.get("photo")) {
-        body = { reply: P.reply, changes: [], via: null, viaNote: P.note, card: P.card };
-        D.pending = P.cid;
+        // The ride first, then the strength session, and so on.
+        var shot = D.board && P.next ? P.next : P;
+        D.board = !D.board;
+        body = { reply: shot.reply, changes: [], via: null, viaNote: shot.note, card: shot.card };
+        D.pending = shot.cid;
       } else if (D.pending && /^\s*(y|yes|yep|yeah|ok|okay|sure|save( it)?|taip)\b[\s.!]*$/i.test(q)) {
         var s = cardOf(D.pending);
         body = { reply: s.savedText, changes: [], via: null, updates: [{ id: D.pending, html: s.saved }] };
