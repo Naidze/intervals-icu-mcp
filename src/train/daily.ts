@@ -16,6 +16,7 @@ import { allSessions } from "./plan.js";
 import { perSecond, scoreRide } from "./score.js";
 import { debriefLine, debriefOf } from "./debrief.js";
 import { workoutById } from "./workouts.js";
+import { applyZones, backfillZones } from "./zones.js";
 import type { Day, Env, Plan, Session } from "../types.js";
 
 // Intervals.icu's record for today already counts today's planned workouts as if they were ridden (it projects
@@ -242,7 +243,7 @@ export async function traceLifts(env: Env, owner: any, plan: Plan, today: Day, t
 const RIDE_CHECK_MS = 3 * 60 * 1000;
 export const ridesCheckDue = (plan: Plan, now = Date.now()) => !!plan && !(plan.ridesCheckedAt && now - Date.parse(plan.ridesCheckedAt) < RIDE_CHECK_MS);
 // What a ride check can change on the pages: each ride's status, workout and score, runs and strength sessions.
-export const ridesSig = (plan: Plan) => JSON.stringify([allSessions(plan || { weeks: [] }).map((s) => [s.date, s.status, s.workoutId, s.actual?.score ?? null]), Object.keys(plan?.lifts || {}), Object.values(plan?.extras || {}).map((l: any[]) => l.map((x) => x.id)), plan?.liftMain || null, plan?.runs || null]);
+export const ridesSig = (plan: Plan) => JSON.stringify([allSessions(plan || { weeks: [] }).map((s) => [s.date, s.status, s.workoutId, s.actual?.score ?? null, !!s.actual?.zones]), Object.keys(plan?.lifts || {}), Object.values(plan?.extras || {}).map((l: any[]) => l.map((x) => [x.id, !!x.zones])), plan?.liftMain || null, plan?.runs || null]);
 export async function checkRides(env: Env, owner: any, today: Day, plan: Plan, ftp: any = null) {
   if (!plan || !owner) return plan;
   if (!ridesCheckDue(plan)) return plan;
@@ -260,6 +261,8 @@ export async function checkRides(env: Env, owner: any, today: Day, plan: Plan, f
   plan.ridesCheckedAt = new Date().toISOString();
   logChanges(plan, changes, today);
   await scoreDone(env, owner, plan, acts, today, ftp, 5000);
+  applyZones(plan, acts);
+  await backfillZones(owner, plan, today);
   if (changes.length || before !== JSON.stringify(allSessions(plan).map((s) => [s.status, s.workoutId]))) {
     await withTimeout(syncPlan(owner.cred, plan, today), 6000, "sync").catch(() => null);
   }
@@ -363,6 +366,7 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
     plan.readiness.aiTries = (plan.readiness.aiTries || 0) + 1;
   }
   if (Array.isArray(acts)) await scoreDone(env, owner, plan, acts, today, athlete?.ftp, end ? Math.max(1000, Math.min(5000, left() - 8000)) : 15000);
+  applyZones(plan, acts);
   if (Array.isArray(acts)) await traceLifts(env, owner, plan, today, end ? Math.max(1000, Math.min(4000, left() - 8000)) : 15000);
   const changes = [...facts, ...great, ...(ai ? ai.changes : adaptToday(plan, today, ready))];
   logChanges(plan, changes, today);

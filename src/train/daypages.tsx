@@ -16,6 +16,7 @@ import { Debrief, Reps, askHref, debriefPins, repCount } from "./debriefcard.js"
 import { AlsoLine, LiftCards, RideLegend, ScoreLine, TeLine, TssTip, scoreVerdict } from "./cards.js";
 import { fuelFor } from "./fuel.js";
 import { teFor } from "./garminready.js";
+import { ZonesFold } from "./zonescard.js";
 import { scoreClass, scoreText } from "./score.js";
 import { Fold, Hero, HeroStats, WorkoutFolds } from "./todaypage.js";
 
@@ -192,6 +193,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
             <Reps d={debrief.d} />
           </Fold>
         ) : null}
+        <ZonesFold z={a?.zones} />
         {name ? (
           <Fold name={name.charAt(0).toUpperCase() + name.slice(1)} hint={[a?.score != null ? scoreText(a.score) : "", s.rpe ? `RPE ${s.rpe}` : ""].filter(Boolean).join(" · ")}>
             <div class="done">

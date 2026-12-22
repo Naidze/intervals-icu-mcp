@@ -4459,4 +4459,43 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   cookie = keepCookie;
 }
 
+// time in zones: kept from the activities a ride check reads, older workouts filled in once
+{
+  const { zonesOf, applyZones, backfillZones } = await import("./src/train/zones.js");
+  const { ZonesFold } = await import("./src/train/zonescard.js");
+  const { render } = await import("./src/train/jsx.js");
+  const act = {
+    id: "z1", type: "Ride", start_date_local: "2026-12-10T18:00:00", moving_time: 3600, icu_ftp: 221, icu_power_zones: [55, 75, 90, 105, 120, 150, 999],
+    icu_zone_times: [["Z1", 2161], ["Z2", 509], ["Z3", 18], ["Z4", 26], ["Z5", 92], ["Z6", 278], ["Z7", 10], ["SS", 26]].map(([id, secs]) => ({ id, secs })),
+    icu_hr_zones: [149, 166, 173, 185, 190, 196, 205], icu_hr_zone_times: [1482, 1185, 413, 4, 0, 0, 0],
+  };
+  const z = zonesOf(act);
+  assert(z.p.join() === "2161,509,18,26,92,288" && z.pTop.join() === "121,165,198,232,265", "zones: Z6 takes in Z7, sweet spot is left out, tops in watts");
+  assert(z.h.join() === "1482,1185,413,4,0,0,0" && z.hTop.join() === "149,166,173,185,190,196", "zones: heart rate with its bpm limits");
+  assert(zonesOf({ id: "x" }) === null && zonesOf({ icu_zone_times: null, icu_hr_zone_times: [0, 0] }) === null, "zones: nothing without data");
+  const html = render(ZonesFold({ z }));
+  assert(html.includes("Power mostly Z1") && html.includes("122–165 W") && html.includes("over 265 W") && html.includes("36 min") && html.includes("&lt;1%"), "zones row: ranges, times and shares");
+  assert((html.match(/<li/g) || []).length === 11, "zones row: heart rate zones above the last one reached are left out");
+  assert(!render(ZonesFold({ z: { h: z.h } })).includes("Power") && ZonesFold({ z: undefined }) === null, "zones row: heart rate alone, or no row at all");
+  const mk = () => ({ weeks: [{ start: "2026-12-07", sessions: [{ date: "2026-12-10", workoutId: "th-3x10", status: "done", actual: { ids: ["z1"] } }] }], extras: { "2026-12-09": [{ id: "g1", kind: "gym" }] } });
+  const p = mk();
+  applyZones(p, null);
+  applyZones(p, [act]);
+  assert(p.weeks[0].sessions[0].actual.zones.p[0] === 2161, "zones: kept with the done workout");
+  const keep = globalThis.fetch;
+  const asked = [];
+  let up = false;
+  globalThis.fetch = async (u) => (asked.push(String(u)), up ? Response.json([act, { id: "g1", icu_hr_zone_times: [600, 60, 0, 0, 0] }]) : new Response("", { status: 500 }));
+  const old = mk(), who = { cred: { athleteId: "i1", apiKey: "k" } };
+  await backfillZones(who, old, "2026-12-22");
+  assert(!old.zonesFilled, "zones: older workouts are tried again when Intervals.icu is down");
+  up = true;
+  await backfillZones(who, old, "2026-12-22");
+  assert(old.zonesFilled && old.weeks[0].sessions[0].actual.zones && old.extras["2026-12-09"][0].zones.h[0] === 600 && asked.at(-1).includes("oldest=2026-12-09"), "zones: older workouts and sessions are filled in");
+  const calls = asked.length;
+  await backfillZones(who, old, "2026-12-22");
+  assert(asked.length === calls, "zones: only once");
+  globalThis.fetch = keep;
+}
+
 console.log(`\nall ${n} train tests passed`);

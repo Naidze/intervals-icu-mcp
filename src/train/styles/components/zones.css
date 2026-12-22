@@ -1,0 +1,68 @@
+/* Time in zones (zonescard.tsx): power and heart rate, a line of numbers over a bar for each zone. */
+.tiz {
+  display: grid;
+  gap: 24px 40px;
+  padding: 4px 0 16px;
+}
+@media (min-width: 561px) {
+  .tiz {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.tiz h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.tiz ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tiz li {
+  display: grid;
+  grid-template-columns: 24px 1fr auto 40px;
+  align-items: baseline;
+  gap: 5px 8px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.tiz li + li {
+  margin-top: 12px;
+}
+.tiz li b,
+.tiz li strong {
+  font-weight: 650;
+}
+.tiz li span,
+.tiz li em {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--muted);
+}
+.tiz li em {
+  text-align: right;
+}
+.tiz li i {
+  grid-column: 1 / -1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--soft);
+  overflow: hidden;
+}
+.tiz li u {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  border-radius: 4px;
+}
+.tiz li.none b,
+.tiz li.none strong {
+  font-weight: 400;
+  color: var(--muted);
+}
+/* On a session's card the row follows its heart rate graph, whose axis label sits right at the bottom. */
+.tday .card.lift details.stepsx {
+  margin-top: 28px;
+}

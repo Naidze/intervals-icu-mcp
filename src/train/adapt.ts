@@ -6,6 +6,7 @@ import { allSessions, minutesOn, pickWorkout } from "./plan.js";
 import { activityIs, sportOf } from "./sport.js";
 import { libraryFor, workoutById } from "./workouts.js";
 import { LIMITS } from "./methods.js";
+import { zonesOf } from "./zones.js";
 import type { Day, Plan, Session } from "../types.js";
 
 const num = (v: number) => (typeof v === "number" && isFinite(v) ? v : null);
@@ -265,7 +266,7 @@ const pickMain = (plan: Plan, list: any, date: Day) => {
   const pick = plan.liftMain?.[date];
   return (pick && list.find((x: any) => x.id === pick && !isCardio(x))) || list.find((x: any) => x.kind === "gym") || null;
 };
-const mainFields = ({ traced, tries, ...rest }: any) => rest;
+const mainFields = ({ traced, tries, zones, ...rest }: any) => rest;
 // Activities of one day as kept sessions (oldest first).
 function daySessions(plan: Plan, activities: any, date: Day) {
   const planned = plannedRunIds(plan), matched = plannedRideIds(plan);
@@ -280,6 +281,7 @@ function daySessions(plan: Plan, activities: any, date: Day) {
       ...(isRide(a) ? { dist: num(a.distance) ? Math.round(a.distance) : null, indoor: a.type === "VirtualRide" || !!a.trainer, ...(isCommute(a) ? { commute: true } : {}) } : {}),
       time: num(a.moving_time) || num(a.elapsed_time) || 0, load: Math.round(num(a.icu_training_load) || 0),
       hr: num(a.average_heartrate) ? Math.round(a.average_heartrate) : null, maxHr: num(a.max_heartrate) ? Math.round(a.max_heartrate) : null,
+      ...(zonesOf(a) ? { zones: zonesOf(a) } : {}),
     }));
 }
 // Whether the day had a main (strength) session, straight from the activities (readiness reads this before

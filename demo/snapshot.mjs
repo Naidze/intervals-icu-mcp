@@ -195,7 +195,7 @@ function activities(oldest, newest) {
       if (a) out.push(a);
       continue;
     }
-    for (const a of [rideFor(d), liftFor(d), physioFor(d), runFor(d), commuteFor(d)]) if (a) out.push(a);
+    for (const a of [rideFor(d), liftFor(d), physioFor(d), runFor(d), commuteFor(d)]) if (a) out.push(withZones(a));
   }
   return out;
 }
@@ -256,6 +256,21 @@ function streams(id) {
     }
   }
   return [{ type: "watts", data: watts }, { type: "heartrate", data: hr }, { type: "time", data: t }];
+}
+// Time in zones, the way Intervals.icu puts it on every activity, counted from the streams above.
+const POWER_TOPS = [55, 75, 90, 105, 120, 150, 999], HR_TOPS = [136, 149, 158, 167, 172, 177, 192];
+const zoneCache = new Map();
+function withZones(a) {
+  if (!zoneCache.has(a.id)) {
+    const get = (t) => streams(a.id).find((s) => s.type === t)?.data;
+    const count = (data, tops) => data.reduce((n, v) => (n[Math.max(0, tops.findIndex((t) => v <= t))]++, n), tops.map(() => 0));
+    const w = get("watts"), h = get("heartrate");
+    zoneCache.set(a.id, {
+      ...(w ? { icu_power_zones: POWER_TOPS, icu_zone_times: count(w.map((v) => (v / FTP) * 100), POWER_TOPS).map((secs, i) => ({ id: `Z${i + 1}`, secs })) } : {}),
+      ...(h ? { icu_hr_zones: HR_TOPS, icu_hr_zone_times: count(h, HR_TOPS) } : {}),
+    });
+  }
+  return { ...a, ...zoneCache.get(a.id) };
 }
 function weighIn(d) {
   const days = (Date.parse(TODAY) - Date.parse(d)) / 864e5;
