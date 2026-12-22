@@ -412,7 +412,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
         {r.form != null && !snap ? ` Form ${Math.round(r.form)}.` : ""}
       </p>
     ) : null;
-    const ring = r ? <ReadyRing score={r.score} /> : null;
+    const ring = r ? <ReadyRing score={r.score} href={`${base}/readiness`} /> : null;
     return (
       <>
         {big ? (
