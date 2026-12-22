@@ -6,6 +6,7 @@ import { HeadTags } from "./pwa.js";
 import { PAGES_JS } from "./pagecache.js";
 import { html, Raw, render, type Child } from "./jsx.js";
 import { TssPop } from "./cards.js";
+import { FIGURE_V } from "./figure/figure.gen.js";
 import { TAILWIND_CSS } from "./styles/tailwind.gen.js";
 
 // Main navigation: a side nav on wide screens (grouped, with the next ride under it) and a bottom tab bar on
@@ -326,6 +327,7 @@ export function trainPage(base: string, title: string, inner: Child, { active = 
         <script dangerouslySetInnerHTML={{ __html: BUSY_JS }} />
         {active == null ? null : <script dangerouslySetInnerHTML={{ __html: TABS_JS }} />}
         {active == null ? null : <script dangerouslySetInnerHTML={{ __html: PAGES_JS }} />}
+        {/data-st(ill|age)=/.test(body) ? <script src={`${base}/figure.js?v=${FIGURE_V}`} defer /> : null}
         {body.includes('class="hov"') ? <script dangerouslySetInnerHTML={{ __html: HOVER_JS }} /> : null}
         {body.includes('class="ring ') ? <script dangerouslySetInnerHTML={{ __html: RING_JS }} /> : null}
       </body>

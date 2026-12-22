@@ -5,6 +5,7 @@
 // notifications (push.ts), which open their page when tapped.
 
 import { SW_PAGES } from "./pagecache.js";
+import { FIGURE_JS } from "./figure/figure.gen.js";
 import { ICON_180, ICON_192, ICON_512 } from "./icons.js";
 
 const BG = "#f4f5f2"; // matches the light page background in layout.js
@@ -82,6 +83,9 @@ export function pwaResponse(base: string, path: string, method: string) {
     return new Response(serviceWorker(base), {
       headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache", "service-worker-allowed": base + "/" },
     });
+  // The 3D athlete (figure/): its address carries a version, so browsers keep it for good.
+  if (path === "/figure.js")
+    return new Response(FIGURE_JS, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=31536000, immutable" } });
   if (path === "/offline") return new Response(OFFLINE(base), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
   if (path === "/icon-192.png") return png(ICON_192);
   if (path === "/icon-512.png") return png(ICON_512);

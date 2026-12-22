@@ -15,6 +15,8 @@ import { debriefPins } from "./debriefcard.js";
 import { DoneWorkout, FuelNote, LiftCards, NightHint, NightRow, OfferCard, ReadyRing, RideLegend, ScoreBadge, ShareFoot, TssTip, UnmatchButton } from "./cards.js";
 import { FEELINGS, isStrengthDay, isWeeklyStrength, longerOption, sessionsOn } from "./adapt.js";
 import { AI_TRIES, noteStale } from "./daily.js";
+import { gymOn } from "./gym.js";
+import { GymRows } from "./gympages.js";
 import { fuelFor } from "./fuel.js";
 import { thresholdOffer } from "./garminthr.js";
 import { ReadyMini } from "./readypage.js";
@@ -292,13 +294,15 @@ function WeekBars({ plan, week, today, base, U }: { plan: any; week: any; today:
     const w = s && !off ? workoutById(s.workoutId) : null;
     const run = plan.runs?.[d], lifted = plan.lifts?.[d];
     const lift = isStrengthDay(plan, d) || !!lifted;
+    const gym = gymOn(plan, d), planned = gym.find((x) => x.s.kind === "strength")?.e.min || 0;
     const load = w ? (s.status === "done" && s.actual?.load) || w.tss : lifted?.load || run?.load || (lift ? 25 : 0);
-    const main = w?.name || (lift ? "Strength" : run ? "Run" : "Rest");
-    const secs = w ? (s.status === "done" && s.actual?.time) || w.duration : lifted?.time || run?.time || 0;
+    const main = w?.name || (lift ? gym.find((x) => x.s.kind === "strength")?.s.n || "Strength" : run ? "Run" : "Rest");
+    const secs = w ? (s.status === "done" && s.actual?.time) || w.duration : lifted?.time || run?.time || planned * 60;
     // What else the day holds: strength beside a ride, a run, physio, commutes.
     const more = [
       w && lift ? "Strength" : null,
       run && (w || lift) ? "Run" : null,
+      ...gym.filter((x) => x.s.kind === "mobility").map((x) => x.s.n),
       ...sessionsOn(plan, d)
         .filter((x) => (x.kind === "other" || x.kind === "ride") && x.id !== lifted?.id)
         .map((x) => (x.kind === "ride" ? (x.commute ? "Commute" : "Ride") : String(x.name || "Other"))),
@@ -535,7 +539,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
               : off
                 ? `You're taking today off: ${offName} is skipped and off your Intervals.icu calendar.`
                 : strength && !lifted
-                  ? `Strength session today, no ${run ? "run" : "ride"}.`
+                  ? `${gymOn(plan, today).find((x) => x.s.kind === "strength")?.s.n || "Strength session"} today, no ${run ? "run" : "ride"}.`
                   : ""}{" "}
             {nextText || (off || strength ? "" : "Nothing else planned.")}
           </p>
@@ -560,6 +564,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
             </button>
           </form>
         ) : null}
+        <GymRows base={base} plan={plan} date={today} />
         <Note />
         {/* Your session is the day; commutes alone stay folded. */}
         {others.every((x) => x.commute) ? <Others open={false} /> : <Cards />}
@@ -692,6 +697,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
         </section>
       ) : null}
 
+      <GymRows base={base} plan={plan} date={today} />
       <Others open={openOthers} />
       {todays
         .filter((x) => x !== s && x.status !== "skipped")

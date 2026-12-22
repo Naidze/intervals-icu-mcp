@@ -5,6 +5,7 @@
 
 import { addDays } from "../util.js";
 import { isStrengthDay, sessionsOn } from "./adapt.js";
+import { gymOn, mobilityLine, strengthWhose } from "./gym.js";
 import { makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength } from "./manage.js";
 import { buildDraft } from "./custom.js";
 import { modelById, ownZones } from "./hrmodels.js";
@@ -516,7 +517,7 @@ export function todayLine(plan: Plan, today: Day) {
   if (live.length) {
     const what = live.map((s) => `${workoutById(s.workoutId)?.name} (${s.status}${s.adapted ? ", adjusted" : ""})`).join(" and ");
     const lift = plan.lifts?.[today];
-    const also = lift ? ` The rider has also done their strength session today: ${liftTxt(lift)}; give it a word of credit too.` : strength ? " It is also a strength day with the rider's own coach." : "";
+    const also = lift ? ` The rider has also done their strength session today: ${liftTxt(lift)}; give it a word of credit too.` : strength ? ` It is also a strength day ${strengthWhose(plan, today)}.` : "";
     const done = live.filter((s) => s.status === "done");
     // A finished ride is spelled out: with "(done)" alone, models took the day for a rest day and only
     // talked about the next ride.
@@ -540,8 +541,8 @@ export function todayLine(plan: Plan, today: Day) {
   const lift = plan.lifts?.[today];
   // A finished strength session is spelled out like a finished ride: with "is done (66 min)" alone, models
   // wrote the same "focus on recovery" note as before the session and never said how it went.
-  if (lift) return `TODAY (${today}): no ride${skipped}, a strength day. The rider has ALREADY DONE today's strength session with their own coach: ${liftTxt(lift)}.${otherTxt(plan, today)} So today's note is about the finished session: credit for getting it done, how hard it was going by the heart rate and load, then recovery and fuelling for the rest of the day. ${LIFT_HOW}${nextTxt}`;
-  return `TODAY (${today}): no ride${skipped}.${otherTxt(plan, today)} ${strength ? "It is a strength day: the rider does their own strength session, planned outside Watts Next, and it isn't recorded yet, so today's note is about that day (recovery, fuelling, keeping the legs fresh), not a ride." : "It is a rest day."}${nextTxt}`;
+  if (lift) return `TODAY (${today}): no ride${skipped}, a strength day. The rider has ALREADY DONE today's strength session ${strengthWhose(plan, today)}: ${liftTxt(lift)}.${otherTxt(plan, today)} So today's note is about the finished session: credit for getting it done, how hard it was going by the heart rate and load, then recovery and fuelling for the rest of the day. ${LIFT_HOW}${nextTxt}`;
+  return `TODAY (${today}): no ride${skipped}.${otherTxt(plan, today)} ${strength ? gymOn(plan, today).some((x) => x.s.kind === "strength") ? `It is a strength day ${strengthWhose(plan, today)}, not recorded yet, so today's note is about that session (recovery, fuelling, keeping the legs fresh), not a ride.` : "It is a strength day: the rider does their own strength session, planned outside Watts Next, and it isn't recorded yet, so today's note is about that day (recovery, fuelling, keeping the legs fresh), not a ride." : "It is a rest day."}${mobilityLine(plan, today)}${nextTxt}`;
 }
 
 // One plain line on what yesterday was, so the coach doesn't guess it from the weekly strength days or the
@@ -567,7 +568,7 @@ const KIND: Record<string, string> = { quality: "a key session", long: "the long
 export function tomorrowLine(plan: Plan, today: Day) {
   const d = addDays(today, 1);
   const live = allSessions(plan).filter((s) => s.date === d && s.status !== "skipped");
-  const strength = isStrengthDay(plan, d) ? " It is a strength day with the rider's own coach." : "";
+  const strength = (isStrengthDay(plan, d) ? ` It is a strength day ${strengthWhose(plan, d)}.` : "") + mobilityLine(plan, d);
   if (!live.length) return `TOMORROW (${d}): no ride.${strength}`;
   const what = live.map((s) => {
     const w = workoutById(s.workoutId);
@@ -608,7 +609,7 @@ export function dayLines(plan: Plan, from: Day, to: Day) {
   const out: string[] = [];
   const ss = allSessions(plan);
   for (let d = from < plan.start ? plan.start : from; d <= to && (!plan.goal?.date || d <= plan.goal.date); d = addDays(d, 1)) {
-    const strength = isStrengthDay(plan, d) ? ", strength day with the rider's own coach" : "";
+    const strength = isStrengthDay(plan, d) ? `, strength day ${strengthWhose(plan, d)}` : "";
     const mine = ss.filter((s) => s.date === d);
     for (const s of mine) {
       const w = workoutById(s.workoutId);

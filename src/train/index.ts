@@ -11,6 +11,10 @@ import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeR
 import { checkClaudeKey, ownerClaudeKey, setOwnerClaudeKey } from "./claude.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { libraryPage, workoutNotFound, workoutPage } from "./workoutpages.js";
+import { gymAhead, gymById, gymItems, loadKit, putGym, saveKit, sendGym, type GymSession } from "./gym.js";
+import { exerciseById } from "./exercises.js";
+import { exercisePage, exercisesPage, gymLibraryPage, sessionPage } from "./gympages.js";
+import { logChanges } from "./adapt.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
 import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, suggestToday } from "./suggest.js";
 import { dailyHome, setupPage } from "./suggestpage.js";
@@ -36,7 +40,7 @@ import { shareCard, sharePage } from "./share.js";
 import { RUN_BUDGET_MS, aiRetryDue, checkReadiness, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteDue, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { addDevice, dropDevices, loadPush, savePush, sendTo, validSub, vapid, type Kind } from "./push.js";
 import { WEEK_CRON, localHour, runAndTell, tellPending, tellWeek, weekDue } from "./notify.js";
-import { loadPlan, removeFutureEvents, savePlan } from "./sync.js";
+import { loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { setNight } from "./night.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookReady } from "./webhook.js";
@@ -51,7 +55,7 @@ import { garminGet } from "../garmin/api.js";
 import type { Env, Workout } from "../types.js";
 
 // Answered without a sign-in: nothing to read ahead for.
-const PUBLIC_GET = new Set(["/privacy", "/offline", "/sw.js", "/manifest.webmanifest"]);
+const PUBLIC_GET = new Set(["/privacy", "/offline", "/figure.js", "/sw.js", "/manifest.webmanifest"]);
 // What every page reads: the plan and the settings loadPlan reads with it, the athlete info, the phone tabs (side
 // nav) and the owner's saved Claude key.
 const PAGE_KEYS = ["train:plan", "train:athlete", "train:runpace", "train:runby", "train:hrzones", "train:tabs", "train:claude-key"];
@@ -502,7 +506,29 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/profile" && method === "POST") return changeFocus(ctx, await request.formData(), today);
   if (path === "/plan/sync" && method === "POST") return syncNow(ctx, today);
   if (path === "/plan/end" && method === "POST") return endPlan(ctx, today);
-  if (path === "/workouts" && method === "GET") return libraryPage(ctx);
+  const kit = () => loadKit(env);
+  if (path === "/workouts" && method === "GET") return ["strength", "mobility"].includes(url.searchParams.get("s")) ? gymLibraryPage(ctx, await kit()) : libraryPage(ctx);
+  if (path === "/workouts/exercises" && method === "GET") return exercisesPage(ctx, await kit());
+  if (path === "/workouts/kit" && method === "POST") {
+    const form = await request.formData(), back = String(form.get("back") || "");
+    await saveKit(env, form.getAll("kit").map(String));
+    return redirect(base + (/^\/workouts[/?]/.test(back) ? back : "/workouts?s=strength"));
+  }
+  const xm = path.match(/^\/workouts\/exercise\/([a-z0-9]+)$/);
+  if (xm && method === "GET") {
+    const x = exerciseById(xm[1]);
+    return x ? exercisePage(ctx, x) : workoutNotFound(base);
+  }
+  const gm = path.match(/^\/workouts\/session\/([a-z0-9-]+)(\/put)?$/);
+  if (gm) {
+    const s = gymById(gm[1]);
+    if (!s) return workoutNotFound(base);
+    if (!gm[2] && method === "GET") {
+      const [k, plan] = await Promise.all([kit(), loadPlan(env)]);
+      return sessionPage(ctx, s, k, today, plan);
+    }
+    if (gm[2] && method === "POST") return useSession(ctx, s, await request.formData(), today);
+  }
   const wm = path.match(/^\/workouts\/([a-z0-9-]+)(\/send)?$/);
   if (wm) {
     // A coach-built workout (plan.custom) is only for the rider whose plan has it: the registry of them is shared
@@ -614,6 +640,37 @@ async function sendWorkout(ctx: any, w: Workout, form: any) {
   return redirect(`${base}/workouts/${w.id}?sent=${date}`);
 }
 
+// Puts a strength or mobility session on a day of the plan (and the calendar), or only on the calendar when there's no
+// plan or the day is outside it.
+async function useSession(ctx: any, s: GymSession, form: any, today: string) {
+  const { env, base, owner } = ctx, date = String(form.get("date") || "");
+  const [kit, plan] = await Promise.all([loadKit(env), loadPlan(env)]);
+  const items = gymItems(s, kit || []), sorry = (msg: string) => sessionPage(ctx, s, kit, today, plan, msg);
+  if (!DATE_RE.test(date) || date < today) return sorry("Pick today or a later day.");
+  if (!plan || !weekOf(plan, date)) {
+    if (!owner) return redirect(base + "/settings");
+    try {
+      await sendGym(owner.cred, s, items, date);
+    } catch (e: any) {
+      return sorry("Intervals.icu didn't accept it: " + e.message);
+    }
+    return redirect(`${base}/workouts/session/${s.id}?sent=${date}`);
+  }
+  const res = putGym(plan, s, items, date, today);
+  if (res.error) return sorry(res.error);
+  logChanges(plan, [{ date, kind: "manual", text: res.text }, ...(res.changes || [])], today);
+  let note = [res.text, ...(res.changes || []).map((c: any) => c.text)].join(" ");
+  if (owner) {
+    try {
+      await syncPlan(owner.cred, plan, today);
+    } catch {
+      note += " Intervals.icu couldn't be reached, so it isn't on your calendar yet: use Sync now on the Plan page.";
+    }
+  }
+  await savePlan(env, plan);
+  return redirect(`${base}/day/${date}?msg=${encodeURIComponent(note)}`);
+}
+
 async function savePace({ env, base, athlete }: any, form: any) {
   const back = (q: string) => redirect(`${base}/settings?${q}#pace`);
   if (form.get("runby")) {
@@ -687,7 +744,7 @@ async function saveHrZones({ env, base, athlete, owner }: any, form: any) {
 
 async function deleteMyData(request: any, { env, sharedEnv, base, owner, riderId, athlete }: any) {
   const plan = await loadPlan(env).catch(() => null);
-  if (plan && owner) await removeFutureEvents(owner.cred, plan, localDay(athlete?.timezone)).catch(() => null);
+  if (plan && owner) await removeFutureEvents(owner.cred, plan, localDay(athlete?.timezone), new Set(), gymAhead(plan, localDay(athlete?.timezone)).map((x) => x.e.ev).filter((id) => id != null)).catch(() => null);
   await deleteRiderData(sharedEnv, riderId);
   await removeRider(sharedEnv, riderId);
   return redirect(base + "/", { "set-cookie": await endSession(request, sharedEnv, base) });

@@ -1,6 +1,6 @@
 // A day in the plan (move, swap, shorten, skip).
 
-import { chooseMain, sessionsOn, isStrengthSkipped, isWeeklyStrength, logChanges, rematchRide, unmatchRide } from "./adapt.js";
+import { chooseMain, sessionsOn, isStrengthDay, isStrengthSkipped, isWeeklyStrength, logChanges, rematchRide, unmatchRide } from "./adapt.js";
 import { PowerGraph, longDur, summaryLine } from "./graph.js";
 import type { Child } from "./jsx.js";
 import { ActRow, OpenRow, trainPage } from "./layout.js";
@@ -14,6 +14,8 @@ import { workoutById } from "./workouts.js";
 import { ABILITY } from "./profile.js";
 import { Debrief, Reps, askHref, debriefPins, repCount } from "./debriefcard.js";
 import { AlsoLine, LiftCards, RideLegend, ScoreLine, TeLine, TssTip, scoreVerdict } from "./cards.js";
+import { dropStrength, gymOn, takeGymOff } from "./gym.js";
+import { GymRows } from "./gympages.js";
 import { fuelFor } from "./fuel.js";
 import { teFor } from "./garminready.js";
 import { ZonesFold } from "./zonescard.js";
@@ -86,6 +88,18 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   // The day's finished sessions that weren't the plan (strength, runs, extra rides...).
   const Cards = () => <LiftCards plan={plan} date={date} traces={liftTrace} base={base} te={te} hrTops={thr?.hrTops} />;
 
+  // Strength and mobility from the library: what's on the day, taking it off, and picking one.
+  const gym = gymOn(plan, date), lift = gym.find((x) => x.s.kind === "strength"), mobility = gym.some((x) => x.s.kind === "mobility");
+  const gymRows = !editable ? null : (
+    <>
+      {gym.map(({ s: g }) => (
+        <ActRow title={`Take ${g.n} off`} sub={g.kind === "strength" ? "The day stays a strength day." : "Nothing else changes."} button="Remove" label={`Take ${g.n} off this day`} action={post} fields={{ action: "ungym", id: g.id }} />
+      ))}
+      {!lift && isStrengthDay(plan, date) ? <ActRow title="Want a session to follow?" sub="Pick one from the strength library. Your own coach's session needs nothing here." button="Browse" label="Browse strength sessions" href={`${base}/workouts?s=strength&for=${date}`} /> : null}
+      {!mobility ? <ActRow title="Add mobility" sub="10 minutes to an hour. No load, your rides stay." button="Browse" label="Browse mobility sessions" href={`${base}/workouts?s=mobility&for=${date}`} /> : null}
+    </>
+  );
+
   const oneOff = plan.strengthDates?.[date];
   if (oneOff) {
     const was = oneOff.ride && workoutById(oneOff.ride.workoutId);
@@ -93,12 +107,14 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
       "Strength day",
       <>
         <Hero eyebrow={day} title="Strength day">
-          <p class="lead">Your strength session{was ? ` instead of ${was.name}` : ""}. No hard ride today or tomorrow.</p>
+          <p class="lead">{lift ? `${lift.s.n}, ${lift.e.min} min` : "Your strength session"}{was ? ` instead of ${was.name}` : ""}. No hard ride today or tomorrow.</p>
         </Hero>
+        <GymRows base={base} plan={plan} date={date} />
         <div class="dayrest">
           <Cards />
           <RunLine plan={plan} date={date} />
         </div>
+        {gymRows}
         {editable ? <ActRow title="Make it a riding day again" sub={was ? `${was.name} comes back.` : "It stops being a strength day."} button="Undo" action={post} fields={{ action: "unstrength" }} /> : null}
       </>
     );
@@ -119,12 +135,14 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
       weekly ? "Strength day" : "Rest day",
       <>
         <Hero eyebrow={day} title={weekly ? "Strength day" : plan.runs?.[date] ? "No ride planned" : "Rest day"}>
-          {weekly || skippedLift ? <p class="lead">{weekly ? "One of your weekly strength days." : "You skipped strength this time."}</p> : null}
+          {weekly || skippedLift ? <p class="lead">{weekly ? `One of your weekly strength days${lift ? `: ${lift.s.n}, ${lift.e.min} min` : ""}.` : "You skipped strength this time."}</p> : null}
         </Hero>
+        <GymRows base={base} plan={plan} date={date} />
         <div class="dayrest">
           <Cards />
           <RunLine plan={plan} date={date} />
         </div>
+        {gymRows}
         {editable ? <ActRow title={`Want to ride${weekly ? " anyway" : ""}?`} sub="Pick any workout in the library and use “Put on my plan”." button="Pick a workout" href={`${base}/workouts?for=${date}`} /> : null}
         {strengthRow}
       </>
@@ -257,6 +275,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   const top = (
     <>
       {done ? <Done /> : <Planned />}
+      <GymRows base={base} plan={plan} date={date} />
       {also}
       <RunLine plan={plan} date={date} />
     </>
@@ -321,6 +340,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         </form>
       </OpenRow>
       {strengthRow}
+      {gymRows}
       <ActRow title={`Skip this ${noun}`} sub="It's removed from your Intervals.icu calendar." button="Skip" label={`Skip this ${noun}`} action={post} fields={{ action: "skip" }} />
     </>
   );
@@ -359,8 +379,11 @@ export async function dayAction({ env, base, owner }: any, date: string, form: a
   else if (action === "skip") res = skipSession(plan, date, today);
   else if (action === "unskip") res = unskipSession(plan, date, today);
   else if (action === "strength") res = makeStrength(plan, date, today);
-  else if (action === "unstrength") res = undoStrength(plan, date, today);
-  else if (action === "skipstrength") res = skipStrength(plan, date, today);
+  else if (action === "ungym") res = takeGymOff(plan, date, String(form.get("id") || ""), today);
+  else if (action === "unstrength" || action === "skipstrength") {
+    res = action === "unstrength" ? undoStrength(plan, date, today) : skipStrength(plan, date, today);
+    if (!res.error) dropStrength(plan, date);
+  }
   else if (action === "unskipstrength") res = unskipStrength(plan, date, today);
   else res = { error: "Unknown action." };
   if (res.error) return redirect(`${base}/day/${date}?err=${encodeURIComponent(res.error)}`);

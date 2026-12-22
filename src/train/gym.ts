@@ -1,0 +1,233 @@
+// Strength and mobility sessions from the library, and putting one on a day. Each exercise in a session is a list of
+// options, best first: the rider gets the first one their equipment allows (the last always needs none).
+// A strength session makes its day a strength day (no ride, no hard ride the next day, as with the rider's own
+// coach's days); mobility adds no load and moves nothing.
+
+import { intervals } from "../intervals/api.js";
+import { isStrengthDay } from "./adapt.js";
+import { KITS, exerciseById, hasKit, type Exercise, type Kit } from "./exercises.js";
+import { makeStrength } from "./manage.js";
+import { weekOf } from "./plan.js";
+import type { Day, Env, Plan } from "../types.js";
+
+export type GymKind = "strength" | "mobility";
+/** [options, sets, reps or seconds held, rest in seconds] */
+type Slot = [string[], number, number, number];
+export interface GymSession {
+  id: string;
+  kind: GymKind;
+  n: string;
+  cat: string;
+  /** Who it's for. */
+  sport: "ride" | "run" | "both";
+  about: string;
+  x: Slot[];
+}
+/** One exercise as the rider does it. */
+export interface GymItem {
+  x: Exercise;
+  sets: number;
+  reps: number;
+  rest: number;
+  /** What it stands in for, when the rider doesn't have the equipment. */
+  instead: Exercise | null;
+}
+
+export const GYM_CATS: Record<GymKind, [string, string, string][]> = {
+  strength: [
+    ["start", "Getting started", "Lighter sets to learn the moves. Two or three weeks of these before anything heavy."],
+    ["heavy", "Heavy", "Few reps with a weight that feels hard, long rests. Twice a week for about three months works best."],
+    ["keep", "In season", "Short sessions that hold the strength you built. One a week is enough."],
+    ["power", "Power", "Jumps and fast lifts while you're fresh. Never the day before a hard ride or run."],
+    ["core", "Core", "Trunk and hips, no equipment. Fits after an easy ride or run."],
+    ["feet", "Calves and feet", "The parts that take the most load when you run."],
+    ["whole", "Whole body", "Legs and upper body together."],
+  ],
+  mobility: [
+    ["before", "Before you go", "Moving, not holding: long stretches come afterwards."],
+    ["after", "After a session", "Easy holds for the parts that worked most."],
+    ["calm", "Wind down", "Slow and quiet, for the evening."],
+    ["long", "Long sessions", "Half an hour to an hour, best on an easy or rest day."],
+  ],
+};
+
+const SQUAT = ["backsquat", "goblet", "splitsquat", "lunge"], HINGE = ["rdl", "dbrdl", "slrdl"], PULL = ["row", "bentrow", "bandpull", "superman"], PUSH = ["pushup"], STEP = ["stepup", "dbsplit", "lunge", "wallsit"], SIDE = ["clam", "sideleg"];
+type Raw = [id: string, name: string, cat: string, sport: GymSession["sport"], about: string, x: Slot[]];
+const STRENGTH: Raw[] = [
+  ["ten-start", "Ten-minute starter", "start", "both", "Four moves, no equipment. A good first one.", [[["airsquat"], 2, 12, 30], [["gluteb"], 2, 12, 30], [["kneepush"], 2, 8, 30], [["plank"], 2, 30, 20]]],
+  ["learn", "First weeks", "start", "both", "Lighter sets to learn the moves and let your tendons adapt.", [[["goblet", "airsquat"], 3, 12, 60], [["dbrdl", "gluteb"], 3, 10, 60], [["row", "bandpull", "kneepush"], 3, 10, 60], [["calf2"], 2, 15, 45], [["birddog"], 2, 10, 40]]],
+  ["learn-legs", "Single-leg basics", "start", "both", "One leg at a time, to even out left and right before you add weight.", [[["lunge"], 3, 8, 60], [["bridge"], 2, 10, 45], [["stepdown", "sideleg"], 2, 8, 45], [["sideplank"], 2, 25, 30], [["deadbug"], 2, 10, 40]]],
+  ["heavy", "Strong legs", "heavy", "ride", "Heavy, few reps. The kind of strength work cyclists gain most from.", [[SQUAT, 4, 5, 150], [HINGE, 3, 6, 120], [STEP, 3, 6, 90], [["calf"], 3, 10, 45], [["plank"], 3, 40, 40]]],
+  ["heavy-30", "Strong legs, half an hour", "heavy", "ride", "The three that matter most, with proper rests.", [[SQUAT, 4, 5, 150], [HINGE, 3, 6, 120], [["calf"], 2, 10, 45]]],
+  ["heavy-run", "Heavy for runners", "heavy", "run", "Strong legs and calves cost less energy at every pace.", [[["backsquat", "dbsplit", "splitsquat", "lunge"], 3, 5, 150], [["deadlift", "dbrdl", "slrdl"], 3, 5, 120], [["calf"], 4, 8, 60], [["soleus"], 3, 12, 45], [["sideplank"], 2, 40, 30]]],
+  ["glutes", "Glutes first", "heavy", "both", "For power that comes from the hips, and knees that stay happy.", [[["thrust", "bridge"], 4, 6, 120], [["goblet", "splitsquat", "lunge"], 3, 8, 90], [["dbrdl", "rdl", "hamwalk"], 3, 8, 90], [["latwalk", "sideleg"], 2, 12, 45]]],
+  ["heavy-60", "The full hour", "heavy", "both", "Everything, unhurried, for a day with no ride or run.", [[SQUAT, 4, 6, 150], [HINGE, 4, 6, 120], [STEP, 3, 8, 90], [PULL, 3, 8, 75], [PUSH, 3, 8, 75], [["calf"], 3, 10, 45], [["plank"], 3, 45, 30]]],
+  ["keep", "Keep it", "keep", "both", "One short session a week holds your strength in race season.", [[["backsquat", "dbsplit", "splitsquat", "lunge"], 3, 4, 120], [["thrust", "bridge"], 2, 6, 90], [["plank"], 2, 40, 30]]],
+  ["keep-run", "Keep it, for runners", "keep", "run", "A little of everything that keeps your stride strong.", [[["dbsplit", "splitsquat", "lunge"], 2, 6, 90], [["dbrdl", "slrdl"], 2, 6, 75], [["calf"], 3, 8, 45], [["sideplank"], 2, 30, 20]]],
+  ["keep-10", "Ten-minute top-up", "keep", "ride", "For weeks when a real session won't fit.", [[["goblet", "splitsquat", "lunge"], 2, 6, 60], [["bridge"], 2, 8, 30], [["plank"], 2, 40, 20]]],
+  ["sprint", "Sprint power", "power", "ride", "Heavy, then fast: for sprints, punchy climbs and closing gaps.", [[["jumpsq"], 4, 5, 90], [["backsquat", "dbsplit", "splitsquat", "lunge"], 3, 4, 150], [["stepup", "lunge", "slrdl"], 3, 5, 75], [["hollow"], 3, 25, 40]]],
+  ["spring", "Springy legs", "power", "run", "Short hops before strength, while you're fresh.", [[["pogo"], 4, 20, 45], [["jumpsq"], 3, 5, 75], [["stepup", "lunge"], 3, 6, 75], [["calf"], 3, 10, 45]]],
+  ["core-10", "Core in ten", "core", "both", "Four moves, one after the other.", [[["deadbug"], 2, 8, 20], [["sideplank"], 1, 30, 20], [["birddog"], 2, 8, 20], [["plank"], 2, 40, 20]]],
+  ["core", "Core for long rides", "core", "ride", "For a back and hips that stay quiet in the last hour.", [[["deadbug"], 3, 10, 40], [["birddog"], 3, 10, 40], [["plank"], 3, 45, 40], [["superman"], 2, 10, 40], [["bridge"], 2, 10, 40]]],
+  ["steady-hips", "Steady hips", "core", "run", "Keeps your pelvis level when you get tired.", [[["sideplank"], 3, 30, 25], [["gmarch"], 3, 10, 40], [SIDE, 2, 12, 30], [["slrdl"], 2, 8, 45], [["mclimb"], 2, 16, 40]]],
+  ["core-30", "Hard core, half an hour", "core", "both", "The tougher versions, for when planks got easy.", [[["hollow"], 4, 30, 40], [["sideplank"], 3, 40, 30], [["bear"], 3, 40, 40], [["legraise"], 3, 10, 45], [["superman"], 3, 12, 40], [["mclimb"], 3, 20, 45]]],
+  ["calves", "Calves and hips", "feet", "run", "Loads the parts running loads most.", [[["calf"], 4, 10, 60], [["soleus"], 3, 12, 45], [["slrdl"], 3, 8, 60], [["march", "gmarch"], 3, 10, 45]]],
+  ["shins", "Shins and ankles", "feet", "run", "Ten minutes, a few times a week, when you build up your running.", [[["tibraise"], 3, 15, 30], [["calf2"], 2, 15, 30], [["soleus"], 1, 12, 30], [["pogo"], 2, 20, 30]]],
+  ["bars", "Strong on the bars", "whole", "ride", "Shoulders, back and arms for rough roads and long hours in the drops.", [[PULL, 3, 10, 60], [["pushup"], 3, 8, 60], [["press", "incpush", "kneepush"], 3, 8, 60], [["bandpull", "superman"], 2, 12, 45], [["bear"], 3, 30, 40]]],
+  ["whole", "Whole body", "whole", "both", "One of each: squat, hinge, push, pull, carry on.", [[["goblet", "splitsquat", "lunge"], 3, 8, 90], [HINGE, 3, 8, 90], [["floorpress", "pushup"], 3, 8, 60], [PULL, 3, 10, 60], [["sidelunge"], 2, 8, 60], [["deadbug"], 3, 10, 40]]],
+  ["hotel", "Hotel room", "whole", "both", "No equipment and no noise.", [[["lunge"], 3, 10, 45], [["pushup"], 3, 10, 45], [["bridge"], 3, 10, 40], [["wallsit"], 3, 40, 40], [["sideplank"], 2, 30, 20]]],
+];
+const MOBILITY: Raw[] = [
+  ["pre-ride", "Before a ride", "before", "ride", "Wakes up hips and back that slept or sat.", [[["openrot"], 1, 8, 5], [["adductor"], 1, 8, 5], [["gluteb"], 2, 10, 15], [["wgs"], 1, 5, 5], [["airsquat"], 1, 10, 10]]],
+  ["pre-run", "Before a run", "before", "run", "Ankles, hips and a few hops, then you're ready.", [[["anklerock"], 1, 10, 5], [["legswing"], 2, 12, 10], [["wgs"], 1, 5, 5], [["calf2"], 1, 15, 10], [["pogo"], 2, 20, 20]]],
+  ["morning", "Wake up", "before", "both", "Ten minutes before coffee.", [[["knee"], 1, 30, 5], [["openrot"], 1, 8, 5], [["adductor"], 1, 8, 5], [["dog"], 2, 30, 10], [["deepsq"], 2, 30, 10], [["fold"], 1, 30, 10]]],
+  ["hips", "Hips after the ride", "after", "ride", "For hips and back that sat bent for hours.", [[["hipflex"], 2, 45, 10], [["fig4"], 1, 45, 10], [["hamst"], 2, 45, 10], [["child"], 1, 60, 10]]],
+  ["ankles", "Calves and ankles", "after", "run", "After a run, or on an easy day.", [[["calfst"], 2, 45, 10], [["soleusst"], 1, 45, 10], [["anklerock"], 1, 10, 10], [["hamst"], 2, 45, 10]]],
+  ["back", "Back and shoulders", "after", "both", "Undo the riding position, or a day at a desk.", [[["openrot"], 1, 8, 10], [["lats", "child"], 2, 45, 10], [["cobra"], 2, 30, 15], [["chest"], 2, 30, 10], [["seattwist"], 1, 45, 10]]],
+  ["evening", "Evening wind-down", "calm", "both", "Slow and easy before bed.", [[["child"], 2, 60, 10], [["knee"], 1, 45, 10], [["lyingtwist"], 1, 60, 10], [["butterfly"], 1, 90, 10]]],
+  ["evening-30", "Slow half hour", "calm", "both", "Long holds on the floor. Dim the lights.", [[["child"], 2, 90, 15], [["butterfly"], 2, 90, 15], [["pigeon"], 2, 90, 15], [["hamst"], 2, 90, 15], [["fig4"], 1, 90, 15], [["lyingtwist"], 2, 90, 15]]],
+  ["full-30", "Full body, half an hour", "long", "both", "An unhurried half hour for an easy or rest day.", [[["openrot"], 2, 8, 15], [["deepsq"], 3, 45, 20], [["hipflex"], 2, 60, 10], [["dog"], 3, 45, 20], [["hamst"], 2, 60, 15], [["calfst"], 2, 45, 10], [["pigeon"], 2, 60, 10], [["child"], 2, 60, 10]]],
+  ["ride-30", "Rider's reset, half an hour", "long", "ride", "Hips, quads and upper back, the day after a long ride.", [[["adductor"], 2, 8, 15], [["couch", "hipflex"], 3, 60, 15], [["pigeon"], 2, 75, 15], [["hamstand", "hamst"], 2, 60, 15], [["cobra"], 3, 40, 20], [["lats", "child"], 2, 60, 15], [["chest"], 2, 40, 15]]],
+  ["run-30", "Runner's reset, half an hour", "long", "run", "Calves, ankles and hips, the day after a long run.", [[["gluteb"], 2, 10, 20], [["calfst"], 3, 60, 10], [["soleusst"], 2, 45, 10], [["quad"], 2, 60, 10], [["deepsq"], 3, 45, 20], [["hipflex"], 2, 60, 10], [["fig4"], 1, 60, 10], [["child"], 2, 60, 10]]],
+  ["full-60", "Long mobility hour", "long", "both", "Easy moving first, then long, slow holds. Best on a rest day.", [[["openrot"], 2, 10, 15], [["birddog"], 2, 10, 20], [["gluteb"], 2, 12, 20], [["deepsq"], 4, 60, 20], [["dog"], 4, 60, 20], [["hipflex"], 3, 90, 15], [["pigeon"], 2, 90, 15], [["hamst"], 4, 90, 15], [["calfst"], 2, 60, 10], [["lyingtwist"], 2, 90, 10], [["child"], 3, 120, 15]]],
+  ["hips-60", "Hips and legs hour", "long", "both", "An hour below the waist, for the week after a race or a big block.", [[["adductor"], 2, 10, 15], [["legswing"], 2, 12, 15], [["deepsq"], 4, 60, 20], [["couch", "hipflex"], 3, 90, 15], [["pigeon"], 3, 90, 15], [["butterfly"], 3, 120, 15], [["hamstand", "hamst"], 3, 90, 15], [["calfst"], 2, 60, 10], [["soleusst"], 2, 60, 10], [["fig4"], 2, 60, 10], [["knee"], 2, 60, 10]]],
+];
+const make = (kind: GymKind) => ([id, n, cat, sport, about, x]: Raw): GymSession => ({ id: (kind === "mobility" ? "m-" : "s-") + id, kind, n, cat, sport, about, x });
+export const GYM: GymSession[] = [...STRENGTH.map(make("strength")), ...MOBILITY.map(make("mobility"))];
+const BY_ID = new Map(GYM.map((s) => [s.id, s]));
+export const gymById = (id: string) => BY_ID.get(id) || null;
+
+/** The session with the rider's equipment: the best option of each slot that isn't in the session already. `picked`: the exercises it was put on a day with. */
+export function gymItems(s: GymSession, kit: Kit[], picked?: string[]): GymItem[] {
+  const used = new Set<string>();
+  return s.x.flatMap(([ids, sets, reps, rest]) => {
+    const all = ids.map((id) => exerciseById(id)!), x = all.find((e) => (picked ? picked.includes(e.id) : hasKit(e, kit)) && !used.has(e.id));
+    if (!x) return [];
+    const twice = used.has(all[0].id);
+    used.add(x.id);
+    // Held for time in place of counted reps (or the other way round) keeps about the same work.
+    const n = x.hold === all[0].hold ? reps : x.hold ? 45 : 8;
+    return [{ x, sets, reps: n, rest, instead: x === all[0] || twice ? null : all[0] }];
+  });
+}
+const CHANGE = 15; // seconds to get to the next exercise
+/** Minutes of easy riding, jogging or walking first: before anything with weight, not before short or floor work. */
+export const warmUpOf = (s: GymSession) => (s.kind === "mobility" || ["core", "feet"].includes(s.cat) || /10|ten/.test(s.id) ? 0 : 5);
+export const gymMinutes = (s: GymSession, items: GymItem[]) => {
+  const secs = items.reduce((t, { x, sets, reps, rest }) => t + sets * ((x.hold ? reps : reps * (x.rep > 1 && x.rep < 2 ? 3 : x.rep)) * (x.side ? 2 : 1) + rest) + CHANGE, 0);
+  return Math.round(secs / 60) + warmUpOf(s);
+};
+export const secsText = (n: number) => (n < 60 || n % 60 ? (n > 90 ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")} min` : `${n} s`) : `${n / 60} min`);
+/** "3 × 8 each side". */
+export const doseText = ({ x, sets, reps }: GymItem) => `${sets} × ${x.hold ? secsText(reps) : reps}${x.side ? " each side" : ""}`;
+export const SPORT_TEXT = { ride: "For cycling", run: "For running", both: "For everyone" };
+
+// ---------- the rider's equipment ----------
+const KIT_KEY = "train:kit";
+const cleanKit = (v: any): Kit[] => KITS.filter((k) => Array.isArray(v) && v.includes(k));
+/** What the rider has, or null when they never said. */
+export async function loadKit(env: Env): Promise<Kit[] | null> {
+  const v = await env.USERS.get<any>(KIT_KEY, "json").catch(() => null);
+  return Array.isArray(v) ? cleanKit(v) : null;
+}
+export async function saveKit(env: Env, picked: string[]) {
+  const kit = cleanKit(picked), old = await loadKit(env);
+  if (!old || old.join() !== kit.join()) await env.USERS.put(KIT_KEY, JSON.stringify(kit));
+  return kit;
+}
+
+// ---------- a session on a day ----------
+/** plan.gym[date]: at most one strength and one mobility session. ev: its Intervals.icu event. */
+export interface GymEntry {
+  id: string;
+  min: number;
+  /** Its exercises when it was put there (the rider's equipment then). */
+  x: string[];
+  ev?: number;
+}
+export const gymOn = (plan: Plan | null | undefined, date: Day): { s: GymSession; e: GymEntry }[] =>
+  ((plan?.gym?.[date] || []) as GymEntry[]).flatMap((e) => (gymById(e.id) ? [{ s: gymById(e.id)!, e }] : []));
+
+/** The calendar workout: the exercises as plain lines (Garmin and Wahoo get no strength steps from Intervals.icu). */
+export function gymEvent(s: GymSession, items: GymItem[], date: Day) {
+  const lines = items.map((i) => `${i.x.n}: ${doseText(i)}${i.rest >= 30 ? `, rest ${secsText(i.rest)}` : ""}`);
+  return {
+    category: "WORKOUT",
+    start_date_local: `${date}T00:00:00`,
+    type: s.kind === "strength" ? "WeightTraining" : "Workout",
+    name: s.n,
+    description: `${s.about}\n\n${lines.join("\n")}`,
+    external_id: `train-${s.kind === "strength" ? "gym" : "mobility"}-${date}`,
+  };
+}
+/** Puts it on the calendar (again) and returns the event's id. */
+export async function sendGym(cred: any, s: GymSession, items: GymItem[], date: Day): Promise<number | undefined> {
+  const out = await intervals(cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([gymEvent(s, items, date)]) });
+  return (Array.isArray(out) ? out : [])[0]?.id;
+}
+
+/** Sends the sessions ahead that aren't on the calendar yet (just added, or Intervals.icu was down then). */
+export async function sendNewGym(cred: any, plan: Plan, today: Day) {
+  const fresh = gymAhead(plan, today).filter((x) => x.e.ev == null);
+  for (const { s, e, date } of fresh) e.ev = await sendGym(cred, s, gymItems(s, [], e.x), date);
+  return fresh.length;
+}
+
+const drop = (plan: Plan, date: Day, gone: (s: GymSession) => boolean) => {
+  const kept: GymEntry[] = [];
+  for (const e of (plan.gym?.[date] || []) as GymEntry[]) {
+    const s = gymById(e.id);
+    if (s && !gone(s)) kept.push(e);
+    else if (e.ev != null) (plan.pendingDeletes = plan.pendingDeletes || []).push(e.ev);
+  }
+  if (kept.length) plan.gym![date] = kept;
+  else if (plan.gym) delete plan.gym[date];
+  if (plan.gym && !Object.keys(plan.gym).length) delete plan.gym;
+};
+/** Puts a session on a day of the plan, in place of the day's other session of its kind. */
+export function putGym(plan: Plan, s: GymSession, items: GymItem[], date: Day, today: Day): { error?: string; text?: string; changes?: any[] } {
+  if (date < today || !weekOf(plan, date)) return { error: "That day can't be changed." };
+  let extra = "", changes: any[] = [];
+  if (s.kind === "strength" && !isStrengthDay(plan, date)) {
+    // A ride already done that day stays: the session is simply added to it.
+    const r: any = makeStrength(plan, date, today);
+    if (!r.error) {
+      extra = r.text.match(/ \(took (.+) off the plan\)/)?.[1] || "";
+      changes = r.changes || [];
+    }
+  }
+  drop(plan, date, (o) => o.kind === s.kind);
+  plan.gym = { ...(plan.gym || {}), [date]: [...(plan.gym?.[date] || []), { id: s.id, min: gymMinutes(s, items), x: items.map((i) => i.x.id) }] };
+  return { text: `Added ${s.n} on ${date}${extra ? ` (took ${extra} off the plan)` : ""}.`, changes };
+}
+export function takeGymOff(plan: Plan, date: Day, id: string, today: Day): { error?: string; text?: string; changes?: any[] } {
+  const s = gymOn(plan, date).find((x) => x.s.id === id)?.s;
+  if (!s || date < today) return { error: "Nothing to take off there." };
+  drop(plan, date, (o) => o.id === id);
+  return { text: `Took ${s.n} off ${date}.`, changes: [] };
+}
+/** The day stopped being a strength day: its strength session goes too. */
+export const dropStrength = (plan: Plan, date: Day) => drop(plan, date, (s) => s.kind === "strength");
+/** Sessions still to come (on the calendar, if they have an event). */
+export const gymAhead = (plan: Plan | null, today: Day) => Object.keys(plan?.gym || {}).filter((d) => d >= today).flatMap((d) => gymOn(plan, d).map((x) => ({ ...x, date: d })));
+/** A new plan keeps the sessions already put on days ahead. */
+export function carryGym(plan: Plan, old: Plan | null, today: Day) {
+  const ahead = gymAhead(old, today);
+  for (const { s, e, date } of ahead) {
+    if (!weekOf(plan, date)) {
+      if (e.ev != null) (plan.pendingDeletes = plan.pendingDeletes || []).push(e.ev);
+      continue;
+    }
+    if (s.kind === "strength" && !isStrengthDay(plan, date)) makeStrength(plan, date, today);
+    plan.gym = { ...(plan.gym || {}), [date]: [...(plan.gym?.[date] || []), e] };
+  }
+}
+/** For the AI coach: whose strength day it is, and any mobility session. */
+export const strengthWhose = (plan: Plan, date: Day) => {
+  const s = gymOn(plan, date).find((x) => x.s.kind === "strength");
+  return s ? `with "${s.s.n}" (${s.e.min} min) from the strength library` : "with the rider's own coach";
+};
+export const mobilityLine = (plan: Plan, date: Day) => {
+  const m = gymOn(plan, date).find((x) => x.s.kind === "mobility");
+  return m ? ` It also has an optional mobility session, "${m.s.n}" (${m.e.min} min, no training load).` : "";
+};
