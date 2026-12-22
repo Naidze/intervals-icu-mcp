@@ -1,12 +1,18 @@
 // The athlete on the page (figure.js, loaded only where there's one to show):
-//   <canvas data-still="goblet">                       a still picture in a list, drawn when it scrolls into view
+//   <canvas data-still="goblet">                       a still picture in a list, fetched when it scrolls into view
 //   <div data-stage='["goblet","rdl"]'> <canvas> ...   the moving one you can turn; several take turns
 // Buttons inside the stage: data-look, data-view, data-speed. The look is kept in this browser; man or woman is the
 // rider's setting (WN_BODY, written into the page by the router), asked once in <dialog id="bodyask">.
-import { bounds, build } from "./body.ts";
+//
+// The moving one is the realistic athlete (real/, about 1 MB, loaded after the page; until then its still picture
+// shows). Where it can't be had (no WebGL 2, no connection) the simple figure (body.ts, stage.js) takes over.
+import { bounds, build, jointsAt } from "./body.ts";
 import { MOVES, roundOf } from "./poses.ts";
 import { stage } from "./stage.js";
 
+// Beside this script: athlete/, with a version so browsers keep the files for good (scripts/build-figure.mjs).
+const HERE = document.currentScript?.src || location.href;
+const file = (name) => new URL(`athlete/${name}?v=${ATHLETE_V}`, HERE).href;
 const read = () => {
   try {
     return JSON.parse(localStorage.getItem("wn-figure") || "{}");
@@ -36,7 +42,7 @@ function theme() {
     main: dk ? [0.918, 0.29, 0.227] : [0.812, 0.208, 0.153], help: [0.96, 0.62, 0.16],
     body: dk ? [0.47, 0.5, 0.5] : [0.66, 0.69, 0.69], muscle: dk ? [0.62, 0.65, 0.65] : [0.82, 0.84, 0.84],
     prop: [0.29, 0.5, 0.88], prop2: [0.22, 0.38, 0.7], metal: [0.62, 0.65, 0.68], wall: dk ? [0.3, 0.33, 0.33] : [0.78, 0.8, 0.78],
-    shadow: bg.map((v) => (dk ? v * 0.45 : v * 0.88)), gloss: 0.05,
+    shadow: bg.map((v) => (dk ? v * 0.45 : v * 0.88)), gloss: 0.05, dark: dk,
   };
 }
 const boxes = {};
@@ -51,19 +57,39 @@ const camera = (id, yaw, pitch, turns) => {
 };
 const ratio = () => Math.min(2, devicePixelRatio || 1);
 
-// ---------- still pictures: one hidden drawing surface for all of them ----------
-let painter;
-function still(cv) {
-  const id = cv.dataset.still, w = Math.round(cv.clientWidth * ratio()), h = Math.round(cv.clientHeight * ratio());
-  if (!MOVES[id] || !w || !h) return;
-  if (painter === undefined) painter = stage((still.cv = document.createElement("canvas")));
-  if (!painter) return;
-  const x = MOVES[id], [yaw, pitch] = viewOf(id);
-  const own = cv.dataset.body; // the two to pick from
-  painter(build(x, x.at ?? 0.5, C, yaw, own ? { muscles: false, woman: own === "woman" } : pref), camera(id, yaw, pitch), { ...C, gloss: pref.muscles ? 0.16 : 0.05 }, w, h);
+// ---------- still pictures: files, made with scripts/athlete/stills.mjs ----------
+const pictures = {};
+const picture = (id, woman) => (pictures[id + woman] ||= new Promise((ok) => {
+  const img = new Image();
+  img.onload = () => ok(img);
+  img.onerror = () => ok(null);
+  img.src = file(`stills/${woman ? "woman" : "man"}/${id}.webp`);
+}));
+const isWoman = (cv) => (cv.dataset.body ? cv.dataset.body === "woman" : pref.woman);
+async function still(cv) {
+  const id = cv.dataset.still, woman = isWoman(cv);
+  if (!MOVES[id]) return;
+  const img = await picture(id, woman), w = Math.round(cv.clientWidth * ratio()), h = Math.round(cv.clientHeight * ratio());
+  if (!w || !h || isWoman(cv) !== woman) return;
+  if (!img) return simple(cv, w, h);
+  const k = Math.min(w / img.width, h / img.height) * 0.98, c = cv.getContext("2d");
   cv.width = w;
   cv.height = h;
-  cv.getContext("2d").drawImage(still.cv, 0, 0);
+  c.imageSmoothingQuality = "high";
+  c.drawImage(img, (w - img.width * k) / 2, (h - img.height * k) / 2, img.width * k, img.height * k);
+  cv.dataset.done = `${w}`;
+}
+// No picture: the simple figure, one hidden drawing surface for all of them.
+let painter;
+function simple(cv, w, h) {
+  const id = cv.dataset.still;
+  if (painter === undefined) painter = stage((simple.cv = document.createElement("canvas")));
+  if (!painter) return;
+  const x = MOVES[id], [yaw, pitch] = viewOf(id);
+  painter(build(x, x.at ?? 0.5, C, yaw, { muscles: pref.muscles && !cv.dataset.body, woman: isWoman(cv) }), camera(id, yaw, pitch), { ...C, gloss: pref.muscles ? 0.16 : 0.05 }, w, h);
+  cv.width = w;
+  cv.height = h;
+  cv.getContext("2d").drawImage(simple.cv, 0, 0);
   cv.dataset.done = `${w}`;
 }
 const seen = new Set();
@@ -87,17 +113,62 @@ const watch = new IntersectionObserver(
 const sizes = new ResizeObserver((es) => es.forEach(({ target: t }) => seen.has(t) && t.dataset.done && Math.abs(+t.dataset.done - t.clientWidth * ratio()) > 2 && want(t)));
 
 // ---------- the one that moves ----------
+const webgl2 = () => {
+  try {
+    return !!document.createElement("canvas").getContext("webgl2");
+  } catch {
+    return false;
+  }
+};
 function show(el) {
   let ids = JSON.parse(el.dataset.stage).filter((id) => MOVES[id]);
   const cv = el.querySelector("canvas"), hint = el.querySelector("[data-hint]"), name = el.querySelector("[data-name]");
-  const names = JSON.parse(el.dataset.names || "[]"), draw = stage(cv);
-  if (!draw || !ids.length) {
+  const names = JSON.parse(el.dataset.names || "[]");
+  if (!ids.length) {
     el.classList.add("no3d");
     return null;
   }
+  // `real`: the realistic athlete, `draw`: the simple figure, neither while the first is on its way.
+  let real = null, draw = null, sharp = 2, slow = 0, frames = 0;
   let n = 0, id = ids[0], speed = reduced ? 0 : 1, t = 0, last = 0, [yaw, pitch] = viewOf(id), go = null, vel = 0, drag = null, dirty = true, on = true, held = false, flip = 1;
   const phase = () => (reduced && !t ? MOVES[id].at ?? 0.5 : (t / roundOf(MOVES[id])) % 1);
-  const paint = () => draw(build(MOVES[id], phase(), C, yaw, pref), camera(id, yaw, pitch, true), { ...C, gloss: pref.muscles ? 0.16 : 0.05 }, Math.round(cv.clientWidth * ratio()), Math.round(cv.clientHeight * ratio()));
+  const paint = () => {
+    const k = Math.min(sharp, ratio()), w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k), cam = camera(id, yaw, pitch, true);
+    if (!w || !h) return;
+    if (real) {
+      real.at(id, phase(), pref.muscles);
+      real.draw(cam, w, h);
+    } else if (draw) draw(build(MOVES[id], phase(), C, yaw, pref), cam, { ...C, gloss: pref.muscles ? 0.16 : 0.05 }, w, h);
+    else return;
+    cv.style.background = "";
+  };
+  const poster = () => { if (!real && !draw) cv.style.background = `url("${file(`stills/${pref.woman ? "woman" : "man"}/${id}.webp`)}") center / contain no-repeat`; };
+  const fallBack = () => {
+    draw = stage(cv);
+    if (!draw) el.classList.add("no3d");
+    dirty = true;
+  };
+  const load = async () => {
+    if (!webgl2()) return fallBack();
+    try {
+      const { studio } = await import(file("athlete.js")), s = await studio(cv, pref.woman ? "woman" : "man", { file, jointsAt, moves: MOVES });
+      s.dark(C.dark);
+      real = s;
+      real.wear(pref.woman ? "woman" : "man").then(() => (dirty = true));
+      dirty = true;
+    } catch (e) {
+      console.warn("3D athlete:", e);
+      if (!real) fallBack();
+    }
+  };
+  // A phone that can't keep up draws fewer pixels, then no moving shadow.
+  const pace = (dt) => {
+    if (!real || !speed) return;
+    slow += dt;
+    if (++frames < 45) return;
+    if (slow / frames > 0.036) sharp > 1 ? (sharp = sharp > 1.5 ? 1.5 : 1) : real.simple();
+    slow = frames = 0;
+  };
   const pressed = () => {
     for (const b of el.querySelectorAll("[data-look]")) b.setAttribute("aria-pressed", String((b.dataset.look === "muscles") === pref.muscles));
     for (const b of el.querySelectorAll("[data-speed]")) b.setAttribute("aria-pressed", String(+b.dataset.speed === speed));
@@ -109,6 +180,7 @@ function show(el) {
     t = 0;
     if (!held) [yaw, pitch] = viewOf(id);
     if (name) name.textContent = names[n] || "";
+    poster();
     dirty = true;
   };
   // The follow-along screen says what to show: { id, run, mirror } (mirror: the left side works, not the right).
@@ -122,6 +194,7 @@ function show(el) {
       go = null;
       vel = 0;
       [yaw, pitch] = viewOf(id);
+      poster();
     }
     speed = now.run && !reduced ? 1 : 0;
     flip = now.mirror ? -1 : 1;
@@ -130,11 +203,14 @@ function show(el) {
   };
   el.addEventListener("wn:show", told);
   told();
+  poster();
+  load();
   const loop = (now) => {
     if (!on) return;
     const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
     last = now;
-    t += dt * speed;
+    if (real || draw) t += dt * speed;
+    pace(dt);
     if (ids.length > 1 && !drag && t > Math.max(4, roundOf(MOVES[id]))) next();
     if (go) {
       const k = Math.min(1, dt * 7);
@@ -195,7 +271,6 @@ function show(el) {
     save();
     pressed();
     dirty = true;
-    for (const c of document.querySelectorAll("canvas[data-still]")) if (seen.has(c)) want(c);
   });
   addEventListener("resize", () => (dirty = true));
   // Off screen or in another tab it rests.
@@ -207,7 +282,13 @@ function show(el) {
   };
   new IntersectionObserver((es) => start(es[es.length - 1].isIntersecting)).observe(cv);
   pressed();
-  return { redraw: () => (dirty = true), set: (i, p, y, q) => { id = i; speed = 0; t = p * roundOf(MOVES[i]); go = null; vel = 0; if (y != null) { yaw = y; pitch = q; } else [yaw, pitch] = viewOf(i); paint(); } };
+  const redraw = () => {
+    dirty = true;
+    if (!real) return poster();
+    real.dark(C.dark);
+    real.wear(pref.woman ? "woman" : "man").then(() => (dirty = true), () => {});
+  };
+  return { redraw, ready: () => !!real, set: (i, p, y, q) => { id = i; speed = 0; t = p * roundOf(MOVES[i]); go = null; vel = 0; if (y != null) { yaw = y; pitch = q; } else [yaw, pitch] = viewOf(i); paint(); } };
 }
 
 theme();

@@ -6,3 +6,4 @@ node_modules/
 .DS_Store
 src/train/styles/tailwind.gen.ts
 src/train/figure/figure.gen.ts
+public/watts-next/athlete/athlete.js

@@ -735,6 +735,15 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   const fig = await worker.fetch(new Request("https://x.dev/watts-next/figure.js"), env, {});
   assert(fig.status === 200 && /javascript/.test(fig.headers.get("content-type")) && /immutable/.test(fig.headers.get("cache-control")), "gym: the 3D athlete's script, kept by the browser");
 
+  // The realistic athlete's files, served by Cloudflare from public/ (scripts/athlete/README.md).
+  const { existsSync, readdirSync, statSync, readFileSync: readF } = await import("node:fs"), dirA = new URL("./public/watts-next/athlete/", import.meta.url);
+  const bare = ["man", "woman"].flatMap((w) => ids.filter((id) => !existsSync(new URL(`stills/${w}/${id}.webp`, dirA))).map((id) => `${w}/${id}`));
+  assert(!bare.length, `gym: every exercise has its picture, man and woman; make them with scripts/athlete/stills.mjs (${bare.join(", ")})`);
+  assert(["man", "woman"].every((w) => readdirSync(new URL(`stills/${w}/`, dirA)).length === ids.length), "gym: no pictures of exercises that are gone");
+  const files = ["athlete.js", "eyes.webp", "shoes.webp", ...["man", "woman"].flatMap((w) => [`${w}.bin.gz`, ...["skin", "hair", "brows", "lashes", "muscles"].map((f) => `${f}-${w}.webp`)])];
+  assert(files.every((f) => existsSync(new URL(f, dirA)) && statSync(new URL(f, dirA)).size < 1e6), "gym: the realistic athlete's files are there, and small");
+  assert(/athlete\//.test(await fig.clone().text()) && /watts-next\/athlete\/\*/.test(readF(new URL("./public/_headers", import.meta.url), "utf8")) && /\[assets\]\s*directory = "\.\/public"/.test(readF(new URL("./wrangler.toml", import.meta.url), "utf8")), "gym: the figure's script finds them, and browsers keep them");
+
   // Equipment: saved once, not written again when it's the same.
   const kitForm = async (kit, back = "/workouts?s=strength") => { const f = new URLSearchParams([...kit.map((k) => ["kit", k]), ["back", back]]); return req("/watts-next/workouts/kit", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", origin: O }, body: f }); };
   r = await kitForm(["dumbbells", "spaceship"]);

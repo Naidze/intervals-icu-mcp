@@ -1,0 +1,35 @@
+// Finer points of single exercises that poses.ts, made for the simple figure, doesn't say: how far the feet turn out,
+// where the eyes go, how the bar sits.
+import { Vector3 } from "three";
+
+const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
+const squat = (stance, toes) => (k) => ({ stance, toes, knees: toes + 7 * k, arch: -5 + 1.5 * k, gaze: 0.45 });
+
+// The dumbbell upright in front of the breastbone, the palms round its upper head.
+const goblet = ({ z, chest, B, out }) => {
+  const at = V(25, 5.5, 0).multiplyScalar(B.scale).applyQuaternion(chest).add(B.spine01.at);
+  out.grip = { at: at.clone().add(V(0, -11.6 * B.scale, 0)), tilt: -0.12 };
+  return { to: V(at.x - 6.5, at.y - 9.2, z * 6.2), el: V(-0.15, -1, z * 0.22), hd: V(0.55, 0.83, z * 0.1).normalize(), pm: V(0.05, 0.12, -z).normalize() };
+};
+// Overhead both palms push up under the upper head, and the dumbbell hangs down behind the neck.
+const overhead = (S) => ({ z, at, out }) => {
+  const o = out[z > 0 ? "R" : "L"], g = o.to.clone().setZ(0);
+  out.grip = { at: g.clone().add(V(-6.5 * S, -8 * S, 0)), tilt: 0 };
+  return { to: g.add(V(0, 0, z * 5.5 * S)), el: o.el, hd: V(-0.9, 0.25, -z * 0.25).normalize(), pm: V(0.25, 0.9, -z * 0.2).normalize() };
+};
+
+const FINER = {
+  goblet: (k) => ({ ...squat(17.7, 24)(k), hand: goblet, fingers: [48, 30, 30, 32, 36] }),
+  backsquat: squat(17.7, 22), frontsquat: squat(17.7, 24), airsquat: squat(17.7, 24), jumpsq: (k) => ({ gaze: 0.5 }),
+  deepsq: squat(19, 30),
+  sumo: () => ({ toes: 40, gaze: 0.5 }),
+  triext: () => ({ hand: overhead(1), fingers: [40, 20, 20, 22, 26] }),
+  ...Object.fromEntries("gluteb bridge gmarch hamwalk".split(" ").map((id) => [id, () => ({ gaze: 0.62 })])),
+  ...Object.fromEntries("child dog pigeon lats abwheel superman hollow".split(" ").map((id) => [id, () => ({ el: [-0.25, 0.1, 1] })])),
+  burpee: () => ({ el: [-1, 0, 0.45] }),
+  butterfly: () => ({ hands: [2, 8, 0.5], fingers: [30, 45, 45, 45, 45] }), fold: () => ({ hands: [0, 4, 0] }),
+  dog: () => ({ el: [-0.25, 0.1, 1], gaze: 0.68 }),
+  deadlift: () => ({ gaze: 0.6 }), rdl: () => ({ gaze: 0.75 }),
+};
+/** `k`: 0-1, how deep into the movement. */
+export const finer = (x, ph, k) => FINER[x.id]?.(k, ph) || {};
