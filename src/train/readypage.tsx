@@ -3,7 +3,7 @@
 
 import { addDays } from "../util.js";
 import { Hover } from "./graph.js";
-import { ActRow, trainPage } from "./layout.js";
+import { ActRow, OPEN_JS, trainPage } from "./layout.js";
 import { FOCUS_TARGET, hrvStatus } from "./garminready.js";
 import { thresholdOffer } from "./garminthr.js";
 import { NightRow, OfferCard, ReadyRing } from "./cards.js";
@@ -352,8 +352,6 @@ export function Metric({ id, name, sub, v, u = "", tone, spark, children }: { id
     <div class="mrow" id={id}>{row}</div>
   );
 }
-// Today links to a metric (/readiness#hrv): its row opens.
-const OPEN_JS = `(function(){function o(){var e=location.hash&&document.getElementById(location.hash.slice(1));if(e&&e.tagName==="DETAILS"){e.open=true;e.scrollIntoView()}}addEventListener("hashchange",o);o()})()`;
 
 function Metrics({ snap }: { snap: any }) {
   const { sleep, hrv, rhr, stress, load, recovery: rc } = snap;

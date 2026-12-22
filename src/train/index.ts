@@ -482,7 +482,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       await savePlan(env, plan);
       if (owner) await refreshReadiness(env, owner, today).catch(() => null);
     }
-    return redirect(base + "/settings?readiness=1#garmin");
+    return redirect(base + "/settings?readiness=1#source");
   }
   // The year in cards: the one on offer now, or any year by its number.
   const ym = path.match(/^\/year(?:\/(20\d\d))?$/);
@@ -529,7 +529,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/settings/connect" && method === "GET" && webhookReady(env)) return connectStart(env, url.origin + base + "/settings/connected");
   if (path === "/settings/connected" && method === "GET" && webhookReady(env)) {
     const res = await connectCallback(env, url, url.origin + base + "/settings/connected");
-    return redirect(`${base}/settings?${res.error ? "hookerr=" + encodeURIComponent(res.error) : "hooked=1"}`);
+    return redirect(`${base}/settings?${res.error ? "hookerr=" + encodeURIComponent(res.error) : "hooked=1"}#icu`);
   }
   if (path === "/settings" && method === "POST") {
     const form = await request.formData();
@@ -618,7 +618,7 @@ async function savePace({ env, base, athlete }: any, form: any) {
   const back = (q: string) => redirect(`${base}/settings?${q}#pace`);
   if (form.get("runby")) {
     await setRunBy(env, form.get("runby") === "hr" && athlete?.runLthr ? "hr" : "pace");
-    return back("pace=saved");
+    return redirect(`${base}/settings?runby=saved#targets`);
   }
   if (form.get("clear")) {
     await setMyPace(env, null);
@@ -696,12 +696,12 @@ async function deleteMyData(request: any, { env, sharedEnv, base, owner, riderId
 async function ridersAction({ sharedEnv, base }: any, form: any) {
   const id = String(form.get("id") || "");
   const action = form.get("action");
-  if (action === "approve") return redirect(`${base}/settings?${(await approveRider(sharedEnv, id)) ? "saved=1" : "full=1"}`);
+  if (action === "approve") return redirect(`${base}/settings${(await approveRider(sharedEnv, id)) ? "" : "?full=1"}#riders`);
   if (action === "remove" && id) {
     await removeRider(sharedEnv, id);
     await deleteRiderData(sharedEnv, id);
   }
-  return redirect(`${base}/settings?saved=1`);
+  return redirect(`${base}/settings#riders`);
 }
 
 // Notifications on one device: on (the browser's subscription), off, and a test message to it. Called from the

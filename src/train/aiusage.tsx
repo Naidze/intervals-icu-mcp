@@ -60,13 +60,13 @@ export function untilReset(now = new Date()) {
   return mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`;
 }
 
-// The Settings card: a bar of today's neurons against the free allowance.
+// In Settings, AI usage: a bar of today's neurons against the free allowance.
 // paused: Workers AI is being skipped until midnight UTC after Cloudflare said the allowance was used up.
 export function UsageCard({ u, paused = false, now = new Date() }: { u: any; paused?: boolean; now?: Date }) {
   const reset = `Resets in ${untilReset(now)} (00:00 UTC).`;
   if (u.off)
     return (
-      <div class="card">
+      <div class="mb-4">
         <p class="note m-0">
           To see how much of the free Workers AI allowance ({fmt(u.limit)} neurons a day) is used today, add a Cloudflare API token: in Cloudflare, My Profile &gt; API Tokens &gt; Create Token &gt; Custom token, permission <b>Account &gt; Account Analytics &gt; Read</b>. Then add it to the intervals-mcp Worker as the secret <b>CF_API_TOKEN</b> (Settings &gt; Variables and Secrets).
         </p>
@@ -74,7 +74,7 @@ export function UsageCard({ u, paused = false, now = new Date() }: { u: any; pau
     );
   if (u.error)
     return (
-      <div class="card">
+      <div class="mb-4">
         <p class="note m-0">Couldn't read today's Workers AI use. {u.error}</p>
         {paused ? <p class="note">Workers AI is paused until midnight UTC: Cloudflare said today's allowance is used up.</p> : null}
       </div>
@@ -82,7 +82,7 @@ export function UsageCard({ u, paused = false, now = new Date() }: { u: any; pau
   const pct = u.limit ? (u.used / u.limit) * 100 : 0;
   const level = pct >= 100 || paused ? "full" : pct >= 80 ? "high" : "";
   return (
-    <div class={`card quota${level ? " " + level : ""}`}>
+    <div class={`quota${level ? " " + level : ""} mb-4`}>
       <div class="quota-head">
         <b>
           {fmt(u.used)} <span>of {fmt(u.limit)} neurons</span>
