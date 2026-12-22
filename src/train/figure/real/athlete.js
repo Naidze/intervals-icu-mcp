@@ -4,6 +4,8 @@
 // Scene: x forward, y up (the floor at 0), z to the athlete's right, in centimetres.
 import * as THREE from "three";
 import { holds } from "./holds.js";
+import { ROLLS, onFloor, onRoller } from "./roller.js";
+import { ROLLER_R } from "../rolls.ts";
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const arr = (a) => V(a[0], a[1], a[2]);
@@ -160,29 +162,30 @@ export async function athlete(who, file, jointsAt) {
     if (["hair", "brows", "lashes"].includes(name)) hairy.push(m);
   }
   // Points on the skin and clothes that can rest on something, moved by hand to see how low they are.
-  const touch = { body: [], arm: [], seat: [] };
+  const touch = { body: [], arm: [], seat: [], hip: [], leg: [] };
   for (const name of ["body", "top", "shorts"]) {
     const g = parts[name].geometry, p = g.attributes.position, b = g.attributes.skinIndex, w = g.attributes.skinWeight, h = g.attributes.hem;
-    for (let i = 0; i < p.count; i += 9) {
+    for (let i = 0; i < p.count; i += 3) {
       if (h && h.getX(i) < 0) continue;
-      const on = list[b.getX(i)].n, kind = /^(upperarm02|lowerarm)/.test(on) ? "arm" : /^(spine|root|pelvis|upperleg|lowerleg01|shoulder|clavicle|upperarm01)/.test(on) ? "body" : "";
-      if (!kind) continue;
+      const on = list[b.getX(i)].n, kind = /^(upperarm02|lowerarm)/.test(on) ? "arm" : /^(spine|root|pelvis|upperleg|lowerleg01|shoulder|clavicle|upperarm01)/.test(on) ? "body" : "", fine = /^(lowerleg|upperleg)/.test(on) ? "leg" : /^(root|pelvis)/.test(on) ? "hip" : "";
+      if (!fine && (!kind || i % 9)) continue;
       const at = { v: V().fromBufferAttribute(p, i), k: [0, 1, 2, 3].map((k) => [b.getComponent(i, k), w.getComponent(i, k)]).filter(([, q]) => q > 0.02) };
+      if (fine) touch[fine].push(at);
+      if (!kind || i % 9) continue;
       touch[kind].push(at);
       if (kind === "body" && !/^(lowerleg|upperleg02)/.test(on)) touch.seat.push(at);
     }
   }
   const tmp = V(), sum = V();
-  const lowest = (kind, M) => {
-    let low = 1e9;
+  const each = (kind, M, f) => {
     for (const { v, k } of touch[kind]) {
       sum.set(0, 0, 0);
       let all = 0;
       for (const [i, w] of k) { sum.addScaledVector(tmp.copy(v).sub(list[i].h).applyQuaternion(list[i].R).add(list[i].at), w); all += w; }
-      low = Math.min(low, sum.divideScalar(all).applyMatrix4(M).y);
+      f(sum.divideScalar(all).applyMatrix4(M));
     }
-    return low;
   };
+  const lowest = (kind, M) => { let low = 1e9; each(kind, M, (p) => { low = Math.min(low, p.y); }); return low; };
   /** Which muscles light up: the map says which muscle a spot belongs to (red) and how strong it shows (green). */
   const paint = (x) => {
     const id = [0, ...head.muscles.map((m) => (x.m.includes(m) ? 1 : x.s.includes(m) ? 2 : 0))], n = map.image.width, d = new Uint8Array(n * n * 4);
@@ -233,9 +236,17 @@ export async function athlete(who, file, jointsAt) {
 
   /** The body at a moment (0-1) of an exercise. `fit`: finer points of one exercise (stance, hands, gaze). */
   function pose(x, ph, fit = {}) {
-    const on = RESTS[x.id], lift = V();
-    let out = solve(x, ph, fit, lift, on);
-    for (let n = 0; on && n < 3; n++) {
+    const on = RESTS[x.id] || ROLLS[x.id], lift = V(), more = { lean: 0, tip: 0 };
+    let out = solve(x, ph, fit, lift, on, more);
+    if (on?.lift)
+      for (let n = 0; n < 7; n++) {
+        const gap = ([to, part]) => { const go = (f) => each(part, out.M, f); return to === "floor" ? onFloor(go) : onRoller(go, x.id, x.prop, out.p.o, ROLLER_R, scale); };
+        const d = gap(on.lift);
+        lift.addScaledVector(out.up, d);
+        if (on.turn) { out = solve(x, ph, fit, lift, on, more); const [way, to, part, far] = on.turn, e = gap([to, part]); more[way] += Math.max(-0.2, Math.min(0.2, e / (far * scale))); if (Math.abs(d) + Math.abs(e) < 0.2) break; } else if (Math.abs(d) < 0.1) break;
+        out = solve(x, ph, fit, lift, on, more);
+      }
+    for (let n = 0; on && !on.lift && n < 3; n++) {
       const d = (on.seat || 0) * scale - 0.6 - lowest(on.arm ? "arm" : on.seat ? "seat" : "body", out.M);
       if (Math.abs(d) < 0.15) break;
       lift.addScaledVector(out.up, d);
@@ -247,8 +258,8 @@ export async function athlete(who, file, jointsAt) {
     group.matrixWorldNeedsUpdate = true;
     return out;
   }
-  function solve(x, ph, fit, lift, on) {
-    const j = jointsAt(x, ph, woman), p = j.pose, lean = -p.t * RAD, tw = -j.tw;
+  function solve(x, ph, fit, lift, on, more = { lean: 0, tip: 0 }) {
+    const j = jointsAt(x, ph, woman), p = j.pose, lean = -p.t * RAD + more.lean, tw = -j.tw;
     const world = (a) => V(a[0] * scale, ankleY + (a[1] - 7.5) * scale, a[2] * scale);
     const T = about(Z, lean), hips = world(j.hips).add(lift);
     const M = group.matrix, arch = (fit.arch || 0) * RAD, gaze = fit.gaze ?? 0.8, shrug = fit.shrug || 0, chest = B.spine01.R;
@@ -269,7 +280,7 @@ export async function athlete(who, file, jointsAt) {
       if (x.axis) {
         const c = world([0, 171.5 - x.axis[0], 0]), up = x.axis[1] * scale;
         M.makeTranslation(hips.x, up, 0)
-          .multiply(new THREE.Matrix4().makeRotationZ((p.tilt || 0) * RAD))
+          .multiply(new THREE.Matrix4().makeRotationZ((p.tilt || 0) * RAD + more.tip))
           .multiply(new THREE.Matrix4().makeRotationX(-(p.roll || 0) * RAD))
           .multiply(new THREE.Matrix4().makeTranslation(-hips.x, -c.y, 0));
       }
@@ -284,7 +295,7 @@ export async function athlete(who, file, jointsAt) {
       // ---- leg ----
       place("pelvis." + s, T);
       const hip = place("upperleg01." + s, T).at.clone(), sole = (o.a - 20) * RAD;
-      const ankle = world(o.ankle).add(plan.legs).addScaledVector(lift, on?.leg && o.a > 100 ? 1 : 0), bow = V(...o.knee.map((v, i) => v - (o.hip[i] + o.ankle[i]) / 2));
+      const ankle = world(o.ankle).add(plan.legs).addScaledVector(lift, (on?.legs != null ? on.legs.includes(s) : on?.leg && o.a > 100) ? 1 : 0), bow = V(...o.knee.map((v, i) => v - (o.hip[i] + o.ankle[i]) / 2));
       let toe = V(1, 0, 0), pole = perp(bow.length() > 1.5 ? bow : V(1, 0, 0), dir(hip, ankle));
       if (fit.stance) ankle.z = z * fit.stance * scale;
       if (fit.toes) toe = V(Math.cos(fit.toes * RAD), 0, z * Math.sin(fit.toes * RAD));

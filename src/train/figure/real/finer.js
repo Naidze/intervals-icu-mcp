@@ -27,6 +27,17 @@ const behindThigh = ({ z, B, at, out, reach, leg: [hip, knee, ankle] }) => {
   return { to: o.to.clone().lerp(to, k), el: o.el.clone().lerp(V(0.1, -0.5, z), k), hd, pm: back.negate(), k };
 };
 
+// Hands behind the head, holding it. The elbows out to the sides.
+const headHeld = ({ z, chest, B }) => {
+  const S = B.scale, to = V(-9, 21, z * 11).multiplyScalar(S).applyQuaternion(chest).add(B.spine01.at);
+  return { to, el: V(0.35, 0.6, z).applyQuaternion(chest), hd: V(-0.25, 0.75, -z).applyQuaternion(chest).normalize(), pm: V(1, 0.1, -z * 0.2).applyQuaternion(chest).normalize() };
+};
+// Lying with the arms out: the backs of the hands towards the floor.
+const palmsUp = ({ z, at, out }) => {
+  const o = out[z > 0 ? "R" : "L"], hd = o.to.clone().sub(at).normalize(), pm = V(0.45, 1, 0);
+  return { to: o.to, el: o.el, hd, pm: pm.addScaledVector(hd, -pm.dot(hd)).normalize() };
+};
+
 const FINER = {
   goblet: (k) => ({ ...squat(17.7, 24)(k), hand: goblet, fingers: [48, 30, 30, 32, 36] }),
   backsquat: squat(17.7, 22), frontsquat: squat(17.7, 24), airsquat: squat(17.7, 24), jumpsq: (k) => ({ gaze: 0.5 }),
@@ -38,6 +49,9 @@ const FINER = {
   burpee: () => ({ el: [-1, 0, 0.45] }),
   butterfly: () => ({ hands: [2, 8, 0.5], fingers: [30, 45, 45, 45, 45] }), fold: () => ({ hands: [0, 4, 0] }),
   knee: () => ({ hand: behindThigh, fingers: [20, 34, 34, 34, 34] }),
+  // On the foam roller (rolls.ts).
+  rollext: (k) => ({ hand: headHeld, fingers: [10, 22, 22, 24, 28], arch: -14 + 44 * k, gaze: 0.9 }),
+  rollopen: (k) => ({ hand: palmsUp, fingers: [14, 22, 24, 26, 28] }),
   dog: () => ({ el: [-0.25, 0.1, 1], gaze: 0.68 }),
   deadlift: () => ({ gaze: 0.6 }), rdl: () => ({ gaze: 0.75 }),
 };

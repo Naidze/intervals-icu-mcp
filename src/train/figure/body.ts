@@ -3,6 +3,7 @@
 // shells. Runs in the browser (stage.js draws it) and in the tests; no DOM here.
 
 import type { Move, Muscle, Pose, XY, XYZ } from "./poses.js";
+import { ROLLER_R } from "./rolls.js";
 
 type RGB = [number, number, number];
 /** Colours, worked out from the page's theme (client.js). */
@@ -595,6 +596,10 @@ export function build(x: Move, ph: number, C: Colors, yaw = 0, { muscles = false
   if (pr === "pad") {
     cyl(G, P2(52, 151, -22), P2(52, 151, 22), 4.6, C.prop, 18);
     for (const s of [1, -1]) rod(P2(52, 151, 22 * s), P2(52, 171.5, 22 * s));
+  }
+  if (p.o && (pr === "roller" || pr === "roller-x")) {
+    const [x0, z] = [p.o[0] - 120, p.o[1]], l = pr === "roller" ? 22 : x.hold ? 46 : 16;
+    pr === "roller" ? cyl(G, [x0, ROLLER_R, z - l], [x0, ROLLER_R, z + l], ROLLER_R, C.prop, 32) : cyl(G, [x0 - l, ROLLER_R, z], [x0 + l, ROLLER_R, z], ROLLER_R, C.prop, 32);
   }
   if (pr === "band-h") band(G, [grip(j.near), grip(j.far)], C.prop);
   return G;

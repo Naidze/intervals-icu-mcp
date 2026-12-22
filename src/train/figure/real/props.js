@@ -1,6 +1,8 @@
 // What an exercise holds, stands on or leans against, in 3D: weights in the hands, benches, machines, bands, a wall.
 // The sizes are those of body.ts (centimetres of the simple figure) times the body's scale, so both figures agree.
 import * as THREE from "three";
+import { ROLLER_R } from "../rolls.ts";
+import { lengthOf } from "./roller.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -13,7 +15,7 @@ export function props(x, S) {
   const M = {
     steel: std({ color: "#b9bec2", roughness: 0.3, metalness: 1 }), frame: std({ color: "#7d868c", roughness: 0.45, metalness: 0.55 }),
     rubber: std({ color: "#3a4045", roughness: 0.7 }), pad: std({ color: "#3b4248", roughness: 0.62 }), plate: std({ color: "#2f63b8", roughness: 0.55 }),
-    wood: std({ color: "#c8a479", roughness: 0.75 }), band: std({ color: "#2f73d8", roughness: 0.6, side: THREE.DoubleSide }), wall: std({ color: "#cfd3d1", roughness: 0.95, emissive: "#ffffff", emissiveIntensity: 0.5 }),
+    wood: std({ color: "#c8a479", roughness: 0.75 }), foam: std({ color: "#2f6fd0", roughness: 0.85 }), groove: std({ color: "#1d4a92", roughness: 0.9 }), band: std({ color: "#2f73d8", roughness: 0.6, side: THREE.DoubleSide }), wall: std({ color: "#cfd3d1", roughness: 0.95, emissive: "#ffffff", emissiveIntensity: 0.5 }),
   };
   const add = (geo, mat, to = g) => { const m = new THREE.Mesh(geo, M[mat]); m.castShadow = mat !== "wall"; m.receiveShadow = true; to.add(m); return m; };
   const cyl = (r, l, mat, to, n = 28) => add(new THREE.CylinderGeometry(r, r, l, n), mat, to);
@@ -221,6 +223,28 @@ export function props(x, S) {
   }
   if (pr === "curl-m") { board(P(78, 132.5), P(182, 132.5), 3.5, 17); legs([90, 170], 136, 13); roller(1); handles(); }
   if (pr === "ext-m") { board(P(80, 132.5), P(132, 132.5), 3.5, 18); board(P(82, 130), P(72, 76), 3.5, 17); legs([88, 124], 136, 14); roller(-1); handles(); }
+  if (pr === "roller" || pr === "roller-x") {
+    // A foam roller: a hollow core, grooves round it and across them, so you see it turn.
+    const b = new THREE.Group(), half = lengthOf(x.id), ring = [[4.6, -half], [6.9, -half], [ROLLER_R, -half + 0.6]];
+    for (let q = -half + 5.5; q < half - 3; q += 5.5) ring.push([ROLLER_R, q - 0.45], [ROLLER_R - 0.6, q - 0.25], [ROLLER_R - 0.6, q + 0.25], [ROLLER_R, q + 0.45]);
+    ring.push([ROLLER_R, half - 0.6], [6.9, half], [4.6, half]);
+    add(new THREE.LatheGeometry(ring.map(([r, y]) => new THREE.Vector2(r, y)), 64), "foam", b);
+    add(new THREE.LatheGeometry([[4.6, half], [4.7, half + 0.1], [4.1, half + 0.1], [4.1, -half - 0.1], [4.7, -half - 0.1], [4.6, -half]].map(([r, y]) => new THREE.Vector2(r, y)), 48), "rubber", b);
+    for (let i = 0; i < 6; i++) {
+      const m = add(new RoundedBoxGeometry(0.5, half * 2 - 3, 0.9, 1, 0.2), "groove", b), a = (i * Math.PI) / 3;
+      m.position.set(Math.cos(a) * (ROLLER_R - 0.2), 0, Math.sin(a) * (ROLLER_R - 0.2));
+      m.rotation.y = -a;
+    }
+    const spin = new THREE.Group();
+    spin.add(b);
+    g.add(spin);
+    const along = pr === "roller-x";
+    b.rotation.set(along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : 0);
+    on(({ p }) => {
+      spin.position.set(p.o[0] - 120, ROLLER_R, p.o[1]);
+      along ? (spin.rotation.x = p.o[1] / ROLLER_R) : (spin.rotation.z = -(p.o[0] - 120) / ROLLER_R);
+    });
+  }
   if (pr === "pad") {
     const p = cyl(4.6, 44, "pad");
     p.rotation.x = Math.PI / 2;
