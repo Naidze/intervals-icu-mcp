@@ -5,6 +5,10 @@
 (function () {
   var D = window.DEMO || {};
   var NOTES = [
+    [/\/settings\/(garmin|claude)$/, "In the real app this connects, replaces or removes your own key. It's stored encrypted."],
+    [/\/settings\/delete$/, "In the real app this deletes your plan, coach chat and check-ins."],
+    [/\/logout$/, "In the real app this signs you out."],
+    [/\/settings/, "In the real app this is saved straight away."],
     [/\/profile$/, "In the real app this puts rides for your weak spot in the plan, about one key ride a month, and you can take them out again."],
     [/\/about-you$/, "In the real app this updates what the coach knows about you, which it reads before every answer and note."],
     [/\/suggest\/setup$/, "In the real app this saves your sports, days and level, and picks today's workout from them."],
@@ -68,6 +72,13 @@
     var a = e.target.closest && e.target.closest("a[data-demo-off]");
     if (a) { e.preventDefault(); toast("That page is only in the real app."); }
   });
+  // Settings: notifications are never turned on here, so the browser doesn't ask for permission.
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest || !e.target.closest("#push-b")) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    toast("In the real app this turns on notifications on this device: a changed workout, a new best, the week's review.");
+  }, true);
   var realFetch = window.fetch;
   // Camera button: send the sample whiteboard photo through the chat's own photo path, no picker.
   var sending = false;

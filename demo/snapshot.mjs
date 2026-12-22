@@ -571,8 +571,8 @@ globalThis.fetch = async (input, init = {}) => {
   if (p === "/athlete/0") return Response.json({ id: "i0", name: "Demo Rider", timezone: TZ });
   if (p === "/athlete/0/sport-settings")
     return Response.json([
-      { id: 1, types: ["Ride", "VirtualRide"], ftp: FTP, lthr: 168 },
-      { id: 2, types: ["Run", "VirtualRun"], threshold_pace: RUN_PACE, lthr: 174 }, // 4:30 /km
+      { id: 1, types: ["Ride", "VirtualRide"], ftp: FTP, lthr: 168, max_hr: HR_TOPS.at(-1), hr_zones: HR_TOPS },
+      { id: 2, types: ["Run", "VirtualRun"], threshold_pace: RUN_PACE, lthr: 174, max_hr: 197, hr_zones: [142, 155, 164, 173, 178, 183, 197] }, // 4:30 /km
     ]);
   if (p === "/athlete/0/wellness") return Response.json(wellness(q("oldest"), q("newest")));
   if (p === "/athlete/0/activity-power-curves") return Response.json(powerCurves(q("secs").split(",").map(Number)));
@@ -707,7 +707,7 @@ if (DAILY) {
 }
 
 // ---------- crawl and write ----------
-const SKIP = [/^\/settings/, /^\/privacy/, /^\/logout/, /^\/login/, /^\/coach\/reply/, /^\/refresh/];
+const SKIP = [/^\/settings\//, /^\/privacy/, /^\/logout/, /^\/login/, /^\/coach\/reply/, /^\/refresh/];
 // Pages the no-plan demo links to in the main one.
 const IN_MAIN = EVENING ? [new RegExp(`^/(?!(day|share)/${TODAY}|$)`)] : DAILY ? [/^\/workouts/] : [];
 // "Ask" on a finished ride opens the coach with a question about it: the question, with the canned answer.
@@ -728,6 +728,17 @@ function staticPath(rel) {
   if (params.length) path += "/q-" + params.map(([k, v]) => `${k}-${v}`).join("_");
   return { route: u.pathname + (params.length ? "?" + new URLSearchParams(params) : ""), href: BASE + path + "/" + u.hash, file: join(path, "index.html") };
 }
+// Settings is drawn as a rider who isn't the owner sees it (no riders to approve, no instant updates): a second rider
+// with a copy of the demo rider's data (train:u:<id>:..., rider.ts), signed in with a session of their own.
+const RIDER = "i7", RIDER_SID = "1".repeat(48);
+{
+  const month = TODAY.slice(0, 7);
+  for (const [k, v] of [...store]) if (/^train:(?!sid:|owner|u:|rider|vapid|webhook)/.test(k)) store.set(`train:u:${RIDER}:${k.slice(6)}`, v);
+  store.set(`train:u:${RIDER}:claude-use:${month}`, JSON.stringify({ msgs: 24, input: 31000, cacheRead: 210000, cacheWrite: 46000, output: 9800 }));
+  store.set("train:rider:" + RIDER, JSON.stringify({ name: "Demo Rider", athleteId: RIDER, accessToken: "demo", garminKey: "demo-garmin", garminSavedAt: "2026-11-01T00:00:00Z", anthropicKey: "demo", anthropicSavedAt: "2026-12-01T00:00:00Z" }));
+  store.set("train:riders", JSON.stringify({ [RIDER]: { name: "Demo Rider", approved: true, at: "2026-11-01T00:00:00Z" } }));
+  store.set("train:sid:" + (await sha256(RIDER_SID)), JSON.stringify({ athleteId: RIDER }));
+}
 const attr = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const askLinks = [];
 const pages = new Map(); // route -> html
@@ -735,7 +746,7 @@ const queue = ["/"];
 const seen = new Set(queue);
 while (queue.length) {
   const route = queue.shift();
-  const res = await worker.fetch(new Request(ORIGIN + "/watts-next" + route, { headers: { cookie: "train_sid=" + SID } }), env, {}); // no waitUntil: pages are worked out in full (no checks left for later)
+  const res = await worker.fetch(new Request(ORIGIN + "/watts-next" + route, { headers: { cookie: "train_sid=" + (route === "/settings" ? RIDER_SID : SID) } }), env, {}); // no waitUntil: pages are worked out in full (no checks left for later)
   if (res.status !== 200) {
     console.warn("skip", route, res.status);
     continue;
@@ -769,10 +780,12 @@ function finish(html, route) {
     .replace(/<meta name="(mobile-web-app-capable|apple-mobile-web-app-[a-z-]+)"[^>]*>/g, "")
     .replace(/<script>if\("serviceWorker"[^<]*<\/script>/, "")
     .replace(/href="[^"]*\/icon-192\.png"/, `href="${BASE}/icon-192.png"`);
-  // The Settings tab is about the owner's accounts: not part of the demo.
-  html = html.replace(/<a href="#" data-demo-off aria-label="Settings">.*?<\/a>/g, "");
-  // Nor is changing the phone tabs (Settings): the More sheet leaves out Settings and "Change your tabs".
-  html = html.replace(/<a href="#" data-demo-off>(?:(?!<\/a>)[\s\S])*?<span>Settings<\/span>[\s\S]*?<\/a>/g, "").replace(/<a class="sheet-edit"[^>]*data-demo-off>[^<]*<\/a>/g, "");
+  // Settings: nobody should type a real key into a demo, so the key fields are off. The demo never
+  // subscribes to notifications: the row always reads Off, whatever the visitor's browser allows, without its script and
+  // key (made anew on every build), and Turn on shows a note (demo.js).
+  if (route === "/settings") html = html.replace(/<input([^>]*) type="password"([^>]*?)\/?>/g, (all, a, b) => `<input${a} type="password"${b.replace(/ placeholder="[^"]*"/, "")} placeholder="Not needed in the demo" disabled>`).replace(/ data-key="[^"]*"/, ' data-key=""')
+    .replace(/<script>\(function\(\)\{\s*var c=document\.getElementById\("pushcard"\)[\s\S]*?<\/script>/, "")
+    .replace(/(id="push-s">)Checking\.\.\./, "$1Off. Nothing is sent to this device.").replace(/(id="push-b") hidden(="")?/, "$1");
   // The camera button in the demo never opens the camera or a file picker: the label no longer points at the file
   // input, and the input is disabled (demo.js sends the sample photo through it instead).
   html = html.replace(/<input type="file" id="photo"([^>]*?)\/?>/, '<input type="file" id="photo"$1 disabled tabindex="-1" aria-hidden="true">').replace('<label for="photo" class="pbtn"', '<label class="pbtn" role="button" tabindex="0"');
