@@ -18,16 +18,17 @@ const ICONS: Record<string, string> = {
   "/coach": '<path d="M21 12a8 8 0 0 1-11.8 7L4 20.5l1.5-4.6A8 8 0 1 1 21 12z"/>',
   "/readiness": '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
   "/about-you": '<circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="6" r="2"/><circle cx="19.5" cy="6" r="2"/><circle cx="4.5" cy="18" r="2"/><circle cx="19.5" cy="18" r="2"/><path d="M6.3 7l3.2 3.2M17.7 7l-3.2 3.2M6.3 17l3.2-3.2M17.7 17l-3.2-3.2"/>',
+  "/profile": '<path d="M12 3l8.5 6.2-3.2 10H6.7l-3.2-10z"/><path d="M12 8l4 3-1.5 4.5h-4L8.5 11z"/>',
   "/settings": '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
 };
-const NAME: Record<string, string> = { "": "Today", "/plan": "Plan", "/workouts": "Workouts", "/progress": "Progress", "/coach": "Coach", "/readiness": "Readiness", "/about-you": "About you", "/settings": "Settings" };
+const NAME: Record<string, string> = { "": "Today", "/plan": "Plan", "/workouts": "Workouts", "/progress": "Progress", "/profile": "Rider profile", "/coach": "Coach", "/readiness": "Readiness", "/about-you": "About you", "/settings": "Settings" };
 const SIDE: [string, string[]][] = [
   ["Training", ["", "/plan", "/workouts"]],
-  ["You", ["/readiness", "/progress", "/about-you"]],
+  ["You", ["/readiness", "/progress", "/profile", "/about-you"]],
   ["Help", ["/coach"]],
 ];
 /** Pages a phone tab can show, in the order the More sheet lists them. */
-export const TAB_PAGES = ["", "/plan", "/coach", "/readiness", "/progress", "/workouts", "/about-you"];
+export const TAB_PAGES = ["", "/plan", "/coach", "/readiness", "/progress", "/profile", "/workouts", "/about-you"];
 /** The phone tabs before a rider picks their own: the third (middle) one is raised. More is always fifth. */
 export const DEFAULT_TABS = ["", "/plan", "/coach", "/progress"];
 /** Four distinct tab pages from what was saved; anything missing or unknown falls back to the defaults. */

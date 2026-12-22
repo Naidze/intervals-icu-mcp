@@ -1,0 +1,135 @@
+/* Rider profile (profilepage.tsx): the curve against the rider's own average, the abilities, and the plan's swaps. */
+.pflead {
+  margin: 0 0 14px;
+}
+svg .pfband {
+  fill: var(--soft);
+}
+svg .pfline {
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+svg .pfdot {
+  stroke: var(--card);
+  stroke-width: 2.5;
+}
+svg .pfdot.strong {
+  fill: var(--z3);
+}
+svg .pfdot.even {
+  fill: var(--z2);
+}
+svg .pfdot.weak {
+  fill: var(--z5);
+}
+svg .pfdot.untested {
+  fill: var(--card);
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-dasharray: 3 3;
+}
+svg .pfside {
+  fill: var(--muted);
+}
+i.sw.pf-strong {
+  background: var(--z3);
+}
+i.sw.pf-even {
+  background: var(--z2);
+}
+i.sw.pf-weak {
+  background: var(--z5);
+}
+i.sw.pf-untested {
+  border: 1.5px dashed var(--muted);
+}
+.hov-tip i.sw.pf-none {
+  display: none;
+}
+ul.pfrows,
+ul.pfswaps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+ul.pfrows li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+ul.pfrows li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+ul.pfrows li:last-child {
+  padding-bottom: 0;
+}
+ul.pfrows p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.pfspan {
+  margin-left: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pfnum {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.pfnum small {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+/* The word carries the meaning; the dot repeats the graph's colour. */
+.pftag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.pftag::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--z2);
+}
+.pftag.strong::before {
+  background: var(--z3);
+}
+.pftag.weak::before {
+  background: var(--z5);
+}
+.pftag.untested::before {
+  background: none;
+  border: 1.5px dashed var(--muted);
+}
+ul.pfswaps li {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 8px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+ul.pfswaps li > span,
+ul.pfswaps small {
+  color: var(--muted);
+}
+ul.pfswaps small {
+  display: block;
+  font-size: 13px;
+}
+details.card.pfhow {
+  margin-top: 16px;
+  padding: 4px 18px;
+}

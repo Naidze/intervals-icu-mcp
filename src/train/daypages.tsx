@@ -7,7 +7,7 @@ import { Hover, PowerGraph, StepRows, ZoneLegend, longDur, summaryLine } from ".
 import type { Child } from "./jsx.js";
 import { ActionList, trainPage, type Action } from "./layout.js";
 import { alternatives, makeStrength, moveSession, moveTargets, sessionAt, setWorkout, skipSession, skipStrength, undoStrength, unskipSession, unskipStrength } from "./manage.js";
-import { allSessions, weekLoad, weekOf } from "./plan.js";
+import { allSessions, isFocused, weekLoad, weekOf } from "./plan.js";
 import { dayLabel as dayLabelJs } from "./planpages.js";
 const dayLabel = dayLabelJs as (day: string, opts?: Intl.DateTimeFormatOptions) => string;
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
@@ -16,6 +16,8 @@ import { workoutById } from "./workouts.js";
 import { WeightCard } from "./weight.js";
 import { TrainingStatus } from "./readypage.js";
 import { YearRow } from "./year.js";
+import { ProfileRow } from "./profilepage.js";
+import { ABILITY } from "./profile.js";
 import { debriefPins } from "./debriefcard.js";
 import { FuelNote, DoneWorkout, LiftCards, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
 
@@ -171,6 +173,11 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         <ZoneLegend steps={w.steps} units={U(w)} />
         {s.status === "done" ? <DoneWorkout base={base} debrief={debrief} s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : null}
         <p class="note text-[15px] text-ink">{w.about}</p>
+        {isFocused(s) && ABILITY[plan.focus?.id] ? (
+          <p class="note">
+            This one trains your weak spot, {ABILITY[plan.focus.id].about}. It took the place of {workoutById(s.focus.from)?.name || "another key ride"}. <a href={`${base}/profile`}>Rider profile</a>
+          </p>
+        ) : null}
         {s.status === "planned" ? <FuelNote w={w} /> : null}
         {s.original && s.original !== s.workoutId && !(s.status === "planned" && date >= today) ? <p class="note">Originally {workoutById(s.original).name}.</p> : null}
         {/* The steps fold away: closed once the workout is done (the result panel is what matters then), open before. */}
@@ -469,6 +476,7 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
       <h1>Progress</h1>
       <p class="sub">Since {dayLabel(plan.start)}.</p>
       <YearRow base={base} today={today} />
+      {runPlan ? null : <ProfileRow base={base} />}
       <div class="card">
         <div class="stats">
           <Stat value={rate == null ? "–" : rate + "%"} label={runPlan ? "Runs done" : "Rides done"} />
@@ -599,6 +607,7 @@ export async function dailyProgressPage({ base, owner, athlete }: any, today: st
       <h1>Progress</h1>
       <p class="sub">Your last {weeksBack} weeks, since {dayLabel(first)}.</p>
       <YearRow base={base} today={today} />
+      {rides ? <ProfileRow base={base} /> : null}
       <div class="card">
         <div class="stats">
           <Stat value={rideH.toFixed(1) + " h"} label={`Ridden · ${rides} ride${rides === 1 ? "" : "s"}`} />

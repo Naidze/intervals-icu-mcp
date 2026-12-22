@@ -5,7 +5,7 @@
 
 import { addDays } from "../util.js";
 import { isStrengthDay } from "./adapt.js";
-import { PHASES, WEEKDAYS, daysOfWeek, restDays } from "./plan.js";
+import { PHASES, applyFocus, WEEKDAYS, daysOfWeek, restDays } from "./plan.js";
 import { askJSON } from "./gemini.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
 import { LIMITS, goalLabel, hardCapFor, isHardCat, profileFor, rulesPrompt, targetLevel, testWeeks } from "./methods.js";
@@ -396,5 +396,6 @@ export async function aiFillPlan(env: any, plan: Plan, from: Day, athlete: any, 
   }
   if (only == null && typeof out.summary === "string" && out.summary.trim()) plan.aiSummary = out.summary.trim().slice(0, 600);
   plan.aiVia = reply.via;
+  applyFocus(plan, from, only == null ? null : plan.weeks.find((w: Week) => w.n === only) || null); // the AI's weeks replaced the ones with the weak spot's rides (profile.ts)
   return { weeks: used, total: todo.size, via: reply.via, problems, retried, fixed: fixedWeeks, polished };
 }
