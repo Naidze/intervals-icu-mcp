@@ -139,8 +139,19 @@ canvas[data-still] {
 .gymgrid[data-view="dense"] .excard .wkmeta {
   display: none;
 }
+/* Small grid: what a session needs goes on its own line. */
+.gymgrid[data-view="dense"] .needs {
+  display: block;
+}
+.gymgrid[data-view="dense"] .needs .sep {
+  display: none;
+}
 /* One a row on a phone: the picture beside the words. */
 @media (max-width: 520px) {
+  /* Three across leaves no room for the number of exercises. */
+  .gymgrid[data-view="dense"] .wkcount {
+    display: none;
+  }
   .gymgrid[data-view="list"] .excard {
     display: grid;
     grid-template-columns: 96px 1fr;

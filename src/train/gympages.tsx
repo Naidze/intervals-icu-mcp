@@ -161,7 +161,7 @@ export function gymLibraryPage(ctx: Ctx, kit: Kit[] | null, own: GymSession[]) {
       {list.map(({ s, items, min, hay }) => (
       <a data-q={hay} hidden={!matches(hay, ws)} class={CARD} href={`${base}/workouts/session/${s.id}${query({ for: forDay })}`}>
         <h3>{s.n}</h3>
-        <div class="wkmeta">{min} min · {items.length} exercise{items.length === 1 ? "" : "s"}<span class="wklvl"> · {tag(s).toLowerCase()}</span>{lacks(s, kit) ? <span class="needs"> · needs {lacks(s, kit)}</span> : null}</div>
+        <div class="wkmeta">{min} min<span class="wkcount"> · {items.length} exercise{items.length === 1 ? "" : "s"}</span><span class="wklvl"> · {tag(s).toLowerCase()}</span>{lacks(s, kit) ? <span class="needs"><span class="sep"> · </span>needs {lacks(s, kit)}</span> : null}</div>
         <div class="stills">{items.filter((i) => i.x.id).slice(0, 4).map((i) => <Still id={i.x.id} />)}</div>
       </a>
       ))}
