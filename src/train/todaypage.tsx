@@ -18,6 +18,7 @@ import { AI_TRIES, noteStale } from "./daily.js";
 import { fuelFor } from "./fuel.js";
 import { thresholdOffer } from "./garminthr.js";
 import { ReadyMini } from "./readypage.js";
+import { ZonesFold } from "./zonescard.js";
 import { scoreClass, scoreText } from "./score.js";
 import { AI_FLASH, BUSY_DAILY, dayLabel, daysBetween, roleName } from "./planpages.js";
 import type { Day } from "../types.js";
@@ -683,6 +684,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
       {done ? (
         <section class="v-after">
           <DoneWorkout base={base} debrief={debrief} s={s} trace={null} te={te} w={w} cards={others.some((x) => x.kind === "ride")} />
+          <ZonesFold z={a?.zones} />
           <AdaptedNote plan={plan} todays={todays} today={today} base={base} />
           <RpePrompts plan={plan} today={today} base={base} />
           {a ? <ShareFoot base={base} date={s.date} fromToday run={run} /> : null}
