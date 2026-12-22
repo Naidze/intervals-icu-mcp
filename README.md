@@ -279,5 +279,5 @@ npm run demo -- ../naidze.github.io/public/portfolio/watts-next /portfolio/watts
 
 Only HTML plus `demo/demo.css` and `demo/demo.js` are written; the app's code isn't shipped. Forms show a note
 instead of posting, and the Coach page answers its suggested questions with replies worked out at build time.
-It also writes `no-plan/`, the same app for a rider without a plan (daily suggestions); its workout links go to the
+It also writes `evening/` (Today after the ride, opened by the After tab) and `no-plan/`, the same app for a rider without a plan (daily suggestions); its workout links go to the
 main demo's library. Run it again after UI changes to refresh the demo.
