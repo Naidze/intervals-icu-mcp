@@ -599,8 +599,8 @@ html = await (await req("/watts-next/?made=1")).text();
 assert(html.includes("Your plan is ready") && html.includes("Fondo") && /class="goalrow"[^]*Week \d+ of \d+/.test(html), "home shows the goal and the week");
 assert((html.split('class="wbars"')[1].split("</div>")[0].match(/<a /g) || []).length === 7, "home shows this week day by day");
 html = await (await req("/watts-next/plan")).text();
-assert(html.includes("Weekly load") && (html.match(/class="wkrow"/g) || []).length + (html.match(/class="wkrow" open/g) || []).length >= stored.weeks.length, "plan page lists every week");
-assert(html.includes("Taper") && html.includes("Peak") && html.includes('class="phases"') && html.includes("Race countdown"), "plan page shows the phases and the race countdown");
+assert((html.match(/class="wkrow"/g) || []).length === stored.weeks.length, "plan page lists every week");
+assert(html.includes("Taper") && html.includes("Peak") && (html.match(/<i class="ph-/g) || []).length === stored.weeks.length && />Race</.test(html) && html.includes("to go") && html.includes("Taper starts"), "plan page shows a bar per week in phase colours and the race outlook");
 
 // re-plan: old future workouts on days the new plan doesn't use are deleted
 const oldIds = allSessions(stored).filter((s) => s.eventId != null).map((s) => s.date);
@@ -769,7 +769,7 @@ assert(!chatLog.at(-1).text.includes("Moved it") && !chatLog.at(-1).changes.leng
   chatLog = JSON.parse(store.get("train:chat"));
   assert(gp.weeks[target.n - 1].recovery && !gp.weeks[recNow.n - 1].recovery && JSON.stringify(gp.weeks[target.n - 1].sessions) === ridesBefore && chatLog.at(-1).text.includes(`Week ${target.n} (`) && chatLog.at(-1).text.includes("is now the recovery week"), "the coach can move the recovery week, and says exactly that");
   const planHtml = await (await req("/watts-next/plan")).text();
-  assert(planHtml.includes(`Week ${target.n} (recovery)`) && !planHtml.includes(`Week ${recNow.n} (recovery)`), "the Weekly load chart follows the moved recovery week");
+  assert(planHtml.includes(`Week ${target.n} (recovery)`) && !planHtml.includes(`Week ${recNow.n} (recovery)`), "the plan graph follows the moved recovery week");
   assert(G.calls.at(-1).body.systemInstruction.parts[0].text.includes("recovery_week"), "the coach is told how to move a recovery week");
   G.recovery = null;
 }
