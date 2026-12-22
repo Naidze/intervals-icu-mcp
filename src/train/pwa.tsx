@@ -12,9 +12,24 @@ import { ICON_180, ICON_192, ICON_512 } from "./icons.js";
 const ICON_V = "?v=2";
 const BG = "#f4f5f2"; // matches the light page background in layout.js
 
+// What a chat shows when a Watts Next link is shared: chat apps read the sign-in page, so this says nothing about the
+// rider. The picture needs a full address, and is one static file (public/watts-next/link-preview.jpg, 1200×630).
+const ABOUT = "A cycling and running plan that adapts to your recovery every morning.";
+const PICTURE = "https://naidzinavicius.dev/watts-next/link-preview.jpg";
+
 // <head> tags for every /train page.
 export const HeadTags = ({ base }: { base: string }) => (
   <>
+    <meta name="description" content={ABOUT} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Watts Next" />
+    <meta property="og:title" content="Watts Next" />
+    <meta property="og:description" content={ABOUT} />
+    <meta property="og:image" content={PICTURE} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Watts Next: know your next workout" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="manifest" href={`${base}/manifest.webmanifest`} />
     <link rel="icon" type="image/png" sizes="192x192" href={`${base}/icon-192.png${ICON_V}`} />
     <link rel="apple-touch-icon" href={`${base}/apple-touch-icon.png${ICON_V}`} />
