@@ -1,7 +1,7 @@
 // Watts Next's account pages: sign-in, waiting for approval, and Settings (the owner's and a rider's).
 // The handlers that save what these forms send stay in index.ts.
 
-import { ActionList, DEFAULT_TABS, TAB_PAGES, TabsPreview, cleanTabs, tabName, trainPage } from "./layout.js";
+import { ActionList, DEFAULT_TABS, TAB_PAGES, TabsPreview, cleanTabs, shownTabs, tabName, trainPage } from "./layout.js";
 import { dayLabel } from "./planpages.js";
 import { ThrError } from "./cards.js";
 import { approvedCount, listRiders, maxRiders } from "./rider.js";
@@ -287,14 +287,16 @@ function SettingsFlash({ url }: { url: URL }) {
 // under More. Each select saves as it changes (saveTabs in index.ts swaps two slots when a page is picked twice).
 const SLOT = ["First tab", "Second tab", "Middle (raised)", "Fourth tab"];
 const savedTabs = (env: Env) => env.USERS.get<any>("train:tabs", "json").catch(() => null);
-function TabsCard({ base, url, saved }: { base: string; url: URL; saved: unknown }) {
+function TabsCard({ base, url, saved, hasPlan }: { base: string; url: URL; saved: unknown; hasPlan: boolean }) {
   const tabs = cleanTabs(saved);
+  const shown = shownTabs(tabs, hasPlan);
   const q = url.searchParams.get("tabs");
   return (
     <form class="card" method="post" action={`${base}/settings/tabs`}>
       {q ? <p class="note mt-0 text-accent">{q === "reset" ? "Back to the default tabs." : "Saved."}</p> : null}
       <p class="note mt-0">The tabs at the bottom of the screen on your phone. More is always last and has every other page, and Settings.</p>
-      <TabsPreview tabs={tabs} />
+      <TabsPreview tabs={shown} />
+      {!hasPlan && tabs.includes("/plan") ? <p class="note">Plan shows once you have a training plan. Until then {tabName(shown[tabs.indexOf("/plan")])} takes its place.</p> : null}
       {tabs.map((t, i) => (
         <div class="tabrow">
           <label for={"t" + i}>{SLOT[i]}</label>
@@ -666,7 +668,7 @@ async function riderSettingsPage(ctx: any) {
       </Group>
       <Group id="app" title="App">
         <h2 id="tabs">Phone tabs</h2>
-        <TabsCard base={base} url={url} saved={tabs} />
+        <TabsCard base={base} url={url} saved={tabs} hasPlan={!!plan} />
       </Group>
     </>,
     { active: "/settings" }
@@ -743,7 +745,7 @@ export async function settingsPage(ctx: any) {
       </Group>
       <Group id="app" title="App">
         <h2 id="tabs">Phone tabs</h2>
-        <TabsCard base={base} url={url} saved={tabs} />
+        <TabsCard base={base} url={url} saved={tabs} hasPlan={!!plan} />
       </Group>
       <Group id="manage" title="Management">
         <h2 id="riders">Riders</h2>

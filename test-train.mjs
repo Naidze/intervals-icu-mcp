@@ -664,7 +664,9 @@ html = await (await req("/watts-next/progress")).text();
 assert(html.includes("Fitness, fatigue and form") && html.includes("<path") && html.includes("Weekly load (TSS): planned and done"), "progress page with fitness chart and weekly load");
 {
   const hv = [...html.matchAll(/class="hov" data-pts="([^"]*)"/g)].map((m) => JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")));
-  assert(hv.length === 2 && hv[0].length === 15 && hv[0][14].r.map((r) => r[0]).join() === "Fitness (CTL),Fatigue (ATL),Form" && hv[0][14].r[0][1] === "59" && hv[1][0].r[0][0] === "Planned" && html.includes("querySelectorAll('.hov')"), "progress charts carry their values for the hover tooltip");
+  // The chart starts two weeks before the plan's Monday, so it has 14 points plus one per day of this week (20 days mocked).
+  const n = Math.min(20, 14 + (((new Date(tdy + "T12:00:00Z").getUTCDay() + 6) % 7) + 1));
+  assert(hv.length === 2 && hv[0].length === n && hv[0][n - 1].r.map((r) => r[0]).join() === "Fitness (CTL),Fatigue (ATL),Form" && hv[0][n - 1].r[0][1] === "59" && hv[1][0].r[0][0] === "Planned" && html.includes("querySelectorAll('.hov')"), "progress charts carry their values for the hover tooltip");
 }
 {
   // Weight: weigh-ins over 90 days even on a young plan, carried-over repeats dropped, trend + W/kg.
@@ -3694,6 +3696,20 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   r = await post("/watts-next/suggest/setup", { sport: "both", share: "40", day1: "60", day2: "60", day3: "60", day4: "60", day5: "60", day6: "60", day7: "60", level: "intermediate" });
   assert(r.status === 303 && JSON.parse(store.get("train:suggest")).prefs.runShare === 40, "suggest: setup saved");
   html = await (await req("/watts-next/")).text();
+  const noPlan = (h) => !/<span>Plan<\/span>/.test(h);
+  assert(noPlan(html) && html.includes("/plan/new") && /<nav class="tabs"[^>]*>[\s\S]*?>Today<[\s\S]*?>Readiness<[\s\S]*?>Coach<[\s\S]*?>Progress<[\s\S]*?>More</.test(html) && /class="snav"[\s\S]*?>Workouts<[\s\S]*?>Readiness</.test(html), "no plan: Plan is out of the side nav, tabs and More, Readiness takes its tab, and Today still offers a plan");
+  let np = await (await req("/watts-next/plan/new")).text();
+  assert(noPlan(np) && (np.match(/aria-current="page"[^>]*>[\s\S]*?<span>Today</g) || []).length === 2, "no plan: the goal form counts as Today in the nav");
+  np = await post("/watts-next/plan", { type: "event" });
+  assert(np.status === 400 && noPlan(await np.text()), "no plan: the goal form with an error keeps Plan out of the nav");
+  store.set("train:tabs", JSON.stringify(["", "/coach", "/plan", "/readiness"]));
+  np = await (await req("/watts-next/settings")).text();
+  assert(noPlan(np.split('id="more-sheet"')[0].split('<nav class="tabs"')[1]) && np.includes("Until then Progress takes its place") && /<option value="\/plan" selected/.test(np) && store.get("train:tabs").includes("/plan"), "no plan: a saved Plan tab is kept and Settings says what stands in for it");
+  store.set("train:plan", JSON.stringify(plan));
+  np = await (await req("/watts-next/workouts")).text();
+  assert(/<nav class="tabs"[^>]*>[\s\S]*?>Today<[\s\S]*?>Coach<[\s\S]*?>Plan<[\s\S]*?>Readiness</.test(np) && /class="snav"[\s\S]*?>Plan</.test(np), "with a plan again, Plan is back in its spot");
+  store.delete("train:plan");
+  store.delete("train:tabs");
   assert(/Suggested (ride|run)/.test(html) && html.includes("Your mix:</b> 60% rides, 40% runs"), "suggest: Today shows the suggestion");
   const before = calls.length;
   r = await post("/watts-next/suggest", { do: "send" });
