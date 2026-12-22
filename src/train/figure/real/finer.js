@@ -38,6 +38,13 @@ const palmsUp = ({ z, at, out }) => {
   return { to: o.to, el: o.el, hd, pm: pm.addScaledVector(hd, -pm.dot(hd)).normalize() };
 };
 
+// On the near side over the roller: the lower arm long on the floor, the other hand flat in front of the chest.
+const sideReach = ({ z, at, out, B }) => {
+  const S = B.scale, o = out[z > 0 ? "R" : "L"], to = o.to.clone();
+  if (z > 0) { to.z += 7 * S; const hd = to.clone().sub(at).normalize(), pm = V(0, -1, 0.5); return { to, el: o.el, hd, pm: pm.addScaledVector(hd, -pm.dot(hd)).normalize() }; }
+  return { to, el: o.el, hd: V(0.35, -1, 0).normalize(), pm: V(0, 0, 1) };
+};
+
 const FINER = {
   goblet: (k) => ({ ...squat(17.7, 24)(k), hand: goblet, fingers: [48, 30, 30, 32, 36] }),
   backsquat: squat(17.7, 22), frontsquat: squat(17.7, 24), airsquat: squat(17.7, 24), jumpsq: (k) => ({ gaze: 0.5 }),
@@ -51,7 +58,10 @@ const FINER = {
   knee: () => ({ hand: behindThigh, fingers: [20, 34, 34, 34, 34] }),
   // On the foam roller (rolls.ts).
   rollext: (k) => ({ hand: headHeld, fingers: [10, 22, 22, 24, 28], arch: -14 + 44 * k, gaze: 0.9 }),
+  rolllats: () => ({ hand: sideReach, fingers: [6, 8, 9, 10, 12] }),
   rollopen: (k) => ({ hand: palmsUp, fingers: [14, 22, 24, 26, 28] }),
+  // `leg`: where the thigh and the shin point, in degrees from straight down towards the front.
+  legext: (k) => ({ leg: [87, -10 + 91 * k] }), legcurl: (k) => ({ leg: [-85, -94 - 96 * k] }),
   dog: () => ({ el: [-0.25, 0.1, 1], gaze: 0.68 }),
   deadlift: () => ({ gaze: 0.6 }), rdl: () => ({ gaze: 0.75 }),
 };

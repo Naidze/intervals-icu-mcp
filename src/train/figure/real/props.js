@@ -182,13 +182,23 @@ export function props(x, S) {
     legs([96, 124], 139, 11);
     rod(P(172, 171), P(172, -34), 3.4);
     rod(P(172, -34), P(116, -34), 2.6);
+    rod(P(100, 169), P(172, 169), 2.4);
+    // The roller that keeps the thighs down.
+    const hold = cyl(4.4, 40, "pad");
+    hold.rotation.x = Math.PI / 2;
+    hold.position.copy(P(137, 113));
+    rod(P(137, 113, -21), P(137, 113, 21), 1.4, "steel");
+    rod(P(172, 111), P(137, 113), 2);
     const cable = rod(V(), V(0, 1, 0), 0.45, "steel"), bar = rod(V(0, 0, -38), V(0, 0, 38), 1.4, "steel"), ends = [1, -1].map(() => rod(V(), V(0, 1, 0), 1.4, "rubber"));
     on((o) => { const c = mid(o); lay(cable, c, P(118, -33)); bar.position.copy(c); ends.forEach((m, i) => { const s = i ? -1 : 1; lay(m, c.clone().add(V(0, 0, 38 * s)), c.clone().add(V(0, -7, 50 * s))); }); });
   }
   if (pr === "row-m") {
     board(P(66, 142.5), P(116, 142.5), 3.5, 15);
     legs([74, 108], 146, 11);
-    board(P(155, 143), P(170, 105), 1.6, 24, "frame");
+    // A plate for each foot, the cable between them, on a bar from the post.
+    for (const s of [1, -1]) { board(P(155, 143, 0), P(168.5, 108, 0), 1.5, 9, "frame").position.z = 11.5 * s; rod(P(163, 127, 11.5 * s), P(172, 130, 11.5 * s), 1.8); }
+    rod(P(172, 130, -13), P(172, 130, 13), 2);
+    rod(P(172, 130), P(188, 134), 2.4);
     rod(P(188, 171), P(188, 70), 3.4);
     rod(P(108, 168), P(188, 168), 2.4);
     const cable = rod(V(), V(0, 1, 0), 0.45, "steel"), h = [1, -1].map(() => [rod(V(), V(0, 1, 0), 1.5, "rubber"), rod(V(), V(0, 1, 0), 0.8, "steel"), rod(V(), V(0, 1, 0), 0.8, "steel")]);
@@ -198,16 +208,31 @@ export function props(x, S) {
       h.forEach(([k, a, b], i) => { const p = local(o.grip[i ? "L" : "R"]), t = p.clone().add(V(0, 6, 0)), d = p.clone().add(V(0, -6, 0)); lay(k, d, t); lay(a, t, tip); lay(b, d, tip); });
     });
   }
-  // Something to hold beside the seat.
-  const handles = () => { const h = ["R", "L"].map((s) => [s, rod(V(), V(0, 1, 0), 1.5, "rubber"), rod(V(), V(0, 1, 0), 1.3)]); on((o) => h.forEach(([s, a, b]) => { const p = local(o.grip[s]); lay(a, p.clone().add(V(-7, 0, 0)), p.clone().add(V(7, 0, 0))); lay(b, p.clone().add(V(6, 0, 0)), p.clone().add(V(6, -14, 0))); })); };
-  // The roller of a leg machine: behind (1) or in front of (-1) the ankles, turning round the knee.
-  const roller = (q) => {
-    const pad = cyl(4.4, 40, "pad"), arms = [1, -1].map(() => rod(V(), V(0, 1, 0), 1.6, "steel"));
-    pad.rotation.x = Math.PI / 2;
+  // Something to hold beside the seat, joined to it at both ends: `to`, where from a point on the handle.
+  const handles = (to) => {
+    const h = ["R", "L"].map((s) => [s, rod(V(), V(0, 1, 0), 1.5, "rubber"), ...[1, -1].map(() => rod(V(), V(0, 1, 0), 1.1))]);
+    on((o) => h.forEach(([s, a, ...ends]) => { const p = local(o.grip[s]), e = [7, -7].map((d) => p.clone().add(V(d, 0, 0))); lay(a, ...e); ends.forEach((m, i) => lay(m, e[i], to(e[i], s === "R" ? 1 : -1))); }));
+  };
+  // The roller of a leg machine: behind (1) or in front of (-1) the shins. Its arms turn round the knee, on hubs that
+  // brackets hold to the seat's frame at `to`.
+  const roller = (q, to) => {
+    const pad = cyl(4.4, 38, "pad"), bar = cyl(1.4, 46, "steel"), arms = [1, -1].map((s) => {
+      const hub = cyl(4.6, 4.4, "frame"), cap = cyl(2.6, 5.6, "steel");
+      hub.rotation.x = cap.rotation.x = Math.PI / 2;
+      return { z: 22 * s, hub, cap, arm: rod(V(), V(0, 1, 0), 1.7, "steel"), hold: rod(V(), V(0, 1, 0), 2.1), end: to.clone().setZ(to.z * s) };
+    });
+    pad.rotation.x = bar.rotation.x = Math.PI / 2;
     on((o) => {
-      const k = local(o.side.R.knee), a = local(o.side.R.ankle), d = a.clone().sub(k).normalize(), c = a.clone().addScaledVector(d, -7).add(V(d.y * q, -d.x * q, 0).multiplyScalar(8.6));
+      const k = local(o.side.R.knee), a = local(o.side.R.ankle), d = a.clone().sub(k).normalize(), c = a.clone().addScaledVector(d, -9.5).add(V(d.y * q, -d.x * q, 0).multiplyScalar(8.8));
       pad.position.set(c.x, c.y, 0);
-      arms.forEach((m, i) => { const z = i ? -22 : 22; lay(m, V(k.x, k.y, z), V(c.x, c.y, z)); });
+      bar.position.copy(pad.position);
+      for (const { z, hub, cap, arm, hold, end } of arms) {
+        const at = V(k.x, k.y, z);
+        hub.position.copy(at);
+        cap.position.copy(at);
+        lay(arm, at, V(c.x, c.y, z));
+        lay(hold, at, end);
+      }
     });
   };
   if (pr === "press-m") {
@@ -218,11 +243,20 @@ export function props(x, S) {
     rod(P(50, 169), P(188, 169), 2.6);
     const sled = board(V(-19, 0, 0), V(19, 0, 0), 2, 27, "frame");
     for (const s of [1, -1]) { rod(P(118, 104, 31 * s), P(188, 47, 31 * s), 2, "steel"); rod(P(188, 47, 31 * s), P(188, 171, 31 * s)); rod(P(118, 104, 31 * s), P(118, 171, 31 * s)); }
-    on((o) => { const a = local(o.side.R.ankle), d = P(145, 82).sub(P(84, 132)).normalize(); sled.position.copy(a.setZ(0)).addScaledVector(d, 9.8).addScaledVector(V(-d.y, d.x, 0), 5); sled.rotation.z = Math.atan2(d.x, -d.y); });
-    handles();
+    on((o) => { const a = local(o.side.R.ankle), d = P(145, 82).sub(P(84, 132)).normalize(); sled.position.copy(a.setZ(0)).addScaledVector(d, 10.6).addScaledVector(V(-d.y, d.x, 0), 5); sled.rotation.z = Math.atan2(d.x, -d.y); });
+    // Wheels carry it along the rails.
+    const top = P(188, 47), rail = top.clone().sub(P(118, 104)).normalize(), axle = cyl(1.5, 66, "steel"), wheels = [1, -1].map((s) => { const w = cyl(4.2, 3.4, "rubber"); w.position.z = 31 * s; return w; }), struts = [1, -1].map(() => rod(V(), V(0, 1, 0), 1.8));
+    axle.rotation.x = Math.PI / 2;
+    for (const w of wheels) w.rotation.x = Math.PI / 2;
+    on(() => {
+      const c = sled.position, on = top.clone().addScaledVector(rail, c.clone().addScaledVector(rail, 7).sub(top).dot(rail)).add(V(-rail.y, rail.x, 0).multiplyScalar(6.2));
+      axle.position.set(on.x, on.y, 0);
+      for (const w of wheels) w.position.setX(on.x).setY(on.y);
+      struts.forEach((m, i) => { const z = i ? -16 : 16; lay(m, V(c.x, c.y, z), V(on.x, on.y, z)); });
+    });
+    for (const q of [118, 186]) rod(P(q, 169, -31), P(q, 169, 31), 2.2);
+    handles((p, s) => V(p.x, p.y, 14 * s));
   }
-  if (pr === "curl-m") { board(P(78, 132.5), P(182, 132.5), 3.5, 17); legs([90, 170], 136, 13); roller(1); handles(); }
-  if (pr === "ext-m") { board(P(80, 132.5), P(132, 132.5), 3.5, 18); board(P(82, 130), P(72, 76), 3.5, 17); legs([88, 124], 136, 14); roller(-1); handles(); }
   if (pr === "roller" || pr === "roller-x") {
     // A foam roller: a hollow core, grooves round it and across them, so you see it turn.
     const b = new THREE.Group(), half = lengthOf(x.id), ring = [[4.6, -half], [6.9, -half], [ROLLER_R, -half + 0.6]];
@@ -245,6 +279,8 @@ export function props(x, S) {
       along ? (spin.rotation.x = p.o[1] / ROLLER_R) : (spin.rotation.z = -(p.o[0] - 120) / ROLLER_R);
     });
   }
+  if (pr === "curl-m") { board(P(78, 132.5), P(182, 132.5), 3.5, 17); legs([90, 170], 136, 13); roller(1, P(90, 140, 13)); handles((p, s) => V(p.x, 171.5 - 135, 14 * s)); }
+  if (pr === "ext-m") { board(P(80, 132.5), P(132, 132.5), 3.5, 18); board(P(84, 130), P(74.5, 76), 3.5, 17); legs([88, 124], 136, 14); roller(-1, P(124, 141, 14)); handles((p, s) => V(p.x, p.y, 15 * s)); }
   if (pr === "pad") {
     const p = cyl(4.6, 44, "pad");
     p.rotation.x = Math.PI / 2;

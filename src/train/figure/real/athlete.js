@@ -294,11 +294,16 @@ export async function athlete(who, file, jointsAt) {
       const r = rest[s], o = s === "R" ? j.near : j.far, z = r.z;
       // ---- leg ----
       place("pelvis." + s, T);
-      const hip = place("upperleg01." + s, T).at.clone(), sole = (o.a - 20) * RAD;
+      const hip = place("upperleg01." + s, T).at.clone(), fix = fit.leg, sole = (fix ? 6 - fix[1] : o.a - 20) * RAD;
       const ankle = world(o.ankle).add(plan.legs).addScaledVector(lift, (on?.legs != null ? on.legs.includes(s) : on?.leg && o.a > 100) ? 1 : 0), bow = V(...o.knee.map((v, i) => v - (o.hip[i] + o.ankle[i]) / 2));
       let toe = V(1, 0, 0), pole = perp(bow.length() > 1.5 ? bow : V(1, 0, 0), dir(hip, ankle));
       if (fit.stance) ankle.z = z * fit.stance * scale;
       if (fit.toes) toe = V(Math.cos(fit.toes * RAD), 0, z * Math.sin(fit.toes * RAD));
+      if (fix) { // a leg machine: the thigh lies still and the shin swings round the knee
+        const [th, sh] = fix.map((g, i) => V(Math.sin(g * RAD), -Math.cos(g * RAD), 0).multiplyScalar(i ? r.l2 : r.l1));
+        ankle.copy(hip).add(th).add(sh);
+        pole = perp(th.sub(sh), dir(hip, ankle));
+      }
       if (fit.knees) pole = V(Math.cos(fit.knees * RAD), 0, z * Math.sin(fit.knees * RAD));
       // No toe goes through the floor: the ankle comes up instead.
       const flat = turn(r.toe, Y, toe, Y), tip = V().crossVectors(toe, Y).normalize(), qA = about(tip, -sole).multiply(flat);
