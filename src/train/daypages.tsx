@@ -7,7 +7,7 @@ import { Hover, PowerGraph, longDur, summaryLine } from "./graph.js";
 import type { Child } from "./jsx.js";
 import { ActRow, OpenRow, trainPage } from "./layout.js";
 import { alternatives, makeStrength, moveSession, moveTargets, sessionAt, setWorkout, skipSession, skipStrength, undoStrength, unskipSession, unskipStrength } from "./manage.js";
-import { allSessions, weekLoad, weekOf } from "./plan.js";
+import { allSessions, isFocused, weekLoad, weekOf } from "./plan.js";
 import { dayLabel as dayLabelJs, daysBetween, roleName } from "./planpages.js";
 const dayLabel = dayLabelJs as (day: string, opts?: Intl.DateTimeFormatOptions) => string;
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
@@ -16,6 +16,8 @@ import { workoutById } from "./workouts.js";
 import { WeightCard } from "./weight.js";
 import { TrainingStatus } from "./readypage.js";
 import { YearRow } from "./year.js";
+import { ProfileRow } from "./profilepage.js";
+import { ABILITY } from "./profile.js";
 import { Debrief, Reps, askHref, debriefPins, repCount } from "./debriefcard.js";
 import { AlsoLine, LiftCards, RideLegend, ScoreLine, TeLine, TssTip, scoreVerdict } from "./cards.js";
 import { fuelFor } from "./fuel.js";
@@ -142,6 +144,13 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   const hasOriginal = s.original && s.original !== s.workoutId;
   const open = s.status === "planned" && !!editable;
 
+  // A key ride put here for the rider's weak spot (Rider profile) says so.
+  const weak = isFocused(s) && ABILITY[plan.focus?.id] ? (
+    <p class="note">
+      This one trains your weak spot, {ABILITY[plan.focus.id].about}. It took the place of {workoutById(s.focus.from)?.name || "another key ride"}. <a href={`${base}/profile`}>Rider profile</a>
+    </p>
+  ) : null;
+
   // ----- what you did -----
   const Done = () => {
     const r = a?.ride || {};
@@ -182,6 +191,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         {stats.some(Boolean) ? <HeroStats items={stats} /> : null}
         <AlsoLine s={s} cards={others.some((x) => x.kind === "ride")} />
         {hasOriginal ? <p class="note">Originally {workoutById(s.original).name}.</p> : null}
+        {weak}
         <Debrief base={base} date={date} data={debrief} short />
         {reps ? (
           <Fold name="Rep by rep" hint={`${reps} reps, target ${debrief.d.reps[0].target} W`}>
@@ -237,6 +247,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         ) : hasOriginal ? (
           <p class="note">Originally {workoutById(s.original).name}.</p>
         ) : null}
+        {weak}
         <WorkoutFolds w={w} units={u} />
       </>
     );
@@ -531,6 +542,7 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
       <h1>Progress</h1>
       <p class="sub">Since {dayLabel(plan.start)}.</p>
       <YearRow base={base} today={today} />
+      {runPlan ? null : <ProfileRow base={base} />}
       <div class="card">
         <div class="stats">
           <Stat value={rate == null ? "–" : rate + "%"} label={runPlan ? "Runs done" : "Rides done"} />
@@ -661,6 +673,7 @@ export async function dailyProgressPage({ base, owner, athlete }: any, today: st
       <h1>Progress</h1>
       <p class="sub">Your last {weeksBack} weeks, since {dayLabel(first)}.</p>
       <YearRow base={base} today={today} />
+      {rides ? <ProfileRow base={base} /> : null}
       <div class="card">
         <div class="stats">
           <Stat value={rideH.toFixed(1) + " h"} label={`Ridden · ${rides} ride${rides === 1 ? "" : "s"}`} />

@@ -6,12 +6,13 @@ import { ActionList, trainPage } from "./layout.js";
 import { StartChoices } from "./suggestpage.js";
 import { historyLine, type History } from "./suggest.js";
 import { NeedOwner } from "./workoutpages.js";
-import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, MAX_WEEKS, TOO_FAR, firstEventDay, lastEventDay, maxPlanNote, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
+import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isFocused, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, MAX_WEEKS, TOO_FAR, firstEventDay, lastEventDay, maxPlanNote, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
 import { deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
 import { pastRides } from "./debrief.js";
 import { OkMark, PlanMark, TssTip } from "./cards.js";
 import { isStrengthDay, logChanges } from "./adapt.js";
+import { focusNewPlan } from "./profilepage.js";
 import { aiFillPlan } from "./aiplan.js";
 import { runDaily } from "./daily.js";
 import { hasCoachAI } from "./gemini.js";
@@ -25,7 +26,7 @@ export const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + 
 const ROLE: Record<string, string> = { quality: "Key session", long: "Long ride", easy: "Easy", endurance: "Endurance", openers: "Openers", test: "FTP test" };
 const RUN_ROLE: Record<string, string> = { ...ROLE, long: "Long run", endurance: "Easy", openers: "Shakeout", test: "Threshold test" };
 // A session's role name: runs have their own names ("Long run", "Threshold test").
-export const roleName = (plan: any, s: Session, w: any) => (w?.sport === "run" ? RUN_ROLE[s.role!] : ROLE[s.role!]) || "";
+export const roleName = (plan: any, s: Session, w: any) => (isFocused(s) ? "Weak spot" : w?.sport === "run" ? RUN_ROLE[s.role!] : ROLE[s.role!]) || "";
 
 const goalTitle = (plan: any) => goalName(plan.goal);
 
@@ -749,6 +750,7 @@ export async function createPlan(ctx: any, form: any, today: string) {
   const plan: any = generatePlan(parsed, today);
   plan.ftpStart = athlete?.ftp || null;
   if (old) plan.past = pastRides(old, today); // so a ride debrief can still look back past a new plan
+  if (owner) await focusNewPlan(plan, owner, athlete, today, old);
   let aiNote = "";
   // Riders other than the owner have a few AI-built plans a day; past that the training rules build it.
   // Running plans are built by the rules for now (the AI coach's prompts know cycling).

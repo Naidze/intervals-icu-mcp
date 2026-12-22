@@ -72,7 +72,7 @@ async function fetchAthlete(env: Env, owner: any) {
   // LTHR from the run settings, else any sport's (Intervals.icu often has one threshold heart rate for all).
   const lthr = run.lthr || ride.lthr || list.find((s: any) => s.lthr > 0)?.lthr || a?.lthr || null;
   const info = {
-    id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", ftp: ride.ftp || ride.indoor_ftp || null,
+    id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", sex: a?.sex || null, ftp: ride.ftp || ride.indoor_ftp || null,
     runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: lthr, rideLthr: ride.lthr || null, runHr: hrZonesOf(run, ride, list), v: INFO_V, at: Date.now(),
   };
   // Written only when something in it changed (FTP, zones, ...): the hourly re-read alone only moves `at` (kvquiet.ts).
@@ -85,7 +85,7 @@ async function fetchAthlete(env: Env, owner: any) {
 
 const INFO_FRESH_MS = 3600 * 1000;
 const INFO_VOLATILE = ["at"];
-const INFO_V = 4;
+const INFO_V = 5;
 
 // The rider's heart rate zones for runs: the Run settings' zones, else the ride's, else any sport's. Intervals.icu
 // keeps them as the top bpm of each zone ([157, 166, 175, 185, 190, 196, 205]) with names. Zones made in Garmin
