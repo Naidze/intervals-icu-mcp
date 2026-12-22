@@ -105,19 +105,20 @@ function hrZonesOf(first: any, second: any, list: any) {
 const MY_PACE = "train:runpace";
 // runBy: "hr" when the rider wants runs set by heart rate (% of LTHR) instead of pace (train:runby).
 const RUN_BY = "train:runby";
-// Heart rate zones the rider picked or set in Watts Next (train:hrzones, see hrmodels.ts), used instead of
-// Intervals.icu's.
+// Heart rate zones the rider picked or set in Watts Next (train:hrzones, see hrmodels.ts), also written to
+// Intervals.icu (hrsync.ts).
 const MY_HR = "train:hrzones";
 async function withMyPace(env: Env, info: any) {
   const [mine, by, hr] = await Promise.all([env.USERS.get(MY_PACE).catch(() => null), env.USERS.get(RUN_BY).catch(() => null), env.USERS.get<any>(MY_HR, "json").catch(() => null)]);
   return { ...info, myPace: Number(mine) || null, runBy: by === "hr" ? "hr" : "pace", myHr: savedZones(hr) };
 }
-export const setMyHrZones = (env: Env, rec: any) => (rec ? env.USERS.put(MY_HR, JSON.stringify(rec)) : env.USERS.delete(MY_HR));
 // The zones runs use: the rider's own from Watts Next (with Intervals.icu's zone names, and the LTHR to send them
 // as % of LTHR, since Intervals.icu's "Z2 HR" would use its own zones), else Intervals.icu's.
 export function runHrZones(athlete: any) {
   const own = ownZones(athlete, "run"), icu = athlete?.runHr;
   if (!own) return icu || null;
+  // Intervals.icu's Run settings have the same zones: "Z2 HR" means the same there.
+  if (icu?.from === "run" && JSON.stringify(icu.max) === JSON.stringify(own.max)) return { ...icu, names: own.names.length ? own.names : icu.names };
   return { max: own.max, names: own.max.map((_: any, i: number) => own.names[i] || icu?.names?.[i] || DEFAULT_HR_NAMES[i] || ""), from: "watts", lthr: athlete?.runLthr || null };
 }
 export const DEFAULT_HR_NAMES = ["Recovery", "Aerobic", "Tempo", "SubThreshold", "SuperThreshold", "Aerobic Capacity", "Anaerobic"];

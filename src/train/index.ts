@@ -15,7 +15,8 @@ import { aboutPage, aboutPost } from "./aboutpage.js";
 import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, suggestToday } from "./suggest.js";
 import { dailyHome, setupPage } from "./suggestpage.js";
 import { modelById, modelZones, ownZones, validZones } from "./hrmodels.js";
-import { athleteInfo, getOwner, riderFor, runHrZones, setMyHrZones, setMyPace, setOwner, setRunBy, thresholds } from "./owner.js";
+import { pushZones, restoreZones } from "./hrsync.js";
+import { athleteInfo, getOwner, riderFor, runHrZones, setMyPace, setOwner, setRunBy, thresholds } from "./owner.js";
 import { SPORTS, parsePace, parseTime, sportOf, thresholdFromRace } from "./sport.js";
 import { homeWithPlan } from "./todaypage.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, weekPage, endPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
@@ -434,6 +435,9 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     try {
       const done = await applyThresholds(owner.cred, vals);
       await env.USERS.delete("train:athlete").catch(() => null);
+      // A zone model picked in Settings follows the LTHR, in Intervals.icu too.
+      if (vals.lthr && athlete?.myHr?.model && !athlete.myHr.max)
+        await athleteInfo(env, owner).then((a) => pushZones(env, owner.cred, a, { model: a.myHr.model })).catch((e) => console.log("zones not updated:", String(e?.message || e)));
       return redirect(`${back}?thr=${done}${hash}`);
     } catch (e: any) {
       console.log("threshold update failed:", String(e?.message || e));
@@ -599,35 +603,44 @@ async function savePace({ env, base, athlete }: any, form: any) {
 }
 
 // Heart rate zones: a zone model, the top bpm of each zone changed by hand (z1.. for runs, b1.. for rides), or back
-// to Intervals.icu's. Numbers that are just the model's (or Intervals.icu's) aren't kept, so they follow the LTHR.
-async function saveHrZones({ env, base, athlete }: any, form: any) {
+// to the rider's Intervals.icu zones. Saved here and in Intervals.icu (hrsync.ts). Numbers that are just the model's
+// aren't kept, so they follow the LTHR. sync: write the zones to Intervals.icu again, when it has others.
+async function saveHrZones({ env, base, athlete, owner }: any, form: any) {
   const back = (q: string) => redirect(`${base}/settings?${q}#hrzones`);
   const same = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
-  if (form.get("reset") || form.get("model") === "icu") {
-    await setMyHrZones(env, null);
-    return back("hr=reset");
-  }
+  if (!owner || !athlete) return back("hr=failed");
+  const save = async (work: Promise<void>, q: string) => {
+    try {
+      await work;
+      return back(q);
+    } catch (e: any) {
+      console.log("zones not saved:", String(e?.message || e));
+      return back(e?.scope ? "hr=scope" : "hr=failed");
+    }
+  };
+  if (form.get("reset") || form.get("model") === "icu") return save(restoreZones(env, owner.cred), "hr=reset");
+  const my = athlete.myHr, m = modelById(my?.model);
+  if (form.get("sync") && my) return save(pushZones(env, owner.cred, athlete, my.max ? my : { model: my.model }), "hr=saved");
   if (form.get("model")) {
-    const m = modelById(form.get("model"));
-    if (!m || !modelZones(m, athlete, "run") || !modelZones(m, athlete, "ride")) return back("hr=need");
-    await setMyHrZones(env, { model: m.id });
-    return back("hr=model");
+    const pick = modelById(form.get("model"));
+    if (!pick || !modelZones(pick, athlete, "run") || !modelZones(pick, athlete, "ride")) return back("hr=need");
+    return save(pushZones(env, owner.cred, athlete, { model: pick.id }), "hr=saved");
   }
-  const m = modelById(athlete?.myHr?.model);
   const n = runHrZones(athlete)?.max.length || 7;
   const read = (k: string) => Array.from({ length: n }, (_, i) => Number(form.get(k + (i + 1))));
   const max = read("z"), sentRide = form.get("b1") != null;
   let ride: any = sentRide ? read("b") : ownZones(athlete, "ride")?.max || null;
   if (!validZones(max) || (sentRide && !validZones(ride))) return back("hr=bad");
-  const std = (sport: "run" | "ride") => (m ? modelZones(m, athlete, sport) : (sport === "run" ? athlete?.runHr : athlete?.rideHr)?.max);
+  const std = (sport: "run" | "ride") => (m ? modelZones(m, athlete, sport) : (sport === "run" ? athlete.runHr : athlete.rideHr)?.max);
   const stdRide = !ride || same(ride, std("ride"));
-  if (same(max, std("run")) && stdRide) await setMyHrZones(env, m ? { model: m.id } : null);
-  else {
-    // Without a model, rides left at Intervals.icu's zones keep following them.
-    if (!m && stdRide) ride = null;
-    await setMyHrZones(env, { ...(m ? { model: m.id } : {}), max, ...(ride ? { ride } : {}) });
+  if (same(max, std("run")) && stdRide) {
+    // Nothing changed by hand: the model as it is, or Intervals.icu's zones.
+    if (m) return save(pushZones(env, owner.cred, athlete, { model: m.id }), "hr=saved");
+    if (!my) return back("hr=saved");
   }
-  return back("hr=saved");
+  // Without a model, rides left at Intervals.icu's zones keep following them.
+  if (!m && stdRide && !my?.ride) ride = null;
+  return save(pushZones(env, owner.cred, athlete, { ...(m ? { model: m.id } : {}), max, ...(ride ? { ride } : {}) }), "hr=saved");
 }
 
 async function deleteMyData(request: any, { env, sharedEnv, base, owner, riderId, athlete }: any) {

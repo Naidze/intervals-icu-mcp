@@ -1,4 +1,4 @@
-// Heart rate zone models a rider can pick in Settings instead of the zones in their Intervals.icu settings.
+// Heart rate zone models a rider can pick in Settings. The pick is written to Intervals.icu as well (hrsync.ts).
 //
 // Kept under train:hrzones as { model, max, ride }: `model` one of MODELS; `max` (runs and strength) and `ride`
 // are the top bpm of each zone, only there when the rider changed the numbers by hand. A model without numbers is
@@ -36,14 +36,15 @@ type Sport = "run" | "ride";
 const lthrOf = (athlete: any, sport: Sport) => (sport === "ride" ? athlete?.rideLthr || athlete?.runLthr : athlete?.runLthr) || null;
 const maxOf = (athlete: any, sport: Sport) => (sport === "ride" ? athlete?.rideMax || athlete?.runMax : athlete?.runMax || athlete?.rideMax) || null;
 
-/** The top bpm of each of a model's zones for this rider, or null without the LTHR or max heart rate it goes by. */
+/** The top bpm of each of a model's zones for this rider, or null when their LTHR or max heart rate don't allow it. */
 export function modelZones(m: HrModel, athlete: any, sport: Sport): number[] | null {
   const lthr = lthrOf(athlete, sport), max = maxOf(athlete, sport), ref = m.of === "max" ? max : lthr;
-  if (!ref) return null;
+  // The top zone ends at the max heart rate (Intervals.icu takes its last limit as that), so it has to be known.
+  if (!ref || !max) return null;
   // A zone ends 1 bpm under the start of the next, as Intervals.icu has it.
   const tops = m[sport].map((pct) => Math.floor((pct * ref) / 100) - 1);
-  // The last one ends at the max heart rate (without one, 110% of LTHR), always above the zone below it.
-  const out = [...tops, Math.max(max || Math.round(lthr! * 1.1), tops[tops.length - 1] + 1)];
+  // Not valid when the max heart rate is under the start of the top zone.
+  const out = [...tops, max];
   return validZones(out) ? out : null;
 }
 

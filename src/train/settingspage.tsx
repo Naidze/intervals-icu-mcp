@@ -7,6 +7,7 @@ import { ThrError } from "./cards.js";
 import { approvedCount, listRiders, maxRiders } from "./rider.js";
 import { intervalsOAuthReady } from "../intervals/oauth.js";
 import { MODELS, modelById, modelZones, ownZones, type HrModel } from "./hrmodels.js";
+import { zonesBefore } from "./hrsync.js";
 import { ownerChoices, runHrZones } from "./owner.js";
 import { RACES, bpmRange, fmtPace, hrZoneFor, paceAt } from "./sport.js";
 import { loadPlan } from "./sync.js";
@@ -201,10 +202,10 @@ const atZ = (z: any, p: number) => {
 };
 
 // Heart rate zones: Intervals.icu's or a zone model (hrmodels.ts), with the top of each zone to change by hand. Kept
-// in Watts Next; the zones in Intervals.icu stay as they are. The model saves as it's picked.
+// here and written to Intervals.icu (hrsync.ts); the zones it had before can be put back. The model saves as it's picked.
 const ZONE_USE = ["Recovery jogs, cool-downs", "Easy and long runs", "Steady, marathon pace", "Threshold, tempo", "VO2max, 5 km pace", "Short fast reps (on pace)", ""];
 const ZONE_USE_3 = ["Easy and long runs", "Steady and threshold", "VO2max, 5 km pace"];
-function HrZonesCard({ base, athlete }: { base: string; athlete: any }) {
+function HrZonesCard({ base, athlete, before, err }: { base: string; athlete: any; before: any; err?: string | null }) {
   const my = athlete?.myHr, m = modelById(my?.model), icu = athlete?.runHr;
   const z = runHrZones(athlete);
   const rideMax = ownZones(athlete, "ride")?.max || athlete?.rideHr?.max;
@@ -212,7 +213,12 @@ function HrZonesCard({ base, athlete }: { base: string; athlete: any }) {
   const ride = z && rideMax?.length === z.max.length ? rideMax : null;
   const use = athlete?.runBy === "hr" && athlete?.runLthr && z ? (z.max.length === 3 ? ZONE_USE_3 : ZONE_USE) : [];
   const fits = (x: HrModel) => !!modelZones(x, athlete, "run") && !!modelZones(x, athlete, "ride");
-  const missing = MODELS.filter((x) => !fits(x));
+  // Intervals.icu has other zones than the ones picked here: changed there, or never written.
+  const off = !!my && [["run", icu], ["ride", athlete?.rideHr]].some(([sport, there]: any) => {
+    const own = ownZones(athlete, sport)?.max;
+    return own && there && JSON.stringify(own) !== JSON.stringify(there.max);
+  });
+  const old = (before?.run || before?.ride)?.max?.length;
   const cell = (name: string, v: number, label: string) => (
     <td>
       <input type="number" name={name} value={String(v)} min="80" max="230" inputmode="numeric" aria-label={label} />
@@ -223,7 +229,7 @@ function HrZonesCard({ base, athlete }: { base: string; athlete: any }) {
       <form method="post" action={`${base}/settings/hrzones`}>
         <label for="hrmodel" class="mt-0">Zone model</label>
         <select id="hrmodel" name="model" onchange="this.form.requestSubmit()">
-          <option value="icu" selected={!my}>{icu ? `Intervals.icu: your ${icu.max.length} zones there` : "Intervals.icu: none set there"}</option>
+          <option value="icu" selected={!my}>{my && !off && old ? `Your earlier zones (${old} zones)` : icu ? `Intervals.icu: your ${icu.max.length} zones there` : "Intervals.icu: none set there"}</option>
           {/* Numbers of your own from before there were models. */}
           {my && !m ? <option value="" selected disabled>Your own zones</option> : null}
           {MODELS.map((x) => (
@@ -237,7 +243,8 @@ function HrZonesCard({ base, athlete }: { base: string; athlete: any }) {
         </noscript>
       </form>
       <p class="note">{m ? m.about : my ? "Your own zones, set here." : "The zones from your Intervals.icu settings."}{m && my.max ? " You changed some of the numbers." : ""}</p>
-      {missing.length ? <p class="note">Some models need a {missing.some((x) => x.of === "lthr") ? "threshold heart rate" : ""}{missing.some((x) => x.of === "lthr") && missing.some((x) => x.of === "max") ? " and " : ""}{missing.some((x) => x.of === "max") ? "max heart rate" : ""} in your Intervals.icu settings.</p> : null}
+      {MODELS.every(fits) ? null : <p class="note">Models you can't pick need a threshold and a max heart rate in your Intervals.icu settings, with the max well above the threshold.</p>}
+      {err ? <ThrError base={base} err={err} /> : null}
       {z ? (
         <form method="post" action={`${base}/settings/hrzones`}>
           <table class="hrz">
@@ -262,13 +269,19 @@ function HrZonesCard({ base, athlete }: { base: string; athlete: any }) {
             </tbody>
           </table>
           <div class="cardfoot">
-            <span>Zones in Garmin Connect can't be read here. If your watch has others, copy its numbers.</span>
+            <span>The last number is your max heart rate. Garmin Connect's zones can't be read here, so copy them if your watch has others.</span>
             <button class="small" type="submit">Save</button>
           </div>
         </form>
       ) : null}
+      {off ? (
+        <form class="cardfoot" method="post" action={`${base}/settings/hrzones`}>
+          <span>Intervals.icu has other zones than these now.</span>
+          <button class="ghost small" type="submit" name="sync" value="1">Update</button>
+        </form>
+      ) : null}
       <div class="cardfoot">
-        <span>Only Watts Next uses these: for time in zones, and for runs set by heart rate. Your zones in Intervals.icu and on your watch don't change.</span>
+        <span>Changes are saved to the Ride and Run settings in Intervals.icu too. Activities already there keep their old zones. {my && !off && old ? "Pick your earlier zones above to put them back." : "Your current ones are kept, so you can go back."}</span>
       </div>
     </div>
   );
@@ -312,9 +325,9 @@ function TargetsCard({ base, athlete }: { base: string; athlete: any }) {
 function SettingsFlash({ url }: { url: URL }) {
   const h = url.searchParams.get("hr");
   if (h === "bad") return <div class="flash err">Each zone's top needs to be a whole number of bpm (80-230), higher than the zone below it.</div>;
-  if (h === "need") return <div class="flash err">That zone model needs your threshold or max heart rate in Intervals.icu first (Settings, Heart Rate).</div>;
+  if (h === "need") return <div class="flash err">That zone model needs your threshold and max heart rate in Intervals.icu first, with the max well above the threshold.</div>;
   if (h === "reset") return <div class="flash ok">Back to your Intervals.icu zones.</div>;
-  if (h === "model" || h === "saved") return <div class="flash ok">Heart rate zones saved. Runs set by heart rate change on your calendar at the next sync, or press Sync now on the Plan page.</div>;
+  if (h === "saved") return <div class="flash ok">Heart rate zones saved, in Intervals.icu too. Runs set by heart rate change on your calendar at the next sync, or press Sync now on the Plan page.</div>;
   const p = url.searchParams.get("pace");
   if (p === "bad") return <div class="flash err">That doesn't look like a pace or a race time. Try 4:30 for a pace, or 24:30 (or 1:52:00) for a time.</div>;
   if (p === "cleared") return <div class="flash ok">Forgotten. Runs show in % until there's a threshold pace again.</div>;
@@ -324,6 +337,7 @@ function SettingsFlash({ url }: { url: URL }) {
 
 // Phone tabs: the four tabs at the bottom of the screen on a phone (the middle one raised); everything else is
 // under More. Each select saves as it changes (saveTabs in index.ts swaps two slots when a page is picked twice).
+const hrErr = (url: URL) => { const h = url.searchParams.get("hr"); return h === "scope" || h === "failed" ? h : null; };
 const SLOT = ["First tab", "Second tab", "Middle (raised)", "Fourth tab"];
 const savedTabs = (env: Env) => env.USERS.get<any>("train:tabs", "json").catch(() => null);
 function TabsCard({ base, url, saved, hasPlan }: { base: string; url: URL; saved: unknown; hasPlan: boolean }) {
@@ -683,7 +697,7 @@ async function hookRow(env: Env, base: string, url: URL): Promise<Child> {
 // Settings for riders other than the owner, in groups: account, training data, coach & app, and deleting what Watts Next keeps.
 async function riderSettingsPage(ctx: any) {
   const { base, owner, athlete, url } = ctx;
-  const [plan, use, tabs, push] = await Promise.all([loadPlan(ctx.env), ctx.claudeKey ? claudeUse(ctx.env) : null, savedTabs(ctx.env), notificationsCard(ctx.env, base, url)]);
+  const [plan, use, tabs, push, before] = await Promise.all([loadPlan(ctx.env), ctx.claudeKey ? claudeUse(ctx.env) : null, savedTabs(ctx.env), notificationsCard(ctx.env, base, url), athlete?.myHr ? zonesBefore(ctx.env) : null]);
   const source = plan?.readinessSource;
   return trainPage(
     base,
@@ -716,7 +730,7 @@ async function riderSettingsPage(ctx: any) {
         {athlete ? (
           <>
             <h2>Heart rate zones</h2>
-            <HrZonesCard base={base} athlete={athlete} />
+            <HrZonesCard base={base} athlete={athlete} before={before} err={hrErr(url)} />
           </>
         ) : null}
         <h2 id="pace">Running</h2>
@@ -736,7 +750,7 @@ export async function settingsPage(ctx: any) {
   if (!ctx.isOwner) return riderSettingsPage(ctx);
   const { env, base, url, owner, athlete } = ctx;
   const fixed = !!env.OWNER_ATHLETE_ID;
-  const [choices, plan, riders, usage, hook, claude, tabs, push] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookRow(env, base, url), ctx.claudeKey ? claudeUse(env) : null, savedTabs(env), notificationsCard(env, base, url)]);
+  const [choices, plan, riders, usage, hook, claude, tabs, push, before] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookRow(env, base, url), ctx.claudeKey ? claudeUse(env) : null, savedTabs(env), notificationsCard(env, base, url), athlete?.myHr ? zonesBefore(env) : null]);
   const source = plan?.readinessSource;
   const current = owner ? (owner.legacy ? "owner" : String(owner.athleteId)) : "";
   const q = url.searchParams;
@@ -800,7 +814,7 @@ export async function settingsPage(ctx: any) {
         {athlete ? (
           <>
             <h2>Heart rate zones</h2>
-            <HrZonesCard base={base} athlete={athlete} />
+            <HrZonesCard base={base} athlete={athlete} before={before} err={hrErr(url)} />
           </>
         ) : null}
         <h2 id="pace">Running</h2>
