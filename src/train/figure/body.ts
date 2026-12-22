@@ -498,6 +498,104 @@ export function build(x: Move, ph: number, C: Colors, yaw = 0, { muscles = false
     for (const [c, s] of [[a, 1], [b, -1]] as const) for (let k = -3; k <= 3; k++) pts.push(add(add(c, out, Math.cos((k / 3) * 1.57) * 8 * s), w, Math.sin((k / 3) * 1.57) * 8 * s));
     band(G, pts, C.prop, true);
   }
+  // Benches, bars and machines. A plank from a to b (pose coordinates), `t` thick, `w` to each side.
+  const P2 = (x: number, y: number, z = 0): XYZ => [x - 120, 171.5 - y, z];
+  const slab = (a: XYZ, b: XYZ, t: number, w: number, c: RGB) => {
+    const d = nrm(add(b, a, -1)), n: XYZ = [-d[1], d[0], 0], at = (u: number, v: number, q: number) => add(add(add(a, add(b, a, -1), u), n, v * t), [0, 0, 1], q * w), mid = at(0.5, 0, 0);
+    for (const s of [1, -1]) {
+      grid(G, 1, 1, (u, v) => at(u, s, v * 2 - 1), () => mid, c);
+      grid(G, 1, 1, (u, v) => at(u, v * 2 - 1, s), () => mid, c);
+      grid(G, 1, 1, (u, v) => at(s > 0 ? 1 : 0, u * 2 - 1, v * 2 - 1), () => mid, c);
+    }
+  };
+  const rod = (a: XYZ, b: XYZ, r = 2, c = C.wall) => cyl(G, a, b, r, c, 12);
+  const legs = (xs: number[], top: number, w: number) => xs.forEach((x) => [1, -1].forEach((s) => rod(P2(x, top, w * s), P2(x, 171.5, w * s), 1.8)));
+  const both = add(grip(j.near), grip(j.far)).map((v) => v / 2) as XYZ;
+  // The padded roller of a leg machine: behind (1) or in front of (-1) the ankles, turning round the knee.
+  const roller = (q: 1 | -1) => {
+    const o = j.near, d = nrm(add(o.ankle, o.knee, -1)), c = add(add(o.ankle, d, -4), [d[1] * q, -d[0] * q, 0], 7.5);
+    cyl(G, [c[0], c[1], -19], [c[0], c[1], 19], 4.4, C.prop, 18);
+    for (const s of [1, -1]) rod([o.knee[0], o.knee[1], 21 * s], [c[0], c[1], 21 * s], 1.6, C.metal);
+  };
+  if (pr === "db-z")
+    for (const o of [j.near, j.far]) {
+      const c = grip(o);
+      cyl(G, add(c, [0, 0, -8]), add(c, [0, 0, 8]), 1.3, C.metal, 10);
+      for (const q of [1, -1]) cyl(G, add(c, [0, 0, 5 * q]), add(c, [0, 0, 11 * q]), 5.4, C.prop);
+    }
+  if (pr === "kb") {
+    const d = nrm(add(j.near.wrist, j.near.elbow, -1)), dir = nrm([d[0], d[1], 0]);
+    const up: XYZ = [-dir[1], dir[0], 0], top = add(both, dir, 1), low = add(both, dir, 8);
+    band(G, [add(top, [0, 0, 6]), add(top, [0, 0, -6]), add(low, [0, 0, -6.5]), add(low, [0, 0, 6.5])], C.metal, true);
+    ball(G, add(both, dir, 15), up, [8.5, 8.5, 8.5], C.prop);
+  }
+  if (pr === "bar-fr") {
+    const b = add(add(j.neck, tor.n, -11.5), tor.d, 1);
+    bar(b[0], b[1]);
+  }
+  if (pr === "bench-p") {
+    bar(g[0], g[1]);
+    slab(P2(52, 132.5), P2(140, 132.5), 3.5, 15, C.prop);
+    legs([62, 130], 136, 12);
+  }
+  if (pr === "bench-c") bench(2, 36, 38);
+  if (pr === "dip")
+    for (const s of [1, -1]) {
+      rod(P2(72, 85.5, 24 * s), P2(160, 85.5, 24 * s), 1.9, C.metal);
+      for (const x of [78, 154]) rod(P2(x, 85.5, 24 * s), P2(x, 171.5, 24 * s));
+    }
+  if (pr === "wheel") {
+    cyl(G, add(both, [0, 0, -17]), add(both, [0, 0, 17]), 1.6, C.metal, 12);
+    cyl(G, add(both, [0, 0, -3.5]), add(both, [0, 0, 3.5]), 13, C.prop, 32);
+  }
+  if (pr === "band-p" || pr === "band-s") {
+    const a = pr === "band-p" ? P2(212, 34) : P2(118, 58, -88);
+    rod([a[0], 0, a[2]], [a[0], 178, a[2]], 2.6);
+    for (const o of [j.near, j.far]) band(G, [grip(o), a], C.prop);
+  }
+  if (pr === "pull-m") {
+    slab(P2(90, 136), P2(130, 136), 3.5, 15, C.prop);
+    legs([96, 124], 139, 11);
+    rod(P2(172, 171.5), P2(172, -34), 3.4);
+    rod(P2(172, -34), P2(118, -34), 2.6);
+    band(G, [both, P2(118, -33)], C.metal);
+    cyl(G, [both[0], both[1], -46], [both[0], both[1], 46], 1.5, C.metal, 12);
+  }
+  if (pr === "row-m") {
+    slab(P2(66, 142.5), P2(116, 142.5), 3.5, 15, C.prop);
+    legs([74, 108], 146, 11);
+    slab(P2(152, 142), P2(168, 106), 2, 22, C.wall);
+    rod(P2(184, 171.5), P2(184, 70), 3.4);
+    band(G, [both, P2(184, 106)], C.metal);
+    for (const s of [1, -1]) rod(add(both, [0, 0, 7 * s]), add(both, [9, 0, 0]), 1.2, C.metal);
+  }
+  if (pr === "press-m") {
+    // The seat leans back, the plate slides up its rails with the feet.
+    const o = j.near.ankle, d = nrm(add(P2(145, 82), P2(84, 132), -1)), c = add([o[0], o[1], 0], d, 9.5), n: XYZ = [-d[1], d[0], 0];
+    slab(P2(36, 98), P2(82, 145), 3.5, 17, C.prop);
+    slab(P2(76, 146), P2(104, 146), 3.5, 17, C.prop);
+    slab(add(c, n, -14), add(c, n, 24), 2.4, 27, C.prop2);
+    for (const s of [1, -1]) {
+      rod(P2(118, 104, 31 * s), P2(188, 47, 31 * s), 2, C.metal);
+      rod(P2(188, 47, 31 * s), P2(188, 171.5, 31 * s));
+      rod(P2(118, 104, 31 * s), P2(118, 171.5, 31 * s));
+    }
+  }
+  if (pr === "curl-m") {
+    slab(P2(78, 132.5), P2(182, 132.5), 3.5, 17, C.prop);
+    legs([90, 170], 136, 13);
+    roller(1);
+  }
+  if (pr === "ext-m") {
+    slab(P2(80, 132.5), P2(132, 132.5), 3.5, 18, C.prop);
+    slab(P2(82, 132), P2(72, 76), 3.5, 17, C.prop);
+    legs([88, 124], 136, 14);
+    roller(-1);
+  }
+  if (pr === "pad") {
+    cyl(G, P2(52, 151, -22), P2(52, 151, 22), 4.6, C.prop, 18);
+    for (const s of [1, -1]) rod(P2(52, 151, 22 * s), P2(52, 171.5, 22 * s));
+  }
   if (pr === "band-h") band(G, [grip(j.near), grip(j.far)], C.prop);
   return G;
 }
@@ -507,7 +605,7 @@ export function bounds(x: Move, at?: number[]): { at: XYZ; w: number; h: number;
   const lo: XYZ = [1e9, 0, 1e9], hi: XYZ = [-1e9, 0, -1e9], C = {} as Colors;
   for (const k of ["skin", "shirt", "shorts", "shoe", "white", "eye", "hair", "lip", "main", "help", "body", "muscle", "prop", "prop2", "metal", "wall", "shadow"] as const) C[k] = [0, 0, 0];
   const bare = { ...x, prop: x.prop?.startsWith("wall") || x.prop?.startsWith("bar") ? undefined : x.prop };
-  for (const ph of at || (x.fr.length > 2 ? [0, 0.25, 0.75] : [0, 0.5])) {
+  for (const ph of at || (x.fr.length > 2 ? x.fr.map((_, i) => i / x.fr.length) : [0, 0.5])) {
     const { p } = build(bare, ph, C);
     for (let i = 0; i < p.length; i++) {
       lo[i % 3] = Math.min(lo[i % 3], p[i]);

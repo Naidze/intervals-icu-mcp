@@ -22,16 +22,19 @@ export interface LogItem {
 
 // ---------- what takes a weight ----------
 // Bodyweight moves that are often done holding one.
-const CAN_LOAD = new Set(["splitsquat", "lunge", "sidelunge", "stepup", "stepdown", "boxsquat1", "slrdl", "gluteb", "bridge", "calf", "calf2", "soleus", "pullup", "chinup"]);
+const CAN_LOAD = new Set(["splitsquat", "lunge", "sidelunge", "stepup", "stepdown", "boxsquat1", "slrdl", "gluteb", "bridge", "calf", "calf2", "soleus", "pullup", "chinup", "dips", "walklunge", "russian"]);
 /** The weight comes on top of the body's own. */
-const ADDED = new Set(["pullup", "chinup"]);
+const ADDED = new Set(["pullup", "chinup", "dips"]);
 const barbell = (x: Exercise) => x.kit.includes("barbell");
 const dumbbells = (x: Exercise) => x.kit.includes("dumbbells");
-export const takesWeight = (x: Exercise, s: Pick<GymSession, "kind" | "physio">) => (x.id ? !x.mob && (barbell(x) || dumbbells(x) || CAN_LOAD.has(x.id)) : s.kind === "strength" || !!s.physio);
+const plates = (x: Exercise) => barbell(x) || x.kit.includes("machines");
+/** One dumbbell in both hands. */
+const SINGLE = new Set(["goblet", "triext"]);
+export const takesWeight = (x: Exercise, s: Pick<GymSession, "kind" | "physio">) => (x.id ? !x.mob && (plates(x) || dumbbells(x) || x.kit.includes("kettlebell") || CAN_LOAD.has(x.id)) : s.kind === "strength" || !!s.physio);
 /** Two weights at once, each counted alone: "20 kg each". */
-export const inPairs = (x: Exercise) => dumbbells(x) && x.id !== "goblet";
+export const inPairs = (x: Exercise) => dumbbells(x) && !SINGLE.has(x.id);
 /** The next weight up that a gym has. */
-export const stepAt = (x: Exercise, kg: number) => (barbell(x) || kg >= 10 ? 2.5 : 1);
+export const stepAt = (x: Exercise, kg: number) => (plates(x) || kg >= 10 ? 2.5 : 1);
 export const kgText = (kg: number) => `${Math.round(kg * 100) / 100}\u00a0kg`;
 
 // ---------- last time ----------
