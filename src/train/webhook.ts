@@ -11,7 +11,7 @@ import { SCOPES, athleteKey, saveMemberToken } from "../intervals/oauth.js";
 import { timingSafeEqual } from "../util.js";
 import { athleteInfo, getOwner } from "./owner.js";
 import { listRiders, riderEnv, riderRecord, withClaudeKey } from "./rider.js";
-import { runDaily } from "./daily.js";
+import { runAndTell, tellBest } from "./notify.js";
 import type { Day, Env } from "../types.js";
 
 const AUTHORIZE = "https://intervals.icu/oauth/authorize";
@@ -45,16 +45,21 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
   const riders = await listRiders(env);
   // Whose plan each event is for: the owner's, or an approved rider's (their data is under their athlete id).
   const jobs = new Map();
+  // Whose ride has been analysed (its best powers are known): checked for a new best, see notify.ts.
+  const analyzed = new Set<string>();
   for (const e of body.events || []) {
     if (!ACTIVITY_EVENTS.has(e?.type)) continue;
     const id = String(e.athlete_id);
-    if (owner && (id === String(link?.athleteId) || id === String(owner.athleteId))) jobs.set("", owner);
-    else {
+    if (owner && (id === String(link?.athleteId) || id === String(owner.athleteId))) {
+      jobs.set("", owner);
+      if (e.type === "ACTIVITY_ANALYZED") analyzed.add("");
+    } else {
       const key = athleteKey(e.athlete_id);
       if (riders[key!]?.approved && !jobs.has(key)) {
         const rec = await riderRecord(env, key);
         if (rec) jobs.set(key, rec);
       }
+      if (jobs.has(key) && e.type === "ACTIVITY_ANALYZED") analyzed.add(key!);
     }
   }
   if (!jobs.size) return Response.json({ ok: true, used: 0 });
@@ -68,7 +73,9 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
       try {
         const { env: renv } = await withClaudeKey(env, riderEnv(env, riderId), riderId, rec);
         const athlete = await athleteInfo(renv, rec).catch(() => null);
-        await runDaily(renv, rec, today(athlete?.timezone), { force: true, athlete });
+        const day = today(athlete?.timezone);
+        const plan = await runAndTell(renv, rec, day, athlete?.timezone, { force: true, athlete });
+        if (analyzed.has(riderId)) await tellBest(renv, rec, day, plan);
       } catch {
         // The morning run catches up; don't make Intervals.icu retry.
       }

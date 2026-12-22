@@ -19,6 +19,12 @@ function cookieValue(request: Request) {
   return "";
 }
 
+// The hash this session is kept under, or null (a device's notifications remember it, see push.ts).
+export async function sessionHash(request: Request) {
+  const sid = cookieValue(request);
+  return /^[a-f0-9]{48}$/.test(sid) ? sha256(sid) : null;
+}
+
 // The session record, or null when not signed in.
 export async function getSession(request: Request, env: Env) {
   const sid = cookieValue(request);

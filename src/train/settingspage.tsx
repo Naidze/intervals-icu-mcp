@@ -11,6 +11,8 @@ import { RACES, bpmRange, fmtPace, hrZoneFor, paceAt } from "./sport.js";
 import { loadPlan } from "./sync.js";
 import { claudeCost, claudeUse } from "./claude.js";
 import { UsageCard, workersAIUsage } from "./aiusage.js";
+import { loadPush, vapid } from "./push.js";
+import { PushCard } from "./pushcard.js";
 import { webhookLink, webhookReady } from "./webhook.js";
 import type { Child } from "./jsx.js";
 import type { Env } from "../types.js";
@@ -330,6 +332,17 @@ function TabsCard({ base, url, saved, hasPlan }: { base: string; url: URL; saved
   );
 }
 
+// The site's key pair for notifications is made here, the first time anyone opens Settings (one KV write, ever).
+async function notificationsCard(env: Env, base: string, url: URL): Promise<Child> {
+  const [rec, v] = await Promise.all([loadPush(env), vapid(env, true).catch(() => null)]);
+  return v ? (
+    <>
+      <h2 id="notifications">Notifications</h2>
+      <PushCard base={base} rec={rec} pub={v.pub} url={url} />
+    </>
+  ) : null;
+}
+
 // Riders who signed in with Intervals.icu: waiting ones first, each with Approve / Remove.
 async function ridersCard(env: Env, base: string): Promise<Child> {
   const all = Object.entries(await listRiders(env)).sort(([, a]: [string, any], [, b]: [string, any]) => Number(!!a.approved) - Number(!!b.approved) || String(b.seen).localeCompare(String(a.seen)));
@@ -633,7 +646,7 @@ async function hookRow(env: Env, base: string, url: URL): Promise<Child> {
 // Settings for riders other than the owner, in groups: account, training data, coach & app, and deleting what Watts Next keeps.
 async function riderSettingsPage(ctx: any) {
   const { base, owner, athlete, url } = ctx;
-  const [plan, use, tabs] = await Promise.all([loadPlan(ctx.env), ctx.claudeKey ? claudeUse(ctx.env) : null, savedTabs(ctx.env)]);
+  const [plan, use, tabs, push] = await Promise.all([loadPlan(ctx.env), ctx.claudeKey ? claudeUse(ctx.env) : null, savedTabs(ctx.env), notificationsCard(ctx.env, base, url)]);
   const source = plan?.readinessSource;
   return trainPage(
     base,
@@ -667,6 +680,7 @@ async function riderSettingsPage(ctx: any) {
         <PaceCard base={base} athlete={athlete} />
       </Group>
       <Group id="app" title="App">
+        {push}
         <h2 id="tabs">Phone tabs</h2>
         <TabsCard base={base} url={url} saved={tabs} hasPlan={!!plan} />
       </Group>
@@ -679,7 +693,7 @@ export async function settingsPage(ctx: any) {
   if (!ctx.isOwner) return riderSettingsPage(ctx);
   const { env, base, url, owner, athlete } = ctx;
   const fixed = !!env.OWNER_ATHLETE_ID;
-  const [choices, plan, riders, usage, hook, claude, tabs] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookRow(env, base, url), ctx.claudeKey ? claudeUse(env) : null, savedTabs(env)]);
+  const [choices, plan, riders, usage, hook, claude, tabs, push] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookRow(env, base, url), ctx.claudeKey ? claudeUse(env) : null, savedTabs(env), notificationsCard(env, base, url)]);
   const source = plan?.readinessSource;
   const current = owner ? (owner.legacy ? "owner" : String(owner.athleteId)) : "";
   const q = url.searchParams;
@@ -744,6 +758,7 @@ export async function settingsPage(ctx: any) {
         <PaceCard base={base} athlete={athlete} />
       </Group>
       <Group id="app" title="App">
+        {push}
         <h2 id="tabs">Phone tabs</h2>
         <TabsCard base={base} url={url} saved={tabs} hasPlan={!!plan} />
       </Group>
