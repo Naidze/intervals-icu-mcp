@@ -30,6 +30,8 @@ import { putQuiet, getQuiet, resetQuiet } from "./src/train/kvquiet.js";
 import { loadPlan, savePlan } from "./src/train/sync.js";
 import { scopedKV } from "./src/train/rider.js";
 import { noteDue } from "./src/train/daily.js";
+import { applyWhatIf, cancelTimeOff, commitWhatIf, isTimeOff, keepTimeOff, parseWhatIf, projectFitness, scaleDays, simulate, undoWhatIf, usualHours, verdict, worthApplying } from "./src/train/season.js";
+import { isHard as isHardW } from "./src/train/adapt.js";
 import { prefetch, readCache } from "./src/train/kvread.js";
 
 const store = new Map();
@@ -3893,6 +3895,113 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   reads = 0;
   m.set("b", "new");
   assert((await c.kv.get("b")) === "new" && reads === 1, "kvread: after the answer, reads go to KV again (background jobs see newer data)");
+}
+
+// Season simulator (season.ts, seasonpage.tsx): the change on a copy, apply, undo and cancel.
+{
+  const plus = (d, k) => new Date(Date.parse(d + "T12:00:00Z") + k * 864e5).toISOString().slice(0, 10);
+  const today = "2026-12-23"; // a Wednesday
+  const make = (goal, days, strength, level = "intermediate") => {
+    const p = generatePlan({ goal: { ...goal }, level, days, strength }, "2026-12-07");
+    p.readiness = { date: today, ctl: 40, atl: 45 };
+    return p;
+  };
+  const ev = { type: "event", name: "Fondo", date: "2027-04-03", focus: "endurance" };
+  const five = { 2: 60, 3: 60, 5: 60, 6: 120, 7: 90 };
+  const Q = (o) => new URLSearchParams(o);
+  const ids = (p) => allSessions(p).map((x) => `${x.date}:${x.workoutId}:${x.status}`).join("|");
+  let combos = 0;
+  const bad = [];
+  for (const goal of [ev, { ...ev, focus: "race" }, { type: "ftp" }, { type: "event", sport: "run", name: "Half", date: "2027-04-04", focus: "half" }])
+    for (const [days, strength] of [[five, [1, 4]], [five, []], [{ 1: 60, 2: 60, 3: 90, 4: 60, 5: 60, 6: 180 }, []], [{ 2: 45, 6: 120 }, [4]]])
+      for (const level of ["beginner", "advanced"]) {
+        const plan0 = make(goal, days, strength, level);
+        const before = ids(plan0), known = windowProblems(plan0, today, plan0.goal.date);
+        for (const q of [{ do: "off" }, { do: "off", from: "2026-12-23", days: "3" }, { do: "off", from: "2027-01-08", days: "5" }, { do: "off", from: "2027-02-10", days: "21" }, { do: "off", from: "2027-03-25", days: "14" }, { do: "skip" }, { do: "add" }, { do: "hours" }, { do: "hours", hours: "10", weeks: "0" }, { do: "hours", hours: "2", weeks: "0" }]) {
+          combos++;
+          const at = JSON.stringify([goal.focus || goal.type, days, level, q]);
+          const wi = parseWhatIf(Q(q), plan0, today);
+          const sim = simulate(plan0, wi, today);
+          if (ids(plan0) !== before) bad.push("touched the real plan " + at);
+          const ss = allSessions(sim.plan);
+          if (wi.kind === "off" && ss.some((x) => x.date >= wi.from && x.date <= wi.to && x.status === "planned")) bad.push("ride on a day off " + at);
+          if (ss.some((x) => plan0.goal.type === "event" && x.date >= plan0.goal.date)) bad.push("ride on race day " + at);
+          const fresh = [...windowProblems(sim.plan, today, plan0.goal.date)].filter((x) => !known.has(x));
+          if (fresh.length) bad.push(fresh.join(",") + " " + at);
+          const real = JSON.parse(JSON.stringify(plan0));
+          commitWhatIf(real, wi, today, "x");
+          if (ids(real) !== ids(sim.plan)) bad.push("apply differs from the preview " + at);
+          undoWhatIf(real, today);
+          if (ids(real) !== before || JSON.stringify(real.days) !== JSON.stringify(plan0.days) || real.timeOff || real.simUndo) bad.push("undo " + at);
+          if (/NaN|undefined/.test(verdict(sim, today))) bad.push("verdict " + at);
+        }
+      }
+  assert(!bad.length, `season: ${combos} changes keep the rules, preview = apply, undo puts all back${bad.length ? ": " + bad.length + " bad, " + bad.slice(0, 6).join(" ; ") : ""}`);
+  const p = make(ev, five, [1, 4]);
+  const off = simulate(p, parseWhatIf(Q({ do: "off", from: "2027-01-04", days: "10" }), p, today), today);
+  const last = (x) => x[x.length - 1];
+  const back = off.next.find((x) => x.d === "2027-01-14"), was = off.base.find((x) => x.d === "2027-01-14");
+  assert(back.ctl < was.ctl - 4 && last(off.next).ctl <= last(off.base).ctl && was.ctl - back.ctl > last(off.base).ctl - last(off.next).ctl, "season: 10 days off dips fitness, most of it back by race day");
+  assert(off.weeks.every(({ w }) => ["2027-01-04", "2027-01-11"].includes(w.start) || w.start === "2027-01-18"), "season: only the weeks around the time off change");
+  assert(!allSessions(off.plan).some((x) => x.date > "2027-01-13" && x.date <= "2027-01-16" && isHardW(x)), "season: the first 3 days back are easy");
+  assert(isTimeOff(off.plan, "2027-01-05") && !isTimeOff(off.plan, "2027-01-15"), "season: days off are marked as time off");
+  assert(raceOutlook(p, today).fit.ctl === last(projectFitness(p, today)).ctl, "season: the race countdown and the simulator agree");
+  // A new usual week keeps the time off; cancelling opens the days again.
+  const kept = JSON.parse(JSON.stringify(off.plan));
+  replanFuture(kept, { days: { 2: 90, 4: 90, 6: 150 }, strength: [] }, today);
+  keepTimeOff(kept, today);
+  const inOff = (x) => x.date >= "2027-01-04" && x.date <= "2027-01-13";
+  assert(!allSessions(kept).some(inOff) && allSessions(kept).some((x) => x.date === "2027-01-16"), "season: a new usual week is planned around the time off");
+  assert(cancelTimeOff(kept, "2027-01-04", today) && allSessions(kept).filter(inOff).length >= 3 && !kept.timeOff && !kept.weeks.some((w) => w.days), "season: cancelling time off plans those days again");
+  // A full week has no room for another ride.
+  const busy = make(ev, { 1: 60, 2: 60, 3: 60, 4: 60, 5: 60, 6: 120 }, []);
+  const full = simulate(busy, parseWhatIf(Q({ do: "add" }), busy, today), today);
+  assert(!worthApplying(full) && /already full/.test(verdict(full, today)), "season: a full week says there's no room for another ride");
+  const roomy = make(ev, { 2: 60, 6: 120, 7: 90 }, []);
+  const more = simulate(roomy, parseWhatIf(Q({ do: "add", dow: "4", mins: "90" }), roomy, today), today);
+  assert(worthApplying(more) && last(more.next).ctl > last(more.base).ctl && more.plan.days[4] === 90 && !allSessions(more.plan).some((x) => x.date < "2026-12-28" && x.date === "2026-12-24"), "season: another ride a week from Monday lifts fitness");
+  assert(usualHours({ days: scaleDays(five, 4) }) === 4 && usualHours({ days: scaleDays(five, 10) }) === 10 && Object.keys(scaleDays(five, 2)).length === 2, "season: hours a week spread over the usual days");
+  const odd = parseWhatIf(Q({ do: "off", from: "2020-13-99", days: "999" }), p, today), late = parseWhatIf(Q({ do: "off", from: "2027-12-01", days: "21" }), p, today);
+  assert(odd.from === "2026-12-28" && odd.to === "2027-01-06" && late.from === "2027-04-02" && late.to === "2027-04-02", "season: odd dates are put right, and time off ends before the event");
+  assert(simulate({ ...p, readiness: null }, odd, today) === null, "season: no numbers without today's fitness");
+  // Calendar: days that lose their ride leave it, the others keep their event.
+  const cal = make(ev, five, [1, 4]);
+  allSessions(cal).filter((x) => x.date >= today && x.date < "2027-01-06").forEach((x, i) => ((x.eventId = 100 + i), (x.synced = x.workoutId)));
+  const evs = Object.fromEntries(allSessions(cal).filter((x) => x.eventId).map((x) => [x.date, x.eventId]));
+  commitWhatIf(cal, { kind: "off", from: "2026-12-26", to: "2026-12-28" }, today, "x");
+  assert(cal.pendingDeletes.includes(evs["2026-12-26"]) && cal.pendingDeletes.includes(evs["2026-12-27"]) && !cal.pendingDeletes.includes(evs["2026-12-23"]), "season: rides on days off leave the calendar");
+  undoWhatIf(cal, today);
+  assert(allSessions(cal).find((x) => x.date === "2026-12-26" && !x.eventId && !x.synced), "season: undo sends those rides again");
+
+  // The page and its buttons, end to end.
+  const saved = store.get("train:plan");
+  const tzToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date());
+  const live = generatePlan({ goal: { ...ev, date: plus(mondayOf(tzToday), 15 * 7 + 5) }, level: "intermediate", days: five, strength: [1, 4] }, tzToday);
+  live.readiness = { date: tzToday, ctl: 40, atl: 45 };
+  store.set("train:plan", JSON.stringify(live));
+  let html = await (await req("/watts-next/plan")).text();
+  assert(html.includes("/plan/whatif"), "season: the Plan page links to the simulator");
+  html = await (await req("/watts-next/plan/whatif")).text();
+  assert(html.includes("Your season ahead") && html.includes("10 days off") && html.includes("Use this version") && html.includes('class="ln l-base"') && JSON.parse(store.get("train:plan")).timeOff === undefined, "season: the page shows both lines and saves nothing");
+  for (const m of html.match(/<script>[\s\S]*?<\/script>/g)) new Function(m.slice(8, -9));
+  for (const k of ["skip", "add", "hours"]) assert((await req("/watts-next/plan/whatif?do=" + k)).status === 200, "season: page for " + k);
+  const from = plus(mondayOf(tzToday), 21);
+  let r = await post("/watts-next/plan/whatif", { do: "off", from, days: "7" });
+  let now = JSON.parse(store.get("train:plan"));
+  assert(r.headers.get("location").includes("/plan?applied=1") && now.timeOff[0].from === from && !allSessions(now).some((x) => x.date >= from && x.date <= plus(from, 6)), "season: Apply takes the rides off");
+  html = await (await req("/watts-next/plan?applied=1")).text();
+  assert(html.includes("7 days off from") && html.includes(">Undo") && html.includes("Time off"), "season: the Plan page shows the time off and offers Undo");
+  r = await post("/watts-next/plan/whatif", { undo: "1" });
+  now = JSON.parse(store.get("train:plan"));
+  assert(r.headers.get("location").includes("undone=1") && !now.timeOff && allSessions(now).some((x) => x.date >= from && x.date <= plus(from, 6)), "season: Undo puts them back");
+  await post("/watts-next/plan/whatif", { do: "off", from, days: "7" });
+  r = await post("/watts-next/plan/whatif", { cancel: from });
+  now = JSON.parse(store.get("train:plan"));
+  assert(r.headers.get("location").includes("offgone=1") && !now.timeOff && allSessions(now).filter((x) => x.date >= from && x.date <= plus(from, 6)).length >= 3, "season: time off can be cancelled later");
+  r = await post("/watts-next/plan/whatif", { cancel: "2000-01-01" });
+  assert(r.headers.get("location").includes("/plan/whatif?err=1"), "season: an old button says it can't be done");
+  if (saved) store.set("train:plan", saved);
+  else store.delete("train:plan");
 }
 
 console.log(`\nall ${n} train tests passed`);

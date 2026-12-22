@@ -17,6 +17,7 @@ import { dailyHome, setupPage } from "./suggestpage.js";
 import { athleteInfo, getOwner, riderFor, runHrZones, setMyHrZones, setMyPace, setOwner, setRunBy, thresholds, validZones } from "./owner.js";
 import { SPORTS, parsePace, parseTime, sportOf, thresholdFromRace } from "./sport.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
+import { changeWhatIf, whatIfPage } from "./seasonpage.js";
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI, withTimeout } from "./gemini.js";
 import { garminSnapshot, getSnapshot, getTE, putSnapshot } from "./garminready.js";
@@ -295,6 +296,12 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     return plan && weekOf(plan, today) ? thisWeekPage(base, plan, today) : redirect(base + (plan ? "/plan" : "/plan/new"));
   }
   if (path === "/plan/thisweek" && method === "POST") return changeThisWeek(ctx, await request.formData(), today);
+  if (path === "/plan/whatif" && method === "GET") {
+    const plan = await loadPlan(env);
+    if (!plan) return redirect(base + "/plan/new");
+    return today < plan.goal.date! ? whatIfPage(ctx, plan, today) : redirect(base + "/plan");
+  }
+  if (path === "/plan/whatif" && method === "POST") return changeWhatIf(ctx, await request.formData(), today);
   if (path === "/plan/daily" && method === "POST") return setAiDaily(ctx, await request.formData(), today);
   if (path === "/plan" && method === "POST") return createPlan(ctx, await request.formData(), today);
   // Refresh today's readiness, adjustments and note (new sleep or HRV data synced after the morning run).
