@@ -19,7 +19,7 @@ const knee = (h: XY, f: XY): XY => {
 const lean = (h: XY, elbow: number) => {
   let best = 90, off = 1e9;
   for (let t = 60; t <= 96; t += 0.25) {
-    const e = Math.abs(Math.hypot(h[0] + TRUNK * Math.sin(t * RAD) - elbow, h[1] - TRUNK * Math.cos(t * RAD) - 167) - UPPER);
+    const e = Math.abs(Math.hypot(h[0] + TRUNK * Math.sin(t * RAD) - elbow, h[1] - TRUNK * Math.cos(t * RAD) - 165) - UPPER);
     if (e < off - 1e-9) (off = e), (best = t);
   }
   return best;
@@ -31,7 +31,7 @@ const towards = (E: XYZ, sh: XYZ, W: XYZ) => E.map((v, i) => v - (sh[i] + W[i]) 
 const forearms = (h: XY, t: number, z = 0): Partial<Pose> => {
   const at = (s: number): [XYZ, XYZ] => {
     const W: XYZ = [ELBOW + FORE, 168, 12 * s], sh: XYZ = [h[0] + TRUNK * Math.sin(t * RAD), h[1] - TRUNK * Math.cos(t * RAD), z + 15 * s];
-    return [W, towards([ELBOW, 167, 17 * s], sh, W)];
+    return [W, towards([ELBOW, 165, 17 * s], sh, W)];
   };
   const [[W, Q], [W2, Q2]] = [at(1), at(-1)];
   return { W, W2, Q, Q2 };
@@ -71,8 +71,8 @@ export const rolls = (P: Make, crossed: Crossed): Record<string, Move> => {
       return P(h, t, h, h, 0, { ...arms, z: q, a: 150, a2: 200, A: [78, 158, 56 + q], K: [1, 0, 0.5], A2: [25, 163, -9 + q / 2], K2: [0, 1, 0], o: [106, 31 + q / 2] });
     }) },
     rollit: { m: ["quads"], s: ["glutes"], side: 1, roll: 1, sec: 6, prop: "roller", view: [2.75, 0.22], axis: SIDE, fr: slide(13, (q) => {
-      const hx = 104 + q, tilt = 17, w = onSide(hx, SIDE, tilt), W = w(148, 4, -24), at = (z: number) => w(hx - 80, 15 + z, -1);
-      return P([hx, 140], 90, [0, 0], [0, 0], 0, { roll: -90, tilt, a: 110, a2: 110, A: at(0), A2: at(12), K: [0, 1, 0], K2: [0, 1, 0], W, Q: towards(w(148, 4, 1), [hx + 45, 140, 15.6], W), W2: w(120, 4, -38), Q2: [0.3, 0.4, -1], o: [82 + q / 2, 0] });
+      const hx = 104 + q, tilt = 15, w = onSide(hx, SIDE, tilt), W = w(148, 4, -24), at = (z: number) => w(hx - 80, 15 + z, -1);
+      return P([hx, 140], 90, [0, 0], [0, 0], 0, { roll: -90, tilt, a: 110, a2: 110, A: at(0), A2: at(12), K: [0, 1, 0], K2: [0, 1, 0], W, Q: towards(w(148, 4, 1), [hx + 45, 140, 15.6], W), W2: [hx + 7, 138, -22], Q2: [0, 0.8, -1], o: [82 + q / 2, 0] });
     }) },
     rollshin: { m: ["shins"], s: [], hz: 16, ez: 17, fz: 8, kz: 8, roll: 1, sec: 6, prop: "roller", view: [0.6, 0.2], fr: slide(10, (q) =>
       P([102 + q, 110], 98, [62 + q, 154], [62 + q, 154], 0, { H: [150, 166], a: 190, a2: 190, o: [82 + q / 2, 0] })) },
@@ -82,7 +82,7 @@ export const rolls = (P: Make, crossed: Crossed): Record<string, Move> => {
     }) },
     rolllats: { m: ["lats"], s: ["shoulders"], side: 1, roll: 1, sec: 6, prop: "roller", view: [2.7, 0.25], axis: LATS, fr: slide(6, (q) => {
       const hx = 94 + q, tilt = 21, w = onSide(hx, LATS, tilt);
-      return P([hx, 140], 90, [0, 0], [0, 0], 0, { roll: -90, tilt, a: 190, a2: 190, A: w(hx - 48, 8, -4), A2: w(hx - 44, 20, -10), K: [0.2, 1, 0], K2: [0.2, 1, 0], W: w(hx + 97, 3, -8), Q: [0.2, 0.5, 1], W2: w(hx + 40, 4, -36), Q2: [0, 0.4, -1], o: [132 + q / 2, 0] });
+      return P([hx, 140], 90, [0, 0], [0, 0], 0, { roll: -90, tilt, a: 190, a2: 190, A: w(hx - 48, 8, -4), A2: w(hx - 44, 20, -10), K: [0.2, 1, 0], K2: [0.2, 1, 0], W: w(hx + 97, 3, -8), Q: [0.2, 0.5, 1], W2: w(hx + 20, 3, -29), Q2: [0, 0.4, -1], o: [132 + q / 2, 0] });
     }) },
     rollext: { m: ["traps"], s: ["chest"], fz: 10, kz: 10, sec: 6, prop: "roller", view: [0.35, 0.14], fr: [-62, -76].map((t) => {
       const h: XY = [118, 160], s = Math.sin(t * RAD), c = Math.cos(t * RAD), at = (z: number): XYZ => [h[0] + 63 * s + 6 * -c, h[1] - 63 * c + 6 * -s, z];

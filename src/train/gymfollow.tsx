@@ -1,7 +1,7 @@
 // The follow-along screen: one session, set by set. Holds and rests count down and move on by themselves; a set of
 // reps waits for "Set done". Everything runs in the browser; the server hears about it once, at the end (finishGym
 // in gym.ts). Where you are is kept in this browser, so a locked phone or a closed page loses nothing.
-import { gymItems, gymMinutes, warmUpOf, type GymSession } from "./gym.js";
+import { gymItems, gymMinutes, mobilityHow, warmUpOf, type GymSession } from "./gym.js";
 import { Stage } from "./gympages.js";
 import { trainPage } from "./layout.js";
 import type { Kit } from "./exercises.js";
@@ -18,7 +18,7 @@ export function followPage(base: string, s: GymSession, kit: Kit[] | null, today
   const items = gymItems(s, kit || [], picked), warm = warmUpOf(s);
   const data = {
     id: s.id, date: today, kind: s.kind, min: gymMinutes(s, items), save: canSave, to: `${base}/workouts/session/${s.id}/done`, back: `${base}/workouts/session/${s.id}`,
-    how: s.physio ? "Do them the way your physio showed you." : s.kind === "mobility" ? "Go to a gentle pull, never pain, and keep breathing." : `${warm ? `Warm up for ${warm} minutes first. ` : ""}Stop each set when you could still do two more with good form.`,
+    how: s.physio ? "Do them the way your physio showed you." : s.kind === "mobility" ? mobilityHow(items) : `${warm ? `Warm up for ${warm} minutes first. ` : ""}Stop each set when you could still do two more with good form.`,
     x: items.map(({ x, sets, reps, rest, note }) => ({ id: x.id, n: x.n, sets, reps, rest, note, hold: +x.hold, side: +x.side, cue: x.cue, load: +takesWeight(x, s), each: +inPairs(x), bar: +(stepAt(x, 1) > 1) })),
     // Last time, and the weight to start with.
     last: items.map(({ x, reps }) => (x.mob ? null : nextWeight(x, reps, weights[keyOf(x)], today, !!s.physio))),

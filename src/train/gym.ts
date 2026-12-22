@@ -5,7 +5,7 @@
 
 import { intervals } from "../intervals/api.js";
 import { isStrengthDay } from "./adapt.js";
-import { KITS, exerciseById, hasKit, type Exercise, type Kit } from "./exercises.js";
+import { KIT, KITS, exerciseById, hasKit, type Exercise, type Kit } from "./exercises.js";
 import { makeStrength } from "./manage.js";
 import { weekOf } from "./plan.js";
 import { logName, logText, type LogItem } from "./gymlog.js";
@@ -23,6 +23,8 @@ export interface GymSession {
   sport: "ride" | "run" | "both";
   about: string;
   x: Slot[];
+  /** What it is all about: its exercises stay in even when the rider hasn't ticked it, and the pages say so. */
+  needs?: Kit[];
   /** The rider's own session (ownStore below): its exercises as they set them. `x` is empty then, nothing is swapped. */
   own?: OwnItem[];
   /** Given by their physio: goes on a day like mobility, and beside it. The coach leaves it alone. */
@@ -66,6 +68,7 @@ export const GYM_CATS: Record<GymKind, [string, string, string][]> = {
     ["after", "After a session", "Easy holds for the parts that worked most."],
     ["calm", "Wind down", "Slow and quiet, for the evening."],
     ["long", "Long sessions", "Half an hour to an hour, best on an easy or rest day."],
+    ["roll", "Foam rolling", "Slow rolling, about a minute and a half for each muscle. It eases soreness and loosens you up for a while."],
   ],
 };
 
@@ -118,8 +121,17 @@ const MOBILITY: Raw[] = [
   ["run-30", "Runner's reset, half an hour", "long", "run", "Calves, ankles and hips, the day after a long run.", [[["gluteb"], 2, 10, 20], [["calfst"], 3, 60, 10], [["soleusst"], 2, 45, 10], [["quad"], 2, 60, 10], [["deepsq"], 3, 45, 20], [["hipflex"], 2, 60, 10], [["fig4"], 1, 60, 10], [["child"], 2, 60, 10]]],
   ["full-60", "Long mobility hour", "long", "both", "Easy moving first, then long, slow holds. Best on a rest day.", [[["openrot"], 2, 10, 15], [["birddog"], 2, 10, 20], [["gluteb"], 2, 12, 20], [["deepsq"], 4, 60, 20], [["dog"], 4, 60, 20], [["hipflex"], 3, 90, 15], [["pigeon"], 2, 90, 15], [["hamst"], 4, 90, 15], [["calfst"], 2, 60, 10], [["lyingtwist"], 2, 90, 10], [["child"], 3, 120, 15]]],
   ["hips-60", "Hips and legs hour", "long", "both", "An hour below the waist, for the week after a race or a big block.", [[["adductor"], 2, 10, 15], [["legswing"], 2, 12, 15], [["deepsq"], 4, 60, 20], [["couch", "hipflex"], 3, 90, 15], [["pigeon"], 3, 90, 15], [["butterfly"], 3, 120, 15], [["hamstand", "hamst"], 3, 90, 15], [["calfst"], 2, 60, 10], [["soleusst"], 2, 60, 10], [["fig4"], 2, 60, 10], [["knee"], 2, 60, 10]]],
+  // Foam rolling. The stretches in them need nothing, the rest needs the roller (`needs` below).
+  ["roll-pre", "Roll, then go", "roll", "both", "Short and light, then a few moves to wake up. Before a ride or a run.", [[["rollcalf"], 1, 40, 5], [["rollquad"], 1, 40, 5], [["rollglute"], 1, 30, 5], [["rollext"], 1, 8, 5], [["gluteb"], 1, 12, 10], [["legswing"], 1, 12, 5]]],
+  ["roll-legs", "Legs in ten", "roll", "both", "The four big ones. The one to do when you only do one.", [[["rollcalf"], 2, 45, 10], [["rollham"], 2, 45, 10], [["rollquad"], 2, 45, 10], [["rollglute"], 1, 60, 10]]],
+  ["roll-ride", "Roll after a ride", "roll", "ride", "Quads, hips and a back that was bent for hours.", [[["rollquad"], 2, 45, 10], [["rollhip"], 1, 45, 10], [["rollit"], 1, 45, 10], [["rollglute"], 1, 60, 10], [["rollback"], 2, 45, 10], [["rollext"], 1, 8, 10]]],
+  ["roll-run", "Roll after a run", "roll", "run", "Everything below the waist that took the landing.", [[["rollcalf"], 2, 60, 10], [["rollshin"], 1, 45, 10], [["rollham"], 2, 45, 10], [["rollquad"], 2, 45, 10], [["rolladd"], 1, 45, 10], [["rollglute"], 1, 60, 10]]],
+  ["roll-back", "Upper back and shoulders", "roll", "both", "After long hours on the bars or at a desk.", [[["rollback"], 2, 60, 10], [["rolllats"], 1, 60, 10], [["rollext"], 2, 8, 15], [["rollopen"], 2, 60, 15]]],
+  ["roll-30", "Full body roll, half an hour", "roll", "both", "Head to toe, unhurried. For an easy or rest day.", [[["rollcalf"], 2, 60, 10], [["rollshin"], 1, 45, 10], [["rollham"], 2, 60, 10], [["rollglute"], 1, 90, 10], [["rollquad"], 2, 60, 10], [["rollhip"], 1, 60, 10], [["rolladd"], 1, 60, 10], [["rollit"], 1, 60, 10], [["rollback"], 2, 60, 10], [["rolllats"], 1, 60, 10], [["rollext"], 2, 8, 10], [["rollopen"], 1, 120, 10]]],
+  ["roll-stretch", "Roll and stretch, half an hour", "roll", "both", "Roll a muscle, then stretch it while it's loose.", [[["rollcalf"], 2, 45, 10], [["calfst"], 1, 60, 10], [["rollham"], 2, 45, 10], [["hamst"], 2, 60, 10], [["rollquad"], 2, 45, 10], [["couch", "hipflex"], 1, 75, 10], [["rollglute"], 1, 60, 10], [["pigeon"], 1, 75, 10], [["rollback"], 2, 45, 10], [["rollext"], 1, 8, 10], [["child"], 1, 90, 10], [["rollopen"], 1, 90, 10]]],
+  ["roll-60", "Roll and stretch hour", "roll", "both", "The whole hour, for the day after a race or a very long one. Take your time.", [[["rollcalf"], 2, 60, 15], [["rollshin"], 1, 60, 10], [["calfst"], 2, 60, 10], [["rollham"], 2, 60, 15], [["hamst"], 3, 75, 15], [["rollquad"], 2, 60, 15], [["rollhip"], 1, 60, 10], [["couch", "hipflex"], 2, 75, 10], [["rolladd"], 1, 60, 10], [["butterfly"], 2, 90, 15], [["rollit"], 1, 60, 10], [["rollglute"], 1, 90, 10], [["pigeon"], 2, 90, 10], [["rollback"], 2, 60, 15], [["rolllats"], 1, 60, 10], [["rollext"], 2, 8, 15], [["lyingtwist"], 1, 90, 10], [["rollopen"], 2, 120, 15]]],
 ];
-const make = (kind: GymKind) => ([id, n, cat, sport, about, x]: Raw): GymSession => ({ id: (kind === "mobility" ? "m-" : "s-") + id, kind, n, cat, sport, about, x });
+const make = (kind: GymKind) => ([id, n, cat, sport, about, x]: Raw): GymSession => ({ id: (kind === "mobility" ? "m-" : "s-") + id, kind, n, cat, sport, about, x, ...(cat === "roll" ? { needs: ["roller"] } : {}) });
 export const GYM: GymSession[] = [...STRENGTH.map(make("strength")), ...MOBILITY.map(make("mobility"))];
 const BY_ID = new Map(GYM.map((s) => [s.id, s]));
 export const gymById = (id: string) => BY_ID.get(id) || null;
@@ -129,9 +141,9 @@ const typedIn = (o: OwnItem, kind: GymKind): Exercise => ({ id: "", n: o.n || "E
 /** The session with the rider's equipment: the best option of each slot that isn't in the session already. `picked`: the exercises it was put on a day with. */
 export function gymItems(s: GymSession, kit: Kit[], picked?: string[]): GymItem[] {
   if (s.own) return s.own.map((o) => ({ x: (o.id && exerciseById(o.id)) || typedIn(o, s.kind), sets: o.sets, reps: o.reps, rest: o.rest, instead: null, note: o.note }));
-  const used = new Set<string>();
+  const used = new Set<string>(), has = s.needs ? [...kit, ...s.needs] : kit;
   return s.x.flatMap(([ids, sets, reps, rest]) => {
-    const all = ids.map((id) => exerciseById(id)!), x = all.find((e) => (picked ? picked.includes(e.id) : hasKit(e, kit)) && !used.has(e.id));
+    const all = ids.map((id) => exerciseById(id)!), x = all.find((e) => (picked ? picked.includes(e.id) : hasKit(e, has)) && !used.has(e.id));
     if (!x) return [];
     const twice = used.has(all[0].id);
     used.add(x.id);
@@ -140,6 +152,16 @@ export function gymItems(s: GymSession, kit: Kit[], picked?: string[]): GymItem[
     return [{ x, sets, reps: n, rest, instead: x === all[0] || twice ? null : all[0] }];
   });
 }
+/** What a session needs that the rider hasn't ticked: "foam roller". */
+export const lacks = (s: GymSession, kit: Kit[] | null) => (s.needs || []).filter((k) => !kit?.includes(k)).map((k) => KIT[k].toLowerCase()).join(" and ");
+/** How to do a session of stretches, rolling or both. */
+export const mobilityHow = (items: GymItem[]) => {
+  const roll = items.some((i) => i.x.kit.includes("roller")), more = items.some((i) => i.x.mob && !i.x.kit.includes("roller"));
+  return [
+    roll ? "Roll slowly, about three seconds each way, and keep breathing. Firm is fine, sharp pain isn't: put more weight on your hands or feet. Stay off your lower back, joints and bones, and leave out anything injured or swollen." : "",
+    roll && more ? "Stretch to a gentle pull, never pain." : roll ? "" : "Go to a gentle pull, never pain, and keep breathing.",
+  ].filter(Boolean).join(" ");
+};
 const CHANGE = 15; // seconds to get to the next exercise
 /** Minutes of easy riding, jogging or walking first: before anything with weight, not before short or floor work. */
 export const warmUpOf = (s: GymSession) => (s.own ? (s.kind === "strength" && s.own.some((o) => o.id && exerciseById(o.id)?.kit.length) ? 5 : 0) : s.kind === "mobility" || ["core", "feet"].includes(s.cat) || /10|ten/.test(s.id) ? 0 : 5);

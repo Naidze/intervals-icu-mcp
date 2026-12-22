@@ -4,7 +4,7 @@
 import { addDays } from "../util.js";
 import { isStrengthDay } from "./adapt.js";
 import { KIT, KITS, exerciseById, type Kit } from "./exercises.js";
-import { GYM, GYM_CATS, doseText, drop, dropStrength, gymById, gymItems, gymMinutes, gymOn, kindText, putGym, slotOf, type GymItem, type GymKind, type GymSession } from "./gym.js";
+import { GYM, GYM_CATS, doseText, drop, dropStrength, gymById, gymItems, gymMinutes, gymOn, kindText, lacks, putGym, slotOf, type GymItem, type GymKind, type GymSession } from "./gym.js";
 import { autoDays } from "./gymplan.js";
 import { skipStrength, undoStrength } from "./manage.js";
 import { weekOf } from "./plan.js";
@@ -21,8 +21,8 @@ export const AVOID: Record<string, string[]> = {
   deep_knee_bends: ["backsquat", "goblet", "airsquat", "splitsquat", "dbsplit", "lunge", "sidelunge", "stepup", "stepdown", "boxsquat1", "wallsit", "jumpsq", "deepsq", "wgs", "couch", "adductor", "child", "quad", "frontsquat", "sumo", "walklunge", "boxjump", "legpress", "legext", "nordic", "burpee"],
   jumps: ["jumpsq", "pogo", "mclimb", "boxjump", "burpee"],
   bending_forward: ["deadlift", "rdl", "dbrdl", "slrdl", "bentrow", "row", "fold", "hamst", "hamstand", "seattwist", "sumo", "kbswing", "situp", "crunch", "russian", "burpee"],
-  weight_on_hands: ["pushup", "kneepush", "incpush", "plank", "sideplank", "bear", "mclimb", "birddog", "dog", "cobra", "wgs", "adductor", "dips", "abwheel", "nordic", "copenhagen", "burpee"],
-  arms_overhead: ["press", "pullup", "chinup", "lats", "dog", "triext", "latpull", "hangleg", "abwheel"],
+  weight_on_hands: ["pushup", "kneepush", "incpush", "plank", "sideplank", "bear", "mclimb", "birddog", "dog", "cobra", "wgs", "adductor", "dips", "abwheel", "nordic", "copenhagen", "burpee", "rollcalf", "rollshin", "rollham", "rollquad", "rollhip", "rollit", "rolladd", "rollglute"],
+  arms_overhead: ["press", "pullup", "chinup", "lats", "dog", "triext", "latpull", "hangleg", "abwheel", "rolllats"],
   weights: ["backsquat", "goblet", "dbsplit", "deadlift", "rdl", "dbrdl", "row", "bentrow", "press", "floorpress", "frontsquat", "sumo", "kbswing", "benchpress", "curl", "triext", "latraise", "farmer", "legpress", "legext", "legcurl", "latpull", "cablerow"],
 };
 const list = (v: any): string[] => (Array.isArray(v) ? v : typeof v === "string" ? v.split(/[,\s]+/) : []).map((x) => String(x).trim()).filter(Boolean);
@@ -56,14 +56,14 @@ export function fitSession(s: GymSession, kit: Kit[] | null, { avoid = [], max =
 export const sessionNamed = (id: any, own: GymSession[]) => own.find((s) => s.id === id) || gymById(String(id));
 
 /** For the find_session tool. */
-export function findSessions(a: any, g: GymCtx, most = 20): { sessions: { id: string; name: string; minutes: number; type?: string; for: string; exercises: string; about: string }[]; note?: string } {
+export function findSessions(a: any, g: GymCtx, most = 30): { sessions: { id: string; name: string; minutes: number; type?: string; for: string; exercises: string; about: string }[]; note?: string } {
   const kind: GymKind = a.kind === "mobility" ? "mobility" : "strength", avoid = list(a.avoid), max = Number(a.max_minutes) || 0, min = Number(a.min_minutes) || 0;
   const out = [...g.own.filter((s) => !s.physio), ...GYM].filter((s) => s.kind === kind && (!a.sport || s.sport === "both" || s.sport === a.sport)).flatMap((s) => {
     const f = fitSession(s, g.kit, { avoid });
     if (!f) return [];
     const minutes = gymMinutes(s, f.items);
     if ((max && minutes > max + 2) || minutes < min - 2) return [];
-    return [{ id: s.id, name: s.n, minutes, type: s.own ? "built by the athlete" : GYM_CATS[s.kind].find((c) => c[0] === s.cat)?.[1], for: s.sport, exercises: f.items.map((i) => i.x.n).join(", "), about: s.about }];
+    return [{ id: s.id, name: s.n + (lacks(s, g.kit) ? ` (needs a ${lacks(s, g.kit)}: ask if they have one)` : ""), minutes, type: s.own ? "built by the athlete" : GYM_CATS[s.kind].find((c) => c[0] === s.cat)?.[1], for: s.sport, exercises: f.items.map((i) => i.x.n).join(", "), about: s.about }];
   });
   return out.length ? { sessions: out.slice(0, most) } : { sessions: [], note: "Nothing fits. Try other minutes or less to avoid." };
 }
