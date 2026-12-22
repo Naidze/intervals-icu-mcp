@@ -680,16 +680,16 @@ r = await post("/watts-next/day/2020-01-01", { action: "skip" });
 assert(r.headers.get("location").includes("err="), "can't change the past");
 MOCKW = Array.from({ length: 20 }, (_, i) => ({ id: addDays0(tdy, i - 19), ctl: 40 + i, atl: 45 + (i % 5) }));
 html = await (await req("/watts-next/progress")).text();
-assert(html.includes("Fitness, fatigue and form") && html.includes("<path") && html.includes("Weekly load (TSS): planned and done"), "progress page with fitness chart and weekly load");
+assert(html.includes("Fitness is rising") && html.includes('aria-label="Fitness and fatigue"') && html.includes('aria-label="Planned and actual weekly load"'), "progress page with fitness chart and weekly load");
 {
   const hv = [...html.matchAll(/class="hov" data-pts="([^"]*)"/g)].map((m) => JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")));
   // The chart starts two weeks before the plan's Monday, so it has 14 points plus one per day of this week (20 days mocked).
   const n = Math.min(20, 14 + (((new Date(tdy + "T12:00:00Z").getUTCDay() + 6) % 7) + 1));
-  assert(hv.length === 2 && hv[0].length === n && hv[0][n - 1].r.map((r) => r[0]).join() === "Fitness (CTL),Fatigue (ATL),Form" && hv[0][n - 1].r[0][1] === "59" && hv[1][0].r[0][0] === "Planned" && html.includes("querySelectorAll('.hov')"), "progress charts carry their values for the hover tooltip");
+  assert(hv.length === 3 && hv[0].length === n && hv[0][n - 1].r.map((r) => r[0]).join() === "Fitness (CTL),Fatigue (ATL),Form" && hv[0][n - 1].r[0][1] === "59" && hv[1][0].r[0][0] === "Planned" && html.includes("querySelectorAll('.hov')"), "progress charts carry their values for the hover tooltip");
 }
 {
   // Weight: weigh-ins over 90 days even on a young plan, carried-over repeats dropped, trend + W/kg.
-  assert(!html.includes("<h2>Weight</h2>"), "no weight section without weigh-ins");
+  assert(!html.includes('id="weight"'), "no weight row without weigh-ins");
   MOCKW = [
     { id: addDays0(tdy, -80), weight: 80, bodyFat: 20 },
     { id: addDays0(tdy, -40), weight: 79, bodyFat: 19.5 },
@@ -705,7 +705,7 @@ assert(html.includes("Fitness, fatigue and form") && html.includes("<path") && h
   html = await (await req("/watts-next/progress")).text();
   const hv = [...html.matchAll(/class="hov" data-pts="([^"]*)"/g)].map((m) => JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&")));
   const w = hv.find((h) => h[0]?.r?.[0]?.[0] === "Weight");
-  assert(html.includes("<h2>Weight</h2>") && html.includes("78.6 kg") && html.includes("W/kg") && w && w.length === 4 && w[0].r[2][1] === "20.0%", "progress page shows the weight graph with W/kg and body fat");
+  assert(html.includes('<details class="mrow" id="weight"') && html.includes("78.6<small> kg") && html.includes("W/kg") && w && w.length === 4 && w[0].r[2][1] === "20.0%", "progress page shows the weight graph with W/kg and body fat");
 }
 {
   // A rest day the coach gave you isn't a ride you owed; a ride you skipped yourself is missed.
@@ -719,7 +719,7 @@ assert(html.includes("Fitness, fatigue and form") && html.includes("<path") && h
   store.set("train:plan", JSON.stringify(sp));
   const ph = await (await req("/watts-next/progress")).text();
   const done = allSessions(sp).filter((s) => s.date < tdy && s.status === "done").length;
-  assert(ph.includes(`<b>${done}/${done + 1}</b>`) && ph.includes(`<b>${Math.round((done / (done + 1)) * 100)}%</b>`) && ph.includes("Coach rest day"), "your own skip counts as missed, the coach's rest day doesn't");
+  assert(ph.includes(`>${done} of ${done + 1}<`) && ph.includes("1 rest day from your coach doesn"), "your own skip counts as missed, the coach's rest day doesn't");
 }
 MOCKW = [];
 await post("/watts-next/plan/end", {});
@@ -2168,7 +2168,7 @@ if (!allSessions(p1).some((s) => s.date === yday)) {
     assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === yday).actual.ride?.np === 196, "an earlier score is redone with the ride's details");
   }
   assert((await (await req("/watts-next/plan")).text()).includes('class="score sc-hi"'), "the plan shows the score next to the ride");
-  assert((await (await req("/watts-next/progress")).text()).includes("Workout score"), "Progress shows the average score");
+  assert((await (await req("/watts-next/progress")).text()).includes("Avg score"), "Progress shows the average score");
   MOCKS = null;
   html = await (await req("/watts-next/")).text();
   assert(html.includes('action="/watts-next/rpe"') && html.includes(`value="${yday}"`), "asks how hard it was");
@@ -2188,7 +2188,7 @@ html = await (await req("/watts-next/")).text();
 if (mondayOf(yday) === mondayOf(tday)) assert(/aria-label="[^"]*\bRun\b[^"]*"/.test(html.split('class="wbars"')[1]), "the week strip shows the run");
 html = await (await req("/watts-next/progress")).text();
 // (Progress counts from the plan's first week: on a Monday the plan starts today, so yesterday's run is before it.)
-if (p1.weeks[0].start <= yday) assert(/<b>0\.8 h<\/b><span>Run<\/span>/.test(html), "progress shows hours run");
+if (p1.weeks[0].start <= yday) assert(html.includes("Done includes 0.8 h of running."), "progress shows hours run");
 // --- Intervals.icu webhook ---
 {
   const hook = (body) => worker.fetch(new Request(O + "/watts-next/webhook", { method: "POST", headers: { "content-type": "application/json", origin: "https://intervals.icu" }, body: JSON.stringify(body) }), env);
@@ -3291,7 +3291,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 {
   // Garmin-style readiness and the Readiness page (garminready.js, readypage.js).
   const { garminSnapshot, garminReadiness, acuteOn, focusSplit, recoveryLeft, trainingStatus } = await import("./src/train/garminready.js");
-  const { readinessPage, miniStats, TrainingStatus } = await import("./src/train/readypage.js");
+  const { readinessPage, miniStats } = await import("./src/train/readypage.js");
   const rider = { athleteId: "i9", garminKey: "good-garmin-key", garminSavedAt: "2026-12-01T00:00:00Z" };
   const T = "2026-12-04";
   const t0 = Date.parse("2026-12-02T22:00:00Z"); // 00:00 local (UTC+2) on the 3rd
@@ -3447,8 +3447,9 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(page.includes("Garmin has a different FTP") && page.includes('name="ftp" value="221"') && page.includes('name="do" value="update"') && page.includes('name="back" value="readiness"'), "Garmin's new FTP can be copied from a row");
   {
     const { render: rr } = await import("./src/train/jsx.js");
-    const ts = rr(TrainingStatus({ snap, athlete: { ftp: 250 } }));
-    assert(ts.includes('id="status"') && ts.includes("188 bpm") && !ts.includes("Recovery"), "Training status (for Progress) has VO2max and LTHR, no recovery");
+    const { Numbers } = await import("./src/train/progresspage.js");
+    const ts = rr(Numbers({ snap }));
+    assert(ts.includes('id="status"') && ts.includes("188<small> bpm") && ts.includes("VO2max") && !ts.includes("Recovery"), "Training status (for Progress) has VO2max and LTHR, no recovery");
   }
   {
     const night = { ignored: true, choice: null, auto: { kind: "stopped", from: "01:02", to: null } };
@@ -3837,7 +3838,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   ];
   r = await req("/watts-next/progress");
   html = await r.text();
-  assert(r.status === 200 && html.includes("Your last 12 weeks") && html.includes("1.0 h") && html.includes("Ridden · 1 ride") && html.includes("Run · 1 run"), "daily rider: Progress shows time ridden and run");
+  assert(r.status === 200 && html.includes("Your last 12 weeks") && html.includes("1.0 h") && html.includes("Ridden, 1 ride") && html.includes("Run, 1 run"), "daily rider: Progress shows time ridden and run");
   assert(html.includes("Fitness (CTL)") && html.includes("Weekly load") && html.includes("Make a plan"), "daily rider: Progress has the fitness chart, weekly load and a plan offer");
   assert(html.includes('aria-label="Weekly load"') && !html.includes("Your weekly load shows up here once"), "daily rider: weekly load draws bars once there is data");
   store.set("train:plan", savedPlan);

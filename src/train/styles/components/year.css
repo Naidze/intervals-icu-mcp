@@ -44,14 +44,6 @@
 #yrdots i.on {
   background: var(--accent);
 }
-.yrrow {
-  margin-bottom: 16px;
-}
-.yrrow b {
-  display: block;
-  color: var(--ink);
-  font-size: 15px;
-}
 #yrshare[hidden] {
   display: none;
 }

@@ -6,7 +6,7 @@
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
 import { isCommute, isRun } from "./adapt.js";
-import { trainPage } from "./layout.js";
+import { ActRow, trainPage } from "./layout.js";
 
 const FIELDS = "id,type,name,start_date_local,moving_time,distance,total_elevation_gain,icu_training_load,icu_ftp,icu_ctl,commute";
 const isRide = (a: any) => /Ride$|^Cyclocross$|^Velomobile$/.test(a.type || "");
@@ -249,18 +249,7 @@ export async function yearPage({ base, owner }: any, year: number, today: string
 /** The row on Progress that opens it, in December and January. */
 export const YearRow = ({ base, today }: { base: string; today: string }) => {
   const y = recapYear(today);
-  return y ? (
-    <div class="card rowcard yrrow">
-      <div class="cardfoot">
-        <span>
-          <b>Your {y}</b> Hours, distance and best days, as cards to share.
-        </span>
-        <a class="btn ghost small" href={`${base}/year/${y}`}>
-          Open
-        </a>
-      </div>
-    </div>
-  ) : null;
+  return y ? <ActRow title={`Your ${y}`} sub="Hours, distance and best days, as cards to share." button="Open" label={`Open your ${y}`} href={`${base}/year/${y}`} /> : null;
 };
 
 // Draws a card in units of 1080×1920; t (0-1) is how far its opening animation is.

@@ -63,23 +63,147 @@ i.sw.l-atl {
 i.sw.l-form {
   background: var(--z3);
 }
-svg .lb.plan {
-  fill: var(--line);
-}
-svg .lb.act {
-  fill: var(--accent);
-}
 i.sw.plan {
   background: var(--line);
 }
 i.sw.act {
   background: var(--accent);
 }
-svg .lb.run {
-  fill: var(--z2);
-}
 i.sw.run {
   background: var(--z2);
+}
+/* Fitness and fatigue at the top: edge to edge on a phone. */
+.fitgraph {
+  margin: 20px -16px 0;
+}
+.fitgraph svg {
+  display: block;
+  width: 100%;
+  height: 190px;
+}
+.fitgraph .ln {
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+.fitgraph .l-atl {
+  stroke-width: 1.6;
+}
+.fitgraph .fitline {
+  stroke: var(--accent);
+  stroke-width: 2.6;
+}
+.fitgraph .hov-line {
+  bottom: 0;
+}
+.fitg0 {
+  stop-color: var(--accent);
+  stop-opacity: 0.75;
+}
+.fitg1 {
+  stop-color: var(--accent);
+  stop-opacity: 0.06;
+}
+.fitx {
+  display: flex;
+  justify-content: space-between;
+  margin: 6px 16px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.fitgraph ul.legend {
+  margin: 8px 16px 0;
+}
+/* A bar per week: done in front of planned. */
+.wload,
+.wloadx {
+  display: flex;
+  gap: 4%;
+}
+.wload.many,
+.wloadx.many {
+  gap: 1.5%;
+}
+.wload {
+  height: 120px;
+}
+.wload > div,
+.wloadx > div {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 120px;
+}
+.wload i.plan,
+.wload u {
+  position: absolute;
+  bottom: 0;
+}
+.wload i.plan {
+  left: 0;
+  right: 0;
+  border-radius: 5px;
+  background: var(--line);
+}
+.wload u {
+  left: 16%;
+  right: 16%;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--accent);
+}
+.wload.many u {
+  left: 6%;
+  right: 6%;
+  border-radius: 4px;
+}
+.wload i.run {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  background: var(--z2);
+}
+.hov:has(.wload) .hov-line {
+  bottom: 0;
+}
+.wloadx {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.wloadx b,
+.wloadx span {
+  display: block;
+  white-space: nowrap;
+}
+.wloadx b {
+  font-size: 15px;
+  color: var(--ink);
+}
+/* Labels are wider than slim bars: let them stick out, centred. */
+.wloadx span {
+  position: relative;
+  left: 50%;
+  width: max-content;
+  transform: translateX(-50%);
+}
+@media (min-width: 900px) {
+  .fitgraph {
+    margin: 24px 0 0;
+  }
+  .fitgraph svg {
+    height: 250px;
+  }
+  .fitx,
+  .fitgraph ul.legend {
+    margin-left: 0;
+    margin-right: 0;
+  }
+  .wload {
+    height: 160px;
+  }
 }
 /* Weight: weigh-in dots and the trend line through them. */
 svg .wdot {
@@ -111,7 +235,4 @@ i.sw.l-wtr {
 }
 i.sw.l-wfat {
   background: var(--z4);
-}
-svg.wgraph {
-  margin-top: 14px;
 }

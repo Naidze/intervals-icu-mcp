@@ -7,7 +7,7 @@ import { addDays } from "../util.js";
 import { logChanges } from "./adapt.js";
 import { withTimeout } from "./gemini.js";
 import { Hover } from "./graph.js";
-import { trainPage } from "./layout.js";
+import { ActRow, trainPage } from "./layout.js";
 import { allSessions, applyFocus, dropFocus, isFocused, isRunGoal } from "./plan.js";
 import { ABILITY, MARKS, PROFILE_DAYS, SECS, focusFor, goalNeeds, riderProfile, type Ability, type AbilityId, type Profile } from "./profile.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
@@ -25,18 +25,7 @@ export async function loadProfile(owner: any, athlete: any, today: Day, ms = 100
 }
 
 /** The row on Progress that leads here. */
-export const ProfileRow = ({ base }: { base: string }) => (
-  <div class="card rowcard yrrow">
-    <div class="cardfoot">
-      <span>
-        <b>Rider profile</b> Your strengths and weak spots, from sprint to one hour.
-      </span>
-      <a class="btn ghost small" href={`${base}/profile`}>
-        Open
-      </a>
-    </div>
-  </div>
-);
+export const ProfileRow = ({ base }: { base: string }) => <ActRow title="Rider profile" sub="Your strengths and weak spots, from sprint to one hour." button="Open" label="Open your rider profile" href={`${base}/profile`} />;
 
 // ---- the graph ----
 
