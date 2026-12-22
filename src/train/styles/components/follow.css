@@ -1,0 +1,235 @@
+/* The follow-along screen (gymfollow.tsx): the athlete, a big count, two big buttons. data-view: start, work, rest, end. */
+body:has(.follow) header.top,
+body:has(.follow) .tabs {
+  display: none;
+}
+body.has-nav:has(.follow) main {
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+.follow {
+  display: flex;
+  flex-direction: column;
+  max-width: 560px;
+  min-height: calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  margin: 0 auto;
+}
+.follow[data-view="end"] {
+  min-height: 0;
+}
+.follow [hidden] {
+  display: none;
+}
+.f-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  font-size: 14px;
+}
+.f-end,
+.f-skip button {
+  padding: 10px 0;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+}
+.f-end:hover,
+.f-skip button:hover {
+  color: var(--ink);
+}
+.f-bars {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0 18px;
+}
+.f-bars i {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.f-bars i.now {
+  background: var(--muted);
+}
+.f-bars i.on {
+  background: var(--accent);
+}
+.follow h1 {
+  margin: 0;
+}
+.follow .lead {
+  margin: 6px 0 0;
+}
+.follow .stage {
+  flex: 1;
+  min-height: 190px;
+  max-height: 420px;
+}
+/* Fills what the words and buttons leave, and never pushes the buttons off the screen. */
+.follow .stage canvas {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+.follow:is(.paused, [data-view="start"]) .stage {
+  min-height: 110px;
+}
+.follow .stage-hint {
+  display: none;
+}
+.f-count {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+.f-count b {
+  font-size: 76px;
+  line-height: 1;
+  font-weight: 720;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+.f-count span {
+  color: var(--muted);
+  font-size: 18px;
+}
+/* A countdown fills a line under the number. */
+.f-count {
+  position: relative;
+  padding-bottom: 14px;
+}
+.follow.timed .f-count::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 25%;
+  width: 50%;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent) calc(var(--f, 0) * 100%), var(--line) 0);
+}
+.f-cue {
+  min-height: 48px;
+  margin: 12px 0 16px;
+  text-align: center;
+}
+.follow.paused .f-cue {
+  min-height: 0;
+  margin: 8px 0;
+}
+.f-switch {
+  cursor: pointer;
+}
+.f-switch input {
+  flex: none;
+  appearance: none;
+  width: 48px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: radial-gradient(circle at 14px 14px, #fff 11px, transparent 11.5px) var(--muted);
+  cursor: pointer;
+}
+.f-switch input:checked {
+  background: radial-gradient(circle at 34px 14px, #fff 11px, transparent 11.5px) var(--accent);
+}
+.f-switch input:disabled {
+  opacity: 0.4;
+}
+.f-switch input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.f-btns {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+.f-btns button {
+  flex: 1;
+  min-height: 56px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 650;
+  touch-action: manipulation;
+}
+.f-btns #f-b {
+  flex: 1.5;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+/* Paused: carrying on is the big one. */
+.follow.paused #f-a {
+  flex: 1.5;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+.follow.paused #f-b {
+  flex: 1;
+  border-color: var(--line);
+  background: var(--card);
+  color: var(--ink);
+}
+.f-skip {
+  display: flex;
+  justify-content: space-between;
+  min-height: 44px;
+  margin-top: 6px;
+}
+.f-skip button:disabled {
+  opacity: 0.35;
+}
+.follow[data-view="start"] :is(.f-count, .f-skip, .f-fin),
+.follow:is([data-view="work"], [data-view="rest"]) .f-fin,
+.follow[data-view="end"] :is(.stage, .f-count, .f-cue, .f-btns, .f-skip, #f-opts, .f-end) {
+  display: none;
+}
+.f-fin {
+  margin-top: 20px;
+}
+.f-rpes {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin: 12px 0 20px;
+}
+.f-rpes button {
+  min-height: 46px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 600;
+}
+.f-rpes button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+@media (max-height: 700px) {
+  .f-count b {
+    font-size: 58px;
+  }
+  .follow .stage {
+    min-height: 120px;
+  }
+  .follow:is(.paused, [data-view="start"]) .stage {
+    min-height: 70px;
+  }
+  .f-bars {
+    margin-bottom: 10px;
+  }
+  .f-cue {
+    margin: 8px 0;
+  }
+}

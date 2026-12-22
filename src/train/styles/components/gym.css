@@ -358,11 +358,13 @@ canvas[data-still] {
   margin: 20px 0;
 }
 .gymcard {
-  display: block;
   padding: 14px 16px 10px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--card);
+}
+.gymcard > a {
+  display: block;
   text-decoration: none;
 }
 .gymcard:hover {

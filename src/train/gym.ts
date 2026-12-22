@@ -224,6 +224,8 @@ export interface GymEntry {
   ev?: number;
   /** An own session as it was put there: it stays on the day when the rider deletes it from their list. */
   own?: GymSession;
+  /** Followed to the end (or part of it) in the app: minutes, sets done of all, effort 1-10. */
+  done?: { min: number; sets: number; of: number; rpe?: number };
 }
 const sessionOf = (e: GymEntry) => e.own || gymById(e.id);
 const slotOf = (s: GymSession) => (s.physio ? "physio" : s.kind);
@@ -251,7 +253,7 @@ export async function sendGym(cred: any, s: GymSession, items: GymItem[], date: 
 
 /** Sends the sessions ahead that aren't on the calendar yet (just added, or Intervals.icu was down then). */
 export async function sendNewGym(cred: any, plan: Plan, today: Day) {
-  const fresh = gymAhead(plan, today).filter((x) => x.e.ev == null);
+  const fresh = gymAhead(plan, today).filter((x) => x.e.ev == null && !x.e.done);
   for (const { s, e, date } of fresh) e.ev = await sendGym(cred, s, gymItems(s, [], e.x), date);
   return fresh.length;
 }
@@ -289,9 +291,18 @@ export function takeGymOff(plan: Plan, date: Day, id: string, today: Day): { err
   drop(plan, date, (o) => o.id === id);
   return { text: `Took ${s.n} off ${date}.`, changes: [] };
 }
+/** Followed in the app. A session that wasn't on the day is added to it as done; the day's ride stays. */
+export function finishGym(plan: Plan, s: GymSession, items: GymItem[], date: Day, d: { min: any; sets: any; of: any; rpe: any }) {
+  const of = int(d.of, 1, 400, 1), rpe = int(d.rpe, 0, 10, 0), done = { min: int(d.min, 1, 360, 1), sets: int(d.sets, 1, of, 1), of, ...(rpe ? { rpe } : {}) };
+  const e = (plan.gym?.[date] || []).find((x: GymEntry) => x.id === s.id);
+  if (e) e.done = done;
+  else plan.gym = { ...(plan.gym || {}), [date]: [...(plan.gym?.[date] || []), { ...entryOf(s, items), done }] };
+}
+/** The day's strength session, when it was followed in the app. */
+export const gymDone = (plan: Plan | null | undefined, date: Day) => gymOn(plan, date).find((x) => x.s.kind === "strength" && x.e.done)?.e.done || null;
 /** An own session was changed: the days ahead that have it follow, and go to the calendar again. True when any did. */
 export function refreshOwn(plan: Plan, s: GymSession, today: Day) {
-  const ahead = gymAhead(plan, today).filter((x) => x.e.id === s.id && JSON.stringify(x.e.own) !== JSON.stringify(s));
+  const ahead = gymAhead(plan, today).filter((x) => x.e.id === s.id && !x.e.done && JSON.stringify(x.e.own) !== JSON.stringify(s));
   for (const { e } of ahead) {
     Object.assign(e, entryOf(s, gymItems(s, [])));
     delete e.ev; // the same address on the calendar: the workout there is replaced
@@ -317,7 +328,7 @@ export function carryGym(plan: Plan, old: Plan | null, today: Day) {
 /** For the AI coach: whose strength day it is, and any mobility session. */
 export const strengthWhose = (plan: Plan, date: Day) => {
   const s = gymOn(plan, date).find((x) => x.s.kind === "strength");
-  return s ? `with "${s.s.n}" (${s.e.min} min) ${s.s.own ? "that they built themselves" : "from the strength library"}` : "with the rider's own coach";
+  return s ? `with "${s.s.n}" (${s.e.min} min) ${s.s.own ? "that they built themselves" : "from the strength library"}${s.e.done ? `, already done: ${s.e.done.sets} of ${s.e.done.of} sets in ${s.e.done.min} min${s.e.done.rpe ? `, effort ${s.e.done.rpe}/10` : ""}` : ""}` : "with the rider's own coach";
 };
 export const mobilityLine = (plan: Plan, date: Day) => {
   const on = gymOn(plan, date), m = on.find((x) => x.s.kind === "mobility" && !x.s.physio), p = on.find((x) => x.s.physio);

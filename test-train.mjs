@@ -822,6 +822,28 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   for (const e of load().gym?.[day] || []) await post("/watts-next/day/" + day, { action: "ungym", id: e.id });
   await post(`/watts-next/workouts/session/${pid}/delete`, {});
 
+  // The follow-along screen.
+  h = await (await req("/watts-next/workouts/session/s-whole/go")).text();
+  const fd = JSON.parse(h.match(/id="f-data">(.*?)<\/script>/s)[1]), fjs = h.match(/<script>(\(function\(\)\{\nvar D=.*?)<\/script>/s)[1];
+  assert(fd.x.length > 3 && fd.x.every((x) => x.id && x.sets > 0 && x.reps > 0) && fd.date === tdy && fd.save, "follow: every exercise with its sets");
+  new Function(fjs);
+  assert(/id="f-awake"/.test(h) && fjs.includes('wakeLock.request("screen")') && fjs.includes("awake:true"), "follow: keeps the screen on unless switched off");
+  assert(!/classList\.toggle\("muscles"/.test(await (await req("/figure.js")).text()), "figure: the look never borrows the muscle list's styles");
+  const fin = (id, f) => post(`/watts-next/workouts/session/${id}/done`, f), before = allSessions(load()).filter((x) => x.date === tdy).map((x) => x.status).join(), nf = sent().length;
+  assert((await fin("s-whole", { date: addDays0(tdy, 1), min: 30, sets: 17, of: 17 })).status === 400 && (await fin("s-whole", { date: "2020-01-01", min: 30, sets: 17, of: 17 })).status === 400 && !load().gym?.[tdy], "follow: only for today (or just past midnight)");
+  r = await fin("s-whole", { date: tdy, min: 31, sets: 99, of: 17, rpe: 7 });
+  const fe = load().gym[tdy].find((e) => e.id === "s-whole");
+  assert(r.status === 200 && (await r.json()).to === "/watts-next/" && JSON.stringify(fe.done) === '{"min":31,"sets":17,"of":17,"rpe":7}', "follow: done, with minutes, sets and effort");
+  assert(allSessions(load()).filter((x) => x.date === tdy).map((x) => x.status).join() === before && !load().strengthDates?.[tdy], "follow: an extra session leaves the day's ride alone");
+  await post("/watts-next/plan/sync", {});
+  assert(sent().slice(nf).every((e) => !/train-gym/.test(e.external_id)), "follow: what's already done isn't sent as planned");
+  h = await (await req("/watts-next/")).text();
+  assert(h.includes("effort 7/10") && !h.includes("s-whole/go"), "follow: Today shows it done, nothing left to start");
+  assert(G2.strengthWhose(load(), tdy).includes("17 of 17 sets in 31 min, effort 7/10"), "follow: the coach knows");
+  await fin("s-whole", { date: tdy, min: 12, sets: 5, of: 17, rpe: "" });
+  assert(load().gym[tdy].length === 1 && load().gym[tdy][0].done.sets === 5 && !("rpe" in load().gym[tdy][0].done), "follow: done again replaces it");
+  await post("/watts-next/day/" + tdy, { action: "ungym", id: "s-whole" });
+
   // Man or woman: a setting.
   await post("/watts-next/settings/figure", { body: "robot" });
   assert(!store.has("train:figure"), "figure: only man or woman");

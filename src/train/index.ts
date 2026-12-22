@@ -11,7 +11,7 @@ import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeR
 import { checkClaudeKey, ownerClaudeKey, setOwnerClaudeKey } from "./claude.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { libraryPage, workoutNotFound, workoutPage } from "./workoutpages.js";
-import { cleanOwn, copyOf, deleteOwn, gymAhead, gymById, gymItems, gymOn, loadBody, loadKit, loadOwn, putGym, refreshOwn, saveBody, saveKit, saveOwn, sendGym, type GymSession } from "./gym.js";
+import { cleanOwn, copyOf, deleteOwn, finishGym, gymAhead, gymById, gymItems, gymOn, loadBody, loadKit, loadOwn, putGym, refreshOwn, saveBody, saveKit, saveOwn, sendGym, type GymSession } from "./gym.js";
 import { exerciseById } from "./exercises.js";
 import { exercisePage, exercisesPage, figureHtml, buildPage, gymLibraryPage, sessionPage } from "./gympages.js";
 import { logChanges } from "./adapt.js";
@@ -45,6 +45,7 @@ import { setNight } from "./night.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookReady } from "./webhook.js";
 import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
+import { followPage } from "./gymfollow.js";
 import { FIGURE_SLOT, NEXT_SLOT, NextRide, SIDE_END, SIDE_START, TABS_END, TABS_START, cleanTabs, sideHtml, tabsHtml } from "./layout.js";
 import { render } from "./jsx.js";
 import { prefetch, readCache } from "./kvread.js";
@@ -530,7 +531,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     const x = exerciseById(xm[1]);
     return x ? exercisePage(ctx, x) : workoutNotFound(base);
   }
-  const gm = path.match(/^\/workouts\/session\/([a-z0-9-]+)(\/put|\/delete)?$/);
+  const gm = path.match(/^\/workouts\/session\/([a-z0-9-]+)(\/put|\/delete|\/go|\/done)?$/);
   if (gm) {
     const [k, plan, own] = await Promise.all([kit(), loadPlan(env), gm[1].startsWith("my-") ? loadOwn(env) : ([] as GymSession[])]);
     // A deleted own session still opens from the days it's on.
@@ -540,6 +541,16 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (gm[2] === "/delete" && method === "POST") {
       await deleteOwn(env, s.id);
       return redirect(`${base}/workouts?s=${s.kind}&c=own`);
+    }
+    const onDay = gymOn(plan, today).find((x) => x.s.id === s.id), picked = s.own ? undefined : onDay?.e.x;
+    if (gm[2] === "/go" && method === "GET") return followPage(base, s, k, today, picked, !!plan);
+    if (gm[2] === "/done" && method === "POST") {
+      // Followed to the end. The day it was started, also when that was just before midnight.
+      const form = await request.formData(), date = String(form.get("date") || "");
+      if (!plan || ![today, addDays(today, -1)].includes(date)) return Response.json({ error: "Not that day." }, { status: 400 });
+      finishGym(plan, s, gymItems(s, k || [], picked), date, { min: form.get("min"), sets: form.get("sets"), of: form.get("of"), rpe: form.get("rpe") });
+      await savePlan(env, plan);
+      return Response.json({ to: date === today ? `${base}/` : `${base}/day/${date}` });
     }
     if (gm[2] === "/put" && method === "POST") return useSession(ctx, s, await request.formData(), today);
   }
