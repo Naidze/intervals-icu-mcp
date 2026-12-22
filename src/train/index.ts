@@ -45,6 +45,7 @@ import { setNight } from "./night.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookReady } from "./webhook.js";
 import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
+import { canRecord, cleanLog, loadWeights, recordGym, saveWeights } from "./gymlog.js";
 import { followPage } from "./gymfollow.js";
 import { gymPlanPage, kitChanged, saveGymPlan } from "./gymplanpage.js";
 import { FIGURE_SLOT, NEXT_SLOT, NextRide, SIDE_END, SIDE_START, TABS_END, TABS_START, cleanTabs, sideHtml, tabsHtml } from "./layout.js";
@@ -73,7 +74,7 @@ function pageKeys(path: string, day: string) {
     "/settings": ["train:push", "train:vapid"],
   };
   const d = path.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
-  if (path.startsWith("/workouts")) return [...PAGE_KEYS, "train:figure", "train:kit", "train:gym"];
+  if (path.startsWith("/workouts")) return [...PAGE_KEYS, "train:figure", "train:kit", "train:gym", ...(/\/go$|\/exercise\//.test(path) ? ["train:weights"] : [])];
   return [...PAGE_KEYS, ...(d ? ["train:ride:" + d, "train:te:" + d] : own[path] || [])];
 }
 // Pages the service worker may keep a copy of (pagecache.ts).
@@ -536,9 +537,9 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   const xm = path.match(/^\/workouts\/exercise\/([a-z0-9]+)$/);
   if (xm && method === "GET") {
     const x = exerciseById(xm[1]);
-    return x ? exercisePage(ctx, x) : workoutNotFound(base);
+    return x ? exercisePage(ctx, x, (await loadWeights(env))[x.id]) : workoutNotFound(base);
   }
-  const gm = path.match(/^\/workouts\/session\/([a-z0-9-]+)(\/put|\/delete|\/go|\/done)?$/);
+  const gm = path.match(/^\/workouts\/session\/([a-z0-9-]+)(\/put|\/delete|\/go|\/done|\/record)?$/);
   if (gm) {
     const [k, plan, own] = await Promise.all([kit(), loadPlan(env), gm[1].startsWith("my-") ? loadOwn(env) : ([] as GymSession[])]);
     // A deleted own session still opens from the days it's on.
@@ -550,14 +551,30 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       return redirect(`${base}/workouts?s=${s.kind}&c=own`);
     }
     const onDay = gymOn(plan, today).find((x) => x.s.id === s.id), picked = s.own ? undefined : onDay?.e.x;
-    if (gm[2] === "/go" && method === "GET") return followPage(base, s, k, today, picked, !!plan);
+    if (gm[2] === "/go" && method === "GET") return followPage(base, s, k, today, picked, !!plan, await loadWeights(env));
     if (gm[2] === "/done" && method === "POST") {
       // Followed to the end. The day it was started, also when that was just before midnight.
       const form = await request.formData(), date = String(form.get("date") || "");
       if (!plan || ![today, addDays(today, -1)].includes(date)) return Response.json({ error: "Not that day." }, { status: 400 });
-      finishGym(plan, s, gymItems(s, k || [], picked), date, { min: form.get("min"), sets: form.get("sets"), of: form.get("of"), rpe: form.get("rpe") });
+      const items = gymItems(s, k || [], picked), log = cleanLog(s, items, form.get("log"));
+      // When it was, by the phone's clock, or by its length if that clock is off.
+      const now = Date.now(), min = Math.max(1, Math.min(360, Number(form.get("min")) || 1)), clock = (v: any, d: number) => (Number(v) > now - 36 * 3600e3 && Number(v) <= now + 60e3 ? Number(v) : d);
+      const at = clock(form.get("at"), now), from = Math.min(clock(form.get("from"), at - min * 60e3), at - 60e3);
+      finishGym(plan, s, items, date, { min, sets: form.get("sets"), of: form.get("of"), rpe: form.get("rpe"), log, from, at });
       await savePlan(env, plan);
+      await saveWeights(env, log, date, Number(form.get("rpe")) || undefined).catch((e: any) => console.log("weights not saved:", String(e?.message || e)));
       return Response.json({ to: date === today ? `${base}/` : `${base}/day/${date}` });
+    }
+    if (gm[2] === "/record" && method === "POST") {
+      const date = String((await request.formData()).get("date") || ""), e = gymOn(plan, date).find((x) => x.s.id === s.id)?.e, to = date === today ? `${base}/` : `${base}/day/${date}`;
+      if (!plan || !owner || !e || !canRecord(plan, date, s, e, today)) return redirect(to);
+      try {
+        await recordGym(owner.cred, s, e, date, athlete?.timezone);
+      } catch (err: any) {
+        return redirect(`${to}?setserr=1`);
+      }
+      await savePlan(env, plan);
+      return redirect(to);
     }
     if (gm[2] === "/put" && method === "POST") return useSession(ctx, s, await request.formData(), today);
   }

@@ -718,3 +718,26 @@ canvas[data-still] {
   border-top: 0;
   padding-top: 0;
 }
+
+/* What was done, exercise by exercise: name left, reps and weights right. */
+.gymsets {
+  margin: 0 0 12px;
+}
+.gymsets > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+}
+.gymsets > div + div {
+  border-top: 1px solid var(--line);
+}
+.gymsets dt {
+  color: var(--ink);
+}
+.gymsets dd {
+  margin: 0;
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

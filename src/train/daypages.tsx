@@ -109,7 +109,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         <Hero eyebrow={day} title="Strength day">
           <p class="lead">{lift ? `${lift.s.n}, ${lift.e.min} min` : "Your strength session"}{was ? ` instead of ${was.name}` : ""}. No hard ride today or tomorrow.</p>
         </Hero>
-        <GymRows base={base} plan={plan} date={date} today={today} />
+        <GymRows base={base} plan={plan} date={date} today={today} failed={!!url.searchParams.get("setserr")} />
         <div class="dayrest">
           <Cards />
           <RunLine plan={plan} date={date} />
@@ -137,7 +137,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         <Hero eyebrow={day} title={weekly ? "Strength day" : plan.runs?.[date] ? "No ride planned" : "Rest day"}>
           {weekly || skippedLift ? <p class="lead">{weekly ? `One of your weekly strength days${lift ? `: ${lift.s.n}, ${lift.e.min} min` : ""}.` : "You skipped strength this time."}</p> : null}
         </Hero>
-        <GymRows base={base} plan={plan} date={date} today={today} />
+        <GymRows base={base} plan={plan} date={date} today={today} failed={!!url.searchParams.get("setserr")} />
         <div class="dayrest">
           <Cards />
           <RunLine plan={plan} date={date} />
@@ -275,7 +275,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   const top = (
     <>
       {done ? <Done /> : <Planned />}
-      <GymRows base={base} plan={plan} date={date} today={today} />
+      <GymRows base={base} plan={plan} date={date} today={today} failed={!!url.searchParams.get("setserr")} />
       {also}
       <RunLine plan={plan} date={date} />
     </>

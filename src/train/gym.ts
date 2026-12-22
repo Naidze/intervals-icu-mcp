@@ -8,6 +8,7 @@ import { isStrengthDay } from "./adapt.js";
 import { KITS, exerciseById, hasKit, type Exercise, type Kit } from "./exercises.js";
 import { makeStrength } from "./manage.js";
 import { weekOf } from "./plan.js";
+import { logName, logText, type LogItem } from "./gymlog.js";
 import type { Day, Env, Plan } from "../types.js";
 
 export type GymKind = "strength" | "mobility";
@@ -227,7 +228,13 @@ export interface GymEntry {
   /** Put there by the plan (gymplan.ts), not by the rider: it may change with the plan. */
   auto?: true;
   /** Followed to the end (or part of it) in the app: minutes, sets done of all, effort 1-10. */
-  done?: { min: number; sets: number; of: number; rpe?: number };
+  done?: {
+    min: number; sets: number; of: number; rpe?: number;
+    /** What was lifted, and when (ms), to find the watch's recording of it (gymlog.ts). */
+    log?: LogItem[]; from?: number; at?: number;
+    /** The Intervals.icu activity its sets are on. kept: that one had another app's sets already. was: it had this session's, before it was done again. */
+    sent?: string; kept?: true; was?: string; tries?: number;
+  };
 }
 export const sessionOf = (e: GymEntry) => e.own || gymById(e.id);
 export const slotOf = (s: GymSession) => (s.physio ? "physio" : s.kind);
@@ -299,10 +306,10 @@ export function takeGymOff(plan: Plan, date: Day, id: string, today: Day): { err
   return { text: `Took ${s.n} off ${date}.`, changes: [] };
 }
 /** Followed in the app. A session that wasn't on the day is added to it as done; the day's ride stays. */
-export function finishGym(plan: Plan, s: GymSession, items: GymItem[], date: Day, d: { min: any; sets: any; of: any; rpe: any }) {
-  const of = int(d.of, 1, 400, 1), rpe = int(d.rpe, 0, 10, 0), done = { min: int(d.min, 1, 360, 1), sets: int(d.sets, 1, of, 1), of, ...(rpe ? { rpe } : {}) };
-  const e = (plan.gym?.[date] || []).find((x: GymEntry) => x.id === s.id);
-  if (e) e.done = done;
+export function finishGym(plan: Plan, s: GymSession, items: GymItem[], date: Day, d: { min: any; sets: any; of: any; rpe: any; log?: LogItem[]; from?: number; at?: number }) {
+  const of = int(d.of, 1, 400, 1), rpe = int(d.rpe, 0, 10, 0), done = { min: int(d.min, 1, 360, 1), sets: int(d.sets, 1, of, 1), of, ...(rpe ? { rpe } : {}), ...(d.log?.length ? { log: d.log, from: d.from, at: d.at } : {}) };
+  const e: GymEntry | undefined = (plan.gym?.[date] || []).find((x: GymEntry) => x.id === s.id), was = e?.done?.kept ? undefined : e?.done?.sent || e?.done?.was;
+  if (e) e.done = { ...done, ...(was ? { was } : {}) };
   else plan.gym = { ...(plan.gym || {}), [date]: [...(plan.gym?.[date] || []), { ...entryOf(s, items), done }] };
 }
 /** The day's strength session, when it was followed in the app. */
@@ -336,7 +343,7 @@ export function carryGym(plan: Plan, old: Plan | null, today: Day) {
 /** For the AI coach: whose strength day it is, and any mobility session. */
 export const strengthWhose = (plan: Plan, date: Day) => {
   const s = gymOn(plan, date).find((x) => x.s.kind === "strength");
-  return s ? `with "${s.s.n}" (${s.e.min} min) ${s.s.own ? "that they built themselves" : s.e.auto ? "planned by Watts Next" : "from the strength library"}${s.e.done ? `, already done: ${s.e.done.sets} of ${s.e.done.of} sets in ${s.e.done.min} min${s.e.done.rpe ? `, effort ${s.e.done.rpe}/10` : ""}` : ""}` : "with the rider's own coach";
+  return s ? `with "${s.s.n}" (${s.e.min} min) ${s.s.own ? "that they built themselves" : s.e.auto ? "planned by Watts Next" : "from the strength library"}${s.e.done ? `, already done: ${s.e.done.sets} of ${s.e.done.of} sets in ${s.e.done.min} min${s.e.done.rpe ? `, effort ${s.e.done.rpe}/10` : ""}${s.e.done.log?.length ? ` (${s.e.done.log.map((l) => `${logName(l)} ${logText(l)}`).join("; ")})` : ""}` : ""}` : "with the rider's own coach";
 };
 export const mobilityLine = (plan: Plan, date: Day) => {
   const on = gymOn(plan, date), m = on.find((x) => x.s.kind === "mobility" && !x.s.physio), p = on.find((x) => x.s.physio);

@@ -11,6 +11,7 @@ import type { Child } from "./jsx.js";
 import { render } from "./jsx.js";
 import { ActRow, OpenRow, trainPage } from "./layout.js";
 import { dayLabel } from "./planpages.js";
+import { canRecord, inPairs, logName, logText, setsText, type Past } from "./gymlog.js";
 import { Hero, HeroStats } from "./todaypage.js";
 import { CATS_JS, LEN_JS, NeedOwner, Pick, SearchBox, SportSwitch, VIEW_EARLY_JS, VIEW_JS, ViewToggle, fold, matches, searchJs, words } from "./workoutpages.js";
 import type { Plan } from "../types.js";
@@ -357,7 +358,7 @@ export function sessionPage({ base, url, owner }: Ctx, s: GymSession, kit: Kit[]
 }
 
 const usedIn = (x: Exercise) => GYM.filter((s) => s.x.some(([ids]) => ids[0] === x.id || (ids.includes(x.id) && ids.length < 5)));
-export function exercisePage({ base, url }: Ctx, x: Exercise) {
+export function exercisePage({ base, url }: Ctx, x: Exercise, past: Past[] = []) {
   const m = MOVES[x.id], kind: GymKind = x.mob ? "mobility" : "strength", from = GYM.find((s) => s.id === url.searchParams.get("from")), area = AREAS[kind].find((a) => a[0] === x.area)!;
   const like = EXERCISES.filter((o) => o !== x && o.mob === x.mob && o.area === x.area && MOVES[o.id].m[0] === m.m[0]).slice(0, 4), used = usedIn(x).slice(0, 5);
   return trainPage(
@@ -379,6 +380,12 @@ export function exercisePage({ base, url }: Ctx, x: Exercise) {
           <ol class="cues">{x.cue.map((c) => <li>{c}</li>)}</ol>
         </div>
       </div>
+      {past.length ? (
+        <>
+          <h2>Your last times</h2>
+          <dl class="gymsets">{past.slice(0, 6).map((p) => <div><dt>{dayLabel(p.d)}</dt><dd>{setsText({ s: p.s, hold: x.hold }, inPairs(x))}</dd></div>)}</dl>
+        </>
+      ) : null}
       {used.length ? (
         <>
           <h2>In these sessions</h2>
@@ -410,7 +417,7 @@ export function exercisePage({ base, url }: Ctx, x: Exercise) {
 }
 
 /** A day's strength and mobility sessions from the library, each opening its page. */
-export const GymRows = ({ base, plan, date, today }: { base: string; plan: Plan; date: string; today: string }) => {
+export const GymRows = ({ base, plan, date, today, failed }: { base: string; plan: Plan; date: string; today: string; failed?: boolean }) => {
   const list = gymOn(plan, date);
   if (!list.length) return null;
   return (
@@ -427,6 +434,20 @@ export const GymRows = ({ base, plan, date, today }: { base: string; plan: Plan;
             </span>
             <span class="stills">{e.x.slice(0, 4).map((id) => <Still id={id} />)}</span>
           </a>
+          {e.done?.log?.length ? (
+            <details class="stepsx">
+              <summary><span>What you did</span><em>{e.done.log.length} exercise{e.done.log.length === 1 ? "" : "s"}</em></summary>
+              <dl class="gymsets">{e.done.log.map((l) => <div><dt>{logName(l)}</dt><dd>{logText(l)}</dd></div>)}</dl>
+              {e.done.sent && !e.done.kept ? <p class="note">These sets are on Intervals.icu too.</p> : null}
+            </details>
+          ) : null}
+          {canRecord(plan, date, s, e, today) ? (
+            <form class="cardfoot" method="post" action={`${base}/workouts/session/${s.id}/record`}>
+              <input type="hidden" name="date" value={date} />
+              <span>{failed ? "Intervals.icu didn't take it. Try again in a while." : "Didn't record it on a watch? Add it to Intervals.icu"}</span>
+              <button class="ghost small" type="submit" aria-label={`Add ${s.n} to Intervals.icu`}>Add</button>
+            </form>
+          ) : null}
           {date === today && !e.done ? (
             <div class="cardfoot">
               <span>Follow it set by set</span>

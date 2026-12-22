@@ -5,6 +5,7 @@ import { gymItems, gymMinutes, warmUpOf, type GymSession } from "./gym.js";
 import { Stage } from "./gympages.js";
 import { trainPage } from "./layout.js";
 import type { Kit } from "./exercises.js";
+import { inPairs, keyOf, nextWeight, stepAt, takesWeight, type Weights } from "./gymlog.js";
 
 const Switch = ({ id, title, sub }: { id: string; title: string; sub: string }) => (
   <label class="actrow f-switch">
@@ -13,12 +14,14 @@ const Switch = ({ id, title, sub }: { id: string; title: string; sub: string }) 
   </label>
 );
 
-export function followPage(base: string, s: GymSession, kit: Kit[] | null, today: string, picked: string[] | undefined, canSave: boolean) {
+export function followPage(base: string, s: GymSession, kit: Kit[] | null, today: string, picked: string[] | undefined, canSave: boolean, weights: Weights = {}) {
   const items = gymItems(s, kit || [], picked), warm = warmUpOf(s);
   const data = {
     id: s.id, date: today, kind: s.kind, min: gymMinutes(s, items), save: canSave, to: `${base}/workouts/session/${s.id}/done`, back: `${base}/workouts/session/${s.id}`,
     how: s.physio ? "Do them the way your physio showed you." : s.kind === "mobility" ? "Go to a gentle pull, never pain, and keep breathing." : `${warm ? `Warm up for ${warm} minutes first. ` : ""}Stop each set when you could still do two more with good form.`,
-    x: items.map(({ x, sets, reps, rest, note }) => ({ id: x.id, n: x.n, sets, reps, rest, note, hold: +x.hold, side: +x.side, cue: x.cue })),
+    x: items.map(({ x, sets, reps, rest, note }) => ({ id: x.id, n: x.n, sets, reps, rest, note, hold: +x.hold, side: +x.side, cue: x.cue, load: +takesWeight(x, s), each: +inPairs(x), bar: +(stepAt(x, 1) > 1) })),
+    // Last time, and the weight to start with.
+    last: items.map(({ x, reps }) => (x.mob ? null : nextWeight(x, reps, weights[keyOf(x)], today, !!s.physio))),
   };
   const ids = [...new Set(items.map((i) => i.x.id).filter(Boolean))];
   return trainPage(
@@ -35,7 +38,16 @@ export function followPage(base: string, s: GymSession, kit: Kit[] | null, today
         <p class="lead" id="f-sub"></p>
       </div>
       {ids.length ? <Stage ids={ids.slice(0, 1)} label="The exercise" /> : null}
-      <p class="f-count" id="f-count"><b id="f-n" role="timer"></b> <span id="f-u"></span></p>
+      <div class="f-count" id="f-count">
+        <button type="button" class="f-pm" id="f-rm" aria-label="One rep less">−</button>
+        <span class="f-num"><b id="f-n" role="timer"></b> <span id="f-u"></span></span>
+        <button type="button" class="f-pm" id="f-rp" aria-label="One rep more">+</button>
+      </div>
+      <div class="f-kg" id="f-kg" hidden>
+        <button type="button" class="f-pm" id="f-km" aria-label="Less weight">−</button>
+        <label><input id="f-w" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" maxlength={6} placeholder="0" aria-label="Weight in kilograms" /><span id="f-wu">kg</span></label>
+        <button type="button" class="f-pm" id="f-kp" aria-label="More weight">+</button>
+      </div>
       <p class="f-cue" id="f-cue"></p>
       <div id="f-opts">
         <Switch id="f-awake" title="Keep screen on" sub="Until you finish." />
@@ -52,12 +64,13 @@ export function followPage(base: string, s: GymSession, kit: Kit[] | null, today
       </div>
       <div class="f-fin">
         <div class="flash err" id="f-err" role="alert" hidden></div>
+        <dl class="gymsets" id="f-sum"></dl>
         <div id="f-rpe">
           <h2>How hard was it?</h2>
           <p class="note">1 is very easy, 10 is all you had. You can leave it out.</p>
           <div class="f-rpes" role="group" aria-label="Effort">{Array.from({ length: 10 }, (_, i) => <button type="button" data-rpe={i + 1} aria-pressed="false">{i + 1}</button>)}</div>
         </div>
-        {canSave ? <div class="actrow" id="f-save"><span><b>Save</b><small>Marks it done today. Your watch's recording still comes in as usual.</small></span><button type="button" class="ghost small">Save</button></div> : null}
+        {canSave ? <div class="actrow" id="f-save"><span><b>Save</b><small>{s.kind === "strength" ? "Marks it done today. If your watch recorded it too, the sets go onto that activity on Intervals.icu." : "Marks it done today. Your watch's recording still comes in as usual."}</small></span><button type="button" class="ghost small">Save</button></div> : null}
         <div class="actrow" id="f-on"><span><b>Not finished?</b><small>Go on where you stopped.</small></span><button type="button" class="ghost small">Go on</button></div>
         <div class="actrow" id="f-drop"><span><b>Leave it</b><small>Nothing is saved.</small></span><button type="button" class="ghost small">Discard</button></div>
       </div>
@@ -69,11 +82,12 @@ export function followPage(base: string, s: GymSession, kit: Kit[] | null, today
 }
 
 // st: k = the step (one side of one set), mode = ready | work | rest | switch, end = when the countdown ends (clock
-// time, so a locked phone doesn't slow it down), left = what was left when paused, act = active time so far.
+// time, so a locked phone doesn't slow it down), left = what was left when paused, act = active time so far,
+// r = reps of this set when changed, kg = the weight per exercise, log = [reps or seconds, kg] per step done, t0 = start.
 const FOLLOW_JS = String.raw`(function(){
 var D=JSON.parse(document.getElementById("f-data").textContent),$=function(i){return document.getElementById(i)},root=$("follow"),fig=root.querySelector("[data-stage]"),KEY="wn-follow",OPT="wn-follow-opt",MAX=6*3600e3;
 var S=[];D.x.forEach(function(x,i){for(var s=1;s<=x.sets;s++)for(var d=0;d<(x.side?2:1);d++)S.push({i:i,s:s,d:d})});
-var sig=JSON.stringify(D.x),st=null,rpe=0,shown="",beat=0,ended=false;
+var sig=JSON.stringify([D.x,D.last]),st=null,rpe=0,shown="",beat=0,ended=false;
 function get(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
 function put(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 var opt=Object.assign({awake:true,sound:true},get(OPT));
@@ -107,7 +121,23 @@ function show(x,run,mirror){
 function keep(){st.seen=now();put(KEY,Object.assign({id:D.id,date:D.date,sig:sig},st))}
 function left(){return st.paused?st.left:st.end-now()}
 function timed(){return st.mode!=="work"||D.x[S[st.k].i].hold}
-function go(k,mode,s){st.k=k;st.mode=mode;st.tot=s||0;st.left=st.tot*1000;st.end=now()+st.left;shown="";if(k>=S.length)return finish();keep();draw()}
+function kg(i){return D.x[i].load?st.kg[i]!=null?st.kg[i]:(D.last[i]||{}).kg||0:0}
+function setKg(i,v){v=Math.round(Math.max(0,Math.min(500,v||0))*100)/100;st.kg[i]=v;keep();weight()}
+function goal(){return st.r||D.x[S[st.k].i].reps}
+function weight(){
+  var i=S[st.k].i,x=D.x[i],v=kg(i),on=!!x.load&&!st.paused&&st.mode!=="switch";$("f-kg").hidden=!on;if(!on)return;
+  if(document.activeElement!==$("f-w"))$("f-w").value=v?String(v):"";set("f-wu",x.each?"kg each":"kg");$("f-km").disabled=!v;
+}
+// What was done, per exercise: [its place, [[reps or seconds, kg] per set]]. Two sides count as one set, the weaker one.
+function log(){
+  return D.x.map(function(x,i){var by={};S.forEach(function(q,k){if(q.i!==i)return;var l=st.done[k]&&st.log[k];if(!l){by[q.s]=null;return}if(by[q.s]===null)return;by[q.s]=by[q.s]?[Math.min(by[q.s][0],l[0]),l[1]]:l});
+    return [i,Object.keys(by).map(function(s){return by[s]}).filter(Boolean)]}).filter(function(e){return e[1].length});
+}
+function setsLine(x,l){
+  var u=x.each?"\u00a0kg each":"\u00a0kg",one=l.every(function(q){return q[1]===l[0][1]}),n=l.map(function(q){return x.hold?secs(q[0])+(q[0]<60?" s":" min"):q[0]});
+  return one?(n.length>1&&n.every(function(v){return v===n[0]})?n.length+" × "+n[0]:n.join(", "))+(l[0][1]?" · "+l[0][1]+u:x.hold?"":" reps"):l.map(function(q,j){return n[j]+(q[1]?"\u00a0×\u00a0"+q[1]+u:"")}).join(", ");
+}
+function go(k,mode,s){st.k=k;st.r=0;st.mode=mode;st.tot=s||0;st.left=st.tot*1000;st.end=now()+st.left;shown="";if(k>=S.length)return finish();keep();draw()}
 function active(){return st.act+(st.paused||ended?0:now()-st.since)}
 function pause(p){
   if(st.paused===p)return;
@@ -118,6 +148,7 @@ function pause(p){
 function advance(){
   if(st.mode!=="work")return go(st.k,"work",D.x[S[st.k].i].hold?D.x[S[st.k].i].reps:0);
   st.done[st.k]=1;var a=S[st.k],b=S[st.k+1],x=D.x[a.i];
+  st.log[st.k]=[x.hold?Math.max(1,Math.min(st.tot,Math.round(st.tot-left()/1000))):goal(),kg(a.i)];
   if(!b)return go(st.k+1,"work");
   if(b.d)return x.hold?go(st.k+1,"switch",5):go(st.k+1,"work");
   var r=b.i!==a.i?Math.max(x.rest,15):x.rest;
@@ -137,7 +168,9 @@ function draw(){
   set("f-h",w?x.n:st.mode==="rest"?"Rest":st.mode==="switch"?"Switch side":"Get ready");
   set("f-sub",w?where(q)+(x.note?" · "+x.note:""):(st.mode==="rest"?"Next: ":"")+x.n+" · "+where(q).toLowerCase()+" · "+dose(x));
   show(x,!p,!!q.d);
-  set("f-cue",p?"Paused. Take your time.":w?x.cue.length?x.cue[(q.s-1)%x.cue.length]+".":"":st.mode==="rest"&&x.note?x.note:"");
+  weight();
+  var last=D.last[q.i]&&D.last[q.i].text;
+  set("f-cue",p?"Paused. Take your time.":last&&q.s===1&&!q.d&&st.mode!=="switch"?last:w?x.cue.length?x.cue[(q.s-1)%x.cue.length]+".":"":st.mode==="rest"&&x.note?x.note:"");
   $("f-opts").hidden=!p;
   set("f-a",p?"Resume":"Pause");
   set("f-b",!w?st.mode==="rest"?"Skip rest":"Start now":x.hold?"Done early":x.side&&!q.d?"Switch side":"Set done");
@@ -146,7 +179,8 @@ function draw(){
 }
 function count(){
   var x=D.x[S[st.k].i];
-  if(!timed()){set("f-n",String(x.reps));set("f-u","reps");return}
+  var reps=!timed();$("f-rm").hidden=$("f-rp").hidden=!reps||st.paused;
+  if(reps){set("f-n",String(goal()));set("f-u",goal()===1?"rep":"reps");$("f-rm").disabled=goal()<2;return}
   var n=Math.max(0,Math.ceil(left()/1000));set("f-n",secs(n));set("f-u",n<60?"s":"min");
   root.style.setProperty("--f",st.tot?1-Math.max(0,left())/(st.tot*1000):0);
 }
@@ -166,10 +200,11 @@ function finish(){
   set("f-h",all?"Well done":n?"Stopped early":"Nothing done yet");
   set("f-sub",n+" of "+ALL+" sets in "+m+" min.");
   $("f-on").hidden=all;$("f-rpe").hidden=!n||D.kind!=="strength";if($("f-save"))$("f-save").hidden=!n;
-  if(all)beep(1320,.6);scrollTo(0,0);
+  var sum=$("f-sum");sum.textContent="";if(D.kind==="strength")log().forEach(function(e){var d=document.createElement("div"),a=document.createElement("dt"),b=document.createElement("dd");a.textContent=D.x[e[0]].n;b.textContent=setsLine(D.x[e[0]],e[1])+(D.x[e[0]].side?", each side":"");d.append(a,b);sum.append(d)});
+  $("f-kg").hidden=true;if(all)beep(1320,.6);scrollTo(0,0);
 }
 function begin(old){
-  sound();st=old||{done:[],act:0};ended=false;st.paused=false;st.since=now();
+  sound();st=old||{done:[],act:0,kg:{},log:{},t0:now()};ended=false;st.paused=false;st.since=now();
   if(old){st.k=Math.min(st.k,S.length-1);st.end=now()+st.left;shown="";keep();draw()}else go(0,"ready",5);
   awake();
 }
@@ -184,13 +219,21 @@ $("f-prev").onclick=function(){if(st.paused)pause(false);var k=Math.max(0,st.k-1
 $("f-next").onclick=function(){if(st.paused)pause(false);var i=S[st.k].i,k=st.k;while(k<S.length&&S[k].i===i)k++;skipTo(k)};
 $("f-more").onclick=function(){st.tot+=15;if(st.paused)st.left+=15e3;else st.end+=15e3;keep();count()};
 $("f-end").onclick=function(){if(!st){location.href=D.back;return}st.left=Math.max(0,st.paused?st.left:st.end-now());finish()};
+function rep(d){st.r=Math.max(1,Math.min(500,goal()+d));keep();count()}
+$("f-rm").onclick=function(){rep(-1)};$("f-rp").onclick=function(){rep(1)};
+function stepKg(d){var i=S[st.k].i,x=D.x[i],v=kg(i),s=x.bar||(d>0?v>=10:v>10)?2.5:1;setKg(i,d>0?v+s:v-s);$("f-w").value=kg(i)||""}
+$("f-km").onclick=function(){stepKg(-1)};$("f-kp").onclick=function(){stepKg(1)};
+$("f-w").oninput=function(){var v=parseFloat(this.value.replace(",","."));setKg(S[st.k].i,isFinite(v)?v:0)};
+$("f-w").onfocus=function(){this.select()};
+$("f-w").onkeydown=function(e){if(e.key==="Enter")this.blur()};
+$("f-w").onblur=function(){if(st&&!ended)weight()};
 function leave(to){put(KEY,null);location.replace(to)}
 $("f-on").querySelector("button").onclick=function(){begin(st)};
 $("f-drop").querySelector("button").onclick=function(){if(!sets()||confirm("Leave without saving?"))leave(D.back)};
 [].forEach.call(root.querySelectorAll("[data-rpe]"),function(b){b.onclick=function(){rpe=rpe===+b.dataset.rpe?0:+b.dataset.rpe;[].forEach.call(root.querySelectorAll("[data-rpe]"),function(o){o.setAttribute("aria-pressed",String(+o.dataset.rpe===rpe))})}});
 if($("f-save"))$("f-save").querySelector("button").onclick=function(){
   var b=this,err=$("f-err");b.disabled=true;err.hidden=true;
-  fetch(D.to,{method:"POST",credentials:"same-origin",body:new URLSearchParams({date:D.date,min:Math.max(1,Math.round(st.act/60e3)),sets:sets(),of:ALL,rpe:rpe||""})}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){leave(j.to)}).catch(function(){b.disabled=false;err.textContent="Couldn't save it. Your session is kept here, so try again when you're back online.";err.hidden=false});
+  fetch(D.to,{method:"POST",credentials:"same-origin",body:new URLSearchParams({date:D.date,min:Math.max(1,Math.round(st.act/60e3)),sets:sets(),of:ALL,rpe:rpe||"",log:D.kind==="strength"||D.last.some(Boolean)?JSON.stringify(log()):"",from:st.t0,at:st.since})}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){leave(j.to)}).catch(function(){b.disabled=false;err.textContent="Couldn't save it. Your session is kept here, so try again when you're back online.";err.hidden=false});
 };
 document.addEventListener("visibilitychange",function(){if(st&&!ended){keep();sound()}awake()});
 addEventListener("pagehide",function(){if(st&&!ended)keep()});
