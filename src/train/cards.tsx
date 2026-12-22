@@ -71,18 +71,32 @@ export const READY_STEPS: [number, number, string, string][] = [
 
 // The ring on Today and the Readiness page, styled like the Plan page's phase bar: all five colour steps, the one
 // the score falls in bright and the others dimmed, with a tick at the score (ready-ring.css). Hover or tap a
-// section for what it means (RING_JS).
-export const ReadyRing = ({ score }: { score: number }) => (
-  <div class={`ring t-${readyTier(score)}`} data-t={readyTier(score)} style={`--v:${score}`} role="img" aria-label={`Readiness ${score} of 100: ${READY_STEPS[readyTier(score) - 1][2].toLowerCase()}`}>
-    <b>{score}</b>
-    <span class="ring-tip" hidden></span>
-  </div>
-);
+// section for what it means (RING_JS). With an href (Today) the ring is a link to the Readiness page: a tap opens it,
+// and only a mouse gets the labels.
+export const ReadyRing = ({ score, href }: { score: number; href?: string }) => {
+  const t = readyTier(score);
+  const label = `Readiness ${score} of 100: ${READY_STEPS[t - 1][2].toLowerCase()}`;
+  const inner = (
+    <>
+      <b>{score}</b>
+      <span class="ring-tip" hidden></span>
+    </>
+  );
+  return href ? (
+    <a class={`ring t-${t}`} href={href} data-t={t} style={`--v:${score}`} aria-label={`${label}. See details`}>
+      {inner}
+    </a>
+  ) : (
+    <div class={`ring t-${t}`} data-t={t} style={`--v:${score}`} role="img" aria-label={label}>
+      {inner}
+    </div>
+  );
+};
 
 // Hover (or tap) a section of the ring: a label with its range and advice. The middle shows the score's own step.
 export const RING_JS = `(function(){var S=${JSON.stringify(READY_STEPS)};document.querySelectorAll('.ring').forEach(function(r){
 var tip=r.querySelector('.ring-tip');if(!tip)return;
-function show(e){var b=r.getBoundingClientRect(),dx=e.clientX-b.left-b.width/2,dy=e.clientY-b.top-b.height/2,i;
+function show(e){if(r.href&&e.pointerType!=='mouse')return;var b=r.getBoundingClientRect(),dx=e.clientX-b.left-b.width/2,dy=e.clientY-b.top-b.height/2,i;
 if(Math.hypot(dx,dy)<b.width*0.39)i=+r.dataset.t-1;
 else{var p=(Math.atan2(dx,-dy)/(2*Math.PI)+1)%1*100;for(i=S.length-1;i>0&&p<S[i][0];i--);}
 var s=S[i];tip.innerHTML='';var h=document.createElement('b'),sw=document.createElement('i');sw.className='sw s'+(i+1);h.appendChild(sw);

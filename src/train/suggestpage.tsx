@@ -196,7 +196,7 @@ export function dailyHome({ base, athlete, thr, ftp, url }: any, state: SuggestS
       {ready?.hasData ? (
         <section class="rsec">
           <div class="rhead">
-            <ReadyRing score={ready.score} />
+            <ReadyRing score={ready.score} href={`${base}/readiness`} />
             <div>
               <h2>{BAND_WORD[ready.band]}</h2>
               <p class="lead">{ready.reasons.length ? ready.reasons.map((r: any) => r.text).join(" · ") : "Nothing stands out today."}</p>
