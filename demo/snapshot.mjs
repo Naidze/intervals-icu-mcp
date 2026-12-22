@@ -415,6 +415,11 @@ function chatAnswer(body) {
     const w = workoutById(t.id);
     return calls({ name: "find_workouts", args: { category: w?.cat || "endurance", max_minutes: 45 } });
   }
+  if (/strength or mobility session/i.test(question)) {
+    // The first day ahead without a ride or strength: half an hour of mobility.
+    const free = [1, 2, 3, 4, 5, 6, 7].map((n) => add(today, n)).find((d) => !STRENGTH.includes(dow(d)) && !ss.some((s) => s.date === d && s.status !== "skipped"));
+    return calls({ name: "set_session", args: { date: free || add(today, 1), session_id: "m-ride-30" } });
+  }
   if (/how is my training/i.test(question)) {
     const past = ss.filter((s) => s.date < today);
     const done = past.filter((s) => s.status === "done");
@@ -629,7 +634,7 @@ const replies = {};
 const RUN_THR = { ftp: FTP, pace: RUN_PACE, lthr: 174 };
 const drafts = {}; // preview cards the demo chat can show, by id: { card, saved, cancelled, savedText }
 const draftSet = (cid, d) => {
-  const savedText = `Saved ${d.name} for ${photoDay(d.date, TODAY)} (${Math.round(d.steps.reduce(function m(t, x) { return t + (x.repeat ? x.repeat * x.steps.reduce(m, 0) : x.d || 0); }, 0) / 60)} min). It's on your plan and in Intervals.icu.`;
+  const savedText = `Saved ${d.name} for ${photoDay(d.date, TODAY)} (${d.min || Math.round(d.steps.reduce(function m(t, x) { return t + (x.repeat ? x.repeat * x.steps.reduce(m, 0) : x.d || 0); }, 0) / 60)} min). It's on your plan and in Intervals.icu.`;
   drafts[cid] = { card: draftCard(BASE, { ...d, status: "pending" }, cid, TODAY), cancelled: draftCard(BASE, { ...d, status: "cancelled" }, cid, TODAY), saved: draftCard(BASE, { ...d, status: "saved", savedText }, cid, TODAY), savedText };
 };
 for (const qq of [...SUGGESTIONS, ...DEMO_SUGGESTIONS]) {

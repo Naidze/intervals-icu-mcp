@@ -4170,9 +4170,95 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   r = await post("/watts-next/suggest", { do: "send" });
   const sent = calls.slice(before).find((c) => c.url.includes("/events/bulk"));
   assert(r.status === 303 && sent && JSON.parse(sent.init.body)[0].external_id.startsWith("train-daily-") && Object.values(JSON.parse(store.get("train:suggest")).picks)[0].sent, "suggest: Send puts it on the calendar");
+  // Strength and mobility beside the suggestion.
+  {
+    const { gymToday, prefsFromForm } = await import("./src/train/suggest.js");
+    const g = { ...prefs, gym: { strength: 1, mob: 10 } }, go = { band: "go", score: 80 }, lifted = (...d) => recentFrom(d.map((x) => act(x, "WeightTraining", 40)), D);
+    const at = (kind, rec = r0, ready = go, chk = null, day = D) => gymToday(g, { id: "x", kind, sport: "ride" }, rec, ready, chk, day)?.id || null;
+    assert(at("easy")?.startsWith("s-learn") && at("hard") === null && at("long") === null && at("easy", r0, { band: "rest", score: 20 }) === null && at("easy", r0, go, { sick: true }) === null, "suggest: strength on easy days, never on hard, long, rest-up or sick ones");
+    assert(at("easy", r0, { band: "ease", score: 50 }) === "s-core-10", "suggest: core only on a tired day");
+    assert(!at("easy", lifted("2026-12-14"))?.startsWith("s-") && at("easy", lifted(D)) === null && at("easy", lifted("2026-12-04", "2026-12-08"))?.startsWith("s-"), "suggest: strength is due again only after enough days");
+    assert(gymToday(prefs, { id: "x", kind: "easy", sport: "ride" }, r0, go, null, D) === null, "suggest: nothing unless asked for");
+    const mobs = [...Array(14)].map((_, i) => gymToday({ ...g, gym: { strength: 0, mob: 60 } }, { id: null, kind: "rest", sport: "run" }, r0, go, null, `2026-12-${10 + i}`)?.id).filter(Boolean);
+    assert(mobs.join() === "m-full-60,m-hips-60" || mobs.join() === "m-hips-60,m-full-60", "suggest: the mobility hour comes once a week, in turns");
+    assert(pickKind(g, lifted("2026-12-15"), go, null, D).kind === "easy" && pickKind(prefs, lifted("2026-12-15"), go, null, D).kind === "hard", "suggest: easy the day after strength, for riders who asked for strength");
+    const f = form({ sport: "ride", day1: "60", strength: "2", mob: "30" });
+    assert(JSON.stringify(prefsFromForm(f).gym) === '{"strength":2,"mob":30}' && !("gym" in prefsFromForm(form({ sport: "ride", day1: "60", strength: "9" }))), "suggest: the form saves strength and mobility");
+  }
   store.set("train:plan", savedPlan);
   store.delete("train:suggest");
   MOCKW = savedW;
+}
+// The coach and strength or mobility sessions (gymcoach.ts).
+{
+  const { isStrengthDay } = await import("./src/train/adapt.js");
+  const { AVOID, draftSession, findSessions, fitSession, gymDraft, gymLines, idsToNames, removeSession, saysPain } = await import("./src/train/gymcoach.js");
+  const { GYM, gymById, gymItems, gymMinutes, gymOn, putGym } = await import("./src/train/gym.js");
+  const { exerciseById, KITS } = await import("./src/train/exercises.js");
+  const { saveDraft, draftForHistory, draftReply } = await import("./src/train/photo.js");
+  const { draftCard } = await import("./src/train/cards.js");
+  assert(Object.values(AVOID).flat().every((id) => exerciseById(id)), "coach gym: everything to avoid is in the library");
+  for (const s of GYM) for (const a of Object.keys(AVOID)) for (const max of [0, 15]) {
+    const f = fitSession(s, KITS, { avoid: [a], max });
+    if (f && (f.items.some((i) => AVOID[a].includes(i.x.id)) || (max && gymMinutes(s, f.items) > max + 2) || new Set(f.items.map((i) => i.x.id)).size !== f.items.length)) assert(false, `coach gym: ${s.id} without ${a} in ${max}`);
+  }
+  assert(true, "coach gym: no session keeps what it should leave out, or runs over the time asked");
+  const g = { kit: ["dumbbells"], own: [{ id: "my-abcd", kind: "strength", n: "Garage", cat: "own", sport: "both", about: "", x: [], own: [{ id: "goblet", sets: 3, reps: 8, rest: 60 }, { id: "plank", sets: 2, reps: 40, rest: 30 }, { n: "Sled", sets: 3, reps: 10, rest: 60 }] }, { id: "my-phys", kind: "mobility", n: "Knee plan", cat: "own", sport: "both", about: "", x: [], physio: true, own: [{ n: "Heel slides", sets: 3, reps: 10, rest: 30 }] }] };
+  const f1 = findSessions({ kind: "strength", max_minutes: 30, avoid: ["deep_knee_bends"] }, g);
+  assert(f1.sessions.length && f1.sessions.every((s) => s.minutes <= 32 && !/squat|lunge/i.test(s.exercises)) && !findSessions({ kind: "mobility" }, g, 60).sessions.some((s) => s.id === "my-phys"), "coach gym: finds sessions that fit, never the physio's");
+  const t0 = "2026-12-21", mk = () => generatePlan(parseGoalForm(form({ type: "ftp", level: "intermediate", day2: "60", day3: "60", day4: "60", day6: "120", strength: "1" }), t0), t0);
+  const p = mk(), free = "2026-12-25";
+  let r = gymDraft(p, { date: free, session_id: "s-heavy" }, g, t0, ["add strength on Friday"]);
+  assert(r.draft?.kind === "gym" && r.draft.items.length === r.draft.x.length && !p.gym && draftSession(r.draft).items.map((i) => i.x.id).join() === r.draft.x.join(), "coach gym: a preview, the plan untouched");
+  assert(/own coach/.test(gymDraft(p, { date: "2026-12-28", session_id: "s-core" }, g, t0).draft.note) && !gymDraft(p, { date: "2026-12-28", session_id: "m-hips" }, g, t0).draft.note, "coach gym: says when it takes the place of the own coach's strength");
+  const rideDay = allSessions(p).find((s) => s.date > t0 && s.status === "planned").date;
+  assert(/comes off the plan/.test(gymDraft(p, { date: rideDay, session_id: "s-heavy" }, g, t0).draft.note), "coach gym: says which ride comes off");
+  assert(gymDraft(p, { date: free, session_id: "s-nope" }, g, t0).error && gymDraft(p, { date: "2026-12-01", session_id: "s-core" }, g, t0).error && /physio/.test(gymDraft(p, { date: free, session_id: "my-phys" }, g, t0).error) && gymDraft(p, { date: free, session_id: "s-core", avoid: ["chairs"] }, g, t0).error, "coach gym: unknown, past, physio and made-up asks are refused");
+  // Pain: nothing new, less of what is there is fine.
+  assert(saysPain(["my knee hurts"]) && saysPain(["skauda kelį"]) && !saysPain(["legs are sore, a number of sprints, no pain"]) && !saysPain(["pain cave"]), "coach gym: pain read, sore legs aren't");
+  assert(gymDraft(p, { date: free, session_id: "s-core" }, g, t0, ["my knee hurts, what strength helps?"]).pain, "coach gym: no exercises for an injury");
+  const p2 = mk(), heavy = gymById("s-heavy");
+  putGym(p2, heavy, gymItems(heavy, ["barbell"]), free, t0);
+  r = gymDraft(p2, { date: free, session_id: "s-heavy", avoid: ["deep_knee_bends"] }, g, t0, ["my knee hurts, leave out the squats"]);
+  assert(r.draft && r.draft.x.length && r.draft.x.every((id) => p2.gym[free][0].x.includes(id)) && !r.draft.x.includes("backsquat"), "coach gym: with pain, only less of the same session");
+  // Saved like a session added from its page.
+  const reply = draftReply({ ...r.draft }, t0), hist = draftForHistory(r.draft), card = draftCard("/w", r.draft, "c1", t0);
+  assert(/^Here's Strong legs for/.test(reply) && /set_session showed/.test(hist) && !/build_workout/.test(hist) && card.includes("data-still") && card.includes("Strength · ") && card.includes("/workouts/exercise/"), "coach gym: the card shows each exercise");
+  const saved = await saveDraft({ owner: null }, p2, r.draft, free, t0);
+  assert(saved.planChanged && gymOn(p2, free).length === 1 && p2.gym[free][0].x.join() === r.draft.x.join() && p2.log[0].text.startsWith("Coach: "), "coach gym: saved on the plan");
+  assert((await saveDraft({ owner: null }, null, r.draft, free, t0)).error, "coach gym: no plan and no account: says so");
+  // Taken off again; the plan doesn't fill it back in.
+  assert(removeSession(p2, { date: free, kind: "strength" }, t0).text && !p2.gym && !isStrengthDay(p2, free), "coach gym: taken off, a normal day again");
+  assert(removeSession(p2, { date: "2026-12-28", kind: "strength" }, t0).text && !isStrengthDay(p2, "2026-12-28") && removeSession(p2, { date: free, kind: "mobility" }, t0).error, "coach gym: a weekly strength day is skipped once");
+  const { fillGym } = await import("./src/train/gymplan.js");
+  const p3 = mk();
+  p3.gymAuto = { days: [1], mob: 10, fresh: false, kit: [], from: t0 };
+  fillGym(p3, t0);
+  const md = Object.keys(p3.gym).find((d) => gymOn(p3, d).some((x) => x.s.kind === "mobility"));
+  putGym(p3, gymById("m-full-30"), gymItems(gymById("m-full-30"), []), md, t0);
+  removeSession(p3, { date: md, kind: "mobility" }, t0);
+  fillGym(p3, t0);
+  assert(!gymOn(p3, md).some((x) => x.s.kind === "mobility"), "coach gym: mobility taken off stays off");
+  assert(/s-heavy|s-glutes/.test(gymLines(p3, g, t0, 10)) && idsToNames("Try s-core-10 today") === "Try Core in ten today", "coach gym: the chat sees the sessions, answers use names");
+  // Through the chat: the tool call becomes a preview.
+  const { chat: ask } = await import("./src/train/gemini.js");
+  let seen = "";
+  const eg = { USERS, AI_COOLDOWN_MS: 0, WORKERS_CHAT_MODEL: "@cf/meta/llama-4-scout-17b-16e-instruct", AI: { run: async (m, input) => ((seen = JSON.stringify(input)), { response: "", tool_calls: [{ name: "set_session", arguments: { date: free, session_id: "s-core" } }] }) } };
+  let out = await ask(eg, mk(), t0, { ftp: 230 }, [{ role: "user", text: "add some core on Friday" }], { gym: g });
+  assert(out.draft?.sid === "s-core" && !out.changes.length && seen.includes("find_session") && seen.includes("Strength equipment: dumbbells"), "coach gym: asked in chat, shown as a preview");
+  eg.AI.run = async () => ({ response: "I can't do that now." });
+  out = await ask(eg, mk(), t0, { ftp: 230 }, [{ role: "user", text: "add a strength session on dec 25" }], { gym: g });
+  assert(!out.draft, "coach gym: a strength ask never falls back to a ride");
+  // Riders on daily suggestions.
+  const { dailyAnswer, dailyContext } = await import("./src/train/dailycoach.js");
+  const st = { prefs: { sport: "ride", runShare: 0, minutes: { 1: 60 }, level: "beginner" }, picks: {} };
+  const cx = dailyContext(st, null, recentFrom([], t0), [], null, {}, null, t0, g, "s-learn");
+  assert(cx.includes("s-heavy|strength|Strong legs|") && cx.includes("m-full-60|mobility|") && !cx.includes("my-phys") && cx.includes("First weeks (s-learn)"), "coach gym: daily suggestions see the sessions");
+  eg.AI.run = async () => ({ response: JSON.stringify({ reply: "Here you go.", session: { id: "m-hips" } }) });
+  out = await dailyAnswer(eg, st, { facts: [] }, [{ role: "user", text: "a stretch for tonight" }], cx, t0, g);
+  assert(out.draft?.gym === "mobility" && out.draft.date === t0, "coach gym: a preview without a plan too");
+  out = await dailyAnswer(eg, st, { facts: [] }, [{ role: "user", text: "my back hurts, a stretch?" }], cx, t0, g);
+  assert(!out.draft && /doctor or physio/.test(out.reply), "coach gym: nor there for pain");
 }
 // Fueling line (fuel.ts) and the race countdown (planpages.tsx raceOutlook).
 {

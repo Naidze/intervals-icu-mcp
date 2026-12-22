@@ -14,8 +14,10 @@ import { loadPlan, otherEvents, savePlan, syncPlan } from "./sync.js";
 import { RUN_BUDGET_MS, runDaily } from "./daily.js";
 import { garminFor } from "../users.js";
 import { loadBrain, saveBrain } from "./brain.js";
-import { loadSuggest, saveSuggest, suggestInputs, suggestToday } from "./suggest.js";
+import { loadSuggest, saveSuggest, gymToday, suggestInputs, suggestToday } from "./suggest.js";
 import { dailyAnswer, dailyContext } from "./dailycoach.js";
+import { loadKit, loadOwn } from "./gym.js";
+import { FIGURE_V } from "./figure/figure.gen.js";
 import type { Env } from "../types.js";
 import { hasClaude } from "./claude.js";
 
@@ -39,6 +41,7 @@ const SUGGESTIONS = [
   "Why is today's workout what it is?",
   "I'm away this weekend, can you rearrange my week?",
   "I only have 45 minutes today.",
+  "Which strength or mobility session fits this week?",
   "How is my training going?",
 ];
 // For riders on daily suggestions (no plan).
@@ -63,7 +66,7 @@ function near(){return window.innerHeight+window.scrollY>=document.documentEleme
 function bubble(cls,text,small,html){var d=document.createElement('div');d.className='msg '+cls;if(html){var x=document.createElement('div');x.className='md';x.innerHTML=html;d.appendChild(x);}else d.textContent=text;if(small){var s=document.createElement('small');s.textContent=small;d.appendChild(s);}var n=chat.querySelector('p.note');if(n)n.remove();chat.appendChild(d);var w=chat.querySelector('.typing');if(w&&w!==d)chat.appendChild(w);return d;}
 function grow(){q.style.height='auto';q.style.height=Math.min(q.scrollHeight+2,160)+'px';go.disabled=!q.value.trim();}
 function typing(photo){var t=bubble('model typing','');t.innerHTML='<i></i><i></i><i></i>'+(photo?'<span class="tlabel">Reading your photo</span>':'<span class="sr">Coach is typing</span>');return t;}
-function hov(){if(window.wnHover)window.wnHover();}
+function hov(){if(window.wnHover)window.wnHover();if(document.querySelector('canvas[data-still]')){if(!document.querySelector('script[src*="figure.js"]')){var s=document.createElement('script');s.src=chat.dataset.fig;document.body.appendChild(s);}else document.dispatchEvent(new Event('wn:stills'));}}
 function card(d,o){if(o.card){d.classList.add('pmsg');d.insertAdjacentHTML('beforeend',o.card);}(o.updates||[]).forEach(function(u){var c=document.getElementById('pc-'+u.id);if(c)c.outerHTML=u.html;});hov();}
 function show(t,o,m){var stay=near();t.remove();var n=[];if(o.changes&&o.changes.length)n.push('Changed: '+o.changes.join(' '));if(o.memNote)n.push(o.memNote);if(o.viaNote)n.push(o.viaNote);
  var d=bubble(o.error?'model err':'model',o.reply,n.join(' · '),o.html);card(d,o);
@@ -177,7 +180,7 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
         )}
         <button type="button" class="ghost small" popovertarget="coach-pop" popovertargetaction="hide">Got it</button>
       </div>
-      <div class="chat" id="chat" aria-live="polite">
+      <div class="chat" id="chat" aria-live="polite" data-fig={`${base}/figure.js?v=${FIGURE_V}`}>
         <Raw html={list} />
       </div>
       <div class="composer">
@@ -320,7 +323,7 @@ export async function coachPost(ctx: any, form: any, today: string, json = false
   await env.USERS.put(CHAT_KEY, JSON.stringify(msgs.slice(-20)));
   // The answer runs in waitUntil, so leaving the page (which drops the request) doesn't stop it: the reply is
   // saved and shows when you come back (coachPage shows the typing dots and checks /coach/reply meanwhile).
-  const work = plan ? answer(ctx, { q, cid, photo, plan, msgs, pending, today }) : dailyReply(ctx, { q, cid, photo, msgs, today });
+  const work = plan ? answer(ctx, { q, cid, photo, plan, msgs, pending, today }) : dailyReply(ctx, { q, cid, photo, msgs, pending, today });
   if (ctx.exec?.waitUntil) ctx.exec.waitUntil(work.catch((e: any) => console.log("coach answer failed:", String(e?.message || e))));
   await work;
   return json ? Response.json(replyJson(msgs[msgs.length - 1], msgs, base, today), { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
@@ -381,7 +384,8 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
         // What else is on the calendar, so "remove the 8x1 on Saturday" finds that one, not the plan's workout.
         const calendar = owner ? await otherEvents(owner.cred, plan, today).catch((e: any) => (console.log("coach: calendar read failed:", String(e?.message || e)), null)) : null;
         brain = await loadBrain(env).catch(() => null);
-        out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m: any) => ({ role: m.role, text: historyText(m), at: m.at })), { calendar, mcp: owner ? { cred: owner.cred, env, garmin: garminFor(owner) } : null, brain });
+        const [kit, own] = await Promise.all([loadKit(env), loadOwn(env)]);
+        out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m: any) => ({ role: m.role, text: historyText(m), at: m.at })), { calendar, mcp: owner ? { cred: owner.cred, env, garmin: garminFor(owner) } : null, brain, gym: { kit: kit || plan.gymAuto?.kit || null, own } });
       } catch (e: any) {
         console.log("coach chat failed:", String(e?.message || e));
         out = { reply: `${geminiTrouble(e)}. Your plan is unchanged.`, changes: [] };
@@ -414,22 +418,31 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
 }
 
 // The answer for a rider on daily suggestions (no plan): today's pick can change, facts can be remembered.
-async function dailyReply(ctx: any, { q, cid, photo, msgs, today }: any) {
+async function dailyReply(ctx: any, { q, cid, photo, msgs, pending, today }: any) {
   const { env, owner, athlete } = ctx;
   const reply = (fields: any) => msgs.push({ role: "model", ...fields, ...(fields.text ? { text: plainDates(fields.text) } : {}), ...(cid ? { cid } : {}), at: new Date().toISOString() });
   if (photo || !owner) reply({ text: photo ? "Workout photos need a plan for now. Tell me in words what you'd like to do today instead." : "The coach isn't available right now." });
-  else {
+  else if (pending && isNo(q)) {
+    pending.draft.status = "cancelled";
+    reply({ text: "OK, I won't save it.", updates: [pending.cid] });
+  } else if (pending && isYes(q)) {
+    const res = await saveDraftSafe(ctx, null, pending.draft, pending.draft.date, today);
+    if (!res.error) Object.assign(pending.draft, { status: "saved", savedText: res.text });
+    reply(res.error ? { text: res.error, error: true } : { text: res.text, updates: [pending.cid] });
+  } else {
     try {
-      const [state, brain, inputs] = await Promise.all([loadSuggest(env), loadBrain(env), suggestInputs(env, owner, today)]);
+      const [state, brain, inputs, kit, own] = await Promise.all([loadSuggest(env), loadBrain(env), suggestInputs(env, owner, today), loadKit(env), loadOwn(env)]);
+      const gym = { kit, own };
       const had = state.picks[today];
       const pick = suggestToday(state, inputs.recent, inputs.ready, inputs.checkin, today);
-      const context = dailyContext(state, pick, inputs.recent, inputs.acts, inputs.ready, athlete, brain, today);
-      const out = await dailyAnswer(env, state, brain, msgs.slice(-8).map((m: any) => ({ role: m.role, text: m.text || "" })), context, today);
+      const context = dailyContext(state, pick, inputs.recent, inputs.acts, inputs.ready, athlete, brain, today, gym, state.prefs ? gymToday(state.prefs, pick, inputs.recent, inputs.ready, inputs.checkin, today)?.id : null);
+      const out = await dailyAnswer(env, state, brain, msgs.slice(-8).map((m: any) => ({ role: m.role, text: (m.text || "") + draftForHistory(m.draft) })), context, today, gym);
+      if (out.draft && pending) pending.draft.status = "replaced";
       // A new pick that was already on the calendar goes there in its place.
       if (out.changes.length && state.picks[today]?.sent && ctx.sendDaily) await ctx.sendDaily(state.picks[today], today).catch(() => (state.picks[today].sent = false));
       if (out.changes.length || state.picks[today] !== had) await saveSuggest(env, state, today);
       if (out.remembered.length) await saveBrain(env, brain);
-      reply({ text: out.reply, changes: out.changes, ...(out.remembered.length ? { remembered: out.remembered } : {}), via: out.via });
+      reply({ text: out.draft ? [out.changes.length ? out.reply : "", draftReply(out.draft, today)].filter(Boolean).join(" ") : out.reply, changes: out.changes, ...(out.draft ? { draft: out.draft, ...(pending ? { updates: [pending.cid] } : {}) } : {}), ...(out.remembered.length ? { remembered: out.remembered } : {}), via: out.via });
     } catch (e: any) {
       console.log("daily coach failed:", String(e?.message || e));
       reply({ text: `${geminiTrouble(e)}. Nothing changed.`, error: true });

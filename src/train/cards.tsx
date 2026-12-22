@@ -497,6 +497,7 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
       </div>
     );
   const ride = d.kind === "ride" || d.kind === "run";
+  const gym = d.kind === "gym" ? d.gym : "";
   const sport = d.kind === "run" ? "run" : "ride";
   const u = unitsFor(sport, draftThr(d));
   const w: Partial<Workout> | null = ride ? { steps: d.steps, duration: flatten(d.steps).reduce((a: any, s: any) => a + s.d, 0), sport } : null;
@@ -530,7 +531,7 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
             <button type="submit" name="pact" value="save">Save</button>
           </div>
         </form>
-        <p class="phint">{ride ? "Saving puts it on your plan for that day, in place of any planned workout, and on Intervals.icu." : "Saving adds it to Intervals.icu as a strength session and makes that day a strength day on your plan."}</p>
+        <p class="phint">{gym ? `Saving puts it on that day${gym === "strength" ? ", in place of any ride or strength session there," : ", beside whatever else is there,"} and on Intervals.icu.` : ride ? "Saving puts it on your plan for that day, in place of any planned workout, and on Intervals.icu." : "Saving adds it to Intervals.icu as a strength session and makes that day a strength day on your plan."}</p>
       </>
     );
   else foot = <DraftState d={d} today={today} />;
@@ -538,7 +539,7 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
     <div class="pcard" id={`pc-${cid}`}>
       <div class="ghead">
         <h2>{d.name}</h2>
-        <span>{ride ? summaryLine(w!, u) : "Strength"}</span>
+        <span>{ride ? summaryLine(w!, u) : gym ? `${gym === "strength" ? "Strength" : "Mobility"} · ${d.min} min` : "Strength"}</span>
       </div>
       {ride ? (
         <>
@@ -546,6 +547,21 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
           <ZoneLegend steps={d.steps} units={u} sport={sport} />
           <StepRows steps={d.steps} units={u} sport={sport} />
         </>
+      ) : gym ? (
+        <div class="exrows">
+          {d.items.map((i: any) => {
+            const row = (
+              <>
+                {i.id ? <canvas data-still={i.id} aria-hidden="true"></canvas> : <span class="nostill" aria-hidden="true">{i.n[0]}</span>}
+                <span>
+                  <b>{i.n}</b>
+                  <small>{i.dose}</small>
+                </span>
+              </>
+            );
+            return i.id ? <a class="exrow" href={`${base}/workouts/exercise/${i.id}`}>{row}<em aria-hidden="true">›</em></a> : <div class="exrow">{row}</div>;
+          })}
+        </div>
       ) : (
         <ul class="lifts">
           {d.exercises.map((e: any) => (
