@@ -14,7 +14,7 @@
 // workout links go to the main demo's library, so the library isn't written twice.
 // And <out-dir>/evening: Today with the ride done, at 19:30 (EVENING below). The "After" tab on Today opens it.
 
-import { mkdirSync, writeFileSync, rmSync, copyFileSync, readFileSync, renameSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync, copyFileSync, cpSync, readFileSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -903,6 +903,7 @@ for (const [route, html] of pages) {
 const icon = pwaResponse("/watts-next", "/icon-192.png", "GET");
 writeFileSync(join(OUT, "icon-192.png"), Buffer.from(await icon.arrayBuffer()));
 if (!DAILY && !EVENING) writeFileSync(join(OUT, "figure.js"), await pwaResponse("/watts-next", "/figure.js", "GET").text()); // the 3D athlete
+if (!DAILY && !EVENING) cpSync(join(HERE, "../public/watts-next/athlete"), join(OUT, "athlete"), { recursive: true });
 copyFileSync(join(HERE, "demo.css"), join(OUT, "demo.css"));
 copyFileSync(join(HERE, "demo.js"), join(OUT, "demo.js"));
 if (EVENING) writeFileSync(join(OUT, "ask.json"), JSON.stringify(asks));

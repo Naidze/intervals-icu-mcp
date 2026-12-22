@@ -66,6 +66,11 @@ binding = "AI"
 [previews.ai]
 binding = "AI"
 
-# Builds the Tailwind CSS (src/train/styles/tailwind.gen.ts) before every deploy, preview and dev run.
+# Static files, served by Cloudflare before the Worker runs (free, no limit on requests): the realistic 3D athlete of
+# Watts Next at /watts-next/athlete/... (scripts/athlete/README.md). Anything not in public/ goes to the Worker as before.
+[assets]
+directory = "./public"
+
+# Builds the Tailwind CSS (src/train/styles/tailwind.gen.ts) and the 3D athlete before every deploy, preview and dev run.
 [build]
 command = "npm run css"
