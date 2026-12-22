@@ -97,6 +97,8 @@ chat.addEventListener('submit',function(e){var f=e.target;if(!f.classList||!f.cl
 ask.addEventListener('submit',function(e){e.preventDefault();var v=q.value;q.value='';grow();if(desk)q.focus();send(v);});
 document.querySelector('.sugg').addEventListener('submit',function(e){e.preventDefault();if(e.submitter)send(e.submitter.value);});
 q.addEventListener('input',grow);
+// Opened from "Ask" on a ride debrief: the question waits in the box, to send or change.
+var pre=new URLSearchParams(location.search).get('ask');if(pre){q.value=pre.slice(0,1000);grow();q.focus();history.replaceState(null,'',location.pathname);}
 q.addEventListener('keydown',function(e){if(e.key!=='Enter'||e.isComposing)return;if(e.metaKey||e.ctrlKey||(desk&&!e.shiftKey)){e.preventDefault();ask.requestSubmit?ask.requestSubmit():ask.dispatchEvent(new Event('submit',{cancelable:true}));}});
 // Back on the page while the coach is still answering a message: keep the dots and wait for its answer.
 var w=chat.querySelector('.typing[data-cid]');

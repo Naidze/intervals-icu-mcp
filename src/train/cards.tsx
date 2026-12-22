@@ -2,6 +2,7 @@
 // effect, strength and other session cards, the Garmin threshold offer, the coach's workout preview and the status
 // marks in plan lists. The logic behind them stays in score.ts, garminready.ts, garminthr.ts and photo.ts.
 
+import { Debrief, type DebriefData } from "./debriefcard.js";
 import { fuelFor } from "./fuel.js";
 import { HrGraph, PowerGraph, StepRows, ZoneLegend, alignTrace, summaryLine } from "./graph.js";
 import { scoreClass, scoreText } from "./score.js";
@@ -291,9 +292,10 @@ export const UnmatchButton = ({ base, date, fromToday = false }: { base: string;
   ) : null;
 /** A finished workout: legend for its graph, then one panel with what you rode, the score, Garmin's training
  * effect and your RPE, so the result reads as one block apart from the plan's description and steps below it. */
-export const DoneWorkout = ({ s, trace, te, w, cards = false }: { s: any; trace: any; te: any; w?: Partial<Workout> | null; cards?: boolean }) => (
+export const DoneWorkout = ({ s, trace, te, w, cards = false, base = "", debrief = null }: { s: any; trace: any; te: any; w?: Partial<Workout> | null; cards?: boolean; base?: string; debrief?: DebriefData }) => (
   <>
     <RideLegend trace={trace} steps={w?.steps} />
+    <Debrief base={base} date={s.date} data={debrief} />
     <div class="done">
       <RideSummary s={s} cards={cards} />
       <ScoreLine s={s} w={w} />

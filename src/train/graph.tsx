@@ -106,12 +106,14 @@ interface GraphOpts {
   compact?: boolean;
   ride?: { step: number; ftp?: number; w?: number[]; h?: number[] } | null;
   sport?: string;
+  /** Numbered markers above the steps where something happened (the ride debrief): seg = index of the flattened step, at = where in it (0-1, default the middle). */
+  pins?: { seg: number; at?: number; n: number; tone: string }[];
 }
 
 // compact: small sparkline for cards (no axes or labels).
 // ride: optional { step, ftp, w: [watts every `step` s], h: [bpm every `step` s] }: power drawn as a line over the
 // plan (in % of the ride's FTP), heart rate as a second line on its own scale.
-export function PowerGraph({ steps, units, compact = false, ride = null, sport = "ride" }: { steps: Step[]; units: any } & GraphOpts) {
+export function PowerGraph({ steps, units, compact = false, ride = null, sport = "ride", pins = [] }: { steps: Step[]; units: any } & GraphOpts) {
   ride = movingRide(ride);
   const u = asUnits(units, sport);
   const segs = flatten(steps).filter((s: any) => s.d > 0);
@@ -144,9 +146,11 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
   };
   const maxP = Math.max(100, ...segs.map((s: any) => (s.p != null ? s.p : Math.max(s.from, s.to))), ...(rp ? [Math.min(160, Math.max(...rp))] : []));
   const yMax = compact ? Math.max(115, maxP) : Math.ceil((maxP + 12) / 10) * 10;
-  const W = compact ? 300 : 640, H = compact ? 64 : 230;
+  // Pins sit in a row of their own above the graph, so they never cover a step's watts.
+  const pinRow = pins.length && !compact ? 34 : 0;
+  const W = compact ? 300 : 640, H = compact ? 64 : 230 + pinRow;
   const run = u.sport === "run";
-  const L = compact ? 0 : 48, Rm = compact ? 0 : 10, T = compact ? 2 : run && u.ref ? 44 : 28, B = compact ? 0 : 40;
+  const L = compact ? 0 : 48, Rm = compact ? 0 : 10, T = compact ? 2 : (run && u.ref ? 44 : 28) + pinRow, B = compact ? 0 : 40;
   const pw = W - L - Rm, ph = H - T - B;
   const x = (t: number) => L + (t / total) * pw;
   const y = (p: number) => T + ph - (p / yMax) * ph;
@@ -172,6 +176,23 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
     } else {
       const p0 = pctAt(s, pc.f0), p1 = pctAt(s, pc.f1);
       shapes.push(<polygon class={cls} points={`${f(x0)},${f(y(0))} ${f(x0)},${f(y(p0))} ${f(x1)},${f(y(p1))} ${f(x1)},${f(y(0))}`} />);
+    }
+  }
+
+  if (pinRow) {
+    let right = -Infinity;
+    for (const pin of pins) {
+      const pc = pieces.filter((p) => p.seg === pin.seg && !("skip" in p));
+      const s: any = segs[pin.seg];
+      if (!pc.length || !s) continue;
+      const at = x(pc[0].g0 + (pc[pc.length - 1].g1 - pc[0].g0) * (pin.at ?? 0.5));
+      // Pins on neighbouring or shared steps stand side by side; each line still points at its own step.
+      const cx = f(Math.min(W - Rm - 14, Math.max(at, right + 32)));
+      right = cx;
+      const top = y(s.p != null ? s.p : Math.max(s.from, s.to)) - (s.p > u.work ? 24 : 4);
+      if (top > 34) labels.push(<line class="gpinl" x1={cx} y1={30} x2={f(at)} y2={f(top)} />);
+      labels.push(<circle class={`gpin ${pin.tone}`} cx={cx} cy={16} r={14} />);
+      labels.push(<text class="gpint" x={cx} y={16} dy="0.35em">{pin.n}</text>);
     }
   }
 
