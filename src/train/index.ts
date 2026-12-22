@@ -25,6 +25,7 @@ import { readinessPage } from "./readypage.js";
 import { LOGIN_ERRORS, TOKEN_ERR, loginPage, settingsPage, waitingPage } from "./settingspage.js";
 import { dailyProgressPage, dayAction, dayPage, progressPage } from "./daypages.js";
 import { loadDebrief } from "./debriefcard.js";
+import { recapYear, yearPage } from "./year.js";
 import { shareCard, sharePage } from "./share.js";
 import { RUN_BUDGET_MS, aiRetryDue, checkReadiness, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteDue, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { loadPlan, removeFutureEvents, savePlan } from "./sync.js";
@@ -425,6 +426,13 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       if (owner) await refreshReadiness(env, owner, today).catch(() => null);
     }
     return redirect(base + "/settings?readiness=1#garmin");
+  }
+  // The year in cards: the one on offer now, or any year by its number.
+  const ym = path.match(/^\/year(?:\/(20\d\d))?$/);
+  if (ym && method === "GET") {
+    const now = Number(today.slice(0, 4));
+    const year = ym[1] ? Number(ym[1]) : recapYear(today) || now;
+    return year > now ? redirect(`${base}/progress`) : yearPage(ctx, year, today);
   }
   if (path === "/progress" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));

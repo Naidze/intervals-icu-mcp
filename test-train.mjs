@@ -26,6 +26,7 @@ import { liftCards } from "./src/train/cards.js";
 import { NOT_A_WORKOUT, isNo, isYes, restInside, toDraft } from "./src/train/photo.js";
 import { draftCard } from "./src/train/cards.js";
 import { compareRides, debriefFromTrace, debriefLine, debriefOf, earlierLike, likeness, pastRides } from "./src/train/debrief.js";
+import { YEAR_JS, recapYear, yearCards, yearPage, yearStats } from "./src/train/year.js";
 import { loadDebrief } from "./src/train/debriefcard.js";
 import { traceOf } from "./src/train/daily.js";
 import { shareBars, shareCard, sharePage } from "./src/train/share.js";
@@ -3973,6 +3974,37 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const html = await dayPage({ base: "/watts-next", ftp: FTP, thr: { ftp: FTP }, url: new URL("https://x/watts-next/day/2026-12-15"), trace: { step: 30, ftp: FTP, w: traceOf(faded.watts), h: traceOf(faded.hr, true) }, debrief: { d: df, cmp: c } }, { ...plan, start: "2026-11-30", weeks: [{ n: 1, start: "2026-11-30", phase: "base", sessions: plan.weeks[0].sessions.map((s) => ({ ...s, actual: { ...s.actual, time: 3600, load: 60, score: 8 } })) }] }, "2026-12-15", "2026-12-22").text();
   assert((html.match(/class="gpin /g) || []).length === df.moments.length && /class="debrief"/.test(html) && /Against the last time you did it/.test(html) && /coach\?ask=/.test(html), "debrief: the day page shows it with a pin on the graph for each moment");
   assert(/ × \d+ min at a target of \d+ W/.test(debriefLine(df)) && todayLine({ ...plan, weeks: [{ sessions: [{ ...cur, date: "2026-12-22", actual: { time: 3600, debrief: debriefLine(df) } }] }] }, "2026-12-22").includes(debriefLine(df)), "debrief: the coach's note gets the reps");
+}
+
+// --- the year in cards (year.tsx) ---
+{
+  assert(recapYear("2026-12-01") === 2026 && recapYear("2027-01-31") === 2026 && recapYear("2027-02-01") === null && recapYear("2026-11-30") === null, "year: on offer in December and January");
+  const a = (day, type, h, km = 0, o = {}) => ({ id: day + type, type, name: type, start_date_local: day + "T08:00:00", moving_time: h * 3600, distance: km * 1000, ...o });
+  const list = [
+    a("2025-12-31", "Ride", 9, 300), // the year before
+    a("2026-01-01", "Ride", 2, 60, { icu_ftp: 200, icu_ctl: 20, total_elevation_gain: 400 }),
+    a("2026-01-08", "VirtualRide", 1, 30, { icu_ftp: 210, icu_ctl: 22 }),
+    a("2026-01-10", "Run", 1, 10, { icu_ctl: 23 }),
+    a("2026-01-10", "WeightTraining", 1, 0, { icu_ctl: 23 }),
+    a("2026-01-14", "Golf", 2, 9),
+    a("2026-03-04", "Ride", 4, 120, { icu_ftp: 205, icu_ctl: 30, total_elevation_gain: 1500 }),
+    a("2026-03-05", "Ride", 0.5, 8, { commute: true, icu_ftp: 205 }),
+    { id: "stub", start_date_local: "2026-03-06T08:00:00" }, // Strava stub: no data
+  ];
+  const y = yearStats(list, 2026, "2026-12-22");
+  assert(y.sessions === 7 && y.hours === 11.5 && y.activeDays === 6 && y.soFar, "year: only this year's real sessions count");
+  assert(y.km === 228 && y.climb === 1900 && y.rides === 4 && y.runs === 1, "year: distance is rides and runs, not golf");
+  assert(y.streak === 3 && y.commutes === 1 && y.sports[0][0] === "Cycling" && y.sports.length === 4, `year: weeks in a row, commutes and sports (${y.streak}, ${y.commutes})`);
+  assert(y.longRide.km === 120 && y.longRun.km === 10 && y.bigClimb.m === 1500 && y.bigWeek.start === "2026-03-02" && y.bigWeek.hours === 4.5, "year: the biggest days");
+  assert(y.ftp.best === 210 && y.ftp.first === 200 && y.ftp.last === 205 && y.days.length === 365 && y.days[0] === 2 && yearStats(list, 2026, "2027-01-05").soFar === false, "year: FTP, days, and a finished year isn't 'so far'");
+  assert(yearStats(list.slice(0, 3), 2026, "2026-12-22") === null && yearStats(null, 2026, "2026-12-22") === null, "year: too little to look back on");
+  const cards = yearCards(y);
+  assert(cards[0].big === 12 && cards.find((c) => c.look === "green").first === 3 && !cards.some((c) => c.art === "fit"), "year: the cards (1 Jan 2026 is a Thursday), no fitness card from a few weeks");
+  let bad = "";
+  try { new Function(YEAR_JS); } catch (e) { bad = String(e); }
+  assert(!bad, "year: the page's script parses " + bad);
+  const none = await (await yearPage({ base: "/watts-next", owner: null }, 2026, "2026-12-22")).text();
+  assert(/be reached/.test(none) && !/<canvas/.test(none), "year: says so when Intervals.icu can't be read");
 }
 
 console.log(`\nall ${n} train tests passed`);

@@ -15,6 +15,7 @@ import { SPORTS, fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
 import { WeightCard } from "./weight.js";
 import { TrainingStatus } from "./readypage.js";
+import { YearRow } from "./year.js";
 import { debriefPins } from "./debriefcard.js";
 import { FuelNote, DoneWorkout, LiftCards, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
 
@@ -467,6 +468,7 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
     <>
       <h1>Progress</h1>
       <p class="sub">Since {dayLabel(plan.start)}.</p>
+      <YearRow base={base} today={today} />
       <div class="card">
         <div class="stats">
           <Stat value={rate == null ? "–" : rate + "%"} label={runPlan ? "Runs done" : "Rides done"} />
@@ -596,6 +598,7 @@ export async function dailyProgressPage({ base, owner, athlete }: any, today: st
     <>
       <h1>Progress</h1>
       <p class="sub">Your last {weeksBack} weeks, since {dayLabel(first)}.</p>
+      <YearRow base={base} today={today} />
       <div class="card">
         <div class="stats">
           <Stat value={rideH.toFixed(1) + " h"} label={`Ridden · ${rides} ride${rides === 1 ? "" : "s"}`} />
