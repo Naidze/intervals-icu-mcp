@@ -4,6 +4,7 @@
 
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
+import { sendNewGym } from "./gym.js";
 import { allSessions, planExternalId } from "./plan.js";
 import { SPORTS, sportOf } from "./sport.js";
 import { savedZones } from "./hrmodels.js";
@@ -104,12 +105,13 @@ export async function syncPlan(apiKey: string, plan: any, today: Day, { all = fa
     await Promise.all(plan.pendingDeletes.map((id: any) => intervals(apiKey, `/athlete/0/events/${id}`, { method: "DELETE" }).catch(() => null)));
     plan.pendingDeletes = [];
   }
+  const gym = await sendNewGym(apiKey, plan, today);
   const end = addDays(today, SYNC_DAYS - 1);
   const due = allSessions(plan).filter(
     (s) => s.status === "planned" && s.date >= today && s.date <= end && workoutById(s.workoutId) && (all || s.synced !== syncKey(s))
   );
   plan.syncedThrough = end;
-  if (!due.length) return 0;
+  if (!due.length) return gym;
   const out = await intervals(apiKey, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify(due.map((s) => eventFor(s, plan.runPace, plan.runBy, plan.runHr))) });
   const list = Array.isArray(out) ? out : [];
   // Intervals.icu matches external_id only among workouts the same app made: one sent with the API key isn't
@@ -125,14 +127,16 @@ export async function syncPlan(apiKey: string, plan: any, today: Day, { all = fa
     s.synced = syncKey(s);
   });
   if (stale.length) await Promise.all(stale.map((id) => intervals(apiKey, `/athlete/0/events/${id}`, { method: "DELETE" }).catch(() => null)));
-  return due.length;
+  return due.length + gym;
 }
 
 // Remove calendar workouts this plan put there on or after `from` (when a plan is replaced or ended).
+// extra: more events to delete with them (its strength and mobility sessions).
 // Best effort: a workout already deleted in Intervals.icu is fine.
-export async function removeFutureEvents(apiKey: string, plan: Plan, from: Day, keepDates = new Set()) {
+export async function removeFutureEvents(apiKey: string, plan: Plan, from: Day, keepDates = new Set(), extra: any[] = []) {
   const gone = allSessions(plan).filter((s) => s.eventId != null && s.date >= from && !keepDates.has(s.date) && s.status === "planned");
-  await Promise.all(gone.map((s) => intervals(apiKey, `/athlete/0/events/${s.eventId}`, { method: "DELETE" }).catch(() => null)));
+  const ids = [...gone.map((s) => s.eventId), ...extra];
+  await Promise.all(ids.map((id) => intervals(apiKey, `/athlete/0/events/${id}`, { method: "DELETE" }).catch(() => null)));
   return gone.length;
 }
 
@@ -147,7 +151,7 @@ export async function otherEvents(apiKey: any, plan: Plan, today: Day, days = 10
   const planned = new Set(allSessions(plan).filter((s) => s.status === "planned").map((s) => `${s.date}|${workoutById(s.workoutId)?.name}`));
   return (Array.isArray(list) ? list : [])
     .filter((e: any) => e && e.id != null && ["WORKOUT", "NOTE"].includes(e.category))
-    .filter((e: any) => !String(e.external_id || "").startsWith("train-plan-") && !ours.has(String(e.id)))
+    .filter((e: any) => !/^train-(plan|gym|mobility)-/.test(String(e.external_id || "")) && !ours.has(String(e.id)))
     .map((e: any) => ({ id: e.id, date: String(e.start_date_local || "").slice(0, 10), name: String(e.name || (e.category === "NOTE" ? "Note" : "Workout")), category: e.category, minutes: e.moving_time ? Math.round(e.moving_time / 60) : null }))
     // A twin of the plan's own workout (sent by another app with the same name) is the plan's, not another item.
     .filter((e) => e.date >= today && !planned.has(`${e.date}|${e.name}`));

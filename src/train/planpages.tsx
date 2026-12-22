@@ -14,6 +14,7 @@ import { workoutById } from "./workouts.js";
 import { pastRides } from "./debrief.js";
 import { OkMark, PlanMark } from "./cards.js";
 import { isStrengthDay, logChanges } from "./adapt.js";
+import { carryGym, gymAhead, gymOn } from "./gym.js";
 import { focusNewPlan } from "./profilepage.js";
 import { aiFillPlan } from "./aiplan.js";
 import { runDaily } from "./daily.js";
@@ -203,6 +204,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
         ),
       };
     });
+    const planned = (d: string) => gymOn(plan, d).find((x) => x.s.kind === "strength");
     const gym = [0, 1, 2, 3, 4, 5, 6]
       .map((i) => addDays(w.start, i))
       .filter((d) => d >= plan.start && (isStrengthDay(plan, d) || plan.lifts?.[d]))
@@ -213,9 +215,9 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
           <li class={rowClass(d, today, "strength")}>
             <span class="st">{plan.lifts?.[d] ? <OkMark /> : null}</span>
             <span class="d">{dayLabel(d)}</span>
-            <a href={`${base}/day/${d}`}>{plan.lifts?.[d]?.name ? plan.lifts[d].name : "Strength training"}</a>
-            <span class="r">Your session</span>
-            <span></span>
+            <a href={`${base}/day/${d}`}>{plan.lifts?.[d]?.name ? plan.lifts[d].name : planned(d)?.s.n || "Strength training"}</a>
+            <span class="r">{planned(d) ? "Strength" : "Your session"}</span>
+            {planned(d) ? <span class="du">{planned(d)!.e.min} min</span> : <span></span>}
           </li>
         ),
       }));
@@ -688,6 +690,7 @@ export async function createPlan(ctx: any, form: any, today: string) {
   const plan: any = generatePlan(parsed, today);
   plan.ftpStart = athlete?.ftp || null;
   if (old) plan.past = pastRides(old, today); // so a ride debrief can still look back past a new plan
+  carryGym(plan, old, today);
   if (owner) await focusNewPlan(plan, owner, athlete, today, old);
   let aiNote = "";
   // Riders other than the owner have a few AI-built plans a day; past that the training rules build it.
@@ -727,7 +730,7 @@ export async function syncNow({ env, base, owner }: any, today: any) {
 
 export async function endPlan({ env, base, owner }: any, today: any) {
   const plan = await loadPlan(env);
-  if (plan && owner) await removeFutureEvents(owner.cred, plan, today);
+  if (plan && owner) await removeFutureEvents(owner.cred, plan, today, new Set(), gymAhead(plan, today).map((x) => x.e.ev).filter((id) => id != null));
   await deletePlanRecord(env);
   return redirect(base + "/");
 }

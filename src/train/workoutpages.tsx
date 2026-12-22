@@ -43,29 +43,29 @@ const CAT_ZONE: Record<string, number> = {
 };
 
 // A filter link. data-chip: the search script keeps ?q= in its address.
-const Pick = ({ href, on, zone, children }: { href: string; on: boolean; zone?: number; children: Child }) => (
+export const Pick = ({ href, on, zone, children }: { href: string; on: boolean; zone?: number; children: Child }) => (
   <a href={href} data-chip="" style={zone ? `--dot:var(--z${zone})` : undefined} aria-current={on ? "page" : undefined}>{children}</a>
 );
 
 // Search text: lower case, "×" typed as "x", accents and punctuation dropped, so "2x20" finds "Tempo 2×20".
-const fold = (t: string) =>
+export const fold = (t: string) =>
   t
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/×/g, "x")
     .replace(/[^a-z0-9%.\- ]+/g, " ");
-const words = (t: string) => fold(t).split(/\s+/).filter(Boolean);
+export const words = (t: string) => fold(t).split(/\s+/).filter(Boolean);
 // What a card can be found by: its name, its type and what it's about.
 const haystack = (w: any, cats: { id: string; name: string }[]) => fold(`${w.name} ${cats.find((c) => c.id === w.cat)?.name || ""} ${w.about || ""}`);
 // A card matches when every word typed is somewhere in its text.
-const matches = (hay: string, ws: string[]) => ws.every((x) => hay.includes(x));
+export const matches = (hay: string, ws: string[]) => ws.every((x) => hay.includes(x));
 
 // Filters the cards as the rider types (after a short pause), keeps ?q= in the address and the chip links, no reload.
-const SEARCH_JS = `(function(){var f=document.getElementById("wkq");if(!f)return;var i=f.querySelector("input[name=q]"),cards=[].slice.call(document.querySelectorAll("a.wk[data-q]")),n=document.getElementById("wkn"),e=document.getElementById("wke"),x=f.querySelector(".wkx"),t;
+export const searchJs = (unit: string) => `(function(){var f=document.getElementById("wkq");if(!f)return;var i=f.querySelector("input[name=q]"),cards=[].slice.call(document.querySelectorAll("a.wk[data-q]")),n=document.getElementById("wkn"),e=document.getElementById("wke"),x=f.querySelector(".wkx"),t;
 function fold(s){return s.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/\\u00d7/g,"x").replace(/[^a-z0-9%.\\- ]+/g," ")}
 function run(){var v=i.value.trim(),ws=fold(v).split(/\\s+/).filter(Boolean),k=0;cards.forEach(function(c){var h=c.getAttribute("data-q"),ok=ws.every(function(w){return h.indexOf(w)>=0});c.hidden=!ok;if(ok)k++});
-n.textContent=k+" workout"+(k===1?"":"s");e.hidden=k>0;e.textContent=v?"Nothing matches \u201c"+v+"\u201d.":"Nothing matches. Try another length.";x.hidden=!v;
+n.textContent=k+" ${unit}"+(k===1?"":"s");e.hidden=k>0;e.textContent=v?"Nothing matches \u201c"+v+"\u201d.":"Nothing matches. Try another filter.";x.hidden=!v;
 var u=new URL(location.href);v?u.searchParams.set("q",v):u.searchParams.delete("q");history.replaceState(null,"",u);
 document.querySelectorAll("a[data-chip]").forEach(function(a){var h=new URL(a.href);v?h.searchParams.set("q",v):h.searchParams.delete("q");a.href=h.pathname+h.search})}
 i.addEventListener("input",function(){clearTimeout(t);t=setTimeout(run,200)});
@@ -78,7 +78,7 @@ const VIEWS: [string, string, Child][] = [
   ["grid", "Grid", <><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></>],
   ["dense", "Small grid", <>{[4, 10, 16].flatMap((y) => [4, 10, 16].map((x) => <rect x={x} y={y} width="4.4" height="4.4" rx="1" />))}</>],
 ];
-const ViewToggle = () => (
+export const ViewToggle = () => (
   <div class="wkview" role="group" aria-label="Layout">
     {VIEWS.map(([id, label, icon]) => (
       <button type="button" data-view={id} aria-label={label} title={label} aria-pressed={id === "list" ? "true" : "false"}>
@@ -88,15 +88,53 @@ const ViewToggle = () => (
   </div>
 );
 // Set before the cards paint, so a saved grid doesn't flash as a list first.
-const VIEW_EARLY_JS = `try{var v=localStorage.getItem("wn-libview");if(v==="grid"||v==="dense")document.getElementById("wkgrid").setAttribute("data-view",v)}catch(e){}`;
-const VIEW_JS = `;(function(){var g=document.getElementById("wkgrid"),bs=[].slice.call(document.querySelectorAll(".wkview button"));if(!g)return;
+export const VIEW_EARLY_JS = `try{var v=localStorage.getItem("wn-libview");if(v==="grid"||v==="dense")document.getElementById("wkgrid").setAttribute("data-view",v)}catch(e){}`;
+export const VIEW_JS = `;(function(){var g=document.getElementById("wkgrid"),bs=[].slice.call(document.querySelectorAll(".wkview button"));if(!g)return;
 function set(v){g.setAttribute("data-view",v);bs.forEach(function(b){b.setAttribute("aria-pressed",b.getAttribute("data-view")===v?"true":"false")})}
 set(g.getAttribute("data-view"));bs.forEach(function(b){b.addEventListener("click",function(){var v=b.getAttribute("data-view");set(v);try{localStorage.setItem("wn-libview",v)}catch(e){}})})})()`;
 
 // The types scroll sideways on a phone: start with the picked one in view.
-const CATS_JS = `(function(){var c=document.getElementById("wkcats"),a=c.querySelector("[aria-current]");if(a)c.scrollLeft=a.offsetLeft-(c.clientWidth-a.offsetWidth)/2})()`;
-// The length menu closes on a tap outside it or Escape.
-const LEN_JS = `;(function(){var m=document.querySelector("details.wklen");document.addEventListener("click",function(e){if(m.open&&!m.contains(e.target))m.open=false});document.addEventListener("keydown",function(e){if(e.key==="Escape"&&m.open){m.open=false;m.querySelector("summary").focus()}})})()`;
+export const CATS_JS = `(function(){var c=document.getElementById("wkcats"),a=c.querySelector("[aria-current]");if(a)c.scrollLeft=a.offsetLeft-(c.clientWidth-a.offsetWidth)/2})()`;
+// The length and equipment menus close on a tap outside it or Escape.
+export const LEN_JS = `;(function(){document.querySelectorAll("details.wklen").forEach(function(m){document.addEventListener("click",function(e){if(m.open&&!m.contains(e.target))m.open=false});document.addEventListener("keydown",function(e){if(e.key==="Escape"&&m.open){m.open=false;m.querySelector("summary").focus()}})})})()`;
+
+/** Cycling, Running, Strength or Mobility: which library is on screen. */
+export const SportSwitch = ({ base, on, forDay }: { base: string; on: "ride" | "run" | "strength" | "mobility"; forDay: string }) => (
+  <nav class="wksport" aria-label="Library">
+    {([["ride", "Cycling"], ["run", "Running"], ["strength", "Strength"], ["mobility", "Mobility"]] as const).map(([id, name]) => {
+      const q = new URLSearchParams([...(id === "ride" ? [] : [["s", id]]), ...(forDay ? [["for", forDay]] : [])]).toString();
+      return <a href={`${base}/workouts${q ? "?" + q : ""}`} aria-current={id === on ? "page" : undefined}>{name}</a>;
+    })}
+  </nav>
+);
+/** The search box over a library; the hidden fields keep the other filters. */
+export const SearchBox = ({ action, placeholder, value, keep }: { action: string; placeholder: string; value: string; keep: Record<string, string> }) => (
+  <form id="wkq" method="get" action={action} role="search" class="relative m-0 flex-1 min-w-0">
+    {Object.entries(keep).map(([k, v]) => (v ? <input type="hidden" name={k} value={v} /> : null))}
+    <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
+    <input
+      type="search"
+      name="q"
+      value={value}
+      placeholder={placeholder}
+      aria-label={placeholder}
+      autocomplete="off"
+      enterkeyhint="search"
+      class="!py-2 !pl-9 !pr-9 !rounded-full !bg-card [&::-webkit-search-cancel-button]:appearance-none"
+    />
+    <button
+      type="button"
+      class="wkx absolute right-1.5 top-1/2 -translate-y-1/2 !p-0 w-7 h-7 !rounded-full !bg-transparent !text-muted text-[18px] leading-none hover:!text-ink"
+      aria-label="Clear search"
+      hidden={!value}
+    >
+      ×
+    </button>
+  </form>
+);
 
 export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
   const U = unitsOf(thr);
@@ -115,9 +153,9 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
   const search = (url.searchParams.get("q") || "").trim().slice(0, 60);
   const ws = words(search);
   const shown = list.filter((x: { hay: string }) => matches(x.hay, ws)).length;
-  const q = (cc?: string, dd?: string, ss = sport) => {
+  const q = (cc?: string, dd?: string) => {
     const p = new URLSearchParams();
-    if (ss === "run") p.set("s", "run");
+    if (sport === "run") p.set("s", "run");
     if (cc) p.set("c", cc);
     if (dd) p.set("d", dd);
     if (forDay) p.set("for", forDay);
@@ -133,10 +171,7 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
       {owner ? null : <NeedOwner base={base} />}
       <div class="wkhead">
         <h1>Workouts</h1>
-        <nav class="wksport" aria-label="Sport">
-          <Pick href={q("", len?.[0], "ride")} on={sport === "ride"}>Cycling</Pick>
-          <Pick href={q("", len?.[0], "run")} on={sport === "run"}>Running</Pick>
-        </nav>
+        <SportSwitch base={base} on={sport} forDay={forDay || ""} />
       </div>
       {sport === "run" && !thr?.pace ? (
         <div class="flash">
@@ -145,34 +180,7 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
       ) : null}
       {forDay ? <div class="flash">Pick a workout for {dayLabel(forDay)}.</div> : null}
       <div class="wkfind">
-      <form id="wkq" method="get" action={`${base}/workouts`} role="search" class="relative m-0 flex-1 min-w-0">
-        {sport === "run" ? <input type="hidden" name="s" value="run" /> : null}
-        {cat ? <input type="hidden" name="c" value={cat.id} /> : null}
-        {len ? <input type="hidden" name="d" value={len[0]} /> : null}
-        {forDay ? <input type="hidden" name="for" value={forDay} /> : null}
-        <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="7" />
-          <path d="m20 20-3.5-3.5" />
-        </svg>
-        <input
-          type="search"
-          name="q"
-          value={search}
-          placeholder={sport === "run" ? "Search runs" : "Search workouts"}
-          aria-label="Search workouts"
-          autocomplete="off"
-          enterkeyhint="search"
-          class="!py-2 !pl-9 !pr-9 !rounded-full !bg-card [&::-webkit-search-cancel-button]:appearance-none"
-        />
-        <button
-          type="button"
-          class="wkx absolute right-1.5 top-1/2 -translate-y-1/2 !p-0 w-7 h-7 !rounded-full !bg-transparent !text-muted text-[18px] leading-none hover:!text-ink"
-          aria-label="Clear search"
-          hidden={!search}
-        >
-          ×
-        </button>
-      </form>
+        <SearchBox action={`${base}/workouts`} placeholder={sport === "run" ? "Search runs" : "Search workouts"} value={search} keep={{ s: sport === "run" ? "run" : "", c: cat?.id || "", d: len?.[0] || "", for: forDay || "" }} />
         <details class="wklen">
           <summary class={len ? "on" : ""}>{len ? len[1] : "Length"}</summary>
           <nav aria-label="Length">
@@ -214,10 +222,10 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
             </a>
           ))}
         <p class="note" id="wke" hidden={shown > 0}>
-          {search ? `Nothing matches \u201c${search}\u201d.` : "Nothing matches. Try another length."}
+          {search ? `Nothing matches \u201c${search}\u201d.` : "Nothing matches. Try another filter."}
         </p>
       </div>
-      <script dangerouslySetInnerHTML={{ __html: SEARCH_JS + VIEW_JS + LEN_JS }} />
+      <script dangerouslySetInnerHTML={{ __html: searchJs("workout") + VIEW_JS + LEN_JS }} />
     </>,
     { active: "/workouts" }
   );

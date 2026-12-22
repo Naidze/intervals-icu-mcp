@@ -1,0 +1,204 @@
+// The athlete on the page (figure.js, loaded only where there's one to show):
+//   <canvas data-still="goblet">                       a still picture in a list, drawn when it scrolls into view
+//   <div data-stage='["goblet","rdl"]'> <canvas> ...   the moving one you can turn; several take turns
+// Buttons inside the stage: data-look, data-body, data-view, data-speed. Man/woman and look are kept in this browser.
+import { bounds, build } from "./body.ts";
+import { MOVES, roundOf } from "./poses.ts";
+import { stage } from "./stage.js";
+
+const read = () => {
+  try {
+    return JSON.parse(localStorage.getItem("wn-figure") || "{}");
+  } catch {
+    return {};
+  }
+};
+const pref = { woman: false, muscles: false, ...read() };
+const save = () => {
+  try {
+    localStorage.setItem("wn-figure", JSON.stringify(pref));
+  } catch {}
+};
+const reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const dark = matchMedia("(prefers-color-scheme:dark)");
+
+let C;
+function theme() {
+  const probe = document.createElement("i");
+  probe.style.color = "var(--bg)";
+  document.body.append(probe);
+  const bg = getComputedStyle(probe).color.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255), dk = bg[0] < 0.5;
+  probe.remove();
+  C = {
+    skin: [0.8, 0.56, 0.41], shirt: [0.17, 0.62, 0.46], shorts: [0.2, 0.27, 0.42], shoe: [0.93, 0.93, 0.91], white: [0.95, 0.95, 0.93],
+    eye: [0.16, 0.1, 0.08], hair: [0.24, 0.16, 0.12], lip: [0.66, 0.36, 0.3], help2: [0.96, 0.62, 0.16],
+    main: dk ? [0.918, 0.29, 0.227] : [0.812, 0.208, 0.153], help: dk ? [0.812, 0.525, 0.455] : [0.89, 0.604, 0.525],
+    body: dk ? [0.47, 0.5, 0.5] : [0.66, 0.69, 0.69], muscle: dk ? [0.62, 0.65, 0.65] : [0.82, 0.84, 0.84],
+    prop: [0.29, 0.5, 0.88], prop2: [0.22, 0.38, 0.7], metal: [0.62, 0.65, 0.68], wall: dk ? [0.3, 0.33, 0.33] : [0.78, 0.8, 0.78],
+    shadow: bg.map((v) => (dk ? v * 0.45 : v * 0.88)), gloss: 0.05,
+  };
+}
+const boxes = {};
+// The whole movement for the one that moves, just the pose for a still picture.
+const box = (id, turns) => (boxes[id + !!turns] ||= bounds(MOVES[id], turns ? undefined : [MOVES[id].at ?? 0.5]));
+const viewOf = (id) => MOVES[id].view || [0.5, 0.16];
+// The camera for a still picture: as close as the pose fits from that side.
+const camera = (id, yaw, pitch, turns) => {
+  const b = box(id, turns), wide = turns ? Math.max(b.w, b.d) : Math.abs(Math.cos(yaw)) * b.w + Math.abs(Math.sin(yaw)) * b.d;
+  const deep = Math.abs(Math.sin(yaw)) * b.w + Math.abs(Math.cos(yaw)) * b.d;
+  return { yaw, pitch, at: b.at, w: wide * 1.04, h: turns ? Math.max(b.h, b.h * Math.cos(pitch) + deep * Math.sin(pitch)) * 1.04 : (b.h * Math.cos(pitch) + deep * Math.sin(pitch)) * 1.04 };
+};
+const ratio = () => Math.min(2, devicePixelRatio || 1);
+
+// ---------- still pictures: one hidden drawing surface for all of them ----------
+let painter;
+function still(cv) {
+  const id = cv.dataset.still, w = Math.round(cv.clientWidth * ratio()), h = Math.round(cv.clientHeight * ratio());
+  if (!MOVES[id] || !w || !h) return;
+  if (painter === undefined) painter = stage((still.cv = document.createElement("canvas")));
+  if (!painter) return;
+  const x = MOVES[id], [yaw, pitch] = viewOf(id);
+  painter(build(x, x.at ?? 0.5, C, yaw, pref), camera(id, yaw, pitch), { ...C, gloss: pref.muscles ? 0.16 : 0.05 }, w, h);
+  cv.width = w;
+  cv.height = h;
+  cv.getContext("2d").drawImage(still.cv, 0, 0);
+  cv.dataset.done = `${w}`;
+}
+const seen = new Set();
+const queue = [];
+let busy = 0;
+// A few per frame, so scrolling a long list stays smooth.
+const work = () => {
+  const until = performance.now() + 12;
+  while (queue.length && performance.now() < until) still(queue.shift());
+  busy = queue.length ? requestAnimationFrame(work) : 0;
+};
+const want = (cv) => {
+  if (!queue.includes(cv)) queue.push(cv);
+  busy ||= requestAnimationFrame(work);
+};
+const watch = new IntersectionObserver(
+  (es) => es.forEach((e) => (e.isIntersecting ? (seen.add(e.target), want(e.target)) : seen.delete(e.target))),
+  { rootMargin: "300px" }
+);
+// The list changed its layout: the pictures have another size.
+const sizes = new ResizeObserver((es) => es.forEach(({ target: t }) => seen.has(t) && t.dataset.done && Math.abs(+t.dataset.done - t.clientWidth * ratio()) > 2 && want(t)));
+
+// ---------- the one that moves ----------
+function show(el) {
+  const ids = JSON.parse(el.dataset.stage).filter((id) => MOVES[id]), cv = el.querySelector("canvas"), hint = el.querySelector("[data-hint]"), name = el.querySelector("[data-name]");
+  const names = JSON.parse(el.dataset.names || "[]"), draw = stage(cv);
+  if (!draw || !ids.length) {
+    el.classList.add("no3d");
+    return null;
+  }
+  let n = 0, id = ids[0], speed = reduced ? 0 : 1, t = 0, last = 0, [yaw, pitch] = viewOf(id), go = null, vel = 0, drag = null, dirty = true, on = true, held = false;
+  const phase = () => (reduced && !t ? MOVES[id].at ?? 0.5 : (t / roundOf(MOVES[id])) % 1);
+  const paint = () => draw(build(MOVES[id], phase(), C, yaw, pref), camera(id, yaw, pitch, true), { ...C, gloss: pref.muscles ? 0.16 : 0.05 }, Math.round(cv.clientWidth * ratio()), Math.round(cv.clientHeight * ratio()));
+  const pressed = () => {
+    for (const b of el.querySelectorAll("[data-look]")) b.setAttribute("aria-pressed", String((b.dataset.look === "muscles") === pref.muscles));
+    for (const b of el.querySelectorAll("[data-body]")) b.setAttribute("aria-pressed", String((b.dataset.body === "woman") === pref.woman));
+    for (const b of el.querySelectorAll("[data-speed]")) b.setAttribute("aria-pressed", String(+b.dataset.speed === speed));
+    el.classList.toggle("muscles", pref.muscles);
+  };
+  // Several exercises: each plays a couple of rounds, then the next.
+  const next = () => {
+    n = (n + 1) % ids.length;
+    id = ids[n];
+    t = 0;
+    if (!held) [yaw, pitch] = viewOf(id);
+    if (name) name.textContent = names[n] || "";
+    dirty = true;
+  };
+  const loop = (now) => {
+    if (!on) return;
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
+    last = now;
+    t += dt * speed;
+    if (ids.length > 1 && !drag && t > Math.max(4, roundOf(MOVES[id]))) next();
+    if (go) {
+      const k = Math.min(1, dt * 7);
+      yaw += (go[0] - yaw) * k;
+      pitch += (go[1] - pitch) * k;
+      dirty = true;
+      if (Math.abs(go[0] - yaw) + Math.abs(go[1] - pitch) < 0.002) go = null;
+    } else if (!drag && Math.abs(vel) > 0.0004) {
+      yaw += vel;
+      vel *= 0.93;
+      dirty = true;
+    }
+    if (speed || dirty) {
+      dirty = false;
+      paint();
+    }
+    requestAnimationFrame(loop);
+  };
+  const turn = (dy, dp) => {
+    yaw += dy;
+    pitch = Math.max(-0.12, Math.min(1.45, pitch + dp));
+    dirty = held = true;
+    if (hint) hint.style.opacity = "0";
+  };
+  cv.addEventListener("pointerdown", (e) => {
+    drag = [e.clientX, e.clientY];
+    go = null;
+    vel = 0;
+    cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag[0], dy = e.clientY - drag[1];
+    drag = [e.clientX, e.clientY];
+    vel = -dx * 0.0095;
+    turn(vel, dy * 0.007);
+  });
+  for (const k of ["pointerup", "pointercancel"]) cv.addEventListener(k, () => (drag = null));
+  cv.addEventListener("keydown", (e) => {
+    const k = { ArrowLeft: [-0.2, 0], ArrowRight: [0.2, 0], ArrowUp: [0, 0.12], ArrowDown: [0, -0.12] }[e.key];
+    if (!k) return;
+    e.preventDefault();
+    go = null;
+    turn(...k);
+  });
+  el.addEventListener("click", (e) => {
+    const b = e.target.closest("button"), d = b && b.dataset;
+    if (!d) return;
+    if (d.look) pref.muscles = d.look === "muscles";
+    else if (d.body) pref.woman = d.body === "woman";
+    else if (d.speed) speed = +d.speed;
+    else if (d.view) {
+      const v = d.view.split(",").map(Number), full = 2 * Math.PI;
+      go = [v[0] + Math.round((yaw - v[0]) / full) * full, v[1]];
+      vel = 0;
+      held = true;
+      return;
+    } else return;
+    save();
+    pressed();
+    dirty = true;
+    for (const c of document.querySelectorAll("canvas[data-still]")) if (seen.has(c)) want(c);
+  });
+  addEventListener("resize", () => (dirty = true));
+  // Off screen or in another tab it rests.
+  const start = (v) => {
+    if (v === on && last) return;
+    on = v;
+    last = performance.now();
+    if (on) requestAnimationFrame(loop);
+  };
+  new IntersectionObserver((es) => start(es[es.length - 1].isIntersecting)).observe(cv);
+  pressed();
+  return { redraw: () => (dirty = true), set: (i, p, y, q) => { id = i; speed = 0; t = p * roundOf(MOVES[i]); go = null; vel = 0; if (y != null) { yaw = y; pitch = q; } else [yaw, pitch] = viewOf(i); paint(); } };
+}
+
+theme();
+const stages = [...document.querySelectorAll("[data-stage]")].map(show).filter(Boolean);
+for (const cv of document.querySelectorAll("canvas[data-still]")) {
+  watch.observe(cv);
+  sizes.observe(cv);
+}
+dark.addEventListener("change", () => {
+  theme();
+  stages.forEach((s) => s.redraw());
+  seen.forEach(want);
+});

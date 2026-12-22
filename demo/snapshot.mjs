@@ -671,6 +671,9 @@ const photo = {
   savedText: `Saved ${photoDraft.name} for ${photoDay(photoDraft.date, TODAY)} (59 min). It's on your plan and in Intervals.icu.`,
 };
 
+// What the demo rider has at home: strength sessions fit it.
+store.set("train:kit", JSON.stringify(["dumbbells", "bench"]));
+
 // Sign-in for the pages: a session in KV for an all-zero cookie.
 const SID = "0".repeat(48);
 await USERS.put("train:sid:" + (await sha256(SID)), "{}");
@@ -826,6 +829,7 @@ for (const [route, html] of pages) {
 }
 const icon = pwaResponse("/watts-next", "/icon-192.png", "GET");
 writeFileSync(join(OUT, "icon-192.png"), Buffer.from(await icon.arrayBuffer()));
+if (!DAILY && !EVENING) writeFileSync(join(OUT, "figure.js"), await pwaResponse("/watts-next", "/figure.js", "GET").text()); // the 3D athlete
 copyFileSync(join(HERE, "demo.css"), join(OUT, "demo.css"));
 copyFileSync(join(HERE, "demo.js"), join(OUT, "demo.js"));
 if (EVENING) writeFileSync(join(OUT, "ask.json"), JSON.stringify(asks));

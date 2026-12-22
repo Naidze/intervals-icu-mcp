@@ -235,6 +235,9 @@ const prunePicked = (plan: Plan, today: Day) => {
   if (plan.picked && !Object.keys(plan.picked).length) delete plan.picked;
   for (const d of Object.keys(plan.strengthOff || {})) if (d < addDays(today, -60)) delete plan.strengthOff![d];
   if (plan.strengthOff && !Object.keys(plan.strengthOff).length) delete plan.strengthOff;
+  // Strength and mobility sessions put on past days (gym.ts).
+  for (const d of Object.keys(plan.gym || {})) if (d < addDays(today, -60)) delete plan.gym![d];
+  if (plan.gym && !Object.keys(plan.gym).length) delete plan.gym;
 };
 
 // Strength sessions (see isLift) aren't planned here either, but each finished one is kept for display, and so is

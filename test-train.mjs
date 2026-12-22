@@ -678,6 +678,95 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   dp = JSON.parse(store.get("train:plan"));
   assert(!dp.strengthDates[sd.date] && allSessions(dp).some((x) => x.date === sd.date && x.status === "planned"), "undo from the day page brings the ride back");
 }
+// ---------- the strength and mobility library ----------
+{
+  const { MOVES } = await import("./src/train/figure/poses.ts");
+  const { build, bounds } = await import("./src/train/figure/body.ts");
+  const { EXERCISES, KITS, exerciseById, hasKit } = await import("./src/train/exercises.js");
+  const G2 = await import("./src/train/gym.js");
+  const ids = EXERCISES.map((x) => x.id);
+  assert(new Set(ids).size === ids.length && ids.every((id) => MOVES[id]) && Object.keys(MOVES).every((id) => ids.includes(id)), "gym: every exercise has its 3D movement, and every movement its exercise");
+  const colors = new Proxy({}, { get: () => [0.5, 0.5, 0.5] });
+  const finite = (v) => (typeof v === "number" ? Number.isFinite(v) : v && typeof v === "object" ? (ArrayBuffer.isView(v) || Array.isArray(v) ? Array.from(v) : Object.values(v)).every(finite) : true);
+  assert(ids.every((id) => finite(bounds(MOVES[id])) && [0, 0.25, 0.5, 0.9].every((ph) => finite(build(MOVES[id], ph, colors, 0.5, { muscles: false, woman: ph > 0.4 })))), "gym: every movement can be drawn, man and woman, all the way round");
+  assert(EXERCISES.every((x) => x.n && x.cue.length >= 2 && x.why), "gym: every exercise says how and why");
+  const slots = G2.GYM.flatMap((s) => s.x.flatMap(([o]) => o));
+  assert(slots.every((id) => exerciseById(id)) && new Set(G2.GYM.map((s) => s.id)).size === G2.GYM.length, "gym: sessions only use exercises from the library");
+  const kits = Array.from({ length: 2 ** KITS.length }, (_, m) => KITS.filter((_, i) => m & (1 << i)));
+  assert(kits.every((k) => G2.GYM.every((s) => { const it = G2.gymItems(s, k); return it.length >= 3 && it.every((i) => hasKit(i.x, k)) && new Set(it.map((i) => i.x.id)).size === it.length; })), "gym: with any equipment a session keeps at least three exercises, no repeats, nothing the rider lacks");
+  const mins = (kind) => G2.GYM.filter((s) => s.kind === kind).map((s) => G2.gymMinutes(s, G2.gymItems(s, KITS)));
+  assert(mins("mobility").some((m) => m >= 25 && m <= 35) && mins("mobility").some((m) => m >= 55 && m <= 65) && mins("mobility").some((m) => m <= 12), "gym: mobility comes short, for half an hour and for an hour");
+  const heavy = G2.gymById("s-heavy"), swapped = G2.gymItems(heavy, ["dumbbells"]);
+  assert(swapped[0].instead && G2.gymItems(heavy, KITS).every((i) => !i.instead), "gym: says what was swapped for the equipment");
+  assert(G2.gymItems(heavy, [], swapped.map((i) => i.x.id)).map((i) => i.x.id).join() === swapped.map((i) => i.x.id).join(), "gym: a planned session keeps the exercises it was put there with");
+
+  // The pages.
+  let h = await (await req("/watts-next/workouts?s=strength")).text();
+  assert(h.includes("Strong legs") && h.includes("no equipment needed") && h.includes("/figure.js?v=") && h.includes(">Mobility<"), "gym: the strength library, bodyweight until the rider says what they have");
+  h = await (await req("/watts-next/workouts")).text();
+  assert(h.includes(">Strength<") && !h.includes("/figure.js"), "gym: the ride library links to it and doesn't load the 3D athlete");
+  h = await (await req("/watts-next/workouts/exercises?s=mobility")).text();
+  assert(h.includes("Stretches") && (h.match(/data-still=/g) || []).length === EXERCISES.filter((x) => x.mob).length, "gym: the stretches");
+  h = await (await req("/watts-next/workouts/exercise/goblet")).text();
+  assert(h.includes("<h1>Goblet squat</h1>") && h.includes("data-stage=") && h.includes("Hold the weight close"), "gym: an exercise page");
+  assert((await req("/watts-next/workouts/exercise/nope")).status === 404 && (await req("/watts-next/workouts/session/nope")).status === 404, "gym: unknown ones aren't found");
+  const fig = await worker.fetch(new Request("https://x.dev/watts-next/figure.js"), env, {});
+  assert(fig.status === 200 && /javascript/.test(fig.headers.get("content-type")) && /immutable/.test(fig.headers.get("cache-control")), "gym: the 3D athlete's script, kept by the browser");
+
+  // Equipment: saved once, not written again when it's the same.
+  const kitForm = async (kit, back = "/workouts?s=strength") => { const f = new URLSearchParams([...kit.map((k) => ["kit", k]), ["back", back]]); return req("/watts-next/workouts/kit", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", origin: O }, body: f }); };
+  r = await kitForm(["dumbbells", "spaceship"]);
+  assert(r.status === 303 && store.get("train:kit") === '["dumbbells"]', "gym: equipment is saved, only what we know");
+  const put0 = env.USERS.put; let kitPuts = 0;
+  env.USERS.put = async (k, ...a) => { if (k === "train:kit") kitPuts++; return put0.call(env.USERS, k, ...a); };
+  await kitForm(["dumbbells"]); await req("/watts-next/workouts?s=strength");
+  env.USERS.put = put0;
+  assert(kitPuts === 0, "gym: the same equipment again writes nothing");
+  assert(!/^(https?:)?\/\//.test((await kitForm(["dumbbells"], "//evil.example")).headers.get("location").replace(/^https:\/\/x\.dev\//, "/")), "gym: saving equipment never leaves the app");
+
+  // On a day.
+  const load = () => JSON.parse(store.get("train:plan")), sent = () => calls.filter((c) => c.url.includes("/events/bulk")).flatMap((c) => JSON.parse(c.init.body)), dels = () => calls.filter((c) => c.init?.method === "DELETE").map((c) => +c.url.split("/").pop());
+  let gp = load();
+  const day = allSessions(gp).find((x) => x.date > tdy && x.status === "planned" && x.eventId != null).date;
+  const rides = () => allSessions(load()).filter((x) => x.date === day && x.status === "planned").length;
+  r = await post(`/watts-next/workouts/session/${G2.GYM.find((s) => s.kind === "mobility").id}/put`, { date: day });
+  gp = load();
+  assert(r.status === 303 && gp.gym[day].length === 1 && rides() === 1 && !gp.strengthDates?.[day] && sent().at(-1).external_id === "train-mobility-" + day && sent().at(-1).type === "Workout", "gym: mobility goes beside the ride");
+  r = await post("/watts-next/workouts/session/s-heavy/put", { date: day });
+  gp = load();
+  const ev = sent().findLast((e) => e.external_id === "train-gym-" + day);
+  assert(gp.gym[day].length === 2 && gp.strengthDates[day] && rides() === 0 && ev.type === "WeightTraining" && /Goblet squat: 4 × 5, rest 2:30 min/.test(ev.description), "gym: a strength session makes it a strength day and goes to the calendar with its exercises");
+  h = await (await req("/watts-next/day/" + day)).text();
+  assert(h.includes("Strong legs") && h.includes('value="ungym"'), "gym: the day page shows both");
+  const n0 = sent().length;
+  await post("/watts-next/plan/sync", {});
+  assert(sent().slice(n0).every((e) => !/train-(gym|mobility)/.test(e.external_id)), "gym: Sync now doesn't send them again");
+  const strengthEv = gp.gym[day].find((e) => e.id === "s-heavy").ev;
+  await post("/watts-next/day/" + day, { action: "unstrength" });
+  gp = load();
+  assert(gp.gym[day].length === 1 && rides() === 1 && dels().includes(strengthEv), "gym: undoing the strength day takes the session off the calendar too, mobility stays");
+  await post("/watts-next/day/" + day, { action: "ungym", id: gp.gym[day][0].id });
+  assert(!load().gym && rides() === 1, "gym: taking mobility off leaves the ride");
+
+  // Intervals.icu down: kept on the plan, sent by the next sync.
+  const f0 = globalThis.fetch;
+  globalThis.fetch = async (u, i) => (String(u).includes("/events/bulk") ? new Response("down", { status: 503 }) : f0(u, i));
+  r = await post("/watts-next/workouts/session/s-heavy/put", { date: day });
+  globalThis.fetch = f0;
+  assert(/Sync%20now/.test(r.headers.get("location")) && load().gym[day][0].ev == null, "gym: Intervals.icu down, the day keeps the session and says so");
+  await post("/watts-next/plan/sync", {});
+  assert(load().gym[day][0].ev != null && sent().some((e) => e.external_id === "train-gym-" + day), "gym: Sync now sends it then");
+
+  // A new plan keeps it; the coach is told whose session it is.
+  const np = generatePlan(parseGoalForm(form({ type: "ftp", level: "beginner", day2: "60", day4: "60", day6: "120" }), tdy), tdy);
+  G2.carryGym(np, load(), tdy);
+  assert(np.gym[day][0].id === "s-heavy" && !allSessions(np).some((x) => x.date === day && x.status === "planned"), "gym: a new plan keeps the sessions ahead");
+  assert(G2.strengthWhose(np, day).includes("Strong legs") && G2.strengthWhose(np, addDays0(day, 1)) === "with the rider's own coach", "gym: other strength days are still the rider's own coach's");
+  r = await post("/watts-next/workouts/session/s-heavy/put", { date: "2020-01-01" });
+  assert(r.status !== 303 && (await r.text()).includes("Pick today or a later day"), "gym: not on a past day");
+  await post("/watts-next/day/" + day, { action: "unstrength" });
+  store.delete("train:kit");
+}
 r = await post("/watts-next/day/2020-01-01", { action: "skip" });
 assert(r.headers.get("location").includes("err="), "can't change the past");
 MOCKW = Array.from({ length: 20 }, (_, i) => ({ id: addDays0(tdy, i - 19), ctl: 40 + i, atl: 45 + (i % 5) }));
