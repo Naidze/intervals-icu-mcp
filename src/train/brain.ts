@@ -100,7 +100,9 @@ export function planFacts(plan: any, athlete: any): { branch: BranchId; text: st
     out.push({ branch: "goals", text: `${g.sport === "run" ? "Running" : "Cycling"} plan: ${what}` });
   }
   const strength = (plan?.strength || []).map((d: number) => WD[d - 1]).filter(Boolean);
-  if (strength.length) out.push({ branch: "training", text: `Strength on ${strength.join(" and ")} (set by your own coach)` });
+  const app = (plan?.gymAuto?.days || []).filter((d: number) => (plan.strength || []).includes(d)).map((d: number) => WD[d - 1]), coach = strength.filter((d: string) => !app.includes(d));
+  if (coach.length) out.push({ branch: "training", text: `Strength on ${coach.join(" and ")} (set by your own coach)` });
+  if (app.length) out.push({ branch: "training", text: `Strength on ${app.join(" and ")} (planned by Watts Next)` });
   const days = Object.entries(plan?.days || {}).filter(([, m]: any) => m >= 30).map(([d]) => WD[Number(d) - 1]);
   const total = Object.values(plan?.days || {}).reduce((a: number, m: any) => a + (m >= 30 ? m : 0), 0);
   if (days.length) out.push({ branch: "training", text: `${plan?.goal?.sport === "run" ? "Runs" : "Rides"} on ${days.join(", ")}, about ${Math.round(total / 60)} h a week` });

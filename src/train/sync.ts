@@ -5,6 +5,7 @@
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
 import { sendNewGym } from "./gym.js";
+import { fillGym } from "./gymplan.js";
 import { allSessions, planExternalId } from "./plan.js";
 import { SPORTS, sportOf } from "./sport.js";
 import { savedZones } from "./hrmodels.js";
@@ -100,13 +101,14 @@ export const syncKey = (s: Session) => {
 // Push planned sessions in [today, today + SYNC_DAYS) to Intervals.icu. Mutates the plan (eventId, synced); returns how many were sent.
 // Only new or changed sessions are sent, so edits you make in Intervals.icu stay, unless `all` is set (Sync now).
 export async function syncPlan(apiKey: string, plan: any, today: Day, { all = false }: any = {}) {
+  fillGym(plan, today);
   // Days you moved a ride away from or skipped: delete their calendar workout.
   if (plan.pendingDeletes?.length) {
     await Promise.all(plan.pendingDeletes.map((id: any) => intervals(apiKey, `/athlete/0/events/${id}`, { method: "DELETE" }).catch(() => null)));
     plan.pendingDeletes = [];
   }
-  const gym = await sendNewGym(apiKey, plan, today);
   const end = addDays(today, SYNC_DAYS - 1);
+  const gym = await sendNewGym(apiKey, plan, today, end);
   const due = allSessions(plan).filter(
     (s) => s.status === "planned" && s.date >= today && s.date <= end && workoutById(s.workoutId) && (all || s.synced !== syncKey(s))
   );

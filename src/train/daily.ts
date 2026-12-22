@@ -12,6 +12,8 @@ import { adaptToday, applyLifts, greatRestore, applyRpe, applyRuns, isCommute, i
 import { dailyNote, hasCoachAI, noteMisreads, plainNote, withTimeout } from "./gemini.js";
 import { aiAdapt, windowProblems } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
+import { gymOn } from "./gym.js";
+import { fillGym } from "./gymplan.js";
 import { allSessions } from "./plan.js";
 import { perSecond, scoreRide } from "./score.js";
 import { debriefLine, debriefOf } from "./debrief.js";
@@ -304,7 +306,9 @@ export function noteSig(plan: Plan, today: Day) {
   const lifts = Object.keys(plan.strengthDates || {}).filter((d) => d >= today && d < end);
   // Today's strength session once it's recorded, so a note written before the session is written again after it.
   const lifted = plan.lifts?.[today] ? [`L${today}:${plan.lifts[today].id || ""}`] : [];
-  return [...rides, ...lifts.map((d) => "S" + d), ...lifted].join("|");
+  // Strength Watts Next planned for today.
+  const auto = gymOn(plan, today).filter((x) => x.s.kind === "strength" && x.e.auto).map((x) => "G" + x.s.id);
+  return [...rides, ...lifts.map((d) => "S" + d), ...lifted, ...auto, ...(plan.gymRest === today ? ["R"] : [])].join("|");
 }
 export const noteStale = (plan: Plan, today: Day) => !!(plan?.note && plan.note.date === today && plan.note.sig != null && plan.note.sig !== noteSig(plan, today));
 // plain: written from the plan because no AI answered; the AI is asked again on a later visit (PLAIN_RETRY_MS).
@@ -367,6 +371,11 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   // A Great check-in puts back today's eased ride first, so the AI review (or the rules) and the note see it.
   const ready = { ...ready0, great: Number((checkin as any)?.feel) === 5 && !(checkin as any)?.sick };
   const great = greatRestore(plan, today, ready, (p: any) => windowProblems(p, today, addDays(today, 7)));
+  // Strength Watts Next planned for today follows readiness first, so the note is about what's left of it.
+  const lift = () => gymOn(plan, today).find((x) => x.s.kind === "strength" && x.e.auto && !x.e.done)?.s.n, liftWas = lift();
+  fillGym(plan, today);
+  const why = ready.reasons?.filter((r: any) => r.delta < 0).map((r: any) => r.text).slice(0, 2).join(", ") || "low readiness";
+  const eased = liftWas && lift() !== liftWas && ready.band !== "go" ? [{ date: today, kind: "eased", text: lift() ? `Swapped today's strength (${liftWas}) for ${lift()} because of ${why}.` : `Took today's strength (${liftWas}) off because of ${why}.` }] : [];
   // With AI daily adjustments on, the AI coach decides (checked against the rules); otherwise, or when it
   // can't answer, the rules adapt today's ride to readiness.
   // In a timed run the AI review comes first and gets most of what's left (scoring rides and drawing traces can
@@ -385,7 +394,7 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   if (Array.isArray(acts)) await scoreDone(env, owner, plan, acts, today, athlete?.ftp, end ? Math.max(1000, Math.min(5000, left() - 8000)) : 15000);
   applyZones(plan, acts);
   if (Array.isArray(acts)) await traceLifts(env, owner, plan, today, end ? Math.max(1000, Math.min(4000, left() - 8000)) : 15000);
-  const changes = [...facts, ...great, ...(ai ? ai.changes : adaptToday(plan, today, ready))];
+  const changes = [...facts, ...great, ...eased, ...(ai ? ai.changes : adaptToday(plan, today, ready))];
   logChanges(plan, changes, today);
   plan.adaptedOn = today;
   if (ai?.note && !noteMisreads(plan, today, ai.note)) plan.note = noteFor(plan, today, ai.note);

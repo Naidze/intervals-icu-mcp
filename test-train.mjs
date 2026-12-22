@@ -844,6 +844,75 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   assert(load().gym[tdy].length === 1 && load().gym[tdy][0].done.sets === 5 && !("rpe" in load().gym[tdy][0].done), "follow: done again replaces it");
   await post("/watts-next/day/" + tdy, { action: "ungym", id: "s-whole" });
 
+  // Strength and mobility in the plan.
+  {
+    const GP = await import("./src/train/gymplan.ts"), AD = await import("./src/train/adapt.ts");
+    const evDay = addDays0(tdy, 83), mk = (extra = {}) => { const p = generatePlan(parseGoalForm(form({ type: "event", date: evDay, focus: "endurance", level: "intermediate", day2: "60", day3: "60", day4: "45", day6: "150", day7: "90", strength: ["1", "4"] }), tdy), tdy); p.gymAuto = { days: [1, 4], mob: 30, fresh: true, kit: ["dumbbells"], from: tdy, ...extra }; return p; };
+    let p = mk();
+    const rides0 = JSON.stringify(p.weeks);
+    GP.fillGym(p, tdy);
+    const once = JSON.stringify(p), all = () => Object.entries(p.gym || {}).flatMap(([d, l]) => l.map((e) => ({ d, ...e })));
+    GP.fillGym(p, tdy);
+    assert(JSON.stringify(p) === once && JSON.stringify(p.weeks) === rides0, "gymplan: filling again changes nothing, and never a ride");
+    const strong = all().filter((e) => e.id.startsWith("s-")), wk = (d) => p.weeks.find((w) => d >= w.start && d <= addDays0(w.start, 6));
+    assert(strong.length > 15 && strong.every((e) => [1, 4].includes(((new Date(e.d + "T12:00Z").getUTCDay() + 6) % 7) + 1)), "gymplan: strength only on its days");
+    assert(strong.some((e) => e.id === "s-learn") && strong.filter((e) => wk(e.d).phase === "build" && !wk(e.d).recovery).some((e) => /heavy/.test(e.id)), "gymplan: light weeks first, heavy in the build");
+    assert(strong.filter((e) => wk(e.d).phase === "peak" || wk(e.d).phase === "taper").every((e) => /keep|core/.test(e.id)) && strong.every((e) => e.d < addDays0(evDay, -2)), "gymplan: only holding on near the event, nothing in the last two days");
+    const mob = all().filter((e) => e.id.startsWith("m-")), rideAt = (d) => allSessions(p).find((x) => x.date === d);
+    assert(mob.length > 15 && mob.every((e) => !(rideAt(e.d) && AD.isHard(rideAt(e.d))) && !AD.isStrengthDay(p, e.d)) && p.weeks.every((w) => mob.filter((e) => wk(e.d) === w).length <= 2), "gymplan: half an hour of mobility at most twice a week, not on hard or strength days");
+    // One day the coach's, one Watts Next's.
+    p = mk({ days: [4], mob: 0, fresh: false });
+    GP.fillGym(p, tdy);
+    assert(all().length > 6 && all().every((e) => new Date(e.d + "T12:00Z").getUTCDay() === 4), "gymplan: the coach's day stays empty");
+    // What the rider put there, did or took off stays that way.
+    const [a, b, c] = all().map((e) => e.d);
+    G2.putGym(p, G2.gymById("s-hotel"), G2.gymItems(G2.gymById("s-hotel"), []), a, tdy);
+    G2.takeGymOff(p, b, p.gym[b][0].id, tdy);
+    G2.finishGym(p, G2.gymById(p.gym[c][0].id), [], c, { min: 30, sets: 5, of: 9, rpe: 6 });
+    const did = p.gym[c][0].id;
+    GP.fillGym(p, tdy);
+    assert(p.gym[a][0].id === "s-hotel" && !p.gym[b] && p.gym[c][0].id === did && p.gym[c][0].done, "gymplan: the rider's own choice stays");
+    // Readiness: today's session gets light, then goes; tomorrow's doesn't change.
+    p = mk({ mob: 0, fresh: false });
+    const sd2 = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays0(tdy, i)).find((d) => AD.isWeeklyStrength(p, d));
+    GP.fillGym(p, sd2);
+    const full = p.gym[sd2][0].id;
+    p.readiness = { date: sd2, band: "ease" }; GP.fillGym(p, sd2);
+    assert(p.gym[sd2][0].id === "s-core-10", "gymplan: a tired day gets ten minutes of core");
+    p.readiness.band = "rest"; GP.fillGym(p, sd2);
+    assert(!p.gym[sd2] && !AD.isStrengthDay(p, sd2), "gymplan: a day to rest has no strength");
+    p.readiness.band = "go"; GP.fillGym(p, sd2);
+    assert(p.gym[sd2][0].id === full && AD.isStrengthDay(p, sd2), "gymplan: and it comes back when you're fine");
+    // Switched off: everything it put ahead goes, off the calendar too.
+    p.gym[sd2][0].ev = 77; delete p.gymAuto; GP.fillGym(p, sd2);
+    assert(!p.gym && p.pendingDeletes.includes(77), "gymplan: switched off, its sessions go");
+
+    // The page.
+    const was = store.get("train:plan"), kept = store.get("train:kit"), pl = load();
+    if (!pl.strength?.length) store.set("train:plan", JSON.stringify({ ...pl, strength: [1] }));
+    const keep = store.get("train:plan"), wd = load().strength[0];
+    h = await (await req("/watts-next/plan/strength")).text();
+    assert(wd && h.includes(`name="who${wd}" value="coach" checked`) && !h.includes('value="app" checked'), "gymplan: every strength day starts as the coach's");
+    r = await post("/watts-next/plan/strength", { mob: "0", kit: "dumbbells" });
+    assert(r.status === 303 && store.get("train:plan") === keep, "gymplan: saved with nothing chosen writes no plan");
+    const n2 = sent().length;
+    r = await post("/watts-next/plan/strength", { ["who" + wd]: "app", mob: "10", kit: "dumbbells" });
+    let q = load();
+    const out = sent().slice(n2), last = addDays0(tdy, 13);
+    assert(r.headers.get("location").endsWith("/plan?gym=1") && JSON.stringify(q.gymAuto.days) === JSON.stringify([wd]) && Object.values(q.gym).flat().every((e) => e.auto), "gymplan: saved, the plan has its sessions");
+    assert(out.length > 1 && out.every((e) => e.start_date_local.slice(0, 10) <= last) && Object.keys(q.gym).some((d) => d > last), "gymplan: two weeks of them on the calendar");
+    assert(calls.filter((c) => c.url.includes("/events/bulk")).at(-1).init.body.includes("train-mobility-"), "gymplan: sent in one request");
+    h = await (await req("/watts-next/plan?gym=1")).text();
+    assert(h.includes("mobrow") && h.includes("Strength and mobility saved"), "gymplan: the weeks show them");
+    await post("/watts-next/workouts/kit", { kit: "band" });
+    assert(load().gymAuto.kit.join() === "band" && !Object.values(load().gym).flat().some((e) => e.x.includes("goblet")), "gymplan: other equipment, other exercises");
+    const fresh2 = generatePlan(parseGoalForm(form({ type: "ftp", level: "beginner", day2: "60", day4: "60", day6: "120", strength: String(wd) }), tdy), tdy);
+    G2.carryGym(fresh2, load(), tdy); GP.carryAuto(fresh2, load()); GP.fillGym(fresh2, tdy);
+    assert(fresh2.gymAuto.days.includes(wd) && Object.values(fresh2.gym).flat().every((e) => e.auto) && !Object.keys(fresh2.strengthDates || {}).length, "gymplan: a new plan keeps the choice and plans its own");
+    store.set("train:plan", was);
+    kept == null ? store.delete("train:kit") : store.set("train:kit", kept);
+  }
+
   // Man or woman: a setting.
   await post("/watts-next/settings/figure", { body: "robot" });
   assert(!store.has("train:figure"), "figure: only man or woman");

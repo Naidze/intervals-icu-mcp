@@ -123,6 +123,9 @@ body.has-nav:has(.follow) main {
 .f-switch {
   cursor: pointer;
 }
+.f-switch small {
+  font-weight: 400;
+}
 .f-switch input {
   flex: none;
   appearance: none;

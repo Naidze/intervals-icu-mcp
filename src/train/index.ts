@@ -46,6 +46,7 @@ import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookReady } from "./webhook.js";
 import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
 import { followPage } from "./gymfollow.js";
+import { gymPlanPage, kitChanged, saveGymPlan } from "./gymplanpage.js";
 import { FIGURE_SLOT, NEXT_SLOT, NextRide, SIDE_END, SIDE_START, TABS_END, TABS_START, cleanTabs, sideHtml, tabsHtml } from "./layout.js";
 import { render } from "./jsx.js";
 import { prefetch, readCache } from "./kvread.js";
@@ -345,6 +346,11 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     return plan ? weekPage(base, plan) : redirect(base + "/plan/new");
   }
   if (path === "/plan/week" && method === "POST") return changeWeek(ctx, await request.formData(), today);
+  if (path === "/plan/strength" && method === "GET") {
+    const [plan, kit] = await Promise.all([loadPlan(env), loadKit(env)]);
+    return plan ? gymPlanPage(base, plan, kit, today) : redirect(base + "/plan/new");
+  }
+  if (path === "/plan/strength" && method === "POST") return saveGymPlan(ctx, await request.formData(), today);
   if (path === "/plan/thisweek" && method === "GET") {
     const plan = await loadPlan(env);
     return plan && weekOf(plan, today) ? thisWeekPage(base, plan, today) : redirect(base + (plan ? "/plan" : "/plan/new"));
@@ -515,6 +521,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/workouts/kit" && method === "POST") {
     const form = await request.formData(), back = String(form.get("back") || "");
     await saveKit(env, form.getAll("kit").map(String));
+    await kitChanged(env, owner, form.getAll("kit").map(String), today);
     return redirect(base + (/^\/workouts[/?]/.test(back) ? back : "/workouts?s=strength"));
   }
   // Building a session: a new one, a copy of a library one (its id), or changing an own one.
