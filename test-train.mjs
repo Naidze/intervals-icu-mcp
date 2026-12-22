@@ -557,7 +557,7 @@ assert(r.headers.get("location").endsWith("err=1") && store.get("train:owner") =
 r = await post("/watts-next/settings", { owner: "i1" });
 assert(r.headers.get("location").endsWith("saved=1") && store.get("train:owner") === "i1", "member picked");
 html = await (await req("/watts-next/workouts/ss-2x20")).text();
-assert(html.includes("FTP 250 W") && html.includes("225 W"), "FTP now comes from the picked member's account");
+assert(html.includes("at 225 W") && html.includes("<dt>TSS"), "FTP now comes from the picked member's account");
 // --- settings: change FTP (written to the Intervals.icu Ride settings) ---
 html = await (await req("/watts-next/settings")).text();
 assert(html.includes('id="ftp"') && html.includes('name="ftp"') && html.includes('value="250"') && html.includes("Now 250 W in Intervals.icu."), "settings has an FTP field with the current FTP");
@@ -669,7 +669,7 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   dp = JSON.parse(store.get("train:plan"));
   assert(r.status === 303 && dp.strengthDates[sd.date] && !allSessions(dp).some((x) => x.date === sd.date) && calls.filter((c) => c.init.method === "DELETE").length === nDel2 + 1 && dp.log[0].text.startsWith("Made " + sd.date), "making it a strength day removes the ride from Intervals.icu and logs it");
   html = await (await req("/watts-next/day/" + sd.date)).text();
-  assert(html.includes("Strength day: your strength session instead of") && html.includes('value="unstrength"'), "the strength day page offers undo");
+  assert(html.includes("<h1>Strength day</h1>") && html.includes("Your strength session instead of") && html.includes('value="unstrength"'), "the strength day page offers undo");
   html = await (await req("/watts-next/plan")).text();
   assert(html.includes(">Strength training</a>"), "the plan page lists the one-off strength day");
   r = await post("/watts-next/day/" + sd.date, { action: "unstrength" });
@@ -1733,7 +1733,7 @@ await post("/watts-next/plan/end", {});
   {
     const dp = { start: "2026-11-30", goal: { date: "2027-03-01" }, weeks: [{ start: "2026-11-30", n: 1, phase: "base", sessions: [{ date: d, workoutId: "rec-30", original: "th-3x10", adapted: "rest", role: "endurance", status: "planned" }] }], log: [] };
     const page = await (await dayPage({ base: "/watts-next", ftp: 250, url: new URL("https://x/watts-next/day/" + d) }, dp, d, d)).text();
-    assert(page.includes('class="cardfoot"') && page.includes('name="workout" value="th-3x10"') && page.includes("Bring back"), "the adjusted ride's day page can put the planned workout back too");
+    assert(page.includes('class="flash flashfoot"') && page.includes('name="workout" value="th-3x10"') && page.includes("Bring back"), "the adjusted ride's day page can put the planned workout back too");
     dp.weeks[0].sessions[0].status = "done";
     assert(!(await (await dayPage({ base: "/watts-next", ftp: 250, url: new URL("https://x/watts-next/day/" + d) }, dp, d, d)).text()).includes("Bring back"), "not once it's done");
   }
@@ -2154,7 +2154,7 @@ if (!allSessions(p1).some((s) => s.date === yday)) {
   assert(sc.score >= 9 && sc.scored.exec >= 0.95 && sc.scored.power && calls.some((c) => c.url.includes("/activity/i9/streams?types=watts")), `a ride that follows the plan scores high (${sc.score})`);
   const dh = await (await req("/watts-next/day/" + yday)).text();
   assert(dh.includes("Workout score") && dh.includes(sc.score.toFixed(1)), "the day page shows the workout score");
-  assert(dh.includes("<span>Your ride</span><b>Zwift - Watopia</b>") && dh.includes("35.2 km") && dh.includes("<dt>NP</dt><dd>196 W</dd>") && dh.includes("<dt>HR · max 168</dt><dd>141 bpm</dd>") && dh.includes("70 of 73 min"), "the day page shows the ride itself and what the score compared");
+  assert(dh.includes("Zwift - Watopia") && dh.includes("35.2 km") && dh.includes("<dt>NP</dt><dd>196 W</dd>") && dh.includes("<dt>HR, max 168</dt><dd>141 bpm</dd>") && dh.includes("70 of 73 min"), "the day page shows the ride itself and what the score compared");
   const tr = JSON.parse(store.get("train:ride:" + yday));
   assert(tr.step === 30 && tr.w.length === Math.ceil(MOCKS[0].data.length / 30) && dh.includes('class="gride"') && dh.includes("Your power"), "the ride's power is drawn over the planned graph");
   assert(tr.h.length === tr.w.length && tr.h.every((v) => v > 0) && dh.includes('class="ghr"') && dh.includes("bpm") && dh.includes("Heart rate"), "heart rate is drawn as a second line, dropouts left out");
@@ -2861,7 +2861,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   html = await (await req("/watts-next/settings")).text();
   assert(html.includes("<b>4:20/km</b>, set here"), "settings show the pace that was set");
   html = await (await req("/watts-next/workouts/run-th-3x10")).text();
-  assert(html.includes("Threshold 4:20/km") && html.includes("Distance") && html.includes("Target TSS") && html.includes(`${fmtPace(paceAt(99, SPEED))}/km`) && html.includes("← Threshold"), "a run's page shows paces, distance and target TSS");
+  assert(html.includes("Threshold · Level") && html.includes("Distance") && html.includes("<dt>TSS") && html.includes(`${fmtPace(paceAt(99, SPEED))}/km`) && html.includes("← Threshold"), "a run's page shows paces, distance and target TSS");
   const sp = await loadPlan(env);
   const day = allSessions(sp).find((x) => x.status === "planned" && x.date >= new Date().toISOString().slice(0, 10))?.date;
   calls.length = 0;
@@ -2871,7 +2871,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(allSessions(after).find((x) => x.date === day).workoutId === "run-th-3x10" && ev?.type === "Run" && ev.description.includes(`${fmtPace(paceAt(97, SPEED))}-${fmtPace(paceAt(101, SPEED))}/km Pace`), "a run put on the cycling plan goes to the calendar as a Run with paces");
   assert(!JSON.parse(store.get("train:plan")).runPace && after.runPace === store.get("train:runpace") * 1, "the pace rides along with the plan without being saved in it");
   html = await (await req(`/watts-next/day/${day}`)).text();
-  assert(html.includes("Change this run") && html.includes("Skip this run") && html.includes("Easy run instead") && html.includes("Threshold 4:20/km"), "the day page talks about the run");
+  assert(html.includes("Change this run") && html.includes("Skip this run") && html.includes("Easy run instead") && /Runs th(is|at) week/.test(html), "the day page talks about the run");
   // Heart rate targets instead of pace: % of LTHR, bpm in the app; short reps keep their pace.
   const { lthrPct } = await import("./src/train/sport.js");
   assert(lthrPct(99) === 98 && lthrPct(80) === 86 && lthrPct(70) === 80 && lthrPct(106) === 102 && lthrPct(200) === 106, "% of threshold pace maps onto % of LTHR along the zones");
@@ -2893,7 +2893,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   html = await (await req("/watts-next/settings")).text();
   assert(/value="hr" checked/.test(html) && html.includes("LTHR (180 bpm)"), "the setting shows the LTHR it uses");
   html = await (await req("/watts-next/workouts/run-th-3x10")).text();
-  assert(html.includes("LTHR 180 bpm") && html.includes("176 bpm"), "a run's page shows heart rate targets");
+  assert(html.includes("176 bpm"), "a run's page shows heart rate targets");
   calls.length = 0;
   await post("/watts-next/plan/sync", {});
   const hev = calls.filter((c) => c.url.includes("/events/bulk")).flatMap((c) => JSON.parse(c.init.body)).find((e) => e.start_date_local.startsWith(day));
@@ -4018,7 +4018,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     assert(!off.includes('class="debrief"') && !off.includes('class="hpins"'), "debrief: Today without one shows no empty part");
   }
   const html = await dayPage({ base: "/watts-next", ftp: FTP, thr: { ftp: FTP }, url: new URL("https://x/watts-next/day/2026-12-15"), trace: { step: 30, ftp: FTP, w: traceOf(faded.watts), h: traceOf(faded.hr, true) }, debrief: { d: df, cmp: c } }, { ...plan, start: "2026-11-30", weeks: [{ n: 1, start: "2026-11-30", phase: "base", sessions: plan.weeks[0].sessions.map((s) => ({ ...s, actual: { ...s.actual, time: 3600, load: 60, score: 8 } })) }] }, "2026-12-15", "2026-12-22").text();
-  assert((html.match(/class="gpin /g) || []).length === df.moments.length && /class="debrief"/.test(html) && /Against the last time you did it/.test(html) && /coach\?ask=/.test(html), "debrief: the day page shows it with a pin on the graph for each moment");
+  assert((html.match(/<div class="hpins"[^]*?<\/div>/)?.[0].match(/<i /g) || []).length === df.moments.length && /Rep by rep/.test(html) && /class="debrief"/.test(html) && /Against the last time you did it/.test(html) && /coach\?ask=/.test(html), "debrief: the day page shows it with a pin on the graph for each moment");
   assert(/ × \d+ min at a target of \d+ W/.test(debriefLine(df)) && todayLine({ ...plan, weeks: [{ sessions: [{ ...cur, date: "2026-12-22", actual: { time: 3600, debrief: debriefLine(df) } }] }] }, "2026-12-22").includes(debriefLine(df)), "debrief: the coach's note gets the reps");
 }
 

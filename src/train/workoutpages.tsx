@@ -1,10 +1,12 @@
 // The workout library (/workouts) and one workout (/workouts/<id>), as JSX with Tailwind.
 
 import { DATE_RE, addDays } from "../util.js";
-import { PowerGraph, StepRows, ZoneLegend, longDur, summaryLine } from "./graph.js";
+import { PowerGraph, longDur, summaryLine } from "./graph.js";
 import type { Child } from "./jsx.js";
 import { trainPage } from "./layout.js";
-import { FuelNote } from "./cards.js";
+import { TssTip } from "./cards.js";
+import { fuelFor } from "./fuel.js";
+import { Hero, HeroStats, WorkoutFolds } from "./todaypage.js";
 import { dayLabel } from "./planpages.js";
 import { fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
 import { categoriesFor, flatten, libraryFor } from "./workouts.js";
@@ -222,21 +224,11 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
 const runKm = (w: Workout, speed: number) =>
   Math.round(flatten(w.steps).reduce((m: number, x: any) => m + (x.d * speed * (x.p != null ? x.p : (x.from + x.to) / 2)) / 100, 0) / 100) / 10;
 
-const Stat = ({ value, label }: { value: Child; label: string }) => (
-  <div>
-    <b>{value}</b>
-    <span>{label}</span>
-  </div>
-);
-
-// One card, one date, then a footer-style row per action (what it does on the left, one short button right).
-// The buttons post the same form to different places (formaction).
 const UseRow = ({ title, note, action, button }: { title: string; note: Child; action: string; button: string }) => (
-  <div class="cardfoot">
+  <div class="actrow">
     <span>
-      <b class="font-semibold text-ink">{title}</b>
-      <br />
-      {note}
+      <b>{title}</b>
+      <small>{note}</small>
     </span>
     <button class="ghost small" type="submit" formaction={action}>
       {button}
@@ -250,56 +242,46 @@ export function workoutPage({ base, url, owner, ftp, thr = ftp }: PageCtx, w: Wo
   const sport = sportOf(w);
   const cat = categoriesFor(sport).find((c) => c.id === w.cat);
   const forDay = DATE_RE.test(url.searchParams.get("for") || "") ? url.searchParams.get("for") : today;
+  const fuel = fuelFor(w);
   return trainPage(
     base,
     w.name,
-    <>
+    <div class="tday">
       <a class="back" href={`${base}/workouts?${sport === "run" ? "s=run&" : ""}c=${w.cat}`}>
         ← {cat!.name}
       </a>
       {msg ? <div class="flash err">{msg}</div> : sent && DATE_RE.test(sent) ? <div class="flash ok">Added to your Intervals.icu calendar on {dayLabel(sent)}.</div> : null}
-      <div class="card">
-        <div class="ghead">
-          <h2>{w.name}</h2>
-          <span>{summaryLine(w, U(w))}</span>
-        </div>
-        <PowerGraph steps={w.steps} units={U(w)} />
-        <ZoneLegend steps={w.steps} units={U(w)} />
-        <div class="stats">
-          <Stat value={longDur(w.duration)} label="Duration" />
-          {sport === "run" && thr?.pace ? <Stat value={`≈ ${runKm(w, thr.pace)} km`} label="Distance" /> : null}
-          <Stat value={w.tss} label="Target TSS" />
-          <Stat value={(w.if as number).toFixed(2)} label="Intensity" />
-          <Stat value={`${w.level}/10`} label="Level" />
-        </div>
-        <p class="note text-[15px] text-ink">{w.about as string}</p>
-        <FuelNote w={w} />
-        <StepRows steps={w.steps} units={U(w)} />
-      </div>
-      <h2>Use this workout</h2>
+      <Hero eyebrow={`${cat!.name} · Level ${w.level} of 10`} title={w.name}>
+        <p class="lead">
+          {summaryLine(w, U(w))}. {w.about as string}
+        </p>
+      </Hero>
+      <PowerGraph steps={w.steps} units={U(w)} hero="hw" />
+      <HeroStats
+        items={[
+          [longDur(w.duration), "Duration"],
+          sport === "run" && thr?.pace ? [`≈ ${runKm(w, thr.pace)} km`, "Distance"] : fuel?.per ? [fuel.per, "Carbs"] : null,
+          [w.tss, <>TSS<TssTip /></>],
+          [(w.if as number).toFixed(2), "Intensity"],
+        ]}
+      />
+      <WorkoutFolds w={w} units={U(w)} about={false} />
       {plan || owner ? (
-        <form class="card" method="post" action={plan ? `${base}/plan/put` : `${base}/workouts/${w.id}/send`}>
+        // One date, then a row per action. The buttons post the same form to different places (formaction).
+        <form method="post" action={plan ? `${base}/plan/put` : `${base}/workouts/${w.id}/send`}>
+          <h2>Use this workout</h2>
           <input type="hidden" name="action" value="set" />
           <input type="hidden" name="workout" value={w.id} />
-          <div class="flex items-center justify-between gap-4">
-            <label for="d" class="m-0">
-              Day
-            </label>
-            <input id="d" class="w-[190px]" type="date" name="date" value={plan ? forDay! : today} min={addDays(today, -1)} required />
+          <div class="actrow">
+            <label for="d">Day</label>
+            <input id="d" type="date" name="date" value={plan ? forDay! : today} min={addDays(today, -1)} required />
           </div>
-          {plan ? (
-            <UseRow
-              title="Put on my plan"
-              note={`Replaces that day's ${sport === "run" ? "workout" : "ride"} and updates your calendar.`}
-              action={`${base}/plan/put`}
-              button="Use"
-            />
-          ) : null}
-          {owner ? <UseRow title={plan ? "Only add to calendar" : "Add to calendar"} note="Sends it to Intervals.icu, then on to Zwift, Garmin or Wahoo. Sending it again for the same day replaces it." action={`${base}/workouts/${w.id}/send`} button="Send" /> : null}
+          {plan ? <UseRow title="Put on my plan" note={`Replaces that day's ${sport === "run" ? "workout" : "ride"} and updates your calendar.`} action={`${base}/plan/put`} button="Use" /> : null}
+          {owner ? <UseRow title={plan ? "Only add to calendar" : "Add to calendar"} note="Goes to Intervals.icu, then on to Zwift, Garmin or Wahoo. Sending it again for the same day replaces it." action={`${base}/workouts/${w.id}/send`} button="Send" /> : null}
         </form>
       ) : null}
       {owner ? null : <NeedOwner base={base} />}
-    </>,
+    </div>,
     { active: "/workouts", status: msg ? 502 : 200 }
   );
 }

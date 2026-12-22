@@ -3,12 +3,12 @@
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
 import { chooseMain, isRun, sessionsOn, isStrengthSkipped, isWeeklyStrength, logChanges, rematchRide, unmatchRide } from "./adapt.js";
-import { Hover, PowerGraph, StepRows, ZoneLegend, longDur, summaryLine } from "./graph.js";
+import { Hover, PowerGraph, longDur, summaryLine } from "./graph.js";
 import type { Child } from "./jsx.js";
-import { ActionList, trainPage, type Action } from "./layout.js";
+import { ActRow, OpenRow, trainPage } from "./layout.js";
 import { alternatives, makeStrength, moveSession, moveTargets, sessionAt, setWorkout, skipSession, skipStrength, undoStrength, unskipSession, unskipStrength } from "./manage.js";
 import { allSessions, isFocused, weekLoad, weekOf } from "./plan.js";
-import { dayLabel as dayLabelJs } from "./planpages.js";
+import { dayLabel as dayLabelJs, daysBetween, roleName } from "./planpages.js";
 const dayLabel = dayLabelJs as (day: string, opts?: Intl.DateTimeFormatOptions) => string;
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { SPORTS, fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
@@ -18,26 +18,22 @@ import { TrainingStatus } from "./readypage.js";
 import { YearRow } from "./year.js";
 import { ProfileRow } from "./profilepage.js";
 import { ABILITY } from "./profile.js";
-import { debriefPins } from "./debriefcard.js";
-import { FuelNote, DoneWorkout, LiftCards, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
+import { Debrief, Reps, askHref, debriefPins, repCount } from "./debriefcard.js";
+import { AlsoLine, LiftCards, RideLegend, ScoreLine, TeLine, TssTip, scoreVerdict } from "./cards.js";
+import { fuelFor } from "./fuel.js";
+import { teFor } from "./garminready.js";
+import { scoreClass, scoreText } from "./score.js";
+import { Fold, Hero, HeroStats, WorkoutFolds } from "./todaypage.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
-// "8 steps": every step you'd ride, a repeat block's steps counted once per repeat.
-const stepTotal = (list: any[]): number => list.reduce((n, x) => n + (x.reps ? x.reps * stepTotal(x.steps || []) : 1), 0);
-const stepCount = (list: any[]) => {
-  const n = stepTotal(list || []);
-  return `${n} step${n === 1 ? "" : "s"}`;
-};
 const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };
 
-function AltList({ base, date, title, list, thr, id }: { base: string; date: string; title: string; list: any[]; thr: any; id?: string }) {
+function AltList({ base, date, title, list, thr }: { base: string; date: string; title: string; list: any[]; thr: any }) {
   if (!list.length) return null;
   const U = unitsOf(thr);
   return (
     <>
-      <h3 class="alt" id={id}>
-        {title}
-      </h3>
+      <h3 class="alt">{title}</h3>
       <div class="alts">
         {list.map((w) => (
           <form method="post" action={`${base}/day/${date}`}>
@@ -74,31 +70,26 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   const s = sessionAt(plan, date);
   const msg = url.searchParams.get("msg");
   const err = url.searchParams.get("err");
-  const head = (
-    <>
-      <a class="back" href={`${base}/`}>
-        ← Today
-      </a>
-      {err ? <div class="flash err">{err}</div> : msg ? <div class="flash ok">{msg}</div> : null}
-      <h1>{dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}</h1>
-    </>
-  );
-  // The day's finished sessions that weren't the plan (strength, runs, extra rides...) go below the planned one.
-  const extras = (
-    <>
-      <LiftCards plan={plan} date={date} traces={liftTrace} base={base} te={te} />
-      <RunLine plan={plan} date={date} />
-    </>
-  );
+  const day = dayLabel(date, { weekday: "long", day: "numeric", month: "long" });
+  const post = `${base}/day/${date}`;
+  const others = sessionsOn(plan, date);
   const editable = date >= today && weekOf(plan, date);
   // Today's own day page belongs to Today; any other day to Plan.
-  const page = (title: string, body: Child) => trainPage(base, title, <>{head}{body}</>, { active: date === today ? "" : "/plan" });
-  const others = (items: (Action | false | null)[]) => (
-    <>
-      <h2>Other options</h2>
-      <ActionList items={items} />
-    </>
-  );
+  const page = (title: string, body: Child) =>
+    trainPage(
+      base,
+      title,
+      <div class="tday">
+        <a class="back" href={`${base}/`}>
+          ← Today
+        </a>
+        {err ? <div class="flash err">{err}</div> : msg ? <div class="flash ok">{msg}</div> : null}
+        {body}
+      </div>,
+      { active: date === today ? "" : "/plan" }
+    );
+  // The day's finished sessions that weren't the plan (strength, runs, extra rides...).
+  const Cards = () => <LiftCards plan={plan} date={date} traces={liftTrace} base={base} te={te} />;
 
   const oneOff = plan.strengthDates?.[date];
   if (oneOff) {
@@ -106,91 +97,146 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
     return page(
       "Strength day",
       <>
-        <p class="sub">Strength day: your strength session{was ? ` instead of ${was.name}` : ""}. No hard ride today or tomorrow.</p>
-        {extras}
-        {editable
-          ? others([{ action: `${base}/day/${date}`, fields: { action: "unstrength" }, title: <>Make it a riding day again</>, sub: was ? <>{was.name} comes back.</> : <>It stops being a strength day.</> }])
-          : null}
+        <Hero eyebrow={day} title="Strength day">
+          <p class="lead">Your strength session{was ? ` instead of ${was.name}` : ""}. No hard ride today or tomorrow.</p>
+        </Hero>
+        <div class="dayrest">
+          <Cards />
+          <RunLine plan={plan} date={date} />
+        </div>
+        {editable ? <ActRow title="Make it a riding day again" sub={was ? `${was.name} comes back.` : "It stops being a strength day."} button="Undo" action={post} fields={{ action: "unstrength" }} /> : null}
       </>
     );
   }
   const weekly = isWeeklyStrength(plan, date);
   const skippedLift = isStrengthSkipped(plan, date);
   // A weekly strength day can be skipped this once (and put back); any other day can become a strength day.
-  const strengthAction: Action | false = !!editable && (
-    weekly
-      ? { action: `${base}/day/${date}`, fields: { action: "skipstrength" }, title: <>Skip strength this time</>, sub: <>Only this day becomes a normal day. Your weekly strength days stay.</> }
-      : skippedLift
-        ? { action: `${base}/day/${date}`, fields: { action: "unskipstrength" }, title: <>Make it a strength day again</>, sub: <>No hard ride the next day.</> }
-        : {
-            action: `${base}/day/${date}`,
-            fields: { action: "strength" },
-            title: <>Make this a strength day</>,
-            sub: <>{s ? "The ride comes off your calendar. " : ""}No hard ride the next day.</>,
-          }
+  const strengthRow = !editable ? null : weekly ? (
+    <ActRow title="Skip strength this time" sub="Only this day becomes a normal day. Your weekly strength days stay." button="Skip" label="Skip strength this time" action={post} fields={{ action: "skipstrength" }} />
+  ) : skippedLift ? (
+    <ActRow title="Make it a strength day again" sub="No hard ride the next day." button="Undo" action={post} fields={{ action: "unskipstrength" }} />
+  ) : (
+    <ActRow title="Make this a strength day" sub={`${s ? "The ride comes off your calendar. " : ""}No hard ride the next day.`} button="Change" action={post} fields={{ action: "strength" }} />
   );
 
   if (!s) {
     return page(
       weekly ? "Strength day" : "Rest day",
       <>
-        <p class="sub">
-          {weekly ? "Strength day (one of your weekly strength days)." : plan.runs?.[date] ? "No ride planned." : skippedLift ? "Rest day. You skipped strength this time." : "Rest day."}
-        </p>
-        {extras}
-        {editable ? (
-          <div class="card rowcard">
-            <div class="cardfoot">
-              <span>Want to ride{weekly ? " anyway" : ""}? Pick any workout in the library and use “Put on my plan”.</span>
-              <a class="btn ghost small" href={`${base}/workouts?for=${date}`}>
-                Pick a workout
-              </a>
-            </div>
-          </div>
-        ) : null}
-        {strengthAction ? others([strengthAction]) : null}
+        <Hero eyebrow={day} title={weekly ? "Strength day" : plan.runs?.[date] ? "No ride planned" : "Rest day"}>
+          {weekly || skippedLift ? <p class="lead">{weekly ? "One of your weekly strength days." : "You skipped strength this time."}</p> : null}
+        </Hero>
+        <div class="dayrest">
+          <Cards />
+          <RunLine plan={plan} date={date} />
+        </div>
+        {editable ? <ActRow title={`Want to ride${weekly ? " anyway" : ""}?`} sub="Pick any workout in the library and use “Put on my plan”." button="Pick a workout" href={`${base}/workouts?for=${date}`} /> : null}
+        {strengthRow}
       </>
     );
   }
   const w = workoutById(s.workoutId);
-  const card = (
-    <>
-      <div class="card">
-        <div class="ghead">
-          <h2>
-            <a href={`${base}/workouts/${w.id}`}>{w.name}</a>
-          </h2>
-          <span>
-            {summaryLine(w, U(w))} · {w.tss} TSS
-            <TssTip />
-          </span>
-        </div>
-        <div class="tag">
-          {STATUS[s.status]}
-          {s.adapted ? " · adjusted" : ""}
-        </div>
-        <PowerGraph steps={w.steps} units={U(w)} ride={s.status === "done" ? trace : null} pins={debriefPins(debrief)} />
-        <ZoneLegend steps={w.steps} units={U(w)} />
-        {s.status === "done" ? <DoneWorkout base={base} debrief={debrief} s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : null}
-        <p class="note text-[15px] text-ink">{w.about}</p>
-        {isFocused(s) && ABILITY[plan.focus?.id] ? (
-          <p class="note">
-            This one trains your weak spot, {ABILITY[plan.focus.id].about}. It took the place of {workoutById(s.focus.from)?.name || "another key ride"}. <a href={`${base}/profile`}>Rider profile</a>
+  const u = U(w);
+  const sport = SPORTS[sportOf(w)], noun = sport.noun, run = sportOf(w) === "run";
+  const done = s.status === "done";
+  const a: any = s.actual;
+  const status = [day, s.status === "planned" ? roleName(plan, s, w) : STATUS[s.status], s.adapted ? "adjusted" : ""].filter(Boolean).join(" · ");
+  const hasOriginal = s.original && s.original !== s.workoutId;
+  const open = s.status === "planned" && !!editable;
+
+  // A key ride put here for the rider's weak spot (Rider profile) says so.
+  const weak = isFocused(s) && ABILITY[plan.focus?.id] ? (
+    <p class="note">
+      This one trains your weak spot, {ABILITY[plan.focus.id].about}. It took the place of {workoutById(s.focus.from)?.name || "another key ride"}. <a href={`${base}/profile`}>Rider profile</a>
+    </p>
+  ) : null;
+
+  // ----- what you did -----
+  const Done = () => {
+    const r = a?.ride || {};
+    const stats: ([Child, Child] | null)[] = [
+      r.avg ? [`${r.avg} W`, "Average"] : null,
+      r.np ? [`${r.np} W`, "NP"] : null,
+      r.pace ? [fmtPace(r.pace), "Pace /km"] : null,
+      r.hr ? [`${r.hr} bpm`, r.maxHr ? `HR, max ${r.maxHr}` : "Heart rate"] : null,
+      r.dist ? [`${r.dist} km`, "Distance"] : null,
+    ];
+    const effect = teFor(te, r.start ? { start: r.start } : { name: r.name, sport: r.run ? "run" : "ride" });
+    const hasEffect = !!effect && (effect.te != null || effect.ate != null);
+    const reps = repCount(debrief);
+    const name = [a?.score != null ? "Score" : "", hasEffect ? "training effect" : ""].filter(Boolean).join(" and ") || (s.rpe ? "Your rating" : "");
+    return (
+      <>
+        <Hero
+          eyebrow={status}
+          title={w.name}
+          href={`${base}/workouts/${w.id}`}
+          side={
+            a?.score != null ? (
+              <div class={`bigscore ${scoreClass(a.score)}`}>
+                <b>{scoreText(a.score)}</b>
+                <small>Score</small>
+              </div>
+            ) : null
+          }
+        >
+          <p class="lead">
+            {a ? `${longDur(a.time || 0)} · ${a.load} TSS` : summaryLine(w, u)}
+            {a?.score != null ? ` · ${scoreVerdict(a.score)}` : ""}
           </p>
+          {r.name && r.name !== w.name ? <p class="note m-0">{r.name}</p> : null}
+        </Hero>
+        <PowerGraph steps={w.steps} units={u} ride={trace} hero="hd" pins={debriefPins(debrief)} />
+        <RideLegend trace={trace} steps={w.steps} bare />
+        {stats.some(Boolean) ? <HeroStats items={stats} /> : null}
+        <AlsoLine s={s} cards={others.some((x) => x.kind === "ride")} />
+        {hasOriginal ? <p class="note">Originally {workoutById(s.original).name}.</p> : null}
+        {weak}
+        <Debrief base={base} date={date} data={debrief} short />
+        {reps ? (
+          <Fold name="Rep by rep" hint={`${reps} reps, target ${debrief.d.reps[0].target} W`}>
+            <Reps d={debrief.d} />
+          </Fold>
         ) : null}
-        {s.status === "planned" ? <FuelNote w={w} /> : null}
-        {s.original && s.original !== s.workoutId && !(s.status === "planned" && date >= today) ? <p class="note">Originally {workoutById(s.original).name}.</p> : null}
-        {/* The steps fold away: closed once the workout is done (the result panel is what matters then), open before. */}
-        <details class="stepsx" open={s.status !== "done"}>
-          <summary>
-            <span>Workout steps</span>
-            <em>{stepCount(w.steps)}</em>
-          </summary>
-          <StepRows steps={w.steps} units={U(w)} />
-        </details>
-        {s.original && s.original !== s.workoutId && s.status === "planned" && date >= today ? (
+        {name ? (
+          <Fold name={name.charAt(0).toUpperCase() + name.slice(1)} hint={[a?.score != null ? scoreText(a.score) : "", s.rpe ? `RPE ${s.rpe}` : ""].filter(Boolean).join(" · ")}>
+            <div class="done">
+              <ScoreLine s={s} w={w} />
+              <TeLine a={effect} />
+              {s.rpe ? <p class="note m-0">You rated it RPE {s.rpe}.</p> : null}
+            </div>
+          </Fold>
+        ) : null}
+        <WorkoutFolds w={w} units={u} fuel={false} />
+      </>
+    );
+  };
+  // ----- what's planned (or was missed or skipped) -----
+  const Planned = () => {
+    const week = weekOf(plan, date);
+    const rides = (week?.sessions || []).filter((x: any) => x.status !== "skipped").sort((x: any, y: any) => x.date.localeCompare(y.date));
+    const nth = rides.indexOf(s) + 1, toGo = daysBetween(today, date), fuel = fuelFor(w);
+    // The first sentence says what it is; the rest is with the steps.
+    const about = String(w.about || "").split(/(?<=[.!?])\s/)[0];
+    return (
+      <>
+        <Hero eyebrow={status} title={w.name} href={`${base}/workouts/${w.id}`}>
+          <p class="lead">
+            {summaryLine(w, u)}. {about}
+          </p>
+        </Hero>
+        <PowerGraph steps={w.steps} units={u} hero="hd" />
+        <HeroStats
+          items={[
+            s.status === "planned" && toGo > 0 ? [toGo, toGo === 1 ? "Day to go" : "Days to go"] : null,
+            fuel?.per ? [fuel.per, "Carbs"] : null,
+            [w.tss, <>TSS<TssTip /></>],
+            nth ? [`${nth} of ${rides.length}`, `${run ? "Runs" : "Rides"} ${week === weekOf(plan, today) ? "this" : "that"} week`] : null,
+          ]}
+        />
+        {hasOriginal && open ? (
           // Adjusted (readiness, coach, a swap): one tap puts the planned workout back, as on Today.
-          <form method="post" action={`${base}/day/${date}`} class="cardfoot">
+          <form method="post" action={post} class="flash flashfoot">
             <input type="hidden" name="action" value="set" />
             <input type="hidden" name="workout" value={s.original} />
             <span>
@@ -198,35 +244,56 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
             </span>
             <button class="ghost small" type="submit">Bring back</button>
           </form>
+        ) : hasOriginal ? (
+          <p class="note">Originally {workoutById(s.original).name}.</p>
         ) : null}
-        {s.status === "done" && s.actual ? <ShareFoot base={base} date={date} run={w?.sport === "run"} /> : null}
-        {s.status === "done" && s.actual?.ids?.length ? <UnmatchButton base={base} date={date} /> : null}
-      </div>
-      {extras}
+        {weak}
+        <WorkoutFolds w={w} units={u} />
+      </>
+    );
+  };
+  // Commutes stay folded; a session, a run or a ride that could count for the open workout is shown.
+  const also = others.length ? (
+    <Fold name="Also this day" hint={`${others.length === 1 ? others[0].name || "1 session" : `${others.length} sessions`} · ${longDur(others.reduce((t, x) => t + (x.time || 0), 0))}`} open={others.some((x) => !x.commute)}>
+      <Cards />
+    </Fold>
+  ) : null;
+  const top = (
+    <>
+      {done ? <Done /> : <Planned />}
+      {also}
+      <RunLine plan={plan} date={date} />
     </>
   );
 
-  if (!editable || (s.status !== "planned" && s.status !== "skipped")) return page(w.name, card);
-  if (s.status === "skipped") {
+  if (done)
     return page(
       w.name,
       <>
-        {card}
-        {others([{ action: `${base}/day/${date}`, fields: { action: "unskip" }, title: <>Bring it back</>, sub: <>It goes back on your Intervals.icu calendar.</> }])}
+        {top}
+        {debrief && base ? <ActRow title="Go deeper" sub="Your coach has these numbers." button="Ask" label="Ask your coach about this ride" href={askHref(base, date)} /> : null}
+        {a ? <ActRow title="Share" sub="Post it to your story, on a photo or as a sticker." button="Share" label={`Share this ${noun}`} href={`${base}/share/${date}`} /> : null}
+        {a?.ids?.length ? <ActRow title="Not this workout?" sub="Keep it as an extra ride." button="Remove from plan" action={post} fields={{ action: "unmatch" }} /> : null}
       </>
     );
-  }
+  if (s.status === "skipped" && editable)
+    return page(
+      w.name,
+      <>
+        {top}
+        <ActRow title="Bring it back" sub="It goes back on your Intervals.icu calendar." button="Bring back" action={post} fields={{ action: "unskip" }} />
+      </>
+    );
+  if (!open) return page(w.name, top);
   const alt = alternatives(s);
-  const noun = SPORTS[sportOf(w)].noun;
   const targets = moveTargets(plan, date, today);
   return page(
     w.name,
     <>
-      {card}
+      {top}
+      {/* Today's Change button jumps here. */}
       <h2 id="move">Change this {noun}</h2>
-      {/* Today's Change button and the Plan page jump here (#move = the section heading, #swap, #shorter). */}
-      <div class="card" id="swap">
-        {alt.shorter.length ? null : <span id="shorter"></span>}
+      <OpenRow title="Swap the workout" sub="Similar, shorter, easier or from the library." button="Swap">
         {/* The way out of the suggestions comes first, so it's seen before the long list (same row style as card footers). */}
         <div class="cardhead">
           <span>None of these? Pick any workout from the library.</span>
@@ -235,31 +302,30 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
           </a>
         </div>
         <AltList base={base} date={date} title="Similar" list={alt.similar} thr={thr} />
-        <AltList base={base} date={date} title="Shorter" list={alt.shorter} thr={thr} id="shorter" />
+        <AltList base={base} date={date} title="Shorter" list={alt.shorter} thr={thr} />
         <AltList base={base} date={date} title="Easier" list={alt.easier} thr={thr} />
         <AltList base={base} date={date} title="Harder" list={alt.harder} thr={thr} />
         <AltList base={base} date={date} title={`Easy ${noun} instead`} list={alt.easy} thr={thr} />
-      </div>
-      {/* Moving the day comes after the swap picks: swapping is the more common change. */}
-      <form class="card row mt-3" method="post" action={`${base}/day/${date}`}>
-        <input type="hidden" name="action" value="move" />
-        <div class="grow">
-          <label for="to">Move to</label>
-          <select id="to" name="to">
-            {targets.map((t) => (
-              <option value={t.date}>
-                {dayLabel(t.date)}
-                {t.other ? ` (swap with ${workoutById(t.other.workoutId).name})` : " (rest day)"}
-              </option>
-            ))}
-          </select>
-        </div>
-        <button type="submit">Move</button>
-      </form>
-      {others([
-        { action: `${base}/day/${date}`, fields: { action: "skip" }, title: <>Skip this {noun}</>, sub: <>It's removed from your Intervals.icu calendar.</>, danger: true },
-        strengthAction,
-      ])}
+      </OpenRow>
+      <OpenRow title="Move it" sub="To another day." button="Move">
+        <form class="row" method="post" action={post}>
+          <input type="hidden" name="action" value="move" />
+          <div class="grow">
+            <label for="to">Move to</label>
+            <select id="to" name="to">
+              {targets.map((t) => (
+                <option value={t.date}>
+                  {dayLabel(t.date)}
+                  {t.other ? ` (swap with ${workoutById(t.other.workoutId).name})` : " (rest day)"}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button type="submit">Move</button>
+        </form>
+      </OpenRow>
+      {strengthRow}
+      <ActRow title={`Skip this ${noun}`} sub="It's removed from your Intervals.icu calendar." button="Skip" label={`Skip this ${noun}`} action={post} fields={{ action: "skip" }} />
     </>
   );
 }

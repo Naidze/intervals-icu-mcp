@@ -72,6 +72,49 @@ export interface Action {
 }
 const asHtml = (x: Child) => (typeof x === "string" ? <Raw html={x} /> : x);
 
+/** A row on a page without cards: what it does on the left, one short button on the right (styles/components/rows.css). */
+export function ActRow({ title, sub, button, href, action, fields = {}, label }: { title: Child; sub?: Child; button: string; href?: string; action?: string; fields?: Record<string, string>; label?: string }) {
+  const text = (
+    <span>
+      <b>{title}</b>
+      {sub ? <small>{sub}</small> : null}
+    </span>
+  );
+  if (href)
+    return (
+      <div class="actrow">
+        {text}
+        <a class="btn ghost small" href={href} aria-label={label}>
+          {button}
+        </a>
+      </div>
+    );
+  return (
+    <form class="actrow" method="post" action={action}>
+      {Object.entries(fields).map(([k, v]) => (
+        <input type="hidden" name={k} value={v} />
+      ))}
+      {text}
+      <button class="ghost small" type="submit" aria-label={label}>
+        {button}
+      </button>
+    </form>
+  );
+}
+/** The same row, opening what's inside it instead of doing something right away. */
+export const OpenRow = ({ title, sub, button, children }: { title: Child; sub?: Child; button: string; children: Child }) => (
+  <details class="actx">
+    <summary class="actrow">
+      <span>
+        <b>{title}</b>
+        {sub ? <small>{sub}</small> : null}
+      </span>
+      <i class="btn ghost small">{button}</i>
+    </summary>
+    {children}
+  </details>
+);
+
 export function ActionList({ items }: { items: (Action | null | undefined | false | "")[] }) {
   const rows = items.filter(Boolean) as Action[];
   if (!rows.length) return null;

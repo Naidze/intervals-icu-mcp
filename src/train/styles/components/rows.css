@@ -1,0 +1,95 @@
+/* Pages without cards (day, workout): rows with a divider above, text left and one short button right. */
+.actrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.actrow > span {
+  min-width: 0;
+}
+.actrow b,
+.actrow small {
+  display: block;
+}
+.actrow b {
+  font-weight: 600;
+}
+.actrow small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.actrow > .btn,
+.actrow > button {
+  flex: none;
+}
+.actrow > label {
+  margin: 0;
+  font-weight: 600;
+}
+.actrow > input[type="date"] {
+  width: 190px;
+}
+/* A row that opens. */
+.actx > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.actx > summary::-webkit-details-marker {
+  display: none;
+}
+.actx > summary i {
+  font-style: normal;
+}
+.actx[open] {
+  padding-bottom: 20px;
+}
+.actx form.row {
+  margin: 0;
+}
+.actx .cardhead {
+  margin-top: 0;
+}
+/* Two swap ideas next to each other on a phone. */
+.tday .alts {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.tday > .back {
+  display: inline-block;
+  margin-bottom: 8px;
+}
+.tday .debrief + details.stepsx {
+  margin-top: 0;
+}
+/* The done numbers inside a row that opens: the row's divider is enough. */
+.tday .stepsx .done {
+  border-top: 0;
+  padding-top: 0;
+  margin-bottom: 0;
+}
+.tday .stepsx .done p.scoreline {
+  padding-top: 0;
+  border-top: 0;
+}
+.tday .stepsx .dbreps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* "Rep by rep" is the row's own name. */
+.tday .stepsx .dbreps-h {
+  display: none;
+}
+.dayrest > .card:first-child {
+  margin-top: 20px;
+}
+.dayrest > .card:last-child {
+  margin-bottom: 20px;
+}
+.tday > .hero + .actrow,
+.dayrest:empty + .actrow {
+  margin-top: 20px;
+}

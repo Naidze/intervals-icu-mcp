@@ -231,12 +231,12 @@ export const Fold = ({ name, hint, open = false, children }: { name: string; hin
 );
 const stepCount = (steps: any[]): number => steps.reduce((n, s) => n + (s.reps ? stepCount(s.steps) : 1), 0);
 /** The planned workout's rows: what it is and its steps, and what to eat. */
-export const WorkoutFolds = ({ w, units }: { w: any; units: any }) => {
-  const f = fuelFor(w);
+export const WorkoutFolds = ({ w, units, about = true, fuel = true }: { w: any; units: any; about?: boolean; fuel?: boolean }) => {
+  const f = fuel && fuelFor(w);
   return (
     <>
       <Fold name="Workout steps" hint={`${stepCount(w.steps)} steps`}>
-        {w.about ? <p class="note m-0">{w.about}</p> : null}
+        {about && w.about ? <p class="note m-0">{w.about}</p> : null}
         <StepRows steps={w.steps} units={units} sport={w.sport} />
       </Fold>
       {f ? (
