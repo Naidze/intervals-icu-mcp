@@ -531,7 +531,7 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
             <button type="submit" name="pact" value="save">Save</button>
           </div>
         </form>
-        <p class="phint">{gym ? `Saving puts it on that day${gym === "strength" ? ", in place of any ride or strength session there," : ", beside whatever else is there,"} and on Intervals.icu.` : ride ? "Saving puts it on your plan for that day, in place of any planned workout, and on Intervals.icu." : "Saving adds it to Intervals.icu as a strength session and makes that day a strength day on your plan."}</p>
+        <p class="phint">{gym ? `Saving puts it on that day${gym === "strength" ? ", in place of any ride or strength session there," : ", beside whatever else is there,"} and on Intervals.icu.${d.from === "photo" ? " It's kept under Your sessions too." : ""}` : ride ? "Saving puts it on your plan for that day, in place of any planned workout, and on Intervals.icu." : "Saving adds it to Intervals.icu as a strength session and makes that day a strength day on your plan."}</p>
       </>
     );
   else foot = <DraftState d={d} today={today} />;
@@ -539,7 +539,7 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
     <div class="pcard" id={`pc-${cid}`}>
       <div class="ghead">
         <h2>{d.name}</h2>
-        <span>{ride ? summaryLine(w!, u) : gym ? `${gym === "strength" ? "Strength" : "Mobility"} · ${d.min} min` : "Strength"}</span>
+        <span>{ride ? summaryLine(w!, u) : gym ? `${d.physio ? "Physio" : gym === "strength" ? "Strength" : "Mobility"} · ${d.min} min` : "Strength"}</span>
       </div>
       {ride ? (
         <>
@@ -552,10 +552,11 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
           {d.items.map((i: any) => {
             const row = (
               <>
-                {i.id ? <canvas data-still={i.id} aria-hidden="true"></canvas> : <span class="nostill" aria-hidden="true">{i.n[0]}</span>}
+                {i.id ? <canvas data-still={i.id} aria-hidden="true"></canvas> : <i class="nostill" aria-hidden="true">{i.n[0]}</i>}
                 <span>
                   <b>{i.n}</b>
-                  <small>{i.dose}</small>
+                  <small>{[i.dose, i.note].filter(Boolean).join(" · ")}</small>
+                  {i.other ? <small class="exnote">“{i.said}”</small> : null}
                 </span>
               </>
             );
