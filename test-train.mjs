@@ -533,6 +533,8 @@ html = await (await req("/watts-next/workouts?c=sweetspot&q=2x20")).text();
 }
 html = await (await req("/watts-next/workouts?q=zzzz")).text();
 assert(!/<a data-q="[^"]*" class="wk/.test(html) && html.includes("Nothing matches \u201czzzz\u201d") && html.includes(">0 workouts<"), "search with no match says so");
+html = await (await req("/watts-next/workouts?d=long&s=run")).text();
+assert(/<summary class="on">75-120 min<\/summary>/.test(html) && /aria-current="page">Running/.test(html), "the length menu shows the picked length, the switch the sport");
 html = await (await req("/watts-next/workouts/ss-2x20")).text();
 assert(html.includes("<svg") && html.includes("207 W") && html.includes('name="date"') && html.includes('value="20'), "workout page: graph in watts and a date to send");
 r = await req("/watts-next/workouts/nope");
@@ -2847,7 +2849,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   store.delete("train:athlete");
   store.delete("train:runpace");
   let html = await (await req("/watts-next/workouts?s=run")).text();
-  assert(html.includes(`${RUN_WORKOUTS.length} structured runs`) && html.includes("Cruise intervals 3×10") && !html.includes("Sweet spot 2×20") && html.includes("Paces show once Watts Next knows your threshold pace"), "the library has a Running tab, asking for a threshold pace");
+  assert(html.includes(`>${RUN_WORKOUTS.length} workouts<`) && html.includes("Cruise intervals 3×10") && !html.includes("Sweet spot 2×20") && html.includes("Paces show once Watts Next knows your threshold pace"), "the library has a Running tab, asking for a threshold pace");
   html = await (await req("/watts-next/workouts?s=run&c=threshold")).text();
   assert(html.includes("s=run&amp;c=vo2max") || html.includes("s=run&c=vo2max"), "run category chips stay on the Running tab");
   html = await (await req("/watts-next/settings")).text();
