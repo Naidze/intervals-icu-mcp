@@ -36,11 +36,23 @@ export const goalName = (goal: any) => (goal.type === "event" ? goal.name : (isR
 export { isRunGoal };
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-const MIN_WEEKS = 4, MAX_WEEKS = 24, DEFAULT_WEEKS = LIMITS.defaultWeeks;
+const MIN_WEEKS = 4, DEFAULT_WEEKS = LIMITS.defaultWeeks;
+export const MAX_WEEKS = 24;
 
 const weekday = (day: Day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1; // 1 = Monday
 export const mondayOf = (day: Day) => addDays(day, 1 - weekday(day));
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+const longDay = (day: Day) => new Date(day + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+// An event plan always runs to the event, so the event has to fall within the longest plan: from the first
+// Monday that is allowed to the Sunday of the last week.
+export const firstEventDay = (today: Day) => addDays(mondayOf(today), (MIN_WEEKS - 1) * 7);
+export const lastEventDay = (today: Day) => addDays(mondayOf(today), MAX_WEEKS * 7 - 1);
+// The first day the event plan for `date` can be made.
+const planOpens = (date: Day) => addDays(mondayOf(date), -(MAX_WEEKS - 1) * 7);
+export const maxPlanNote = (today: Day) => `A plan can be up to ${MAX_WEEKS} weeks long, so the latest date you can pick now is ${longDay(lastEventDay(today))}.`;
+// GOAL_JS on the goal form says the same as soon as a date is picked: it fills in {opens}.
+export const TOO_FAR = `That date is too far away: a plan can be up to ${MAX_WEEKS} weeks long. You can make the plan for it from {opens}. Until then, pick another goal, like building your base.`;
 
 // Phases for n weeks, split by the goal's profile (base / build / peak shares). Event plans end in a
 // 1-week taper (2 for long plans).
@@ -241,9 +253,8 @@ export function parseGoalForm(form: any, today: Day) {
   if (type === "event") {
     const date = String(form.get("date") || "");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Pick the event date." };
-    const weeks = daysBetween(mondayOf(today), date) / 7;
-    if (weeks < MIN_WEEKS - 1) return { error: `The event needs to be at least ${MIN_WEEKS - 1} weeks away.` };
-    if (weeks > 52) return { error: "Pick an event within the next year." };
+    if (date < firstEventDay(today)) return { error: `The event needs to be at least ${MIN_WEEKS - 1} weeks away.` };
+    if (date > lastEventDay(today)) return { error: TOO_FAR.replace("{opens}", longDay(planOpens(date))) };
     goal.date = date;
     goal.name = String(form.get("name") || "").trim().slice(0, 80) || (run ? "My race" : "My event");
     if (run) goal.focus = RUN_FOCUS[form.get("rfocus")] ? String(form.get("rfocus")) : "10k";
