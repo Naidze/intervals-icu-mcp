@@ -1249,19 +1249,15 @@ assert(coachHtml.includes('class="composer"') && coachHtml.includes('id="go"') &
   const ps = allSessions(pplan).find((x) => x.date === tomorrow);
   assert(pj.card.includes("✓ Saved") && ps && pplan.custom?.[ps.workoutId]?.name === "Whiteboard 5×3 Z5" && calls.filter((c) => c.url.includes("/events/bulk")).length > nBulk, "Save puts the ride on the plan for that day and syncs it to Intervals.icu");
   // a strength session, saved by saying yes
-  photoAnswer = () => ({ kind: "strength", name: "Gym", date: "", lines: ["Prisitraukimai 4x8", "Pritūpimai 3x10"], exercises: [{ text: "Prisitraukimai 4x8", name: "Pull-up", sets: 4, reps: 8 }, { text: "Pritūpimai 3x10", name: "Squat", sets: 3, reps: 10 }], question: "", note: "" });
+  photoAnswer = () => ({ kind: "strength", name: "Gym", date: "", lines: ["Prisitraukimai 4x8", "Pritūpimai 3x10"], exercises: ["Pull-ups: 4 × 8", "Squats: 3 × 10"], question: "", note: "" });
   r = await post("/watts-next/coach", { q: "", photo: PHOTO, thumb: THUMB, cid: "photo03" }, { accept: "application/json" });
   pj = await r.json();
-  assert(pj.card.includes("<b>Prisitraukimai</b>") && pj.card.includes("4 × 8") && pj.card.includes('data-still="airsquat"') && pj.reply.includes("no picture for Prisitraukimai, so it stays") && !pj.card.includes('class="graph"') && pj.card.includes(`value="${gToday}"`), "a strength photo lists the exercises, no graph, and defaults to today");
+  assert(pj.card.includes("Pull-ups: 4 × 8") && !pj.card.includes('class="graph"') && pj.card.includes(`value="${gToday}"`), "a strength photo lists the exercises, no graph, and defaults to today");
   r = await post("/watts-next/coach", { q: "yes", cid: "photo04" }, { accept: "application/json" });
   pj = await r.json();
   const liftCall = calls.filter((c) => c.url.includes("/events/bulk")).map((c) => JSON.parse(c.init.body)).flat().find((e) => e.type === "WeightTraining");
   pplan = JSON.parse(store.get("train:plan"));
-  assert(pj.reply.startsWith("Saved Gym for today") && liftCall && liftCall.description.includes("Prisitraukimai: 4 × 8, rest 1 min\nBodyweight squat: 3 × 10") && liftCall.external_id === `train-gym-${gToday}` && pplan.gym[gToday][0].own.n === "Gym" && JSON.parse(store.get("train:gym"))[0].id === pplan.gym[gToday][0].id && pj.updates[0].html.includes("✓ Saved"), "yes saves the strength session to Intervals.icu as WeightTraining");
-  // Later tests want a plain day today.
-  delete pplan.gym;
-  store.set("train:plan", JSON.stringify(pplan));
-  store.delete("train:gym");
+  assert(pj.reply.startsWith("Saved Gym for today") && liftCall && liftCall.description === "Pull-ups: 4 × 8\nSquats: 3 × 10" && liftCall.external_id === `train-photo-lift-${gToday}` && pj.updates[0].html.includes("✓ Saved"), "yes saves the strength session to Intervals.icu as WeightTraining");
   // no thanks
   r = await post("/watts-next/coach", { q: "", photo: PHOTO, cid: "photo05" }, { accept: "application/json" });
   r = await post("/watts-next/coach", { q: "no", cid: "photo06" }, { accept: "application/json" });
@@ -4192,38 +4188,6 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   store.set("train:plan", savedPlan);
   store.delete("train:suggest");
   MOCKW = savedW;
-}
-// A whiteboard with a strength session (gymphoto.ts).
-{
-  const { matchExercise, photoSession, photoExercises, readLine, unknownLine } = await import("./src/train/gymphoto.js");
-  const { EXERCISES } = await import("./src/train/exercises.js");
-  const { toDraft, saveDraft, draftReply } = await import("./src/train/photo.js");
-  const id = (n, w) => matchExercise(n, w)?.id || null;
-  assert(EXERCISES.every((x) => id(x.n) === x.id), "board: every library name matches itself");
-  assert(["RDL", "Push-ups", "Calf raises", "Mirties trauka", "Šoninė lenta", "Glute bridges", "ATSISPAUDIMAI"].map((n) => id(n)).join() === "rdl,pushup,calf2,deadlift,sideplank,gluteb,pushup", "board: shorthand, plurals and Lithuanian match");
-  assert(id("Squats") === "airsquat" && id("Pritūpimai", true) === "backsquat", "board: squats with a weight are on the back");
-  assert(["Pull-ups", "Bench press", "Leg press", "KB swings", "Prisitraukimai", "", null].every((n) => id(n) === null), "board: what the library doesn't have is never guessed");
-  assert(JSON.stringify(readLine("2) Lenta: 3x45s")) === '{"text":"2) Lenta: 3x45s","name":"Lenta","sets":3,"reps":null,"seconds":45,"weight":"","rest_seconds":null,"note":""}' && readLine("RDL 4 x 8, 60 kg").weight === "60 kg", "board: a plain line reads as an exercise");
-  const t0 = "2026-12-21";
-  const o = { kind: "strength", name: "Jėga", date: t0, lines: [], note: "10 min easy bike first.", exercises: [
-    { text: "Pritūpimai 4x5 80kg", name: "Squat", sets: 4, reps: 5, weight: "80kg", rest_seconds: 120 }, { text: "Prisitraukimai 4x max", name: "Pull-up", sets: 4, reps: null, note: "as many as you can" },
-    { text: "Lenta 3x45s", name: "Plank", sets: 3, seconds: 45 }, { text: "Goblet squat 30s", name: "Goblet squat", sets: 3, seconds: 30 }, { text: "Side plank 3x10", name: "Side plank", sets: 3, reps: 10 }] };
-  const d = toDraft(o, t0, 250), it = d.items;
-  assert(d.kind === "gym" && d.from === "photo" && it.map((i) => i.id || "-").join() === "backsquat,-,plank,goblet,-" && it[0].dose === "4 × 5" && it[0].note === "80kg" && d.own.own[0].rest === 120 && d.own.about.includes("easy bike"), "board: a session with the weights, rests and the warm-up kept");
-  assert(/for 30 s/.test(it[3].note) && it[1].note.includes("as many as you can") && it[4].dose === "3 × 10" && it[0].said === "Pritūpimai 4x5 80kg" && it[0].other && !it[3].other, "board: time, reps and the words on the board survive");
-  assert(/no picture for Prisitraukimai and Side plank, so they stay/.test(draftReply(d, t0)) && unknownLine({ items: [{ id: "x", n: "X" }] }) === "", "board: says what stays as text");
-  // "Those are goblet squats": the corrected name wins over the board.
-  const ex = photoExercises(d);
-  assert(ex.length === 5 && toDraft({ ...o, exercises: ex }, t0, 250, "", true).x.join() === d.x.join(), "board: a correction leaves the other lines alone");
-  ex[0].name = "Goblet squat";
-  assert(toDraft({ ...o, exercises: ex }, t0, 250, "", true).items[0].id === "goblet", "board: a corrected exercise is taken");
-  const ph = toDraft({ ...o, exercises: ["Clamshells 3x15"] }, t0, 250, "from my physio");
-  assert(ph.physio && ph.own.physio && toDraft({ ...o, exercises: ["Pigeon 2x60s", "Cobra 2x30s"] }, t0, 250).gym === "mobility", "board: a physio's list is a physio session, stretches are mobility");
-  assert(toDraft({ kind: "strength", exercises: [], lines: [] }, t0, 250).error, "board: nothing read, nothing shown");
-  const had = store.get("train:gym"), p = generatePlan(parseGoalForm(form({ type: "ftp", level: "intermediate", day2: "60", day4: "60", day6: "120", strength: "1" }), t0), t0);
-  const got = await saveDraft({ env: { USERS }, owner: null }, p, d, t0, t0);
-  assert(/Your sessions/.test(got.text) && p.gym[t0][0].own.own.length === 5 && /^my-/.test(p.gym[t0][0].id) && JSON.parse(store.get("train:gym"))[0].id === p.gym[t0][0].id, "board: saved on the day and with the athlete's own sessions");
-  had == null ? store.delete("train:gym") : store.set("train:gym", had);
 }
 // The coach and strength or mobility sessions (gymcoach.ts).
 {
