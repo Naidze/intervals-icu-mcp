@@ -198,7 +198,33 @@ canvas[data-still] {
 .stage-hint span {
   transition: opacity 0.4s;
 }
+/* A ring while the 3D athlete loads. A quick load never shows it. */
+.stage-load {
+  position: absolute;
+  top: 8px;
+  right: 16px;
+  width: 22px;
+  height: 22px;
+  border: 2.5px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  background: var(--bg);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.stage.loading .stage-load {
+  opacity: 1;
+  transition-delay: 0.3s;
+  animation: stage-load 0.8s linear infinite;
+}
+@keyframes stage-load {
+  to {
+    transform: rotate(1turn);
+  }
+}
 .stage-off,
+.stage.no3d .stage-load,
 .stage.no3d canvas,
 .stage.no3d .stage-hint,
 .stage.no3d .stage-set {
@@ -237,8 +263,12 @@ canvas[data-still] {
   color: var(--bg);
 }
 @media (prefers-reduced-motion: reduce) {
-  .stage-hint span {
+  .stage-hint span,
+  .stage-load {
     transition: none;
+  }
+  .stage.loading .stage-load {
+    animation-duration: 3s;
   }
 }
 
