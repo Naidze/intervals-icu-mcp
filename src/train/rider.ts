@@ -12,7 +12,7 @@ import { openSecret, sealSecret } from "../util.js";
 import { ownerClaudeKey } from "./claude.js";
 import type { Day, Env } from "../types.js";
 
-const SHARED = ["train:sid:", "train:owner", "train:webhook:", "train:gemini-model", "train:ai-out", "train:u:", "train:riders", "train:rider:"];
+const SHARED = ["train:sid:", "train:owner", "train:webhook:", "train:gemini-model", "train:ai-out", "train:u:", "train:riders", "train:rider:", "train:vapid"];
 
 const isRiderKey = (key: string) => typeof key === "string" && key.startsWith("train:") && !SHARED.some((p) => key.startsWith(p));
 
