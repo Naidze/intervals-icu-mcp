@@ -1,7 +1,7 @@
 // Heart rate zone models a rider can pick in Settings. The pick is written to Intervals.icu as well (hrsync.ts).
 //
 // Kept under train:hrzones as { model, max, ride }: `model` one of MODELS; `max` (runs and strength) and `ride`
-// are the top bpm of each zone, only there when the rider changed the numbers by hand. A model without numbers is
+// are the top bpm of each zone, only there when the rider changed the numbers by hand or copied them from Garmin. A model without numbers is
 // worked out from today's LTHR and max heart rate, so it follows them. Records from before models have only { max },
 // for runs.
 
@@ -48,10 +48,39 @@ export function modelZones(m: HrModel, athlete: any, sport: Sport): number[] | n
   return validZones(out) ? out : null;
 }
 
-/** The saved setting (KV train:hrzones) as { model, max, ride }, or null when there's nothing usable in it. */
-export function savedZones(rec: any): { model: string | null; max: number[] | null; ride: number[] | null } | null {
-  const model = modelById(rec?.model)?.id || null, max = validZones(rec?.max) ? rec.max : null;
-  return model || max ? { model, max, ride: max && validZones(rec?.ride) ? rec.ride : null } : null;
+// Zones copied from Garmin Connect ("Sync from Garmin"): model "garmin", with Garmin's numbers and when they were read.
+export const GARMIN_MODEL = "garmin";
+const GARMIN_NAMES = modelById("5max")!.names;
+
+export interface GarminZones { ride: number[]; run: number[] }
+/** Garmin's heart rate zones (/biometric-service/heartRateZones/v2: where each of 5 zones starts, for the default and
+ *  for sports with their own), as the top bpm of each for rides and runs. Null when there are none to use. */
+export function garminZones(list: any): GarminZones | null {
+  const all = Array.isArray(list) ? list : [];
+  const tops = (sport: string) => {
+    const z = all.find((x: any) => x?.sport === sport);
+    const out = [2, 3, 4, 5].map((i) => Math.round(Number(z?.[`zone${i}Floor`])) - 1).concat(Math.round(Number(z?.maxHeartRateUsed)));
+    return validZones(out) ? out : null;
+  };
+  const cycling = tops("CYCLING"), running = tops("RUNNING"), other = tops("DEFAULT");
+  const ride = cycling || other || running, run = running || other || cycling;
+  return ride && run ? { ride, run } : null;
+}
+
+/** Whether the zones in use are Garmin's. garmin: { zones, at } as last read (the day's snapshot); null: not known,
+ *  so only zones that were copied count. A copy newer than that reading is up to date. */
+export function garminSynced(athlete: any, garmin: { zones: GarminZones; at: string } | null): boolean {
+  const my = athlete?.myHr, copied = my?.model === GARMIN_MODEL;
+  if (!garmin || (copied && my.at && my.at >= garmin.at)) return copied;
+  const same = (sport: Sport, there: any) => JSON.stringify(ownZones(athlete, sport)?.max || there?.max) === JSON.stringify(garmin.zones[sport]);
+  return same("run", athlete?.runHr) && same("ride", athlete?.rideHr);
+}
+
+/** The saved setting (KV train:hrzones) as { model, max, ride, at }, or null when there's nothing usable in it. */
+export function savedZones(rec: any): { model: string | null; max: number[] | null; ride: number[] | null; at?: string } | null {
+  const max = validZones(rec?.max) ? rec.max : null;
+  const model = modelById(rec?.model)?.id || (max && rec?.model === GARMIN_MODEL ? GARMIN_MODEL : null);
+  return model || max ? { model, max, ride: max && validZones(rec?.ride) ? rec.ride : null, ...(rec?.at ? { at: rec.at } : {}) } : null;
 }
 
 /** The rider's own zones for a sport: { max, names }, or null when Intervals.icu's are used. */
@@ -60,7 +89,7 @@ export function ownZones(athlete: any, sport: Sport): { max: number[]; names: st
   if (!my) return null;
   const m = modelById(my.model);
   const max = my.max ? (sport === "ride" ? my.ride : my.max) : m && modelZones(m, athlete, sport);
-  return max ? { max, names: m?.names || [] } : null;
+  return max ? { max, names: m?.names || (my.model === GARMIN_MODEL ? GARMIN_NAMES : []) } : null;
 }
 
 /** Tops of the rider's own zones for "Time in zones" ({ ride, run }), or null when both are Intervals.icu's. */

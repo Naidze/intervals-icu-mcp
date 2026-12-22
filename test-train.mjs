@@ -3303,7 +3303,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   store.delete("train:athlete");
   await post("/watts-next/settings/pace", { runby: "hr" });
   let html = await (await req("/watts-next/settings")).text();
-  assert(html.includes("Z2 Aerobic (158-166 bpm)") && html.includes('class="hrz"') && html.includes("Garmin Connect"), "settings show the zones runs use and say Garmin zones don't come through");
+  assert(html.includes("Z2 Aerobic (158-166 bpm)") && html.includes('class="hrz"') && html.includes("connect Garmin"), "settings show the zones runs use and point to connecting Garmin");
   // Your own zones in Watts Next, used instead of Intervals.icu's.
   r = await post("/watts-next/settings/hrzones", { z1: "150", z2: "162", z3: "172", z4: "182", z5: "188", z6: "195", z7: "205" });
   assert(r.headers.get("location").includes("hr=saved") && JSON.parse(store.get("train:hrzones")).max[1] === 162 && puts.length === 1 && settings[1].hr_zones[1] === 162 && settings[1].hr_zone_names[1] === "Aerobic", "your own zones are saved, in Intervals.icu too");
@@ -3374,6 +3374,37 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     assert(settings[0].hr_zones.join() === "170,189,205" && picked().model === "3", "Update writes the zones for the new LTHR");
     await post("/watts-next/settings/hrzones", { model: "icu" });
     assert(!store.has("train:hrzones") && !store.has("train:hrbefore") && settings[0].hr_zones.join() === "149,166,173,185,190,196,205" && settings[1].hr_zones.join() === Z.max.join() && settings[1].hr_zone_names[6] === "Anaerobic", "back to the zones Intervals.icu had before the first pick");
+    // Sync from Garmin: Garmin's own zones, for rides its cycling ones and for runs the default ones.
+    {
+      const { garminZones, garminSynced } = await import("./src/train/hrmodels.js");
+      const G = [{ sport: "DEFAULT", zone1Floor: 120, zone2Floor: 157, zone3Floor: 167, zone4Floor: 176, zone5Floor: 185, maxHeartRateUsed: 210 }, { sport: "CYCLING", zone1Floor: 119, zone2Floor: 156, zone3Floor: 166, zone4Floor: 175, zone5Floor: 183, maxHeartRateUsed: 208 }];
+      const gz = garminZones(G);
+      assert(gz.ride.join() === "155,165,174,182,208" && gz.run.join() === "156,166,175,184,210", "Garmin's zone starts become the top of each zone");
+      assert(garminZones([{ sport: "DEFAULT" }]) === null && garminZones(null) === null, "no usable zones from Garmin: none");
+      html = await (await req("/watts-next/settings")).text();
+      assert(!html.includes("Sync from Garmin") && html.includes("connect Garmin"), "without a Garmin key there's no sync button");
+      r = await post("/watts-next/settings/hrzones", { model: "garmin" });
+      assert(r.headers.get("location").includes("hr=garmin") && !store.has("train:hrzones"), "and no syncing");
+      const { settingsPage } = await import("./src/train/settingspage.js");
+      const owner = { cred: "ownerkey", name: "x", athleteId: "i1", garminKey: "good-garmin-key", garminSavedAt: "2026-12-01T00:00:00Z" };
+      const page = async (athlete) => (await settingsPage({ env, base: "/watts-next", url: new URL(O + "/watts-next/settings"), owner, athlete, isOwner: false })).text();
+      const now = await ai2(env, owner);
+      html = await page(now);
+      assert(html.includes("Sync from Garmin") && html.includes("Syncing from Garmin") && html.includes('<option value="garmin"'), "with a key: the button, with the loading overlay, and a choice in the menu");
+      const rec = { model: "garmin", max: gz.run, ride: gz.ride, at: "2026-12-22T10:00:00.000Z" };
+      const { pushZones, restoreZones } = await import("./src/train/hrsync.js");
+      await pushZones(env, "ownerkey", now, rec);
+      assert(settings[0].hr_zones.join() === "155,165,174,182,208" && settings[1].hr_zone_names[0] === "Warm up", "Garmin's zones are written to Intervals.icu");
+      const synced = await ai2(env, owner);
+      html = await page(synced);
+      assert(synced.myHr.model === "garmin" && !html.includes("Sync from Garmin<") && html.includes("as last synced"), "synced: no button");
+      const other = { ...gz, ride: [150, 165, 174, 182, 208] };
+      assert(!garminSynced(synced, { zones: other, at: "2026-12-23T05:00:00.000Z" }) && garminSynced(synced, { zones: other, at: "2026-12-22T05:00:00.000Z" }) && garminSynced(synced, { zones: gz, at: "2026-12-23T05:00:00.000Z" }), "changed in Garmin since the sync: the button is back; an older reading doesn't count");
+      await post("/watts-next/settings/hrzones", Object.fromEntries([...gz.run.map((v, i) => ["z" + (i + 1), v]), ...gz.ride.map((v, i) => ["b" + (i + 1), v])]));
+      assert(picked().model === "garmin", "saving Garmin's numbers unchanged keeps them Garmin's");
+      await restoreZones(env, "ownerkey");
+      assert(settings[0].hr_zones.length === 7 && !store.has("train:hrzones"), "and the zones from before can be put back");
+    }
     const z = { h: [100, 200, 300, 40, 30, 20, 10], hTop: [149, 166, 173, 185, 190, 196] };
     const m5 = inOwnZones(z, [149, 166, 173, 185, 205], null);
     assert(m5.h.join() === "100,200,300,40,60" && m5.hTop.join() === "149,166,173,185", "time in zones: limits in common are added up exactly, no trace needed");

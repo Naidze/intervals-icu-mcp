@@ -14,7 +14,7 @@ import { libraryPage, workoutNotFound, workoutPage } from "./workoutpages.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
 import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, suggestToday } from "./suggest.js";
 import { dailyHome, setupPage } from "./suggestpage.js";
-import { modelById, modelZones, ownZones, validZones } from "./hrmodels.js";
+import { GARMIN_MODEL, garminZones, modelById, modelZones, ownZones, validZones } from "./hrmodels.js";
 import { pushZones, restoreZones } from "./hrsync.js";
 import { athleteInfo, getOwner, riderFor, runHrZones, setMyPace, setOwner, setRunBy, thresholds } from "./owner.js";
 import { SPORTS, parsePace, parseTime, sportOf, thresholdFromRace } from "./sport.js";
@@ -47,6 +47,7 @@ import { prefetch, readCache } from "./kvread.js";
 import { KEEP_HEADER, LIVE_ATTR, WARM_HEADER } from "./pagecache.js";
 import { garminExchange } from "../garmin/api.js";
 import { garminFor, setGarminKey } from "../users.js";
+import { garminGet } from "../garmin/api.js";
 import type { Env, Workout } from "../types.js";
 
 // Answered without a sign-in: nothing to read ahead for.
@@ -512,7 +513,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (!wm[2] && method === "GET") return workoutPage(ctx, w, localDay(athlete?.timezone), "", await loadPlan(env));
     if (wm[2] && method === "POST") return sendWorkout(ctx, w, await request.formData());
   }
-  if (path === "/settings" && method === "GET") return settingsPage(ctx);
+  if (path === "/settings" && method === "GET") return settingsPage({ ...ctx, today });
   if (path === "/settings/delete" && method === "POST" && !ctx.isOwner) return deleteMyData(request, ctx);
   if (path === "/settings/pace" && method === "POST") return savePace(ctx, await request.formData());
   if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await request.formData());
@@ -632,7 +633,8 @@ async function savePace({ env, base, athlete }: any, form: any) {
   return back("pace=saved");
 }
 
-// Heart rate zones: a zone model, the top bpm of each zone changed by hand (z1.. for runs, b1.. for rides), or back
+const GARMIN_MS = 15000;
+// Heart rate zones: a zone model, Garmin's zones (Sync from Garmin), the top bpm of each zone changed by hand (z1.. for runs, b1.. for rides), or back
 // to the rider's Intervals.icu zones. Saved here and in Intervals.icu (hrsync.ts). Numbers that are just the model's
 // aren't kept, so they follow the LTHR. sync: write the zones to Intervals.icu again, when it has others.
 async function saveHrZones({ env, base, athlete, owner }: any, form: any) {
@@ -651,6 +653,14 @@ async function saveHrZones({ env, base, athlete, owner }: any, form: any) {
   if (form.get("reset") || form.get("model") === "icu") return save(restoreZones(env, owner.cred), "hr=reset");
   const my = athlete.myHr, m = modelById(my?.model);
   if (form.get("sync") && my) return save(pushZones(env, owner.cred, athlete, my.max ? my : { model: my.model }), "hr=saved");
+  if (form.get("model") === GARMIN_MODEL) {
+    const g = garminFor(owner);
+    if (!g) return back("hr=garmin");
+    const at = new Date().toISOString();
+    const zones = garminZones(await withTimeout(garminGet(env, g, "/biometric-service/heartRateZones/v2"), GARMIN_MS, "Garmin zones").catch((e: any) => console.log("Garmin zones not read:", String(e?.message || e))));
+    if (!zones) return back("hr=garmin");
+    return save(pushZones(env, owner.cred, athlete, { model: GARMIN_MODEL, max: zones.run, ride: zones.ride, at }), "hr=saved");
+  }
   if (form.get("model")) {
     const pick = modelById(form.get("model"));
     if (!pick || !modelZones(pick, athlete, "run") || !modelZones(pick, athlete, "ride")) return back("hr=need");
@@ -668,6 +678,8 @@ async function saveHrZones({ env, base, athlete, owner }: any, form: any) {
     if (m) return save(pushZones(env, owner.cred, athlete, { model: m.id }), "hr=saved");
     if (!my) return back("hr=saved");
   }
+  // Garmin's zones saved as they are stay Garmin's.
+  if (my?.model === GARMIN_MODEL && same(max, my.max) && same(ride, my.ride)) return save(pushZones(env, owner.cred, athlete, my), "hr=saved");
   // Without a model, rides left at Intervals.icu's zones keep following them.
   if (!m && stdRide && !my?.ride) ride = null;
   return save(pushZones(env, owner.cred, athlete, { ...(m ? { model: m.id } : {}), max, ...(ride ? { ride } : {}) }), "hr=saved");
