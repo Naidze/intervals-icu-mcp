@@ -1,4 +1,154 @@
-/* Workout library: count + layout toggle row, and the card grid in its three layouts (list, grid, small grid). */
+/* Workout library: title with the sport switch, search + length menu, the types on one line. */
+.wkhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.wkhead h1 {
+  margin: 0;
+}
+.wksport {
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+}
+.wksport a {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--muted);
+  text-decoration: none;
+}
+.wksport a[aria-current] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.wkfind {
+  display: flex;
+  gap: 8px;
+  max-width: 560px;
+  margin-bottom: 10px;
+}
+.wklen {
+  position: relative;
+  flex: none;
+}
+.wklen summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  list-style: none;
+}
+.wklen summary::-webkit-details-marker {
+  display: none;
+}
+.wklen summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border: solid currentColor;
+  border-width: 0 1.8px 1.8px 0;
+  transform: rotate(45deg);
+}
+.wklen summary.on {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.wklen nav {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 4;
+  width: 180px;
+  padding: 6px 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+}
+.wklen nav a {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 16px;
+  text-decoration: none;
+}
+.wklen nav a:hover {
+  background: var(--soft);
+}
+.wklen nav a[aria-current] {
+  font-weight: 650;
+}
+.wklen nav a[aria-current]::after {
+  content: "\2713";
+  color: var(--accent);
+}
+/* Edge to edge on a phone, so a type cut off at the side shows there are more. */
+.wkcats {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  margin: 0 -16px 12px;
+  padding: 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.wkcats::-webkit-scrollbar {
+  display: none;
+}
+.wkcats a {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+  text-decoration: none;
+}
+.wkcats a[style]::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+.wkcats a[aria-current] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+@media (min-width: 700px) {
+  .wkcats {
+    flex-wrap: wrap;
+    margin-inline: 0;
+    padding: 0;
+  }
+}
+.wkblurb {
+  margin: 0 0 10px;
+}
+
+/* Count + layout toggle row, and the card grid in its three layouts (list, grid, small grid). */
 .wkbar {
   display: flex;
   align-items: center;

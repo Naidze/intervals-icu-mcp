@@ -36,21 +36,15 @@ const LENGTHS: [string, string, number, number][] = [
   ["xl", "Over 2 h", 121, 1e9],
 ];
 
-// A row of filter chips (the one picked has aria-current); `small` is the tighter second row (lengths) that sits closer to the row above.
-const Chips = ({ small = false, children }: { small?: boolean; children: Child }) => (
-  <div class={`flex flex-wrap gap-1.5 mx-0 mb-4 ${small ? "-mt-2" : "mt-0"}`}>{children}</div>
-);
-const Chip = ({ href, on, small = false, children }: { href: string; on: boolean; small?: boolean; children: Child }) => (
-  <a
-    href={href}
-    class={`no-underline font-[550] rounded-full border border-solid ${small ? "text-[12px] py-[3px] px-2.5" : "text-[13px] py-[5px] px-3"} ${
-      on ? "bg-ink text-bg border-ink" : "bg-card text-muted border-line"
-    }`}
-    data-chip=""
-    aria-current={on ? "page" : undefined}
-  >
-    {children}
-  </a>
+// Each type's dot has the colour of the zone its hard part is in, like the graphs below. No dot for tests.
+const CAT_ZONE: Record<string, number> = {
+  recovery: 1, endurance: 2, tempo: 3, sweetspot: 3, threshold: 4, vo2max: 5, anaerobic: 6, sprint: 6, openers: 5,
+  walkrun: 1, easy: 2, long: 2, steady: 3, race: 4, hills: 5, speed: 6,
+};
+
+// A filter link. data-chip: the search script keeps ?q= in its address.
+const Pick = ({ href, on, zone, children }: { href: string; on: boolean; zone?: number; children: Child }) => (
+  <a href={href} data-chip="" style={zone ? `--dot:var(--z${zone})` : undefined} aria-current={on ? "page" : undefined}>{children}</a>
 );
 
 // Search text: lower case, "×" typed as "x", accents and punctuation dropped, so "2x20" finds "Tempo 2×20".
@@ -99,6 +93,11 @@ const VIEW_JS = `;(function(){var g=document.getElementById("wkgrid"),bs=[].slic
 function set(v){g.setAttribute("data-view",v);bs.forEach(function(b){b.setAttribute("aria-pressed",b.getAttribute("data-view")===v?"true":"false")})}
 set(g.getAttribute("data-view"));bs.forEach(function(b){b.addEventListener("click",function(){var v=b.getAttribute("data-view");set(v);try{localStorage.setItem("wn-libview",v)}catch(e){}})})})()`;
 
+// The types scroll sideways on a phone: start with the picked one in view.
+const CATS_JS = `(function(){var c=document.getElementById("wkcats"),a=c.querySelector("[aria-current]");if(a)c.scrollLeft=a.offsetLeft-(c.clientWidth-a.offsetWidth)/2})()`;
+// The length menu closes on a tap outside it or Escape.
+const LEN_JS = `;(function(){var m=document.querySelector("details.wklen");document.addEventListener("click",function(e){if(m.open&&!m.contains(e.target))m.open=false});document.addEventListener("keydown",function(e){if(e.key==="Escape"&&m.open){m.open=false;m.querySelector("summary").focus()}})})()`;
+
 export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
   const U = unitsOf(thr);
   const sport = url.searchParams.get("s") === "run" ? "run" : "ride";
@@ -126,29 +125,27 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
     const t = p.toString();
     return `${base}/workouts${t ? "?" + t : ""}`;
   };
-  const sub = cat
-    ? cat.blurb
-    : sport === "run"
-      ? `${lib.length} structured runs, from easy jogs to fast reps. Pace is in % of your threshold pace${thr?.pace ? ` (${fmtPace(paceAt(100, thr.pace))}/km)` : ""}.`
-      : `${lib.length} structured workouts, from easy spins to sprints. Power is in % of your FTP.`;
+  const unit = sport === "ride" ? "power in % of FTP" : thr?.pace ? `threshold ${fmtPace(paceAt(100, thr.pace))}/km` : "pace in % of threshold";
   return trainPage(
     base,
     "Workouts",
     <>
       {owner ? null : <NeedOwner base={base} />}
-      <h1>Workouts</h1>
-      <p class="sub">{sub}</p>
+      <div class="wkhead">
+        <h1>Workouts</h1>
+        <nav class="wksport" aria-label="Sport">
+          <Pick href={q("", len?.[0], "ride")} on={sport === "ride"}>Cycling</Pick>
+          <Pick href={q("", len?.[0], "run")} on={sport === "run"}>Running</Pick>
+        </nav>
+      </div>
       {sport === "run" && !thr?.pace ? (
         <div class="flash">
           Paces show once Watts Next knows your threshold pace. Set it in Intervals.icu (Settings, Run) or <a href={`${base}/settings#pace`}>in Watts Next settings</a>.
         </div>
       ) : null}
       {forDay ? <div class="flash">Pick a workout for {dayLabel(forDay)}.</div> : null}
-      <Chips>
-        <Chip href={q("", len?.[0], "ride")} on={sport === "ride"}>Cycling</Chip>
-        <Chip href={q("", len?.[0], "run")} on={sport === "run"}>Running</Chip>
-      </Chips>
-      <form id="wkq" method="get" action={`${base}/workouts`} role="search" class="relative mx-0 mt-0 mb-4 max-w-[420px]">
+      <div class="wkfind">
+      <form id="wkq" method="get" action={`${base}/workouts`} role="search" class="relative m-0 flex-1 min-w-0">
         {sport === "run" ? <input type="hidden" name="s" value="run" /> : null}
         {cat ? <input type="hidden" name="c" value={cat.id} /> : null}
         {len ? <input type="hidden" name="d" value={len[0]} /> : null}
@@ -176,21 +173,27 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
           ×
         </button>
       </form>
-      <Chips>
-        <Chip href={q("", len?.[0])} on={!cat}>All</Chip>
+        <details class="wklen">
+          <summary class={len ? "on" : ""}>{len ? len[1] : "Length"}</summary>
+          <nav aria-label="Length">
+            <Pick href={q(cat?.id, "")} on={!len}>Any length</Pick>
+            {LENGTHS.map((x) => (
+              <Pick href={q(cat?.id, x[0])} on={len === x}>{x[1]}</Pick>
+            ))}
+          </nav>
+        </details>
+      </div>
+      <nav class="wkcats" id="wkcats" aria-label="Type">
+        <Pick href={q("", len?.[0])} on={!cat}>All</Pick>
         {cats.map((x) => (
-          <Chip href={q(x.id, len?.[0])} on={cat === x}>{x.name}</Chip>
+          <Pick href={q(x.id, len?.[0])} on={cat === x} zone={CAT_ZONE[x.id]}>{x.name}</Pick>
         ))}
-      </Chips>
-      <Chips small>
-        <Chip small href={q(cat?.id, "")} on={!len}>Any length</Chip>
-        {LENGTHS.map((x) => (
-          <Chip small href={q(cat?.id, x[0])} on={len === x}>{x[1]}</Chip>
-        ))}
-      </Chips>
+      </nav>
+      <script dangerouslySetInnerHTML={{ __html: CATS_JS }} />
+      {cat ? <p class="note wkblurb">{cat.blurb}</p> : null}
       <div class="wkbar">
-        <p class="note" id="wkn">
-          {shown} workout{shown === 1 ? "" : "s"}
+        <p class="note">
+          <span id="wkn">{shown} workout{shown === 1 ? "" : "s"}</span> · {unit}
         </p>
         <ViewToggle />
       </div>
@@ -214,7 +217,7 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
           {search ? `Nothing matches \u201c${search}\u201d.` : "Nothing matches. Try another length."}
         </p>
       </div>
-      <script dangerouslySetInnerHTML={{ __html: SEARCH_JS + VIEW_JS }} />
+      <script dangerouslySetInnerHTML={{ __html: SEARCH_JS + VIEW_JS + LEN_JS }} />
     </>,
     { active: "/workouts" }
   );
