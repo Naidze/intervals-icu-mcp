@@ -142,7 +142,7 @@ export const StatusMark = ({ s }: { s: any }) =>
 
 /** The score in words. */
 export const scoreVerdict = (score: number) => (score >= 9 ? "Spot on." : score >= 8 ? "Close to the plan." : score >= 6 ? "Partly to plan." : "Quite far from the plan.");
-// The parts show what was compared: "time 53 of 45 min (fine up to +30%)", "TSS 32 of 31".
+// The parts show what was compared: "steps 90%" (a steady ride: "time in zones 90%"), "time 53 of 45 min (fine up to +30%)", "TSS 32 of 31".
 export function ScoreLine({ s, w = null }: { s: any; w?: Partial<Workout> | null }) {
   const a = s?.actual;
   if (!a || a.score == null) return null;
@@ -151,7 +151,7 @@ export function ScoreLine({ s, w = null }: { s: any; w?: Partial<Workout> | null
   const pct = (x: any) => (x == null ? "" : Math.round(x * 100) + "%");
   const mins = (sec: any) => Math.round((sec || 0) / 60);
   const parts = [
-    sc.power ? `steps ${pct(sc.exec)}` : a.ride?.run ? "from time and load" : "no power data, so from time and load",
+    sc.power ? `${sc.by === "zones" ? "time in zones" : "steps"} ${pct(sc.exec)}` : a.ride?.run ? "from time and load" : "no power data, so from time and load",
     w ? `time ${mins(a.time)} of ${mins(w.duration)} min ${pct(sc.dur)}` : `time ${pct(sc.dur)}`,
     w ? `TSS ${a.load} of ${w.tss} ${pct(sc.load)}` : `TSS ${pct(sc.load)}`,
   ];
