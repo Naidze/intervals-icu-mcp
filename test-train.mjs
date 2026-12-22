@@ -4331,4 +4331,127 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   globalThis.fetch = realFetch;
 }
 
+// --- rider profile (profile.ts, profilepage.tsx) and the plan's weak-spot rides (plan.ts applyFocus) ---
+{
+  const { ABILITIES, SECS, riderProfile, focusFor, goalNeeds } = await import("./src/train/profile.js");
+  const { applyFocus, dropFocus, isFocused, rebuildWeek } = await import("./src/train/plan.js");
+  const T = "2026-12-22", plus = (d, k) => new Date(Date.parse(d + "T12:00:00Z") + k * 864e5).toISOString().slice(0, 10);
+  // Rides at 80% of the bests, and one ride per duration that sets it.
+  const curves = (best, today = T, extra = []) => ({
+    secs: SECS,
+    curves: [...SECS.map((_, i) => ({ id: "c" + i, start_date_local: plus(today, -60 - i) + "T10:00:00", weight: 80, watts: best.map((w, k) => (k === i ? w : Math.round(w * 0.8))) })), ...extra],
+  });
+  const tone = (p) => Object.fromEntries(p.abilities.map((a) => [a.id, a.tone]));
+  const EVEN = [946, 737, 594, 462, 341, 264, 231, 211]; // the typical shape at FTP 220
+  let p = riderProfile(curves(EVEN), 220, T);
+  assert(p.ready && !p.weak && !p.strong && p.abilities.every((a) => a.tone === "even"), "profile: the typical shape is an all-rounder");
+  p = riderProfile(curves(EVEN.map((w) => w * 1.3)), 286, T);
+  assert(!p.weak && !p.strong, "profile: fitter with the same shape is still an all-rounder");
+  p = riderProfile(curves([902, 710, 510, 370, 330, 270, 226, 205]), 220, T);
+  assert(p.weak?.id === "short" && tone(p).sprint === "even", "profile: low 30 s and 1 min power is the weak spot: " + JSON.stringify(tone(p)));
+  p = riderProfile(curves([946, 737, 594, 462, 341, 264, 190, 150]), 220, T);
+  assert(tone(p).threshold === "untested" && tone(p).long === "untested" && !p.weak, "profile: a length never ridden all out is not tested, never weak");
+  p = riderProfile(curves([400, 300, 250, 220, 200, 190, 180, 150]), 220, T);
+  assert(!p.ready && !p.weak && !p.strong, "profile: only easy riding says nothing about strengths");
+  p = riderProfile(curves(EVEN, T, [{ id: "old", start_date_local: plus(T, -200) + "T10:00:00", weight: 80, watts: EVEN.map((w) => w * 2) }, { id: "spike", start_date_local: plus(T, -3) + "T10:00:00", weight: 80, watts: [3000, 500, 300, 250, 200, 180, 170, 160] }]), 220, T);
+  assert(p.points[0].watts === 946 && p.points[1].recent === 500 && p.points[0].recent === null, "profile: rides over half a year old and power spikes are left out, the last six weeks are kept apart");
+  assert(riderProfile({ secs: SECS, curves: [] }, null, T) === null && riderProfile(null, 220, T).points.length === 0, "profile: no rides, no profile");
+  assert(riderProfile(curves([825, 649, 528, 418, 323, 260, 231, 211]), 220, T, "F").abilities.every((a) => a.tone === "even"), "profile: women are compared with women's typical shape");
+  assert(ABILITIES.every((a) => WORKOUTS.some((w) => w.cat === a.cat)), "profile: every ability has workouts that train it");
+
+  // Over many plans: same number of hard rides on the same days, about the same length, one taken in turn, and back again.
+  const hardDays = (w) => w.sessions.filter(isHardW).map((s) => s.date).join();
+  let swaps = 0;
+  for (const [type, focus] of [["ftp"], ["fitness"], ["base"], ["weight"], ["climb"], ["sprint"], ["event", "endurance"], ["event", "crit"], ["event", "race"]])
+    for (const level of ["beginner", "intermediate", "advanced"])
+      for (const a of ABILITIES) {
+        const pl = generatePlan({ goal: { type, ...(focus ? { focus, name: "X", date: plus(T, 89) } : {}) }, level, days: { 2: 60, 3: 75, 5: 60, 6: 150, 7: 90 }, strength: [1, 4] }, T);
+        const before = JSON.stringify(pl.weeks), was = pl.weeks.map(hardDays);
+        pl.focus = focusFor(pl, a.id, T);
+        const list = applyFocus(pl, plus(T, 1));
+        swaps += list.length;
+        const ok = pl.weeks.every((w, i) => hardDays(w) === was[i] && w.sessions.filter(isFocused).length <= 1 && (!(w.recovery || w.phase === "taper") || !w.sessions.some(isFocused)));
+        const len = list.every((c) => { const x = workoutById(c.from).duration, y = workoutById(c.to).duration; return y >= x * 0.7 && y <= x + 300 && workoutById(c.to).cat === a.cat; });
+        const again = applyFocus(pl, plus(T, 1)).length;
+        dropFocus(pl, plus(T, 1));
+        if (!ok || !len || again || JSON.stringify(pl.weeks) !== before) assert(false, `focus: ${type} ${focus || ""} ${level} ${a.id}: ${JSON.stringify({ ok, len, again, back: JSON.stringify(pl.weeks) === before })}`);
+      }
+  assert(swaps > 200, `focus: hard rides keep their number, days and length, and come back exactly (${swaps} swaps over 135 plans)`);
+
+  const mk = () => generatePlan({ goal: { type: "ftp" }, level: "intermediate", days: { 2: 60, 3: 75, 5: 60, 6: 150, 7: 90 }, strength: [1, 4] }, T);
+  const fp = mk();
+  fp.focus = focusFor(fp, "short", T);
+  assert(!goalNeeds(fp.goal, "short") && fp.focus.every === 3 && focusFor(fp, "hard", T).every === 2, "focus: every third week when the goal hardly needs it, else every other week");
+  applyFocus(fp, plus(T, 1));
+  const mine = allSessions(fp).filter(isFocused);
+  setWorkout(fp, mine[0].date, "th-3x10", T);
+  const w1 = fp.weeks.find((w) => w.sessions.includes(mine[1]));
+  rebuildWeek(fp, w1, { 2: 60, 3: 75, 6: 150, 7: 90 }, T);
+  assert(w1.sessions.some(isFocused), "focus: a rebuilt week keeps its weak-spot ride");
+  replanFuture(fp, { days: { 2: 75, 3: 75, 6: 150, 7: 60 }, strength: [1, 4] }, T);
+  assert(allSessions(fp).some(isFocused), "focus: a new usual week keeps the weak-spot rides");
+  const gp2 = mk();
+  gp2.focus = focusFor(gp2, "short", T);
+  applyFocus(gp2, plus(T, 1));
+  const own = allSessions(gp2).find(isFocused);
+  setWorkout(gp2, own.date, "th-3x10", T);
+  dropFocus(gp2, plus(T, 1));
+  assert(own.workoutId === "th-3x10" && !allSessions(gp2).some((s) => s.focus) && !gp2.focus, "focus: taking it out leaves a ride you picked yourself");
+  const run = generatePlan({ goal: { sport: "run", type: "fitness" }, level: "intermediate", days: { 2: 60, 4: 60, 6: 90 } }, T);
+  run.focus = { id: "short", cat: "anaerobic", every: 2, week: 1, at: T };
+  assert(!applyFocus(run, T).length, "focus: running plans are left alone");
+
+  // The pages, end to end.
+  const keep = new Map(store), keepFetch = globalThis.fetch, keepCookie = cookie;
+  const today = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Vilnius" }) + " UTC").toISOString().slice(0, 10);
+  let bests = curves([902, 710, 510, 370, 330, 270, 226, 205], today), asked = 0;
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).includes("/activity-power-curves")) return keepFetch(url, init);
+    asked++;
+    return bests ? Response.json(bests) : new Response("down", { status: 503 });
+  };
+  let r = await post("/watts-next/login", { token: "admintok" });
+  if (r.headers.get("set-cookie")) cookie = r.headers.get("set-cookie").split(";")[0];
+  const live = generatePlan({ goal: { type: "fitness" }, level: "intermediate", days: { 2: 60, 3: 75, 5: 60, 6: 150, 7: 90 }, strength: [1, 4] }, today);
+  store.set("train:plan", JSON.stringify(live));
+  await req("/watts-next/profile"); // athlete info cached
+  const saved = JSON.stringify([...store]);
+  asked = 0;
+  let page = await (await req("/watts-next/profile")).text();
+  assert(page.includes("Weak spot: short attacks") && page.includes("Add to my plan") && asked === 1, "profile page: names the weak spot and offers the plan change, one request");
+  assert(JSON.stringify([...store]) === saved, "profile page: a visit writes nothing to KV");
+  r = await post("/watts-next/profile", { focus: "short" });
+  let now = JSON.parse(store.get("train:plan"));
+  assert(r.headers.get("location").includes("done=on") && now.focus.id === "short" && allSessions(now).some(isFocused) && allSessions(now).filter(isFocused).every((s) => s.date > today), "profile page: adds the rides from tomorrow on");
+  page = await (await req("/watts-next/profile?done=on")).text();
+  assert(page.includes("Take them out") && page.includes("instead of"), "profile page: shows the coming weak-spot rides");
+  const fday = allSessions(now).find(isFocused).date;
+  assert((await (await req("/watts-next/day/" + fday)).text()).includes("This one trains your weak spot"), "day page: says why the ride is there");
+  assert((await (await req("/watts-next/plan")).text()).includes("Weak spot") && planContext(now, today, {}).includes("Weak spot from the rider"), "the Plan page and the coach know the weak-spot rides");
+  bests = null;
+  page = await (await req("/watts-next/profile")).text();
+  assert(page.includes("didn't answer") || page.includes("didn&#39;t answer"), "profile page: says when Intervals.icu is down");
+  assert(page.includes("Take them out"), "profile page: the rides can still be taken out then");
+  await post("/watts-next/profile", { focus: "" });
+  now = JSON.parse(store.get("train:plan"));
+  assert(!now.focus && now.focusOff && JSON.stringify(allSessions(now).map((s) => s.workoutId)) === JSON.stringify(allSessions(live).map((s) => s.workoutId)), "profile page: taking them out brings every ride back");
+  await post("/watts-next/profile", { focus: "nonsense" });
+  assert(!JSON.parse(store.get("train:plan")).focus, "profile page: an unknown ability changes nothing");
+  bests = curves([902, 710, 510, 370, 330, 270, 226, 205], today);
+  const goalForm = { type: "fitness", level: "intermediate", day2: "60", day3: "75", day5: "60", day6: "150", day7: "90" };
+  await post("/watts-next/plan", goalForm);
+  assert(!JSON.parse(store.get("train:plan")).focus, "new plan: stays off once the rider took it out");
+  store.delete("train:plan");
+  await post("/watts-next/plan", goalForm);
+  assert(JSON.parse(store.get("train:plan")).focus?.id === "short", "new plan: trains the weak spot when the goal needs it");
+  bests = null;
+  store.delete("train:plan");
+  await post("/watts-next/plan", goalForm);
+  assert(JSON.parse(store.get("train:plan")).weeks.length === 12 && !JSON.parse(store.get("train:plan")).focus, "new plan: built as usual when the power data can't be read");
+  store.clear();
+  for (const [k, v] of keep) store.set(k, v);
+  globalThis.fetch = keepFetch;
+  cookie = keepCookie;
+}
+
 console.log(`\nall ${n} train tests passed`);

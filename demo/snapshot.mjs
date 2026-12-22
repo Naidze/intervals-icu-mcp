@@ -243,6 +243,17 @@ function weighIn(d) {
   const kg = 74.6 + Math.min(days, 150) * 0.011 + jitter(d + "kg", 0.45);
   return { weight: Math.round(kg * 10) / 10, bodyFat: Math.round((17.2 + Math.min(days, 150) * 0.006 + jitter(d + "bf", 0.3)) * 10) / 10 };
 }
+// Best power per ride for the Rider profile page: strong over 5 minutes, weaker at 30 s to 1 min, no hard hour yet.
+function powerCurves(secs) {
+  const BEST = { 5: 1050, 15: 815, 30: 590, 60: 455, 120: 392, 300: 322, 480: 292, 720: 276, 1200: 262, 1800: 240, 3600: 205 };
+  return {
+    secs,
+    curves: Array.from({ length: 24 }, (_, i) => {
+      const d = add(TODAY, -3 - i * 7);
+      return { id: "demo-p-" + d, start_date_local: d + "T07:05:00", weight: 74.8, watts: secs.map((s) => Math.round((BEST[s] || 200) * ((i * 5 + s) % 7 === 0 ? 1 : 0.8 + rnd(d + s) * 0.18))) };
+    }),
+  };
+}
 // Fitness (CTL) and fatigue (ATL) from the daily loads, with recovery numbers around a steady norm.
 function wellness(oldest, newest) {
   let ctl = 29, atl = 28;
@@ -521,6 +532,7 @@ globalThis.fetch = async (input, init = {}) => {
       { id: 2, types: ["Run", "VirtualRun"], threshold_pace: RUN_PACE, lthr: 174 }, // 4:30 /km
     ]);
   if (p === "/athlete/0/wellness") return Response.json(wellness(q("oldest"), q("newest")));
+  if (p === "/athlete/0/activity-power-curves") return Response.json(powerCurves(q("secs").split(",").map(Number)));
   if (p === "/athlete/0/activities") return Response.json(activities(q("oldest"), q("newest")));
   if (/^\/activity\/[^/]+\/streams$/.test(p)) return Response.json(streams(p.split("/")[2]));
   if (p === "/athlete/0/events/bulk") return Response.json(JSON.parse(init.body).map((e) => ({ id: eventId++, ...e })));

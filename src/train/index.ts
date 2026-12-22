@@ -27,6 +27,7 @@ import { readinessPage } from "./readypage.js";
 import { LOGIN_ERRORS, TOKEN_ERR, loginPage, settingsPage, waitingPage } from "./settingspage.js";
 import { dailyProgressPage, dayAction, dayPage, progressPage } from "./daypages.js";
 import { loadDebrief } from "./debriefcard.js";
+import { changeFocus, profilePage } from "./profilepage.js";
 import { recapYear, yearPage } from "./year.js";
 import { shareCard, sharePage } from "./share.js";
 import { RUN_BUDGET_MS, aiRetryDue, checkReadiness, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteDue, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
@@ -460,6 +461,8 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (!plan) return (await loadSuggest(env)).prefs ? dailyProgressPage(ctx, today, snap) : redirect(base + "/plan/new");
     return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(progressPage(ctx, plan, today, snap), base) : progressPage(ctx, plan, today, snap);
   }
+  if (path === "/profile" && method === "GET") return profilePage(ctx, await loadPlan(env), today);
+  if (path === "/profile" && method === "POST") return changeFocus(ctx, await request.formData(), today);
   if (path === "/plan/sync" && method === "POST") return syncNow(ctx, today);
   if (path === "/plan/end" && method === "POST") return endPlan(ctx, today);
   if (path === "/workouts" && method === "GET") return libraryPage(ctx);
