@@ -487,6 +487,7 @@ r = await post("/watts-next/settings", { owner: "i1" });
 assert(r.status === 401 && store.get("train:owner") == null, "posts need sign-in");
 // --- home-screen app files: public, no private data ---
 assert(html.includes('rel="manifest" href="/watts-next/manifest.webmanifest"') && html.includes('rel="apple-touch-icon"') && html.includes('apple-mobile-web-app-capable') && html.includes('register("/watts-next/sw.js"'), "pages link the manifest, icons and service worker");
+assert(html.includes('property="og:image" content="https://naidzinavicius.dev/watts-next/link-preview.jpg"') && html.includes('property="og:title" content="Watts Next"'), "the sign-in page carries the link preview for chats");
 r = await req("/watts-next/manifest.webmanifest");
 const mf = await r.json();
 assert(r.status === 200 && /manifest\+json/.test(r.headers.get("content-type")) && mf.start_url === "/watts-next/" && mf.scope === "/watts-next/" && mf.display === "standalone" && mf.icons.some((i) => i.sizes === "512x512" && i.purpose === "maskable"), "manifest: standalone app scoped to /watts-next");
