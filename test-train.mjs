@@ -681,7 +681,7 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
 // ---------- the strength and mobility library ----------
 {
   const { MOVES } = await import("./src/train/figure/poses.ts");
-  const { build, bounds } = await import("./src/train/figure/body.ts");
+  const { build, bounds, jointsAt } = await import("./src/train/figure/body.ts");
   const { EXERCISES, KITS, exerciseById, hasKit } = await import("./src/train/exercises.js");
   const G2 = await import("./src/train/gym.js");
   const ids = EXERCISES.map((x) => x.id);
@@ -689,6 +689,24 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   const colors = new Proxy({}, { get: () => [0.5, 0.5, 0.5] });
   const finite = (v) => (typeof v === "number" ? Number.isFinite(v) : v && typeof v === "object" ? (ArrayBuffer.isView(v) || Array.isArray(v) ? Array.from(v) : Object.values(v)).every(finite) : true);
   assert(ids.every((id) => finite(bounds(MOVES[id])) && [0, 0.25, 0.5, 0.9].every((ph) => finite(build(MOVES[id], ph, colors, 0.5, { muscles: false, woman: ph > 0.4 })))), "gym: every movement can be drawn, man and woman, all the way round");
+  // The movement itself: 60 moments of every round.
+  const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const odd = [];
+  for (const id of ids) {
+    const x = MOVES[id], J = Array.from({ length: 60 }, (_, i) => jointsAt(x, i / 60));
+    for (const s of ["near", "far"]) {
+      const reach = J.map((j) => gap(j[s].wrist, j[s].shoulder));
+      if (Math.min(...reach) < Math.min(reach[0], reach[30]) - 6) odd.push(`${id}: ${s} arm folds on the way`);
+      if (!x.axis && J.some((j) => j[s].elbow[1] < 0 || j[s].knee[1] < 0)) odd.push(`${id}: ${s} side goes through the floor`);
+      for (const [k, end] of [["elbow", "wrist"], ["knee", "ankle"]]) {
+        const step = (part) => Math.max(...J.map((j, i) => gap(j[s][part], J[(i + 1) % 60][s][part])));
+        if (step(k) > 4.4 && step(k) > 1.8 * Math.max(step(end), step("shoulder"), step("hip"))) odd.push(`${id}: ${s} ${k} snaps`);
+      }
+    }
+  }
+  assert(!odd.length, `gym: no arm folds through the body, no joint snaps or sinks into the floor (${odd.join(", ")})`);
+  const opening = Array.from({ length: 31 }, (_, i) => jointsAt(MOVES.openrot, i / 60));
+  assert(opening.every((j) => gap(j.far.wrist, opening[0].far.wrist) < 3) && opening[30].near.wrist[1] > opening[30].near.shoulder[1] + 40 && opening[30].near.shoulder[1] > opening[30].far.shoulder[1], "gym: the open-up rotation keeps one hand on the floor and turns the raised arm's shoulder up");
   assert(EXERCISES.every((x) => x.n && x.cue.length >= 2 && x.why), "gym: every exercise says how and why");
   const slots = G2.GYM.flatMap((s) => s.x.flatMap(([o]) => o));
   assert(slots.every((id) => exerciseById(id)) && new Set(G2.GYM.map((s) => s.id)).size === G2.GYM.length, "gym: sessions only use exercises from the library");

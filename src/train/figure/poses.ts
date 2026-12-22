@@ -72,6 +72,10 @@ export interface Move {
   view?: [number, number];
   /** Lying or side-on: height of the turning axis in the pose, and above the floor. */
   axis?: [number, number];
+  /** Free hands swing round the shoulder instead of going straight (through it): 1, or the way they pass, z outwards. */
+  arc?: 1 | XYZ;
+  /** The same for a straight leg round the hip. */
+  arcf?: 1;
   /** Hands turn with the shoulders. */
   hw?: 1;
 }
@@ -83,14 +87,14 @@ const two = (p: Pose, o: Partial<Pose>, o2: Partial<Pose>) => [p, { ...p, ...o }
 const deadbug = P([128, 160], -90, [168, 119], [168, 119], 0, { H: [80, 110], H2: [82, 110], a: -60, a2: -60 });
 const fours = P([100, 122], 80, [62, 166], [62, 166], 0, { H: [149, 165], H2: [149, 165], a: 170, a2: 170 });
 const pushTop = P([114, 132], 72, [36, 157], [36, 157], 0, { H: [166, 168], H2: [166, 168], a: 75, a2: 75 });
-const bridgeUp = P([108, 138], -117, [148, 164], [148, 164], 0, { H: [112, 166] });
+const bridgeUp = P([108, 138], -117, [148, 164], [148, 164], 0, { H: [116, 166] });
 const lying = P([100, 140], 90, [44, 156], [44, 156], 0, { roll: 90, tilt: 0, W: [124, 170, -12], W2: [186, 150, -14], Q: [0.4, 0.2, 1], Q2: [0, 1, 0], a: 190, a2: 190 });
 
 export const MOVES: Record<string, Move> = {
   // ---- legs ----
   backsquat: { m: ["quads", "glutes"], s: ["adductors", "lowerback", "hams"], hz: 25, ez: 25, fz: 14, kz: 17, prop: "bar-sh", fr: [P([120, 84], 3, F, F, [-2, 6]), P([93, 128], 34, F, F, [-2, 6])] },
   goblet: { m: ["quads", "glutes"], s: ["adductors", "abs", "lowerback"], hz: 3.6, ez: 13, fz: 14, kz: 17, prop: "db-ch", fr: [P([120, 84], 3, F, F, [15, 17]), P([93, 129], 28, F, F, [15, 17])] },
-  airsquat: { m: ["quads", "glutes"], s: ["adductors", "hams"], hz: 11, ez: 15, fz: 14, kz: 17, fr: [P([120, 84], 3, F, F, [12, 46]), P([93, 129], 28, F, F, [46, 2])] },
+  airsquat: { arc: 1, m: ["quads", "glutes"], s: ["adductors", "hams"], hz: 11, ez: 15, fz: 14, kz: 17, fr: [P([120, 84], 3, F, F, [12, 46]), P([93, 129], 28, F, F, [46, 2])] },
   splitsquat: { m: ["quads", "glutes"], s: ["hams", "adductors"], hz: 20, ez: 21, fz: 7, kz: 8, side: 1, prop: "bench", fr: [P([112, 93], 6, [136, 164], [64, 127], [2, 50], { a2: 150 }), P([103, 126], 14, [136, 164], [64, 127], [2, 50], { a2: 150 })] },
   dbsplit: { m: ["quads", "glutes"], s: ["hams", "adductors", "forearms"], hz: 21, ez: 21, fz: 7, kz: 8, side: 1, prop: "db-h", fr: [P([104, 90], 3, [136, 164], [68, 156], [2, 50], { a2: 62 }), P([101, 124], 8, [136, 164], [68, 156], [2, 50], { a2: 62 })] },
   lunge: { m: ["quads", "glutes"], s: ["hams", "calves", "adductors"], hz: 20, ez: 21, fz: 7, kz: 8, side: 1, fr: [P([133, 84], 2, [136, 164], [131, 164], [2, 50]), P([104, 124], 10, [136, 164], [70, 158], [2, 50], { a2: 60 })] },
@@ -99,16 +103,16 @@ export const MOVES: Record<string, Move> = {
     P([96, 126], 34, F, F, [22, 16], { z: 30, A: [118, 164, 46], A2: [118, 164, -40], K: [1, 0, 0.25], K2: [1, 0, 0.2] })] },
   stepup: { m: ["quads", "glutes"], s: ["hams", "calves"], hz: 19, ez: 20, fz: 7, kz: 8, side: 1, prop: "box", fr: [P([112, 90], 14, [144, 138], [104, 164], [2, 50]), P([143, 58], 2, [144, 138], [150, 122], [2, 50])] },
   stepdown: { m: ["quads", "glutes"], s: ["hams", "calves"], hz: 19, ez: 20, fz: 7, kz: 8, side: 1, prop: "box", fr: [P([160, 58], 2, [162, 138], [178, 138], [2, 50]), P([146, 86], 22, [162, 138], [188, 157], [16, 46], { a2: 8 })] },
-  boxsquat1: { m: ["quads", "glutes"], s: ["hams", "adductors", "abs"], hz: 9, ez: 14, fz: 7, kz: 8, side: 1, prop: "bench", fr: [P([116, 84], 4, F, [140, 156], [14, 46], { a2: 10 }), P([78, 125], 30, F, [148, 146], [46, 4], { a2: 0 })] },
+  boxsquat1: { arc: 1, m: ["quads", "glutes"], s: ["hams", "adductors", "abs"], hz: 9, ez: 14, fz: 7, kz: 8, side: 1, prop: "bench", fr: [P([116, 84], 4, F, [140, 156], [14, 46], { a2: 10 }), P([78, 125], 30, F, [148, 146], [46, 4], { a2: 0 })] },
   deadlift: { m: ["glutes", "hams", "lowerback"], s: ["quads", "lats", "traps", "forearms"], hz: 18, ez: 19, fz: 8, kz: 11, prop: "bar-h", fr: [P([120, 84], 2, F, F, [6, 50]), P([90, 121], 56, F, F, [-4, 51])] },
   rdl: { m: ["hams", "glutes"], s: ["lowerback", "forearms", "lats"], hz: 18, ez: 19, fz: 8, kz: 9, prop: "bar-h", fr: [P([120, 84], 2, F, F, [6, 50]), P([98, 91], 76, F, F, [-19, 46])] },
   dbrdl: { m: ["hams", "glutes"], s: ["lowerback", "forearms", "lats"], hz: 15, ez: 17, fz: 8, kz: 9, prop: "db-h", fr: [P([120, 84], 2, F, F, [8, 50]), P([98, 91], 76, F, F, [-15, 48])] },
-  slrdl: { m: ["hams", "glutes"], s: ["lowerback", "calves", "abs"], hz: 13, ez: 15, fz: 5, kz: 7, side: 1, fr: [P([118, 84], 2, F, [112, 162], [2, 50]), P([110, 88], 82, F, [32, 84], [-2, 50], { a2: 95 })] },
+  slrdl: { arcf: 1, m: ["hams", "glutes"], s: ["lowerback", "calves", "abs"], hz: 13, ez: 15, fz: 5, kz: 7, side: 1, fr: [P([118, 84], 2, F, [112, 162], [2, 50]), P([110, 88], 82, F, [32, 84], [-2, 50], { a2: 95 })] },
   thrust: { m: ["glutes"], s: ["hams", "quads"], hz: 22, ez: 26, fz: 12, kz: 13, prop: "bar-hip", fr: [P([100, 150], -52, [150, 164], [150, 164], 0, { hh: [2, -7] }), P([109, 121], -90, [150, 164], [150, 164], 0, { hh: [2, -7] })] },
-  gluteb: { m: ["glutes", "hams"], s: ["lowerback", "abs"], hz: 24, ez: 23, fz: 9, kz: 9, fr: [P([112, 160], -90, [148, 164], [148, 164], 0, { H: [112, 166] }), bridgeUp] },
-  bridge: { m: ["glutes", "hams"], s: ["lowerback", "abs"], hz: 24, ez: 23, fz: 8, kz: 8, side: 1, fr: [P([112, 160], -90, [148, 164], [178, 120], 0, { H: [112, 166] }), P([108, 138], -117, [148, 164], [180, 105], 0, { H: [112, 166] })] },
+  gluteb: { m: ["glutes", "hams"], s: ["lowerback", "abs"], hz: 24, ez: 23, fz: 9, kz: 9, fr: [P([112, 160], -90, [148, 164], [148, 164], 0, { H: [116, 166] }), bridgeUp] },
+  bridge: { m: ["glutes", "hams"], s: ["lowerback", "abs"], hz: 24, ez: 23, fz: 8, kz: 8, side: 1, fr: [P([112, 160], -90, [148, 164], [178, 120], 0, { H: [116, 166] }), P([108, 138], -117, [148, 164], [180, 105], 0, { H: [116, 166] })] },
   gmarch: { m: ["glutes", "flexors"], s: ["hams", "abs"], hz: 24, ez: 23, fz: 9, kz: 9, at: 0.25, fr: two(bridgeUp, { f: [146, 124], a: 0 }, { f2: [146, 124], a2: 0 }) },
-  hamwalk: { m: ["hams"], s: ["glutes", "lowerback"], hz: 24, ez: 23, fz: 9, kz: 9, sec: 5, fr: [{ ...bridgeUp, a: 0, a2: 0 }, P([106, 149], -104, [181, 164], [181, 164], 0, { H: [112, 166], a: -25, a2: -25 })] },
+  hamwalk: { m: ["hams"], s: ["glutes", "lowerback"], hz: 24, ez: 23, fz: 9, kz: 9, sec: 5, fr: [{ ...bridgeUp, a: 0, a2: 0 }, P([106, 149], -104, [181, 164], [181, 164], 0, { H: [116, 166], a: -25, a2: -25 })] },
   wallsit: { m: ["quads"], s: ["glutes", "calves"], hz: 13, ez: 17, fz: 10, kz: 11, hold: 1, prop: "wall-b", fr: [P([100, 124], 0, [141, 164], [141, 164], [30, 34]), P([100, 122], 0, [141, 164], [141, 164], [30, 34])] },
   jumpsq: { m: ["quads", "glutes", "calves"], s: ["hams"], hz: 19, ez: 21, fz: 11, kz: 13, sec: 1.8, fr: [P([98, 118], 30, F, F, [-22, 40]), P([120, 60], 2, [118, 141], [118, 141], [16, 44], { a: 68, a2: 68 })] },
   latwalk: { m: ["glutes"], s: ["quads", "adductors"], hz: 4, ez: 15, prop: "band-k", view: [1.05, 0.14], fr: [
@@ -132,33 +136,33 @@ export const MOVES: Record<string, Move> = {
   bentrow: { m: ["lats", "traps"], s: ["biceps", "lowerback", "hams"], hz: 20, ez: 23, fz: 9, kz: 10, prop: "bar-h", fr: [P([98, 94], 62, F, F, [-4, 50]), P([98, 94], 62, F, F, [-20, 24])] },
   press: { m: ["shoulders", "triceps"], s: ["traps", "abs"], hz: 20, ez: 23, fz: 9, kz: 9, prop: "db-h", view: [0.9, 0.12], fr: [P([120, 84], 0, F, F, [12, -4]), P([120, 84], 0, F, F, [3, -50])] },
   pushup: { m: ["chest", "triceps"], s: ["shoulders", "abs"], hz: 21, ez: 30, fz: 6, kz: 7, fr: [pushTop, P([118, 151], 86, [36, 157], [36, 157], 0, { H: [166, 168], a: 75, a2: 75 })] },
-  kneepush: { m: ["chest", "triceps"], s: ["shoulders", "abs"], hz: 21, ez: 30, fz: 7, kz: 7, fr: [P([101, 145], 62, [29, 146], [29, 146], 0, { H: [164, 168], a: 215, a2: 215 }), P([105, 158], 80, [29, 146], [29, 146], 0, { H: [164, 168], a: 215, a2: 215 })] },
+  kneepush: { m: ["chest", "triceps"], s: ["shoulders", "abs"], hz: 21, ez: 30, fz: 7, kz: 7, fr: [P([101, 145], 62, [29, 146], [29, 146], 0, { H: [164, 168], a: 215, a2: 215 }), P([105, 155], 76, [29, 146], [29, 146], 0, { H: [164, 168], a: 215, a2: 215 })] },
   incpush: { m: ["chest", "triceps"], s: ["shoulders", "abs"], hz: 21, ez: 29, fz: 6, kz: 7, prop: "bench-f", fr: [P([109, 113], 57, [40, 157], [40, 157], 0, { H: [168, 130], a: 65, a2: 65 }), P([115, 125], 67, [40, 157], [40, 157], 0, { H: [168, 130], a: 65, a2: 65 })] },
   floorpress: { m: ["chest", "triceps"], s: ["shoulders"], hz: 19, ez: 34, fz: 9, kz: 9, prop: "db-h", view: [0.62, 0.3], fr: [P([120, 160], -90, [160, 164], [160, 164], 0, { H: [80, 136] }), P([120, 160], -90, [160, 164], [160, 164], 0, { H: [74, 110] })] },
-  bandpull: { m: ["traps", "shoulders"], s: ["lats"], fz: 9, kz: 9, prop: "band-h", view: [0.95, 0.16], fr: [
+  bandpull: { arc: 1, m: ["traps", "shoulders"], s: ["lats"], fz: 9, kz: 9, prop: "band-h", view: [0.95, 0.16], fr: [
     P([120, 84], 0, F, F, 0, { W: [168, 41, 12], W2: [168, 41, -12], Q: [0, 1, 0.4], Q2: [0, 1, -0.4] }),
     P([120, 84], -2, F, F, 0, { W: [130, 41, 64], W2: [130, 41, -64], Q: [0, 1, 0], Q2: [0, 1, 0] })] },
   // ---- core ----
   plank: { m: ["abs", "obliques"], s: ["shoulders", "glutes", "quads"], hz: 13, ez: 16, fz: 6, kz: 7, hold: 1, fr: [P([118, 149], 82, [40, 157], [40, 157], 0, { H: [188, 168], a: 75, a2: 75 }), P([118, 146], 80, [40, 157], [40, 157], 0, { H: [188, 168], a: 75, a2: 75 })] },
   sideplank: { m: ["obliques", "glutes"], s: ["abs", "shoulders"], hold: 1, view: [0.35, 0.16], axis: [140, 31], fr: [15, 18].map((tilt) =>
     P([100, 140], 90, [18, 140], [18, 140], 0, { roll: 90, tilt, a: 110, a2: 110, A: [18, 140, 4], A2: [18, 140, -5], K: [0, 1, 0], K2: [0, 1, 0], W: [104, 138, 17], Q: [-0.2, 0, 1], W2: [136, 166, -41], Q2: [0, 0, -1] })) },
-  deadbug: { m: ["abs"], s: ["obliques", "flexors"], hz: 13, ez: 14, fz: 8, kz: 9, sec: 6, at: 0.25, fr: two(deadbug, { f: [207, 150], H2: [34, 138] }, { f2: [207, 150], H: [34, 138] }) },
-  birddog: { m: ["lowerback", "glutes"], s: ["shoulders", "abs", "hams"], hz: 15, ez: 16, fz: 9, kz: 9, sec: 6, at: 0.25, fr: two(fours, { f: [20, 114], a: 100, H2: [197, 103] }, { f2: [20, 114], a2: 100, H: [197, 103] }) },
+  deadbug: { arc: 1, m: ["abs"], s: ["obliques", "flexors"], hz: 13, ez: 14, fz: 8, kz: 9, sec: 6, at: 0.25, fr: two(deadbug, { f: [207, 150], H2: [34, 138] }, { f2: [207, 150], H: [34, 138] }) },
+  birddog: { arc: 1, m: ["lowerback", "glutes"], s: ["shoulders", "abs", "hams"], hz: 15, ez: 16, fz: 9, kz: 9, sec: 6, at: 0.25, fr: two(fours, { f: [20, 114], a: 100, H2: [197, 103] }, { f2: [20, 114], a2: 100, H: [197, 103] }) },
   bear: { m: ["abs", "quads"], s: ["shoulders", "obliques"], hz: 16, ez: 17, fz: 9, kz: 10, hold: 1, fr: [P([98, 113], 82, [66, 157], [66, 157], 0, { H: [149, 166], a: 75, a2: 75 }), P([98, 110], 82, [66, 157], [66, 157], 0, { H: [149, 166], a: 75, a2: 75 })] },
-  mclimb: { m: ["abs", "flexors"], s: ["shoulders", "quads"], hz: 19, ez: 21, fz: 7, kz: 8, sec: 2.4, at: 0.25, fr: two(pushTop, { f: [98, 152] }, { f2: [98, 152] }) },
+  mclimb: { m: ["abs", "flexors"], s: ["shoulders", "quads"], hz: 19, ez: 21, fz: 7, kz: 8, sec: 2.4, at: 0.25, fr: two({ ...pushTop, h: [114, 128], t: 74 }, { h: [112, 122], t: 78, f: [106, 150] }, { h: [112, 122], t: 78, f2: [106, 150] }) },
   hollow: { m: ["abs"], s: ["flexors", "quads"], hz: 11, ez: 12, fz: 5, kz: 5, hold: 1, fr: [P([122, 162], -72, [203, 146], [203, 146], 0, { H: [30, 122], a: 14, a2: 14 }), P([122, 162], -68, [203, 141], [203, 141], 0, { H: [32, 116], a: 10, a2: 10 })] },
   superman: { m: ["lowerback", "glutes"], s: ["traps", "hams", "shoulders"], hz: 17, ez: 18, fz: 9, kz: 9, fr: [P([112, 162], 88, [31, 164], [31, 164], 0, { H: [210, 163], a: 200, a2: 200 }), P([112, 162], 73, [32, 148], [32, 148], 0, { H: [208, 134], a: 200, a2: 200 })] },
-  legraise: { m: ["abs", "flexors"], s: ["quads"], hz: 20, ez: 21, fz: 5, kz: 5, sec: 5, fr: [P([112, 161], -90, [128, 81], [128, 81], 0, { H: [110, 166], a: -70, a2: -70 }), P([112, 161], -90, [191, 146], [191, 146], 0, { H: [110, 166], a: -10, a2: -10 })] },
+  legraise: { arcf: 1, m: ["abs", "flexors"], s: ["quads"], hz: 20, ez: 21, fz: 5, kz: 5, sec: 5, fr: [P([112, 161], -90, [128, 81], [128, 81], 0, { H: [115, 166], a: -70, a2: -70 }), P([112, 161], -90, [191, 146], [191, 146], 0, { H: [115, 166], a: -10, a2: -10 })] },
   // ---- stretches and mobility ----
-  hipflex: { m: ["flexors"], s: ["quads"], hz: 9, ez: 22, fz: 8, kz: 8, side: 1, hold: 1, ease: 1, fr: [P([104, 126], 0, [62, 166], [140, 164], [8, 40], { a: 175 }), P([116, 131], -4, [62, 166], [140, 164], [8, 40], { a: 175 })] },
+  hipflex: { m: ["flexors"], s: ["quads"], hz: 13, ez: 22, fz: 8, kz: 8, side: 1, hold: 1, ease: 1, fr: [P([104, 126], 0, [62, 166], [140, 164], [8, 40], { a: 175 }), P([116, 131], -4, [62, 166], [140, 164], [8, 40], { a: 175 })] },
   couch: { m: ["quads", "flexors"], s: [], hz: 11, ez: 22, fz: 9, kz: 9, side: 1, hold: 1, ease: 1, prop: "bench", fr: [P([108, 126], 26, [80, 132], [144, 164], [20, 34], { a: 235 }), P([105, 125], 0, [80, 132], [144, 164], [24, 40], { a: 235 })] },
-  quad: { m: ["quads"], s: ["flexors"], fz: 6, kz: 7, hz: 7, ez: 14, side: 1, hold: 1, ease: 1, fr: [P([118, 84], 0, [112, 163], F, [2, 50]), P([118, 84], 0, [95, 93], F, [-20, 46], { r2: [6, 48], a: 200 })] },
+  quad: { m: ["quads"], s: ["flexors"], fz: 9, kz: 9, hz: 14, ez: 18, side: 1, hold: 1, ease: 1, fr: [P([118, 84], 0, [112, 163], F, [2, 50]), P([118, 84], 0, [95, 93], F, [-20, 46], { r2: [6, 48], a: 200 })] },
   hamst: { m: ["hams"], s: ["calves", "lowerback"], hz: 13, ez: 17, fz: 7, kz: 8, hold: 1, ease: 1, fr: [P([90, 161], 4, [172, 163], [172, 163], [34, 36], { a: -80, a2: -80 }), P([90, 161], 52, [172, 163], [172, 163], [40, 18], { a: -80, a2: -80 })] },
   hamstand: { m: ["hams"], s: ["calves"], hz: 11, ez: 17, fz: 8, kz: 8, side: 1, hold: 1, ease: 1, prop: "bench-f", fr: [P([106, 85], 4, [178, 126], [108, 164], [28, 38], { a: -60 }), P([102, 86], 46, [178, 126], [108, 164], [32, 36], { a: -60 })] },
   fold: { m: ["hams", "lowerback"], s: ["calves"], hz: 10, ez: 13, fz: 9, kz: 9, hold: 1, ease: 1, fr: [P([120, 84], 2, F, F, [4, 50]), P([106, 87], 146, F, F, [-2, 41])] },
-  calfst: { m: ["calves"], s: ["hams"], hz: 14, ez: 17, fz: 8, kz: 8, side: 1, hold: 1, ease: 1, prop: "wall", view: [-0.5, 0.14], fr: [P([100, 90], 8, [66, 164], [122, 164], 0, { H: [163, 58] }), P([109, 98], 16, [66, 164], [122, 164], 0, { H: [163, 58] })] },
+  calfst: { m: ["calves"], s: ["hams"], hz: 14, ez: 17, fz: 8, kz: 8, side: 1, hold: 1, ease: 1, prop: "wall", view: [-0.5, 0.14], fr: [P([106, 91], 10, [66, 164], [122, 164], 0, { H: [163, 58] }), P([110, 97], 17, [66, 164], [122, 164], 0, { H: [163, 58] })] },
   soleusst: { m: ["calves"], s: ["shins"], hz: 14, ez: 17, fz: 8, kz: 8, side: 1, hold: 1, ease: 1, prop: "wall", view: [-0.5, 0.14], fr: [P([104, 90], 4, [88, 164], [126, 164], 0, { H: [163, 60] }), P([102, 108], 10, [88, 164], [126, 164], 0, { H: [163, 72] })] },
-  anklerock: { m: ["calves", "shins"], s: [], hz: 13, ez: 17, fz: 9, kz: 9, side: 1, prop: "wall", view: [-0.5, 0.14], fr: [P([100, 127], 0, [134, 164], [58, 166], 0, { H: [163, 84], a2: 175 }), P([118, 128], 8, [134, 164], [58, 166], 0, { H: [163, 88], a2: 175 })] },
+  anklerock: { m: ["calves", "shins"], s: [], hz: 13, ez: 17, fz: 9, kz: 9, side: 1, prop: "wall", view: [-0.5, 0.14], fr: [P([107, 127], 8, [134, 164], [60, 166], 0, { H: [163, 86], a2: 175 }), P([121, 129], 9, [134, 164], [60, 166], 0, { H: [163, 88], a2: 175 })] },
   deepsq: { m: ["adductors", "glutes"], s: ["calves", "lowerback"], hz: 5, ez: 16, fz: 15, kz: 22, hold: 1, ease: 1, view: [0.8, 0.16], fr: [P([118, 86], 4, F, F, [18, 36]), P([92, 136], 26, F, F, [32, 18])] },
   pigeon: { m: ["glutes"], s: ["flexors"], hz: 14, ez: 17, side: 1, hold: 1, ease: 1, view: [0.7, 0.3], fr: [
     P([112, 150], 6, F, [34, 166], 0, { H: [146, 166], a: 60, a2: 200, A: [138, 166, -10], K: [1, 0.1, 0.9], A2: [34, 166, -9], K2: [0, 1, 0] }),
@@ -173,24 +177,24 @@ export const MOVES: Record<string, Move> = {
   adductor: { m: ["adductors"], s: ["hams"], side: 1, view: [0.95, 0.3], hz: 16, ez: 17, fr: [
     { ...fours, A: [100, 164, 77], K: [0, -1, 0], A2: [62, 166, -9], K2: [1, 1, 0] },
     { ...fours, h: [82, 134], t: 76, A: [100, 164, 77], K: [0, -1, 0], A2: [62, 166, -9], K2: [1, 1, 0] }] },
-  child: { m: ["lowerback", "lats"], s: ["glutes", "shoulders"], hz: 15, ez: 17, fz: 10, kz: 14, hold: 1, ease: 1, fr: [P([100, 124], 80, [64, 166], [64, 166], 0, { H: [168, 166], a: 170, a2: 170 }), P([76, 140], 100, [64, 166], [64, 166], 0, { H: [168, 166], a: 170, a2: 170 })] },
-  cobra: { m: ["abs", "flexors"], s: ["chest"], hz: 17, ez: 19, fz: 8, kz: 8, hold: 1, ease: 1, fr: [P([106, 162], 84, [25, 165], [25, 165], 0, { H: [156, 167], a: 200, a2: 200 }), P([106, 160], 42, [25, 165], [25, 165], 0, { H: [152, 167], a: 200, a2: 200 })] },
+  child: { m: ["lowerback", "lats"], s: ["glutes", "shoulders"], hz: 15, ez: 17, fz: 10, kz: 14, hold: 1, ease: 1, fr: [P([100, 124], 80, [67, 166], [67, 166], 0, { H: [168, 166], a: 170, a2: 170 }), P([78, 138], 100, [67, 166], [67, 166], 0, { H: [168, 166], a: 170, a2: 170 })] },
+  cobra: { m: ["abs", "flexors"], s: ["chest"], hz: 17, ez: 19, fz: 8, kz: 8, hold: 1, ease: 1, fr: [P([106, 162], 84, [25, 165], [25, 165], 0, { H: [154, 167], a: 200, a2: 200 }), P([106, 160], 42, [25, 165], [25, 165], 0, { H: [152, 167], a: 200, a2: 200 })] },
   dog: { m: ["hams", "calves"], s: ["lats", "shoulders"], hz: 16, ez: 17, fz: 9, kz: 9, hold: 1, ease: 1, fr: [P([100, 124], 80, [64, 166], [64, 166], 0, { H: [170, 166], a: 80, a2: 80 }), P([112, 95], 130, [70, 163], [70, 163], 0, { H: [183, 166], a: 25, a2: 25 })] },
-  lats: { m: ["lats"], s: ["shoulders", "triceps"], hz: 9, ez: 14, fz: 9, kz: 9, hold: 1, ease: 1, prop: "bench-f", fr: [P([92, 124], 66, [56, 166], [56, 166], 0, { H: [172, 130], a: 170, a2: 170 }), P([86, 125], 94, [56, 166], [56, 166], 0, { H: [172, 130], a: 170, a2: 170 })] },
-  openrot: { m: ["traps", "obliques"], s: ["shoulders", "chest"], fz: 9, kz: 9, side: 1, sec: 6, view: [0.85, 0.2], fr: [
+  lats: { m: ["lats"], s: ["shoulders", "triceps"], hz: 9, ez: 14, fz: 9, kz: 9, hold: 1, ease: 1, prop: "bench-f", fr: [P([84, 124], 62, [44, 166], [44, 166], 0, { H: [166, 130], a: 170, a2: 170 }), P([70, 128], 92, [44, 166], [44, 166], 0, { H: [166, 130], a: 170, a2: 170 })] },
+  openrot: { arc: [0, 0, 1], m: ["traps", "obliques"], s: ["shoulders", "chest"], fz: 9, kz: 9, side: 1, sec: 6, view: [0.85, 0.2], fr: [
     { ...fours, tw: 0, W: [149, 165, 15], W2: [149, 165, -15], Q: [-1, 0, 0.3], Q2: [-1, 0, -0.3] },
-    { ...fours, tw: 58, W: [150, 63, 24], W2: [149, 165, -15], Q: [-1, 0, 0.3], Q2: [-1, 0, -0.3] }] },
-  wgs: { m: ["flexors", "obliques"], s: ["hams", "adductors", "chest"], side: 1, sec: 7, view: [0.7, 0.18], fr: [
+    { ...fours, tw: 58, W: [150, 40, 22], W2: [149, 165, -15], Q: [-1, 0, 0.3], Q2: [-1, 0, -0.3] }] },
+  wgs: { arc: [0, 0, 1], m: ["flexors", "obliques"], s: ["hams", "adductors", "chest"], side: 1, sec: 7, view: [0.7, 0.18], fr: [
     P([98, 130], 66, [146, 164], [22, 154], 0, { tw: 0, a2: 72, A: [146, 164, 12], K: [1, 0, 0.3], A2: [22, 154, -8], K2: [0, 1, 0], W: [140, 160, 22], W2: [140, 166, -15], Q: [-1, 0, 0.6], Q2: [-1, 0, -0.3] }),
-    P([98, 130], 66, [146, 164], [22, 154], 0, { tw: 62, a2: 72, A: [146, 164, 12], K: [1, 0, 0.3], A2: [22, 154, -8], K2: [0, 1, 0], W: [146, 62, 22], W2: [140, 166, -15], Q: [-1, 0, 0.6], Q2: [-1, 0, -0.3] })] },
+    P([98, 130], 66, [146, 164], [22, 154], 0, { tw: 62, a2: 72, A: [146, 164, 12], K: [1, 0, 0.3], A2: [22, 154, -8], K2: [0, 1, 0], W: [146, 38, 20], W2: [140, 166, -15], Q: [-1, 0, 0.6], Q2: [-1, 0, -0.3] })] },
   lyingtwist: { m: ["obliques", "lowerback"], s: ["glutes", "chest"], hold: 1, ease: 1, view: [0.45, 0.55], axis: [160, 12], hw: 1, fr: [
     P([116, 160], -90, F, F, 0, { roll: 0, tw: 0, a: 0, a2: 0, A: [156, 126, 7], A2: [156, 126, -7], K: [-0.4, -1, 0], K2: [-0.4, -1, 0], W: [70, 162, 66], W2: [70, 162, -66], Q: [0, 1, 0], Q2: [0, 1, 0] }),
-    P([116, 160], -90, F, F, 0, { roll: -72, tw: 72, a: 0, a2: 0, A: [156, 126, 7], A2: [156, 126, -7], K: [-0.4, -1, 0], K2: [-0.4, -1, 0], W: [70, 162, 66], W2: [70, 162, -66], Q: [0, 1, 0], Q2: [0, 1, 0] })] },
+    P([116, 160], -90, F, F, 0, { roll: -72, tw: -72, a: 0, a2: 0, A: [156, 126, 7], A2: [156, 126, -7], K: [-0.4, -1, 0], K2: [-0.4, -1, 0], W: [70, 162, 66], W2: [70, 162, -66], Q: [0, 1, 0], Q2: [0, 1, 0] })] },
   seattwist: { m: ["obliques", "glutes"], s: ["lowerback"], side: 1, hold: 1, ease: 1, view: [0.8, 0.24], fr: [
     P([94, 160], 0, [128, 164], [175, 163], 0, { tw: 0, a2: -80, A: [130, 164, -14], K: [0, -1, 0.2], A2: [175, 163, -8], K2: [0, -1, 0], W: [106, 150, 26], W2: [120, 134, -4], Q: [-1, 0, 0.4], Q2: [0, 0, -1] }),
     P([94, 160], -2, [128, 164], [175, 163], 0, { tw: 52, a2: -80, A: [130, 164, -14], K: [0, -1, 0.2], A2: [175, 163, -8], K2: [0, -1, 0], W: [64, 163, 14], W2: [124, 130, 14], Q: [-1, 0, 0.4], Q2: [0.4, -0.3, -1] })] },
-  chest: { m: ["chest", "shoulders"], s: ["biceps"], hz: 6, ez: 16, fz: 9, kz: 9, hold: 1, ease: 1, view: [0.55, 0.12], fr: [P([120, 84], 2, F, F, [-14, 48]), P([120, 84], -5, F, F, [-36, 35])] },
-  legswing: { m: ["flexors", "hams"], s: ["glutes"], hz: 18, ez: 20, fz: 8, kz: 8, side: 1, sec: 2, fr: [P([118, 84], 3, [78, 150], F, [2, 50], { a: 60 }), P([118, 84], -3, [162, 146], F, [2, 50], { a: -20 })] },
+  chest: { arc: 1, m: ["chest", "shoulders"], s: ["biceps"], hz: 6, ez: 16, fz: 9, kz: 9, hold: 1, ease: 1, view: [0.55, 0.12], fr: [P([120, 84], 2, F, F, [-14, 48]), P([120, 84], -5, F, F, [-36, 35])] },
+  legswing: { arcf: 1, m: ["flexors", "hams"], s: ["glutes"], hz: 18, ez: 20, fz: 8, kz: 8, side: 1, sec: 2, fr: [P([118, 84], 3, [78, 150], F, [2, 50], { a: 60 }), P([118, 84], -3, [162, 146], F, [2, 50], { a: -20 })] },
 };
 
 /** Seconds one round of the movement takes. */
