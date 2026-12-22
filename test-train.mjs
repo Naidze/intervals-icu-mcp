@@ -8,7 +8,8 @@ import { askedDay, rideForDay, dailyNote, dayLines, datesIn, fixWrongDays, noteC
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
 import { absDays, aiAdapt, windowProblems } from "./src/train/aidaily.js";
-import { adaptedNote, changeText } from "./src/train/planpages.js";
+import { changeText } from "./src/train/planpages.js";
+import { adaptedNote, momentOf } from "./src/train/todaypage.js";
 import { dayPage } from "./src/train/daypages.js";
 import { fuelFor } from "./src/train/fuel.js";
 import { raceOutlook } from "./src/train/planpages.js";
@@ -589,11 +590,11 @@ assert(evs.length > 0 && evs.every((e) => e.external_id === "train-plan-" + e.st
 assert(evs.every((e) => e.description.includes("- ") && e.category === "WORKOUT"), "synced workouts carry their steps");
 assert(allSessions(stored).filter((s) => s.eventId != null).length === evs.length && stored.syncedThrough === horizon, "event ids and sync window are saved");
 html = await (await req("/watts-next/?made=1")).text();
-assert(html.includes("Your plan is ready") && html.includes("Fondo") && html.includes("Week ") && html.includes('class="phases"'), "home shows goal, week and phases");
-assert(html.includes('class="week"') && (html.match(/class="day/g) || []).length === 7, "home shows this week day by day");
+assert(html.includes("Your plan is ready") && html.includes("Fondo") && /class="goalrow"[^]*Week \d+ of \d+/.test(html), "home shows the goal and the week");
+assert((html.split('class="wbars"')[1].split("</div>")[0].match(/<a /g) || []).length === 7, "home shows this week day by day");
 html = await (await req("/watts-next/plan")).text();
 assert(html.includes("Weekly load") && (html.match(/class="wkrow"/g) || []).length + (html.match(/class="wkrow" open/g) || []).length >= stored.weeks.length, "plan page lists every week");
-assert(html.includes("Taper") && html.includes("Peak"), "plan page shows phases");
+assert(html.includes("Taper") && html.includes("Peak") && html.includes('class="phases"') && html.includes("Race countdown"), "plan page shows the phases and the race countdown");
 
 // re-plan: old future workouts on days the new plan doesn't use are deleted
 const oldIds = allSessions(stored).filter((s) => s.eventId != null).map((s) => s.date);
@@ -824,7 +825,7 @@ assert(G.calls.find((c) => c.body?.tools)?.body.tools[0].functionDeclarations.so
 const csent = JSON.parse(calls.findLast((c) => c.url.includes("/events/bulk")).init.body).find((e) => e.start_date_local.startsWith(gToday));
 assert(csent && csent.name === "Threshold 2×8" && csent.description.includes("2x\n- 8m 98%") && csent.description.includes("- 10m ramp 50-75%"), "the built ride goes to Intervals.icu with its steps");
 html = await (await req("/watts-next/")).text();
-assert(html.includes("Threshold 2×8") && html.includes(">Key session<") && html.includes("Two 8-minute efforts at threshold."), "Today shows the built ride (after the plan is loaded again)");
+assert(html.includes("Threshold 2×8") && html.includes("· Key session<") && html.includes("Two 8-minute efforts at threshold."), "Today shows the built ride (after the plan is loaded again)");
 html = await (await req(`/watts-next/day/${gToday}`)).text();
 assert(r.status === 303 && html.includes("Threshold 2×8"), "and so does its day page");
 G.custom = { date: gToday, name: "Nonsense", steps: [{ minutes: 2, percent: 900 }] };
@@ -1505,9 +1506,9 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   await post(`/watts-next/day/${tw}`, { action: "skip" });
   const pk2 = JSON.parse(store.get("train:plan"));
   html = await (await req("/watts-next/")).text();
-  const todayPart = html.slice(html.indexOf("<h2>Today,"), html.indexOf("<h2>This week"));
+  const todayPart = html.slice(html.indexOf('class="hero"'), html.indexOf('<section class="rsec"'));
   assert(todayPart.includes("Rest day") && todayPart.includes("You&#39;re taking today off") && todayPart.includes('value="unskip"') && !todayPart.includes(`#move"`) && !todayPart.includes("<svg"), "a skipped ride today: Today shows a rest day with a way back, not the workout");
-  assert(html.includes(`Skipped ${name.replace(/&/g, "&amp;")}`) && weekLoad(pk2.weeks.find((w) => w.n === wk.n)) === loadBefore - workoutById(ride.workoutId).tss, "the week strip shows it as rest and the week's load drops");
+  assert(html.includes(`: Rest. Skipped ${name.replace(/&/g, "&amp;")}`) && weekLoad(pk2.weeks.find((w) => w.n === wk.n)) === loadBefore - workoutById(ride.workoutId).tss, "the week strip shows it as rest and the week's load drops");
   html = await (await req("/watts-next/plan")).text();
   assert(html.includes('class="restday st-skipped') && html.includes(`Skipped ${name.replace(/&/g, "&amp;")}`), "the Plan page shows the skipped day as a rest day");
   await post(`/watts-next/day/${tw}`, { action: "unskip" });
@@ -1520,7 +1521,7 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   const s3 = allSessions(pk3).find((x) => x.date === tw);
   html = await (await req("/watts-next/")).text();
   const sent3 = JSON.parse(calls.findLast((c) => c.url.includes("/events/bulk")).init.body);
-  assert(s3.workoutId === "th-x-2x10" && s3.role === "quality" && s3.adapted === "manual" && html.includes("Threshold 2×10 express") && html.includes(">Key session<") && sent3.some((e) => e.name === "Threshold 2×10 express" && e.start_date_local.startsWith(tw)), "a swapped ride shows on Today as a key session and goes to Intervals.icu");
+  assert(s3.workoutId === "th-x-2x10" && s3.role === "quality" && s3.adapted === "manual" && html.includes("Threshold 2×10 express") && html.includes("· Key session<") && sent3.some((e) => e.name === "Threshold 2×10 express" && e.start_date_local.startsWith(tw)), "a swapped ride shows on Today as a key session and goes to Intervals.icu");
   await post(`/watts-next/day/${tw}`, { action: "set", workout: "end-60" });
   assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === tw).role === "endurance", "swapping to an easy ride drops the key session label");
 }
@@ -1901,14 +1902,14 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   assert(th.includes('class="card lift') && th.includes("Gym: legs") && th.includes("55 min") && th.includes("HR 102 (max 141)") && th.includes('aria-label="Heart rate graph"') && !/lift[^]*class="score/.test(th.split('class="card lift')[1].split("</div></div>")[0]), "Today shows the strength session and its heart rate, without a score");
   const dh = await (await req("/watts-next/day/" + tday)).text();
   assert(dh.includes('class="card lift') && dh.includes("Gym: legs"), "the day page shows it too");
-  assert(/<b>\w{3} \d+ <i class="mk ok"[^>]*>✓<\/i><\/b><span>Strength<\/span><em>Done/.test(th), "the week shows the strength session as done, its ✓ by the date like rides");
+  assert(/aria-label="[^"]*: Strength, done[^"]*"[^]*?class="mk ok"/.test(th), "the week shows the strength session as done, with its ✓");
   // a second gym session and physio (type Other) each get their own card; the first gym session is the main one
   const pm = JSON.parse(store.get("train:plan")); delete pm.ridesCheckedAt; store.set("train:plan", JSON.stringify(pm));
   MOCKA = [MOCKA[0], { id: "i51", name: "Gym: upper", type: "WeightTraining", start_date_local: tday + "T18:00:00", moving_time: 2400, icu_training_load: 15 }, { id: "i52", name: "Physiotherapy", type: "Other", start_date_local: tday + "T12:00:00", moving_time: 2700, icu_training_load: 5 }, { id: "i53", name: "Walk", type: "Walk", start_date_local: tday + "T13:00:00", moving_time: 1200 }];
   const tm = await (await req("/watts-next/")).text();
   const pm2 = JSON.parse(store.get("train:plan"));
   assert(pm2.extras[tday].map((x) => x.id).join() === "i50,i52,i51" && pm2.lifts[tday].id === "i50" && pm2.lifts[tday].time === 3300, "each gym and other session is kept on its own (walks left out); the first gym session is the main one");
-  assert((tm.match(/class="card lift/g) || []).length === 3 && tm.includes("Physiotherapy") && tm.includes("Gym: upper") && tm.includes("Main session") && tm.includes("Not counted as strength") && tm.includes("+ Physiotherap"), "Today shows a card for each session and marks the main one");
+  assert((tm.match(/class="card lift/g) || []).length === 3 && tm.includes("Physiotherapy") && tm.includes("Gym: upper") && tm.includes("Main session") && tm.includes("Not counted as strength") && /aria-label="[^"]*Physiotherap/.test(tm), "Today shows a card for each session and marks the main one");
   assert(/<h2>Gym: legs <i class="mk ok"/.test(tm) && /<h2>Physiotherapy <i class="mk ok"/.test(tm) && /<h2>Gym: upper <i/.test(tm) && !/<h2>Strength <i/.test(tm) && tm.includes('<p class="ridesum">Weight training · 55 min'), "each card is titled with the activity's own name, the type beside the numbers");
   assert(liftCards({ extras: { [tday]: [{ id: "a", name: "Cardio", type: "Workout", kind: "gym", time: 600 }, { id: "b", name: "", type: "WeightTraining", kind: "gym", time: 600 }, { id: "c", name: null, type: "Yoga", kind: "other", time: 600 }] } }, tday, {}, "").match(/<h2>[^<]+/g).join("|") === "<h2>Cardio |<h2>Strength |<h2>Yoga ", "a Garmin Workout keeps its name (Cardio), an unnamed one falls back to its type");
   assert(todayLine(pm2, tday).includes("Physiotherapy (45 min, not strength)") && todayLine(pm2, tday).includes("Gym: upper (40 min, extra gym session)"), "the coach hears about the other sessions");
@@ -2175,7 +2176,7 @@ assert(html.includes("<h2>Morning run <i") && html.includes("50 min · 10.0 km �
 assert(!html.includes('value="i9001"'), "a run can't be made the main strength session");
 assert(chooseMain(p1, yday, "i9001").error, "chooseMain refuses a run");
 html = await (await req("/watts-next/")).text();
-if (mondayOf(yday) === mondayOf(tday)) assert(html.includes("Run 50 min") || html.includes("<span>Run</span>"), "the week strip shows the run");
+if (mondayOf(yday) === mondayOf(tday)) assert(/aria-label="[^"]*\bRun\b[^"]*"/.test(html.split('class="wbars"')[1]), "the week strip shows the run");
 html = await (await req("/watts-next/progress")).text();
 // (Progress counts from the plan's first week: on a Monday the plan starts today, so yesterday's run is before it.)
 if (p1.weeks[0].start <= yday) assert(/<b>0\.8 h<\/b><span>Run<\/span>/.test(html), "progress shows hours run");
@@ -2323,6 +2324,35 @@ assert(html.includes('action="/watts-next/login"'), "session is gone after sign-
   assert(lines(pausedRide) === 1, "heart rate over a planned ride is joined across dropouts");
 }
 
+// Today's three moments: which one opens, and what each view holds
+{
+  const { homeWithPlan } = await import("./src/train/todaypage.js");
+  const d = "2026-12-02";
+  const S = (o = {}) => ({ date: d, workoutId: "th-3x10", role: "quality", status: "planned", ...o });
+  const P = (s, more = {}) => ({ goal: { type: "event", name: "Fondo", date: "2027-04-18" }, start: "2026-11-30", strength: [], weeks: [{ n: 1, start: "2026-11-30", phase: "base", recovery: false, sessions: s ? [s] : [] }], ...more });
+  const R = (checkin) => ({ readiness: { date: d, score: 82, band: "go", reasons: [], checkin } });
+  assert(momentOf(P(S()), S(), d, 7) === "morning" && momentOf(P(S()), S(), d, 12) === "before", "Today opens on Morning until noon, then on the workout");
+  assert(momentOf(P(S(), R({ feel: 4 })), S(), d, 7) === "before" && momentOf(P(S(), R({ feel: 4 })), S(), d, 7, true) === "morning", "a check-in moves on to the workout; Refresh stays on Morning");
+  assert(momentOf(P(S()), S({ status: "done" }), d, 7, true) === "after", "a finished workout always opens After");
+  const page = async (plan, extra = {}) => (await homeWithPlan({ base: "/w", ftp: 250, athlete: { ftp: 250, timezone: "UTC" }, url: new URL("https://x/w/"), ...extra }, plan, d).text());
+  let h = await page(P(S(), R(null)));
+  assert((h.match(/name="moment"/g) || []).length === 3 && (h.match(/name="moment"[^>]* checked/g) || []).length === 1, "three moments, one of them open");
+  assert(h.includes("You&#39;re ready for it.") && h.includes("30-60 g/h") && h.includes("1 of 1") && h.includes('href="/w/day/2026-12-02#move"') && h.includes("Not ridden yet"), "Before shows the workout, its figures and Change; After waits for the ride");
+  const grads = [...h.matchAll(/id="(h[a-z]\d)"/g)].map((m) => m[1]);
+  assert(grads.length && new Set(grads).size === grads.length && [...h.matchAll(/url\(#(h[a-z]\d)\)/g)].every((m) => grads.includes(m[1])), "the big graph's gradients exist once each");
+  const did = S({ status: "done", actual: { time: 2700, load: 50, score: 8.6, ids: ["i1"], scored: { power: true, exec: 0.9, dur: 1, load: 1 }, ride: { name: "Evening ride" } } });
+  h = await page(P(did, R(null)), { trace: { step: 30, ftp: 250, w: Array(90).fill(200), h: Array(90).fill(150) } });
+  assert(/value="after" checked/.test(h) && h.includes('class="bigscore') && h.includes('class="gride"') && h.includes('value="unmatch"') && !h.includes("Not ridden yet") && !h.includes("bpm, right"), "After shows the score, the ride over the plan and its actions");
+  assert(h.includes("How hard was") && !h.includes('#move"'), "After asks how hard it was; a finished workout can't be changed");
+  h = await page(P(null, R(null)));
+  assert(!h.includes('name="moment"') && h.includes("Rest day") && h.includes('action="/w/checkin"') && h.includes('class="wbars"'), "a rest day is one view, with the check-in and the week");
+  const ride = { id: "x1", kind: "ride", name: "Lunch ride", time: 3000, load: 40 };
+  h = await page(P(S(), { ...R(null), extras: { [d]: [ride] } }));
+  assert(/<details class="stepsx" open[^>]*><summary><span>Also today/.test(h) && h.includes("Add to plan"), "a ride that didn't count for the workout is shown open, with Add to plan");
+  h = await page(P(S(), { ...R(null), extras: { [d]: [{ ...ride, commute: true }] } }));
+  assert(/<details class="stepsx"><summary><span>Also today/.test(h), "a commute stays folded");
+}
+
 // No pinch or double-tap zoom and no overscroll bounce on phones; inputs at 16px so iOS doesn't zoom on focus.
 {
   const { trainPage: tp } = await import("./src/train/layout.js");
@@ -2333,7 +2363,7 @@ assert(html.includes('action="/watts-next/login"'), "session is gone after sign-
 // TSS: target on planned workouts, actual on finished rides, with an explainer
 {
   {
-    const { plainDates } = await import("./src/train/planpages.js");
+    const { plainDates } = await import("./src/util.js");
     assert(plainDates("Missed X on 2026-12-01. Eased 2026-12-02 and 2026-12-05.", "2026-12-01") === "Missed X today. Eased tomorrow and Sat 5 Dec.", "change log dates read as today / tomorrow / Sat 5 Dec");
     assert(plainDates("The next quality session is the Tempo 3x10 on Wed 2026-12-02.", "2026-12-01") === "The next quality session is the Tempo 3x10 tomorrow." && plainDates("Moved to Fri 2026-12-04.") === "Moved to Fri 4 Dec.", "weekday + ISO date reads as one plain date");
   }
