@@ -104,14 +104,17 @@ export function alignTrace(steps: Step[] | undefined, trace: RideTrace | null | 
 
 interface GraphOpts {
   compact?: boolean;
+  hero?: string;
   ride?: { step: number; ftp?: number; w?: number[]; h?: number[] } | null;
   sport?: string;
 }
 
 // compact: small sparkline for cards (no axes or labels).
+// hero: the big full-width graph on Today, no axes, blocks that fade out towards the bottom. The CSS sets its height, so
+// the drawing stretches and its labels are HTML on top. The value is a prefix for the gradient ids, unique on the page.
 // ride: optional { step, ftp, w: [watts every `step` s], h: [bpm every `step` s] }: power drawn as a line over the
 // plan (in % of the ride's FTP), heart rate as a second line on its own scale.
-export function PowerGraph({ steps, units, compact = false, ride = null, sport = "ride" }: { steps: Step[]; units: any } & GraphOpts) {
+export function PowerGraph({ steps, units, compact = false, hero, ride = null, sport = "ride" }: { steps: Step[]; units: any } & GraphOpts) {
   ride = movingRide(ride);
   const u = asUnits(units, sport);
   const segs = flatten(steps).filter((s: any) => s.d > 0);
@@ -144,15 +147,18 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
   };
   const maxP = Math.max(100, ...segs.map((s: any) => (s.p != null ? s.p : Math.max(s.from, s.to))), ...(rp ? [Math.min(160, Math.max(...rp))] : []));
   const yMax = compact ? Math.max(115, maxP) : Math.ceil((maxP + 12) / 10) * 10;
-  const W = compact ? 300 : 640, H = compact ? 64 : 230;
+  const W = compact ? 300 : hero ? 1000 : 640, H = compact ? 64 : hero ? 300 : 230;
   const run = u.sport === "run";
-  const L = compact ? 0 : 48, Rm = compact ? 0 : 10, T = compact ? 2 : run && u.ref ? 44 : 28, B = compact ? 0 : 40;
+  const bare = compact || !!hero;
+  const L = bare ? 0 : 48, Rm = bare ? 0 : 10, T = compact ? 2 : hero ? 34 : run && u.ref ? 44 : 28, B = bare ? 0 : 40;
   const pw = W - L - Rm, ph = H - T - B;
   const x = (t: number) => L + (t / total) * pw;
   const y = (p: number) => T + ph - (p / yMax) * ph;
   const f = (v: number) => Math.round(v * 10) / 10;
 
   const shapes: Child[] = [], labels: Child[] = [];
+  const tags: Child[] = [], used = new Set<number>();
+  let tagged = "";
   const pctAt = (s: any, fr: number) => (s.p != null ? s.p : s.from + (s.to - s.from) * fr);
   for (const pc of pieces) {
     const s: any = segs[pc.seg];
@@ -160,9 +166,16 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
     const x0 = x(pc.g0), x1 = x(pc.g1), z = segZone(s, u);
     const skip = "skip" in pc;
     const cls = `z${z}${skip ? " gskip" : ""}`;
+    const fill = hero ? `fill:url(#${hero}${z})` : undefined;
+    if (hero) {
+      used.add(z);
+      // Each target once, where it first comes up: the reps after it are the same.
+      const tag = s.p != null && !skip && s.p > u.work ? u.tag(s.p, s.d) : null;
+      if (tag && tag !== tagged) tags.push(<span style={`left:${f(Math.min(88, (x0 / W) * 100))}%;top:${f((y(s.p) / H) * 100)}%`}>{(tagged = tag)}</span>);
+    }
     if (s.p != null) {
-      shapes.push(<rect class={cls} x={f(x0)} y={f(y(s.p))} width={f(Math.max(x1 - x0 - (compact ? 0 : 0.6), 0.6))} height={f(y(0) - y(s.p))} />);
-      if (!compact && !skip && s.p > u.work && x1 - x0 >= 26) {
+      shapes.push(<rect class={cls} style={fill} x={f(x0)} y={f(y(s.p))} width={f(Math.max(x1 - x0 - (compact ? 0 : 0.6), 0.6))} height={f(y(0) - y(s.p))} />);
+      if (!bare && !skip && s.p > u.work && x1 - x0 >= 26) {
         const cx = f((x0 + x1) / 2);
         const rode = pc.g1 - pc.g0;
         const part = aligned && rode < s.d - 30;
@@ -171,7 +184,7 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
       }
     } else {
       const p0 = pctAt(s, pc.f0), p1 = pctAt(s, pc.f1);
-      shapes.push(<polygon class={cls} points={`${f(x0)},${f(y(0))} ${f(x0)},${f(y(p0))} ${f(x1)},${f(y(p1))} ${f(x1)},${f(y(0))}`} />);
+      shapes.push(<polygon class={cls} style={fill} points={`${f(x0)},${f(y(0))} ${f(x0)},${f(y(p0))} ${f(x1)},${f(y(p1))} ${f(x1)},${f(y(0))}`} />);
     }
   }
 
@@ -210,7 +223,7 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
       const lo = Math.max(30, Math.floor((Math.min(...vals) - 10) / 10) * 10), hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
       const yh = (v: number) => T + ph - ((v - lo) / (hi - lo)) * ph;
       line(hrs, yh, (v) => v > 0, "ghr", true);
-      if (!compact) for (const v of [lo, hi]) hrAxis.push(<text class="ghrl" x={W - Rm} y={f(yh(v) + (v === lo ? -4 : 12))}>{v} bpm</text>);
+      if (!bare) for (const v of [lo, hi]) hrAxis.push(<text class="ghrl" x={W - Rm} y={f(yh(v) + (v === lo ? -4 : 12))}>{v} bpm</text>);
     }
   }
   const label = u.sport === "run" ? "Pace" : "Power";
@@ -275,6 +288,25 @@ export function PowerGraph({ steps, units, compact = false, ride = null, sport =
     }
   }
 
+  if (hero)
+    return (
+      <div class="herograph">
+        <Hover pts={pts}>
+          <svg class="graph" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${label} graph`}>
+            <defs>
+              {[...used].map((z) => (
+                <linearGradient id={`${hero}${z}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" style={`stop-color:var(--z${z})`} />
+                  <stop offset="1" style={`stop-color:var(--z${z});stop-opacity:.12`} />
+                </linearGradient>
+              ))}
+            </defs>
+            {shapes}
+          </svg>
+          {tags}
+        </Hover>
+      </div>
+    );
   return (
     <Hover pts={pts}>
       <svg class="graph" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label} graph`}>

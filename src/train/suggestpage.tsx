@@ -4,7 +4,9 @@
 
 import { trainPage } from "./layout.js";
 import { PowerGraph, summaryLine } from "./graph.js";
-import { FuelNote, ReadyRing } from "./cards.js";
+import { ReadyRing, TssTip } from "./cards.js";
+import { fuelFor } from "./fuel.js";
+import { Hero, HeroStats, WorkoutFolds } from "./todaypage.js";
 import { LEVELS, WEEKDAYS } from "./plan.js";
 import { longDur } from "./graph.js";
 import { unitsOf } from "./sport.js";
@@ -114,107 +116,111 @@ export function dailyHome({ base, athlete, thr, ftp, url }: any, state: SuggestS
   const done = recent.doneToday;
   // Today's session counts as done when an activity of that sport took most of the suggested time (a commute doesn't).
   const doneIt = !!w && done.some((a: any) => (/Run/.test(a.type) ? "run" : "ride") === pick!.sport && (Number(a.moving_time) || 0) >= 0.6 * w.duration);
+  const date = new Date(today + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  const fuel = fuelFor(w);
+  // One row per other thing to do with today's suggestion.
+  const Do = ({ what, label, children }: { what: string; label: string; children: any }) => (
+    <form class="cardfoot" method="post" action={`${base}/suggest`}>
+      <input type="hidden" name="do" value={what} />
+      <span>{children}</span>
+      <button type="submit" class="ghost small">
+        {label}
+      </button>
+    </form>
+  );
   return trainPage(
     base,
     "Today",
-    <>
-      <h1>{athlete?.name ? `Hi, ${athlete.name.split(" ")[0]}` : "Today"}</h1>
-      <p class="sub">{new Date(today + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })} · Daily suggestions</p>
+    <div class="tday">
       {err ? <div class="flash err">Intervals.icu didn't take it just now. Try again in a minute.</div> : sent ? <div class="flash ok">On your Intervals.icu calendar for today.</div> : null}
-      {ready?.hasData ? (
-        <div class="card sg-ready">
-          <ReadyRing score={ready.score} />
-          <div>
-            <b>{BAND_WORD[ready.band]}</b>
-            <small>{ready.reasons.length ? ready.reasons.map((r: any) => r.text).join(" · ") : "Nothing stands out today."}</small>
+      {doneIt ? (
+        <Hero eyebrow={date} title="Done for today">
+          <p class="lead">Nice work: that's today's session done. Tomorrow's suggestion takes it into account.</p>
+        </Hero>
+      ) : pick && w ? (
+        <>
+          <Hero eyebrow={`Suggested ${sportWord} · ${KIND_WORD[pick.kind]}`} title={w.name} href={`${base}/workouts/${w.id}`}>
+            <p class="lead">{summaryLine(w, U(w))}</p>
+          </Hero>
+          <PowerGraph steps={w.steps} units={U(w)} hero="hs" sport={pick.sport} />
+          <HeroStats items={[ready?.hasData ? [ready.score, "Ready", `rt-${ready.band}`] : null, fuel?.per ? [fuel.per, "Carbs"] : null, [w.tss, <>TSS<TssTip /></>], [longDur(w.duration), "Time"]]} />
+          <p class="sg-why">{pick.why}</p>
+          <div class="sg-rows">
+            <WorkoutFolds w={w} units={U(w)} />
+            {pick.sent ? (
+              <div class="cardfoot">
+                <span>On your Intervals.icu calendar for today.</span>
+              </div>
+            ) : (
+              <Do what="send" label="Send">
+                Put it on your Intervals.icu calendar, so it reaches your watch or trainer app.
+              </Do>
+            )}
+            {pick.kind === "hard" ? (
+              <>
+                <Do what="easy" label="Easy">
+                  Not feeling it? An easy session instead.
+                </Do>
+                <Do what="another" label="Another">
+                  Or another hard one.
+                </Do>
+              </>
+            ) : (
+              <Do what="another" label="Another">
+                Not this one? Another {KIND_WORD[pick.kind].toLowerCase()} {sportWord}.
+              </Do>
+            )}
           </div>
-        </div>
-      ) : null}
+        </>
+      ) : (
+        <>
+          <Hero eyebrow={date} title="Rest day">
+            <p class="lead">{pick?.why || "Nothing fits today."}</p>
+          </Hero>
+          <Do what="easy" label="Easy session">
+            Feel like moving anyway?
+          </Do>
+        </>
+      )}
       {done.length ? (
-        <div class="card sg-done">
-          <span class="tag">Done today</span>
+        <section class="rsec">
+          <p class="eyebrow">Done today</p>
           {done.map((a: any) => (
             <div class="ghead">
               <h2>{a.name || (/Run/.test(a.type) ? "Run" : "Ride")}</h2>
               <span>{[hm(Number(a.moving_time) || 0), a.icu_training_load ? `${Math.round(a.icu_training_load)} TSS` : null].filter(Boolean).join(" · ")}</span>
             </div>
           ))}
-          {doneIt ? <p class="note mb-0">Nice work: that's today's session done. Tomorrow's suggestion takes it into account.</p> : null}
-        </div>
+        </section>
       ) : null}
-      {doneIt ? null : pick && w ? (
-        <div class="card sg-card">
-          <span class="tag">
-            Suggested {sportWord} · {KIND_WORD[pick.kind]}
-          </span>
-          <div class="ghead">
-            <h2>
-              <a href={`${base}/workouts/${w.id}`}>{w.name}</a>
-            </h2>
-            <span>{summaryLine(w, U(w))}</span>
+      {ready?.hasData ? (
+        <section class="rsec">
+          <div class="rhead">
+            <ReadyRing score={ready.score} />
+            <div>
+              <h2>{BAND_WORD[ready.band]}</h2>
+              <p class="lead">{ready.reasons.length ? ready.reasons.map((r: any) => r.text).join(" · ") : "Nothing stands out today."}</p>
+            </div>
           </div>
-          <PowerGraph steps={w.steps} units={U(w)} compact={true} sport={pick.sport} />
-          <p class="sg-why">{pick.why}</p>
-          <FuelNote w={w} />
-          <form class="cardfoot" method="post" action={`${base}/suggest`}>
-            <input type="hidden" name="do" value="send" />
-            <span>{pick.sent ? "On your Intervals.icu calendar for today." : "Put it on your Intervals.icu calendar, so it reaches your watch or trainer app."}</span>
-            {pick.sent ? null : (
-              <button type="submit" class="ghost">
-                Send
-              </button>
-            )}
-          </form>
-          <form class="cardfoot" method="post" action={`${base}/suggest`}>
-            <input type="hidden" name="do" value={pick.kind === "hard" ? "easy" : "another"} />
-            <span>{pick.kind === "hard" ? "Not feeling it? An easy session instead." : `Not this one? Another ${KIND_WORD[pick.kind].toLowerCase()} ${sportWord}.`}</span>
-            <button type="submit" class="ghost">
-              {pick.kind === "hard" ? "Easy" : "Another"}
-            </button>
-          </form>
-          {pick.kind === "hard" ? (
-            <form class="cardfoot" method="post" action={`${base}/suggest`}>
-              <input type="hidden" name="do" value="another" />
-              <span>Or another hard one.</span>
-              <button type="submit" class="ghost">
-                Another
-              </button>
-            </form>
-          ) : null}
-        </div>
-      ) : (
-        <div class="card">
-          <span class="tag">Rest day</span>
-          <h2 class="m-0 mb-1">Take it easy today</h2>
-          <p class="sg-why">{pick?.why || "Nothing fits today."}</p>
-          <form class="cardfoot" method="post" action={`${base}/suggest`}>
-            <input type="hidden" name="do" value="easy" />
-            <span>Feel like moving anyway?</span>
-            <button type="submit" class="ghost">
-              Easy session
-            </button>
-          </form>
-        </div>
-      )}
-      <div class="card rowcard">
-        <div class="cardfoot">
+        </section>
+      ) : null}
+      <div class="sg-rows last">
+      <div class="cardfoot">
           <span>
             <b class="text-ink">Your mix:</b> {shareWords(prefs)}
           </span>
-          <a class="btn ghost" href={`${base}/suggest/setup`}>
+          <a class="btn ghost small" href={`${base}/suggest/setup`}>
             Change
           </a>
-        </div>
       </div>
-      <div class="card rowcard">
-        <div class="cardfoot">
+      <div class="cardfoot">
           <span>Training for something? A plan builds up to your goal date.</span>
-          <a class="btn ghost" href={`${base}/plan/new`}>
+          <a class="btn ghost small" href={`${base}/plan/new`}>
             Set a goal
           </a>
-        </div>
       </div>
-    </>,
+      </div>
+    </div>,
     { active: "" }
   );
 }

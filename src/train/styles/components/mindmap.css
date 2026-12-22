@@ -4,7 +4,11 @@
   padding: 0;
   overflow: hidden;
   background:
-    radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 65%),
+    radial-gradient(
+      ellipse at 50% 45%,
+      color-mix(in srgb, var(--accent) 12%, transparent),
+      transparent 65%
+    ),
     var(--card);
 }
 .kg canvas {
@@ -157,24 +161,16 @@ button.mm-x:hover {
 }
 
 /* Daily suggestions (suggestpage.tsx). */
-.sg-ready {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 12px;
-}
-.sg-ready > div:last-child {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.sg-ready small {
-  color: var(--muted);
-  font-size: 13px;
-}
 .sg-why {
-  margin: 12px 0 0;
-  font-size: 15px;
+  margin: 18px 0;
+  font-size: 16px;
+  max-width: 64ch;
+}
+.sg-rows.last {
+  margin-top: 24px;
+}
+.sg-rows .cardfoot b.text-ink {
+  font-weight: 650;
 }
 .share-box {
   margin-top: 16px;
@@ -188,12 +184,11 @@ button.mm-x:hover {
 .rowcard .cardfoot b.text-ink {
   font-weight: 650;
 }
-#sugg-setup .card + .card,
-.sg-done + .card {
+#sugg-setup .card + .card {
   margin-top: 12px;
 }
 
-/* Race countdown on Today (planpages.tsx RaceCountdown). */
+/* Race countdown on the Plan page (planpages.tsx RaceCountdown). */
 .card.race {
   margin: 12px 0;
 }

@@ -242,7 +242,8 @@ export function RideSummary({ s, cards = false }: { s: any; cards?: boolean }) {
     </>
   );
 }
-export const RideLegend = ({ trace, steps }: { trace: any; steps?: any }) =>
+// bare: the big graph on Today, which has no heart rate scale on the right.
+export const RideLegend = ({ trace, steps, bare = false }: { trace: any; steps?: any; bare?: boolean }) =>
   trace?.w?.length || trace?.h?.length ? (
     <ul class="legend">
       {trace.w?.length ? (
@@ -252,7 +253,7 @@ export const RideLegend = ({ trace, steps }: { trace: any; steps?: any }) =>
       ) : null}
       {trace.h?.some((v: number) => v > 0) ? (
         <li>
-          <i class="sw hr"></i>Heart rate (bpm, right)
+          <i class="sw hr"></i>Heart rate{bare ? "" : " (bpm, right)"}
         </li>
       ) : null}
       {alignTrace(steps, trace).some((p) => "skip" in p) ? (
