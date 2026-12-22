@@ -25,6 +25,8 @@ export interface Prefs {
   runShare: number; // 0-100, % of suggestions that are runs when sport is "both"
   minutes: Record<string, number>; // ISO weekday "1".."7" -> minutes (0 = rest day)
   level: "beginner" | "intermediate" | "advanced";
+  /** Strength sessions a week (0: none, or the rider's own coach plans them) and mobility minutes a session. */
+  gym?: { strength: 0 | 1 | 2; mob: 0 | 10 | 30 | 60 };
 }
 export interface Pick {
   id: string | null; // workout id, null on a rest day
@@ -64,7 +66,9 @@ export function prefsFromForm(form: any): Prefs | { error: string } {
   if (!Object.values(minutes).some((m) => m > 0)) return { error: "Pick at least one day with time to train." };
   const level = ["beginner", "intermediate", "advanced"].includes(String(form.get("level"))) ? (String(form.get("level")) as Prefs["level"]) : "intermediate";
   const runShare = sport === "both" ? clampShare(form.get("share") ?? 50) : sport === "run" ? 100 : 0;
-  return { sport, runShare, minutes, level };
+  const strength = Number(form.get("strength")), mob = Number(form.get("mob"));
+  const gym = { strength: strength === 1 || strength === 2 ? strength : 0, mob: mob === 10 || mob === 30 || mob === 60 ? mob : 0 } as const;
+  return { sport, runShare, minutes, level, ...(gym.strength || gym.mob ? { gym } : {}) };
 }
 
 // ---------- what the last weeks held ----------
@@ -86,6 +90,7 @@ export interface Recent {
   runs: number;
   lastSport: "ride" | "run" | null;
   doneToday: any[]; // today's ride/run activities
+  liftDays?: string[]; // dates with a strength session, today too
 }
 export function recentFrom(acts: any[], today: string): Recent {
   const list = (acts || []).filter((a) => typeOf(a) && dayOf(a) >= addDays(today, -14) && dayOf(a) <= today);
@@ -96,6 +101,7 @@ export function recentFrom(acts: any[], today: string): Recent {
     runs: before.filter((a) => typeOf(a) === "run").length,
     lastSport: before.length ? typeOf(before.at(-1)) : null,
     doneToday: list.filter((a) => dayOf(a) === today),
+    liftDays: [...new Set((acts || []).filter((a) => /WeightTraining/.test(a?.type || "") && dayOf(a) >= addDays(today, -14) && dayOf(a) <= today).map(dayOf))].sort(),
   };
 }
 
@@ -141,6 +147,7 @@ export function pickKind(prefs: Prefs, recent: Recent, ready: any, checkin: any,
   if (ready?.band === "rest") return { kind: "rest", why: `Readiness is ${ready.score}, so today is better spent resting.` };
   if (Number(checkin?.feel) && Number(checkin.feel) <= 2) return { kind: "recovery", why: "You're not feeling great, so just an easy spin to loosen up." };
   if (form != null && form < -25) return { kind: "recovery", why: `Your form is ${Math.round(form)}, which is a lot of fatigue: an easy recovery session today.` };
+  if (prefs.gym?.strength && recent.liftDays?.includes(y)) return { kind: "easy", why: "You did strength yesterday, so today stays easy for your legs." };
   if (recent.hardDays.includes(y)) return { kind: "easy", why: "You went hard yesterday, so today stays easy to let it sink in." };
   const longDay = Number(Object.entries(prefs.minutes).sort((a, b) => b[1] - a[1] || Number(b[0]) - Number(a[0]))[0][0]);
   if (dow === longDay && minutes >= 90) return { kind: "long", why: `${WD_NAME[dow - 1]} is your longest day: a long steady session to build endurance.` };
@@ -203,6 +210,32 @@ export function suggestToday(state: SuggestState, recent: Recent, ready: any, ch
   const pick: Pick = { id: w?.id || null, seed, kind: w || kind === "rest" ? kind : "rest", sport, cat: w?.cat || null, why, at: new Date().toISOString() };
   state.picks[today] = pick;
   return pick;
+}
+
+// Strength or mobility beside today's suggestion, when the rider asked for it: strength on easy and rest days with at
+// least two days between, mobility on the other easy days. Never on a hard or long day, or when they should rest.
+export function gymToday(prefs: Prefs, pick: Pick | null, recent: Recent, ready: any, checkin: any, today: string): { id: string; why: string } | null {
+  const g = prefs.gym;
+  if (!g || !pick || checkin?.sick || ready?.band === "rest" || pick.kind === "hard" || pick.kind === "long") return null;
+  const lifts = recent.liftDays || [], ago = (d: string) => Math.round((Date.parse(today) - Date.parse(d)) / 864e5);
+  if (lifts.includes(today)) return null;
+  const run = pick.sport === "run", last = lifts.at(-1), week = lifts.filter((d) => ago(d) < 7).length;
+  const tired = ready?.band === "ease" || (Number(checkin?.feel) > 0 && Number(checkin.feel) <= 2);
+  if (g.strength && week < g.strength && (!last || ago(last) >= (g.strength === 1 ? 5 : 3))) {
+    const why = last ? `Your last strength session was ${ago(last)} days ago.` : "No strength in the last two weeks.";
+    if (tired) return { id: "s-core-10", why: "Short and light today, going by your readiness." };
+    // Turn about: legs one time, hips and calves the next. Starters first for a beginner, or after a long break.
+    const turn = Math.floor(Date.parse(today) / 864e5 / 7 + week) % 2;
+    if (prefs.level === "beginner" || lifts.length < 2) return { id: turn ? "s-learn-legs" : "s-learn", why };
+    return { id: run ? (turn ? "s-calves" : "s-heavy-run") : turn ? "s-glutes" : "s-heavy-30", why };
+  }
+  if (!g.mob) return null;
+  const n = Math.floor(Date.parse(today) / 864e5), rest = pick.kind === "rest";
+  if (n % (g.mob === 10 ? 2 : g.mob === 30 ? 3 : 7)) return null;
+  const why = rest ? "Good on a rest day: no training load." : "Goes well with an easy day: no training load.";
+  if (g.mob === 60) return { id: Math.floor(n / 7) % 2 ? "m-full-60" : "m-hips-60", why };
+  if (g.mob === 30) return { id: recent.hardDays.includes(addDays(today, -1)) ? (run ? "m-run-30" : "m-ride-30") : "m-full-30", why };
+  return { id: rest ? "m-morning" : run ? "m-ankles" : "m-hips", why };
 }
 
 // ---------- first-time setup: the last 90 days ----------

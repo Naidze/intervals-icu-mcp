@@ -16,7 +16,7 @@ import { exerciseById } from "./exercises.js";
 import { exercisePage, exercisesPage, figureHtml, buildPage, gymLibraryPage, sessionPage } from "./gympages.js";
 import { logChanges } from "./adapt.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
-import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, suggestToday } from "./suggest.js";
+import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, gymToday, suggestToday } from "./suggest.js";
 import { dailyHome, setupPage } from "./suggestpage.js";
 import { GARMIN_MODEL, garminZones, modelById, modelZones, ownZones, validZones } from "./hrmodels.js";
 import { pushZones, restoreZones } from "./hrsync.js";
@@ -613,7 +613,8 @@ async function suggestHome(ctx: any, st: any, today: string) {
   const had = st.picks[today];
   const pick = suggestToday(st, recent, ready, checkin, today);
   if (pick !== had) await saveSuggest(ctx.env, st, today);
-  return dailyHome(ctx, st, pick, recent, ready, today);
+  const gym = gymToday(st.prefs, pick, recent, ready, checkin, today);
+  return dailyHome(ctx, st, pick, recent, ready, today, gym, gym ? await loadKit(ctx.env) : null);
 }
 // The day's workout on the rider's Intervals.icu calendar; one per day (the same external_id is replaced).
 async function sendSuggestion(ctx: any, w: Workout, date: string) {

@@ -11,6 +11,9 @@ import { LEVELS, WEEKDAYS } from "./plan.js";
 import { longDur } from "./graph.js";
 import { unitsOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
+import { gymById, gymItems, gymMinutes, kindText } from "./gym.js";
+import { Still } from "./gympages.js";
+import type { Kit } from "./exercises.js";
 import { MINUTE_CHOICES, historyLine, type History, type Pick, type Prefs, type Recent, type SuggestState } from "./suggest.js";
 
 const Radio = ({ name, value, label, checked, hint = "" }: { name: string; value: string; label: string; checked: boolean; hint?: string }) => (
@@ -91,6 +94,28 @@ export function setupPage({ base }: any, state: SuggestState, hist: History | nu
             ))}
           </div>
         </div>
+        <div class="card">
+          <h2 class="first">Strength and mobility</h2>
+          <p class="note mt-0">Optional, beside your ride or run on easy and rest days.</p>
+          <div class="days wide">
+            <label class="dayopt">
+              <span>Strength</span>
+              <select name="strength">
+                {([[0, "None, or my own coach's"], [1, "Once a week"], [2, "Twice a week"]] as const).map(([v, t]) => (
+                  <option value={v} selected={v === (p.gym?.strength || 0)}>{t}</option>
+                ))}
+              </select>
+            </label>
+            <label class="dayopt">
+              <span>Mobility</span>
+              <select name="mob">
+                {([[0, "None"], [10, "10 min, every other day"], [30, "Half an hour, twice a week"], [60, "An hour, once a week"]] as const).map(([v, t]) => (
+                  <option value={v} selected={v === (p.gym?.mob || 0)}>{t}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
         <button type="submit" class="mt-4">
           {state.prefs ? "Save" : "Start daily suggestions"}
         </button>
@@ -106,7 +131,8 @@ const BAND_WORD: Record<string, string> = { go: "Ready to train", ease: "Take it
 const hm = (secs: number) => `${Math.floor(secs / 3600)}h ${String(Math.round((secs % 3600) / 60)).padStart(2, "0")}`;
 
 // Today for a rider on daily suggestions.
-export function dailyHome({ base, athlete, thr, ftp, url }: any, state: SuggestState, pick: Pick | null, recent: Recent, ready: any, today: string) {
+export function dailyHome({ base, athlete, thr, ftp, url }: any, state: SuggestState, pick: Pick | null, recent: Recent, ready: any, today: string, gym: { id: string; why: string } | null = null, kit: Kit[] | null = null) {
+  const gs = gym && gymById(gym.id), gi = gs ? gymItems(gs, kit || []) : [];
   const prefs = state.prefs!;
   const w = pick?.id ? workoutById(pick.id) : null;
   const U = unitsOf(thr || ftp);
@@ -182,6 +208,27 @@ export function dailyHome({ base, athlete, thr, ftp, url }: any, state: SuggestS
           </Do>
         </>
       )}
+      {gs ? (
+        <section class="rsec">
+          <p class="eyebrow">{w && !doneIt ? "Also today, if you like" : "If you like"}</p>
+          <div class="gymcard">
+            <a href={`${base}/workouts/session/${gs.id}`}>
+              <span class="gymcard-h">
+                <span>
+                  <b>{gs.n}</b>
+                  <small>{kindText(gs)} · {gymMinutes(gs, gi)} min</small>
+                </span>
+                <em aria-hidden="true">›</em>
+              </span>
+              <span class="stills">{gi.slice(0, 4).map((i) => <Still id={i.x.id} />)}</span>
+            </a>
+            <div class="cardfoot">
+              <span>{gym!.why}</span>
+              <a class="btn ghost small" href={`${base}/workouts/session/${gs.id}/go`} aria-label={`Start ${gs.n}`}>Start</a>
+            </div>
+          </div>
+        </section>
+      ) : null}
       {done.length ? (
         <section class="rsec">
           <p class="eyebrow">Done today</p>

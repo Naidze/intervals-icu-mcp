@@ -5,7 +5,7 @@
 
 import { addDays } from "../util.js";
 import { isStrengthDay, sessionsOn } from "./adapt.js";
-import { gymDone, gymOn, mobilityLine, strengthWhose } from "./gym.js";
+import { gymDone, gymOn, mobilityLine, putGym, strengthWhose } from "./gym.js";
 import { makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength } from "./manage.js";
 import { buildDraft } from "./custom.js";
 import { autoDays } from "./gymplan.js";
@@ -17,6 +17,7 @@ import { fmtPace, paceAt } from "./sport.js";
 import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls, toolTurn } from "./workersai.js";
 import { AI_CONFIG, AI_NAMES, CHAINS, MODEL_NAMES } from "./ai-config.js";
 import { addUsage, claudeCalls, claudeModel, claudeText, claudeTools, emptyUse, hasClaude, runClaude, saveClaudeUse } from "./claude.js";
+import { AVOID, draftSession, findSessions, gymDraft, gymLines, idsToNames, removeSession, type GymCtx } from "./gymcoach.js";
 import { MCP_GROUPS, MCP_NAMES, declsFor, groupsFor, moreToolsDecl, runMcpTool } from "./coachtools.js";
 import { nightChoice, nightText, setNight } from "./night.js";
 import { addFact, brainLine, forgetByText, isBranch, loadBrain, BRANCHES, type Brain } from "./brain.js";
@@ -509,7 +510,12 @@ const liftBits = (l: any) => [l.time ? `${Math.round(l.time / 60)} min` : "", l.
 const liftTxt = (l: any) => `${l.name || "Strength training"}${liftBits(l) ? ` (${liftBits(l)})` : ""}`;
 const LIFT_HOW = "Only these numbers are known, not the exercises, sets or weights, so never name exercises.";
 
+// What today's session from the app is for, in the library's own words (a physio's or an own one has none).
+const gymAbout = (plan: Plan, today: Day) => gymOn(plan, today).filter((x) => !x.s.own && !x.e.done).map((x) => ` What "${x.s.n}" is: ${x.s.about}`).join("");
 export function todayLine(plan: Plan, today: Day) {
+  return todayText(plan, today) + gymAbout(plan, today);
+}
+function todayText(plan: Plan, today: Day) {
   const rides = allSessions(plan).filter((s) => s.date === today);
   const live = rides.filter((s) => s.status !== "skipped");
   const next = allSessions(plan).find((s) => s.date > today && s.status === "planned");
@@ -639,7 +645,7 @@ function hrZonesLine(athlete: any): string[] {
 
 // back / ahead: days of sessions before and after today; log: how many recent changes. The chat sends less (see
 // CHAT_CONTEXT): smaller prompts answer faster and use fewer neurons.
-export function planContext(plan: any, today: string, athlete: any, { back = 7, ahead = 14, log = 5, calendar = null, brain = null }: any = {}) {
+export function planContext(plan: any, today: string, athlete: any, { back = 7, ahead = 14, log = 5, calendar = null, brain = null, gym = null }: any = {}) {
   const wk = weekOf(plan, today);
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
   const lines = [
@@ -667,6 +673,7 @@ export function planContext(plan: any, today: string, athlete: any, { back = 7, 
     r ? `Readiness today ${r.score}/100 (${r.band}). Reasons: ${r.reasons.map((x: any) => x.text).join("; ") || "none"}. Form ${r.form == null ? "unknown" : Math.round(r.form)}.${nightLine(r.night)}` : "No readiness data yet today.",
     `Every day from ${back} days ago to ${ahead} days ahead (date: workout id, name, minutes, load, status, role). A day with no ride says so: never say a day has a ride or workout that isn't on its line here.`,
     ...dayLines(plan, addDays(today, -back), addDays(today, ahead)),
+    gym ? gymLines(plan, gym, today, ahead) : "",
     calendar ? calendarLine(calendar) : "",
     `Runs (not planned, the rider runs occasionally; they add fatigue): ${Object.entries(plan.runs || {}).filter(([d]) => d >= addDays(today, -14)).map(([d, r]: [string, any]) => `${d} ${Math.round(r.time / 60)} min load ${r.load}`).join("; ") || "none in the last 2 weeks"}.`,
     // Dated, because a log line written yesterday says "today's ride" about yesterday.
@@ -682,7 +689,7 @@ const calendarLine = (items: any[]) =>
 
 const NOTE_PROMPT =
   "You are a friendly, concise cycling coach. Write 2-3 short sentences for the rider about today, going by the TODAY line: what the session is for and how to ride it, " +
-  "and if today's plan was adjusted, why. If TODAY says the ride is already done, it is a riding day, never a rest day: say how it went from the numbers and give a recovery tip. If TODAY says the strength session is already done, the note is about that session: start with warm credit for it, say how hard it was from the heart rate and load given, then a recovery tip and the next ride. If TODAY says there is no ride and no finished session (a rest or strength day), don't describe a ride: say it's a rest or strength day, give a tip for it and mention the next ride. " +
+  "and if today's plan was adjusted, why. If TODAY says the ride is already done, it is a riding day, never a rest day: say how it went from the numbers and give a recovery tip. If TODAY says the strength session is already done, the note is about that session: start with warm credit for it, say how hard it was from the heart rate and load given, then a recovery tip and the next ride. If TODAY names a strength or mobility session planned by Watts Next or from the library that isn't done yet, mention it by its name with what it does for the rider's riding or running, going by the words after its name; never add exercises, sets or weights. Never comment on a physio session. If TODAY says there is no ride and no finished session (a rest or strength day), don't describe a ride: say it's a rest or strength day, give a tip for it and mention the next ride. " +
   "Sound like a warm, encouraging coach who is on the rider's side, not a report. With a finished ride, start with honest praise that fits the workout score (out of 10): 8 or more, a real \"Well done!\" or \"Great job!\"; 6 to 8, credit for getting it done and one thing to take from it; under 6 or no score, kind words for showing up, never a scolding. Vary the words. With a ride still to do, add a line of encouragement. In one sentence say what sessions like this do for the rider, going by \"What it is good for\" in the TODAY line (e.g. \"Rides like this build...\" or \"Sessions like this help...\"), without making up other benefits. " +
   "Sessions and changes from earlier days are background only. Write dates like \"Wed 2 Dec\" or \"tomorrow\", never as YYYY-MM-DD. Use the numbers given. When you name another day, use the weekday written next to its date in the data, never work one out yourself, and only mention a session where the data shows it. No greetings (\"Hi\", \"Good morning\"), no lists, no markdown, no medical advice.";
 
@@ -933,6 +940,9 @@ You can change the plan with the tools, but only when the athlete asks for a cha
 - more_tools loads Intervals.icu and Garmin tools (finished activities, wellness, the calendar, the rider's library, Garmin data) when a question needs data the plan doesn't have or a change outside the plan. The plan's own workouts are changed only with the plan tools above (set_ride, move_ride, skip_ride, build_workout), never with delete_workout or update_workout. Read tools answer questions; use write tools only when the athlete asks for that change.
 - When the athlete says last night's watch data is wrong (the watch died, was charging, wasn't worn, a resting HR or sleep that can't be right), call last_night with ignore true; with ignore false when they want it counted again. Don't skip or ease rides for it yourself: readiness is worked out again after.
 - "Tomorrow" is exactly the day after today, and a weekday is the date written next to it in the data. When the athlete wants to rest or ease off for a session or event ("rest my legs for tomorrow's strength", "fresh for Saturday's race"), change the ride(s) BEFORE that day: for tomorrow's session that is today's ride. Never change the day of that session or a later day for it. If the day the athlete names has no ride, say so; don't change another day instead.
+- Strength and mobility: find_session searches the app's library and the sessions the athlete built, set_session puts one on a day (it shows a preview with the exercises; nothing changes until they save) and remove_session takes one off. Suggest one when it helps: strength on an easy or strength day, never the day before a hard ride or run or in the last days before the event; mobility after hard or long days or on rest days (10, 30 or 60 minutes). For "shorter", "without squats" or "no jumps", call set_session with the same session id and avoid or max_minutes. Name only sessions and exercises the tools or the plan data give you, never sets, weights or exercises of your own.
+- Strength days set by the athlete's own coach belong to that coach: don't put a session there unless the athlete asks for it. Physio sessions belong to the physio: never change, replace or judge them.
+- Pain or an injury: don't suggest strength, stretches or physio exercises for it, whatever the athlete asks. Offer to make training easier (remove_session, an easier or skipped ride) and say to see a doctor or physio. Ordinary sore or tired muscles are not an injury.
 - When the athlete tells you something lasting about themselves (an injury, their weekly routine, work or family limits, gear, what they love or hate, a goal), call remember with one short sentence, then answer as usual. When they say it no longer holds, call forget. Don't remember moods, one-off plans or what the plan data already says. Follow the "What you know about the athlete" line in every answer.
 - After changing things, say in one or two sentences what you changed, only what the tools reported.
 - To change something, call the tool. Never write a tool call, JSON or a workout id in your answer, not even as an example.
@@ -969,8 +979,42 @@ const TOOLS = [
       },
       {
         name: "strength_day",
-        description: "Make a date a strength day (the rider's own strength session) instead of riding: removes that day's ride, eases a hard ride the next day, and moves a displaced key ride to a free easy day if one fits. undo: true makes it a riding day again.",
+        description: "Make a date a strength day for the rider's own strength session, outside the app (for a session with exercises use set_session), instead of riding: removes that day's ride, eases a hard ride the next day, and moves a displaced key ride to a free easy day if one fits. undo: true makes it a riding day again.",
         parameters: { type: "OBJECT", properties: { date: { type: "STRING" }, undo: { type: "BOOLEAN" } }, required: ["date"] },
+      },
+      {
+        name: "find_session",
+        description: "Search strength or mobility sessions (the app's library and the ones the athlete built), already fitted to their equipment. Returns id, name, minutes, type and exercises.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            kind: { type: "STRING", enum: ["strength", "mobility"] },
+            sport: { type: "STRING", enum: ["ride", "run"] },
+            max_minutes: { type: "INTEGER" },
+            min_minutes: { type: "INTEGER" },
+            avoid: { type: "ARRAY", items: { type: "STRING", enum: Object.keys(AVOID) }, description: "Leave out exercises with these" },
+          },
+          required: ["kind"],
+        },
+      },
+      {
+        name: "set_session",
+        description: "Put a strength or mobility session on a date, or change the one there (same session_id with avoid or max_minutes for a lighter version). Shown to the athlete as a preview with its exercises and Save / Cancel; nothing changes until they agree. A strength session makes the day a strength day.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            date: { type: "STRING" },
+            session_id: { type: "STRING", description: "An id from find_session or the plan data" },
+            avoid: { type: "ARRAY", items: { type: "STRING", enum: Object.keys(AVOID) } },
+            max_minutes: { type: "INTEGER" },
+          },
+          required: ["date", "session_id"],
+        },
+      },
+      {
+        name: "remove_session",
+        description: "Take the strength or the mobility session off a date (a strength day becomes a normal day that once). Only when the athlete asks or agrees. Never a physio session.",
+        parameters: { type: "OBJECT", properties: { date: { type: "STRING" }, kind: { type: "STRING", enum: ["strength", "mobility"] } }, required: ["date", "kind"] },
       },
       {
         name: "remember",
@@ -1220,8 +1264,22 @@ function runTool(plan: Plan, call: any, today: string, ctx: any = {}) {
     ctx.drafts.push(libDraft(w, date));
     return { ok: true, preview: `Showing ${w.name} to the athlete for ${date}; it goes on the plan only when they agree.` };
   }
+  const gym: GymCtx = ctx.gym || { kit: null, own: [] };
+  if (call.name === "find_session") return findSessions(a, gym);
+  if (call.name === "set_session") {
+    const { draft, error } = gymDraft(plan, a, gym, today, ctx.said || []);
+    if (!draft) return { error };
+    // Several sessions in one answer (mobility on Wednesday and Saturday) go on at once, like several rides.
+    if (ctx.drafts && !ctx.manyGym) {
+      ctx.drafts.push(draft);
+      return { ok: true, preview: `Showing ${draft.name} to the athlete for ${draft.date}; it goes on the plan only when they agree.` };
+    }
+    const { s, items } = draftSession(draft)!, r = putGym(plan, s, items, draft.date, today);
+    return r.error ? { error: r.error } : { ok: true, done: [r.text, ...(r.changes || []).map((c: any) => c.text)].join(" ") };
+  }
   let res;
-  if (call.name === "move_ride") res = moveSession(plan, String(a.from), String(a.to), today);
+  if (call.name === "remove_session") res = removeSession(plan, a, today);
+  else if (call.name === "move_ride") res = moveSession(plan, String(a.from), String(a.to), today);
   else if (call.name === "set_ride") res = setWorkout(plan, String(a.date), String(a.workout_id), today);
   else if (call.name === "skip_ride") {
     if (ctx.lastUser != null && !asksToSkip(ctx.lastUser)) return { error: "The athlete didn't ask to skip. To replace the workout, use set_ride or build_workout; otherwise leave it." };
@@ -1266,7 +1324,7 @@ const CHAT_BUDGET_MS = 50000;
 // Less plan data than the daily jobs: 3 days back, 10 ahead, the last 3 changes.
 const CHAT_CONTEXT = { back: 3, ahead: 10, log: 3 };
 // (A connector tool's change is said by the model in its own words, so it gets another turn.)
-const isChange = (name: string) => name !== "find_workouts" && name !== "more_tools" && name !== "remember" && name !== "forget" && !MCP_NAMES.has(name);
+const isChange = (name: string) => name !== "find_workouts" && name !== "find_session" && name !== "more_tools" && name !== "remember" && name !== "forget" && !MCP_NAMES.has(name);
 // The tools for this turn: the coach's own, more_tools, and the connector groups loaded so far (coachtools.ts).
 const declsNow = (ctx: any) => [...TOOLS[0].functionDeclarations, ...(ctx.mcp ? [moreToolsDecl(!!ctx.mcp.garmin), ...declsFor([...ctx.groups])] : [])];
 // One tool call: the coach's own (runTool) or the connector's (runMcpTool); more_tools loads a group.
@@ -1292,9 +1350,11 @@ async function callAny(plan: Plan, call: any, today: string, ctx: any) {
 // "I'll keep it. No changes." and then nothing at all, so the rider never got a workout for the day they asked.
 const ASKS_FOR = /\b(plan|add|put|give|suggest|schedule|pick|find|need|want|create|make|build|get)\b/i;
 const A_SESSION = /\b(ride|workout|session|spin|training|run)\b/i;
+// A strength or mobility session is no ride.
+const GYM_ASK = /\b(strength|gym|weights|lift\w*|core|mobility|stretch\w*|yoga|physio\w*)\b/i;
 export function askedDay(plan: Plan, today: Day, ask: string): Day | null {
   const t = String(ask || "");
-  if (!ASKS_FOR.test(t) || !A_SESSION.test(t) || /\b(skip|remove|delete|cancel|move|swap|no ride|day off|rest)\b/i.test(t)) return null;
+  if (!ASKS_FOR.test(t) || !A_SESSION.test(t) || /\b(skip|remove|delete|cancel|move|swap|no ride|day off|rest)\b/i.test(t) || GYM_ASK.test(t)) return null;
   const ds = datesIn(t, today);
   if (ds.length !== 1) return null;
   const d = ds[0];
@@ -1330,7 +1390,7 @@ function withAskedRide(plan: Plan, today: Day, history: any[], out: any) {
   return { ...(out || { via: null, model: null }), reply, changes: [], draft: libDraft(w, d) };
 }
 
-export async function chat(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any; brain?: Brain | null } = {}) {
+export async function chat(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any; brain?: Brain | null; gym?: GymCtx | null } = {}) {
   let out;
   try {
     out = await chatModels(env, plan, today, athlete, history, opts);
@@ -1342,7 +1402,7 @@ export async function chat(env: Env, plan: Plan, today: Day, athlete: any, histo
   return withAskedRide(plan, today, history, out);
 }
 
-async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any; brain?: Brain | null } = {}) {
+async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any; brain?: Brain | null; gym?: GymCtx | null } = {}) {
   const h: any[] = history.map(olderReply(today));
   while (h.length && h[0].role !== "user") h.shift(); // both want the conversation to start with the user
   const scale = env.COACH_TIME_SCALE ?? 1; // tests run the budget faster
@@ -1359,7 +1419,7 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
   // "create" / "yes" right after the coach suggested a library workout: that workout as a preview, no AI needed.
   const lastUser = h.at(-1)?.role === "user" ? h.at(-1).text : "";
   const prev = [...h].reverse().find((m) => m.role === "model")?.text || "";
-  if (CONFIRM.test(lastUser) && prev) {
+  if (CONFIRM.test(lastUser) && prev && !GYM_ASK.test(prev)) {
     const w = suggestedWorkout(prev.replace(/\(App note[^\n]*/g, ""));
     if (w) {
       const date = /\btomorrow\b/i.test(prev) ? addDays(today, 1) : today;
@@ -1381,7 +1441,7 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
     // A workout built with build_workout waits in the chat as a preview (draft) for the athlete's yes.
     const users = h.filter((m) => m.role === "user").map((m) => m.text || "");
     // What the workout must match: the latest message, and the one before when the latest is only "create" or "yes".
-    const ctx: any = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", drafts: [], calendar: opts.calendar ? [...opts.calendar] : null, mcp: opts.mcp || null, brain: opts.brain || null, remembered: [],
+    const ctx: any = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", drafts: [], gym: opts.gym || null, said: users.slice(-3), calendar: opts.calendar ? [...opts.calendar] : null, mcp: opts.mcp || null, brain: opts.brain || null, remembered: [],
       groups: new Set(opts.mcp ? groupsFor(users.at(-1), !!opts.mcp.garmin, !!opts.calendar?.length) : []) };
     const done = (out: any) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}), ...(ctx.remembered.length ? { remembered: ctx.remembered } : {}) });
     try {
@@ -1429,7 +1489,7 @@ const doneReply = (text: any, changes: any) => (text ? text : "Done: " + changes
 
 async function geminiChat(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any = {}) {
   const contents = h.map((m: any) => ({ role: m.role, parts: [{ text: m.text }] }));
-  contents[0] = { role: "user", parts: [{ text: `Plan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain })}\n\n${contents[0].parts[0].text}` }] };
+  contents[0] = { role: "user", parts: [{ text: `Plan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain, gym: ctx.gym })}\n\n${contents[0].parts[0].text}` }] };
   for (let turn = 0; turn < 5; turn++) {
     const left = t.until - Date.now();
     if (left < t.min) throw new TooSlow(stepName(t.st));
@@ -1452,6 +1512,7 @@ async function geminiChat(env: Env, plan: Plan, today: string, athlete: any, h: 
     }
     contents.push({ role: "model", parts });
     ctx.manySwaps = calls.filter((p: any) => p.functionCall.name === "set_ride").length > 1;
+    ctx.manyGym = calls.filter((p: any) => p.functionCall.name === "set_session").length > 1;
     const results = [];
     for (const p of calls) {
       const result: any = await callAny(plan, p.functionCall, today, ctx);
@@ -1513,7 +1574,7 @@ export function dropClaims(text: any) {
   return lines.filter((l) => l !== null).join("\n").replace(/^\s*(here is|here'?s)[^\n]*:\s*$/gim, (m, _a, off, all) => (/\S/.test(all.slice(off + m.length, off + m.length + 80)) ? m : "")).replace(/\n{3,}/g, "\n\n").trim();
 }
 const NUDGE =
-  "(From the app, not the athlete) Your answer says you built or changed something, but you called no tool, so nothing happened and the athlete sees no preview. Make the tool call now: build_workout for a new workout (steps in %), or the plan tool for a change. Don't describe it in text, and never write the app's notes from the chat history.";
+  "(From the app, not the athlete) Your answer says you built or changed something, but you called no tool, so nothing happened and the athlete sees no preview. Make the tool call now: build_workout for a new workout (steps in %), set_session for a strength or mobility session, or the plan tool for a change. Don't describe it in text, and never write the app's notes from the chat history.";
 
 // A workout a model wrote out as text instead of building it ("Warm-up: 10 minutes at 80%", "3 x 8 minutes at
 // 94%, with 4 minutes easy jog", or the history note's "10m ramp 70-80% Pace; 3 × 8m 94% Pace, 4m jog"), as
@@ -1597,6 +1658,7 @@ export function cleanReply(text: any) {
     .replace(/\[Workout (the coach built|read from the athlete's photo):[\s\S]*?(\]|$)/g, "")
     .replace(/\(App note, not part of the reply:[^\n]*/g, "");
   t = t.split("\n").filter((line) => !callish(line) && !PLACEHOLDER.test(line)).join("\n");
+  t = idsToNames(t);
   // A library id ("run-easy-50") reads as its name ("Easy run 50").
   t = t.replace(/\b[a-z0-9]+(?:-[a-z0-9]+)+\b/g, (id) => {
     const w = workoutById(id);
@@ -1613,7 +1675,7 @@ function workersReply(text: string, changes: any) {
 
 async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any = {}) {
   const messages = [
-    { role: "system", content: `${CHAT_PROMPT}\n\nPlan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain })}` },
+    { role: "system", content: `${CHAT_PROMPT}\n\nPlan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain, gym: ctx.gym })}` },
     ...h.map((m: any) => ({ role: m.role === "model" ? "assistant" : "user", content: m.text })),
   ];
   for (let turn = 0; turn < 5; turn++) {
@@ -1645,6 +1707,7 @@ async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h:
     }
     let allDone = true;
     ctx.manySwaps = calls.filter((c: any) => c.name === "set_ride").length > 1;
+    ctx.manyGym = calls.filter((c: any) => c.name === "set_session").length > 1;
     const results: any[] = [];
     for (const c of calls) {
       const result: any = await callAny(plan, { name: c.name, args: c.args }, today, ctx);
@@ -1672,7 +1735,7 @@ async function claudeChat(env: Env, plan: Plan, today: string, athlete: any, h: 
   }
 }
 async function claudeTurns(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any) {
-  const context = `Plan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain })}`;
+  const context = `Plan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain, gym: ctx.gym })}`;
   const messages: any[] = h.map((m: any) => ({ role: m.role === "model" ? "assistant" : "user", content: String(m.text || "").trim() || "(empty)" }));
   for (let turn = 0; turn < 5; turn++) {
     const left = t.until - Date.now();
@@ -1702,6 +1765,7 @@ async function claudeTurns(env: Env, plan: Plan, today: string, athlete: any, h:
     }
     let allDone = true;
     ctx.manySwaps = calls.filter((c: any) => c.name === "set_ride").length > 1;
+    ctx.manyGym = calls.filter((c: any) => c.name === "set_session").length > 1;
     const results: any[] = [];
     for (const c of calls) {
       const result: any = await callAny(plan, { name: c.name, args: c.args }, today, ctx);

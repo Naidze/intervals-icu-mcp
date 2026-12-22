@@ -17,6 +17,8 @@ import { getConfig } from "../texts.js";
 import { isStrengthDay, logChanges } from "./adapt.js";
 import { AI_CONFIG } from "./ai-config.js";
 import { parseSteps, placeCustom } from "./custom.js";
+import { draftSession } from "./gymcoach.js";
+import { gymEvent, putGym } from "./gym.js";
 import { TooSlow, askJSON, generate, hasGemini, readJSON, textOf, withTimeout, withWeekdays } from "./gemini.js";
 import { longDur } from "./graph.js";
 import { makeStrength, setWorkout } from "./manage.js";
@@ -197,6 +199,8 @@ Also add "intent": "change" when the rider's message corrects or answers somethi
 // The rider's message while a preview waits: a change to the draft (a new draft), or null when it's about
 // something else. Text AIs only: the photo's lines are in the draft.
 export async function reviseDraft(env: Env, draft: any, text: string, today: Day) {
+  // A strength or mobility session from the library: the coach changes it with its own tools.
+  if (draft.kind === "gym") return null;
   const system = `You fix a workout ${draft.from === "coach" ? "the coach built" : "that was read from a photo"} for a cycling and running training app, following the athlete's message.
 ${await guideRules(env)}
 ${datesLine(today)}${draft.ftp ? ` Rider FTP ${draft.ftp} W.` : ""}
@@ -215,6 +219,7 @@ const stepOut = (s: any) =>
 
 // Saves the draft for `date`. Mutates the plan (when there is one). Returns { text, changes } or { error }.
 export async function saveDraft({ owner }: any, plan: Plan, draft: any, date: Day, today: Day) {
+  if (draft.kind === "gym") return saveGym(owner, plan, draft, date, today);
   if (!owner?.cred && draft.from === "coach" && plan && weekOf(plan, date)) return saveToPlan(plan, draft, date, today);
   if (!owner?.cred) return { error: "Pick your Intervals.icu account in Settings first, then try again." };
   if (!DATE_RE.test(date) || date < today) return { error: "Pick today or a later day." };
@@ -250,6 +255,25 @@ export async function saveDraft({ owner }: any, plan: Plan, draft: any, date: Da
   return { text: `Saved ${draft.name} for ${dayName(date, today)} in Intervals.icu.` };
 }
 
+// A strength or mobility session the coach picked: on the plan like one added from its page, or only on the calendar.
+async function saveGym(owner: any, plan: Plan | null, draft: any, date: Day, today: Day) {
+  const got = draftSession(draft);
+  if (!got) return { error: "That session isn't in the library any more. Ask me for another." };
+  if (!DATE_RE.test(date) || date < today) return { error: "Pick today or a later day." };
+  const when = dayName(date, today);
+  if (plan && weekOf(plan, date)) {
+    const res = putGym(plan, got.s, got.items, date, today);
+    if (res.error) return res;
+    logChanges(plan, [{ date: today, kind: "coach", text: `Coach: ${res.text}` }, ...(res.changes || [])], today);
+    // Not on the calendar yet when Intervals.icu is down: the next sync sends it.
+    const sent = owner?.cred ? await syncPlan(owner.cred, plan, today).then(() => true, () => false) : false;
+    return { text: [`Saved ${draft.name} for ${when}.${res.text!.match(/ \(took .+ off the plan\)/)?.[0].replace(/^ \((.)(.+)\)$/, (_, a, b) => ` ${a.toUpperCase()}${b}.`) || ""}`, ...(res.changes || []).map((c: any) => c.text), sent || !owner?.cred ? "" : "It goes to Intervals.icu on the next sync."].filter(Boolean).join(" "), planChanged: true };
+  }
+  if (!owner?.cred) return { error: "Pick your Intervals.icu account in Settings first, then try again." };
+  await intervals(owner.cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([gymEvent(got.s, got.items, date)]) });
+  return { text: `Saved ${draft.name} for ${when} in Intervals.icu.` };
+}
+
 const putEvent = (apiKey: string, { type, date, name, description, id }: any) =>
   intervals(apiKey, "/athlete/0/events/bulk?upsert=true", {
     method: "POST",
@@ -269,6 +293,7 @@ export const dayName = (d: string, today: Day) => {
 export function draftReply(d: any, today: Day) {
   if (d.question) return d.question;
   const when = dayName(d.date, today);
+  if (d.kind === "gym") return `Here's ${d.name} for ${when}.${d.note ? ` ${d.note}` : ""} Check it and tap Save, or tell me what to change.`;
   if (d.from === "coach") return `Here's ${d.name} for ${when}. Check it and tap Save to put it on your plan, or tell me what to change.`;
   return `Here's the workout from your photo, for ${when}. Check it and tap Save, or tell me what to change.${d.note ? ` (${d.note})` : ""}`;
 }
@@ -276,12 +301,13 @@ export function draftReply(d: any, today: Day) {
 // What the text AIs see of a photo message later in the chat.
 export function draftForHistory(d: any) {
   if (!d) return "";
-  const what = d.kind === "strength" ? d.exercises.join("\n") : toIntervalsText(d.steps, { sport: d.kind });
+  const what = d.kind === "gym" ? d.items.map((i: any) => `${i.n} ${i.dose}`).join("\n") : d.kind === "strength" ? d.exercises.join("\n") : toIntervalsText(d.steps, { sport: d.kind });
   const st = ({ pending: "shown as a preview, waiting for the athlete's yes (Save)", saved: "saved", cancelled: "not saved", replaced: "replaced by a corrected version" } as Record<string, string>)[d.status] || d.status;
   // One line, written as the app's note naming the tool: models copied the earlier "[Workout the coach built: ...]"
   // block into their answers instead of calling build_workout. If one copies this line, the chat drops it
   // (gemini.js cleanReply) and asks for the real call.
   const steps = String(what || "").split("\n").map((x) => x.replace(/^[-\s]+/, "").trim()).filter(Boolean).join("; ");
+  if (d.kind === "gym") return `\n(App note, not part of the reply: set_session showed "${d.name}" (${d.gym}, ${d.sid}, ${d.min} min) for ${d.date}, ${st}: ${steps}.)`;
   return d.from === "coach"
     ? `\n(App note, not part of the reply: build_workout made "${d.name}" (${d.kind}) for ${d.date}, ${st}: ${steps}.)`
     : `\n(App note, not part of the reply: read_photo found "${d.name}" (${d.kind}) for ${d.date}, ${st}: ${steps}.)`;
@@ -290,7 +316,7 @@ export function draftForHistory(d: any) {
 // The thresholds a draft is shown with (kept on it when it was made): FTP for rides, pace or LTHR for runs.
 export const draftThr = (d: any) => ({ ftp: d.ftp || null, pace: d.pace || null, lthr: d.lthr || null, runBy: d.runBy || "pace", hrZones: d.hrZones || null });
 // Stamps a draft with the athlete's thresholds, so its card shows watts or paces.
-export const withThr = (d: any, thr: any) => ({ ...d, ftp: thr?.ftp || d.ftp || null, ...(thr?.pace ? { pace: thr.pace } : {}), ...(thr?.lthr ? { lthr: thr.lthr } : {}), ...(thr?.runBy === "hr" ? { runBy: "hr" } : {}), ...(thr?.hrZones ? { hrZones: thr.hrZones } : {}) });
+export const withThr = (d: any, thr: any) => (d.kind === "gym" ? d : { ...d, ftp: thr?.ftp || d.ftp || null, ...(thr?.pace ? { pace: thr.pace } : {}), ...(thr?.lthr ? { lthr: thr.lthr } : {}), ...(thr?.runBy === "hr" ? { runBy: "hr" } : {}), ...(thr?.hrZones ? { hrZones: thr.hrZones } : {}) });
 // What a corrected draft keeps from the one it replaces: where it came from and the thresholds.
 const keepSource = (d: any) => ({ ...(d.from ? { from: d.from } : {}), ...(d.pace ? { pace: d.pace } : {}), ...(d.lthr ? { lthr: d.lthr } : {}), ...(d.runBy ? { runBy: d.runBy } : {}), ...(d.hrZones ? { hrZones: d.hrZones } : {}) });
 
