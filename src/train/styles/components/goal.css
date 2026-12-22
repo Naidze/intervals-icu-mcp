@@ -184,6 +184,7 @@ label.opt {
   cursor: pointer;
 }
 label.opt input {
+  accent-color: var(--accent);
   width: auto;
   margin-top: 4px;
 }

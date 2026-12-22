@@ -3,7 +3,7 @@
 
 import { page } from "./layout.js";
 
-const UPDATED = "27 November 2026";
+const UPDATED = "22 December 2026";
 
 export function privacyPage(base: string) {
   const h = (t: string) => `<h2 style="font-size:17px;margin:22px 0 6px">${t}</h2>`;
@@ -17,7 +17,7 @@ ${h("What is stored")}
 <li><b>Members:</b> your name, Intervals.icu athlete id and the access granted when you sign in with Intervals.icu (or, for members who joined earlier, their Intervals.icu API key), and, if you add one, your Garmin key and a Garmin access token.</li>
 <li><b>Watts Next riders:</b> your name, Intervals.icu athlete id and the access granted when you sign in, kept until you delete your Watts Next data or the owner removes you.</li>
 <li><b>Sign-in:</b> connector sign-in tokens (stored only as hashes) and registered app clients.</li>
-<li><b>Training coach (Watts Next, for the owner and riders the owner approves):</b> each rider's own training plan, its change log and notes, daily check-ins (how you feel, sick or injured), how hard rides felt, recent runs, and the last 20 coach chat messages.</li>
+<li><b>Training coach (Watts Next, for the owner and riders the owner approves):</b> each rider's own training plan, its change log and notes, daily check-ins (how you feel, sick or injured), how hard rides felt, recent runs, and the last 20 coach chat messages. If you turn on notifications: the address and keys your browser gives each device for them, until you turn them off or sign out there.</li>
 </ul>
 <p>Activities, wellness, HRV, sleep and calendar data are read from Intervals.icu and Garmin when needed and are not copied into storage, except for the small summaries above.</p>
 ${h("Where and for how long")}
@@ -28,6 +28,7 @@ ${h("Who else processes data")}
 <li><b>Garmin</b>: only if you add a Garmin key, read-only.</li>
 <li><b>Cloudflare</b>: hosts the Worker and its storage, and runs Workers AI, used as a backup for the coach. Cloudflare doesn't use it to train models.</li>
 <li><b>Google Gemini</b>: the coach's notes and chat send your plan and recovery numbers to Gemini. On Gemini's free tier, Google may use what is sent to improve its products.</li>
+<li><b>Your browser's push service (Apple, Google, Mozilla or Microsoft)</b>: only if you turn on notifications in Watts Next. It delivers them, encrypted so that only your device can read them.</li>
 <li><b>Claude or ChatGPT</b>: when you use the connector, the answers you ask for go to the AI app you connected, under that app's own privacy terms.</li>
 </ul>
 ${h("Your choices")}

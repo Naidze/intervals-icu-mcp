@@ -33,7 +33,9 @@ workers_dev = true
 enabled = true
 
 [triggers]
-crons = ["30 4 * * *", "30 7 * * *"]
+# The hourly one on Sunday and Monday (UTC) sends the Sunday evening week review at 7 pm in each rider's time zone
+# (src/train/notify.ts); at any other hour it only reads a few records.
+crons = ["30 4 * * *", "30 7 * * *", "0 * * * sun,mon"]
 
 # KV namespace with members + editable texts.
 # IMPORTANT: deploys from Git use this file as the source of truth for bindings.

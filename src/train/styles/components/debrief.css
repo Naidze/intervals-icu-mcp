@@ -1,13 +1,16 @@
 /* Ride debrief (debriefcard.tsx): numbered moments, rep by rep, the last ride like it. Pins on the graph match. */
 svg .gpin,
+.hpins i,
 .dbmoments i {
   --tone: var(--z3);
 }
 svg .gpin.ok,
+.hpins i.ok,
 .dbmoments i.ok {
   --tone: var(--z4);
 }
 svg .gpin.watch,
+.hpins i.watch,
 .dbmoments i.watch {
   --tone: var(--z5);
 }
@@ -34,6 +37,15 @@ svg .gpint {
     font-size: 12px;
   }
 }
+/* On Today's big graph the pins are HTML above it, because that drawing stretches. */
+.hpins {
+  position: relative;
+  height: 26px;
+}
+.hpins i {
+  position: absolute;
+  transform: translateX(-50%);
+}
 .debrief {
   margin: 18px 0 20px;
 }
@@ -49,6 +61,7 @@ svg .gpint {
 .dbmoments li + li {
   margin-top: 12px;
 }
+.hpins i,
 .dbmoments i {
   flex: none;
   display: grid;
@@ -157,5 +170,5 @@ dl.dbcmp {
   color: var(--accent);
 }
 .debrief .dbtip {
-  margin: 20px 0 0;
+  margin: 20px 0 16px;
 }

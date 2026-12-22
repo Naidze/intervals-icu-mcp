@@ -37,7 +37,7 @@ import type { Env } from "./types.js";
 export default {
   // Cron trigger (wrangler.toml [triggers]): the training coach's daily plan update.
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(scheduledTrain(env));
+    ctx.waitUntil(scheduledTrain(env, event.cron));
   },
 
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
