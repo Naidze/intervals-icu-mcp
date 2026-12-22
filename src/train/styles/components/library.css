@@ -257,11 +257,11 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   min-height: 2.5em;
+  overflow-wrap: anywhere;
 }
 .wkgrid[data-view="dense"] .wkmeta {
   font-size: 11px;
   margin-bottom: 6px;
-  white-space: nowrap;
 }
 .wkgrid[data-view="dense"] .wklvl {
   display: none;
