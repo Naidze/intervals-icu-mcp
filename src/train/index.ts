@@ -6,7 +6,7 @@ import { privacyPage } from "../pages/privacy.js";
 import { BASE_PATH } from "../config.js";
 import { intervals } from "../intervals/api.js";
 import { DATE_RE, addDays, hm } from "../util.js";
-import { checkToken, endSession, getSession, sameOrigin, startSession } from "./auth.js";
+import { checkToken, endSession, getSession, sameOrigin, sessionHash, startSession } from "./auth.js";
 import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeRider, riderClaudeKey, riderEnv, setRiderClaudeKey, withClaudeKey, touchRider } from "./rider.js";
 import { checkClaudeKey, ownerClaudeKey, setOwnerClaudeKey } from "./claude.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
@@ -16,7 +16,9 @@ import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, sugg
 import { dailyHome, setupPage } from "./suggestpage.js";
 import { athleteInfo, getOwner, riderFor, runHrZones, setMyHrZones, setMyPace, setOwner, setRunBy, thresholds, validZones } from "./owner.js";
 import { SPORTS, parsePace, parseTime, sportOf, thresholdFromRace } from "./sport.js";
-import { changeThisWeek, changeWeek, thisWeekPage, createPlan, weekPage, endPlan, homeWithPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
+import { homeWithPlan } from "./todaypage.js";
+import { changeThisWeek, changeWeek, thisWeekPage, createPlan, weekPage, endPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
+import { changeWhatIf, whatIfPage } from "./seasonpage.js";
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI, withTimeout } from "./gemini.js";
 import { garminSnapshot, getSnapshot, getTE, putSnapshot } from "./garminready.js";
@@ -24,14 +26,18 @@ import { applyThresholds, getThrSkip, skipThresholds } from "./garminthr.js";
 import { readinessPage } from "./readypage.js";
 import { LOGIN_ERRORS, TOKEN_ERR, loginPage, settingsPage, waitingPage } from "./settingspage.js";
 import { dailyProgressPage, dayAction, dayPage, progressPage } from "./daypages.js";
+import { loadDebrief } from "./debriefcard.js";
+import { recapYear, yearPage } from "./year.js";
 import { shareCard, sharePage } from "./share.js";
 import { RUN_BUDGET_MS, aiRetryDue, checkReadiness, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteDue, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
+import { addDevice, dropDevices, loadPush, savePush, sendTo, validSub, vapid, type Kind } from "./push.js";
+import { WEEK_CRON, localHour, runAndTell, tellPending, tellWeek, weekDue } from "./notify.js";
 import { loadPlan, removeFutureEvents, savePlan } from "./sync.js";
 import { setNight } from "./night.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookReady } from "./webhook.js";
 import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
-import { NEXT_SLOT, NextRide, TABS_END, TABS_START, cleanTabs, tabsHtml } from "./layout.js";
+import { NEXT_SLOT, NextRide, SIDE_END, SIDE_START, TABS_END, TABS_START, cleanTabs, sideHtml, tabsHtml } from "./layout.js";
 import { render } from "./jsx.js";
 import { prefetch, readCache } from "./kvread.js";
 import { garminExchange } from "../garmin/api.js";
@@ -104,7 +110,12 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
     return loginPage(base, env, "", 200, null, url);
   }
 
-  if (path === "/logout" && method === "POST") return redirect(base + "/", { "set-cookie": await endSession(request, env, base) });
+  if (path === "/logout" && method === "POST") {
+    // This device's notifications end with its session.
+    const sid = await sessionHash(request);
+    if (sid) await dropDevices(riderEnv(env, rider.riderId), (s) => s.sid === sid).catch(() => null);
+    return redirect(base + "/", { "set-cookie": await endSession(request, env, base) });
+  }
   if (rider.waiting) return method === "GET" ? waitingPage(base, rider.owner) : new Response("Waiting for approval", { status: 403 });
 
   // From here on, env.USERS reads and writes this rider's own plan, chat and check-ins (rider.js).
@@ -142,17 +153,20 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
   // A change from the coach chat, a day page or the week pages leaves today's coach note out of date: it's
   // written again in the background (renewNote does nothing when the note still fits the plan).
   if (method === "POST" && owner && exec?.waitUntil && !NO_RENEW.has(path)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
-  return method === "GET" ? withNextRide(res, env, base, today) : res;
+  return withNextRide(res, env, base, today);
 }
 
 // The side nav's "Next ride" card (layout.tsx leaves a slot for it): the next planned session from today on, read
-// from the saved plan. Pages without the nav, redirects and other answers pass through untouched.
+// from the saved plan. Without a plan, Plan leaves the side nav, the phone tabs and the More sheet (Today offers to
+// make one). Forms shown again with an error (400) get the same nav. Pages without the nav, redirects and other
+// answers pass through untouched.
 async function withNextRide(res: Response, env: Env, base: string, today: string) {
-  if (!res || res.status !== 200 || !(res.headers.get("content-type") || "").startsWith("text/html")) return res;
+  if (!res || (res.status !== 200 && res.status !== 400) || !(res.headers.get("content-type") || "").startsWith("text/html")) return res;
   const page = await res.text();
-  let card = "";
+  let card = "", hasPlan = true;
   if (page.includes(NEXT_SLOT)) {
-    const plan = await env.USERS.get<any>("train:plan", "json").catch(() => null);
+    const plan = await env.USERS.get<any>("train:plan", "json").catch(() => undefined);
+    hasPlan = plan !== null; // a failed read (undefined) keeps Plan in the nav
     if (plan?.weeks) {
       useCustom(plan.custom);
       const s = allSessions(plan).find((x) => x.date >= today && x.status === "planned" && workoutById(x.workoutId));
@@ -169,9 +183,11 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
   const a = out.indexOf(TABS_START), b = out.indexOf(TABS_END);
   if (a >= 0 && b > a) {
     const saved = await env.USERS.get<any>("train:tabs", "json").catch(() => null);
-    if (saved) {
+    if (saved || !hasPlan) {
       const active = (out.slice(a, b).match(/data-active="([^"]*)"/) || [])[1] ?? "";
-      out = out.slice(0, a) + tabsHtml(base, active, cleanTabs(saved)) + out.slice(b + TABS_END.length);
+      out = out.slice(0, a) + tabsHtml(base, active, cleanTabs(saved), hasPlan) + out.slice(b + TABS_END.length);
+      const c = out.indexOf(SIDE_START), d = out.indexOf(SIDE_END);
+      if (!hasPlan && c >= 0 && d > c) out = out.slice(0, c) + sideHtml(base, active, false) + out.slice(d + SIDE_END.length);
     }
   }
   return new Response(out, { status: res.status, headers: res.headers });
@@ -206,7 +222,7 @@ async function ridesCheck(res: any, base: any, ready = false) {
 }
 
 // These run the daily update themselves (which writes the note), or don't touch the plan.
-const NO_RENEW = new Set(["/refresh", "/checkin", "/night", "/plan", "/logout", "/rides/check"]);
+const NO_RENEW = new Set(["/refresh", "/checkin", "/night", "/plan", "/logout", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
 
 async function signedIn(request: any, env: Env, base: string, path: string, exec: any, { url, method, owner, athlete, ctx, today }: any) {
   if (path === "/" && method === "GET") {
@@ -229,8 +245,12 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (!updating && owner && exec?.waitUntil && aiRetryDue(plan!, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
     // The note no longer fits the plan (changed since it was written): write it again in the background.
     else if (!updating && owner && exec?.waitUntil && noteDue(plan!, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
-    const [trace, liftTrace, gsnap, te, thrSkip] = await Promise.all([
-      plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null,
+    // The debrief needs the trace, so it follows it while the other reads run beside them. While the day's first
+    // update runs it is left out: the page reloads by itself when that's done.
+    const ride = plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null;
+    const [trace, debrief, liftTrace, gsnap, te, thrSkip] = await Promise.all([
+      ride,
+      ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
       plan && garminFor(owner) ? getSnapshot(env, today) : null,
       plan && garminFor(owner) ? getTE(env, today) : null,
@@ -241,7 +261,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       if (st.prefs && owner) return suggestHome(ctx, st, today);
       return noPlanHome(base, athlete, ctx.ftp, !owner);
     }
-    const res = homeWithPlan({ ...ctx, trace, liftTrace, updating, gsnap, te, thrSkip }, plan, today);
+    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, te, thrSkip }, plan, today);
     return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today)) ? ridesCheck(res, base, true) : res;
   }
   // Looks for rides uploaded since the last check (Intervals.icu, at most every 3 min) after a page has shown; the
@@ -290,6 +310,12 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     return plan && weekOf(plan, today) ? thisWeekPage(base, plan, today) : redirect(base + (plan ? "/plan" : "/plan/new"));
   }
   if (path === "/plan/thisweek" && method === "POST") return changeThisWeek(ctx, await request.formData(), today);
+  if (path === "/plan/whatif" && method === "GET") {
+    const plan = await loadPlan(env);
+    if (!plan) return redirect(base + "/plan/new");
+    return today < plan.goal.date! ? whatIfPage(ctx, plan, today) : redirect(base + "/plan");
+  }
+  if (path === "/plan/whatif" && method === "POST") return changeWhatIf(ctx, await request.formData(), today);
   if (path === "/plan/daily" && method === "POST") return setAiDaily(ctx, await request.formData(), today);
   if (path === "/plan" && method === "POST") return createPlan(ctx, await request.formData(), today);
   // Refresh today's readiness, adjustments and note (new sleep or HRV data synced after the morning run).
@@ -343,7 +369,10 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (dm) {
     const plan = await loadPlan(env);
     if (!plan) return redirect(base + "/plan/new");
-    if (method === "GET") return dayPage({ ...ctx, trace: await getRideTrace(env, dm[1]), liftTrace: await getLiftTraces(env, plan, dm[1]), te: garminFor(owner) ? await getTE(env, dm[1]) : null }, plan, dm[1], today);
+    if (method === "GET") {
+      const trace = await getRideTrace(env, dm[1]);
+      return dayPage({ ...ctx, trace, debrief: await loadDebrief(env, plan, dm[1], trace), liftTrace: await getLiftTraces(env, plan, dm[1]), te: garminFor(owner) ? await getTE(env, dm[1]) : null }, plan, dm[1], today);
+    }
     if (method === "POST") return dayAction(ctx, dm[1], await request.formData(), today);
   }
   const sm = path.match(/^\/share\/(\d{4}-\d{2}-\d{2})(?:\/([A-Za-z0-9_-]+))?$/);
@@ -417,6 +446,13 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     }
     return redirect(base + "/settings?readiness=1#garmin");
   }
+  // The year in cards: the one on offer now, or any year by its number.
+  const ym = path.match(/^\/year(?:\/(20\d\d))?$/);
+  if (ym && method === "GET") {
+    const now = Number(today.slice(0, 4));
+    const year = ym[1] ? Number(ym[1]) : recapYear(today) || now;
+    return year > now ? redirect(`${base}/progress`) : yearPage(ctx, year, today);
+  }
   if (path === "/progress" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
     // Training status from the day's Garmin snapshot (Readiness and Today keep it fresh).
@@ -442,6 +478,8 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/settings/pace" && method === "POST") return savePace(ctx, await request.formData());
   if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await request.formData());
   if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await request.formData());
+  if (path.startsWith("/push/") && method === "POST") return pushAction(request, env, path);
+  if (path === "/settings/push" && method === "POST") return savePushKinds(ctx, await request.formData());
   if (path === "/settings/tabs" && method === "POST") return saveTabs(ctx, await request.formData());
   if (path === "/settings/claude" && method === "POST") return claudeKeyAction(ctx, await request.formData());
   // Picking the account, riders and the Intervals.icu webhook are the owner's.
@@ -590,6 +628,39 @@ async function ridersAction({ sharedEnv, base }: any, form: any) {
   return redirect(`${base}/settings?saved=1`);
 }
 
+// Notifications on one device: on (the browser's subscription), off, and a test message to it. Called from the
+// Settings card's script (PUSH_JS in settingspage.tsx), answered as JSON.
+async function pushAction(request: Request, env: Env, path: string) {
+  const x = await request.json<any>().catch(() => null);
+  if (!x?.endpoint) return Response.json({ ok: false }, { status: 400 });
+  if (path === "/push/on") {
+    if (!validSub(x)) return Response.json({ ok: false }, { status: 400 });
+    await addDevice(env, x, await sessionHash(request));
+    return Response.json({ ok: true });
+  }
+  if (path === "/push/off") {
+    await dropDevices(env, (s) => s.endpoint === x.endpoint);
+    return Response.json({ ok: true });
+  }
+  if (path !== "/push/test") return Response.json({ ok: false }, { status: 404 });
+  const sub = (await loadPush(env)).subs.find((s) => s.endpoint === x.endpoint);
+  const v = sub && (await vapid(env));
+  const out = v ? await sendTo(v, sub, { title: "It works", body: "This is how your coach will reach you.", path: "/", tag: "test" }, { ttl: 300, urgent: true }) : "gone";
+  if (sub && out === "gone") await dropDevices(env, (s) => s.endpoint === x.endpoint);
+  return Response.json({ ok: out === "ok", gone: out === "gone" });
+}
+
+// Which messages the coach sends (all of them unless turned off); saved as each switch changes.
+const PUSH_KINDS: Kind[] = ["change", "best", "week"];
+async function savePushKinds({ env, base }: any, form: any) {
+  const rec = await loadPush(env);
+  const off = PUSH_KINDS.filter((k) => form.get(k) !== "1");
+  if (off.length) rec.off = off;
+  else delete rec.off;
+  await savePush(env, rec);
+  return redirect(`${base}/settings?push=saved#notifications`);
+}
+
 async function garminAction({ sharedEnv, base, owner, isOwner }: any, form: any) {
   const back = (q: string) => redirect(`${base}/settings?${q}#garmin`);
   const err = (m: string|number|boolean) => back("garminerr=" + encodeURIComponent(m));
@@ -642,12 +713,15 @@ async function claudeKeyAction({ env, sharedEnv, base, riderId, isOwner }: any, 
 // takes several (Intervals.icu, the AI coach); anyone left out gets their update when they open Today.
 const RIDERS_PER_CRON = 4;
 
-export async function scheduledTrain(env: Env) {
+export async function scheduledTrain(env: Env, cron = "") {
+  if (cron === WEEK_CRON) return weekReviews(env);
   const owner = await getOwner(env);
   if (owner) {
     const athlete = await athleteInfo(env, owner).catch(() => null);
     const { env: oenv } = await withClaudeKey(env, env, "", owner);
-    await runDaily(oenv, owner, localDay(athlete?.timezone), { force: true, athlete }).catch((e) => console.log("morning run failed:", String(e?.message || e)));
+    const today = localDay(athlete?.timezone);
+    await tellPending(oenv, today, athlete?.timezone).catch(() => null);
+    await runAndTell(oenv, owner, today, athlete?.timezone, { force: true, athlete }).catch((e) => console.log("morning run failed:", String(e?.message || e)));
   }
   const since = addDays(new Date().toISOString().slice(0, 10), -14);
   const riders = Object.entries<any>(await listRiders(env))
@@ -662,12 +736,39 @@ export async function scheduledTrain(env: Env) {
       const { env: renv } = await withClaudeKey(env, riderEnv(env, id), id, rec);
       const athlete = await athleteInfo(renv, rec).catch(() => null);
       const today = localDay(athlete?.timezone);
+      await tellPending(renv, today, athlete?.timezone).catch(() => null);
       const plan = await loadPlan(renv);
       if (!plan || plan.adaptedOn === today) continue;
       done++;
-      await runDaily(renv, rec, today, { athlete });
+      await runAndTell(renv, rec, today, athlete?.timezone, { athlete });
     } catch (e: any) {
       console.log("morning run failed for a rider:", String(e?.message || e));
+    }
+  }
+}
+
+// The Sunday evening week review, for the owner and every approved rider with notifications on whose clock says so.
+// Each one takes a few requests, so a run stops after WEEKS_PER_CRON; the next hour does the rest.
+const WEEKS_PER_CRON = 5;
+async function weekReviews(env: Env) {
+  const riders = await listRiders(env);
+  const ids = ["", ...Object.keys(riders).filter((id) => riders[id].approved)];
+  let sent = 0;
+  for (const id of ids) {
+    if (sent >= WEEKS_PER_CRON) break;
+    try {
+      const renv = riderEnv(env, id);
+      const push = await loadPush(renv);
+      if (!push.subs.length || push.off?.includes("week")) continue;
+      const rec = id ? await riderRecord(env, id) : await getOwner(env);
+      if (!rec) continue;
+      const athlete = await athleteInfo(renv, rec).catch(() => null);
+      const today = localDay(athlete?.timezone);
+      if (!weekDue(today, localHour(athlete?.timezone)) || push.sent?.week === today) continue;
+      sent++;
+      await tellWeek(renv, rec, today, athlete);
+    } catch (e: any) {
+      console.log("week review failed:", String(e?.message || e));
     }
   }
 }

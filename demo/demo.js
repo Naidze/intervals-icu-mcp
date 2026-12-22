@@ -5,11 +5,16 @@
 (function () {
   var D = window.DEMO || {};
   var NOTES = [
+    [/\/about-you$/, "In the real app this updates what the coach knows about you, which it reads before every answer and note."],
+    [/\/suggest\/setup$/, "In the real app this saves your sports, days and level, and picks today's workout from them."],
+    [/\/suggest$/, "In the real app this sends today's workout to your Intervals.icu calendar or picks another one."],
+    [/\/thresholds$/, "In the real app this updates your FTP and threshold heart rate in Intervals.icu."],
     [/\/coach$/, "The demo coach answers the suggested questions and turns any photo into a sample workout. The real one answers anything, reads your actual whiteboard and can change your plan."],
     [/\/checkin$/, "Check-in noted. In the real app this updates today's readiness and can ease or swap today's ride."],
     [/\/rpe$/, "Thanks! In the real app your effort rating tunes the next hard session."],
     [/\/refresh$/, "In the real app this pulls the latest sleep and HRV from Intervals.icu and Garmin, then re-plans today."],
     [/\/day\/|\/plan\/put$/, "In the real app this moves, swaps or skips the ride and updates your Intervals.icu calendar."],
+    [/\/plan\/whatif$/, "In the real app this fits your plan around the change and updates your Intervals.icu calendar, and you can undo it."],
     [/\/plan\/(week|thisweek)$/, "In the real app this re-plans the rest of your plan around the new week."],
     [/\/plan$/, "In the real app this builds a new periodised plan for your goal and sends it to Intervals.icu."],
     [/\/send$/, "In the real app this puts the workout on your Intervals.icu calendar, which syncs to Zwift or Garmin."],
@@ -38,6 +43,12 @@
     e.preventDefault();
     e.stopImmediatePropagation();
     toast(noteFor(f.getAttribute("action") || location.pathname));
+  }, true);
+  // Season simulator: each chip has its page here, but other dates and hours are worked out by the real app.
+  document.addEventListener("change", function (e) {
+    if (!e.target.form || e.target.form.id !== "simf") return;
+    e.stopImmediatePropagation();
+    toast("In the real app this works out race day again for the dates or hours you pick.");
   }, true);
   document.addEventListener("click", function (e) {
     var a = e.target.closest && e.target.closest("a[data-demo-off]");
@@ -96,8 +107,8 @@
         D.pending = r.draft;
       } else {
         body = r
-          ? { reply: r.reply, changes: r.changes || [], via: null }
-          : { reply: "In this demo I can only answer the suggested questions below, or turn a photo into a sample workout. The real coach (free AI models: Gemma 4 on Cloudflare Workers AI first, then Llama 4 Scout and Gemini) answers anything about your plan and can move, swap or build rides and runs for you.", changes: [], via: null };
+          ? { reply: r.reply, changes: r.changes || [], memNote: r.memNote, via: null }
+          : { reply: "In this demo I can only answer the suggested questions below" + (D.daily ? "" : ", or turn a photo into a sample workout") + ". The real coach (Claude Haiku with your own key, or free AI models: Gemma 4, Llama 4 Scout and Gemini) answers anything about your training" + (D.daily ? " and can change today's workout for you." : " and can move, swap or build rides and runs for you."), changes: [], via: null };
       }
       return new Promise(function (res) {
         setTimeout(function () { res(new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } })); }, (b && b.get("photo") ? 2200 : b && b.get("pact") ? 500 : 900) + Math.random() * 700);

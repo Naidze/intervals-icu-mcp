@@ -42,7 +42,7 @@ const SUGGESTIONS = [
   "How is my training going?",
 ];
 // For riders on daily suggestions (no plan).
-const DAILY_SUGGESTIONS = ["Why this workout today?", "I only have 30 minutes today.", "Can I do a run instead?", "How is my training going?"];
+export const DAILY_SUGGESTIONS = ["Why this workout today?", "I only have 30 minutes today.", "Can I do a run instead?", "How is my training going?"];
 
 // In the browser it works like a messenger: your message shows and the box clears straight away, a typing
 // indicator shows while the coach answers, and the box stays usable, so you can write the next message (it's
@@ -84,7 +84,7 @@ function send(text){text=(text||'').trim();if(!text)return;
  bubble('user',text);queue.push({text:text,cid:Date.now().toString(36)+Math.random().toString(36).slice(2,8)});bottom(true);next();}
 var pf=document.getElementById('photo');
 function shrink(f,max,qu){return new Promise(function(ok,no){var u=URL.createObjectURL(f),img=new Image();img.onload=function(){var s=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*s));c.height=Math.max(1,Math.round(img.naturalHeight*s));var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',qu));};img.onerror=function(){URL.revokeObjectURL(u);no();};img.src=u;});}
-pf.addEventListener('change',function(){var f=pf.files&&pf.files[0];if(!f)return;var text=q.value.trim();q.value='';grow();
+if(pf)pf.addEventListener('change',function(){var f=pf.files&&pf.files[0];if(!f)return;var text=q.value.trim();q.value='';grow();
  Promise.all([shrink(f,1600,.82),shrink(f,400,.7)]).then(function(r){pf.value='';var d=bubble('user',text),im=document.createElement('img');im.className='pthumb';im.alt='Workout photo';im.src=r[1];d.insertBefore(im,d.firstChild);
  queue.push({text:text,photo:r[0],thumb:r[1],cid:Date.now().toString(36)+Math.random().toString(36).slice(2,8)});bottom(true);next();},
  function(){pf.value='';bubble('model err',"Couldn't open that photo. Try another one, or take a screenshot of it.");bottom(true);});});
@@ -99,6 +99,8 @@ chat.addEventListener('submit',function(e){var f=e.target;if(!f.classList||!f.cl
 ask.addEventListener('submit',function(e){e.preventDefault();var v=q.value;q.value='';grow();if(desk)q.focus();send(v);});
 document.querySelector('.sugg').addEventListener('submit',function(e){e.preventDefault();if(e.submitter)send(e.submitter.value);});
 q.addEventListener('input',grow);
+// Opened from "Ask" on a ride debrief: the question waits in the box, to send or change.
+var pre=new URLSearchParams(location.search).get('ask');if(pre){q.value=pre.slice(0,1000);grow();q.focus();history.replaceState(null,'',location.pathname);}
 q.addEventListener('keydown',function(e){if(e.key!=='Enter'||e.isComposing)return;if(e.metaKey||e.ctrlKey||(desk&&!e.shiftKey)){e.preventDefault();ask.requestSubmit?ask.requestSubmit():ask.dispatchEvent(new Event('submit',{cancelable:true}));}});
 // Back on the page while the coach is still answering a message: keep the dots and wait for its answer.
 var w=chat.querySelector('.typing[data-cid]');

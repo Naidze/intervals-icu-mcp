@@ -9,14 +9,21 @@
 // Forms can't post on a static site: demo.js shows a note instead, and the Coach page gets canned answers
 // (worked out here with the real chat and tools, on a copy of the plan). A workout photo sent in the demo chat
 // always comes back as the same made-up whiteboard workout, drawn here with the real preview card.
+//
+// The same command then writes <out-dir>/no-plan: the rider without a plan, on daily suggestions (DAILY below). Its
+// workout links go to the main demo's library, so the library isn't written twice.
 
 import { mkdirSync, writeFileSync, rmSync, copyFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
 const OUT = process.argv[2];
-const BASE = (process.argv[3] || "/portfolio/watts-next").replace(/\/$/, "");
+const MAIN = (process.argv[3] || "/portfolio/watts-next").replace(/\/$/, "");
+// The second pass, for the rider without a plan (started at the end of the first one).
+const DAILY = process.env.DEMO_DAILY === "1";
+const BASE = DAILY ? MAIN + "/no-plan" : MAIN;
 if (!OUT) {
   console.error("usage: node demo/snapshot.mjs <out-dir> [base-path]");
   process.exit(1);
@@ -71,7 +78,7 @@ store.set("athlete:i0", "demo");
 store.set("train:owner", "i0");
 // What the coach knows about the demo rider (About you page, brain.ts): some typed, some remembered from chat.
 store.set("train:brain", JSON.stringify({ facts: [
-  { id: "f1", branch: "goals", text: "Wants to finish the gran fondo under 5 hours", by: "you", at: "2026-11-02T08:00:00Z" },
+  { id: "f1", branch: "goals", text: DAILY ? "Wants to stay fit through the winter, no race planned" : "Wants to finish the gran fondo under 5 hours", by: "you", at: "2026-11-02T08:00:00Z" },
   { id: "f2", branch: "training", text: "Bike-commutes 25 min each way on weekdays", by: "coach", at: "2026-11-05T08:00:00Z" },
   { id: "f3", branch: "health", text: "Left knee gets sore on long climbs", by: "coach", at: "2026-11-09T08:00:00Z" },
   { id: "f4", branch: "life", text: "Busy at work in the last week of each month", by: "you", at: "2026-11-10T08:00:00Z" },
@@ -88,9 +95,11 @@ const { runDaily } = await import("../src/train/daily.js");
 const { chat } = await import("../src/train/gemini.js");
 const { workoutById, flatten } = await import("../src/train/workouts.js");
 const { pwaResponse } = await import("../src/train/pwa.js");
-const { sha256 } = await import("../src/util.js");
+const { sha256, plainDates } = await import("../src/util.js");
 const { toDraft, draftReply, withThr, dayName: photoDay } = await import("../src/train/photo.js");
 const { draftCard } = await import("../src/train/cards.js");
+const { loadBrain } = await import("../src/train/brain.js");
+const { memNote } = await import("../src/train/coachpage.js");
 
 // ---------- the plan's ride history ----------
 const MISSED = new Set(); // filled after the plan exists: one ride the rider "didn't do"
@@ -148,10 +157,25 @@ function commuteFor(d) {
   if (d !== TODAY && d !== add(TODAY, -1)) return null;
   return { id: "demo-c-" + d, type: "Ride", commute: true, name: "Ride to work", start_date_local: d + "T07:05:00", moving_time: 1080, elapsed_time: 1200, distance: 5200, icu_training_load: 11, average_heartrate: 128, max_heartrate: 151 };
 }
+// Load on the days before the plan started: Tue and Sat rides, Wed and Sun runs.
+const EARLIER = { 2: 35, 3: 40, 6: 85, 7: 50 };
+const earlierLoad = (d) => (EARLIER[dow(d)] || 0) * (0.85 + rnd(d) * 0.3);
+// The rider without a plan sees the last 12 weeks on Progress, so those days get their activities too.
+function earlierFor(d) {
+  const load = Math.round(earlierLoad(d));
+  if (!load) return null;
+  const run = dow(d) === 3 || dow(d) === 7;
+  const time = load * (run ? 58 : 66);
+  return { id: "demo-e-" + d, type: run ? "Run" : "Ride", name: run ? "Easy run" : "Endurance ride", start_date_local: d + "T07:05:00", moving_time: time, elapsed_time: time + 90, distance: Math.round(time * (run ? 2.9 : 7.9)), icu_training_load: load, average_heartrate: run ? 146 : 134, max_heartrate: run ? 161 : 156 };
+}
 function activities(oldest, newest) {
   const out = [];
   for (let d = oldest; d <= newest; d = add(d, 1)) {
-    if (d < PLAN_START) continue;
+    if (d < PLAN_START) {
+      const a = DAILY && earlierFor(d);
+      if (a) out.push(a);
+      continue;
+    }
     for (const a of [rideFor(d), liftFor(d), physioFor(d), runFor(d), commuteFor(d)]) if (a) out.push(a);
   }
   return out;
@@ -225,9 +249,8 @@ function wellness(oldest, newest) {
   const out = [];
   for (let d = add(PLAN_START, -120); d <= newest; d = add(d, 1)) {
     let load;
-    if (d < PLAN_START) load = { 2: 35, 3: 40, 6: 85, 7: 50 }[dow(d)] || 0;
+    if (d < PLAN_START) load = earlierLoad(d);
     else load = [rideFor(d), liftFor(d), physioFor(d), runFor(d), commuteFor(d)].reduce((t, a) => t + (a?.icu_training_load || 0), 0);
-    if (d < PLAN_START) load *= 0.85 + rnd(d) * 0.3;
     ctl += (load - ctl) / 42;
     atl += (load - atl) / 7;
     if (d < oldest) continue;
@@ -293,6 +316,7 @@ function chatAnswer(body) {
   // After a tool ran: pick from find_workouts, or report.
   if (last.functionResponse) {
     const res = last.functionResponse.response;
+    if (last.functionResponse.name === "remember" && !res.error) return text("Thanks, I'll keep that in mind: on Friday evenings I'll suggest something short or early in the day, and I won't put a key session there.");
     if (last.functionResponse.name === "find_workouts" && res.workouts?.length) {
       const pick = [...res.workouts].sort((a, b) => b.minutes - a.minutes)[0];
       return calls({ name: "set_ride", args: { date: today, workout_id: pick.id } });
@@ -359,11 +383,22 @@ function chatAnswer(body) {
       },
     });
   }
+  if (/friday evenings/i.test(question)) return calls({ name: "remember", args: { fact: "You coach your kid's football team on Friday evenings.", branch: "life" } });
   if (/recovery week/i.test(question)) {
     const n = +(lineWith(ctx, "This is week").match(/week (\d+) of/) || [])[1];
     return n ? calls({ name: "recovery_week", args: { week: n + 1 } }) : text("I couldn't find next week in your plan.");
   }
   return text("I can explain today's ride, rearrange your week around plans, shorten a session or report how training is going.");
+}
+
+// The coach of the rider without a plan (dailycoach.ts) answers in JSON, with a library workout when today's changes.
+function dailyAnswerFor(body) {
+  const question = body.contents.at(-1).parts[0].text.split("\n\n").at(-1);
+  const out = (reply, workout_id = null) => JSON.stringify({ reply, workout_id, remember: [], forget: [] });
+  if (/why this workout/i.test(question)) return out("Your knee was sore after Sunday's run, so today is a light spin: it keeps the legs moving without the impact of running. Your recovery numbers are fine, so expect something harder again once the knee feels normal.");
+  if (/30 minutes/i.test(question)) return out("No problem, 30 minutes is enough today. I picked Easy spin 30: same idea, just shorter.", "rec-30");
+  if (/run instead/i.test(question)) return out("I'd wait with that one: your knee was sore after Sunday's run, and a day or two off your feet helps more than an easy run. If it feels normal on Friday, we start with a short, easy run.");
+  return out("Steady: you ride and run most weeks, and your fitness is higher than it was 12 weeks ago. Most of it was easy, which is what you want without a race in sight. Keep the easy days easy while the knee settles.");
 }
 
 // ---------- fetch mock: Intervals.icu and Gemini ----------
@@ -469,6 +504,7 @@ globalThis.fetch = async (input, init = {}) => {
   if (url.startsWith("https://generativelanguage.googleapis.com/")) {
     if (url.includes("/models?")) return Response.json({ models: [] });
     const body = JSON.parse(init.body);
+    if (DAILY && body.systemInstruction?.parts[0].text.includes("don't follow a plan")) return Response.json({ candidates: [{ content: { parts: [{ text: dailyAnswerFor(body) }] } }] });
     // JSON answers (AI-built plans, AI daily review) aren't simulated: "busy", so the rules decide.
     if (body.generationConfig?.responseMimeType === "application/json") return new Response('{"error":{"code":503}}', { status: 503 });
     if (body.tools) return Response.json(chatAnswer(body));
@@ -528,9 +564,9 @@ const SUGGESTIONS = [
   "I only have 45 minutes today.",
   "How is my training going?",
 ];
-// Two more, shown only in the demo (the real chat takes anything): a run built on a cycling plan, and moving the
-// recovery week. They go under the app's own suggestion buttons.
-const DEMO_SUGGESTIONS = ["Build me a threshold run for Friday.", "I'm travelling next week, make it a recovery week."];
+// Three more, shown only in the demo (the real chat takes anything): a run built on a cycling plan, moving the
+// recovery week, and a fact the coach remembers (About you). They go after the app's own suggestion buttons.
+const DEMO_SUGGESTIONS = DAILY ? [] : ["Build me a threshold run for Friday.", "I'm travelling next week, make it a recovery week.", "I coach my kid's football team on Friday evenings, remember that."];
 const athlete = { id: "i0", name: "Demo Rider", timezone: TZ, ftp: FTP, runPace: RUN_PACE, runLthr: 174 };
 const replies = {};
 const RUN_THR = { ftp: FTP, pace: RUN_PACE, lthr: 174 };
@@ -541,12 +577,12 @@ const draftSet = (cid, d) => {
 };
 for (const qq of [...SUGGESTIONS, ...DEMO_SUGGESTIONS]) {
   const copy = JSON.parse(store.get("train:plan"));
-  const out = await chat(env, copy, TODAY, athlete, [{ role: "user", text: qq }]);
-  replies[qq] = { reply: out.reply, changes: out.changes || [] };
+  const out = await chat(env, copy, TODAY, athlete, [{ role: "user", text: qq }], { brain: await loadBrain(env) });
+  replies[qq] = { reply: plainDates(out.reply), changes: (out.changes || []).map((c) => plainDates(c)), memNote: memNote(out) || null };
   if (out.draft) {
     const cid = "demo" + Object.keys(drafts).length;
     draftSet(cid, withThr(out.draft, RUN_THR));
-    replies[qq] = { reply: [out.changes?.length ? out.reply : "", draftReply(out.draft, TODAY)].filter(Boolean).join(" "), changes: out.changes || [], draft: cid };
+    replies[qq] = { reply: [out.changes?.length ? plainDates(out.reply) : "", draftReply(out.draft, TODAY)].filter(Boolean).join(" "), changes: out.changes || [], draft: cid };
   }
 }
 // A workout photo: whatever the visitor sends, this whiteboard (as the AI would read it) comes back, for tomorrow.
@@ -578,6 +614,10 @@ const photo = {
   savedText: `Saved ${photoDraft.name} for ${photoDay(photoDraft.date, TODAY)} (59 min). It's on your plan and in Intervals.icu.`,
 };
 
+// Sign-in for the pages: a session in KV for an all-zero cookie.
+const SID = "0".repeat(48);
+await USERS.put("train:sid:" + (await sha256(SID)), "{}");
+
 // One exchange already on the page, so it doesn't open empty.
 await USERS.put(
   "train:chat",
@@ -587,20 +627,34 @@ await USERS.put(
   ])
 );
 
-// DEMO_DAILY=1: a rider without a plan, on daily suggestions (40% runs). Only for previews, not the portfolio.
-if (process.env.DEMO_DAILY) {
+// The rider without a plan, on daily suggestions (40% runs).
+if (DAILY) {
   store.delete("train:plan");
   store.set("train:suggest", JSON.stringify({ prefs: { sport: "both", runShare: 40, minutes: { 1: 0, 2: 60, 3: 75, 4: 0, 5: 45, 6: 120, 7: 90 }, level: "intermediate" }, picks: { [TODAY]: { id: "rec-45", seed: 0, kind: "recovery", sport: "ride", cat: "recovery", why: "Picked with your coach in chat.", at: new Date().toISOString() } } }));
   const at = new Date().toISOString();
   store.set("train:chat", JSON.stringify([
-    { role: "user", text: "My knee is a bit sore after Sunday's long run. Can I do something short and easy today?", at },
+    { role: "user", text: "My knee is a bit sore after Sunday's run. Can I do something short and easy today?", at },
     { role: "model", text: "Yes, keep it easy and off your feet today: I swapped in Easy spin 45, a light spin that keeps the legs moving without loading the knee. If it still hurts on Thursday, tell me and I'll keep the runs short this week.", changes: ["Today's suggestion is now Easy spin 45."], remembered: [{ text: "Your knee gets sore after long runs.", branch: "health" }], at },
   ]));
+  // The suggested questions, answered by the real chat, each from this same state.
+  const { DAILY_SUGGESTIONS } = await import("../src/train/coachpage.js");
+  const before = new Map(store);
+  for (const k of Object.keys(replies)) delete replies[k];
+  for (const qq of DAILY_SUGGESTIONS) {
+    const res = await worker.fetch(new Request(ORIGIN + "/watts-next/coach", { method: "POST", headers: { cookie: "train_sid=" + SID, origin: ORIGIN, accept: "application/json" }, body: new URLSearchParams({ q: qq }) }), env, {});
+    const o = await res.json();
+    if (o.error || !o.reply) throw new Error(`no answer to "${qq}": ${o.reply}`);
+    replies[qq] = { reply: o.reply, changes: o.changes || [], memNote: o.memNote || null };
+    store.clear();
+    for (const [k, v] of before) store.set(k, v);
+  }
 }
 
 // ---------- crawl and write ----------
 const SKIP = [/^\/settings/, /^\/privacy/, /^\/logout/, /^\/login/, /^\/coach\/reply/, /^\/refresh/];
-const KEEP_PARAMS = new Set(["c", "d", "s"]); // library filters (category, length, sport); other query strings (flash messages, "for" a day) are dropped
+// Pages the no-plan demo links to in the main one.
+const IN_MAIN = [/^\/workouts/];
+const KEEP_PARAMS = new Set(["c", "d", "s", "do"]); // library filters (category, length, sport) and the season simulator's change; other query strings (flash messages, "for" a day) are dropped
 function staticPath(rel) {
   const u = new URL(rel, ORIGIN);
   let path = u.pathname.replace(/\/$/, "") || "";
@@ -608,9 +662,6 @@ function staticPath(rel) {
   if (params.length) path += "/q-" + params.map(([k, v]) => `${k}-${v}`).join("_");
   return { route: u.pathname + (params.length ? "?" + new URLSearchParams(params) : ""), href: BASE + path + "/" + u.hash, file: join(path, "index.html") };
 }
-// Sign-in for the crawl: a session in KV for an all-zero cookie.
-const SID = "0".repeat(48);
-await USERS.put("train:sid:" + (await sha256(SID)), "{}");
 const pages = new Map(); // route -> html
 const queue = ["/"];
 const seen = new Set(queue);
@@ -627,6 +678,7 @@ while (queue.length) {
     if (SKIP.some((re) => re.test(r))) return `href="#" data-demo-off`;
     if (/\.(png|webmanifest|js)$/.test(r)) return all;
     const sp = staticPath(r);
+    if (DAILY && IN_MAIN.some((re) => re.test(r))) return `href="${MAIN}${sp.href.slice(BASE.length)}"`;
     if (!seen.has(sp.route)) {
       seen.add(sp.route);
       queue.push(sp.route);
@@ -655,14 +707,14 @@ function finish(html, route) {
   html = html.replace(/<input type="file" id="photo"([^>]*?)\/?>/, '<input type="file" id="photo"$1 disabled tabindex="-1" aria-hidden="true">').replace('<label for="photo" class="pbtn"', '<label class="pbtn" role="button" tabindex="0"');
   // demo.js and demo.css carry a version, so a browser holding an older copy picks up the new one.
   const v = (f) => createHash("sha256").update(readFileSync(join(HERE, f))).digest("hex").slice(0, 10);
-  const extra = `<link rel="stylesheet" href="${BASE}/demo.css?v=${v("demo.css")}"><script>window.DEMO=${JSON.stringify({ base: BASE, home: "/portfolio", replies: route === "/coach" ? replies : null, drafts: route === "/coach" ? drafts : null, photo: route === "/coach" ? photo : null })}</script><script src="${BASE}/demo.js?v=${v("demo.js")}"></script>`;
+  const extra = `<link rel="stylesheet" href="${BASE}/demo.css?v=${v("demo.css")}"><script>window.DEMO=${JSON.stringify({ base: BASE, home: "/portfolio", replies: route === "/coach" ? replies : null, drafts: route === "/coach" ? drafts : null, photo: route === "/coach" && !DAILY ? photo : null, daily: DAILY })}</script><script src="${BASE}/demo.js?v=${v("demo.js")}"></script>`;
   html = html.replace("</head>", extra + "</head>");
   // The demo-only suggestions, after the app's own.
   if (route === "/coach") {
     const attr = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
     html = html.replace(/(<form[^>]*class="sugg"[^>]*>[\s\S]*?)(<\/form>)/, (all, head, end) => head + DEMO_SUGGESTIONS.map((t) => `<button type="submit" name="q" value="${attr(t)}">${attr(t)}</button>`).join("") + end);
   }
-  html = html.replace(/<body([^>]*)>/, `<body$1><div class="demo-bar"><span><b>Demo</b> with made-up sample data. Changes aren't saved.</span><a href="/portfolio">← Portfolio</a></div>`);
+  html = html.replace(/<body([^>]*)>/, `<body$1><div class="demo-bar"><span><b>Demo</b> with made-up sample data. Changes aren't saved.</span><span class="demo-links">${DAILY ? `<a href="${MAIN}/">See it with a plan</a>` : `<a href="${MAIN}/no-plan/">See it without a plan</a>`}<a href="/portfolio">← Portfolio</a></span></div>`);
   return html;
 }
 
@@ -680,5 +732,9 @@ const icon = pwaResponse("/watts-next", "/icon-192.png", "GET");
 writeFileSync(join(OUT, "icon-192.png"), Buffer.from(await icon.arrayBuffer()));
 copyFileSync(join(HERE, "demo.css"), join(OUT, "demo.css"));
 copyFileSync(join(HERE, "demo.js"), join(OUT, "demo.js"));
-copyFileSync(join(HERE, "whiteboard.jpg"), join(OUT, "whiteboard.jpg")); // the sample photo the demo's camera button sends
+if (!DAILY) copyFileSync(join(HERE, "whiteboard.jpg"), join(OUT, "whiteboard.jpg")); // the sample photo the demo's camera button sends
 console.log(`wrote ${pages.size} pages (${Math.round(bytes / 1024)} KB) to ${OUT}, today = ${TODAY}`);
+if (!DAILY) {
+  const r = spawnSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), join(OUT, "no-plan"), MAIN], { stdio: "inherit", env: { ...process.env, DEMO_DAILY: "1", DEMO_TODAY: TODAY } });
+  if (r.status !== 0) process.exit(1);
+}

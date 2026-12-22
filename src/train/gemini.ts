@@ -521,7 +521,7 @@ export function todayLine(plan: Plan, today: Day) {
     if (done.length) {
       const how = done.map((s) => {
         const a = s.actual || {};
-        const bits = [a.time ? `${Math.round(a.time / 60)} min` : "", a.load ? `${a.load} TSS` : "", a.score != null ? `workout score ${Number(a.score).toFixed(1)}/10` : ""].filter(Boolean);
+        const bits = [a.time ? `${Math.round(a.time / 60)} min` : "", a.load ? `${a.load} TSS` : "", a.score != null ? `workout score ${Number(a.score).toFixed(1)}/10` : "", a.debrief || ""].filter(Boolean);
         return `${workoutById(s.workoutId)?.name}${bits.length ? ` (${bits.join(", ")})` : ""}`;
       }).join(" and ");
       const left = live.filter((s) => s.status !== "done").map((s) => workoutById(s.workoutId)?.name);
@@ -610,7 +610,7 @@ export function dayLines(plan: Plan, from: Day, to: Day) {
     const mine = ss.filter((s) => s.date === d);
     for (const s of mine) {
       const w = workoutById(s.workoutId);
-      out.push(`${d}: ${w.id}, ${w.name}${w.sport === "run" ? " (run)" : ""}, ${Math.round(w.duration / 60)}, ${w.tss}, ${s.status}${s.adapted ? " (adjusted)" : ""}, ${s.role}${s.rpe ? `, RPE ${s.rpe}` : ""}${strength}`);
+      out.push(`${d}: ${w.id}, ${w.name}${w.sport === "run" ? " (run)" : ""}, ${Math.round(w.duration / 60)}, ${w.tss}, ${s.status}${s.adapted ? " (adjusted)" : ""}, ${s.role}${s.rpe ? `, RPE ${s.rpe}` : ""}${s.status === "done" && s.actual?.debrief ? ` (${s.actual.debrief})` : ""}${strength}`);
     }
     if (!mine.length) out.push(`${d}: no ride${strength || ", rest day"}`);
     else if (mine.every((s) => s.status === "skipped")) out.push(`${d}: no ride now (the planned one was skipped)${strength}`);
@@ -645,6 +645,7 @@ export function planContext(plan: any, today: string, athlete: any, { back = 7, 
     strengthLine(plan, today),
     `Riding time per weekday (min): ${JSON.stringify(plan.days)}.`,
     wk?.days ? `This week only (changed by the rider; days not listed have no ride): ${JSON.stringify(wk.days)}.` : "",
+    (plan.timeOff || []).some((o: any) => o.to >= today) ? `Time off (the rider is away, no rides; don't plan any there unless asked): ${plan.timeOff.filter((o: any) => o.to >= today).map((o: any) => `${o.from} to ${o.to}`).join("; ")}.` : "",
     yesterdayLine(plan, today),
     todayLine(plan, today),
     tomorrowLine(plan, today),

@@ -1,7 +1,7 @@
 // Watts Next's account pages: sign-in, waiting for approval, and Settings (the owner's and a rider's).
 // The handlers that save what these forms send stay in index.ts.
 
-import { ActionList, DEFAULT_TABS, TAB_PAGES, TabsPreview, cleanTabs, tabName, trainPage } from "./layout.js";
+import { ActionList, DEFAULT_TABS, TAB_PAGES, TabsPreview, cleanTabs, shownTabs, tabName, trainPage } from "./layout.js";
 import { dayLabel } from "./planpages.js";
 import { ThrError } from "./cards.js";
 import { approvedCount, listRiders, maxRiders } from "./rider.js";
@@ -11,6 +11,8 @@ import { RACES, bpmRange, fmtPace, hrZoneFor, paceAt } from "./sport.js";
 import { loadPlan } from "./sync.js";
 import { claudeCost, claudeUse } from "./claude.js";
 import { UsageCard, workersAIUsage } from "./aiusage.js";
+import { loadPush, vapid } from "./push.js";
+import { PushCard } from "./pushcard.js";
 import { webhookLink, webhookReady } from "./webhook.js";
 import type { Child } from "./jsx.js";
 import type { Env } from "../types.js";
@@ -287,14 +289,16 @@ function SettingsFlash({ url }: { url: URL }) {
 // under More. Each select saves as it changes (saveTabs in index.ts swaps two slots when a page is picked twice).
 const SLOT = ["First tab", "Second tab", "Middle (raised)", "Fourth tab"];
 const savedTabs = (env: Env) => env.USERS.get<any>("train:tabs", "json").catch(() => null);
-function TabsCard({ base, url, saved }: { base: string; url: URL; saved: unknown }) {
+function TabsCard({ base, url, saved, hasPlan }: { base: string; url: URL; saved: unknown; hasPlan: boolean }) {
   const tabs = cleanTabs(saved);
+  const shown = shownTabs(tabs, hasPlan);
   const q = url.searchParams.get("tabs");
   return (
     <form class="card" method="post" action={`${base}/settings/tabs`}>
       {q ? <p class="note mt-0 text-accent">{q === "reset" ? "Back to the default tabs." : "Saved."}</p> : null}
       <p class="note mt-0">The tabs at the bottom of the screen on your phone. More is always last and has every other page, and Settings.</p>
-      <TabsPreview tabs={tabs} />
+      <TabsPreview tabs={shown} />
+      {!hasPlan && tabs.includes("/plan") ? <p class="note">Plan shows once you have a training plan. Until then {tabName(shown[tabs.indexOf("/plan")])} takes its place.</p> : null}
       {tabs.map((t, i) => (
         <div class="tabrow">
           <label for={"t" + i}>{SLOT[i]}</label>
@@ -326,6 +330,17 @@ function TabsCard({ base, url, saved }: { base: string; url: URL; saved: unknown
       ) : null}
     </form>
   );
+}
+
+// The site's key pair for notifications is made here, the first time anyone opens Settings (one KV write, ever).
+async function notificationsCard(env: Env, base: string, url: URL): Promise<Child> {
+  const [rec, v] = await Promise.all([loadPush(env), vapid(env, true).catch(() => null)]);
+  return v ? (
+    <>
+      <h2 id="notifications">Notifications</h2>
+      <PushCard base={base} rec={rec} pub={v.pub} url={url} />
+    </>
+  ) : null;
 }
 
 // Riders who signed in with Intervals.icu: waiting ones first, each with Approve / Remove.
@@ -631,7 +646,7 @@ async function hookRow(env: Env, base: string, url: URL): Promise<Child> {
 // Settings for riders other than the owner, in groups: account, training data, coach & app, and deleting what Watts Next keeps.
 async function riderSettingsPage(ctx: any) {
   const { base, owner, athlete, url } = ctx;
-  const [plan, use, tabs] = await Promise.all([loadPlan(ctx.env), ctx.claudeKey ? claudeUse(ctx.env) : null, savedTabs(ctx.env)]);
+  const [plan, use, tabs, push] = await Promise.all([loadPlan(ctx.env), ctx.claudeKey ? claudeUse(ctx.env) : null, savedTabs(ctx.env), notificationsCard(ctx.env, base, url)]);
   const source = plan?.readinessSource;
   return trainPage(
     base,
@@ -665,8 +680,9 @@ async function riderSettingsPage(ctx: any) {
         <PaceCard base={base} athlete={athlete} />
       </Group>
       <Group id="app" title="App">
+        {push}
         <h2 id="tabs">Phone tabs</h2>
-        <TabsCard base={base} url={url} saved={tabs} />
+        <TabsCard base={base} url={url} saved={tabs} hasPlan={!!plan} />
       </Group>
     </>,
     { active: "/settings" }
@@ -677,7 +693,7 @@ export async function settingsPage(ctx: any) {
   if (!ctx.isOwner) return riderSettingsPage(ctx);
   const { env, base, url, owner, athlete } = ctx;
   const fixed = !!env.OWNER_ATHLETE_ID;
-  const [choices, plan, riders, usage, hook, claude, tabs] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookRow(env, base, url), ctx.claudeKey ? claudeUse(env) : null, savedTabs(env)]);
+  const [choices, plan, riders, usage, hook, claude, tabs, push] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookRow(env, base, url), ctx.claudeKey ? claudeUse(env) : null, savedTabs(env), notificationsCard(env, base, url)]);
   const source = plan?.readinessSource;
   const current = owner ? (owner.legacy ? "owner" : String(owner.athleteId)) : "";
   const q = url.searchParams;
@@ -742,8 +758,9 @@ export async function settingsPage(ctx: any) {
         <PaceCard base={base} athlete={athlete} />
       </Group>
       <Group id="app" title="App">
+        {push}
         <h2 id="tabs">Phone tabs</h2>
-        <TabsCard base={base} url={url} saved={tabs} />
+        <TabsCard base={base} url={url} saved={tabs} hasPlan={!!plan} />
       </Group>
       <Group id="manage" title="Management">
         <h2 id="riders">Riders</h2>

@@ -16,6 +16,10 @@
   text-decoration: none;
   white-space: nowrap;
 }
+.demo-links {
+  display: flex;
+  gap: 18px;
+}
 .demo-bar a:hover {
   text-decoration: underline;
 }

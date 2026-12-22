@@ -145,5 +145,9 @@ export interface Plan {
   strengthDates?: any;
   /** Weekly strength days skipped once ("Skip strength this time"): those dates are normal days. */
   strengthOff?: Record<Day, true>;
+  /** Days the rider is away (season simulator, season.ts); the weeks carry it in week.days too. */
+  timeOff?: { from: Day; to: Day }[];
+  /** What the last change applied from the season simulator replaced, for Undo (season.ts). */
+  simUndo?: any;
   [extra: string]: any;
 }

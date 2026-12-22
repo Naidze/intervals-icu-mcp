@@ -38,6 +38,18 @@ export function cleanTabs(saved: unknown): string[] {
   return out;
 }
 export const tabName = (p: string) => NAME[p];
+/** The tabs as shown: without a plan there is no Plan tab, and the next page that has no tab takes its place. The saved
+ * pick stays as it is, so Plan is back in the same spot once there's a plan. */
+export function shownTabs(tabs: string[], hasPlan: boolean): string[] {
+  if (hasPlan) return tabs;
+  const spare = TAB_PAGES.find((p) => p !== "/plan" && !tabs.includes(p))!;
+  return tabs.map((p) => (p === "/plan" ? spare : p));
+}
+/** The highlighted page: without a plan, the goal form (opened from Today) counts as Today. */
+const shownActive = (active: string, hasPlan: boolean) => (!hasPlan && active === "/plan" ? "" : active);
+/** The side nav's links sit between these, so the router can leave Plan out for a rider without one. */
+export const SIDE_START = "<!--wn-side-->";
+export const SIDE_END = "<!--/wn-side-->";
 /** The phone tab bar and its More sheet sit between these, so the router can swap in a rider's own tabs. */
 export const TABS_START = "<!--wn-tabs-->";
 export const TABS_END = "<!--/wn-tabs-->";
@@ -140,20 +152,27 @@ function NavLink({ base, p, active, cls = "" }: { base: string; p: string; activ
     </a>
   );
 }
+/** The side nav's links as HTML, with the markers the router looks for. */
+export function sideHtml(base: string, active: string, hasPlan = true) {
+  const links = SIDE.map(([sec, ps]) => (
+    <>
+      <div class="sn-sec">{sec}</div>
+      {ps
+        .filter((p) => hasPlan || p !== "/plan")
+        .map((p) => (
+          <NavLink base={base} p={p} active={shownActive(active, hasPlan)} />
+        ))}
+    </>
+  ));
+  return SIDE_START + render(<>{links}</>) + SIDE_END;
+}
 function SideNav({ base, active }: { base: string; active: string }) {
   return (
     <aside class="snav" aria-label="Main">
       <a class="brand" href={`${base}/`}>
         <i></i>Watts Next
       </a>
-      {SIDE.map(([sec, ps]) => (
-        <>
-          <div class="sn-sec">{sec}</div>
-          {ps.map((p) => (
-            <NavLink base={base} p={p} active={active} />
-          ))}
-        </>
-      ))}
+      <Raw html={sideHtml(base, active)} />
       <Raw html={NEXT_SLOT} />
       <div class="sn-foot">
         <NavLink base={base} p="/settings" active={active} />
@@ -163,8 +182,8 @@ function SideNav({ base, active }: { base: string; active: string }) {
 }
 const MORE_ICON = '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>';
 // Phone tabs: the rider's four (the middle one raised), then More. More lights up on a page that has no tab of its own.
-function Tabs({ base, active, tabs }: { base: string; active: string; tabs: string[] }) {
-  const rest = [...TAB_PAGES.filter((p) => !tabs.includes(p)), "/settings"];
+function Tabs({ base, active, tabs, hasPlan }: { base: string; active: string; tabs: string[]; hasPlan: boolean }) {
+  const rest = [...TAB_PAGES.filter((p) => !tabs.includes(p) && (hasPlan || p !== "/plan")), "/settings"];
   const moreOn = !tabs.includes(active);
   return (
     <>
@@ -196,7 +215,8 @@ function Tabs({ base, active, tabs }: { base: string; active: string; tabs: stri
   );
 }
 /** The phone tabs as HTML, with the markers the router looks for. */
-export const tabsHtml = (base: string, active: string, tabs: string[] = DEFAULT_TABS) => TABS_START + render(<Tabs base={base} active={active} tabs={tabs} />) + TABS_END;
+export const tabsHtml = (base: string, active: string, tabs: string[] = DEFAULT_TABS, hasPlan = true) =>
+  TABS_START + render(<Tabs base={base} active={shownActive(active, hasPlan)} tabs={shownTabs(tabs, hasPlan)} hasPlan={hasPlan} />) + TABS_END;
 /** A small copy of the tab bar, for the Phone tabs card in Settings. */
 export function TabsPreview({ tabs }: { tabs: string[] }) {
   return (

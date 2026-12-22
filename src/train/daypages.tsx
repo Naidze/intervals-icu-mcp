@@ -15,6 +15,8 @@ import { SPORTS, fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
 import { WeightCard } from "./weight.js";
 import { TrainingStatus } from "./readypage.js";
+import { YearRow } from "./year.js";
+import { debriefPins } from "./debriefcard.js";
 import { FuelNote, DoneWorkout, LiftCards, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
@@ -65,7 +67,7 @@ function RunLine({ plan, date }: { plan: any; date: string }) {
   );
 }
 
-export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = null, te = null }: any, plan: any, date: string, today: string) {
+export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = null, te = null, debrief = null }: any, plan: any, date: string, today: string) {
   const U = unitsOf(thr);
   const s = sessionAt(plan, date);
   const msg = url.searchParams.get("msg");
@@ -165,9 +167,9 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
           {STATUS[s.status]}
           {s.adapted ? " · adjusted" : ""}
         </div>
-        <PowerGraph steps={w.steps} units={U(w)} ride={s.status === "done" ? trace : null} />
+        <PowerGraph steps={w.steps} units={U(w)} ride={s.status === "done" ? trace : null} pins={debriefPins(debrief)} />
         <ZoneLegend steps={w.steps} units={U(w)} />
-        {s.status === "done" ? <DoneWorkout s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : null}
+        {s.status === "done" ? <DoneWorkout base={base} debrief={debrief} s={s} trace={trace} te={te} w={w} cards={sessionsOn(plan, s.date).some((x) => x.kind === "ride")} /> : null}
         <p class="note text-[15px] text-ink">{w.about}</p>
         {s.status === "planned" ? <FuelNote w={w} /> : null}
         {s.original && s.original !== s.workoutId && !(s.status === "planned" && date >= today) ? <p class="note">Originally {workoutById(s.original).name}.</p> : null}
@@ -466,6 +468,7 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
     <>
       <h1>Progress</h1>
       <p class="sub">Since {dayLabel(plan.start)}.</p>
+      <YearRow base={base} today={today} />
       <div class="card">
         <div class="stats">
           <Stat value={rate == null ? "–" : rate + "%"} label={runPlan ? "Runs done" : "Rides done"} />
@@ -516,6 +519,8 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
 const monday = (d: string) => addDays(d, -((new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7));
 
 function DoneBars({ weeks, today }: { weeks: { start: string; ride: number; run: number }[]; today: string }) {
+  // Bars of zero draw nothing, so say why the card is empty (new rider, or sessions without a load).
+  if (!weeks.some((w) => w.ride + w.run > 0)) return <p class="note">Not enough data yet. Your weekly load shows up here once Intervals.icu has a ride or run with power or heart rate.</p>;
   const W = 640, H = 170, B = 22, T = 8;
   const max = Math.max(1, ...weeks.map((w) => w.ride + w.run));
   const bw = W / weeks.length;
@@ -593,6 +598,7 @@ export async function dailyProgressPage({ base, owner, athlete }: any, today: st
     <>
       <h1>Progress</h1>
       <p class="sub">Your last {weeksBack} weeks, since {dayLabel(first)}.</p>
+      <YearRow base={base} today={today} />
       <div class="card">
         <div class="stats">
           <Stat value={rideH.toFixed(1) + " h"} label={`Ridden · ${rides} ride${rides === 1 ? "" : "s"}`} />

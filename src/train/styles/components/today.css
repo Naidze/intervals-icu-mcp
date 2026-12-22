@@ -1,0 +1,465 @@
+/* Today (todaypage.tsx): the three moments of a workout day, the big workout view and the week as bars. */
+.mradio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.tday > section {
+  display: none;
+}
+.tday > section.rsec,
+#v-morning:checked ~ section.v-morning,
+#v-before:checked ~ section.v-before,
+#v-after:checked ~ section.v-after {
+  display: block;
+}
+.moments {
+  display: flex;
+  gap: 24px;
+  margin: 0 0 24px;
+}
+.moments label {
+  margin: 0;
+  padding: 6px 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  -webkit-tap-highlight-color: transparent;
+}
+#v-morning:checked ~ .moments [for="v-morning"],
+#v-before:checked ~ .moments [for="v-before"],
+#v-after:checked ~ .moments [for="v-after"] {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+#v-morning:focus-visible ~ .moments [for="v-morning"],
+#v-before:focus-visible ~ .moments [for="v-before"],
+#v-after:focus-visible ~ .moments [for="v-after"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+/* The title block. */
+.hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.hero > div:first-child {
+  min-width: 0;
+}
+.hero .eyebrow {
+  margin: 0 0 4px;
+  color: var(--muted);
+}
+.hero h1 {
+  margin: 0;
+  font-size: clamp(34px, 9.6vw, 52px);
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  font-weight: 750;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+.hero h1 a {
+  text-decoration: none;
+}
+.lead {
+  margin: 10px 0 0;
+  font-size: 17px;
+  line-height: 1.4;
+}
+.hero .ring {
+  width: 96px;
+  height: 96px;
+}
+.hero .ring > b {
+  width: 76px;
+  height: 76px;
+  font-size: 30px;
+  background: var(--bg);
+}
+.tday .ring {
+  --gap: var(--bg);
+}
+.bigscore {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding-top: 24px;
+  background: none;
+}
+.bigscore b {
+  font-size: clamp(34px, 9.6vw, 52px);
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.bigscore small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* The graph, edge to edge on a phone. */
+.herograph {
+  margin: 20px -16px 0;
+}
+.herograph svg.graph {
+  height: 190px;
+}
+.herograph .gride,
+.herograph .ghr {
+  vector-effect: non-scaling-stroke;
+}
+.herograph .hov-line {
+  bottom: 0;
+}
+.herograph .hov > span {
+  position: absolute;
+  transform: translateY(-100%);
+  padding: 0 0 3px 1px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+@media (min-width: 900px) {
+  .herograph {
+    margin: 24px 0 0;
+  }
+  .herograph svg.graph {
+    height: 260px;
+  }
+}
+
+/* Figures under the graph. */
+.herostats {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+.herostats div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.herostats dd {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.herostats dt {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.herostats .rt-go {
+  color: color-mix(in srgb, var(--z3) 80%, var(--ink));
+}
+.herostats .rt-ease {
+  color: color-mix(in srgb, var(--z4) 72%, var(--ink));
+}
+.herostats .rt-rest {
+  color: color-mix(in srgb, var(--z6) 80%, var(--ink));
+}
+.tday .flash {
+  margin: 16px 0 0;
+}
+.tday > .flash:first-child {
+  margin: 0 0 16px;
+}
+
+/* The coach's words. */
+.cnote {
+  display: flex;
+  gap: 12px;
+  margin: 20px 0;
+}
+.cnote > i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 750;
+}
+.cnote p {
+  margin: 0 0 6px;
+  font-size: 16px;
+  max-width: 64ch;
+}
+.cnote p.note {
+  font-size: 13px;
+}
+.cnote a {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+/* Rows that open, and the footer rows under them. */
+.tday details.stepsx {
+  margin: 0;
+}
+.tday details.stepsx[open] {
+  padding-bottom: 14px;
+}
+.tday details.stepsx p.fuel {
+  margin: 0;
+}
+.tday .cardfoot {
+  margin: 0;
+  padding: 12px 0;
+}
+.tday .hero + .cardfoot {
+  margin-top: 20px;
+}
+.tday .card .cardfoot {
+  margin-top: 14px;
+  padding-bottom: 0;
+}
+
+/* Morning: today's workout as a way in to the next view. */
+.mtoday {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 24px 0 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+.mtoday > span {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.mtoday b,
+.mtoday small {
+  display: block;
+}
+.mtoday small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.mtoday svg.graph.compact {
+  flex: 0 1 44%;
+  width: 44%;
+  height: 48px;
+  background: none;
+}
+.tday form.checkin {
+  margin-top: 0;
+}
+.rsec {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.rsec .lead {
+  margin: 0;
+  font-size: 15px;
+  color: var(--muted);
+}
+.rsec form.checkin {
+  margin-top: 16px;
+}
+.tday .refresh a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.tday .throffer {
+  margin-top: 16px;
+}
+
+/* After: the result reads on the page itself, not in a panel. The big score is up in the title. */
+.tday .done {
+  border-radius: 0;
+  background: none;
+  padding: 0;
+  margin: 0 0 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.tday .done .tebar {
+  background: var(--soft);
+}
+.tday .scoreline .score.big {
+  display: none;
+}
+.tday form.rpe {
+  margin: 16px 0;
+}
+
+/* The week: a bar per day, as tall as its load. */
+.wbars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.wbars a {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  text-decoration: none;
+}
+.wbars .wb {
+  display: flex;
+  align-items: flex-end;
+  align-self: stretch;
+  height: 72px;
+}
+.wbars .wb i {
+  width: 100%;
+  border-radius: 6px;
+  background: var(--line);
+}
+.wbars .wb i.rest {
+  height: 3px;
+  border-radius: 2px;
+}
+.wbars .wb i.gym {
+  background: color-mix(in srgb, var(--muted) 55%, var(--bg));
+}
+.wbars .wb i.z1 {
+  background: var(--z1);
+}
+.wbars .wb i.z2 {
+  background: var(--z2);
+}
+.wbars .wb i.z3 {
+  background: var(--z3);
+}
+.wbars .wb i.z4 {
+  background: var(--z4);
+}
+.wbars .wb i.z5 {
+  background: var(--z5);
+}
+.wbars .wb i.z6 {
+  background: var(--z6);
+}
+.wbars b {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.wbars b small {
+  display: none;
+}
+.wbars .today b {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.wbars .wm {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.wbars .wn {
+  display: none;
+}
+.wbars .wx {
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--muted);
+}
+/* Past days fade, their ✓ and ✕ don't. */
+.wbars .past .wb,
+.wbars .past > b,
+.wbars .past .score,
+.wbars .past .wn,
+.wbars .past .wx {
+  opacity: 0.5;
+}
+.wbars .missed .wb i {
+  background: none;
+  border: 1.5px dashed var(--muted);
+}
+@media (min-width: 640px) {
+  .wbars {
+    gap: 10px;
+  }
+  .wbars .wb {
+    height: 96px;
+  }
+  .wbars b small {
+    display: inline;
+    margin-left: 4px;
+    font-size: inherit;
+  }
+  /* The name below says it already. */
+  .wbars .wm.dup {
+    display: none;
+  }
+  .wbars .wn {
+    display: block;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+}
+.goalrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 24px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  text-decoration: none;
+}
+.goalrow b,
+.goalrow small {
+  display: block;
+}
+.goalrow b {
+  font-weight: 600;
+}
+.goalrow small,
+.goalrow em {
+  font-size: 13px;
+  font-style: normal;
+  color: var(--muted);
+}
+.goalrow em {
+  white-space: nowrap;
+}
+.rsec .eyebrow {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
