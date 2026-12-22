@@ -1,7 +1,8 @@
 // The athlete on the page (figure.js, loaded only where there's one to show):
 //   <canvas data-still="goblet">                       a still picture in a list, drawn when it scrolls into view
 //   <div data-stage='["goblet","rdl"]'> <canvas> ...   the moving one you can turn; several take turns
-// Buttons inside the stage: data-look, data-body, data-view, data-speed. Man/woman and look are kept in this browser.
+// Buttons inside the stage: data-look, data-view, data-speed. The look is kept in this browser; man or woman is the
+// rider's setting (WN_BODY, written into the page by the router), asked once in <dialog id="bodyask">.
 import { bounds, build } from "./body.ts";
 import { MOVES, roundOf } from "./poses.ts";
 import { stage } from "./stage.js";
@@ -13,10 +14,10 @@ const read = () => {
     return {};
   }
 };
-const pref = { woman: false, muscles: false, ...read() };
+const pref = { muscles: !!read().muscles, woman: window.WN_BODY === "woman" };
 const save = () => {
   try {
-    localStorage.setItem("wn-figure", JSON.stringify(pref));
+    localStorage.setItem("wn-figure", JSON.stringify({ muscles: pref.muscles }));
   } catch {}
 };
 const reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
@@ -58,7 +59,8 @@ function still(cv) {
   if (painter === undefined) painter = stage((still.cv = document.createElement("canvas")));
   if (!painter) return;
   const x = MOVES[id], [yaw, pitch] = viewOf(id);
-  painter(build(x, x.at ?? 0.5, C, yaw, pref), camera(id, yaw, pitch), { ...C, gloss: pref.muscles ? 0.16 : 0.05 }, w, h);
+  const own = cv.dataset.body; // the two to pick from
+  painter(build(x, x.at ?? 0.5, C, yaw, own ? { muscles: false, woman: own === "woman" } : pref), camera(id, yaw, pitch), { ...C, gloss: pref.muscles ? 0.16 : 0.05 }, w, h);
   cv.width = w;
   cv.height = h;
   cv.getContext("2d").drawImage(still.cv, 0, 0);
@@ -97,7 +99,6 @@ function show(el) {
   const paint = () => draw(build(MOVES[id], phase(), C, yaw, pref), camera(id, yaw, pitch, true), { ...C, gloss: pref.muscles ? 0.16 : 0.05 }, Math.round(cv.clientWidth * ratio()), Math.round(cv.clientHeight * ratio()));
   const pressed = () => {
     for (const b of el.querySelectorAll("[data-look]")) b.setAttribute("aria-pressed", String((b.dataset.look === "muscles") === pref.muscles));
-    for (const b of el.querySelectorAll("[data-body]")) b.setAttribute("aria-pressed", String((b.dataset.body === "woman") === pref.woman));
     for (const b of el.querySelectorAll("[data-speed]")) b.setAttribute("aria-pressed", String(+b.dataset.speed === speed));
     el.classList.toggle("muscles", pref.muscles);
   };
@@ -164,7 +165,6 @@ function show(el) {
     const b = e.target.closest("button"), d = b && b.dataset;
     if (!d) return;
     if (d.look) pref.muscles = d.look === "muscles";
-    else if (d.body) pref.woman = d.body === "woman";
     else if (d.speed) speed = +d.speed;
     else if (d.view) {
       const v = d.view.split(",").map(Number), full = 2 * Math.PI;
@@ -193,9 +193,40 @@ function show(el) {
 
 theme();
 const stages = [...document.querySelectorAll("[data-stage]")].map(show).filter(Boolean);
-for (const cv of document.querySelectorAll("canvas[data-still]")) {
-  watch.observe(cv);
-  sizes.observe(cv);
+const look = () => {
+  for (const cv of document.querySelectorAll("canvas[data-still]")) {
+    watch.observe(cv);
+    sizes.observe(cv);
+  }
+};
+look();
+// The session builder adds pictures as you go.
+document.addEventListener("wn:stills", look);
+
+// Never chosen: man or woman, asked once (and in Settings from then on).
+const ask = document.getElementById("bodyask");
+if (ask && ask.showModal && stage(document.createElement("canvas"))) {
+  let later = false;
+  try {
+    later = !!localStorage.getItem("wn-body-later");
+  } catch {}
+  if (!later) ask.showModal();
+  ask.addEventListener("click", (e) => {
+    const b = e.target.closest("button[value]");
+    if (!b) return e.target === ask && ask.close();
+    pref.woman = b.value === "woman";
+    stages.forEach((s) => s.redraw());
+    seen.forEach(want);
+    fetch(ask.dataset.save, { method: "POST", credentials: "same-origin", body: new URLSearchParams({ body: b.value, ask: "1" }) }).catch(() => {});
+    ask.dataset.done = "1";
+    ask.close();
+  });
+  // Closed without choosing: not asked again in this browser.
+  ask.addEventListener("close", () => {
+    try {
+      if (!ask.dataset.done) localStorage.setItem("wn-body-later", "1");
+    } catch {}
+  });
 }
 dark.addEventListener("change", () => {
   theme();

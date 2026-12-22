@@ -12,6 +12,8 @@ import { zonesBefore } from "./hrsync.js";
 import { garminFor } from "../users.js";
 import { ownerChoices, runHrZones } from "./owner.js";
 import { RACES, bpmRange, fmtPace, hrZoneFor, paceAt } from "./sport.js";
+import { loadBody } from "./gym.js";
+import { FigureCard } from "./gympages.js";
 import { loadPlan } from "./sync.js";
 import { claudeCost, claudeUse } from "./claude.js";
 import { UsageCard, workersAIUsage } from "./aiusage.js";
@@ -728,11 +730,12 @@ export async function settingsPage(ctx: any) {
   // Without OWNER_ATHLETE_ID the owner picks the account to train with here.
   const pick = isOwner && !env.OWNER_ATHLETE_ID;
   const q = url.searchParams;
-  const [choices, plan, use, tabs, push, before, garmin, riders, hook] = await Promise.all([
+  const [choices, plan, use, tabs, body, push, before, garmin, riders, hook] = await Promise.all([
     pick ? ownerChoices(env) : [],
     loadPlan(env),
     claudeKey ? claudeUse(env) : null,
     savedTabs(env),
+    loadBody(env),
     notificationsRow(env, base, url),
     athlete?.myHr ? zonesBefore(env) : null,
     hrGarmin(env, owner, ctx.today),
@@ -785,6 +788,9 @@ export async function settingsPage(ctx: any) {
         {push}
         <Row id="tabs" title="Phone tabs" value={tabs ? "Your own" : "Default"}>
           <TabsCard base={base} url={url} saved={tabs} hasPlan={!!plan} />
+        </Row>
+        <Row id="figure" title="3D athlete" value={body ? (body === "man" ? "Man" : "Woman") : "Not chosen"}>
+          <FigureCard base={base} body={body} saved={q.get("figure") === "saved"} />
         </Row>
       </Group>
       <Group id="connections" title="Connections">

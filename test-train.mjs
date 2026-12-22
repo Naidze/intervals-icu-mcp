@@ -724,7 +724,7 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   h = await (await req("/watts-next/workouts")).text();
   assert(h.includes(">Strength<") && !h.includes("/figure.js"), "gym: the ride library links to it and doesn't load the 3D athlete");
   h = await (await req("/watts-next/workouts/exercises?s=mobility")).text();
-  assert(h.includes("Stretches") && (h.match(/data-still=/g) || []).length === EXERCISES.filter((x) => x.mob).length, "gym: the stretches");
+  assert(h.includes("Stretches") && (h.split('id="bodyask"')[0].match(/data-still=/g) || []).length === EXERCISES.filter((x) => x.mob).length, "gym: the stretches");
   h = await (await req("/watts-next/workouts/exercise/goblet")).text();
   assert(h.includes("<h1>Goblet squat</h1>") && h.includes("data-stage=") && h.includes("Hold the weight close"), "gym: an exercise page");
   assert((await req("/watts-next/workouts/exercise/nope")).status === 404 && (await req("/watts-next/workouts/session/nope")).status === 404, "gym: unknown ones aren't found");
@@ -783,6 +783,54 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   r = await post("/watts-next/workouts/session/s-heavy/put", { date: "2020-01-01" });
   assert(r.status !== 303 && (await r.text()).includes("Pick today or a later day"), "gym: not on a past day");
   await post("/watts-next/day/" + day, { action: "unstrength" });
+
+  // Sessions of the rider's own.
+  const saveMine = (def) => post("/watts-next/workouts/build", { def: JSON.stringify(def) }), mine = () => JSON.parse(store.get("train:gym") || "[]");
+  h = await (await req("/watts-next/workouts/build")).text();
+  assert(h.includes("New session") && h.includes('data-x="goblet"') && h.includes('id="bodyask"'), "own: the builder, with man or woman asked while it's not chosen");
+  h = await (await req("/watts-next/workouts/build/s-heavy")).text();
+  assert(h.includes("Copied from Strong legs") && /"own":\[\{"id":"goblet"/.test(h), "own: a copy of a library session starts with the rider's equipment");
+  assert((await req("/watts-next/workouts/build/nope")).status === 404, "own: nothing to copy");
+  r = await saveMine({ kind: "strength", n: "", own: [{ id: "plank" }] });
+  assert(r.status === 400 && (await r.text()).includes("Give your session a name") && !store.has("train:gym"), "own: needs a name");
+  r = await saveMine({ kind: "strength", n: "</script><b>Legs", own: [{ id: "goblet", sets: 99, reps: 8, rest: -4, note: "20 kg" }, { id: "spaceship" }, { n: "Ankle pulls", side: true, sets: 2, reps: 12, rest: 30 }] });
+  const mid = mine()[0].id;
+  assert(r.status === 303 && r.headers.get("location").includes(mid) && mine()[0].own.length === 2 && mine()[0].own[0].sets === 10 && mine()[0].own[0].rest === 0, "own: saved, with what makes no sense put right");
+  h = await (await req("/watts-next/workouts/session/" + mid)).text() + (await (await req("/watts-next/workouts/build/" + mid)).text());
+  assert(!h.includes("<b>Legs") && h.includes("Ankle pulls") && h.includes("20 kg") && h.includes("/delete"), "own: its page and its builder, the name only as text");
+  h = await (await req("/watts-next/workouts?s=strength&c=own")).text();
+  assert(h.includes(mid) && !h.includes("session/s-heavy"), "own: under Yours");
+  await post(`/watts-next/workouts/session/${mid}/put`, { date: day });
+  assert(load().gym[day][0].own.n.includes("Legs") && /Ankle pulls: 2 × 12 each side/.test(sent().at(-1).description) && sent().at(-1).description.includes("(20 kg)"), "own: on a day and on the calendar, notes too");
+  const n1 = sent().length;
+  await saveMine({ id: mid, kind: "mobility", n: "Legs", own: [{ id: "goblet", sets: 4, reps: 8, rest: 60 }] });
+  assert(mine().length === 1 && mine()[0].kind === "strength" && load().gym[day][0].own.n === "Legs" && sent().length === n1 + 1 && sent().at(-1).name.includes("Legs"), "own: a change reaches the day and the calendar, its kind stays");
+  const puts = []; env.USERS.put = async (k, ...a) => { puts.push(k); return put0.call(env.USERS, k, ...a); };
+  await saveMine({ id: mid, kind: "strength", n: "Legs", own: [{ id: "goblet", sets: 4, reps: 8, rest: 60 }] });
+  env.USERS.put = put0;
+  assert(!puts.includes("train:gym") && !puts.includes("train:plan"), "own: saved unchanged writes nothing");
+  await post(`/watts-next/workouts/session/${mid}/delete`, {});
+  assert(!mine().length && load().gym[day][0].own.n === "Legs" && (await req("/watts-next/workouts/session/" + mid)).status === 200, "own: deleted from the list, the day keeps it");
+  await post("/watts-next/day/" + day, { action: "unstrength" });
+  await saveMine({ kind: "physio", n: "Knee", own: [{ n: "Wall slides", hold: true, reps: 40 }] });
+  const pid = mine()[0].id;
+  await post("/watts-next/workouts/session/m-hips/put", { date: day });
+  await post(`/watts-next/workouts/session/${pid}/put`, { date: day });
+  assert(rides() === 1 && load().gym[day].length >= 1 && sent().at(-1).external_id === "train-physio-" + day, "own: physio goes beside the ride, with its own place on the calendar");
+  await post("/watts-next/day/" + day, { action: "ungym", id: pid });
+  assert(!(load().gym?.[day] || []).some((e) => e.id === pid) && rides() === 1, "own: physio comes off again");
+  for (const e of load().gym?.[day] || []) await post("/watts-next/day/" + day, { action: "ungym", id: e.id });
+  await post(`/watts-next/workouts/session/${pid}/delete`, {});
+
+  // Man or woman: a setting.
+  await post("/watts-next/settings/figure", { body: "robot" });
+  assert(!store.has("train:figure"), "figure: only man or woman");
+  await post("/watts-next/settings/figure", { body: "woman" });
+  h = await (await req("/watts-next/workouts/exercise/goblet")).text();
+  assert(h.includes('WN_BODY="woman"') && !h.includes('id="bodyask"'), "figure: chosen once, not asked again");
+  h = await (await req("/watts-next/settings")).text();
+  assert(h.includes("3D athlete") && /value="woman" aria-pressed="true"/.test(h), "figure: changed in Settings");
+  store.delete("train:figure");
   store.delete("train:kit");
 }
 r = await post("/watts-next/day/2020-01-01", { action: "skip" });
