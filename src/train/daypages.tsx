@@ -516,6 +516,8 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
 const monday = (d: string) => addDays(d, -((new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7));
 
 function DoneBars({ weeks, today }: { weeks: { start: string; ride: number; run: number }[]; today: string }) {
+  // Bars of zero draw nothing, so say why the card is empty (new rider, or sessions without a load).
+  if (!weeks.some((w) => w.ride + w.run > 0)) return <p class="note">Not enough data yet. Your weekly load shows up here once Intervals.icu has a ride or run with power or heart rate.</p>;
   const W = 640, H = 170, B = 22, T = 8;
   const max = Math.max(1, ...weeks.map((w) => w.ride + w.run));
   const bw = W / weeks.length;
