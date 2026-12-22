@@ -37,10 +37,10 @@ const step = (a: number, b: number, t: number) => {
 // ---------- the pose at a moment ----------
 const THIGH = 42, SHIN = 40, TRUNK = 48, UPPER = 27, FORE = 25;
 const mix = (a: number[], b: number[], k: number) => a.map((v, i) => v + (b[i] - v) * k);
-/** The pose at `ph` (0-1) of one round. A stretch eases in, holds and eases out. */
-export function poseAt(x: Move, ph: number): Pose {
+/** The two poses around `ph` (0-1) of one round and how far between them. A stretch eases in, holds and eases out. */
+function between(x: Move, ph: number): [Pose, Pose, number] {
   const n = x.fr.length, s = ph * n, i = Math.floor(s) % n;
-  let A: any = x.fr[i], B: any = x.fr[(i + 1) % n], u = s - Math.floor(s);
+  let A = x.fr[i], B = x.fr[(i + 1) % n], u = s - Math.floor(s);
   if ((x.sec ?? 4) > 1) u = Math.min(1, Math.max(0, (u - 0.1) / 0.8)); // a short rest at each end, except in quick hops
   let k = (1 - Math.cos(u * Math.PI)) / 2;
   if (x.ease) {
@@ -48,7 +48,11 @@ export function poseAt(x: Move, ph: number): Pose {
     B = x.fr[1];
     k = (1 - Math.cos(Math.PI * Math.min(1, ph / 0.2, (1 - ph) / 0.2))) / 2;
   }
-  const o: any = {};
+  return [A, B, k];
+}
+/** The pose at a moment of one round. */
+export function poseAt(x: Move, ph: number): Pose {
+  const [A, B, k]: any = between(x, ph), o: any = {};
   for (const q in A) o[q] = Array.isArray(A[q]) ? mix(A[q], B[q] || A[q], k) : A[q] + ((B[q] ?? A[q]) - A[q]) * k;
   return o;
 }
@@ -70,6 +74,14 @@ const ik3 = (a: XYZ, b: XYZ, l1: number, l2: number, pole: XYZ): [XYZ, XYZ] => {
   const v = add(b, a, -1), d0 = len(v), d = Math.max(Math.abs(l1 - l2) + 1, Math.min(d0, l1 + l2 - 0.1)), u = nrm(v);
   const w = nrm(add(pole, u, -dot(pole, u))), p = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - p * p));
   return [add(add(a, u, p), w, h), add(a, u, d)];
+};
+// A hand that swings round the shoulder keeps its reach: from direction a to b, by way of `via` when it's given.
+const swing = (a: XYZ, b: XYZ, k: number, via?: XYZ): XYZ => {
+  const l = len(a) + (len(b) - len(a)) * k;
+  if (via) return swing(...((k < 0.5 ? [nrm(a), nrm(via), k * 2] : [nrm(via), nrm(b), k * 2 - 1]) as [XYZ, XYZ, number])).map((v) => v * l) as XYZ;
+  const u = nrm(a), w = nrm(b), g = Math.acos(Math.max(-1, Math.min(1, dot(u, w))));
+  if (g < 0.01) return u.map((v) => v * l) as XYZ;
+  return add(u.map((v) => (v * Math.sin((1 - k) * g)) / Math.sin(g)) as XYZ, w, Math.sin(k * g) / Math.sin(g)).map((v) => v * l) as XYZ;
 };
 // Pose coordinates (y down) to the scene (y up, the floor at 0).
 const V = (p: number[], z: number): XYZ => [p[0] - 120, 171.5 - p[1], z];
@@ -95,32 +107,67 @@ export interface Joints {
 }
 export function jointsAt(x: Move, ph: number, woman = false): Joints {
   const p = poseAt(x, ph), z0 = p.z || 0, h = p.h, tw = (p.tw || 0) * R;
-  const sh: XY = [h[0] + TRUNK * Math.sin(p.t * R), h[1] - TRUNK * Math.cos(p.t * R)];
-  const neck = V(sh, z0), hips = V(h, z0), down = nrm(add(hips, neck, -1)), fwd = cross(down, [0, 0, 1]);
-  // Offsets from the trunk's axis, turned with the shoulders.
-  const turn = (v: XYZ): XYZ => add(add([0, 0, v[2] * Math.cos(tw)], fwd, v[2] * Math.sin(tw) * -1), down, 0);
+  const neckOf = (o: Pose): XY => [o.h[0] + TRUNK * Math.sin(o.t * R), o.h[1] - TRUNK * Math.cos(o.t * R)], sh = neckOf(p);
+  const neck = V(sh, z0), hips = V(h, z0), down = nrm(add(hips, neck, -1)), back = cross(down, [0, 0, 1]);
+  // The shoulders turn with the trunk: the near one goes back when the chest opens to the near side.
+  const shoulderOf = (n: XYZ, dn: XYZ, bk: XYZ, w: number, s: number) => {
+    const z = (woman ? 13.4 : 15.6) * s;
+    return add(add(add(n, [0, 0, 1], z * Math.cos(w)), bk, z * Math.sin(w)), dn, 3.4);
+  };
   const side = (s: 1 | -1): Side => {
     const near = s > 0;
-    const f = near ? p.f : p.f2, A = near ? p.A : p.A2, K = near ? p.K : p.K2, W = near ? p.W : p.W2, Q = near ? p.Q : p.Q2;
+    let f = near ? p.f : p.f2;
+    const A = near ? p.A : p.A2, K = near ? p.K : p.K2, W = near ? p.W : p.W2, Q = near ? p.Q : p.Q2;
     const hip = add(hips, [0, 0, 8 * s]);
     let knee: XYZ, ankle: XYZ, elbow: XYZ, wrist: XYZ;
     if (A) [knee, ankle] = ik3(hip, V(A, A[2]), THIGH, SHIN, K ? [K[0], -K[1], K[2]] : [1, 0, 0]);
     else {
+      if (x.arcf) {
+        // A straight leg swings round the hip; a foot that stands stays.
+        const [a, b, k] = between(x, ph), g = near ? "f" : "f2";
+        if (Math.hypot(a[g][0] - b[g][0], a[g][1] - b[g][1]) > 6) {
+          const v = swing([a[g][0] - a.h[0], a[g][1] - a.h[1], 0], [b[g][0] - b.h[0], b[g][1] - b.h[1], 0], k);
+          f = [h[0] + v[0], h[1] + v[1]];
+        }
+      }
       const [k2, f2] = ik(h, f, THIGH, SHIN, 1);
       knee = V(k2, z0 + (x.kz ?? 8) * s);
       ankle = V(f2, z0 + (x.fz ?? 8) * s);
     }
-    const shoulder = add(add(neck, turn([0, 0, (woman ? 13.4 : 15.6) * s])), down, 3.4);
+    const shoulder = shoulderOf(neck, down, back, tw, s);
     if (W) {
       let to = V(W, W[2]);
       if (x.hw && tw) {
         // The hand keeps its place next to the turned shoulders.
-        const v = add(to, neck, -1), along = dot(v, down), f0 = dot(v, fwd), c = Math.cos(tw), q = Math.sin(tw);
-        to = add(add(add(neck, down, along), fwd, f0 * c - v[2] * q), [0, 0, 1], v[2] * c + f0 * q);
+        const v = add(to, neck, -1), along = dot(v, down), f0 = dot(v, back), c = Math.cos(tw), q = Math.sin(tw);
+        to = add(add(add(neck, down, along), back, f0 * c + v[2] * q), [0, 0, 1], v[2] * c - f0 * q);
+      }
+      if (x.arc) {
+        const at0 = (o: Pose) => {
+          const n = V(neckOf(o), o.z || 0), dn = nrm(add(V(o.h, o.z || 0), n, -1));
+          return shoulderOf(n, dn, cross(dn, [0, 0, 1]), (o.tw || 0) * R, s);
+        };
+        const [A, B, k] = between(x, ph), at = (o: Pose) => add(V((near ? o.W : o.W2)!, (near ? o.W : o.W2)![2]), at0(o), -1);
+        const w = (o: Pose) => (near ? o.W : o.W2)!;
+        // A hand on the floor stays there.
+        if (len(add(w(A), w(B), -1)) > 6) to = add(shoulder, swing(at(A), at(B), k, x.arc === 1 ? undefined : [x.arc[0], -x.arc[1], x.arc[2] * s]));
       }
       [elbow, wrist] = ik3(shoulder, to, UPPER, FORE, Q ? [Q[0], -Q[1], Q[2]] : [-1, -0.4, 0.3 * s]);
     } else {
-      const r = near ? p.r : p.r2, H = (near ? p.H : p.H2 || p.H) || (p.hh ? [h[0] + p.hh[0], h[1] + p.hh[1]] : [sh[0] + (r as XY)[0], sh[1] + (r as XY)[1]]);
+      const r = near ? p.r : p.r2;
+      let H = (near ? p.H : p.H2 || p.H) || (p.hh ? [h[0] + p.hh[0], h[1] + p.hh[1]] : [sh[0] + (r as XY)[0], sh[1] + (r as XY)[1]]);
+      if (x.arc) {
+        // The same from the side.
+        const [A, B, k] = between(x, ph), at = (o: Pose): XYZ => {
+          const c = neckOf(o), g = (near ? o.H : o.H2 || o.H) || [c[0] + (near ? o.r : o.r2)[0 as never], c[1] + (near ? o.r : o.r2)[1 as never]];
+          return [g[0] - c[0], g[1] - c[1], 0];
+        };
+        const a = near ? A.H : A.H2 || A.H, b = near ? B.H : B.H2 || B.H;
+        if (!a || !b || Math.hypot(a[0] - b[0], a[1] - b[1]) > 6) {
+          const v = swing(at(A), at(B), k);
+          H = [sh[0] + v[0], sh[1] + v[1]];
+        }
+      }
       const [e2, h2] = ik(sh, H as XY, UPPER, FORE, -1);
       elbow = V(e2, z0 + (x.ez ?? 17) * s);
       wrist = V(h2, z0 + (x.hz ?? 14) * s);
