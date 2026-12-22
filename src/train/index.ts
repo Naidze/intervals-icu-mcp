@@ -18,6 +18,7 @@ import { athleteInfo, getOwner, riderFor, runHrZones, setMyHrZones, setMyPace, s
 import { SPORTS, parsePace, parseTime, sportOf, thresholdFromRace } from "./sport.js";
 import { homeWithPlan } from "./todaypage.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, weekPage, endPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
+import { changeWhatIf, whatIfPage } from "./seasonpage.js";
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI, withTimeout } from "./gemini.js";
 import { garminSnapshot, getSnapshot, getTE, putSnapshot } from "./garminready.js";
@@ -244,10 +245,12 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (!updating && owner && exec?.waitUntil && aiRetryDue(plan!, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
     // The note no longer fits the plan (changed since it was written): write it again in the background.
     else if (!updating && owner && exec?.waitUntil && noteDue(plan!, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
-    const doneToday = plan && allSessions(plan).some((x) => x.date === today && x.status === "done");
-    const [[trace, debrief], liftTrace, gsnap, te, thrSkip] = await Promise.all([
-      // The debrief needs the trace, so it follows it here while the other reads run beside them.
-      doneToday ? getRideTrace(env, today).then(async (t) => [t, await loadDebrief(env, plan, today, t)] as const) : [null, null],
+    // The debrief needs the trace, so it follows it while the other reads run beside them. While the day's first
+    // update runs it is left out: the page reloads by itself when that's done.
+    const ride = plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null;
+    const [trace, debrief, liftTrace, gsnap, te, thrSkip] = await Promise.all([
+      ride,
+      ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
       plan && garminFor(owner) ? getSnapshot(env, today) : null,
       plan && garminFor(owner) ? getTE(env, today) : null,
@@ -307,6 +310,12 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     return plan && weekOf(plan, today) ? thisWeekPage(base, plan, today) : redirect(base + (plan ? "/plan" : "/plan/new"));
   }
   if (path === "/plan/thisweek" && method === "POST") return changeThisWeek(ctx, await request.formData(), today);
+  if (path === "/plan/whatif" && method === "GET") {
+    const plan = await loadPlan(env);
+    if (!plan) return redirect(base + "/plan/new");
+    return today < plan.goal.date! ? whatIfPage(ctx, plan, today) : redirect(base + "/plan");
+  }
+  if (path === "/plan/whatif" && method === "POST") return changeWhatIf(ctx, await request.formData(), today);
   if (path === "/plan/daily" && method === "POST") return setAiDaily(ctx, await request.formData(), today);
   if (path === "/plan" && method === "POST") return createPlan(ctx, await request.formData(), today);
   // Refresh today's readiness, adjustments and note (new sleep or HRV data synced after the morning run).

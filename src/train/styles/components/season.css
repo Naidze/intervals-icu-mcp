@@ -1,0 +1,142 @@
+/* Season simulator (seasonpage.tsx): chart, chips, the change's fields and what it does to race day. */
+#sim {
+  transition: opacity 0.15s;
+}
+#sim.wait #sim-chart,
+#sim.wait #sim-res {
+  opacity: 0.55;
+}
+svg .l-sim {
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+svg .l-base {
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+svg .simband {
+  fill: var(--z5);
+  opacity: 0.18;
+}
+svg .simbl {
+  fill: var(--z5);
+  font-weight: 650;
+}
+svg .simend {
+  fill: var(--accent);
+  stroke: var(--card);
+  stroke-width: 2;
+}
+svg .simend.b {
+  fill: var(--muted);
+}
+i.sw.l-sim {
+  background: var(--accent);
+}
+i.sw.l-base {
+  background: var(--muted);
+}
+ul.legend i.sw.l-sim,
+ul.legend i.sw.l-base {
+  width: 18px;
+  height: 0;
+  border-radius: 0;
+  background: none;
+  border-top: 3px solid var(--accent);
+}
+ul.legend i.sw.l-base {
+  border-top: 2px dashed var(--muted);
+}
+.simchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.simchips a {
+  padding: 9px 15px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.simchips a.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+#simf {
+  margin: 0 0 16px;
+}
+.simrow2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.simrow2 label {
+  font-size: 13px;
+  color: var(--muted);
+}
+.simrow2 select,
+.simrow2 input {
+  height: 46px;
+  background-color: var(--card);
+}
+.stats.simstats {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 4px;
+}
+#sim-res .tag {
+  margin-top: 0;
+}
+.stats.simstats b {
+  font-size: clamp(17px, 5vw, 22px);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.simsay {
+  margin: 14px 0 0;
+}
+ul.simweeks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+}
+ul.simweeks li {
+  display: grid;
+  grid-template-columns: 66px 56px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+ul.simweeks li:first-child {
+  border-top: 0;
+}
+ul.simweeks .d,
+ul.simweeks .r {
+  color: var(--muted);
+}
+/* A bold line over the text in a footer row. */
+#sim-res .cardfoot span b,
+.simon .cardfoot span b,
+.simrow .cardfoot span b {
+  display: block;
+  color: var(--ink);
+  font-size: 15px;
+}
+.simon .cardfoot:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.card.simrow {
+  margin-top: 16px;
+}

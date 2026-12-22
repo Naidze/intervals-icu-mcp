@@ -654,7 +654,7 @@ if (DAILY) {
 const SKIP = [/^\/settings/, /^\/privacy/, /^\/logout/, /^\/login/, /^\/coach\/reply/, /^\/refresh/];
 // Pages the no-plan demo links to in the main one.
 const IN_MAIN = [/^\/workouts/];
-const KEEP_PARAMS = new Set(["c", "d", "s"]); // library filters (category, length, sport); other query strings (flash messages, "for" a day) are dropped
+const KEEP_PARAMS = new Set(["c", "d", "s", "do"]); // library filters (category, length, sport) and the season simulator's change; other query strings (flash messages, "for" a day) are dropped
 function staticPath(rel) {
   const u = new URL(rel, ORIGIN);
   let path = u.pathname.replace(/\/$/, "") || "";
