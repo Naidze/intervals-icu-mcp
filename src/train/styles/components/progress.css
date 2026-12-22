@@ -131,22 +131,22 @@ i.sw.run {
   position: relative;
   flex: 1 1 0;
   min-width: 0;
-  max-width: 120px;
 }
 .wload i.plan,
 .wload u {
   position: absolute;
   bottom: 0;
 }
+/* Centred in its week's share of the width, and no wider than this with only a few weeks. */
 .wload i.plan {
-  left: 0;
-  right: 0;
+  left: max(0px, 50% - 60px);
+  right: max(0px, 50% - 60px);
   border-radius: 5px;
   background: var(--line);
 }
 .wload u {
-  left: 16%;
-  right: 16%;
+  left: max(16%, 50% - 42px);
+  right: max(16%, 50% - 42px);
   overflow: hidden;
   border-radius: 5px;
   background: var(--accent);

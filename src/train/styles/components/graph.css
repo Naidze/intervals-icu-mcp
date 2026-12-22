@@ -71,6 +71,13 @@ svg .gftpl {
     font-size: 18px;
   }
 }
+/* On a desktop these graphs are drawn about 1.3 times their size: smaller type keeps the labels at 13 px. */
+@media (min-width: 900px) {
+  .tday svg.graph text,
+  .card > .hov svg.graph text {
+    font-size: 10px;
+  }
+}
 svg .gride {
   fill: none;
   stroke: var(--ink);
