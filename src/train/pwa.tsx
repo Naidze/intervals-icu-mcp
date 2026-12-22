@@ -1,8 +1,10 @@
 // Lets /train be added to a phone's home screen as an app: web manifest, icons and a small service worker.
-// These are served without sign-in (they hold nothing private). Pages are never cached: they always come
-// from the network; the service worker shows an "offline" page when there is no connection, and the coach's
+// These are served without sign-in (they hold nothing private). The service worker
+// keeps copies of pages so a tap opens them at once (pagecache.ts), shows an "offline" page when there is no
+// connection, and shows the coach's
 // notifications (push.ts), which open their page when tapped.
 
+import { SW_PAGES } from "./pagecache.js";
 import { ICON_180, ICON_192, ICON_512 } from "./icons.js";
 
 const BG = "#f4f5f2"; // matches the light page background in layout.js
@@ -51,8 +53,7 @@ function serviceWorker(base: string) {
   return `const B=${JSON.stringify(base)},C=${JSON.stringify(VERSION)},OFF=${JSON.stringify(base + "/offline")};
 self.addEventListener("install",e=>{e.waitUntil(caches.open(C).then(c=>c.add(OFF)).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
-self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respondWith(fetch(e.request).catch(()=>caches.match(OFF)))});
-self.addEventListener("push",e=>{let m={};try{m=e.data.json()}catch{}e.waitUntil(self.registration.showNotification(m.title||"Watts Next",{body:m.body||"",tag:m.tag||undefined,icon:B+"/icon-192.png",data:{path:m.path||"/"}}))});
+${SW_PAGES}self.addEventListener("push",e=>{let m={};try{m=e.data.json()}catch{}e.waitUntil(self.registration.showNotification(m.title||"Watts Next",{body:m.body||"",tag:m.tag||undefined,icon:B+"/icon-192.png",data:{path:m.path||"/"}}))});
 self.addEventListener("notificationclick",e=>{e.notification.close();const u=new URL(B+((e.notification.data||{}).path||"/"),self.location.origin).href;
 e.waitUntil(self.clients.matchAll({type:"window"}).then(async l=>{for(const c of l)try{await c.focus();if(await c.navigate(u))return}catch{}return self.clients.openWindow(u)}))});
 `;

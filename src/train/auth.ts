@@ -25,6 +25,9 @@ export async function sessionHash(request: Request) {
   return /^[a-f0-9]{48}$/.test(sid) ? sha256(sid) : null;
 }
 
+// Whether the request carries a session cookie at all (it may have expired).
+export const hasSession = (request: Request) => /^[a-f0-9]{48}$/.test(cookieValue(request));
+
 // The session record, or null when not signed in.
 export async function getSession(request: Request, env: Env) {
   const sid = cookieValue(request);
