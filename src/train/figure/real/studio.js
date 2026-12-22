@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { athlete, look } from "./athlete.js";
 import { finer } from "./finer.js";
+import { distance, FOV } from "./frame.js";
 import { props } from "./props.js";
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -18,7 +19,7 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(26, 1, 20, 3000);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 20, 3000);
   const pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.42;
@@ -49,7 +50,7 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
   });
 
   let id = "", x = null, kit = null, last = null, wall = "";
-  const api = { renderer, scene, camera };
+  const api = { renderer, scene, camera, get scale() { return me.scale; } };
   const set = () => {
     if (kit) { scene.remove(kit.group); kit.dispose(); }
     kit = props(x, me.scale);
@@ -96,8 +97,8 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
   api.draw = (cam, w, h) => {
     if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    const { yaw, pitch } = cam, S = me.scale, f = Math.tan((camera.fov / 2) * RAD), mid = V(...cam.at).multiplyScalar(S);
-    const far = Math.max(cam.h / 2 / f, cam.w / 2 / (f * camera.aspect)) * 1.06 * S + 34;
+    const { yaw, pitch } = cam, S = me.scale, mid = V(...cam.at).multiplyScalar(S);
+    const far = distance(cam, camera.aspect, S);
     camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(far).add(mid);
     camera.lookAt(mid);
     camera.updateProjectionMatrix();

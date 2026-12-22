@@ -18,6 +18,15 @@ const overhead = (S) => ({ z, at, out }) => {
   return { to: g.add(V(0, 0, z * 5.5 * S)), el: o.el, hd: V(-0.9, 0.25, -z * 0.25).normalize(), pm: V(0.25, 0.9, -z * 0.2).normalize() };
 };
 
+// Both hands clasped behind the near thigh, once it's close enough to reach.
+const behindThigh = ({ z, B, at, out, reach, leg: [hip, knee, ankle] }) => {
+  const S = B.scale, o = out[z > 0 ? "R" : "L"], th = knee.clone().sub(hip).normalize(), back = ankle.clone().sub(knee), hd = V(0, 0, -z).addScaledVector(th, 0.35).normalize();
+  back.addScaledVector(th, -back.dot(th)).normalize();
+  const to = hip.clone().lerp(knee, 0.66).addScaledVector(back, (z > 0 ? 11.5 : 9.5) * S).addScaledVector(th, -z * 1.5 * S).addScaledVector(hd, -9.5 * S);
+  const d = to.distanceTo(at) / reach, u = Math.max(0, Math.min(1, (1.3 - d) / 0.35)), k = u * u * (3 - 2 * u);
+  return { to: o.to.clone().lerp(to, k), el: o.el.clone().lerp(V(0.1, -0.5, z), k), hd, pm: back.negate(), k };
+};
+
 const FINER = {
   goblet: (k) => ({ ...squat(17.7, 24)(k), hand: goblet, fingers: [48, 30, 30, 32, 36] }),
   backsquat: squat(17.7, 22), frontsquat: squat(17.7, 24), airsquat: squat(17.7, 24), jumpsq: (k) => ({ gaze: 0.5 }),
@@ -28,6 +37,7 @@ const FINER = {
   ...Object.fromEntries("child dog pigeon lats abwheel superman hollow".split(" ").map((id) => [id, () => ({ el: [-0.25, 0.1, 1] })])),
   burpee: () => ({ el: [-1, 0, 0.45] }),
   butterfly: () => ({ hands: [2, 8, 0.5], fingers: [30, 45, 45, 45, 45] }), fold: () => ({ hands: [0, 4, 0] }),
+  knee: () => ({ hand: behindThigh, fingers: [20, 34, 34, 34, 34] }),
   dog: () => ({ el: [-0.25, 0.1, 1], gaze: 0.68 }),
   deadlift: () => ({ gaze: 0.6 }), rdl: () => ({ gaze: 0.75 }),
 };

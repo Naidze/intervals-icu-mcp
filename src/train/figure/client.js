@@ -9,6 +9,8 @@
 import { bounds, build, jointsAt } from "./body.ts";
 import { MOVES, roundOf } from "./poses.ts";
 import { stage } from "./stage.js";
+import { pixels } from "./real/frame.js";
+import PLACES from "./real/places.json";
 
 // Beside this script: athlete/, with a version so browsers keep the files for good (scripts/build-figure.mjs).
 const HERE = document.currentScript?.src || location.href;
@@ -146,7 +148,17 @@ function show(el) {
       if (hint) hint.textContent = turnHint;
     }
   };
-  const poster = () => { if (!real && !draw) cv.style.background = `url("${file(`stills/${pref.woman ? "woman" : "man"}/${id}.webp`)}") center / contain no-repeat`; };
+  // The still picture, laid exactly where the athlete will stand, so nothing jumps when it starts to move.
+  const poster = () => {
+    if (real || draw) return;
+    const who = pref.woman ? "woman" : "man", place = PLACES[who][id], w = cv.clientWidth, h = cv.clientHeight;
+    let at = "center / contain";
+    if (place && w && h) {
+      const k = pixels(camera(id, yaw, pitch, true), w, h, PLACES[who].scale), [x, y, wide, high] = place.map((v) => v * k);
+      at = `${w / 2 + x}px ${h / 2 + y}px / ${wide}px ${high}px`;
+    }
+    cv.style.background = `url("${file(`stills/${who}/${id}.webp`)}") ${at} no-repeat`;
+  };
   const fallBack = () => {
     draw = stage(cv);
     if (!draw) el.classList.add("no3d");
@@ -158,6 +170,7 @@ function show(el) {
       const { studio } = await import(file("athlete.js")), s = await studio(cv, pref.woman ? "woman" : "man", { file, jointsAt, moves: MOVES });
       s.dark(C.dark);
       real = s;
+      if (!t) t = (MOVES[id].at ?? 0.5) * roundOf(MOVES[id]); // goes on from the pose in the still picture
       real.wear(pref.woman ? "woman" : "man").then(() => (dirty = true));
       dirty = true;
     } catch (e) {
@@ -282,7 +295,10 @@ function show(el) {
     pressed();
     dirty = true;
   });
-  addEventListener("resize", () => (dirty = true));
+  new ResizeObserver(() => {
+    poster();
+    dirty = true;
+  }).observe(cv);
   // Off screen or in another tab it rests.
   const start = (v) => {
     if (v === on && last) return;

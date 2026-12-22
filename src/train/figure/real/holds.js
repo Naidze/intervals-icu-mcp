@@ -63,7 +63,7 @@ export function holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, 
     if (prop === "bar-sh") side[s].el = V(-0.45, -1, z * 0.2);
   });
   if (fit.hand) {
-    both((s, r, z) => Object.assign(side[s], fit.hand({ z, chest, B, at: at(s), out: side })));
+    both((s, r, z) => Object.assign(side[s], fit.hand({ z, chest, B, at: at(s), out: side, reach: r.a1 + r.a2, leg: ["hip", "knee", "ankle"].map((n) => world(j.near[n]).add(hips).sub(world(j.hips))) })));
     return { side, legs, up, grip: side.grip };
   }
 
