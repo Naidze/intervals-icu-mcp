@@ -177,113 +177,122 @@ function SleepStages({ n }: { n: any }) {
     </>
   );
 }
+// The charts inside the rows, drawn like the big graph: the drawing stretches to the row's full width at a set height
+// (.chart), with the labels in HTML around it, so text, dots and lines keep their size on a phone and on a desktop.
+const Chart = ({ pts, label, x, head, y, children }: { pts: unknown[]; label: string; x: Child; head?: Child; y?: Child; children?: Child }) => (
+  <div class={`chart${y ? " hasy" : ""}`}>
+    {head ? <p class="chhead">{head}</p> : null}
+    <Hover pts={pts}>
+      <svg viewBox={`0 0 ${W} 100`} preserveAspectRatio="none" role="img" aria-label={label}>{children}</svg>
+      {y}
+    </Hover>
+    {x}
+  </div>
+);
+const Ends = ({ from, to }: { from: string; to: string }) => (
+  <div class="chx" aria-hidden="true">
+    <span>{dShort(from)}</span>
+    <span>{dShort(to)}</span>
+  </div>
+);
+// A zero-length line with round ends: a dot that stays round when the drawing stretches.
+const Dot = ({ x, y, cls }: { x: number; y: number; cls: string }) => <path d={`M${r1(x)},${r1(y)}h0`} class={cls} />;
+const NowDot = ({ x, y }: { x: number; y: number }) => (
+  <>
+    <Dot x={x} y={y} cls="cdot ring" />
+    <Dot x={x} y={y} cls="cdot now" />
+  </>
+);
 function SleepWeek({ nights, to }: { nights: any[]; to: string }) {
   // Always the last 7 nights up to `to`, one fixed slot each (oldest left); a night with no data is an empty slot.
   // Bar height = time in bed by stage, on an hours axis (left); the number on top is the sleep score, not the height.
   const n = 7, slots = Array.from({ length: n }, (_, i) => addDays(to, i - n + 1));
   const byD = new Map(nights.map((x) => [x.d, x]));
-  const ax = 24, cw = W - ax, h = 150, base = h - 18;
-  const bw = Math.min(30, (cw / n) * 0.6), gap = (cw - bw * n) / (n - 1);
   const have = slots.map((d) => byD.get(d)).filter(Boolean);
-  const most = Math.max(480, ...have.map((x: any) => x.deep + x.light + x.rem + x.awake));
-  const max = most * 1.2 + 20;
-  const y = (m: number) => (m / max) * (base - 4);
+  const inBed = (x: any) => x.deep + x.light + x.rem + x.awake;
+  const most = Math.max(480, ...have.map(inBed));
+  // Room above the tallest bar for its score.
+  const y = (m: number) => 100 - (m / (most * 1.16)) * 100;
   const ticks = Array.from({ length: Math.floor(most / 120) + 1 }, (_, i) => i * 120);
-  const left = (i: number) => ax + i * (bw + gap);
-  const cx = (i: number) => left(i) + bw / 2;
+  const bw = (W / n) * 0.56, mid = (i: number) => (i + 0.5) / n;
   const hov = slots.flatMap((d, i) => {
     const x = byD.get(d);
-    return x ? [{ x: cx(i) / W, t: dShort(d), r: [["Score", x.score == null ? "–" : String(x.score), "z3"], ["Asleep", hm(x.deep + x.light + x.rem), "z1"], ["Deep", hm(x.deep), "s-deep"], ["Light", hm(x.light), "s-light"], ["REM", hm(x.rem), "s-rem"], ["Awake", hm(x.awake), "s-awake"]] }] : [];
+    return x ? [{ x: mid(i), t: dShort(d), r: [["Score", x.score == null ? "–" : String(x.score), "z3"], ["Asleep", hm(x.deep + x.light + x.rem), "z1"], ["Deep", hm(x.deep), "s-deep"], ["Light", hm(x.light), "s-light"], ["REM", hm(x.rem), "s-rem"], ["Awake", hm(x.awake), "s-awake"]] }] : [];
   });
   return (
-    <Hover pts={hov}>
-      <svg viewBox={`0 0 ${W} ${h}`} class="ch" role="img" aria-label="Sleep stages in hours, last 7 nights, with each night's sleep score">
-        {ticks.map((m) => (
-          <>
-            {m ? <line x1={ax} x2={W} y1={r1(base - y(m))} y2={r1(base - y(m))} class="gl" /> : <line x1={ax} x2={W} y1={base} y2={base} class="gl0" />}
-            <text x="0" y={r1(base - y(m) + 3.5)} class="ax">{m / 60}h</text>
-          </>
-        ))}
-        {slots.map((d, i) => {
-          const x = byD.get(d);
-          let top = base;
-          const bars: Child[] = [];
-          if (x)
-            for (const k of STAGES) {
-              const hh = y(x[k]);
-              if (!hh) continue;
-              top -= hh;
-              bars.push(<rect x={r1(left(i))} y={r1(top)} width={r1(bw)} height={r1(hh)} class={`f-${k}`} />);
-            }
-          return (
-            <>
-              {bars}
-              <text x={r1(cx(i))} y={h - 4} class="ax" text-anchor="middle">{dShort(d).slice(0, 2)}</text>
-              {x?.score != null ? <text x={r1(cx(i))} y={r1(top - 5)} class="sscore" text-anchor="middle">{x.score}</text> : null}
-            </>
-          );
-        })}
-      </svg>
-    </Hover>
+    <Chart
+      pts={hov}
+      label="Sleep stages in hours, last 7 nights, with each night's sleep score"
+      y={
+        <div class="chlabels">
+          {ticks.map((m) => <span class="chy" style={`top:${r1(y(m))}%`}>{m / 60}h</span>)}
+          {slots.map((d, i) => {
+            const x = byD.get(d);
+            return x?.score != null ? <b style={`left:${r1(mid(i) * 100)}%;top:${r1(y(inBed(x)))}%`}>{x.score}</b> : null;
+          })}
+        </div>
+      }
+      x={
+        <div class="chx days" aria-hidden="true">
+          {slots.map((d) => <span>{dShort(d).slice(0, 2)}</span>)}
+        </div>
+      }
+    >
+      {ticks.map((m) => <line x1="0" x2={W} y1={r1(y(m))} y2={r1(y(m))} class={m ? "gl" : "gl0"} />)}
+      {slots.map((d, i) => {
+        const x = byD.get(d);
+        let at = 0;
+        return x
+          ? STAGES.map((k) => {
+              if (!x[k]) return null;
+              at += x[k];
+              return <rect x={r1(mid(i) * W - bw / 2)} y={r1(y(at))} width={r1(bw)} height={r1(y(at - x[k]) - y(at))} class={`f-${k}`} />;
+            })
+          : null;
+      })}
+    </Chart>
   );
 }
-interface LineOpts { h?: number; band?: number[] | null; bandLabel?: string; cls?: string; avgCls?: string; label?: string; unit?: string; name?: string; avgName?: string; to?: string; days?: number }
-function LineChart({ rows, h = 140, band = null, bandLabel = "", cls = "", avgCls = "", label = "", unit = "", name = "", avgName = "", to = "", days = 28 }: { rows: any[] } & LineOpts) {
+interface LineOpts { band?: number[] | null; bandLabel?: string; cls?: string; label?: string; unit?: string; name?: string; avgName?: string; to?: string; days?: number }
+function LineChart({ rows, band = null, bandLabel = "", cls = "", label = "", unit = "", name = "", avgName = "", to = "", days = 28 }: { rows: any[] } & LineOpts) {
   // rows: [[date, value, avg?]], placed on a date axis (the `days` days up to `to`, or first to last row), so
   // missing days show as gaps and the lines break across them.
   const vals = rows.flatMap((r) => [r[1], r[2]]).concat(band || []).filter((v) => v != null);
-  const lo0 = Math.min(...vals), hi0 = Math.max(...vals), pad = (hi0 - lo0 || 10) * 0.15;
-  const lo = lo0 - pad, hi = hi0 + pad, n = rows.length;
+  // Every value the same: a flat line in the middle.
+  const flat = Math.min(...vals) === Math.max(...vals) ? 1 : 0;
+  const lo = Math.min(...vals) - flat, hi = Math.max(...vals) + flat, n = rows.length;
   const end = to && to > rows[n - 1][0] ? to : rows[n - 1][0];
   const start = to ? [rows[0][0], addDays(end, 1 - days)].sort()[0] : rows[0][0];
   const span = Math.max(1, dayGap(start, end));
-  const x = (d: string) => 8 + (n > 1 || to ? dayGap(start, d) / span : 0.5) * (W - 16), y = (v: number) => 6 + (1 - (v - lo) / (hi - lo)) * (h - 28);
+  // A little room on every side, so the outer dots aren't cut off.
+  const x = (d: string) => 5 + (n > 1 || to ? dayGap(start, d) / span : 0.5) * (W - 10), y = (v: number) => 6 + (1 - (v - lo) / (hi - lo)) * 88;
   const line = (k: number) => segs(rows.filter((r) => r[k] != null).map((r): [number, number, string] => [x(r[0]), y(r[k]), r[0]]));
   const hov = rows.map((r) => ({ x: x(r[0]) / W, t: dShort(r[0]), r: [[name, r[1] == null ? "–" : `${Math.round(r[1])}${unit}`, "z3"], ...(avgName && r[2] != null ? [[avgName, `${Math.round(r[2])}${unit}`, "z1"]] : [])] }));
+  const last = rows[n - 1];
   return (
-    <Hover pts={hov}>
-      <svg viewBox={`0 0 ${W} ${h}`} class="ch" role="img" aria-label={label}>
-        {band ? (
-          <>
-            <rect x="0" y={r1(y(band[1]))} width={W} height={r1(y(band[0]) - y(band[1]))} class="okband" />
-            <text x={W - 4} y={r1(y(band[1]) + 12)} class="ax" text-anchor="end">{bandLabel}</text>
-          </>
-        ) : null}
-        {line(2).map((p) => <polyline points={p} class={avgCls || "avgline"} />)}
-        {cls === "dots" ? (
-          rows.map((r, i) => (r[1] == null ? null : <circle cx={r1(x(r[0]))} cy={r1(y(r[1]))} r={i === n - 1 ? 5 : 3} class={`dot${i === n - 1 ? " now" : ""}`} />))
-        ) : (
-          <>
-            {line(1).map((p) => <polyline points={p} class={cls} />)}
-            <circle cx={r1(x(rows[n - 1][0]))} cy={r1(y(rows[n - 1][1]))} r="5" class="dot now" />
-          </>
-        )}
-        <text x="8" y={h - 4} class="ax">{dShort(start)}</text>
-        <text x={W - 8} y={h - 4} class="ax" text-anchor="end">{dShort(end)}</text>
-      </svg>
-    </Hover>
+    <Chart pts={hov} label={label} head={band ? <><i class="okkey"></i>{bandLabel}</> : null} x={<Ends from={start} to={end} />}>
+      {band ? <rect x="0" y={r1(y(band[1]))} width={W} height={r1(y(band[0]) - y(band[1]))} class="okband" /> : null}
+      {line(2).map((p) => <polyline points={p} class="avgline" />)}
+      {cls === "dots" ? rows.slice(0, -1).map((r) => (r[1] == null ? null : <Dot x={x(r[0])} y={y(r[1])} cls="cdot" />)) : line(1).map((p) => <polyline points={p} class={cls} />)}
+      {last[1] == null ? null : <NowDot x={x(last[0])} y={y(last[1])} />}
+    </Chart>
   );
 }
 function StressChart({ days, to = "" }: { days: any[]; to?: string }) {
   // One slot per calendar day (first day to `to`), so days without stress data stay empty.
-  const h = 120, end = to && to > days[days.length - 1][0] ? to : days[days.length - 1][0], n = dayGap(days[0][0], end) + 1;
-  const bw = Math.min(18, (W / n) * 0.6), gap = n > 1 ? (W - bw * n) / (n - 1) : 0;
-  const max = Math.max(60, ...days.map((d) => d[1])), y = (v: number) => (v / max) * (h - 24);
+  const end = to && to > days[days.length - 1][0] ? to : days[days.length - 1][0], n = dayGap(days[0][0], end) + 1;
+  const max = Math.max(40, ...days.flatMap((d) => [d[1], d[2]])), y = (v: number) => 100 - (v / max) * 96;
   const col = (v: number) => (v <= 25 ? "var(--z2)" : v <= 50 ? "var(--z4)" : "var(--z5)");
-  const slot = (d: string) => dayGap(days[0][0], d);
-  const cx = (d: string) => slot(d) * (bw + gap) + bw / 2;
+  // The first bar starts at the left edge and the last one ends at the right edge.
+  const bw = Math.min(18, (W / n) * 0.6), gap = n > 1 ? (W - bw * n) / (n - 1) : 0;
+  const left = (d: string) => dayGap(days[0][0], d) * (bw + gap);
+  const cx = (d: string) => left(d) + bw / 2;
   const hov = days.map((d) => ({ x: cx(d[0]) / W, t: dShort(d[0]), r: [["Day average", String(d[1]), "z2"], ["3-day average", String(Math.round(d[2])), "z1"]] }));
   return (
-    <Hover pts={hov}>
-      <svg viewBox={`0 0 ${W} ${h}`} class="ch" role="img" aria-label="Average stress per day">
-        {days.map((d) => (
-          <rect x={r1(slot(d[0]) * (bw + gap))} y={r1(h - 20 - y(d[1]))} width={r1(bw)} height={r1(y(d[1]))} rx="3" fill={col(d[1])} opacity=".45" />
-        ))}
-        {segs(days.map((d): [number, number, string] => [cx(d[0]), h - 20 - y(d[2]), d[0]])).map((p) => <polyline points={p} class="rollline" />)}
-        <text x="0" y={h - 4} class="ax">{dShort(days[0][0])}</text>
-        <text x={W} y={h - 4} class="ax" text-anchor="end">{dShort(end)}</text>
-      </svg>
-    </Hover>
+    <Chart pts={hov} label="Average stress per day" x={<Ends from={days[0][0]} to={end} />}>
+      {days.map((d) => <rect x={r1(left(d[0]))} y={r1(y(d[1]))} width={r1(bw)} height={r1(100 - y(d[1]))} fill={col(d[1])} opacity=".45" />)}
+      {segs(days.map((d): [number, number, string] => [cx(d[0]), y(d[2]), d[0]])).map((p) => <polyline points={p} class="rollline" />)}
+    </Chart>
   );
 }
 function FocusBars({ f }: { f: any }) {
@@ -393,7 +402,7 @@ function Metrics({ snap }: { snap: any }) {
       )}
       {load ? (
         <Metric {...val("load")} name="Acute load" sub={load.hi ? `${loadWord(load)}, best at ${load.lo}–${load.hi}` : loadWord(load)}>
-          <LineChart rows={load.days.map((d: any) => [d[0], d[1]])} h={130} band={load.hi ? [load.lo, load.hi] : null} bandLabel={`Optimal ${load.lo}–${load.hi}`} cls="loadline" label="Acute load, 4 weeks" name="Acute load" />
+          <LineChart rows={load.days.map((d: any) => [d[0], d[1]])} band={load.hi ? [load.lo, load.hi] : null} bandLabel={`Optimal ${load.lo}–${load.hi}`} cls="loadline" label="Acute load, 4 weeks" name="Acute load" />
           <h4>Load focus · 4 weeks</h4>
           <FocusBars f={load.focus} />
         </Metric>

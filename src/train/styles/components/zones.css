@@ -8,6 +8,10 @@
   .tiz {
     grid-template-columns: repeat(2, 1fr);
   }
+  /* Heart rate alone takes the full width, like the graph above it. */
+  .tiz > :only-child {
+    grid-column: 1 / -1;
+  }
 }
 .tiz h3 {
   margin: 0 0 10px;
