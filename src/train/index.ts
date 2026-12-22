@@ -6,7 +6,7 @@ import { privacyPage } from "../pages/privacy.js";
 import { BASE_PATH } from "../config.js";
 import { intervals } from "../intervals/api.js";
 import { DATE_RE, addDays, hm } from "../util.js";
-import { checkToken, endSession, getSession, sameOrigin, startSession } from "./auth.js";
+import { checkToken, endSession, getSession, sameOrigin, sessionHash, startSession } from "./auth.js";
 import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeRider, riderClaudeKey, riderEnv, setRiderClaudeKey, withClaudeKey, touchRider } from "./rider.js";
 import { checkClaudeKey, ownerClaudeKey, setOwnerClaudeKey } from "./claude.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
@@ -26,6 +26,8 @@ import { LOGIN_ERRORS, TOKEN_ERR, loginPage, settingsPage, waitingPage } from ".
 import { dailyProgressPage, dayAction, dayPage, progressPage } from "./daypages.js";
 import { shareCard, sharePage } from "./share.js";
 import { RUN_BUDGET_MS, aiRetryDue, checkReadiness, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteDue, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
+import { addDevice, dropDevices, loadPush, savePush, sendTo, validSub, vapid, type Kind } from "./push.js";
+import { WEEK_CRON, localHour, runAndTell, tellPending, tellWeek, weekDue } from "./notify.js";
 import { loadPlan, removeFutureEvents, savePlan } from "./sync.js";
 import { setNight } from "./night.js";
 import { allSessions, weekOf } from "./plan.js";
@@ -104,7 +106,12 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
     return loginPage(base, env, "", 200, null, url);
   }
 
-  if (path === "/logout" && method === "POST") return redirect(base + "/", { "set-cookie": await endSession(request, env, base) });
+  if (path === "/logout" && method === "POST") {
+    // This device's notifications end with its session.
+    const sid = await sessionHash(request);
+    if (sid) await dropDevices(riderEnv(env, rider.riderId), (s) => s.sid === sid).catch(() => null);
+    return redirect(base + "/", { "set-cookie": await endSession(request, env, base) });
+  }
   if (rider.waiting) return method === "GET" ? waitingPage(base, rider.owner) : new Response("Waiting for approval", { status: 403 });
 
   // From here on, env.USERS reads and writes this rider's own plan, chat and check-ins (rider.js).
@@ -211,7 +218,7 @@ async function ridesCheck(res: any, base: any, ready = false) {
 }
 
 // These run the daily update themselves (which writes the note), or don't touch the plan.
-const NO_RENEW = new Set(["/refresh", "/checkin", "/night", "/plan", "/logout", "/rides/check"]);
+const NO_RENEW = new Set(["/refresh", "/checkin", "/night", "/plan", "/logout", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
 
 async function signedIn(request: any, env: Env, base: string, path: string, exec: any, { url, method, owner, athlete, ctx, today }: any) {
   if (path === "/" && method === "GET") {
@@ -447,6 +454,8 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/settings/pace" && method === "POST") return savePace(ctx, await request.formData());
   if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await request.formData());
   if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await request.formData());
+  if (path.startsWith("/push/") && method === "POST") return pushAction(request, env, path);
+  if (path === "/settings/push" && method === "POST") return savePushKinds(ctx, await request.formData());
   if (path === "/settings/tabs" && method === "POST") return saveTabs(ctx, await request.formData());
   if (path === "/settings/claude" && method === "POST") return claudeKeyAction(ctx, await request.formData());
   // Picking the account, riders and the Intervals.icu webhook are the owner's.
@@ -595,6 +604,39 @@ async function ridersAction({ sharedEnv, base }: any, form: any) {
   return redirect(`${base}/settings?saved=1`);
 }
 
+// Notifications on one device: on (the browser's subscription), off, and a test message to it. Called from the
+// Settings card's script (PUSH_JS in settingspage.tsx), answered as JSON.
+async function pushAction(request: Request, env: Env, path: string) {
+  const x = await request.json<any>().catch(() => null);
+  if (!x?.endpoint) return Response.json({ ok: false }, { status: 400 });
+  if (path === "/push/on") {
+    if (!validSub(x)) return Response.json({ ok: false }, { status: 400 });
+    await addDevice(env, x, await sessionHash(request));
+    return Response.json({ ok: true });
+  }
+  if (path === "/push/off") {
+    await dropDevices(env, (s) => s.endpoint === x.endpoint);
+    return Response.json({ ok: true });
+  }
+  if (path !== "/push/test") return Response.json({ ok: false }, { status: 404 });
+  const sub = (await loadPush(env)).subs.find((s) => s.endpoint === x.endpoint);
+  const v = sub && (await vapid(env));
+  const out = v ? await sendTo(v, sub, { title: "It works", body: "This is how your coach will reach you.", path: "/", tag: "test" }, { ttl: 300, urgent: true }) : "gone";
+  if (sub && out === "gone") await dropDevices(env, (s) => s.endpoint === x.endpoint);
+  return Response.json({ ok: out === "ok", gone: out === "gone" });
+}
+
+// Which messages the coach sends (all of them unless turned off); saved as each switch changes.
+const PUSH_KINDS: Kind[] = ["change", "best", "week"];
+async function savePushKinds({ env, base }: any, form: any) {
+  const rec = await loadPush(env);
+  const off = PUSH_KINDS.filter((k) => form.get(k) !== "1");
+  if (off.length) rec.off = off;
+  else delete rec.off;
+  await savePush(env, rec);
+  return redirect(`${base}/settings?push=saved#notifications`);
+}
+
 async function garminAction({ sharedEnv, base, owner, isOwner }: any, form: any) {
   const back = (q: string) => redirect(`${base}/settings?${q}#garmin`);
   const err = (m: string|number|boolean) => back("garminerr=" + encodeURIComponent(m));
@@ -647,12 +689,15 @@ async function claudeKeyAction({ env, sharedEnv, base, riderId, isOwner }: any, 
 // takes several (Intervals.icu, the AI coach); anyone left out gets their update when they open Today.
 const RIDERS_PER_CRON = 4;
 
-export async function scheduledTrain(env: Env) {
+export async function scheduledTrain(env: Env, cron = "") {
+  if (cron === WEEK_CRON) return weekReviews(env);
   const owner = await getOwner(env);
   if (owner) {
     const athlete = await athleteInfo(env, owner).catch(() => null);
     const { env: oenv } = await withClaudeKey(env, env, "", owner);
-    await runDaily(oenv, owner, localDay(athlete?.timezone), { force: true, athlete }).catch((e) => console.log("morning run failed:", String(e?.message || e)));
+    const today = localDay(athlete?.timezone);
+    await tellPending(oenv, today, athlete?.timezone).catch(() => null);
+    await runAndTell(oenv, owner, today, athlete?.timezone, { force: true, athlete }).catch((e) => console.log("morning run failed:", String(e?.message || e)));
   }
   const since = addDays(new Date().toISOString().slice(0, 10), -14);
   const riders = Object.entries<any>(await listRiders(env))
@@ -667,12 +712,39 @@ export async function scheduledTrain(env: Env) {
       const { env: renv } = await withClaudeKey(env, riderEnv(env, id), id, rec);
       const athlete = await athleteInfo(renv, rec).catch(() => null);
       const today = localDay(athlete?.timezone);
+      await tellPending(renv, today, athlete?.timezone).catch(() => null);
       const plan = await loadPlan(renv);
       if (!plan || plan.adaptedOn === today) continue;
       done++;
-      await runDaily(renv, rec, today, { athlete });
+      await runAndTell(renv, rec, today, athlete?.timezone, { athlete });
     } catch (e: any) {
       console.log("morning run failed for a rider:", String(e?.message || e));
+    }
+  }
+}
+
+// The Sunday evening week review, for the owner and every approved rider with notifications on whose clock says so.
+// Each one takes a few requests, so a run stops after WEEKS_PER_CRON; the next hour does the rest.
+const WEEKS_PER_CRON = 5;
+async function weekReviews(env: Env) {
+  const riders = await listRiders(env);
+  const ids = ["", ...Object.keys(riders).filter((id) => riders[id].approved)];
+  let sent = 0;
+  for (const id of ids) {
+    if (sent >= WEEKS_PER_CRON) break;
+    try {
+      const renv = riderEnv(env, id);
+      const push = await loadPush(renv);
+      if (!push.subs.length || push.off?.includes("week")) continue;
+      const rec = id ? await riderRecord(env, id) : await getOwner(env);
+      if (!rec) continue;
+      const athlete = await athleteInfo(renv, rec).catch(() => null);
+      const today = localDay(athlete?.timezone);
+      if (!weekDue(today, localHour(athlete?.timezone)) || push.sent?.week === today) continue;
+      sent++;
+      await tellWeek(renv, rec, today, athlete);
+    } catch (e: any) {
+      console.log("week review failed:", String(e?.message || e));
     }
   }
 }
