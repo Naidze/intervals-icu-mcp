@@ -141,6 +141,10 @@ function show(el) {
     } else if (draw) draw(build(MOVES[id], phase(), C, yaw, pref), cam, { ...C, gloss: pref.muscles ? 0.16 : 0.05 }, w, h);
     else return;
     cv.style.background = "";
+    if (el.classList.contains("loading")) {
+      el.classList.remove("loading");
+      if (hint) hint.textContent = turnHint;
+    }
   };
   const poster = () => { if (!real && !draw) cv.style.background = `url("${file(`stills/${pref.woman ? "woman" : "man"}/${id}.webp`)}") center / contain no-repeat`; };
   const fallBack = () => {
@@ -204,6 +208,12 @@ function show(el) {
   el.addEventListener("wn:show", told);
   told();
   poster();
+  // Until it can be turned: a small ring on the picture, and the hint says why.
+  const ring = document.createElement("i"), turnHint = hint?.textContent;
+  ring.className = "stage-load";
+  cv.after(ring);
+  el.classList.add("loading");
+  if (hint) hint.textContent = "Loading 3D";
   load();
   const loop = (now) => {
     if (!on) return;
