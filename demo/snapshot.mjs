@@ -12,8 +12,9 @@
 //
 // The same command then writes <out-dir>/no-plan: the rider without a plan, on daily suggestions (DAILY below). Its
 // workout links go to the main demo's library, so the library isn't written twice.
+// And <out-dir>/evening: Today with the ride done, at 19:30 (EVENING below). The "After" tab on Today opens it.
 
-import { mkdirSync, writeFileSync, rmSync, copyFileSync, readFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync, copyFileSync, readFileSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -23,7 +24,9 @@ const OUT = process.argv[2];
 const MAIN = (process.argv[3] || "/portfolio/watts-next").replace(/\/$/, "");
 // The second pass, for the rider without a plan (started at the end of the first one).
 const DAILY = process.env.DEMO_DAILY === "1";
-const BASE = DAILY ? MAIN + "/no-plan" : MAIN;
+// The pass for Today after the ride (run before the main one, which needs the coach's answer about that ride).
+const EVENING = process.env.DEMO_EVENING === "1";
+const BASE = DAILY ? MAIN + "/no-plan" : EVENING ? MAIN + "/evening" : MAIN;
 if (!OUT) {
   console.error("usage: node demo/snapshot.mjs <out-dir> [base-path]");
   process.exit(1);
@@ -44,7 +47,7 @@ const REAL_TODAY = iso(new Date());
 const TODAY = process.env.DEMO_TODAY || add(REAL_TODAY, -((dow(REAL_TODAY) - 3 + 7) % 7));
 // The app reads the clock itself: freeze it at 07:30 that morning, so the pages are the same on every build.
 {
-  const FIXED = Date.parse(TODAY + "T07:30:00Z");
+  const FIXED = Date.parse(TODAY + "T" + (EVENING ? "19:30" : "07:30") + ":00Z");
   const RealDate = Date;
   globalThis.Date = class extends RealDate {
     constructor(...a) { super(...(a.length ? a : [FIXED])); }
@@ -109,7 +112,7 @@ const currentPlan = () => planCache;
 
 function rideFor(d) {
   const s = sessionOn(currentPlan(), d);
-  if (!s || MISSED.has(d) || d >= TODAY) return null;
+  if (!s || MISSED.has(d) || d > TODAY || (d === TODAY && !EVENING)) return null;
   const w = workoutById(s.workoutId);
   if (!w) return null;
   const k = (x) => d + x;
@@ -122,7 +125,7 @@ function rideFor(d) {
     type: indoor ? "VirtualRide" : "Ride",
     trainer: indoor,
     name: indoor ? w.name : "Morning ride",
-    start_date_local: d + "T07:05:00",
+    start_date_local: d + (d === TODAY ? "T17:30:00" : "T07:05:00"),
     moving_time: time,
     elapsed_time: time + 120,
     icu_training_load: Math.round(w.tss * (time / w.duration) * (0.95 + jitter(k("l"), 0.06))),
@@ -167,6 +170,22 @@ function earlierFor(d) {
   const run = dow(d) === 3 || dow(d) === 7;
   const time = load * (run ? 58 : 66);
   return { id: "demo-e-" + d, type: run ? "Run" : "Ride", name: run ? "Easy run" : "Endurance ride", start_date_local: d + "T07:05:00", moving_time: time, elapsed_time: time + 90, distance: Math.round(time * (run ? 2.9 : 7.9)), icu_training_load: load, average_heartrate: run ? 146 : 134, max_heartrate: run ? 161 : 156 };
+}
+// The whole year, only for Your 2026 (year.tsx): the months before the plan too, more in summer, with climbing, FTP
+// and fitness on every activity.
+function yearActivities(oldest, newest) {
+  const out = [];
+  for (let d = oldest; d <= newest; d = add(d, 1)) {
+    const month = +d.slice(5, 7), season = 1 + 0.45 * Math.sin(((month - 4) / 12) * 2 * Math.PI);
+    const early = d < PLAN_START;
+    for (const a of early ? [rnd(d + "off") < 0.14 ? null : earlierFor(d), liftFor(d)] : activities(d, d)) {
+      if (!a) continue;
+      const k = early && a.id.startsWith("demo-e-") ? season * (dow(d) === 6 ? 1.35 : 1) : 1;
+      const distance = Math.round((a.distance || 0) * k), ride = /Ride$/.test(a.type);
+      out.push({ ...a, moving_time: Math.round(a.moving_time * k), distance, total_elevation_gain: a.distance && !a.trainer ? Math.round((distance / 1000) * (ride ? 7 : 5) * (0.7 + rnd(d + "up") * 0.7)) : 0, icu_ftp: ride ? Math.min(FTP, Math.round(226 + month * 1.6)) : null, icu_ctl: Math.round((early ? 30 + 9 * (season - 1) * 2 : 33) * 10) / 10 });
+    }
+  }
+  return out;
 }
 function activities(oldest, newest) {
   const out = [];
@@ -307,6 +326,7 @@ function noteFor(ctx) {
   if (/no ride/.test(today)) return `Rest day: nothing planned, which is where the fitness from this week's rides sinks in. ${next ? `Next up is ${next.name} on ${dayName(next.date)}.` : ""}`.trim();
   const t = ss.find((s) => s.date === day);
   if (!t) return "Ride as planned and keep the easy parts truly easy.";
+  if (t.status === "done") return `Well done, ${t.name} is in the bag. Sessions like this are what lift the power you can hold for a long climb. Eat something with carbs and protein now, and keep tomorrow easy: it's a strength day.`;
   const w = workoutById(t.id);
   const hard = w && !["endurance", "recovery"].includes(w.cat);
   return hard
@@ -377,7 +397,7 @@ function chatAnswer(body) {
     const missed = past.filter((s) => s.status === "missed");
     const load = done.reduce((t, s) => t + s.load, 0);
     const form = (lineWith(ctx, "Readiness today").match(/Form (-?\d+)/) || [])[1];
-    return text(`Going well. Lately you rode ${done.length} of ${past.length} planned sessions${missed.length ? ` (${missed.map((s) => dayName(s.date)).join(", ")} was missed, and the plan simply moved on)` : ""}, about ${load} load in total. ${form != null ? `Form is ${form}, ${+form < -20 ? "a solid training block: keep sleep high" : "so you're absorbing the work well"}.` : ""} FTP has gone from ${FTP_START} to ${FTP} W since the plan started.`.trim());
+    return text(`Going well. ${past.length === 1 ? (done.length ? "You did your last planned ride" : "You missed your last planned ride") : `Lately you rode ${done.length} of ${past.length} planned sessions`}${missed.length ? ` (${missed.map((s) => dayName(s.date)).join(", ")} was missed, and the plan simply moved on)` : ""}, about ${load} load in total. ${form != null ? `Form is ${form}, ${+form < -20 ? "a solid training block: keep sleep high" : "so you're absorbing the work well"}.` : ""} FTP has gone from ${FTP_START} to ${FTP} W since the plan started.`.trim());
   }
   if (/threshold run/i.test(question)) {
     const day = today || TODAY;
@@ -533,7 +553,7 @@ globalThis.fetch = async (input, init = {}) => {
     ]);
   if (p === "/athlete/0/wellness") return Response.json(wellness(q("oldest"), q("newest")));
   if (p === "/athlete/0/activity-power-curves") return Response.json(powerCurves(q("secs").split(",").map(Number)));
-  if (p === "/athlete/0/activities") return Response.json(activities(q("oldest"), q("newest")));
+  if (p === "/athlete/0/activities") return Response.json((q("fields")?.includes("total_elevation_gain") ? yearActivities : activities)(q("oldest"), q("newest") > TODAY ? TODAY : q("newest")));
   if (/^\/activity\/[^/]+\/streams$/.test(p)) return Response.json(streams(p.split("/")[2]));
   if (p === "/athlete/0/events/bulk") return Response.json(JSON.parse(init.body).map((e) => ({ id: eventId++, ...e })));
   if (/^\/athlete\/0\/events\/\d+$/.test(p)) return new Response("", { status: 200 });
@@ -665,7 +685,17 @@ if (DAILY) {
 // ---------- crawl and write ----------
 const SKIP = [/^\/settings/, /^\/privacy/, /^\/logout/, /^\/login/, /^\/coach\/reply/, /^\/refresh/];
 // Pages the no-plan demo links to in the main one.
-const IN_MAIN = [/^\/workouts/];
+const IN_MAIN = EVENING ? [new RegExp(`^/(?!(day|share)/${TODAY}|$)`)] : DAILY ? [/^\/workouts/] : [];
+// "Ask" on a finished ride opens the coach with a question about it: the question, with the canned answer.
+const asks = {};
+async function askAbout(route, rel) {
+  const q = new URL(rel, ORIGIN).searchParams.get("ask"), d = route.match(/\d{4}-\d\d-\d\d/)?.[0] || TODAY;
+  if (!q || asks[q]) return;
+  const s = sessionOn(await loadPlan(env), d), line = s?.actual?.debrief;
+  if (!line) return;
+  const missed = (s.actual.score ?? 10) < 8;
+  asks[q] = { reply: plainDates(`${missed ? "A useful ride, even if it wasn't all to plan." : "That was a good one."} What I see in it: ${line.replace(/\.$/, "")}. Next time, ${missed ? "start the first effort a little under target so there's something left for the last one" : /^steady/.test(line) ? "hold the same even power for a little longer" : "keep the same start and let the last effort be the strongest"}.`), changes: [] };
+}
 const KEEP_PARAMS = new Set(["c", "d", "s", "do"]); // library filters (category, length, sport) and the season simulator's change; other query strings (flash messages, "for" a day) are dropped
 function staticPath(rel) {
   const u = new URL(rel, ORIGIN);
@@ -674,6 +704,8 @@ function staticPath(rel) {
   if (params.length) path += "/q-" + params.map(([k, v]) => `${k}-${v}`).join("_");
   return { route: u.pathname + (params.length ? "?" + new URLSearchParams(params) : ""), href: BASE + path + "/" + u.hash, file: join(path, "index.html") };
 }
+const attr = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const askLinks = [];
 const pages = new Map(); // route -> html
 const queue = ["/"];
 const seen = new Set(queue);
@@ -686,19 +718,22 @@ while (queue.length) {
   }
   let html = await res.text();
   html = html.replace(/href="\/watts-next([^"]*)"/g, (all, rel) => {
-    const r = (rel || "/").replace(/&amp;/g, "&"); // JSX pages write & in links as &amp; (valid HTML)
+    const r = (rel || "/").replace(/&#39;/g, "%27").replace(/&amp;/g, "&"); // JSX pages write & in links as &amp; (valid HTML)
+    const ask = r.startsWith("/coach?ask=") ? r.slice("/coach".length) : "";
+    if (ask) askLinks.push([route, r]);
     if (SKIP.some((re) => re.test(r))) return `href="#" data-demo-off`;
     if (/\.(png|webmanifest|js)$/.test(r)) return all;
     const sp = staticPath(r);
-    if (DAILY && IN_MAIN.some((re) => re.test(r))) return `href="${MAIN}${sp.href.slice(BASE.length)}"`;
+    if (IN_MAIN.some((re) => re.test(r))) return `href="${MAIN}${sp.href.slice(BASE.length)}${attr(ask)}"`;
     if (!seen.has(sp.route)) {
       seen.add(sp.route);
       queue.push(sp.route);
     }
-    return `href="${sp.href}"`;
+    return `href="${sp.href}${attr(ask)}"`;
   });
   pages.set(route, html);
 }
+for (const [route, r] of askLinks) await askAbout(route, r);
 
 function finish(html, route) {
   // Forms keep their real actions (demo.js stops them); point them under the demo path for readability.
@@ -719,17 +754,28 @@ function finish(html, route) {
   html = html.replace(/<input type="file" id="photo"([^>]*?)\/?>/, '<input type="file" id="photo"$1 disabled tabindex="-1" aria-hidden="true">').replace('<label for="photo" class="pbtn"', '<label class="pbtn" role="button" tabindex="0"');
   // demo.js and demo.css carry a version, so a browser holding an older copy picks up the new one.
   const v = (f) => createHash("sha256").update(readFileSync(join(HERE, f))).digest("hex").slice(0, 10);
-  const extra = `<link rel="stylesheet" href="${BASE}/demo.css?v=${v("demo.css")}"><script>window.DEMO=${JSON.stringify({ base: BASE, home: "/portfolio", replies: route === "/coach" ? replies : null, drafts: route === "/coach" ? drafts : null, photo: route === "/coach" && !DAILY ? photo : null, daily: DAILY })}</script><script src="${BASE}/demo.js?v=${v("demo.js")}"></script>`;
+  const extra = `<link rel="stylesheet" href="${BASE}/demo.css?v=${v("demo.css")}"><script>window.DEMO=${JSON.stringify({ base: BASE, home: "/portfolio", replies: route === "/coach" ? replies : null, drafts: route === "/coach" ? drafts : null, photo: route === "/coach" && !DAILY ? photo : null, daily: DAILY, evening: EVENING, main: MAIN })}</script><script src="${BASE}/demo.js?v=${v("demo.js")}"></script>`;
   html = html.replace("</head>", extra + "</head>");
   // The demo-only suggestions, after the app's own.
   if (route === "/coach") {
-    const attr = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
     html = html.replace(/(<form[^>]*class="sugg"[^>]*>[\s\S]*?)(<\/form>)/, (all, head, end) => head + DEMO_SUGGESTIONS.map((t) => `<button type="submit" name="q" value="${attr(t)}">${attr(t)}</button>`).join("") + end);
   }
   html = html.replace(/<body([^>]*)>/, `<body$1><div class="demo-bar"><span><b>Demo</b> with made-up sample data. Changes aren't saved.</span><span class="demo-links">${DAILY ? `<a href="${MAIN}/">See it with a plan</a>` : `<a href="${MAIN}/no-plan/">See it without a plan</a>`}<a href="/portfolio">← Portfolio</a></span></div>`);
   return html;
 }
 
+// The evening pass first: the coach's answer about today's ride goes on the main Coach page.
+const EVE = OUT.replace(/\/$/, "") + "-evening", ASK = join(EVE, "ask.json");
+const pass = (out, extra) => {
+  const r = spawnSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), out, MAIN], { stdio: "inherit", env: { ...process.env, DEMO_TODAY: TODAY, ...extra } });
+  if (r.status !== 0) process.exit(1);
+};
+if (!DAILY && !EVENING) {
+  pass(EVE, { DEMO_EVENING: "1" });
+  Object.assign(asks, JSON.parse(readFileSync(ASK, "utf8")));
+  rmSync(ASK);
+}
+if (!EVENING) Object.assign(replies, asks);
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 let bytes = 0;
@@ -744,9 +790,10 @@ const icon = pwaResponse("/watts-next", "/icon-192.png", "GET");
 writeFileSync(join(OUT, "icon-192.png"), Buffer.from(await icon.arrayBuffer()));
 copyFileSync(join(HERE, "demo.css"), join(OUT, "demo.css"));
 copyFileSync(join(HERE, "demo.js"), join(OUT, "demo.js"));
-if (!DAILY) copyFileSync(join(HERE, "whiteboard.jpg"), join(OUT, "whiteboard.jpg")); // the sample photo the demo's camera button sends
+if (EVENING) writeFileSync(join(OUT, "ask.json"), JSON.stringify(asks));
+if (!DAILY && !EVENING) copyFileSync(join(HERE, "whiteboard.jpg"), join(OUT, "whiteboard.jpg")); // the sample photo the demo's camera button sends
 console.log(`wrote ${pages.size} pages (${Math.round(bytes / 1024)} KB) to ${OUT}, today = ${TODAY}`);
-if (!DAILY) {
-  const r = spawnSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), join(OUT, "no-plan"), MAIN], { stdio: "inherit", env: { ...process.env, DEMO_DAILY: "1", DEMO_TODAY: TODAY } });
-  if (r.status !== 0) process.exit(1);
+if (!DAILY && !EVENING) {
+  renameSync(EVE, join(OUT, "evening"));
+  pass(join(OUT, "no-plan"), { DEMO_DAILY: "1" });
 }
