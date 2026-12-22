@@ -139,12 +139,14 @@ export const StatusMark = ({ s }: { s: any }) =>
 
 // ---------- a finished workout ----------
 
+/** The score in words. */
+export const scoreVerdict = (score: number) => (score >= 9 ? "Spot on." : score >= 8 ? "Close to the plan." : score >= 6 ? "Partly to plan." : "Quite far from the plan.");
 // The parts show what was compared: "time 53 of 45 min (fine up to +30%)", "TSS 32 of 31".
 export function ScoreLine({ s, w = null }: { s: any; w?: Partial<Workout> | null }) {
   const a = s?.actual;
   if (!a || a.score == null) return null;
   const sc = a.scored || {};
-  const verdict = a.score >= 9 ? "Spot on." : a.score >= 8 ? "Close to the plan." : a.score >= 6 ? "Partly to plan." : "Quite far from the plan.";
+  const verdict = scoreVerdict(a.score);
   const pct = (x: any) => (x == null ? "" : Math.round(x * 100) + "%");
   const mins = (sec: any) => Math.round((sec || 0) / 60);
   const parts = [
@@ -220,7 +222,6 @@ export function RideSummary({ s, cards = false }: { s: any; cards?: boolean }) {
       ["Load", `${a.load} TSS`],
     ] as ([string, any] | null)[]
   ).filter((x): x is [string, any] => !!x);
-  const o = cards ? null : a.also;
   return (
     <>
       <div class="ridehead">
@@ -235,13 +236,18 @@ export function RideSummary({ s, cards = false }: { s: any; cards?: boolean }) {
           </div>
         ))}
       </dl>
-      {o ? (
+      <AlsoLine s={s} cards={cards} />
+    </>
+  );
+}
+/** "Also: 2 commutes": the day's other rides, unless they have cards of their own (`cards`). */
+export function AlsoLine({ s, cards = false }: { s: any; cards?: boolean }) {
+  const o = cards ? null : s?.actual?.also;
+  return o ? (
         <p class="note m-0">
           Also: {o.commutes === o.n ? `${o.n} commute${o.n > 1 ? "s" : ""}` : o.commutes ? `${o.n} more rides (${o.commutes} commute${o.commutes > 1 ? "s" : ""})` : `${o.n} more ride${o.n > 1 ? "s" : ""}`} · {Math.round((o.time || 0) / 60)} min · {o.load} TSS. They count for your weekly load and fatigue, not this workout's score.
         </p>
-      ) : null}
-    </>
-  );
+  ) : null;
 }
 // bare: the big graph on Today, which has no heart rate scale on the right.
 export const RideLegend = ({ trace, steps, bare = false }: { trace: any; steps?: any; bare?: boolean }) =>

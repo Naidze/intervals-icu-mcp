@@ -162,7 +162,7 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
 
   const shapes: Child[] = [], labels: Child[] = [];
   const tags: Child[] = [], used = new Set<number>();
-  let tagged = "";
+  const tagged = new Set<string>();
   const pctAt = (s: any, fr: number) => (s.p != null ? s.p : s.from + (s.to - s.from) * fr);
   for (const pc of pieces) {
     const s: any = segs[pc.seg];
@@ -175,7 +175,7 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
       used.add(z);
       // Each target once, where it first comes up: the reps after it are the same.
       const tag = s.p != null && !skip && s.p > u.work ? u.tag(s.p, s.d) : null;
-      if (tag && tag !== tagged) tags.push(<span style={`left:${f(Math.min(88, (x0 / W) * 100))}%;top:${f((y(s.p) / H) * 100)}%`}>{(tagged = tag)}</span>);
+      if (tag && !tagged.has(tag)) tags.push(<span style={`left:${f(Math.min(88, (x0 / W) * 100))}%;top:${f((y(s.p) / H) * 100)}%`}>{tag}</span>), tagged.add(tag);
     }
     if (s.p != null) {
       shapes.push(<rect class={cls} style={fill} x={f(x0)} y={f(y(s.p))} width={f(Math.max(x1 - x0 - (compact ? 0 : 0.6), 0.6))} height={f(y(0) - y(s.p))} />);
@@ -190,6 +190,14 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
       const p0 = pctAt(s, pc.f0), p1 = pctAt(s, pc.f1);
       shapes.push(<polygon class={cls} style={fill} points={`${f(x0)},${f(y(0))} ${f(x0)},${f(y(p0))} ${f(x1)},${f(y(p1))} ${f(x1)},${f(y(0))}`} />);
     }
+  }
+
+  // An easy workout has no hard step to name: its longest steady one gets the label.
+  if (hero && !tags.length) {
+    const main = pieces.filter((p) => !("skip" in p) && segs[p.seg]?.p != null).sort((a, b) => b.g1 - b.g0 - (a.g1 - a.g0))[0];
+    const s: any = main && segs[main.seg];
+    const tag = s && u.tag(s.p, s.d);
+    if (tag) tags.push(<span style={`left:${f(Math.min(88, (x(main.g0) / W) * 100))}%;top:${f((y(s.p) / H) * 100)}%`}>{tag}</span>);
   }
 
   // Where each pin's moment is on the graph; pins of parts that aren't drawn are left out.

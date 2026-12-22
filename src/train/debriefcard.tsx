@@ -44,7 +44,9 @@ function rows(reps: Rep[]) {
   return out;
 }
 
-function Reps({ d }: { d: DebriefT }) {
+/** How many reps the debrief lists one by one (none for a single effort). */
+export const repCount = (data: DebriefData) => (data && data.d.reps.length > 1 ? data.d.reps.length : 0);
+export function Reps({ d }: { d: DebriefT }) {
   if (d.reps.length < 2) return null;
   const list = rows(d.reps), target = d.reps[0].target;
   // Bars run from 60% of the target, so a few watts more or less can be seen; the tick marks the target.
@@ -53,7 +55,7 @@ function Reps({ d }: { d: DebriefT }) {
   const tone = (w: number) => (w >= target * 0.96 ? "good" : w >= target * 0.9 ? "ok" : "watch");
   return (
     <>
-      <h3>
+      <h3 class="dbreps-h">
         Rep by rep <span>target {target} W</span>
       </h3>
       <ol class="dbreps">
@@ -73,10 +75,13 @@ function Reps({ d }: { d: DebriefT }) {
   );
 }
 
-export function Debrief({ base, date, data }: { base: string; date: Day; data: DebriefData }) {
+/** The coach page with a question about this ride filled in. */
+export const askHref = (base: string, date: Day) => `${base}/coach?ask=${encodeURIComponent(`Let's talk about my ride on ${day(date)}. What went well, and what should I do differently next time?`)}`;
+
+// short: the moments, the ride before and the tip; the day page has the reps and Ask in rows of their own.
+export function Debrief({ base, date, data, short = false }: { base: string; date: Day; data: DebriefData; short?: boolean }) {
   if (!data) return null;
   const { d, cmp } = data;
-  const ask = `Let's talk about my ride on ${day(date)}. What went well, and what should I do differently next time?`;
   return (
     <section class="debrief" aria-label="Ride debrief">
       <ol class="dbmoments">
@@ -92,7 +97,7 @@ export function Debrief({ base, date, data }: { base: string; date: Day; data: D
           </li>
         ))}
       </ol>
-      <Reps d={d} />
+      {short ? null : <Reps d={d} />}
       {cmp ? (
         <>
           <h3>
@@ -113,10 +118,10 @@ export function Debrief({ base, date, data }: { base: string; date: Day; data: D
         </>
       ) : null}
       <p class="dbtip">{d.tip}</p>
-      {base ? (
+      {base && !short ? (
         <div class="cardfoot">
           <span>Want to go deeper? Your coach has these numbers.</span>
-          <a class="btn ghost small" href={`${base}/coach?ask=${encodeURIComponent(ask)}`}>
+          <a class="btn ghost small" href={askHref(base, date)}>
             Ask
           </a>
         </div>
