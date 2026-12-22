@@ -15,6 +15,7 @@ import { pastRides } from "./debrief.js";
 import { OkMark, PlanMark } from "./cards.js";
 import { isStrengthDay, logChanges } from "./adapt.js";
 import { carryGym, gymAhead, gymOn } from "./gym.js";
+import { carryAuto } from "./gymplan.js";
 import { focusNewPlan } from "./profilepage.js";
 import { aiFillPlan } from "./aiplan.js";
 import { runDaily } from "./daily.js";
@@ -216,11 +217,27 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
             <span class="st">{plan.lifts?.[d] ? <OkMark /> : null}</span>
             <span class="d">{dayLabel(d)}</span>
             <a href={`${base}/day/${d}`}>{plan.lifts?.[d]?.name ? plan.lifts[d].name : planned(d)?.s.n || "Strength training"}</a>
-            <span class="r">{planned(d) ? "Strength" : "Your session"}</span>
+            <span class="r">{planned(d) ? (planned(d)!.e.done ? "Strength, done" : "Strength") : "Your session"}</span>
             {planned(d) ? <span class="du">{planned(d)!.e.min} min</span> : <span></span>}
           </li>
         ),
       }));
+    // Mobility goes under what else the day has.
+    const mob = [0, 1, 2, 3, 4, 5, 6]
+      .map((i) => addDays(w.start, i))
+      .flatMap((d) => gymOn(plan, d).filter((x) => x.s.kind === "mobility").map((x) => ({
+        date: d,
+        k: 3,
+        el: (
+          <li class={rowClass(d, today, "mobrow")}>
+            <span class="st">{x.e.done ? <OkMark /> : null}</span>
+            <span class="d"></span>
+            <a href={`${base}/day/${d}`}>{x.s.n}</a>
+            <span class="r">{x.s.physio ? "Physio" : "Mobility"}</span>
+            <span class="du">{x.e.min} min</span>
+          </li>
+        ),
+      })));
     // Every other day of the plan is a rest day, shown in its place too.
     const taken = new Set([...gym, ...rides].map((x) => x.date));
     const rest = [0, 1, 2, 3, 4, 5, 6]
@@ -239,7 +256,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
           </li>
         ),
       }));
-    const items = [...gym, ...rides, ...rest].sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k);
+    const items = [...gym, ...rides, ...rest, ...mob].sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k);
     return (
       <details class="wkrow">
         <summary>
@@ -273,7 +290,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
                 <span class="st"></span>
                 <span class="note">No {isRunGoal(plan.goal) ? "runs" : "rides"} this week.</span>
               </li>
-              {[...gym, ...rest].sort((a, b) => a.date.localeCompare(b.date)).map((x) => x.el)}
+              {[...gym, ...rest, ...mob].sort((a, b) => a.date.localeCompare(b.date)).map((x) => x.el)}
             </>
           )}
         </ul>
@@ -321,6 +338,10 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
               <b>Your usual week</b>
               <span>Days and hours you normally ride</span>
             </a>
+            <a href={`${base}/plan/strength`}>
+              <b>Strength and mobility</b>
+              <span>Your coach's days, or planned here</span>
+            </a>
             <a href={`${base}/plan/new`}>
               <b>New plan</b>
               <span>Start over with a new goal</span>
@@ -350,6 +371,9 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
       ) : null}
       {q("undone") ? <div class="flash ok">Your plan is back as it was.</div> : null}
       {q("offgone") ? <div class="flash ok">Time off cancelled. Those days are riding days again.</div> : null}
+      {q("gym") ? (
+        <div class={q("gymlate") ? "flash err" : "flash ok"}>{q("gymlate") ? "Saved, but Intervals.icu couldn't be reached. Use Sync now in a moment." : "Strength and mobility saved. You'll find the sessions in the weeks below."}</div>
+      ) : null}
       {q("week") ? (
         <div class="flash ok">Plan updated for your new week.{aiFlash}</div>
       ) : q("syncerr") ? (
@@ -504,7 +528,7 @@ function WeekCards({ prev, plan, sport = plan && isRunGoal(plan.goal) ? "run" : 
       <div class="card">
         <h2 class="first">Strength training days</h2>
         <p class="note mt-0">
-          Your strength sessions are planned outside Watts Next (by you or a coach). No key <N word="ride" /> goes on them or the day after, and <N word="rides" /> on those days stay short and easy.
+          No key <N word="ride" /> goes on them or the day after, and <N word="rides" /> on those days stay short and easy. You do your own or your coach's sessions, or let Watts Next plan them: {plan ? <a href="strength">choose for each day</a> : "you choose that on the Plan page afterwards"}.
         </p>
         <div class="chks">
           {WEEKDAYS.map((name, i) => (
@@ -691,6 +715,7 @@ export async function createPlan(ctx: any, form: any, today: string) {
   plan.ftpStart = athlete?.ftp || null;
   if (old) plan.past = pastRides(old, today); // so a ride debrief can still look back past a new plan
   carryGym(plan, old, today);
+  carryAuto(plan, old);
   if (owner) await focusNewPlan(plan, owner, athlete, today, old);
   let aiNote = "";
   // Riders other than the owner have a few AI-built plans a day; past that the training rules build it.

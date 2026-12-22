@@ -576,7 +576,9 @@ export function logChanges(plan: Plan, changes: any, at: string) {
 // ({ "YYYY-MM-DD": { ride } }, made from a single day; ride is what was planned there, to bring back).
 // plan.strengthOff ({ "YYYY-MM-DD": true }) skips one weekly strength day: that date is a normal day.
 const isoDow = (day: Day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
-export const isWeeklyStrength = (plan: Plan, day: Day) => (plan.strength || []).includes(isoDow(day)) && !plan.strengthOff?.[day];
+// One that Watts Next plans (plan.gymAuto) is off on a day to rest, and from two days before the event.
+const isAutoOff = (plan: Plan, day: Day) => !!plan.gymAuto?.days?.includes(isoDow(day)) && (plan.gymRest === day || (plan.goal.type === "event" && day >= addDays(plan.goal.date!, -2)));
+export const isWeeklyStrength = (plan: Plan, day: Day) => (plan.strength || []).includes(isoDow(day)) && !plan.strengthOff?.[day] && !isAutoOff(plan, day);
 // A weekly strength weekday the rider skipped this once.
 export const isStrengthSkipped = (plan: Plan, day: Day) => !!plan.strengthOff?.[day] && (plan.strength || []).includes(isoDow(day));
 export const isStrengthDay = (plan: Plan, day: Day) => isWeeklyStrength(plan, day) || !!plan.strengthDates?.[day];

@@ -8,6 +8,7 @@ import { isStrengthDay, sessionsOn } from "./adapt.js";
 import { gymDone, gymOn, mobilityLine, strengthWhose } from "./gym.js";
 import { makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength } from "./manage.js";
 import { buildDraft } from "./custom.js";
+import { autoDays } from "./gymplan.js";
 import { modelById, ownZones } from "./hrmodels.js";
 import { ABILITY } from "./profile.js";
 import { PHASES, allSessions, isRunGoal, minutesOn, weekLoad, weekOf } from "./plan.js";
@@ -654,7 +655,7 @@ export function planContext(plan: any, today: string, athlete: any, { back = 7, 
     "Weeks (number: Monday to Sunday, phase, load): " +
       plan.weeks.filter((w: any) => addDays(w.start, 6) >= addDays(today, -7)).slice(0, 8)
         .map((w: Week) => `week ${w.n}: ${w.start} to ${addDays(w.start, 6)}, ${PHASES[w.phase].name}${w.recovery ? ", RECOVERY WEEK" : ""}, ${weekLoad(w)} TSS`).join("; "),
-    `Strength training days (set by the rider's own coach; never plan hard rides on them or the day after): ${(plan.strength || []).map((d: number) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d - 1]).join(", ") || "none"}.${Object.keys(plan.strengthDates || {}).length ? ` One-off strength days: ${Object.keys(plan.strengthDates).sort().join(", ")}.` : ""}${Object.keys(plan.strengthOff || {}).length ? ` Skipped this once (normal days, no strength): ${Object.keys(plan.strengthOff).sort().join(", ")}.` : ""}`,
+    `Strength training days (${autoDays(plan).length ? `${autoDays(plan).map((d) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d - 1]).join(", ")} planned by Watts Next, any other set by the rider's own coach` : "set by the rider's own coach"}; never plan hard rides on them or the day after): ${(plan.strength || []).map((d: number) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d - 1]).join(", ") || "none"}.${Object.keys(plan.strengthDates || {}).length ? ` One-off strength days: ${Object.keys(plan.strengthDates).sort().join(", ")}.` : ""}${Object.keys(plan.strengthOff || {}).length ? ` Skipped this once (normal days, no strength): ${Object.keys(plan.strengthOff).sort().join(", ")}.` : ""}`,
     strengthLine(plan, today),
     `Riding time per weekday (min): ${JSON.stringify(plan.days)}.`,
     plan.focus && ABILITY[plan.focus.id] ? `Weak spot from the rider's ${isRunGoal(plan.goal) ? "pace" : "power"} profile: ${ABILITY[plan.focus.id].about}. On purpose, a key ${isRunGoal(plan.goal) ? "run" : "ride"} trains it ${plan.focus.every === 2 ? "every two or three weeks" : "about once a month"}.` : "",

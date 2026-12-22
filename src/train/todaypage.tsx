@@ -540,7 +540,9 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
                 ? `You're taking today off: ${offName} is skipped and off your Intervals.icu calendar.`
                 : strength && !lifted && !gymDone(plan, today)
                   ? `${gymOn(plan, today).find((x) => x.s.kind === "strength")?.s.n || "Strength session"} today, no ${run ? "run" : "ride"}.`
-                  : ""}{" "}
+                  : plan.gymRest === today
+                    ? "Strength is off today so you can recover."
+                    : ""}{" "}
             {nextText || (off || strength ? "" : "Nothing else planned.")}
           </p>
         </Hero>

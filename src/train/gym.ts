@@ -146,7 +146,7 @@ export const SPORT_TEXT = { ride: "For cycling", run: "For running", both: "For 
 
 // ---------- the rider's equipment ----------
 const KIT_KEY = "train:kit";
-const cleanKit = (v: any): Kit[] => KITS.filter((k) => Array.isArray(v) && v.includes(k));
+export const cleanKit = (v: any): Kit[] => KITS.filter((k) => Array.isArray(v) && v.includes(k));
 /** What the rider has, or null when they never said. */
 export async function loadKit(env: Env): Promise<Kit[] | null> {
   const v = await env.USERS.get<any>(KIT_KEY, "json").catch(() => null);
@@ -224,12 +224,14 @@ export interface GymEntry {
   ev?: number;
   /** An own session as it was put there: it stays on the day when the rider deletes it from their list. */
   own?: GymSession;
+  /** Put there by the plan (gymplan.ts), not by the rider: it may change with the plan. */
+  auto?: true;
   /** Followed to the end (or part of it) in the app: minutes, sets done of all, effort 1-10. */
   done?: { min: number; sets: number; of: number; rpe?: number };
 }
-const sessionOf = (e: GymEntry) => e.own || gymById(e.id);
-const slotOf = (s: GymSession) => (s.physio ? "physio" : s.kind);
-const entryOf = (s: GymSession, items: GymItem[]): GymEntry => ({ id: s.id, min: gymMinutes(s, items), x: items.map((i) => i.x.id).filter(Boolean), ...(s.own ? { own: s } : {}) });
+export const sessionOf = (e: GymEntry) => e.own || gymById(e.id);
+export const slotOf = (s: GymSession) => (s.physio ? "physio" : s.kind);
+export const entryOf = (s: GymSession, items: GymItem[]): GymEntry => ({ id: s.id, min: gymMinutes(s, items), x: items.map((i) => i.x.id).filter(Boolean), ...(s.own ? { own: s } : {}) });
 export const gymOn = (plan: Plan | null | undefined, date: Day): { s: GymSession; e: GymEntry }[] =>
   ((plan?.gym?.[date] || []) as GymEntry[]).flatMap((e) => (sessionOf(e) ? [{ s: sessionOf(e)!, e }] : []));
 
@@ -251,14 +253,17 @@ export async function sendGym(cred: any, s: GymSession, items: GymItem[], date: 
   return (Array.isArray(out) ? out : [])[0]?.id;
 }
 
-/** Sends the sessions ahead that aren't on the calendar yet (just added, or Intervals.icu was down then). */
-export async function sendNewGym(cred: any, plan: Plan, today: Day) {
-  const fresh = gymAhead(plan, today).filter((x) => x.e.ev == null && !x.e.done);
-  for (const { s, e, date } of fresh) e.ev = await sendGym(cred, s, gymItems(s, [], e.x), date);
+/** Sends the sessions ahead that aren't on the calendar yet (just added, or Intervals.icu was down then). The plan's own ones go up to `end`, like the rides. */
+export async function sendNewGym(cred: any, plan: Plan, today: Day, end: Day) {
+  const fresh = gymAhead(plan, today).filter((x) => x.e.ev == null && !x.e.done && !(x.e.auto && x.date > end));
+  if (!fresh.length) return 0;
+  const events = fresh.map(({ s, e, date }) => gymEvent(s, gymItems(s, [], e.x), date));
+  const out = await intervals(cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify(events) }), list = Array.isArray(out) ? out : [];
+  fresh.forEach((x, i) => (x.e.ev = (list.find((v) => v?.external_id === events[i].external_id) || list[i])?.id));
   return fresh.length;
 }
 
-const drop = (plan: Plan, date: Day, gone: (s: GymSession) => boolean) => {
+export const drop = (plan: Plan, date: Day, gone: (s: GymSession) => boolean) => {
   const kept: GymEntry[] = [];
   for (const e of (plan.gym?.[date] || []) as GymEntry[]) {
     const s = sessionOf(e);
@@ -288,6 +293,8 @@ export function putGym(plan: Plan, s: GymSession, items: GymItem[], date: Day, t
 export function takeGymOff(plan: Plan, date: Day, id: string, today: Day): { error?: string; text?: string; changes?: any[] } {
   const s = gymOn(plan, date).find((x) => x.s.id === id)?.s;
   if (!s || date < today) return { error: "Nothing to take off there." };
+  // One the plan put there: not again on this day.
+  if (plan.gym![date].some((e) => e.id === id && e.auto)) plan.gymSkip = { ...(plan.gymSkip || {}), [date]: [...(plan.gymSkip?.[date] || []), slotOf(s)] };
   drop(plan, date, (o) => o.id === id);
   return { text: `Took ${s.n} off ${date}.`, changes: [] };
 }
@@ -317,7 +324,8 @@ export const gymAhead = (plan: Plan | null, today: Day) => Object.keys(plan?.gym
 export function carryGym(plan: Plan, old: Plan | null, today: Day) {
   const ahead = gymAhead(old, today);
   for (const { s, e, date } of ahead) {
-    if (!weekOf(plan, date)) {
+    // What the old plan put there itself goes: the new one puts its own (fillGym).
+    if (!weekOf(plan, date) || (e.auto && !e.done)) {
       if (e.ev != null) (plan.pendingDeletes = plan.pendingDeletes || []).push(e.ev);
       continue;
     }
@@ -328,7 +336,7 @@ export function carryGym(plan: Plan, old: Plan | null, today: Day) {
 /** For the AI coach: whose strength day it is, and any mobility session. */
 export const strengthWhose = (plan: Plan, date: Day) => {
   const s = gymOn(plan, date).find((x) => x.s.kind === "strength");
-  return s ? `with "${s.s.n}" (${s.e.min} min) ${s.s.own ? "that they built themselves" : "from the strength library"}${s.e.done ? `, already done: ${s.e.done.sets} of ${s.e.done.of} sets in ${s.e.done.min} min${s.e.done.rpe ? `, effort ${s.e.done.rpe}/10` : ""}` : ""}` : "with the rider's own coach";
+  return s ? `with "${s.s.n}" (${s.e.min} min) ${s.s.own ? "that they built themselves" : s.e.auto ? "planned by Watts Next" : "from the strength library"}${s.e.done ? `, already done: ${s.e.done.sets} of ${s.e.done.of} sets in ${s.e.done.min} min${s.e.done.rpe ? `, effort ${s.e.done.rpe}/10` : ""}` : ""}` : "with the rider's own coach";
 };
 export const mobilityLine = (plan: Plan, date: Day) => {
   const on = gymOn(plan, date), m = on.find((x) => x.s.kind === "mobility" && !x.s.physio), p = on.find((x) => x.s.physio);
