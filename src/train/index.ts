@@ -25,7 +25,8 @@ import { garminSnapshot, getSnapshot, getTE, putSnapshot } from "./garminready.j
 import { applyThresholds, getThrSkip, skipThresholds } from "./garminthr.js";
 import { readinessPage } from "./readypage.js";
 import { LOGIN_ERRORS, TOKEN_ERR, loginPage, settingsPage, waitingPage } from "./settingspage.js";
-import { dailyProgressPage, dayAction, dayPage, progressPage } from "./daypages.js";
+import { dayAction, dayPage } from "./daypages.js";
+import { dailyProgressPage, progressPage } from "./progresspage.js";
 import { loadDebrief } from "./debriefcard.js";
 import { changeFocus, profilePage } from "./profilepage.js";
 import { recapYear, yearPage } from "./year.js";

@@ -1,4 +1,4 @@
-// Readiness from Garmin: the compact stats on Today (ReadyMini), the training status on Progress and the Readiness page (/readiness):
+// Readiness from Garmin: the compact stats on Today (ReadyMini) and the Readiness page (/readiness):
 // Body Battery as the big graph, then a row per metric that opens its chart. Drawn from the day's Garmin snapshot (garminready.js).
 
 import { addDays } from "../util.js";
@@ -40,7 +40,7 @@ const segs = (pts: [number, number, string][]) => {
 const STAGES = ["deep", "light", "rem", "awake"] as const;
 
 // ---------- small graphs for the tiles ----------
-function Spark({ vals, cls = "" }: { vals: (number | null)[]; cls?: string }) {
+export function Spark({ vals, cls = "" }: { vals: (number | null)[]; cls?: string }) {
   const v = vals.filter((x) => x != null);
   if (v.length < 2) return null;
   const lo = Math.min(...v), hi = Math.max(...v), w = 120, h = 34;
@@ -317,9 +317,9 @@ function FocusBars({ f }: { f: any }) {
 
 const SRC = `Worked out by Watts Next the way Garmin does it, from your Garmin sleep, HRV, Body Battery, stress and activity load. Garmin doesn't share its own Training Readiness, status or load figures outside its app, so these are estimates and can differ a little from your watch.`;
 
-// One metric: its name and what it means today, a dot (as on Today), the value and a tiny graph. Opens its full chart;
+// One metric (Progress uses the same rows): its name and what it means today, a dot when there's a verdict (as on Today), the value and a tiny graph. Opens its full chart;
 // with nothing to open (recovery, or no data) it's a plain row.
-function Metric({ id, name, sub, v, u = "", tone = "", spark, children }: { id: string; name: string; sub: Child; v: string; u?: string; tone?: string; spark?: Child; children?: Child }) {
+export function Metric({ id, name, sub, v, u = "", tone, spark, children }: { id: string; name: string; sub: Child; v: string; u?: string; tone?: string; spark?: Child; children?: Child }) {
   const row = (
     <>
       <span>
@@ -327,7 +327,7 @@ function Metric({ id, name, sub, v, u = "", tone = "", spark, children }: { id: 
         {sub ? <small>{sub}</small> : null}
       </span>
       <strong class={tone}>
-        <i></i>
+        {tone != null ? <i></i> : null}
         {v}
         {u ? <small> {u}</small> : null}
       </strong>
@@ -401,30 +401,6 @@ function Metrics({ snap }: { snap: any }) {
         <Metric {...val("load")} name="Acute load" sub="No data yet" />
       )}
     </div>
-  );
-}
-
-// Training status (Garmin-style status, VO2max, LTHR, Garmin's FTP when it differs), shown on Progress.
-export function TrainingStatus({ snap, athlete }: { snap: any; athlete: any }) {
-  if (!snap || !(snap.status || snap.vo2 || snap.hr?.lthr)) return null;
-  const cells: Child[] = [];
-  // Bike on the left (VO2max, FTP), run on the right (VO2max, LTHR); each pinned to its column so a missing one leaves its spot empty.
-  const ftp = snap.ftp?.w || athlete?.ftp;
-  if (snap.vo2?.bike != null) cells.push(<div class="gcl"><span>VO2max (bike)</span><b>{Math.round(snap.vo2.bike)}</b><Spark vals={(snap.vo2.trend || []).map((p: any) => p[1])} /></div>);
-  if (snap.vo2?.run != null) cells.push(<div class="gcr"><span>VO2max (run)</span><b>{Math.round(snap.vo2.run)}</b></div>);
-  if (ftp) cells.push(<div class="gcl"><span>FTP</span><b>{ftp} W</b><em>{!snap.ftp?.w ? "Intervals.icu" : athlete?.ftp && athlete.ftp !== snap.ftp.w ? `Garmin · Intervals.icu has ${athlete.ftp} W` : "Garmin"}</em></div>);
-  if (snap.hr?.lthr) cells.push(<div class="gcr"><span>LTHR</span><b>{snap.hr.lthr} bpm</b><em>Garmin</em></div>);
-  return (
-    <>
-      <h2 id="status" class="ts-h">Training status</h2>
-      <div class="card">
-        <p class="note mt-0 mb-2.5">
-          <b class="gpos">{snap.status?.label || "No status yet"}.</b> {snap.status?.text || ""}
-        </p>
-        {cells.length ? <div class="gstats">{cells}</div> : null}
-        <p class="note sm mb-0">Estimated by Watts Next from your Garmin data; Garmin doesn't share its own status.</p>
-      </div>
-    </>
   );
 }
 

@@ -4,6 +4,7 @@
 
 import { addDays } from "../util.js";
 import { Hover } from "./graph.js";
+import { Metric } from "./readypage.js";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const dayGap = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
@@ -47,50 +48,39 @@ export function weighIns(wellness: any[]): WeighIn[] {
 
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(r1(n)).toFixed(1)}`;
 
-export function WeightCard({ wellness, from, today, ftp }: { wellness: any[]; from: string; today: string; ftp?: number | null }) {
+// The Weight row (it opens the graph) and power to weight, on Progress.
+export function WeightRows({ wellness, from, today, ftp }: { wellness: any[]; from: string; today: string; ftp?: number | null }) {
   const all = weighIns(wellness);
   const pts = all.filter((p) => p.d >= from && p.d <= today);
   if (!pts.length) return null;
   const last = pts[pts.length - 1], first = pts[0];
-  const change = last.trend - first.trend;
-  const wkg = ftp ? ftp / last.kg : null;
+  const more = pts.length > 1;
+  const sub = [more ? `${signed(last.trend - first.trend)} kg since ${dShort(first.d)}` : "Weigh in a few more times to see your trend", last.d < addDays(today, -7) ? `last on ${dShort(last.d)}` : ""].filter(Boolean).join(", ");
+  // The trend on a date axis (one slot per day), so a long gap breaks the tiny line like the big one.
+  const n = dayGap(first.d, last.d) + 1, tiny: [number, number][][] = [];
+  const lo = Math.min(...pts.map((p) => p.trend)), hi = Math.max(...pts.map((p) => p.trend));
+  for (const p of pts) {
+    if (!tiny.length || p.restart) tiny.push([]);
+    tiny[tiny.length - 1].push([r1((dayGap(first.d, p.d) / Math.max(1, n - 1)) * 120), r1(3 + (1 - (p.trend - lo) / (hi - lo || 1)) * 28)]);
+  }
+  const spark = more ? (
+    <svg viewBox="0 0 120 34" class="spark" preserveAspectRatio="none" aria-hidden="true">
+      {tiny.map((l) => (l.length > 1 ? <polyline points={l.map((p) => p.join(",")).join(" ")} class="sparkline" /> : null))}
+    </svg>
+  ) : undefined;
   return (
     <>
-      <h2>Weight</h2>
-      <div class="card">
-        <div class="stats">
-          <div>
-            <b>{last.kg.toFixed(1)} kg</b>
-            <span>{last.d === today ? "Today" : dShort(last.d)}</span>
-          </div>
-          {pts.length > 1 ? (
-            <div>
-              <b>{signed(change)} kg</b>
-              <span>Trend since {dShort(first.d)}</span>
-            </div>
-          ) : null}
-          {wkg ? (
-            <div>
-              <b>{wkg.toFixed(2)} W/kg</b>
-              <span>At FTP {ftp} W</span>
-            </div>
-          ) : null}
-          {last.fat != null ? (
-            <div>
-              <b>{last.fat.toFixed(1)}%</b>
-              <span>Body fat</span>
-            </div>
-          ) : null}
-        </div>
-        {pts.length > 1 ? (
+      <Metric id="weight" name="Weight" sub={sub} v={last.kg.toFixed(1)} u="kg" spark={spark}>
+        {more ? (
           <>
             <WeightChart pts={pts} from={from} today={today} />
-            <p class="note">Dots are your weigh-ins, the line is the trend: day-to-day swings of a kilo are mostly water, so watch the line.</p>
+            <p class="note sm">
+              {last.fat != null ? `Body fat ${last.fat.toFixed(1)}%. ` : ""}Dots are your weigh-ins, the line is the trend: day-to-day swings of a kilo are mostly water, so watch the line.
+            </p>
           </>
-        ) : (
-          <p class="note">Weigh in a few more times to see your trend.</p>
-        )}
-      </div>
+        ) : null}
+      </Metric>
+      {ftp ? <Metric id="wkg" name="Power to weight" sub={`At FTP ${ftp} W`} v={(ftp / last.kg).toFixed(2)} u="W/kg" /> : null}
     </>
   );
 }
