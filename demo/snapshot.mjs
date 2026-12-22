@@ -615,7 +615,7 @@ const OWN = [
 ].map((o) => { const { s, error } = cleanOwn(o); if (error || s.own.length !== o.own.length) throw new Error(`demo session ${o.n}: ${error || "an exercise is missing"}`); return s; });
 store.set("train:gym", JSON.stringify(OWN));
 // The days a strength session was followed in the app: every rep, and the weight the app suggested that day.
-const START_KG = { goblet: 16, dbrdl: 16, dbsplit: 12, splitsquat: 10, calf: 12, row: 18, bridge: 0 };
+const START_KG = { goblet: 15, dbrdl: 15, dbsplit: 12.5, splitsquat: 10, calf: 12.5, row: 17.5 };
 async function liftInApp(p, d) {
   const lift = liftFor(d), x = gymOn(p, d).find((g) => g.s.kind === "strength" && g.e.auto);
   if (!lift || !x) return false;
