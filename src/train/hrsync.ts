@@ -6,7 +6,7 @@
 // "before", and going back leaves them alone. Activities already there keep the zones they were analysed with.
 
 import { intervals } from "../intervals/api.js";
-import { modelById, ownZones, savedZones } from "./hrmodels.js";
+import { ownZones, savedZones } from "./hrmodels.js";
 import type { Env } from "../types.js";
 
 const KEY = "train:hrzones", BEFORE = "train:hrbefore";
@@ -61,7 +61,7 @@ export async function pushZones(env: Env, cred: string, athlete: any, rec: any) 
     const own = ownZones(to, s.sport);
     if (!own) continue;
     // Hand-set numbers without a model keep the names the zones have there.
-    const names = modelById(rec.model) ? own.names : s.now?.max.length === own.max.length ? s.now.names : [];
+    const names = own.names.length ? own.names : s.now?.max.length === own.max.length ? s.now.names : [];
     if (!same(s.now?.max, old?.sent?.[s.sport])) keep[s.sport] = s.now;
     sent[s.sport] = own.max;
     if (!same(s.now?.max, own.max) || !same(s.now?.names, names)) jobs.push({ id: s.id, now: s.now, to: { max: own.max, names } });

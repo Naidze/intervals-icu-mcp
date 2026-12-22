@@ -10,6 +10,7 @@
 // Today (tiles) and the Readiness page. garminReadiness() turns a snapshot (+ check-in) into the readiness score.
 
 import { garminGet } from "../garmin/api.js";
+import { garminZones } from "./hrmodels.js";
 import { garminFor } from "../users.js";
 import { addDays } from "../util.js";
 import { FEELINGS } from "./adapt.js";
@@ -326,7 +327,7 @@ export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (
   // Heart-rate zones and LTHR (Garmin's cycling zones, else the default ones).
   const z = Array.isArray(zones) ? zones.find((x) => x.sport === "CYCLING") || zones.find((x) => x.sport === "DEFAULT") || zones[0] : null;
   if (z && num(z.lactateThresholdHeartRateUsed)) {
-    out.hr = { lthr: num(z.lactateThresholdHeartRateUsed), max: num(z.maxHeartRateUsed), rest: num(z.restingHeartRateUsed), floors: [1, 2, 3, 4, 5].map((i) => num(z[`zone${i}Floor`])) };
+    out.hr = { lthr: num(z.lactateThresholdHeartRateUsed), max: num(z.maxHeartRateUsed), rest: num(z.restingHeartRateUsed), zones: garminZones(zones), floors: [1, 2, 3, 4, 5].map((i) => num(z[`zone${i}Floor`])) };
   }
 
   // FTP: Garmin keeps it on each ride recorded on a Garmin device with power (the activity's summary, not the list),

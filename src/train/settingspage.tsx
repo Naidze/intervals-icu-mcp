@@ -6,8 +6,10 @@ import { dayLabel } from "./planpages.js";
 import { ThrError } from "./cards.js";
 import { approvedCount, listRiders, maxRiders } from "./rider.js";
 import { intervalsOAuthReady } from "../intervals/oauth.js";
-import { MODELS, modelById, modelZones, ownZones, type HrModel } from "./hrmodels.js";
+import { GARMIN_MODEL, MODELS, garminSynced, modelById, modelZones, ownZones, type HrModel } from "./hrmodels.js";
+import { getSnapshot } from "./garminready.js";
 import { zonesBefore } from "./hrsync.js";
+import { garminFor } from "../users.js";
 import { ownerChoices, runHrZones } from "./owner.js";
 import { RACES, bpmRange, fmtPace, hrZoneFor, paceAt } from "./sport.js";
 import { loadPlan } from "./sync.js";
@@ -205,8 +207,17 @@ const atZ = (z: any, p: number) => {
 // here and written to Intervals.icu (hrsync.ts); the zones it had before can be put back. The model saves as it's picked.
 const ZONE_USE = ["Recovery jogs, cool-downs", "Easy and long runs", "Steady, marathon pace", "Threshold, tempo", "VO2max, 5 km pace", "Short fast reps (on pace)", ""];
 const ZONE_USE_3 = ["Easy and long runs", "Steady and threshold", "VO2max, 5 km pace"];
-function HrZonesCard({ base, athlete, before, err }: { base: string; athlete: any; before: any; err?: string | null }) {
-  const my = athlete?.myHr, m = modelById(my?.model), icu = athlete?.runHr;
+const BUSY_ZONES = ["Saving your zones", "Working out your zones…", "Updating Intervals.icu…"];
+const BUSY_GARMIN = ["Syncing from Garmin", "Reading your zones from Garmin…", "Updating Intervals.icu…"];
+// garmin: null without a Garmin key, else { last: Garmin's zones as last read, or null }.
+async function hrGarmin(env: Env, owner: any, today: string) {
+  if (!garminFor(owner || {})) return null;
+  const snap: any = await getSnapshot(env, today);
+  return { last: snap?.hr?.zones && snap.at ? { zones: snap.hr.zones, at: snap.at } : null };
+}
+function HrZonesCard({ base, athlete, before, garmin, err }: { base: string; athlete: any; before: any; garmin: Awaited<ReturnType<typeof hrGarmin>>; err?: string | null }) {
+  const my = athlete?.myHr, m = modelById(my?.model), icu = athlete?.runHr, copied = my?.model === GARMIN_MODEL;
+  const busy = JSON.stringify(BUSY_ZONES);
   const z = runHrZones(athlete);
   const rideMax = ownZones(athlete, "ride")?.max || athlete?.rideHr?.max;
   // Rides get their own column when they have as many zones.
@@ -226,12 +237,13 @@ function HrZonesCard({ base, athlete, before, err }: { base: string; athlete: an
   );
   return (
     <div class="card" id="hrzones">
-      <form method="post" action={`${base}/settings/hrzones`}>
+      <form method="post" action={`${base}/settings/hrzones`} data-busy={busy}>
         <label for="hrmodel" class="mt-0">Zone model</label>
         <select id="hrmodel" name="model" onchange="this.form.requestSubmit()">
           <option value="icu" selected={!my}>{my && !off && old ? `Your earlier zones (${old} zones)` : icu ? `Intervals.icu: your ${icu.max.length} zones there` : "Intervals.icu: none set there"}</option>
           {/* Numbers of your own from before there were models. */}
-          {my && !m ? <option value="" selected disabled>Your own zones</option> : null}
+          {my && !m && !copied ? <option value="" selected disabled>Your own zones</option> : null}
+          {garmin || copied ? <option value={GARMIN_MODEL} selected={copied} disabled={!garmin}>Garmin: your zones there</option> : null}
           {MODELS.map((x) => (
             <option value={x.id} selected={x === m} disabled={!fits(x)}>{x.label}</option>
           ))}
@@ -242,11 +254,18 @@ function HrZonesCard({ base, athlete, before, err }: { base: string; athlete: an
           </div>
         </noscript>
       </form>
-      <p class="note">{m ? m.about : my ? "Your own zones, set here." : "The zones from your Intervals.icu settings."}{m && my.max ? " You changed some of the numbers." : ""}</p>
+      <p class="note">{m ? m.about : copied ? "Your zones from Garmin Connect, as last synced." : my ? "Your own zones, set here." : "The zones from your Intervals.icu settings."}{m && my.max ? " You changed some of the numbers." : ""}</p>
       {MODELS.every(fits) ? null : <p class="note">Models you can't pick need a threshold and a max heart rate in your Intervals.icu settings, with the max well above the threshold.</p>}
-      {err ? <ThrError base={base} err={err} /> : null}
+      {err === "garmin" ? <p class="note bad">Garmin didn't send your heart rate zones. Try again in a minute.</p> : err ? <ThrError base={base} err={err} /> : null}
+      {garmin && !garminSynced(athlete, garmin.last) ? (
+        <form class="cardfoot" method="post" action={`${base}/settings/hrzones`} data-busy={JSON.stringify(BUSY_GARMIN)}>
+          <input type="hidden" name="model" value={GARMIN_MODEL} />
+          <span>{copied ? "Your zones have changed in Garmin Connect." : "Use the same zones as your Garmin watch."}</span>
+          <button class="small" type="submit">Sync from Garmin</button>
+        </form>
+      ) : null}
       {z ? (
-        <form method="post" action={`${base}/settings/hrzones`}>
+        <form method="post" action={`${base}/settings/hrzones`} data-busy={busy}>
           <table class="hrz">
             <thead>
               <tr>
@@ -269,15 +288,18 @@ function HrZonesCard({ base, athlete, before, err }: { base: string; athlete: an
             </tbody>
           </table>
           <div class="cardfoot">
-            <span>The last number is your max heart rate. Garmin Connect's zones can't be read here, so copy them if your watch has others.</span>
+            <span>
+              The last number is your max heart rate.{garmin ? "" : <> To copy the zones from your watch, <a href="#garmin">connect Garmin</a>.</>}
+            </span>
             <button class="small" type="submit">Save</button>
           </div>
         </form>
       ) : null}
       {off ? (
-        <form class="cardfoot" method="post" action={`${base}/settings/hrzones`}>
+        <form class="cardfoot" method="post" action={`${base}/settings/hrzones`} data-busy={busy}>
+          <input type="hidden" name="sync" value="1" />
           <span>Intervals.icu has other zones than these now.</span>
-          <button class="ghost small" type="submit" name="sync" value="1">Update</button>
+          <button class="ghost small" type="submit">Update</button>
         </form>
       ) : null}
       <div class="cardfoot">
@@ -337,7 +359,7 @@ function SettingsFlash({ url }: { url: URL }) {
 
 // Phone tabs: the four tabs at the bottom of the screen on a phone (the middle one raised); everything else is
 // under More. Each select saves as it changes (saveTabs in index.ts swaps two slots when a page is picked twice).
-const hrErr = (url: URL) => { const h = url.searchParams.get("hr"); return h === "scope" || h === "failed" ? h : null; };
+const hrErr = (url: URL) => { const h = url.searchParams.get("hr"); return h === "scope" || h === "failed" || h === "garmin" ? h : null; };
 const SLOT = ["First tab", "Second tab", "Middle (raised)", "Fourth tab"];
 const savedTabs = (env: Env) => env.USERS.get<any>("train:tabs", "json").catch(() => null);
 function TabsCard({ base, url, saved, hasPlan }: { base: string; url: URL; saved: unknown; hasPlan: boolean }) {
@@ -697,7 +719,7 @@ async function hookRow(env: Env, base: string, url: URL): Promise<Child> {
 // Settings for riders other than the owner, in groups: account, training data, coach & app, and deleting what Watts Next keeps.
 async function riderSettingsPage(ctx: any) {
   const { base, owner, athlete, url } = ctx;
-  const [plan, use, tabs, push, before] = await Promise.all([loadPlan(ctx.env), ctx.claudeKey ? claudeUse(ctx.env) : null, savedTabs(ctx.env), notificationsCard(ctx.env, base, url), athlete?.myHr ? zonesBefore(ctx.env) : null]);
+  const [plan, use, tabs, push, before, garmin] = await Promise.all([loadPlan(ctx.env), ctx.claudeKey ? claudeUse(ctx.env) : null, savedTabs(ctx.env), notificationsCard(ctx.env, base, url), athlete?.myHr ? zonesBefore(ctx.env) : null, hrGarmin(ctx.env, owner, ctx.today)]);
   const source = plan?.readinessSource;
   return trainPage(
     base,
@@ -730,7 +752,7 @@ async function riderSettingsPage(ctx: any) {
         {athlete ? (
           <>
             <h2>Heart rate zones</h2>
-            <HrZonesCard base={base} athlete={athlete} before={before} err={hrErr(url)} />
+            <HrZonesCard base={base} athlete={athlete} before={before} garmin={garmin} err={hrErr(url)} />
           </>
         ) : null}
         <h2 id="pace">Running</h2>
@@ -750,7 +772,7 @@ export async function settingsPage(ctx: any) {
   if (!ctx.isOwner) return riderSettingsPage(ctx);
   const { env, base, url, owner, athlete } = ctx;
   const fixed = !!env.OWNER_ATHLETE_ID;
-  const [choices, plan, riders, usage, hook, claude, tabs, push, before] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookRow(env, base, url), ctx.claudeKey ? claudeUse(env) : null, savedTabs(env), notificationsCard(env, base, url), athlete?.myHr ? zonesBefore(env) : null]);
+  const [choices, plan, riders, usage, hook, claude, tabs, push, before, garmin] = await Promise.all([fixed ? [] : ownerChoices(env), loadPlan(env), ridersCard(env, base), env.AI ? aiUsageCard(env) : null, hookRow(env, base, url), ctx.claudeKey ? claudeUse(env) : null, savedTabs(env), notificationsCard(env, base, url), athlete?.myHr ? zonesBefore(env) : null, hrGarmin(env, owner, ctx.today)]);
   const source = plan?.readinessSource;
   const current = owner ? (owner.legacy ? "owner" : String(owner.athleteId)) : "";
   const q = url.searchParams;
@@ -814,7 +836,7 @@ export async function settingsPage(ctx: any) {
         {athlete ? (
           <>
             <h2>Heart rate zones</h2>
-            <HrZonesCard base={base} athlete={athlete} before={before} err={hrErr(url)} />
+            <HrZonesCard base={base} athlete={athlete} before={before} garmin={garmin} err={hrErr(url)} />
           </>
         ) : null}
         <h2 id="pace">Running</h2>
