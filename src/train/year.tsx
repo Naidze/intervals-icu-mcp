@@ -2,6 +2,7 @@
 //
 // One request to Intervals.icu for the year's activities (only the fields needed), nothing saved. yearStats works the
 // numbers out here; the page draws the cards on canvases, so the picture shared is exactly the one on screen.
+// Past years (/year) lists every finished year with enough training in it, from one request too.
 
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
@@ -19,6 +20,9 @@ export const recapYear = (today: string): number | null => {
   const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
   return m === 12 ? y : m === 1 ? y - 1 : null;
 };
+
+/** Fewer sessions than this and there's nothing to look back on. */
+const MIN_SESSIONS = 5;
 
 export interface YearStats {
   year: number;
@@ -70,7 +74,7 @@ export function yearStats(list: any, year: number, today: string): YearStats | n
     .map((a: any) => ({ ...a, day: String(a?.start_date_local || "").slice(0, 10), h: (Number(a?.moving_time) || 0) / 3600, dist: (Number(a?.distance) || 0) / 1000 }))
     .filter((a) => a.day >= from && a.day <= to && a.h > 0)
     .sort((a, b) => String(a.start_date_local).localeCompare(String(b.start_date_local)));
-  if (acts.length < 5) return null;
+  if (acts.length < MIN_SESSIONS) return null;
   const sum = (l: any[], k: (a: any) => number) => l.reduce((t, a) => t + (k(a) || 0), 0);
   const max = (l: any[], k: (a: any) => number) => l.reduce((m: any, a) => ((k(a) || 0) > (m ? k(m) : 0) ? a : m), null);
   const rides = acts.filter(isRide), runs = acts.filter(isRun);
@@ -191,11 +195,17 @@ const say = (c: YearCard) => `${c.kicker}: ${c.big == null ? "" : `${num(c.big)}
 export async function yearPage({ base, owner }: any, year: number, today: string) {
   const list = owner ? await intervals(owner.cred, `/athlete/0/activities?oldest=${year}-01-01&newest=${today < `${year}-12-31` ? today : `${year}-12-31`}&fields=${FIELDS}`).catch(() => null) : null;
   const stats = yearStats(list, year, today);
-  const back = (
-    <a class="back" href={`${base}/progress`}>
-      ← Progress
-    </a>
-  );
+  // The year on offer has its own row on Progress; the others are opened from Past years.
+  const back =
+    year === recapYear(today) ? (
+      <a class="back" href={`${base}/progress`}>
+        ← Progress
+      </a>
+    ) : (
+      <a class="back" href={`${base}/year`}>
+        ← Past years
+      </a>
+    );
   if (!stats) {
     return trainPage(
       base,
@@ -246,10 +256,61 @@ export async function yearPage({ base, owner }: any, year: number, today: string
   );
 }
 
-/** The row on Progress that opens it, in December and January. */
+// ---- past years ----
+
+export interface PastYear {
+  year: number;
+  sessions: number;
+  hours: number;
+  km: number;
+}
+/** The finished years with enough training to have cards, newest first. Counts the same sessions as yearStats. */
+export function pastYears(list: any, today: string): PastYear[] {
+  const now = Number(today.slice(0, 4)), years = new Map<number, PastYear>();
+  for (const a of Array.isArray(list) ? list : []) {
+    const year = Number(String(a?.start_date_local || "").slice(0, 4)), h = (Number(a?.moving_time) || 0) / 3600;
+    if (!(year >= 2000 && year < now) || h <= 0) continue;
+    const y = years.get(year) || { year, sessions: 0, hours: 0, km: 0 };
+    y.sessions++;
+    y.hours += h;
+    if (isRide(a) || isRun(a)) y.km += (Number(a.distance) || 0) / 1000;
+    years.set(year, y);
+  }
+  return [...years.values()].filter((y) => y.sessions >= MIN_SESSIONS).sort((a, b) => b.year - a.year);
+}
+
+export async function pastYearsPage({ base, owner }: any, today: string) {
+  const list = owner ? await intervals(owner.cred, `/athlete/0/activities?oldest=2000-01-01&newest=${Number(today.slice(0, 4)) - 1}-12-31&fields=type,start_date_local,moving_time,distance`).catch(() => null) : null;
+  const years = pastYears(list, today);
+  return trainPage(
+    base,
+    "Past years",
+    <div class="tday">
+      <a class="back" href={`${base}/progress`}>
+        ← Progress
+      </a>
+      <h1>Past years</h1>
+      {years.length ? (
+        years.map((y) => (
+          <ActRow title={String(y.year)} sub={[`${num(y.hours)} h`, ...(y.km >= 1 ? [`${num(y.km)} km`] : []), `${num(y.sessions)} sessions`].join(" · ")} button="Open" label={`Open your ${y.year}`} href={`${base}/year/${y.year}`} />
+        ))
+      ) : (
+        <p class="note">{list ? "No past years yet. Each year shows up here once it's over, if Intervals.icu has training from it." : "Intervals.icu couldn't be reached. Try again in a minute."}</p>
+      )}
+    </div>,
+    { active: "/progress" }
+  );
+}
+
+/** The rows on Progress: the year on offer in December and January, and the past years all year round. */
 export const YearRow = ({ base, today }: { base: string; today: string }) => {
   const y = recapYear(today);
-  return y ? <ActRow title={`Your ${y}`} sub="Hours, distance and best days, as cards to share." button="Open" label={`Open your ${y}`} href={`${base}/year/${y}`} /> : null;
+  return (
+    <>
+      {y ? <ActRow title={`Your ${y}`} sub="Hours, distance and best days, as cards to share." button="Open" label={`Open your ${y}`} href={`${base}/year/${y}`} /> : null}
+      <ActRow title="Past years" sub="Look back on any earlier year." button="Open" label="Open past years" href={`${base}/year`} />
+    </>
+  );
 };
 
 // Draws a card in units of 1080×1920; t (0-1) is how far its opening animation is.

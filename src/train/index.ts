@@ -31,7 +31,7 @@ import { dayAction, dayPage } from "./daypages.js";
 import { dailyProgressPage, progressPage } from "./progresspage.js";
 import { loadDebrief } from "./debriefcard.js";
 import { changeFocus, profilePage } from "./profilepage.js";
-import { recapYear, yearPage } from "./year.js";
+import { pastYearsPage, yearPage } from "./year.js";
 import { shareCard, sharePage } from "./share.js";
 import { RUN_BUDGET_MS, aiRetryDue, checkReadiness, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteDue, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { addDevice, dropDevices, loadPush, savePush, sendTo, validSub, vapid, type Kind } from "./push.js";
@@ -484,12 +484,12 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     }
     return redirect(base + "/settings?readiness=1#source");
   }
-  // The year in cards: the one on offer now, or any year by its number.
+  // The year in cards: any year by its number, or the list of past years.
   const ym = path.match(/^\/year(?:\/(20\d\d))?$/);
   if (ym && method === "GET") {
-    const now = Number(today.slice(0, 4));
-    const year = ym[1] ? Number(ym[1]) : recapYear(today) || now;
-    return year > now ? redirect(`${base}/progress`) : yearPage(ctx, year, today);
+    if (!ym[1]) return pastYearsPage(ctx, today);
+    const year = Number(ym[1]);
+    return year > Number(today.slice(0, 4)) ? redirect(`${base}/progress`) : yearPage(ctx, year, today);
   }
   if (path === "/progress" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));

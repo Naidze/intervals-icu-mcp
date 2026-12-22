@@ -27,7 +27,7 @@ import { liftCards } from "./src/train/cards.js";
 import { NOT_A_WORKOUT, isNo, isYes, restInside, toDraft } from "./src/train/photo.js";
 import { draftCard } from "./src/train/cards.js";
 import { compareRides, debriefFromTrace, debriefLine, debriefOf, earlierLike, likeness, pastRides } from "./src/train/debrief.js";
-import { YEAR_JS, recapYear, yearCards, yearPage, yearStats } from "./src/train/year.js";
+import { YEAR_JS, pastYears, pastYearsPage, recapYear, yearCards, yearPage, yearStats } from "./src/train/year.js";
 import { loadDebrief } from "./src/train/debriefcard.js";
 import { traceOf } from "./src/train/daily.js";
 import { shareBars, shareCard, sharePage } from "./src/train/share.js";
@@ -4209,6 +4209,21 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(!bad, "year: the page's script parses " + bad);
   const none = await (await yearPage({ base: "/watts-next", owner: null }, 2026, "2026-12-22")).text();
   assert(/be reached/.test(none) && !/<canvas/.test(none), "year: says so when Intervals.icu can't be read");
+  const old = [...list, ...[1, 2, 3, 4, 5].map((n) => a(`2024-05-0${n}`, n === 5 ? "Golf" : "Ride", 2, 50)), a("2024-05-09", "Ride", 0, 0)];
+  const past = pastYears(old, "2027-02-10");
+  assert(JSON.stringify(past.map((p) => [p.year, p.sessions, p.hours, p.km])) === JSON.stringify([[2026, 7, 11.5, 228], [2024, 5, 10, 200]]), "past years: newest first, same numbers as the cards, thin years left out " + JSON.stringify(past));
+  assert(pastYears(old, "2026-12-31").map((p) => p.year).join() === "2024" && pastYears(null, "2026-12-31").length === 0, "past years: the year that isn't over isn't one");
+  const page = async (fn, reply) => {
+    const real = globalThis.fetch;
+    globalThis.fetch = async () => reply();
+    try { return await (await fn()).text(); } finally { globalThis.fetch = real; }
+  };
+  const ctx = { base: "/watts-next", owner: { cred: "k" } };
+  const lp = await page(() => pastYearsPage(ctx, "2027-02-10"), () => Response.json(old));
+  assert(/href="\/watts-next\/year\/2026"/.test(lp) && /href="\/watts-next\/year\/2024"/.test(lp) && !/year\/2025"/.test(lp), "past years: a row per year");
+  assert(/No past years yet/.test(await page(() => pastYearsPage(ctx, "2027-02-10"), () => Response.json([]))) && /be reached/.test(await page(() => pastYearsPage(ctx, "2027-02-10"), () => new Response("", { status: 500 }))), "past years: nothing yet and not reachable are told apart");
+  const back = async (today) => /href="\/watts-next\/year"[^>]*>\s*← Past years/.test(await page(() => yearPage(ctx, 2026, today), () => Response.json(old)));
+  assert(!(await back("2027-01-10")) && (await back("2027-02-10")), "year: goes back to where it was opened from");
 }
 
 // Season simulator (season.ts, seasonpage.tsx): the change on a copy, apply, undo and cancel.

@@ -171,18 +171,19 @@ function earlierFor(d) {
   const time = load * (run ? 58 : 66);
   return { id: "demo-e-" + d, type: run ? "Run" : "Ride", name: run ? "Easy run" : "Endurance ride", start_date_local: d + "T07:05:00", moving_time: time, elapsed_time: time + 90, distance: Math.round(time * (run ? 2.9 : 7.9)), icu_training_load: load, average_heartrate: run ? 146 : 134, max_heartrate: run ? 161 : 156 };
 }
-// The whole year, only for Your 2026 (year.tsx): the months before the plan too, more in summer, with climbing, FTP
+// Whole years, only for Your 2026 and Past years (year.tsx; two years back, each with a bit less training): the months before the plan too, more in summer, with climbing, FTP
 // and fitness on every activity.
 function yearActivities(oldest, newest) {
-  const out = [];
-  for (let d = oldest; d <= newest; d = add(d, 1)) {
+  const out = [], thisYear = +TODAY.slice(0, 4), first = `${thisYear - 2}-01-01`;
+  for (let d = oldest > first ? oldest : first; d <= newest; d = add(d, 1)) {
+    const ago = thisYear - +d.slice(0, 4);
     const month = +d.slice(5, 7), season = 1 + 0.45 * Math.sin(((month - 4) / 12) * 2 * Math.PI);
     const early = d < PLAN_START;
-    for (const a of early ? [rnd(d + "off") < 0.14 ? null : earlierFor(d), liftFor(d)] : activities(d, d)) {
+    for (const a of early ? [rnd(d + "off") < 0.14 + ago * 0.12 ? null : earlierFor(d), liftFor(d)] : activities(d, d)) {
       if (!a) continue;
       const k = early && a.id.startsWith("demo-e-") ? season * (dow(d) === 6 ? 1.35 : 1) : 1;
       const distance = Math.round((a.distance || 0) * k), ride = /Ride$/.test(a.type);
-      out.push({ ...a, moving_time: Math.round(a.moving_time * k), distance, total_elevation_gain: a.distance && !a.trainer ? Math.round((distance / 1000) * (ride ? 7 : 5) * (0.7 + rnd(d + "up") * 0.7)) : 0, icu_ftp: ride ? Math.min(FTP, Math.round(226 + month * 1.6)) : null, icu_ctl: Math.round((early ? 30 + 9 * (season - 1) * 2 : 33) * 10) / 10 });
+      out.push({ ...a, moving_time: Math.round(a.moving_time * k), distance, total_elevation_gain: a.distance && !a.trainer ? Math.round((distance / 1000) * (ride ? 7 : 5) * (0.7 + rnd(d + "up") * 0.7)) : 0, icu_ftp: ride ? Math.min(FTP, Math.round(226 - ago * 14 + month * 1.6)) : null, icu_ctl: Math.round((early ? 30 - ago * 4 + 9 * (season - 1) * 2 : 33) * 10) / 10 });
     }
   }
   return out;
@@ -577,7 +578,7 @@ globalThis.fetch = async (input, init = {}) => {
   if (p === "/athlete/0/wellness") return Response.json(wellness(q("oldest"), q("newest")));
   if (p === "/athlete/0/activity-power-curves") return Response.json(powerCurves(q("secs").split(",").map(Number)));
   if (p === "/athlete/0/activity-pace-curves") return Response.json(paceCurves(q("distances").split(",").map(Number)));
-  if (p === "/athlete/0/activities") return Response.json((q("fields")?.includes("total_elevation_gain") ? yearActivities : activities)(q("oldest"), q("newest") > TODAY ? TODAY : q("newest")));
+  if (p === "/athlete/0/activities") return Response.json((q("fields")?.includes("moving_time") ? yearActivities : activities)(q("oldest"), q("newest") > TODAY ? TODAY : q("newest")));
   if (/^\/activity\/[^/]+\/streams$/.test(p)) return Response.json(streams(p.split("/")[2]));
   if (p === "/athlete/0/events/bulk") return Response.json(JSON.parse(init.body).map((e) => ({ id: eventId++, ...e })));
   if (/^\/athlete\/0\/events\/\d+$/.test(p)) return new Response("", { status: 200 });
