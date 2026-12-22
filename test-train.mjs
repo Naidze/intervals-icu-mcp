@@ -3752,6 +3752,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   store.set("train:suggest", JSON.stringify({ prefs: { sport: "both", runShare: 40, minutes, level: "intermediate" }, picks: {} }));
   let html = await (await req("/watts-next/coach")).text();
   assert(html.includes(`name="q"`), "daily rider: the coach page works without a plan");
+  assert(!html.includes(`id="photo"`) && html.includes("if(pf)pf.addEventListener"), "daily rider: the chat script runs without the camera button");
   let ctxSeen = "";
   G.planFn = (text, body) => {
     if (!body.systemInstruction.parts[0].text.includes("don't follow a plan")) return savedFn(text, body);
