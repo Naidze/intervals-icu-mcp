@@ -566,7 +566,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
             </button>
           </form>
         ) : null}
-        <GymRows base={base} plan={plan} date={today} today={today} />
+        <GymRows base={base} plan={plan} date={today} today={today} failed={!!url.searchParams.get("setserr")} />
         <Note />
         {/* Your session is the day; commutes alone stay folded. */}
         {others.every((x) => x.commute) ? <Others open={false} /> : <Cards />}
@@ -699,7 +699,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
         </section>
       ) : null}
 
-      <GymRows base={base} plan={plan} date={today} today={today} />
+      <GymRows base={base} plan={plan} date={today} today={today} failed={!!url.searchParams.get("setserr")} />
       <Others open={openOthers} />
       {todays
         .filter((x) => x !== s && x.status !== "skipped")

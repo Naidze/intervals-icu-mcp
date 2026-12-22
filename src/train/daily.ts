@@ -13,6 +13,7 @@ import { dailyNote, hasCoachAI, noteMisreads, plainNote, withTimeout } from "./g
 import { aiAdapt, windowProblems } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { gymOn } from "./gym.js";
+import { sendSets } from "./gymlog.js";
 import { fillGym } from "./gymplan.js";
 import { allSessions } from "./plan.js";
 import { perSecond, scoreRide } from "./score.js";
@@ -276,6 +277,7 @@ export async function checkRides(env: Env, owner: any, today: Day, plan: Plan, f
   const before = JSON.stringify(allSessions(plan).map((s) => [s.status, s.workoutId]));
   const changes = [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)];
   applyLifts(plan, acts, today);
+  await withTimeout(sendSets(owner.cred, plan, acts, today), 5000, "sets").catch(() => null);
   await traceLifts(env, owner, plan, today, 5000);
   plan.ridesCheckedAt = new Date().toISOString();
   logChanges(plan, changes, today);
@@ -393,6 +395,7 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   }
   if (Array.isArray(acts)) await scoreDone(env, owner, plan, acts, today, athlete?.ftp, end ? Math.max(1000, Math.min(5000, left() - 8000)) : 15000);
   applyZones(plan, acts);
+  if (Array.isArray(acts)) await withTimeout(sendSets(owner.cred, plan, acts, today), end ? Math.max(1000, Math.min(4000, left() - 8000)) : 15000, "sets").catch(() => null);
   if (Array.isArray(acts)) await traceLifts(env, owner, plan, today, end ? Math.max(1000, Math.min(4000, left() - 8000)) : 15000);
   const changes = [...facts, ...great, ...eased, ...(ai ? ai.changes : adaptToday(plan, today, ready))];
   logChanges(plan, changes, today);

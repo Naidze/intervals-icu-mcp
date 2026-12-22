@@ -844,6 +844,70 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   assert(load().gym[tdy].length === 1 && load().gym[tdy][0].done.sets === 5 && !("rpe" in load().gym[tdy][0].done), "follow: done again replaces it");
   await post("/watts-next/day/" + tdy, { action: "ungym", id: "s-whole" });
 
+  // Weights: logged while following, remembered per exercise, sent to Intervals.icu.
+  {
+    const GL = await import("./src/train/gymlog.ts"), { exerciseById: ex } = await import("./src/train/exercises.ts"), kv = () => JSON.parse(store.get("train:weights") || "{}");
+    const past = (d, kg, reps, t = 8, e) => ({ d: addDays0(tdy, -d), t, s: reps.map((r) => [r, kg]), ...(e ? { e } : {}) }), next = (id, reps, list, physio) => GL.nextWeight(ex(id), reps, list, tdy, physio);
+    assert(next("goblet", 8, undefined).kg === 0 && next("goblet", 8, undefined).text === "", "weights: nothing to say the first time");
+    assert(next("backsquat", 5, [past(4, 60, [5, 5, 5], 5, 7)]).kg === 62.5, "weights: every rep done goes up a step");
+    assert(next("backsquat", 5, [past(4, 60, [5, 5, 4], 5)]).kg === 60 && next("backsquat", 5, [past(4, 60, [5, 5, 5], 5, 9)]).kg === 60, "weights: a missed rep or a very hard session stays");
+    assert(next("goblet", 8, [past(4, 12.5, [8, 8, 8])]).kg === 12.5 && next("goblet", 8, [past(4, 12.5, [8, 8, 8]), past(8, 12.5, [8, 8, 8])]).kg === 15, "weights: a big step only after two good sessions");
+    assert(next("backsquat", 12, [past(4, 60, [5, 5, 5], 5)]).kg === 50, "weights: more reps, less weight");
+    assert(next("backsquat", 5, [past(50, 60, [5, 5, 5], 5)]).kg === 52.5 && next("backsquat", 5, [past(35, 60, [5, 5, 5], 5)]).kg === 60, "weights: lighter after weeks off, never up");
+    assert(next("backsquat", 5, [past(4, 60, [5, 5, 5], 5)], true).kg === 60, "weights: physio exercises only show last time");
+    const it = G2.gymItems(G2.gymById("s-whole"), ["dumbbells"]), S0 = G2.gymById("s-whole");
+    assert(GL.cleanLog(S0, it, "nope").length === 0 && GL.cleanLog(S0, it, '[[99,[[1,1]]],[0,"x"]]').length === 0, "weights: rubbish is dropped");
+    const cl = GL.cleanLog(S0, it, JSON.stringify([[0, [[8, 20], [8, 9999], [0, -5], [8, 20]]], [5, [[10, 30]]]]));
+    assert(cl[0].id === "goblet" && JSON.stringify(cl[0].s) === "[[8,20],[8,500],[1,0]]" && cl[1].s[0][1] === 0, "weights: out of range is put right, and a floor exercise has none");
+
+    await post("/watts-next/workouts/kit", { kit: "dumbbells" });
+    const at = Date.now(), from = at - 40 * 60e3, log = JSON.stringify([[0, [[8, 20], [8, 20], [8, 20]]], [1, [[8, 22.5], [8, 22.5], [6, 22.5]]], [4, [[8, 0], [8, 0]]]]);
+    r = await fin("s-whole", { date: tdy, min: 38, sets: 8, of: 17, rpe: 7, log, from, at });
+    const d1 = load().gym[tdy].find((e) => e.id === "s-whole").done;
+    assert(r.status === 200 && d1.log.length === 3 && d1.from === from && d1.at === at && kv().goblet[0].s[0][1] === 20 && kv().goblet[0].e === 7, "weights: kept on the day and per exercise");
+    h = await (await req("/watts-next/workouts/session/s-whole/go")).text();
+    const f2 = JSON.parse(h.match(/id="f-data">(.*?)<\/script>/s)[1]);
+    assert(f2.x[0].load === 1 && f2.x[5].load === 0 && f2.last[0].text.includes("Last time") && f2.last[0].kg >= 20, "weights: next time starts from last time");
+    assert((await (await req("/watts-next/workouts/exercise/goblet")).text()).includes("Your last times"), "weights: the exercise page has the history");
+    assert(G2.strengthWhose(load(), tdy).includes("Goblet squat 3 × 8 · 20"), "weights: the coach knows them");
+
+    // Onto the watch's recording: the same time, on Intervals.icu, without another app's sets.
+    const real = globalThis.fetch, puts = [];
+    let status = 200;
+    globalThis.fetch = async (u, o) => (puts.push([String(u), o.method, JSON.parse(o.body)]), new Response(status === 200 ? '{"id":"i77"}' : "no", { status }));
+    try {
+      const act = (x = {}) => ({ id: "i55", type: "WeightTraining", source: "GARMIN_CONNECT", start_date: new Date(from - 60e3).toISOString(), elapsed_time: 41 * 60, ...x });
+      let p = load();
+      await GL.sendSets({ apiKey: "k" }, p, [act({ start_date: new Date(from - 5 * 3600e3).toISOString() }), act({ source: "STRAVA" }), act({ type: "Ride" }), act({ id: "g12" })], tdy);
+      assert(!puts.length && !p.gym[tdy][0].done.sent, "sets: not onto another session, a Strava one or a ride");
+      await GL.sendSets({ apiKey: "k" }, p, [act()], tdy);
+      const b = puts[0]?.[2].strength.exercises;
+      assert(puts.length === 1 && puts[0][0].endsWith("/activity/i55") && puts[0][1] === "PUT" && Object.keys(puts[0][2]).join() === "strength" && p.gym[tdy][0].done.sent === "i55", "sets: onto the watch's recording, nothing else changed there");
+      assert(b[0].measure === "weight_reps" && b[0].sets[0].kg === 20 && b[0].sets[0].reps === 8 && !b[0].implements && b[0].muscles.includes("quads") && b[1].implements === 2 && b[2].measure === "reps" && b[2].per_side, "sets: in Intervals.icu's words");
+      await GL.sendSets({ apiKey: "k" }, p, [act()], tdy);
+      assert(puts.length === 1, "sets: sent once");
+      p = load();
+      await GL.sendSets({ apiKey: "k" }, p, [act({ strength: { exercises: [{ name: "Bench" }] } })], tdy);
+      assert(puts.length === 1 && p.gym[tdy][0].done.kept, "sets: another app's sets stay");
+      p = load();
+      status = 500;
+      for (let i = 0; i < 6; i++) await GL.sendSets({ apiKey: "k" }, p, [act()], tdy);
+      assert(puts.length === 5 && !p.gym[tdy][0].done.sent, "sets: gives up after four tries");
+      status = 200;
+      p = load();
+      const e = p.gym[tdy][0];
+      assert(!GL.canRecord({ ...p, extras: { [tdy]: [{ kind: "gym" }] } }, tdy, S0, e, tdy) && GL.canRecord({ ...p, extras: {} }, tdy, S0, e, tdy), "sets: a session of its own only when nothing was recorded that day");
+      await GL.recordGym({ apiKey: "k" }, S0, e, tdy, "UTC");
+      const m = puts.at(-1);
+      assert(m[0].endsWith("/activities/manual") && m[2].start_date_local === new Date(from).toISOString().slice(0, 19) && m[2].strength.exercises.length === 3 && e.done.sent === "i77", "sets: added as a session of its own");
+    } finally {
+      globalThis.fetch = real;
+    }
+    await post("/watts-next/day/" + tdy, { action: "ungym", id: "s-whole" });
+    store.delete("train:weights");
+    await post("/watts-next/workouts/kit", {});
+  }
+
   // Strength and mobility in the plan.
   {
     const GP = await import("./src/train/gymplan.ts"), AD = await import("./src/train/adapt.ts");
