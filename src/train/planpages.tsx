@@ -8,7 +8,7 @@ import { StartChoices } from "./suggestpage.js";
 import { historyLine, type History } from "./suggest.js";
 import { render, type Child } from "./jsx.js";
 import { NeedOwner } from "./workoutpages.js";
-import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, mondayOf, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
+import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, MAX_WEEKS, TOO_FAR, firstEventDay, lastEventDay, maxPlanNote, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
 import { SYNC_DAYS, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
 import { FuelNote, DoneWorkout, LiftCards, NightHint, NightRow, OfferCard, OkMark, PlanMark, ReadyRing, StatusMark, TssTip, ShareFoot, UnmatchButton } from "./cards.js";
@@ -1060,8 +1060,10 @@ const BUSY_WEEK_AI = ["Updating your plan", "Rebuilding from today…", "The AI 
 const BUSY_DAILY = ["The AI coach is reviewing today", "Reading your readiness and check-in…", "Looking at your recent rides…", "Checking the coming week…", "Checking changes against the training rules…"];
 
 // Running goals have their own fields (rtype, rfocus), so switching sport keeps what you picked for each.
+// The date is switched off while its goal isn't an event: a hidden date outside the limits would block the form.
+// iOS's date picker lets you pick past max, so a date too far away is explained as soon as it's picked.
 const RUN_EVENT_HINT = "A plan to race day: base, build and race-specific weeks, then a taper.";
-const GOAL_JS = `(function(){var f=document.getElementById('goal');function up(){var r=f.sport.value==='run',e=(r?f.rtype.value:f.type.value)==='event',$=function(i){return document.getElementById(i)};$('ridegoal').hidden=r;$('rungoal').hidden=!r;$('ridefocus').hidden=r;$('runfocus').hidden=!r;$('event').hidden=!e;$('noevent').hidden=e;$('runrules').hidden=!r;if($('builder'))$('builder').hidden=r;f.querySelectorAll('.sn').forEach(function(s){s.textContent=s.dataset[r?'run':'ride']});$('en').placeholder=$('en').dataset[r?'run':'ride'];}f.addEventListener('change',up);})();`;
+const GOAL_JS = `(function(){var f=document.getElementById('goal'),d=document.getElementById('ed'),m=document.getElementById('edmax'),w=document.getElementById('edfar');function up(){var r=f.sport.value==='run',e=(r?f.rtype.value:f.type.value)==='event',$=function(i){return document.getElementById(i)};$('ridegoal').hidden=r;$('rungoal').hidden=!r;$('ridefocus').hidden=r;$('runfocus').hidden=!r;$('event').hidden=!e;$('noevent').hidden=e;$('runrules').hidden=!r;if($('builder'))$('builder').hidden=r;f.querySelectorAll('.sn').forEach(function(s){s.textContent=s.dataset[r?'run':'ride']});$('en').placeholder=$('en').dataset[r?'run':'ride'];d.disabled=!e;}function far(){var v=d.value,x=!!v&&v>d.max;m.hidden=x;w.hidden=!x;if(!x)return;var o=new Date(v+'T12:00:00Z');o.setUTCDate(o.getUTCDate()-(o.getUTCDay()+6)%7-${(MAX_WEEKS - 1) * 7});w.textContent=${JSON.stringify(TOO_FAR)}.replace('{opens}',o.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}));}f.addEventListener('change',up);d.addEventListener('input',far);d.addEventListener('change',far);up();far();})();`;
 
 const Radio = ({ name, value, label, checked, hint = "" }: { name: string; value: string; label: string; checked: boolean; hint?: string }) => (
   <label class="opt">
@@ -1120,9 +1122,13 @@ export function newPlanPage(base: string, today: string, err = "", prev: any = n
               </div>
               <div>
                 <label for="ed">Date</label>
-                <input id="ed" type="date" name="date" value={v("date")} min={addDays(mondayOf(today), 21)} />
+                <input id="ed" type="date" name="date" value={v("date")} min={firstEventDay(today)} max={lastEventDay(today)} disabled={!isEvent} aria-describedby="edmax" />
               </div>
             </div>
+            <p class="note" id="edmax">
+              {maxPlanNote(today)}
+            </p>
+            <p class="note err" id="edfar" role="alert" hidden />
             <div id="ridefocus" hidden={run}>
               <label class="mt-3.5">Kind of event</label>
               <div class="opts">

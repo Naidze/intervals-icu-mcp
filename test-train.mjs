@@ -158,6 +158,15 @@ assert(mondayOf(TODAY) === "2026-11-23" && mondayOf("2026-11-23") === "2026-11-2
 assert(JSON.stringify(phaseLayout(12, false)) === JSON.stringify([...Array(6).fill("base"), ...Array(4).fill("build"), ...Array(2).fill("peak")]), "12-week layout: base, build, peak");
 assert(phaseLayout(8, true).at(-1) === "taper" && phaseLayout(16, true).slice(-2).every((p) => p === "taper"), "event plans end with a taper");
 assert(parseGoalForm(form({ type: "event", date: "2026-12-01", day2: "60", day4: "60" }), TODAY).error.includes("weeks away"), "event too close is refused");
+{
+  // The longest plan is 24 weeks: Mon 23 Nov 2026 to Sun 9 May 2027.
+  const ev = (date) => parseGoalForm(form({ type: "event", date, day2: "60", day4: "60" }), TODAY);
+  const last = generatePlan(ev("2027-05-09"), TODAY);
+  assert(last.weeks.length === 24 && last.weeks.at(-1).start === "2027-05-03", "an event on the last allowed day gets a 24-week plan that ends that week");
+  assert(ev("2027-05-10").error.includes("up to 24 weeks") && ev("2027-05-10").error.includes("from 30 November 2026"), "a day later is refused, with the day its plan can be made");
+  assert(!parseGoalForm(form({ type: "event", date: "2027-05-10", day2: "60", day4: "60" }), "2026-11-30").error, "and that day does accept it");
+  assert(ev("2026-12-14").goal && ev("2026-12-13").error.includes("weeks away"), "the first allowed event day");
+}
 assert(parseGoalForm(form({ type: "ftp", day2: "60" }), TODAY).error.includes("2 days"), "needs 2 riding days");
 assert(parseGoalForm(form({ type: "bogus" }), TODAY).error, "unknown goal refused");
 const evForm = { type: "event", date: "2027-04-18", name: "Fondo", focus: "race", level: "intermediate", day2: "75", day3: "60", day4: "75", day6: "180", day7: "120" };
@@ -562,9 +571,12 @@ assert(html.includes('name="type" value="event" checked') && html.includes('name
 assert(html.includes('name="strength" value="1" checked') && html.includes('name="strength" value="4" checked'), "strength days default to Monday and Thursday");
 r = await post("/watts-next/plan", { type: "event", date: "2026-12-02", name: "Too soon", day2: "60", day4: "60" });
 assert(r.status === 400 && (await r.text()).includes("weeks away"), "form errors are shown");
+r = await post("/watts-next/plan", { type: "event", date: new Date(Date.now() + 240 * 864e5).toISOString().slice(0, 10), name: "Too far", day2: "60", day4: "60" });
+assert(r.status === 400 && (await r.text()).includes("too far away"), "an event past the longest plan is refused");
+assert(/<input id="ed"[^>]* max="\d{4}-\d\d-\d\d"/.test(html) && html.includes("up to 24 weeks long, so the latest date"), "the goal form says how far ahead the event can be");
 const nBulk = calls.filter((c) => c.url.includes("/events/bulk")).length;
-// The web pages run on the real date: the event ~30 weeks from now (a Sunday), so the plan keeps 20+ weeks.
-const webEv = (() => { const t = new Date(Date.now() + 210 * 864e5); t.setUTCDate(t.getUTCDate() + ((7 - t.getUTCDay()) % 7)); return t.toISOString().slice(0, 10); })();
+// The web pages run on the real date: the event ~22 weeks from now (a Sunday; 24 weeks is the longest plan), so the plan keeps 20+ weeks.
+const webEv = (() => { const t = new Date(Date.now() + 150 * 864e5); t.setUTCDate(t.getUTCDate() + ((7 - t.getUTCDay()) % 7)); return t.toISOString().slice(0, 10); })();
 r = await post("/watts-next/plan", { ...evForm, date: webEv });
 assert(r.status === 303 && r.headers.get("location") === "/watts-next/?made=1", "plan created");
 let stored = JSON.parse(store.get("train:plan"));
