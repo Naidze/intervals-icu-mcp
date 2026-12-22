@@ -8,7 +8,7 @@
 // demo.css and demo.js are written; none of the app's code is shipped.
 // Forms can't post on a static site: demo.js shows a note instead, and the Coach page gets canned answers
 // (worked out here with the real chat and tools, on a copy of the plan). A workout photo sent in the demo chat
-// always comes back as the same made-up whiteboard workout, drawn here with the real preview card.
+// comes back as a made-up whiteboard workout, and the next one as a strength session, drawn here with the real preview card.
 //
 // The same command then writes <out-dir>/no-plan: the rider without a plan, on daily suggestions (DAILY below). Its
 // workout links go to the main demo's library, so the library isn't written twice.
@@ -103,6 +103,8 @@ const { toDraft, draftReply, withThr, dayName: photoDay } = await import("../src
 const { draftCard } = await import("../src/train/cards.js");
 const { loadBrain } = await import("../src/train/brain.js");
 const { memNote } = await import("../src/train/coachpage.js");
+const { cleanOwn, finishGym, gymItems, gymOn, putGym } = await import("../src/train/gym.js");
+const { cleanLog, loadWeights, nextWeight, saveWeights, takesWeight } = await import("../src/train/gymlog.js");
 
 // ---------- the plan's ride history ----------
 const MISSED = new Set(); // filled after the plan exists: one ride the rider "didn't do"
@@ -139,7 +141,7 @@ function rideFor(d) {
 }
 function liftFor(d) {
   if (!STRENGTH.includes(dow(d)) || d >= TODAY) return null;
-  return { id: "demo-s-" + d, type: "WeightTraining", name: "Strength", start_date_local: d + "T18:00:00", moving_time: 3000 + Math.round(jitter(d, 300)), icu_training_load: 32, average_heartrate: 104, max_heartrate: 148 };
+  return { id: "demo-s-" + d, type: "WeightTraining", name: "Strength", start_date_local: d + "T18:00:00", moving_time: (dow(d) === 4 ? 2220 : 3000) + Math.round(jitter(d, 200)), icu_training_load: 32, average_heartrate: 104, max_heartrate: 148 };
 }
 // Last Monday the rider also had physio after the gym (Garmin uploads it as a plain "Workout", like the gym
 // session), so that day shows two session cards and the main one can be picked.
@@ -231,7 +233,7 @@ function streams(id) {
   }
   if (id.startsWith("demo-s-")) {
     let h = 80;
-    for (let i = 0; i < 3000; i++) {
+    for (let i = 0; i < (dow(d) === 4 ? 2220 : 3000); i++) {
       const target = i % 300 < 60 ? 135 : 98;
       h += (target - h) / 25;
       t.push(i);
@@ -600,6 +602,32 @@ const parsed = parseGoalForm(goal, PLAN_START);
 if (parsed.error) throw new Error(parsed.error);
 const plan = generatePlan(parsed, PLAN_START);
 plan.ftpStart = FTP_START;
+// Strength: Monday is the rider's own coach's, Thursday is planned here for the equipment at home, with two half hours
+// of mobility a week.
+const KIT = ["dumbbells", "bench", "band", "pullbar"];
+store.set("train:kit", JSON.stringify(KIT));
+store.set("train:figure", "man");
+if (!DAILY) plan.gymAuto = { days: [4], mob: 30, fresh: false, kit: KIT, from: PLAN_START };
+// Two sessions the rider built: one of their own, and their physio's exercises.
+const OWN = [
+  { id: "my-hotel123", kind: "strength", n: "Quick one before work", about: "No time for the gym: two rounds and done.", own: [{ id: "goblet", sets: 3, reps: 10, rest: 60 }, { id: "pushup", sets: 3, reps: 12, rest: 45 }, { id: "pullup", sets: 3, reps: 5, rest: 90 }, { id: "sideplank", sets: 2, reps: 30, rest: 30 }] },
+  { id: "my-knee1234", kind: "physio", n: "Knee exercises", about: "From my physio, twice a week.", own: [{ id: "stepdown", sets: 3, reps: 10, rest: 45, note: "slow, knee over the toes" }, { id: "wallsit", sets: 3, reps: 45, rest: 60 }, { n: "Band pull behind the knee", sets: 3, reps: 15, rest: 30, side: true, note: "red band" }] },
+].map((o) => { const { s, error } = cleanOwn(o); if (error || s.own.length !== o.own.length) throw new Error(`demo session ${o.n}: ${error || "an exercise is missing"}`); return s; });
+store.set("train:gym", JSON.stringify(OWN));
+// The days a strength session was followed in the app: every rep, and the weight the app suggested that day.
+const START_KG = { goblet: 15, dbrdl: 15, dbsplit: 12.5, splitsquat: 10, calf: 12.5, row: 17.5 };
+async function liftInApp(p, d) {
+  const lift = liftFor(d), x = gymOn(p, d).find((g) => g.s.kind === "strength" && g.e.auto);
+  if (!lift || !x) return false;
+  const past = await loadWeights(env), items = gymItems(x.s, KIT, x.e.x);
+  const kg = (i) => (takesWeight(i.x, x.s) ? nextWeight(i.x, i.reps, past[i.x.id], d).kg || START_KG[i.x.id] || 0 : 0);
+  const log = cleanLog(x.s, items, JSON.stringify(items.map((i, k) => [k, Array.from({ length: i.sets }, () => [i.reps, kg(i)])])));
+  const at = Date.parse(d + "T18:00:00Z") + lift.moving_time * 1e3, sets = items.reduce((n, i) => n + i.sets, 0);
+  finishGym(p, x.s, items, d, { min: Math.round(lift.moving_time / 60), sets, of: sets, rpe: 7, log, from: at - lift.moving_time * 1e3, at });
+  gymOn(p, d).find((g) => g.s.id === x.s.id).e.done.sent = lift.id; // on the watch's recording
+  await saveWeights(env, log, d, 7);
+  return true;
+}
 await savePlan(env, plan);
 // The rider skipped one weekday ride about ten days ago.
 const miss = allSessions(plan).find((s) => s.date >= add(TODAY, -12) && s.date <= add(TODAY, -8) && dow(s.date) < 6);
@@ -610,6 +638,14 @@ for (let d = PLAN_START; d <= TODAY; d = add(d, 1)) {
   planCache = await loadPlan(env);
   await runDaily(env, { name: "Demo Rider", athleteId: "i0", apiKey: "demo", garminKey: "demo-garmin", garminSavedAt: "2026-11-01T00:00:00Z" }, d, { force: true, athlete: { id: "i0", name: "Demo Rider", timezone: TZ, ftp: FTP } });
   planCache = await loadPlan(env);
+  if (d < TODAY && !DAILY && (await liftInApp(planCache, d))) await savePlan(env, planCache);
+}
+// This Friday the physio's exercises.
+if (!DAILY) {
+  const p = await loadPlan(env), { error } = putGym(p, OWN[1], gymItems(OWN[1], KIT), add(mondayOf(TODAY), 4), TODAY);
+  if (error) throw new Error(error);
+  await savePlan(env, p);
+  planCache = p;
 }
 // A couple of RPE answers, as the rider would have given them.
 {
@@ -624,6 +660,7 @@ const SUGGESTIONS = [
   "Why is today's workout what it is?",
   "I'm away this weekend, can you rearrange my week?",
   "I only have 45 minutes today.",
+  "Which strength or mobility session fits this week?",
   "How is my training going?",
 ];
 // Three more, shown only in the demo (the real chat takes anything): a run built on a cycling plan, moving the
@@ -669,16 +706,44 @@ const photoCard = (status, extra = {}) => draftCard(BASE, { ...photoDraft, statu
 const photo = {
   cid: photoCid,
   reply: draftReply(photoDraft, TODAY),
-  note: "Demo: the camera button sends a sample whiteboard photo, read as this workout.",
+  note: "Demo: the camera button sends a sample whiteboard photo, read as this workout. Tap it again for a strength one.",
   card: photoCard("pending"),
   cancelled: photoCard("cancelled"),
   saved: photoCard("saved", { savedText: `Saved ${photoDraft.name} for ${photoDay(photoDraft.date, TODAY)} (59 min). It's on your plan and in Intervals.icu.` }),
   savedText: `Saved ${photoDraft.name} for ${photoDay(photoDraft.date, TODAY)} (59 min). It's on your plan and in Intervals.icu.`,
 };
 
-// What the demo rider has at home: strength sessions fit it.
-store.set("train:kit", JSON.stringify(["dumbbells", "bench"]));
-store.set("train:figure", "man");
+// The camera button's second photo: a coach's strength session, half in Lithuanian, matched to the exercise library.
+const boardCid = "demoboard";
+const boardDraft = toDraft(
+  {
+    kind: "strength",
+    name: "Strength from the whiteboard",
+    date: add(TODAY, 1),
+    lines: ["Jėga", "Pritūpimai 4x6 60 kg", "RDL 3x8 50 kg", "Prisitraukimai 3x6", "Bulgarian split squat 3x8", "Lenta 3x45 s"],
+    exercises: [
+      { text: "Pritūpimai 4x6 60 kg", name: "Back squat", sets: 4, reps: 6, weight: "60 kg" },
+      { text: "RDL 3x8 50 kg", name: "Romanian deadlift", sets: 3, reps: 8, weight: "50 kg" },
+      { text: "Prisitraukimai 3x6", name: "Pull-up", sets: 3, reps: 6 },
+      { text: "Bulgarian split squat 3x8", name: "Bulgarian split squat", sets: 3, reps: 8 },
+      { text: "Lenta 3x45 s", name: "Plank", sets: 3, seconds: 45 },
+    ],
+  },
+  TODAY,
+  FTP
+);
+if (boardDraft.kind !== "gym" || boardDraft.items.some((i) => !i.id)) throw new Error("the demo's strength whiteboard wasn't read");
+const boardCard = (status, extra = {}) => draftCard(BASE, { ...boardDraft, status, ...extra }, boardCid, TODAY);
+const boardSaved = `Saved ${boardDraft.name} for ${photoDay(boardDraft.date, TODAY)} (${boardDraft.min} min). It's on your plan, in Intervals.icu and in your own sessions.`;
+photo.next = {
+  cid: boardCid,
+  reply: draftReply(boardDraft, TODAY),
+  note: "Demo: this time a sample strength whiteboard, matched to the exercise library.",
+  card: boardCard("pending"),
+  cancelled: boardCard("cancelled"),
+  saved: boardCard("saved", { savedText: boardSaved }),
+  savedText: boardSaved,
+};
 
 // Sign-in for the pages: a session in KV for an all-zero cookie.
 const SID = "0".repeat(48);
@@ -696,7 +761,7 @@ await USERS.put(
 // The rider without a plan, on daily suggestions (40% runs).
 if (DAILY) {
   store.delete("train:plan");
-  store.set("train:suggest", JSON.stringify({ prefs: { sport: "both", runShare: 40, minutes: { 1: 0, 2: 60, 3: 75, 4: 0, 5: 45, 6: 120, 7: 90 }, level: "intermediate" }, picks: { [TODAY]: { id: "rec-45", seed: 0, kind: "recovery", sport: "ride", cat: "recovery", why: "Picked with your coach in chat.", at: new Date().toISOString() } } }));
+  store.set("train:suggest", JSON.stringify({ prefs: { sport: "both", runShare: 40, minutes: { 1: 0, 2: 60, 3: 75, 4: 0, 5: 45, 6: 120, 7: 90 }, level: "intermediate", gym: { strength: 1, mob: [30, 10, 60].find((m) => Math.floor(Date.parse(TODAY) / 864e5) % (m === 10 ? 2 : m === 30 ? 3 : 7) === 0) || 30 } }, picks: { [TODAY]: { id: "rec-45", seed: 0, kind: "recovery", sport: "ride", cat: "recovery", why: "Picked with your coach in chat.", at: new Date().toISOString() } } }));
   const at = new Date().toISOString();
   store.set("train:chat", JSON.stringify([
     { role: "user", text: "My knee is a bit sore after Sunday's run. Can I do something short and easy today?", at },
@@ -790,6 +855,8 @@ function finish(html, route) {
     .replace(/<meta name="(mobile-web-app-capable|apple-mobile-web-app-[a-z-]+)"[^>]*>/g, "")
     .replace(/<script>if\("serviceWorker"[^<]*<\/script>/, "")
     .replace(/href="[^"]*\/icon-192\.png"/, `href="${BASE}/icon-192.png"`);
+  // The 3D athlete's script is written once, for the main demo.
+  if (BASE !== MAIN) html = html.replaceAll(`${BASE}/figure.js`, `${MAIN}/figure.js`);
   // Settings: nobody should type a real key into a demo, so the key fields are off. The demo never
   // subscribes to notifications: the row always reads Off, whatever the visitor's browser allows, without its script and
   // key (made anew on every build), and Turn on shows a note (demo.js).
@@ -839,7 +906,7 @@ if (!DAILY && !EVENING) writeFileSync(join(OUT, "figure.js"), await pwaResponse(
 copyFileSync(join(HERE, "demo.css"), join(OUT, "demo.css"));
 copyFileSync(join(HERE, "demo.js"), join(OUT, "demo.js"));
 if (EVENING) writeFileSync(join(OUT, "ask.json"), JSON.stringify(asks));
-if (!DAILY && !EVENING) copyFileSync(join(HERE, "whiteboard.jpg"), join(OUT, "whiteboard.jpg")); // the sample photo the demo's camera button sends
+if (!DAILY && !EVENING) for (const f of ["whiteboard.jpg", "whiteboard-strength.jpg"]) copyFileSync(join(HERE, f), join(OUT, f)); // the sample photos the demo's camera button sends
 console.log(`wrote ${pages.size} pages (${Math.round(bytes / 1024)} KB) to ${OUT}, today = ${TODAY}`);
 if (!DAILY && !EVENING) {
   renameSync(EVE, join(OUT, "evening"));

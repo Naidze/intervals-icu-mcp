@@ -57,7 +57,7 @@ export const GYM_CATS: Record<GymKind, [string, string, string][]> = {
     ["heavy", "Heavy", "Few reps with a weight that feels hard, long rests. Twice a week for about three months works best."],
     ["keep", "In season", "Short sessions that hold the strength you built. One a week is enough."],
     ["power", "Power", "Jumps and fast lifts while you're fresh. Never the day before a hard ride or run."],
-    ["core", "Core", "Trunk and hips, no equipment. Fits after an easy ride or run."],
+    ["core", "Core", "Trunk and hips, mostly without equipment. Fits after an easy ride or run."],
     ["feet", "Calves and feet", "The parts that take the most load when you run."],
     ["whole", "Whole body", "Legs and upper body together."],
   ],
@@ -69,7 +69,7 @@ export const GYM_CATS: Record<GymKind, [string, string, string][]> = {
   ],
 };
 
-const SQUAT = ["backsquat", "goblet", "splitsquat", "lunge"], HINGE = ["rdl", "dbrdl", "slrdl"], PULL = ["row", "bentrow", "bandpull", "superman"], PUSH = ["pushup"], STEP = ["stepup", "dbsplit", "lunge", "wallsit"], SIDE = ["clam", "sideleg"];
+const SQUAT = ["backsquat", "goblet", "legpress", "splitsquat", "lunge"], HINGE = ["rdl", "dbrdl", "legcurl", "slrdl"], PULL = ["row", "bentrow", "cablerow", "bandpull", "superman"], PUSH = ["pushup"], STEP = ["stepup", "dbsplit", "lunge", "wallsit"], SIDE = ["clam", "sideleg"];
 type Raw = [id: string, name: string, cat: string, sport: GymSession["sport"], about: string, x: Slot[]];
 const STRENGTH: Raw[] = [
   ["ten-start", "Ten-minute starter", "start", "both", "Four moves, no equipment. A good first one.", [[["airsquat"], 2, 12, 30], [["gluteb"], 2, 12, 30], [["kneepush"], 2, 8, 30], [["plank"], 2, 30, 20]]],
@@ -80,20 +80,29 @@ const STRENGTH: Raw[] = [
   ["heavy-run", "Heavy for runners", "heavy", "run", "Strong legs and calves cost less energy at every pace.", [[["backsquat", "dbsplit", "splitsquat", "lunge"], 3, 5, 150], [["deadlift", "dbrdl", "slrdl"], 3, 5, 120], [["calf"], 4, 8, 60], [["soleus"], 3, 12, 45], [["sideplank"], 2, 40, 30]]],
   ["glutes", "Glutes first", "heavy", "both", "For power that comes from the hips, and knees that stay happy.", [[["thrust", "bridge"], 4, 6, 120], [["goblet", "splitsquat", "lunge"], 3, 8, 90], [["dbrdl", "rdl", "hamwalk"], 3, 8, 90], [["latwalk", "sideleg"], 2, 12, 45]]],
   ["heavy-60", "The full hour", "heavy", "both", "Everything, unhurried, for a day with no ride or run.", [[SQUAT, 4, 6, 150], [HINGE, 4, 6, 120], [STEP, 3, 8, 90], [PULL, 3, 8, 75], [PUSH, 3, 8, 75], [["calf"], 3, 10, 45], [["plank"], 3, 45, 30]]],
+  ["barbell", "Barbell day", "heavy", "both", "The big lifts for legs and upper body, few reps each. Best with a rack.", [[["frontsquat", "goblet", "legpress", "splitsquat", "lunge"], 4, 5, 150], [["sumo", "dbrdl", "slrdl"], 3, 5, 150], [["benchpress", "floorpress", "pushup"], 3, 6, 90], [PULL, 3, 8, 75], [["plank"], 3, 45, 30]]],
+  ["hams", "Hamstrings and groin", "heavy", "run", "The muscles that work hardest when you run fast. Start with few reps: the first time makes you sore.", [[["nordic"], 3, 5, 120], [HINGE, 3, 6, 120], [["copenhagen", "sidelunge"], 2, 20, 45], [["legcurl", "hamwalk"], 3, 8, 60], [["calf"], 3, 10, 45]]],
   ["keep", "Keep it", "keep", "both", "One short session a week holds your strength in race season.", [[["backsquat", "dbsplit", "splitsquat", "lunge"], 3, 4, 120], [["thrust", "bridge"], 2, 6, 90], [["plank"], 2, 40, 30]]],
   ["keep-run", "Keep it, for runners", "keep", "run", "A little of everything that keeps your stride strong.", [[["dbsplit", "splitsquat", "lunge"], 2, 6, 90], [["dbrdl", "slrdl"], 2, 6, 75], [["calf"], 3, 8, 45], [["sideplank"], 2, 30, 20]]],
   ["keep-10", "Ten-minute top-up", "keep", "ride", "For weeks when a real session won't fit.", [[["goblet", "splitsquat", "lunge"], 2, 6, 60], [["bridge"], 2, 8, 30], [["plank"], 2, 40, 20]]],
-  ["sprint", "Sprint power", "power", "ride", "Heavy, then fast: for sprints, punchy climbs and closing gaps.", [[["jumpsq"], 4, 5, 90], [["backsquat", "dbsplit", "splitsquat", "lunge"], 3, 4, 150], [["stepup", "lunge", "slrdl"], 3, 5, 75], [["hollow"], 3, 25, 40]]],
+  ["sprint", "Sprint power", "power", "ride", "Heavy, then fast: for sprints, punchy climbs and closing gaps.", [[["boxjump", "jumpsq"], 4, 5, 90], [["backsquat", "dbsplit", "splitsquat", "lunge"], 3, 4, 150], [["stepup", "lunge", "slrdl"], 3, 5, 75], [["hollow"], 3, 25, 40]]],
   ["spring", "Springy legs", "power", "run", "Short hops before strength, while you're fresh.", [[["pogo"], 4, 20, 45], [["jumpsq"], 3, 5, 75], [["stepup", "lunge"], 3, 6, 75], [["calf"], 3, 10, 45]]],
+  ["swing", "Swings and jumps", "power", "both", "Fast hips in half an hour. Stop a set when you slow down.", [[["boxjump", "jumpsq"], 4, 4, 75], [["kbswing", "pogo"], 5, 12, 60], [["walklunge"], 3, 10, 60], [["russian"], 3, 16, 40]]],
   ["core-10", "Core in ten", "core", "both", "Four moves, one after the other.", [[["deadbug"], 2, 8, 20], [["sideplank"], 1, 30, 20], [["birddog"], 2, 8, 20], [["plank"], 2, 40, 20]]],
   ["core", "Core for long rides", "core", "ride", "For a back and hips that stay quiet in the last hour.", [[["deadbug"], 3, 10, 40], [["birddog"], 3, 10, 40], [["plank"], 3, 45, 40], [["superman"], 2, 10, 40], [["bridge"], 2, 10, 40]]],
   ["steady-hips", "Steady hips", "core", "run", "Keeps your pelvis level when you get tired.", [[["sideplank"], 3, 30, 25], [["gmarch"], 3, 10, 40], [SIDE, 2, 12, 30], [["slrdl"], 2, 8, 45], [["mclimb"], 2, 16, 40]]],
-  ["core-30", "Hard core, half an hour", "core", "both", "The tougher versions, for when planks got easy.", [[["hollow"], 4, 30, 40], [["sideplank"], 3, 40, 30], [["bear"], 3, 40, 40], [["legraise"], 3, 10, 45], [["superman"], 3, 12, 40], [["mclimb"], 3, 20, 45]]],
+  ["core-30", "Hard core, half an hour", "core", "both", "The tougher versions, for when planks got easy.", [[["hollow"], 4, 30, 40], [["sideplank"], 3, 40, 30], [["bear"], 3, 40, 40], [["hangleg", "legraise"], 3, 10, 45], [["superman"], 3, 12, 40], [["mclimb"], 3, 20, 45]]],
+  ["abs", "Classic abs", "core", "both", "The ones everybody knows, no equipment.", [[["crunch"], 3, 15, 30], [["situp"], 3, 10, 40], [["russian"], 3, 16, 30], [["plank"], 2, 45, 30]]],
+  ["core-gym", "Core at the gym", "core", "both", "Wheel, bar and band, for a trunk that doesn't give when you push hard.", [[["abwheel", "hollow"], 3, 8, 60], [["hangleg", "legraise"], 3, 8, 60], [["pallof", "sideplank"], 3, 10, 40], [["copenhagen", "gmarch"], 2, 20, 40]]],
   ["calves", "Calves and hips", "feet", "run", "Loads the parts running loads most.", [[["calf"], 4, 10, 60], [["soleus"], 3, 12, 45], [["slrdl"], 3, 8, 60], [["march", "gmarch"], 3, 10, 45]]],
   ["shins", "Shins and ankles", "feet", "run", "Ten minutes, a few times a week, when you build up your running.", [[["tibraise"], 3, 15, 30], [["calf2"], 2, 15, 30], [["soleus"], 1, 12, 30], [["pogo"], 2, 20, 30]]],
-  ["bars", "Strong on the bars", "whole", "ride", "Shoulders, back and arms for rough roads and long hours in the drops.", [[PULL, 3, 10, 60], [["pushup"], 3, 8, 60], [["press", "incpush", "kneepush"], 3, 8, 60], [["bandpull", "superman"], 2, 12, 45], [["bear"], 3, 30, 40]]],
-  ["whole", "Whole body", "whole", "both", "One of each: squat, hinge, push, pull, carry on.", [[["goblet", "splitsquat", "lunge"], 3, 8, 90], [HINGE, 3, 8, 90], [["floorpress", "pushup"], 3, 8, 60], [PULL, 3, 10, 60], [["sidelunge"], 2, 8, 60], [["deadbug"], 3, 10, 40]]],
+  ["bars", "Strong on the bars", "whole", "ride", "Shoulders, back and arms for rough roads and long hours in the drops.", [[PULL, 3, 10, 60], [["pushup"], 3, 8, 60], [["press", "incpush", "kneepush"], 3, 8, 60], [["bandpull", "facepull", "superman"], 2, 12, 45], [["bear"], 3, 30, 40]]],
+  ["whole", "Whole body", "whole", "both", "One of each: squat, hinge, push, pull, carry on.", [[["goblet", "splitsquat", "lunge"], 3, 8, 90], [HINGE, 3, 8, 90], [["benchpress", "floorpress", "pushup"], 3, 8, 60], [PULL, 3, 10, 60], [["sidelunge"], 2, 8, 60], [["deadbug"], 3, 10, 40]]],
   ["hotel", "Hotel room", "whole", "both", "No equipment and no noise.", [[["lunge"], 3, 10, 45], [["pushup"], 3, 10, 45], [["bridge"], 3, 10, 40], [["wallsit"], 3, 40, 40], [["sideplank"], 2, 30, 20]]],
+  ["machines", "Gym machines", "whole", "both", "Heavy work without having to balance a bar. Good when you're new to a gym.", [[["legpress", "goblet", "splitsquat", "lunge"], 3, 10, 90], [["legcurl", "dbrdl", "hamwalk"], 3, 10, 75], [["legext", "stepup", "wallsit"], 2, 12, 60], [["latpull", "row", "bandpull", "superman"], 3, 10, 75], [["cablerow", "facepull", "birddog"], 3, 10, 75], [["calf"], 3, 10, 45]]],
+  ["pull", "Pull-ups", "whole", "both", "For your first one or your tenth. Stop each set one short of your most. No bar? Rows, or floor work for the same back.", [[["pullup", "latpull", "row", "bandpull", "superman"], 4, 5, 120], [["chinup", "cablerow", "facepull", "birddog"], 3, 5, 120], [["facepull", "bandpull", "birddog"], 2, 12, 45], [["farmer", "bear"], 3, 40, 60], [["hangleg", "legraise"], 3, 8, 60]]],
+  ["arms", "Arms and shoulders", "whole", "both", "The parts riding and running leave out.", [[["dips", "pushup"], 3, 8, 75], [["curl", "bandpull", "superman"], 3, 10, 45], [["latraise", "facepull", "bear"], 3, 12, 45], [["triext", "incpush", "kneepush"], 3, 10, 45], [["farmer", "sideplank"], 3, 40, 45]]],
+  ["sweat", "No kit, out of breath", "whole", "both", "Strength that gets your heart rate up too. Counts as a hard day.", [[["burpee"], 4, 8, 60], [["walklunge"], 3, 12, 45], [["pushup"], 3, 10, 45], [["mclimb"], 3, 20, 40], [["situp"], 3, 12, 40]]],
 ];
 const MOBILITY: Raw[] = [
   ["pre-ride", "Before a ride", "before", "ride", "Wakes up hips and back that slept or sat.", [[["openrot"], 1, 8, 5], [["adductor"], 1, 8, 5], [["gluteb"], 2, 10, 15], [["wgs"], 1, 5, 5], [["airsquat"], 1, 10, 10]]],
