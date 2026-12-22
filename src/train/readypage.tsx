@@ -1,13 +1,14 @@
-// Readiness from Garmin: the compact stats on Today (ReadyMini), the tiles and the Readiness page (/readiness) with Body Battery, sleep, HRV,
-// stress, training load and training status. Drawn from the day's Garmin snapshot (garminready.js).
+// Readiness from Garmin: the compact stats on Today (ReadyMini), the training status on Progress and the Readiness page (/readiness):
+// Body Battery as the big graph, then a row per metric that opens its chart. Drawn from the day's Garmin snapshot (garminready.js).
 
 import { addDays } from "../util.js";
 import { Hover } from "./graph.js";
-import { trainPage } from "./layout.js";
+import { ActRow, trainPage } from "./layout.js";
 import { FOCUS_TARGET, hrvStatus } from "./garminready.js";
 import { thresholdOffer } from "./garminthr.js";
 import { NightRow, OfferCard, ReadyRing } from "./cards.js";
-import { render, type Child } from "./jsx.js";
+import { Fold, Hero, HeroStats } from "./todaypage.js";
+import type { Child } from "./jsx.js";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const hm = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m`;
@@ -55,45 +56,12 @@ const StageBar = ({ n, cls = "" }: { n: any; cls?: string }) => (
   <div class={`stagebar ${cls}`}>{STAGES.map((k) => (n[k] ? <i class={`s-${k}`} style={`flex:${n[k]}`}></i> : null))}</div>
 );
 
-// "Normal", "+11 on your norm": today's resting HR against the 4 weeks before (readiness counts +4 and more).
+// "Normal, average 47", "+11 on your 47": today's resting HR against the 4 weeks before (readiness counts +4 and more).
 const rhrWord = (r: any) => {
-  if (r.norm == null) return "Today";
+  if (r.norm == null) return "";
   const d = r.now - r.norm;
-  return d >= 4 ? `+${d} on your ${r.norm}` : d <= -4 ? `${d} on your ${r.norm}` : `Normal · ${r.norm} avg`;
+  return d >= 4 ? `+${d} on your ${r.norm}` : d <= -4 ? `${d} on your ${r.norm}` : `Normal, average ${r.norm}`;
 };
-// The tiles on Today; each opens its part of the Readiness page.
-export function ReadyTiles({ snap, base, here = false }: { snap: any; base: string; here?: boolean }) {
-  if (!snap) return null;
-  // Training status lives on Progress, so its tile opens Progress from anywhere.
-  const link = (id: string) => (id === "status" ? `${base}/progress#status` : here ? `#${id}` : `${base}/readiness#${id}`);
-  const t: [string, string, unknown, string, Child][] = [];
-  if (snap.bb) t.push(["bb", "Body Battery", snap.bb.high ?? snap.bb.now, [`low ${snap.bb.low}`, snap.bb.overnight != null ? `+${snap.bb.overnight} night` : null].filter(Boolean).join(" · "), <Spark vals={snap.bb.points.map((p: any) => p[1])} cls="bbs" />]);
-  if (snap.sleep) t.push(["sleep", "Sleep", snap.sleep.score ?? "–", snap.sleep.lastNight ? hm(snap.sleep.secs / 60) : `last ${dShort(snap.sleep.d)}`, <StageBar n={snap.sleep} cls="mini" />]);
-  if (snap.hrv) t.push(["hrv", "HRV", `${snap.hrv.last} ms`, snap.hrv.d >= addDays(snap.date, -1) ? hrvWord(snap.hrv) || "Last night" : `last ${dShort(snap.hrv.d)}`, <Spark vals={byDay(snap.hrv.nights, snap.date)} cls="hrvs" />]);
-  if (snap.rhr) t.push(["rhr", "Resting HR", `${snap.rhr.now} bpm`, snap.rhr.d !== snap.date ? `last ${dShort(snap.rhr.d)}` : rhrWord(snap.rhr), <Spark vals={byDay(snap.rhr.days, snap.date)} cls="rhrs" />]);
-  if (snap.load) t.push(["load", "Acute load", snap.load.acute, loadWord(snap.load), <Spark vals={snap.load.days.slice(-14).map((d: any) => d[1])} cls="lds" />]);
-  if (snap.stress) t.push(["stress", "Stress", Math.round(snap.stress.roll), `${stressWord(snap.stress.roll)} · 3-day avg`, <Spark vals={byDay(snap.stress.days, snap.date, 14, 2)} cls="sts" />]);
-  if (snap.status || snap.vo2) {
-    const bits = snap.vo2?.bike != null ? `VO2max ${Math.round(snap.vo2.bike)}` : snap.vo2?.run != null ? `VO2max ${Math.round(snap.vo2.run)}` : "";
-    t.push(["status", "Status", snap.status?.label || "–", bits, <Spark vals={(snap.vo2?.trend || []).map((p: any) => p[1])} />]);
-  }
-  if (!t.length) return null;
-  return (
-    <div class="tiles">
-      {t.map(([id, k, v, q, g]) => (
-        <a class="tile" href={link(id)}>
-          <span class="tk">{k}</span>
-          <b>{String(v)}</b>
-          <em>{q || ""}</em>
-          {g}
-        </a>
-      ))}
-    </div>
-  );
-}
-/** The tiles as an HTML string. */
-export const readyTiles = (snap: any, base: string, here = false) => render(<ReadyTiles snap={snap} base={base} here={here} />);
-
 // ---------- full graphs ----------
 const W = 360;
 // Garmin's Body Battery events: band class, name and hover swatch.
@@ -105,33 +73,35 @@ const BB_EV: Record<string, [string, string, string]> = {
   recovery: ["restband", "Rest", "z1"],
 };
 const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0");
-function BbChart({ bb }: { bb: any }) {
-  const h = 160, span = 24 * 60, top = 24;
-  const x = (m: number) => (m / span) * W, y = (v: number) => h - 22 - (v / 100) * (h - 22 - top);
+// The big graph at the top: Body Battery over the last 24 hours, edge to edge on a phone. The drawing stretches to the
+// width; its labels (events above, hours below) are HTML, so they keep their size.
+function BbGraph({ bb }: { bb: any }) {
+  const span = 24 * 60, x = (m: number) => r1((m / span) * W), y = (v: number) => r1(100 - v * 0.84);
   const clip = (e: number[]) => [Math.max(0, e[0]), Math.min(span, e[1])];
-  const pts = bb.points.map((p: number[]) => `${r1(x(p[0]))},${r1(y(p[1]))}`);
-  const area = `M${r1(x(bb.points[0][0]))},${y(0)} L${pts.join(" L")} L${r1(x(bb.points[bb.points.length - 1][0]))},${y(0)} Z`;
+  const pts = bb.points.map((p: number[]) => `${x(p[0])},${y(p[1])}`);
+  const area = `M${x(bb.points[0][0])},100 L${pts.join(" L")} L${x(bb.points[bb.points.length - 1][0])},100 Z`;
   // Events: Garmin's own (sleep, activities, stress, rest), each with its charge or drain. Older snapshots have
   // only the sleep window and the activity list's rides.
   const ev: any[] = (bb.ev || []).filter((e: any[]) => BB_EV[e[0]] && e[2] > 0 && e[1] < span);
   if (!ev.some((e) => e[0] === "sleep") && bb.sleep && bb.sleep[1] > 0) ev.push(["sleep", bb.sleep[0], bb.sleep[1], bb.overnight]);
   for (const a of bb.acts || []) if (a[1] > 0 && a[0] < span && !ev.some((e) => e[0] === "activity" && e[1] < a[1] && e[2] > a[0])) ev.push(["activity", a[0], a[1], null]);
   ev.sort((a, b) => a[1] - b[1]);
-  // Labels over each band ("Sleep +65", "−13"), pushed apart so close ones don't overlap.
+  // Labels over each band ("Sleep +65", "−13") in % of the width, pushed apart so close ones don't overlap.
   let lastEnd = -Infinity;
   const labels = ev.map((e) => {
     const [s0, s1] = clip([e[1], e[2]]);
     const txt = e[0] === "sleep" || e[0] === "nap" ? `${BB_EV[e[0]][1]}${e[3] != null ? " " + signed(e[3]) : ""}` : e[3] ? signed(e[3]) : "";
-    const w = txt.length * 6.2;
-    let lx = Math.min(W - w - 2, Math.max(2, (x(s0) + x(s1)) / 2 - w / 2));
-    if (lx < lastEnd + 4) lx = lastEnd + 4;
-    if (txt) lastEnd = lx + w;
-    return txt && lx + w <= W + 1 ? <text x={r1(lx)} y="14" class={`ax ev-${e[0]}`}>{txt}</text> : null;
+    const w = txt.length * 2;
+    let l = Math.min(99 - w, Math.max(1, ((s0 + s1) / 2 / span) * 100 - w / 2));
+    if (l < lastEnd + 1) l = lastEnd + 1;
+    if (!txt || l + w > 100) return null;
+    lastEnd = l + w;
+    return <b class={`ev-${e[0]}`} style={`left:${r1(l)}%`}>{txt}</b>;
   });
-  // Hour labels every 6 h at whole local hours.
+  // Hour labels every 6 h at whole local hours; one too close to an edge is left out.
   const ticks: number[] = [];
   const firstH = Math.ceil(((bb.start / 60e3) % 1440) / 360) * 360 - ((bb.start / 60e3) % 1440);
-  for (let m = firstH; m <= span; m += 360) ticks.push(m);
+  for (let m = firstH; m <= span; m += 360) if (m > 70 && m < span - 70) ticks.push(m);
   // Hover: each of Garmin's points, and each event with its time and charge or drain.
   const hov = [
     ...bb.points.map((p: any) => ({ x: p[0] / span, t: clockAt(bb.start + p[0] * 60e3), r: [["Body Battery", String(p[1]), "z2"]] })),
@@ -141,22 +111,33 @@ function BbChart({ bb }: { bb: any }) {
     }),
   ].sort((a, b) => a.x - b.x);
   return (
-    <Hover pts={hov}>
-      <svg viewBox={`0 0 ${W} ${h}`} class="ch" role="img" aria-label="Body Battery over the last 24 hours">
-        {ev.map((e) => {
-          const [s0, s1] = clip([e[1], e[2]]);
-          return <rect x={r1(x(s0))} y={top - 4} width={r1(Math.max(2, x(s1) - x(s0)))} height={h - 22 - top + 4} class={BB_EV[e[0]][0]} />;
-        })}
+    <div class="bbgraph" id="bb">
+      <p class="note">Body Battery, last 24 hours</p>
+      <Hover pts={hov}>
+        <svg viewBox={`0 0 ${W} 100`} preserveAspectRatio="none" role="img" aria-label="Body Battery over the last 24 hours">
+          <defs>
+            <linearGradient id="bbg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" class="bbg0" />
+              <stop offset="1" class="bbg1" />
+            </linearGradient>
+          </defs>
+          {ev.map((e) => {
+            const [s0, s1] = clip([e[1], e[2]]);
+            return <rect x={x(s0)} y="0" width={Math.max(2, r1(x(s1) - x(s0)))} height="100" class={BB_EV[e[0]][0]} />;
+          })}
+          <path d={area} fill="url(#bbg)" />
+          <polyline points={pts.join(" ")} class="bbline" />
+          {/* A zero-length line with round ends: a dot that stays round when the drawing stretches. */}
+          {bb.points.map((p: number[], i: number) => (i === 0 && bb.edge ? null : <path d={`M${x(p[0])},${y(p[1])}h0`} class="bbdot" />))}
+        </svg>
         {labels}
-        {[25, 50, 75].map((v) => <line x1="0" x2={W} y1={r1(y(v))} y2={r1(y(v))} class="gl" />)}
-        <path d={area} class="bbarea" />
-        <polyline points={pts.join(" ")} class="bbline" />
-        {bb.points.map((p: number[], i: number) => (i === 0 && bb.edge ? null : <circle cx={r1(x(p[0]))} cy={r1(y(p[1]))} r="2.5" class="bbdot" />))}
+      </Hover>
+      <div class="bbx" aria-hidden="true">
         {ticks.map((m) => (
-          <text x={r1(Math.min(W - 8, Math.max(8, x(m))))} y={h - 4} class="ax" text-anchor="middle">{clockAt(bb.start + m * 60e3).slice(0, 2)}:00</text>
+          <span style={`left:${r1((m / span) * 100)}%`}>{clockAt(bb.start + m * 60e3).slice(0, 2)}:00</span>
         ))}
-      </svg>
-    </Hover>
+      </div>
+    </div>
   );
 }
 // The note's key: only the kinds of band the chart shows.
@@ -336,67 +317,90 @@ function FocusBars({ f }: { f: any }) {
 
 const SRC = `Worked out by Watts Next the way Garmin does it, from your Garmin sleep, HRV, Body Battery, stress and activity load. Garmin doesn't share its own Training Readiness, status or load figures outside its app, so these are estimates and can differ a little from your watch.`;
 
-const Sec = ({ id, title, kv, children }: { id: string; title: string; kv: Child; children?: Child }) => (
-  <section class="ds card" id={id}>
-    <div class="dh">
-      <h3>{title}</h3>
-      <span class="kv">{kv}</span>
-    </div>
-    {children}
-  </section>
-);
-
-function Sections({ snap, athlete, base, fetched }: { snap: any; athlete: any; base: string; fetched: boolean }) {
-  if (!snap)
-    return (
-      <div class="card">
-        <p class="note m-0">
-          {fetched ? "Garmin didn't answer just now. Try again in a minute." : "No Garmin data yet today."} Add your Garmin key in <a href={`${base}/settings#garmin`}>Settings</a> if you haven't.
-        </p>
-      </div>
-    );
-  const { bb, sleep, hrv, stress, load } = snap;
-  return (
+// One metric: its name and what it means today, a dot (as on Today), the value and a tiny graph. Opens its full chart;
+// with nothing to open (recovery, or no data) it's a plain row.
+function Metric({ id, name, sub, v, u = "", tone = "", spark, children }: { id: string; name: string; sub: Child; v: string; u?: string; tone?: string; spark?: Child; children?: Child }) {
+  const row = (
     <>
-      {bb ? (
-        <Sec id="bb" title="Body Battery" kv={<><b>{bb.now}</b> now · high {bb.high ?? "–"} · low {bb.low}{bb.overnight != null ? <> · <span class="gpos">+{bb.overnight}</span> overnight</> : null}</>}>
-          <BbChart bb={bb} />
-          <p class="note sm">The last 24 hours. Dots are Garmin's readings: it shares only these key points, not the minute-by-minute curve from its app. <BbKey bb={bb} /></p>
-        </Sec>
-      ) : null}
+      <span>
+        <b>{name}</b>
+        {sub ? <small>{sub}</small> : null}
+      </span>
+      <strong class={tone}>
+        <i></i>
+        {v}
+        {u ? <small> {u}</small> : null}
+      </strong>
+      <div class="mg">{spark}</div>
+    </>
+  );
+  return children ? (
+    <details class="mrow" id={id}>
+      <summary>{row}</summary>
+      <div class="mrow-in">{children}</div>
+    </details>
+  ) : (
+    <div class="mrow" id={id}>{row}</div>
+  );
+}
+// Today links to a metric (/readiness#hrv): its row opens.
+const OPEN_JS = `(function(){function o(){var e=location.hash&&document.getElementById(location.hash.slice(1));if(e&&e.tagName==="DETAILS"){e.open=true;e.scrollIntoView()}}addEventListener("hashchange",o);o()})()`;
+
+function Metrics({ snap }: { snap: any }) {
+  const { sleep, hrv, rhr, stress, load, recovery: rc } = snap;
+  // Value, unit and dot as in Today's grid; an old night's number isn't today's, so the row says when it was.
+  const cell = Object.fromEntries(miniStats(snap).map((x) => [x.id, x]));
+  const val = (id: string) => {
+    const c = cell[id];
+    return { id, v: c?.v ?? "–", u: !c || c.v === "–" ? "" : c.u, tone: c?.t, spark: c?.g };
+  };
+  const last = (d: string) => `Last on ${dShort(d)}`;
+  return (
+    <div class="mrows">
       {sleep ? (
-        <Sec id="sleep" title="Sleep" kv={<><b>{sleep.score ?? "–"}</b> {cap(sleep.quality || "")} · {hm(sleep.secs / 60)}{sleep.lastNight ? "" : ` · ${dShort(sleep.d)}`}{sleep.need ? ` · need ${hm(sleep.need)}` : ""}</>}>
+        <Metric {...val("sleep")} name="Sleep" sub={sleep.lastNight ? `${hm(sleep.secs / 60)}${sleep.need ? `, you need ${hm(sleep.need)}` : ""}` : last(sleep.d)} spark={sleep.lastNight ? <StageBar n={sleep} cls="mini" /> : undefined}>
           <SleepStages n={sleep} />
           {sleep.nights.length ? <><h4>Last 7 nights</h4><SleepWeek nights={sleep.nights} to={snap.date} /></> : null}
           <p class="note sm">Bar height = hours in bed by stage, number on top = that night's sleep score (a long night can still score lower). Garmin shares each night's stage totals but not the stage-by-stage timeline.</p>
-        </Sec>
-      ) : null}
+        </Metric>
+      ) : (
+        <Metric {...val("sleep")} name="Sleep" sub="No data yet" />
+      )}
       {hrv ? (
-        <Sec id="hrv" title="HRV status" kv={<><b>{hrvWord(hrv) || "No status"}</b> · {hrv.d >= addDays(snap.date, -1) ? "last night" : dShort(hrv.d)} {hrv.last} ms{hrv.week ? ` · 7-day avg ${hrv.week} ms` : ""}</>}>
+        <Metric {...val("hrv")} name="HRV" sub={hrv.d >= addDays(snap.date, -1) ? `${hrvWord(hrv) || "No status"}${hrv.week ? `, average ${hrv.week}` : ""}` : last(hrv.d)}>
           <LineChart rows={hrv.nights} band={hrv.lo && hrv.hi ? [hrv.lo, hrv.hi] : null} bandLabel={`Baseline ${hrv.lo}–${hrv.hi} ms`} cls="dots" to={snap.date} label="Overnight HRV, last 4 weeks" unit=" ms" name="Last night" avgName="7-day avg" />
           <p class="note sm">Dots = each night's average, dashed = 7-day average, green band = your baseline.{hrvWord(hrv) ? "" : " Garmin gives no status until it has enough recent nights."}</p>
-        </Sec>
-      ) : null}
-      {snap.rhr ? (
-        <Sec id="rhr" title="Resting HR" kv={<><b>{snap.rhr.now} bpm</b> · {snap.rhr.d !== snap.date ? dShort(snap.rhr.d) : rhrWord(snap.rhr)}</>}>
-          <LineChart rows={snap.rhr.days} band={null} cls="dots" to={snap.date} label="Resting heart rate, last 4 weeks" unit=" bpm" name="Resting HR" avgName="7-day avg" />
+        </Metric>
+      ) : (
+        <Metric {...val("hrv")} name="HRV" sub="No data yet" />
+      )}
+      {rhr ? (
+        <Metric {...val("rhr")} name="Resting HR" sub={rhr.d === snap.date ? rhrWord(rhr) : last(rhr.d)}>
+          <LineChart rows={rhr.days} band={null} cls="dots" to={snap.date} label="Resting heart rate, last 4 weeks" unit=" bpm" name="Resting HR" avgName="7-day avg" />
           <p class="note sm">Dots = each day's resting HR from Garmin, dashed = 7-day average. 4 bpm or more above your norm lowers Watts Next readiness.</p>
-        </Sec>
-      ) : null}
+        </Metric>
+      ) : (
+        <Metric {...val("rhr")} name="Resting HR" sub="No data yet" />
+      )}
+      <Metric {...val("recovery")} name="Recovery" sub={rc?.hours == null ? "No data yet" : rc.after ? `After ${rc.after}` : ""} />
       {stress ? (
-        <Sec id="stress" title="Stress" kv={<><b>{stressWord(stress.roll)}</b> · 3-day avg {Math.round(stress.roll)}</>}>
+        <Metric {...val("stress")} name="Stress" sub={`${stressWord(stress.roll)}, 3-day average`}>
           <StressChart days={stress.days} to={snap.date} />
           <p class="note sm">Bars = average stress each day, line = 3-day rolling average. It only lowers readiness when it stays high.</p>
-        </Sec>
-      ) : null}
+        </Metric>
+      ) : (
+        <Metric {...val("stress")} name="Stress" sub="No data yet" />
+      )}
       {load ? (
-        <Sec id="load" title="Acute load" kv={<><b>{load.acute}</b> {loadWord(load)}</>}>
+        <Metric {...val("load")} name="Acute load" sub={load.hi ? `${loadWord(load)}, best at ${load.lo}–${load.hi}` : loadWord(load)}>
           <LineChart rows={load.days.map((d: any) => [d[0], d[1]])} h={130} band={load.hi ? [load.lo, load.hi] : null} bandLabel={`Optimal ${load.lo}–${load.hi}`} cls="loadline" label="Acute load, 4 weeks" name="Acute load" />
           <h4>Load focus · 4 weeks</h4>
           <FocusBars f={load.focus} />
-        </Sec>
-      ) : null}
-    </>
+        </Metric>
+      ) : (
+        <Metric {...val("load")} name="Acute load" sub="No data yet" />
+      )}
+    </div>
   );
 }
 
@@ -424,70 +428,99 @@ export function TrainingStatus({ snap, athlete }: { snap: any; athlete: any }) {
   );
 }
 
-// Recovery time as a small pill at the top of Readiness (Today's Recovery cell links here).
-function Recovery({ snap }: { snap: any }) {
-  const rc = snap?.recovery;
-  if (!rc) return null;
-  const h = rc.hours || 0;
-  return (
-    <p class={`recov ${h <= 12 ? "good" : h >= 24 ? "bad" : ""}`} id="recovery">
-      <i></i>
-      <span>
-        Recovery <b>{h ? `${h} h left` : "done"}</b>
-        {rc.after ? ` · after ${rc.after}` : ""}
-      </span>
-    </p>
-  );
+// One line under the title: the night, and when you're recovered.
+function readyLead(snap: any, r: any, tz: string) {
+  const night: string[] = [], out: string[] = [];
+  if (snap && !r?.night?.ignored) {
+    const sc = snap.sleep?.lastNight ? snap.sleep.score : null;
+    if (sc != null) night.push(sc >= 80 ? "slept well" : sc >= 60 ? "slept okay" : "slept badly");
+    const st = snap.hrv && snap.hrv.d >= addDays(snap.date, -1) ? hrvStatus(snap.hrv) : "";
+    if (st) night.push(st === "balanced" ? "HRV in balance" : `HRV ${st}`);
+  }
+  if (night.length) out.push(cap(night[0].slice(0, 1)) + night.join(", ").slice(1) + ".");
+  const h = snap?.recovery?.hours;
+  if (h === 0) out.push("Fully recovered.");
+  else if (h != null && h < 24) {
+    // Rounded up to the hour: recovery time is itself an estimate.
+    const at = new Date(Math.ceil((Date.parse(snap.at) + h * 36e5) / 36e5) * 36e5);
+    if (!Number.isNaN(+at)) out.push(`Recovered by about ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz })}.`);
+  } else if (h != null) out.push(`About ${h} h of recovery left.`);
+  return out.join(" ");
 }
+// Reasons a row below already shows; the ones that lowered the score are always named.
+const IN_ROWS = /sleep|HRV|resting HR|Body Battery|recovery|stress/;
 
 // The Readiness page.
 export function readinessPage({ base, athlete, url }: { base: string; athlete: any; url?: URL }, plan: any, snap: any, today: string, { fetched = false }: any = {}) {
   const r = plan?.readiness?.date === today ? plan.readiness : null;
-  const head = r ? (
-    <div class="card ready">
-      <div class="rhead">
-        <ReadyRing score={r.score} />
-        <div>
-          <h2>{BAND_WORD[r.band]}</h2>
-          <p class="note m-0">
-            {r.source === "garmin" ? "Garmin-style readiness" : "Watts Next readiness"}
-          </p>
-          <Recovery snap={snap} />
-        </div>
-      </div>
-      {r.reasons?.length ? (
+  const bb = snap?.bb, q = url?.searchParams, tz = athlete?.timezone || "UTC";
+  const when = snap?.at ? new Date(snap.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }) : null;
+  const day = new Date(today + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  const lead = readyLead(snap, r, tz);
+  const reasons = (r?.reasons || []).filter((x: any) => x.delta < 0 || !snap || !IN_ROWS.test(x.text));
+  const offer = thresholdOffer(snap, athlete), done = q?.get("thr"), err = q?.get("threrr");
+  return trainPage(
+    base,
+    "Readiness",
+    <div class="tday">
+      <Hero eyebrow={`${day}${when ? ` · ${when}` : ""}`} title={r ? BAND_WORD[r.band] : "Readiness"} side={r ? <ReadyRing score={r.score} /> : null}>
+        {lead ? <p class="lead">{lead}</p> : null}
+      </Hero>
+      {reasons.length ? (
         <ul class="why">
-          {r.reasons.map((x: any) => (
+          {reasons.map((x: any) => (
             <li class={x.delta < 0 ? "neg" : "pos"}>{x.text}</li>
           ))}
         </ul>
       ) : null}
-      <NightRow r={r} base={base} back="readiness" />
-      <ReadyTiles snap={snap} base={base} here />
-    </div>
-  ) : snap ? (
-    <div class="card ready">
-      <Recovery snap={snap} />
-      <ReadyTiles snap={snap} base={base} here />
-    </div>
-  ) : null;
-  const q = url?.searchParams;
-  const when = snap?.at ? new Date(snap.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: athlete?.timezone || "UTC" }) : null;
-  return trainPage(
-    base,
-    "Readiness",
-    <>
-      <h1>Readiness</h1>
-      <p class="sub">
-        {dShort(today)} · from your Garmin data{when ? ` · updated ${when}` : ""}
-      </p>
-      {head}
-      <OfferCard base={base} items={thresholdOffer(snap, athlete)} back="readiness" done={q?.get("thr")} err={q?.get("threrr")} />
-      <div class="dgrid">
-        <Sections snap={snap} athlete={athlete} base={base} fetched={fetched} />
-      </div>
-      <p class="note sm mt-4">{SRC}</p>
-    </>,
+      {r ? <NightRow r={r} base={base} back="readiness" /> : null}
+      {bb ? (
+        <>
+          <BbGraph bb={bb} />
+          <HeroStats
+            items={[
+              [bb.now, "Now"],
+              bb.high != null ? [bb.high, "High"] : null,
+              [bb.low, "Low"],
+              bb.overnight != null ? [signed(bb.overnight), "Overnight", bb.overnight > 0 ? "gpos" : ""] : null,
+            ]}
+          />
+        </>
+      ) : null}
+      {offer.length && !done ? (
+        <>
+          <ActRow
+            title={`Garmin has a different ${offer.map((x: any) => x.key.toUpperCase()).join(" and ")}`}
+            sub={`${offer.map((x: any) => `${x.garmin} ${x.unit}${x.icu ? `, was ${x.icu}` : ""}`).join(" · ")}. Updates Intervals.icu.`}
+            button="Update"
+            action={`${base}/thresholds`}
+            fields={{ back: "readiness", do: "update", ...Object.fromEntries(offer.map((x: any) => [x.key, String(x.garmin)])) }}
+          />
+          {err ? <OfferCard base={base} items={[]} err={err} /> : null}
+        </>
+      ) : (
+        <OfferCard base={base} items={[]} done={done} err={err} />
+      )}
+      {snap ? (
+        <>
+          <h2>What it's made of</h2>
+          <Metrics snap={snap} />
+          <Fold name="About these numbers" hint="Estimates">
+            {bb ? (
+              <p class="note sm">
+                The Body Battery graph's dots are Garmin's readings: it shares only these key points, not the minute-by-minute curve from its app. <BbKey bb={bb} />
+              </p>
+            ) : null}
+            <p class="note sm">{SRC}</p>
+          </Fold>
+        </>
+      ) : (
+        <p class="note">
+          {fetched ? "Garmin didn't answer just now. Try again in a minute." : "No Garmin data yet today."} Add your Garmin key in <a href={`${base}/settings#garmin`}>Settings</a> if you haven't.
+        </p>
+      )}
+      <script dangerouslySetInnerHTML={{ __html: OPEN_JS }} />
+    </div>,
     { active: "/readiness" }
   );
 }

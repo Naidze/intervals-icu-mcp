@@ -3291,7 +3291,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 {
   // Garmin-style readiness and the Readiness page (garminready.js, readypage.js).
   const { garminSnapshot, garminReadiness, acuteOn, focusSplit, recoveryLeft, trainingStatus } = await import("./src/train/garminready.js");
-  const { readyTiles, readinessPage, miniStats, TrainingStatus } = await import("./src/train/readypage.js");
+  const { readinessPage, miniStats, TrainingStatus } = await import("./src/train/readypage.js");
   const rider = { athleteId: "i9", garminKey: "good-garmin-key", garminSavedAt: "2026-12-01T00:00:00Z" };
   const T = "2026-12-04";
   const t0 = Date.parse("2026-12-02T22:00:00Z"); // 00:00 local (UTC+2) on the 3rd
@@ -3430,10 +3430,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const skip = garminReadiness(snap, null, { skipNight: true });
     assert(skip && !skip.reasons.some((x) => /sleep score|HRV|Body Battery/.test(x.text)), "Garmin-style readiness without last night still works from recovery, load and stress");
   }
-  // Tiles and page.
-  const tiles = readyTiles(snap, "/watts-next");
+  // The page.
   assert(snap.rhr?.now === 58 && snap.rhr.norm === 51 && snap.rhr.d === T && snap.rhr.days.length === 12, "resting HR from Garmin's daily summaries, against the weeks before");
-  assert((tiles.match(/class="tile"/g) || []).length === 7 && tiles.includes("/watts-next/readiness#hrv") && tiles.includes("72 ms") && tiles.includes("58 bpm") && tiles.includes("+7 on your 51"), "seven tiles (resting HR too), each opening its part of the Readiness page");
   {
     // Today's compact grid: always six cells in the rider's order; a missing or old stat keeps its cell with a dash.
     const all = miniStats(snap);
@@ -3443,9 +3441,10 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     assert(miniStats({ date: T }).length === 0, "with nothing at all there's no grid");
   }
   const page = await (await readinessPage({ base: "/watts-next", athlete: { ftp: 250, timezone: "Europe/Vilnius" } }, { readiness: { date: T, score: gr.score, band: gr.band, reasons: gr.reasons, source: "garmin" } }, snap, T)).text();
-  assert(["id=\"bb\"", "id=\"sleep\"", "id=\"hrv\"", "id=\"rhr\"", "id=\"stress\"", "id=\"load\"", "Garmin-style readiness", "Load focus", 'class="hov"'].every((x) => page.includes(x)), "the Readiness page has every section and hover charts");
-  assert(!page.includes('id="status"') && page.includes("/watts-next/progress#status"), "Training status isn't on Readiness; its tile opens Progress");
-  if (snap.recovery) assert(page.includes('id="recovery"') && page.includes("Recovery"), "recovery time is a small pill at the top of Readiness");
+  assert(["id=\"bb\"", "id=\"sleep\"", "id=\"hrv\"", "id=\"rhr\"", "id=\"stress\"", "id=\"load\"", "Ready to train", "Slept well, HRV in balance.", "+7 on your 51", "Load focus", 'class="hov"'].every((x) => page.includes(x)), "the Readiness page has every section and hover charts");
+  assert(!page.includes('id="status"'), "Training status isn't on Readiness");
+  assert((page.match(/<details class="mrow"/g) || []).length === 5 && page.includes('<div class="mrow" id="recovery"') && page.includes("After Tempo 3×10"), "a row per metric opens its chart; recovery is a plain row");
+  assert(page.includes("Garmin has a different FTP") && page.includes('name="ftp" value="221"') && page.includes('name="do" value="update"') && page.includes('name="back" value="readiness"'), "Garmin's new FTP can be copied from a row");
   {
     const { render: rr } = await import("./src/train/jsx.js");
     const ts = rr(TrainingStatus({ snap, athlete: { ftp: 250 } }));

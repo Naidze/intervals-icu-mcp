@@ -1,4 +1,4 @@
-/* Readiness tiles (Today) and the Readiness page (readypage.tsx). */
+/* The Readiness page and the compact stats on Today (readypage.tsx). */
 .note.sm {
   font-size: 12.5px;
 }
@@ -10,45 +10,6 @@
   font-weight: 650;
   white-space: nowrap;
 }
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-  margin-top: 14px;
-}
-@media (min-width: 760px) {
-  .tiles {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-a.tile {
-  display: flex;
-  flex-direction: column;
-  text-decoration: none;
-  background: var(--soft);
-  border-radius: 12px;
-  padding: 9px 11px;
-  line-height: 1.25;
-  min-width: 0;
-}
-a.tile:hover {
-  outline: 1px solid var(--accent);
-}
-a.tile .tk {
-  font-size: 12px;
-  color: var(--muted);
-}
-a.tile b {
-  font-size: 18px;
-}
-a.tile em {
-  font-size: 12px;
-  color: var(--muted);
-  font-style: normal;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .rsrcform {
   display: flex;
   flex-wrap: wrap;
@@ -59,48 +20,87 @@ a.tile em {
 .rsrcform .note {
   margin: 0;
 }
-.dgrid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 12px;
-  margin-top: 12px;
-}
-@media (min-width: 760px) {
-  .dgrid {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-.ds {
-  padding: 14px;
+/* One row per metric: name, value, tiny graph; it opens the full chart (rows without one have no chevron). */
+.mrow {
+  border-top: 1px solid var(--line);
   scroll-margin-top: 70px;
 }
-.ds h3 {
-  font-size: 15px;
-  margin: 0;
+.mrow > summary,
+div.mrow {
+  display: grid;
+  grid-template-columns: 1fr auto 76px 12px;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 10px 0;
 }
-.ds h4 {
-  font-size: 13px;
-  color: var(--muted);
-  margin: 12px 0 4px;
+.mrow > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.mrow > summary::-webkit-details-marker {
+  display: none;
+}
+.mrow span b,
+.mrow span small {
+  display: block;
+}
+.mrow span b {
   font-weight: 600;
 }
-.ds:target {
-  border-color: var(--accent);
-}
-.dh {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 6px;
-}
-.kv {
+.mrow span small {
   font-size: 13px;
+  line-height: 1.35;
   color: var(--muted);
 }
-.kv b {
-  color: var(--ink);
+.mrow strong {
+  font-size: 20px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.mrow strong small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.mrow strong i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  vertical-align: 3px;
+}
+.mrow strong.good i {
+  background: var(--z3);
+}
+.mrow strong.bad i {
+  background: var(--z5);
+}
+.mrow .mg svg.spark,
+.mrow .stagebar.mini {
+  margin: 0;
+}
+.mrow-in {
+  padding: 6px 0 20px;
+}
+.mrow-in h4 {
+  margin: 16px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+@media (min-width: 900px) {
+  .mrow > summary,
+  div.mrow {
+    grid-template-columns: 1fr auto 180px 12px;
+    gap: 20px;
+  }
+  .mrow-in {
+    max-width: 560px;
+  }
 }
 .gpos {
   color: var(--accent);
@@ -138,23 +138,78 @@ svg.ch {
 .restband {
   fill: color-mix(in srgb, var(--z1) 18%, transparent);
 }
+/* Body Battery at the top: edge to edge on a phone, its labels in HTML over the stretched drawing. */
+.bbgraph {
+  margin: 20px -16px 0;
+  scroll-margin-top: 70px;
+}
+.bbgraph > .note {
+  margin: 0 16px 6px;
+  font-size: 13px;
+}
+.bbgraph svg {
+  display: block;
+  width: 100%;
+  height: 190px;
+}
+.bbgraph .hov > b {
+  position: absolute;
+  top: 6px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.bbg0 {
+  stop-color: var(--z2);
+  stop-opacity: 0.85;
+}
+.bbg1 {
+  stop-color: var(--z2);
+  stop-opacity: 0.08;
+}
+.bbx {
+  position: relative;
+  height: 24px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.bbx span {
+  position: absolute;
+  top: 6px;
+  transform: translateX(-50%);
+}
+@media (min-width: 900px) {
+  .bbgraph {
+    margin: 24px 0 0;
+  }
+  .bbgraph > .note {
+    margin-left: 0;
+  }
+  .bbgraph svg {
+    height: 250px;
+  }
+}
 .ev-sleep,
 .ev-nap {
-  fill: var(--z2);
+  color: var(--z2);
 }
 .ev-activity {
-  fill: var(--z3);
+  color: var(--z3);
 }
 .ev-stress {
-  fill: var(--z5);
+  color: var(--z5);
 }
 .ev-recovery {
-  fill: var(--z1);
+  color: var(--z1);
 }
 .bbdot {
-  fill: var(--card);
-  stroke: var(--z2);
-  stroke-width: 2;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 6;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
 }
 .evk {
   padding: 0 4px;
@@ -172,14 +227,12 @@ svg.ch {
 .restk {
   background: color-mix(in srgb, var(--z1) 24%, transparent);
 }
-.bbarea {
-  fill: color-mix(in srgb, var(--z2) 22%, transparent);
-}
 .bbline {
   fill: none;
   stroke: var(--z2);
   stroke-width: 2.5;
   stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
 .okband {
   fill: color-mix(in srgb, var(--z3) 14%, transparent);
@@ -515,38 +568,6 @@ svg.spark {
   border-radius: 50%;
   -webkit-mask: radial-gradient(circle, transparent 5.5px, #000 6px);
   mask: radial-gradient(circle, transparent 5.5px, #000 6px);
-}
-/* Recovery time: one small line at the top of Readiness, a dot coloured like Today's cells. */
-.recov {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  margin: 4px 0 0;
-  font-size: 13px;
-  line-height: 1.35;
-  color: var(--muted);
-  scroll-margin-top: 70px;
-}
-.recov b {
-  color: var(--ink);
-  font-weight: 650;
-}
-.recov i {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--muted);
-  transform: translateY(-1px);
-}
-.recov.good i {
-  background: var(--z3);
-}
-.recov.bad i {
-  background: var(--z5);
-}
-.recov:target b {
-  color: var(--accent);
 }
 .ts-h {
   scroll-margin-top: 70px;
