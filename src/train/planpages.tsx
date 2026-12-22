@@ -2,7 +2,9 @@
 
 import { addDays, plainDates } from "../util.js";
 import { longDur } from "./graph.js";
-import { ActionList, trainPage } from "./layout.js";
+import { ActRow, OpenRow, trainPage } from "./layout.js";
+import { Fold, HeroStats, ThisWeek } from "./todaypage.js";
+import { unitsOf } from "./sport.js";
 import { StartChoices } from "./suggestpage.js";
 import { historyLine, type History } from "./suggest.js";
 import { NeedOwner } from "./workoutpages.js";
@@ -10,7 +12,7 @@ import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINT
 import { deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
 import { pastRides } from "./debrief.js";
-import { OkMark, PlanMark, TssTip } from "./cards.js";
+import { OkMark, PlanMark } from "./cards.js";
 import { isStrengthDay, logChanges } from "./adapt.js";
 import { focusNewPlan } from "./profilepage.js";
 import { aiFillPlan } from "./aiplan.js";
@@ -30,29 +32,6 @@ export const roleName = (plan: any, s: Session, w: any) => (isFocused(s) ? "Weak
 
 const goalTitle = (plan: any) => goalName(plan.goal);
 
-function PhaseBar({ plan, today }: { plan: any; today: string }) {
-  const n = plan.weeks.length;
-  const cur = weekOf(plan, today);
-  const groups: { phase: string; n: number; on?: boolean }[] = [];
-  for (const w of plan.weeks) {
-    const last = groups[groups.length - 1];
-    if (last && last.phase === w.phase) last.n++;
-    else groups.push({ phase: w.phase, n: 1 });
-    if (cur && w === cur) groups[groups.length - 1].on = true;
-  }
-  const done = cur ? (cur.n - 1 + (daysBetween(cur.start, today) + 1) / 7) / n : today > plan.goal.date ? 1 : 0;
-  return (
-    <div class="phases">
-      {groups.map((g) => (
-        <div class={`ph ph-${g.phase}${g.on ? " on" : ""}`} style={`flex:${g.n}`}>
-          <span>{PHASES[g.phase].name}</span>
-        </div>
-      ))}
-      <i class="now" style={`left:${(done * 100).toFixed(1)}%`}></i>
-    </div>
-  );
-}
-
 // Race countdown (event goals): days to go, where the plan is, when the taper starts, and fitness and form on race
 // day if the plan is ridden as it stands (planned load from today on, CTL/ATL as Intervals.icu works them out).
 export function raceOutlook(plan: any, today: string) {
@@ -67,77 +46,6 @@ export function raceOutlook(plan: any, today: string) {
   return { toGo, weeks: Math.floor(toGo / 7), days: toGo % 7, cur, taper: taper && taper.start > today ? taper.start : null, fit };
 }
 export const formWord = (f: number) => (f > 25 ? "very fresh" : f >= 5 ? "fresh, ready to race" : f >= -10 ? "about even" : "still tired");
-function RaceCountdown({ plan, today }: { plan: any; today: string }) {
-  const o = raceOutlook(plan, today);
-  if (!o) return null;
-  const run = isRunGoal(plan.goal);
-  return (
-    <div class="card race">
-      <div class="race-top">
-        <div class="race-n">
-          <b>{o.toGo}</b>
-          <span>{o.toGo === 1 ? "day" : "days"}</span>
-        </div>
-        <div>
-          <span class="tag">Race countdown</span>
-          <h2>{o.toGo === 0 ? `${plan.goal.name} is today` : `to ${plan.goal.name}`}</h2>
-          <p class="note m-0">
-            {dayLabel(plan.goal.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}
-            {o.toGo >= 7 ? ` · ${o.weeks} ${o.weeks === 1 ? "week" : "weeks"}${o.days ? ` ${o.days} ${o.days === 1 ? "day" : "days"}` : ""}` : ""}
-          </p>
-        </div>
-      </div>
-      <div class="stats race-stats">
-        {o.cur ? (
-          <div>
-            <b>{PHASES[o.cur.phase].name}</b>
-            <span>
-              Week {o.cur.n} of {plan.weeks.length}
-            </span>
-          </div>
-        ) : null}
-        {o.taper ? (
-          <div>
-            <b>{dayLabel(o.taper, { weekday: "short", day: "numeric", month: "short" })}</b>
-            <span>Taper starts</span>
-          </div>
-        ) : null}
-        {o.fit ? (
-          <div>
-            <b>
-              {Math.round(o.fit.ctlNow)} → {Math.round(o.fit.ctl)}
-            </b>
-            <span>Fitness by race day</span>
-          </div>
-        ) : null}
-        {o.fit ? (
-          <div>
-            <b>
-              {o.fit.form >= 0 ? "+" : ""}
-              {Math.round(o.fit.form)}
-            </b>
-            <span>Race-day form</span>
-          </div>
-        ) : null}
-      </div>
-      {o.fit ? (
-        <p class="note mb-0">
-          If you {run ? "run" : "ride"} the plan as it stands, you arrive {formWord(o.fit.form)}.
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-const SyncNote = ({ plan, base }: { plan: any; base: string }) => (
-  <form method="post" action={`${base}/plan/sync`} class="syncrow">
-    <span class="note m-0">{plan.syncedThrough ? `On your Intervals.icu calendar up to ${dayLabel(plan.syncedThrough)}.` : "Not on your Intervals.icu calendar yet."}</span>
-    <button class="ghost small" type="submit">
-      Sync now
-    </button>
-  </form>
-);
-
 // A change-log line for the Plan page, read on any later day: the row already names the day the change is about
 // (l.date), so the text drops its own mention of that day, says "the ride" / "that day" instead of "today" /
 // "today's ride", and any other date reads as "Wed 2 Dec" (never "yesterday", which went stale by the next morning).
@@ -173,19 +81,16 @@ function ChangeLog({ plan, today }: { plan: any; today: string }) {
   const log = (plan.log || []).filter((l: any) => (l.at || l.date || "") >= addDays(today, -14)).slice(0, 8);
   if (!log.length) return null;
   return (
-    <>
-      <h2>Recent changes</h2>
-      <div class="card">
-        <ul class="list changes">
-          {log.map((l: any) => (
-            <li>
-              <span>{dayLabel(l.date || l.at)}</span>
-              <div>{changeText(l)}</div>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </>
+    <Fold name="Recent changes" hint={log.length === 1 ? "1 change" : `${log.length} changes`}>
+      <ul class="list changes">
+        {log.map((l: any) => (
+          <li>
+            <span>{dayLabel(l.date || l.at)}</span>
+            <div>{changeText(l)}</div>
+          </li>
+        ))}
+      </ul>
+    </Fold>
   );
 }
 
@@ -211,44 +116,45 @@ export function noPlanHome(base: string, athlete: any, ftp: number | null, noAcc
   );
 }
 
-function LoadChart({ plan, today }: { plan: any; today: string }) {
-  const W = 640, H = 160, B = 22, T = 8;
-  const loads = plan.weeks.map(weekLoad);
-  const max = Math.max(...loads, 1);
-  const bw = W / plan.weeks.length;
-  const cur = weekOf(plan, today);
+// The whole plan as one graph: a bar per week, as tall as its load, in the colour of its phase, with the phases named
+// underneath. Past weeks fade and this week is outlined; its label stands clear of the bars next to it.
+function PlanBars({ plan, today }: { plan: any; today: string }) {
+  const weeks: any[] = plan.weeks, n = weeks.length;
+  const loads = weeks.map(weekLoad), max = Math.max(...loads, 1);
+  const h = (i: number) => Math.max(3, Math.round((loads[i] / max) * 84));
+  const cur = weeks.indexOf(weekOf(plan, today));
+  const over = (from: number, to: number) => Math.max(...weeks.map((_, i) => (i >= from && i <= to ? h(i) : 0)));
+  const groups: { phase: string; n: number }[] = [];
+  for (const w of weeks) {
+    const last = groups[groups.length - 1];
+    if (last?.phase === w.phase) last.n++;
+    else groups.push({ phase: w.phase, n: 1 });
+  }
   return (
-    <svg class="graph" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Planned weekly load">
-      <defs>
-        <pattern id="lb-rec" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="3" height="6" class="lb-hatch" />
-        </pattern>
-      </defs>
-      {plan.weeks.map((w: any, i: number) => {
-        const h = ((H - B - T) * loads[i]) / max;
-        const x = i * bw + bw * 0.15, y = H - B - h;
-        const past = cur ? w.n < cur.n : today > plan.goal.date;
-        const at = { x: x.toFixed(1), y: y.toFixed(1), width: (bw * 0.7).toFixed(1), height: h.toFixed(1), rx: "3" };
-        return (
-          <>
-            <g class={past ? "past" : ""}>
-              <rect class={`lb ph-${w.phase}${cur === w ? " cur" : ""}`} {...at}>
-                <title>
-                  Week {w.n}
-                  {w.recovery ? " (recovery)" : ""}: {loads[i]} TSS
-                </title>
-              </rect>
-              {w.recovery ? <rect class="lb-rec" {...at} /> : null}
-            </g>
-            {plan.weeks.length <= 16 || i % 2 === 0 ? (
-              <text class="gx" x={(i * bw + bw / 2).toFixed(1)} y={H - 6}>
-                {w.n}
-              </text>
-            ) : null}
-          </>
-        );
-      })}
-    </svg>
+    <>
+      <div class="planbars" role="img" aria-label={`Planned load of ${n} weeks: ${groups.map((g) => `${PHASES[g.phase].name} ${g.n}`).join(", ")}`}>
+        {weeks.map((w, i) => (
+          <i class={`ph-${w.phase}${i === cur ? " cur" : (cur >= 0 ? i < cur : today > plan.goal.date) ? " past" : ""}`} style={`height:${h(i)}%`} title={`Week ${w.n}${w.recovery ? " (recovery)" : ""}: ${loads[i]} TSS`}></i>
+        ))}
+        {cur >= 0 ? (
+          <span class="nowtag" style={`left:${(((cur + 0.5) / n) * 100).toFixed(1)}%;bottom:${h(cur)}%;height:calc(${over(cur - 1, cur + 1) - h(cur)}% + 26px)`}>
+            Now
+          </span>
+        ) : null}
+        {plan.goal.type === "event" && cur < n - 4 && today <= plan.goal.date ? (
+          <span class="racetag" style={`bottom:calc(${over(n - 3, n - 1)}% + 6px)`}>
+            Race
+          </span>
+        ) : null}
+      </div>
+      <div class="phnames" aria-hidden="true">
+        {groups.map((g) => (
+          <span class={`ph-${g.phase}`} style={`flex:${g.n}`}>
+            {PHASES[g.phase].name}
+          </span>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -260,7 +166,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
   const ai = !!env && hasCoachAI(env);
   const q = (k: string) => url?.searchParams.get(k);
   const aiFlash = AI_FLASH[q("ai")] ? " " + AI_FLASH[q("ai")] : "";
-  const Week = ({ w }: { w: any }) => {
+  const WeekRow = ({ w }: { w: any }) => {
     // Rides and strength days, each on its own row in date order (strength first on a shared day).
     const rides = w.sessions.map((s: any) => {
       const wk = workoutById(s.workoutId);
@@ -333,13 +239,12 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
       }));
     const items = [...gym, ...rides, ...rest].sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k);
     return (
-      <details class="wkrow" open={w === cur}>
+      <details class="wkrow">
         <summary>
           <i class={`dot ph-${w.phase}`}></i>
           <b>Week {w.n}</b>
           <span>
-            {dayLabel(w.start, { day: "numeric", month: "short" })} · {PHASES[w.phase].name}
-            {w.recovery ? " · recovery" : ""}
+            {dayLabel(w.start, { day: "numeric", month: "short" })} · {w.recovery ? "Recovery" : PHASES[w.phase].name}
           </span>
           <em>
             {(plan.timeOff || []).some((o: any) => o.from <= addDays(w.start, 6) && o.to >= w.start) ? (
@@ -373,16 +278,28 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
       </details>
     );
   };
+  const run = isRunGoal(plan.goal), goal = plan.goal;
+  const o = raceOutlook(plan, today);
+  const toGo = daysBetween(today, goal.date);
+  const at = cur ? plan.weeks.indexOf(cur) : today < plan.start ? -1 : plan.weeks.length;
+  const next = plan.weeks.slice(at + 1, at + 5), later = plan.weeks.slice(at + 5), earlier = plan.weeks.slice(0, Math.max(0, at));
+  const peak = plan.weeks.reduce((a: any, w: any) => (weekLoad(w) > weekLoad(a) ? w : a), plan.weeks[0]);
+  const plural = (n: number) => `${n} ${n === 1 ? "week" : "weeks"}`;
   const used = [...new Set(plan.weeks.map((w: any) => w.phase))] as string[];
   return trainPage(
     base,
     "Plan",
-    <>
-      <div class="goalhead">
+    <div class="tday">
+      <div class="hero">
         <div>
+          <p class="eyebrow">
+            {dayLabel(goal.date, { weekday: "short", day: "numeric", month: "long", year: "numeric" })}
+            {toGo > 0 ? ` · ${toGo} ${toGo === 1 ? "day" : "days"} to go` : toGo === 0 ? " · Today" : " · Finished"}
+          </p>
           <h1>{goalTitle(plan)}</h1>
-          <p class="sub">
-            {dayLabel(plan.start)} to {dayLabel(plan.goal.date)} · {plan.weeks.length} weeks · {LEVELS[plan.level][0]}
+          <p class="lead">
+            {cur ? `Week ${cur.n} of ${plan.weeks.length}, ${cur.recovery ? "a recovery week in " : "in "}${PHASES[cur.phase].name.toLowerCase()}.` : today < plan.start ? `Starts ${dayLabel(plan.start)}, ${plural(plan.weeks.length)}.` : `${plural(plan.weeks.length)}.`}
+            {o?.fit ? ` ${run ? "Run" : "Ride"} it as it stands and you arrive ${formWord(o.fit.form)}.` : ""}
           </p>
         </div>
         <details class="planmenu">
@@ -436,88 +353,109 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
       ) : q("syncerr") ? (
         <div class="flash err">Plan updated, but Intervals.icu couldn't be reached. Use Sync now in a moment.</div>
       ) : null}
-      {plan.builder === "ai" ? (
-        <details class="aiplan">
-          <summary>
-            <span>Built by the AI coach</span>
-            <em>About this plan</em>
-          </summary>
-          {plan.aiSummary ? <p class="note mt-0">{plan.aiSummary}</p> : null}
-          <AiMissed plan={plan} />
-          <p class="note">{plan.aiDaily ? "The AI coach also makes the daily adjustments." : "Daily adjustments follow the training rules."}</p>
-        </details>
+      <PlanBars plan={plan} today={today} />
+      <HeroStats
+        items={[
+          o?.fit ? [`${Math.round(o.fit.ctlNow)} → ${Math.round(o.fit.ctl)}`, "Fitness by race day"] : null,
+          o?.fit ? [`${o.fit.form >= 0 ? "+" : ""}${Math.round(o.fit.form)}`, "Race-day form"] : null,
+          o?.taper ? [dayLabel(o.taper, { day: "numeric", month: "short" }), "Taper starts"] : null,
+          o?.fit ? null : [weekLoad(peak), <>TSS in week {peak.n}, the biggest</>],
+          o?.fit || o?.taper ? null : [next.length + later.length, "Weeks after this"],
+        ]}
+      />
+      {today < goal.date ? (
+        <ActRow title="What if…?" sub={`See what time off or other hours do to ${goal.type === "event" ? "race day" : "your fitness"}.`} button="Try it" label="Try a change to your season" href={`${base}/plan/whatif`} />
       ) : null}
-      <RaceCountdown plan={plan} today={today} />
-      <PhaseBar plan={plan} today={today} />
-      <ul class="phlegend">
-        {used.map((p) => (
-          <li>
-            <i class={`dot ph-${p}`}></i>
-            <b>{PHASES[p].name}</b> {phaseAbout(p, plan.goal)}
-          </li>
-        ))}
-      </ul>
-      {today < plan.goal.date ? (
-        <div class="card rowcard simrow">
-          <div class="cardfoot">
-            <span>
-              <b>What if…?</b>
-              See what time off, or more or fewer hours, does to {plan.goal.type === "event" ? "race day" : "your fitness"}.
-            </span>
-            <a class="btn ghost small" href={`${base}/plan/whatif`}>
-              Try it
-            </a>
-          </div>
-        </div>
-      ) : null}
-      <h2>
-        Weekly load (TSS)
-        <TssTip />
-      </h2>
-      <div class="card">
-        <LoadChart plan={plan} today={today} />
-        <p class="note">Striped weeks are lighter recovery weeks (usually every 4th week; ask the coach to move one), so your body can absorb the work. Past weeks are faded.</p>
-      </div>
-      <h2>Weeks</h2>
-      <div class="card weeks">
-        {plan.weeks.map((w: any) => (
-          <Week w={w} />
-        ))}
-      </div>
-      <ChangeLog plan={plan} today={today} />
-      <SyncNote plan={plan} base={base} />
-      {ai && !isRunGoal(plan.goal) ? (
+      {cur ? (
         <>
-          <h2>Daily adjustments</h2>
-          <div class="card">
-            <p class="note mt-0">
-              Each morning (and after a check-in or a new ride) the plan adapts to how you are.{" "}
-              {plan.aiDaily
-                ? "Now: the AI coach decides, from your readiness, check-in, recent rides and the coming week. Every change is checked against the training rules, and when the AI can't answer, the rules adapt instead."
-                : "Now: the training rules decide, from your readiness score."}
-            </p>
-            <form method="post" action={`${base}/plan/daily`} data-busy={plan.aiDaily ? undefined : JSON.stringify(BUSY_DAILY)}>
-              <input type="hidden" name="ai" value={plan.aiDaily ? "0" : "1"} />
-              <button class="ghost small" type="submit">
-                {plan.aiDaily ? "Use the training rules" : "Let the AI coach decide"}
-              </button>
-            </form>
+          <ThisWeek plan={plan} week={cur} today={today} base={base} U={unitsOf(thr)} />
+          <div class="wkrows">
+            <WeekRow w={cur} />
           </div>
         </>
       ) : null}
-      <h2>Other options</h2>
-      <ActionList
-        items={[
-          {
-            action: `${base}/plan/end`,
-            title: <>End this plan</>,
-            sub: <>Deletes the plan and its upcoming workouts from your Intervals.icu calendar. Completed {isRunGoal(plan.goal) ? "runs" : "rides"} stay.</>,
-            danger: true,
-            confirm: "Tap again to end the plan",
-          },
-        ]}
+      {next.length ? (
+        <>
+          <h2>Coming up</h2>
+          <div class="wkrows">
+            {next.map((w: any) => (
+              <WeekRow w={w} />
+            ))}
+          </div>
+        </>
+      ) : null}
+      {later.length ? (
+        <Fold name="Later weeks" hint={plural(later.length)}>
+          <div class="wkrows">
+            {later.map((w: any) => (
+              <WeekRow w={w} />
+            ))}
+          </div>
+        </Fold>
+      ) : null}
+      {earlier.length ? (
+        <Fold name="Earlier weeks" hint={plural(earlier.length)}>
+          <div class="wkrows">
+            {earlier.map((w: any) => (
+              <WeekRow w={w} />
+            ))}
+          </div>
+        </Fold>
+      ) : null}
+      <Fold name="About this plan" hint={plan.builder === "ai" ? "Built by the AI coach" : LEVELS[plan.level][0]}>
+        {plan.builder === "ai" ? (
+          <>
+            {plan.aiSummary ? <p class="note mt-0">{plan.aiSummary}</p> : null}
+            <AiMissed plan={plan} />
+          </>
+        ) : null}
+        <p class="note mt-0">
+          {dayLabel(plan.start)} to {dayLabel(goal.date)}, {plural(plan.weeks.length)}, {LEVELS[plan.level][0].toLowerCase()}. Shorter bars between the others are recovery weeks (usually every 4th week; ask the coach to move one), so your body can absorb the work.
+        </p>
+        <ul class="phlegend">
+          {used.map((p) => (
+            <li>
+              <i class={`dot ph-${p}`}></i>
+              <span>
+                <b>{PHASES[p].name}</b> {phaseAbout(p, goal)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Fold>
+      <ChangeLog plan={plan} today={today} />
+      {ai && !run ? (
+        <Fold name="Daily adjustments" hint={plan.aiDaily ? "AI coach" : "Training rules"}>
+          <p class="note mt-0">
+            Each morning (and after a check-in or a new ride) the plan adapts to how you are.{" "}
+            {plan.aiDaily
+              ? "Now: the AI coach decides, from your readiness, check-in, recent rides and the coming week. Every change is checked against the training rules, and when the AI can't answer, the rules adapt instead."
+              : "Now: the training rules decide, from your readiness score."}
+          </p>
+          <form method="post" action={`${base}/plan/daily`} data-busy={plan.aiDaily ? undefined : JSON.stringify(BUSY_DAILY)}>
+            <input type="hidden" name="ai" value={plan.aiDaily ? "0" : "1"} />
+            <button class="ghost small" type="submit">
+              {plan.aiDaily ? "Use the training rules" : "Let the AI coach decide"}
+            </button>
+          </form>
+        </Fold>
+      ) : null}
+      <ActRow
+        title="Intervals.icu calendar"
+        sub={plan.syncedThrough ? `Synced up to ${dayLabel(plan.syncedThrough)}.` : "Not on your calendar yet."}
+        button="Sync now"
+        action={`${base}/plan/sync`}
       />
-    </>,
+      {/* Two taps: the row opens, the button inside ends the plan. */}
+      <OpenRow title="End this plan" sub={`Completed ${run ? "runs" : "rides"} stay.`} button="End">
+        <form method="post" action={`${base}/plan/end`} class="endplan">
+          <p class="note mt-0">This deletes the plan and its upcoming workouts from your Intervals.icu calendar. It can't be undone.</p>
+          <button class="danger" type="submit">
+            End the plan
+          </button>
+        </form>
+      </OpenRow>
+    </div>,
     { active: "/plan" }
   );
 }

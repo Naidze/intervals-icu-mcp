@@ -126,8 +126,7 @@ ul.simweeks .r {
 }
 /* A bold line over the text in a footer row. */
 #sim-res .cardfoot span b,
-.simon .cardfoot span b,
-.simrow .cardfoot span b {
+.simon .cardfoot span b {
   display: block;
   color: var(--ink);
   font-size: 15px;
@@ -136,7 +135,4 @@ ul.simweeks .r {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
-}
-.card.simrow {
-  margin-top: 16px;
 }

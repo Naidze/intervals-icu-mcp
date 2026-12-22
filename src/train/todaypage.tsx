@@ -334,6 +334,25 @@ function WeekBars({ plan, week, today, base, U }: { plan: any; week: any; today:
   );
 }
 
+/** "This week" with its phase, time and load, and a bar per day (Today and the Plan page). */
+export const ThisWeek = ({ plan, week, today, base, U }: { plan: any; week: any; today: string; base: string; U: any }) => (
+  <>
+    <h2>
+      This week{" "}
+      <span class="muted">
+        · {PHASES[week.phase].name}
+        {week.recovery ? " (recovery week)" : ""} · {longDur(weekTime(week))} ·{" "}
+        <span class="whitespace-nowrap">
+          {weekLoad(week)} TSS
+          <TssTip />
+        </span>
+        {doneLine(week)}
+      </span>
+    </h2>
+    <WeekBars plan={plan} week={week} today={today} base={base} U={U} />
+  </>
+);
+
 export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null, thrSkip = null, debrief = null }: any, plan: any, today: string) {
   const U = unitsOf(thr);
   const week = weekOf(plan, today);
@@ -482,23 +501,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
   const Cards = () => <LiftCards plan={plan} date={today} traces={liftTrace} base={base} fromToday te={te} />;
   const Foot = () => (
     <>
-      {week ? (
-        <>
-          <h2>
-            This week{" "}
-            <span class="muted">
-              · {PHASES[week.phase].name}
-              {week.recovery ? " (recovery week)" : ""} · {longDur(weekTime(week))} ·{" "}
-              <span class="whitespace-nowrap">
-                {weekLoad(week)} TSS
-                <TssTip />
-              </span>
-              {doneLine(week)}
-            </span>
-          </h2>
-          <WeekBars plan={plan} week={week} today={today} base={base} U={U} />
-        </>
-      ) : null}
+      {week ? <ThisWeek plan={plan} week={week} today={today} base={base} U={U} /> : null}
       <a class="goalrow" href={`${base}/plan`}>
         <span>
           <b>{goalName(plan.goal)}</b>
