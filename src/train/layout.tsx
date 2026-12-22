@@ -22,7 +22,7 @@ const ICONS: Record<string, string> = {
   "/profile": '<path d="M12 3l8.5 6.2-3.2 10H6.7l-3.2-10z"/><path d="M12 8l4 3-1.5 4.5h-4L8.5 11z"/>',
   "/settings": '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
 };
-const NAME: Record<string, string> = { "": "Today", "/plan": "Plan", "/workouts": "Workouts", "/progress": "Progress", "/profile": "Rider profile", "/coach": "Coach", "/readiness": "Readiness", "/about-you": "About you", "/settings": "Settings" };
+const NAME: Record<string, string> = { "": "Today", "/plan": "Plan", "/workouts": "Workouts", "/progress": "Progress", "/profile": "Athlete profile", "/coach": "Coach", "/readiness": "Readiness", "/about-you": "About you", "/settings": "Settings" };
 const SIDE: [string, string[]][] = [
   ["Training", ["", "/plan", "/workouts"]],
   ["You", ["/readiness", "/progress", "/profile", "/about-you"]],

@@ -1,4 +1,5 @@
-// The rider profile: strengths and weak spots from the best power of the last half year, 5 seconds to one hour.
+// The athlete profile, cycling side (runprofile.ts is the running side): strengths and weak spots from the
+// best power of the last half year, 5 seconds to one hour.
 // Pure functions; profilepage.tsx reads the data (one Intervals.icu request per visit, nothing saved) and shows it.
 //
 // Everybody's 5-second power is far above their one-hour power, so watts alone don't show a weak spot. Each best is
@@ -6,12 +7,11 @@
 // one-minute power sits lower than the rest of their curve has a weak spot there, whatever their level.
 
 import { addDays } from "../util.js";
+import { MIN_TESTED, PROFILE_DAYS, RECENT_DAYS, mean, median, pick, type AbilityBase, type PointBase, type ProfileBase, type Tone } from "./profilebase.js";
+import { RUN_ABILITIES } from "./runprofile.js";
 import type { Day, Goal, Plan } from "../types.js";
 
-export const PROFILE_DAYS = 182; // bests of the last half year
-export const RECENT_DAYS = 42;
 const MIN_RIDES = 5;
-const MIN_TESTED = 3; // abilities with a real effort, before anything is called weak or strong
 // This far from the rider's own middle counts as strong or weak.
 export const EDGE = 0.06;
 
@@ -32,16 +32,10 @@ export const MARKS: { secs: number; label: string; men: number; women: number; f
 export const SECS = MARKS.map((m) => m.secs);
 
 export type AbilityId = "sprint" | "short" | "hard" | "threshold" | "long";
-export interface AbilityDef {
+export interface AbilityDef extends AbilityBase {
   id: AbilityId;
-  name: string;
-  span: string;
-  about: string; // inside a sentence: "your weak spot, ..."
-  use: string; // what it's for on the road
-  test: string; // how to get a real number for it
   secs: number[];
   key: number; // the duration its row shows
-  cat: string; // the library's workouts that train it
 }
 export const ABILITIES: AbilityDef[] = [
   { id: "sprint", name: "Sprint", span: "5 to 15 s", about: "your sprint", use: "Town signs, finish lines and jumping onto a wheel.", test: "Sprint all out for 15 seconds, fresh, on a flat road.", secs: [5, 15], key: 5, cat: "sprint" },
@@ -50,38 +44,23 @@ export const ABILITIES: AbilityDef[] = [
   { id: "threshold", name: "Threshold", span: "20 min", about: "power over 20 minutes", use: "Longer climbs and riding hard on your own.", test: "Do an FTP test, or go all out on a 20 minute climb.", secs: [1200], key: 1200, cat: "threshold" },
   { id: "long", name: "Long efforts", span: "1 h", about: "holding power for an hour", use: "Fast group rides, time trials and big climbs.", test: "Ride one hour at the best even pace you can hold.", secs: [3600], key: 3600, cat: "sweetspot" },
 ];
-export const ABILITY: Record<string, AbilityDef> = Object.fromEntries(ABILITIES.map((a) => [a.id, a]));
+// Both sports' abilities by id (plan.focus.id).
+export const ABILITY: Record<string, AbilityBase> = Object.fromEntries([...ABILITIES, ...RUN_ABILITIES].map((a) => [a.id, a]));
 
-export interface Point {
+export interface Point extends PointBase {
   secs: number;
-  label: string;
   watts: number;
   wkg: number | null;
-  day: Day;
   recent: number | null; // best of the last six weeks
-  tested: boolean;
-  rel: number; // 1 = the rider's own middle
 }
 export interface Ability extends AbilityDef {
   point: Point | null; // the best at its key duration
   rel: number | null; // null = no all-out effort
-  tone: "strong" | "even" | "weak" | "untested";
+  tone: Tone;
 }
-export interface Profile {
+export interface Profile extends ProfileBase<Ability, Point> {
   ftp: number;
-  rides: number;
-  points: Point[];
-  abilities: Ability[];
-  ready: boolean; // enough all-out efforts to compare
-  weak: Ability | null; // the weakest one, when it stands out
-  strong: Ability | null;
 }
-
-const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
-const median = (v: number[]) => {
-  const s = [...v].sort((a, b) => a - b), m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-};
 
 /** data: Intervals.icu's activity-power-curves ({ secs, curves: [{ start_date_local, weight, watts }] }) for SECS. */
 export function riderProfile(data: any, ftp: number | null | undefined, today: Day, sex: string | null = null): Profile | null {
@@ -124,25 +103,32 @@ export function riderProfile(data: any, ftp: number | null | undefined, today: D
     const tone = rel == null ? "untested" : !ready ? "even" : rel >= 1 + EDGE ? "strong" : rel <= 1 - EDGE ? "weak" : "even";
     return { ...a, point: points.find((p) => p.secs === a.key) || null, rel, tone };
   });
-  const by = (tone: string, dir: number) => abilities.filter((a) => a.tone === tone).sort((a, b) => dir * (a.rel! - b.rel!))[0] || null;
-  return { ftp: base, rides: rides.length, points, abilities, ready, weak: by("weak", 1), strong: by("strong", -1) };
+  return { ftp: base, edge: EDGE, count: rides.length, points, abilities, ready, weak: pick(abilities, "weak"), strong: pick(abilities, "strong") };
 }
 
 // ---- what the plan does with it ----
 
 // A weak spot the goal needs is trained every other week of load; one it hardly needs (a sprint, for a gran fondo)
 // every third, and only when the rider asks for it.
-const NEEDS: Record<string, AbilityId[]> = {
+const NEEDS: Record<string, string[]> = {
   sprint: ["sprint", "short", "hard"],
   "event:race": ["sprint", "short", "hard", "threshold"],
   "event:crit": ["sprint", "short", "hard", "threshold"],
   fitness: ["sprint", "short", "hard", "threshold", "long"],
+  "run:event:5k": ["run-speed", "run-short", "run-threshold"],
+  "run:event:10k": ["run-short", "run-threshold", "run-long"],
+  "run:event:half": ["run-threshold", "run-long"],
+  "run:event:marathon": ["run-threshold", "run-long"],
+  "run:base": ["run-speed", "run-long"],
 };
-const needsOf = (goal: Goal) => NEEDS[goal.type === "event" ? "event:" + goal.focus : goal.type] || ["hard", "threshold", "long"];
-export const goalNeeds = (goal: Goal, id: string) => needsOf(goal).includes(id as AbilityId);
+const isRun = (goal: Goal) => goal.sport === "run";
+const needsOf = (goal: Goal) => NEEDS[(isRun(goal) ? "run:" : "") + (goal.type === "event" ? "event:" + goal.focus : goal.type)] || (isRun(goal) ? RUN_ABILITIES.map((a) => a.id) : ["hard", "threshold", "long"]);
+export const goalNeeds = (goal: Goal, id: string) => needsOf(goal).includes(id);
+/** A plan trains one sport, so only that sport's weak spots fit in it. */
+export const fitsPlan = (goal: Goal, id: string) => !!ABILITY[id] && (ABILITY[id].sport === "run") === isRun(goal);
 
 /** plan.focus for this ability, counted from the week `today` is in. */
-export function focusFor(plan: Plan, id: AbilityId, today: Day): NonNullable<Plan["focus"]> {
+export function focusFor(plan: Plan, id: string, today: Day): NonNullable<Plan["focus"]> {
   // Starts in the first week that still has a key ride to change.
   const open = plan.weeks.filter((w) => addDays(w.start, 6) > today && !w.recovery && w.phase !== "taper");
   const week = open.find((w) => w.sessions.some((s) => s.date > today && s.role === "quality" && s.status === "planned" && !s.adapted)) || open[0] || plan.weeks[0];

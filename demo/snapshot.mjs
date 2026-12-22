@@ -279,7 +279,7 @@ function weighIn(d) {
   const kg = 74.6 + Math.min(days, 150) * 0.011 + jitter(d + "kg", 0.45);
   return { weight: Math.round(kg * 10) / 10, bodyFat: Math.round((17.2 + Math.min(days, 150) * 0.006 + jitter(d + "bf", 0.3)) * 10) / 10 };
 }
-// Best power per ride for the Rider profile page: strong over 5 minutes, weaker at 30 s to 1 min, no hard hour yet.
+// Best power per ride for the Athlete profile page: strong over 5 minutes, weaker at 30 s to 1 min, no hard hour yet.
 function powerCurves(secs) {
   const BEST = { 5: 1050, 15: 815, 30: 590, 60: 455, 120: 392, 300: 322, 480: 292, 720: 276, 1200: 262, 1800: 240, 3600: 205 };
   return {
@@ -289,6 +289,12 @@ function powerCurves(secs) {
       return { id: "demo-p-" + d, start_date_local: d + "T07:05:00", weight: 74.8, watts: secs.map((s) => Math.round((BEST[s] || 200) * ((i * 5 + s) % 7 === 0 ? 1 : 0.8 + rnd(d + s) * 0.18))) };
     }),
   };
+}
+// Best times per run for its Running side: a quick 5 and 10 km, a half marathon that fell off, easy runs in between.
+function paceCurves(distances) {
+  const RACES = [[9, 3000, 228], [23, 5000, 236], [44, 400, 176], [58, 10000, 246], [79, 21097.5, 276]]; // days ago, distance, s/km
+  const run = (ago, long, pace) => ({ id: "demo-r-" + ago, start_date_local: add(TODAY, -ago) + "T18:10:00", weight: 74.8, secs: distances.filter((d) => d <= long + 1).map((d) => Math.round((d / 1000) * pace)) });
+  return { distances, gap: false, curves: [...RACES.map(([a, m, p]) => run(a, m, p)), ...Array.from({ length: 16 }, (_, i) => run(4 + i * 10, i % 3 ? 5000 : 10000, 335 + ((i * 7) % 20)))] };
 }
 // Fitness (CTL) and fatigue (ATL) from the daily loads, with recovery numbers around a steady norm.
 function wellness(oldest, newest) {
@@ -570,6 +576,7 @@ globalThis.fetch = async (input, init = {}) => {
     ]);
   if (p === "/athlete/0/wellness") return Response.json(wellness(q("oldest"), q("newest")));
   if (p === "/athlete/0/activity-power-curves") return Response.json(powerCurves(q("secs").split(",").map(Number)));
+  if (p === "/athlete/0/activity-pace-curves") return Response.json(paceCurves(q("distances").split(",").map(Number)));
   if (p === "/athlete/0/activities") return Response.json((q("fields")?.includes("total_elevation_gain") ? yearActivities : activities)(q("oldest"), q("newest") > TODAY ? TODAY : q("newest")));
   if (/^\/activity\/[^/]+\/streams$/.test(p)) return Response.json(streams(p.split("/")[2]));
   if (p === "/athlete/0/events/bulk") return Response.json(JSON.parse(init.body).map((e) => ({ id: eventId++, ...e })));

@@ -7,6 +7,7 @@
 
 import { addDays } from "../util.js";
 import type { Day, Goal, Plan, Session, Week } from "../types.js";
+import { fitsPlan } from "./profile.js";
 import { libraryFor, workoutById } from "./workouts.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LIMITS, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, hardCapFor, isRunGoal, profileFor, targetLevel, testWeeks } from "./methods.js";
 
@@ -325,7 +326,7 @@ export function replanFuture(plan: Plan, { days, strength }: any, today: Day) {
 
 // ---- the rider's weak spot (profile.ts) ----
 // plan.focus = { id: the ability, cat, every: once in so many weeks of load (recovery weeks and the taper don't count), week: the first week it counts from }. In those
-// weeks one key ride trains the weak spot instead of what the goal had there. A hard ride takes the place of a hard
+// weeks one key ride (or run, on a running plan) trains the weak spot instead of what the goal had there. A hard ride takes the place of a hard
 // ride of about the same length, so the week keeps its number of hard rides and its distance from strength days.
 // The swapped session remembers it: s.focus = { from: the workout before, to: the one put in }.
 
@@ -334,7 +335,8 @@ export const isFocused = (s: Session) => !!s.focus && s.focus.to === s.workoutId
 /** Puts the weak spot's rides into the coming weeks (from `from` on). Safe to run again: a week that already trains it is left alone. */
 export function applyFocus(plan: Plan, from: Day, only: Week | null = null) {
   const f = plan.focus, out: { date: Day; from: string; to: string }[] = [];
-  if (!f || isRunGoal(plan.goal)) return out;
+  if (!f || !fitsPlan(plan.goal, f.id)) return out;
+  const sport = isRunGoal(plan.goal) ? "run" : "ride";
   const cat = (id: string) => workoutById(id)?.cat;
   const start = plan.weeks.find((w) => w.n === f.week)?.n ?? 1;
   const inPhase: Record<string, number> = {};
@@ -350,14 +352,14 @@ export function applyFocus(plan: Plan, from: Day, only: Week | null = null) {
     const order = qualityFor(w.phase, plan.goal);
     const rank = (s: Session) => (order.indexOf(cat(s.workoutId)!) + 1 || 99);
     const open = live
-      .filter((s) => s.status === "planned" && s.date >= from && s.role === "quality" && !s.adapted && !s.original && workoutById(s.workoutId)?.sport !== "run")
+      .filter((s) => s.status === "planned" && s.date >= from && s.role === "quality" && !s.adapted && !s.original && (workoutById(s.workoutId)?.sport === "run" ? "run" : "ride") === sport)
       .sort((a, b) => rank(b) - rank(a) || a.date.localeCompare(b.date));
     const s = open[0], was = s && workoutById(s.workoutId);
     if (!was) continue;
     const mins = Math.round(was.duration / 60);
     const near = plan.weeks.filter((x) => x.n < w.n && x.n >= w.n - 4).flatMap((x) => x.sessions.map((y) => y.workoutId));
-    const short = libraryFor("ride").filter((x: any) => x.cat === f.cat && x.duration < was.duration * 0.7).map((x: any) => x.id);
-    const to = pickWorkout(f.cat, mins + 5 <= minutesOn(plan, s.date) ? mins + 5 : mins, targetLevel(w.phase, nth, false, plan.level), short, near);
+    const short = libraryFor(sport).filter((x: any) => x.cat === f.cat && x.duration < was.duration * 0.7).map((x: any) => x.id);
+    const to = pickWorkout(f.cat, mins + 5 <= minutesOn(plan, s.date) ? mins + 5 : mins, targetLevel(w.phase, nth, false, plan.level), short, near, [], sport);
     if (!to || short.includes(to.id)) continue;
     out.push({ date: s.date, from: was.id, to: to.id });
     s.focus = { from: was.id, to: to.id };

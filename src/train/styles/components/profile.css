@@ -1,4 +1,4 @@
-/* Rider profile (profilepage.tsx): the curve against the rider's own average, the abilities, and the plan's swaps. */
+/* Athlete profile (profilepage.tsx): the curve against the rider's own average, the abilities, and the plan's swaps. */
 .pflead {
   margin: 0 0 14px;
 }
@@ -87,6 +87,13 @@ ul.pfrows p {
 .pfnum small {
   color: var(--muted);
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.pfhead {
+  margin-bottom: 4px;
+}
+.pftime {
+  font-size: 18px;
   font-variant-numeric: tabular-nums;
 }
 /* The word carries the meaning; the dot repeats the graph's colour. */
