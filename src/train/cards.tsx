@@ -355,7 +355,7 @@ const rideBits = (l: any) => {
 // The type goes on the numbers line only when it says something the title doesn't ("Workout" never does).
 const sessionType = (l: any, title: string) => (l.type && !["Workout", "Other"].includes(l.type) && typeName(l.type).toLowerCase() !== title.toLowerCase() ? typeName(l.type) : "");
 
-export function LiftCards({ plan, date, traces, base, fromToday = false, te = null }: { plan: Plan; date: Day; traces: any; base: string; fromToday?: boolean; te?: any }) {
+export function LiftCards({ plan, date, traces, base, fromToday = false, te = null, hrTops = null }: { plan: Plan; date: Day; traces: any; base: string; fromToday?: boolean; te?: any; hrTops?: any }) {
   const list = sessionsOn(plan, date);
   if (!list.length) return null;
   const main = plan.lifts?.[date];
@@ -412,7 +412,7 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
             <p class="ridesum">{bits.join(" · ")}</p>
             <TeLine a={teFor(te, l.start ? { start: l.start } : { name: l.name, ...(run ? { sport: "run" } : ride ? { sport: "ride" } : {}) })} />
             <HrGraph trace={traces?.[l.id || ""]} moving={run || ride} />
-            <ZonesFold z={l.zones} />
+            <ZonesFold z={l.zones} tops={ride ? hrTops?.ride : hrTops?.run} trace={traces?.[l.id || ""]} />
             {ride && !canAdd ? <p class="note sm mx-0 mt-1 mb-0">Counts for your load and fatigue, not as a planned workout.</p> : null}
             {l.id ? <ShareFoot base={base} date={date} id={l.id} fromToday={fromToday} run={run} what={run || ride ? "" : "session"} /> : null}
             {action}

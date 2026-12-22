@@ -54,6 +54,29 @@ export function applyZones(plan: Plan, acts: any) {
   }
 }
 
+/** Heart rate time in the rider's own zones (tops: hrmodels.ts ownTops) instead of the ones Intervals.icu counted in.
+ *  Exact when each of their limits is one of Intervals.icu's too; else from the 30 s heart rate trace (a straight line
+ *  between its points), scaled to the same total. Left as it is when there's no trace to count again from. */
+export function inOwnZones(z: Zones | null | undefined, tops: number[] | null | undefined, trace: any): Zones | null {
+  if (!z?.h || !tops?.length) return z || null;
+  const limits = tops.slice(0, -1);
+  const zoneAt = (bpm: number) => { const i = limits.findIndex((t) => bpm <= t); return i < 0 ? limits.length : i; };
+  const h = tops.map(() => 0);
+  if (z.hTop && limits.every((t) => z.hTop!.includes(t))) z.h.forEach((s, i) => (h[i < z.hTop!.length ? zoneAt(z.hTop![i]) : limits.length] += s));
+  else {
+    const t: number[] = trace?.h || [], N = 10;
+    for (let i = 0; i < t.length; i++) {
+      if (!(t[i] > 0)) continue;
+      const next = t[i + 1] > 0 ? t[i + 1] : t[i];
+      for (let k = 0; k < N; k++) h[zoneAt(Math.round(t[i] + ((next - t[i]) * k) / N))]++;
+    }
+    const n = h.reduce((a, v) => a + v, 0), total = z.h.reduce((a, v) => a + v, 0);
+    if (!n) return z;
+    h.forEach((v, i) => (h[i] = Math.round((v * total) / n)));
+  }
+  return { ...z, h, hTop: limits };
+}
+
 const FIELDS = "id,icu_ftp,icu_zone_times,icu_power_zones,icu_hr_zone_times,icu_hr_zones";
 /** Once per plan: the zones of workouts and sessions older than the week every ride check reads. */
 export async function backfillZones(owner: any, plan: Plan, today: Day, timeoutMs = 5000) {

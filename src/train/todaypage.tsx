@@ -499,7 +499,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
         <Cards />
       </Fold>
     ) : null;
-  const Cards = () => <LiftCards plan={plan} date={today} traces={liftTrace} base={base} fromToday te={te} />;
+  const Cards = () => <LiftCards plan={plan} date={today} traces={liftTrace} base={base} fromToday te={te} hrTops={thr?.hrTops} />;
   const Foot = () => (
     <>
       {week ? <ThisWeek plan={plan} week={week} today={today} base={base} U={U} /> : null}
@@ -684,7 +684,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
       {done ? (
         <section class="v-after">
           <DoneWorkout base={base} debrief={debrief} s={s} trace={null} te={te} w={w} cards={others.some((x) => x.kind === "ride")} />
-          <ZonesFold z={a?.zones} />
+          <ZonesFold z={a?.zones} tops={thr?.hrTops?.[run ? "run" : "ride"]} trace={trace} />
           <AdaptedNote plan={plan} todays={todays} today={today} base={base} />
           <RpePrompts plan={plan} today={today} base={base} />
           {a ? <ShareFoot base={base} date={s.date} fromToday run={run} /> : null}

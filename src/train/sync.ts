@@ -6,7 +6,8 @@ import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
 import { allSessions, planExternalId } from "./plan.js";
 import { SPORTS, sportOf } from "./sport.js";
-import { runHrZones, validZones } from "./owner.js";
+import { savedZones } from "./hrmodels.js";
+import { runHrZones } from "./owner.js";
 import { cadenceOf, flatten, toIntervalsText, useCustom, workoutById } from "./workouts.js";
 import { forget, note, overlay, steady } from "./kvquiet.js";
 import type { Day, Env, Plan, Session } from "../types.js";
@@ -31,7 +32,7 @@ export async function loadPlan(env: Env) {
     // Heart rate targets only with an LTHR in Intervals.icu (as in thresholds, owner.js).
     // (A setting saved by heart rate stays so while the athlete info cache refills.)
     Object.defineProperty(plan, "runBy", { value: by === "hr" && (athlete?.runLthr || !athlete) ? "hr" : "pace", enumerable: false, configurable: true, writable: true });
-    Object.defineProperty(plan, "runHr", { value: runHrZones({ ...(athlete || {}), myHr: validZones(hr?.max) ? { max: hr.max } : null }), enumerable: false, configurable: true, writable: true });
+    Object.defineProperty(plan, "runHr", { value: runHrZones({ ...(athlete || {}), myHr: savedZones(hr) }), enumerable: false, configurable: true, writable: true });
   }
   return plan;
 }
