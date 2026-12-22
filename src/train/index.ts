@@ -31,7 +31,7 @@ import { setNight } from "./night.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookReady } from "./webhook.js";
 import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
-import { NEXT_SLOT, NextRide, TABS_END, TABS_START, cleanTabs, tabsHtml } from "./layout.js";
+import { NEXT_SLOT, NextRide, SIDE_END, SIDE_START, TABS_END, TABS_START, cleanTabs, sideHtml, tabsHtml } from "./layout.js";
 import { render } from "./jsx.js";
 import { prefetch, readCache } from "./kvread.js";
 import { garminExchange } from "../garmin/api.js";
@@ -142,17 +142,20 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
   // A change from the coach chat, a day page or the week pages leaves today's coach note out of date: it's
   // written again in the background (renewNote does nothing when the note still fits the plan).
   if (method === "POST" && owner && exec?.waitUntil && !NO_RENEW.has(path)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
-  return method === "GET" ? withNextRide(res, env, base, today) : res;
+  return withNextRide(res, env, base, today);
 }
 
 // The side nav's "Next ride" card (layout.tsx leaves a slot for it): the next planned session from today on, read
-// from the saved plan. Pages without the nav, redirects and other answers pass through untouched.
+// from the saved plan. Without a plan, Plan leaves the side nav, the phone tabs and the More sheet (Today offers to
+// make one). Forms shown again with an error (400) get the same nav. Pages without the nav, redirects and other
+// answers pass through untouched.
 async function withNextRide(res: Response, env: Env, base: string, today: string) {
-  if (!res || res.status !== 200 || !(res.headers.get("content-type") || "").startsWith("text/html")) return res;
+  if (!res || (res.status !== 200 && res.status !== 400) || !(res.headers.get("content-type") || "").startsWith("text/html")) return res;
   const page = await res.text();
-  let card = "";
+  let card = "", hasPlan = true;
   if (page.includes(NEXT_SLOT)) {
-    const plan = await env.USERS.get<any>("train:plan", "json").catch(() => null);
+    const plan = await env.USERS.get<any>("train:plan", "json").catch(() => undefined);
+    hasPlan = plan !== null; // a failed read (undefined) keeps Plan in the nav
     if (plan?.weeks) {
       useCustom(plan.custom);
       const s = allSessions(plan).find((x) => x.date >= today && x.status === "planned" && workoutById(x.workoutId));
@@ -169,9 +172,11 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
   const a = out.indexOf(TABS_START), b = out.indexOf(TABS_END);
   if (a >= 0 && b > a) {
     const saved = await env.USERS.get<any>("train:tabs", "json").catch(() => null);
-    if (saved) {
+    if (saved || !hasPlan) {
       const active = (out.slice(a, b).match(/data-active="([^"]*)"/) || [])[1] ?? "";
-      out = out.slice(0, a) + tabsHtml(base, active, cleanTabs(saved)) + out.slice(b + TABS_END.length);
+      out = out.slice(0, a) + tabsHtml(base, active, cleanTabs(saved), hasPlan) + out.slice(b + TABS_END.length);
+      const c = out.indexOf(SIDE_START), d = out.indexOf(SIDE_END);
+      if (!hasPlan && c >= 0 && d > c) out = out.slice(0, c) + sideHtml(base, active, false) + out.slice(d + SIDE_END.length);
     }
   }
   return new Response(out, { status: res.status, headers: res.headers });
