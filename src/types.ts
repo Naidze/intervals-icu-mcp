@@ -146,7 +146,7 @@ export interface Plan {
   /** Weekly strength days skipped once ("Skip strength this time"): those dates are normal days. */
   strengthOff?: Record<Day, true>;
   /** Strength and mobility sessions from the library put on a day (gym.ts). */
-  gym?: Record<Day, { id: string; min: number; x: string[]; ev?: number; own?: any }[]>;
+  gym?: Record<Day, { id: string; min: number; x: string[]; ev?: number; own?: any; done?: { min: number; sets: number; of: number; rpe?: number } }[]>;
   /** The weak spot from the athlete profile that some key sessions train (plan.ts applyFocus). */
   focus?: { id: string; cat: string; every: number; week: number; at: Day };
   /** The rider took the weak-spot rides off: a new plan doesn't add them by itself. */

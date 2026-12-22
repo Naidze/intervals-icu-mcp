@@ -232,7 +232,7 @@ export const FigureCard = ({ base, body, saved }: { base: string; body: Body | n
 const Seg = ({ label, children }: { label: string; children: Child }) => <div class="figseg" role="group" aria-label={label}>{children}</div>;
 const VIEWS: [string, string][] = [["Side", "0,.1"], ["3/4", ".62,.2"], ["Front", "1.5708,.1"], ["Back", "-1.5708,.1"], ["Top", "0,1.35"]];
 /** The moving 3D athlete. `ids`: one exercise, or several that take turns. */
-const Stage = ({ ids, label, full = false }: { ids: string[]; label: string; full?: boolean }) => (
+export const Stage = ({ ids, label, full = false }: { ids: string[]; label: string; full?: boolean }) => (
   <div class="stage" data-stage={JSON.stringify(ids)} data-names={JSON.stringify(ids.map((id) => exerciseById(id)!.n))}>
     <canvas tabindex={0} role="img" aria-label={`${label}, shown in 3D. Drag or use the arrow keys to turn it.`}></canvas>
     <p class="stage-off note">This browser can't show the 3D athlete.</p>
@@ -303,6 +303,7 @@ export function sessionPage({ base, url, owner }: Ctx, s: GymSession, kit: Kit[]
           strength ? null : ["No load", "On your week"],
         ]}
       />
+      {items.length ? <ActRow title="Follow along" sub="Set by set, with timers for holds and rests." button="Start" label={`Start ${s.n}`} href={`${base}/workouts/session/${s.id}/go`} /> : null}
       {on.length ? <p class="note">On your plan: {on.map((d, i) => <>{i ? ", " : ""}<a href={`${base}/day/${d}`}>{dayLabel(d)}</a></>)}.</p> : null}
       <h2>Exercises</h2>
       <p class="note gymhow">
@@ -409,19 +410,30 @@ export function exercisePage({ base, url }: Ctx, x: Exercise) {
 }
 
 /** A day's strength and mobility sessions from the library, each opening its page. */
-export const GymRows = ({ base, plan, date }: { base: string; plan: Plan; date: string }) => {
+export const GymRows = ({ base, plan, date, today }: { base: string; plan: Plan; date: string; today: string }) => {
   const list = gymOn(plan, date);
   if (!list.length) return null;
   return (
     <div class="gymday">
       {list.map(({ s, e }) => (
-        <a class="gymcard" href={`${base}/workouts/session/${s.id}`}>
-          <span class="gymcard-h">
-            <span><b>{s.n}</b><small>{kindText(s)} · {e.min} min</small></span>
-            <em aria-hidden="true">›</em>
-          </span>
-          <span class="stills">{e.x.slice(0, 4).map((id) => <Still id={id} />)}</span>
-        </a>
+        <div class="gymcard">
+          <a href={`${base}/workouts/session/${s.id}`}>
+            <span class="gymcard-h">
+              <span>
+                <b>{s.n}</b>
+                <small>{e.done ? <><i class="mk ok">✓</i> {e.done.sets === e.done.of ? "Done" : `${e.done.sets} of ${e.done.of} sets`} · {e.done.min} min{e.done.rpe ? ` · effort ${e.done.rpe}/10` : ""}</> : <>{kindText(s)} · {e.min} min</>}</small>
+              </span>
+              <em aria-hidden="true">›</em>
+            </span>
+            <span class="stills">{e.x.slice(0, 4).map((id) => <Still id={id} />)}</span>
+          </a>
+          {date === today && !e.done ? (
+            <div class="cardfoot">
+              <span>Follow it set by set</span>
+              <a class="btn ghost small" href={`${base}/workouts/session/${s.id}/go`} aria-label={`Start ${s.n}`}>Start</a>
+            </div>
+          ) : null}
+        </div>
       ))}
     </div>
   );

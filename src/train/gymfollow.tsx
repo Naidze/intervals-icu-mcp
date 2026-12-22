@@ -1,0 +1,203 @@
+// The follow-along screen: one session, set by set. Holds and rests count down and move on by themselves; a set of
+// reps waits for "Set done". Everything runs in the browser; the server hears about it once, at the end (finishGym
+// in gym.ts). Where you are is kept in this browser, so a locked phone or a closed page loses nothing.
+import { gymItems, gymMinutes, warmUpOf, type GymSession } from "./gym.js";
+import { Stage } from "./gympages.js";
+import { trainPage } from "./layout.js";
+import type { Kit } from "./exercises.js";
+
+const Switch = ({ id, title, sub }: { id: string; title: string; sub: string }) => (
+  <label class="actrow f-switch">
+    <span><b>{title}</b><small id={`${id}-sub`}>{sub}</small></span>
+    <input type="checkbox" role="switch" id={id} />
+  </label>
+);
+
+export function followPage(base: string, s: GymSession, kit: Kit[] | null, today: string, picked: string[] | undefined, canSave: boolean) {
+  const items = gymItems(s, kit || [], picked), warm = warmUpOf(s);
+  const data = {
+    id: s.id, date: today, kind: s.kind, min: gymMinutes(s, items), save: canSave, to: `${base}/workouts/session/${s.id}/done`, back: `${base}/workouts/session/${s.id}`,
+    how: s.physio ? "Do them the way your physio showed you." : s.kind === "mobility" ? "Go to a gentle pull, never pain, and keep breathing." : `${warm ? `Warm up for ${warm} minutes first. ` : ""}Stop each set when you could still do two more with good form.`,
+    x: items.map(({ x, sets, reps, rest, note }) => ({ id: x.id, n: x.n, sets, reps, rest, note, hold: +x.hold, side: +x.side, cue: x.cue })),
+  };
+  const ids = [...new Set(items.map((i) => i.x.id).filter(Boolean))];
+  return trainPage(
+    base,
+    s.n,
+    <div class="follow" id="follow" data-view="start">
+      <div class="f-top">
+        <button type="button" class="f-end" id="f-end">End</button>
+        <span id="f-pos" class="muted"></span>
+      </div>
+      <div class="f-bars" aria-hidden="true">{items.map(() => <i></i>)}</div>
+      <div role="status">
+        <h1 id="f-h">{s.n}</h1>
+        <p class="lead" id="f-sub"></p>
+      </div>
+      {ids.length ? <Stage ids={ids.slice(0, 1)} label="The exercise" /> : null}
+      <p class="f-count" id="f-count"><b id="f-n" role="timer"></b> <span id="f-u"></span></p>
+      <p class="f-cue" id="f-cue"></p>
+      <div id="f-opts">
+        <Switch id="f-awake" title="Keep screen on" sub="Until you finish." />
+        <Switch id="f-sound" title="Sound" sub="Beeps when a hold or a rest ends." />
+      </div>
+      <div class="f-btns">
+        <button type="button" id="f-a"></button>
+        <button type="button" id="f-b">Start</button>
+      </div>
+      <div class="f-skip">
+        <button type="button" id="f-prev">Previous</button>
+        <button type="button" id="f-more">+15 s</button>
+        <button type="button" id="f-next">Skip exercise</button>
+      </div>
+      <div class="f-fin">
+        <div class="flash err" id="f-err" role="alert" hidden></div>
+        <div id="f-rpe">
+          <h2>How hard was it?</h2>
+          <p class="note">1 is very easy, 10 is all you had. You can leave it out.</p>
+          <div class="f-rpes" role="group" aria-label="Effort">{Array.from({ length: 10 }, (_, i) => <button type="button" data-rpe={i + 1} aria-pressed="false">{i + 1}</button>)}</div>
+        </div>
+        {canSave ? <div class="actrow" id="f-save"><span><b>Save</b><small>Marks it done today. Your watch's recording still comes in as usual.</small></span><button type="button" class="ghost small">Save</button></div> : null}
+        <div class="actrow" id="f-on"><span><b>Not finished?</b><small>Go on where you stopped.</small></span><button type="button" class="ghost small">Go on</button></div>
+        <div class="actrow" id="f-drop"><span><b>Leave it</b><small>Nothing is saved.</small></span><button type="button" class="ghost small">Discard</button></div>
+      </div>
+      <script type="application/json" id="f-data" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }} />
+      <script dangerouslySetInnerHTML={{ __html: FOLLOW_JS }} />
+    </div>,
+    { active: "/workouts" }
+  );
+}
+
+// st: k = the step (one side of one set), mode = ready | work | rest | switch, end = when the countdown ends (clock
+// time, so a locked phone doesn't slow it down), left = what was left when paused, act = active time so far.
+const FOLLOW_JS = String.raw`(function(){
+var D=JSON.parse(document.getElementById("f-data").textContent),$=function(i){return document.getElementById(i)},root=$("follow"),fig=root.querySelector("[data-stage]"),KEY="wn-follow",OPT="wn-follow-opt",MAX=6*3600e3;
+var S=[];D.x.forEach(function(x,i){for(var s=1;s<=x.sets;s++)for(var d=0;d<(x.side?2:1);d++)S.push({i:i,s:s,d:d})});
+var sig=JSON.stringify(D.x),st=null,rpe=0,shown="",beat=0,ended=false;
+function get(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}}
+function put(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+var opt=Object.assign({awake:true,sound:true},get(OPT));
+function now(){return Date.now()}
+function secs(n){return n<60?String(n):Math.floor(n/60)+":"+String(n%60).padStart(2,"0")}
+
+// Sound: made on the first tap, or phones refuse it. Plays over your music.
+var ac=null;
+function sound(){if(!opt.sound)return;try{if(navigator.audioSession)navigator.audioSession.type="transient";ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=="running")ac.resume()}catch(e){}}
+function beep(f,len){if(navigator.vibrate&&len>.2)try{navigator.vibrate(200)}catch(e){}
+  if(!opt.sound||!ac)return;try{var o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.3,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+len+.05)}catch(e){}}
+
+// The screen: held from Start to the end. The browser lets go when the page is hidden, so it's asked again after.
+var lock=null,asking=false;
+function awakeSub(t){$("f-awake-sub").textContent=t}
+function awake(){
+  var want=opt.awake&&st&&!ended&&!document.hidden&&!(st.paused&&now()-st.since>600e3);
+  if(!want){if(lock){lock.release().catch(function(){});lock=null}return}
+  if(lock||asking||!navigator.wakeLock)return;
+  asking=true;
+  navigator.wakeLock.request("screen").then(function(l){asking=false;lock=l;awakeSub("Until you finish.");l.addEventListener("release",function(){if(lock===l)lock=null});awake()},function(){asking=false;awakeSub("Your phone didn't allow it. Battery saving can block it.")});
+}
+if(!navigator.wakeLock){$("f-awake").disabled=true;awakeSub("This browser can't do it. Set your phone's auto-lock to a longer time.")}
+[["awake",awake],["sound",function(){sound();beep(880,.12)}]].forEach(function(o){var b=$("f-"+o[0]);b.checked=opt[o[0]]&&!b.disabled;b.onchange=function(){opt[o[0]]=b.checked;put(OPT,opt);o[1]()}});
+
+function show(x,run,mirror){
+  if(!fig)return;fig.hidden=!x.id;if(!x.id)return;
+  var v=JSON.stringify({id:x.id,run:run,mirror:mirror});if(fig.dataset.now===v)return;
+  fig.dataset.now=v;fig.dispatchEvent(new Event("wn:show"));
+}
+function keep(){st.seen=now();put(KEY,Object.assign({id:D.id,date:D.date,sig:sig},st))}
+function left(){return st.paused?st.left:st.end-now()}
+function timed(){return st.mode!=="work"||D.x[S[st.k].i].hold}
+function go(k,mode,s){st.k=k;st.mode=mode;st.tot=s||0;st.left=st.tot*1000;st.end=now()+st.left;shown="";if(k>=S.length)return finish();keep();draw()}
+function active(){return st.act+(st.paused||ended?0:now()-st.since)}
+function pause(p){
+  if(st.paused===p)return;
+  if(p){st.left=Math.max(0,st.end-now());st.act+=now()-st.since}else st.end=now()+st.left;
+  st.since=now();st.paused=p;keep();draw();awake();
+}
+// This step is over: the other side, a rest, or the next exercise.
+function advance(){
+  if(st.mode!=="work")return go(st.k,"work",D.x[S[st.k].i].hold?D.x[S[st.k].i].reps:0);
+  st.done[st.k]=1;var a=S[st.k],b=S[st.k+1],x=D.x[a.i];
+  if(!b)return go(st.k+1,"work");
+  if(b.d)return x.hold?go(st.k+1,"switch",5):go(st.k+1,"work");
+  var r=b.i!==a.i?Math.max(x.rest,15):x.rest;
+  r?go(st.k+1,"rest",r):go(st.k+1,"work",x.hold?x.reps:0);
+}
+function skipTo(k){if(k>=S.length)return finish();go(k,"rest",10)}
+function sets(){var n={},t=0;S.forEach(function(q,k){var id=q.i+":"+q.s;if(!(id in n))n[id]=1;if(!st.done[k])n[id]=0});for(var i in n)t+=n[i];return t}
+var ALL=D.x.reduce(function(t,x){return t+x.sets},0);
+function set(id,t){var e=$(id);if(e.textContent!==t)e.textContent=t}
+function bars(i){[].forEach.call(root.querySelectorAll(".f-bars i"),function(b,n){var all=S.every(function(q,k){return q.i!==n||(st&&st.done[k])});b.className=all?"on":n===i?"now":""})}
+function where(q){var x=D.x[q.i];return "Set "+q.s+" of "+x.sets+(x.side?q.d?" · left side":" · right side":"")}
+function dose(x){return x.hold?secs(x.reps)+(x.reps<60?" s":" min"):x.reps+" reps"}
+function draw(){
+  var q=S[st.k],x=D.x[q.i],w=st.mode==="work",p=st.paused;
+  root.dataset.view=w?"work":"rest";root.classList.toggle("paused",!!p);root.classList.toggle("timed",timed());
+  set("f-pos","Exercise "+(q.i+1)+" of "+D.x.length);bars(q.i);
+  set("f-h",w?x.n:st.mode==="rest"?"Rest":st.mode==="switch"?"Switch side":"Get ready");
+  set("f-sub",w?where(q)+(x.note?" · "+x.note:""):(st.mode==="rest"?"Next: ":"")+x.n+" · "+where(q).toLowerCase()+" · "+dose(x));
+  show(x,!p,!!q.d);
+  set("f-cue",p?"Paused. Take your time.":w?x.cue.length?x.cue[(q.s-1)%x.cue.length]+".":"":st.mode==="rest"&&x.note?x.note:"");
+  $("f-opts").hidden=!p;
+  set("f-a",p?"Resume":"Pause");
+  set("f-b",!w?st.mode==="rest"?"Skip rest":"Start now":x.hold?"Done early":x.side&&!q.d?"Switch side":"Set done");
+  $("f-prev").disabled=!st.k;$("f-more").hidden=st.mode!=="rest";
+  count();
+}
+function count(){
+  var x=D.x[S[st.k].i];
+  if(!timed()){set("f-n",String(x.reps));set("f-u","reps");return}
+  var n=Math.max(0,Math.ceil(left()/1000));set("f-n",secs(n));set("f-u",n<60?"s":"min");
+  root.style.setProperty("--f",st.tot?1-Math.max(0,left())/(st.tot*1000):0);
+}
+setInterval(function(){
+  if(!st||ended)return;
+  if(now()-beat>10e3){beat=now();keep();awake()}
+  if(st.paused||!timed())return;
+  var l=left(),n=Math.ceil(l/1000);
+  if(l<=0){if(l>-1500)beep(st.mode==="work"?660:990,.45);advance();return}
+  if(n<=3&&shown!==n&&st.tot>5){beep(660,.1)}
+  shown=n;count();
+},200);
+function finish(){
+  if(!st.paused)st.act+=now()-st.since;st.since=now();st.paused=true;ended=true;keep();awake();
+  var n=sets(),all=n===ALL,m=Math.max(1,Math.round(st.act/60e3));
+  root.dataset.view="end";root.classList.remove("paused");set("f-pos","");bars(-1);
+  set("f-h",all?"Well done":n?"Stopped early":"Nothing done yet");
+  set("f-sub",n+" of "+ALL+" sets in "+m+" min.");
+  $("f-on").hidden=all;$("f-rpe").hidden=!n||D.kind!=="strength";if($("f-save"))$("f-save").hidden=!n;
+  if(all)beep(1320,.6);scrollTo(0,0);
+}
+function begin(old){
+  sound();st=old||{done:[],act:0};ended=false;st.paused=false;st.since=now();
+  if(old){st.k=Math.min(st.k,S.length-1);st.end=now()+st.left;shown="";keep();draw()}else go(0,"ready",5);
+  awake();
+}
+function start(old){
+  root.dataset.view="start";$("f-opts").hidden=false;
+  set("f-sub",old?"You stopped at "+D.x[S[Math.min(old.k,S.length-1)].i].n+". "+"Carry on from there?":D.x.length+" exercises, about "+D.min+" min.");
+  set("f-cue",D.how);set("f-a",old?"Start over":"");$("f-a").hidden=!old;set("f-b",old?"Carry on":"Start");show(D.x[old?S[Math.min(old.k,S.length-1)].i:0],true,false);
+  $("f-b").onclick=function(){run();begin(old)};$("f-a").onclick=function(){run();begin()};
+}
+function run(){$("f-a").hidden=false;$("f-a").onclick=function(){sound();pause(!st.paused)};$("f-b").onclick=function(){sound();if(st.paused)pause(false);advance()}}
+$("f-prev").onclick=function(){if(st.paused)pause(false);var k=Math.max(0,st.k-1);st.done[k]=0;go(k,"rest",10)};
+$("f-next").onclick=function(){if(st.paused)pause(false);var i=S[st.k].i,k=st.k;while(k<S.length&&S[k].i===i)k++;skipTo(k)};
+$("f-more").onclick=function(){st.tot+=15;if(st.paused)st.left+=15e3;else st.end+=15e3;keep();count()};
+$("f-end").onclick=function(){if(!st){location.href=D.back;return}st.left=Math.max(0,st.paused?st.left:st.end-now());finish()};
+function leave(to){put(KEY,null);location.replace(to)}
+$("f-on").querySelector("button").onclick=function(){begin(st)};
+$("f-drop").querySelector("button").onclick=function(){if(!sets()||confirm("Leave without saving?"))leave(D.back)};
+[].forEach.call(root.querySelectorAll("[data-rpe]"),function(b){b.onclick=function(){rpe=rpe===+b.dataset.rpe?0:+b.dataset.rpe;[].forEach.call(root.querySelectorAll("[data-rpe]"),function(o){o.setAttribute("aria-pressed",String(+o.dataset.rpe===rpe))})}});
+if($("f-save"))$("f-save").querySelector("button").onclick=function(){
+  var b=this,err=$("f-err");b.disabled=true;err.hidden=true;
+  fetch(D.to,{method:"POST",credentials:"same-origin",body:new URLSearchParams({date:D.date,min:Math.max(1,Math.round(st.act/60e3)),sets:sets(),of:ALL,rpe:rpe||""})}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){leave(j.to)}).catch(function(){b.disabled=false;err.textContent="Couldn't save it. Your session is kept here, so try again when you're back online.";err.hidden=false});
+};
+document.addEventListener("visibilitychange",function(){if(st&&!ended){keep();sound()}awake()});
+addEventListener("pagehide",function(){if(st&&!ended)keep()});
+var old=get(KEY);
+if(old&&old.id===D.id&&old.sig===sig&&old.date===D.date&&now()-old.seen<MAX){
+  // Closed or reloaded: the time since it was last seen running doesn't count.
+  if(!old.paused){old.act+=Math.max(0,old.seen-old.since);old.left=Math.max(0,old.end-old.seen)}
+  old.paused=true;start(old);
+}else start(null);
+})()`;

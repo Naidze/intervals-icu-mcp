@@ -88,13 +88,14 @@ const sizes = new ResizeObserver((es) => es.forEach(({ target: t }) => seen.has(
 
 // ---------- the one that moves ----------
 function show(el) {
-  const ids = JSON.parse(el.dataset.stage).filter((id) => MOVES[id]), cv = el.querySelector("canvas"), hint = el.querySelector("[data-hint]"), name = el.querySelector("[data-name]");
+  let ids = JSON.parse(el.dataset.stage).filter((id) => MOVES[id]);
+  const cv = el.querySelector("canvas"), hint = el.querySelector("[data-hint]"), name = el.querySelector("[data-name]");
   const names = JSON.parse(el.dataset.names || "[]"), draw = stage(cv);
   if (!draw || !ids.length) {
     el.classList.add("no3d");
     return null;
   }
-  let n = 0, id = ids[0], speed = reduced ? 0 : 1, t = 0, last = 0, [yaw, pitch] = viewOf(id), go = null, vel = 0, drag = null, dirty = true, on = true, held = false;
+  let n = 0, id = ids[0], speed = reduced ? 0 : 1, t = 0, last = 0, [yaw, pitch] = viewOf(id), go = null, vel = 0, drag = null, dirty = true, on = true, held = false, flip = 1;
   const phase = () => (reduced && !t ? MOVES[id].at ?? 0.5 : (t / roundOf(MOVES[id])) % 1);
   const paint = () => draw(build(MOVES[id], phase(), C, yaw, pref), camera(id, yaw, pitch, true), { ...C, gloss: pref.muscles ? 0.16 : 0.05 }, Math.round(cv.clientWidth * ratio()), Math.round(cv.clientHeight * ratio()));
   const pressed = () => {
@@ -110,6 +111,25 @@ function show(el) {
     if (name) name.textContent = names[n] || "";
     dirty = true;
   };
+  // The follow-along screen says what to show: { id, run, mirror } (mirror: the left side works, not the right).
+  const told = () => {
+    const now = JSON.parse(el.dataset.now || "null");
+    if (!now || !MOVES[now.id]) return;
+    if (now.id !== id) {
+      ids = [(id = now.id)];
+      t = 0;
+      held = false;
+      go = null;
+      vel = 0;
+      [yaw, pitch] = viewOf(id);
+    }
+    speed = now.run && !reduced ? 1 : 0;
+    flip = now.mirror ? -1 : 1;
+    cv.style.transform = now.mirror ? "scaleX(-1)" : "";
+    dirty = true;
+  };
+  el.addEventListener("wn:show", told);
+  told();
   const loop = (now) => {
     if (!on) return;
     const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
@@ -149,7 +169,7 @@ function show(el) {
     if (!drag) return;
     const dx = e.clientX - drag[0], dy = e.clientY - drag[1];
     drag = [e.clientX, e.clientY];
-    vel = -dx * 0.0095;
+    vel = -dx * 0.0095 * flip;
     turn(vel, dy * 0.007);
   });
   for (const k of ["pointerup", "pointercancel"]) cv.addEventListener(k, () => (drag = null));
@@ -158,7 +178,7 @@ function show(el) {
     if (!k) return;
     e.preventDefault();
     go = null;
-    turn(...k);
+    turn(k[0] * flip, k[1]);
   });
   el.addEventListener("click", (e) => {
     const b = e.target.closest("button"), d = b && b.dataset;
