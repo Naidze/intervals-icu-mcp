@@ -252,11 +252,16 @@ export function AlsoLine({ s, cards = false }: { s: any; cards?: boolean }) {
 }
 // bare: the big graph on Today, which has no heart rate scale on the right.
 export const RideLegend = ({ trace, steps, bare = false }: { trace: any; steps?: any; bare?: boolean }) =>
-  trace?.w?.length || trace?.h?.length ? (
+  trace?.w?.length || trace?.h?.length || trace?.v?.length ? (
     <ul class="legend">
       {trace.w?.length ? (
         <li>
           <i class="sw ride"></i>Your power (30 s average)
+        </li>
+      ) : null}
+      {trace.v?.some((v: number) => v > 0) ? (
+        <li>
+          <i class="sw ride"></i>Your pace (30 s average)
         </li>
       ) : null}
       {trace.h?.some((v: number) => v > 0) ? (

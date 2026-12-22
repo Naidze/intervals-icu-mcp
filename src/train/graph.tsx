@@ -3,7 +3,7 @@
 // Blocks are coloured by zone through CSS classes z1..z6 (colours live in the page CSS, so dark mode works).
 
 import { render, type Child } from "./jsx.js";
-import { asUnits, sportOf, unitsFor } from "./sport.js";
+import { asUnits, fmtPace, sportOf, unitsFor } from "./sport.js";
 import { cadenceOf, flatten } from "./workouts.js";
 import { alignRide, type Piece } from "./score.js";
 import type { Step, Workout } from "../types.js";
@@ -68,7 +68,7 @@ w.addEventListener('pointermove',show);w.addEventListener('pointerdown',show);w.
 document.addEventListener('pointerdown',function(e){if(!w.contains(e.target))hide();});
 });};window.wnHover();`;
 
-type RideTrace = { step: number; ftp?: number; w?: number[]; h?: number[] };
+type RideTrace = { step: number; ftp?: number; w?: number[]; h?: number[]; v?: number[] };
 // The ride without its pauses: a half-minute with no power and no heart rate was stopped (auto-pause at lights,
 // a café): the trace runs on the clock, so a pause is a row of empty half-minutes. Leaving them out lines the
 // riding up with the workout's steps, and what's left of the plan shows as not ridden. Without heart rate a
@@ -86,6 +86,12 @@ function trimTail<T extends RideTrace>(ride: T): T {
 }
 export function movingRide<T extends RideTrace | null | undefined>(ride: T): T {
   if (ride?.w?.length) ride = trimTail(ride) as T;
+  // A run has its speed instead of power.
+  if (!ride?.w?.length && ride?.v?.length && ride.h?.length === ride.v.length) {
+    const { v, h } = ride;
+    const keep = v.map((x, i) => x > 0 || h[i] > 0);
+    return keep.every(Boolean) ? ride : { ...ride, v: v.filter((_, i) => keep[i]), h: h.filter((_, i) => keep[i]) };
+  }
   const w = ride?.w, h = ride?.h;
   if (!w?.length || h?.length !== w.length) return ride;
   const keep = w.map((v, i) => v > 0 || h[i] > 0);
@@ -102,10 +108,22 @@ export function alignTrace(steps: Step[] | undefined, trace: RideTrace | null | 
   return alignRide(steps, sec, ride.ftp, ride.step);
 }
 
+// Speeds (m/s, 0 = stopped or no signal) drawn on a scale of their own, faster is higher: from the slowest to the
+// fastest half-minute with a little room. A stop or a few steps' walk doesn't squash the rest: the scale never goes
+// below half the usual speed. Null with fewer than two readings.
+export function paceScale(speeds: number[] | null | undefined) {
+  const vals = (speeds || []).filter((v) => v > 0).sort((a, b) => a - b);
+  if (vals.length < 2) return null;
+  const slow = Math.max(vals[0], vals[Math.floor(vals.length / 2)] / 2), fast = vals[vals.length - 1];
+  const room = Math.max(0.1, (fast - slow) * 0.12);
+  return { lo: slow - room, hi: fast + room };
+}
+const paceText = (speed: number) => fmtPace(1000 / speed);
+
 interface GraphOpts {
   compact?: boolean;
   hero?: string;
-  ride?: { step: number; ftp?: number; w?: number[]; h?: number[] } | null;
+  ride?: RideTrace | null;
   sport?: string;
   /** Numbered markers above the steps where something happened (the ride debrief): seg = index of the flattened step, at = where in it (0-1, default the middle). */
   pins?: { seg: number; at?: number; n: number; tone: string }[];
@@ -115,12 +133,15 @@ interface GraphOpts {
 // hero: the big full-width graph on Today, no axes, blocks that fade out towards the bottom. The CSS sets its height, so
 // the drawing stretches and its labels are HTML on top. The value is a prefix for the gradient ids, unique on the page.
 // ride: optional { step, ftp, w: [watts every `step` s], h: [bpm every `step` s] }: power drawn as a line over the
-// plan (in % of the ride's FTP), heart rate as a second line on its own scale.
+// plan (in % of the ride's FTP), heart rate as a second line on its own scale. A run has v: [m/s] instead of w: its pace
+// is drawn over the plan in % of threshold pace, or on its own scale when the rider has no threshold pace.
 export function PowerGraph({ steps, units, compact = false, hero, ride = null, sport = "ride", pins = [] }: { steps: Step[]; units: any } & GraphOpts) {
   ride = movingRide(ride);
   const u = asUnits(units, sport);
   const segs = flatten(steps).filter((s: any) => s.d > 0);
   const rp = ride?.w?.length && ride.ftp ? ride.w.map((v) => (v / ride.ftp!) * 100) : null;
+  const rv = !rp && u.sport === "run" && ride?.v?.some((v) => v > 0) ? ride.v : null;
+  const thrSpeed: number | null = rv ? u.meters?.(1, 100) || null : null;
   const rstep = ride?.step || 30;
   // With a power trace, the plan is lined up with the ride: each step drawn where it was ridden, the parts nobody
   // rode dimmed in place (score.ts alignRide). The x axis then runs through the plan as ridden, not the clock.
@@ -138,7 +159,7 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
       pieces.push({ seg: i, f0: 0, f1: 1, a: total, b: total + s.d, g0: total, g1: total + s.d });
       total += s.d;
     });
-    total = Math.max(total, rp ? rp.length * rstep : 0, ride?.h?.length ? ride.h.length * rstep : 0);
+    total = Math.max(total, rp ? rp.length * rstep : 0, rv ? rv.length * rstep : 0, ride?.h?.length ? ride.h.length * rstep : 0);
   }
   total = total || 1;
   // ride second -> graph time (null where the ride isn't on the graph)
@@ -147,7 +168,7 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
     for (const p of pieces) if (!("skip" in p) && t >= p.a && t < p.b) return p.g0 + (t - p.a);
     return null;
   };
-  const maxP = Math.max(100, ...segs.map((s: any) => (s.p != null ? s.p : Math.max(s.from, s.to))), ...(rp ? [Math.min(160, Math.max(...rp))] : []));
+  const maxP = Math.max(100, ...segs.map((s: any) => (s.p != null ? s.p : Math.max(s.from, s.to))), ...(rp ? [Math.min(160, Math.max(...rp))] : []), ...(rv && thrSpeed ? [Math.min(160, (Math.max(...rv) / thrSpeed) * 100)] : []));
   const yMax = compact ? Math.max(115, maxP) : Math.ceil((maxP + 12) / 10) * 10;
   // Pins sit in a row of their own above the graph, so they never cover a step's watts (in HTML on the hero graph).
   const pinRow = pins.length && !compact && !hero ? 34 : 0;
@@ -250,6 +271,11 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
     if (aligned) line(rp, (p) => y(Math.min(p, yMax)), (p) => Number.isFinite(p), "gride");
     else shapes.push(<polyline class="gride" points={rp.map((p, i) => `${f(x((i + 0.5) * rstep))},${f(y(Math.min(p, yMax)))}`).join(" ")} />);
   }
+  if (rv) {
+    const own = thrSpeed ? null : paceScale(rv);
+    const yv = thrSpeed ? (v: number) => y(Math.min((v / thrSpeed) * 100, yMax)) : own ? (v: number) => T + ph - ((Math.max(v, own.lo) - own.lo) / (own.hi - own.lo)) * ph : null;
+    if (yv) line(rv, yv, (v) => v > 0, "gride", true);
+  }
   // Heart rate on its own scale (bpm, labelled on the right): from a little under the lowest to a little over
   // the highest reading, so the line uses the graph's height. Gaps (0: paused, no signal) are joined over.
   const hrs = ride?.h?.length ? ride.h : null;
@@ -285,7 +311,7 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
 
   // Hover points: every 30 s of a ride (its trace step), or every minute of a planned workout; a skipped part
   // says so, with the plan's target.
-  const step = rp || hrs ? rstep : total > 5400 ? 60 : 30;
+  const step = rp || rv || hrs ? rstep : total > 5400 ? 60 : 30;
   const pts = [];
   const name = (s: any) => s.label || u.zones[segZone(s, u) - 1].name;
   const planRow = (s: any, fr: number) => {
@@ -308,6 +334,7 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
       } else {
         const i = Math.floor((aligned ? pc.a + k : pc.g0 + k) / rstep);
         if (rp && ride!.w![i] != null) r.push(["Your power", `${Math.round(ride!.w![i])} W`, "ride"]);
+        if (rv && rv[i] > 0) r.push(["Your pace", `${paceText(rv[i])}/km`, "ride"]);
         if (hrs && hrs[i] > 0) r.push(["Heart rate", `${Math.round(hrs[i])} bpm`, "hr"]);
         t = `${clock(aligned ? pc.a + k : pc.g0 + k)}${s ? ` · ${name(s)}` : ""}`;
       }
@@ -315,11 +342,12 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
     }
   }
   // Past the plan (a ride longer than its workout, not lined up): the ride on its own.
-  if (!aligned && (rp || hrs)) {
+  if (!aligned && (rp || rv || hrs)) {
     const planEnd = pieces.length ? pieces[pieces.length - 1].g1 : 0;
     for (let at = planEnd; at < total; at += step) {
       const i = Math.floor(at / step), r: any[] = [];
       if (rp && ride!.w![i] != null) r.push(["Your power", `${Math.round(ride!.w![i])} W`, "ride"]);
+      if (rv && rv[i] > 0) r.push(["Your pace", `${paceText(rv[i])}/km`, "ride"]);
       if (hrs && hrs[i] > 0) r.push(["Heart rate", `${Math.round(hrs[i])} bpm`, "hr"]);
       if (r.length) pts.push({ x: f(x(at + step / 2)) / W, t: clock(at), r });
     }
@@ -436,35 +464,68 @@ export function StepRows({ steps, units = null, sport = "ride" }: { steps: Step[
 export const stepRows = (steps: Step[], units: any = null, sport = "ride") => render(<StepRows steps={steps} units={units} sport={sport} />);
 
 // Heart rate on its own: for a strength session or an extra ride/run, with no planned workout behind it.
-// trace: { step, h: [bpm] }, 0 = no reading. moving: leave the empty half-minutes out (a ride's auto-pauses at
+// trace: { step, h: [bpm], v: [m/s] }, 0 = no reading. moving: leave the empty half-minutes out (a ride's auto-pauses at
 // lights), so the x axis is time on the move like the card's minutes; else the line is joined across them.
-export function HrGraph({ trace, moving = false }: { trace: { step: number; h?: number[] } | null; moving?: boolean }) {
-  const hrs = moving ? (trace?.h || []).filter((v) => v > 0) : trace?.h || [];
-  const vals = hrs.filter((v) => v > 0);
-  if (vals.length < 2) return null;
-  const W = 640, H = 200, L = 48, Rm = 10, T = 32, B = 40, pw = W - L - Rm, ph = H - T - B;
-  const total = hrs.length * trace!.step;
-  const lo = Math.max(30, Math.floor((Math.min(...vals) - 10) / 10) * 10), hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
-  const f = (v: number) => Math.round(v * 10) / 10;
-  const x = (t: number) => L + (t / total) * pw, y = (v: number) => T + ph - ((v - lo) / (hi - lo)) * ph;
-  const line = hrs.flatMap((v, i) => (v > 0 ? [`${f(x((i + 0.5) * trace!.step))},${f(y(v))}`] : []));
-  const axes: Child[] = [];
-  const mid = Math.round((lo + hi) / 20) * 10;
-  for (const v of [lo, mid, hi]) axes.push(<text class="gy" x={L - 6} y={f(y(v) + 4)}>{v}</text>);
-  axes.push(<line class="gbase" x1={L} x2={W - Rm} y1={f(y(lo))} y2={f(y(lo))} />);
+// A run's speed (v) is a second line, its pace, with its own scale on the right and a legend for the two.
+export function HrGraph({ trace, moving = false }: { trace: { step: number; h?: number[]; v?: number[] } | null; moving?: boolean }) {
+  const h = trace?.h || [], v = trace?.v || [];
+  const at = Array.from({ length: Math.max(h.length, v.length) }, (_, i) => i).filter((i) => !moving || h[i] > 0 || v[i] > 0);
+  const hrs = at.map((i) => h[i] || 0), speeds = at.map((i) => v[i] || 0);
+  const vals = hrs.filter((x) => x > 0);
+  const hasHr = vals.length > 1, pace = paceScale(speeds);
+  if (!hasHr && !pace) return null;
+  const W = 640, H = 200, L = hasHr ? 48 : 10, Rm = pace ? 56 : 10, T = 32, B = 40, pw = W - L - Rm, ph = H - T - B;
+  const step = trace!.step, total = at.length * step;
+  const f = (n: number) => Math.round(n * 10) / 10;
+  const x = (t: number) => L + (t / total) * pw;
+  const scale = (lo: number, hi: number) => (n: number) => T + ph - ((Math.max(n, lo) - lo) / (hi - lo)) * ph;
+  const points = (list: number[], y: (n: number) => number) => list.flatMap((n, i) => (n > 0 ? [`${f(x((i + 0.5) * step))},${f(y(n))}`] : [])).join(" ");
+  const axes: Child[] = [], lines: Child[] = [];
+  if (pace) {
+    const y = scale(pace.lo, pace.hi);
+    for (const n of [pace.lo, (pace.lo + pace.hi) / 2, pace.hi]) axes.push(<text class="gpace" x={W} y={f(y(n) + 4)}>{paceText(n)}</text>);
+    axes.push(<text class="gpace" x={W} y={14}>min/km</text>);
+    lines.push(<polyline class="gride" points={points(speeds, y)} />);
+  }
+  if (hasHr) {
+    const lo = Math.max(30, Math.floor((Math.min(...vals) - 10) / 10) * 10), hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
+    const y = scale(lo, hi);
+    for (const n of [lo, Math.round((lo + hi) / 20) * 10, hi]) axes.push(<text class="gy" x={L - 6} y={f(y(n) + 4)}>{n}</text>);
+    axes.push(<text class="gy" x={L - 6} y={14}>bpm</text>);
+    lines.push(<polyline class="ghr" points={points(hrs, y)} />);
+  }
+  axes.push(<line class="gbase" x1={L} x2={W - Rm} y1={T + ph} y2={T + ph} />);
   const mins = total / 60;
   const tick = [5, 10, 15, 20, 30, 60].find((m) => mins / m <= 8) || 60;
   for (let m = 0; m <= mins + 0.01; m += tick) axes.push(<text class="gx" x={f(x(m * 60))} y={H - B + 22}>{m}</text>);
   axes.push(<text class="gx" x={W - Rm} y={H - 2} text-anchor="end">min</text>);
-  axes.push(<text class="gy" x={L - 6} y={14}>bpm</text>);
-  const pts = hrs.flatMap((v, i) => (v > 0 ? [{ x: f(x((i + 0.5) * trace!.step)) / W, t: clock(i * trace!.step), r: [["Heart rate", `${Math.round(v)} bpm`, "hr"]] }] : []));
+  const pts = at.flatMap((_, i) => {
+    const r: string[][] = [];
+    if (pace && speeds[i] > 0) r.push(["Pace", `${paceText(speeds[i])}/km`, "ride"]);
+    if (hasHr && hrs[i] > 0) r.push(["Heart rate", `${Math.round(hrs[i])} bpm`, "hr"]);
+    return r.length ? [{ x: f(x((i + 0.5) * step)) / W, t: clock(i * step), r }] : [];
+  });
   return (
-    <Hover pts={pts}>
-      <svg class="graph" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Heart rate graph">
-        {axes}
-        <polyline class="ghr" points={line.join(" ")} />
-      </svg>
-    </Hover>
+    <>
+      <Hover pts={pts}>
+        <svg class="graph" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={pace ? (hasHr ? "Pace and heart rate graph" : "Pace graph") : "Heart rate graph"}>
+          {axes}
+          {lines}
+        </svg>
+      </Hover>
+      {pace ? (
+        <ul class="legend">
+          <li>
+            <i class="sw ride"></i>Pace (30 s average{hasHr ? ", right" : ""})
+          </li>
+          {hasHr ? (
+            <li>
+              <i class="sw hr"></i>Heart rate (left)
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+    </>
   );
 }
 export const hrGraph = (trace: any, moving = false) => render(<HrGraph trace={trace} moving={moving} />);

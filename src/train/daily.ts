@@ -143,7 +143,8 @@ export async function refreshReadiness(env: Env, owner: any, today: Day) {
 // from duration and load only.
 // v2 also keeps the ride's own numbers (s.actual.ride) and its power trace (KV train:ride:<date>); v3 adds heart rate; v4 scores only the matched ride (not commutes); v5 judges cut-short efforts on the part ridden; v6 adds the ride debrief; v7 scores steady rides by time in zones.
 const SCORE_V = 7;
-const needsScore = (s: Session, today: Day) => s.status === "done" && s.actual && (s.actual.score == null || s.actual.v !== SCORE_V) && !s.actual.noscore && s.date >= addDays(today, -3) && s.date <= today;
+// A run scored before its pace was kept (s.actual.paced) is read once more, for the pace line on its graph.
+const needsScore = (s: Session, today: Day) => s.status === "done" && s.actual && (s.actual.score == null || s.actual.v !== SCORE_V || (s.actual.ride?.run && !s.actual.paced)) && !s.actual.noscore && s.date >= addDays(today, -3) && s.date <= today;
 const rideKey = (date: Day) => "train:ride:" + date;
 export const getRideTrace = (env: Env, date: Day) => env.USERS.get(rideKey(date), "json").catch(() => null);
 // Power every 30 s (average of each half minute) for drawing over the planned graph.
@@ -157,6 +158,15 @@ export function traceOf(values: any, skipZeros = false) {
   }
   return out;
 }
+// A run's speed (m/s, two decimals) every 30 s, standing still left out; 0 = stopped the whole half minute.
+export function speedTrace(values: number[]) {
+  const out: number[] = [];
+  for (let i = 0; i < values.length; i += TRACE_STEP) {
+    const part = values.slice(i, i + TRACE_STEP).filter((v) => v > 0);
+    out.push(part.length ? Math.round((part.reduce((t, v) => t + v, 0) / part.length) * 100) / 100 : 0);
+  }
+  return out;
+}
 export async function scoreDone(env: Env, owner: any, plan: Plan, acts: any, today: Day, ftp: any, timeoutMs = 8000) {
   const due = allSessions(plan).filter((s) => needsScore(s, today)).slice(0, 2);
   for (const s of due) {
@@ -167,11 +177,12 @@ export async function scoreDone(env: Env, owner: any, plan: Plan, acts: any, tod
     const day = (Array.isArray(acts) ? acts : []).filter((a) => activityIs(run ? "run" : "ride")(a) && String(a.start_date_local || "").startsWith(s.date));
     // The ride matched to the session (markCompletion), else the biggest non-commute ride of the day.
     const main = day.find((a) => a.id && a.id === s.actual!.ids?.[0]) || day.filter((a) => !isCommute(a)).reduce((m, a) => (!m || (a.icu_training_load || 0) > (m.icu_training_load || 0) ? a : m), null);
-    let watts = null, hr = null, failed = false;
+    let watts = null, hr = null, speed = null, failed = false;
     if (main?.id && !garminOnly(main.id) && !isStub(main)) {
-      const streams = await withTimeout(intervals(owner.cred, `/activity/${main.id}/streams?types=${run ? "" : "watts,"}heartrate,time`), timeoutMs, "data").catch(() => ((failed = true), null));
+      const streams = await withTimeout(intervals(owner.cred, `/activity/${main.id}/streams?types=${run ? "velocity_smooth," : "watts,"}heartrate,time`), timeoutMs, "data").catch(() => ((failed = true), null));
       const get = (t: string) => (Array.isArray(streams) ? streams.find((x) => x?.type === t)?.data : null);
       watts = run ? null : perSecond(get("watts"), get("time"));
+      speed = run ? perSecond(get("velocity_smooth"), get("time")) : null;
       hr = perSecond(get("heartrate"), get("time"));
     }
     if (failed && (s.actual!.tries = (s.actual!.tries || 0) + 1) < 3) continue;
@@ -186,6 +197,7 @@ export async function scoreDone(env: Env, owner: any, plan: Plan, acts: any, tod
     s.actual!.score = r.score;
     s.actual!.scored = { exec: r.exec, dur: r.dur, load: r.load, power: r.power, ...(r.by ? { by: r.by } : {}), ...(r.worst ? { worst: r.worst } : {}) };
     s.actual!.v = SCORE_V;
+    if (run) s.actual!.paced = true;
     delete s.actual!.tries;
     if (main) {
       const n = (x: any) => (Number.isFinite(x) && x > 0 ? Math.round(x) : null);
@@ -207,13 +219,14 @@ export async function scoreDone(env: Env, owner: any, plan: Plan, acts: any, tod
     const debrief = run ? null : debriefOf(w.steps, watts, hr, rideFtp);
     if (debrief) s.actual!.debrief = debriefLine(debrief);
     else delete s.actual!.debrief;
-    if ((watts?.length && rideFtp) || hr?.length) await env.USERS.put(rideKey(s.date), JSON.stringify({ step: TRACE_STEP, ftp: rideFtp, w: watts?.length && rideFtp ? traceOf(watts) : [], h: hr?.length ? traceOf(hr, true) : [], ...(debrief ? { d: debrief } : {}) }), { expirationTtl: 400 * 86400 }).catch(() => null);
+    if ((watts?.length && rideFtp) || hr?.length || speed?.some((v) => v > 0)) await env.USERS.put(rideKey(s.date), JSON.stringify({ step: TRACE_STEP, ftp: rideFtp, w: watts?.length && rideFtp ? traceOf(watts) : [], h: hr?.length ? traceOf(hr, true) : [], ...(speed?.some((v) => v > 0) ? { v: speedTrace(speed) } : {}), ...(debrief ? { d: debrief } : {}) }), { expirationTtl: 400 * 86400 }).catch(() => null);
   }
   return due.length;
 }
 
 // Heart rate of each finished strength or other session, for its graph (KV train:lift:<date>:<id>, every 30 s; older
-// ones under train:lift:<date>): two per run.
+// ones under train:lift:<date>): two per run. A run's speed is kept with it (traced: "pace"); runs from before that
+// are read once more, as far back as the plan keeps them.
 const liftKey = (date: Day, id?: string) => "train:lift:" + date + (id ? ":" + id : "");
 export async function getLiftTraces(env: Env, plan: Plan, date: Day) {
   const list = sessionsOn(plan, date);
@@ -225,16 +238,18 @@ export async function getLiftTraces(env: Env, plan: Plan, date: Day) {
   }));
   return out;
 }
-const needsLiftTrace = (d: Day, l: any, today: Day) => l?.id && !l.traced && (l.tries || 0) < 3 && d >= addDays(today, -3);
+const needsLiftTrace = (d: Day, l: any, today: Day) => l?.id && (l.tries || 0) < 3 && (l.traced ? l.kind === "run" && l.traced !== "pace" : d >= addDays(today, -3));
 export async function traceLifts(env: Env, owner: any, plan: Plan, today: Day, timeoutMs = 8000) {
   const due = Object.entries(plan.extras || {}).flatMap(([d, list]: [string, any[]]) => list.map((l) => [d, l])).filter(([d, l]) => needsLiftTrace(d, l, today) && !garminOnly(l.id)).slice(0, 2);
   for (const [d, l] of due) {
-    const streams = await withTimeout(intervals(owner.cred, `/activity/${l.id}/streams?types=heartrate,time`), timeoutMs, "data").catch(() => null);
+    const streams = await withTimeout(intervals(owner.cred, `/activity/${l.id}/streams?types=heartrate,${l.kind === "run" ? "velocity_smooth," : ""}time`), timeoutMs, "data").catch(() => null);
     if (!Array.isArray(streams)) { l.tries = (l.tries || 0) + 1; continue; }
     const get = (t: string) => streams.find((x) => x?.type === t)?.data;
     const hr = perSecond(get("heartrate"), get("time"));
-    if (hr?.some((v) => v > 0)) await env.USERS.put(liftKey(d, l.id), JSON.stringify({ step: TRACE_STEP, h: traceOf(hr, true) }), { expirationTtl: 400 * 86400 }).catch(() => null);
-    l.traced = true;
+    const speed = l.kind === "run" ? perSecond(get("velocity_smooth"), get("time")) : null;
+    const moved = speed?.some((v) => v > 0);
+    if (hr?.some((v) => v > 0) || moved) await env.USERS.put(liftKey(d, l.id), JSON.stringify({ step: TRACE_STEP, h: hr ? traceOf(hr, true) : [], ...(moved ? { v: speedTrace(speed!) } : {}) }), { expirationTtl: 400 * 86400 }).catch(() => null);
+    l.traced = l.kind === "run" ? "pace" : true;
     delete l.tries;
   }
 }
