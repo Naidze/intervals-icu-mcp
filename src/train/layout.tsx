@@ -102,6 +102,9 @@ export function ActRow({ title, sub, button, href, action, fields = {}, label }:
     </form>
   );
 }
+/** For pages with rows that open: a link to one (/readiness#hrv, /settings#garmin) opens it. */
+export const OPEN_JS = `(function(){function o(){var e=location.hash&&document.getElementById(location.hash.slice(1));if(e&&e.tagName==="DETAILS"){e.open=true;e.scrollIntoView()}}addEventListener("hashchange",o);o()})()`;
+
 /** The same row, opening what's inside it instead of doing something right away. */
 export const OpenRow = ({ title, sub, button, children }: { title: Child; sub?: Child; button: string; children: Child }) => (
   <details class="actx">

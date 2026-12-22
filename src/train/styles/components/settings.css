@@ -33,51 +33,60 @@ ul.riders .grow {
   margin: 12vh auto 0;
 }
 
-/* Settings groups: a small uppercase label with a rule, then the group's cards; jump chips at the top. */
-.setjump {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 8px;
-}
-.setjump a {
-  font-size: 13px;
-  font-weight: 600;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--card);
-  color: inherit;
-  text-decoration: none;
-}
-.setjump a:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
+/* Settings: a row per setting in groups; the current value on the right, the form inside. */
 .setgrp {
   margin-top: 36px;
+}
+.tday > .hero + .setgrp {
+  margin-top: 28px;
+}
+.setgrp > h2 {
+  margin: 0 0 10px;
+}
+.setgrp > details.stepsx {
   scroll-margin-top: 72px;
 }
-.setgrp-t {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
+.setgrp > details.stepsx:last-child {
+  border-bottom: 1px solid var(--line);
 }
-.setgrp-t::after {
+.setgrp > details.stepsx > summary {
+  min-height: 54px;
+  font-size: 16px;
+}
+.setgrp > details.stepsx > summary em {
+  font-size: 15px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.setgrp summary em.good::before,
+.setgrp summary em.warn::before {
   content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--line);
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--z3);
+  vertical-align: 2px;
 }
-.setgrp h2 {
-  margin-top: 18px;
+.setgrp summary em.warn {
+  color: var(--ink);
+  font-weight: 600;
 }
-.setgrp [id] {
-  scroll-margin-top: 72px;
+.setgrp summary em.warn::before {
+  background: var(--z5);
+}
+.setin {
+  max-width: 600px;
+  padding: 4px 0 10px;
+}
+.tday .setin .cardfoot {
+  margin-top: 14px;
+  padding: 12px 0 0;
+}
+.setend .actrow:first-child {
+  border-top: 0;
+}
+.setend .actrow:last-child {
+  border-bottom: 1px solid var(--line);
 }

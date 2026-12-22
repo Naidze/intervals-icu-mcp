@@ -9,6 +9,12 @@ const KINDS: [Kind, string, string][] = [
   ["week", "Your week", "Sunday at 7 pm: how it went and what comes next."],
 ];
 
+// The Settings row's value on a device that's on.
+export const kindsOn = (rec: PushRecord) => {
+  const n = KINDS.filter(([k]) => !(rec.off || []).includes(k)).length;
+  return n === KINDS.length ? "On" : n ? `${n} of ${KINDS.length} on` : "All off";
+};
+
 // s: the state shown: on, off, or why it can't be turned on here.
 export const PUSH_JS = `(function(){
 var c=document.getElementById("pushcard");if(!c)return;
@@ -18,7 +24,7 @@ var T={on:"On. The coach can reach you here.",off:"Off. Nothing is sent to this 
 ios:"On iPhone and iPad this works from the home screen app: in Safari tap Share, then Add to Home Screen, and open Settings from there.",
 no:"This browser can't show notifications.",
 denied:"Blocked for Watts Next. Allow notifications in your "+(ios?"iPhone's":"phone's or browser's")+" settings, then come back."};
-function show(s){$("push-s").textContent=T[s];b.hidden=s!=="on"&&s!=="off";b.disabled=false;b.textContent=s==="on"?"Turn off":"Turn on";b.className=s==="on"?"small ghost":"small";b.dataset.s=s;t.hidden=s!=="on"}
+function show(s){$("push-s").textContent=T[s];b.hidden=s!=="on"&&s!=="off";b.disabled=false;b.textContent=s==="on"?"Turn off":"Turn on";b.className=s==="on"?"small ghost":"small";b.dataset.s=s;t.hidden=s!=="on";var v=c.closest("details");v=v&&v.querySelector("summary em");if(v)v.textContent=s==="on"?c.dataset.on:s==="denied"?"Blocked":"Off"}
 function err(m){var e=$("push-e");e.textContent=m||"";e.hidden=!m}
 function post(p,x){return fetch(B+"/push/"+p,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(x)}).then(function(r){return r.json()})}
 function key(){var s=atob(c.dataset.key.replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(s,function(x){return x.charCodeAt(0)})}
@@ -40,7 +46,7 @@ if(o.gone)show("off");err(o.gone?"This device had stopped listening. Turn notifi
 export function PushCard({ base, rec, pub, url }: { base: string; rec: PushRecord; pub: string; url: URL }) {
   const off = new Set(rec.off || []);
   return (
-    <div class="card" id="pushcard" data-base={base} data-key={pub} data-known={JSON.stringify(rec.subs.map((s) => s.endpoint))}>
+    <div id="pushcard" data-on={kindsOn(rec)} data-base={base} data-key={pub} data-known={JSON.stringify(rec.subs.map((s) => s.endpoint))}>
       <div class="acct">
         <div class="grow">
           <b>This device</b>

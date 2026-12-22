@@ -10,16 +10,6 @@
   font-weight: 650;
   white-space: nowrap;
 }
-.rsrcform {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  align-items: center;
-  margin: 12px 0 0;
-}
-.rsrcform .note {
-  margin: 0;
-}
 /* One row per metric: name, value, tiny graph; it opens the full chart (rows without one have no chevron). */
 .mrow {
   border-top: 1px solid var(--line);
