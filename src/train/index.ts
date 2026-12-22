@@ -244,8 +244,10 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (!updating && owner && exec?.waitUntil && aiRetryDue(plan!, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
     // The note no longer fits the plan (changed since it was written): write it again in the background.
     else if (!updating && owner && exec?.waitUntil && noteDue(plan!, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
-    const [trace, liftTrace, gsnap, te, thrSkip] = await Promise.all([
-      plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null,
+    const doneToday = plan && allSessions(plan).some((x) => x.date === today && x.status === "done");
+    const [[trace, debrief], liftTrace, gsnap, te, thrSkip] = await Promise.all([
+      // The debrief needs the trace, so it follows it here while the other reads run beside them.
+      doneToday ? getRideTrace(env, today).then(async (t) => [t, await loadDebrief(env, plan, today, t)] as const) : [null, null],
       plan ? getLiftTraces(env, plan, today) : null,
       plan && garminFor(owner) ? getSnapshot(env, today) : null,
       plan && garminFor(owner) ? getTE(env, today) : null,
@@ -256,7 +258,6 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       if (st.prefs && owner) return suggestHome(ctx, st, today);
       return noPlanHome(base, athlete, ctx.ftp, !owner);
     }
-    const debrief = trace ? await loadDebrief(env, plan, today, trace) : null;
     const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, te, thrSkip }, plan, today);
     return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today)) ? ridesCheck(res, base, true) : res;
   }
