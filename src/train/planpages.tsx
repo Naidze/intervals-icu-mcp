@@ -14,6 +14,7 @@ import { isStrengthDay, logChanges } from "./adapt.js";
 import { aiFillPlan } from "./aiplan.js";
 import { runDaily } from "./daily.js";
 import { hasCoachAI } from "./gemini.js";
+import { UNDO_DAYS, canUndo, isTimeOff, keepTimeOff, projectFitness } from "./season.js";
 import type { Day, Session, Week } from "../types.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
@@ -58,25 +59,12 @@ export function raceOutlook(plan: any, today: string) {
   const toGo = daysBetween(today, g.date);
   const cur = weekOf(plan, today);
   const taper = plan.weeks.find((w: any) => w.phase === "taper");
-  let ctl = Number(plan.readiness?.ctl), atl = Number(plan.readiness?.atl);
-  let fit: { ctlNow: number; ctl: number; form: number } | null = null;
-  if (plan.readiness?.date && Number.isFinite(ctl) && Number.isFinite(atl)) {
-    const load: Record<string, number> = {};
-    for (const s of allSessions(plan)) {
-      if (s.date < today || s.date >= g.date) continue;
-      const t = s.status === "done" ? Number(s.actual?.load) || 0 : s.status === "planned" ? Number(workoutById(s.workoutId)?.tss) || 0 : 0;
-      load[s.date] = (load[s.date] || 0) + t;
-    }
-    const ctlNow = ctl;
-    for (let d = today; d < g.date; d = addDays(d, 1)) {
-      ctl += ((load[d] || 0) - ctl) / 42;
-      atl += ((load[d] || 0) - atl) / 7;
-    }
-    fit = { ctlNow, ctl, form: ctl - atl };
-  }
+  const line = projectFitness(plan, today);
+  const last = line?.[line.length - 1];
+  const fit = line && last ? { ctlNow: line[0].ctl, ctl: last.ctl, form: last.ctl - last.atl } : null;
   return { toGo, weeks: Math.floor(toGo / 7), days: toGo % 7, cur, taper: taper && taper.start > today ? taper.start : null, fit };
 }
-const formWord = (f: number) => (f > 25 ? "very fresh" : f >= 5 ? "fresh, ready to race" : f >= -10 ? "about even" : "still tired");
+export const formWord = (f: number) => (f > 25 ? "very fresh" : f >= 5 ? "fresh, ready to race" : f >= -10 ? "about even" : "still tired");
 function RaceCountdown({ plan, today }: { plan: any; today: string }) {
   const o = raceOutlook(plan, today);
   if (!o) return null;
@@ -335,7 +323,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
           <li class={rowClass(d, today, "restday")}>
             <span class="st"></span>
             <span class="d">{dayLabel(d)}</span>
-            <span class="rn">Rest day</span>
+            <span class="rn">{isTimeOff(plan, d) ? "Time off" : "Rest day"}</span>
             <span class="r"></span>
             <span></span>
           </li>
@@ -352,13 +340,17 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
             {w.recovery ? " · recovery" : ""}
           </span>
           <em>
-            {w.days ? (
+            {(plan.timeOff || []).some((o: any) => o.from <= addDays(w.start, 6) && o.to >= w.start) ? (
+              "time off · "
+            ) : w.days && w === cur ? (
               <>
                 <a class="oneoff" href={`${base}/plan/thisweek`} title="Riding time changed for this week only">
                   this week only
                 </a>
                 {" · "}
               </>
+            ) : w.days ? (
+              "own hours · "
             ) : null}
             {longDur(weekTime(w))} · {weekLoad(w)} TSS
           </em>
@@ -423,6 +415,20 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
           {aiFlash}
         </div>
       ) : null}
+      {q("applied") ? (
+        <form method="post" action={`${base}/plan/whatif`} class="flash flashfoot">
+          <span>
+            Plan updated: <b>{plan.simUndo?.name || "your change is in"}</b>.{canUndo(plan, today) ? ` You can undo it for ${UNDO_DAYS} days.` : ""}
+          </span>
+          {canUndo(plan, today) ? (
+            <button class="ghost small" type="submit" name="undo" value="1">
+              Undo
+            </button>
+          ) : null}
+        </form>
+      ) : null}
+      {q("undone") ? <div class="flash ok">Your plan is back as it was.</div> : null}
+      {q("offgone") ? <div class="flash ok">Time off cancelled. Those days are riding days again.</div> : null}
       {q("week") ? (
         <div class="flash ok">Plan updated for your new week.{aiFlash}</div>
       ) : q("syncerr") ? (
@@ -449,6 +455,19 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
           </li>
         ))}
       </ul>
+      {today < plan.goal.date ? (
+        <div class="card rowcard simrow">
+          <div class="cardfoot">
+            <span>
+              <b>What if…?</b>
+              See what time off, or more or fewer hours, does to {plan.goal.type === "event" ? "race day" : "your fitness"}.
+            </span>
+            <a class="btn ghost small" href={`${base}/plan/whatif`}>
+              Try it
+            </a>
+          </div>
+        </div>
+      ) : null}
       <h2>
         Weekly load (TSS)
         <TssTip />
@@ -808,6 +827,8 @@ export async function changeWeek({ env, base, owner, athlete }: any, form: any, 
   if (wk.error) return weekPage(base, plan, wk.error, form);
   const before = allSessions(plan).filter((s) => s.date >= today && s.eventId != null);
   replanFuture(plan, wk, today);
+  keepTimeOff(plan, today);
+  delete plan.simUndo; // it knows the old usual week
   let aiNote = "";
   if (plan.builder === "ai" && hasCoachAI(env)) aiNote = aiResult(await aiFillPlan(env, plan, today, athlete));
   const keep = new Set(allSessions(plan).filter((s) => s.date >= today).map((s) => s.date));
