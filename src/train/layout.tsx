@@ -317,7 +317,7 @@ export function trainPage(base: string, title: string, inner: Child, { active = 
         <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
         <meta name="robots" content="noindex" />
         <title>{title} · Watts Next</title>
-        <HeadTags base={base} theme={welcome ? WELCOME_GREEN : undefined} />
+        <HeadTags base={base} theme={welcome ? WELCOME_GREEN : undefined} home={welcome} />
         <style dangerouslySetInnerHTML={{ __html: TAILWIND_CSS }} />
       </head>
       <body class={welcome ? "welcome" : active == null ? undefined : "has-nav"}>

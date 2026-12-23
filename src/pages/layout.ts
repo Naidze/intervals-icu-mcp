@@ -1,17 +1,18 @@
 // Shared HTML page shell and the Instructions dialog. The look is Watts Next's (green, its logo family), but the
 // connector has its own mark, name and picture: they are two separate things.
 
-import { APP_NAME, WATTS_HOST } from "../config.js";
+import { APP_NAME, MCP_URL, WATTS_HOST } from "../config.js";
 import { escapeHtml } from "../util.js";
 import { MARK } from "./art.js";
 
 // What a chat shows when someone shares the join link. The picture needs a full address, and is one static file
-// (public/mcp/link-preview.jpg, 1200×630, made by scripts/link-preview/mcp.mjs).
+// (public/mcp/link-preview.jpg, 1200×630, made by scripts/link-preview/mcp.mjs). Facebook and Messenger keep a picture by
+// its address, a failed one too: raise the ?v= when it changes or got stuck. og:url: the page that has these tags.
 const ABOUT = "Connect Intervals.icu to Claude or ChatGPT: ask about your training, or send a photo of a workout and have it on your calendar.";
 const SHARE_TAGS = `<meta name="description" content="${ABOUT}">
-<meta property="og:type" content="website"><meta property="og:site_name" content="${APP_NAME}"><meta property="og:title" content="${APP_NAME}">
+<meta property="og:type" content="website"><meta property="og:url" content="${MCP_URL}/join"><meta property="og:site_name" content="${APP_NAME}"><meta property="og:title" content="${APP_NAME}">
 <meta property="og:description" content="${ABOUT}">
-<meta property="og:image" content="https://${WATTS_HOST}/mcp/link-preview.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image" content="https://${WATTS_HOST}/mcp/link-preview.jpg?v=2"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="${APP_NAME}: your training, in your chat"><meta name="twitter:card" content="summary_large_image">`;
 
 export const HELP_BUTTON = `<button type="button" class="ghost" id="open-help">Instructions</button>`;

@@ -1060,7 +1060,7 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
   // Sharing the join link shows the connector's own picture, not Watts Next's; the picture is a static file.
   const shared = await (await ask(M + "/join")).text(), pic = shared.match(/og:image" content="([^"]+)"/)[1];
   const { existsSync } = await import("node:fs");
-  assert(pic === M + "/link-preview.jpg" && existsSync("public/mcp/link-preview.jpg") && shared.includes('og:title" content="intervals.icu MCP"') && !(await (await ask(M + "/garmin")).text()).includes("og:image"), "the join link has its own link preview");
+  assert(pic === M + "/link-preview.jpg?v=2" && shared.includes(`og:url" content="${M}/join"`) && (await ask(M + "/join", { method: "HEAD" })).status === 200 && existsSync("public/mcp/link-preview.jpg") && shared.includes('og:title" content="intervals.icu MCP"') && !(await (await ask(M + "/garmin")).text()).includes("og:image"), "the join link has its own link preview");
   assert((await (await ask(M + "/join")).text()).includes('action="/mcp/join"') && (await (await ask(M + "/garmin")).text()).includes('action="/mcp/garmin"') && (await ask(M + "/admin")).status === 200, "new address: join, Garmin and admin pages");
   assert((await (await req("/watts-next/privacy")).text()).includes("Privacy policy"), "Watts Next still links to a privacy page");
 }
