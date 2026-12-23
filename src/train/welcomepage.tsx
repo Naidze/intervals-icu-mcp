@@ -91,8 +91,8 @@ export function loginPage(base: string, env: Env, err = "", status = 200, cookie
             <a class="w-other" href={`${MCP_URL}/join`}>
               <img src={`${MCP_URL}/mark.svg`} width="40" height="40" alt="" />
               <span>
-                <b>Looking for AI chat only?</b>
-                <small>Use the MCP instead. It connects Intervals.icu to Claude or ChatGPT, with an invite code.</small>
+                <b>Only want your training in an AI chat?</b>
+                <small>Use the MCP with Claude or ChatGPT instead. You need an invite code.</small>
               </span>
               <i aria-hidden="true">›</i>
             </a>

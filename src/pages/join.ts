@@ -43,7 +43,7 @@ export function joinForm(help: any, base: string, error = "", env: Partial<Env> 
 ${error ? `<p class="err" role="alert">${escapeHtml(error)}</p>` : ""}
 ${body}
 </form>
-<a class="other" href="https://${WATTS_HOST}/"><img src="${LOGO_URL}" width="40" height="40" alt=""><span><b>Looking for a training plan?</b><small>Use Watts Next instead. It plans your rides and runs and adapts them every morning. Each rider is approved by hand.</small></span><i aria-hidden="true">›</i></a></div>
+<a class="other" href="https://${WATTS_HOST}/"><img src="${LOGO_URL}" width="40" height="40" alt=""><span><b>Want a full training plan?</b><small>Try Watts Next. It adapts to you every morning. Each rider is approved by hand.</small></span><i aria-hidden="true">›</i></a></div>
 ${chatArt()}
 </div></header>`;
   return page(
