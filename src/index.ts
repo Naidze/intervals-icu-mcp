@@ -17,6 +17,7 @@
 //
 // This file is only the router. The rest of the code is split by area, see "Code layout" in README.md.
 
+import { onWattsHost, wattsRoute } from "./address.js";
 import { BASE_PATH } from "./config.js";
 import { copyState, copyStep } from "./db/copy.js";
 import { migrate, upToDate } from "./db/migrate.js";
@@ -26,15 +27,13 @@ import { handleWellKnown } from "./oauth/discovery.js";
 import { handleRegister } from "./oauth/register.js";
 import { handleOAuthMcp } from "./oauth/resource.js";
 import { handleToken } from "./oauth/token.js";
+import { finishIntervalsSignIn } from "./intervals/oauth.js";
 import { adminPage, handleAdmin } from "./pages/admin.js";
 import { handleIntervalsCallback } from "./pages/connect.js";
 import { handleGarminPage } from "./pages/garmin.js";
 import { handleJoin } from "./pages/join.js";
 import { handleTrain, scheduledTrain } from "./train/index.js";
-
-// Where the training coach lives, and where it used to.
-const COACH_PATH = "/watts-next";
-const OLD_COACH_PATH = "/train";
+import { finishWattsSignIn } from "./train/signin.js";
 import { privacyPage } from "./pages/privacy.js";
 import type { Env } from "./types.js";
 
@@ -67,24 +66,23 @@ export default {
 
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    const isCoach = [COACH_PATH, BASE_PATH + COACH_PATH].some((p) => url.pathname === p || url.pathname.startsWith(p + "/"));
-    if (isCoach && env.WATTS_DB && !copyDone(env.WATTS_DB)) ctx?.waitUntil?.(copyStep(env.USERS, env.WATTS_DB).catch((e) => console.log("copy to D1 failed:", String(e?.message || e))));
-    if (isCoach && env.WATTS_DB && !upToDate(env.WATTS_DB)) ctx?.waitUntil?.(migrate(env.WATTS_DB).catch((e) => console.log("database update failed:", String(e?.message || e))));
-    if (isCoach && url.pathname.endsWith(COACH_PATH + "/storage")) return storageStatus(env);
+    // Watts Next, the training coach (the owner, and riders the owner approves): watts-next.cc, or /watts-next on the
+    // connector's addresses (address.ts).
+    const coach = wattsRoute(request, env);
+    if (coach instanceof Response) return coach;
+    if (coach) {
+      if (env.WATTS_DB && !copyDone(env.WATTS_DB)) ctx?.waitUntil?.(copyStep(env.USERS, env.WATTS_DB).catch((e) => console.log("copy to D1 failed:", String(e?.message || e))));
+      if (env.WATTS_DB && !upToDate(env.WATTS_DB)) ctx?.waitUntil?.(migrate(env.WATTS_DB).catch((e) => console.log("database update failed:", String(e?.message || e))));
+      if (coach.path === "/storage") return storageStatus(env);
+      env = withDb(env, ctx);
+      // On its own domain, Intervals.icu sends riders back here and not to the connector.
+      if (coach.path === "/intervals/callback" && onWattsHost(url) && request.method === "GET") {
+        const done = await finishIntervalsSignIn(env, url);
+        return finishWattsSignIn(env, done.payload?.purpose === "watts" ? done : { error: "That sign-in wasn't started here." });
+      }
+      return handleTrain(request, env, coach.base, coach.path, ctx);
+    }
     env = withDb(env, ctx);
-    // Watts Next, the training coach (the owner, and riders the owner approves): naidzinavicius.dev/watts-next (own Worker route) or
-    // <base>/watts-next.
-    for (const tb of [COACH_PATH, BASE_PATH + COACH_PATH]) {
-      if (url.pathname === tb || url.pathname.startsWith(tb + "/")) return handleTrain(request, env, tb, url.pathname.slice(tb.length) || "/", ctx);
-    }
-    // Its old address (/train): pages and links redirect to the new one. The webhook still works there, so an
-    // Intervals.icu app that still points at the old URL keeps sending rides until it's updated.
-    for (const [ob, nb] of [[OLD_COACH_PATH, COACH_PATH], [BASE_PATH + OLD_COACH_PATH, BASE_PATH + COACH_PATH]]) {
-      if (url.pathname !== ob && !url.pathname.startsWith(ob + "/")) continue;
-      const rest = url.pathname.slice(ob.length) || "/";
-      if (rest === "/webhook" && request.method === "POST") return handleTrain(request, env, nb, rest, ctx);
-      return Response.redirect(url.origin + nb + rest + url.search, request.method === "GET" || request.method === "HEAD" ? 301 : 308);
-    }
 
     let base = "";
     let path = url.pathname;

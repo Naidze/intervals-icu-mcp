@@ -17,6 +17,8 @@ export interface PushSub {
   /** Hash of the session that turned it on, so signing out on that device ends its notifications. */
   sid?: string;
   at: string;
+  /** Turned on at watts-next.cc. The others are from the old address (see addDevice). */
+  home?: true;
 }
 // The first three are on unless turned off; the others (reminders.ts) are off until the rider turns them on.
 export const FIRST_KINDS = ["change", "best", "week"] as const;
@@ -151,10 +153,14 @@ export function validSub(x: any): x is { endpoint: string; keys: { p256dh: strin
   }
 }
 
-export async function addDevice(env: Env, x: { endpoint: string; keys: { p256dh: string; auth: string } }, sid: string | null) {
+export async function addDevice(env: Env, x: { endpoint: string; keys: { p256dh: string; auth: string } }, sid: string | null, home = false) {
   const rec = await loadPush(env);
-  const sub: PushSub = { endpoint: x.endpoint, p256dh: x.keys.p256dh, auth: x.keys.auth, ...(sid ? { sid } : {}), at: new Date().toISOString() };
-  rec.subs = [...rec.subs.filter((s) => s.endpoint !== sub.endpoint), sub].slice(-MAX_DEVICES);
+  // The same phone at the old address is another device to the browser and would show everything twice. There's no
+  // telling which one it was, so the oldest from the same push service (Apple, Google...) goes.
+  const host = (s: { endpoint: string }) => new URL(s.endpoint).hostname;
+  const twin = home && !rec.subs.some((s) => s.endpoint === x.endpoint) ? rec.subs.find((s) => !s.home && host(s) === host(x)) : null;
+  const sub: PushSub = { endpoint: x.endpoint, p256dh: x.keys.p256dh, auth: x.keys.auth, ...(sid ? { sid } : {}), ...(home ? { home } : {}), at: new Date().toISOString() };
+  rec.subs = [...rec.subs.filter((s) => s.endpoint !== sub.endpoint && s !== twin), sub].slice(-MAX_DEVICES);
   await savePush(env, rec);
 }
 // Forget the devices that match (one turned off here, or the one signing out). Writes only when there is one.

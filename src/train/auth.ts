@@ -51,13 +51,13 @@ export async function startSession(env: Env, base: any, athleteId: any = null) {
   await env.USERS.put("train:sid:" + (await sha256(sid)), JSON.stringify(rec), {
     expirationTtl: SESSION_DAYS * 86400,
   });
-  return `${COOKIE}=${sid}; Path=${base}; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`;
+  return `${COOKIE}=${sid}; Path=${base || "/"}; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`;
 }
 
 export async function endSession(request: Request, env: Env, base: any) {
   const sid = cookieValue(request);
   if (/^[a-f0-9]{48}$/.test(sid)) await env.USERS.delete("train:sid:" + (await sha256(sid)));
-  return `${COOKIE}=; Path=${base}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
+  return `${COOKIE}=; Path=${base || "/"}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
 }
 
 // Form posts must come from this site (the SameSite cookie already blocks most cross-site posts).

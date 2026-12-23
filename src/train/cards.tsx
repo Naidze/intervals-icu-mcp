@@ -302,8 +302,8 @@ const CardFoot = ({ base, date, action, id, label, fromToday = false, children }
   </form>
 );
 /** "Share": the row that opens the Share page (share.tsx) for a finished workout, or one extra ride or run (id). */
-export const ShareFoot = ({ base, date, id = "", fromToday = false, run = false, what = "" }: { base: string; date: Day; id?: string; fromToday?: boolean; run?: boolean; what?: string }) =>
-  base ? (
+export const ShareFoot = ({ base, date, id = "", fromToday = false, run = false, what = "" }: { base?: string; date: Day; id?: string; fromToday?: boolean; run?: boolean; what?: string }) =>
+  base != null ? (
     <div class="cardfoot">
       <span>Post it to your story, on a photo or as a sticker.</span>
       <a class="btn ghost small" href={`${base}/share/${date}${id ? "/" + encodeURIComponent(id) : ""}${fromToday ? "?back=today" : ""}`} aria-label={`Share this ${what || (run ? "run" : "ride")}`}>
@@ -312,15 +312,15 @@ export const ShareFoot = ({ base, date, id = "", fromToday = false, run = false,
     </div>
   ) : null;
 /** "Remove from plan": takes the ride off a done workout (adapt.ts unmatchRide); it becomes an extra ride. */
-export const UnmatchButton = ({ base, date, fromToday = false }: { base: string; date: Day; fromToday?: boolean }) =>
-  base ? (
+export const UnmatchButton = ({ base, date, fromToday = false }: { base?: string; date: Day; fromToday?: boolean }) =>
+  base != null ? (
     <CardFoot base={base} date={date} action="unmatch" label="Remove from plan" fromToday={fromToday}>
       Not this workout? Keep it as an extra ride.
     </CardFoot>
   ) : null;
 /** A finished workout: legend for its graph, then one panel with what you rode, the score, Garmin's training
  * effect and your RPE, so the result reads as one block apart from the plan's description and steps below it. */
-export const DoneWorkout = ({ s, trace, te, w, cards = false, base = "", debrief = null }: { s: any; trace: any; te: any; w?: Partial<Workout> | null; cards?: boolean; base?: string; debrief?: DebriefData }) => (
+export const DoneWorkout = ({ s, trace, te, w, cards = false, base, debrief = null }: { s: any; trace: any; te: any; w?: Partial<Workout> | null; cards?: boolean; base?: string; debrief?: DebriefData }) => (
   <>
     <RideLegend trace={trace} steps={w?.steps} />
     <Debrief base={base} date={s.date} data={debrief} />
@@ -396,12 +396,12 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
         );
         // Every extra ride offers the same action: "Add to plan" while the day's ride workout isn't done, "Swap" once
         // another ride did it (that ride becomes an extra ride, with its own Swap to undo).
-        const canAdd = ride && !!l.id && !!base && !!rideSess;
+        const canAdd = ride && !!l.id && !!rideSess;
         const action = canAdd ? (
           <CardFoot base={base} date={date} action="rematch" id={l.id} label={swap ? "Swap" : "Add to plan"} fromToday={fromToday}>
             {swap ? `Counts for your load, not as ${wName}. Swap to count this ride instead.` : "Counts for your load and fatigue, not as a planned workout."}
           </CardFoot>
-        ) : run || ride || !l.id || !base ? null : isMain ? (picked && !gym ? <Btn id="" label="Don't count it as strength" /> : null) : <Btn id={l.id} label={gym || main ? "Make this the main session" : "Count it as my strength session"} />;
+        ) : run || ride || !l.id ? null : isMain ? (picked && !gym ? <Btn id="" label="Don't count it as strength" /> : null) : <Btn id={l.id} label={gym || main ? "Make this the main session" : "Count it as my strength session"} />;
         return (
           <div class={`card lift${isMain ? " main" : ""}`}>
             <div class="ghead">

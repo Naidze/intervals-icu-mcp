@@ -1,5 +1,6 @@
 // "Sign in with Intervals.icu" for Watts Next. Intervals.icu sends the rider back to the connector's callback
-// (<BASE_PATH>/intervals/callback, the one redirect URL registered on the app); pages/connect.js hands sign-ins
+// (<BASE_PATH>/intervals/callback), or on Watts Next's own domain to /intervals/callback there (src/index.ts). Both are
+// registered as redirect URLs on the app. pages/connect.js hands sign-ins
 // with purpose "watts" to finishWattsSignIn, which starts the session (its cookie is for the Watts Next path).
 //
 // Anyone with an Intervals.icu account can sign in: Watts Next keeps its own record of their access
@@ -16,7 +17,7 @@ const back = (base: string, query: string, cookie?: string) =>
   new Response(null, { status: 303, headers: { location: base + "/" + (query ? "?" + query : ""), "cache-control": "no-store", ...(cookie ? { "set-cookie": cookie } : {}) } });
 
 // The Watts Next paths a sign-in may return to.
-const BASES = new Set(["/watts-next", "/intervals-mcp/watts-next"]);
+const BASES = new Set(["", "/watts-next", "/intervals-mcp/watts-next"]); // "": watts-next.cc
 
 export async function finishWattsSignIn(env: Env, done: any) {
   const base = BASES.has(done.payload?.base) ? done.payload.base : "/watts-next";

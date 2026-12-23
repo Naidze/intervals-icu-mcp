@@ -79,7 +79,7 @@ export function Reps({ d }: { d: DebriefT }) {
 export const askHref = (base: string, date: Day) => `${base}/coach?ask=${encodeURIComponent(`Let's talk about my ride on ${day(date)}. What went well, and what should I do differently next time?`)}`;
 
 // short: the moments, the ride before and the tip; the day page has the reps and Ask in rows of their own.
-export function Debrief({ base, date, data, short = false }: { base: string; date: Day; data: DebriefData; short?: boolean }) {
+export function Debrief({ base, date, data, short = false }: { base?: string; date: Day; data: DebriefData; short?: boolean }) {
   if (!data) return null;
   const { d, cmp } = data;
   return (
@@ -118,7 +118,7 @@ export function Debrief({ base, date, data, short = false }: { base: string; dat
         </>
       ) : null}
       <p class="dbtip">{d.tip}</p>
-      {base && !short ? (
+      {base != null && !short ? (
         <div class="cardfoot">
           <span>Want to go deeper? Your coach has these numbers.</span>
           <a class="btn ghost small" href={askHref(base, date)}>
