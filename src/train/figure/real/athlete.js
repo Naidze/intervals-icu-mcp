@@ -263,7 +263,7 @@ export async function athlete(who, file, jointsAt) {
     const j = jointsAt(x, ph, woman), p = j.pose, lean = -p.t * RAD + more.lean, tw = -j.tw;
     const world = (a) => V(a[0] * scale, ankleY + (a[1] - 7.5) * scale, a[2] * scale);
     const T = about(Z, lean), hips = world(j.hips).add(lift);
-    const M = group.matrix, arch = (fit.arch || 0) * RAD, gaze = fit.gaze ?? 0.8, shrug = fit.shrug || 0, chest = B.spine01.R;
+    const M = group.matrix, arch = (fit.arch || 0) * RAD, gaze = fit.gaze ?? 0.8, shrug = [fit.shrug || 0].flat(), chest = B.spine01.R;
     group.matrixAutoUpdate = false;
     // Trunk: the pelvis leans, the spine takes the turn and a small curve.
     const trunk = () => {
@@ -272,7 +272,7 @@ export async function athlete(who, file, jointsAt) {
       root.at.copy(root.h).sub(hip0).applyQuaternion(T).add(hips);
       ["spine05", "spine04", "spine03", "spine02", "spine01"].forEach((n, i) => place(n, about(Z, lean + arch * (i + 1) / 5).multiply(about(Y, (tw * (i + 1)) / 5))));
       for (const s of ["R", "L"]) {
-        place("clavicle." + s, chest.clone().multiply(about(V(1, 0, 0), rest[s].z * shrug * RAD)));
+        place("clavicle." + s, chest.clone().multiply(about(V(1, 0, 0), rest[s].z * (shrug[s === "R" ? 0 : 1] ?? shrug[0]) * RAD)));
         place("shoulder01." + s, B["clavicle." + s].R);
         place("upperarm01." + s, chest);
       }

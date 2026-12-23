@@ -82,7 +82,7 @@ export const rolls = (P: Make, crossed: Crossed): Record<string, Move> => {
     }) },
     rolllats: { m: ["lats"], s: ["shoulders"], side: 1, roll: 1, sec: 6, prop: "roller", view: [2.7, 0.25], axis: LATS, fr: slide(6, (q) => {
       const hx = 94 + q, tilt = 21, w = onSide(hx, LATS, tilt);
-      return P([hx, 140], 90, [0, 0], [0, 0], 0, { roll: -90, tilt, a: 190, a2: 190, A: w(hx - 48, 8, -4), A2: w(hx - 44, 20, -10), K: [0.2, 1, 0], K2: [0.2, 1, 0], W: w(hx + 97, 3, -8), Q: [0.2, 0.5, 1], W2: w(112, 3, -26), Q2: [0, 0.4, -1], o: [132 + q / 2, 0] });
+      return P([hx, 140], 90, [0, 0], [0, 0], 0, { roll: -90, tilt, a: 190, a2: 190, A: w(hx - 48, 8, -4), A2: w(hx - 44, 20, -10), K: [0.2, 1, 0], K2: [0.2, 1, 0], W: w(hx + 91, 3, -8), Q: [0.2, 0.5, 1], W2: [hx + 7, 138, -22], Q2: [0, 0.8, -1], o: [132 + q / 2, 0] });
     }) },
     rollext: { m: ["traps"], s: ["chest"], fz: 10, kz: 10, sec: 6, prop: "roller", view: [0.35, 0.14], fr: [-62, -76].map((t) => {
       const h: XY = [118, 160], s = Math.sin(t * RAD), c = Math.cos(t * RAD), at = (z: number): XYZ => [h[0] + 63 * s + 6 * -c, h[1] - 63 * c + 6 * -s, z];
