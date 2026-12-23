@@ -358,7 +358,7 @@ export const ThisWeek = ({ plan, week, today, base, U }: { plan: any; week: any;
   </>
 );
 
-export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null, thrSkip = null, debrief = null }: any, plan: any, today: string) {
+export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null, thrSkip = null, debrief = null, guide = null }: any, plan: any, today: string) {
   const U = unitsOf(thr);
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
@@ -441,7 +441,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
   };
   const ReadyBody = () => (
     <>
-      <form method="post" action={`${base}/checkin`} class={`checkin${Number(c?.feel) >= 1 ? "" : " unset"}`} data-busy={plan.aiDaily ? JSON.stringify(BUSY_DAILY) : undefined}>
+      <form method="post" action={`${base}/checkin`} id="checkin" class={`checkin${Number(c?.feel) >= 1 ? "" : " unset"}`} data-busy={plan.aiDaily ? JSON.stringify(BUSY_DAILY) : undefined}>
         <FeelSlider feel={c?.feel} />
         <label class="sick">
           <input type="checkbox" role="switch" name="sick" value="1" checked={!!c?.sick} onchange="this.form.requestSubmit()" /> Sick or injured
@@ -532,6 +532,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
       "Today",
       <div class="tday">
         {flash}
+        {guide}
         <Hero eyebrow={date} title={title}>
           <p class="lead">
             {off?.adapted === "rest-day"
@@ -598,6 +599,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
     "Today",
     <div class="tday" data-day={today} data-moment={moment}>
       {flash}
+      {guide}
       {(["morning", "before", "after"] as Moment[]).map((v) => (
         <input type="radio" name="moment" class="mradio" id={`v-${v}`} value={v} checked={v === moment} autocomplete="off" />
       ))}

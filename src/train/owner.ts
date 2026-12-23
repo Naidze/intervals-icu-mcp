@@ -65,7 +65,7 @@ async function fetchAthlete(env: Env, owner: any) {
   const info = {
     id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", sex: a?.sex || null, ftp: ride.ftp || ride.indoor_ftp || null,
     runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: lthr, rideLthr: ride.lthr || null, runHr: hrZonesOf(run, ride, list), rideHr: hrZonesOf(ride, run, list),
-    runMax: maxHr(run) || maxHr(list.find(maxHr)), rideMax: maxHr(ride) || maxHr(list.find(maxHr)), v: INFO_V, at: Date.now(),
+    sendsTo: sendsTo(a), runMax: maxHr(run) || maxHr(list.find(maxHr)), rideMax: maxHr(ride) || maxHr(list.find(maxHr)), v: INFO_V, at: Date.now(),
   };
   // Written only when something in it changed (FTP, zones, ...): the hourly re-read alone only moves `at` (kvquiet.ts).
   // The copy kept a month is written again once a week anyway, so it doesn't expire while nothing changes.
@@ -73,6 +73,16 @@ async function fetchAthlete(env: Env, owner: any) {
   const weekOld = !old?.at || Date.now() - old.at > 7 * 86400e3;
   await putChanged(env, "train:athlete", info, INFO_VOLATILE, old && !weekOld ? steady(old, INFO_VOLATILE) : null, { expirationTtl: 30 * 86400 });
   return info;
+}
+
+/** Read again from Intervals.icu now, for a rider who has just changed something there. */
+export const refreshAthlete = async (env: Env, owner: any) => withMyPace(env, await fetchAthlete(env, owner));
+
+// The devices and apps Intervals.icu passes planned workouts on to; null when it doesn't say.
+const UPLOADS: Record<string, string> = { icu_garmin: "Garmin", wahoo: "Wahoo", zwift: "Zwift", coros: "COROS", suunto: "Suunto", zepp: "Zepp", huawei: "Huawei" };
+function sendsTo(a: any) {
+  const known = Object.entries(UPLOADS).filter(([k]) => a && k + "_upload_workouts" in a);
+  return known.length ? known.filter(([k]) => a[k + "_upload_workouts"] === true).map(([, n]) => n) : null;
 }
 
 const INFO_FRESH_MS = 3600 * 1000;

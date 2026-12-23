@@ -131,7 +131,7 @@ const BAND_WORD: Record<string, string> = { go: "Ready to train", ease: "Take it
 const hm = (secs: number) => `${Math.floor(secs / 3600)}h ${String(Math.round((secs % 3600) / 60)).padStart(2, "0")}`;
 
 // Today for a rider on daily suggestions.
-export function dailyHome({ base, athlete, thr, ftp, url }: any, state: SuggestState, pick: Pick | null, recent: Recent, ready: any, today: string, gym: { id: string; why: string } | null = null, kit: Kit[] | null = null) {
+export function dailyHome({ base, athlete, thr, ftp, url, guide = null }: any, state: SuggestState, pick: Pick | null, recent: Recent, ready: any, today: string, gym: { id: string; why: string } | null = null, kit: Kit[] | null = null) {
   const gs = gym && gymById(gym.id), gi = gs ? gymItems(gs, kit || []) : [];
   const prefs = state.prefs!;
   const w = pick?.id ? workoutById(pick.id) : null;
@@ -159,6 +159,7 @@ export function dailyHome({ base, athlete, thr, ftp, url }: any, state: SuggestS
     "Today",
     <div class="tday">
       {err ? <div class="flash err">Intervals.icu didn't take it just now. Try again in a minute.</div> : sent ? <div class="flash ok">On your Intervals.icu calendar for today.</div> : null}
+      {guide}
       {doneIt ? (
         <Hero eyebrow={date} title="Done for today">
           <p class="lead">Nice work: that's today's session done. Tomorrow's suggestion takes it into account.</p>
