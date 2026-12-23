@@ -1,41 +1,130 @@
-// Public privacy policy for the intervals.icu MCP connector and the /train coach. Plain and specific to what
-// this Worker stores; keep it in step with the code (KV keys, expiry times, third parties).
+// Public privacy policy for Watts Next and the intervals.icu MCP connector. Plain and specific to what this Worker
+// stores; keep it in step with the code: tables and keys (src/db/schema.ts), expiry times (expirationTtl), who gets
+// what (src/train/ai-config.ts CHAINS), and what deleting removes (deleteMyData, handleAdmin).
 
+import { APP_NAME, MCP_URL, WATTS_HOST } from "../config.js";
+import { MARK, WATTS_MARK } from "./art.js";
 import { page } from "./layout.js";
 
 const UPDATED = "23 December 2026";
 
-export function privacyPage(base: string) {
-  const h = (t: string) => `<h2 style="font-size:17px;margin:22px 0 6px">${t}</h2>`;
+const CSS = `main{max-width:1000px;padding:0 20px 56px}
+.phead{padding:0 20px}.phead>*{max-width:960px;margin-left:auto;margin-right:auto}
+.phead .brand{padding-top:20px;color:#fff;text-decoration:none}.phead h1{font-size:38px;line-height:1.08;letter-spacing:-.03em;margin-top:32px;margin-bottom:12px}
+.phead p{color:#d9ece4;font-size:18px;margin-bottom:0}.phead p>span{display:block;max-width:36em;text-wrap:pretty}.phead .when{font-size:15px;padding:16px 0 36px}
+.short{display:grid;gap:20px 40px;margin:0;padding:36px 0;list-style:none;border-bottom:1px solid var(--line)}.short li{margin:0;color:var(--muted)}.short b{display:block;color:var(--ink);font-size:17px}
+.toc{display:none}
+section{padding-top:40px;scroll-margin-top:0}h2{font-size:24px;letter-spacing:-.02em;line-height:1.25;margin:0 0 12px}h3{font-size:17px;margin:28px 0 4px}
+.text p{max-width:42em}.text section>p{color:var(--ink)}
+dl{margin:0}dl>div{padding:14px 0;border-top:1px solid var(--line)}dl>div:last-child{border-bottom:1px solid var(--line)}dt{font-weight:600}dd{margin:2px 0 0;color:var(--muted);max-width:42em}
+.gap{margin-top:20px}
+@media (min-width:640px){.short{grid-template-columns:1fr 1fr}dl>div{display:grid;grid-template-columns:200px minmax(0,1fr);gap:24px}dd{margin:0}}
+@media (min-width:900px){.phead h1{font-size:48px;margin-top:44px}.phead .when{padding-bottom:48px}
+.cols{display:grid;grid-template-columns:180px minmax(0,1fr);gap:56px}.toc{display:block;position:sticky;top:0;align-self:start;padding-top:44px;font-size:15px}
+.toc a{display:block;padding:6px 0;color:var(--muted);text-decoration:none}.toc a:hover{color:var(--accent);text-decoration:underline}}
+@media print{.toc{display:none}.cols{display:block}}`;
+
+// Rows of "what: about it".
+const rows = (list: [string, string][]) => `<dl>${list.map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join("")}</dl>`;
+
+// base: the connector's address. home: Watts Next's, when the page is opened there (it then carries that name).
+export function privacyPage(base: string, home: string | null = null) {
+  const watts = home != null;
+  const sections: [id: string, title: string, html: string][] = [
+    [
+      "watts-next",
+      "What Watts Next keeps",
+      rows([
+        ["Your account", "Your name, Intervals.icu athlete id, the access you gave when you signed in, when you joined and the last day you opened the app. Your own Garmin and Anthropic keys, if you add them."],
+        ["Your training", "Your goal, plan, workouts and settings, the weights you lift, and results of finished sessions: time, load, score, and simplified power, heart rate and speed graphs. No maps or GPS tracks."],
+        ["How you feel", "Your daily check-ins, including whether you're sick or injured, and how hard sessions felt."],
+        ["What your coach knows", "Up to 40 facts you add, or the coach picks up from your chat. They can be about your health or your life. You can see and delete each one on the About you page."],
+        ["Coach chat", "Your last 20 messages, both sides, with a small copy of any workout photo you sent."],
+        ["Recovery numbers", "Your readiness, the reasons behind it and the coach's notes, saved with your plan. If you add a Garmin key, also short-lived daily summaries of sleep, HRV, stress and similar numbers."],
+        ["Notifications", "If you turn them on: the address and keys your browser gives for each device."],
+      ]),
+    ],
+    [
+      "connector",
+      "What the connector keeps",
+      `<p>The connector (${APP_NAME}) links Intervals.icu to Claude or ChatGPT. It keeps its own records, apart from Watts Next.</p>` +
+        rows([
+          ["Your member record", "Your name, Intervals.icu athlete id, the access you gave when you signed in, and your own Garmin key if you add one."],
+          ["Sign-ins", "Which app you connected, and its sign-in tokens, stored only as hashes."],
+        ]) +
+        `<p class="gap">It doesn't store the training data your AI app asks for, or your conversation there.</p>`,
+    ],
+    [
+      "access",
+      "What it can do on Intervals.icu",
+      `<p>Signing in lets it read and change your activities, wellness, calendar, sport settings and workout library. Changes are things like planned workouts, how hard a session felt, or your training zones. Watts Next and the connector share this one permission. Garmin data is only ever read.</p>`,
+    ],
+    [
+      "who",
+      "Who else handles your data",
+      rows([
+        ["Intervals.icu", "Where your training data comes from, and where planned workouts and changes are saved."],
+        ["Cloudflare", "Runs the app and stores its data. It also runs the free AI models that write most of the coach's answers and notes, and doesn't use what they're sent to train models."],
+        ["Google Gemini", "A backup when the other AI models fail. On the free tier used here, Google may use what it's sent to improve its products, and people at Google may read it."],
+        ["Anthropic (Claude)", "Only if you add your own Anthropic key in Watts Next. Claude then answers your chat and reads workout photos first, and is a backup for the rest, under your own Anthropic account."],
+        ["Garmin", "Only if you add a Garmin key. It's used to read your own data."],
+        ["Your browser's push service", "Only if you turn on notifications. Apple, Google, Mozilla or Microsoft delivers them, encrypted so that only your device can read them."],
+        ["Claude or ChatGPT", "Only if you use the connector. What you ask for goes to that app, under its own privacy terms."],
+      ]) +
+        `<p class="gap">To answer you, the coach's AI gets your question or photo, recent chat, plan, recent sessions, recovery numbers, check-ins and what your coach knows about you. If you'd rather an AI didn't see something, don't write it in the chat, in a check-in or on the About you page.</p>`,
+    ],
+    [
+      "how-long",
+      "How long it's kept",
+      rows([
+        ["Plan, chat, facts, settings", "Until you replace or delete them, or leave Watts Next. The chat drops messages older than the last 20."],
+        ["Check-ins", "60 days."],
+        ["Session graphs", "About 13 months (400 days), and the same for Garmin's training effect."],
+        ["Garmin daily numbers", "14 days."],
+        ["Watts Next sign-in", "90 days on each device, or until you sign out."],
+        ["Connector sign-in", "1 hour for access tokens and 90 days for the tokens that renew them."],
+        ["Accounts and keys", "Until you remove the key, or your account or member record is deleted."],
+        ["Technical logs", "7 days at Cloudflare. They hold the address opened, technical details of the request such as your IP address, and errors, sometimes with a short piece of an AI answer."],
+      ]),
+    ],
+    [
+      "safe",
+      "How it's protected",
+      `<p>Your Intervals.icu access and your Garmin and Anthropic keys are encrypted before they're stored. Everything travels over HTTPS. The rest of your data isn't encrypted separately, so the person who runs the app can see it in the database.</p>
+<p>Watts Next uses one cookie, to keep you signed in. Your browser also keeps recent pages and small choices, such as how a list is shown. There are no ads, analytics or tracking.</p>`,
+    ],
+    [
+      "choices",
+      "Deleting your data",
+      `<h3>Watts Next</h3>
+<p>Press <b>Delete my Watts Next data</b> at the bottom of Settings. It removes your account, keys, plan, chat, check-ins and everything else listed above, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your activities there stay.</p>
+<h3>The connector</h3>
+<p>Remove it in Claude or ChatGPT, and ask the person who invited you to delete your member record. You can remove your Garmin key yourself on the <a href="${base}/garmin">Garmin page</a>.</p>
+<h3>Both</h3>
+<p>To stop all access to your training data, remove the app in your Intervals.icu settings. Deleting your data in one leaves the other as it is, and a Garmin key you added in both has to be removed in both. A key saved before 23 December 2026 may be in both, because they used to share it.</p>
+<h3>What takes a little longer</h3>
+<p>Deleted data can still be recovered from Cloudflare's database history for 7 days. Technical logs run out after 7 days too. If you're signed in on another device, that sign-in, which holds only your athlete id, runs out within 90 days.</p>`,
+    ],
+    ["changes", "Changes to this page", `<p>When what's stored or who handles it changes, this page changes too, with a new date at the top.</p>`],
+  ];
+  const name = watts ? "Watts Next" : APP_NAME;
+  const hero = `<header class="green phead"><div><a class="brand" href="${watts ? home + "/" : base + "/join"}">${watts ? WATTS_MARK : MARK}${name}</a></div>
+<h1>Privacy policy</h1>
+<p><span>What Watts Next and the ${APP_NAME} connector store about you, who else handles it, and how to delete it.</span></p>
+<p class="when">Last updated ${UPDATED}</p></header>`;
   return page(
-    "Privacy policy",
-    `<h1>Privacy policy</h1><p>Last updated ${UPDATED}.</p>
-<div class="card" style="line-height:1.55">
-<p style="color:var(--ink)">This covers the Intervals.icu connector for Claude and ChatGPT (at <code>${base || "/"}</code>) and the personal training coach Watts Next. It is a small personal project run by one person for themselves and a few invited friends. Nothing is sold, shared for advertising, or used for anything other than running these features.</p>
-${h("What is stored")}
-<ul>
-<li><b>Members:</b> your name, Intervals.icu athlete id and the access granted when you sign in with Intervals.icu (or, for members who joined earlier, their Intervals.icu API key), and, if you add one, your Garmin key and a Garmin access token.</li>
-<li><b>Watts Next riders:</b> your name, Intervals.icu athlete id and the access granted when you sign in, and, if you add them, your own Garmin key (with a Garmin access token) and Anthropic key, kept until you delete your Watts Next data or the owner removes you.</li>
-<li><b>Sign-in:</b> connector sign-in tokens (stored only as hashes) and registered app clients.</li>
-<li><b>Training coach (Watts Next, for the owner and riders the owner approves):</b> each rider's own training plan, its change log and notes, daily check-ins (how you feel, sick or injured), how hard rides felt, recent runs, and the last 20 coach chat messages. If you turn on notifications: the address and keys your browser gives each device for them, until you turn them off or sign out there.</li>
+    "Privacy policy · " + name,
+    `<ul class="short">
+<li><b>Never sold, no ads</b>Your data is used to run these features. It isn't sold or used for advertising.</li>
+<li><b>A small personal project</b>One person runs it, for themselves and a few other riders.</li>
+<li><b>AI reads your training data</b>That's how the coach works. The companies behind it are listed below.</li>
+<li><b>You can delete it</b>Watts Next has a button for it in Settings.</li>
 </ul>
-<p>Activities, wellness, HRV, sleep and calendar data are read from Intervals.icu and Garmin when needed and are not copied into storage, except for the small summaries above.</p>
-${h("Where and for how long")}
-<p>Everything is kept in this Worker's own storage (Cloudflare Workers KV and a Cloudflare D1 database). Connector access tokens expire after 1 hour and refresh tokens after 90 days. Coach sign-in sessions last 90 days, check-ins 60 days, and the run list 60 days. The coach chat keeps only its last 20 messages. A training plan is kept until it is replaced or ended, or until you press "Delete my Watts Next data" in its Settings (or the owner removes you), which deletes all of your Watts Next data. A member record is kept until the member is removed.</p>
-${h("Who else processes data")}
-<ul>
-<li><b>Intervals.icu</b>: the source of your training data, and where planned workouts are written.</li>
-<li><b>Garmin</b>: only if you add a Garmin key, read-only.</li>
-<li><b>Cloudflare</b>: hosts the Worker and its storage, and runs Workers AI, used as a backup for the coach. Cloudflare doesn't use it to train models.</li>
-<li><b>Google Gemini</b>: the coach's notes and chat send your plan and recovery numbers to Gemini. On Gemini's free tier, Google may use what is sent to improve its products.</li>
-<li><b>Your browser's push service (Apple, Google, Mozilla or Microsoft)</b>: only if you turn on notifications in Watts Next. It delivers them, encrypted so that only your device can read them.</li>
-<li><b>Claude or ChatGPT</b>: when you use the connector, the answers you ask for go to the AI app you connected, under that app's own privacy terms.</li>
-</ul>
-${h("Your choices")}
-<p>You can remove your Garmin key at any time on the <a href="${base}/garmin">Garmin page</a>, and one added in Watts Next under Garmin in its Settings. The two are kept separately, so remove it in both if you added it in both. (A key saved in one of them before 23 December 2026 may have been copied to the other, where it was already in use.) To stop all access, remove the connector in Claude or ChatGPT and revoke the app in your Intervals.icu settings. To have your member record and anything else stored about you deleted, ask the person who invited you; it is removed from storage straight away.</p>
-${h("Changes")}
-<p>If this policy changes, the date at the top changes with it.</p>
-</div>`,
-    { brand: false } // also Watts Next's
+<div class="cols"><nav class="toc" aria-label="On this page">${sections.map(([id, t]) => `<a href="#${id}">${t}</a>`).join("")}</nav>
+<div class="text">
+${sections.map(([id, t, html]) => `<section id="${id}"><h2>${t}</h2>${html}</section>`).join("\n")}
+<p class="gap">This policy covers <b>${WATTS_HOST}</b> and the connector at <b>${MCP_URL.replace("https://", "")}</b>, and their earlier addresses.</p>
+</div></div>`,
+    { hero, css: CSS, icon: watts ? WATTS_MARK : MARK }
   );
 }
