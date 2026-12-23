@@ -1,6 +1,6 @@
 # Training plans: what the well-known ones have in common
 
-The `/watts-next` coach builds plans from rules. This note is the research behind those rules. I looked at about two dozen widely used cycling plans and coaching methods, wrote down how each one is built (phases, how hard sessions are spread, key workouts, progression, recovery, volume), and turned what they agree on into the goal profiles in `src/train/methods.js`. Both the rule builder (`plan.js`) and the AI coach's prompt (`rulesPrompt()`) use those profiles.
+Watts Next builds plans from rules. This note is the research behind those rules. I looked at about two dozen widely used cycling plans and coaching methods, wrote down how each one is built (phases, how hard sessions are spread, key workouts, progression, recovery, volume), and turned what they agree on into the goal profiles in `src/train/methods.js`. Both the rule builder (`plan.js`) and the AI coach's prompt (`rulesPrompt()`) use those profiles.
 
 All descriptions are summaries of each plan's structure in my own words. No workouts are copied from them. The library's workouts are our own, built from structures that are common to all coaching (for example "2 × 20 min just under FTP" or "30 s on, 15 s off").
 
