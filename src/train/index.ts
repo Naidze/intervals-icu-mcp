@@ -920,6 +920,9 @@ async function claudeKeyAction({ env, sharedEnv, base, riderId, isOwner }: any, 
 // recent first, that this morning hasn't reached yet. A Free-plan run may make only 50 requests, and each rider
 // takes several (Intervals.icu, the AI coach); anyone left out gets their update when they open Today.
 const RIDERS_PER_CRON = 4;
+// D1's free plan allows 50 queries per run: a run stops before a rider it may not finish. The next run (or opening
+// Today) does the rest, as with RIDERS_PER_CRON.
+const queriesLeft = (env: Env) => 50 - ((env.USERS as any).used?.() || 0);
 
 export async function scheduledTrain(env: Env, cron = "") {
   if (cron === WEEK_CRON) return weekReviews(env);
@@ -937,7 +940,7 @@ export async function scheduledTrain(env: Env, cron = "") {
     .sort(([, a], [, b]) => String(b.seen).localeCompare(String(a.seen)));
   let done = 0;
   for (const [id] of riders) {
-    if (done >= RIDERS_PER_CRON) break;
+    if (done >= RIDERS_PER_CRON || queriesLeft(env) < 18) break;
     try {
       const rec = await riderRecord(env, id);
       if (!rec) continue;
@@ -963,7 +966,7 @@ async function weekReviews(env: Env) {
   const ids = ["", ...Object.keys(riders).filter((id) => riders[id].approved)];
   let sent = 0;
   for (const id of ids) {
-    if (sent >= WEEKS_PER_CRON) break;
+    if (sent >= WEEKS_PER_CRON || queriesLeft(env) < 12) break;
     try {
       const renv = riderEnv(env, id);
       const push = await loadPush(renv);

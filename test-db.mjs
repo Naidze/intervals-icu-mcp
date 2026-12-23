@@ -1,0 +1,184 @@
+// Watts Next's database (src/db/): where keys go, the copy over from KV and going back. Runs on Node's SQLite, and with
+// WORKERD=1 on Cloudflare's own local D1 (comes with wrangler).
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { KV_ONLY, placeOf, SCHEMA } from "./src/db/schema.js";
+import { wattsStore, copyDone, tidy } from "./src/db/store.js";
+import { copyState, copyStep } from "./src/db/copy.js";
+import { listRiders, requestRider, approveRider, touchRider, removeRider, deleteRiderData, scopedKV } from "./src/train/rider.js";
+import { fakeD1 } from "./test-d1.mjs";
+
+let n = 0;
+const assert = (ok, what) => {
+  if (!ok) {
+    console.log("FAIL: " + what);
+    process.exit(1);
+  }
+  n++;
+  console.log("ok - " + what);
+};
+
+let mf = null, made = 0;
+if (process.env.WORKERD) {
+  const { getPlatformProxy } = await import("wrangler");
+  const dir = mkdtempSync(tmpdir() + "/d1-");
+  const d1_databases = Array.from({ length: 5 }, (_, i) => ({ binding: "DB" + i, database_name: "db" + i, database_id: "db" + i }));
+  writeFileSync(dir + "/wrangler.json", JSON.stringify({ name: "t", compatibility_date: "2026-10-01", d1_databases }));
+  mf = await getPlatformProxy({ configPath: dir + "/wrangler.json", persist: false });
+}
+const newDb = async () => (mf ? mf.env["DB" + made++] : fakeD1());
+const all = async (db, q, ...a) => (await db.prepare(q).bind(...a).all()).results;
+
+// A KV whose list comes in pages; log: every write and delete.
+const fakeKV = (init = {}) => {
+  const m = new Map(Object.entries(init)), log = [];
+  return {
+    m, log, fail: false,
+    async get(k, t) { const v = m.get(k); return v == null ? null : t === "json" ? JSON.parse(v) : v; },
+    async put(k, v, o) { if (this.fail) throw new Error("KV put() limit exceeded for the day."); log.push(["put", k, o]); m.set(k, v); },
+    async delete(k) { log.push(["delete", k]); m.delete(k); },
+    async list({ prefix, limit = 1000, cursor }) {
+      const names = [...m.keys()].filter((k) => k.startsWith(prefix)).sort(), at = Number(cursor || 0);
+      const page = names.slice(at, at + limit), end = at + limit >= names.length;
+      return { keys: page.map((name) => ({ name, ...(name.includes(":sid:") ? { expiration: 4102444800 } : {}) })), list_complete: end, ...(end ? {} : { cursor: String(at + limit) }) };
+    },
+  };
+};
+
+// ---- every key the code uses has a table, or stays in KV on purpose ----
+{
+  const files = (d) => readdirSync(d, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(d + "/" + f.name) : /\.tsx?$/.test(f.name) ? [d + "/" + f.name] : []));
+  const keys = new Set(files("src").filter((f) => !f.startsWith("src/db/")).flatMap((f) => [...readFileSync(f, "utf8").matchAll(/["`](train:[a-z:-]*)/g)].map((m) => m[1])));
+  const skip = new Set(["train:", "train:u:", "train:riders", "train:webhook:"]); // prefixes, and the riders list (src/db/riders.ts)
+  const lost = [...keys].filter((k) => !skip.has(k) && !placeOf(k.endsWith(":") ? k + "x" : k) && !KV_ONLY.includes(k));
+  assert(keys.size > 30 && !lost.length, `all ${keys.size} kinds of Watts Next keys have a place ${lost}`);
+  assert(!["user:x", "athlete:i1", "oauth_at:x", "oauth_client:x", "ioauth:x", "garmin_token:i1", "config:guide"].some(placeOf), "the connector's sign-in data stays in KV");
+  assert(placeOf("train:u:i2:plan").id[0] === "i2" && placeOf("train:plan").id[0] === "owner" && !placeOf("train:u:i2:garmin:2026-12-01"), "a rider's records are under their id");
+}
+
+const PLAN = { created: "2026-12-01", start: "2026-12-01", level: "intermediate", goal: { type: "event", name: "Gran fondo", date: "2027-05-01" }, weeks: [{ n: 1, phase: "base", sessions: [{ date: "2026-12-02", workoutId: "ss-3x10", status: "done", actual: { time: 3600, load: 61, score: 8.4 } }, { date: "2026-12-04", workoutId: "z2-90", status: "planned" }] }] };
+const old = () => {
+  const o = {
+    "train:plan": JSON.stringify(PLAN), "train:chat": JSON.stringify([{ role: "user", text: "Labas | 'quoted' \"x\" 🚴", at: "2026-12-20T10:00:00Z" }, { role: "model", text: "Hi" }]), "train:runby": "hr", "train:owner": "i1",
+    "train:sid:abc": JSON.stringify({ created: "2026-12-01T00:00:00Z", athleteId: "i2" }), "train:u:i2:plan": JSON.stringify({ ...PLAN, level: "beginner" }), "train:u:i2:checkin:2026-12-20": JSON.stringify({ feel: 4, sick: false, at: "2026-12-20T06:00:00Z" }),
+    "train:rider:i2": JSON.stringify({ name: "Tomas", athleteId: "i2", accessToken: "enc:v1:zzz", garminKey: "enc:v1:kkk", savedAt: "2026-12-02T00:00:00Z" }),
+    "train:riders": JSON.stringify({ i2: { name: "Tomas", joined: "2026-12-02", seen: "2026-12-20", approved: true }, i3: { name: "Rūta", joined: "2026-12-05", seen: "2026-12-05", approved: false } }),
+    "train:garmin:2026-12-20": "{}", "user:h1": "{}", "oauth_at:q": "{}",
+  };
+  for (let i = 1; i <= 120; i++) o["train:ride:2026-" + String(1 + (i % 12)).padStart(2, "0") + "-" + String(1 + (i % 28)).padStart(2, "0") + ":" + i] = JSON.stringify({ w: [i] });
+  return o;
+};
+
+// ---- the copy ----
+const db = await newDb(), kv = fakeKV(old()), before = JSON.stringify([...kv.m]);
+{
+  const s = wattsStore(kv, db);
+  assert((await s.get("train:plan", "json")).level === "intermediate", "before the copy a record is read from KV (and the tables are made by themselves)");
+  await copyStep(kv, db);
+  await copyStep(kv, db);
+  assert((await copyState(db)).copied === 0 && !(await all(db, "SELECT * FROM plans")).length, "nothing is copied in the first minutes after a deploy");
+  // changes made before their record is copied
+  await s.put("train:u:i2:plan", JSON.stringify({ ...PLAN, level: "advanced" }));
+  await s.delete("train:runby");
+  kv.m.set("train:runby", "hr"); // KV still showing the old value for a while
+  kv.m.set("train:u:i2:plan", JSON.stringify({ ...PLAN, level: "beginner" }));
+  assert((await s.get("train:runby")) === null, "a deleted record doesn't come back from KV");
+  const puts = kv.log.length;
+  let steps = 0;
+  while (!copyDone(db) && steps++ < 20) await copyStep(kv, db, 0);
+  assert(copyDone(db) && steps === 3 && kv.log.length === puts, "the copy goes through KV in steps and changes nothing there");
+  assert((await s.get("train:u:i2:plan", "json")).level === "advanced" && (await s.get("train:runby")) === null, "changes made during the copy win over the old records");
+  let same = 0;
+  for (const [k, v] of Object.entries(old())) if (placeOf(k) && !["train:u:i2:plan", "train:runby"].includes(k)) same += (await s.get(k)) === v ? 1 : -1000;
+  assert(same === 126, `all other records are the same, character for character (${same})`);
+  const quiet = wattsStore({ get: () => { throw new Error("KV read"); } }, db);
+  assert((await quiet.get("train:kit")) === null, "after the copy, KV isn't asked for missing records");
+  assert((await all(db, "SELECT expires_at FROM sessions"))[0].expires_at === "2100-01-01 00:00:00", "expiry times come along");
+}
+
+// ---- readable in the dashboard ----
+{
+  const [p] = await all(db, "SELECT * FROM plans WHERE rider_id = 'owner'");
+  assert(p.goal === "event" && p.goal_name === "Gran fondo" && p.goal_date === "2027-05-01" && p.weeks === 1 && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(p.updated_at), "plans have readable columns");
+  const [a] = await all(db, "SELECT * FROM accounts");
+  assert(a.name === "Tomas" && a.has_garmin_key === 1 && a.has_anthropic_key === 0, "accounts show names and whether there's a key, not the key");
+  const o = await all(db, "SELECT * FROM rider_overview ORDER BY rider_id");
+  assert(o.map((r) => r.rider_id + r.status).join() === "i2approved,i3waiting,ownerowner" || !o.find((r) => r.rider_id === "i2"), "rider_overview lists riders");
+  const s = await all(db, "SELECT * FROM planned_sessions WHERE rider_id = 'owner' ORDER BY date");
+  assert(s.length === 2 && s[0].workout === "ss-3x10" && s[0].score === 8.4 && s[0].minutes === 60 && s[1].status === "planned", "planned_sessions lists the plan day by day");
+  const m = await all(db, "SELECT * FROM chat_messages ORDER BY n");
+  assert(m.length === 2 && m[0].role === "user" && m[0].text.startsWith("Labas"), "chat_messages lists the coach chat");
+  assert((await all(db, "SELECT feel, sick, day FROM checkins"))[0].feel === 4, "check-ins show how the rider felt");
+}
+
+// ---- riders ----
+{
+  const env = { USERS: wattsStore(kv, db), WATTS_DB: db };
+  assert(JSON.stringify(await listRiders(env)) === old()["train:riders"], "the riders list moves over as it was");
+  await Promise.all([requestRider(env, "i4", "Jonas", "2026-12-23"), requestRider(env, "i5", "Ona", "2026-12-23"), touchRider(env, "i2", "2026-12-23")]);
+  const r = await listRiders(env);
+  assert(r.i4 && r.i5 && r.i2.seen === "2026-12-23", "changes at the same moment are all kept");
+  const full = { ...env, WATTS_MAX_RIDERS: 2 };
+  const ok = [await approveRider(full, "i4"), await approveRider(full, "i5")];
+  assert(ok[0] && !ok[1] && (await approveRider(full, "i4")), "no more riders than there's room for");
+  await removeRider(env, "i5");
+  assert(JSON.stringify(JSON.parse(kv.m.get("train:riders"))) === JSON.stringify(await listRiders(env)) && !(await listRiders(env)).i5, "the KV backup of the riders list follows");
+  assert((await all(db, "SELECT status FROM rider_overview WHERE rider_id = 'i2'"))[0].status === "approved", "and rider_overview shows them");
+}
+
+// ---- writes, the KV backup, going back ----
+{
+  const s = wattsStore(kv, db);
+  await s.put("train:tabs", '["/plan"]');
+  await s.put("train:checkin:2026-12-23", '{"feel":5}', { expirationTtl: 60 });
+  assert(kv.m.get("train:tabs") === '["/plan"]' && kv.log.at(-1)[2].expirationTtl === 60, "every change is saved to KV too, with its expiry");
+  const rolledBack = [...kv.m].filter(([k]) => placeOf(k));
+  let same = 0;
+  for (const [k, v] of rolledBack) same += !["train:runby", "train:u:i2:plan"].includes(k) && (await s.get(k)) !== v ? -1000 : 1;
+  assert(same === rolledBack.length, "without the database, KV has the same data");
+  kv.fail = true;
+  await s.put("train:tabs", '["/coach"]');
+  kv.fail = false;
+  assert((await s.get("train:tabs")) === '["/coach"]', "KV out of writes for the day: the change is still saved");
+  await db.prepare("UPDATE checkins SET expires_at = '2026-01-01 00:00:00' WHERE day = '2026-12-23'").bind().run();
+  assert((await s.get("train:checkin:2026-12-23")) === null, "an expired record is gone");
+  await tidy(db);
+  assert((await all(db, "SELECT * FROM checkins")).length === 1, "and removed by the tidy-up");
+  const big = JSON.stringify({ x: "ą".repeat(700_000) });
+  await s.put("train:brain", big);
+  assert((await s.get("train:brain")) === big, "a very large record fits");
+  await s.delete("train:tabs");
+  assert((await s.get("train:tabs")) === null && !kv.m.has("train:tabs"), "a delete removes both");
+}
+
+// ---- "Delete my data", also in the middle of the copy ----
+for (const during of [false, true]) {
+  const d = await newDb(), k = fakeKV(old()), env = { USERS: wattsStore(k, d), WATTS_DB: d };
+  await copyStep(k, d, 0);
+  if (!during) while (!copyDone(d)) await copyStep(k, d, 0);
+  const keep = new Map(k.m); // what a slow KV would still list
+  await deleteRiderData(env, "i2");
+  assert(![...k.m.keys()].some((x) => x.startsWith("train:u:i2:")) && k.m.has("train:plan"), `delete my data${during ? " during the copy" : ""}: gone from KV, the owner's stays`);
+  if (during) for (const [a, b] of keep) k.m.set(a, b);
+  while (!copyDone(d)) await copyStep(k, d, 0);
+  const left = [...(await all(d, "SELECT * FROM plans WHERE rider_id = 'i2' AND data IS NOT NULL")), ...(await all(d, "SELECT * FROM checkins WHERE rider_id = 'i2' AND data IS NOT NULL"))];
+  assert(!left.length && (await env.USERS.get("train:plan")) && (await scopedKV(env.USERS, "i2").get("train:plan")) === null, "and from the database, for good");
+}
+
+// ---- trouble ----
+if (!mf) {
+  const d = fakeD1(), k = fakeKV(old()), s = wattsStore(k, d);
+  await s.get("train:plan");
+  const q = d.queries;
+  await Promise.all(["train:plan", "train:tabs", "train:chat", "train:kit"].map((x) => s.get(x)));
+  assert(d.queries === q + 1, "reads asked for together are one query");
+  d.fail = "D1_ERROR: Network connection lost.";
+  let threw = 0;
+  await s.get("train:plan").catch(() => threw++);
+  await s.put("train:plan", "{}").catch(() => threw++);
+  assert(threw === 2 && k.m.get("train:plan") === old()["train:plan"], "the database down: an error, never an old plan taken for the current one");
+  assert(SCHEMA.every((x) => x.includes("IF NOT EXISTS")), "making the tables twice does no harm");
+}
+
+await mf?.dispose();
+console.log(`\nall ${n} database tests passed`);

@@ -1,5 +1,6 @@
 // Tests for /watts-next (owner-only training coach): mock KV + Intervals.icu, drive the worker end to end.
 import worker from "./src/index.js";
+import { withFakeD1 } from "./test-d1.mjs";
 import { mdHtml } from "./src/train/markdown.js";
 import { WORKOUTS, CATEGORIES, cadenceOf, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
@@ -40,14 +41,15 @@ import { isHard as isHardW } from "./src/train/adapt.js";
 import { prefetch, readCache } from "./src/train/kvread.js";
 
 const store = new Map();
+const D1 = withFakeD1(store, worker); // WATTS_D1=1 runs all of this with the database
 const USERS = {
   async get(k, type) { const v = store.get(k); return v == null ? null : type === "json" ? JSON.parse(v) : v; },
-  async put(k, v) { store.set(k, v); },
-  async delete(k) { store.delete(k); },
+  async put(k, v) { D1.put(k, v); },
+  async delete(k) { D1.del(k); },
   async list({ prefix }) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
 };
 // Most AI tests below were written with Gemini first; the Workers-AI-first default has its own tests.
-const env = { USERS, ADMIN_TOKEN: "admintok", PATH_TOKEN: "legacy", INTERVALS_API_KEY: "ownerkey", AI_FIRST: "gemini", AI_COOLDOWN_MS: 0 };
+const env = { ...D1.env, USERS, ADMIN_TOKEN: "admintok", PATH_TOKEN: "legacy", INTERVALS_API_KEY: "ownerkey", AI_FIRST: "gemini", AI_COOLDOWN_MS: 0 };
 // a member record, as /join creates it
 store.set("user:h1", JSON.stringify({ name: "Naidze", athleteId: "i1", apiKey: "memberkey" }));
 store.set("athlete:i1", "h1");
@@ -1172,8 +1174,10 @@ assert(!chatLog.at(-1).text.includes("Moved it") && !chatLog.at(-1).changes.leng
   const realGet = env.USERS.get.bind(env.USERS);
   let gets = 0;
   env.USERS.get = async (k, t) => (k === "train:chat" && ++gets === 2 ? (store.delete("train:chat"), null) : realGet(k, t));
+  if (env.WATTS_DB) env.WATTS_DB.before = (q, a) => { if (q.startsWith("SELECT") && String(a[0]).includes('["chats"') && ++gets === 2) store.delete("train:chat"); };
   await post("/watts-next/coach", { q: "How is my week?", cid: "leave04" }, { accept: "application/json" });
   env.USERS.get = realGet;
+  if (env.WATTS_DB) env.WATTS_DB.before = null;
   assert(!store.get("train:chat"), "clearing the chat while the coach types keeps it cleared");
 }
 
@@ -2913,10 +2917,10 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const ownerPlan = store.get("train:plan");
   store.set("user:h2", JSON.stringify({ name: "Rider Two", athleteId: "i2", apiKey: "riderkey" }));
   store.set("athlete:i2", "h2");
-  let r = await finishWattsSignIn(env, { athleteId: "i404", name: "Stranger", accessToken: "x", payload: { purpose: "watts", base: "/watts-next" } });
+  let r = await finishWattsSignIn(D1.wrap(env), { athleteId: "i404", name: "Stranger", accessToken: "x", payload: { purpose: "watts", base: "/watts-next" } });
   assert(r.status === 303 && r.headers.get("set-cookie") && (await listRiders(env)).i404?.approved === false && JSON.parse(store.get("train:rider:i404")).accessToken === "x" && !store.has("athlete:i404"), "anyone with Intervals.icu can ask to join, without joining the connector");
   const strangerCookie = r.headers.get("set-cookie").split(";")[0];
-  r = await finishWattsSignIn(env, { athleteId: "i2", name: "Rider Two", accessToken: "rtok", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
+  r = await finishWattsSignIn(D1.wrap(env), { athleteId: "i2", name: "Rider Two", accessToken: "rtok", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
   const riderCookie = (r.headers.get("set-cookie") || "").split(";")[0];
   assert(r.status === 303 && /^train_sid=[a-f0-9]{48}$/.test(riderCookie) && (await listRiders(env)).i2?.approved === false, "a member signing in asks to join and gets a session");
   assert(JSON.parse(store.get("user:h2")).accessToken === "rtok", "the new Intervals.icu token is saved on the member record");
@@ -3006,7 +3010,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     assert(AK.keys.length && AK.keys.every((k) => k === RIDER_KEY), "the rider's chat uses only their own key");
     html = await (await req("/watts-next/settings")).text();
     assert(/Claude this month: <b>1<\/b> answer · 15 tokens · <b>under \$0.01<\/b>/.test(html) && store.has(`train:u:i2:claude-use:${new Date().toISOString().slice(0, 7)}`), "the rider's Settings count their own Claude answers and cost, kept in their own space");
-    await finishWattsSignIn(env, { athleteId: "i2", name: "Rider Two", accessToken: "rtok", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
+    await finishWattsSignIn(D1.wrap(env), { athleteId: "i2", name: "Rider Two", accessToken: "rtok", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
     assert(JSON.parse(store.get("train:rider:i2")).anthropicKey === RIDER_KEY, "signing in again keeps the key");
     r = await post("/watts-next/settings/claude", { action: "remove" });
     assert(r.headers.get("location") === "/watts-next/settings?claude=removed#claude" && !JSON.parse(store.get("train:rider:i2")).anthropicKey, "a rider can remove their key");
@@ -3092,7 +3096,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   html = await (await worker.fetch(new Request(O + "/watts-next/?owner=1"), envO)).text();
   assert(html.includes("Sign in with Intervals.icu") && html.includes('action="/watts-next/login"'), "the admin token form is only at ?owner=1");
   store.set("train:owner", "i2");
-  const ro = await finishWattsSignIn(env, { athleteId: "i2", name: "Rider Two", accessToken: "rtok", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
+  const ro = await finishWattsSignIn(D1.wrap(env), { athleteId: "i2", name: "Rider Two", accessToken: "rtok", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
   cookie = ro.headers.get("set-cookie").split(";")[0];
   html = await (await req("/watts-next/settings")).text();
   assert(html.includes("Train with") && !(await listRiders(env)).i2, "the owner signs in with Intervals.icu and gets their own settings, no approval");
@@ -3141,11 +3145,11 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   }
   // An owner who never joined the connector: the key stays on their Watts Next record, and survives signing in again.
   const envG = { ...env, OWNER_ATHLETE_ID: "i5" };
-  const so = await finishWattsSignIn(envG, { athleteId: "i5", name: "Solo Owner", accessToken: "otok", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
+  const so = await finishWattsSignIn(D1.wrap(envG), { athleteId: "i5", name: "Solo Owner", accessToken: "otok", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
   cookie = so.headers.get("set-cookie").split(";")[0];
   r = await worker.fetch(new Request(O + "/watts-next/settings/garmin", { method: "POST", body: new URLSearchParams({ action: "save", gkey: "good-garmin-key" }), headers: { cookie, origin: O } }), envG);
   assert(r.headers.get("location").includes("garmin=saved") && JSON.parse(store.get("train:rider:i5")).garminKey === "good-garmin-key", "without a connector record the key goes on the Watts Next record");
-  await finishWattsSignIn(envG, { athleteId: "i5", name: "Solo Owner", accessToken: "otok2", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
+  await finishWattsSignIn(D1.wrap(envG), { athleteId: "i5", name: "Solo Owner", accessToken: "otok2", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
   const r5 = JSON.parse(store.get("train:rider:i5"));
   assert(r5.garminKey === "good-garmin-key" && r5.accessToken === "otok2", "signing in again keeps the Garmin key");
   store.delete("train:rider:i5");

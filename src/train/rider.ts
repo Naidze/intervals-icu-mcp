@@ -7,6 +7,7 @@
 //   any other rider    train:u:<athleteId>:plan
 // Keys shared by everyone (sessions, the owner pick, webhook link, Gemini model cache) are left as they are.
 
+import { RIDERS_KEY, addRider, allRiders, approve, dropRider, seen } from "../db/riders.js";
 import { userForSub, withCred } from "../users.js";
 import { openSecret, sealSecret } from "../util.js";
 import { ownerClaudeKey } from "./claude.js";
@@ -49,14 +50,18 @@ export const riderEnv = (env: Env, riderId: string) => (riderPrefix(riderId) ? {
 export async function deleteRiderData(env: Env, riderId: string) {
   const prefix = riderPrefix(riderId);
   if (!prefix) return 0;
-  let cursor: string | undefined, n = 0;
+  let cursor: string | undefined;
+  const keys: string[] = [];
   do {
     const page = await env.USERS.list({ prefix, cursor });
-    await Promise.all(page.keys.map((x: any) => env.USERS.delete(x.name)));
-    n += page.keys.length;
+    keys.push(...page.keys.map((x: any) => x.name));
     cursor = page.list_complete ? null : (page as any).cursor;
   } while (cursor);
-  return n;
+  // With the database (src/db/store.ts): their rows there, then the same keys in KV.
+  const store: any = env.USERS;
+  if (store.wipe) await store.wipe(riderId, keys);
+  else await Promise.all(keys.map((k) => env.USERS.delete(k)));
+  return keys.length;
 }
 
 // A rider's Intervals.icu access. Riders don't need to be connector members: signing in to Watts Next saves its
@@ -82,16 +87,16 @@ export async function saveRiderRecord(env: Env, athleteId: string, name: any, ac
   await env.USERS.put("train:rider:" + athleteId, JSON.stringify({ name: String(name || athleteId).slice(0, 80), athleteId, accessToken: await sealSecret(env, accessToken), scope, savedAt: new Date().toISOString(), ...keep }));
 }
 
-// Riders other than the owner, in one KV record: { <athleteId>: { name, joined, seen, approved } }.
+// Riders other than the owner: rows in the database (src/db/riders.ts), or without it one KV record: { <athleteId>: { name, joined, seen, approved } }.
 // Signing in with Intervals.icu asks to join (approved: false); the owner approves riders in Settings.
 // "seen" is the last day they opened Watts Next (written at most once a day: KV's free plan allows 1,000 writes a
 // day), so the morning run can look after the most recently active riders first.
-const RIDERS_KEY = "train:riders";
 export const DEFAULT_MAX_RIDERS = 10;
 const MAX_WAITING = 20;
 export const maxRiders = (env: Env) => Math.max(0, Number(env.WATTS_MAX_RIDERS) || DEFAULT_MAX_RIDERS);
 
-export const listRiders = async (env: Env): Promise<Record<string, any>> => (await env.USERS.get<any>(RIDERS_KEY, "json")) || {};
+export const listRiders = async (env: Env): Promise<Record<string, any>> =>
+  env.WATTS_DB ? allRiders(env.USERS, env.WATTS_DB) : (await env.USERS.get<any>(RIDERS_KEY, "json")) || {};
 const saveRiders = (env: Env, all: any) => env.USERS.put(RIDERS_KEY, JSON.stringify(all));
 export const approvedCount = (all: Record<string, any>) => Object.values(all).filter((r) => r.approved).length;
 
@@ -101,6 +106,10 @@ export async function requestRider(env: Env, athleteId: string|number, name: any
   if (all[athleteId]) return all[athleteId];
   if (Object.values(all).filter((r) => !r.approved).length >= MAX_WAITING) return null;
   all[athleteId] = { name: String(name || athleteId).slice(0, 80), joined: today, seen: today, approved: false };
+  if (env.WATTS_DB) {
+    await addRider(env.USERS, env.WATTS_DB, String(athleteId), all[athleteId].name, today);
+    return all[athleteId];
+  }
   await saveRiders(env, all);
   return all[athleteId];
 }
@@ -110,6 +119,7 @@ export async function approveRider(env: Env, athleteId: string) {
   const all = await listRiders(env);
   if (!all[athleteId]) return false;
   if (all[athleteId].approved) return true;
+  if (env.WATTS_DB) return approve(env.USERS, env.WATTS_DB, athleteId, maxRiders(env));
   if (approvedCount(all) >= maxRiders(env)) return false;
   all[athleteId].approved = true;
   await saveRiders(env, all);
@@ -119,6 +129,7 @@ export async function approveRider(env: Env, athleteId: string) {
 export async function touchRider(env: Env, athleteId: string, today: Day) {
   const all = await listRiders(env);
   if (!all[athleteId] || all[athleteId].seen === today) return;
+  if (env.WATTS_DB) return void (await seen(env.USERS, env.WATTS_DB, athleteId, today));
   all[athleteId].seen = today;
   await saveRiders(env, all);
 }
@@ -126,6 +137,7 @@ export async function touchRider(env: Env, athleteId: string, today: Day) {
 export async function removeRider(env: Env, athleteId: string) {
   await env.USERS.delete("train:rider:" + athleteId);
   await env.USERS.delete("garmin_token:" + athleteId);
+  if (env.WATTS_DB) return void (await dropRider(env.USERS, env.WATTS_DB, athleteId));
   const all = await listRiders(env);
   if (!all[athleteId]) return;
   delete all[athleteId];

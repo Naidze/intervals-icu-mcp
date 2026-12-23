@@ -3,6 +3,7 @@
 /** Bindings, secrets and variables of the Worker (wrangler.toml + Cloudflare dashboard). */
 export interface Env {
   USERS: KVNamespace;
+  WATTS_DB?: D1Database; // Watts Next's data (src/db/); without it everything is in KV
   AI?: Ai;
   INVITE_CODE?: string;
   ADMIN_TOKEN?: string;
