@@ -11,8 +11,8 @@ import { LEVELS, WEEKDAYS } from "./plan.js";
 import { longDur } from "./graph.js";
 import { unitsOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
-import { gymById, gymItems, gymMinutes, kindText } from "./gym.js";
-import { Still } from "./gympages.js";
+import { gymById } from "./gym.js";
+import { GymTip } from "./gympages.js";
 import type { Kit } from "./exercises.js";
 import { MINUTE_CHOICES, historyLine, type History, type Pick, type Prefs, type Recent, type SuggestState } from "./suggest.js";
 
@@ -132,7 +132,7 @@ const hm = (secs: number) => `${Math.floor(secs / 3600)}h ${String(Math.round((s
 
 // Today for a rider on daily suggestions.
 export function dailyHome({ base, athlete, thr, ftp, url, guide = null }: any, state: SuggestState, pick: Pick | null, recent: Recent, ready: any, today: string, gym: { id: string; why: string } | null = null, kit: Kit[] | null = null) {
-  const gs = gym && gymById(gym.id), gi = gs ? gymItems(gs, kit || []) : [];
+  const gs = gym && gymById(gym.id);
   const prefs = state.prefs!;
   const w = pick?.id ? workoutById(pick.id) : null;
   const U = unitsOf(thr || ftp);
@@ -209,27 +209,7 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null }: any, s
           </Do>
         </>
       )}
-      {gs ? (
-        <section class="rsec">
-          <p class="eyebrow">{w && !doneIt ? "Also today, if you like" : "If you like"}</p>
-          <div class="gymcard">
-            <a href={`${base}/workouts/session/${gs.id}`}>
-              <span class="gymcard-h">
-                <span>
-                  <b>{gs.n}</b>
-                  <small>{kindText(gs)} · {gymMinutes(gs, gi)} min</small>
-                </span>
-                <em aria-hidden="true">›</em>
-              </span>
-              <span class="stills">{gi.slice(0, 4).map((i) => <Still id={i.x.id} />)}</span>
-            </a>
-            <div class="cardfoot">
-              <span>{gym!.why}</span>
-              <a class="btn ghost small" href={`${base}/workouts/session/${gs.id}/go`} aria-label={`Start ${gs.n}`}>Start</a>
-            </div>
-          </div>
-        </section>
-      ) : null}
+      {gs ? <GymTip base={base} title={w && !doneIt ? "Also today, if you like" : "If you like"} tip={{ s: gs, why: gym!.why }} kit={kit} /> : null}
       {done.length ? (
         <section class="rsec">
           <p class="eyebrow">Done today</p>

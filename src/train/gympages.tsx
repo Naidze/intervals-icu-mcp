@@ -460,6 +460,32 @@ export const GymRows = ({ base, plan, date, today, failed }: { base: string; pla
   );
 };
 
+/** A session offered on Today beside the day's training: nothing is planned until the rider starts it. */
+export const GymTip = ({ base, title, tip: { s, why }, kit }: { base: string; title: string; tip: { s: GymSession; why: string }; kit: Kit[] | null }) => {
+  const items = gymItems(s, kit || []);
+  return (
+    <section class="rsec gymtip">
+      <p class="eyebrow">{title}</p>
+      <div class="gymcard">
+        <a href={`${base}/workouts/session/${s.id}`}>
+          <span class="gymcard-h">
+            <span>
+              <b>{s.n}</b>
+              <small>{kindText(s)} · {gymMinutes(s, items)} min</small>
+            </span>
+            <em aria-hidden="true">›</em>
+          </span>
+          <span class="stills">{items.slice(0, 4).map((i) => <Still id={i.x.id} />)}</span>
+        </a>
+        <div class="cardfoot">
+          <span>{why}</span>
+          <a class="btn ghost small" href={`${base}/workouts/session/${s.id}/go`} aria-label={`Start ${s.n}`}>Start</a>
+        </div>
+      </div>
+    </section>
+  );
+};
+
 // ---------- the builder ----------
 /** `from`: the library session it was copied from. The list, the steppers and the picker are gymbuild.ts. */
 export function buildPage({ base, url }: Ctx, s: GymSession, kit: Kit[] | null, from: GymSession | null, msg = "") {

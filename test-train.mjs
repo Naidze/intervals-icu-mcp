@@ -2753,6 +2753,30 @@ assert(html.includes('action="/watts-next/login"'), "session is gone after sign-
   assert(/<details class="stepsx" open[^>]*><summary><span>Also today/.test(h) && h.includes("Add to plan"), "a ride that didn't count for the workout is shown open, with Add to plan");
   h = await page(P(S(), { ...R(null), extras: { [d]: [{ ...ride, commute: true }] } }));
   assert(/<details class="stepsx"><summary><span>Also today/.test(h), "a commute stays folded");
+
+  // Stretches offered once the day's training is done.
+  const { mobilityTip } = await import("./src/train/gymplan.js"), { libraryFor } = await import("./src/train/workouts.js");
+  const id = (s, more = {}, kit = null) => mobilityTip(P(s, more), d, kit)?.s.id || null;
+  const libRun = libraryFor("run").find((w) => w.cat === "easy");
+  const easy = (o = {}) => S({ workoutId: "end-60", status: "done", actual: { time: 3600 }, ...o });
+  assert(id(did) === "m-hips" && id(easy()) === "m-hips" && id(easy({ actual: { time: 9000 } })) === "m-back" && id(easy({ workoutId: libRun.id })) === "m-ankles", "stretches fit the ride or run that was done");
+  assert(id(did, {}, ["roller"]) === "m-roll-ride" && id(easy(), {}, ["roller"]) === "m-hips", "rolling after a hard workout, only with a roller");
+  assert(!id(S()) && !id(S(), { lifts: { [d]: { time: 3000 } } }) && !id(null, { strength: [3] }), "no stretches before the workout or strength is done");
+  const rest = (more = {}, kit = null) => Array.from({ length: 6 }, (_, i) => mobilityTip(P(null, more), `2026-12-0${i + 1}`, kit)?.s.id);
+  assert(rest().join() === rest().join() && new Set(rest()).size === 2 && rest({}, ["roller"]).includes("m-roll-legs") && id(S({ status: "skipped" })), "rest days get a short session, turn about, also when the ride was taken off");
+  assert(!id(null, R({ sick: true })) && !id(null, { gymSkip: { [d]: ["mobility"] } }) && !mobilityTip(P(null), "2026-12-20", null), "a rest day: not when sick, taken off or outside the plan");
+  assert(id(null, { lifts: { [d]: { time: 3000 } } }) === "m-back" && id(null, { extras: { [d]: [ride] } }) === "m-hips" && id(null, { extras: { [d]: [{ ...ride, kind: "run" }] } }) === "m-ankles" && id(null, { extras: { [d]: [{ ...ride, commute: true }] } }) === id(null), "stretches after strength, an extra ride or run; a commute leaves it a rest day");
+  assert(!id(did, { gym: { [d]: [{ id: "m-evening", min: 9, x: [] }] } }) && !id(did, { gymSkip: { [d]: ["mobility"] } }) && !id(did, R({ sick: true })) && !id(did, { timeOff: [{ from: d, to: d }] }), "no stretches when the day has its own, they were taken off, when sick or in time off");
+  h = await page(P(did, R(null)));
+  assert(h.includes("If you like") && h.includes("Hips after the ride") && h.includes('href="/w/workouts/session/m-hips/go"'), "After offers the stretches with Start");
+  h = await page(P(S(), R(null)));
+  assert(!h.includes("If you like"), "nothing offered while the workout is open");
+  h = await page(P(null, { ...R(null), lifts: { [d]: { time: 3000, name: "Strength" } } }));
+  assert(h.includes("If you like") && h.includes("Back and shoulders"), "a strength day offers them once strength is done");
+  const { mobilityMessage } = await import("./src/train/reminders.js");
+  h = await page(P(null, R(null)));
+  assert(h.includes("If you like") && h.includes("Good on a rest day"), "a rest day offers a short session");
+  for (const kit of [null, ["roller"]]) assert(mobilityMessage(P(null), d, kit).path === "/workouts/session/" + id(null, {}, kit) && mobilityMessage(P(did), d, kit).path === "/workouts/session/" + id(did, {}, kit), "the evening notification offers the same session as Today");
 }
 
 // No pinch or double-tap zoom and no overscroll bounce on phones; inputs at 16px so iOS doesn't zoom on focus.

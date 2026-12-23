@@ -16,7 +16,8 @@ import { DoneWorkout, FuelNote, LiftCards, NightHint, NightRow, OfferCard, Ready
 import { FEELINGS, isStrengthDay, isWeeklyStrength, longerOption, sessionsOn } from "./adapt.js";
 import { AI_TRIES, noteStale } from "./daily.js";
 import { gymDone, gymOn } from "./gym.js";
-import { GymRows } from "./gympages.js";
+import { GymRows, GymTip } from "./gympages.js";
+import { mobilityTip } from "./gymplan.js";
 import { fuelFor } from "./fuel.js";
 import { thresholdOffer } from "./garminthr.js";
 import { ReadyMini } from "./readypage.js";
@@ -358,7 +359,7 @@ export const ThisWeek = ({ plan, week, today, base, U }: { plan: any; week: any;
   </>
 );
 
-export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null, thrSkip = null, debrief = null, guide = null }: any, plan: any, today: string) {
+export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null, thrSkip = null, debrief = null, guide = null, kit = null }: any, plan: any, today: string) {
   const U = unitsOf(thr);
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
@@ -404,6 +405,9 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
   const snap = gsnap && gsnap.date === today ? gsnap : null;
   const date = dayLabel(today, { weekday: "long", day: "numeric", month: "long" });
   const others = sessionsOn(plan, today);
+  // Once the day's training is done, and on rest days: short stretches that fit. Not while the first update runs: the page reloads after it.
+  const tip = updating ? null : mobilityTip(plan, today, kit);
+  const Tip = () => (tip ? <GymTip base={base} title="If you like" tip={tip} kit={kit} /> : null);
 
   // ----- readiness and check-in (Morning) -----
   const c = r?.checkin;
@@ -571,6 +575,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
         <Note />
         {/* Your session is the day; commutes alone stay folded. */}
         {others.every((x) => x.commute) ? <Others open={false} /> : <Cards />}
+        <Tip />
         <section class="rsec">
           <ReadyHead big={false} />
           <ReadyBody />
@@ -692,7 +697,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
       </section>
       {done ? (
         <section class="v-after">
-          <DoneWorkout base={base} debrief={debrief} s={s} trace={null} te={te} w={w} cards={others.some((x) => x.kind === "ride")} />
+          <DoneWorkout base={base} debrief={debrief} s={s} trace={null} te={te} w={w} cards={others.some((x) => x.kind === "ride")} tip={<Tip />} />
           <ZonesFold z={a?.zones} tops={thr?.hrTops?.[run ? "run" : "ride"]} trace={trace} />
           <AdaptedNote plan={plan} todays={todays} today={today} base={base} />
           <RpePrompts plan={plan} today={today} base={base} />

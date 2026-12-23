@@ -320,10 +320,11 @@ export const UnmatchButton = ({ base, date, fromToday = false }: { base?: string
   ) : null;
 /** A finished workout: legend for its graph, then one panel with what you rode, the score, Garmin's training
  * effect and your RPE, so the result reads as one block apart from the plan's description and steps below it. */
-export const DoneWorkout = ({ s, trace, te, w, cards = false, base, debrief = null }: { s: any; trace: any; te: any; w?: Partial<Workout> | null; cards?: boolean; base?: string; debrief?: DebriefData }) => (
+export const DoneWorkout = ({ s, trace, te, w, cards = false, base, debrief = null, tip = null }: { s: any; trace: any; te: any; w?: Partial<Workout> | null; cards?: boolean; base?: string; tip?: Child; debrief?: DebriefData }) => (
   <>
     <RideLegend trace={trace} steps={w?.steps} />
     <Debrief base={base} date={s.date} data={debrief} />
+    {tip}
     <div class="done">
       <RideSummary s={s} cards={cards} />
       <ScoreLine s={s} w={w} />

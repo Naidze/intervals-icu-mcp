@@ -55,6 +55,7 @@ import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
 import { canRecord, cleanLog, loadWeights, recordGym, saveWeights } from "./gymlog.js";
 import { followPage } from "./gymfollow.js";
 import { gymPlanPage, kitChanged, saveGymPlan } from "./gymplanpage.js";
+import { mobilityTip } from "./gymplan.js";
 import { FIGURE_SLOT, NEXT_SLOT, NextRide, SIDE_END, SIDE_START, TABS_END, TABS_START, cleanTabs, sideHtml, tabsHtml } from "./layout.js";
 import { render } from "./jsx.js";
 import { prefetch, readCache } from "./kvread.js";
@@ -328,7 +329,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     // New riders' first steps (firststeps.tsx).
     const starting = ctx.isOwner ? null : loadStart(env);
     const guideFor = async (how: any) => firstSteps(ctx, await starting, { ...how, warm, ua: request.headers.get("user-agent") || "" }).catch(() => null);
-    const [trace, debrief, liftTrace, gsnap, te, thrSkip, guide] = await Promise.all([
+    const [trace, debrief, liftTrace, gsnap, te, thrSkip, guide, kit] = await Promise.all([
       ride,
       ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
@@ -336,13 +337,15 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       plan && garminFor(owner) ? getTE(env, today) : null,
       plan && garminFor(owner) ? getThrSkip(env) : null,
       plan ? guideFor({ plan }) : null,
+      // Only read when Today has stretches to offer (left out like the debrief while the first update runs).
+      plan && !updating && mobilityTip(plan, today, null) ? loadKit(env).catch(() => null) : null,
     ]);
     if (!plan) {
       const st = await loadSuggest(env);
       if (st.prefs && owner) return suggestHome({ ...ctx, guide: await guideFor({ prefs: st.prefs }) }, st, today);
       return noPlanHome(base, athlete, ctx.ftp, !owner, owner && (await starting) ? await lookAround(owner, today) : null);
     }
-    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, te, thrSkip, guide }, plan, today);
+    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, te, thrSkip, guide, kit }, plan, today);
     return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today)) ? ridesCheck(res, base, true) : res;
   }
   if (path === "/first-steps" && method === "POST") {

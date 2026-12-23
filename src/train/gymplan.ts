@@ -3,11 +3,13 @@
 // Mobility fills easy and rest days. plan.gymAuto holds the choice; fillGym puts the sessions in plan.gym (marked
 // `auto`) for the whole plan each time the plan is synced, and leaves alone what the rider put there, did or took off.
 import { addDays } from "../util.js";
-import { isHard, isStrengthDay, isWeeklyStrength } from "./adapt.js";
+import { isHard, isStrengthDay, isWeeklyStrength, sessionsOn } from "./adapt.js";
 import type { Kit } from "./exercises.js";
-import { drop, entryOf, gymById, gymItems, gymMinutes, sessionOf, slotOf, type GymEntry } from "./gym.js";
+import { drop, entryOf, gymById, gymDone, gymItems, gymMinutes, gymOn, sessionOf, slotOf, type GymEntry, type GymSession } from "./gym.js";
 import { isRunGoal } from "./plan.js";
 import { daysBetween } from "./season.js";
+import { sportOf } from "./sport.js";
+import { workoutById } from "./workouts.js";
 import type { Day, Plan, Week } from "../types.js";
 
 export interface GymAuto {
@@ -49,6 +51,35 @@ export function mobilityFor(plan: Plan, w: Week, date: Day, mins: number): strin
   if (mins === 60) return w.n % 2 ? "m-full-60" : "m-hips-60";
   if (mins === 30) return w.sessions.some((s) => s.role === "long" && s.date === addDays(date, -1)) ? (run ? "m-run-30" : "m-ride-30") : turn(["m-full-30", "m-evening-30"]);
   return rideOn(w, date) ? (run ? "m-ankles" : "m-hips") : turn(["m-back", "m-evening", "m-morning"]);
+}
+
+const LONG_RIDE = 2 * 3600, REAL_RIDE = 20 * 60; // seconds; a shorter extra ride asks for no stretches
+/** Short stretches (or rolling, with a roller) that fit what was just done, or a rest day: Today's "If you like" card and the evening
+ *  notification. None while the day's workout is still open, when the day has its own mobility or physio or the rider
+ *  took that off, when sick, or in time off. */
+export function mobilityTip(plan: Plan, date: Day, kit: Kit[] | null): { s: GymSession; why: string } | null {
+  const check = plan.readiness?.date === date ? plan.readiness.checkin : null;
+  if (away(plan, date) || check?.sick || plan.gymSkip?.[date]?.includes("mobility") || gymOn(plan, date).some((x) => x.s.kind === "mobility")) return null;
+  const day = plan.weeks.flatMap((w) => w.sessions).filter((s) => s.date === date);
+  if (day.some((s) => s.status === "planned")) return null;
+  const pick = (id: string, why: string) => ({ s: gymById(id)!, why });
+  const after = (sport: "ride" | "run", secs: number, hard: boolean) =>
+    hard && kit?.includes("roller")
+      ? pick(sport === "run" ? "m-roll-run" : "m-roll-ride", "Slow rolling for the legs that just worked hard.")
+      : sport === "run"
+        ? pick("m-ankles", "Easy holds for the calves and legs that did the running.")
+        : secs >= LONG_RIDE
+          ? pick("m-back", "For the back and shoulders that held you up on a long ride.")
+          : pick("m-hips", "Easy holds for the hips and legs you just rode with.");
+  const done = day.find((s) => s.status === "done"), w = done && workoutById(done.workoutId);
+  if (w) return after(sportOf(w), done!.actual?.time || w.duration, isHard(done!));
+  const extra = sessionsOn(plan, date).filter((x) => (x.kind === "run" || (x.kind === "ride" && !x.commute)) && x.time >= REAL_RIDE).sort((a, b) => b.time - a.time)[0];
+  if (extra) return after(extra.kind, extra.time, false);
+  if (plan.lifts?.[date] || gymDone(plan, date)) return pick("m-back", "Loosens your back and shoulders after strength.");
+  // A rest day (not a strength day still to do): turn about, the same one all day.
+  if (isStrengthDay(plan, date) || plan.runs?.[date] || !plan.weeks.some((w) => date >= w.start && date <= addDays(w.start, 6))) return null;
+  const list = kit?.includes("roller") ? ["m-back", "m-evening", "m-roll-legs"] : ["m-back", "m-evening"];
+  return pick(list[Math.floor(Date.parse(date) / 864e5) % list.length], "Good on a rest day: no training load.");
 }
 const mobMins = (id: string) => { const s = gymById(id); return !s ? 0 : ((m) => (m > 42 ? 60 : m > 15 ? 30 : 10))(gymMinutes(s, gymItems(s, []))); };
 
