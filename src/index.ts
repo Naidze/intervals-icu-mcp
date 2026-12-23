@@ -36,6 +36,7 @@ import { handleJoin } from "./pages/join.js";
 import { handleTrain, scheduledTrain } from "./train/index.js";
 import { finishWattsSignIn } from "./train/signin.js";
 import { privacyPage } from "./pages/privacy.js";
+import { termsPage } from "./pages/terms.js";
 import { WATCH_CRON, checkJobs, lateJobs, ran, report, watch } from "./train/alerts.js";
 import { HOURLY_CRON } from "./train/notify.js";
 import { backupStep } from "./db/backup.js";
@@ -110,6 +111,7 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
     env = withDb(env, ctx);
     // Public, linked from the Intervals.icu app.
     if (coach.path === "/privacy" && request.method === "GET") return privacyPage(coach.base ? BASE_PATH : MCP_BASE, coach.base);
+    if (coach.path === "/terms" && request.method === "GET") return termsPage(coach.base);
     // On its own domain, Intervals.icu sends riders back here and not to the connector.
     if (coach.path === "/intervals/callback" && onWattsHost(url) && request.method === "GET") {
       const done = await finishIntervalsSignIn(env, url);

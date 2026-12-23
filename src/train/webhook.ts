@@ -13,6 +13,7 @@ import { SCOPES, athleteKey } from "../intervals/oauth.js";
 import { timingSafeEqual } from "../util.js";
 import { athleteInfo, getOwner } from "./owner.js";
 import { listRiders, riderEnv, riderRecord, withClaudeKey } from "./rider.js";
+import { mayUseData } from "./consent.js";
 import { runAndTell } from "./notify.js";
 import { checkRides } from "./daily.js";
 import { loadPush } from "./push.js";
@@ -71,7 +72,7 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
       const key = athleteKey(e.athlete_id);
       if (riders[key!]?.approved && !jobs.has(key)) {
         const rec = await riderRecord(env, key);
-        if (rec) jobs.set(key, rec);
+        if (rec && mayUseData(rec)) jobs.set(key, rec);
       }
       if (jobs.has(key) && e.type !== "ACTIVITY_UPDATED") fresh.add(key!);
     }

@@ -4,40 +4,18 @@
 
 import { APP_NAME, MCP_URL, WATTS_HOST } from "../config.js";
 import { MARK, WATTS_MARK } from "./art.js";
-import { page } from "./layout.js";
+import { CONTACT, RUN_BY, legalPage, rows, type Section } from "./legal.js";
 
 const UPDATED = "23 December 2026";
-// Forwarded to the owner by Cloudflare Email Routing.
-const CONTACT = `<a href="mailto:privacy@${WATTS_HOST}" style="white-space:nowrap">privacy@${WATTS_HOST}</a>`;
-
-const CSS = `main{max-width:1000px;padding:0 20px 56px}
-.phead{padding:0 20px}.phead>*{max-width:960px;margin-left:auto;margin-right:auto}
-.phead .brand{padding-top:20px;color:#fff;text-decoration:none}.phead h1{font-size:38px;line-height:1.08;letter-spacing:-.03em;margin-top:32px;margin-bottom:12px}
-.phead p{color:#d9ece4;font-size:18px;margin-bottom:0}.phead p>span{display:block;max-width:36em;text-wrap:pretty}.phead .when{font-size:15px;padding:16px 0 36px}
-.short{display:grid;gap:20px 40px;margin:0;padding:36px 0;list-style:none;border-bottom:1px solid var(--line)}.short li{margin:0;color:var(--muted)}.short b{display:block;color:var(--ink);font-size:17px}
-.toc{display:none}
-section{padding-top:40px;scroll-margin-top:0}h2{font-size:24px;letter-spacing:-.02em;line-height:1.25;margin:0 0 12px}h3{font-size:17px;margin:28px 0 4px}
-.text p{max-width:42em}.text section>p{color:var(--ink)}
-dl{margin:0}dl>div{padding:14px 0;border-top:1px solid var(--line)}dl>div:last-child{border-bottom:1px solid var(--line)}dt{font-weight:600}dd{margin:2px 0 0;color:var(--muted);max-width:42em}
-.gap{margin-top:20px}
-@media (min-width:640px){.short{grid-template-columns:1fr 1fr}dl>div{display:grid;grid-template-columns:200px minmax(0,1fr);gap:24px}dd{margin:0}}
-@media (min-width:900px){.phead h1{font-size:48px;margin-top:44px}.phead .when{padding-bottom:48px}
-.cols{display:grid;grid-template-columns:180px minmax(0,1fr);gap:56px}.toc{display:block;position:sticky;top:0;align-self:start;padding-top:44px;font-size:15px}
-.toc a{display:block;padding:6px 0;color:var(--muted);text-decoration:none}.toc a:hover{color:var(--accent);text-decoration:underline}}
-@media print{.toc{display:none}.cols{display:block}}`;
-
-// Rows of "what: about it".
-const rows = (list: [string, string][]) => `<dl>${list.map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join("")}</dl>`;
-
 // base: the connector's address. home: Watts Next's, when the page is opened there (it then carries that name).
 export function privacyPage(base: string, home: string | null = null) {
   const watts = home != null;
-  const sections: [id: string, title: string, html: string][] = [
+  const sections: Section[] = [
     [
       "watts-next",
       "What Watts Next keeps",
       rows([
-        ["Your account", "Your name, Intervals.icu athlete id, the access you gave when you signed in, when you joined and the last day you opened the app. Your own Garmin and Anthropic keys, if you add them."],
+        ["Your account", "Your name, Intervals.icu athlete id, the access you gave when you signed in, when you joined, when you agreed to the terms and to the use of your data, and the last day you opened the app. Your own Garmin and Anthropic keys, if you add them."],
         ["Your training", "Your goal, plan, workouts and settings, the weights you lift, and results of finished sessions: time, load, score, and simplified power, heart rate and speed graphs. No maps or GPS tracks."],
         ["How you feel", "Your daily check-ins, including whether you're sick or injured, and how hard sessions felt."],
         ["What your coach knows", "Up to 40 facts you add, or the coach picks up from your chat. They can be about your health or your life. You can see and delete each one on the About you page."],
@@ -77,6 +55,13 @@ export function privacyPage(base: string, home: string | null = null) {
         `<p class="gap">To answer you, the coach's AI gets your question or photo, recent chat, plan, recent sessions, recovery numbers, check-ins and what your coach knows about you. If you'd rather an AI didn't see something, don't write it in the chat, in a check-in or on the About you page.</p>`,
     ],
     [
+      "why",
+      "Why it may use your data",
+      `<p>Watts Next asks for your consent before it uses your health data or sends it to AI companies: heart rate, sleep, HRV, check-ins and anything else about your body. It asks again if that changes in a way that matters.</p>
+<p>The rest, such as your account, your settings and the technical logs, is needed to give you the app and keep it safe. The connector fetches your data only when you ask for it in your AI app.</p>
+<p>Some of the companies above are in the United States, so your data can be handled there.</p>`,
+    ],
+    [
       "how-long",
       "How long it's kept",
       rows([
@@ -100,6 +85,12 @@ export function privacyPage(base: string, home: string | null = null) {
 <p>Watts Next uses one cookie, to keep you signed in. Your browser also keeps recent pages and small choices, such as how a list is shown. There are no ads, analytics or tracking.</p>`,
     ],
     [
+      "rights",
+      "Your choices and rights",
+      `<p>You can take back your consent at any time: delete your Watts Next data in Settings, or on the waiting page before you're in. Watts Next can't make a plan without health data and AI, so it stops working for you then. What was done before stays lawful.</p>
+<p>You can also ask for a copy of your data, have something corrected or deleted, or object to how it's used. Write to ${CONTACT}. If you think your data is handled wrongly, you can complain to the data protection authority where you live.</p>`,
+    ],
+    [
       "choices",
       "Deleting your data",
       `<h3>Watts Next</h3>
@@ -111,27 +102,23 @@ export function privacyPage(base: string, home: string | null = null) {
 <h3>What takes a little longer</h3>
 <p>Deleted data can still be recovered from Cloudflare's database history for 7 days. A single thing you delete or change while you stay, such as a fact or a chat message, is gone from the last backup after 28 days. Technical logs run out after 7 days too. If you're signed in on another device, that sign-in, which holds only your athlete id, runs out within 90 days.</p>`,
     ],
-    ["contact", "Contact", `<p>Questions about your data, or something you want deleted? Write to ${CONTACT}.</p>`],
-    ["changes", "Changes to this page", `<p>When what's stored or who handles it changes, this page changes too, with a new date at the top.</p>`],
+    ["contact", "Contact", `<p>${RUN_BY}, runs Watts Next and the connector and is responsible for the data in them.</p><p>Questions about your data, or something you want deleted? Write to ${CONTACT}.</p>`],
+    ["changes", "Changes to this page", `<p>When what's stored or who handles it changes, this page changes too, with a new date at the top. If it changes what you agreed to, Watts Next asks you again.</p>`],
   ];
-  const name = watts ? "Watts Next" : APP_NAME;
-  const hero = `<header class="green phead"><div><a class="brand" href="${watts ? home + "/" : base + "/join"}">${watts ? WATTS_MARK : MARK}${name}</a></div>
-<h1>Privacy policy</h1>
-<p><span>What Watts Next and the ${APP_NAME} connector store about you, who else handles it, and how to delete it.</span></p>
-<p class="when">Last updated ${UPDATED}</p></header>`;
-  return page(
-    "Privacy policy · " + name,
-    `<ul class="short">
-<li><b>Never sold, no ads</b>Your data is used to run these features. It isn't sold or used for advertising.</li>
-<li><b>A small personal project</b>One person runs it, for themselves and a few other riders.</li>
-<li><b>AI reads your training data</b>That's how the coach works. The companies behind it are listed below.</li>
-<li><b>You can delete it</b>Watts Next has a button for it in Settings.</li>
-</ul>
-<div class="cols"><nav class="toc" aria-label="On this page">${sections.map(([id, t]) => `<a href="#${id}">${t}</a>`).join("")}</nav>
-<div class="text">
-${sections.map(([id, t, html]) => `<section id="${id}"><h2>${t}</h2>${html}</section>`).join("\n")}
-<p class="gap">This policy covers <b>${WATTS_HOST}</b> and the connector at <b>${MCP_URL.replace("https://", "")}</b>, and their earlier addresses.</p>
-</div></div>`,
-    { hero, css: CSS, icon: watts ? WATTS_MARK : MARK }
-  );
+  return legalPage({
+    title: "Privacy policy",
+    name: watts ? "Watts Next" : APP_NAME,
+    icon: watts ? WATTS_MARK : MARK,
+    home: watts ? home + "/" : base + "/join",
+    lead: `What Watts Next and the ${APP_NAME} connector store about you, who else handles it, and how to delete it.`,
+    updated: UPDATED,
+    short: [
+      ["Never sold, no ads", "Your data is used to run these features. It isn't sold or used for advertising."],
+      ["A small personal project", `Run by ${RUN_BY}.`],
+      ["AI reads your training data", "That's how the coach works. The companies behind it are listed below."],
+      ["You can delete it", "Watts Next has a button for it in Settings."],
+    ],
+    sections,
+    end: `This policy covers <b>${WATTS_HOST}</b> and the connector at <b>${MCP_URL.replace("https://", "")}</b>, and their earlier addresses.`,
+  });
 }

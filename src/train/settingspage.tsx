@@ -2,6 +2,7 @@
 // The handlers that save what these forms send stay in index.ts.
 
 import { MCP_URL } from "../config.js";
+import { agreedOn } from "./consent.js";
 import { ownerMailReady, riderMailReady } from "./mail.js";
 import { ActRow, DEFAULT_TABS, OPEN_JS, TAB_PAGES, TabsPreview, cleanTabs, shownTabs, tabName, trainPage } from "./layout.js";
 import { dayLabel } from "./planpages.js";
@@ -830,6 +831,16 @@ export async function settingsPage(ctx: any) {
       ) : null}
       <div class="setend">
         <ActRow title="Sign out" sub="Otherwise you stay signed in on this device for 90 days" button="Sign out" action={`${base}/logout`} />
+        <div class="actrow" id="terms">
+          <span>
+            <b>Terms and privacy</b>
+            <small>{isOwner ? "What riders agree to before they start." : `You agreed on ${agreedOn(owner)}. To take that back, delete your data below.`}</small>
+          </span>
+          <span class="actbtns">
+            <a class="btn ghost small" href={`${base}/terms`}>Terms</a>
+            <a class="btn ghost small" href={`${base}/privacy`}>Privacy</a>
+          </span>
+        </div>
         {isOwner ? null : (
           <form class="actrow" id="data" method="post" action={`${base}/settings/delete`} onsubmit="return confirm('Delete your plan, coach chat and check-ins? This can\'t be undone.')">
             <span>

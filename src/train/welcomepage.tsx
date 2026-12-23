@@ -32,7 +32,7 @@ function Shot({ name, height, alt, lazy = true }: { name: string; height: number
   );
 }
 
-const Brand = ({ base }: { base: string }) => (
+export const Brand = ({ base }: { base: string }) => (
   <a class="brand" href={`${base}/`}>
     <i></i>Watts Next
   </a>
@@ -62,11 +62,22 @@ const McpRow = ({ where }: { where: "high" | "low" }) => (
   </a>
 );
 
-const Foot = ({ base }: { base: string }) => (
+export const Foot = ({ base }: { base: string }) => (
   <footer class="w-foot">
     <span>You can delete your data in Settings at any time.</span>
-    <a href={`${base}/privacy`}>What is stored and who handles it</a>
+    <span class="w-links">
+      <a href={`${base}/terms`}>Terms of use</a>
+      <a href={`${base}/privacy`}>Privacy policy</a>
+    </span>
   </footer>
+);
+
+/** Next to every sign-in button: what signing in gives access to and what for, before Intervals.icu asks to allow it
+ *  (its API terms want that). Agreeing comes right after, see consent.tsx. */
+const SignInNote = ({ base }: { base: string }) => (
+  <p class="w-fine">
+    Signing in lets Watts Next read and change your training, sleep and recovery data on Intervals.icu, to plan your training. AI companies process some of it. You're asked to agree before it's used. <a href={`${base}/privacy`}>Privacy policy</a>
+  </p>
 );
 
 // Everyone, the owner too, signs in with Intervals.icu (the owner is recognised by the account picked in settings,
@@ -93,6 +104,7 @@ export function loginPage(base: string, env: Env, err = "", status = 200, cookie
               {signIn}
               <a class="w-demo" href={DEMO}>Look around the demo</a>
             </div>
+            {signIn ? <SignInNote base={base} /> : null}
             {showToken ? (
               <form class="card" method="post" action={`${base}/login`}>
                 <label for="t" class="mt-0">Admin token</label>
@@ -144,6 +156,7 @@ export function loginPage(base: string, env: Env, err = "", status = 200, cookie
             </li>
           </ol>
           {signIn}
+          <SignInNote base={base} />
         </section>
       ) : null}
       <div class="w-sec w-low">
@@ -228,6 +241,7 @@ export function waitingPage(base: string, rec: any, mail: { email: string | null
         <div class="w-rows">
           <ActRow title="Look around while you wait" sub="The demo shows the whole app with a made-up rider." button="Open demo" href={DEMO} />
           <ActRow title="Sign out" sub="Your request stays, so you can sign in again later." button="Sign out" action={`${base}/logout`} />
+          <ActRow title="Changed your mind?" sub="Deletes your request and everything Watts Next keeps about you." button="Delete" action={`${base}/settings/delete`} />
         </div>
       </section>
       <Foot base={base} />
