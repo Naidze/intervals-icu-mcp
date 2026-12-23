@@ -16,7 +16,7 @@ export async function credOf(env: Env, rec: any) {
 
 // Fields holding Intervals.icu or Garmin credentials. Records saved before CREDENTIALS_KEY was set are encrypted the
 // first time they're read with it set (one KV write per record).
-const SECRET_FIELDS = ["accessToken", "apiKey", "garminKey", "anthropicKey"];
+export const SECRET_FIELDS = ["accessToken", "apiKey", "garminKey", "anthropicKey"];
 const isPlain = (v: string) => typeof v === "string" && v && !v.startsWith("enc:");
 export async function sealRecord(env: Env, rec: any) {
   const out = { ...rec };

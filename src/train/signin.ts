@@ -7,8 +7,7 @@
 // (train:rider:<athleteId>, rider.js), so they don't have to join the connector. Anyone but the owner then
 // waits for the owner to approve them.
 
-import { tokenRenewed } from "../bridge.js";
-import { isOwner } from "./account.js";
+import { isOwner, tokenRenewed } from "./account.js";
 import { startSession } from "./auth.js";
 import { cleanEmail, riderMailReady, tellOwner } from "./mail.js";
 import { requestRider, saveRiderRecord } from "./rider.js";

@@ -1,10 +1,9 @@
 // MCP over stateless Streamable HTTP: the POST transport for connector members. The answers come from mcprpc.ts.
 
-import { withWattsGarmin } from "./bridge.js";
 import { SUPPORTED_VERSIONS } from "./config.js";
 import { handleRpc } from "./mcprpc.js";
 import { DEFAULT_COACH, DEFAULT_GUIDE, getConfig } from "./texts.js";
-import { garminFor } from "./users.js";
+import { garminFor, withWattsGarmin } from "./users.js";
 import type { Env } from "./types.js";
 
 export async function serveMcp(request: Request, user: any, env: Env) {

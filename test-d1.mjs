@@ -1,7 +1,7 @@
 // A D1 database for the tests: Node's own SQLite behind D1's API.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { DatabaseSync } from "node:sqlite";
-import { wattsStore } from "./src/db/store.js";
+import { joined } from "./src/index.js";
 import { SCHEMA, TABLES, placeOf } from "./src/db/schema.js";
 
 // Queries each request made (D1's free plan allows 50): run a worker call inside inRequest, `most` has the worst one.
@@ -53,7 +53,7 @@ export function fakeD1() {
 // reaches `store` only as its KV backup. Returns the env part to add, wrap (the env as src/index.ts
 // hands it on, for functions the tests call themselves), and the fake KV's own way to write.
 export function withFakeD1(store, worker) {
-  if (!process.env.WATTS_D1) return { wrap: (env) => env, env: {}, put: (k, v) => store.set(k, v), del: (k) => store.delete(k) };
+  if (!process.env.WATTS_D1) return { wrap: joined, env: {}, put: (k, v) => store.set(k, v), del: (k) => store.delete(k) };
   const db = fakeD1();
   countRequests(worker);
   process.on("exit", (code) => {
@@ -79,5 +79,5 @@ export function withFakeD1(store, worker) {
     clear();
   };
   console.log("(with the Watts Next database)");
-  return { wrap: (env) => ({ ...env, USERS: wattsStore(env.USERS, db) }), env: { WATTS_DB: db }, put: set, del };
+  return { wrap: joined, env: { WATTS_DB: db }, put: set, del };
 }

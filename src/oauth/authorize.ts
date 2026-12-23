@@ -1,12 +1,11 @@
 // OAuth authorization endpoint: the sign-in page and issuing authorization codes.
 
-import { tokenRenewed } from "../bridge.js";
 import { APP_NAME } from "../config.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { chatArt } from "../pages/art.js";
 import { checkGarminForm, garminFields, openGarmin } from "../pages/garmin.js";
 import { BRAND, HERO_CSS, page } from "../pages/layout.js";
-import { saveWithGarminKey, setGarminKey } from "../users.js";
+import { saveWithGarminKey, setGarminKey, tokenRenewed } from "../users.js";
 import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
 import { CODE_TTL, issuerOf, resourceOf } from "./common.js";
 import type { Env } from "../types.js";

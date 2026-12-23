@@ -1,8 +1,14 @@
 // Shared types: the Worker's environment and the data Watts Next keeps in KV.
 
+import type { McpLink, WattsLink } from "./bridge/links.js";
+
 /** Bindings, secrets and variables of the Worker (wrangler.toml + Cloudflare dashboard). */
 export interface Env {
   USERS: KVNamespace;
+  // The other side (src/bridge/links.ts): a service binding, or the same thing in one Worker.
+  MCP?: McpLink;
+  WATTS?: WattsLink;
+  MCP_LIVE?: string; // "1" in the connector's own Worker once it answers for itself (src/workers/mcpfetch.ts)
   WATTS_DB?: D1Database; // Watts Next's data (src/db/); without it everything is in KV
   AI?: Ai;
   // Emails (src/train/mail.ts): Cloudflare's to the owner's own address, Resend's to riders who left one.

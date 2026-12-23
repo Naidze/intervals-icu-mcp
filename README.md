@@ -62,7 +62,7 @@ Members sign in on intervals.icu and allow the app. It's the only way in: API-ke
 - **On the OAuth sign-in page** (when Claude or ChatGPT connects to `/mcp`): **Sign in with Intervals.icu** works for members, and for new people too when they give the invite code first.
 - **Old API-key members:** their record keeps working with the stored key until they sign in with Intervals.icu, which adds a token that is used from then on.
 - **Revoked access:** if a member disconnects the app in Intervals.icu, tools answer with a message to connect again.
-- **Watts Next:** Connect in `/watts-next/settings` now asks for the same scopes, because authorising again replaces the athlete's token on Intervals.icu. The new token is saved on both sides (`tokenRenewed` in `src/bridge.ts`).
+- **Watts Next:** Connect in `/watts-next/settings` now asks for the same scopes, because authorising again replaces the athlete's token on Intervals.icu. The new token is saved on both sides (`src/bridge/links.ts`).
 
 ## Garmin Connect (each member's own key)
 
@@ -136,8 +136,8 @@ Every push to `main` runs the tests and then deploys, using Cloudflare **Workers
 
 1. **Check the KV ID in `wrangler.toml`.** The `[[kv_namespaces]]` block already holds the ID of the `intervals-users` namespace. If you deploy to your own Cloudflare account, replace it with your namespace's ID, found under *Storage & Databases → KV → intervals-users* (the ID column), and push the change.
    This matters because a Git deploy uses `wrangler.toml` as the source of truth for bindings, so a missing or wrong ID would remove or misdirect the `USERS` binding.
-2. **Check the Worker name.** It must match `name` in `wrangler.toml` (`intervals-mcp`). If you named the Worker something else, change it in the file.
-3. **Connect the repo.** In Cloudflare, open *Workers & Pages → intervals-mcp → Settings → Builds → Connect*, then pick GitHub and `Naidze/intervals-icu-mcp`. Set:
+2. **Check the Worker name.** It must match `name` in `wrangler.toml` (`watts-next`). If you named the Worker something else, change it in the file.
+3. **Connect the repo.** In Cloudflare, open *Workers & Pages → watts-next → Settings → Builds → Connect*, then pick GitHub and `Naidze/intervals-icu-mcp`. Set:
    - **Branch:** `main`
    - **Build command:** `npm test`
    - **Deploy command:** `npx wrangler deploy`
@@ -147,6 +147,17 @@ Every push to `main` runs the tests and then deploys, using Cloudflare **Workers
 Secrets (`INVITE_CODE`, `ADMIN_TOKEN`, `PATH_TOKEN`, `INTERVALS_API_KEY`, `INTERVALS_CLIENT_ID`, `INTERVALS_CLIENT_SECRET`) stay in Cloudflare. Deploys keep them, and they never go in the repo.
 
 **Day to day**: edit, run `npm test` locally, commit, then push to `main` and it's live about a minute later. If the tests fail, nothing is deployed.
+
+### Two Workers
+
+Watts Next is the Worker `watts-next` (`wrangler.toml`) and the connector is `intervals-mcp` (`wrangler.mcp.toml`), both from this repo. They reach each other only through service bindings, which aren't on the internet, and only for what `src/bridge/links.ts` lists. Each has its own secrets, `CREDENTIALS_KEY` included.
+
+Until the switch, `watts-next` answers for both and `intervals-mcp` passes everything on to it. In this order:
+
+1. **Rename** today's Worker from `intervals-mcp` to `watts-next` in Cloudflare (*Settings*), **before** a commit with the new name reaches `main`.
+2. **Merge**, and check that watts-next.cc and the connector work.
+3. **Create** the Worker `intervals-mcp` from this repo: branch `main`, build command `npm test`, deploy command `npx wrangler deploy -c wrangler.mcp.toml`, no builds for other branches. Add the secrets listed at the end of `wrangler.mcp.toml`. `/status` at its workers.dev address must say `"ready": true`.
+4. **Switch**: `MCP_LIVE` and the routes in `wrangler.mcp.toml`, and the `MCP` binding in `wrangler.toml` (the comment in `wrangler.mcp.toml` has them). Members stay connected: each stored sign-in is handed over to the connector's own key the first time it's used. After that, going back to one Worker would ask those members to sign in again.
 
 **Local dev**: run `npm install`, copy `.dev.vars.example` to `.dev.vars`, then run `npm run dev`.
 
@@ -265,7 +276,7 @@ Watts Next is a training coach in the same Worker (the app name in page titles, 
 
 TypeScript modules. Wrangler bundles them from `src/index.ts`; `npm test` type-checks with `tsc` and runs the tests with `tsx`. Shared types (the Worker's `Env`, the plan, sessions, workouts) are in `src/types.ts`. Watts Next's CSS all goes through Tailwind: `src/train/styles/app.css` (the app's colours as Tailwind colours, no CSS reset) pulls in the app's own component styles (`base.css`, which imports one small file per component from `styles/components/` in a fixed order, in the `components` layer under Tailwind's utilities) and is built by `npm run css` into `src/train/styles/tailwind.gen.ts` (not committed), which the page shell inlines. The CSS files are formatted with Prettier (`npm run format:css`); the build minifies them. `npm test`, `npm run demo` and every `wrangler` deploy, preview or dev run build it first. Pages are `.tsx`, rendered to HTML on the Worker with Hono's JSX (`hono/jsx`, the only runtime dependency; no browser framework): text is escaped automatically, and `src/train/jsx.ts` has `render` (JSX to string) and `Raw` (an HTML string placed as it is, used for the SVG icons).
 
-The connector (`src/mcp.ts`, `users.ts`, `oauth/`, `pages/`) and Watts Next (`src/train/`, `src/db/`) don't import each other or read each other's records; both use the shared `src/intervals/`, `src/garmin/`, `credentials.ts`, `texts.ts` and `util.ts`. Only the router and `src/bridge.ts` know both. A test checks this.
+The connector (`src/mcp.ts`, `users.ts`, `oauth/`, `pages/`) and Watts Next (`src/train/`, `src/db/`) don't import each other or read each other's records; both use the shared `src/intervals/`, `src/garmin/`, `credentials.ts`, `texts.ts` and `util.ts`. Only the router, `src/bridge/` and `src/workers/` know both. A test checks this.
 
 | Path | What's in it |
 | --- | --- |
@@ -276,7 +287,9 @@ The connector (`src/mcp.ts`, `users.ts`, `oauth/`, `pages/`) and Watts Next (`sr
 | `src/util.ts` | Hashing, tokens, HTML escaping, date and number helpers |
 | `src/users.ts` | Connector members: finding one by OAuth subject, their access and their Garmin key |
 | `src/credentials.ts` | Stored credentials for both sides: encrypting them, and which one to use (`withCred`) |
-| `src/bridge.ts` | The only place where the connector and Watts Next touch each other's records: a new Intervals.icu token goes to both (they share one Intervals.icu app), and what they used to share is copied over once |
+| `src/bridge/` | All that the connector and Watts Next ask of each other: the list (`links.ts`) and each side's end of it (`mcp.ts`, `watts.ts`) |
+| `src/workers/` | The two Workers' entry files: `watts.ts` and `mcp.ts` (requests in `mcpfetch.ts`) |
+| `src/connector.ts` | The connector's routes |
 | `src/mcp.ts` | The connector's stateless HTTP transport |
 | `src/mcprpc.ts` | The MCP's answers to JSON-RPC messages (tool list, tool calls), for the connector and for Watts Next's coach, which is a client of it (`src/train/coachtools.ts`). A tool added to the MCP reaches the coach by itself |
 | `src/intervals/` | `api.ts` (Intervals.icu client, API key or Bearer token), `oauth.ts` (Connect Intervals.icu), `format.ts` (records to text), `tools.ts` (tool definitions and calls) |

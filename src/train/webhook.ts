@@ -8,9 +8,9 @@
 // "Connect" in /train/settings so your account authorises the app (webhooks are only sent for athletes who did).
 
 import { report } from "./alerts.js";
-import { tokenRenewed } from "../bridge.js";
 import { SCOPES, athleteKey } from "../intervals/oauth.js";
 import { timingSafeEqual } from "../util.js";
+import { tokenRenewed } from "./account.js";
 import { athleteInfo, getOwner } from "./owner.js";
 import { listRiders, riderEnv, riderRecord, withClaudeKey } from "./rider.js";
 import { mayUseData } from "./consent.js";

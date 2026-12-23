@@ -1,17 +1,37 @@
 // Connector members: looking one up from an OAuth subject, their Intervals.icu access and their optional Garmin key.
 // Member records are KV user:<hash>, found via athlete:<id>. Watts Next keeps its own (src/train/account.ts); what
-// the two still have to tell each other is in src/bridge.ts.
+// the two still have to tell each other is in src/bridge/links.ts.
 
-import { legacyOwner, sealRecord, withCred, withGarminKey } from "./credentials.js";
+import { SECRET_FIELDS, legacyOwner, sealRecord, withCred, withGarminKey } from "./credentials.js";
 import { garminTokenKey } from "./garmin/api.js";
-import { sealSecret } from "./util.js";
+import { openSecret, sealSecret } from "./util.js";
 import type { Env } from "./types.js";
 
 // A member's record as stored, and the KV key it's under; null when the athlete isn't a member.
 export async function findMember(env: Env, athleteId: any): Promise<{ key: string; rec: any } | null> {
   const hash = athleteId && env.USERS ? await env.USERS.get("athlete:" + athleteId) : null;
   const rec = hash ? await env.USERS.get<any>("user:" + hash, "json") : null;
-  return rec ? { key: "user:" + hash, rec } : null;
+  return rec ? { key: "user:" + hash, rec: await handover(env, "user:" + hash, rec) } : null;
+}
+
+// In its own Worker the connector has its own CREDENTIALS_KEY. A record it can't open was saved with the key both sides
+// had before: Watts Next opens it, and it's saved with the connector's key, once per record.
+async function handover(env: Env, key: string, rec: any) {
+  if (!env.WATTS || !env.CREDENTIALS_KEY || env.MCP_LIVE !== "1") return rec;
+  const fields = SECRET_FIELDS.filter((f) => typeof rec[f] === "string" && rec[f].startsWith("enc:"));
+  const opened = await Promise.all(fields.map((f) => openSecret(env, rec[f]).then(() => true, () => false)));
+  const shut = fields.filter((_, i) => !opened[i]);
+  if (!shut.length) return rec;
+  try {
+    const plain = await env.WATTS.open(shut.map((f) => rec[f]));
+    const out = { ...rec };
+    for (const [i, f] of shut.entries()) if (plain[i]) out[f] = await sealSecret(env, plain[i]);
+    if (plain.some(Boolean)) await env.USERS.put(key, JSON.stringify(out));
+    return out;
+  } catch (e: any) {
+    console.log("stored sign-in not handed over:", String(e?.message || e));
+    return rec; // tried again next time
+  }
 }
 
 // The member an OAuth grant belongs to: "owner" (legacy PATH_TOKEN setup) or an Intervals.icu athlete id.
@@ -22,12 +42,40 @@ export async function userForSub(sub: string, env: Env) {
 }
 
 // Save a fresh token on a member's record. Returns false when the athlete isn't a member. Sign-ins go through
-// tokenRenewed (src/bridge.ts), which calls this.
+// tokenRenewed below, or come from Watts Next (src/bridge/mcp.ts).
 export async function saveMemberToken(env: Env, athleteId: any, accessToken: any, scope = "") {
   const m = await findMember(env, athleteId);
   if (!m) return false;
   await env.USERS.put(m.key, JSON.stringify({ ...(await sealRecord(env, m.rec)), accessToken: await sealSecret(env, accessToken), scope, tokenSavedAt: new Date().toISOString() }));
   return true;
+}
+
+// Someone signed in with Intervals.icu here: the new token is for Watts Next too, if they use it. Returns true when
+// they're a member.
+export async function tokenRenewed(env: Env, athleteId: any, accessToken: any, scope = "") {
+  const [member] = await Promise.all([
+    saveMemberToken(env, athleteId, accessToken, scope),
+    env.WATTS?.signedIn(String(athleteId), accessToken, scope).catch((e: any) => console.log("Watts Next didn't get the new token:", String(e?.message || e))),
+  ]);
+  return member;
+}
+
+// A member with the Garmin key they saved in Watts Next, when it's the newer one: asked for by their own athlete id,
+// kept on their member record, and never asked for again (garminOwn).
+export async function withWattsGarmin(env: Env, user: any) {
+  if (!user?.athleteId || user.garminOwn || !env.WATTS) return user;
+  const id = String(user.athleteId);
+  try {
+    const [theirs, m] = await Promise.all([env.WATTS.garminKey(id), findMember(env, id)]);
+    if (!m) return user;
+    const newer = theirs && (!m.rec.garminKey || String(theirs.garminSavedAt || "") > String(m.rec.garminSavedAt || ""));
+    const garmin = newer ? { garminKey: await sealSecret(env, theirs.garminKey), garminSavedAt: theirs.garminSavedAt } : {};
+    await env.USERS.put(m.key, JSON.stringify(await sealRecord(env, { ...m.rec, ...garmin, garminOwn: true })));
+    return { ...user, ...garmin, garminOwn: true };
+  } catch (e: any) {
+    console.log("Garmin key not copied:", String(e?.message || e));
+    return user; // tried again on the next request
+  }
 }
 
 // The Garmin key a member's Garmin tools use: only ever the member's own, never anyone else's (Garmin's terms say a

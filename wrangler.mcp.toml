@@ -1,0 +1,36 @@
+# The MCP connector's own Worker: watts-next.cc/mcp and its earlier address. Watts Next's is wrangler.toml.
+# Deployed by its own Workers Builds project: npx wrangler deploy -c wrangler.mcp.toml (README, "Two Workers").
+name = "intervals-mcp"
+main = "src/workers/mcp.ts"
+compatibility_date = "2026-10-01"
+keep_vars = true
+workers_dev = true
+
+# Not switched on yet: every request goes on to Watts Next's Worker, which still has the connector too. To switch, add
+#   [vars]
+#   MCP_LIVE = "1"
+#   routes = the connector's addresses. They're more specific than Watts Next's, so they win:
+#     naidzinavicius.dev/intervals-mcp/*, naidzinavicius.dev/.well-known/oauth-*, watts-next.cc/mcp, watts-next.cc/mcp/*,
+#     watts-next.cc/.well-known/oauth-*
+# and in wrangler.toml a service binding MCP to this Worker's McpLink.
+
+[observability]
+enabled = true
+
+# Members, sign-ins and the editable texts: the same namespace as before, so nobody has to connect again.
+[[kv_namespaces]]
+binding = "USERS"
+id = "acf53130e469421785d01412cded9ef0"
+
+# Watts Next, for new Intervals.icu tokens and error emails (src/bridge/links.ts).
+[[services]]
+binding = "WATTS"
+service = "watts-next"
+entrypoint = "WattsLink"
+
+# The connector's pictures (public/mcp/).
+[assets]
+directory = "./public"
+
+# Secrets, in Cloudflare: INVITE_CODE, ADMIN_TOKEN, INTERVALS_CLIENT_ID, INTERVALS_CLIENT_SECRET, CREDENTIALS_KEY (its own, any
+# long random text; stored sign-ins are handed over once, src/users.ts). /status says which are missing.

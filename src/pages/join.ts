@@ -5,7 +5,6 @@
 // with Intervals.icu there too (src/oauth/). There are no personal connector URLs and no API-key sign-up any more.
 // Joining doesn't ask for a Garmin key: members add their own later at /garmin.
 
-import { tokenRenewed } from "../bridge.js";
 import { APP_NAME, LOGO_URL, MCP_URL, OLD_HOST, WATTS_HOST } from "../config.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { resourceOf } from "../oauth/common.js";
@@ -13,6 +12,7 @@ import { getConfig } from "../texts.js";
 import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
 import { chatArt } from "./art.js";
 import { BRAND, HELP_BUTTON, HERO_CSS, page } from "./layout.js";
+import { findMember, tokenRenewed } from "../users.js";
 import type { Env } from "../types.js";
 
 const JOIN_CSS = `${HERO_CSS}
@@ -73,11 +73,10 @@ export async function createMember(env: Env, { athleteId, name, apiKey = null, a
   if (accessToken && athleteId) await tokenRenewed(env, athleteId, accessToken, scope);
   let keep: any = { garminOwn: true };
   if (athleteId) {
-    const prev = await env.USERS.get("athlete:" + athleteId);
-    if (prev) {
-      const old = await env.USERS.get<any>("user:" + prev, "json");
-      if (old) keep = { garminOwn: old.garminOwn, garminKey: old.garminKey, garminSavedAt: old.garminSavedAt };
-      await env.USERS.delete("user:" + prev);
+    const old = await findMember(env, athleteId);
+    if (old) {
+      keep = { garminOwn: old.rec.garminOwn, garminKey: old.rec.garminKey, garminSavedAt: old.rec.garminSavedAt };
+      await env.USERS.delete(old.key);
     }
   }
   const hash = await sha256(randomToken());

@@ -22,11 +22,19 @@ export async function isOwner(user: any, env: Env) {
 }
 
 // Save a fresh Intervals.icu token on a rider's record, if they have one. Sign-ins go through tokenRenewed
-// (src/bridge.ts), which calls this.
+// below, or come from the connector (src/bridge/watts.ts).
 export async function saveAccountToken(env: Env, athleteId: any, accessToken: any, scope = "") {
   const rec = athleteId ? await readAccount(env, athleteId) : null;
   if (!rec) return;
   await env.USERS.put(accountKey(athleteId), JSON.stringify({ ...(await sealRecord(env, rec)), accessToken: await sealSecret(env, accessToken), scope, savedAt: new Date().toISOString() }));
+}
+
+// Someone signed in with Intervals.icu here: the new token is for the connector too, if they're a member there.
+export async function tokenRenewed(env: Env, athleteId: any, accessToken: any, scope = "") {
+  await Promise.all([
+    saveAccountToken(env, athleteId, accessToken, scope),
+    env.MCP?.signedIn(String(athleteId), accessToken, scope).catch((e: any) => console.log("the connector didn't get the new token:", String(e?.message || e))),
+  ]);
 }
 
 // The rider's Garmin key, for garminGet. Its 24-hour token is cached apart from the connector's, so different keys on
