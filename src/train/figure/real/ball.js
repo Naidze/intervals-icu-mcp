@@ -38,21 +38,34 @@ export function onBall(each, c, r, forward) {
   return most < -1e8 ? 0 : most - PRESS;
 }
 
-// Both palms on the ball. `at`: where on it, from its middle (ahead, up, out), turning with the chest unless `still`. The fingers
-// point away from the shoulders. A ball in the hands comes closer when the arms don't reach it.
-const round = (spot, { still, point } = {}) => ({ z, at, chest, out, reach, p, prop, scale }) => {
-  const s = z > 0 ? "R" : "L", o = out[s], c0 = middle(p, prop, scale), r = sizeOf(prop) * scale;
-  const u = V(spot[0], spot[1], z * spot[2]).normalize(), far = c0.clone().sub(at);
-  if (!still) { // ahead: the way from the shoulders to the ball
-    const side = V(0, 0, z).applyQuaternion(chest), on = square(far.clone(), side), top = V().crossVectors(side, on).multiplyScalar(z);
-    u.copy(side).multiplyScalar(spot[2]).addScaledVector(on, spot[0]).addScaledVector(top, spot[1]).normalize();
+// Which way the forearm points with the wrist at `to`: the elbow bends towards `el`.
+const forearm = (at, to, [upper, fore], el) => {
+  const way = to.clone().sub(at), d = Math.min(way.length(), upper + fore - 0.1), along = (upper * upper - fore * fore + d * d) / (2 * d);
+  way.normalize();
+  return to.clone().sub(at).addScaledVector(way, -along).addScaledVector(square(el.clone(), way), -Math.sqrt(Math.max(0, upper * upper - along * along))).normalize();
+};
+// Both palms on the ball. `at`: where on it, from its middle (ahead, up, out), turning with the chest unless it lies `still`. The fingers
+// go on where the forearm points, so the wrist stays straight, or to `point`. A ball in the hands comes closer when the
+// arms don't reach it.
+const round = (spot, { still, point, away } = {}) => ({ z, at, chest, out, reach, long, p, prop, scale }) => {
+  const s = z > 0 ? "R" : "L", o = out[s], c0 = middle(p, prop, scale), r = sizeOf(prop) * scale, u = V(spot[0], spot[1], z * spot[2]).normalize();
+  const far = c0.clone().sub(at), side = V(0, 0, z).applyQuaternion(chest), hd = point ? V(point[0], point[1], z * point[2]) : far.clone();
+  let to;
+  for (let n = 0; n < (point ? 1 : 6); n++) {
+    if (!still) { // out to the side, and `spot[0]` further round the way the fingers go
+      const on = square(hd.clone(), side);
+      u.copy(side).multiplyScalar(spot[2]).addScaledVector(on, spot[0]).normalize();
+    }
+    square(hd, u);
+    to = c0.clone().addScaledVector(u, r + 2.6 * scale).addScaledVector(hd, -8.2 * scale);
+    if (!point) hd.lerp(forearm(at, to, long, o.el), 0.6);
   }
-  const hd = square(point ? V(point[0], point[1], z * point[2]) : far.clone(), u), pm = u.clone().negate();
-  const to = c0.clone().addScaledVector(u, r + 2.6 * scale).addScaledVector(hd, -8.2 * scale), over = to.distanceTo(at) - (reach - 0.8);
+  square(hd, u);
+  const pm = u.clone().negate(), over = to.distanceTo(at) - (reach - 0.8);
   out.ball ||= c0.clone();
   if (over > 0 && !still) { const back = at.clone().sub(to).setLength(over); if (p.g ?? 1) out.ball.add(back.clone().multiplyScalar(0.5 * (p.g ?? 1))); to.add(back); }
-  // Let go of: thrown (g), or this hand reaches away.
-  const k = p.g ?? 1, gone = still ? Math.max(0, Math.min(1, (o.to.distanceTo(to) - 10 * scale) / (16 * scale))) : 0, w = Math.min(1, k * 1.6) * (1 - gone * gone * (3 - 2 * gone));
+  // Let go of: thrown (g), or this hand reaches `away`.
+  const k = p.g ?? 1, gone = away ? Math.max(0, Math.min(1, (o.to.distanceTo(to) - 10 * scale) / (16 * scale))) : 0, w = Math.min(1, k * 1.6) * (1 - gone * gone * (3 - 2 * gone));
   return { to: o.to.clone().lerp(to, w), el: o.el, hd, pm };
 };
 // Forearms or hands laid on top of the ball: palms down on it.
@@ -60,17 +73,17 @@ const over = ({ z, at, out, p, prop, scale }) => {
   const o = out[z > 0 ? "R" : "L"], c = middle(p, prop, scale), hand = o.to.clone(), pm = c.sub(hand).normalize();
   return { to: o.to, el: o.el, pm, hd: square(V(1, 0, z * -0.12), pm) };
 };
-const HOLD = [4, 14, 14, 16, 18], FLAT = [-6, 8, 8, 8, 10], AROUND = [-0.1, -0.15, 1];
+const HOLD = [4, 14, 14, 16, 18], FLAT = [-6, 8, 8, 8, 10], AROUND = [-0.12, 0, 1];
 
 /** Finer points (finer.js). `headHeld` and `hug`: hands behind the head, and on the shoulders. */
 export const ballFiner = (headHeld, hug) => ({
   ballcurl: () => ({ gaze: 0.62 }),
-  ballthrust: () => ({ hand: hug, fingers: [10, 24, 26, 28, 30], gaze: 0.85 }),
-  ballcrunch: (k) => ({ hand: hug, fingers: [10, 24, 26, 28, 30], arch: 22 - 55 * k, gaze: 0.9 }),
+  ballthrust: () => ({ hand: hug(0), fingers: [10, 24, 26, 28, 30], gaze: 0.85 }),
+  ballcrunch: (k) => ({ hand: hug(0), fingers: [10, 24, 26, 28, 30], arch: 22 - 55 * k, gaze: 0.9 }),
   ballext: (k) => ({ hand: headHeld, fingers: [10, 22, 22, 24, 28], arch: -26 + 32 * k, gaze: 0.85 }),
   ballback: (k) => ({ arch: 8 + 30 * k, gaze: 1.1 }),
   ballroll: () => ({ hand: over, fingers: FLAT }), ballpray: () => ({ hand: over, fingers: FLAT }), ballstir: () => ({ hand: over, fingers: [30, 50, 52, 54, 56] }),
-  balldead: () => ({ hand: round([-1, 0.1, 0.35], { still: true, point: [0, 1, 0] }), fingers: FLAT }),
+  balldead: () => ({ hand: round([-1, 0.1, 0.35], { still: true, away: true, point: [0, 1, 0] }), fingers: FLAT }),
   ...Object.fromEntries("mbslam mbthrust mbtwist mbchop mbchest mblunge mbsitup".split(" ").map((id) => [id, () => ({ hand: round(AROUND), fingers: HOLD })])),
-  mbpush: () => ({ hand: round([-0.1, 0.75, 0.75], { still: true, point: [1, -0.1, 0] }), fingers: HOLD }),
+  mbpush: () => ({ hand: round([0.05, 0.72, 0.7], { still: true, point: [0.7, -0.6, 0.5] }), fingers: HOLD }),
 });

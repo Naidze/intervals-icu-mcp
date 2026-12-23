@@ -694,6 +694,15 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   // The movement itself: 60 moments of every round.
   const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const odd = [];
+  // A foot that lands somewhere else on the floor gets there through the air.
+  const slides = Object.keys(MOVES).filter((id) => MOVES[id].step).filter((id) => {
+    const x = MOVES[id], n = x.fr.length, up = (s, i, u) => jointsAt(x, (i + u) / n)[s].ankle;
+    return x.fr.some((_, i) => ["near", "far"].some((s) => {
+      const a = up(s, i, 0), b = up(s, i, 1), far = Math.hypot(a[0] - b[0], a[2] - b[2]);
+      return far > 10 && !(x.walk && b[0] < a[0]) && Math.max(...Array.from({ length: 20 }, (_, k) => up(s, i, k / 20)[1])) < Math.max(a[1], b[1]) + 4;
+    }));
+  });
+  assert(!slides.length, `gym: feet step instead of sliding (${slides.join(", ")})`);
   for (const id of ids) {
     const x = MOVES[id], J = Array.from({ length: 60 }, (_, i) => jointsAt(x, i / 60));
     for (const s of ["near", "far"]) {

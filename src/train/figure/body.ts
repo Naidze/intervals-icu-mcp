@@ -39,18 +39,71 @@ const step = (a: number, b: number, t: number) => {
 // ---------- the pose at a moment ----------
 const THIGH = 42, SHIN = 40, TRUNK = 48, UPPER = 27, FORE = 25;
 const mix = (a: number[], b: number[], k: number) => a.map((v, i) => v + (b[i] - v) * k);
-/** The two poses around `ph` (0-1) of one round and how far between them. A stretch eases in, holds and eases out. */
+/** The two poses around `ph` (0-1) of one round and how far between them, before easing. */
+function phase(x: Move, ph: number): [Pose, Pose, number] {
+  const n = x.fr.length, s = ph * n, i = Math.floor(s) % n, u = s - Math.floor(s);
+  // A short rest at each end, except in quick hops and while walking.
+  return [x.fr[i], x.fr[(i + 1) % n], (x.sec ?? 4) > 1 && !flows(x) ? Math.min(1, Math.max(0, (u - 0.1) / 0.8)) : u];
+}
+/** Walking goes on evenly. */
+const flows = (x: Move) => x.walk && !x.step;
+const soft = (u: number) => (1 - Math.cos(Math.min(1, Math.max(0, u)) * Math.PI)) / 2;
+/** The same, eased. A stretch eases in, holds and eases out. */
 function between(x: Move, ph: number): [Pose, Pose, number] {
-  const n = x.fr.length, s = ph * n, i = Math.floor(s) % n;
-  let A = x.fr[i], B = x.fr[(i + 1) % n], u = s - Math.floor(s);
-  if ((x.sec ?? 4) > 1) u = Math.min(1, Math.max(0, (u - 0.1) / 0.8)); // a short rest at each end, except in quick hops
-  let k = (1 - Math.cos(u * Math.PI)) / 2;
-  if (x.ease) {
-    A = x.fr[0];
-    B = x.fr[1];
-    k = (1 - Math.cos(Math.PI * Math.min(1, ph / 0.2, (1 - ph) / 0.2))) / 2;
+  if (x.ease) return [x.fr[0], x.fr[1], soft(Math.min(ph / 0.2, (1 - ph) / 0.2))];
+  const [A, B, u] = phase(x, ph);
+  return [A, B, soft(u)];
+}
+/** How many small steps a foot takes from one pose to the next (`step: 2`). */
+const SMALL = 3;
+/** A foot in an even walk, `u` (0-1) of the way round from where its heel lands: [x, y] of the ankle and the foot's angle.
+ * On the floor it goes back at a steady pace and rolls onto the toes; then it swings forward. */
+function stride(u: number): [XY, number] {
+  const FRONT = 140, BACK = 98, STAND = 0.58, on = u / STAND, s = (u - STAND) / (1 - STAND);
+  if (on < 1) {
+    const a = 5 + 15 * soft(on / 0.2) + 28 * soft((on - 0.55) / 0.9);
+    return [[FRONT + (BACK - FRONT) * on, 164 - Math.max(0, a - 20) * 0.24], a];
   }
-  return [A, B, k];
+  // It leaves and lands at the pace of the floor.
+  const m = ((BACK - FRONT) / STAND) * (1 - STAND), a0 = stride(STAND - 1e-6)[1], up = 164 - Math.max(0, a0 - 20) * 0.24;
+  const x = BACK + (FRONT - BACK) * s * s * (3 - 2 * s) + m * (s * (1 - s) * (1 - s) - s * s * (1 - s));
+  return [[x, up + (164 - up) * s - 11 * Math.sin(s * Math.PI)], a0 + 14 * Math.sin(Math.min(1, s / 0.6) * Math.PI) * (1 - s) + (5 - a0) * soft(s)];
+}
+/** A foot that changes its place on the floor lifts, swings and lands instead of sliding: before the body sinks, after
+ * it has come up. While walking (`walk`) only the foot that goes forward does; the other one stands, and the floor passes by. */
+function stepped(x: Move, ph: number, near: boolean, foot: XYZ): XYZ {
+  const [A, B, u] = phase(x, ph), at = (o: Pose): XYZ => (near ? o.A : o.A2) ?? [...(near ? o.f : o.f2), foot[2]];
+  const a = at(A), b = at(B), d = Math.hypot(b[0] - a[0], b[2] - a[2]);
+  if (d < 10 || (x.walk && b[0] < a[0])) return foot;
+  let k: number, up: number;
+  if (x.step === 2) { // small steps, one foot after the other
+    const v = u * SMALL - (near ? 0 : 0.5), n = Math.max(0, Math.min(SMALL - 1, Math.floor(v))), w = Math.min(1, Math.max(0, (v - n) * 2));
+    k = (n + soft(w)) / SMALL;
+    up = 6 * Math.sin(w * Math.PI);
+  } else {
+    const down = B.h[1] - A.h[1], [from, to] = down > 3 ? [0, 0.6] : down < -3 ? [0.4, 1] : [0.05, 0.95], w = Math.min(1, Math.max(0, (u - from) / (to - from)));
+    k = soft(w);
+    up = (8 + d * 0.08) * Math.sin(w * Math.PI);
+  }
+  const v = mix(a, b, k) as XYZ;
+  return [v[0], v[1] - up, v[2]];
+}
+/** The pose between moments that come when they come (`beat`), as in a jump: one flowing line through all of them,
+ * never past them. */
+function onBeat({ fr, beat }: Move, ph: number): Pose {
+  const n = fr.length, time = (i: number) => beat![((i % n) + n) % n] + Math.floor(i / n), o: any = {};
+  let i = n - 1;
+  while (i > 0 && beat![i] > ph) i--;
+  const wide = time(i + 1) - time(i), u = (ph - time(i)) / wide, from: any = fr[i];
+  // How fast it goes at frame `j`: still where it turns or rests.
+  const line = (at: (o: any) => number) => {
+    const v = (j: number) => at(fr[((j % n) + n) % n]), slope = (j: number) => (v(j + 1) - v(j)) / (time(j + 1) - time(j));
+    const speed = (j: number) => { const a = slope(j - 1), b = slope(j); return a * b > 0 ? (2 * a * b) / (a + b) : 0; };
+    const w = u * u * (3 - 2 * u);
+    return v(i) + (v(i + 1) - v(i)) * w + wide * (speed(i) * u * (1 - u) * (1 - u) - speed(i + 1) * u * u * (1 - u));
+  };
+  for (const q in from) o[q] = Array.isArray(from[q]) ? from[q].map((_: number, d: number) => line((p) => p[q][d])) : line((p) => p[q] ?? 0);
+  return o;
 }
 /** One smooth line through all the poses and back to the first. */
 function flowing(fr: any[], ph: number): Pose {
@@ -62,6 +115,7 @@ function flowing(fr: any[], ph: number): Pose {
 /** The pose at a moment of one round. */
 export function poseAt(x: Move, ph: number): Pose {
   if (x.flow) return flowing(x.fr, ph);
+  if (x.beat) return onBeat(x, ph);
   const [A, B, k]: any = between(x, ph), o: any = {};
   for (const q in A) o[q] = Array.isArray(A[q]) ? mix(A[q], B[q] || A[q], k) : A[q] + ((B[q] ?? A[q]) - A[q]) * k;
   return o;
@@ -127,7 +181,14 @@ export function jointsAt(x: Move, ph: number, woman = false): Joints {
   const side = (s: 1 | -1): Side => {
     const near = s > 0;
     let f = near ? p.f : p.f2;
-    const A = near ? p.A : p.A2, K = near ? p.K : p.K2, W = near ? p.W : p.W2, Q = near ? p.Q : p.Q2;
+    let A = near ? p.A : p.A2, pitch = near ? p.a : p.a2;
+    if (flows(x)) [f, pitch] = stride((ph + (near ? 0 : 0.5)) % 1);
+    if (x.step) {
+      const v = stepped(x, ph, near, A ?? [...f, 0]);
+      if (A) A = v;
+      else f = [v[0], v[1]];
+    }
+    const K = near ? p.K : p.K2, W = near ? p.W : p.W2, Q = near ? p.Q : p.Q2;
     const hip = add(hips, [0, 0, 8 * s]);
     let knee: XYZ, ankle: XYZ, elbow: XYZ, wrist: XYZ;
     if (A) [knee, ankle] = ik3(hip, V(A, A[2]), THIGH, SHIN, K ? [K[0], -K[1], K[2]] : [1, 0, 0]);
@@ -182,7 +243,7 @@ export function jointsAt(x: Move, ph: number, woman = false): Joints {
       elbow = V(e2, z0 + (x.ez ?? 17) * s);
       wrist = V(h2, z0 + (x.hz ?? 14) * s);
     }
-    return { hip, knee, ankle, shoulder, elbow, wrist, a: near ? p.a : p.a2 };
+    return { hip, knee, ankle, shoulder, elbow, wrist, a: pitch };
   };
   return { pose: p, neck, hips, tw, near: side(1), far: side(-1) };
 }
@@ -626,7 +687,7 @@ export function bounds(x: Move, at?: number[]): { at: XYZ; w: number; h: number;
   const lo: XYZ = [1e9, 0, 1e9], hi: XYZ = [-1e9, 0, -1e9], C = {} as Colors;
   for (const k of ["skin", "shirt", "shorts", "shoe", "white", "eye", "hair", "lip", "main", "help", "body", "muscle", "prop", "prop2", "metal", "wall", "shadow"] as const) C[k] = [0, 0, 0];
   const bare: Move = { ...x, prop: x.prop === "gball-wall" ? "gball" : x.prop?.startsWith("wall") || x.prop?.startsWith("bar") ? undefined : x.prop };
-  for (const ph of at || (x.fr.length > 2 ? x.fr.map((_, i) => i / x.fr.length) : [0, 0.5])) {
+  for (const ph of at || x.beat || (x.fr.length > 2 ? x.fr.map((_, i) => i / x.fr.length) : [0, 0.5])) {
     const { p } = build(bare, ph, C);
     for (let i = 0; i < p.length; i++) {
       lo[i % 3] = Math.min(lo[i % 3], p[i]);

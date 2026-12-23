@@ -17,14 +17,19 @@ const MID = { u: 55 * RAD, f: 40 * RAD, t: 111 * RAD };
 // What rests on the floor or a seat: the body settles on it, whatever the size of the person. `leg`: the kneeling shin
 // comes along; `arm`: they lean on a forearm. Seats: how high, in poses.ts centimetres.
 const RESTS = Object.fromEntries([
-  ..."deadbug gluteb bridge gmarch hamwalk floorpress crunch situp russian legraise hollow superman hamst fig4 knee butterfly seattwist lyingtwist clam sideleg".split(" ").concat(LYING).map((id) => [id, {}]),
-  ..."kneepush birddog openrot adductor child lats nordic hipflex anklerock pigeon cobra abwheel".split(" ").map((id) => [id, { leg: 1 }]),
-  ..."plank sideplank copenhagen".split(" ").map((id) => [id, { arm: 1 }]),
+  ..."deadbug gluteb bridge gmarch hamwalk floorpress crunch situp russian legraise hollow superman hamst fig4 knee butterfly seattwist lyingtwist cobra clam sideleg".split(" ").concat(LYING).map((id) => [id, {}]),
+  ..."kneepush birddog openrot adductor child lats nordic hipflex anklerock pigeon abwheel".split(" ").map((id) => [id, { leg: 1 }]),
+  ..."plank sideplank".split(" ").map((id) => [id, { arm: 1 }]), ["copenhagen", { arm: 1, foot: 43 }],
   ["benchpress", { seat: 41.9 }], ["latpull", { seat: 39 }], ["cablerow", { seat: 32.5 }], ["legext", { seat: 42.5 }], ["legcurl", { seat: 42.5 }],
 ]);
 
 // How far a free ankle points or pulls up before it gives way (degrees from a right angle), and what a foot can stand on.
 const POINT = 20, PULL = -15, ON = /^(box|bench|press|row|pad|bar-up$)/;
+
+// Dumbbells that hang beside the legs.
+const BESIDE = new Set(["dbsplit", "row", "farmer"]);
+// How far a shoulder drops when the arm hangs down, and rises when it reaches up (degrees at the collarbone).
+const DROP = 11, RISE = 24;
 
 // ---------- the file: gzipped, a JSON header, then plain number arrays ----------
 async function read(url) {
@@ -236,6 +241,34 @@ export async function athlete(who, file, jointsAt) {
   // Turns are kept within half a round of what a joint really does, so none jumps from +180 to -180 degrees.
   const wrap = (g, mid) => g - 2 * Math.PI * Math.round((g - mid) / (2 * Math.PI));
 
+  // How much further forward a bar or dumbbells across (`thick`: from the middle out) have to be to pass in front of the legs.
+  const LEG = [["hip", "knee", 9.4, 6.6], ["knee", "ankle", 6.6, 4.8]];
+  const ahead = ({ grip, side }, thick) => {
+    const bar = grip.R.clone().add(grip.L).multiplyScalar(0.5), from = bar.x, p = V();
+    for (let moved = true; moved && bar.x - from < 40; ) {
+      moved = false;
+      for (const s of ["R", "L"])
+        for (const [a, b, r1, r2] of LEG)
+          for (let i = 0; i <= 12; i++) {
+            const r = (r1 + ((r2 - r1) * i) / 12 + thick) * scale, over = Math.sqrt(Math.max(0, r * r - (p.copy(side[s][a]).lerp(side[s][b], i / 12).y - bar.y) ** 2));
+            if (over && bar.x < p.x + over - 0.05) { bar.x = p.x + over; moved = true; }
+          }
+    }
+    return bar.x - from;
+  };
+  // And how much further out a dumbbell that points ahead has to be to pass beside the leg.
+  const aside = ({ grip, side }, s) => {
+    const g = grip[s], z = rest[s].z, p = V();
+    let out = 0;
+    for (const [a, b, r1, r2] of LEG)
+      for (let i = 0; i <= 12; i++) {
+        p.copy(side[s][a]).lerp(side[s][b], i / 12);
+        const r = (r1 - 1 + ((r2 - r1) * i) / 12 + 5.6) * scale, over = r * r - (p.y - g.y) ** 2 - Math.max(0, Math.abs(p.x - g.x) - 12.4 * scale) ** 2;
+        if (over > 0) out = Math.max(out, z * (p.z - g.z) + Math.sqrt(over));
+      }
+    return Math.min(out, 9 * scale);
+  };
+
   /** The body at a moment (0-1) of an exercise. `fit`: finer points of one exercise (stance, hands, gaze). */
   function pose(x, ph, fit = {}) {
     const on = RESTS[x.id] || ROLLS[x.id] || BALLS[x.id], lift = V(), more = { lean: 0, tip: 0, feet: 0, arms: 0 };
@@ -258,12 +291,25 @@ export async function athlete(who, file, jointsAt) {
           out = solve(x, ph, fit, lift, on, more);
         }
       }
-    for (let n = 0; on && !on.lift && !on.steps && n < 3; n++) {
+    for (let n = 0; on && !on.lift && !on.steps && n < (on.foot ? 7 : 3); n++) {
       const d = (on.seat || 0) * scale - 0.6 - lowest(on.arm ? "arm" : on.seat ? "seat" : "body", out.M);
-      if (Math.abs(d) < 0.15) break;
+      // A foot up on something (`foot`: how high its ankle is then): the whole body tips until it lies there.
+      const v = on.foot ? V().subVectors(out.side.R.ankle, out.hips).length() : 0, e = v && out.side.R.ankle.clone().applyMatrix4(out.M).y - on.foot * scale;
+      if (Math.abs(d) < 0.15 && Math.abs(e) < 0.15) break;
       lift.addScaledVector(out.up, d);
-      out = solve(x, ph, fit, lift, on);
+      if (v) more.tip += e / v;
+      out = solve(x, ph, fit, lift, on, more);
     }
+    // A bar or dumbbells in the hands go past the legs, not through them.
+    const across = x.prop === "bar-h" ? 1.5 : x.id === "dbrdl" ? 5.6 : 0;
+    if (across || BESIDE.has(x.id))
+      for (let n = 0; n < 3; n++) {
+        const d = across ? ahead(out, across) : 0, [r, l] = across ? [0, 0] : [aside(out, "R"), aside(out, "L")];
+        if (Math.max(d, r, l) < 0.2) break;
+        more.bar = (more.bar || 0) + d;
+        more.out = { R: (more.out?.R || 0) + r, L: (more.out?.L || 0) + l };
+        out = solve(x, ph, fit, lift, on, more);
+      }
     // Not while the back bends the other way: then the belly is stretched, not folded.
     const flat = 1 - step(0, 15, fit.arch || 0), bend = (s) => flat * step(95 * RAD, 125 * RAD, Math.acos(Math.max(-1, Math.min(1, out.side[s].th.dot(V(0, -1, 0).applyQuaternion(B.root.R))))));
     look.deep.value.set(woman ? 0 : bend("R"), woman ? 0 : bend("L"));
@@ -277,6 +323,8 @@ export async function athlete(who, file, jointsAt) {
     const T = about(Z, lean), hips = world(j.hips).add(lift);
     const M = group.matrix, arch = (fit.arch || 0) * RAD, gaze = fit.gaze ?? 0.8, shrug = [fit.shrug || 0].flat(), chest = B.spine01.R;
     group.matrixAutoUpdate = false;
+    // A shoulder drops as its arm comes down to the side, and rises as it goes up over the head.
+    const hangs = (s) => { const o = s === "R" ? j.near : j.far, a = arr(o.elbow).sub(arr(o.shoulder)).normalize(), down = a.dot(world(j.hips).sub(world(j.neck)).normalize()); return DROP * step(0.45, 0.95, down) - RISE * step(0, 0.9, -down); };
     // Trunk: the pelvis leans, the spine takes the turn and a small curve.
     const trunk = () => {
       const root = B.root;
@@ -284,7 +332,7 @@ export async function athlete(who, file, jointsAt) {
       root.at.copy(root.h).sub(hip0).applyQuaternion(T).add(hips);
       ["spine05", "spine04", "spine03", "spine02", "spine01"].forEach((n, i) => place(n, about(Z, lean + arch * (i + 1) / 5).multiply(about(Y, (tw * (i + 1)) / 5))));
       for (const s of ["R", "L"]) {
-        place("clavicle." + s, chest.clone().multiply(about(V(1, 0, 0), rest[s].z * (shrug[s === "R" ? 0 : 1] ?? shrug[0]) * RAD)));
+        place("clavicle." + s, chest.clone().multiply(about(V(1, 0, 0), rest[s].z * (fit.shrug ? shrug[s === "R" ? 0 : 1] ?? shrug[0] : hangs(s)) * RAD)));
         place("shoulder01." + s, B["clavicle." + s].R);
         place("upperarm01." + s, chest);
       }
@@ -298,14 +346,14 @@ export async function athlete(who, file, jointsAt) {
           .multiply(new THREE.Matrix4().makeTranslation(-hips.x, -c.y, 0));
       }
     };
-    const neck = () => ["neck01", "neck02", "neck03", "head"].forEach((n, i) => place(n, about(Z, (lean + arch) * (1 + ((gaze - 1) * (i + 1)) / 4)).multiply(about(Y, tw * (1 - 0.05 * i)))));
+    const neck = () => ["neck01", "neck02", "neck03", "head"].forEach((n, i) => place(n, about(Z, lean + arch + ((fit.look == null ? (lean + arch) * gaze : fit.look * RAD) - lean - arch) * (i + 1) / 4).multiply(about(Y, tw * (1 - 0.05 * i)))));
     trunk();
     neck(); // before the hands, for those that hold the head
     // Hands that carry the body: it comes along until they reach.
-    const plan = holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, trunk, fit, more });
+    const plan = holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, trunk, fit, more, ahead: more.bar || 0, aside: more.out || { R: 0, L: 0 } });
     neck();
     const up = plan.up, out = { chest, hips, side: {}, grip: plan.grip, j, p, M, plan, up };
-    for (const s of ["R", "L"]) {
+    for (const s of fit.cross ? ["L", "R"] : ["R", "L"]) {
       const r = rest[s], o = s === "R" ? j.near : j.far, z = r.z;
       // ---- leg ----
       place("pelvis." + s, T);
@@ -319,13 +367,22 @@ export async function athlete(who, file, jointsAt) {
         ankle.copy(hip).add(th).add(sh);
         pole = perp(th.sub(sh), dir(hip, ankle));
       }
+      const lies = s === "R" && fit.cross;
+      if (lies) { // the ankle rests across the other thigh, the knee out to the side
+        const { hip: h, th, sh } = out.side.L;
+        ankle.copy(h).addScaledVector(th, lies[0] * r.l1).addScaledVector(perp(sh, th), -lies[1] * scale).add(V(0, 0, -lies[2] * scale));
+        pole = V(0, 0.1, 1);
+      }
+      // The leg straight out to the side: the foot goes as far as it reaches.
+      if (fit.wide === s) ankle.z = hip.z + z * Math.sqrt(Math.max(0, ((r.l1 + r.l2) * 0.997) ** 2 - (ankle.x - hip.x) ** 2 - (ankle.y - hip.y) ** 2));
       if (fit.knees) pole = V(Math.cos(fit.knees * RAD), 0, z * Math.sin(fit.knees * RAD));
       // No toe goes through the floor: the ankle comes up instead.
       const flat = turn(r.toe, Y, toe, Y), tip = V().crossVectors(toe, Y).normalize(), qA = about(tip, -sole).multiply(flat);
       const qB = about(tip, -sole * (1 - 0.8 * step(0.05, 0.45, sole) * (1 - step(1, 2.6, sole)))).multiply(flat), ft = B["foot." + s], tt = B["toe2-1." + s];
       const ends = [[9, -0.6, 0], [2, -2.4, 0], [9, 2.6, 0], [3, 0, 5], [3, 0, -5]].map(([a, b, c]) => tt.h.clone().sub(ft.h).applyQuaternion(qA).add(V(a * 0.9, b, c).applyQuaternion(qB)));
       const deep = Math.min(...ends.map((e) => e.add(ankle).applyMatrix4(M).y));
-      if (deep < 0) ankle.addScaledVector(up, -deep);
+      const follows = lies || fit.follow?.includes(s); // a foot on its side just follows the shin
+      if (deep < 0 && (!follows || fit.point)) ankle.addScaledVector(up, -deep);
       const leg = ik(hip, ankle, r.l1, r.l2, pole), th = dir(hip, leg.mid), sh = dir(leg.mid, leg.end), line = dir(hip, leg.end);
       const fw = perp(pole, line), side = V().crossVectors(line, fw), side0 = V().crossVectors(r.th, V(1, 0, 0)).normalize();
       const qT = turn(r.th, side0, th, side), qS = turn(r.sh, side0, sh, side);
@@ -340,7 +397,12 @@ export async function athlete(who, file, jointsAt) {
       // Its angle to the shin: 0 square, 90 pointing straight on, more would be bent over backwards.
       const front = perp(fw, sh), square = Math.atan2(ahead.dot(sh), ahead.dot(front)) / RAD, flex = square < -90 ? square + 360 : square;
       const give = (over, most) => over - most * (1 - Math.exp(-over / most)), over = flex > POINT ? give(flex - POINT, 18) : flex < PULL ? -give(PULL - flex, 12) : 0;
-      const loose = about(V().crossVectors(front, sh).normalize(), -over * air * step(0.3, 0.8, Math.hypot(ahead.dot(sh), ahead.dot(front))) * RAD);
+      if (follows) { // `point`: how far it points, once it's off the floor
+        const to = about(V().crossVectors(perp(fw, sh), sh).normalize(), (fit.point || 0) * RAD).multiply(qS), n = fit.point ? air : 1;
+        qA.slerp(to, n);
+        qB.slerp(to, n);
+      }
+      const loose = follows ? new THREE.Quaternion() : about(V().crossVectors(front, sh).normalize(), -over * air * step(0.3, 0.8, Math.hypot(ahead.dot(sh), ahead.dot(front))) * RAD);
       place("foot." + s, qA.premultiply(loose));
       place("toe2-1." + s, qB.premultiply(loose).slerp(qA, air)); // on tiptoe the toes stay flat
       // ---- arm ----

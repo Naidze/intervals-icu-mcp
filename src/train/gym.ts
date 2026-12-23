@@ -115,9 +115,9 @@ const STRENGTH: Raw[] = [
   ["two-balls", "Both balls, whole body", "ball", "both", "Legs, trunk and arms with the big ball and the heavy one.", [[["ballwall"], 3, 12, 45], [["ballcurl"], 3, 10, 60], [["mbpush"], 3, 8, 60], [["mbchop"], 3, 8, 45], [["mblunge"], 2, 8, 45], [["ballroll"], 3, 8, 45], [["mbtwist"], 2, 16, 30]], ["gymball", "medball"]],
 ];
 const MOBILITY: Raw[] = [
-  ["pre-ride", "Before a ride", "before", "ride", "Wakes up hips and back that slept or sat.", [[["openrot"], 1, 8, 5], [["adductor"], 1, 8, 5], [["gluteb"], 2, 10, 15], [["wgs"], 1, 5, 5], [["airsquat"], 1, 10, 10]]],
-  ["pre-run", "Before a run", "before", "run", "Ankles, hips and a few hops, then you're ready.", [[["anklerock"], 1, 10, 5], [["legswing"], 2, 12, 10], [["wgs"], 1, 5, 5], [["calf2"], 1, 15, 10], [["pogo"], 2, 20, 20]]],
-  ["morning", "Wake up", "before", "both", "Ten minutes before coffee.", [[["knee"], 1, 30, 5], [["openrot"], 1, 8, 5], [["adductor"], 1, 8, 5], [["dog"], 2, 30, 10], [["deepsq"], 2, 30, 10], [["fold"], 1, 30, 10]]],
+  ["pre-ride", "Before a ride", "before", "ride", "Wakes up hips and back that slept or sat.", [[["openrot"], 1, 8, 5], [["adductor"], 1, 8, 5], [["gluteb"], 2, 10, 15], [["inchworm"], 1, 5, 10], [["wgs"], 1, 5, 5], [["airsquat"], 1, 10, 10]]],
+  ["pre-run", "Before a run", "before", "run", "Ankles, hips and a few hops, then you're ready.", [[["anklerock"], 1, 10, 5], [["legswing"], 2, 12, 10], [["inchworm"], 1, 5, 10], [["wgs"], 1, 5, 5], [["calf2"], 1, 15, 10], [["pogo"], 2, 20, 20]]],
+  ["morning", "Wake up", "before", "both", "Ten minutes before coffee.", [[["knee"], 1, 30, 5], [["openrot"], 1, 8, 5], [["adductor"], 1, 8, 5], [["dog"], 1, 30, 10], [["inchworm"], 2, 5, 15], [["deepsq"], 2, 30, 10], [["fold"], 1, 30, 10]]],
   ["hips", "Hips after the ride", "after", "ride", "For hips and back that sat bent for hours.", [[["hipflex"], 2, 45, 10], [["fig4"], 1, 45, 10], [["hamst"], 2, 45, 10], [["child"], 1, 60, 10]]],
   ["ankles", "Calves and ankles", "after", "run", "After a run, or on an easy day.", [[["calfst"], 2, 45, 10], [["soleusst"], 1, 45, 10], [["anklerock"], 1, 10, 10], [["hamst"], 2, 45, 10]]],
   ["back", "Back and shoulders", "after", "both", "Undo the riding position, or a day at a desk.", [[["openrot"], 1, 8, 10], [["lats", "ballpray", "child"], 2, 45, 10], [["cobra"], 2, 30, 15], [["chest"], 2, 30, 10], [["seattwist"], 1, 45, 10]]],

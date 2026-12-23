@@ -49,7 +49,39 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
     return m;
   });
 
-  let id = "", x = null, kit = null, last = null, wall = "";
+  // Lines on the floor that pass by under someone who walks (poses.ts: `walk`).
+  const GAP = 40, LONG = 6 * GAP, WIDE = 110;
+  const drawn = (w, h, f) => { const c = document.createElement("canvas"); c.width = w; c.height = h; f(c.getContext("2d")); return new THREE.CanvasTexture(c); };
+  const line = drawn(64, 4, (c) => { c.fillStyle = "#fff"; c.fillRect(30, 0, 4, 4); });
+  line.wrapS = THREE.RepeatWrapping;
+  line.repeat.x = LONG / GAP;
+  line.anisotropy = 4;
+  const fade = drawn(128, 64, (c) => {
+    c.setTransform(1, 0, 0, 0.5, 0, 0);
+    const g = c.createRadialGradient(64, 64, 14, 64, 64, 63);
+    g.addColorStop(0, "#fff");
+    g.addColorStop(1, "#000");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 128, 128);
+  });
+  const path = new THREE.Mesh(new THREE.PlaneGeometry(LONG, WIDE).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: line, alphaMap: fade, transparent: true, depthWrite: false }));
+  path.position.y = 0.05;
+  scene.add(path);
+  // How far the floor has passed at each moment of a round: as far as the standing foot went back. A whole number of lines.
+  let passed = null;
+  const STEPS = 120, passes = () => {
+    const far = [0];
+    let a = jointsAt(x, 0);
+    for (let i = 1; i <= STEPS; i++) {
+      const b = jointsAt(x, i / STEPS);
+      far.push(far[i - 1] + Math.max(0, ...["near", "far"].map((s) => a[s].ankle[0] - b[s].ankle[0])));
+      a = b;
+    }
+    const lines = Math.max(1, Math.round(far[STEPS] / GAP));
+    return far.map((d) => (d / far[STEPS]) * lines);
+  };
+
+  let lines = true, id = "", x = null, kit = null, last = null, wall = "";
   const api = { renderer, scene, camera, get scale() { return me.scale; } };
   const set = () => {
     if (kit) { scene.remove(kit.group); kit.dispose(); }
@@ -57,6 +89,9 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
     kit.wall.emissive.copy(kit.wall.color.set(wall));
     scene.add(kit.group);
     me.paint(x);
+    path.visible = Boolean(x.walk) && lines;
+    passed = x.walk ? passes() : null;
+    path.scale.setScalar(me.scale);
   };
   scene.add(me.group);
   api.wear = async (w) => {
@@ -82,6 +117,10 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
     last.foot = { R: V(), L: V() };
     for (const s of ["R", "L"]) last.foot[s].copy(me.B["toe2-1." + s].at).applyMatrix4(last.M);
     kit.update(last);
+    if (passed) {
+      const i = Math.min(STEPS - 1, Math.floor(ph * STEPS)), u = ph * STEPS - i;
+      line.offset.x = (passed[i] + (passed[i + 1] - passed[i]) * u) % 1;
+    }
     for (const m of under) {
       const a = me.B[m.userData.bone].at.clone().applyMatrix4(last.M), b = me.B[m.userData.tip].at.clone().applyMatrix4(last.M), hand = m.userData.bone[0] === "w";
       const near = 1 - Math.min(1, Math.max(0, Math.min(a.y, b.y) - (hand ? 3 : 5)) / 9);
@@ -116,11 +155,15 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
   api.dark = (d, paint = d ? "#4a5050" : "#cfd3d1") => {
     wall = paint;
     floor.material.opacity = d ? 0.6 : 0.3;
+    path.material.color.set(d ? "#8a9391" : "#7d8683");
+    path.material.opacity = d ? 0.45 : 0.5;
     renderer.toneMappingExposure = d ? 0.8 : 0.86;
     rim.intensity = d ? 2.2 : 1.3;
     look.clayColor.value.set(d ? "#8b9291" : "#b4bab9");
     if (kit) kit.wall.emissive.copy(kit.wall.color.set(wall));
   };
+  /** Pictures go without the lines on the floor. */
+  api.noLines = () => { lines = false; };
   /** For slow phones: no moving shadow, only the soft spots under hands and feet. */
   api.simple = () => { key.castShadow = false; };
   api.me = () => me;

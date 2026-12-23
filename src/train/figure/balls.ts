@@ -33,15 +33,15 @@ export const balls = (P: Make, crossed: Crossed): Record<string, Move> => {
   const back = (h: XY, t: number, f2: XY, a2: number, tw: number) => P(h, t, [136, 164], f2, 0, { a2, tw, ...held(ahead(h, t, tw, 36, 17)) });
   const sit = (t: number, b: XYZ, el: XYZ) => P([112, 160], t, [150, 164], [150, 164], 0, held(b, el));
   const slam = (h: XY, t: number, b: XYZ, o: Partial<Pose> = {}) => P(h, t, F, F, 0, { ...held(b), ...o });
-  const pushBall = { ...held([162, LOW, 0], [-1, 0, 0.8]), a: 75, a2: 75 };
+  const pushBall = { ...held([153, LOW, 0], [-1, 0, 0.8]), a: 75, a2: 75 };
   return {
     // ---- gym ball ----
     ballcurl: { m: ["hams"], s: ["glutes", "calves", "lowerback"], hz: 26, ez: 25, fz: 8, kz: 8, prop: "gball", view: [0.45, 0.16], fr: [
       P([102.6, 143], -112, [179, 113], [179, 113], 0, { H: [109, 166], a: -60, a2: -60, o: [174, 0] }),
       P([99.6, 137], -120, [139, 110], [139, 110], 0, { H: [109, 166], a: 16, a2: 16, o: [146, 0] })] },
     ballthrust: { m: ["glutes"], s: ["hams", "quads", "abs"], fz: 11, kz: 12, prop: "gball", view: [0.5, 0.16], fr: [
-      P([128, 142], -50, [163, 164], [163, 164], 0, { ...crossed([128, 142], -50), o: [74, 0] }),
-      P([122, 114], -82, [163, 164], [163, 164], 0, { ...crossed([122, 114], -82), o: [74, 0] })] },
+      P([133, 145], -42, [163, 164], [163, 164], 0, { ...crossed([133, 145], -42), o: [82, 0] }),
+      P([122, 114], -84, [163, 164], [163, 164], 0, { ...crossed([122, 114], -84), o: [71, 0] })] },
     ballwall: { arc: 1, m: ["quads", "glutes"], s: ["adductors", "abs"], hz: 11, ez: 15, fz: 11, kz: 13, prop: "gball-wall", view: [0.62, 0.12], fr: [
       P([150, 86], 0, [173, 164], [173, 164], [12, 46], { b: [115, 80, 0] }), P([150, 121], 0, [173, 164], [173, 164], [46, 4], { b: [115, 97, 0] })] },
     balltuck: { m: ["abs", "flexors"], s: ["shoulders", "obliques", "quads"], hz: 18, ez: 20, fz: 7, kz: 7, prop: "gball", view: [0.45, 0.16], fr: [
@@ -71,7 +71,7 @@ export const balls = (P: Make, crossed: Crossed): Record<string, Move> => {
     mblunge: { m: ["quads", "glutes", "obliques"], s: ["hams", "adductors", "abs"], fz: 8, kz: 8, side: 1, sec: 5, flow: 1, at: 0.5, prop: "mball", view: [0.75, 0.14], fr: [
       back([133, 84], 2, [131, 164], 20, 0), back([121, 98], 4, [98, 149], 48, 0), back([104, 124], 5, [70, 158], 60, 0), back([104, 124], 5, [70, 158], 60, 42), back([104, 124], 5, [70, 158], 60, 0), back([121, 98], 4, [98, 149], 48, 0)] },
     mbpush: { m: ["chest", "triceps"], s: ["shoulders", "abs"], fz: 9, kz: 9, prop: "mball", view: [0.5, 0.16], fr: [
-      P([112, 124], 66, [37, 157], [37, 157], 0, pushBall), P([118, 146], 79, [37, 157], [37, 157], 0, pushBall)] },
+      P([110.5, 122.5], 66.5, [37, 157], [37, 157], 0, pushBall), P([117, 141], 78, [37, 157], [37, 157], 0, pushBall)] },
     mbsitup: { m: ["abs", "flexors"], s: ["obliques", "shoulders"], fz: 10, kz: 11, sec: 5, flow: 1, at: 0.5, prop: "mball", view: [0.5, 0.16], fr: [
       sit(-90, [8, LOW, 0], [0.2, -0.6, 1]), sit(-76, [44, 92, 0], [0.3, -0.4, 1]), sit(-40, [104, 66, 0], [0.2, 0.6, 1]), sit(-6, [152, 82, 0], [0, 1, 0.6]), sit(-40, [104, 66, 0], [0.2, 0.6, 1]), sit(-76, [44, 92, 0], [0.3, -0.4, 1])] },
   };
