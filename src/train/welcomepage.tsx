@@ -2,7 +2,7 @@
 // Sign in), and the page while they wait for approval. Same look as the picture in shared links (link-preview.jpg).
 // The app's own pictures come from the portfolio demo: scripts/welcome/shots.mjs.
 
-import { OLD_HOST } from "../config.js";
+import { MCP_URL, OLD_HOST } from "../config.js";
 import { ActRow, trainPage } from "./layout.js";
 import { maxRiders } from "./rider.js";
 import { intervalsOAuthReady } from "../intervals/oauth.js";
@@ -88,6 +88,14 @@ export function loginPage(base: string, env: Env, err = "", status = 200, cookie
                 </div>
               </form>
             ) : null}
+            <a class="w-other" href={`${MCP_URL}/join`}>
+              <img src={`${MCP_URL}/mark.svg`} width="40" height="40" alt="" />
+              <span>
+                <b>Looking for AI chat only?</b>
+                <small>Use the MCP instead. It connects Intervals.icu to Claude or ChatGPT, with an invite code.</small>
+              </span>
+              <i aria-hidden="true">›</i>
+            </a>
           </div>
           <div class="w-phone">
             <Shot name="today" height={800} lazy={false} alt="Today in Watts Next: ready to train, 84 out of 100, with a sweet spot ride planned and last night's sleep and recovery" />

@@ -1,7 +1,8 @@
 // Drawings for the connector's pages and its link preview picture (scripts/link-preview/mcp.mjs): its mark and the
 // example chat.
 
-// The connector's mark: Watts Next's workout bars (scripts/icon/icon.svg) in a speech bubble.
+// The connector's mark: Watts Next's workout bars (scripts/icon/icon.svg) in a speech bubble. The same drawing is
+// public/mcp/mark.svg, for the link on Watts Next's welcome page: change both.
 export const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="mk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#258f6a"/><stop offset="1" stop-color="#17654a"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#mk)"/><path d="M150 92h212a70 70 0 0 1 70 70v148a70 70 0 0 1-70 70H262l-82 66a12 12 0 0 1-20-9v-57h-10a70 70 0 0 1-70-70V162a70 70 0 0 1 70-70z" fill="#fff"/><g fill="#1f7a5a"><rect x="138" y="246" width="46" height="76" rx="13"/><rect x="202" y="192" width="46" height="130" rx="13"/><rect x="266" y="224" width="46" height="98" rx="13"/><rect x="330" y="146" width="46" height="176" rx="13" fill="#f5b800"/></g></svg>`;
 
 // The photo in the example: a gym whiteboard. The handwriting is Gochi Hand (SIL Open Font License), as outlines.
