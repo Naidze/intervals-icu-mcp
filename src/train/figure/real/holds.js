@@ -8,14 +8,14 @@ const perp = (v, d) => v.clone().addScaledVector(d, -v.dot(d)).normalize();
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 
 /** Free hands, a fist round something `r` thick, a flat hand. Degrees per finger, thumb first. */
-const FREE = [12, 25, 28, 30, 32], FLAT = [-24, -7, -7, -7, -5], FIST = [46, 74, 76, 78, 80];
+const FREE = [12, 25, 28, 30, 32], FLAT = [-18, -3, -3, -3, -1], FIST = [46, 74, 76, 78, 80];
 
 // The axis a hand closes round, and which way the palm looks (-1 overhand, 1 underhand; "in": palms to each other).
 const GRIP = {
   "bar-h": [Z, -1], "bar-hip": [Z, -1], "bar-sh": [Z, -1], "bar-fr": [Z, -1], "bar-up": [Z, -1], "bench-p": [Z, -1], "pull-m": [Z, -1], wheel: [Z, -1], kb: [Z, -1],
   "db-h": [X, "in"], "db-z": [Z, 1], dip: [X, "in"], "band-p": [Y, "in"], "band-s": [Y, "in"], "band-h": [Y, "in"], "row-m": [Y, "in"], "press-m": [X, "in"], "ext-m": [X, "in"], "curl-m": [X, "in"],
 };
-const OWN = { chinup: [Z, 1], press: [Z, -1], floorpress: [Z, -1] };
+const OWN = { chinup: [Z, 1], press: [Z, -1], floorpress: [Z, -1], dbrdl: [Z, -1] };
 /** Both hands on one bar, so they stay level. */
 const ONE_BAR = new Set(["bar-h", "bar-hip", "bar-sh", "bar-fr", "bar-up", "bench-p", "pull-m", "wheel", "kb", "band-s", "row-m"]);
 /** Things that stand still: the body comes to them. */
@@ -25,7 +25,7 @@ const NOT_FLOOR = new Set(["butterfly", "hamst", "hollow", "fold", "russian"]);
 /** Hands that carry the body. */
 const BEARS = new Set("pushup kneepush incpush plank sideplank copenhagen birddog bear mclimb burpee adductor cobra dog calf calf2 calfst soleus soleusst anklerock".split(" "));
 
-export function holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, trunk, fit }) {
+export function holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, trunk, fit, ahead, aside }) {
   const id = x.id, prop = x.prop, side = {}, legs = V(), inv = M.clone().invert();
   const at = (s) => B["upperarm01." + s].at;
   const joint = (s) => (s === "R" ? j.near : j.far);
@@ -60,10 +60,11 @@ export function holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, 
     side[s] = { ...natural(s), curl: fit.fingers || FREE };
     if (fit.hands) side[s].to.add(V(fit.hands[0], fit.hands[1], z * fit.hands[2]).multiplyScalar(scale));
     if (fit.el) side[s].el = V(fit.el[0], fit.el[1], z * fit.el[2]);
-    if (prop === "bar-sh") side[s].el = V(-0.45, -1, z * 0.2);
+    if (prop === "bar-sh") side[s].el = V(-0.5, -1, z * 0.6);
+    if (prop === "bar-fr") side[s].el = V(1, -1, z * 0.12).applyQuaternion(chest);
   });
   if (fit.hand) {
-    both((s, r, z) => Object.assign(side[s], fit.hand({ z, chest, B, up, M, hips, at: at(s), out: side, reach: r.a1 + r.a2, leg: ["hip", "knee", "ankle"].map((n) => world(j.near[n]).add(hips).sub(world(j.hips))) })));
+    both((s, r, z) => Object.assign(side[s], fit.hand({ z, chest, B, up, M, hips, at: at(s), out: side, reach: r.a1 + r.a2, long: [r.a1, r.a2], leg: ["hip", "knee", "ankle"].map((n) => world((fit.cross || (fit.own && s === "L") ? j.far : j.near)[n]).add(hips).sub(world(j.hips))) })));
     return { side, legs, up, grip: side.grip };
   }
 
@@ -71,7 +72,7 @@ export function holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, 
   const g = OWN[id] || GRIP[prop];
   if (g) {
     const [axis, way] = g, grip = {}, along = 9.2 * scale, off = (prop === "db-h" || prop === "db-z" ? 3.4 : 3.2) * scale;
-    const hand = (s, z, fo) => { const hd = prop === "bar-fr" ? V(-0.5, 0.87, 0) : perp(fo, axis), pm = V().crossVectors(axis, hd).multiplyScalar(way === "in" ? z : way); return { hd, pm }; };
+    const hand = (s, z, fo) => { const hd = prop === "bar-fr" ? V(-0.97, 0.24, 0) : perp(fo, axis), pm = V().crossVectors(axis, hd).multiplyScalar(way === "in" ? z : way); return { hd, pm }; };
     const from = (s, z, a) => { const { hd, pm } = hand(s, z, a.fo); return a.end.clone().addScaledVector(hd, along).addScaledVector(pm, off); };
     both((s, r, z) => (grip[s] = from(s, z, arm(s, side[s].to, side[s].el))));
     const neck = B.neck01.at.copy(B.neck01.h).sub(B.spine01.h).applyQuaternion(chest).add(B.spine01.at);
@@ -81,16 +82,18 @@ export function holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, 
       const mid = grip.R.clone().add(grip.L).multiplyScalar(0.5);
       let wide = Math.abs(grip.R.z - grip.L.z) / 2;
       if (prop === "bar-sh") mid.copy(near(-10.5, -3)), (wide = 27 * scale);
-      if (prop === "bar-fr") mid.copy(near(12, -6.5)), (wide = 21 * scale);
+      if (prop === "bar-fr") mid.copy(near(11, -2.8)), (wide = 22 * scale);
       if (prop === "bar-hip") mid.copy(hips).add(V(5, 14.5, 0).multiplyScalar(scale)), (wide = 26 * scale);
       if (prop === "kb") wide = 4.6 * scale;
       if (prop === "wheel") (wide = 9 * scale), (mid.y = 13 * scale);
       if (prop === "band-s" || prop === "row-m") wide = 3.4 * scale;
       if (prop === "bar-h") mid.y = Math.max(mid.y, 17.1 * scale); // the plates stand on the floor
+      mid.x += ahead; // past the legs
       if (fit.bar) mid.add(V(...fit.bar(ph)).multiplyScalar(scale));
       both((s, r, z) => grip[s].set(mid.x, mid.y, mid.z + z * wide));
       if (prop === "band-s") { grip.R.y += 4.4 * scale; grip.L.y -= 4.4 * scale; grip.R.z = grip.L.z = mid.z; }
     }
+    else both((s, r, z) => { grip[s].x += ahead; grip[s].z += z * aside[s]; }); // a dumbbell past the legs
     const solve = () => both((s, r, z) => {
       const o = side[s];
       for (let n = 0; n < 5; n++) {
@@ -101,13 +104,22 @@ export function holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, 
       o.curl = fit.fingers || FIST;
     });
     solve();
-    if (FIXED.has(prop)) { follow(true); solve(); }
+    if (FIXED.has(prop)) {
+      if (prop === "bar-up") { // hanging, not pulling: as low as the arms let the body
+        const sink = V(0, -14 * scale * (1 - step(0, 14, 86 - p.h[1])), 0);
+        hips.add(sink);
+        legs.add(sink);
+        trunk();
+      }
+      follow(true);
+      solve();
+    }
     return { side, legs, up, grip: { R: grip.R, L: grip.L, axis } };
   }
 
   // ---- flat on the floor, a bench or a wall ----
   const down = up.clone().negate(), high = (v) => v.clone().applyMatrix4(M).y;
-  const thick = 2.9 * scale, bench = prop === "bench-f" && id !== "hamstand" ? 37.5 * scale : 0, wall = prop === "wall" ? 48 * scale : 0;
+  const thick = 3.4 * scale, bench = prop === "bench-f" && id !== "hamstand" ? 37.5 * scale : 0, wall = prop === "wall" ? 48 * scale : 0;
   let bears = false;
   if (!NOT_FLOOR.has(id))
     both((s, r, z) => {
