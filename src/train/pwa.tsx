@@ -16,17 +16,22 @@ const BG = "#f4f5f2"; // matches the light page background in layout.js
 // What a chat shows when a Watts Next link is shared: chat apps read the sign-in page, so this says nothing about the
 // rider. The picture needs a full address, and is one static file (public/watts-next/link-preview.jpg, 1200×630).
 const ABOUT = "A cycling and running plan that adapts to your recovery every morning.";
-const PICTURE = `https://${WATTS_HOST}/watts-next/link-preview.jpg`;
+// Facebook and Messenger keep a picture by its address, a failed one too: raise PICTURE_V when it changes or got stuck.
+const PICTURE_V = "?v=2";
+const PICTURE = `https://${WATTS_HOST}/watts-next/link-preview.jpg${PICTURE_V}`;
 
 // <head> tags for every /train page. theme: the status bar's colour, where it isn't the page background.
-export const HeadTags = ({ base, theme }: { base: string; theme?: string }) => (
+// home: the signed-out page, which is what chat apps get for every address: og:url makes them all one link.
+export const HeadTags = ({ base, theme, home = false }: { base: string; theme?: string; home?: boolean }) => (
   <>
     <meta name="description" content={ABOUT} />
     <meta property="og:type" content="website" />
+    {home ? <meta property="og:url" content={`https://${WATTS_HOST}/`} /> : null}
     <meta property="og:site_name" content="Watts Next" />
     <meta property="og:title" content="Watts Next" />
     <meta property="og:description" content={ABOUT} />
     <meta property="og:image" content={PICTURE} />
+    <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Watts Next: know your next workout" />

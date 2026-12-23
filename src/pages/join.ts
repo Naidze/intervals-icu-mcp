@@ -133,9 +133,10 @@ ${garmin ? `<p class="ok" style="margin:16px 0 0">Garmin direct access kept from
 
 export async function handleJoin(request: Request, env: Env, base: string) {
   if (!env.USERS || !env.INVITE_CODE) return new Response("Sign-up is not configured", { status: 503 });
-  if (request.method !== "GET" && request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  const read = request.method === "GET" || request.method === "HEAD"; // HEAD: apps that look at a link before showing it
+  if (!read && request.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const help = await getConfig(env, "help");
-  if (request.method === "GET") return joinForm(help, base, "", env);
+  if (read) return joinForm(help, base, "", env);
 
   const form = await request.formData();
   const invite = String(form.get("invite") || "").trim();
