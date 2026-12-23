@@ -55,8 +55,12 @@ body.has-nav:has(.follow) main {
 .f-bars i.on {
   background: var(--accent);
 }
+/* The player fills the screen, so its title stays small and leaves the room to the athlete. */
 .follow h1 {
   margin: 0;
+  font-size: 24px;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
 }
 .follow .lead {
   margin: 6px 0 0;

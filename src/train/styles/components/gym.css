@@ -1,15 +1,9 @@
 /* Strength and mobility: the library's lists, a session, an exercise, and the 3D athlete (figure/). */
-@media (max-width: 560px) {
-  /* Four libraries: the switch takes the row, and names the page. */
-  .wkhead h1 {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .wksport {
-    flex: 1;
+@media (max-width: 640px) {
+  /* The switch gets a row of its own under the title. */
+  .wkhead {
+    flex-direction: column;
+    align-items: stretch;
   }
   .wksport a {
     flex: 1;
