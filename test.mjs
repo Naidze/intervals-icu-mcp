@@ -668,6 +668,8 @@ assert(!(await USERS.get("garmin_token:i3")), "removing a member deletes their G
   const { connectorPage } = await import("./src/pages/join.js");
   html = await connectorPage(new Request("https://w.dev/join"), "", false, { name: "Tomas" }).text();
   assert(!html.includes("kept from before") && html.includes("Connections") && html.includes("Garmin"), "a member's success page points to Garmin via Intervals.icu");
+  const withKey = await connectorPage(new Request("https://w.dev/join"), "", false, { name: "Tomas", garmin: true }).text();
+  assert(html.includes('href="/garmin"') && html.includes(">Add key<") && withKey.includes(">Manage<") && !withKey.includes(">Add key<"), "the success page offers the optional Garmin key, but not to someone who has one");
 }
 assert((await (await req("/join")).text()).includes("download activities and wellness"), "instructions say Garmin data comes through Intervals.icu");
 

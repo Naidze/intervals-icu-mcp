@@ -92,6 +92,8 @@ export async function createMember(env: Env, { athleteId, name, apiKey = null, a
 const DONE_CSS = `.green .bar,.in,main{max-width:860px}.green .bar{padding-top:20px}.in{margin:0 auto;padding:28px 16px 36px}.in h1{font-size:36px;letter-spacing:-.03em}.in p{color:#d9ece4;max-width:36em;font-size:17px}
 .addr{display:flex;gap:8px;padding:8px;background:#fff;color:#17191a;border-radius:12px}.addr .url{flex:1;min-width:0;align-self:center;margin:0;padding:4px 8px;border:0;background:none;font-size:16px}.addr button{width:auto;margin:0;padding:10px 18px;flex:none;background:#1f7a5a;color:#fff}
 .apps{display:grid;gap:16px;margin-bottom:32px}h2{font-size:20px;letter-spacing:-.01em;margin:0 0 10px}.then{margin:0;padding-left:20px}
+.more{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:28px}.more h2{font-size:17px;margin:0 0 4px}.more h2 span{color:var(--muted);font-size:14px;font-weight:500;letter-spacing:0;white-space:nowrap}.more p{margin:0;font-size:15px}
+.btn{flex:none;padding:10px 16px;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-weight:650;text-decoration:none}
 @media (min-width:720px){.apps{grid-template-columns:1fr 1fr}}`;
 const COPY_SCRIPT = `<script>
 (function(){var b=document.getElementById('copy');if(!navigator.clipboard)return;b.hidden=false;
@@ -126,7 +128,11 @@ export function connectorPage(request: any, base: string, help: any, { name, gar
 <li>In Intervals.icu Settings → Connections, connect <b>Garmin</b> (and Zwift or Wahoo if you use them). Your rides, sleep, HRV and resting heart rate then come in through Intervals.icu, and planned workouts go out to your devices.</li>
 <li>Send a photo of a workout and say which date you want it on.</li>
 </ul>
-${garmin ? `<p class="ok" style="margin:16px 0 0">Garmin direct access kept from before. Manage it at <a href="${base}/garmin">/garmin</a>.</p>` : ""}`,
+<div class="card more">${
+  garmin
+    ? `<div><h2>Garmin key</h2><p>Your key was kept from before, so stress, Body Battery and detailed sleep still work.</p></div><a class="btn" href="${base}/garmin" target="_blank" rel="noopener">Manage</a>`
+    : `<div><h2>Want more from Garmin? <span>Optional</span></h2><p>Stress, Body Battery and detailed sleep need your own Garmin key. You can add it any time.</p></div><a class="btn" href="${base}/garmin" target="_blank" rel="noopener">Add key</a>`
+}</div>`,
     { help, hero, css: DONE_CSS, script: COPY_SCRIPT }
   );
 }
