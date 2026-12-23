@@ -168,7 +168,7 @@ export async function athlete(who, file, jointsAt) {
     if (["hair", "brows", "lashes"].includes(name)) hairy.push(m);
   }
   // Points on the skin and clothes that can rest on something, moved by hand to see how low they are.
-  const touch = { body: [], arm: [], seat: [], hip: [], leg: [], fore: [], low: [] };
+  const touch = { body: [], arm: [], seat: [], hip: [], leg: [], fore: [], low: [], under: [] };
   for (const name of ["body", "top", "shorts", "shoes"]) {
     const g = parts[name].geometry, p = g.attributes.position, b = g.attributes.skinIndex, w = g.attributes.skinWeight, h = g.attributes.hem;
     for (let i = 0; i < p.count; i += 3) {
@@ -178,6 +178,7 @@ export async function athlete(who, file, jointsAt) {
       const at = { v: V().fromBufferAttribute(p, i), k: [0, 1, 2, 3].map((k) => [b.getComponent(i, k), w.getComponent(i, k)]).filter(([, q]) => q > 0.02) };
       if (tip) touch[tip].push(at);
       if (fine) touch[fine].push(at);
+      if (fine === "leg" || tip === "low" || /^(root|pelvis|spine0[345])/.test(on)) touch.under.push(at);
       if (!kind || i % 9) continue;
       touch[kind].push(at);
       if (kind === "body" && !/^(lowerleg|upperleg02)/.test(on)) touch.seat.push(at);

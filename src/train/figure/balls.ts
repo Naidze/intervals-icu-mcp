@@ -29,10 +29,12 @@ export const balls = (P: Make, crossed: Crossed): Record<string, Move> => {
   const twist = (tw: number) => P([100, 158], -36, [156, 142], [156, 142], 0, { tw, a: 5, a2: 5, ...held(ahead([100, 158], -36, tw, 37, tw ? 24 : 18), [0.2, 1, 0.5]) });
   const lie: XY = [120, 160], feet: XY = [160, 164];
   const chop = (h: XY, t: number, tw: number, b: XYZ) => P(h, t, F, F, 0, { tw, ...held(b, [-0.3, 1, 0.7]) });
-  const press = (h: XY, t: number, b: XYZ) => P(h, t, F, F, 0, held(b));
+  // Overhead the elbows look ahead, on the way there down and ahead: so the hands don't turn round the ball.
+  const UP: XYZ = [1, 0.3, 0.5], RISE: XYZ = [0.7, 1, 0.45], CHEST: XYZ = [-0.1, 1, 0.4];
+  const press = (h: XY, t: number, b: XYZ, el: XYZ) => P(h, t, F, F, 0, held(b, el));
   const back = (h: XY, t: number, f2: XY, a2: number, tw: number) => P(h, t, [136, 164], f2, 0, { a2, tw, ...held(ahead(h, t, tw, 36, 17)) });
   const sit = (t: number, b: XYZ, el: XYZ) => P([112, 160], t, [150, 164], [150, 164], 0, held(b, el));
-  const slam = (h: XY, t: number, b: XYZ, o: Partial<Pose> = {}) => P(h, t, F, F, 0, { ...held(b), ...o });
+  const slam = (h: XY, t: number, b: XYZ, o: Partial<Pose> = {}, el?: XYZ) => P(h, t, F, F, 0, { ...held(b, el), ...o });
   const pushBall = { ...held([153, LOW, 0], [-1, 0, 0.8]), a: 75, a2: 75 };
   return {
     // ---- gym ball ----
@@ -60,9 +62,9 @@ export const balls = (P: Make, crossed: Crossed): Record<string, Move> => {
       P([88, 125], 38, [52, 162], [52, 162], 0, { ...onTop(143, 112, 9, [-0.4, 1, 0.4]), ...kneel, o: [156, 0] }), P([73, 131], 76, [52, 162], [52, 162], 0, { ...onTop(178, 113, 9, [-0.3, 1, 0.5]), ...kneel, o: [174, 0] })] },
     // ---- medicine ball ----
     mbslam: { m: ["abs", "lats", "shoulders"], s: ["glutes", "quads", "triceps"], fz: 15, kz: 16, sec: 4, flow: 1, at: 0.25, prop: "mball", view: [0.5, 0.12], fr: [
-      slam([120, 84], 3, [150, 62, 0]), slam([121, 82], -1, [156, 14, 0]), slam([122, 79], -5, [130, -20, 0], { f: [118, 160], f2: [118, 160], a: 40, a2: 40 }), slam([117, 87], 14, [172, 14, 0]), slam([106, 101], 38, [174, 88, 0]), slam([94, 122], 60, [158, LOW, 0], { g: 0, W: [150, 134, 13], W2: [150, 134, -13] }), slam([91, 129], 52, [156, LOW, 0]), slam([108, 100], 30, [152, 106, 0])] },
+      slam([120, 84], 3, [150, 62, 0], {}, CHEST), slam([121, 82], -1, [156, 14, 0], {}, RISE), slam([122, 79], -5, [130, -20, 0], { f: [118, 160], f2: [118, 160], a: 40, a2: 40 }, UP), slam([117, 87], 14, [172, 14, 0], {}, RISE), slam([106, 101], 38, [174, 88, 0]), slam([94, 122], 60, [158, LOW, 0], { g: 0, W: [150, 134, 13], W2: [150, 134, -13] }), slam([91, 129], 52, [156, LOW, 0]), slam([108, 100], 30, [152, 106, 0])] },
     mbthrust: { m: ["quads", "glutes", "shoulders"], s: ["triceps", "abs", "adductors"], fz: 14, kz: 17, sec: 4.5, flow: 1, prop: "mball", view: [0.6, 0.12], at: 0, fr: [
-      press([93, 128], 24, [136, 92, 0]), press([120, 84], 2, [147, 48, 0]), press([120, 84], 0, [148, 8, 0]), press([120, 84], 0, [126, -21, 0]), press([120, 84], 0, [148, 8, 0]), press([120, 84], 2, [147, 48, 0])] },
+      press([93, 128], 24, [136, 92, 0], CHEST), press([120, 84], 2, [147, 48, 0], CHEST), press([120, 84], 0, [148, 8, 0], RISE), press([120, 84], 0, [126, -21, 0], UP), press([120, 84], 0, [148, 8, 0], RISE), press([120, 84], 2, [147, 48, 0], CHEST)] },
     mbtwist: { m: ["obliques", "abs"], s: ["flexors"], fz: 6, kz: 7, sec: 3.4, flow: 1, at: 0.25, prop: "mball", view: [0.75, 0.22], fr: [twist(0), twist(50), twist(0), twist(-50)] },
     mbchop: { m: ["obliques", "abs"], s: ["shoulders", "glutes", "quads"], fz: 17, kz: 17, side: 1, sec: 3.4, flow: 1, at: 0, prop: "mball", view: [0.95, 0.12], fr: [
       chop([120, 86], 0, 38, [146, 14, 27]), chop([114, 93], 14, 0, [177, 58, 2]), chop([102, 111], 34, -34, [146, 116, -30]), chop([114, 93], 14, 0, [177, 62, 2])] },

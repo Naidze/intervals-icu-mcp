@@ -23,7 +23,7 @@ const FIXED = new Set(["bar-up", "dip"]);
 // Hands near the floor that don't lean on it.
 const NOT_FLOOR = new Set(["butterfly", "hamst", "hollow", "fold", "russian"]);
 /** Hands that carry the body. */
-const BEARS = new Set("pushup kneepush incpush plank sideplank copenhagen birddog bear mclimb burpee inchworm adductor cobra dog calf calf2 calfst soleus soleusst anklerock balltuck".split(" "));
+const BEARS = new Set("pushup kneepush incpush plank sideplank copenhagen birddog bear mclimb burpee inchworm ballinch adductor cobra dog calf calf2 calfst soleus soleusst anklerock balltuck".split(" "));
 
 export function holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, trunk, fit, more = {}, ahead, aside }) {
   const id = x.id, prop = x.prop, side = {}, legs = V(), inv = M.clone().invert();
@@ -124,7 +124,7 @@ export function holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, 
   let bears = false;
   if (!NOT_FLOOR.has(id))
     both((s, r, z) => {
-      const o = side[s], app = world(joint(s).wrist), k = wall ? 1 : 1 - step((BEARS.has(id) && id !== "burpee" && id !== "birddog" && id !== "inchworm" ? 13 : 8) * scale, 26 * scale, high(app) - bench);
+      const o = side[s], app = world(joint(s).wrist), k = wall ? 1 : 1 - step((BEARS.has(id) && id !== "burpee" && id !== "birddog" && !id.includes("inch") ? 13 : 8) * scale, 26 * scale, high(app) - bench);
       if (k < 0.01) return;
       const spot = app.clone();
       if (wall) spot.x = wall - thick;

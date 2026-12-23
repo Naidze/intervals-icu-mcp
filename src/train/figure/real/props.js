@@ -294,6 +294,11 @@ export function props(x, S) {
       spin.position.copy(c);
       // On the floor it rolls; down the wall too.
       if (gym) spin.rotation.set(c.z / r, 0, pr === "gball" ? -c.x / r : c.y / r);
+      else { // it turns with the hands that hold it: from palm to palm, and ahead where the fingers point
+        const { R, L } = plan.side, across = L.pm.clone().sub(R.pm).normalize(), on = R.hd.clone().add(L.hd);
+        on.addScaledVector(across, -on.dot(across)).normalize();
+        spin.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(on, V().crossVectors(across, on), across));
+      }
     });
   }
   if (pr === "curl-m") { board(P(78, 132.5), P(182, 132.5), 3.5, 17); legs([90, 170], 136, 13); roller(1, P(90, 140, 13)); handles((p, s) => V(p.x, 171.5 - 135, 14 * s)); }

@@ -7,6 +7,7 @@
 // it faces right), and the working side of one-sided exercises.
 
 import { balls } from "./balls.js";
+import { inches } from "./inch.js";
 import { rolls } from "./rolls.js";
 
 export type XY = [number, number];
@@ -123,7 +124,7 @@ const kneel = { a: 200, a2: 200 };
 const curlPad = (f: XY, a: number) => P([112, 118], 90, f, f, 0, { H: [176, 148], a, a2: a });
 // Moments of a jump: seconds, hips, trunk, feet and their angle, hands from the neck. Load, push off, fly in an arc, land on
 // the toes and give way.
-type Beat = [number, Pose];
+export type Beat = [number, Pose];
 const beats = (sec: number, list: Beat[]) => ({ sec, beat: list.map(([t]) => t / sec), fr: list.map(([, p]) => p) });
 const feet = (h: XY, t: number, f: XY, a: number, r: XY): Pose => P(h, t, f, f, r, { a, a2: a });
 const jumpUp = (x: number, t: number, high: number): Beat[] => {
@@ -163,39 +164,6 @@ const burpee: Beat[] = [
   [4.7, onHands([95, 101], 24, [104, 164], 20, [130, 106])],
   [5.15, onHands([106, 85], 3, [104, 164], 20, [112, 86])],
 ];
-
-// Inchworm: down with straight legs, the hands walk out to a push-up and back again. `HAND` is on the floor where they start.
-const RAD = Math.PI / 180, TOES = 60, HAND = 94, STEPS = [116, 136, 156, 174];
-const inch = (() => {
-  // The body over hands `x` ahead: the legs lean further back the longer it gets, the arms stay straight.
-  const over = (x: number, H: XY, H2: XY): Pose => {
-    const u = (x - HAND) / (STEPS[3] - HAND), lean = (-7 + 79 * u ** 0.85) * RAD, a = 20 + 52 * Math.min(1, Math.max(0, u * 1.6 - 0.25)), f: XY = [TOES + (a - 20) * 0.155, 164 - (a - 20) * 0.2];
-    const h: XY = [f[0] + 81.5 * Math.sin(lean), f[1] - 81.5 * Math.cos(lean)], dx = x - h[0], dy = 167 - h[1], d = Math.hypot(dx, dy);
-    // The angle at the hips between the hands and the trunk, from the three sides.
-    const t = Math.atan2(dx, -dy) - Math.acos(Math.min(1, (48 * 48 + d * d - 51 * 51) / (96 * d)));
-    return P(h, t / RAD, f, f, 0, { H, H2, a, a2: a });
-  };
-  const low = 167, list: Beat[] = [], up = P([TOES + 2, 84], 2, [TOES, 164], [TOES, 164], 0, { H: [TOES + 8, 86], H2: [TOES + 8, 86] });
-  const down = P([TOES - 5, 86], 62, [TOES, 164], [TOES, 164], 0, { H: [TOES + 30, 136], H2: [TOES + 30, 136] });
-  list.push([0, up], [0.3, up], [1.1, down], [1.6, over(HAND, [HAND, low], [HAND, low])]);
-  // One hand after the other: near, far, near, far, and the near one beside it.
-  const at = [HAND, HAND], walk: [number, number][] = [[0, STEPS[0]], [1, STEPS[1]], [0, STEPS[2]], [1, STEPS[3]], [0, STEPS[3]]];
-  const go = (t: number, who: number, to: number) => {
-    const from = at[who], H = (x: number, y: number): [XY, XY] => { const o: [XY, XY] = [[at[0], low], [at[1], low]]; o[who] = [x, y]; return o; };
-    const mid = (from + to) / 2, both = (at[0] + at[1]) / 2, next = (to + at[1 - who]) / 2;
-    list.push([t + 0.2, over((both + next) / 2, ...H(mid, low - 13))]);
-    at[who] = to;
-    list.push([t + 0.4, over(next, ...H(to, low))]);
-  };
-  let t = 1.7;
-  list.push([t, list[3][1]]);
-  for (const [who, to] of walk) go(t, who, to), (t += 0.46), list.push([t, list[list.length - 1][1]]);
-  t += 0.5;
-  list.push([t, list[list.length - 1][1]]);
-  for (const [who, to] of [[0, STEPS[2]], [1, STEPS[1]], [0, STEPS[0]], [1, HAND], [0, HAND]]) go(t, who, to), (t += 0.46), list.push([t, list[list.length - 1][1]]);
-  list.push([t + 0.5, down], [t + 1.3, up]);
-  return beats(t + 1.4, list);
-})();
 
 export const MOVES: Record<string, Move> = {
   // ---- legs ----
@@ -334,7 +302,6 @@ export const MOVES: Record<string, Move> = {
     { ...fours, h: [82, 126], t: 80, a: 20, A: [91, 164, 88], K: [0, -1, 0], A2: [62, 166, -9], K2: [1, 1, 0] }] },
   child: { m: ["lowerback", "lats"], s: ["glutes", "shoulders"], hz: 15, ez: 17, fz: 10, kz: 14, hold: 1, ease: 1, fr: [P([100, 124], 80, [67, 166], [67, 166], 0, { H: [172, 166], a: 170, a2: 170 }), P([71, 144], 100, [67, 166], [67, 166], 0, { H: [172, 166], a: 170, a2: 170 })] },
   cobra: { m: ["abs", "flexors"], s: ["chest"], hz: 17, ez: 19, fz: 8, kz: 8, hold: 1, ease: 1, fr: [P([106, 162], 84, [25, 165], [25, 165], 0, { H: [147, 167], a: 200, a2: 200 }), P([106, 160], 56, [25, 165], [25, 165], 0, { H: [147, 167], a: 200, a2: 200 })] },
-  inchworm: { m: ["hams", "shoulders", "abs"], s: ["calves", "chest", "lowerback"], hz: 15, ez: 16, fz: 9, kz: 9, at: 0.5, view: [0.45, 0.14], ...inch },
   dog: { m: ["hams", "calves"], s: ["lats", "shoulders"], hz: 16, ez: 17, fz: 9, kz: 9, hold: 1, ease: 1, fr: [P([100, 124], 80, [64, 166], [64, 166], 0, { H: [170, 166], a: 80, a2: 80 }), P([112, 95], 130, [70, 163], [70, 163], 0, { H: [183, 166], a: 25, a2: 25 })] },
   lats: { m: ["lats"], s: ["shoulders", "triceps"], hz: 9, ez: 14, fz: 9, kz: 9, hold: 1, ease: 1, prop: "bench-f", fr: [P([84, 124], 62, [44, 166], [44, 166], 0, { H: [166, 130], a: 170, a2: 170 }), P([70, 128], 92, [44, 166], [44, 166], 0, { H: [166, 130], a: 170, a2: 170 })] },
   openrot: { arc: [0, 0, 1], m: ["traps", "obliques"], s: ["shoulders", "chest"], fz: 9, kz: 9, side: 1, sec: 6, view: [0.85, 0.2], fr: [
@@ -355,6 +322,7 @@ export const MOVES: Record<string, Move> = {
   ...rolls(P, crossed),
   // ---- gym ball and medicine ball ----
   ...balls(P, crossed),
+  ...inches(P, beats),
 };
 
 /** Seconds one round of the movement takes. */
