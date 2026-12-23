@@ -11,6 +11,7 @@
 // syncs to Intervals.icu with the rest of the plan; on a day outside the plan it goes straight to Intervals.icu.
 // A strength session goes to Intervals.icu as WeightTraining, and the day becomes a strength day on the plan.
 
+import { changesSteps } from "./libfirst.js";
 import { DATE_RE, addDays } from "../util.js";
 import { intervals } from "../intervals/api.js";
 import { getConfig } from "../texts.js";
@@ -204,6 +205,8 @@ Also add "intent": "change" when the rider's message corrects or answers somethi
 export async function reviseDraft(env: Env, draft: any, text: string, today: Day) {
   // A session the coach picked from the library: it changes that with its own tools (gymcoach.ts).
   const board = draft.kind === "gym";
+  // So is a ride or run from the library, unless the message is about its steps (libfirst.ts).
+  if (draft.workoutId && !changesSteps(text)) return null;
   if (board && draft.from !== "photo") return null;
   const system = `You fix a workout ${draft.from === "coach" ? "the coach built" : "that was read from a photo"} for a cycling and running training app, following the athlete's message.
 ${await guideRules(env)}
@@ -321,7 +324,7 @@ export function draftForHistory(d: any) {
   const steps = String(what || "").split("\n").map((x) => x.replace(/^[-\s]+/, "").trim()).filter(Boolean).join("; ");
   if (d.kind === "gym" && d.from === "coach") return `\n(App note, not part of the reply: set_session showed "${d.name}" (${d.gym}, ${d.sid}, ${d.min} min) for ${d.date}, ${st}: ${steps}.)`;
   return d.from === "coach"
-    ? `\n(App note, not part of the reply: build_workout made "${d.name}" (${d.kind}) for ${d.date}, ${st}: ${steps}.)`
+    ? `\n(App note, not part of the reply: ${d.workoutId ? "set_ride showed the library's" : "build_workout made"} "${d.name}" (${d.workoutId ? d.workoutId + ", " : ""}${d.kind}) for ${d.date}, ${st}: ${steps}.)`
     : `\n(App note, not part of the reply: read_photo found "${d.name}" (${d.kind === "gym" ? (d.physio ? "physio" : d.gym) : d.kind}) for ${d.date}, ${st}: ${steps}.)`;
 }
 
