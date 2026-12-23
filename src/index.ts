@@ -57,7 +57,7 @@ export default {
   // Cron trigger (wrangler.toml [triggers]): the training coach's daily plan update.
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
     const db = env.WATTS_DB, kv = env.USERS;
-    // The database's own chores afterwards: more of the copy from KV, and on Sundays and Mondays at 03:00 UTC old rows out.
+    // The database's own chores afterwards: more of the copy from KV, and at 03:00 UTC old rows out.
     const early = new Date(event.scheduledTime || Date.now()).toISOString().slice(11, 13) === "03";
     const upkeep = () => (db ? copyStep(kv, db).then(() => (early ? tidy(db) : undefined)).catch((e) => console.log("database upkeep failed:", String(e?.message || e))) : undefined);
     ctx.waitUntil(scheduledTrain(withDb(env, ctx), event.cron).finally(upkeep));

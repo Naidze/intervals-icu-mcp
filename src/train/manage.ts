@@ -52,6 +52,23 @@ export function moveSession(plan: Plan, from: string, to: Day, today: Day) {
   return { text: other ? `Swapped ${name} and ${workoutById(other.workoutId).name} (${from} ↔ ${to}).` : `Moved ${name} from ${from} to ${to}.` };
 }
 
+// A missed key session from the last days can take the place of an easy ride later this week (moveLater picks the day,
+// with its rules about hard days in a row and strength days). Easy rides aren't made up: the plan just carries on.
+const canMakeUp = (s: Session | null, today: Day) => !!s && s.status === "missed" && !s.madeUp && s.date >= addDays(today, -3) && isHard(s);
+export function makeUpDay(plan: Plan, date: Day, today: Day): { date: Day; instead: string } | null {
+  if (!canMakeUp(sessionAt(plan, date), today)) return null;
+  const trial = structuredClone(plan), s = sessionAt(trial, date)!, changes: any[] = [];
+  moveLater(trial, s, today, changes, workoutById(s.workoutId));
+  return changes.length ? { date: changes[0].date, instead: workoutById(sessionAt(plan, changes[0].date)!.workoutId).name } : null;
+}
+export function makeUp(plan: Plan, date: Day, today: Day) {
+  const s = sessionAt(plan, date), changes: any[] = [];
+  if (canMakeUp(s, today)) moveLater(plan, s!, today, changes, workoutById(s!.workoutId));
+  if (!changes.length) return { error: "There's no good day left for it this week." };
+  s!.madeUp = true;
+  return { text: changes[0].text as string, to: changes[0].date as Day };
+}
+
 // Replace the workout on a day (or add one on a rest day).
 export function setWorkout(plan: Plan, date: Day, workoutId: string, today: Day) {
   let w = workoutById(workoutId);

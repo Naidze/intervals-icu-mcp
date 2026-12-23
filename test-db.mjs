@@ -63,6 +63,7 @@ const old = () => {
     "train:sid:abc": JSON.stringify({ created: "2026-12-01T00:00:00Z", athleteId: "i2" }), "train:u:i2:plan": JSON.stringify({ ...PLAN, level: "beginner" }), "train:u:i2:checkin:2026-12-20": JSON.stringify({ feel: 4, sick: false, at: "2026-12-20T06:00:00Z" }),
     "train:rider:i2": JSON.stringify({ name: "Tomas", athleteId: "i2", accessToken: "enc:v1:zzz", garminKey: "enc:v1:kkk", savedAt: "2026-12-02T00:00:00Z" }),
     "train:riders": JSON.stringify({ i2: { name: "Tomas", joined: "2026-12-02", seen: "2026-12-20", approved: true }, i3: { name: "Rūta", joined: "2026-12-05", seen: "2026-12-05", approved: false } }),
+    "train:u:i2:push": JSON.stringify({ subs: [{ endpoint: "https://push.example/1", p256dh: "k", auth: "a" }], off: ["best"], on: ["later"], hour: 18, day: { date: "2026-12-22", n: 2 }, sent: { change: "2026-12-22" } }),
     "train:garmin:2026-12-20": "{}", "user:h1": "{}", "oauth_at:q": "{}",
   };
   for (let i = 1; i <= 120; i++) o["train:ride:2026-" + String(1 + (i % 12)).padStart(2, "0") + "-" + String(1 + (i % 28)).padStart(2, "0") + ":" + i] = JSON.stringify({ w: [i] });
@@ -90,7 +91,7 @@ const db = await newDb(), kv = fakeKV(old()), before = JSON.stringify([...kv.m])
   assert((await s.get("train:u:i2:plan", "json")).level === "advanced" && (await s.get("train:runby")) === null, "changes made during the copy win over the old records");
   let same = 0;
   for (const [k, v] of Object.entries(old())) if (placeOf(k) && !["train:u:i2:plan", "train:runby"].includes(k)) same += (await s.get(k)) === v ? 1 : -1000;
-  assert(same === 126, `all other records are the same, character for character (${same})`);
+  assert(same === 127, `all other records are the same, character for character (${same})`);
   const quiet = wattsStore({ get: () => { throw new Error("KV read"); } }, db);
   assert((await quiet.get("train:kit")) === null, "after the copy, KV isn't asked for missing records");
   assert((await all(db, "SELECT expires_at FROM sessions"))[0].expires_at === "2100-01-01 00:00:00", "expiry times come along");
@@ -109,6 +110,11 @@ const db = await newDb(), kv = fakeKV(old()), before = JSON.stringify([...kv.m])
   const m = await all(db, "SELECT * FROM chat_messages ORDER BY n");
   assert(m.length === 2 && m[0].role === "user" && m[0].text.startsWith("Labas"), "chat_messages lists the coach chat");
   assert((await all(db, "SELECT feel, sick, day FROM checkins"))[0].feel === 4, "check-ins show how the rider felt");
+}
+
+{
+  const [p] = await all(db, "SELECT * FROM notification_settings");
+  assert(p.rider_id === "i2" && p.devices === 1 && p.turned_off === '["best"]' && p.turned_on === '["later"]' && p.reminder_hour === 18 && p.reminders_sent === 2 && p.waiting === null, "notification settings are readable");
 }
 
 // ---- riders ----

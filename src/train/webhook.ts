@@ -11,7 +11,8 @@ import { SCOPES, athleteKey, saveMemberToken } from "../intervals/oauth.js";
 import { timingSafeEqual } from "../util.js";
 import { athleteInfo, getOwner } from "./owner.js";
 import { listRiders, riderEnv, riderRecord, withClaudeKey } from "./rider.js";
-import { runAndTell, tellBest } from "./notify.js";
+import { runAndTell } from "./notify.js";
+import { tellAfter } from "./reminders.js";
 import type { Day, Env } from "../types.js";
 
 const AUTHORIZE = "https://intervals.icu/oauth/authorize";
@@ -45,7 +46,7 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
   const riders = await listRiders(env);
   // Whose plan each event is for: the owner's, or an approved rider's (their data is under their athlete id).
   const jobs = new Map();
-  // Whose ride has been analysed (its best powers are known): checked for a new best, see notify.ts.
+  // Whose activity has been analysed (its score and best powers are known): the message about it, see reminders.ts.
   const analyzed = new Set<string>();
   for (const e of body.events || []) {
     if (!ACTIVITY_EVENTS.has(e?.type)) continue;
@@ -75,7 +76,7 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
         const athlete = await athleteInfo(renv, rec).catch(() => null);
         const day = today(athlete?.timezone);
         const plan = await runAndTell(renv, rec, day, athlete?.timezone, { force: true, athlete });
-        if (analyzed.has(riderId)) await tellBest(renv, rec, day, plan);
+        if (analyzed.has(riderId)) await tellAfter(renv, rec, day, plan, athlete?.timezone);
       } catch {
         // The morning run catches up; don't make Intervals.icu retry.
       }

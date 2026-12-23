@@ -4,7 +4,7 @@ import { chooseMain, sessionsOn, isStrengthDay, isStrengthSkipped, isWeeklyStren
 import { PowerGraph, longDur, summaryLine } from "./graph.js";
 import type { Child } from "./jsx.js";
 import { ActRow, OpenRow, trainPage } from "./layout.js";
-import { alternatives, makeStrength, moveSession, moveTargets, sessionAt, setWorkout, skipSession, skipStrength, undoStrength, unskipSession, unskipStrength } from "./manage.js";
+import { alternatives, makeStrength, makeUp, makeUpDay, moveSession, moveTargets, sessionAt, setWorkout, skipSession, skipStrength, undoStrength, unskipSession, unskipStrength } from "./manage.js";
 import { isFocused, weekOf } from "./plan.js";
 import { dayLabel as dayLabelJs, daysBetween, roleName } from "./planpages.js";
 const dayLabel = dayLabelJs as (day: string, opts?: Intl.DateTimeFormatOptions) => string;
@@ -299,7 +299,16 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         <ActRow title="Bring it back" sub="It goes back on your Intervals.icu calendar." button="Bring back" action={post} fields={{ action: "unskip" }} />
       </>
     );
-  if (!open) return page(w.name, top);
+  if (!open) {
+    const again = editable ? null : makeUpDay(plan, date, today);
+    return page(
+      w.name,
+      <>
+        {top}
+        {again ? <ActRow title="Still want to do it?" sub={`It can take the place of ${again.instead} on ${dayLabel(again.date)}.`} button="Move" label={`Move it to ${dayLabel(again.date)}`} action={post} fields={{ action: "makeup" }} /> : null}
+      </>
+    );
+  }
   const alt = alternatives(s);
   const targets = moveTargets(plan, date, today);
   return page(
@@ -375,6 +384,10 @@ export async function dayAction({ env, base, owner }: any, date: string, form: a
     res = setWorkout(plan, date, String(form.get("workout") || ""), today);
     // Today's "Go longer" after a Great check-in: the reason shows in Today's "Adjusted from" note.
     if (!res.error && form.get("why") === "great") res.text += " Made longer because you feel great.";
+  }
+  else if (action === "makeup") {
+    res = makeUp(plan, date, today);
+    if (!res.error) back = res.to;
   }
   else if (action === "skip") res = skipSession(plan, date, today);
   else if (action === "unskip") res = unskipSession(plan, date, today);

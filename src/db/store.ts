@@ -167,7 +167,7 @@ export function wattsStore(kv: any, db: D1Database, exec: any = null) {
   };
 }
 
-// Rows past their time, and the empty rows deletes left during the copy (Sunday and Monday nights).
+// Rows past their time, and the empty rows deletes left during the copy (every night).
 export async function tidy(db: D1Database) {
   if (!copyDone(db)) return;
   await withTables(db, () =>
