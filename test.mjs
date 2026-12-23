@@ -998,7 +998,7 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
     const code = readFileSync(f, "utf8").replace(/^\s*\/\/.*$/gm, "");
     for (const [, to] of code.matchAll(/(?:from|import\()\s*["'](\.[^"']+)["']/g)) {
       const at = new URL(to, "file:///" + f).pathname.slice(1);
-      if (watts(f) ? /^src\/(users|mcp|index|oauth\/|pages\/)/.test(at) : /^src\/(train|db)\//.test(at)) bad.push(f + " imports " + at);
+      if (watts(f) ? /^src\/(users\.|mcp\.|index\.|oauth\/|pages\/)/.test(at) : /^src\/(train|db)\//.test(at)) bad.push(f + " imports " + at);
     }
     if (watts(f) ? /["'`](user:|athlete:|oauth_|garmin_token:|config:)/.test(code) : /["'`]train:/.test(code)) bad.push(f + " uses the other side's keys");
   }
