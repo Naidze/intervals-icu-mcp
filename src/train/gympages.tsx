@@ -13,7 +13,7 @@ import { ActRow, OpenRow, trainPage } from "./layout.js";
 import { dayLabel } from "./planpages.js";
 import { canRecord, inPairs, logName, logText, setsText, type Past } from "./gymlog.js";
 import { Hero, HeroStats } from "./todaypage.js";
-import { CATS_JS, LEN_JS, NeedOwner, Pick, SearchBox, SportSwitch, VIEW_EARLY_JS, VIEW_JS, ViewToggle, fold, matches, searchJs, words } from "./workoutpages.js";
+import { CATS_JS, LEN_JS, NeedOwner, Pick, SearchBox, SportSwitch, VIEW_EARLY_JS, VIEW_JS, ViewToggle, fold, matches, searchJs, words, ListBack, listNoteJs } from "./workoutpages.js";
 import type { Plan } from "../types.js";
 
 interface Ctx {
@@ -105,7 +105,7 @@ function listPage(ctx: Ctx, o: { kind: GymKind; tab: "sessions" | "exercises"; p
         {o.cards}
         <p class="note" id="wke" hidden={o.shown > 0}>Nothing matches. Try another filter.</p>
       </div>
-      <script dangerouslySetInnerHTML={{ __html: searchJs(o.unit) + VIEW_JS + LEN_JS }} />
+      <script dangerouslySetInnerHTML={{ __html: searchJs(o.unit) + VIEW_JS + LEN_JS + listNoteJs(base, `${o.kind}-${o.tab}`, `All ${o.unit}s`) }} />
     </>,
     { active: "/workouts" }
   );
@@ -189,7 +189,7 @@ export function exercisesPage(ctx: Ctx, kit: Kit[] | null, own: GymSession[]) {
       </>
     ),
     cards: list.map(({ x, hay }) => (
-      <a data-q={hay} hidden={!matches(hay, ws)} class={`${CARD} excard`} href={`${base}/workouts/exercise/${x.id}`}>
+      <a data-q={hay} hidden={!matches(hay, ws)} class={`${CARD} excard`} href={`${base}/workouts/exercise/${x.id}${query({ for: forDay })}`}>
         <Still id={x.id} />
         <h3>{x.n}</h3>
         <div class="wkmeta">{MOVES[x.id].m.map((m) => MUSCLE[m]).join(", ")}{x.kit.length && !hasKit(x, kit || []) ? <span class="needs"> · needs {needsText(x).toLowerCase()}</span> : null}</div>
@@ -290,7 +290,7 @@ export function sessionPage({ base, url, owner }: Ctx, s: GymSession, kit: Kit[]
     base,
     s.n,
     <div class="tday">
-      <a class="back" href={`${base}/workouts${query({ s: s.kind, c: s.cat })}`}>← {cat[1]}</a>
+      <ListBack base={base} list={`${s.kind}-sessions`} href={`${base}/workouts${query({ s: s.kind, c: s.cat })}`} name={cat[1]} />
       {msg ? <div class="flash err">{msg}</div> : DATE_RE.test(sent) ? <div class="flash ok">Added to your Intervals.icu calendar on {dayLabel(sent)}.</div> : url.searchParams.get("saved") ? <div class="flash ok">Saved.{url.searchParams.get("late") ? " Intervals.icu couldn't be reached, so your calendar still has the old one: use Sync now on the Plan page." : ""}</div> : null}
       <Hero eyebrow={`${kindText(s)} · ${s.own ? "Yours" : SPORT_TEXT[s.sport]}`} title={s.n}>
         {s.about ? <p class="lead">{s.about}</p> : null}
@@ -365,7 +365,7 @@ export function exercisePage({ base, url }: Ctx, x: Exercise, past: Past[] = [])
     base,
     x.n,
     <div class="tday">
-      <a class="back" href={from ? `${base}/workouts/session/${from.id}` : `${base}/workouts/exercises${query({ s: kind, c: x.area })}`}>← {from ? from.n : area[1]}</a>
+      {from ? <a class="back" href={`${base}/workouts/session/${from.id}`}>← {from.n}</a> : <ListBack base={base} list={`${kind}-exercises`} href={`${base}/workouts/exercises${query({ s: kind, c: x.area })}`} name={area[1]} />}
       <Hero eyebrow={`${needsText(x)}${x.side ? " · each side" : ""}`} title={x.n}>
         <p class="lead">{x.why}</p>
       </Hero>

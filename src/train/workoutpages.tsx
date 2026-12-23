@@ -98,6 +98,27 @@ export const CATS_JS = `(function(){var c=document.getElementById("wkcats"),a=c.
 // The length and equipment menus close on a tap outside it or Escape.
 export const LEN_JS = `;(function(){document.querySelectorAll("details.wklen").forEach(function(m){document.addEventListener("click",function(e){if(m.open&&!m.contains(e.target))m.open=false});document.addEventListener("keydown",function(e){if(e.key==="Escape"&&m.open){m.open=false;m.querySelector("summary").focus()}})})})()`;
 
+// The back link of a workout, session or exercise returns to its list as it was left (filter, length, search), not to
+// the item's own type. Each list notes its address in this tab; the item's page points its back link there. Without a
+// note (opened from Today, say) the link keeps going to the item's type.
+// (The path stands apart in the key: the portfolio demo, on the same domain, swaps it for its own.)
+const listKey = (base: string, list: string) => `"wn-list:"+${JSON.stringify(base)}+${JSON.stringify(":" + list)}`;
+/** Goes on a list page, after the filters. `all`: the back link's text when no type is picked. */
+export const listNoteJs = (base: string, list: string, all: string) => `;(function(){var a=document.querySelector("#wkcats [aria-current]"),n=a&&a!==a.parentNode.firstElementChild?a.textContent:${JSON.stringify(all)};
+function note(){try{sessionStorage.setItem(${listKey(base, list)},JSON.stringify({u:location.pathname+location.search,n:n}))}catch(e){}}
+note();document.addEventListener("click",note,true)})()`;
+/** "← Core": back to the list, `href` and `name` being the item's own type. A day being picked for only stays if this page has it too. */
+export const ListBack = ({ base, list, href, name }: { base: string; list: string; href: string; name: string }) => (
+  <>
+    <a class="back" id="lback" href={href}>← {name}</a>
+    <script
+      dangerouslySetInnerHTML={{
+        __html: `(function(){try{var o=JSON.parse(sessionStorage.getItem(${listKey(base, list)})||"null"),a=document.getElementById("lback");if(!o)return;var u=new URL(o.u,location.origin),d=u.searchParams.get("for");if(d&&d!==new URLSearchParams(location.search).get("for"))u.searchParams.delete("for");a.href=u.pathname+u.search;a.textContent="\u2190 "+o.n}catch(e){}})()`,
+      }}
+    />
+  </>
+);
+
 /** Cycling, Running, Strength or Mobility: which library is on screen. */
 export const SportSwitch = ({ base, on, forDay }: { base: string; on: "ride" | "run" | "strength" | "mobility"; forDay: string }) => (
   <nav class="wksport" aria-label="Library">
@@ -225,7 +246,7 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
           {search ? `Nothing matches \u201c${search}\u201d.` : "Nothing matches. Try another filter."}
         </p>
       </div>
-      <script dangerouslySetInnerHTML={{ __html: searchJs("workout") + VIEW_JS + LEN_JS }} />
+      <script dangerouslySetInnerHTML={{ __html: searchJs("workout") + VIEW_JS + LEN_JS + listNoteJs(base, sport, sport === "run" ? "All runs" : "All rides") }} />
     </>,
     { active: "/workouts" }
   );
@@ -258,9 +279,7 @@ export function workoutPage({ base, url, owner, ftp, thr = ftp }: PageCtx, w: Wo
     base,
     w.name,
     <div class="tday">
-      <a class="back" href={`${base}/workouts?${sport === "run" ? "s=run&" : ""}c=${w.cat}`}>
-        ← {cat!.name}
-      </a>
+      <ListBack base={base} list={sport} href={`${base}/workouts?${sport === "run" ? "s=run&" : ""}c=${w.cat}`} name={cat!.name} />
       {msg ? <div class="flash err">{msg}</div> : sent && DATE_RE.test(sent) ? <div class="flash ok">Added to your Intervals.icu calendar on {dayLabel(sent)}.</div> : null}
       <Hero eyebrow={`${cat!.name} · Level ${w.level} of 10`} title={w.name}>
         <p class="lead">

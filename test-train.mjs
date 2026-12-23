@@ -762,6 +762,14 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   assert(h.includes(">Moves <") && h.includes("Foam rolling") && (h.split('id="bodyask"')[0].match(/data-still=/g) || []).length === EXERCISES.filter((x) => x.mob).length, "gym: the stretches");
   h = await (await req("/watts-next/workouts/exercise/goblet")).text();
   assert(h.includes("<h1>Goblet squat</h1>") && h.includes("data-stage=") && h.includes("Hold the weight close"), "gym: an exercise page");
+  {
+    // Back from an item goes to its list as it was left (All stays All), not to the item's own type.
+    const pageOf = async (p) => (await req("/watts-next" + p)).text(), key = (l) => `"wn-list:"+"/watts-next"+":${l}"`;
+    for (const [list, item, l] of [["/workouts?s=strength", "/workouts/session/" + G2.GYM.find((x) => x.kind === "strength").id, "strength-sessions"], ["/workouts/exercises?s=strength", "/workouts/exercise/goblet", "strength-exercises"], ["/workouts", "/workouts/" + WORKOUTS[0].id, "ride"]]) {
+      const a = await pageOf(list), b = await pageOf(item);
+      assert(a.includes(`sessionStorage.setItem(${key(l)}`) && b.includes(`sessionStorage.getItem(${key(l)})`) && b.includes('id="lback"'), `library: back keeps the filter (${l})`);
+    }
+  }
   assert((await req("/watts-next/workouts/exercise/nope")).status === 404 && (await req("/watts-next/workouts/session/nope")).status === 404, "gym: unknown ones aren't found");
   const fig = await worker.fetch(new Request("https://x.dev/watts-next/figure.js"), env, {});
   assert(fig.status === 200 && /javascript/.test(fig.headers.get("content-type")) && /immutable/.test(fig.headers.get("cache-control")), "gym: the 3D athlete's script, kept by the browser");
