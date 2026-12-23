@@ -8,6 +8,7 @@ import { isStrengthDay, sessionsOn } from "./adapt.js";
 import { gymDone, gymOn, mobilityLine, putGym, strengthWhose } from "./gym.js";
 import { makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength } from "./manage.js";
 import { buildDraft } from "./custom.js";
+import { closestInLibrary, givesGuidance, plainAsk, sameInLibrary, searchLibrary, wantsOwn } from "./libfirst.js";
 import { autoDays } from "./gymplan.js";
 import { modelById, ownZones } from "./hrmodels.js";
 import { ABILITY } from "./profile.js";
@@ -931,13 +932,14 @@ You can change the plan with the tools, but only when the athlete asks for a cha
 - To find workouts, call find_workouts (sport "ride" or "run"); only use workout ids it returns or that appear in the plan.
 - Never skip or remove a planned workout unless the athlete asks for a day off or to skip it. Replacing a workout is not skipping: put the new one on the day and the old one goes.
 - The calendar can also hold items that aren't part of the plan (the "Other items" line). When the athlete asks to remove one of those, delete it by its id (delete_workout for a workout, delete_calendar_entry for a note) and leave the plan's workout alone. skip_ride is only for the plan's own workout, and only when the athlete names that one or the whole day. If the athlete names a workout that is neither on the plan nor in the other items, say you can't find it on their calendar and change nothing.
-- When the athlete asks for a specific session the library doesn't have (say "2x8 threshold"), asks for a workout of the other sport (a run on a cycling plan, a ride on a running plan), or asks to see how a workout would look, build it with build_workout: a warm-up, the main set exactly as asked, recoveries between efforts and a cool-down. It shows the athlete a preview with the steps and graph, and nothing changes until they tap Save or say yes; then it goes on that day in place of the planned workout. Keep it within their time for that day.
+- The library comes first. Whenever the athlete wants a workout (new, different, easier, harder, longer, or of the other sport), pick it from the library: find_workouts, then set_ride with the one that fits their day, time and form best. set_ride shows the preview with the steps and graph.
+- Build your own with build_workout only when the athlete asks you to make one up ("your own", "custom"), or says how it should look (say "3x7 min tempo") and the library doesn't have it, or wants a workout from a photo they sent. For a session like that, call find_workouts first with reps and rep_minutes; if it has that session, use it. When you build: a warm-up, the main set exactly as asked, recoveries between efforts and a cool-down. It shows the athlete a preview with the steps and graph, and nothing changes until they tap Save or say yes; then it goes on that day in place of the planned workout. Keep it within their time for that day.
   Rides in % of FTP: Z1 50, Z2 65, tempo 82, sweet spot 90, threshold 97-100, VO2max 110-120.
   Runs in % of threshold pace (as speed, so higher is faster): easy 75-82, warm-up ramp 70-80, steady/marathon pace 88-92, tempo 92-95, threshold/cruise intervals 97-100, 10 km pace 102-104, 5 km/VO2max 105-110, strides 115-125, easy jog recoveries 65-72. Reps by time (e.g. 3 x 10 min), with jog recoveries inside the repeat. A run of the same purpose is usually shorter than the ride (about 45-60 min for a ride of 60-90 min).
-- An easy, base or recovery session stays easy all the way (runs 75-82% with a short warm-up ramp from 68, rides 60-70%): no tempo, steady or threshold blocks. Its total, warm-up and cool-down included, is the time the athlete asked for; for an easy run, an "easy" library run of that length (find_workouts) is usually best.
+- An easy, base or recovery session stays easy all the way (runs 75-82% with a short warm-up ramp from 68, rides 60-70%): no tempo, steady or threshold blocks. Its total, warm-up and cool-down included, is the time the athlete asked for; for an easy run, an "easy" library run of that length (find_workouts) is best.
 - When a preview is waiting and the athlete says "create", "save", "yes" or similar, they mean that workout: don't build or change anything else.
 - Which weeks are recovery weeks is set with recovery_week (the Plan chart shows it); adding or easing rides doesn't make a week a recovery week. When the athlete asks to make a different week the recovery week, call recovery_week. If the athlete has already changed the sessions themselves or wants them kept, use replan: false.
-- more_tools loads Intervals.icu and Garmin tools (finished activities, wellness, the calendar, the rider's library, Garmin data) when a question needs data the plan doesn't have or a change outside the plan. The plan's own workouts are changed only with the plan tools above (set_ride, move_ride, skip_ride, build_workout), never with delete_workout or update_workout. Read tools answer questions; use write tools only when the athlete asks for that change.
+- more_tools loads Intervals.icu and Garmin tools (finished activities, wellness, the calendar, the rider's library, Garmin data) when a question needs data the plan doesn't have or a change outside the plan. The plan's own workouts are changed only with the plan tools above (set_ride, move_ride, skip_ride, build_workout), never with delete_workout or update_workout, and a new workout is never made with create_workout unless they want it outside the plan. Read tools answer questions; use write tools only when the athlete asks for that change.
 - When the athlete says last night's watch data is wrong (the watch died, was charging, wasn't worn, a resting HR or sleep that can't be right), call last_night with ignore true; with ignore false when they want it counted again. Don't skip or ease rides for it yourself: readiness is worked out again after.
 - "Tomorrow" is exactly the day after today, and a weekday is the date written next to it in the data. When the athlete wants to rest or ease off for a session or event ("rest my legs for tomorrow's strength", "fresh for Saturday's race"), change the ride(s) BEFORE that day: for tomorrow's session that is today's ride. Never change the day of that session or a later day for it. If the day the athlete names has no ride, say so; don't change another day instead.
 - Strength and mobility: find_session searches the app's library and the sessions the athlete built, set_session puts one on a day (it shows a preview with the exercises; nothing changes until they save) and remove_session takes one off. Suggest one when it helps: strength on an easy or strength day, never the day before a hard ride or run or in the last days before the event; mobility after hard or long days or on rest days (10, 30 or 60 minutes). For "shorter", "without squats" or "no jumps", call set_session with the same session id and avoid or max_minutes. Name only sessions and exercises the tools or the plan data give you, never sets, weights or exercises of your own.
@@ -946,7 +948,7 @@ You can change the plan with the tools, but only when the athlete asks for a cha
 - When the athlete tells you something lasting about themselves (an injury, their weekly routine, work or family limits, gear, what they love or hate, a goal), call remember with one short sentence, then answer as usual. When they say it no longer holds, call forget. Don't remember moods, one-off plans or what the plan data already says. Follow the "What you know about the athlete" line in every answer.
 - After changing things, say in one or two sentences what you changed, only what the tools reported.
 - To change something, call the tool. Never write a tool call, JSON or a workout id in your answer, not even as an example.
-- When you suggest a workout of the other sport (a run on a cycling plan), build it with build_workout so the athlete sees the preview, rather than only naming library workouts.
+- When you suggest a workout, also one of the other sport (a run on a cycling plan), show it with set_ride so the athlete sees the preview, rather than only naming it.
 - The plan data is what is planned now. Earlier chat messages can be out of date or wrong (a change may not have happened): when asked what is planned on a day, answer from the plan data, never from an earlier message.
 Plain text: no markdown tables or headings; a short list only for steps or a week overview. Write dates for the athlete like "Wed 2 Dec", "today" or "tomorrow", never as YYYY-MM-DD.`;
 
@@ -955,7 +957,7 @@ const TOOLS = [
     functionDeclarations: [
       {
         name: "find_workouts",
-        description: "Search the workout library (rides or runs). Returns id, name, minutes, load and level (1-10, harder is higher). Ride categories: " + CATEGORIES.map((c) => c.id).join(", ") + ". Run categories: " + RUN_CATEGORIES.map((c) => c.id).join(", ") + ".",
+        description: "Search the workout library (rides or runs), always before building one. For a session like 3x10 min give reps 3 and rep_minutes 10. Returns id, name, minutes, load and level (1-10, harder is higher). Ride categories: " + CATEGORIES.map((c) => c.id).join(", ") + ". Run categories: " + RUN_CATEGORIES.map((c) => c.id).join(", ") + ".",
         parameters: {
           type: "OBJECT",
           properties: {
@@ -963,6 +965,8 @@ const TOOLS = [
             category: { type: "STRING", enum: [...new Set([...CATEGORIES, ...RUN_CATEGORIES].map((c) => c.id))] },
             max_minutes: { type: "INTEGER" },
             min_minutes: { type: "INTEGER" },
+            reps: { type: "INTEGER", description: "Number of efforts, for 3x10: 3" },
+            rep_minutes: { type: "NUMBER", description: "Minutes per effort, for 3x10: 10" },
           },
           required: ["category"],
         },
@@ -1035,7 +1039,7 @@ const TOOLS = [
       },
       {
         name: "build_workout",
-        description: "Build a ride (steps in % of FTP) or a run (steps in % of threshold pace) for a date and show it to the athlete as a preview with Save / Cancel. Nothing is saved until they agree; saving puts it on that day in place of the planned workout. Use it when the athlete asks for a workout the library doesn't have, a workout of the other sport, or to see how one would look. A step is {minutes, percent} (steady), {minutes, from_percent, to_percent} (ramp) or {repeat, steps: [steady or ramp steps]}.",
+        description: "Build a ride (steps in % of FTP) or a run (steps in % of threshold pace) for a date and show it to the athlete as a preview with Save / Cancel. Nothing is saved until they agree; saving puts it on that day in place of the planned workout. Only when the athlete asks for one of your own, or describes a session find_workouts doesn't have; otherwise use set_ride with a library workout. A step is {minutes, percent} (steady), {minutes, from_percent, to_percent} (ramp) or {repeat, steps: [steady or ramp steps]}.",
         parameters: {
           type: "OBJECT",
           properties: {
@@ -1192,6 +1196,26 @@ function fitDraft(draft: any, ask: any, ctx: any) {
   return { draft };
 }
 
+// The library comes first (libfirst.ts). A workout the coach built is swapped for the library's own when that has the
+// same session ("3x10 tempo"), or when the athlete only asked for a kind of workout. For the latter the model first
+// gets the closest ones to choose from; if it builds again, the closest is used. Null when building is right.
+function libraryInstead(draft: any, ctx: any): { w?: any; error?: string } | null {
+  if (!ctx.drafts || ctx.ask == null || wantsOwn((ctx.said || []).join("\n"))) return null;
+  const want = askedMinutes(ctx.ask);
+  // "build it" on its own: what it should be was said earlier, so the model's workout stands.
+  if (!plainAsk(ctx.ask) && !(ctx.said || []).some(givesGuidance)) return null;
+  const same = sameInLibrary(draft.steps, draft.kind, (ctx.said || [ctx.ask]).join("\n"), want);
+  if (same) return { w: same };
+  // Told how it should look, now or just before ("3x7 tempo", then "for tomorrow's ride"), or said yes to such a
+  // session the coach described.
+  if (!plainAsk(ctx.ask) || (ctx.said || []).some(givesGuidance) || (CONFIRM.test(ctx.lastUser || "") && repsIn(ctx.prev).length)) return null;
+  const near = closestInLibrary(draft.steps, draft.kind, want, asksEasy(ctx.ask));
+  if (!near.length) return null;
+  if (ctx.libAsked || ctx.written) return { w: near[0] };
+  ctx.libAsked = true;
+  return { error: `The athlete didn't ask for a workout of your own, so use the library. Closest: ${near.slice(0, 6).map((w: any) => `${w.id} (${w.name}, ${Math.round(w.duration / 60)} min, load ${w.tss})`).join("; ")}. Put the best one on ${draft.date} with set_ride, or look further with find_workouts.` };
+}
+
 // A library workout the coach's last answer suggested ("I suggest run-easy-50", "How about Easy run 50?"), for
 // the athlete's "create" or "yes": that workout, not a new one.
 export function suggestedWorkout(text: any) {
@@ -1234,10 +1258,8 @@ function runTool(plan: Plan, call: any, today: string, ctx: any = {}) {
   for (const k of ["date", "from", "to"]) if (typeof a[k] === "string") a[k] = (a[k].match(/\d{4}-\d{2}-\d{2}/) || [a[k]])[0];
   if (call.name === "find_workouts") {
     const sport = a.sport === "run" || (!a.sport && RUN_CATEGORIES.some((c) => c.id === a.category) && !CATEGORIES.some((c) => c.id === a.category)) ? "run" : "ride";
-    const list = libraryFor(sport).filter(
-      (w: any) => w.cat === a.category && (!a.max_minutes || w.duration <= a.max_minutes * 60) && (!a.min_minutes || w.duration >= a.min_minutes * 60)
-    ).slice(0, 25);
-    return { workouts: list.map((w: any) => ({ id: w.id, name: w.name, minutes: Math.round(w.duration / 60), load: w.tss, level: w.level })) };
+    const { list, missing } = searchLibrary(sport, a);
+    return { workouts: list.map((w: any) => ({ id: w.id, name: w.name, minutes: Math.round(w.duration / 60), load: w.tss, level: w.level })), ...(missing ? { note: "The library has no session with those efforts. If the athlete asked for exactly that, build it with build_workout; these are others of the same kind." } : {}) };
   }
   // Resting for a later session: a change on that day or after it doesn't help, the day before does.
   const event = ctx.lastUser != null && ["set_ride", "skip_ride", "build_workout", "custom_ride"].includes(call.name) ? freshFor(ctx.lastUser, today) : null;
@@ -1248,6 +1270,12 @@ function runTool(plan: Plan, call: any, today: string, ctx: any = {}) {
   if (call.name === "build_workout" || call.name === "custom_ride") {
     const res = buildDraft({ ...a, sport: a.sport || (call.name === "custom_ride" ? "ride" : "") }, today);
     if (res.error) return { error: res.error };
+    const lib = libraryInstead(res.draft, ctx);
+    if (lib?.error) return { error: lib.error };
+    if (lib?.w) {
+      ctx.drafts.push(libDraft(lib.w, res.draft!.date));
+      return { ok: true, preview: `Showing ${lib.w.name} from the library to the athlete for ${res.draft!.date}; it goes on the plan only when they agree.` };
+    }
     const fit = ctx.ask != null || ctx.lastUser != null ? fitDraft(res.draft, ctx.ask ?? ctx.lastUser, ctx) : res;
     if (fit.error) return { error: fit.error };
     res.draft = fit.draft;
@@ -1441,7 +1469,7 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
     // A workout built with build_workout waits in the chat as a preview (draft) for the athlete's yes.
     const users = h.filter((m) => m.role === "user").map((m) => m.text || "");
     // What the workout must match: the latest message, and the one before when the latest is only "create" or "yes".
-    const ctx: any = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", drafts: [], gym: opts.gym || null, said: users.slice(-3), calendar: opts.calendar ? [...opts.calendar] : null, mcp: opts.mcp || null, brain: opts.brain || null, remembered: [],
+    const ctx: any = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", prev, drafts: [], gym: opts.gym || null, said: users.slice(-3), calendar: opts.calendar ? [...opts.calendar] : null, mcp: opts.mcp || null, brain: opts.brain || null, remembered: [],
       groups: new Set(opts.mcp ? groupsFor(users.at(-1), !!opts.mcp.garmin, !!opts.calendar?.length) : []) };
     const done = (out: any) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}), ...(ctx.remembered.length ? { remembered: ctx.remembered } : {}) });
     try {
@@ -1639,6 +1667,7 @@ function buildWritten(plan: Plan, text: string, today: Day, ctx: any) {
   const w = writtenWorkout(text, ctx.lastUser || "");
   if (!w) return false;
   const date = /\btomorrow\b/i.test(text) ? addDays(today, 1) : today;
+  ctx.written = true;
   const res = runTool(plan, { name: "build_workout", args: { date, sport: w.sport, name: writtenName(text, w.sport), steps: w.steps } }, today, ctx);
   if (res.error || !ctx.drafts?.length) return false;
   console.log(`chat: built the workout the model wrote out as text (${w.steps.length} steps)`);

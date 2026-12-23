@@ -33,7 +33,7 @@ function step(x: any, depth = 0) {
 }
 
 // Category from what the workout does: the hardest zone it spends real time in.
-function categoryOf(steps: any, sport = "ride") {
+export function categoryOf(steps: any, sport = "ride") {
   const segs = flatten(steps).filter((s: any) => s.p != null);
   const work = (lo: number, hi: number) => segs.filter((s: any) => s.p >= lo && s.p < hi).reduce((a: any, s: any) => a + s.d, 0);
   if (sport === "run") {

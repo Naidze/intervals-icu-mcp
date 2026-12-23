@@ -3526,7 +3526,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(lc.calls.length === 1 && lc.calls[0].args.steps[1].repeat === 3 && lc.calls[0].args.steps[1].steps[0].percent === 97 && lc.text === "", "a text call with {key=value} steps is read as a call");
   const e2 = { USERS, AI_COOLDOWN_MS: 0, WORKERS_CHAT_MODEL: SCOUT, AI: { run: async () => ({ response: loose }) } };
   const lo = await coachChat(e2, JSON.parse(JSON.stringify(pl)), day, { ftp: 230 }, [{ role: "user", text: "give 3x8min threhold run for today" }]);
-  assert(lo.draft?.kind === "run" && lo.draft.name === "Threshold run 3×8" && !/minutes=|\]\)/.test(lo.reply), "and becomes a run preview, with no call text in the reply");
+  assert(lo.draft?.kind === "run" && /3×8/.test(lo.draft.name) && !/minutes=|\]\)/.test(lo.reply), "and becomes a run preview, with no call text in the reply");
   const frag = loose.split("\n").slice(1).join("\n");
   assert(cleanReply(frag) === "" && cleanReply("Here you go.\n" + frag) === "Here you go.", "call pieces that can't be read never reach the athlete");
   F.calls = []; F.stubborn = true;
@@ -3551,7 +3551,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const S = { n: 0 };
   const e6 = { USERS, AI_COOLDOWN_MS: 0, WORKERS_CHAT_MODEL: SCOUT, AI: { run: async () => (S.n++, { response: fakeSave }) } };
   const out = await coachChat(e6, JSON.parse(JSON.stringify(pl)), pl.start, { ftp: 230 }, [{ role: "user", text: "create base run for today" }]);
-  assert(out.draft?.kind === "run" && out.draft.steps.length === 4 && !out.changes.length && S.n === 1, "\"I changed today's workout\" with no tool call: nothing is saved, the run it wrote becomes a preview to Save");
+  assert(out.draft?.kind === "run" && workoutById(out.draft.workoutId)?.cat === "easy" && Math.abs(workoutById(out.draft.workoutId).duration / 60 - 50) <= 2 && !out.changes.length && S.n === 1, "\"I changed today's workout\" with no tool call: nothing is saved, the library's easy run of that length becomes a preview to Save");
   S.n = 0;
   const e7 = { USERS, AI_COOLDOWN_MS: 0, WORKERS_CHAT_MODEL: SCOUT, AI: { run: async () => (S.n++, { response: fakeFind }) } };
   const out2 = await coachChat(e7, JSON.parse(JSON.stringify(pl)), pl.start, { ftp: 230 }, [{ role: "user", text: "I want to run base run today" }]);
@@ -3587,6 +3587,41 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const e9 = { USERS, AI_COOLDOWN_MS: 0, WORKERS_CHAT_MODEL: SCOUT, AI: { run: async (m, input) => (T.msgs.push(input.messages), { response: "", tool_calls: [{ name: "build_workout", arguments: seq[T.msgs.length - 1] }] }) } };
   out = await coachChat(e9, JSON.parse(JSON.stringify(pl)), pl.start, { ftp: 230 }, [{ role: "user", text: "2x8 threshold run, 45 minutes" }]);
   assert(T.msgs.length === 2 && JSON.stringify(T.msgs[1]).includes("asked for 45 minutes") && mins(out.draft.steps) === 44, "a 82 min build for a 45 min ask is sent back once, and the fitted one is shown");
+}
+{
+  // 23 Dec 2026: "always pick from our library first and create his own only when I ask or give guidance like 3x7min
+  // tempo and it's not in library, or when I drop a photo".
+  const { givesGuidance, plainAsk, sameInLibrary, searchLibrary, changesSteps } = await import("./src/train/libfirst.js");
+  for (const t of ["give me 3x7min tempo", "3 times 7 min tempo", "30/30 intervals", "tempo ride with 3 blocks", "20 min at threshold", "45 min run with 10 min easy after", "ride at 200 W", "make your own workout", "a custom ride", "do the workout from my photo"]) assert(givesGuidance(t), `guidance: ${t}`);
+  for (const t of ["give me a tempo ride for tomorrow", "a 60 min threshold workout", "1h 30 min endurance ride", "create a workout for Dec 24", "plan a hard run on Friday", "I have 60-90 min for a ride"]) assert(plainAsk(t), `no guidance: ${t}`);
+  assert(!plainAsk("build it") && changesSteps("make the last block 10 min") && changesSteps("shorter rests") && !changesSteps("something easier") && !changesSteps("make it Friday") && !changesSteps("a recovery ride instead"), "a tweak of the steps is told apart from another workout");
+  assert(searchLibrary("ride", { category: "tempo", reps: 3, rep_minutes: 10 }).list.every((w) => /3×10/.test(w.name)) && searchLibrary("ride", { category: "tempo", reps: 3, rep_minutes: 7 }).missing, "the library is searched by efforts");
+  const big = searchLibrary("ride", { category: "sweetspot" }).list;
+  assert(big.length <= 25 && big[0].duration < 3600 && big.at(-1).duration > 6000, "a big category is shown from short to long");
+  const pl = JSON.parse(store.get("train:plan"));
+  const steps = (reps, min, p, wu = 12) => [{ minutes: wu, from_percent: 45, to_percent: 75 }, { repeat: reps, steps: [{ minutes: min, percent: p }, { minutes: 4, percent: 55 }] }, { minutes: 8, from_percent: 60, to_percent: 40 }];
+  const L = { calls: 0, seq: [], msgs: [] };
+  const env = { USERS, AI_COOLDOWN_MS: 0, WORKERS_CHAT_MODEL: "@cf/meta/llama-4-scout-17b-16e-instruct", AI: { run: async (m, input) => (L.msgs.push(input.messages), { response: "", tool_calls: [L.seq[Math.min(L.calls++, L.seq.length - 1)]] }) } };
+  const say = async (seq, ...texts) => ((L.calls = 0), (L.seq = seq), (L.msgs = []), coachChat(env, JSON.parse(JSON.stringify(pl)), pl.start, { ftp: 230 }, texts.map((text, i) => ({ role: i % 2 ? "model" : "user", text }))));
+  const build = (reps, min, p) => ({ name: "build_workout", arguments: { date: pl.start, sport: "ride", name: "Coach special", steps: steps(reps, min, p) } });
+  let out = await say([build(3, 11, 82), { name: "set_ride", arguments: { date: pl.start, workout_id: "tempo-3x10" } }], "give me a tempo ride for today");
+  assert(L.calls === 2 && JSON.stringify(L.msgs[1]).includes("use the library") && out.draft?.workoutId === "tempo-3x10", "a plain ask: building is sent back with the closest library rides, and the one picked is shown");
+  out = await say([build(3, 11, 82)], "give me a tempo ride for today");
+  assert(L.calls === 2 && workoutById(out.draft?.workoutId)?.cat === "tempo", "built again: the closest library ride is shown");
+  out = await say([build(3, 7, 82)], "give me 3x7min tempo for today");
+  assert(L.calls === 1 && out.draft?.name === "Coach special" && !out.draft.workoutId, "3x7 tempo isn't in the library: built as asked");
+  out = await say([build(3, 10, 82)], "give me 3x10min tempo for today");
+  assert(L.calls === 1 && out.draft?.workoutId === "tempo-3x10", "3x10 tempo is in the library: that one is shown");
+  out = await say([build(3, 10, 82)], "make your own 3x10min tempo ride for today");
+  assert(L.calls === 1 && !out.draft.workoutId, "asked for the coach's own: built");
+  out = await say([build(3, 7, 82)], "3x7 tempo", "Which day?", "for today's ride");
+  assert(L.calls === 1 && !out.draft.workoutId, "guidance from the message before still counts");
+  out = await say([build(3, 10, 82)], "[Photo of a workout]", "I couldn't read it all.", "it's a tempo ride, 3x10");
+  assert(L.calls === 1 && !out.draft.workoutId, "a workout from a photo stays the athlete's own");
+  const { draftForHistory, reviseDraft } = await import("./src/train/photo.js");
+  const lib = { from: "coach", kind: "ride", workoutId: "tempo-3x10", name: "Tempo 3×10", date: pl.start, status: "pending", steps: workoutById("tempo-3x10").steps };
+  L.calls = 0;
+  assert((await reviseDraft(env, lib, "something easier", pl.start)) === null && L.calls === 0 && draftForHistory(lib).includes("set_ride showed the library's \"Tempo 3×10\" (tempo-3x10"), "another workout instead of a library preview goes to the coach, not to a rewrite of its steps");
 }
 {
   // Gemma copied the chat history's note about a built workout into its answer instead of calling build_workout
