@@ -18,8 +18,8 @@ const BG = "#f4f5f2"; // matches the light page background in layout.js
 const ABOUT = "A cycling and running plan that adapts to your recovery every morning.";
 const PICTURE = `https://${WATTS_HOST}/watts-next/link-preview.jpg`;
 
-// <head> tags for every /train page.
-export const HeadTags = ({ base }: { base: string }) => (
+// <head> tags for every /train page. theme: the status bar's colour, where it isn't the page background.
+export const HeadTags = ({ base, theme }: { base: string; theme?: string }) => (
   <>
     <meta name="description" content={ABOUT} />
     <meta property="og:type" content="website" />
@@ -34,8 +34,8 @@ export const HeadTags = ({ base }: { base: string }) => (
     <link rel="manifest" href={`${base}/manifest.webmanifest`} />
     <link rel="icon" type="image/png" sizes="192x192" href={`${base}/icon-192.png${ICON_V}`} />
     <link rel="apple-touch-icon" href={`${base}/apple-touch-icon.png${ICON_V}`} />
-    <meta name="theme-color" content={BG} media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#121414" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content={theme || BG} media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content={theme || "#121414"} media="(prefers-color-scheme: dark)" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Watts Next" />

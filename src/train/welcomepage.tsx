@@ -1,0 +1,188 @@
+// What someone sees before they're in: the home page for signed-out visitors (what Watts Next is, how to join, and
+// Sign in), and the page while they wait for approval. Same look as the picture in shared links (link-preview.jpg).
+// The app's own pictures come from the portfolio demo: scripts/welcome/shots.mjs.
+
+import { OLD_HOST } from "../config.js";
+import { ActRow, trainPage } from "./layout.js";
+import { maxRiders } from "./rider.js";
+import { intervalsOAuthReady } from "../intervals/oauth.js";
+import type { Child } from "./jsx.js";
+import type { Env } from "../types.js";
+
+// Browsers keep the pictures for good (public/_headers): raise this when they change.
+const PICS_V = "?v=1";
+const DEMO = `https://${OLD_HOST}/portfolio/watts-next/`;
+
+export const LOGIN_ERRORS = {
+  waiting: "Too many riders are waiting to be approved right now. Try again in a few days.",
+  denied: "You didn't allow access on Intervals.icu, so you're not signed in.",
+  failed: "Intervals.icu didn't complete the sign-in. Try again.",
+};
+export const TOKEN_ERR = "That token doesn't match.";
+
+/** A picture of the app, 390 px wide at normal size, light or dark like the page. */
+function Shot({ name, height, alt, lazy = true }: { name: string; height: number; alt: string; lazy?: boolean }) {
+  const src = (mode: string) => `/watts-next/welcome/${name}-${mode}.webp${PICS_V}`;
+  return (
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset={src("dark")} />
+      <img src={src("light")} width="390" height={String(height)} alt={alt} loading={lazy ? "lazy" : undefined} />
+    </picture>
+  );
+}
+
+const Brand = ({ base }: { base: string }) => (
+  <a class="brand" href={`${base}/`}>
+    <i></i>Watts Next
+  </a>
+);
+
+/** foot: the picture is cut off below, so it stands on the frame's bottom edge. */
+function Feature({ title, children, shot, foot = false }: { title: string; children: Child; shot: Child; foot?: boolean }) {
+  return (
+    <li>
+      <div class={foot ? "w-shot foot" : "w-shot"}>{shot}</div>
+      <h3>{title}</h3>
+      <p>{children}</p>
+    </li>
+  );
+}
+
+const Foot = ({ base }: { base: string }) => (
+  <footer class="w-foot">
+    <span>You can delete your data in Settings at any time.</span>
+    <a href={`${base}/privacy`}>What is stored and who handles it</a>
+  </footer>
+);
+
+// Everyone, the owner too, signs in with Intervals.icu (the owner is recognised by the account picked in settings,
+// see isOwner). The admin token form isn't shown: it's only at <base>/?owner=1, as a fallback for the owner
+// (or the only way in while no Intervals.icu app is set up).
+export function loginPage(base: string, env: Env, err = "", status = 200, cookie: string | null = null, url: URL | null = null) {
+  const oauth = intervalsOAuthReady(env);
+  const showToken = !oauth || url?.searchParams.get("owner") === "1" || err === TOKEN_ERR;
+  const signIn = oauth ? <a class="btn w-go" href={`${base}/login/intervals`}>Sign in with Intervals.icu</a> : null;
+  return trainPage(
+    base,
+    "Know your next workout",
+    <>
+      <section class="w-hero">
+        <div class="w-in">
+          <div class="w-text">
+            <Brand base={base} />
+            <h1>
+              Know your <em>next</em> workout
+            </h1>
+            <p class="w-lede">A cycling and running plan that adapts to you every morning.</p>
+            {err ? <p class="w-err" role="alert">{err}</p> : null}
+            <div class="w-acts">
+              {signIn}
+              <a class="w-demo" href={DEMO}>Look around the demo</a>
+            </div>
+            {showToken ? (
+              <form class="card" method="post" action={`${base}/login`}>
+                <label for="t" class="mt-0">Admin token</label>
+                <input id="t" name="token" type="password" autocomplete="current-password" required autofocus={!oauth} />
+                <div class="mt-[14px]">
+                  <button type="submit" class={oauth ? "ghost" : undefined}>Sign in</button>
+                </div>
+              </form>
+            ) : null}
+            {!base && env.WATTS_MOVED === "1" ? (
+              <p class="w-moved">
+                <b>Used Watts Next at {OLD_HOST}?</b> This is its new address, and your plan is here. Sign in once more. On a phone, add it to your home screen again and turn notifications back on in Settings.
+              </p>
+            ) : null}
+          </div>
+          <div class="w-phone">
+            <Shot name="today" height={800} lazy={false} alt="Today in Watts Next: ready to train, 84 out of 100, with a sweet spot ride planned and last night's sleep and recovery" />
+          </div>
+        </div>
+      </section>
+      <section class="w-sec">
+        <h2>From this morning to race day</h2>
+        <ul class="w-feats">
+          <Feature title="A plan built around your week" shot={<Shot name="plan" height={284} alt="A 19-week plan as bars, from base to taper, with race day at the end" />}>
+            Pick a race or an FTP goal and the days you can train. If you slept badly, today can get easier. No goal? Get one suggestion a day.
+          </Feature>
+          <Feature foot title="Every ride looked back on" shot={<Shot name="after" height={340} alt="A finished ride drawn over its plan, scored 10 out of 10, with three moments marked" />}>
+            Your ride is drawn over the plan and scored out of 10, with the moments that mattered marked on the graph.
+          </Feature>
+          <Feature foot title="A coach you can write to" shot={<Shot name="coach" height={330} alt="Asking the coach for a threshold run on Friday, and the run it built" />}>
+            Short on time, away for the weekend, or want a run instead? Ask, look at what it suggests, and save it if you like it.
+          </Feature>
+          <Feature title="Strength and stretching too" shot={<Shot name="strength" height={336} alt="The 3D athlete doing a goblet squat with a dumbbell" />}>
+            A 3D athlete shows you every move from any side, in sessions that fit the equipment you have.
+          </Feature>
+        </ul>
+      </section>
+      {oauth ? (
+        <section class="w-sec">
+          <h2>How to join</h2>
+          <ol class="w-steps">
+            <li>
+              <b>Sign in with Intervals.icu</b>
+              <span>Your rides, sleep and recovery come from there, and your workouts go on its calendar. New to it? <a href="https://intervals.icu">Make an account</a> and connect your watch or bike computer first.</span>
+            </li>
+            <li>
+              <b>Wait to be let in</b>
+              <span>There's room for {maxRiders(env)} riders, and each one is approved by hand. Come back here to check.</span>
+            </li>
+            <li>
+              <b>Set your goal</b>
+              <span>Choose your days and hours, and your first week is ready.</span>
+            </li>
+          </ol>
+          {signIn}
+        </section>
+      ) : null}
+      <Foot base={base} />
+    </>,
+    { status, headers: cookie ? { "set-cookie": cookie } : {}, welcome: true }
+  );
+}
+
+// Signed in, not approved yet.
+export function waitingPage(base: string, rec: any) {
+  const first = String(rec?.name || "").trim().split(/\s+/)[0];
+  return trainPage(
+    base,
+    "Waiting for approval",
+    <>
+      <section class="w-hero w-short">
+        <div class="w-in">
+          <div class="w-text">
+            <Brand base={base} />
+            <h1>Almost there{first ? `, ${first}` : ""}</h1>
+            <p class="w-lede">You've asked to join. Watts Next opens here once you're approved.</p>
+            <div class="w-acts">
+              <a class="btn w-go" href={`${base}/`}>Check again</a>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="w-sec">
+        <ol class="w-steps">
+          <li class="w-ok">
+            <b>Sign in with Intervals.icu</b>
+            <span>Done. You'll stay signed in on this device.</span>
+          </li>
+          <li>
+            <b>Wait to be let in</b>
+            <span>Each rider is approved by hand, so it can take a while. Come back to this page later.</span>
+          </li>
+          <li class="later">
+            <b>Set your goal</b>
+            <span>Choose your days and hours, and your first week is ready.</span>
+          </li>
+        </ol>
+        <div class="w-rows">
+          <ActRow title="Look around while you wait" sub="The demo shows the whole app with a made-up rider." button="Open demo" href={DEMO} />
+          <ActRow title="Sign out" sub="Your request stays, so you can sign in again later." button="Sign out" action={`${base}/logout`} />
+        </div>
+      </section>
+      <Foot base={base} />
+    </>,
+    { welcome: true }
+  );
+}
