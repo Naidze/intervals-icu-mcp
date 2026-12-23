@@ -20,7 +20,19 @@ export function countRequests(worker) {
 
 export function fakeD1() {
   const sql = new DatabaseSync(":memory:");
-  const db = { sql, queries: 0, fail: null, prepare: (q) => stmt(q, []), batch: async (list) => list.map((s) => s.go()) };
+  const db = { sql, queries: 0, fail: null, prepare: (q) => stmt(q, []), batch: async (list) => all(list) };
+  // Like D1: a batch happens completely or not at all.
+  const all = (list) => {
+    sql.exec("BEGIN");
+    try {
+      const out = list.map((s) => s.go());
+      sql.exec("COMMIT");
+      return out;
+    } catch (e) {
+      sql.exec("ROLLBACK");
+      throw e;
+    }
+  };
   const stmt = (q, args) => {
     const go = () => {
       db.queries++;
