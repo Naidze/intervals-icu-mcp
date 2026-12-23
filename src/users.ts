@@ -39,10 +39,15 @@ export const garminFor = (user: any) => (user?.garminKey ? { apiKey: user.garmin
 export async function setGarminKey(env: Env, athleteId: any, key: any, token: any = null) {
   const m = await findMember(env, athleteId);
   if (!m) return false;
-  const rec = { ...(await withGarminKey(env, m.rec, key)), garminOwn: true };
-  await env.USERS.put(m.key, JSON.stringify(rec));
+  await saveWithGarminKey(env, m.key, m.rec, athleteId, key, token);
+  return true;
+}
+
+// The same for a record the caller has at hand (a new member's, which a read right after may not find yet).
+export async function saveWithGarminKey(env: Env, at: string, member: any, athleteId: any, key: any, token: any = null) {
+  const rec = { ...(await withGarminKey(env, member, key)), garminOwn: true };
+  await env.USERS.put(at, JSON.stringify(rec));
   const cache = garminTokenKey(String(athleteId));
   if (key && token) await env.USERS.put(cache, JSON.stringify({ ...token, forKey: rec.garminSavedAt }));
   else await env.USERS.delete(cache);
-  return true;
 }

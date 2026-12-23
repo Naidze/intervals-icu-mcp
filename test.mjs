@@ -668,6 +668,8 @@ assert(!(await USERS.get("garmin_token:i3")), "removing a member deletes their G
   const { connectorPage } = await import("./src/pages/join.js");
   html = await connectorPage(new Request("https://w.dev/join"), "", false, { name: "Tomas" }).text();
   assert(!html.includes("kept from before") && html.includes("Connections") && html.includes("Garmin"), "a member's success page points to Garmin via Intervals.icu");
+  const withKey = await connectorPage(new Request("https://w.dev/join"), "", false, { name: "Tomas", garmin: true }).text();
+  assert(html.includes('href="/garmin"') && html.includes(">Add key<") && withKey.includes(">Manage<") && !withKey.includes(">Add key<"), "the success page offers the optional Garmin key, but not to someone who has one");
 }
 assert((await (await req("/join")).text()).includes("download activities and wellness"), "instructions say Garmin data comes through Intervals.icu");
 
@@ -972,6 +974,31 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
   // Garmin stays owner-only for OAuth members too
   const tl2 = await (await mcpPost(P + "/mcp", itk.access_token)).json();
   assert(tl2.result.tools.length && !tl2.result.tools.some((t) => t.name.startsWith("garmin_")), "members signed in with Intervals.icu get no Garmin tools");
+  // The optional Garmin key on that page: checked before leaving, saved once they're back.
+  h = await (await ireq(P + "/authorize" + authQ())).text();
+  assert(h.includes('name="gkey"') && h.includes('name="consent"') && h.includes("Garmin could revoke") && h.includes("Leave this empty"), "the sign-in page has the invite code and an optional Garmin key with its consent box");
+  h = await (await iauth({ via: "intervals", gkey: G.goodKey })).text();
+  assert(h.includes("tick the box") && h.includes('<details class="opt" open>') && !h.includes(G.goodKey), "a Garmin key needs the consent box, and is never echoed");
+  h = await (await iauth({ via: "intervals", gkey: "wrong-key-0000", consent: "1", invite: "ride2026" })).text();
+  assert(h.includes("rejected the API key") && h.includes('value="ride2026"'), "a bad Garmin key is caught before leaving, and the invite code stays filled in");
+  let gn = 0;
+  const signIn = async (fields, who, name) => {
+    const go = await iauth({ via: "intervals", ...fields }), c = "gk" + ++gn;
+    IO.codes[c] = { token: "itok-" + c, athlete: who };
+    IO.tokens["itok-" + c] = name;
+    const end = await ireq(`${P}/intervals/callback?code=${c}&state=${new URL(go.headers.get("location")).searchParams.get("state")}`);
+    if (end.status !== 302) return { page: await end.text() };
+    const t = await tokenReq({ grant_type: "authorization_code", code: new URL(end.headers.get("location")).searchParams.get("code"), code_verifier: VERIFIER }).then(jsonOf);
+    return { tools: (await (await mcpPost(P + "/mcp", t.access_token)).json()).result.tools.map((x) => x.name) };
+  };
+  const recOf = async (id) => JSON.parse(store.get("user:" + (await USERS.get("athlete:" + id))));
+  const gm = { gkey: G.goodKey, consent: "1" };
+  assert((await signIn(gm, "i9", "mariuskey1")).tools.includes("garmin_daily") && (await recOf("i9")).garminKey === G.goodKey, "a member who adds a Garmin key while signing in gets the Garmin tools");
+  assert((await signIn({}, "i9", "mariuskey1")).tools.includes("garmin_daily") && (await recOf("i9")).garminKey === G.goodKey, "signing in again with the field empty keeps the key");
+  athletes.ievakey1 = { id: "i10", name: "Ieva" };
+  h = (await signIn(gm, "i10", "ievakey1")).page;
+  assert(h.includes("not a member yet") && h.includes("your Garmin key") && !(await USERS.get("athlete:i10")), "a Garmin key doesn't get anyone in without the invite code");
+  assert((await signIn({ ...gm, invite: "ride2026" }, "i10", "ievakey1")).tools.includes("garmin_daily") && (await recOf("i10")).garminKey === G.goodKey, "a new member can add their Garmin key while signing up");
 }
 
 {

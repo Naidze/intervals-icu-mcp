@@ -3,7 +3,10 @@
 import { tokenRenewed } from "../bridge.js";
 import { APP_NAME } from "../config.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
-import { page } from "../pages/layout.js";
+import { chatArt } from "../pages/art.js";
+import { checkGarminForm, garminFields, openGarmin } from "../pages/garmin.js";
+import { BRAND, HERO_CSS, page } from "../pages/layout.js";
+import { saveWithGarminKey, setGarminKey } from "../users.js";
 import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
 import { CODE_TTL, issuerOf, resourceOf } from "./common.js";
 import type { Env } from "../types.js";
@@ -36,32 +39,42 @@ async function checkAuthRequest(p: any, request: Request, env: Env, base: any) {
   return { client, req: { ...p, redirect_uri: redirectUri } };
 }
 
-function authorizePage(base: any, client: any, req: any, error = "", env = {}) {
+const SIGNIN_CSS = `${HERO_CSS}
+body{background:#154f3b}main{display:none}.signin{min-height:100dvh}.signin .pitch{padding-bottom:40px}.signin .pitch h1{overflow-wrap:anywhere}.signup .near{margin-top:6px}.signup label.check{margin-top:16px}
+.signup summary span{color:var(--muted);font-weight:500;font-size:14px;margin-left:4px}
+@media (max-width:859px){.signin .chat{display:none}}
+@media (min-width:860px){.signin{display:flex;flex-direction:column}.signin .bar{width:100%}.signin .cols{width:100%;flex:1;grid-template-rows:1fr}.signin .chat{align-self:stretch}}`;
+
+// opts: error; invite: the code to fill in again; garmin: open the Garmin part (its error, or a key to type again).
+function authorizePage(base: any, client: any, req: any, env: Partial<Env>, { error = "", invite = "", garmin = false } = {}) {
   const hidden = OAUTH_PARAMS.filter((k) => req[k]).map((k) => `<input type="hidden" name="${k}" value="${escapeHtml(req[k])}">`).join("");
   const app = client.client_name || "An app";
   let host = "";
   try {
     host = new URL(req.redirect_uri).host;
   } catch {}
-  return page(
-    "Connect · " + APP_NAME,
-    `<h1>Connect ${escapeHtml(app)}</h1>
-<p><b>${escapeHtml(app)}</b>${host ? ` (returns to <code>${escapeHtml(host)}</code>)` : ""} wants to read your Intervals.icu training and manage your planned workouts. Only continue if you just started this from that app.</p>
-<div class="card"><form method="post" action="${base}/authorize">
-${error ? `<p class="err">${escapeHtml(error)}</p>` : ""}
+  const hero = `<header class="green hero signin"><div class="bar">${BRAND}</div>
+<div class="in cols"><div class="pitch"><h1>Connect <em>${escapeHtml(app)}</em></h1>
+<p><b>${escapeHtml(app)}</b>${host ? ` (returns to ${escapeHtml(host)})` : ""} wants to read your Intervals.icu training and manage your planned workouts. Only continue if you just started this from that app.</p>
+<form class="signup" method="post" action="${base}/authorize">
+${error ? `<p class="err" role="alert">${escapeHtml(error)}</p>` : ""}
 ${hidden}
 ${
   intervalsOAuthReady(env)
-    ? `<details class="opt first"><summary>New here? Add the invite code</summary>
-<label for="invite">Invite code</label><input id="invite" name="invite" autocomplete="off">
-<div class="hint">Only needed the first time.</div>
+    ? `<label for="invite">Invite code</label><input id="invite" name="invite" autocomplete="off" autocapitalize="none" value="${escapeHtml(invite)}">
+<div class="hint near">Already a member? Leave this empty.</div>
+<details class="opt"${garmin ? " open" : ""}><summary>Add a Garmin key <span>Optional</span></summary>
+<p class="hint">For stress, Body Battery and detailed sleep. If you've already added one, leave this empty and it stays.</p>
+${garminFields("You can also add one later.")}
 </details>
-<button type="submit" name="via" value="intervals" formnovalidate>Sign in with Intervals.icu</button>
-<div class="hint">Sign in on intervals.icu and allow this app.</div>`
+<button type="submit" name="via" value="intervals">Sign in with Intervals.icu</button>
+<div class="hint">You'll sign in on intervals.icu and allow this app.</div>`
     : `<p class="err">Sign-in isn't available right now.</p>`
 }
-</form></div>`
-  );
+</form></div>
+${chatArt()}
+</div></header>`;
+  return page("Connect · " + APP_NAME, "", { hero, css: SIGNIN_CSS });
 }
 
 export async function handleAuthorize(request: Request, env: Env, base: string) {
@@ -71,16 +84,23 @@ export async function handleAuthorize(request: Request, env: Env, base: string) 
   const p = Object.fromEntries(OAUTH_PARAMS.map((k) => [k, String(src(k) ?? "").slice(0, 2000)]));
   const chk: any = await checkAuthRequest(p, request, env, base);
   if (chk.fail) return chk.fail;
-  if (!form) return authorizePage(base, chk.client, chk.req, "", env);
+  if (!form) return authorizePage(base, chk.client, chk.req, env);
 
   const invite = String(form.get("invite") || "").trim();
   if (intervalsOAuthReady(env)) {
     // Sign in on Intervals.icu first; the code for the app is issued on the way back (finishAuthorize).
     const inviteOk = !!env.INVITE_CODE && !!invite && timingSafeEqual(invite, env.INVITE_CODE);
-    if (invite && !inviteOk) return authorizePage(base, chk.client, chk.req, "That invite code isn't right.", env);
-    return startIntervalsSignIn(env, callbackUri(request, base, env), { purpose: "authorize", req: chk.req, inviteOk });
+    if (invite && !inviteOk) return authorizePage(base, chk.client, chk.req, env, { error: "That invite code isn't right.", garmin: !!form.get("gkey") });
+    // Optional: their own Garmin key, saved once they're back (finishAuthorize). Left empty, a saved one stays.
+    let garmin;
+    if (String(form.get("gkey") || "").trim()) {
+      const { error, sealed } = await checkGarminForm(env, form);
+      if (error) return authorizePage(base, chk.client, chk.req, env, { error, invite, garmin: true });
+      garmin = sealed;
+    }
+    return startIntervalsSignIn(env, callbackUri(request, base, env), { purpose: "authorize", req: chk.req, inviteOk, garmin });
   }
-  return authorizePage(base, chk.client, chk.req, "", env);
+  return authorizePage(base, chk.client, chk.req, env);
 }
 
 // Back from "Sign in with Intervals.icu": make sure the app's request is still valid, find or add the member
@@ -88,14 +108,18 @@ export async function handleAuthorize(request: Request, env: Env, base: string) 
 export async function finishAuthorize(request: Request, env: Env, base: any, done: any) {
   const chk: any = await checkAuthRequest(done.payload.req, request, env, base);
   if (chk.fail) return chk.fail;
-  if (done.error) return authorizePage(base, chk.client, chk.req, done.error, env);
+  const sent = done.payload.garmin;
+  if (done.error) return authorizePage(base, chk.client, chk.req, env, { error: done.error, garmin: !!sent });
+  const garmin = sent ? await openGarmin(env, sent) : null;
   if (!(await tokenRenewed(env, done.athleteId, done.accessToken, done.scope))) {
-    if (!done.payload.inviteOk) return authorizePage(base, chk.client, chk.req, "You're not a member yet. Open “New here?”, enter the invite code, and sign in again.", env);
+    if (!done.payload.inviteOk) return authorizePage(base, chk.client, chk.req, env, { error: `You're not a member yet. Enter the invite code${sent ? " and your Garmin key" : ""}, then sign in again.`, garmin: !!sent });
     const now = new Date().toISOString();
     const hash = await sha256(randomToken());
-    await env.USERS.put("user:" + hash, JSON.stringify({ name: done.name, athleteId: done.athleteId, accessToken: await sealSecret(env, done.accessToken), scope: done.scope, tokenSavedAt: now, created: now, via: "oauth", garminOwn: true }));
+    const rec = { name: done.name, athleteId: done.athleteId, accessToken: await sealSecret(env, done.accessToken), scope: done.scope, tokenSavedAt: now, created: now, via: "oauth", garminOwn: true };
+    if (garmin) await saveWithGarminKey(env, "user:" + hash, rec, done.athleteId, garmin.key, garmin.token);
+    else await env.USERS.put("user:" + hash, JSON.stringify(rec));
     await env.USERS.put("athlete:" + done.athleteId, hash);
-  }
+  } else if (garmin) await setGarminKey(env, done.athleteId, garmin.key, garmin.token);
   return issueCode(request, env, base, chk, done.athleteId);
 }
 

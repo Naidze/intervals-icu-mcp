@@ -11,24 +11,17 @@ import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../inter
 import { resourceOf } from "../oauth/common.js";
 import { getConfig } from "../texts.js";
 import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
-import { CHAT_CSS, chatArt } from "./art.js";
-import { BRAND, HELP_BUTTON, page } from "./layout.js";
+import { chatArt } from "./art.js";
+import { BRAND, HELP_BUTTON, HERO_CSS, page } from "./layout.js";
 import type { Env } from "../types.js";
 
-const JOIN_CSS = `${CHAT_CSS}
-.hero{overflow:hidden}.hero .bar,.in{max-width:1000px;margin:0 auto;padding-left:20px;padding-right:20px}.hero .bar{padding-top:20px}
-.pitch h1{font-size:44px;line-height:1.06;letter-spacing:-.035em;margin:0 0 14px}.pitch h1 em{font-style:normal;color:#ffd34d}.pitch>p{color:#d9ece4;font-size:18px;margin:0 0 24px;max-width:27em;text-wrap:pretty}
-.cols{display:grid;gap:36px;padding-top:32px}.signup{background:var(--card);color:var(--ink);border-radius:16px;padding:20px;box-shadow:0 18px 40px -18px rgba(0,0,0,.5)}
-.signup label{margin-top:0}.signup .err{margin-bottom:12px}.signup .hint{margin-top:12px}
-.other{display:flex;align-items:center;gap:12px;margin-top:24px;color:#fff;text-decoration:none}.other img{flex:none;border-radius:10px;box-shadow:0 0 0 1px rgba(255,255,255,.35)}.other span{flex:1}.other b,.other small{display:block}.other small{font-size:14px;color:#d9ece4}.other i{font-style:normal;font-size:24px;line-height:1}.other:hover b{text-decoration:underline;text-underline-offset:3px}
-.hero .chat{border-radius:24px 24px 0 0;box-shadow:0 0 0 8px #0c1210,0 24px 60px rgba(0,0,0,.4)}
+const JOIN_CSS = `${HERO_CSS}
 main{max-width:1000px;padding:48px 20px}h2{font-size:24px;letter-spacing:-.02em;line-height:1.25;margin:0 0 20px}
 .three{display:grid;gap:28px;margin:0 0 56px;padding:0;list-style:none}.three li{margin:0}.three p{margin:0}.three b{display:block;color:var(--ink)}
 .ask q{display:inline-block;quotes:none;background:#1f7a5a;color:#fff;font-weight:500;padding:10px 16px;border-radius:18px 18px 18px 5px;margin-bottom:10px}
 .num{counter-reset:n}.num li{counter-increment:n;position:relative;padding-left:42px}.num li::before{content:counter(n);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:#1f7a5a;color:#fff;font-weight:700;font-size:15px;display:grid;place-items:center}
 .foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;border-top:1px solid var(--line);padding-top:20px;font-size:14px}.foot p{margin:0}
-@media (min-width:860px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:64px;padding-top:44px}.pitch{padding-bottom:56px}.pitch h1{font-size:56px}.hero .chat{align-self:end}
-main{padding-top:64px}.three{grid-template-columns:repeat(3,1fr);gap:32px}}`;
+@media (min-width:860px){main{padding-top:64px}.three{grid-template-columns:repeat(3,1fr);gap:32px}}`;
 
 export function joinForm(help: any, base: string, error = "", env: Partial<Env> = {}) {
   const body = intervalsOAuthReady(env)
@@ -92,6 +85,8 @@ export async function createMember(env: Env, { athleteId, name, apiKey = null, a
 const DONE_CSS = `.green .bar,.in,main{max-width:860px}.green .bar{padding-top:20px}.in{margin:0 auto;padding:28px 16px 36px}.in h1{font-size:36px;letter-spacing:-.03em}.in p{color:#d9ece4;max-width:36em;font-size:17px}
 .addr{display:flex;gap:8px;padding:8px;background:#fff;color:#17191a;border-radius:12px}.addr .url{flex:1;min-width:0;align-self:center;margin:0;padding:4px 8px;border:0;background:none;font-size:16px}.addr button{width:auto;margin:0;padding:10px 18px;flex:none;background:#1f7a5a;color:#fff}
 .apps{display:grid;gap:16px;margin-bottom:32px}h2{font-size:20px;letter-spacing:-.01em;margin:0 0 10px}.then{margin:0;padding-left:20px}
+.more{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:28px}.more h2{font-size:17px;margin:0 0 4px}.more h2 span{color:var(--muted);font-size:14px;font-weight:500;letter-spacing:0;white-space:nowrap}.more p{margin:0;font-size:15px}
+.btn{flex:none;padding:10px 16px;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-weight:650;text-decoration:none}
 @media (min-width:720px){.apps{grid-template-columns:1fr 1fr}}`;
 const COPY_SCRIPT = `<script>
 (function(){var b=document.getElementById('copy');if(!navigator.clipboard)return;b.hidden=false;
@@ -126,7 +121,11 @@ export function connectorPage(request: any, base: string, help: any, { name, gar
 <li>In Intervals.icu Settings → Connections, connect <b>Garmin</b> (and Zwift or Wahoo if you use them). Your rides, sleep, HRV and resting heart rate then come in through Intervals.icu, and planned workouts go out to your devices.</li>
 <li>Send a photo of a workout and say which date you want it on.</li>
 </ul>
-${garmin ? `<p class="ok" style="margin:16px 0 0">Garmin direct access kept from before. Manage it at <a href="${base}/garmin">/garmin</a>.</p>` : ""}`,
+<div class="card more">${
+  garmin
+    ? `<div><h2>Garmin key</h2><p>Your key was kept from before, so stress, Body Battery and detailed sleep still work.</p></div><a class="btn" href="${base}/garmin" target="_blank" rel="noopener">Manage</a>`
+    : `<div><h2>Want more from Garmin? <span>Optional</span></h2><p>Stress, Body Battery and detailed sleep need your own Garmin key. You can add it any time.</p></div><a class="btn" href="${base}/garmin" target="_blank" rel="noopener">Add key</a>`
+}</div>`,
     { help, hero, css: DONE_CSS, script: COPY_SCRIPT }
   );
 }

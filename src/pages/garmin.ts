@@ -13,6 +13,30 @@ import { escapeHtml, openSecret, sealSecret } from "../util.js";
 import { GARMIN_CONSENT, page } from "./layout.js";
 import type { Env } from "../types.js";
 
+// The key and consent fields, here and on the sign-in page (src/oauth/authorize.ts).
+export const garminFields = (hint = "") => `<label for="gkey">Garmin API key</label><input id="gkey" name="gkey" type="password" autocomplete="off">
+<div class="hint">Create one in <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect → Personal API</a>. ${hint || "Keys expire after up to a year, then add the new one here."}</div>
+<label class="check"><input type="checkbox" name="consent" value="1"> ${GARMIN_CONSENT}</label>`;
+
+// Checks the key someone typed, with Garmin too, before the sign-in round trip, so a bad key is reported right away.
+// Returns { error }, or { sealed } to keep in the sign-in state and open with openGarmin on the way back.
+export async function checkGarminForm(env: Env, form: FormData): Promise<{ error: string; sealed?: undefined } | { sealed: { key: string; token: string }; error?: undefined }> {
+  if (form.get("consent") !== "1") return { error: "Please tick the box to confirm you understand how your key is used." };
+  const key = String(form.get("gkey") || "").trim();
+  if (!/^[\x21-\x7e]{8,1024}$/.test(key)) return { error: "Paste your Garmin API key." };
+  try {
+    const token = await garminExchange(key);
+    return { sealed: { key: (await sealSecret(env, key))!, token: (await sealSecret(env, JSON.stringify(token)))! } };
+  } catch (e: any) {
+    return { error: e.message };
+  }
+}
+export async function openGarmin(env: Env, sealed: any) {
+  const key = await openSecret(env, sealed?.key).catch(() => null);
+  const token = await openSecret(env, sealed?.token).then((t: any) => JSON.parse(t)).catch(() => null);
+  return key ? { key, token } : null;
+}
+
 function garminForm(base: any, help: any, msg = "", ok = false, env: Partial<Env> = {}) {
   const ready = intervalsOAuthReady(env);
   return page(
@@ -24,9 +48,7 @@ function garminForm(base: any, help: any, msg = "", ok = false, env: Partial<Env
 ${msg ? `<p class="${ok ? "ok" : "err"}">${escapeHtml(msg)}</p>` : ""}
 ${
   ready
-    ? `<label for="gkey">Garmin API key</label><input id="gkey" name="gkey" type="password" autocomplete="off">
-<div class="hint">Create one in <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect → Personal API</a>. Keys expire after up to a year, then add the new one here.</div>
-<label class="check"><input type="checkbox" name="consent" value="1"> ${GARMIN_CONSENT}</label>
+    ? `${garminFields()}
 <button type="submit" name="action" value="save">Sign in with Intervals.icu and save</button>
 <div class="hint">Signing in shows it's you. Use the same Intervals.icu account as your connector.</div>
 <details class="opt"><summary>Remove my Garmin key</summary>
@@ -50,17 +72,8 @@ export async function handleGarminPage(request: Request, env: Env, base: string)
 
   if (String(form.get("action")) === "remove") return start({ action: "remove" });
 
-  if (form.get("consent") !== "1") return garminForm(base, help, "Please tick the box to confirm you understand how your key is used.", false, env);
-  const key = String(form.get("gkey") || "").trim();
-  if (!/^[\x21-\x7e]{8,1024}$/.test(key)) return garminForm(base, help, "Paste your Garmin API key.", false, env);
-  // Check the key with Garmin before the sign-in round trip, so a bad key is reported right away.
-  let token;
-  try {
-    token = await garminExchange(key);
-  } catch (e: any) {
-    return garminForm(base, help, e.message, false, env);
-  }
-  return start({ action: "save", key: await sealSecret(env, key), token: await sealSecret(env, JSON.stringify(token)) });
+  const { error, sealed } = await checkGarminForm(env, form);
+  return error ? garminForm(base, help, error, false, env) : start({ action: "save", ...sealed });
 }
 
 // Back from Intervals.icu (src/pages/connect.ts): save or remove the key on the member who signed in.
@@ -75,8 +88,7 @@ export async function finishGarminSignIn(request: Request, env: Env, base: strin
     await setGarminKey(env, done.athleteId, null);
     return garminForm(base, help, "Your Garmin key was removed. Refresh the connector in Claude or ChatGPT.", true, env);
   }
-  const key = await openSecret(env, done.payload.key).catch(() => null);
-  const token = await openSecret(env, done.payload.token).then((t: any) => JSON.parse(t)).catch(() => null);
-  if (!key || !(await setGarminKey(env, done.athleteId, key, token))) return garminForm(base, help, "Couldn't save the key. Try again.", false, env);
+  const mine = await openGarmin(env, done.payload);
+  if (!mine || !(await setGarminKey(env, done.athleteId, mine.key, mine.token))) return garminForm(base, help, "Couldn't save the key. Try again.", false, env);
   return garminForm(base, help, `Garmin connected for ${done.name}. Refresh the connector in Claude or ChatGPT to see the Garmin tools.`, true, env);
 }
