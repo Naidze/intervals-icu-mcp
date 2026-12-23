@@ -55,6 +55,7 @@ const env = { ...D1.env, USERS, ADMIN_TOKEN: "admintok", PATH_TOKEN: "legacy", I
 store.set("user:h1", JSON.stringify({ name: "Naidze", athleteId: "i1", apiKey: "memberkey" }));
 store.set("athlete:i1", "h1");
 
+const AGREE = { health: "1", ai: "1", terms: "1" };
 const calls = [];
 let MOCKW = [], MOCKA = [], MOCKS = null, MOCKRUN = null;
 const G = { calls: [] };
@@ -479,6 +480,11 @@ for (const pth of ["/watts-next/privacy", "/intervals-mcp/privacy"]) {
   const pr = await req(pth);
   const ph = await pr.text();
   assert(pr.status === 200 && ph.includes("Privacy policy") && ph.includes("Cloudflare") && ph.includes("Google Gemini") && ph.includes("Anthropic") && ph.includes('href="mailto:privacy@watts-next.cc"') && ph.includes("Delete my Watts Next data") && ph.includes(pth.startsWith("/watts-next") ? 'class="brand" href="/watts-next/"' : 'class="brand" href="/intervals-mcp/join"') && ph.includes('href="/intervals-mcp/garmin"'), `privacy policy is public at ${pth}`);
+}
+// --- terms of use: public ---
+{
+  const tr = await req("/watts-next/terms"), th = await tr.text();
+  assert(tr.status === 200 && th.includes("Terms of use") && th.includes("isn't a doctor") && th.includes('href="/watts-next/privacy"') && th.includes('class="brand" href="/watts-next/"'), "terms of use are public");
 }
 // --- access: owner only ---
 let r = await req("/watts-next");
@@ -2914,6 +2920,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   // Not set up: nothing is asked for or sent.
   const c1 = await signIn("i71", "Jonas Jonaitis");
   cookie = c1;
+  await post("/watts-next/consent", AGREE);
   let html = await (await req("/watts-next/")).text();
   assert(html.includes("Almost there, Jonas") && !html.includes('name="email"') && (await post("/watts-next/notify", { email: "jonas@example.com" })).status === 403 && !acc("i71").approvalEmail, "without a Resend key the waiting page asks for no address");
   assert((await act("i71", "remove")) === "/watts-next/settings#riders", "declined");
@@ -2922,6 +2929,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   env.EMAIL = { send: async (m) => (toOwner.push(m), { messageId: "1" }) };
   env.RESEND_API_KEY = "re_test";
   const c2 = await signIn("i71", "Jonas <b>Jonaitis");
+  cookie = c2;
+  await post("/watts-next/consent", AGREE);
   await signIn("i71", "Jonas <b>Jonaitis");
   assert(toOwner.length === 1 && toOwner[0].to === "owner@example.com" && toOwner[0].from.email === "hello@watts-next.cc" && toOwner[0].subject.includes("Jonas") && toOwner[0].html.includes("Jonas &lt;b&gt;") && toOwner[0].text.includes("https://watts-next.cc/settings#riders"), "the owner gets one email when someone asks to join, not one per sign-in");
   cookie = c2;
@@ -2952,12 +2961,17 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   // The address comes from Intervals.icu at the first sign-in; taken off, it stays off.
   const withMail = (email) => finishWattsSignIn(D1.wrap(env), { athleteId: "i73", name: "Rasa", accessToken: "t", email, payload: { purpose: "watts", base: "/watts-next" } });
   cookie = (await withMail("rasa@example.com")).headers.get("set-cookie").split(";")[0];
+  await post("/watts-next/consent", AGREE);
   html = await (await req("/watts-next/")).text();
   assert(acc("i73").approvalEmail === "rasa@example.com" && html.includes("ll email you when") && html.includes("<b>rasa@example.com</b>"), "a new rider's Intervals.icu address is used without typing it");
   await post("/watts-next/notify", { email: "" });
   await withMail("rasa@example.com");
   assert(!acc("i73").approvalEmail, "an address taken off doesn't come back at the next sign-in");
-  await act("i73", "remove");
+  await post("/watts-next/settings/delete");
+  assert(!store.has("train:rider:i73") && !(await listRiders(env)).i73, "someone waiting can delete their request and data");
+  cookie = (await withMail("rasa@example.com")).headers.get("set-cookie").split(";")[0];
+  await post("/watts-next/settings/delete");
+  assert(!store.has("train:rider:i73") && !(await listRiders(env)).i73, "and so can someone who doesn't agree");
   await withMail("not an address");
   assert(!acc("i73").approvalEmail, "something that isn't an address is left out");
   await act("i73", "remove");
@@ -2979,6 +2993,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   // An email that can't be sent doesn't stop anything.
   env.EMAIL = { send: async () => { throw new Error("E_SENDER_DOMAIN_NOT_AVAILABLE"); } };
   cookie = await signIn("i72", "Ona");
+  await post("/watts-next/consent", AGREE);
   await post("/watts-next/notify", { email: "ona@example.com" });
   answers = [403];
   assert((await act("i72", "approve")) === "/watts-next/settings?mail=failed#riders" && (await listRiders(env)).i72.approved && !acc("i72").approvalEmail, "a failed email doesn't stop the approval, and the address still goes");
@@ -3025,12 +3040,33 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   let r = await finishWattsSignIn(D1.wrap(env), { athleteId: "i404", name: "Stranger", accessToken: "x", payload: { purpose: "watts", base: "/watts-next" } });
   assert(r.status === 303 && r.headers.get("set-cookie") && (await listRiders(env)).i404?.approved === false && JSON.parse(store.get("train:rider:i404")).accessToken === "x" && !store.has("athlete:i404"), "anyone with Intervals.icu can ask to join, without joining the connector");
   const strangerCookie = r.headers.get("set-cookie").split(";")[0];
+  cookie = strangerCookie;
+  await post("/watts-next/consent", AGREE);
   r = await finishWattsSignIn(D1.wrap(env), { athleteId: "i2", name: "Rider Two", accessToken: "rtok", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
   const riderCookie = (r.headers.get("set-cookie") || "").split(";")[0];
   assert(r.status === 303 && /^train_sid=[a-f0-9]{48}$/.test(riderCookie) && (await listRiders(env)).i2?.approved === false, "a member signing in asks to join and gets a session");
   assert(JSON.parse(store.get("user:h2")).accessToken === "rtok", "the new Intervals.icu token is saved on the member record");
   cookie = riderCookie;
   let html = await (await req("/watts-next/")).text();
+  {
+    // First the terms and the consent (consent.tsx), before the waiting page and everything else.
+    const { CONSENT_V, agreed, mayUseData } = await import("./src/train/consent.js");
+    const { AI_COMPANIES, CHAINS, aiCompanies } = await import("./src/train/ai-config.js");
+    const rec = () => JSON.parse(store.get("train:rider:i2"));
+    assert(html.includes("Before you start, Rider") && html.includes('href="/watts-next/terms"') && html.includes('href="/watts-next/privacy"') && (html.match(/type="checkbox"/g) || []).length === 3 && !/type="checkbox"[^>]*checked/.test(html) && !html.includes("Almost there"), "a new rider is asked to agree first, with nothing ticked");
+    assert((await post("/watts-next/coach", { q: "hi" })).status === 403 && (await (await req("/watts-next/settings")).text()).includes("Before you start"), "nothing else opens before that");
+    const half = await post("/watts-next/consent", { health: "1", terms: "1" });
+    html = await half.text();
+    assert(half.status === 400 && html.includes("needs all three") && (html.match(/type="checkbox"[^>]*checked/g) || []).length === 2 && !rec().consent, "one box missing: nothing is saved, and the ticked ones stay");
+    r = await post("/watts-next/consent", AGREE);
+    assert(r.headers.get("location") === "/watts-next/" && rec().consent.v === CONSENT_V && Date.now() - Date.parse(rec().consent.at) < 6e4 && rec().accessToken === "rtok", "their answer is saved with its version and time");
+    await finishWattsSignIn(D1.wrap(env), { athleteId: "i2", name: "Rider Two", accessToken: "rtok", scope: "", payload: { purpose: "watts", base: "/watts-next" } });
+    assert(agreed(rec()), "signing in again doesn't ask again");
+    assert(!agreed({ consent: { v: CONSENT_V - 1 } }) && mayUseData({}, "2026-12-30") && !mayUseData({}, "2026-12-31") && mayUseData(rec(), "2027-02-01"), "riders from before go on until 31 December, then only with their consent");
+    // Riders agree to these companies by name. Another one here means: raise CONSENT_V, update the privacy policy, then this line.
+    assert(CONSENT_V + ":" + aiCompanies().map((c) => c.name).join() === "1:Cloudflare,Google,Anthropic" && Object.values(CHAINS).flat().every((x) => AI_COMPANIES[x.ai]), "the AI companies riders agreed to are the ones in use");
+    html = await (await req("/watts-next/")).text();
+  }
   assert(html.includes("Almost there, Rider") && !html.includes("Settings</span>"), "a rider waits until approved");
   r = await post("/watts-next/settings/riders", { id: "i2", action: "approve" });
   assert(r.status === 403 && !(await listRiders(env)).i2.approved, "a waiting rider can't approve themselves");
@@ -3054,7 +3090,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(r.status === 303 && rp && store.get("train:plan") === ownerPlan, "the rider's plan is saved in their own space");
   assert(calls.filter((c) => c.url.includes("/events/bulk")).at(-1).key === "rtok", "the rider's workouts go to their own calendar");
   html = await (await req("/watts-next/settings")).text();
-  assert(html.includes("Delete my Watts Next data") && !html.includes("Train with") && !html.includes("Instant updates") && !html.includes("Riders"), "riders' settings leave out the owner's");
+  assert(html.includes("Delete my Watts Next data") && html.includes("You agreed on") && !html.includes("Train with") && !html.includes("Instant updates") && !html.includes("Riders"), "riders' settings leave out the owner's");
   assert(html.includes('id="garmin"') && html.includes('name="consent"') && html.includes("used only to read your own data") && html.includes("The Claude connector has its own Garmin key"), "riders can add their own Garmin key, with a consent box");
   assert(html.includes('id="tabs"') && /<nav class="tabs"[^>]*>[\s\S]*?>Today<[\s\S]*?>Plan<[\s\S]*?class="mid[^"]*"[\s\S]*?>Coach<[\s\S]*?>Progress<[\s\S]*?>More</.test(html), "phone tabs: Today, Plan, Coach (raised), Progress, More by default");
   assert(/id="more-sheet"[\s\S]*?>Readiness<[\s\S]*?>Workouts<[\s\S]*?>About you<[\s\S]*?>Settings</.test(html) && html.includes('class="tab on"'), "More lists the other pages and Settings, and lights up on Settings");
@@ -5760,7 +5796,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   let r = await ask(HOME + "/login", { method: "POST", body: new URLSearchParams({ token: "admintok" }), headers: { origin: HOME } });
   assert(to(r) === "303 /" && /^train_sid=[a-f0-9]{48}; Path=\/;/.test(r.headers.get("set-cookie")), "domain: signing in sets the cookie for the whole site");
   ck = r.headers.get("set-cookie").split(";")[0];
-  for (const p of ["/", "/plan", "/coach", "/readiness", "/progress", "/profile", "/about-you", "/workouts", "/workouts?s=strength", "/workouts/ss-2x20", "/day/" + today, "/plan/new", "/settings", "/privacy", "/offline", "/sw.js", "/manifest.webmanifest"]) {
+  for (const p of ["/", "/plan", "/coach", "/readiness", "/progress", "/profile", "/about-you", "/workouts", "/workouts?s=strength", "/workouts/ss-2x20", "/day/" + today, "/plan/new", "/settings", "/privacy", "/terms", "/offline", "/sw.js", "/manifest.webmanifest"]) {
     const [a, b] = [await ask(HOME + p), await ask(OLD + "/watts-next" + p)];
     const [ha, hb] = [await a.text(), await b.text()];
     const plain = (h) => h.replace(/https:\/\/[a-z.-]+\/watts-next\/link-preview/g, "PIC").replace(/(href=")?(https:\/\/naidzinavicius\.dev)?\/intervals-mcp/g, "$1MCP").replace(/(href="|<code>)\/mcp/g, "$1MCP").replaceAll("/watts-next/figure.js", "FIG").replaceAll(HOME, OLD).replace(/\/watts-next(?=[\/"'?#<])/g, "");

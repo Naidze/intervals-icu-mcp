@@ -26,6 +26,11 @@
 .actrow > button {
   flex: none;
 }
+.actrow > .actbtns {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
 .actrow > label {
   margin: 0;
   font-weight: 600;

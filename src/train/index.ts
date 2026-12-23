@@ -31,6 +31,7 @@ import { applyThresholds, getThrSkip, skipThresholds } from "./garminthr.js";
 import { readinessPage } from "./readypage.js";
 import { settingsPage } from "./settingspage.js";
 import { approvalEmail, cleanEmail, riderMailReady, setApprovalEmail, tellApproved, testMails } from "./mail.js";
+import { agreed, consentPage, mayUseData, saveConsent } from "./consent.js";
 import { LOGIN_ERRORS, TOKEN_ERR, loginPage, waitingPage } from "./welcomepage.js";
 import { dayAction, dayPage } from "./daypages.js";
 import { dailyProgressPage, progressPage } from "./progresspage.js";
@@ -150,6 +151,23 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
     if (sid) await dropDevices(riderEnv(env, rider.riderId), (s) => s.sid === sid).catch(() => null);
     return redirect(base + "/", { "set-cookie": await endSession(request, env, base) });
   }
+  // Leaving is possible before the consent and while waiting too.
+  if (path === "/settings/delete" && method === "POST" && !rider.isOwner && (rider.waiting || !agreed(rider.owner))) {
+    const renv = riderEnv(env, rider.riderId);
+    return deleteMyData(request, { env: renv, sharedEnv: env, base, owner: rider.owner, riderId: rider.riderId, athlete: await athleteInfo(renv, rider.owner, exec).catch(() => null) });
+  }
+  // Riders agree to the terms and to the use of their health data and AI before anything else, those who were in before
+  // it was asked too. The owner runs it all, so they aren't asked.
+  if (!rider.isOwner && !agreed(rider.owner)) {
+    if (path === "/consent" && method === "POST") {
+      const form = await request.formData();
+      if (!(await saveConsent(env, rider.riderId, form))) return consentPage(base, rider, form);
+      return redirect(base + "/");
+    }
+    if (method !== "GET") return new Response("Agree to the terms first", { status: 403 });
+    return consentPage(base, rider);
+  }
+  if (path === "/consent") return redirect(base + "/");
   if (rider.waiting) {
     // Where to send "You're in" (mail.ts); an empty address takes it back.
     if (path === "/notify" && method === "POST" && riderMailReady(env)) {
@@ -967,7 +985,7 @@ export async function scheduledTrain(env: Env, cron = "") {
     if (done >= RIDERS_PER_CRON || queriesLeft(env) < 18) break;
     try {
       const rec = await riderRecord(env, id);
-      if (!rec) continue;
+      if (!rec || !mayUseData(rec)) continue;
       const { env: renv } = await withClaudeKey(env, riderEnv(env, id), id, rec);
       const athlete = await athleteInfo(renv, rec).catch(() => null);
       const today = localDay(athlete?.timezone);
@@ -998,7 +1016,7 @@ async function hourly(env: Env) {
     if (queriesLeft(env) < 18) break;
     try {
       const rec = id ? await riderRecord(env, id) : await getOwner(env);
-      if (!rec) continue;
+      if (!rec || (id && !mayUseData(rec))) continue;
       const renv = riderEnv(env, id);
       const athlete = await athleteInfo(renv, rec).catch(() => null);
       const today = localDay(athlete?.timezone), hour = localHour(athlete?.timezone);

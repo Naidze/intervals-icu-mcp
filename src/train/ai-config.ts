@@ -77,6 +77,15 @@ export const CHAINS: Record<string, any[]> = {
   ],
 };
 
+// Who runs each AI in the chains, as riders are asked to agree to it (consent.tsx). When one is added, or gets data for
+// something new, raise CONSENT_V there so everyone is asked again, and update src/pages/privacy.ts.
+export const AI_COMPANIES: Record<string, { name: string; note?: string }> = {
+  "workers-ai": { name: "Cloudflare" },
+  gemini: { name: "Google", note: "Google may use what it gets to improve its products, and people there may read it." },
+  claude: { name: "Anthropic", note: "Anthropic gets it only if you add your own key." },
+};
+export const aiCompanies = () => Object.keys(AI_COMPANIES).filter((ai) => Object.values(CHAINS).some((c) => c.some((x) => x.ai === ai))).map((ai) => AI_COMPANIES[ai]);
+
 // Names the rider sees ("Answered by Gemma 4").
 export const MODEL_NAMES: Record<string, string> = {
   "claude-haiku-5-5": "Claude Haiku 5.5",

@@ -69,6 +69,77 @@ body.welcome main {
   text-underline-offset: 4px;
   text-decoration-color: rgba(255, 255, 255, 0.5);
 }
+.w-fine {
+  margin: 16px 0 0;
+  max-width: 440px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.w-hero .w-fine {
+  color: #dcefe6;
+}
+/* What to agree to before starting (consent.tsx). */
+.w-agree {
+  max-width: 620px;
+}
+.w-uses {
+  margin: 0 0 40px;
+}
+.w-uses > div {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.w-uses > div:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.w-uses > div:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.w-uses dt {
+  font-weight: 600;
+}
+.w-uses dd {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+.w-agree h2 {
+  margin: 0 0 16px;
+  font-size: 22px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.w-agree label {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 12px 0;
+  font-weight: 400;
+  cursor: pointer;
+}
+.w-agree label input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+  color-scheme: light dark;
+}
+.w-agree button.w-go {
+  margin-top: 16px;
+  padding: 14px 22px;
+  border-radius: 12px;
+  font-size: 17px;
+}
+.w-agree .w-bad {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+.w-rows.w-not {
+  margin-top: 40px;
+  max-width: 620px;
+}
 .w-hero a:focus-visible {
   outline: 3px solid #ffd34d;
   outline-offset: 3px;
@@ -325,7 +396,14 @@ body.welcome main {
   font-size: 14px;
   color: var(--muted);
 }
+.w-links {
+  display: flex;
+  gap: 20px;
+}
 @media (max-width: 480px) {
+  .w-agree button.w-go {
+    width: 100%;
+  }
   .w-shot {
     height: auto;
     aspect-ratio: 390 / 345;
