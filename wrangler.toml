@@ -31,6 +31,10 @@ routes = [
 # Keep the old *.workers.dev address too, so connector URLs friends already have keep working.
 workers_dev = true
 
+# Watts Next has moved: pages at naidzinavicius.dev/watts-next send people to watts-next.cc (src/address.ts).
+[vars]
+WATTS_MOVED = "1"
+
 # Daily plan update for the training coach at /watts-next: 04:30 and 07:30 UTC (morning in Europe),
 # early for the night's HRV and sleep, and again once watches have synced.
 # Workers Logs (free plan: 200,000 log lines a day, kept 3 days): console.log output, e.g. why the AI coach

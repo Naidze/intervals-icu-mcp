@@ -7,6 +7,7 @@
 // made the first time someone opens Settings and stored encrypted like the other credentials. What gets sent, and
 // when, is in notify.ts. Nothing here writes to KV on an ordinary page visit (the free plan's daily write limit).
 
+import { WATTS_HOST } from "../config.js";
 import { openSecret, sealSecret } from "../util.js";
 import type { Env } from "../types.js";
 
@@ -52,7 +53,7 @@ const PUSH_KEY = "train:push";
 const VAPID_KEY = "train:vapid";
 export const MAX_DEVICES = 5;
 // Who runs this site, for the push services (they ask for a web or mail address).
-const SUBJECT = "https://naidzinavicius.dev/watts-next";
+const SUBJECT = "https://" + WATTS_HOST;
 
 export const loadPush = async (env: Env): Promise<PushRecord> => {
   const rec = await env.USERS.get<PushRecord>(PUSH_KEY, "json").catch(() => null);
