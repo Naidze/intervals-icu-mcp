@@ -8,7 +8,7 @@
 import { APP_NAME, LOGO_URL, MCP_URL, OLD_HOST, WATTS_HOST } from "../config.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { resourceOf } from "../oauth/common.js";
-import { getConfig } from "../texts.js";
+import { HELP } from "../texts.js";
 import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
 import { chatArt } from "./art.js";
 import { BRAND, HELP_BUTTON, HERO_CSS, page } from "./layout.js";
@@ -141,7 +141,7 @@ export async function handleJoin(request: Request, env: Env, base: string) {
   if (!env.USERS || !env.INVITE_CODE) return new Response("Sign-up is not configured", { status: 503 });
   const read = request.method === "GET" || request.method === "HEAD"; // HEAD: apps that look at a link before showing it
   if (!read && request.method !== "POST") return new Response("Method not allowed", { status: 405 });
-  const help = await getConfig(env, "help");
+  const help = HELP;
   if (read) return joinForm(help, base, "", env);
 
   const form = await request.formData();

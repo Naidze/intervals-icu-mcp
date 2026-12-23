@@ -2,7 +2,7 @@
 
 import { SUPPORTED_VERSIONS } from "./config.js";
 import { handleRpc } from "./mcprpc.js";
-import { DEFAULT_COACH, DEFAULT_GUIDE, getConfig } from "./texts.js";
+import { COACH, GUIDE } from "./texts.js";
 import { garminFor, withWattsGarmin } from "./users.js";
 import type { Env } from "./types.js";
 
@@ -27,12 +27,8 @@ export async function serveMcp(request: Request, user: any, env: Env) {
       { status: 400 },
     );
   }
-  const needsTexts = msgs.some((m: any) => m && (m.method === "initialize" || m.method === "tools/list"));
-  const texts: any = needsTexts
-    ? { guide: await getConfig(env, "guide"), coach: await getConfig(env, "coach") }
-    : { guide: DEFAULT_GUIDE, coach: DEFAULT_COACH };
   const needsGarmin = msgs.some((m: any) => m && (m.method === "tools/list" || m.method === "tools/call"));
-  texts.env = env;
+  const texts: any = { guide: GUIDE, coach: COACH, env };
   // Garmin tools for any member who saved their own Garmin key, using only that key (garminFor in users.ts).
   texts.garmin = needsGarmin ? garminFor(await withWattsGarmin(env, user)) : null;
   const replies = (await Promise.all(msgs.map((m: any) => handleRpc(m, user, texts)))).filter(Boolean);

@@ -1,5 +1,5 @@
 // Workout photos in the coach chat: a photo of a gym whiteboard or notes (often in Lithuanian shorthand) becomes
-// a planned workout. The coach reads it with the MCP's photo guide (texts.js, editable in /admin), shows the steps,
+// a planned workout. The coach reads it with the MCP's photo guide (texts.js), shows the steps,
 // the date and the power graph in the chat, and saves only when the rider says yes.
 //
 // Claude Haiku reads the photo first when the rider has an Anthropic key, then Llama 4 Scout on
@@ -14,7 +14,7 @@
 import { changesSteps } from "./libfirst.js";
 import { DATE_RE, addDays } from "../util.js";
 import { intervals } from "../intervals/api.js";
-import { DEFAULT_GUIDE } from "../texts.js";
+import { GUIDE } from "../texts.js";
 import { isStrengthDay, logChanges } from "./adapt.js";
 import { AI_CONFIG } from "./ai-config.js";
 import { parseSteps, placeCustom } from "./custom.js";
@@ -59,9 +59,8 @@ export function thumbFromForm(form: any) {
   return typeof v === "string" && v.length <= MAX_THUMB && DATA_URL.test(v) ? v : null;
 }
 
-// Steps 1-3 of the photo guide (reading the photo); the rest is about the MCP's own tools. The guide in the code: what
-// is edited in the connector's /admin is for the connector.
-const GUIDE_RULES = DEFAULT_GUIDE.split("\n").filter((l) => /^[123]\.\s/.test(l.trim())).join("\n");
+// Steps 1-3 of the photo guide (reading the photo); the rest is about the MCP's own tools.
+const GUIDE_RULES = GUIDE.split("\n").filter((l) => /^[123]\.\s/.test(l.trim())).join("\n");
 
 const FORMAT = `Answer with one JSON object only:
 {"kind": "ride" | "run" | "strength" | "none", "name": short title, "date": "YYYY-MM-DD", "lines": [every line of the photo as written],

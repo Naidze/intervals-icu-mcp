@@ -49,7 +49,7 @@ enabled = true
 # (src/db/backup.ts), a few riders each hour. The free plan allows 5 of these per account.
 crons = ["30 4 * * *", "30 7 * * *", "0 * * * *", "40 * * * *"]
 
-# KV namespace with members + editable texts.
+# KV namespace with members and sign-ins.
 # IMPORTANT: deploys from Git use this file as the source of truth for bindings.
 # Without this block, a deploy would REMOVE the USERS binding you added in the dashboard.
 # Find the id in Cloudflare: Storage & Databases → KV → intervals-users (the "ID" column).

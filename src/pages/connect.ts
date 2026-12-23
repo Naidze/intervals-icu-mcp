@@ -5,7 +5,7 @@
 import { finishIntervalsSignIn } from "../intervals/oauth.js";
 import { finishAuthorize } from "../oauth/authorize.js";
 import { finishGarminSignIn } from "./garmin.js";
-import { getConfig } from "../texts.js";
+import { HELP } from "../texts.js";
 import { connectorPage, createMember, joinForm } from "./join.js";
 import type { Env } from "../types.js";
 
@@ -16,7 +16,7 @@ export async function handleIntervalsCallback(request: Request, env: Env, base: 
   if (done.payload?.purpose === "authorize") return finishAuthorize(request, env, base, done);
   if (done.payload?.purpose === "watts") return env.WATTS ? env.WATTS.finishSignIn(done) : new Response("Watts Next isn't here", { status: 404 });
   if (done.payload?.purpose === "garmin") return finishGarminSignIn(request, env, base, done);
-  const help = await getConfig(env, "help");
+  const help = HELP;
   if (done.error) return joinForm(help, base, done.error, env);
   const { rec } = await createMember(env, { athleteId: done.athleteId, name: done.name, accessToken: done.accessToken, scope: done.scope, via: "intervals" });
   return connectorPage(request, base, help, { name: done.name, garmin: !!rec.garminKey });

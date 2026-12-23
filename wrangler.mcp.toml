@@ -24,7 +24,7 @@ MCP_LIVE = "1"
 [observability]
 enabled = true
 
-# Members, sign-ins and the editable texts: the same namespace as before, so nobody has to connect again.
+# Members and sign-ins: the same namespace as before, so nobody has to connect again.
 [[kv_namespaces]]
 binding = "USERS"
 id = "acf53130e469421785d01412cded9ef0"

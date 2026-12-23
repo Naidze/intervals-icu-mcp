@@ -6,11 +6,11 @@
 // Works with any MCP client that takes a remote URL: Claude (custom connector), ChatGPT (developer mode app).
 //
 // Bindings:
-//   USERS (KV namespace)  - user records (keyed by sha256(token)) + editable texts (config:guide, config:coach, config:help)
+//   USERS (KV namespace)  - user records (keyed by sha256(token))
 //   WATTS_DB (D1 database "watts-next") - Watts Next's data, see src/db/ (without it, that stays in USERS too)
 // Secrets:
 //   INVITE_CODE  - shared code friends enter on /join (change it to stop new sign-ups)
-//   ADMIN_TOKEN  - for /admin (members, editable texts)
+//   ADMIN_TOKEN  - for /admin (members)
 //   INTERVALS_CLIENT_ID, INTERVALS_CLIENT_SECRET - the Intervals.icu app: turns on "Connect Intervals.icu" (src/intervals/oauth.js)
 // Optional legacy single-user secrets (your original setup keeps working):
 //   PATH_TOKEN, INTERVALS_API_KEY
