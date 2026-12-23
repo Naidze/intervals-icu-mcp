@@ -5655,7 +5655,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert((await ask("https://intervals-mcp.x.workers.dev/watts-next/plan", nav, live)).status === 200, "move: the workers.dev address still works");
   assert((await ask(OLD + "/intervals-mcp/mcp", { method: "POST", body: "{}" }, live)).status === 401, "move: the connector stays where it is");
   ck = "";
-  assert((await (await ask(HOME + "/", {}, live)).text()).includes("This is its new address") && !(await (await ask(HOME + "/")).text()).includes("This is its new address"), "move: the sign-in page says it moved");
+  assert(!/Used Watts Next at|new address/.test(await (await ask(HOME + "/", {}, live)).text()), "move: the sign-in page doesn't bring up the old address");
 }
 // Turning notifications on at the new address replaces the same phone's old address, so nothing arrives twice.
 {

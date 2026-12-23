@@ -87,17 +87,6 @@ body.welcome main {
   max-width: 380px;
   color: var(--ink);
 }
-.w-moved {
-  margin: 24px 0 0;
-  padding-top: 16px;
-  max-width: 460px;
-  border-top: 1px solid rgba(255, 255, 255, 0.25);
-  font-size: 14px;
-  color: #dcefe6;
-}
-.w-moved b {
-  color: #fff;
-}
 /* The phone, cut off by the bottom of the green. */
 .w-phone {
   width: min(300px, 80vw);
