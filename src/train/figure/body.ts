@@ -115,12 +115,7 @@ function flowing(fr: any[], ph: number): Pose {
 /** The pose at a moment of one round. */
 export function poseAt(x: Move, ph: number): Pose {
   if (x.flow) return flowing(x.fr, ph);
-  if (x.beat) {
-    const o = onBeat(x, ph), far = x.went?.(ph) || 0;
-    // The picture goes along.
-    if (far) for (const q of ["h", "f", "f2", "H", "H2", "o"] as const) if (o[q]) (o[q] as number[])[0] -= far;
-    return o;
-  }
+  if (x.beat) return onBeat(x, ph);
   const [A, B, k]: any = between(x, ph), o: any = {};
   for (const q in A) o[q] = Array.isArray(A[q]) ? mix(A[q], B[q] || A[q], k) : A[q] + ((B[q] ?? A[q]) - A[q]) * k;
   return o;

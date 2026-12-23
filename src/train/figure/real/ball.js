@@ -77,7 +77,7 @@ const HOLD = [4, 14, 14, 16, 18], FLAT = [-6, 8, 8, 8, 10], AROUND = [-0.12, 0, 
 
 /** Finer points (finer.js). `headHeld` and `hug`: hands behind the head, and on the shoulders. */
 export const ballFiner = (headHeld, hug) => ({
-  ballcurl: () => ({ gaze: 0.62 }), ballinch: () => ({ gaze: 0.8 }),
+  ballcurl: () => ({ gaze: 0.62 }), ballinch: () => ({ gaze: 0.8, point: [1, 0.12] }),
   ballthrust: () => ({ hand: hug(0), fingers: [10, 24, 26, 28, 30], gaze: 0.85 }),
   ballcrunch: (k) => ({ hand: hug(0), fingers: [10, 24, 26, 28, 30], arch: 22 - 55 * k, gaze: 0.9 }),
   ballext: (k) => ({ hand: headHeld, fingers: [10, 22, 22, 24, 28], arch: -26 + 32 * k, gaze: 0.85 }),

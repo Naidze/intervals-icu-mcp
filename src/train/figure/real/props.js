@@ -289,11 +289,11 @@ export function props(x, S) {
     b.rotation.set(0.5, gym ? 0.35 : 0.7, 0);
     spin.add(b);
     g.add(spin);
-    on(({ p, plan, went = 0 }) => {
+    on(({ p, plan }) => {
       const c = plan.ball ? local(plan.ball) : middle(p, pr, 1);
       spin.position.copy(c);
       // On the floor it rolls; down the wall too.
-      if (gym) spin.rotation.set(c.z / r, 0, pr === "gball" ? -(c.x + went) / r : c.y / r);
+      if (gym) spin.rotation.set(c.z / r, 0, pr === "gball" ? -c.x / r : c.y / r);
       else { // it turns with the hands that hold it: from palm to palm, and ahead where the fingers point
         const { R, L } = plan.side, across = L.pm.clone().sub(R.pm).normalize(), on = R.hd.clone().add(L.hd);
         on.addScaledVector(across, -on.dot(across)).normalize();
