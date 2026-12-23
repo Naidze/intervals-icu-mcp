@@ -2,8 +2,8 @@
 // a planned workout. The coach reads it with the MCP's photo guide (texts.js, editable in /admin), shows the steps,
 // the date and the power graph in the chat, and saves only when the rider says yes.
 //
-// Claude Haiku reads the photo first when the rider has an Anthropic key, then Gemini Flash (its free tier takes
-// images), then a Workers AI vision model (ai-config.ts visionModel). The page shrinks the photo before sending it
+// Claude Haiku reads the photo first when the rider has an Anthropic key, then Llama 4 Scout on
+// Workers AI (ai-config.ts visionModel). The page shrinks the photo before sending it
 // (about 1600 px, JPEG), so it stays well inside every limit. Anything that can't be turned into a workout (not a
 // workout, unreadable, steps that don't add up) gets the same fixed answer (NOT_A_WORKOUT), never an AI's words.
 //
@@ -21,7 +21,7 @@ import { parseSteps, placeCustom } from "./custom.js";
 import { EXERCISE_FORMAT, photoExercises, photoSession, unknownLine } from "./gymphoto.js";
 import { draftSession } from "./gymcoach.js";
 import { gymEvent, putGym, saveOwn } from "./gym.js";
-import { TooSlow, askJSON, generate, hasGemini, readJSON, textOf, withTimeout, withWeekdays } from "./gemini.js";
+import { TooSlow, askJSON, readJSON, withTimeout, withWeekdays } from "./gemini.js";
 import { longDur } from "./graph.js";
 import { makeStrength, setWorkout } from "./manage.js";
 import { weekOf } from "./plan.js";
@@ -32,7 +32,7 @@ import { addUsage, claudeText, emptyUse, hasClaude, runClaude, saveClaudeUse } f
 import type { Day, Env, Plan } from "../types.js";
 
 export const visionModel = (env: Env) => env.WORKERS_VISION_MODEL || AI_CONFIG.visionModel;
-export const hasVision = (env: Env) => hasClaude(env) || hasGemini(env) || hasWorkersAI(env);
+export const hasVision = (env: Env) => hasClaude(env) || hasWorkersAI(env);
 
 // The page sends a JPEG data URL; without JavaScript the form sends the file itself.
 const MAX_PHOTO = 8 * 1024 * 1024, MAX_THUMB = 80 * 1024;
@@ -133,8 +133,8 @@ export function restInside(steps: any) {
   return out;
 }
 
-// Reads the photo: Claude first when the rider has an Anthropic key, then Gemini, then the Workers AI vision model,
-// each taking over when the one before fails, is too slow or answers with something that isn't JSON. Returns a
+// Reads the photo: Claude first when the rider has an Anthropic key, then the Workers AI vision model, which
+// takes over when Claude fails, is too slow or answers with something that isn't JSON. Returns a
 // draft or { error }; when every AI answered but none with a workout, the error is NOT_A_WORKOUT.
 const PHOTO_BUDGET_MS = 45000;
 export async function readPhoto(env: Env, photo: any, caption: string, today: Day, ftp: any) {
@@ -142,7 +142,7 @@ export async function readPhoto(env: Env, photo: any, caption: string, today: Da
   const end = Date.now() + PHOTO_BUDGET_MS * scale;
   const system = await photoPrompt(env, today, ftp);
   const ask = caption ? `The rider's message with the photo: "${caption}"` : "The rider sent this photo without a message.";
-  const order = [hasClaude(env) && "claude", hasGemini(env) && "gemini", hasWorkersAI(env) && "workers-ai"].filter(Boolean);
+  const order = [hasClaude(env) && "claude", hasWorkersAI(env) && "workers-ai"].filter(Boolean);
   let err = null, unreadable = false;
   for (let i = 0; i < order.length; i++) {
     const ai = order[i], more = i < order.length - 1;
@@ -156,13 +156,6 @@ export async function readPhoto(env: Env, photo: any, caption: string, today: Da
         const res = await withTimeout(runClaude(env, { prompt: system, context: "", messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: media, data: photo.data } }, { type: "text", text: ask }] }], tools: [], maxTokens: 3000, timeoutMs: ms }), ms, "Claude");
         await saveClaudeUse(env, addUsage(emptyUse(), res.usage)).catch(() => null);
         text = claudeText(res).replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
-      } else if (ai === "gemini") {
-        const parts = await generate(
-          env,
-          { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ inline_data: { mime_type: photo.mime, data: photo.data } }, { text: ask }] }] },
-          { json: true, maxTokens: 3000, fast: true, timeoutMs: ms }
-        );
-        text = textOf(parts);
       } else {
         const run = env.AI!.run(visionModel(env), {
           messages: [
@@ -317,7 +310,7 @@ export function draftForHistory(d: any) {
   const st = ({ pending: "shown as a preview, waiting for the athlete's yes (Save)", saved: "saved", cancelled: "not saved", replaced: "replaced by a corrected version" } as Record<string, string>)[d.status] || d.status;
   // One line, written as the app's note naming the tool: models copied the earlier "[Workout the coach built: ...]"
   // block into their answers instead of calling build_workout. If one copies this line, the chat drops it
-  // (gemini.js cleanReply) and asks for the real call.
+  // (gemini.ts cleanReply) and asks for the real call.
   const steps = String(what || "").split("\n").map((x) => x.replace(/^[-\s]+/, "").trim()).filter(Boolean).join("; ");
   if (d.kind === "gym" && d.from === "coach") return `\n(App note, not part of the reply: set_session showed "${d.name}" (${d.gym}, ${d.sid}, ${d.min} min) for ${d.date}, ${st}: ${steps}.)`;
   return d.from === "coach"

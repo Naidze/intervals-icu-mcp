@@ -1,14 +1,13 @@
-// Cloudflare Workers AI (the AI binding in wrangler.toml): the coach's first AI by default (see ai-config.js),
-// with Gemini as the backup. Free allowance per day on Cloudflare's side; what's sent isn't used for training.
+// Cloudflare Workers AI (the AI binding in wrangler.toml): the coach's free models (see ai-config.ts).
+// Free allowance per day on Cloudflare's side; what's sent isn't used for training.
 
-import { AI_CONFIG, WORKERS_MODELS } from "./ai-config.js";
+import { WORKERS_MODELS } from "./ai-config.js";
 import type { Env } from "../types.js";
 
-export const workersModel = (env: Env) => env.WORKERS_AI_MODEL || AI_CONFIG.workersModel;
 const profile = (model: string) => WORKERS_MODELS[model] || {};
 export const hasWorkersAI = (env: Env) => !!env.AI && typeof env.AI.run === "function";
 
-// Gemini's schema (types in capitals) to JSON Schema.
+// The coach's tool declarations (types in capitals) to JSON Schema.
 function schema(s: any) {
   if (!s || typeof s !== "object") return s;
   const out = { ...s };
@@ -170,18 +169,14 @@ function jsonEnd(s: any, i: number) {
 }
 
 // OpenAI-shaped models want tools as { type: "function", function: {...} }; others take them plain.
-// model: which Workers AI model (default: the background one, workersModel).
-export async function runWorkersAI(env: Env, messages: any, { tools = null, maxTokens = 700, json = false, model = null }: any = {}) {
-  const m = model || workersModel(env);
-  const p = profile(m);
+export async function runWorkersAI(env: Env, messages: any, { tools = null, maxTokens = 700, model }: any) {
+  const p = profile(model);
   const max = Math.min(maxTokens, p.maxOut || maxTokens);
-  return env.AI!.run(m, {
+  return env.AI!.run(model, {
     messages,
     max_tokens: max,
     temperature: 0.4,
     ...(tools ? { tools: p.openai ? tools.map((t: any) => ({ type: "function", function: t })) : tools } : {}),
-    ...(json && p.json ? { response_format: { type: "json_object" } } : {}),
-    ...(p.body || {}),
   });
 }
 

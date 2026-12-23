@@ -404,7 +404,7 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   logChanges(plan, changes, today);
   plan.adaptedOn = today;
   if (ai?.note && !noteMisreads(plan, today, ai.note)) plan.note = noteFor(plan, today, ai.note);
-  // Gemini's note for the day: once a day, and again when the plan changed (or the note predates NOTE_V).
+  // The AI's note for the day: once a day, and again when the plan changed (or the note predates NOTE_V).
   else if (hasCoachAI(env) && (fresh || plan.note?.date !== today || plan.note?.v !== NOTE_V || changes.length || noteDue(plan, today))) {
     const noteTime = end ? Math.min(10000, left() - 3000) : 0;
     const text = !end || noteTime >= 2000 ? await dailyNote(env, plan, today, athlete, { timeoutMs: noteTime }).catch(() => null) : null;

@@ -4,13 +4,13 @@ import { report } from "./alerts.js";
 import { AI_LIMITS } from "./rider.js";
 import { plainDates } from "../util.js";
 import { logChanges } from "./adapt.js";
-import { aiSteps, chat, geminiTrouble, hasCoachAI, stepName } from "./gemini.js";
+import { aiSteps, chat, aiTrouble, hasCoachAI, stepName } from "./gemini.js";
 import { HOVER_JS } from "./graph.js";
 import { figureSrc, trainPage } from "./layout.js";
 import { Raw, render } from "./jsx.js";
 import { mdHtml } from "./markdown.js";
 import { DraftCard, draftCard } from "./cards.js";
-import { draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm, withThr } from "./photo.js";
+import { draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm, visionModel, withThr } from "./photo.js";
 import { loadPlan, otherEvents, savePlan, syncPlan } from "./sync.js";
 import { RUN_BUDGET_MS, runDaily } from "./daily.js";
 import { garminFor } from "./account.js";
@@ -22,16 +22,15 @@ import type { Env } from "../types.js";
 import { hasClaude } from "./claude.js";
 
 const CHAT_KEY = "train:chat";
-// The server answers within about 40 s (see chat in gemini.js); the page waits a bit longer, then checks back.
+// The server answers within about 50 s (see chat in gemini.ts); the page waits a bit longer, then checks back.
 const CLIENT_WAIT_MS = 55000, POLL_MS = 4000, POLL_TRIES = 8;
 // Shown under an answer from the second AI.
-// Older messages kept only via "workers-ai" (Gemini was first then).
 const noteOf = (m: any) => m.viaNote || "";
 // Another model than the usual first one answered: say which.
 const viaNote = (out: any) => `Answered by ${stepName({ ai: out.via, model: out.model })} (${out.firstWhy || `${stepName(out.first)} was unavailable`})`;
-// "Llama 4 Scout (or Gemma 4 and Gemini when it's slow or busy)"
+// "Claude Haiku 5.5 (or Gemma 4 and Llama 4 Scout when it's slow or busy)"
 function chatModels(env: Env) {
-  const names = [...new Set(aiSteps(env, "chat").map((st: any) => (st.ai === "gemini" ? "Gemini" : stepName(st))))];
+  const names = [...new Set(aiSteps(env, "chat").map(stepName))];
   if (!names.length) return "the AI";
   const rest = names.slice(1);
   return `${names[0]}${rest.length ? ` (or ${rest.length > 1 ? `${rest.slice(0, -1).join(", ")} and ${rest.at(-1)}` : rest[0]} when it's slow or busy)` : ""}`;
@@ -126,7 +125,7 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
       <>
         <h1>Coach</h1>
         <p class="sub">
-          Chat with an AI coach about your plan. It needs Cloudflare Workers AI (the <code>AI</code> binding in wrangler.toml) or a Gemini API key (a secret called <code>GEMINI_API_KEY</code> on the Worker in Cloudflare, created at aistudio.google.com/apikey).
+          Chat with an AI coach about your plan. It needs Cloudflare Workers AI (the <code>AI</code> binding in wrangler.toml), or your own Anthropic key in Settings.
         </p>
       </>,
       { active: "/coach" }
@@ -329,10 +328,8 @@ export async function coachPost(ctx: any, form: any, today: string, json = false
   return json ? Response.json(replyJson(msgs[msgs.length - 1], msgs, base, today), { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
 }
 
-// The line under a photo read by a backup AI (the first one was unavailable), or "".
-const photoNote = (env: any, via: string) =>
-  hasClaude(env) ? (via === "gemini" ? "Read by Gemini (Claude Haiku was unavailable)" : via === "workers-ai" ? "Read by Workers AI (Claude Haiku and Gemini were unavailable)" : "")
-  : via === "workers-ai" ? "Read by Workers AI (Gemini was unavailable)" : "";
+// The line under a photo the backup AI read (Claude, with the rider's key, was unavailable), or "".
+const photoNote = (env: any, via: string) => (hasClaude(env) && via === "workers-ai" ? `Read by ${stepName({ ai: via, model: visionModel(env) })} (Claude Haiku was unavailable)` : "");
 
 // Works out the coach's answer to the message just saved (the last of msgs) and saves it.
 async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: any) {
@@ -351,7 +348,7 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
     } catch (e: any) {
       await report(env, "Reading a photo", e);
       if (pending) pending.draft.status = "pending";
-      reply({ text: `${geminiTrouble(e)}. Nothing was saved.`, error: true });
+      reply({ text: `${aiTrouble(e)}. Nothing was saved.`, error: true });
     }
   } else if (pending && (isNo(q) || (isYes(q) && !pending.draft.question))) {
     // "yes" saves the preview waiting above, "no" drops it.
@@ -388,7 +385,7 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
         out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m: any) => ({ role: m.role, text: historyText(m), at: m.at })), { calendar, mcp: owner ? { cred: owner.cred, env, garmin: garminFor(owner) } : null, brain, gym: { kit: kit || plan.gymAuto?.kit || null, own } });
       } catch (e: any) {
         await report(env, "Answering in the coach chat", e);
-        out = { reply: `${geminiTrouble(e)}. Your plan is unchanged.`, changes: [] };
+        out = { reply: `${aiTrouble(e)}. Your plan is unchanged.`, changes: [] };
         failed = true;
       }
       // A workout the coach built waits as a preview card; an older preview still waiting is replaced by it.
@@ -445,7 +442,7 @@ async function dailyReply(ctx: any, { q, cid, photo, msgs, pending, today }: any
       reply({ text: out.draft ? [out.changes.length ? out.reply : "", draftReply(out.draft, today)].filter(Boolean).join(" ") : out.reply, changes: out.changes, ...(out.draft ? { draft: out.draft, ...(pending ? { updates: [pending.cid] } : {}) } : {}), ...(out.remembered.length ? { remembered: out.remembered } : {}), via: out.via });
     } catch (e: any) {
       await report(env, "Answering in the coach chat", e);
-      reply({ text: `${geminiTrouble(e)}. Nothing changed.`, error: true });
+      reply({ text: `${aiTrouble(e)}. Nothing changed.`, error: true });
     }
   }
   const now = (await env.USERS.get(CHAT_KEY, "json")) || [];

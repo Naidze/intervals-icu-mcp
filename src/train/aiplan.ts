@@ -1,5 +1,5 @@
 // AI-built plans: the rules lay out the weeks (phases, recovery weeks, riding days and their minutes), then the
-// AI coach (Gemini, or Workers AI when Gemini is busy) picks the workouts for every riding day from the library.
+// AI coach (ai-config.ts, background chain) picks the workouts for every riding day from the library.
 // The same rules go into its prompt, and every week it returns is checked against them: a week that breaks a
 // rule keeps the rules' own workouts. The plan never contains a workout that isn't in the library.
 

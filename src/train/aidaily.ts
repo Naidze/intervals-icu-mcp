@@ -147,9 +147,8 @@ export function failReason(e: any) {
   if (groups.length) e = groups[0].f.e;
   if (e?.timeout) return "it took too long";
   if (isWorkersQuota(e)) return "Workers AI's free daily allowance was used up";
-  if (e?.status === 429) return "Gemini's free quota was used up";
   if (e?.busy) return "the AI servers were busy";
-  if (e?.status) return `Gemini error ${e.status}`;
+  if (e?.status) return `the AI service answered with error ${e.status}`;
   return "the AI service failed";
 }
 
