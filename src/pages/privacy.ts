@@ -43,6 +43,7 @@ export function privacyPage(base: string, home: string | null = null) {
         ["What your coach knows", "Up to 40 facts you add, or the coach picks up from your chat. They can be about your health or your life. You can see and delete each one on the About you page."],
         ["Coach chat", "Your last 20 messages, both sides, with a small copy of any workout photo you sent."],
         ["Recovery numbers", "Your readiness, the reasons behind it and the coach's notes, saved with your plan. If you add a Garmin key, also short-lived daily summaries of sleep, HRV, stress and similar numbers."],
+        ["Your email address", "Only while you wait to be let in, to tell you when you are. It comes from your Intervals.icu account when you first sign in, and you can change it or take it off on the waiting page. It's stored encrypted and deleted once you're approved."],
         ["Notifications", "If you turn them on: the address and keys your browser gives for each device."],
       ]),
     ],
@@ -66,11 +67,12 @@ export function privacyPage(base: string, home: string | null = null) {
       "Who else handles your data",
       rows([
         ["Intervals.icu", "Where your training data comes from, and where planned workouts and changes are saved."],
-        ["Cloudflare", "Runs the app and stores its data. It also runs the free AI models that write most of the coach's answers and notes, and doesn't use what they're sent to train models."],
+        ["Cloudflare", "Runs the app and stores its data. It also emails the person who runs the app your name when you ask to join, and runs the free AI models that write most of the coach's answers and notes, and doesn't use what they're sent to train models."],
         ["Google Gemini", "A backup when the other AI models fail. On the free tier used here, Google may use what it's sent to improve its products, and people at Google may read it."],
         ["Anthropic (Claude)", "Only if you add your own Anthropic key in Watts Next. Claude then answers your chat and reads workout photos first, and is a backup for the rest, under your own Anthropic account."],
         ["Garmin", "Only if you add a Garmin key. It's used to read your own data."],
         ["Your browser's push service", "Only if you turn on notifications. Apple, Google, Mozilla or Microsoft delivers them, encrypted so that only your device can read them."],
+        ["Resend", "Only if you're approved with an email address on the waiting page. It sends the one email that says you're in, with your first name in it, and keeps a record of it for 30 days."],
         ["Claude or ChatGPT", "Only if you use the connector. What you ask for goes to that app, under its own privacy terms."],
       ]) +
         `<p class="gap">To answer you, the coach's AI gets your question or photo, recent chat, plan, recent sessions, recovery numbers, check-ins and what your coach knows about you. If you'd rather an AI didn't see something, don't write it in the chat, in a check-in or on the About you page.</p>`,
@@ -86,13 +88,14 @@ export function privacyPage(base: string, home: string | null = null) {
         ["Watts Next sign-in", "90 days on each device, or until you sign out."],
         ["Connector sign-in", "1 hour for access tokens and 90 days for the tokens that renew them."],
         ["Accounts and keys", "Until you remove the key, or your account or member record is deleted."],
+        ["Email address", "Until you're approved, you take it off, or your request is declined."],
         ["Technical logs", "7 days at Cloudflare. They hold the address opened, technical details of the request such as your IP address, and errors, sometimes with a short piece of an AI answer."],
       ]),
     ],
     [
       "safe",
       "How it's protected",
-      `<p>Your Intervals.icu access and your Garmin and Anthropic keys are encrypted before they're stored. Everything travels over HTTPS. The rest of your data isn't encrypted separately, so the person who runs the app can see it in the database.</p>
+      `<p>Your Intervals.icu access, your Garmin and Anthropic keys and your email address are encrypted before they're stored. Everything travels over HTTPS. The rest of your data isn't encrypted separately, so the person who runs the app can see it in the database.</p>
 <p>Watts Next uses one cookie, to keep you signed in. Your browser also keeps recent pages and small choices, such as how a list is shown. There are no ads, analytics or tracking.</p>`,
     ],
     [

@@ -2894,6 +2894,110 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   W2.fail = false;
 }
 {
+  // Emails (mail.ts): to the owner when someone asks to join, to the rider when they're let in.
+  const { finishWattsSignIn } = await import("./src/train/signin.js");
+  const { listRiders } = await import("./src/train/rider.js");
+  const { cleanEmail, approvedMail, joinMail, setApprovalEmail, approvalEmail } = await import("./src/train/mail.js");
+  const acc = (id) => JSON.parse(store.get("train:rider:" + id));
+  const signIn = async (id, name) => (await finishWattsSignIn(D1.wrap(env), { athleteId: id, name, accessToken: "t" + id, payload: { purpose: "watts", base: "/watts-next" } })).headers.get("set-cookie").split(";")[0];
+  const act = async (id, action) => ((cookie = own), (await post("/watts-next/settings/riders", { id, action })).headers.get("location"));
+  const before = cookie, f0 = globalThis.fetch;
+  const own = (await post("/watts-next/login", { token: "admintok" })).headers.get("set-cookie").split(";")[0];
+  const toOwner = [], toRider = [];
+  let answers = [];
+  globalThis.fetch = async (u, i) => {
+    if (String(u) !== "https://api.resend.com/emails") return f0(u, i);
+    toRider.push({ key: i.headers["idempotency-key"], auth: i.headers.authorization, ...JSON.parse(i.body) });
+    return Response.json({ message: "no: jonas@example.com" }, { status: answers.shift() || 200 });
+  };
+
+  // Not set up: nothing is asked for or sent.
+  const c1 = await signIn("i71", "Jonas Jonaitis");
+  cookie = c1;
+  let html = await (await req("/watts-next/")).text();
+  assert(html.includes("Almost there, Jonas") && !html.includes('name="email"') && (await post("/watts-next/notify", { email: "jonas@example.com" })).status === 403 && !acc("i71").approvalEmail, "without a Resend key the waiting page asks for no address");
+  assert((await act("i71", "remove")) === "/watts-next/settings#riders", "declined");
+
+  env.OWNER_EMAIL = "owner@example.com";
+  env.EMAIL = { send: async (m) => (toOwner.push(m), { messageId: "1" }) };
+  env.RESEND_API_KEY = "re_test";
+  const c2 = await signIn("i71", "Jonas <b>Jonaitis");
+  await signIn("i71", "Jonas <b>Jonaitis");
+  assert(toOwner.length === 1 && toOwner[0].to === "owner@example.com" && toOwner[0].from.email === "hello@watts-next.cc" && toOwner[0].subject.includes("Jonas") && toOwner[0].html.includes("Jonas &lt;b&gt;") && toOwner[0].text.includes("https://watts-next.cc/settings#riders"), "the owner gets one email when someone asks to join, not one per sign-in");
+  cookie = c2;
+  html = await (await post("/watts-next/notify", { email: "jonas@example" })).text();
+  assert(html.includes("look like an email address") && html.includes('value="jonas@example"') && !acc("i71").approvalEmail, "a mistyped address is shown again");
+  assert((await post("/watts-next/notify", { email: " jonas@example.com " })).headers.get("location") === "/watts-next/", "an address is saved");
+  {
+    // Encrypted with the key set (on this record only: the other records in this test stay plain).
+    const kenv = D1.wrap({ ...env, CREDENTIALS_KEY: "mail-test" });
+    await setApprovalEmail(kenv, "i71", "jonas@example.com");
+    assert(acc("i71").approvalEmail.startsWith("enc:") && (await approvalEmail(kenv, acc("i71"))) === "jonas@example.com", "and kept encrypted");
+    await setApprovalEmail(D1.wrap(env), "i71", "jonas@example.com");
+  }
+  html = await (await req("/watts-next/")).text();
+  assert(html.includes("<b>jonas@example.com</b>") && html.includes('name="email" value=""'), "the waiting page says where the email goes");
+  await signIn("i71", "Jonas Jonaitis");
+  assert(acc("i71").approvalEmail, "signing in again keeps the address");
+  cookie = c2;
+  await post("/watts-next/notify", { email: "" });
+  assert(!acc("i71").approvalEmail && !acc("i71").approvalEmailAt, "it can be taken back");
+  await post("/watts-next/notify", { email: "jonas@example.com" });
+  answers = [500];
+  assert((await act("i71", "approve")) === "/watts-next/settings?mail=sent#riders", "approving sends it");
+  assert(toRider.length === 2 && toRider[0].key === toRider[1].key && toRider[1].to[0] === "jonas@example.com" && toRider[1].auth === "Bearer re_test" && toRider[1].html.includes("You&#39;re in, Jonas") && toRider[1].text.includes("You're in, Jonas"), "tried once more after a hiccup, with the same key so it can't arrive twice");
+  assert(!acc("i71").approvalEmail && acc("i71").accessToken, "the address is deleted once sent, the account stays");
+  assert((await act("i71", "approve")) === "/watts-next/settings#riders" && toRider.length === 2, "approving twice sends nothing more");
+
+  // The address comes from Intervals.icu at the first sign-in; taken off, it stays off.
+  const withMail = (email) => finishWattsSignIn(D1.wrap(env), { athleteId: "i73", name: "Rasa", accessToken: "t", email, payload: { purpose: "watts", base: "/watts-next" } });
+  cookie = (await withMail("rasa@example.com")).headers.get("set-cookie").split(";")[0];
+  html = await (await req("/watts-next/")).text();
+  assert(acc("i73").approvalEmail === "rasa@example.com" && html.includes("ll email you when") && html.includes("<b>rasa@example.com</b>"), "a new rider's Intervals.icu address is used without typing it");
+  await post("/watts-next/notify", { email: "" });
+  await withMail("rasa@example.com");
+  assert(!acc("i73").approvalEmail, "an address taken off doesn't come back at the next sign-in");
+  await act("i73", "remove");
+  await withMail("not an address");
+  assert(!acc("i73").approvalEmail, "something that isn't an address is left out");
+  await act("i73", "remove");
+
+  {
+    // Only an address Intervals.icu has confirmed is read.
+    const { startIntervalsSignIn, finishIntervalsSignIn } = await import("./src/intervals/oauth.js");
+    const ienv = { ...env, INTERVALS_CLIENT_ID: "c", INTERVALS_CLIENT_SECRET: "s" }, f1 = globalThis.fetch;
+    const read = async (ok) => {
+      const to = new URL((await startIntervalsSignIn(ienv, "https://x.dev/cb", { purpose: "watts" })).headers.get("location"));
+      globalThis.fetch = async (u) => Response.json(String(u).includes("/oauth/token") ? { access_token: "t" } : { id: "i74", name: "Rasa", email: "rasa@example.com", icu_email_verified: ok });
+      const done = await finishIntervalsSignIn(ienv, new URL("https://x.dev/cb?code=1&state=" + to.searchParams.get("state")));
+      globalThis.fetch = f1;
+      return done.email;
+    };
+    assert((await read(true)) === "rasa@example.com" && (await read(false)) === null, "sign-in passes on a confirmed Intervals.icu address only");
+  }
+
+  // An email that can't be sent doesn't stop anything.
+  env.EMAIL = { send: async () => { throw new Error("E_SENDER_DOMAIN_NOT_AVAILABLE"); } };
+  cookie = await signIn("i72", "Ona");
+  await post("/watts-next/notify", { email: "ona@example.com" });
+  answers = [403];
+  assert((await act("i72", "approve")) === "/watts-next/settings?mail=failed#riders" && (await listRiders(env)).i72.approved && !acc("i72").approvalEmail, "a failed email doesn't stop the approval, and the address still goes");
+  assert((await (await req("/watts-next/settings?mail=failed")).text()).includes("be sent. They"), "the owner is told");
+
+  // The owner's test of both.
+  answers = [403];
+  const loc = new URL(await act("", "testmail"), O);
+  assert(loc.searchParams.get("mailowner") === "E_SENDER_DOMAIN_NOT_AVAILABLE" && loc.searchParams.get("mailrider") === "Resend 403: no: (address)", "a test says what went wrong, without any address");
+  assert((await (await req(loc.pathname + loc.search)).text()).includes("E_SENDER_DOMAIN_NOT_AVAILABLE"), "and Settings shows it");
+  assert(cleanEmail("a@b.co") && ["a@b", "a b@c.lt", "a@b.co, c@d.co", "<a@b.co>", "a@b.co\nbcc:x@y.z", ""].every((x) => !cleanEmail(x)), "only a single plain address is taken");
+  assert(joinMail("A\r\nBcc: x").subject === "A Bcc: x wants to join Watts Next" && approvedMail("").text.startsWith("You're in\n"), "names stay on one line, and may be missing");
+
+  for (const id of ["i71", "i72"]) await act(id, "remove");
+  for (const k of ["OWNER_EMAIL", "EMAIL", "RESEND_API_KEY"]) delete env[k];
+  globalThis.fetch = f0;
+  cookie = before;
+}
+{
   // Today's "Adjusted from" note and how long ago strength was.
   const line = strengthLine({ strength: [1, 4], lifts: { "2026-11-30": { time: 3600 } } }, "2026-12-02");
   assert(line.includes("last on 2026-11-30 (2 days before today)") && line.includes("next on 2026-12-03 (tomorrow)"), "strength line counts the days since Monday's session");

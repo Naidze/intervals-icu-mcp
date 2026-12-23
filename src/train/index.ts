@@ -30,6 +30,7 @@ import { garminSnapshot, getSnapshot, getTE, putSnapshot, sameSnapshot } from ".
 import { applyThresholds, getThrSkip, skipThresholds } from "./garminthr.js";
 import { readinessPage } from "./readypage.js";
 import { settingsPage } from "./settingspage.js";
+import { approvalEmail, cleanEmail, riderMailReady, setApprovalEmail, tellApproved, testMails } from "./mail.js";
 import { LOGIN_ERRORS, TOKEN_ERR, loginPage, waitingPage } from "./welcomepage.js";
 import { dayAction, dayPage } from "./daypages.js";
 import { dailyProgressPage, progressPage } from "./progresspage.js";
@@ -149,7 +150,17 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
     if (sid) await dropDevices(riderEnv(env, rider.riderId), (s) => s.sid === sid).catch(() => null);
     return redirect(base + "/", { "set-cookie": await endSession(request, env, base) });
   }
-  if (rider.waiting) return method === "GET" ? waitingPage(base, rider.owner) : new Response("Waiting for approval", { status: 403 });
+  if (rider.waiting) {
+    // Where to send "You're in" (mail.ts); an empty address takes it back.
+    if (path === "/notify" && method === "POST" && riderMailReady(env)) {
+      const typed = String((await request.formData()).get("email") || "").trim(), email = cleanEmail(typed);
+      if (typed && !email) return waitingPage(base, rider.owner, { email: null, bad: typed });
+      if (email !== (await approvalEmail(env, rider.owner))) await setApprovalEmail(env, rider.riderId, email);
+      return redirect(base + "/");
+    }
+    if (method !== "GET") return new Response("Waiting for approval", { status: 403 });
+    return waitingPage(base, rider.owner, riderMailReady(env) ? { email: await approvalEmail(env, rider.owner) } : null);
+  }
 
   // From here on, env.USERS reads and writes this rider's own plan, chat and check-ins (rider.js).
   const sharedEnv = env;
@@ -829,7 +840,15 @@ async function deleteMyData(request: any, { env, sharedEnv, base, owner, riderId
 async function ridersAction({ sharedEnv, base }: any, form: any) {
   const id = String(form.get("id") || "");
   const action = form.get("action");
-  if (action === "approve") return redirect(`${base}/settings${(await approveRider(sharedEnv, id)) ? "" : "?full=1"}#riders`);
+  if (action === "approve") {
+    if (!(await approveRider(sharedEnv, id))) return redirect(`${base}/settings?full=1#riders`);
+    const mail = await tellApproved(sharedEnv, id).catch(() => "failed");
+    return redirect(`${base}/settings${mail === "none" ? "" : "?mail=" + mail}#riders`);
+  }
+  if (action === "testmail") {
+    const t = await testMails(sharedEnv);
+    return redirect(`${base}/settings?${new URLSearchParams({ mail: "test", ...(t.owner ? { mailowner: t.owner } : {}), ...(t.rider ? { mailrider: t.rider } : {}) })}#riders`);
+  }
   if (action === "remove" && id) {
     await removeRider(sharedEnv, id);
     await deleteRiderData(sharedEnv, id);

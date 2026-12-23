@@ -2,6 +2,7 @@
 // The handlers that save what these forms send stay in index.ts.
 
 import { MCP_URL } from "../config.js";
+import { ownerMailReady, riderMailReady } from "./mail.js";
 import { ActRow, DEFAULT_TABS, OPEN_JS, TAB_PAGES, TabsPreview, cleanTabs, shownTabs, tabName, trainPage } from "./layout.js";
 import { dayLabel } from "./planpages.js";
 import { ThrError } from "./cards.js";
@@ -380,16 +381,41 @@ async function notificationsRow(env: Env, base: string, url: URL): Promise<Child
   ) : null;
 }
 
+// Which of the two emails (mail.ts) are set up, and a test of both to the owner's own address.
+function MailRow({ env, base, tested }: { env: Env; base: string; tested: { owner: string | null; rider: string | null } | null }) {
+  const you = ownerMailReady(env), them = riderMailReady(env);
+  const sub =
+    you && them ? "You hear when someone asks to join, and riders can ask for one when they're in."
+    : you ? "You hear when someone asks to join. Riders get none until RESEND_API_KEY is set in Cloudflare."
+    : them ? "Riders can ask for one when they're in. You get none until OWNER_EMAIL is set in Cloudflare."
+    : "Off. Set OWNER_EMAIL and RESEND_API_KEY in Cloudflare to turn them on.";
+  const line = (what: string, on: boolean, err: string | null) => (!on ? null : err ? <Bad>{what} wasn't sent: {err}</Bad> : <Saved>{what} was sent to you.</Saved>);
+  return (
+    <>
+      {env.OWNER_EMAIL ? <ActRow title="Emails" sub={sub} button="Send tests" action={`${base}/settings/riders`} fields={{ action: "testmail" }} /> : <p class="note"><b>Emails:</b> {sub}</p>}
+      {tested ? line("The email about someone joining", you, tested.owner) : null}
+      {tested ? line("The email a rider gets", them, tested.rider) : null}
+    </>
+  );
+}
+
 // Riders who signed in with Intervals.icu: waiting ones first, each with Approve / Remove.
 async function ridersRow(env: Env, base: string, url: URL): Promise<Child> {
   const all = Object.entries(await listRiders(env)).sort(([, a]: [string, any], [, b]: [string, any]) => Number(!!a.approved) - Number(!!b.approved) || String(b.seen).localeCompare(String(a.seen)));
   const count = approvedCount(Object.fromEntries(all));
   const waiting = all.filter(([, r]: [string, any]) => !r.approved).length;
   const full = url.searchParams.get("full") ? <Bad>Watts Next is full ({maxRiders(env)} riders). Remove someone first, or raise WATTS_MAX_RIDERS in Cloudflare.</Bad> : null;
+  const q = url.searchParams, mail = q.get("mail");
+  const said =
+    mail === "sent" ? <Saved>Approved, and their email is on its way.</Saved>
+    : mail === "failed" ? <Bad>Approved, but their email couldn't be sent. They'll see it when they open Watts Next again.</Bad>
+    : null;
+  const mails = <MailRow env={env} base={base} tested={mail === "test" ? { owner: q.get("mailowner"), rider: q.get("mailrider") } : null} />;
   if (!all.length)
     return (
       <Row id="riders" title="Riders" value="None yet">
         <p class="note m-0">No one else yet. Anyone with an Intervals.icu account can sign in at this page's address (they don't need the connector), then they show up here for you to approve. Up to {maxRiders(env)} riders.</p>
+        {mails}
       </Row>
     );
   const Btn = ({ id, action, label, ghost = false }: { id: string; action: string; label: string; ghost?: boolean }) => (
@@ -402,6 +428,7 @@ async function ridersRow(env: Env, base: string, url: URL): Promise<Child> {
   return (
     <Row id="riders" title="Riders" value={waiting ? `${waiting} waiting` : `${count} of ${maxRiders(env)}`} tone={waiting ? "warn" : undefined}>
       {full}
+      {said}
       <ul class="riders">
         {all.map(([id, r]: [string, any]) => (
           <li>
@@ -415,6 +442,7 @@ async function ridersRow(env: Env, base: string, url: URL): Promise<Child> {
         ))}
       </ul>
       <p class="note">{count} of {maxRiders(env)} places taken. Removing a rider deletes their plan, chat and check-ins here; workouts already on their Intervals.icu calendar stay.</p>
+      {mails}
     </Row>
   );
 }

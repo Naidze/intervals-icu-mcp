@@ -5,6 +5,10 @@ export interface Env {
   USERS: KVNamespace;
   WATTS_DB?: D1Database; // Watts Next's data (src/db/); without it everything is in KV
   AI?: Ai;
+  // Emails (src/train/mail.ts): Cloudflare's to the owner's own address, Resend's to riders who left one.
+  EMAIL?: SendEmail;
+  OWNER_EMAIL?: string;
+  RESEND_API_KEY?: string;
   INVITE_CODE?: string;
   ADMIN_TOKEN?: string;
   PATH_TOKEN?: string;
