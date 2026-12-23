@@ -38,8 +38,10 @@ import { changeFocus, profilePage } from "./profilepage.js";
 import { pastYearsPage, yearPage } from "./year.js";
 import { shareCard, sharePage } from "./share.js";
 import { RUN_BUDGET_MS, aiRetryDue, checkReadiness, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteDue, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
-import { addDevice, dropDevices, loadPush, savePush, sendTo, validSub, vapid, type Kind } from "./push.js";
-import { WEEK_CRON, localHour, runAndTell, tellPending, tellWeek, weekDue } from "./notify.js";
+import { FIRST_KINDS, MORE_KINDS, REMIND_HOURS, addDevice, dropDevices, loadPush, savePush, sendTo, validSub, vapid } from "./push.js";
+import { kindsOn } from "./pushcard.js";
+import { HOURLY_CRON, localHour, runAndTell, tellPending, tellWeek, weekDue } from "./notify.js";
+import { laterDue, morningDue, tellLater, tellMorning } from "./reminders.js";
 import { loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { setNight } from "./night.js";
 import { allSessions, weekOf } from "./plan.js";
@@ -594,7 +596,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await request.formData());
   if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await request.formData());
   if (path.startsWith("/push/") && method === "POST") return pushAction(request, env, path);
-  if (path === "/settings/push" && method === "POST") return savePushKinds(ctx, await request.formData());
+  if (path === "/settings/push" && method === "POST") return savePushKinds(ctx, request);
   if (path === "/settings/tabs" && method === "POST") return saveTabs(ctx, await request.formData());
   if (path === "/settings/figure" && method === "POST") {
     const form = await request.formData();
@@ -858,15 +860,20 @@ async function pushAction(request: Request, env: Env, path: string) {
   return Response.json({ ok: out === "ok", gone: out === "gone" });
 }
 
-// Which messages the coach sends (all of them unless turned off); saved as each switch changes.
-const PUSH_KINDS: Kind[] = ["change", "best", "week"];
-async function savePushKinds({ env, base }: any, form: any) {
+// Which messages the coach sends, and the hour of the reminder; the card's script saves each change as it's made
+// (no reload), without scripts the form has a Save button.
+async function savePushKinds({ env, base }: any, request: Request) {
+  const form: any = await request.formData();
   const rec = await loadPush(env);
-  const off = PUSH_KINDS.filter((k) => form.get(k) !== "1");
+  const off = FIRST_KINDS.filter((k) => form.get(k) !== "1"), on = MORE_KINDS.filter((k) => form.get(k) === "1");
   if (off.length) rec.off = off;
   else delete rec.off;
+  if (on.length) rec.on = on;
+  else delete rec.on;
+  const hour = Number(form.get("hour"));
+  if (Number.isInteger(hour) && hour >= REMIND_HOURS[0] && hour <= REMIND_HOURS[1]) rec.hour = hour;
   await savePush(env, rec);
-  return redirect(`${base}/settings?push=saved#notifications`);
+  return form.get("js") ? Response.json({ ok: true, on: kindsOn(rec) }) : redirect(`${base}/settings?push=saved#notifications`);
 }
 
 async function garminAction({ sharedEnv, base, owner, isOwner }: any, form: any) {
@@ -922,7 +929,7 @@ async function claudeKeyAction({ env, sharedEnv, base, riderId, isOwner }: any, 
 const RIDERS_PER_CRON = 4;
 
 export async function scheduledTrain(env: Env, cron = "") {
-  if (cron === WEEK_CRON) return weekReviews(env);
+  if (cron === HOURLY_CRON) return hourly(env);
   const owner = await getOwner(env);
   if (owner) {
     const athlete = await athleteInfo(env, owner).catch(() => null);
@@ -955,28 +962,45 @@ export async function scheduledTrain(env: Env, cron = "") {
   }
 }
 
-// The Sunday evening week review, for the owner and every approved rider with notifications on whose clock says so.
-// Each one takes a few requests, so a run stops after WEEKS_PER_CRON; the next hour does the rest.
-const WEEKS_PER_CRON = 5;
-async function weekReviews(env: Env) {
+// Every hour: the messages that go by the rider's clock (the Sunday review in notify.ts, the reminders in
+// reminders.ts), for the owner and every approved rider with notifications on. Whether any is due shows in the push
+// record; only then is more read. A run stops after HOURLY_WORK (a morning message may need the daily run, so it
+// counts double); the next hour does the rest, except reminders tied to one hour, which come first.
+const HOURLY_WORK = 5;
+async function hourly(env: Env) {
   const riders = await listRiders(env);
   const ids = ["", ...Object.keys(riders).filter((id) => riders[id].approved)];
-  let sent = 0;
-  for (const id of ids) {
-    if (sent >= WEEKS_PER_CRON) break;
+  const pushes = await Promise.all(ids.map((id) => loadPush(riderEnv(env, id))));
+  const jobs: { id: string; rec: any; renv: Env; athlete: any; today: string; hour: number; later: boolean; morning: boolean }[] = [];
+  for (const [i, id] of ids.entries()) {
+    const push = pushes[i];
+    if (!push.subs.length) continue;
     try {
-      const renv = riderEnv(env, id);
-      const push = await loadPush(renv);
-      if (!push.subs.length || push.off?.includes("week")) continue;
       const rec = id ? await riderRecord(env, id) : await getOwner(env);
       if (!rec) continue;
+      const renv = riderEnv(env, id);
       const athlete = await athleteInfo(renv, rec).catch(() => null);
-      const today = localDay(athlete?.timezone);
-      if (!weekDue(today, localHour(athlete?.timezone)) || push.sent?.week === today) continue;
-      sent++;
-      await tellWeek(renv, rec, today, athlete);
+      const today = localDay(athlete?.timezone), hour = localHour(athlete?.timezone);
+      const later = !!laterDue(push, today, hour), morning = morningDue(push, today, hour);
+      const week = weekDue(today, hour) && !push.off?.includes("week") && push.sent?.week !== today;
+      if (later || morning || week || push.pending) jobs.push({ id, rec, renv, athlete, today, hour, later, morning });
     } catch (e: any) {
-      console.log("week review failed:", String(e?.message || e));
+      console.log("hourly check failed:", String(e?.message || e));
+    }
+  }
+  let work = 0;
+  for (const j of jobs.sort((a, b) => Number(b.later) - Number(a.later))) {
+    const cost = j.morning ? 2 : 1;
+    if (work + cost > HOURLY_WORK) continue;
+    work += cost;
+    const { renv, rec, today, hour, athlete } = j, tz = athlete?.timezone;
+    try {
+      if (weekDue(today, hour)) await tellWeek(renv, rec, today, athlete);
+      if (j.morning) await tellMorning((await withClaudeKey(env, renv, j.id, rec)).env, rec, today, tz, { athlete }, hour);
+      if (j.later) await tellLater(renv, rec, today, athlete, hour);
+      await tellPending(renv, today, tz, hour);
+    } catch (e: any) {
+      console.log("hourly messages failed:", String(e?.message || e));
     }
   }
 }

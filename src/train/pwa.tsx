@@ -71,7 +71,7 @@ function serviceWorker(base: string) {
   return `const B=${JSON.stringify(base)},C=${JSON.stringify(VERSION)},OFF=${JSON.stringify(base + "/offline")};
 self.addEventListener("install",e=>{e.waitUntil(caches.open(C).then(c=>c.add(OFF)).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
-${SW_PAGES}self.addEventListener("push",e=>{let m={};try{m=e.data.json()}catch{}e.waitUntil(self.registration.showNotification(m.title||"Watts Next",{body:m.body||"",tag:m.tag||undefined,icon:B+"/icon-192.png${ICON_V}",data:{path:m.path||"/"}}))});
+${SW_PAGES}self.addEventListener("push",e=>{let m={};try{m=e.data.json()}catch{}e.waitUntil(self.registration.showNotification(m.title||"Watts Next",{body:m.body||"",tag:m.tag||undefined,renotify:!!m.tag,icon:B+"/icon-192.png${ICON_V}",data:{path:m.path||"/"}}))});
 self.addEventListener("notificationclick",e=>{e.notification.close();const u=new URL(B+((e.notification.data||{}).path||"/"),self.location.origin).href;
 e.waitUntil(self.clients.matchAll({type:"window"}).then(async l=>{for(const c of l)try{await c.focus();if(await c.navigate(u))return}catch{}return self.clients.openWindow(u)}))});
 `;

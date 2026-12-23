@@ -1,5 +1,5 @@
-// When the coach reaches out, and what it says (sending is in push.ts). Three kinds, each with its own switch in
-// Settings:
+// When the coach reaches out, and what it says (sending is in push.ts). Each kind has its own switch in Settings; ten
+// more are in reminders.ts. Here:
 //   change  the morning run or a new activity changed today's workout while the rider wasn't looking
 //   best    a ride just uploaded holds the best power for a duration in at least two months
 //   week    Sunday evening: how the week went and what the next one is about
@@ -11,22 +11,22 @@ import { addDays, hm, plainDates } from "../util.js";
 import { isCommute } from "./adapt.js";
 import { checkRides, runDaily } from "./daily.js";
 import { allSessions, weekOf, weekTime } from "./plan.js";
-import { type Kind, type Message, loadPush, savePush, sendTo, vapid } from "./push.js";
+import { type Kind, type Message, type PushRecord, loadPush, savePush, sendTo, vapid, wants } from "./push.js";
 import { sportOf } from "./sport.js";
 import { loadPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
 import type { Day, Env, Plan } from "../types.js";
 
-// Hourly on Sunday and Monday UTC, so it's Sunday evening at some point in every time zone (wrangler.toml).
-export const WEEK_CRON = "0 * * * sun,mon";
+// Every hour, so it's morning, the rider's reminder hour or Sunday evening at some point in every time zone (wrangler.toml).
+export const HOURLY_CRON = "0 * * * *";
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const mins = (secs: number) => (secs >= 5400 ? hm(secs) : `${Math.round(secs / 60)} min`);
-const dayName = (d: Day) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export const mins = (secs: number) => (secs >= 5400 ? hm(secs) : `${Math.round(secs / 60)} min`);
+export const dayName = (d: Day) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
 const monthName = (d: Day) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" });
-const daysApart = (a: Day, b: Day) => Math.round((Date.parse(b) - Date.parse(a)) / 86400e3);
+export const daysApart = (a: Day, b: Day) => Math.round((Date.parse(b) - Date.parse(a)) / 86400e3);
 // Whole sentences up to about what a phone shows of a notification.
-function short(text: string, max = 170) {
+export function short(text: string, max = 170) {
   if (text.length <= max) return text;
   const cut = text.slice(0, max);
   const end = cut.lastIndexOf(". ");
@@ -45,9 +45,15 @@ export const localHour = (tz: string, d = new Date()) => {
 
 // Send a message of one kind to all the rider's devices, once per `key`. It counts as sent when at least one device
 // took it; devices the browser has dropped are forgotten.
-async function deliver(env: Env, kind: Kind, key: string, msg: Message, opts: { ttl?: number; urgent?: boolean } = {}) {
+//   also    other kinds this message covers, with their keys
+//   day     a reminder (reminders.ts): counts towards the day's PER_DAY and isn't sent past it, unless it takes the
+//           place of an earlier one on the phone (`instead`)
+export const PER_DAY = 2;
+export interface Sending { ttl?: number; urgent?: boolean; also?: Partial<Record<Kind, string>>; day?: Day; instead?: boolean; morning?: boolean }
+export async function deliver(env: Env, kind: Kind, key: string, msg: Message, { also = {}, day, instead, morning, ...opts }: Sending = {}) {
   const rec = await loadPush(env);
-  if (!rec.subs.length || rec.off?.includes(kind) || rec.sent?.[kind] === key) return false;
+  if (!wants(rec, kind) || rec.sent?.[kind] === key) return false;
+  if (day && !instead && rec.day?.date === day && rec.day.n >= PER_DAY) return false;
   const v = await vapid(env);
   if (!v) return false;
   const out = await Promise.all(rec.subs.map((s) => sendTo(v, s, msg, opts)));
@@ -57,13 +63,17 @@ async function deliver(env: Env, kind: Kind, key: string, msg: Message, opts: { 
   // Read again: a device may have been added while the messages went out.
   const now = await loadPush(env);
   now.subs = now.subs.filter((s) => !gone.has(s.endpoint));
-  if (ok) now.sent = { ...now.sent, [kind]: key };
-  if (kind === "change") delete now.pending;
+  if (ok) {
+    now.sent = { ...now.sent, [kind]: key, ...also };
+    if (day) {
+      const was = now.day?.date === day ? now.day : { date: day, n: 0 };
+      now.day = { ...was, n: was.n + (instead ? 0 : 1), ...(morning ? { morning: true as const } : {}) };
+    }
+  }
+  if (kind === "change" || (ok && also.change)) delete now.pending;
   await savePush(env, now);
   return ok;
 }
-
-const wants = (rec: { subs: unknown[]; off?: Kind[] }, kind: Kind) => rec.subs.length > 0 && !rec.off?.includes(kind);
 
 // ---------- today's workout changed ----------
 
@@ -121,18 +131,21 @@ export async function tellChange(env: Env, plan: Plan, before: TodayState, today
   const msg = changeMessage(plan, before, today);
   if (!msg || hour >= 22) return false;
   const workoutId = todayState(plan, today)?.id || null;
-  if (hour < 6) {
-    const rec = await loadPush(env);
+  const rec = await loadPush(env);
+  if (hour < 6 || morningAhead(rec, today, hour)) {
     rec.pending = { date: today, workoutId, msg };
     await savePush(env, rec);
     return false;
   }
   return deliver(env, "change", `${today}:${workoutId || "rest"}`, msg, { urgent: true });
 }
+// The morning message (reminders.ts) is still to come: it tells about the change too, so there's only one. From 10
+// on (no sleep data came in) the change goes out by itself.
+export const morningAhead = (rec: PushRecord, today: Day, hour: number) => wants(rec, "ready") && hour < 10 && !(rec.day?.date === today && rec.day.morning);
 // The message held back overnight, if today still is what it says.
 export async function tellPending(env: Env, today: Day, tz: string, hour = localHour(tz)) {
-  const { pending: p } = await loadPush(env);
-  if (!p || hour < 6) return false;
+  const held = await loadPush(env), p = held.pending;
+  if (!p || hour < 6 || (p.date === today && morningAhead(held, today, hour))) return false;
   const now = p.date === today && hour < 22 ? todayState(await loadPlan(env), today) : null;
   if (now && !now.done && now.id === p.workoutId) return deliver(env, "change", `${today}:${p.workoutId || "rest"}`, p.msg, { urgent: true });
   const rec = await loadPush(env);
@@ -154,7 +167,7 @@ const BEST_DAYS = 56; // nothing better for at least this long
 const BEST_RIDES = 10; // and enough rides to compare with
 
 // curves: Intervals.icu's best power per ride ({ id, start_date_local, watts: [one per `secs`] }), for BESTS' durations.
-export function bestMessage(data: any, today: Day, names: Record<string, string> = {}, onDayPage = true): { id: string; msg: Message } | null {
+export function bestMessage(data: any, today: Day, names: Record<string, string> = {}, onDayPage = true): { id: string; line: string; msg: Message } | null {
   const secs: number[] = data?.secs || [];
   const rides = (data?.curves || []).map((c: any) => ({ id: String(c.id), day: String(c.start_date_local || "").slice(0, 10), w: c.watts || [] })).filter((c: any) => c.day);
   const fresh = rides.filter((c: any) => c.day >= addDays(today, -1) && c.day <= today).sort((a: any, b: any) => b.day.localeCompare(a.day));
@@ -176,6 +189,7 @@ export function bestMessage(data: any, today: Day, names: Record<string, string>
     const name = names[ride.id];
     return {
       id: ride.id,
+      line: `Best ${top.name} ${top.since}: ${Math.round(top.watts)} W.`, // inside the message about the workout
       msg: {
         title: `Best ${top.name} ${top.since}`,
         body: `${Math.round(top.watts)} W${name ? ` in ${name}` : ""}.${next ? ` Your ${next.inText} was a best too: ${Math.round(next.watts)} W.` : ""} Strong work!`,
@@ -189,8 +203,11 @@ export function bestMessage(data: any, today: Day, names: Record<string, string>
 
 // After an uploaded ride has been analysed (the webhook): one request for the best powers of the last 400 days.
 export async function tellBest(env: Env, owner: any, today: Day, plan: Plan | null) {
-  const rec = await loadPush(env);
-  if (!wants(rec, "best")) return false;
+  if (!wants(await loadPush(env), "best")) return false;
+  const best = await findBest(owner, today, plan);
+  return best ? deliver(env, "best", best.id, best.msg, { ttl: 24 * 3600 }) : false;
+}
+export async function findBest(owner: any, today: Day, plan: Plan | null) {
   const secs = BESTS.map(([s]) => s).sort((a, b) => a - b).join(",");
   const data = await intervals(owner.cred, `/athlete/0/activity-power-curves?oldest=${addDays(today, -400)}&newest=${today}&type=Ride&secs=${secs}`);
   const names: Record<string, string> = {};
@@ -198,13 +215,12 @@ export async function tellBest(env: Env, owner: any, today: Day, plan: Plan | nu
     for (const s of allSessions(plan)) if (s.actual?.ride?.id) names[s.actual.ride.id] = s.actual.ride.name || "";
     for (const list of Object.values(plan.extras || {})) for (const x of list) if (x.id) names[x.id] = x.name || "";
   }
-  const best = bestMessage(data, today, names, !!plan);
-  return best ? deliver(env, "best", best.id, best.msg, { ttl: 24 * 3600 }) : false;
+  return bestMessage(data, today, names, !!plan);
 }
 
 // ---------- the week ----------
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+export const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 // acts: activities of the last nine weeks. Null when there's nothing to say (no plan and nothing done).
 export function weekMessage(plan: Plan | null, acts: any[], today: Day): Message | null {

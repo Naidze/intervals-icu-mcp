@@ -4974,7 +4974,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(tell.weekMessage(wk(false), acts, S).body.endsWith("That was the last week of your plan."), "week: the last week");
   assert(tell.weekMessage(null, acts, S).title === "Your week: 3h30" && tell.weekMessage(null, [], S) === null, "week: without a plan, what was done, or nothing");
   assert(tell.weekDue(S, 19) && tell.weekDue(S, 21) && !tell.weekDue(S, 18) && !tell.weekDue(S, 22) && !tell.weekDue(T, 19), "week: Sunday evening only");
-  assert(readFileSync("wrangler.toml", "utf8").includes(`"${tell.WEEK_CRON}"`), "week: the cron trigger in wrangler.toml is the one the code looks for");
+  assert(readFileSync("wrangler.toml", "utf8").includes(`"${tell.HOURLY_CRON}"`), "week: the cron trigger in wrangler.toml is the one the code looks for");
   store.set("train:plan", JSON.stringify(plan2(true)));
   sent.length = 0;
   MOCKA = acts;
@@ -4999,7 +4999,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   // The hourly cron doesn't run the daily update.
   const at = calls.length;
   let job;
-  await worker.scheduled({ cron: tell.WEEK_CRON }, env, { waitUntil: (p) => (job = p) });
+  await worker.scheduled({ cron: tell.HOURLY_CRON }, env, { waitUntil: (p) => (job = p) });
   await job;
   assert(calls.length === at, "week cron: no requests when nobody has notifications on");
   // A run the rider isn't looking at (cron, webhook) tells about a change it made itself.
@@ -5020,6 +5020,166 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     assert(sent.length === 1 && /new plan|today/.test(m.title) && m.body.includes(hard.name) && /of sleep/.test(m.body), "change: a bad night in the morning run reaches the phone: " + m.title + " / " + m.body);
     await tell.runAndTell(envNoAI, { cred: "k" }, d, tz, { force: true });
     assert(sent.length === 1, "change: the second morning run says nothing new");
+  }
+  // The reminders (reminders.ts): off until turned on, one message in the morning, at most two a day.
+  {
+    const rem = await import("./src/train/reminders.js");
+    const { makeUp, makeUpDay, sessionAt } = await import("./src/train/manage.js");
+    const { strainOf } = await import("./src/train/adapt.js");
+    const { MORE_KINDS } = push;
+    const plus = (d, k) => new Date(Date.parse(d + "T12:00:00Z") + k * 864e5).toISOString().slice(0, 10);
+    const Y = plus(T, -1), tz = "UTC", noAI = { USERS };
+    const sub = { endpoint: dev.endpoint, ...dev.keys, at: "" };
+    const setPush = (x = {}) => store.set("train:push", JSON.stringify({ subs: [sub], on: [...MORE_KINDS], ...x }));
+    const pushNow = () => JSON.parse(store.get("train:push"));
+    const days = { 1: 90, 2: 90, 3: 90, 4: 90, 5: 90, 6: 240, 7: 120 };
+    const ready = { date: T, slept: true, score: 78, band: "go", reasons: [{ delta: 5, text: "HRV 62 ms, +8% on your norm" }, { delta: -5, text: "strength session today" }] };
+    const planOf = (sessions, extra = {}) => ({ id: "p", created: "2026-12-21", start: "2026-12-21", level: "intermediate", goal: { type: "ftp", date: "2027-01-17" }, days, adaptedOn: T, readiness: ready, weeks: [
+      { n: 1, start: "2026-12-14", phase: "base", recovery: false, sessions: [] },
+      { n: 2, start: "2026-12-21", phase: "base", recovery: false, sessions },
+      { n: 3, start: "2026-12-28", phase: "build", recovery: false, sessions: [] }, { n: 4, start: "2027-01-04", phase: "build", recovery: false, sessions: [] },
+    ], ...extra });
+    const S1 = (date, workoutId, status = "planned", extra = {}) => ({ date, workoutId, status, role: "quality", ...extra });
+    const last = async () => open(sent.at(-1).body);
+    const kept = globalThis.fetch;
+    let year = [];
+    globalThis.fetch = async (url, init) => (String(url).includes("fields=id,start_date_local,moving_time,icu_ctl") ? Response.json(year) : kept(url, init));
+    MOCKA = []; MOCKW = [];
+    const show = (m) => m && `${m.title} / ${m.body}`;
+
+    // Each message.
+    let p = rem.readyPart(planOf([S1(T, "ss-2x20")]), T);
+    assert(p.title === "Readiness 78: ready to train" && p.body === `HRV 62 ms (+8% on your norm). Today: ${hard.name}, 73 min.`, "ready: score, the main reason and today's workout: " + show(p));
+    p = rem.readyPart(planOf([], { readiness: { ...ready, score: 40, reasons: [{ delta: -20, text: "resting HR 58, 8 above your norm" }] } }), T);
+    assert(p.title === "Readiness 40: rest or a very easy spin" && p.body === "Resting HR 58 (8 above your norm). Today: a rest day.", "ready: a low score says why: " + show(p));
+    assert(!rem.readyPart(planOf([], { readiness: { ...ready, slept: undefined } }), T), "ready: not before last night's data is in");
+
+    const wl = (n, f) => Array.from({ length: n }, (_, i) => ({ id: plus(T, i - n + 1), restingHR: 48, hrv: 60, ...f(n - 1 - i) }));
+    assert(JSON.stringify(strainOf(wl(28, (ago) => (ago < 3 ? { restingHR: 54 } : {})))) === '{"rhr":6}', "warn: resting HR up three days in a row");
+    assert(JSON.stringify(strainOf(wl(28, (ago) => (ago < 3 ? { hrv: 48 } : {})))) === '{"hrv":20}', "warn: HRV down three days in a row");
+    assert(!strainOf(wl(28, (ago) => (ago < 2 ? { restingHR: 60, hrv: 30 } : {}))) && !strainOf(wl(8, (ago) => (ago < 3 ? { restingHR: 60 } : {}))) && !strainOf([]), "warn: not for two days, or without a norm to compare with");
+    const strained = planOf([], { readiness: { ...ready, strain: { rhr: 6, hrv: 20 } } });
+    p = rem.warnPart(strained, T);
+    assert(p.title === "Resting HR up 6 bpm for three days" && p.body === "Your HRV is down 20% too. You may be getting sick or need more rest. Take it easy today.", "warn: " + show(p));
+    assert(!rem.warnPart(strained, T, plus(T, -4)) && rem.warnPart(strained, T, plus(T, -5)), "warn: not again for five days");
+
+    const late = planOf([S1(Y, "vo2-5x3", "missed"), S1("2026-12-24", "end-60", "planned", { role: "endurance" })]);
+    p = rem.missedPart(late, T);
+    assert(p.body === "No problem. Thursday has room for it, or just let it go." && p.path === "/day/" + Y && late.weeks[1].sessions[1].workoutId === "end-60", "missed: says where it fits, without moving it: " + show(p));
+    p = rem.missedPart(planOf([S1(Y, "end-60", "missed")]), T);
+    assert(p.title === `Yesterday's ${easy.name} didn't happen` && p.body.startsWith("No problem, one workout"), "missed: an easy ride isn't made up: " + show(p));
+    assert(!rem.missedPart(planOf([S1(Y, "end-60", "skipped")]), T), "missed: nothing for one the rider skipped");
+    const moved = makeUp(late, Y, T);
+    assert(moved.to === "2026-12-24" && sessionAt(late, "2026-12-24").workoutId === "vo2-5x3" && sessionAt(late, "2026-12-24").original === "end-60" && makeUp(late, Y, T).error && !makeUpDay(late, Y, T), "missed: made up once, in place of the easy ride");
+
+    const race = (d) => planOf([], { goal: { type: "event", name: "Winter race", date: plus(T, d) } });
+    assert(rem.eventPart(race(28), T).title === "4 weeks to Winter race" && rem.eventPart(race(7), T).title === "One week to Winter race" && rem.eventPart(race(1), T).title === "Winter race is tomorrow" && !rem.eventPart(race(6), T) && !rem.eventPart(planOf([]), T), "event: 4 weeks, a week and a day before, only for an event");
+    p = rem.phasePart(planOf([]), "2026-12-27");
+    assert(p.title === "Build starts tomorrow" && p.body.endsWith("It lasts 2 weeks.") && !rem.phasePart(planOf([]), T) && !rem.phasePart(planOf([]), "2026-12-20"), "phase: the day before it changes: " + show(p));
+
+    let m1 = rem.tonightMessage(planOf([S1(T, "ss-2x20")]), T, 17);
+    assert(m1.title === `${hard.name} tonight` && /^73 min, \d+ TSS\. Have a snack/.test(m1.body) && rem.tonightMessage(planOf([S1(T, "ss-2x20")]), T, 8).title.endsWith("today"), "tonight: " + show(m1));
+    assert(!rem.tonightMessage(planOf([S1(T, "ss-2x20", "done")]), T, 17) && !rem.tonightMessage(planOf([]), T, 17), "tonight: not when it's done or a rest day");
+    m1 = rem.tonightMessage(planOf([], { gym: { [T]: [{ id: "s-heavy", min: 45, x: [] }] } }), T, 17);
+    assert(m1.title === "Strength tonight" && m1.path === "/workouts/session/s-heavy", "tonight: strength from the library: " + show(m1));
+    p = rem.bigPart(planOf([S1(plus(T, 1), "end-150-ssfinish")]), T);
+    assert(/^.+, 2h30\. Eat plenty of carbs tonight and pack 60-90 g for every hour\.$/.test(p.body) && !rem.bigPart(planOf([S1(plus(T, 1), "ss-2x20")]), T) && !rem.bigPart(planOf([]), T), "big: only a long or very hard workout: " + show(p));
+    m1 = rem.mobilityMessage(planOf([]), T);
+    assert(/^\d+ minutes of mobility tonight\?$/.test(m1.title) && m1.path.startsWith("/workouts/session/m-"), "mobility: on a rest day: " + show(m1));
+    assert(rem.mobilityMessage(planOf([S1(T, "vo2-5x3", "done")]), T).body.startsWith("Hips after the ride: your legs worked hard") && !rem.mobilityMessage(planOf([S1(T, "end-60", "done")]), T) && !rem.mobilityMessage(planOf([S1(T, "vo2-5x3")]), T) && !rem.mobilityMessage(planOf([], { strength: [2] }), T), "mobility: after a hard ride, not an easy one, an open one or a strength day");
+
+    const did = (score, extra = {}) => S1(T, "ss-2x20", "done", { actual: { score, time: 4380, load: 88, ids: ["r1"], ...extra } });
+    const moments = [{ seg: 1, tone: "ok", title: "A strong start", text: "240 W, 10 W over the target of 230 W." }, { seg: 5, tone: "good", title: "You finished stronger", text: "236 W in the last rep, your best of the set." }, { seg: 6, tone: "watch", title: "Rep 3 was cut short", text: "x" }];
+    m1 = rem.doneMessage(did(8.6), T, moments);
+    assert(m1.title === `Well done! 8.6 for ${hard.name}` && m1.body === "73 min, 88 TSS. You finished stronger: 236 W in the last rep, your best of the set. How hard did it feel?" && m1.path === "/day/" + T, "done: score, what went well, and the question: " + show(m1));
+    m1 = rem.doneMessage(did(4.2, { rpe: 7 }), T, [moments[2]]);
+    assert(m1.title === `${hard.name} is done: 4.2` && m1.body === "73 min, 88 TSS." , "done: a low score isn't scolded: " + show(m1));
+
+    // Milestones: only what today's activity reached.
+    const a = (d, h, ctl = 40) => ({ start_date_local: d + "T10:00:00", moving_time: h * 3600, icu_ctl: ctl });
+    assert(rem.milestone(null, [a(Y, 99), a(T, 1.5)], T).title === "100 hours this year" && !rem.milestone(null, [a(Y, 101), a(T, 1.5)], T) && !rem.milestone(null, [a(Y, 101)], T), "milestone: the ride that made it 100 hours, no other");
+    const row = (n, extra = []) => ({ ...planOf([]), weeks: [{ start: "2026-12-01", sessions: [...extra, ...Array.from({ length: n }, (_, i) => S1(plus(T, i - n + 1), "end-60", "done"))] }] });
+    assert(rem.milestone(row(10), [a(T, 1)], T).title === "10 workouts in a row" && !rem.milestone(row(11), [a(T, 1)], T) && rem.milestone(row(10, [S1("2026-12-05", "end-60", "missed")]), [a(T, 1)], T), "milestone: ten in a row, counted since the last miss");
+    const fit1 = (today, recent = 50) => [...Array.from({ length: 40 }, (_, i) => a(plus(T, -300 + i * 5), 0.1, 60)), a(plus(T, -10), 0.1, recent), a(T, 0.1, today)];
+    p = rem.milestone(null, fit1(62), T);
+    assert(p.title === "Your highest fitness in 10 months" && !rem.milestone(null, fit1(62, 61), T) && !rem.milestone(null, fit1(59), T), "milestone: fitness past an old peak, the first day only: " + show(p));
+
+    // The morning: one message, the special things first.
+    const put = (plan) => store.set("train:plan", JSON.stringify(plan));
+    const full = planOf([S1(Y, "vo2-5x3", "missed"), S1(T, "ss-2x20"), S1("2026-12-25", "end-60", "planned", { role: "endurance" })], { goal: { type: "event", name: "Winter race", date: plus(T, 28) } });
+    put(full); setPush({ on: [] }); sent.length = 0;
+    assert(!(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 8)) && !rem.laterDue(pushNow(), T, 17) && sent.length === 0, "reminders: off until turned on");
+    setPush();
+    assert(!(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 6)) && !(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 11)), "morning: from 7 to 10 only");
+    assert((await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 8)) && !(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 9)) && sent.length === 1, "morning: one message, once");
+    m1 = await last();
+    assert(m1.title === "4 weeks to Winter race" && m1.body.includes("still fits on Friday"), "morning: the event leads and the others add a line: " + show(m1));
+    assert(["event", "missed", "ready"].every((k) => pushNow().sent[k]) && pushNow().day.n === 1, "morning: counts as one message");
+
+    // A changed workout is told in the morning message, not on its own.
+    put(eased); setPush();
+    const easedNow = planOf([S1(T, "end-60", "planned", { original: "ss-2x20", adapted: "ease" })], { readiness: { ...slept, score: 52, slept: true } });
+    put(easedNow); sent.length = 0;
+    assert(!(await tell.tellChange(noAI, easedNow, was, T, tz, 7)) && !(await tell.tellPending(noAI, T, tz, 8)) && sent.length === 0, "morning: a change waits for it");
+    await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 8);
+    m1 = await last();
+    assert(sent.length === 1 && m1.title === "Short night, new plan" && m1.body.startsWith("Readiness 52. ") && !pushNow().pending && !(await tell.tellPending(noAI, T, tz, 10)), "morning: and goes in it: " + show(m1));
+    assert(!(await tell.tellChange(noAI, easedNow, was, T, tz, 12)) && sent.length === 1, "morning: the same change isn't sent again later");
+    put({ ...easedNow, readiness: { ...easedNow.readiness, slept: undefined } }); setPush(); sent.length = 0;
+    await tell.tellChange(noAI, easedNow, was, T, tz, 7);
+    assert(!(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 9)) && !(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 10)) && (await tell.tellPending(noAI, T, tz, 10)) && sent.length === 1, "morning: with no data from the night, the change goes out alone at 10");
+
+    // Later: the reminder at the picked hour, the workout in its place, two a day.
+    put(planOf([S1(T, "ss-2x20"), S1(plus(T, 1), "end-150-ssfinish")])); setPush({ hour: 18, day: { date: T, n: 1, morning: true } }); sent.length = 0;
+    assert(!(await rem.tellLater(noAI, { cred: "k" }, T, null, 17)) && (await rem.tellLater(noAI, { cred: "k" }, T, null, 18)) && !(await rem.tellLater(noAI, { cred: "k" }, T, null, 18)), "tonight: at the rider's hour, once");
+    m1 = await last();
+    assert(m1.body.includes("Tomorrow is big:") && !(await rem.tellLater(noAI, { cred: "k" }, T, null, 19)) && sent.length === 1, "tonight: tomorrow's big day goes in it, not in one more: " + show(m1));
+    const after = planOf([did(8.6)]);
+    put(after); store.set("train:ride:" + T, JSON.stringify({ d: { moments } }));
+    curves = curve([300, 200, 268, 170]); curves.curves[0].id = "r1"; curves.curves[0].start_date_local = T + "T18:00:00";
+    year = [a(Y, 99), a(T, 1.5)];
+    assert((await rem.tellAfter(noAI, { cred: "k" }, T, after, tz, 20)) && sent.length === 2, "done: sent though two went out, since it takes the reminder's place");
+    m1 = await last();
+    assert(m1.tag === "today" && m1.body.includes("Best 5 minutes since June: 268 W.") && m1.body.includes("100 hours this year!") && pushNow().day.n === 2, "done: the best and the milestone go in it: " + show(m1));
+    assert(!(await rem.tellAfter(noAI, { cred: "k" }, T, after, tz, 20)) && sent.length === 2, "done: once, and nothing in it is sent again");
+    assert(!(await rem.tellLater(noAI, { cred: "k" }, T, null, 20)) && sent.length === 2, "reminders: at most two a day");
+    setPush({ on: ["mile"], off: ["best"] });
+    assert((await rem.tellAfter(noAI, { cred: "k" }, T, after, tz, 20)) && (await last()).title === "100 hours this year", "milestone: alone when the others are off");
+    setPush({ on: [] });
+    assert((await rem.tellAfter(noAI, { cred: "k" }, T, null, tz, 20)) && (await last()).title.startsWith("Best 5 minutes"), "best: still goes without a plan or the new kinds");
+    put(planOf([])); setPush({ hour: 20 });
+    assert((await rem.tellLater(noAI, { cred: "k" }, T, null, 20)) && (await last()).tag === "mob", "tonight: with nothing open, another one due that hour goes");
+    setPush({ sent: { mob: plus(T, -2) } });
+    assert(!rem.laterDue(pushNow(), T, 20), "mobility: at most every third day");
+
+    // Settings: saved without a reload, and the day page's Move for a missed workout.
+    r = await post("/watts-next/login", { token: "admintok" });
+    cookie = r.headers.get("set-cookie").split(";")[0];
+    setPush({ on: [] });
+    r = await post("/watts-next/settings/push", { js: "1", change: "1", best: "1", week: "1", done: "1", tonight: "1", hour: "18" });
+    let o = await r.json();
+    assert(o.ok && o.on === "5 of 13 on" && JSON.stringify(pushNow().on) === '["done","tonight"]' && pushNow().hour === 18 && !pushNow().off, "settings: kinds and the hour are saved");
+    await post("/watts-next/settings/push", { js: "1", hour: "99" });
+    assert(pushNow().hour === 18, "settings: an hour outside the list is ignored");
+    html = await (await req("/watts-next/settings")).text();
+    assert(html.includes("Milestones") && /<option value="18" selected/.test(html), "settings: the card shows them");
+    for (const [, js] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(js);
+    const real = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius" }).format(new Date()), wd = mondayOf(real);
+    if (real !== wd && plus(wd, 6) !== real) { // needs a day before and after today in the week
+      put({ ...planOf([]), weeks: [{ n: 1, start: wd, phase: "base", recovery: false, sessions: [S1(plus(real, -1), "vo2-5x3", "missed"), S1(plus(real, 1), "end-60", "planned", { role: "endurance" })] }] });
+      html = await (await req("/watts-next/day/" + plus(real, -1))).text();
+      assert(html.includes("Still want to do it?"), "missed: its page offers to move it");
+      r = await post("/watts-next/day/" + plus(real, -1), { action: "makeup" });
+      assert(r.headers.get("location").includes("/day/" + plus(real, 1)) && JSON.parse(store.get("train:plan")).weeks[0].sessions.find((s) => s.date === plus(real, 1)).workoutId === "vo2-5x3", "missed: and moves it");
+    }
+
+    // Nothing due: the hourly run asks nobody anything beyond the push records.
+    setPush({ on: [], off: ["change", "best", "week"] });
+    const at2 = calls.length;
+    await worker.scheduled({ cron: tell.HOURLY_CRON }, env, { waitUntil: (x) => (job = x) });
+    await job;
+    assert(calls.length - at2 <= 2, "hourly: at most the rider's time zone is looked up");
+    globalThis.fetch = kept;
   }
   assert(scopedKV({ get: async (k) => k }, "77").get("train:vapid") instanceof Promise && (await scopedKV({ get: async (k) => k }, "77").get("train:vapid")) === "train:vapid" && (await scopedKV({ get: async (k) => k }, "77").get("train:push")) === "train:u:77:push", "push: one key pair for the site, devices per rider");
 

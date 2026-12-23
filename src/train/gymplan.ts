@@ -44,7 +44,7 @@ export function strengthFor(plan: Plan, w: Week, date: Day, nth: number): string
 }
 
 /** The mobility session for a day: by its length, what was done the day before, and turns between the others. */
-function mobilityFor(plan: Plan, w: Week, date: Day, mins: number): string {
+export function mobilityFor(plan: Plan, w: Week, date: Day, mins: number): string {
   const run = isRunGoal(plan.goal), turn = (list: string[]) => list[(w.n + dow(date)) % list.length];
   if (mins === 60) return w.n % 2 ? "m-full-60" : "m-hips-60";
   if (mins === 30) return w.sessions.some((s) => s.role === "long" && s.date === addDays(date, -1)) ? (run ? "m-run-30" : "m-ride-30") : turn(["m-full-30", "m-evening-30"]);
