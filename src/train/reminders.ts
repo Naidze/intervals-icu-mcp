@@ -23,9 +23,10 @@ import { isHard, isStrengthDay } from "./adapt.js";
 import { READY_STEPS, readyTier } from "./cards.js";
 import { checkReadiness, checkRides, getRideTrace } from "./daily.js";
 import type { Moment } from "./debrief.js";
+import type { Kit } from "./exercises.js";
 import { fuelFor } from "./fuel.js";
-import { gymById, gymItems, gymMinutes, gymOn } from "./gym.js";
-import { mobilityFor } from "./gymplan.js";
+import { gymItems, gymMinutes, gymOn, loadKit } from "./gym.js";
+import { mobilityTip } from "./gymplan.js";
 import { makeUpDay, sessionAt } from "./manage.js";
 import { cap, changeMessage, dayName, daysApart, deliver, findBest, localHour, mins, runAndTell, short, tellBest, todayState } from "./notify.js";
 import { PHASES, allSessions, isRunGoal, phaseAbout, weekOf } from "./plan.js";
@@ -178,16 +179,16 @@ export function bigPart(plan: Plan, today: Day): Part | null {
 }
 
 const MOB_GAP = 3;
-export function mobilityMessage(plan: Plan, today: Day): Message | null {
+export function mobilityMessage(plan: Plan, today: Day, kit: Kit[] | null = null): Message | null {
   if (isTimeOff(plan, today) || gymOn(plan, today).some((x) => x.s.kind === "mobility" && x.e.done)) return null;
   const s = sessionAt(plan, today), done = s?.status === "done", hard = done && isHard(s!);
   const rest = (!s || s.status === "skipped") && !isStrengthDay(plan, today) && !plan.runs?.[today];
   if (!hard && !rest) return null;
-  // The one the plan has today, else a short one that fits the day.
-  const planned = gymOn(plan, today).find((x) => x.s.kind === "mobility" && !x.s.physio), week = weekOf(plan, today);
-  const m = planned?.s || (week && gymById(mobilityFor(plan, week, today, 10)));
+  // The one the plan has today, else the short one Today offers.
+  const planned = gymOn(plan, today).find((x) => x.s.kind === "mobility" && !x.s.physio)
+  const m = planned?.s || mobilityTip(plan, today, kit)?.s;
   if (!m) return null;
-  const min = planned?.e.min || gymMinutes(m, gymItems(m, []));
+  const min = planned?.e.min || gymMinutes(m, gymItems(m, kit || []));
   return { title: `${min} minutes of mobility tonight?`, body: `${m.n}: ${hard ? "your legs worked hard today" : "a good fit for a rest day"}. Tap to follow it.`, path: `/workouts/session/${m.id}`, tag: "mob" };
 }
 
@@ -293,7 +294,7 @@ export async function tellLater(env: Env, owner: any, today: Day, athlete: any, 
     kind = laterDue({ ...rec, on: rec.on?.filter((k) => k !== "tonight") }, today, hour);
   }
   if (kind === "mob") {
-    const msg = mobilityMessage(plan!, today);
+    const msg = mobilityMessage(plan!, today, await loadKit(env).catch(() => null));
     return msg ? deliver(env, "mob", today, msg, { day: today, ttl: 3 * 3600 }) : false;
   }
   return big ? deliver(env, "big", big.key, { title: big.title, body: big.body, path: big.path, tag: "big" }, { day: today, ttl: 4 * 3600 }) : false;

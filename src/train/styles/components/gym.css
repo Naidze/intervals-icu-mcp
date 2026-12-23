@@ -392,6 +392,10 @@ canvas[data-still] {
   gap: 12px;
   margin: 20px 0;
 }
+/* Offered on Today, between other parts. */
+.gymtip {
+  margin-bottom: 24px;
+}
 .gymcard {
   padding: 14px 16px 10px;
   border: 1px solid var(--line);
