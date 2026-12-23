@@ -31,6 +31,7 @@ import { handleIntervalsCallback } from "./pages/connect.js";
 import { handleGarminPage } from "./pages/garmin.js";
 import { handleJoin } from "./pages/join.js";
 import { handleTrain, scheduledTrain } from "./train/index.js";
+import { finishWattsSignIn } from "./train/signin.js";
 
 // Where the training coach lives, and where it used to.
 const COACH_PATH = "/watts-next";
@@ -72,6 +73,7 @@ export default {
     if (isCoach && env.WATTS_DB && !upToDate(env.WATTS_DB)) ctx?.waitUntil?.(migrate(env.WATTS_DB).catch((e) => console.log("database update failed:", String(e?.message || e))));
     if (isCoach && url.pathname.endsWith(COACH_PATH + "/storage")) return storageStatus(env);
     env = withDb(env, ctx);
+    if (isCoach && url.pathname.endsWith(COACH_PATH + "/privacy") && request.method === "GET") return privacyPage(BASE_PATH); // linked from the Intervals.icu app
     // Watts Next, the training coach (the owner, and riders the owner approves): naidzinavicius.dev/watts-next (own Worker route) or
     // <base>/watts-next.
     for (const tb of [COACH_PATH, BASE_PATH + COACH_PATH]) {
@@ -99,7 +101,7 @@ export default {
     if (path === "/token") return handleToken(request, env, base);
     if (path === "/register") return handleRegister(request, env);
     if (path === "/join") return handleJoin(request, env, base);
-    if (path === "/intervals/callback") return handleIntervalsCallback(request, env, base);
+    if (path === "/intervals/callback") return handleIntervalsCallback(request, env, base, finishWattsSignIn);
     if (path === "/privacy") return privacyPage(base);
     if (path === "/garmin") return handleGarminPage(request, env, base);
     if (path === "/admin" || path === "/admin/") {

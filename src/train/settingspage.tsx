@@ -9,7 +9,7 @@ import { intervalsOAuthReady } from "../intervals/oauth.js";
 import { GARMIN_MODEL, MODELS, garminSynced, modelById, modelZones, ownZones, type HrModel } from "./hrmodels.js";
 import { getSnapshot } from "./garminready.js";
 import { zonesBefore } from "./hrsync.js";
-import { garminFor } from "../users.js";
+import { garminFor } from "./account.js";
 import { ownerChoices, runHrZones } from "./owner.js";
 import { RACES, bpmRange, fmtPace, hrZoneFor, paceAt } from "./sport.js";
 import { loadBody } from "./gym.js";
@@ -496,9 +496,9 @@ async function usageRow(env: Env, claude: any, hasKey: boolean): Promise<Child> 
 
 // A Garmin Personal API key, the owner's or a rider's own: Garmin's Body Battery and sleep score go into the daily
 // readiness, and rides, sleep, HRV and resting HR that Intervals.icu leaves out are filled in from Garmin
-// (garminfill.js). Each key only ever reads its own rider's data. The owner's key is kept on their connector member
-// record; a rider's on their Watts Next record (setGarminKey). Either way the connector's Garmin tools use it too,
-// for that member only (memberGarmin in users.js). Garmin's terms say a Personal API key is for its owner's own use,
+// (garminfill.js). Each key only ever reads its own rider's data. It's kept on their Watts Next
+// record (account.ts) and used only by Watts Next; the connector's Garmin tools have their own key, added at its /garmin
+// page. Garmin's terms say a Personal API key is for its owner's own use,
 // so riders confirm they understand that Watts Next stores theirs.
 const GARMIN_KEY_URL = "https://connect.garmin.com/app/settings/personalApiToken";
 const GARMIN_DONE: Record<string, string> = { removed: "Garmin key removed." };
@@ -521,7 +521,7 @@ function GarminCard({ base, owner, url, rider = false }: { base: string; owner: 
       <input id="gkey" name="gkey" type="password" autocomplete="off" required />
     </>
   );
-  const uses = `Garmin's sleep, HRV, Body Battery, stress and activity load give you Garmin-style readiness and the Readiness page, and if Intervals.icu leaves out rides, sleep or HRV, Watts Next fills them in from Garmin.${rider ? " If you also use the Claude connector, it gets the Garmin tools too, reading only your own data." : " Your Claude connector gets the Garmin tools too."}`;
+  const uses = `Garmin's sleep, HRV, Body Battery, stress and activity load give you Garmin-style readiness and the Readiness page, and if Intervals.icu leaves out rides, sleep or HRV, Watts Next fills them in from Garmin. The Claude connector has its own Garmin key, added on its Garmin page.`;
   if (owner.garminKey) {
     const saved = owner.garminSavedAt ? dayLabel(owner.garminSavedAt.slice(0, 10), { day: "numeric", month: "short", year: "numeric" }) : "";
     // The key box stays hidden until Replace key is pressed (or a replacement just failed, to show why).

@@ -613,12 +613,20 @@ assert(!out.isError && G.seen.length && G.seen.every((s) => !s.auth.includes("fr
 // a key the member saved in Watts Next Settings (their train:rider record) works too, and only for them
 gp = await gpost({ action: "remove" }, "i2");
 assert(!(await toolNames(friendTok)).includes("garmin_daily"), "removing the key removes the tools");
+const separate = (id, own) => { const k = "user:" + store.get("athlete:" + id), rec = JSON.parse(store.get(k)); if (own) rec.garminOwn = true; else delete rec.garminOwn; store.set(k, JSON.stringify(rec)); };
+assert(JSON.parse(store.get("user:" + store.get("athlete:i2"))).garminOwn, "a member's Garmin key is the connector's own");
+separate("i2", false); // a member from before the connector and Watts Next were separated
 store.set("train:rider:i2", JSON.stringify({ name: "Tomas", athleteId: "i2", accessToken: "tok-i2", garminKey: "friend-watts-key-9", garminSavedAt: "2026-12-01T00:00:00Z" }));
 store.set("train:rider:i9", JSON.stringify({ name: "Other", athleteId: "i9", accessToken: "tok-i9", garminKey: "someone-elses-key", garminSavedAt: "2026-12-01T00:00:00Z" }));
-assert((await toolNames(friendTok)).includes("garmin_daily"), "a key saved in Watts Next gives the member the Garmin tools");
+assert((await toolNames(friendTok)).includes("garmin_daily"), "a key saved in Watts Next before the two were separated keeps giving the member the Garmin tools");
 G.seen.length = 0;
 out = await call(friendTok, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
 assert(!out.isError && G.seen.length && G.seen.every((s) => s.auth.endsWith("sig-friend-watts-key-9")), "and its calls use that member's own Watts Next key");
+store.set("train:rider:i2", JSON.stringify({ name: "Tomas", athleteId: "i2", accessToken: "tok-i2", garminKey: "later-watts-key", garminSavedAt: "2026-12-30T00:00:00Z" }));
+await toolNames(friendTok);
+assert(JSON.parse(store.get("user:" + store.get("athlete:i2"))).garminKey === "friend-watts-key-9", "copied once: a later key in Watts Next stays there");
+gp = await gpost({ action: "remove" }, "i2");
+assert(!(await toolNames(friendTok)).includes("garmin_daily") && JSON.parse(store.get("train:rider:i2")).garminKey === "later-watts-key", "removing it at /garmin leaves Watts Next's key, and it doesn't come back");
 store.delete("train:rider:i2");
 store.delete("train:rider:i9");
 store.delete("garmin_token:i2");
@@ -962,7 +970,7 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
 {
   // Credentials encrypted at rest with CREDENTIALS_KEY: Intervals.icu keys and tokens, and Garmin keys.
   const { userForSub } = await import("./src/users.js");
-  const { saveMemberToken } = await import("./src/intervals/oauth.js");
+  const { saveMemberToken } = await import("./src/users.js");
   const envC = { ...env, CREDENTIALS_KEY: "test-secret" };
   await createMember(envC, { athleteId: "i700", name: "Enc", apiKey: "enckey123", via: "key" });
   const hash = store.get("athlete:i700");
@@ -978,6 +986,24 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
   const old = await userForSub("i701", envC);
   const raw3 = JSON.parse(store.get("user:h701"));
   assert(old.cred === "oldplain1" && raw3.apiKey.startsWith("enc:v1:") && raw3.garminKey.startsWith("enc:v1:"), "records saved before the secret are encrypted the first time they're read");
+}
+
+{
+  // The connector and Watts Next don't import each other or use each other's keys, except in src/bridge.ts and the
+  // router (src/index.ts).
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const files = readdirSync("src", { recursive: true }).map((f) => "src/" + String(f).replaceAll("\\", "/")).filter((f) => /\.tsx?$/.test(f) && !["src/index.ts", "src/bridge.ts"].includes(f));
+  const watts = (f) => /^src\/(train|db)\//.test(f), bad = [];
+  for (const f of files) {
+    const code = readFileSync(f, "utf8").replace(/^\s*\/\/.*$/gm, "");
+    for (const [, to] of code.matchAll(/(?:from|import\()\s*["'](\.[^"']+)["']/g)) {
+      const at = new URL(to, "file:///" + f).pathname.slice(1);
+      if (watts(f) ? /^src\/(users|mcp|index|oauth\/|pages\/)/.test(at) : /^src\/(train|db)\//.test(at)) bad.push(f + " imports " + at);
+    }
+    if (watts(f) ? /["'`](user:|athlete:|oauth_|garmin_token:|config:)/.test(code) : /["'`]train:/.test(code)) bad.push(f + " uses the other side's keys");
+  }
+  assert(files.length > 80 && !bad.length, "the connector and Watts Next meet only in src/bridge.ts" + (bad.length ? ": " + bad.join("; ") : ""));
+  assert((await (await req("/watts-next/privacy")).text()).includes("Privacy policy"), "Watts Next still links to a privacy page");
 }
 
 console.log(`\nall ${n} tests passed`);

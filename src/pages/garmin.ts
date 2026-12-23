@@ -1,11 +1,12 @@
 // /garmin: a member adds or removes their own Garmin Personal API key. Their connector then gets the Garmin tools,
-// which read only their own Garmin data with that key (see memberGarmin in users.js).
+// which read only their own Garmin data with that key (see garminFor in users.ts).
 // Members prove who they are by signing in with Intervals.icu; the key waits (encrypted, 15 minutes) in the
 // sign-in state and is saved on the way back (finishGarminSignIn).
 
+import { tokenRenewed } from "../bridge.js";
 import { APP_NAME } from "../config.js";
 import { garminExchange } from "../garmin/api.js";
-import { callbackUri, intervalsOAuthReady, saveMemberToken, startIntervalsSignIn } from "../intervals/oauth.js";
+import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { getConfig } from "../texts.js";
 import { setGarminKey } from "../users.js";
 import { escapeHtml, openSecret, sealSecret } from "../util.js";
@@ -67,7 +68,7 @@ export async function finishGarminSignIn(request: Request, env: Env, base: strin
   const help = await getConfig(env, "help");
   if (done.error) return garminForm(base, help, done.error, false, env);
   // Signing in replaced the member's Intervals.icu token, so keep the new one (false: not a member).
-  if (!(await saveMemberToken(env, done.athleteId, done.accessToken, done.scope))) {
+  if (!(await tokenRenewed(env, done.athleteId, done.accessToken, done.scope))) {
     return garminForm(base, help, "That Intervals.icu account isn't a member yet. Join first with the invite code.", false, env);
   }
   if (done.payload.action === "remove") {

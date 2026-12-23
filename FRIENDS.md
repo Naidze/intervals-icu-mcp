@@ -24,7 +24,7 @@ Had a personal URL ending in `/mcp/…` before? It no longer works. Remove that 
 
 Connect Garmin in Intervals.icu (step 1). Your rides, sleep, HRV and resting heart rate then reach Claude or ChatGPT through Intervals.icu.
 
-Optional: to also let Claude or ChatGPT read stress, Body Battery and Garmin's own sleep and HRV detail, add your own [Garmin Personal API key](https://connect.garmin.com/app/settings/personalApiToken) at `/garmin` (you sign in with Intervals.icu there) or in Watts Next Settings. It's used only to read your own Garmin data. Refresh the connector afterwards to see the Garmin tools.
+Optional: to also let Claude or ChatGPT read stress, Body Battery and Garmin's own sleep and HRV detail, add your own [Garmin Personal API key](https://connect.garmin.com/app/settings/personalApiToken) at `/garmin` (you sign in with Intervals.icu there). Watts Next has its own place for the key, in its Settings. It's used only to read your own Garmin data. Refresh the connector afterwards to see the Garmin tools.
 
 ## 3a. Claude
 

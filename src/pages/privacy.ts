@@ -3,7 +3,7 @@
 
 import { page } from "./layout.js";
 
-const UPDATED = "22 December 2026";
+const UPDATED = "23 December 2026";
 
 export function privacyPage(base: string) {
   const h = (t: string) => `<h2 style="font-size:17px;margin:22px 0 6px">${t}</h2>`;
@@ -15,7 +15,7 @@ export function privacyPage(base: string) {
 ${h("What is stored")}
 <ul>
 <li><b>Members:</b> your name, Intervals.icu athlete id and the access granted when you sign in with Intervals.icu (or, for members who joined earlier, their Intervals.icu API key), and, if you add one, your Garmin key and a Garmin access token.</li>
-<li><b>Watts Next riders:</b> your name, Intervals.icu athlete id and the access granted when you sign in, kept until you delete your Watts Next data or the owner removes you.</li>
+<li><b>Watts Next riders:</b> your name, Intervals.icu athlete id and the access granted when you sign in, and, if you add them, your own Garmin key (with a Garmin access token) and Anthropic key, kept until you delete your Watts Next data or the owner removes you.</li>
 <li><b>Sign-in:</b> connector sign-in tokens (stored only as hashes) and registered app clients.</li>
 <li><b>Training coach (Watts Next, for the owner and riders the owner approves):</b> each rider's own training plan, its change log and notes, daily check-ins (how you feel, sick or injured), how hard rides felt, recent runs, and the last 20 coach chat messages. If you turn on notifications: the address and keys your browser gives each device for them, until you turn them off or sign out there.</li>
 </ul>
@@ -32,7 +32,7 @@ ${h("Who else processes data")}
 <li><b>Claude or ChatGPT</b>: when you use the connector, the answers you ask for go to the AI app you connected, under that app's own privacy terms.</li>
 </ul>
 ${h("Your choices")}
-<p>You can remove your Garmin key at any time on the <a href="${base}/garmin">Garmin page</a>, or Watts Next riders under Garmin in Watts Next Settings. To stop all access, remove the connector in Claude or ChatGPT and revoke the app in your Intervals.icu settings. To have your member record and anything else stored about you deleted, ask the person who invited you; it is removed from storage straight away.</p>
+<p>You can remove your Garmin key at any time on the <a href="${base}/garmin">Garmin page</a>, and one added in Watts Next under Garmin in its Settings. The two are kept separately, so remove it in both if you added it in both. (A key saved in one of them before 23 December 2026 may have been copied to the other, where it was already in use.) To stop all access, remove the connector in Claude or ChatGPT and revoke the app in your Intervals.icu settings. To have your member record and anything else stored about you deleted, ask the person who invited you; it is removed from storage straight away.</p>
 ${h("Changes")}
 <p>If this policy changes, the date at the top changes with it.</p>
 </div>`

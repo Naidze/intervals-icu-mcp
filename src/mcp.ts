@@ -1,10 +1,11 @@
 // MCP over stateless Streamable HTTP: JSON-RPC dispatch and the POST transport.
 
+import { withWattsGarmin } from "./bridge.js";
 import { SERVER_INFO, SUPPORTED_VERSIONS } from "./config.js";
 import { GARMIN_TOOLS } from "./garmin/tools.js";
 import { buildTools, callTool } from "./intervals/tools.js";
 import { DEFAULT_COACH, DEFAULT_GUIDE, getConfig } from "./texts.js";
-import { memberGarmin } from "./users.js";
+import { garminFor } from "./users.js";
 import type { Env } from "./types.js";
 
 async function handleRpc(msg: any, user: any, texts: any) {
@@ -64,8 +65,8 @@ export async function serveMcp(request: Request, user: any, env: Env) {
     : { guide: DEFAULT_GUIDE, coach: DEFAULT_COACH };
   const needsGarmin = msgs.some((m: any) => m && (m.method === "tools/list" || m.method === "tools/call"));
   texts.env = env;
-  // Garmin tools for any member who saved their own Garmin key, using only that key (see memberGarmin).
-  texts.garmin = needsGarmin ? await memberGarmin(user, env) : null;
+  // Garmin tools for any member who saved their own Garmin key, using only that key (garminFor in users.ts).
+  texts.garmin = needsGarmin ? garminFor(await withWattsGarmin(env, user)) : null;
   const replies = (await Promise.all(msgs.map((m: any) => handleRpc(m, user, texts)))).filter(Boolean);
   if (!replies.length) return new Response(null, { status: 202 });
   return Response.json(batch ? replies : replies[0]);

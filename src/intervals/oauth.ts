@@ -2,14 +2,13 @@
 //
 // Standard OAuth 2 authorization code flow with PKCE against Intervals.icu's app (the same app as Watts Next's
 // webhook: INTERVALS_CLIENT_ID / INTERVALS_CLIENT_SECRET). Intervals.icu answers with a Bearer token that doesn't
-// expire and has no refresh token, plus the athlete's id and name. The token is stored on the member's record
-// (accessToken) and used for every Intervals.icu call (see credOf in users.js).
+// expire and has no refresh token, plus the athlete's id and name. Storing it is up to the caller (tokenRenewed in
+// src/bridge.ts).
 //
 // The redirect URI to register on the app (Settings → Manage App): <origin><base>/intervals/callback,
 // e.g. https://naidzinavicius.dev/intervals-mcp/intervals/callback. INTERVALS_REDIRECT_URI overrides it.
 
-import { sealRecord } from "../users.js";
-import { randomToken, sealSecret, sha256 } from "../util.js";
+import { randomToken, sha256 } from "../util.js";
 import { intervals } from "./api.js";
 import type { Env } from "../types.js";
 
@@ -82,25 +81,3 @@ export async function finishIntervalsSignIn(env: Env, url: any) {
 
 // Athlete ids: the API says "i12345", the token response may say "12345".
 export const athleteKey = (id: any) => (id == null || id === "" ? null : /^\d+$/.test(String(id)) ? "i" + id : String(id));
-
-// The same for a Watts Next rider's own record (train:rider:<id>): the connector and Watts Next share one
-// Intervals.icu app, so a sign-in on either side replaces the token the other one holds. Without this, signing in
-// to the connector would leave Watts Next with a dead token.
-export async function saveRiderToken(env: Env, athleteId: any, accessToken: any, scope = "") {
-  const key = "train:rider:" + athleteId;
-  const rec = athleteId ? await env.USERS.get<any>(key, "json") : null;
-  if (!rec) return;
-  await env.USERS.put(key, JSON.stringify({ ...(await sealRecord(env, rec)), accessToken: await sealSecret(env, accessToken), scope, savedAt: new Date().toISOString() }));
-}
-
-// Save a fresh token on an existing member's record, and on their Watts Next record if they have one (signing in
-// again replaces the old token on Intervals.icu's side, so every stored copy must follow). Returns true when the
-// athlete is a member.
-export async function saveMemberToken(env: Env, athleteId: any, accessToken: any, scope = "") {
-  await saveRiderToken(env, athleteId, accessToken, scope);
-  const hash = await env.USERS.get("athlete:" + athleteId);
-  const rec = hash ? await env.USERS.get<any>("user:" + hash, "json") : null;
-  if (!rec) return false;
-  await env.USERS.put("user:" + hash, JSON.stringify({ ...(await sealRecord(env, rec)), accessToken: await sealSecret(env, accessToken), scope, tokenSavedAt: new Date().toISOString() }));
-  return true;
-}

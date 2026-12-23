@@ -6,7 +6,7 @@
 // Each rider's key only ever reads their own data.
 
 import { garminGet } from "../garmin/api.js";
-import { garminFor } from "../users.js";
+import { garminFor } from "./account.js";
 import type { Env } from "../types.js";
 
 const num = (v: any) => (typeof v === "number" && Number.isFinite(v) ? v : null);
