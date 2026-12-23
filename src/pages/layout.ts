@@ -1,6 +1,21 @@
-// Shared HTML page shell and the Instructions dialog.
+// Shared HTML page shell and the Instructions dialog. The look is Watts Next's (green, its logo family), but the
+// connector has its own mark, name and picture: they are two separate things.
 
+import { APP_NAME, WATTS_HOST } from "../config.js";
 import { escapeHtml } from "../util.js";
+import { MARK } from "./art.js";
+
+// What a chat shows when someone shares the join link. The picture needs a full address, and is one static file
+// (public/mcp/link-preview.jpg, 1200×630, made by scripts/link-preview/mcp.mjs).
+const ABOUT = "Connect Intervals.icu to Claude or ChatGPT: ask about your training, or send a photo of a workout and have it on your calendar.";
+const SHARE_TAGS = `<meta name="description" content="${ABOUT}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="${APP_NAME}"><meta property="og:title" content="${APP_NAME}">
+<meta property="og:description" content="${ABOUT}">
+<meta property="og:image" content="https://${WATTS_HOST}/mcp/link-preview.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${APP_NAME}: your training, in your chat"><meta name="twitter:card" content="summary_large_image">`;
+
+export const HELP_BUTTON = `<button type="button" class="ghost" id="open-help">Instructions</button>`;
+export const BRAND = `<span class="brand">${MARK}${APP_NAME}</span>`;
 
 const helpDialog = (html: boolean) => `<dialog id="help" aria-labelledby="help-title">
 <div class="dlg-head"><h2 id="help-title">How it works</h2><button type="button" class="ghost" id="close-help">Close</button></div>
@@ -15,24 +30,31 @@ c.addEventListener('click',function(){d.close();});
 d.addEventListener('click',function(e){if(e.target===d)d.close();});})();
 </script>`;
 
-// help: HTML for the Instructions dialog, or false for no dialog.
-export function page(title: any, inner: string, { help = false, script = "" }: any = {}) {
+// help: HTML for the Instructions dialog, or false for no dialog. hero: a page's own green top in place of the plain bar
+// (it holds BRAND and HELP_BUTTON itself). share: link preview tags. css: styles only that page needs.
+// brand: false leaves out the connector's bar, for a page that isn't only the connector's.
+export function page(title: any, inner: string, { help = false, script = "", hero = "", share = false, css = "", brand = true }: any = {}) {
   return new Response(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(MARK)}"><meta name="theme-color" content="#207c5c">
+${share ? SHARE_TAGS : ""}
 <style>
-:root{--bg:#f7f7f5;--card:#fff;--ink:#1d1d1b;--muted:#6b6b66;--line:#e2e2dc;--accent:#2f6fde;--err:#b3261e}
-@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#1f1f1d;--ink:#ececea;--muted:#9a9a94;--line:#33332f;--accent:#7aa7ff;--err:#ff8a80}}
+:root{--bg:#f4f5f2;--card:#fff;--ink:#17191a;--muted:#676d70;--line:#e1e3de;--accent:#1f7a5a;--accent-ink:#fff;--err:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#121414;--card:#1b1e1e;--ink:#eceeec;--muted:#9aa19f;--line:#2d3231;--accent:#5cc49a;--accent-ink:#0d1a14;--err:#ff8a80}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
-main{max-width:520px;margin:0 auto;padding:32px 16px}h1{font-size:22px;margin:0 0 8px}p{color:var(--muted);margin:0 0 16px}
+main{max-width:560px;margin:0 auto;padding:32px 16px 48px}h1{font-size:28px;line-height:1.2;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}a{color:var(--accent)}p{color:var(--muted);margin:0 0 16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
 label{display:block;font-weight:600;margin:14px 0 6px}input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
-button{margin-top:18px;width:100%;padding:12px;border:0;border-radius:8px;background:var(--accent);color:#fff;font:inherit;font-weight:600}
+button{margin-top:18px;width:100%;padding:12px;border:0;border-radius:8px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:650;cursor:pointer}button:hover{filter:brightness(1.06)}
+:focus-visible{outline:3px solid #f5b800;outline-offset:2px}
 .hint{font-size:13px;color:var(--muted);margin-top:6px}.ok{color:var(--accent);font-weight:600}
 details.opt{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}details.opt summary{cursor:pointer;font-weight:600;color:var(--accent)}details.opt.first{margin-top:0;border-top:0;padding-top:0}
 label.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:14px;color:var(--muted);margin-top:18px}label.check input{width:auto;margin-top:3px}.err{color:var(--err);font-weight:600}
 code,.url{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all}.url{display:block;padding:12px;border:1px dashed var(--line);border-radius:8px;background:var(--bg);margin:8px 0}
 ol{padding-left:20px;margin:0}li{margin:6px 0}
-.top{display:flex;justify-content:flex-end;margin-bottom:12px}
+.green{background:linear-gradient(#207c5c,#154f3b);color:#fff}.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:560px;margin:0 auto;padding:12px 16px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.01em}.brand svg{width:36px;height:36px;flex:none;border-radius:9px;box-shadow:0 0 0 1px rgba(255,255,255,.35)}
+.green .ghost{color:#fff;border-color:rgba(255,255,255,.45)}
 .ghost{margin:0;width:auto;padding:8px 14px;background:transparent;color:var(--accent);border:1px solid var(--line);border-radius:999px;font-size:14px}
 dialog{width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
@@ -47,10 +69,11 @@ textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}.row button{margin:0;width:auto;padding:10px 16px}
 .link{display:inline-block;text-decoration:none}
 .badge{display:inline-block;font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-bottom:10px}.badge.on{color:var(--accent);border-color:var(--accent)}
-.connect{background:#e6492d}.connect:hover{filter:brightness(1.05)}
 .danger{margin:0;width:auto;padding:8px 14px;background:transparent;color:var(--err);border:1px solid var(--line);border-radius:999px;font-size:14px}
-</style></head><body><main>
-${help ? `<div class="top"><button type="button" class="ghost" id="open-help">Instructions</button></div>` : ""}
+@media (min-width:720px){h1{font-size:32px}}
+${css}</style></head><body>
+${hero || (brand ? `<header class="green"><div class="bar">${BRAND}${help ? HELP_BUTTON : ""}</div></header>` : "")}
+<main>
 ${inner}
 </main>
 ${help ? helpDialog(help) + HELP_SCRIPT : ""}

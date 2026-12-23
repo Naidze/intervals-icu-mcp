@@ -56,7 +56,7 @@ ${
 <label for="invite">Invite code</label><input id="invite" name="invite" autocomplete="off">
 <div class="hint">Only needed the first time.</div>
 </details>
-<button type="submit" name="via" value="intervals" class="connect" formnovalidate>Sign in with Intervals.icu</button>
+<button type="submit" name="via" value="intervals" formnovalidate>Sign in with Intervals.icu</button>
 <div class="hint">Sign in on intervals.icu and allow this app.</div>`
     : `<p class="err">Sign-in isn't available right now.</p>`
 }
