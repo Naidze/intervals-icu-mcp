@@ -81,6 +81,13 @@ id = "acf53130e469421785d01412cded9ef0"
 [ai]
 binding = "AI"
 
+# Watts Next's email to its owner when someone asks to join (src/train/mail.ts). The free plan only sends to addresses
+# confirmed in Cloudflare (Email Routing > Destination addresses); which one is the OWNER_EMAIL secret, not in this public
+# file. Previews don't get it. The email to riders goes through Resend: secret RESEND_API_KEY.
+[[send_email]]
+name = "EMAIL"
+allowed_sender_addresses = ["hello@watts-next.cc"]
+
 [previews.ai]
 binding = "AI"
 

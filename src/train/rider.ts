@@ -90,12 +90,13 @@ async function fromConnector(env: Env, id: string, rec: any) {
   return out;
 }
 
-// Signing in again keeps the rider's own Garmin and Anthropic keys.
+// Signing in again keeps the rider's own Garmin and Anthropic keys, and the address for the "You're in" email (mail.ts).
 export async function saveRiderRecord(env: Env, athleteId: string, name: any, accessToken: any, scope = "") {
   const prev = await env.USERS.get<any>(accountKey(athleteId), "json");
   const keep = {
     ...(prev?.fromConnector ? { fromConnector: prev.fromConnector } : {}),
     ...(prev?.garminKey ? { garminKey: prev.garminKey, garminSavedAt: prev.garminSavedAt } : {}),
+    ...(prev?.approvalEmail ? { approvalEmail: prev.approvalEmail, approvalEmailAt: prev.approvalEmailAt } : {}),
     ...(prev?.anthropicKey ? { anthropicKey: prev.anthropicKey, anthropicSavedAt: prev.anthropicSavedAt } : {}),
   };
   await env.USERS.put(accountKey(athleteId), JSON.stringify({ name: String(name || athleteId).slice(0, 80), athleteId, accessToken: await sealSecret(env, accessToken), scope, savedAt: new Date().toISOString(), ...keep }));
@@ -114,18 +115,18 @@ export const listRiders = async (env: Env): Promise<Record<string, any>> =>
 const saveRiders = (env: Env, all: any) => env.USERS.put(RIDERS_KEY, JSON.stringify(all));
 export const approvedCount = (all: Record<string, any>) => Object.values(all).filter((r) => r.approved).length;
 
-// Ask to join. Returns the rider's entry, or null when too many are already waiting.
+// Ask to join. Returns the rider's entry (isNew: they hadn't asked before), or null when too many are already waiting.
 export async function requestRider(env: Env, athleteId: string|number, name: any, today: Day) {
   const all = await listRiders(env);
   if (all[athleteId]) return all[athleteId];
   if (Object.values(all).filter((r) => !r.approved).length >= MAX_WAITING) return null;
   all[athleteId] = { name: String(name || athleteId).slice(0, 80), joined: today, seen: today, approved: false };
   if (env.WATTS_DB) {
-    await addRider(env.USERS, env.WATTS_DB, String(athleteId), all[athleteId].name, today);
-    return all[athleteId];
+    const isNew = await addRider(env.USERS, env.WATTS_DB, String(athleteId), all[athleteId].name, today);
+    return { ...all[athleteId], isNew };
   }
   await saveRiders(env, all);
-  return all[athleteId];
+  return { ...all[athleteId], isNew: true };
 }
 
 // The owner lets a rider in. Returns false when Watts Next is full (maxRiders approved riders).

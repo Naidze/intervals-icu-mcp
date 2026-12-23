@@ -5,6 +5,7 @@
 import { MCP_URL, OLD_HOST } from "../config.js";
 import { ActRow, trainPage } from "./layout.js";
 import { maxRiders } from "./rider.js";
+import { riderMailReady } from "./mail.js";
 import { intervalsOAuthReady } from "../intervals/oauth.js";
 import type { Child } from "./jsx.js";
 import type { Env } from "../types.js";
@@ -129,7 +130,7 @@ export function loginPage(base: string, env: Env, err = "", status = 200, cookie
             </li>
             <li>
               <b>Wait to be let in</b>
-              <span>There's room for {maxRiders(env)} riders, and each one is approved by hand. Come back here to check.</span>
+              <span>There's room for {maxRiders(env)} riders, and each one is approved by hand. {riderMailReady(env) ? "You can get an email when you're in." : "Come back here to check."}</span>
             </li>
             <li>
               <b>Set your goal</b>
@@ -145,8 +146,9 @@ export function loginPage(base: string, env: Env, err = "", status = 200, cookie
   );
 }
 
-// Signed in, not approved yet.
-export function waitingPage(base: string, rec: any) {
+// Signed in, not approved yet. mail: the address they left for the "You're in" email (bad: one that can't be right);
+// null when that email isn't set up.
+export function waitingPage(base: string, rec: any, mail: { email: string | null; bad?: string } | null = null) {
   const first = String(rec?.name || "").trim().split(/\s+/)[0];
   return trainPage(
     base,
@@ -165,6 +167,29 @@ export function waitingPage(base: string, rec: any) {
         </div>
       </section>
       <section class="w-sec">
+        {!mail ? null : mail.email ? (
+          <form class="w-mail" method="post" action={`${base}/notify`}>
+            <h2>We'll email you when you're in</h2>
+            <p class="w-to">
+              <b>{mail.email}</b>
+              <button class="ghost small" type="submit" name="email" value="">Remove</button>
+            </p>
+          </form>
+        ) : (
+          <form class="w-mail" method="post" action={`${base}/notify`}>
+            <h2>
+              <label for="email">Get an email when you're in</label>
+            </h2>
+            <div class="w-field">
+              <input id="email" name="email" type="email" autocomplete="email" maxlength={254} required placeholder="you@example.com" value={mail.bad} aria-describedby="email-note" aria-invalid={mail.bad ? "true" : undefined} />
+              <button type="submit">Email me</button>
+            </div>
+            <p class="note" id="email-note">
+              {mail.bad ? <b class="w-bad">That doesn't look like an email address. </b> : null}
+              Only used for this. Watts Next deletes it afterwards.
+            </p>
+          </form>
+        )}
         <ol class="w-steps">
           <li class="w-ok">
             <b>Sign in with Intervals.icu</b>
@@ -172,7 +197,7 @@ export function waitingPage(base: string, rec: any) {
           </li>
           <li>
             <b>Wait to be let in</b>
-            <span>Each rider is approved by hand, so it can take a while. Come back to this page later.</span>
+            <span>Each rider is approved by hand, so it can take a while. {mail?.email ? "You can close this page." : "Come back to this page later."}</span>
           </li>
           <li class="later">
             <b>Set your goal</b>

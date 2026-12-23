@@ -1,0 +1,165 @@
+// The two emails Watts Next sends, both optional: without their settings nothing is sent and nothing is asked for.
+//
+//   to the owner  "Tomas wants to join", when a new rider signs in. Cloudflare's own email (binding EMAIL), which on the
+//                 free plan only goes to addresses confirmed in the account: the OWNER_EMAIL variable.
+//   to a rider    "You're in", when the owner approves them, if they left an address on the waiting page. Sent by
+//                 Resend (RESEND_API_KEY secret). The address is kept, encrypted, on their account record
+//                 (approvalEmail, account.ts) and deleted once they're approved, whether or not the email went out.
+//
+// A failed email never stops a sign-in or an approval.
+
+import { WATTS_HOST } from "../config.js";
+import { escapeHtml, openSecret, sealSecret } from "../util.js";
+import { accountKey, readAccount } from "./account.js";
+import type { Env } from "../types.js";
+
+const HOME = "https://" + WATTS_HOST;
+const FROM = { name: "Watts Next", email: "hello@" + WATTS_HOST }; // the only sender the binding allows (wrangler.toml)
+const REPLY_TO = "privacy@" + WATTS_HOST; // forwarded to the owner by Cloudflare Email Routing
+const TIMEOUT_MS = 8000;
+
+export interface Mail {
+  subject: string;
+  text: string;
+  html: string;
+}
+
+export const ownerMailReady = (env: Env) => !!(env.EMAIL && env.OWNER_EMAIL);
+export const riderMailReady = (env: Env) => !!env.RESEND_API_KEY;
+
+// ---- sending ----
+
+async function sendToOwner(env: Env, mail: Mail) {
+  await env.EMAIL!.send({ from: FROM, to: env.OWNER_EMAIL!, ...mail });
+}
+
+// key: the same key within 24 hours is sent only once, so trying again can't send it twice.
+async function sendToRider(env: Env, to: string, mail: Mail, key: string) {
+  const once = () =>
+    fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { authorization: "Bearer " + env.RESEND_API_KEY, "content-type": "application/json", "idempotency-key": key, "user-agent": "watts-next" },
+      body: JSON.stringify({ from: `${FROM.name} <${FROM.email}>`, to: [to], reply_to: REPLY_TO, ...mail }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  let res = await once().catch(() => null);
+  if (!res || res.status === 429 || res.status >= 500) res = await once();
+  if (!res.ok) throw new Error(`Resend ${res.status}: ${String((await res.json<any>().catch(() => null))?.message || "no reason given").slice(0, 200)}`);
+}
+
+// Why an email failed, without the address it was for (providers may repeat it).
+const reason = (e: any) => String(e?.message || e).replace(/[^\s<>"'(]+@[^\s<>"'),]+/g, "(address)").slice(0, 240);
+
+/** Tell the owner that someone asked to join. */
+export async function tellOwner(env: Env, name: string) {
+  if (!ownerMailReady(env)) return;
+  await sendToOwner(env, joinMail(name)).catch((e) => console.log("email to the owner not sent:", reason(e)));
+}
+
+/** Tell an approved rider they're in, then forget their address. "none": they didn't leave one. */
+export async function tellApproved(env: Env, athleteId: string): Promise<"sent" | "failed" | "none"> {
+  const rec = await readAccount(env, athleteId);
+  if (!rec?.approvalEmail) return "none";
+  let out: "sent" | "failed" = "failed";
+  try {
+    if (!riderMailReady(env)) throw new Error("RESEND_API_KEY isn't set");
+    await sendToRider(env, String(await openSecret(env, rec.approvalEmail)), approvedMail(rec.name), `approved-${athleteId}-${rec.approvalEmailAt}`);
+    out = "sent";
+  } catch (e) {
+    console.log("approval email not sent:", reason(e));
+  }
+  await setApprovalEmail(env, athleteId, null).catch((e) => console.log("address not deleted:", reason(e)));
+  return out;
+}
+
+/** Both emails to the owner's own address, to check the setup. What went wrong, or null for each that was sent. */
+export async function testMails(env: Env): Promise<{ owner: string | null; rider: string | null }> {
+  const why = (ready: boolean, send: () => Promise<void>) => (ready ? send().then(() => null, reason) : Promise.resolve("not set up"));
+  const [owner, rider] = await Promise.all([
+    why(ownerMailReady(env), () => sendToOwner(env, joinMail("Test Rider"))),
+    why(riderMailReady(env) && !!env.OWNER_EMAIL, () => sendToRider(env, env.OWNER_EMAIL!, approvedMail("Test Rider"), "test-" + crypto.randomUUID())),
+  ]);
+  return { owner, rider };
+}
+
+// ---- the waiting rider's address ----
+
+/** The address as typed, tidied; null when it can't be one. */
+export function cleanEmail(x: unknown) {
+  const s = String(x || "").trim();
+  return s.length <= 254 && /^[^\s@<>()",;:\\[\]]+@[^\s@<>()",;:\\[\]]+\.[^\s@<>()",;:\\[\].]{2,}$/.test(s) ? s : null;
+}
+
+/** Keep (or with null, forget) where to send the "You're in" email. */
+export async function setApprovalEmail(env: Env, athleteId: string, email: string | null) {
+  const rec = await readAccount(env, athleteId);
+  if (!rec || (!email && !rec.approvalEmail)) return;
+  const { approvalEmail: _, approvalEmailAt: __, ...rest } = rec;
+  const next = email ? { ...rest, approvalEmail: await sealSecret(env, email), approvalEmailAt: new Date().toISOString() } : rest;
+  await env.USERS.put(accountKey(athleteId), JSON.stringify(next));
+}
+export const approvalEmail = (env: Env, rec: any): Promise<string | null> =>
+  rec?.approvalEmail ? openSecret(env, rec.approvalEmail).then((v) => String(v), () => null) : Promise.resolve(null);
+
+// ---- the texts ----
+
+// Names come from Intervals.icu: one line, not too long.
+const oneLine = (s: unknown) => String(s || "").replace(/\s+/g, " ").trim().slice(0, 60);
+
+export function joinMail(name: string): Mail {
+  const who = oneLine(name) || "A new rider";
+  const url = HOME + "/settings#riders";
+  return {
+    subject: `${who} wants to join Watts Next`,
+    text: `${who} signed in with Intervals.icu and is waiting for you to approve them.\n\nOpen Riders in Settings: ${url}\n`,
+    html: layout({
+      title: `${who} wants to join`,
+      lead: "They signed in with Intervals.icu and are waiting for you to approve them.",
+      button: ["Open Riders in Settings", url],
+      foot: "You get this because you run Watts Next.",
+    }),
+  };
+}
+
+const STEPS: [string, string][] = [
+  ["Set your goal", "Pick a race, an FTP goal or just staying fit, and the days you can train. Your first week is then ready."],
+  ["Say how you feel each morning", "Today's workout can get easier after a bad night."],
+  ["Put it on your phone", "Add it to your home screen, then turn on notifications in Settings to hear from your coach."],
+];
+
+export function approvedMail(name: unknown): Mail {
+  const first = oneLine(name).split(" ")[0];
+  const title = first ? `You're in, ${first}` : "You're in";
+  const lead = "Watts Next is open for you. Sign in with Intervals.icu, the same way as before.";
+  const foot = "You asked for this email when you asked to join. It's the only one, and Watts Next deletes your address after sending it.";
+  return {
+    subject: "You're in: Watts Next is open for you",
+    text: `${title}\n\n${lead}\n${HOME}/\n\nTo start:\n${STEPS.map(([t, d], i) => `${i + 1}. ${t}. ${d}`).join("\n")}\n\n${foot}\nPrivacy policy: ${HOME}/privacy\n`,
+    html: layout({ title, lead, button: ["Open Watts Next", HOME + "/"], steps: STEPS, foot, privacy: true }),
+  };
+}
+
+// Tables and inline styles: many mail apps drop everything else.
+function layout({ title, lead, button, steps = [], foot, privacy = false }: { title: string; lead: string; button: [string, string]; steps?: [string, string][]; foot: string; privacy?: boolean }) {
+  const e = escapeHtml, font = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;";
+  const table = `role="presentation" cellpadding="0" cellspacing="0" border="0"`;
+  const list = steps
+    .map(
+      ([t, d], i) => `<tr><td width="44" valign="top" style="padding:0 0 20px"><table ${table}><tr><td width="28" height="28" align="center" bgcolor="#1f7a5a" style="border-radius:14px;color:#ffffff;${font}font-size:14px;font-weight:700;line-height:28px">${i + 1}</td></tr></table></td>
+<td valign="top" style="padding:2px 0 20px;${font}font-size:16px;line-height:24px;color:#56615c"><b style="color:#17201c">${e(t)}</b><br>${e(d)}</td></tr>`,
+    )
+    .join("\n");
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title></head>
+<body style="margin:0;padding:0;background:#eef2f0">
+<table ${table} width="100%" bgcolor="#eef2f0"><tr><td align="center" style="padding:24px 12px">
+<table ${table} width="100%" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden">
+<tr><td bgcolor="#1a6a4d" style="padding:28px 28px 36px;color:#ffffff;${font}">
+<table ${table}><tr><td><img src="${HOME}/icon-192.png" width="36" height="36" alt="" style="display:block;border-radius:10px"></td><td style="padding-left:12px;color:#ffffff;${font}font-size:18px;font-weight:700">Watts Next</td></tr></table>
+<h1 style="margin:28px 0 0;color:#ffffff;font-size:32px;line-height:38px;letter-spacing:-0.5px">${e(title)}</h1>
+<p style="margin:12px 0 24px;color:#dcefe6;font-size:17px;line-height:26px">${e(lead)}</p>
+<table ${table}><tr><td bgcolor="#ffffff" style="border-radius:12px"><a href="${button[1]}" style="display:inline-block;padding:14px 22px;color:#14513b;${font}font-size:16px;font-weight:700;text-decoration:none">${e(button[0])}</a></td></tr></table>
+</td></tr>
+${list ? `<tr><td style="padding:28px 28px 4px"><table ${table} width="100%">${list}</table></td></tr>` : ""}
+<tr><td style="padding:${list ? "0" : "20px"} 28px 28px;${font}font-size:13px;line-height:20px;color:#6b7671">${e(foot)}${privacy ? ` <a href="${HOME}/privacy" style="color:#1f7a5a">Privacy policy</a>` : ""}</td></tr>
+</table></td></tr></table></body></html>`;
+}

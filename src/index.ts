@@ -81,7 +81,7 @@ export default {
       // On its own domain, Intervals.icu sends riders back here and not to the connector.
       if (coach.path === "/intervals/callback" && onWattsHost(url) && request.method === "GET") {
         const done = await finishIntervalsSignIn(env, url);
-        return finishWattsSignIn(env, done.payload?.purpose === "watts" ? done : { error: "That sign-in wasn't started here." });
+        return finishWattsSignIn(env, done.payload?.purpose === "watts" ? done : { error: "That sign-in wasn't started here." }, ctx);
       }
       return handleTrain(request, env, coach.base, coach.path, ctx);
     }
@@ -96,7 +96,7 @@ export default {
     if (path === "/token") return handleToken(request, env, base);
     if (path === "/register") return handleRegister(request, env);
     if (path === "/join") return handleJoin(request, env, base);
-    if (path === "/intervals/callback") return handleIntervalsCallback(request, env, base, finishWattsSignIn);
+    if (path === "/intervals/callback") return handleIntervalsCallback(request, env, base, (e, done) => finishWattsSignIn(e, done, ctx));
     if (path === "/privacy") return privacyPage(base);
     if (path === "/garmin") return handleGarminPage(request, env, base);
     if (path === "/admin" || path === "/admin/") {

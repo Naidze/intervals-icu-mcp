@@ -228,6 +228,49 @@ body.welcome main {
 .w-steps span {
   color: var(--muted);
 }
+/* Waiting page: an address for the "You're in" email. */
+.w-mail {
+  max-width: 480px;
+  margin: 0 0 48px;
+}
+.w-mail h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.w-mail h2 label {
+  margin: 0;
+  font-weight: inherit;
+}
+.w-field,
+.w-to {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.w-field input {
+  flex: 1;
+  min-width: 0;
+}
+.w-field button,
+.w-to button {
+  flex: none;
+}
+.w-to {
+  justify-content: space-between;
+}
+.w-to b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.w-mail .note {
+  margin: 8px 0 0;
+}
+.w-bad {
+  color: var(--err);
+}
 .w-foot {
   display: flex;
   flex-wrap: wrap;
