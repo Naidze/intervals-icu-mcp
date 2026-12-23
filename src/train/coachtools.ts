@@ -37,17 +37,16 @@ const firstSentence = (t: any, max: number) => {
   const m = /^.*?[.!?](\s|$)/.exec(s);
   return (m ? m[0] : s).trim().slice(0, max);
 };
-// JSON Schema (MCP) as a Gemini function declaration: upper-case types, only the keys Gemini takes.
-function toGeminiSchema(s: any): any {
+// JSON Schema (MCP) as one of the coach's tool declarations (upper-case types, few keys, to stay small).
+function toDeclSchema(s: any): any {
   if (!s || typeof s !== "object") return s;
   const out: any = {};
-  // Gemini refuses a field without a type (with "Request contains an invalid argument"): anyOf (e.g. Garmin's
-  // samples, "none" or a number) is sent as a string.
+  // Every field gets a type: anyOf (e.g. Garmin's samples, "none" or a number) is sent as a string.
   out.type = s.type ? String(Array.isArray(s.type) ? s.type[0] : s.type).toUpperCase() : "STRING";
   if (s.description) out.description = firstSentence(s.description, 120);
   if (Array.isArray(s.enum)) out.enum = s.enum.map(String);
-  if (s.items) out.items = toGeminiSchema(s.items);
-  if (s.properties) out.properties = Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, toGeminiSchema(v)]));
+  if (s.items) out.items = toDeclSchema(s.items);
+  if (s.properties) out.properties = Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, toDeclSchema(v)]));
   if (Array.isArray(s.required) && s.required.length) out.required = s.required;
   return out;
 }
@@ -56,8 +55,8 @@ function toGeminiSchema(s: any): any {
 export interface CoachTool { name: string; group: string; write: boolean; removes: boolean; decl: any }
 function coachTool(t: any): CoachTool {
   const write = t.annotations?.readOnlyHint !== true;
-  // A tool without arguments (get_athlete) has no parameters: Gemini refuses an OBJECT without properties.
-  const parameters = toGeminiSchema(t.inputSchema);
+  // A tool without arguments (get_athlete) has no parameters.
+  const parameters = toDeclSchema(t.inputSchema);
   return {
     name: t.name, group: groupOf(t.name), write,
     removes: write && (/(^|_)(delete|remove|clear)(_|$)/.test(t.name) || /^(delete|remove|clear)\b/i.test(t.description || "")),

@@ -20,25 +20,17 @@ export interface Env {
   OWNER_ATHLETE_ID?: string;
   WATTS_MOVED?: string; // "1": naidzinavicius.dev/watts-next sends people to watts-next.cc (src/address.ts)
   CREDENTIALS_KEY?: string;
-  GEMINI_API_KEY?: string;
   ANTHROPIC_API_KEY?: string;
   CLAUDE_MODEL?: string;
-  GEMINI_MODEL?: string;
-  GEMINI_LITE_MODEL?: string;
   // Numbers below are strings when set in Cloudflare (the code converts them) and numbers in the tests.
-  GEMINI_RETRY_MS?: number;
   CF_API_TOKEN?: string;
   CF_ACCOUNT_ID?: string;
-  WORKERS_AI_MODEL?: string;
   WORKERS_CHAT_MODEL?: string;
-  WORKERS_SPARE_MODEL?: string;
-  WORKERS_CHAT_SPARE_MODEL?: string;
   WORKERS_FIRST_MODEL?: string;
   WORKERS_VISION_MODEL?: string;
   WORKERS_AI_DAILY?: number;
   WATTS_MAX_RIDERS?: number;
   COACH_TIME_SCALE?: number;
-  AI_FIRST?: string;
   AI_RETRY_MS?: number;
   AI_COOLDOWN_MS?: number;
 }

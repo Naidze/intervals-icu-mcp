@@ -606,7 +606,7 @@ function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse = true
           </form>
         </div>
         {showUse ? <ClaudeUse use={use} /> : null}
-        <p class="note">Your coach uses Claude Haiku 5.5 first for the chat and workout photos. Today's note, the morning review and plan builds start on the free Llama 4 Scout, and Claude takes over when it fails. The free models step in when Claude is unavailable or your credit runs out. Anthropic bills you directly. {privacy}</p>
+        <p class="note">Your coach uses Claude Haiku 5.5 first for the chat and workout photos. Today's note, the morning review and plan builds start on the free Llama 4 Scout, and Claude takes over when it fails. The free Gemma 4 and Llama 4 Scout step in when Claude is unavailable or your credit runs out. Anthropic bills you directly. {privacy}</p>
         <ReplaceForm open={open} label="New key" button="Save new key" />
       </div>
     );

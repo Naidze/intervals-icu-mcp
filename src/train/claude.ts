@@ -12,7 +12,7 @@ import type { Env } from "../types.js";
 export const hasClaude = (env: Env) => !!env.ANTHROPIC_API_KEY;
 export const claudeModel = (env: Env) => env.CLAUDE_MODEL || AI_CONFIG.claudeModel;
 
-// Gemini-style declarations as Claude tools. The last one carries the cache mark, so the tools and the system
+// The coach's tool declarations as Claude tools. The last one carries the cache mark, so the tools and the system
 // prompt in front of the plan data are read from the cache on every turn after the first (a tenth of the price).
 export function claudeTools(decls: any[]): Anthropic.Tool[] {
   const tools = toTools(decls).map((t: any) => ({ name: t.name, description: t.description, input_schema: { type: "object", ...(t.parameters || {}) } }) as Anthropic.Tool);
