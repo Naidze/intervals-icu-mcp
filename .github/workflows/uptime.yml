@@ -38,7 +38,7 @@ jobs:
             echo "$why"
             [ -n "$open" ] || gh issue create --title "$TITLE" --assignee "$GITHUB_REPOSITORY_OWNER" --body "$why
 
-          Seen three times in a row from outside. This issue closes by itself when it works again. Look at Workers & Pages > intervals-mcp in Cloudflare, and at cloudflarestatus.com."
+          Seen three times in a row from outside. This issue closes by itself when it works again. Look at Workers & Pages > watts-next in Cloudflare, and at cloudflarestatus.com."
           elif [ -n "$open" ]; then
             gh issue close "$open" --comment "It works again."
           fi

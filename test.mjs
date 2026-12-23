@@ -1023,24 +1023,39 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
 }
 
 {
-  // The connector and Watts Next don't import each other or use each other's keys, except in src/bridge.ts and the
+  // The connector and Watts Next don't import each other or use each other's keys, except in src/bridge/, src/workers/ and the
   // router (src/index.ts).
   const { readdirSync, readFileSync } = await import("node:fs");
-  const files = readdirSync("src", { recursive: true }).map((f) => "src/" + String(f).replaceAll("\\", "/")).filter((f) => /\.tsx?$/.test(f) && !["src/index.ts", "src/bridge.ts"].includes(f));
+  const files = readdirSync("src", { recursive: true }).map((f) => "src/" + String(f).replaceAll("\\", "/")).filter((f) => /\.tsx?$/.test(f) && f !== "src/index.ts" && !/^src\/(bridge|workers)\//.test(f));
   const watts = (f) => /^src\/(train|db)\//.test(f), bad = [];
   for (const f of files) {
     const code = readFileSync(f, "utf8").replace(/^\s*\/\/.*$/gm, "");
     for (const [, to] of code.matchAll(/(?:from|import\()\s*["'](\.[^"']+)["']/g)) {
       const at = new URL(to, "file:///" + f).pathname.slice(1);
-      if (watts(f) ? /^src\/(users\.|mcp\.|index\.|oauth\/|pages\/)/.test(at) : /^src\/(train|db)\//.test(at)) bad.push(f + " imports " + at);
+      if (watts(f) ? /^src\/(users\.|mcp\.|mcprpc\.|connector\.|bridge\/(mcp|watts)\.|index\.|oauth\/|pages\/)/.test(at) : /^src\/(train|db)\//.test(at)) bad.push(f + " imports " + at);
     }
     if (watts(f) ? /["'`](user:|athlete:|oauth_|garmin_token:|config:)/.test(code) : /["'`]train:/.test(code)) bad.push(f + " uses the other side's keys");
   }
-  assert(files.length > 80 && !bad.length, "the connector and Watts Next meet only in src/bridge.ts" + (bad.length ? ": " + bad.join("; ") : ""));
+  assert(files.length > 80 && !bad.length, "the connector and Watts Next meet only in src/bridge/" + (bad.length ? ": " + bad.join("; ") : ""));
   // The connector at watts-next.cc/mcp: everything below /mcp, and nothing shared with Watts Next's own sign-in there.
   const H = "https://watts-next.cc", M = H + "/mcp", old = "https://naidzinavicius.dev/intervals-mcp";
   const envN = { ...env, INTERVALS_CLIENT_ID: "77", INTERVALS_CLIENT_SECRET: "isecret", INVITE_CODE: "ride2026", INTERVALS_REDIRECT_URI: old + "/intervals/callback" };
-  const ask = (u, init) => worker.fetch(new Request(u, { redirect: "manual", ...init }), envN);
+  // Twice: as one Worker, and as two (the connector's own, with its own CREDENTIALS_KEY) that reach each other only
+  // through what src/bridge/links.ts allows. What crosses is copied, as between real Workers.
+  const { joined } = await import("./src/index.js");
+  const { answerMcp } = await import("./src/workers/mcpfetch.js");
+  const { mcpLink } = await import("./src/bridge/mcp.js");
+  const { wattsLink } = await import("./src/bridge/watts.js");
+  const { connectorRoute, wattsRoute } = await import("./src/address.js");
+  const crossed = [];
+  const copy = (v) => (v instanceof Response || v instanceof Request || v === undefined ? v : structuredClone(v));
+  const overRpc = (link) => new Proxy({}, { get: (_, k) => async (...a) => { crossed.push(k); return copy(await link()[k](...a.map(copy))); } });
+  const envM = { USERS, INVITE_CODE: "ride2026", ADMIN_TOKEN: "admintok", INTERVALS_CLIENT_ID: "77", INTERVALS_CLIENT_SECRET: "isecret", INTERVALS_REDIRECT_URI: envN.INTERVALS_REDIRECT_URI, CREDENTIALS_KEY: "the-connectors-own", MCP_LIVE: "1" };
+  const envW = { ...envN };
+  envM.WATTS = overRpc(() => ({ ...wattsLink(joined(envW)), fetch: (r) => worker.fetch(r, wattsRoute(r, envW) ? envW : { ...envW, MCP: undefined }) }));
+  envW.MCP = overRpc(() => ({ ...mcpLink(envM), fetch: (r) => answerMcp(r, envM) }));
+  const askTwo = (u, init) => { const r = new Request(u, { redirect: "manual", ...init }); return connectorRoute(new URL(u)) && !wattsRoute(r, envW) ? answerMcp(r, envM) : worker.fetch(r, envW); };
+  for (const [ask, two] of [[(u, init) => worker.fetch(new Request(u, { redirect: "manual", ...init }), envN), false], [askTwo, true]]) {
   const post = (u, fields) => ask(u, { method: "POST", body: new URLSearchParams(fields) });
   const rpcAt = (u, t) => ask(u, { method: "POST", headers: { "content-type": "application/json", ...(t ? { authorization: "Bearer " + t } : {}) }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
   const no = await rpcAt(M), meta = no.headers.get("www-authenticate").match(/resource_metadata="([^"]+)"/)[1];
@@ -1080,6 +1095,49 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
   const gone = await ask(M + "/admin/users/i6", { method: "DELETE", headers: { authorization: "Bearer " + env.ADMIN_TOKEN } });
   assert(gone.status === 200 && !store.has("athlete:i6") && store.get("train:rider:i6") === wattsRec && (await rpcAt(M, t2.access_token)).status === 401, "removing an MCP member keeps their Watts Next");
   store.delete("train:rider:i6");
+    if (two) assert(crossed.includes("signedIn"), "two Workers: a new token crosses to Watts Next's");
+  }
+  {
+    // The two Workers. A member from before, saved with the key both had: handed over once, then opened without Watts Next.
+    const shared = { ...env, CREDENTIALS_KEY: "from-before" };
+    await createMember(shared, { athleteId: "i9", name: "Old", accessToken: "old-tok", via: "intervals" });
+    const { userForSub } = await import("./src/users.js");
+    const at = "user:" + store.get("athlete:i9"), before = store.get(at);
+    envW.CREDENTIALS_KEY = "from-before";
+    assert((await userForSub("i9", envM)).cred.token === "old-tok" && store.get(at) !== before, "two Workers: a stored sign-in is handed over");
+    crossed.length = 0;
+    assert((await userForSub("i9", envM)).cred.token === "old-tok" && !crossed.length, "two Workers: only once");
+    const down = { ...envM, WATTS: overRpc(() => { throw new Error("down"); }) };
+    store.set(at, before);
+    assert((await userForSub("i9", down)) === null && store.get(at) === before, "two Workers: with Watts Next down nothing stored is lost");
+    assert((await answerMcp(new Request(M + "/join"), down)).status === 200, "two Workers: the connector answers without Watts Next");
+    const { tokenRenewed } = await import("./src/users.js");
+    assert((await tokenRenewed(down, "i9", "tok-b")) === true && (await userForSub("i9", envM)).cred.token === "tok-b", "two Workers: a sign-in goes through with Watts Next down");
+    // The coach's tools come from the connector's Worker.
+    const { mcpTools } = await import("./src/train/coachtools.js");
+    crossed.length = 0;
+    assert((await mcpTools({ cred: "k", env: joined(envW), garmin: null })).length === 17 && crossed.join() === "rpc", "two Workers: the coach asks the connector's Worker for its tools");
+    // Requests that come in at the wrong Worker get the same answer.
+    crossed.length = 0;
+    const viaWatts = await worker.fetch(new Request(old + "/mcp", { method: "POST", body: "{}" }), envW);
+    assert(viaWatts.status === 401 && viaWatts.headers.get("www-authenticate").includes(old) && crossed.join() === "fetch", "two Workers: Watts Next's passes connector requests on");
+    const moved = await answerMcp(new Request(old + "/watts-next/privacy"), envM);
+    assert((await moved.text()).includes("Privacy policy"), "two Workers: the connector's passes Watts Next's old addresses on");
+    // Before the switch the new Worker passes everything on, without going round in circles, and stores nothing.
+    crossed.length = 0;
+    const early = await answerMcp(new Request(M + "/join"), { ...envM, MCP_LIVE: undefined });
+    assert((await early.text()).includes('action="/mcp/join"') && crossed.join() === "fetch", "two Workers: until it's switched on, Watts Next's answers");
+    const st = await (await answerMcp(new Request("https://x.workers.dev/status"), { ...envM, MCP_LIVE: undefined, INVITE_CODE: undefined })).json();
+    const ok = await (await answerMcp(new Request("https://x.workers.dev/status"), envM)).json();
+    assert(!st.ready && !st.live && st.missing.join() === "INVITE_CODE" && ok.ready && ok.live, "two Workers: /status says what's missing");
+    // A Watts Next sign-in that comes back at the connector's callback ends in Watts Next.
+    const go = await worker.fetch(new Request("https://intervals-mcp.x.workers.dev/watts-next/login/intervals", { redirect: "manual" }), envW), q2 = new URL(go.headers.get("location")).searchParams;
+    IO.codes["w-1"] = { token: "wtok", athlete: "i9" };
+    const done = await answerMcp(new Request(`${q2.get("redirect_uri")}?code=w-1&state=${q2.get("state")}`), envM);
+    assert(done.status === 303 && done.headers.get("location").startsWith("/watts-next/"), "two Workers: a Watts Next sign-in at the connector's callback goes to Watts Next");
+    store.delete(at); store.delete("athlete:i9"); store.delete("train:rider:i9"); store.delete("train:riders");
+  }
+  const ask = (u, init) => worker.fetch(new Request(u, { redirect: "manual", ...init }), envN);
   // The earlier address keeps working, and shows the new one to people who connect from now on.
   const { connectorPage: cp } = await import("./src/pages/join.js");
   assert((await cp(new Request(old + "/join"), "/intervals-mcp", "", { name: "T" }).text()).includes(M + "<") && (await cp(new Request(M + "/join"), "/mcp", "", { name: "T" }).text()).includes(M + "<"), "the join page gives the new address");

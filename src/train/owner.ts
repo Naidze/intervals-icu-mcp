@@ -3,7 +3,6 @@
 // setup). With nothing picked, the original setup's key is used if it exists.
 
 import { intervals } from "../intervals/api.js";
-import { listMembers, memberCopy } from "../bridge.js";
 import { legacyOwner } from "../credentials.js";
 import { isOwner, readAccount } from "./account.js";
 import { listRiders, riderRecord } from "./rider.js";
@@ -22,7 +21,7 @@ export async function getOwner(env: Env) {
 }
 
 export async function setOwner(env: Env, sub: string) {
-  const known = sub === "owner" ? legacyOwner(env) : sub && ((await readAccount(env, sub)) || (await memberCopy(env, sub)));
+  const known = sub === "owner" ? legacyOwner(env) : sub && ((await readAccount(env, sub)) || (await env.MCP?.member(sub)));
   if (!known) return false;
   await env.USERS.put("train:owner", sub);
   await env.USERS.delete("train:athlete");
@@ -32,7 +31,7 @@ export async function setOwner(env: Env, sub: string) {
 // Accounts to choose from in settings.
 export async function ownerChoices(env: Env) {
   const own = legacyOwner(env) ? [{ sub: "owner", name: "Original setup (your own key)" }] : [];
-  return [...own, ...(await listMembers(env)).map((m) => ({ sub: m.id, name: `${m.name} (${m.id})` }))];
+  return [...own, ...((await env.MCP?.members().catch(() => [])) || []).map((m) => ({ sub: m.id, name: `${m.name} (${m.id})` }))];
 }
 
 // FTP (outdoor ride FTP, else indoor), threshold pace and LTHR for running, name and time zone, refreshed hourly.

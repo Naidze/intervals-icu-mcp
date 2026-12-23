@@ -10,8 +10,7 @@
 import { RIDERS_KEY, addRider, allRiders, approve, dropRider, seen } from "../db/riders.js";
 import { dropBackups } from "../db/backup.js";
 import { report } from "./alerts.js";
-import { memberCopy } from "../bridge.js";
-import { withCred } from "../credentials.js";
+import { sealRecord, withCred } from "../credentials.js";
 import { accountKey, forgetGarminToken, isOwner, readAccount } from "./account.js";
 import { openSecret, sealSecret } from "../util.js";
 import { ownerClaudeKey } from "./claude.js";
@@ -82,14 +81,16 @@ const hasAccess = (rec: any) => !!(rec?.accessToken || rec?.apiKey);
 async function fromConnector(env: Env, id: string, rec: any) {
   const owner = !rec?.fromConnector && (await isOwner({ athleteId: id }, env));
   if (!owner && (hasAccess(rec) || !(await listRiders(env))[id])) return rec;
-  const m = await memberCopy(env, id);
-  if (!m && !rec) return null;
+  // Undefined: the connector didn't answer. Asked again next time.
+  const m = await env.MCP?.member(id).catch((e: any) => void console.log("the connector didn't answer:", String(e?.message || e)));
+  if (m === undefined || (!m && !rec)) return rec || null;
   const newer = (a: any, b: any) => String(a || "") > String(b || "");
   const out = { ...(rec || { name: m!.name, athleteId: id }), fromConnector: new Date().toISOString() };
   if (m && hasAccess(m) && (!hasAccess(rec) || newer(m.tokenSavedAt, rec.savedAt))) Object.assign(out, { accessToken: m.accessToken, apiKey: m.apiKey, scope: m.scope, savedAt: m.tokenSavedAt });
   if (m?.garminKey && (!rec?.garminKey || newer(m.garminSavedAt, rec.garminSavedAt))) Object.assign(out, { garminKey: m.garminKey, garminSavedAt: m.garminSavedAt });
-  await env.USERS.put(accountKey(id), JSON.stringify(out)).catch((e: any) => console.log("account not copied:", String(e?.message || e)));
-  return out;
+  const sealed = await sealRecord(env, out);
+  await env.USERS.put(accountKey(id), JSON.stringify(sealed)).catch((e: any) => console.log("account not copied:", String(e?.message || e)));
+  return sealed;
 }
 
 // email: where to send a new rider's "You're in" email. Signing in again keeps the rider's consent, their own Garmin and Anthropic keys, and the address for the "You're in" email (mail.ts).

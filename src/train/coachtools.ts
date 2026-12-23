@@ -7,14 +7,14 @@
 // them short (one sentence each, short field notes) and in groups, only the groups a message is about. Other
 // messages cost what they did before, plus one small more_tools tool that loads a group when the coach needs it.
 
-import { handleRpc } from "../mcprpc.js";
 import { allSessions } from "./plan.js";
 import type { Plan } from "../types.js";
 
 // One message to the MCP. mcp: { cred, env, garmin }, the rider's own access, so riders who never added the
-// connector have the tools too. The only line that changes if the MCP becomes a Worker of its own.
+// connector have the tools too. env.MCP is the connector, in its own Worker or in this one (src/bridge/links.ts).
 async function askMcp(mcp: any, method: string, params: any = {}): Promise<any> {
-  const res: any = await handleRpc({ jsonrpc: "2.0", id: 1, method, params }, { cred: mcp.cred }, { guide: "", coach: "", env: mcp.env, garmin: mcp.garmin });
+  if (!mcp.env.MCP) throw new Error("The MCP isn't connected.");
+  const res: any = await mcp.env.MCP.rpc({ jsonrpc: "2.0", id: 1, method, params }, { cred: mcp.cred, garmin: mcp.garmin || null });
   if (res?.error) throw new Error(res.error.message);
   return res.result;
 }

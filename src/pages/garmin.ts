@@ -3,12 +3,11 @@
 // Members prove who they are by signing in with Intervals.icu; the key waits (encrypted, 15 minutes) in the
 // sign-in state and is saved on the way back (finishGarminSignIn).
 
-import { tokenRenewed } from "../bridge.js";
 import { APP_NAME } from "../config.js";
 import { garminExchange } from "../garmin/api.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { getConfig } from "../texts.js";
-import { setGarminKey } from "../users.js";
+import { setGarminKey, tokenRenewed } from "../users.js";
 import { escapeHtml, openSecret, sealSecret } from "../util.js";
 import { GARMIN_CONSENT, page } from "./layout.js";
 import type { Env } from "../types.js";

@@ -60,7 +60,7 @@ export async function workerCrashes(env: Env, from: Date, to: Date): Promise<{ n
   if (!env.CF_API_TOKEN) return null;
   const acct = await accountId(env);
   if (!/^[a-f0-9]{32}$/i.test(acct)) return null;
-  const q = `{viewer{accounts(filter:{accountTag:"${acct}"}){workersInvocationsAdaptive(limit:100,filter:{scriptName:"intervals-mcp",datetime_geq:"${from.toISOString()}",datetime_lt:"${to.toISOString()}"}){sum{requests}dimensions{status}}}}}`;
+  const q = `{viewer{accounts(filter:{accountTag:"${acct}"}){workersInvocationsAdaptive(limit:100,filter:{scriptName_in:["watts-next","intervals-mcp"],datetime_geq:"${from.toISOString()}",datetime_lt:"${to.toISOString()}"}){sum{requests}dimensions{status}}}}}`;
   const body = await call(env, "/graphql", { method: "POST", body: JSON.stringify({ query: q }) });
   if (body?.errors?.length) throw new Error(`Cloudflare: ${body.errors[0].message}`);
   const by: Record<string, number> = {};
@@ -83,7 +83,7 @@ export function UsageCard({ u, paused = false, now = new Date() }: { u: any; pau
     return (
       <div class="mb-4">
         <p class="note m-0">
-          To see how much of the free Workers AI allowance ({fmt(u.limit)} neurons a day) is used today, add a Cloudflare API token: in Cloudflare, My Profile &gt; API Tokens &gt; Create Token &gt; Custom token, permission <b>Account &gt; Account Analytics &gt; Read</b>. Then add it to the intervals-mcp Worker as the secret <b>CF_API_TOKEN</b> (Settings &gt; Variables and Secrets).
+          To see how much of the free Workers AI allowance ({fmt(u.limit)} neurons a day) is used today, add a Cloudflare API token: in Cloudflare, My Profile &gt; API Tokens &gt; Create Token &gt; Custom token, permission <b>Account &gt; Account Analytics &gt; Read</b>. Then add it to the watts-next Worker as the secret <b>CF_API_TOKEN</b> (Settings &gt; Variables and Secrets).
         </p>
       </div>
     );

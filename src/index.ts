@@ -18,21 +18,14 @@
 // This file is only the router. The rest of the code is split by area, see "Code layout" in README.md.
 
 import { connectorRoute, onWattsHost, wattsRoute } from "./address.js";
-import { BASE_PATH, MCP_BASE, MCP_URL, OLD_HOST } from "./config.js";
+import { mcpLink } from "./bridge/mcp.js";
+import { wattsLink } from "./bridge/watts.js";
+import { BASE_PATH, MCP_BASE } from "./config.js";
+import { answerConnector } from "./connector.js";
 import { copyState, copyStep } from "./db/copy.js";
 import { migrate, upToDate } from "./db/migrate.js";
 import { copyDone, readRows, tidy, wattsStore } from "./db/store.js";
-import { handleAuthorize } from "./oauth/authorize.js";
-import { handleWellKnown } from "./oauth/discovery.js";
-import { resourceOf } from "./oauth/common.js";
-import { handleRegister } from "./oauth/register.js";
-import { handleOAuthMcp } from "./oauth/resource.js";
-import { handleToken } from "./oauth/token.js";
 import { finishIntervalsSignIn } from "./intervals/oauth.js";
-import { adminPage, handleAdmin } from "./pages/admin.js";
-import { handleIntervalsCallback } from "./pages/connect.js";
-import { handleGarminPage } from "./pages/garmin.js";
-import { handleJoin } from "./pages/join.js";
 import { handleTrain, scheduledTrain } from "./train/index.js";
 import { finishWattsSignIn } from "./train/signin.js";
 import { privacyPage } from "./pages/privacy.js";
@@ -40,10 +33,21 @@ import { termsPage } from "./pages/terms.js";
 import { WATCH_CRON, checkJobs, lateJobs, ran, report, watch } from "./train/alerts.js";
 import { HOURLY_CRON } from "./train/notify.js";
 import { backupStep } from "./db/backup.js";
+import { sorry } from "./sorry.js";
 import type { Env } from "./types.js";
 
 // With the Watts Next database, its records are read and saved there; the rest of env.USERS is KV as before.
 const withDb = (env: Env, ctx?: ExecutionContext): Env => (env.WATTS_DB && env.USERS ? { ...env, USERS: wattsStore(env.USERS, env.WATTS_DB, ctx) as any } : env);
+
+// Both sides with a way to the other (src/bridge/links.ts). The connector is its own Worker where wrangler.toml binds one
+// as MCP; everywhere else (previews, tests, and until it has moved) it runs in here.
+export function joined(env: Env, ctx?: ExecutionContext): Env {
+  const e = withDb(env, ctx);
+  const both = e === env ? { ...env } : e;
+  both.MCP = env.MCP || mcpLink(both);
+  both.WATTS = wattsLink(both, ctx);
+  return both;
+}
 
 // Where Watts Next's data is and whether the copy from KV is done. Public, and says nothing about anyone's data.
 async function storageStatus(env: Env) {
@@ -69,7 +73,7 @@ export default {
     const early = new Date(event.scheduledTime || Date.now()).toISOString().slice(11, 13) === "03";
     const upkeep = () => (db ? copyStep(kv, db).then(() => (early ? tidy(db) : undefined)).catch((e) => report(env, "The database's nightly tidy-up", e)) : undefined);
     const work = async () => {
-      const e2 = withDb(env, ctx), job = watching ? "watch" : event.cron === HOURLY_CRON ? "hourly" : "morning";
+      const e2 = joined(env, ctx), job = watching ? "watch" : event.cron === HOURLY_CRON ? "hourly" : "morning";
       try {
         if (watching) {
           await watch(e2);
@@ -108,7 +112,7 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
     if (env.WATTS_DB && !copyDone(env.WATTS_DB)) ctx?.waitUntil?.(copyStep(env.USERS, env.WATTS_DB).catch((e) => report(env, "Copying to the database", e)));
     if (env.WATTS_DB && !upToDate(env.WATTS_DB)) ctx?.waitUntil?.(migrate(env.WATTS_DB).catch((e) => report(env, "Updating the database's tables", e)));
     if (coach.path === "/storage") return storageStatus(env);
-    env = withDb(env, ctx);
+    env = joined(env, ctx);
     // Public, linked from the Intervals.icu app.
     if (coach.path === "/privacy" && request.method === "GET") return privacyPage(coach.base ? BASE_PATH : MCP_BASE, coach.base);
     if (coach.path === "/terms" && request.method === "GET") return termsPage(coach.base);
@@ -119,41 +123,7 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
     }
     return handleTrain(request, env, coach.base, coach.path, ctx);
   }
-  env = withDb(env, ctx);
-
-  // The connector: watts-next.cc/mcp, or its earlier address (<BASE_PATH>/mcp).
-  const { base, path } = connectorRoute(url)!;
-  if (/^\/mcp\/[^/]+\/?$/.test(path)) return retiredUrl(url.hostname === OLD_HOST ? MCP_URL : resourceOf(url, base));
-  if (path === "/mcp" || path === "/mcp/") return handleOAuthMcp(request, env, base);
-  if (path.startsWith("/.well-known/")) return handleWellKnown(request, path, base) || new Response("Not found", { status: 404 });
-  if (path === "/authorize") return handleAuthorize(request, env, base);
-  if (path === "/token") return handleToken(request, env, base);
-  if (path === "/register") return handleRegister(request, env);
-  if (path === "/join") return handleJoin(request, env, base);
-  if (path === "/intervals/callback") return handleIntervalsCallback(request, env, base, (e, done) => finishWattsSignIn(e, done, ctx));
-  if (path === "/privacy") return privacyPage(base);
-  if (path === "/garmin") return handleGarminPage(request, env, base);
-  if (path === "/admin" || path === "/admin/") {
-    return request.method === "GET" ? adminPage(base) : new Response("Method not allowed", { status: 405 });
-  }
-  if (path.startsWith("/admin/")) return handleAdmin(request, env, path);
-  if (path === "/") return Response.redirect(url.origin + base + "/join", 302);
-  return new Response("Not found", { status: 404 });
-}
-
-function sorry(request: Request) {
-  const headers = { "cache-control": "no-store" }, text = "Something went wrong on our side. Try again in a minute.";
-  if (!(request.headers.get("accept") || "").includes("text/html")) return Response.json({ error: text }, { status: 500, headers });
-  return new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Something went wrong</title>
-<style>:root{color-scheme:light dark}body{font:17px/1.5 system-ui,sans-serif;max-width:26em;margin:20vh auto 0;padding:0 24px}h1{font-size:28px;line-height:1.2;margin:0 0 8px}p{margin:0 0 24px}a{color:light-dark(#1f7a5a,#5fcfa0)}</style>
-<h1>Something went wrong</h1><p>It's on our side, and we've been told about it. Try again in a minute.</p><a href="">Try again</a></html>`,
-    { status: 500, headers: { ...headers, "content-type": "text/html; charset=utf-8" } }
-  );
-}
-
-// A personal connector URL from before OAuth-only. Clients show the message (JSON-RPC error) where they can.
-function retiredUrl(address: string) {
-  const message = `Personal connector URLs no longer work. Remove this connector, add ${address} instead, and sign in with Intervals.icu. You stay a member; no invite code needed.`;
-  return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message } }, { status: 410 });
+  // The connector: its own Worker when there is one (env.MCP), whichever address the request came in at.
+  if (env.MCP?.fetch) return env.MCP.fetch(request);
+  return answerConnector(request, joined(env, ctx));
 }

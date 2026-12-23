@@ -3,7 +3,7 @@
 // Standard OAuth 2 authorization code flow with PKCE against Intervals.icu's app (the same app as Watts Next's
 // webhook: INTERVALS_CLIENT_ID / INTERVALS_CLIENT_SECRET). Intervals.icu answers with a Bearer token that doesn't
 // expire and has no refresh token, plus the athlete's id and name. Storing it is up to the caller (tokenRenewed in
-// src/bridge.ts).
+// src/users.ts and src/train/account.ts).
 //
 // The redirect URI to register on the app (Settings → Manage App): <origin><base>/intervals/callback,
 // https://watts-next.cc/mcp/intervals/callback for the connector, and for its earlier address
