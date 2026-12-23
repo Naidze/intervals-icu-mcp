@@ -6,6 +6,7 @@
 // The texts are written from the plan and the data by rules, not by an AI: they're always right and cost nothing.
 // Riders without a device signed up cost one KV read per run and nothing else.
 
+import { report } from "./alerts.js";
 import { intervals } from "../intervals/api.js";
 import { addDays, hm, plainDates } from "../util.js";
 import { isCommute } from "./adapt.js";
@@ -124,7 +125,7 @@ export async function runAndTell(env: Env, owner: any, today: Day, tz: string, o
   const tell = wants(await loadPush(env), "change");
   const before = tell ? todayState(await loadPlan(env), today) : null;
   const plan = await runDaily(env, owner, today, opts);
-  if (tell && plan) await tellChange(env, plan, before, today, tz).catch((e) => console.log("change message failed:", String(e?.message || e)));
+  if (tell && plan) await tellChange(env, plan, before, today, tz).catch((e) => report(env, "Sending messages", e));
   return plan;
 }
 export async function tellChange(env: Env, plan: Plan, before: TodayState, today: Day, tz: string, hour = localHour(tz)) {

@@ -53,6 +53,21 @@ export async function workersAIUsage(env: Env, now = new Date()) {
   }
 }
 
+// Requests to this Worker that Cloudflare stopped or that crashed, by reason: what the Worker can't notice itself, like
+// running out of computing time. Null without a token.
+const CRASHES: Record<string, string> = { exceededResources: "over the free plan's limits", scriptThrewException: "crashed", internalError: "failed at Cloudflare" };
+export async function workerCrashes(env: Env, from: Date, to: Date): Promise<{ n: number; why: string } | null> {
+  if (!env.CF_API_TOKEN) return null;
+  const acct = await accountId(env);
+  if (!/^[a-f0-9]{32}$/i.test(acct)) return null;
+  const q = `{viewer{accounts(filter:{accountTag:"${acct}"}){workersInvocationsAdaptive(limit:100,filter:{scriptName:"intervals-mcp",datetime_geq:"${from.toISOString()}",datetime_lt:"${to.toISOString()}"}){sum{requests}dimensions{status}}}}}`;
+  const body = await call(env, "/graphql", { method: "POST", body: JSON.stringify({ query: q }) });
+  if (body?.errors?.length) throw new Error(`Cloudflare: ${body.errors[0].message}`);
+  const by: Record<string, number> = {};
+  for (const r of body?.data?.viewer?.accounts?.[0]?.workersInvocationsAdaptive || []) if (CRASHES[r.dimensions?.status]) by[r.dimensions.status] = (by[r.dimensions.status] || 0) + (Number(r.sum?.requests) || 0);
+  return { n: Object.values(by).reduce((a, b) => a + b, 0), why: Object.entries(by).map(([k, n]) => `${n} ${CRASHES[k]}`).join(", ") };
+}
+
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
 // "15 h 33 min" until 00:00 UTC.
 export function untilReset(now = new Date()) {
