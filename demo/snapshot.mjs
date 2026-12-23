@@ -96,6 +96,7 @@ const { default: worker } = await import("../src/index.js");
 const { generatePlan, parseGoalForm, allSessions } = await import("../src/train/plan.js");
 const { savePlan, loadPlan } = await import("../src/train/sync.js");
 const { runDaily } = await import("../src/train/daily.js");
+const { CONSENT_V } = await import("../src/train/consent.js");
 const { chat } = await import("../src/train/gemini.js");
 const { categoriesFor, flatten, libraryFor, workoutById } = await import("../src/train/workouts.js");
 const { EXERCISES } = await import("../src/train/exercises.js");
@@ -849,7 +850,7 @@ async function withSample(route, draw) {
 }
 
 // ---------- crawl and write ----------
-const SKIP = [/^\/settings\//, /^\/privacy/, /^\/logout/, /^\/login/, /^\/coach\/reply/, /^\/refresh/];
+const SKIP = [/^\/settings\//, /^\/logout/, /^\/login/, /^\/coach\/reply/, /^\/refresh/];
 // Pages the no-plan demo links to in the main one.
 const IN_MAIN = EVENING ? [new RegExp(`^/(?!(day|share)/${TODAY}|$)`)] : DAILY ? [/^\/workouts/] : [];
 // "Ask" on a finished ride opens the coach with a question about it: the question, with the canned answer.
@@ -878,7 +879,7 @@ const RIDER = "i7", RIDER_SID = "1".repeat(48);
   const month = TODAY.slice(0, 7);
   for (const [k, v] of [...store]) if (/^train:(?!sid:|owner|u:|rider|vapid|webhook)/.test(k)) store.set(`train:u:${RIDER}:${k.slice(6)}`, v);
   store.set(`train:u:${RIDER}:claude-use:${month}`, JSON.stringify({ msgs: 24, input: 31000, cacheRead: 210000, cacheWrite: 46000, output: 9800 }));
-  store.set("train:rider:" + RIDER, JSON.stringify({ name: "Demo Rider", athleteId: RIDER, accessToken: "demo", garminKey: "demo-garmin", garminSavedAt: "2026-11-01T00:00:00Z", anthropicKey: "demo", anthropicSavedAt: "2026-12-01T00:00:00Z" }));
+  store.set("train:rider:" + RIDER, JSON.stringify({ name: "Demo Rider", athleteId: RIDER, accessToken: "demo", garminKey: "demo-garmin", garminSavedAt: "2026-11-01T00:00:00Z", anthropicKey: "demo", anthropicSavedAt: "2026-12-01T00:00:00Z", consent: { v: CONSENT_V, at: "2026-12-23T00:00:00Z" } }));
   store.set("train:riders", JSON.stringify({ [RIDER]: { name: "Demo Rider", approved: true, at: "2026-11-01T00:00:00Z" } }));
   store.set("train:sid:" + (await sha256(RIDER_SID)), JSON.stringify({ athleteId: RIDER }));
 }
@@ -899,6 +900,7 @@ while (queue.length) {
     const r = (rel || "/").replace(/&#39;/g, "%27").replace(/&amp;/g, "&"); // JSX pages write & in links as &amp; (valid HTML)
     const ask = r.startsWith("/coach?ask=") ? r.slice("/coach".length) : "";
     if (ask) askLinks.push([route, r]);
+    if (/^\/(terms|privacy)$/.test(r)) return `href="https://watts-next.cc${r}"`; // the real ones, not copies
     if (SKIP.some((re) => re.test(r))) return `href="#" data-demo-off`;
     if (/\.(png|webmanifest|js)(\?|$)/.test(r)) return all;
     const sp = staticPath(r);
