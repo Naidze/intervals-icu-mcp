@@ -2,6 +2,7 @@
 // The sizes are those of body.ts (centimetres of the simple figure) times the body's scale, so both figures agree.
 import * as THREE from "three";
 import { ROLLER_R } from "../rolls.ts";
+import { middle, sizeOf } from "./ball.js";
 import { lengthOf } from "./roller.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
@@ -128,7 +129,7 @@ export function props(x, S) {
   if (pr === "bar-hip") flat(28, 66, 42, 46);
   if (pr === "bench-c") flat(2, 36, 38, 46);
   if (pr === "box") { const b = add(new RoundedBoxGeometry(48, 26, 48, 2, 0.8), "wood"); b.position.set(32, 13, 0); }
-  if (pr === "wall" || pr === "wall-b") {
+  if (pr === "wall" || pr === "wall-b" || pr === "gball-wall") {
     const X = pr === "wall" ? 50.5 : -33.5, tall = add(new THREE.BoxGeometry(5, 150, 84), "wall"), low = add(new THREE.BoxGeometry(5, 2, 84), "wall");
     tall.position.set(X, 75, 0);
     low.position.set(X, 1, 0);
@@ -277,6 +278,22 @@ export function props(x, S) {
     on(({ p }) => {
       spin.position.set(p.o[0] - 120, ROLLER_R, p.o[1]);
       along ? (spin.rotation.x = p.o[1] / ROLLER_R) : (spin.rotation.z = -(p.o[0] - 120) / ROLLER_R);
+    });
+  }
+  if (pr === "mball" || pr?.startsWith("gball")) {
+    // Rings round the gym ball and a seam with a grip pattern on the medicine ball, so you see them turn.
+    const gym = pr !== "mball", r = sizeOf(pr), b = new THREE.Group(), spin = new THREE.Group();
+    add(new THREE.SphereGeometry(r, 64, 48), gym ? "foam" : "rubber", b);
+    if (gym) for (let i = -4; i <= 4; i++) { const h = i * r * 0.15, m = add(new THREE.TorusGeometry(Math.sqrt(r * r - h * h), 0.42, 8, 72), "groove", b); m.position.z = h; m.castShadow = false; }
+    else for (const [h, w] of [[0, 1.1], [r * 0.52, 0.45], [-r * 0.52, 0.45]]) { const m = add(new THREE.TorusGeometry(Math.sqrt(r * r - h * h) - w * 0.55, w, 10, 64), h ? "groove" : "foam", b); m.position.z = h; m.castShadow = false; }
+    b.rotation.set(0.5, gym ? 0.35 : 0.7, 0);
+    spin.add(b);
+    g.add(spin);
+    on(({ p, plan }) => {
+      const c = plan.ball ? local(plan.ball) : middle(p, pr, 1);
+      spin.position.copy(c);
+      // On the floor it rolls; down the wall too.
+      if (gym) spin.rotation.set(c.z / r, 0, pr === "gball" ? -c.x / r : c.y / r);
     });
   }
   if (pr === "curl-m") { board(P(78, 132.5), P(182, 132.5), 3.5, 17); legs([90, 170], 136, 13); roller(1, P(90, 140, 13)); handles((p, s) => V(p.x, 171.5 - 135, 14 * s)); }

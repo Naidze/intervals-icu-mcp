@@ -3,6 +3,7 @@
 // shells. Runs in the browser (stage.js draws it) and in the tests; no DOM here.
 
 import type { Move, Muscle, Pose, XY, XYZ } from "./poses.js";
+import { GYM_R, MED_R } from "./balls.js";
 import { ROLLER_R } from "./rolls.js";
 
 type RGB = [number, number, number];
@@ -51,8 +52,16 @@ function between(x: Move, ph: number): [Pose, Pose, number] {
   }
   return [A, B, k];
 }
+/** One smooth line through all the poses and back to the first. */
+function flowing(fr: any[], ph: number): Pose {
+  const n = fr.length, s = ph * n, i = Math.floor(s), u = s - i, o: any = {}, [a, b, c, d] = [i - 1, i, i + 1, i + 2].map((q) => fr[((q % n) + n) % n]);
+  const at = (p: number, q: number, r: number, t: number) => q + (u * (r - p + u * (2 * p - 5 * q + 4 * r - t + u * (3 * (q - r) + t - p)))) / 2;
+  for (const q in b) o[q] = Array.isArray(b[q]) ? b[q].map((v: number, j: number) => at(a[q][j], v, c[q][j], d[q][j])) : at(a[q], b[q], c[q], d[q]);
+  return o;
+}
 /** The pose at a moment of one round. */
 export function poseAt(x: Move, ph: number): Pose {
+  if (x.flow) return flowing(x.fr, ph);
   const [A, B, k]: any = between(x, ph), o: any = {};
   for (const q in A) o[q] = Array.isArray(A[q]) ? mix(A[q], B[q] || A[q], k) : A[q] + ((B[q] ?? A[q]) - A[q]) * k;
   return o;
@@ -605,6 +614,9 @@ export function build(x: Move, ph: number, C: Colors, yaw = 0, { muscles = false
     const [x0, z] = [p.o[0] - 120, p.o[1]], l = pr === "roller" ? 22 : x.hold ? 46 : 16;
     pr === "roller" ? cyl(G, [x0, ROLLER_R, z - l], [x0, ROLLER_R, z + l], ROLLER_R, C.prop, 32) : cyl(G, [x0 - l, ROLLER_R, z], [x0 + l, ROLLER_R, z], ROLLER_R, C.prop, 32);
   }
+  const by = p.b ? P2(...p.b) : p.o && pr === "gball" ? ([p.o[0] - 120, GYM_R, p.o[1]] as XYZ) : null, br = pr === "mball" ? MED_R : GYM_R;
+  if (by && (pr === "mball" || pr?.startsWith("gball"))) ball(G, by, [0, 1, 0], [br, br, br], C.prop);
+  if (pr === "gball-wall") Math.sin(yaw) < -0.12 ? box(G, [-33.5, 1, 0], [2.5, 1, 46], C.wall) : box(G, [-33.5, 82, 0], [2.5, 82, 46], C.wall);
   if (pr === "band-h") band(G, [grip(j.near), grip(j.far)], C.prop);
   return G;
 }
@@ -613,7 +625,7 @@ export function build(x: Move, ph: number, C: Colors, yaw = 0, { muscles = false
 export function bounds(x: Move, at?: number[]): { at: XYZ; w: number; h: number; d: number } {
   const lo: XYZ = [1e9, 0, 1e9], hi: XYZ = [-1e9, 0, -1e9], C = {} as Colors;
   for (const k of ["skin", "shirt", "shorts", "shoe", "white", "eye", "hair", "lip", "main", "help", "body", "muscle", "prop", "prop2", "metal", "wall", "shadow"] as const) C[k] = [0, 0, 0];
-  const bare = { ...x, prop: x.prop?.startsWith("wall") || x.prop?.startsWith("bar") ? undefined : x.prop };
+  const bare: Move = { ...x, prop: x.prop === "gball-wall" ? "gball" : x.prop?.startsWith("wall") || x.prop?.startsWith("bar") ? undefined : x.prop };
   for (const ph of at || (x.fr.length > 2 ? x.fr.map((_, i) => i / x.fr.length) : [0, 0.5])) {
     const { p } = build(bare, ph, C);
     for (let i = 0; i < p.length; i++) {

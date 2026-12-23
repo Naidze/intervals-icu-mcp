@@ -23,9 +23,9 @@ const FIXED = new Set(["bar-up", "dip"]);
 // Hands near the floor that don't lean on it.
 const NOT_FLOOR = new Set(["butterfly", "hamst", "hollow", "fold", "russian"]);
 /** Hands that carry the body. */
-const BEARS = new Set("pushup kneepush incpush plank sideplank copenhagen birddog bear mclimb burpee adductor cobra dog calf calf2 calfst soleus soleusst anklerock".split(" "));
+const BEARS = new Set("pushup kneepush incpush plank sideplank copenhagen birddog bear mclimb burpee adductor cobra dog calf calf2 calfst soleus soleusst anklerock balltuck".split(" "));
 
-export function holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, trunk, fit }) {
+export function holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, trunk, fit, more = {} }) {
   const id = x.id, prop = x.prop, side = {}, legs = V(), inv = M.clone().invert();
   const at = (s) => B["upperarm01." + s].at;
   const joint = (s) => (s === "R" ? j.near : j.far);
@@ -59,12 +59,13 @@ export function holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, 
   both((s, r, z) => {
     side[s] = { ...natural(s), curl: fit.fingers || FREE };
     if (fit.hands) side[s].to.add(V(fit.hands[0], fit.hands[1], z * fit.hands[2]).multiplyScalar(scale));
+    if (more.arms) side[s].to.y += more.arms;
     if (fit.el) side[s].el = V(fit.el[0], fit.el[1], z * fit.el[2]);
     if (prop === "bar-sh") side[s].el = V(-0.45, -1, z * 0.2);
   });
   if (fit.hand) {
-    both((s, r, z) => Object.assign(side[s], fit.hand({ z, chest, B, up, M, hips, at: at(s), out: side, reach: r.a1 + r.a2, leg: ["hip", "knee", "ankle"].map((n) => world(j.near[n]).add(hips).sub(world(j.hips))) })));
-    return { side, legs, up, grip: side.grip };
+    both((s, r, z) => Object.assign(side[s], fit.hand({ z, p, prop, scale, chest, B, up, M, hips, at: at(s), out: side, reach: r.a1 + r.a2, leg: ["hip", "knee", "ankle"].map((n) => world(j.near[n]).add(hips).sub(world(j.hips))) })));
+    return { side, legs, up, grip: side.grip, ball: side.ball };
   }
 
   // ---- round a bar or a handle ----

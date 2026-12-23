@@ -606,7 +606,7 @@ const plan = generatePlan(parsed, PLAN_START);
 plan.ftpStart = FTP_START;
 // Strength: Monday is the rider's own coach's, Thursday is planned here for the equipment at home, with two half hours
 // of mobility a week.
-const KIT = ["dumbbells", "bench", "band", "pullbar"];
+const KIT = ["dumbbells", "bench", "band", "pullbar", "gymball", "medball"];
 store.set("train:kit", JSON.stringify(KIT));
 store.set("train:figure", "man");
 if (!DAILY) plan.gymAuto = { days: [4], mob: 30, fresh: false, kit: KIT, from: PLAN_START };
@@ -807,7 +807,7 @@ if (MAIN_PASS) {
 // their pages, also when they aren't in the lists.
 const PER_TYPE = 3;
 const GYM_SAMPLE = [
-  "s-learn", "s-glutes", "s-heavy-30", "s-keep-10", "s-sprint", "s-core", "s-calves", "s-hotel",
+  "s-learn", "s-glutes", "s-heavy-30", "s-keep-10", "s-sprint", "s-core", "s-calves", "s-hotel", "s-ball-core", "s-med-power",
   "m-pre-ride", "m-pre-run", "m-hips", "m-evening-30", "m-full-30", "m-roll-legs",
 ];
 const FULL = { ride: libraryFor("ride").length, run: libraryFor("run").length, session: GYM.length, exercise: EXERCISES.length };

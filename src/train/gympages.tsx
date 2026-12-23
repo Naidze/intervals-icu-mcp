@@ -123,13 +123,13 @@ export function gymLibraryPage(ctx: Ctx, kit: Kit[] | null, own: GymSession[]) {
   const list = [...mine, ...(yours ? [] : GYM)].filter((s) => s.kind === kind && (!cat || s.cat === cat[0]) && (!sport || s.sport === sport || s.sport === "both"))
     .map((s) => {
       const items = gymItems(s, kit || []);
-      return { s, items, min: gymMinutes(s, items), hay: fold([s.n, s.about, s.needs ? "foam roller rolling" : "", s.own ? "yours own" : cats.find((c) => c[0] === s.cat)![1], tag(s), ...items.map((i) => i.x.n)].join(" ")) };
+      return { s, items, min: gymMinutes(s, items), hay: fold([s.n, s.about, s.needs ? s.needs.map((k) => KIT[k]).join(" ") + (s.cat === "roll" ? " rolling" : "") : "", s.own ? "yours own" : cats.find((c) => c[0] === s.cat)![1], tag(s), ...items.map((i) => i.x.n)].join(" ")) };
     })
     .filter((x) => !len || len[2](x.min));
   const href = (c: string, d = len?.[0] || "") => `${base}/workouts${query({ s: kind, c, d, for: forDay, q: search })}`, c = yours ? "own" : cat?.[0] || sport;
   return listPage(ctx, {
     kind, kit, own, tab: "sessions", path: "/workouts", unit: "session", search, blurb: cat?.[2],
-    note: cat?.[0] === "roll" ? "with a foam roller" : kit?.length ? "fit your equipment" : "no equipment needed",
+    note: cat?.[0] === "roll" ? "with a foam roller" : cat?.[0] === "ball" ? "with a gym ball or a medicine ball" : kit?.length ? "fit your equipment" : "no equipment needed",
     shown: list.filter((x) => matches(x.hay, ws)).length,
     keep: { c, d: len?.[0] || "" },
     menus: (
