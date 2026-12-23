@@ -3027,7 +3027,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     assert(agreed(rec()), "signing in again doesn't ask again");
     assert(!agreed({ consent: { v: CONSENT_V - 1 } }) && mayUseData({}, "2026-12-30") && !mayUseData({}, "2026-12-31") && mayUseData(rec(), "2027-02-01"), "riders from before go on until 31 December, then only with their consent");
     // Riders agree to these companies by name. Another one here means: raise CONSENT_V, update the privacy policy, then this line.
-    assert(CONSENT_V + ":" + aiCompanies().map((c) => c.name).join() === "1:Cloudflare,Google,Anthropic" && Object.values(CHAINS).flat().every((x) => AI_COMPANIES[x.ai]), "the AI companies riders agreed to are the ones in use");
+    assert(CONSENT_V + ":" + aiCompanies().map((c) => c.name).join() === "1:Cloudflare,Anthropic" && Object.values(CHAINS).flat().every((x) => AI_COMPANIES[x.ai]), "the AI companies riders agreed to are the ones in use");
     html = await (await req("/watts-next/")).text();
   }
   assert(html.includes("Almost there, Rider") && !html.includes("Settings</span>"), "a rider waits until approved");
