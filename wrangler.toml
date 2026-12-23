@@ -16,6 +16,12 @@ routes = [
   { pattern = "naidzinavicius.dev/watts-next/*", zone_name = "naidzinavicius.dev" },
   { pattern = "naidzinavicius.dev/train", zone_name = "naidzinavicius.dev" },
   { pattern = "naidzinavicius.dev/train/*", zone_name = "naidzinavicius.dev" },
+  # Watts Next's own domain, and the names that lead to it (src/address.ts). Cloudflare makes their DNS records and
+  # certificates with the deploy; both zones are in the same account as this Worker.
+  { pattern = "watts-next.cc", custom_domain = true },
+  { pattern = "www.watts-next.cc", custom_domain = true },
+  { pattern = "wattsnext.cc", custom_domain = true },
+  { pattern = "www.wattsnext.cc", custom_domain = true },
   # OAuth discovery documents that RFC 8414 / RFC 9728 place at the domain root
   # (/.well-known/oauth-*/intervals-mcp...). Only these two paths; the rest of /.well-known stays on GitHub Pages.
   { pattern = "naidzinavicius.dev/.well-known/oauth-authorization-server*", zone_name = "naidzinavicius.dev" },

@@ -9,6 +9,10 @@ import { TssPop } from "./cards.js";
 import { FIGURE_V } from "./figure/figure.gen.js";
 import { TAILWIND_CSS } from "./styles/tailwind.gen.js";
 
+/** The 3D athlete's script. Its files are looked up beside it and are kept at /watts-next/athlete (public/), so on
+ * Watts Next's own domain, where pages are at the root, the script is asked for there too (address.ts). */
+export const figureSrc = (base: string) => `${base || "/watts-next"}/figure.js?v=${FIGURE_V}`;
+
 // Main navigation: a side nav on wide screens (grouped, with the next ride under it) and a bottom tab bar on
 // phones. Settings sits at the foot of the side nav. On phones the rider picks four tabs (Settings, Phone tabs);
 // the fifth is More, a sheet with every other page and Settings.
@@ -330,7 +334,7 @@ export function trainPage(base: string, title: string, inner: Child, { active = 
         {active == null ? null : <script dangerouslySetInnerHTML={{ __html: TABS_JS }} />}
         {active == null ? null : <script dangerouslySetInnerHTML={{ __html: PAGES_JS }} />}
         {/data-st(ill|age)=/.test(body) ? <Raw html={FIGURE_SLOT} /> : null}
-        {/data-st(ill|age)=/.test(body) ? <script src={`${base}/figure.js?v=${FIGURE_V}`} defer /> : null}
+        {/data-st(ill|age)=/.test(body) ? <script src={figureSrc(base)} defer /> : null}
         {body.includes('class="hov"') ? <script dangerouslySetInnerHTML={{ __html: HOVER_JS }} /> : null}
         {body.includes('class="ring ') ? <script dangerouslySetInnerHTML={{ __html: RING_JS }} /> : null}
       </body>

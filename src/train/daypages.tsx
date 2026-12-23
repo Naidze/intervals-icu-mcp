@@ -286,7 +286,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
       w.name,
       <>
         {top}
-        {debrief && base ? <ActRow title="Go deeper" sub="Your coach has these numbers." button="Ask" label="Ask your coach about this ride" href={askHref(base, date)} /> : null}
+        {debrief ? <ActRow title="Go deeper" sub="Your coach has these numbers." button="Ask" label="Ask your coach about this ride" href={askHref(base, date)} /> : null}
         {a ? <ActRow title="Share" sub="Post it to your story, on a photo or as a sticker." button="Share" label={`Share this ${noun}`} href={`${base}/share/${date}`} /> : null}
         {a?.ids?.length ? <ActRow title="Not this workout?" sub="Keep it as an extra ride." button="Remove from plan" action={post} fields={{ action: "unmatch" }} /> : null}
       </>

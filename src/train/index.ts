@@ -126,9 +126,9 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
     return redirect(base + "/", { "set-cookie": await startSession(env, base) });
   }
   // "Sign in with Intervals.icu": the callback is the connector's (<BASE_PATH>/intervals/callback, the redirect URL
-  // registered on the app), which signs the rider in here, see wattsSignIn.
+  // registered on the app), which signs the rider in here, see wattsSignIn. Watts Next's own domain has its own.
   if (path === "/login/intervals" && method === "GET" && intervalsOAuthReady(env)) {
-    return startIntervalsSignIn(env, callbackUri(request, BASE_PATH, env), { purpose: "watts", base });
+    return startIntervalsSignIn(env, base ? callbackUri(request, BASE_PATH, env) : url.origin + "/intervals/callback", { purpose: "watts", base });
   }
 
   const session = await getSession(request, env);
@@ -592,7 +592,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/settings/pace" && method === "POST") return savePace(ctx, await request.formData());
   if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await request.formData());
   if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await request.formData());
-  if (path.startsWith("/push/") && method === "POST") return pushAction(request, env, path);
+  if (path.startsWith("/push/") && method === "POST") return pushAction(request, env, path, base);
   if (path === "/settings/push" && method === "POST") return savePushKinds(ctx, request);
   if (path === "/settings/tabs" && method === "POST") return saveTabs(ctx, await request.formData());
   if (path === "/settings/figure" && method === "POST") {
@@ -837,12 +837,12 @@ async function ridersAction({ sharedEnv, base }: any, form: any) {
 
 // Notifications on one device: on (the browser's subscription), off, and a test message to it. Called from the
 // Settings card's script (PUSH_JS in settingspage.tsx), answered as JSON.
-async function pushAction(request: Request, env: Env, path: string) {
+async function pushAction(request: Request, env: Env, path: string, base: string) {
   const x = await request.json<any>().catch(() => null);
   if (!x?.endpoint) return Response.json({ ok: false }, { status: 400 });
   if (path === "/push/on") {
     if (!validSub(x)) return Response.json({ ok: false }, { status: 400 });
-    await addDevice(env, x, await sessionHash(request));
+    await addDevice(env, x, await sessionHash(request), !base);
     return Response.json({ ok: true });
   }
   if (path === "/push/off") {

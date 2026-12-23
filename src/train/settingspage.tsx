@@ -1,6 +1,7 @@
 // Watts Next's account pages: sign-in, waiting for approval, and Settings (the owner's and a rider's).
 // The handlers that save what these forms send stay in index.ts.
 
+import { OLD_HOST } from "../config.js";
 import { ActionList, ActRow, DEFAULT_TABS, OPEN_JS, TAB_PAGES, TabsPreview, cleanTabs, shownTabs, tabName, trainPage } from "./layout.js";
 import { dayLabel } from "./planpages.js";
 import { ThrError } from "./cards.js";
@@ -73,6 +74,7 @@ export function loginPage(base: string, env: Env, err = "", status = 200, cookie
             <a class="btn block text-center" href={`${base}/login/intervals`}>Sign in with Intervals.icu</a>
             <p class="note">New here? Sign in to ask to join. You can start once you're approved.</p>
             {showToken ? tokenForm : null}
+            {!base && env.WATTS_MOVED === "1" ? <p class="note">Used Watts Next at {OLD_HOST}? This is its new address, and your plan is here. Sign in once more. On a phone, add it to your home screen again and turn notifications back on in Settings.</p> : null}
           </>
         ) : (
           tokenForm

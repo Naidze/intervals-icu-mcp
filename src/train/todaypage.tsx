@@ -114,7 +114,7 @@ function FeelSlider({ feel }: { feel?: number | null }) {
 // led to the ride on the day now gives the reason (an older change may be about a ride that was replaced again),
 // and a ride by the same name as the one planned isn't called adjusted.
 // A ride still to do gets a button to put the planned workout back (it stays put: a manual change isn't eased again).
-function AdaptedNote({ plan, todays, today, base = "" }: { plan: any; todays: any[]; today: string; base?: string }) {
+function AdaptedNote({ plan, todays, today, base }: { plan: any; todays: any[]; today: string; base?: string }) {
   const s = todays.find((x) => x.adapted && x.original && x.status !== "skipped");
   if (!s) return null;
   const now = workoutById(s.workoutId)?.name || "", was = workoutById(s.original)?.name || "";
@@ -133,7 +133,7 @@ function AdaptedNote({ plan, todays, today, base = "" }: { plan: any; todays: an
     </>
   );
   // A ride still to do: the note is a footer-style row, the reason on the left and "Bring back" on the right.
-  if (base && s.status === "planned" && s.date >= today)
+  if (base != null && s.status === "planned" && s.date >= today)
     return (
       <form method="post" action={`${base}/day/${s.date}`} class="flash flashfoot">
         <input type="hidden" name="action" value="set" />
