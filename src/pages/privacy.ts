@@ -46,7 +46,6 @@ export function privacyPage(base: string, home: string | null = null) {
       rows([
         ["Intervals.icu", "Where your training data comes from, and where planned workouts and changes are saved."],
         ["Cloudflare", "Runs the app and stores its data. It also emails the person who runs the app your name when you ask to join, and runs the free AI models that write most of the coach's answers and notes, and doesn't use what they're sent to train models."],
-        ["Google Gemini", "A backup when the other AI models fail. On the free tier used here, Google may use what it's sent to improve its products, and people at Google may read it."],
         ["Anthropic (Claude)", "Only if you add your own Anthropic key in Watts Next. Claude then answers your chat and reads workout photos first, and is a backup for the rest, under your own Anthropic account."],
         ["Garmin", "Only if you add a Garmin key. It's used to read your own data."],
         ["Your browser's push service", "Only if you turn on notifications. Apple, Google, Mozilla or Microsoft delivers them, encrypted so that only your device can read them."],

@@ -1,7 +1,7 @@
 // The AI coach on top of the rule-based one: a short daily note, the daily review, and a chat that can look at
-// and change the plan. Workers AI and Gemini, in the order ai-config.js sets; this file also talks to Gemini.
-// Needs the GEMINI_API_KEY secret; without it (or when the free tier says no) everything else works as before.
-// The plan logic never depends on Gemini: it only explains, and acts through the same checked functions as the buttons.
+// and change the plan. Which models answer, and in what order, is in ai-config.ts. (The file's name is from when
+// Google's Gemini was the only one; it isn't used any more.)
+// The plan logic never depends on the AI: it only explains, and acts through the same checked functions as the buttons.
 
 import { addDays } from "../util.js";
 import { isStrengthDay, sessionsOn } from "./adapt.js";
@@ -24,26 +24,13 @@ import { nightChoice, nightText, setNight } from "./night.js";
 import { addFact, brainLine, forgetByText, isBranch, loadBrain, BRANCHES, type Brain } from "./brain.js";
 import type { Day, Env, Plan, Week } from "../types.js";
 
-const API = "https://generativelanguage.googleapis.com/v1beta/models";
-// Google retires model versions, so the model isn't hard-wired: GEMINI_MODEL if set, else the last model
-// that worked (KV), else the "flash-latest" alias. When a model is gone (404), we ask Google's own model
-// list for the newest Flash model this key can use, remember it, and try again once.
-const DEFAULT_MODEL = "gemini-flash-latest";
-const MODEL_KEY = "train:gemini-model";
-export const hasGemini = (env: Env) => !!env.GEMINI_API_KEY;
-// Any AI for the coach: Workers AI or Gemini (either alone works too).
-export const hasCoachAI = (env: Env) => hasGemini(env) || hasWorkersAI(env) || hasClaude(env);
-// The AIs to ask, in order (ai-config.js, or the AI_FIRST variable): only those set up.
-export const aiFirst = (env: Env) => ((env.AI_FIRST || AI_CONFIG.first) === "gemini" ? "gemini" : "workers-ai");
-export function aiOrder(env: Env) {
-  const order = aiFirst(env) === "gemini" ? ["gemini", "workers-ai"] : ["workers-ai", "gemini"];
-  return order.filter((a) => (a === "gemini" ? hasGemini(env) : hasWorkersAI(env)));
-}
+// Any AI for the coach: Workers AI, or Claude with the rider's key.
+export const hasCoachAI = (env: Env) => hasWorkersAI(env) || hasClaude(env);
 // Workers AI's free daily allowance (10,000 neurons for the whole Cloudflare account) is used up. Cloudflare
 // answers with error 4006 (older: 3036) and the words "daily free allocation".
 export const isWorkersQuota = (e: any) => /\b(3036|4006)\b|neurons|daily free allocation/i.test(String(e?.message || e || ""));
-// Once it is used up, Workers AI is skipped until the allowance resets at 00:00 UTC, so Gemini gets the rider's
-// whole wait instead of what's left after Workers AI says no. Shared by all riders (rider.js SHARED).
+// Once it is used up, Workers AI is skipped until the allowance resets at 00:00 UTC, so Claude (with
+// the rider's key) gets the whole wait instead of what's left after Workers AI says no. Shared by all riders (rider.js SHARED).
 const OUT_KEY = "train:ai-out";
 const untilMidnightUTC = () => Math.max(60, Math.ceil(((() => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1); })() - Date.now()) / 1000));
 // Models resting after a failure and why each failed ("took too long", so the note under a backup's answer can say
@@ -55,21 +42,17 @@ async function readCool(env: Env): Promise<{ until: Record<string, number>; why:
   return v.until ? { until: v.until || {}, why: v.why || {} } : { until: v, why: {} };
 }
 const stepKey = (st: any) => `${st.ai}:${st.model || "main"}`;
-// The steps of a job's chain (ai-config.js CHAINS) with their models: only AIs set up, no model twice, Gemini's
-// steps first when AI_FIRST says so.
+// The steps of a job's chain (ai-config.js CHAINS) with their models: only AIs set up, no model twice.
 export function aiSteps(env: Env, job: string) {
-  const wm: Record<string, string> = { first: env.WORKERS_FIRST_MODEL ?? AI_CONFIG.firstModel, main: env.WORKERS_AI_MODEL || AI_CONFIG.workersModel, chat: env.WORKERS_CHAT_MODEL || AI_CONFIG.chatModel, spare: env.WORKERS_SPARE_MODEL ?? AI_CONFIG.spareModel, chatSpare: env.WORKERS_CHAT_SPARE_MODEL ?? AI_CONFIG.spareChatModel };
-  // The chat's spare is another model than its first one.
-  if (wm.chatSpare && wm.chatSpare === wm.chat) wm.chatSpare = wm.chat === AI_CONFIG.spareModel ? AI_CONFIG.spareChatModel : AI_CONFIG.spareModel;
+  const wm: Record<string, string> = { chat: env.WORKERS_CHAT_MODEL || AI_CONFIG.chatModel, first: env.WORKERS_FIRST_MODEL || AI_CONFIG.firstModel, gemma: AI_CONFIG.chatModel, scout: AI_CONFIG.firstModel };
   const seen = new Set();
-  const steps = (CHAINS[job] || CHAINS.background)
-    .map((st: any) => ({ ...st, model: st.ai === "claude" ? claudeModel(env) : st.ai === "workers-ai" ? wm[st.use] || "" : st.use === "lite" ? env.GEMINI_LITE_MODEL || AI_CONFIG.geminiLiteModel : null }))
-    .filter((st: any) => (st.ai === "claude" ? hasClaude(env) : st.ai === "gemini" ? hasGemini(env) : hasWorkersAI(env) && st.model))
+  return (CHAINS[job] || CHAINS.background)
+    .map((st: any) => ({ ...st, model: st.ai === "claude" ? claudeModel(env) : wm[st.use] }))
+    .filter((st: any) => (st.ai === "claude" ? hasClaude(env) : hasWorkersAI(env)))
     .filter((st: any) => !seen.has(stepKey(st)) && seen.add(stepKey(st)));
-  return aiFirst(env) === "gemini" ? [...steps.filter((st: any) => st.ai === "gemini"), ...steps.filter((st: any) => st.ai !== "gemini")] : steps;
 }
 // What to call a step's model for the rider.
-export const stepName = (st: any) => (st?.ai === "gemini" ? (/lite/.test(st.model || "") ? "Gemini Flash-Lite" : "Gemini") : MODEL_NAMES[st?.model] || AI_NAMES[st?.ai] || "the AI");
+export const stepName = (st: any) => MODEL_NAMES[st?.model] || AI_NAMES[st?.ai] || "the AI";
 const cooldown = (env: Env) => Number(env.AI_COOLDOWN_MS ?? AI_CONFIG.cooldownMs) || 0;
 // KV that may be missing or fail: null instead of an error (the AI still gets asked).
 const kvGet = async (env: Env, key: string, type?: "json"): Promise<any> => {
@@ -84,17 +67,17 @@ const kvPut = async (env: Env, key: string, value: string, opts: any) => {
     await env.USERS?.put?.(key, value, opts);
   } catch {}
 };
-// The steps to try right now: without Workers AI while its daily allowance is used up (when Gemini is there),
+// The steps to try right now: without Workers AI while its daily allowance is used up (when Claude is there),
 // and without models resting after a recent failure (unless that leaves nothing). skipped: [{ ai, e }] for the
 // message to the rider.
 export async function liveSteps(env: Env, job: string) {
   const all = aiSteps(env, job);
   const [out, cool] = await Promise.all([
-    all.some((st: any) => st.ai === "gemini") && all.some((st: any) => st.ai === "workers-ai") ? kvGet(env, OUT_KEY) : null,
+    all.some((st: any) => st.ai === "claude") && all.some((st: any) => st.ai === "workers-ai") ? kvGet(env, OUT_KEY) : null,
     cooldown(env) ? readCool(env) : null,
   ]);
   const skipped = out ? [{ ai: "workers-ai", e: new Error(`daily free allocation used up (since ${out})`) }] : [];
-  // Models resting after a recent failure are named in the message too ("GLM 4.7 Flash was resting after a
+  // Models resting after a recent failure are named in the message too ("Gemma 4 was resting after a
   // recent failure"), so a failure doesn't look like the model was never asked.
   // Claude never rests: it's the rider's own paid key, so every message tries it and says why when it fails.
   const usable = out ? all.filter((st: any) => st.ai !== "workers-ai") : all;
@@ -106,14 +89,14 @@ export async function liveSteps(env: Env, job: string) {
   return { steps: rested.length ? rested : usable, skipped: [...skipped, ...resting.map((st: any) => ({ ai: st.ai, model: st.model, e: restErr(st) }))], resting };
 }
 // After a failure: a used-up Workers AI allowance is remembered until midnight UTC; a model that was slow or
-// broke rests for a while (cooldownMs). A request Gemini refused as bad is our fault, not the model's.
+// broke rests for a while (cooldownMs).
 async function noteFail(env: Env, st: any, e: any) {
   if (st.ai === "workers-ai" && isWorkersQuota(e)) {
     await kvPut(env, OUT_KEY, new Date().toISOString(), { expirationTtl: untilMidnightUTC() });
     return;
   }
   const ms = cooldown(env);
-  if (!ms || st.ai === "claude" || (st.ai === "gemini" && !fallsBack(e))) return;
+  if (!ms || st.ai === "claude") return;
   const now = Date.now();
   const old = await readCool(env);
   const until: Record<string, number> = Object.fromEntries(Object.entries(old.until).filter(([, t]) => (t as number) > now));
@@ -124,11 +107,6 @@ async function noteFail(env: Env, st: any, e: any) {
 }
 // Workers AI's allowance is for the whole account: once one model hits it, the others would too.
 const outOfNeurons = (st: any, fails: any) => st.ai === "workers-ai" && fails.some((f: any) => f.ai === "workers-ai" && isWorkersQuota(f.e));
-// The AIs to ask right now (one per AI), for code that only needs the order.
-export async function liveOrder(env: Env, job = "background") {
-  const { steps, skipped } = await liveSteps(env, job);
-  return { order: [...new Set(steps.map((st: any) => st.ai))], skipped };
-}
 // Every AI that was asked failed: fails is [{ ai, e }] in the order they were asked, so the rider can be told
 // which one failed and why (not only the last one).
 export class AIFailed extends Error {
@@ -142,65 +120,8 @@ export class AIFailed extends Error {
   }
 }
 
-// Worth handing over to Workers AI: busy, out of quota, or a Gemini fault rather than a bad request.
-const fallsBack = (e: any) => !!e && (e.busy || e.status === 429 || e.status >= 500 || e.status === 404 || !e.status);
-export async function geminiModel(env: Env) {
-  return env.GEMINI_MODEL || AI_CONFIG.geminiModel || (await env.USERS.get(MODEL_KEY).catch(() => null)) || DEFAULT_MODEL;
-}
-
-// From a models.list response, the Flash models for generateContent, best first: stable before preview,
-// full before lite, newest version first. Bare ids ("gemini-3-flash").
-export function rankFlash(models: any) {
-  const ok = (models || []).filter(
-    (m: any) =>
-      (m.supportedGenerationMethods || []).includes("generateContent") &&
-      /^models\/gemini-(\d+(\.\d+)?-)?flash/.test(m.name || "") &&
-      !/(image|tts|audio|live|thinking|embedding|exp)/.test(m.name)
-  );
-  const ver = (n: string) => Number((n.match(/gemini-(\d+(?:\.\d+)?)-/) || [])[1] || 0);
-  // Stable, then full (not lite), then newest version, then the plain id over a dated one; the -latest alias last.
-  const rank = (n: string) => [/preview/.test(n) ? 1 : 0, /lite/.test(n) ? 1 : 0, -ver(n), /-\d{3}$|-\d{2}-\d{4}$/.test(n) ? 1 : 0];
-  ok.sort((a: any, b: any) => {
-    const ra = rank(a.name), rb = rank(b.name);
-    for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] - rb[i];
-    return 0;
-  });
-  return ok.map((m: any) => m.name.replace(/^models\//, ""));
-}
-export const pickFlash = (models: any) => rankFlash(models)[0] || null;
-
-async function listModels(env: Env) {
-  const out = [];
-  let page = "";
-  for (let i = 0; i < 5; i++) {
-    const res = await fetch(`${API}?pageSize=200${page ? "&pageToken=" + encodeURIComponent(page) : ""}`, { headers: { "x-goog-api-key": env.GEMINI_API_KEY! } });
-    if (!res.ok) break;
-    const data = await res.json<any>();
-    out.push(...(data.models || []));
-    if (!(page = data.nextPageToken)) break;
-  }
-  return out;
-}
-
-async function call(env: Env, model: any, body: any, thinking: boolean, opts: any = {}) {
-  const generationConfig = {
-    temperature: 0.4,
-    maxOutputTokens: opts.maxTokens || (thinking ? 900 : 4000),
-    ...(thinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-    ...(opts.json ? { responseMimeType: "application/json" } : {}),
-  };
-  return fetch(`${API}/${model}:generateContent`, {
-    method: "POST",
-    ...(opts.timeoutMs ? { signal: AbortSignal.timeout(opts.timeoutMs) } : {}),
-    headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY! },
-    body: JSON.stringify({ ...body, generationConfig }),
-  });
-}
-
-// Busy or out of quota: worth a retry, or another model.
-const BUSY = new Set([429, 500, 503, 504]);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-// A call that ran out of time (no status, so it falls back to Workers AI like any other Gemini fault).
+// A call that ran out of time.
 export class TooSlow extends Error {
   [k: string]: any;
   constructor(what: string) {
@@ -212,92 +133,11 @@ export const withTimeout = (p: any, ms: number, what: string) => {
   let t: any;
   return Promise.race([p, new Promise((_, rej) => (t = setTimeout(() => rej(new TooSlow(what)), Math.max(0, ms))))]).finally(() => clearTimeout(t));
 };
-const slowFetch = (e: any) => e?.name === "TimeoutError" || e?.name === "AbortError";
-
-export class GeminiError extends Error {
-  [k: string]: any;
-  constructor(status: number, model: any, text: any) {
-    super(`Gemini ${status} (${model}): ${text.slice(0, 200)}`);
-    this.status = status;
-    this.busy = BUSY.has(status);
-  }
-}
-
-async function attemptOnce(env: Env, model: any, body: any, opts: any) {
-  let res = await call(env, model, body, true, opts);
-  // A model that doesn't take a thinking budget: ask again without one.
-  if (res.status === 400 && /thinking/i.test(await res.clone().text())) res = await call(env, model, body, false, opts);
-  return res;
-}
-
-// opts: maxTokens, json, timeoutMs (per call), fast (chat: no waiting or trying other models when busy, so
-// Workers AI can answer instead while the rider waits).
-export async function generate(env: Env, body: any, opts: any = {}) {
-  try {
-    return await generateOnce(env, body, opts);
-  } catch (e: any) {
-    throw slowFetch(e) ? new TooSlow("Gemini") : e;
-  }
-}
-
-async function generateOnce(env: Env, body: any, opts: any) {
-  let model = opts.model || (await geminiModel(env));
-  const attempt = (e: Env, m: any, b: any) => attemptOnce(e, m, b, opts);
-  let res = await attempt(env, model, body);
-  let models: any = null;
-  const list = async () => (models = models || (await listModels(env).catch(() => [])));
-  if (res.status === 404 && !opts.model && !env.GEMINI_MODEL && !AI_CONFIG.geminiModel) {
-    const next = pickFlash(await list());
-    if (next && next !== model) {
-      model = next;
-      res = await attempt(env, model, body);
-      if (res.ok) await env.USERS.put(MODEL_KEY, model).catch(() => null);
-    }
-  }
-  // Overloaded or over quota: wait a moment and try once more, then up to two other Flash models
-  // (a lite one has its own quota and is rarely busy). The fallback isn't remembered: busy is temporary.
-  if (BUSY.has(res.status) && !opts.fast) {
-    await sleep(env.GEMINI_RETRY_MS ?? 1200);
-    res = await attempt(env, model, body);
-  }
-  // The rider is waiting and no other AI is left: no pause, but one go on a lite model (its own quota, rarely
-  // busy) in the time that's left.
-  if (BUSY.has(res.status) && opts.fast && opts.lastResort) {
-    const left = (opts.until || 0) - Date.now();
-    const lite = [...rankFlash(await list().catch(() => [])), "gemini-flash-lite-latest"].find((m) => /lite/.test(m) && m !== model);
-    if (lite && left > 2000) {
-      const r = await attemptOnce(env, lite, body, { ...opts, timeoutMs: Math.min(opts.timeoutMs || left, left) });
-      if (r.ok) [model, res] = [lite, r];
-    }
-  }
-  if (BUSY.has(res.status) && !opts.fast) {
-    const tried = new Set([model]);
-    const others = [...rankFlash(await list()), "gemini-flash-lite-latest"].filter((m) => !tried.has(m));
-    const picks = [...new Set([others.find((m) => !/lite/.test(m)), others.find((m) => /lite/.test(m))].filter(Boolean))];
-    for (const m of picks) {
-      const r = await attempt(env, m, body);
-      if (r.ok) {
-        [model, res] = [m, r];
-        break;
-      }
-    }
-  }
-  const text = await res.text();
-  if (!res.ok) throw new GeminiError(res.status, model, text);
-  const data = JSON.parse(text);
-  const parts = data?.candidates?.[0]?.content?.parts || [];
-  // MAX_TOKENS: the answer was cut off (thinking counts against the limit too), so JSON in it won't parse.
-  parts.finishReason = data?.candidates?.[0]?.finishReason || null;
-  return parts;
-}
-
 // Why one AI failed, in a few plain words. name: the model's name (default: the AI's).
 export function whyFailed(ai: string, e: any, name = AI_NAMES[ai] || "the AI") {
   if (ai === "workers-ai" && isWorkersQuota(e)) return "Workers AI's free daily allowance is used up (it resets at midnight UTC)";
   if (e?.rest) return e.why ? `${name} was resting (it ${e.why} a few minutes ago)` : `${name} was resting after a recent failure`;
   if (e?.timeout) return `${name} took too long`;
-  if (ai === "gemini" && e?.status === 429) return "Gemini's free quota is used up";
-  if (ai === "gemini" && e?.busy) return "Gemini's servers are busy";
   if (ai === "claude" && /credit balance/i.test(String(e?.message || ""))) return "Claude's API credit has run out";
   if (ai === "claude" && e?.status === 401) return "Claude's API key isn't valid";
   if (ai === "claude" && e?.status === 429) return "Claude's spend or rate limit was reached";
@@ -305,19 +145,18 @@ export function whyFailed(ai: string, e: any, name = AI_NAMES[ai] || "the AI") {
   if (e?.status) {
     // A bad request says what was wrong (an expired API key, a request it can't read): shown, so it can be fixed.
     const said = e.status >= 400 && e.status < 500 ? /"message":\s*"([^"]{1,140})/.exec(String(e.message || ""))?.[1] || String(e.message || "").replace(/^Claude:\s*\d+\s*/, "").replace(/\s*\(path:.*$/, "").slice(0, 140) : "";
-    return `${name} answered with error ${e.status}${said && !/^Gemini \d/.test(said) ? ` (${said.replace(/\.$/, "")})` : ""}`;
+    return `${name} answered with error ${e.status}${said ? ` (${said.replace(/\.$/, "")})` : ""}`;
   }
   const msg = String(e?.message || e || "").replace(/^(Ai)?Error:\s*/i, "").slice(0, 80);
   return `${name} failed${msg ? ` (${msg})` : ""}`;
 }
 const andList = (xs: any) => (xs.length < 2 ? xs.join("") : xs.length === 2 ? `${xs[0]} and ${xs[1]}` : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const clauseList = (xs: any) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")}, and ${xs.at(-1)}`);
-// Failures with the same reason, together: "Llama 4 Scout and Gemma 4 took too long". Gemini's steps all count as
-// "Gemini" here.
+// Failures with the same reason, together: "Llama 4 Scout and Gemma 4 took too long".
 export function failGroups(fails: any) {
   const groups: any = [];
   for (const f of fails) {
-    const name = f.ai === "gemini" ? "Gemini" : stepName(f);
+    const name = stepName(f);
     const tpl = whyFailed(f.ai, f.e, "\u0001");
     let g = groups.find((x: any) => x.ai === f.ai && x.tpl === tpl);
     if (!g) groups.push((g = { ai: f.ai, tpl, names: [], f }));
@@ -328,31 +167,24 @@ export function failGroups(fails: any) {
 
 // What to tell the rider when the AI couldn't answer. With every model's failure known (AIFailed), it names each
 // one and why; one model alone (or one reason) gets the plain message.
-export function geminiTrouble(e: any) {
+export function aiTrouble(e: any) {
   const fails = e?.fails;
   if (fails?.length) {
     const groups = failGroups(fails), names = [...new Set(groups.flatMap((g: any) => g.names))];
     if (fails.every((f: any) => f.e?.timeout)) return `The coach took too long to answer (${andList(names)} ${names.length > 1 ? "are" : "is"} slow right now). Try again in a minute`;
     if (groups.length > 1 || groups[0].names.length > 1) {
-      const later = fails.every((f: any) => (f.ai === "workers-ai" && isWorkersQuota(f.e)) || (f.ai === "gemini" && f.e?.status === 429));
+      const later = fails.every((f: any) => f.ai === "workers-ai" && isWorkersQuota(f.e));
       return `The coach couldn't answer: ${clauseList(groups.map((g: any) => g.tpl.replace("\u0001", andList(g.names))))}. Try again ${later ? "later" : "in a minute"}`;
     }
     const g = groups[0];
     e = g.f.e;
     if (isWorkersQuota(e)) return "Workers AI's free daily allowance is used up. It resets at midnight UTC";
-    if (e?.status === 429) return "Gemini's free quota is used up for now. Try again in a while";
-    if (e?.busy) return "Gemini's servers are busy right now. Try again in a minute";
     return `The coach couldn't answer right now: ${g.tpl.replace("\u0001", g.names[0])}`;
   }
   if (e?.timeout) return "The coach took too long to answer (the AI services are slow right now). Try again in a minute";
   if (isWorkersQuota(e)) return "Workers AI's free daily allowance is used up. It resets at midnight UTC";
-  if (e?.status === 429) return "Gemini's free quota is used up for now. Try again in a while";
-  if (e?.busy) return "Gemini's servers are busy right now. Try again in a minute";
   return `The coach couldn't answer right now (${String(e?.message || e).slice(0, 120)})`;
 }
-
-// Answer text only: thought summaries (thought: true) aren't part of it.
-export const textOf = (parts: any) => parts.filter((p: any) => !p.thought).map((p: any) => p.text || "").join("").trim();
 
 // A JSON object out of an AI answer: tolerates code fences, text around it, smart quotes and trailing commas.
 // Returns the object, or null.
@@ -381,7 +213,7 @@ const stepTime = (st: any, end: number, more: boolean, scale = 1) => {
   const left = end - Date.now();
   return more ? Math.min(own, Math.max(1000, left * 0.55)) : left;
 };
-const retryMs = (env: Env) => env.AI_RETRY_MS ?? env.GEMINI_RETRY_MS ?? 2000;
+const retryMs = (env: Env) => env.AI_RETRY_MS ?? 2000;
 
 // One Workers AI answer within ms; with no rider waiting, one more go after an error (not after a time-out or a
 // used-up allowance).
@@ -410,8 +242,7 @@ const fenced = (t: string) => String(t || "").replace(/^\s*```(?:json)?\s*/i, ""
 
 // One-off JSON answer (daily review, AI-built plans): the background chain (ai-config.js). Returns { text, via, model }.
 // A model that fails, runs out of time or answers with something that isn't JSON hands over to the next one.
-// timeoutMs: the whole answer's time limit (while the rider waits): Gemini then doesn't wait or try other models
-// when busy.
+// timeoutMs: the whole answer's time limit (while the rider waits).
 export async function askJSON(env: Env, system: string, prompt: string, maxTokens = 6000, { timeoutMs = 0, job = "background" }: any = {}) {
   const end = timeoutMs ? Date.now() + timeoutMs : 0;
   const { steps, skipped } = await liveSteps(env, job);
@@ -426,12 +257,8 @@ export async function askJSON(env: Env, system: string, prompt: string, maxToken
       let text, finish;
       if (ai === "claude") {
         text = fenced(await claudeOnce(env, { prompt: system, context: "", messages: [{ role: "user", content: prompt }], maxTokens, timeoutMs: ms }, "AI job"));
-      } else if (ai === "gemini") {
-        const opts = end ? { fast: true, lastResort: !more, until: end, timeoutMs: ms } : { timeoutMs: ms };
-        const parts = await generate(env, { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }] }, { maxTokens, json: true, model: st.model, ...opts });
-        [text, finish] = [textOf(parts), parts.finishReason];
       } else {
-        const res = await workersOnce(env, st, [{ role: "system", content: system }, { role: "user", content: prompt }], { maxTokens, json: true }, ms, !end);
+        const res = await workersOnce(env, st, [{ role: "system", content: system }, { role: "user", content: prompt }], { maxTokens }, ms, !end);
         [text, finish] = [replyText(res), res?.choices?.[0]?.finish_reason];
       }
       if (readJSON(text) || !more) return { text, via: ai, model: st.model };
@@ -441,7 +268,7 @@ export async function askJSON(env: Env, system: string, prompt: string, maxToken
       console.log(`${stepName(st)} failed: ${String(e?.message || e).slice(0, 200)}`);
       fails.push({ ai, model: st.model, e });
       await noteFail(env, st, e);
-      if (!more || (ai === "gemini" && !fallsBack(e))) break;
+      if (!more) break;
     }
   }
   if (unread) return unread;
@@ -466,12 +293,8 @@ export async function askChatJSON(env: Env, system: string, context: string, his
       let text;
       if (ai === "claude") {
         text = fenced(await claudeOnce(env, { prompt: system, context, messages: h.map((m) => ({ role: m.role === "model" ? "assistant" : "user", content: m.text })), maxTokens, timeoutMs: ms }, "daily coach"));
-      } else if (ai === "gemini") {
-        const contents = h.map((m) => ({ role: m.role === "model" ? "model" : "user", parts: [{ text: m.text }] }));
-        contents[0] = { role: "user", parts: [{ text: `${context}\n\n${contents[0].parts[0].text}` }] };
-        text = textOf(await generate(env, { systemInstruction: { parts: [{ text: system }] }, contents }, { maxTokens, json: true, model: st.model, fast: true, lastResort: !more, until: end, timeoutMs: ms }));
       } else {
-        const res = await workersOnce(env, st, [{ role: "system", content: `${system}\n\n${context}` }, ...h.map((m) => ({ role: m.role === "model" ? "assistant" : "user", content: m.text }))], { maxTokens, json: true }, ms, false);
+        const res = await workersOnce(env, st, [{ role: "system", content: `${system}\n\n${context}` }, ...h.map((m) => ({ role: m.role === "model" ? "assistant" : "user", content: m.text }))], { maxTokens }, ms, false);
         text = replyText(res);
       }
       if (readJSON(text)) return { text, via: ai, model: st.model };
@@ -486,7 +309,7 @@ export async function askChatJSON(env: Env, system: string, context: string, his
   throw new AIFailed(fails);
 }
 
-// What Gemini knows about the plan: compact, plain text.
+// What the AI knows about the plan: compact, plain text.
 // One plain line on what today is, so the coach doesn't take yesterday's ride (listed with the past sessions) for
 // today's: the ride(s) planned, a day off, or a strength day with no ride.
 // The day's other finished sessions (an extra gym session, physio...), apart from the main strength one.
@@ -711,9 +534,6 @@ export async function dailyNote(env: Env, plan: Plan, today: string, athlete: an
       let t;
       if (ai === "claude") {
         t = await claudeOnce(env, { prompt: NOTE_PROMPT, context: "", messages: [{ role: "user", content: ctx }], maxTokens: 1200, timeoutMs: ms }, "daily note");
-      } else if (ai === "gemini") {
-        const opts = end ? { fast: true, timeoutMs: ms } : { timeoutMs: ms };
-        t = textOf(await generate(env, { systemInstruction: { parts: [{ text: NOTE_PROMPT }] }, contents: [{ role: "user", parts: [{ text: ctx }] }] }, { model: st.model, ...opts }));
       } else {
         t = replyText(await workersOnce(env, st, [{ role: "system", content: NOTE_PROMPT }, { role: "user", content: ctx }], { maxTokens: 400 }, ms, !end));
       }
@@ -723,7 +543,7 @@ export async function dailyNote(env: Env, plan: Plan, today: string, athlete: an
       console.log(`daily note: ${stepName(st)} failed: ${String(e?.message || e).slice(0, 200)}`);
       fails.push({ ai, model: st.model, e });
       await noteFail(env, st, e);
-      if (!more || (ai === "gemini" && !fallsBack(e))) break;
+      if (!more) break;
     }
   }
   // An AI answered but misread the day: a plain note from the plan rather than none (or the old, wrong one).
@@ -1339,15 +1159,11 @@ function runTool(plan: Plan, call: any, today: string, ctx: any = {}) {
 }
 
 // history: [{ role: "user" | "model", text }]. Mutates the plan when tools change it.
-// Returns { reply, changes: [text], via: "gemini" | "workers-ai" }. The AIs in order (aiOrder); if the first
-// fails before changing anything, the second answers instead.
-// The whole chat answer has a time budget, so the rider gets a reply (or a clear "too slow") instead of a
-// request that hangs: each call gets a few seconds, and the first AI keeps enough back for the second to answer.
-// Workers AI (GLM) with the plan and tools can take 20-30 s on a busy day (it timed out at 20 s on 2026-12-02,
-// then Gemini was busy too), so it gets up to 35 s per call and 38 s in all; Gemini keeps 12 s after it, which
-// is enough to answer or say it's busy. The whole answer stays under the page's 55 s wait (CLIENT_WAIT_MS).
-// The whole answer stays under the page's 55 s wait (coachpage.js CLIENT_WAIT_MS); each model in the chat chain
-// gets its own share (ai-config.js CHAINS), so a slow one hands over quickly.
+// Returns { reply, changes: [text], via: "claude" | "workers-ai" }. The models in the order of the chat chain; if
+// one fails before changing anything, the next answers instead.
+// The whole answer has a time budget, so the rider gets a reply (or a clear "too slow") instead of a request that
+// hangs. It stays under the page's 55 s wait (coachpage.tsx CLIENT_WAIT_MS); each model in the chain gets its own
+// share (ai-config.ts CHAINS), so a slow one hands over quickly.
 const CHAT_BUDGET_MS = 50000;
 // Less plan data than the daily jobs: 3 days back, 10 ahead, the last 3 changes.
 const CHAT_CONTEXT = { back: 3, ahead: 10, log: 3 };
@@ -1467,7 +1283,7 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
     const st = steps[i], ai = st.ai, last = i === steps.length - 1;
     if (i > 0 && end - Date.now() < 1000 * scale) break;
     if (outOfNeurons(st, fails)) continue;
-    // The last model may use all the time left; Gemini then also tries another lite model when busy.
+    // The last model may use all the time left.
     const t = { until: last ? end : Math.min(end, Date.now() + st.ms * scale), min: 1000 * scale, last, st };
     const changes: any = [];
     // A workout built with build_workout waits in the chat as a preview (draft) for the athlete's yes.
@@ -1477,7 +1293,7 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
       groups: new Set(opts.mcp ? groupsFor(users.at(-1), tools, !!opts.calendar?.length) : []) };
     const done = (out: any) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}), ...(ctx.remembered.length ? { remembered: ctx.remembered } : {}) });
     try {
-      const out = ai === "claude" ? await claudeChat(env, plan, today, athlete, h, changes, t, ctx) : ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
+      const out = ai === "claude" ? await claudeChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
       // An answer that gets a day's plan wrong (a ride on a rest day): the next model gets a go.
       if (!out.promised && !out.changes?.length && !ctx.drafts.length && replyWrongDays(plan, today, out.reply).length) {
         console.log(`chat: ${stepName(st)} misread the plan: ${String(out.reply).slice(0, 200)}`);
@@ -1495,7 +1311,6 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
       if (stepKey(st) === stepKey(first)) firstWhy = whyFailed(ai, e, stepName(st)).replace(/ is used up \(it resets at midnight UTC\)/, " was used up");
       fails.push({ ai, model: st.model, e });
       await noteFail(env, st, e);
-      if (ai === "gemini" && !fallsBack(e)) break;
     }
   }
   if (misread) return misread;
@@ -1518,46 +1333,6 @@ export const olderReply = (today: Day) => (m: any) => {
 // After tool calls that only changed the plan, and all worked, the answer is ready: no extra AI round trip
 // just to say so.
 const doneReply = (text: any, changes: any) => (text ? text : "Done: " + changes.join(" "));
-
-async function geminiChat(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any = {}) {
-  const contents = h.map((m: any) => ({ role: m.role, parts: [{ text: m.text }] }));
-  contents[0] = { role: "user", parts: [{ text: `Plan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain, gym: ctx.gym })}\n\n${contents[0].parts[0].text}` }] };
-  for (let turn = 0; turn < 5; turn++) {
-    const left = t.until - Date.now();
-    if (left < t.min) throw new TooSlow(stepName(t.st));
-    const parts = await generate(env, { systemInstruction: { parts: [{ text: CHAT_PROMPT }] }, contents, tools: [{ functionDeclarations: declsNow(ctx) }] }, { fast: true, model: t.st.model, lastResort: t.last, until: t.until, timeoutMs: left });
-    const calls = parts.filter((p: any) => p.functionCall);
-    if (!calls.length) {
-      const reply = cleanReply(textOf(parts), ctx.tools) || "Sorry, I don't have an answer for that.";
-      if (!changes.length && !ctx.drafts?.length && !ctx.remembered?.length && promisesAction(textOf(parts))) {
-        if (buildWritten(plan, textOf(parts), today, ctx)) return { reply, changes };
-        if (!ctx.nudged) {
-          ctx.nudged = true;
-          ctx.unkept = reply;
-          console.log(`chat: ${stepName(t.st)} described a change without a tool call; asking it to make the call`);
-          contents.push({ role: "model", parts: [{ text: textOf(parts) || " " }] }, { role: "user", parts: [{ text: NUDGE }] });
-          continue;
-        }
-        return { reply: ctx.unkept || reply, changes, promised: true };
-      }
-      return { reply, changes };
-    }
-    contents.push({ role: "model", parts });
-    ctx.manySwaps = calls.filter((p: any) => p.functionCall.name === "set_ride").length > 1;
-    ctx.manyGym = calls.filter((p: any) => p.functionCall.name === "set_session").length > 1;
-    const results = [];
-    for (const p of calls) {
-      const result: any = await callAny(plan, p.functionCall, today, ctx);
-      if (result.done) changes.push(result.done);
-      results.push({ name: p.functionCall.name, result });
-    }
-    // A workout to preview: the card says the rest, no extra round trip.
-    if (ctx.drafts?.length) return { reply: textOf(parts), changes };
-    if (results.every((r: any) => isChange(r.name) && r.result.done)) return { reply: doneReply(textOf(parts), changes), changes };
-    contents.push({ role: "user", parts: results.map((r: any) => ({ functionResponse: { name: r.name, response: r.result } })) });
-  }
-  return { reply: changes.length ? "Done: " + changes.join(" ") : "Sorry, that took too many steps. Try asking in a simpler way.", changes };
-}
 
 const WORKERS_TOOLS = toTools(TOOLS[0].functionDeclarations);
 const TOOL_NAMES = [...WORKERS_TOOLS.map((t: any) => t.name), "more_tools"];

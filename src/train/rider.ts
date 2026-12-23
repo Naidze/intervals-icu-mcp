@@ -5,7 +5,7 @@
 // whose data it is:
 //   the owner          train:plan              (unchanged: the original single-user keys, nothing to migrate)
 //   any other rider    train:u:<athleteId>:plan
-// Keys shared by everyone (sessions, the owner pick, webhook link, Gemini model cache) are left as they are.
+// Keys shared by everyone (sessions, the owner pick, webhook link) are left as they are.
 
 import { RIDERS_KEY, addRider, allRiders, approve, dropRider, seen } from "../db/riders.js";
 import { dropBackups } from "../db/backup.js";
@@ -17,7 +17,7 @@ import { openSecret, sealSecret } from "../util.js";
 import { ownerClaudeKey } from "./claude.js";
 import type { Day, Env } from "../types.js";
 
-const SHARED = ["train:sid:", "train:owner", "train:webhook:", "train:gemini-model", "train:ai-out", "train:u:", "train:riders", "train:rider:", "train:vapid"];
+const SHARED = ["train:sid:", "train:owner", "train:webhook:", "train:ai-out", "train:u:", "train:riders", "train:rider:", "train:vapid"];
 
 const isRiderKey = (key: string) => typeof key === "string" && key.startsWith("train:") && !SHARED.some((p) => key.startsWith(p));
 
@@ -181,7 +181,7 @@ export async function removeRider(env: Env, athleteId: string) {
   await saveRiders(env, all);
 }
 
-// Daily AI allowance for riders other than the owner, so a few riders can't use up the free Workers AI and Gemini
+// Daily AI allowance for riders other than the owner, so a few riders can't use up the free Workers AI
 // quotas everyone shares. Counted in the rider's own space (train:aiuse:<date>), kept two days.
 // The morning review and coach note aren't counted: they run at most a few times a day anyway.
 export const AI_LIMITS: Record<string, number> = { chat: 15, plan: 3 };

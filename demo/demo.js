@@ -158,7 +158,7 @@
       } else {
         body = r
           ? { reply: r.reply, changes: r.changes || [], memNote: r.memNote, via: null }
-          : { reply: "In this demo I can only answer the suggested questions below" + (D.daily ? "" : ", or turn a photo into a sample workout") + ". The real coach (Claude Haiku with your own key, or free AI models: Gemma 4, Llama 4 Scout and Gemini) answers anything about your training" + (D.daily ? " and can change today's workout for you." : " and can move, swap or build rides and runs for you."), changes: [], via: null };
+          : { reply: "In this demo I can only answer the suggested questions below" + (D.daily ? "" : ", or turn a photo into a sample workout") + ". The real coach (Claude Haiku with your own key, or the free AI models Gemma 4 and Llama 4 Scout) answers anything about your training" + (D.daily ? " and can change today's workout for you." : " and can move, swap or build rides and runs for you."), changes: [], via: null };
       }
       return new Promise(function (res) {
         setTimeout(function () { res(new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } })); }, (b && b.get("photo") ? 2200 : b && b.get("pact") ? 500 : 900) + Math.random() * 700);

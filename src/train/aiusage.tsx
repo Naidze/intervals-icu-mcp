@@ -108,7 +108,7 @@ export function UsageCard({ u, paused = false, now = new Date() }: { u: any; pau
         <i style={`width:${Math.min(100, pct).toFixed(1)}%`}></i>
       </div>
       <p class="note">
-        {paused ? "Used up: Workers AI is skipped until midnight UTC and Gemini answers instead. " : pct >= 80 ? "Nearly used up. When it runs out, Gemini answers instead. " : ""}
+        {paused ? "Used up: until midnight UTC the coach only answers riders with their own Anthropic key. " : pct >= 80 ? "Nearly used up. When it runs out, the coach only answers riders with their own Anthropic key. " : ""}
         {reset} Cloudflare's numbers can lag a few minutes.
       </p>
       {u.byModel.length ? (

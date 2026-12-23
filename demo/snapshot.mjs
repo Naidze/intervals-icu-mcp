@@ -3,7 +3,7 @@
 //   node demo/snapshot.mjs <out-dir> [base-path]
 //   e.g. node demo/snapshot.mjs ../naidze.github.io/public/portfolio/watts-next /portfolio/watts-next
 //
-// Nothing here talks to the network: Intervals.icu and Gemini are answered by the mocks below, the "rider" is
+// Nothing here talks to the network: Intervals.icu and the AI models are answered by the mocks below, the "rider" is
 // invented (FTP 250 W), and the plan's history is simulated day by day with the real daily run. Only HTML,
 // demo.css and demo.js are written; none of the app's code is shipped.
 // Forms can't post on a static site: demo.js shows a note instead, and the Coach page gets canned answers
@@ -74,7 +74,7 @@ const USERS = {
   async delete(k) { store.delete(k); },
   async list({ prefix }) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
 };
-const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", GEMINI_API_KEY: "demo", GEMINI_MODEL: "demo-model", GEMINI_RETRY_MS: 0 };
+const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", AI: { run: async (model, input) => demoAI(input) }, AI_RETRY_MS: 0, AI_COOLDOWN_MS: 0 };
 // The demo rider has a (made-up) Garmin key: Garmin's answers come from garminMock below, so Today shows the
 // Garmin readiness tiles and the Readiness page.
 store.set("user:demo", JSON.stringify({ name: "Demo Rider", athleteId: "i0", apiKey: "demo", garminKey: "demo-garmin", garminSavedAt: "2026-11-01T00:00:00Z" }));
@@ -330,7 +330,7 @@ function wellness(oldest, newest) {
 }
 
 // ---------- the AI coach, canned ----------
-// It sees what Gemini would see (the plan context), and answers from it with simple rules.
+// It sees what the AI would see (the plan context), and answers from it with simple rules.
 // The prompt writes dates with their weekday ("Wed 2026-12-02"); the rules below read plain dates.
 const plainDays = (text) => String(text).replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d{4}-\d{2}-\d{2})/g, "$2");
 const ctxLines = (text) => plainDays(text).split("\n");
@@ -362,21 +362,20 @@ function noteFor(ctx) {
     : `${t.name} today: steady zone 2, conversational all the way. It's the volume that builds the base for ${lineWith(ctx, "Goal").replace(/^Goal: /, "").split(" on ")[0] || "your goal"}, so resist the urge to push the climbs.`;
 }
 
-function chatAnswer(body) {
-  const first = plainDays(body.contents[0].parts[0].text);
-  const ctx = first.split("\n\n")[0];
-  const last = body.contents.at(-1).parts[0];
-  const question = body.contents.filter((c) => c.role === "user" && c.parts[0].text).at(-1).parts[0].text.split("\n\n").at(-1);
+function chatAnswer(planData, messages) {
+  const ctx = plainDays(planData).split("\n\n")[0];
+  const last = messages.at(-1);
+  const question = plainDays(messages.filter((m) => m.role === "user").at(-1).content).split("\n\n").at(-1);
   const ss = sessionsIn(ctx);
   const today = (lineWith(ctx, "Today is").match(/Today is (\d{4}-\d{2}-\d{2})/) || [])[1];
-  const text = (t) => ({ candidates: [{ content: { parts: [{ text: t }] } }] });
-  const calls = (...fc) => ({ candidates: [{ content: { parts: fc.map((functionCall) => ({ functionCall })) } }] });
+  const text = (t) => ({ response: t });
+  const calls = (...fc) => ({ response: "", tool_calls: fc.map((c) => ({ name: c.name, arguments: c.args })) });
 
   // After a tool ran: pick from find_workouts, or report.
-  if (last.functionResponse) {
-    const res = last.functionResponse.response;
-    if (last.functionResponse.name === "remember" && !res.error) return text("Thanks, I'll keep that in mind: on Friday evenings I'll suggest something short or early in the day, and I won't put a key session there.");
-    if (last.functionResponse.name === "find_workouts" && res.workouts?.length) {
+  if (last.role === "tool") {
+    const res = JSON.parse(last.content);
+    if (last.name === "remember" && !res.error) return text("Thanks, I'll keep that in mind: on Friday evenings I'll suggest something short or early in the day, and I won't put a key session there.");
+    if (last.name === "find_workouts" && res.workouts?.length) {
       const pick = [...res.workouts].sort((a, b) => b.minutes - a.minutes)[0];
       return calls({ name: "set_ride", args: { date: today, workout_id: pick.id } });
     }
@@ -456,8 +455,8 @@ function chatAnswer(body) {
 }
 
 // The coach of the rider without a plan (dailycoach.ts) answers in JSON, with a library workout when today's changes.
-function dailyAnswerFor(body) {
-  const question = body.contents.at(-1).parts[0].text.split("\n\n").at(-1);
+function dailyAnswerFor(asked) {
+  const question = asked.split("\n\n").at(-1);
   const out = (reply, workout_id = null) => JSON.stringify({ reply, workout_id, remember: [], forget: [] });
   if (/why this workout/i.test(question)) return out("Your knee was sore after Sunday's run, so today is a light spin: it keeps the legs moving without the impact of running. Your recovery numbers are fine, so expect something harder again once the knee feels normal.");
   if (/30 minutes/i.test(question)) return out("No problem, 30 minutes is enough today. I picked Easy spin 30: same idea, just shorter.", "rec-30");
@@ -465,7 +464,18 @@ function dailyAnswerFor(body) {
   return out("Steady: you ride and run most weeks, and your fitness is higher than it was 12 weeks ago. Most of it was easy, which is what you want without a race in sight. Keep the easy days easy while the knee settles.");
 }
 
-// ---------- fetch mock: Intervals.icu and Gemini ----------
+// Stands in for Workers AI (env.AI). input: { messages, tools? }, with the plan data at the end of the system message.
+const PLAN_AT = "\n\nPlan data:\n";
+function demoAI({ messages, tools }) {
+  const [system, ...rest] = messages, prompt = system.content;
+  if (DAILY && prompt.includes("don't follow a plan")) return { response: dailyAnswerFor(rest.at(-1).content) };
+  if (tools) return chatAnswer(prompt.slice(prompt.indexOf(PLAN_AT) + PLAN_AT.length), rest);
+  if (prompt.startsWith("You are a friendly, concise cycling coach")) return { response: noteFor(rest[0].content) };
+  // JSON answers (AI-built plans, AI daily review) aren't simulated: they fail, so the rules decide.
+  throw new Error("not in the demo");
+}
+
+// ---------- fetch mock: Intervals.icu ----------
 let eventId = 5000;
 
 // ---------- made-up Garmin answers (Personal API shapes) ----------
@@ -564,15 +574,6 @@ globalThis.fetch = async (input, init = {}) => {
     if (path.startsWith("/personalapitoken-service/")) return new Response("e30." + btoa(JSON.stringify({ exp: 4102444800 })) + ".demo");
     const body = garminMock(path);
     return body == null ? new Response("not in the demo", { status: 404 }) : Response.json(body);
-  }
-  if (url.startsWith("https://generativelanguage.googleapis.com/")) {
-    if (url.includes("/models?")) return Response.json({ models: [] });
-    const body = JSON.parse(init.body);
-    if (DAILY && body.systemInstruction?.parts[0].text.includes("don't follow a plan")) return Response.json({ candidates: [{ content: { parts: [{ text: dailyAnswerFor(body) }] } }] });
-    // JSON answers (AI-built plans, AI daily review) aren't simulated: "busy", so the rules decide.
-    if (body.generationConfig?.responseMimeType === "application/json") return new Response('{"error":{"code":503}}', { status: 503 });
-    if (body.tools) return Response.json(chatAnswer(body));
-    return Response.json({ candidates: [{ content: { parts: [{ text: noteFor(body.contents[0].parts[0].text) }] } }] });
   }
   if (!url.startsWith("https://intervals.icu/api/v1")) throw new Error("demo: no network (" + url + ")");
   const u = new URL(url);
