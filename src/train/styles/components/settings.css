@@ -28,10 +28,6 @@ ul.riders .grow {
   flex: 1;
   min-width: 0;
 }
-.login {
-  max-width: 380px;
-  margin: 12vh auto 0;
-}
 
 /* Settings: a row per setting in groups; the current value on the right, the form inside. */
 .setgrp {

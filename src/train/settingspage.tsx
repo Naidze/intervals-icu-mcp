@@ -1,12 +1,11 @@
-// Watts Next's account pages: sign-in, waiting for approval, and Settings (the owner's and a rider's).
+// Watts Next's Settings (the owner's and a rider's). Signing in and waiting for approval: welcomepage.tsx.
 // The handlers that save what these forms send stay in index.ts.
 
-import { MCP_URL, OLD_HOST } from "../config.js";
-import { ActionList, ActRow, DEFAULT_TABS, OPEN_JS, TAB_PAGES, TabsPreview, cleanTabs, shownTabs, tabName, trainPage } from "./layout.js";
+import { MCP_URL } from "../config.js";
+import { ActRow, DEFAULT_TABS, OPEN_JS, TAB_PAGES, TabsPreview, cleanTabs, shownTabs, tabName, trainPage } from "./layout.js";
 import { dayLabel } from "./planpages.js";
 import { ThrError } from "./cards.js";
 import { approvedCount, listRiders, maxRiders } from "./rider.js";
-import { intervalsOAuthReady } from "../intervals/oauth.js";
 import { GARMIN_MODEL, MODELS, garminSynced, modelById, modelZones, ownZones, type HrModel } from "./hrmodels.js";
 import { getSnapshot } from "./garminready.js";
 import { zonesBefore } from "./hrsync.js";
@@ -23,67 +22,6 @@ import { PushCard, kindsOn } from "./pushcard.js";
 import { webhookLink, webhookReady } from "./webhook.js";
 import type { Child } from "./jsx.js";
 import type { Env } from "../types.js";
-
-// ---------- sign-in ----------
-
-// Signed in, not approved yet.
-export function waitingPage(base: string, rec: any) {
-  return trainPage(
-    base,
-    "Waiting for approval",
-    <div class="login">
-      <h1>Almost there</h1>
-      <p class="sub">Thanks for signing in{rec?.name ? `, ${rec.name}` : ""}. Watts Next opens once the owner approves you. Come back to this page later; you'll stay signed in.</p>
-      <ActionList items={[{ action: `${base}/logout`, title: "Sign out", sub: "Your request stays, so you can sign in again later." }]} />
-    </div>
-  );
-}
-
-export const LOGIN_ERRORS = {
-  waiting: "Too many riders are waiting to be approved right now. Try again in a few days.",
-  denied: "You didn't allow access on Intervals.icu, so you're not signed in.",
-  failed: "Intervals.icu didn't complete the sign-in. Try again.",
-};
-export const TOKEN_ERR = "That token doesn't match.";
-
-// Everyone, the owner too, signs in with Intervals.icu (the owner is recognised by the account picked in settings,
-// see isOwner). The admin token form isn't shown: it's only at <base>/?owner=1, as a fallback for the owner
-// (or the only way in while no Intervals.icu app is set up).
-export function loginPage(base: string, env: Env, err = "", status = 200, cookie: string | null = null, url: URL | null = null) {
-  const oauth = intervalsOAuthReady(env);
-  const showToken = !oauth || url?.searchParams.get("owner") === "1" || err === TOKEN_ERR;
-  const tokenForm = (
-    <form method="post" action={`${base}/login`} class={oauth ? "mt-[14px]" : undefined}>
-      <label for="t">Admin token</label>
-      <input id="t" name="token" type="password" autocomplete="current-password" required autofocus={!oauth} />
-      <div class="mt-[14px]">
-        <button type="submit" class={oauth ? "ghost" : undefined}>Sign in</button>
-      </div>
-    </form>
-  );
-  return trainPage(
-    base,
-    "Sign in",
-    <div class="login">
-      <h1>Watts Next</h1>
-      <p class="sub">A training plan that adapts to you every day, built from your Intervals.icu rides and recovery.</p>
-      <div class="card">
-        {err ? <p class="err mt-0">{err}</p> : null}
-        {oauth ? (
-          <>
-            <a class="btn block text-center" href={`${base}/login/intervals`}>Sign in with Intervals.icu</a>
-            <p class="note">New here? Sign in to ask to join. You can start once you're approved.</p>
-            {showToken ? tokenForm : null}
-            {!base && env.WATTS_MOVED === "1" ? <p class="note">Used Watts Next at {OLD_HOST}? This is its new address, and your plan is here. Sign in once more. On a phone, add it to your home screen again and turn notifications back on in Settings.</p> : null}
-          </>
-        ) : (
-          tokenForm
-        )}
-      </div>
-    </div>,
-    { status, headers: cookie ? { "set-cookie": cookie } : {} }
-  );
-}
 
 // ---------- settings rows ----------
 
