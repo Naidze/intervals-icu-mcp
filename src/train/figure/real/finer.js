@@ -79,6 +79,16 @@ const onLeg = (own) => ({ z, B, at, reach, leg: [hip, , ankle] }) => {
   while (u > 0.2 && spot(u).distanceTo(at) > reach * 0.97) u -= 0.01;
   return { to: spot(u), el: V(-0.4, 0, z), hd, pm, curl: [14, 16, 18, 20, 22] };
 };
+// Each hand comes over its own shin from outside and holds it just above the shoe, or as far down as it reaches.
+const roundShin = ({ z, B, at, reach, leg: [hip, , ankle] }) => {
+  const S = B.scale, th = ankle.clone().sub(hip).normalize(), up = V(-th.y, th.x, 0).normalize(), inside = V(0, 0, -z);
+  const hd = th.clone().multiplyScalar(0.5).addScaledVector(inside, 0.8).addScaledVector(up, -0.12).normalize();
+  const pm = perp(up.clone().multiplyScalar(-1).addScaledVector(inside, 0.35), hd);
+  const spot = (u) => hip.clone().addScaledVector(th, u * 82 * S).addScaledVector(up, (11.7 - 2.5 * u + 12 * u * (1 - u)) * S).addScaledVector(hd, -8.5 * S);
+  let u = 0.88;
+  while (u > 0.2 && spot(u).distanceTo(at) > reach * 0.97) u -= 0.01;
+  return { to: spot(u), el: V(-0.3, -0.8, z * 0.8), hd, pm, curl: [8, 26, 29, 32, 35] };
+};
 // The hand behind the back hooks under the raised foot from outside and holds its instep; the other one rests on the hip.
 const POINT = 60;
 const instep = (o) => {
@@ -105,7 +115,7 @@ const FINER = {
   copenhagen: (k, ph) => ({ shrug: [0, 4 * Math.sin(Math.PI * ph) ** 2] }),
   sidelunge: () => ({ hand: clasped }), latwalk: () => ({ hand: clasped }),
   hipflex: () => ({ hand: onHip("RL") }), couch: () => ({ hand: onHip("RL") }), quad: () => ({ hand: instep, follow: "R", point: POINT }), adductor: () => ({ wide: "R" }),
-  hamstand: () => ({ hand: onLeg() }), hamst: () => ({ hand: onLeg(true), own: true }),
+  hamstand: () => ({ hand: onLeg() }), hamst: (k) => ({ hand: roundShin, own: true, arch: -40 * k, gaze: 0.85 }),
   pigeon: () => ({ el: [-0.25, 0.1, 1], follow: "R" }),
   goblet: (k) => ({ ...squat(17.7, 24)(k), hand: goblet, fingers: [48, 30, 30, 32, 36] }),
   backsquat: squat(17.7, 22), frontsquat: (k) => ({ ...squat(17.7, 24)(k), fingers: [95, 52, 56, 58, 60] }), airsquat: squat(17.7, 24), jumpsq: (k) => ({ gaze: 0.5 }),
