@@ -90,13 +90,13 @@ async function fromConnector(env: Env, id: string, rec: any) {
   return out;
 }
 
-// Signing in again keeps the rider's own Garmin and Anthropic keys, and the address for the "You're in" email (mail.ts).
-export async function saveRiderRecord(env: Env, athleteId: string, name: any, accessToken: any, scope = "") {
+// email: where to send a new rider's "You're in" email. Signing in again keeps the rider's own Garmin and Anthropic keys, and the address for the "You're in" email (mail.ts).
+export async function saveRiderRecord(env: Env, athleteId: string, name: any, accessToken: any, scope = "", email: string | null = null) {
   const prev = await env.USERS.get<any>(accountKey(athleteId), "json");
   const keep = {
     ...(prev?.fromConnector ? { fromConnector: prev.fromConnector } : {}),
     ...(prev?.garminKey ? { garminKey: prev.garminKey, garminSavedAt: prev.garminSavedAt } : {}),
-    ...(prev?.approvalEmail ? { approvalEmail: prev.approvalEmail, approvalEmailAt: prev.approvalEmailAt } : {}),
+    ...(email ? { approvalEmail: await sealSecret(env, email), approvalEmailAt: new Date().toISOString() } : prev?.approvalEmail ? { approvalEmail: prev.approvalEmail, approvalEmailAt: prev.approvalEmailAt } : {}),
     ...(prev?.anthropicKey ? { anthropicKey: prev.anthropicKey, anthropicSavedAt: prev.anthropicSavedAt } : {}),
   };
   await env.USERS.put(accountKey(athleteId), JSON.stringify({ name: String(name || athleteId).slice(0, 80), athleteId, accessToken: await sealSecret(env, accessToken), scope, savedAt: new Date().toISOString(), ...keep }));

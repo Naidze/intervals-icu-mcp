@@ -2,8 +2,9 @@
 //
 //   to the owner  "Tomas wants to join", when a new rider signs in. Cloudflare's own email (binding EMAIL), which on the
 //                 free plan only goes to addresses confirmed in the account: the OWNER_EMAIL variable.
-//   to a rider    "You're in", when the owner approves them, if they left an address on the waiting page. Sent by
-//                 Resend (RESEND_API_KEY secret). The address is kept, encrypted, on their account record
+//   to a rider    "You're in", when the owner approves them. Sent by Resend (RESEND_API_KEY secret) to the address on their
+//                 Intervals.icu account, or the one they gave instead on the waiting page, where they can also
+//                 take it off. It's kept, encrypted, on their account record
 //                 (approvalEmail, account.ts) and deleted once they're approved, whether or not the email went out.
 //
 // A failed email never stops a sign-in or an approval.
@@ -56,7 +57,7 @@ export async function tellOwner(env: Env, name: string) {
   await sendToOwner(env, joinMail(name)).catch((e) => console.log("email to the owner not sent:", reason(e)));
 }
 
-/** Tell an approved rider they're in, then forget their address. "none": they didn't leave one. */
+/** Tell an approved rider they're in, then forget their address. "none": there is none. */
 export async function tellApproved(env: Env, athleteId: string): Promise<"sent" | "failed" | "none"> {
   const rec = await readAccount(env, athleteId);
   if (!rec?.approvalEmail) return "none";
@@ -131,7 +132,7 @@ export function approvedMail(name: unknown): Mail {
   const first = oneLine(name).split(" ")[0];
   const title = first ? `You're in, ${first}` : "You're in";
   const lead = "Watts Next is open for you. Sign in with Intervals.icu, the same way as before.";
-  const foot = "You asked for this email when you asked to join. It's the only one, and Watts Next deletes your address after sending it.";
+  const foot = "You get this because you asked to join. It's the only email, and Watts Next deletes your address after sending it.";
   return {
     subject: "You're in: Watts Next is open for you",
     text: `${title}\n\n${lead}\n${HOME}/\n\nTo start:\n${STEPS.map(([t, d], i) => `${i + 1}. ${t}. ${d}`).join("\n")}\n\n${foot}\nPrivacy policy: ${HOME}/privacy\n`,

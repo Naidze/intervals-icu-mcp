@@ -46,7 +46,8 @@ export async function startIntervalsSignIn(env: Env, redirectUri: string, payloa
 }
 
 // Back from Intervals.icu at <base>/intervals/callback. Returns { error } or
-// { payload, accessToken, scope, athleteId, name }. The state works once.
+// { payload, accessToken, scope, athleteId, name, email }. The state works once. email: the account's address if
+// Intervals.icu has it confirmed, else null.
 export async function finishIntervalsSignIn(env: Env, url: any) {
   const state = url.searchParams.get("state") || "";
   const key = "ioauth:" + (await sha256(state));
@@ -78,7 +79,7 @@ export async function finishIntervalsSignIn(env: Env, url: any) {
   const athleteId = athleteKey(me?.id ?? data.athlete?.id ?? data.athlete_id);
   if (!athleteId) return { error: "Intervals.icu didn't say which athlete signed in. Try again.", payload: saved.payload };
   const name = me?.name || me?.firstname || data.athlete?.name || athleteId;
-  return { payload: saved.payload, accessToken, scope: data.scope || "", athleteId, name };
+  return { payload: saved.payload, accessToken, scope: data.scope || "", athleteId, name, email: (me?.icu_email_verified && me.email) || null };
 }
 
 // Athlete ids: the API says "i12345", the token response may say "12345".

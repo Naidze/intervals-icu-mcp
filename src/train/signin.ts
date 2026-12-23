@@ -10,7 +10,7 @@
 import { tokenRenewed } from "../bridge.js";
 import { isOwner } from "./account.js";
 import { startSession } from "./auth.js";
-import { tellOwner } from "./mail.js";
+import { cleanEmail, riderMailReady, tellOwner } from "./mail.js";
 import { requestRider, saveRiderRecord } from "./rider.js";
 import type { Env } from "../types.js";
 
@@ -28,7 +28,10 @@ export async function finishWattsSignIn(env: Env, done: any, exec: any = null) {
   const owner = await isOwner({ athleteId: done.athleteId }, env);
   const entry = owner ? null : await requestRider(env, done.athleteId, done.name, new Date().toISOString().slice(0, 10));
   if (!owner && !entry) return back(base, "err=waiting");
-  await saveRiderRecord(env, done.athleteId, done.name, done.accessToken, done.scope);
+  // A new rider's address on Intervals.icu, for the "You're in" email. Only the first time: one they removed on the
+  // waiting page doesn't come back when they sign in again.
+  const email = entry?.isNew && riderMailReady(env) ? cleanEmail(done.email) : null;
+  await saveRiderRecord(env, done.athleteId, done.name, done.accessToken, done.scope, email);
   if (entry?.isNew) {
     const mail = tellOwner(env, entry.name);
     if (exec?.waitUntil) exec.waitUntil(mail);

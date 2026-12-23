@@ -2949,6 +2949,33 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(!acc("i71").approvalEmail && acc("i71").accessToken, "the address is deleted once sent, the account stays");
   assert((await act("i71", "approve")) === "/watts-next/settings#riders" && toRider.length === 2, "approving twice sends nothing more");
 
+  // The address comes from Intervals.icu at the first sign-in; taken off, it stays off.
+  const withMail = (email) => finishWattsSignIn(D1.wrap(env), { athleteId: "i73", name: "Rasa", accessToken: "t", email, payload: { purpose: "watts", base: "/watts-next" } });
+  cookie = (await withMail("rasa@example.com")).headers.get("set-cookie").split(";")[0];
+  html = await (await req("/watts-next/")).text();
+  assert(acc("i73").approvalEmail === "rasa@example.com" && html.includes("ll email you when") && html.includes("<b>rasa@example.com</b>"), "a new rider's Intervals.icu address is used without typing it");
+  await post("/watts-next/notify", { email: "" });
+  await withMail("rasa@example.com");
+  assert(!acc("i73").approvalEmail, "an address taken off doesn't come back at the next sign-in");
+  await act("i73", "remove");
+  await withMail("not an address");
+  assert(!acc("i73").approvalEmail, "something that isn't an address is left out");
+  await act("i73", "remove");
+
+  {
+    // Only an address Intervals.icu has confirmed is read.
+    const { startIntervalsSignIn, finishIntervalsSignIn } = await import("./src/intervals/oauth.js");
+    const ienv = { ...env, INTERVALS_CLIENT_ID: "c", INTERVALS_CLIENT_SECRET: "s" }, f1 = globalThis.fetch;
+    const read = async (ok) => {
+      const to = new URL((await startIntervalsSignIn(ienv, "https://x.dev/cb", { purpose: "watts" })).headers.get("location"));
+      globalThis.fetch = async (u) => Response.json(String(u).includes("/oauth/token") ? { access_token: "t" } : { id: "i74", name: "Rasa", email: "rasa@example.com", icu_email_verified: ok });
+      const done = await finishIntervalsSignIn(ienv, new URL("https://x.dev/cb?code=1&state=" + to.searchParams.get("state")));
+      globalThis.fetch = f1;
+      return done.email;
+    };
+    assert((await read(true)) === "rasa@example.com" && (await read(false)) === null, "sign-in passes on a confirmed Intervals.icu address only");
+  }
+
   // An email that can't be sent doesn't stop anything.
   env.EMAIL = { send: async () => { throw new Error("E_SENDER_DOMAIN_NOT_AVAILABLE"); } };
   cookie = await signIn("i72", "Ona");

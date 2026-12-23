@@ -146,7 +146,7 @@ export function loginPage(base: string, env: Env, err = "", status = 200, cookie
   );
 }
 
-// Signed in, not approved yet. mail: the address they left for the "You're in" email (bad: one that can't be right);
+// Signed in, not approved yet. mail: the address (from Intervals.icu, or one they typed) for the "You're in" email (bad: one that can't be right);
 // null when that email isn't set up.
 export function waitingPage(base: string, rec: any, mail: { email: string | null; bad?: string } | null = null) {
   const first = String(rec?.name || "").trim().split(/\s+/)[0];
@@ -168,13 +168,25 @@ export function waitingPage(base: string, rec: any, mail: { email: string | null
       </section>
       <section class="w-sec">
         {!mail ? null : mail.email ? (
-          <form class="w-mail" method="post" action={`${base}/notify`}>
+          <div class="w-mail">
             <h2>We'll email you when you're in</h2>
-            <p class="w-to">
-              <b>{mail.email}</b>
-              <button class="ghost small" type="submit" name="email" value="">Remove</button>
-            </p>
-          </form>
+            <details>
+              <summary class="w-to">
+                <b>{mail.email}</b>
+                <span class="btn ghost small">Change</span>
+              </summary>
+              <form method="post" action={`${base}/notify`}>
+                <div class="w-field">
+                  <input name="email" type="email" autocomplete="email" maxlength={254} required value={mail.email} aria-label="Email address" />
+                  <button type="submit">Save</button>
+                </div>
+              </form>
+              <form method="post" action={`${base}/notify`}>
+                <button class="w-no" type="submit" name="email" value="">Don't email me</button>
+              </form>
+            </details>
+            <p class="note">Only used for this. Watts Next deletes it afterwards.</p>
+          </div>
         ) : (
           <form class="w-mail" method="post" action={`${base}/notify`}>
             <h2>

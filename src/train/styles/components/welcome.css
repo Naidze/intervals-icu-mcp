@@ -261,6 +261,27 @@ body.welcome main {
 .w-to {
   justify-content: space-between;
 }
+.w-to {
+  cursor: pointer;
+  list-style: none;
+}
+.w-to::-webkit-details-marker {
+  display: none;
+}
+.w-mail details form {
+  margin: 12px 0 0;
+}
+.w-mail details[open] .w-to .btn {
+  display: none;
+}
+.w-no {
+  padding: 4px 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .w-to b {
   min-width: 0;
   overflow-wrap: anywhere;
