@@ -168,7 +168,7 @@ export async function athlete(who, file, jointsAt) {
     if (["hair", "brows", "lashes"].includes(name)) hairy.push(m);
   }
   // Points on the skin and clothes that can rest on something, moved by hand to see how low they are.
-  const touch = { body: [], arm: [], seat: [], hip: [], leg: [], fore: [], low: [], under: [] };
+  const touch = { body: [], arm: [], seat: [], hip: [], leg: [], fore: [], low: [] };
   for (const name of ["body", "top", "shorts", "shoes"]) {
     const g = parts[name].geometry, p = g.attributes.position, b = g.attributes.skinIndex, w = g.attributes.skinWeight, h = g.attributes.hem;
     for (let i = 0; i < p.count; i += 3) {
@@ -178,7 +178,6 @@ export async function athlete(who, file, jointsAt) {
       const at = { v: V().fromBufferAttribute(p, i), k: [0, 1, 2, 3].map((k) => [b.getComponent(i, k), w.getComponent(i, k)]).filter(([, q]) => q > 0.02) };
       if (tip) touch[tip].push(at);
       if (fine) touch[fine].push(at);
-      if (fine === "leg" || tip === "low" || /^(root|pelvis|spine0[345])/.test(on)) touch.under.push(at);
       if (!kind || i % 9) continue;
       touch[kind].push(at);
       if (kind === "body" && !/^(lowerleg|upperleg02)/.test(on)) touch.seat.push(at);
@@ -286,6 +285,13 @@ export async function athlete(who, file, jointsAt) {
       for (let n = 0, all = 1; all > 0.2 && n < 8; n++) {
         all = 0;
         for (const [way, to, part] of on.steps) {
+          if (way === "long") { // the hips go away from the feet until the legs are straight
+            const leg = out.side.R.hip.clone().sub(out.side.R.ankle), d = Math.min(3, legs * 0.998 - leg.length());
+            lift.add(leg.setLength(d));
+            all += Math.abs(d);
+            out = solve(x, ph, fit, lift, on, more);
+            continue;
+          }
           const go = (f) => each(part, out.M, f), d = to === "floor" ? onFloor(go) : onBall(go, middle(out.p, x.prop, scale), sizeOf(x.prop) * scale, way === "push");
           way === "lift" ? lift.addScaledVector(out.up, d) : way === "push" ? (lift.x += d) : (more[way] += d);
           all += Math.abs(d);

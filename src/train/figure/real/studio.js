@@ -49,7 +49,7 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
     return m;
   });
 
-  // Lines on the floor that pass by under someone who walks (poses.ts: `walk`).
+  // Lines on the floor that pass by under someone who walks (poses.ts: `walk`, `went`).
   const GAP = 40, LONG = 6 * GAP, WIDE = 110;
   const drawn = (w, h, f) => { const c = document.createElement("canvas"); c.width = w; c.height = h; f(c.getContext("2d")); return new THREE.CanvasTexture(c); };
   const line = drawn(64, 4, (c) => { c.fillStyle = "#fff"; c.fillRect(30, 0, 4, 4); });
@@ -68,8 +68,9 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
   path.position.y = 0.05;
   scene.add(path);
   // How far the floor has passed at each moment of a round: as far as the standing foot went back. A whole number of lines.
-  let passed = null;
+  let passed = null, rounds = 0, before = 0;
   const STEPS = 120, passes = () => {
+    if (x.went) return Array.from({ length: STEPS + 1 }, (_, i) => x.went(i / STEPS) / GAP);
     const far = [0];
     let a = jointsAt(x, 0);
     for (let i = 1; i <= STEPS; i++) {
@@ -89,8 +90,10 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
     kit.wall.emissive.copy(kit.wall.color.set(wall));
     scene.add(kit.group);
     me.paint(x);
-    path.visible = Boolean(x.walk) && lines;
-    passed = x.walk ? passes() : null;
+    const goes = Boolean(x.walk || x.went);
+    path.visible = goes && lines;
+    passed = goes ? passes() : null;
+    rounds = before = 0;
     path.scale.setScalar(me.scale);
   };
   scene.add(me.group);
@@ -116,6 +119,10 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
     last = me.pose(x, ph, finer(x, ph, work));
     last.foot = { R: V(), L: V() };
     for (const s of ["R", "L"]) last.foot[s].copy(me.B["toe2-1." + s].at).applyMatrix4(last.M);
+    // How far it has come, over all the rounds: a ball keeps rolling.
+    if (ph < before - 0.5) rounds++;
+    before = ph;
+    last.went = x.went ? rounds * x.went(1) + x.went(ph) : 0;
     kit.update(last);
     if (passed) {
       const i = Math.min(STEPS - 1, Math.floor(ph * STEPS)), u = ph * STEPS - i;

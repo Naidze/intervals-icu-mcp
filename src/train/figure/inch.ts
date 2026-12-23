@@ -1,4 +1,5 @@
-// The inchworms: the hands walk out to a push-up position and back again. One from standing, one over the gym ball.
+// The inchworms. From standing the hands walk out to a push-up position and back again. With the feet on the gym ball the hips
+// go up and pull the ball in, then the hands walk ahead: that one travels, so the floor passes by.
 import { GYM_R } from "./balls.js";
 import type { Beat, Move, Pose, XY } from "./poses.js";
 
@@ -7,8 +8,8 @@ type Make = (h: XY, t: number, f: XY, f2: XY, r: XY | 0, o?: Partial<Pose>) => P
 /** The body with the hands there, `x` halfway between them. */
 type Over = (x: number, H: XY, H2: XY) => Pose;
 
-/** One hand after the other along `stops`, a rest there, and back the same way. Starts at `t` seconds. */
-function handWalk(over: Over, stops: number[], t: number, list: Beat[]): number {
+/** One hand after the other along `stops`, a rest there, and back the same way unless it goes `on`. Starts at `t` seconds. */
+function handWalk(over: Over, stops: number[], t: number, list: Beat[], on = false): number {
   const at = [stops[0], stops[0]], end = stops.length - 1, still = (sec: number) => { t += sec; list.push([t, list[list.length - 1][1]]); };
   const step = (who: number, to: number) => {
     const from = at[who], H = (x: number, y: number): [XY, XY] => { const o: [XY, XY] = [[at[0], FLOOR], [at[1], FLOOR]]; o[who] = [x, y]; return o; };
@@ -23,6 +24,7 @@ function handWalk(over: Over, stops: number[], t: number, list: Beat[]): number 
   still(0.1);
   // Near, far, near, far; the last one comes beside the other.
   for (let i = 1; i <= end + 1; i++) step((i + 1) % 2, stops[Math.min(i, end)]);
+  if (on) return t;
   still(0.5);
   for (let i = end - 1; i >= -1; i--) step((end - 1 - i) % 2, stops[Math.max(i, 0)]);
   return t;
@@ -44,17 +46,26 @@ export const inches = (P: Make, beats: (sec: number, list: Beat[]) => Pick<Move,
   const stand: Beat[] = [[0, up], [0.3, up], [1.1, down]], s = handWalk(fold, stops, 1.6, stand);
   stand.push([s + 0.5, down], [s + 1.3, up]);
 
-  // ---- over the gym ball: from the hips on it to the shins on it ----
-  const START = 92, WAY = 108, BALL = 42, long = [0, 1, 2, 3, 4, 5, 6].map((i) => START + (WAY * i) / 6);
-  // One straight line from the shoulders over the ball to the feet. The ball goes half as far as the body rolling over it.
-  const plank: Over = (x, H, H2) => {
-    const u = (x - START) / WAY, ball = BALL + (x - START) / 2, neck: XY = [x + 9, 119], top = 171.5 - 2 * GYM_R - (9 - 4.5 * u), g = Math.atan2(neck[1] - top, neck[0] - ball);
-    const back = (far: number): XY => [neck[0] - far * Math.cos(g), neck[1] - far * Math.sin(g)], f = back(48 + 81.5);
-    return P(back(48), 90 + g / RAD, f, f, 0, { H, H2, a: 185, a2: 185, o: [ball, 0] });
+  // ---- toes on the gym ball ----
+  const HAND = 150, ANKLE = 30, HOP = 40, AHEAD = 5, up0 = 171.5 - 2 * GYM_R - 14.5; // HOP: how far one round goes, a whole line on the floor
+  const LEG = 81.5, flat = Math.hypot(HAND - ANKLE, FLOOR - up0), high = flat - Math.hypot(HAND - ANKLE - HOP, FLOOR - up0);
+  // The nearer the hands and the feet, the higher the hips: legs and arms stay straight, so two circles say where they are.
+  const pike = (ankle: number): Over => (x, H, H2) => {
+    const dx = x - ankle, dy = FLOOR - up0, d = Math.hypot(dx, dy), u = (flat - d) / high, reach = 67 + 24 * u - 0.35 * Math.abs(H[0] - H2[0]), along = (LEG * LEG - reach * reach + d * d) / (2 * d), out = Math.sqrt(LEG * LEG - along * along);
+    const h: XY = [ankle + (dx * along + dy * out) / d, up0 + (dy * along - dx * out) / d], [a, b] = [x - h[0], FLOOR - h[1]], q = Math.hypot(a, b);
+    const t = Math.atan2(a, -b) - Math.acos(Math.min(1, (48 * 48 + q * q - 50 * 50) / (96 * q))), foot = 75 - 12 * u;
+    return P(h, t / RAD, [ankle, up0], [ankle, up0], 0, { H, H2, a: foot, a2: foot, o: [ankle + AHEAD, 0] });
   };
-  const roll: Beat[] = [[0, plank(START, [START, FLOOR], [START, FLOOR])]], r = handWalk(plank, long, 0.4, roll);
+  const PULL = 1.4, REST = 0.3, trip: Beat[] = [[0, pike(ANKLE)(HAND, [HAND, FLOOR], [HAND, FLOOR])]];
+  for (let i = 0; i <= 8; i++) trip.push([REST + (PULL * i) / 8, pike(ANKLE + (HOP * (1 - Math.cos((Math.PI * i) / 8))) / 2)(HAND, [HAND, FLOOR], [HAND, FLOOR])]);
+  const r = handWalk(pike(ANKLE + HOP), [HAND, HAND + HOP / 2, HAND + HOP], REST + PULL + 0.15, trip, true) + REST;
+  // It ends where the next round begins, one hop further.
+  trip.push([r * (1 - 1e-6), trip[trip.length - 1][1]]);
   return {
     inchworm: { m: ["hams", "shoulders", "abs"], s: ["calves", "chest", "lowerback"], hz: 15, ez: 16, fz: 9, kz: 9, at: 0.5, view: [0.45, 0.14], ...beats(s + 1.4, stand) },
-    ballinch: { m: ["abs", "shoulders"], s: ["chest", "glutes", "lowerback"], hz: 16, ez: 18, fz: 6, kz: 6, at: 0.5, prop: "gball", view: [0.45, 0.16], ...beats(r + 0.3, roll) },
+    ballinch: {
+      m: ["abs", "shoulders"], s: ["flexors", "hams", "chest"], hz: 16, ez: 18, fz: 6, kz: 6, at: (REST + PULL) / r, prop: "gball", view: [0.45, 0.16], ...beats(r, trip),
+      went: (ph) => (HOP * (1 - Math.cos(Math.PI * ph))) / 2,
+    },
   };
 };

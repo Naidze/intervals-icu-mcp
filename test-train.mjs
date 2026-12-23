@@ -741,8 +741,12 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   // Gym ball and medicine ball.
   const onBall = EXERCISES.filter((x) => x.kit.includes("gymball") || x.kit.includes("medball")), ballOnes = G2.GYM.filter((s) => s.needs?.some((k) => k !== "roller"));
   assert(onBall.length === 20 && onBall.every((x) => MOVES[x.id].fr.every((p) => p.o || p.b)) && onBall.every((x) => ballOnes.some((s) => s.x.some(([o]) => o.includes(x.id)))), "gym: every ball exercise has its ball and a session");
-  // Walking out over the ball: it goes half as far as the hands, and one hand always stays on the floor.
-  { const fr = MOVES.ballinch.fr, far = fr.reduce((a, b) => (b.H[0] > a.H[0] ? b : a)); assert(Math.abs(far.H[0] - fr[0].H[0] - 2 * (far.o[0] - fr[0].o[0])) < 1e-6 && fr.every((p) => Math.max(p.H[1], p.H2[1]) === fr[0].H[1]), "figure: the inchworm rolls the ball half as far as the hands walk"); }
+  // The inchworm on the ball: hips up with the hands planted, then the hands walk on; each round ends one hop further than it began.
+  {
+    const x = MOVES.ballinch, fr = x.fr, a = fr[0], z = fr[fr.length - 1], hop = x.went(1), top = fr.reduce((p, q) => (q.h[1] < p.h[1] ? q : p));
+    const same = ["h", "f", "H", "H2", "o"].every((q) => Math.abs(z[q][0] - a[q][0] - hop) < 1e-6 && Math.abs(z[q][1] - a[q][1]) < 1e-6);
+    assert(same && x.went(0) === 0 && top.h[1] < a.h[1] - 30 && top.H[0] === a.H[0] && Math.abs(top.o[0] - a.o[0] - hop) < 1e-6 && fr.every((p) => Math.max(p.H[1], p.H2[1]) === a.H[1]) && gap([...poseAt(x, 0.99999).h, 0], [...poseAt(x, 0).h, 0]) < 0.1, "figure: the inchworm on the ball goes on from where it was");
+  }
   assert(ballOnes.length === 6 && ballOnes.every((s) => G2.gymItems(s, []).length === s.x.length && G2.gymItems(s, []).every((i) => !i.instead)) && G2.lacks(G2.gymById("s-two-balls"), ["gymball"]) === "medicine ball", "gym: a ball session stays one without the ball ticked, and says what's missing");
   assert(G2.gymItems(G2.gymById("s-core-gym"), ["gymball"])[0].x.id === "ballroll" && G2.gymItems(G2.gymById("s-hams"), ["gymball"]).some((i) => i.x.id === "ballcurl") && G2.gymItems(G2.gymById("s-swing"), ["medball"]).some((i) => i.x.id === "mbslam"), "gym: other sessions use the ball the rider has");
   assert(["ballstir", "mbslam", "mbtwist"].every((id) => { const a = poseAt(MOVES[id], 0.9999), b = poseAt(MOVES[id], 0); return gap([...a.h, 0], [...b.h, 0]) < 0.1; }) && MOVES.mbslam.fr.every((p) => p.b[1] <= 160.001), "figure: a flowing movement joins up, the ball never under the floor");

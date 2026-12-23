@@ -7,13 +7,12 @@ const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 const square = (v, d) => v.addScaledVector(d, -v.dot(d)).normalize();
 
 // One after the other until nothing moves any more: [what moves, onto what, which part of the body has to touch it].
-// lift: the whole body, up or down; push: the whole body, away from the wall; feet, arms: only those. legs: the sides whose foot
+// lift: the whole body, up or down; push: the whole body, away from the wall; feet, arms: only those; long: the hips, until the legs are straight. legs: the sides whose foot
 // goes up and down with the body.
 const KNEEL = { steps: [["lift", "floor", "leg"], ["arms", "ball", "fore"]], legs: "RL" }, OVER = { steps: [["lift", "ball", "seat"]], legs: "" };
 export const BALLS = {
   ballcurl: { steps: [["lift", "floor", "seat"], ["feet", "ball", "low"]], legs: "" },
-  balltuck: { steps: [["feet", "ball", "low"]], legs: "" },
-  ballinch: { steps: [["lift", "ball", "under"]], legs: "RL" },
+  balltuck: { steps: [["feet", "ball", "low"]], legs: "" }, ballinch: { steps: [["feet", "ball", "low"], ["long"]], legs: "" },
   ballthrust: OVER, ballcrunch: OVER, ballext: OVER, ballback: OVER,
   ballwall: { steps: [["push", "ball", "seat"]], legs: "" },
   ballstir: { steps: [["arms", "ball", "fore"]], legs: "" },

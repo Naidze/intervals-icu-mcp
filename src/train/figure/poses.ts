@@ -98,6 +98,9 @@ export interface Move {
   beat?: number[];
   /** Going forward: the body stays in the picture and the floor passes by. */
   walk?: 1;
+  /** The same for one that travels in its own way: how far it has come at a moment (0-1) of a round. Its poses are where
+   * things really are; the last one is the first one, that much further. */
+  went?: (ph: number) => number;
 }
 
 const F: XY = [118, 164];
