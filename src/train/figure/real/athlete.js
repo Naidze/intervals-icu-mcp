@@ -252,7 +252,8 @@ export async function athlete(who, file, jointsAt) {
       lift.addScaledVector(out.up, d);
       out = solve(x, ph, fit, lift, on);
     }
-    const bend = (s) => step(95 * RAD, 125 * RAD, Math.acos(Math.max(-1, Math.min(1, out.side[s].th.dot(V(0, -1, 0).applyQuaternion(B.root.R))))));
+    // Not while the back bends the other way: then the belly is stretched, not folded.
+    const flat = 1 - step(0, 15, fit.arch || 0), bend = (s) => flat * step(95 * RAD, 125 * RAD, Math.acos(Math.max(-1, Math.min(1, out.side[s].th.dot(V(0, -1, 0).applyQuaternion(B.root.R))))));
     look.deep.value.set(woman ? 0 : bend("R"), woman ? 0 : bend("L"));
     list.forEach((b, i) => { bones[i].matrix.compose(b.at, b.R, ONE); bones[i].matrixWorldNeedsUpdate = true; });
     group.matrixWorldNeedsUpdate = true;
@@ -285,10 +286,12 @@ export async function athlete(who, file, jointsAt) {
           .multiply(new THREE.Matrix4().makeTranslation(-hips.x, -c.y, 0));
       }
     };
+    const neck = () => ["neck01", "neck02", "neck03", "head"].forEach((n, i) => place(n, about(Z, (lean + arch) * (1 + ((gaze - 1) * (i + 1)) / 4)).multiply(about(Y, tw * (1 - 0.05 * i)))));
     trunk();
+    neck(); // before the hands, for those that hold the head
     // Hands that carry the body: it comes along until they reach.
     const plan = holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, trunk, fit });
-    ["neck01", "neck02", "neck03", "head"].forEach((n, i) => place(n, about(Z, (lean + arch) * (1 + ((gaze - 1) * (i + 1)) / 4)).multiply(about(Y, tw * (1 - 0.05 * i)))));
+    neck();
     const up = plan.up, out = { chest, hips, side: {}, grip: plan.grip, j, p, M, plan, up };
     for (const s of ["R", "L"]) {
       const r = rest[s], o = s === "R" ? j.near : j.far, z = r.z;

@@ -27,10 +27,10 @@ const behindThigh = ({ z, B, at, out, reach, leg: [hip, knee, ankle] }) => {
   return { to: o.to.clone().lerp(to, k), el: o.el.clone().lerp(V(0.1, -0.5, z), k), hd, pm: back.negate(), k };
 };
 
-// Hands behind the head, holding it. The elbows out to the sides.
+// Hands behind the head, holding it wherever it goes. The elbows out to the sides.
 const headHeld = ({ z, chest, B }) => {
-  const S = B.scale, to = V(-9, 21, z * 11).multiplyScalar(S).applyQuaternion(chest).add(B.spine01.at);
-  return { to, el: V(0.35, 0.6, z).applyQuaternion(chest), hd: V(-0.25, 0.75, -z).applyQuaternion(chest).normalize(), pm: V(1, 0.1, -z * 0.2).applyQuaternion(chest).normalize() };
+  const S = B.scale, q = B.head.R, to = V(-9.5, 5, z * 11.5).multiplyScalar(S).applyQuaternion(q).add(B.head.at), hd = V(-0.12, 0.3, -z).normalize(), pm = V(1, 0, -z * 0.12);
+  return { to, el: V(0.25, 0.35, z).applyQuaternion(chest), hd: hd.clone().applyQuaternion(q), pm: pm.addScaledVector(hd, -pm.dot(hd)).normalize().applyQuaternion(q) };
 };
 // Lying with the arms out: the backs of the hands towards the floor.
 const palmsUp = ({ z, at, out }) => {
@@ -66,7 +66,9 @@ const FINER = {
   burpee: () => ({ el: [-1, 0, 0.45] }),
   butterfly: () => ({ hands: [2, 8, 0.5], fingers: [30, 45, 45, 45, 45] }), fold: () => ({ hands: [0, 4, 0] }),
   knee: () => ({ hand: behindThigh, fingers: [20, 34, 34, 34, 34] }),
-  // On the foam roller (rolls.ts).
+  // On the foam roller (rolls.ts). `point`: where the fingers of a hand on the floor point (ahead, out), so it stays put as the body goes over it.
+  ...Object.fromEntries("rollcalf rollham rollglute".split(" ").map((id) => [id, () => ({ point: [1, 0.45] })])),
+  rollshin: () => ({ point: [1, -0.08] }),
   rollext: (k) => ({ hand: headHeld, fingers: [10, 22, 22, 24, 28], arch: -20 + 60 * k, gaze: 0.9 }),
   rollback: () => ({ hand: hug, fingers: [10, 24, 26, 28, 30] }),
   rolllats: () => ({ hand: onTheSide(true), fingers: [0, 6, 7, 8, 10] }), rollit: () => ({ hand: onTheSide(false), fingers: [-20, 0, 0, 0, 0] }),

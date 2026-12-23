@@ -683,6 +683,7 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
 {
   const { MOVES } = await import("./src/train/figure/poses.ts");
   const { build, bounds, jointsAt } = await import("./src/train/figure/body.ts");
+  const { finer } = await import("./src/train/figure/real/finer.js");
   const { EXERCISES, KITS, exerciseById, hasKit } = await import("./src/train/exercises.js");
   const G2 = await import("./src/train/gym.js");
   const ids = EXERCISES.map((x) => x.id);
@@ -722,7 +723,9 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   // Foam rolling: the body goes twice as far as the roller, and nobody is told they have no use for it.
   const rolls = EXERCISES.filter((x) => x.area === "roll"), rolling = G2.GYM.filter((s) => s.cat === "roll");
   assert(rolls.length === 12 && rolls.every((x) => x.mob && x.kit.join() === "roller" && MOVES[x.id].fr.every((p) => p.o)) && rolls.every((x) => rolling.some((s) => s.x.some(([o]) => o.includes(x.id)))), "gym: every rolling move has a roller and a session");
-  assert(rolls.filter((x) => MOVES[x.id].roll).every((x) => { const [a, b] = MOVES[x.id].fr, went = (p) => p.h[0] + (p.z || 0); return x.hold && Math.abs(went(a) - went(b) - 2 * (a.o[0] - b.o[0] + a.o[1] - b.o[1])) < 1e-6; }), "gym: the body rolls over the roller without slipping, and it's counted in seconds");
+  assert(rolls.filter((x) => MOVES[x.id].roll).every((x) => { const [a, b] = MOVES[x.id].fr, went = (p) => (x.id === "rollshin" ? p.f[0] : p.h[0]) + (p.z || 0); return x.hold && Math.abs(went(a) - went(b) - 2 * (a.o[0] - b.o[0] + a.o[1] - b.o[1])) < 1e-6; }), "gym: the body rolls over the roller without slipping, and it's counted in seconds");
+  // The hands stay where they are on the floor while the body goes over them.
+  assert(["rollcalf", "rollham", "rollglute", "rollshin"].every((id) => { const [a, b] = MOVES[id].fr, at = (p) => String(p.H || [p.W, p.W2]); return at(a) === at(b) && finer({ id }, 0, 0).point; }), "figure: planted hands on the roller moves don't slide or turn");
   assert(rolling.length === 8 && rolling.every((s) => G2.gymItems(s, []).every((i) => !i.instead || i.instead.id === "couch") && G2.lacks(s, []) === "foam roller" && !G2.lacks(s, ["roller"])), "gym: a rolling session stays one without the roller ticked, and says it's needed");
   assert(/lower back/.test(G2.mobilityHow(G2.gymItems(rolling[0], []))) && !/Roll/.test(G2.mobilityHow(G2.gymItems(G2.gymById("m-hips"), []))), "gym: how to roll is only on the rolling sessions");
   const heavy = G2.gymById("s-heavy"), swapped = G2.gymItems(heavy, ["dumbbells"]);
