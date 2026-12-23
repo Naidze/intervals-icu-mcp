@@ -40,7 +40,7 @@ async function checkAuthRequest(p: any, request: Request, env: Env, base: any) {
 }
 
 const SIGNIN_CSS = `${HERO_CSS}
-body{background:#154f3b}main{display:none}.signin{min-height:100dvh}.signin .pitch{padding-bottom:40px}.signin .pitch h1{overflow-wrap:anywhere}.signup .near{margin-top:6px}.signup label.check{margin-top:16px}
+body{background:#14513b}main{display:none}.signin{min-height:100dvh}.signin .pitch{padding-bottom:40px}.signin .pitch h1{overflow-wrap:anywhere}.signup .near{margin-top:6px}.signup label.check{margin-top:16px}
 .signup summary span{color:var(--muted);font-weight:500;font-size:14px;margin-left:4px}
 @media (max-width:859px){.signin .chat{display:none}}
 @media (min-width:860px){.signin{display:flex;flex-direction:column}.signin .bar{width:100%}.signin .cols{width:100%;flex:1;grid-template-rows:1fr}.signin .chat{align-self:stretch}}`;

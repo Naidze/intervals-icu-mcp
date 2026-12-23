@@ -31,14 +31,16 @@ c.addEventListener('click',function(){d.close();});
 d.addEventListener('click',function(e){if(e.target===d)d.close();});})();
 </script>`;
 
+// The logo, name and headline have the sizes and places of the Watts Next welcome page (.w-hero in
+// src/train/styles/components/welcome.css), so change them together.
 // A green top with a pitch, a form card and, on wide screens, the example chat beside it: /join and the sign-in page.
 export const HERO_CSS = `${CHAT_CSS}
-.hero{overflow:hidden}.hero .bar,.in{max-width:1000px;margin:0 auto;padding-left:20px;padding-right:20px}.hero .bar{padding-top:20px}
-.pitch h1{font-size:44px;line-height:1.06;letter-spacing:-.035em;margin:0 0 14px}.pitch h1 em{font-style:normal;color:#ffd34d}.pitch>p{color:#d9ece4;font-size:18px;margin:0 0 24px;max-width:27em;text-wrap:pretty}
-.cols{display:grid;gap:36px;padding-top:32px}.signup{background:var(--card);color:var(--ink);border-radius:16px;padding:20px;box-shadow:0 18px 40px -18px rgba(0,0,0,.5)}
+.hero{overflow:hidden}.hero .bar,.in{max-width:1040px;margin:0 auto;padding-left:20px;padding-right:20px}.hero .bar{padding-top:24px;padding-bottom:0}
+.pitch h1{font-size:clamp(38px,11vw,60px);font-weight:750;line-height:1.05;letter-spacing:-.03em;margin:0 0 16px}.pitch h1 em{font-style:normal;color:#ffd34d}.pitch>p{color:#dcefe6;font-size:19px;line-height:1.45;margin:0 0 28px;max-width:27em;text-wrap:pretty}
+.cols{display:grid;grid-template-columns:minmax(0,1fr);gap:36px;padding-top:36px}.signup{background:var(--card);color:var(--ink);border-radius:16px;padding:20px;box-shadow:0 18px 40px -18px rgba(0,0,0,.5)}
 .signup label{margin-top:0}.signup .err{margin-bottom:12px}.signup .hint{margin-top:12px}
 .hero .chat{border-radius:24px 24px 0 0;box-shadow:0 0 0 8px #0c1210,0 24px 60px rgba(0,0,0,.4)}
-@media (min-width:860px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:64px;padding-top:44px}.pitch{padding-bottom:56px}.pitch h1{font-size:56px}.hero .chat{align-self:end}}`;
+@media (min-width:860px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:64px}.hero .bar{padding-top:71px}.pitch{padding-bottom:56px}.pitch>p{font-size:21px}.hero .chat{align-self:end}}`;
 
 // help: HTML for the Instructions dialog, or false for no dialog. hero: a page's own green top in place of the plain bar
 // (it holds BRAND and HELP_BUTTON itself). share: link preview tags. css: styles only that page needs.
@@ -46,7 +48,7 @@ export const HERO_CSS = `${CHAT_CSS}
 export function page(title: any, inner: string, { help = false, script = "", hero = "", share = false, css = "", icon = MARK }: any = {}) {
   return new Response(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(icon)}"><meta name="theme-color" content="#207c5c">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(icon)}"><meta name="theme-color" content="#1f7a5a">
 ${share ? SHARE_TAGS : ""}
 <style>
 :root{--bg:#f4f5f2;--card:#fff;--ink:#17191a;--muted:#676d70;--line:#e1e3de;--accent:#1f7a5a;--accent-ink:#fff;--err:#b3261e}
@@ -62,8 +64,9 @@ details.opt{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}de
 label.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:14px;color:var(--muted);margin-top:18px}label.check input{width:auto;margin-top:3px}.err{color:var(--err);font-weight:600}
 code,.url{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all}.url{display:block;padding:12px;border:1px dashed var(--line);border-radius:8px;background:var(--bg);margin:8px 0}
 ol{padding-left:20px;margin:0}li{margin:6px 0}
-.green{background:linear-gradient(#207c5c,#154f3b);color:#fff}.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:560px;margin:0 auto;padding:12px 16px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.01em}.brand svg{width:36px;height:36px;flex:none;border-radius:9px;box-shadow:0 0 0 1px rgba(255,255,255,.35)}
+.green{background:linear-gradient(#1f7a5a,#14513b);color:#fff}.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:560px;margin:0 auto;padding:12px 16px}
+.brand{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:750;line-height:1.2;letter-spacing:-.01em}.brand svg{width:40px;height:40px;flex:none;border-radius:11px;box-shadow:0 0 0 1px rgba(255,255,255,.35)}
+@media (max-width:359px){.brand{font-size:17px}}
 .green .ghost{color:#fff;border-color:rgba(255,255,255,.45)}
 .ghost{margin:0;width:auto;padding:8px 14px;background:transparent;color:var(--accent);border:1px solid var(--line);border-radius:999px;font-size:14px}
 dialog{width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink)}
