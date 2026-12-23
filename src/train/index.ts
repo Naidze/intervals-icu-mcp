@@ -1,6 +1,7 @@
 // Watts Next (/watts-next): the training coach's router and the handlers behind its forms. The pages are JSX
 // components in the *page.tsx / *pages.tsx files.
 
+import { readForm } from "../form.js";
 import { pwaResponse } from "./pwa.js";
 import { BASE_PATH } from "../config.js";
 import { intervals } from "../intervals/api.js";
@@ -131,7 +132,7 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
   if (method === "POST" && !sameOrigin(request)) return new Response("Forbidden", { status: 403 });
 
   if (path === "/login" && method === "POST") {
-    const form = await request.formData();
+    const form = await readForm(request);
     if (!checkToken(form.get("token"), env)) return loginPage(base, env, TOKEN_ERR, 401);
     return redirect(base + "/", { "set-cookie": await startSession(env, base) });
   }
@@ -167,7 +168,7 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
   // it was asked too. The owner runs it all, so they aren't asked.
   if (!rider.isOwner && !agreed(rider.owner)) {
     if (path === "/consent" && method === "POST") {
-      const form = await request.formData();
+      const form = await readForm(request);
       if (!(await saveConsent(env, rider.riderId, form))) return consentPage(base, rider, form);
       return redirect(base + "/");
     }
@@ -178,7 +179,7 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
   if (rider.waiting) {
     // Where to send "You're in" (mail.ts); an empty address takes it back.
     if (path === "/notify" && method === "POST" && riderMailReady(env)) {
-      const typed = String((await request.formData()).get("email") || "").trim(), email = cleanEmail(typed);
+      const typed = String((await readForm(request)).get("email") || "").trim(), email = cleanEmail(typed);
       if (typed && !email) return waitingPage(base, rider.owner, { email: null, bad: typed });
       if (email !== (await approvalEmail(env, rider.owner))) await setApprovalEmail(env, rider.riderId, email);
       return redirect(base + "/");
@@ -349,7 +350,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today)) ? ridesCheck(res, base, true) : res;
   }
   if (path === "/first-steps" && method === "POST") {
-    if (!ctx.isOwner) await stepAction(env, await request.formData());
+    if (!ctx.isOwner) await stepAction(env, await readForm(request));
     return redirect(base + "/");
   }
   // Looks for rides uploaded since the last check (Intervals.icu, at most every 3 min) after a page has shown; the
@@ -382,37 +383,37 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   }
   if (path === "/suggest/setup" && method === "POST") {
     const st = await loadSuggest(env);
-    const prefs = prefsFromForm(await request.formData());
+    const prefs = prefsFromForm(await readForm(request));
     if ("error" in prefs) return setupPage(ctx, st, null, prefs.error);
     st.prefs = prefs;
     delete st.picks[today]; // picked again with the new preferences
     await saveSuggest(env, st, today);
     return redirect(base + "/");
   }
-  if (path === "/suggest" && method === "POST") return suggestAction(ctx, await request.formData(), today);
+  if (path === "/suggest" && method === "POST") return suggestAction(ctx, await readForm(request), today);
   if (path === "/plan/week" && method === "GET") {
     const plan = await loadPlan(env);
     return plan ? weekPage(base, plan) : redirect(base + "/plan/new");
   }
-  if (path === "/plan/week" && method === "POST") return changeWeek(ctx, await request.formData(), today);
+  if (path === "/plan/week" && method === "POST") return changeWeek(ctx, await readForm(request), today);
   if (path === "/plan/strength" && method === "GET") {
     const [plan, kit] = await Promise.all([loadPlan(env), loadKit(env)]);
     return plan ? gymPlanPage(base, plan, kit, today) : redirect(base + "/plan/new");
   }
-  if (path === "/plan/strength" && method === "POST") return saveGymPlan(ctx, await request.formData(), today);
+  if (path === "/plan/strength" && method === "POST") return saveGymPlan(ctx, await readForm(request), today);
   if (path === "/plan/thisweek" && method === "GET") {
     const plan = await loadPlan(env);
     return plan && weekOf(plan, today) ? thisWeekPage(base, plan, today) : redirect(base + (plan ? "/plan" : "/plan/new"));
   }
-  if (path === "/plan/thisweek" && method === "POST") return changeThisWeek(ctx, await request.formData(), today);
+  if (path === "/plan/thisweek" && method === "POST") return changeThisWeek(ctx, await readForm(request), today);
   if (path === "/plan/whatif" && method === "GET") {
     const plan = await loadPlan(env);
     if (!plan) return redirect(base + "/plan/new");
     return today < plan.goal.date! ? whatIfPage(ctx, plan, today) : redirect(base + "/plan");
   }
-  if (path === "/plan/whatif" && method === "POST") return changeWhatIf(ctx, await request.formData(), today);
-  if (path === "/plan/daily" && method === "POST") return setAiDaily(ctx, await request.formData(), today);
-  if (path === "/plan" && method === "POST") return createPlan(ctx, await request.formData(), today);
+  if (path === "/plan/whatif" && method === "POST") return changeWhatIf(ctx, await readForm(request), today);
+  if (path === "/plan/daily" && method === "POST") return setAiDaily(ctx, await readForm(request), today);
+  if (path === "/plan" && method === "POST") return createPlan(ctx, await readForm(request), today);
   // Refresh today's readiness, adjustments and note (new sleep or HRV data synced after the morning run).
   // The new readiness is worked out and shown straight away; the adjustments and the coach's note follow after
   // the answer (waitUntil), so a slow AI never holds the page. Today checks /refresh/status, then reloads.
@@ -435,7 +436,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     return Response.json({ done: at >= since && !plan?.readiness?.pending }, { headers: { "cache-control": "no-store" } });
   }
   if (path === "/checkin" && method === "POST") {
-    const form = await request.formData();
+    const form = await readForm(request);
     // The slider's words post "pick"; the slider itself posts "feel", counted only once it was moved ("set" = 1).
     const feel = Number(form.get("pick") || (form.get("set") === "0" ? 0 : form.get("feel")));
     const prev: any = (await getCheckin(env, today)) || {};
@@ -446,7 +447,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   }
   // Leave last night's watch data out of readiness (ignore=1) or count it again (ignore=0), night.ts.
   if (path === "/night" && method === "POST") {
-    const form = await request.formData();
+    const form = await readForm(request);
     const plan = await loadPlan(env);
     if (plan) {
       setNight(plan, today, form.get("ignore") === "1");
@@ -456,7 +457,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     return redirect(base + (form.get("back") === "readiness" ? "/readiness" : "/"));
   }
   if (path === "/rpe" && method === "POST") {
-    const form = await request.formData();
+    const form = await readForm(request);
     const rpe = Number(form.get("rpe")), date = String(form.get("date") || "");
     if (DATE_RE.test(date) && rpe >= 1 && rpe <= 10) await recordRpe(env, owner, date, rpe, today);
     return redirect(base + "/");
@@ -470,7 +471,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       const [trace, debrief, liftTrace, te] = await Promise.all([ride, ride.then((t) => loadDebrief(env, plan, dm[1], t)), getLiftTraces(env, plan, dm[1]), garminFor(owner) ? getTE(env, dm[1]) : null]);
       return dayPage({ ...ctx, trace, debrief, liftTrace, te }, plan, dm[1], today);
     }
-    if (method === "POST") return dayAction(ctx, dm[1], await request.formData(), today);
+    if (method === "POST") return dayAction(ctx, dm[1], await readForm(request), today);
   }
   const sm = path.match(/^\/share\/(\d{4}-\d{2}-\d{2})(?:\/([A-Za-z0-9_-]+))?$/);
   if (sm && method === "GET") {
@@ -482,16 +483,16 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     return card ? sharePage(base, card, back) : redirect(back);
   }
   if (path === "/plan/put" && method === "POST") {
-    const form = await request.formData();
+    const form = await readForm(request);
     const date = String(form.get("date") || "");
     if (!DATE_RE.test(date)) return redirect(base + "/plan");
     return dayAction(ctx, date, form, today);
   }
   if (path === "/about-you" && method === "GET") return aboutPage(ctx, await loadPlan(env));
-  if (path === "/about-you" && method === "POST") return aboutPost(ctx, await request.formData(), await loadPlan(env));
+  if (path === "/about-you" && method === "POST") return aboutPost(ctx, await readForm(request), await loadPlan(env));
   if (path === "/coach" && method === "GET") return coachPage(ctx, await loadPlan(env), today);
   if (path === "/coach/reply" && method === "GET") return coachReply(ctx, url.searchParams.get("cid"), today);
-  if (path === "/coach" && method === "POST") return coachPost(ctx, await request.formData(), today, (request.headers.get("accept") || "").includes("application/json"));
+  if (path === "/coach" && method === "POST") return coachPost(ctx, await readForm(request), today, (request.headers.get("accept") || "").includes("application/json"));
   // Readiness page: the day's saved Garmin snapshot; Garmin and readiness are checked again after the page shows (rides
   // check with ready=1 and snap=1), like on Today. Only the day's first visit, or one that can't check later, waits
   // for Garmin (up to 8 s).
@@ -512,7 +513,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   }
   // Copy Garmin's FTP / LTHR into Intervals.icu (or hide the offer on Today until Garmin's numbers change).
   if (path === "/thresholds" && method === "POST" && owner) {
-    const form = await request.formData();
+    const form = await readForm(request);
     const val = (k: string, lo: number, hi: number) => {
       const n = Math.round(Number(form.get(k)));
       return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
@@ -541,7 +542,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/settings/readiness" && method === "POST") {
     const plan = await loadPlan(env);
     if (plan) {
-      plan.readinessSource = (await request.formData()).get("source") === "watts" ? "watts" : undefined;
+      plan.readinessSource = (await readForm(request)).get("source") === "watts" ? "watts" : undefined;
       await savePlan(env, plan);
       if (owner) await refreshReadiness(env, owner, today).catch(() => null);
     }
@@ -562,14 +563,14 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(progressPage(ctx, plan, today, snap), base) : progressPage(ctx, plan, today, snap);
   }
   if (path === "/profile" && method === "GET") return profilePage(ctx, await loadPlan(env), today);
-  if (path === "/profile" && method === "POST") return changeFocus(ctx, await request.formData(), today);
+  if (path === "/profile" && method === "POST") return changeFocus(ctx, await readForm(request), today);
   if (path === "/plan/sync" && method === "POST") return syncNow(ctx, today);
   if (path === "/plan/end" && method === "POST") return endPlan(ctx, today);
   const kit = () => loadKit(env);
   if (path === "/workouts" && method === "GET") return ["strength", "mobility"].includes(url.searchParams.get("s")) ? gymLibraryPage(ctx, await kit(), await loadOwn(env)) : libraryPage(ctx);
   if (path === "/workouts/exercises" && method === "GET") return exercisesPage(ctx, await kit(), await loadOwn(env));
   if (path === "/workouts/kit" && method === "POST") {
-    const form = await request.formData(), back = String(form.get("back") || "");
+    const form = await readForm(request), back = String(form.get("back") || "");
     await saveKit(env, form.getAll("kit").map(String));
     await kitChanged(env, owner, form.getAll("kit").map(String), today);
     return redirect(base + (/^\/workouts[/?]/.test(back) ? back : "/workouts?s=strength"));
@@ -582,7 +583,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     const kind = String(url.searchParams.get("s"));
     return buildPage(ctx, from ? copyOf(from, k) : cleanOwn({ kind: ["mobility", "physio"].includes(kind) ? kind : "strength" }).s, k, from && !from.own ? from : null);
   }
-  if (bm && method === "POST") return saveSession(ctx, await request.formData(), today);
+  if (bm && method === "POST") return saveSession(ctx, await readForm(request), today);
   const xm = path.match(/^\/workouts\/exercise\/([a-z0-9]+)$/);
   if (xm && method === "GET") {
     const x = exerciseById(xm[1]);
@@ -603,7 +604,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (gm[2] === "/go" && method === "GET") return followPage(base, s, k, today, picked, !!plan, await loadWeights(env));
     if (gm[2] === "/done" && method === "POST") {
       // Followed to the end. The day it was started, also when that was just before midnight.
-      const form = await request.formData(), date = String(form.get("date") || "");
+      const form = await readForm(request), date = String(form.get("date") || "");
       if (!plan || ![today, addDays(today, -1)].includes(date)) return Response.json({ error: "Not that day." }, { status: 400 });
       const items = gymItems(s, k || [], picked), log = cleanLog(s, items, form.get("log"));
       // When it was, by the phone's clock, or by its length if that clock is off.
@@ -615,7 +616,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       return Response.json({ to: date === today ? `${base}/` : `${base}/day/${date}` });
     }
     if (gm[2] === "/record" && method === "POST") {
-      const date = String((await request.formData()).get("date") || ""), e = gymOn(plan, date).find((x) => x.s.id === s.id)?.e, to = date === today ? `${base}/` : `${base}/day/${date}`;
+      const date = String((await readForm(request)).get("date") || ""), e = gymOn(plan, date).find((x) => x.s.id === s.id)?.e, to = date === today ? `${base}/` : `${base}/day/${date}`;
       if (!plan || !owner || !e || !canRecord(plan, date, s, e, today)) return redirect(to);
       try {
         await recordGym(owner.cred, s, e, date, athlete?.timezone);
@@ -625,7 +626,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       await savePlan(env, plan);
       return redirect(to);
     }
-    if (gm[2] === "/put" && method === "POST") return useSession(ctx, s, await request.formData(), today);
+    if (gm[2] === "/put" && method === "POST") return useSession(ctx, s, await readForm(request), today);
   }
   const wm = path.match(/^\/workouts\/([a-z0-9-]+)(\/send)?$/);
   if (wm) {
@@ -635,39 +636,39 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (w?.custom && !(await loadPlan(env))?.custom?.[w.id]) w = null;
     if (!w) return workoutNotFound(base);
     if (!wm[2] && method === "GET") return workoutPage(ctx, w, localDay(athlete?.timezone), "", await loadPlan(env));
-    if (wm[2] && method === "POST") return sendWorkout(ctx, w, await request.formData());
+    if (wm[2] && method === "POST") return sendWorkout(ctx, w, await readForm(request));
   }
   if (path === "/settings" && method === "GET") return settingsPage({ ...ctx, today });
   if (path === "/settings/delete" && method === "POST" && !ctx.isOwner) return deleteMyData(request, ctx);
-  if (path === "/settings/pace" && method === "POST") return savePace(ctx, await request.formData());
-  if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await request.formData());
-  if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await request.formData());
+  if (path === "/settings/pace" && method === "POST") return savePace(ctx, await readForm(request));
+  if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await readForm(request));
+  if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await readForm(request));
   if (path.startsWith("/push/") && method === "POST") return pushAction(request, env, path, base);
   if (path === "/settings/push" && method === "POST") return savePushKinds(ctx, request);
-  if (path === "/settings/tabs" && method === "POST") return saveTabs(ctx, await request.formData());
+  if (path === "/settings/tabs" && method === "POST") return saveTabs(ctx, await readForm(request));
   if (path === "/settings/figure" && method === "POST") {
-    const form = await request.formData();
+    const form = await readForm(request);
     await saveBody(env, String(form.get("body") || ""));
     return form.get("ask") ? new Response(null, { status: 204 }) : redirect(`${base}/settings?figure=saved#figure`);
   }
-  if (path === "/settings/claude" && method === "POST") return claudeKeyAction(ctx, await request.formData());
+  if (path === "/settings/claude" && method === "POST") return claudeKeyAction(ctx, await readForm(request));
   // Picking the account, riders and the Intervals.icu webhook are the owner's.
   if (path.startsWith("/settings/") && !ctx.isOwner) return redirect(base + "/settings");
   if (path === "/settings" && method === "POST" && !ctx.isOwner) return redirect(base + "/settings");
-  if (path === "/settings/riders" && method === "POST") return ridersAction(ctx, await request.formData());
+  if (path === "/settings/riders" && method === "POST") return ridersAction(ctx, await readForm(request));
   if (path === "/settings/alerts" && method === "POST") {
     const why = await testAlert(env);
     return redirect(`${base}/settings?alert=${why ? encodeURIComponent(why) : "sent"}#errors`);
   }
   if (path === "/settings/backups" && method === "GET") return backupsPage(ctx);
-  if (path === "/settings/backups" && method === "POST") return restoreAction(ctx, await request.formData());
+  if (path === "/settings/backups" && method === "POST") return restoreAction(ctx, await readForm(request));
   if (path === "/settings/connect" && method === "GET" && webhookReady(env)) return connectStart(env, url.origin + base + "/settings/connected");
   if (path === "/settings/connected" && method === "GET" && webhookReady(env)) {
     const res = await connectCallback(env, url, url.origin + base + "/settings/connected");
     return redirect(`${base}/settings?${res.error ? "hookerr=" + encodeURIComponent(res.error) : "hooked=1"}#icu`);
   }
   if (path === "/settings" && method === "POST") {
-    const form = await request.formData();
+    const form = await readForm(request);
     const ok = await setOwner(env, String(form.get("owner") || ""));
     return redirect(`${base}/settings?${ok ? "saved=1" : "err=1"}`);
   }
@@ -924,7 +925,7 @@ async function pushAction(request: Request, env: Env, path: string, base: string
 // Which messages the coach sends, and the hour of the reminder; the card's script saves each change as it's made
 // (no reload), without scripts the form has a Save button.
 async function savePushKinds({ env, base }: any, request: Request) {
-  const form: any = await request.formData();
+  const form: any = await readForm(request);
   const rec = await loadPush(env);
   const off = FIRST_KINDS.filter((k) => form.get(k) !== "1"), on = MORE_KINDS.filter((k) => form.get(k) === "1");
   if (off.length) rec.off = off;

@@ -17,6 +17,7 @@
 //
 // This file is only the router. The rest of the code is split by area, see "Code layout" in README.md.
 
+import { refused } from "./form.js";
 import { connectorRoute, onWattsHost, wattsRoute } from "./address.js";
 import { mcpLink } from "./bridge/mcp.js";
 import { wattsLink } from "./bridge/watts.js";
@@ -94,6 +95,8 @@ export default {
     try {
       return await answer(request, env, ctx);
     } catch (e) {
+      const no = refused(request, e);
+      if (no) return no;
       const told = report(env, connectorRoute(new URL(request.url)) && !wattsRoute(request, env) ? "Answering a connector request" : "Opening a page or saving a change", e);
       if (ctx?.waitUntil) ctx.waitUntil(told);
       else await told;

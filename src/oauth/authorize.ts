@@ -1,5 +1,6 @@
 // OAuth authorization endpoint: the sign-in page and issuing authorization codes.
 
+import { readForm } from "../form.js";
 import { APP_NAME } from "../config.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { chatArt } from "../pages/art.js";
@@ -78,7 +79,7 @@ ${chatArt()}
 
 export async function handleAuthorize(request: Request, env: Env, base: string) {
   if (request.method !== "GET" && request.method !== "POST") return new Response("Method not allowed", { status: 405 });
-  const form = request.method === "POST" ? await request.formData() : null;
+  const form = request.method === "POST" ? await readForm(request) : null;
   const src = form ? (k: any) => form.get(k) : (k: any) => new URL(request.url).searchParams.get(k);
   const p = Object.fromEntries(OAUTH_PARAMS.map((k) => [k, String(src(k) ?? "").slice(0, 2000)]));
   const chk: any = await checkAuthRequest(p, request, env, base);

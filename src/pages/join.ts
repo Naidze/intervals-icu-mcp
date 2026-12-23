@@ -5,6 +5,7 @@
 // with Intervals.icu there too (src/oauth/). There are no personal connector URLs and no API-key sign-up any more.
 // Joining doesn't ask for a Garmin key: members add their own later at /garmin.
 
+import { readForm } from "../form.js";
 import { APP_NAME, LOGO_URL, MCP_URL, OLD_HOST, WATTS_HOST } from "../config.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { resourceOf } from "../oauth/common.js";
@@ -144,7 +145,7 @@ export async function handleJoin(request: Request, env: Env, base: string) {
   const help = HELP;
   if (read) return joinForm(help, base, "", env);
 
-  const form = await request.formData();
+  const form = await readForm(request);
   const invite = String(form.get("invite") || "").trim();
   if (!timingSafeEqual(invite, env.INVITE_CODE)) return joinForm(help, base, "That invite code isn't right.", env);
   if (!intervalsOAuthReady(env)) return joinForm(help, base, "", env);

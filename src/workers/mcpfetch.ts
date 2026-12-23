@@ -2,6 +2,7 @@
 
 import { wattsRoute } from "../address.js";
 import { answerConnector } from "../connector.js";
+import { refused } from "../form.js";
 import { sorry } from "../sorry.js";
 import type { Env } from "../types.js";
 
@@ -16,6 +17,8 @@ export async function answerMcp(request: Request, env: Env, ctx?: ExecutionConte
     if (wattsRoute(request, env)) return env.WATTS?.fetch ? await env.WATTS.fetch(request) : new Response("Not found", { status: 404 });
     return await answerConnector(request, env);
   } catch (e: any) {
+    const no = refused(request, e);
+    if (no) return no;
     const message = String(e?.message || e);
     console.log("Answering a connector request failed:", message);
     const told = env.WATTS?.report("Answering a connector request", message).catch(() => undefined);

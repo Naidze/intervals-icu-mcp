@@ -4,6 +4,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import worker from "./src/index.js";
+import { answerMcp } from "./src/workers/mcpfetch.js";
 import { TABLES } from "./src/db/schema.js";
 import { wattsStore, putRow } from "./src/db/store.js";
 import { addRider, approve, allRiders } from "./src/db/riders.js";
@@ -224,6 +225,26 @@ const fill = async (env, pre, level) => {
   const res = await worker.fetch(new Request("https://watts-next.cc/mcp", { method: "POST", headers: { accept: "text/html", authorization: "Bearer x" }, body: "{}" }), bad, { waitUntil: (p) => wait.push(p) });
   await Promise.all(wait);
   assert(res.status === 500 && /Something went wrong/.test(await res.text()) && (await q(env, "SELECT * FROM errors")).length === 1, "an unexpected error: a page that says so, and the owner hears");
+
+  // A request that isn't a form, as scanners send: refused, and nobody is emailed.
+  await env.WATTS_DB.prepare("DELETE FROM errors").bind().run();
+  resetAlerts();
+  const told = mails.length, reports = [], open = { ...raw, INVITE_CODE: "ride", INTERVALS_CLIENT_ID: "c", INTERVALS_CLIENT_SECRET: "s" };
+  const post = (path, type, body) => new Request("https://watts-next.cc" + path, { method: "POST", headers: { "content-type": type, origin: "https://watts-next.cc" }, body });
+  const mcp = { ...open, MCP_LIVE: "1", WATTS: { report: async (...a) => void reports.push(a) } };
+  const codes = [];
+  for (const path of ["/mcp/authorize", "/mcp/join", "/mcp/garmin", "/mcp/token"])
+    for (const [type, body] of [["application/json", "{}"], ["text/plain", "x"], ["multipart/form-data", "x"], ["multipart/form-data; boundary=a", "x"]]) {
+      codes.push((await worker.fetch(post(path, type, body), open, { waitUntil: (p) => wait.push(p) })).status);
+      codes.push((await answerMcp(post(path, type, body), mcp)).status);
+    }
+  codes.push((await worker.fetch(post("/login", "application/json", "{}"), open, { waitUntil: (p) => wait.push(p) })).status);
+  await Promise.all(wait);
+  assert(codes.length === 33 && codes.every((c) => c === 400) && !reports.length && mails.length === told && !(await q(env, "SELECT * FROM errors")).length, `a request that isn't a form gets a 400 and no alert, at both Workers (${[...new Set(codes)]})`);
+  assert((await answerMcp(post("/mcp/join", "application/x-www-form-urlencoded", "invite=x"), mcp)).status === 200, "a real form works as before");
+  const cut = post("/mcp/join", "application/x-www-form-urlencoded", "invite=x");
+  cut.formData = async () => { throw new Error("boom"); };
+  assert((await answerMcp(cut, mcp)).status === 500 && reports.length === 1, "any other fault while reading it still alerts");
   console.log = log;
 }
 
