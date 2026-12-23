@@ -478,7 +478,7 @@ assert(alts.similar.length >= 3 && alts.similar.every((x) => x.cat === "sweetspo
 for (const pth of ["/watts-next/privacy", "/intervals-mcp/privacy"]) {
   const pr = await req(pth);
   const ph = await pr.text();
-  assert(pr.status === 200 && ph.includes("Privacy policy") && ph.includes("Cloudflare") && ph.includes("Google Gemini") && ph.includes("Anthropic") && ph.includes("Delete my Watts Next data") && ph.includes(pth.startsWith("/watts-next") ? 'class="brand" href="/watts-next/"' : 'class="brand" href="/intervals-mcp/join"') && ph.includes('href="/intervals-mcp/garmin"'), `privacy policy is public at ${pth}`);
+  assert(pr.status === 200 && ph.includes("Privacy policy") && ph.includes("Cloudflare") && ph.includes("Google Gemini") && ph.includes("Anthropic") && ph.includes('href="mailto:privacy@watts-next.cc"') && ph.includes("Delete my Watts Next data") && ph.includes(pth.startsWith("/watts-next") ? 'class="brand" href="/watts-next/"' : 'class="brand" href="/intervals-mcp/join"') && ph.includes('href="/intervals-mcp/garmin"'), `privacy policy is public at ${pth}`);
 }
 // --- access: owner only ---
 let r = await req("/watts-next");

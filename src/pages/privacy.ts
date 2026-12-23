@@ -7,6 +7,8 @@ import { MARK, WATTS_MARK } from "./art.js";
 import { page } from "./layout.js";
 
 const UPDATED = "23 December 2026";
+// Forwarded to the owner by Cloudflare Email Routing.
+const CONTACT = `<a href="mailto:privacy@${WATTS_HOST}" style="white-space:nowrap">privacy@${WATTS_HOST}</a>`;
 
 const CSS = `main{max-width:1000px;padding:0 20px 56px}
 .phead{padding:0 20px}.phead>*{max-width:960px;margin-left:auto;margin-right:auto}
@@ -99,12 +101,13 @@ export function privacyPage(base: string, home: string | null = null) {
       `<h3>Watts Next</h3>
 <p>Press <b>Delete my Watts Next data</b> at the bottom of Settings. It removes your account, keys, plan, chat, check-ins and everything else listed above, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your activities there stay.</p>
 <h3>The connector</h3>
-<p>Remove it in Claude or ChatGPT, and ask the person who invited you to delete your member record. You can remove your Garmin key yourself on the <a href="${base}/garmin">Garmin page</a>.</p>
+<p>Remove it in Claude or ChatGPT, and write to ${CONTACT} to have your member record deleted. You can remove your Garmin key yourself on the <a href="${base}/garmin">Garmin page</a>.</p>
 <h3>Both</h3>
 <p>To stop all access to your training data, remove the app in your Intervals.icu settings. Deleting your data in one leaves the other as it is, and a Garmin key you added in both has to be removed in both. A key saved before 23 December 2026 may be in both, because they used to share it.</p>
 <h3>What takes a little longer</h3>
 <p>Deleted data can still be recovered from Cloudflare's database history for 7 days. Technical logs run out after 7 days too. If you're signed in on another device, that sign-in, which holds only your athlete id, runs out within 90 days.</p>`,
     ],
+    ["contact", "Contact", `<p>Questions about your data, or something you want deleted? Write to ${CONTACT}.</p>`],
     ["changes", "Changes to this page", `<p>When what's stored or who handles it changes, this page changes too, with a new date at the top.</p>`],
   ];
   const name = watts ? "Watts Next" : APP_NAME;
