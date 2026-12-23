@@ -6,13 +6,20 @@ compatibility_date = "2026-10-01"
 keep_vars = true
 workers_dev = true
 
-# Not switched on yet: every request goes on to Watts Next's Worker, which still has the connector too. To switch, add
-#   [vars]
-#   MCP_LIVE = "1"
-#   routes = the connector's addresses. They're more specific than Watts Next's, so they win:
-#     naidzinavicius.dev/intervals-mcp/*, naidzinavicius.dev/.well-known/oauth-*, watts-next.cc/mcp, watts-next.cc/mcp/*,
-#     watts-next.cc/.well-known/oauth-*
-# and in wrangler.toml a service binding MCP to this Worker's McpLink.
+# The connector's addresses. Each is more specific than Watts Next's own (wrangler.toml), so it wins. What they leave out
+# (/mcp with a query, /intervals-mcp by itself) reaches Watts Next's Worker, which passes it on to this one.
+routes = [
+  { pattern = "watts-next.cc/mcp", zone_name = "watts-next.cc" },
+  { pattern = "watts-next.cc/mcp/*", zone_name = "watts-next.cc" },
+  { pattern = "watts-next.cc/.well-known/oauth-*", zone_name = "watts-next.cc" },
+  { pattern = "naidzinavicius.dev/intervals-mcp/*", zone_name = "naidzinavicius.dev" },
+  { pattern = "naidzinavicius.dev/.well-known/oauth-authorization-server/*", zone_name = "naidzinavicius.dev" },
+  { pattern = "naidzinavicius.dev/.well-known/oauth-protected-resource/*", zone_name = "naidzinavicius.dev" },
+]
+
+# On: this Worker answers. Anything else: it passes every request on to Watts Next's Worker (src/workers/mcpfetch.ts).
+[vars]
+MCP_LIVE = "1"
 
 [observability]
 enabled = true
