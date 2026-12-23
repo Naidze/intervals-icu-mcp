@@ -4,7 +4,7 @@
 // connection, and shows the coach's
 // notifications (push.ts), which open their page when tapped.
 
-import { OLD_HOST, WATTS_HOST } from "../config.js";
+import { WATTS_HOST } from "../config.js";
 import { SW_PAGES } from "./pagecache.js";
 import { FIGURE_JS } from "./figure/figure.gen.js";
 import { ICON_180, ICON_192, ICON_512 } from "./icons.js";
@@ -16,7 +16,7 @@ const BG = "#f4f5f2"; // matches the light page background in layout.js
 // What a chat shows when a Watts Next link is shared: chat apps read the sign-in page, so this says nothing about the
 // rider. The picture needs a full address, and is one static file (public/watts-next/link-preview.jpg, 1200×630).
 const ABOUT = "A cycling and running plan that adapts to your recovery every morning.";
-const picture = (base: string) => `https://${base ? OLD_HOST : WATTS_HOST}/watts-next/link-preview.jpg`;
+const PICTURE = `https://${WATTS_HOST}/watts-next/link-preview.jpg`;
 
 // <head> tags for every /train page.
 export const HeadTags = ({ base }: { base: string }) => (
@@ -26,7 +26,7 @@ export const HeadTags = ({ base }: { base: string }) => (
     <meta property="og:site_name" content="Watts Next" />
     <meta property="og:title" content="Watts Next" />
     <meta property="og:description" content={ABOUT} />
-    <meta property="og:image" content={picture(base)} />
+    <meta property="og:image" content={PICTURE} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Watts Next: know your next workout" />
