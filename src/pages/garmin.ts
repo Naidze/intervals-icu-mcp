@@ -3,6 +3,7 @@
 // Members prove who they are by signing in with Intervals.icu; the key waits (encrypted, 15 minutes) in the
 // sign-in state and is saved on the way back (finishGarminSignIn).
 
+import { readForm } from "../form.js";
 import { APP_NAME } from "../config.js";
 import { garminExchange } from "../garmin/api.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
@@ -66,7 +67,7 @@ export async function handleGarminPage(request: Request, env: Env, base: string)
   if (request.method === "GET") return garminForm(base, help, "", false, env);
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
   if (!intervalsOAuthReady(env)) return garminForm(base, help, "", false, env);
-  const form = await request.formData();
+  const form = await readForm(request);
   const start = (payload: any) => startIntervalsSignIn(env, callbackUri(request, base, env), { purpose: "garmin", ...payload });
 
   if (String(form.get("action")) === "remove") return start({ action: "remove" });
