@@ -99,6 +99,10 @@ export function props(x, S) {
     const b = { R: dumbbell(5.8, 6.4, 6), L: dumbbell(5.8, 6.4, 6) };
     on((o) => { for (const s in b) { b[s].position.copy(local(o.grip[s])); turnTo(b[s], o.grip.axis); } });
   }
+  if (pr === "db-1") {
+    const b = dumbbell(5.8, 6.4, 6);
+    on((o) => { b.position.copy(local(o.grip.at)); turnTo(b, V(1, 0, 0)); });
+  }
   if (pr === "db-ch") {
     const b = dumbbell(7.2, 8.6, 6.4);
     on((o) => { b.position.copy(local(o.grip.at)); b.rotation.z = o.grip.tilt; });
@@ -125,7 +129,7 @@ export function props(x, S) {
     for (const s of [1, -1]) { const z = (w - 9) * s; for (const q of [x0 + 5, x1 - 5]) rod(P(q, 171.5 - top + 5, z), P(q, 171, z), 1.7); rod(P(x0 + 2, 170, z), P(x1 - 2, 170, z), 1.7); }
   };
   if (pr === "bench") flat(38, 78, 37.5, 46);
-  if (pr === "bench-f") flat(152, 192, 37.5, 46);
+  if (pr === "bench-f" || pr === "db-1") flat(152, 192, 37.5, 46);
   if (pr === "bar-hip") flat(28, 66, 42, 46);
   if (pr === "bench-c") flat(2, 36, 38, 46);
   if (pr === "box") { const b = add(new RoundedBoxGeometry(48, 26, 48, 2, 0.8), "wood"); b.position.set(32, 13, 0); }

@@ -534,8 +534,8 @@ export function build(x: Move, ph: number, C: Colors, yaw = 0, { muscles = false
     const b = add(add(j.neck, tor.n, 10.5), tor.d, 1);
     bar(b[0], b[1]);
   }
-  if (pr === "db-h")
-    for (const o of [j.near, j.far]) {
+  if (pr === "db-h" || pr === "db-1")
+    for (const o of pr === "db-1" ? [j.near] : [j.near, j.far]) {
       const c = grip(o);
       cyl(G, add(c, [-8, 0, 0]), add(c, [8, 0, 0]), 1.3, C.metal, 10);
       for (const q of [1, -1]) cyl(G, add(c, [6 * q, 0, 0]), add(c, [12 * q, 0, 0]), 5.4, C.prop);
@@ -552,7 +552,7 @@ export function build(x: Move, ph: number, C: Colors, yaw = 0, { muscles = false
     for (const s of [1, -1]) box(G, [X, (top - 7) / 2, 36 * s], [w * 0.7, (top - 7) / 2, 2.4], C.wall);
   };
   if (pr === "bench") bench(38, 78, 37.5);
-  if (pr === "bench-f") bench(152, 192, 37.5);
+  if (pr === "bench-f" || pr === "db-1") bench(152, 192, 37.5);
   if (pr === "bar-hip") bench(28, 66, 42);
   if (pr === "box") box(G, [32, 13, 0], [24, 13, 24], C.prop);
   if (pr === "wall") Math.sin(yaw) > 0.12 ? box(G, [50.5, 1, 0], [2.5, 1, 46], C.wall) : box(G, [50.5, 82, 0], [2.5, 82, 46], C.wall);

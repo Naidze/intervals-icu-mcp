@@ -28,8 +28,8 @@ const ADDED = new Set(["pullup", "chinup", "dips"]);
 const barbell = (x: Exercise) => x.kit.includes("barbell");
 const dumbbells = (x: Exercise) => x.kit.includes("dumbbells");
 const plates = (x: Exercise) => barbell(x) || x.kit.includes("machines");
-/** One dumbbell in both hands. */
-const SINGLE = new Set(["goblet", "triext"]);
+/** One dumbbell, in both hands or one. */
+const SINGLE = new Set(["goblet", "triext", "onerow"]);
 export const takesWeight = (x: Exercise, s: Pick<GymSession, "kind" | "physio">) => (x.id ? !x.mob && (plates(x) || dumbbells(x) || x.kit.includes("kettlebell") || (x.kit.includes("medball") && x.id !== "mbpush") || CAN_LOAD.has(x.id)) : s.kind === "strength" || !!s.physio);
 /** Two weights at once, each counted alone: "20 kg each". */
 export const inPairs = (x: Exercise) => dumbbells(x) && !SINGLE.has(x.id);
