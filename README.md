@@ -152,12 +152,11 @@ Secrets (`INVITE_CODE`, `ADMIN_TOKEN`, `PATH_TOKEN`, `INTERVALS_API_KEY`, `INTER
 
 Watts Next is the Worker `watts-next` (`wrangler.toml`) and the connector is `intervals-mcp` (`wrangler.mcp.toml`), both from this repo. They reach each other only through service bindings, which aren't on the internet, and only for what `src/bridge/links.ts` lists. Each has its own secrets, `CREDENTIALS_KEY` included.
 
-Until the switch, `watts-next` answers for both and `intervals-mcp` passes everything on to it. In this order:
+Each address goes straight to the Worker it belongs to (the routes in both files). A connector request that still reaches `watts-next` is passed on, and the other way round. `/status` at `intervals-mcp`'s workers.dev address says whether its secrets are in place and whether it reaches `watts-next`.
 
-1. **Rename** today's Worker from `intervals-mcp` to `watts-next` in Cloudflare (*Settings*), **before** a commit with the new name reaches `main`.
-2. **Merge**, and check that watts-next.cc and the connector work.
-3. **Create** the Worker `intervals-mcp` from this repo: branch `main`, build command `npm test`, deploy command `npx wrangler deploy -c wrangler.mcp.toml`, no builds for other branches. Add the secrets listed at the end of `wrangler.mcp.toml`. `/status` at its workers.dev address must say `"ready": true`.
-4. **Switch**: `MCP_LIVE` and the routes in `wrangler.mcp.toml`, and the `MCP` binding in `wrangler.toml` (the comment in `wrangler.mcp.toml` has them). Members stay connected: each stored sign-in is handed over to the connector's own key the first time it's used. After that, going back to one Worker would ask those members to sign in again.
+`intervals-mcp` is built like `watts-next` (above), with the deploy command `npx wrangler deploy -c wrangler.mcp.toml` and no builds for other branches. Its secrets are listed at the end of `wrangler.mcp.toml`.
+
+Sign-ins stored before the split were encrypted with the key both sides shared. Each is handed over to the connector's own key the first time it's used (`handover` in `src/users.ts`), so `watts-next` must keep its `CREDENTIALS_KEY`.
 
 **Local dev**: run `npm install`, copy `.dev.vars.example` to `.dev.vars`, then run `npm run dev`.
 
