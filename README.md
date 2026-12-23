@@ -12,8 +12,8 @@ Everyone adds the same connector URL, **`https://watts-next.cc/mcp`**, and signs
 | `/mcp` | The connector, with OAuth sign-in (Sign in with Intervals.icu). See **Tools** and **OAuth** below. |
 | `/mcp/<token>` | Retired personal connector URLs: answer 410 with how to switch to `/mcp`. |
 | `/authorize`, `/token`, `/register`, `/.well-known/oauth-*` | The OAuth endpoints behind `/mcp`. |
-| `/admin` | Admin page (needs `ADMIN_TOKEN`). Shows members with Remove buttons, and edits the AI instructions and the friend instructions. |
-| `/admin/users`, `/admin/config` | JSON endpoints behind the admin page (Bearer `ADMIN_TOKEN`). |
+| `/admin` | Admin page (needs `ADMIN_TOKEN`). Shows members with Remove buttons. |
+| `/admin/users` | JSON endpoint behind the admin page (Bearer `ADMIN_TOKEN`). |
 
 Personal `/mcp/<token>` URLs and API-key sign-in were removed (OAuth only). Members who joined with an API key keep their record and just sign in with Intervals.icu once. OAuth grants made earlier through the legacy single-user setup (`PATH_TOKEN` + `INTERVALS_API_KEY`) keep working until they expire.
 
@@ -45,9 +45,9 @@ Sign-in asks for activity, wellness, calendar, settings and library write access
 
 When a workout saved by the connector is moved to another date, it gets a new internal id, so a later `create_workout` for its old date won't overwrite it. Output is compact text with one line per item, so long histories fit in the chat.
 
-The AI gets two editable instruction texts on `/admin`:
-- **Reading photos** (`config:guide`): the shorthand and zone mapping for whiteboards.
-- **Suggesting workouts** (`config:coach`): how to read fitness, fatigue, form, sessions and wellness, answer common questions, keep hard days apart, and only save a workout after the user says yes.
+The AI gets two instruction texts, kept in `src/texts.ts`:
+- **Reading photos** (`GUIDE`): the shorthand and zone mapping for whiteboards.
+- **Suggesting workouts** (`COACH`): how to read fitness, fatigue, form, sessions and wellness, answer common questions, keep hard days apart, and only save a workout after the user says yes.
 
 Both are sent as the connector's instructions. The coaching text is also included in `get_training_overview`'s description, for apps that ignore server instructions.
 
@@ -182,20 +182,15 @@ npx wrangler deploy
 
 ## Invite friends
 
-Send them the join link and the invite code. Everything else is in the **Instructions** dialog on the join page. `FRIENDS.md` is a copy of the default text, if you'd rather send it as a file.
+Send them the join link and the invite code. Everything else is in the **Instructions** dialog on the join page. `FRIENDS.md` is a copy of that text, if you'd rather send it as a file.
 
 ## Admin page
 
 Open `https://intervals-mcp.<you>.workers.dev/admin` on any device and paste your `ADMIN_TOKEN`. The token is kept only in that tab.
 
 - **Members:** everyone who has joined. Tap **Remove** twice to revoke someone's URL immediately.
-- **AI instructions: reading photos:** the rules Claude or ChatGPT follow when reading a whiteboard. This covers zones → % FTP, Lithuanian shorthand, strength sessions, and confirming before saving.
-- **AI instructions: suggesting workouts:** how the AI reads your training history, answers questions about it, and suggests sessions.
-- **Friend instructions:** the HTML shown in the join page's Instructions dialog.
 
-All three texts are stored in KV, as `config:guide`, `config:coach` and `config:help`. Changes apply immediately, with no redeploy. **Reset to default** goes back to the text built into `src/texts.ts` (`DEFAULT_GUIDE`, `DEFAULT_COACH` and `DEFAULT_HELP`).
-
-If you edit the friend instructions, `FRIENDS.md` no longer matches. The page is the source of truth.
+The AI instructions and the friend instructions are edited in the code (`src/texts.ts`) and go live with the next deploy. If you change the friend instructions, change `FRIENDS.md` too.
 
 Using curl instead:
 
@@ -203,9 +198,6 @@ Using curl instead:
 W=https://intervals-mcp.<you>.workers.dev; A="Authorization: Bearer $ADMIN_TOKEN"
 curl -s $W/admin/users -H "$A"                                        # list members
 curl -s -X DELETE $W/admin/users/<athleteId> -H "$A"                 # remove a member
-curl -s $W/admin/config -H "$A"                                       # both texts
-curl -s -X PUT $W/admin/config/guide -H "$A" --data-binary @guide.txt # replace AI instructions
-curl -s -X DELETE $W/admin/config/guide -H "$A"                      # reset to default
 ```
 
 To stop new sign-ups, change or delete the `INVITE_CODE` secret.
@@ -282,7 +274,7 @@ The connector (`src/mcp.ts`, `users.ts`, `oauth/`, `pages/`) and Watts Next (`sr
 | `src/index.ts` | The router: maps each path to its handler |
 | `src/address.ts` | Watts Next's addresses: watts-next.cc, the domains that lead to it, and the old /watts-next |
 | `src/config.ts` | App name, version, `BASE_PATH`, supported MCP protocol versions |
-| `src/texts.ts` | Default AI instructions (`DEFAULT_GUIDE`, `DEFAULT_COACH`) and help (`DEFAULT_HELP`), and loading the edited versions from KV |
+| `src/texts.ts` | AI instructions (`GUIDE`, `COACH`) and the join page's help (`HELP`) |
 | `src/util.ts` | Hashing, tokens, HTML escaping, date and number helpers |
 | `src/users.ts` | Connector members: finding one by OAuth subject, their access and their Garmin key |
 | `src/credentials.ts` | Stored credentials for both sides: encrypting them, and which one to use (`withCred`) |

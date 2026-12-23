@@ -6,7 +6,7 @@
 import { APP_NAME } from "../config.js";
 import { garminExchange } from "../garmin/api.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
-import { getConfig } from "../texts.js";
+import { HELP } from "../texts.js";
 import { setGarminKey, tokenRenewed } from "../users.js";
 import { escapeHtml, openSecret, sealSecret } from "../util.js";
 import { GARMIN_CONSENT, page } from "./layout.js";
@@ -62,7 +62,7 @@ ${
 
 export async function handleGarminPage(request: Request, env: Env, base: string) {
   if (!env.USERS) return new Response("Not configured", { status: 503 });
-  const help = await getConfig(env, "help");
+  const help = HELP;
   if (request.method === "GET") return garminForm(base, help, "", false, env);
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
   if (!intervalsOAuthReady(env)) return garminForm(base, help, "", false, env);
@@ -77,7 +77,7 @@ export async function handleGarminPage(request: Request, env: Env, base: string)
 
 // Back from Intervals.icu (src/pages/connect.ts): save or remove the key on the member who signed in.
 export async function finishGarminSignIn(request: Request, env: Env, base: string, done: any) {
-  const help = await getConfig(env, "help");
+  const help = HELP;
   if (done.error) return garminForm(base, help, done.error, false, env);
   // Signing in replaced the member's Intervals.icu token, so keep the new one (false: not a member).
   if (!(await tokenRenewed(env, done.athleteId, done.accessToken, done.scope))) {

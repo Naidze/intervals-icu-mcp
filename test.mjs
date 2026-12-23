@@ -281,33 +281,17 @@ assert((await rpc(tRuta, { jsonrpc: "2.0", id: 1, method: "tools/list" })).statu
 users = await (await admin("/admin/users")).json();
 assert(users.length === 1, "one user left");
 
-// --- editable texts (KV config) ---
-const put = (k, body, tok = "admintok") => req("/admin/config/" + k, { method: "PUT", headers: { authorization: "Bearer " + tok, "content-type": "text/plain" }, body });
-let cfg = await (await admin("/admin/config")).json();
-assert(!cfg.guide.custom && cfg.guide.value.includes("lengvai") && !cfg.coach.custom && cfg.coach.value.includes("get_training_overview") && !cfg.help.custom && cfg.help.value.includes("ChatGPT"), "config defaults served (guide, coach, help)");
-assert((await req("/admin/config")).status === 404, "config needs admin token");
-assert((await put("guide", "x", "wrong")).status === 404, "config PUT rejects bad token");
-assert((await put("guide", "   ")).status === 400, "empty text rejected");
-assert((await put("guide", "y".repeat(20001))).status === 400, "oversized text rejected");
-
-let pr = await (await put("guide", "Z5 = 115% CUSTOM GUIDE")).json();
-assert(pr.custom && pr.value.includes("CUSTOM"), "guide saved");
-r = await rpc(tTomas2, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } });
-assert(r.body.result.instructions.includes("CUSTOM GUIDE"), "initialize uses KV guide");
-r = await rpc(tTomas2, { jsonrpc: "2.0", id: 2, method: "tools/list" });
-assert(r.body.result.tools[0].description.includes("Z5 = 115%"), "tool description uses KV guide");
-
-await put("help", "<h3>CUSTOM HELP</h3>");
-html = await (await req("/join")).text();
-assert(html.includes("CUSTOM HELP") && !html.includes("Developer Settings</b> and copy"), "join dialog uses KV help");
-
-r = await admin("/admin/config/guide", "DELETE");
-assert(!(await r.json()).custom, "guide reset to default");
+// --- AI and friend texts: only from the code, no longer editable in /admin ---
+assert(!/<textarea|admin\/config|data-key/.test(ap) && ap.includes("Members"), "/admin has only the member list");
+assert((await admin("/admin/config")).status === 404 && (await admin("/admin/config/guide", "DELETE")).status === 404, "the text endpoints are gone");
+for (const k of ["guide", "coach", "help"]) store.set("config:" + k, "OLD SAVED TEXT");
 r = await rpc(tTomas2, { jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
-assert(r.body.result.instructions.includes("lengvai") && !r.body.result.instructions.includes("CUSTOM"), "initialize back to default guide");
-await admin("/admin/config/help", "DELETE");
+assert(r.body.result.instructions.includes("lengvai") && r.body.result.instructions.includes("get_training_overview") && !r.body.result.instructions.includes("OLD SAVED"), "instructions = photo guide + coaching text from the code");
+r = await rpc(tTomas2, { jsonrpc: "2.0", id: 2, method: "tools/list" });
+assert(r.body.result.tools[0].description.includes("lengvai") && r.body.result.tools.find((t) => t.name === "get_training_overview").description.includes("fitness = CTL"), "tool descriptions carry the texts too");
 html = await (await req("/join")).text();
-assert(html.includes("Add custom MCP server") && !html.includes("Developer mode"), "join dialog back to default with ChatGPT steps");
+assert(html.includes("Add custom MCP server") && !html.includes("Developer mode") && !html.includes("OLD SAVED"), "join dialog shows the guide from the code");
+for (const k of ["guide", "coach", "help"]) store.delete("config:" + k);
 
 {
   const { connectorPage } = await import("./src/pages/join.js");
@@ -333,7 +317,7 @@ assert(r.status === 200 && (await r.json()).result.tools.length === 17, "prefix:
 assert((await rpc(prefTok, { jsonrpc: "2.0", id: 1, method: "tools/list" })).status === 401, "a grant is bound to the URL it was issued for");
 
 const apP = await (await req(P + "/admin")).text();
-assert(apP.includes('var B="/intervals-mcp"') && apP.includes(`href="${P}/join"`), "prefix: admin page calls /intervals-mcp/admin/*");
+assert(apP.includes('var B="/intervals-mcp"'), "prefix: admin page calls /intervals-mcp/admin/*");
 assert((await req("/admin").then((x) => x.text())).includes('var B=""'), "root: admin page calls /admin/*");
 r = await req(P + "/admin/users", { headers: { authorization: "Bearer admintok" } });
 assert(r.status === 200 && Array.isArray(await r.json()), "prefix: admin API works");
@@ -386,16 +370,6 @@ const evCall = calls.filter((c) => c.url.includes("/events?")).at(-1).url;
 assert(evCall.includes("oldest=2026-11-06&newest=2026-11-12"), "overview: planned = next 7 days");
 const wl = txt.slice(txt.indexOf("FITNESS"), txt.indexOf("PLANNED")).trim().split("\n").length - 1;
 assert(wl >= 11 && wl <= 13, "overview: ~5 weekly points + last 7 days of wellness");
-
-// coach text editable
-await put("coach", "CUSTOM COACH RULES");
-r = await rpc(T, { jsonrpc: "2.0", id: 1, method: "tools/list" });
-assert(r.body.result.tools.find((t) => t.name === "get_training_overview").description.includes("CUSTOM COACH RULES"), "coach text from KV in overview description");
-r = await rpc(T, { jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
-assert(r.body.result.instructions.includes("CUSTOM COACH RULES") && r.body.result.instructions.includes("lengvai"), "instructions combine guide + KV coach");
-await admin("/admin/config/coach", "DELETE");
-const apC = await (await req("/admin")).text();
-assert(apC.includes('data-key="coach"') && apC.includes("suggesting workouts"), "admin page has coaching editor");
 
 // --- editing and deleting planned workouts ---
 r = await rpc(T, { jsonrpc: "2.0", id: 1, method: "tools/list" });

@@ -1,11 +1,9 @@
-// AI instruction texts and the friend-facing help, editable in /admin (stored in KV, with these code defaults).
-import type { Env } from "./types.js";
+// AI instruction texts and the friend-facing help. Edited here only: a change goes live with the next deploy.
 
 // AI instructions: how to turn a photo of a workout (often a gym whiteboard, often in Lithuanian) into a workout.
 // Sent both as server instructions and inside the create_workout description, so it works
-// even in clients that ignore server instructions. Editable in /admin (stored in KV as config:guide);
-// this is the default used when nothing is stored.
-export const DEFAULT_GUIDE = `Typical use: the user sends a photo of a workout (gym whiteboard, notes, screenshot) and wants it on their calendar.
+// even in clients that ignore server instructions.
+export const GUIDE = `Typical use: the user sends a photo of a workout (gym whiteboard, notes, screenshot) and wants it on their calendar.
 1. Transcribe every line. Lithuanian shorthand: lengvai = easy; WU = warm-up; T = rest between reps ("4 x 3 min Z5, T 3 min" = 4 reps of 3 min at Z5 with 3 min easy between); Z1-Z6 = power zones on a ride, heart rate or pace zones on a run (follow what the photo or the user says). If a line is unreadable or ambiguous, ask about that line only.
 2. Rides: power as % FTP: easy/Z1 = 50%, Z2 = 65%, Z3 = 82%, Z4 = 97%, Z5 = 110%, Z6 = 130%. Warm-up = ramp 45-70%. A zone range like "Z2-Z5" = ramp 65-110%. "N x M min" with rest = repeat block. Final easy block = cooldown ramp 55-40%.
 3. Strength sessions (e.g. pull-ups, squats, plank): type = WeightTraining, each exercise with sets/reps as a plain line in the description.
@@ -14,10 +12,9 @@ export const DEFAULT_GUIDE = `Typical use: the user sends a photo of a workout (
 6. Runs: type = Run, and every step gets a heart rate or pace target, never a bare "%" or "Z5" (that is power, which Garmin drops for runs). Heart rate: "- 2m Z5 HR" (the athlete's Run HR zones) or "- 2m 95-100% LTHR"; pace: "- 5m Z2 Pace", "- 3m 95-100% Pace" or "- 1km 4:10-4:20/km Pace". When the user asks for heart rate targets use HR; otherwise use pace if get_athlete shows a Run threshold pace, else HR. Typical run HR zones: easy/recovery Z1-Z2, tempo Z3, threshold Z4, VO2max Z5 (short reps under ~2 min can't reach their HR zone, so give them pace). Example: "5x2 min VO2max" = Warmup "- 10m Z1-Z2 HR", "Main Set 5x" with "- 2m Z5 HR" and "- 2m Z1 HR", Cooldown "- 10m Z1 HR".
 7. After saving, call list_events for that date to confirm, then reply in one line with the date, name and duration.`;
 
-// AI instructions for reading training data and suggesting workouts. Editable in /admin (KV config:coach);
-// this is the default used when nothing is stored. Sent as server instructions and inside the
-// get_training_overview description.
-export const DEFAULT_COACH = `Reading training data and suggesting workouts:
+// AI instructions for reading training data and suggesting workouts. Sent as server instructions and
+// inside the get_training_overview description.
+export const COACH = `Reading training data and suggesting workouts:
 1. Start with get_training_overview, passing today as the user's local date (default 14 days). It returns FTP and zones, recent activities, the fitness/fatigue/form trend and the next 7 days of planned workouts. Dig deeper with list_activities (summary = "weekly" for anything longer than ~3 months), get_activity (one session: zones, intervals, all fields) and get_wellness (every daily value incl. HRV, sleep, VO2max). For anything else (power curves, second-by-second streams, a single raw record) use query_intervals. If garmin_* tools are available, use garmin_daily for stress, Body Battery and Garmin's own sleep/HRV figures, which Intervals.icu doesn't have, and garmin_sleep for one night's minute-by-minute detail (sleep stages, stress, HR, Body Battery). Prefer one well-chosen call over many.
 2. How to read the numbers: fitness = CTL (42-day load), fatigue = ATL (7-day load), form = CTL - ATL. Form above +5 is fresh; -10 to -30 is a normal productive training block; below about -30 is heavily loaded. Ramp rate above about 7 per week is aggressive. Intensity factor (IF = NP / FTP) >= 0.85 is a hard day, below 0.75 easy. Decoupling under 5% on a long steady interval means good aerobic durability. Falling HRV, rising resting HR, short sleep or low readiness argue for an easier day.
 3. Common questions: "how were my last 2 weeks" = overview, then summarise volume, load, hard days and the direction of fitness/form; "how has my fitness changed since X" = get_wellness for the range (CTL at start, peak, now) plus weekly list_activities to explain why; "how did yesterday's intervals go" = list_activities to find the id, then get_activity and compare reps (power fade, HR drift); "compare this month to last" = weekly list_activities over both. Quote the actual numbers and keep it to a few bullets unless asked for more.
@@ -26,9 +23,8 @@ export const DEFAULT_COACH = `Reading training data and suggesting workouts:
 6. Other writes, each only after the user's yes: add_calendar_entry for notes ("travelling Friday"), races (RACE_A = main goal) and sick, injured or holiday days; update_activity to set a finished session's feel, RPE, name or add a comment; log_wellness for how they feel (1-4, 1 = best) and nutrition. When the user says to use their library, read get_workout_library (steps = true) and put the chosen workouts on the calendar with create_workout using their steps; save_workout_to_library stores a new workout in a folder.
 This is training guidance, not medical advice; if the user mentions pain, illness or injury, suggest rest and a professional.`;
 
-// Friend-facing setup guide shown in the Instructions dialog. Editable in /admin (KV config:help, HTML);
-// this is the default used when nothing is stored.
-const DEFAULT_HELP = `<p>Send Claude or ChatGPT a photo of the whiteboard, or ask about your training, e.g. <i>"how were my last 2 weeks?"</i> or <i>"suggest tomorrow's ride"</i>. Workouts land on your Intervals.icu calendar, then in Zwift, on your Garmin or on your Wahoo. Setup is one-time and takes about 10 minutes.</p>
+// Friend-facing setup guide shown in the Instructions dialog (HTML). FRIENDS.md is the same guide as a file: change both.
+export const HELP = `<p>Send Claude or ChatGPT a photo of the whiteboard, or ask about your training, e.g. <i>"how were my last 2 weeks?"</i> or <i>"suggest tomorrow's ride"</i>. Workouts land on your Intervals.icu calendar, then in Zwift, on your Garmin or on your Wahoo. Setup is one-time and takes about 10 minutes.</p>
 
 <h3>1. Intervals.icu</h3>
 <ol>
@@ -75,18 +71,3 @@ const DEFAULT_HELP = `<p>Send Claude or ChatGPT a photo of the whiteboard, or as
 <li><b>Strength workouts</b> go onto your Intervals calendar, but Garmin receives them only as timed steps, without exercise names.</li>
 <li><b>Wahoo</b> doesn't support ramps, so warm-ups show as a fixed power target.</li>
 </ul>`;
-
-export const CONFIG_KEYS: Record<string, string> = { guide: "config:guide", coach: "config:coach", help: "config:help" };
-export const configDefault = (name: string) => (name === "guide" ? DEFAULT_GUIDE : name === "coach" ? DEFAULT_COACH : DEFAULT_HELP);
-export const CONFIG_MAX = 20000;
-
-export async function getConfig(env: Env, name: string) {
-  const fallback = configDefault(name);
-  if (!env.USERS) return fallback;
-  try {
-    const v = await env.USERS.get(CONFIG_KEYS[name]);
-    return v && v.trim() ? v : fallback;
-  } catch {
-    return fallback;
-  }
-}
