@@ -5636,6 +5636,13 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(/err=failed/.test(r.headers.get("location")) && !r.headers.get("set-cookie"), "domain: a used sign-in link doesn't work twice");
   globalThis.fetch = realFetch;
 
+  // Crawlers ask with HEAD, signed out, whether the front page and the logo are there.
+  const kept = ck;
+  ck = "";
+  for (const p of ["/", "/icon-192.png", "/icon-512.png"]) assert((await ask(HOME + p, { method: "HEAD" })).status === 200, `domain: HEAD ${p} answers without a sign-in`);
+  assert((await ask(HOME + "/plan", { method: "POST", headers: { origin: HOME } })).status === 401, "domain: changes still need a sign-in");
+  ck = kept;
+
   // The old address: as before until the switch, then its pages lead to the new one.
   const nav = { headers: { "sec-fetch-mode": "navigate" } }, script = { headers: { "sec-fetch-mode": "cors" } };
   assert((await ask(OLD + "/watts-next/plan", nav)).status === 200, "move: nothing changes before the switch");
