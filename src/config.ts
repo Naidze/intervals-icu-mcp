@@ -11,7 +11,12 @@ export const BASE_PATH = "/intervals-mcp";
 // Watts Next's own address, where it's at the root (base path ""), and the domains that only send people there.
 export const WATTS_HOST = "watts-next.cc";
 export const WATTS_ALIASES = ["www.watts-next.cc", "wattsnext.cc", "www.wattsnext.cc"];
-// The domain it lived on before, at /watts-next (and /train before that). The connector stays there.
+// The connector's address on that domain: the MCP endpoint itself, with its sign-in and pages below it (/mcp/join, ...).
+// It's a different thing from Watts Next, which has no pages under it.
+export const MCP_BASE = "/mcp";
+export const MCP_URL = "https://" + WATTS_HOST + MCP_BASE;
+// The domain both lived on before: Watts Next at /watts-next (and /train before that), the connector at BASE_PATH, which
+// keeps working for everyone who connected there.
 export const OLD_HOST = "naidzinavicius.dev";
 
 // Newest first: initialize answers with the client's version when it's listed, otherwise the first one.

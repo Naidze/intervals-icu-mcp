@@ -6,8 +6,9 @@
 // Joining doesn't ask for a Garmin key: members add their own later at /garmin.
 
 import { tokenRenewed } from "../bridge.js";
-import { APP_NAME } from "../config.js";
+import { APP_NAME, MCP_URL, OLD_HOST } from "../config.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
+import { resourceOf } from "../oauth/common.js";
 import { getConfig } from "../texts.js";
 import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
 import { page } from "./layout.js";
@@ -59,7 +60,7 @@ export async function createMember(env: Env, { athleteId, name, apiKey = null, a
 
 // The "You're in" page: the one connector URL everyone uses, and how to add it.
 export function connectorPage(request: any, base: string, help: any, { name, garmin = false }: any) {
-  const url = `${new URL(request.url).origin}${base}/mcp`;
+  const url = new URL(request.url).hostname === OLD_HOST ? MCP_URL : resourceOf(request.url, base); // new connections use the new address
   return page(
     "Your connector · " + APP_NAME,
     `<h1>You're in, ${escapeHtml(name)}</h1>

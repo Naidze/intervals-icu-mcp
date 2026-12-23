@@ -6,8 +6,10 @@
 // src/bridge.ts).
 //
 // The redirect URI to register on the app (Settings → Manage App): <origin><base>/intervals/callback,
-// e.g. https://naidzinavicius.dev/intervals-mcp/intervals/callback. INTERVALS_REDIRECT_URI overrides it.
+// https://watts-next.cc/mcp/intervals/callback for the connector, and for its earlier address
+// https://naidzinavicius.dev/intervals-mcp/intervals/callback, which INTERVALS_REDIRECT_URI overrides.
 
+import { MCP_BASE } from "../config.js";
 import { randomToken, sha256 } from "../util.js";
 import { intervals } from "./api.js";
 import type { Env } from "../types.js";
@@ -22,7 +24,7 @@ export const SCOPES = "ACTIVITY:WRITE,WELLNESS:WRITE,CALENDAR:WRITE,SETTINGS:WRI
 const STATE_TTL = 900;
 
 export const intervalsOAuthReady = (env: Partial<Env>) => !!(env.INTERVALS_CLIENT_ID && env.INTERVALS_CLIENT_SECRET);
-export const callbackUri = (request: Request, base: string, env: Env) => env.INTERVALS_REDIRECT_URI || new URL(request.url).origin + base + "/intervals/callback";
+export const callbackUri = (request: Request, base: string, env: Env) => (base !== MCP_BASE && env.INTERVALS_REDIRECT_URI) || new URL(request.url).origin + base + "/intervals/callback";
 
 const b64url = (buf: any) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 

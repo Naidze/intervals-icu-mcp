@@ -1,12 +1,12 @@
-// Which address Watts Next was asked for at, and where its other addresses send people.
+// Which address Watts Next or the connector was asked for at, and where their other addresses send people.
 //
-//   watts-next.cc                    its own domain: everything at the root (base path "")
+//   watts-next.cc                    its own domain: everything at the root (base path ""), except /mcp: the connector
 //   www.watts-next.cc, wattsnext.cc  send people to the same page on watts-next.cc
 //   naidzinavicius.dev/watts-next    where it was. Works as always until WATTS_MOVED is "1"; then its pages send
 //                                    people to watts-next.cc, see `moved`
 //   <worker>.workers.dev/watts-next  always works as is (previews, and a way in if a domain has trouble)
 
-import { BASE_PATH, OLD_HOST, WATTS_ALIASES, WATTS_HOST } from "./config.js";
+import { BASE_PATH, MCP_BASE, OLD_HOST, WATTS_ALIASES, WATTS_HOST } from "./config.js";
 import type { Env } from "./types.js";
 
 // Where the training coach lives on a shared domain, and where it used to.
@@ -25,6 +25,7 @@ export function wattsRoute(request: Request, env: Env): { base: string; path: st
   const url = new URL(request.url);
   if (WATTS_ALIASES.includes(url.hostname) || (url.hostname === WATTS_HOST && url.protocol === "http:")) return Response.redirect(HOME + url.pathname + url.search, isRead(request) ? 301 : 308);
   if (url.hostname === WATTS_HOST) {
+    if (connectorRoute(url)) return null;
     const rest = below(url.pathname, COACH_PATH);
     // The 3D athlete's script stays at /watts-next/figure.js here too: its files are beside it (public/watts-next/athlete).
     if (rest === "/figure.js") return { base: "", path: rest };
@@ -43,6 +44,20 @@ export function wattsRoute(request: Request, env: Env): { base: string; path: st
     if (old != null) return Response.redirect(url.origin + base + old + url.search, isRead(request) ? 301 : 308);
   }
   return null;
+}
+
+/** A connector request: its base path and the path below it; null for Watts Next's pages on its own domain.
+ *  On watts-next.cc everything of the connector is below /mcp, apart from the documents that say where its sign-in is,
+ *  which RFC 8414 and RFC 9728 place at the domain root (/.well-known/oauth-.../mcp). */
+export function connectorRoute(url: URL): { base: string; path: string } | null {
+  if (url.hostname === WATTS_HOST) {
+    const doc = url.pathname.match(/^(\/\.well-known\/(?:oauth-protected-resource|oauth-authorization-server|openid-configuration))(?:\/mcp)?\/?$/);
+    if (doc) return { base: MCP_BASE, path: doc[1] };
+    const rest = below(url.pathname, MCP_BASE);
+    return rest == null ? null : { base: MCP_BASE, path: rest === "/" ? "/mcp" : rest };
+  }
+  const rest = below(url.pathname, BASE_PATH);
+  return rest ? { base: BASE_PATH, path: rest } : { base: "", path: url.pathname };
 }
 
 // What the app on a phone's home screen and its notifications need from the address they were installed at. A service

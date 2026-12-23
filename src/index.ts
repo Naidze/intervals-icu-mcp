@@ -1,5 +1,5 @@
 // Multi-user remote MCP server (Streamable HTTP, stateless JSON) for Intervals.icu.
-// Everyone adds https://<worker>/mcp and signs in with Intervals.icu (OAuth, see src/oauth/); new members also give
+// Everyone adds https://watts-next.cc/mcp and signs in with Intervals.icu (OAuth, see src/oauth/); new members also give
 // the invite code. Each member's Intervals.icu access is stored in Cloudflare KV. The old personal /mcp/<token> URLs
 // are retired: they answer 410 with how to switch.
 //
@@ -17,13 +17,14 @@
 //
 // This file is only the router. The rest of the code is split by area, see "Code layout" in README.md.
 
-import { onWattsHost, wattsRoute } from "./address.js";
-import { BASE_PATH, OLD_HOST } from "./config.js";
+import { connectorRoute, onWattsHost, wattsRoute } from "./address.js";
+import { BASE_PATH, MCP_BASE, MCP_URL, OLD_HOST } from "./config.js";
 import { copyState, copyStep } from "./db/copy.js";
 import { migrate, upToDate } from "./db/migrate.js";
 import { copyDone, readRows, tidy, wattsStore } from "./db/store.js";
 import { handleAuthorize } from "./oauth/authorize.js";
 import { handleWellKnown } from "./oauth/discovery.js";
+import { resourceOf } from "./oauth/common.js";
 import { handleRegister } from "./oauth/register.js";
 import { handleOAuthMcp } from "./oauth/resource.js";
 import { handleToken } from "./oauth/token.js";
@@ -76,7 +77,7 @@ export default {
       if (coach.path === "/storage") return storageStatus(env);
       env = withDb(env, ctx);
       // Public, linked from the Intervals.icu app.
-      if (coach.path === "/privacy" && request.method === "GET") return privacyPage(coach.base ? BASE_PATH : `https://${OLD_HOST}${BASE_PATH}`);
+      if (coach.path === "/privacy" && request.method === "GET") return privacyPage(coach.base ? BASE_PATH : MCP_BASE);
       // On its own domain, Intervals.icu sends riders back here and not to the connector.
       if (coach.path === "/intervals/callback" && onWattsHost(url) && request.method === "GET") {
         const done = await finishIntervalsSignIn(env, url);
@@ -86,13 +87,9 @@ export default {
     }
     env = withDb(env, ctx);
 
-    let base = "";
-    let path = url.pathname;
-    if (path === BASE_PATH || path.startsWith(BASE_PATH + "/")) {
-      base = BASE_PATH;
-      path = path.slice(BASE_PATH.length) || "/";
-    }
-    if (/^\/mcp\/[^/]+\/?$/.test(path)) return retiredUrl(url.origin + base);
+    // The connector: watts-next.cc/mcp, or its earlier address (<BASE_PATH>/mcp).
+    const { base, path } = connectorRoute(url)!;
+    if (/^\/mcp\/[^/]+\/?$/.test(path)) return retiredUrl(url.hostname === OLD_HOST ? MCP_URL : resourceOf(url, base));
     if (path === "/mcp" || path === "/mcp/") return handleOAuthMcp(request, env, base);
     if (path.startsWith("/.well-known/")) return handleWellKnown(request, path, base) || new Response("Not found", { status: 404 });
     if (path === "/authorize") return handleAuthorize(request, env, base);
@@ -112,7 +109,7 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 // A personal connector URL from before OAuth-only. Clients show the message (JSON-RPC error) where they can.
-function retiredUrl(root: string) {
-  const message = `Personal connector URLs no longer work. Remove this connector, add ${root}/mcp instead, and sign in with Intervals.icu. You stay a member; no invite code needed.`;
+function retiredUrl(address: string) {
+  const message = `Personal connector URLs no longer work. Remove this connector, add ${address} instead, and sign in with Intervals.icu. You stay a member; no invite code needed.`;
   return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message } }, { status: 410 });
 }

@@ -1,7 +1,7 @@
 // Watts Next's account pages: sign-in, waiting for approval, and Settings (the owner's and a rider's).
 // The handlers that save what these forms send stay in index.ts.
 
-import { OLD_HOST } from "../config.js";
+import { MCP_URL, OLD_HOST } from "../config.js";
 import { ActionList, ActRow, DEFAULT_TABS, OPEN_JS, TAB_PAGES, TabsPreview, cleanTabs, shownTabs, tabName, trainPage } from "./layout.js";
 import { dayLabel } from "./planpages.js";
 import { ThrError } from "./cards.js";
@@ -523,7 +523,7 @@ function GarminCard({ base, owner, url, rider = false }: { base: string; owner: 
       <input id="gkey" name="gkey" type="password" autocomplete="off" required />
     </>
   );
-  const uses = `Garmin's sleep, HRV, Body Battery, stress and activity load give you Garmin-style readiness and the Readiness page, and if Intervals.icu leaves out rides, sleep or HRV, Watts Next fills them in from Garmin. The Claude connector has its own Garmin key, added on its Garmin page.`;
+  const uses = `Garmin's sleep, HRV, Body Battery, stress and activity load give you Garmin-style readiness and the Readiness page, and if Intervals.icu leaves out rides, sleep or HRV, Watts Next fills them in from Garmin. The Claude connector has its own Garmin key, added at ${MCP_URL.slice(8)}/garmin.`;
   if (owner.garminKey) {
     const saved = owner.garminSavedAt ? dayLabel(owner.garminSavedAt.slice(0, 10), { day: "numeric", month: "short", year: "numeric" }) : "";
     // The key box stays hidden until Replace key is pressed (or a replacement just failed, to show why).

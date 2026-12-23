@@ -7,9 +7,12 @@
 //   <base>/register   dynamic client registration (RFC 7591), public clients only
 //   <base>/authorize  sign-in page: Sign in with Intervals.icu (+ invite code if new)
 //   <base>/token      authorization_code (PKCE S256 required) and refresh_token (rotated)
+// On watts-next.cc, <base> is /mcp and the endpoint is <base> itself (see connectorRoute in src/address.ts).
 // Tokens point at the member's athlete id, so re-joining keeps OAuth connections working, and removing a member in
 // /admin cuts them off. The old personal /mcp/<token> URLs are retired (410, see index.ts).
 // KV keys: oauth_client:<id>, oauth_code:<sha256>, oauth_at:<sha256>, oauth_rt:<sha256>.
+
+import { MCP_BASE } from "../config.js";
 
 export const OAUTH_SCOPE = "intervals";
 export const CODE_TTL = 600;
@@ -17,7 +20,7 @@ export const ACCESS_TTL = 3600;
 export const REFRESH_TTL = 90 * 86400;
 
 export const issuerOf = (url: any, base: any) => new URL(url).origin + base;
-export const resourceOf = (url: any, base: any) => issuerOf(url, base) + "/mcp";
+export const resourceOf = (url: any, base: any) => issuerOf(url, base) + (base === MCP_BASE ? "" : "/mcp");
 export const prmUrlOf = (url: any, base: any) => issuerOf(url, base) + "/.well-known/oauth-protected-resource";
 
 const CORS = {

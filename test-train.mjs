@@ -5561,7 +5561,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   for (const p of ["/", "/plan", "/coach", "/readiness", "/progress", "/profile", "/about-you", "/workouts", "/workouts?s=strength", "/workouts/ss-2x20", "/day/" + today, "/plan/new", "/settings", "/privacy", "/offline", "/sw.js", "/manifest.webmanifest"]) {
     const [a, b] = [await ask(HOME + p), await ask(OLD + "/watts-next" + p)];
     const [ha, hb] = [await a.text(), await b.text()];
-    const plain = (h) => h.replace(/https:\/\/[a-z.-]+\/watts-next\/link-preview/g, "PIC").replace(/(href=")?(https:\/\/naidzinavicius\.dev)?\/intervals-mcp/g, "$1MCP").replaceAll("/watts-next/figure.js", "FIG").replaceAll(HOME, OLD).replace(/\/watts-next(?=[\/"'?#<])/g, "");
+    const plain = (h) => h.replace(/https:\/\/[a-z.-]+\/watts-next\/link-preview/g, "PIC").replace(/(href=")?(https:\/\/naidzinavicius\.dev)?\/intervals-mcp/g, "$1MCP").replace(/(href="|<code>)\/mcp/g, "$1MCP").replaceAll("/watts-next/figure.js", "FIG").replaceAll(HOME, OLD).replace(/\/watts-next(?=[\/"'?#<])/g, "");
     assert(a.status === 200 && b.status === 200 && plain(ha) === plain(hb), `domain: ${p} is the same page at the root`);
     assert(!/(href|action|src)=""/.test(ha), `domain: ${p} has no empty links`);
   }
@@ -5570,7 +5570,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(to(await ask(HOME + "/watts-next/day/2026-12-24?x=1")) === `302 ${HOME}/day/2026-12-24?x=1` && to(await ask("http://watts-next.cc/plan")) === `301 ${HOME}/plan`, "domain: old paths and http lead to the page");
   for (const h of ["wattsnext.cc", "www.wattsnext.cc", "www.watts-next.cc"]) assert(to(await ask(`https://${h}/plan?week=1`)) === `301 ${HOME}/plan?week=1`, `domain: ${h} leads to the same page`);
   assert(to(await ask("https://wattsnext.cc//evil.example/x")) === `301 ${HOME}//evil.example/x`, "domain: a strange path can't lead elsewhere");
-  assert(![200, 401].includes((await ask(HOME + "/mcp", { method: "POST" })).status) && !(await (await ask(HOME + "/admin")).text()).includes("Members"), "domain: the connector isn't there");
+  assert((await ask(HOME + "/mcp", { method: "POST" })).status === 401 && !(await (await ask(HOME + "/admin")).text()).includes("Members") && (await ask(HOME + "/mcpx")).status === 404, "domain: the connector is there only below /mcp, and a Watts Next session doesn't open it");
 
   // Signing in with Intervals.icu comes back to the same domain, whatever the connector's address is set to.
   const signIn = async (base) => new URL((await ask(base + "/login/intervals")).headers.get("location")).searchParams;
