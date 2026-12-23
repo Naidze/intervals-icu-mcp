@@ -11,26 +11,55 @@ import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../inter
 import { resourceOf } from "../oauth/common.js";
 import { getConfig } from "../texts.js";
 import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
-import { page } from "./layout.js";
+import { CHAT_CSS, chatArt } from "./art.js";
+import { BRAND, HELP_BUTTON, page } from "./layout.js";
 import type { Env } from "../types.js";
 
-const INTRO = `<p>Connect Claude or ChatGPT to your Intervals.icu training so they can read your history, fitness, fatigue and form, answer questions about it, suggest workouts, and add them to your calendar, including straight from a photo of the whiteboard.</p>`;
+const JOIN_CSS = `${CHAT_CSS}
+.hero{overflow:hidden}.hero .bar,.in{max-width:1000px;margin:0 auto;padding-left:20px;padding-right:20px}.hero .bar{padding-top:20px}
+.pitch h1{font-size:44px;line-height:1.06;letter-spacing:-.035em;margin:0 0 14px}.pitch h1 em{font-style:normal;color:#ffd34d}.pitch>p{color:#d9ece4;font-size:18px;margin:0 0 24px;max-width:27em;text-wrap:pretty}
+.cols{display:grid;gap:36px;padding-top:32px}.signup{background:var(--card);color:var(--ink);border-radius:16px;padding:20px;box-shadow:0 18px 40px -18px rgba(0,0,0,.5)}
+.signup label{margin-top:0}.signup .err{margin-bottom:12px}.signup .hint{margin-top:12px}
+.hero .chat{border-radius:24px 24px 0 0;box-shadow:0 0 0 8px #0c1210,0 24px 60px rgba(0,0,0,.4)}
+main{max-width:1000px;padding:48px 20px}h2{font-size:24px;letter-spacing:-.02em;line-height:1.25;margin:0 0 20px}
+.three{display:grid;gap:28px;margin:0 0 56px;padding:0;list-style:none}.three li{margin:0}.three p{margin:0}.three b{display:block;color:var(--ink)}
+.ask q{display:inline-block;quotes:none;background:#1f7a5a;color:#fff;font-weight:500;padding:10px 16px;border-radius:18px 18px 18px 5px;margin-bottom:10px}
+.num{counter-reset:n}.num li{counter-increment:n;position:relative;padding-left:42px}.num li::before{content:counter(n);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:#1f7a5a;color:#fff;font-weight:700;font-size:15px;display:grid;place-items:center}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;border-top:1px solid var(--line);padding-top:20px;font-size:14px}.foot p{margin:0}
+@media (min-width:860px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:64px;padding-top:44px}.pitch{padding-bottom:56px}.pitch h1{font-size:56px}.hero .chat{align-self:end}
+main{padding-top:64px}.three{grid-template-columns:repeat(3,1fr);gap:32px}}`;
 
 export function joinForm(help: any, base: string, error = "", env: Partial<Env> = {}) {
   const body = intervalsOAuthReady(env)
-    ? `<label for="invite">Invite code</label><input id="invite" name="invite" autocomplete="off" required>
-<button type="submit" name="via" value="intervals" class="connect">Connect Intervals.icu</button>
+    ? `<label for="invite">Invite code</label><input id="invite" name="invite" autocomplete="off" autocapitalize="none" required>
+<button type="submit" name="via" value="intervals">Connect Intervals.icu</button>
 <div class="hint">You'll sign in on intervals.icu and allow this app to read your activities, wellness and settings and to manage your planned workouts. You can disconnect it any time in Intervals.icu settings.</div>`
     : `<p class="err">Sign-up isn't open right now.</p>`;
+  const hero = `<header class="green hero"><div class="bar">${BRAND}${HELP_BUTTON}</div>
+<div class="in cols"><div class="pitch"><h1>Your training, in your <em>chat</em></h1>
+<p>Connect Intervals.icu to Claude or ChatGPT. Ask how your training is going, or send a photo of a workout and have it on your calendar.</p>
+<form class="signup" method="post" action="${base}/join">
+${error ? `<p class="err" role="alert">${escapeHtml(error)}</p>` : ""}
+${body}
+</form></div>
+${chatArt()}
+</div></header>`;
   return page(
     "Join · " + APP_NAME,
-    `<h1>${APP_NAME}</h1>
-${INTRO}
-<div class="card"><form method="post" action="${base}/join">
-${error ? `<p class="err">${escapeHtml(error)}</p>` : ""}
-${body}
-</form></div>`,
-    { help }
+    `<h2>Things you can ask</h2>
+<ul class="three ask">
+<li><q>How were my last 2 weeks?</q><p>Your hours, hard days, and whether fitness and form are going up or down.</p></li>
+<li><q>Suggest tomorrow's ride</q><p>Picked from your form, your recovery and what's already planned.</p></li>
+<li><q>Move Saturday's ride to Sunday</q><p>You see the change first. It's saved when you say yes.</p></li>
+</ul>
+<h2>How to join</h2>
+<ol class="three num">
+<li><b>Connect Intervals.icu</b><p>Enter the invite code you were given and sign in. New to it? <a href="https://intervals.icu" target="_blank" rel="noopener">Make a free account</a> first.</p></li>
+<li><b>Add it to Claude or ChatGPT</b><p>The next page gives you one address to paste, and the steps for each app.</p></li>
+<li><b>Send your first message</b><p>Saved workouts go on to Zwift, Garmin or Wahoo if you've connected them in Intervals.icu.</p></li>
+</ol>
+<div class="foot"><p>Already joined? You don't need the code again: add <b>${MCP_URL}</b> in Claude or ChatGPT and sign in.</p><p><a href="${base}/privacy">What is stored and who handles it</a></p></div>`,
+    { help, hero, share: true, css: JOIN_CSS }
   );
 }
 
@@ -58,34 +87,45 @@ export async function createMember(env: Env, { athleteId, name, apiKey = null, a
   return { rec };
 }
 
+const DONE_CSS = `.green .bar,.in,main{max-width:860px}.green .bar{padding-top:20px}.in{margin:0 auto;padding:28px 16px 36px}.in h1{font-size:36px;letter-spacing:-.03em}.in p{color:#d9ece4;max-width:36em;font-size:17px}
+.addr{display:flex;gap:8px;padding:8px;background:#fff;color:#17191a;border-radius:12px}.addr .url{flex:1;min-width:0;align-self:center;margin:0;padding:4px 8px;border:0;background:none;font-size:16px}.addr button{width:auto;margin:0;padding:10px 18px;flex:none;background:#1f7a5a;color:#fff}
+.apps{display:grid;gap:16px;margin-bottom:32px}h2{font-size:20px;letter-spacing:-.01em;margin:0 0 10px}.then{margin:0;padding-left:20px}
+@media (min-width:720px){.apps{grid-template-columns:1fr 1fr}}`;
+const COPY_SCRIPT = `<script>
+(function(){var b=document.getElementById('copy');if(!navigator.clipboard)return;b.hidden=false;
+b.addEventListener('click',function(){navigator.clipboard.writeText(document.querySelector('.addr .url').textContent).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy';},2000);});});})();
+</script>`;
+
 // The "You're in" page: the one connector URL everyone uses, and how to add it.
 export function connectorPage(request: any, base: string, help: any, { name, garmin = false }: any) {
   const url = new URL(request.url).hostname === OLD_HOST ? MCP_URL : resourceOf(request.url, base); // new connections use the new address
+  const hero = `<header class="green"><div class="bar">${BRAND}${HELP_BUTTON}</div>
+<div class="in"><h1>You're in, ${escapeHtml(name)}</h1>
+<p>Now add this address to Claude or ChatGPT. It's the same for everyone; signing in is what makes it yours.</p>
+<div class="addr"><span class="url">${escapeHtml(url)}</span><button type="button" id="copy" hidden>Copy</button></div></div></header>`;
   return page(
     "Your connector · " + APP_NAME,
-    `<h1>You're in, ${escapeHtml(name)}</h1>
-<p>Add this connector URL to Claude or ChatGPT. When the app asks, press <b>Sign in with Intervals.icu</b>. It's the same URL for everyone; signing in is what makes it yours.</p>
-<div class="card"><span class="url">${escapeHtml(url)}</span>
-<p style="margin:12px 0 4px;color:var(--ink)"><b>Claude</b></p>
+    `<div class="apps">
+<section class="card"><h2>Claude</h2>
 <ol>
-<li>On <b>claude.ai</b>, open Settings → Connectors → <b>Add custom connector</b>.</li>
-<li>Name it <b>Intervals.icu</b>, paste the URL above, and save. Leave the OAuth fields empty.</li>
-<li>Press <b>Connect</b> and sign in with Intervals.icu.</li>
-</ol>
-<p style="margin:12px 0 4px;color:var(--ink)"><b>ChatGPT</b></p>
+<li>On <a href="https://claude.ai" target="_blank" rel="noopener">claude.ai</a>, open Settings → Connectors → <b>Add custom connector</b>.</li>
+<li>Name it <b>Intervals.icu</b>, paste the address, and save. Leave the OAuth fields empty.</li>
+<li>Press <b>Connect</b>, then <b>Sign in with Intervals.icu</b>.</li>
+</ol></section>
+<section class="card"><h2>ChatGPT</h2>
 <ol>
-<li>On <b>chatgpt.com</b> in a web browser, open Settings → Plugins → Add → <b>Add custom MCP server</b>.</li>
-<li>Name it <b>Intervals.icu</b>, paste the URL above, choose <b>OAuth</b>, and save.</li>
-<li>Sign in with Intervals.icu when it asks.</li>
-</ol>
-<p style="margin:12px 0 4px;color:var(--ink)"><b>Then</b></p>
-<ol>
+<li>On <a href="https://chatgpt.com" target="_blank" rel="noopener">chatgpt.com</a> in a web browser, open Settings → Plugins → Add → <b>Add custom MCP server</b>.</li>
+<li>Name it <b>Intervals.icu</b>, paste the address, choose <b>OAuth</b>, and save.</li>
+<li>Press <b>Sign in with Intervals.icu</b> when it asks.</li>
+</ol></section>
+</div>
+<h2>Then</h2>
+<ul class="then">
 <li>In Intervals.icu Settings → Connections, connect <b>Garmin</b> (and Zwift or Wahoo if you use them). Your rides, sleep, HRV and resting heart rate then come in through Intervals.icu, and planned workouts go out to your devices.</li>
 <li>Send a photo of a workout and say which date you want it on.</li>
-</ol>
-${garmin ? `<p class="ok" style="margin:12px 0 0">Garmin direct access kept from before. Manage it at <a href="${base}/garmin">/garmin</a>.</p>` : ""}
-</div>`,
-    { help }
+</ul>
+${garmin ? `<p class="ok" style="margin:16px 0 0">Garmin direct access kept from before. Manage it at <a href="${base}/garmin">/garmin</a>.</p>` : ""}`,
+    { help, hero, css: DONE_CSS, script: COPY_SCRIPT }
   );
 }
 

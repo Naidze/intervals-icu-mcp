@@ -1056,6 +1056,10 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
   const { connectorPage: cp } = await import("./src/pages/join.js");
   assert((await cp(new Request(old + "/join"), "/intervals-mcp", "", { name: "T" }).text()).includes(M + "<") && (await cp(new Request(M + "/join"), "/mcp", "", { name: "T" }).text()).includes(M + "<"), "the join page gives the new address");
   assert((await (await ask(old + "/mcp/" + "a".repeat(48), { method: "POST" })).json()).error.message.includes("add " + M + " instead"), "retired URLs name the new address");
+  // Sharing the join link shows the connector's own picture, not Watts Next's; the picture is a static file.
+  const shared = await (await ask(M + "/join")).text(), pic = shared.match(/og:image" content="([^"]+)"/)[1];
+  const { existsSync } = await import("node:fs");
+  assert(pic === M + "/link-preview.jpg" && existsSync("public/mcp/link-preview.jpg") && shared.includes('og:title" content="intervals.icu MCP"') && !(await (await ask(M + "/garmin")).text()).includes("og:image"), "the join link has its own link preview");
   assert((await (await ask(M + "/join")).text()).includes('action="/mcp/join"') && (await (await ask(M + "/garmin")).text()).includes('action="/mcp/garmin"') && (await ask(M + "/admin")).status === 200, "new address: join, Garmin and admin pages");
   assert((await (await req("/watts-next/privacy")).text()).includes("Privacy policy"), "Watts Next still links to a privacy page");
 }

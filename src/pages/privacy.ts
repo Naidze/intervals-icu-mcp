@@ -35,6 +35,7 @@ ${h("Your choices")}
 <p>You can remove your Garmin key at any time on the <a href="${base}/garmin">Garmin page</a>, and one added in Watts Next under Garmin in its Settings. The two are kept separately, so remove it in both if you added it in both. (A key saved in one of them before 23 December 2026 may have been copied to the other, where it was already in use.) To stop all access, remove the connector in Claude or ChatGPT and revoke the app in your Intervals.icu settings. To have your member record and anything else stored about you deleted, ask the person who invited you; it is removed from storage straight away.</p>
 ${h("Changes")}
 <p>If this policy changes, the date at the top changes with it.</p>
-</div>`
+</div>`,
+    { brand: false } // also Watts Next's
   );
 }

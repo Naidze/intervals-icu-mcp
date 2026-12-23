@@ -27,7 +27,7 @@ ${
     ? `<label for="gkey">Garmin API key</label><input id="gkey" name="gkey" type="password" autocomplete="off">
 <div class="hint">Create one in <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect → Personal API</a>. Keys expire after up to a year, then add the new one here.</div>
 <label class="check"><input type="checkbox" name="consent" value="1"> ${GARMIN_CONSENT}</label>
-<button type="submit" name="action" value="save" class="connect">Sign in with Intervals.icu and save</button>
+<button type="submit" name="action" value="save">Sign in with Intervals.icu and save</button>
 <div class="hint">Signing in shows it's you. Use the same Intervals.icu account as your connector.</div>
 <details class="opt"><summary>Remove my Garmin key</summary>
 <button type="submit" name="action" value="remove" class="ghost" style="margin-top:12px" formnovalidate>Sign in with Intervals.icu and remove</button>
