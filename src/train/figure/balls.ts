@@ -55,7 +55,7 @@ export const balls = (P: Make, crossed: Crossed): Record<string, Move> => {
     ballext: { m: ["lowerback", "glutes"], s: ["hams", "traps"], fz: 12, kz: 11, prop: "gball", view: [0.5, 0.16], fr: [
       P([104, 108], 92, [38, 157], [38, 157], 0, { ...onTop(150, 118, 18, [0.2, 0.2, 1]), a: 75, a2: 75, o: [116, 0] }), P([104, 108], 60, [38, 157], [38, 157], 0, { ...onTop(152, 72, 18, [0.2, 0.2, 1]), a: 75, a2: 75, o: [116, 0] })] },
     balldead: { m: ["abs"], s: ["obliques", "flexors"], fz: 8, kz: 9, sec: 6, at: 0.25, prop: "gball", view: [0.5, 0.2], fr: [
-      dead, { ...dead, f: [207, 148], a: -10, W2: [31, 150, -14], Q2: [0, 0.4, -1] }, dead, { ...dead, f2: [207, 148], a2: -10, W: [31, 150, 14], Q: [0, 0.4, 1] }], arc: [0, -1, 0.5] },
+      dead, { ...dead, f: [207, 148], a: -10, W2: [31, 150, -14], Q2: [0, 0.4, -1] }, dead, { ...dead, f2: [207, 148], a2: -10, W: [31, 150, 14], Q: [0, 0.4, 1] }], arc: 1 },
     ballback: { m: ["chest", "abs"], s: ["lats", "shoulders"], fz: 12, kz: 13, hold: 1, ease: 1, arc: 1, prop: "gball", view: [0.5, 0.16], fr: [
       P([128, 118], -70, [168, 164], [168, 164], 0, { ...onTop(100, 70, 14, [0.4, -0.4, 1]), o: [101, 0] }), P([126, 113], -88, [168, 164], [168, 164], 0, { ...onTop(28, 128, 17, [0.3, -0.6, 1]), o: [102, 0] })] },
     ballpray: { m: ["lats"], s: ["shoulders", "traps", "chest"], fz: 10, kz: 11, hold: 1, ease: 1, prop: "gball", view: [0.45, 0.16], fr: [
