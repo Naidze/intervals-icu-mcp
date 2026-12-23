@@ -2,7 +2,7 @@
 // Runs from the Worker's cron trigger each morning, when the Today page opens on a new day, and after a check-in.
 
 import { intervals } from "../intervals/api.js";
-import { garminFor } from "../users.js";
+import { garminFor } from "./account.js";
 import { fillActivities, fillWellness, garminActivities, garminDays, garminHrv, garminOnly, isStub, wellnessBlanked } from "./garminfill.js";
 import { garminReadiness, garminSnapshot, putSnapshot, putTE } from "./garminready.js";
 import { addDays } from "../util.js";

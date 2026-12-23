@@ -2,8 +2,7 @@
 // components in the *page.tsx / *pages.tsx files.
 
 import { pwaResponse } from "./pwa.js";
-import { privacyPage } from "../pages/privacy.js";
-import { BASE_PATH, OLD_HOST } from "../config.js";
+import { BASE_PATH } from "../config.js";
 import { intervals } from "../intervals/api.js";
 import { DATE_RE, addDays, hm } from "../util.js";
 import { checkToken, endSession, hasSession, getSession, sameOrigin, sessionHash, startSession } from "./auth.js";
@@ -55,12 +54,12 @@ import { render } from "./jsx.js";
 import { prefetch, readCache } from "./kvread.js";
 import { KEEP_HEADER, LIVE_ATTR, WARM_HEADER } from "./pagecache.js";
 import { garminExchange } from "../garmin/api.js";
-import { garminFor, setGarminKey } from "../users.js";
+import { accountKey, garminFor, setGarminKey } from "./account.js";
 import { garminGet } from "../garmin/api.js";
 import type { Env, Workout } from "../types.js";
 
 // Answered without a sign-in: nothing to read ahead for.
-const PUBLIC_GET = new Set(["/privacy", "/offline", "/figure.js", "/sw.js", "/manifest.webmanifest"]);
+const PUBLIC_GET = new Set(["/offline", "/figure.js", "/sw.js", "/manifest.webmanifest"]);
 // What every page reads: the plan and the settings loadPlan reads with it, the athlete info, the phone tabs (side
 // nav) and the owner's saved Claude key.
 const PAGE_KEYS = ["train:plan", "train:athlete", "train:runpace", "train:runby", "train:hrzones", "train:tabs", "train:claude-key"];
@@ -97,11 +96,11 @@ export const localDay = (tz: any, d = new Date()) => {
 export async function handleTrain(request: any, env: any, base: string, path: string, exec: any = null) {
   if (request.method !== "GET" || !env?.USERS) return trainRoutes(request, env, base, path, exec);
   const cache = readCache(env.USERS);
-  // Read with the session: the owner's member and rider records (a page view by someone else wastes 2 reads).
+  // Read with the session: the owner's record (a page view by someone else wastes a read).
   const id = env.OWNER_ATHLETE_ID ? String(env.OWNER_ATHLETE_ID) : "";
   // The owner's page data starts with them too (their keys carry no athlete id); other riders' as soon as the session
   // says who they are.
-  if (id && !PUBLIC_GET.has(path) && hasSession(request)) prefetch(cache.kv, ["athlete:" + id, "train:rider:" + id, ...pageKeys(path, localDay(request.cf?.timezone))]);
+  if (id && !PUBLIC_GET.has(path) && hasSession(request)) prefetch(cache.kv, [accountKey(id), ...pageKeys(path, localDay(request.cf?.timezone))]);
   try {
     return await trainRoutes(request, { ...env, USERS: cache.kv }, base, path, exec);
   } finally {
@@ -115,8 +114,6 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
 
   const app = pwaResponse(base, path, method); // home-screen app files, no sign-in needed
   if (app) return app;
-
-  if (path === "/privacy" && method === "GET") return privacyPage(base ? BASE_PATH : `https://${OLD_HOST}${BASE_PATH}`); // public, linked from the Intervals.icu app
 
   // Intervals.icu webhook: public, checked by its shared secret (before the same-origin and sign-in checks).
   if (path === "/webhook" && method === "POST") return handleWebhook(request, env, (tz) => localDay(tz), exec);
@@ -881,9 +878,8 @@ async function garminAction({ sharedEnv, base, owner, isOwner }: any, form: any)
   const err = (m: string|number|boolean) => back("garminerr=" + encodeURIComponent(m));
   const id = owner?.athleteId;
   if (!id) return err("Pick an Intervals.icu account first.");
-  const opts = { wattsOnly: !isOwner };
   if (form.get("action") === "remove") {
-    await setGarminKey(sharedEnv, id, null, null, opts);
+    await setGarminKey(sharedEnv, id, null);
     return back("garmin=removed");
   }
   const key = String(form.get("gkey") || "").trim();
@@ -896,7 +892,7 @@ async function garminAction({ sharedEnv, base, owner, isOwner }: any, form: any)
   } catch (e: any) {
     return err(String(e?.message || e).replace(/ Create a new one in Garmin Connect.*$/, " Create a new one in Garmin Connect and paste it here.").slice(0, 300));
   }
-  if (!(await setGarminKey(sharedEnv, id, key, token, opts))) return err("Couldn't find your account record. Sign out and sign in with Intervals.icu again.");
+  if (!(await setGarminKey(sharedEnv, id, key, token))) return err("Couldn't find your account record. Sign out and sign in with Intervals.icu again.");
   return back("garmin=saved");
 }
 

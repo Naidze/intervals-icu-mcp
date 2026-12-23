@@ -8,7 +8,9 @@
 // Keys shared by everyone (sessions, the owner pick, webhook link, Gemini model cache) are left as they are.
 
 import { RIDERS_KEY, addRider, allRiders, approve, dropRider, seen } from "../db/riders.js";
-import { userForSub, withCred } from "../users.js";
+import { memberCopy } from "../bridge.js";
+import { withCred } from "../credentials.js";
+import { accountKey, forgetGarminToken, isOwner, readAccount } from "./account.js";
 import { openSecret, sealSecret } from "../util.js";
 import { ownerClaudeKey } from "./claude.js";
 import type { Day, Env } from "../types.js";
@@ -64,27 +66,39 @@ export async function deleteRiderData(env: Env, riderId: string) {
   return keys.length;
 }
 
-// A rider's Intervals.icu access. Riders don't need to be connector members: signing in to Watts Next saves its
-// own record, train:rider:<athleteId> = { name, athleteId, accessToken, scope }. Without one (a connector member who
-// signed in before, or the owner), the member record is used. Returns the record with `cred`, like userForSub.
+// A rider's Intervals.icu access and keys (account.ts), with `cred` for intervals(). Riders don't need to be connector
+// members: signing in to Watts Next saves their record.
 export async function riderRecord(env: Env, athleteId: any) {
-  const own = athleteId && athleteId !== "owner" ? await env.USERS.get<any>("train:rider:" + athleteId, "json") : null;
-  if (own?.accessToken) {
-    const rec = await withCred(env, own, "train:rider:" + athleteId);
-    if (rec) return rec;
-  }
-  return userForSub(athleteId, env);
+  if (!athleteId) return null;
+  const rec = await fromConnector(env, String(athleteId), await readAccount(env, athleteId));
+  return hasAccess(rec) ? withCred(env, rec, accountKey(athleteId)) : null;
+}
+const hasAccess = (rec: any) => !!(rec?.accessToken || rec?.apiKey);
+
+// Watts Next used to read some records from the connector: the owner's (access and Garmin key), and those of riders who
+// signed in before Watts Next kept its own. They're copied here once; fromConnector: when that was done.
+async function fromConnector(env: Env, id: string, rec: any) {
+  const owner = !rec?.fromConnector && (await isOwner({ athleteId: id }, env));
+  if (!owner && (hasAccess(rec) || !(await listRiders(env))[id])) return rec;
+  const m = await memberCopy(env, id);
+  if (!m && !rec) return null;
+  const newer = (a: any, b: any) => String(a || "") > String(b || "");
+  const out = { ...(rec || { name: m!.name, athleteId: id }), fromConnector: new Date().toISOString() };
+  if (m && hasAccess(m) && (!hasAccess(rec) || newer(m.tokenSavedAt, rec.savedAt))) Object.assign(out, { accessToken: m.accessToken, apiKey: m.apiKey, scope: m.scope, savedAt: m.tokenSavedAt });
+  if (m?.garminKey && (!rec?.garminKey || newer(m.garminSavedAt, rec.garminSavedAt))) Object.assign(out, { garminKey: m.garminKey, garminSavedAt: m.garminSavedAt });
+  await env.USERS.put(accountKey(id), JSON.stringify(out)).catch((e: any) => console.log("account not copied:", String(e?.message || e)));
+  return out;
 }
 
-// Signing in again keeps a Garmin key the owner saved here (see setGarminKey in users.js) and the rider's own
-// Anthropic key.
+// Signing in again keeps the rider's own Garmin and Anthropic keys.
 export async function saveRiderRecord(env: Env, athleteId: string, name: any, accessToken: any, scope = "") {
-  const prev = await env.USERS.get<any>("train:rider:" + athleteId, "json");
+  const prev = await env.USERS.get<any>(accountKey(athleteId), "json");
   const keep = {
+    ...(prev?.fromConnector ? { fromConnector: prev.fromConnector } : {}),
     ...(prev?.garminKey ? { garminKey: prev.garminKey, garminSavedAt: prev.garminSavedAt } : {}),
     ...(prev?.anthropicKey ? { anthropicKey: prev.anthropicKey, anthropicSavedAt: prev.anthropicSavedAt } : {}),
   };
-  await env.USERS.put("train:rider:" + athleteId, JSON.stringify({ name: String(name || athleteId).slice(0, 80), athleteId, accessToken: await sealSecret(env, accessToken), scope, savedAt: new Date().toISOString(), ...keep }));
+  await env.USERS.put(accountKey(athleteId), JSON.stringify({ name: String(name || athleteId).slice(0, 80), athleteId, accessToken: await sealSecret(env, accessToken), scope, savedAt: new Date().toISOString(), ...keep }));
 }
 
 // Riders other than the owner: rows in the database (src/db/riders.ts), or without it one KV record: { <athleteId>: { name, joined, seen, approved } }.
@@ -135,8 +149,8 @@ export async function touchRider(env: Env, athleteId: string, today: Day) {
 }
 
 export async function removeRider(env: Env, athleteId: string) {
-  await env.USERS.delete("train:rider:" + athleteId);
-  await env.USERS.delete("garmin_token:" + athleteId);
+  await env.USERS.delete(accountKey(athleteId));
+  await forgetGarminToken(env, athleteId);
   if (env.WATTS_DB) return void (await dropRider(env.USERS, env.WATTS_DB, athleteId));
   const all = await listRiders(env);
   if (!all[athleteId]) return;
@@ -180,7 +194,7 @@ export async function withClaudeKey(sharedEnv: Env, renv: Env, riderId: string, 
 }
 // Save (key) or remove (null) a rider's Anthropic key. False when they have no record to keep it on.
 export async function setRiderClaudeKey(env: Env, athleteId: string, key: string | null) {
-  const k = "train:rider:" + athleteId;
+  const k = accountKey(athleteId);
   const rec = athleteId ? await env.USERS.get<any>(k, "json") : null;
   if (!rec) return false;
   if (key) {

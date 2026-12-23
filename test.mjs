@@ -613,12 +613,20 @@ assert(!out.isError && G.seen.length && G.seen.every((s) => !s.auth.includes("fr
 // a key the member saved in Watts Next Settings (their train:rider record) works too, and only for them
 gp = await gpost({ action: "remove" }, "i2");
 assert(!(await toolNames(friendTok)).includes("garmin_daily"), "removing the key removes the tools");
+const separate = (id, own) => { const k = "user:" + store.get("athlete:" + id), rec = JSON.parse(store.get(k)); if (own) rec.garminOwn = true; else delete rec.garminOwn; store.set(k, JSON.stringify(rec)); };
+assert(JSON.parse(store.get("user:" + store.get("athlete:i2"))).garminOwn, "a member's Garmin key is the connector's own");
+separate("i2", false); // a member from before the connector and Watts Next were separated
 store.set("train:rider:i2", JSON.stringify({ name: "Tomas", athleteId: "i2", accessToken: "tok-i2", garminKey: "friend-watts-key-9", garminSavedAt: "2026-12-01T00:00:00Z" }));
 store.set("train:rider:i9", JSON.stringify({ name: "Other", athleteId: "i9", accessToken: "tok-i9", garminKey: "someone-elses-key", garminSavedAt: "2026-12-01T00:00:00Z" }));
-assert((await toolNames(friendTok)).includes("garmin_daily"), "a key saved in Watts Next gives the member the Garmin tools");
+assert((await toolNames(friendTok)).includes("garmin_daily"), "a key saved in Watts Next before the two were separated keeps giving the member the Garmin tools");
 G.seen.length = 0;
 out = await call(friendTok, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
 assert(!out.isError && G.seen.length && G.seen.every((s) => s.auth.endsWith("sig-friend-watts-key-9")), "and its calls use that member's own Watts Next key");
+store.set("train:rider:i2", JSON.stringify({ name: "Tomas", athleteId: "i2", accessToken: "tok-i2", garminKey: "later-watts-key", garminSavedAt: "2026-12-30T00:00:00Z" }));
+await toolNames(friendTok);
+assert(JSON.parse(store.get("user:" + store.get("athlete:i2"))).garminKey === "friend-watts-key-9", "copied once: a later key in Watts Next stays there");
+gp = await gpost({ action: "remove" }, "i2");
+assert(!(await toolNames(friendTok)).includes("garmin_daily") && JSON.parse(store.get("train:rider:i2")).garminKey === "later-watts-key", "removing it at /garmin leaves Watts Next's key, and it doesn't come back");
 store.delete("train:rider:i2");
 store.delete("train:rider:i9");
 store.delete("garmin_token:i2");
@@ -962,7 +970,7 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
 {
   // Credentials encrypted at rest with CREDENTIALS_KEY: Intervals.icu keys and tokens, and Garmin keys.
   const { userForSub } = await import("./src/users.js");
-  const { saveMemberToken } = await import("./src/intervals/oauth.js");
+  const { saveMemberToken } = await import("./src/users.js");
   const envC = { ...env, CREDENTIALS_KEY: "test-secret" };
   await createMember(envC, { athleteId: "i700", name: "Enc", apiKey: "enckey123", via: "key" });
   const hash = store.get("athlete:i700");
@@ -978,6 +986,72 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
   const old = await userForSub("i701", envC);
   const raw3 = JSON.parse(store.get("user:h701"));
   assert(old.cred === "oldplain1" && raw3.apiKey.startsWith("enc:v1:") && raw3.garminKey.startsWith("enc:v1:"), "records saved before the secret are encrypted the first time they're read");
+}
+
+{
+  // The connector and Watts Next don't import each other or use each other's keys, except in src/bridge.ts and the
+  // router (src/index.ts).
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const files = readdirSync("src", { recursive: true }).map((f) => "src/" + String(f).replaceAll("\\", "/")).filter((f) => /\.tsx?$/.test(f) && !["src/index.ts", "src/bridge.ts"].includes(f));
+  const watts = (f) => /^src\/(train|db)\//.test(f), bad = [];
+  for (const f of files) {
+    const code = readFileSync(f, "utf8").replace(/^\s*\/\/.*$/gm, "");
+    for (const [, to] of code.matchAll(/(?:from|import\()\s*["'](\.[^"']+)["']/g)) {
+      const at = new URL(to, "file:///" + f).pathname.slice(1);
+      if (watts(f) ? /^src\/(users|mcp|index|oauth\/|pages\/)/.test(at) : /^src\/(train|db)\//.test(at)) bad.push(f + " imports " + at);
+    }
+    if (watts(f) ? /["'`](user:|athlete:|oauth_|garmin_token:|config:)/.test(code) : /["'`]train:/.test(code)) bad.push(f + " uses the other side's keys");
+  }
+  assert(files.length > 80 && !bad.length, "the connector and Watts Next meet only in src/bridge.ts" + (bad.length ? ": " + bad.join("; ") : ""));
+  // The connector at watts-next.cc/mcp: everything below /mcp, and nothing shared with Watts Next's own sign-in there.
+  const H = "https://watts-next.cc", M = H + "/mcp", old = "https://naidzinavicius.dev/intervals-mcp";
+  const envN = { ...env, INTERVALS_CLIENT_ID: "77", INTERVALS_CLIENT_SECRET: "isecret", INVITE_CODE: "ride2026", INTERVALS_REDIRECT_URI: old + "/intervals/callback" };
+  const ask = (u, init) => worker.fetch(new Request(u, { redirect: "manual", ...init }), envN);
+  const post = (u, fields) => ask(u, { method: "POST", body: new URLSearchParams(fields) });
+  const rpcAt = (u, t) => ask(u, { method: "POST", headers: { "content-type": "application/json", ...(t ? { authorization: "Bearer " + t } : {}) }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
+  const no = await rpcAt(M), meta = no.headers.get("www-authenticate").match(/resource_metadata="([^"]+)"/)[1];
+  const prm = await (await ask(meta)).json(), prm2 = await (await ask(H + "/.well-known/oauth-protected-resource/mcp")).json();
+  assert(no.status === 401 && prm.resource === M && prm.authorization_servers[0] === M && JSON.stringify(prm) === JSON.stringify(prm2), "new address: 401 leads to the connector's metadata, also at the domain root");
+  const as = await (await ask(H + "/.well-known/oauth-authorization-server/mcp")).json();
+  assert(as.issuer === M && as.authorization_endpoint === M + "/authorize" && as.token_endpoint === M + "/token" && as.registration_endpoint === M + "/register", "new address: the sign-in is below /mcp");
+  const cb = "https://claude.ai/api/mcp/auth_callback";
+  const cli = await (await ask(as.registration_endpoint, { method: "POST", body: JSON.stringify({ redirect_uris: [cb] }) })).json();
+  const ver = "n".repeat(50), q = { response_type: "code", client_id: cli.client_id, redirect_uri: cb, state: "s1", code_challenge: await challengeOf(ver), code_challenge_method: "S256", resource: M };
+  const form1 = await (await ask(as.authorization_endpoint + "?" + new URLSearchParams(q))).text();
+  assert(form1.includes('action="/mcp/authorize"'), "new address: the sign-in page posts to itself");
+  const connect = async (invite, who, tok) => {
+    const go = await post(as.authorization_endpoint, { ...q, invite });
+    const to = new URL(go.headers.get("location"));
+    assert(to.searchParams.get("redirect_uri") === M + "/intervals/callback", "new address: Intervals.icu sends people back below /mcp, whatever the old address is set to");
+    IO.codes["n-" + tok] = { token: tok, athlete: who };
+    const done = await ask(`${M}/intervals/callback?code=n-${tok}&state=${to.searchParams.get("state")}`);
+    assert(!done.headers.get("set-cookie"), "new address: connecting the MCP doesn't sign anyone in to Watts Next");
+    const back = new URL(done.headers.get("location"));
+    assert(back.origin + back.pathname === cb && back.searchParams.get("iss") === M, "new address: back to the app with a code");
+    return (await post(as.token_endpoint, { grant_type: "authorization_code", client_id: cli.client_id, redirect_uri: cb, code: back.searchParams.get("code"), code_verifier: ver, resource: M })).json();
+  };
+  const t1 = await connect("ride2026", "i6", "ntok1");
+  assert((await rpcAt(M, t1.access_token)).status === 200 && (await rpcAt(old + "/mcp", t1.access_token)).status === 401, "new address: the token works there, and only there");
+  assert(store.has("athlete:i6") && !store.has("train:rider:i6"), "connecting the MCP doesn't make anyone a Watts Next rider");
+  assert((await post(M + "/token", { grant_type: "refresh_token", client_id: cli.client_id, refresh_token: t1.refresh_token })).status === 200, "new address: refresh works");
+  // Someone who uses both: a new sign-in renews both tokens; leaving one side leaves the other alone.
+  store.set("train:rider:i6", JSON.stringify({ name: "Six", athleteId: "i6", accessToken: "ntok1", garminKey: "watts-key", garminSavedAt: "2026-12-23T00:00:00Z" }));
+  const t2 = await connect("", "i6", "ntok2");
+  assert(JSON.parse(store.get("train:rider:i6")).accessToken === "ntok2" && JSON.parse(store.get("train:rider:i6")).garminKey === "watts-key", "both sides get the new Intervals.icu token");
+  const { removeRider } = await import("./src/train/rider.js");
+  await removeRider({ USERS }, "i6");
+  assert(!store.has("train:rider:i6") && (await rpcAt(M, t2.access_token)).status === 200, "leaving Watts Next keeps the MCP connection");
+  const wattsRec = JSON.stringify({ name: "Six", athleteId: "i6", accessToken: "ntok2" });
+  store.set("train:rider:i6", wattsRec);
+  const gone = await ask(M + "/admin/users/i6", { method: "DELETE", headers: { authorization: "Bearer " + env.ADMIN_TOKEN } });
+  assert(gone.status === 200 && !store.has("athlete:i6") && store.get("train:rider:i6") === wattsRec && (await rpcAt(M, t2.access_token)).status === 401, "removing an MCP member keeps their Watts Next");
+  store.delete("train:rider:i6");
+  // The earlier address keeps working, and shows the new one to people who connect from now on.
+  const { connectorPage: cp } = await import("./src/pages/join.js");
+  assert((await cp(new Request(old + "/join"), "/intervals-mcp", "", { name: "T" }).text()).includes(M + "<") && (await cp(new Request(M + "/join"), "/mcp", "", { name: "T" }).text()).includes(M + "<"), "the join page gives the new address");
+  assert((await (await ask(old + "/mcp/" + "a".repeat(48), { method: "POST" })).json()).error.message.includes("add " + M + " instead"), "retired URLs name the new address");
+  assert((await (await ask(M + "/join")).text()).includes('action="/mcp/join"') && (await (await ask(M + "/garmin")).text()).includes('action="/mcp/garmin"') && (await ask(M + "/admin")).status === 200, "new address: join, Garmin and admin pages");
+  assert((await (await req("/watts-next/privacy")).text()).includes("Privacy policy"), "Watts Next still links to a privacy page");
 }
 
 console.log(`\nall ${n} tests passed`);

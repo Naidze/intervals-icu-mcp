@@ -14,7 +14,7 @@
 import { changesSteps } from "./libfirst.js";
 import { DATE_RE, addDays } from "../util.js";
 import { intervals } from "../intervals/api.js";
-import { getConfig } from "../texts.js";
+import { DEFAULT_GUIDE } from "../texts.js";
 import { isStrengthDay, logChanges } from "./adapt.js";
 import { AI_CONFIG } from "./ai-config.js";
 import { parseSteps, placeCustom } from "./custom.js";
@@ -59,12 +59,9 @@ export function thumbFromForm(form: any) {
   return typeof v === "string" && v.length <= MAX_THUMB && DATA_URL.test(v) ? v : null;
 }
 
-// Steps 1-3 of the photo guide (reading the photo); the rest is about the MCP's own tools.
-async function guideRules(env: Env) {
-  const guide = await getConfig(env, "guide");
-  const lines = guide.split("\n").filter((l: string) => /^[123]\.\s/.test(l.trim()));
-  return lines.length ? lines.join("\n") : guide;
-}
+// Steps 1-3 of the photo guide (reading the photo); the rest is about the MCP's own tools. The guide in the code: what
+// is edited in the connector's /admin is for the connector.
+const GUIDE_RULES = DEFAULT_GUIDE.split("\n").filter((l) => /^[123]\.\s/.test(l.trim())).join("\n");
 
 const FORMAT = `Answer with one JSON object only:
 {"kind": "ride" | "run" | "strength" | "none", "name": short title, "date": "YYYY-MM-DD", "lines": [every line of the photo as written],
@@ -84,7 +81,7 @@ const datesLine = (today: Day) => withWeekdays(`Today is ${today}. Tomorrow is $
 
 async function photoPrompt(env: Env, today: Day, ftp: any) {
   return `You read photos of workouts (a gym whiteboard, notes, a screenshot) for the athlete's cycling and running training app and turn them into a workout.
-${await guideRules(env)}
+${GUIDE_RULES}
 Date: the day the rider's message asks for ("for tomorrow", "on Friday"), else today. Use the weekdays written next to the dates below.
 ${datesLine(today)}${ftp ? ` Rider FTP ${ftp} W.` : ""}
 ${FORMAT}`;
@@ -209,7 +206,7 @@ export async function reviseDraft(env: Env, draft: any, text: string, today: Day
   if (draft.workoutId && !changesSteps(text)) return null;
   if (board && draft.from !== "photo") return null;
   const system = `You fix a workout ${draft.from === "coach" ? "the coach built" : "that was read from a photo"} for a cycling and running training app, following the athlete's message.
-${await guideRules(env)}
+${GUIDE_RULES}
 ${datesLine(today)}${draft.ftp ? ` Rider FTP ${draft.ftp} W.` : ""}
 ${REVISE_FORMAT}`;
   const current = { kind: board ? "strength" : draft.kind, name: draft.name, date: draft.date, lines: draft.lines || [], ...(draft.steps ? { steps: draft.steps.map(stepOut) } : {}), ...(board ? { exercises: photoExercises(draft), physio: !!draft.physio } : draft.exercises ? { exercises: draft.exercises } : {}) };

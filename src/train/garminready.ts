@@ -11,7 +11,7 @@
 
 import { garminGet } from "../garmin/api.js";
 import { garminZones } from "./hrmodels.js";
-import { garminFor } from "../users.js";
+import { garminFor } from "./account.js";
 import { addDays } from "../util.js";
 import { FEELINGS } from "./adapt.js";
 import { nightGap } from "./night.js";

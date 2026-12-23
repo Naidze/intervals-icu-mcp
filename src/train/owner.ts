@@ -1,10 +1,11 @@
 // Whose Intervals.icu account the owner's Watts Next works with: the OWNER_ATHLETE_ID account when that variable is
-// set (their connector member record, else the access saved when they signed in to Watts Next); otherwise the member
-// picked in settings (KV train:owner = athlete id, or "owner" for the original single-user setup). With nothing
-// picked, the original setup's key is used if it exists.
+// set; otherwise the account picked in settings (KV train:owner = athlete id, or "owner" for the original single-user
+// setup). With nothing picked, the original setup's key is used if it exists.
 
 import { intervals } from "../intervals/api.js";
-import { isOwner, userForSub } from "../users.js";
+import { listMembers, memberCopy } from "../bridge.js";
+import { legacyOwner } from "../credentials.js";
+import { isOwner, readAccount } from "./account.js";
 import { listRiders, riderRecord } from "./rider.js";
 import { ownTops, ownZones, savedZones } from "./hrmodels.js";
 import { getQuiet, putChanged, steady } from "./kvquiet.js";
@@ -13,36 +14,25 @@ import type { Env } from "../types.js";
 export async function getOwner(env: Env) {
   const fixed = env.OWNER_ATHLETE_ID ? String(env.OWNER_ATHLETE_ID) : "";
   if (fixed) {
-    const rec = (await userForSub(fixed, env)) || (await riderRecord(env, fixed));
+    const rec = await riderRecord(env, fixed);
     if (rec) return rec;
   }
   const picked = env.USERS ? await env.USERS.get("train:owner") : null;
-  if (picked) return userForSub(picked, env);
-  return userForSub("owner", env);
+  return picked && picked !== "owner" ? riderRecord(env, picked) : legacyOwner(env);
 }
 
 export async function setOwner(env: Env, sub: string) {
-  if (!(await userForSub(sub, env))) return false;
+  const known = sub === "owner" ? legacyOwner(env) : sub && ((await readAccount(env, sub)) || (await memberCopy(env, sub)));
+  if (!known) return false;
   await env.USERS.put("train:owner", sub);
   await env.USERS.delete("train:athlete");
   return true;
 }
 
-// Members to choose from in settings.
+// Accounts to choose from in settings.
 export async function ownerChoices(env: Env) {
-  const out = [];
-  if (env.PATH_TOKEN && env.INTERVALS_API_KEY) out.push({ sub: "owner", name: "Original setup (your own key)" });
-  let cursor: string | undefined;
-  do {
-    const page = await env.USERS.list({ prefix: "athlete:", cursor });
-    for (const k of page.keys) {
-      const id = k.name.slice("athlete:".length);
-      const rec = await userForSub(id, env);
-      if (rec) out.push({ sub: id, name: `${rec.name} (${id})` });
-    }
-    cursor = page.list_complete ? null : (page as any).cursor;
-  } while (cursor);
-  return out;
+  const own = legacyOwner(env) ? [{ sub: "owner", name: "Original setup (your own key)" }] : [];
+  return [...own, ...(await listMembers(env)).map((m) => ({ sub: m.id, name: `${m.name} (${m.id})` }))];
 }
 
 // FTP (outdoor ride FTP, else indoor), threshold pace and LTHR for running, name and time zone, refreshed hourly.
@@ -140,12 +130,12 @@ export const thresholds = (athlete: any) => ({
 
 // Whose Watts Next a signed-in session opens: { owner, riderId, isOwner, waiting } or null (no longer a member, or
 // the owner removed them). waiting: signed in but not approved yet (rider.js).
-//   owner:    the rider's member record (Intervals.icu credential); the name is from when there was only one rider
+//   owner:    the rider's record (account.ts, with their Intervals.icu credential); the name is from when there was only one rider
 //   riderId:  "" for the owner (their data stays on the original keys), else the athlete id (see rider.js)
 // The admin token is always the owner, training with the account picked in settings.
 export async function riderFor(session: any, env: Env) {
   if (!session?.athleteId) return { owner: await getOwner(env), riderId: "", isOwner: true };
-  // The owner's own sign-in: their member record is read at the same time as their rider record, not after it.
+  // The owner's own sign-in: read once for both.
   const ownerP = env.OWNER_ATHLETE_ID && String(session.athleteId) === String(env.OWNER_ATHLETE_ID) ? getOwner(env).catch(() => null) : null;
   const rec = await riderRecord(env, session.athleteId);
   if (!rec) return null;

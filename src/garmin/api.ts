@@ -49,13 +49,16 @@ export async function garminExchange(apiKey: string) {
   return { token, exp: jwtExp(token) || Date.now() + 23 * 3600e3 };
 }
 
+// g: { apiKey, athleteId, savedAt }, and tokenKey when its token is cached somewhere else (Watts Next).
+const cacheKey = (g: any) => g.tokenKey || garminTokenKey(g.athleteId);
+
 export async function garminToken(env: Env, g: any, force = false) {
   if (!force) {
-    const c = await env.USERS.get<any>(garminTokenKey(g.athleteId), "json");
+    const c = await env.USERS.get<any>(cacheKey(g), "json");
     if (c && c.token && c.forKey === g.savedAt && c.exp - Date.now() > 10 * 60e3) return c.token;
   }
   const t = await garminExchange((await openSecret(env, g.apiKey)) as string);
-  await env.USERS.put(garminTokenKey(g.athleteId), JSON.stringify({ ...t, forKey: g.savedAt }));
+  await env.USERS.put(cacheKey(g), JSON.stringify({ ...t, forKey: g.savedAt }));
   return t.token;
 }
 

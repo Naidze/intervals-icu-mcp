@@ -3,10 +3,12 @@
 // Enter the invite code and press "Connect Intervals.icu": sign in on intervals.icu and allow the app; the member's
 // record keeps the OAuth token (src/intervals/oauth.js). Then they add <base>/mcp to Claude or ChatGPT and sign in
 // with Intervals.icu there too (src/oauth/). There are no personal connector URLs and no API-key sign-up any more.
-// Joining doesn't ask for a Garmin key: members add their own later at /garmin or in Watts Next Settings.
+// Joining doesn't ask for a Garmin key: members add their own later at /garmin.
 
-import { APP_NAME } from "../config.js";
-import { callbackUri, intervalsOAuthReady, saveRiderToken, startIntervalsSignIn } from "../intervals/oauth.js";
+import { tokenRenewed } from "../bridge.js";
+import { APP_NAME, MCP_URL, OLD_HOST } from "../config.js";
+import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
+import { resourceOf } from "../oauth/common.js";
 import { getConfig } from "../texts.js";
 import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
 import { page } from "./layout.js";
@@ -35,12 +37,14 @@ ${body}
 // Make (or replace) a member. One record per Intervals.icu athlete: joining again replaces the old record and
 // credential, keeping a saved Garmin key. Records are keyed user:<random hash> (from when each member had a URL token).
 export async function createMember(env: Env, { athleteId, name, apiKey = null, accessToken = null, scope = "", via }: any) {
-  let keep: any = {};
+  // Watts Next needs the new token too, whether or not there was a member record before.
+  if (accessToken && athleteId) await tokenRenewed(env, athleteId, accessToken, scope);
+  let keep: any = { garminOwn: true };
   if (athleteId) {
     const prev = await env.USERS.get("athlete:" + athleteId);
     if (prev) {
       const old = await env.USERS.get<any>("user:" + prev, "json");
-      if (old?.garminKey) keep = { garminKey: old.garminKey, garminSavedAt: old.garminSavedAt };
+      if (old) keep = { garminOwn: old.garminOwn, garminKey: old.garminKey, garminSavedAt: old.garminSavedAt };
       await env.USERS.delete("user:" + prev);
     }
   }
@@ -49,7 +53,6 @@ export async function createMember(env: Env, { athleteId, name, apiKey = null, a
   const rec: any = { name, athleteId, created: now, via, ...keep };
   if (apiKey) rec.apiKey = await sealSecret(env, apiKey);
   if (accessToken) Object.assign(rec, { accessToken: await sealSecret(env, accessToken), scope, tokenSavedAt: now });
-  if (accessToken && athleteId) await saveRiderToken(env, athleteId, accessToken, scope);
   await env.USERS.put("user:" + hash, JSON.stringify(rec));
   if (athleteId) await env.USERS.put("athlete:" + athleteId, hash);
   return { rec };
@@ -57,7 +60,7 @@ export async function createMember(env: Env, { athleteId, name, apiKey = null, a
 
 // The "You're in" page: the one connector URL everyone uses, and how to add it.
 export function connectorPage(request: any, base: string, help: any, { name, garmin = false }: any) {
-  const url = `${new URL(request.url).origin}${base}/mcp`;
+  const url = new URL(request.url).hostname === OLD_HOST ? MCP_URL : resourceOf(request.url, base); // new connections use the new address
   return page(
     "Your connector · " + APP_NAME,
     `<h1>You're in, ${escapeHtml(name)}</h1>

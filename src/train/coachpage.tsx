@@ -12,7 +12,7 @@ import { DraftCard, draftCard } from "./cards.js";
 import { draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm, withThr } from "./photo.js";
 import { loadPlan, otherEvents, savePlan, syncPlan } from "./sync.js";
 import { RUN_BUDGET_MS, runDaily } from "./daily.js";
-import { garminFor } from "../users.js";
+import { garminFor } from "./account.js";
 import { loadBrain, saveBrain } from "./brain.js";
 import { loadSuggest, saveSuggest, gymToday, suggestInputs, suggestToday } from "./suggest.js";
 import { dailyAnswer, dailyContext } from "./dailycoach.js";

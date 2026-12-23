@@ -7,7 +7,8 @@
 // client secret and that string to the Worker as INTERVALS_CLIENT_ID, INTERVALS_CLIENT_SECRET and INTERVALS_WEBHOOK_SECRET, then press
 // "Connect" in /train/settings so your account authorises the app (webhooks are only sent for athletes who did).
 
-import { SCOPES, athleteKey, saveMemberToken } from "../intervals/oauth.js";
+import { tokenRenewed } from "../bridge.js";
+import { SCOPES, athleteKey } from "../intervals/oauth.js";
 import { timingSafeEqual } from "../util.js";
 import { athleteInfo, getOwner } from "./owner.js";
 import { listRiders, riderEnv, riderRecord, withClaudeKey } from "./rider.js";
@@ -97,7 +98,7 @@ export async function connectStart(env: Env, redirectUri: string) {
 }
 
 // Back from Intervals.icu: check the state, swap the code for a token (that completes the authorisation)
-// and remember which athlete it is. If the athlete is a member, the new token replaces their stored one.
+// and remember which athlete it is. The new token replaces the stored ones.
 export async function connectCallback(env: Env, url: any, redirectUri: string) {
   const want = await env.USERS.get(STATE_KEY);
   await env.USERS.delete(STATE_KEY);
@@ -117,6 +118,6 @@ export async function connectCallback(env: Env, url: any, redirectUri: string) {
   if (!res.ok || !data) return { error: `Intervals.icu said no (${res.status}).` };
   const athleteId = data.athlete?.id || data.athlete_id || null;
   await env.USERS.put(LINK_KEY, JSON.stringify({ athleteId, at: new Date().toISOString() }));
-  if (athleteId && data.access_token) await saveMemberToken(env, athleteKey(athleteId), data.access_token, data.scope || "");
+  if (athleteId && data.access_token) await tokenRenewed(env, athleteKey(athleteId), data.access_token, data.scope || "");
   return { ok: true };
 }

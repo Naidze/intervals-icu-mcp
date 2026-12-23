@@ -1,7 +1,8 @@
 // OAuth authorization endpoint: the sign-in page and issuing authorization codes.
 
+import { tokenRenewed } from "../bridge.js";
 import { APP_NAME } from "../config.js";
-import { callbackUri, intervalsOAuthReady, saveMemberToken, startIntervalsSignIn } from "../intervals/oauth.js";
+import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { page } from "../pages/layout.js";
 import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
 import { CODE_TTL, issuerOf, resourceOf } from "./common.js";
@@ -88,11 +89,11 @@ export async function finishAuthorize(request: Request, env: Env, base: any, don
   const chk: any = await checkAuthRequest(done.payload.req, request, env, base);
   if (chk.fail) return chk.fail;
   if (done.error) return authorizePage(base, chk.client, chk.req, done.error, env);
-  if (!(await saveMemberToken(env, done.athleteId, done.accessToken, done.scope))) {
+  if (!(await tokenRenewed(env, done.athleteId, done.accessToken, done.scope))) {
     if (!done.payload.inviteOk) return authorizePage(base, chk.client, chk.req, "You're not a member yet. Open “New here?”, enter the invite code, and sign in again.", env);
     const now = new Date().toISOString();
     const hash = await sha256(randomToken());
-    await env.USERS.put("user:" + hash, JSON.stringify({ name: done.name, athleteId: done.athleteId, accessToken: await sealSecret(env, done.accessToken), scope: done.scope, tokenSavedAt: now, created: now, via: "oauth" }));
+    await env.USERS.put("user:" + hash, JSON.stringify({ name: done.name, athleteId: done.athleteId, accessToken: await sealSecret(env, done.accessToken), scope: done.scope, tokenSavedAt: now, created: now, via: "oauth", garminOwn: true }));
     await env.USERS.put("athlete:" + done.athleteId, hash);
   }
   return issueCode(request, env, base, chk, done.athleteId);

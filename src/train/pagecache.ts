@@ -61,6 +61,7 @@ async function page(e){
 async function warm(paths){for(const p of paths)if(!(await kept(p,WARM_AGE))){const f=await load(p,1);if(f.down||(f.gone&&!f.next))return}}
 self.addEventListener("fetch",e=>{
   const r=e.request,u=new URL(r.url);
+  if((u.pathname+"/").startsWith(B+"/mcp/"))return;
   if(r.mode==="navigate")return e.respondWith(page(e).catch(()=>caches.match(OFF)));
   if(r.method==="GET"||u.origin!==self.location.origin||!u.pathname.startsWith(B+"/"))return;
   if(u.pathname===B+"/rides/check")return e.respondWith(fetch(r).then(async a=>{const o=await a.clone().json().catch(()=>null);if(o&&o.changed)await forget();return a}));
