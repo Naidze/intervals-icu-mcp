@@ -724,6 +724,13 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
     }));
   });
   assert(!slides.length, `gym: feet step instead of sliding (${slides.join(", ")})`);
+  // Shins, ankles and toes stay out of what a move stands on: its back and front edge, and the top (2 cm in is still the skin).
+  const TOPS = { bench: [-82, -42, 37.5], box: [8, 56, 26] };
+  const inside = ids.filter((id) => TOPS[MOVES[id].prop]).filter((id) => Array.from({ length: 60 }, (_, i) => jointsAt(MOVES[id], i / 60)).some((j) => [j.near, j.far].some(({ ankle: [x, y], knee, a }) => {
+    const [from, to, top] = TOPS[MOVES[id].prop], g = ((a - 20) * Math.PI) / 180;
+    return [[x, y], [x + 14 * Math.cos(g), y - 14 * Math.sin(g)], ...[0.2, 0.4, 0.6].map((k) => [x + (knee[0] - x) * k, y + (knee[1] - y) * k])].some(([px, py]) => px > from + 2 && px < to - 2 && py < top - 2);
+  })));
+  assert(!inside.length, `gym: no foot or shin goes into a bench or a box (${inside.join(", ")})`);
   for (const id of ids) {
     const x = MOVES[id], J = Array.from({ length: 60 }, (_, i) => jointsAt(x, i / 60));
     for (const s of ["near", "far"]) {
