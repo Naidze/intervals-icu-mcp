@@ -293,6 +293,17 @@ p.sub {
     bottom: calc(82px + env(safe-area-inset-bottom));
     margin-bottom: calc(82px + env(safe-area-inset-bottom));
     padding-bottom: 8px;
+    background: var(--bg);
+  }
+  /* The box's background goes on down to the edge of the screen, so the chat doesn't scroll past behind the tabs. */
+  body.has-nav .composer::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: calc(82px + env(safe-area-inset-bottom));
+    background: var(--bg);
   }
 }
 
