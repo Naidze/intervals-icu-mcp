@@ -12,6 +12,7 @@
 //
 // The same command then writes <out-dir>/no-plan: the rider without a plan, on daily suggestions (DAILY below). Its
 // workout links go to the main demo's library, so the library isn't written twice.
+// The library is a sample, not all of it: a few workouts of each type, picked under "a small library" below.
 // And <out-dir>/evening: Today with the ride done, at 19:30 (EVENING below). The "After" tab on Today opens it.
 
 import { mkdirSync, writeFileSync, rmSync, copyFileSync, cpSync, readFileSync, renameSync } from "node:fs";
@@ -96,14 +97,15 @@ const { generatePlan, parseGoalForm, allSessions } = await import("../src/train/
 const { savePlan, loadPlan } = await import("../src/train/sync.js");
 const { runDaily } = await import("../src/train/daily.js");
 const { chat } = await import("../src/train/gemini.js");
-const { workoutById, flatten } = await import("../src/train/workouts.js");
+const { categoriesFor, flatten, libraryFor, workoutById } = await import("../src/train/workouts.js");
+const { EXERCISES } = await import("../src/train/exercises.js");
 const { pwaResponse } = await import("../src/train/pwa.js");
 const { sha256, plainDates } = await import("../src/util.js");
 const { toDraft, draftReply, withThr, dayName: photoDay } = await import("../src/train/photo.js");
 const { draftCard } = await import("../src/train/cards.js");
 const { loadBrain } = await import("../src/train/brain.js");
 const { memNote } = await import("../src/train/coachpage.js");
-const { cleanOwn, finishGym, gymItems, gymOn, putGym } = await import("../src/train/gym.js");
+const { GYM, cleanOwn, finishGym, gymAhead, gymItems, gymOn, putGym } = await import("../src/train/gym.js");
 const { cleanLog, loadWeights, nextWeight, saveWeights, takesWeight } = await import("../src/train/gymlog.js");
 
 // ---------- the plan's ride history ----------
@@ -781,12 +783,75 @@ if (DAILY) {
   }
 }
 
+// ---------- the other two passes first ----------
+// Evening: the coach's answer about today's ride goes on the main Coach page. No plan: its workout links open pages of
+// the main demo. Each leaves a pass.json with those answers and links.
+const beside = (name) => OUT.replace(/\/$/, "") + "-" + name;
+const PASS = "pass.json", MAIN_PASS = !DAILY && !EVENING;
+const wanted = new Set(); // main demo pages the other passes link to
+const asks = {};
+if (MAIN_PASS) {
+  for (const [name, flag] of [["evening", "DEMO_EVENING"], ["no-plan", "DEMO_DAILY"]]) {
+    const out = beside(name);
+    const r = spawnSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), out, MAIN], { stdio: "inherit", env: { ...process.env, DEMO_TODAY: TODAY, [flag]: "1" } });
+    if (r.status !== 0) process.exit(1);
+    const left = JSON.parse(readFileSync(join(out, PASS), "utf8"));
+    if (name === "evening") Object.assign(asks, left.asks);
+    for (const route of left.wanted) wanted.add(route);
+    rmSync(join(out, PASS));
+  }
+}
+
+// ---------- a small library ----------
+// The demo's library shows a few workouts of each type instead of all of them. Workouts the demo's own days use keep
+// their pages, also when they aren't in the lists.
+const PER_TYPE = 3;
+const GYM_SAMPLE = [
+  "s-learn", "s-glutes", "s-heavy-30", "s-keep-10", "s-sprint", "s-core", "s-calves", "s-hotel",
+  "m-pre-ride", "m-pre-run", "m-hips", "m-evening-30", "m-full-30", "m-roll-legs",
+];
+const FULL = { ride: libraryFor("ride").length, run: libraryFor("run").length, session: GYM.length, exercise: EXERCISES.length };
+const SAMPLE = {};
+if (MAIN_PASS) {
+  const planned = new Set(allSessions(planCache).map((s) => s.workoutId));
+  // From the easiest to the hardest, evenly spread; the ones on the plan first when a type has enough of them.
+  const spread = (list, n) => (list.length <= n ? list : Array.from({ length: n }, (_, i) => list[Math.round((i * (list.length - 1)) / (n - 1))]));
+  for (const sport of ["ride", "run"]) {
+    const lib = libraryFor(sport);
+    const picked = new Set(categoriesFor(sport).flatMap((c) => {
+      const all = lib.filter((w) => w.cat === c.id).sort((a, b) => a.level - b.level || a.duration - b.duration), on = all.filter((w) => planned.has(w.id));
+      return spread(on.length >= PER_TYPE ? on : all, PER_TYPE);
+    }));
+    SAMPLE[sport] = lib.filter((w) => picked.has(w));
+  }
+  // Sessions: the ones above and those on a day or linked from another pass. Exercises: what those sessions use.
+  const onDays = gymAhead(planCache, PLAN_START);
+  const linked = [...wanted].map((route) => route.match(/^\/workouts\/session\/([^/?]+)/)?.[1]);
+  const ids = new Set([...GYM_SAMPLE, ...onDays.map((x) => x.s.id), ...linked]);
+  for (const id of GYM_SAMPLE) if (!GYM.some((s) => s.id === id)) throw new Error(`no session ${id} in the library`);
+  const sessions = GYM.filter((s) => ids.has(s.id));
+  const items = [...[...sessions, ...OWN].map((s) => gymItems(s, KIT)), ...onDays.map((x) => gymItems(x.s, KIT, x.e.x))].flat();
+  const used = new Set(items.flatMap((i) => [i.x.id, i.instead?.id]));
+  GYM.splice(0, GYM.length, ...sessions);
+  EXERCISES.splice(0, EXERCISES.length, ...EXERCISES.filter((x) => used.has(x.id)));
+}
+// The rides and runs are cut only while their list is drawn: the plan looks its workouts up in the same arrays.
+async function withSample(route, draw) {
+  if (!MAIN_PASS || !/^\/workouts(\?|$)/.test(route)) return draw();
+  const cut = ["ride", "run"].map((sport) => [libraryFor(sport), [...libraryFor(sport)], SAMPLE[sport]]);
+  for (const [lib, , few] of cut) lib.splice(0, lib.length, ...few);
+  try {
+    return await draw();
+  } finally {
+    for (const [lib, all] of cut) lib.splice(0, lib.length, ...all);
+  }
+}
+
 // ---------- crawl and write ----------
 const SKIP = [/^\/settings\//, /^\/privacy/, /^\/logout/, /^\/login/, /^\/coach\/reply/, /^\/refresh/];
 // Pages the no-plan demo links to in the main one.
 const IN_MAIN = EVENING ? [new RegExp(`^/(?!(day|share)/${TODAY}|$)`)] : DAILY ? [/^\/workouts/] : [];
 // "Ask" on a finished ride opens the coach with a question about it: the question, with the canned answer.
-const asks = {};
 async function askAbout(route, rel) {
   const q = new URL(rel, ORIGIN).searchParams.get("ask"), d = route.match(/\d{4}-\d\d-\d\d/)?.[0] || TODAY;
   if (!q || asks[q]) return;
@@ -799,7 +864,9 @@ const KEEP_PARAMS = new Set(["c", "d", "s", "do"]); // library filters (category
 function staticPath(rel) {
   const u = new URL(rel, ORIGIN);
   let path = u.pathname.replace(/\/$/, "") || "";
-  const params = [...u.searchParams].filter(([k]) => KEEP_PARAMS.has(k)).sort();
+  let params = [...u.searchParams].filter(([k]) => KEEP_PARAMS.has(k)).sort();
+  // The library is filtered by type or by length, not both: with a few workouts of each type most pairs would be empty.
+  if (u.pathname === "/workouts" && u.searchParams.get("c")) params = params.filter(([k]) => k !== "d");
   if (params.length) path += "/q-" + params.map(([k, v]) => `${k}-${v}`).join("_");
   return { route: u.pathname + (params.length ? "?" + new URLSearchParams(params) : ""), href: BASE + path + "/" + u.hash, file: join(path, "index.html") };
 }
@@ -817,11 +884,11 @@ const RIDER = "i7", RIDER_SID = "1".repeat(48);
 const attr = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const askLinks = [];
 const pages = new Map(); // route -> html
-const queue = ["/"];
+const queue = ["/", ...wanted];
 const seen = new Set(queue);
 while (queue.length) {
   const route = queue.shift();
-  const res = await worker.fetch(new Request(ORIGIN + "/watts-next" + route, { headers: { cookie: "train_sid=" + (route === "/settings" ? RIDER_SID : SID) } }), env, {}); // no waitUntil: pages are worked out in full (no checks left for later)
+  const res = await withSample(route, () => worker.fetch(new Request(ORIGIN + "/watts-next" + route, { headers: { cookie: "train_sid=" + (route === "/settings" ? RIDER_SID : SID) } }), env, {})); // no waitUntil: pages are worked out in full (no checks left for later)
   if (res.status !== 200) {
     console.warn("skip", route, res.status);
     continue;
@@ -834,6 +901,7 @@ while (queue.length) {
     if (SKIP.some((re) => re.test(r))) return `href="#" data-demo-off`;
     if (/\.(png|webmanifest|js)(\?|$)/.test(r)) return all;
     const sp = staticPath(r);
+    if (IN_MAIN.some((re) => re.test(r))) wanted.add(sp.route);
     if (IN_MAIN.some((re) => re.test(r))) return `href="${MAIN}${sp.href.slice(BASE.length)}${attr(ask)}"`;
     if (!seen.has(sp.route)) {
       seen.add(sp.route);
@@ -863,6 +931,11 @@ function finish(html, route) {
   if (route === "/settings") html = html.replace(/<input([^>]*) type="password"([^>]*?)\/?>/g, (all, a, b) => `<input${a} type="password"${b.replace(/ placeholder="[^"]*"/, "")} placeholder="Not needed in the demo" disabled>`).replace(/ data-key="[^"]*"/, ' data-key=""')
     .replace(/<script>\(function\(\)\{\s*var c=document\.getElementById\("pushcard"\)[\s\S]*?<\/script>/, "")
     .replace(/(id="push-s">)Checking\.\.\./, "$1Off. Nothing is sent to this device.").replace(/(id="push-b") hidden(="")?/, "$1");
+  // The library lists: say that this is a sample, and no length menu on a type's page (staticPath).
+  if (/^\/workouts(\/exercises)?(\?|$)/.test(route)) {
+    html = html.replace(/<div class="wkgrid/, `<p class="note demo-lib">A small sample for the demo. The app has ${FULL.ride} rides, ${FULL.run} runs, ${FULL.session} strength and mobility sessions and ${FULL.exercise} exercises.</p>$&`);
+    if (/[?&]c=/.test(route)) html = html.replace(/<details class="wklen"><summary[^>]*>[^<]*<\/summary><nav aria-label="Length">[\s\S]*?<\/details>/, "");
+  }
   // The camera button in the demo never opens the camera or a file picker: the label no longer points at the file
   // input, and the input is disabled (demo.js sends the sample photo through it instead).
   html = html.replace(/<input type="file" id="photo"([^>]*?)\/?>/, '<input type="file" id="photo"$1 disabled tabindex="-1" aria-hidden="true">').replace('<label for="photo" class="pbtn"', '<label class="pbtn" role="button" tabindex="0"');
@@ -878,38 +951,24 @@ function finish(html, route) {
   return html;
 }
 
-// The evening pass first: the coach's answer about today's ride goes on the main Coach page.
-const EVE = OUT.replace(/\/$/, "") + "-evening", ASK = join(EVE, "ask.json");
-const pass = (out, extra) => {
-  const r = spawnSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), out, MAIN], { stdio: "inherit", env: { ...process.env, DEMO_TODAY: TODAY, ...extra } });
-  if (r.status !== 0) process.exit(1);
-};
-if (!DAILY && !EVENING) {
-  pass(EVE, { DEMO_EVENING: "1" });
-  Object.assign(asks, JSON.parse(readFileSync(ASK, "utf8")));
-  rmSync(ASK);
-}
 if (!EVENING) Object.assign(replies, asks);
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 let bytes = 0;
 for (const [route, html] of pages) {
   const { file } = staticPath(route);
-  const out = finish(html, route.split("?")[0]);
+  const out = finish(html, route);
   mkdirSync(dirname(join(OUT, file)), { recursive: true });
   writeFileSync(join(OUT, file), out);
   bytes += out.length;
 }
 const icon = pwaResponse("/watts-next", "/icon-192.png", "GET");
 writeFileSync(join(OUT, "icon-192.png"), Buffer.from(await icon.arrayBuffer()));
-if (!DAILY && !EVENING) writeFileSync(join(OUT, "figure.js"), await pwaResponse("/watts-next", "/figure.js", "GET").text()); // the 3D athlete
-if (!DAILY && !EVENING) cpSync(join(HERE, "../public/watts-next/athlete"), join(OUT, "athlete"), { recursive: true });
+if (MAIN_PASS) writeFileSync(join(OUT, "figure.js"), await pwaResponse("/watts-next", "/figure.js", "GET").text()); // the 3D athlete
+if (MAIN_PASS) cpSync(join(HERE, "../public/watts-next/athlete"), join(OUT, "athlete"), { recursive: true });
 copyFileSync(join(HERE, "demo.css"), join(OUT, "demo.css"));
 copyFileSync(join(HERE, "demo.js"), join(OUT, "demo.js"));
-if (EVENING) writeFileSync(join(OUT, "ask.json"), JSON.stringify(asks));
-if (!DAILY && !EVENING) for (const f of ["whiteboard.jpg", "whiteboard-strength.jpg"]) copyFileSync(join(HERE, f), join(OUT, f)); // the sample photos the demo's camera button sends
+if (!MAIN_PASS) writeFileSync(join(OUT, PASS), JSON.stringify({ asks, wanted: [...wanted] }));
+if (MAIN_PASS) for (const f of ["whiteboard.jpg", "whiteboard-strength.jpg"]) copyFileSync(join(HERE, f), join(OUT, f)); // the sample photos the demo's camera button sends
 console.log(`wrote ${pages.size} pages (${Math.round(bytes / 1024)} KB) to ${OUT}, today = ${TODAY}`);
-if (!DAILY && !EVENING) {
-  renameSync(EVE, join(OUT, "evening"));
-  pass(join(OUT, "no-plan"), { DEMO_DAILY: "1" });
-}
+if (MAIN_PASS) for (const name of ["evening", "no-plan"]) renameSync(beside(name), join(OUT, name));
