@@ -3094,7 +3094,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   cookie = "";
   html = await (await worker.fetch(new Request(O + "/watts-next/"), envO)).text();
   assert(html.includes("Sign in with Intervals.icu") && !html.includes("Admin token") && !html.includes("owner"), "the sign-in page offers only Intervals.icu");
-  assert(html.includes("How to join") && html.includes("room for 10 riders") && html.includes('href="/watts-next/privacy"') && [...html.matchAll(/(?:src|srcset)="\/(watts-next\/welcome\/[a-z-]+\.webp)\?v=\d+"/g)].length === 10 && [...html.matchAll(/(?:src|srcset)="\/(watts-next\/welcome\/[a-z-]+\.webp)/g)].every((m) => existsSync(new URL("./public/" + m[1], import.meta.url))), "the welcome page says how to join, and its pictures are there");
+  assert(html.includes('href="https://watts-next.cc/mcp/join"') && html.includes("How to join") && html.includes("room for 10 riders") && html.includes('href="/watts-next/privacy"') && [...html.matchAll(/(?:src|srcset)="\/(watts-next\/welcome\/[a-z-]+\.webp)\?v=\d+"/g)].length === 10 && [...html.matchAll(/(?:src|srcset)="\/(watts-next\/welcome\/[a-z-]+\.webp)/g)].every((m) => existsSync(new URL("./public/" + m[1], import.meta.url))), "the welcome page says how to join, and its pictures are there");
   html = await (await worker.fetch(new Request(O + "/watts-next/?owner=1"), envO)).text();
   assert(html.includes("Sign in with Intervals.icu") && html.includes('action="/watts-next/login"'), "the admin token form is only at ?owner=1");
   store.set("train:owner", "i2");

@@ -891,6 +891,7 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
   const ienv = { ...env, INTERVALS_CLIENT_ID: "icid", INTERVALS_CLIENT_SECRET: "isecret" };
   const ireq = (path, init = {}) => worker.fetch(new Request(O + path, init), ienv);
   let h = await (await ireq(P + "/join")).text();
+  assert(h.includes('href="https://watts-next.cc/"'), "/join leads to Watts Next too");
   assert(h.includes(">Connect Intervals.icu<") && !h.includes("API key") && !h.includes('name="key"'), "/join offers only Connect Intervals.icu (with the invite code)");
   let rr = await ireq(P + "/join", { method: "POST", body: new URLSearchParams({ invite: "wrong", via: "intervals" }) });
   assert(rr.status === 200 && (await rr.text()).includes("invite code isn&#39;t right"), "Connect still needs the invite code");

@@ -6,7 +6,7 @@
 // Joining doesn't ask for a Garmin key: members add their own later at /garmin.
 
 import { tokenRenewed } from "../bridge.js";
-import { APP_NAME, MCP_URL, OLD_HOST } from "../config.js";
+import { APP_NAME, LOGO_URL, MCP_URL, OLD_HOST, WATTS_HOST } from "../config.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { resourceOf } from "../oauth/common.js";
 import { getConfig } from "../texts.js";
@@ -20,6 +20,7 @@ const JOIN_CSS = `${CHAT_CSS}
 .pitch h1{font-size:44px;line-height:1.06;letter-spacing:-.035em;margin:0 0 14px}.pitch h1 em{font-style:normal;color:#ffd34d}.pitch>p{color:#d9ece4;font-size:18px;margin:0 0 24px;max-width:27em;text-wrap:pretty}
 .cols{display:grid;gap:36px;padding-top:32px}.signup{background:var(--card);color:var(--ink);border-radius:16px;padding:20px;box-shadow:0 18px 40px -18px rgba(0,0,0,.5)}
 .signup label{margin-top:0}.signup .err{margin-bottom:12px}.signup .hint{margin-top:12px}
+.other{display:flex;align-items:center;gap:12px;margin-top:24px;color:#fff;text-decoration:none}.other img{flex:none;border-radius:10px;box-shadow:0 0 0 1px rgba(255,255,255,.35)}.other span{flex:1}.other b,.other small{display:block}.other small{font-size:14px;color:#d9ece4}.other i{font-style:normal;font-size:24px;line-height:1}.other:hover b{text-decoration:underline;text-underline-offset:3px}
 .hero .chat{border-radius:24px 24px 0 0;box-shadow:0 0 0 8px #0c1210,0 24px 60px rgba(0,0,0,.4)}
 main{max-width:1000px;padding:48px 20px}h2{font-size:24px;letter-spacing:-.02em;line-height:1.25;margin:0 0 20px}
 .three{display:grid;gap:28px;margin:0 0 56px;padding:0;list-style:none}.three li{margin:0}.three p{margin:0}.three b{display:block;color:var(--ink)}
@@ -41,7 +42,8 @@ export function joinForm(help: any, base: string, error = "", env: Partial<Env> 
 <form class="signup" method="post" action="${base}/join">
 ${error ? `<p class="err" role="alert">${escapeHtml(error)}</p>` : ""}
 ${body}
-</form></div>
+</form>
+<a class="other" href="https://${WATTS_HOST}/"><img src="${LOGO_URL}" width="40" height="40" alt=""><span><b>Want a full training plan?</b><small>Try Watts Next. It adapts to you every morning. Each rider is approved by hand.</small></span><i aria-hidden="true">›</i></a></div>
 ${chatArt()}
 </div></header>`;
   return page(
