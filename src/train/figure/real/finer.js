@@ -27,10 +27,10 @@ const behindThigh = ({ z, B, at, out, reach, leg: [hip, knee, ankle] }) => {
   return { to: o.to.clone().lerp(to, k), el: o.el.clone().lerp(V(0.1, -0.5, z), k), hd, pm: back.negate(), k };
 };
 
-// Hands behind the head, holding it. The elbows out to the sides.
+// Hands behind the head, holding it wherever it goes. The elbows out to the sides.
 const headHeld = ({ z, chest, B }) => {
-  const S = B.scale, to = V(-9, 21, z * 11).multiplyScalar(S).applyQuaternion(chest).add(B.spine01.at);
-  return { to, el: V(0.35, 0.6, z).applyQuaternion(chest), hd: V(-0.25, 0.75, -z).applyQuaternion(chest).normalize(), pm: V(1, 0.1, -z * 0.2).applyQuaternion(chest).normalize() };
+  const S = B.scale, q = B.head.R, to = V(-9.5, 5, z * 11.5).multiplyScalar(S).applyQuaternion(q).add(B.head.at), hd = V(-0.12, 0.3, -z).normalize(), pm = V(1, 0, -z * 0.12);
+  return { to, el: V(0.25, 0.35, z).applyQuaternion(chest), hd: hd.clone().applyQuaternion(q), pm: pm.addScaledVector(hd, -pm.dot(hd)).normalize().applyQuaternion(q) };
 };
 // Lying with the arms out: the backs of the hands towards the floor.
 const palmsUp = ({ z, at, out }) => {
@@ -38,13 +38,13 @@ const palmsUp = ({ z, at, out }) => {
   return { to: o.to, el: o.el, hd, pm: pm.addScaledVector(hd, -pm.dot(hd)).normalize() };
 };
 
-// Side-on over the roller: hands flat on the floor, or the upper one on the hip. The lower arm of `rolllats` lies long, palm up.
+// Side-on over the roller: the upper hand on the hip. The lower one flat on the floor, or for `rolllats` the arm lies long, palm up.
 const onTheSide = (long) => ({ z, at, out, up, M, B, hips }) => {
-  if (!long && z < 0) { // the upper hand on the hip
+  if (z < 0) { // the upper hand on the hip
     const to = hips.clone().add(V(9, 1, -19).multiplyScalar(B.scale));
-    return { to, el: V(0, -0.8, -1), hd: V(-1, -0.12, 0.05).normalize(), pm: V(0, 0, 1) };
+    return { to, el: V(0.1, 0.6, -1), hd: V(-1, -0.12, 0.05).normalize(), pm: V(0, 0, 1) };
   }
-  const o = out[z > 0 ? "R" : "L"], reach = long && z > 0, to = o.to.clone(), pm = up.clone().multiplyScalar(reach ? 1 : -1);
+  const o = out[z > 0 ? "R" : "L"], reach = long, to = o.to.clone(), pm = up.clone().multiplyScalar(reach ? 1 : -1);
   to.addScaledVector(up, (reach ? 5 : 2.9) - to.clone().applyMatrix4(M).y);
   const hd = reach ? to.clone().sub(at) : V(0.25, -1, 0);
   return { to, el: o.el, hd: hd.addScaledVector(up, -hd.dot(up) * (reach ? 0.6 : 1)).normalize(), pm: pm.addScaledVector(hd, -pm.dot(hd)).normalize() };
@@ -66,10 +66,12 @@ const FINER = {
   burpee: () => ({ el: [-1, 0, 0.45] }),
   butterfly: () => ({ hands: [2, 8, 0.5], fingers: [30, 45, 45, 45, 45] }), fold: () => ({ hands: [0, 4, 0] }),
   knee: () => ({ hand: behindThigh, fingers: [20, 34, 34, 34, 34] }),
-  // On the foam roller (rolls.ts).
+  // On the foam roller (rolls.ts). `point`: where the fingers of a hand on the floor point (ahead, out), so it stays put as the body goes over it.
+  ...Object.fromEntries("rollcalf rollham rollglute".split(" ").map((id) => [id, () => ({ point: [1, 0.45] })])),
+  rollshin: () => ({ point: [1, -0.08] }),
   rollext: (k) => ({ hand: headHeld, fingers: [10, 22, 22, 24, 28], arch: -20 + 60 * k, gaze: 0.9 }),
   rollback: () => ({ hand: hug, fingers: [10, 24, 26, 28, 30] }),
-  rolllats: () => ({ hand: onTheSide(true), fingers: [0, 6, 7, 8, 10] }), rollit: () => ({ hand: onTheSide(false), fingers: [-20, 0, 0, 0, 0] }),
+  rolllats: () => ({ hand: onTheSide(true), shrug: [-22, 0], fingers: [0, 6, 7, 8, 10] }), rollit: () => ({ hand: onTheSide(false), fingers: [-20, 0, 0, 0, 0] }),
   rollopen: (k) => ({ hand: palmsUp, fingers: [14, 22, 24, 26, 28] }),
   // `leg`: where the thigh and the shin point, in degrees from straight down towards the front.
   legext: (k) => ({ leg: [87, -10 + 91 * k] }), legcurl: (k) => ({ leg: [-85, -94 - 96 * k] }),

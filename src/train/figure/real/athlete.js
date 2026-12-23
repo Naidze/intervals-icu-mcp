@@ -252,7 +252,8 @@ export async function athlete(who, file, jointsAt) {
       lift.addScaledVector(out.up, d);
       out = solve(x, ph, fit, lift, on);
     }
-    const bend = (s) => step(95 * RAD, 125 * RAD, Math.acos(Math.max(-1, Math.min(1, out.side[s].th.dot(V(0, -1, 0).applyQuaternion(B.root.R))))));
+    // Not while the back bends the other way: then the belly is stretched, not folded.
+    const flat = 1 - step(0, 15, fit.arch || 0), bend = (s) => flat * step(95 * RAD, 125 * RAD, Math.acos(Math.max(-1, Math.min(1, out.side[s].th.dot(V(0, -1, 0).applyQuaternion(B.root.R))))));
     look.deep.value.set(woman ? 0 : bend("R"), woman ? 0 : bend("L"));
     list.forEach((b, i) => { bones[i].matrix.compose(b.at, b.R, ONE); bones[i].matrixWorldNeedsUpdate = true; });
     group.matrixWorldNeedsUpdate = true;
@@ -262,7 +263,7 @@ export async function athlete(who, file, jointsAt) {
     const j = jointsAt(x, ph, woman), p = j.pose, lean = -p.t * RAD + more.lean, tw = -j.tw;
     const world = (a) => V(a[0] * scale, ankleY + (a[1] - 7.5) * scale, a[2] * scale);
     const T = about(Z, lean), hips = world(j.hips).add(lift);
-    const M = group.matrix, arch = (fit.arch || 0) * RAD, gaze = fit.gaze ?? 0.8, shrug = fit.shrug || 0, chest = B.spine01.R;
+    const M = group.matrix, arch = (fit.arch || 0) * RAD, gaze = fit.gaze ?? 0.8, shrug = [fit.shrug || 0].flat(), chest = B.spine01.R;
     group.matrixAutoUpdate = false;
     // Trunk: the pelvis leans, the spine takes the turn and a small curve.
     const trunk = () => {
@@ -271,7 +272,7 @@ export async function athlete(who, file, jointsAt) {
       root.at.copy(root.h).sub(hip0).applyQuaternion(T).add(hips);
       ["spine05", "spine04", "spine03", "spine02", "spine01"].forEach((n, i) => place(n, about(Z, lean + arch * (i + 1) / 5).multiply(about(Y, (tw * (i + 1)) / 5))));
       for (const s of ["R", "L"]) {
-        place("clavicle." + s, chest.clone().multiply(about(V(1, 0, 0), rest[s].z * shrug * RAD)));
+        place("clavicle." + s, chest.clone().multiply(about(V(1, 0, 0), rest[s].z * (shrug[s === "R" ? 0 : 1] ?? shrug[0]) * RAD)));
         place("shoulder01." + s, B["clavicle." + s].R);
         place("upperarm01." + s, chest);
       }
@@ -285,10 +286,12 @@ export async function athlete(who, file, jointsAt) {
           .multiply(new THREE.Matrix4().makeTranslation(-hips.x, -c.y, 0));
       }
     };
+    const neck = () => ["neck01", "neck02", "neck03", "head"].forEach((n, i) => place(n, about(Z, (lean + arch) * (1 + ((gaze - 1) * (i + 1)) / 4)).multiply(about(Y, tw * (1 - 0.05 * i)))));
     trunk();
+    neck(); // before the hands, for those that hold the head
     // Hands that carry the body: it comes along until they reach.
     const plan = holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, trunk, fit });
-    ["neck01", "neck02", "neck03", "head"].forEach((n, i) => place(n, about(Z, (lean + arch) * (1 + ((gaze - 1) * (i + 1)) / 4)).multiply(about(Y, tw * (1 - 0.05 * i)))));
+    neck();
     const up = plan.up, out = { chest, hips, side: {}, grip: plan.grip, j, p, M, plan, up };
     for (const s of ["R", "L"]) {
       const r = rest[s], o = s === "R" ? j.near : j.far, z = r.z;

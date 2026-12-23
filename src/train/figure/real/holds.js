@@ -117,9 +117,9 @@ export function holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, 
       if (wall) spot.x = wall - thick;
       else spot.addScaledVector(up, thick + bench - high(app));
       const solve = () => {
-        const { fo } = arm(s, o.to, o.el), v = wall ? V(0, 1, z * 0.12) : fo.clone().addScaledVector(up, -fo.dot(up)), lies = v.length();
+        const { fo } = arm(s, o.to, o.el), v = wall ? V(0, 1, z * 0.12) : fit.point ? V(fit.point[0], 0, z * fit.point[1]) : fo.clone().addScaledVector(up, -fo.dot(up)), lies = v.length();
         // Under the shoulders the fingers point ahead, beside a lying body along the arm.
-        if (!wall && p.t > -20) v.addScaledVector(V(1, 0, z * -0.08), 1.25 - 1.1 * lies);
+        if (!wall && !fit.point && p.t > -20) v.addScaledVector(V(1, 0, z * -0.08), 1.25 - 1.1 * lies);
         o.hd = v.normalize();
         o.pm = wall ? X.clone() : down.clone();
       };
