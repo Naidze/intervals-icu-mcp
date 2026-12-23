@@ -77,7 +77,7 @@ export default {
       if (coach.path === "/storage") return storageStatus(env);
       env = withDb(env, ctx);
       // Public, linked from the Intervals.icu app.
-      if (coach.path === "/privacy" && request.method === "GET") return privacyPage(coach.base ? BASE_PATH : MCP_BASE);
+      if (coach.path === "/privacy" && request.method === "GET") return privacyPage(coach.base ? BASE_PATH : MCP_BASE, coach.base);
       // On its own domain, Intervals.icu sends riders back here and not to the connector.
       if (coach.path === "/intervals/callback" && onWattsHost(url) && request.method === "GET") {
         const done = await finishIntervalsSignIn(env, url);

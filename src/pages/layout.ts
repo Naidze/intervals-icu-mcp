@@ -32,11 +32,11 @@ d.addEventListener('click',function(e){if(e.target===d)d.close();});})();
 
 // help: HTML for the Instructions dialog, or false for no dialog. hero: a page's own green top in place of the plain bar
 // (it holds BRAND and HELP_BUTTON itself). share: link preview tags. css: styles only that page needs.
-// brand: false leaves out the connector's bar, for a page that isn't only the connector's.
-export function page(title: any, inner: string, { help = false, script = "", hero = "", share = false, css = "", brand = true }: any = {}) {
+// icon: the mark in the browser tab, when it isn't the connector's.
+export function page(title: any, inner: string, { help = false, script = "", hero = "", share = false, css = "", icon = MARK }: any = {}) {
   return new Response(
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(MARK)}"><meta name="theme-color" content="#207c5c">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(icon)}"><meta name="theme-color" content="#207c5c">
 ${share ? SHARE_TAGS : ""}
 <style>
 :root{--bg:#f4f5f2;--card:#fff;--ink:#17191a;--muted:#676d70;--line:#e1e3de;--accent:#1f7a5a;--accent-ink:#fff;--err:#b3261e}
@@ -72,7 +72,7 @@ textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;
 .danger{margin:0;width:auto;padding:8px 14px;background:transparent;color:var(--err);border:1px solid var(--line);border-radius:999px;font-size:14px}
 @media (min-width:720px){h1{font-size:32px}}
 ${css}</style></head><body>
-${hero || (brand ? `<header class="green"><div class="bar">${BRAND}${help ? HELP_BUTTON : ""}</div></header>` : "")}
+${hero || `<header class="green"><div class="bar">${BRAND}${help ? HELP_BUTTON : ""}</div></header>`}
 <main>
 ${inner}
 </main>
