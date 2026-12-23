@@ -2,7 +2,7 @@
 // file and the router (src/index.ts), neither side imports the other or knows its keys.
 //
 // 1. Sign-ins (tokenRenewed): both use the same Intervals.icu app, and Intervals.icu keeps one token per app and
-//    athlete, so a sign-in on one side ends the token the other side holds. Goes away once each has its own app.
+//    athlete, so a sign-in on one side ends the token the other side holds. This link stays: one app is enough.
 // 2. What was shared before they were separated, copied over once per person: the owner's access and Garmin key from
 //    the connector to Watts Next (memberCopy), a rider's Garmin key from Watts Next to the connector (withWattsGarmin).
 //    After that a Garmin key saved, replaced or removed on one side changes nothing on the other.
