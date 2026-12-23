@@ -30,6 +30,8 @@ import { hasCoachAI, withTimeout } from "./gemini.js";
 import { garminSnapshot, getSnapshot, getTE, putSnapshot, sameSnapshot } from "./garminready.js";
 import { applyThresholds, getThrSkip, skipThresholds } from "./garminthr.js";
 import { readinessPage } from "./readypage.js";
+import { testAlert, report } from "./alerts.js";
+import { backupsPage, restoreAction } from "./backupspage.js";
 import { settingsPage } from "./settingspage.js";
 import { approvalEmail, cleanEmail, riderMailReady, setApprovalEmail, tellApproved, testMails } from "./mail.js";
 import { LOGIN_ERRORS, TOKEN_ERR, loginPage, waitingPage } from "./welcomepage.js";
@@ -60,6 +62,9 @@ import { garminExchange } from "../garmin/api.js";
 import { accountKey, garminFor, setGarminKey } from "./account.js";
 import { garminGet } from "../garmin/api.js";
 import type { Env, Workout } from "../types.js";
+
+// What failed, for the owner (alerts.ts).
+const DAILY = "Updating a plan for today", MORNING = "The morning update of a plan";
 
 // Answered without a sign-in: nothing to read ahead for.
 const PUBLIC_GET = new Set(["/offline", "/figure.js", "/sw.js", "/manifest.webmanifest"]);
@@ -289,14 +294,14 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       plan = await loadPlan(env);
       if (plan && dailyDue(plan, today, env)) {
         updating = Date.now();
-        if (!warm) exec.waitUntil(runDaily(env, owner, today, { athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("daily run failed:", String(e?.message || e))));
+        if (!warm) exec.waitUntil(runDaily(env, owner, today, { athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => report(env, DAILY, e)));
       }
     } else {
       // First visit of the day adapts the plan (the cron job usually got there first).
       plan = owner ? await runDaily(env, owner, today, { athlete, budgetMs: RUN_BUDGET_MS }).catch(() => loadPlan(env)) : await loadPlan(env);
     }
     // The AI coach couldn't answer earlier today: ask again in the background (the page doesn't wait).
-    if (!warm && !updating && owner && exec?.waitUntil && aiRetryDue(plan!, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("AI retry failed:", String(e?.message || e))));
+    if (!warm && !updating && owner && exec?.waitUntil && aiRetryDue(plan!, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => report(env, DAILY, e)));
     // The note no longer fits the plan (changed since it was written): write it again in the background.
     else if (!warm && !updating && owner && exec?.waitUntil && noteDue(plan!, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
     // The debrief needs the trace, so it follows it while the other reads run beside them. While the day's first
@@ -394,7 +399,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (!owner) return redirect(base + "/");
     const since = Date.now();
     if (exec?.waitUntil) await refreshReadiness(env, owner, today).catch(() => null);
-    const job = runDaily(env, owner, today, { force: true, fresh: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => console.log("refresh failed:", String(e?.message || e)));
+    const job = runDaily(env, owner, today, { force: true, fresh: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => report(env, DAILY, e));
     if (exec?.waitUntil) {
       exec.waitUntil(job);
       return redirect(`${base}/?refreshing=${since}`);
@@ -415,7 +420,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     const prev: any = (await getCheckin(env, today)) || {};
     await putCheckin(env, today, { feel: feel >= 1 && feel <= 5 ? feel : prev.feel || null, sick: form.get("sick") === "1", at: new Date().toISOString() });
     if (!ctx.isOwner) await markStep(env, "checkin").catch(() => null);
-    if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch(() => null);
+    if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => report(env, DAILY, e));
     return redirect(base + "/");
   }
   // Leave last night's watch data out of readiness (ignore=1) or count it again (ignore=0), night.ts.
@@ -425,7 +430,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (plan) {
       setNight(plan, today, form.get("ignore") === "1");
       await savePlan(env, plan);
-      if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch(() => null);
+      if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => report(env, DAILY, e));
     }
     return redirect(base + (form.get("back") === "readiness" ? "/readiness" : "/"));
   }
@@ -629,6 +634,12 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path.startsWith("/settings/") && !ctx.isOwner) return redirect(base + "/settings");
   if (path === "/settings" && method === "POST" && !ctx.isOwner) return redirect(base + "/settings");
   if (path === "/settings/riders" && method === "POST") return ridersAction(ctx, await request.formData());
+  if (path === "/settings/alerts" && method === "POST") {
+    const why = await testAlert(env);
+    return redirect(`${base}/settings?alert=${why ? encodeURIComponent(why) : "sent"}#errors`);
+  }
+  if (path === "/settings/backups" && method === "GET") return backupsPage(ctx);
+  if (path === "/settings/backups" && method === "POST") return restoreAction(ctx, await request.formData());
   if (path === "/settings/connect" && method === "GET" && webhookReady(env)) return connectStart(env, url.origin + base + "/settings/connected");
   if (path === "/settings/connected" && method === "GET" && webhookReady(env)) {
     const res = await connectCallback(env, url, url.origin + base + "/settings/connected");
@@ -967,7 +978,7 @@ export async function scheduledTrain(env: Env, cron = "") {
     const { env: oenv } = await withClaudeKey(env, env, "", owner);
     const today = localDay(athlete?.timezone);
     await tellPending(oenv, today, athlete?.timezone).catch(() => null);
-    await runAndTell(oenv, owner, today, athlete?.timezone, { force: true, athlete }).catch((e) => console.log("morning run failed:", String(e?.message || e)));
+    await runAndTell(oenv, owner, today, athlete?.timezone, { force: true, athlete }).catch((e) => report(env, MORNING, e));
   }
   const since = addDays(new Date().toISOString().slice(0, 10), -14);
   const riders = Object.entries<any>(await listRiders(env))
@@ -988,7 +999,7 @@ export async function scheduledTrain(env: Env, cron = "") {
       done++;
       await runAndTell(renv, rec, today, athlete?.timezone, { athlete });
     } catch (e: any) {
-      console.log("morning run failed for a rider:", String(e?.message || e));
+      await report(env, MORNING, e);
     }
   }
 }
@@ -1017,7 +1028,7 @@ async function hourly(env: Env) {
       const week = weekDue(today, hour) && !push.off?.includes("week") && push.sent?.week !== today;
       if (later || morning || week || push.pending) jobs.push({ id, rec, renv, athlete, today, hour, later, morning });
     } catch (e: any) {
-      console.log("hourly check failed:", String(e?.message || e));
+      await report(env, "The hourly check for messages", e);
     }
   }
   let work = 0;
@@ -1032,7 +1043,7 @@ async function hourly(env: Env) {
       if (j.later) await tellLater(renv, rec, today, athlete, hour);
       await tellPending(renv, today, tz, hour);
     } catch (e: any) {
-      console.log("hourly messages failed:", String(e?.message || e));
+      await report(env, "Sending messages", e);
     }
   }
 }

@@ -1,5 +1,6 @@
 // The Coach page: chat with the AI coach (ai-config.js) about your training; it can move, swap and skip rides for you.
 
+import { report } from "./alerts.js";
 import { AI_LIMITS } from "./rider.js";
 import { plainDates } from "../util.js";
 import { logChanges } from "./adapt.js";
@@ -322,7 +323,7 @@ export async function coachPost(ctx: any, form: any, today: string, json = false
   // The answer runs in waitUntil, so leaving the page (which drops the request) doesn't stop it: the reply is
   // saved and shows when you come back (coachPage shows the typing dots and checks /coach/reply meanwhile).
   const work = plan ? answer(ctx, { q, cid, photo, plan, msgs, pending, today }) : dailyReply(ctx, { q, cid, photo, msgs, pending, today });
-  if (ctx.exec?.waitUntil) ctx.exec.waitUntil(work.catch((e: any) => console.log("coach answer failed:", String(e?.message || e))));
+  if (ctx.exec?.waitUntil) ctx.exec.waitUntil(work.catch((e: any) => report(ctx.env, "Answering in the coach chat", e)));
   await work;
   return json ? Response.json(replyJson(msgs[msgs.length - 1], msgs, base, today), { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
 }
@@ -345,7 +346,7 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
       if (d.error) reply({ text: d.error, ...(pending ? { updates: [pending.cid] } : {}) });
       else reply({ text: draftReply(d, today), draft: withThr(d, ctx.thr), ...(photoNote(env, via) ? { via, viaNote: photoNote(env, via) } : {}), ...(pending ? { updates: [pending.cid] } : {}) });
     } catch (e: any) {
-      console.log("photo read failed:", String(e?.message || e));
+      await report(env, "Reading a photo", e);
       if (pending) pending.draft.status = "pending";
       reply({ text: `${aiTrouble(e)}. Nothing was saved.`, error: true });
     }
@@ -383,7 +384,7 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
         const [kit, own] = await Promise.all([loadKit(env), loadOwn(env)]);
         out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m: any) => ({ role: m.role, text: historyText(m), at: m.at })), { calendar, mcp: owner ? { cred: owner.cred, env, garmin: garminFor(owner) } : null, brain, gym: { kit: kit || plan.gymAuto?.kit || null, own } });
       } catch (e: any) {
-        console.log("coach chat failed:", String(e?.message || e));
+        await report(env, "Answering in the coach chat", e);
         out = { reply: `${aiTrouble(e)}. Your plan is unchanged.`, changes: [] };
         failed = true;
       }
@@ -406,7 +407,7 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
   if (planChanged) await savePlan(env, plan);
   // The coach left last night out (or counted it again): readiness and today's ride are worked out again.
   if (planChanged && owner && JSON.stringify(plan.night ?? null) !== nightBefore)
-    await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e: any) => console.log("coach: readiness rerun failed:", String(e?.message || e)));
+    await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e: any) => report(env, "Updating a plan for today", e));
   // Cleared while the coach was typing: don't bring the old chat back.
   const now = (await env.USERS.get(CHAT_KEY, "json")) || [];
   if (cid && !now.some((m: any) => m.role === "user" && m.cid === cid)) return;
@@ -440,7 +441,7 @@ async function dailyReply(ctx: any, { q, cid, photo, msgs, pending, today }: any
       if (out.remembered.length) await saveBrain(env, brain);
       reply({ text: out.draft ? [out.changes.length ? out.reply : "", draftReply(out.draft, today)].filter(Boolean).join(" ") : out.reply, changes: out.changes, ...(out.draft ? { draft: out.draft, ...(pending ? { updates: [pending.cid] } : {}) } : {}), ...(out.remembered.length ? { remembered: out.remembered } : {}), via: out.via });
     } catch (e: any) {
-      console.log("daily coach failed:", String(e?.message || e));
+      await report(env, "Answering in the coach chat", e);
       reply({ text: `${aiTrouble(e)}. Nothing changed.`, error: true });
     }
   }
@@ -454,7 +455,7 @@ async function saveDraftSafe(ctx: any, plan: any, draft: any, date: string, toda
   try {
     return await saveDraft(ctx, plan, draft, date, today);
   } catch (e: any) {
-    console.log("photo save failed:", String(e?.message || e));
+    await report(ctx.env, "Saving a photographed workout", e);
     return { error: `Couldn't save it to Intervals.icu just now (${String(e?.message || e).slice(0, 100)}). Try again in a minute.` };
   }
 }

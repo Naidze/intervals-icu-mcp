@@ -45,7 +45,9 @@ enabled = true
 [triggers]
 # The hourly one sends what goes by each rider's clock: the Sunday evening week review (src/train/notify.ts) and the
 # reminders (src/train/reminders.ts). When none is due it only reads a few records.
-crons = ["30 4 * * *", "30 7 * * *", "0 * * * *"]
+# The one at :40 looks for errors to tell the owner about (src/train/alerts.ts) and makes the daily backups
+# (src/db/backup.ts), a few riders each hour. The free plan allows 5 of these per account.
+crons = ["30 4 * * *", "30 7 * * *", "0 * * * *", "40 * * * *"]
 
 # KV namespace with members + editable texts.
 # IMPORTANT: deploys from Git use this file as the source of truth for bindings.

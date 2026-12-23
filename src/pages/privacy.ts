@@ -87,27 +87,29 @@ export function privacyPage(base: string, home: string | null = null) {
         ["Watts Next sign-in", "90 days on each device, or until you sign out."],
         ["Connector sign-in", "1 hour for access tokens and 90 days for the tokens that renew them."],
         ["Accounts and keys", "Until you remove the key, or your account or member record is deleted."],
+        ["Backups", "Encrypted copies of your plan, chat, check-ins, session results, settings and what your coach knows about you, made every day. Kept for 7 days, and one a week for 28 days. Your sign-ins, access and keys are never in them."],
         ["Email address", "Until you're approved, you take it off, or your request is declined."],
         ["Technical logs", "7 days at Cloudflare. They hold the address opened, technical details of the request such as your IP address, and errors, sometimes with a short piece of an AI answer."],
+        ["Error records", "30 days. When something fails, what failed and the error message are saved and emailed to the person who runs the app, without your name, address or athlete id."],
       ]),
     ],
     [
       "safe",
       "How it's protected",
-      `<p>Your Intervals.icu access, your Garmin and Anthropic keys and your email address are encrypted before they're stored. Everything travels over HTTPS. The rest of your data isn't encrypted separately, so the person who runs the app can see it in the database.</p>
+      `<p>Your Intervals.icu access, your Garmin and Anthropic keys and your email address are encrypted before they're stored, and so are the daily backups. Everything travels over HTTPS. The rest of your data isn't encrypted separately, so the person who runs the app can see it in the database.</p>
 <p>Watts Next uses one cookie, to keep you signed in. Your browser also keeps recent pages and small choices, such as how a list is shown. There are no ads, analytics or tracking.</p>`,
     ],
     [
       "choices",
       "Deleting your data",
       `<h3>Watts Next</h3>
-<p>Press <b>Delete my Watts Next data</b> at the bottom of Settings. It removes your account, keys, plan, chat, check-ins and everything else listed above, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your activities there stay.</p>
+<p>Press <b>Delete my Watts Next data</b> at the bottom of Settings. It removes your account, keys, plan, chat, check-ins, backups and everything else listed above, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your activities there stay.</p>
 <h3>The connector</h3>
 <p>Remove it in Claude or ChatGPT, and write to ${CONTACT} to have your member record deleted. You can remove your Garmin key yourself on the <a href="${base}/garmin">Garmin page</a>.</p>
 <h3>Both</h3>
 <p>To stop all access to your training data, remove the app in your Intervals.icu settings. Deleting your data in one leaves the other as it is, and a Garmin key you added in both has to be removed in both. A key saved before 23 December 2026 may be in both, because they used to share it.</p>
 <h3>What takes a little longer</h3>
-<p>Deleted data can still be recovered from Cloudflare's database history for 7 days. Technical logs run out after 7 days too. If you're signed in on another device, that sign-in, which holds only your athlete id, runs out within 90 days.</p>`,
+<p>Deleted data can still be recovered from Cloudflare's database history for 7 days. A single thing you delete or change while you stay, such as a fact or a chat message, is gone from the last backup after 28 days. Technical logs run out after 7 days too. If you're signed in on another device, that sign-in, which holds only your athlete id, runs out within 90 days.</p>`,
     ],
     ["contact", "Contact", `<p>Questions about your data, or something you want deleted? Write to ${CONTACT}.</p>`],
     ["changes", "Changes to this page", `<p>When what's stored or who handles it changes, this page changes too, with a new date at the top.</p>`],

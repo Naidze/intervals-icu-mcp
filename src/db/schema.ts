@@ -21,7 +21,7 @@ export const TABLES = {
   notification_settings: ["rider_id"], // devices signed up, kinds switched on or off, reminder hour, what was last sent
   rider_settings: ["rider_id", "name"], // phone tabs, gym kit, own sessions, weights lifted, run pace, HR zones, facts for the coach, first steps...
   ai_usage: ["rider_id", "name"], // AI allowance per day, Claude tokens per month
-  app_state: ["name"], // shared: owner pick, webhook link, push key, progress of the copy from KV
+  app_state: ["name"], // shared: owner pick, webhook link, push key, progress of the copy from KV, last backups, when the timed jobs last ran
 } as const;
 export type Table = keyof typeof TABLES;
 export const TABLE_NAMES = Object.keys(TABLES) as Table[];
@@ -32,6 +32,12 @@ export const EXPIRING: Table[] = ["sessions", "checkins", "activity_data", "ride
 // Riders other than the owner: real columns, so they can be counted and searched (src/db/riders.ts).
 const RIDERS = `CREATE TABLE IF NOT EXISTS riders (
   rider_id TEXT PRIMARY KEY, name TEXT NOT NULL, joined TEXT NOT NULL, seen TEXT NOT NULL, approved INTEGER NOT NULL DEFAULT 0
+) WITHOUT ROWID`;
+
+// What went wrong, one row per kind of error, for the emails to the owner (src/train/alerts.ts). No rider's name or id.
+// times: since it last was quiet for a day. told_at: when the owner was last emailed about it.
+export const ERRORS = `CREATE TABLE IF NOT EXISTS errors (
+  kind TEXT PRIMARY KEY, what TEXT NOT NULL, message TEXT NOT NULL, times INTEGER NOT NULL, first_at TEXT NOT NULL, last_at TEXT NOT NULL, told_at TEXT
 ) WITHOUT ROWID`;
 
 // For reading the tables in the Cloudflare dashboard: columns worked out from `data` by the database itself, so they
@@ -77,11 +83,11 @@ const createTable = (t: Table) => {
 };
 
 // Raised with every step in MIGRATIONS (migrate.ts); kept in app_state, "schema".
-export const VERSION = 2;
+export const VERSION = 3;
 export const setVersion = `INSERT INTO app_state (name, data, updated_at) VALUES ('schema', '${VERSION}', datetime('now')) ON CONFLICT DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`;
 
 // Times are UTC text, "2026-12-23 14:05:00".
-export const SCHEMA = [RIDERS, ...TABLE_NAMES.map(createTable), ...VIEWS, setVersion];
+export const SCHEMA = [RIDERS, ERRORS, ...TABLE_NAMES.map(createTable), ...VIEWS, setVersion];
 
 // Run a query; the very first one on a new database creates the tables. One more try after a lost connection: every
 // query here gives the same result when it runs twice.
