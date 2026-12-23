@@ -88,11 +88,6 @@ export function loginPage(base: string, env: Env, err = "", status = 200, cookie
                 </div>
               </form>
             ) : null}
-            {!base && env.WATTS_MOVED === "1" ? (
-              <p class="w-moved">
-                <b>Used Watts Next at {OLD_HOST}?</b> This is its new address, and your plan is here. Sign in once more. On a phone, add it to your home screen again and turn notifications back on in Settings.
-              </p>
-            ) : null}
           </div>
           <div class="w-phone">
             <Shot name="today" height={800} lazy={false} alt="Today in Watts Next: ready to train, 84 out of 100, with a sweet spot ride planned and last night's sleep and recovery" />
