@@ -160,7 +160,8 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
     // The rider can still take a ride off the workout (unmatchRide).
     const fits = !!pm || (m && time >= w.duration * MIN_TIME && (load >= w.tss * 0.5 || (!load && time >= 1800)));
     if (fits) {
-      if (recheck && s.actual!.ids?.[0] === m.id && m.id) continue;
+      // The same ride as before, unless it was read before Intervals.icu had worked out its load.
+      if (recheck && s.actual!.ids?.[0] === m.id && m.id && (s.actual!.load || !load)) continue;
       const others = acts.filter((a) => a !== m);
       s.status = "done";
       s.actual = {

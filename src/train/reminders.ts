@@ -6,7 +6,7 @@
 //     missed   yesterday's workout didn't happen, and where it still fits
 //     event    4 weeks, a week and a day before the event
 //     phase    the day before a new training phase
-//   After an activity was analysed (the webhook, one message):
+//   After an activity came in (the webhook, one message):
 //     done     score and what stood out; a new best, a milestone and a big day tomorrow go in it
 //     mile     hours in the year, workouts in a row, highest fitness
 //   Later in the day:
@@ -238,7 +238,7 @@ export function milestone(plan: Plan | null, acts: any[], today: Day): Part | nu
   return null;
 }
 
-// After an activity has been analysed (the webhook): one message about the workout with everything it brought, or
+// After an activity came in (the webhook): one message about the workout with everything it brought, or
 // about the best or the milestone alone when that's all there is (an extra ride, or "done" is off).
 export async function tellAfter(env: Env, owner: any, today: Day, plan: Plan | null, tz: string, hour = localHour(tz)) {
   const rec = await loadPush(env);
