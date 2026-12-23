@@ -14,6 +14,7 @@ export interface Env {
   INTERVALS_REDIRECT_URI?: string;
   INTERVALS_WEBHOOK_SECRET?: string;
   OWNER_ATHLETE_ID?: string;
+  WATTS_MOVED?: string; // "1": naidzinavicius.dev/watts-next sends people to watts-next.cc (src/address.ts)
   CREDENTIALS_KEY?: string;
   GEMINI_API_KEY?: string;
   ANTHROPIC_API_KEY?: string;

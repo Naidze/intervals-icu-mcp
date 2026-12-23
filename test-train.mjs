@@ -5516,4 +5516,76 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(a.html.includes('id="refreshing"') && a.r.headers.get("x-wn-keep") === "no" && a.waits.length === 0, "pages: fetched ahead, Today starts no update and isn't kept while one is due");
 }
 
+// --- its own domain (src/address.ts): watts-next.cc serves everything at the root, other addresses lead there ---
+{
+  const HOME = "https://watts-next.cc", OLD = "https://naidzinavicius.dev";
+  const today = new Date().toISOString().slice(0, 10);
+  const s = new Map([["user:h1", JSON.stringify({ name: "N", athleteId: "i1", apiKey: "k" })], ["athlete:i1", "h1"], ["train:athlete", JSON.stringify({ v: 5, at: Date.now(), name: "N", timezone: "UTC", ftp: 230 })]]);
+  const kv = { async get(k, t) { const v = s.get(k); return v == null ? null : t === "json" ? JSON.parse(v) : v; }, async put(k, v) { s.set(k, v); }, async delete(k) { s.delete(k); }, async list() { return { keys: [], list_complete: true }; } };
+  const e = { USERS: kv, ADMIN_TOKEN: "admintok", OWNER_ATHLETE_ID: "i1", INTERVALS_CLIENT_ID: "7", INTERVALS_CLIENT_SECRET: "s", INTERVALS_REDIRECT_URI: OLD + "/intervals-mcp/intervals/callback" };
+  const live = { ...e, WATTS_MOVED: "1" };
+  s.set("train:plan", JSON.stringify(generatePlan(parseGoalForm(form({ type: "ftp", level: "beginner", day2: "60", day4: "60", day6: "120" }), today), today)));
+  let ck = "";
+  const ask = (url, init = {}, en = e) => worker.fetch(new Request(url, { redirect: "manual", ...init, headers: { ...(ck ? { cookie: ck } : {}), ...(init.headers || {}) } }), en, {});
+  const to = (r) => r.status + " " + r.headers.get("location");
+
+  let r = await ask(HOME + "/login", { method: "POST", body: new URLSearchParams({ token: "admintok" }), headers: { origin: HOME } });
+  assert(to(r) === "303 /" && /^train_sid=[a-f0-9]{48}; Path=\/;/.test(r.headers.get("set-cookie")), "domain: signing in sets the cookie for the whole site");
+  ck = r.headers.get("set-cookie").split(";")[0];
+  for (const p of ["/", "/plan", "/coach", "/readiness", "/progress", "/profile", "/about-you", "/workouts", "/workouts?s=strength", "/workouts/ss-2x20", "/day/" + today, "/plan/new", "/settings", "/privacy", "/offline", "/sw.js", "/manifest.webmanifest"]) {
+    const [a, b] = [await ask(HOME + p), await ask(OLD + "/watts-next" + p)];
+    const [ha, hb] = [await a.text(), await b.text()];
+    const plain = (h) => h.replace(/https:\/\/[a-z.-]+\/watts-next\/link-preview/g, "PIC").replace(/(href=")?(https:\/\/naidzinavicius\.dev)?\/intervals-mcp/g, "$1MCP").replaceAll("/watts-next/figure.js", "FIG").replaceAll(HOME, OLD).replace(/\/watts-next(?=[\/"'?#<])/g, "");
+    assert(a.status === 200 && b.status === 200 && plain(ha) === plain(hb), `domain: ${p} is the same page at the root`);
+    assert(!/(href|action|src)=""/.test(ha), `domain: ${p} has no empty links`);
+  }
+  r = await ask(HOME + "/watts-next/figure.js");
+  assert(r.status === 200 && /javascript/.test(r.headers.get("content-type")), "domain: the 3D athlete's script stays beside its files");
+  assert(to(await ask(HOME + "/watts-next/day/2026-12-24?x=1")) === `302 ${HOME}/day/2026-12-24?x=1` && to(await ask("http://watts-next.cc/plan")) === `301 ${HOME}/plan`, "domain: old paths and http lead to the page");
+  for (const h of ["wattsnext.cc", "www.wattsnext.cc", "www.watts-next.cc"]) assert(to(await ask(`https://${h}/plan?week=1`)) === `301 ${HOME}/plan?week=1`, `domain: ${h} leads to the same page`);
+  assert(to(await ask("https://wattsnext.cc//evil.example/x")) === `301 ${HOME}//evil.example/x`, "domain: a strange path can't lead elsewhere");
+  assert(![200, 401].includes((await ask(HOME + "/mcp", { method: "POST" })).status) && !(await (await ask(HOME + "/admin")).text()).includes("Members"), "domain: the connector isn't there");
+
+  // Signing in with Intervals.icu comes back to the same domain, whatever the connector's address is set to.
+  const signIn = async (base) => new URL((await ask(base + "/login/intervals")).headers.get("location")).searchParams;
+  let q = await signIn(HOME);
+  assert(q.get("redirect_uri") === HOME + "/intervals/callback" && (await signIn(OLD + "/watts-next")).get("redirect_uri") === e.INTERVALS_REDIRECT_URI, "domain: sign-in returns to its own callback, the old address to the connector's");
+  const realFetch = globalThis.fetch;
+  let sentUri = "";
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url) === "https://intervals.icu/api/oauth/token") { sentUri = init.body.get("redirect_uri"); return Response.json({ access_token: "newtok", scope: "", athlete: { id: "i1", name: "N" } }); }
+    return realFetch(url, init);
+  };
+  ck = "";
+  r = await ask(`${HOME}/intervals/callback?code=c&state=${q.get("state")}`);
+  assert(to(r) === "303 /" && /train_sid=[a-f0-9]{48}; Path=\/;/.test(r.headers.get("set-cookie")) && sentUri === HOME + "/intervals/callback", "domain: the callback signs the rider in at the root");
+  ck = r.headers.get("set-cookie").split(";")[0];
+  assert((await (await ask(HOME + "/")).text()).includes('id="today') || (await (await ask(HOME + "/settings")).text()).includes("Sign out"), "domain: and they are signed in");
+  r = await ask(`${HOME}/intervals/callback?code=c&state=${q.get("state")}`);
+  assert(/err=failed/.test(r.headers.get("location")) && !r.headers.get("set-cookie"), "domain: a used sign-in link doesn't work twice");
+  globalThis.fetch = realFetch;
+
+  // The old address: as before until the switch, then its pages lead to the new one.
+  const nav = { headers: { "sec-fetch-mode": "navigate" } }, script = { headers: { "sec-fetch-mode": "cors" } };
+  assert((await ask(OLD + "/watts-next/plan", nav)).status === 200, "move: nothing changes before the switch");
+  assert(to(await ask(OLD + "/watts-next/plan?week=1", nav, live)) === `302 ${HOME}/plan?week=1` && to(await ask(OLD + "/watts-next", {}, live)) === `302 ${HOME}/`, "move: pages lead to the same page at the new address");
+  assert(to(await ask(OLD + "/train/plan", nav, live)) === `301 ${OLD}/watts-next/plan`, "move: the first address still leads on");
+  r = await ask(OLD + "/watts-next/plan", script, live);
+  assert(r.status === 410 && !r.headers.get("x-wn-keep"), "move: a kept copy of a page isn't confirmed");
+  for (const p of ["/sw.js", "/manifest.webmanifest", "/icon-192.png", "/offline", "/storage"]) assert((await ask(OLD + "/watts-next" + p, script, live)).status === 200, `move: ${p} keeps answering at the old address`);
+  assert((await ask(OLD + "/watts-next/webhook", { method: "POST", body: "{}" }, live)).status === (await ask(OLD + "/watts-next/webhook", { method: "POST", body: "{}" })).status, "move: the webhook keeps answering at the old address");
+  assert((await ask("https://intervals-mcp.x.workers.dev/watts-next/plan", nav, live)).status === 200, "move: the workers.dev address still works");
+  assert((await ask(OLD + "/intervals-mcp/mcp", { method: "POST", body: "{}" }, live)).status === 401, "move: the connector stays where it is");
+  ck = "";
+  assert((await (await ask(HOME + "/", {}, live)).text()).includes("This is its new address") && !(await (await ask(HOME + "/")).text()).includes("This is its new address"), "move: the sign-in page says it moved");
+}
+// Turning notifications on at the new address replaces the same phone's old address, so nothing arrives twice.
+{
+  const { addDevice, loadPush } = await import("./src/train/push.js");
+  const s = new Map(), kv = { async get(k) { return s.has(k) ? JSON.parse(s.get(k)) : null; }, async put(k, v) { s.set(k, v); } };
+  const on = (id, home) => addDevice({ USERS: kv }, { endpoint: `https://${id}`, keys: { p256dh: "p", auth: "a" } }, null, home);
+  await on("web.push.apple.com/old"); await on("fcm.googleapis.com/laptop"); await on("web.push.apple.com/new", true); await on("web.push.apple.com/new", true); await on("web.push.apple.com/ipad", true);
+  assert((await loadPush({ USERS: kv })).subs.map((x) => x.endpoint.split("/").pop()).join() === "laptop,new,ipad", "move: the phone's old notifications go when it signs up at the new address");
+}
+
 console.log(`\nall ${n} train tests passed`);

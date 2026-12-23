@@ -5,7 +5,7 @@ import { plainDates } from "../util.js";
 import { logChanges } from "./adapt.js";
 import { aiSteps, chat, geminiTrouble, hasCoachAI, stepName } from "./gemini.js";
 import { HOVER_JS } from "./graph.js";
-import { trainPage } from "./layout.js";
+import { figureSrc, trainPage } from "./layout.js";
 import { Raw, render } from "./jsx.js";
 import { mdHtml } from "./markdown.js";
 import { DraftCard, draftCard } from "./cards.js";
@@ -17,7 +17,6 @@ import { loadBrain, saveBrain } from "./brain.js";
 import { loadSuggest, saveSuggest, gymToday, suggestInputs, suggestToday } from "./suggest.js";
 import { dailyAnswer, dailyContext } from "./dailycoach.js";
 import { loadKit, loadOwn } from "./gym.js";
-import { FIGURE_V } from "./figure/figure.gen.js";
 import type { Env } from "../types.js";
 import { hasClaude } from "./claude.js";
 
@@ -180,7 +179,7 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
         )}
         <button type="button" class="ghost small" popovertarget="coach-pop" popovertargetaction="hide">Got it</button>
       </div>
-      <div class="chat" id="chat" aria-live="polite" data-fig={`${base}/figure.js?v=${FIGURE_V}`}>
+      <div class="chat" id="chat" aria-live="polite" data-fig={figureSrc(base)}>
         <Raw html={list} />
       </div>
       <div class="composer">

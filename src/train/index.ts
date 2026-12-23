@@ -3,7 +3,7 @@
 
 import { pwaResponse } from "./pwa.js";
 import { privacyPage } from "../pages/privacy.js";
-import { BASE_PATH } from "../config.js";
+import { BASE_PATH, OLD_HOST } from "../config.js";
 import { intervals } from "../intervals/api.js";
 import { DATE_RE, addDays, hm } from "../util.js";
 import { checkToken, endSession, hasSession, getSession, sameOrigin, sessionHash, startSession } from "./auth.js";
@@ -116,7 +116,7 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
   const app = pwaResponse(base, path, method); // home-screen app files, no sign-in needed
   if (app) return app;
 
-  if (path === "/privacy" && method === "GET") return privacyPage(BASE_PATH); // public, linked from the Intervals.icu app
+  if (path === "/privacy" && method === "GET") return privacyPage(base ? BASE_PATH : `https://${OLD_HOST}${BASE_PATH}`); // public, linked from the Intervals.icu app
 
   // Intervals.icu webhook: public, checked by its shared secret (before the same-origin and sign-in checks).
   if (path === "/webhook" && method === "POST") return handleWebhook(request, env, (tz) => localDay(tz), exec);
@@ -129,9 +129,9 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
     return redirect(base + "/", { "set-cookie": await startSession(env, base) });
   }
   // "Sign in with Intervals.icu": the callback is the connector's (<BASE_PATH>/intervals/callback, the redirect URL
-  // registered on the app), which signs the rider in here, see wattsSignIn.
+  // registered on the app), which signs the rider in here, see wattsSignIn. Watts Next's own domain has its own.
   if (path === "/login/intervals" && method === "GET" && intervalsOAuthReady(env)) {
-    return startIntervalsSignIn(env, callbackUri(request, BASE_PATH, env), { purpose: "watts", base });
+    return startIntervalsSignIn(env, base ? callbackUri(request, BASE_PATH, env) : url.origin + "/intervals/callback", { purpose: "watts", base });
   }
 
   const session = await getSession(request, env);
@@ -595,7 +595,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/settings/pace" && method === "POST") return savePace(ctx, await request.formData());
   if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await request.formData());
   if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await request.formData());
-  if (path.startsWith("/push/") && method === "POST") return pushAction(request, env, path);
+  if (path.startsWith("/push/") && method === "POST") return pushAction(request, env, path, base);
   if (path === "/settings/push" && method === "POST") return savePushKinds(ctx, request);
   if (path === "/settings/tabs" && method === "POST") return saveTabs(ctx, await request.formData());
   if (path === "/settings/figure" && method === "POST") {
@@ -840,12 +840,12 @@ async function ridersAction({ sharedEnv, base }: any, form: any) {
 
 // Notifications on one device: on (the browser's subscription), off, and a test message to it. Called from the
 // Settings card's script (PUSH_JS in settingspage.tsx), answered as JSON.
-async function pushAction(request: Request, env: Env, path: string) {
+async function pushAction(request: Request, env: Env, path: string, base: string) {
   const x = await request.json<any>().catch(() => null);
   if (!x?.endpoint) return Response.json({ ok: false }, { status: 400 });
   if (path === "/push/on") {
     if (!validSub(x)) return Response.json({ ok: false }, { status: 400 });
-    await addDevice(env, x, await sessionHash(request));
+    await addDevice(env, x, await sessionHash(request), !base);
     return Response.json({ ok: true });
   }
   if (path === "/push/off") {

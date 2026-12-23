@@ -8,6 +8,12 @@ export const SERVER_INFO = { name: "intervals-icu", title: APP_NAME, version: "2
 // generates keeps the prefix the request came in with, so workers.dev URLs keep working too.
 export const BASE_PATH = "/intervals-mcp";
 
+// Watts Next's own address, where it's at the root (base path ""), and the domains that only send people there.
+export const WATTS_HOST = "watts-next.cc";
+export const WATTS_ALIASES = ["www.watts-next.cc", "wattsnext.cc", "www.wattsnext.cc"];
+// The domain it lived on before, at /watts-next (and /train before that). The connector stays there.
+export const OLD_HOST = "naidzinavicius.dev";
+
 // Newest first: initialize answers with the client's version when it's listed, otherwise the first one.
 // Transport is stateless Streamable HTTP with plain JSON replies. The spec lets a server answer every POST
 // with application/json and refuse GET with 405, so no SSE stream is needed while no tool sends progress
