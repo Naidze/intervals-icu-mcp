@@ -927,6 +927,9 @@ async function claudeKeyAction({ env, sharedEnv, base, riderId, isOwner }: any, 
 // recent first, that this morning hasn't reached yet. A Free-plan run may make only 50 requests, and each rider
 // takes several (Intervals.icu, the AI coach); anyone left out gets their update when they open Today.
 const RIDERS_PER_CRON = 4;
+// D1's free plan allows 50 queries per run: a run stops before a rider it may not finish. The next run (or opening
+// Today) does the rest, as with RIDERS_PER_CRON.
+const queriesLeft = (env: Env) => 50 - ((env.USERS as any).used?.() || 0);
 
 export async function scheduledTrain(env: Env, cron = "") {
   if (cron === HOURLY_CRON) return hourly(env);
@@ -944,7 +947,7 @@ export async function scheduledTrain(env: Env, cron = "") {
     .sort(([, a], [, b]) => String(b.seen).localeCompare(String(a.seen)));
   let done = 0;
   for (const [id] of riders) {
-    if (done >= RIDERS_PER_CRON) break;
+    if (done >= RIDERS_PER_CRON || queriesLeft(env) < 18) break;
     try {
       const rec = await riderRecord(env, id);
       if (!rec) continue;
@@ -975,6 +978,7 @@ async function hourly(env: Env) {
   for (const [i, id] of ids.entries()) {
     const push = pushes[i];
     if (!push.subs.length) continue;
+    if (queriesLeft(env) < 18) break;
     try {
       const rec = id ? await riderRecord(env, id) : await getOwner(env);
       if (!rec) continue;
@@ -991,7 +995,7 @@ async function hourly(env: Env) {
   let work = 0;
   for (const j of jobs.sort((a, b) => Number(b.later) - Number(a.later))) {
     const cost = j.morning ? 2 : 1;
-    if (work + cost > HOURLY_WORK) continue;
+    if (work + cost > HOURLY_WORK || queriesLeft(env) < (j.morning ? 18 : 12)) continue;
     work += cost;
     const { renv, rec, today, hour, athlete } = j, tz = athlete?.timezone;
     try {

@@ -7,6 +7,7 @@
 //
 // Bindings:
 //   USERS (KV namespace)  - user records (keyed by sha256(token)) + editable texts (config:guide, config:coach, config:help)
+//   WATTS_DB (D1 database "watts-next") - Watts Next's data, see src/db/ (without it, that stays in USERS too)
 // Secrets:
 //   INVITE_CODE  - shared code friends enter on /join (change it to stop new sign-ups)
 //   ADMIN_TOKEN  - for /admin (members, editable texts)
@@ -17,6 +18,8 @@
 // This file is only the router. The rest of the code is split by area, see "Code layout" in README.md.
 
 import { BASE_PATH } from "./config.js";
+import { copyState, copyStep } from "./db/copy.js";
+import { copyDone, tidy, wattsStore } from "./db/store.js";
 import { handleAuthorize } from "./oauth/authorize.js";
 import { handleWellKnown } from "./oauth/discovery.js";
 import { handleRegister } from "./oauth/register.js";
@@ -34,14 +37,38 @@ const OLD_COACH_PATH = "/train";
 import { privacyPage } from "./pages/privacy.js";
 import type { Env } from "./types.js";
 
+// With the Watts Next database, its records are read and saved there; the rest of env.USERS is KV as before.
+const withDb = (env: Env, ctx?: ExecutionContext): Env => (env.WATTS_DB && env.USERS ? { ...env, USERS: wattsStore(env.USERS, env.WATTS_DB, ctx) as any } : env);
+
+// Where Watts Next's data is and whether the copy from KV is done. Public, and says nothing about anyone's data.
+async function storageStatus(env: Env) {
+  const say = (storage: string, copy: string | null) => Response.json({ storage, copy }, { headers: { "cache-control": "no-store" } });
+  if (!env.WATTS_DB) return say("kv", null);
+  try {
+    const s = await copyState(env.WATTS_DB);
+    return say("d1", s?.done ? "done" : s ? "running" : "not started");
+  } catch (e: any) {
+    console.log("database not reachable:", String(e?.message || e));
+    return say("d1", "error");
+  }
+}
+
 export default {
   // Cron trigger (wrangler.toml [triggers]): the training coach's daily plan update.
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(scheduledTrain(env, event.cron));
+    const db = env.WATTS_DB, kv = env.USERS;
+    // The database's own chores afterwards: more of the copy from KV, and at 03:00 UTC old rows out.
+    const early = new Date(event.scheduledTime || Date.now()).toISOString().slice(11, 13) === "03";
+    const upkeep = () => (db ? copyStep(kv, db).then(() => (early ? tidy(db) : undefined)).catch((e) => console.log("database upkeep failed:", String(e?.message || e))) : undefined);
+    ctx.waitUntil(scheduledTrain(withDb(env, ctx), event.cron).finally(upkeep));
   },
 
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    const isCoach = [COACH_PATH, BASE_PATH + COACH_PATH].some((p) => url.pathname === p || url.pathname.startsWith(p + "/"));
+    if (isCoach && env.WATTS_DB && !copyDone(env.WATTS_DB)) ctx?.waitUntil?.(copyStep(env.USERS, env.WATTS_DB).catch((e) => console.log("copy to D1 failed:", String(e?.message || e))));
+    if (isCoach && url.pathname.endsWith(COACH_PATH + "/storage")) return storageStatus(env);
+    env = withDb(env, ctx);
     // Watts Next, the training coach (the owner, and riders the owner approves): naidzinavicius.dev/watts-next (own Worker route) or
     // <base>/watts-next.
     for (const tb of [COACH_PATH, BASE_PATH + COACH_PATH]) {

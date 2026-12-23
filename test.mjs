@@ -1,18 +1,20 @@
 // Local tests: mock KV + Intervals.icu API, drive the worker end to end.
 import worker from "./src/index.js";
+import { withFakeD1 } from "./test-d1.mjs";
 import { createMember } from "./src/pages/join.js";
 import { sha256 } from "./src/util.js";
 
 // --- mock KV ---
 const store = new Map();
+const D1 = withFakeD1(store, worker); // WATTS_D1=1 runs all of this with the database
 const USERS = {
   async get(k, type) { const v = store.get(k); return v == null ? null : type === "json" ? JSON.parse(v) : v; },
-  async put(k, v) { store.set(k, v); },
-  async delete(k) { store.delete(k); },
+  async put(k, v) { D1.put(k, v); },
+  async delete(k) { D1.del(k); },
   async list({ prefix }) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
 };
 
-const env = { USERS, INVITE_CODE: "ride2026", ADMIN_TOKEN: "admintok", PATH_TOKEN: "legacy-owner-token", INTERVALS_API_KEY: "ownerkey" };
+const env = { ...D1.env, USERS, INVITE_CODE: "ride2026", ADMIN_TOKEN: "admintok", PATH_TOKEN: "legacy-owner-token", INTERVALS_API_KEY: "ownerkey" };
 
 // --- mock Intervals.icu: keys -> athletes ---
 const athletes = { ownerkey: { id: "i1", name: "Naidze" }, tomaskey1: { id: "i2", name: "Tomas" }, rutakey12: { id: "i3", name: "Rūta" } };
@@ -531,7 +533,7 @@ const setGarmin = (who, gkey) => gpost({ gkey, consent: "1", action: "save" }, w
 const toolNames = async (tok) => (await rpc(tok, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.map((t) => t.name);
 const gOwner = tokenFrom(await join("ride2026", "rutakey12")); // Rūta = i3
 const friendTok = tokenFrom(await join("ride2026", "tomaskey1")); // Tomas = i2
-await USERS.put("train:owner", "i3"); // Rūta is the owner in these tests
+store.set("train:owner", "i3"); // Rūta is the owner in these tests
 
 assert((await req("/admin/garmin", { headers: { authorization: "Bearer admintok" } })).status === 404, "admin Garmin endpoint is gone");
 const apG = await (await req("/admin")).text();
@@ -588,7 +590,7 @@ out = await call(gOwner, "garmin_query", { path: "/hrv-service/hrv/2026-11-05" }
 assert(out.isError && out.content[0].text.includes("VO2max"), "404 explains what the Personal API lacks");
 
 // revoked key: clear message; saving a new one fixes it
-await USERS.delete("garmin_token:i3");
+store.delete("garmin_token:i3");
 G.goodKey = "rotated-key-9999";
 out = await call(gOwner, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05" });
 assert(out.isError && out.content[0].text.includes("rejected the API key") && out.content[0].text.includes("/garmin"), "revoked key gives a clear error pointing to /garmin");
@@ -611,15 +613,15 @@ assert(!out.isError && G.seen.length && G.seen.every((s) => !s.auth.includes("fr
 // a key the member saved in Watts Next Settings (their train:rider record) works too, and only for them
 gp = await gpost({ action: "remove" }, "i2");
 assert(!(await toolNames(friendTok)).includes("garmin_daily"), "removing the key removes the tools");
-await USERS.put("train:rider:i2", JSON.stringify({ name: "Tomas", athleteId: "i2", accessToken: "tok-i2", garminKey: "friend-watts-key-9", garminSavedAt: "2026-12-01T00:00:00Z" }));
-await USERS.put("train:rider:i9", JSON.stringify({ name: "Other", athleteId: "i9", accessToken: "tok-i9", garminKey: "someone-elses-key", garminSavedAt: "2026-12-01T00:00:00Z" }));
+store.set("train:rider:i2", JSON.stringify({ name: "Tomas", athleteId: "i2", accessToken: "tok-i2", garminKey: "friend-watts-key-9", garminSavedAt: "2026-12-01T00:00:00Z" }));
+store.set("train:rider:i9", JSON.stringify({ name: "Other", athleteId: "i9", accessToken: "tok-i9", garminKey: "someone-elses-key", garminSavedAt: "2026-12-01T00:00:00Z" }));
 assert((await toolNames(friendTok)).includes("garmin_daily"), "a key saved in Watts Next gives the member the Garmin tools");
 G.seen.length = 0;
 out = await call(friendTok, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
 assert(!out.isError && G.seen.length && G.seen.every((s) => s.auth.endsWith("sig-friend-watts-key-9")), "and its calls use that member's own Watts Next key");
-await USERS.delete("train:rider:i2");
-await USERS.delete("train:rider:i9");
-await USERS.delete("garmin_token:i2");
+store.delete("train:rider:i2");
+store.delete("train:rider:i9");
+store.delete("garmin_token:i2");
 assert(!(await toolNames(friendTok)).includes("garmin_daily"), "no key, no Garmin tools");
 // an old key on the member record (saved before) works again and can still be removed
 {
