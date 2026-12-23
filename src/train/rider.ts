@@ -8,6 +8,8 @@
 // Keys shared by everyone (sessions, the owner pick, webhook link, Gemini model cache) are left as they are.
 
 import { RIDERS_KEY, addRider, allRiders, approve, dropRider, seen } from "../db/riders.js";
+import { dropBackups } from "../db/backup.js";
+import { report } from "./alerts.js";
 import { memberCopy } from "../bridge.js";
 import { withCred } from "../credentials.js";
 import { accountKey, forgetGarminToken, isOwner, readAccount } from "./account.js";
@@ -135,11 +137,27 @@ export async function approveRider(env: Env, athleteId: string) {
   const all = await listRiders(env);
   if (!all[athleteId]) return false;
   if (all[athleteId].approved) return true;
-  if (env.WATTS_DB) return approve(env.USERS, env.WATTS_DB, athleteId, maxRiders(env));
+  if (env.WATTS_DB) {
+    const ok = await approve(env.USERS, env.WATTS_DB, athleteId, maxRiders(env));
+    if (ok) await startGuide(env, athleteId);
+    return ok;
+  }
   if (approvedCount(all) >= maxRiders(env)) return false;
   all[athleteId].approved = true;
   await saveRiders(env, all);
+  await startGuide(env, athleteId);
   return true;
+}
+// A rider just let in gets the first steps on Today (firststeps.tsx), unless they already train here. They're let in
+// either way.
+async function startGuide(env: Env, athleteId: string) {
+  const space = riderEnv(env, athleteId).USERS;
+  try {
+    if ((await space.get("train:plan")) || (await space.get("train:suggest"))) return;
+    await space.put("train:start", JSON.stringify({ at: new Date().toISOString(), done: [] }));
+  } catch (e: any) {
+    console.log("first steps not saved:", String(e?.message || e));
+  }
 }
 
 export async function touchRider(env: Env, athleteId: string, today: Day) {
@@ -153,7 +171,10 @@ export async function touchRider(env: Env, athleteId: string, today: Day) {
 export async function removeRider(env: Env, athleteId: string) {
   await env.USERS.delete(accountKey(athleteId));
   await forgetGarminToken(env, athleteId);
-  if (env.WATTS_DB) return void (await dropRider(env.USERS, env.WATTS_DB, athleteId));
+  if (env.WATTS_DB) await dropRider(env.USERS, env.WATTS_DB, athleteId);
+  // After their row: a backup being made at this moment looks for it and then deletes itself.
+  await dropBackups(env, String(athleteId)).catch((e) => report(env, "Deleting a rider's backups", e));
+  if (env.WATTS_DB) return;
   const all = await listRiders(env);
   if (!all[athleteId]) return;
   delete all[athleteId];

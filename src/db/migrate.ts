@@ -3,13 +3,15 @@
 // as one batch, so it happens completely or not at all; requests with the older code keep working, since the columns
 // they save to stay the same.
 
-import { VERSION, dropViews, makeViews, remake, setVersion, withTables } from "./schema.js";
+import { ERRORS, VERSION, dropViews, makeViews, remake, setVersion, withTables } from "./schema.js";
 import { readRows } from "./store.js";
 
 // version: what brings the one before it up to this version.
 const MIGRATIONS: Record<number, () => string[]> = {
   // Definitions without commas in the calculated columns, which crashed the dashboard's table viewer.
   2: () => [...dropViews, ...remake("plans"), ...remake("chats"), ...remake("notification_settings"), "ALTER TABLE activity_data DROP COLUMN day", ...makeViews],
+  // The errors table (src/train/alerts.ts).
+  3: () => [ERRORS],
 };
 
 const current = new WeakSet<object>();

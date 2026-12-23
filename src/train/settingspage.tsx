@@ -23,6 +23,9 @@ import { loadPush, vapid } from "./push.js";
 import { PushCard, kindsOn } from "./pushcard.js";
 import { webhookLink, webhookReady } from "./webhook.js";
 import type { Child } from "./jsx.js";
+import { recentErrors } from "./alerts.js";
+import { backupState } from "../db/backup.js";
+import { ago } from "./backupspage.js";
 import type { Env } from "../types.js";
 
 // ---------- settings rows ----------
@@ -448,6 +451,49 @@ async function ridersRow(env: Env, base: string, url: URL): Promise<Child> {
   );
 }
 
+// What went wrong in the last week (alerts.ts), and an alert to try out.
+async function errorsRow(env: Env, base: string, url: URL): Promise<Child> {
+  if (!env.WATTS_DB) return null;
+  const list = await recentErrors(env.WATTS_DB).catch(() => null), sent = url.searchParams.get("alert");
+  const day = list?.filter((x) => Date.now() - Date.parse(x.last_at.replace(" ", "T") + "Z") < 86400e3).length;
+  return (
+    <Row id="errors" title="Errors" value={!list ? "Not known" : day ? `${day} today` : list.length ? `${list.length} this week` : "None this week"} tone={day ? "warn" : undefined}>
+      {list?.length ? (
+        <ul class="riders">
+          {list.map((x) => (
+            <li>
+              <div class="grow">
+                <b>{x.what}</b>
+                <span class="note block m-0 [overflow-wrap:anywhere]">{x.message}</span>
+                <span class="note block m-0">{x.times === 1 ? "Once" : `${x.times} times`}, last {ago(x.last_at)}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <ActRow
+        title="Email alerts"
+        sub={ownerMailReady(env) ? "You get one email a day for each kind of error, and never more than 5 in a day." : "Off. Set OWNER_EMAIL in Cloudflare to turn them on."}
+        button="Send a test"
+        action={`${base}/settings/alerts`}
+      />
+      {sent === "sent" ? <Saved>The test was sent to you.</Saved> : sent ? <Bad>The test wasn't sent: {sent}</Bad> : null}
+    </Row>
+  );
+}
+
+// The daily backups (src/db/backup.ts): when the last ones were made; restoring is on its own page.
+async function backupsRow(env: Env, base: string): Promise<Child> {
+  if (!env.WATTS_DB) return null;
+  const state = await backupState(env.WATTS_DB).catch(() => null), days = Object.values(state || {}).map((x) => x.day).sort();
+  const old = !days.length || Date.now() - Date.parse(days[0]) > 2.5 * 86400e3;
+  return (
+    <Row id="backups" title="Backups" value={!days.length ? "None yet" : old ? `Behind since ${dayLabel(days[0])}` : `Up to ${dayLabel(days[days.length - 1])}`} tone={days.length && old ? "warn" : undefined}>
+      <ActRow title="Daily backups" sub="Each rider's plan, chat, check-ins, finished sessions and settings, encrypted. Kept for 7 days, and Sunday's for 4 weeks." button="See or restore" href={`${base}/settings/backups`} />
+    </Row>
+  );
+}
+
 // Today's Workers AI neurons against the free daily allowance (aiusage.js), whether it's paused after running out, and
 // what the owner's Claude answers cost this month.
 async function usageRow(env: Env, claude: any, hasKey: boolean): Promise<Child> {
@@ -711,7 +757,7 @@ export async function settingsPage(ctx: any) {
     isOwner ? ridersRow(env, base, url) : null,
     isOwner ? hookRow(env, base, url) : null,
   ]);
-  const usage = isOwner ? await usageRow(env, use, !!claudeKey) : null;
+  const [usage, errors, backups] = isOwner ? await Promise.all([usageRow(env, use, !!claudeKey), errorsRow(env, base, url), backupsRow(env, base)]) : [];
   const zones = runHrZones(athlete), pace = athlete?.runPace || athlete?.myPace;
   const source = plan?.readinessSource === "watts" ? "watts" : "garmin";
   const id = athlete?.id || owner?.athleteId || "";
@@ -779,6 +825,8 @@ export async function settingsPage(ctx: any) {
         <Group id="manage" title="Owner" sub="only you see this">
           {riders}
           {usage}
+          {errors}
+          {backups}
         </Group>
       ) : null}
       <div class="setend">

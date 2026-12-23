@@ -6,6 +6,7 @@ import { ActRow, OpenRow, trainPage } from "./layout.js";
 import { Fold, HeroStats, ThisWeek } from "./todaypage.js";
 import { unitsOf } from "./sport.js";
 import { StartChoices } from "./suggestpage.js";
+import { SeenRows, type Seen } from "./firststeps.js";
 import { historyLine, type History } from "./suggest.js";
 import { NeedOwner } from "./workoutpages.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isFocused, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, MAX_WEEKS, TOO_FAR, firstEventDay, lastEventDay, maxPlanNote, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
@@ -96,14 +97,15 @@ function ChangeLog({ plan, today }: { plan: any; today: string }) {
   );
 }
 
-export function noPlanHome(base: string, athlete: any, ftp: number | null, noAccount = false) {
+// seen: what Intervals.icu has on a new rider (firststeps.tsx); riders who know their way around don't get it.
+export function noPlanHome(base: string, athlete: any, ftp: number | null, noAccount = false, seen: Seen | null = null) {
   return trainPage(
     base,
     "Today",
     <>
       {noAccount ? <NeedOwner base={base} /> : null}
-      <h1>{athlete?.name ? `Hi, ${athlete.name.split(" ")[0]}` : "Welcome"}</h1>
-      <p class="sub">{ftp ? `FTP ${ftp} W. ` : ""}How do you want to train? You can switch any time.</p>
+      <h1>{athlete?.name ? `${seen ? "Welcome" : "Hi"}, ${athlete.name.split(" ")[0]}` : "Welcome"}</h1>
+      <p class="sub">{ftp && !seen ? `FTP ${ftp} W. ` : ""}How do you want to train? You can switch any time.</p>
       <StartChoices base={base} />
       <div class="card rowcard">
         <div class="cardfoot">
@@ -113,6 +115,7 @@ export function noPlanHome(base: string, athlete: any, ftp: number | null, noAcc
           </a>
         </div>
       </div>
+      {seen ? <SeenRows base={base} athlete={athlete} seen={seen} /> : null}
     </>,
     { active: "" }
   );
