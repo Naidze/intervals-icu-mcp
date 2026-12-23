@@ -85,8 +85,14 @@
     if (!e.target.closest || !e.target.closest("#push-b")) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    toast("In the real app this turns on notifications on this device: a changed workout, a new best, the week's review.");
+    toast("In the real app this turns on notifications on this device: 13 kinds, from a workout reminder to a new best.");
   }, true);
+  // The switches there work, but there's nothing to save them to.
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest || !e.target.closest("#push-all")) return;
+    document.querySelectorAll("#push-k input[type=checkbox]").forEach(function (x) { x.checked = true; });
+    toast("In the real app this is saved for all your devices.");
+  });
   var realFetch = window.fetch;
   // Camera button: send the sample whiteboard photo through the chat's own photo path, no picker.
   var sending = false;
