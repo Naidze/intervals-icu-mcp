@@ -13,12 +13,21 @@ import { timingSafeEqual } from "../util.js";
 import { athleteInfo, getOwner } from "./owner.js";
 import { listRiders, riderEnv, riderRecord, withClaudeKey } from "./rider.js";
 import { runAndTell } from "./notify.js";
+import { checkRides } from "./daily.js";
+import { loadPush } from "./push.js";
+import { sessionAt } from "./manage.js";
 import { tellAfter } from "./reminders.js";
+import { loadPlan } from "./sync.js";
 import type { Day, Env } from "../types.js";
 
 const AUTHORIZE = "https://intervals.icu/oauth/authorize";
 const TOKEN = "https://intervals.icu/api/oauth/token";
 const ACTIVITY_EVENTS = new Set(["ACTIVITY_UPLOADED", "ACTIVITY_ANALYZED", "ACTIVITY_UPDATED"]);
+// Cloudflare stops work done after the answer (waitUntil) 30 s after it. Everything here has to fit in that, a slow AI
+// coach included: the plan update gets what's left of WORK_MS, and isn't started with less than MIN_RUN_MS.
+const WORK_MS = 27000;
+const MIN_RUN_MS = 8000;
+const AGAIN_MS = 4000;
 const STATE_KEY = "train:webhook:state";
 const LINK_KEY = "train:webhook:link";
 
@@ -47,40 +56,64 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
   const riders = await listRiders(env);
   // Whose plan each event is for: the owner's, or an approved rider's (their data is under their athlete id).
   const jobs = new Map();
-  // Whose activity has been analysed (its score and best powers are known): the message about it, see reminders.ts.
-  const analyzed = new Set<string>();
+  // Whose activity is new or analysed again: the message about it, see reminders.ts. A new one may bring only
+  // ACTIVITY_UPLOADED ("New activity uploaded"; ACTIVITY_ANALYZED is "Existing activity re-analyzed"), so either will
+  // do. Nothing is sent twice.
+  const fresh = new Set<string>();
   for (const e of body.events || []) {
     if (!ACTIVITY_EVENTS.has(e?.type)) continue;
     const id = String(e.athlete_id);
     if (owner && (id === String(link?.athleteId) || id === String(owner.athleteId))) {
       jobs.set("", owner);
-      if (e.type === "ACTIVITY_ANALYZED") analyzed.add("");
+      if (e.type !== "ACTIVITY_UPDATED") fresh.add("");
     } else {
       const key = athleteKey(e.athlete_id);
       if (riders[key!]?.approved && !jobs.has(key)) {
         const rec = await riderRecord(env, key);
         if (rec) jobs.set(key, rec);
       }
-      if (jobs.has(key) && e.type === "ACTIVITY_ANALYZED") analyzed.add(key!);
+      if (jobs.has(key) && e.type !== "ACTIVITY_UPDATED") fresh.add(key!);
     }
   }
   if (!jobs.size) return Response.json({ ok: true, used: 0 });
+  const end = Date.now() + WORK_MS;
   const job = (async () => {
     // "Last event" in Settings: at most once an hour (each upload sends two or three events).
     if (jobs.has("")) {
       const last = Date.parse((await env.USERS.get("train:webhook:last").catch(() => null)) || "") || 0;
       if (Date.now() - last > 3600e3) await env.USERS.put("train:webhook:last", new Date().toISOString()).catch(() => null);
     }
+    // The messages first, from a quick look at the activities; the AI coach's update of the plan can take longer than
+    // there is time for, and a message after it would then never go out.
+    const runs: (() => Promise<unknown>)[] = [];
     for (const [riderId, rec] of jobs) {
       try {
-        const { env: renv } = await withClaudeKey(env, riderEnv(env, riderId), riderId, rec);
+        const renv = riderEnv(env, riderId);
         const athlete = await athleteInfo(renv, rec).catch(() => null);
-        const day = today(athlete?.timezone);
-        const plan = await runAndTell(renv, rec, day, athlete?.timezone, { force: true, athlete });
-        if (analyzed.has(riderId)) await tellAfter(renv, rec, day, plan, athlete?.timezone);
-      } catch {
-        // The morning run catches up; don't make Intervals.icu retry.
+        const day = today(athlete?.timezone), tz = athlete?.timezone;
+        runs.push(async () => runAndTell((await withClaudeKey(env, renv, riderId, rec)).env, rec, day, tz, { force: true, athlete, budgetMs: end - Date.now() }));
+        if (!fresh.has(riderId) || !(await loadPush(renv)).subs.length) continue;
+        const look = async () => {
+          const saved = await loadPlan(renv);
+          return saved && (await checkRides(renv, rec, day, saved, athlete?.ftp, true));
+        };
+        let plan = await look();
+        // Its load or score isn't there yet: once more in a moment, then the message goes with what there is.
+        const s = plan && sessionAt(plan, day);
+        if (s?.status === "done" && (!s.actual?.load || s.actual.score == null)) {
+          await new Promise((ok) => setTimeout(ok, AGAIN_MS));
+          plan = await look();
+        }
+        const sent = await tellAfter(renv, rec, day, plan, tz);
+        console.log(`new activity: ${sent ? "message sent" : "no message to send"}`);
+      } catch (e: any) {
+        console.log("message about a new activity failed:", String(e?.message || e));
       }
+    }
+    // The next event, the morning run or a visit to Today catches up on what doesn't fit; don't make Intervals.icu retry.
+    for (const run of runs) {
+      if (end - Date.now() < MIN_RUN_MS) break;
+      await run().catch((e) => console.log("plan update after an activity failed:", String(e?.message || e)));
     }
   })();
   if (exec?.waitUntil) exec.waitUntil(job);

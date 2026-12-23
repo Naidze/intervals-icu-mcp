@@ -5248,6 +5248,49 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
       assert(r.headers.get("location").includes("/day/" + plus(real, 1)) && JSON.parse(store.get("train:plan")).weeks[0].sessions.find((s) => s.date === plus(real, 1)).workoutId === "vo2-5x3", "missed: and moves it");
     }
 
+    // A ride just uploaded (the webhook): the message goes before the AI coach is asked, which can take longer than
+    // Cloudflare lets the work after the answer run. Somewhere it's between 10 and 11 in the morning right now.
+    {
+      const off = new Date().getUTCHours() - 10, zone = off === 0 ? "UTC" : off > 0 ? `Etc/GMT+${Math.min(off, 12)}` : `Etc/GMT-${-off}`;
+      const now = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date()), wk = mondayOf(now);
+      const ride = (x = {}) => ({ id: "w1", name: "Endurance", type: "VirtualRide", start_date_local: now + "T08:00:00", moving_time: 3620, icu_training_load: 40, ...x });
+      const info = store.get("train:athlete"), link = store.get("train:webhook:link"), was = [MOCKA, curves, MOCKS];
+      MOCKS = [{ type: "watts", data: Array(3620).fill(150) }, { type: "time", data: Array.from({ length: 3620 }, (_, i) => i) }];
+      store.set("train:athlete", JSON.stringify({ ...JSON.parse(info), timezone: zone, at: Date.now() }));
+      store.set("train:webhook:link", JSON.stringify({ athleteId: "i77" }));
+      curves = { secs: [], curves: [] };
+      let asked = null, hang;
+      const slow = { ...env, INTERVALS_WEBHOOK_SECRET: "hooksecret", GEMINI_API_KEY: "", AI_FIRST: "", AI: { run: () => ((asked ??= sent.length), hang) } };
+      const planned = (extra = {}) => put({ ...planOf([], { aiDaily: true, adaptedOn: now, ridesCheckedAt: new Date().toISOString(), ...extra }), weeks: [{ n: 1, start: wk, phase: "base", recovery: false, sessions: [S1(now, "end-60", "planned", { role: "endurance" })] }] });
+      const event = async (type) => {
+        let work, no;
+        asked = null;
+        hang = new Promise((_, rej) => (no = rej));
+        hang.catch(() => null);
+        const res = await worker.fetch(new Request(O + "/watts-next/webhook", { method: "POST", body: JSON.stringify({ secret: "hooksecret", events: [{ type, athlete_id: "i77" }] }) }), slow, { waitUntil: (x) => (work = x) });
+        for (let i = 0; i < 800 && asked == null; i++) await new Promise((ok) => setTimeout(ok, 10));
+        const before = asked;
+        no(new Error("busy"));
+        await work;
+        return { status: res.status, before };
+      };
+      planned(); setPush({ on: ["done"], off: ["best"] }); sent.length = 0; MOCKA = [ride()];
+      let e = await event("ACTIVITY_UPLOADED");
+      assert(e.status === 200 && e.before === 1 && sent.length === 1 && (await last()).title.includes("for Endurance 60"), "webhook: a ride's message is out before the AI coach is asked: " + JSON.stringify(e));
+      e = await event("ACTIVITY_ANALYZED");
+      assert(sent.length === 1, "webhook: the analysis a minute later doesn't send it again");
+      planned(); setPush({ on: ["done"], off: ["best"] }); sent.length = 0;
+      e = await event("ACTIVITY_ANALYZED");
+      assert(e.before === 1 && sent.length === 1, "webhook: the same when only the analysis is sent: " + JSON.stringify(e));
+      planned(); setPush({ on: ["done"], off: ["best"] }); sent.length = 0; MOCKA = [ride({ icu_training_load: null })];
+      setTimeout(() => (MOCKA = [ride()]), 2000);
+      await event("ACTIVITY_UPLOADED");
+      assert(sent.length === 1 && (await last()).body.includes("40 TSS"), "webhook: a load that comes a moment later is waited for: " + show(await last()));
+      if (info) store.set("train:athlete", info); else store.delete("train:athlete");
+      if (link) store.set("train:webhook:link", link); else store.delete("train:webhook:link");
+      [MOCKA, curves, MOCKS] = was;
+    }
+
     // Nothing due: the hourly run asks nobody anything beyond the push records.
     setPush({ on: [], off: ["change", "best", "week"] });
     const at2 = calls.length;

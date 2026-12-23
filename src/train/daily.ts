@@ -266,9 +266,10 @@ const RIDE_CHECK_MS = 3 * 60 * 1000;
 export const ridesCheckDue = (plan: Plan, now = Date.now()) => !!plan && !(plan.ridesCheckedAt && now - Date.parse(plan.ridesCheckedAt) < RIDE_CHECK_MS);
 // What a ride check can change on the pages: each ride's status, workout and score, runs and strength sessions.
 export const ridesSig = (plan: Plan) => JSON.stringify([allSessions(plan || { weeks: [] }).map((s) => [s.date, s.status, s.workoutId, s.actual?.score ?? null, !!s.actual?.zones]), Object.keys(plan?.lifts || {}), Object.values(plan?.extras || {}).map((l: any[]) => l.map((x) => [x.id, !!x.zones])), plan?.liftMain || null, plan?.runs || null]);
-export async function checkRides(env: Env, owner: any, today: Day, plan: Plan, ftp: any = null) {
+// force: an activity just came in (the webhook), so look now even when a page visit looked a minute ago.
+export async function checkRides(env: Env, owner: any, today: Day, plan: Plan, ftp: any = null, force = false) {
   if (!plan || !owner) return plan;
-  if (!ridesCheckDue(plan)) return plan;
+  if (!force && !ridesCheckDue(plan)) return plan;
   let acts = await withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`), 6000, "data").catch(() => null);
   if (!Array.isArray(acts)) return plan;
   // Fill from Garmin when Intervals.icu returned stubs, or the morning run found it leaving Garmin data out.
