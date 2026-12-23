@@ -1,17 +1,35 @@
 // Settings, Notifications: turn the coach's messages on for this device, pick which ones it sends, and try one.
 // Whether this device is on is only known in the browser (PUSH_JS); the switches are the rider's, for all devices.
 
-import type { Kind, PushRecord } from "./push.js";
+import { type Kind, type PushRecord, REMIND_AT, REMIND_HOURS, isOn } from "./push.js";
 
-const KINDS: [Kind, string, string][] = [
-  ["change", "Changed workout", "Your night or a new activity changed today's workout."],
-  ["best", "New best", "A ride with your best power in two months or more."],
-  ["week", "Your week", "Sunday at 7 pm: how it went and what comes next."],
+const GROUPS: [string, [Kind, string, string][]][] = [
+  ["Your workouts", [
+    ["change", "Changed workout", "Your night or a new activity changed today's workout."],
+    ["tonight", "Workout reminder", "Today's workout, if it's still open."],
+    ["done", "Workout done", "Your score and what stood out, minutes after upload."],
+    ["big", "Big day tomorrow", "The evening before a long or hard workout: what to eat and pack."],
+    ["missed", "Missed workout", "The next morning: where it still fits, or let it go."],
+  ]],
+  ["Your body", [
+    ["ready", "Morning readiness", "Your score, the main reason and today's plan."],
+    ["warn", "Take it easy", "Resting heart rate or HRV has been off for three days."],
+    ["mob", "Mobility", "About 10 minutes on a rest day or after a hard workout, at most every third day."],
+  ]],
+  ["Goals and progress", [
+    ["week", "Your week", "Sunday at 7 pm: how it went and what comes next."],
+    ["best", "New best", "A ride with your best power in two months or more."],
+    ["mile", "Milestones", "Every 100 hours in a year, 10 workouts in a row, highest fitness."],
+    ["event", "Event countdown", "4 weeks, a week and a day before."],
+    ["phase", "New training phase", "The day before it starts, and what changes."],
+  ]],
 ];
+const HOURS = Array.from({ length: REMIND_HOURS[1] - REMIND_HOURS[0] + 1 }, (_, i) => REMIND_HOURS[0] + i);
+const KINDS = GROUPS.flatMap(([, list]) => list);
 
 // The Settings row's value on a device that's on.
 export const kindsOn = (rec: PushRecord) => {
-  const n = KINDS.filter(([k]) => !(rec.off || []).includes(k)).length;
+  const n = KINDS.filter(([k]) => isOn(rec, k)).length;
   return n === KINDS.length ? "On" : n ? `${n} of ${KINDS.length} on` : "All off";
 };
 
@@ -28,6 +46,11 @@ function show(s){$("push-s").textContent=T[s];b.hidden=s!=="on"&&s!=="off";b.dis
 function err(m){var e=$("push-e");e.textContent=m||"";e.hidden=!m}
 function post(p,x){return fetch(B+"/push/"+p,{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify(x)}).then(function(r){return r.json()})}
 function key(){var s=atob(c.dataset.key.replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(s,function(x){return x.charCodeAt(0)})}
+var f=$("push-k"),m=$("push-m"),last=Promise.resolve(),n=0;
+function save(){var x=new FormData(f),i=++n;x.set("js","1");m.className="note";m.textContent="Saving...";
+last=last.then(function(){return fetch(f.action,{method:"POST",credentials:"same-origin",body:x})}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(o){if(!o.ok)throw 0;c.dataset.on=o.on;if(b.dataset.s==="on")show("on");if(i===n){m.className="ok";m.textContent="Saved for all your devices."}}).catch(function(){if(i===n){m.className="err";m.textContent="That wasn't saved. Check your connection and try again."}})}
+f.onchange=save;
+$("push-all").onclick=function(){f.querySelectorAll("input[type=checkbox]").forEach(function(x){x.checked=true});save()};
 if(!("serviceWorker"in navigator)||!("PushManager"in window)||!("Notification"in window))return show(ios?"ios":"no");
 if(Notification.permission==="denied")return show("denied");
 navigator.serviceWorker.getRegistration(B+"/").then(function(r){return r&&r.pushManager.getSubscription()}).then(function(s){sub=s;show(s&&known.indexOf(s.endpoint)>=0?"on":"off")}).catch(function(){show("off")});
@@ -44,7 +67,6 @@ if(o.gone)show("off");err(o.gone?"This device had stopped listening. Turn notifi
 })()`;
 
 export function PushCard({ base, rec, pub, url }: { base: string; rec: PushRecord; pub: string; url: URL }) {
-  const off = new Set(rec.off || []);
   return (
     <div id="pushcard" data-on={kindsOn(rec)} data-base={base} data-key={pub} data-known={JSON.stringify(rec.subs.map((s) => s.endpoint))}>
       <div class="acct">
@@ -55,23 +77,39 @@ export function PushCard({ base, rec, pub, url }: { base: string; rec: PushRecor
         <button class="small" type="button" id="push-b" hidden>Turn on</button>
       </div>
       <p class="err mb-0" id="push-e" role="alert" hidden></p>
-      <form method="post" action={`${base}/settings/push`} class="mt-[14px]">
-        <div class="opts">
-          {KINDS.map(([k, title, sub]) => (
-            <label class="opt">
-              <input type="checkbox" name={k} value="1" checked={!off.has(k)} onchange="this.form.requestSubmit()" />
-              <span>
-                <b>{title}</b>
-                <small>{sub}</small>
-              </span>
-            </label>
-          ))}
-        </div>
+      <form method="post" action={`${base}/settings/push`} id="push-k">
+        {GROUPS.map(([name, list]) => (
+          <fieldset class="m-0 mt-5 p-0 border-0 min-w-0">
+            <legend class="p-0 mb-2 font-semibold">{name}</legend>
+            <div class="opts">
+              {list.map(([k, title, sub]) => (
+                <label class="opt">
+                  <input type="checkbox" name={k} value="1" checked={isOn(rec, k)} />
+                  <span class="grow">
+                    <b>{title}</b>
+                    <small>{sub}</small>
+                  </span>
+                  {k === "tonight" ? (
+                    <select name="hour" aria-label="Time of the workout reminder" class="w-auto self-center">
+                      {HOURS.map((h) => (
+                        <option value={String(h)} selected={h === (rec.hour ?? REMIND_AT)}>{`${h}:00`}</option>
+                      ))}
+                    </select>
+                  ) : null}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ))}
         <noscript>
           <button type="submit" class="mt-3">Save</button>
         </noscript>
       </form>
-      {url.searchParams.get("push") ? <p class="ok mx-0 mt-2.5 mb-0">Saved for all your devices.</p> : null}
+      <p class="ok mx-0 mt-2.5 mb-0" id="push-m" role="status">{url.searchParams.get("push") ? "Saved for all your devices." : ""}</p>
+      <div class="cardfoot">
+        <span>At most two reminders a day. A changed workout, a new best and Your week can come on top.</span>
+        <button class="ghost small" type="button" id="push-all">Turn on all</button>
+      </div>
       <div class="cardfoot" id="push-t" hidden>
         <span>See what a message looks like on this device.</span>
         <button class="ghost small" type="button" id="push-tb">Send</button>

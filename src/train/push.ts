@@ -18,11 +18,20 @@ export interface PushSub {
   sid?: string;
   at: string;
 }
-export type Kind = "change" | "best" | "week";
+// The first three are on unless turned off; the others (reminders.ts) are off until the rider turns them on.
+export const FIRST_KINDS = ["change", "best", "week"] as const;
+export const MORE_KINDS = ["done", "tonight", "big", "missed", "ready", "warn", "event", "phase", "mile", "mob"] as const;
+export type Kind = (typeof FIRST_KINDS)[number] | (typeof MORE_KINDS)[number];
 export interface PushRecord {
   subs: PushSub[];
-  /** Kinds the rider turned off. */
+  /** Kinds the rider turned off (of FIRST_KINDS). */
   off?: Kind[];
+  /** Kinds the rider turned on (of MORE_KINDS). */
+  on?: Kind[];
+  /** The hour of the reminder of today's workout (REMIND_AT unless picked). */
+  hour?: number;
+  /** How many reminders (reminders.ts) went out on a day, and whether the morning one did. */
+  day?: { date: string; n: number; morning?: true };
   /** What was last sent of each kind, so nothing is sent twice. */
   sent?: Partial<Record<Kind, string>>;
   /** A changed workout held back until the morning (notify.ts). */
@@ -48,6 +57,12 @@ export const loadPush = async (env: Env): Promise<PushRecord> => {
   return rec?.subs ? rec : { ...rec, subs: [] };
 };
 export const savePush = (env: Env, rec: PushRecord) => env.USERS.put(PUSH_KEY, JSON.stringify(rec));
+
+/** The rider has a device signed up and wants this kind. */
+export const wants = (rec: PushRecord, kind: Kind) => rec.subs.length > 0 && isOn(rec, kind);
+export const isOn = (rec: PushRecord, kind: Kind) => ((FIRST_KINDS as readonly string[]).includes(kind) ? !rec.off?.includes(kind) : !!rec.on?.includes(kind));
+export const REMIND_AT = 17;
+export const REMIND_HOURS = [6, 21]; // the first and last hour to pick from
 
 // ---------- bytes ----------
 

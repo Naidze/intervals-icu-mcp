@@ -100,6 +100,22 @@ export function readiness(wellness: any, garmin: any = null, checkin: any = null
   return { score, band, reasons, form, hasData: reasons.length > 0 || hrv != null || sleep != null };
 }
 
+// Resting heart rate or HRV off the rider's norm three days in a row (today included): often the first sign of an
+// illness or too much load. days: as for readiness. The norm is the average of the days before those three.
+const STRAIN_DAYS = 3;
+export function strainOf(days: any[]): { rhr?: number; hrv?: number } | undefined {
+  const last = days.slice(-STRAIN_DAYS), prior = days.slice(0, -STRAIN_DAYS);
+  if (last.length < STRAIN_DAYS || addDays(last[0].id, STRAIN_DAYS - 1) !== last[STRAIN_DAYS - 1].id) return undefined;
+  const off = (field: string) => {
+    const base = prior.map((d) => num(d[field])).filter((v) => v), now = last.map((d) => num(d[field])).filter((v) => v);
+    return base.length >= 10 && now.length === STRAIN_DAYS ? { base: avg(base)!, now: now as number[] } : null;
+  };
+  const r = off("restingHR"), h = off("hrv");
+  const rhr = r && r.now.every((v) => v >= r.base + 4) ? Math.round(avg(r.now)! - r.base) : 0;
+  const hrv = h && h.now.every((v) => v <= h.base * 0.88) ? Math.round((1 - avg(h.now)! / h.base) * 100) : 0;
+  return rhr || hrv ? { ...(rhr ? { rhr } : {}), ...(hrv ? { hrv } : {}) } : undefined;
+}
+
 // Commutes: flagged as such in Intervals.icu, or named like one. They count for load and fatigue, but never stand
 // in for a planned workout.
 export const isCommute = (a: any) => !!a?.commute || /commut|to work|from work|į darbą|iš darbo/i.test(a?.name || "");
