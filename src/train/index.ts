@@ -14,6 +14,7 @@ import { cleanOwn, copyOf, deleteOwn, finishGym, gymAhead, gymById, gymItems, gy
 import { exerciseById } from "./exercises.js";
 import { exercisePage, exercisesPage, figureHtml, buildPage, gymLibraryPage, sessionPage } from "./gympages.js";
 import { logChanges } from "./adapt.js";
+import { firstSteps, loadStart, lookAround, markStep, stepAction } from "./firststeps.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
 import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, gymToday, suggestToday } from "./suggest.js";
 import { dailyHome, setupPage } from "./suggestpage.js";
@@ -177,6 +178,7 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
   // Every AI job the rider sees (chat, Today's note, morning review, plan builds) uses it first.
   // A page's reads all start together (they used to wait for each other, ~100-200 ms each when not cached nearby).
   if (method === "GET") prefetch(env.USERS, pageKeys(path, localDay(request.cf?.timezone)).filter((k) => rider.isOwner || k !== "train:claude-key"));
+  if (method === "GET" && path === "/" && !rider.isOwner) prefetch(env.USERS, ["train:start"]);
   let claudeKey: any = null;
   // The Claude key and the athlete info don't depend on each other: read both at once.
   const [key, athlete] = await Promise.all([
@@ -277,7 +279,7 @@ async function ridesCheck(res: any, base: any, ready = false, snap = false) {
 }
 
 // These run the daily update themselves (which writes the note), or don't touch the plan.
-const NO_RENEW = new Set(["/refresh", "/checkin", "/night", "/plan", "/logout", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
+const NO_RENEW = new Set(["/refresh", "/checkin", "/first-steps", "/night", "/plan", "/logout", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
 
 async function signedIn(request: any, env: Env, base: string, path: string, exec: any, { url, method, owner, athlete, ctx, today }: any) {
   // Fetched ahead by the service worker, not opened by the rider: the saved page only, no updates, no AI.
@@ -305,21 +307,29 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     // The debrief needs the trace, so it follows it while the other reads run beside them. While the day's first
     // update runs it is left out: the page reloads by itself when that's done.
     const ride = plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null;
-    const [trace, debrief, liftTrace, gsnap, te, thrSkip] = await Promise.all([
+    // New riders' first steps (firststeps.tsx).
+    const starting = ctx.isOwner ? null : loadStart(env);
+    const guideFor = async (how: any) => firstSteps(ctx, await starting, { ...how, warm, ua: request.headers.get("user-agent") || "" }).catch(() => null);
+    const [trace, debrief, liftTrace, gsnap, te, thrSkip, guide] = await Promise.all([
       ride,
       ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
       plan && garminFor(owner) ? getSnapshot(env, today) : null,
       plan && garminFor(owner) ? getTE(env, today) : null,
       plan && garminFor(owner) ? getThrSkip(env) : null,
+      plan ? guideFor({ plan }) : null,
     ]);
     if (!plan) {
       const st = await loadSuggest(env);
-      if (st.prefs && owner) return suggestHome(ctx, st, today);
-      return noPlanHome(base, athlete, ctx.ftp, !owner);
+      if (st.prefs && owner) return suggestHome({ ...ctx, guide: await guideFor({ prefs: st.prefs }) }, st, today);
+      return noPlanHome(base, athlete, ctx.ftp, !owner, owner && (await starting) ? await lookAround(owner, today) : null);
     }
-    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, te, thrSkip }, plan, today);
+    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, te, thrSkip, guide }, plan, today);
     return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today)) ? ridesCheck(res, base, true) : res;
+  }
+  if (path === "/first-steps" && method === "POST") {
+    if (!ctx.isOwner) await stepAction(env, await request.formData());
+    return redirect(base + "/");
   }
   // Looks for rides uploaded since the last check (Intervals.icu, at most every 3 min) after a page has shown; the
   // page reloads only when something changed.
@@ -409,6 +419,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     const feel = Number(form.get("pick") || (form.get("set") === "0" ? 0 : form.get("feel")));
     const prev: any = (await getCheckin(env, today)) || {};
     await putCheckin(env, today, { feel: feel >= 1 && feel <= 5 ? feel : prev.feel || null, sick: form.get("sick") === "1", at: new Date().toISOString() });
+    if (!ctx.isOwner) await markStep(env, "checkin").catch(() => null);
     if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => report(env, DAILY, e));
     return redirect(base + "/");
   }
