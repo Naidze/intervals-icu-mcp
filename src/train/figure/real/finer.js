@@ -103,6 +103,16 @@ const instep = (o) => {
   return { to: out.R.to.clone().lerp(to, k), el: V(-1, 0.1, 0.5), hd, pm, k, curl: [30, 62, 62, 62, 62].map((c) => 20 + (c - 20) * k) };
 };
 
+// One dumbbell, the forearm hanging straight down all the way while the elbow goes up and back past the hip (`k`: 0-1). The other
+// hand flat on the bench.
+const oneRow = (k) => ({ z, B, at, out, long: [upper, fore] }) => {
+  const S = B.scale;
+  if (z < 0) return { to: V(38 * S, (37.5 + 3.4) * S, at.z), el: V(-1, 0.2, -0.5), hd: V(1, 0, 0.12).normalize(), pm: V(0, -1, 0), curl: [-18, -3, -3, -3, -1] };
+  const a = (15 + 93 * k) * (Math.PI / 180), elbow = at.clone().add(V(-Math.sin(a), -Math.cos(a), 0.12 + 0.1 * k).setLength(upper)), to = elbow.clone().add(V(0.03, -1, 0).setLength(fore * 0.998));
+  out.grip = { at: to.clone().add(V(0, -9.2 * S, -3.4 * S)) };
+  return { to, el: V(-1, 0.1, 0.3), hd: V(0, -1, 0), pm: V(0, 0, -1), curl: [46, 74, 76, 78, 80] };
+};
+
 // One hand a fist in front of the chest, the other one round it.
 const clasped = ({ z, chest, B }) => {
   const S = B.scale, near = z > 0, hd = V(near ? 0.3 : -0.15, 0.55, near ? -0.85 : 0.85).normalize(), pm = V(-1, near ? -0.1 : 0, near ? -0.35 : -0.2);
@@ -121,6 +131,7 @@ const FINER = {
   backsquat: squat(17.7, 22), frontsquat: (k) => ({ ...squat(17.7, 24)(k), fingers: [95, 52, 56, 58, 60] }), airsquat: squat(17.7, 24), jumpsq: (k) => ({ gaze: 0.5 }),
   deepsq: (k) => ({ ...squat(19, 30)(k), hand: clasped }), russian: () => ({ hand: clasped }), situp: () => ({ hand: hug(0.75), fingers: [10, 24, 26, 28, 30] }),
   sumo: () => ({ toes: 40, gaze: 0.5 }),
+  onerow: (k) => ({ hand: oneRow(k), gaze: 0.7 }), situppress: () => ({ gaze: 0.9 }),
   triext: (k) => ({ hand: overhead(k), fingers: [40, 20, 20, 22, 26] }),
   ...Object.fromEntries("gluteb bridge gmarch hamwalk".split(" ").map((id) => [id, () => ({ gaze: 0.62 })])),
   ...Object.fromEntries("child dog lats abwheel superman hollow".split(" ").map((id) => [id, () => ({ el: [-0.25, 0.1, 1] })])),

@@ -17,7 +17,7 @@ const MID = { u: 55 * RAD, f: 40 * RAD, t: 111 * RAD };
 // What rests on the floor or a seat: the body settles on it, whatever the size of the person. `leg`: the kneeling shin
 // comes along; `arm`: they lean on a forearm. Seats: how high, in poses.ts centimetres.
 const RESTS = Object.fromEntries([
-  ..."deadbug gluteb bridge gmarch hamwalk floorpress crunch situp russian legraise hollow superman hamst fig4 knee butterfly seattwist lyingtwist cobra clam sideleg".split(" ").concat(LYING).map((id) => [id, {}]),
+  ..."deadbug gluteb bridge gmarch hamwalk floorpress crunch situp situppress russian legraise hollow superman hamst fig4 knee butterfly seattwist lyingtwist cobra clam sideleg".split(" ").concat(LYING).map((id) => [id, {}]),
   ..."kneepush birddog openrot adductor child lats nordic hipflex anklerock pigeon abwheel".split(" ").map((id) => [id, { leg: 1 }]),
   ..."plank sideplank".split(" ").map((id) => [id, { arm: 1 }]), ["copenhagen", { arm: 1, foot: 43 }],
   ["benchpress", { seat: 41.9 }], ["latpull", { seat: 39 }], ["cablerow", { seat: 32.5 }], ["legext", { seat: 42.5 }], ["legcurl", { seat: 42.5 }],

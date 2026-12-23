@@ -4436,6 +4436,16 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(id("Squats") === "airsquat" && id("Pritūpimai", true) === "backsquat", "board: squats with a weight are on the back");
   assert(["Turkish get-up", "Sled push", "Hack squat", "Landmine press", "", null].every((n) => id(n) === null), "board: what the library doesn't have is never guessed");
   assert(JSON.stringify(readLine("2) Lenta: 3x45s")) === '{"text":"2) Lenta: 3x45s","name":"Lenta","sets":3,"reps":null,"seconds":45,"weight":"","rest_seconds":null,"note":""}' && readLine("RDL 4 x 8, 60 kg").weight === "60 kg", "board: a plain line reads as an exercise");
+  // A real board (2026-12-23): "PO 3 PRIĖJIMUS" on top, the reps after each name, "x2" for both sides.
+  const real = { "ONE LEG DL x2 ×12": "slrdl", "DUMBBELL SIT-UP TO PRESS ×12": "situppress", "PALOFF PRESS x2 ×20": "pallof", "ONE ARM ROW x2 ×12": "onerow", "ŠUOLIAI ×6": "jumpsq" };
+  assert(Object.entries(real).every(([l, x]) => id(readLine(l).name) === x), `board: a real board is read (${Object.keys(real).map((l) => id(readLine(l).name))})`);
+  assert(["SL RDL", "1-leg deadlift", "Single leg DLs", "One-legged deadlift", "DB row", "SA DB row", "1 arm row", "KB swings", "DB curls", "BB squat"].map((n) => id(n)).join() === "slrdl,slrdl,slrdl,slrdl,row,onerow,onerow,kbswing,curl,backsquat", "board: gym shorthand is written out");
+  const rb = photoSession({ exercises: Object.keys(real).map((text) => ({ text, name: "?", sets: 3, reps: Number(text.match(/\d+$/)[0]), note: / x2 /.test(text) ? "x2" : "" })).concat({ text: "ONE ARM SNATCH x2 ×8", name: "One-arm snatch", sets: 3, reps: 8, note: "x2" }) }, "Jingle", "2026-12-23", []);
+  assert(rb.items.map((i) => i.id || "-").join() === "slrdl,situppress,pallof,onerow,jumpsq,-" && rb.items.every((i) => !i.note) && [0, 2, 3, 5].every((i) => /each side/.test(rb.items[i].dose)) && rb.items[5].n === "ONE ARM SNATCH", "board: x2 means each side, and stays out of the names");
+  assert(readLine("Plank ×2").reps === 2 && readLine("Squat 3 x 2 x 100 kg").sets === 3 && readLine("Squat 3x2x12").sets === 3 && readLine("Squat 3x2x12").reps === 12 && readLine("Squats 4x8").name === "Squats", "board: sets, sides and weights aren't mixed up");
+  const longs = new Map();
+  for (const x of EXERCISES) for (const a of [x.n, ...x.aka]) { const k = matchExercise(a)?.id; if (k !== x.id) longs.set(a, k); }
+  assert([...longs.keys()].every((a) => /^(squat|squats|pritūpimai|bridge|rdl|calf raises)$/i.test(a)), `board: every other name finds its own exercise (${[...longs]})`);
   const t0 = "2026-12-21";
   const o = { kind: "strength", name: "Jėga", date: t0, lines: [], note: "10 min easy bike first.", exercises: [
     { text: "Pritūpimai 4x5 80kg", name: "Squat", sets: 4, reps: 5, weight: "80kg", rest_seconds: 120 }, { text: "Rogės 4x max", name: "Sled push", sets: 4, reps: null, note: "as many as you can" },

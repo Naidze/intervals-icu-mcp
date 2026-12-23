@@ -15,7 +15,7 @@ const GRIP = {
   "bar-h": [Z, -1], "bar-hip": [Z, -1], "bar-sh": [Z, -1], "bar-fr": [Z, -1], "bar-up": [Z, -1], "bench-p": [Z, -1], "pull-m": [Z, -1], wheel: [Z, -1], kb: [Z, -1],
   "db-h": [X, "in"], "db-z": [Z, 1], dip: [X, "in"], "band-p": [Y, "in"], "band-s": [Y, "in"], "band-h": [Y, "in"], "row-m": [Y, "in"], "press-m": [X, "in"], "ext-m": [X, "in"], "curl-m": [X, "in"],
 };
-const OWN = { chinup: [Z, 1], press: [Z, -1], floorpress: [Z, -1], dbrdl: [Z, -1] };
+const OWN = { chinup: [Z, 1], press: [Z, -1], floorpress: [Z, -1], situppress: [Z, -1], dbrdl: [Z, -1] };
 /** Both hands on one bar, so they stay level. */
 const ONE_BAR = new Set(["bar-h", "bar-hip", "bar-sh", "bar-fr", "bar-up", "bench-p", "pull-m", "wheel", "kb", "band-s", "row-m"]);
 /** Things that stand still: the body comes to them. */
