@@ -191,6 +191,13 @@ assert(r.body.result.protocolVersion === "2025-11-25", "unknown version falls ba
 r = await rpc(tTomas, { jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
 assert(r.body.result.protocolVersion === "2025-11-25", "missing version falls back to newest");
 assert(r.body.result.serverInfo.title && r.body.result.serverInfo.version, "serverInfo has title and version");
+assert(r.body.result.serverInfo.icons.every((i) => /^https:\/\/watts-next\.cc\/icon-\d+\.png$/.test(i.src) && i.sizes[0] === i.src.match(/\d+/)[0] + "x" + i.src.match(/\d+/)[0]), "serverInfo has the logo");
+{
+  const { readFileSync } = await import("node:fs");
+  const ico = readFileSync("public/favicon.ico");
+  assert(ico.readUInt16LE(2) === 1 && Array.from({ length: ico.readUInt16LE(4) }, (_, i) => ico[6 + 16 * i]).includes(48), "favicon.ico is an icon with a 48 px picture");
+  assert((await (await req("/join")).text()).includes('rel="icon" type="image/png" sizes="192x192" href="https://watts-next.cc/icon-192.png"'), "the connector's pages show the logo");
+}
 let hr = await mcpReq(tTomas, { jsonrpc: "2.0", id: 2, method: "ping" }, { "mcp-protocol-version": "2025-11-25" });
 assert(hr.status === 200 && hr.headers.get("content-type").includes("application/json") && (await hr.json()).result, "2025-11-25 header accepted, plain JSON reply even when SSE is acceptable");
 hr = await mcpReq(tTomas, { jsonrpc: "2.0", id: 2, method: "ping" }, { "mcp-protocol-version": "1999-01-01" });
