@@ -1,0 +1,129 @@
+/* A new rider's first steps on top of Today, and what Watts Next can see on their first page (firststeps.tsx). */
+.fsteps {
+  margin: 0 0 28px;
+  padding: 16px 16px 6px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg));
+}
+.fs-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.fs-top h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.fs-top form {
+  margin: 0;
+}
+button.fs-off {
+  margin: -8px;
+  padding: 8px;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+.fsteps ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.fsteps li {
+  display: flex;
+  gap: 12px;
+  padding: 7px 0;
+}
+.fsteps li > div {
+  flex: 1;
+  min-width: 0;
+}
+.fsteps li > i,
+.seen > i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--muted) 55%, transparent);
+  color: var(--muted);
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+.fsteps li b {
+  font-weight: 500;
+  color: var(--muted);
+}
+.fsteps li.now b {
+  font-weight: 650;
+  color: var(--ink);
+}
+.fsteps li.now > i,
+.fsteps li.did > i,
+.seen.have > i {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.fsteps li p {
+  margin: 2px 0 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.fsteps li form {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 6px;
+}
+.fs-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* On the home screen already: only the notifications are left. */
+.fs-app {
+  display: none;
+}
+@media (display-mode: standalone) {
+  .fs-app {
+    display: inline;
+  }
+  .fs-web {
+    display: none;
+  }
+}
+.seenlist {
+  margin-top: 32px;
+}
+.seenlist h2 {
+  margin: 0 0 12px;
+}
+.actrow.seen {
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 12px;
+}
+.actrow.seen > span {
+  flex: 1;
+}
+.actrow.seen > .btn {
+  align-self: center;
+}
+.seen:not(.have) > i {
+  border-color: var(--z5);
+  color: color-mix(in srgb, var(--z5) 75%, var(--ink));
+}
+#checkin {
+  scroll-margin-top: 72px;
+}

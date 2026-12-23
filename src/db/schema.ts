@@ -19,7 +19,7 @@ export const TABLES = {
   checkins: ["rider_id", "day"],
   activity_data: ["rider_id", "kind", "ref"], // kind: ride | lift | te (graphs, debrief, training effect); ref: <day> or <day>:<activity>
   notification_settings: ["rider_id"], // devices signed up, kinds switched on or off, reminder hour, what was last sent
-  rider_settings: ["rider_id", "name"], // phone tabs, gym kit, own sessions, weights lifted, run pace, HR zones, facts for the coach...
+  rider_settings: ["rider_id", "name"], // phone tabs, gym kit, own sessions, weights lifted, run pace, HR zones, facts for the coach, first steps...
   ai_usage: ["rider_id", "name"], // AI allowance per day, Claude tokens per month
   app_state: ["name"], // shared: owner pick, webhook link, push key, progress of the copy from KV
 } as const;
@@ -114,7 +114,7 @@ export const KV_ONLY = ["train:garmin:", "train:athlete", "train:ai-cool", "trai
 const kvOnly = (k: string) => KV_ONLY.some((p) => (p.endsWith(":") ? k.startsWith(p) : k === p || k === p + "-why"));
 
 const OWNER = "owner"; // rider_id of the owner, whose keys carry no athlete id
-const SETTINGS = new Set(["tabs", "kit", "figure", "gym", "weights", "runpace", "runby", "hrzones", "hrbefore", "thrskip", "gftp", "claude-key", "brain", "suggest"]);
+const SETTINGS = new Set(["tabs", "kit", "figure", "gym", "weights", "runpace", "runby", "hrzones", "hrbefore", "thrskip", "gftp", "claude-key", "brain", "suggest", "start"]);
 const SHARED_STATE = new Set(["owner", "vapid", "webhook:link", "webhook:last"]);
 
 // Where a key's data is in the database; null for a key that stays in KV.

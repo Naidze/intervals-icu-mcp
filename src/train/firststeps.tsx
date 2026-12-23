@@ -1,0 +1,254 @@
+// A new rider's first days: what Watts Next can already read (on the page that asks how they want to train), and a
+// short list of first steps on top of Today until they're done or skipped.
+//
+// KV train:start { at, done: [step ids], off }: made when the owner approves a rider (approveRider, rider.ts), so only
+// new riders ever have one. A step is done when the data says so, or when the rider says so. Its wording follows the
+// "You're in" email (mail.ts).
+
+import { addDays } from "../util.js";
+import { WATTS_HOST } from "../config.js";
+import { intervals } from "../intervals/api.js";
+import { withTimeout } from "./gemini.js";
+import { isStub } from "./garminfill.js";
+import { refreshAthlete } from "./owner.js";
+import { isRunGoal } from "./plan.js";
+import { loadPush } from "./push.js";
+import { fmtPace, isRideActivity, isRunActivity, paceAt } from "./sport.js";
+import { SYNC_DAYS } from "./sync.js";
+import type { Child } from "./jsx.js";
+import type { Prefs } from "./suggest.js";
+import type { Env } from "../types.js";
+
+export const START_KEY = "train:start";
+const ICU_SETTINGS = "https://intervals.icu/settings";
+const STEP_IDS = ["numbers", "checkin", "device", "phone"] as const;
+type StepId = (typeof STEP_IDS)[number];
+export interface Start {
+  at: string;
+  done: StepId[];
+  off?: boolean;
+}
+
+/** The rider's first steps, or null: not a new rider, or finished with them. */
+export async function loadStart(env: Env): Promise<Start | null> {
+  const s = await env.USERS.get<any>(START_KEY, "json").catch(() => null);
+  return s && !s.off ? { at: s.at, done: Array.isArray(s.done) ? s.done : [] } : null;
+}
+const saveStart = (env: Env, s: Start) => env.USERS.put(START_KEY, JSON.stringify(s));
+
+/** Tick a step off. Nothing happens for riders without first steps. */
+export async function markStep(env: Env, step: string) {
+  const s = await loadStart(env), id = STEP_IDS.find((x) => x === step);
+  if (s && id && !s.done.includes(id)) await saveStart(env, { ...s, done: [...s.done, id] });
+}
+/** The buttons on the list: one step done or skipped, or all of them. */
+export async function stepAction(env: Env, form: any) {
+  if (form.get("do") !== "off") return markStep(env, String(form.get("step") || ""));
+  const s = await loadStart(env);
+  if (s) await saveStart(env, { ...s, off: true });
+}
+
+// ---------- the list on Today ----------
+
+interface Step {
+  id: StepId | "goal";
+  title: string;
+  done: boolean;
+  text?: Child;
+  go?: Child; // the button that does it
+  skip?: string; // the button that ticks it off
+}
+
+/** The list for Today, or null when there's nothing (left) to show. plan or prefs: how they train. ua: the browser.
+ *  warm: fetched ahead, so nothing is asked from Intervals.icu. */
+export async function firstSteps({ env, base, owner, athlete, exec }: any, start: Start | null, { plan = null, prefs = null, ua = "", warm = false }: { plan?: any; prefs?: Prefs | null; ua?: string; warm?: boolean }) {
+  if (!start) return null;
+  const did = (id: StepId) => start.done.includes(id);
+  // Just back from connecting a device in Intervals.icu, or from setting the FTP there: don't wait for the hourly read.
+  const sport = plan ? (isRunGoal(plan.goal) ? "run" : "ride") : prefs?.sport || "ride";
+  const lacks = (a: any) => ({ ftp: sport !== "run" && !a?.ftp, pace: sport !== "ride" && !(a?.runPace || a?.myPace) });
+  const linked = (a: any) => !!a?.sendsTo?.length;
+  const open = (a: any) => (!did("device") && !linked(a)) || (!did("numbers") && (lacks(a).ftp || lacks(a).pace));
+  if (owner && !warm && open(athlete) && Date.now() - (athlete?.at || 0) > 60e3) athlete = (await withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null)) || athlete;
+  const push = did("phone") ? null : await loadPush(env).catch(() => null);
+
+  const need = did("numbers") ? { ftp: false, pace: false } : lacks(athlete);
+  const Go = ({ href, children, out = false }: { href: string; children: Child; out?: boolean }) => (
+    <a class="btn small" href={href} {...(out ? { target: "_blank", rel: "noopener" } : {})}>
+      {children}
+    </a>
+  );
+  const steps: Step[] = [
+    { id: "goal", title: plan ? "Set your goal" : "Choose how you train", done: true },
+    // Only while it's missing: most riders already have it in Intervals.icu.
+    ...(need.ftp
+      ? [{ id: "numbers" as const, title: "Set your FTP", done: false, text: "Your rides are in % until Watts Next knows it. A guess is about 95% of your best 20 minutes.", go: <Go href={`${base}/settings#ftp`}>Set FTP</Go>, skip: "Skip" }]
+      : need.pace
+        ? [{ id: "numbers" as const, title: "Set your running pace", done: false, text: "Your runs are in % until Watts Next knows your threshold pace. A recent race time is enough.", go: <Go href={`${base}/settings#pace`}>Set pace</Go>, skip: "Skip" }]
+        : []),
+    // Daily suggestions have no check-in on Today.
+    ...(plan
+      ? [{ id: "checkin" as const, title: "Say how you feel each morning", done: did("checkin"), text: "Today's workout can get easier after a bad night.", go: <a class="btn small" href="#checkin" onclick={TO_CHECKIN}>Check in</a>, skip: "Skip" }]
+      : []),
+    {
+      id: "device",
+      title: sport === "run" ? "Get workouts on your watch" : "Get workouts on your bike computer or watch",
+      done: did("device") || linked(athlete),
+      text: (
+        <>
+          In Intervals.icu's settings, connect {sport === "run" ? "Garmin, COROS, Suunto or another watch" : "Garmin, Wahoo, Zwift or another app"} and tick its box for planned workouts.{" "}
+          {plan ? `Your next ${SYNC_DAYS} days then show up there.` : "What you send from Today then shows up there."}
+        </>
+      ),
+      go: <Go href={ICU_SETTINGS} out>Open settings</Go>,
+      skip: "Done",
+    },
+    { id: "phone", title: "Put it on your phone", done: did("phone") || !!push?.subs.length, text: <PhoneText ua={ua} />, go: <Go href={`${base}/settings#notifications`}>Notifications</Go>, skip: "Done" },
+  ];
+  const now = steps.find((s) => !s.done);
+  if (!now) {
+    // All done: the list doesn't come back when, say, notifications are turned off later.
+    const off = saveStart(env, { ...start, off: true }).catch(() => null);
+    if (exec?.waitUntil) exec.waitUntil(off);
+    else await off;
+    return null;
+  }
+  return <StepList base={base} steps={steps} now={now} />;
+}
+
+// The check-in sits under Today's Morning tab.
+const TO_CHECKIN = "var m=document.getElementById('v-morning');if(m&&!m.checked)m.click()";
+
+// How to add it depends on the phone; in the app that's done already.
+function PhoneText({ ua }: { ua: string }) {
+  const how = /iPhone|iPad|iPod/.test(ua)
+    ? "In Safari, tap Share, then Add to Home Screen. Open it from there and turn on notifications to hear from your coach."
+    : /Android/.test(ua)
+      ? "In your browser's menu, tap Add to Home screen. Then turn on notifications to hear from your coach."
+      : `Open ${WATTS_HOST} on your phone, sign in, and add it to your home screen. Then turn on notifications there to hear from your coach.`;
+  return (
+    <>
+      <span class="fs-web">{how}</span>
+      <span class="fs-app">Turn on notifications to hear from your coach.</span>
+    </>
+  );
+}
+
+function StepList({ base, steps, now }: { base: string; steps: Step[]; now: Step }) {
+  return (
+    <section class="fsteps" aria-labelledby="fs-h">
+      <div class="fs-top">
+        <h2 id="fs-h">First steps</h2>
+        <form method="post" action={`${base}/first-steps`}>
+          <button class="fs-off" type="submit" name="do" value="off">
+            Skip all
+          </button>
+        </form>
+      </div>
+      <ol>
+        {steps.map((s, i) => (
+          <li class={s.done ? "did" : s === now ? "now" : undefined} {...(s === now ? { "aria-current": "step" } : {})}>
+            <i aria-hidden="true">{s.done ? "✓" : i + 1}</i>
+            <div>
+              <b>
+                {s.title}
+                {s.done ? <span class="fs-sr"> (done)</span> : null}
+              </b>
+              {s === now ? (
+                <>
+                  <p>{s.text}</p>
+                  <form method="post" action={`${base}/first-steps`}>
+                    {s.go}
+                    <button class="ghost small" type="submit" name="step" value={s.id}>
+                      {s.skip}
+                    </button>
+                  </form>
+                </>
+              ) : null}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+// ---------- the first page: what there is to work with ----------
+
+export interface Seen {
+  /** Rides and runs in the last 90 days, and how many Strava keeps back; null when Intervals.icu didn't answer. */
+  acts: { rides: number; runs: number; strava: number } | null;
+  /** Which of these the last two weeks have; null as above. */
+  body: string[] | null;
+}
+/** What Intervals.icu has on a new rider. */
+export async function lookAround(owner: any, today: string): Promise<Seen> {
+  const get = (what: string, days: number) => withTimeout(intervals(owner.cred, `/athlete/0/${what}?oldest=${addDays(today, -days)}&newest=${today}`), 5000, what).then((x: any) => (Array.isArray(x) ? x : null), () => null);
+  const [acts, wellness] = await Promise.all([get("activities", 90), get("wellness", 14)]);
+  return { acts: acts && countActs(acts), body: wellness && bodyData(wellness) };
+}
+export const countActs = (acts: any[]) => ({
+  rides: acts.filter((a) => !isStub(a) && isRideActivity(a)).length,
+  runs: acts.filter((a) => !isStub(a) && isRunActivity(a)).length,
+  // Strava doesn't allow passing its activities on: Intervals.icu answers with an empty one.
+  strava: acts.filter((a) => isStub(a) && a.source === "STRAVA").length,
+});
+export const bodyData = (days: any[]) => ([["sleep", "sleepSecs"], ["HRV", "hrv"], ["resting heart rate", "restingHR"]] as const).filter(([, k]) => days.some((d) => Number(d?.[k]) > 0)).map(([n]) => n);
+
+const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}` : "");
+const and = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] || "");
+const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The rows under "What Watts Next can see": what's there, and what to do about what isn't. */
+export function SeenRows({ base, athlete, seen }: { base: string; athlete: any; seen: Seen }) {
+  const Item = ({ ok, title, children, href, button }: { ok: boolean; title: string; children?: Child; href?: string; button?: string }) => (
+    <div class={`actrow seen${ok ? " have" : ""}`}>
+      <i aria-hidden="true">{ok ? "✓" : "!"}</i>
+      <span>
+        <b>{title}</b>
+        {children ? <small>{children}</small> : null}
+      </span>
+      {href ? (
+        <a class="btn ghost small" href={href} {...(href.startsWith("http") ? { target: "_blank", rel: "noopener" } : {})}>
+          {button}
+        </a>
+      ) : null}
+    </div>
+  );
+  const a = seen.acts, total = a ? a.rides + a.runs : 0;
+  const ftp = athlete?.ftp ? `FTP ${athlete.ftp} W` : "";
+  const speed = athlete?.runPace || athlete?.myPace, pace = speed ? `threshold pace ${fmtPace(paceAt(100, speed))}/km` : "";
+  // Which numbers matter: the sport they do, or either one while that's unknown.
+  const runner = !!a?.runs && !a.rides, rider = !!a?.rides && !a.runs;
+  const has = and([runner ? "" : ftp, rider ? "" : pace].filter(Boolean));
+  return (
+    <section class="seenlist">
+      <h2>What Watts Next can see</h2>
+      {!a ? null : a.strava > total ? (
+        <Item ok={false} title="Your activities come from Strava" href={ICU_SETTINGS} button="Connect">
+          Strava doesn't let Intervals.icu pass them on. Connect your watch or bike computer to Intervals.icu directly. You can start your plan now.
+        </Item>
+      ) : total ? (
+        <Item ok title={`${and([count(a.rides, "ride"), count(a.runs, "run")].filter(Boolean))} in the last 90 days`}>
+          {total < 4 ? "A short history is fine. You pick your days and level yourself." : "Your days and level are filled in from them."}
+        </Item>
+      ) : (
+        <Item ok={false} title="No rides or runs yet" href={ICU_SETTINGS} button="Connect">
+          Connect your watch or bike computer to Intervals.icu, so finished workouts show up here. You can start your plan now.
+        </Item>
+      )}
+      {!athlete ? null : has ? (
+        <Item ok title={upper(has)}>Your workouts are set from {ftp && pace && !runner && !rider ? "these" : "this"}.</Item>
+      ) : (
+        <Item ok={false} title={runner ? "No threshold pace yet" : rider ? "No FTP yet" : "No FTP or running pace yet"} href={`${base}/settings#${runner ? "pace" : rider ? "ftp" : "training"}`} button="Add">
+          Workouts are in % until you add {runner || rider ? "it" : "one"}. {runner ? "A recent race time is enough." : "It can wait."}
+        </Item>
+      )}
+      {!seen.body ? null : seen.body.length ? (
+        <Item ok title={upper(and(seen.body))}>Your plan can ease off after a bad night.</Item>
+      ) : (
+        <Item ok={false} title="No sleep or recovery data yet">Most sports watches send it through Intervals.icu. Without it, your morning check-in guides the plan.</Item>
+      )}
+    </section>
+  );
+}
