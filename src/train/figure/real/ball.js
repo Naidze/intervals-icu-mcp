@@ -1,6 +1,6 @@
 // The realistic athlete with a gym ball or a medicine ball (balls.ts). The poses are made for the simple figure; here
 // the skin itself is brought onto the ball, whatever the size and the shape of the person, and the palms round it.
-import { Vector3 } from "three";
+import { Quaternion, Vector3 } from "three";
 import { GYM_R, MED_R } from "../balls.ts";
 
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
@@ -65,8 +65,15 @@ const round = (spot, { still, point, away } = {}) => ({ z, at, chest, out, reach
   out.ball ||= c0.clone();
   if (over > 0 && !still) { const back = at.clone().sub(to).setLength(over); if (p.g ?? 1) out.ball.add(back.clone().multiplyScalar(0.5 * (p.g ?? 1))); to.add(back); }
   // Let go of: thrown (g), or this hand reaches `away`.
-  const k = p.g ?? 1, gone = away ? Math.max(0, Math.min(1, (o.to.distanceTo(to) - 10 * scale) / (16 * scale))) : 0, w = Math.min(1, k * 1.6) * (1 - gone * gone * (3 - 2 * gone));
-  return { to: o.to.clone().lerp(to, w), el: o.el, hd, pm };
+  const k = p.g ?? 1, gone = away ? Math.max(0, Math.min(1, (o.to.distanceTo(to) - 2 * scale) / (40 * scale))) : 0, w = Math.min(1, k * 1.6) * (1 - gone * gone * (3 - 2 * gone));
+  const now = o.to.clone().lerp(to, w);
+  // Off the ball the hand goes on where the forearm points, the palm turning with it.
+  if (away && w < 1) {
+    const turn = new Quaternion().setFromUnitVectors(hd, hd.clone().lerp(forearm(at, now, long, o.el), 1 - w).normalize());
+    hd.applyQuaternion(turn);
+    pm.applyQuaternion(turn);
+  }
+  return { to: now, el: o.el, hd, pm };
 };
 // Forearms or hands laid on top of the ball: palms down on it.
 const over = ({ z, at, out, p, prop, scale }) => {

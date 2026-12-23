@@ -741,6 +741,8 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   // Gym ball and medicine ball.
   const onBall = EXERCISES.filter((x) => x.kit.includes("gymball") || x.kit.includes("medball")), ballOnes = G2.GYM.filter((s) => s.needs?.some((k) => k !== "roller"));
   assert(onBall.length === 20 && onBall.every((x) => MOVES[x.id].fr.every((p) => p.o || p.b)) && onBall.every((x) => ballOnes.some((s) => s.x.some(([o]) => o.includes(x.id)))), "gym: every ball exercise has its ball and a session");
+  // The dead bug with a ball: the free arm goes straight back past the head, not round the side.
+  for (const [ph, i] of [[0.25, "far"], [0.75, "near"]]) for (let k = -0.2; k <= 0.2; k += 0.02) { const w = jointsAt(MOVES.balldead, ph + k)[i].wrist; assert(Math.abs(w[2]) < 20, `figure: the free arm swings straight back (${i}, ${w[2].toFixed(0)})`); }
   // The inchworm on the ball: the hands stay where they are, the hips go up and the ball comes in.
   { const fr = MOVES.ballinch.fr, a = fr[0], top = poseAt(MOVES.ballinch, 0.5); assert(fr.every((p) => String([p.H, p.H2]) === String([a.H, a.H])) && top.h[1] < a.h[1] - 30 && top.o[0] > a.o[0] + 30, "figure: the inchworm on the ball goes up and down on planted hands");
     assert(fr.every((p, i) => !i || Math.abs(p.t - fr[i - 1].t) < 40), "figure: the trunk never jumps on the way up"); }
