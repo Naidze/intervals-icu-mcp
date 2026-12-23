@@ -19,7 +19,8 @@
 
 import { BASE_PATH } from "./config.js";
 import { copyState, copyStep } from "./db/copy.js";
-import { copyDone, tidy, wattsStore } from "./db/store.js";
+import { migrate, upToDate } from "./db/migrate.js";
+import { copyDone, readRows, tidy, wattsStore } from "./db/store.js";
 import { handleAuthorize } from "./oauth/authorize.js";
 import { handleWellKnown } from "./oauth/discovery.js";
 import { handleRegister } from "./oauth/register.js";
@@ -42,11 +43,12 @@ const withDb = (env: Env, ctx?: ExecutionContext): Env => (env.WATTS_DB && env.U
 
 // Where Watts Next's data is and whether the copy from KV is done. Public, and says nothing about anyone's data.
 async function storageStatus(env: Env) {
-  const say = (storage: string, copy: string | null) => Response.json({ storage, copy }, { headers: { "cache-control": "no-store" } });
+  const say = (storage: string, copy: string | null, version?: number) => Response.json({ storage, copy, version }, { headers: { "cache-control": "no-store" } });
   if (!env.WATTS_DB) return say("kv", null);
   try {
     const s = await copyState(env.WATTS_DB);
-    return say("d1", s?.done ? "done" : s ? "running" : "not started");
+    const [v] = await readRows(env.WATTS_DB, [{ table: "app_state", id: ["schema"] }]);
+    return say("d1", s?.done ? "done" : s ? "running" : "not started", Number(v) || 1);
   } catch (e: any) {
     console.log("database not reachable:", String(e?.message || e));
     return say("d1", "error");
@@ -67,6 +69,7 @@ export default {
     const url = new URL(request.url);
     const isCoach = [COACH_PATH, BASE_PATH + COACH_PATH].some((p) => url.pathname === p || url.pathname.startsWith(p + "/"));
     if (isCoach && env.WATTS_DB && !copyDone(env.WATTS_DB)) ctx?.waitUntil?.(copyStep(env.USERS, env.WATTS_DB).catch((e) => console.log("copy to D1 failed:", String(e?.message || e))));
+    if (isCoach && env.WATTS_DB && !upToDate(env.WATTS_DB)) ctx?.waitUntil?.(migrate(env.WATTS_DB).catch((e) => console.log("database update failed:", String(e?.message || e))));
     if (isCoach && url.pathname.endsWith(COACH_PATH + "/storage")) return storageStatus(env);
     env = withDb(env, ctx);
     // Watts Next, the training coach (the owner, and riders the owner approves): naidzinavicius.dev/watts-next (own Worker route) or

@@ -36,16 +36,17 @@ const RIDERS = `CREATE TABLE IF NOT EXISTS riders (
 
 // For reading the tables in the Cloudflare dashboard: columns worked out from `data` by the database itself, so they
 // always match it and take no space or writes. Keys and tokens show only as "has one".
+// No commas inside these expressions: the dashboard's table viewer splits the definition there, finds columns that
+// don't exist and crashes on the table.
 const json = (path: string, type = "TEXT") => `${type} AS (CASE WHEN json_valid(data) THEN data->>'${path}' END) VIRTUAL`;
 const has = (path: string) => `INTEGER AS (CASE WHEN json_valid(data) THEN data->>'${path}' IS NOT NULL END) VIRTUAL`;
-const count = (path: string) => `INTEGER AS (CASE WHEN json_valid(data) THEN json_array_length(data, '${path}') END) VIRTUAL`;
+const count = (path: string) => `INTEGER AS (CASE WHEN json_valid(data) THEN json_array_length(data->'${path}') END) VIRTUAL`;
 const READABLE: Partial<Record<Table, Record<string, string>>> = {
   accounts: { name: json("$.name"), signed_in: json("$.savedAt"), scope: json("$.scope"), has_garmin_key: has("$.garminKey"), has_anthropic_key: has("$.anthropicKey") },
   sessions: { rider_id: json("$.athleteId"), created: json("$.created") },
   plans: { goal: json("$.goal.type"), goal_name: json("$.goal.name"), goal_date: json("$.goal.date"), sport: json("$.goal.sport"), level: json("$.level"), starts: json("$.start"), weeks: count("$.weeks") },
   chats: { messages: count("$") },
   checkins: { feel: json("$.feel", "INTEGER"), sick: json("$.sick", "INTEGER"), at: json("$.at") },
-  activity_data: { day: "TEXT AS (substr(ref, 1, 10)) VIRTUAL" },
   notification_settings: {
     devices: count("$.subs"), turned_off: json("$.off"), turned_on: json("$.on"), reminder_hour: json("$.hour", "INTEGER"), last_sent: json("$.sent"),
     reminders_day: json("$.day.date"), reminders_sent: json("$.day.n", "INTEGER"), waiting: json("$.pending.msg.title"),
@@ -67,18 +68,20 @@ const VIEWS = [
   LEFT JOIN plans p ON p.rider_id = r.rider_id`,
 ];
 
-// Times are UTC text, "2026-12-23 14:05:00".
-export const SCHEMA = [
-  RIDERS,
-  ...TABLE_NAMES.map((t) => {
-    const cols = TABLES[t];
-    return `CREATE TABLE IF NOT EXISTS ${t} (
+const createTable = (t: Table) => {
+  const cols = TABLES[t];
+  return `CREATE TABLE IF NOT EXISTS ${t} (
   ${[...cols.map((c) => `${c} TEXT NOT NULL`), ...Object.entries(READABLE[t] || {}).map(([c, def]) => `${c} ${def}`), "updated_at TEXT NOT NULL", "expires_at TEXT", "data TEXT"].join(",\n  ")},
   PRIMARY KEY (${cols.join(", ")})
 ) WITHOUT ROWID`;
-  }),
-  ...VIEWS,
-];
+};
+
+// Raised with every step in MIGRATIONS (migrate.ts); kept in app_state, "schema".
+export const VERSION = 2;
+export const setVersion = `INSERT INTO app_state (name, data, updated_at) VALUES ('schema', '${VERSION}', datetime('now')) ON CONFLICT DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`;
+
+// Times are UTC text, "2026-12-23 14:05:00".
+export const SCHEMA = [RIDERS, ...TABLE_NAMES.map(createTable), ...VIEWS, setVersion];
 
 // Run a query; the very first one on a new database creates the tables. One more try after a lost connection: every
 // query here gives the same result when it runs twice.
@@ -90,6 +93,14 @@ export async function withTables<T>(db: D1Database, run: () => Promise<T>): Prom
     return run();
   }
 }
+
+// Make a table again with today's definition, keeping its rows. For inside one batch: all of it happens, or nothing.
+export const remake = (t: Table) => {
+  const cols = [...TABLES[t], "data", "updated_at", "expires_at"].join(", ");
+  return [`ALTER TABLE ${t} RENAME TO ${t}_old`, createTable(t), `INSERT INTO ${t} (${cols}) SELECT ${cols} FROM ${t}_old`, `DROP TABLE ${t}_old`];
+};
+export const dropViews = VIEWS.map((v) => `DROP VIEW IF EXISTS ${v.match(/EXISTS (\w+)/)![1]}`);
+export const makeViews = VIEWS;
 
 // ---- keys to rows ----
 

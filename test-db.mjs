@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { KV_ONLY, placeOf, SCHEMA } from "./src/db/schema.js";
 import { wattsStore, copyDone, tidy } from "./src/db/store.js";
+import { migrate, upToDate } from "./src/db/migrate.js";
 import { copyState, copyStep } from "./src/db/copy.js";
 import { listRiders, requestRider, approveRider, touchRider, removeRider, deleteRiderData, scopedKV } from "./src/train/rider.js";
 import { fakeD1 } from "./test-d1.mjs";
@@ -171,6 +172,28 @@ for (const during of [false, true]) {
   assert(!left.length && (await env.USERS.get("train:plan")) && (await scopedKV(env.USERS, "i2").get("train:plan")) === null, "and from the database, for good");
 }
 
+// ---- the tables of version 1 (23 Dec 2026, test-db-v1.json) brought up to date ----
+{
+  const v1 = await newDb(), v2 = await newDb();
+  await v1.batch(JSON.parse(readFileSync("test-db-v1.json", "utf8")).map((q) => v1.prepare(q)));
+  const k = fakeKV(old()), s = wattsStore(k, v1);
+  await copyStep(k, v1, 0);
+  while (!copyDone(v1)) await copyStep(k, v1, 0);
+  const rows = async (t) => JSON.stringify(await all(v1, `SELECT rider_id, data, updated_at, expires_at FROM ${t} ORDER BY rider_id, data`));
+  const T = ["plans", "chats", "notification_settings", "activity_data"], was = await Promise.all(T.map(rows));
+  await Promise.all([migrate(v1), migrate(v1)]);
+  assert(upToDate(v1) && JSON.stringify(await Promise.all(T.map(rows))) === JSON.stringify(was) && JSON.parse(was[0]).length === 2, "updating the tables keeps every row as it was, also when two do it at once");
+  await wattsStore(k, v2).get("train:plan"); // a new database
+  await migrate(v2);
+  const def = async (d) => (await all(d, "SELECT name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name <> 'activity_data' ORDER BY name")).map((x) => x.name + x.sql).join();
+  assert((await def(v1)) === (await def(v2)), "and they're then the same as in a new database");
+  const defs = await all(v1, "SELECT name, sql FROM sqlite_master WHERE type = 'table'");
+  const calc = defs.flatMap((d) => d.sql.split("\n").filter((l) => / AS \(/.test(l)).map((l) => l.replace(/,\s*$/, "")));
+  assert(calc.length > 25 && !calc.some((l) => l.includes(",")), "no commas in calculated columns (they crash the dashboard's table viewer)");
+  assert((await all(v1, "SELECT weeks FROM rider_overview WHERE rider_id = 'owner'"))[0].weeks === 1 && (await s.get("train:plan", "json")).level === "intermediate", "the views and the app work after it");
+  await s.put("train:plan", "{}");
+}
+
 // ---- trouble ----
 if (!mf) {
   const d = fakeD1(), k = fakeKV(old()), s = wattsStore(k, d);
@@ -183,7 +206,7 @@ if (!mf) {
   await s.get("train:plan").catch(() => threw++);
   await s.put("train:plan", "{}").catch(() => threw++);
   assert(threw === 2 && k.m.get("train:plan") === old()["train:plan"], "the database down: an error, never an old plan taken for the current one");
-  assert(SCHEMA.every((x) => x.includes("IF NOT EXISTS")), "making the tables twice does no harm");
+  assert(SCHEMA.every((x) => /IF NOT EXISTS|ON CONFLICT/.test(x)), "making the tables twice does no harm");
 }
 
 await mf?.dispose();
