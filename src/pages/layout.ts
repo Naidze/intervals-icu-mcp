@@ -1,6 +1,5 @@
 // Shared HTML page shell and the Instructions dialog.
 
-import { LOGO_URL } from "../config.js";
 import { escapeHtml } from "../util.js";
 
 const helpDialog = (html: boolean) => `<dialog id="help" aria-labelledby="help-title">
@@ -19,7 +18,7 @@ d.addEventListener('click',function(e){if(e.target===d)d.close();});})();
 // help: HTML for the Instructions dialog, or false for no dialog.
 export function page(title: any, inner: string, { help = false, script = "" }: any = {}) {
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" sizes="192x192" href="${LOGO_URL}"><title>${escapeHtml(title)}</title>
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title>
 <style>
 :root{--bg:#f7f7f5;--card:#fff;--ink:#1d1d1b;--muted:#6b6b66;--line:#e2e2dc;--accent:#2f6fde;--err:#b3261e}
 @media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#1f1f1d;--ink:#ececea;--muted:#9a9a94;--line:#33332f;--accent:#7aa7ff;--err:#ff8a80}}
