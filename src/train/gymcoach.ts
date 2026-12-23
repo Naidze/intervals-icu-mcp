@@ -18,12 +18,12 @@ export interface GymCtx {
 
 /** What a session can leave out, by the exercises that have it. */
 export const AVOID: Record<string, string[]> = {
-  deep_knee_bends: ["backsquat", "goblet", "airsquat", "splitsquat", "dbsplit", "lunge", "sidelunge", "stepup", "stepdown", "boxsquat1", "wallsit", "jumpsq", "deepsq", "wgs", "couch", "adductor", "child", "quad", "frontsquat", "sumo", "walklunge", "boxjump", "legpress", "legext", "nordic", "burpee"],
+  deep_knee_bends: ["backsquat", "goblet", "airsquat", "splitsquat", "dbsplit", "lunge", "sidelunge", "stepup", "stepdown", "boxsquat1", "wallsit", "jumpsq", "deepsq", "wgs", "couch", "adductor", "child", "quad", "frontsquat", "sumo", "walklunge", "boxjump", "legpress", "legext", "nordic", "burpee", "ballwall", "mbthrust", "mblunge", "mbslam", "ballpray", "ballroll"],
   jumps: ["jumpsq", "pogo", "mclimb", "boxjump", "burpee"],
-  bending_forward: ["deadlift", "rdl", "dbrdl", "slrdl", "bentrow", "row", "fold", "hamst", "hamstand", "seattwist", "sumo", "kbswing", "situp", "crunch", "russian", "burpee"],
-  weight_on_hands: ["pushup", "kneepush", "incpush", "plank", "sideplank", "bear", "mclimb", "birddog", "dog", "cobra", "wgs", "adductor", "dips", "abwheel", "nordic", "copenhagen", "burpee", "rollcalf", "rollshin", "rollham", "rollquad", "rollhip", "rollit", "rolladd", "rollglute"],
-  arms_overhead: ["press", "pullup", "chinup", "lats", "dog", "triext", "latpull", "hangleg", "abwheel", "rolllats"],
-  weights: ["backsquat", "goblet", "dbsplit", "deadlift", "rdl", "dbrdl", "row", "bentrow", "press", "floorpress", "frontsquat", "sumo", "kbswing", "benchpress", "curl", "triext", "latraise", "farmer", "legpress", "legext", "legcurl", "latpull", "cablerow"],
+  bending_forward: ["deadlift", "rdl", "dbrdl", "slrdl", "bentrow", "row", "fold", "hamst", "hamstand", "seattwist", "sumo", "kbswing", "situp", "crunch", "russian", "burpee", "mbslam", "mbchop", "mbsitup", "mbtwist", "ballcrunch", "ballext", "inchworm"],
+  weight_on_hands: ["pushup", "kneepush", "incpush", "plank", "sideplank", "bear", "mclimb", "birddog", "dog", "cobra", "wgs", "adductor", "dips", "abwheel", "nordic", "copenhagen", "burpee", "rollcalf", "rollshin", "rollham", "rollquad", "rollhip", "rollit", "rolladd", "rollglute", "balltuck", "ballstir", "ballroll", "mbpush", "inchworm", "ballinch"],
+  arms_overhead: ["press", "pullup", "chinup", "lats", "dog", "triext", "latpull", "hangleg", "abwheel", "rolllats", "ballpray", "ballback", "mbslam", "mbthrust", "mbsitup", "mbchop"],
+  weights: ["backsquat", "goblet", "dbsplit", "deadlift", "rdl", "dbrdl", "row", "bentrow", "press", "floorpress", "frontsquat", "sumo", "kbswing", "benchpress", "curl", "triext", "latraise", "farmer", "legpress", "legext", "legcurl", "latpull", "cablerow", "mbslam", "mbthrust", "mbtwist", "mbchop", "mbsitup", "mbchest", "mblunge"],
 };
 const list = (v: any): string[] => (Array.isArray(v) ? v : typeof v === "string" ? v.split(/[,\s]+/) : []).map((x) => String(x).trim()).filter(Boolean);
 

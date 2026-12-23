@@ -682,7 +682,7 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
 // ---------- the strength and mobility library ----------
 {
   const { MOVES } = await import("./src/train/figure/poses.ts");
-  const { build, bounds, jointsAt } = await import("./src/train/figure/body.ts");
+  const { build, bounds, jointsAt, poseAt } = await import("./src/train/figure/body.ts");
   const { finer } = await import("./src/train/figure/real/finer.js");
   const { EXERCISES, KITS, exerciseById, hasKit } = await import("./src/train/exercises.js");
   const G2 = await import("./src/train/gym.js");
@@ -722,7 +722,8 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   assert(EXERCISES.every((x) => x.n && x.cue.length >= 2 && x.why), "gym: every exercise says how and why");
   const slots = G2.GYM.flatMap((s) => s.x.flatMap(([o]) => o));
   assert(slots.every((id) => exerciseById(id)) && new Set(G2.GYM.map((s) => s.id)).size === G2.GYM.length, "gym: sessions only use exercises from the library");
-  const kits = Array.from({ length: 2 ** KITS.length }, (_, m) => KITS.filter((_, i) => m & (1 << i)));
+  // Every mix of the equipment sessions choose by; the roller is only ever needed, never chosen.
+  const chosen = KITS.filter((k) => k !== "roller"), kits = Array.from({ length: 2 ** chosen.length }, (_, m) => chosen.filter((_, i) => m & (1 << i)));
   assert(kits.every((k) => G2.GYM.every((s) => { const it = G2.gymItems(s, k); return it.length >= 3 && it.every((i) => hasKit(i.x, [...k, ...(s.needs || [])])) && new Set(it.map((i) => i.x.id)).size === it.length; })), "gym: with any equipment a session keeps at least three exercises, no repeats, nothing the rider lacks");
   const mins = (kind) => G2.GYM.filter((s) => s.kind === kind).map((s) => G2.gymMinutes(s, G2.gymItems(s, KITS)));
   assert(mins("mobility").some((m) => m >= 25 && m <= 35) && mins("mobility").some((m) => m >= 55 && m <= 65) && mins("mobility").some((m) => m <= 12), "gym: mobility comes short, for half an hour and for an hour");
@@ -737,6 +738,15 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   assert(["rollcalf", "rollham", "rollglute", "rollshin"].every((id) => { const [a, b] = MOVES[id].fr, at = (p) => String(p.H || [p.W, p.W2]); return at(a) === at(b) && finer({ id }, 0, 0).point; }), "figure: planted hands on the roller moves don't slide or turn");
   assert(rolling.length === 8 && rolling.every((s) => G2.gymItems(s, []).every((i) => !i.instead || i.instead.id === "couch") && G2.lacks(s, []) === "foam roller" && !G2.lacks(s, ["roller"])), "gym: a rolling session stays one without the roller ticked, and says it's needed");
   assert(/lower back/.test(G2.mobilityHow(G2.gymItems(rolling[0], []))) && !/Roll/.test(G2.mobilityHow(G2.gymItems(G2.gymById("m-hips"), []))), "gym: how to roll is only on the rolling sessions");
+  // Gym ball and medicine ball.
+  const onBall = EXERCISES.filter((x) => x.kit.includes("gymball") || x.kit.includes("medball")), ballOnes = G2.GYM.filter((s) => s.needs?.some((k) => k !== "roller"));
+  assert(onBall.length === 20 && onBall.every((x) => MOVES[x.id].fr.every((p) => p.o || p.b)) && onBall.every((x) => ballOnes.some((s) => s.x.some(([o]) => o.includes(x.id)))), "gym: every ball exercise has its ball and a session");
+  // The inchworm on the ball: the hands stay where they are, the hips go up and the ball comes in.
+  { const fr = MOVES.ballinch.fr, a = fr[0], top = poseAt(MOVES.ballinch, 0.5); assert(fr.every((p) => String([p.H, p.H2]) === String([a.H, a.H])) && top.h[1] < a.h[1] - 30 && top.o[0] > a.o[0] + 30, "figure: the inchworm on the ball goes up and down on planted hands");
+    assert(fr.every((p, i) => !i || Math.abs(p.t - fr[i - 1].t) < 40), "figure: the trunk never jumps on the way up"); }
+  assert(ballOnes.length === 6 && ballOnes.every((s) => G2.gymItems(s, []).length === s.x.length && G2.gymItems(s, []).every((i) => !i.instead)) && G2.lacks(G2.gymById("s-two-balls"), ["gymball"]) === "medicine ball", "gym: a ball session stays one without the ball ticked, and says what's missing");
+  assert(G2.gymItems(G2.gymById("s-core-gym"), ["gymball"])[0].x.id === "ballroll" && G2.gymItems(G2.gymById("s-hams"), ["gymball"]).some((i) => i.x.id === "ballcurl") && G2.gymItems(G2.gymById("s-swing"), ["medball"]).some((i) => i.x.id === "mbslam"), "gym: other sessions use the ball the rider has");
+  assert(["ballstir", "mbslam", "mbtwist"].every((id) => { const a = poseAt(MOVES[id], 0.9999), b = poseAt(MOVES[id], 0); return gap([...a.h, 0], [...b.h, 0]) < 0.1; }) && MOVES.mbslam.fr.every((p) => p.b[1] <= 160.001), "figure: a flowing movement joins up, the ball never under the floor");
   const heavy = G2.gymById("s-heavy"), swapped = G2.gymItems(heavy, ["dumbbells"]);
   assert(swapped[0].instead && G2.gymItems(heavy, KITS).every((i) => !i.instead), "gym: says what was swapped for the equipment");
   assert(G2.gymItems(heavy, [], swapped.map((i) => i.x.id)).map((i) => i.x.id).join() === swapped.map((i) => i.x.id).join(), "gym: a planned session keeps the exercises it was put there with");

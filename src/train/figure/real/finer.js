@@ -1,6 +1,7 @@
 // Finer points of single exercises that poses.ts, made for the simple figure, doesn't say: how far the feet turn out,
 // where the eyes go, how the bar sits.
 import { Vector3 } from "three";
+import { ballFiner } from "./ball.js";
 
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 const perp = (v, d) => v.clone().addScaledVector(d, -v.dot(d)).normalize();
@@ -141,7 +142,9 @@ const FINER = {
   rollopen: (k) => ({ hand: palmsUp, fingers: [14, 22, 24, 26, 28] }),
   // `leg`: where the thigh and the shin point, in degrees from straight down towards the front.
   legext: (k) => ({ leg: [87, -10 + 91 * k] }), legcurl: (k) => ({ leg: [-85, -94 - 96 * k] }),
+  inchworm: () => ({ gaze: 0.7 }),
   dog: () => ({ el: [-0.25, 0.1, 1], gaze: 0.68 }),
+  ...ballFiner(headHeld, hug),
   deadlift: () => ({ gaze: 0.6 }), rdl: () => ({ gaze: 0.75 }),
 };
 /** `k`: 0-1, how deep into the movement. */

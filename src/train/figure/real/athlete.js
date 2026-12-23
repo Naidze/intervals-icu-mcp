@@ -4,6 +4,7 @@
 // Scene: x forward, y up (the floor at 0), z to the athlete's right, in centimetres.
 import * as THREE from "three";
 import { holds } from "./holds.js";
+import { BALLS, LYING, middle, onBall, sizeOf } from "./ball.js";
 import { ROLLS, onFloor, onRoller } from "./roller.js";
 import { ROLLER_R } from "../rolls.ts";
 
@@ -16,7 +17,7 @@ const MID = { u: 55 * RAD, f: 40 * RAD, t: 111 * RAD };
 // What rests on the floor or a seat: the body settles on it, whatever the size of the person. `leg`: the kneeling shin
 // comes along; `arm`: they lean on a forearm. Seats: how high, in poses.ts centimetres.
 const RESTS = Object.fromEntries([
-  ..."deadbug gluteb bridge gmarch hamwalk floorpress crunch situp russian legraise hollow superman hamst fig4 knee butterfly seattwist lyingtwist cobra clam sideleg".split(" ").map((id) => [id, {}]),
+  ..."deadbug gluteb bridge gmarch hamwalk floorpress crunch situp russian legraise hollow superman hamst fig4 knee butterfly seattwist lyingtwist cobra clam sideleg".split(" ").concat(LYING).map((id) => [id, {}]),
   ..."kneepush birddog openrot adductor child lats nordic hipflex anklerock pigeon abwheel".split(" ").map((id) => [id, { leg: 1 }]),
   ..."plank sideplank".split(" ").map((id) => [id, { arm: 1 }]), ["copenhagen", { arm: 1, foot: 43 }],
   ["benchpress", { seat: 41.9 }], ["latpull", { seat: 39 }], ["cablerow", { seat: 32.5 }], ["legext", { seat: 42.5 }], ["legcurl", { seat: 42.5 }],
@@ -167,14 +168,15 @@ export async function athlete(who, file, jointsAt) {
     if (["hair", "brows", "lashes"].includes(name)) hairy.push(m);
   }
   // Points on the skin and clothes that can rest on something, moved by hand to see how low they are.
-  const touch = { body: [], arm: [], seat: [], hip: [], leg: [] };
-  for (const name of ["body", "top", "shorts"]) {
+  const touch = { body: [], arm: [], seat: [], hip: [], leg: [], fore: [], low: [] };
+  for (const name of ["body", "top", "shorts", "shoes"]) {
     const g = parts[name].geometry, p = g.attributes.position, b = g.attributes.skinIndex, w = g.attributes.skinWeight, h = g.attributes.hem;
     for (let i = 0; i < p.count; i += 3) {
       if (h && h.getX(i) < 0) continue;
-      const on = list[b.getX(i)].n, kind = /^(upperarm02|lowerarm)/.test(on) ? "arm" : /^(spine|root|pelvis|upperleg|lowerleg01|shoulder|clavicle|upperarm01)/.test(on) ? "body" : "", fine = /^(lowerleg|upperleg)/.test(on) ? "leg" : /^(root|pelvis)/.test(on) ? "hip" : "";
-      if (!fine && (!kind || i % 9)) continue;
+      const on = list[b.getX(i)].n, kind = /^(upperarm02|lowerarm)/.test(on) ? "arm" : /^(spine|root|pelvis|upperleg|lowerleg01|shoulder|clavicle|upperarm01)/.test(on) ? "body" : "", fine = /^(lowerleg|upperleg)/.test(on) ? "leg" : /^(root|pelvis)/.test(on) ? "hip" : "", tip = name === "shoes" || /^lowerleg/.test(on) ? "low" : /^(lowerarm|wrist|finger|metacarpal)/.test(on) ? "fore" : "";
+      if (!fine && !tip && (!kind || i % 9)) continue;
       const at = { v: V().fromBufferAttribute(p, i), k: [0, 1, 2, 3].map((k) => [b.getComponent(i, k), w.getComponent(i, k)]).filter(([, q]) => q > 0.02) };
+      if (tip) touch[tip].push(at);
       if (fine) touch[fine].push(at);
       if (!kind || i % 9) continue;
       touch[kind].push(at);
@@ -269,7 +271,7 @@ export async function athlete(who, file, jointsAt) {
 
   /** The body at a moment (0-1) of an exercise. `fit`: finer points of one exercise (stance, hands, gaze). */
   function pose(x, ph, fit = {}) {
-    const on = RESTS[x.id] || ROLLS[x.id], lift = V(), more = { lean: 0, tip: 0 };
+    const on = RESTS[x.id] || ROLLS[x.id] || BALLS[x.id], lift = V(), more = { lean: 0, tip: 0, feet: 0, arms: 0 };
     let out = solve(x, ph, fit, lift, on, more);
     if (on?.lift)
       for (let n = 0; n < 7; n++) {
@@ -279,7 +281,24 @@ export async function athlete(who, file, jointsAt) {
         if (on.turn) { out = solve(x, ph, fit, lift, on, more); const [way, to, part, far] = on.turn, e = gap([to, part]); more[way] += Math.max(-0.2, Math.min(0.2, e / (far * scale))); if (Math.abs(d) + Math.abs(e) < 0.2) break; } else if (Math.abs(d) < 0.1) break;
         out = solve(x, ph, fit, lift, on, more);
       }
-    for (let n = 0; on && !on.lift && n < (on.foot ? 7 : 3); n++) {
+    if (on?.steps)
+      for (let n = 0, all = 1; all > 0.2 && n < 8; n++) {
+        all = 0;
+        for (const [way, to, part] of on.steps) {
+          if (way === "long") { // the hips go away from the feet until the legs are straight
+            const leg = out.side.R.hip.clone().sub(out.side.R.ankle), d = Math.min(3, legs * 0.998 - leg.length());
+            lift.add(leg.setLength(d));
+            all += Math.abs(d);
+            out = solve(x, ph, fit, lift, on, more);
+            continue;
+          }
+          const go = (f) => each(part, out.M, f), d = to === "floor" ? onFloor(go) : onBall(go, middle(out.p, x.prop, scale), sizeOf(x.prop) * scale, way === "push");
+          way === "lift" ? lift.addScaledVector(out.up, d) : way === "push" ? (lift.x += d) : (more[way] += d);
+          all += Math.abs(d);
+          out = solve(x, ph, fit, lift, on, more);
+        }
+      }
+    for (let n = 0; on && !on.lift && !on.steps && n < (on.foot ? 7 : 3); n++) {
       const d = (on.seat || 0) * scale - 0.6 - lowest(on.arm ? "arm" : on.seat ? "seat" : "body", out.M);
       // A foot up on something (`foot`: how high its ankle is then): the whole body tips until it lies there.
       const v = on.foot ? V().subVectors(out.side.R.ankle, out.hips).length() : 0, e = v && out.side.R.ankle.clone().applyMatrix4(out.M).y - on.foot * scale;
@@ -338,7 +357,7 @@ export async function athlete(who, file, jointsAt) {
     trunk();
     neck(); // before the hands, for those that hold the head
     // Hands that carry the body: it comes along until they reach.
-    const plan = holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, trunk, fit, ahead: more.bar || 0, aside: more.out || { R: 0, L: 0 } });
+    const plan = holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, trunk, fit, more, ahead: more.bar || 0, aside: more.out || { R: 0, L: 0 } });
     neck();
     const up = plan.up, out = { chest, hips, side: {}, grip: plan.grip, j, p, M, plan, up };
     for (const s of fit.cross ? ["L", "R"] : ["R", "L"]) {
@@ -346,7 +365,7 @@ export async function athlete(who, file, jointsAt) {
       // ---- leg ----
       place("pelvis." + s, T);
       const hip = place("upperleg01." + s, T).at.clone(), fix = fit.leg, sole = (fix ? 6 - fix[1] : o.a - 20) * RAD;
-      const ankle = world(o.ankle).add(plan.legs).addScaledVector(lift, (on?.legs != null ? on.legs.includes(s) : on?.leg && o.a > 100) ? 1 : 0), bow = V(...o.knee.map((v, i) => v - (o.hip[i] + o.ankle[i]) / 2));
+      const ankle = world(o.ankle).add(plan.legs).addScaledVector(lift, (on?.legs != null ? on.legs.includes(s) : on?.leg && o.a > 100) ? 1 : 0).addScaledVector(plan.up, more.feet || 0), bow = V(...o.knee.map((v, i) => v - (o.hip[i] + o.ankle[i]) / 2));
       let toe = V(1, 0, 0), pole = perp(bow.length() > 1.5 ? bow : V(1, 0, 0), dir(hip, ankle));
       if (fit.stance) ankle.z = z * fit.stance * scale;
       if (fit.toes) toe = V(Math.cos(fit.toes * RAD), 0, z * Math.sin(fit.toes * RAD));

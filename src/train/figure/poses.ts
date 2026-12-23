@@ -6,6 +6,8 @@
 // Knees and elbows are worked out (they never stretch). Near = the side facing you (the figure's right side when
 // it faces right), and the working side of one-sided exercises.
 
+import { balls } from "./balls.js";
+import { inches } from "./inch.js";
 import { rolls } from "./rolls.js";
 
 export type XY = [number, number];
@@ -44,6 +46,9 @@ export interface Pose {
   tw?: number;
   /** Where the middle of the foam roller is: x, and z to you. */
   o?: XY;
+  /** The middle of a ball that isn't on the floor, and how much the hands hold it (0-1). */
+  b?: XYZ;
+  g?: number;
   /** The whole body turned on its long axis (90 = on its far side) and then tipped up at the head end. */
   roll?: number;
   tilt?: number;
@@ -52,7 +57,7 @@ export type Muscle =
   | "quads" | "hams" | "glutes" | "adductors" | "flexors" | "calves" | "shins" | "biceps" | "triceps"
   | "forearms" | "shoulders" | "lats" | "traps" | "lowerback" | "chest" | "obliques" | "abs";
 export type Prop = "bar-h" | "bar-up" | "bar-sh" | "bar-hip" | "db-h" | "db-ch" | "bench" | "bench-f" | "box" | "wall" | "wall-b" | "band-f" | "band-k" | "band-h"
-  | "db-z" | "kb" | "bar-fr" | "bench-p" | "bench-c" | "dip" | "wheel" | "band-p" | "band-s" | "pull-m" | "row-m" | "press-m" | "curl-m" | "ext-m" | "pad" | "roller" | "roller-x";
+  | "db-z" | "kb" | "bar-fr" | "bench-p" | "bench-c" | "dip" | "wheel" | "band-p" | "band-s" | "pull-m" | "row-m" | "press-m" | "curl-m" | "ext-m" | "pad" | "roller" | "roller-x" | "gball" | "gball-wall" | "mball";
 export interface Move {
   fr: Pose[];
   /** Main and helping muscles. */
@@ -71,6 +76,8 @@ export interface Move {
   ease?: 1;
   /** Moves the whole time, but is counted in seconds: foam rolling. */
   roll?: 1;
+  /** Goes through its poses without stopping at each. */
+  flow?: 1;
   /** Seconds for one round (4 by default, 10 for a stretch). */
   sec?: number;
   /** Which moment to show in a still picture (0-1). */
@@ -117,7 +124,7 @@ const kneel = { a: 200, a2: 200 };
 const curlPad = (f: XY, a: number) => P([112, 118], 90, f, f, 0, { H: [176, 148], a, a2: a });
 // Moments of a jump: seconds, hips, trunk, feet and their angle, hands from the neck. Load, push off, fly in an arc, land on
 // the toes and give way.
-type Beat = [number, Pose];
+export type Beat = [number, Pose];
 const beats = (sec: number, list: Beat[]) => ({ sec, beat: list.map(([t]) => t / sec), fr: list.map(([, p]) => p) });
 const feet = (h: XY, t: number, f: XY, a: number, r: XY): Pose => P(h, t, f, f, r, { a, a2: a });
 const jumpUp = (x: number, t: number, high: number): Beat[] => {
@@ -313,6 +320,9 @@ export const MOVES: Record<string, Move> = {
   legswing: { arcf: 1, m: ["flexors", "hams"], s: ["glutes"], hz: 18, ez: 20, fz: 8, kz: 8, side: 1, sec: 2, fr: [P([118, 84], 14, [62, 141], F, [2, 50], { a: 75 }), P([118, 84], -8, [195, 106], F, [2, 50], { a: -60 })] },
   // ---- foam rolling ----
   ...rolls(P, crossed),
+  // ---- gym ball and medicine ball ----
+  ...balls(P, crossed),
+  ...inches(P, beats),
 };
 
 /** Seconds one round of the movement takes. */
