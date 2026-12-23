@@ -265,7 +265,8 @@ The connector (`src/mcp.ts`, `users.ts`, `oauth/`, `pages/`) and Watts Next (`sr
 | `src/users.ts` | Connector members: finding one by OAuth subject, their access and their Garmin key |
 | `src/credentials.ts` | Stored credentials for both sides: encrypting them, and which one to use (`withCred`) |
 | `src/bridge.ts` | The only place where the connector and Watts Next touch each other's records: a new Intervals.icu token goes to both (they share one Intervals.icu app), and what they used to share is copied over once |
-| `src/mcp.ts` | MCP JSON-RPC handling and the stateless HTTP transport |
+| `src/mcp.ts` | The connector's stateless HTTP transport |
+| `src/mcprpc.ts` | The MCP's answers to JSON-RPC messages (tool list, tool calls), for the connector and for Watts Next's coach, which is a client of it (`src/train/coachtools.ts`). A tool added to the MCP reaches the coach by itself |
 | `src/intervals/` | `api.ts` (Intervals.icu client, API key or Bearer token), `oauth.ts` (Connect Intervals.icu), `format.ts` (records to text), `tools.ts` (tool definitions and calls) |
 | `src/garmin/` | `api.ts` (Garmin token exchange and requests), `tools.ts` (Garmin tools) |
 | `src/oauth/` | `common.ts`, `discovery.ts` (`.well-known` documents), `resource.ts` (bearer check on `/mcp`), `register.ts`, `authorize.ts`, `token.ts` |

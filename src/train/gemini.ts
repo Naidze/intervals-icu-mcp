@@ -19,7 +19,7 @@ import { hasWorkersAI, replyText, runWorkersAI, textCalls, toTools, toolCalls, t
 import { AI_CONFIG, AI_NAMES, CHAINS, MODEL_NAMES } from "./ai-config.js";
 import { addUsage, claudeCalls, claudeModel, claudeText, claudeTools, emptyUse, hasClaude, runClaude, saveClaudeUse } from "./claude.js";
 import { AVOID, draftSession, findSessions, gymDraft, gymLines, idsToNames, removeSession, type GymCtx } from "./gymcoach.js";
-import { MCP_GROUPS, MCP_NAMES, declsFor, groupsFor, moreToolsDecl, runMcpTool } from "./coachtools.js";
+import { groupsFor, mcpTools, moreToolsDecl, runMcpTool } from "./coachtools.js";
 import { nightChoice, nightText, setNight } from "./night.js";
 import { addFact, brainLine, forgetByText, isBranch, loadBrain, BRANCHES, type Brain } from "./brain.js";
 import type { Day, Env, Plan, Week } from "../types.js";
@@ -1352,27 +1352,29 @@ const CHAT_BUDGET_MS = 50000;
 // Less plan data than the daily jobs: 3 days back, 10 ahead, the last 3 changes.
 const CHAT_CONTEXT = { back: 3, ahead: 10, log: 3 };
 // (A connector tool's change is said by the model in its own words, so it gets another turn.)
-const isChange = (name: string) => name !== "find_workouts" && name !== "find_session" && name !== "more_tools" && name !== "remember" && name !== "forget" && !MCP_NAMES.has(name);
+const isChange = (name: string) => name !== "find_workouts" && name !== "find_session" && name !== "more_tools" && name !== "remember" && name !== "forget" && TOOLS[0].functionDeclarations.some((d: any) => d.name === name);
 // The tools for this turn: the coach's own, more_tools, and the connector groups loaded so far (coachtools.ts).
-const declsNow = (ctx: any) => [...TOOLS[0].functionDeclarations, ...(ctx.mcp ? [moreToolsDecl(!!ctx.mcp.garmin), ...declsFor([...ctx.groups])] : [])];
+const declsNow = (ctx: any) => [...TOOLS[0].functionDeclarations, ...(ctx.tools?.length ? [moreToolsDecl(ctx.tools), ...ctx.tools.filter((t: any) => ctx.groups.has(t.group)).map((t: any) => t.decl)] : [])];
 // One tool call: the coach's own (runTool) or the connector's (runMcpTool); more_tools loads a group.
 async function callAny(plan: Plan, call: any, today: string, ctx: any) {
   if (call.name === "more_tools") {
     const g = String(call.args?.group || "");
-    if (!ctx.mcp || !MCP_GROUPS[g] || (g === "garmin" && !ctx.mcp.garmin)) return { error: "No such tool group." };
+    const loaded = (ctx.tools || []).filter((t: any) => t.group === g).map((t: any) => t.name);
+    if (!loaded.length) return { error: "No such tool group." };
     ctx.groups.add(g);
-    return { ok: true, loaded: MCP_GROUPS[g].tools };
+    return { ok: true, loaded };
   }
-  if (MCP_NAMES.has(call.name)) {
-    if (!ctx.mcp || ![...ctx.groups].some((g: string) => MCP_GROUPS[g].tools.includes(call.name))) return { error: `Load its group with more_tools first.` };
-    return runMcpTool(plan, call.name, call.args || {}, ctx.mcp, ctx.lastUser ?? null, asksToSkip);
+  const tool = ctx.tools?.find((t: any) => t.name === call.name);
+  if (tool) {
+    if (!ctx.groups.has(tool.group)) return { error: `Load its group (${tool.group}) with more_tools first.` };
+    return runMcpTool(plan, tool, call.args || {}, ctx.mcp, ctx.lastUser ?? null, asksToSkip);
   }
   return runTool(plan, call, today, ctx);
 }
 
 // Returns { reply, changes, via (the AI), model, first (the model asked first, when another one answered) }.
 // opts.calendar: other items on the athlete's calendar (sync.ts otherEvents).
-// opts.mcp: { cred, env, garmin } for the connector's tools (coachtools.ts); left out, the coach has only its own.
+// opts.mcp: { cred, env, garmin } for the MCP's tools (coachtools.ts); left out, the coach has only its own.
 // "Plan a ride for Dec 22" on a day with no ride, and no model put one there: the app picks an easy one that fits
 // the day and shows it as a preview (Save / Cancel). 15 Dec: Gemma 4 timed out, and Llama 4 Scout answered
 // "I'll keep it. No changes." and then nothing at all, so the rider never got a workout for the day they asked.
@@ -1455,6 +1457,8 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
       return { reply: "", changes: [], via: null, model: null, draft: libDraft(w, date) };
     }
   }
+  // The MCP's tools, asked for once per message.
+  const tools = await mcpTools(opts.mcp, [...TOOLS[0].functionDeclarations.map((d: any) => d.name), "more_tools"]);
   // An answer that promised a change it didn't make: kept in case no other model makes it.
   let unkept = null;
   // An answer that misread a day's plan, with the wrong sentences put right: kept in case no model gets it right.
@@ -1469,8 +1473,8 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
     // A workout built with build_workout waits in the chat as a preview (draft) for the athlete's yes.
     const users = h.filter((m) => m.role === "user").map((m) => m.text || "");
     // What the workout must match: the latest message, and the one before when the latest is only "create" or "yes".
-    const ctx: any = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", prev, drafts: [], gym: opts.gym || null, said: users.slice(-3), calendar: opts.calendar ? [...opts.calendar] : null, mcp: opts.mcp || null, brain: opts.brain || null, remembered: [],
-      groups: new Set(opts.mcp ? groupsFor(users.at(-1), !!opts.mcp.garmin, !!opts.calendar?.length) : []) };
+    const ctx: any = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", prev, drafts: [], gym: opts.gym || null, said: users.slice(-3), calendar: opts.calendar ? [...opts.calendar] : null, mcp: opts.mcp || null, tools, brain: opts.brain || null, remembered: [],
+      groups: new Set(opts.mcp ? groupsFor(users.at(-1), tools, !!opts.calendar?.length) : []) };
     const done = (out: any) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}), ...(ctx.remembered.length ? { remembered: ctx.remembered } : {}) });
     try {
       const out = ai === "claude" ? await claudeChat(env, plan, today, athlete, h, changes, t, ctx) : ai === "gemini" ? await geminiChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
@@ -1524,7 +1528,7 @@ async function geminiChat(env: Env, plan: Plan, today: string, athlete: any, h: 
     const parts = await generate(env, { systemInstruction: { parts: [{ text: CHAT_PROMPT }] }, contents, tools: [{ functionDeclarations: declsNow(ctx) }] }, { fast: true, model: t.st.model, lastResort: t.last, until: t.until, timeoutMs: left });
     const calls = parts.filter((p: any) => p.functionCall);
     if (!calls.length) {
-      const reply = cleanReply(textOf(parts)) || "Sorry, I don't have an answer for that.";
+      const reply = cleanReply(textOf(parts), ctx.tools) || "Sorry, I don't have an answer for that.";
       if (!changes.length && !ctx.drafts?.length && !ctx.remembered?.length && promisesAction(textOf(parts))) {
         if (buildWritten(plan, textOf(parts), today, ctx)) return { reply, changes };
         if (!ctx.nudged) {
@@ -1556,7 +1560,7 @@ async function geminiChat(env: Env, plan: Plan, today: string, athlete: any, h: 
 }
 
 const WORKERS_TOOLS = toTools(TOOLS[0].functionDeclarations);
-const TOOL_NAMES = [...WORKERS_TOOLS.map((t: any) => t.name), "more_tools", ...MCP_NAMES];
+const TOOL_NAMES = [...WORKERS_TOOLS.map((t: any) => t.name), "more_tools"];
 
 // The final text, with any leftover call syntax gone; falls back to the list of changes.
 // An answer that says something was built or changed ("Here's a preview", "I'll build a Tempo run") while no
@@ -1677,8 +1681,8 @@ function buildWritten(plan: Plan, text: string, today: Day, ctx: any) {
 // Models sometimes write a tool call into the answer instead of making it, even half-formed:
 // `[{"set_ride","arguments":{...}}]`. The rider never sees that: code with a tool name or call JSON goes, and so
 // does any line that still names a tool (tool names never appear in plain text).
-export function cleanReply(text: any) {
-  const names = TOOL_NAMES.join("|");
+export function cleanReply(text: any, tools: { name: string }[] = []) {
+  const names = [...TOOL_NAMES, ...tools.map((t) => t.name)].join("|");
   const tool = new RegExp(`\\b(${names})\\b`);
   const callish = (x: string) => tool.test(x) || /"(arguments|parameters|workout_id)"\s*:/.test(x) || CALL_BITS.test(x) || /^\s*[\[\](){},;]+\s*$/.test(x);
   let t = String(text || "")
@@ -1696,8 +1700,8 @@ export function cleanReply(text: any) {
   return t.replace(/\n{3,}/g, "\n\n").trim();
 }
 
-function workersReply(text: string, changes: any) {
-  const t = cleanReply(text);
+function workersReply(text: string, changes: any, tools: any[] = []) {
+  const t = cleanReply(text, tools);
   if (changes.length) return t ? t : "Done: " + changes.join(" ");
   return t || "Sorry, I couldn't do that just now. Try asking again in a moment. Your plan is unchanged.";
 }
@@ -1711,7 +1715,7 @@ async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h:
     const left = t.until - Date.now();
     if (left < t.min) throw new TooSlow(stepName(t.st));
     const t0 = Date.now();
-    const tools = ctx.mcp ? toTools(declsNow(ctx)) : WORKERS_TOOLS;
+    const tools = ctx.tools?.length ? toTools(declsNow(ctx)) : WORKERS_TOOLS;
     const res = await withTimeout(runWorkersAI(env, messages, { tools, maxTokens: 1500, model: t.st.model }), left, `${stepName(t.st)} (turn ${turn + 1}, ${Math.round(left / 1000)} s left)`);
     console.log(`chat: ${stepName(t.st)} turn ${turn + 1} answered in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     let calls = toolCalls(res);
@@ -1719,7 +1723,7 @@ async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h:
     const { calls: written, text } = textCalls(replyText(res), tools.map((x: any) => x.name));
     if (!calls.length) calls = written;
     if (!calls.length) {
-      const reply = workersReply(text, changes);
+      const reply = workersReply(text, changes, ctx.tools);
       if (!changes.length && !ctx.drafts?.length && !ctx.remembered?.length && promisesAction(text)) {
         // It wrote the workout out: build that, rather than asking again.
         if (buildWritten(plan, text, today, ctx)) return { reply, changes };
@@ -1744,7 +1748,7 @@ async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h:
       if (!isChange(c.name) || !result.done) allDone = false;
       results.push(result);
     }
-    if (ctx.drafts?.length) return { reply: workersReply(text, changes), changes };
+    if (ctx.drafts?.length) return { reply: workersReply(text, changes, ctx.tools), changes };
     messages.push(...toolTurn(calls, results));
     if (allDone) return { reply: "Done: " + changes.join(" "), changes };
   }
@@ -1778,7 +1782,7 @@ async function claudeTurns(env: Env, plan: Plan, today: string, athlete: any, h:
     const calls = claudeCalls(res);
     const text = claudeText(res);
     if (!calls.length) {
-      const reply = workersReply(text, changes);
+      const reply = workersReply(text, changes, ctx.tools);
       if (!changes.length && !ctx.drafts?.length && !ctx.remembered?.length && promisesAction(text)) {
         if (buildWritten(plan, text, today, ctx)) return { reply, changes };
         if (!ctx.nudged) {
@@ -1802,7 +1806,7 @@ async function claudeTurns(env: Env, plan: Plan, today: string, athlete: any, h:
       if (!isChange(c.name) || !result.done) allDone = false;
       results.push({ type: "tool_result", tool_use_id: c.id, content: JSON.stringify(result), ...(result.error ? { is_error: true } : {}) });
     }
-    if (ctx.drafts?.length) return { reply: workersReply(text, changes), changes };
+    if (ctx.drafts?.length) return { reply: workersReply(text, changes, ctx.tools), changes };
     // The whole answer goes back (thinking included), then every result in one message.
     messages.push({ role: "assistant", content: res.content }, { role: "user", content: results });
     // Only plan changes, all made: the list of changes is the answer (the text before the calls is "Let me...").

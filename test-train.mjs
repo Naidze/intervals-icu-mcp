@@ -4209,6 +4209,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const last = body.messages.at(-1);
     if (A.mode === "json") return msg([{ type: "text", text: '```json\n{"ok": 1}\n```' }], "end_turn");
     if (A.mode === "move" && typeof last.content === "string") return msg([{ type: "thinking", thinking: "", signature: "sig" }, { type: "text", text: "Let me move it." }, { type: "tool_use", id: "tu_1", name: "move_ride", input: { from: fut[0].date, to: fut[1].date } }], "tool_use");
+    if (A.mode === "more" && typeof last.content === "string") return msg([{ type: "tool_use", id: "tu_3", name: "more_tools", input: { group: "other" } }], "tool_use");
     if (A.mode === "find" && typeof last.content === "string") return msg([{ type: "tool_use", id: "tu_2", name: "find_workouts", input: { category: "endurance", sport: "ride" } }], "tool_use");
     return msg([{ type: "text", text: "Your week looks good." }], "end_turn");
   };
@@ -4217,11 +4218,53 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(out.via === "claude" && out.model === "claude-haiku-5-5" && !out.first && out.changes.length === 1 && out.reply.startsWith("Done: "), "Claude makes the change with a tool call; the answer lists it");
   assert(b0.body.thinking?.type === "adaptive" && b0.body.thinking.block_binding?.prefix_mismatch_behavior === "drop_block" && A.betas?.includes("thinking-binding-controls-2026-08-01"), "Claude may drop its earlier thinking when the tools change mid-answer, instead of refusing the request");
   {
-    const { mcpDecls } = await import("./src/train/coachtools.js");
+    const { mcpTools, moreToolsDecl, groupsFor, runMcpTool } = await import("./src/train/coachtools.js");
+    const { handleRpc } = await import("./src/mcprpc.js");
+    const { WRITE_TOOLS } = await import("./src/intervals/writes.js");
+    const mcp = { cred: "k", env: {}, garmin: { key: "g" } };
+    const listed = async () => (await handleRpc({ id: 1, method: "tools/list" }, {}, { guide: "", coach: "", garmin: true })).result.tools.map((t) => t.name).sort();
+    const ts = await mcpTools(mcp);
+    const pick = (f) => ts.filter(f).map((t) => t.name).sort().join();
+    assert(ts.map((t) => t.name).sort().join() === (await listed()).join() && ts.length === 22, `the coach has every tool of the MCP (${ts.length})`);
+    assert(!ts.some((t) => t.group === "other") && [...new Set(ts.map((t) => t.group))].sort().join() === "activities,calendar,garmin,library,wellness", "today's tools all have a group that fits");
+    assert(pick((t) => t.group === "calendar") === "add_calendar_entry,create_workout,delete_calendar_entry,delete_workout,list_events,update_calendar_entry,update_workout" && pick((t) => t.group === "library") === "get_workout_library,save_workout_to_library" && pick((t) => t.group === "activities") === "get_activity,list_activities,query_intervals,update_activity", "the groups hold the tools they did");
+    assert(pick((t) => t.write) === "add_calendar_entry,create_workout,delete_calendar_entry,delete_workout,log_wellness,save_workout_to_library,update_activity,update_calendar_entry,update_workout" && pick((t) => t.removes) === "delete_calendar_entry,delete_workout", "writes and deletes are read from the MCP's own tool list");
+    assert((await mcpTools({ ...mcp, garmin: null })).every((t) => t.group !== "garmin") && !(await mcpTools(null)).length, "no Garmin tools without a Garmin key, none without Intervals.icu");
+    // Tools the MCP gets later: there for the coach with nothing changed in Watts Next.
+    const added = [
+      { name: "clear_gear", description: "Clear a bike's parts. More.", inputSchema: { type: "object", properties: { id: { type: "string" } } } },
+      { name: "get_race_forecast", description: "Weather for a race day.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+      { name: "swap_events", description: "Swap two calendar events.", inputSchema: { type: "object", properties: { event_ids: { type: "array", items: { type: "string" } } } } },
+    ];
+    WRITE_TOOLS.push(...added);
+    try {
+      const now = await mcpTools(mcp, ["get_race_forecast"]), all = await mcpTools(mcp), by = (n) => all.find((t) => t.name === n);
+      assert(by("clear_gear").group === "other" && by("clear_gear").write && by("clear_gear").removes && by("get_race_forecast").group === "other" && !by("get_race_forecast").write && by("swap_events").group === "calendar" && by("swap_events").write, "a tool added to the MCP is the coach's too, in a group, known as a read, a change or a delete");
+      const more = moreToolsDecl(all);
+      assert(more.parameters.properties.group.enum.includes("other") && more.description.includes("get_race_forecast: Weather for a race day.") && groupsFor("what's on my calendar", all).join() === "calendar", "a tool that fits no group can be loaded with more_tools, which names it");
+      assert(!now.some((t) => t.name === "get_race_forecast"), "the coach's own tool wins over one of the same name");
+      const evPlan = JSON.parse(JSON.stringify(pl)); allSessions(evPlan)[0].eventId = 991;
+      const own = await runMcpTool(evPlan, by("swap_events"), { event_ids: ["5", 991] }, mcp, "swap them", () => true);
+      const unasked = await runMcpTool(evPlan, by("clear_gear"), { id: "5" }, mcp, "hello", () => false);
+      assert(own.error?.includes("plan's own workout") && unasked.error?.includes("didn't ask to remove"), "the safeguards cover new tools: the plan's own workouts, and deletes nobody asked for");
+      // In the chat itself: the model loads the group, then sees the tool.
+      const useKey = `train:claude-use:${new Date().toISOString().slice(0, 7)}`, use = store.get(useKey);
+      A.bodies = []; A.mode = "more";
+      await coachChat(ek, JSON.parse(JSON.stringify(pl)), today3, null, [{ role: "user", text: "will it rain on race day?" }], { mcp });
+      store.set(useKey, use); // the month's tokens are counted below
+      const names = A.bodies.map((b) => b.body.tools.map((t) => t.name));
+      assert(names.length === 2 && !names[0].includes("clear_gear") && names[0].includes("more_tools") && names[1].includes("clear_gear") && names[1].includes("get_race_forecast"), "the chat offers the new tools once their group is loaded");
+      const { cleanReply } = await import("./src/train/gemini.js");
+      assert(cleanReply("Fine.\nget_race_forecast(day)", all) === "Fine.", "a new tool's name never shows in an answer");
+      for (const t of all) if (t.name.includes("race_forecast")) assert(!t.decl.parameters, "a new tool without arguments is sent without parameters");
+    } finally {
+      WRITE_TOOLS.splice(-added.length);
+      A.mode = "move";
+    }
     const bad = [];
     const walk = (x, p) => { if (!x || typeof x !== "object") return; if (!x.type) bad.push(p); if (x.type === "OBJECT" && !Object.keys(x.properties || {}).length) bad.push(p + " empty"); for (const [k, v] of Object.entries(x.properties || {})) walk(v, p + "." + k); if (x.items) walk(x.items, p + "[]"); };
-    for (const [n, d] of Object.entries(mcpDecls())) if (d.parameters) walk(d.parameters, n);
-    assert(!bad.length && !mcpDecls().get_athlete.parameters, "every connector tool sent to Gemini has typed fields and no empty objects (Gemini refused get_athlete's)");
+    for (const { name, decl } of ts) if (decl.parameters) walk(decl.parameters, name);
+    assert(!bad.length && !ts.find((t) => t.name === "get_athlete").decl.parameters, "every connector tool sent to Gemini has typed fields and no empty objects (Gemini refused get_athlete's)");
   }
   assert(b0.key === "sk-test" && b0.body.model === "claude-haiku-5-5" && b0.body.output_config.effort === "low" && b0.body.cache_control?.type === "ephemeral", "the key, model, low effort and conversation caching are sent");
   const use1 = JSON.parse(store.get(`train:claude-use:${new Date().toISOString().slice(0, 7)}`) || "null");
