@@ -16,7 +16,7 @@ import { BRAND, HELP_BUTTON, HERO_CSS, page } from "./layout.js";
 import type { Env } from "../types.js";
 
 const JOIN_CSS = `${HERO_CSS}
-main{max-width:1000px;padding:48px 20px}h2{font-size:24px;letter-spacing:-.02em;line-height:1.25;margin:0 0 20px}
+main{max-width:1040px;padding:48px 20px}h2{font-size:24px;letter-spacing:-.02em;line-height:1.25;margin:0 0 20px}
 .three{display:grid;gap:28px;margin:0 0 56px;padding:0;list-style:none}.three li{margin:0}.three p{margin:0}.three b{display:block;color:var(--ink)}
 .ask q{display:inline-block;quotes:none;background:#1f7a5a;color:#fff;font-weight:500;padding:10px 16px;border-radius:18px 18px 18px 5px;margin-bottom:10px}
 .num{counter-reset:n}.num li{counter-increment:n;position:relative;padding-left:42px}.num li::before{content:counter(n);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:#1f7a5a;color:#fff;font-weight:700;font-size:15px;display:grid;place-items:center}
@@ -90,8 +90,8 @@ export async function createMember(env: Env, { athleteId, name, apiKey = null, a
   return { rec };
 }
 
-const DONE_CSS = `.green .bar,.in,main{max-width:860px}.green .bar{padding-top:20px}.in{margin:0 auto;padding:28px 16px 36px}.in h1{font-size:36px;letter-spacing:-.03em}.in p{color:#d9ece4;max-width:36em;font-size:17px}
-.addr{display:flex;gap:8px;padding:8px;background:#fff;color:#17191a;border-radius:12px}.addr .url{flex:1;min-width:0;align-self:center;margin:0;padding:4px 8px;border:0;background:none;font-size:16px}.addr button{width:auto;margin:0;padding:10px 18px;flex:none;background:#1f7a5a;color:#fff}
+const DONE_CSS = `.green .bar,.in,main{max-width:860px}.green .bar{padding:24px 20px 0}main{padding-left:20px;padding-right:20px}.in{margin:0 auto;padding:36px 20px}.in h1{font-size:36px;letter-spacing:-.03em}.in p{color:#d9ece4;max-width:36em;font-size:17px}
+.addr{display:flex;gap:8px;padding:8px;background:#fff;color:#17191a;border-radius:12px}.addr .url{flex:1;min-width:0;align-self:center;margin:0;padding:4px 8px;border:0;background:none;font-size:clamp(12px,3.9vw,16px)}.addr button{width:auto;margin:0;padding:10px 18px;flex:none;background:#1f7a5a;color:#fff}
 .apps{display:grid;gap:16px;margin-bottom:32px}h2{font-size:20px;letter-spacing:-.01em;margin:0 0 10px}.then{margin:0;padding-left:20px}
 .more{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:28px}.more h2{font-size:17px;margin:0 0 4px}.more h2 span{color:var(--muted);font-size:14px;font-weight:500;letter-spacing:0;white-space:nowrap}.more p{margin:0;font-size:15px}
 .btn{flex:none;padding:10px 16px;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-weight:650;text-decoration:none}
