@@ -49,6 +49,19 @@ function Feature({ title, children, shot, foot = false }: { title: string; child
   );
 }
 
+/** The way to the MCP: under the sign-in on wide screens; on phones below everything about Watts Next, so it isn't the
+ *  first thing people meet. */
+const McpRow = ({ where }: { where: "high" | "low" }) => (
+  <a class={`w-other ${where}`} href={`${MCP_URL}/join`}>
+    <img src={`${MCP_URL}/mark.svg`} width="40" height="40" alt="" />
+    <span>
+      <b>Only want your training in an AI chat?</b>
+      <small>Use the MCP with Claude or ChatGPT instead. You need an invite code.</small>
+    </span>
+    <i aria-hidden="true">›</i>
+  </a>
+);
+
 const Foot = ({ base }: { base: string }) => (
   <footer class="w-foot">
     <span>You can delete your data in Settings at any time.</span>
@@ -89,14 +102,7 @@ export function loginPage(base: string, env: Env, err = "", status = 200, cookie
                 </div>
               </form>
             ) : null}
-            <a class="w-other" href={`${MCP_URL}/join`}>
-              <img src={`${MCP_URL}/mark.svg`} width="40" height="40" alt="" />
-              <span>
-                <b>Only want your training in an AI chat?</b>
-                <small>Use the MCP with Claude or ChatGPT instead. You need an invite code.</small>
-              </span>
-              <i aria-hidden="true">›</i>
-            </a>
+            <McpRow where="high" />
           </div>
           <div class="w-phone">
             <Shot name="today" height={800} lazy={false} alt="Today in Watts Next: ready to train, 84 out of 100, with a sweet spot ride planned and last night's sleep and recovery" />
@@ -140,6 +146,9 @@ export function loginPage(base: string, env: Env, err = "", status = 200, cookie
           {signIn}
         </section>
       ) : null}
+      <div class="w-sec w-low">
+        <McpRow where="low" />
+      </div>
       <Foot base={base} />
     </>,
     { status, headers: cookie ? { "set-cookie": cookie } : {}, welcome: true }

@@ -123,6 +123,28 @@ body.welcome main {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* On phones the same row is a card at the end of the page instead. */
+.w-other.low {
+  gap: 14px;
+  margin: 0;
+  padding: 20px;
+  max-width: none;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.w-other.low small,
+.w-other.low i {
+  color: var(--muted);
+}
+.w-other.low img {
+  box-shadow: none;
+}
+@media (max-width: 859px) {
+  .w-other.high {
+    display: none;
+  }
+}
 /* The phone, cut off by the bottom of the green. */
 .w-phone {
   width: min(300px, 80vw);
@@ -323,6 +345,9 @@ body.welcome main {
   }
 }
 @media (min-width: 860px) {
+  .w-low {
+    display: none;
+  }
   .w-hero:not(.w-short) .w-in {
     display: grid;
     grid-template-columns: 1fr 340px;

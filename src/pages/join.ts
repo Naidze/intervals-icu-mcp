@@ -20,8 +20,15 @@ main{max-width:1000px;padding:48px 20px}h2{font-size:24px;letter-spacing:-.02em;
 .three{display:grid;gap:28px;margin:0 0 56px;padding:0;list-style:none}.three li{margin:0}.three p{margin:0}.three b{display:block;color:var(--ink)}
 .ask q{display:inline-block;quotes:none;background:#1f7a5a;color:#fff;font-weight:500;padding:10px 16px;border-radius:18px 18px 18px 5px;margin-bottom:10px}
 .num{counter-reset:n}.num li{counter-increment:n;position:relative;padding-left:42px}.num li::before{content:counter(n);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:#1f7a5a;color:#fff;font-weight:700;font-size:15px;display:grid;place-items:center}
+.other{display:flex;align-items:center;gap:12px;margin-top:24px;color:#fff;text-decoration:none}.other img{flex:none;border-radius:10px;box-shadow:0 0 0 1px rgba(255,255,255,.35)}.other span{flex:1}.other b,.other small{display:block}.other small{font-size:14px;color:#d9ece4}.other i{font-style:normal;font-size:24px;line-height:1}.other:hover b{text-decoration:underline;text-underline-offset:3px}
+.other.low{gap:14px;margin:0 0 40px;color:var(--ink)}.low img{box-shadow:none}.other.low small{font-size:15px;color:var(--muted)}.low i{color:var(--muted)}
+@media (max-width:859px){.other.high{display:none}}@media (min-width:860px){.other.low{display:none}}
 .foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;border-top:1px solid var(--line);padding-top:20px;font-size:14px}.foot p{margin:0}
 @media (min-width:860px){main{padding-top:64px}.three{grid-template-columns:repeat(3,1fr);gap:32px}}`;
+
+// The way to Watts Next: under the form on wide screens; on phones below everything about the connector, so it isn't the
+// first thing people meet.
+const wattsRow = (where: string) => `<a class="other ${where}" href="https://${WATTS_HOST}/"><img src="${LOGO_URL}" width="40" height="40" alt=""><span><b>Want a full training plan?</b><small>Try Watts Next. It adapts to you every morning. Each rider is approved by hand.</small></span><i aria-hidden="true">›</i></a>`;
 
 export function joinForm(help: any, base: string, error = "", env: Partial<Env> = {}) {
   const body = intervalsOAuthReady(env)
@@ -36,7 +43,7 @@ export function joinForm(help: any, base: string, error = "", env: Partial<Env> 
 ${error ? `<p class="err" role="alert">${escapeHtml(error)}</p>` : ""}
 ${body}
 </form>
-<a class="other" href="https://${WATTS_HOST}/"><img src="${LOGO_URL}" width="40" height="40" alt=""><span><b>Want a full training plan?</b><small>Try Watts Next. It adapts to you every morning. Each rider is approved by hand.</small></span><i aria-hidden="true">›</i></a></div>
+${wattsRow("high")}</div>
 ${chatArt()}
 </div></header>`;
   return page(
@@ -53,6 +60,7 @@ ${chatArt()}
 <li><b>Add it to Claude or ChatGPT</b><p>The next page gives you one address to paste, and the steps for each app.</p></li>
 <li><b>Send your first message</b><p>Saved workouts go on to Zwift, Garmin or Wahoo if you've connected them in Intervals.icu.</p></li>
 </ol>
+${wattsRow("card low")}
 <div class="foot"><p>Already joined? You don't need the code again: add <b>${MCP_URL}</b> in Claude or ChatGPT and sign in.</p><p><a href="${base}/privacy">What is stored and who handles it</a></p></div>`,
     { help, hero, share: true, css: JOIN_CSS }
   );
