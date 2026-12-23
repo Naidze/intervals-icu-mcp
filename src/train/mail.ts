@@ -1,4 +1,4 @@
-// The two emails Watts Next sends, both optional: without their settings nothing is sent and nothing is asked for.
+// The emails Watts Next sends, all optional: without their settings nothing is sent and nothing is asked for.
 //
 //   to the owner  "Tomas wants to join", when a new rider signs in. Cloudflare's own email (binding EMAIL), which on the
 //                 free plan only goes to addresses confirmed in the account: the OWNER_EMAIL variable.
@@ -6,6 +6,7 @@
 //                 Intervals.icu account, or the one they gave instead on the waiting page, where they can also
 //                 take it off. It's kept, encrypted, on their account record
 //                 (approvalEmail, account.ts) and deleted once they're approved, whether or not the email went out.
+//   to the owner  alerts when something keeps failing (alerts.ts), the same way as the first.
 //
 // A failed email never stops a sign-in or an approval.
 
@@ -49,12 +50,23 @@ async function sendToRider(env: Env, to: string, mail: Mail, key: string) {
 }
 
 // Why an email failed, without the address it was for (providers may repeat it).
-const reason = (e: any) => String(e?.message || e).replace(/[^\s<>"'(]+@[^\s<>"'),]+/g, "(address)").slice(0, 240);
+export const reason = (e: any) => String(e?.message || e).replace(/[^\s<>"'(]+@[^\s<>"'),]+/g, "(address)").slice(0, 240);
 
 /** Tell the owner that someone asked to join. */
 export async function tellOwner(env: Env, name: string) {
   if (!ownerMailReady(env)) return;
   await sendToOwner(env, joinMail(name)).catch((e) => console.log("email to the owner not sent:", reason(e)));
+}
+
+/** An alert (alerts.ts). Throws when it can't be sent. */
+export async function mailAlert(env: Env, a: { title: string; lead: string; detail?: string; foot: string }) {
+  if (!ownerMailReady(env)) throw new Error("OWNER_EMAIL isn't set");
+  const url = HOME + "/settings#errors";
+  await sendToOwner(env, {
+    subject: "Watts Next: " + a.title,
+    text: `${a.title}\n\n${a.lead}\n${a.detail ? `\n${a.detail}\n` : ""}\nErrors in Settings: ${url}\n\n${a.foot}\n`,
+    html: layout({ ...a, button: ["Open errors in Settings", url] }),
+  });
 }
 
 /** Tell an approved rider they're in, then forget their address. "none": there is none. */
@@ -141,7 +153,7 @@ export function approvedMail(name: unknown): Mail {
 }
 
 // Tables and inline styles: many mail apps drop everything else.
-function layout({ title, lead, button, steps = [], foot, privacy = false }: { title: string; lead: string; button: [string, string]; steps?: [string, string][]; foot: string; privacy?: boolean }) {
+function layout({ title, lead, detail = "", button, steps = [], foot, privacy = false }: { title: string; lead: string; detail?: string; button: [string, string]; steps?: [string, string][]; foot: string; privacy?: boolean }) {
   const e = escapeHtml, font = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;";
   const table = `role="presentation" cellpadding="0" cellspacing="0" border="0"`;
   const list = steps
@@ -161,6 +173,7 @@ function layout({ title, lead, button, steps = [], foot, privacy = false }: { ti
 <table ${table}><tr><td bgcolor="#ffffff" style="border-radius:12px"><a href="${button[1]}" style="display:inline-block;padding:14px 22px;color:#14513b;${font}font-size:16px;font-weight:700;text-decoration:none">${e(button[0])}</a></td></tr></table>
 </td></tr>
 ${list ? `<tr><td style="padding:28px 28px 4px"><table ${table} width="100%">${list}</table></td></tr>` : ""}
+${detail ? `<tr><td style="padding:28px 28px 0"><p style="margin:0;padding:14px 16px;background:#eef2f0;border-radius:10px;color:#17201c;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:20px;word-break:break-word">${e(detail)}</p></td></tr>` : ""}
 <tr><td style="padding:${list ? "0" : "20px"} 28px 28px;${font}font-size:13px;line-height:20px;color:#6b7671">${e(foot)}${privacy ? ` <a href="${HOME}/privacy" style="color:#1f7a5a">Privacy policy</a>` : ""}</td></tr>
 </table></td></tr></table></body></html>`;
 }

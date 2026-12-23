@@ -40,7 +40,7 @@ export function fakeD1() {
       if (db.fail) throw new Error(db.fail);
       db.before?.(q, args);
       const st = sql.prepare(q);
-      if (/^SELECT/.test(q)) return { results: st.all(...args), meta: { changes: 0 } };
+      if (/^SELECT|\bRETURNING\b/.test(q)) return { results: st.all(...args), meta: { changes: 0 } };
       return { results: [], meta: { changes: Number(st.run(...args).changes) } };
     };
     return { bind: (...a) => stmt(q, a), go, all: async () => go(), run: async () => go() };

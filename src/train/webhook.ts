@@ -7,6 +7,7 @@
 // client secret and that string to the Worker as INTERVALS_CLIENT_ID, INTERVALS_CLIENT_SECRET and INTERVALS_WEBHOOK_SECRET, then press
 // "Connect" in /train/settings so your account authorises the app (webhooks are only sent for athletes who did).
 
+import { report } from "./alerts.js";
 import { tokenRenewed } from "../bridge.js";
 import { SCOPES, athleteKey } from "../intervals/oauth.js";
 import { timingSafeEqual } from "../util.js";
@@ -107,13 +108,13 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
         const sent = await tellAfter(renv, rec, day, plan, tz);
         console.log(`new activity: ${sent ? "message sent" : "no message to send"}`);
       } catch (e: any) {
-        console.log("message about a new activity failed:", String(e?.message || e));
+        await report(env, "The message about a new activity", e);
       }
     }
     // The next event, the morning run or a visit to Today catches up on what doesn't fit; don't make Intervals.icu retry.
     for (const run of runs) {
       if (end - Date.now() < MIN_RUN_MS) break;
-      await run().catch((e) => console.log("plan update after an activity failed:", String(e?.message || e)));
+      await run().catch((e) => report(env, "Updating a plan after an activity", e));
     }
   })();
   if (exec?.waitUntil) exec.waitUntil(job);

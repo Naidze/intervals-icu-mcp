@@ -1,0 +1,46 @@
+# Is Watts Next up? Looks from outside every half hour, for what the Worker can't tell its owner about itself: the site or
+# its database not answering, or none of the timed jobs running. It opens an issue assigned to the owner (GitHub emails
+# them) and closes it once all is well: one issue per outage, however long. Everything else: src/train/alerts.ts.
+name: uptime
+on:
+  schedule:
+    - cron: "12,42 * * * *"
+  workflow_dispatch:
+  push: # try-out, taken out again
+    branches: [claude/project-thread-1n3ynz]
+permissions:
+  issues: write
+concurrency: uptime
+jobs:
+  check:
+    if: github.repository_owner == 'Naidze'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Watts Next isn't working
+    steps:
+      - run: |
+          # Three tries, a minute apart: a short hiccup isn't an outage.
+          for try in 1 2 3; do
+            answer=$(curl -sS -m 20 -w ' HTTP %{http_code}' https://watts-next.cc/storage 2>&1 || true)
+            why=""
+            case "$answer" in
+              *'"copy":"error"'*) why="The site answers, but its database doesn't." ;;
+              *'"jobs":"late"'*) why="The site answers, but its timed jobs (the morning update, messages, backups) have stopped." ;;
+              *'"storage"'*'HTTP 200') ;;
+              *) why="The site doesn't answer: $(echo "$answer" | tail -c 200)" ;;
+            esac
+            [ -z "$why" ] && break
+            [ "$try" = 3 ] || sleep 60
+          done
+          open=$(gh issue list --state open --app github-actions --json number,title --jq "map(select(.title == env.TITLE)) | .[0].number // empty")
+          if [ -n "$why" ]; then
+            echo "$why"
+            [ -n "$open" ] || gh issue create --title "$TITLE" --assignee "$GITHUB_REPOSITORY_OWNER" --body "$why
+
+          Seen three times in a row from outside. This issue closes by itself when it works again. Look at Workers & Pages > intervals-mcp in Cloudflare, and at cloudflarestatus.com."
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "It works again."
+          fi
