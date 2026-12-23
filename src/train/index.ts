@@ -29,7 +29,8 @@ import { hasCoachAI, withTimeout } from "./gemini.js";
 import { garminSnapshot, getSnapshot, getTE, putSnapshot, sameSnapshot } from "./garminready.js";
 import { applyThresholds, getThrSkip, skipThresholds } from "./garminthr.js";
 import { readinessPage } from "./readypage.js";
-import { LOGIN_ERRORS, TOKEN_ERR, loginPage, settingsPage, waitingPage } from "./settingspage.js";
+import { settingsPage } from "./settingspage.js";
+import { LOGIN_ERRORS, TOKEN_ERR, loginPage, waitingPage } from "./welcomepage.js";
 import { dayAction, dayPage } from "./daypages.js";
 import { dailyProgressPage, progressPage } from "./progresspage.js";
 import { loadDebrief } from "./debriefcard.js";
@@ -134,7 +135,8 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
   const session = await getSession(request, env);
   const rider = session ? await riderFor(session, env) : null;
   if (!rider) {
-    if (method !== "GET") return new Response("Sign in first", { status: 401 });
+    // HEAD too: crawlers and link checkers ask with it whether the front page is there.
+    if (method !== "GET" && method !== "HEAD") return new Response("Sign in first", { status: 401 });
     const why = LOGIN_ERRORS[url.searchParams.get("err") as keyof typeof LOGIN_ERRORS];
     if (why) return loginPage(base, env, why, 200);
     if (session) return loginPage(base, env, "You don't have access to Watts Next any more.", 200, await endSession(request, env, base));

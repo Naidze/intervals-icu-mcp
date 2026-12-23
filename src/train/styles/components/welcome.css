@@ -1,0 +1,263 @@
+/* The home page for signed-out visitors and the page while waiting for approval (welcomepage.tsx). The green top
+   follows the link preview picture (public/watts-next/link-preview.jpg) and is the same in light and dark. */
+body.welcome main {
+  max-width: none;
+  padding: 0;
+}
+.w-hero {
+  overflow: hidden;
+  background: linear-gradient(#1f7a5a, #14513b);
+  color: #fff;
+}
+.w-in,
+.w-sec,
+.w-foot {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding-left: max(20px, env(safe-area-inset-left));
+  padding-right: max(20px, env(safe-area-inset-right));
+}
+.w-in {
+  padding-top: calc(24px + env(safe-area-inset-top));
+}
+.w-hero .brand {
+  gap: 12px;
+  font-size: 20px;
+}
+.w-hero .brand i {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.w-hero h1 {
+  margin: 36px 0 0;
+  font-size: clamp(38px, 11vw, 60px);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+.w-hero h1 em {
+  font-style: normal;
+  color: #ffd34d;
+}
+.w-lede {
+  margin: 16px 0 0;
+  max-width: 30ch;
+  font-size: 19px;
+  line-height: 1.45;
+  color: #dcefe6;
+}
+.w-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  margin-top: 28px;
+}
+.btn.w-go {
+  padding: 14px 22px;
+  border-radius: 12px;
+  font-size: 17px;
+}
+.w-hero .btn.w-go {
+  background: #fff;
+  color: #14513b;
+}
+.w-demo {
+  padding: 12px 0;
+  font-weight: 600;
+  text-underline-offset: 4px;
+  text-decoration-color: rgba(255, 255, 255, 0.5);
+}
+.w-hero a:focus-visible {
+  outline: 3px solid #ffd34d;
+  outline-offset: 3px;
+}
+.w-err {
+  margin: 24px 0 0;
+  padding: 12px 14px;
+  max-width: 420px;
+  border-radius: 10px;
+  background: #fff;
+  color: #b3261e;
+  font-weight: 600;
+}
+.w-hero form.card {
+  margin: 24px 0 0;
+  max-width: 380px;
+  color: var(--ink);
+}
+.w-moved {
+  margin: 24px 0 0;
+  padding-top: 16px;
+  max-width: 460px;
+  border-top: 1px solid rgba(255, 255, 255, 0.25);
+  font-size: 14px;
+  color: #dcefe6;
+}
+.w-moved b {
+  color: #fff;
+}
+/* The phone, cut off by the bottom of the green. */
+.w-phone {
+  width: min(300px, 80vw);
+  height: 400px;
+  margin: 40px auto 0;
+}
+.w-phone img {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  border: 9px solid #0c0f0e;
+  border-radius: 42px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+.w-short h1 {
+  text-wrap: wrap;
+}
+.w-short .w-in {
+  padding-bottom: 44px;
+}
+.w-sec {
+  padding-top: 56px;
+}
+.w-sec > h2 {
+  margin: 0 0 24px;
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.w-feats {
+  display: grid;
+  gap: 40px 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.w-shot {
+  display: grid;
+  place-items: center;
+  height: 345px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.w-shot.foot {
+  align-items: end;
+}
+.w-shot img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.w-feats h3 {
+  margin: 16px 0 4px;
+  font-size: 18px;
+}
+.w-feats p {
+  margin: 0;
+  max-width: 52ch;
+  color: var(--muted);
+}
+.w-steps {
+  display: grid;
+  gap: 24px 32px;
+  margin: 0 0 32px;
+  padding: 0;
+  list-style: none;
+  counter-reset: w;
+}
+.w-steps li {
+  position: relative;
+  padding-left: 44px;
+  counter-increment: w;
+}
+.w-steps li::before {
+  content: counter(w);
+  position: absolute;
+  left: 0;
+  top: -2px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+.w-steps li.w-ok::before {
+  content: "✓";
+}
+.w-steps li.later::before {
+  background: var(--soft);
+  color: var(--muted);
+}
+.w-steps b {
+  display: block;
+  font-size: 16px;
+}
+.w-steps span {
+  color: var(--muted);
+}
+.w-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-top: 56px;
+  padding-top: 20px;
+  padding-bottom: calc(32px + env(safe-area-inset-bottom));
+  font-size: 14px;
+  color: var(--muted);
+}
+@media (max-width: 480px) {
+  .w-shot {
+    height: auto;
+    aspect-ratio: 390 / 345;
+  }
+  .w-hero .btn.w-go,
+  .w-sec > .btn.w-go {
+    width: 100%;
+    text-align: center;
+  }
+}
+@media (min-width: 700px) {
+  .w-feats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .w-steps {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (min-width: 860px) {
+  .w-hero:not(.w-short) .w-in {
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    gap: 56px;
+    min-height: 640px;
+  }
+  .w-hero:not(.w-short) .w-text {
+    align-self: center;
+    padding-bottom: 48px;
+  }
+  .w-phone {
+    position: relative;
+    width: 340px;
+    height: auto;
+    margin: 32px 0 0;
+  }
+  .w-phone img {
+    position: absolute;
+    top: 0;
+  }
+  .w-lede {
+    font-size: 21px;
+  }
+  .w-sec {
+    padding-top: 72px;
+  }
+}

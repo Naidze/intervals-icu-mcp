@@ -189,10 +189,15 @@ const TABS_JS = `(function(){if(document.querySelector('.composer'))return;var d
 addEventListener('scroll',function(){var n=Math.max(0,Math.min(scrollY,d.scrollHeight-innerHeight));
 if(n<40||n<y-6)d.classList.remove('tabs-min');else if(n>y+6)d.classList.add('tabs-min');else return;y=n;},{passive:true});})();`;
 
+// The top of the green in welcome.css, for the phone's status bar.
+const WELCOME_GREEN = "#1f7a5a";
+
 interface PageOpts {
   active?: string | null;
   status?: number;
   headers?: Record<string, string>;
+  /** The green welcome pages (welcomepage.tsx): full width, with their own top instead of the header. */
+  welcome?: boolean;
 }
 
 const Icon = ({ p }: { p: string }) => (
@@ -303,7 +308,7 @@ export function NextRide({ base, href, label, when, name, sub }: { base: string;
 
 // The page shell: head (PWA tags, all CSS), header with navigation, the page, and the shared scripts.
 // inner: JSX, or an HTML string from a page still built the old way.
-export function trainPage(base: string, title: string, inner: Child, { active = null, status = 200, headers = {} }: PageOpts = {}) {
+export function trainPage(base: string, title: string, inner: Child, { active = null, status = 200, headers = {}, welcome = false }: PageOpts = {}) {
   const body = html(inner);
   const page = (
     <html lang="en">
@@ -312,18 +317,20 @@ export function trainPage(base: string, title: string, inner: Child, { active = 
         <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
         <meta name="robots" content="noindex" />
         <title>{title} · Watts Next</title>
-        <HeadTags base={base} />
+        <HeadTags base={base} theme={welcome ? WELCOME_GREEN : undefined} />
         <style dangerouslySetInnerHTML={{ __html: TAILWIND_CSS }} />
       </head>
-      <body class={active == null ? undefined : "has-nav"}>
+      <body class={welcome ? "welcome" : active == null ? undefined : "has-nav"}>
         {active == null ? null : <SideNav base={base} active={active} />}
-        <header class="top">
-          <div class="bar-in">
-            <a class="brand" href={`${base}/`}>
-              <i></i>Watts Next
-            </a>
-          </div>
-        </header>
+        {welcome ? null : (
+          <header class="top">
+            <div class="bar-in">
+              <a class="brand" href={`${base}/`}>
+                <i></i>Watts Next
+              </a>
+            </div>
+          </header>
+        )}
         <main>
           <Raw html={body} />
         </main>

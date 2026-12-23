@@ -1,4 +1,5 @@
 // Tests for /watts-next (owner-only training coach): mock KV + Intervals.icu, drive the worker end to end.
+import { existsSync } from "node:fs";
 import worker from "./src/index.js";
 import { withFakeD1 } from "./test-d1.mjs";
 import { mdHtml } from "./src/train/markdown.js";
@@ -777,7 +778,7 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   assert(fig.status === 200 && /javascript/.test(fig.headers.get("content-type")) && /immutable/.test(fig.headers.get("cache-control")), "gym: the 3D athlete's script, kept by the browser");
 
   // The realistic athlete's files, served by Cloudflare from public/ (scripts/athlete/README.md).
-  const { existsSync, readdirSync, statSync, readFileSync: readF } = await import("node:fs"), dirA = new URL("./public/watts-next/athlete/", import.meta.url);
+  const { readdirSync, statSync, readFileSync: readF } = await import("node:fs"), dirA = new URL("./public/watts-next/athlete/", import.meta.url);
   const bare = ["man", "woman"].flatMap((w) => ids.filter((id) => !existsSync(new URL(`stills/${w}/${id}.webp`, dirA))).map((id) => `${w}/${id}`));
   assert(!bare.length, `gym: every exercise has its picture, man and woman; make them with scripts/athlete/stills.mjs (${bare.join(", ")})`);
   assert(["man", "woman"].every((w) => readdirSync(new URL(`stills/${w}/`, dirA)).length === ids.length), "gym: no pictures of exercises that are gone");
@@ -2926,7 +2927,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(JSON.parse(store.get("user:h2")).accessToken === "rtok", "the new Intervals.icu token is saved on the member record");
   cookie = riderCookie;
   let html = await (await req("/watts-next/")).text();
-  assert(html.includes("Almost there") && !html.includes("Settings</span>"), "a rider waits until approved");
+  assert(html.includes("Almost there, Rider") && !html.includes("Settings</span>"), "a rider waits until approved");
   r = await post("/watts-next/settings/riders", { id: "i2", action: "approve" });
   assert(r.status === 403 && !(await listRiders(env)).i2.approved, "a waiting rider can't approve themselves");
   cookie = ownerCookie;
@@ -2943,7 +2944,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(!store.has("train:rider:i404") && !(await listRiders(env)).i404, "removing a rider forgets their Intervals.icu access");
   cookie = riderCookie;
   html = await (await req("/watts-next/")).text();
-  assert(!html.includes("Almost there") && store.get("train:plan") === ownerPlan, "an approved rider gets in, and the owner's plan is untouched");
+  assert(!html.includes("Almost there, Rider") && store.get("train:plan") === ownerPlan, "an approved rider gets in, and the owner's plan is untouched");
   r = await post("/watts-next/plan", { type: "fitness", level: "beginner", day2: "60", day6: "90" });
   const rp = JSON.parse(store.get("train:u:i2:plan") || "null");
   assert(r.status === 303 && rp && store.get("train:plan") === ownerPlan, "the rider's plan is saved in their own space");
@@ -3093,6 +3094,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   cookie = "";
   html = await (await worker.fetch(new Request(O + "/watts-next/"), envO)).text();
   assert(html.includes("Sign in with Intervals.icu") && !html.includes("Admin token") && !html.includes("owner"), "the sign-in page offers only Intervals.icu");
+  assert(html.includes("How to join") && html.includes("room for 10 riders") && html.includes('href="/watts-next/privacy"') && [...html.matchAll(/(?:src|srcset)="\/(watts-next\/welcome\/[a-z-]+\.webp)\?v=\d+"/g)].length === 10 && [...html.matchAll(/(?:src|srcset)="\/(watts-next\/welcome\/[a-z-]+\.webp)/g)].every((m) => existsSync(new URL("./public/" + m[1], import.meta.url))), "the welcome page says how to join, and its pictures are there");
   html = await (await worker.fetch(new Request(O + "/watts-next/?owner=1"), envO)).text();
   assert(html.includes("Sign in with Intervals.icu") && html.includes('action="/watts-next/login"'), "the admin token form is only at ?owner=1");
   store.set("train:owner", "i2");
@@ -5633,6 +5635,13 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   r = await ask(`${HOME}/intervals/callback?code=c&state=${q.get("state")}`);
   assert(/err=failed/.test(r.headers.get("location")) && !r.headers.get("set-cookie"), "domain: a used sign-in link doesn't work twice");
   globalThis.fetch = realFetch;
+
+  // Crawlers ask with HEAD, signed out, whether the front page and the logo are there.
+  const kept = ck;
+  ck = "";
+  for (const p of ["/", "/icon-192.png", "/icon-512.png"]) assert((await ask(HOME + p, { method: "HEAD" })).status === 200, `domain: HEAD ${p} answers without a sign-in`);
+  assert((await ask(HOME + "/plan", { method: "POST", headers: { origin: HOME } })).status === 401, "domain: changes still need a sign-in");
+  ck = kept;
 
   // The old address: as before until the switch, then its pages lead to the new one.
   const nav = { headers: { "sec-fetch-mode": "navigate" } }, script = { headers: { "sec-fetch-mode": "cors" } };
