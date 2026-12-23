@@ -37,7 +37,6 @@ export const HERO_CSS = `${CHAT_CSS}
 .pitch h1{font-size:44px;line-height:1.06;letter-spacing:-.035em;margin:0 0 14px}.pitch h1 em{font-style:normal;color:#ffd34d}.pitch>p{color:#d9ece4;font-size:18px;margin:0 0 24px;max-width:27em;text-wrap:pretty}
 .cols{display:grid;gap:36px;padding-top:32px}.signup{background:var(--card);color:var(--ink);border-radius:16px;padding:20px;box-shadow:0 18px 40px -18px rgba(0,0,0,.5)}
 .signup label{margin-top:0}.signup .err{margin-bottom:12px}.signup .hint{margin-top:12px}
-.other{display:flex;align-items:center;gap:12px;margin-top:24px;color:#fff;text-decoration:none}.other img{flex:none;border-radius:10px;box-shadow:0 0 0 1px rgba(255,255,255,.35)}.other span{flex:1}.other b,.other small{display:block}.other small{font-size:14px;color:#d9ece4}.other i{font-style:normal;font-size:24px;line-height:1}.other:hover b{text-decoration:underline;text-underline-offset:3px}
 .hero .chat{border-radius:24px 24px 0 0;box-shadow:0 0 0 8px #0c1210,0 24px 60px rgba(0,0,0,.4)}
 @media (min-width:860px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:64px;padding-top:44px}.pitch{padding-bottom:56px}.pitch h1{font-size:56px}.hero .chat{align-self:end}}`;
 
