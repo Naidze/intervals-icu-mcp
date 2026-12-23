@@ -11,24 +11,17 @@ import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../inter
 import { resourceOf } from "../oauth/common.js";
 import { getConfig } from "../texts.js";
 import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
-import { CHAT_CSS, chatArt } from "./art.js";
-import { BRAND, HELP_BUTTON, page } from "./layout.js";
+import { chatArt } from "./art.js";
+import { BRAND, HELP_BUTTON, HERO_CSS, page } from "./layout.js";
 import type { Env } from "../types.js";
 
-const JOIN_CSS = `${CHAT_CSS}
-.hero{overflow:hidden}.hero .bar,.in{max-width:1000px;margin:0 auto;padding-left:20px;padding-right:20px}.hero .bar{padding-top:20px}
-.pitch h1{font-size:44px;line-height:1.06;letter-spacing:-.035em;margin:0 0 14px}.pitch h1 em{font-style:normal;color:#ffd34d}.pitch>p{color:#d9ece4;font-size:18px;margin:0 0 24px;max-width:27em;text-wrap:pretty}
-.cols{display:grid;gap:36px;padding-top:32px}.signup{background:var(--card);color:var(--ink);border-radius:16px;padding:20px;box-shadow:0 18px 40px -18px rgba(0,0,0,.5)}
-.signup label{margin-top:0}.signup .err{margin-bottom:12px}.signup .hint{margin-top:12px}
-.other{display:flex;align-items:center;gap:12px;margin-top:24px;color:#fff;text-decoration:none}.other img{flex:none;border-radius:10px;box-shadow:0 0 0 1px rgba(255,255,255,.35)}.other span{flex:1}.other b,.other small{display:block}.other small{font-size:14px;color:#d9ece4}.other i{font-style:normal;font-size:24px;line-height:1}.other:hover b{text-decoration:underline;text-underline-offset:3px}
-.hero .chat{border-radius:24px 24px 0 0;box-shadow:0 0 0 8px #0c1210,0 24px 60px rgba(0,0,0,.4)}
+const JOIN_CSS = `${HERO_CSS}
 main{max-width:1000px;padding:48px 20px}h2{font-size:24px;letter-spacing:-.02em;line-height:1.25;margin:0 0 20px}
 .three{display:grid;gap:28px;margin:0 0 56px;padding:0;list-style:none}.three li{margin:0}.three p{margin:0}.three b{display:block;color:var(--ink)}
 .ask q{display:inline-block;quotes:none;background:#1f7a5a;color:#fff;font-weight:500;padding:10px 16px;border-radius:18px 18px 18px 5px;margin-bottom:10px}
 .num{counter-reset:n}.num li{counter-increment:n;position:relative;padding-left:42px}.num li::before{content:counter(n);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:#1f7a5a;color:#fff;font-weight:700;font-size:15px;display:grid;place-items:center}
 .foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;border-top:1px solid var(--line);padding-top:20px;font-size:14px}.foot p{margin:0}
-@media (min-width:860px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:64px;padding-top:44px}.pitch{padding-bottom:56px}.pitch h1{font-size:56px}.hero .chat{align-self:end}
-main{padding-top:64px}.three{grid-template-columns:repeat(3,1fr);gap:32px}}`;
+@media (min-width:860px){main{padding-top:64px}.three{grid-template-columns:repeat(3,1fr);gap:32px}}`;
 
 export function joinForm(help: any, base: string, error = "", env: Partial<Env> = {}) {
   const body = intervalsOAuthReady(env)
