@@ -6,8 +6,6 @@ on:
   schedule:
     - cron: "12,42 * * * *"
   workflow_dispatch:
-  push: # try-out, taken out again
-    branches: [claude/project-thread-1n3ynz]
 permissions:
   issues: write
 concurrency: uptime
