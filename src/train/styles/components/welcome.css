@@ -290,7 +290,11 @@ body.welcome main {
   font-size: 14px;
   font-weight: 400;
 }
-.w-film:focus-visible {
+video.w-film {
+  outline: 0;
+}
+/* Only the picture: iPhones would draw it around the playing video too. */
+a.w-film:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
@@ -464,6 +468,11 @@ body.welcome main {
 @media (min-width: 700px) {
   .w-film {
     max-width: none;
+  }
+  .w-play {
+    left: 7%;
+    bottom: 9%;
+    transform: none;
   }
   .w-feats {
     grid-template-columns: 1fr 1fr;
