@@ -5,7 +5,7 @@
 // rider's setting (WN_BODY, written into the page by the router), asked once in <dialog id="bodyask">.
 //
 // The moving one is the realistic athlete (real/, about 1 MB, loaded after the page; until then its still picture
-// shows). Where it can't be had (no WebGL 2, no connection) the simple figure (body.ts, stage.js) takes over.
+// shows). The pictures of skin and clothes come last: on a slow connection, and in the Muscles look, it's plain grey. Where it can't be had (no WebGL 2, no connection) the simple figure (body.ts, stage.js) takes over.
 import { bounds, build, jointsAt } from "./body.ts";
 import { MOVES, roundOf } from "./poses.ts";
 import { stage } from "./stage.js";
@@ -131,7 +131,7 @@ function show(el) {
     return null;
   }
   // `real`: the realistic athlete, `draw`: the simple figure, neither while the first is on its way.
-  let real = null, draw = null, sharp = 2, slow = 0, frames = 0;
+  let real = null, draw = null, sharp = 2, rich = true, slow = 0, frames = 0;
   let n = 0, id = ids[0], speed = reduced ? 0 : 1, t = 0, last = 0, [yaw, pitch] = viewOf(id), go = null, vel = 0, drag = null, dirty = true, on = true, held = false, flip = 1;
   const phase = () => (reduced && !t ? MOVES[id].at ?? 0.5 : (t / roundOf(MOVES[id])) % 1);
   const paint = () => {
@@ -169,21 +169,33 @@ function show(el) {
     try {
       const { studio } = await import(file("athlete.js")), s = await studio(cv, pref.woman ? "woman" : "man", { file, jointsAt, moves: MOVES });
       s.dark(C.dark);
+      if (!pref.muscles) await Promise.race([s.clothes().catch(() => {}), new Promise((ok) => setTimeout(ok, 2500))]);
       real = s;
       if (!t) t = (MOVES[id].at ?? 0.5) * roundOf(MOVES[id]); // goes on from the pose in the still picture
-      real.wear(pref.woman ? "woman" : "man").then(() => (dirty = true));
+      wear();
       dirty = true;
     } catch (e) {
       console.warn("3D athlete:", e);
       if (!real) fallBack();
     }
   };
-  // A phone that can't keep up draws fewer pixels, then no moving shadow.
+  // The right person, dressed unless only the muscles are wanted.
+  const wear = async () => {
+    try {
+      await real.wear(pref.woman ? "woman" : "man");
+      dirty = true;
+      if (!pref.muscles) await real.clothes();
+      dirty = true;
+    } catch (e) {
+      console.warn("3D athlete:", e);
+    }
+  };
+  // A phone that can't keep up draws no darker folds, then fewer pixels, then no moving shadow.
   const pace = (dt) => {
     if (!real || !speed) return;
     slow += dt;
     if (++frames < 45) return;
-    if (slow / frames > 0.036) sharp > 1 ? (sharp = sharp > 1.5 ? 1.5 : 1) : real.simple();
+    if (slow / frames > 0.036) rich ? ((rich = false), real.plain()) : sharp > 1 ? (sharp = sharp > 1.5 ? 1.5 : 1) : real.simple();
     slow = frames = 0;
   };
   const pressed = () => {
@@ -291,6 +303,7 @@ function show(el) {
       held = true;
       return;
     } else return;
+    if (d.look && real) wear();
     save();
     pressed();
     dirty = true;
@@ -312,7 +325,7 @@ function show(el) {
     dirty = true;
     if (!real) return poster();
     real.dark(C.dark);
-    real.wear(pref.woman ? "woman" : "man").then(() => (dirty = true), () => {});
+    wear();
   };
   return { redraw, ready: () => !!real, set: (i, p, y, q) => { id = i; speed = 0; t = p * roundOf(MOVES[i]); go = null; vel = 0; if (y != null) { yaw = y; pitch = q; } else [yaw, pitch] = viewOf(i); paint(); } };
 }

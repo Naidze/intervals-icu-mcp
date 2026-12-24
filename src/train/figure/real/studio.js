@@ -1,14 +1,36 @@
 // The studio the realistic athlete stands in: lights, floor, equipment and camera. Bundled on its own into
 // athlete.js (scripts/build-figure.mjs) and loaded by client.js where there's an athlete that moves.
 import * as THREE from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { athlete, look } from "./athlete.js";
 import { finer } from "./finer.js";
 import { distance, FOV } from "./frame.js";
 import { props } from "./props.js";
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const RAD = Math.PI / 180;
+
+// What the body and the metal reflect: a room with a few big soft lamps.
+function room() {
+  const r = new THREE.Scene(), lamp = (color, power, at, w, h) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power), side: THREE.DoubleSide }));
+    m.position.set(...at);
+    m.lookAt(0, 0, 0);
+    r.add(m);
+  };
+  r.add(new THREE.Mesh(new THREE.SphereGeometry(20, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    vertexShader: "varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+    fragmentShader: "varying vec3 p;void main(){float y=normalize(p).y;gl_FragColor=vec4(mix(vec3(.2,.19,.18),mix(vec3(.42,.42,.43),vec3(.9,.93,1.),smoothstep(0.,1.,y)),smoothstep(-.35,.1,y)),1.);}",
+  })));
+  lamp("#fff4e6", 9, [6, 8, 6], 6, 5);
+  lamp("#e6efff", 5, [-9, 5, 2], 3, 8);
+  lamp("#e6efff", 6, [2, 5, -10], 8, 3);
+  lamp("#ffffff", 5, [0, 12, 0], 6, 6);
+  return r;
+}
 
 /** `file(name)`: the address of a file in public/watts-next/athlete; `jointsAt`, `moves`: body.ts and poses.ts. */
 export async function studio(canvas, who, { file, jointsAt, moves }) {
@@ -21,15 +43,15 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 20, 3000);
   const pm = new THREE.PMREMGenerator(renderer);
-  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.42;
-  const key = new THREE.DirectionalLight("#fff1e2", 2.7), rim = new THREE.DirectionalLight("#cfe0ff", 1.5), fill = new THREE.DirectionalLight("#ffffff", 0.35);
+  scene.environment = pm.fromScene(room(), 0.03).texture;
+  scene.environmentIntensity = 0.5;
+  const key = new THREE.DirectionalLight("#fff1e2", 2.5), rim = new THREE.DirectionalLight("#cfe0ff", 1.5), fill = new THREE.DirectionalLight("#ffffff", 0.35);
   key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.mapSize.set(2048, 2048);
   Object.assign(key.shadow.camera, { near: 50, far: 800 });
   key.shadow.normalBias = 0.7;
   key.shadow.bias = -0.0006;
-  key.shadow.radius = 3;
+  key.shadow.radius = 7;
   const floor = new THREE.Mesh(new THREE.CircleGeometry(400, 64).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.34 }));
   floor.receiveShadow = true;
   scene.add(key, key.target, rim, fill, floor);
@@ -81,7 +103,23 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
     return far.map((d) => (d / far[STEPS]) * lines);
   };
 
-  let lines = true, id = "", x = null, kit = null, last = null, wall = "";
+  // Darker where the body folds or touches something: drawn first to a picture of its own.
+  let folds = null;
+  const deep = (w, h) => {
+    if (!folds) {
+      const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 })), ao = new GTAOPass(scene, camera, w, h);
+      ao.updateGtaoMaterial({ radius: 14, distanceExponent: 1.2, thickness: 6, scale: 1.15, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
+      ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1.5, rings: 2, samples: 12 });
+      ao.blendIntensity = 0.85;
+      for (const pass of [new RenderPass(scene, camera), ao, new OutputPass()]) comp.addPass(pass);
+      comp.setPixelRatio(1);
+      folds = { comp, w: 0, h: 0 };
+    }
+    if (folds.w !== w || folds.h !== h) folds.comp.setSize((folds.w = w), (folds.h = h));
+    folds.comp.render();
+  };
+
+  let rich = true, lines = true, id = "", x = null, kit = null, last = null, wall = "";
   const api = { renderer, scene, camera, get scale() { return me.scale; } };
   const set = () => {
     if (kit) { scene.remove(kit.group); kit.dispose(); }
@@ -112,7 +150,6 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
     // How hard the muscles work right now: most at the far end of the movement.
     const work = x.hold ? 0.8 : 0.5 - 0.5 * Math.cos(2 * Math.PI * ph);
     look.flex.value = 0.25 + 0.75 * work;
-    look.fold.value = work;
     last = me.pose(x, ph, finer(x, ph, work));
     last.foot = { R: V(), L: V() };
     for (const s of ["R", "L"]) last.foot[s].copy(me.B["toe2-1." + s].at).applyMatrix4(last.M);
@@ -150,7 +187,8 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
     const c = key.shadow.camera;
     if (c.right !== r) { Object.assign(c, { left: -r, right: r, top: r, bottom: -r }); c.updateProjectionMatrix(); }
     kit?.group.userData.view?.(yaw);
-    renderer.render(scene, camera);
+    if (rich) deep(w, h);
+    else renderer.render(scene, camera);
   };
   api.dark = (d, paint = d ? "#4a5050" : "#cfd3d1") => {
     wall = paint;
@@ -164,6 +202,15 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
   };
   /** Pictures go without the lines on the floor. */
   api.noLines = () => { lines = false; };
+  /** Skin, clothes and hair: loaded when first asked for. Until they're here the athlete is plain grey. */
+  api.clothes = () => me.clothes();
+  /** For slower phones: without the darker folds. */
+  api.plain = () => {
+    rich = false;
+    folds?.comp.dispose();
+    for (const pass of folds?.comp.passes || []) pass.dispose();
+    folds = null;
+  };
   /** For slow phones: no moving shadow, only the soft spots under hands and feet. */
   api.simple = () => { key.castShadow = false; };
   api.me = () => me;

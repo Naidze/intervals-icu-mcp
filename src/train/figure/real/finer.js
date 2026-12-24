@@ -2,26 +2,35 @@
 // where the eyes go, how the bar sits.
 import { Vector3 } from "three";
 import { ballFiner } from "./ball.js";
+import { any, cylinder, hexagon } from "./grasp.js";
 
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
+const UP = V(0, 1, 0);
 const perp = (v, d) => v.clone().addScaledVector(d, -v.dot(d)).normalize();
 /** How far into a stretch that is held for a while (poses.ts: `ease`), 0-1. */
 const eased = (ph) => (1 - Math.cos(Math.PI * Math.min(1, ph / 0.2, (1 - ph) / 0.2))) / 2;
 const squat = (stance, toes) => (k) => ({ stance, toes, knees: toes + 7 * k, arch: -5 + 1.5 * k, gaze: 0.45 });
 
-// The dumbbell upright in front of the breastbone, the palms round its upper head.
-const goblet = ({ z, chest, B, out }) => {
-  const at = V(25, 5.5, 0).multiplyScalar(B.scale).applyQuaternion(chest).add(B.spine01.at);
-  out.grip = { at: at.clone().add(V(0, -11.6 * B.scale, 0)), tilt: -0.12 };
-  return { to: V(at.x - 6.5, at.y - 9.2, z * 6.2), el: V(-0.15, -1, z * 0.22), hd: V(0.55, 0.83, z * 0.1).normalize(), pm: V(0.05, 0.12, -z).normalize() };
+// The upper head of an upright dumbbell (props.js) with its handle, `c` the middle of that head.
+const HEAD = { r: 7.2, half: 4.3, down: 10.7 };
+const upperHead = (c, axis, S) => any(hexagon(c, axis, V(0, 0, 1), HEAD.r * S, HEAD.half * S), cylinder(c.clone().addScaledVector(axis, -HEAD.down * S), axis, 1.7 * S, 8 * S));
+// The dumbbell upright in front of the breastbone: the palms on the sides of its upper head, the fingers up and over its edge.
+const goblet = ({ z, chest, B, out, grab }) => {
+  const S = B.scale, tilt = -0.12, axis = V(-Math.sin(tilt), Math.cos(tilt), 0), c = V(24.5, 4.6, 0).multiplyScalar(S).applyQuaternion(chest).add(B.spine01.at);
+  out.grip = { at: c.clone().addScaledVector(axis, -HEAD.down * S), tilt };
+  const hd = V(0.42, 0.9, 0).normalize(), pm = V(0, 0, -z);
+  const to = c.clone().add(V(-0.5, -2.4, z * HEAD.r * 0.866).multiplyScalar(S)).addScaledVector(pm, 0.25 - grab.mid).addScaledVector(hd, 2 - grab.along);
+  return { to, el: V(-0.15, -1, z * 0.22), hd, pm, held: { key: "goblet", f: upperHead(c, axis, S) } };
 };
 // Overhead both palms push up under the upper head, and the dumbbell hangs down behind the neck. The upper arms stay
 // still beside the head: only the elbows bend (`k`: 0-1).
-const overhead = (k) => ({ z, at, out, B, long: [upper, fore] }) => {
-  const S = B.scale, a = (14 + 104 * k) * (Math.PI / 180), elbow = at.clone().add(V(-0.08, 1, -z * 0.16).setLength(upper));
-  const across = z * 5.5 * S - elbow.z, along = Math.sqrt(fore * fore - across * across), to = elbow.clone().add(V(-Math.sin(a) * along, Math.cos(a) * along, across));
-  out.grip = { at: V(to.x - 6.5 * S, to.y - 8 * S, 0), tilt: 0 };
-  return { to, el: elbow.sub(at.clone().add(to).multiplyScalar(0.5)), hd: V(-0.9, 0.25, -z * 0.25).normalize(), pm: V(0.25, 0.9, -z * 0.2).normalize() };
+const overhead = (k) => ({ z, at, out, B, long: [upper, fore], grab }) => {
+  const S = B.scale, a = (5 + 128 * k) * (Math.PI / 180), elbow = at.clone().add(V(0.04 + 0.06 * k, 1, -z * 0.2).setLength(upper));
+  const across = z * 6.6 * S - elbow.z, along = Math.sqrt(fore * fore - across * across), to = elbow.clone().add(V(-Math.sin(a) * along, Math.cos(a) * along, across));
+  const hd = V(-0.96, 0.1, -z * 0.2).normalize(), pm = perp(UP, hd), c = to.clone().addScaledVector(hd, grab.along - 1.5).addScaledVector(pm, grab.mid - 0.25).setZ(0);
+  c.y += HEAD.half * S;
+  if (z > 0) out.grip = { at: c.clone().addScaledVector(UP, -HEAD.down * S), tilt: 0 };
+  return { to, el: elbow.sub(at.clone().add(to).multiplyScalar(0.5)).normalize().add(V(0, 0, z * (2 - 1.2 * k))), hd, pm, held: { key: "overhead", f: upperHead(c, UP, S) } };
 };
 
 // Both hands clasped behind a thigh, `far` along it, once it's close enough to reach.
@@ -105,39 +114,50 @@ const instep = (o) => {
 
 // One dumbbell, the forearm hanging straight down all the way while the elbow goes up and back past the hip (`k`: 0-1). The other
 // hand flat on the bench.
-const oneRow = (k) => ({ z, B, at, out, long: [upper, fore] }) => {
+const oneRow = (k) => ({ z, B, at, out, long: [upper, fore], grab }) => {
   const S = B.scale;
   if (z < 0) return { to: V(38 * S, (37.5 + 3.4) * S, at.z), el: V(-1, 0.2, -0.5), hd: V(1, 0, 0.12).normalize(), pm: V(0, -1, 0), curl: [-18, -3, -3, -3, -1] };
   const a = (15 + 93 * k) * (Math.PI / 180), elbow = at.clone().add(V(-Math.sin(a), -Math.cos(a), 0.12 + 0.1 * k).setLength(upper)), to = elbow.clone().add(V(0.03, -1, 0).setLength(fore * 0.998));
-  out.grip = { at: to.clone().add(V(0, -9.2 * S, -3.4 * S)) };
-  return { to, el: V(-1, 0.1, 0.3), hd: V(0, -1, 0), pm: V(0, 0, -1), curl: [46, 74, 76, 78, 80] };
+  const hd = V(0, -1, 0), pm = V(0, 0, -1), r = 1.7 * S, on = to.clone().addScaledVector(hd, grab.along).addScaledVector(pm, grab.depth + r - 0.2);
+  out.grip = { at: on.clone().addScaledVector(V().crossVectors(hd, pm), grab.across) };
+  return { to, el: V(-1, 0.1, 0.3), hd, pm, held: { key: "bar" + r.toFixed(2), f: cylinder(on, V(1, 0, 0), r) } };
 };
 
-// One hand a fist in front of the chest, the other one round it.
-const clasped = ({ z, chest, B }) => {
-  const S = B.scale, near = z > 0, hd = V(near ? 0.3 : -0.15, 0.55, near ? -0.85 : 0.85).normalize(), pm = V(-1, near ? -0.1 : 0, near ? -0.35 : -0.2);
-  const to = V(near ? 27 : 31, -6, 0).multiplyScalar(S).addScaledVector(hd, -8.5 * S).applyQuaternion(chest).add(B.spine01.at);
-  return { to, el: V(-0.1, -0.8, z), hd: hd.applyQuaternion(chest), pm: perp(pm.applyQuaternion(chest), hd), curl: near ? [50, 74, 76, 78, 80] : [20, 44, 46, 48, 50] };
+// Loose fists in front of the chest, next to each other, the thumbs up.
+const guard = ({ z, chest, B, grab }) => {
+  const S = B.scale, at = V(25, -2.5, z * 6.5).multiplyScalar(S), hd = V(0.62, 0.42, -z * 0.66).normalize(), pm = perp(V(-0.75, 0.1, -z * 0.75), hd), axis = V().crossVectors(hd, pm);
+  const put = (v) => v.clone().applyQuaternion(chest).add(B.spine01.at), turned = (v) => v.applyQuaternion(chest);
+  const rod = put(at.clone().addScaledVector(pm, grab.depth + 0.3));
+  return { to: put(at.clone().addScaledVector(hd, -grab.along)), el: turned(V(-0.2, -1, z * 0.45)), hd: turned(hd), pm: turned(pm), held: { key: "fist", f: cylinder(rod, turned(axis), 0.35 * S) } };
+};
+// Palms together in front of the chest, the fingers pointing `way` (ahead, up).
+const together = (way, out = 25, down = -9) => ({ z, chest, B, grab }) => {
+  const S = B.scale, hd = V(way[0], way[1], 0).normalize(), pm = V(0, 0, -z), to = V(out, down, 0).multiplyScalar(S).addScaledVector(pm, -grab.depth).addScaledVector(hd, -grab.along);
+  return { to: to.applyQuaternion(chest).add(B.spine01.at), el: V(-0.2, -0.75, z * 0.8).applyQuaternion(chest), hd: hd.applyQuaternion(chest), pm: pm.applyQuaternion(chest), flat: true };
 };
 
 const FINER = {
   // The top foot stays on the bench; only the lower shoulder gives a little.
   copenhagen: (k, ph) => ({ shrug: [0, 4 * Math.sin(Math.PI * ph) ** 2] }),
-  sidelunge: () => ({ hand: clasped }), latwalk: () => ({ hand: clasped }),
+  sidelunge: () => ({ hand: guard }), latwalk: () => ({ hand: guard }),
   hipflex: () => ({ hand: onHip("RL") }), couch: () => ({ hand: onHip("RL") }), quad: () => ({ hand: instep, follow: "R", point: POINT }), adductor: () => ({ wide: "R" }),
   hamstand: () => ({ hand: onLeg() }), hamst: (k) => ({ hand: roundShin, own: true, arch: -40 * k, gaze: 0.85 }),
   pigeon: () => ({ el: [-0.25, 0.1, 1], follow: "R" }),
-  goblet: (k) => ({ ...squat(17.7, 24)(k), hand: goblet, fingers: [48, 30, 30, 32, 36] }),
-  backsquat: squat(17.7, 22), frontsquat: (k) => ({ ...squat(17.7, 24)(k), fingers: [95, 52, 56, 58, 60] }), airsquat: squat(17.7, 24), jumpsq: (k) => ({ gaze: 0.5 }),
-  deepsq: (k) => ({ ...squat(19, 30)(k), hand: clasped }), russian: () => ({ hand: clasped }), situp: () => ({ hand: hug(0.75), fingers: [10, 24, 26, 28, 30] }),
+  goblet: (k) => ({ ...squat(17.7, 24)(k), hand: goblet }),
+  backsquat: squat(17.7, 22), frontsquat: (k) => ({ ...squat(17.7, 24)(k), fingers: [95, 52, 56, 58, 60] }), airsquat: (k) => ({ ...squat(17.7, 24)(k), hands: [-7 * (1 - k), 0, 15 - 3 * k] }), jumpsq: (k) => ({ gaze: 0.5 }),
+  deepsq: (k) => ({ ...squat(19, 30)(k), hand: together([0.4, 1], 25, -3) }), russian: () => ({ hand: together([1, 0.75], 25, -5) }), situp: () => ({ hand: hug(0.15), fingers: [10, 24, 26, 28, 30] }),
   sumo: () => ({ toes: 40, gaze: 0.5 }),
   onerow: (k) => ({ hand: oneRow(k), gaze: 0.7 }), situppress: () => ({ gaze: 0.9 }),
-  triext: (k) => ({ hand: overhead(k), fingers: [40, 20, 20, 22, 26] }),
+  triext: (k) => ({ hand: overhead(k), shrug: -32 }),
+  // The elbows go out and down on a pull-up, ahead and down on a chin-up.
+  pullup: () => ({ el: [-0.25, -1, 0.65] }), chinup: () => ({ el: [1, -1, 0.15] }),
   ...Object.fromEntries("gluteb bridge gmarch hamwalk".split(" ").map((id) => [id, () => ({ gaze: 0.62 })])),
   ...Object.fromEntries("child dog lats abwheel superman hollow".split(" ").map((id) => [id, () => ({ el: [-0.25, 0.1, 1] })])),
   // The elbows go back and out, above the hands.
   ...Object.fromEntries("pushup kneepush incpush".split(" ").map((id) => [id, () => ({ el: [-1, 0.8, 0.9] })])),
-  burpee: () => ({ el: [-1, 0.4, 0.7] }),
+  // Then the arms swing up for the jump, the elbows out.
+  burpee: (k, ph) => { const u = Math.max(0, Math.min(1, ph < 0.3 ? 1 - ph / 0.08 : (ph - 0.66) / 0.06)), f = (a, b) => a + (b - a) * u * u * (3 - 2 * u); return { el: [f(-1, 0.2), f(0.4, -1), f(0.7, 0.8)] }; },
+  lyingtwist: () => ({ el: [1, 0, 0], hands: [0, 0, 5] }),
   butterfly: () => ({ follow: "RL", hands: [2, 8, 0.5], fingers: [30, 45, 45, 45, 45] }), fold: () => ({ hands: [0, 4, 0], gaze: 1.05 }),
   // Up on straight arms, the chest open and the eyes to the sky.
   cobra: (k, ph) => ({ arch: 48 * eased(ph), look: -66 + 100 * eased(ph), el: [-1, 0.1, 0.35] }),
@@ -153,7 +173,7 @@ const FINER = {
   rollopen: (k) => ({ hand: palmsUp, fingers: [14, 22, 24, 26, 28] }),
   // `leg`: where the thigh and the shin point, in degrees from straight down towards the front.
   legext: (k) => ({ leg: [87, -10 + 91 * k] }), legcurl: (k) => ({ leg: [-85, -94 - 96 * k] }),
-  inchworm: () => ({ gaze: 0.7 }),
+  inchworm: () => ({ gaze: 0.7, el: [-0.6, 0.4, 0.8] }),
   dog: () => ({ el: [-0.25, 0.1, 1], gaze: 0.68 }),
   ...ballFiner(headHeld, hug),
   deadlift: () => ({ gaze: 0.6 }), rdl: () => ({ gaze: 0.75 }),

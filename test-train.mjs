@@ -808,7 +808,7 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   const bare = ["man", "woman"].flatMap((w) => ids.filter((id) => !existsSync(new URL(`stills/${w}/${id}.webp`, dirA))).map((id) => `${w}/${id}`));
   assert(!bare.length, `gym: every exercise has its picture, man and woman; make them with scripts/athlete/stills.mjs (${bare.join(", ")})`);
   assert(["man", "woman"].every((w) => readdirSync(new URL(`stills/${w}/`, dirA)).length === ids.length), "gym: no pictures of exercises that are gone");
-  const files = ["athlete.js", "eyes.webp", "shoes.webp", ...["man", "woman"].flatMap((w) => [`${w}.bin.gz`, ...["skin", "hair", "brows", "lashes", "muscles"].map((f) => `${f}-${w}.webp`)])];
+  const files = ["athlete.js", "licence.txt", "woman-hair.webp", ...["man", "woman"].flatMap((w) => [`${w}.bin.gz`, ...["body", "head"].flatMap((p) => ["", "-muscles", "-relief", "-shine"].map((f) => `${w}-${p}${f}.webp`))])];
   assert(files.every((f) => existsSync(new URL(f, dirA)) && statSync(new URL(f, dirA)).size < 1e6), "gym: the realistic athlete's files are there, and small");
   assert(/athlete\//.test(await fig.clone().text()) && /watts-next\/athlete\/\*/.test(readF(new URL("./public/_headers", import.meta.url), "utf8")) && /\[assets\]\s*directory = "\.\/public"/.test(readF(new URL("./wrangler.toml", import.meta.url), "utf8")), "gym: the figure's script finds them, and browsers keep them");
 
