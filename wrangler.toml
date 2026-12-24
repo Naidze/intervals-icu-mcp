@@ -104,6 +104,9 @@ binding = "AI"
 # Watts Next at /watts-next/athlete/... (scripts/athlete/README.md). Anything not in public/ goes to the Worker as before.
 [assets]
 directory = "./public"
+binding = "ASSETS"
+# Only the film on the welcome page goes through the Worker: iPhones need it in parts (src/video.ts).
+run_worker_first = ["/watts-next/welcome/*.mp4"]
 
 # Builds the Tailwind CSS (src/train/styles/tailwind.gen.ts) and the 3D athlete before every deploy, preview and dev run.
 [build]

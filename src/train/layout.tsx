@@ -1,5 +1,6 @@
 // Page shell for /train: header with navigation, shared styles (incl. zone colours for graphs).
 
+import { FILM_JS } from "./film.js";
 import { HOVER_JS } from "./graph.js";
 import { RING_JS } from "./cards.js";
 import { HeadTags } from "./pwa.js";
@@ -366,6 +367,7 @@ export function trainPage(base: string, title: string, inner: Child, { active = 
         {/data-st(ill|age)=/.test(body) ? <Raw html={FIGURE_SLOT} /> : null}
         {/data-st(ill|age)=/.test(body) ? <script src={figureSrc(base)} defer /> : null}
         {body.includes('class="hov"') ? <script dangerouslySetInnerHTML={{ __html: HOVER_JS }} /> : null}
+        {body.includes('class="w-film"') ? <script dangerouslySetInnerHTML={{ __html: FILM_JS }} /> : null}
         {body.includes('class="ring ') ? <script dangerouslySetInnerHTML={{ __html: RING_JS }} /> : null}
       </body>
     </html>
