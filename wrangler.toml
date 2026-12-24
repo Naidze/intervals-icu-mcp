@@ -35,19 +35,19 @@ workers_dev = true
 [vars]
 WATTS_MOVED = "1"
 
-# Daily plan update for the training coach at /watts-next: 04:30 and 07:30 UTC (morning in Europe),
-# early for the night's HRV and sleep, and again once watches have synced.
 # Workers Logs (free plan: 200,000 log lines a day, kept 3 days): console.log output, e.g. why the AI coach
 # couldn't answer, shows in Cloudflare under Workers & Pages > watts-next > Logs.
 [observability]
 enabled = true
 
 [triggers]
+# The one at :20 updates the plan of riders for whom it's past 10 in the morning and nothing else did it yet: normally
+# last night's sleep data does, as it comes in (src/train/webhook.ts).
 # The hourly one sends what goes by each rider's clock: the Sunday evening week review (src/train/notify.ts) and the
 # reminders (src/train/reminders.ts). When none is due it only reads a few records.
 # The one at :40 looks for errors to tell the owner about (src/train/alerts.ts) and makes the daily backups
 # (src/db/backup.ts), a few riders each hour. The free plan allows 5 of these per account.
-crons = ["30 4 * * *", "30 7 * * *", "0 * * * *", "40 * * * *"]
+crons = ["20 * * * *", "0 * * * *", "40 * * * *"]
 
 # KV namespace with members and sign-ins.
 # IMPORTANT: deploys from Git use this file as the source of truth for bindings.

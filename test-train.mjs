@@ -2618,12 +2618,23 @@ if (p1.weeks[0].start <= yday) assert(html.includes("Done includes 0.8 h of runn
   store.set("train:plan", JSON.stringify(hp));
   for (const k of ["INTERVALS_WEBHOOK_SECRET", "INTERVALS_CLIENT_ID", "INTERVALS_CLIENT_SECRET"]) delete env[k];
 }
-// cron
-const before2 = calls.length;
-let waited;
-await worker.scheduled({ cron: "30 4 * * *" }, env, { waitUntil: (p) => (waited = p) });
-await waited;
-assert(calls.slice(before2).some((c) => c.url.includes("/wellness?")), "cron trigger runs the daily update");
+// cron: from 10 in the rider's morning, when nothing updated the plan yet
+{
+  const info = store.get("train:athlete"), kept = store.get("train:plan");
+  const run = async (hour) => {
+    const off = new Date().getUTCHours() - hour, back = off > 12 ? off - 24 : off < -14 ? off + 24 : off;
+    store.set("train:athlete", JSON.stringify({ ...JSON.parse(info), timezone: back > 0 ? `Etc/GMT+${back}` : `Etc/GMT-${-back}`, at: Date.now() }));
+    const n = calls.length;
+    let waited;
+    await worker.scheduled({ cron: "20 * * * *" }, env, { waitUntil: (p) => (waited = p) });
+    await waited;
+    return calls.slice(n).some((c) => c.url.includes("/wellness?"));
+  };
+  assert(!(await run(7)), "cron: at 7 in the morning the rider may still sleep, so nothing runs");
+  assert((await run(10)) && !(await run(10)), "cron: at 10 the plan is updated without the night's data, once");
+  store.set("train:plan", kept);
+  if (info) store.set("train:athlete", info);
+}
 
 // --- also under /intervals-mcp/watts-next (workers.dev) ---
 r = await req("/intervals-mcp/watts-next/workouts");
@@ -4167,19 +4178,23 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const day0 = Date.parse("2026-12-10T22:00:00Z"); // 00:00 local (UTC+2) on the 11th
     const rec = (pts) => ({ startTimestampGMT: "2026-12-10T22:00:00.0", startTimestampLocal: "2026-12-11T00:00:00.0", heartRateValues: pts });
     const every2 = (fromMin, toMin, bpm = 55) => Array.from({ length: Math.floor((toMin - fromMin) / 2) + 1 }, (_, i) => [day0 + (fromMin + i * 2) * 60e3, bpm]);
-    const morning = day0 + 9 * 36e5;
+    const morning = day0 + 9 * 36e5, later = [[day0 + 8.5 * 36e5, 60]];
+    // 2026-12-24: still asleep at 7, the watch last synced at 00:06. That's no dead watch: wait for it, until noon.
+    const unsynced = rec(every2(0, 4));
+    assert(nightGap(unsynced, day0 + 7 * 36e5)?.kind === "waiting" && !nightIgnored(null, nightGap(unsynced, day0 + 7 * 36e5)), "a watch that hasn't synced the night yet isn't a dead one");
+    assert(nightGap(unsynced, day0 + 12 * 36e5)?.kind === "stopped", "nothing by noon: the night is left out");
     // 2026-12-11: the watch died at 01:03 (heart rate from midnight to 01:03, then nothing).
-    const died = nightGap(rec(every2(0, 63, 70)), morning);
+    const died = nightGap(rec([...every2(0, 63, 70), ...later]), morning);
     assert(died?.kind === "stopped" && died.from === "01:02" && nightText(died) === "No heart rate from your watch after 01:02." && nightIgnored(null, died), "a watch that stopped at 01:03 leaves last night out by itself");
     // A real short night: up until 03:30, asleep until 05:45, watch on all along. It counts.
     assert(nightGap(rec(every2(0, 9 * 60)), morning) === null, "a short night with the watch on is a real night");
     // Asleep 22:00-03:00, up for an early flight, watch off from 03:30: the night was over before the hole.
     assert(nightGap(rec(every2(0, 210)), morning, day0 + 3 * 36e5) === null, "taking the watch off after waking isn't a dead watch");
-    assert(nightGap(rec(every2(0, 210)), morning)?.kind === "stopped", "without a sleep end the same hole counts");
+    assert(nightGap(rec([...every2(0, 210), ...later]), morning)?.kind === "stopped", "without a sleep end the same hole counts");
     // Off from midnight to 02:30, then on: unclear, so the card asks.
     const gap = nightGap(rec(every2(150, 9 * 60)), morning);
     assert(gap?.kind === "gap" && gap.from === null && gap.to === "02:30" && !nightIgnored(null, gap) && nightText(gap) === "Your watch recorded nothing until 02:30.", "a hole in the middle of the night only asks");
-    assert(nightGap(rec([]), morning)?.kind === "stopped" && nightText(nightGap(rec([]), morning)) === "No heart rate from your watch last night.", "no heart rate at all overnight");
+    assert(nightGap(rec(later), morning)?.kind === "stopped" && nightText(nightGap(rec(later), morning)) === "No heart rate from your watch last night.", "no heart rate at all overnight");
     assert(nightGap(rec(every2(0, 30)), day0 + 90 * 60e3) === null, "too early in the night to tell");
     assert(nightIgnored(false, died) === false && nightIgnored(true, null) === true, "the rider's choice wins either way");
     const p = {};
@@ -5386,6 +5401,24 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     await tell.tellChange(noAI, easedNow, was, T, tz, 7);
     assert(!(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 9)) && !(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 10)) && (await tell.tellPending(noAI, T, tz, 10)) && sent.length === 1, "morning: with no data from the night, the change goes out alone at 10");
 
+    // Asleep still: nothing goes and nothing is worked out. Then the night's data comes in (the webhook).
+    {
+      const wellness = MOCKW, asleep = () => put(planOf([S1(T, "ss-2x20")], { readiness: { ...slept, date: Y }, adaptedOn: Y }));
+      const night = (hour) => rem.tellNight(noAI, { cred: "k" }, T, tz, {}, hour), planNow = () => JSON.parse(store.get("train:plan"));
+      MOCKW = [{ id: T, restingHR: 58, steps: 40 }];
+      asleep(); setPush({ on: ["ready", "missed"] }); sent.length = 0;
+      assert(!(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 7)) && !(await night(7)) && sent.length === 0 && planNow().adaptedOn === Y, "night: no sleep data yet, so nothing goes and the plan waits");
+      MOCKW = [{ id: T, restingHR: 50, hrv: 60, sleepSecs: 27000 }];
+      assert(!(await night(3)) && planNow().adaptedOn === Y, "night: sleep in the middle of the night isn't the whole night");
+      assert((await night(11)) && sent.length === 1 && (await last()).title.startsWith("Readiness ") && planNow().sleptRun === T, "night: its data coming in updates the plan and sends the message, also after 10");
+      assert(!(await night(11)) && !(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 10)) && sent.length === 1, "night: once a day");
+      asleep(); setPush({ on: [] }); sent.length = 0;
+      assert((await night(7)) && planNow().sleptRun === T, "night: the plan is updated for riders without reminders too");
+      asleep(); setPush({ on: ["ready"] }); sent.length = 0;
+      assert((await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 8)) && sent.length === 1, "night: the hourly check finds the data when no event came");
+      MOCKW = wellness;
+    }
+
     // Later: the reminder at the picked hour, the workout in its place, two a day.
     put(planOf([S1(T, "ss-2x20"), S1(plus(T, 1), "end-150-ssfinish")])); setPush({ hour: 18, day: { date: T, n: 1, morning: true } }); sent.length = 0;
     assert(!(await rem.tellLater(noAI, { cred: "k" }, T, null, 17)) && (await rem.tellLater(noAI, { cred: "k" }, T, null, 18)) && !(await rem.tellLater(noAI, { cred: "k" }, T, null, 18)), "tonight: at the rider's hour, once");
@@ -5468,6 +5501,19 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
       setTimeout(() => (MOCKA = [ride()]), 2000);
       await event("ACTIVITY_UPLOADED");
       assert(sent.length === 1 && (await last()).body.includes("40 TSS"), "webhook: a load that comes a moment later is waited for: " + show(await last()));
+      // Last night's sleep came in: the same address, another event.
+      {
+        const w = MOCKW, plain = { ...env, AI: undefined, INTERVALS_WEBHOOK_SECRET: "hooksecret" };
+        MOCKA = []; MOCKW = [{ id: now, hrv: 60, sleepSecs: 27000, restingHR: 50 }];
+        planned({ aiDaily: false, adaptedOn: "2026-01-01" }); setPush({ on: ["ready"] }); sent.length = 0;
+        let work;
+        const hook = async (athlete_id) => (await worker.fetch(new Request(O + "/watts-next/webhook", { method: "POST", body: JSON.stringify({ secret: "hooksecret", events: [{ type: "WELLNESS_UPDATED", athlete_id }] }) }), plain, { waitUntil: (x) => (work = x) })).json();
+        assert((await hook("someone-else")).used === 0, "webhook: another athlete's wellness data is ignored");
+        assert((await hook("i77")).used === 1, "webhook: wellness data is taken");
+        await work;
+        assert(sent.length === 1 && (await last()).title.startsWith("Readiness "), "webhook: last night's data sends the morning message");
+        MOCKW = w;
+      }
       if (info) store.set("train:athlete", info); else store.delete("train:athlete");
       if (link) store.set("train:webhook:link", link); else store.delete("train:webhook:link");
       [MOCKA, curves, MOCKS] = was;

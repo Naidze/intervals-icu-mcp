@@ -137,7 +137,7 @@ export const recentErrors = async (db: D1Database) =>
 
 // ---- the timed jobs ----
 
-// When each job last got to its end, and how long it may be ago (hours). The morning one runs at 04:30 and 07:30 UTC.
+// When each job last got to its end, and how long it may be ago (hours). The morning one runs at :20 (it was once a day).
 const JOBS = { morning: { name: "The morning update", hours: 25 }, hourly: { name: "The hourly check for messages", hours: 4 }, watch: { name: "The hourly check for errors and backups", hours: 4 } };
 export type Job = keyof typeof JOBS;
 const place = (j: Job): Place => ({ table: "app_state", id: ["ran:" + j] });

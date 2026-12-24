@@ -1,8 +1,9 @@
 // Intervals.icu webhooks: a ride or strength session is picked up within a minute or two of uploading (marked done, the RPE
 // question appears on Today, and the plan adapts) instead of at the next morning run.
+// Wellness data does the same for the night: once sleep or HRV is in, the plan is updated and the morning message goes.
 //
 // Setup (once): create an app at intervals.icu/oauth/apply, then under Settings → Manage App set the webhook
-// URL to <base>/webhook and turn on activity events (ACTIVITY_UPLOADED, ACTIVITY_ANALYZED). For the webhook
+// URL to <base>/webhook and turn on activity events (ACTIVITY_UPLOADED, ACTIVITY_ANALYZED) and WELLNESS_UPDATED. For the webhook
 // authorization header, make up a long random string and enter it as "Bearer <string>". Add the client id,
 // client secret and that string to the Worker as INTERVALS_CLIENT_ID, INTERVALS_CLIENT_SECRET and INTERVALS_WEBHOOK_SECRET, then press
 // "Connect" in /train/settings so your account authorises the app (webhooks are only sent for athletes who did).
@@ -18,7 +19,7 @@ import { runAndTell } from "./notify.js";
 import { checkRides } from "./daily.js";
 import { loadPush } from "./push.js";
 import { sessionAt } from "./manage.js";
-import { tellAfter } from "./reminders.js";
+import { tellAfter, tellNight } from "./reminders.js";
 import { loadPlan } from "./sync.js";
 import type { Day, Env } from "../types.js";
 
@@ -30,6 +31,7 @@ const ACTIVITY_EVENTS = new Set(["ACTIVITY_UPLOADED", "ACTIVITY_ANALYZED", "ACTI
 const WORK_MS = 27000;
 const MIN_RUN_MS = 8000;
 const AGAIN_MS = 4000;
+const NIGHT_BUDGET_MS = 18000; // the message comes after the plan update, so this one ends well before WORK_MS
 const STATE_KEY = "train:webhook:state";
 const LINK_KEY = "train:webhook:link";
 
@@ -62,7 +64,17 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
   // ACTIVITY_UPLOADED ("New activity uploaded"; ACTIVITY_ANALYZED is "Existing activity re-analyzed"), so either will
   // do. Nothing is sent twice.
   const fresh = new Set<string>();
+  const nights = new Map<string, any>(); // whose wellness data is new
   for (const e of body.events || []) {
+    if (e?.type === "WELLNESS_UPDATED") {
+      const id = String(e.athlete_id), key = athleteKey(e.athlete_id);
+      if (owner && (id === String(link?.athleteId) || id === String(owner.athleteId))) nights.set("", owner);
+      else if (riders[key!]?.approved && !nights.has(key!)) {
+        const rec = await riderRecord(env, key);
+        if (rec && mayUseData(rec)) nights.set(key!, rec);
+      }
+      continue;
+    }
     if (!ACTIVITY_EVENTS.has(e?.type)) continue;
     const id = String(e.athlete_id);
     if (owner && (id === String(link?.athleteId) || id === String(owner.athleteId))) {
@@ -77,7 +89,8 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
       if (jobs.has(key) && e.type !== "ACTIVITY_UPDATED") fresh.add(key!);
     }
   }
-  if (!jobs.size) return Response.json({ ok: true, used: 0 });
+  const used = new Set([...jobs.keys(), ...nights.keys()]).size;
+  if (!used) return Response.json({ ok: true, used });
   const end = Date.now() + WORK_MS;
   const job = (async () => {
     // "Last event" in Settings: at most once an hour (each upload sends two or three events).
@@ -112,6 +125,18 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
         await report(env, "The message about a new activity", e);
       }
     }
+    for (const [riderId, rec] of nights) {
+      const budgetMs = Math.min(NIGHT_BUDGET_MS, end - Date.now() - 4000);
+      if (budgetMs < MIN_RUN_MS) break;
+      try {
+        const renv = riderEnv(env, riderId);
+        const athlete = await athleteInfo(renv, rec).catch(() => null);
+        const { env: kenv } = await withClaudeKey(env, renv, riderId, rec);
+        if (await tellNight(kenv, rec, today(athlete?.timezone), athlete?.timezone, { athlete, budgetMs })) console.log("last night's data is in: plan updated");
+      } catch (e: any) {
+        await report(env, "Updating a plan after the night", e);
+      }
+    }
     // The next event, the morning run or a visit to Today catches up on what doesn't fit; don't make Intervals.icu retry.
     for (const run of runs) {
       if (end - Date.now() < MIN_RUN_MS) break;
@@ -120,7 +145,7 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
   })();
   if (exec?.waitUntil) exec.waitUntil(job);
   else await job;
-  return Response.json({ ok: true, used: jobs.size });
+  return Response.json({ ok: true, used });
 }
 
 // Settings → Connect: send the owner to Intervals.icu to authorise the app. It asks for the same scopes as
