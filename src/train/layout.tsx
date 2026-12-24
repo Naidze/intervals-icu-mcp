@@ -157,9 +157,6 @@ export const actionList = (items: Parameters<typeof ActionList>[0]["items"]) => 
 
 
 // active: the nav path that is current ("" for Today), or null for pages without nav (sign-in).
-// Forms with data-busy (a JSON list of status texts; data-busy-ai when the AI coach is picked) show a
-// full-screen "working" overlay while the server builds, cycling through the texts, and can't be sent twice.
-// The page behind the overlay can't scroll while it's up (html.busy-lock).
 // More sheet: close on a tap outside it. Safari on iPhone doesn't light-dismiss a popover when the tap lands on
 // something that isn't clickable (or on the backdrop), so do it by hand: any press outside the sheet's box closes it,
 // and the click that follows is swallowed so the tap doesn't also open a link under the dimmed page.
@@ -169,6 +166,13 @@ if(e.target.closest&&e.target.closest('[popovertarget="more-sheet"]'))return;
 var r=s.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)return;
 e.preventDefault();s.hidePopover();eat=Date.now();},true);
 document.addEventListener('click',function(e){if(Date.now()-eat<600){eat=0;e.preventDefault();e.stopPropagation();}},true);})();`;
+// Forms with data-busy (a JSON list of status texts; data-busy-ai when the AI coach is picked) show a
+// full-screen "working" overlay while the server builds, cycling through the texts, and can't be sent twice.
+// The page behind the overlay can't scroll while it's up (html.busy-lock).
+// The form goes out with fetch, not as a page load: iPhones stop updating a page while a load it started is waiting, so
+// the bar and the texts stood still. The answer is a stream of news (live.ts): "say" is shown at once and takes the
+// first text's place in the cycle. If the form can't be sent this way it is posted as usual; if the
+// connection drops after the server has it, the rider goes to Today rather than sending it twice.
 const BUSY_JS = `(function(){
 document.addEventListener('submit',function(e){var f=e.target;if(!f||!f.dataset||!f.dataset.busy)return;
 if(f.dataset.sent){e.preventDefault();return;}f.dataset.sent='1';
@@ -176,11 +180,28 @@ var ai=f.dataset.busyAi&&f.elements.builder&&f.elements.builder.value==='ai';var
 var o=document.createElement('div');o.className='busy';o.setAttribute('role','status');o.setAttribute('aria-live','polite');
 o.innerHTML='<div class="busy-in"><div class="spin"></div><h2></h2><p></p><div class="busy-bar"><i></i></div></div>';
 o.querySelector('h2').textContent=t[0];document.body.appendChild(o);document.documentElement.classList.add('busy-lock');
-var p=o.querySelector('p'),bar=o.querySelector('.busy-bar i'),i=0;p.textContent=t.length>1?t[1]:'';
-var tick=setInterval(function(){i++;var n=t.length>1?1+(i%(t.length-1)):0;p.style.opacity=0;setTimeout(function(){p.textContent=t[n]||'';p.style.opacity=1;},300);bar.style.width=Math.min(92,100*(1-Math.pow(.85,i)))+'%';},2400);
-setTimeout(function(){bar.style.width='12%';},50);
-f.querySelectorAll('button[type=submit]').forEach(function(b){setTimeout(function(){b.disabled=true;},0);});
-addEventListener('pageshow',function(ev){if(ev.persisted){clearInterval(tick);o.remove();document.documentElement.classList.remove('busy-lock');delete f.dataset.sent;f.querySelectorAll('button[type=submit]').forEach(function(b){b.disabled=false;});}});
+var p=o.querySelector('p'),l=t.slice(1),i=0,said=0,tick;p.textContent=l[0]||'';
+function show(x){if(x===p.textContent)return;p.style.opacity=0;setTimeout(function(){p.textContent=x;p.style.opacity=1;},300);}
+function cycle(){clearInterval(tick);tick=setInterval(function(){if(l.length)show(l[++i%l.length]);},2400);}
+function say(x){if(said)l[0]=x;else l.unshift(x);said=1;i=0;show(x);clearInterval(tick);clearTimeout(say.t);say.t=setTimeout(cycle,2400);}
+function stop(){clearInterval(tick);clearTimeout(say.t);}
+cycle();
+var b=e.submitter,d=null;try{d=new URLSearchParams(new FormData(f));if(b&&b.name)d.append(b.name,b.value);}catch(x){}
+addEventListener('pageshow',function(ev){if(ev.persisted){stop();o.remove();document.documentElement.classList.remove('busy-lock');delete f.dataset.sent;f.querySelectorAll('button[type=submit]').forEach(function(b){b.disabled=false;});}});
+setTimeout(function(){f.querySelectorAll('button[type=submit]').forEach(function(b){b.disabled=true;});},0);
+if(!d||!window.fetch||!window.TextDecoder)return;
+e.preventDefault();
+var home='',ended=0;
+function clean(then){var c=navigator.serviceWorker&&navigator.serviceWorker.controller,go=function(){if(go){go=null;then();}};if(!c)return go();
+var m=new MessageChannel();m.port1.onmessage=function(){go&&go();};c.postMessage({wn:'forget'},[m.port2]);setTimeout(function(){go&&go();},300);}
+function open(to){ended=1;clean(function(){var u=new URL(to,location.href);if(u.href.split('#')[0]===location.href.split('#')[0]){history.replaceState(null,'',u.href);location.reload();}else location.href=u.href;});}
+function news(x){if(x.home)home=x.home;if(x.say)say(x.say);if(x.go)open(x.go);if(x.html){ended=1;stop();clean(function(){document.documentElement.classList.remove('busy-lock');document.open();document.write(x.html);document.close();scrollTo(0,0);});}}
+function plain(){if(b&&b.name){var h=document.createElement('input');h.type='hidden';h.name=b.name;h.value=b.value;f.appendChild(h);}HTMLFormElement.prototype.submit.call(f);}
+function lost(){if(ended)return;if(home)open(home);else plain();}
+fetch((b&&b.getAttribute('formaction'))||f.getAttribute('action')||location.href,{method:'POST',body:d,credentials:'same-origin',cache:'no-store',headers:{accept:'application/x-ndjson'}}).then(function(r){
+if((r.headers.get('content-type')||'').indexOf('ndjson')<0||!r.body){return r.redirected?open(r.url):r.text().then(function(){open(location.href);});}
+var rd=r.body.getReader(),dec=new TextDecoder(),s='';
+return (function next(){return rd.read().then(function(x){s+=dec.decode(x.value||new Uint8Array(),{stream:!x.done});var a=s.split('\\n');s=a.pop();a.forEach(function(q){if(q)news(JSON.parse(q));});if(x.done)lost();else return next();});})();}).catch(lost);
 });})();`;
 
 // Phone tabs shrink to icons while scrolling down and come back on the way up (or near the top). Not on the coach

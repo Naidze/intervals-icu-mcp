@@ -37,6 +37,8 @@ export interface Env {
   WORKERS_AI_DAILY?: number;
   WATTS_MAX_RIDERS?: number;
   COACH_TIME_SCALE?: number;
+  /** While the loading screen listens: shows the rider a line there (src/train/live.ts). */
+  say?: (text: string) => void;
   AI_RETRY_MS?: number;
   AI_COOLDOWN_MS?: number;
 }

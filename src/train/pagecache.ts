@@ -69,6 +69,7 @@ self.addEventListener("fetch",e=>{
 self.addEventListener("message",e=>{
   const m=e.data||{};
   if(m.wn==="shown"&&shown.has(m.path))e.waitUntil(shown.get(m.path).then(o=>e.source&&e.source.postMessage({wn:"fresh",path:m.path,changed:!!o.changed,live:o.live||""})));
+  if(m.wn==="forget")e.waitUntil(forget().then(()=>e.ports[0]&&e.ports[0].postMessage(1)));
   if(m.wn==="swap"){swapped.add(m.path);if(e.ports[0])e.ports[0].postMessage(1)}
   if(m.wn==="warm"&&Array.isArray(m.paths))e.waitUntil(warm(m.paths.filter(p=>typeof p==="string"&&p.startsWith(B+"/")).slice(0,8)).catch(()=>{}))});
 `;

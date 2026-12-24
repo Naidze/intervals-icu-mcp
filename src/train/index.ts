@@ -43,7 +43,7 @@ import { loadDebrief } from "./debriefcard.js";
 import { changeFocus, profilePage } from "./profilepage.js";
 import { pastYearsPage, yearPage } from "./year.js";
 import { shareCard, sharePage } from "./share.js";
-import { RUN_BUDGET_MS, aiRetryDue, checkReadiness, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteDue, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
+import { RUN_BUDGET_MS, waitBudget, aiRetryDue, checkReadiness, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteDue, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { FIRST_KINDS, MORE_KINDS, REMIND_HOURS, addDevice, dropDevices, loadPush, savePush, sendTo, validSub, vapid } from "./push.js";
 import { kindsOn } from "./pushcard.js";
 import { HOURLY_CRON, localHour, runAndTell, tellPending, tellWeek, weekDue } from "./notify.js";
@@ -442,7 +442,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     const prev: any = (await getCheckin(env, today)) || {};
     await putCheckin(env, today, { feel: feel >= 1 && feel <= 5 ? feel : prev.feel || null, sick: form.get("sick") === "1", at: new Date().toISOString() });
     if (!ctx.isOwner) await markStep(env, "checkin").catch(() => null);
-    if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => report(env, DAILY, e));
+    if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: waitBudget(env) }).catch((e) => report(env, DAILY, e));
     return redirect(base + "/");
   }
   // Leave last night's watch data out of readiness (ignore=1) or count it again (ignore=0), night.ts.
@@ -452,7 +452,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (plan) {
       setNight(plan, today, form.get("ignore") === "1");
       await savePlan(env, plan);
-      if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => report(env, DAILY, e));
+      if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: waitBudget(env) }).catch((e) => report(env, DAILY, e));
     }
     return redirect(base + (form.get("back") === "readiness" ? "/readiness" : "/"));
   }

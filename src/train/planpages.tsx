@@ -19,7 +19,7 @@ import { carryGym, gymAhead, gymOn } from "./gym.js";
 import { carryAuto } from "./gymplan.js";
 import { focusNewPlan } from "./profilepage.js";
 import { aiFillPlan } from "./aiplan.js";
-import { runDaily } from "./daily.js";
+import { runDaily, waitBudget } from "./daily.js";
 import { hasCoachAI } from "./gemini.js";
 import { UNDO_DAYS, canUndo, isTimeOff, keepTimeOff, projectFitness } from "./season.js";
 import type { Day, Session, Week } from "../types.js";
@@ -789,7 +789,7 @@ export async function setAiDaily({ env, base, owner, athlete }: any, form: any, 
   plan.aiDaily = form.get("ai") === "1" && hasCoachAI(env) && !isRunGoal(plan.goal);
   await savePlan(env, plan);
   // Re-run today's review with the new choice.
-  if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: 25000 }).catch(() => null);
+  if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: waitBudget(env) }).catch(() => null);
   return redirect(`${base}/plan?daily=1`);
 }
 
