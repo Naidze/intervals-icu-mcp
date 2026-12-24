@@ -27,6 +27,7 @@ import { copyState, copyStep } from "./db/copy.js";
 import { migrate, upToDate } from "./db/migrate.js";
 import { copyDone, readRows, tidy, wattsStore } from "./db/store.js";
 import { finishIntervalsSignIn } from "./intervals/oauth.js";
+import { liveAnswer, wantsLive } from "./train/live.js";
 import { handleTrain, scheduledTrain } from "./train/index.js";
 import { finishWattsSignIn } from "./train/signin.js";
 import { privacyPage } from "./pages/privacy.js";
@@ -92,16 +93,18 @@ export default {
 
   // Whatever goes wrong unexpectedly: the owner hears of it (alerts.ts) and the person gets a page that says so.
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    try {
-      return await answer(request, env, ctx);
-    } catch (e) {
+    const failed = async (e: any) => {
       const no = refused(request, e);
       if (no) return no;
       const told = report(env, connectorRoute(new URL(request.url)) && !wattsRoute(request, env) ? "Answering a connector request" : "Opening a page or saving a change", e);
       if (ctx?.waitUntil) ctx.waitUntil(told);
       else await told;
       return sorry(request);
-    }
+    };
+    // A Watts Next form sent from its loading screen hears how it goes while it waits (live.ts).
+    const coach = wantsLive(request) ? wattsRoute(request, env) : null;
+    if (coach && !(coach instanceof Response)) return liveAnswer(env, coach.base + "/", (e) => answer(request, e, ctx), failed, ctx);
+    return answer(request, env, ctx).catch(failed);
   },
 } satisfies ExportedHandler<Env>;
 

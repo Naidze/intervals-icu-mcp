@@ -37,6 +37,8 @@ export const AI_CONFIG = {
 // model hands over quickly (50 s in all, under the page's 55 s wait; the last one gets all that's left).
 // background: nobody waits, so each model gets longer, and Workers AI one retry after an error.
 //   ai "claude": only with an Anthropic key (the rider's own; the owner's saved key or secret).
+//   wait: the most time while the rider waits for a background job (gemini.ts stepTime): the first model hands over
+//     sooner, so Claude or Gemma 4 has time for a whole answer. Default: ms.
 //   use: chat / first (the job's first model, which a variable can change), gemma / scout (the backups).
 export const CHAINS: Record<string, any[]> = {
   chat: [
@@ -48,8 +50,8 @@ export const CHAINS: Record<string, any[]> = {
   // Today's note, the morning review, plan builds: Llama 4 Scout first (30 s, so Claude still has time when it
   // hangs), Claude when Scout fails or its answer can't be read, then Gemma 4.
   background: [
-    { ai: "workers-ai", use: "first", ms: 30000 },
-    { ai: "claude", ms: 60000 },
+    { ai: "workers-ai", use: "first", ms: 30000, wait: 15000 },
+    { ai: "claude", ms: 60000, wait: 20000 },
     { ai: "workers-ai", use: "gemma", ms: 60000 },
   ],
   // Fixing a workout read from a photo (the rider's "make it Friday"): Claude first, like reading the photo.

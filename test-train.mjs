@@ -1707,6 +1707,24 @@ assert(html.includes("the training rules adjusted today"), "and Today says so");
 assert(aip.readiness.aiError === "Gemma 4's answer couldn't be read" && /\(Gemma 4(&#39;|')s answer couldn(&#39;|')t be read\)/.test(html), "Today says why the AI coach couldn't answer, behind a small warning sign");
 assert(html.includes('class="warnbtn"') && html.includes('id="aiwarn-pop"') && !/<p class="note[^"]*">\s*The AI coach couldn/.test(html), "the reason sits in the warning sign's popover, not as a line on the card");
 {
+  // The loading screen's news (live.ts): the same check-in, sent with fetch, streams what happens and ends with the page to open.
+  const LIVE = { accept: "application/x-ndjson" };
+  const lines = async (res) => (await res.text()).trim().split("\n").map((l) => JSON.parse(l));
+  r = await post("/watts-next/checkin", { feel: "3" }, LIVE);
+  let news = await lines(r);
+  assert(r.status === 200 && r.headers.get("content-type") === "application/x-ndjson" && news[0].home === "/watts-next/" && news.at(-1).go === "/watts-next/", "live: a check-in answers with news, then the page to open");
+  assert(news.filter((x) => x.say).map((x) => x.say).join() === "Llama 4 Scout gave an answer the app can't use. Asking Gemma 4…", "live: the rider hears when a backup takes over");
+  r = await post("/watts-next/plan", { builder: "rules" }, LIVE);
+  news = await lines(r);
+  assert(news.at(-1).html?.startsWith("<!") && news.at(-1).html.includes('class="flash err"'), "live: a form with an error is shown in place");
+  r = await post("/watts-next/checkin", { feel: "3" }, { ...LIVE, origin: "https://evil.example" });
+  assert((await lines(r)).every((x) => !x.say), "live: another site's form does nothing");
+  const said = [], at = [], t = Date.now(), env3 = { ...env, say: (x) => said.push(x), AI: { run: (m) => (at.push(m), new Promise(() => {})) } };
+  let why = "";
+  await aiAdapt(env3, JSON.parse(store.get("train:plan")), aip.readiness.date, { band: "go" }, null, null, { timeoutMs: 2400, onFail: (w) => (why = w) });
+  assert(at.length === 2 && Date.now() - t < 4000 && said.join() === "Llama 4 Scout took too long. Asking Gemma 4…" && why === "Llama 4 Scout and Gemma 4 took too long", "live: a slow model hands over, and Today names every AI that was asked");
+}
+{
   // The first model's answer unreadable: the backup AI answers instead, even when it hands back an already parsed object
   const env2 = { ...env, AI: { run: async (m) => ({ response: m === AI_CONFIG.firstModel ? "no" : { note: "Backup says ride easy.", changes: [] } }) } };
   const res = await aiAdapt(env2, JSON.parse(store.get("train:plan")), aip.readiness.date, { band: "go" }, null, null, { timeoutMs: 5000 });
@@ -5818,6 +5836,9 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   await go("/plan").then((x) => x.done());
   v = await go("/push/off", "POST", "cors"); await v.done();
   assert(v.text === null && kept() === 0, "pages: so does any other POST, which goes out untouched");
+  await go("/plan").then((x) => x.done());
+  await say({ wn: "forget" });
+  assert(kept() === 0, "pages: the loading screen forgets them once its form is done");
   await go("/plan").then((x) => x.done());
   await go("/rides/check", "POST", "cors");
   assert(kept() === 0, "pages: and a check that found a new ride");

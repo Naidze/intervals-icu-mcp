@@ -64,9 +64,34 @@ html.busy-lock body {
 .busy-bar i {
   display: block;
   height: 100%;
-  width: 0;
   background: var(--accent, #3fbf8f);
-  transition: width 1.5s ease-out;
+  transform-origin: left;
+  animation: busybar 60s linear both;
+}
+/* Quick at first, then ever slower: nobody knows how long the AI takes. A transform, so it moves by itself like the
+   spinner, whatever the page's script is doing. */
+@keyframes busybar {
+  0% {
+    transform: scaleX(0);
+  }
+  2% {
+    transform: scaleX(0.12);
+  }
+  8% {
+    transform: scaleX(0.28);
+  }
+  20% {
+    transform: scaleX(0.56);
+  }
+  40% {
+    transform: scaleX(0.8);
+  }
+  60% {
+    transform: scaleX(0.89);
+  }
+  100% {
+    transform: scaleX(0.96);
+  }
 }
 @keyframes spin {
   to {

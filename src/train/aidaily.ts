@@ -7,7 +7,7 @@
 import { addDays } from "../util.js";
 import { FEELINGS, isHard, isStrengthDay, restToday } from "./adapt.js";
 import { allSessions, minutesOn, weekOf } from "./plan.js";
-import { askJSON, failGroups, isWorkersQuota, planContext, readJSON, stepName, withWeekdays } from "./gemini.js";
+import { andList, askJSON, failGroups, isWorkersQuota, planContext, readJSON, stepName, withWeekdays } from "./gemini.js";
 import { moveSession, sessionAt, setWorkout, skipSession } from "./manage.js";
 import { WORKOUTS, workoutById } from "./workouts.js";
 import { LIMITS, profileFor } from "./methods.js";
@@ -144,6 +144,9 @@ export function failReason(e: any) {
   const groups = e?.fails?.length ? failGroups(e.fails) : [];
   const past = (t: string) => t.replace(/ is used up \(it resets at midnight UTC\)/, " was used up").replace(/ is used up$/, " was used up").replace(/ are busy$/, " were busy");
   if ((groups.length > 1 || groups[0]?.names.length > 1) && !e.fails.every((f: any) => f.e?.timeout)) return groups.map((g: any) => past(g.tpl.replace("\u0001", g.names.join(" and ")))).join(", and ");
+  // All too slow: named, so it's clear the backups were asked too.
+  const names = [...new Set<string>(groups.flatMap((g: any) => g.names))];
+  if (names.length > 1 && e.fails.every((f: any) => f.e?.timeout)) return `${andList(names)} took too long`;
   if (groups.length) e = groups[0].f.e;
   if (e?.timeout) return "it took too long";
   if (isWorkersQuota(e)) return "Workers AI's free daily allowance was used up";

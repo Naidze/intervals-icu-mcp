@@ -150,7 +150,7 @@ export function whyFailed(ai: string, e: any, name = AI_NAMES[ai] || "the AI") {
   const msg = String(e?.message || e || "").replace(/^(Ai)?Error:\s*/i, "").slice(0, 80);
   return `${name} failed${msg ? ` (${msg})` : ""}`;
 }
-const andList = (xs: any) => (xs.length < 2 ? xs.join("") : xs.length === 2 ? `${xs[0]} and ${xs[1]}` : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+export const andList = (xs: any) => (xs.length < 2 ? xs.join("") : xs.length === 2 ? `${xs[0]} and ${xs[1]}` : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const clauseList = (xs: any) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")}, and ${xs.at(-1)}`);
 // Failures with the same reason, together: "Llama 4 Scout and Gemma 4 took too long".
 export function failGroups(fails: any) {
@@ -206,13 +206,20 @@ export function readJSON(text: any) {
 }
 
 // How long a step may take: its own limit (ai-config.js CHAINS), and while the rider waits (end) a share of the
-// time left, so the next model still gets a go; the last one gets all that's left.
-const stepTime = (st: any, end: number, more: boolean, scale = 1) => {
-  const own = st.ms * scale;
-  if (!end) return own;
+// time left, so the next model still gets a go; the last one gets all that's left. A free model leaves half to the
+// backups; Claude leaves a fifth, because it seldom fails and a model after it can only be a last try.
+const stepTime = (st: any, end: number, more: boolean) => {
+  if (!end) return st.ms;
   const left = end - Date.now();
-  return more ? Math.min(own, Math.max(1000, left * 0.55)) : left;
+  return more ? Math.min(st.wait || st.ms, Math.max(1000, left * (st.ai === "claude" ? 0.8 : 0.5))) : left;
 };
+// The loading screen says when a backup takes over: "Llama 4 Scout took too long. Asking Claude Haiku 5.5…".
+function saySwitch(env: Env, st: any, fails: any[]) {
+  const was = fails.at(-1);
+  if (!env.say || !was) return;
+  const why = was.e?.rest ? "failed a few minutes ago" : was.e?.timeout ? "took too long" : isWorkersQuota(was.e) ? "has used up today's free allowance" : was.e?.unread ? "gave an answer the app can't use" : "couldn't answer";
+  env.say(`${stepName(was)} ${why}. Asking ${stepName(st)}…`);
+}
 const retryMs = (env: Env) => env.AI_RETRY_MS ?? 2000;
 
 // One Workers AI answer within ms; with no rider waiting, one more go after an error (not after a time-out or a
@@ -246,13 +253,17 @@ const fenced = (t: string) => String(t || "").replace(/^\s*```(?:json)?\s*/i, ""
 export async function askJSON(env: Env, system: string, prompt: string, maxTokens = 6000, { timeoutMs = 0, job = "background" }: any = {}) {
   const end = timeoutMs ? Date.now() + timeoutMs : 0;
   const { steps, skipped } = await liveSteps(env, job);
-  const fails = [...skipped];
+  // For the loading screen: what went wrong before the model being asked. It starts with the job's first model when
+  // that one is skipped, and counts unreadable answers too.
+  const first = aiSteps(env, job)[0], fails = [...skipped];
+  const tried: any[] = first && steps[0] && stepKey(steps[0]) !== stepKey(first) ? skipped.filter((f: any) => f.ai === first.ai && (!f.model || f.model === first.model)).slice(0, 1) : [];
   let unread = null;
   for (let i = 0; i < steps.length; i++) {
     const more = i < steps.length - 1, st = steps[i], ai = st.ai;
     if (i > 0 && end && end - Date.now() < 1000) break;
     if (outOfNeurons(st, fails)) continue;
     const ms = stepTime(st, end, more);
+    saySwitch(env, st, tried);
     try {
       let text, finish;
       if (ai === "claude") {
@@ -264,9 +275,11 @@ export async function askJSON(env: Env, system: string, prompt: string, maxToken
       if (readJSON(text) || !more) return { text, via: ai, model: st.model };
       console.log(`${stepName(st)} JSON unreadable (finish ${finish || "?"}, ${text.length} chars): ${text.slice(0, 200)}`);
       unread = unread || { text, via: ai, model: st.model };
+      tried.push({ ai, model: st.model, e: { unread: true } });
     } catch (e: any) {
       console.log(`${stepName(st)} failed: ${String(e?.message || e).slice(0, 200)}`);
       fails.push({ ai, model: st.model, e });
+      tried.push(fails.at(-1));
       await noteFail(env, st, e);
       if (!more) break;
     }

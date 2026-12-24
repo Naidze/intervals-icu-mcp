@@ -46,6 +46,10 @@ export const putCheckin = (env: Env, day: Day, c: any) => env.USERS.put(checkinK
 // rider waits (the AI calls share what's left after the data; slow ones fall back to the rules and keep the
 // note); without it (the cron job) everything waits as long as it needs. Returns the plan (or null without one).
 export const RUN_BUDGET_MS = 25000;
+// The same when the loading screen keeps the request open and shows the rider what's going on (live.ts): time for
+// each backup AI to answer. A run after the answer (waitUntil) can't have this, Cloudflare stops it after 30 s.
+const LIVE_BUDGET_MS = 60000;
+export const waitBudget = (env: Env) => (env.say ? LIVE_BUDGET_MS : RUN_BUDGET_MS);
 // v2: notes written with the TODAY line (earlier ones could describe yesterday's ride on a strength day).
 const NOTE_V = 5; // 5: warmer notes (praise for a done ride, what the session is good for); 3: notes that called a done ride's day a rest day are written again; 4: notes that got tomorrow's ride wrong
 
@@ -399,7 +403,7 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   // can't answer, the rules adapt today's ride to readiness.
   // In a timed run the AI review comes first and gets most of what's left (scoring rides and drawing traces can
   // wait: later visits finish them), keeping a few seconds for the sync.
-  const aiTime = end ? Math.min(18000, left() - 5000) : 0;
+  const aiTime = end ? Math.min(budgetMs > RUN_BUDGET_MS ? 45000 : 18000, left() - 5000) : 0;
   let aiError = null;
   const ai = plan.aiDaily && hasCoachAI(env) && (!end || aiTime >= 3000)
     ? await aiAdapt(env, plan, today, ready, athlete, checkin, { timeoutMs: aiTime, onFail: (why: any) => (aiError = why) }).catch(() => null)
