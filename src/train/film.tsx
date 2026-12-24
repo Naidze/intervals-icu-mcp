@@ -3,7 +3,7 @@
 
 const FILM = "/watts-next/welcome/film-";
 // Browsers keep the film and its pictures for good (public/_headers): raise this when they change.
-const FILM_V = "?v=1";
+const FILM_V = "?v=2";
 
 export const Film = () => (
   <a class="w-film" href={`${FILM}wide.mp4${FILM_V}`} data-tall={`${FILM}tall.mp4${FILM_V}`}>
