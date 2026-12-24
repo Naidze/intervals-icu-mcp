@@ -6,8 +6,11 @@
 // resting HR for the day comes from that one hour (2026-12-11: 68 against a norm of 57). A short night with the
 // watch on has no hole: heart rate while up, then the sleep, then the morning.
 //
-// - "stopped": nothing from some time in the night until 06:00 (or now), and no sleep that had already ended
+// - "stopped": nothing from some time in the night until 06:00, heart rate again later, and no sleep that had already ended
 //   before it: last night is left out of readiness by itself (the rider can put it back).
+// - "waiting": the same, but no heart rate from later on either: most mornings the watch just hasn't synced yet (the
+//   rider is still asleep), so what little there is doesn't count and the morning message keeps waiting. Nothing
+//   by noon counts as "stopped".
 // - "gap": a hole in the middle of the night (the watch came back on): unclear, so nothing is left out; the
 //   readiness card asks the rider instead.
 // Riders without a Garmin key have no samples to check: they can still leave a night out by hand or ask the coach.
@@ -16,12 +19,13 @@ import type { Day, Plan } from "../types.js";
 
 export const NIGHT_GAP_MS = 2 * 36e5; // a hole this long or longer counts
 export const NIGHT_END_H = 6; // the night looked at: local midnight to 06:00 (or now, when earlier)
+const SYNCED_BY_H = 12; // a watch that sent nothing since the night by now won't
 const SLEEP_DONE_MS = 30 * 60e3; // sleep that ended this long before the hole: the night was over, the rider was up
 
 const num = (v: any) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const gmtMs = (s: any) => (s ? Date.parse(String(s).replace(" ", "T").replace(/\.\d+$/, "") + "Z") : NaN);
 
-export type NightCheck = { kind: "stopped" | "gap"; from: string | null; to: string | null };
+export type NightCheck = { kind: "stopped" | "waiting" | "gap"; from: string | null; to: string | null };
 
 // rec: Garmin's /wellness-service/wellness/dailyHeartRate?date=<today> (startTimestampGMT/Local, heartRateValues
 // [[ms, bpm]]). sleepEndMs: when last night's sleep ended (ms, GMT), if Garmin has it. Returns null when the night
@@ -33,9 +37,10 @@ export function nightGap(rec: any, nowMs: number, sleepEndMs: number | null = nu
   const off = Number.isFinite(l0) ? l0 - s0 : 0;
   const end = Math.min(nowMs, s0 + NIGHT_END_H * 36e5);
   if (end - s0 < NIGHT_GAP_MS) return null;
-  const ts = (Array.isArray(rec?.heartRateValues) ? rec.heartRateValues : [])
+  const all: number[] = (Array.isArray(rec?.heartRateValues) ? rec.heartRateValues : [])
     .filter((p: any) => Array.isArray(p) && num(p[0]) != null && num(p[1])! > 0)
-    .map((p: any) => p[0] as number)
+    .map((p: any) => p[0] as number);
+  const ts = all
     .filter((t: number) => t >= s0 && t <= end)
     .sort((a: number, b: number) => a - b);
   let prev = s0, hole: [number, number] | null = null;
@@ -48,7 +53,8 @@ export function nightGap(rec: any, nowMs: number, sleepEndMs: number | null = nu
   const toEnd = hole[1] >= end;
   // The rider slept and got up, then took the watch off (an early start): the night itself is whole.
   if (toEnd && sleepEndMs != null && Number.isFinite(sleepEndMs) && sleepEndMs <= hole[0] - SLEEP_DONE_MS) return null;
-  return { kind: toEnd ? "stopped" : "gap", from: ts.length && hole[0] > s0 ? hhmm(hole[0]) : null, to: toEnd ? null : hhmm(hole[1]) };
+  const synced = all.some((t) => t > end) || nowMs >= s0 + SYNCED_BY_H * 36e5;
+  return { kind: !toEnd ? "gap" : synced ? "stopped" : "waiting", from: ts.length && hole[0] > s0 ? hhmm(hole[0]) : null, to: toEnd ? null : hhmm(hole[1]) };
 }
 
 // What the card and the coach say about it.

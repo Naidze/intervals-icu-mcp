@@ -1,6 +1,6 @@
 // The coach's reminders: ten more kinds of message, each off until the rider turns it on in Settings (MORE_KINDS).
 //
-//   Morning (7 to 10, one message for all that apply):
+//   Morning (when last night's data comes in, looked for from 7 on; at 10 without it; one message for all that apply):
 //     ready    readiness and today's plan, once last night's data is in; a changed workout is told in it too
 //     warn     resting heart rate or HRV off for three days
 //     missed   yesterday's workout didn't happen, and where it still fits
@@ -21,20 +21,20 @@ import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
 import { isHard, isStrengthDay } from "./adapt.js";
 import { READY_STEPS, readyTier } from "./cards.js";
-import { checkReadiness, checkRides, getRideTrace } from "./daily.js";
+import { checkRides, getRideTrace, nightIn, runDaily } from "./daily.js";
 import type { Moment } from "./debrief.js";
 import type { Kit } from "./exercises.js";
 import { fuelFor } from "./fuel.js";
 import { gymItems, gymMinutes, gymOn, loadKit } from "./gym.js";
 import { mobilityTip } from "./gymplan.js";
 import { makeUpDay, sessionAt } from "./manage.js";
-import { cap, changeMessage, dayName, daysApart, deliver, findBest, localHour, mins, runAndTell, short, tellBest, todayState } from "./notify.js";
+import { cap, changeMessage, dayName, daysApart, deliver, findBest, localHour, mins, runAndTell, short, tellBest, tellChange, todayState } from "./notify.js";
 import { PHASES, allSessions, isRunGoal, phaseAbout, weekOf } from "./plan.js";
 import { type Kind, type Message, type PushRecord, REMIND_AT, loadPush, wants } from "./push.js";
 import { scoreText } from "./score.js";
 import { isTimeOff } from "./season.js";
 import { sportOf } from "./sport.js";
-import { loadPlan } from "./sync.js";
+import { loadPlan, savePlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
 import type { Day, Env, Plan, Session } from "../types.js";
 
@@ -49,6 +49,8 @@ const fit = (body: string, lines: (string | null | undefined | false)[]) => line
 
 const MORNING: Kind[] = ["ready", "warn", "missed", "event", "phase"];
 export const MORNING_HOURS = [7, 10]; // first and last
+const WOKE_HOURS = [6, 12]; // the same when last night's data just came in: the rider is up
+const NIGHT_FROM = 4; // sleep that comes in earlier isn't the whole night
 const WARN_GAP = 5; // days before the same warning again
 
 const pretty = (text: string) => cap(text.replace(/^([^,]+), (.+)$/, "$1 ($2)"));
@@ -107,28 +109,27 @@ export function joinParts(parts: Part[], tag: string): Message | null {
 }
 
 // Whether the morning message is still to do, from the push record alone.
-export const morningDue = (rec: PushRecord, today: Day, hour: number) =>
-  hour >= MORNING_HOURS[0] && hour <= MORNING_HOURS[1] && !(rec.day?.date === today && rec.day.morning) && MORNING.some((k) => wants(rec, k));
+export const morningDue = (rec: PushRecord, today: Day, hour: number, [from, to] = MORNING_HOURS) =>
+  hour >= from && hour <= to && !(rec.day?.date === today && rec.day.morning) && MORNING.some((k) => wants(rec, k));
 
 // opts: for the daily run ({ athlete }). The daily run (with the AI coach) happens here only when today's hasn't yet,
-// or when last night's data came in after it.
-export async function tellMorning(env: Env, owner: any, today: Day, tz: string, opts: any = {}, hour = localHour(tz)) {
+// or when last night's data came in after it. Without that data the rider may still be asleep, so nothing is sent and
+// nothing is worked out before 10. woke: the data just came in (tellNight), so run now.
+export async function tellMorning(env: Env, owner: any, today: Day, tz: string, { woke = false, ...opts }: any = {}, hour = localHour(tz)) {
   let rec = await loadPush(env);
-  if (!morningDue(rec, today, hour)) return false;
+  if (!morningDue(rec, today, hour, woke ? WOKE_HOURS : MORNING_HOURS)) return false;
   let plan = await loadPlan(env);
   if (!plan || isTimeOff(plan, today)) return false;
   const before = todayState(plan, today);
   const slept = () => plan?.readiness?.date === today && !!plan.readiness.slept;
-  let run = plan.adaptedOn !== today;
-  if (!run && !slept() && wants(rec, "ready")) {
-    await checkReadiness(env, owner, today).catch(() => null);
-    plan = await loadPlan(env);
-    run = slept();
+  const night = woke || slept() || (await nightIn(env, owner, today, plan));
+  if (!night && hour < MORNING_HOURS[1]) return false;
+  if (woke || plan.adaptedOn !== today || (night && !slept())) {
+    plan = await runDaily(env, owner, today, { ...opts, force: true });
+    if (!plan) return false;
+    // A changed workout goes in the message below when that has readiness in it, else by itself.
+    if (!(wants(rec, "ready") && readyPart(plan, today)) && wants(rec, "change")) await tellChange(env, plan, before, today, tz, hour);
   }
-  if (run) plan = await runAndTell(env, owner, today, tz, { ...opts, force: true });
-  if (!plan) return false;
-  // No data from last night yet: wait for it, up to the last hour.
-  if (wants(rec, "ready") && !slept() && hour < MORNING_HOURS[1]) return false;
 
   rec = await loadPush(env);
   const ready = wants(rec, "ready") ? readyPart(plan, today) : null;
@@ -148,6 +149,20 @@ export async function tellMorning(env: Env, owner: any, today: Day, tz: string, 
   const [top, ...rest] = parts;
   const also = Object.fromEntries([...rest, ...(ready ? [ready] : [])].filter((p) => p.kind !== top.kind).map((p) => [p.kind, p.key]));
   return deliver(env, top.kind, top.key, msg, { also, day: today, morning: true, urgent: true });
+}
+
+// Intervals.icu got new wellness data (the webhook; also for steps and weight, all day long): when it's last night's
+// sleep, the plan is updated with it and the morning message goes. Once a day.
+const AGAIN_MS = 2 * 60e3; // sleep and HRV can come as two events
+export async function tellNight(env: Env, owner: any, today: Day, tz: string, opts: any = {}, hour = localHour(tz)) {
+  if (hour < NIGHT_FROM || hour > WOKE_HOURS[1]) return false;
+  const plan = await loadPlan(env);
+  if (!plan || plan.sleptRun === today || Date.now() - (Date.parse(plan.nightAt || "") || 0) < AGAIN_MS) return false;
+  if (!(await nightIn(env, owner, today, plan))) return false;
+  await savePlan(env, { ...plan, nightAt: new Date().toISOString() });
+  if (!isTimeOff(plan, today) && morningDue(await loadPush(env), today, hour, WOKE_HOURS)) await tellMorning(env, owner, today, tz, { ...opts, woke: true }, hour);
+  else await runAndTell(env, owner, today, tz, { ...opts, force: true });
+  return true;
 }
 
 // ---------- today's workout, tomorrow's ----------

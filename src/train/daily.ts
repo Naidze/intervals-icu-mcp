@@ -1,5 +1,6 @@
 // The daily adaptation run: read recovery data and recent rides, adjust the plan, and roll the sync window on.
-// Runs from the Worker's cron trigger each morning, when the Today page opens on a new day, and after a check-in.
+// Runs when last night's data comes in (the webhook, or the hourly check), when the Today page opens on a new day, after
+// a check-in, and at 10 in the morning at the latest (cron).
 
 import { intervals } from "../intervals/api.js";
 import { garminFor } from "./account.js";
@@ -79,9 +80,13 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   if (plan) plan.garminFill = fill || undefined;
   // Last night left out (the watch died or wasn't worn, night.ts): by the rider's or coach's choice, else when the
   // watch stopped recording. Its sleep, HRV, resting HR and Body Battery then don't count, good or bad.
-  const autoNight = snap?.date === today ? snap.night || null : null;
+  // Until the watch has synced the night, the hour or so before it doesn't count either, and that's all: nothing is
+  // shown as left out, and the morning message waits.
+  const seen = snap?.date === today ? snap.night || null : null, inAlready = days.some((d) => d.id === today && (d.hrv > 0 || d.sleepSecs > 0));
+  const autoNight = seen?.kind === "waiting" ? null : seen;
   const choice = nightChoice(plan, today);
-  const skipNight = nightIgnored(choice, autoNight);
+  const leftOut = nightIgnored(choice, autoNight), waiting = choice == null && seen?.kind === "waiting" && !inAlready;
+  const skipNight = leftOut || waiting;
   const g = skipNight ? null : gdays?.[today];
   const garmin = g && (g.bodyBattery != null || g.sleepScore != null) ? { bodyBattery: g.bodyBattery ?? null, sleepScore: g.sleepScore ?? null } : null;
   // Today's record may not exist yet early in the morning: then readiness rests on the check-in and form only.
@@ -98,11 +103,20 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   const gr = plan?.readinessSource !== "watts" ? garminReadiness(snap, checkin, { skipNight }) : null;
   const ready = gr ? { ...gr, form: own.form } : own;
   // night: what the card shows (left out or not, why, and whether it was the rider's choice or auto-detect).
-  const night = skipNight || autoNight || choice === false ? { ignored: skipNight, auto: autoNight, choice } : undefined;
+  const night = leftOut || autoNight || choice === false ? { ignored: leftOut, auto: autoNight, choice } : undefined;
   // slept: last night's sleep or HRV has come in (or was left out), so the morning message can go (reminders.ts).
-  const last = days[days.length - 1], slept = skipNight || last.hrv > 0 || last.sleepSecs > 0 || undefined;
+  const last = days[days.length - 1], slept = leftOut || last.hrv > 0 || last.sleepSecs > 0 || undefined;
   const record = { date: today, slept, strain: strainOf(days), at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: gr ? "garmin" : undefined, checkin: checkin || null, night };
   return { ready, record, acts, checkin, snap };
+}
+
+/** Is last night's sleep or HRV in (or left out by the rider)? A quick look, before a whole daily run is worth it. */
+export async function nightIn(env: Env, owner: any, today: Day, plan: Plan | null) {
+  if (nightChoice(plan, today)) return true;
+  const has = (d: any) => d?.hrv > 0 || d?.sleepSecs > 0;
+  const days = await withTimeout(intervals(owner.cred, `/athlete/0/wellness?oldest=${today}&newest=${today}`), 6000, "data").catch(() => null);
+  if (Array.isArray(days) && days.some((d) => d?.id === today && has(d))) return true;
+  return has((await withTimeout(garminDays(env, owner, today, today), 6000, "data").catch(() => null))?.[today]);
 }
 const num1 = (v: any) => (v == null || !Number.isFinite(Number(v)) ? undefined : Math.round(Number(v) * 10) / 10);
 // The snapshot's HRV nights added to garminDays' result, as garminHrv would.
@@ -403,6 +417,7 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   const changes = [...facts, ...great, ...eased, ...(ai ? ai.changes : adaptToday(plan, today, ready))];
   logChanges(plan, changes, today);
   plan.adaptedOn = today;
+  if (record.slept) plan.sleptRun = today;
   if (ai?.note && !noteMisreads(plan, today, ai.note)) plan.note = noteFor(plan, today, ai.note);
   // The AI's note for the day: once a day, and again when the plan changed (or the note predates NOTE_V).
   else if (hasCoachAI(env) && (fresh || plan.note?.date !== today || plan.note?.v !== NOTE_V || changes.length || noteDue(plan, today))) {

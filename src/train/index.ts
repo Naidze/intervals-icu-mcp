@@ -983,43 +983,37 @@ async function claudeKeyAction({ env, sharedEnv, base, riderId, isOwner }: any, 
   return back("claude=saved");
 }
 
-// Cron trigger: adapt the plan each morning and keep the next 14 days on the calendar.
+// The morning update of a plan comes with last night's data: the webhook (webhook.ts), the hourly check for messages
+// (below) or the rider opening Today. This one, every hour at :20, is for a day when none of them did: from 10 in the
+// rider's morning it adapts the plan with what there is and keeps the next 14 days on the calendar.
 // The owner first, then up to RIDERS_PER_CRON approved riders who opened Watts Next in the last two weeks, most
-// recent first, that this morning hasn't reached yet. A Free-plan run may make only 50 requests, and each rider
-// takes several (Intervals.icu, the AI coach); anyone left out gets their update when they open Today.
+// recent first. A Free-plan run may make only 50 requests, and each rider takes several (Intervals.icu, the AI coach);
+// anyone left out gets theirs an hour later, or when they open Today.
 const RIDERS_PER_CRON = 4;
-// D1's free plan allows 50 queries per run: a run stops before a rider it may not finish. The next run (or opening
-// Today) does the rest, as with RIDERS_PER_CRON.
+const LATE_FROM = 10, LATE_TO = 14;
+// D1's free plan allows 50 queries per run: a run stops before a rider it may not finish.
 const queriesLeft = (env: Env) => 50 - ((env.USERS as any).used?.() || 0);
 
 export async function scheduledTrain(env: Env, cron = "") {
   if (cron === HOURLY_CRON) return hourly(env);
-  const owner = await getOwner(env);
-  if (owner) {
-    const athlete = await athleteInfo(env, owner).catch(() => null);
-    const { env: oenv } = await withClaudeKey(env, env, "", owner);
-    const today = localDay(athlete?.timezone);
-    await tellPending(oenv, today, athlete?.timezone).catch(() => null);
-    await runAndTell(oenv, owner, today, athlete?.timezone, { force: true, athlete }).catch((e) => report(env, MORNING, e));
-  }
   const since = addDays(new Date().toISOString().slice(0, 10), -14);
   const riders = Object.entries<any>(await listRiders(env))
     .filter(([, r]) => r.approved && String(r.seen) >= since)
     .sort(([, a], [, b]) => String(b.seen).localeCompare(String(a.seen)));
   let done = 0;
-  for (const [id] of riders) {
-    if (done >= RIDERS_PER_CRON || queriesLeft(env) < 18) break;
+  for (const id of ["", ...riders.map(([id]) => id)]) {
+    if (done > RIDERS_PER_CRON || queriesLeft(env) < 18) break;
     try {
-      const rec = await riderRecord(env, id);
-      if (!rec || !mayUseData(rec)) continue;
-      const { env: renv } = await withClaudeKey(env, riderEnv(env, id), id, rec);
+      const rec = id ? await riderRecord(env, id) : await getOwner(env);
+      if (!rec || (id && !mayUseData(rec))) continue;
+      const renv = riderEnv(env, id);
       const athlete = await athleteInfo(renv, rec).catch(() => null);
-      const today = localDay(athlete?.timezone);
-      await tellPending(renv, today, athlete?.timezone).catch(() => null);
+      const today = localDay(athlete?.timezone), hour = localHour(athlete?.timezone);
+      if (hour < LATE_FROM || hour > LATE_TO) continue;
       const plan = await loadPlan(renv);
       if (!plan || plan.adaptedOn === today) continue;
       done++;
-      await runAndTell(renv, rec, today, athlete?.timezone, { athlete });
+      await runAndTell((await withClaudeKey(env, renv, id, rec)).env, rec, today, athlete?.timezone, { force: true, athlete });
     } catch (e: any) {
       await report(env, MORNING, e);
     }

@@ -711,7 +711,7 @@ async function hookRow(env: Env, base: string, url: URL): Promise<Child> {
               Create an app at <a href="https://intervals.icu/oauth/apply" rel="noopener">intervals.icu/oauth/apply</a> and wait for it to be approved.
             </li>
             <li>
-              In Intervals.icu Settings, find the app and press Manage App. Add the redirect URL <code>{here}/settings/connected</code> and the webhook URL <code>{here}/webhook</code> ticking ACTIVITY_UPLOADED and ACTIVITY_ANALYZED. For the webhook authorization header, make up a long random string and enter <code>Bearer &lt;string&gt;</code>.
+              In Intervals.icu Settings, find the app and press Manage App. Add the redirect URL <code>{here}/settings/connected</code> and the webhook URL <code>{here}/webhook</code> ticking ACTIVITY_UPLOADED, ACTIVITY_ANALYZED and WELLNESS_UPDATED. For the webhook authorization header, make up a long random string and enter <code>Bearer &lt;string&gt;</code>.
             </li>
             <li>
               In Cloudflare, add the secrets <code>INTERVALS_CLIENT_ID</code> and <code>INTERVALS_CLIENT_SECRET</code> from that page, and <code>INTERVALS_WEBHOOK_SECRET</code> set to the same random string.
