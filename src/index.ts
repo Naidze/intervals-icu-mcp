@@ -36,6 +36,7 @@ import { WATCH_CRON, checkJobs, lateJobs, ran, report, watch } from "./train/ale
 import { HOURLY_CRON } from "./train/notify.js";
 import { backupStep } from "./db/backup.js";
 import { sorry } from "./sorry.js";
+import { video } from "./video.js";
 import type { Env } from "./types.js";
 
 // With the Watts Next database, its records are read and saved there; the rest of env.USERS is KV as before.
@@ -110,6 +111,8 @@ export default {
 
 async function answer(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
+  const film = await video(request, env);
+  if (film) return film;
   // Watts Next, the training coach (the owner, and riders the owner approves): watts-next.cc, or /watts-next on the
   // connector's addresses (address.ts).
   const coach = wattsRoute(request, env);

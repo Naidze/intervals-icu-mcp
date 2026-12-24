@@ -4,6 +4,7 @@
 
 import { MCP_URL, OLD_HOST } from "../config.js";
 import { ActRow, trainPage } from "./layout.js";
+import { Film } from "./film.js";
 import { maxRiders } from "./rider.js";
 import { riderMailReady } from "./mail.js";
 import { intervalsOAuthReady } from "../intervals/oauth.js";
@@ -120,6 +121,10 @@ export function loginPage(base: string, env: Env, err = "", status = 200, cookie
             <Shot name="today" height={800} lazy={false} alt="Today in Watts Next: ready to train, 84 out of 100, with a sweet spot ride planned and last night's sleep and recovery" />
           </div>
         </div>
+      </section>
+      <section class="w-sec">
+        <h2>See it in 40 seconds</h2>
+        <Film />
       </section>
       <section class="w-sec">
         <h2>From this morning to race day</h2>

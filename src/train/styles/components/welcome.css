@@ -247,6 +247,53 @@ body.welcome main {
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
+/* The film (film.tsx): its picture with a play button, then the video in the same place. */
+.w-film {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #0c0f0e;
+  color: #14513b;
+  text-decoration: none;
+}
+.w-film img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.w-play {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 22px 14px 18px;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.w-play svg {
+  flex: none;
+}
+.w-play small {
+  font-size: 14px;
+  font-weight: 400;
+}
+.w-film:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
 .w-feats {
   display: grid;
   gap: 40px 32px;
@@ -415,6 +462,9 @@ body.welcome main {
   }
 }
 @media (min-width: 700px) {
+  .w-film {
+    max-width: none;
+  }
   .w-feats {
     grid-template-columns: 1fr 1fr;
   }

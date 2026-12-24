@@ -3299,7 +3299,16 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   cookie = "";
   html = await (await worker.fetch(new Request(O + "/watts-next/"), envO)).text();
   assert(html.includes("Sign in with Intervals.icu") && !html.includes("Admin token") && !html.includes("owner"), "the sign-in page offers only Intervals.icu");
-  assert(html.includes('href="https://watts-next.cc/mcp/join"') && html.includes("How to join") && html.includes("room for 10 riders") && html.includes('href="/watts-next/privacy"') && [...html.matchAll(/(?:src|srcset)="\/(watts-next\/welcome\/[a-z-]+\.webp)\?v=\d+"/g)].length === 10 && [...html.matchAll(/(?:src|srcset)="\/(watts-next\/welcome\/[a-z-]+\.webp)/g)].every((m) => existsSync(new URL("./public/" + m[1], import.meta.url))), "the welcome page says how to join, and its pictures are there");
+  assert(html.includes('href="https://watts-next.cc/mcp/join"') && html.includes("How to join") && html.includes("room for 10 riders") && html.includes('href="/watts-next/privacy"') && [...html.matchAll(/(?:src|srcset)="\/(watts-next\/welcome\/[a-z-]+\.webp)\?v=\d+"/g)].length === 12 && [...html.matchAll(/(?:src|srcset)="\/(watts-next\/welcome\/[a-z-]+\.webp)/g)].every((m) => existsSync(new URL("./public/" + m[1], import.meta.url))), "the welcome page says how to join, and its pictures are there");
+  assert([...html.matchAll(/"\/(watts-next\/welcome\/film-[a-z]+\.(?:mp4|webp))\?v=\d+"/g)].filter((m) => existsSync(new URL("./public/" + m[1], import.meta.url))).length === 4 && !html.includes("<video"), "the film's two shapes and their pictures are there, and no video loads by itself");
+  {
+    const film = (headers = {}, method = "GET") => worker.fetch(new Request("https://watts-next.cc/watts-next/welcome/film-tall.mp4?v=1", { method, headers }), { ...envO, ASSETS: { fetch: async () => new Response("0123456789") } });
+    const part = async (range) => { const a = await film({ range }); return [a.status, a.headers.get("content-range"), a.headers.get("content-length"), await a.text()].join("|"); };
+    assert(await part("bytes=0-1") === "206|bytes 0-1/10|2|01" && await part("bytes=4-") === "206|bytes 4-9/10|6|456789" && await part("bytes=-3") === "206|bytes 7-9/10|3|789" && await part("bytes=8-99") === "206|bytes 8-9/10|2|89", "iPhones get the film in the parts they ask for");
+    assert(await part("bytes=10-") === "416|bytes */10|0|" && await part("bytes=5-2") === "200||10|0123456789", "parts that aren't there");
+    const whole = await film(), head = await film({}, "HEAD");
+    assert(whole.status === 200 && whole.headers.get("accept-ranges") === "bytes" && await whole.text() === "0123456789" && head.headers.get("content-length") === "10" && await head.text() === "", "the whole film, and only its size");
+  }
   html = await (await worker.fetch(new Request(O + "/watts-next/?owner=1"), envO)).text();
   assert(html.includes("Sign in with Intervals.icu") && html.includes('action="/watts-next/login"'), "the admin token form is only at ?owner=1");
   store.set("train:owner", "i2");
