@@ -7,7 +7,9 @@ import { fmtPace, paceAt, unitsOf } from "./sport.js";
 import { addDays, plainDates } from "../util.js";
 import { PowerGraph, StepRows, longDur, summaryLine } from "./graph.js";
 import { trainPage } from "./layout.js";
-import { render, type Child } from "./jsx.js";
+import { Raw, render, type Child } from "./jsx.js";
+import { garminFor } from "./account.js";
+import { leadSkeleton, miniSkeleton, noteSkeleton, ringSkeleton } from "./skeleton.js";
 import { PHASES, allSessions, goalName, isRunGoal, weekLoad, weekOf, weekTime } from "./plan.js";
 import { SYNC_DAYS } from "./sync.js";
 import { flatten, workoutById } from "./workouts.js";
@@ -44,7 +46,7 @@ const BAND: Record<string, string[]> = {
 const REFRESH_JS = (base: any, after = "?refreshed=1") => `(function(){var el=document.getElementById('refreshing'),since=el.dataset.since,n=0;
 function done(){location.replace('${base}/${after}');}
 function check(){fetch('${base}/refresh/status?since='+since,{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.json();}).then(function(o){if(o.done)return done();next();}).catch(next);}
-function next(){if(++n>18){el.textContent="Still working on it. Pull to reload in a minute.";return;}setTimeout(check,2500);}
+function next(){if(++n>18){document.querySelectorAll('.skw').forEach(function(s){s.remove();});el.textContent="Still working on it. Pull to reload in a minute.";return;}setTimeout(check,2500);}
 setTimeout(check,1500);})();`;
 const BUSY_REFRESH = ["Refreshing today", "Fetching your latest sleep, HRV and rides…", "Working out your readiness…", "Checking today's ride…", "Writing today's note…"];
 // "Updated 9:41" in the rider's time zone.
@@ -359,7 +361,7 @@ export const ThisWeek = ({ plan, week, today, base, U }: { plan: any; week: any;
   </>
 );
 
-export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null, thrSkip = null, debrief = null, guide = null, kit = null }: any, plan: any, today: string) {
+export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null, thrSkip = null, debrief = null, guide = null, kit = null }: any, plan: any, today: string) {
   const U = unitsOf(thr);
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
@@ -419,8 +421,8 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
         {w || r.band !== "go" ? BAND[r.band][1] : "Nothing is holding you back today."}
         {r.form != null && !snap ? ` Form ${Math.round(r.form)}.` : ""}
       </p>
-    ) : null;
-    const ring = r ? <ReadyRing score={r.score} href={`${base}/readiness`} /> : null;
+    ) : updating ? <Raw html={leadSkeleton} /> : null;
+    const ring = r ? <ReadyRing score={r.score} href={`${base}/readiness`} /> : updating ? <Raw html={ringSkeleton} /> : null;
     return (
       <>
         {big ? (
@@ -451,7 +453,7 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
           <input type="checkbox" role="switch" name="sick" value="1" checked={!!c?.sick} onchange="this.form.requestSubmit()" /> Sick or injured
         </label>
       </form>
-      {snap && r ? <ReadyMini snap={snap} base={base} /> : null}
+      {snap && r ? <ReadyMini snap={snap} base={base} /> : updating && garminFor(owner) ? <Raw html={miniSkeleton} /> : null}
       {r?.reasons.length ? (
         <ul class="why">
           {r.reasons.map((x: any) => (
@@ -499,6 +501,8 @@ export function homeWithPlan({ base, ftp, thr = ftp, athlete, url, trace = null,
           <a href={`${base}/coach`}>Ask your coach →</a>
         </div>
       </div>
+    ) : updating ? (
+      <Raw html={noteSkeleton} />
     ) : null;
   const extraTime = others.reduce((t, x) => t + (x.time || 0), 0);
   const Others = ({ open }: { open: boolean }) =>

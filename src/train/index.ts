@@ -43,7 +43,7 @@ import { loadDebrief } from "./debriefcard.js";
 import { changeFocus, profilePage } from "./profilepage.js";
 import { pastYearsPage, yearPage } from "./year.js";
 import { shareCard, sharePage } from "./share.js";
-import { RUN_BUDGET_MS, waitBudget, aiRetryDue, checkReadiness, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteDue, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
+import { RUN_BUDGET_MS, waitBudget, aiRetryDue, checkReadiness, READY_CHECK_MS, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteDue, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { FIRST_KINDS, MORE_KINDS, REMIND_HOURS, addDevice, dropDevices, loadPush, savePush, sendTo, validSub, vapid } from "./push.js";
 import { kindsOn } from "./pushcard.js";
 import { HOURLY_CRON, localHour, runAndTell, tellPending, tellWeek, weekDue } from "./notify.js";
@@ -64,7 +64,7 @@ import { KEEP_HEADER, LIVE_ATTR, WARM_HEADER } from "./pagecache.js";
 import { garminExchange } from "../garmin/api.js";
 import { accountKey, garminFor, setGarminKey } from "./account.js";
 import { garminGet } from "../garmin/api.js";
-import type { Env, Workout } from "../types.js";
+import type { Env, Plan, Workout } from "../types.js";
 
 // What failed, for the owner (alerts.ts).
 const DAILY = "Updating a plan for today", MORNING = "The morning update of a plan";
@@ -264,7 +264,7 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
   }
   const headers = new Headers(res.headers);
   // A page in the middle of an update (today's data or note) reloads itself when that's done: no copy of it is kept.
-  headers.set(KEEP_HEADER, keep && res.status === 200 && !out.includes('id="refreshing"') && !out.includes('id="note-stale"') ? "1" : "no");
+  headers.set(KEEP_HEADER, keep && res.status === 200 && !out.includes('id="refreshing"') && !out.includes('id="snap-wait"') && !out.includes('id="note-stale"') ? "1" : "no");
   return new Response(out, { status: res.status, headers });
 }
 
@@ -291,11 +291,23 @@ async function saveTabs({ env, base }: any, form: any) {
 // readiness (no AI, at most every 5 min), and the page reloads when readiness changed.
 // snap: the page shows Garmin's numbers (Readiness), so it reloads when any of those changed too.
 // Never twice within a minute: a page read back from KV can lag behind what the check saved.
-const RIDES_JS = (base: any, ready = false, snap = false) => `fetch('${base}/rides/check${ready ? "?ready=1" : ""}${snap ? "&snap=1" : ""}',{method:'POST',credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(o){if(!o.changed||document.querySelector('.busy'))return;var k='wn-reload:'+location.pathname,t=0;try{t=+sessionStorage.getItem(k)||0;sessionStorage.setItem(k,Date.now());}catch(e){}if(Date.now()-t>6e4)location.reload();}).catch(function(){});`;
+// A page still waiting for its first Garmin data (id="snap-wait") says so when the check brings none.
+const RIDES_JS = (base: any, ready = false, snap = false) => `fetch('${base}/rides/check${ready ? "?ready=1" : ""}${snap ? (ready ? "&" : "?") + "snap=1" : ""}',{method:'POST',credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(o){if(!o.changed||document.querySelector('.busy,.skel-go'))return none();var k='wn-reload:'+location.pathname,t=0;try{t=+sessionStorage.getItem(k)||0;sessionStorage.setItem(k,Date.now());}catch(e){}if(Date.now()-t>6e4)location.reload();else none();}).catch(none);function none(){var w=document.getElementById('snap-wait');if(w){w.className='note';w.textContent=w.dataset.none;}}`;
 async function ridesCheck(res: any, base: any, ready = false, snap = false) {
   res = await res;
   const html = (await res.text()).replace("</body>", `<script ${LIVE_ATTR}>${RIDES_JS(base, ready, snap)}</script></body>`);
   return new Response(html, { status: res.status, headers: res.headers });
+}
+
+// Whether Garmin's numbers on the Readiness page need reading on their own: there are none for today yet, or they're
+// over 5 minutes old and today has no readiness (whose own check, readyCheckDue, reads them too). The snapshot's own
+// time isn't enough to go by: it is only saved when the numbers change (kvquiet.ts), so it often looks old.
+const snapDue = (plan: Plan | null, snap: any, today: string) =>
+  !snap || (plan?.readiness?.date !== today && !(Date.now() - Date.parse(snap.at || "") < READY_CHECK_MS));
+async function readSnapshot(env: Env, owner: any, today: string) {
+  const snap = await garminSnapshot(env, owner, today, (p, f) => withTimeout(p, 8000, "data").catch(() => f)).catch(() => null);
+  if (snap) await putSnapshot(env, today, snap).catch(() => null);
+  return snap;
 }
 
 // These run the daily update themselves (which writes the note), or don't touch the plan.
@@ -358,12 +370,16 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/rides/check" && method === "POST") {
     const wantSnap = url.searchParams.get("snap") === "1" && owner && garminFor(owner);
     const [before, snapBefore] = await Promise.all([loadPlan(env), wantSnap ? getSnapshot(env, today) : null]);
-    if (!before || !owner) return Response.json({ changed: false });
-    const sig = ridesSig(before);
-    const plan = await checkRides(env, owner, today, before, athlete?.ftp).catch(() => null);
+    if (!owner || (!before && !wantSnap)) return Response.json({ changed: false });
+    const wantReady = url.searchParams.get("ready") === "1";
+    // Garmin's numbers on their own, when the readiness check below won't read them.
+    const alone = wantSnap && !(wantReady && readyCheckDue(before, today)) && snapDue(before, snapBefore, today) ? readSnapshot(env, owner, today) : null;
+    const sig = before && ridesSig(before);
+    const plan = before && (await checkRides(env, owner, today, before, athlete?.ftp).catch(() => null));
     // After the ride check (it saves the plan first), so the two never overwrite each other.
-    const ready = url.searchParams.get("ready") === "1" ? await checkReadiness(env, owner, today).catch(() => null) : null;
-    const snapNew = !!(wantSnap && ready?.snap && !sameSnapshot(ready.snap, snapBefore));
+    const ready = before && wantReady ? await checkReadiness(env, owner, today).catch(() => null) : null;
+    const snap = ready?.snap || (await alone);
+    const snapNew = !!(wantSnap && snap && !sameSnapshot(snap, snapBefore));
     return Response.json({ changed: (!!plan && ridesSig(plan) !== sig) || !!ready?.changed || snapNew }, { headers: { "cache-control": "no-store" } });
   }
   if (path === "/plan" && method === "GET") {
@@ -493,23 +509,19 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/coach" && method === "GET") return coachPage(ctx, await loadPlan(env), today);
   if (path === "/coach/reply" && method === "GET") return coachReply(ctx, url.searchParams.get("cid"), today);
   if (path === "/coach" && method === "POST") return coachPost(ctx, await readForm(request), today, (request.headers.get("accept") || "").includes("application/json"));
-  // Readiness page: the day's saved Garmin snapshot; Garmin and readiness are checked again after the page shows (rides
-  // check with ready=1 and snap=1), like on Today. Only the day's first visit, or one that can't check later, waits
-  // for Garmin (up to 8 s).
+  // Readiness page: the day's saved Garmin snapshot, at once. It never waits for Garmin (up to 8 s): Garmin and
+  // readiness are checked again after the page shows (rides check with ready=1 and snap=1), like on Today, and the
+  // day's first visit says the data is on its way. Without waitUntil (tests, the demo) it reads Garmin first.
   if (path === "/readiness" && method === "GET") {
     let [plan, snap] = await Promise.all([loadPlan(env), getSnapshot(env, today)]);
-    let fetched = false;
-    const later = exec?.waitUntil && owner && plan && readyCheckDue(plan, today);
-    if (!warm && !(snap && later) && owner && garminFor(owner) && (!snap || Date.now() - Date.parse(snap.at || "") > 5 * 60e3)) {
-      fetched = true;
-      const fresh = await garminSnapshot(env, owner, today, (p, f) => withTimeout(p, 8000, "data").catch(() => f)).catch(() => null);
-      if (fresh) {
-        snap = fresh;
-        await putSnapshot(env, today, fresh).catch(() => null);
-      }
+    const due = owner && garminFor(owner) && snapDue(plan, snap, today);
+    if (exec?.waitUntil) {
+      const ready = owner && readyCheckDue(plan, today);
+      const page = readinessPage(ctx, plan, snap, today, { loading: due && !snap });
+      return ready || due ? ridesCheck(page, base, ready, true) : page;
     }
-    const page = readinessPage(ctx, plan, snap, today, { fetched });
-    return later ? ridesCheck(page, base, true, !fetched) : page;
+    if (due) snap = (await readSnapshot(env, owner, today)) || snap;
+    return readinessPage(ctx, plan, snap, today, { fetched: due });
   }
   // Copy Garmin's FTP / LTHR into Intervals.icu (or hide the offer on Today until Garmin's numbers change).
   if (path === "/thresholds" && method === "POST" && owner) {

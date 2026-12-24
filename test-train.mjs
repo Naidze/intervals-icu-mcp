@@ -96,6 +96,7 @@ const GARMIN = { calls: [] };
 const EVENT_IDS = new Map();
 globalThis.fetch = async (url, init = {}) => {
   if (String(url).startsWith("https://personal.connectapi.garmin.com/")) {
+    if (GARMIN.hold) await GARMIN.hold;
     if ((init.headers.Authorization || "").startsWith("Bearer ")) {
       GARMIN.paths = [...(GARMIN.paths || []), String(url).replace("https://personal.connectapi.garmin.com", "")];
       for (const [frag, body] of Object.entries(GARMIN.data || {})) if (String(url).includes(frag)) return Response.json(body);
@@ -3441,6 +3442,71 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   }
   GARMIN.data = null;
 }
+{
+  // The Readiness page never waits for Garmin: here Garmin doesn't answer until it's let go.
+  const recKey = "train:rider:i1", snapKeyT = "train:garmin:" + tday, rec0 = store.get(recKey), plan0 = store.get("train:plan"), snap0 = store.get(snapKeyT);
+  store.set(recKey, JSON.stringify({ ...JSON.parse(rec0), apiKey: "memberkey", garminKey: "good-garmin-key", garminSavedAt: "2026-12-01T00:00:00Z" }));
+  store.set("watts_garmin_token:i1", JSON.stringify({ token: "gtok", exp: Date.now() + 864e5, forKey: "2026-12-01T00:00:00Z" }));
+  const envR = { ...env, OWNER_ATHLETE_ID: "i1" };
+  const bg = (path, init = {}) => worker.fetch(new Request(O + path, { ...init, headers: { cookie, ...(init.headers || {}) } }), envR, { waitUntil: () => {} });
+  const check = async (q) => (await bg("/watts-next/rides/check" + q, { method: "POST", headers: { origin: O } })).json();
+  // The page's HTML, or null when it is still waiting for Garmin after 3 s (then Garmin is let go).
+  const open = async () => {
+    let go, timer;
+    GARMIN.hold = new Promise((ok) => (go = ok));
+    const page = bg("/watts-next/readiness");
+    const got = await Promise.race([page, new Promise((ok) => (timer = setTimeout(() => ok(null), 3000)))]);
+    clearTimeout(timer);
+    go();
+    GARMIN.hold = null;
+    await page;
+    return got ? { html: await got.text(), keep: got.headers.get("x-wn-keep") } : null;
+  };
+  const old = "2000-01-01T00:00:00Z";
+  const setReady = (r) => { const p = JSON.parse(plan0); p.readiness = r && { ...p.readiness, date: tday, pending: undefined, checkedAt: undefined, ...r }; p.ridesCheckedAt = new Date().toISOString(); store.set("train:plan", JSON.stringify(p)); resetQuiet(); };
+  const sleep = (value) => ({ "/sleep-service/": [{ calendarDate: tday, sleepTimeSeconds: 27000, sleepScores: { overall: { value } } }] });
+  const stored = JSON.stringify({ date: tday, at: old, sleep: { d: tday, score: 71, secs: 27000, deep: 60, light: 300, rem: 80, awake: 5, lastNight: true, nights: [{ d: tday, score: 71, secs: 27000, deep: 60, light: 300, rem: 80, awake: 5 }] } });
+
+  // Readiness was just worked out, but the numbers kept the time they last changed (kvquiet.ts).
+  store.set(snapKeyT, stored);
+  setReady({ at: new Date().toISOString() });
+  let p = await open();
+  assert(p && p.html.includes('id="sleep"') && !p.html.includes("/rides/check"), "Readiness opens at once right after a readiness check, with numbers that haven't changed for a while");
+  setReady({ at: new Date().toISOString(), pending: true });
+  p = await open();
+  assert(p && p.html.includes('id="sleep"'), "and while the coach is still updating the day");
+  setReady({ at: old });
+  p = await open();
+  assert(p && p.html.includes("/rides/check?ready=1&snap=1"), "and when a check is due, which then runs after the page shows");
+
+  // The day's first visit: nothing from Garmin yet.
+  store.delete(snapKeyT);
+  setReady(null);
+  p = await open();
+  assert(p && p.html.includes('id="snap-wait"') && p.html.includes("sk-graph")  && p.html.includes("/rides/check?snap=1'") && p.keep === "no", "the day's first visit says Garmin's data is on its way, and no copy of that page is kept");
+  GARMIN.data = null;
+  assert((await check("?snap=1")).changed === false && !store.has(snapKeyT), "nothing from Garmin: nothing to reload for");
+  GARMIN.data = sleep(77);
+  assert((await check("?snap=1")).changed === true && JSON.parse(store.get(snapKeyT)).sleep.score === 77, "Garmin's data comes in after the page shows, and the page reloads");
+  p = await open();
+  assert(p && p.html.includes('id="sleep"') && !p.html.includes('id="snap-wait"'), "then it has the numbers");
+  assert((await check("?snap=1")).changed === false, "and isn't read again within 5 minutes");
+
+  // No plan (daily suggestions): the numbers are still brought up to date.
+  store.delete("train:plan");
+  store.set(snapKeyT, stored);
+  resetQuiet();
+  p = await open();
+  assert(p && p.html.includes('id="sleep"') && p.html.includes("snap=1"), "without a plan the page opens at once too");
+  assert((await check("?snap=1")).changed === true && JSON.parse(store.get(snapKeyT)).sleep.score === 77, "and reads Garmin after it shows");
+
+  GARMIN.data = null;
+  store.delete("watts_garmin_token:i1");
+  store.set(recKey, rec0);
+  store.set("train:plan", plan0);
+  snap0 ? store.set(snapKeyT, snap0) : store.delete(snapKeyT);
+  resetQuiet();
+}
 
 {
   // Running: a starter library of runs in % of threshold pace, shown in min/km, sent to Intervals.icu as Run with
@@ -5785,6 +5851,40 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   await backfillZones(who, old, "2026-12-22");
   assert(asked.length === calls, "zones: only once");
   globalThis.fetch = keep;
+}
+
+// --- skeletons (skeleton.ts): a tapped link shows the next page's shape, then opens it ---
+{
+  const { SKEL_JS } = await import("./src/train/skeleton.js");
+  const run = async (base, link, { cached = false, down = false, ev = {}, attrs = {} } = {}) => {
+    const on = {}, went = [], main = { classList: { add() {}, remove() {} }, prepend: (b) => (main.box = b) };
+    let stopped = false;
+    const at = new URL(O + base + "/plan"), loc = { origin: at.origin, pathname: at.pathname, get href() { return at.href; }, set href(h) { went.push({ h, shown: !!main.box }); } };
+    const a = { href: O + link, target: "", hasAttribute: () => false, ...attrs };
+    const doc = { querySelector: () => main, querySelectorAll: () => [], createElement: () => ({ setAttribute() {}, remove() {} }), addEventListener: (k, f) => (on[k] = f) };
+    const caches = { open: async () => ({ match: async () => (cached ? new Response("", { headers: { "x-wn-at": String(Date.now()) } }) : undefined) }) };
+    new Function("document", "location", "navigator", "caches", "window", "addEventListener", "requestAnimationFrame", "setTimeout", "scrollTo", "scrollY", SKEL_JS(base))(doc, loc, { serviceWorker: { controller: {} } }, caches, { Promise, caches }, () => {}, (f) => f(), (f, ms) => (ms ? 0 : f()), () => {}, 0);
+    if (down) { on.pointerdown({ target: { closest: () => a } }); await new Promise((ok) => setTimeout(ok, 5)); }
+    on.click({ target: { closest: () => a }, button: 0, preventDefault: () => (stopped = true), ...ev });
+    await new Promise((ok) => setTimeout(ok, 5));
+    return { stopped, went, box: main.box };
+  };
+  for (const base of ["", "/watts-next"]) {
+    let t = await run(base, base + "/readiness#sleep");
+    assert(t.stopped && t.went.length === 1 && t.went[0].shown && t.went[0].h.endsWith("/readiness#sleep") && t.box.innerHTML.includes("sk-ring"), `skeleton: shown before Readiness starts to load (${base || "own domain"})`);
+    t = await run(base, base + "/readiness", { cached: true });
+    assert(t.went.length === 1 && !t.box, "skeleton: none for a page the phone has a copy of");
+    t = await run(base, base + "/readiness", { cached: true, down: true });
+    assert(!t.stopped && !t.box, "skeleton: and with a finger the link opens as it always did");
+    t = await run(base, base + "/readiness", { down: true });
+    assert(t.stopped && t.went.length === 1 && t.went[0].shown, "skeleton: with a finger, without a copy, the shape comes first");
+    t = await run(base, base + "/workouts?c=vo2", { cached: true });
+    assert(t.went.length === 1 && t.box, "skeleton: a page asked for with a query always comes from the network");
+    for (const [link, o] of [[base + "/settings/connect"], [base + "/plan#week"], ["/mcp/join"], [base + "/coach", { ev: { metaKey: true } }], [base + "/coach", { ev: { defaultPrevented: true } }], [base + "/coach", { attrs: { target: "_blank" } }]]) {
+      t = await run(base, link, o);
+      assert(!t.stopped && !t.box && !t.went.length, `skeleton: leaves ${link || "/"} ${JSON.stringify(o || {})} to the browser`);
+    }
+  }
 }
 
 // --- pages that open at once (pagecache.ts): the service worker's copies ---

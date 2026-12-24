@@ -12,6 +12,9 @@
 export const KEEP_HEADER = "x-wn-keep";
 /** On requests for a page nobody has opened yet: the router then starts no background work for it. */
 export const WARM_HEADER = "x-wn-warm";
+/** The Cache Storage the copies are in, and the header with when each was kept (read by skeleton.ts too). */
+export const PAGES_CACHE = "wn-pages";
+export const AT_HEADER = "x-wn-at";
 /** Marks the script that looks for new rides after a page shows. It isn't part of what the page says, so copies are
  * compared without it, and it runs once the page is known to be fresh. */
 export const LIVE_ATTR = "data-live";
@@ -19,7 +22,7 @@ export const LIVE_ATTR = "data-live";
 /** Part of the service worker: page loads, and what makes the kept copies out of date. B (base path) and OFF
  * (offline page) come from pwa.tsx. ep counts the times everything was forgotten: an answer asked for before that is
  * never kept. */
-export const SW_PAGES = `const P="wn-pages",KEEP="${KEEP_HEADER}",AT="x-wn-at",HOUR=36e5,WARM_AGE=6e5,MAX=40,LIVE=/<script ${LIVE_ATTR}>([\\s\\S]*?)<\\/script>/;
+export const SW_PAGES = `const P="${PAGES_CACHE}",KEEP="${KEEP_HEADER}",AT="${AT_HEADER}",HOUR=36e5,WARM_AGE=6e5,MAX=40,LIVE=/<script ${LIVE_ATTR}>([\\s\\S]*?)<\\/script>/;
 const loads=new Map(),shown=new Map(),swapped=new Set();let ep=0;
 const forget=()=>{ep++;return caches.delete(P)},live=t=>(t.match(LIVE)||[])[1]||"",bare=t=>t.replace(LIVE,"");
 async function drop(path){await(await caches.open(P)).delete(path)}
@@ -84,7 +87,7 @@ var was=document.querySelector('nav.tabs .on');if(was)was.classList.remove('on')
 addEventListener('pageshow',function(ev){if(ev.persisted){t.classList.remove('on');if(was)was.classList.add('on');}},{once:true});});
 document.addEventListener('submit',function(){off=1;},true);
 if(!sw||!sw.controller)return;
-function held(){var a=document.activeElement;return (a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))||document.querySelector('.busy,[popover]:popover-open')||[].some.call(document.querySelectorAll('main textarea,main input[type=text],main input[type=search]'),function(i){return i.value!==i.defaultValue;});}
+function held(){var a=document.activeElement;return (a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))||document.querySelector('.busy,.skel-go,[popover]:popover-open')||[].some.call(document.querySelectorAll('main textarea,main input[type=text],main input[type=search]'),function(i){return i.value!==i.defaultValue;});}
 function swap(){if(off)return;if(held())return setTimeout(swap,1000);var c=new MessageChannel(),go=function(){if(go){go=null;if(!off)location.reload();}};
 c.port1.onmessage=function(){go&&go();};sw.controller.postMessage({wn:'swap',path:path},[c.port2]);setTimeout(function(){go&&go();},300);}
 sw.addEventListener('message',function(e){var m=e.data||{};if(m.wn!=='fresh'||m.path!==path)return;

@@ -8,7 +8,8 @@ import { FOCUS_TARGET, hrvStatus } from "./garminready.js";
 import { thresholdOffer } from "./garminthr.js";
 import { NightRow, OfferCard, ReadyRing } from "./cards.js";
 import { Fold, Hero, HeroStats } from "./todaypage.js";
-import type { Child } from "./jsx.js";
+import { Raw, type Child } from "./jsx.js";
+import { garminSkeleton } from "./skeleton.js";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const hm = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m`;
@@ -434,7 +435,7 @@ function readyLead(snap: any, r: any, tz: string) {
 const IN_ROWS = /sleep|HRV|resting HR|Body Battery|recovery|stress/;
 
 // The Readiness page.
-export function readinessPage({ base, athlete, url }: { base: string; athlete: any; url?: URL }, plan: any, snap: any, today: string, { fetched = false }: any = {}) {
+export function readinessPage({ base, athlete, url }: { base: string; athlete: any; url?: URL }, plan: any, snap: any, today: string, { fetched = false, loading = false }: any = {}) {
   const r = plan?.readiness?.date === today ? plan.readiness : null;
   const bb = snap?.bb, q = url?.searchParams, tz = athlete?.timezone || "UTC";
   const when = snap?.at ? new Date(snap.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }) : null;
@@ -497,6 +498,11 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
             <p class="note sm">{SRC}</p>
           </Fold>
         </>
+      ) : loading ? (
+        <div id="snap-wait" role="status" data-none="Garmin has no data for today yet, or didn't answer. Try again in a minute.">
+          <p class="note">Getting today's data from Garmin…</p>
+          <Raw html={garminSkeleton} />
+        </div>
       ) : (
         <p class="note">
           {fetched ? "Garmin didn't answer just now. Try again in a minute." : "No Garmin data yet today."} Add your Garmin key in <a href={`${base}/settings#garmin`}>Settings</a> if you haven't.
