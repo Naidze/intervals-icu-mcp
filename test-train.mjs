@@ -5412,6 +5412,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
       assert(!(await night(3)) && planNow().adaptedOn === Y, "night: sleep in the middle of the night isn't the whole night");
       assert((await night(11)) && sent.length === 1 && (await last()).title.startsWith("Readiness ") && planNow().sleptRun === T, "night: its data coming in updates the plan and sends the message, also after 10");
       assert(!(await night(11)) && !(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 10)) && sent.length === 1, "night: once a day");
+      asleep(); setPush({ on: ["ready"], sent: { ready: T }, day: { date: T, n: 1, morning: true } }); sent.length = 0;
+      assert((await night(9)) && sent.length === 1 && pushNow().day.n === 1 && !(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 10)) && sent.length === 1, "night: a morning message that went without its data is replaced by one with it, once");
       asleep(); setPush({ on: [] }); sent.length = 0;
       assert((await night(7)) && planNow().sleptRun === T, "night: the plan is updated for riders without reminders too");
       asleep(); setPush({ on: ["ready"] }); sent.length = 0;

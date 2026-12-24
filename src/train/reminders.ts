@@ -55,6 +55,7 @@ const WARN_GAP = 5; // days before the same warning again
 
 const pretty = (text: string) => cap(text.replace(/^([^,]+), (.+)$/, "$1 ($2)"));
 
+const readyKey = (today: Day) => today + ":night";
 export function readyPart(plan: Plan, today: Day): Part | null {
   const r = plan.readiness;
   if (r?.date !== today || !r.slept || !Number.isFinite(r.score)) return null;
@@ -65,7 +66,7 @@ export function readyPart(plan: Plan, today: Day): Part | null {
   const good = r.score >= 65;
   const why = [...(r.reasons || [])].filter((x: any) => (good ? x.delta > 0 : x.delta < 0)).sort((a: any, b: any) => Math.abs(b.delta) - Math.abs(a.delta))[0]?.text;
   const word = READY_STEPS[readyTier(r.score) - 1];
-  return { kind: "ready", key: today, title: `Readiness ${r.score}: ${word[3].toLowerCase()}`, body: `${why ? pretty(why) + ". " : ""}Today: ${what}.`, line: `Readiness ${r.score}. Today: ${what}.`, path: "/" };
+  return { kind: "ready", key: readyKey(today), title: `Readiness ${r.score}: ${word[3].toLowerCase()}`, body: `${why ? pretty(why) + ". " : ""}Today: ${what}.`, line: `Readiness ${r.score}. Today: ${what}.`, path: "/" };
 }
 
 export function warnPart(plan: Plan, today: Day, lastSent?: string): Part | null {
@@ -108,9 +109,11 @@ export function joinParts(parts: Part[], tag: string): Message | null {
   return top ? { title: top.title, body: fit(top.body, rest.map((p) => p.line)), path: top.path, tag } : null;
 }
 
-// Whether the morning message is still to do, from the push record alone.
+// Whether the morning message is still to do, from the push record alone. One that went without readiness (no data from
+// the night yet) is followed by one with it, in its place on the phone.
+const morningDone = (rec: PushRecord, today: Day) => rec.day?.date === today && !!rec.day.morning && !(wants(rec, "ready") && rec.sent?.ready !== readyKey(today));
 export const morningDue = (rec: PushRecord, today: Day, hour: number, [from, to] = MORNING_HOURS) =>
-  hour >= from && hour <= to && !(rec.day?.date === today && rec.day.morning) && MORNING.some((k) => wants(rec, k));
+  hour >= from && hour <= to && !morningDone(rec, today) && MORNING.some((k) => wants(rec, k));
 
 // opts: for the daily run ({ athlete }). The daily run (with the AI coach) happens here only when today's hasn't yet,
 // or when last night's data came in after it. Without that data the rider may still be asleep, so nothing is sent and
@@ -123,7 +126,7 @@ export async function tellMorning(env: Env, owner: any, today: Day, tz: string, 
   const before = todayState(plan, today);
   const slept = () => plan?.readiness?.date === today && !!plan.readiness.slept;
   const night = woke || slept() || (await nightIn(env, owner, today, plan));
-  if (!night && hour < MORNING_HOURS[1]) return false;
+  if (!night && (hour < MORNING_HOURS[1] || (rec.day?.date === today && rec.day.morning))) return false;
   if (woke || plan.adaptedOn !== today || (night && !slept())) {
     plan = await runDaily(env, owner, today, { ...opts, force: true });
     if (!plan) return false;
@@ -148,7 +151,7 @@ export async function tellMorning(env: Env, owner: any, today: Day, tz: string, 
   if (!msg) return false;
   const [top, ...rest] = parts;
   const also = Object.fromEntries([...rest, ...(ready ? [ready] : [])].filter((p) => p.kind !== top.kind).map((p) => [p.kind, p.key]));
-  return deliver(env, top.kind, top.key, msg, { also, day: today, morning: true, urgent: true });
+  return deliver(env, top.kind, top.key, msg, { also, day: today, instead: rec.day?.date === today && rec.day.morning, morning: true, urgent: true });
 }
 
 // Intervals.icu got new wellness data (the webhook; also for steps and weight, all day long): when it's last night's
