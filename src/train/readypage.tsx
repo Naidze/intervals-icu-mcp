@@ -434,7 +434,7 @@ function readyLead(snap: any, r: any, tz: string) {
 const IN_ROWS = /sleep|HRV|resting HR|Body Battery|recovery|stress/;
 
 // The Readiness page.
-export function readinessPage({ base, athlete, url }: { base: string; athlete: any; url?: URL }, plan: any, snap: any, today: string, { fetched = false }: any = {}) {
+export function readinessPage({ base, athlete, url }: { base: string; athlete: any; url?: URL }, plan: any, snap: any, today: string, { fetched = false, loading = false }: any = {}) {
   const r = plan?.readiness?.date === today ? plan.readiness : null;
   const bb = snap?.bb, q = url?.searchParams, tz = athlete?.timezone || "UTC";
   const when = snap?.at ? new Date(snap.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }) : null;
@@ -497,6 +497,10 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
             <p class="note sm">{SRC}</p>
           </Fold>
         </>
+      ) : loading ? (
+        <p class="note" id="refreshing" data-none="Garmin has no data for today yet, or didn't answer. Try again in a minute.">
+          Getting today's data from Garmin. This page updates by itself in a moment.
+        </p>
       ) : (
         <p class="note">
           {fetched ? "Garmin didn't answer just now. Try again in a minute." : "No Garmin data yet today."} Add your Garmin key in <a href={`${base}/settings#garmin`}>Settings</a> if you haven't.
