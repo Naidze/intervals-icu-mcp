@@ -3483,13 +3483,13 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   store.delete(snapKeyT);
   setReady(null);
   p = await open();
-  assert(p && p.html.includes("from Garmin. This page updates by itself") && p.html.includes("/rides/check?snap=1'") && p.keep === "no", "the day's first visit says Garmin's data is on its way, and no copy of that page is kept");
+  assert(p && p.html.includes('id="snap-wait"') && p.html.includes("sk-graph")  && p.html.includes("/rides/check?snap=1'") && p.keep === "no", "the day's first visit says Garmin's data is on its way, and no copy of that page is kept");
   GARMIN.data = null;
   assert((await check("?snap=1")).changed === false && !store.has(snapKeyT), "nothing from Garmin: nothing to reload for");
   GARMIN.data = sleep(77);
   assert((await check("?snap=1")).changed === true && JSON.parse(store.get(snapKeyT)).sleep.score === 77, "Garmin's data comes in after the page shows, and the page reloads");
   p = await open();
-  assert(p && p.html.includes('id="sleep"') && !p.html.includes('id="refreshing"'), "then it has the numbers");
+  assert(p && p.html.includes('id="sleep"') && !p.html.includes('id="snap-wait"'), "then it has the numbers");
   assert((await check("?snap=1")).changed === false, "and isn't read again within 5 minutes");
 
   // No plan (daily suggestions): the numbers are still brought up to date.
@@ -5851,6 +5851,40 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   await backfillZones(who, old, "2026-12-22");
   assert(asked.length === calls, "zones: only once");
   globalThis.fetch = keep;
+}
+
+// --- skeletons (skeleton.ts): a tapped link shows the next page's shape, then opens it ---
+{
+  const { SKEL_JS } = await import("./src/train/skeleton.js");
+  const run = async (base, link, { cached = false, down = false, ev = {}, attrs = {} } = {}) => {
+    const on = {}, went = [], main = { classList: { add() {}, remove() {} }, prepend: (b) => (main.box = b) };
+    let stopped = false;
+    const at = new URL(O + base + "/plan"), loc = { origin: at.origin, pathname: at.pathname, get href() { return at.href; }, set href(h) { went.push({ h, shown: !!main.box }); } };
+    const a = { href: O + link, target: "", hasAttribute: () => false, ...attrs };
+    const doc = { querySelector: () => main, querySelectorAll: () => [], createElement: () => ({ setAttribute() {}, remove() {} }), addEventListener: (k, f) => (on[k] = f) };
+    const caches = { open: async () => ({ match: async () => (cached ? new Response("", { headers: { "x-wn-at": String(Date.now()) } }) : undefined) }) };
+    new Function("document", "location", "navigator", "caches", "window", "addEventListener", "requestAnimationFrame", "setTimeout", "scrollTo", "scrollY", SKEL_JS(base))(doc, loc, { serviceWorker: { controller: {} } }, caches, { Promise, caches }, () => {}, (f) => f(), (f, ms) => (ms ? 0 : f()), () => {}, 0);
+    if (down) { on.pointerdown({ target: { closest: () => a } }); await new Promise((ok) => setTimeout(ok, 5)); }
+    on.click({ target: { closest: () => a }, button: 0, preventDefault: () => (stopped = true), ...ev });
+    await new Promise((ok) => setTimeout(ok, 5));
+    return { stopped, went, box: main.box };
+  };
+  for (const base of ["", "/watts-next"]) {
+    let t = await run(base, base + "/readiness#sleep");
+    assert(t.stopped && t.went.length === 1 && t.went[0].shown && t.went[0].h.endsWith("/readiness#sleep") && t.box.innerHTML.includes("sk-ring"), `skeleton: shown before Readiness starts to load (${base || "own domain"})`);
+    t = await run(base, base + "/readiness", { cached: true });
+    assert(t.went.length === 1 && !t.box, "skeleton: none for a page the phone has a copy of");
+    t = await run(base, base + "/readiness", { cached: true, down: true });
+    assert(!t.stopped && !t.box, "skeleton: and with a finger the link opens as it always did");
+    t = await run(base, base + "/readiness", { down: true });
+    assert(t.stopped && t.went.length === 1 && t.went[0].shown, "skeleton: with a finger, without a copy, the shape comes first");
+    t = await run(base, base + "/workouts?c=vo2", { cached: true });
+    assert(t.went.length === 1 && t.box, "skeleton: a page asked for with a query always comes from the network");
+    for (const [link, o] of [[base + "/settings/connect"], [base + "/plan#week"], ["/mcp/join"], [base + "/coach", { ev: { metaKey: true } }], [base + "/coach", { ev: { defaultPrevented: true } }], [base + "/coach", { attrs: { target: "_blank" } }]]) {
+      t = await run(base, link, o);
+      assert(!t.stopped && !t.box && !t.went.length, `skeleton: leaves ${link || "/"} ${JSON.stringify(o || {})} to the browser`);
+    }
+  }
 }
 
 // --- pages that open at once (pagecache.ts): the service worker's copies ---

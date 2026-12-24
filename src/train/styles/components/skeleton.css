@@ -1,0 +1,101 @@
+/* Skeletons (skeleton.ts): grey shapes where content is on its way. The pulse is opacity only, so it keeps going while
+   the next page loads. */
+.sk {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ink) 11%, var(--bg));
+  animation: skpulse 1.3s ease-in-out infinite alternate;
+}
+.sk + .sk {
+  margin-top: 10px;
+}
+@keyframes skpulse {
+  to {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk {
+    animation: none;
+  }
+}
+main.skel-on > :not(.skel-go) {
+  display: none !important;
+}
+.sk-t {
+  margin-bottom: 20px;
+}
+.sk-hero {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.sk-hero > div {
+  flex: 1;
+  min-width: 0;
+}
+.sk-ring {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+}
+.sk.sk-graph {
+  width: 100%;
+  height: 190px;
+  margin: 22px 0 0;
+  border-radius: 14px;
+}
+.sk-graph + .sk-row {
+  margin-top: 22px;
+}
+.sk-stats {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 0;
+}
+.sk-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 62px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.sk-row > div {
+  flex: 1;
+}
+.sk-card {
+  margin-top: 14px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+.sk-chat .sk {
+  margin-top: 14px;
+  border-radius: 16px;
+}
+.sk-chat .me {
+  margin-left: auto;
+}
+.rhead .sk-ring {
+  width: 64px;
+  height: 64px;
+}
+.rmini.skw a {
+  gap: 6px;
+  padding: 9px 10px;
+}
+.rmini.skw .sk,
+.rmini.skw .sk + .sk {
+  margin: 0;
+}
+.lead + .skw,
+.hero .skw:not(.sk) {
+  margin-top: 14px;
+}

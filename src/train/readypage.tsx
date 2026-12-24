@@ -8,7 +8,8 @@ import { FOCUS_TARGET, hrvStatus } from "./garminready.js";
 import { thresholdOffer } from "./garminthr.js";
 import { NightRow, OfferCard, ReadyRing } from "./cards.js";
 import { Fold, Hero, HeroStats } from "./todaypage.js";
-import type { Child } from "./jsx.js";
+import { Raw, type Child } from "./jsx.js";
+import { garminSkeleton } from "./skeleton.js";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const hm = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m`;
@@ -498,9 +499,10 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
           </Fold>
         </>
       ) : loading ? (
-        <p class="note" id="refreshing" data-none="Garmin has no data for today yet, or didn't answer. Try again in a minute.">
-          Getting today's data from Garmin. This page updates by itself in a moment.
-        </p>
+        <div id="snap-wait" role="status" data-none="Garmin has no data for today yet, or didn't answer. Try again in a minute.">
+          <p class="note">Getting today's data from Garmin…</p>
+          <Raw html={garminSkeleton} />
+        </div>
       ) : (
         <p class="note">
           {fetched ? "Garmin didn't answer just now. Try again in a minute." : "No Garmin data yet today."} Add your Garmin key in <a href={`${base}/settings#garmin`}>Settings</a> if you haven't.

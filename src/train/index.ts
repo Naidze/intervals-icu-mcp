@@ -264,7 +264,7 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
   }
   const headers = new Headers(res.headers);
   // A page in the middle of an update (today's data or note) reloads itself when that's done: no copy of it is kept.
-  headers.set(KEEP_HEADER, keep && res.status === 200 && !out.includes('id="refreshing"') && !out.includes('id="note-stale"') ? "1" : "no");
+  headers.set(KEEP_HEADER, keep && res.status === 200 && !out.includes('id="refreshing"') && !out.includes('id="snap-wait"') && !out.includes('id="note-stale"') ? "1" : "no");
   return new Response(out, { status: res.status, headers });
 }
 
@@ -291,8 +291,8 @@ async function saveTabs({ env, base }: any, form: any) {
 // readiness (no AI, at most every 5 min), and the page reloads when readiness changed.
 // snap: the page shows Garmin's numbers (Readiness), so it reloads when any of those changed too.
 // Never twice within a minute: a page read back from KV can lag behind what the check saved.
-// A page still waiting for its first Garmin data (id="refreshing" with data-none) says so when the check brings none.
-const RIDES_JS = (base: any, ready = false, snap = false) => `fetch('${base}/rides/check${ready ? "?ready=1" : ""}${snap ? (ready ? "&" : "?") + "snap=1" : ""}',{method:'POST',credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(o){if(!o.changed||document.querySelector('.busy'))return none();var k='wn-reload:'+location.pathname,t=0;try{t=+sessionStorage.getItem(k)||0;sessionStorage.setItem(k,Date.now());}catch(e){}if(Date.now()-t>6e4)location.reload();else none();}).catch(none);function none(){var w=document.querySelector('#refreshing[data-none]');if(w)w.textContent=w.dataset.none;}`;
+// A page still waiting for its first Garmin data (id="snap-wait") says so when the check brings none.
+const RIDES_JS = (base: any, ready = false, snap = false) => `fetch('${base}/rides/check${ready ? "?ready=1" : ""}${snap ? (ready ? "&" : "?") + "snap=1" : ""}',{method:'POST',credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(o){if(!o.changed||document.querySelector('.busy,.skel-go'))return none();var k='wn-reload:'+location.pathname,t=0;try{t=+sessionStorage.getItem(k)||0;sessionStorage.setItem(k,Date.now());}catch(e){}if(Date.now()-t>6e4)location.reload();else none();}).catch(none);function none(){var w=document.getElementById('snap-wait');if(w){w.className='note';w.textContent=w.dataset.none;}}`;
 async function ridesCheck(res: any, base: any, ready = false, snap = false) {
   res = await res;
   const html = (await res.text()).replace("</body>", `<script ${LIVE_ATTR}>${RIDES_JS(base, ready, snap)}</script></body>`);
