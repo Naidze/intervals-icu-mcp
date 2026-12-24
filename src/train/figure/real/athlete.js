@@ -1,10 +1,11 @@
-// The realistic athlete: one human body (MakeHuman, public domain) on a skeleton. Any exercise from poses.ts can drive it:
+// The realistic athlete: one human body (Microsoft Rocketbox, MIT) on a skeleton. Any exercise from poses.ts can drive it:
 // the poses give where hips, hands and feet are, and this file works out every bone from that.
 // The files (public/watts-next/athlete/) come from scripts/athlete/, see its README.
 // Scene: x forward, y up (the floor at 0), z to the athlete's right, in centimetres.
 import * as THREE from "three";
 import { holds } from "./holds.js";
 import { BALLS, LYING, middle, onBall, sizeOf } from "./ball.js";
+import { hands } from "./grasp.js";
 import { ROLLS, onFloor, onRoller } from "./roller.js";
 import { ROLLER_R } from "../rolls.ts";
 
@@ -30,6 +31,8 @@ const POINT = 20, PULL = -15, ON = /^(box|bench|press|row|pad|bar-up$)/;
 const BESIDE = new Set(["dbsplit", "row", "farmer"]);
 // How far a shoulder drops when the arm hangs down, and rises when it reaches up (degrees at the collarbone).
 const DROP = 11, RISE = 24;
+// Then its joint also comes in and up (cm).
+const TUCK = [5, 1];
 
 // ---------- the file: gzipped, a JSON header, then plain number arrays ----------
 async function read(url) {
@@ -42,6 +45,11 @@ async function read(url) {
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
   const kinds = { q: Uint16Array, u1: Uint8Array, i1: Int8Array, u2: Uint16Array, u4: Uint32Array, f4: Float32Array };
   const get = (d) => {
+    if (d.t === "d") { // whole steps, each as the difference from the one before; low bytes first, then the high ones
+      const at = 4 + n + d.o, b = new Uint8Array(buf, at, d.n * 2), out = d.lo ? new Float32Array(d.n) : new Uint16Array(d.n);
+      for (let k = 0, j = 0; k < d.s; k++) for (let i = k, v = 0; i < d.n; i += d.s, j++) { const g = b[j] | (b[d.n + j] << 8); v += g & 1 ? -(g + 1) / 2 : g / 2; out[i] = d.lo ? d.lo[k] + v * d.step : v; }
+      return out;
+    }
     const a = new kinds[d.t](buf.slice(4 + n + d.o, 4 + n + d.o + d.n * kinds[d.t].BYTES_PER_ELEMENT));
     if (d.t !== "q") return a;
     const f = new Float32Array(a.length);
@@ -52,128 +60,138 @@ async function read(url) {
 }
 
 // ---------- materials ----------
-export const look = { main: new THREE.Color("#b51d12"), help: new THREE.Color("#d9822b"), glow: { value: 1 }, clay: { value: 0 }, deep: { value: new THREE.Vector2() }, clayColor: { value: new THREE.Color("#a9afae") }, flex: { value: 0 }, fold: { value: 0 } };
-const NOISE = `
-float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-float ns(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
-vec3 bump(vec3 n,vec3 v,float h){vec3 a=dFdx(v),b=dFdy(v),r1=cross(b,n),r2=cross(n,a);float d=dot(a,r1);vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2);return normalize(abs(d)*n-g);}`;
-// The shirt ends a little higher than in the file, over the waist of the shorts: it hung under the seat in a deep bend.
-// Where a thigh presses into the belly (uDeep: how much, right and left), the shirt gives way instead of coming out below.
-const HEM = 105.2;
-// Muscles light up in the material itself and swell a little as they work. kind: skin, top, shorts.
-function dress(mat, kind, work) {
-  mat.customProgramCacheKey = () => kind; // three would take the top and the shorts for one program
+export const look = { clay: { value: 0 }, clayColor: { value: new THREE.Color("#b4bab9") }, flex: { value: 0 } };
+/**
+ * Skin, clothes and hair in one material. The working muscles show as muscles: their shape and fibres come from a map
+ * (`work`: red = main, green = helping, blue = fibres), and they swell a little as they work. In the light look
+ * everything else is plain grey, and the pictures of skin and clothes aren't needed.
+ */
+function dress(mat, work) {
+  mat.customProgramCacheKey = () => "body";
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uMain: { value: look.main }, uHelp: { value: look.help }, uGlow: look.glow, uFlex: look.flex, uFold: look.fold, uClay: look.clay, uClayC: look.clayColor, uDeep: look.deep, uWork: work });
+    Object.assign(s.uniforms, { uWork: work, uClay: look.clay, uClayC: look.clayColor, uFlex: look.flex });
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", `#include <common>\nvarying vec2 vSk;varying vec3 vRest;uniform float uFlex;uniform sampler2D uWork;${kind !== "skin" ? "attribute float hem;varying float vHem;" : ""}`)
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvSk=uv;vRest=position;vec2 work=texture2D(uWork,uv).rg;${kind !== "skin" ? "vHem=hem;" : ""}transformed+=objectNormal*(work.x*.55+work.y*.2)*uFlex;`);
+      .replace("#include <common>", "#include <common>\nuniform sampler2D uWork;uniform float uFlex;varying vec2 vSk;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSk=uv;{vec2 w=texture2D(uWork,uv).rg;transformed+=objectNormal*(w.x*.5+w.y*.2)*uFlex;}");
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec2 vSk;varying vec3 vRest;uniform sampler2D uWork;uniform vec3 uMain,uHelp;uniform float uGlow,uFold,uClay;uniform vec2 uDeep;uniform vec3 uClayC;${kind !== "skin" ? "varying float vHem;" : ""}${NOISE}`)
+      .replace("#include <common>", `#include <common>
+        varying vec2 vSk;uniform sampler2D uWork;uniform float uClay;uniform vec3 uClayC;vec4 mk;float mOn;
+        float rise(vec2 q){vec4 e=texture2D(uWork,q);return max(e.r,e.g)*.5+e.b*.42;}`)
       .replace("#include <map_fragment>", `#include <map_fragment>
-        ${kind !== "skin" ? `float edge=${kind === "top" ? `min(vHem,vRest.y-${HEM}-mix(uDeep.y,uDeep.x,smoothstep(-2.,2.,vRest.z))*smoothstep(-1.,7.,vRest.x)*15.)` : "vHem"};if(edge<0.)discard;float seam=smoothstep(1.9,1.75,edge)*.12+smoothstep(.22,.08,abs(edge-1.85))*.22;diffuseColor.rgb*=1.-seam;` : ""}
-        vec4 vWork=texture2D(uWork,vSk);
-        // The Muscles look: everything in one plain grey, only the muscles in colour.
-        diffuseColor.rgb=mix(diffuseColor.rgb,uClayC*(.8+.25*vWork.b),uClay);{// the muscle under it shows through, with its fibres
-        float lum=dot(diffuseColor.rgb,vec3(.3,.6,.1)),fib=.45+.95*vWork.b;
-        diffuseColor.rgb=mix(diffuseColor.rgb,uHelp*(.55+.55*lum)*fib,vWork.g*uGlow*${kind === "skin" ? ".6" : ".8"});
-        diffuseColor.rgb=mix(diffuseColor.rgb,uMain*(.62+.45*lum)*fib,vWork.r*uGlow*${kind === "skin" ? ".66" : ".86"});}`)
-      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-        ${kind === "skin"
-          ? `normal=bump(normal,-vViewPosition,(ns(vRest*9.)+.5*ns(vRest*21.))*.006);`
-          : `{float a=ns(vRest*vec3(.09,.2,.09)+3.),b=ns(vRest*vec3(.13,.3,.13)+a*2.5);
-             float r=b*b*(3.-2.*b);float crease=${kind === "top" ? "smoothstep(26.,8.,vHem)" : "smoothstep(2.,14.,vHem)"};
-             float knit=sin(vRest.y*26.)*sin((vRest.x+vRest.z)*26.);
-             normal=bump(normal,-vViewPosition,r*(.35+1.1*crease*(.4+.6*uFold))+knit*.0012);}`}`)
-      .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
-        ${kind === "skin" ? `
-        #if NUM_DIR_LIGHTS>0
-        {float nl=dot(normal,directionalLights[0].direction);// light that travels a little way through the skin
-        reflectedLight.directDiffuse+=directionalLights[0].color*diffuseColor.rgb*vec3(.10,.022,.01)*smoothstep(-.45,.05,nl)*smoothstep(.6,.05,nl);}
-        #endif` : ""}`);
+        diffuseColor.rgb=mix(diffuseColor.rgb,uClayC*.72,uClay);
+        mk=gl_FrontFacing?texture2D(uWork,vSk):vec4(0.);mOn=smoothstep(.2,.6,max(mk.r,mk.g));`)
+      .replace("#include <roughnessmap_fragment>", `
+        float shine=0.;
+        #ifdef USE_ROUGHNESSMAP
+        shine=texture2D(roughnessMap,vRoughnessMapUv).g;
+        #endif
+        vec3 tc=diffuseColor.rgb;
+        float skin=smoothstep(.03,.12,tc.r-tc.b)*step(tc.g,tc.r);
+        float roughnessFactor=mix(mix(.88,clamp(.6-shine*1.3,.32,.6),skin),.7,uClay);
+        if(mOn>.01){// dark between the bundles, bright on top, fine fibres along them
+          float cloth=.78+.32*min(.4,dot(tc,vec3(.3,.6,.1))),thread=.5+.5*sin(mk.b*70.),tone=clamp(smoothstep(.16,.8,mk.b)*.88+thread*.12,0.,1.);
+          vec3 red=mix(vec3(.13,.005,.005),vec3(.66,.035,.022),tone),amber=mix(vec3(.36,.1,.012),vec3(.92,.4,.06),tone);
+          diffuseColor.rgb=mix(diffuseColor.rgb,amber*cloth,smoothstep(.2,.6,mk.g)*.92);
+          diffuseColor.rgb=mix(diffuseColor.rgb,red*cloth,smoothstep(.2,.6,mk.r)*.94);
+          roughnessFactor=mix(roughnessFactor,.46,mOn*.8);
+        }`)
+      .replace("#include <normal_fragment_maps>", THREE.ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", `mapN.xy*=normalScale*(1.-uClay);
+        if(mOn>.01){// each muscle bulges, its bundles a little too
+          vec2 px=1.6/vec2(textureSize(uWork,0));
+          mapN.xy=mix(mapN.xy,mapN.xy*.35+clamp(vec2(rise(vSk-vec2(px.x,0.))-rise(vSk+vec2(px.x,0.)),rise(vSk-vec2(0.,px.y))-rise(vSk+vec2(0.,px.y)))*1.5,-.75,.75),mOn);
+          mapN.z=sqrt(max(.1,1.-dot(mapN.xy,mapN.xy)));
+        }`))
+      // Light travels a little way through skin: a soft, reddish edge to the shade.
+      .replace("#include <lights_physical_pars_fragment>", THREE.ShaderChunk.lights_physical_pars_fragment.replace("reflectedLight.directDiffuse += irradiance * BRDF_Lambert", `
+        float ndl=dot(geometryNormal,directLight.direction);
+        vec3 wr=vec3(.22,.07,.04)*(1.-.7*uClay),soft=mix(vec3(dotNL),max(vec3(0.),(ndl+wr)/(1.+wr)),.8)*directLight.color;
+        reflectedLight.directDiffuse+=soft*BRDF_Lambert`))
+      .replace("#include <opaque_fragment>", "outgoingLight=clamp(outgoingLight,vec3(0.),diffuseColor.rgb*2.2+.35);\n#include <opaque_fragment>");
   };
   return mat;
 }
-
-// The shoes and eyes turn grey with the rest.
-const plain = (mat) => {
-  mat.customProgramCacheKey = () => "plain";
-  mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uClay: look.clay, uClayC: look.clayColor });
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uClay;uniform vec3 uClayC;").replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,uClayC,uClay);");
-  };
-  return mat;
-};
+// One grey (or flat) pixel where a picture isn't there yet.
+const dot = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); t.needsUpdate = true; return t; };
 
 const loader = new THREE.TextureLoader();
 
 /** `file(name)`: the address of a file; `jointsAt`: body.ts. */
 export async function athlete(who, file, jointsAt) {
-  const tex = (f) => loader.loadAsync(file(f)).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
-  const [{ head, get }, skin, hair, brows, lashes, eyes, shoes, map] = await Promise.all([
-    read(file(`${who}.bin.gz`)), ...["skin-" + who, "hair-" + who, "brows-" + who, "lashes-" + who, "eyes", "shoes", "muscles-" + who].map((f) => tex(f + ".webp"))]);
+  const image = async (f, srgb) => {
+    const t = await loader.loadAsync(file(f));
+    t.flipY = false;
+    t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  // First what every look needs: the shape and the muscles.
+  const [{ head, get }, ...maps] = await Promise.all([read(file(`${who}.bin.gz`)), image(`${who}-body-muscles.webp`), image(`${who}-head-muscles.webp`)]);
   const lift = -head.floor, B = {}, list = head.bones.map((b, i) => (B[b.n] = { i, n: b.n, p: b.p, h: arr(b.h).setY(b.h[1] + lift), t: arr(b.t).setY(b.t[1] + lift), R: new THREE.Quaternion(), at: V() }));
+  // A shoulder cap: turns half as far as the arm, so the skin between chest and arm keeps its roundness.
+  for (const s of ["R", "L"]) list.push((B["cap." + s] = { ...B["upperarm01." + s], i: list.length, n: "cap." + s, p: -1, R: new THREE.Quaternion(), at: V() }));
   const group = new THREE.Group();
   const bones = list.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; group.add(b); return b; });
   const skeleton = new THREE.Skeleton(bones, list.map((b) => new THREE.Matrix4().makeTranslation(-b.h.x, -b.h.y, -b.h.z)));
-  const cv = document.createElement("canvas"), c2 = cv.getContext("2d", { willReadFrequently: true });
-  cv.width = cv.height = map.image.width;
-  c2.drawImage(map.image, 0, 0);
-  const ids = c2.getImageData(0, 0, cv.width, cv.width).data, work = { value: null };
-  const woman = who === "woman";
-  const std = (o) => new THREE.MeshStandardMaterial(o), phy = (o) => new THREE.MeshPhysicalMaterial(o);
-  const card = (map, o = {}) => std({ map, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62, ...o });
-  const mats = {
-    body: dress(phy({ map: skin, roughness: 0.52, specularIntensity: 0.55, sheen: 0.25, sheenRoughness: 0.5, sheenColor: new THREE.Color("#ffb79a") }), "skin", work),
-    top: dress(phy({ color: "#1f8a63", roughness: 0.86, sheen: 0.5, sheenRoughness: 0.6, sheenColor: new THREE.Color("#8fd8bb"), side: THREE.DoubleSide }), "top", work),
-    shorts: dress(phy({ color: "#26314a", roughness: 0.8, sheen: 0.45, sheenRoughness: 0.55, sheenColor: new THREE.Color("#8fa0c8"), side: THREE.DoubleSide }), "shorts", work),
-    shoes: plain(std({ map: shoes, roughness: 0.6 })),
-    hair: card(hair, { color: woman ? "#c79a78" : "#d8b79c", alphaTest: 0.6, roughness: 0.6 }),
-    brows: std({ map: brows, transparent: true, depthWrite: false, opacity: 0.85, side: THREE.DoubleSide, roughness: 0.8, color: woman ? "#8a6a58" : "#8d7466" }),
-    lashes: std({ map: lashes, transparent: true, depthWrite: false, opacity: 0.8, side: THREE.DoubleSide, color: "#2a1f1a" }),
-    eyes: plain(phy({ map: eyes, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 })),
+  const woman = who === "woman", none = dot(0, 0, 0), flat = dot(128, 128, 255), black = dot(0, 0, 0);
+  const areas = maps.map((map) => {
+    const c = document.createElement("canvas"), c2 = c.getContext("2d", { willReadFrequently: true });
+    c.width = c.height = map.image.width;
+    c2.drawImage(map.image, 0, 0);
+    map.dispose();
+    return { n: c.width, ids: c2.getImageData(0, 0, c.width, c.width).data, work: { value: none } };
+  });
+  const cover = (k) => dress(new THREE.MeshPhysicalMaterial({ map: dot(150, 150, 150), normalMap: flat, roughnessMap: black, specularIntensity: 0.8, side: k ? THREE.FrontSide : THREE.DoubleSide }), areas[k].work);
+  const mats = { body: cover(0), head: cover(1), hair: new THREE.MeshStandardMaterial({ alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.95, envMapIntensity: 0.3, color: "#8a8078" }) };
+  // Skin that follows both the chest and the arm follows the cap in between.
+  const round = (at, much) => {
+    const arm = list.map((b) => /^upperarm/.test(b.n) && b.n.at(-1)), chest = list.map((b) => /^(clavicle|spine|neck)/.test(b.n));
+    for (let i = 0; i < at.length; i += 4) {
+      const all = {};
+      let a = 0, c = 0, s = "";
+      for (let k = i; k < i + 4; k++) if (much[k]) { all[at[k]] = (all[at[k]] || 0) + much[k]; if (arm[at[k]]) { a += much[k]; s = arm[at[k]]; } else if (chest[at[k]]) c += much[k]; }
+      if (!a || !c) continue;
+      const t = a / (a + c);
+      for (const k in all) all[k] *= arm[k] ? t : chest[k] ? 1 - t : 1;
+      all[B["cap." + s].i] = 2 * t * (1 - t) * (a + c);
+      const most = Object.entries(all).sort((p, q) => q[1] - p[1]).slice(0, 4), sum = most.reduce((n, [, w]) => n + w, 0);
+      for (let k = 0; k < 4; k++) { at[i + k] = most[k]?.[0] ?? 0; much[i + k] = Math.round(((most[k]?.[1] ?? 0) / sum) * 255); }
+    }
+    return [at, much];
   };
-  const parts = {}, hairy = [];
+  const parts = {};
   for (const [name, d] of Object.entries(head.parts)) {
     const g = new THREE.BufferGeometry(), p = get(d.p);
     for (let i = 1; i < p.length; i += 3) p[i] += lift;
     g.setAttribute("position", new THREE.BufferAttribute(p, 3));
     g.setAttribute("normal", new THREE.BufferAttribute(get(d.n), 3, true));
-    g.setAttribute("skinIndex", new THREE.BufferAttribute(get(d.b), 4));
-    g.setAttribute("skinWeight", new THREE.BufferAttribute(get(d.w), 4, true));
-    if (d.u) g.setAttribute("uv", new THREE.BufferAttribute(get(d.u), 2));
-    if (d.h) g.setAttribute("hem", new THREE.BufferAttribute(get(d.h), 1));
+    const [at, much] = round(get(d.b), get(d.w));
+    g.setAttribute("skinIndex", new THREE.BufferAttribute(at, 4));
+    g.setAttribute("skinWeight", new THREE.BufferAttribute(much, 4, true));
+    g.setAttribute("uv", new THREE.BufferAttribute(get(d.u), 2));
     g.setIndex(new THREE.BufferAttribute(get(d.i), 1));
     const m = new THREE.SkinnedMesh(g, mats[name]);
     m.bind(skeleton, new THREE.Matrix4());
     m.frustumCulled = false;
-    m.castShadow = name !== "brows" && name !== "lashes" && name !== "eyes";
-    m.receiveShadow = m.castShadow;
-    if (d.h) { // the shadow follows the hem too
-      m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
-      m.customDepthMaterial.onBeforeCompile = (s) => {
-        s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float hem;varying float vHem;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvHem=hem;");
-        s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vHem;").replace("#include <map_fragment>", "#include <map_fragment>\nif(vHem<0.)discard;");
-      };
-    }
+    m.castShadow = m.receiveShadow = true;
+    m.visible = name !== "hair";
     group.add(m);
     parts[name] = m;
-    if (name === "hair") { // the loose ends, drawn softly over the solid hair
-      const soft = new THREE.SkinnedMesh(g, card(hair, { color: mats.hair.color, alphaTest: 0.02, alphaToCoverage: false, transparent: true, depthWrite: false, roughness: 0.6 }));
-      soft.bind(skeleton, new THREE.Matrix4());
-      soft.frustumCulled = false;
-      group.add(soft);
-      hairy.push(soft);
-    }
-    if (["hair", "brows", "lashes"].includes(name)) hairy.push(m);
   }
+  // Then the pictures of skin, clothes and hair. Until they're here, or without them, the athlete is the light one.
+  let dressed = false, light = false;
+  const show = () => { const grey = light || !dressed; look.clay.value = grey ? 1 : 0; if (parts.hair) parts.hair.visible = !grey; };
+  const bare = (on) => { light = on; show(); };
+  let coming = null;
+  const clothes = () => (coming ||= Promise.all([...["body", "head"].map(async (n) => {
+    const [map, normalMap, roughnessMap] = await Promise.all([image(`${who}-${n}.webp`, true), image(`${who}-${n}-relief.webp`), image(`${who}-${n}-shine.webp`)]);
+    return () => Object.assign(mats[n], { map, normalMap, roughnessMap });
+  }), ...(parts.hair ? [image(`${who}-hair.webp`, true).then((map) => () => { mats.hair.map = map; mats.hair.needsUpdate = true; })] : [])]).then((put) => { for (const f of put) f(); dressed = true; show(); }).catch((e) => { coming = null; throw e; }));
   // Points on the skin and clothes that can rest on something, moved by hand to see how low they are.
   const touch = { body: [], arm: [], seat: [], hip: [], leg: [], fore: [], low: [] };
-  for (const name of ["body", "top", "shorts", "shoes"]) {
-    const g = parts[name].geometry, p = g.attributes.position, b = g.attributes.skinIndex, w = g.attributes.skinWeight, h = g.attributes.hem;
+  for (const name of ["body"]) {
+    const g = parts[name].geometry, p = g.attributes.position, b = g.attributes.skinIndex, w = g.attributes.skinWeight;
     for (let i = 0; i < p.count; i += 3) {
-      if (h && h.getX(i) < 0) continue;
-      const on = list[b.getX(i)].n, kind = /^(upperarm02|lowerarm)/.test(on) ? "arm" : /^(spine|root|pelvis|upperleg|lowerleg01|shoulder|clavicle|upperarm01)/.test(on) ? "body" : "", fine = /^(lowerleg|upperleg)/.test(on) ? "leg" : /^(root|pelvis)/.test(on) ? "hip" : "", tip = name === "shoes" || /^lowerleg/.test(on) ? "low" : /^(lowerarm|wrist|finger|metacarpal)/.test(on) ? "fore" : "";
+      const on = list[b.getX(i)].n, kind = /^(upperarm02|lowerarm)/.test(on) ? "arm" : /^(spine|root|pelvis|upperleg|lowerleg01|shoulder|clavicle|upperarm01)/.test(on) ? "body" : "", fine = /^(lowerleg|upperleg)/.test(on) ? "leg" : /^(root|pelvis)/.test(on) ? "hip" : "", tip = /^(lowerleg|foot|toe)/.test(on) ? "low" : /^(lowerarm|wrist|finger|metacarpal)/.test(on) ? "fore" : "";
       if (!fine && !tip && (!kind || i % 9)) continue;
       const at = { v: V().fromBufferAttribute(p, i), k: [0, 1, 2, 3].map((k) => [b.getComponent(i, k), w.getComponent(i, k)]).filter(([, q]) => q > 0.02) };
       if (tip) touch[tip].push(at);
@@ -193,20 +211,34 @@ export async function athlete(who, file, jointsAt) {
     }
   };
   const lowest = (kind, M) => { let low = 1e9; each(kind, M, (p) => { low = Math.min(low, p.y); }); return low; };
+  // The soles.
+  const soles = { R: [], L: [] };
+  for (let i = 0, g = parts.body.geometry.attributes; i < g.position.count; i++) {
+    const on = list[g.skinIndex.getX(i)].n, m = /^(foot|toe2-1)\.(.)/.exec(on);
+    if (m && (m[1] !== "foot" || g.position.getY(i) < 3)) soles[m[2]].push([V().fromBufferAttribute(g.position, i), B[on]]);
+  }
+  const under = (s, M) => soles[s].reduce((low, [v, b]) => Math.min(low, tmp.copy(v).sub(b.h).applyQuaternion(b.R).add(b.at).applyMatrix4(M).y), 1e9);
   /** Which muscles light up: the map says which muscle a spot belongs to (red) and how strong it shows (green). */
   const paint = (x) => {
-    const id = [0, ...head.muscles.map((m) => (x.m.includes(m) ? 1 : x.s.includes(m) ? 2 : 0))], n = map.image.width, d = new Uint8Array(n * n * 4);
-    for (let i = 0; i < n * n; i++) {
-      const w = id[Math.round(ids[i * 4] / 12)];
-      const o = ((n - 1 - Math.floor(i / n)) * n + (i % n)) * 4;
-      if (w) d[o + w - 1] = ids[i * 4 + 1];
-      d[o + 2] = ids[i * 4 + 2];
+    const id = [0, ...head.muscles.map((m) => (x.m.includes(m) ? 1 : x.s.includes(m) ? 2 : 0))];
+    for (const { n, ids, work } of areas) {
+      const d = new Uint8Array(n * n * 4);
+      for (let o = 0; o < d.length; o += 4) {
+        const w = id[Math.round(ids[o] / 12)];
+        if (w) d[o + w - 1] = ids[o + 1];
+        d[o + 2] = ids[o + 2];
+      }
+      // The edges of the shapes, softened.
+      const e = d.slice(), row = n * 4;
+      for (const c of [0, 1]) for (let o = row + 4 + c; o < d.length - row - 4; o += 4) e[o] = (d[o] * 2 + d[o - 4] + d[o + 4] + d[o - row] + d[o + row]) / 6;
+      if (work.value !== none) work.value.dispose();
+      const t = (work.value = new THREE.DataTexture(e, n, n));
+      t.magFilter = THREE.LinearFilter;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.generateMipmaps = true;
+      t.anisotropy = 4;
+      t.needsUpdate = true;
     }
-    work.value?.dispose();
-    const t = (work.value = new THREE.DataTexture(d, n, n));
-    t.magFilter = THREE.LinearFilter;
-    t.minFilter = THREE.LinearFilter;
-    t.needsUpdate = true;
   };
 
   // ---------- the skeleton ----------
@@ -217,7 +249,7 @@ export async function athlete(who, file, jointsAt) {
   const perp = (v, d) => v.clone().addScaledVector(d, -v.dot(d)).normalize();
   const spinOf = (from, to, axis) => { const a = perp(from, axis), b = perp(to, axis); return Math.atan2(V().crossVectors(a, b).dot(axis), a.dot(b)); };
   const about = (axis, g) => new THREE.Quaternion().setFromAxisAngle(axis, g);
-  const place = (n, q) => { const b = B[n], p = list[b.p]; b.R.copy(q); if (p) b.at.copy(b.h).sub(p.h).applyQuaternion(p.R).add(p.at); return b; };
+  const place = (n, q) => { const b = B[n], p = list[b.p]; b.R.copy(q); if (p) b.at.copy(b.h).sub(p.h).applyQuaternion(p.R).add(p.at); if (b.off) b.at.add(b.off); return b; };
   // Two bones to a target; the joint bends towards `pole`.
   const ik = (a, to, l1, l2, pole) => {
     const v = V().subVectors(to, a), d = Math.max(Math.abs(l1 - l2) + 1, Math.min(v.length(), l1 + l2 - 0.15)), u = v.normalize(), w = perp(pole, u);
@@ -233,12 +265,18 @@ export async function athlete(who, file, jointsAt) {
     const n = dir(S, W), bend = perp(V().subVectors(E, S), n);
     rest[s] = { z, th: dir(h, k), sh: dir(k, a), l1: h.distanceTo(k), l2: k.distanceTo(a), up: dir(S, E), fo: dir(E, W), a1: S.distanceTo(E), a2: E.distanceTo(W), bend, hand, palm, toe: perp(dir(a, B["toe2-1." + s].h).setY(0), V(0, 1, 0)), ankle: a };
   }
+  const skin = parts.body.geometry.attributes, palms = hands(B, rest, (f) => {
+    for (let i = 0; i < skin.position.count; i++) for (let k = 0; k < 4; k++) if (skin.skinWeight.getComponent(i, k) > 0.55) f(V().fromBufferAttribute(skin.position, i), list[skin.skinIndex.getComponent(i, k)].n);
+  });
+  for (const s of ["R", "L"]) rest[s].grab = palms.hand[s];
   const hip0 = V().addVectors(B["upperleg01.R"].h, B["upperleg01.L"].h).multiplyScalar(0.5);
   const legs = rest.R.l1 + rest.R.l2, scale = legs / 82, ankleY = B["foot.R"].h.y;
   const Z = V(0, 0, 1), Y = V(0, 1, 0);
   Object.defineProperty(B, "scale", { value: scale });
 
   // Turns are kept within half a round of what a joint really does, so none jumps from +180 to -180 degrees.
+  // The skin takes less of a turn that nears that limit, so it's the same from either side.
+  const eases = (g, mid) => { const d = Math.abs(g - mid), far = 110 * RAD; return d < far ? g : mid + Math.sign(g - mid) * far * Math.max(0, (Math.PI - d) / (Math.PI - far)); };
   const wrap = (g, mid) => g - 2 * Math.PI * Math.round((g - mid) / (2 * Math.PI));
 
   // How much further forward a bar or dumbbells across (`thick`: from the middle out) have to be to pass in front of the legs.
@@ -307,6 +345,13 @@ export async function athlete(who, file, jointsAt) {
       if (v) more.tip += e / v;
       out = solve(x, ph, fit, lift, on, more);
     }
+    // No shoe through the floor, whatever its shape.
+    for (let n = 0; n < 3; n++) {
+      const low = { R: under("R", out.M), L: under("L", out.M) };
+      if (Math.min(low.R, low.L) > -0.3) break;
+      more.sole = { R: (more.sole?.R || 0) + Math.max(0, -low.R), L: (more.sole?.L || 0) + Math.max(0, -low.L) };
+      out = solve(x, ph, fit, lift, on, more);
+    }
     // A bar or dumbbells in the hands go past the legs, not through them.
     const across = x.prop === "bar-h" ? 1.5 : x.id === "dbrdl" ? 5.6 : 0;
     if (across || BESIDE.has(x.id))
@@ -317,20 +362,19 @@ export async function athlete(who, file, jointsAt) {
         more.out = { R: (more.out?.R || 0) + r, L: (more.out?.L || 0) + l };
         out = solve(x, ph, fit, lift, on, more);
       }
-    // Not while the back bends the other way: then the belly is stretched, not folded.
-    const flat = 1 - step(0, 15, fit.arch || 0), bend = (s) => flat * step(95 * RAD, 125 * RAD, Math.acos(Math.max(-1, Math.min(1, out.side[s].th.dot(V(0, -1, 0).applyQuaternion(B.root.R))))));
-    look.deep.value.set(woman ? 0 : bend("R"), woman ? 0 : bend("L"));
     list.forEach((b, i) => { bones[i].matrix.compose(b.at, b.R, ONE); bones[i].matrixWorldNeedsUpdate = true; });
     group.matrixWorldNeedsUpdate = true;
     return out;
   }
   function solve(x, ph, fit, lift, on, more = { lean: 0, tip: 0 }) {
-    const j = jointsAt(x, ph, woman), p = j.pose, lean = -p.t * RAD + more.lean, tw = -j.tw;
+    const j = jointsAt(x, ph, woman), p = j.pose, tw = -j.tw;
+    let lean = -p.t * RAD + more.lean;
     const world = (a) => V(a[0] * scale, ankleY + (a[1] - 7.5) * scale, a[2] * scale);
     const T = about(Z, lean), hips = world(j.hips).add(lift);
     const M = group.matrix, arch = (fit.arch || 0) * RAD, gaze = fit.gaze ?? 0.8, shrug = [fit.shrug || 0].flat(), chest = B.spine01.R;
     group.matrixAutoUpdate = false;
     // A shoulder drops as its arm comes down to the side, and rises as it goes up over the head.
+    const over = (s) => { const o = s === "R" ? j.near : j.far; return step(0.3, 0.95, arr(o.elbow).sub(arr(o.shoulder)).normalize().dot(world(j.neck).sub(world(j.hips)).normalize())); };
     const hangs = (s) => { const o = s === "R" ? j.near : j.far, a = arr(o.elbow).sub(arr(o.shoulder)).normalize(), down = a.dot(world(j.hips).sub(world(j.neck)).normalize()); return DROP * step(0.45, 0.95, down) - RISE * step(0, 0.9, -down); };
     // Trunk: the pelvis leans, the spine takes the turn and a small curve.
     const trunk = () => {
@@ -341,6 +385,8 @@ export async function athlete(who, file, jointsAt) {
       for (const s of ["R", "L"]) {
         place("clavicle." + s, chest.clone().multiply(about(V(1, 0, 0), rest[s].z * (fit.shrug ? shrug[s === "R" ? 0 : 1] ?? shrug[0] : hangs(s)) * RAD)));
         place("shoulder01." + s, B["clavicle." + s].R);
+        // An arm over the head starts closer to the neck.
+        B["upperarm01." + s].off = V(0, TUCK[1], -rest[s].z * TUCK[0]).multiplyScalar(scale * over(s)).applyQuaternion(chest);
         place("upperarm01." + s, chest);
       }
       // Lying or side-on: the whole body turned, then tipped (as body.ts does).
@@ -354,10 +400,11 @@ export async function athlete(who, file, jointsAt) {
       }
     };
     const neck = () => ["neck01", "neck02", "neck03", "head"].forEach((n, i) => place(n, about(Z, lean + arch + ((fit.look == null ? (lean + arch) * gaze : fit.look * RAD) - lean - arch) * (i + 1) / 4).multiply(about(Y, tw * (1 - 0.05 * i)))));
+    const tip = (g) => { lean += g; T.setFromAxisAngle(Z, lean); trunk(); };
     trunk();
     neck(); // before the hands, for those that hold the head
     // Hands that carry the body: it comes along until they reach.
-    const plan = holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, trunk, fit, more, ahead: more.bar || 0, aside: more.out || { R: 0, L: 0 } });
+    const plan = holds({ x, ph, j, p, B, rest, scale, world, chest, hips, M, ik, trunk, tip, fit, more, ahead: more.bar || 0, aside: more.out || { R: 0, L: 0 } });
     neck();
     const up = plan.up, out = { chest, hips, side: {}, grip: plan.grip, j, p, M, plan, up };
     for (const s of fit.cross ? ["L", "R"] : ["R", "L"]) {
@@ -365,7 +412,7 @@ export async function athlete(who, file, jointsAt) {
       // ---- leg ----
       place("pelvis." + s, T);
       const hip = place("upperleg01." + s, T).at.clone(), fix = fit.leg, sole = (fix ? 6 - fix[1] : o.a - 20) * RAD;
-      const ankle = world(o.ankle).add(plan.legs).addScaledVector(lift, (on?.legs != null ? on.legs.includes(s) : on?.leg && o.a > 100) ? 1 : 0).addScaledVector(plan.up, more.feet || 0), bow = V(...o.knee.map((v, i) => v - (o.hip[i] + o.ankle[i]) / 2));
+      const ankle = world(o.ankle).add(plan.legs).addScaledVector(lift, (on?.legs != null ? on.legs.includes(s) : on?.leg && o.a > 100) ? 1 : 0).addScaledVector(plan.up, (more.feet || 0) + (more.sole?.[s] || 0)), bow = V(...o.knee.map((v, i) => v - (o.hip[i] + o.ankle[i]) / 2));
       let toe = V(1, 0, 0), pole = perp(bow.length() > 1.5 ? bow : V(1, 0, 0), dir(hip, ankle));
       if (fit.stance) ankle.z = z * fit.stance * scale;
       if (fit.toes) toe = V(Math.cos(fit.toes * RAD), 0, z * Math.sin(fit.toes * RAD));
@@ -389,6 +436,7 @@ export async function athlete(who, file, jointsAt) {
       const ends = [[9, -0.6, 0], [2, -2.4, 0], [9, 2.6, 0], [3, 0, 5], [3, 0, -5]].map(([a, b, c]) => tt.h.clone().sub(ft.h).applyQuaternion(qA).add(V(a * 0.9, b, c).applyQuaternion(qB)));
       const deep = Math.min(...ends.map((e) => e.add(ankle).applyMatrix4(M).y));
       const follows = lies || fit.follow?.includes(s); // a foot on its side just follows the shin
+      const lifted = step(13 * scale, 38 * scale, ankle.y);
       if (deep < 0 && (!follows || fit.point)) ankle.addScaledVector(up, -deep);
       const leg = ik(hip, ankle, r.l1, r.l2, pole), th = dir(hip, leg.mid), sh = dir(leg.mid, leg.end), line = dir(hip, leg.end);
       const fw = perp(pole, line), side = V().crossVectors(line, fw), side0 = V().crossVectors(r.th, V(1, 0, 0)).normalize();
@@ -405,7 +453,7 @@ export async function athlete(who, file, jointsAt) {
       const front = perp(fw, sh), square = Math.atan2(ahead.dot(sh), ahead.dot(front)) / RAD, flex = square < -90 ? square + 360 : square;
       const give = (over, most) => over - most * (1 - Math.exp(-over / most)), over = flex > POINT ? give(flex - POINT, 18) : flex < PULL ? -give(PULL - flex, 12) : 0;
       if (follows) { // `point`: how far it points, once it's off the floor
-        const to = about(V().crossVectors(perp(fw, sh), sh).normalize(), (fit.point || 0) * RAD).multiply(qS), n = fit.point ? air : 1;
+        const to = about(V().crossVectors(perp(fw, sh), sh).normalize(), (fit.point || 0) * RAD).multiply(qS), n = fit.point ? lifted : 1;
         qA.slerp(to, n);
         qB.slerp(to, n);
       }
@@ -413,41 +461,72 @@ export async function athlete(who, file, jointsAt) {
       place("foot." + s, qA.premultiply(loose));
       place("toe2-1." + s, qB.premultiply(loose).slerp(qA, air)); // on tiptoe the toes stay flat
       // ---- arm ----
-      const sp = B["upperarm01." + s].at.clone(), { to, el, hd, pm, k = 1, curl } = plan.side[s];
-      const arm = ik(sp, to, r.a1, r.a2, el), upper = dir(sp, arm.mid), fo = dir(arm.mid, arm.end), ln = dir(sp, arm.end), w = perp(el, ln);
+      const sp = B["upperarm01." + s].at.clone(), { to, el, hd, pm, k = 1, curl, held, flat: open, free = 0 } = plan.side[s];
+      let arm = ik(sp, to, r.a1, r.a2, el);
+      // The elbow stays above the floor: the arm turns round the line from shoulder to hand until it does.
+      const own = on?.arm || on?.turn?.[2] === "arm"; // the whole body settles on the forearm
+      const high = (v) => v.clone().applyMatrix4(M).y - 4.6 * scale;
+      const least = (f) => { let a = 0, b = 1; for (let n = 0; n < 10; n++) { const u = (a + b) / 2; high(f(u).mid) < -0.2 ? (a = u) : (b = u); } return f(b); }; // so nothing jumps
+      if (high(arm.mid) < -0.2 && !held && !own) { // a free hand slides further out, which opens the elbow
+        const away = to.clone().sub(sp), h = away.dot(up), flat = perp(away, up), most = Math.sqrt(Math.max(0, (r.a1 + r.a2 - 0.4) ** 2 - h * h)) - away.dot(flat);
+        if (most > 0) { arm = least((u) => ik(sp, to.clone().addScaledVector(flat, u * most), r.a1, r.a2, el)); to.copy(arm.end); }
+      }
+      if (high(arm.mid) < -0.3 && !own) {
+        const line = dir(sp, arm.end), top = perp(up, line), out = V().crossVectors(line, top);
+        // How far round from straight up it points; it comes up the short way.
+        const g = Math.atan2(arm.w.dot(out), arm.w.dot(top));
+        const turned = (u) => ik(sp, to, r.a1, r.a2, top.clone().multiplyScalar(Math.cos(g * (1 - u))).addScaledVector(out, Math.sin(g * (1 - u))));
+        arm = least(turned);
+      }
+      const upper = dir(sp, arm.mid), fo = dir(arm.mid, arm.end), ln = dir(sp, arm.end), w = arm.w;
       // The elbow's hinge: across the plane the arm bends in, also when it's straight.
       const h0 = V().crossVectors(r.up, r.fo).normalize(), h = V().crossVectors(w, ln).normalize();
       const qU = turn(r.up, h0, upper, h), qF = turn(r.fo, h0, fo, h);
       const sw = new THREE.Quaternion().setFromUnitVectors(r.up.clone().applyQuaternion(chest), upper).multiply(chest), gu = wrap(spinOf(h0.clone().applyQuaternion(sw), h, upper), z * MID.u);
-      place("upperarm01." + s, about(upper, gu * 0.45).multiply(sw));
+      place("upperarm01." + s, about(upper, eases(gu, z * MID.u) * 0.8).multiply(sw));
       place("upperarm02." + s, qU);
+      Object.assign(B["cap." + s], { at: B["upperarm01." + s].at }).R.copy(B["clavicle." + s].R).slerp(B["upperarm01." + s].R, 0.5);
       // The hand's own turn, split into what the forearm does (round its length) and what the wrist bends.
-      let qH = qF.clone(), twist = 0;
+      // An empty hand hangs in line with the forearm, its palm to the body.
+      const mine = r.palm.clone().applyQuaternion(qF), body = V(0, 0, -z).applyQuaternion(chest), sees = step(0.25, 0.7, body.clone().addScaledVector(fo, -body.dot(fo)).length());
+      const calm = free * sees * wrap(spinOf(mine, body, fo), z * MID.f);
+      let qH = about(fo, calm).multiply(qF), gf = calm;
       if (hd) {
         const rel = turn(r.hand, r.palm, hd, pm).multiply(qF.clone().invert());
-        twist = wrap(2 * Math.atan2(rel.x * fo.x + rel.y * fo.y + rel.z * fo.z, rel.w), z * MID.f);
+        const twist = wrap(2 * Math.atan2(rel.x * fo.x + rel.y * fo.y + rel.z * fo.z, rel.w), z * MID.f);
         const bent = rel.multiply(about(fo, -twist));
         if (bent.w < 0) bent.set(-bent.x, -bent.y, -bent.z, -bent.w);
-        qH = new THREE.Quaternion().slerp(bent, k).multiply(about(fo, k * twist)).multiply(qF);
+        gf = calm * (1 - k) + twist * k;
+        qH = new THREE.Quaternion().slerp(bent, k).multiply(about(fo, gf)).multiply(qF);
       }
-      const gf = k * twist;
-      place("lowerarm01." + s, about(fo, gf * 0.3).multiply(qF));
-      place("lowerarm02." + s, about(fo, gf * 0.75).multiply(qF));
+      place("lowerarm01." + s, about(fo, eases(gf, z * MID.f) * 0.3).multiply(qF));
+      place("lowerarm02." + s, about(fo, eases(gf, z * MID.f) * 0.75).multiply(qF));
       place("wrist." + s, qH);
       // Fingers bend round the axis across the palm.
       const ax = V().crossVectors(r.hand, r.palm).normalize();
+      const shut = open ? palms.flat(s) : held && palms.close(s, held.key, held.f, held.at || { to, hd, pm }, held.wide), grab = held?.w ?? 1, calmly = free && palms.ease(s), easy = free * (1 - (hd ? k : 0));
       for (let i = 1; i <= 5; i++) {
         let q = qH.clone();
         for (let k = 1; k <= 3; k++) {
           const c = curl[i - 1] * RAD * (i === 1 ? 0.6 : [0.75, 1, 0.7][k - 1]), f = dir(B[`finger${i}-${k}.${s}`].h, B[`finger${i}-${k}.${s}`].t);
           q = q.multiply(about(i === 1 ? V().crossVectors(f, r.palm).normalize() : ax, c));
-          place(`finger${i}-${k}.${s}`, q);
+          if (calmly) q = q.clone().slerp(qH.clone().multiply(calmly[i - 1][k - 1]), easy);
+          place(`finger${i}-${k}.${s}`, shut ? q.clone().slerp(qH.clone().multiply(shut[i - 1][k - 1]), grab) : q);
+        }
+      }
+      // Fingertips that would go into the floor: the wrist bends back.
+      if (!held && !x.prop?.startsWith("roller")) {
+        const tips = [2, 3, 4, 5].map((i) => { const b = B[`finger${i}-3.${s}`]; return b.t.clone().sub(b.h).applyQuaternion(b.R).add(b.at).sub(arm.end); });
+        const wy = arm.end.clone().applyMatrix4(M).y, low = tips.map((v) => [v, wy + v.dot(up) - 0.9 * scale]).sort((a, b) => a[1] - b[1])[0];
+        if (low[1] < -0.2 && wy > 0) {
+          const v = low[0], l = v.length(), a0 = Math.asin(v.dot(up) / l), a1 = Math.asin(Math.max(-1, Math.min(1, (0.9 * scale - wy) / l))), back = about(V().crossVectors(v, up).normalize(), a1 - a0);
+          for (const n of ["wrist", ...[1, 2, 3, 4, 5].flatMap((i) => [1, 2, 3].map((k) => `finger${i}-${k}`))]) place(n + "." + s, back.clone().multiply(B[n + "." + s].R));
         }
       }
       out.side[s] = { wrist: arm.end, knee: leg.mid, ankle: leg.end, elbow: arm.mid, shoulder: sp, hip, th, sh, fo, gu, gf, gt: g, miss: arm.end.distanceTo(to) };
     }
     return out;
   }
-  const bare = (on) => { look.clay.value = on ? 1 : 0; for (const m of hairy) m.visible = !on; };
-  return { group, pose, paint, bare, parts, B, scale, tris: Object.values(parts).reduce((n, m) => n + m.geometry.index.count / 3, 0) };
+  show();
+  return { group, pose, paint, bare, clothes, show, parts, B, scale, tris: Object.values(parts).reduce((n, m) => n + m.geometry.index.count / 3, 0) };
 }

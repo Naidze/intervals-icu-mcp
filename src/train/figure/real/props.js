@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { ROLLER_R } from "../rolls.ts";
 import { middle, sizeOf } from "./ball.js";
+import { BAR_UP } from "./holds.js";
 import { lengthOf } from "./roller.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
@@ -92,8 +93,8 @@ export function props(x, S) {
     on((o) => b.position.copy(mid(o)));
   }
   if (pr === "bar-up") {
-    rod(V(-2, 187, -66), V(-2, 187, 66), 1.5, "steel");
-    for (const s of [1, -1]) { rod(V(-2, 0, 66 * s), V(-2, 190, 66 * s), 2.4); rod(V(-32, 1.6, 66 * s), V(28, 1.6, 66 * s), 1.8); }
+    rod(V(-2, 187 + BAR_UP, -66), V(-2, 187 + BAR_UP, 66), 1.5, "steel");
+    for (const s of [1, -1]) { rod(V(-2, 0, 66 * s), V(-2, 190 + BAR_UP, 66 * s), 2.4); rod(V(-32, 1.6, 66 * s), V(28, 1.6, 66 * s), 1.8); }
   }
   if (pr === "db-h" || pr === "db-z") {
     const b = { R: dumbbell(5.8, 6.4, 6), L: dumbbell(5.8, 6.4, 6) };
@@ -106,12 +107,14 @@ export function props(x, S) {
   if (pr === "db-ch") {
     const b = dumbbell(7.2, 8.6, 6.4);
     on((o) => { b.position.copy(local(o.grip.at)); b.rotation.z = o.grip.tilt; });
+    b.rotation.order = "ZYX";
+    b.rotation.y = Math.PI / 6; // flat sides to the palms
   }
   if (pr === "kb") {
     const b = new THREE.Group();
     add(new THREE.SphereGeometry(9.4, 40, 28), "rubber", b).position.y = -16;
     cyl(6, 1.4, "rubber", b, 36).position.y = -25;
-    const loop = new THREE.CatmullRomCurve3([[-6.2, -10.5], [-7.4, -5], [-6, -0.9], [0, 0], [6, -0.9], [7.4, -5], [6.2, -10.5]].map(([a, y]) => V(0, y, a)));
+    const loop = new THREE.CatmullRomCurve3([[-7, -10], [-10.2, -4.6], [-8.8, -0.7], [0, 0], [8.8, -0.7], [10.2, -4.6], [7, -10]].map(([a, y]) => V(0, y, a)));
     add(new THREE.TubeGeometry(loop, 40, 1.6, 14), "rubber", b);
     g.add(b);
     on((o) => { b.position.copy(mid(o)); turnTo(b, o.plan.side.R.hd.clone().add(o.plan.side.L.hd).setZ(0).normalize().negate()); });

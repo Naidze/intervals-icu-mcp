@@ -694,5 +694,7 @@ export function bounds(x: Move, at?: number[]): { at: XYZ; w: number; h: number;
       hi[i % 3] = Math.max(hi[i % 3], p[i]);
     }
   }
+  if (x.prop === "bar-up") hi[1] += 26; // the bar
+  if (x.prop === "db-h" && hi[1] > 190) hi[1] += 14; // straight arms overhead reach higher
   return { at: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2], w: hi[0] - lo[0], h: hi[1] - lo[1], d: hi[2] - lo[2] };
 }

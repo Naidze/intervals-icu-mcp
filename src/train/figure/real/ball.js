@@ -1,6 +1,7 @@
 // The realistic athlete with a gym ball or a medicine ball (balls.ts). The poses are made for the simple figure; here
 // the skin itself is brought onto the ball, whatever the size and the shape of the person, and the palms round it.
 import { Quaternion, Vector3 } from "three";
+import { sphere } from "./grasp.js";
 import { GYM_R, MED_R } from "../balls.ts";
 
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
@@ -47,7 +48,7 @@ const forearm = (at, to, [upper, fore], el) => {
 // Both palms on the ball. `at`: where on it, from its middle (ahead, up, out), turning with the chest unless it lies `still`. The fingers
 // go on where the forearm points, so the wrist stays straight, or to `point`. A ball in the hands comes closer when the
 // arms don't reach it.
-const round = (spot, { still, point, away } = {}) => ({ z, at, chest, out, reach, long, p, prop, scale }) => {
+const round = (spot, { still, point, away } = {}) => ({ z, at, chest, out, reach, long, p, prop, scale, grab }) => {
   const s = z > 0 ? "R" : "L", o = out[s], c0 = middle(p, prop, scale), r = sizeOf(prop) * scale, u = V(spot[0], spot[1], z * spot[2]).normalize();
   const far = c0.clone().sub(at), side = V(0, 0, z).applyQuaternion(chest), hd = point ? V(point[0], point[1], z * point[2]) : far.clone();
   let to;
@@ -57,11 +58,11 @@ const round = (spot, { still, point, away } = {}) => ({ z, at, chest, out, reach
       u.copy(side).multiplyScalar(spot[2]).addScaledVector(on, spot[0]).normalize();
     }
     square(hd, u);
-    to = c0.clone().addScaledVector(u, r + 2.6 * scale).addScaledVector(hd, -8.2 * scale);
+    to = c0.clone().addScaledVector(u, r + grab.mid - 0.25).addScaledVector(hd, 1.5 - grab.along);
     if (!point) hd.lerp(forearm(at, to, long, o.el), 0.6);
   }
   square(hd, u);
-  const pm = u.clone().negate(), over = to.distanceTo(at) - (reach - 0.8);
+  const pm = u.clone().negate(), lies = { to: to.clone(), hd: hd.clone(), pm: pm.clone() }, over = to.distanceTo(at) - (reach - 0.8);
   out.ball ||= c0.clone();
   if (over > 0 && !still) { const back = at.clone().sub(to).setLength(over); if (p.g ?? 1) out.ball.add(back.clone().multiplyScalar(0.5 * (p.g ?? 1))); to.add(back); }
   // Let go of: thrown (g), or this hand reaches `away`.
@@ -73,7 +74,7 @@ const round = (spot, { still, point, away } = {}) => ({ z, at, chest, out, reach
     hd.applyQuaternion(turn);
     pm.applyQuaternion(turn);
   }
-  return { to: now, el: o.el, hd, pm };
+  return { to: now, el: o.el, hd, pm, held: { key: "ball", f: sphere(c0, r), at: lies, w, wide: true } };
 };
 // Forearms or hands laid on top of the ball: palms down on it.
 const over = ({ z, at, out, p, prop, scale }) => {

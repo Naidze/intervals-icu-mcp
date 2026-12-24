@@ -36,6 +36,7 @@ await Promise.all(["man", "woman"].map(async (who) => {
     const m = await import("/stills.js"), cv = document.createElement("canvas"), s = await m.studio(cv, who, { file: (f) => "/" + f, jointsAt: m.jointsAt, moves: m.MOVES });
     s.dark(false, "#8f9593"); // a wall for both themes
     s.noLines();
+    await s.clothes();
     window.one = async (id, HIGH, WIDE) => {
       const x = m.MOVES[id], at = x.at ?? 0.5, [yaw, pitch] = x.view || [0.5, 0.16], b = m.bounds(x, [at]), c = Math.abs(Math.cos(yaw)), n = Math.abs(Math.sin(yaw));
       s.at(id, at, false);
