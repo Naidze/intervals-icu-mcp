@@ -69,6 +69,12 @@ export function makeUp(plan: Plan, date: Day, today: Day) {
   return { text: changes[0].text as string, to: changes[0].date as Day };
 }
 
+// How the rider was doing when they picked a ride: on a later day Today compares it with that morning (freshOffer).
+const pickedNow = (plan: Plan, today: Day): Session["picked"] => {
+  const r = plan.readiness?.date === today ? plan.readiness : null;
+  return { on: today, ...(r ? { score: r.score, band: r.band, ...(r.checkin?.feel ? { feel: Number(r.checkin.feel) } : {}) } : {}) };
+};
+
 // Replace the workout on a day (or add one on a rest day).
 export function setWorkout(plan: Plan, date: Day, workoutId: string, today: Day) {
   let w = workoutById(workoutId);
@@ -87,6 +93,7 @@ export function setWorkout(plan: Plan, date: Day, workoutId: string, today: Day)
   s.workoutId = w.id;
   s.status = "planned";
   s.adapted = "manual";
+  s.picked = pickedNow(plan, today);
   // The label follows the new workout: a hard one is a key session, an easy one isn't.
   const hard = !["endurance", "recovery", "easy", "long", "walkrun", "openers"].includes(w.cat);
   if (w.cat === "test") s.role = "test";
