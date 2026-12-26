@@ -10,13 +10,13 @@ import type { Day, Env, Plan, Session } from "../types.js";
 import { refreshAthlete, rideHrZones, runHrZones, setMyPace, setRunBy, thresholds } from "./owner.js";
 import { applyRunThresholds, applyThresholds } from "./garminthr.js";
 import { pushZones, withMax } from "./hrsync.js";
-import { LEARN_JS, Quiz, TRY, easyHour, type Sport } from "./learntry.js";
+import { LEARN_JS, Quiz, TRY, easyHour, zoneList, type Sport, type Zone } from "./learntry.js";
 import { ActRow, OPEN_JS, trainPage } from "./layout.js";
 import { getRideTrace } from "./daily.js";
 import { rideByOn } from "./place.js";
 import { allSessions, isRunGoal, weekOf } from "./plan.js";
 import { planNumbers } from "./ridetargets.js";
-import { bpmRange, fmtPace, hrZoneNo, paceAt, zonesFor } from "./sport.js";
+import { fmtPace } from "./sport.js";
 import { isCheck, isNew, openCheck, openTest, placeCheck, skipStart, startSession, testResult, type TestResult } from "./starttest.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
@@ -57,8 +57,8 @@ export const LESSONS: Lesson[] = [
   {
     id: "zones",
     title: () => "What are zones?",
-    short: () => "Zones split effort into steps, from Z1 (very easy) to Z5 (very hard). Your workouts say which zone each part should be in.",
-    more: (run) => [`Each zone trains something different. Z2 builds endurance, Z4 raises the pace you can hold for long, Z5 makes your heart stronger. Your ${run ? "watch" : "watch or bike computer"} shows if you're in the right one.`],
+    short: () => "Zones split effort into steps. Z1 is the easiest, and each one above it is harder. Your workouts say which zone each part should be in.",
+    more: (run) => [`Each zone trains something different, so a harder one isn\'t a better one. Your ${run ? "watch" : "watch or bike computer"} shows if you're in the right one.`, "Watts and heart rate have their own zones, and there is more than one way to split them. Heart rate can be three simple zones or seven fine ones. Pick the set you like in Settings, or copy the one on your Garmin."],
     due: ({ done }) => done >= 1,
   },
   {
@@ -75,7 +75,7 @@ export const LESSONS: Lesson[] = [
     id: "threshold",
     title: (run) => (run ? "Threshold pace and threshold heart rate" : "FTP and threshold heart rate"),
     short: (run) => `Your threshold is the hardest effort you can hold for about an hour. ${run ? "As a speed it's your threshold pace, as a heart rate your threshold heart rate (LTHR)." : "In watts it's your FTP, as a heart rate your threshold heart rate (LTHR)."}`,
-    more: (run) => [`All your zones are worked out from it. As you get fitter, ${run ? "your threshold pace gets faster" : "your FTP goes up"}, while your threshold heart rate stays about the same.`, "After your first test comes a zone check: one block in each zone, so you can feel if the numbers fit. Later, plans end with a new test to see the progress."],
+    more: (run) => [`All your zones are worked out from it. As you get fitter, ${run ? "your threshold pace gets faster" : "your FTP goes up"}, while your threshold heart rate stays about the same.`, "After your first test comes a zone check: one block in each zone up to Z5, so you can feel if the numbers fit. Later, plans end with a new test to see the progress."],
     due: ({ tested }) => tested,
   },
   {
@@ -135,23 +135,6 @@ export function LessonCard({ base, lesson, run }: { base: string; lesson: Lesson
 
 // ---------- the Learn page ----------
 
-// The rider's own number for a zone: watts, bpm or pace, or "" while it isn't known.
-function zoneValue(sport: Sport, i: number, thr: any): string {
-  const zones = zonesFor(sport), lo = i ? zones[i - 1].max : 0, hi = zones[i].max;
-  const hrz = sport === "run" ? (thr?.runBy === "hr" || !thr?.pace ? thr?.hrZones : null) : thr?.rideBy === "hr" || !thr?.ftp ? thr?.rideHr : null;
-  if (hrz?.max?.length) {
-    const n = sport === "run" && hrz.max.length !== 3 ? Math.min(i + 1, hrz.max.length) : hrZoneNo(i + 1, hrz.max.length);
-    return bpmRange({ lo: n > 1 ? hrz.max[n - 2] + 1 : null, hi: hrz.max[n - 1] });
-  }
-  if (sport === "run") {
-    if (!thr?.pace) return "";
-    const p = (x: number) => fmtPace(paceAt(x, thr.pace));
-    return i ? `${p(lo)} to ${p(hi)} /km` : `slower than ${p(hi)} /km`;
-  }
-  if (!thr?.ftp) return "";
-  const w = (x: number) => Math.round((x * thr.ftp) / 100);
-  return i ? `${w(lo) + 1}-${w(hi)} W` : `up to ${w(hi)} W`;
-}
 const GROUPS: [string, string[]][] = [
   ["Start here", ["easy", "zones"]],
   ["Your numbers", ["test", "threshold"]],
@@ -159,7 +142,7 @@ const GROUPS: [string, string[]][] = [
 ];
 
 /** One chapter: what it's about, something to try, the rest of it and a question. */
-function Chapter({ base, x, sport, thr, read, open, ...tryProps }: { base: string; x: Lesson; sport: Sport; thr: any; read: string[]; open: boolean; values: string[]; unknown: string }) {
+function Chapter({ base, x, sport, thr, read, open, ...tryProps }: { base: string; x: Lesson; sport: Sport; thr: any; read: string[]; open: boolean; zones: Zone[]; unknown: string }) {
   const run = sport === "run", did = read.includes(x.id), next = nextAfter(x.id, read), Try = TRY[x.id];
   return (
     <details class={`lsn${did ? " did" : ""}`} id={x.id} name="lesson" open={open}>
@@ -170,11 +153,11 @@ function Chapter({ base, x, sport, thr, read, open, ...tryProps }: { base: strin
       </summary>
       <div class="lsn-in">
         <p>{x.short(run)}</p>
-        <Try sport={sport} thr={thr} {...tryProps} />
+        <Try base={base} sport={sport} thr={thr} {...tryProps} />
         {x.more(run).map((t) => (
           <p>{t}</p>
         ))}
-        <Quiz id={x.id} sport={sport} thr={thr} />
+        <Quiz id={x.id} sport={sport} thr={thr} count={tryProps.zones.length} />
         {did ? null : (
           <ActRow title={next ? `Next: ${LESSONS.find((y) => y.id === next)!.title(run)}` : "That's the last one"} button="Done" action={`${base}/learn`} fields={{ do: "read", id: x.id, back: "learn" }} />
         )}
@@ -194,7 +177,7 @@ export function learnPage({ base, thr }: any, plan: Plan | null, prefsSport: str
   const on = !!l && !l.off;
   const read = LESSONS.filter((x) => l?.read.includes(x.id)).map((x) => x.id), n = read.length, all = LESSONS.length;
   const first = LESSONS.find((x) => !read.includes(x.id))?.id;
-  const values = [0, 1, 2, 3, 4].map((i) => zoneValue(sport, i, thr));
+  const zones = zoneList(sport, thr);
   const unknown = `Your own numbers show up here ${test?.status === "planned" && test.date >= today ? "after your first test" : "once Watts Next knows your threshold"}.`;
   return trainPage(
     base,
@@ -216,7 +199,7 @@ export function learnPage({ base, thr }: any, plan: Plan | null, prefsSport: str
         <section>
           <h2>{name}</h2>
           {ids.map((id) => (
-            <Chapter base={base} x={LESSONS.find((x) => x.id === id)!} sport={sport} thr={thr} read={read} open={id === first} values={values} unknown={unknown} />
+            <Chapter base={base} x={LESSONS.find((x) => x.id === id)!} sport={sport} thr={thr} read={read} open={id === first} zones={zones} unknown={unknown} />
           ))}
         </section>
       ))}

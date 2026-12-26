@@ -16,7 +16,6 @@ import type { Day, Plan, Session } from "../types.js";
 import { isHardCat, isRunGoal } from "./methods.js";
 import { rideByOn } from "./place.js";
 import { allSessions, enduranceFor, minutesOn } from "./plan.js";
-import { zonesFor } from "./sport.js";
 import { FIRST_HR_TEST, FIRST_RUN_TEST, HR_TEST, RAMP_TEST, RUN_ZONE_CHECK, ZONE_CHECK, workoutById } from "./workouts.js";
 
 export type How = "new" | "test" | "skip";
@@ -230,11 +229,3 @@ export function openTest(plan: Plan | null, today: Day): Session | null {
       .sort((a, b) => b.date.localeCompare(a.date))[0] || null
   );
 }
-
-/** What each zone feels like, for the table on the Learn page. */
-export const ZONE_FEEL = (sport: string) =>
-  zonesFor(sport).slice(0, 5).map((z, i) => ({
-    id: z.id,
-    name: z.name,
-    feel: ["Very easy. A walk in the park.", "Easy. You can talk in full sentences.", "Steady. Short sentences.", "Hard. A few words at a time.", "Very hard. No talking."][i],
-  }));

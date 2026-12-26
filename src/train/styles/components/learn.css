@@ -285,7 +285,8 @@ input.lrange:focus-visible {
 .bignum i {
   font-style: normal;
 }
-.try button[data-k] {
+.try button[data-k],
+.try .pick button {
   appearance: none;
   margin: 0;
   border: 0;
@@ -293,7 +294,8 @@ input.lrange:focus-visible {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.try button[data-k]:focus-visible {
+.try button[data-k]:focus-visible,
+.try .pick button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -343,6 +345,16 @@ input.lrange:focus-visible {
 .zbars .z5 i,
 .zlist .z5 {
   --zc: var(--z5);
+  background: var(--zc);
+}
+.zbars .z6 i,
+.zlist .z6 {
+  --zc: var(--z6);
+  background: var(--zc);
+}
+.zbars .z7 i,
+.zlist .z7 {
+  --zc: #b56ad8;
   background: var(--zc);
 }
 .zbars button[aria-pressed="false"] i {
@@ -587,4 +599,13 @@ input.lrange:focus-visible {
 .checkcard .cardfoot b {
   color: var(--ink);
   font-size: 15px;
+}
+.sw > .pick {
+  margin: 0 0 14px;
+}
+.pane .sw > .pick {
+  margin-bottom: 10px;
+}
+.pane .note a {
+  color: var(--accent);
 }
