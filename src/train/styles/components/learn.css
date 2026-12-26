@@ -71,6 +71,30 @@ p.feel {
 .learn > * {
   max-width: 640px;
 }
+/* Stays on screen, under the header on phones. An opened lesson stops below it. */
+.lswitch {
+  position: sticky;
+  top: var(--lhead);
+  z-index: 3;
+  margin: 2px -4px 0;
+  padding: 8px 4px;
+  background: var(--bg);
+}
+.learn {
+  --lhead: 48px;
+}
+.learn .lsn,
+.learn .quiz {
+  scroll-margin-top: calc(var(--lhead) + 52px);
+}
+@media (min-width: 900px) {
+  .learn {
+    --lhead: 0px;
+  }
+  .lswitch .wksport {
+    width: fit-content;
+  }
+}
 .lprog {
   display: flex;
   align-items: center;

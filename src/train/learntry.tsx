@@ -540,7 +540,7 @@ export const Quiz = ({ id, sport, thr, count }: { id: string; sport: Sport; thr:
 /** Answers to questions, also on Today (the question of the day). */
 export const QUIZ_JS = `(function(){function all(e,s){return Array.prototype.slice.call(e.querySelectorAll(s))}
 all(document,".quiz").forEach(function(f){var bs=all(f,"[data-say]"),o=f.querySelector(".quizout"),m=f.querySelector("[data-more]");
-if(m)m.onclick=function(){var n=f.nextElementSibling;f.hidden=true;n.hidden=false;n.focus({preventScroll:true});if(n.getBoundingClientRect().top<0)n.scrollIntoView({block:"start"})};
+if(m)m.onclick=function(){var n=f.nextElementSibling;f.hidden=true;n.hidden=false;n.focus({preventScroll:true});if(n.getBoundingClientRect().top<parseFloat(getComputedStyle(n).scrollMarginTop))n.scrollIntoView({block:"start"})};
 bs.forEach(function(b){b.onclick=function(){var ok="ok"in b.dataset;
 bs.forEach(function(x){x.setAttribute("aria-pressed",String(x===b));x.classList.toggle("right","ok"in x.dataset)});
 o.innerHTML="<b></b> ";o.firstChild.textContent=ok?"Right.":"Not quite.";o.appendChild(document.createTextNode(b.dataset.say));if(m)m.hidden=false}})});
@@ -591,8 +591,17 @@ fetch(save.to,{method:"POST",body:b,credentials:"same-origin",cache:"no-store",r
 if(r.status===401||r.status===403)return location.reload();if(r.type!=="opaqueredirect"&&!r.ok)throw r.status;
 ids=ids.filter(function(i){return now.indexOf(i)<0});busy=tries=0;say(0);document.dispatchEvent(new Event("wn-saved"));save()}).catch(function(){
 busy=0;if(++tries>1)say(1);timer=setTimeout(save,Math.min(30000,500*Math.pow(2,tries)))}).finally(function(){clearTimeout(t)})}
-// The other sport opens after what's done here is saved (or a moment, when it can't be).
-all(document,".wksport a").forEach(function(a){a.addEventListener("click",function(e){if(!ids.length||e.metaKey||e.ctrlKey)return;e.preventDefault();var go=function(){go=function(){};location.href=a.href};document.addEventListener("wn-saved",function(){go()});setTimeout(function(){go()},2000);save()})});
+// The switch opens the same lesson in the other sport, at the part that was being read: the last lesson, or part of the
+// open one, that starts above the middle of the switch. What's done here is saved first (or a moment later, when it can't be).
+var bar=document.querySelector(".lswitch"),K="wn-learn";
+function parts(){return all(document,".lsn, .lsn[open] > .lsn-in > *")}
+function top(e){return e.getBoundingClientRect().top}
+try{var was=JSON.parse(sessionStorage.getItem(K));sessionStorage.removeItem(K);if(was&&Date.now()-was.t<20000&&!location.hash){all(document,".lsn").forEach(function(d){d.open=d.id===was.open});
+var to=parts()[was.i];if(to)scrollBy({top:top(to)-was.y,behavior:"instant"})}}catch(e){}
+all(document,".wksport a").forEach(function(a){a.addEventListener("click",function(e){if(e.metaKey||e.ctrlKey||e.shiftKey)return;
+var o=document.querySelector(".lsn[open]"),line=bar.getBoundingClientRect().bottom+12,i=-1,p=parts();p.forEach(function(x,n){if(top(x)<=line)i=n});
+try{sessionStorage.setItem(K,JSON.stringify({t:Date.now(),open:o?o.id:"",i:i,y:i<0?0:top(p[i])}))}catch(e){}
+if(!ids.length)return;e.preventDefault();var go=function(){go=function(){};location.href=a.href};document.addEventListener("wn-saved",function(){go()});setTimeout(function(){go()},2000);save()})});
 addEventListener("online",save);addEventListener("pagehide",save);
 all(document,".lsn form.actrow").forEach(function(f){f.addEventListener("submit",function(e){if(e.defaultPrevented)return;e.preventDefault();
 var d=f.closest(".lsn"),h=d.querySelector("summary"),s=document.createElement("span"),n=left(d),y=n&&n.firstElementChild.getBoundingClientRect().top;
