@@ -1,9 +1,9 @@
 // A new rider's first days: what Watts Next can already read (on the page that asks how they want to train), and a
 // short list of first steps on top of Today until they're done or skipped.
 //
-// KV train:start { at, done: [step ids], off }: made when the owner approves a rider (approveRider, rider.ts), so only
+// KV train:start { at, done: [step ids], off, keys }: made when the owner approves a rider (approveRider, rider.ts), so only
 // new riders ever have one. A step is done when the data says so, or when the rider says so. Its wording follows the
-// "You're in" email (mail.ts).
+// "You're in" email (mail.ts). keys: this rider has heard of the two optional keys, here or on the "New" card (news.tsx).
 
 import { rideHrZones } from "./owner.js";
 import { addDays } from "../util.js";
@@ -22,13 +22,13 @@ import type { Prefs } from "./suggest.js";
 import type { Env } from "../types.js";
 
 export const START_KEY = "train:start";
-const ICU_SETTINGS = "https://intervals.icu/settings";
-const STEP_IDS = ["numbers", "rides", "test", "checkin", "device", "phone"] as const;
+const STEP_IDS = ["numbers", "rides", "test", "checkin", "device", "garmin", "claude", "phone"] as const;
 type StepId = (typeof STEP_IDS)[number];
 export interface Start {
   at: string;
   done: StepId[];
   off?: boolean;
+  keys?: boolean;
 }
 
 /** The rider's first steps, or null: not a new rider, or finished with them. */
@@ -47,7 +47,13 @@ export async function markStep(env: Env, step: string) {
 export async function stepAction(env: Env, form: any) {
   if (form.get("do") !== "off") return markStep(env, String(form.get("step") || ""));
   const s = await loadStart(env);
-  if (s) await saveStart(env, { ...s, off: true });
+  if (s) await saveStart(env, { ...s, off: true, keys: true });
+}
+/** Whether this rider has heard of the two optional keys. A read that fails counts as yes: better no card than twice. */
+export const heardOfKeys = (env: Env) => env.USERS.get<any>(START_KEY, "json").then((s) => !!s?.keys, () => true);
+export async function toldOfKeys(env: Env) {
+  const s = await env.USERS.get<any>(START_KEY, "json");
+  await saveStart(env, { at: s?.at || new Date().toISOString(), done: s?.done || [], off: s ? !!s.off : true, keys: true });
 }
 
 // ---------- the list on Today ----------
@@ -63,7 +69,7 @@ interface Step {
 
 /** The list for Today, or null when there's nothing (left) to show. plan or prefs: how they train. ua: the browser.
  *  warm: fetched ahead, so nothing is asked from Intervals.icu. */
-export async function firstSteps({ env, base, owner, athlete, exec }: any, start: Start | null, { plan = null, prefs = null, ua = "", warm = false }: { plan?: any; prefs?: Prefs | null; ua?: string; warm?: boolean }) {
+export async function firstSteps({ env, base, owner, athlete, exec, claudeKey }: any, start: Start | null, { plan = null, prefs = null, ua = "", warm = false }: { plan?: any; prefs?: Prefs | null; ua?: string; warm?: boolean }) {
   if (!start) return null;
   const did = (id: StepId) => start.done.includes(id);
   // Just back from connecting a device in Intervals.icu, or from setting the FTP there: don't wait for the hourly read.
@@ -78,8 +84,8 @@ export async function firstSteps({ env, base, owner, athlete, exec }: any, start
   // A plan that starts with a test finds the numbers itself: nothing to ask for until then.
   const test = plan ? startSession(plan) : null, ahead = test?.status === "planned";
   const need = did("numbers") || ahead ? { ftp: false, pace: false } : lacks(athlete);
-  const Go = ({ href, children, out = false }: { href: string; children: Child; out?: boolean }) => (
-    <a class="btn small" href={href} {...(out ? { target: "_blank", rel: "noopener" } : {})}>
+  const Go = ({ href, children }: { href: string; children: Child }) => (
+    <a class="btn small" href={href}>
       {children}
     </a>
   );
@@ -107,13 +113,15 @@ export async function firstSteps({ env, base, owner, athlete, exec }: any, start
       done: did("device") || linked(athlete),
       text: (
         <>
-          In Intervals.icu's settings, connect {sport === "run" ? "Garmin, COROS, Suunto or another watch" : "Garmin, Wahoo, Zwift or another app"} and tick its box for planned workouts.{" "}
+          Connect {sport === "run" ? "Garmin, COROS, Suunto or another watch" : "Garmin, Wahoo, Zwift, MyWhoosh or another app"} in Intervals.icu. The setup guide has the steps for each.{" "}
           {plan ? `Your next ${SYNC_DAYS} days then show up there.` : "What you send from Today then shows up there."}
         </>
       ),
-      go: <Go href={ICU_SETTINGS} out>Open settings</Go>,
+      go: <Go href={`${base}/setup#connect`}>Show me how</Go>,
       skip: "Done",
     },
+    { id: "garmin", title: "Add your Garmin key", done: did("garmin") || !!owner?.garminKey, text: "Optional, if you have a Garmin. It adds Body Battery, stress and Garmin-style readiness.", go: <Go href={`${base}/setup#garmin`}>Show me how</Go>, skip: "Skip" },
+    { id: "claude", title: "Make your coach quicker", done: did("claude") || !!claudeKey, text: "Optional. The free AI is sometimes slow or busy. With your own Anthropic key the chat uses Claude, usually for under $1 a month.", go: <Go href={`${base}/setup#claude`}>Show me how</Go>, skip: "Skip" },
     ...(test
       ? [{
           id: "test" as const,
@@ -129,7 +137,7 @@ export async function firstSteps({ env, base, owner, athlete, exec }: any, start
   const now = steps.find((s) => !s.done);
   if (!now) {
     // All done: the list doesn't come back when, say, notifications are turned off later.
-    const off = saveStart(env, { ...start, off: true }).catch(() => null);
+    const off = saveStart(env, { ...start, off: true, keys: true }).catch(() => null);
     if (exec?.waitUntil) exec.waitUntil(off);
     else await off;
     return null;
@@ -141,7 +149,7 @@ export async function firstSteps({ env, base, owner, athlete, exec }: any, start
 const TO_CHECKIN = "var m=document.getElementById('v-morning');if(m&&!m.checked)m.click()";
 
 // How to add it depends on the phone; in the app that's done already.
-function PhoneText({ ua }: { ua: string }) {
+export function PhoneText({ ua }: { ua: string }) {
   const how = /iPhone|iPad|iPod/.test(ua)
     ? "In Safari, tap Share, then Add to Home Screen. Open it from there and turn on notifications to hear from your coach."
     : /Android/.test(ua)
@@ -230,7 +238,7 @@ export function SeenRows({ base, athlete, seen }: { base: string; athlete: any; 
         {children ? <small>{children}</small> : null}
       </span>
       {href ? (
-        <a class="btn ghost small" href={href} {...(href.startsWith("http") ? { target: "_blank", rel: "noopener" } : {})}>
+        <a class="btn ghost small" href={href}>
           {button}
         </a>
       ) : null}
@@ -246,7 +254,7 @@ export function SeenRows({ base, athlete, seen }: { base: string; athlete: any; 
     <section class="seenlist">
       <h2>What Watts Next can see</h2>
       {!a ? null : a.strava > total ? (
-        <Item ok={false} title="Your activities come from Strava" href={ICU_SETTINGS} button="Connect">
+        <Item ok={false} title="Your activities come from Strava" href={`${base}/setup#connect`} button="Connect">
           Strava doesn't let Intervals.icu pass them on. Connect your watch or bike computer to Intervals.icu directly. You can start your plan now.
         </Item>
       ) : total ? (
@@ -254,7 +262,7 @@ export function SeenRows({ base, athlete, seen }: { base: string; athlete: any; 
           {total < 4 ? "A short history is fine. You pick your days and level yourself." : "Your days and level are filled in from them."}
         </Item>
       ) : (
-        <Item ok={false} title="No rides or runs yet" href={ICU_SETTINGS} button="Connect">
+        <Item ok={false} title="No rides or runs yet" href={`${base}/setup#connect`} button="Connect">
           Connect your watch or bike computer to Intervals.icu, so finished workouts show up here. You can start your plan now.
         </Item>
       )}

@@ -135,6 +135,7 @@ export function joinMail(name: string): Mail {
 }
 
 const STEPS: [string, string][] = [
+  ["Connect your devices", `Garmin, Wahoo, Zwift, MyWhoosh and others connect through Intervals.icu. ${WATTS_HOST}/connect has the steps for each.`],
   ["Set your goal", "Pick a race, an FTP goal or just staying fit, and the days you can train. Your first week is then ready."],
   ["Say how you feel each morning", "Today's workout can get easier after a bad night."],
   ["Put it on your phone", "Add it to your home screen, then turn on notifications in Settings to hear from your coach."],

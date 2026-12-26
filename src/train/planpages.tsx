@@ -119,7 +119,12 @@ export function noPlanHome(base: string, athlete: any, ftp: number | null, noAcc
           </a>
         </div>
       </div>
-      {seen ? <SeenRows base={base} athlete={athlete} seen={seen} /> : null}
+      {seen ? (
+        <>
+          <SeenRows base={base} athlete={athlete} seen={seen} />
+          <ActRow title="Setup guide" sub="Connect Garmin, Wahoo, MyWhoosh and others, step by step" button="Open" href={`${base}/setup`} />
+        </>
+      ) : null}
     </>,
     { active: "" }
   );

@@ -16,9 +16,11 @@ import { exerciseById } from "./exercises.js";
 import { exercisePage, exercisesPage, figureHtml, buildPage, gymLibraryPage, sessionPage } from "./gympages.js";
 import { logChanges } from "./adapt.js";
 import { learnAction, learnPage, lessonFor, loadLearn, sawLearn, startLearning, testAction, waitingTest } from "./learn.js";
-import { keepWatts, learnNews, rideNews } from "./news.js";
+import { keepWatts, learnNews, rideNews, setupNews } from "./news.js";
+import { keyPage, setupGuide } from "./setup.js";
+import { connectPage } from "./connectguide.js";
 import { howOf } from "./starttest.js";
-import { firstSteps, loadStart, lookAround, markStep, stepAction } from "./firststeps.js";
+import { firstSteps, heardOfKeys, loadStart, lookAround, markStep, stepAction, toldOfKeys } from "./firststeps.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
 import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, gymToday, pickAt, suggestToday } from "./suggest.js";
 import { dailyHome, setupPage } from "./suggestpage.js";
@@ -75,7 +77,7 @@ import type { Env, Plan, Workout } from "../types.js";
 const DAILY = "Updating a plan for today", MORNING = "The morning update of a plan";
 
 // Answered without a sign-in: nothing to read ahead for.
-const PUBLIC_GET = new Set(["/offline", "/figure.js", "/sw.js", "/manifest.webmanifest"]);
+const PUBLIC_GET = new Set(["/offline", "/connect", "/figure.js", "/sw.js", "/manifest.webmanifest"]);
 // What every page reads: the plan and the settings loadPlan reads with it, the athlete info, the phone tabs (side
 // nav) and the owner's saved Claude key.
 const PAGE_KEYS = ["train:plan", "train:athlete", "train:runpace", "train:runby", "train:rideby", "train:hrzones", "train:tabs", "train:claude-key"];
@@ -90,6 +92,7 @@ function pageKeys(path: string, day: string) {
     "/coach": ["train:chat"],
     "/about-you": ["train:brain"],
     "/settings": ["train:push", "train:vapid"],
+    "/setup": ["train:push"],
   };
   const d = path.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
   if (path.startsWith("/workouts")) return [...PAGE_KEYS, "train:figure", "train:kit", "train:gym", ...(/\/go$|\/exercise\//.test(path) ? ["train:weights"] : [])];
@@ -136,6 +139,9 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
   if (path === "/webhook" && method === "POST") return handleWebhook(request, env, (tz) => localDay(tz), exec);
 
   if (method === "POST" && !sameOrigin(request)) return new Response("Forbidden", { status: 403 });
+
+  // How to connect a device to Intervals.icu: open to all, new riders do it before or while they wait to be let in.
+  if (path === "/connect" && (method === "GET" || method === "HEAD")) return connectPage(base);
 
   if (path === "/login" && method === "POST") {
     const form = await readForm(request);
@@ -348,7 +354,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     // New riders' first steps (firststeps.tsx).
     const starting = ctx.isOwner ? null : loadStart(env);
     const guideFor = async (how: any) => firstSteps(ctx, await starting, { ...how, warm, ua: request.headers.get("user-agent") || "" }).catch(() => null);
-    const [trace, debrief, liftTrace, gsnap, te, thrSkip, guide, kit, learn, tested] = await Promise.all([
+    const [trace, debrief, liftTrace, gsnap, te, thrSkip, guide, kit, learn, tested, keysTold] = await Promise.all([
       ride,
       ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
@@ -360,10 +366,12 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       plan && !updating && mobilityTip(plan, today, null) ? loadKit(env).catch(() => null) : null,
       loadLearn(env),
       plan && !updating ? waitingTest(env, plan, today).catch(() => null) : null,
+      // Riders with both keys have nothing to hear.
+      (owner?.garminKey && ctx.claudeKey) || heardOfKeys(env),
     ]);
     const lesson = lessonFor(learn, plan, today, athlete);
     // ... or what's new since an earlier rider joined (news.tsx), when nothing else asks for attention.
-    const news = (how: any) => (owner && !lesson && !tested ? rideNews(ctx, how) || learnNews(ctx, learn) : null);
+    const news = (how: any) => (owner && !lesson && !tested ? rideNews(ctx, how) || learnNews(ctx, learn) || (keysTold ? null : setupNews(ctx)) : null);
     if (!plan) {
       const st = await loadSuggest(env);
       if (st.prefs && owner) return suggestHome({ ...ctx, lesson, guide: (await guideFor({ prefs: st.prefs })) || news({ prefs: st.prefs }) }, st, today);
@@ -379,12 +387,17 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   }
   if (path === "/learn" && method === "POST") return learnAction(ctx, await readForm(request), today);
   if (path === "/test" && method === "POST") return testAction(ctx, await readForm(request), today);
+  if (path === "/setup" && method === "GET") return setupGuide(ctx, today, request.headers.get("user-agent") || "");
   if (path === "/first-steps" && method === "POST") {
     if (!ctx.isOwner) await stepAction(env, await readForm(request));
     return redirect(base + "/");
   }
   if (path === "/news" && method === "POST") {
-    const learn = (await readForm(request)).get("learn");
+    const form = await readForm(request), learn = form.get("learn"), setup = form.get("setup");
+    if (setup) {
+      await toldOfKeys(env);
+      return redirect(base + (setup === "open" ? "/setup" : "/"));
+    }
     if (learn) {
       await sawLearn(env, today);
       return redirect(base + (learn === "open" ? "/learn" : "/"));
@@ -1017,7 +1030,7 @@ async function savePushKinds({ env, base }: any, request: Request) {
 }
 
 async function garminAction({ sharedEnv, base, owner, isOwner }: any, form: any) {
-  const back = (q: string) => redirect(`${base}/settings?${q}#garmin`);
+  const back = (q: string) => redirect(`${base}${keyPage(form)}?${q}#garmin`);
   const err = (m: string|number|boolean) => back("garminerr=" + encodeURIComponent(m));
   const id = owner?.athleteId;
   if (!id) return err("Pick an Intervals.icu account first.");
@@ -1042,7 +1055,7 @@ async function garminAction({ sharedEnv, base, owner, isOwner }: any, form: any)
 // Your own Anthropic key for your coach chat: checked with Anthropic, then saved encrypted; or removed. A rider's
 // goes on their record, the owner's in the owner's space (it then wins over the ANTHROPIC_API_KEY secret).
 async function claudeKeyAction({ env, sharedEnv, base, riderId, isOwner }: any, form: any) {
-  const back = (q: string) => redirect(`${base}/settings?${q}#claude`);
+  const back = (q: string) => redirect(`${base}${keyPage(form)}?${q}#claude`);
   const err = (m: string) => back("claudeerr=" + encodeURIComponent(m));
   if (form.get("action") === "remove") {
     if (isOwner) await setOwnerClaudeKey(env, null);

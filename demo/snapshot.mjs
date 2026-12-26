@@ -81,6 +81,8 @@ const HR = process.env.DEMO_HR === "1";
 if (process.env.DEMO_HR !== "new") store.set("train:rideby", JSON.stringify({ meter: true, by: "power" }));
 // ... and the one about the lessons (DEMO_LEARN=new shows it).
 if (process.env.DEMO_LEARN !== "new") store.set("train:learn", JSON.stringify({ at: TODAY, read: [], off: true }));
+// ... and the one about the two keys and the setup guide (DEMO_SETUP=new shows it).
+if (process.env.DEMO_SETUP !== "new") store.set("train:start", JSON.stringify({ at: TODAY, done: [], off: true, keys: true }));
 if (/^(in|out)$/.test(process.env.DEMO_HR || "")) store.set("train:rideby", JSON.stringify({ meter: true, by: process.env.DEMO_HR === "out" ? "hr" : "power", in: true }));
 if (HR) store.set("train:rideby", JSON.stringify({ meter: false, by: "hr" }));
 const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", AI: { run: async (model, input) => demoAI(input) }, AI_RETRY_MS: 0, AI_COOLDOWN_MS: 0 };
@@ -902,7 +904,7 @@ const queue = ["/", ...wanted];
 const seen = new Set(queue);
 while (queue.length) {
   const route = queue.shift();
-  const res = await withSample(route, () => worker.fetch(new Request(ORIGIN + "/watts-next" + route, { headers: { cookie: "train_sid=" + (route === "/settings" ? RIDER_SID : SID) } }), env, {})); // no waitUntil: pages are worked out in full (no checks left for later)
+  const res = await withSample(route, () => worker.fetch(new Request(ORIGIN + "/watts-next" + route, { headers: { cookie: "train_sid=" + (route === "/settings" || route === "/setup" ? RIDER_SID : SID) } }), env, {})); // no waitUntil: pages are worked out in full (no checks left for later)
   if (res.status !== 200) {
     console.warn("skip", route, res.status);
     continue;
@@ -943,7 +945,7 @@ function finish(html, route) {
   // Settings: nobody should type a real key into a demo, so the key fields are off. The demo never
   // subscribes to notifications: the row always reads Off, whatever the visitor's browser allows, without its script and
   // key (made anew on every build), and Turn on shows a note (demo.js).
-  if (route === "/settings") html = html.replace(/<input([^>]*) type="password"([^>]*?)\/?>/g, (all, a, b) => `<input${a} type="password"${b.replace(/ placeholder="[^"]*"/, "")} placeholder="Not needed in the demo" disabled>`).replace(/ data-key="[^"]*"/, ' data-key=""')
+  if (route === "/settings" || route === "/setup") html = html.replace(/<input([^>]*) type="password"([^>]*?)\/?>/g, (all, a, b) => `<input${a} type="password"${b.replace(/ placeholder="[^"]*"/, "")} placeholder="Not needed in the demo" disabled>`).replace(/ data-key="[^"]*"/, ' data-key=""')
     .replace(/<script>\(function\(\)\{\s*var c=document\.getElementById\("pushcard"\)[\s\S]*?<\/script>/, "")
     .replace(/(id="push-s">)Checking\.\.\./, "$1Off. Nothing is sent to this device.").replace(/(id="push-b") hidden(="")?/, "$1");
   // The library lists: say that this is a sample, and no length menu on a type's page (staticPath).
