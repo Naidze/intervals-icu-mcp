@@ -9,6 +9,7 @@ import { ownerMailReady, riderMailReady } from "./mail.js";
 import { ActRow, DEFAULT_TABS, OPEN_JS, TAB_PAGES, TabsPreview, cleanTabs, shownTabs, tabName, trainPage } from "./layout.js";
 import { dayLabel } from "./planpages.js";
 import { ThrError } from "./cards.js";
+import { RemoveButton, RemoveDialog } from "./removerider.js";
 import { approvedCount, listRiders, maxRiders } from "./rider.js";
 import { GARMIN_MODEL, MODELS, garminSynced, modelById, modelZones, ownZones, type HrModel } from "./hrmodels.js";
 import { getSnapshot } from "./garminready.js";
@@ -434,6 +435,7 @@ async function ridersRow(env: Env, base: string, url: URL): Promise<Child> {
   return (
     <Row id="riders" title="Riders" value={waiting ? `${waiting} waiting` : `${count} of ${maxRiders(env)}`} tone={waiting ? "warn" : undefined}>
       {full}
+      {q.get("remove") === "name" ? <Bad>Nobody was removed: the name you typed didn't match.</Bad> : null}
       {said}
       <ul class="riders">
         {all.map(([id, r]: [string, any]) => (
@@ -443,12 +445,13 @@ async function ridersRow(env: Env, base: string, url: URL): Promise<Child> {
               <span class="note block m-0">{r.approved ? `Last opened ${dayLabel(r.seen)}` : `Waiting since ${dayLabel(r.joined)}`}</span>
             </div>
             {r.approved ? null : <Btn id={id} action="approve" label="Approve" />}
-            <Btn id={id} action="remove" label={r.approved ? "Remove" : "Decline"} ghost />
+            {r.approved ? <RemoveButton id={id} name={r.name} /> : <Btn id={id} action="remove" label="Decline" ghost />}
           </li>
         ))}
       </ul>
       <p class="note">{count} of {maxRiders(env)} places taken. Removing a rider deletes their plan, chat and check-ins here; workouts already on their Intervals.icu calendar stay.</p>
       {mails}
+      {count ? <RemoveDialog base={base} /> : null}
     </Row>
   );
 }

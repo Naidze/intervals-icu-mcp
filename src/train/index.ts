@@ -8,6 +8,7 @@ import { intervals } from "../intervals/api.js";
 import { DATE_RE, addDays, hm } from "../util.js";
 import { checkToken, endSession, hasSession, getSession, sameOrigin, sessionHash, startSession } from "./auth.js";
 import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeRider, riderClaudeKey, riderEnv, setRiderClaudeKey, withClaudeKey, touchRider } from "./rider.js";
+import { typedRight } from "./removerider.js";
 import { checkClaudeKey, ownerClaudeKey, setOwnerClaudeKey } from "./claude.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { libraryPage, workoutNotFound, workoutPage } from "./workoutpages.js";
@@ -985,6 +986,8 @@ async function ridersAction({ sharedEnv, base }: any, form: any) {
     return redirect(`${base}/settings?${new URLSearchParams({ mail: "test", ...(t.owner ? { mailowner: t.owner } : {}), ...(t.rider ? { mailrider: t.rider } : {}) })}#riders`);
   }
   if (action === "remove" && id) {
+    const rider = (await listRiders(sharedEnv))[id];
+    if (rider?.approved && !typedRight(form.get("typed"), id, rider.name)) return redirect(`${base}/settings?remove=name#riders`);
     await removeRider(sharedEnv, id);
     await deleteRiderData(sharedEnv, id);
   }
