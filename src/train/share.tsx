@@ -220,15 +220,13 @@ var D=JSON.parse(document.getElementById('share-data').textContent);
 var cv=document.getElementById('sharecv'),box=document.getElementById('sharebox'),msg=document.getElementById('sharemsg');
 var st={look:'dark',pos:'bottom',img:null};
 var FONT='system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
-var ZL=['#d9473f','#9aa0a6','#4a7fe0','#3aa565','#e2b52b','#ec8432','#d9473f'],ZD=['#e9594f','#8b9297','#5b8ff0','#4cb977','#e9c03f','#f39447','#e9594f'];
+var ZL=['#d9473f','#9aa0a6','#4a7fe0','#3aa565','#e2b52b','#ec8432','#d9473f'],ZD=['#e9594f','#8b9297','#5b8ff0','#4cb977','#e9c03f','#f39447','#e9594f'],
+// On the green card (the app icon's gradient): the zone colours brighter, heart rate bars white.
+ZG=['#fff','#b9c4c0','#7fb2ff','#6fe0a0','#ffd34d','#ff9d4d','#ff6b5e'];
 var LOOK={dark:{bg:'rgba(24,27,27,.94)',inset:'rgba(255,255,255,.06)',ink:'#f2f4f3',mute:'rgba(242,244,243,.62)',z:ZD},
 light:{bg:'rgba(255,255,255,.95)',inset:'rgba(23,25,26,.05)',ink:'#17191a',mute:'#676d70',z:ZL},
 clear:{bg:null,inset:null,ink:'#fff',mute:'rgba(255,255,255,.85)',z:ZD,shadow:1},
-green:{bg:['#1f8260','#125640'],inset:'rgba(0,0,0,.16)',ink:'#fff',mute:'rgba(255,255,255,.84)',brand:1}};
-// Green is the app icon's look: white bars, yellow for the hard ones (tempo and up), or for the highest
-// bars when there are none (an easy ride, or heart rate bars).
-var hard=D.zones.some(function(z){return z>=3;}),tall=Math.max.apply(null,D.bars)*0.9;
-function barColor(L,i){return L.brand?((hard?D.zones[i]>=3:D.bars[i]>=tall)?'#ffd34d':'#fff'):L.z[D.zones[i]]||L.z[3];}
+green:{bg:['#1f8260','#125640'],inset:'rgba(0,0,0,.16)',ink:'#fff',mute:'rgba(255,255,255,.84)',z:ZG,brand:1}};
 function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
 ${LOGO_JS}function lines(c,t,max,n){var w=String(t).split(/\\s+/),out=[],cur='';for(var i=0;i<w.length;i++){var s=cur?cur+' '+w[i]:w[i];if(c.measureText(s).width>max&&cur){out.push(cur);cur=w[i];}else cur=s;}if(cur)out.push(cur);
 if(out.length>n){out=out.slice(0,n);var l=out[n-1];while(l&&c.measureText(l+'…').width>max)l=l.slice(0,-1);out[n-1]=l.replace(/\\s+$/,'')+'…';}return out;}
@@ -243,7 +241,7 @@ if(L.bg){var bg=L.bg;if(L.brand){bg=c.createLinearGradient(0,0,0,H);bg.addColorS
 if(L.shadow){c.shadowColor='rgba(0,0,0,.45)';c.shadowBlur=18*k;c.shadowOffsetY=2*k;}
 if(hasBars){if(L.inset){c.fillStyle=L.inset;rr(c,p,yy,iw,gh,26*k);c.fill();}
 var n=D.bars.length,ip=22*k,bw=(iw-2*ip)/n,gap=Math.min(bw*0.34,8*k),bh=gh-2*ip;
-for(var i=0;i<n;i++){var h=D.bars[i]*bh;if(h<=0)continue;c.fillStyle=barColor(L,i);rr(c,p+ip+i*bw+gap/2,yy+ip+bh-h,bw-gap,h,Math.min((bw-gap)/2,5*k));c.fill();}
+for(var i=0;i<n;i++){var h=D.bars[i]*bh;if(h<=0)continue;c.fillStyle=L.z[D.zones[i]]||L.z[3];rr(c,p+ip+i*bw+gap/2,yy+ip+bh-h,bw-gap,h,Math.min((bw-gap)/2,5*k));c.fill();}
 yy+=gh+44*k;}
 c.textBaseline='alphabetic';c.fillStyle=L.mute;c.font='650 '+Math.round(26*k)+'px '+FONT;
 if('letterSpacing' in c)c.letterSpacing=Math.round(2*k)+'px';c.fillText(D.kicker.toUpperCase(),p,yy+26*k);if('letterSpacing' in c)c.letterSpacing='0px';
