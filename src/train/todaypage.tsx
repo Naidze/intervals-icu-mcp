@@ -24,7 +24,7 @@ import { GymRows, GymTip } from "./gympages.js";
 import { mobilityTip } from "./gymplan.js";
 import { fuelFor } from "./fuel.js";
 import { thresholdOffer } from "./garminthr.js";
-import { ReadyMini } from "./readypage.js";
+import { icuStats, miniStats, ReadyMini } from "./readypage.js";
 import { DailyCard, LessonCard, TESTED, TestCard } from "./learn.js";
 import { feelLine, isNew } from "./starttest.js";
 import { ZonesFold } from "./zonescard.js";
@@ -381,7 +381,7 @@ export const ThisWeek = ({ plan, week, today, base, U }: { plan: any; week: any;
   </>
 );
 
-export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null, thrSkip = null, debrief = null, guide = null, kit = null, lesson = null, daily = null, tested = null }: any, plan: any, today: string) {
+export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, icu = null, te = null, thrSkip = null, debrief = null, guide = null, kit = null, lesson = null, daily = null, tested = null }: any, plan: any, today: string) {
   const U = unitsOf(thrOn(thr, plan, today));
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
@@ -429,6 +429,8 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   const done = s?.status === "done";
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
   const snap = gsnap && gsnap.date === today ? gsnap : null;
+  // The small numbers under the ring: Garmin's, else the ones Intervals.icu has.
+  const nums = snap ? miniStats(snap) : icuStats(icu);
   const date = dayLabel(today, { weekday: "long", day: "numeric", month: "long" });
   const others = sessionsOn(plan, today);
   // Once the day's training is done, and on rest days: short stretches that fit. Not while the first update runs: the page reloads after it.
@@ -477,7 +479,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
           <input type="checkbox" role="switch" name="sick" value="1" checked={!!c?.sick} onchange="this.form.requestSubmit()" /> Sick or injured
         </label>
       </form>
-      {snap && r ? <ReadyMini snap={snap} base={base} /> : updating && garminFor(owner) ? <Raw html={miniSkeleton} /> : null}
+      {nums.length && r ? <ReadyMini stats={nums} base={base} /> : updating && garminFor(owner) ? <Raw html={miniSkeleton} /> : null}
       {r?.reasons.length ? (
         <ul class="why">
           {r.reasons.map((x: any) => (
@@ -485,12 +487,12 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
           ))}
         </ul>
       ) : null}
-      {r ? snap ? <NightHint r={r} /> : <NightRow r={r} base={base} /> : null}
+      {r ? snap || nums.length ? <NightHint r={r} /> : <NightRow r={r} base={base} /> : null}
       {r?.by === "ai" ? <p class="note mt-2 mx-0 mb-0">The AI coach reviewed today and the coming days.</p> : null}
       <form method="post" action={`${base}/refresh`} class="refresh" data-busy={JSON.stringify(BUSY_REFRESH)}>
         <span class="note">
           {r?.at ? `Updated ${timeIn(r.at, athlete?.timezone)}.` : ""} New sleep or HRV data?{" "}
-          {snap ? <a href={`${base}/readiness`}>All details</a> : null}
+          {snap || nums.length ? <a href={`${base}/readiness`}>All details</a> : null}
         </span>
         <button class="ghost small" type="submit">
           Refresh

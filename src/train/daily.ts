@@ -6,6 +6,7 @@ import { intervals } from "../intervals/api.js";
 import { garminFor } from "./account.js";
 import { fillActivities, fillWellness, garminActivities, garminDays, garminHrv, garminOnly, isStub, wellnessBlanked } from "./garminfill.js";
 import { garminReadiness, garminSnapshot, putSnapshot, putTE } from "./garminready.js";
+import { icuSnapshot, putIcuSnap } from "./icuready.js";
 import { addDays } from "../util.js";
 import { activityIs, sportOf } from "./sport.js";
 import { dropNight, nightChoice, nightIgnored } from "./night.js";
@@ -98,6 +99,9 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   if (!days.length || days[days.length - 1].id !== today) days.push({ id: today, ...(days.length ? { ctl: days[days.length - 1].ctl, atl: days[days.length - 1].atl } : {}) });
   if (skipNight) dropNight(days[days.length - 1]);
   morningForm(days, Array.isArray(acts) ? acts : [], today);
+  // Without Garmin's numbers the Readiness page shows these.
+  const icu = snap ? null : icuSnapshot(days, today);
+  if (icu) await putIcuSnap(env, today, icu);
   // Strength sessions: the day's main session (the rider's pick, else the first gym-type one, see applyLifts).
   const lifted = (d: string) => (plan ? liftedOn(plan, Array.isArray(acts) ? acts : [], d) : (Array.isArray(acts) ? acts : []).some((a) => a.type === "WeightTraining" && String(a.start_date_local || "").startsWith(d)));
   const strength = lifted(addDays(today, -1)) ? "yesterday" : lifted(today) ? "today" : null;

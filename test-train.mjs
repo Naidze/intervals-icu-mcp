@@ -2455,14 +2455,16 @@ p1 = JSON.parse(store.get("train:plan"));
 assert(r.status === 303 && JSON.parse(store.get("train:checkin:" + tday)).feel === 5 && p1.readiness.checkin.feel === 5, "check-in is saved and re-runs the update");
 {
   // Last night's watch data: "Leave out" on the readiness card, then "Count it" (night.ts).
-  let html = await (await req("/watts-next/")).text();
+  let html = await (await req("/watts-next/readiness")).text();
   assert(html.includes("Watch data wrong last night?") && html.includes('action="/watts-next/night"') && html.includes(">Leave out<"), "a bad night reading offers Leave out");
   r = await post("/watts-next/night", { ignore: "1" });
   let pn = JSON.parse(store.get("train:plan"));
   assert(r.status === 303 && pn.night.date === tday && pn.night.ignore === true && pn.readiness.night.ignored && !pn.readiness.reasons.some((x) => /HRV|sleep|resting HR/.test(x.text)), "Leave out drops last night's HRV and sleep from readiness");
   assert(planContext(pn, tday, { ftp: 250 }).includes("left out of readiness at the athlete's request; don't treat it as a bad night"), "the coach is told the night is left out");
+  html = await (await req("/watts-next/readiness")).text();
+  assert(html.includes("Last night is left out of readiness.") && html.includes(">Count it<"), "the Readiness page says so, with Count it");
   html = await (await req("/watts-next/")).text();
-  assert(html.includes("Last night is left out of readiness.") && html.includes(">Count it<"), "Today says so, with Count it");
+  assert(html.includes("Last night is left out.") && !html.includes(">Count it<"), "and Today in one line");
   r = await post("/watts-next/night", { ignore: "0" });
   pn = JSON.parse(store.get("train:plan"));
   assert(pn.night.ignore === false && pn.readiness.reasons.some((x) => /HRV/.test(x.text)), "Count it puts last night back");
@@ -2486,6 +2488,62 @@ assert(r.status === 303 && JSON.parse(store.get("train:checkin:" + tday)).feel =
   assert((await r.json()).changed === false && !(await (await bg("/watts-next/")).text()).includes("rides/check?ready=1"), "not again within 5 minutes");
   MOCKW = savedW;
   p1 = JSON.parse(store.get("train:plan"));
+}
+{
+  // Readiness without a Garmin key: the page and Today's small numbers come from Intervals.icu (icuready.ts).
+  const { icuSnapshot } = await import("./src/train/icuready.js");
+  const { refreshReadiness } = await import("./src/train/daily.js");
+  const bg = (path, init = {}) => worker.fetch(new Request(O + path, { ...init, headers: { cookie, ...(init.headers || {}) } }), env, { waitUntil: () => {} });
+  const page = async (path = "/watts-next/readiness") => (await bg(path)).text();
+  const check = async (q = "?snap=1") => (await bg("/watts-next/rides/check" + q, { method: "POST", headers: { origin: O } })).json();
+  const day = (n) => addDays0(tday, n), keyI = "train:icu:" + tday, savedW = MOCKW, plan0 = store.get("train:plan"), icu0 = store.get(keyI);
+  const month = Array.from({ length: 28 }, (_, i) => ({ id: day(i - 28), hrv: 60, restingHR: 50, sleepSecs: 27000, sleepScore: 80, ctl: 40, atl: 45 }));
+  const bad = { id: tday, hrv: 45, restingHR: 56, sleepSecs: 7.2 * 3600, sleepScore: 74, ctl: 40, atl: 45 };
+
+  let s = icuSnapshot([...month, bad], tday);
+  assert(s.hrv.now === 45 && s.hrv.norm === 60 && s.hrv.pct === -25 && s.rhr.norm === 50 && s.sleep.lastNight && s.form.now === -5 && s.hrv.days.at(-1)[2] === 57.9, "icu numbers: today against the 4 weeks before, with a 7-day average");
+  assert(icuSnapshot([...month, { id: tday, hrv: 56.1 }], tday).hrv.off === 0 && s.hrv.off === -1, "icu numbers: HRV is only off the norm when it moves the score");
+  s = icuSnapshot([...month.slice(0, -1), { id: tday, ctl: 40, atl: 45 }], tday);
+  assert(!s.sleep.lastNight && s.hrv.d === day(-2) && s.form.now === -5, "icu numbers: an old night isn't last night's");
+  assert(icuSnapshot([], tday) === null && icuSnapshot([{ id: tday, steps: 400 }], tday) === null && icuSnapshot([{ id: tday, hrv: 60 }], tday).hrv.norm === null, "icu numbers: nothing recorded is nothing, one day has no norm");
+
+  MOCKW = [...month, bad];
+  store.delete(keyI);
+  resetQuiet();
+  await refreshReadiness(env, { cred: "ownerkey" }, tday);
+  let html = await page();
+  assert(["sleep", "hrv", "rhr", "form"].every((id) => html.includes(`id="${id}"`)) && html.includes("−25% on your 60") && html.includes("+6 on your 50") && html.includes("Slept okay, HRV below your norm.") && html.includes('class="ring') && html.includes("/setup#garmin") && !html.includes("Body Battery, last 24"), "with a plan and no Garmin key the page has the score, sleep, HRV, resting HR and form");
+  html = await page("/watts-next/");
+  assert(html.includes('class="rmini three"') && html.includes("All details"), "and Today the small numbers");
+  MOCKW = month.map(({ sleepScore, ...x }) => x).concat({ id: tday, sleepSecs: 7 * 3600 });
+  await refreshReadiness(env, { cred: "ownerkey" }, tday);
+  html = await page();
+  assert(html.includes("7h 00m") && html.includes("Slept 7h 00m."), "a watch with no sleep score: the hours");
+
+  // No plan: the first visit doesn't wait, then has the score Today's suggestion goes by.
+  store.delete("train:plan");
+  store.delete(keyI);
+  resetQuiet();
+  MOCKW = [...month, bad];
+  html = await page();
+  assert(html.includes('id="snap-wait"') && html.includes("from Intervals.icu…") && html.includes("/rides/check?snap=1"), "no plan: the first visit says the data is on its way");
+  assert((await check()).changed === true, "no plan: it comes in after the page shows");
+  html = await page();
+  assert(html.includes('class="ring') && html.includes("HRV 45 ms") && html.includes('id="form"') && !html.includes('id="snap-wait"') && !html.includes("Leave out"), "no plan: the score, its reasons and the numbers");
+  assert((await check()).changed === false, "no plan: not read again within 5 minutes");
+
+  // Nothing recovery-related in Intervals.icu.
+  store.delete(keyI);
+  resetQuiet();
+  MOCKW = [];
+  assert((await check()).changed === false && (await page()).includes('id="snap-wait"'), "nothing in Intervals.icu: nothing to reload for");
+  html = await (await req("/watts-next/readiness")).text();
+  assert(html.includes("no sleep, HRV or resting HR for you yet") && html.includes('/watts-next/setup"') && !html.includes("Garmin key in"), "and the page says how to connect a watch");
+
+  MOCKW = savedW;
+  store.set("train:plan", plan0);
+  icu0 ? store.set(keyI, icu0) : store.delete(keyI);
+  resetQuiet();
 }
 {
   // Great with nothing eased: Today offers a longer take on the ride; taking it comes back to Today, with Bring back.
@@ -3592,8 +3650,13 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   p = await open();
   assert(p && p.html.includes("/rides/check?ready=1&snap=1"), "and when a check is due, which then runs after the page shows");
 
-  // The day's first visit: nothing from Garmin yet.
+  // The day's first visit: nothing from Garmin yet, but Intervals.icu's numbers are in. Then not even those.
   store.delete(snapKeyT);
+  store.set("train:icu:" + tday, JSON.stringify({ date: tday, at: old, hrv: { d: tday, now: 61, norm: 60, lo: 56, hi: 64, pct: 2, days: [[tday, 61, 61]] } }));
+  setReady({ at: old });
+  p = await open();
+  assert(p && p.html.includes("Normal, average 60") && p.html.includes("Garmin itself has nothing for today yet") && !p.html.includes("/setup#garmin") && p.html.includes("snap=1"), "with a Garmin key and nothing from Garmin yet: Intervals.icu's numbers meanwhile");
+  store.delete("train:icu:" + tday);
   setReady(null);
   p = await open();
   assert(p && p.html.includes('id="snap-wait"') && p.html.includes("sk-graph")  && p.html.includes("/rides/check?snap=1'") && p.keep === "no", "the day's first visit says Garmin's data is on its way, and no copy of that page is kept");
@@ -4532,7 +4595,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     assert(sl.includes("Last 7 nights") && (sl.slice(sl.indexOf('class="chx days"')).match(/<span>[A-Z][a-z]</g) || []).length === 7 && (sl.match(/class="f-deep"/g) || []).length === 1, "sleep always shows 7 night slots, empty where there's no night");
   }
   const empty = await (await readinessPage({ base: "/watts-next", athlete: null }, null, null, T)).text();
-  assert(empty.includes("No Garmin data yet"), "without Garmin data the page says so");
+  assert(empty.includes("no sleep, HRV or resting HR for you yet"), "without any data the page says so");
   // Training effect per activity, kept per day and shown on activity details.
   const { putTE, getTE, teFor } = await import("./src/train/garminready.js");
   const { teLine, DoneWorkout: DW } = await import("./src/train/cards.js");

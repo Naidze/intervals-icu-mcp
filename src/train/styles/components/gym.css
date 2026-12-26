@@ -183,6 +183,12 @@ canvas[data-still] {
   touch-action: pan-y;
   outline-offset: -4px;
 }
+/* The Glow look stands in the dark, also on a light page. */
+@media (prefers-color-scheme: light) {
+  .stage.glow canvas {
+    background-color: #040506;
+  }
+}
 .stage canvas:active {
   cursor: grabbing;
 }

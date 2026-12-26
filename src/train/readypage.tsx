@@ -1,5 +1,6 @@
 // Readiness from Garmin: the compact stats on Today (ReadyMini) and the Readiness page (/readiness):
-// Body Battery as the big graph, then a row per metric that opens its chart. Drawn from the day's Garmin snapshot (garminready.js).
+// Body Battery as the big graph, then a row per metric that opens its chart. Drawn from the day's Garmin snapshot
+// (garminready.js), or without one from what Intervals.icu has (icuready.js): sleep, HRV, resting HR and form.
 
 import { addDays } from "../util.js";
 import { Hover } from "./graph.js";
@@ -204,13 +205,15 @@ const NowDot = ({ x, y }: { x: number; y: number }) => (
     <Dot x={x} y={y} cls="cdot now" />
   </>
 );
+// Garmin gives each night's stages; Intervals.icu only how long it was.
+const staged = (x: any) => x.deep != null;
 function SleepWeek({ nights, to }: { nights: any[]; to: string }) {
   // Always the last 7 nights up to `to`, one fixed slot each (oldest left); a night with no data is an empty slot.
   // Bar height = time in bed by stage, on an hours axis (left); the number on top is the sleep score, not the height.
   const n = 7, slots = Array.from({ length: n }, (_, i) => addDays(to, i - n + 1));
   const byD = new Map(nights.map((x) => [x.d, x]));
   const have = slots.map((d) => byD.get(d)).filter(Boolean);
-  const inBed = (x: any) => x.deep + x.light + x.rem + x.awake;
+  const inBed = (x: any) => (staged(x) ? x.deep + x.light + x.rem + x.awake : (x.secs || 0) / 60);
   const most = Math.max(480, ...have.map(inBed));
   // Room above the tallest bar for its score.
   const y = (m: number) => 100 - (m / (most * 1.16)) * 100;
@@ -218,12 +221,12 @@ function SleepWeek({ nights, to }: { nights: any[]; to: string }) {
   const bw = (W / n) * 0.56, mid = (i: number) => (i + 0.5) / n;
   const hov = slots.flatMap((d, i) => {
     const x = byD.get(d);
-    return x ? [{ x: mid(i), t: dShort(d), r: [["Score", x.score == null ? "–" : String(x.score), "z3"], ["Asleep", hm(x.deep + x.light + x.rem), "z1"], ["Deep", hm(x.deep), "s-deep"], ["Light", hm(x.light), "s-light"], ["REM", hm(x.rem), "s-rem"], ["Awake", hm(x.awake), "s-awake"]] }] : [];
+    return x ? [{ x: mid(i), t: dShort(d), r: [["Score", x.score == null ? "–" : String(x.score), "z3"], ["Asleep", hm(staged(x) ? x.deep + x.light + x.rem : inBed(x)), "z1"], ...(staged(x) ? [["Deep", hm(x.deep), "s-deep"], ["Light", hm(x.light), "s-light"], ["REM", hm(x.rem), "s-rem"], ["Awake", hm(x.awake), "s-awake"]] : [])] }] : [];
   });
   return (
     <Chart
       pts={hov}
-      label="Sleep stages in hours, last 7 nights, with each night's sleep score"
+      label={have.some(staged) ? "Sleep stages in hours, last 7 nights, with each night's sleep score" : "Hours of sleep, last 7 nights"}
       y={
         <div class="chlabels">
           {ticks.map((m) => <span class="chy" style={`top:${r1(y(m))}%`}>{m / 60}h</span>)}
@@ -243,6 +246,7 @@ function SleepWeek({ nights, to }: { nights: any[]; to: string }) {
       {slots.map((d, i) => {
         const x = byD.get(d);
         let at = 0;
+        if (x && !staged(x)) return <rect x={r1(mid(i) * W - bw / 2)} y={r1(y(inBed(x)))} width={r1(bw)} height={r1(100 - y(inBed(x)))} class="f-light" />;
         return x
           ? STAGES.map((k) => {
               if (!x[k]) return null;
@@ -412,6 +416,76 @@ function Metrics({ snap }: { snap: any }) {
   );
 }
 
+// ---------- without Garmin: what Intervals.icu has ----------
+const signedPct = (p: number) => `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p)}%`;
+// The verdicts follow readiness() (adapt.ts): what lowers the score there gets the orange dot here.
+const icuHrvWord = (h: any) => (h.norm == null ? "No norm yet" : h.off < 0 ? `${signedPct(h.pct)} on your ${h.norm}` : h.off > 0 ? `${signedPct(h.pct)}, above your ${h.norm}` : `Normal, average ${h.norm}`);
+const shortNight = (s: any) => (s.score != null && s.score < 60) || (s.secs != null && s.secs < 6.5 * 3600);
+type Stat = { id: string; kl: string; v: string; u: string; t: string; g?: Child };
+/** The compact stats on Today without Garmin's. None when Intervals.icu has no recovery data at all. */
+export function icuStats(icu: any): Stat[] {
+  if (!icu || !(icu.sleep || icu.hrv || icu.rhr)) return [];
+  const { sleep: s, hrv, rhr, date } = icu;
+  const none = (id: string, kl: string): Stat => ({ id, kl, v: "–", u: "no data", t: "" });
+  const scored = s?.score != null;
+  return [
+    s?.lastNight
+      ? { id: "sleep", kl: scored ? "Sleep score" : "Sleep", v: scored ? String(s.score) : hm(s.secs / 60), u: "", t: shortNight(s) ? "bad" : "good", g: <Spark vals={byDay(s.nights.map((n: any) => [n.d, scored ? n.score : n.secs]), date)} cls="bbs" /> }
+      : none("sleep", "Sleep"),
+    hrv?.d === date ? { id: "hrv", kl: "HRV", v: String(hrv.now), u: "ms", t: hrv.norm == null ? "" : hrv.off < 0 ? "bad" : "good", g: <Spark vals={byDay(hrv.days, date)} cls="hrvs" /> } : none("hrv", "HRV"),
+    rhr?.d === date ? { id: "rhr", kl: "Resting HR", v: String(rhr.now), u: "bpm", t: rhr.norm == null ? "" : rhr.now - rhr.norm >= 4 ? "bad" : "good", g: <Spark vals={byDay(rhr.days, date)} cls="rhrs" /> } : none("rhr", "Resting HR"),
+  ];
+}
+function IcuMetrics({ icu }: { icu: any }) {
+  const { sleep, hrv, rhr, form, date } = icu;
+  const cell = Object.fromEntries(icuStats(icu).map((x) => [x.id, x]));
+  const val = (id: string) => {
+    const c = cell[id];
+    return { id, v: c?.v ?? "–", u: !c || c.v === "–" ? "" : c.u, tone: c?.t ?? "", spark: c?.g };
+  };
+  const last = (d: string) => `Last on ${dShort(d)}`;
+  const week = sleep?.nights.filter((n: any) => n.secs && n.d > addDays(date, -7)) || [];
+  return (
+    <div class="mrows">
+      {sleep ? (
+        <Metric {...val("sleep")} name="Sleep" sub={!sleep.lastNight ? last(sleep.d) : sleep.score != null && sleep.secs ? hm(sleep.secs / 60) : "Last night"}>
+          {week.length ? (
+            <>
+              <h4>Last 7 nights</h4>
+              <SleepWeek nights={week} to={date} />
+              <p class="note sm">Bar height = hours of sleep{week.some((n: any) => n.score != null) ? ", number on top = that night's sleep score" : ""}. Under 6 h 30 lowers readiness.</p>
+            </>
+          ) : null}
+        </Metric>
+      ) : (
+        <Metric {...val("sleep")} name="Sleep" sub="No data yet" />
+      )}
+      {hrv ? (
+        <Metric {...val("hrv")} name="HRV" sub={hrv.d === date ? icuHrvWord(hrv) : last(hrv.d)}>
+          <LineChart rows={hrv.days} band={hrv.lo ? [hrv.lo, hrv.hi] : null} bandLabel={`Your normal ${hrv.lo}–${hrv.hi} ms`} cls="dots" to={date} label="HRV, last 4 weeks" unit=" ms" name="HRV" avgName="7-day avg" />
+          <p class="note sm">Dots = each day, dashed = 7-day average{hrv.lo ? ", green band = within 7% of your 4-week average. Below it lowers readiness" : ""}.</p>
+        </Metric>
+      ) : (
+        <Metric {...val("hrv")} name="HRV" sub="No data yet" />
+      )}
+      {rhr ? (
+        <Metric {...val("rhr")} name="Resting HR" sub={rhr.d === date ? rhrWord(rhr) : last(rhr.d)}>
+          <LineChart rows={rhr.days} band={null} cls="dots" to={date} label="Resting heart rate, last 4 weeks" unit=" bpm" name="Resting HR" avgName="7-day avg" />
+          <p class="note sm">Dots = each day, dashed = 7-day average. 4 bpm or more above your norm lowers readiness.</p>
+        </Metric>
+      ) : (
+        <Metric {...val("rhr")} name="Resting HR" sub="No data yet" />
+      )}
+      {form ? (
+        <Metric id="form" name="Form" sub={`Fitness ${form.ctl}, fatigue ${form.atl}`} v={signed(form.now)} tone={form.now < -20 ? "bad" : "good"} spark={<Spark vals={byDay(form.days, date)} cls="lds" />}>
+          <LineChart rows={form.days} cls="loadline" to={date} label="Form, last 4 weeks" name="Form" />
+          <p class="note sm">Fitness minus fatigue, from your training load. Below −20 lowers readiness; above +5 you're fresh.</p>
+        </Metric>
+      ) : null}
+    </div>
+  );
+}
+
 // One line under the title: the night, and when you're recovered.
 function readyLead(snap: any, r: any, tz: string) {
   const night: string[] = [], out: string[] = [];
@@ -431,17 +505,31 @@ function readyLead(snap: any, r: any, tz: string) {
   } else if (h != null) out.push(`About ${h} h of recovery left.`);
   return out.join(" ");
 }
+const icuLead = (icu: any) => {
+  const { sleep: s, hrv, date } = icu, out: string[] = [];
+  if (s?.lastNight) out.push(s.score != null ? (s.score >= 80 ? "slept well" : s.score >= 60 ? "slept okay" : "slept badly") : `slept ${hm(s.secs / 60)}`);
+  if (hrv?.d === date && hrv.norm != null) out.push(hrv.off < 0 ? "HRV below your norm" : hrv.off > 0 ? "HRV above your norm" : "HRV normal");
+  return out.length ? out[0].charAt(0).toUpperCase() + out.join(", ").slice(1) + "." : "";
+};
 // Reasons a row below already shows; the ones that lowered the score are always named.
 const IN_ROWS = /sleep|HRV|resting HR|Body Battery|recovery|stress/;
 
+const NoRecovery = ({ base }: { base: string }) => (
+  <p class="note">
+    Intervals.icu has no sleep, HRV or resting HR for you yet. They show up here once your watch, ring or app sends them there. <a href={`${base}/setup`}>How to connect it</a>
+  </p>
+);
+
 // The Readiness page.
-export function readinessPage({ base, athlete, url }: { base: string; athlete: any; url?: URL }, plan: any, snap: any, today: string, { fetched = false, loading = false }: any = {}) {
-  const r = plan?.readiness?.date === today ? plan.readiness : null;
+export function readinessPage({ base, athlete, url, owner }: { base: string; athlete: any; url?: URL; owner?: any }, plan: any, snap: any, today: string, { icu = null, loading = false }: any = {}) {
+  // Without a plan the score is the one Today's suggestion goes by, kept with Intervals.icu's numbers.
+  const r = plan ? (plan.readiness?.date === today ? plan.readiness : null) : icu?.ready || null;
+  const key = !!owner?.garminKey, shown = snap || icu;
   const bb = snap?.bb, q = url?.searchParams, tz = athlete?.timezone || "UTC";
-  const when = snap?.at ? new Date(snap.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }) : null;
+  const when = shown?.at ? new Date(shown.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }) : null;
   const day = new Date(today + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-  const lead = readyLead(snap, r, tz);
-  const reasons = (r?.reasons || []).filter((x: any) => x.delta < 0 || !snap || !IN_ROWS.test(x.text));
+  const lead = snap || !icu || r?.night?.ignored ? readyLead(snap, r, tz) : icuLead(icu);
+  const reasons = (r?.reasons || []).filter((x: any) => x.delta < 0 || !shown || !IN_ROWS.test(x.text));
   const offer = thresholdOffer(snap, athlete), done = q?.get("thr"), err = q?.get("threrr");
   return trainPage(
     base,
@@ -457,7 +545,7 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
           ))}
         </ul>
       ) : null}
-      {r ? <NightRow r={r} base={base} back="readiness" /> : null}
+      {r && plan ? <NightRow r={r} base={base} back="readiness" /> : null}
       {bb ? (
         <>
           <BbGraph bb={bb} />
@@ -498,15 +586,26 @@ export function readinessPage({ base, athlete, url }: { base: string; athlete: a
             <p class="note sm">{SRC}</p>
           </Fold>
         </>
+      ) : icu ? (
+        <>
+          <h2>What it's made of</h2>
+          <IcuMetrics icu={icu} />
+          {icu.sleep || icu.hrv || icu.rhr ? null : <NoRecovery base={base} />}
+          <Fold name="About these numbers" hint="Intervals.icu">
+            <p class="note sm">
+              They come from Intervals.icu: whatever your watch, ring or app sends there. Your norm is the average of the 4 weeks before.
+              {key ? " Garmin itself has nothing for today yet." : ""}
+            </p>
+          </Fold>
+          {key ? null : <ActRow title="Use a Garmin?" sub="Your own key adds Body Battery, stress and recovery time." button="Add key" href={`${base}/setup#garmin`} label="Add your Garmin key" />}
+        </>
       ) : loading ? (
-        <div id="snap-wait" role="status" data-none="Garmin has no data for today yet, or didn't answer. Try again in a minute.">
-          <p class="note">Getting today's data from Garmin…</p>
+        <div id="snap-wait" role="status" data-none={`${key ? "Garmin and Intervals.icu have" : "Intervals.icu has"} no data for today yet, or didn't answer. Try again in a minute.`}>
+          <p class="note">Getting today's data from {key ? "Garmin" : "Intervals.icu"}…</p>
           <Raw html={garminSkeleton} />
         </div>
       ) : (
-        <p class="note">
-          {fetched ? "Garmin didn't answer just now. Try again in a minute." : "No Garmin data yet today."} Add your Garmin key in <a href={`${base}/settings#garmin`}>Settings</a> if you haven't.
-        </p>
+        <NoRecovery base={base} />
       )}
       <script dangerouslySetInnerHTML={{ __html: OPEN_JS }} />
     </div>,
@@ -547,11 +646,9 @@ export function miniStats(snap: any) {
 // The compact stats on Today (under the readiness ring): a 3 x 2 grid (6 across on wide screens), each cell a
 // label, a dot (green good, orange worth a look, grey no verdict), the value and a tiny 2-week graph beside it.
 // Each opens its part of the Readiness page. Recovery has no graph.
-export function ReadyMini({ snap, base }: { snap: any; base: string }) {
-  const s = miniStats(snap);
-  if (!s.length) return null;
+export function ReadyMini({ stats: s, base }: { stats: Stat[]; base: string }) {
   return (
-    <div class="rmini">
+    <div class={`rmini${s.length === 3 ? " three" : ""}`}>
       {s.map((x) => (
         <a href={`${base}/readiness#${x.id}`} class={x.t}>
           <span>{x.kl}</span>

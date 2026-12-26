@@ -149,8 +149,8 @@ const FINER = {
   sumo: () => ({ toes: 40, gaze: 0.5 }),
   onerow: (k) => ({ hand: oneRow(k), gaze: 0.7 }), situppress: () => ({ gaze: 0.9 }),
   triext: (k) => ({ hand: overhead(k), shrug: -32 }),
-  // The elbows go out and down on a pull-up, ahead and down on a chin-up.
-  pullup: () => ({ el: [-0.25, -1, 0.65] }), chinup: () => ({ el: [1, -1, 0.15] }),
+  // The elbows go down, ahead and out (never up beside the ears) on a pull-up and a pulldown, more ahead on a chin-up.
+  pullup: () => ({ el: [0.5, -1, 0.4] }), latpull: () => ({ el: [0.4, -1, 0.4] }), chinup: () => ({ el: [1, -1, 0.15] }),
   ...Object.fromEntries("gluteb bridge gmarch hamwalk".split(" ").map((id) => [id, () => ({ gaze: 0.62 })])),
   ...Object.fromEntries("child dog lats abwheel superman hollow".split(" ").map((id) => [id, () => ({ el: [-0.25, 0.1, 1] })])),
   // The elbows go back and out, above the hands.
