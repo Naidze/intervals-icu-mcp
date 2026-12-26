@@ -1,4 +1,4 @@
-// A new rider's first days: what Watts Next can already read (on the page that asks how they want to train), and a
+// A new rider's first days: the setup guide on the page that asks how they want to train, what Watts Next can already read (on Set up), and a
 // short list of first steps on top of Today until they're done or skipped.
 //
 // KV train:start { at, done: [step ids], off, keys }: made when the owner approves a rider (approveRider, rider.ts), so only
@@ -228,15 +228,20 @@ const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}
 const and = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] || "");
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+const onlyStrava = (acts: Seen["acts"]) => !!acts && acts.strava > acts.rides + acts.runs;
 /** Whether something is missing that the setup guide helps with. What Intervals.icu didn't answer doesn't count. */
 export const setupMissing = (athlete: any, { acts, body }: Seen) =>
-  (!!acts && (!(acts.rides + acts.runs) || acts.strava > acts.rides + acts.runs)) || !!(body && !body.length) || !!(athlete && !(athlete.ftp || athlete.runPace || athlete.myPace));
+  (!!acts && !(acts.rides + acts.runs)) || onlyStrava(acts) || !!(body && !body.length) || !!(athlete && !(athlete.ftp || athlete.runPace || athlete.myPace));
 
 /** The setup guide on top of the first page, while something is missing. */
-export const SetupCard = ({ base }: { base: string }) => (
+export const SetupCard = ({ base, seen }: { base: string; seen: Seen }) => (
   <section class="fsteps news" aria-labelledby="setup-h">
     <h2 id="setup-h">First, get set up</h2>
-    <p>Connect Garmin, Wahoo, MyWhoosh or what you use, so your training comes in and your workouts go out. The guide shows each step.</p>
+    <p>
+      {onlyStrava(seen.acts)
+        ? "Your activities come from Strava, which doesn't let Intervals.icu pass them on. Connect your watch or bike computer directly. The guide shows each step."
+        : "Connect Garmin, Wahoo, MyWhoosh or what you use, so your training comes in and your workouts go out. The guide shows each step."}
+    </p>
     <a class="btn small" href={`${base}/setup`}>
       Open setup guide
     </a>
@@ -268,7 +273,7 @@ export function SeenRows({ base, athlete, seen }: { base: string; athlete: any; 
   return (
     <section class="seenlist">
       <h2>What Watts Next can see</h2>
-      {!a ? null : a.strava > total ? (
+      {!a ? null : onlyStrava(a) ? (
         <Item ok={false} title="Your activities come from Strava" href={`${base}/setup#connect`} button="Connect">
           Strava doesn't let Intervals.icu pass them on. Connect your watch or bike computer to Intervals.icu directly. You can start your plan now.
         </Item>

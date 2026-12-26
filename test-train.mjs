@@ -3132,19 +3132,21 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const startOf = () => JSON.parse(store.get("train:u:i2:start") || "null");
   const [actsWere, wellnessWas] = [MOCKA, MOCKW];
   const strava = Array.from({ length: 5 }, (_, i) => ({ id: "s" + i, source: "STRAVA", start_date_local: "2026-11-20T08:00:00", _note: "STRAVA activities are not available via the API" }));
-  const first = async (acts, wellness) => { MOCKA = acts; MOCKW = wellness; return (await req("/watts-next/")).text(); };
+  const first = async (acts, wellness, page = "") => { MOCKA = acts; MOCKW = wellness; return (await req("/watts-next/" + page)).text(); };
   assert(startOf()?.done.length === 0 && !store.has("train:start"), "a rider just let in gets first steps, the owner doesn't");
   html = await first([], []);
-  assert(html.includes("Welcome, ") && html.includes("What Watts Next can see") && html.includes("No rides or runs yet") && html.includes("No sleep or recovery data yet") && html.includes("Just tell me what to do today"), "a new rider's first page says what is missing beside the ways to train");
+  assert(html.includes("Welcome, ") && !html.includes("What Watts Next can see") && html.includes("Just tell me what to do today"), "a new rider's first page has the ways to train");
   assert(html.indexOf("Open setup guide") > 0 && html.indexOf("Open setup guide") < html.indexOf("How do you want to train?") && html.split('"/watts-next/setup"').length === 2, "with the setup guide on top while something is missing");
   {
     const { setupMissing } = await import("./src/train/firststeps.js");
     const acts = { rides: 5, runs: 0, strava: 0 }, body = ["sleep"];
     assert(!setupMissing({ ftp: 200 }, { acts, body }) && !setupMissing({ ftp: 200 }, { acts: null, body: null }) && setupMissing({}, { acts, body }) && setupMissing({ ftp: 200 }, { acts: { ...acts, strava: 9 }, body }) && setupMissing({ ftp: 200 }, { acts, body: [] }), "and not when everything is there or nothing is known");
   }
+  html = await first([], [], "setup");
+  assert(html.includes("What Watts Next can see") && html.includes("No rides or runs yet") && html.includes("No sleep or recovery data yet"), "the setup guide says what is missing");
   html = await first(strava, []);
   assert(html.includes("Your activities come from Strava"), "a rider with only Strava activities hears why they're missing");
-  html = await first([{ type: "Run", moving_time: 1800 }, { type: "Run", moving_time: 1800 }], [{ id: new Date().toISOString().slice(0, 10), sleepSecs: 25000, hrv: 60 }]);
+  html = await first([{ type: "Run", moving_time: 1800 }, { type: "Run", moving_time: 1800 }], [{ id: new Date().toISOString().slice(0, 10), sleepSecs: 25000, hrv: 60 }], "setup");
   assert(html.includes("2 runs in the last 90 days") && html.includes("A short history is fine") && html.includes("No threshold pace yet") && html.includes("Sleep and HRV") && !html.includes("FTP 2"), "a runner sees their runs and pace, not an FTP");
   [MOCKA, MOCKW] = [[], []];
   r = await post("/watts-next/plan", { type: "fitness", level: "beginner", day2: "60", day6: "90" });
