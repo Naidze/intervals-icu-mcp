@@ -1,6 +1,7 @@
 // Watts Next's Settings (the owner's and a rider's). Signing in and waiting for approval: welcomepage.tsx.
 // The handlers that save what these forms send stay in index.ts.
 
+import { ClaudeKeySteps, GARMIN_KEY_URL, GarminKeySteps } from "./connectguide.js";
 import { RideTargetsCard } from "./ridetargets.js";
 import { MCP_URL } from "../config.js";
 import { agreedOn } from "./consent.js";
@@ -516,14 +517,15 @@ async function usageRow(env: Env, claude: any, hasKey: boolean): Promise<Child> 
 // record (account.ts) and used only by Watts Next; the connector's Garmin tools have their own key, added at its /garmin
 // page. Garmin's terms say a Personal API key is for its owner's own use,
 // so riders confirm they understand that Watts Next stores theirs.
-const GARMIN_KEY_URL = "https://connect.garmin.com/app/settings/personalApiToken";
-const GARMIN_DONE: Record<string, string> = { removed: "Garmin key removed." };
+const GARMIN_DONE: Record<string, string> = { saved: "Garmin key saved.", removed: "Garmin key removed." };
 const RIDER_GARMIN_CONSENT = "I understand Garmin's terms say a Personal API key is for my own use, and that Watts Next, run by someone else, will store my key and use it only to read my own Garmin data. Garmin could revoke the key.";
 const GarminLink = () => (
   <a href={GARMIN_KEY_URL} target="_blank" rel="noopener">Garmin Connect → Personal API</a>
 );
 
-function GarminCard({ base, owner, url, rider = false }: { base: string; owner: any; url: URL; rider?: boolean }) {
+// back: "setup" on the Set up page (setup.tsx), which has the same two key cards.
+const Back = ({ to }: { to?: "setup" }) => (to ? <input type="hidden" name="back" value={to} /> : null);
+export function GarminCard({ base, owner, url, rider = false, back }: { base: string; owner: any; url: URL; rider?: boolean; back?: "setup" }) {
   const err = url.searchParams.get("garminerr");
   const done = GARMIN_DONE[url.searchParams.get("garmin")!];
   const flash = err ? <p class="err mt-0">{err}</p> : done ? <p class="ok mt-0">{done}</p> : null;
@@ -552,6 +554,7 @@ function GarminCard({ base, owner, url, rider = false }: { base: string; owner: 
           </div>
           <button id="grep" class="ghost small" type="button" hidden={open} onclick="this.hidden=true;var f=document.getElementById('grepf');f.hidden=false;f.querySelector('input[name=gkey]').focus()">Replace</button>
           <form method="post" action={`${base}/settings/garmin`} onsubmit="return confirm('Remove your Garmin key?')">
+            <Back to={back} />
             <input type="hidden" name="action" value="remove" />
             <button class="ghost small" type="submit">Remove</button>
           </form>
@@ -560,6 +563,7 @@ function GarminCard({ base, owner, url, rider = false }: { base: string; owner: 
           {uses} Read-only. Keys expire after up to a year: when it stops working, create a new one in <GarminLink /> and replace it here.
         </p>
         <form id="grepf" method="post" action={`${base}/settings/garmin`} class="mt-3" hidden={!open}>
+          <Back to={back} />
           <input type="hidden" name="action" value="save" />
           <KeyField label="New key" />
           <div class="row mt-3">
@@ -573,12 +577,12 @@ function GarminCard({ base, owner, url, rider = false }: { base: string; owner: 
   return (
     <form method="post" action={`${base}/settings/garmin`}>
       {flash}
-      <p class="note mt-0">Optional. Add your own Garmin Personal API key and {uses} Read-only: it can't change anything in Garmin.</p>
+      <p class="note mt-0">Optional, if you have a Garmin. Add your own Personal API key and {uses} Read-only: it can't change anything in Garmin.</p>
+      <GarminKeySteps />
+      <Back to={back} />
       <input type="hidden" name="action" value="save" />
       <KeyField label="Garmin API key" />
-      <p class="note">
-        Create one in <GarminLink />. It's used only to read your own data.
-      </p>
+      <p class="note">It's used only to read your own data.</p>
       {rider ? (
         <label class="opt mt-3">
           <input type="checkbox" name="consent" value="1" required />
@@ -595,9 +599,6 @@ function GarminCard({ base, owner, url, rider = false }: { base: string; owner: 
 // Coach AI: a rider's own Anthropic key, so their coach chat uses Claude Haiku (paid by them, not the owner).
 // Same pattern as GarminCard: Connected + Replace / Remove, or the key field with what it's for and how it's kept.
 const CLAUDE_DONE: Record<string, string> = { saved: "Key saved. Your coach now uses Claude Haiku 5.5.", removed: "Anthropic key removed. The coach uses the free models again." };
-const ClaudeLink = () => (
-  <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Anthropic Console → API Keys</a>
-);
 const CLAUDE_PRIVACY = "Your key is stored encrypted, used only for your own coach and sent only to Anthropic. Nobody else's chat uses it, and you can remove it any time.";
 // "Claude this month": answers, tokens and the estimated cost at list price, from the rider's own count.
 const fmtTokens = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
@@ -614,7 +615,7 @@ function ClaudeUse({ use }: { use: any }) {
 // claudeKey (from index.ts): { source: "saved", savedAt } for a key saved here, { source: "secret" } when the owner's
 // chat uses the ANTHROPIC_API_KEY Cloudflare secret, or null. The owner saves a key here too (KV train:claude-key);
 // a saved key wins over the secret, so the secret can be deleted.
-function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse = true }: { base: string; url: URL; use: any; claudeKey: any; isOwner?: boolean; showUse?: boolean }) {
+export function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse = true, back }: { base: string; url: URL; use: any; claudeKey: any; isOwner?: boolean; showUse?: boolean; back?: "setup" }) {
   const err = url.searchParams.get("claudeerr");
   const done = CLAUDE_DONE[url.searchParams.get("claude")!];
   const flash = err ? <p class="err mt-0">{err}</p> : done ? <p class="ok mt-0">{done}</p> : null;
@@ -627,6 +628,7 @@ function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse = true
   );
   const ReplaceForm = ({ open, label, button }: { open: boolean; label: string; button: string }) => (
     <form id="crepf" method="post" action={`${base}/settings/claude`} class="mt-3" hidden={!open}>
+      <Back to={back} />
       <input type="hidden" name="action" value="save" />
       <KeyField label={label} />
       <div class="row mt-3">
@@ -649,6 +651,7 @@ function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse = true
           </div>
           <button id="crep" class="ghost small" type="button" hidden={open} onclick={reveal}>Replace</button>
           <form method="post" action={`${base}/settings/claude`} onsubmit="return confirm('Remove your Anthropic key? The coach goes back to the free models.')">
+            <Back to={back} />
             <input type="hidden" name="action" value="remove" />
             <button class="ghost small" type="submit">Remove</button>
           </form>
@@ -680,11 +683,11 @@ function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse = true
     <form method="post" action={`${base}/settings/claude`}>
       {flash}
       <p class="note mt-0">Optional. The coach runs on free AI models, which are sometimes slow or busy. Add your own Anthropic API key and the chat and workout photos use Claude Haiku 5.5 (and Today's note, the morning review and plan builds fall back to it when the free model fails): quicker and more reliable, usually well under $1 a month, billed to you by Anthropic.</p>
+      <ClaudeKeySteps />
+      <Back to={back} />
       <input type="hidden" name="action" value="save" />
       <KeyField label="Anthropic API key" />
-      <p class="note">
-        Create one in <ClaudeLink />, add a few dollars of credit, and set a monthly spend limit there so it can never cost more. {privacy}
-      </p>
+      <p class="note">{privacy}</p>
       <div class="cardfoot">
         <span>Checked with Anthropic before it's saved.</span>
         <button class="small" type="submit">Use my key</button>
@@ -815,6 +818,7 @@ export async function settingsPage(ctx: any) {
         </Row>
       </Group>
       <Group id="connections" title="Connections">
+        <ActRow title="Setup guide" sub="How to connect your devices and add your keys, step by step" button="Open" href={`${base}/setup`} />
         <Row id="icu" title="Intervals.icu" value={athlete ? "Connected" : owner ? "Not answering" : "Not connected"} tone={athlete ? "good" : "warn"}>
           {pick ? <AccountPick base={base} choices={choices} owner={owner} /> : null}
           <p class="note mt-0">{about}</p>

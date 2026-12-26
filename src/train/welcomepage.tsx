@@ -149,7 +149,7 @@ export function loginPage(base: string, env: Env, err = "", status = 200, cookie
           <ol class="w-steps">
             <li>
               <b>Sign in with Intervals.icu</b>
-              <span>Your rides, sleep and recovery come from there, and your workouts go on its calendar. New to it? <a href="https://intervals.icu">Make an account</a> and connect your watch or bike computer first.</span>
+              <span>Your rides, sleep and recovery come from there, and your workouts go on its calendar. New to it? <a href="https://intervals.icu">Make an account</a> and <a href={`${base}/connect`}>connect your devices</a> first.</span>
             </li>
             <li>
               <b>Wait to be let in</b>
@@ -244,7 +244,8 @@ export function waitingPage(base: string, rec: any, mail: { email: string | null
           </li>
         </ol>
         <div class="w-rows">
-          <ActRow title="Look around while you wait" sub="The demo shows the whole app with a made-up rider." button="Open demo" href={DEMO} />
+          <ActRow title="Connect your devices while you wait" sub="Garmin, Wahoo, Zwift, MyWhoosh and others, step by step." button="Show me how" href={`${base}/connect`} />
+          <ActRow title="Look around" sub="The demo shows the whole app with a made-up rider." button="Open demo" href={DEMO} />
           <ActRow title="Sign out" sub="Your request stays, so you can sign in again later." button="Sign out" action={`${base}/logout`} />
           <ActRow title="Changed your mind?" sub="Deletes your request and everything Watts Next keeps about you." button="Delete" action={`${base}/settings/delete`} />
         </div>

@@ -47,6 +47,30 @@ export function learnNews({ base, athlete }: any, l: unknown) {
   );
 }
 
+/** The two optional keys and the Set up page: for riders who had their first steps before those spoke of the keys. */
+export function setupNews({ base, athlete, owner, claudeKey }: any) {
+  const garmin = !owner?.garminKey, claude = !claudeKey;
+  if (!athlete || (!garmin && !claude)) return null;
+  const G = "A Garmin key adds Body Battery, stress and Garmin-style readiness.", C = "An Anthropic key makes your coach quicker, usually for under $1 a month.";
+  return (
+    <section class="fsteps news" aria-labelledby="news-h">
+      <p class="eyebrow">New</p>
+      <h2 id="news-h">Get more out of Watts Next</h2>
+      <p>
+        {[garmin ? G : "", claude ? C : ""].filter(Boolean).join(" ")} {garmin && claude ? "Both are" : "It's"} optional, and the setup guide shows how.
+      </p>
+      <form method="post" action={`${base}/news`}>
+        <button class="small" type="submit" name="setup" value="open">
+          Show me how
+        </button>
+        <button class="ghost small" type="submit" name="setup" value="no">
+          No thanks
+        </button>
+      </form>
+    </section>
+  );
+}
+
 /** "Keep watts": the answer is saved as power, so the card doesn't come back. */
 export async function keepWatts(env: Env, athlete: any) {
   if (athlete?.hasMeter == null) await setRideBy(env, { meter: true, by: "power" });
