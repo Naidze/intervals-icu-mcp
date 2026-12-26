@@ -5,7 +5,7 @@ import { withFakeD1 } from "./test-d1.mjs";
 import { mdHtml } from "./src/train/markdown.js";
 import { WORKOUTS, CATEGORIES, cadenceOf, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
-import { adaptToday, isWeeklyStrength, applyLifts, applyRpe, greatRestore, longerOption, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
+import { adaptToday, isWeeklyStrength, applyLifts, applyRpe, greatRestore, freshOffer, longerOption, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
 import { askedDay, rideForDay, dailyNote, dayLines, datesIn, fixWrongDays, noteContradicts, noteWrongTomorrow, replyWrongDays, olderReply, plainNote, planContext, todayLine, tomorrowLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
@@ -3073,6 +3073,32 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const fresh = { log: [{ date: "2026-12-02", kind: "ai", text: `Changed 2026-12-02 from ${tempo.name} to ${easy.name}. Had strength 2026-11-30.` }] };
   const h3 = adaptedNote(fresh, [s2], "2026-12-02");
   assert(h3.includes("Had strength Mon 30 Nov.") && h3.includes(`Adjusted from <b>${tempo.name}</b>.`), "the reason for today's ride is shown with a plain date");
+}
+{
+  // An easier ride picked while tired stays, but Today offers the planned one back when the rider wakes up fresher.
+  const d0 = "2026-12-01", d1 = "2026-12-02", long = WORKOUTS.find((w) => w.id === "end-90"), hard = WORKOUTS.find((w) => w.id === "th-3x10");
+  const mk = (orig, then) => {
+    const p = { start: "2026-11-30", goal: { type: "fitness" }, days: {}, strength: [], weeks: [{ n: 1, start: "2026-11-30", phase: "base", sessions: [{ date: d1, workoutId: orig.id, role: "endurance", status: "planned" }] }], readiness: { date: d0, ...then } };
+    assert(!setWorkout(p, d1, "rec-60", d0).error, "easy spin picked for tomorrow");
+    return p;
+  };
+  const tired = { score: 58, band: "ease", checkin: { feel: 2 } };
+  const offer = (p, r) => freshOffer({ ...p, readiness: { date: d1, ...r } }, p.weeks[0].sessions[0], d1);
+  const p = mk(long, tired), s = p.weeks[0].sessions[0];
+  assert(s.adapted === "manual" && s.original === long.id && s.picked.on === d0 && s.picked.score === 58, "the pick keeps the day and its readiness");
+  let o = offer(p, { score: 78, band: "go" });
+  assert(o?.workout.id === long.id && o.why === "You're fresher than yesterday.", "fresher in the morning: the planned ride is offered back");
+  assert(offer(p, { score: 57, band: "ease", checkin: { feel: 4 } })?.why === "You feel good today.", "a Good check-in offers it too");
+  assert(!offer(p, { score: 60, band: "ease" }) && !offer(p, { score: 40, band: "rest", checkin: { feel: 5 } }) && !offer(p, { score: 80, band: "go", checkin: { feel: 2 } }) && !offer(p, { score: 80, band: "go", checkin: { feel: 5, sick: true } }), "no offer when still tired, resting or sick");
+  assert(!freshOffer(p, s, d1), "no offer without this morning's readiness");
+  assert(s.workoutId === "rec-60", "the offer itself changes nothing");
+  assert(!offer(mk(long, { score: 80, band: "go" }), { score: 90, band: "go" }), "a ride picked while fresh is left alone");
+  const h = mk(hard, tired);
+  assert(offer(h, { score: 78, band: "go" }), "a key session is offered back too");
+  h.strength = [2];
+  assert(!offer(h, { score: 78, band: "go" }), "but not the day after strength");
+  setWorkout(p, d1, long.id, d1);
+  assert(!offer(p, { score: 78, band: "go" }), "gone once it's back");
 }
 {
   // Other riders: sign in with Intervals.icu, wait for the owner's approval, then get their own plan.

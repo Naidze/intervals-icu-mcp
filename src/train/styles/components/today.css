@@ -246,6 +246,10 @@
   border-top: 1px solid var(--line);
   cursor: pointer;
 }
+/* The planned ride offered back (FreshOffer): room before the check-in's divider. */
+.tday .mtoday + .flash {
+  margin-bottom: 20px;
+}
 .mtoday > span {
   flex: 1 1 0;
   min-width: 0;
