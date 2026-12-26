@@ -192,7 +192,7 @@ p.sub {
 }
 
 /* Phones and tablets: a floating, rounded tab bar, Coach raised in the middle. Scrolling down shrinks it to
-   icons only (html.tabs-min, set by TABS_JS in layout.tsx); scrolling up brings it back. */
+   icons only, all in one line (html.tabs-min, set by TABS_JS in layout.tsx); scrolling up brings it back. */
 @media (max-width: 899px) {
   body.has-nav main {
     padding-bottom: calc(104px + env(safe-area-inset-bottom));
@@ -248,11 +248,15 @@ p.sub {
     gap: 0;
     justify-content: center;
   }
+  /* Small bar: the middle button sits level with the other icons, inside the bar. */
   html.tabs-min .tabs a.mid svg {
     width: 44px;
     height: 44px;
-    margin-top: -14px;
+    margin-top: 0;
     padding: 10px;
+    border-color: transparent;
+    background-clip: padding-box;
+    box-shadow: none;
   }
   .tabs a,
   .tabs button.tab {
