@@ -1005,6 +1005,20 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
     assert(strong.filter((e) => wk(e.d).phase === "peak" || wk(e.d).phase === "taper").every((e) => /keep|core/.test(e.id)) && strong.every((e) => e.d < addDays0(evDay, -2)), "gymplan: only holding on near the event, nothing in the last two days");
     const mob = all().filter((e) => e.id.startsWith("m-")), rideAt = (d) => allSessions(p).find((x) => x.date === d);
     assert(mob.length > 15 && mob.every((e) => !(rideAt(e.d) && AD.isHard(rideAt(e.d))) && !AD.isStrengthDay(p, e.d)) && p.weeks.every((w) => mob.filter((e) => wk(e.d) === w).length <= 2), "gymplan: half an hour of mobility at most twice a week, not on hard or strength days");
+    // Whatever weekday it starts on, neither another sync nor the next days add mobility to that week.
+    for (let i = 0; i < 7; i++)
+      for (const mobMin of [10, 30, 60]) {
+        const t = addDays0("2026-12-21", i), q = generatePlan(parseGoalForm(form({ type: "event", date: addDays0(t, 83), focus: "endurance", level: "intermediate", day2: "60", day3: "60", day4: "45", day6: "150", day7: "90", strength: ["1", "4"] }), t), t);
+        q.gymAuto = { days: [1, 4], mob: mobMin, fresh: true, kit: ["dumbbells"], from: t };
+        const week = () => JSON.stringify(Object.entries(q.gym || {}).filter(([d, l]) => d <= "2026-12-27" && l.some((e) => e.id.startsWith("m-"))).map(([d]) => d).sort());
+        GP.fillGym(q, t);
+        const first = JSON.stringify(q), days = week();
+        assert(days !== "[]", `gymplan: mobility in the first week (${mobMin} min from ${t})`);
+        GP.fillGym(q, t);
+        assert(JSON.stringify(q) === first, `gymplan: a second sync changes nothing (${mobMin} min from ${t})`);
+        for (let d = t; d <= "2026-12-27"; d = addDays0(d, 1)) GP.fillGym(q, d);
+        assert(week() === days, `gymplan: the next days add no mobility (${mobMin} min from ${t})`);
+      }
     // One day the coach's, one Watts Next's.
     p = mk({ days: [4], mob: 0, fresh: false });
     GP.fillGym(p, tdy);
