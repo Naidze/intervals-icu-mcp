@@ -249,6 +249,7 @@ export const Stage = ({ ids, label, full = false }: { ids: string[]; label: stri
         <Seg label="Look">
           <button type="button" data-look="athlete" aria-pressed="true">Athlete</button>
           <button type="button" data-look="muscles" aria-pressed="false">Muscles</button>
+          <button type="button" data-look="glow" aria-pressed="false">Glow</button>
         </Seg>
       </div>
     ) : null}
