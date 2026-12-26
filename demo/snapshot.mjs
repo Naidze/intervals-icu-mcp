@@ -79,8 +79,8 @@ const USERS = {
 const HR = process.env.DEMO_HR === "1";
 // Without an answer Today shows the "New" card about heart rate rides (DEMO_HR=new shows it).
 if (process.env.DEMO_HR !== "new") store.set("train:rideby", JSON.stringify({ meter: true, by: "power" }));
-// ... and the one about the lessons (DEMO_LEARN=new shows it).
-if (process.env.DEMO_LEARN !== "new") store.set("train:learn", JSON.stringify({ at: TODAY, read: [], off: true }));
+// ... and the one about the lessons (DEMO_LEARN=new shows it, =daily the question of the day).
+if (process.env.DEMO_LEARN !== "new") store.set("train:learn", JSON.stringify({ at: TODAY, read: process.env.DEMO_LEARN === "daily" ? ["easy", "zones", "test", "threshold", "load", "rest"] : [], off: process.env.DEMO_LEARN !== "daily" }));
 // ... and the one about the two keys and the setup guide (DEMO_SETUP=new shows it).
 if (process.env.DEMO_SETUP !== "new") store.set("train:start", JSON.stringify({ at: TODAY, done: [], off: true, keys: true }));
 if (/^(in|out)$/.test(process.env.DEMO_HR || "")) store.set("train:rideby", JSON.stringify({ meter: true, by: process.env.DEMO_HR === "out" ? "hr" : "power", in: true }));
