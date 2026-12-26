@@ -1,5 +1,7 @@
 // Pages for the plan: the plan overview and setting a goal. Today is in todaypage.tsx.
 
+import { MeterFields, planRidesBy, targetsOf } from "./ridetargets.js";
+import { rideByOf, setRideBy } from "./owner.js";
 import { addDays, plainDates } from "../util.js";
 import { longDur } from "./graph.js";
 import { ActRow, OpenRow, trainPage } from "./layout.js";
@@ -555,7 +557,7 @@ export const BUSY_DAILY = ["The AI coach is reviewing today", "Reading your read
 // The date is switched off while its goal isn't an event: a hidden date outside the limits would block the form.
 // iOS's date picker lets you pick past max, so a date too far away is explained as soon as it's picked.
 const RUN_EVENT_HINT = "A plan to race day: base, build and race-specific weeks, then a taper.";
-const GOAL_JS = `(function(){var f=document.getElementById('goal'),d=document.getElementById('ed'),m=document.getElementById('edmax'),w=document.getElementById('edfar');function up(){var r=f.sport.value==='run',e=(r?f.rtype.value:f.type.value)==='event',$=function(i){return document.getElementById(i)};$('ridegoal').hidden=r;$('rungoal').hidden=!r;$('ridefocus').hidden=r;$('runfocus').hidden=!r;$('event').hidden=!e;$('noevent').hidden=e;$('runrules').hidden=!r;if($('builder'))$('builder').hidden=r;f.querySelectorAll('.sn').forEach(function(s){s.textContent=s.dataset[r?'run':'ride']});$('en').placeholder=$('en').dataset[r?'run':'ride'];d.disabled=!e;}function far(){var v=d.value,x=!!v&&v>d.max;m.hidden=x;w.hidden=!x;if(!x)return;var o=new Date(v+'T12:00:00Z');o.setUTCDate(o.getUTCDate()-(o.getUTCDay()+6)%7-${(MAX_WEEKS - 1) * 7});w.textContent=${JSON.stringify(TOO_FAR)}.replace('{opens}',o.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}));}f.addEventListener('change',up);d.addEventListener('input',far);d.addEventListener('change',far);up();far();})();`;
+const GOAL_JS = `(function(){var f=document.getElementById('goal'),d=document.getElementById('ed'),m=document.getElementById('edmax'),w=document.getElementById('edfar');function up(){var r=f.sport.value==='run',e=(r?f.rtype.value:f.type.value)==='event',$=function(i){return document.getElementById(i)};$('ridegoal').hidden=r;$('rungoal').hidden=!r;$('metercard').hidden=r;$('ridefocus').hidden=r;$('runfocus').hidden=!r;$('event').hidden=!e;$('noevent').hidden=e;$('runrules').hidden=!r;if($('builder'))$('builder').hidden=r;f.querySelectorAll('.sn').forEach(function(s){s.textContent=s.dataset[r?'run':'ride']});$('en').placeholder=$('en').dataset[r?'run':'ride'];d.disabled=!e;}function far(){var v=d.value,x=!!v&&v>d.max;m.hidden=x;w.hidden=!x;if(!x)return;var o=new Date(v+'T12:00:00Z');o.setUTCDate(o.getUTCDate()-(o.getUTCDay()+6)%7-${(MAX_WEEKS - 1) * 7});w.textContent=${JSON.stringify(TOO_FAR)}.replace('{opens}',o.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}));}f.addEventListener('change',up);d.addEventListener('input',far);d.addEventListener('change',far);up();far();})();`;
 
 const Radio = ({ name, value, label, checked, hint = "" }: { name: string; value: string; label: string; checked: boolean; hint?: string }) => (
   <label class="opt">
@@ -567,7 +569,7 @@ const Radio = ({ name, value, label, checked, hint = "" }: { name: string; value
   </label>
 );
 
-export function newPlanPage(base: string, today: string, err = "", prev: any = null, plan: any = null, ai = false, hist: History | null = null) {
+export function newPlanPage(base: string, today: string, err = "", prev: any = null, plan: any = null, ai = false, hist: History | null = null, athlete: any = null) {
   const v = (k: string, d = "") => prev?.get(k) ?? d;
   const sport = prev ? (prev.get("sport") === "run" ? "run" : "ride") : plan && isRunGoal(plan.goal) ? "run" : "ride";
   const run = sport === "run";
@@ -585,10 +587,13 @@ export function newPlanPage(base: string, today: string, err = "", prev: any = n
         <div class="card">
           <h2 class="first">Cycling or running?</h2>
           <div class="opts two">
-            <Radio name="sport" value="ride" label="Cycling" checked={!run} hint="Workouts in watts, from your FTP." />
+            <Radio name="sport" value="ride" label="Cycling" checked={!run} hint="Workouts in watts or heart rate." />
             <Radio name="sport" value="run" label="Running" checked={run} hint="Workouts in pace, from your threshold pace." />
           </div>
           <p class="note mb-0">One sport per plan. You can still put a single workout of the other sport on any day.</p>
+        </div>
+        <div class="card" id="metercard" hidden={run}>
+          <MeterFields now={targetsOf(athlete, prev)} />
         </div>
         <div class="card">
           <h2 class="first">What are you training for?</h2>
@@ -712,9 +717,18 @@ export async function createPlan(ctx: any, form: any, today: string) {
   const { env, base, owner, athlete } = ctx;
   const parsed: any = parseGoalForm(form, today);
   const ai = hasCoachAI(env);
-  if (parsed.error) return newPlanPage(base, today, parsed.error, form, null, ai);
+  if (parsed.error) return newPlanPage(base, today, parsed.error, form, null, ai, null, athlete);
   const old = await loadPlan(env);
+  // A running plan keeps the ride setting as it is, for a ride put on a day by hand.
+  const ride = isRunGoal(parsed.goal) ? null : rideByOf(form);
+  if (ride) await setRideBy(env, ride);
+  const rideBy = ride?.by || athlete?.rideBy || "power";
+  if (rideBy === "hr") parsed.goal.hr = true;
   const plan: any = generatePlan(parsed, today);
+  planRidesBy(plan, rideBy, athlete, ride ? !!ride.in : !!athlete?.meterIn);
+  // Days already said to be indoors or outdoors stay so.
+  const at = Object.entries(old?.rideAt || {}).filter(([d]) => d >= today);
+  if (at.length) plan.rideAt = Object.fromEntries(at);
   plan.ftpStart = athlete?.ftp || null;
   if (old) plan.past = pastRides(old, today); // so a ride debrief can still look back past a new plan
   carryGym(plan, old, today);

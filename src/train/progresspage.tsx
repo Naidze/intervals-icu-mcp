@@ -286,7 +286,7 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
     if (/Ride/.test(a.type || "")) hours += (a.moving_time || 0) / 3600;
     else if (isRun(a)) runHours += (a.moving_time || 0) / 3600;
   }
-  const ftpNow = athlete?.ftp;
+  const ftpNow = athlete?.hasMeter === false ? null : athlete?.ftp;
   // A running plan counts runs first and rides as cross-training, and shows threshold pace instead of FTP.
   const runPlan = plan.goal?.sport === "run";
   const paceNow = athlete?.runPace || athlete?.myPace;
@@ -366,7 +366,7 @@ export async function dailyProgressPage({ base, owner, athlete }: any, today: st
       {series.length > 1 ? <FitGraph series={series} /> : null}
       <HeroStats
         items={[
-          athlete?.ftp ? [`${athlete.ftp} W`, "FTP"] : null,
+          athlete?.ftp && athlete.hasMeter !== false ? [`${athlete.ftp} W`, "FTP"] : null,
           [`${rideH.toFixed(1)} h`, `Ridden, ${count(rides, "ride")}`],
           runs ? [`${runH.toFixed(1)} h`, `Run, ${count(runs, "run")}`] : null,
         ]}

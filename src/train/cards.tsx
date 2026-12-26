@@ -166,7 +166,7 @@ export function ScoreLine({ s, w = null }: { s: any; w?: Partial<Workout> | null
   const pct = (x: any) => (x == null ? "" : Math.round(x * 100) + "%");
   const mins = (sec: any) => Math.round((sec || 0) / 60);
   const parts = [
-    sc.power ? `${sc.by === "zones" ? "time in zones" : "steps"} ${pct(sc.exec)}` : a.ride?.run ? "from time and load" : "no power data, so from time and load",
+    sc.power ? `${sc.by === "hr" ? "time in heart rate zones" : sc.by === "zones" ? "time in zones" : "steps"} ${pct(sc.exec)}` : a.ride?.run ? "from time and load" : "no power data, so from time and load",
     w ? `time ${mins(a.time)} of ${mins(w.duration)} min ${pct(sc.dur)}` : `time ${pct(sc.dur)}`,
     w ? `TSS ${a.load} of ${w.tss} ${pct(sc.load)}` : `TSS ${pct(sc.load)}`,
   ];

@@ -8,7 +8,8 @@
 import { addDays } from "../util.js";
 import type { Day, Goal, Plan, Session, Week } from "../types.js";
 import { fitsPlan } from "./profile.js";
-import { libraryFor, workoutById } from "./workouts.js";
+import { placeOn } from "./place.js";
+import { HR_TEST, goesByHr, libraryFor, workoutById } from "./workouts.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LIMITS, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, hardCapFor, isRunGoal, profileFor, targetLevel, testWeeks } from "./methods.js";
 
 // Goal types and event kinds live in methods.js (the goal profiles); re-exported for the pages.
@@ -74,12 +75,49 @@ function recoveryWeeks(phases: any, isEvent: boolean) {
 // Hard session categories per phase and goal, in order of priority (the first one goes on the best day).
 const qualityFor = (phase: string|number, goal: Goal) => profileFor(goal).quality[phase] || ["vo2max"];
 
+// By heart rate, a goal built on sprints and short efforts has none left: its hard days train these instead.
+const HR_HARD = ["vo2max", "threshold", "sweetspot", "tempo"];
+
+/** Rides on a plan set by heart rate (goal.hr) that need power, from `from` on: each becomes one of the same kind and
+ *  about the same length that doesn't, or the nearest hard kind. Rides you picked or built yourself stay. With power only
+ *  indoors it goes by where each ride is: one swapped for a day outdoors comes back indoors (s.inside). Returns how many. */
+export function hrRidesOnly(plan: Plan, from: Day): number {
+  let n = 0;
+  for (const s of allSessions(plan)) {
+    if (s.status !== "planned" || s.date < from) continue;
+    const at = placeOn(plan, s.date);
+    if (s.inside && s.inside.to !== s.workoutId) delete s.inside; // changed since
+    if (at ? at === "in" : !plan.goal?.hr) {
+      if (s.inside && workoutById(s.inside.id)) {
+        s.workoutId = s.inside.id;
+        if (s.inside.role) s.role = s.inside.role;
+        n++;
+      }
+      delete s.inside;
+      continue;
+    }
+    const w = s.adapted !== "manual" ? workoutById(s.workoutId) : null;
+    if (!w || w.custom || goesByHr(w)) continue;
+    const mins = Math.round(w.duration / 60);
+    let to = w.cat === "endurance" ? enduranceFor(mins, mins, "", "ride", false, true) : null;
+    if (w.cat === "test" && workoutById(HR_TEST).duration <= Math.max(mins, minutesOn(plan, s.date)) * 60) to = workoutById(HR_TEST);
+    for (const cat of [w.cat, ...HR_HARD]) to ||= pickWorkout(cat, mins, w.level, [], [], [], "ride", true);
+    if (!to) continue;
+    if (at) s.inside = { id: w.id, to: to.id, ...(s.role ? { role: s.role } : {}) };
+    else delete s.focus;
+    if (s.role === "test" && to.cat !== "test") s.role = "quality";
+    s.workoutId = to.id;
+    n++;
+  }
+  return n;
+}
+
 // Pick the workout of a category that fits `minutes` and is closest to the target level.
 // `recent` workouts (the last few weeks') are allowed but count as 2 levels further away, so weeks don't repeat.
 // Workouts whose id holds one of `prefer` (the goal's signature sessions) count as 1.5 levels closer.
-// `sport` picks from the running library instead of the rides.
-export function pickWorkout(cat: string, minutes: number, level: number, avoid: any[] = [], recent: any[] = [], prefer: any[] = [], sport = "ride") {
-  const lib = libraryFor(sport);
+// `sport` picks from the running library instead of the rides; `hr` only rides that work by heart rate.
+export function pickWorkout(cat: string, minutes: number, level: number, avoid: any[] = [], recent: any[] = [], prefer: any[] = [], sport = "ride", hr = false) {
+  const lib = libraryFor(sport, hr);
   const fits = lib.filter((w: any) => w.cat === cat && w.duration <= minutes * 60 && !avoid.includes(w.id));
   const pool = fits.length ? fits : lib.filter((w: any) => w.cat === cat && w.duration <= minutes * 60);
   if (!pool.length) return null;
@@ -93,9 +131,9 @@ export function pickWorkout(cat: string, minutes: number, level: number, avoid: 
 // Longest endurance (or recovery) ride that fits, capped at `capMin`. With a `flavour` (an id fragment such as
 // "tempo" or "lowcad"), the longest endurance ride of that kind that fits, if there is one.
 // Runs: the longest easy run (or, with `long`, long run) that fits; flavours "strides", "prog", "mp".
-function enduranceFor(minutes: number, capMin: number, flavour = "", sport = "ride", long = false) {
+function enduranceFor(minutes: number, capMin: number, flavour = "", sport = "ride", long = false, hr = false) {
   const limit = Math.min(minutes, capMin) * 60;
-  const lib = libraryFor(sport);
+  const lib = libraryFor(sport, hr);
   const cat = sport === "run" ? (long ? "long" : "easy") : "endurance";
   const plain = sport === "run" ? (long ? /^run-long-\d+$/ : /^run-easy-\d+$/) : /^end-\d+$/;
   const longest = (list: any) => (list.length ? list.reduce((a: any, b: any) => (b.duration > a.duration ? b : a)) : null);
@@ -190,6 +228,8 @@ export function buildWeek({ weekStart, phase, recovery, weekInPhase, goal, level
   const easyMax = run ? prof.easyMax[level] || 50 : 90;
   const easyCap = recovery || phase === "taper" ? Math.min(easyMax, run ? 40 : 60) : easyMax;
   const afterHardCap = run ? 40 : 60;
+  // Rides set by heart rate: only those that work without power.
+  const hr = !run && !!goal?.hr;
   const strengthMax = run ? 40 : LIMITS.strengthRideMax;
 
   const sessions: any = [];
@@ -203,19 +243,22 @@ export function buildWeek({ weekStart, phase, recovery, weekInPhase, goal, level
     if (qi >= 0) {
       // If nothing of that type fits the time, try the other hard types, then fall back to endurance.
       const fit = Math.min(mins, phase === "taper" ? 70 : mins);
-      for (const cat of [cats[qi], ...all]) if (!w) w = pickWorkout(cat, fit, target, used, recent, prof.prefer, sport);
+      for (const cat of [cats[qi], ...all, ...(hr ? HR_HARD : [])]) if (!w) w = pickWorkout(cat, fit, target, used, recent, prof.prefer, sport, hr);
       // Tests: non-event plans end with one to show the progress (FTP plans also test at the start of the build).
-      if (isTest && qi === 0) w = (workoutById(prof.test)?.duration <= mins * 60 ? workoutById(prof.test) : null) || pickWorkout("test", mins, 1, [], [], [], sport) || w;
+      if (isTest && qi === 0) {
+        const test = workoutById(hr ? HR_TEST : prof.test);
+        w = (test?.duration <= mins * 60 ? test : null) || pickWorkout("test", mins, 1, [], [], [], sport, hr) || w;
+      }
       role = w ? (w.cat === "test" ? "test" : "quality") : "endurance";
       if (!w) w = enduranceFor(mins, easyCap, "", sport);
     } else if (d === longDay && avail.length > 1) {
-      w = enduranceFor(mins, longCap, longFlavour, sport, true);
+      w = enduranceFor(mins, longCap, longFlavour, sport, true, hr);
       role = "long";
     } else {
       // The day after a hard session stays easy; otherwise a normal endurance ride.
       const afterHard = qDays.includes(d - 1) || strength.includes(d);
       const flav = !afterHard && !recovery && !easyFlavoured && prof.easy[phase];
-      w = afterHard || recovery ? enduranceFor(mins, Math.min(easyCap, afterHardCap), "", sport) : enduranceFor(mins, easyCap, flav || "", sport);
+      w = afterHard || recovery ? enduranceFor(mins, Math.min(easyCap, afterHardCap), "", sport) : enduranceFor(mins, easyCap, flav || "", sport, false, hr);
       if (flav && w?.id.includes(flav)) easyFlavoured = true;
       if (strength.includes(d) && mins > 45) w = enduranceFor(mins, strengthMax, "", sport);
       if (afterHard && mins <= 45 && !run) w = pickWorkout("recovery", mins, 5);
@@ -359,7 +402,7 @@ export function applyFocus(plan: Plan, from: Day, only: Week | null = null) {
     const mins = Math.round(was.duration / 60);
     const near = plan.weeks.filter((x) => x.n < w.n && x.n >= w.n - 4).flatMap((x) => x.sessions.map((y) => y.workoutId));
     const short = libraryFor(sport).filter((x: any) => x.cat === f.cat && x.duration < was.duration * 0.7).map((x: any) => x.id);
-    const to = pickWorkout(f.cat, mins + 5 <= minutesOn(plan, s.date) ? mins + 5 : mins, targetLevel(w.phase, nth, false, plan.level), short, near, [], sport);
+    const to = pickWorkout(f.cat, mins + 5 <= minutesOn(plan, s.date) ? mins + 5 : mins, targetLevel(w.phase, nth, false, plan.level), short, near, [], sport, !!plan.goal?.hr);
     if (!to || short.includes(to.id)) continue;
     out.push({ date: s.date, from: was.id, to: to.id });
     s.focus = { from: was.id, to: to.id };

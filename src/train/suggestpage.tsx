@@ -2,11 +2,13 @@
 // the actions (/suggest: send, another, easy). Buttons are footer rows (text left, one short button right), the
 // app's style.
 
+import { MeterFields, PlaceSwitch, targetsOf } from "./ridetargets.js";
 import { trainPage } from "./layout.js";
 import { PowerGraph, summaryLine } from "./graph.js";
 import { ReadyRing, TssTip } from "./cards.js";
 import { fuelFor } from "./fuel.js";
 import { Hero, HeroStats, WorkoutFolds } from "./todaypage.js";
+import { thrAt } from "./place.js";
 import { LEVELS, WEEKDAYS } from "./plan.js";
 import { longDur } from "./graph.js";
 import { unitsOf } from "./sport.js";
@@ -28,13 +30,13 @@ const Radio = ({ name, value, label, checked, hint = "" }: { name: string; value
 
 // The run share slider shows its words as it moves ("40% runs · 60% rides").
 const SETUP_JS = `(function(){var f=document.getElementById('sugg-setup');if(!f)return;var s=f.querySelector('input[name=share]'),o=document.getElementById('share-out'),box=document.getElementById('sharebox');
-function up(){var v=+s.value;o.textContent=v+'% runs · '+(100-v)+'% rides';box.hidden=f.sport.value!=='both';}s.addEventListener('input',up);f.addEventListener('change',up);up();})();`;
+function up(){var v=+s.value;o.textContent=v+'% runs · '+(100-v)+'% rides';box.hidden=f.sport.value!=='both';document.getElementById('metercard').hidden=f.sport.value==='run';}s.addEventListener('input',up);f.addEventListener('change',up);up();})();`;
 
 export function shareWords(p: Prefs) {
   return p.sport === "ride" ? "Rides only" : p.sport === "run" ? "Runs only" : `${100 - p.runShare}% rides, ${p.runShare}% runs`;
 }
 
-export function setupPage({ base }: any, state: SuggestState, hist: History | null, msg = "") {
+export function setupPage({ base, athlete }: any, state: SuggestState, hist: History | null, msg = "") {
   const p: Prefs = state.prefs || {
     sport: hist?.sport || "ride",
     runShare: hist && hist.sport === "both" ? hist.runShare : 30,
@@ -64,6 +66,9 @@ export function setupPage({ base }: any, state: SuggestState, hist: History | nu
               {p.runShare}% runs · {100 - p.runShare}% rides
             </p>
           </div>
+        </div>
+        <div class="card" id="metercard" hidden={p.sport === "run"}>
+          <MeterFields now={targetsOf(athlete)} />
         </div>
         <div class="card">
           <h2 class="first">When can you train?</h2>
@@ -135,7 +140,8 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null }: any, s
   const gs = gym && gymById(gym.id);
   const prefs = state.prefs!;
   const w = pick?.id ? workoutById(pick.id) : null;
-  const U = unitsOf(thr || ftp);
+  const U = unitsOf(thrAt(thr, pick?.place) || ftp);
+  const place = thr?.rideIn && pick?.sport === "ride" ? pick.place || (thr.rideBy === "hr" ? "out" : "in") : null;
   const sent = url?.searchParams?.get("sent") === "1";
   const err = url?.searchParams?.get("err");
   const sportWord = pick?.sport === "run" ? "run" : "ride";
@@ -173,6 +179,7 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null }: any, s
           <HeroStats items={[ready?.hasData ? [ready.score, "Ready", `rt-${ready.band}`] : null, fuel?.per ? [fuel.per, "Carbs"] : null, [w.tss, <>TSS<TssTip /></>], [longDur(w.duration), "Time"]]} />
           <p class="sg-why">{pick.why}</p>
           <div class="sg-rows">
+            {place ? <PlaceSwitch at={place} action={`${base}/suggest`} fields={{ do: "place" }} swapped={pick.inside && workoutById(pick.inside)?.name} /> : null}
             <WorkoutFolds w={w} units={U(w)} />
             {pick.sent ? (
               <div class="cardfoot">

@@ -18,7 +18,7 @@ export function thresholdOffer(snap: any, athlete: any, skip: any = null) {
   if (!snap || !athlete) return [];
   const out = [];
   const gFtp = snap.ftp?.w, iFtp = athlete.ftp;
-  if (gFtp && gFtp !== iFtp && skip?.ftp !== gFtp) out.push({ key: "ftp", garmin: gFtp, icu: iFtp || null, unit: "W", from: snap.ftp.d || null });
+  if (gFtp && athlete.hasMeter !== false && gFtp !== iFtp && skip?.ftp !== gFtp) out.push({ key: "ftp", garmin: gFtp, icu: iFtp || null, unit: "W", from: snap.ftp.d || null });
   const gL = snap.hr?.lthr, iL = athlete.rideLthr || athlete.runLthr;
   if (gL && gL !== iL && skip?.lthr !== gL) out.push({ key: "lthr", garmin: gL, icu: iL || null, unit: "bpm", from: null });
   return out;

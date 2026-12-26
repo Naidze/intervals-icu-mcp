@@ -184,7 +184,7 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
     const t = p.toString();
     return `${base}/workouts${t ? "?" + t : ""}`;
   };
-  const unit = sport === "ride" ? "power in % of FTP" : thr?.pace ? `threshold ${fmtPace(paceAt(100, thr.pace))}/km` : "pace in % of threshold";
+  const unit = sport === "ride" && thr?.rideBy === "hr" ? "by heart rate; short sprints and bursts by feel" : sport === "ride" ? "power in % of FTP" : thr?.pace ? `threshold ${fmtPace(paceAt(100, thr.pace))}/km` : "pace in % of threshold";
   return trainPage(
     base,
     "Workouts",

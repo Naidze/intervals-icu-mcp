@@ -104,12 +104,16 @@ function hrZonesOf(first: any, second: any, list: any) {
 const MY_PACE = "train:runpace";
 // runBy: "hr" when the rider wants runs set by heart rate (% of LTHR) instead of pace (train:runby).
 const RUN_BY = "train:runby";
+// What rides are set by, and whether the rider has a power meter: { meter, by: "power" | "hr" }. Without a meter it's
+// always heart rate. in: only indoors (place.ts), and by says where they mostly ride (power: indoors, hr: outdoors).
+// Nothing saved: never asked, so power.
+const RIDE_BY = "train:rideby";
 // Heart rate zones the rider picked or set in Watts Next (train:hrzones, see hrmodels.ts), also written to
 // Intervals.icu (hrsync.ts).
 const MY_HR = "train:hrzones";
 async function withMyPace(env: Env, info: any) {
-  const [mine, by, hr] = await Promise.all([env.USERS.get(MY_PACE).catch(() => null), env.USERS.get(RUN_BY).catch(() => null), env.USERS.get<any>(MY_HR, "json").catch(() => null)]);
-  return { ...info, myPace: Number(mine) || null, runBy: by === "hr" ? "hr" : "pace", myHr: savedZones(hr) };
+  const [ride, mine, by, hr] = await Promise.all([env.USERS.get<any>(RIDE_BY, "json").catch(() => null), env.USERS.get(MY_PACE).catch(() => null), env.USERS.get(RUN_BY).catch(() => null), env.USERS.get<any>(MY_HR, "json").catch(() => null)]);
+  return { ...info, myPace: Number(mine) || null, rideBy: ride?.by === "hr" ? "hr" : "power", hasMeter: ride ? ride.meter !== false : null, meterIn: !!ride?.in, runBy: by === "hr" ? "hr" : "pace", myHr: savedZones(hr) };
 }
 // The zones runs use: the rider's own from Watts Next (with Intervals.icu's zone names, and the LTHR to send them
 // as % of LTHR, since Intervals.icu's "Z2 HR" would use its own zones), else Intervals.icu's.
@@ -119,6 +123,22 @@ export function runHrZones(athlete: any) {
   // Intervals.icu's Run settings have the same zones: "Z2 HR" means the same there.
   if (icu?.from === "run" && JSON.stringify(icu.max) === JSON.stringify(own.max)) return { ...icu, names: own.names.length ? own.names : icu.names };
   return { max: own.max, names: own.max.map((_: any, i: number) => own.names[i] || icu?.names?.[i] || DEFAULT_HR_NAMES[i] || ""), from: "watts", lthr: athlete?.runLthr || null };
+}
+/** The zones rides by heart rate use, kept the same way (from "ride": Intervals.icu's Ride settings have them). */
+export function rideHrZones(athlete: any) {
+  const own = ownZones(athlete, "ride"), icu = athlete?.rideHr;
+  if (!own) return icu ? { ...icu, lthr: athlete?.rideLthr || null } : null;
+  if (icu?.from === "ride" && JSON.stringify(icu.max) === JSON.stringify(own.max)) return { ...icu, lthr: athlete?.rideLthr || null };
+  return { max: own.max, names: own.names, from: "watts", lthr: athlete?.rideLthr || athlete?.runLthr || null };
+}
+export type RideTargets = { meter: boolean; by: "power" | "hr"; in?: boolean };
+export const setRideBy = (env: Env, to: RideTargets) => env.USERS.put(RIDE_BY, JSON.stringify({ meter: to.meter, by: to.meter ? to.by : "hr", ...(to.meter && to.in ? { in: true } : {}) }));
+/** What a form with MeterFields says, or null when it wasn't on the form. */
+export function rideByOf(form: any): RideTargets | null {
+  const m = form.get("meter");
+  if (m === "in") return { meter: true, in: true, by: form.get("rideat") === "out" ? "hr" : "power" };
+  if (m !== "yes" && m !== "no") return null;
+  return { meter: m === "yes", by: m === "no" || form.get("rideby") === "hr" ? "hr" : "power" };
 }
 export const DEFAULT_HR_NAMES = ["Recovery", "Aerobic", "Tempo", "SubThreshold", "SuperThreshold", "Aerobic Capacity", "Anaerobic"];
 export const setRunBy = (env: Env, by: string) => (by === "hr" ? env.USERS.put(RUN_BY, "hr") : env.USERS.delete(RUN_BY));
@@ -133,6 +153,10 @@ export const thresholds = (athlete: any) => ({
   lthr: athlete?.runLthr || null,
   runBy: athlete?.runBy === "hr" && athlete?.runLthr ? "hr" : "pace",
   hrZones: runHrZones(athlete),
+  rideBy: athlete?.rideBy || "power",
+  rideIn: !!athlete?.meterIn,
+  rideLthr: athlete?.rideLthr || athlete?.runLthr || null,
+  rideHr: rideHrZones(athlete),
   // The rider's own zones for "Time in zones" (null: Intervals.icu's).
   hrTops: ownTops(athlete),
 });

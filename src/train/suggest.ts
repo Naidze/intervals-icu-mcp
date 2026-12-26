@@ -9,7 +9,8 @@
 
 import { addDays } from "../util.js";
 import { isHardCat } from "./methods.js";
-import { libraryFor } from "./workouts.js";
+import type { Place } from "./place.js";
+import { goesByHr, libraryFor, workoutById } from "./workouts.js";
 import { isRunActivity, isRideActivity } from "./sport.js";
 import { intervals } from "../intervals/api.js";
 import { readiness } from "./adapt.js";
@@ -25,6 +26,8 @@ export interface Prefs {
   runShare: number; // 0-100, % of suggestions that are runs when sport is "both"
   minutes: Record<string, number>; // ISO weekday "1".."7" -> minutes (0 = rest day)
   level: "beginner" | "intermediate" | "advanced";
+  /** Rides by heart rate: only suggest those that work without power. Kept in step with the ride targets setting. */
+  hr?: boolean;
   /** Strength sessions a week (0: none, or the rider's own coach plans them) and mobility minutes a session. */
   gym?: { strength: 0 | 1 | 2; mob: 0 | 10 | 30 | 60 };
 }
@@ -37,6 +40,9 @@ export interface Pick {
   why: string;
   sent?: boolean;
   at?: string;
+  /** Power only indoors: where this ride is, when the rider said so, and the ride it stands in for outdoors. */
+  place?: Place;
+  inside?: string;
 }
 export interface SuggestState {
   prefs: Prefs | null;
@@ -176,7 +182,7 @@ export function pickWorkout(prefs: Prefs, sport: "ride" | "run", kind: Pick["kin
     const last = (c: string) => Object.entries(picks).filter(([d, p]) => d < today && p.cat === c).map(([d]) => d).sort().at(-1) || "";
     cats = [...order].sort((a, b) => (last(a) < last(b) ? -1 : last(a) > last(b) ? 1 : order.indexOf(a) - order.indexOf(b)));
   }
-  const lib = libraryFor(sport);
+  const lib = libraryFor(sport, !!prefs.hr);
   for (let ci = 0; ci < cats.length; ci++) {
     const pool = lib.filter((w: any) => w.cat === cats[ci] && w.duration <= (mins + 5) * 60 && w.duration >= Math.min(mins, 30) * 0.6 * 60 && (!isHardCat(w.cat) || w.level <= LEVEL_CAP[prefs.level]));
     if (!pool.length) continue;
@@ -210,6 +216,23 @@ export function suggestToday(state: SuggestState, recent: Recent, ready: any, ch
   const pick: Pick = { id: w?.id || null, seed, kind: w || kind === "rest" ? kind : "rest", sport, cat: w?.cat || null, why, at: new Date().toISOString() };
   state.picks[today] = pick;
   return pick;
+}
+
+/** Today's pick for a ride indoors (watts) or outdoors (heart rate), for a rider with power only indoors. One that needs
+ *  power is changed for one of the same kind outdoors, and comes back indoors. */
+export function pickAt(state: SuggestState, pick: Pick, place: Place, today: string): Pick {
+  const out: Pick = { ...pick, place };
+  if (pick.sport !== "ride" || !pick.id) return (state.picks[today] = out);
+  const w = workoutById(pick.id);
+  if (place === "in" && pick.inside) {
+    out.id = pick.inside;
+    out.cat = workoutById(pick.inside)?.cat || pick.cat;
+    delete out.inside;
+  } else if (place === "out" && w && !goesByHr(w)) {
+    const to = pickWorkout({ ...state.prefs!, hr: true }, "ride", pick.kind, state.picks, today, pick.seed);
+    if (to) Object.assign(out, { id: to.id, cat: to.cat, inside: w.id });
+  }
+  return (state.picks[today] = out);
 }
 
 // Strength or mobility beside today's suggestion, when the rider asked for it: strength on easy and rest days with at

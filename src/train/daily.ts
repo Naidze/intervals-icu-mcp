@@ -16,6 +16,7 @@ import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { gymOn } from "./gym.js";
 import { sendSets } from "./gymlog.js";
 import { fillGym } from "./gymplan.js";
+import { rideByOn } from "./place.js";
 import { allSessions } from "./plan.js";
 import { perSecond, scoreRide } from "./score.js";
 import { debriefLine, debriefOf } from "./debrief.js";
@@ -217,7 +218,11 @@ export async function scoreDone(env: Env, owner: any, plan: Plan, acts: any, tod
     }
     const rideFtp = run ? null : main?.icu_ftp || ftp;
     const indoor = main?.type === "VirtualRide" || main?.type === "VirtualRun" || !!main?.trainer;
-    const r = scoreRide(w, { time: s.actual!.time, load: s.actual!.load, watts, ftp: rideFtp, zones: run ? null : zonesOf(main)?.p, indoor });
+    // A plan set by heart rate: its rides are judged by heart rate too, also when there is power (maybe only estimated).
+    // With power only indoors, where the ride really was decides, and the day keeps it.
+    if (plan.rideIn && !run && main) plan.rideAt = { ...plan.rideAt, [s.date]: indoor ? "in" : "out" };
+    const byHr = plan.rideIn ? rideByOn(plan, s.date) === "hr" || !watts?.length : !!plan.goal?.hr;
+    const r = scoreRide(w, { time: s.actual!.time, load: s.actual!.load, watts, ftp: rideFtp, zones: run ? null : zonesOf(main)?.p, indoor, ...(byHr && !run ? { hr, hrTops: main?.icu_hr_zones, watts: null, zones: null } : {}) });
     s.actual!.score = r.score;
     s.actual!.scored = { exec: r.exec, dur: r.dur, load: r.load, power: r.power, ...(r.by ? { by: r.by } : {}), ...(r.worst ? { worst: r.worst } : {}) };
     s.actual!.v = SCORE_V;
@@ -240,7 +245,7 @@ export async function scoreDone(env: Env, owner: any, plan: Plan, acts: any, tod
       };
     }
     // What happened inside the ride (debrief.ts), kept in the same record as its trace; a line of it for the coach.
-    const debrief = run ? null : debriefOf(w.steps, watts, hr, rideFtp);
+    const debrief = run || byHr ? null : debriefOf(w.steps, watts, hr, rideFtp);
     if (debrief) s.actual!.debrief = debriefLine(debrief);
     else delete s.actual!.debrief;
     if ((watts?.length && rideFtp) || hr?.length || speed?.some((v) => v > 0)) await env.USERS.put(rideKey(s.date), JSON.stringify({ step: TRACE_STEP, ftp: rideFtp, w: watts?.length && rideFtp ? traceOf(watts) : [], h: hr?.length ? traceOf(hr, true) : [], ...(speed?.some((v) => v > 0) ? { v: speedTrace(speed) } : {}), ...(debrief ? { d: debrief } : {}) }), { expirationTtl: 400 * 86400 }).catch(() => null);

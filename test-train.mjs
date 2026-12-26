@@ -3650,6 +3650,53 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(hev?.type === "Run" && hev.description.includes("- 10m 96-99% LTHR"), "Sync now sends the run with % LTHR targets");
   await post("/watts-next/settings/pace", { runby: "pace" });
   assert(!store.has("train:runby"), "and back to pace");
+
+  // Rides by heart rate: no power meter, from Settings.
+  {
+    const evs = () => calls.filter((c) => c.url.includes("/events/bulk")).flatMap((c) => JSON.parse(c.init.body)).filter((e) => e.type === "Ride" && !/^train-gym/.test(e.external_id));
+    calls.length = 0;
+    r = await post("/watts-next/settings/ride", { meter: "no", rideby: "power" });
+    assert(r.headers.get("location").includes("ride=saved") && store.get("train:rideby") === '{"meter":false,"by":"hr"}', "no power meter: saved, as heart rate");
+    assert((await loadPlan(env)).goal.hr === true && evs().length && evs().every((e) => / HR\b|LTHR/.test(e.description) && !/\n- \S+ (ramp )?\d+(-\d+)?%(\s|$)/.test(e.description)), "the plan's coming rides are sent again with heart rate targets");
+    html = await (await req("/watts-next/settings")).text();
+    assert(/name="meter" value="no" checked/.test(html) && !html.includes('id="ftpw"') && html.includes('id="ridelthr"'), "Settings: heart rate, no FTP, and asks for the threshold heart rate while there are no zones");
+    r = await post("/watts-next/settings/ride", { lthr: "12" });
+    assert(r.headers.get("location").includes("lthrerr=bad"), "a threshold heart rate that can't be right is refused");
+    calls.length = 0;
+    r = await post("/watts-next/settings/ride", { lthr: "168" });
+    assert(calls.some((c) => c.init?.method === "PUT" && String(c.init.body).includes('"lthr":168')), "the threshold heart rate goes to Intervals.icu");
+    html = await (await req("/watts-next/plan/new")).text();
+    assert(/name="meter" value="no" checked/.test(html), "the goal page remembers it");
+    html = await (await req("/watts-next/suggest/setup")).text();
+    assert(/name="meter" value="no" checked/.test(html), "and so does the daily suggestions setup");
+    html = await (await req("/watts-next/workouts/ss-2x20")).text();
+    assert(!/\d W</.test(html), "a ride's page has no watts");
+    for (const p of ["/", "/plan", "/progress", "/readiness", "/workouts", "/coach"]) assert((await req("/watts-next" + p)).status === 200, `hr rides: ${p} opens`);
+    calls.length = 0;
+    await post("/watts-next/settings/ride", { meter: "yes", rideby: "power" });
+    assert(!(await loadPlan(env)).goal.hr && evs().length && evs().every((e) => !/ HR\b/.test(e.description)), "back to power: watts again on the calendar");
+    // Power only indoors: one ride switched to outdoors and back.
+    r = await post("/watts-next/settings/ride", { meter: "in", rideat: "in" });
+    assert(store.get("train:rideby") === '{"meter":true,"by":"power","in":true}' && !(await loadPlan(env)).goal.hr, "power only indoors is saved, and the plan stays on power");
+    html = await (await req("/watts-next/settings")).text();
+    assert(/name="meter" value="in" checked/.test(html) && html.includes('id="ftpw"') && html.includes("Power indoors only"), "Settings shows it, with the FTP");
+    const ride = (await loadPlan(env)).weeks.flatMap((w) => w.sessions).find((s) => s.status === "planned" && s.date >= day && !/^run-/.test(s.workoutId) && (Date.parse(s.date) - Date.parse(day)) / 864e5 < 7);
+    assert(ride, "a planned ride to switch");
+    html = await (await req("/watts-next/day/" + ride.date)).text();
+    assert(/value="in" aria-pressed="true"/.test(html), "the day page has the switch, on indoors");
+    calls.length = 0;
+    await post("/watts-next/day/" + ride.date, { action: "place", at: "out" });
+    assert(evs().length === 1 && evs()[0].start_date_local.startsWith(ride.date) && / HR\b|LTHR|freeride/.test(evs()[0].description), "outdoors: only that ride is sent again, with heart rate");
+    html = await (await req("/watts-next/day/" + ride.date)).text();
+    assert(/value="out" aria-pressed="true"/.test(html) && !/\d W</.test(html.split('id="move"')[0]), "and its page has no watts");
+    calls.length = 0;
+    await post("/watts-next/day/" + ride.date, { action: "place", at: "in" });
+    assert(evs().length === 1 && !/ HR\b|LTHR/.test(evs()[0].description), "back indoors: watts again");
+    await post("/watts-next/settings/ride", { meter: "yes", rideby: "power" });
+    html = await (await req("/watts-next/day/" + ride.date)).text();
+    assert(!html.includes(`name="at"`) && (await post("/watts-next/day/" + ride.date, { action: "place", at: "out" })).headers.get("location").includes("err="), "no switch for riders with power on every ride");
+    store.delete("train:rideby");
+  }
   // Athlete info cached before running came in (no LTHR in it) is read again, and an LTHR set on another sport counts.
   store.set("train:athlete", JSON.stringify({ id: "i1", name: "Old cache", timezone: "Europe/Vilnius", ftp: 230 }));
   html = await (await req("/watts-next/settings")).text();
@@ -6075,6 +6122,118 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   ck = "";
   assert(!/Used Watts Next at|new address/.test(await (await ask(HOME + "/", {}, live)).text()), "move: the sign-in page doesn't bring up the old address");
 }
+// Rides by heart rate, for riders without a power meter.
+{
+  const { unitsFor } = await import("./src/train/sport.js");
+  const { HR_TEST, WORKOUTS, exportBy, goesByHr, libraryFor, toIntervalsText, workoutById } = await import("./src/train/workouts.js");
+  const { allSessions, generatePlan, hrRidesOnly, rebuildWeek, replanFuture } = await import("./src/train/plan.js");
+  const { eventFor, setRideTargets, syncKey } = await import("./src/train/sync.js");
+  const { hrExec, scoreRide } = await import("./src/train/score.js");
+  const { stepRows, powerGraph } = await import("./src/train/graph.js");
+  const { thresholds, rideByOf } = await import("./src/train/owner.js");
+  const { thresholdOffer } = await import("./src/train/garminthr.js");
+  const { pickWorkout: suggest } = await import("./src/train/suggest.js");
+  const max = [136, 149, 158, 167, 172, 177, 192], zones = { max, names: [], from: "ride", lthr: 168 };
+  const thr = { rideBy: "hr", rideHr: zones, rideLthr: 168 };
+  const u = unitsFor("ride", thr), ss = workoutById("ss-4x10") || WORKOUTS.find((w) => w.cat === "sweetspot" && goesByHr(w));
+  assert(u.at(65, 600) === "137-149 bpm" && u.at(50, 600) === "up to 136 bpm" && u.at(110, 180) === "168-172 bpm", "hr rides: steps are bpm ranges");
+  assert(u.at(110, 60) === "By feel" && u.pct(110, 60) === "Hard" && u.at(50, 60) === "up to 136 bpm", "hr rides: short hard steps go by feel, short easy ones don't");
+  const u3 = unitsFor("ride", { rideBy: "hr", rideHr: { max: [150, 168, 190] } }), u0 = unitsFor("ride", { rideBy: "hr" });
+  assert(u3.pct(65, 600) === "Z1" && u3.pct(97, 600) === "Z2" && u3.at(110, 240) === "169-190 bpm", "hr rides: 3 zones");
+  assert(u0.at(65, 600) === "Z2" && u0.hrP === null && !/NaN|undefined|null/.test(stepRows(ss.steps, u0) + powerGraph(ss.steps, u0)), "hr rides: without zones the steps say Z1 to Z5");
+  const html = stepRows(ss.steps, u) + powerGraph(ss.steps, u, { ride: { step: 30, ftp: 250, w: Array(100).fill(200), h: Array(100).fill(150) } });
+  assert(!/%<| W<|\d W\b/.test(html) && html.includes("ghr") && !html.includes("gride"), "hr rides: no watts or % on the steps or the graph, even with power");
+
+  const txt = (steps, z = zones) => toIntervalsText(steps, exportBy("ride", { rideBy: "hr", rideHr: z }));
+  const steps = [{ d: 600, from: 45, to: 70 }, { reps: 3, steps: [{ d: 30, p: 110, label: "Opener" }, { d: 90, p: 55 }] }, { d: 1200, p: 82, label: "Low cadence 60-65 rpm" }];
+  assert(txt(steps) === "- 10m Z1-Z2 HR\n\nMain set 3x\n- Hard, by feel 30s freeride\n- 1m30s Z1 HR\n\n- 20m Z3 HR 60-65rpm", "hr rides: sent as heart rate zones: " + JSON.stringify(txt(steps)));
+  assert(txt([{ d: 600, p: 65 }], { ...zones, from: "watts" }) === "- 10m 82-89% LTHR", "hr rides: own zones go as % of LTHR");
+  assert(toIntervalsText([{ d: 600, p: 65 }], exportBy("ride", { rideBy: "power", rideHr: zones })) === "- 10m 65%", "power rides are sent as before");
+
+  assert(WORKOUTS.filter((w) => /sprint|anaerobic/.test(w.cat)).every((w) => !goesByHr(w)), "hr rides: no sprint or anaerobic rides");
+  assert(goesByHr(workoutById("vo2-4x4")) && goesByHr(workoutById("th-2x20")) && !goesByHr(workoutById("vo2-30-30")) && !goesByHr(workoutById("test-20")) && goesByHr(workoutById(HR_TEST)), "hr rides: long efforts stay, 30/30s and the FTP test don't");
+  assert(libraryFor("ride").length === WORKOUTS.length && libraryFor("run", true) === libraryFor("run"), "hr rides: other riders' library is whole");
+  const day = "2026-12-28", days = { 2: 60, 4: 75, 6: 150, 7: 60 };
+  for (const type of ["fitness", "ftp", "sprint", "climb", "base", "weight"]) for (const level of ["beginner", "advanced"]) {
+    const p = generatePlan({ goal: { type, hr: true }, level, days }, day);
+    const rides = allSessions(p).map((s) => workoutById(s.workoutId));
+    assert(rides.length > 40 && rides.every(goesByHr), `hr plan ${type} ${level}: every ride works by heart rate`);
+    assert(rides.some((w) => ["vo2max", "threshold", "sweetspot", "tempo"].includes(w.cat)), `hr plan ${type} ${level}: still has hard rides`);
+    replanFuture(p, { days: { ...days, 2: 90 }, strength: [] }, day);
+    rebuildWeek(p, p.weeks[5], days, day);
+    assert(allSessions(p).every((s) => goesByHr(workoutById(s.workoutId))), `hr plan ${type} ${level}: also after a change of days`);
+  }
+  const sw = generatePlan({ goal: { type: "sprint" }, level: "advanced", days }, day);
+  const need = allSessions(sw).filter((s) => !goesByHr(workoutById(s.workoutId)));
+  assert(need.length > 3 && hrRidesOnly(sw, day) === 0, "a power plan is left alone");
+  need[0].adapted = "manual";
+  sw.goal.hr = true;
+  const mine = need[0].workoutId;
+  assert(hrRidesOnly(sw, day) === need.length - 1 && need[0].workoutId === mine && need.slice(1).every((s) => goesByHr(workoutById(s.workoutId))), "switching to heart rate swaps the rides that need power, not the ones picked by hand");
+
+  const s = need[1];
+  const was = syncKey(s, sw);
+  setRideTargets(sw, "hr", zones);
+  assert(syncKey(s, sw) === s.workoutId + "+hr" && was !== syncKey(s, sw) && !JSON.stringify(sw).includes("rideHr"), "switching sends the coming rides again, and nothing extra is saved");
+  assert(/ HR\b/.test(eventFor(s, thr).description) && !/\d%/.test(eventFor(s, thr).description.split("\n\n").slice(1).join()), "the calendar workout has heart rate targets");
+
+  // The score: in the zone after the first 2 minutes of each effort.
+  const plan = [{ d: 600, p: 50 }, { reps: 2, steps: [{ d: 600, p: 88, label: "Tempo" }, { d: 300, p: 50, label: "Easy" }] }];
+  const ride = (hard) => [...Array(600).fill(120), ...[0, 1].flatMap(() => [...Array(100).fill(140), ...Array(500).fill(hard), ...Array(300).fill(145)])];
+  assert(hrExec(plan, ride(154), max).exec === 1, "hr score: on target, with the climb and the slow way down left out");
+  assert(hrExec(plan, ride(140), max).exec < 0.1 && /Tempo 1 of 2: 0 of 8 min in Z3/.test(hrExec(plan, ride(140), max).worst), "hr score: under the zone, and says where");
+  assert(hrExec(plan, ride(175), max).exec < 0.1, "hr score: too hard counts too");
+  assert(hrExec([{ d: 240, p: 112 }], Array(240).fill(185), max).exec === 1, "hr score: nothing is too high for the top zone");
+  assert(hrExec(plan, ride(154).slice(0, 1500), max).exec < 0.6, "hr score: a missing effort counts");
+  const w = { steps: plan, duration: 2400, tss: 40 };
+  const r = scoreRide(w, { time: 2400, load: 40, watts: null, hr: ride(154), hrTops: max });
+  assert(r.score === 10 && r.by === "hr" && scoreRide(w, { time: 2400, load: 40, hr: null, hrTops: max }).power === false, "hr score: in the ride's score; without heart rate it's time and load");
+
+  const f = (o) => ({ get: (k) => o[k] ?? null });
+  assert(rideByOf(f({ meter: "no", rideby: "power" })).by === "hr" && rideByOf(f({ meter: "yes", rideby: "hr" })).by === "hr" && rideByOf(f({ meter: "yes" })).by === "power" && rideByOf(f({})) === null, "no power meter always means heart rate");
+  assert(thresholds({ ftp: 200 }).rideBy === "power", "riders who were never asked stay on power");
+  assert(thresholdOffer({ ftp: { w: 250 } }, { ftp: 200, hasMeter: false }).length === 0 && thresholdOffer({ ftp: { w: 250 } }, { ftp: 200 }).length === 1, "no FTP offer without a power meter");
+  // Power only indoors: by where each ride is.
+  {
+    const { placeOn, rideByOn, thrOn } = await import("./src/train/place.js");
+    const { pickAt } = await import("./src/train/suggest.js");
+    const { firstSteps } = await import("./src/train/firststeps.js");
+    assert(rideByOf(f({ meter: "in", rideat: "out" })).by === "hr" && rideByOf(f({ meter: "in" })).by === "power" && rideByOf(f({ meter: "in" })).in, "only indoors: by where they mostly ride");
+    const p = generatePlan({ goal: { type: "sprint" }, level: "advanced", days }, day);
+    assert(placeOn(p, day) === null && rideByOn(p, day) === "power", "place means nothing to other riders");
+    setRideTargets(p, "power", zones, true);
+    const x = allSessions(p).find((s) => !goesByHr(workoutById(s.workoutId))), id = x.workoutId, role = x.role;
+    assert(hrRidesOnly(p, day) === 0, "indoors every ride stays");
+    p.rideAt = { [x.date]: "out" };
+    assert(hrRidesOnly(p, day) === 1 && goesByHr(workoutById(x.workoutId)) && x.inside.id === id, "outdoors: a ride that needs power is swapped");
+    assert(syncKey(x, p).endsWith("+hr") && thrOn({ rideIn: true, rideBy: "power" }, p, x.date).rideBy === "hr", "and goes by heart rate");
+    p.rideAt[x.date] = "in";
+    assert(hrRidesOnly(p, day) === 1 && x.workoutId === id && x.role === role && !x.inside, "indoors it comes back");
+    p.rideAt[x.date] = "out"; hrRidesOnly(p, day); x.workoutId = "end-60"; p.rideAt[x.date] = "in"; hrRidesOnly(p, day);
+    assert(x.workoutId === "end-60" && !x.inside, "unless it was changed in between");
+    // A finished ride is scored by where it really was, whatever the switch said.
+    const { scoreDone } = await import("./src/train/daily.js");
+    const real = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify([{ type: "time", data: [...Array(3600).keys()] }, { type: "watts", data: Array(3600).fill(140) }, { type: "heartrate", data: Array(3600).fill(143) }]), { headers: { "content-type": "application/json" } });
+    for (const [type, said, by, at] of [["Ride", "in", "hr", "out"], ["VirtualRide", "out", undefined, "in"]]) {
+      const dp = generatePlan({ goal: { type: "fitness" }, level: "beginner", days }, day), d = allSessions(dp)[0];
+      setRideTargets(dp, "power", zones, true);
+      Object.assign(d, { workoutId: "end-60", status: "done", actual: { ids: ["i9"], time: 3600, load: 45 } });
+      dp.rideAt = { [d.date]: said };
+      await scoreDone({ USERS: { get: async () => null, put: async () => {} } }, { cred: "k" }, dp, [{ id: "i9", type, start_date_local: d.date + "T10:00:00", moving_time: 3600, icu_training_load: 45, icu_ftp: 200, icu_hr_zones: max }], d.date, 200);
+      assert(d.actual.score > 8 && d.actual.scored.by === by && dp.rideAt[d.date] === at, `a ${type} said to be ${said}doors is scored ${at}doors: ` + JSON.stringify([d.actual.score, d.actual.scored]));
+    }
+    globalThis.fetch = real;
+    const st = { prefs: { sport: "ride", minutes: { 1: 60 }, level: "advanced" }, picks: {} };
+    const sprint = WORKOUTS.find((w) => w.cat === "sprint");
+    const out = pickAt(st, { id: sprint.id, seed: 0, kind: "hard", sport: "ride", cat: "sprint", why: "" }, "out", day);
+    assert(goesByHr(workoutById(out.id)) && pickAt(st, out, "in", day).id === sprint.id, "daily suggestions: the same, there and back");
+    const list = async (a) => String(await firstSteps({ env: { USERS: { get: async () => null, put: async () => {} } }, base: "", owner: null, athlete: { ftp: 200, rideHr: zones, sendsTo: ["Garmin"], ...a } }, { at: "", done: [] }, { plan: p }));
+    assert((await list({ meterIn: true, rideBy: "power" })).includes("Tap Outdoors on the ride") && (await list({ meterIn: true, rideBy: "hr" })).includes("Tap Indoors on the ride") && !(await list({ rideBy: "power" })).includes("Switch a ride"), "first steps explain the switch to riders with power only indoors");
+  }
+  for (let i = 0; i < 40; i++) assert(goesByHr(suggest({ sport: "ride", minutes: { 1: 60 }, level: "advanced", hr: true }, "ride", "hard", {}, day, i)), "daily suggestions: only rides by heart rate");
+}
+
 // Turning notifications on at the new address replaces the same phone's old address, so nothing arrives twice.
 {
   const { addDevice, loadPush } = await import("./src/train/push.js");

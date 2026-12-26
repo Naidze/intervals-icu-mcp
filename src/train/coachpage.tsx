@@ -1,5 +1,6 @@
 // The Coach page: chat with the AI coach (ai-config.js) about your training; it can move, swap and skip rides for you.
 
+import { thrOn } from "./place.js";
 import { report } from "./alerts.js";
 import { AI_LIMITS } from "./rider.js";
 import { plainDates } from "../util.js";
@@ -344,7 +345,7 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
     try {
       const { via, ...d } = await readPhoto(env, photo, q, today, athlete?.ftp);
       if (d.error) reply({ text: d.error, ...(pending ? { updates: [pending.cid] } : {}) });
-      else reply({ text: draftReply(d, today), draft: withThr(d, ctx.thr), ...(photoNote(env, via) ? { via, viaNote: photoNote(env, via) } : {}), ...(pending ? { updates: [pending.cid] } : {}) });
+      else reply({ text: draftReply(d, today), draft: withThr(d, thrOn(ctx.thr, plan, d.date || today)), ...(photoNote(env, via) ? { via, viaNote: photoNote(env, via) } : {}), ...(pending ? { updates: [pending.cid] } : {}) });
     } catch (e: any) {
       await report(env, "Reading a photo", e);
       if (pending) pending.draft.status = "pending";
@@ -371,7 +372,7 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
     if (revised && !revised.error) {
       const { via, ...d } = revised;
       pending.draft.status = "replaced";
-      reply({ text: draftReply(d, today), draft: withThr(d, ctx.thr), updates: [pending.cid] });
+      reply({ text: draftReply(d, today), draft: withThr(d, thrOn(ctx.thr, plan, d.date || today)), updates: [pending.cid] });
     } else if (revised?.error) {
       reply({ text: revised.error });
     } else {
@@ -389,7 +390,7 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
         failed = true;
       }
       // A workout the coach built waits as a preview card; an older preview still waiting is replaced by it.
-      const draft = out.draft ? withThr(out.draft, ctx.thr) : null;
+      const draft = out.draft ? withThr(out.draft, thrOn(ctx.thr, plan, out.draft.date || today)) : null;
       if (draft && pending) pending.draft.status = "replaced";
       // Facts the coach remembered or forgot (remember / forget tools): the profile is saved, the plan untouched.
       if (out.remembered?.length && brain) {

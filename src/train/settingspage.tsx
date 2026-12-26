@@ -1,6 +1,7 @@
 // Watts Next's Settings (the owner's and a rider's). Signing in and waiting for approval: welcomepage.tsx.
 // The handlers that save what these forms send stay in index.ts.
 
+import { RideTargetsCard } from "./ridetargets.js";
 import { MCP_URL } from "../config.js";
 import { agreedOn } from "./consent.js";
 import { ownerMailReady, riderMailReady } from "./mail.js";
@@ -779,8 +780,13 @@ export async function settingsPage(ctx: any) {
       <Group id="training" title="Training">
         {athlete ? (
           <>
-            <Row id="ftp" title="Cycling FTP" value={athlete.ftp ? `${athlete.ftp} W` : "Not set"}>
-              <FtpCard base={base} athlete={athlete} url={url} />
+            {athlete.hasMeter === false ? null : (
+              <Row id="ftp" title="Cycling FTP" value={athlete.ftp ? `${athlete.ftp} W` : "Not set"}>
+                <FtpCard base={base} athlete={athlete} url={url} />
+              </Row>
+            )}
+            <Row id="ridetargets" title="Ride targets" value={athlete.meterIn ? "Power indoors only" : athlete.rideBy === "hr" ? "Heart rate" : "Power"}>
+              <RideTargetsCard base={base} athlete={athlete} url={url} />
             </Row>
             <Row id="hrzones" title="Heart rate zones" value={zones ? `${zones.max.length} zones` : "Not set"}>
               <HrZonesCard base={base} athlete={athlete} before={before} garmin={garmin} flash={q.get("hr")} />

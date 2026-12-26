@@ -150,6 +150,8 @@ export interface Plan {
   log?: any[];
   pendingDeletes?: any[];
   strengthDates?: any;
+  /** Power only indoors: days said (or, once done, seen) to be indoors or outdoors (train/place.ts). */
+  rideAt?: Record<Day, "in" | "out">;
   /** Weekly strength days skipped once ("Skip strength this time"): those dates are normal days. */
   strengthOff?: Record<Day, true>;
   /** Strength and mobility sessions from the library put on a day (gym.ts). */

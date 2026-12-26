@@ -7,7 +7,7 @@ import { addDays } from "../util.js";
 import { isStrengthDay } from "./adapt.js";
 import { PHASES, applyFocus, WEEKDAYS, daysOfWeek, restDays } from "./plan.js";
 import { askJSON } from "./gemini.js";
-import { WORKOUTS, workoutById } from "./workouts.js";
+import { WORKOUTS, libraryFor, workoutById } from "./workouts.js";
 import { LIMITS, goalLabel, hardCapFor, isHardCat, profileFor, rulesPrompt, targetLevel, testWeeks } from "./methods.js";
 import type { Day, Plan, Session, Week } from "../types.js";
 
@@ -245,7 +245,7 @@ Answer with JSON only: {"summary": "two or three sentences for the rider on how 
 
 function prompt(plan: Plan, todo: any, athlete: any, today: Day, retry = "") {
   const g = plan.goal;
-  const lib = WORKOUTS.map((w: any) => `${w.id}|${w.cat}|${mins(w)}|${w.level}|${w.tss}`).join("\n");
+  const lib = libraryFor("ride", !!g.hr).map((w: any) => `${w.id}|${w.cat}|${mins(w)}|${w.level}|${w.tss}`).join("\n");
   const seen: Record<string, any> = {};
   const weeks = plan.weeks.map((w) => {
     seen[w.phase] = (seen[w.phase] || 0) + (w.recovery ? 0 : 1);
@@ -263,7 +263,7 @@ function prompt(plan: Plan, todo: any, athlete: any, today: Day, retry = "") {
     return `Week ${w.n}: ${PHASES[w.phase].name}${w.recovery ? ", recovery week" : ""}. ${t.need ? `Key sessions: ${t.need}${t.cap > t.need ? ` (most ${t.cap})` : ""}` : `Most hard rides: ${t.cap}`}. Suggested difficulty ${target}/10. Days: ${days}${rest.length ? `. Rest days (no ride): ${rest.join(", ")}` : ""}`;
   });
   return [
-    `Today is ${today}. Rider level: ${plan.level}. FTP ${athlete?.ftp || "unknown"} W.`,
+    `Today is ${today}. Rider level: ${plan.level}. ${g.hr ? "Rides go by heart rate, without power." : `FTP ${athlete?.ftp || "unknown"} W.`}`,
     `Goal: ${goalLabel(g)}. Plan ends ${g.date}.`,
     `Weeks:\n${weeks.filter(Boolean).join("\n")}`,
     `Library (id|category|minutes|level|load):\n${lib}`,

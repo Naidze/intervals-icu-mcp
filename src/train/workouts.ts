@@ -8,7 +8,7 @@
 // Any step can carry a `label` shown in the step list.
 
 import { RUN_CATEGORIES, RUN_RAW } from "./runs.js";
-import { HR_MIN_SECS, ZONE_SETS, fmtPace, hrZoneFor, lthrPct, paceAt, sportOf, workAbove, zoneIn } from "./sport.js";
+import { byFeel, HR_MIN_SECS, ZONE_SETS, fmtPace, hrZoneFor, lthrPct, paceAt, sportOf, workAbove, zoneIn } from "./sport.js";
 import type { Step, Workout } from "../types.js";
 
 export { RUN_CATEGORIES };
@@ -130,6 +130,7 @@ function intervals(fam: string, cat: string, name: string, reps: number, len: nu
 }
 
 const GEN: any = [];
+export const HR_TEST = "test-hr-30";
 // Repeat counts must be whole numbers (checked in tests).
 const push = (w: any) => GEN.push(w);
 
@@ -344,6 +345,7 @@ push({ id: "an-20-40-3x10", cat: "anaerobic", name: "20/40s 3×10", about: "Thre
 
 // Tests
 push({ id: "test-cp-3-12", cat: "test", name: "Critical power test 3 + 12", about: "All out for 3 minutes, 30 minutes easy, then all out for 12 minutes. The two averages give your critical power (close to FTP) and your anaerobic reserve.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")]), S(5, 55), S(3, 125, "Test: all out 3 min"), S(30, 50, "Easy"), S(12, 103, "Test: all out 12 min"), CD(10)] });
+push({ id: HR_TEST, cat: "test", name: "Heart rate test 30 min", about: "Thirty minutes as hard as you can hold evenly, on your own. Your average heart rate over the last 20 minutes is your threshold heart rate. No power meter needed.", steps: [R(15, 45, 75, "Warm-up"), S(5, 55, "Easy"), S(30, 100, "As hard as you can hold"), R(10, 55, 40, "Cool-down")] });
 push({ id: "test-12min", cat: "test", name: "FTP test 12 min", about: "A single 12-minute effort as hard as you can hold evenly. FTP is about 92% of the average.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")]), S(5, 55), S(12, 105, "Test: as hard as you can hold"), CD(10)] });
 push({ id: "test-sprint", cat: "test", name: "Sprint and 30-second test", about: "Two all-out 10-second sprints for peak power, then an all-out 30 seconds for anaerobic capacity. ERG mode off.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(10), 150, "Opener"), S(sec(110), 55, "Easy")]), S(5, 55), X(2, [S(sec(10), 220, "Test: sprint"), S(5, 50, "Easy")]), S(sec(30), 170, "Test: all out 30s"), S(5, 50, "Easy"), CD(10)] });
 push({ id: "test-3min", cat: "test", name: "3-minute all-out test", about: "Three minutes all out from the start, holding nothing back. The power you can still push at the end is close to your critical power.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")]), S(5, 55), S(3, 130, "Test: all out 3 min"), S(10, 50, "Easy"), CD(8)] });
@@ -419,7 +421,22 @@ export const WORKOUTS = withLevels(ALL.map(measured));
 // The running library (runs.js), with the same numbers worked out.
 export const RUN_WORKOUTS = withLevels(RUN_RAW.map(measured), RUN_CATEGORIES);
 // A sport's library and categories.
-export const libraryFor = (sport: string) => (sport === "run" ? RUN_WORKOUTS : WORKOUTS);
+// hr: only the rides that can be ridden by heart rate (goesByHr).
+export const libraryFor = (sport: string, hr = false) => (sport === "run" ? RUN_WORKOUTS : hr ? HR_WORKOUTS : WORKOUTS);
+// Whether a ride works without a power meter: its hard work is in efforts long enough for the heart rate to follow. A
+// few short openers in the warm-up are fine (they go by feel), and so are the short ones of a recovery ride. Of the
+// tests, only the one that measures heart rate.
+export function goesByHr(w: any): boolean {
+  if (sportOf(w) === "run") return true;
+  if (w.cat === "test") return w.id === HR_TEST;
+  if (w.cat === "recovery" || w.cat === "openers") return true;
+  if (w.cat === "sprint" || w.cat === "anaerobic") return false;
+  const hard = flatten(w.steps).filter((s: any) => s.d > 0 && (s.p ?? 0) > 75);
+  const short = hard.filter((s: any) => byFeel(s.p, s.d));
+  const sum = (l: any[]) => l.reduce((t, s) => t + s.d, 0);
+  return !short.length || (short.length <= 5 && sum(short) <= 0.25 * (sum(hard) - sum(short)));
+}
+const HR_WORKOUTS = WORKOUTS.filter(goesByHr);
 export const categoriesFor = (sport: string) => (sport === "run" ? RUN_CATEGORIES : CATEGORIES);
 // Workouts the coach built for you (plan.custom), registered when the plan is loaded (sync.js), so every page,
 // check and sync finds them like library workouts.
@@ -483,6 +500,20 @@ const hrLine = (speed: any) => (s: any) => {
 
 // Runs by the rider's own heart rate zones: "Z2 HR", which Intervals.icu (and the watch) read as that zone's bpm
 // range from the zones in its settings. A ramp goes by the zone of its middle. Short reps keep their pace.
+// Rides by heart rate, the same way; a warm-up or cool-down covers the zones it goes through ("Z1-Z2 HR"), and a short
+// hard step has no target (freeride), only its cue.
+const rideHrLine = (zones: any) => (s: any) => {
+  const cad = cadenceOf(s.label), end = cad ? ` ${cad}` : "";
+  if (s.p != null && byFeel(s.p, s.d)) return `- Hard, by feel ${dur(s.d)} freeride${end}`;
+  const z = (p: number) => hrZoneFor(p, zones || { max: [1, 2, 3, 4, 5] }, "ride")!;
+  const a = z(s.p != null ? s.p : Math.min(s.from, s.to)), b = z(s.p != null ? s.p : Math.max(s.from, s.to));
+  // Zones Intervals.icu doesn't have in its Ride settings: the bpm range as % of LTHR.
+  if (zones && zones.from !== "ride" && zones.lthr) {
+    const pc = (bpm: number) => Math.round((bpm / zones.lthr) * 100);
+    return `- ${dur(s.d)} ${pc(a.lo || Math.round(a.hi * 0.8))}-${pc(b.hi)}% LTHR${end}`;
+  }
+  return `- ${dur(s.d)} ${a.n === b.n ? `Z${a.n}` : `Z${a.n}-Z${b.n}`} HR${end}`;
+};
 const hrZoneLine = (speed: any, zones: any) => (s: any) => {
   if (s.d < HR_MIN_SECS && s.p != null) return runLine(speed)(s);
   const z = hrZoneFor(s.p != null ? s.p : (s.from + s.to) / 2, zones);
@@ -497,8 +528,12 @@ const hrZoneLine = (speed: any, zones: any) => (s: any) => {
 // Intervals.icu has one level of repeats, so a repeat holding a repeat is written out set by set.
 // opts: { sport: "ride" | "run", pace: threshold speed in m/s for runs, by: "pace" | "hr" (run targets),
 //   hrZones: the rider's heart rate zones (owner.js), for "Z2 HR" targets; without them, % of LTHR }.
+// A ride with by "hr" goes in heart rate zones too (rideHrLine). See exportBy for the opts of a workout's sport.
+/** The opts for a workout, from the rider's thresholds (owner.ts thresholds). */
+export const exportBy = (sport: string, thr: any) =>
+  sport === "run" ? { sport, pace: thr?.pace, by: thr?.runBy, hrZones: thr?.hrZones } : thr?.rideBy === "hr" ? { sport, by: "hr", hrZones: thr.rideHr } : { sport };
 export function toIntervalsText(steps: Step[], { sport = "ride", pace = null, by = "pace", hrZones = null }: any = {}) {
-  const line = sport === "run" ? (by === "hr" ? (hrZones?.max?.length ? hrZoneLine(pace, hrZones) : hrLine(pace)) : runLine(pace)) : rideLine;
+  const line = sport === "run" ? (by === "hr" ? (hrZones?.max?.length ? hrZoneLine(pace, hrZones) : hrLine(pace)) : runLine(pace)) : by === "hr" ? rideHrLine(hrZones) : rideLine;
   const blocks: string[] = [];
   let loose: string[] = [];
   const flush = () => { if (loose.length) blocks.push(loose.join("\n")); loose = []; };

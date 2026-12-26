@@ -9,7 +9,7 @@ import { FEELINGS, isHard, isStrengthDay, restToday } from "./adapt.js";
 import { allSessions, minutesOn, weekOf } from "./plan.js";
 import { andList, askJSON, failGroups, isWorkersQuota, planContext, readJSON, stepName, withWeekdays } from "./gemini.js";
 import { moveSession, sessionAt, setWorkout, skipSession } from "./manage.js";
-import { WORKOUTS, workoutById } from "./workouts.js";
+import { libraryFor, workoutById } from "./workouts.js";
 import { LIMITS, profileFor } from "./methods.js";
 import { loadBrain, type Brain } from "./brain.js";
 import type { Day, Plan, Session } from "../types.js";
@@ -54,7 +54,7 @@ Answer with JSON only:
 
 function prompt(plan: Plan, today: Day, athlete: any, checkin: any, brain: Brain | null = null) {
   const maxMin = Math.max(30, ...Object.values(plan.days || {}), ...(Object.values(weekOf(plan, today)?.days || {}) as number[]));
-  const lib = WORKOUTS.filter((w: any) => w.duration <= maxMin * 60 && w.cat !== "test")
+  const lib = libraryFor("ride", !!plan.goal?.hr).filter((w: any) => w.duration <= maxMin * 60 && w.cat !== "test")
     .map((w: any) => `${w.id}|${w.cat}|${Math.round(w.duration / 60)}|${w.level}|${w.tss}`)
     .join("\n");
   const originals = allSessions(plan)
