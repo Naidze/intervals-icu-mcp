@@ -3,8 +3,10 @@
 
 import { addDays } from "../util.js";
 import { ease, isHard, isStrengthSkipped, isWeeklyStrength, moveLater } from "./adapt.js";
-import { allSessions, daysOfWeek, rebuildWeek, weekLoad, weekOf, weekTime } from "./plan.js";
+import { allSessions, daysOfWeek, isRunGoal, rebuildWeek, weekLoad, weekOf, weekTime, weekday } from "./plan.js";
 import { sportOf } from "./sport.js";
+import { pickWorkout, type Prefs } from "./suggest.js";
+import { isCheck } from "./starttest.js";
 import { libraryFor, workoutById } from "./workouts.js";
 import type { Day, Plan, Session, Week } from "../types.js";
 
@@ -35,9 +37,9 @@ function unplace(plan: Plan, s: Session) {
 // Move a planned ride. If the other day has a planned ride, the two swap days.
 export function moveSession(plan: Plan, from: string, to: Day, today: Day) {
   const s = sessionAt(plan, from);
-  if (!s || s.status !== "planned" || to < today || to === from || !weekOf(plan, to)) return { error: "That ride can't be moved there." };
+  if (!s || s.status !== "planned" || to < today || to === from || !weekOf(plan, to)) return { error: `That ${isRunGoal(plan.goal) ? "run" : "ride"} can't be moved there.` };
   const other = sessionAt(plan, to);
-  if (other && other.status !== "planned") return { error: "There's already a finished ride on that day." };
+  if (other && other.status !== "planned") return { error: `There's already a finished ${isRunGoal(plan.goal) ? "run" : "ride"} on that day.` };
   unplace(plan, s);
   if (other) {
     unplace(plan, other);
@@ -82,7 +84,7 @@ export function setWorkout(plan: Plan, date: Day, workoutId: string, today: Day)
   if (w?.custom && !plan.custom?.[w.id]) w = null;
   if (!w || date < today || !weekOf(plan, date)) return { error: "That workout can't go on that day." };
   let s = sessionAt(plan, date);
-  if (s && s.status !== "planned" && s.status !== "skipped") return { error: "There's already a finished ride on that day." };
+  if (s && s.status !== "planned" && s.status !== "skipped") return { error: `There's already a finished ${isRunGoal(plan.goal) ? "run" : "ride"} on that day.` };
   if (!s) {
     s = { date, workoutId: w.id, role: ["endurance", "recovery", "easy", "long", "walkrun", "openers"].includes(w.cat) ? "endurance" : "quality", status: "planned", adapted: "manual" };
     place(plan, s);
@@ -103,9 +105,25 @@ export function setWorkout(plan: Plan, date: Day, workoutId: string, today: Day)
   return { text: `Changed ${date} from ${was.name} to ${w.name}.` };
 }
 
+/** "Run" or "Ride" instead: the same kind of session in the other sport, about as hard on the day. The planned workout
+ *  comes back as it was when it is of that sport. Tests stay what they are: they measure one sport. */
+export function sportInstead(plan: Plan, date: Day, sport: "ride" | "run", today: Day): { error?: string; text?: string } {
+  const s = sessionAt(plan, date), w = s && workoutById(s.workoutId);
+  if (!s || !w || !canSwitchSport(s) || date < today) return { error: "That day can't be changed." };
+  if (sportOf(w) === sport) return { error: `It's already a ${sport}.` };
+  if (s.original && sportOf(workoutById(s.original)) === sport) return setWorkout(plan, date, s.original, today);
+  const kind = w.cat === "recovery" ? "recovery" : isHard(s) ? "hard" : s.role === "long" ? "long" : "easy";
+  // pickWorkout takes the day's riding time and makes a run three quarters of it; the other way round, it's longer.
+  const mins = Math.round((w.duration / 60) * (sport === "ride" ? 4 / 3 : 1));
+  const prefs = { sport, runShare: 0, minutes: { [weekday(date)]: mins }, level: (["beginner", "intermediate", "advanced"].includes(plan.level) ? plan.level : "intermediate") as Prefs["level"], hr: !!plan.goal.hr };
+  const to = pickWorkout(prefs, sport, kind, {}, date) || pickWorkout(prefs, sport, "easy", {}, date);
+  return to ? setWorkout(plan, date, to.id, today) : { error: `There's no ${sport} that fits that day.` };
+}
+export const canSwitchSport = (s: Session) => s.status === "planned" && !s.start && s.role !== "test" && workoutById(s.workoutId)?.cat !== "test" && !isCheck(s.workoutId);
+
 export function skipSession(plan: Plan, date: Day, today: Day) {
   const s = sessionAt(plan, date);
-  if (!s || s.status !== "planned" || date < today) return { error: "That ride can't be skipped." };
+  if (!s || s.status !== "planned" || date < today) return { error: `That ${isRunGoal(plan.goal) ? "run" : "ride"} can't be skipped.` };
   s.status = "skipped";
   if (s.adapted === "rest-day") delete s.adapted; // your own skip: Progress counts it as missed
   vacate(plan, s);
@@ -126,7 +144,7 @@ export function makeStrength(plan: Plan, date: Day, today: Day) {
   if (date < today || !weekOf(plan, date)) return { error: "That day can't be changed." };
   if (plan.strengthDates?.[date] || isWeeklyStrength(plan, date)) return { error: "That's already a strength day." };
   const s = sessionAt(plan, date);
-  if (s && s.status !== "planned" && s.status !== "skipped") return { error: "There's already a finished ride on that day." };
+  if (s && s.status !== "planned" && s.status !== "skipped") return { error: `There's already a finished ${isRunGoal(plan.goal) ? "run" : "ride"} on that day.` };
   const changes = [];
   let ride = null;
   if (s) {
@@ -155,7 +173,7 @@ export function undoStrength(plan: Plan, date: Day, today: Day) {
     back = { ...entry.ride, date };
     place(plan, back);
   }
-  return { text: `${date} is a riding day again${back ? `: ${workoutById(back.workoutId).name} is back` : ""}.`, changes: [] };
+  return { text: `${date} is a ${isRunGoal(plan.goal) ? "running" : "riding"} day again${back ? `: ${workoutById(back.workoutId).name} is back` : ""}.`, changes: [] };
 }
 
 // Skip one of the weekly strength days this once (the rider's coach moved or dropped it): that date becomes a

@@ -12,7 +12,7 @@ import { typedRight } from "./removerider.js";
 import { checkClaudeKey, ownerClaudeKey, setOwnerClaudeKey } from "./claude.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { libraryPage, workoutNotFound, workoutPage } from "./workoutpages.js";
-import { cleanOwn, copyOf, deleteOwn, finishGym, gymAhead, gymById, gymItems, gymOn, loadBody, loadKit, loadOwn, putGym, refreshOwn, saveBody, saveKit, saveOwn, sendGym, type GymSession } from "./gym.js";
+import { cleanOwn, copyOf, deleteOwn, finishGym, gymAhead, gymById, gymEvent, gymItems, gymOn, loadBody, loadKit, loadOwn, putGym, refreshOwn, saveBody, saveKit, saveOwn, sendGym, type GymSession } from "./gym.js";
 import { exerciseById } from "./exercises.js";
 import { exercisePage, exercisesPage, figureHtml, buildPage, gymLibraryPage, sessionPage } from "./gympages.js";
 import { logChanges } from "./adapt.js";
@@ -24,7 +24,7 @@ import { connectPage } from "./connectguide.js";
 import { howOf } from "./starttest.js";
 import { firstSteps, heardOfKeys, loadStart, lookAround, markStep, stepAction, toldOfKeys } from "./firststeps.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
-import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, gymToday, pickAt, suggestToday } from "./suggest.js";
+import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, gymToday, pickAt, sportInstead, strengthInstead, suggestToday } from "./suggest.js";
 import { dailyHome, setupPage } from "./suggestpage.js";
 import { GARMIN_MODEL, garminZones, modelById, modelZones, ownZones, validZones } from "./hrmodels.js";
 import { pushZones, restoreZones, withMax } from "./hrsync.js";
@@ -260,7 +260,7 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
       if (s && w) {
         const when = s.date === today ? "Today" : s.date === addDays(today, 1) ? "Tomorrow" : new Date(s.date + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
         const sub = [hm(w.duration), w.tss ? `${Math.round(w.tss)} TSS` : null].filter(Boolean).join(" · ");
-        card = render(NextRide({ base, href: `/day/${s.date}`, label: w.sport === "run" ? "Next run" : "Next ride", when, name: w.name, sub }));
+        card = render(NextRide({ base, sport: sportOf(w), href: `/day/${s.date}`, label: w.sport === "run" ? "Next run" : "Next ride", when, name: w.name, sub }));
       }
     }
   }
@@ -773,7 +773,7 @@ async function suggestHome(ctx: any, st: any, today: string) {
   const pick = suggestToday(st, recent, ready, checkin, today);
   if (pick !== had) await saveSuggest(ctx.env, st, today);
   const gym = gymToday(st.prefs, pick, recent, ready, checkin, today);
-  return dailyHome(ctx, st, pick, recent, ready, today, gym, gym ? await loadKit(ctx.env) : null);
+  return dailyHome(ctx, st, pick, recent, ready, today, gym, gym || pick?.gym ? await loadKit(ctx.env) : null);
 }
 // The day's workout on the rider's Intervals.icu calendar; one per day (the same external_id is replaced).
 async function sendSuggestion(ctx: any, w: Workout, date: string, at?: Place) {
@@ -787,7 +787,12 @@ async function sendSuggestion(ctx: any, w: Workout, date: string, at?: Place) {
   };
   await intervals(ctx.owner.cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([event]) });
 }
-// Send / Another / Easy on Today's suggestion. A new pick replaces one already sent on the calendar too.
+// Strength in its place: the same address on the calendar, so one replaces the other.
+async function sendStrength(ctx: any, s: GymSession, date: string) {
+  const event = { ...gymEvent(s, gymItems(s, (await loadKit(ctx.env)) || []), date), external_id: `train-daily-${date}` };
+  await intervals(ctx.owner.cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([event]) });
+}
+// Send / Another / Easy, or Run / Ride / Strength instead, on Today's suggestion. A new pick replaces one already sent on the calendar too.
 async function suggestAction(ctx: any, form: any, today: string) {
   const { env, base, owner } = ctx;
   const st = await loadSuggest(env);
@@ -798,6 +803,11 @@ async function suggestAction(ctx: any, form: any, today: string) {
   if (act === "another" || act === "easy") {
     const { recent, ready, checkin } = await suggestInputs(env, owner, today);
     pick = suggestToday(st, recent, ready, checkin, today, { another: act === "another", easy: act === "easy" })!;
+  } else if ((act === "run" || act === "ride") && pick?.id) {
+    pick = sportInstead(st, pick, act, today);
+  } else if (act === "strength" && pick?.id) {
+    const { recent, ready, checkin } = await suggestInputs(env, owner, today);
+    pick = strengthInstead(st, pick, recent, ready, checkin, today);
   }
   // Indoors or outdoors, or watts or heart rate; another pick keeps it.
   if (ctx.athlete?.hasMeter !== false && pick) {
@@ -807,9 +817,10 @@ async function suggestAction(ctx: any, form: any, today: string) {
   }
   let q = "";
   if (pick?.id && (act === "send" || wasSent)) {
-    const w = workoutById(pick.id);
+    const w = workoutById(pick.id), gs = pick.gym ? gymById(pick.gym) : null;
     try {
-      if (w) await sendSuggestion(ctx, w, today, pick.place);
+      if (gs) await sendStrength(ctx, gs, today);
+      else if (w) await sendSuggestion(ctx, w, today, pick.place);
       pick.sent = true;
       q = act === "send" ? "?sent=1" : "";
     } catch (e: any) {

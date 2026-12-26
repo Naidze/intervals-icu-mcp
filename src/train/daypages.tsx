@@ -1,13 +1,14 @@
 // A day in the plan (move, swap, shorten, skip).
 
+import { SportIcon } from "./sporticon.js";
 import { chooseMain, sessionsOn, isStrengthDay, isStrengthSkipped, isWeeklyStrength, logChanges, rematchRide, unmatchRide } from "./adapt.js";
 import { PowerGraph, longDur, summaryLine } from "./graph.js";
 import type { Child } from "./jsx.js";
 import { ActRow, OpenRow, trainPage } from "./layout.js";
-import { alternatives, makeStrength, makeUp, makeUpDay, moveSession, moveTargets, sessionAt, setWorkout, skipSession, skipStrength, undoStrength, unskipSession, unskipStrength } from "./manage.js";
+import { alternatives, makeStrength, makeUp, makeUpDay, canSwitchSport, moveSession, moveTargets, sessionAt, sportInstead, setWorkout, skipSession, skipStrength, undoStrength, unskipSession, unskipStrength } from "./manage.js";
 import { placeOn, rideByOn, thrOn } from "./place.js";
-import { hrRidesOnly, isFocused, weekOf } from "./plan.js";
-import { dayLabel as dayLabelJs, daysBetween, roleName } from "./planpages.js";
+import { hrRidesOnly, isFocused, isRunGoal, weekOf } from "./plan.js";
+import { dayLabel as dayLabelJs, daysBetween, roleSport } from "./planpages.js";
 const dayLabel = dayLabelJs as (day: string, opts?: Intl.DateTimeFormatOptions) => string;
 import { markStep } from "./firststeps.js";
 import { PlaceRow } from "./ridetargets.js";
@@ -69,6 +70,8 @@ function RunLine({ plan, date }: { plan: any; date: string }) {
 
 export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = null, te = null, debrief = null, athlete = null }: any, plan: any, date: string, today: string) {
   thr = thrOn(thr, plan, date);
+  // What the plan is made of: a day with no workout, or a strength day, has no sport of its own.
+  const planRuns = isRunGoal(plan.goal), planNoun = planRuns ? "run" : "ride", planDay = planRuns ? "running" : "riding";
   const U = unitsOf(thr);
   const s = sessionAt(plan, date);
   const msg = url.searchParams.get("msg");
@@ -102,7 +105,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         <ActRow title={`Take ${g.n} off`} sub={g.kind === "strength" ? "The day stays a strength day." : "Nothing else changes."} button="Remove" label={`Take ${g.n} off this day`} action={post} fields={{ action: "ungym", id: g.id }} />
       ))}
       {!lift && isStrengthDay(plan, date) ? <ActRow title="Want a session to follow?" sub="Pick one from the strength library. Your own coach's session needs nothing here." button="Browse" label="Browse strength sessions" href={`${base}/workouts?s=strength&for=${date}`} /> : null}
-      {!mobility ? <ActRow title="Add mobility" sub="10 minutes to an hour. No load, your rides stay." button="Browse" label="Browse mobility sessions" href={`${base}/workouts?s=mobility&for=${date}`} /> : null}
+      {!mobility ? <ActRow title="Add mobility" sub={`10 minutes to an hour. No load, your ${planNoun}s stay.`} button="Browse" label="Browse mobility sessions" href={`${base}/workouts?s=mobility&for=${date}`} /> : null}
     </>
   );
 
@@ -112,8 +115,8 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
     return page(
       "Strength day",
       <>
-        <Hero eyebrow={day} title="Strength day">
-          <p class="lead">{lift ? `${lift.s.n}, ${lift.e.min} min` : "Your strength session"}{was ? ` instead of ${was.name}` : ""}. No hard ride today or tomorrow.</p>
+        <Hero eyebrow={<><SportIcon s="strength" />{day}</>} title="Strength day">
+          <p class="lead">{lift ? `${lift.s.n}, ${lift.e.min} min` : "Your strength session"}{was ? ` instead of ${was.name}` : ""}. No hard {planNoun} today or tomorrow.</p>
         </Hero>
         <GymRows base={base} plan={plan} date={date} today={today} failed={!!url.searchParams.get("setserr")} />
         <div class="dayrest">
@@ -121,7 +124,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
           <RunLine plan={plan} date={date} />
         </div>
         {gymRows}
-        {editable ? <ActRow title="Make it a riding day again" sub={was ? `${was.name} comes back.` : "It stops being a strength day."} button="Undo" action={post} fields={{ action: "unstrength" }} /> : null}
+        {editable ? <ActRow title={`Make it a ${planDay} day again`} sub={was ? `${was.name} comes back.` : "It stops being a strength day."} button="Undo" action={post} fields={{ action: "unstrength" }} /> : null}
       </>
     );
   }
@@ -131,16 +134,16 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   const strengthRow = !editable ? null : weekly ? (
     <ActRow title="Skip strength this time" sub="Only this day becomes a normal day. Your weekly strength days stay." button="Skip" label="Skip strength this time" action={post} fields={{ action: "skipstrength" }} />
   ) : skippedLift ? (
-    <ActRow title="Make it a strength day again" sub="No hard ride the next day." button="Undo" action={post} fields={{ action: "unskipstrength" }} />
+    <ActRow title="Make it a strength day again" sub={`No hard ${planNoun} the next day.`} button="Undo" action={post} fields={{ action: "unskipstrength" }} />
   ) : (
-    <ActRow title="Make this a strength day" sub={`${s ? "The ride comes off your calendar. " : ""}No hard ride the next day.`} button="Change" action={post} fields={{ action: "strength" }} />
+    <ActRow title="Make this a strength day" sub={`${s ? `The ${sportOf(workoutById(s.workoutId))} comes off your calendar. ` : ""}No hard ${planNoun} the next day.`} button="Change" action={post} fields={{ action: "strength" }} />
   );
 
   if (!s) {
     return page(
       weekly ? "Strength day" : "Rest day",
       <>
-        <Hero eyebrow={day} title={weekly ? "Strength day" : plan.runs?.[date] ? "No ride planned" : "Rest day"}>
+        <Hero eyebrow={<><SportIcon s={weekly ? "strength" : null} />{day}</>} title={weekly ? "Strength day" : plan.runs?.[date] ? (planRuns ? "No run planned" : "No ride planned") : "Rest day"}>
           {weekly || skippedLift ? <p class="lead">{weekly ? `One of your weekly strength days${lift ? `: ${lift.s.n}, ${lift.e.min} min` : ""}.` : "You skipped strength this time."}</p> : null}
         </Hero>
         <GymRows base={base} plan={plan} date={date} today={today} failed={!!url.searchParams.get("setserr")} />
@@ -149,7 +152,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
           <RunLine plan={plan} date={date} />
         </div>
         {gymRows}
-        {editable ? <ActRow title={`Want to ride${weekly ? " anyway" : ""}?`} sub="Pick any workout in the library and use “Put on my plan”." button="Pick a workout" href={`${base}/workouts?for=${date}`} /> : null}
+        {editable ? <ActRow title={`Want to ${planNoun}${weekly ? " anyway" : ""}?`} sub="Pick any workout in the library and use “Put on my plan”." button="Pick a workout" href={`${base}/workouts?${planRuns ? "s=run&" : ""}for=${date}`} /> : null}
         {strengthRow}
       </>
     );
@@ -159,7 +162,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   const sport = SPORTS[sportOf(w)], noun = sport.noun, run = sportOf(w) === "run";
   const done = s.status === "done";
   const a: any = s.actual;
-  const status = [day, s.status === "planned" ? roleName(plan, s, w) : STATUS[s.status], s.adapted ? "adjusted" : ""].filter(Boolean).join(" · ");
+  const status = [day, s.status === "planned" ? roleSport(plan, s, w) : STATUS[s.status], s.adapted ? "adjusted" : ""].filter(Boolean).join(" · ");
   const hasOriginal = s.original && s.original !== s.workoutId;
   const open = s.status === "planned" && !!editable;
 
@@ -187,7 +190,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
     return (
       <>
         <Hero
-          eyebrow={status}
+          eyebrow={<><SportIcon s={sportOf(w)} />{status}</>}
           title={w.name}
           href={`${base}/workouts/${w.id}`}
           side={
@@ -240,7 +243,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
     const about = String(w.about || "").split(/(?<=[.!?])\s/)[0];
     return (
       <>
-        <Hero eyebrow={status} title={w.name} href={`${base}/workouts/${w.id}`}>
+        <Hero eyebrow={<><SportIcon s={sportOf(w)} />{status}</>} title={w.name} href={`${base}/workouts/${w.id}`}>
           <p class="lead">
             {summaryLine(w, u)}. {about}
           </p>
@@ -298,7 +301,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         {top}
         {debrief ? <ActRow title="Go deeper" sub="Your coach has these numbers." button="Ask" label="Ask your coach about this ride" href={askHref(base, date)} /> : null}
         {a ? <ActRow title="Share" sub="Post it to your story, on a photo or as a sticker." button="Share" label={`Share this ${noun}`} href={`${base}/share/${date}`} /> : null}
-        {a?.ids?.length ? <ActRow title="Not this workout?" sub="Keep it as an extra ride." button="Remove from plan" action={post} fields={{ action: "unmatch" }} /> : null}
+        {a?.ids?.length ? <ActRow title="Not this workout?" sub={`Keep it as an extra ${noun}.`} button="Remove from plan" action={post} fields={{ action: "unmatch" }} /> : null}
       </>
     );
   if (s.status === "skipped" && editable)
@@ -332,7 +335,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         {/* The way out of the suggestions comes first, so it's seen before the long list (same row style as card footers). */}
         <div class="cardhead">
           <span>None of these? Pick any workout from the library.</span>
-          <a class="btn ghost small" href={`${base}/workouts?for=${date}`}>
+          <a class="btn ghost small" href={`${base}/workouts?${run ? "s=run&" : ""}for=${date}`}>
             Browse library
           </a>
         </div>
@@ -342,6 +345,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         <AltList base={base} date={date} title="Harder" list={alt.harder} thr={thr} />
         <AltList base={base} date={date} title={`Easy ${noun} instead`} list={alt.easy} thr={thr} />
       </OpenRow>
+      {canSwitchSport(s) ? <ActRow title={run ? "Ride instead" : "Run instead"} sub={`The same kind of session, as a ${run ? "ride" : "run"}.`} button={run ? "Ride" : "Run"} label={run ? "Ride instead" : "Run instead"} action={post} fields={{ action: run ? "ride" : "run" }} /> : null}
       <OpenRow title="Move it" sub="To another day." button="Move">
         <form class="row" method="post" action={post}>
           <input type="hidden" name="action" value="move" />
@@ -405,6 +409,7 @@ export async function dayAction({ env, base, owner, athlete }: any, date: string
     await markStep(env, "rides");
     res = { text: plan.rideIn ? (at === "out" ? "Set to outdoors: steps in bpm." : "Set to indoors: steps in watts.") : at === "out" ? "This ride goes by heart rate." : "This ride goes by watts." };
   }
+  else if (action === "run" || action === "ride") res = sportInstead(plan, date, action, today);
   else if (action === "makeup") {
     res = makeUp(plan, date, today);
     if (!res.error) back = res.to;

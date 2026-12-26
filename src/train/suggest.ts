@@ -44,6 +44,10 @@ export interface Pick {
   /** What the rider set this ride to (place.ts), and the ride it stands in for by heart rate. */
   place?: Place;
   inside?: string;
+  /** Strength instead (gym.ts session id): the workout stays underneath, for when they change their mind. */
+  gym?: string;
+  /** The suggestion in the other sport this one took the place of, so switching back brings the same one. */
+  back?: Pick;
 }
 export interface SuggestState {
   prefs: Prefs | null;
@@ -211,12 +215,27 @@ export function suggestToday(state: SuggestState, recent: Recent, ready: any, ch
   if (easy) k = { kind: k.kind === "rest" ? "recovery" : "easy", why: "An easy session, as you asked. Keep it relaxed." };
   const seed = another && old ? old.seed + 1 : 0;
   const kind = another && old ? old.kind : k.kind;
-  const sport = another && old ? old.sport : s.sport;
+  // Asked for: the sport stays what it is now (they may have switched to a run, sportInstead).
+  const sport = old?.id ? old.sport : s.sport;
   const w = pickWorkout(prefs, sport, kind, state.picks, today, seed);
   const why = another && old ? old.why : [k.why, kind !== "rest" ? s.why : ""].filter(Boolean).join(" ");
-  const pick: Pick = { id: w?.id || null, seed, kind: w || kind === "rest" ? kind : "rest", sport, cat: w?.cat || null, why, at: new Date().toISOString() };
+  const pick: Pick = { id: w?.id || null, seed, kind: w || kind === "rest" ? kind : "rest", sport, cat: w?.cat || null, why, at: new Date().toISOString(), ...(old?.back ? { back: old.back } : {}) };
   state.picks[today] = pick;
   return pick;
+}
+
+/** "Run" or "Ride" on Today: the same kind of session in the other sport, or the workout again after "Strength". */
+export function sportInstead(state: SuggestState, pick: Pick, sport: "ride" | "run", today: string): Pick {
+  const { gym: _, back, ...now } = pick;
+  if (now.sport === sport) return (state.picks[today] = { ...now, ...(back ? { back } : {}) });
+  if (back?.sport === sport) return (state.picks[today] = { ...back, back: now });
+  const w = pickWorkout(state.prefs!, sport, now.kind, state.picks, today) || pickWorkout(state.prefs!, sport, "easy", state.picks, today);
+  if (!w) return pick;
+  return (state.picks[today] = { id: w.id, seed: 0, kind: now.kind, sport, cat: w.cat, why: `A ${sport} instead, as you asked: the same kind of session.`, at: new Date().toISOString(), back: now });
+}
+/** "Strength" on Today: a session that fits, in place of the workout. */
+export function strengthInstead(state: SuggestState, pick: Pick, recent: Recent, ready: any, checkin: any, today: string): Pick {
+  return (state.picks[today] = { ...pick, gym: strengthPick(state.prefs!, pick, recent, isTired(ready, checkin), today) });
 }
 
 /** Today's pick by watts (place "in") or by heart rate ("out"). One that needs power is changed for one of the same kind
@@ -238,20 +257,26 @@ export function pickAt(state: SuggestState, pick: Pick, place: Place, today: str
 
 // Strength or mobility beside today's suggestion, when the rider asked for it: strength on easy and rest days with at
 // least two days between, mobility on the other easy days. Never on a hard or long day, or when they should rest.
+const isTired = (ready: any, checkin: any) => ready?.band === "ease" || ready?.band === "rest" || (Number(checkin?.feel) > 0 && Number(checkin.feel) <= 2);
+function strengthPick(prefs: Prefs, pick: Pick, recent: Recent, tired: boolean, today: string): string {
+  if (tired) return "s-core-10";
+  const lifts = recent.liftDays || [], run = pick.sport === "run";
+  const week = lifts.filter((d) => Date.parse(today) - Date.parse(d) < 7 * 864e5).length;
+  // Turn about: legs one time, hips and calves the next. Starters first for a beginner, or after a long break.
+  const turn = Math.floor(Date.parse(today) / 864e5 / 7 + week) % 2;
+  if (prefs.level === "beginner" || lifts.length < 2) return turn ? "s-learn-legs" : "s-learn";
+  return run ? (turn ? "s-calves" : "s-heavy-run") : turn ? "s-glutes" : "s-heavy-30";
+}
 export function gymToday(prefs: Prefs, pick: Pick | null, recent: Recent, ready: any, checkin: any, today: string): { id: string; why: string } | null {
   const g = prefs.gym;
-  if (!g || !pick || checkin?.sick || ready?.band === "rest" || pick.kind === "hard" || pick.kind === "long") return null;
+  if (!g || !pick || pick.gym || checkin?.sick || ready?.band === "rest" || pick.kind === "hard" || pick.kind === "long") return null;
   const lifts = recent.liftDays || [], ago = (d: string) => Math.round((Date.parse(today) - Date.parse(d)) / 864e5);
   if (lifts.includes(today)) return null;
   const run = pick.sport === "run", last = lifts.at(-1), week = lifts.filter((d) => ago(d) < 7).length;
-  const tired = ready?.band === "ease" || (Number(checkin?.feel) > 0 && Number(checkin.feel) <= 2);
+  const tired = isTired(ready, checkin);
   if (g.strength && week < g.strength && (!last || ago(last) >= (g.strength === 1 ? 5 : 3))) {
     const why = last ? `Your last strength session was ${ago(last)} days ago.` : "No strength in the last two weeks.";
-    if (tired) return { id: "s-core-10", why: "Short and light today, going by your readiness." };
-    // Turn about: legs one time, hips and calves the next. Starters first for a beginner, or after a long break.
-    const turn = Math.floor(Date.parse(today) / 864e5 / 7 + week) % 2;
-    if (prefs.level === "beginner" || lifts.length < 2) return { id: turn ? "s-learn-legs" : "s-learn", why };
-    return { id: run ? (turn ? "s-calves" : "s-heavy-run") : turn ? "s-glutes" : "s-heavy-30", why };
+    return { id: strengthPick(prefs, pick, recent, tired, today), why: tired ? "Short and light today, going by your readiness." : why };
   }
   if (!g.mob) return null;
   const n = Math.floor(Date.parse(today) / 864e5), rest = pick.kind === "rest";

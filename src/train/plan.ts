@@ -42,7 +42,7 @@ export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MIN_WEEKS = 4, DEFAULT_WEEKS = LIMITS.defaultWeeks;
 export const MAX_WEEKS = 24;
 
-const weekday = (day: Day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1; // 1 = Monday
+export const weekday = (day: Day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1; // 1 = Monday
 export const mondayOf = (day: Day) => addDays(day, 1 - weekday(day));
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 const longDay = (day: Day) => new Date(day + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });

@@ -1,5 +1,6 @@
 // Page shell for /train: header with navigation, shared styles (incl. zone colours for graphs).
 
+import { SportIcon, type SportSign } from "./sporticon.js";
 import { FILM_JS } from "./film.js";
 import { HOVER_JS } from "./graph.js";
 import { RING_JS } from "./cards.js";
@@ -331,12 +332,12 @@ export function TabsPreview({ tabs }: { tabs: string[] }) {
   );
 }
 /** The side nav's "Next ride" card: the next planned session from today on. */
-export function NextRide({ base, href, label, when, name, sub }: { base: string; href: string; label: string; when: string; name: string; sub: string }) {
+export function NextRide({ base, sport, href, label, when, name, sub }: { base: string; sport: SportSign; href: string; label: string; when: string; name: string; sub: string }) {
   return (
     <a class="sn-next" href={base + href}>
       <span class="nx-k">{label}</span>
       <span class="nx-t">{when}</span>
-      <span class="nx-n">{name}</span>
+      <span class="nx-n"><SportIcon s={sport} quiet />{name}</span>
       {sub ? <span class="nx-s">{sub}</span> : null}
     </a>
   );

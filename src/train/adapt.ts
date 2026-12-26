@@ -176,7 +176,7 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
       delete s.actual;
       delete s.rpe;
       s.status = s.date < today ? "missed" : "planned";
-      changes.push({ date: s.date, kind: s.status, text: `${w.name} on ${s.date} isn't done: ${was && off.has(was) ? "you took that ride off it" : was ? "that ride doesn't count as it any more" : "its ride is gone"}.` });
+      changes.push({ date: s.date, kind: s.status, text: `${w.name} on ${s.date} isn't done: ${was && off.has(was) ? `you took that ${sportOf(w)} off it` : was ? `that ${sportOf(w)} doesn't count as it any more` : `its ${sportOf(w)} is gone`}.` });
     } else if (s.status === "planned" && s.date < today) {
       s.status = "missed";
       changes.push({ date: s.date, kind: "missed", text: `Missed ${w.name} on ${s.date}.` });
@@ -214,7 +214,7 @@ export function unmatchRide(plan: Plan, date: Day, today: Day) {
   s.status = date < today ? "missed" : "planned";
   delete plan.ridesCheckedAt; // look again at once: another ride that day may be the workout
   const w = workoutById(s.workoutId);
-  return { text: `That ride no longer counts as ${w?.name || "the workout"}.` };
+  return { text: `That ${sportOf(w)} no longer counts as ${w?.name || "the workout"}.` };
 }
 // "Add to plan" / "Swap": any extra ride of the day (a commute, one taken off before) counts as the day's ride
 // workout, whatever its length; the next ride check (at once) marks it done. If another ride already did the
@@ -525,7 +525,7 @@ export function adaptToday(plan: Plan, today: Day, ready: any) {
   // (an early-morning reading can change once the watch has synced; Refresh and check-ins run this again).
   if (s.adapted === "ease" && s.original && ready.band !== "go") {
     const entry = (plan.log || []).find((l) => l.date === today && l.kind === "eased");
-    if (entry && why) entry.text = `Eased today's ride (${workoutById(s.original).name} → ${workoutById(s.workoutId).name}) because of ${why}.`;
+    if (entry && why) entry.text = `Eased today's ${sportOf(workoutById(s.workoutId))} (${workoutById(s.original).name} → ${workoutById(s.workoutId).name}) because of ${why}.`;
     return changes;
   }
   // Put back after a Great check-in: stays while the check-in is Great.
@@ -537,7 +537,7 @@ export function adaptToday(plan: Plan, today: Day, ready: any) {
     return changes;
   }
   const swap = ease(s, ready.band);
-  if (swap) changes.unshift({ date: today, kind: "eased", text: `${ready.band === "rest" ? "Swapped" : "Eased"} today's ride (${swap}) because of ${why || "low readiness"}.` });
+  if (swap) changes.unshift({ date: today, kind: "eased", text: `${ready.band === "rest" ? "Swapped" : "Eased"} today's ${sportOf(before)} (${swap}) because of ${why || "low readiness"}.` });
   return changes;
 }
 

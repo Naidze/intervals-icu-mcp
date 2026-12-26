@@ -1,5 +1,6 @@
 // The workout library (/workouts) and one workout (/workouts/<id>), as JSX with Tailwind.
 
+import { SportIcon } from "./sporticon.js";
 import { DATE_RE, addDays } from "../util.js";
 import { PowerGraph, longDur, summaryLine } from "./graph.js";
 import type { Child } from "./jsx.js";
@@ -124,7 +125,7 @@ export const SportSwitch = ({ base, on, forDay }: { base: string; on: "ride" | "
   <nav class="wksport" aria-label="Library">
     {([["ride", "Cycling"], ["run", "Running"], ["strength", "Strength"], ["mobility", "Mobility"]] as const).map(([id, name]) => {
       const q = new URLSearchParams([...(id === "ride" ? [] : [["s", id]]), ...(forDay ? [["for", forDay]] : [])]).toString();
-      return <a href={`${base}/workouts${q ? "?" + q : ""}`} aria-current={id === on ? "page" : undefined}>{name}</a>;
+      return <a href={`${base}/workouts${q ? "?" + q : ""}`} aria-current={id === on ? "page" : undefined}><SportIcon s={id} quiet />{name}</a>;
     })}
   </nav>
 );
@@ -281,7 +282,7 @@ export function workoutPage({ base, url, owner, ftp, thr = ftp }: PageCtx, w: Wo
     <div class="tday">
       <ListBack base={base} list={sport} href={`${base}/workouts?${sport === "run" ? "s=run&" : ""}c=${w.cat}`} name={cat!.name} />
       {msg ? <div class="flash err">{msg}</div> : sent && DATE_RE.test(sent) ? <div class="flash ok">Added to your Intervals.icu calendar on {dayLabel(sent)}.</div> : null}
-      <Hero eyebrow={`${cat!.name} · Level ${w.level} of 10`} title={w.name}>
+      <Hero eyebrow={<><SportIcon s={sport} />{`${cat!.name} · Level ${w.level} of 10`}</>} title={w.name}>
         <p class="lead">
           {summaryLine(w, U(w))}. {w.about as string}
         </p>

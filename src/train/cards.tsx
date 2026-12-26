@@ -2,6 +2,7 @@
 // effect, strength and other session cards, the Garmin threshold offer, the coach's workout preview and the status
 // marks in plan lists. The logic behind them stays in score.ts, garminready.ts, garminthr.ts and photo.ts.
 
+import { SportIcon, signOf, type SportSign } from "./sporticon.js";
 import { Debrief, type DebriefData } from "./debriefcard.js";
 import { fuelFor } from "./fuel.js";
 import { HrGraph, PowerGraph, StepRows, ZoneLegend, alignTrace, summaryLine } from "./graph.js";
@@ -407,7 +408,7 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
           <div class={`card lift${isMain ? " main" : ""}`}>
             <div class="ghead">
               <h2>
-                {title} <OkMark />
+                <SportIcon s={signOf(l) || (isMain ? "strength" : null)} />{title} <OkMark />
               </h2>
               {tag}
             </div>
@@ -540,6 +541,7 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
       </>
     );
   else if (d.status === "replaced") foot = <p class="pstate">Changed: see the updated version below.</p>;
+  const sign: SportSign = ride ? sport : gym === "mobility" ? "mobility" : "strength";
   const sum = ride ? summaryLine(w!, u) : gym ? `${d.physio ? "Physio" : gym === "strength" ? "Strength" : "Mobility"} · ${d.min} min` : "Strength";
   const body = (
     <>
@@ -581,7 +583,7 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
         <summary>
           <i aria-hidden="true">✓</i>
           <span>
-            <b>{d.name}</b>
+            <b><SportIcon s={sign} />{d.name}</b>
             <em>{[dayName(d.date, today).replace(/^\w+ \((.+)\)$/, "$1"), ride ? sum.split(" · ")[0] : sum, where].join(" · ")}</em>
             {more ? <em>{more}</em> : null}
           </span>
@@ -593,7 +595,7 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
   return (
     <div class="pcard" id={`pc-${cid}`}>
       <div class="ghead">
-        <h2>{d.name}</h2>
+        <h2><SportIcon s={sign} />{d.name}</h2>
         <span>{sum}</span>
       </div>
       {body}

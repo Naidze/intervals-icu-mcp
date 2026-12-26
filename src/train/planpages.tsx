@@ -1,12 +1,13 @@
 // Pages for the plan: the plan overview and setting a goal. Today is in todaypage.tsx.
 
+import { SportIcon } from "./sporticon.js";
 import { KnownFields, MeterFields, planNumbers, planRidesBy, targetsOf } from "./ridetargets.js";
 import { rideByOf, setRideBy } from "./owner.js";
 import { addDays, plainDates } from "../util.js";
 import { longDur } from "./graph.js";
 import { ActRow, OpenRow, trainPage } from "./layout.js";
 import { Fold, HeroStats, ThisWeek } from "./todaypage.js";
-import { unitsOf } from "./sport.js";
+import { sportOf, unitsOf } from "./sport.js";
 import { StartChoices } from "./suggestpage.js";
 import { howOf, isCheck, placeStart } from "./starttest.js";
 import { startLearning } from "./learn.js";
@@ -37,6 +38,13 @@ const RUN_ROLE: Record<string, string> = { ...ROLE, long: "Long run", endurance:
 // A session's role name: runs have their own names ("Long run", "Threshold test").
 export const roleName = (plan: any, s: Session, w: any) => (s.start ? "First test" : isCheck(s.workoutId) ? "Zone check" : isFocused(s) ? "Weak spot" : w?.sport === "run" ? RUN_ROLE[s.role!] : ROLE[s.role!]) || "";
 
+const SPORT_ROLE = new Set(["Key session", "Easy", "Endurance"]);
+/** The role with its sport, for the line over a title: "Key ride", "Easy run" ("Long run" says it already). */
+export const roleSport = (plan: any, s: Session, w: any) => {
+  const r = roleName(plan, s, w);
+  return SPORT_ROLE.has(r) ? `${r.replace(" session", "")} ${w?.sport === "run" ? "run" : "ride"}` : r;
+};
+
 const goalTitle = (plan: any) => goalName(plan.goal);
 
 // Race countdown (event goals): days to go, where the plan is, when the taper starts, and fitness and form on race
@@ -65,13 +73,13 @@ export function changeText(l: { date?: string; at?: string; text?: string }): st
       .replace(new RegExp(`^Changed ${d} from`), "Changed from")
       .replace(new RegExp(`^Made ${d} a strength day`), "Made it a strength day")
       .replace(new RegExp(`^(Made|Eased) ${d}\\b`), (_, v) => `${v} the ride`)
-      .replace(new RegExp(`^${d} is a riding day again`), "A riding day again")
+      .replace(new RegExp(`^${d} is a (riding|running) day again`), "A $1 day again")
       .replace(new RegExp(`\\bso ${d} is now\\b`), "so this day is now")
       .replace(new RegExp(`^Moved (.+) to ${d} \\(`), "Moved $1 here (");
   }
   t = t
-    .replace(/^That ride /, "The ride ")
-    .replace(/\btoday's ride\b/g, "the ride")
+    .replace(/^That (ride|run) /, "The $1 ")
+    .replace(/\btoday's (ride|run)\b/g, "the $1")
     .replace(/^Today is a rest day instead of/, "Rest day instead of")
     .replace(/ is back on today:/, " is back:")
     .replace(/^(Back to .+?) today \(/, "$1 (")
@@ -204,7 +212,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
           <li class={`${s.date < today ? "past" : ""}${s.date === today ? " today" : ""} st-${s.status}`}>
             <PlanMark s={s} />
             <span class="d">{dayLabel(s.date)}</span>
-            <a href={`${base}/day/${s.date}`}>{wk.name}</a>
+            <a href={`${base}/day/${s.date}`}><SportIcon s={sportOf(wk)} />{wk.name}</a>
             <span class="r">{roleName(plan, s, wk)}</span>
             <span class="du">
               {longDur(wk.duration)}
@@ -225,7 +233,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
           <li class={rowClass(d, today, "strength")}>
             <span class="st">{plan.lifts?.[d] ? <OkMark /> : null}</span>
             <span class="d">{dayLabel(d)}</span>
-            <a href={`${base}/day/${d}`}>{plan.lifts?.[d]?.name ? plan.lifts[d].name : planned(d)?.s.n || "Strength training"}</a>
+            <a href={`${base}/day/${d}`}><SportIcon s="strength" />{plan.lifts?.[d]?.name ? plan.lifts[d].name : planned(d)?.s.n || "Strength training"}</a>
             <span class="r">{planned(d) ? (planned(d)!.e.done ? "Strength, done" : "Strength") : "Your session"}</span>
             {planned(d) ? <span class="du">{planned(d)!.e.min} min</span> : <span></span>}
           </li>
@@ -241,7 +249,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
           <li class={rowClass(d, today, "mobrow")}>
             <span class="st">{x.e.done ? <OkMark /> : null}</span>
             <span class="d"></span>
-            <a href={`${base}/day/${d}`}>{x.s.n}</a>
+            <a href={`${base}/day/${d}`}><SportIcon s="mobility" />{x.s.n}</a>
             <span class="r">{x.s.physio ? "Physio" : "Mobility"}</span>
             <span class="du">{x.e.min} min</span>
           </li>
@@ -340,12 +348,12 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
             {cur ? (
               <a href={`${base}/plan/thisweek`}>
                 <b>This week only</b>
-                <span>Other riding time, just this week</span>
+                <span>Other {run ? "running" : "riding"} time, just this week</span>
               </a>
             ) : null}
             <a href={`${base}/plan/week`}>
               <b>Your usual week</b>
-              <span>Days and hours you normally ride</span>
+              <span>Days and hours you normally {run ? "run" : "ride"}</span>
             </a>
             <a href={`${base}/plan/strength`}>
               <b>Strength and mobility</b>
@@ -379,7 +387,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
         </form>
       ) : null}
       {q("undone") ? <div class="flash ok">Your plan is back as it was.</div> : null}
-      {q("offgone") ? <div class="flash ok">Time off cancelled. Those days are riding days again.</div> : null}
+      {q("offgone") ? <div class="flash ok">Time off cancelled. Those days are {run ? "running" : "riding"} days again.</div> : null}
       {q("gym") ? (
         <div class={q("gymlate") ? "flash err" : "flash ok"}>{q("gymlate") ? "Saved, but Intervals.icu couldn't be reached. Use Sync now in a moment." : "Strength and mobility saved. You'll find the sessions in the weeks below."}</div>
       ) : null}
@@ -801,7 +809,7 @@ export function weekPage(base: string, plan: any, err = "", prev: any = null) {
         ← Plan
       </a>
       <h1>Change your usual week</h1>
-      <p class="sub">Your plan is rebuilt from today with the same goal and phases. Past rides stay as they are. This also replaces a change you made for this week only.</p>
+      <p class="sub">Your plan is rebuilt from today with the same goal and phases. Past {isRunGoal(plan.goal) ? "runs" : "rides"} stay as they are. This also replaces a change you made for this week only.</p>
       {err ? <div class="flash err">{err}</div> : null}
       <form method="post" action={`${base}/plan/week`} id="goal" data-busy={JSON.stringify(plan.builder === "ai" ? BUSY_WEEK_AI : ["Updating your plan", "Rebuilding from today…", "Updating your Intervals.icu calendar…"])}>
         <WeekCards prev={prev} plan={plan} />
@@ -845,7 +853,7 @@ export async function changeWeek({ env, base, owner, athlete }: any, form: any, 
       err = true;
     }
   }
-  logChanges(plan, [{ date: today, kind: "week", text: "Updated your riding and strength days; the plan from today on was rebuilt." }], today);
+  logChanges(plan, [{ date: today, kind: "week", text: `Updated your ${isRunGoal(plan.goal) ? "running" : "riding"} and strength days; the plan from today on was rebuilt.` }], today);
   await savePlan(env, plan);
   return redirect(`${base}/plan?${err ? "syncerr=1" : "week=1"}${aiNote}`);
 }
@@ -859,6 +867,7 @@ const BUSY_THIS_WEEK_AI = ["Updating this week", "The AI coach is fitting this w
 export function thisWeekPage(base: string, plan: any, today: string, err = "", prev: any = null) {
   const wk = weekOf(plan, today);
   const days = daysOfWeek(plan, wk!);
+  const ride = isRunGoal(plan.goal) ? "run" : "ride";
   const busy = JSON.stringify(plan.builder === "ai" ? BUSY_THIS_WEEK_AI : BUSY_THIS_WEEK);
   return trainPage(
     base,
@@ -869,7 +878,7 @@ export function thisWeekPage(base: string, plan: any, today: string, err = "", p
       </a>
       <h1>This week only</h1>
       <p class="sub">
-        Week {wk!.n}, {dayLabel(wk!.start, { day: "numeric", month: "short" })} to {dayLabel(addDays(wk!.start, 6), { day: "numeric", month: "short" })}. Set the time you have on each day left this week, or "No ride" for days you can't ride. The rest of this week is re-planned. Your usual week, strength days and rides you've done stay as they are.
+        Week {wk!.n}, {dayLabel(wk!.start, { day: "numeric", month: "short" })} to {dayLabel(addDays(wk!.start, 6), { day: "numeric", month: "short" })}. Set the time you have on each day left this week, or "No {ride}" for days you can't {ride}. The rest of this week is re-planned. Your usual week, strength days and {ride}s you've done stay as they are.
       </p>
       {err ? <div class="flash err">{err}</div> : null}
       <form method="post" action={`${base}/plan/thisweek`} id="goal" data-busy={busy}>
@@ -954,7 +963,7 @@ export async function changeThisWeek({ env, base, owner, athlete }: any, form: a
       err = true;
     }
   }
-  logChanges(plan, [{ date: today, kind: "week", text: wk.days ? "Changed your riding time for this week only; the rest of this week was re-planned." : "This week is back to your usual riding days." }], today);
+  logChanges(plan, [{ date: today, kind: "week", text: wk.days ? `Changed your ${isRunGoal(plan.goal) ? "running" : "riding"} time for this week only; the rest of this week was re-planned.` : `This week is back to your usual ${isRunGoal(plan.goal) ? "running" : "riding"} days.` }], today);
   await savePlan(env, plan);
   return redirect(`${base}/plan?${err ? "syncerr=1" : "thisweek=1"}${aiNote}`);
 }
