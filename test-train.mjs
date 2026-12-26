@@ -6485,6 +6485,30 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(hrExec(plan, ride(175), max).exec < 0.1, "hr score: too hard counts too");
   assert(hrExec([{ d: 240, p: 112 }], Array(240).fill(185), max).exec === 1, "hr score: nothing is too high for the top zone");
   assert(hrExec(plan, ride(154).slice(0, 1500), max).exec < 0.6, "hr score: a missing effort counts");
+
+  // Efforts that differ only within one heart rate zone are one step: on the page, on the calendar and in the score.
+  const { aboutFor, flatten, joinSteps, stepCount } = await import("./src/train/workouts.js");
+  const ladder = workoutById("ss-ladder"), prog = workoutById("th-progressive"), powerU = unitsFor("ride", { ftp: 250 });
+  const block = (w, un) => joinSteps(w.steps, un).find((x) => x.reps && x.steps[0].d >= 240).steps.map((x) => `${x.label || "-"} ${x.d / 60}`).join(", ");
+  assert(block(ladder, u) === "Step 1 8, Step 2 4, Easy 4" && stepCount(ladder.steps, u) === 5 && stepCount(ladder.steps, powerU) === 6, "joined steps: 85% and 90% are both Z3, so one 8 min step");
+  assert(block(prog, u) === "- 12, Easy 5", "joined steps: three in one zone are one, without a number");
+  assert(joinSteps(ladder.steps, powerU) === ladder.steps && toIntervalsText(ladder.steps).includes("- 4m 85%\n- 4m 90%\n- 4m 95%"), "joined steps: by power nothing changes");
+  assert(txt(ladder.steps).includes("- 8m Z3 HR\n- 4m Z4 HR\n- 4m Z1 HR") && (powerGraph(ladder.steps, u).match(/<rect/g) || []).length === 9, "joined steps: the calendar and the graph have them too");
+  const runHr = { runBy: "hr", hrZones: zones, lthr: 168, pace: 3.7 }, long = workoutById("run-long-90-prog");
+  assert(toIntervalsText(long.steps, exportBy("run", runHr)).includes("- 20m Z3 HR") && stepCount(long.steps, unitsFor("run", runHr)) === 4 && stepCount(long.steps, unitsFor("run", { pace: 3.7 })) === 5, "joined steps: runs by heart rate too, not by pace");
+  for (const id of ["th-cadence-3x9", "th-2x20-cadence", "end-75-spinups", "rec-legs", "zone-check", "run-walk-3-2", "run-th-alternations", "run-zone-check"]) for (const top of [max, [150, 168, 190]]) {
+    const x = workoutById(id), un = unitsFor(x.sport || "ride", { rideBy: "hr", rideHr: { max: top }, runBy: "hr", hrZones: { max: top }, lthr: 168 });
+    assert(stepCount(x.steps, un) === stepCount(x.steps), `joined steps: ${id} keeps its cues`);
+  }
+  for (const x of [...WORKOUTS, ...libraryFor("run")]) {
+    const un = unitsFor(x.sport || "ride", { rideBy: "hr", rideHr: zones, ...runHr });
+    assert(flatten(joinSteps(x.steps, un)).reduce((t, y) => t + y.d, 0) === x.duration, `joined steps: ${x.id} is as long as before`);
+  }
+  assert(libraryFor("ride", true).every((x) => !/%|\bFTP\b|watts/i.test(aboutFor(x, u))) && aboutFor(ladder, powerU) === ladder.about, "hr rides: descriptions without % of FTP; by power as before");
+  s.workoutId = "ss-ladder";
+  assert(syncKey(s, sw) === "ss-ladder+hr+join" && !/%/.test(eventFor(s, thr).description), "joined steps: rides already on the calendar are sent once more");
+  const rode = [...Array(480).fill(120), ...[0, 1, 2].flatMap(() => [...Array(480).fill(155), ...Array(240).fill(163), ...Array(240).fill(130)]), ...Array(420).fill(120)];
+  assert(hrExec(ladder.steps, rode, max).exec === 1 && /Step 1 1 of 3: 0 of 6 min in Z3/.test(hrExec(ladder.steps, rode.map((v) => (v === 155 ? 140 : v)), max).worst), "joined steps: scored as shown");
   const w = { steps: plan, duration: 2400, tss: 40 };
   const r = scoreRide(w, { time: 2400, load: 40, watts: null, hr: ride(154), hrTops: max });
   assert(r.score === 10 && r.by === "hr" && scoreRide(w, { time: 2400, load: 40, hr: null, hrTops: max }).power === false, "hr score: in the ride's score; without heart rate it's time and load");

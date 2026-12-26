@@ -4,7 +4,7 @@
 
 import { render, type Child } from "./jsx.js";
 import { asUnits, fmtPace, sportOf, unitsFor } from "./sport.js";
-import { cadenceOf, flatten } from "./workouts.js";
+import { cadenceOf, flatten, joinSteps } from "./workouts.js";
 import { alignRide, type Piece } from "./score.js";
 import type { Step, Workout } from "../types.js";
 
@@ -34,7 +34,7 @@ const segZone = (s: any, u: any) => u.zoneOf(s.p != null ? s.p : (s.from + s.to)
 // Header summary, e.g. "54 min · 27 min at 200 W", "50 min · 30 min at 4:25/km" or "62 min · 15 min of work".
 export function summaryLine(w: Partial<Workout>, thr: any) {
   const u = thr && typeof thr === "object" && thr.zoneOf ? thr : unitsFor(sportOf(w), thr);
-  const work = flatten(w.steps).filter((s: any) => s.p != null && s.p > u.work);
+  const work = flatten(joinSteps(w.steps!, u)).filter((s: any) => s.p != null && s.p > u.work);
   const workSecs = work.reduce((a: any, s: any) => a + s.d, 0);
   if (!workSecs) return longDur(w.duration!);
   const ps = new Set(work.map((s: any) => s.p));
@@ -139,7 +139,8 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
   ride = movingRide(ride);
   const u = asUnits(units, sport);
   // By heart rate a block is as tall as the top of its zone: a line that stays just under it is on target.
-  const segs = flatten(steps).filter((s: any) => s.d > 0).map((s: any) => (u.zoneTop && s.p != null ? { ...s, p: u.zoneTop(s.p, s.d) } : s));
+  // Pins count the steps as planned, so a graph with pins keeps them all.
+  const segs = flatten(pins.length ? steps : joinSteps(steps, u)).filter((s: any) => s.d > 0).map((s: any) => (u.zoneTop && s.p != null ? { ...s, p: u.zoneTop(s.p, s.d) } : s));
   const rp = !u.zoneTop && ride?.w?.length && ride.ftp ? ride.w.map((v) => (v / ride.ftp!) * 100) : null;
   const rv = !rp && u.sport === "run" && ride?.v?.some((v) => v > 0) ? ride.v : null;
   const thrSpeed: number | null = rv ? u.meters?.(1, 100) || null : null;
@@ -404,7 +405,7 @@ export const powerGraph = (steps: Step[], units: any, opts: GraphOpts = {}) => r
 export function ZoneLegend({ steps, units = null, sport = "ride" }: { steps: Step[]; units?: any; sport?: string }) {
   const u = asUnits(units, sport);
   const Z = u.zones;
-  const used = new Set(flatten(steps).map((s: any) => segZone(s, u)));
+  const used = new Set(flatten(joinSteps(steps, u)).map((s: any) => segZone(s, u)));
   const range = (z: any) => u.rangeOf ? u.rangeOf(z.id) : (z.id === 1 ? `<${z.max + 1}%` : z.id === Z.length ? `>${Z[z.id - 2].max}%` : `${Z[z.id - 2].max + 1}-${z.max}%`);
   return (
     <ul class="legend">
@@ -424,6 +425,7 @@ export const zoneLegend = (steps: Step[], units: any = null, sport = "ride") => 
 // how far they come to at that pace ("≈ 800 m").
 export function StepRows({ steps, units = null, sport = "ride" }: { steps: Step[]; units?: any; sport?: string }) {
   const u = asUnits(units, sport);
+  steps = joinSteps(steps, u);
   const pw = (s: Step) =>
     u.pct ? (s.p != null ? { pct: u.pct(s.p, s.d), w: u.at(s.p, s.d) } : { pct: `${u.pct(s.from)} → ${u.pct(s.to)}`.replace(/^(Z\d) → \1$/, "$1"), w: u.ramp(s.from, s.to) }) :
     s.p != null ? { pct: `${s.p}%`, w: u.at(s.p, s.d) || "" } : { pct: `${s.from} → ${s.to}%`, w: u.ramp(s.from, s.to) || "" };

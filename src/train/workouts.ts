@@ -6,9 +6,10 @@
 //   { d, from, to }     ramp from one % FTP to another
 //   { reps, steps }     repeat block
 // Any step can carry a `label` shown in the step list.
+// aboutHr: the description for riders who go by heart rate, where `about` speaks of % of FTP (aboutFor).
 
 import { RUN_CATEGORIES, RUN_RAW } from "./runs.js";
-import { byFeel, HR_MIN_SECS, ZONE_SETS, fmtPace, hrZoneFor, lthrPct, paceAt, sportOf, workAbove, zoneIn, zonesFor } from "./sport.js";
+import { byFeel, HR_MIN_SECS, ZONE_SETS, fmtPace, hrZoneFor, lthrPct, paceAt, sportOf, unitsFor, workAbove, zoneIn, zonesFor } from "./sport.js";
 import type { Step, Workout } from "../types.js";
 
 export { RUN_CATEGORIES };
@@ -27,11 +28,11 @@ const CD = (min = 8) => R(min, 60, 40, "Cool-down");
 export const ZONES = ZONE_SETS.ride;
 export const zoneOf = (p: number, sport = "ride") => zoneIn(p, sport);
 
-export const CATEGORIES = [
+export const CATEGORIES: { id: string; name: string; blurb: string; blurbHr?: string }[] = [
   { id: "recovery", name: "Recovery", blurb: "Very easy spinning that helps you absorb training." },
   { id: "endurance", name: "Endurance", blurb: "Long steady Z2 riding, the base of every plan." },
   { id: "tempo", name: "Tempo", blurb: "Comfortably hard Z3 work that builds muscular endurance." },
-  { id: "sweetspot", name: "Sweet spot", blurb: "88-93% FTP: lots of fitness for the fatigue it costs." },
+  { id: "sweetspot", name: "Sweet spot", blurb: "88-93% FTP: lots of fitness for the fatigue it costs.", blurbHr: "Just below threshold: lots of fitness for the fatigue it costs." },
   { id: "threshold", name: "Threshold", blurb: "Work at and around FTP to raise it." },
   { id: "vo2max", name: "VO2max", blurb: "Hard 2-6 minute efforts that lift your aerobic ceiling." },
   { id: "anaerobic", name: "Anaerobic", blurb: "Short, very hard efforts for attacks and climbs." },
@@ -182,7 +183,7 @@ for (const [reps, len] of [[3, 12], [3, 15], [2, 21]]) {
   push({ id: `ss-burst-${reps}x${len}`, cat: "sweetspot", name: `Sweet spot with bursts ${reps}×${len}`, about: "Sweet spot with a short hard burst every 3 minutes. Trains you to recover while still riding hard.", steps: [wu(reps * len), X(reps, [X(len / 3, [S(sec(15), 140, "Burst"), S(sec(165), 89, "Sweet spot")]), S(5, 55, "Easy")]), cd(reps * len)] });
 }
 push({ id: "ss-pyramid", cat: "sweetspot", name: "Sweet spot pyramid", about: "Blocks of 8, 12, 16, 12 and 8 minutes. The middle one is the crux.", steps: [wu(56), S(8, 91, "Sweet spot"), S(4, 55), S(12, 90, "Sweet spot"), S(4, 55), S(16, 89, "Sweet spot"), S(4, 55), S(12, 90, "Sweet spot"), S(4, 55), S(8, 91, "Sweet spot"), cd(56)] });
-push({ id: "ss-ladder", cat: "sweetspot", name: "Sweet spot climb ladder", about: "Each block steps up from 85% to 95% over 12 minutes, like a climb that keeps getting steeper.", steps: [wu(36), X(3, [S(4, 85, "Step 1"), S(4, 90, "Step 2"), S(4, 95, "Step 3"), S(4, 55, "Easy")]), cd(36)] });
+push({ id: "ss-ladder", cat: "sweetspot", name: "Sweet spot climb ladder", about: "Each block steps up from 85% to 95% over 12 minutes, like a climb that keeps getting steeper.", aboutHr: "Each 12-minute block builds from comfortably hard to hard, like a climb that keeps getting steeper.", steps: [wu(36), X(3, [S(4, 85, "Step 1"), S(4, 90, "Step 2"), S(4, 95, "Step 3"), S(4, 55, "Easy")]), cd(36)] });
 
 // Threshold
 for (const [reps, len] of [[5, 5], [6, 5], [4, 6], [5, 6], [5, 8], [4, 10], [4, 12], [3, 15], [3, 20], [2, 25]]) {
@@ -193,7 +194,7 @@ for (const [sets, reps, under, over, pu, po] of [[3, 4, 2, 1, 95, 105], [3, 5, 2
   const len = reps * (under + over);
   push({ id: `th-ou-${sets}x${reps}-${under * 10}-${over * 10}`, cat: "threshold", name: `Over-unders ${sets}×${len}' (${fmtLen(under)}/${fmtLen(over)})`, about: `Sets of ${reps} × ${fmtLen(under)} at ${pu}% then ${fmtLen(over)} at ${po}%. The overs build lactate; the unders teach you to clear it while still riding hard.`, steps: [...WU_OPENERS(), X(sets, [X(reps, [S(under, pu, "Under"), S(over, po, "Over")]), S(5, 55, "Easy")]), cd(sets * len)] });
 }
-push({ id: "th-progressive", cat: "threshold", name: "Threshold progression 3×12", about: "Each block climbs from 92% to 104% in 4-minute steps. Pace it so the last step is hard but complete.", steps: [...WU_OPENERS(), X(3, [S(4, 92, "Step 1"), S(4, 98, "Step 2"), S(4, 104, "Step 3"), S(5, 55, "Easy")]), cd(51)] });
+push({ id: "th-progressive", cat: "threshold", name: "Threshold progression 3×12", about: "Each block climbs from 92% to 104% in 4-minute steps. Pace it so the last step is hard but complete.", aboutHr: "Three 12-minute blocks that build. Start each one at the bottom of the heart rate range and finish near the top: hard, but complete.", steps: [...WU_OPENERS(), X(3, [S(4, 92, "Step 1"), S(4, 98, "Step 2"), S(4, 104, "Step 3"), S(5, 55, "Easy")]), cd(51)] });
 push({ id: "th-2x20-cadence", cat: "threshold", name: "Threshold 2×20 cadence mix", about: "Two 20-minute threshold blocks alternating 5 minutes at normal cadence and 5 minutes at 65 rpm, for climbing strength.", steps: [...WU_OPENERS(), X(2, [S(5, 95, "Normal cadence"), S(5, 95, "Low cadence 65 rpm"), S(5, 95, "Normal cadence"), S(5, 95, "Low cadence 65 rpm"), S(6, 55, "Easy")]), cd(40)] });
 push({ id: "th-40", cat: "threshold", name: "Threshold 40 continuous", about: "One 40-minute effort just below FTP. A real test of pacing and focus.", steps: [...WU_OPENERS(), S(40, 93, "Threshold"), S(5, 55), cd(40)] });
 
@@ -247,7 +248,7 @@ EX("an-x-8x30s", "anaerobic", "Anaerobic 8×30s", "Eight hard 30-second efforts.
 EX("sp-x-6x10s", "sprint", "Sprints 6×10s", "Six short sprints. ERG mode off.", [S(5, 65), X(6, [S(sec(10), 200, "Sprint"), S(3, 50, "Easy")])]);
 
 // More sizes
-for (const m of [60, 90, 120]) push({ id: `end-${m}-upper`, cat: "endurance", name: `Endurance ${m >= 120 ? "2h" : m} upper Z2`, about: "Steady riding at the top of Z2 (about 72%). A bit more work than a normal endurance ride.", steps: [R(10, 45, 70), S(m - 15, 72), R(5, 60, 45)] });
+for (const m of [60, 90, 120]) push({ id: `end-${m}-upper`, cat: "endurance", name: `Endurance ${m >= 120 ? "2h" : m} upper Z2`, about: "Steady riding at the top of Z2 (about 72%). A bit more work than a normal endurance ride.", aboutHr: "Steady riding at the top of Z2. A bit more work than a normal endurance ride.", steps: [R(10, 45, 70), S(m - 15, 72), R(5, 60, 45)] });
 for (const m of [90, 120]) push({ id: `end-${m}-lowcad`, cat: "endurance", name: `Endurance ${m === 120 ? "2h" : m} with low-cadence blocks`, about: "Z2 with 5-minute blocks at 60-65 rpm and tempo power for strength on the bike.", steps: [R(10, 45, 65), X(m / 30, [S(5, 78, "Low cadence 60-65 rpm"), S((m - 15) / (m / 30) - 5, 67, "Endurance")]), R(5, 60, 45)] });
 for (const [reps, len] of [[4, 20], [6, 10]]) push(intervals("tempo", "tempo", "Tempo", reps, len, len >= 20 ? 80 : 84, 5, 55, "Tempo blocks: comfortably hard, steady breathing, seated."));
 for (const [reps, len] of [[3, 30], [2, 45]]) push(intervals("ss", "sweetspot", "Sweet spot", reps, len, 88, 8, 55, "Long sweet spot: settle into a rhythm and hold it."));
@@ -284,8 +285,8 @@ push({ id: "sp-tired-3x10", cat: "sprint", name: "Sprint on tired legs 3×10", a
 push({ id: "an-bridge-6x", cat: "anaerobic", name: "Bridge and hold 6×", about: "45 seconds very hard to close a gap, then hold 3 minutes at sweet spot to stay in the move.", steps: [...WU_OPENERS(), X(6, [S(sec(45), 140, "Bridge"), S(3, 90, "Hold"), S(4, 50, "Easy")]), cd(40)] });
 
 // Time trial
-push({ id: "th-tt-pacing-60", cat: "threshold", name: "TT pacing 60", about: "Twenty minutes each at tempo, sweet spot and threshold without a break: practice for pacing a long time trial evenly.", steps: [wu(60), S(20, 85, "Tempo"), S(20, 91, "Sweet spot"), S(20, 97, "Threshold"), cd(60)] });
-push({ id: "th-tt-2x20-race", cat: "threshold", name: "TT efforts 2×20 at FTP", about: "Two 20-minute efforts at 100% with a strong finish: the last 2 minutes of each at 105%. Ride your TT position.", steps: [...WU_OPENERS(), X(2, [S(18, 99, "TT pace"), S(2, 105, "Finish"), S(8, 55, "Easy")]), cd(40)] });
+push({ id: "th-tt-pacing-60", cat: "threshold", name: "TT pacing 60", about: "Twenty minutes each at tempo, sweet spot and threshold without a break: practice for pacing a long time trial evenly.", aboutHr: "An hour without a break: 20 minutes at tempo, then 40 minutes at threshold. Practice for pacing a long time trial evenly.", steps: [wu(60), S(20, 85, "Tempo"), S(20, 91, "Sweet spot"), S(20, 97, "Threshold"), cd(60)] });
+push({ id: "th-tt-2x20-race", cat: "threshold", name: "TT efforts 2×20 at FTP", about: "Two 20-minute efforts at 100% with a strong finish: the last 2 minutes of each at 105%. Ride your TT position.", aboutHr: "Two 20-minute efforts at threshold with a strong finish: push a little harder in the last 2 minutes of each. Ride your TT position.", steps: [...WU_OPENERS(), X(2, [S(18, 99, "TT pace"), S(2, 105, "Finish"), S(8, 55, "Easy")]), cd(40)] });
 
 // ---- library expansion (2026-12): short sessions, openers, durability, race simulations, published protocols, tests, cadence ----
 // Structures from common coaching practice and published sports-science protocols, written for this library.
@@ -331,7 +332,7 @@ push({ id: "race-road-90", cat: "threshold", name: "Road race simulation 90", ab
 push({ id: "race-crit-60", cat: "anaerobic", name: "Crit simulation 3×8", about: "Three sets of 8 × 15 seconds hard out of the corners, 45 seconds at tempo. Then a sprint.", steps: [...WU_OPENERS(), X(3, [X(8, [S(sec(15), 160, "Jump"), S(sec(45), 82, "Tempo")]), S(5, 50, "Easy")]), S(sec(15), 190, "Sprint"), S(4, 50, "Easy"), cd(45)] });
 push({ id: "race-gravel-120", cat: "tempo", name: "Gravel race simulation 2h", about: "Long tempo with punchy 1-minute rises every 10 minutes, like a rolling gravel course. Fuel as you would in the race.", steps: [R(10, 45, 70), X(6, [S(9, 78, "Tempo"), S(1, 115, "Punchy rise")]), S(30, 68, "Endurance"), X(2, [S(9, 80, "Tempo"), S(1, 118, "Punchy rise")]), R(10, 60, 40, "Cool-down")] });
 push({ id: "race-group-90", cat: "tempo", name: "Fast group ride 90", about: "Z2 and tempo with 30-second surges, like taking pulls and closing gaps in a fast group.", steps: [R(10, 45, 70), S(15, 68), X(4, [X(4, [S(sec(30), 125, "Surge"), S(2.5, 80, "Tempo")]), S(3, 65, "Sit in")]), S(5, 68), R(8, 60, 40, "Cool-down")] });
-push({ id: "race-hillclimb-sim", cat: "threshold", name: "Hill climb simulation", about: "A 16-minute climb paced the way you'd race it: 10 minutes at FTP, 5 just above and an all-out last minute. Twice.", steps: [...WU_OPENERS(), X(2, [S(10, 100, "Climb"), S(5, 105, "Steeper"), S(1, 120, "To the top"), S(8, 50, "Easy")]), cd(40)] });
+push({ id: "race-hillclimb-sim", cat: "threshold", name: "Hill climb simulation", about: "A 16-minute climb paced the way you'd race it: 10 minutes at FTP, 5 just above and an all-out last minute. Twice.", aboutHr: "A 16-minute climb paced the way you'd race it: 15 minutes at threshold, a little harder towards the end, and an all-out last minute. Twice.", steps: [...WU_OPENERS(), X(2, [S(10, 100, "Climb"), S(5, 105, "Steeper"), S(1, 120, "To the top"), S(8, 50, "Easy")]), cd(40)] });
 push({ id: "race-breakaway", cat: "threshold", name: "Breakaway simulation 3×10", about: "Attack for 2 minutes to get away, then hold just under FTP for 8 minutes to stay away.", steps: [...WU_OPENERS(), X(3, [S(2, 115, "Attack"), S(8, 93, "Hold the gap"), S(5, 55, "Easy")]), cd(40)] });
 push({ id: "race-sprint-finish", cat: "sprint", name: "Sprint finish simulation", about: "Tempo, then three lead-outs: a minute fast, 20 seconds harder and a 10-second sprint. ERG mode off.", steps: [...WU_OPENERS(), S(20, 78, "Tempo"), S(5, 55), X(3, [S(1, 105, "Lead-out"), S(sec(20), 125, "Wind up"), S(sec(10), 200, "Sprint"), S(5, 50, "Easy")]), cd(45)] });
 
@@ -464,6 +465,60 @@ export function describe(def: any) {
 }
 export const workoutById = (id: any) => WORKOUTS.find((w: any) => w.id === id) || RUN_WORKOUTS.find((w: any) => w.id === id) || CUSTOM.get(id) || null;
 
+// ---- by heart rate ----
+
+/** What a workout is, in words that fit what the rider goes by. u: its units (sport.ts unitsFor), or exportBy's opts. */
+export const aboutFor = (w: any, u: any): string => {
+  const about = String(w?.about || "");
+  return u?.by === "hr" && sportOf(w) === "ride" ? w.aboutHr || about.replace(/\bFTP\b/g, "threshold") : about;
+};
+
+// Efforts that differ only within one heart rate zone (85% and 90% of FTP) have the same bpm to aim for, so by heart
+// rate they are one longer step. Only efforts that build are joined: ones that go up and down, or are told apart by a
+// cue (cadence, "Z4: a few words"), stay as they are, and so do short ones that go by feel or pace.
+// u: the units the steps are shown in; without heart rate targets the steps come back unchanged.
+export function joinSteps(steps: Step[], u: any): Step[] {
+  if (u?.by !== "hr" || !steps) return steps;
+  const long = (s: any) => u.sport !== "run" || s.d >= HR_MIN_SECS;
+  const effort = (s: any) => s.p != null && s.p > u.work && long(s) && !byFeel(s.p, s.d);
+  const cue = (s: any) => /:/.test(s.label || "") || !!cadenceOf(s.label);
+  const same = (a: any, b: any) =>
+    effort(a) && effort(b) && u.at(a.p, a.d) === u.at(b.p, b.d) && (a.label === b.label || (b.p > a.p && !cue(a) && !cue(b)));
+  const out: any[] = [];
+  // The step so far, with its last and its longest part (which names it; the harder one when they are as long).
+  let last: any = null, main: any = null, joined = false;
+  for (const s of steps as any[]) {
+    if (s.reps) {
+      out.push({ ...s, steps: joinSteps(s.steps, u) });
+      last = null;
+    } else if (last && same(last, s)) {
+      const a = out[out.length - 1], d = a.d + s.d;
+      if (s.d >= main.d) main = s;
+      const { label, ...rest } = a;
+      out[out.length - 1] = { ...rest, d, p: (a.p * a.d + s.p * s.d) / d, ...(main.label ? { label: main.label } : {}) };
+      last = s;
+      joined = true;
+    } else {
+      out.push(s);
+      last = main = s;
+    }
+  }
+  if (!joined) return out;
+  // "Step 1, 2, 3" are counted again; a single one left needs no number.
+  const numbered = out.filter((s) => /^Step \d+$/.test(s.label || ""));
+  return out.map((s) => {
+    const n = numbered.indexOf(s);
+    if (n < 0) return s;
+    const { label, ...rest } = s;
+    return numbered.length > 1 ? { ...rest, label: `Step ${n + 1}` } : rest;
+  });
+}
+const rows = (steps: any[]): number => steps.reduce((n, s) => n + (s.reps ? rows(s.steps) : 1), 0);
+/** How many rows the step list has. */
+export const stepCount = (steps: Step[], u: any = null): number => rows(joinSteps(steps, u));
+/** Whether a workout has steps that are joined for these targets (owner.ts thresholds). */
+export const joinsSteps = (w: any, thr: any) => stepCount(w.steps, unitsFor(sportOf(w), thr)) < stepCount(w.steps);
+
 // ---- Intervals.icu workout text ----
 
 const dur = (s: number) => (s % 3600 === 0 ? `${s / 3600}h` : s % 60 === 0 ? `${s / 60}m` : s > 60 ? `${Math.floor(s / 60)}m${s % 60}s` : `${s}s`);
@@ -547,6 +602,8 @@ const feelLineOf = (run: boolean) => (s: any) => `- ${feelCue(s.p ?? Math.max(s.
 const wattLine = (ftp: number) => (s: any) => `- ${dur(s.d)} ${Math.round(((s.p ?? (s.from + s.to) / 2) * ftp) / 100)}w`;
 export function toIntervalsText(steps: Step[], { sport = "ride", pace = null, by = "pace", hrZones = null, feel = false, watts = null }: any = {}) {
   const line = feel ? feelLineOf(sport === "run") : watts && sport !== "run" ? wattLine(watts) : sport === "run" ? (by === "hr" ? (hrZones?.max?.length ? hrZoneLine(pace, hrZones) : hrLine(pace)) : runLine(pace)) : by === "hr" ? rideHrLine(hrZones) : rideLine;
+  // The same steps as the app shows. (Without zones a run's targets are % of LTHR, so any LTHR will do.)
+  if (by === "hr" && !feel) steps = joinSteps(steps, unitsFor(sport, sport === "run" ? { runBy: "hr", hrZones, lthr: hrZones?.lthr || 100, pace } : { rideBy: "hr", rideHr: hrZones }));
   const blocks: string[] = [];
   let loose: string[] = [];
   const flush = () => { if (loose.length) blocks.push(loose.join("\n")); loose = []; };

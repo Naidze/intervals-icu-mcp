@@ -16,7 +16,7 @@ import { rideByOn, thrOn } from "./place.js";
 import { PHASES, allSessions, goalName, isRunGoal, weekLoad, weekOf, weekTime } from "./plan.js";
 import { PlaceRow } from "./ridetargets.js";
 import { SYNC_DAYS } from "./sync.js";
-import { flatten, workoutById } from "./workouts.js";
+import { aboutFor, flatten, stepCount, workoutById } from "./workouts.js";
 import { debriefPins } from "./debriefcard.js";
 import { DoneWorkout, FuelNote, LiftCards, NightHint, NightRow, OfferCard, ReadyRing, RideLegend, ScoreBadge, ShareFoot, TssTip, UnmatchButton } from "./cards.js";
 import { FEELINGS, isStrengthDay, isWeeklyStrength, freshOffer, longerOption, sessionsOn } from "./adapt.js";
@@ -258,14 +258,13 @@ export const Fold = ({ name, hint, open = false, children }: { name: string; hin
     {children}
   </details>
 );
-const stepCount = (steps: any[]): number => steps.reduce((n, s) => n + (s.reps ? stepCount(s.steps) : 1), 0);
 /** The planned workout's rows: what it is and its steps, and what to eat. */
 export const WorkoutFolds = ({ w, units, about = true, fuel = true }: { w: any; units: any; about?: boolean; fuel?: boolean }) => {
   const f = fuel && fuelFor(w);
   return (
     <>
-      <Fold name="Workout steps" hint={`${stepCount(w.steps)} steps`}>
-        {about && w.about ? <p class="note m-0">{w.about}</p> : null}
+      <Fold name="Workout steps" hint={`${stepCount(w.steps, units)} steps`}>
+        {about && w.about ? <p class="note m-0">{aboutFor(w, units)}</p> : null}
         <StepRows steps={w.steps} units={units} sport={w.sport} />
       </Fold>
       {f ? (

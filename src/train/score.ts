@@ -16,8 +16,8 @@
 //  - Load (15%): training load against the planned load.
 // Without a power stream the score rests on duration and load.
 
-import { hrZoneNo, zoneIn, zonesFor } from "./sport.js";
-import { flatten, metrics } from "./workouts.js";
+import { hrZoneNo, unitsFor, zoneIn, zonesFor } from "./sport.js";
+import { flatten, joinSteps, metrics } from "./workouts.js";
 import type { Step, Workout } from "../types.js";
 
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -288,6 +288,7 @@ export function zoneExec(steps: Step[], z: number[] | null | undefined, indoor =
 // hr: bpm per second. tops: the top bpm of the rider's zones.
 export function hrExec(steps: Step[], hr: number[] | null, tops: number[] | null | undefined): { exec: number; worst?: string } | null {
   if (!hr?.length || !tops || tops.length < 3) return null;
+  steps = joinSteps(steps, unitsFor("ride", { rideBy: "hr", rideHr: { max: tops } })); // as the rider saw them
   // Between hard steps heart rate comes down slowly, so the easy parts of an interval ride aren't judged.
   const hard = flatten(steps).some((x: any) => x.p > 75 && x.d >= 180);
   let t = 0, tw = 0, ts = 0, low: any = null;

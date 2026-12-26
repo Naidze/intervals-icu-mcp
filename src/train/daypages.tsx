@@ -14,7 +14,7 @@ import { markStep } from "./firststeps.js";
 import { PlaceRow } from "./ridetargets.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { SPORTS, fmtPace, sportOf, unitsOf } from "./sport.js";
-import { workoutById } from "./workouts.js";
+import { aboutFor, workoutById } from "./workouts.js";
 import { ABILITY } from "./profile.js";
 import { Debrief, Reps, askHref, debriefPins, repCount } from "./debriefcard.js";
 import { AlsoLine, LiftCards, RideLegend, ScoreLine, TeLine, TssTip, scoreVerdict } from "./cards.js";
@@ -241,7 +241,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
     const rides = (week?.sessions || []).filter((x: any) => x.status !== "skipped").sort((x: any, y: any) => x.date.localeCompare(y.date));
     const nth = rides.indexOf(s) + 1, toGo = daysBetween(today, date), fuel = fuelFor(w);
     // The first sentence says what it is; the rest is with the steps.
-    const about = String(w.about || "").split(/(?<=[.!?])\s/)[0];
+    const about = aboutFor(w, u).split(/(?<=[.!?])\s/)[0];
     return (
       <>
         <Hero eyebrow={<><SportIcon s={sportOf(w)} />{status}</>} title={w.name} href={`${base}/workouts/${w.id}`}>
