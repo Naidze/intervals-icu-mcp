@@ -5,10 +5,10 @@
 
 import type { Env, Plan, Session } from "../types.js";
 import { workoutById } from "./workouts.js";
-import { rideByOf, rideHrZones, setRideBy, type RideTargets } from "./owner.js";
+import { rideByOf, rideHrZones, setRideBy, type RideTargets, thresholds } from "./owner.js";
 import { hrRidesOnly } from "./plan.js";
 import { loadSuggest, saveSuggest } from "./suggest.js";
-import { loadPlan, savePlan, setRideTargets, syncPlan } from "./sync.js";
+import { loadPlan, savePlan, setRideTargets, setRunTargets, syncPlan } from "./sync.js";
 import type { Day } from "../types.js";
 import { placeOn, type Place } from "./place.js";
 
@@ -50,6 +50,43 @@ export function MeterFields({ now, js }: { now: RideTargets; js?: string }) {
     </div>
   );
 }
+/** How well the rider knows their numbers (starttest.ts), in the words of the sport (the goal page switches .sn). */
+export function KnownFields({ run, now, plan = true }: { run: boolean; now: string; plan?: boolean }) {
+  const Sn = ({ ride, runs }: { ride: string; runs: string }) => (
+    <span class="sn" data-ride={ride} data-run={runs}>
+      {run ? runs : ride}
+    </span>
+  );
+  const Opt = ({ v, title, children }: { v: string; title: string; children: any }) => (
+    <label class="opt">
+      <input type="radio" name="known" value={v} checked={now === v} />
+      <span>
+        <b>{title}</b>
+        <small>{children}</small>
+      </span>
+    </label>
+  );
+  return (
+    <>
+      <h2 class="first">
+        Do you know your <Sn ride="FTP" runs="threshold pace" /> and zones?
+      </h2>
+      <p class="note mt-0">They say how hard is hard for you. Your workouts are set from them.</p>
+      <div class="opts">
+        <Opt v="new" title="No, I'm new to this">
+          {plan ? "Your first workouts are easy and go by feel. Then a short test finds your zones. " : ""}Short lessons on Today explain the words.
+        </Opt>
+        {plan ? (
+          <Opt v="test" title="Yes, but test me first">
+            A test in your first week, so the plan starts from fresh numbers. You can still skip it later.
+          </Opt>
+        ) : null}
+        <Opt v="skip" title={plan ? "Yes, skip the test" : "Yes"}>{plan ? "Start right away with the numbers you have now." : "No lessons."}</Opt>
+      </div>
+    </>
+  );
+}
+
 /** What the athlete has now, or what a form being shown again says. */
 export const targetsOf = (athlete: any, form: any = null): RideTargets =>
   (form?.get?.("meter") && rideByOf(form)) || { meter: athlete?.hasMeter !== false, by: athlete?.rideBy === "hr" && athlete?.hasMeter !== false ? "hr" : "power", in: !!athlete?.meterIn };
@@ -119,7 +156,14 @@ export function RideTargetsCard({ base, athlete, url }: { base: string; athlete:
 export function planRidesBy(plan: Plan, by: "power" | "hr", athlete: any, inside = false) {
   if (by === "hr") plan.goal.hr = true;
   else delete plan.goal.hr;
-  setRideTargets(plan, by, rideHrZones(athlete), inside);
+  setRideTargets(plan, by, rideHrZones(athlete), inside, athlete?.ftp || null);
+}
+
+/** Gives a plan in hand the rider's numbers as they are now (loadPlan reads them for a saved one). */
+export function planNumbers(plan: Plan, athlete: any) {
+  const t = thresholds(athlete);
+  setRideTargets(plan, t.rideBy, t.rideHr, t.rideIn, t.ftp);
+  setRunTargets(plan, t.pace, t.runBy === "hr" ? "hr" : "pace", t.hrZones);
 }
 
 /** Saves the choice; a plan or daily suggestions there already follow it. Returns false when the calendar couldn't be updated. */

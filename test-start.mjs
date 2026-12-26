@@ -1,0 +1,182 @@
+// Tests for the start of a plan: riders new to FTP and zones, first tests, what they find, and the lessons.
+import { addDays } from "./src/util.js";
+import { allSessions, isRunGoal, minutesOn, rebuildWeek, replanFuture } from "./src/train/plan.js";
+import { createPlan } from "./src/train/planpages.js";
+import { loadPlan, savePlan, eventFor, syncKey } from "./src/train/sync.js";
+import { isHardCat } from "./src/train/methods.js";
+import { pickWorkout } from "./src/train/plan.js";
+import { workoutById } from "./src/train/workouts.js";
+import { openTest, placeStart, startSession, testResult } from "./src/train/starttest.js";
+import { LESSONS, learnAction, learnPage, lessonFor, loadLearn, testAction } from "./src/train/learn.js";
+import { thresholds } from "./src/train/owner.js";
+import { markCompletion } from "./src/train/adapt.js";
+import { scoreDone } from "./src/train/daily.js";
+import { homeWithPlan } from "./src/train/todaypage.js";
+
+let n = 0;
+const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exit(1); } n++; };
+const TODAY = "2026-12-28"; // a Monday
+let store, puts, settings;
+const kv = { get: async (k, t) => { const v = store.get(k); return v == null ? null : t === "json" ? JSON.parse(v) : v; }, put: async (k, v) => void store.set(k, v), delete: async (k) => void store.delete(k), list: async () => ({ keys: [], list_complete: true }) };
+const env = { USERS: kv };
+let streams = [];
+globalThis.fetch = async (url, init = {}) => {
+  url = String(url);
+  if (init.method === "PUT") { const id = Number(url.match(/sport-settings\/(\d+)/)[1]), b = JSON.parse(init.body); puts.push([id, b]); Object.assign(settings.find((s) => s.id === id), b); return Response.json({}); }
+  if (url.includes("/events/bulk")) { const l = JSON.parse(init.body); puts.push(["events", l]); return Response.json(l.map((e, i) => ({ id: i + 1, ...e }))); }
+  if (url.includes("/sport-settings")) return Response.json(settings);
+  if (url.endsWith("/athlete/0")) return Response.json({ id: "i9", name: "New Rider", timezone: "UTC" });
+  if (url.includes("/streams")) return Response.json(streams);
+  if (url.includes("/activities") || url.includes("/wellness") || url.includes("/events")) return Response.json([]);
+  return new Response("{}", { status: 404 });
+};
+const reset = (ride = {}, run = {}) => { store = new Map(); puts = []; settings = [{ id: 1, types: ["Ride"], ...ride }, { id: 2, types: ["Run"], ...run }]; };
+const form = (o) => new URLSearchParams(Object.entries(o).flatMap(([k, v]) => [].concat(v).map((x) => [k, x])));
+const DAYS = { day2: 60, day4: 60, day6: 90, day7: 60 };
+const make = async (o, athlete = {}) => {
+  const res = await createPlan({ env, base: "", owner: { cred: "k" }, athlete }, form({ type: "fitness", level: "beginner", ...DAYS, ...o }), TODAY);
+  assert(res.status === 303, "the plan is made");
+  return loadPlan(env);
+};
+const cat = (s) => workoutById(s.workoutId).cat;
+const gap = (a, b) => Math.abs(Date.parse(a.date) - Date.parse(b.date)) / 864e5;
+const sent = () => puts.filter((p) => p[0] === "events").flatMap((p) => p[1]);
+
+// ---- where the first test goes ----
+for (const [name, o, athlete, want] of [
+  ["new, power", { known: "new", meter: "yes", rideby: "power" }, {}, ["test-ramp"]],
+  ["new, no power meter", { known: "new", meter: "no" }, {}, ["test-zones"]],
+  ["new runner", { known: "new", sport: "run", rtype: "fitness" }, {}, ["run-test-zones"]],
+  ["knows the FTP", { known: "test", meter: "yes", rideby: "power", level: "intermediate" }, { ftp: 250 }, ["test-20", "test-ramp"]],
+  ["test, but no FTP yet", { known: "test", meter: "yes", rideby: "power" }, {}, ["test-ramp"]],
+  ["knows the threshold heart rate", { known: "test", meter: "no", level: "intermediate" }, { rideLthr: 165 }, ["test-hr-30"]],
+  ["runner with a pace", { known: "test", sport: "run", rtype: "base", level: "intermediate" }, { myPace: 3.5 }, ["run-test-30", "run-test-20"]],
+]) {
+  for (const [days, dn] of [[{ day3: 75, day4: 0, day2: 75 }, "back to back"], [{}, "spread"], [{ day2: 45, day4: 45, day6: 45, day7: 0 }, "short days"], [{ strength: ["1", "3", "5"] }, "strength days"]]) {
+    reset();
+    const p = await make({ ...o, ...days }, athlete), t = startSession(p), m = `${name}, ${dn}`;
+    assert(t && t.role === "test" && t.date > TODAY && t.date <= addDays(TODAY, 13), `${m}: there's a test in the first two weeks`);
+    if (dn !== "short days") assert(want.includes(t.workoutId), `${m}: the right test (${t.workoutId})`);
+    assert(workoutById(t.workoutId).duration <= minutesOn(p, t.date) * 60, `${m}: it fits the day`);
+    const all = allSessions(p);
+    assert(all.filter((s) => s !== t && gap(s, t) === 1).every((s) => !isHardCat(cat(s))), `${m}: nothing hard the day before or after`);
+    if (o.known === "new") {
+      const before = all.filter((s) => s.date < t.date);
+      assert(before.length >= 2 && before.every((s) => !isHardCat(cat(s))), `${m}: two or more easy workouts first`);
+    } else assert(t.date <= addDays(TODAY, 6), `${m}: in the first week`);
+    assert(all.filter((s) => s.start).length === 1, `${m}: one first test`);
+  }
+}
+reset();
+assert(!(await make({ known: "skip" })).intro && !allSessions(await loadPlan(env)).some((s) => s.start), "skipping the question's test leaves the plan as it was");
+for (const h of [30, 60, 120]) for (const s of ["ride", "run"]) assert(!pickWorkout("test", h, 1, [], [], [], s)?.first && !pickWorkout("test", h, 1, [], [], [], s, s === "ride")?.first, "first tests are never picked later in a plan");
+
+reset();
+assert(startSession(await make({ known: "test", meter: "yes", rideby: "power", level: "intermediate", day2: 90 }, { ftp: 250 })).workoutId === "test-20", "with an FTP and the time: the 20-minute test");
+
+// ---- by feel until then ----
+reset();
+let p = await make({ known: "new", meter: "yes", rideby: "power" }), t = startSession(p);
+let evs = sent(), ev = (d) => evs.filter((e) => e.start_date_local.startsWith(d) && !/gym/.test(e.external_id)).at(-1);
+let first = allSessions(p)[0];
+assert(/full sentences \d+m freeride/.test(ev(first.date).description) && !/\d%/.test(ev(first.date).description), "no FTP: the first rides are sent by feel, without %");
+assert(/you could chat/i.test(ev(first.date).description), "with a line on how they should feel");
+const soon = eventFor(t, { rideBy: "power" }, p);
+assert(/- 1m 100w\n- 1m 112w/.test(soon.description) && !/\d%\n/.test(soon.description) && soon.description.startsWith("Your first test"), "the ramp goes in watts without an FTP");
+assert(syncKey(first, p).endsWith("+feel") && syncKey(t, p).endsWith("+w"), "and is sent again once the numbers are there");
+assert((await loadLearn(env))?.read.length === 0, "the lessons are on");
+
+// ---- rebuilding the weeks keeps it ----
+const w = p.weeks.find((x) => x.sessions.includes(t));
+rebuildWeek(p, w, { 1: 45, 3: 60, 5: 60, 7: 90 }, TODAY);
+assert(allSessions(p).filter((s) => s.start).length === 1, "a changed week still has the test");
+replanFuture(p, { days: { 1: 60, 3: 60, 6: 90 }, strength: [] }, TODAY);
+assert(allSessions(p).filter((s) => s.start).length === 1, "and so does a new usual week");
+placeStart(p, TODAY); placeStart(p, addDays(TODAY, 3));
+assert(allSessions(p).filter((s) => s.start).length === 1, "asking again adds none");
+
+// ---- skipping it ----
+reset();
+p = await make({ known: "test", meter: "yes", rideby: "power", level: "intermediate" }, { ftp: 250 });
+const was = startSession(p).start.from, on = startSession(p).date;
+await testAction({ env, base: "", owner: { cred: "k" } }, form({ do: "skip" }), TODAY);
+p = await loadPlan(env);
+assert(!startSession(p) && allSessions(p).find((s) => s.date === on).workoutId === was && !allSessions(p).some((s) => s.eased || s.start), "skipped: what was planned is back");
+replanFuture(p, { days: p.days, strength: [] }, TODAY);
+assert(!startSession(p), "and the test stays off");
+
+// ---- reading a test ----
+const rep = (x, min) => Array(min * 2).fill(x);
+assert(testResult("test-ramp", { step: 30, w: [...rep(90, 5), ...[100, 112, 124, 136, 148, 160, 172, 184].flatMap((x) => rep(x, 1)), ...rep(60, 5)], h: [] }).value === 138, "ramp: 75% of the best minute");
+assert(testResult("test-20", { step: 30, w: [...rep(150, 30), ...rep(260, 20), ...rep(100, 10)] }).value === 247, "20 minutes: 95%");
+assert(testResult("test-hr-30", { step: 30, w: [], h: [...rep(120, 20), ...rep(150, 10), ...rep(168, 20), ...rep(120, 10)] }).value === 168, "30 minutes: the last 20 count");
+assert(testResult("test-zones", { step: 30, h: [...rep(110, 8), ...rep(130, 4), ...rep(150, 4), ...rep(165, 3), ...rep(180, 3), ...rep(130, 8)] }).value === 162, "zones test: 90% of the highest minute");
+let r = testResult("run-test-30", { step: 30, v: [...rep(2.5, 18), ...rep(3.2, 10), ...rep(3.4, 20), ...rep(2.4, 10)], h: [...rep(130, 18), ...rep(160, 10), ...rep(172, 20), ...rep(140, 10)] });
+assert(r.key === "pace" && r.value === 3.4 && r.lthr === 172, "run: pace and heart rate from the last 20 minutes");
+for (const x of [null, {}, { step: 30, w: [], h: [] }, { step: 30, h: rep(0, 60) }]) for (const id of ["test-ramp", "test-20", "test-hr-30", "test-zones", "run-test-30", "run-test-20", "run-test-zones"]) assert(testResult(id, x) === null, `${id}: no number without data`);
+assert(testResult("end-60", { step: 30, w: rep(200, 60) }) === null, "other rides aren't tests");
+
+// ---- a test ridden, scored and used ----
+const page = async (plan, today, extra = {}) => (await homeWithPlan({ base: "", owner: { cred: "k" }, athlete: { timezone: "UTC" }, thr: thresholds({}), url: new URL("https://x/"), ...extra }, plan, today).text());
+for (const [o, sport, data, key, after] of [
+  [{ known: "new", meter: "yes", rideby: "power" }, "Ride", { watts: [...Array(300).fill(90), ...[100, 112, 124, 136, 148, 160, 172, 184].flatMap((x) => Array(60).fill(x)), ...Array(120).fill(50)] }, "ftp", () => settings[0].ftp === 138],
+  [{ known: "new", meter: "no" }, "Ride", { heartrate: [...Array(960).fill(130), ...Array(180).fill(165), ...Array(180).fill(180), ...Array(400).fill(130)] }, "lthr", () => settings[0].lthr === 162 && settings[0].hr_zones?.length === 5],
+  [{ known: "new", sport: "run", rtype: "fitness" }, "Run", { heartrate: [...Array(960).fill(130), ...Array(180).fill(165), ...Array(180).fill(180), ...Array(400).fill(130)], velocity_smooth: Array(1720).fill(2.6) }, "lthr", () => settings[1].lthr === 162 && settings[1].hr_zones?.length === 5 && store.get("train:runby") === "hr"],
+]) {
+  reset();
+  p = await make(o); t = startSession(p);
+  const len = Object.values(data)[0].length, day = t.date;
+  const act = { id: "a1", type: sport, start_date_local: day + "T10:00:00", moving_time: len, icu_training_load: 12 };
+  streams = [{ type: "time", data: [...Array(len).keys()] }, ...Object.entries(data).map(([type, d]) => ({ type, data: d }))];
+  markCompletion(p, [act], day);
+  assert(t.status === "done", `${sport} ${key}: a test that ends early is done`);
+  await scoreDone(env, { cred: "k" }, p, [act], day, null);
+  assert(t.actual.score == null && t.actual.noscore, "and gets no score");
+  // A ride recorded without an FTP has no power line in the trace: the test must still be read.
+  await savePlan(env, p);
+  assert(openTest(p, day) === t && openTest(p, addDays(day, 6)) === t && !openTest(p, addDays(day, 7)), "the result waits for a week");
+  const trace = JSON.parse(store.get("train:ride:" + day) || "null");
+  assert(testResult(t.workoutId, trace)?.key === key, `${sport} ${key}: the test is read (${JSON.stringify(trace)?.slice(0, 80)})`);
+  assert((await page(p, day, { tested: { s: t, trace } })).includes("Your test found your"), "Today shows it");
+  puts = [];
+  const res = await testAction({ env, base: "", owner: { cred: "k" } }, form({ do: "use", date: day }), day);
+  assert(res.headers.get("location") === "/?tested=" + key && after(), `${sport} ${key}: used, and zones follow: ${res.headers.get("location")} ${JSON.stringify(settings)}`);
+  p = await loadPlan(env);
+  assert(!openTest(p, day) && sent().length && !sent().some((e) => /full sentences \d+m/.test(e.description)), `${sport} ${key}: the coming workouts are sent with numbers`);
+}
+{
+  // Someone else's day, or twice: nothing happens.
+  const res = await testAction({ env, base: "", owner: { cred: "k" } }, form({ do: "use", date: "2026-01-01" }), TODAY);
+  assert(res.headers.get("location") === "/", "a test that isn't waiting changes nothing");
+}
+
+// ---- lessons ----
+reset();
+p = await make({ known: "new", meter: "no" }); t = startSession(p);
+let l = await loadLearn(env);
+assert(lessonFor(l, p, TODAY, {}).id === "easy", "first: how easy is easy");
+await learnAction({ env, base: "" }, form({ do: "read", id: "easy" }), TODAY);
+l = await loadLearn(env);
+assert(!lessonFor(l, p, TODAY, {}) && !lessonFor(l, p, addDays(TODAY, 1), {}), "one a day, and none before it matters");
+allSessions(p)[0].status = "done";
+assert(lessonFor(l, p, addDays(TODAY, 1), {}).id === "zones", "zones after the first workout");
+assert(lessonFor(l, p, addDays(t.date, -1), {}).id === "test", "the test the day before it, ahead of the others");
+t.status = "done";
+l.read = ["easy", "zones", "test"];
+assert(lessonFor(l, p, addDays(t.date, 1), {}).id === "threshold", "thresholds once the test is done");
+await learnAction({ env, base: "" }, form({ do: "off" }), TODAY);
+assert(!lessonFor(await loadLearn(env), p, addDays(TODAY, 5), {}), "they can be turned off");
+await learnAction({ env, base: "" }, form({ do: "read", id: "nonsense" }), TODAY);
+await learnAction({ env, base: "" }, form({ do: "on", back: "learn" }), TODAY);
+assert((await loadLearn(env)).read.join() === "easy" && !(await loadLearn(env)).off, "and on again, going on where they were");
+assert(!lessonFor(null, p, TODAY, {}), "riders who weren't new get none");
+for (const thr of [{}, { ftp: 200 }, { rideBy: "hr", rideHr: { max: [120, 140, 150, 160, 180] } }, { pace: 3.3 }, { hrZones: { max: [120, 140, 150, 160, 180] } }, { rideBy: "hr", rideHr: { max: [140, 160, 180] } }])
+  for (const sp of ["ride", "run"]) {
+    const html = await learnPage({ base: "", thr }, null, sp, null, TODAY).text();
+    assert(LESSONS.every((x) => html.includes(`id="${x.id}"`)) && !/NaN|undefined|Infinity/.test(html.split("<main")[1].split("</main>")[0]), "the Learn page opens for " + JSON.stringify([thr, sp]));
+  }
+{
+  const html = await page(p, TODAY, { lesson: LESSONS[0] });
+  assert(html.includes("How easy is easy?") && html.includes("No more lessons"), "Today shows the lesson");
+}
+console.log(`all ${n} start tests passed`);

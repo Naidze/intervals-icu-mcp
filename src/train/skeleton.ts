@@ -39,7 +39,7 @@ const PATHS: [string, Shape][] = [
   ["^/workouts(/exercises)?$", "library"],
   ["^/(day/[\\d-]+|workouts/(session/|exercise/)?[a-z0-9-]+)$", "detail"],
   ["^/settings$", "settings"],
-  ["^/(about-you|suggest/setup|plan/(new|week|thisweek|strength|whatif))$", "cards"],
+  ["^/(about-you|learn|suggest/setup|plan/(new|week|thisweek|strength|whatif))$", "cards"],
 ];
 
 const hidden = (inner: string) => `<div class="skw" aria-hidden="true">${inner}</div>`;

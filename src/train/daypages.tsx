@@ -21,6 +21,8 @@ import { dropStrength, gymOn, takeGymOff } from "./gym.js";
 import { GymRows } from "./gympages.js";
 import { fuelFor } from "./fuel.js";
 import { teFor } from "./garminready.js";
+import { TestCard } from "./learn.js";
+import { feelLine, isNew, openTest } from "./starttest.js";
 import { ZonesFold } from "./zonescard.js";
 import { scoreClass, scoreText } from "./score.js";
 import { Fold, Hero, HeroStats, WorkoutFolds } from "./todaypage.js";
@@ -65,7 +67,7 @@ function RunLine({ plan, date }: { plan: any; date: string }) {
   );
 }
 
-export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = null, te = null, debrief = null }: any, plan: any, date: string, today: string) {
+export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = null, te = null, debrief = null, athlete = null }: any, plan: any, date: string, today: string) {
   thr = thrOn(thr, plan, date);
   const U = unitsOf(thr);
   const s = sessionAt(plan, date);
@@ -242,6 +244,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
           <p class="lead">
             {summaryLine(w, u)}. {about}
           </p>
+          {isNew(plan) && feelLine(w) ? <p class="feel">{feelLine(w)}</p> : null}
         </Hero>
         <PowerGraph steps={w.steps} units={u} hero="hd" />
         <HeroStats
@@ -252,6 +255,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
             nth ? [`${nth} of ${rides.length}`, `${run ? "Runs" : "Rides"} ${week === weekOf(plan, today) ? "this" : "that"} week`] : null,
           ]}
         />
+        {open && s.start ? <ActRow title="Skip the test" sub="What was planned here comes back." button="Skip" label="Skip the test" action={`${base}/test`} fields={{ do: "skip" }} /> : null}
         {open && !run ? <PlaceRow plan={plan} s={s} base={base} /> : null}
         {hasOriginal && open ? (
           // Adjusted (readiness, coach, a swap): one tap puts the planned workout back, as on Today.
@@ -279,6 +283,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   ) : null;
   const top = (
     <>
+      {done && s === openTest(plan, today) ? <TestCard base={base} s={s} trace={trace} athlete={athlete} plan={plan} /> : null}
       {done ? <Done /> : <Planned />}
       <GymRows base={base} plan={plan} date={date} today={today} failed={!!url.searchParams.get("setserr")} />
       {also}

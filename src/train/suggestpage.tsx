@@ -2,7 +2,8 @@
 // the actions (/suggest: send, another, easy). Buttons are footer rows (text left, one short button right), the
 // app's style.
 
-import { MeterFields, PlaceSwitch, targetsOf } from "./ridetargets.js";
+import { KnownFields, MeterFields, PlaceSwitch, targetsOf } from "./ridetargets.js";
+import { LessonCard } from "./learn.js";
 import { trainPage } from "./layout.js";
 import { PowerGraph, summaryLine } from "./graph.js";
 import { ReadyRing, TssTip } from "./cards.js";
@@ -30,18 +31,18 @@ const Radio = ({ name, value, label, checked, hint = "" }: { name: string; value
 
 // The run share slider shows its words as it moves ("40% runs · 60% rides").
 const SETUP_JS = `(function(){var f=document.getElementById('sugg-setup');if(!f)return;var s=f.querySelector('input[name=share]'),o=document.getElementById('share-out'),box=document.getElementById('sharebox');
-function up(){var v=+s.value;o.textContent=v+'% runs · '+(100-v)+'% rides';box.hidden=f.sport.value!=='both';document.getElementById('metercard').hidden=f.sport.value==='run';}s.addEventListener('input',up);f.addEventListener('change',up);up();})();`;
+function up(){var v=+s.value;o.textContent=v+'% runs · '+(100-v)+'% rides';box.hidden=f.sport.value!=='both';document.getElementById('metercard').hidden=f.sport.value==='run';f.querySelectorAll('.sn').forEach(function(x){x.textContent=x.dataset[f.sport.value==='run'?'run':'ride']});}s.addEventListener('input',up);f.addEventListener('change',up);up();})();`;
 
 export function shareWords(p: Prefs) {
   return p.sport === "ride" ? "Rides only" : p.sport === "run" ? "Runs only" : `${100 - p.runShare}% rides, ${p.runShare}% runs`;
 }
 
-export function setupPage({ base, athlete }: any, state: SuggestState, hist: History | null, msg = "") {
+export function setupPage({ base, athlete }: any, state: SuggestState, hist: History | null, msg = "", starting = false) {
   const p: Prefs = state.prefs || {
     sport: hist?.sport || "ride",
     runShare: hist && hist.sport === "both" ? hist.runShare : 30,
     minutes: hist?.minutes || { 1: 0, 2: 60, 3: 0, 4: 60, 5: 0, 6: 90, 7: 60 },
-    level: hist?.level || "intermediate",
+    level: hist?.level || (starting ? "beginner" : "intermediate"),
   };
   return trainPage(
     base,
@@ -70,6 +71,11 @@ export function setupPage({ base, athlete }: any, state: SuggestState, hist: His
         <div class="card" id="metercard" hidden={p.sport === "run"}>
           <MeterFields now={targetsOf(athlete)} />
         </div>
+        {state.prefs ? null : (
+          <div class="card">
+            <KnownFields run={p.sport === "run"} now={starting && !(p.sport === "run" ? athlete?.runPace || athlete?.myPace : athlete?.ftp) ? "new" : "skip"} plan={false} />
+          </div>
+        )}
         <div class="card">
           <h2 class="first">When can you train?</h2>
           <p class="note mt-0">The most time you have on each day. Rest days get no suggestion.</p>
@@ -136,7 +142,7 @@ const BAND_WORD: Record<string, string> = { go: "Ready to train", ease: "Take it
 const hm = (secs: number) => `${Math.floor(secs / 3600)}h ${String(Math.round((secs % 3600) / 60)).padStart(2, "0")}`;
 
 // Today for a rider on daily suggestions.
-export function dailyHome({ base, athlete, thr, ftp, url, guide = null }: any, state: SuggestState, pick: Pick | null, recent: Recent, ready: any, today: string, gym: { id: string; why: string } | null = null, kit: Kit[] | null = null) {
+export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson = null }: any, state: SuggestState, pick: Pick | null, recent: Recent, ready: any, today: string, gym: { id: string; why: string } | null = null, kit: Kit[] | null = null) {
   const gs = gym && gymById(gym.id);
   const prefs = state.prefs!;
   const w = pick?.id ? workoutById(pick.id) : null;
@@ -216,6 +222,7 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null }: any, s
           </Do>
         </>
       )}
+      {lesson ? <LessonCard base={base} lesson={lesson} run={prefs.sport === "run"} /> : null}
       {gs ? <GymTip base={base} title={w && !doneIt ? "Also today, if you like" : "If you like"} tip={{ s: gs, why: gym!.why }} kit={kit} /> : null}
       {done.length ? (
         <section class="rsec">

@@ -12,6 +12,7 @@ import { closestInLibrary, givesGuidance, plainAsk, sameInLibrary, searchLibrary
 import { autoDays } from "./gymplan.js";
 import { modelById, ownZones } from "./hrmodels.js";
 import { ABILITY } from "./profile.js";
+import { isNew, startSession } from "./starttest.js";
 import { rideByOn } from "./place.js";
 import { PHASES, allSessions, isRunGoal, minutesOn, weekLoad, weekOf } from "./plan.js";
 import { rideHrZones } from "./owner.js";
@@ -502,6 +503,8 @@ export function planContext(plan: any, today: string, athlete: any, { back = 7, 
       ? "This is a RUNNING plan: the sessions are runs (steps in % of threshold pace). Rides are cross-training unless the athlete asks for one."
       : "This is a CYCLING plan: the sessions are rides (steps in % of FTP). The athlete can ask for a run on any day.",
     brainLine(brain),
+    isNew(plan) ? "The athlete is NEW to structured training and doesn't know terms like FTP, zones, threshold or TSS. Use plain words, say how an effort should feel, and explain a term in a few words the first time you need it." : "",
+    startSession(plan)?.status === "planned" ? `The session on ${startSession(plan)!.date} is their first test: it finds the numbers their workouts are set from. Until then new athletes go by feel.` : "",
     `Goal: ${plan.goal.type === "event" ? `${plan.goal.name} on ${plan.goal.date} (${plan.goal.focus})` : plan.goal.type}. Plan ${plan.start} to ${plan.goal.date}, level ${plan.level}.`,
     wk ? `This is week ${wk.n} of ${plan.weeks.length}, ${PHASES[wk.phase].name} phase${wk.recovery ? " (recovery week)" : ""}.` : "",
     // Week numbers with their dates, so "make week 5 the recovery week" means the right days.

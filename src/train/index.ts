@@ -15,12 +15,14 @@ import { cleanOwn, copyOf, deleteOwn, finishGym, gymAhead, gymById, gymItems, gy
 import { exerciseById } from "./exercises.js";
 import { exercisePage, exercisesPage, figureHtml, buildPage, gymLibraryPage, sessionPage } from "./gympages.js";
 import { logChanges } from "./adapt.js";
+import { howOf } from "./starttest.js";
+import { learnAction, learnPage, lessonFor, loadLearn, startLearning, testAction, waitingTest } from "./learn.js";
 import { firstSteps, loadStart, lookAround, markStep, stepAction } from "./firststeps.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
 import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, gymToday, pickAt, suggestToday } from "./suggest.js";
 import { dailyHome, setupPage } from "./suggestpage.js";
 import { GARMIN_MODEL, garminZones, modelById, modelZones, ownZones, validZones } from "./hrmodels.js";
-import { pushZones, restoreZones } from "./hrsync.js";
+import { pushZones, restoreZones, withMax } from "./hrsync.js";
 import { athleteInfo, getOwner, refreshAthlete, rideByOf, rideHrZones, riderFor, runHrZones, setMyPace, setOwner, setRideBy, setRunBy, thresholds } from "./owner.js";
 import { SPORTS, parsePace, parseTime, sportOf, thresholdFromRace } from "./sport.js";
 import { homeWithPlan } from "./todaypage.js";
@@ -80,7 +82,8 @@ const PAGE_KEYS = ["train:plan", "train:athlete", "train:runpace", "train:runby"
 // And what each page reads on top. day: today where the rider is; a wrong guess only costs a read.
 function pageKeys(path: string, day: string) {
   const own: Record<string, string[]> = {
-    "/": ["train:garmin:" + day, "train:te:" + day, "train:thrskip"],
+    "/": ["train:garmin:" + day, "train:te:" + day, "train:thrskip", "train:learn"],
+    "/learn": ["train:learn"],
     "/readiness": ["train:garmin:" + day],
     "/progress": ["train:garmin:" + day],
     "/coach": ["train:chat"],
@@ -92,7 +95,7 @@ function pageKeys(path: string, day: string) {
   return [...PAGE_KEYS, ...(d ? ["train:ride:" + d, "train:te:" + d] : own[path] || [])];
 }
 // Pages the service worker may keep a copy of (pagecache.ts).
-const KEPT = /^\/(|plan|coach|readiness|progress|profile|workouts(\/[a-z0-9-]+)?|about-you|settings|day\/\d{4}-\d{2}-\d{2})$/;
+const KEPT = /^\/(|plan|coach|readiness|progress|profile|workouts(\/[a-z0-9-]+)?|about-you|learn|settings|day\/\d{4}-\d{2}-\d{2})$/;
 
 const redirect = (to: string, headers = {}) => new Response(null, { status: 303, headers: { location: to, ...headers } });
 
@@ -313,7 +316,7 @@ async function readSnapshot(env: Env, owner: any, today: string) {
 }
 
 // These run the daily update themselves (which writes the note), or don't touch the plan.
-const NO_RENEW = new Set(["/refresh", "/checkin", "/first-steps", "/night", "/plan", "/logout", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
+const NO_RENEW = new Set(["/refresh", "/checkin", "/first-steps", "/learn", "/night", "/plan", "/logout", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
 
 async function signedIn(request: any, env: Env, base: string, path: string, exec: any, { url, method, owner, athlete, ctx, today }: any) {
   // Fetched ahead by the service worker, not opened by the rider: the saved page only, no updates, no AI.
@@ -344,7 +347,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     // New riders' first steps (firststeps.tsx).
     const starting = ctx.isOwner ? null : loadStart(env);
     const guideFor = async (how: any) => firstSteps(ctx, await starting, { ...how, warm, ua: request.headers.get("user-agent") || "" }).catch(() => null);
-    const [trace, debrief, liftTrace, gsnap, te, thrSkip, guide, kit] = await Promise.all([
+    const [trace, debrief, liftTrace, gsnap, te, thrSkip, guide, kit, learn, tested] = await Promise.all([
       ride,
       ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
@@ -354,15 +357,25 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       plan ? guideFor({ plan }) : null,
       // Only read when Today has stretches to offer (left out like the debrief while the first update runs).
       plan && !updating && mobilityTip(plan, today, null) ? loadKit(env).catch(() => null) : null,
+      loadLearn(env),
+      plan && !updating ? waitingTest(env, plan, today).catch(() => null) : null,
     ]);
+    const lesson = lessonFor(learn, plan, today, athlete);
     if (!plan) {
       const st = await loadSuggest(env);
-      if (st.prefs && owner) return suggestHome({ ...ctx, guide: await guideFor({ prefs: st.prefs }) }, st, today);
+      if (st.prefs && owner) return suggestHome({ ...ctx, lesson, guide: await guideFor({ prefs: st.prefs }) }, st, today);
       return noPlanHome(base, athlete, ctx.ftp, !owner, owner && (await starting) ? await lookAround(owner, today) : null);
     }
-    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, te, thrSkip, guide, kit }, plan, today);
+    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, te, thrSkip, guide, kit, lesson, tested }, plan, today);
     return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today)) ? ridesCheck(res, base, true) : res;
   }
+  // Lessons for riders new to all this, and what a test found (learn.tsx).
+  if (path === "/learn" && method === "GET") {
+    const [plan, l] = await Promise.all([loadPlan(env), loadLearn(env)]);
+    return learnPage(ctx, plan, plan ? undefined : (await loadSuggest(env)).prefs?.sport, l, today);
+  }
+  if (path === "/learn" && method === "POST") return learnAction(ctx, await readForm(request), today);
+  if (path === "/test" && method === "POST") return testAction(ctx, await readForm(request), today);
   if (path === "/first-steps" && method === "POST") {
     if (!ctx.isOwner) await stepAction(env, await readForm(request));
     return redirect(base + "/");
@@ -393,11 +406,11 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     const plan = await loadPlan(env);
     // First plan: the form is filled in from the last 90 days on Intervals.icu.
     const hist = !plan && owner ? await history(owner, today) : null;
-    return newPlanPage(base, today, "", hist ? historyPrev(hist) : null, plan, hasCoachAI(env), hist, athlete);
+    return newPlanPage(base, today, "", hist ? historyPrev(hist) : null, plan, hasCoachAI(env), hist, athlete, !plan && !ctx.isOwner && !!(await loadStart(env)));
   }
   if (path === "/suggest/setup" && method === "GET") {
     const st = await loadSuggest(env);
-    return setupPage(ctx, st, !st.prefs && owner ? await history(owner, today) : null);
+    return setupPage(ctx, st, !st.prefs && owner ? await history(owner, today) : null, "", !st.prefs && !ctx.isOwner && !!(await loadStart(env)));
   }
   if (path === "/suggest/setup" && method === "POST") {
     const st = await loadSuggest(env);
@@ -408,6 +421,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     const ride = prefs.sport === "run" ? null : rideByOf(form);
     if (ride) await setRideBy(env, ride);
     if ((ride?.by || athlete?.rideBy) === "hr") prefs.hr = true;
+    if (!st.prefs && howOf(form) === "new") await startLearning(env, today).catch(() => null);
     st.prefs = prefs;
     delete st.picks[today]; // picked again with the new preferences
     await saveSuggest(env, st, today);
@@ -839,7 +853,7 @@ async function saveRideTargets({ env, base, athlete, owner }: any, form: any, to
     try {
       await applyThresholds(owner.cred, { lthr });
       const now = await refreshAthlete(env, owner);
-      if (!rideHrZones(now)) await pushZones(env, owner.cred, now, { model: "5" });
+      if (!rideHrZones(now)) await pushZones(env, owner.cred, withMax(now, lthr), { model: "5" });
     } catch (e: any) {
       console.log("threshold heart rate not saved:", String(e?.message || e));
       return back(e?.scope ? "lthrerr=scope" : "lthrerr=failed");

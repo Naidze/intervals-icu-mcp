@@ -9,7 +9,8 @@ import { addDays } from "../util.js";
 import type { Day, Goal, Plan, Session, Week } from "../types.js";
 import { fitsPlan } from "./profile.js";
 import { placeOn } from "./place.js";
-import { HR_TEST, goesByHr, libraryFor, workoutById } from "./workouts.js";
+import { isNew, placeStart } from "./starttest.js";
+import { FIRST_HR_TEST, HR_TEST, goesByHr, libraryFor, workoutById } from "./workouts.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LIMITS, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, hardCapFor, isRunGoal, profileFor, targetLevel, testWeeks } from "./methods.js";
 
 // Goal types and event kinds live in methods.js (the goal profiles); re-exported for the pages.
@@ -100,7 +101,8 @@ export function hrRidesOnly(plan: Plan, from: Day): number {
     if (!w || w.custom || goesByHr(w)) continue;
     const mins = Math.round(w.duration / 60);
     let to = w.cat === "endurance" ? enduranceFor(mins, mins, "", "ride", false, true) : null;
-    if (w.cat === "test" && workoutById(HR_TEST).duration <= Math.max(mins, minutesOn(plan, s.date)) * 60) to = workoutById(HR_TEST);
+    if (s.start && isNew(plan)) to = workoutById(FIRST_HR_TEST);
+    else if (w.cat === "test" && workoutById(HR_TEST).duration <= Math.max(mins, minutesOn(plan, s.date)) * 60) to = workoutById(HR_TEST);
     for (const cat of [w.cat, ...HR_HARD]) to ||= pickWorkout(cat, mins, w.level, [], [], [], "ride", true);
     if (!to) continue;
     if (at) s.inside = { id: w.id, to: to.id, ...(s.role ? { role: s.role } : {}) };
@@ -117,7 +119,7 @@ export function hrRidesOnly(plan: Plan, from: Day): number {
 // Workouts whose id holds one of `prefer` (the goal's signature sessions) count as 1.5 levels closer.
 // `sport` picks from the running library instead of the rides; `hr` only rides that work by heart rate.
 export function pickWorkout(cat: string, minutes: number, level: number, avoid: any[] = [], recent: any[] = [], prefer: any[] = [], sport = "ride", hr = false) {
-  const lib = libraryFor(sport, hr);
+  const lib = libraryFor(sport, hr).filter((w: any) => !w.first); // first tests only start a plan (starttest.ts)
   const fits = lib.filter((w: any) => w.cat === cat && w.duration <= minutes * 60 && !avoid.includes(w.id));
   const pool = fits.length ? fits : lib.filter((w: any) => w.cat === cat && w.duration <= minutes * 60);
   if (!pool.length) return null;
@@ -131,7 +133,7 @@ export function pickWorkout(cat: string, minutes: number, level: number, avoid: 
 // Longest endurance (or recovery) ride that fits, capped at `capMin`. With a `flavour` (an id fragment such as
 // "tempo" or "lowcad"), the longest endurance ride of that kind that fits, if there is one.
 // Runs: the longest easy run (or, with `long`, long run) that fits; flavours "strides", "prog", "mp".
-function enduranceFor(minutes: number, capMin: number, flavour = "", sport = "ride", long = false, hr = false) {
+export function enduranceFor(minutes: number, capMin: number, flavour = "", sport = "ride", long = false, hr = false) {
   const limit = Math.min(minutes, capMin) * 60;
   const lib = libraryFor(sport, hr);
   const cat = sport === "run" ? (long ? "long" : "easy") : "endurance";
@@ -364,6 +366,7 @@ export function replanFuture(plan: Plan, { days, strength }: any, today: Day) {
     return { ...rest, sessions: [...keep, ...(nw ? nw.sessions.filter((s: any) => s.date >= today) : [])] };
   });
   applyFocus(plan, today);
+  placeStart(plan, today);
   return plan;
 }
 
@@ -459,5 +462,6 @@ export function rebuildWeek(plan: Plan, week: Week, days: any, today: Day, { kee
   delete week.aiIssue;
   delete week.aiFixed;
   applyFocus(plan, today, week);
+  placeStart(plan, today);
   return plan;
 }

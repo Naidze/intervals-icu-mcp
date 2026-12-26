@@ -25,6 +25,8 @@ import { mobilityTip } from "./gymplan.js";
 import { fuelFor } from "./fuel.js";
 import { thresholdOffer } from "./garminthr.js";
 import { ReadyMini } from "./readypage.js";
+import { LessonCard, TESTED, TestCard } from "./learn.js";
+import { feelLine, isNew } from "./starttest.js";
 import { ZonesFold } from "./zonescard.js";
 import { scoreClass, scoreText } from "./score.js";
 import { AI_FLASH, BUSY_DAILY, dayLabel, daysBetween, roleName } from "./planpages.js";
@@ -363,7 +365,7 @@ export const ThisWeek = ({ plan, week, today, base, U }: { plan: any; week: any;
   </>
 );
 
-export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null, thrSkip = null, debrief = null, guide = null, kit = null }: any, plan: any, today: string) {
+export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null, thrSkip = null, debrief = null, guide = null, kit = null, lesson = null, tested = null }: any, plan: any, today: string) {
   const U = unitsOf(thrOn(thr, plan, today));
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
@@ -388,6 +390,10 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
     <div class={`flash ${["none", "limit"].includes(q("ai")) ? "err" : "ok"}`}>
       Your plan is ready. The next {SYNC_DAYS} days are on your Intervals.icu calendar.{aiF ? " " + aiF : ""}
     </div>
+  ) : q("tested") ? (
+    <div class="flash ok">{TESTED[q("tested")!] || "Saved"}, and your coming workouts follow.</div>
+  ) : q("testoff") ? (
+    <div class="flash ok">The test is off your plan, and what was planned there is back.</div>
   ) : q("synced") ? (
     <div class="flash ok">Synced to Intervals.icu.</div>
   ) : q("mained") ? (
@@ -506,6 +512,8 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
     ) : updating ? (
       <Raw html={noteSkeleton} />
     ) : null;
+  const Lesson = () => (lesson ? <LessonCard base={base} lesson={lesson} run={isRunGoal(plan.goal)} /> : null);
+  const Tested = () => (tested ? <TestCard base={base} s={tested.s} trace={tested.trace} athlete={athlete} plan={plan} err={q("testerr")} /> : null);
   const extraTime = others.reduce((t, x) => t + (x.time || 0), 0);
   const Others = ({ open }: { open: boolean }) =>
     others.length ? (
@@ -543,6 +551,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
       <div class="tday">
         {flash}
         {guide}
+        <Tested />
         <Hero eyebrow={date} title={title}>
           <p class="lead">
             {off?.adapted === "rest-day"
@@ -579,6 +588,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         ) : null}
         <GymRows base={base} plan={plan} date={today} today={today} failed={!!url.searchParams.get("setserr")} />
         <Note />
+        <Lesson />
         {/* Your session is the day; commutes alone stay folded. */}
         {others.every((x) => x.commute) ? <Others open={false} /> : <Cards />}
         <Tip />
@@ -611,6 +621,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
     <div class="tday" data-day={today} data-moment={moment}>
       {flash}
       {guide}
+      <Tested />
       {(["morning", "before", "after"] as Moment[]).map((v) => (
         <input type="radio" name="moment" class="mradio" id={`v-${v}`} value={v} checked={v === moment} autocomplete="off" />
       ))}
@@ -639,6 +650,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
           <p class="lead">
             {summaryLine(w, u)}. {verdict}
           </p>
+          {isNew(plan) && feelLine(w) ? <p class="feel">{feelLine(w)}</p> : null}
         </Hero>
         <PowerGraph steps={w.steps} units={u} hero="hb" />
         <HeroStats
@@ -650,6 +662,14 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
           ]}
         />
         {done || run ? null : <PlaceRow plan={plan} s={s} base={base} fromToday />}
+        {s.start && !done ? (
+          <form method="post" action={`${base}/test`} class="cardfoot">
+            <span>Already know your numbers, or not up for it? What was planned here comes back.</span>
+            <button class="ghost small" type="submit" name="do" value="skip">
+              Skip the test
+            </button>
+          </form>
+        ) : null}
         {done ? null : <AdaptedNote plan={plan} todays={todays} today={today} base={base} />}
         <LongerOffer plan={plan} todays={todays} today={today} base={base} />
       </section>
@@ -686,6 +706,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
       </section>
 
       <Note />
+      <Lesson />
 
       <section class="v-morning">
         <ReadyExtras />

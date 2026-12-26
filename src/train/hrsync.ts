@@ -50,6 +50,13 @@ async function writeAll(cred: string, jobs: { id: any; now: Zones | null; to: Zo
   }
 }
 
+/** Zones need a max heart rate, and a new Intervals.icu account may have none: then the highest a test reached (max), or
+ *  what usually goes with the threshold. It becomes the end of the top zone, which Intervals.icu takes as the max. */
+export const withMax = (athlete: any, lthr: number, max: number | null = null) => {
+  const guess = Math.min(230, Math.max(max || 0, Math.round(lthr / 0.9)));
+  return { ...athlete, rideMax: athlete?.rideMax || athlete?.runMax || guess, runMax: athlete?.runMax || athlete?.rideMax || guess };
+};
+
 /** Saves a pick ({ model } or { model, max, ride }) here and in Intervals.icu. Throws ({ scope: true } when the sign-in
  *  doesn't allow changing settings) with nothing changed. */
 export async function pushZones(env: Env, cred: string, athlete: any, rec: any) {

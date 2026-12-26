@@ -131,6 +131,10 @@ function intervals(fam: string, cat: string, name: string, reps: number, len: nu
 
 const GEN: any = [];
 export const HR_TEST = "test-hr-30";
+// Tests for riders who don't know their numbers yet (starttest.ts). The ramp's steps are % of FTP; without one it is sent
+// in watts, as if the FTP were RAMP_FTP (100 W, then 12 W more every minute).
+export const RAMP_TEST = "test-ramp", FIRST_HR_TEST = "test-zones", FIRST_RUN_TEST = "run-test-zones";
+export const RAMP_FTP = 200;
 // Repeat counts must be whole numbers (checked in tests).
 const push = (w: any) => GEN.push(w);
 
@@ -346,6 +350,7 @@ push({ id: "an-20-40-3x10", cat: "anaerobic", name: "20/40s 3×10", about: "Thre
 // Tests
 push({ id: "test-cp-3-12", cat: "test", name: "Critical power test 3 + 12", about: "All out for 3 minutes, 30 minutes easy, then all out for 12 minutes. The two averages give your critical power (close to FTP) and your anaerobic reserve.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")]), S(5, 55), S(3, 125, "Test: all out 3 min"), S(30, 50, "Easy"), S(12, 103, "Test: all out 12 min"), CD(10)] });
 push({ id: HR_TEST, cat: "test", name: "Heart rate test 30 min", about: "Thirty minutes as hard as you can hold evenly, on your own. Your average heart rate over the last 20 minutes is your threshold heart rate. No power meter needed.", steps: [R(15, 45, 75, "Warm-up"), S(5, 55, "Easy"), S(30, 100, "As hard as you can hold"), R(10, 55, 40, "Cool-down")] });
+push({ id: FIRST_HR_TEST, cat: "test", first: true, name: "First zones test", about: "Four steps by feel, from easy to as hard as you can hold, with no targets to follow. Wear a heart rate strap or watch: the highest heart rate you reach sets your first zones. Best on a quiet road, a steady climb or a trainer. Stop if you feel unwell.", steps: [R(8, 45, 60, "Warm-up"), S(4, 65, "Easy: full sentences"), S(4, 82, "Steady: short sentences"), S(3, 98, "Hard: a few words"), S(3, 112, "As hard as you can hold"), CD(8)] });
 push({ id: "test-12min", cat: "test", name: "FTP test 12 min", about: "A single 12-minute effort as hard as you can hold evenly. FTP is about 92% of the average.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")]), S(5, 55), S(12, 105, "Test: as hard as you can hold"), CD(10)] });
 push({ id: "test-sprint", cat: "test", name: "Sprint and 30-second test", about: "Two all-out 10-second sprints for peak power, then an all-out 30 seconds for anaerobic capacity. ERG mode off.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(10), 150, "Opener"), S(sec(110), 55, "Easy")]), S(5, 55), X(2, [S(sec(10), 220, "Test: sprint"), S(5, 50, "Easy")]), S(sec(30), 170, "Test: all out 30s"), S(5, 50, "Easy"), CD(10)] });
 push({ id: "test-3min", cat: "test", name: "3-minute all-out test", about: "Three minutes all out from the start, holding nothing back. The power you can still push at the end is close to your critical power.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")]), S(5, 55), S(3, 130, "Test: all out 3 min"), S(10, 50, "Easy"), CD(8)] });
@@ -425,10 +430,10 @@ export const RUN_WORKOUTS = withLevels(RUN_RAW.map(measured), RUN_CATEGORIES);
 export const libraryFor = (sport: string, hr = false) => (sport === "run" ? RUN_WORKOUTS : hr ? HR_WORKOUTS : WORKOUTS);
 // Whether a ride works without a power meter: its hard work is in efforts long enough for the heart rate to follow. A
 // few short openers in the warm-up are fine (they go by feel), and so are the short ones of a recovery ride. Of the
-// tests, only the one that measures heart rate.
+// tests, only the ones that measure heart rate.
 export function goesByHr(w: any): boolean {
   if (sportOf(w) === "run") return true;
-  if (w.cat === "test") return w.id === HR_TEST;
+  if (w.cat === "test") return w.id === HR_TEST || w.id === FIRST_HR_TEST;
   if (w.cat === "recovery" || w.cat === "openers") return true;
   if (w.cat === "sprint" || w.cat === "anaerobic") return false;
   const hard = flatten(w.steps).filter((s: any) => s.d > 0 && (s.p ?? 0) > 75);
@@ -532,8 +537,12 @@ const hrZoneLine = (speed: any, zones: any) => (s: any) => {
 /** The opts for a workout, from the rider's thresholds (owner.ts thresholds). */
 export const exportBy = (sport: string, thr: any) =>
   sport === "run" ? { sport, pace: thr?.pace, by: thr?.runBy, hrZones: thr?.hrZones } : thr?.rideBy === "hr" ? { sport, by: "hr", hrZones: thr.rideHr } : { sport };
-export function toIntervalsText(steps: Step[], { sport = "ride", pace = null, by = "pace", hrZones = null }: any = {}) {
-  const line = sport === "run" ? (by === "hr" ? (hrZones?.max?.length ? hrZoneLine(pace, hrZones) : hrLine(pace)) : runLine(pace)) : by === "hr" ? rideHrLine(hrZones) : rideLine;
+// feel: no numbers to aim for yet, only how it should feel. watts: steps in watts, worked out from this FTP.
+const feelCue = (p: number, run: boolean) => (p <= (run ? 87 : 75) ? "Easy, full sentences" : p <= (run ? 94 : 90) ? "Steady, short sentences" : p <= (run ? 101 : 105) ? "Hard, a few words" : "As hard as you can hold");
+const feelLineOf = (run: boolean) => (s: any) => `- ${feelCue(s.p ?? Math.max(s.from, s.to), run)} ${dur(s.d)}${run ? "" : " freeride"}`;
+const wattLine = (ftp: number) => (s: any) => `- ${dur(s.d)} ${Math.round(((s.p ?? (s.from + s.to) / 2) * ftp) / 100)}w`;
+export function toIntervalsText(steps: Step[], { sport = "ride", pace = null, by = "pace", hrZones = null, feel = false, watts = null }: any = {}) {
+  const line = feel ? feelLineOf(sport === "run") : watts && sport !== "run" ? wattLine(watts) : sport === "run" ? (by === "hr" ? (hrZones?.max?.length ? hrZoneLine(pace, hrZones) : hrLine(pace)) : runLine(pace)) : by === "hr" ? rideHrLine(hrZones) : rideLine;
   const blocks: string[] = [];
   let loose: string[] = [];
   const flush = () => { if (loose.length) blocks.push(loose.join("\n")); loose = []; };
