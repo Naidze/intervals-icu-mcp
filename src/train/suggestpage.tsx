@@ -141,7 +141,7 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null }: any, s
   const prefs = state.prefs!;
   const w = pick?.id ? workoutById(pick.id) : null;
   const U = unitsOf(thrAt(thr, pick?.place) || ftp);
-  const place = thr?.rideIn && pick?.sport === "ride" ? pick.place || (thr.rideBy === "hr" ? "out" : "in") : null;
+  const place = athlete?.hasMeter !== false && pick?.sport === "ride" ? pick.place || (thr.rideBy === "hr" ? "out" : "in") : null;
   const sent = url?.searchParams?.get("sent") === "1";
   const err = url?.searchParams?.get("err");
   const sportWord = pick?.sport === "run" ? "run" : "ride";
@@ -179,7 +179,7 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null }: any, s
           <HeroStats items={[ready?.hasData ? [ready.score, "Ready", `rt-${ready.band}`] : null, fuel?.per ? [fuel.per, "Carbs"] : null, [w.tss, <>TSS<TssTip /></>], [longDur(w.duration), "Time"]]} />
           <p class="sg-why">{pick.why}</p>
           <div class="sg-rows">
-            {place ? <PlaceSwitch at={place} action={`${base}/suggest`} fields={{ do: "place" }} swapped={pick.inside && workoutById(pick.inside)?.name} /> : null}
+            {place ? <PlaceSwitch where={!!thr?.rideIn} zones={thr?.rideHr ? "" : `${base}/settings#hrzones`} at={place} action={`${base}/suggest`} fields={{ do: "place" }} swapped={pick.inside && workoutById(pick.inside)?.name} /> : null}
             <WorkoutFolds w={w} units={U(w)} />
             {pick.sent ? (
               <div class="cardfoot">
