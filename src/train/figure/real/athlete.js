@@ -227,10 +227,11 @@ export async function athlete(who, file, jointsAt) {
         const w = id[Math.round(ids[o] / 12)];
         if (w) d[o + w - 1] = ids[o + 1];
         d[o + 2] = ids[o + 2];
+        d[o + 3] = ids[o + 1]; // every muscle, for the Glow look
       }
       // The edges of the shapes, softened.
       const e = d.slice(), row = n * 4;
-      for (const c of [0, 1]) for (let o = row + 4 + c; o < d.length - row - 4; o += 4) e[o] = (d[o] * 2 + d[o - 4] + d[o + 4] + d[o - row] + d[o + row]) / 6;
+      for (const c of [0, 1, 3]) for (let o = row + 4 + c; o < d.length - row - 4; o += 4) e[o] = (d[o] * 2 + d[o - 4] + d[o + 4] + d[o - row] + d[o + row]) / 6;
       if (work.value !== none) work.value.dispose();
       const t = (work.value = new THREE.DataTexture(e, n, n));
       t.magFilter = THREE.LinearFilter;
@@ -527,6 +528,13 @@ export async function athlete(who, file, jointsAt) {
     }
     return out;
   }
+  /** The Glow look: other materials on the same body (glow.js). `null`: its own again. */
+  let lights = null;
+  const glows = (g) => {
+    lights ||= g && Object.fromEntries(["body", "head"].map((n, i) => [n, g.part(areas[i].work, () => mats[n].normalMap)]));
+    for (const n of ["body", "head"]) parts[n].material = g ? lights[n] : mats[n];
+    if (parts.hair) parts.hair.material = g ? g.thing : mats.hair;
+  };
   show();
-  return { group, pose, paint, bare, clothes, show, parts, B, scale, tris: Object.values(parts).reduce((n, m) => n + m.geometry.index.count / 3, 0) };
+  return { group, glows, pose, paint, bare, clothes, show, parts, B, scale, tris: Object.values(parts).reduce((n, m) => n + m.geometry.index.count / 3, 0) };
 }

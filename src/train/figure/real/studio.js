@@ -8,6 +8,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { athlete, look } from "./athlete.js";
 import { finer } from "./finer.js";
 import { distance, FOV } from "./frame.js";
+import { glow } from "./glow.js";
 import { props } from "./props.js";
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -71,6 +72,17 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
     return m;
   });
 
+  // In the Glow look the floor lights up there instead.
+  const bright = document.createElement("canvas"), c3 = bright.getContext("2d"), g3 = c3.createRadialGradient(32, 32, 0, 32, 32, 32);
+  bright.width = bright.height = 64;
+  g3.addColorStop(0, "#999");
+  g3.addColorStop(0.4, "#333");
+  g3.addColorStop(1, "#000");
+  c3.fillStyle = g3;
+  c3.fillRect(0, 0, 64, 64);
+  const pool = new THREE.CanvasTexture(bright);
+  let shadows = true;
+
   // Lines on the floor that pass by under someone who walks (poses.ts: `walk`).
   const GAP = 40, LONG = 6 * GAP, WIDE = 110;
   const drawn = (w, h, f) => { const c = document.createElement("canvas"); c.width = w; c.height = h; f(c.getContext("2d")); return new THREE.CanvasTexture(c); };
@@ -120,12 +132,14 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
   };
 
   let rich = true, lines = true, id = "", x = null, kit = null, last = null, wall = "";
+  let light = null, lamp = null;
   const api = { renderer, scene, camera, get scale() { return me.scale; } };
   const set = () => {
     if (kit) { scene.remove(kit.group); kit.dispose(); }
     kit = props(x, me.scale);
     kit.wall.emissive.copy(kit.wall.color.set(wall));
     scene.add(kit.group);
+    if (light) kit.group.traverse((m) => { if (m.isMesh) m.material = m.material === kit.wall ? light.wall : light.thing; });
     me.paint(x);
     path.visible = Boolean(x.walk) && lines;
     passed = x.walk ? passes() : null;
@@ -137,6 +151,7 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
     if (p === me) return;
     scene.remove(me.group);
     scene.add((me = p).group);
+    me.glows(light);
     if (x) set();
   };
   /** The body at a moment (0-1) of an exercise. */
@@ -187,6 +202,7 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
     const c = key.shadow.camera;
     if (c.right !== r) { Object.assign(c, { left: -r, right: r, top: r, bottom: -r }); c.updateProjectionMatrix(); }
     kit?.group.userData.view?.(yaw);
+    if (light) return light.draw(w, h, pitch, 42 * S);
     if (rich) deep(w, h);
     else renderer.render(scene, camera);
   };
@@ -200,6 +216,21 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
     look.clayColor.value.set(d ? "#8b9291" : "#b4bab9");
     if (kit) kit.wall.emissive.copy(kit.wall.color.set(wall));
   };
+  /** The Glow look in a colour, [of the body, of its edges] (null: off). `page`: the dark page its edges melt into; without one it's a dark panel. */
+  api.glow = (color, page) => {
+    light = color ? (lamp ||= glow(renderer, scene, camera, look)) : null;
+    if (light) { light.hue(color); light.page(page); }
+    me.glows(light);
+    floor.visible = !light;
+    key.castShadow = !light && shadows;
+    for (const { material: m } of under) {
+      m.color.set(light ? color[0] : "#fff");
+      m.map = light ? pool : spot;
+      m.blending = light ? THREE.CustomBlending : THREE.NormalBlending;
+      if (light) Object.assign(m, { blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+    }
+    if (x) set();
+  };
   /** Pictures go without the lines on the floor. */
   api.noLines = () => { lines = false; };
   /** Skin, clothes and hair: loaded when first asked for. Until they're here the athlete is plain grey. */
@@ -212,7 +243,7 @@ export async function studio(canvas, who, { file, jointsAt, moves }) {
     folds = null;
   };
   /** For slow phones: no moving shadow, only the soft spots under hands and feet. */
-  api.simple = () => { key.castShadow = false; };
+  api.simple = () => { shadows = key.castShadow = false; };
   api.me = () => me;
   api.dark(false);
   return api;
