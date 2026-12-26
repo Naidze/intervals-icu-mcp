@@ -10,7 +10,7 @@ import { hrRidesOnly } from "./plan.js";
 import { loadSuggest, saveSuggest } from "./suggest.js";
 import { loadPlan, savePlan, setRideTargets, setRunTargets, syncPlan } from "./sync.js";
 import type { Day } from "../types.js";
-import { placeOn, type Place } from "./place.js";
+import { rideByOn, type Place } from "./place.js";
 
 /** The questions, for a form of any page; without a meter there is no second one. js: an onchange handler. */
 export function MeterFields({ now, js }: { now: RideTargets; js?: string }) {
@@ -91,34 +91,46 @@ export function KnownFields({ run, now, plan = true }: { run: boolean; now: stri
 export const targetsOf = (athlete: any, form: any = null): RideTargets =>
   (form?.get?.("meter") && rideByOf(form)) || { meter: athlete?.hasMeter !== false, by: athlete?.rideBy === "hr" && athlete?.hasMeter !== false ? "hr" : "power", in: !!athlete?.meterIn };
 
-/** Indoors or outdoors, for one ride of a rider with power only indoors. fields: what the form sends besides `at`. */
-export function PlaceSwitch({ at, action, fields, swapped = "" }: { at: Place; action: string; fields: Record<string, string>; swapped?: string }) {
+/** Indoors or outdoors, for one ride of a rider with power only indoors (`where`); else watts or heart rate. fields: what
+ *  the form sends besides `at`. zones: where to set heart rate zones, for a rider without any. row: among the rows
+ *  under "Change this ride". */
+export function PlaceSwitch({ at, action, fields, where, swapped = "", zones = "", row = false }: { row?: boolean; at: Place; action: string; fields: Record<string, string>; where: boolean; swapped?: string; zones?: string }) {
+  const [on, off] = where ? ["Indoors", "Outdoors"] : ["Watts", "Heart rate"];
+  const Text = ({ children }: { children: any }) => (row ? <small>{children}</small> : <>{children}</>);
   return (
-    <form class="cardfoot" method="post" action={action}>
+    <form class={row ? "actrow" : "cardfoot"} method="post" action={action}>
       {Object.entries(fields).map(([k, v]) => (
         <input type="hidden" name={k} value={v} />
       ))}
       <span>
-        {at === "in" ? "On the trainer: steps in watts." : "Outside: steps in bpm."}
-        {swapped ? ` ${swapped} needs power, so this ride takes its place. Indoors brings it back.` : ""}
+        {row ? <b>Watts or heart rate</b> : null}
+        <Text>
+          {where ? (at === "in" ? "On the trainer: steps in watts." : "Outside: steps in bpm.") : "For this ride only."}
+          {swapped ? ` ${swapped} needs power, so this ride takes its place. ${on} brings it back.` : ""}
+          {zones && at === "out" ? (
+            <>
+              {" "}
+              Steps say Z1 to Z5 until you <a href={zones}>set your heart rate zones</a>.
+            </>
+          ) : null}
+        </Text>
       </span>
-      <div class="figseg" role="group" aria-label="Where you ride">
+      <div class="figseg" role="group" aria-label={where ? "Where you ride" : "What this ride goes by"}>
         <button type="submit" name="at" value="in" aria-pressed={at === "in" ? "true" : "false"}>
-          Indoors
+          {on}
         </button>
         <button type="submit" name="at" value="out" aria-pressed={at === "out" ? "true" : "false"}>
-          Outdoors
+          {off}
         </button>
       </div>
     </form>
   );
 }
 
-/** The same for a ride on the plan; nothing for riders it doesn't matter to. */
+/** The same for a ride on the plan; the caller leaves it out for riders without a power meter. */
 export function PlaceRow({ plan, s, base, fromToday = false }: { plan: any; s: Session; base: string; fromToday?: boolean }) {
-  const at = placeOn(plan, s.date);
-  if (!at || s.status !== "planned") return null;
-  return <PlaceSwitch at={at} action={`${base}/day/${s.date}`} fields={{ action: "place", ...(fromToday ? { back: "today" } : {}) }} swapped={s.inside?.to === s.workoutId ? workoutById(s.inside.id)?.name : ""} />;
+  if (s.status !== "planned") return null;
+  return <PlaceSwitch row={!plan.rideIn} where={!!plan.rideIn} zones={plan.rideHr ? "" : `${base}/settings#hrzones`} at={rideByOn(plan, s.date) === "hr" ? "out" : "in"} action={`${base}/day/${s.date}`} fields={{ action: "place", ...(fromToday ? { back: "today" } : {}) }} swapped={s.inside?.to === s.workoutId ? workoutById(s.inside.id)?.name : ""} />;
 }
 
 /** Settings: the questions, and the threshold heart rate while there are no zones to take the bpm from. */
@@ -179,6 +191,8 @@ export async function changeRideTargets(env: Env, owner: any, athlete: any, to: 
   }
   const plan = await loadPlan(env);
   if (!plan) return true;
+  // Without a power meter no single ride goes by watts either.
+  if (!to.meter && plan.rideAt) plan.rideAt = Object.fromEntries(Object.entries(plan.rideAt).filter(([d]) => d < today));
   planRidesBy(plan, by, athlete, to.meter && !!to.in);
   hrRidesOnly(plan, today);
   let ok = true;

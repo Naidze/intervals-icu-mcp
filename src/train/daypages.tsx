@@ -5,7 +5,7 @@ import { PowerGraph, longDur, summaryLine } from "./graph.js";
 import type { Child } from "./jsx.js";
 import { ActRow, OpenRow, trainPage } from "./layout.js";
 import { alternatives, makeStrength, makeUp, makeUpDay, moveSession, moveTargets, sessionAt, setWorkout, skipSession, skipStrength, undoStrength, unskipSession, unskipStrength } from "./manage.js";
-import { rideByOn, thrOn } from "./place.js";
+import { placeOn, rideByOn, thrOn } from "./place.js";
 import { hrRidesOnly, isFocused, weekOf } from "./plan.js";
 import { dayLabel as dayLabelJs, daysBetween, roleName } from "./planpages.js";
 const dayLabel = dayLabelJs as (day: string, opts?: Intl.DateTimeFormatOptions) => string;
@@ -256,7 +256,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
           ]}
         />
         {open && s.start ? <ActRow title="Skip the test" sub="What was planned here comes back." button="Skip" label="Skip the test" action={`${base}/test`} fields={{ do: "skip" }} /> : null}
-        {open && !run ? <PlaceRow plan={plan} s={s} base={base} /> : null}
+        {open && !run && plan.rideIn ? <PlaceRow plan={plan} s={s} base={base} /> : null}
         {hasOriginal && open ? (
           // Adjusted (readiness, coach, a swap): one tap puts the planned workout back, as on Today.
           <form method="post" action={post} class="flash flashfoot">
@@ -319,7 +319,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
       </>
     );
   }
-  const alt = alternatives(s, plan.rideIn ? rideByOn(plan, date) === "hr" : !!plan.goal?.hr);
+  const alt = alternatives(s, placeOn(plan, date) ? rideByOn(plan, date) === "hr" : !!plan.goal?.hr);
   const targets = moveTargets(plan, date, today);
   return page(
     w.name,
@@ -327,6 +327,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
       {top}
       {/* Today's Change button jumps here. */}
       <h2 id="move">Change this {noun}</h2>
+      {!run && !plan.rideIn && athlete?.hasMeter !== false ? <PlaceRow plan={plan} s={s} base={base} /> : null}
       <OpenRow title="Swap the workout" sub="Similar, shorter, easier or from the library." button="Swap">
         {/* The way out of the suggestions comes first, so it's seen before the long list (same row style as card footers). */}
         <div class="cardhead">
@@ -365,7 +366,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   );
 }
 
-export async function dayAction({ env, base, owner }: any, date: string, form: any, today: string) {
+export async function dayAction({ env, base, owner, athlete }: any, date: string, form: any, today: string) {
   const plan = await loadPlan(env);
   if (!plan) return redirect(base + "/plan/new");
   const action = String(form.get("action") || "");
@@ -395,14 +396,14 @@ export async function dayAction({ env, base, owner }: any, date: string, form: a
     // Today's "Go longer" after a Great check-in: the reason shows in Today's "Adjusted from" note.
     if (!res.error && form.get("why") === "great") res.text += " Made longer because you feel great.";
   }
-  // Indoors or outdoors, for a rider with power only indoors; the sync sends the ride again with the other targets.
-  else if (action === "place" && plan.rideIn) {
+  // Indoors or outdoors, or watts or heart rate, for one ride; the sync sends it again with the other targets.
+  else if (action === "place" && (plan.rideIn || athlete?.hasMeter !== false)) {
     const s = sessionAt(plan, date), at = form.get("at") === "out" ? "out" : "in";
     if (!s || s.status !== "planned" || date < today) return redirect(`${base}/day/${date}`);
     plan.rideAt = { ...plan.rideAt, [date]: at };
     hrRidesOnly(plan, today);
     await markStep(env, "rides");
-    res = { text: at === "out" ? "Set to outdoors: steps in bpm." : "Set to indoors: steps in watts." };
+    res = { text: plan.rideIn ? (at === "out" ? "Set to outdoors: steps in bpm." : "Set to indoors: steps in watts.") : at === "out" ? "This ride goes by heart rate." : "This ride goes by watts." };
   }
   else if (action === "makeup") {
     res = makeUp(plan, date, today);
