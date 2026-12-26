@@ -26,7 +26,7 @@ export const MODELS: HrModel[] = [
   { id: "5max", label: "5 zones: % of max heart rate", about: "Garmin's default: a new zone at 60, 70, 80 and 90% of your max heart rate.", of: "max", run: GARMIN, ride: GARMIN, names: ["Warm up", "Easy", "Aerobic", "Threshold", "Maximum"] },
   { id: "7", label: "7 zones: % of threshold", about: "Joe Friel's full set: like 5 zones, with the hard end split in three (5a, 5b and 5c are Z5, Z6 and Z7).", of: "lthr", run: FRIEL_RUN, ride: FRIEL_RIDE, names: ["Recovery", "Aerobic", "Tempo", "SubThreshold", "SuperThreshold", "Aerobic Capacity", "Anaerobic"] },
 ];
-export const modelById = (id: any) => MODELS.find((m) => m.id === id) || null;
+export const modelById = (id: any) => MODELS.find((m) => m.id === String(id)) || null;
 
 const MIN_ZONES = 3, MAX_ZONES = 7;
 export const validZones = (max: any): max is number[] =>

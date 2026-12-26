@@ -201,6 +201,36 @@ for (const thr of [{}, { ftp: 200 }, { rideBy: "hr", rideHr: { max: [120, 140, 1
     assert(LESSONS.every((x) => html.includes(`id="${x.id}"`)) && !/NaN|undefined|Infinity/.test(html.split("<main")[1].split("</main>")[0]), "the Learn page opens for " + JSON.stringify([thr, sp]));
   }
 {
+  // The chapters: something to try and one question each, in the rider's own terms.
+  const main = async (thr, sport, learn = null) => (await learnPage({ base: "", thr }, null, sport, learn, TODAY).text()).split("<main")[1].split("<script")[0];
+  const hr = await main({ rideBy: "hr", rideLthr: 160, rideHr: { max: [128, 143, 149, 159, 185] } }, "ride"), run = await main({ pace: 3.3 }, "run"), watts = await main({ ftp: 200 }, "ride");
+  for (const html of [hr, run, watts]) assert(html.split('data-try="').length === 7 && html.split('class="quiz"').length === 7 && html.split("data-ok").length === 7, "six things to try, six questions, one right answer each");
+  assert(!/FTP|\d W\b/.test(hr.split('data-try="thr"')[1].split("</ul>")[0]) && !/Your FTP|your FTP went up/.test(hr.split('id="threshold"')[1].split("<fieldset")[1].split("</fieldset>")[0]), "no watts to try for rides by heart rate");
+  assert(hr.includes(">129-143<") && watts.includes(">111-150<") && /up to 128/.test(hr), "the slider starts at the rider's own zones");
+  // Every zone the rider sees: seven for watts, six for pace, their own set for heart rate.
+  const zs = (html) => html.split('data-try="zones"')[1].split('data-try="')[0];
+  const bars = (html) => zs(html).split('class="zset"').slice(1).map((x) => x.split("data-k=").length - 1).join(), rows = (html) => html.split('class="zlist"')[1].split("</ul>")[0].split("<li>").length - 1;
+  const own = (max) => main({ rideBy: "hr", rideLthr: 160, rideHr: { max } }, "ride");
+  const three = await own([143, 159, 185]), seven = await own([128, 143, 149, 159, 164, 169, 185]), runner = await main({ ftp: 200, runBy: "hr", lthr: 170, hrZones: { max: [144, 152, 161, 169, 190] } }, "run");
+  for (const [html, n, sets] of [[watts, 7, "7,3,5,7"], [run, 6, "6,3,5,7"], [await main({}, "ride"), 7, "7,3,5,7"], [hr, 5, "3,5,7,3,5,7"], [three, 3, "3,5,7,3,5,7"], [seven, 7, "3,5,7,3,5,7"], [runner, 5, "3,5,7,7"]]) assert(bars(html) === sets && rows(html) === n, `${n} zones to move, sets ${sets}`);
+  assert(watts.includes("over 300 W") && watts.includes("241-300 W") && /faster than 4:31/.test(run) && seven.includes("165-169 bpm"), "the top ones too");
+  assert(runner.includes("You use 5 zones") && /145-152 bpm/.test(runner) && /153-169 bpm/.test(runner) && runner.includes('/settings#hrzones"') && watts.includes("Cycling power") && watts.includes("Running heart rate"), "cycling power and running heart rate, with the other sets from the rider's own threshold");
+  assert(!/\d W</.test(zs(hr)) && !zs(hr).includes("Cycling power"), "no watts for a rider without them");
+  assert(three.includes("40 minutes in Z1") && !three.includes("40 minutes in Z2"), "with three zones the easy one is Z1");
+  assert(run.includes("An easy hour is about 60") && watts.includes("An easy hour is about 45"), "an easy hour is what the library's easy rides and runs are");
+  // Progress, without lessons on Today for a rider who never asked for them.
+  reset();
+  const go = async (id) => (await learnAction({ env, base: "" }, form({ do: "read", id, back: "learn" }), TODAY)).headers.get("location");
+  assert((await go("easy")) === "/learn#zones", "done opens the next one");
+  let l2 = await loadLearn(env);
+  assert(l2.off && l2.read.join() === "easy" && !lessonFor(l2, null, addDays(TODAY, 3), {}), "read on the page, still off on Today");
+  const half = await main({}, "ride", l2);
+  assert(half.includes("1 of 6 done") && /id="zones" name="lesson" open/.test(half) && !/id="easy" name="lesson" open/.test(half), "the page goes on at the next lesson");
+  assert((await go("rest")) === "/learn#zones" && (await go("rest")) === "/learn#zones", "it goes round to the ones left out, and twice is once");
+  for (const id of ["zones", "test", "threshold"]) await go(id);
+  assert((await go("load")) === "/learn" && (await main({}, "ride", await loadLearn(env))).includes("6 of 6 done"), "all done");
+}
+{
   const html = await page(p, TODAY, { lesson: LESSONS[0] });
   assert(html.includes("How easy is easy?") && html.includes("No more lessons"), "Today shows the lesson");
 }

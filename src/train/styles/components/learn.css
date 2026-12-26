@@ -21,16 +21,13 @@
 .testcard p {
   margin: 0 0 8px;
 }
-.lesson summary {
-  width: fit-content;
+.lesson .lsn-open {
+  display: inline-block;
   padding: 4px 0;
   color: var(--accent);
   font-size: 14px;
   font-weight: 500;
-  cursor: pointer;
-}
-.lesson details p {
-  margin-top: 6px;
+  text-decoration: none;
 }
 .tday .lesson .cardfoot {
   margin: 10px 0 0;
@@ -69,76 +66,524 @@ p.feel {
 .testcard .acts form {
   margin: 0;
 }
+
+/* The Learn page: progress, then chapters that open one at a time. */
+.learn > * {
+  max-width: 640px;
+}
+.lprog {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.lprog-bar {
+  flex: 1;
+  display: flex;
+  gap: 4px;
+}
+.lprog-bar i {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+}
+.lprog-bar i.on {
+  background: var(--accent);
+}
 .learn section {
   margin: 28px 0 0;
-  max-width: 640px;
-  scroll-margin-top: 72px;
 }
 .learn section h2 {
-  margin: 0 0 6px;
-}
-.learn section p {
-  margin: 0 0 8px;
+  margin: 0 0 4px;
 }
 .learn .actrow {
   margin-top: 28px;
 }
-ul.zfeel {
-  list-style: none;
-  margin: 12px 0;
-  padding: 0;
+.lsn {
+  border-bottom: 1px solid var(--line);
+  scroll-margin-top: 72px;
 }
-ul.zfeel li {
+.lsn > summary {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 0;
-  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  list-style: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
-ul.zfeel li > i {
+.lsn > summary::-webkit-details-marker {
+  display: none;
+}
+.lsn > summary > i {
   flex: none;
   display: grid;
   place-items: center;
-  width: 36px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--muted) 55%, transparent);
+  color: var(--muted);
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+.lsn.did > summary > i {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.lsn > summary > b {
+  flex: 1;
+  font-weight: 600;
+}
+.lsn > summary::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.lsn[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.lsn-in {
+  padding: 2px 0 24px;
+}
+.lsn-in > p {
+  margin: 0 0 10px;
+}
+.learn .lsn .actrow {
+  margin-top: 20px;
+  padding-bottom: 0;
+}
+
+/* Something to try. */
+.try {
+  margin: 16px 0;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.try p {
+  margin: 0;
+}
+.trytag,
+.quiz legend small {
+  display: block;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.tryq {
+  display: block;
+  margin: 0 0 14px;
+  font-weight: 600;
+}
+.try [hidden] {
+  display: none;
+}
+.try .note {
+  font-size: 14px;
+}
+.tryout b.ok {
+  color: var(--accent);
+}
+.tryout b.no {
+  color: color-mix(in srgb, var(--z5) 75%, var(--ink));
+}
+.try .bubble {
+  display: flex;
+  align-items: center;
+  min-height: 76px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: 16px 16px 16px 4px;
+  background: var(--soft);
+}
+.try-talk .tryout {
+  min-height: 45px;
+}
+input.lrange {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  --track: linear-gradient(90deg, var(--z3), var(--z4), var(--z5), var(--z6));
+}
+input.lrange.plain {
+  --track: linear-gradient(var(--accent), var(--accent)) 0 /
+    calc(var(--at, 0.5) * 100%) 100% no-repeat var(--line);
+}
+input.lrange::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--track);
+}
+input.lrange::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--track);
+}
+input.lrange::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
   height: 28px;
+  margin-top: -10px;
+  border-radius: 50%;
+  background: #fff;
+  border: 4px solid var(--accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+input.lrange::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #fff;
+  border: 4px solid var(--accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+input.lrange:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.try .ends {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 13px;
+}
+.try .bignum {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.bignum > b {
+  font-size: 24px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.bignum i {
+  font-style: normal;
+}
+.try button[data-k],
+.try .pick button {
+  appearance: none;
+  margin: 0;
+  border: 0;
+  color: var(--ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.try button[data-k]:focus-visible,
+.try .pick button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.zbars {
+  display: flex;
+  gap: 6px;
+  height: 120px;
+  margin-bottom: 14px;
+}
+.try .zbars button {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+  background: none;
+}
+.zbars i {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: #17191a;
+  font-style: normal;
+  font-size: 14px;
+  font-weight: 700;
+}
+.zbars .z1 i,
+.zlist .z1 {
+  --zc: var(--z1);
+  background: var(--zc);
+}
+.zbars .z2 i,
+.zlist .z2 {
+  --zc: var(--z2);
+  background: var(--zc);
+}
+.zbars .z3 i,
+.zlist .z3 {
+  --zc: var(--z3);
+  background: var(--zc);
+}
+.zbars .z4 i,
+.zlist .z4 {
+  --zc: var(--z4);
+  background: var(--zc);
+}
+.zbars .z5 i,
+.zlist .z5 {
+  --zc: var(--z5);
+  background: var(--zc);
+}
+.zbars .z6 i,
+.zlist .z6 {
+  --zc: var(--z6);
+  background: var(--zc);
+}
+.zbars .z7 i,
+.zlist .z7 {
+  --zc: #b56ad8;
+  background: var(--zc);
+}
+.zbars button[aria-pressed="false"] i {
+  background: color-mix(in srgb, var(--zc) 38%, var(--card));
+  color: var(--ink);
+}
+.zinfo {
+  min-height: 94px;
+}
+.zinfo p:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.zinfo em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.tbars {
+  display: flex;
+  gap: 4px;
+  height: 110px;
+  margin-bottom: 14px;
+}
+.try .tbars button {
+  flex-basis: 0;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  padding: 0;
+  border-radius: 6px;
+  background: none;
+}
+.tbars i {
+  flex-basis: 0;
+  min-width: 0;
+  border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--muted) 35%, var(--card));
+  transition: background 0.15s;
+}
+.tbars button[aria-pressed="true"] i {
+  background: var(--accent);
+}
+.try-test .tryout {
+  min-height: 68px;
+}
+.try [data-next] {
+  margin-top: 8px;
+}
+.zlist {
+  list-style: none;
+  margin: 4px 0 12px;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.zlist li {
+  display: flex;
+  align-items: center;
+  padding: 5px 0;
+  white-space: pre;
+}
+.zlist i {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 26px;
+  margin-right: 12px;
   border-radius: 8px;
   color: #17191a;
   font-style: normal;
   font-size: 13px;
   font-weight: 700;
 }
-ul.zfeel li > span {
-  flex: 1;
-  min-width: 0;
+.trynow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
 }
-ul.zfeel b {
+.trynow .linkbtn {
+  color: var(--accent);
+}
+.meter {
+  position: relative;
+  height: 12px;
+  margin: 8px 0 4px;
+  border-radius: 6px;
+  background: var(--line);
+  overflow: hidden;
+}
+.meter i {
   display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.15s;
+}
+.meter::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 2px;
+  background: var(--card);
+}
+.try .pick {
+  display: flex;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.try .pick button {
+  flex: 1;
+  padding: 9px 4px;
+  border-radius: 9px;
+  background: none;
+  font-size: 14px;
   font-weight: 600;
 }
-ul.zfeel small {
-  color: var(--muted);
+.try .pick button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.try-rest svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.try-rest svg line {
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+.try-rest svg path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.try-rest svg circle {
+  fill: var(--accent);
+}
+.try-rest[data-end="no"] svg path {
+  stroke: var(--z5);
+}
+.try-rest[data-end="no"] svg circle {
+  fill: var(--z5);
+}
+.week {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0 14px;
+}
+.try .week button {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  grid-template-rows: 40px auto;
+  gap: 4px;
+  padding: 6px 0;
+  border-radius: 10px;
+  background: var(--soft);
   font-size: 13px;
+  font-weight: 600;
 }
-ul.zfeel em {
-  flex: none;
-  font-style: normal;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
+.week i {
+  width: 14px;
+  height: 36px;
+  border-radius: 4px;
+  background: var(--z5);
+  transition: height 0.15s;
 }
-ul.zfeel i.z1 {
+.week button[aria-pressed="true"] i {
+  height: 6px;
   background: var(--z1);
 }
-ul.zfeel i.z2 {
-  background: var(--z2);
+.try-rest .tryout {
+  min-height: 45px;
+  margin-bottom: 8px;
 }
-ul.zfeel i.z3 {
-  background: var(--z3);
+
+/* The question at the end of a chapter. */
+.quiz {
+  min-width: 0;
+  margin: 24px 0 0;
+  padding: 0;
+  border: 0;
 }
-ul.zfeel i.z4 {
-  background: var(--z4);
+.quiz legend {
+  padding: 0;
+  margin-bottom: 10px;
+  font-weight: 600;
 }
-ul.zfeel i.z5 {
-  background: var(--z5);
+.quiz button {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+}
+.quiz button[aria-pressed="true"] {
+  border-color: var(--z5);
+}
+.quiz button.right {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+}
+.quiz button.right::after {
+  content: "✓";
+  float: right;
+  color: var(--accent);
+  font-weight: 700;
+}
+.quizout {
+  margin: 4px 0 0;
+}
+.quizout:empty {
+  display: none;
 }
 .tday .checkcard .cardfoot {
   margin: 0;
@@ -154,4 +599,13 @@ ul.zfeel i.z5 {
 .checkcard .cardfoot b {
   color: var(--ink);
   font-size: 15px;
+}
+.sw > .pick {
+  margin: 0 0 14px;
+}
+.pane .sw > .pick {
+  margin-bottom: 10px;
+}
+.pane .note a {
+  color: var(--accent);
 }
