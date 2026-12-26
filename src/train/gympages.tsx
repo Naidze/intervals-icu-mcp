@@ -2,6 +2,7 @@
 // (/workouts/exercises), one session and one exercise, with the 3D athlete (figure/). And the card a session gets on
 // its day and on Today.
 
+import { SportIcon } from "./sporticon.js";
 import { DATE_RE } from "../util.js";
 import { AREAS, EXERCISES, KIT, KITS, MUSCLE, exerciseById, hasKit, needsText, type Exercise, type Kit } from "./exercises.js";
 import { BUILD_JS } from "./gymbuild.js";
@@ -293,7 +294,7 @@ export function sessionPage({ base, url, owner }: Ctx, s: GymSession, kit: Kit[]
     <div class="tday">
       <ListBack base={base} list={`${s.kind}-sessions`} href={`${base}/workouts${query({ s: s.kind, c: s.cat })}`} name={cat[1]} />
       {msg ? <div class="flash err">{msg}</div> : DATE_RE.test(sent) ? <div class="flash ok">Added to your Intervals.icu calendar on {dayLabel(sent)}.</div> : url.searchParams.get("saved") ? <div class="flash ok">Saved.{url.searchParams.get("late") ? " Intervals.icu couldn't be reached, so your calendar still has the old one: use Sync now on the Plan page." : ""}</div> : null}
-      <Hero eyebrow={`${kindText(s)} · ${s.own ? "Yours" : SPORT_TEXT[s.sport]}`} title={s.n}>
+      <Hero eyebrow={<><SportIcon s={s.kind} quiet />{`${kindText(s)} · ${s.own ? "Yours" : SPORT_TEXT[s.sport]}`}</>} title={s.n}>
         {s.about ? <p class="lead">{s.about}</p> : null}
       </Hero>
       {ids.length ? <Stage ids={ids} label={s.n} /> : null}
@@ -344,7 +345,7 @@ export function sessionPage({ base, url, owner }: Ctx, s: GymSession, kit: Kit[]
             <span>
               <b>{plan ? "Put on my plan" : "Add to calendar"}</b>
               <small>
-                {!plan ? "Goes to your Intervals.icu calendar." : strength ? "Makes it a strength day: a ride planned there comes off, and the next day stays easy." : "Your rides stay as they are."}
+                {!plan ? "Goes to your Intervals.icu calendar." : strength ? "Makes it a strength day: a ride or run planned there comes off, and the next day stays easy." : "Your rides and runs stay as they are."}
               </small>
             </span>
             <button class="ghost small" type="submit">{plan ? "Use" : "Send"}</button>
@@ -428,7 +429,7 @@ export const GymRows = ({ base, plan, date, today, failed }: { base: string; pla
           <a href={`${base}/workouts/session/${s.id}`}>
             <span class="gymcard-h">
               <span>
-                <b>{s.n}</b>
+                <b><SportIcon s={s.kind} />{s.n}</b>
                 <small>{e.done ? <><i class="mk ok">✓</i> {e.done.sets === e.done.of ? "Done" : `${e.done.sets} of ${e.done.of} sets`} · {e.done.min} min{e.done.rpe ? ` · effort ${e.done.rpe}/10` : ""}</> : <>{kindText(s)} · {e.min} min</>}</small>
               </span>
               <em aria-hidden="true">›</em>
@@ -466,12 +467,12 @@ export const GymTip = ({ base, title, tip: { s, why }, kit }: { base: string; ti
   const items = gymItems(s, kit || []);
   return (
     <section class="rsec gymtip">
-      <p class="eyebrow">{title}</p>
+      {title ? <p class="eyebrow">{title}</p> : null}
       <div class="gymcard">
         <a href={`${base}/workouts/session/${s.id}`}>
           <span class="gymcard-h">
             <span>
-              <b>{s.n}</b>
+              <b><SportIcon s={s.kind} />{s.n}</b>
               <small>{kindText(s)} · {gymMinutes(s, items)} min</small>
             </span>
             <em aria-hidden="true">›</em>

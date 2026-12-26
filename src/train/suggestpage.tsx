@@ -2,6 +2,7 @@
 // the actions (/suggest: send, another, easy). Buttons are footer rows (text left, one short button right), the
 // app's style.
 
+import { InsteadRow, SportIcon } from "./sporticon.js";
 import { KnownFields, MeterFields, PlaceSwitch, targetsOf } from "./ridetargets.js";
 import { DailyCard, LessonCard } from "./learn.js";
 import { trainPage } from "./layout.js";
@@ -146,6 +147,8 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
   const gs = gym && gymById(gym.id);
   const prefs = state.prefs!;
   const w = pick?.id ? workoutById(pick.id) : null;
+  const lift = pick?.gym ? gymById(pick.gym) : null; // strength or mobility instead of the workout
+  const lifted = !!lift && (lift.kind === "strength" ? !!recent.liftDays?.includes(today) : !!recent.otherToday);
   const U = unitsOf(thrAt(thr, pick?.place) || ftp);
   const place = athlete?.hasMeter !== false && pick?.sport === "ride" ? pick.place || (thr.rideBy === "hr" ? "out" : "in") : null;
   const sent = url?.searchParams?.get("sent") === "1";
@@ -153,7 +156,7 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
   const sportWord = pick?.sport === "run" ? "run" : "ride";
   const done = recent.doneToday;
   // Today's session counts as done when an activity of that sport took most of the suggested time (a commute doesn't).
-  const doneIt = !!w && done.some((a: any) => (/Run/.test(a.type) ? "run" : "ride") === pick!.sport && (Number(a.moving_time) || 0) >= 0.6 * w.duration);
+  const doneIt = lifted || !!w && done.some((a: any) => (/Run/.test(a.type) ? "run" : "ride") === pick!.sport && (Number(a.moving_time) || 0) >= 0.6 * w.duration);
   const date = new Date(today + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
   const fuel = fuelFor(w);
   // One row per other thing to do with today's suggestion.
@@ -176,9 +179,36 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
         <Hero eyebrow={date} title="Done for today">
           <p class="lead">Nice work: that's today's session done. Tomorrow's suggestion takes it into account.</p>
         </Hero>
+      ) : pick && lift ? (
+        <>
+          <Hero eyebrow={<><SportIcon s={lift.kind} />{`${lift.kind === "strength" ? "Strength" : "Mobility"} · Instead of your ${sportWord}`}</>} title={lift.n} href={`${base}/workouts/session/${lift.id}`}>
+            <p class="lead">{lift.about}</p>
+          </Hero>
+          <div class="sg-lift">
+            <GymTip base={base} title="" tip={{ s: lift, why: lift.kind === "strength" ? "Follow it set by set." : "Follow it move by move." }} kit={kit} />
+          </div>
+          <div class="sg-rows">
+            {pick.sent ? (
+              <div class="cardfoot">
+                <span>On your Intervals.icu calendar for today.</span>
+              </div>
+            ) : (
+              <Do what="send" label="Send">
+                Put it on your Intervals.icu calendar for today.
+              </Do>
+            )}
+            <div class="cardfoot">
+              <span>Not this one? Pick another {lift.kind} session.</span>
+              <a class="btn ghost small" href={`${base}/workouts?s=${lift.kind}`}>
+                Browse
+              </a>
+            </div>
+            <InsteadRow action={`${base}/suggest`} text={`Changed your mind? ${w ? `${w.name} is still here.` : ""}`} signs={[pick.sport, pick.sport === "run" ? "ride" : "run", lift.kind === "strength" ? "mobility" : "strength"]} />
+          </div>
+        </>
       ) : pick && w ? (
         <>
-          <Hero eyebrow={`Suggested ${sportWord} · ${KIND_WORD[pick.kind]}`} title={w.name} href={`${base}/workouts/${w.id}`}>
+          <Hero eyebrow={<><SportIcon s={sportWord} />{`Suggested ${sportWord} · ${KIND_WORD[pick.kind]}`}</>} title={w.name} href={`${base}/workouts/${w.id}`}>
             <p class="lead">{summaryLine(w, U(w))}</p>
           </Hero>
           <PowerGraph steps={w.steps} units={U(w)} hero="hs" sport={pick.sport} />
@@ -210,11 +240,12 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
                 Not this one? Another {KIND_WORD[pick.kind].toLowerCase()} {sportWord}.
               </Do>
             )}
+            <InsteadRow action={`${base}/suggest`} text={`Rather not ${sportWord} today? Do this instead.`} signs={[sportWord === "run" ? "ride" : "run", "strength", "mobility"]} />
           </div>
         </>
       ) : (
         <>
-          <Hero eyebrow={date} title="Rest day">
+          <Hero eyebrow={<><SportIcon s="rest" />{date}</>} title="Rest day">
             <p class="lead">{pick?.why || "Nothing fits today."}</p>
           </Hero>
           <Do what="easy" label="Easy session">
@@ -229,7 +260,7 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
           <p class="eyebrow">Done today</p>
           {done.map((a: any) => (
             <div class="ghead">
-              <h2>{a.name || (/Run/.test(a.type) ? "Run" : "Ride")}</h2>
+              <h2><SportIcon s={/Run/.test(a.type) ? "run" : "ride"} />{a.name || (/Run/.test(a.type) ? "Run" : "Ride")}</h2>
               <span>{[hm(Number(a.moving_time) || 0), a.icu_training_load ? `${Math.round(a.icu_training_load)} TSS` : null].filter(Boolean).join(" · ")}</span>
             </div>
           ))}

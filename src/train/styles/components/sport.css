@@ -1,0 +1,87 @@
+/* The sign of a workout's sport (sporticon.tsx), sized by the text it stands in. */
+svg.sport {
+  flex: none;
+  display: inline-block;
+  width: 1.25em;
+  height: 1.25em;
+  margin-right: 0.35em;
+  vertical-align: -0.25em;
+}
+.hero .eyebrow svg.sport {
+  width: 1.5em;
+  height: 1.5em;
+  margin-right: 0.4em;
+  vertical-align: -0.38em;
+  color: var(--accent);
+}
+.gymcard-h svg.sport,
+ul.sess li a svg.sport,
+.ghead h2 svg.sport {
+  color: var(--muted);
+}
+.pcard.saved > summary b svg.sport {
+  color: var(--muted);
+}
+/* This week: one under each bar, on the same line all week. */
+.wbars .ws {
+  height: 18px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 18px;
+}
+.wbars .ws svg.sport {
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.wbars .today .ws {
+  color: var(--accent);
+}
+.wbars .past .ws {
+  opacity: 0.5;
+}
+/* Library tabs: no room for the signs on the narrowest phones. */
+.wksport a {
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .wksport a {
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 374px) {
+  .wksport svg.sport {
+    display: none;
+  }
+}
+/* "Do this instead": the buttons side by side at the right, under the text when there's no room. */
+form.instead div {
+  display: flex;
+  gap: 8px;
+}
+form.instead button {
+  display: inline-flex;
+  align-items: center;
+}
+@media (max-width: 374px) {
+  form.instead div {
+    gap: 6px;
+  }
+  form.instead button.small {
+    padding-inline: 8px;
+  }
+}
+.sg-lift .gymtip {
+  margin-top: 16px;
+  padding-top: 0;
+  border-top: 0;
+}
+/* A long name wraps under itself, not under its sign. */
+ul.sess li a:has(svg.sport) {
+  display: flex;
+  align-items: flex-start;
+}
+ul.sess li a svg.sport {
+  margin-top: 0.1em;
+}

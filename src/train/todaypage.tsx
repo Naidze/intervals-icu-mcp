@@ -3,7 +3,9 @@
 // After (what you did). The server opens the one that fits (momentOf); the coach's note, the day's other sessions
 // and the week sit below all three. A day without a workout has one view with all of it.
 
-import { fmtPace, paceAt, unitsOf } from "./sport.js";
+import { InsteadRow, SportIcon, type SportSign } from "./sporticon.js";
+import { canSwitchSport } from "./manage.js";
+import { fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
 import { addDays, plainDates } from "../util.js";
 import { PowerGraph, StepRows, longDur, summaryLine } from "./graph.js";
 import { trainPage } from "./layout.js";
@@ -22,6 +24,7 @@ import { AI_TRIES, noteStale } from "./daily.js";
 import { gymDone, gymOn } from "./gym.js";
 import { GymRows, GymTip } from "./gympages.js";
 import { mobilityTip } from "./gymplan.js";
+import { isTimeOff } from "./season.js";
 import { fuelFor } from "./fuel.js";
 import { thresholdOffer } from "./garminthr.js";
 import { icuStats, miniStats, ReadyMini } from "./readypage.js";
@@ -29,7 +32,7 @@ import { DailyCard, LessonCard, TESTED, TestCard } from "./learn.js";
 import { feelLine, isNew } from "./starttest.js";
 import { ZonesFold } from "./zonescard.js";
 import { scoreClass, scoreText } from "./score.js";
-import { AI_FLASH, BUSY_DAILY, dayLabel, daysBetween, roleName } from "./planpages.js";
+import { AI_FLASH, BUSY_DAILY, dayLabel, daysBetween, roleSport } from "./planpages.js";
 import type { Day } from "../types.js";
 
 // "· done 53 min, 32 TSS" next to the week's planned time and load, once something is done.
@@ -318,21 +321,23 @@ function WeekBars({ plan, week, today, base, U }: { plan: any; week: any; today:
     const run = plan.runs?.[d], lifted = plan.lifts?.[d];
     const lift = isStrengthDay(plan, d) || !!lifted;
     const gym = gymOn(plan, d), planned = gym.find((x) => x.s.kind === "strength")?.e.min || 0;
+    const mob = off && s.instead ? gym.find((x) => x.s.kind === "mobility" && !x.s.physio) : null; // in the workout's place
     const load = w ? (s.status === "done" && s.actual?.load) || w.tss : lifted?.load || run?.load || (lift ? 25 : 0);
-    const main = w?.name || (lift ? gym.find((x) => x.s.kind === "strength")?.s.n || "Strength" : run ? "Run" : "Rest");
-    const secs = w ? (s.status === "done" && s.actual?.time) || w.duration : lifted?.time || run?.time || planned * 60;
+    const main = w?.name || (lift ? gym.find((x) => x.s.kind === "strength")?.s.n || "Strength" : run ? "Run" : mob?.s.n || "Rest");
+    const secs = w ? (s.status === "done" && s.actual?.time) || w.duration : lifted?.time || run?.time || (planned || (mob && !lift ? mob.e.min : 0)) * 60;
     // What else the day holds: strength beside a ride, a run, physio, commutes.
     const more = [
       w && lift ? "Strength" : null,
       run && (w || lift) ? "Run" : null,
-      ...gym.filter((x) => x.s.kind === "mobility").map((x) => x.s.n),
+      ...gym.filter((x) => x.s.kind === "mobility" && (x !== mob || lift || run)).map((x) => x.s.n),
       ...sessionsOn(plan, d)
         .filter((x) => (x.kind === "other" || x.kind === "ride") && x.id !== lifted?.id)
         .map((x) => (x.kind === "ride" ? (x.commute ? "Commute" : "Ride") : String(x.name || "Other"))),
     ].filter(Boolean);
-    const done = w ? s.status === "done" : !!(lifted || run || gymDone(plan, d));
+    const done = w ? s.status === "done" : !!(lifted || run || gymDone(plan, d) || mob?.e.done);
     const missed = !!w && s.status === "missed";
-    return { d, s, w, off, load, main, secs, more, done, missed, rest: !w && !lift && !run, z: w ? barZone(w, U(w)) : 0 };
+    const sign: SportSign | null = w ? sportOf(w) : lift ? "strength" : run ? "run" : mob ? "mobility" : isTimeOff(plan, d) ? null : "rest";
+    return { d, sign, s, w, off, load, main, secs, more, done, missed, rest: !w && !lift && !run && !mob, z: w ? barZone(w, U(w)) : 0 };
   });
   const top = Math.max(60, ...days.map((x) => x.load));
   return (
@@ -345,6 +350,9 @@ function WeekBars({ plan, week, today, base, U }: { plan: any; week: any; today:
         >
           <span class="wb">
             <i class={x.rest ? "rest" : x.z ? `z${x.z}` : "gym"} style={x.rest ? undefined : `height:${Math.max(12, Math.round((x.load / top) * 100))}%`}></i>
+          </span>
+          <span class="ws">
+            <SportIcon s={x.sign} />
           </span>
           <b>
             {dayLabel(x.d, { weekday: "short" })}
@@ -417,7 +425,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   ) : q("refreshed") ? (
     <div class="flash ok">Today is refreshed with your latest data.</div>
   ) : /^\d+$/.test(q("refreshing") || "") ? (
-    <Refreshing since={q("refreshing")}>Your latest data is in. The coach is updating today's ride and note, and this page updates by itself in a moment.</Refreshing>
+    <Refreshing since={q("refreshing")}>Your latest data is in. The coach is updating today's {isRunGoal(plan.goal) ? "run" : "ride"} and note, and this page updates by itself in a moment.</Refreshing>
   ) : q("syncerr") ? (
     <div class="flash err">Couldn't reach Intervals.icu. Try Sync now again in a moment.</div>
   ) : null;
@@ -561,7 +569,10 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
     const off: any = todays[0];
     const lifted = plan.lifts?.[today];
     const strength = isStrengthDay(plan, today) || !!lifted;
-    const title = strength ? (lifted || gymDone(plan, today) ? "Strength done" : "Strength day") : others.some((x) => !x.commute) && !off ? "No workout planned" : "Rest day";
+    // Mobility in the workout's place ("Do this instead").
+    const mob = off?.instead && !strength ? gymOn(plan, today).find((x) => x.s.kind === "mobility" && !x.s.physio) : null;
+    const mobility = !!off?.instead && !strength;
+    const title = mobility ? (mob?.e.done ? "Mobility done" : "Mobility day") : strength ? (lifted || gymDone(plan, today) ? "Strength done" : "Strength day") : others.some((x) => !x.commute) && !off ? "No workout planned" : "Rest day";
     const offName = off ? workoutById(off.workoutId).name : "";
     return trainPage(
       base,
@@ -570,10 +581,12 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         {flash}
         {guide}
         <Tested />
-        <Hero eyebrow={date} title={title}>
+        <Hero eyebrow={<><SportIcon s={mobility ? "mobility" : strength ? "strength" : title === "Rest day" ? "rest" : null} />{date}</>} title={title}>
           <p class="lead">
             {off?.adapted === "rest-day"
               ? `${offName} is off today so you can recover. If you feel better later today, check in again and it comes back.`
+              : mobility
+                ? `${mob ? `${mob.s.n}, ${mob.e.min} min,` : "Mobility"} instead of ${offName}.`
               : off
                 ? `You're taking today off: ${offName} is skipped and off your Intervals.icu calendar.`
                 : strength && !lifted && !gymDone(plan, today)
@@ -584,12 +597,13 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
             {nextText || (off || strength ? "" : "Nothing else planned.")}
           </p>
         </Hero>
-        {off && off.adapted !== "rest-day" ? (
+        {off && off.adapted !== "rest-day" && !mob?.e.done ? (
           <form method="post" action={`${base}/day/${today}`} class="cardfoot">
             <input type="hidden" name="action" value="unskip" />
-            <span>Changed your mind?</span>
+            <input type="hidden" name="back" value="today" />
+            <span>Changed your mind?{mobility ? ` ${offName} comes back.` : ""}</span>
             <button class="ghost small" type="submit">
-              Bring it back
+              {mobility ? "Undo" : "Bring it back"}
             </button>
           </form>
         ) : null}
@@ -605,6 +619,33 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
           </form>
         ) : null}
         <GymRows base={base} plan={plan} date={today} today={today} failed={!!url.searchParams.get("setserr")} />
+        {mobility && !mob?.e.done ? (
+          <div class="cardfoot">
+            <span>{mob ? "Not this one? Pick another mobility session." : "Pick a mobility session to follow."}</span>
+            <a class="btn ghost small" href={`${base}/workouts?s=mobility&for=${today}`}>
+              Browse
+            </a>
+          </div>
+        ) : null}
+        {strength && !lifted && !gymOn(plan, today).some((x) => x.s.kind === "strength") ? (
+          <div class="cardfoot">
+            <span>Want a session to follow? Your own coach's needs nothing here.</span>
+            <a class="btn ghost small" href={`${base}/workouts?s=strength&for=${today}`}>
+              Browse
+            </a>
+          </div>
+        ) : null}
+        {/* Strength picked for today (the row above on a workout day): one tap brings the workout back. */}
+        {plan.strengthDates?.[today] && !lifted && !gymDone(plan, today) ? (
+          <form method="post" action={`${base}/day/${today}`} class="cardfoot">
+            <input type="hidden" name="action" value="unstrength" />
+            <input type="hidden" name="back" value="today" />
+            <span>Changed your mind?{plan.strengthDates[today].ride ? ` ${workoutById(plan.strengthDates[today].ride.workoutId)?.name} comes back.` : ""}</span>
+            <button class="ghost small" type="submit">
+              Undo
+            </button>
+          </form>
+        ) : null}
         <Note />
         <Lesson />
         {/* Your session is the day; commutes alone stay folded. */}
@@ -656,7 +697,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         <label class="mtoday" for={done ? "v-after" : "v-before"}>
           <span>
             <small>{done ? "Done today" : "Today"}</small>
-            <b>{w.name}</b>
+            <b><SportIcon s={noun} />{w.name}</b>
             <small>{summaryLine(w, u)}</small>
           </span>
           <PowerGraph steps={w.steps} units={u} compact />
@@ -666,7 +707,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
       </section>
 
       <section class="v-before">
-        <Hero eyebrow={[date, roleName(plan, s, w)].filter(Boolean).join(" · ")} title={w.name} href={`${base}/day/${s.date}`}>
+        <Hero eyebrow={<><SportIcon s={noun} />{[date, roleSport(plan, s, w)].filter(Boolean).join(" · ")}</>} title={w.name} href={`${base}/day/${s.date}`}>
           <p class="lead">
             {summaryLine(w, u)}. {verdict}
           </p>
@@ -698,7 +739,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         {done ? (
           <>
             <Hero
-              eyebrow={a?.ride?.name && a.ride.name !== w.name ? `Done · ${a.ride.name}` : "Done today"}
+              eyebrow={<><SportIcon s={noun} />{a?.ride?.name && a.ride.name !== w.name ? `Done · ${a.ride.name}` : "Done today"}</>}
               title={w.name}
               href={`${base}/day/${s.date}`}
               side={
@@ -741,6 +782,15 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
               Change
             </a>
           </div>
+        ) : null}
+        {s.status === "planned" ? (
+          <InsteadRow
+            action={`${base}/day/${s.date}`}
+            name="action"
+            fields={{ back: "today" }}
+            text={`Rather not ${noun} today? Do this instead.`}
+            signs={[...(canSwitchSport(s) ? [run ? "ride" : "run"] as const : []), ...(isStrengthDay(plan, today) ? [] : ["strength"] as const), "mobility"]}
+          />
         ) : null}
       </section>
       {done ? (

@@ -557,7 +557,7 @@ html = await (await req("/watts-next/workouts?c=sweetspot&q=2x20")).text();
 html = await (await req("/watts-next/workouts?q=zzzz")).text();
 assert(!/<a data-q="[^"]*" class="wk/.test(html) && html.includes("Nothing matches \u201czzzz\u201d") && html.includes(">0 workouts<"), "search with no match says so");
 html = await (await req("/watts-next/workouts?d=long&s=run")).text();
-assert(/<summary class="on">75-120 min<\/summary>/.test(html) && /aria-current="page">Running/.test(html), "the length menu shows the picked length, the switch the sport");
+assert(/<summary class="on">75-120 min<\/summary>/.test(html) && /aria-current="page">(<svg.*?<\/svg>)?Running/.test(html), "the length menu shows the picked length, the switch the sport");
 html = await (await req("/watts-next/workouts/ss-2x20")).text();
 assert(html.includes("<svg") && html.includes("207 W") && html.includes('name="date"') && html.includes('value="20'), "workout page: graph in watts and a date to send");
 r = await req("/watts-next/workouts/nope");
@@ -700,6 +700,70 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   r = await post("/watts-next/day/" + sd.date, { action: "unstrength" });
   dp = JSON.parse(store.get("train:plan"));
   assert(!dp.strengthDates[sd.date] && allSessions(dp).some((x) => x.date === sd.date && x.status === "planned"), "undo from the day page brings the ride back");
+}
+// Mobility instead, on a plan day: the workout is off, not missed, and comes back with one tap.
+{
+  const { mobilityInstead, undoMobility, fillGym } = await import("./src/train/gymplan.js"), { gymOn } = await import("./src/train/gym.js"), { notDue } = await import("./src/train/adapt.js");
+  const p = JSON.parse(store.get("train:plan")), s = allSessions(p).find((x) => x.date > tdy && x.status === "planned"), was = JSON.stringify(gymOn(p, s.date));
+  if (!gymOn(p, s.date).length) {
+    let r = mobilityInstead(p, s.date, tdy, []);
+    const on = gymOn(p, s.date);
+    assert(!r.error && s.status === "skipped" && notDue(s) && on.length === 1 && on[0].s.kind === "mobility" && on[0].e.min >= 20 && r.text.includes(on[0].s.n), "mobility instead: the workout is off without counting as missed, a session is on");
+    fillGym(p, tdy);
+    assert(gymOn(p, s.date).some((x) => x.s.id === on[0].s.id) && mobilityInstead(p, s.date, tdy, []).error, "it stays on the next sync, and there's nothing left to change");
+    r = undoMobility(p, s.date, tdy);
+    assert(!r.error && s.status === "planned" && !s.instead && JSON.stringify(gymOn(p, s.date)) === was, "Undo brings the workout back and takes the mobility session off");
+    mobilityInstead(p, s.date, tdy, []);
+    p.gym[s.date][0].done = { min: 30, sets: 1, of: 1 };
+    undoMobility(p, s.date, tdy);
+    assert(gymOn(p, s.date).length === 1, "a mobility session already done stays");
+  } else assert(false, "mobility instead: the test's plan day already has a session");
+  const keep = store.get("train:plan"), q = JSON.parse(keep);
+  let now = allSessions(q).find((x) => x.date === tdy);
+  if (now?.status !== "planned") {
+    // Nothing open today in this plan: the next workout is today's.
+    for (const wk of q.weeks) wk.sessions = wk.sessions.filter((x) => x.date !== tdy);
+    now = allSessions(q).find((x) => x.date > tdy && x.status === "planned");
+    now.date = tdy;
+    // In the week that holds today, or, before the plan starts, its week starts today.
+    const from = q.weeks.find((wk) => wk.sessions.includes(now)), into = q.weeks.find((wk) => wk.start <= tdy && (Date.parse(tdy) - Date.parse(wk.start)) / 864e5 < 7);
+    if (into) (from.sessions = from.sessions.filter((x) => x !== now)), into.sessions.push(now);
+    else (from.start = tdy), (q.start = tdy);
+    delete q.strengthDates;
+    delete q.gym;
+    store.set("train:plan", JSON.stringify(q));
+  }
+  {
+    html = await (await req("/watts-next/")).text();
+    assert(html.includes('aria-label="Mobility instead"'), "Today offers mobility instead");
+    await post("/watts-next/day/" + tdy, { action: "mobility", back: "today" });
+    html = await (await req("/watts-next/")).text();
+    assert(/Mobility day/.test(html) && html.includes(`instead of ${workoutById(now.workoutId).name}`) && html.includes("comes back.") && !html.includes("You&#39;re taking today off"), "Today is a mobility day, with the way back");
+    await post("/watts-next/day/" + tdy, { action: "unskip", back: "today" });
+    assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === tdy).status === "planned", "and back again");
+  }
+  store.set("train:plan", keep);
+}
+// Another sport instead, on a plan day.
+{
+  const { sportInstead, canSwitchSport } = await import("./src/train/manage.js");
+  const p = JSON.parse(store.get("train:plan")), wk = (s) => workoutById(s.workoutId), all = allSessions(p).filter((x) => x.date > tdy && canSwitchSport(x) && !x.original);
+  for (const role of ["quality", "endurance", "long"]) {
+    const s = all.find((x) => x.role === role && wk(x).sport !== "run");
+    if (!s) continue;
+    const was = s.workoutId, r = sportInstead(p, s.date, "run", tdy);
+    assert(!r.error && wk(s).sport === "run" && (s.role === "quality") === (role === "quality"), `a run instead of a ${role} ride`);
+    assert(sportInstead(p, s.date, "run", tdy).error && !sportInstead(p, s.date, "ride", tdy).error && s.workoutId === was, "and the ride back again");
+  }
+  const s = all.find((x) => wk(x).sport !== "run");
+  html = await (await req("/watts-next/day/" + s.date)).text();
+  assert(html.includes('name="action" value="run"') && html.includes("Run instead") && /class="eyebrow"><svg class="sport" data-sport="ride"/.test(html), "the day page offers a run instead and shows the ride's sign");
+  const keep = store.get("train:plan");
+  r = await post("/watts-next/day/" + s.date, { action: "run", back: "today" });
+  dp = JSON.parse(store.get("train:plan"));
+  assert(r.headers.get("location").endsWith("/watts-next/") && wk(allSessions(dp).find((x) => x.date === s.date)).sport === "run", "the button puts the run on the plan");
+  store.set("train:plan", keep);
+  dp = JSON.parse(keep);
 }
 // ---------- the strength and mobility library ----------
 {
@@ -1240,7 +1304,7 @@ assert(G.calls.find((c) => c.body?.tools)?.body.tools[0].functionDeclarations.so
 const csent = JSON.parse(calls.findLast((c) => c.url.includes("/events/bulk")).init.body).find((e) => e.start_date_local.startsWith(gToday));
 assert(csent && csent.name === "Threshold 2×8" && csent.description.includes("2x\n- 8m 98%") && csent.description.includes("- 10m ramp 50-75%"), "the built ride goes to Intervals.icu with its steps");
 html = await (await req("/watts-next/")).text();
-assert(html.includes("Threshold 2×8") && html.includes("· Key session<") && html.includes("Two 8-minute efforts at threshold."), "Today shows the built ride (after the plan is loaded again)");
+assert(html.includes("Threshold 2×8") && html.includes("· Key ride<") && html.includes("Two 8-minute efforts at threshold."), "Today shows the built ride (after the plan is loaded again)");
 html = await (await req(`/watts-next/day/${gToday}`)).text();
 assert(r.status === 303 && html.includes("Threshold 2×8"), "and so does its day page");
 G.custom = { date: gToday, name: "Nonsense", steps: [{ minutes: 2, percent: 900 }] };
@@ -1901,7 +1965,7 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   const pk2 = JSON.parse(store.get("train:plan"));
   html = await (await req("/watts-next/")).text();
   const todayPart = html.slice(html.indexOf('class="hero"'), html.indexOf('<section class="rsec"'));
-  assert(todayPart.includes("Rest day") && todayPart.includes("You&#39;re taking today off") && todayPart.includes('value="unskip"') && !todayPart.includes(`#move"`) && !todayPart.includes("<svg"), "a skipped ride today: Today shows a rest day with a way back, not the workout");
+  assert(todayPart.includes("Rest day") && todayPart.includes("You&#39;re taking today off") && todayPart.includes('value="unskip"') && !todayPart.includes(`#move"`) && !todayPart.includes('<svg class="graph'), "a skipped ride today: Today shows a rest day with a way back, not the workout");
   assert(html.includes(`: Rest. Skipped ${name.replace(/&/g, "&amp;")}`) && weekLoad(pk2.weeks.find((w) => w.n === wk.n)) === loadBefore - workoutById(ride.workoutId).tss, "the week strip shows it as rest and the week's load drops");
   html = await (await req("/watts-next/plan")).text();
   assert(html.includes('class="restday st-skipped') && html.includes(`Skipped ${name.replace(/&/g, "&amp;")}`), "the Plan page shows the skipped day as a rest day");
@@ -1915,7 +1979,7 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   const s3 = allSessions(pk3).find((x) => x.date === tw);
   html = await (await req("/watts-next/")).text();
   const sent3 = JSON.parse(calls.findLast((c) => c.url.includes("/events/bulk")).init.body);
-  assert(s3.workoutId === "th-x-2x10" && s3.role === "quality" && s3.adapted === "manual" && html.includes("Threshold 2×10 express") && html.includes("· Key session<") && sent3.some((e) => e.name === "Threshold 2×10 express" && e.start_date_local.startsWith(tw)), "a swapped ride shows on Today as a key session and goes to Intervals.icu");
+  assert(s3.workoutId === "th-x-2x10" && s3.role === "quality" && s3.adapted === "manual" && html.includes("Threshold 2×10 express") && html.includes("· Key ride<") && sent3.some((e) => e.name === "Threshold 2×10 express" && e.start_date_local.startsWith(tw)), "a swapped ride shows on Today as a key session and goes to Intervals.icu");
   await post(`/watts-next/day/${tw}`, { action: "set", workout: "end-60" });
   assert(allSessions(JSON.parse(store.get("train:plan"))).find((x) => x.date === tw).role === "endurance", "swapping to an easy ride drops the key session label");
 }
@@ -2321,8 +2385,8 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
   const pm2 = JSON.parse(store.get("train:plan"));
   assert(pm2.extras[tday].map((x) => x.id).join() === "i50,i52,i51" && pm2.lifts[tday].id === "i50" && pm2.lifts[tday].time === 3300, "each gym and other session is kept on its own (walks left out); the first gym session is the main one");
   assert((tm.match(/class="card lift/g) || []).length === 3 && tm.includes("Physiotherapy") && tm.includes("Gym: upper") && tm.includes("Main session") && tm.includes("Not counted as strength") && /aria-label="[^"]*Physiotherap/.test(tm), "Today shows a card for each session and marks the main one");
-  assert(/<h2>Gym: legs <i class="mk ok"/.test(tm) && /<h2>Physiotherapy <i class="mk ok"/.test(tm) && /<h2>Gym: upper <i/.test(tm) && !/<h2>Strength <i/.test(tm) && tm.includes('<p class="ridesum">Weight training · 55 min'), "each card is titled with the activity's own name, the type beside the numbers");
-  assert(liftCards({ extras: { [tday]: [{ id: "a", name: "Cardio", type: "Workout", kind: "gym", time: 600 }, { id: "b", name: "", type: "WeightTraining", kind: "gym", time: 600 }, { id: "c", name: null, type: "Yoga", kind: "other", time: 600 }] } }, tday, {}, "").match(/<h2>[^<]+/g).join("|") === "<h2>Cardio |<h2>Strength |<h2>Yoga ", "a Garmin Workout keeps its name (Cardio), an unnamed one falls back to its type");
+  { const words = tm.replace(/<svg class="sport".*?<\/svg>/g, ""); assert(/<h2>Gym: legs <i class="mk ok"/.test(words) && /<h2>Physiotherapy <i class="mk ok"/.test(words) && /<h2>Gym: upper <i/.test(words) && !/<h2>Strength <i/.test(words) && words.includes('<p class="ridesum">Weight training · 55 min'), "each card is titled with the activity's own name, the type beside the numbers"); assert(/<h2><svg class="sport" data-sport="strength"[^\n]*?Gym: legs/.test(tm) && /<h2><svg class="sport" data-sport="mobility"[^\n]*?Physiotherapy/.test(tm), "and carries the sign of its sport: a dumbbell, a stretch for physio"); }
+  assert(liftCards({ extras: { [tday]: [{ id: "a", name: "Cardio", type: "Workout", kind: "gym", time: 600 }, { id: "b", name: "", type: "WeightTraining", kind: "gym", time: 600 }, { id: "c", name: null, type: "Yoga", kind: "other", time: 600 }] } }, tday, {}, "").replace(/<svg class="sport".*?<\/svg>/g, "").match(/<h2>[^<]+/g).join("|") === "<h2>Cardio |<h2>Strength |<h2>Yoga ", "a Garmin Workout keeps its name (Cardio), an unnamed one falls back to its type");
   assert(todayLine(pm2, tday).includes("Physiotherapy (45 min, not strength)") && todayLine(pm2, tday).includes("Gym: upper (40 min, extra gym session)"), "the coach hears about the other sessions");
   const mr = await post("/watts-next/day/" + tday, { action: "mainlift", id: "i52", back: "today" });
   const pm3 = JSON.parse(store.get("train:plan"));
@@ -2641,7 +2705,7 @@ await post("/watts-next/checkin", { feel: "4" });
 p1 = JSON.parse(store.get("train:plan"));
 assert(p1.runs[yday].load === 60 && p1.readiness.reasons.some((x) => x.text.startsWith("run yesterday")), "the daily update picks up yesterday's run");
 html = await (await req("/watts-next/day/" + yday)).text();
-assert(html.includes("<h2>Morning run <i") && html.includes("50 min · 10.0 km · 5:00 /km · HR 150 (max 172) · load 60") && html.includes("Unplanned run"), "the day page shows the run as a session card");
+assert(/<h2><svg class="sport" data-sport="run".*?<\/svg>Morning run <i/.test(html) && html.includes("50 min · 10.0 km · 5:00 /km · HR 150 (max 172) · load 60") && html.includes("Unplanned run"), "the day page shows the run as a session card");
 assert(!html.includes('value="i9001"'), "a run can't be made the main strength session");
 assert(chooseMain(p1, yday, "i9001").error, "chooseMain refuses a run");
 html = await (await req("/watts-next/")).text();
@@ -4936,6 +5000,24 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   r = await post("/watts-next/suggest", { do: "send" });
   const sent = calls.slice(before).find((c) => c.url.includes("/events/bulk"));
   assert(r.status === 303 && sent && JSON.parse(sent.init.body)[0].external_id.startsWith("train-daily-") && Object.values(JSON.parse(store.get("train:suggest")).picks)[0].sent, "suggest: Send puts it on the calendar");
+  // Another sport instead: a run for the ride (or the other way round), strength, and back.
+  {
+    const pickNow = () => Object.values(JSON.parse(store.get("train:suggest")).picks)[0];
+    const first = pickNow(), other = first.sport === "run" ? "ride" : "run", go = async (what) => { const k = calls.length; await post("/watts-next/suggest", { do: what }); const c = calls.slice(k).find((x) => x.url.includes("/events/bulk")); return { p: pickNow(), ev: c && JSON.parse(c.init.body)[0], html: await (await req("/watts-next/")).text() }; };
+    html = await (await req("/watts-next/")).text();
+    assert(html.includes(`aria-label="${other === "run" ? "Run" : "Ride"} instead"`) && html.includes('aria-label="Strength instead"') && html.includes(`data-sport="${first.sport}"`), "suggest: Today offers the other sport and strength instead, and shows the sport's sign");
+    let g = await go(other);
+    assert(g.p.sport === other && g.p.kind === first.kind && workoutById(g.p.id).sport === (other === "run" ? "run" : workoutById(g.p.id).sport) && g.ev.type === (other === "run" ? "Run" : "Ride") && g.ev.external_id.startsWith("train-daily-") && g.html.includes(`Suggested ${other}`), "suggest: the same kind of session in the other sport, on the calendar in its place");
+    g = await go("easy");
+    assert(g.p.sport === other, "suggest: Easy stays with the sport they switched to");
+    g = await go("strength");
+    assert(g.p.gym?.startsWith("s-") && g.ev.type === "WeightTraining" && g.ev.external_id.startsWith("train-daily-") && g.html.includes(`Strength · Instead of your ${other}`) && g.html.includes(`/workouts/session/${g.p.gym}/go`) && !g.html.includes("Suggested "), "suggest: a strength session instead, on the calendar in its place");
+    assert(["Ride", "Run", "Mobility"].every((x) => g.html.includes(`aria-label="${x} instead"`)), "suggest: from strength to a ride, a run or mobility");
+    g = await go("mobility");
+    assert(g.p.gym?.startsWith("m-") && g.ev.type === "Workout" && g.ev.external_id.startsWith("train-daily-") && g.html.includes(`Mobility · Instead of your ${other}`) && g.html.includes('data-sport="mobility"') && g.html.includes("Pick another mobility session") && g.html.includes('aria-label="Strength instead"'), "suggest: a mobility session instead, on the calendar in its place");
+    g = await go(first.sport);
+    assert(g.p.id === first.id && !g.p.gym && g.p.sport === first.sport && g.html.includes(`Suggested ${first.sport}`), "suggest: switching back brings the same workout");
+  }
   // Strength and mobility beside the suggestion.
   {
     const { gymToday, prefsFromForm } = await import("./src/train/suggest.js");

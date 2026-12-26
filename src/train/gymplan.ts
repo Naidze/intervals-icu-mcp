@@ -5,8 +5,9 @@
 import { addDays } from "../util.js";
 import { isHard, isStrengthDay, isWeeklyStrength, sessionsOn } from "./adapt.js";
 import type { Kit } from "./exercises.js";
-import { drop, entryOf, gymById, gymDone, gymItems, gymMinutes, gymOn, sessionOf, slotOf, type GymEntry, type GymSession } from "./gym.js";
+import { drop, entryOf, gymById, gymDone, gymItems, gymMinutes, gymOn, putGym, sessionOf, slotOf, type GymEntry, type GymSession } from "./gym.js";
 import { isRunGoal } from "./plan.js";
+import { skipSession, unskipSession } from "./manage.js";
 import { daysBetween } from "./season.js";
 import { sportOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
@@ -51,6 +52,27 @@ export function mobilityFor(plan: Plan, w: Week, date: Day, mins: number): strin
   if (mins === 60) return w.n % 2 ? "m-full-60" : "m-hips-60";
   if (mins === 30) return w.sessions.some((s) => s.role === "long" && s.date === addDays(date, -1)) ? (run ? "m-run-30" : "m-ride-30") : turn(["m-full-30", "m-evening-30"]);
   return rideOn(w, date) ? (run ? "m-ankles" : "m-hips") : turn(["m-back", "m-evening", "m-morning"]);
+}
+
+/** Mobility instead of the day's ride or run: a session that fits, unless the day has one. The workout stays on the day as
+ *  skipped, so it can come back (undoMobility). */
+export function mobilityInstead(plan: Plan, date: Day, today: Day, kit: Kit[] | null): { error?: string; text?: string } {
+  const w = plan.weeks.find((x) => date >= x.start && date <= addDays(x.start, 6)), s = w && rideOn(w, date);
+  if (!s) return { error: "There's no workout to change on that day." };
+  const has = gymOn(plan, date).find((x) => x.s.kind === "mobility" && !x.s.physio), id = has ? null : mobilityFor(plan, w, date, autoOf(plan)?.mob || 30);
+  const off = skipSession(plan, date, today);
+  if (off.error) return off;
+  const g = id ? gymById(id)! : null;
+  if (g) putGym(plan, g, gymItems(g, kit || []), date, today);
+  s.instead = { kind: "mobility", ...(g ? { added: g.id } : {}) };
+  return { text: `${(g || has!.s).n} instead of ${workoutById(s.workoutId)!.name} on ${date}.` };
+}
+/** The workout comes back, and the mobility session that took its place goes, unless it was done. */
+export function undoMobility(plan: Plan, date: Day, today: Day) {
+  const added = plan.weeks.flatMap((w) => w.sessions).find((s) => s.date === date)?.instead?.added;
+  const res = unskipSession(plan, date, today);
+  if (!res.error && added && !gymOn(plan, date).some((x) => x.s.id === added && x.e.done)) drop(plan, date, (o) => o.id === added);
+  return res;
 }
 
 const LONG_RIDE = 2 * 3600, REAL_RIDE = 20 * 60; // seconds; a shorter extra ride asks for no stretches

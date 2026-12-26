@@ -9,7 +9,7 @@
 import { report } from "./alerts.js";
 import { intervals } from "../intervals/api.js";
 import { addDays, hm, plainDates } from "../util.js";
-import { isCommute } from "./adapt.js";
+import { isCommute, notDue } from "./adapt.js";
 import { checkRides, runDaily } from "./daily.js";
 import { allSessions, weekOf, weekTime } from "./plan.js";
 import { type Kind, type Message, type PushRecord, loadPush, savePush, sendTo, vapid, wants } from "./push.js";
@@ -251,7 +251,7 @@ export function weekMessage(plan: Plan | null, acts: any[], today: Day): Message
   if (!plan || !week) return done.length ? { title: `Your week: ${mins(time)}`, body: `${plural(done.length, "session")} done. ${longest}`.trim(), path: "/progress", tag: "week" } : null;
 
   // Due: every session but the rest days the coach gave (as Progress counts them).
-  const due = week.sessions.filter((s) => !(s.status === "skipped" && s.adapted === "rest-day"));
+  const due = week.sessions.filter((s) => !notDue(s));
   const did = due.filter((s) => s.status === "done").length;
   const next = plan.weeks.find((w) => w.start === addDays(week.start, 7));
   let ahead = "That was the last week of your plan.";

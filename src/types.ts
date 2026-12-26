@@ -99,6 +99,8 @@ export interface Session {
   original?: string;
   /** When the rider picked this ride instead, and their readiness and check-in that day. */
   picked?: { on: Day; score?: number; band?: string; feel?: number };
+  /** Skipped for this ("Do this instead" on Today), and the session it put on the day. */
+  instead?: { kind: "mobility"; added?: string };
   eventId?: number;
   synced?: string;
   [extra: string]: any;

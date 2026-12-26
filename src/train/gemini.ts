@@ -463,7 +463,7 @@ export function dayLines(plan: Plan, from: Day, to: Day) {
       out.push(`${d}: ${w.id}, ${w.name}${w.sport === "run" ? " (run)" : ""}, ${Math.round(w.duration / 60)}, ${w.tss}, ${s.status}${s.adapted ? " (adjusted)" : ""}, ${s.role}${s.rpe ? `, RPE ${s.rpe}` : ""}${s.status === "done" && s.actual?.debrief ? ` (${s.actual.debrief})` : ""}${strength}`);
     }
     if (!mine.length) out.push(`${d}: no ride${strength || ", rest day"}`);
-    else if (mine.every((s) => s.status === "skipped")) out.push(`${d}: no ride now (the planned one was skipped)${strength}`);
+    else if (mine.every((s) => s.status === "skipped")) out.push(`${d}: no ride now (the planned one was skipped${mine.some((s) => s.instead) ? ", they chose mobility instead" : ""})${strength}`);
   }
   return out;
 }
