@@ -48,8 +48,8 @@ const BY_COUNT: Record<number, Text[]> = {
   6: [REST, EASY, STEADY, HARD, VERY, ["As hard as you can go.", "Your heart only gets here at the end of hard efforts."]],
   7: [REST, EASY, STEADY, HARD, ["Just above your threshold. A word or two.", "Helps you hold hard efforts for longer."], VERY, ["As hard as you can go.", "Your heart only gets here at the end of hard efforts."]],
 };
-/** Cycling power zones as riders know them from Garmin and Intervals.icu: the top one split in two at 150% of FTP. */
-const POWER_ZONES = [...zonesFor("ride").slice(0, 5), { name: "Anaerobic", max: 150 }, { name: "Neuromuscular", max: Infinity }];
+/** Cycling power zones, the same seven as in the rest of the app. */
+const POWER_ZONES = zonesFor("ride");
 const topsFor = (by: By) => (by === "pace" ? zonesFor("run") : POWER_ZONES).map((z) => (Number.isFinite(z.max) ? z.max / 100 : null));
 
 /** Heart rate zones from a set of limits, or n zones without numbers. */

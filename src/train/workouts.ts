@@ -8,7 +8,7 @@
 // Any step can carry a `label` shown in the step list.
 
 import { RUN_CATEGORIES, RUN_RAW } from "./runs.js";
-import { byFeel, HR_MIN_SECS, ZONE_SETS, fmtPace, hrZoneFor, lthrPct, paceAt, sportOf, workAbove, zoneIn } from "./sport.js";
+import { byFeel, HR_MIN_SECS, ZONE_SETS, fmtPace, hrZoneFor, lthrPct, paceAt, sportOf, workAbove, zoneIn, zonesFor } from "./sport.js";
 import type { Step, Workout } from "../types.js";
 
 export { RUN_CATEGORIES };
@@ -23,7 +23,7 @@ const WU = (min = 10) => R(min, 45, 75, "Warm-up");
 const WU_OPENERS = () => [R(10, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")], "Openers"), S(3, 55, "Easy")];
 const CD = (min = 8) => R(min, 60, 40, "Cool-down");
 
-// ---- zones (% FTP, or % threshold pace for runs: see sport.js), colour classes z1..z6 ----
+// ---- zones (% FTP, or % threshold pace for runs: see sport.js), colour classes z1..z7 ----
 export const ZONES = ZONE_SETS.ride;
 export const zoneOf = (p: number, sport = "ride") => zoneIn(p, sport);
 
@@ -385,7 +385,7 @@ export function metrics(steps: any, sport = "ride") {
   const segs = flatten(steps);
   const workP = workAbove(sport);
   let dur = 0, p4 = 0, work = 0;
-  const zoneSecs = [0, 0, 0, 0, 0, 0];
+  const zoneSecs = zonesFor(sport).map(() => 0);
   for (const s of segs) {
     for (let t = 0; t < s.d; t++) {
       const p = pAt(s, t + 0.5) / 100;
@@ -399,11 +399,12 @@ export function metrics(steps: any, sport = "ride") {
   return { duration: dur, if: Math.round(IF * 100) / 100, tss: Math.round((dur / 3600) * IF * IF * 100), work, zoneSecs };
 }
 
-// Main zone of a workout: the highest zone it spends at least 5% of its time in (sprints: any time in Z6).
+// Main zone of a workout: the highest zone it spends at least 5% of its time in (sprints: a minute is enough).
+// Time in Z7 counts for Z6 too, so an effort that goes through both isn't missed.
 // Runs need 5 minutes there, so a few strides don't make an easy run a speed session.
 const mainZone = (m: any, sport = "ride") => {
   const need = sport === "run" ? Math.max(300, m.duration * 0.05) : Math.min(60, m.duration * 0.05);
-  for (let z = 6; z >= 1; z--) if (m.zoneSecs[z - 1] >= need) return z;
+  for (let z = m.zoneSecs.length; z >= 1; z--) if (m.zoneSecs[z - 1] + (z === 6 ? m.zoneSecs[6] || 0 : 0) >= need) return z;
   return 1;
 };
 

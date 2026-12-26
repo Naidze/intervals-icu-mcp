@@ -16,7 +16,7 @@
 //  - Load (15%): training load against the planned load.
 // Without a power stream the score rests on duration and load.
 
-import { hrZoneNo, zoneIn } from "./sport.js";
+import { hrZoneNo, zoneIn, zonesFor } from "./sport.js";
 import { flatten, metrics } from "./workouts.js";
 import type { Step, Workout } from "../types.js";
 
@@ -255,15 +255,15 @@ const loadScore = (actual: any, planned: number) => {
 };
 
 // How well a steady ride stayed in its zones, 0 to 1. What an endurance ride asks for is staying in Z2, not a power
-// for each minute, and hills and traffic lights are no mistake. z: seconds ridden in Z1 to Z6, the same numbers as
+// for each minute, and hills and traffic lights are no mistake. z: seconds ridden in Z1 to Z7, the same numbers as
 // the ride's time in zones bars (zones.ts). Null when the workout has efforts to hit (those go by steps: zones only
-// see totals, so scattered minutes would count like proper intervals) or the ride has no six-zone times.
+// see totals, so scattered minutes would count like proper intervals) or the ride's times aren't in our zones (some riders have only Z1 to Z6).
 //  - Too hard: time above the planned zone beyond what the plan has, the zone right above it at half weight. Free up to 5% of the ride
 //    (10% outdoors, for hills and starts), nothing left at 40 points more.
 //  - Too easy: time below the planned zone beyond what the plan has (warm-up, cool-down). Free up to 10 points
 //    (35 outdoors: every second of coasting and soft pedalling counts as Z1 there), nothing left at 50 more.
 export function zoneExec(steps: Step[], z: number[] | null | undefined, indoor = false): { exec: number; worst?: string } | null {
-  if (!Array.isArray(z) || z.length !== 6) return null;
+  if (!Array.isArray(z) || z.length < 6 || z.length > zonesFor("ride").length) return null;
   const segs = flatten(steps).filter((s: any) => s.d > 0);
   if (!segs.length || segs.some((s: any) => segTarget(s) >= 80)) return null;
   const sum = (l: number[]) => l.reduce((t, v) => t + v, 0);

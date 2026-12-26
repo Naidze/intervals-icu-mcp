@@ -360,6 +360,9 @@
 .wbars .wb i.z6 {
   background: var(--z6);
 }
+.wbars .wb i.z7 {
+  background: var(--z7);
+}
 .wbars b {
   padding: 1px 6px;
   border-radius: 999px;
