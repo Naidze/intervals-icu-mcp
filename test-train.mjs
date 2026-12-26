@@ -2950,7 +2950,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const { cleanEmail, approvedMail, joinMail, setApprovalEmail, approvalEmail } = await import("./src/train/mail.js");
   const acc = (id) => JSON.parse(store.get("train:rider:" + id));
   const signIn = async (id, name) => (await finishWattsSignIn(D1.wrap(env), { athleteId: id, name, accessToken: "t" + id, payload: { purpose: "watts", base: "/watts-next" } })).headers.get("set-cookie").split(";")[0];
-  const act = async (id, action) => ((cookie = own), (await post("/watts-next/settings/riders", { id, action })).headers.get("location"));
+  const act = async (id, action, typed = "") => ((cookie = own), (await post("/watts-next/settings/riders", { id, action, typed })).headers.get("location"));
   const before = cookie, f0 = globalThis.fetch;
   const own = (await post("/watts-next/login", { token: "admintok" })).headers.get("set-cookie").split(";")[0];
   const toOwner = [], toRider = [];
@@ -3051,7 +3051,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(cleanEmail("a@b.co") && ["a@b", "a b@c.lt", "a@b.co, c@d.co", "<a@b.co>", "a@b.co\nbcc:x@y.z", ""].every((x) => !cleanEmail(x)), "only a single plain address is taken");
   assert(joinMail("A\r\nBcc: x").subject === "A Bcc: x wants to join Watts Next" && approvedMail("").text.startsWith("You're in\n"), "names stay on one line, and may be missing");
 
-  for (const id of ["i71", "i72"]) await act(id, "remove");
+  for (const id of ["i71", "i72"]) await act(id, "remove", (await listRiders(env))[id].name);
+  assert(!(await listRiders(env)).i71 && !(await listRiders(env)).i72, "typing their name removes them");
   for (const k of ["OWNER_EMAIL", "EMAIL", "RESEND_API_KEY"]) delete env[k];
   globalThis.fetch = f0;
   cookie = before;
@@ -3119,12 +3120,25 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(html.includes("Rider Two") && html.includes('value="approve"'), "the owner sees the waiting rider in Settings");
   r = await post("/watts-next/settings/riders", { id: "i2", action: "approve" });
   assert(r.status === 303 && (await listRiders(env)).i2.approved, "the owner approves them");
+  {
+    // Removing someone who trains here takes their name, typed (removerider.tsx).
+    const { typedRight, removeWord } = await import("./src/train/removerider.js");
+    html = await (await req("/watts-next/settings")).text();
+    assert(html.includes('data-remove="i2"') && html.includes('id="rmask"'), "Remove opens a question instead of removing");
+    for (const typed of [undefined, "", "Rider", "Rider Three"]) {
+      r = await post("/watts-next/settings/riders", { id: "i2", action: "remove", ...(typed == null ? {} : { typed }) });
+      assert(r.headers.get("location") === "/watts-next/settings?remove=name#riders" && (await listRiders(env)).i2 && store.has("train:rider:i2"), "nobody is removed without the right name: " + typed);
+    }
+    assert((await (await req("/watts-next/settings?remove=name")).text()).includes("Nobody was removed"), "and Settings says so");
+    assert(typedRight(" ruta  o’brien", "i9", "Rūta O'Brien") && !typedRight("", "i9", "Rūta") && !typedRight("", "i9", ""), "capitals, accents, spaces and curly quotes don't matter; nothing typed never counts");
+    assert(removeWord("i9", "Оля 🚴") === "i9" && typedRight("i9", "i9", "Оля 🚴"), "a name many keyboards can't type: their athlete id instead");
+  }
   await post("/watts-next/settings/riders", { id: "i404", action: "approve" });
   cookie = strangerCookie;
   html = await (await req("/watts-next/settings")).text();
   assert(html.includes("Delete my Watts Next data") && calls.at(-1).key === "x", "an approved rider who isn't a connector member uses their own Intervals.icu access");
   cookie = ownerCookie;
-  await post("/watts-next/settings/riders", { id: "i404", action: "remove" });
+  await post("/watts-next/settings/riders", { id: "i404", action: "remove", typed: (await listRiders(env)).i404.name });
   assert(!store.has("train:rider:i404") && !(await listRiders(env)).i404, "removing a rider forgets their Intervals.icu access");
   cookie = riderCookie;
   html = await (await req("/watts-next/")).text();
