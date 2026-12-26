@@ -201,11 +201,11 @@ for (const thr of [{}, { ftp: 200 }, { rideBy: "hr", rideHr: { max: [120, 140, 1
     assert(LESSONS.every((x) => html.includes(`id="${x.id}"`)) && !/NaN|undefined|Infinity/.test(html.split("<main")[1].split("</main>")[0]), "the Learn page opens for " + JSON.stringify([thr, sp]));
   }
 {
-  // The chapters: something to try and one question each, in the rider's own terms.
+  // The chapters: something to try and questions in each, in the rider's own terms.
   const main = async (thr, sport, learn = null) => (await learnPage({ base: "", thr }, null, sport, learn, TODAY).text()).split("<main")[1].split("<script")[0];
   const hr = await main({ rideBy: "hr", rideLthr: 160, rideHr: { max: [128, 143, 149, 159, 185] } }, "ride"), run = await main({ pace: 3.3 }, "run"), watts = await main({ ftp: 200 }, "ride");
-  for (const html of [hr, run, watts]) assert(html.split('data-try="').length === 7 && html.split('class="quiz"').length === 7 && html.split("data-ok").length === 7, "six things to try, six questions, one right answer each");
-  assert(!/FTP|\d W\b/.test(hr.split('data-try="thr"')[1].split("</ul>")[0]) && !/Your FTP|your FTP went up/.test(hr.split('id="threshold"')[1].split("<fieldset")[1].split("</fieldset>")[0]), "no watts to try for rides by heart rate");
+  for (const html of [hr, run, watts]) assert(html.split('data-try="').length === 7 && html.split('class="quiz"').length === 19 && html.split("data-ok").length === 19 && html.split("data-say").length === 55, "six things to try, three questions in each, one right answer in three");
+  assert(!/FTP|\d W\b/.test(hr.split('data-try="thr"')[1].split("</ul>")[0]) && !/Your FTP|your FTP went up/.test(hr.split('id="threshold"')[1].split('class="quizzes"')[1]), "no watts to try for rides by heart rate");
   assert(hr.includes(">129-143<") && watts.includes(">111-150<") && /up to 128/.test(hr), "the slider starts at the rider's own zones");
   // Every zone the rider sees: seven for watts, six for pace, their own set for heart rate.
   const zs = (html) => html.split('data-try="zones"')[1].split('data-try="')[0];
@@ -218,6 +218,12 @@ for (const thr of [{}, { ftp: 200 }, { rideBy: "hr", rideHr: { max: [120, 140, 1
   assert(!/\d W</.test(zs(hr)) && !zs(hr).includes("Cycling power"), "no watts for a rider without them");
   assert(three.includes("40 minutes in Z1") && !three.includes("40 minutes in Z2"), "with three zones the easy one is Z1");
   assert(run.includes("An easy hour is about 60") && watts.includes("An easy hour is about 45"), "an easy hour is what the library's easy rides and runs are");
+  // The switch: any rider can read about the other sport, and it stays there after Done.
+  const cyclist = (s) => learnPage({ base: "", thr: { ftp: 200 } }, p, undefined, null, TODAY, s).text();
+  const ownSport = await cyclist(null), other = await cyclist("run");
+  assert(/learn\?s=ride" aria-current="page"/.test(ownSport) && ownSport.includes("FTP and threshold heart rate") && !ownSport.includes('name="s"'), "a cycling plan opens the cycling lessons");
+  assert(/learn\?s=run" aria-current="page"/.test(other) && other.includes("Threshold pace and threshold heart rate") && other.includes('name="s" value="run"') && (await cyclist("nonsense")) === ownSport, "and running is one tap away");
+  assert((await learnAction({ env, base: "" }, form({ do: "read", id: "easy", back: "learn", s: "run" }), TODAY)).headers.get("location") === "/learn?s=run#zones", "Done stays in that sport");
   // Progress, without lessons on Today for a rider who never asked for them.
   reset();
   const go = async (id) => (await learnAction({ env, base: "" }, form({ do: "read", id, back: "learn" }), TODAY)).headers.get("location");

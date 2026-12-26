@@ -390,7 +390,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   // Lessons for riders new to all this, and what a test found (learn.tsx).
   if (path === "/learn" && method === "GET") {
     const [plan, l] = await Promise.all([loadPlan(env), loadLearn(env)]);
-    return learnPage(ctx, plan, plan ? undefined : (await loadSuggest(env)).prefs?.sport, l, today);
+    return learnPage(ctx, plan, plan ? undefined : (await loadSuggest(env)).prefs?.sport, l, today, url.searchParams.get("s"));
   }
   if (path === "/learn" && method === "POST") return learnAction(ctx, await readForm(request), today);
   if (path === "/test" && method === "POST") return testAction(ctx, await readForm(request), today);

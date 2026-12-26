@@ -1,4 +1,4 @@
-// The Learn page's chapters: something to try in each lesson and one question at its end (learn.tsx has the lessons).
+// The Learn page's chapters: something to try in each lesson and a few questions at its end (learn.tsx has the lessons).
 // Everything here runs on the page; nothing the rider tries or answers is sent or kept.
 
 import type { Child } from "./jsx.js";
@@ -362,7 +362,7 @@ function RestTry() {
 }
 export const TRY: Record<string, (p: TryProps) => Child> = { easy: EasyTry, zones: ZonesTry, test: TestTry, threshold: ThresholdTry, load: LoadTry, rest: RestTry };
 
-// ---------- the question at the end ----------
+// ---------- the questions at the end ----------
 
 interface Question {
   q: string;
@@ -370,68 +370,163 @@ interface Question {
   a: [string, string][];
   order: number[];
 }
-export function questionFor(id: string, sport: Sport, by: By, count: number): Question {
-  const run = sport === "run", ride = run ? "run" : "ride";
-  const all: Record<string, Question> = {
-    easy: {
-      q: `You're on an easy ${ride} and a friend asks about your weekend. What should happen?`,
-      a: [["You tell the whole story", "If you can chat, it's easy enough."], ["You manage a few words", "That's too hard for an easy day. Slow down until you can chat."], ["You shake your head and breathe", "That's a very hard effort. Slow right down on easy days."]],
-      order: [1, 0, 2],
-    },
-    zones: count === 3 ? {
-      q: "Your workout says 40 minutes in Z1. How should that feel?",
-      a: [["Easy, you could talk all the way", "Z1 is easy on purpose, and it's where endurance comes from."], ["Fairly hard, short sentences", "That's Z2. In Z1 you can chat in full sentences."], ["Very hard, no talking", "That's Z3, and you couldn't hold it for 40 minutes."]],
-      order: [2, 1, 0],
-    } : {
-      q: "Your workout says 40 minutes in Z2. How should that feel?",
-      a: [["Easy, you could talk all the way", "Z2 is easy on purpose, and it's where endurance comes from."], ["Hard, a few words at a time", "That's Z4. Z2 is much easier: full sentences."], ["Like nothing, a walk in the park", "That's Z1. Z2 takes a bit more, but you can still talk."]],
-      order: [2, 1, 0],
-    },
-    test: {
-      q: "You stop the test earlier than you hoped. What now?",
-      a: [["Use the result as it is", "It's where you are today, and your workouts will fit you."], ["Add a bit to the number", "Then every zone is too hard, easy days too. Use the real number."], ["Do it again tomorrow", "You'd be tired and get a lower number. Use this one, the next test will show the progress."]],
-      order: [1, 2, 0],
-    },
-    threshold:
-      by === "hr"
+/** The questions of a lesson, asked one after another. count: how many zones the rider has. */
+export function questionsFor(id: string, sport: Sport, by: By, count: number): Question[] {
+  const run = sport === "run", ride = run ? "run" : "ride", num = run ? "threshold pace" : "FTP";
+  const all: Record<string, Question[]> = {
+    easy: [
+      {
+        q: `You're on an easy ${ride} and a friend asks about your weekend. What should happen?`,
+        a: [["You tell the whole story", "If you can chat, it's easy enough."], ["You manage a few words", "That's too hard for an easy day. Slow down until you can chat."], ["You shake your head and breathe", "That's a very hard effort. Slow right down on easy days."]],
+        order: [1, 0, 2],
+      },
+      {
+        q: `There's a hill in the middle of your easy ${ride}. What do you do?`,
+        a: [[run ? "Slow down, or walk up" : "Shift down and go up slowly", "Easy is about the effort, not the speed. Going slowly uphill is fine."], ["Keep the same speed", "The same speed takes much more effort uphill, and the easy day turns into a hard one."], ["Push hard, it's only short", "A few of those and you'll be tired for your next hard day."]],
+        order: [2, 1, 0],
+      },
+      {
+        q: `Why are most of your ${ride}s easy?`,
+        a: [["So you can train more and still be fresh", "Easy days build endurance and leave you ready for the hard ones."], ["Hard ones don't work", "They do, but only when you're rested enough to do them well."], ["They're only there to fill the week", "They do a lot of the work: this is where endurance comes from."]],
+        order: [0, 2, 1],
+      },
+    ],
+    zones: [
+      count === 3
         ? {
-            q: "You've trained for two months and got fitter. What do you notice?",
-            a: [["You go faster at the same heart rate", "Your threshold heart rate hardly moves, but you do more with it."], ["Your threshold heart rate is much higher", "It stays about the same. What changes is how fast you go at it."], ["Your zones no longer matter", "They still fit: the same heart rate now takes you further."]],
-            order: [1, 0, 2],
+            q: "Your workout says 40 minutes in Z1. How should that feel?",
+            a: [["Easy, you could talk all the way", "Z1 is easy on purpose, and it's where endurance comes from."], ["Fairly hard, short sentences", "That's Z2. In Z1 you can chat in full sentences."], ["Very hard, no talking", "That's Z3, and you couldn't hold it for 40 minutes."]],
+            order: [2, 1, 0],
           }
         : {
-            q: `You've trained for two months and your ${run ? "threshold pace got faster" : "FTP went up"}. What happens to your zones?`,
-            a: [[run ? "They all get faster" : "They all move up", `They're worked out from ${run ? "it" : "your FTP"}, so your workouts keep up with you.`], ["Nothing, zones are fixed", `They're worked out from your ${run ? "threshold pace" : "FTP"}, so they move with it.`], ["Only the hardest ones change", "All of them move, the easy ones too."]],
-            order: [1, 0, 2],
+            q: "Your workout says 40 minutes in Z2. How should that feel?",
+            a: [["Easy, you could talk all the way", "Z2 is easy on purpose, and it's where endurance comes from."], ["Hard, a few words at a time", "That's Z4. Z2 is much easier: full sentences."], ["Like nothing, a walk in the park", "That's Z1. Z2 takes a bit more, but you can still talk."]],
+            order: [2, 1, 0],
           },
-    load: {
-      q: "Which one has the higher TSS?",
-      a: [[`Two easy hours`, `About ${tssOf(120, IF[sport][0])}, against ${tssOf(60, IF[sport][1])} for the steady hour. Long and easy adds up.`], ["One steady hour", `That's about ${tssOf(60, IF[sport][1])}. Two easy hours are about ${tssOf(120, IF[sport][0])}: long and easy adds up.`], ["They're the same", `Two easy hours are about ${tssOf(120, IF[sport][0])}, one steady hour about ${tssOf(60, IF[sport][1])}.`]],
-      order: [1, 2, 0],
-    },
-    rest: {
-      q: "It's a rest day, but you feel great. What's best?",
-      a: [["Rest anyway", "Feeling great means the rest is working. A walk or some stretching is fine."], [`A hard ${ride}, while it lasts`, "Tempting, but you'd start the next hard day tired. Keep the rest."], [`Twice as long tomorrow`, "Big jumps are how people get hurt. Rest today and do tomorrow as planned."]],
-      order: [1, 0, 2],
-    },
+      {
+        q: `For a friend, ${{ power: "200 W", hr: "150 bpm", pace: "5:30/km" }[by]} is Z2. Which zone is it for you?`,
+        a: [["You can't tell from that", "Zones come from your own threshold, so the same number can be easy for one and hard for another."], ["Z2 as well", "Only if your thresholds happen to be the same. Zones are personal."], ["One zone higher, if you're new", "It could be any zone. It depends on your own threshold, not on how long you've trained."]],
+        order: [1, 0, 2],
+      },
+      {
+        q: "Same heart rate, but your watch says Z3 and Watts Next says Z2. Why?",
+        a: [["They split heart rate in different ways", "There's more than one set of zones. Pick the same one in both and they agree."], ["One of them measures it wrong", "The heart rate is the same in both. Only the lines between the zones are in different places."], ["You're more tired than you think", "Being tired can change your heart rate, but not where the zones are."]],
+        order: [1, 2, 0],
+      },
+    ],
+    test: [
+      {
+        q: "What's the best thing to do the day before your test?",
+        a: [["Rest, or something short and easy", "Fresh legs show what you can really do."], ["One last hard workout", "It won't make you fitter by tomorrow, only tired. Your result would be too low."], [`The longest ${ride} of the week`, "You'd start the test tired and get a number that's too low."]],
+        order: [1, 0, 2],
+      },
+      {
+        q: "The first minutes of the test feel very easy. What do you do?",
+        a: [["Stick to what it says", "It's meant to start easy. The hard part comes by itself."], ["Go harder to save time", "Then you're tired before the part that counts."], ["Stop, something's wrong", "Nothing's wrong. It starts easy so you're warm when it gets hard."]],
+        order: [0, 1, 2],
+      },
+      {
+        q: "You stop the test earlier than you hoped. What now?",
+        a: [["Use the result as it is", "It's where you are today, and your workouts will fit you."], ["Add a bit to the number", "Then every zone is too hard, easy days too. Use the real number."], ["Do it again tomorrow", "You'd be tired and get a lower number. Use this one, the next test will show the progress."]],
+        order: [1, 2, 0],
+      },
+    ],
+    threshold: [
+      {
+        q: "About how long can you hold your threshold?",
+        a: [["An hour", "It's the hardest effort you can keep up for about that long."], ["A minute", "For a minute you can go much harder than your threshold."], ["As long as you like", "That's an easy effort. At your threshold you're done after about an hour."]],
+        order: [1, 0, 2],
+      },
+      ...(by === "hr"
+        ? [
+            {
+              q: "You've trained for two months and got fitter. What do you notice?",
+              a: [["You go faster at the same heart rate", "Your threshold heart rate hardly moves, but you do more with it."], ["Your threshold heart rate is much higher", "It stays about the same. What changes is how fast you go at it."], ["Your zones no longer matter", "They still fit: the same heart rate now takes you further."]] as [string, string][],
+              order: [1, 2, 0],
+            },
+            {
+              q: "A friend's threshold heart rate is 15 beats higher than yours. Who's fitter?",
+              a: [["You can't tell from that", "Everyone's heart is different. How fast you go at that heart rate says more."], ["Your friend", "A higher number doesn't mean fitter. Everyone's heart is different."], ["You", "A lower number doesn't mean fitter either. Everyone's heart is different."]] as [string, string][],
+              order: [0, 1, 2],
+            },
+          ]
+        : [
+            {
+              q: `You've trained for two months and your ${run ? "threshold pace got faster" : "FTP went up"}. What happens to your zones?`,
+              a: [[run ? "They all get faster" : "They all move up", `They're worked out from ${run ? "it" : "your FTP"}, so your workouts keep up with you.`], ["Nothing, zones are fixed", `They're worked out from your ${num}, so they move with it.`], ["Only the hardest ones change", "All of them move, the easy ones too."]] as [string, string][],
+              order: [1, 2, 0],
+            },
+            {
+              q: `After a month off, a new test gives you a ${run ? "slower threshold pace" : "lower FTP"}. What now?`,
+              a: [["Train with the new number", "Your workouts fit you again, and the number comes back as you train."], ["Keep the old one", "Every workout would be too hard, the easy ones too."], ["Take one in between", "Still too hard for now. The test shows where you are today."]] as [string, string][],
+              order: [0, 1, 2],
+            },
+          ]),
+    ],
+    load: [
+      {
+        q: `You ${run ? "run" : "ride"} for an hour, as hard as you can hold. What's the TSS?`,
+        a: [["About 100", "It's measured against your own threshold, so this is about 100 for everyone."], [`About ${easyHour(run)}`, `That's an easy hour. As hard as you can hold is about 100.`], [`It depends on how fast you are`, "It's measured against your own threshold, so it's about 100 for a beginner and a pro."]],
+        order: [2, 0, 1],
+      },
+      {
+        q: "Which one has the higher TSS?",
+        a: [["Two easy hours", `About ${tssOf(120, IF[sport][0])}, against ${tssOf(60, IF[sport][1])} for the steady hour. Long and easy adds up.`], ["One steady hour", `That's about ${tssOf(60, IF[sport][1])}. Two easy hours are about ${tssOf(120, IF[sport][0])}: long and easy adds up.`], ["They're the same", `Two easy hours are about ${tssOf(120, IF[sport][0])}, one steady hour about ${tssOf(60, IF[sport][1])}.`]],
+        order: [1, 2, 0],
+      },
+      {
+        q: "You did 200 TSS this week and it felt fine. What's a good next week?",
+        a: [["A little more", "Small steps give your body time to keep up. Every few weeks a lighter one fits in."], ["Twice as much", "Big jumps are how people get hurt or worn out. Add a little at a time."], ["As much as you can fit in", "You'd be tired for weeks. Add a little at a time."]],
+        order: [1, 0, 2],
+      },
+    ],
+    rest: [
+      {
+        q: "When does your body get stronger?",
+        a: [["While you rest and sleep", "Training gives your body the reason, and rest gives it the time."], ["During the hard parts", "That's when you get tired. The gain comes afterwards, while you rest."], ["Only when you train every day", "Without rest you just get more tired."]],
+        order: [1, 0, 2],
+      },
+      {
+        q: "It's a rest day, but you feel great. What's best?",
+        a: [["Rest anyway", "Feeling great means the rest is working. A walk or some stretching is fine."], [`A hard ${ride}, while it lasts`, "Tempting, but you'd start the next hard day tired. Keep the rest."], ["Twice as long tomorrow", "Big jumps are how people get hurt. Rest today and do tomorrow as planned."]],
+        order: [1, 2, 0],
+      },
+      {
+        q: "You slept badly and today's workout got easier. What now?",
+        a: [["Do the easier one", "You still train, and you'll be ready for the next hard day sooner."], ["Do the hard one anyway", "It would tire you more and give you less. One easier day costs you nothing."], ["Do extra tomorrow to make up for it", "There's nothing to make up for. Go on with the plan as it is."]],
+        order: [0, 1, 2],
+      },
+    ],
   };
   return all[id];
 }
+/** One question at a time: the next one can be opened once this one has an answer. */
 export function Quiz({ id, sport, thr, count }: { id: string; sport: Sport; thr: any; count: number }) {
-  const { q, a, order } = questionFor(id, sport, byOf(sport, thr), count);
+  const qs = questionsFor(id, sport, byOf(sport, thr), count);
   return (
-    <fieldset class="quiz">
-      <legend>
-        <small>Quick check</small>
-        {q}
-      </legend>
-      {order.map((k) => (
-        <button type="button" data-ok={k ? undefined : ""} data-say={a[k][1]} aria-pressed="false">
-          {a[k][0]}
-        </button>
+    <div class="quizzes">
+      {qs.map(({ q, a, order }, i) => (
+        <fieldset class="quiz" tabindex={-1} hidden={i > 0}>
+          <legend>
+            <small>
+              Question {i + 1} of {qs.length}
+            </small>
+            {q}
+          </legend>
+          {order.map((k) => (
+            <button type="button" data-ok={k ? undefined : ""} data-say={a[k][1]} aria-pressed="false">
+              {a[k][0]}
+            </button>
+          ))}
+          <p class="quizout" role="status"></p>
+          {i < qs.length - 1 ? (
+            <button type="button" class="ghost small" data-more hidden>
+              Next question
+            </button>
+          ) : null}
+        </fieldset>
       ))}
-      <p class="quizout" role="status"></p>
-    </fieldset>
+    </div>
   );
 }
 
@@ -469,9 +564,11 @@ var m=!hard?["","Fresh, but no fitter","With no training there's nothing to rest
 t.dataset.end=m[0];out.innerHTML='<b class="'+m[0]+'">'+m[1]+"</b> "+m[2]}
 bs.forEach(function(b){b.onclick=function(){b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));draw()}});draw()}};
 all(document,"[data-try]").forEach(function(t){run[t.dataset.try](t,t.dataset.d?JSON.parse(t.dataset.d):null)});
-all(document,".quiz").forEach(function(f){var bs=all(f,"button"),o=f.querySelector(".quizout");bs.forEach(function(b){b.onclick=function(){var ok="ok"in b.dataset;
+all(document,".quiz").forEach(function(f){var bs=all(f,"[data-say]"),o=f.querySelector(".quizout"),m=f.querySelector("[data-more]");
+if(m)m.onclick=function(){var n=f.nextElementSibling;f.hidden=true;n.hidden=false;n.focus({preventScroll:true});if(n.getBoundingClientRect().top<0)n.scrollIntoView({block:"start"})};
+bs.forEach(function(b){b.onclick=function(){var ok="ok"in b.dataset;
 bs.forEach(function(x){x.setAttribute("aria-pressed",String(x===b));x.classList.toggle("right","ok"in x.dataset)});
-o.innerHTML="<b></b> ";o.firstChild.textContent=ok?"Right.":"Not quite.";o.appendChild(document.createTextNode(b.dataset.say))}})});
+o.innerHTML="<b></b> ";o.firstChild.textContent=ok?"Right.":"Not quite.";o.appendChild(document.createTextNode(b.dataset.say));if(m)m.hidden=false}})});
 // A chapter that opens goes to the top of the screen. Opening it closes another one, which may be above it: first it is
 // put back where it was tapped, then it moves up from there.
 var how=matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth";
@@ -492,6 +589,8 @@ fetch(save.to,{method:"POST",body:b,credentials:"same-origin",cache:"no-store",r
 if(r.status===401||r.status===403)return location.reload();if(r.type!=="opaqueredirect"&&!r.ok)throw r.status;
 ids=ids.filter(function(i){return now.indexOf(i)<0});busy=tries=0;say(0);document.dispatchEvent(new Event("wn-saved"));save()}).catch(function(){
 busy=0;if(++tries>1)say(1);timer=setTimeout(save,Math.min(30000,500*Math.pow(2,tries)))}).finally(function(){clearTimeout(t)})}
+// The other sport opens after what's done here is saved (or a moment, when it can't be).
+all(document,".wksport a").forEach(function(a){a.addEventListener("click",function(e){if(!ids.length||e.metaKey||e.ctrlKey)return;e.preventDefault();var go=function(){go=function(){};location.href=a.href};document.addEventListener("wn-saved",function(){go()});setTimeout(function(){go()},2000);save()})});
 addEventListener("online",save);addEventListener("pagehide",save);
 all(document,".lsn form.actrow").forEach(function(f){f.addEventListener("submit",function(e){if(e.defaultPrevented)return;e.preventDefault();
 var d=f.closest(".lsn"),h=d.querySelector("summary"),s=document.createElement("span"),n=left(d),y=n&&n.firstElementChild.getBoundingClientRect().top;
@@ -502,6 +601,6 @@ document.querySelector(".lprog > span:last-child").textContent=k+" of "+ls.lengt
 ls.forEach(function(x){var b=x.querySelector("form.actrow b"),q=b&&left(x);if(b)b.textContent=q?"Next: "+name(q):"That's the last one"});
 d.open=false;if(n){n.open=true;up(n.firstElementChild,y);n.firstElementChild.focus({preventScroll:true})}
 else{document.querySelector(".learn > .sub").textContent=document.querySelector(".learn").dataset.all;all(document,".learn > form.actrow").forEach(function(x){x.remove()});scrollTo({top:0,behavior:how})}
-history.replaceState(null,"",location.pathname+(n?"#"+n.id:""));if(note)say(1);
+history.replaceState(null,"",location.pathname+location.search+(n?"#"+n.id:""));if(note)say(1);
 save.to=f.getAttribute("action");ids.push(d.id);save()})});
 })()`;
