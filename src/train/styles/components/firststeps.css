@@ -158,6 +158,9 @@ button.fs-off {
 .setup .seenlist .actrow {
   margin-top: 0;
 }
+h1 + .news {
+  margin-top: 16px;
+}
 .w-guide > * {
   max-width: 640px;
 }

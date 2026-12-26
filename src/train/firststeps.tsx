@@ -228,6 +228,21 @@ const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}
 const and = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] || "");
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** Whether something is missing that the setup guide helps with. What Intervals.icu didn't answer doesn't count. */
+export const setupMissing = (athlete: any, { acts, body }: Seen) =>
+  (!!acts && (!(acts.rides + acts.runs) || acts.strava > acts.rides + acts.runs)) || !!(body && !body.length) || !!(athlete && !(athlete.ftp || athlete.runPace || athlete.myPace));
+
+/** The setup guide on top of the first page, while something is missing. */
+export const SetupCard = ({ base }: { base: string }) => (
+  <section class="fsteps news" aria-labelledby="setup-h">
+    <h2 id="setup-h">First, get set up</h2>
+    <p>Connect Garmin, Wahoo, MyWhoosh or what you use, so your training comes in and your workouts go out. The guide shows each step.</p>
+    <a class="btn small" href={`${base}/setup`}>
+      Open setup guide
+    </a>
+  </section>
+);
+
 /** The rows under "What Watts Next can see": what's there, and what to do about what isn't. */
 export function SeenRows({ base, athlete, seen }: { base: string; athlete: any; seen: Seen }) {
   const Item = ({ ok, title, children, href, button }: { ok: boolean; title: string; children?: Child; href?: string; button?: string }) => (
