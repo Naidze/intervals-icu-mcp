@@ -1,4 +1,4 @@
-// A new rider's first days: what Watts Next can already read (on the page that asks how they want to train), and a
+// A new rider's first days: the setup guide on the page that asks how they want to train, what Watts Next can already read (on Set up), and a
 // short list of first steps on top of Today until they're done or skipped.
 //
 // KV train:start { at, done: [step ids], off, keys }: made when the owner approves a rider (approveRider, rider.ts), so only
@@ -22,7 +22,7 @@ import type { Prefs } from "./suggest.js";
 import type { Env } from "../types.js";
 
 export const START_KEY = "train:start";
-const STEP_IDS = ["numbers", "rides", "test", "checkin", "device", "garmin", "claude", "phone"] as const;
+const STEP_IDS = ["numbers", "pace", "rides", "test", "checkin", "device", "garmin", "claude", "phone"] as const;
 type StepId = (typeof STEP_IDS)[number];
 export interface Start {
   at: string;
@@ -76,14 +76,16 @@ export async function firstSteps({ env, base, owner, athlete, exec, claudeKey }:
   const sport = plan ? (isRunGoal(plan.goal) ? "run" : "ride") : prefs?.sport || "ride";
   const noFtp = (a: any) => (a?.rideBy !== "hr" || a?.meterIn) && !a?.ftp;
   const lacks = (a: any) => ({ ftp: sport !== "run" && (noFtp(a) || ((a?.rideBy === "hr" || a?.meterIn) && !rideHrZones(a))), pace: sport !== "ride" && !(a?.runPace || a?.myPace) });
+  // Riders who do both have a step for each number.
+  const paceId = sport === "both" ? "pace" : "numbers";
   const linked = (a: any) => !!a?.sendsTo?.length;
-  const open = (a: any) => (!did("device") && !linked(a)) || (!did("numbers") && (lacks(a).ftp || lacks(a).pace));
+  const open = (a: any) => (!did("device") && !linked(a)) || (!did("numbers") && lacks(a).ftp) || (!did(paceId) && lacks(a).pace);
   if (owner && !warm && open(athlete) && Date.now() - (athlete?.at || 0) > 60e3) athlete = (await withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null)) || athlete;
   const push = did("phone") ? null : await loadPush(env).catch(() => null);
 
   // A plan that starts with a test finds the numbers itself: nothing to ask for until then.
   const test = plan ? startSession(plan) : null, ahead = test?.status === "planned";
-  const need = did("numbers") || ahead ? { ftp: false, pace: false } : lacks(athlete);
+  const need = lacks(athlete);
   const Go = ({ href, children }: { href: string; children: Child }) => (
     <a class="btn small" href={href}>
       {children}
@@ -91,14 +93,17 @@ export async function firstSteps({ env, base, owner, athlete, exec, claudeKey }:
   );
   const steps: Step[] = [
     { id: "goal", title: plan ? "Set your goal" : "Choose how you train", done: true },
-    // Only while it's missing: most riders already have it in Intervals.icu.
-    ...(need.ftp && !noFtp(athlete)
-      ? [{ id: "numbers" as const, title: "Set your threshold heart rate", done: false, text: `Your ${athlete.meterIn ? "outdoor " : ""}rides only say Z1 to Z5 until Watts Next knows it. A guess is the highest heart rate you could hold for an hour.`, go: <Go href={`${base}/settings#ridetargets`}>Set it</Go>, skip: "Skip" }]
-      : need.ftp
-      ? [{ id: "numbers" as const, title: "Set your FTP", done: false, text: "Your rides are in % until Watts Next knows it. A guess is about 95% of your best 20 minutes. No power meter, or only on your trainer? Say so under Ride targets in Settings.", go: <Go href={`${base}/settings#ftp`}>Set FTP</Go>, skip: "Skip" }]
-      : need.pace
-        ? [{ id: "numbers" as const, title: "Set your running pace", done: false, text: "Your runs are in % until Watts Next knows your threshold pace. A recent race time is enough.", go: <Go href={`${base}/settings#pace`}>Set pace</Go>, skip: "Skip" }]
-        : []),
+    // Ticked for riders who have the number already: a step never leaves the list once it's done.
+    ...(sport === "run" || (ahead && need.ftp)
+      ? []
+      : [
+          (need.ftp ? !noFtp(athlete) : athlete?.rideBy === "hr" && !athlete.meterIn)
+            ? { id: "numbers" as const, title: "Set your threshold heart rate", done: did("numbers") || !need.ftp, text: `Your ${athlete.meterIn ? "outdoor " : ""}rides only say Z1 to Z5 until Watts Next knows it. A guess is the highest heart rate you could hold for an hour.`, go: <Go href={`${base}/settings#ridetargets`}>Set it</Go>, skip: "Skip" }
+            : { id: "numbers" as const, title: "Set your FTP", done: did("numbers") || !need.ftp, text: "Your rides are in % until Watts Next knows it. A guess is about 95% of your best 20 minutes. No power meter, or only on your trainer? Say so under Ride targets in Settings.", go: <Go href={`${base}/settings#ftp`}>Set FTP</Go>, skip: "Skip" },
+        ]),
+    ...(sport === "ride" || (ahead && need.pace)
+      ? []
+      : [{ id: paceId, title: "Set your running pace", done: did(paceId) || !need.pace, text: "Your runs are in % until Watts Next knows your threshold pace. A recent race time is enough.", go: <Go href={`${base}/settings#pace`}>Set pace</Go>, skip: "Skip" } satisfies Step]),
     // Power only indoors: how to switch a ride. Using the switch ticks it off.
     ...(athlete?.meterIn && sport !== "run"
       ? [{ id: "rides" as const, title: "Switch a ride when you go outside", done: did("rides"), text: `Your rides are set for ${athlete.rideBy === "hr" ? "outdoors, in bpm. On the trainer today? Tap Indoors on the ride and it changes to watts" : "indoors, in watts. Riding outside today? Tap Outdoors on the ride and it changes to bpm"}. Your calendar follows.`, skip: "Got it" }]
@@ -132,6 +137,8 @@ export async function firstSteps({ env, base, owner, athlete, exec, claudeKey }:
           skip: "Got it",
         }]
       : []),
+    // Taken off on its day page: ticked, like a step that's skipped here.
+    ...(!test && plan?.intro?.off ? [{ id: "test" as const, title: isNew(plan) ? "Find your zones" : "Do your first test", done: true }] : []),
     { id: "phone", title: "Put it on your phone", done: did("phone") || !!push?.subs.length, text: <PhoneText ua={ua} />, go: <Go href={`${base}/settings#notifications`}>Notifications</Go>, skip: "Done" },
   ];
   const now = steps.find((s) => !s.done);
@@ -228,6 +235,26 @@ const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}
 const and = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] || "");
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+const onlyStrava = (acts: Seen["acts"]) => !!acts && acts.strava > acts.rides + acts.runs;
+/** Whether something is missing that the setup guide helps with. What Intervals.icu didn't answer doesn't count. */
+export const setupMissing = (athlete: any, { acts, body }: Seen) =>
+  (!!acts && !(acts.rides + acts.runs)) || onlyStrava(acts) || !!(body && !body.length) || !!(athlete && !(athlete.ftp || athlete.runPace || athlete.myPace));
+
+/** The setup guide on top of the first page, while something is missing. */
+export const SetupCard = ({ base, seen }: { base: string; seen: Seen }) => (
+  <section class="fsteps news" aria-labelledby="setup-h">
+    <h2 id="setup-h">First, get set up</h2>
+    <p>
+      {onlyStrava(seen.acts)
+        ? "Your activities come from Strava, which doesn't let Intervals.icu pass them on. Connect your watch or bike computer directly. The guide shows each step."
+        : "Connect Garmin, Wahoo, MyWhoosh or what you use, so your training comes in and your workouts go out. The guide shows each step."}
+    </p>
+    <a class="btn small" href={`${base}/setup`}>
+      Open setup guide
+    </a>
+  </section>
+);
+
 /** The rows under "What Watts Next can see": what's there, and what to do about what isn't. */
 export function SeenRows({ base, athlete, seen }: { base: string; athlete: any; seen: Seen }) {
   const Item = ({ ok, title, children, href, button }: { ok: boolean; title: string; children?: Child; href?: string; button?: string }) => (
@@ -253,7 +280,7 @@ export function SeenRows({ base, athlete, seen }: { base: string; athlete: any; 
   return (
     <section class="seenlist">
       <h2>What Watts Next can see</h2>
-      {!a ? null : a.strava > total ? (
+      {!a ? null : onlyStrava(a) ? (
         <Item ok={false} title="Your activities come from Strava" href={`${base}/setup#connect`} button="Connect">
           Strava doesn't let Intervals.icu pass them on. Connect your watch or bike computer to Intervals.icu directly. You can start your plan now.
         </Item>
