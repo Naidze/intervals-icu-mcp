@@ -22,7 +22,7 @@ import type { Env } from "../types.js";
 
 export const START_KEY = "train:start";
 const ICU_SETTINGS = "https://intervals.icu/settings";
-const STEP_IDS = ["numbers", "checkin", "device", "phone"] as const;
+const STEP_IDS = ["numbers", "rides", "checkin", "device", "phone"] as const;
 type StepId = (typeof STEP_IDS)[number];
 export interface Start {
   at: string;
@@ -67,7 +67,8 @@ export async function firstSteps({ env, base, owner, athlete, exec }: any, start
   const did = (id: StepId) => start.done.includes(id);
   // Just back from connecting a device in Intervals.icu, or from setting the FTP there: don't wait for the hourly read.
   const sport = plan ? (isRunGoal(plan.goal) ? "run" : "ride") : prefs?.sport || "ride";
-  const lacks = (a: any) => ({ ftp: sport !== "run" && (a?.rideBy === "hr" ? !rideHrZones(a) : !a?.ftp), pace: sport !== "ride" && !(a?.runPace || a?.myPace) });
+  const noFtp = (a: any) => (a?.rideBy !== "hr" || a?.meterIn) && !a?.ftp;
+  const lacks = (a: any) => ({ ftp: sport !== "run" && (noFtp(a) || ((a?.rideBy === "hr" || a?.meterIn) && !rideHrZones(a))), pace: sport !== "ride" && !(a?.runPace || a?.myPace) });
   const linked = (a: any) => !!a?.sendsTo?.length;
   const open = (a: any) => (!did("device") && !linked(a)) || (!did("numbers") && (lacks(a).ftp || lacks(a).pace));
   if (owner && !warm && open(athlete) && Date.now() - (athlete?.at || 0) > 60e3) athlete = (await withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null)) || athlete;
@@ -82,13 +83,17 @@ export async function firstSteps({ env, base, owner, athlete, exec }: any, start
   const steps: Step[] = [
     { id: "goal", title: plan ? "Set your goal" : "Choose how you train", done: true },
     // Only while it's missing: most riders already have it in Intervals.icu.
-    ...(need.ftp && athlete?.rideBy === "hr"
-      ? [{ id: "numbers" as const, title: "Set your threshold heart rate", done: false, text: "Your rides only say Z1 to Z5 until Watts Next knows it. A guess is the highest heart rate you could hold for an hour.", go: <Go href={`${base}/settings#ridetargets`}>Set it</Go>, skip: "Skip" }]
+    ...(need.ftp && !noFtp(athlete)
+      ? [{ id: "numbers" as const, title: "Set your threshold heart rate", done: false, text: `Your ${athlete.meterIn ? "outdoor " : ""}rides only say Z1 to Z5 until Watts Next knows it. A guess is the highest heart rate you could hold for an hour.`, go: <Go href={`${base}/settings#ridetargets`}>Set it</Go>, skip: "Skip" }]
       : need.ftp
-      ? [{ id: "numbers" as const, title: "Set your FTP", done: false, text: "Your rides are in % until Watts Next knows it. A guess is about 95% of your best 20 minutes. No power meter? Choose heart rate under Ride targets in Settings.", go: <Go href={`${base}/settings#ftp`}>Set FTP</Go>, skip: "Skip" }]
+      ? [{ id: "numbers" as const, title: "Set your FTP", done: false, text: "Your rides are in % until Watts Next knows it. A guess is about 95% of your best 20 minutes. No power meter, or only on your trainer? Say so under Ride targets in Settings.", go: <Go href={`${base}/settings#ftp`}>Set FTP</Go>, skip: "Skip" }]
       : need.pace
         ? [{ id: "numbers" as const, title: "Set your running pace", done: false, text: "Your runs are in % until Watts Next knows your threshold pace. A recent race time is enough.", go: <Go href={`${base}/settings#pace`}>Set pace</Go>, skip: "Skip" }]
         : []),
+    // Power only indoors: how to switch a ride. Using the switch ticks it off.
+    ...(athlete?.meterIn && sport !== "run"
+      ? [{ id: "rides" as const, title: "Switch a ride when you go outside", done: did("rides"), text: `Your rides are set for ${athlete.rideBy === "hr" ? "outdoors, in bpm. On the trainer today? Tap Indoors on the ride and it changes to watts" : "indoors, in watts. Riding outside today? Tap Outdoors on the ride and it changes to bpm"}. Your calendar follows.`, skip: "Got it" }]
+      : []),
     // Daily suggestions have no check-in on Today.
     ...(plan
       ? [{ id: "checkin" as const, title: "Say how you feel each morning", done: did("checkin"), text: "Today's workout can get easier after a bad night.", go: <a class="btn small" href="#checkin" onclick={TO_CHECKIN}>Check in</a>, skip: "Skip" }]

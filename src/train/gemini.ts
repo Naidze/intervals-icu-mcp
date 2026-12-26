@@ -12,6 +12,7 @@ import { closestInLibrary, givesGuidance, plainAsk, sameInLibrary, searchLibrary
 import { autoDays } from "./gymplan.js";
 import { modelById, ownZones } from "./hrmodels.js";
 import { ABILITY } from "./profile.js";
+import { rideByOn } from "./place.js";
 import { PHASES, allSessions, isRunGoal, minutesOn, weekLoad, weekOf } from "./plan.js";
 import { rideHrZones } from "./owner.js";
 import { exportBy, CATEGORIES, RUN_CATEGORIES, RUN_WORKOUTS, WORKOUTS, flatten, libraryFor, toIntervalsText, workoutById } from "./workouts.js";
@@ -378,7 +379,7 @@ function todayText(plan: Plan, today: Day) {
     // The steps of what's still to do, so "a similar run" or "the same but shorter" can be built from them.
     const steps = live.filter((s) => s.status === "planned").map((s) => {
       const w = workoutById(s.workoutId);
-      return w?.steps ? ` ${w.name} steps (${w.sport === "run" ? "% of threshold pace" : (plan as any).rideBy === "hr" ? "heart rate zones" : "% of FTP"}): ${toIntervalsText(w.steps, w.sport === "run" ? { sport: "run" } : exportBy("ride", plan)).split("\n").map((x: string) => x.replace(/^[-\s]+/, "").trim()).filter(Boolean).join("; ")}.` : "";
+      return w?.steps ? ` ${w.name} steps (${w.sport === "run" ? "% of threshold pace" : rideByOn(plan, s.date) === "hr" ? "heart rate zones" : "% of FTP"}): ${toIntervalsText(w.steps, w.sport === "run" ? { sport: "run" } : exportBy("ride", { rideBy: rideByOn(plan, s.date), rideHr: (plan as any).rideHr })).split("\n").map((x: string) => x.replace(/^[-\s]+/, "").trim()).filter(Boolean).join("; ")}.` : "";
     }).join("");
     return `TODAY (${today}): ${what}.${steps}${purposeTxt(live.map((s) => s.workoutId))}${also}${otherTxt(plan, today)}`;
   }
@@ -476,9 +477,12 @@ const nightLine = (n: any) =>
 /** For a rider whose rides go by heart rate (no power meter, or their choice). */
 export const HR_LINE =
   "The athlete's rides go by HEART RATE, not power: talk about heart rate zones, bpm and how it should feel, never watts, FTP or %. Sprints and efforts under 2 minutes go by feel. (The % in workout steps are only for building workouts.)";
-function hrZonesLine(athlete: any): string[] {
-  const z = athlete?.rideBy === "hr" ? rideHrZones(athlete) : null;
-  const by = athlete?.rideBy === "hr" ? [HR_LINE + (z ? ` Ride zones, bpm: ${z.max.map((t: number, i: number) => `Z${i + 1} to ${t}`).join(", ")}.` : "")] : [];
+/** For a rider with power only indoors (place.ts). today: what today's ride goes by. */
+export const placeLine = (today: "power" | "hr") =>
+  `The athlete has a power meter ONLY INDOORS: indoor rides go by power (watts), outdoor rides by heart rate (zones and bpm, never watts or %). Today's ride counts as ${today === "hr" ? "OUTDOORS" : "INDOORS"}. They change a ride with the Indoors / Outdoors buttons on Today or on its day; you can't change it for them.`;
+function hrZonesLine(athlete: any, today: "power" | "hr"): string[] {
+  const usesHr = athlete?.rideBy === "hr" || athlete?.meterIn, z = usesHr ? rideHrZones(athlete) : null;
+  const by = usesHr ? [(athlete.meterIn ? placeLine(today) : HR_LINE) + (z ? ` Ride zones, bpm: ${z.max.map((t: number, i: number) => `Z${i + 1} to ${t}`).join(", ")}.` : "")] : [];
   const tops = (sport: "ride" | "run") => ownZones(athlete, sport)?.max.map((t, i) => `Z${i + 1} to ${t}`).join(", ");
   const ride = tops("ride"), run = tops("run");
   if (!ride && !run) return by;
@@ -492,8 +496,8 @@ export function planContext(plan: any, today: string, athlete: any, { back = 7, 
   const wk = weekOf(plan, today);
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
   const lines = [
-    `Today is ${today}. ${athlete?.rideBy === "hr" ? "" : `Rider FTP ${athlete?.ftp || "unknown"} W. `}Threshold running pace ${athlete?.runPace || athlete?.myPace ? fmtPace(paceAt(100, athlete.runPace || athlete.myPace)) + "/km" : "unknown"}.`,
-    ...hrZonesLine(athlete),
+    `Today is ${today}. ${athlete?.rideBy === "hr" && !athlete.meterIn ? "" : `Rider FTP ${athlete?.ftp || "unknown"} W. `}Threshold running pace ${athlete?.runPace || athlete?.myPace ? fmtPace(paceAt(100, athlete.runPace || athlete.myPace)) + "/km" : "unknown"}.`,
+    ...hrZonesLine(athlete, rideByOn(plan, today)),
     plan.goal?.sport === "run"
       ? "This is a RUNNING plan: the sessions are runs (steps in % of threshold pace). Rides are cross-training unless the athlete asks for one."
       : "This is a CYCLING plan: the sessions are rides (steps in % of FTP). The athlete can ask for a run on any day.",

@@ -105,14 +105,15 @@ const MY_PACE = "train:runpace";
 // runBy: "hr" when the rider wants runs set by heart rate (% of LTHR) instead of pace (train:runby).
 const RUN_BY = "train:runby";
 // What rides are set by, and whether the rider has a power meter: { meter, by: "power" | "hr" }. Without a meter it's
-// always heart rate. Nothing saved: never asked, so power.
+// always heart rate. in: only indoors (place.ts), and by says where they mostly ride (power: indoors, hr: outdoors).
+// Nothing saved: never asked, so power.
 const RIDE_BY = "train:rideby";
 // Heart rate zones the rider picked or set in Watts Next (train:hrzones, see hrmodels.ts), also written to
 // Intervals.icu (hrsync.ts).
 const MY_HR = "train:hrzones";
 async function withMyPace(env: Env, info: any) {
   const [ride, mine, by, hr] = await Promise.all([env.USERS.get<any>(RIDE_BY, "json").catch(() => null), env.USERS.get(MY_PACE).catch(() => null), env.USERS.get(RUN_BY).catch(() => null), env.USERS.get<any>(MY_HR, "json").catch(() => null)]);
-  return { ...info, myPace: Number(mine) || null, rideBy: ride?.by === "hr" ? "hr" : "power", hasMeter: ride ? ride.meter !== false : null, runBy: by === "hr" ? "hr" : "pace", myHr: savedZones(hr) };
+  return { ...info, myPace: Number(mine) || null, rideBy: ride?.by === "hr" ? "hr" : "power", hasMeter: ride ? ride.meter !== false : null, meterIn: !!ride?.in, runBy: by === "hr" ? "hr" : "pace", myHr: savedZones(hr) };
 }
 // The zones runs use: the rider's own from Watts Next (with Intervals.icu's zone names, and the LTHR to send them
 // as % of LTHR, since Intervals.icu's "Z2 HR" would use its own zones), else Intervals.icu's.
@@ -130,10 +131,12 @@ export function rideHrZones(athlete: any) {
   if (icu?.from === "ride" && JSON.stringify(icu.max) === JSON.stringify(own.max)) return { ...icu, lthr: athlete?.rideLthr || null };
   return { max: own.max, names: own.names, from: "watts", lthr: athlete?.rideLthr || athlete?.runLthr || null };
 }
-export const setRideBy = (env: Env, meter: boolean, by: "power" | "hr") => env.USERS.put(RIDE_BY, JSON.stringify({ meter, by: meter ? by : "hr" }));
-/** What a form with MeterFields says: { meter, by }, or null when it wasn't on the form. */
-export function rideByOf(form: any): { meter: boolean; by: "power" | "hr" } | null {
+export type RideTargets = { meter: boolean; by: "power" | "hr"; in?: boolean };
+export const setRideBy = (env: Env, to: RideTargets) => env.USERS.put(RIDE_BY, JSON.stringify({ meter: to.meter, by: to.meter ? to.by : "hr", ...(to.meter && to.in ? { in: true } : {}) }));
+/** What a form with MeterFields says, or null when it wasn't on the form. */
+export function rideByOf(form: any): RideTargets | null {
   const m = form.get("meter");
+  if (m === "in") return { meter: true, in: true, by: form.get("rideat") === "out" ? "hr" : "power" };
   if (m !== "yes" && m !== "no") return null;
   return { meter: m === "yes", by: m === "no" || form.get("rideby") === "hr" ? "hr" : "power" };
 }
@@ -151,6 +154,7 @@ export const thresholds = (athlete: any) => ({
   runBy: athlete?.runBy === "hr" && athlete?.runLthr ? "hr" : "pace",
   hrZones: runHrZones(athlete),
   rideBy: athlete?.rideBy || "power",
+  rideIn: !!athlete?.meterIn,
   rideLthr: athlete?.rideLthr || athlete?.runLthr || null,
   rideHr: rideHrZones(athlete),
   // The rider's own zones for "Time in zones" (null: Intervals.icu's).

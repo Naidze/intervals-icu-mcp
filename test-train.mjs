@@ -3675,6 +3675,26 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     calls.length = 0;
     await post("/watts-next/settings/ride", { meter: "yes", rideby: "power" });
     assert(!(await loadPlan(env)).goal.hr && evs().length && evs().every((e) => !/ HR\b/.test(e.description)), "back to power: watts again on the calendar");
+    // Power only indoors: one ride switched to outdoors and back.
+    r = await post("/watts-next/settings/ride", { meter: "in", rideat: "in" });
+    assert(store.get("train:rideby") === '{"meter":true,"by":"power","in":true}' && !(await loadPlan(env)).goal.hr, "power only indoors is saved, and the plan stays on power");
+    html = await (await req("/watts-next/settings")).text();
+    assert(/name="meter" value="in" checked/.test(html) && html.includes('id="ftpw"') && html.includes("Power indoors only"), "Settings shows it, with the FTP");
+    const ride = (await loadPlan(env)).weeks.flatMap((w) => w.sessions).find((s) => s.status === "planned" && s.date >= day && !/^run-/.test(s.workoutId) && (Date.parse(s.date) - Date.parse(day)) / 864e5 < 7);
+    assert(ride, "a planned ride to switch");
+    html = await (await req("/watts-next/day/" + ride.date)).text();
+    assert(/value="in" aria-pressed="true"/.test(html), "the day page has the switch, on indoors");
+    calls.length = 0;
+    await post("/watts-next/day/" + ride.date, { action: "place", at: "out" });
+    assert(evs().length === 1 && evs()[0].start_date_local.startsWith(ride.date) && / HR\b|LTHR|freeride/.test(evs()[0].description), "outdoors: only that ride is sent again, with heart rate");
+    html = await (await req("/watts-next/day/" + ride.date)).text();
+    assert(/value="out" aria-pressed="true"/.test(html) && !/\d W</.test(html.split('id="move"')[0]), "and its page has no watts");
+    calls.length = 0;
+    await post("/watts-next/day/" + ride.date, { action: "place", at: "in" });
+    assert(evs().length === 1 && !/ HR\b|LTHR/.test(evs()[0].description), "back indoors: watts again");
+    await post("/watts-next/settings/ride", { meter: "yes", rideby: "power" });
+    html = await (await req("/watts-next/day/" + ride.date)).text();
+    assert(!html.includes(`name="at"`) && (await post("/watts-next/day/" + ride.date, { action: "place", at: "out" })).headers.get("location").includes("err="), "no switch for riders with power on every ride");
     store.delete("train:rideby");
   }
   // Athlete info cached before running came in (no LTHR in it) is read again, and an LTHR set on another sport counts.
@@ -6173,6 +6193,44 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(rideByOf(f({ meter: "no", rideby: "power" })).by === "hr" && rideByOf(f({ meter: "yes", rideby: "hr" })).by === "hr" && rideByOf(f({ meter: "yes" })).by === "power" && rideByOf(f({})) === null, "no power meter always means heart rate");
   assert(thresholds({ ftp: 200 }).rideBy === "power", "riders who were never asked stay on power");
   assert(thresholdOffer({ ftp: { w: 250 } }, { ftp: 200, hasMeter: false }).length === 0 && thresholdOffer({ ftp: { w: 250 } }, { ftp: 200 }).length === 1, "no FTP offer without a power meter");
+  // Power only indoors: by where each ride is.
+  {
+    const { placeOn, rideByOn, thrOn } = await import("./src/train/place.js");
+    const { pickAt } = await import("./src/train/suggest.js");
+    const { firstSteps } = await import("./src/train/firststeps.js");
+    assert(rideByOf(f({ meter: "in", rideat: "out" })).by === "hr" && rideByOf(f({ meter: "in" })).by === "power" && rideByOf(f({ meter: "in" })).in, "only indoors: by where they mostly ride");
+    const p = generatePlan({ goal: { type: "sprint" }, level: "advanced", days }, day);
+    assert(placeOn(p, day) === null && rideByOn(p, day) === "power", "place means nothing to other riders");
+    setRideTargets(p, "power", zones, true);
+    const x = allSessions(p).find((s) => !goesByHr(workoutById(s.workoutId))), id = x.workoutId, role = x.role;
+    assert(hrRidesOnly(p, day) === 0, "indoors every ride stays");
+    p.rideAt = { [x.date]: "out" };
+    assert(hrRidesOnly(p, day) === 1 && goesByHr(workoutById(x.workoutId)) && x.inside.id === id, "outdoors: a ride that needs power is swapped");
+    assert(syncKey(x, p).endsWith("+hr") && thrOn({ rideIn: true, rideBy: "power" }, p, x.date).rideBy === "hr", "and goes by heart rate");
+    p.rideAt[x.date] = "in";
+    assert(hrRidesOnly(p, day) === 1 && x.workoutId === id && x.role === role && !x.inside, "indoors it comes back");
+    p.rideAt[x.date] = "out"; hrRidesOnly(p, day); x.workoutId = "end-60"; p.rideAt[x.date] = "in"; hrRidesOnly(p, day);
+    assert(x.workoutId === "end-60" && !x.inside, "unless it was changed in between");
+    // A finished ride is scored by where it really was, whatever the switch said.
+    const { scoreDone } = await import("./src/train/daily.js");
+    const real = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify([{ type: "time", data: [...Array(3600).keys()] }, { type: "watts", data: Array(3600).fill(140) }, { type: "heartrate", data: Array(3600).fill(143) }]), { headers: { "content-type": "application/json" } });
+    for (const [type, said, by, at] of [["Ride", "in", "hr", "out"], ["VirtualRide", "out", undefined, "in"]]) {
+      const dp = generatePlan({ goal: { type: "fitness" }, level: "beginner", days }, day), d = allSessions(dp)[0];
+      setRideTargets(dp, "power", zones, true);
+      Object.assign(d, { workoutId: "end-60", status: "done", actual: { ids: ["i9"], time: 3600, load: 45 } });
+      dp.rideAt = { [d.date]: said };
+      await scoreDone({ USERS: { get: async () => null, put: async () => {} } }, { cred: "k" }, dp, [{ id: "i9", type, start_date_local: d.date + "T10:00:00", moving_time: 3600, icu_training_load: 45, icu_ftp: 200, icu_hr_zones: max }], d.date, 200);
+      assert(d.actual.score > 8 && d.actual.scored.by === by && dp.rideAt[d.date] === at, `a ${type} said to be ${said}doors is scored ${at}doors: ` + JSON.stringify([d.actual.score, d.actual.scored]));
+    }
+    globalThis.fetch = real;
+    const st = { prefs: { sport: "ride", minutes: { 1: 60 }, level: "advanced" }, picks: {} };
+    const sprint = WORKOUTS.find((w) => w.cat === "sprint");
+    const out = pickAt(st, { id: sprint.id, seed: 0, kind: "hard", sport: "ride", cat: "sprint", why: "" }, "out", day);
+    assert(goesByHr(workoutById(out.id)) && pickAt(st, out, "in", day).id === sprint.id, "daily suggestions: the same, there and back");
+    const list = async (a) => String(await firstSteps({ env: { USERS: { get: async () => null, put: async () => {} } }, base: "", owner: null, athlete: { ftp: 200, rideHr: zones, sendsTo: ["Garmin"], ...a } }, { at: "", done: [] }, { plan: p }));
+    assert((await list({ meterIn: true, rideBy: "power" })).includes("Tap Outdoors on the ride") && (await list({ meterIn: true, rideBy: "hr" })).includes("Tap Indoors on the ride") && !(await list({ rideBy: "power" })).includes("Switch a ride"), "first steps explain the switch to riders with power only indoors");
+  }
   for (let i = 0; i < 40; i++) assert(goesByHr(suggest({ sport: "ride", minutes: { 1: 60 }, level: "advanced", hr: true }, "ride", "hard", {}, day, i)), "daily suggestions: only rides by heart rate");
 }
 

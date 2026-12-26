@@ -5,9 +5,12 @@ import { PowerGraph, longDur, summaryLine } from "./graph.js";
 import type { Child } from "./jsx.js";
 import { ActRow, OpenRow, trainPage } from "./layout.js";
 import { alternatives, makeStrength, makeUp, makeUpDay, moveSession, moveTargets, sessionAt, setWorkout, skipSession, skipStrength, undoStrength, unskipSession, unskipStrength } from "./manage.js";
-import { isFocused, weekOf } from "./plan.js";
+import { rideByOn, thrOn } from "./place.js";
+import { hrRidesOnly, isFocused, weekOf } from "./plan.js";
 import { dayLabel as dayLabelJs, daysBetween, roleName } from "./planpages.js";
 const dayLabel = dayLabelJs as (day: string, opts?: Intl.DateTimeFormatOptions) => string;
+import { markStep } from "./firststeps.js";
+import { PlaceRow } from "./ridetargets.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { SPORTS, fmtPace, sportOf, unitsOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
@@ -63,6 +66,7 @@ function RunLine({ plan, date }: { plan: any; date: string }) {
 }
 
 export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = null, te = null, debrief = null }: any, plan: any, date: string, today: string) {
+  thr = thrOn(thr, plan, date);
   const U = unitsOf(thr);
   const s = sessionAt(plan, date);
   const msg = url.searchParams.get("msg");
@@ -248,6 +252,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
             nth ? [`${nth} of ${rides.length}`, `${run ? "Runs" : "Rides"} ${week === weekOf(plan, today) ? "this" : "that"} week`] : null,
           ]}
         />
+        {open && !run ? <PlaceRow plan={plan} s={s} base={base} /> : null}
         {hasOriginal && open ? (
           // Adjusted (readiness, coach, a swap): one tap puts the planned workout back, as on Today.
           <form method="post" action={post} class="flash flashfoot">
@@ -309,7 +314,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
       </>
     );
   }
-  const alt = alternatives(s, !!plan.goal?.hr);
+  const alt = alternatives(s, plan.rideIn ? rideByOn(plan, date) === "hr" : !!plan.goal?.hr);
   const targets = moveTargets(plan, date, today);
   return page(
     w.name,
@@ -384,6 +389,15 @@ export async function dayAction({ env, base, owner }: any, date: string, form: a
     res = setWorkout(plan, date, String(form.get("workout") || ""), today);
     // Today's "Go longer" after a Great check-in: the reason shows in Today's "Adjusted from" note.
     if (!res.error && form.get("why") === "great") res.text += " Made longer because you feel great.";
+  }
+  // Indoors or outdoors, for a rider with power only indoors; the sync sends the ride again with the other targets.
+  else if (action === "place" && plan.rideIn) {
+    const s = sessionAt(plan, date), at = form.get("at") === "out" ? "out" : "in";
+    if (!s || s.status !== "planned" || date < today) return redirect(`${base}/day/${date}`);
+    plan.rideAt = { ...plan.rideAt, [date]: at };
+    hrRidesOnly(plan, today);
+    await markStep(env, "rides");
+    res = { text: at === "out" ? "Set to outdoors: steps in bpm." : "Set to indoors: steps in watts." };
   }
   else if (action === "makeup") {
     res = makeUp(plan, date, today);

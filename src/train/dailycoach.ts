@@ -3,9 +3,10 @@
 // and facts to remember or forget (brain.ts). Same chat chain as the plan coach (askChatJSON).
 
 import { addDays } from "../util.js";
-import { HR_LINE, askChatJSON, readJSON, withWeekdays } from "./gemini.js";
+import { HR_LINE, placeLine, askChatJSON, readJSON, withWeekdays } from "./gemini.js";
 import { addFact, brainLine, forgetByText, type Brain } from "./brain.js";
 import { isHardCat } from "./methods.js";
+import { thrAt } from "./place.js";
 import { libraryFor, workoutById } from "./workouts.js";
 import { isHardActivity, type Pick, type Recent, type SuggestState } from "./suggest.js";
 import { findSessions, gymDraft, idsToNames, kitWords, type GymCtx } from "./gymcoach.js";
@@ -31,7 +32,7 @@ export function dailyContext(state: SuggestState, pick: Pick | null, recent: Rec
   const w = pick?.id ? workoutById(pick.id) : null;
   const pace = athlete?.runPace || athlete?.myPace;
   const lines = [
-    `Today is ${today}. ${athlete?.rideBy === "hr" ? HR_LINE : `FTP ${athlete?.ftp || "unknown"} W.`} Threshold running pace ${pace ? fmtPace(paceAt(100, pace)) + "/km" : "unknown"}.`,
+    `Today is ${today}. ${athlete?.meterIn ? placeLine(thrAt({ rideIn: true, rideBy: athlete.rideBy }, pick?.place).rideBy) + ` FTP ${athlete?.ftp || "unknown"} W.` : athlete?.rideBy === "hr" ? HR_LINE : `FTP ${athlete?.ftp || "unknown"} W.`} Threshold running pace ${pace ? fmtPace(paceAt(100, pace)) + "/km" : "unknown"}.`,
     `Preferences: ${p.sport === "both" ? `rides and runs, ${p.runShare}% of suggestions runs` : p.sport === "run" ? "runs only" : "rides only"}; level ${p.level}; time per weekday: ${WD.map((d, i) => `${d} ${p.minutes[i + 1] ? p.minutes[i + 1] + " min" : "rest"}`).join(", ")}.`,
     brainLine(brain),
     ready ? `Readiness today ${ready.score}/100 (${ready.band}). Reasons: ${ready.reasons.map((r: any) => r.text).join("; ") || "none"}. Form ${ready.form == null ? "unknown" : Math.round(ready.form)}.` : "No readiness data today.",

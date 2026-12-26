@@ -785,7 +785,7 @@ export async function settingsPage(ctx: any) {
                 <FtpCard base={base} athlete={athlete} url={url} />
               </Row>
             )}
-            <Row id="ridetargets" title="Ride targets" value={athlete.rideBy === "hr" ? "Heart rate" : "Power"}>
+            <Row id="ridetargets" title="Ride targets" value={athlete.meterIn ? "Power indoors only" : athlete.rideBy === "hr" ? "Heart rate" : "Power"}>
               <RideTargetsCard base={base} athlete={athlete} url={url} />
             </Row>
             <Row id="hrzones" title="Heart rate zones" value={zones ? `${zones.max.length} zones` : "Not set"}>

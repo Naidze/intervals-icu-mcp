@@ -67,6 +67,11 @@ h2.first {
 .opts.two {
   grid-template-columns: 1fr 1fr;
 }
+@media (min-width: 640px) {
+  .opts.three {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
 table.hrz {
   width: 100%;
   border-collapse: collapse;
@@ -160,13 +165,16 @@ a.oneoff {
 .meterbox h3 {
   margin: 0 0 8px;
 }
-.meterbox .ridebybox h3 {
+.meterbox .ridebybox h3,
+.meterbox .rideatbox h3 {
   margin-top: 16px;
 }
 .meterbox .meterhr {
   margin-bottom: 0;
 }
-.meterbox:has([name="meter"][value="no"]:checked) .ridebybox,
+.meterbox:not(:has([name="meter"][value="yes"]:checked)) .ridebybox,
+.meterbox:not(:has([name="meter"][value="in"]:checked)) .rideatbox,
+.meterbox:has([name="meter"][value="in"]:checked) .meterhr,
 .meterbox:has([name="meter"][value="yes"]:checked):has([name="rideby"][value="power"]:checked) .meterhr {
   display: none;
 }

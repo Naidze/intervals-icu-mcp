@@ -75,7 +75,9 @@ const USERS = {
   async list({ prefix }) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
 };
 // DEMO_HR=1: the same rider without a power meter, on rides by heart rate (for previews; the demo itself has power).
+// DEMO_HR=in or out: with power only indoors, mostly riding there.
 const HR = process.env.DEMO_HR === "1";
+if (/^(in|out)$/.test(process.env.DEMO_HR || "")) store.set("train:rideby", JSON.stringify({ meter: true, by: process.env.DEMO_HR === "out" ? "hr" : "power", in: true }));
 if (HR) store.set("train:rideby", JSON.stringify({ meter: false, by: "hr" }));
 const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", AI: { run: async (model, input) => demoAI(input) }, AI_RETRY_MS: 0, AI_COOLDOWN_MS: 0 };
 // The demo rider has a (made-up) Garmin key: Garmin's answers come from garminMock below, so Today shows the

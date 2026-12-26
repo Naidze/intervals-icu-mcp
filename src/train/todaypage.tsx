@@ -10,7 +10,9 @@ import { trainPage } from "./layout.js";
 import { Raw, render, type Child } from "./jsx.js";
 import { garminFor } from "./account.js";
 import { leadSkeleton, miniSkeleton, noteSkeleton, ringSkeleton } from "./skeleton.js";
+import { thrOn } from "./place.js";
 import { PHASES, allSessions, goalName, isRunGoal, weekLoad, weekOf, weekTime } from "./plan.js";
+import { PlaceRow } from "./ridetargets.js";
 import { SYNC_DAYS } from "./sync.js";
 import { flatten, workoutById } from "./workouts.js";
 import { debriefPins } from "./debriefcard.js";
@@ -362,7 +364,7 @@ export const ThisWeek = ({ plan, week, today, base, U }: { plan: any; week: any;
 );
 
 export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, te = null, thrSkip = null, debrief = null, guide = null, kit = null }: any, plan: any, today: string) {
-  const U = unitsOf(thr);
+  const U = unitsOf(thrOn(thr, plan, today));
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
   const next = allSessions(plan).find((s) => s.date > today && s.status === "planned");
@@ -647,6 +649,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
             rides.length ? [`${rides.indexOf(s) + 1} of ${rides.length}`, `${run ? "Runs" : "Rides"} this week`] : null,
           ]}
         />
+        {done || run ? null : <PlaceRow plan={plan} s={s} base={base} fromToday />}
         {done ? null : <AdaptedNote plan={plan} todays={todays} today={today} base={base} />}
         <LongerOffer plan={plan} todays={todays} today={today} base={base} />
       </section>

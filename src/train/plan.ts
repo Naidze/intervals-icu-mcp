@@ -8,6 +8,7 @@
 import { addDays } from "../util.js";
 import type { Day, Goal, Plan, Session, Week } from "../types.js";
 import { fitsPlan } from "./profile.js";
+import { placeOn } from "./place.js";
 import { HR_TEST, goesByHr, libraryFor, workoutById } from "./workouts.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LIMITS, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, hardCapFor, isRunGoal, profileFor, targetLevel, testWeeks } from "./methods.js";
 
@@ -78,21 +79,34 @@ const qualityFor = (phase: string|number, goal: Goal) => profileFor(goal).qualit
 const HR_HARD = ["vo2max", "threshold", "sweetspot", "tempo"];
 
 /** Rides on a plan set by heart rate (goal.hr) that need power, from `from` on: each becomes one of the same kind and
- *  about the same length that doesn't, or the nearest hard kind. Rides you picked or built yourself stay. Returns how many. */
+ *  about the same length that doesn't, or the nearest hard kind. Rides you picked or built yourself stay. With power only
+ *  indoors it goes by where each ride is: one swapped for a day outdoors comes back indoors (s.inside). Returns how many. */
 export function hrRidesOnly(plan: Plan, from: Day): number {
-  if (!plan.goal?.hr) return 0;
   let n = 0;
   for (const s of allSessions(plan)) {
-    const w = s.status === "planned" && s.date >= from && s.adapted !== "manual" ? workoutById(s.workoutId) : null;
+    if (s.status !== "planned" || s.date < from) continue;
+    const at = placeOn(plan, s.date);
+    if (s.inside && s.inside.to !== s.workoutId) delete s.inside; // changed since
+    if (at ? at === "in" : !plan.goal?.hr) {
+      if (s.inside && workoutById(s.inside.id)) {
+        s.workoutId = s.inside.id;
+        if (s.inside.role) s.role = s.inside.role;
+        n++;
+      }
+      delete s.inside;
+      continue;
+    }
+    const w = s.adapted !== "manual" ? workoutById(s.workoutId) : null;
     if (!w || w.custom || goesByHr(w)) continue;
     const mins = Math.round(w.duration / 60);
     let to = w.cat === "endurance" ? enduranceFor(mins, mins, "", "ride", false, true) : null;
     if (w.cat === "test" && workoutById(HR_TEST).duration <= Math.max(mins, minutesOn(plan, s.date)) * 60) to = workoutById(HR_TEST);
     for (const cat of [w.cat, ...HR_HARD]) to ||= pickWorkout(cat, mins, w.level, [], [], [], "ride", true);
     if (!to) continue;
+    if (at) s.inside = { id: w.id, to: to.id, ...(s.role ? { role: s.role } : {}) };
+    else delete s.focus;
     if (s.role === "test" && to.cat !== "test") s.role = "quality";
     s.workoutId = to.id;
-    delete s.focus;
     n++;
   }
   return n;

@@ -2,12 +2,13 @@
 // the actions (/suggest: send, another, easy). Buttons are footer rows (text left, one short button right), the
 // app's style.
 
-import { MeterFields, targetsOf } from "./ridetargets.js";
+import { MeterFields, PlaceSwitch, targetsOf } from "./ridetargets.js";
 import { trainPage } from "./layout.js";
 import { PowerGraph, summaryLine } from "./graph.js";
 import { ReadyRing, TssTip } from "./cards.js";
 import { fuelFor } from "./fuel.js";
 import { Hero, HeroStats, WorkoutFolds } from "./todaypage.js";
+import { thrAt } from "./place.js";
 import { LEVELS, WEEKDAYS } from "./plan.js";
 import { longDur } from "./graph.js";
 import { unitsOf } from "./sport.js";
@@ -139,7 +140,8 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null }: any, s
   const gs = gym && gymById(gym.id);
   const prefs = state.prefs!;
   const w = pick?.id ? workoutById(pick.id) : null;
-  const U = unitsOf(thr || ftp);
+  const U = unitsOf(thrAt(thr, pick?.place) || ftp);
+  const place = thr?.rideIn && pick?.sport === "ride" ? pick.place || (thr.rideBy === "hr" ? "out" : "in") : null;
   const sent = url?.searchParams?.get("sent") === "1";
   const err = url?.searchParams?.get("err");
   const sportWord = pick?.sport === "run" ? "run" : "ride";
@@ -177,6 +179,7 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null }: any, s
           <HeroStats items={[ready?.hasData ? [ready.score, "Ready", `rt-${ready.band}`] : null, fuel?.per ? [fuel.per, "Carbs"] : null, [w.tss, <>TSS<TssTip /></>], [longDur(w.duration), "Time"]]} />
           <p class="sg-why">{pick.why}</p>
           <div class="sg-rows">
+            {place ? <PlaceSwitch at={place} action={`${base}/suggest`} fields={{ do: "place" }} swapped={pick.inside && workoutById(pick.inside)?.name} /> : null}
             <WorkoutFolds w={w} units={U(w)} />
             {pick.sent ? (
               <div class="cardfoot">

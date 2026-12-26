@@ -6,6 +6,7 @@ import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
 import { sendNewGym } from "./gym.js";
 import { fillGym } from "./gymplan.js";
+import { rideByOn } from "./place.js";
 import { allSessions, hrRidesOnly, planExternalId } from "./plan.js";
 import { SPORTS, sportOf } from "./sport.js";
 import { savedZones } from "./hrmodels.js";
@@ -35,13 +36,15 @@ export async function loadPlan(env: Env) {
     // (A setting saved by heart rate stays so while the athlete info cache refills.)
     Object.defineProperty(plan, "runBy", { value: by === "hr" && (athlete?.runLthr || !athlete) ? "hr" : "pace", enumerable: false, configurable: true, writable: true });
     Object.defineProperty(plan, "runHr", { value: runHrZones({ ...(athlete || {}), myHr: savedZones(hr) }), enumerable: false, configurable: true, writable: true });
-    setRideTargets(plan, ride?.by, rideHrZones({ ...(athlete || {}), myHr: savedZones(hr) }));
+    setRideTargets(plan, ride?.by, rideHrZones({ ...(athlete || {}), myHr: savedZones(hr) }), !!ride?.in);
   }
   return plan;
 }
-// What the plan's rides are sent by: "power" or "hr", with the rider's heart rate zones. Not saved either.
-export function setRideTargets(plan: Plan, by: any, zones: any) {
+// What the plan's rides are sent by: "power" or "hr", with the rider's heart rate zones. inside: power only indoors
+// (place.ts). Not saved either.
+export function setRideTargets(plan: Plan, by: any, zones: any, inside = false) {
   Object.defineProperty(plan, "rideBy", { value: by === "hr" ? "hr" : "power", enumerable: false, configurable: true, writable: true });
+  Object.defineProperty(plan, "rideIn", { value: inside, enumerable: false, configurable: true, writable: true });
   Object.defineProperty(plan, "rideHr", { value: zones || null, enumerable: false, configurable: true, writable: true });
 }
 // Kept off the saved plan (not enumerable, so JSON leaves it out).
@@ -103,7 +106,7 @@ export function eventFor(s: Session, thr: any = null) {
 // rate targets, so switching between power and heart rate sends the coming rides again.
 export const syncKey = (s: Session, plan: any = null) => {
   const w = workoutById(s.workoutId);
-  if (w && sportOf(w) !== "run" && plan?.rideBy === "hr") return `${s.workoutId}+hr`;
+  if (w && sportOf(w) !== "run" && rideByOn(plan, s.date) === "hr") return `${s.workoutId}+hr`;
   return w && sportOf(w) !== "run" && flatten(w.steps).some((x: any) => cadenceOf(x.label)) ? `${s.workoutId}+rpm` : s.workoutId;
 };
 
@@ -124,7 +127,7 @@ export async function syncPlan(apiKey: string, plan: any, today: Day, { all = fa
   );
   plan.syncedThrough = end;
   if (!due.length) return gym;
-  const out = await intervals(apiKey, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify(due.map((s) => eventFor(s, { pace: plan.runPace, runBy: plan.runBy, hrZones: plan.runHr, rideBy: plan.rideBy, rideHr: plan.rideHr }))) });
+  const out = await intervals(apiKey, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify(due.map((s) => eventFor(s, { pace: plan.runPace, runBy: plan.runBy, hrZones: plan.runHr, rideBy: rideByOn(plan, s.date), rideHr: plan.rideHr }))) });
   const list = Array.isArray(out) ? out : [];
   // Intervals.icu matches external_id only among workouts the same app made: one sent with the API key isn't
   // replaced by one sent with the rider's sign-in (or the other way round), it gets a twin. The one it replaced on
