@@ -10,7 +10,7 @@ import { unitsOf } from "./sport.js";
 import { StartChoices } from "./suggestpage.js";
 import { howOf, isCheck, placeStart } from "./starttest.js";
 import { startLearning } from "./learn.js";
-import { SeenRows, type Seen } from "./firststeps.js";
+import { SetupCard, setupMissing, type Seen } from "./firststeps.js";
 import { historyLine, type History } from "./suggest.js";
 import { NeedOwner } from "./workoutpages.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isFocused, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, MAX_WEEKS, TOO_FAR, firstEventDay, lastEventDay, maxPlanNote, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
@@ -103,12 +103,14 @@ function ChangeLog({ plan, today }: { plan: any; today: string }) {
 
 // seen: what Intervals.icu has on a new rider (firststeps.tsx); riders who know their way around don't get it.
 export function noPlanHome(base: string, athlete: any, ftp: number | null, noAccount = false, seen: Seen | null = null) {
+  const missing = !!seen && setupMissing(athlete, seen);
   return trainPage(
     base,
     "Today",
     <>
       {noAccount ? <NeedOwner base={base} /> : null}
       <h1>{athlete?.name ? `${seen ? "Welcome" : "Hi"}, ${athlete.name.split(" ")[0]}` : "Welcome"}</h1>
+      {missing ? <SetupCard base={base} seen={seen!} /> : null}
       <p class="sub">{ftp && !seen ? `FTP ${ftp} W. ` : ""}How do you want to train? You can switch any time.</p>
       <StartChoices base={base} />
       <div class="card rowcard">
@@ -119,12 +121,7 @@ export function noPlanHome(base: string, athlete: any, ftp: number | null, noAcc
           </a>
         </div>
       </div>
-      {seen ? (
-        <>
-          <SeenRows base={base} athlete={athlete} seen={seen} />
-          <ActRow title="Setup guide" sub="Connect Garmin, Wahoo, MyWhoosh and others, step by step" button="Open" href={`${base}/setup`} />
-        </>
-      ) : null}
+      {seen && !missing ? <ActRow title="Setup guide" sub="Connect more devices or add your keys, step by step" button="Open" href={`${base}/setup`} /> : null}
     </>,
     { active: "" }
   );
