@@ -54,7 +54,7 @@ export function joined(env: Env, ctx?: ExecutionContext): Env {
 
 // Where Watts Next's data is and whether the copy from KV is done. Public, and says nothing about anyone's data.
 async function storageStatus(env: Env) {
-  // jobs: whether the timed jobs run (the uptime check in .github/workflows/uptime.yml reads it).
+  // jobs: whether the timed jobs run (UptimeRobot looks for "jobs":"ok" here, see README.md).
   const say = (storage: string, copy: string | null, version?: number, jobs?: string) => Response.json({ storage, copy, version, jobs }, { headers: { "cache-control": "no-store" } });
   if (!env.WATTS_DB) return say("kv", null);
   try {

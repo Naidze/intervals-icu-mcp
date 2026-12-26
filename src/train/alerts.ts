@@ -3,7 +3,7 @@
 //   report()    called where an error is caught. Counted in the database table `errors`, one row per kind.
 //   watch()     every hour (WATCH_CRON): what the Worker can't catch itself. Timed jobs that stopped running, and
 //               requests Cloudflare cut off.
-//   .github/workflows/uptime.yml   from outside: the site not answering at all.
+//   UptimeRobot   from outside: the site not answering at all (README.md, "Error alerts").
 //
 // So a repeated error can't flood anyone or use up the free limits: one email per kind a day, at most MAX_MAILS a day in
 // all, and each Worker instance notes the same kind at most every 10 minutes. Trouble at another service that usually
