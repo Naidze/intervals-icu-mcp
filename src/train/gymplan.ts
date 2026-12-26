@@ -139,8 +139,10 @@ export function fillGym(plan: Plan, today: Day) {
         if (ok) have.push(d), inPlan.add(d + "mobility");
       }
       const free = days.filter((d) => d >= today && !have.includes(d) && fits(d));
-      const share = Math.ceil((want * days.filter((d) => d >= today).length) / 7);
-      for (let need = Math.min(want - have.length, share); need > 0 && free.length; need--) {
+      // A part of a week gets its part of the sessions: the days still left, and the days since this was switched on.
+      // What those days already have counts, or each sync would add one more.
+      const room = (from: Day) => Math.ceil((want * days.filter((d) => d >= from).length) / 7) - have.filter((d) => d >= from).length;
+      for (let need = Math.min(want - have.length, room(today), room(g.from)); need > 0 && free.length; need--) {
         // Rest days before easy ones, and as far from the week's others as it goes.
         const score = (d: Day) => Math.min(3, ...have.map((h) => Math.abs(daysBetween(h, d)))) * 2 + (rideOn(w, d) || isStrengthDay(plan, d) ? 0 : 3);
         const d = free.reduce((a, b) => (score(b) > score(a) ? b : a));
