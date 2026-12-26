@@ -127,3 +127,23 @@ button.fs-off {
 #checkin {
   scroll-margin-top: 72px;
 }
+
+/* The "New" card (news.tsx) in the same place. */
+.news {
+  padding-bottom: 16px;
+}
+.news h2 {
+  margin: 2px 0 4px;
+  font-size: 18px;
+}
+.news .eyebrow {
+  margin: 0;
+}
+.news p:not(.eyebrow) {
+  margin: 0 0 12px;
+}
+.news form {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+}

@@ -15,6 +15,7 @@ import { cleanOwn, copyOf, deleteOwn, finishGym, gymAhead, gymById, gymItems, gy
 import { exerciseById } from "./exercises.js";
 import { exercisePage, exercisesPage, figureHtml, buildPage, gymLibraryPage, sessionPage } from "./gympages.js";
 import { logChanges } from "./adapt.js";
+import { keepWatts, rideNews } from "./news.js";
 import { firstSteps, loadStart, lookAround, markStep, stepAction } from "./firststeps.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
 import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, gymToday, pickAt, suggestToday } from "./suggest.js";
@@ -313,7 +314,7 @@ async function readSnapshot(env: Env, owner: any, today: string) {
 }
 
 // These run the daily update themselves (which writes the note), or don't touch the plan.
-const NO_RENEW = new Set(["/refresh", "/checkin", "/first-steps", "/night", "/plan", "/logout", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
+const NO_RENEW = new Set(["/refresh", "/checkin", "/first-steps", "/news", "/night", "/plan", "/logout", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
 
 async function signedIn(request: any, env: Env, base: string, path: string, exec: any, { url, method, owner, athlete, ctx, today }: any) {
   // Fetched ahead by the service worker, not opened by the rider: the saved page only, no updates, no AI.
@@ -343,7 +344,8 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     const ride = plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null;
     // New riders' first steps (firststeps.tsx).
     const starting = ctx.isOwner ? null : loadStart(env);
-    const guideFor = async (how: any) => firstSteps(ctx, await starting, { ...how, warm, ua: request.headers.get("user-agent") || "" }).catch(() => null);
+    // ... or what's new since an earlier rider joined (news.tsx).
+    const guideFor = async (how: any) => (await firstSteps(ctx, await starting, { ...how, warm, ua: request.headers.get("user-agent") || "" }).catch(() => null)) || (owner ? rideNews(ctx, how) : null);
     const [trace, debrief, liftTrace, gsnap, te, thrSkip, guide, kit] = await Promise.all([
       ride,
       ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
@@ -365,6 +367,10 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   }
   if (path === "/first-steps" && method === "POST") {
     if (!ctx.isOwner) await stepAction(env, await readForm(request));
+    return redirect(base + "/");
+  }
+  if (path === "/news" && method === "POST") {
+    await keepWatts(env, athlete);
     return redirect(base + "/");
   }
   // Looks for rides uploaded since the last check (Intervals.icu, at most every 3 min) after a page has shown; the

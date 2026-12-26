@@ -3695,6 +3695,16 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     await post("/watts-next/settings/ride", { meter: "yes", rideby: "power" });
     html = await (await req("/watts-next/day/" + ride.date)).text();
     assert(!html.includes(`name="at"`) && (await post("/watts-next/day/" + ride.date, { action: "place", at: "out" })).headers.get("location").includes("err="), "no switch for riders with power on every ride");
+    // Riders from before this get a "New" card on Today until they choose.
+    store.delete("train:rideby");
+    html = await (await req("/watts-next/")).text();
+    assert(html.includes("Ride by heart rate") && html.includes("Keep watts") && html.includes("/settings#ridetargets"), "Today tells riders who were never asked about rides by heart rate");
+    r = await post("/watts-next/news", {});
+    assert(store.get("train:rideby") === '{"meter":true,"by":"power"}' && !(await (await req("/watts-next/")).text()).includes("Keep watts"), "Keep watts: rides stay as they are and the card is gone");
+    await post("/watts-next/settings/ride", { meter: "no" });
+    await post("/watts-next/news", {});
+    assert(store.get("train:rideby") === '{"meter":false,"by":"hr"}', "an old open page doesn't undo a later choice");
+    await post("/watts-next/settings/ride", { meter: "yes", rideby: "power" });
     store.delete("train:rideby");
   }
   // Athlete info cached before running came in (no LTHR in it) is read again, and an LTHR set on another sport counts.
@@ -6231,6 +6241,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const list = async (a) => String(await firstSteps({ env: { USERS: { get: async () => null, put: async () => {} } }, base: "", owner: null, athlete: { ftp: 200, rideHr: zones, sendsTo: ["Garmin"], ...a } }, { at: "", done: [] }, { plan: p }));
     assert((await list({ meterIn: true, rideBy: "power" })).includes("Tap Outdoors on the ride") && (await list({ meterIn: true, rideBy: "hr" })).includes("Tap Indoors on the ride") && !(await list({ rideBy: "power" })).includes("Switch a ride"), "first steps explain the switch to riders with power only indoors");
   }
+  const { rideNews } = await import("./src/train/news.js");
+  assert(rideNews({ base: "", athlete: { hasMeter: null } }, { prefs: { sport: "ride" } }) && !rideNews({ base: "", athlete: { hasMeter: null } }, { prefs: { sport: "run" } }) && !rideNews({ base: "", athlete: { hasMeter: true } }, { prefs: { sport: "ride" } }), "the New card is for riders who were never asked, not for runners");
   for (let i = 0; i < 40; i++) assert(goesByHr(suggest({ sport: "ride", minutes: { 1: 60 }, level: "advanced", hr: true }, "ride", "hard", {}, day, i)), "daily suggestions: only rides by heart rate");
 }
 
