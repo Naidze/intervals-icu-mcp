@@ -6057,9 +6057,10 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const m = stores.get(name);
     return { match: async (k) => m.get(k)?.clone(), put: async (k, r) => void m.set(k, r), delete: async (k) => m.delete(k), keys: async () => [...m.keys()], add: async () => {} };
   };
-  let page = "one", keepIt = "1", status = 200, hold = null;
+  let page = "one", keepIt = "1", status = 200, hold = null, fail = 0;
   const fakeFetch = async (q, init = {}) => {
     const u = typeof q === "string" ? q : new URL(q.url).pathname, method = q.method || "GET";
+    if (fail) { fail--; throw new TypeError("Load failed"); }
     asked.push(method + " " + u + (init.headers?.["x-wn-warm"] ? " warm" : ""));
     const said = page;
     if (hold) await hold;
@@ -6067,7 +6068,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     return new Response(`${said}<script data-live>look()</script>`, { status, headers: { "content-type": "text/html", ...(keepIt ? { "x-wn-keep": keepIt } : {}) } });
   };
   const self = { addEventListener: (k, f) => (on[k] = f), location: { origin: "https://x.dev" }, skipWaiting() {}, clients: { claim() {} } };
-  new Function("self", "caches", "fetch", code)(self, { open, match: async () => new Response("offline"), delete: async (k) => stores.delete(k), keys: async () => [...stores.keys()] }, fakeFetch);
+  new Function("self", "caches", "fetch", code)(self, { open, match: async () => new Response("<body>offline"), delete: async (k) => stores.delete(k), keys: async () => [...stores.keys()] }, fakeFetch);
   const go = async (path, method = "GET", mode = "navigate") => {
     let out = null; const waits = [];
     on.fetch({ request: { url: "https://x.dev/watts-next" + path, method, mode }, respondWith: (p) => (out = p), waitUntil: (p) => waits.push(p) });
@@ -6078,7 +6079,15 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const shown = () => say({ wn: "shown", path: "/watts-next/plan" });
   const kept = () => stores.get("wn-pages")?.size || 0;
 
-  let v = await go("/plan"); await v.done();
+  let v;
+  fail = 1; v = await go("/progress"); await v.done();
+  assert(v.text.startsWith("one") && asked.length === 1, "pages: one dropped connection is tried again");
+  fail = 2; v = await go("/progress?x=1");
+  assert(v.text === "<body>offline", "pages: two are the offline page");
+  fail = 1; v = await go("/checkin", "POST");
+  assert(v.text === '<body class="sent">offline' && asked.length === 1, "pages: a form is never sent twice by itself, and the page says to check it");
+  asked.length = 0; stores.clear();
+  v = await go("/plan"); await v.done();
   assert(v.text.startsWith("one") && kept() === 1, "pages: the first visit comes from the network and is kept");
   v = await go("/plan");
   let m = await shown(); await v.done();
