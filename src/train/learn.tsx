@@ -1,5 +1,6 @@
 // Lessons for riders new to FTP, zones and training load: one short card at a time on Today, when it's about to matter,
-// and all of them on the Learn page (/learn), which every rider can open, with something to try and a question in each (learntry.tsx). Plus the card that says what a test found.
+// and all of them on the Learn page (/learn), which every rider can open, for cycling or running, with something to try and a few
+// questions in each (learntry.tsx). Plus the card that says what a test found.
 //
 // KV train:learn { at, read: [lesson ids], day, off }: made when a rider says they're new to this (goal page, daily
 // suggestions setup). day: when the last one was read; the next one comes a day later at the earliest.
@@ -146,8 +147,8 @@ const GROUPS: [string, string[]][] = [
   ["Getting fitter", ["load", "rest"]],
 ];
 
-/** One chapter: what it's about, something to try, the rest of it and a question. */
-function Chapter({ base, x, sport, thr, read, open, ...tryProps }: { base: string; x: Lesson; sport: Sport; thr: any; read: string[]; open: boolean; zones: Zone[]; unknown: string }) {
+/** One chapter: what it's about, something to try, the rest of it and some questions. */
+function Chapter({ base, x, sport, thr, read, open, back, ...tryProps }: { base: string; x: Lesson; sport: Sport; thr: any; read: string[]; open: boolean; back: Record<string, string>; zones: Zone[]; unknown: string }) {
   const run = sport === "run", did = read.includes(x.id), next = nextAfter(x.id, read), Try = TRY[x.id];
   return (
     <details class={`lsn${did ? " did" : ""}`} id={x.id} name="lesson" open={open}>
@@ -164,7 +165,7 @@ function Chapter({ base, x, sport, thr, read, open, ...tryProps }: { base: strin
         ))}
         <Quiz id={x.id} sport={sport} thr={thr} count={tryProps.zones.length} />
         {did ? null : (
-          <ActRow title={next ? `Next: ${LESSONS.find((y) => y.id === next)!.title(run)}` : "That's the last one"} button="Done" action={`${base}/learn`} fields={{ do: "read", id: x.id, back: "learn" }} />
+          <ActRow title={next ? `Next: ${LESSONS.find((y) => y.id === next)!.title(run)}` : "That's the last one"} button="Done" action={`${base}/learn`} fields={{ do: "read", id: x.id, ...back }} />
         )}
       </div>
     </details>
@@ -177,9 +178,14 @@ function nextAfter(id: string, read: string[]): string {
 }
 
 const ALL_DONE = "You've done all six. Open any of them again whenever you like.";
-export function learnPage({ base, thr }: any, plan: Plan | null, prefsSport: string | undefined, l: Learn | null, today: Day) {
-  const run = plan ? isRunGoal(plan.goal) : prefsSport === "run", sport: Sport = run ? "run" : "ride";
-  const test = startSession(plan);
+/** pick: the sport asked for with the switch (?s=). Without it, the one the rider trains for. */
+export function learnPage({ base, thr }: any, plan: Plan | null, prefsSport: string | undefined, l: Learn | null, today: Day, pick?: string | null) {
+  const own: Sport = (plan ? isRunGoal(plan.goal) : prefsSport === "run") ? "run" : "ride";
+  const sport: Sport = pick === "run" || pick === "ride" ? pick : own, run = sport === "run";
+  // What the forms send, so that the page comes back in the same sport.
+  const back: Record<string, string> = sport === own ? { back: "learn" } : { back: "learn", s: sport };
+  // The plan's test is in the plan's sport.
+  const test = sport === own ? startSession(plan) : null;
   const on = !!l && !l.off;
   const read = LESSONS.filter((x) => l?.read.includes(x.id)).map((x) => x.id), n = read.length, all = LESSONS.length;
   const first = LESSONS.find((x) => !read.includes(x.id))?.id;
@@ -189,7 +195,17 @@ export function learnPage({ base, thr }: any, plan: Plan | null, prefsSport: str
     base,
     "Learn",
     <div class="tday learn" data-all={ALL_DONE}>
-      <h1>Learn the basics</h1>
+      <div class="wkhead">
+        <h1>Learn the basics</h1>
+        <nav class="wksport" aria-label="Sport">
+          <a href={`${base}/learn?s=ride`} aria-current={run ? undefined : "page"}>
+            Cycling
+          </a>
+          <a href={`${base}/learn?s=run`} aria-current={run ? "page" : undefined}>
+            Running
+          </a>
+        </nav>
+      </div>
       <p class="sub">{n === all ? ALL_DONE : "Six short lessons, with something to try in each."}</p>
       <div class="lprog">
         <span class="lprog-bar" aria-hidden="true">
@@ -205,7 +221,7 @@ export function learnPage({ base, thr }: any, plan: Plan | null, prefsSport: str
         <section>
           <h2>{name}</h2>
           {ids.map((id) => (
-            <Chapter base={base} x={LESSONS.find((x) => x.id === id)!} sport={sport} thr={thr} read={read} open={id === first} zones={zones} unknown={unknown} />
+            <Chapter base={base} x={LESSONS.find((x) => x.id === id)!} sport={sport} thr={thr} read={read} open={id === first} back={back} zones={zones} unknown={unknown} />
           ))}
         </section>
       ))}
@@ -215,7 +231,7 @@ export function learnPage({ base, thr }: any, plan: Plan | null, prefsSport: str
           sub={on ? "One at a time, when it's about to matter." : "Get these one at a time, when they're about to matter."}
           button={on ? "Turn off" : "Turn on"}
           action={`${base}/learn`}
-          fields={{ do: on ? "off" : "on", back: "learn" }}
+          fields={{ do: on ? "off" : "on", ...back }}
         />
       )}
       <script dangerouslySetInnerHTML={{ __html: LEARN_JS + ";" + OPEN_JS }} />
@@ -226,7 +242,8 @@ export function learnPage({ base, thr }: any, plan: Plan | null, prefsSport: str
 
 /** POST /learn: a lesson read (do=read, id; the Learn page may send several), all of them off or on again. */
 export async function learnAction({ env, base }: any, form: any, today: Day) {
-  const act = form.get("do"), onPage = form.get("back") === "learn", to = redirect(base + (onPage ? "/learn" : "/"));
+  const act = form.get("do"), onPage = form.get("back") === "learn", s = form.get("s");
+  const page = `${base}/learn${s === "run" || s === "ride" ? "?s=" + s : ""}`, to = redirect(onPage ? page : base + "/");
   const l = await loadLearn(env);
   const ids: string[] = form.getAll("id").filter((i: any) => LESSONS.some((x) => x.id === i)), id = ids.at(-1);
   if (act === "read" && id && onPage) {
@@ -235,7 +252,7 @@ export async function learnAction({ env, base }: any, form: any, today: Day) {
     const read = [...new Set([...was.read, ...ids])];
     if (read.length > was.read.length) await saveLearn(env, { ...was, read, day: today });
     const next = nextAfter(id, read);
-    return redirect(`${base}/learn${next ? "#" + next : ""}`);
+    return redirect(page + (next ? "#" + next : ""));
   }
   if (act === "on") {
     await saveLearn(env, { at: today, read: l && l.read.length < LESSONS.length ? l.read : [] });

@@ -559,7 +559,10 @@ input.lrange:focus-visible {
   margin-bottom: 10px;
   font-weight: 600;
 }
-.quiz button {
+.quiz:focus {
+  outline: none;
+}
+.quiz [data-say] {
   display: block;
   width: 100%;
   margin: 0 0 8px;
@@ -572,18 +575,21 @@ input.lrange:focus-visible {
   font-weight: 500;
   text-align: left;
 }
-.quiz button[aria-pressed="true"] {
+.quiz [data-say][aria-pressed="true"] {
   border-color: var(--z5);
 }
-.quiz button.right {
+.quiz [data-say].right {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, var(--card));
 }
-.quiz button.right::after {
+.quiz [data-say].right::after {
   content: "✓";
   float: right;
   color: var(--accent);
   font-weight: 700;
+}
+.quiz [data-more] {
+  margin-top: 10px;
 }
 .quizout {
   margin: 4px 0 0;
