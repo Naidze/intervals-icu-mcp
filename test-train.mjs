@@ -4448,6 +4448,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(shareBars(null).bars.length === 0, "no bars without any data");
   const html = await sharePage("/watts-next", { ...c, title: "</script><b>x" }, "/watts-next/").text();
   assert(!html.includes("</script><b>") && html.includes("id=\"sharecv\"") && html.includes("Copy") && (html.match(/class="chip"/g) || []).length === 8 && (html.match(/aria-pressed="true"/g) || []).length === 4, "share page: the data can't close its script tag");
+  assert(["dark", "light", "clear", "green"].every((l) => html.includes(`data-v="${l}"`) && new RegExp(`\\b${l}:\\{bg:`).test(html)), "share page: every look has its button and its colours");
   const day = dayPage({ base: "/watts-next", ftp: 250, url: new URL("https://x/watts-next/day/" + d) }, p, d, "2026-12-02");
   const dh = await day.text();
   assert(dh.includes(`href="/watts-next/share/${d}"`) && dh.includes(`href="/watts-next/share/${d}/i77"`) && dh.includes(`href="/watts-next/share/${d}/i78"`) && dh.includes(`href="/watts-next/share/${d}/i79"`) && dh.includes('aria-label="Share this session"'), "Share on the done workout, extra rides and runs, and gym sessions");
