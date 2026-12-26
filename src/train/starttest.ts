@@ -7,6 +7,7 @@
 //   how "test": knows them. A full test in the first week.
 //   how "skip": no test (then there is no plan.intro).
 //   off: the rider took the test off again.
+//   check: the day a new rider's test result was used. A zone check follows it, in place of the next hard session.
 // The session that is the test has s.start = { from, role }: what was planned there. Hard sessions made easy round it have
 // s.eased = { from, role }. Skipping the test puts both back.
 
@@ -16,7 +17,7 @@ import { isHardCat, isRunGoal } from "./methods.js";
 import { rideByOn } from "./place.js";
 import { allSessions, enduranceFor, minutesOn } from "./plan.js";
 import { zonesFor } from "./sport.js";
-import { FIRST_HR_TEST, FIRST_RUN_TEST, HR_TEST, RAMP_TEST, workoutById } from "./workouts.js";
+import { FIRST_HR_TEST, FIRST_RUN_TEST, HR_TEST, RAMP_TEST, RUN_ZONE_CHECK, ZONE_CHECK, workoutById } from "./workouts.js";
 
 export type How = "new" | "test" | "skip";
 export const howOf = (form: any): How => (["new", "test"].includes(form?.get?.("known")) ? form.get("known") : "skip");
@@ -75,6 +76,40 @@ export function placeStart(plan: Plan, today: Day): Session | null {
   }
   return pick;
 }
+
+// ---------- the zone check after a new rider's test ----------
+
+export const isCheck = (id: string) => id === ZONE_CHECK || id === RUN_ZONE_CHECK;
+const CHECK_DAYS = 10;
+
+/** Puts the zone check in place of the first hard session after the test (or an easy one when the days are too short or
+ *  there is none). Safe to run again, like placeStart. */
+export function placeCheck(plan: Plan, today: Day): Session | null {
+  const at: Day | undefined = plan.intro?.check;
+  if (!at || today >= addDays(at, CHECK_DAYS)) return null;
+  const run = isRunGoal(plan.goal), w = workoutById(run ? RUN_ZONE_CHECK : ZONE_CHECK);
+  const all = allSessions(plan).sort((a, b) => a.date.localeCompare(b.date));
+  if (all.some((s) => s.check || (isCheck(s.workoutId) && s.date >= at))) return null;
+  const open = all.filter(
+    (s) => s.status === "planned" && s.date > addDays(at, 1) && s.date > today && s.date < addDays(at, CHECK_DAYS) && isRunId(s.workoutId) === run && !s.adapted && !s.start && s.role !== "long" && w.duration <= minutesOn(plan, s.date) * 60
+  );
+  // An easy day only when nothing hard is next to it.
+  const calm = (s: Session) => !all.some((x) => x !== s && Math.abs(Date.parse(x.date) - Date.parse(s.date)) <= 864e5 && hard(x));
+  const s = open.find(hard) || open.find(calm);
+  if (!s) return null;
+  s.check = true;
+  s.workoutId = w.id;
+  s.role = "quality";
+  delete s.focus;
+  return s;
+}
+
+/** The latest finished zone check (up to a week back) the rider hasn't said anything about. */
+export function openCheck(plan: Plan | null, today: Day): Session | null {
+  if (!plan) return null;
+  return allSessions(plan).filter((s) => s.status === "done" && isCheck(s.workoutId) && !s.checked && s.date <= today && s.date >= addDays(today, -6)).sort((a, b) => b.date.localeCompare(a.date))[0] || null;
+}
+
 const hard = (s: Session) => isHardCat(workoutById(s.workoutId)?.cat || "endurance");
 const plain = (s: Session) => /^(end|rec|run-easy|run-long|run-rec)-\d+$/.test(s.workoutId);
 function makeEasy(plan: Plan, s: Session) {

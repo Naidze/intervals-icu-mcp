@@ -391,7 +391,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
       Your plan is ready. The next {SYNC_DAYS} days are on your Intervals.icu calendar.{aiF ? " " + aiF : ""}
     </div>
   ) : q("tested") ? (
-    <div class="flash ok">{TESTED[q("tested")!] || "Saved"}, and your coming workouts follow.</div>
+    <div class="flash ok">{TESTED[q("tested")!] || "Saved"}{q("tested") === "right" ? "." : ", and your coming workouts follow."}</div>
   ) : q("testoff") ? (
     <div class="flash ok">The test is off your plan, and what was planned there is back.</div>
   ) : q("synced") ? (

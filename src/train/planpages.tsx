@@ -8,7 +8,7 @@ import { ActRow, OpenRow, trainPage } from "./layout.js";
 import { Fold, HeroStats, ThisWeek } from "./todaypage.js";
 import { unitsOf } from "./sport.js";
 import { StartChoices } from "./suggestpage.js";
-import { howOf, placeStart } from "./starttest.js";
+import { howOf, isCheck, placeStart } from "./starttest.js";
 import { startLearning } from "./learn.js";
 import { SeenRows, type Seen } from "./firststeps.js";
 import { historyLine, type History } from "./suggest.js";
@@ -35,7 +35,7 @@ export const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + 
 const ROLE: Record<string, string> = { quality: "Key session", long: "Long ride", easy: "Easy", endurance: "Endurance", openers: "Openers", test: "FTP test" };
 const RUN_ROLE: Record<string, string> = { ...ROLE, long: "Long run", endurance: "Easy", openers: "Shakeout", test: "Threshold test" };
 // A session's role name: runs have their own names ("Long run", "Threshold test").
-export const roleName = (plan: any, s: Session, w: any) => (s.start ? "First test" : isFocused(s) ? "Weak spot" : w?.sport === "run" ? RUN_ROLE[s.role!] : ROLE[s.role!]) || "";
+export const roleName = (plan: any, s: Session, w: any) => (s.start ? "First test" : isCheck(s.workoutId) ? "Zone check" : isFocused(s) ? "Weak spot" : w?.sport === "run" ? RUN_ROLE[s.role!] : ROLE[s.role!]) || "";
 
 const goalTitle = (plan: any) => goalName(plan.goal);
 

@@ -15,8 +15,9 @@ import { cleanOwn, copyOf, deleteOwn, finishGym, gymAhead, gymById, gymItems, gy
 import { exerciseById } from "./exercises.js";
 import { exercisePage, exercisesPage, figureHtml, buildPage, gymLibraryPage, sessionPage } from "./gympages.js";
 import { logChanges } from "./adapt.js";
-import { howOf } from "./starttest.js";
 import { learnAction, learnPage, lessonFor, loadLearn, startLearning, testAction, waitingTest } from "./learn.js";
+import { keepWatts, rideNews } from "./news.js";
+import { howOf } from "./starttest.js";
 import { firstSteps, loadStart, lookAround, markStep, stepAction } from "./firststeps.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
 import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, gymToday, pickAt, suggestToday } from "./suggest.js";
@@ -316,7 +317,7 @@ async function readSnapshot(env: Env, owner: any, today: string) {
 }
 
 // These run the daily update themselves (which writes the note), or don't touch the plan.
-const NO_RENEW = new Set(["/refresh", "/checkin", "/first-steps", "/learn", "/night", "/plan", "/logout", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
+const NO_RENEW = new Set(["/refresh", "/checkin", "/first-steps", "/news", "/learn", "/night", "/plan", "/logout", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
 
 async function signedIn(request: any, env: Env, base: string, path: string, exec: any, { url, method, owner, athlete, ctx, today }: any) {
   // Fetched ahead by the service worker, not opened by the rider: the saved page only, no updates, no AI.
@@ -361,12 +362,14 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       plan && !updating ? waitingTest(env, plan, today).catch(() => null) : null,
     ]);
     const lesson = lessonFor(learn, plan, today, athlete);
+    // ... or what's new since an earlier rider joined (news.tsx), when nothing else asks for attention.
+    const news = (how: any) => (owner && !lesson && !tested ? rideNews(ctx, how) : null);
     if (!plan) {
       const st = await loadSuggest(env);
-      if (st.prefs && owner) return suggestHome({ ...ctx, lesson, guide: await guideFor({ prefs: st.prefs }) }, st, today);
+      if (st.prefs && owner) return suggestHome({ ...ctx, lesson, guide: (await guideFor({ prefs: st.prefs })) || news({ prefs: st.prefs }) }, st, today);
       return noPlanHome(base, athlete, ctx.ftp, !owner, owner && (await starting) ? await lookAround(owner, today) : null);
     }
-    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, te, thrSkip, guide, kit, lesson, tested }, plan, today);
+    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, te, thrSkip, guide: guide || news({ plan }), kit, lesson, tested }, plan, today);
     return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today)) ? ridesCheck(res, base, true) : res;
   }
   // Lessons for riders new to all this, and what a test found (learn.tsx).
@@ -378,6 +381,10 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/test" && method === "POST") return testAction(ctx, await readForm(request), today);
   if (path === "/first-steps" && method === "POST") {
     if (!ctx.isOwner) await stepAction(env, await readForm(request));
+    return redirect(base + "/");
+  }
+  if (path === "/news" && method === "POST") {
+    await keepWatts(env, athlete);
     return redirect(base + "/");
   }
   // Looks for rides uploaded since the last check (Intervals.icu, at most every 3 min) after a page has shown; the

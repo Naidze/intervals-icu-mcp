@@ -6,16 +6,17 @@
 
 import { addDays } from "../util.js";
 import type { Child } from "./jsx.js";
-import type { Day, Env, Plan } from "../types.js";
-import { refreshAthlete, rideHrZones, runHrZones, setMyPace, setRunBy } from "./owner.js";
+import type { Day, Env, Plan, Session } from "../types.js";
+import { refreshAthlete, rideHrZones, runHrZones, setMyPace, setRunBy, thresholds } from "./owner.js";
 import { applyRunThresholds, applyThresholds } from "./garminthr.js";
 import { pushZones, withMax } from "./hrsync.js";
 import { ActRow, trainPage } from "./layout.js";
 import { getRideTrace } from "./daily.js";
+import { rideByOn } from "./place.js";
 import { allSessions, isRunGoal, weekOf } from "./plan.js";
 import { planNumbers } from "./ridetargets.js";
 import { bpmRange, fmtPace, hrZoneNo, paceAt, zonesFor } from "./sport.js";
-import { ZONE_FEEL, isNew, openTest, skipStart, startSession, testResult, type TestResult } from "./starttest.js";
+import { isCheck, isNew, openCheck, openTest, placeCheck, skipStart, startSession, testResult, type TestResult, ZONE_FEEL } from "./starttest.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
 
@@ -74,7 +75,7 @@ export const LESSONS: Lesson[] = [
     id: "threshold",
     title: (run) => (run ? "Threshold pace and threshold heart rate" : "FTP and threshold heart rate"),
     short: (run) => `Your threshold is the hardest effort you can hold for about an hour. ${run ? "As a speed it's your threshold pace, as a heart rate your threshold heart rate (LTHR)." : "In watts it's your FTP, as a heart rate your threshold heart rate (LTHR)."}`,
-    more: (run) => [`All your zones are worked out from it. As you get fitter, ${run ? "your threshold pace gets faster" : "your FTP goes up"}, while your threshold heart rate stays about the same.`, "That's why plans end with a test: to see the progress, and to keep your workouts hard enough."],
+    more: (run) => [`All your zones are worked out from it. As you get fitter, ${run ? "your threshold pace gets faster" : "your FTP goes up"}, while your threshold heart rate stays about the same.`, "After your first test comes a zone check: one block in each zone, so you can feel if the numbers fit. Later, plans end with a new test to see the progress."],
     due: ({ tested }) => tested,
   },
   {
@@ -231,8 +232,56 @@ const valueText = (r: TestResult) => (r.key === "ftp" ? `${r.value} W` : r.key =
 const NAME = { ftp: "FTP", lthr: "threshold heart rate", pace: "threshold pace" };
 const nowOf = (r: TestResult, athlete: any, run: boolean) => (r.key === "ftp" ? athlete?.ftp : r.key === "lthr" ? (run ? athlete?.runLthr : athlete?.rideLthr) : athlete?.runPace || athlete?.myPace) || null;
 
+// ---------- after a zone check: did the numbers feel right? ----------
+
+// How far one answer moves the number, in %. Small: a wrong answer does no harm.
+const NUDGE = { ftp: 5, lthr: 2, pace: 3 };
+/** The number that day's zones came from, and what "too easy" and "too hard" would make it. Null when there is none to
+ *  move: no number yet, or heart rate zones that don't follow the threshold. */
+export function checkNumbers(plan: any, s: Session, athlete: any) {
+  const run = workoutById(s.workoutId)?.sport === "run", thr = thresholds(athlete || {});
+  const key: TestResult["key"] = run ? (thr.runBy === "hr" ? "lthr" : "pace") : rideByOn(plan, s.date) === "hr" ? "lthr" : "ftp";
+  const now = nowOf({ key } as TestResult, athlete, run);
+  if (!now || (key === "lthr" && (!athlete.myHr?.model || athlete.myHr.max))) return null;
+  const to = (sign: number) => {
+    const v = now * (1 + (sign * NUDGE[key]) / 100);
+    return key === "pace" ? v : Math.round(v);
+  };
+  return { key, run, now, easy: to(1), hard: to(-1) };
+}
+function CheckCard({ base, s, athlete, plan, err }: { base: string; s: any; athlete: any; plan: any; err: string | null }) {
+  const n = checkNumbers(plan, s, athlete);
+  if (!n) return null;
+  const show = (value: number) => valueText({ key: n.key, value } as TestResult);
+  const Row = ({ act, title, sub }: { act: string; title: string; sub: string }) => (
+    <form method="post" action={`${base}/test`} class="cardfoot">
+      <input type="hidden" name="date" value={s.date} />
+      <span>
+        <b>{title}</b>
+        <small>{sub}</small>
+      </span>
+      <button class="ghost small" type="submit" name="do" value={act} aria-label={title}>
+        {act === "right" ? "Keep" : "Change"}
+      </button>
+    </form>
+  );
+  return (
+    <section class="testcard checkcard">
+      <small>Zone check</small>
+      <h2>Did your zones feel right?</h2>
+      <p>Full sentences in Z2, a few words in Z4, no talking in Z5: that's right.</p>
+      {err ? <SaveErr err={err} /> : null}
+      <Row act="right" title="About right" sub={`Your ${NAME[n.key]} stays ${show(n.now)}.`} />
+      <Row act="easy" title="Too easy" sub={`${show(n.now)} becomes ${show(n.easy)}.`} />
+      <Row act="hard" title="Too hard" sub={`${show(n.now)} becomes ${show(n.hard)}.`} />
+    </section>
+  );
+}
+const SaveErr = ({ err }: { err: string }) => <p class="err">{err === "scope" ? "Intervals.icu didn't allow the change. Sign out and in again to give Watts Next access to your settings." : "Intervals.icu couldn't be reached. Try again in a minute."}</p>;
+
 /** The card on Today and the day page after a test. s: the test (openTest), trace: its recording. */
 export function TestCard({ base, s, trace, athlete, plan, err = null }: { base: string; s: any; trace: any; athlete: any; plan: any; err?: string | null }) {
+  if (isCheck(s.workoutId)) return <CheckCard base={base} s={s} athlete={athlete} plan={plan} err={err} />;
   const w = workoutById(s.workoutId), run = w?.sport === "run", r = testResult(s.workoutId, trace);
   const Post = ({ act, children }: { act: string; children: Child }) => (
     <form method="post" action={`${base}/test`}>
@@ -270,7 +319,7 @@ export function TestCard({ base, s, trace, athlete, plan, err = null }: { base: 
         {before ? `Until now it was ${before}. ` : ""}
         {isNew(plan) ? "Use it and every workout from here on is set to your own zones." : "Use it and your coming workouts are set from it."}
       </p>
-      {err ? <p class="err">{err === "scope" ? "Intervals.icu didn't allow the change. Sign out and in again to give Watts Next access to your settings." : "Intervals.icu couldn't be reached. Try again in a minute."}</p> : null}
+      {err ? <SaveErr err={err} /> : null}
       <div class="acts">
         <Post act="use">Use {valueText(r)}</Post>
         <Post act="no">{before ? `Keep ${before}` : "Not now"}</Post>
@@ -279,14 +328,16 @@ export function TestCard({ base, s, trace, athlete, plan, err = null }: { base: 
   );
 }
 
-/** The test whose result waits, with its recording, for Today. */
+/** The test whose result waits, with its recording, or the zone check that waits for an answer, for Today. */
 export async function waitingTest(env: Env, plan: Plan | null, today: Day) {
   const s = openTest(plan, today);
-  return s ? { s, trace: await getRideTrace(env, s.date) } : null;
+  if (s) return { s, trace: await getRideTrace(env, s.date) };
+  const c = openCheck(plan, today);
+  return c ? { s: c, trace: null } : null;
 }
 
 /** POST /test: do=use saves the number the test found (Intervals.icu and here) and sends the coming workouts again;
- *  do=no puts the card away; do=skip takes a planned first test off the plan. */
+ *  do=no puts the card away; do=skip takes a planned first test off the plan. After a zone check: do=right, easy or hard. */
 export async function testAction({ env, base, owner }: any, form: any, today: Day) {
   const plan = await loadPlan(env), act = form.get("do"), date = String(form.get("date") || "");
   if (!plan) return redirect(base + "/");
@@ -299,23 +350,42 @@ export async function testAction({ env, base, owner }: any, form: any, today: Da
     }
     return redirect(`${base}/${q || (s ? "?testoff=1" : "")}`);
   }
-  const s = openTest(plan, today);
+  const check = ["right", "easy", "hard"].includes(act), s = check ? openCheck(plan, today) : openTest(plan, today);
   if (!s || s.date !== date) return redirect(base + "/");
   let q = "";
-  if (act === "use") {
-    const r = testResult(s.workoutId, await getRideTrace(env, s.date)), run = workoutById(s.workoutId)?.sport === "run";
-    if (!r || !owner) return redirect(base + "/");
+  // Saves the number and sends the coming workouts again; what to show when that fails.
+  const use = async (r: TestResult, run: boolean) => {
     try {
       await saveNumbers(env, owner, r, run);
     } catch (e: any) {
       console.log("test result not saved:", String(e?.message || e));
-      return redirect(`${base}/?testerr=${e?.scope ? "scope" : "failed"}`);
+      return `?testerr=${e?.scope ? "scope" : "failed"}`;
     }
     const athlete = await refreshAthlete(env, owner).catch(() => null);
     if (athlete) planNumbers(plan, athlete);
     q = `?tested=${r.key}`;
-    s.tested = "used";
+    if (check) s.checked = act;
+    else {
+      s.tested = "used";
+      if (s.start && isNew(plan)) plan.intro.check = today;
+      placeCheck(plan, today);
+    }
     await syncPlan(owner.cred, plan, today, { all: true }).catch(() => (q = "?syncerr=1"));
+    return null;
+  };
+  if (act === "easy" || act === "hard") {
+    const n = owner && checkNumbers(plan, s, await refreshAthlete(env, owner).catch(() => null));
+    if (!n) return redirect(base + "/?testerr=failed");
+    const err = await use({ key: n.key, value: n[act], how: "" }, n.run);
+    if (err) return redirect(`${base}/${err}`);
+  } else if (act === "right") {
+    s.checked = "right";
+    q = "?tested=right";
+  } else if (act === "use") {
+    const r = testResult(s.workoutId, await getRideTrace(env, s.date)), run = workoutById(s.workoutId)?.sport === "run";
+    if (!r || !owner) return redirect(base + "/");
+    const err = await use(r, run);
+    if (err) return redirect(`${base}/${err}`);
   } else s.tested = "no";
   await savePlan(env, plan);
   return redirect(`${base}/${q}`);
@@ -334,4 +404,4 @@ async function saveNumbers(env: Env, owner: any, r: TestResult, run: boolean) {
   const now = await refreshAthlete(env, owner), model = now.myHr?.model && !now.myHr.max ? now.myHr.model : !(run ? runHrZones(now) : rideHrZones(now)) ? "5" : null;
   if (model) await pushZones(env, owner.cred, withMax(now, lthr, r.top), { model });
 }
-export const TESTED: Record<string, string> = { ftp: "Your FTP is saved", lthr: "Your heart rate zones are set", pace: "Your threshold pace is saved" };
+export const TESTED: Record<string, string> = { ftp: "Your FTP is saved", lthr: "Your heart rate zones are set", pace: "Your threshold pace is saved", right: "Good, your zones stay as they are" };

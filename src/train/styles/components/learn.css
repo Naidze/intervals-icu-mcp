@@ -140,3 +140,18 @@ ul.zfeel i.z4 {
 ul.zfeel i.z5 {
   background: var(--z5);
 }
+.tday .checkcard .cardfoot {
+  margin: 0;
+  padding: 10px 0;
+}
+.tday .checkcard .cardfoot:last-child {
+  padding-bottom: 0;
+}
+.checkcard .cardfoot b,
+.checkcard .cardfoot small {
+  display: block;
+}
+.checkcard .cardfoot b {
+  color: var(--ink);
+  font-size: 15px;
+}

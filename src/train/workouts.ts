@@ -135,6 +135,8 @@ export const HR_TEST = "test-hr-30";
 // in watts, as if the FTP were RAMP_FTP (100 W, then 12 W more every minute).
 export const RAMP_TEST = "test-ramp", FIRST_HR_TEST = "test-zones", FIRST_RUN_TEST = "run-test-zones";
 export const RAMP_FTP = 200;
+// Through the zones one by one, after a test: do the numbers feel right? (starttest.ts, placeCheck)
+export const ZONE_CHECK = "zone-check", RUN_ZONE_CHECK = "run-zone-check";
 // Repeat counts must be whole numbers (checked in tests).
 const push = (w: any) => GEN.push(w);
 
@@ -351,6 +353,7 @@ push({ id: "an-20-40-3x10", cat: "anaerobic", name: "20/40s 3×10", about: "Thre
 push({ id: "test-cp-3-12", cat: "test", name: "Critical power test 3 + 12", about: "All out for 3 minutes, 30 minutes easy, then all out for 12 minutes. The two averages give your critical power (close to FTP) and your anaerobic reserve.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")]), S(5, 55), S(3, 125, "Test: all out 3 min"), S(30, 50, "Easy"), S(12, 103, "Test: all out 12 min"), CD(10)] });
 push({ id: HR_TEST, cat: "test", name: "Heart rate test 30 min", about: "Thirty minutes as hard as you can hold evenly, on your own. Your average heart rate over the last 20 minutes is your threshold heart rate. No power meter needed.", steps: [R(15, 45, 75, "Warm-up"), S(5, 55, "Easy"), S(30, 100, "As hard as you can hold"), R(10, 55, 40, "Cool-down")] });
 push({ id: FIRST_HR_TEST, cat: "test", first: true, name: "First zones test", about: "Four steps by feel, from easy to as hard as you can hold, with no targets to follow. Wear a heart rate strap or watch: the highest heart rate you reach sets your first zones. Best on a quiet road, a steady climb or a trainer. Stop if you feel unwell.", steps: [R(8, 45, 60, "Warm-up"), S(4, 65, "Easy: full sentences"), S(4, 82, "Steady: short sentences"), S(3, 98, "Hard: a few words"), S(3, 112, "As hard as you can hold"), CD(8)] });
+push({ id: ZONE_CHECK, cat: "test", first: true, name: "Zone check", about: "One block in each zone, from Z2 to Z5, with easy riding between. Notice how each one feels. In Z2 you can talk in full sentences, in Z4 only a few words, in Z5 not at all. If that doesn't fit, your numbers are off. Best a few days after a test.", steps: [R(8, 45, 65, "Warm-up"), S(6, 65, "Z2: full sentences"), S(2, 50, "Easy"), S(5, 83, "Z3: short sentences"), S(2, 50, "Easy"), S(5, 97, "Z4: a few words"), S(3, 50, "Easy"), S(3, 112, "Z5: no talking"), CD(6)] });
 push({ id: "test-12min", cat: "test", name: "FTP test 12 min", about: "A single 12-minute effort as hard as you can hold evenly. FTP is about 92% of the average.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")]), S(5, 55), S(12, 105, "Test: as hard as you can hold"), CD(10)] });
 push({ id: "test-sprint", cat: "test", name: "Sprint and 30-second test", about: "Two all-out 10-second sprints for peak power, then an all-out 30 seconds for anaerobic capacity. ERG mode off.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(10), 150, "Opener"), S(sec(110), 55, "Easy")]), S(5, 55), X(2, [S(sec(10), 220, "Test: sprint"), S(5, 50, "Easy")]), S(sec(30), 170, "Test: all out 30s"), S(5, 50, "Easy"), CD(10)] });
 push({ id: "test-3min", cat: "test", name: "3-minute all-out test", about: "Three minutes all out from the start, holding nothing back. The power you can still push at the end is close to your critical power.", steps: [R(15, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opener"), S(sec(90), 55, "Easy")]), S(5, 55), S(3, 130, "Test: all out 3 min"), S(10, 50, "Easy"), CD(8)] });
@@ -433,7 +436,7 @@ export const libraryFor = (sport: string, hr = false) => (sport === "run" ? RUN_
 // tests, only the ones that measure heart rate.
 export function goesByHr(w: any): boolean {
   if (sportOf(w) === "run") return true;
-  if (w.cat === "test") return w.id === HR_TEST || w.id === FIRST_HR_TEST;
+  if (w.cat === "test") return [HR_TEST, FIRST_HR_TEST, ZONE_CHECK].includes(w.id);
   if (w.cat === "recovery" || w.cat === "openers") return true;
   if (w.cat === "sprint" || w.cat === "anaerobic") return false;
   const hard = flatten(w.steps).filter((s: any) => s.d > 0 && (s.p ?? 0) > 75);

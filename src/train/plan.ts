@@ -9,7 +9,7 @@ import { addDays } from "../util.js";
 import type { Day, Goal, Plan, Session, Week } from "../types.js";
 import { fitsPlan } from "./profile.js";
 import { placeOn } from "./place.js";
-import { isNew, placeStart } from "./starttest.js";
+import { isNew, placeCheck, placeStart } from "./starttest.js";
 import { FIRST_HR_TEST, HR_TEST, goesByHr, libraryFor, workoutById } from "./workouts.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LIMITS, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, hardCapFor, isRunGoal, profileFor, targetLevel, testWeeks } from "./methods.js";
 
@@ -367,6 +367,7 @@ export function replanFuture(plan: Plan, { days, strength }: any, today: Day) {
   });
   applyFocus(plan, today);
   placeStart(plan, today);
+  placeCheck(plan, today);
   return plan;
 }
 
@@ -463,5 +464,6 @@ export function rebuildWeek(plan: Plan, week: Week, days: any, today: Day, { kee
   delete week.aiFixed;
   applyFocus(plan, today, week);
   placeStart(plan, today);
+  placeCheck(plan, today);
   return plan;
 }

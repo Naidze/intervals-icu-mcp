@@ -22,7 +22,7 @@ import { GymRows } from "./gympages.js";
 import { fuelFor } from "./fuel.js";
 import { teFor } from "./garminready.js";
 import { TestCard } from "./learn.js";
-import { feelLine, isNew, openTest } from "./starttest.js";
+import { feelLine, isNew, openCheck, openTest } from "./starttest.js";
 import { ZonesFold } from "./zonescard.js";
 import { scoreClass, scoreText } from "./score.js";
 import { Fold, Hero, HeroStats, WorkoutFolds } from "./todaypage.js";
@@ -283,7 +283,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   ) : null;
   const top = (
     <>
-      {done && s === openTest(plan, today) ? <TestCard base={base} s={s} trace={trace} athlete={athlete} plan={plan} /> : null}
+      {done && (s === openTest(plan, today) || s === openCheck(plan, today)) ? <TestCard base={base} s={s} trace={trace} athlete={athlete} plan={plan} /> : null}
       {done ? <Done /> : <Planned />}
       <GymRows base={base} plan={plan} date={date} today={today} failed={!!url.searchParams.get("setserr")} />
       {also}

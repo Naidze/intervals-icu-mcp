@@ -6,9 +6,9 @@ import { loadPlan, savePlan, eventFor, syncKey } from "./src/train/sync.js";
 import { isHardCat } from "./src/train/methods.js";
 import { pickWorkout } from "./src/train/plan.js";
 import { workoutById } from "./src/train/workouts.js";
-import { openTest, placeStart, startSession, testResult } from "./src/train/starttest.js";
-import { LESSONS, learnAction, learnPage, lessonFor, loadLearn, testAction } from "./src/train/learn.js";
-import { thresholds } from "./src/train/owner.js";
+import { openCheck, openTest, placeCheck, placeStart, startSession, testResult } from "./src/train/starttest.js";
+import { LESSONS, learnAction, learnPage, lessonFor, loadLearn, testAction, checkNumbers } from "./src/train/learn.js";
+import { refreshAthlete, thresholds } from "./src/train/owner.js";
 import { markCompletion } from "./src/train/adapt.js";
 import { scoreDone } from "./src/train/daily.js";
 import { homeWithPlan } from "./src/train/todaypage.js";
@@ -143,6 +143,31 @@ for (const [o, sport, data, key, after] of [
   assert(res.headers.get("location") === "/?tested=" + key && after(), `${sport} ${key}: used, and zones follow: ${res.headers.get("location")} ${JSON.stringify(settings)}`);
   p = await loadPlan(env);
   assert(!openTest(p, day) && sent().length && !sent().some((e) => /full sentences \d+m/.test(e.description)), `${sport} ${key}: the coming workouts are sent with numbers`);
+  // The zone check follows, in place of the first hard session.
+  const c = allSessions(p).find((s) => s.check);
+  assert(c && c.date > addDays(day, 1) && workoutById(c.workoutId).name === "Zone check" && allSessions(p).filter((s) => s.check).length === 1, `${sport} ${key}: a zone check is planned: ${JSON.stringify(c)}`);
+  assert(!placeCheck(p, day), "only one");
+  const again = structuredClone(p);
+  rebuildWeek(again, again.weeks.find((w) => w.sessions.some((x) => x.check)), again.days, addDays(day, 1));
+  assert(allSessions(again).filter((s) => s.check).length === 1, "it's still there after a rebuild");
+  assert(/Zone check: do your zones feel right/.test(eventFor(c, null, p).description), "the calendar says what it is for");
+  const was = key === "ftp" ? settings[0].ftp : settings[sport === "Run" ? 1 : 0].lthr, num = () => (key === "ftp" ? settings[0].ftp : settings[sport === "Run" ? 1 : 0].lthr);
+  for (const [say, want] of [["right", was], ["easy", key === "ftp" ? 145 : 165], ["hard", key === "ftp" ? 138 : 162]]) {
+    p = await loadPlan(env);
+    const x = allSessions(p).find((s) => s.check);
+    x.status = "done"; delete x.checked; x.actual = { time: 2400, load: 40, v: 1 };
+    await savePlan(env, p);
+    assert(openCheck(p, x.date) === x && !openCheck(p, addDays(x.date, 7)), "the question waits for a week");
+    const athlete = await refreshAthlete(env, { cred: "k" });
+    assert(checkNumbers(p, x, athlete)?.now === num(), `${sport} ${key}: it knows the number`);
+    const html = await page(p, x.date, { athlete: { ...athlete, timezone: "UTC" }, tested: { s: x, trace: null } });
+    assert(html.includes("Did your zones feel right?") && html.includes(key === "ftp" ? " W becomes " : " bpm becomes "), "Today asks");
+    const zones = JSON.stringify(settings.map((s) => s.hr_zones));
+    const res = await testAction({ env, base: "", owner: { cred: "k" } }, form({ do: say, date: x.date }), x.date);
+    assert(res.headers.get("location") === "/?tested=" + (say === "right" ? "right" : key) && num() === want, `${sport} ${key} ${say}: ${res.headers.get("location")} ${num()}`);
+    assert(key === "ftp" || say === "right" || JSON.stringify(settings.map((s) => s.hr_zones)) !== zones, "heart rate zones move along");
+    assert(!openCheck(await loadPlan(env), x.date), "asked once");
+  }
 }
 {
   // Someone else's day, or twice: nothing happens.

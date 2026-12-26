@@ -11,7 +11,7 @@ import { allSessions, hrRidesOnly, planExternalId } from "./plan.js";
 import { SPORTS, sportOf } from "./sport.js";
 import { savedZones } from "./hrmodels.js";
 import { rideHrZones, runHrZones } from "./owner.js";
-import { byFeelOnly, feelLine, isNew } from "./starttest.js";
+import { byFeelOnly, feelLine, isNew, isCheck } from "./starttest.js";
 import { HR_TEST, RAMP_FTP, RAMP_TEST, cadenceOf, exportBy, flatten, toIntervalsText, useCustom, workoutById } from "./workouts.js";
 import { forget, note, overlay, steady } from "./kvquiet.js";
 import type { Day, Env, Plan, Session } from "../types.js";
@@ -97,7 +97,7 @@ export function eventFor(s: Session, thr: any = null, plan: any = null) {
   const w = workoutById(s.workoutId);
   const sport = sportOf(w);
   const feel = byFeelOnly(plan, s), watts = !feel && s.workoutId === RAMP_TEST && plan && !plan.rideFtp ? RAMP_FTP : null;
-  const note = (s.start ? "Your first test: it finds your numbers, so every workout after it fits you." : isNew(plan) && feelLine(w) ? feelLine(w) : sport === "run" ? (s.role ? RUN_NOTE[s.role] : "") : w.id === HR_TEST ? "Heart rate test: see where your threshold is now." : ROLE_NOTE[s.role!]) || "";
+  const note = (s.start ? "Your first test: it finds your numbers, so every workout after it fits you." : isCheck(w.id) ? "Zone check: do your zones feel right?" : isNew(plan) && feelLine(w) ? feelLine(w) : sport === "run" ? (s.role ? RUN_NOTE[s.role] : "") : w.id === HR_TEST ? "Heart rate test: see where your threshold is now." : ROLE_NOTE[s.role!]) || "";
   return {
     category: "WORKOUT",
     start_date_local: `${s.date}T00:00:00`,
