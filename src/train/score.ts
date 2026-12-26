@@ -16,7 +16,7 @@
 //  - Load (15%): training load against the planned load.
 // Without a power stream the score rests on duration and load.
 
-import { flatten, metrics } from "./workouts.js";
+import { ZONES, flatten, metrics } from "./workouts.js";
 import type { Step, Workout } from "../types.js";
 
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -282,13 +282,43 @@ export function zoneExec(steps: Step[], z: number[] | null | undefined, indoor =
   return { exec, worst: hard >= easy ? `${min(above)} of ${min(total)} min above Z${top + 1}` : `${min(below)} of ${min(total)} min below Z${top + 1}` };
 }
 
+// How much of a ride without power was in its heart rate zones, 0 to 1: each step of 3 minutes or longer against its
+// zone (3 bpm either side is fine), leaving out the first 2 minutes of a hard step, while the heart catches up.
+// hr: bpm per second. tops: the top bpm of the rider's zones.
+export function hrExec(steps: Step[], hr: number[] | null, tops: number[] | null | undefined): { exec: number; worst?: string } | null {
+  if (!hr?.length || !tops || tops.length < 5) return null;
+  // Between hard steps heart rate comes down slowly, so the easy parts of an interval ride aren't judged.
+  const hard = flatten(steps).some((x: any) => x.p > 75 && x.d >= 180);
+  let t = 0, tw = 0, ts = 0, low: any = null;
+  const seen = new Map<string, number>(), all: string[] = [];
+  for (const s of flatten(steps).filter((x: any) => x.d > 0)) {
+    const from = t;
+    t += s.d;
+    if (s.p == null || s.d < 180 || (hard && s.p <= 75)) continue;
+    const z = Math.min(5, ZONES.find((x) => s.p <= x.max)!.id), work = s.p > 75;
+    const part = hr.slice(from + (work ? 120 : 0), t).filter((v) => v > 0);
+    const lo = !work ? 0 : tops[z - 2] + 1 - 3, hi = tops[z - 1] + 3;
+    const share = part.length ? part.filter((v) => v >= lo && v <= hi).length / (s.d - (work ? 120 : 0)) : 0;
+    const wt = s.d * (work ? 3 : 1), sc = clamp(share / 0.85);
+    tw += wt;
+    ts += wt * sc;
+    const key = s.label || `Z${z}`, n = (seen.get(key) || 0) + 1;
+    seen.set(key, n);
+    all.push(key);
+    if (sc < 0.9 && (!low || sc < low.sc)) low = { sc, key, n, z, min: Math.round((share * part.length) / 60), of: Math.round(part.length / 60) };
+  }
+  if (!tw) return null;
+  return { exec: ts / tw, ...(low ? { worst: `${low.key}${seen.get(low.key)! > 1 ? ` ${low.n} of ${seen.get(low.key)}` : ""}: ${low.min} of ${low.of} min in Z${low.z}` } : {}) };
+}
+
 // Score a ride. w: the planned workout (steps, duration, tss). ride: { time, load, watts?, ftp, zones?, indoor? }.
 // Returns { score (0-10, one decimal), exec, dur, load, power: bool, by?: "zones", worst?: text }.
 export function scoreRide(w: Workout, ride: any) {
   const dur = durScore(ride.time || 0, w.duration);
   const load = loadScore(ride.load, w.tss);
   const ftp = ride.ftp;
-  const zoned = zoneExec(w.steps, ride.zones, ride.indoor);
+  const byHr = ride.hrTops ? hrExec(w.steps, ride.hr, ride.hrTops) : null;
+  const zoned = byHr || zoneExec(w.steps, ride.zones, ride.indoor);
   const steps = !zoned && ride.watts && ftp ? matchSteps(w.steps, ride.watts, ftp) : [];
   let exec = zoned?.exec ?? null, worst = zoned?.worst ?? null;
   if (steps.length) {
@@ -314,7 +344,7 @@ export function scoreRide(w: Workout, ride: any) {
   }
   const total = exec == null ? 0.5 * dur + 0.5 * load : 0.7 * exec + 0.15 * dur + 0.15 * load;
   const r = (x: any) => (x == null ? null : Math.round(x * 100) / 100);
-  return { score: Math.round(total * 100) / 10, exec: r(exec), dur: r(dur), load: r(load), power: exec != null, ...(zoned ? { by: "zones" } : {}), ...(worst ? { worst } : {}) };
+  return { score: Math.round(total * 100) / 10, exec: r(exec), dur: r(dur), load: r(load), power: exec != null, ...(zoned ? { by: byHr ? "hr" : "zones" } : {}), ...(worst ? { worst } : {}) };
 }
 
 export const scoreClass = (v: number) => (v >= 8 ? "sc-hi" : v >= 6 ? "sc-mid" : "sc-lo");

@@ -138,7 +138,8 @@ interface GraphOpts {
 export function PowerGraph({ steps, units, compact = false, hero, ride = null, sport = "ride", pins = [] }: { steps: Step[]; units: any } & GraphOpts) {
   ride = movingRide(ride);
   const u = asUnits(units, sport);
-  const segs = flatten(steps).filter((s: any) => s.d > 0);
+  // By heart rate a block is as tall as the top of its zone: a line that stays just under it is on target.
+  const segs = flatten(steps).filter((s: any) => s.d > 0).map((s: any) => (u.zoneTop && s.p != null ? { ...s, p: u.zoneTop(s.p, s.d) } : s));
   const rp = ride?.w?.length && ride.ftp ? ride.w.map((v) => (v / ride.ftp!) * 100) : null;
   const rv = !rp && u.sport === "run" && ride?.v?.some((v) => v > 0) ? ride.v : null;
   const thrSpeed: number | null = rv ? u.meters?.(1, 100) || null : null;
@@ -282,14 +283,15 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
   const hrAxis: Child[] = [];
   if (hrs) {
     const vals = hrs.filter((v) => v > 0);
-    if (vals.length > 1) {
+    if (vals.length > 1 && u.hrP) line(hrs, (v) => y(Math.min(u.hrP(v), yMax)), (v) => v > 0, "ghr", true);
+    else if (vals.length > 1) {
       const lo = Math.max(30, Math.floor((Math.min(...vals) - 10) / 10) * 10), hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
       const yh = (v: number) => T + ph - ((v - lo) / (hi - lo)) * ph;
       line(hrs, yh, (v) => v > 0, "ghr", true);
       if (!bare) for (const v of [lo, hi]) hrAxis.push(<text class="ghrl" x={W - Rm} y={f(yh(v) + (v === lo ? -4 : 12))}>{v} bpm</text>);
     }
   }
-  const label = u.sport === "run" ? "Pace" : "Power";
+  const label = u.sport === "run" ? "Pace" : u.hrP ? "Heart rate" : "Power";
   if (compact) {
     return (
       <svg class="graph compact" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${label} profile`}>
@@ -299,7 +301,8 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
   }
 
   const axes: Child[] = [];
-  for (const p of [0, 50, 100]) axes.push(<text class="gy" x={L - 6} y={f(y(p) + 4)}>{p}%</text>);
+  if (u.hrP) [27, 65, 82, 97, 112].forEach((p, i) => p < yMax - 3 && axes.push(<text class="gy" x={L - 6} y={f(y(p) + 4)}>Z{i + 1}</text>));
+  else for (const p of [0, 50, 100]) axes.push(<text class="gy" x={L - 6} y={f(y(p) + 4)}>{p}%</text>);
   axes.push(<line class="gftp" x1={L} x2={W - Rm} y1={f(y(100))} y2={f(y(100))} />);
   // A run's work blocks sit right at the line with their paces above it, so its label goes in the top margin.
   if (u.ref) axes.push(<text class="gftpl" x={W - Rm} y={run ? 16 : f(y(100) - 5)}>{u.ref}</text>);
@@ -316,6 +319,7 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
   const name = (s: any) => s.label || u.zones[segZone(s, u) - 1].name;
   const planRow = (s: any, fr: number) => {
     const pct = Math.round(pctAt(s, fr));
+    if (u.pct) return ["Plan", u.at(pct, s.d) === "By feel" ? "Hard, by feel" : `${u.pct(pct, s.d)} · ${u.at(pct, s.d)}`, `z${u.zoneOf(pct)}`];
     return ["Plan", u.at(pct) ? `${u.at(pct)} (${pct}%)` : `${pct}%`, `z${u.zoneOf(pct)}`];
   };
   for (const pc of pieces) {
@@ -398,7 +402,7 @@ export function ZoneLegend({ steps, units = null, sport = "ride" }: { steps: Ste
   const u = asUnits(units, sport);
   const Z = u.zones;
   const used = new Set(flatten(steps).map((s: any) => segZone(s, u)));
-  const range = (z: any) => (z.id === 1 ? `<${z.max + 1}%` : z.id === 6 ? `>${Z[4].max}%` : `${Z[z.id - 2].max + 1}-${z.max}%`);
+  const range = (z: any) => u.rangeOf ? u.rangeOf(z.id) : (z.id === 1 ? `<${z.max + 1}%` : z.id === 6 ? `>${Z[4].max}%` : `${Z[z.id - 2].max + 1}-${z.max}%`);
   return (
     <ul class="legend">
       {Z.filter((z: any) => used.has(z.id)).map((z: any) => (
@@ -418,6 +422,7 @@ export const zoneLegend = (steps: Step[], units: any = null, sport = "ride") => 
 export function StepRows({ steps, units = null, sport = "ride" }: { steps: Step[]; units?: any; sport?: string }) {
   const u = asUnits(units, sport);
   const pw = (s: Step) =>
+    u.pct ? (s.p != null ? { pct: u.pct(s.p, s.d), w: u.at(s.p, s.d) } : { pct: `${u.pct(s.from)} → ${u.pct(s.to)}`.replace(/^(Z\d) → \1$/, "$1"), w: u.ramp(s.from, s.to) }) :
     s.p != null ? { pct: `${s.p}%`, w: u.at(s.p, s.d) || "" } : { pct: `${s.from} → ${s.to}%`, w: u.ramp(s.from, s.to) || "" };
   const bar = (s: Step) =>
     s.p != null ? `background:var(--z${segZone(s, u)})` : `background:linear-gradient(var(--z${u.zoneOf(Math.max(s.from!, s.to!))}),var(--z${u.zoneOf(Math.min(s.from!, s.to!))}))`;

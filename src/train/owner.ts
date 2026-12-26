@@ -108,8 +108,8 @@ const RUN_BY = "train:runby";
 // Intervals.icu (hrsync.ts).
 const MY_HR = "train:hrzones";
 async function withMyPace(env: Env, info: any) {
-  const [mine, by, hr] = await Promise.all([env.USERS.get(MY_PACE).catch(() => null), env.USERS.get(RUN_BY).catch(() => null), env.USERS.get<any>(MY_HR, "json").catch(() => null)]);
-  return { ...info, myPace: Number(mine) || null, runBy: by === "hr" ? "hr" : "pace", myHr: savedZones(hr) };
+  const [ride, mine, by, hr] = await Promise.all([env.USERS.get<any>("train:rideby", "json").catch(() => null), env.USERS.get(MY_PACE).catch(() => null), env.USERS.get(RUN_BY).catch(() => null), env.USERS.get<any>(MY_HR, "json").catch(() => null)]);
+  return { ...info, myPace: Number(mine) || null, rideBy: ride?.by === "hr" ? "hr" : "power", hasMeter: ride ? ride.meter !== false : null, runBy: by === "hr" ? "hr" : "pace", myHr: savedZones(hr) };
 }
 // The zones runs use: the rider's own from Watts Next (with Intervals.icu's zone names, and the LTHR to send them
 // as % of LTHR, since Intervals.icu's "Z2 HR" would use its own zones), else Intervals.icu's.
@@ -133,6 +133,9 @@ export const thresholds = (athlete: any) => ({
   lthr: athlete?.runLthr || null,
   runBy: athlete?.runBy === "hr" && athlete?.runLthr ? "hr" : "pace",
   hrZones: runHrZones(athlete),
+  rideBy: athlete?.rideBy || "power",
+  rideLthr: athlete?.rideLthr || athlete?.runLthr || null,
+  rideHrZones: ownZones(athlete, "ride") || athlete?.rideHr || null,
   // The rider's own zones for "Time in zones" (null: Intervals.icu's).
   hrTops: ownTops(athlete),
 });

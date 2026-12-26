@@ -520,7 +520,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
           <b>{goalName(plan.goal)}</b>
           <small>
             {week ? `Week ${week.n} of ${plan.weeks.length}` : today < plan.start ? "Starts soon" : "Plan finished"}
-            {isRunGoal(plan.goal) ? (athlete?.runPace || athlete?.myPace ? ` · Threshold ${fmtPace(paceAt(100, athlete.runPace || athlete.myPace))}/km` : "") : athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}
+            {isRunGoal(plan.goal) ? (athlete?.runPace || athlete?.myPace ? ` · Threshold ${fmtPace(paceAt(100, athlete.runPace || athlete.myPace))}/km` : "") : athlete?.rideBy === "hr" ? (athlete.rideLthr ? ` · Threshold ${athlete.rideLthr} bpm` : "") : athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}
           </small>
         </span>
         <em>{toGo > 0 ? `${toGo} ${toGo === 1 ? "day" : "days"} to go` : toGo === 0 ? "Today's the day" : "Done"} ›</em>

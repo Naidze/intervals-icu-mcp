@@ -217,7 +217,7 @@ export async function scoreDone(env: Env, owner: any, plan: Plan, acts: any, tod
     }
     const rideFtp = run ? null : main?.icu_ftp || ftp;
     const indoor = main?.type === "VirtualRide" || main?.type === "VirtualRun" || !!main?.trainer;
-    const r = scoreRide(w, { time: s.actual!.time, load: s.actual!.load, watts, ftp: rideFtp, zones: run ? null : zonesOf(main)?.p, indoor });
+    const r = scoreRide(w, { time: s.actual!.time, load: s.actual!.load, watts, ftp: rideFtp, zones: run ? null : zonesOf(main)?.p, indoor, ...(!run && !watts?.length && main?.icu_hr_zones ? { hr, hrTops: main.icu_hr_zones } : {}) });
     s.actual!.score = r.score;
     s.actual!.scored = { exec: r.exec, dur: r.dur, load: r.load, power: r.power, ...(r.by ? { by: r.by } : {}), ...(r.worst ? { worst: r.worst } : {}) };
     s.actual!.v = SCORE_V;

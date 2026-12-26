@@ -154,3 +154,9 @@ a.oneoff {
   color: inherit;
   text-decoration: underline dotted;
 }
+
+/* Power meter yes or no (settingspage.tsx MeterFields): without one there is no choice of target. */
+.meterbox:has(input[name="meter"][value="no"]:checked) .ridebybox,
+.meterbox:not(:has(input[name="meter"][value="no"]:checked)):has(input[name="rideby"][value="power"]:checked) .meterno {
+  display: none;
+}

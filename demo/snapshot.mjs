@@ -74,6 +74,9 @@ const USERS = {
   async delete(k) { store.delete(k); },
   async list({ prefix }) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
 };
+const HR = process.env.DEMO_HR === "1";
+if (HR) store.set("train:rideby", JSON.stringify({ meter: false, by: "hr" }));
+if (process.env.DEMO_NOMETER) globalThis.DEMO_METER = false;
 const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", AI: { run: async (model, input) => demoAI(input) }, AI_RETRY_MS: 0, AI_COOLDOWN_MS: 0 };
 // The demo rider has a (made-up) Garmin key: Garmin's answers come from garminMock below, so Today shows the
 // Garmin readiness tiles and the Readiness page.
@@ -263,7 +266,7 @@ function streams(id) {
       t.push(i);
     }
   }
-  return [{ type: "watts", data: watts }, { type: "heartrate", data: hr }, { type: "time", data: t }];
+  return [...(HR ? [] : [{ type: "watts", data: watts }]), { type: "heartrate", data: hr }, { type: "time", data: t }];
 }
 // Time in zones, the way Intervals.icu puts it on every activity, counted from the streams above.
 const POWER_TOPS = [55, 75, 90, 105, 120, 150, 999], HR_TOPS = [136, 149, 158, 167, 172, 177, 192];
@@ -278,7 +281,9 @@ function withZones(a) {
       ...(h ? { icu_hr_zones: HR_TOPS, icu_hr_zone_times: count(h, HR_TOPS) } : {}),
     });
   }
-  return { ...a, ...zoneCache.get(a.id) };
+  const out = { ...a, ...zoneCache.get(a.id) };
+  if (HR) for (const k of ["icu_ftp", "icu_weighted_avg_watts", "icu_average_watts"]) delete out[k];
+  return out;
 }
 function weighIn(d) {
   const days = (Date.parse(TODAY) - Date.parse(d)) / 864e5;

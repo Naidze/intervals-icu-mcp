@@ -1,5 +1,6 @@
 // Pages for the plan: the plan overview and setting a goal. Today is in todaypage.tsx.
 
+import { MeterFields } from "./settingspage.js";
 import { addDays, plainDates } from "../util.js";
 import { longDur } from "./graph.js";
 import { ActRow, OpenRow, trainPage } from "./layout.js";
@@ -585,10 +586,13 @@ export function newPlanPage(base: string, today: string, err = "", prev: any = n
         <div class="card">
           <h2 class="first">Cycling or running?</h2>
           <div class="opts two">
-            <Radio name="sport" value="ride" label="Cycling" checked={!run} hint="Workouts in watts, from your FTP." />
+            <Radio name="sport" value="ride" label="Cycling" checked={!run} hint="Workouts in watts or heart rate." />
             <Radio name="sport" value="run" label="Running" checked={run} hint="Workouts in pace, from your threshold pace." />
           </div>
           <p class="note mb-0">One sport per plan. You can still put a single workout of the other sport on any day.</p>
+        </div>
+        <div class="card" id="metercard" hidden={run}>
+          <MeterFields meter={(globalThis as any).DEMO_METER !== false} by="power" />
         </div>
         <div class="card">
           <h2 class="first">What are you training for?</h2>
