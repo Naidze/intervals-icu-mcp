@@ -481,15 +481,18 @@ export const offerCard = (base: string, items: any[], opts: { back?: string; don
 
 // ---------- the coach's workout preview ----------
 
-const DraftState = ({ d, today }: { d: any; today: Day }) =>
-  d.status === "saved" ? (
-    <p class="pstate ok">✓ {d.savedText || `Saved for ${dayName(d.date, today)}.`}</p>
-  ) : d.status === "replaced" ? (
-    <p class="pstate">Changed: see the updated version below.</p>
-  ) : null;
+// Where a saved workout went, in a few words, and anything else the save had to say (a ride taken off the plan, a
+// sync still to come). The day is on the card already, so the sentence's "Saved … for tomorrow (…)" isn't repeated.
+export function savedNote(d: any): { where: string; more: string } {
+  const text: string = d.savedText || "", lead = `Saved ${d.name} for `;
+  const m = text.startsWith(lead) ? text.slice(lead.length).match(/^(?:(?:today|tomorrow) \([^)]*\)|\w+ \d+ \w+)(?: \([^)]*\))?( in Intervals\.icu)?\.\s*([^]*)$/) : null;
+  if (!m) return { where: "Saved", more: text };
+  const more = m[2].replace(/^It's on your plan( and in Intervals\.icu)?\.\s*/, "");
+  return { where: m[1] ? "In Intervals.icu" : "On your plan", more };
+}
 
 // The preview card under the coach's message: name, length, power graph and steps (or the exercises), the day,
-// and Save / Cancel while it waits. Cancelled, it folds into one line.
+// and Save / Cancel while it waits. Cancelled, it folds into one line; saved, into a row that opens again on a tap.
 export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d: any; cid: string; today: Day; error?: string }) {
   if (d.status === "cancelled")
     return (
@@ -536,13 +539,10 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
         <p class="phint">{gym ? `Saving puts it on that day${gym === "strength" ? ", in place of any ride or strength session there," : ", beside whatever else is there,"} and on Intervals.icu.${d.from === "photo" ? " It's kept under Your sessions too." : ""}` : ride ? "Saving puts it on your plan for that day, in place of any planned workout, and on Intervals.icu." : "Saving adds it to Intervals.icu as a strength session and makes that day a strength day on your plan."}</p>
       </>
     );
-  else foot = <DraftState d={d} today={today} />;
-  return (
-    <div class="pcard" id={`pc-${cid}`}>
-      <div class="ghead">
-        <h2>{d.name}</h2>
-        <span>{ride ? summaryLine(w!, u) : gym ? `${d.physio ? "Physio" : gym === "strength" ? "Strength" : "Mobility"} · ${d.min} min` : "Strength"}</span>
-      </div>
+  else if (d.status === "replaced") foot = <p class="pstate">Changed: see the updated version below.</p>;
+  const sum = ride ? summaryLine(w!, u) : gym ? `${d.physio ? "Physio" : gym === "strength" ? "Strength" : "Mobility"} · ${d.min} min` : "Strength";
+  const body = (
+    <>
       {ride ? (
         <>
           <PowerGraph steps={d.steps} units={u} sport={sport} />
@@ -572,6 +572,31 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
           ))}
         </ul>
       )}
+    </>
+  );
+  if (d.status === "saved") {
+    const { where, more } = savedNote(d);
+    return (
+      <details class="pcard saved" id={`pc-${cid}`}>
+        <summary>
+          <i aria-hidden="true">✓</i>
+          <span>
+            <b>{d.name}</b>
+            <em>{[dayName(d.date, today).replace(/^\w+ \((.+)\)$/, "$1"), ride ? sum.split(" · ")[0] : sum, where].join(" · ")}</em>
+            {more ? <em>{more}</em> : null}
+          </span>
+        </summary>
+        {body}
+      </details>
+    );
+  }
+  return (
+    <div class="pcard" id={`pc-${cid}`}>
+      <div class="ghead">
+        <h2>{d.name}</h2>
+        <span>{sum}</span>
+      </div>
+      {body}
       {error ? <p class="perr">{error}</p> : null}
       {foot}
     </div>

@@ -268,6 +268,46 @@ button.send:disabled {
 .pcard.off span:last-child {
   flex: none;
 }
+/* saved: a short row (tick, name, day and where it went) that opens the graph and steps again */
+.pcard.saved {
+  padding-top: 0;
+  scroll-margin: 80px 0 160px;
+}
+.pcard.saved > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0 2px;
+  cursor: pointer;
+  list-style: none;
+}
+.pcard.saved > summary::-webkit-details-marker {
+  display: none;
+}
+.pcard.saved > summary i {
+  flex: none;
+  align-self: flex-start;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--accent);
+}
+.pcard.saved > summary span {
+  flex: 1;
+  min-width: 0;
+}
+.pcard.saved > summary b,
+.pcard.saved > summary em {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.pcard.saved > summary em {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pcard.saved[open] > summary {
+  padding-bottom: 12px;
+}
 form.psave {
   display: flex;
   flex-wrap: wrap;
@@ -350,9 +390,6 @@ p.pstate {
   margin: 12px 0 0;
   font-weight: 600;
   color: var(--muted);
-}
-p.pstate.ok {
-  color: var(--accent);
 }
 p.perr {
   color: var(--err);

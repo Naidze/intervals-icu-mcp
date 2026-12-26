@@ -750,7 +750,7 @@ const boardDraft = toDraft(
 );
 if (boardDraft.kind !== "gym" || boardDraft.items.some((i) => !i.id)) throw new Error("the demo's strength whiteboard wasn't read");
 const boardCard = (status, extra = {}) => draftCard(BASE, { ...boardDraft, status, ...extra }, boardCid, TODAY);
-const boardSaved = `Saved ${boardDraft.name} for ${photoDay(boardDraft.date, TODAY)} (${boardDraft.min} min). It's on your plan, in Intervals.icu and in your own sessions.`;
+const boardSaved = `Saved ${boardDraft.name} for ${photoDay(boardDraft.date, TODAY)} (${boardDraft.min} min). It's also under Your sessions, to use again.`;
 photo.next = {
   cid: boardCid,
   reply: draftReply(boardDraft, TODAY),
