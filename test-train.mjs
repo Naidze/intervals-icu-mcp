@@ -27,7 +27,7 @@ import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phase
 import { perSecond, scoreRide, zoneExec, matchSteps, alignRide } from "./src/train/score.js";
 import { liftCards } from "./src/train/cards.js";
 import { NOT_A_WORKOUT, isNo, isYes, restInside, toDraft } from "./src/train/photo.js";
-import { draftCard } from "./src/train/cards.js";
+import { draftCard, savedNote } from "./src/train/cards.js";
 import { compareRides, debriefFromTrace, debriefLine, debriefOf, earlierLike, likeness, pastRides } from "./src/train/debrief.js";
 import { YEAR_JS, pastYears, pastYearsPage, recapYear, yearCards, yearPage, yearStats } from "./src/train/year.js";
 import { loadDebrief } from "./src/train/debriefcard.js";
@@ -1408,7 +1408,7 @@ assert(coachHtml.includes('class="composer"') && coachHtml.includes('id="go"') &
   pj = await r.json();
   let pplan = JSON.parse(store.get("train:plan"));
   const ps = allSessions(pplan).find((x) => x.date === tomorrow);
-  assert(pj.card.includes("✓ Saved") && ps && pplan.custom?.[ps.workoutId]?.name === "Whiteboard 5×3 Z5" && calls.filter((c) => c.url.includes("/events/bulk")).length > nBulk, "Save puts the ride on the plan for that day and syncs it to Intervals.icu");
+  assert(/<details class="pcard saved" id="pc-photo02"><summary>/.test(pj.card) && pj.card.includes("On your plan</em>") && pj.card.includes("<svg") && !pj.card.includes("<form") && ps && pplan.custom?.[ps.workoutId]?.name === "Whiteboard 5×3 Z5" && calls.filter((c) => c.url.includes("/events/bulk")).length > nBulk, "Save puts the ride on the plan for that day and syncs it to Intervals.icu");
   // a strength session, saved by saying yes
   photoAnswer = () => ({ kind: "strength", name: "Gym", date: "", lines: ["Rogių stūmimas 4x8", "Pritūpimai 3x10"], exercises: [{ text: "Rogių stūmimas 4x8", name: "Sled push", sets: 4, reps: 8 }, { text: "Pritūpimai 3x10", name: "Squat", sets: 3, reps: 10 }], question: "", note: "" });
   r = await post("/watts-next/coach", { q: "", photo: PHOTO, thumb: THUMB, cid: "photo03" }, { accept: "application/json" });
@@ -1418,7 +1418,7 @@ assert(coachHtml.includes('class="composer"') && coachHtml.includes('id="go"') &
   pj = await r.json();
   const liftCall = calls.filter((c) => c.url.includes("/events/bulk")).map((c) => JSON.parse(c.init.body)).flat().find((e) => e.type === "WeightTraining");
   pplan = JSON.parse(store.get("train:plan"));
-  assert(pj.reply.startsWith("Saved Gym for today") && liftCall && liftCall.description.includes("Rogių stūmimas: 4 × 8, rest 1 min\nBodyweight squat: 3 × 10") && liftCall.external_id === `train-gym-${gToday}` && pplan.gym[gToday][0].own.n === "Gym" && JSON.parse(store.get("train:gym"))[0].id === pplan.gym[gToday][0].id && pj.updates[0].html.includes("✓ Saved"), "yes saves the strength session to Intervals.icu as WeightTraining");
+  assert(pj.reply.startsWith("Saved Gym for today") && liftCall && liftCall.description.includes("Rogių stūmimas: 4 × 8, rest 1 min\nBodyweight squat: 3 × 10") && liftCall.external_id === `train-gym-${gToday}` && pplan.gym[gToday][0].own.n === "Gym" && JSON.parse(store.get("train:gym"))[0].id === pplan.gym[gToday][0].id && pj.updates[0].html.includes('class="pcard saved"'), "yes saves the strength session to Intervals.icu as WeightTraining");
   // Later tests want a plain day today.
   delete pplan.gym;
   store.set("train:plan", JSON.stringify(pplan));
@@ -1429,6 +1429,12 @@ assert(coachHtml.includes('class="composer"') && coachHtml.includes('id="go"') &
   pj = await r.json();
   assert(pj.updates[0].html.includes("Not saved") && JSON.parse(store.get("train:chat")).find((m) => m.cid === "photo05" && m.draft).draft.status === "cancelled", "no drops the preview");
   const offCard = pj.updates[0].html;
+  // A saved card's row says where the workout went, and keeps what else the save had to say.
+  const note = (name, savedText) => JSON.stringify(savedNote({ name, savedText }));
+  assert(note("Easy 60 (a. b)", "Saved Easy 60 (a. b) for tomorrow (Sun 27 Dec) (1 h). It's on your plan and in Intervals.icu.") === '{"where":"On your plan","more":""}', "saved to the plan: nothing more to say");
+  assert(note("Run", "Saved Run for Mon 28 Dec (45 min) in Intervals.icu.") === '{"where":"In Intervals.icu","more":""}', "saved to the calendar only");
+  assert(note("Gym", "Saved Gym for today (Sat 26 Dec). It goes to Intervals.icu on the next sync.") === '{"where":"On your plan","more":"It goes to Intervals.icu on the next sync."}', "a sync still to come stays on the row");
+  assert(note("Gym", "") === '{"where":"Saved","more":""}', "an old card without the sentence");
   assert(offCard.includes("pcard off") && !offCard.includes("<svg") && !offCard.includes("<form"), "a cancelled preview folds into one line");
   assert(/value="cancel"[^>]*formnovalidate/.test(draftCard("/watts-next", { ...JSON.parse(store.get("train:chat")).find((m) => m.cid === "photo05" && m.draft).draft, status: "pending", question: "" }, "x2", gToday)), "Cancel skips the date check");
   // not a workout
