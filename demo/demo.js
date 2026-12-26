@@ -10,6 +10,7 @@
     [/\/settings\/delete$/, "In the real app this deletes your plan, coach chat and check-ins."],
     [/\/logout$/, "In the real app this signs you out."],
     [/\/settings/, "In the real app this is saved straight away."],
+    [/\/learn$/, "In the real app this ticks the lesson off and opens the next one, or turns the lessons on Today on and off."],
     [/\/profile$/, "In the real app this puts rides for your weak spot in the plan, about one key ride a month, and you can take them out again."],
     [/\/about-you$/, "In the real app this updates what the coach knows about you, which it reads before every answer and note."],
     [/\/suggest\/setup$/, "In the real app this saves your sports, days and level, and picks today's workout from them."],
