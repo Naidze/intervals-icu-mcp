@@ -36,6 +36,7 @@ import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { hasCoachAI, withTimeout } from "./gemini.js";
 import { garminSnapshot, getSnapshot, getTE, putSnapshot, sameSnapshot } from "./garminready.js";
 import { applyThresholds, getThrSkip, skipThresholds } from "./garminthr.js";
+import { getIcuSnap, sameIcuSnap } from "./icuready.js";
 import { readinessPage } from "./readypage.js";
 import { testAlert, report } from "./alerts.js";
 import { backupsPage, restoreAction } from "./backupspage.js";
@@ -86,9 +87,9 @@ const PAGE_KEYS = ["train:plan", "train:athlete", "train:runpace", "train:runby"
 // And what each page reads on top. day: today where the rider is; a wrong guess only costs a read.
 function pageKeys(path: string, day: string) {
   const own: Record<string, string[]> = {
-    "/": ["train:garmin:" + day, "train:te:" + day, "train:thrskip", "train:learn"],
+    "/": ["train:garmin:" + day, "train:icu:" + day, "train:te:" + day, "train:thrskip", "train:learn"],
     "/learn": ["train:learn"],
-    "/readiness": ["train:garmin:" + day],
+    "/readiness": ["train:garmin:" + day, "train:icu:" + day],
     "/progress": ["train:garmin:" + day],
     "/coach": ["train:chat"],
     "/about-you": ["train:brain"],
@@ -317,6 +318,10 @@ async function ridesCheck(res: any, base: any, ready = false, snap = false) {
 // time isn't enough to go by: it is only saved when the numbers change (kvquiet.ts), so it often looks old.
 const snapDue = (plan: Plan | null, snap: any, today: string) =>
   !snap || (plan?.readiness?.date !== today && !(Date.now() - Date.parse(snap.at || "") < READY_CHECK_MS));
+// The same for Intervals.icu's numbers, which a rider without a plan also gets the score from. With a plan, today's
+// readiness brings them; until that is there they're read on their own.
+const icuDue = (plan: Plan | null, snap: any, icu: any, today: string) =>
+  (!plan || (!snap && plan.readiness?.date !== today)) && !(Date.now() - Date.parse(icu?.at || "") < READY_CHECK_MS);
 async function readSnapshot(env: Env, owner: any, today: string) {
   const snap = await garminSnapshot(env, owner, today, (p, f) => withTimeout(p, 8000, "data").catch(() => f)).catch(() => null);
   if (snap) await putSnapshot(env, today, snap).catch(() => null);
@@ -355,11 +360,12 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     // New riders' first steps (firststeps.tsx).
     const starting = ctx.isOwner ? null : loadStart(env);
     const guideFor = async (how: any) => firstSteps(ctx, await starting, { ...how, warm, ua: request.headers.get("user-agent") || "" }).catch(() => null);
-    const [trace, debrief, liftTrace, gsnap, te, thrSkip, guide, kit, learn, tested, keysTold] = await Promise.all([
+    const [trace, debrief, liftTrace, gsnap, icu, te, thrSkip, guide, kit, learn, tested, keysTold] = await Promise.all([
       ride,
       ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
       plan && garminFor(owner) ? getSnapshot(env, today) : null,
+      plan ? getIcuSnap(env, today) : null,
       plan && garminFor(owner) ? getTE(env, today) : null,
       plan && garminFor(owner) ? getThrSkip(env) : null,
       plan ? guideFor({ plan }) : null,
@@ -378,7 +384,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       if (st.prefs && owner) return suggestHome({ ...ctx, lesson, guide: (await guideFor({ prefs: st.prefs })) || news({ prefs: st.prefs }) }, st, today);
       return noPlanHome(base, athlete, ctx.ftp, !owner, owner && (await starting) ? await lookAround(owner, today) : null);
     }
-    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, te, thrSkip, guide: guide || news({ plan }), kit, lesson, tested }, plan, today);
+    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, icu, te, thrSkip, guide: guide || news({ plan }), kit, lesson, tested }, plan, today);
     return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today)) ? ridesCheck(res, base, true) : res;
   }
   // Lessons for riders new to all this, and what a test found (learn.tsx).
@@ -409,19 +415,24 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   // Looks for rides uploaded since the last check (Intervals.icu, at most every 3 min) after a page has shown; the
   // page reloads only when something changed.
   if (path === "/rides/check" && method === "POST") {
-    const wantSnap = url.searchParams.get("snap") === "1" && owner && garminFor(owner);
-    const [before, snapBefore] = await Promise.all([loadPlan(env), wantSnap ? getSnapshot(env, today) : null]);
-    if (!owner || (!before && !wantSnap)) return Response.json({ changed: false });
+    const wantIcu = url.searchParams.get("snap") === "1" && !!owner, wantSnap = wantIcu && garminFor(owner);
+    const [before, snapBefore, icuBefore] = await Promise.all([loadPlan(env), wantSnap ? getSnapshot(env, today) : null, wantIcu ? getIcuSnap(env, today) : null]);
+    if (!owner || (!before && !wantIcu)) return Response.json({ changed: false });
     const wantReady = url.searchParams.get("ready") === "1";
     // Garmin's numbers on their own, when the readiness check below won't read them.
     const alone = wantSnap && !(wantReady && readyCheckDue(before, today)) && snapDue(before, snapBefore, today) ? readSnapshot(env, owner, today) : null;
+    const icuAlone = wantIcu && icuDue(before, snapBefore, icuBefore, today) ? suggestInputs(env, owner, today).catch(() => null) : null;
     const sig = before && ridesSig(before);
     const plan = before && (await checkRides(env, owner, today, before, athlete?.ftp).catch(() => null));
     // After the ride check (it saves the plan first), so the two never overwrite each other.
     const ready = before && wantReady ? await checkReadiness(env, owner, today).catch(() => null) : null;
     const snap = ready?.snap || (await alone);
     const snapNew = !!(wantSnap && snap && !sameSnapshot(snap, snapBefore));
-    return Response.json({ changed: (!!plan && ridesSig(plan) !== sig) || !!ready?.changed || snapNew }, { headers: { "cache-control": "no-store" } });
+    // Intervals.icu's numbers count only where the page shows them: without Garmin's, or for the score without a plan.
+    await icuAlone;
+    const icu = wantIcu && (!before || !(snap || snapBefore)) ? await getIcuSnap(env, today) : null;
+    const icuNew = !!icu && !sameIcuSnap(icu, icuBefore);
+    return Response.json({ changed: (!!plan && ridesSig(plan) !== sig) || !!ready?.changed || snapNew || icuNew }, { headers: { "cache-control": "no-store" } });
   }
   if (path === "/plan" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
@@ -556,19 +567,25 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/coach" && method === "GET") return coachPage(ctx, await loadPlan(env), today);
   if (path === "/coach/reply" && method === "GET") return coachReply(ctx, url.searchParams.get("cid"), today);
   if (path === "/coach" && method === "POST") return coachPost(ctx, await readForm(request), today, (request.headers.get("accept") || "").includes("application/json"));
-  // Readiness page: the day's saved Garmin snapshot, at once. It never waits for Garmin (up to 8 s): Garmin and
+  // Readiness page: the day's saved Garmin snapshot, at once, or without one Intervals.icu's numbers (icuready.ts). It
+  // never waits for either (up to 8 s): they and
   // readiness are checked again after the page shows (rides check with ready=1 and snap=1), like on Today, and the
   // day's first visit says the data is on its way. Without waitUntil (tests, the demo) it reads Garmin first.
   if (path === "/readiness" && method === "GET") {
-    let [plan, snap] = await Promise.all([loadPlan(env), getSnapshot(env, today)]);
+    let [plan, snap, icu] = await Promise.all([loadPlan(env), getSnapshot(env, today), getIcuSnap(env, today)]);
     const due = owner && garminFor(owner) && snapDue(plan, snap, today);
     if (exec?.waitUntil) {
       const ready = owner && readyCheckDue(plan, today);
-      const page = readinessPage(ctx, plan, snap, today, { loading: due && !snap });
-      return ready || due ? ridesCheck(page, base, ready, true) : page;
+      const icuToo = owner && icuDue(plan, snap, icu, today);
+      const page = readinessPage(ctx, plan, snap, today, { icu, loading: ready || due || icuToo });
+      return ready || due || icuToo ? ridesCheck(page, base, ready, true) : page;
     }
     if (due) snap = (await readSnapshot(env, owner, today)) || snap;
-    return readinessPage(ctx, plan, snap, today, { fetched: due });
+    if (owner && icuDue(plan, snap, icu, today)) {
+      await suggestInputs(env, owner, today).catch(() => null);
+      icu = await getIcuSnap(env, today);
+    }
+    return readinessPage(ctx, plan, snap, today, { icu });
   }
   // Copy Garmin's FTP / LTHR into Intervals.icu (or hide the offer on Today until Garmin's numbers change).
   if (path === "/thresholds" && method === "POST" && owner) {

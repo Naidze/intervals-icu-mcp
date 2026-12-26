@@ -85,10 +85,12 @@ if (process.env.DEMO_LEARN !== "new") store.set("train:learn", JSON.stringify({ 
 if (process.env.DEMO_SETUP !== "new") store.set("train:start", JSON.stringify({ at: TODAY, done: [], off: true, keys: true }));
 if (/^(in|out)$/.test(process.env.DEMO_HR || "")) store.set("train:rideby", JSON.stringify({ meter: true, by: process.env.DEMO_HR === "out" ? "hr" : "power", in: true }));
 if (HR) store.set("train:rideby", JSON.stringify({ meter: false, by: "hr" }));
+// DEMO_GARMIN=0: the same rider without a Garmin key (for previews).
+const GARMIN = process.env.DEMO_GARMIN === "0" ? {} : { garminKey: "demo-garmin", garminSavedAt: "2026-11-01T00:00:00Z" };
 const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", AI: { run: async (model, input) => demoAI(input) }, AI_RETRY_MS: 0, AI_COOLDOWN_MS: 0 };
 // The demo rider has a (made-up) Garmin key: Garmin's answers come from garminMock below, so Today shows the
 // Garmin readiness tiles and the Readiness page.
-store.set("user:demo", JSON.stringify({ name: "Demo Rider", athleteId: "i0", apiKey: "demo", garminKey: "demo-garmin", garminSavedAt: "2026-11-01T00:00:00Z" }));
+store.set("user:demo", JSON.stringify({ name: "Demo Rider", athleteId: "i0", apiKey: "demo", ...GARMIN }));
 store.set("athlete:i0", "demo");
 store.set("train:owner", "i0");
 // What the coach knows about the demo rider (About you page, brain.ts): some typed, some remembered from chat.
@@ -654,7 +656,7 @@ if (miss) MISSED.add(miss.date);
 // Each morning since the plan started, as the cron job would have run it.
 for (let d = PLAN_START; d <= TODAY; d = add(d, 1)) {
   planCache = await loadPlan(env);
-  await runDaily(env, { name: "Demo Rider", athleteId: "i0", apiKey: "demo", garminKey: "demo-garmin", garminSavedAt: "2026-11-01T00:00:00Z" }, d, { force: true, athlete: { id: "i0", name: "Demo Rider", timezone: TZ, ftp: FTP } });
+  await runDaily(env, { name: "Demo Rider", athleteId: "i0", apiKey: "demo", ...GARMIN }, d, { force: true, athlete: { id: "i0", name: "Demo Rider", timezone: TZ, ftp: FTP } });
   planCache = await loadPlan(env);
   if (d < TODAY && !DAILY && (await liftInApp(planCache, d))) await savePlan(env, planCache);
 }
@@ -893,7 +895,7 @@ const RIDER = "i7", RIDER_SID = "1".repeat(48);
   const month = TODAY.slice(0, 7);
   for (const [k, v] of [...store]) if (/^train:(?!sid:|owner|u:|rider|vapid|webhook)/.test(k)) store.set(`train:u:${RIDER}:${k.slice(6)}`, v);
   store.set(`train:u:${RIDER}:claude-use:${month}`, JSON.stringify({ msgs: 24, input: 31000, cacheRead: 210000, cacheWrite: 46000, output: 9800 }));
-  store.set("train:rider:" + RIDER, JSON.stringify({ name: "Demo Rider", athleteId: RIDER, accessToken: "demo", garminKey: "demo-garmin", garminSavedAt: "2026-11-01T00:00:00Z", anthropicKey: "demo", anthropicSavedAt: "2026-12-01T00:00:00Z", consent: { v: CONSENT_V, at: "2026-12-23T00:00:00Z" } }));
+  store.set("train:rider:" + RIDER, JSON.stringify({ name: "Demo Rider", athleteId: RIDER, accessToken: "demo", ...GARMIN, anthropicKey: "demo", anthropicSavedAt: "2026-12-01T00:00:00Z", consent: { v: CONSENT_V, at: "2026-12-23T00:00:00Z" } }));
   store.set("train:riders", JSON.stringify({ [RIDER]: { name: "Demo Rider", approved: true, at: "2026-11-01T00:00:00Z" } }));
   store.set("train:sid:" + (await sha256(RIDER_SID)), JSON.stringify({ athleteId: RIDER }));
 }
