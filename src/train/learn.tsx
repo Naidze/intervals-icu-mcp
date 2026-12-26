@@ -2,8 +2,11 @@
 // and all of them on the Learn page (/learn), which every rider can open, for cycling or running, with something to try and a few
 // questions in each (learntry.tsx). Plus the card that says what a test found.
 //
-// KV train:learn { at, read: [lesson ids], day, off }: made when a rider says they're new to this (goal page, daily
+// After its lessons the page has practice (practice.tsx), and Today a question a day about what the rider has read.
+//
+// KV train:learn { at, read: [lesson ids], day, off, asked }: made when a rider says they're new to this (goal page, daily
 // suggestions setup). day: when the last one was read; the next one comes a day later at the earliest.
+// asked: the last day the question of the day was answered.
 
 import { addDays } from "../util.js";
 import type { Child } from "./jsx.js";
@@ -11,7 +14,8 @@ import type { Day, Env, Plan, Session } from "../types.js";
 import { refreshAthlete, rideHrZones, runHrZones, setMyPace, setRunBy, thresholds } from "./owner.js";
 import { applyRunThresholds, applyThresholds } from "./garminthr.js";
 import { pushZones, withMax } from "./hrsync.js";
-import { LEARN_JS, Quiz, TRY, easyHour, zoneList, type Sport, type Zone } from "./learntry.js";
+import { LEARN_JS, QUIZ_JS, Questions, Quiz, TRY, byOf, easyHour, questionsFor, zoneList, type Sport, type Zone } from "./learntry.js";
+import { PRACTICE_JS, Practice, type Lately } from "./practice.js";
 import { ActRow, OPEN_JS, trainPage } from "./layout.js";
 import { getRideTrace } from "./daily.js";
 import { rideByOn } from "./place.js";
@@ -29,6 +33,7 @@ export interface Learn {
   read: string[];
   day?: Day;
   off?: boolean;
+  asked?: Day;
 }
 export const loadLearn = (env: Env) => env.USERS.get<Learn>(LEARN_KEY, "json").catch(() => null);
 const saveLearn = (env: Env, l: Learn) => env.USERS.put(LEARN_KEY, JSON.stringify(l));
@@ -113,6 +118,32 @@ export function lessonFor(l: Learn | null, plan: Plan | null, today: Day, athlet
   return open.find((x) => x.id === "test") || open[0] || null;
 }
 
+/** The question of the day for Today, from the lessons the rider has read; null when there's none today. A lesson that's
+ *  waiting comes first (index.ts), and the day a lesson was read has no question. */
+export function dailyQuestion(l: Learn | null, sport: Sport, thr: any, today: Day) {
+  if (!l || l.off || l.day === today || l.asked === today) return null;
+  const by = byOf(sport, thr), count = zoneList(sport, thr).length;
+  const all = LESSONS.filter((x) => l.read.includes(x.id)).flatMap((x) => questionsFor(x.id, sport, by, count).map((q) => ({ id: x.id, title: x.title(sport === "run"), q })));
+  // Three questions a lesson, so steps of 7 go through all of them before one comes back.
+  return all.length ? all[((Date.parse(today) / 864e5) * 7) % all.length] : null;
+}
+export type Daily = NonNullable<ReturnType<typeof dailyQuestion>>;
+/** The question of the day on Today. Answering it takes it off Today from the next time the page opens. */
+export function DailyCard({ base, daily }: { base: string; daily: Daily }) {
+  return (
+    <section class="lesson daily" aria-label="Question of the day">
+      <Questions qs={[daily.q]} name="Question of the day" />
+      <form method="post" action={`${base}/learn`} class="cardfoot">
+        <a href={`${base}/learn#${daily.id}`}>{daily.title} ›</a>
+        <button class="linkbtn" type="submit" name="do" value="off">
+          Turn off
+        </button>
+      </form>
+      <script dangerouslySetInnerHTML={{ __html: `${QUIZ_JS};(function(){var d=document.querySelector(".daily"),n;d.addEventListener("click",function(e){if(n||!e.target.closest("[data-say]"))return;n=1;fetch(${JSON.stringify(base + "/learn")},{method:"POST",body:new URLSearchParams({do:"asked"}),credentials:"same-origin",redirect:"manual",keepalive:true}).catch(function(){n=0})})})()` }} />
+    </section>
+  );
+}
+
 /** One lesson on Today; the whole of it, with something to try, is on the Learn page. */
 export function LessonCard({ base, lesson, run }: { base: string; lesson: Lesson; run: boolean }) {
   const n = LESSONS.indexOf(lesson) + 1;
@@ -177,16 +208,25 @@ function nextAfter(id: string, read: string[]): string {
   return [...LESSONS.slice(i + 1), ...LESSONS.slice(0, i)].find((x) => !read.includes(x.id))?.id || "";
 }
 
+/** Lessons on Today, on or off: here and in Settings. */
+export const TodayRow = ({ base, on, back }: { base: string; on: boolean; back: Record<string, string> }) => (
+  <ActRow title="Lessons on Today" sub={`${on ? "On" : "Off"}. One lesson at a time, then a quick question a day.`} button={on ? "Turn off" : "Turn on"} action={`${base}/learn`} fields={{ do: on ? "off" : "on", ...back }} />
+);
+export const lessonsOn = (l: Learn | null) => !!l && !l.off;
+
 const ALL_DONE = "You've done all six. Open any of them again whenever you like.";
-/** pick: the sport asked for with the switch (?s=). Without it, the one the rider trains for. */
-export function learnPage({ base, thr }: any, plan: Plan | null, prefsSport: string | undefined, l: Learn | null, today: Day, pick?: string | null) {
+/** The sport the rider trains for, and the one the page shows: pick is the one asked for with the switch (?s=). */
+export function learnSport(plan: Plan | null, prefsSport: string | undefined, pick?: string | null): { own: Sport; sport: Sport } {
   const own: Sport = (plan ? isRunGoal(plan.goal) : prefsSport === "run") ? "run" : "ride";
-  const sport: Sport = pick === "run" || pick === "ride" ? pick : own, run = sport === "run";
+  return { own, sport: pick === "run" || pick === "ride" ? pick : own };
+}
+export function learnPage({ base, thr }: any, plan: Plan | null, { own, sport }: { own: Sport; sport: Sport }, l: Learn | null, today: Day, last: Lately | null = null) {
+  const run = sport === "run";
   // What the forms send, so that the page comes back in the same sport.
   const back: Record<string, string> = sport === own ? { back: "learn" } : { back: "learn", s: sport };
   // The plan's test is in the plan's sport.
   const test = sport === own ? startSession(plan) : null;
-  const on = !!l && !l.off;
+  const on = lessonsOn(l);
   const read = LESSONS.filter((x) => l?.read.includes(x.id)).map((x) => x.id), n = read.length, all = LESSONS.length;
   const first = LESSONS.find((x) => !read.includes(x.id))?.id;
   const zones = zoneList(sport, thr);
@@ -225,16 +265,9 @@ export function learnPage({ base, thr }: any, plan: Plan | null, prefsSport: str
           ))}
         </section>
       ))}
-      {n === all ? null : (
-        <ActRow
-          title="Lessons on Today"
-          sub={on ? "One at a time, when it's about to matter." : "Get these one at a time, when they're about to matter."}
-          button={on ? "Turn off" : "Turn on"}
-          action={`${base}/learn`}
-          fields={{ do: on ? "off" : "on", ...back }}
-        />
-      )}
-      <script dangerouslySetInnerHTML={{ __html: LEARN_JS + ";" + OPEN_JS }} />
+      <Practice base={base} sport={sport} thr={thr} zones={zones} last={last} />
+      <TodayRow base={base} on={on} back={back} />
+      <script dangerouslySetInnerHTML={{ __html: [LEARN_JS, QUIZ_JS, PRACTICE_JS, OPEN_JS].join(";") }} />
     </div>,
     { active: "/learn" }
   );
@@ -243,7 +276,7 @@ export function learnPage({ base, thr }: any, plan: Plan | null, prefsSport: str
 /** POST /learn: a lesson read (do=read, id; the Learn page may send several), all of them off or on again. */
 export async function learnAction({ env, base }: any, form: any, today: Day) {
   const act = form.get("do"), onPage = form.get("back") === "learn", s = form.get("s");
-  const page = `${base}/learn${s === "run" || s === "ride" ? "?s=" + s : ""}`, to = redirect(onPage ? page : base + "/");
+  const page = `${base}/learn${s === "run" || s === "ride" ? "?s=" + s : ""}`, to = redirect(onPage ? page : base + (form.get("back") === "settings" ? "/settings?lessons=saved#app" : "/"));
   const l = await loadLearn(env);
   const ids: string[] = form.getAll("id").filter((i: any) => LESSONS.some((x) => x.id === i)), id = ids.at(-1);
   if (act === "read" && id && onPage) {
@@ -255,10 +288,11 @@ export async function learnAction({ env, base }: any, form: any, today: Day) {
     return redirect(page + (next ? "#" + next : ""));
   }
   if (act === "on") {
-    await saveLearn(env, { at: today, read: l && l.read.length < LESSONS.length ? l.read : [] });
+    await saveLearn(env, { at: today, read: l?.read || [], ...(l?.day ? { day: l.day } : {}) });
     return to;
   }
   if (!l) return to;
+  if (act === "asked" && l.asked !== today) await saveLearn(env, { ...l, asked: today });
   if (act === "off") await saveLearn(env, { ...l, off: true });
   if (act === "read" && id && !l.read.includes(id)) await saveLearn(env, { ...l, read: [...l.read, id], day: today });
   return to;

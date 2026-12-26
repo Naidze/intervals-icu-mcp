@@ -7,7 +7,8 @@ import { isHardCat } from "./src/train/methods.js";
 import { pickWorkout } from "./src/train/plan.js";
 import { workoutById } from "./src/train/workouts.js";
 import { openCheck, openTest, placeCheck, placeStart, startSession, testResult } from "./src/train/starttest.js";
-import { LESSONS, learnAction, learnPage, lessonFor, loadLearn, testAction, checkNumbers } from "./src/train/learn.js";
+import { LESSONS, learnAction, learnPage, learnSport, dailyQuestion, lessonFor, loadLearn, testAction, checkNumbers } from "./src/train/learn.js";
+import { lately } from "./src/train/practice.js";
 import { refreshAthlete, thresholds } from "./src/train/owner.js";
 import { markCompletion } from "./src/train/adapt.js";
 import { scoreDone } from "./src/train/daily.js";
@@ -198,12 +199,12 @@ assert((await loadLearn(env)).read.join() === "easy" && !(await loadLearn(env)).
 assert(!lessonFor(null, p, TODAY, {}), "riders who weren't new get none");
 for (const thr of [{}, { ftp: 200 }, { rideBy: "hr", rideHr: { max: [120, 140, 150, 160, 180] } }, { pace: 3.3 }, { hrZones: { max: [120, 140, 150, 160, 180] } }, { rideBy: "hr", rideHr: { max: [140, 160, 180] } }])
   for (const sp of ["ride", "run"]) {
-    const html = await learnPage({ base: "", thr }, null, sp, null, TODAY).text();
+    const html = await learnPage({ base: "", thr }, null, learnSport(null, sp), null, TODAY).text();
     assert(LESSONS.every((x) => html.includes(`id="${x.id}"`)) && !/NaN|undefined|Infinity/.test(html.split("<main")[1].split("</main>")[0]), "the Learn page opens for " + JSON.stringify([thr, sp]));
   }
 {
   // The chapters: something to try and questions in each, in the rider's own terms.
-  const main = async (thr, sport, learn = null) => (await learnPage({ base: "", thr }, null, sport, learn, TODAY).text()).split("<main")[1].split("<script")[0];
+  const main = async (thr, sport, learn = null) => (await learnPage({ base: "", thr }, null, learnSport(null, sport), learn, TODAY).text()).split("<main")[1].split('id="practice"')[0];
   const hr = await main({ rideBy: "hr", rideLthr: 160, rideHr: { max: [128, 143, 149, 159, 185] } }, "ride"), run = await main({ pace: 3.3 }, "run"), watts = await main({ ftp: 200 }, "ride");
   for (const html of [hr, run, watts]) assert(html.split('data-try="').length === 7 && html.split('class="quiz"').length === 19 && html.split("data-ok").length === 19 && html.split("data-say").length === 55, "six things to try, three questions in each, one right answer in three");
   assert(!/FTP|\d W\b/.test(hr.split('data-try="thr"')[1].split("</ul>")[0]) && !/Your FTP|your FTP went up/.test(hr.split('id="threshold"')[1].split('class="quizzes"')[1]), "no watts to try for rides by heart rate");
@@ -220,7 +221,7 @@ for (const thr of [{}, { ftp: 200 }, { rideBy: "hr", rideHr: { max: [120, 140, 1
   assert(three.includes("40 minutes in Z1") && !three.includes("40 minutes in Z2"), "with three zones the easy one is Z1");
   assert(run.includes("An easy hour is about 60") && watts.includes("An easy hour is about 45"), "an easy hour is what the library's easy rides and runs are");
   // The switch: any rider can read about the other sport, and it stays there after Done.
-  const cyclist = (s) => learnPage({ base: "", thr: { ftp: 200 } }, p, undefined, null, TODAY, s).text();
+  const cyclist = (s) => learnPage({ base: "", thr: { ftp: 200 } }, p, learnSport(p, undefined, s), null, TODAY).text();
   const ownSport = await cyclist(null), other = await cyclist("run");
   assert(/learn\?s=ride" aria-current="page"/.test(ownSport) && ownSport.includes("FTP and threshold heart rate") && !ownSport.includes('name="s"'), "a cycling plan opens the cycling lessons");
   assert(/learn\?s=run" aria-current="page"/.test(other) && other.includes("Threshold pace and threshold heart rate") && other.includes('name="s" value="run"') && (await cyclist("nonsense")) === ownSport, "and running is one tap away");
@@ -243,11 +244,43 @@ for (const thr of [{}, { ftp: 200 }, { rideBy: "hr", rideHr: { max: [120, 140, 1
   assert((await go("load")) === "/learn" && (await main({}, "ride", await loadLearn(env))).includes("6 of 6 done"), "all done");
 }
 {
+  // Practice: the last workout, situations, a week and zones to guess, in the rider's own terms.
+  const hr5 = { max: [128, 143, 149, 159, 185] };
+  const steps = [[20, 0.5, 110], [16, 0.98, 155], [8, 0.5, 130], [16, 0.98, 163], [20, 0.45, 115]];
+  const trace = { step: 30, ftp: 200, w: steps.flatMap(([n, f]) => Array(n).fill(f * 200)), h: steps.flatMap(([n, , h]) => Array(n).fill(h)), d: { kind: "reps", reps: [{ power: 196, hr: 155 }, { power: 196, hr: 163 }] } };
+  const mine = { name: "2x8", date: TODAY, trace };
+  for (const thr of [{}, { ftp: 200 }, { rideBy: "hr", rideLthr: 160, rideHr: hr5 }, { pace: 3.3 }, { runBy: "hr", lthr: 160, hrZones: hr5 }, { rideBy: "hr" }, { rideBy: "hr", rideLthr: 160, rideHr: { max: [140, 160, 180] } }])
+    for (const sp of ["ride", "run"])
+      for (const last of [null, sp === "ride" ? mine : { ...mine, trace: { step: 30, v: trace.w.map((w) => 2 + w / 150), h: trace.h } }]) {
+        const { qs, w } = lately(sp, thr, last), text = JSON.stringify(qs), html = await learnPage({ base: "", thr }, null, learnSport(null, sp), null, TODAY, last).text();
+        assert(qs.length >= 2 && qs.every((q) => new Set(q.a.map((x) => x[0])).size === 3 && [...q.order].sort().join() === "0,1,2") && !/NaN|undefined|Infinity/.test(text + html.split("<main")[1].split("<script")[0]), "questions about the last workout for " + JSON.stringify([thr, sp, !!last]));
+        assert(sp === "run" || thr.rideBy !== "hr" || !/\d W\b/.test(text), "no watts for rides by heart rate");
+        assert(html.split('id="p-pick"')[1].split('id="p-week"')[0].split("data-ok").length === 9, "eight situations with one best choice");
+        if (!last) assert(w.ex, "an example until there is one");
+      }
+  const { qs, w } = lately("ride", { ftp: 250 }, mine);
+  assert(!w.ex && /196 W/.test(qs[0].a[0][1]) && /^Z4/.test(qs[1].a[0][0]) && /181-210 W/.test(qs[1].a[0][1]) && /196 W at 155 bpm.*196 W at 163 bpm/.test(qs[2].q), "the hardest part, its zone with that day's FTP and the heart rate through the set: " + JSON.stringify(qs));
+  // The question of the day.
+  const at = addDays(TODAY, -9), L = (x) => ({ at, read: ["easy", "zones"], ...x }), q = (l, d = TODAY) => dailyQuestion(l, "ride", { ftp: 200 }, d);
+  assert(!q(null) && !q(L({ off: true })) && !q(L({ read: [] })) && !q(L({ asked: TODAY })) && !q(L({ day: TODAY })) && q(L({ asked: addDays(TODAY, -1) })), "a question a day, only with lessons on Today and something read");
+  assert(new Set([0, 1, 2, 3, 4, 5].map((i) => q(L(), addDays(TODAY, i)).q.q)).size === 6, "all of them before one comes back");
+  reset();
+  await learnAction({ env, base: "" }, form({ do: "asked" }), TODAY);
+  assert(!(await loadLearn(env)), "nothing is kept for a rider without lessons");
+  assert((await learnAction({ env, base: "" }, form({ do: "on", back: "settings" }), TODAY)).headers.get("location") === "/settings?lessons=saved#app", "on in Settings");
+  for (const x of LESSONS) await learnAction({ env, base: "" }, form({ do: "read", id: x.id }), TODAY);
+  await learnAction({ env, base: "" }, form({ do: "asked" }), addDays(TODAY, 1));
+  await learnAction({ env, base: "" }, form({ do: "off", back: "settings" }), TODAY);
+  await learnAction({ env, base: "" }, form({ do: "on", back: "settings" }), TODAY);
+  const l = await loadLearn(env);
+  assert(l.read.length === 6 && !l.off && !!q(l, addDays(TODAY, 2)), "off and on again keeps what was read");
+}
+{
   const html = await page(p, TODAY, { lesson: LESSONS[0] });
   assert(html.includes("How easy is easy?") && html.includes("No more lessons"), "Today shows the lesson");
 }
 // ---- a section that opens goes to the top of the screen, on every page with one ----
-for (const [page, m] of [[connectPage(""), "the device guide"], [await learnPage({ env, base: "", url: new URL("https://x/learn"), athlete: {} }, TODAY), "the lessons"]])
+for (const [page, m] of [[connectPage(""), "the device guide"], [await learnPage({ base: "", thr: { ftp: 200 } }, null, learnSport(null, "ride"), null, TODAY), "the lessons"]])
   assert((await page.text()).split("window.wnUp=").length === 2, `${m}: has the scrolling, once`);
 
 console.log(`all ${n} start tests passed`);

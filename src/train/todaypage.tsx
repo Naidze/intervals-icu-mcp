@@ -25,7 +25,7 @@ import { mobilityTip } from "./gymplan.js";
 import { fuelFor } from "./fuel.js";
 import { thresholdOffer } from "./garminthr.js";
 import { icuStats, miniStats, ReadyMini } from "./readypage.js";
-import { LessonCard, TESTED, TestCard } from "./learn.js";
+import { DailyCard, LessonCard, TESTED, TestCard } from "./learn.js";
 import { feelLine, isNew } from "./starttest.js";
 import { ZonesFold } from "./zonescard.js";
 import { scoreClass, scoreText } from "./score.js";
@@ -381,7 +381,7 @@ export const ThisWeek = ({ plan, week, today, base, U }: { plan: any; week: any;
   </>
 );
 
-export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, icu = null, te = null, thrSkip = null, debrief = null, guide = null, kit = null, lesson = null, tested = null }: any, plan: any, today: string) {
+export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, icu = null, te = null, thrSkip = null, debrief = null, guide = null, kit = null, lesson = null, daily = null, tested = null }: any, plan: any, today: string) {
   const U = unitsOf(thrOn(thr, plan, today));
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
@@ -530,7 +530,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
     ) : updating ? (
       <Raw html={noteSkeleton} />
     ) : null;
-  const Lesson = () => (lesson ? <LessonCard base={base} lesson={lesson} run={isRunGoal(plan.goal)} /> : null);
+  const Lesson = () => (lesson ? <LessonCard base={base} lesson={lesson} run={isRunGoal(plan.goal)} /> : daily ? <DailyCard base={base} daily={daily} /> : null);
   const Tested = () => (tested ? <TestCard base={base} s={tested.s} trace={tested.trace} athlete={athlete} plan={plan} err={q("testerr")} /> : null);
   const extraTime = others.reduce((t, x) => t + (x.time || 0), 0);
   const Others = ({ open }: { open: boolean }) =>

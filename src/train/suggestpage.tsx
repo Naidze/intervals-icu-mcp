@@ -3,7 +3,7 @@
 // app's style.
 
 import { KnownFields, MeterFields, PlaceSwitch, targetsOf } from "./ridetargets.js";
-import { LessonCard } from "./learn.js";
+import { DailyCard, LessonCard } from "./learn.js";
 import { trainPage } from "./layout.js";
 import { PowerGraph, summaryLine } from "./graph.js";
 import { ReadyRing, TssTip } from "./cards.js";
@@ -142,7 +142,7 @@ const BAND_WORD: Record<string, string> = { go: "Ready to train", ease: "Take it
 const hm = (secs: number) => `${Math.floor(secs / 3600)}h ${String(Math.round((secs % 3600) / 60)).padStart(2, "0")}`;
 
 // Today for a rider on daily suggestions.
-export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson = null }: any, state: SuggestState, pick: Pick | null, recent: Recent, ready: any, today: string, gym: { id: string; why: string } | null = null, kit: Kit[] | null = null) {
+export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson = null, daily = null }: any, state: SuggestState, pick: Pick | null, recent: Recent, ready: any, today: string, gym: { id: string; why: string } | null = null, kit: Kit[] | null = null) {
   const gs = gym && gymById(gym.id);
   const prefs = state.prefs!;
   const w = pick?.id ? workoutById(pick.id) : null;
@@ -222,7 +222,7 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
           </Do>
         </>
       )}
-      {lesson ? <LessonCard base={base} lesson={lesson} run={prefs.sport === "run"} /> : null}
+      {lesson ? <LessonCard base={base} lesson={lesson} run={prefs.sport === "run"} /> : daily ? <DailyCard base={base} daily={daily} /> : null}
       {gs ? <GymTip base={base} title={w && !doneIt ? "Also today, if you like" : "If you like"} tip={{ s: gs, why: gym!.why }} kit={kit} /> : null}
       {done.length ? (
         <section class="rsec">
