@@ -5,7 +5,7 @@ import { chooseMain, sessionsOn, isStrengthDay, isStrengthSkipped, isWeeklyStren
 import { PowerGraph, longDur, summaryLine } from "./graph.js";
 import type { Child } from "./jsx.js";
 import { ActRow, OpenRow, trainPage } from "./layout.js";
-import { alternatives, makeStrength, makeUp, makeUpDay, canSwitchSport, moveSession, moveTargets, sessionAt, sportInstead, setWorkout, skipSession, skipStrength, undoStrength, unskipSession, unskipStrength } from "./manage.js";
+import { alternatives, makeStrength, makeUp, makeUpDay, canSwitchSport, moveSession, moveTargets, sessionAt, sportInstead, setWorkout, skipSession, skipStrength, undoStrength, unskipStrength } from "./manage.js";
 import { placeOn, rideByOn, thrOn } from "./place.js";
 import { hrRidesOnly, isFocused, isRunGoal, weekOf } from "./plan.js";
 import { dayLabel as dayLabelJs, daysBetween, roleSport } from "./planpages.js";
@@ -18,7 +18,8 @@ import { workoutById } from "./workouts.js";
 import { ABILITY } from "./profile.js";
 import { Debrief, Reps, askHref, debriefPins, repCount } from "./debriefcard.js";
 import { AlsoLine, LiftCards, RideLegend, ScoreLine, TeLine, TssTip, scoreVerdict } from "./cards.js";
-import { dropStrength, gymOn, takeGymOff } from "./gym.js";
+import { dropStrength, gymOn, loadKit, takeGymOff } from "./gym.js";
+import { mobilityInstead, undoMobility } from "./gymplan.js";
 import { GymRows } from "./gympages.js";
 import { fuelFor } from "./fuel.js";
 import { teFor } from "./garminready.js";
@@ -143,7 +144,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
     return page(
       weekly ? "Strength day" : "Rest day",
       <>
-        <Hero eyebrow={<><SportIcon s={weekly ? "strength" : null} />{day}</>} title={weekly ? "Strength day" : plan.runs?.[date] ? (planRuns ? "No run planned" : "No ride planned") : "Rest day"}>
+        <Hero eyebrow={<><SportIcon s={weekly ? "strength" : plan.runs?.[date] ? null : "rest"} />{day}</>} title={weekly ? "Strength day" : plan.runs?.[date] ? (planRuns ? "No run planned" : "No ride planned") : "Rest day"}>
           {weekly || skippedLift ? <p class="lead">{weekly ? `One of your weekly strength days${lift ? `: ${lift.s.n}, ${lift.e.min} min` : ""}.` : "You skipped strength this time."}</p> : null}
         </Hero>
         <GymRows base={base} plan={plan} date={date} today={today} failed={!!url.searchParams.get("setserr")} />
@@ -309,7 +310,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
       w.name,
       <>
         {top}
-        <ActRow title="Bring it back" sub="It goes back on your Intervals.icu calendar." button="Bring back" action={post} fields={{ action: "unskip" }} />
+        <ActRow title="Bring it back" sub={s.instead ? "You chose mobility instead. It goes back on your calendar in its place." : "It goes back on your Intervals.icu calendar."} button="Bring back" action={post} fields={{ action: "unskip" }} />
       </>
     );
   if (!open) {
@@ -415,7 +416,8 @@ export async function dayAction({ env, base, owner, athlete }: any, date: string
     if (!res.error) back = res.to;
   }
   else if (action === "skip") res = skipSession(plan, date, today);
-  else if (action === "unskip") res = unskipSession(plan, date, today);
+  else if (action === "unskip") res = undoMobility(plan, date, today);
+  else if (action === "mobility") res = mobilityInstead(plan, date, today, await loadKit(env));
   else if (action === "strength") res = makeStrength(plan, date, today);
   else if (action === "ungym") res = takeGymOff(plan, date, String(form.get("id") || ""), today);
   else if (action === "unstrength" || action === "skipstrength") {

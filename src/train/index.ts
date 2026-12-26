@@ -24,7 +24,7 @@ import { connectPage } from "./connectguide.js";
 import { howOf } from "./starttest.js";
 import { firstSteps, heardOfKeys, loadStart, lookAround, markStep, stepAction, toldOfKeys } from "./firststeps.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
-import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, gymToday, pickAt, sportInstead, strengthInstead, suggestToday } from "./suggest.js";
+import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, suggestInputs, gymToday, pickAt, sportInstead, gymInstead, suggestToday } from "./suggest.js";
 import { dailyHome, setupPage } from "./suggestpage.js";
 import { GARMIN_MODEL, garminZones, modelById, modelZones, ownZones, validZones } from "./hrmodels.js";
 import { pushZones, restoreZones, withMax } from "./hrsync.js";
@@ -788,7 +788,7 @@ async function sendSuggestion(ctx: any, w: Workout, date: string, at?: Place) {
   await intervals(ctx.owner.cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([event]) });
 }
 // Strength in its place: the same address on the calendar, so one replaces the other.
-async function sendStrength(ctx: any, s: GymSession, date: string) {
+async function sendGymToday(ctx: any, s: GymSession, date: string) {
   const event = { ...gymEvent(s, gymItems(s, (await loadKit(ctx.env)) || []), date), external_id: `train-daily-${date}` };
   await intervals(ctx.owner.cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([event]) });
 }
@@ -805,9 +805,9 @@ async function suggestAction(ctx: any, form: any, today: string) {
     pick = suggestToday(st, recent, ready, checkin, today, { another: act === "another", easy: act === "easy" })!;
   } else if ((act === "run" || act === "ride") && pick?.id) {
     pick = sportInstead(st, pick, act, today);
-  } else if (act === "strength" && pick?.id) {
+  } else if ((act === "strength" || act === "mobility") && pick?.id) {
     const { recent, ready, checkin } = await suggestInputs(env, owner, today);
-    pick = strengthInstead(st, pick, recent, ready, checkin, today);
+    pick = gymInstead(st, pick, act, recent, ready, checkin, today);
   }
   // Indoors or outdoors, or watts or heart rate; another pick keeps it.
   if (ctx.athlete?.hasMeter !== false && pick) {
@@ -819,7 +819,7 @@ async function suggestAction(ctx: any, form: any, today: string) {
   if (pick?.id && (act === "send" || wasSent)) {
     const w = workoutById(pick.id), gs = pick.gym ? gymById(pick.gym) : null;
     try {
-      if (gs) await sendStrength(ctx, gs, today);
+      if (gs) await sendGymToday(ctx, gs, today);
       else if (w) await sendSuggestion(ctx, w, today, pick.place);
       pick.sent = true;
       q = act === "send" ? "?sent=1" : "";

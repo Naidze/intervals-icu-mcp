@@ -94,6 +94,7 @@ export function setWorkout(plan: Plan, date: Day, workoutId: string, today: Day)
   if (!s.original) s.original = s.workoutId;
   s.workoutId = w.id;
   s.status = "planned";
+  delete s.instead;
   s.adapted = "manual";
   s.picked = pickedNow(plan, today);
   // The label follows the new workout: a hard one is a key session, an easy one isn't.
@@ -134,6 +135,7 @@ export function unskipSession(plan: Plan, date: Day, today: Day) {
   const s = sessionAt(plan, date);
   if (!s || s.status !== "skipped" || date < today) return { error: "Nothing to bring back." };
   s.status = "planned";
+  delete s.instead;
   return { text: `Brought back ${workoutById(s.workoutId).name} on ${date}.` };
 }
 

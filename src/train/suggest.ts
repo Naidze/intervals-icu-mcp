@@ -102,6 +102,7 @@ export interface Recent {
   lastSport: "ride" | "run" | null;
   doneToday: any[]; // today's ride/run activities
   liftDays?: string[]; // dates with a strength session, today too
+  otherToday?: boolean; // something else today that can be mobility (yoga, or the plain "Workout" Garmin sends)
 }
 export function recentFrom(acts: any[], today: string): Recent {
   const list = (acts || []).filter((a) => typeOf(a) && dayOf(a) >= addDays(today, -14) && dayOf(a) <= today);
@@ -113,6 +114,7 @@ export function recentFrom(acts: any[], today: string): Recent {
     lastSport: before.length ? typeOf(before.at(-1)) : null,
     doneToday: list.filter((a) => dayOf(a) === today),
     liftDays: [...new Set((acts || []).filter((a) => /WeightTraining/.test(a?.type || "") && dayOf(a) >= addDays(today, -14) && dayOf(a) <= today).map(dayOf))].sort(),
+    otherToday: (acts || []).some((a) => /^(Workout|Yoga|Pilates)$/.test(a?.type || "") && dayOf(a) === today),
   };
 }
 
@@ -233,9 +235,12 @@ export function sportInstead(state: SuggestState, pick: Pick, sport: "ride" | "r
   if (!w) return pick;
   return (state.picks[today] = { id: w.id, seed: 0, kind: now.kind, sport, cat: w.cat, why: `A ${sport} instead, as you asked: the same kind of session.`, at: new Date().toISOString(), back: now });
 }
-/** "Strength" on Today: a session that fits, in place of the workout. */
-export function strengthInstead(state: SuggestState, pick: Pick, recent: Recent, ready: any, checkin: any, today: string): Pick {
-  return (state.picks[today] = { ...pick, gym: strengthPick(state.prefs!, pick, recent, isTired(ready, checkin), today) });
+/** "Strength" or "Mobility" on Today: a session that fits, in place of the workout. */
+export function gymInstead(state: SuggestState, pick: Pick, kind: "strength" | "mobility", recent: Recent, ready: any, checkin: any, today: string): Pick {
+  const prefs = state.prefs!, tired = isTired(ready, checkin);
+  // Half an hour, unless they asked for another length in their setup; the gentle one on a tired day.
+  const mobility = () => (tired && prefs.gym?.mob !== 10 ? "m-evening-30" : mobilityPick(prefs.gym?.mob || 30, pick, recent, today));
+  return (state.picks[today] = { ...pick, gym: kind === "strength" ? strengthPick(prefs, pick, recent, tired, today) : mobility() });
 }
 
 /** Today's pick by watts (place "in") or by heart rate ("out"). One that needs power is changed for one of the same kind
@@ -272,7 +277,7 @@ export function gymToday(prefs: Prefs, pick: Pick | null, recent: Recent, ready:
   if (!g || !pick || pick.gym || checkin?.sick || ready?.band === "rest" || pick.kind === "hard" || pick.kind === "long") return null;
   const lifts = recent.liftDays || [], ago = (d: string) => Math.round((Date.parse(today) - Date.parse(d)) / 864e5);
   if (lifts.includes(today)) return null;
-  const run = pick.sport === "run", last = lifts.at(-1), week = lifts.filter((d) => ago(d) < 7).length;
+  const last = lifts.at(-1), week = lifts.filter((d) => ago(d) < 7).length;
   const tired = isTired(ready, checkin);
   if (g.strength && week < g.strength && (!last || ago(last) >= (g.strength === 1 ? 5 : 3))) {
     const why = last ? `Your last strength session was ${ago(last)} days ago.` : "No strength in the last two weeks.";
@@ -282,9 +287,13 @@ export function gymToday(prefs: Prefs, pick: Pick | null, recent: Recent, ready:
   const n = Math.floor(Date.parse(today) / 864e5), rest = pick.kind === "rest";
   if (n % (g.mob === 10 ? 2 : g.mob === 30 ? 3 : 7)) return null;
   const why = rest ? "Good on a rest day: no training load." : "Goes well with an easy day: no training load.";
-  if (g.mob === 60) return { id: Math.floor(n / 7) % 2 ? "m-full-60" : "m-hips-60", why };
-  if (g.mob === 30) return { id: recent.hardDays.includes(addDays(today, -1)) ? (run ? "m-run-30" : "m-ride-30") : "m-full-30", why };
-  return { id: rest ? "m-morning" : run ? "m-ankles" : "m-hips", why };
+  return { id: mobilityPick(g.mob, pick, recent, today), why };
+}
+function mobilityPick(mins: number, pick: Pick, recent: Recent, today: string): string {
+  const run = pick.sport === "run";
+  if (mins === 60) return Math.floor(Date.parse(today) / 864e5 / 7) % 2 ? "m-full-60" : "m-hips-60";
+  if (mins === 30) return recent.hardDays.includes(addDays(today, -1)) ? (run ? "m-run-30" : "m-ride-30") : "m-full-30";
+  return pick.kind === "rest" ? "m-morning" : run ? "m-ankles" : "m-hips";
 }
 
 // ---------- first-time setup: the last 90 days ----------

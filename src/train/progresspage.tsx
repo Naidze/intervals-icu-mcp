@@ -3,7 +3,7 @@
 
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
-import { isRun } from "./adapt.js";
+import { isRun, notDue } from "./adapt.js";
 import { TssTip } from "./cards.js";
 import { Hover } from "./graph.js";
 import type { Child } from "./jsx.js";
@@ -262,7 +262,7 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
   const done = sess.filter((s) => s.status === "done").length;
   // A rest day the coach gave you (low readiness, sick or injured) isn't due; a ride you skipped yourself counts as missed.
   const restDays = sess.filter((s) => s.status === "skipped" && s.adapted === "rest-day").length;
-  const missed = sess.filter((s) => s.status === "missed" || (s.status === "skipped" && s.adapted !== "rest-day")).length;
+  const missed = sess.filter((s) => s.status === "missed" || (s.status === "skipped" && !notDue(s))).length;
   const scored = allSessions(plan).filter((s) => s.status === "done" && s.actual?.score != null);
   const avgScore = scored.length ? scored.reduce((t, s) => t + s.actual!.score!, 0) / scored.length : null;
   const from = plan.start < addDays(today, -180) ? addDays(today, -180) : addDays(plan.start, -14);

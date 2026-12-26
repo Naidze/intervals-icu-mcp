@@ -147,8 +147,8 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
   const gs = gym && gymById(gym.id);
   const prefs = state.prefs!;
   const w = pick?.id ? workoutById(pick.id) : null;
-  const lift = pick?.gym ? gymById(pick.gym) : null; // strength instead of the workout
-  const lifted = !!lift && !!recent.liftDays?.includes(today);
+  const lift = pick?.gym ? gymById(pick.gym) : null; // strength or mobility instead of the workout
+  const lifted = !!lift && (lift.kind === "strength" ? !!recent.liftDays?.includes(today) : !!recent.otherToday);
   const U = unitsOf(thrAt(thr, pick?.place) || ftp);
   const place = athlete?.hasMeter !== false && pick?.sport === "ride" ? pick.place || (thr.rideBy === "hr" ? "out" : "in") : null;
   const sent = url?.searchParams?.get("sent") === "1";
@@ -181,11 +181,11 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
         </Hero>
       ) : pick && lift ? (
         <>
-          <Hero eyebrow={<><SportIcon s="strength" />{`Strength · Instead of your ${sportWord}`}</>} title={lift.n} href={`${base}/workouts/session/${lift.id}`}>
+          <Hero eyebrow={<><SportIcon s={lift.kind} />{`${lift.kind === "strength" ? "Strength" : "Mobility"} · Instead of your ${sportWord}`}</>} title={lift.n} href={`${base}/workouts/session/${lift.id}`}>
             <p class="lead">{lift.about}</p>
           </Hero>
           <div class="sg-lift">
-            <GymTip base={base} title="" tip={{ s: lift, why: "Follow it set by set." }} kit={kit} />
+            <GymTip base={base} title="" tip={{ s: lift, why: lift.kind === "strength" ? "Follow it set by set." : "Follow it move by move." }} kit={kit} />
           </div>
           <div class="sg-rows">
             {pick.sent ? (
@@ -198,12 +198,12 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
               </Do>
             )}
             <div class="cardfoot">
-              <span>Not this one? Pick another strength session.</span>
-              <a class="btn ghost small" href={`${base}/workouts?s=strength`}>
+              <span>Not this one? Pick another {lift.kind} session.</span>
+              <a class="btn ghost small" href={`${base}/workouts?s=${lift.kind}`}>
                 Browse
               </a>
             </div>
-            <InsteadRow action={`${base}/suggest`} text={`Changed your mind? ${w ? `${w.name} is still here.` : ""}`} signs={[pick.sport, pick.sport === "run" ? "ride" : "run"]} />
+            <InsteadRow action={`${base}/suggest`} text={`Changed your mind? ${w ? `${w.name} is still here.` : ""}`} signs={[pick.sport, pick.sport === "run" ? "ride" : "run", lift.kind === "strength" ? "mobility" : "strength"]} />
           </div>
         </>
       ) : pick && w ? (
@@ -240,12 +240,12 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
                 Not this one? Another {KIND_WORD[pick.kind].toLowerCase()} {sportWord}.
               </Do>
             )}
-            <InsteadRow action={`${base}/suggest`} text={`Rather not ${sportWord} today? Do this instead.`} signs={[sportWord === "run" ? "ride" : "run", "strength"]} />
+            <InsteadRow action={`${base}/suggest`} text={`Rather not ${sportWord} today? Do this instead.`} signs={[sportWord === "run" ? "ride" : "run", "strength", "mobility"]} />
           </div>
         </>
       ) : (
         <>
-          <Hero eyebrow={date} title="Rest day">
+          <Hero eyebrow={<><SportIcon s="rest" />{date}</>} title="Rest day">
             <p class="lead">{pick?.why || "Nothing fits today."}</p>
           </Hero>
           <Do what="easy" label="Easy session">

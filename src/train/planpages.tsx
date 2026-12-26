@@ -198,7 +198,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
               <PlanMark s={s} />
               <span class="d">{dayLabel(s.date)}</span>
               <a class="rn" href={`${base}/day/${s.date}`}>
-                Rest day
+                <SportIcon s={s.instead ? "mobility" : "rest"} />{s.instead ? "Mobility" : "Rest day"}
               </a>
               <span class="r">Skipped {wk.name}</span>
               <span></span>
@@ -267,7 +267,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
           <li class={rowClass(d, today, "restday")}>
             <span class="st"></span>
             <span class="d">{dayLabel(d)}</span>
-            <span class="rn">{isTimeOff(plan, d) ? "Time off" : "Rest day"}</span>
+            <span class="rn">{isTimeOff(plan, d) ? "Time off" : <><SportIcon s="rest" />Rest day</>}</span>
             <span class="r"></span>
             <span></span>
           </li>

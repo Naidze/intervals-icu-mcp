@@ -19,7 +19,7 @@
 
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
-import { isHard, isStrengthDay } from "./adapt.js";
+import { isHard, isStrengthDay, notDue } from "./adapt.js";
 import { READY_STEPS, readyTier } from "./cards.js";
 import { checkRides, getRideTrace, nightIn, runDaily } from "./daily.js";
 import type { Moment } from "./debrief.js";
@@ -242,7 +242,7 @@ export function milestone(plan: Plan | null, acts: any[], today: Day): Part | nu
 
   // Planned workouts done in a row; rest days the coach gave don't break it.
   if (plan) {
-    const back = allSessions(plan).filter((s) => s.date <= today && !(s.date === today && s.status === "planned") && !(s.status === "skipped" && s.adapted === "rest-day")).sort((a, b) => b.date.localeCompare(a.date));
+    const back = allSessions(plan).filter((s) => s.date <= today && !(s.date === today && s.status === "planned") && !notDue(s)).sort((a, b) => b.date.localeCompare(a.date));
     const end = back.findIndex((s) => s.status !== "done"), n = end < 0 ? back.length : end;
     if (n >= ROW && n % ROW === 0 && back[0].date === today) return part(`row${n}:${today}`, `${n} workouts in a row`, "Every planned one since the last miss. This is what makes a plan work!");
   }

@@ -554,6 +554,9 @@ export function restToday(plan: Plan, s: Session, today: Day, changes: any, why:
   changes.unshift({ date: today, kind: "rest", text: `Today is a rest day instead of ${w.name}, ${why}.` });
 }
 
+/** A workout that isn't owed any more: a rest day the coach gave, or mobility the rider did in its place. One they simply skipped counts as missed. */
+export const notDue = (s: Session) => s.status === "skipped" && (s.adapted === "rest-day" || !!s.instead);
+
 export function moveLater(plan: Plan, s: Session, today: Day, changes: any, w: any) {
   const week = plan.weeks.find((wk) => wk.sessions.includes(s)) || plan.weeks.find((wk) => s.date >= wk.start && s.date <= addDays(wk.start, 6));
   if (!week) return;

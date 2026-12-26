@@ -55,7 +55,7 @@ ul.sess li a svg.sport,
     display: none;
   }
 }
-/* "Do this instead": two buttons side by side at the right, under the text when there's no room. */
+/* "Do this instead": the buttons side by side at the right, under the text when there's no room. */
 form.instead div {
   display: flex;
   gap: 8px;
@@ -63,6 +63,14 @@ form.instead div {
 form.instead button {
   display: inline-flex;
   align-items: center;
+}
+@media (max-width: 374px) {
+  form.instead div {
+    gap: 6px;
+  }
+  form.instead button.small {
+    padding-inline: 8px;
+  }
 }
 .sg-lift .gymtip {
   margin-top: 16px;
