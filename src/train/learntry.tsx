@@ -472,4 +472,9 @@ all(document,"[data-try]").forEach(function(t){run[t.dataset.try](t,t.dataset.d?
 all(document,".quiz").forEach(function(f){var bs=all(f,"button"),o=f.querySelector(".quizout");bs.forEach(function(b){b.onclick=function(){var ok="ok"in b.dataset;
 bs.forEach(function(x){x.setAttribute("aria-pressed",String(x===b));x.classList.toggle("right","ok"in x.dataset)});
 o.innerHTML="<b></b> ";o.firstChild.textContent=ok?"Right.":"Not quite.";o.appendChild(document.createTextNode(b.dataset.say))}})});
+// A chapter that opens goes to the top of the screen. Opening it closes another one, which may be above it: first it is
+// put back where it was tapped, then it moves up from there.
+all(document,".lsn > summary").forEach(function(h){h.addEventListener("click",function(){var d=h.parentNode,y=h.getBoundingClientRect().top;if(d.open)return;
+requestAnimationFrame(function(){if(!d.open)return;scrollBy({top:h.getBoundingClientRect().top-y,behavior:"instant"});
+d.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"})})})});
 })()`;
