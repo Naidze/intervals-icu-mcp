@@ -29,6 +29,7 @@ export async function answerMcp(request: Request, env: Env, ctx?: ExecutionConte
 }
 
 // Is this Worker set up? Which secrets are missing, by name, and whether it reaches Watts Next. Nothing about anyone.
+// UptimeRobot looks for "ready":true here (README.md).
 async function status(env: Env) {
   const missing: string[] = NEEDED.filter((k) => !env[k]);
   const reached = await env.WATTS?.open([]).then(() => true).catch((e: any) => void console.log("Watts Next not reachable:", String(e?.message || e)));
