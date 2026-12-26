@@ -3130,7 +3130,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
       assert(r.headers.get("location") === "/watts-next/settings?remove=name#riders" && (await listRiders(env)).i2 && store.has("train:rider:i2"), "nobody is removed without the right name: " + typed);
     }
     assert((await (await req("/watts-next/settings?remove=name")).text()).includes("Nobody was removed"), "and Settings says so");
-    assert(typedRight(" ruta  o’brien", "i9", "Rūta O'Brien") && !typedRight("", "i9", "Rūta") && !typedRight("", "i9", ""), "capitals, accents, spaces and curly quotes don't matter; nothing typed never counts");
+    assert(typedRight(" Ruta  O’Brien", "i9", "Rūta O'Brien") && !typedRight("ruta o'brien", "i9", "Rūta O'Brien") && !typedRight("", "i9", "Rūta") && !typedRight("", "i9", ""), "capitals matter; accents, spaces and curly quotes don't; nothing typed never counts");
     assert(removeWord("i9", "Оля 🚴") === "i9" && typedRight("i9", "i9", "Оля 🚴"), "a name many keyboards can't type: their athlete id instead");
   }
   await post("/watts-next/settings/riders", { id: "i404", action: "approve" });

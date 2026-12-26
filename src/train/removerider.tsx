@@ -3,10 +3,10 @@
 
 import type { Child } from "./jsx.js";
 
-// The same letters count as the same name: capitals, accents, extra spaces and a phone's curly quotes don't matter.
-const FOLD_JS = String.raw`function(s){return s.replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim().toLowerCase()}`;
+// Capitals must match (the owner's choice); accents, extra spaces and a phone's curly quotes don't matter.
+const FOLD_JS = String.raw`function(s){return s.replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim()}`;
 export const foldName = (s: string) =>
-  s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
 
 // What to type: the rider's name, or their athlete id when the name has characters many keyboards don't (it can't be pasted).
 export const removeWord = (id: string, name: any) => (/^[\x20-\x7e]+$/.test(foldName(String(name || ""))) ? String(name).replace(/\s+/g, " ").trim() : id);
