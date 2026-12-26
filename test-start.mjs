@@ -12,6 +12,7 @@ import { lately } from "./src/train/practice.js";
 import { refreshAthlete, thresholds } from "./src/train/owner.js";
 import { markCompletion } from "./src/train/adapt.js";
 import { scoreDone } from "./src/train/daily.js";
+import { connectPage } from "./src/train/connectguide.js";
 import { homeWithPlan } from "./src/train/todaypage.js";
 
 let n = 0;
@@ -278,4 +279,8 @@ for (const thr of [{}, { ftp: 200 }, { rideBy: "hr", rideHr: { max: [120, 140, 1
   const html = await page(p, TODAY, { lesson: LESSONS[0] });
   assert(html.includes("How easy is easy?") && html.includes("No more lessons"), "Today shows the lesson");
 }
+// ---- a section that opens goes to the top of the screen, on every page with one ----
+for (const [page, m] of [[connectPage(""), "the device guide"], [await learnPage({ base: "", thr: { ftp: 200 } }, null, learnSport(null, "ride"), null, TODAY), "the lessons"]])
+  assert((await page.text()).split("window.wnUp=").length === 2, `${m}: has the scrolling, once`);
+
 console.log(`all ${n} start tests passed`);

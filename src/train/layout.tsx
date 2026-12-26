@@ -115,6 +115,18 @@ export function ActRow({ title, sub, button, href, action, fields = {}, label }:
 /** For pages with rows that open: a link to one (/readiness#hrv, /settings#garmin) opens it. */
 export const OPEN_JS = `(function(){function o(){var e=location.hash&&document.getElementById(location.hash.slice(1));if(e&&e.tagName==="DETAILS"){e.open=true;e.scrollIntoView()}}addEventListener("hashchange",o);o()})()`;
 
+/**
+ * On every page: a section that opens goes to the top of the screen (menus that open over the page stay put).
+ * Opening one can close another above it: first it is put back where it was tapped, then it moves up from there.
+ * wnUp(summary, y) does that for a section opened by a script; y: where its summary was before.
+ */
+const UP_JS = `(function(){
+window.wnUp=function(h,y){scrollBy({top:h.getBoundingClientRect().top-y,behavior:"instant"});
+h.parentNode.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"})};
+document.addEventListener("click",function(e){var h=e.target.closest("details > summary");if(!h||h.parentNode.open)return;
+var y=h.getBoundingClientRect().top;requestAnimationFrame(function(){var d=h.parentNode,n=h.nextElementSibling;
+if(d.open&&!(n&&getComputedStyle(n).position==="absolute"))wnUp(h,y)})})})()`;
+
 /** The same row, opening what's inside it instead of doing something right away. */
 export const OpenRow = ({ title, sub, button, children }: { title: Child; sub?: Child; button: string; children: Child }) => (
   <details class="actx">
@@ -362,6 +374,7 @@ export function trainPage(base: string, title: string, inner: Child, { active = 
         {active == null ? null : <script dangerouslySetInnerHTML={{ __html: SHEET_JS }} />}
         {body.includes('popovertarget="tss-pop"') ? <TssPop /> : null}
         <script dangerouslySetInnerHTML={{ __html: BUSY_JS }} />
+        {body.includes("<details") ? <script dangerouslySetInnerHTML={{ __html: UP_JS }} /> : null}
         {active == null ? null : <script dangerouslySetInnerHTML={{ __html: TABS_JS }} />}
         {active == null ? null : <script dangerouslySetInnerHTML={{ __html: PAGES_JS }} />}
         {active == null ? null : <script dangerouslySetInnerHTML={{ __html: SKEL_JS(base) }} />}
