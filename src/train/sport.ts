@@ -239,4 +239,8 @@ export const isRideActivity = (a: any) => /Ride/.test(a?.type || "");
 export const isRunActivity = (a: any) => /Run/.test(a?.type || "");
 export const activityIs = (sport: string) => (sport === "run" ? isRunActivity : isRideActivity);
 // unitsOf(thr)(w): the units for a workout's sport.
-export const unitsOf = (thr: any) => (w: any) => unitsFor(sportOf(w), thr);
+// The ramp test without an FTP shows the watts it is sent with (workouts.ts RAMP_FTP).
+export const unitsOf = (thr: any) => (w: any) => {
+  const t = typeof thr === "number" ? { ftp: thr } : thr || {};
+  return w?.id === "test-ramp" && !t.ftp && t.rideBy !== "hr" ? { ...unitsFor("ride", { ...t, ftp: 200 }), ref: null } : unitsFor(sportOf(w), thr);
+};

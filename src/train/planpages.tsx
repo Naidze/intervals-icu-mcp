@@ -1,6 +1,6 @@
 // Pages for the plan: the plan overview and setting a goal. Today is in todaypage.tsx.
 
-import { MeterFields, planRidesBy, targetsOf } from "./ridetargets.js";
+import { KnownFields, MeterFields, planNumbers, planRidesBy, targetsOf } from "./ridetargets.js";
 import { rideByOf, setRideBy } from "./owner.js";
 import { addDays, plainDates } from "../util.js";
 import { longDur } from "./graph.js";
@@ -8,6 +8,8 @@ import { ActRow, OpenRow, trainPage } from "./layout.js";
 import { Fold, HeroStats, ThisWeek } from "./todaypage.js";
 import { unitsOf } from "./sport.js";
 import { StartChoices } from "./suggestpage.js";
+import { howOf, isCheck, placeStart } from "./starttest.js";
+import { startLearning } from "./learn.js";
 import { SeenRows, type Seen } from "./firststeps.js";
 import { historyLine, type History } from "./suggest.js";
 import { NeedOwner } from "./workoutpages.js";
@@ -33,7 +35,7 @@ export const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + 
 const ROLE: Record<string, string> = { quality: "Key session", long: "Long ride", easy: "Easy", endurance: "Endurance", openers: "Openers", test: "FTP test" };
 const RUN_ROLE: Record<string, string> = { ...ROLE, long: "Long run", endurance: "Easy", openers: "Shakeout", test: "Threshold test" };
 // A session's role name: runs have their own names ("Long run", "Threshold test").
-export const roleName = (plan: any, s: Session, w: any) => (isFocused(s) ? "Weak spot" : w?.sport === "run" ? RUN_ROLE[s.role!] : ROLE[s.role!]) || "";
+export const roleName = (plan: any, s: Session, w: any) => (s.start ? "First test" : isCheck(s.workoutId) ? "Zone check" : isFocused(s) ? "Weak spot" : w?.sport === "run" ? RUN_ROLE[s.role!] : ROLE[s.role!]) || "";
 
 const goalTitle = (plan: any) => goalName(plan.goal);
 
@@ -569,7 +571,7 @@ const Radio = ({ name, value, label, checked, hint = "" }: { name: string; value
   </label>
 );
 
-export function newPlanPage(base: string, today: string, err = "", prev: any = null, plan: any = null, ai = false, hist: History | null = null, athlete: any = null) {
+export function newPlanPage(base: string, today: string, err = "", prev: any = null, plan: any = null, ai = false, hist: History | null = null, athlete: any = null, starting = false) {
   const v = (k: string, d = "") => prev?.get(k) ?? d;
   const sport = prev ? (prev.get("sport") === "run" ? "run" : "ride") : plan && isRunGoal(plan.goal) ? "run" : "ride";
   const run = sport === "run";
@@ -594,6 +596,9 @@ export function newPlanPage(base: string, today: string, err = "", prev: any = n
         </div>
         <div class="card" id="metercard" hidden={run}>
           <MeterFields now={targetsOf(athlete, prev)} />
+        </div>
+        <div class="card">
+          <KnownFields run={run} now={prev?.get("known") || (!starting || (run ? athlete?.runPace || athlete?.myPace : athlete?.ftp) ? "test" : "new")} />
         </div>
         <div class="card">
           <h2 class="first">What are you training for?</h2>
@@ -652,7 +657,7 @@ export function newPlanPage(base: string, today: string, err = "", prev: any = n
           <h2 class="first">Your experience</h2>
           <div class="opts">
             {Object.entries(LEVELS).map(([k, l]) => (
-              <Radio name="level" value={k} label={l[0]} checked={(prev?.get("level") || "intermediate") === k} hint={l[1]} />
+              <Radio name="level" value={k} label={l[0]} checked={(prev?.get("level") || (starting ? "beginner" : "intermediate")) === k} hint={l[1]} />
             ))}
           </div>
         </div>
@@ -744,6 +749,14 @@ export async function createPlan(ctx: any, form: any, today: string) {
     aiNote = aiResult(await aiFillPlan(env, plan, today, athlete));
     plan.aiDaily = true;
   }
+  // The first weeks, for how well the rider knows their numbers: a test, and for someone new easy workouts before it.
+  const how = howOf(form);
+  if (how !== "skip") {
+    plan.intro = { how, at: today };
+    planNumbers(plan, { ...athlete, rideBy, meterIn: ride ? !!ride.in : athlete?.meterIn });
+    placeStart(plan, today);
+  }
+  if (how === "new") await startLearning(env, today).catch(() => null);
   let syncErr = false;
   if (owner) {
     try {

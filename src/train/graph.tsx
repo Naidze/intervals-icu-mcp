@@ -214,6 +214,9 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
     }
   }
 
+  // A ramp has a new target every minute: only the first and the last are named.
+  if (tags.length > 4) tags.splice(1, tags.length - 2);
+
   // An easy workout has no hard step to name: its longest steady one gets the label.
   if (hero && !tags.length) {
     const main = pieces.filter((p) => !("skip" in p) && segs[p.seg]?.p != null).sort((a, b) => b.g1 - b.g0 - (a.g1 - a.g0))[0];

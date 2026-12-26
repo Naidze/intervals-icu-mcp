@@ -13,6 +13,7 @@ import { withTimeout } from "./gemini.js";
 import { isStub } from "./garminfill.js";
 import { refreshAthlete } from "./owner.js";
 import { isRunGoal } from "./plan.js";
+import { isNew, startSession } from "./starttest.js";
 import { loadPush } from "./push.js";
 import { fmtPace, isRideActivity, isRunActivity, paceAt } from "./sport.js";
 import { SYNC_DAYS } from "./sync.js";
@@ -22,7 +23,7 @@ import type { Env } from "../types.js";
 
 export const START_KEY = "train:start";
 const ICU_SETTINGS = "https://intervals.icu/settings";
-const STEP_IDS = ["numbers", "rides", "checkin", "device", "phone"] as const;
+const STEP_IDS = ["numbers", "rides", "test", "checkin", "device", "phone"] as const;
 type StepId = (typeof STEP_IDS)[number];
 export interface Start {
   at: string;
@@ -74,7 +75,9 @@ export async function firstSteps({ env, base, owner, athlete, exec }: any, start
   if (owner && !warm && open(athlete) && Date.now() - (athlete?.at || 0) > 60e3) athlete = (await withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null)) || athlete;
   const push = did("phone") ? null : await loadPush(env).catch(() => null);
 
-  const need = did("numbers") ? { ftp: false, pace: false } : lacks(athlete);
+  // A plan that starts with a test finds the numbers itself: nothing to ask for until then.
+  const test = plan ? startSession(plan) : null, ahead = test?.status === "planned";
+  const need = did("numbers") || ahead ? { ftp: false, pace: false } : lacks(athlete);
   const Go = ({ href, children, out = false }: { href: string; children: Child; out?: boolean }) => (
     <a class="btn small" href={href} {...(out ? { target: "_blank", rel: "noopener" } : {})}>
       {children}
@@ -111,6 +114,16 @@ export async function firstSteps({ env, base, owner, athlete, exec }: any, start
       go: <Go href={ICU_SETTINGS} out>Open settings</Go>,
       skip: "Done",
     },
+    ...(test
+      ? [{
+          id: "test" as const,
+          title: isNew(plan) ? "Find your zones" : "Do your first test",
+          done: did("test") || !ahead,
+          text: `Your test is on ${new Date(test.date + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}.${isNew(plan) ? " Until then your workouts are easy and go by feel, so there's nothing to set up." : ""} Watts Next reads the result and sets your workouts from it.`,
+          go: <Go href={`${base}/day/${test.date}`}>See the test</Go>,
+          skip: "Got it",
+        }]
+      : []),
     { id: "phone", title: "Put it on your phone", done: did("phone") || !!push?.subs.length, text: <PhoneText ua={ua} />, go: <Go href={`${base}/settings#notifications`}>Notifications</Go>, skip: "Done" },
   ];
   const now = steps.find((s) => !s.done);
@@ -249,7 +262,7 @@ export function SeenRows({ base, athlete, seen }: { base: string; athlete: any; 
         <Item ok title={upper(has)}>Your workouts are set from {ftp && pace && !runner && !rider ? "these" : "this"}.</Item>
       ) : (
         <Item ok={false} title={runner ? "No threshold pace yet" : rider ? "No FTP yet" : "No FTP or running pace yet"} href={`${base}/settings#${runner ? "pace" : rider ? "ftp" : "training"}`} button="Add">
-          Workouts are in % until you add {runner || rider ? "it" : "one"}. {runner ? "A recent race time is enough." : "It can wait, and without a power meter you can ride by heart rate."}
+          Workouts are in % until you add {runner || rider ? "it" : "one"}. Don't know {runner || rider ? "it" : "them"}? Your plan can start with a test that finds {runner || rider ? "it" : "them"}.
         </Item>
       )}
       {!seen.body ? null : seen.body.length ? (

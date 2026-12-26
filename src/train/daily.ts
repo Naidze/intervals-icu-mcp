@@ -20,7 +20,7 @@ import { rideByOn } from "./place.js";
 import { allSessions } from "./plan.js";
 import { perSecond, scoreRide } from "./score.js";
 import { debriefLine, debriefOf } from "./debrief.js";
-import { workoutById } from "./workouts.js";
+import { FIRST_HR_TEST, FIRST_RUN_TEST, RAMP_FTP, RAMP_TEST, workoutById } from "./workouts.js";
 import { applyZones, backfillZones, zonesOf } from "./zones.js";
 import type { Day, Env, Plan, Session } from "../types.js";
 
@@ -226,6 +226,12 @@ export async function scoreDone(env: Env, owner: any, plan: Plan, acts: any, tod
     s.actual!.score = r.score;
     s.actual!.scored = { exec: r.exec, dur: r.dur, load: r.load, power: r.power, ...(r.by ? { by: r.by } : {}), ...(r.worst ? { worst: r.worst } : {}) };
     s.actual!.v = SCORE_V;
+    // The first tests go by feel, or until you can't go on: there's nothing to score them against.
+    if ([RAMP_TEST, FIRST_HR_TEST, FIRST_RUN_TEST].includes(w.id)) {
+      s.actual!.score = null;
+      s.actual!.noscore = true;
+      delete s.actual!.scored;
+    }
     if (run) s.actual!.paced = true;
     delete s.actual!.tries;
     if (main) {
@@ -248,7 +254,9 @@ export async function scoreDone(env: Env, owner: any, plan: Plan, acts: any, tod
     const debrief = run || byHr ? null : debriefOf(w.steps, watts, hr, rideFtp);
     if (debrief) s.actual!.debrief = debriefLine(debrief);
     else delete s.actual!.debrief;
-    if ((watts?.length && rideFtp) || hr?.length || speed?.some((v) => v > 0)) await env.USERS.put(rideKey(s.date), JSON.stringify({ step: TRACE_STEP, ftp: rideFtp, w: watts?.length && rideFtp ? traceOf(watts) : [], h: hr?.length ? traceOf(hr, true) : [], ...(speed?.some((v) => v > 0) ? { v: speedTrace(speed) } : {}), ...(debrief ? { d: debrief } : {}) }), { expirationTtl: 400 * 86400 }).catch(() => null);
+    // A ramp test ridden without an FTP keeps its watts too: that's what the FTP is read from.
+    const lineFtp = rideFtp || (w.id === RAMP_TEST ? RAMP_FTP : null);
+    if ((watts?.length && lineFtp) || hr?.length || speed?.some((v) => v > 0)) await env.USERS.put(rideKey(s.date), JSON.stringify({ step: TRACE_STEP, ftp: lineFtp, w: watts?.length && lineFtp ? traceOf(watts) : [], h: hr?.length ? traceOf(hr, true) : [], ...(speed?.some((v) => v > 0) ? { v: speedTrace(speed) } : {}), ...(debrief ? { d: debrief } : {}) }), { expirationTtl: 400 * 86400 }).catch(() => null);
   }
   return due.length;
 }

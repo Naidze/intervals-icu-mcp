@@ -158,7 +158,8 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
     const time = num(m?.moving_time) || 0;
     // A short ride (a commute, a spin to the shops) never stands in for the workout: it needs half its time too.
     // The rider can still take a ride off the workout (unmatchRide).
-    const fits = !!pm || (m && time >= w.duration * MIN_TIME && (load >= w.tss * 0.5 || (!load && time >= 1800)));
+    // A test you ride until you can't go on ends early: ten minutes are enough.
+    const fits = !!pm || (m && s.start && time >= 600) || (m && time >= w.duration * MIN_TIME && (load >= w.tss * 0.5 || (!load && time >= 1800)));
     if (fits) {
       // The same ride as before, unless it was read before Intervals.icu had worked out its load.
       if (recheck && s.actual!.ids?.[0] === m.id && m.id && (s.actual!.load || !load)) continue;

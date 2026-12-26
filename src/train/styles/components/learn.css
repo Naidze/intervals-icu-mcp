@@ -1,0 +1,157 @@
+/* Lessons on Today, the Learn page and the card with a test's result (learn.tsx). */
+.lesson,
+.testcard {
+  margin: 24px 0;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.lesson > small,
+.testcard > small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.lesson h2,
+.testcard h2 {
+  margin: 2px 0 6px;
+  font-size: 18px;
+}
+.lesson p,
+.testcard p {
+  margin: 0 0 8px;
+}
+.lesson summary {
+  width: fit-content;
+  padding: 4px 0;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.lesson details p {
+  margin-top: 6px;
+}
+.tday .lesson .cardfoot {
+  margin: 10px 0 0;
+  padding-bottom: 0;
+}
+button.linkbtn {
+  margin: -8px;
+  padding: 8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+p.feel {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+.testcard {
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg));
+  border-color: transparent;
+}
+.testcard .big {
+  display: block;
+  margin: 2px 0 8px;
+  font-size: 40px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.testcard .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.testcard .acts form {
+  margin: 0;
+}
+.learn section {
+  margin: 28px 0 0;
+  max-width: 640px;
+  scroll-margin-top: 72px;
+}
+.learn section h2 {
+  margin: 0 0 6px;
+}
+.learn section p {
+  margin: 0 0 8px;
+}
+.learn .actrow {
+  margin-top: 28px;
+}
+ul.zfeel {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+ul.zfeel li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+ul.zfeel li > i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 28px;
+  border-radius: 8px;
+  color: #17191a;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+}
+ul.zfeel li > span {
+  flex: 1;
+  min-width: 0;
+}
+ul.zfeel b {
+  display: block;
+  font-weight: 600;
+}
+ul.zfeel small {
+  color: var(--muted);
+  font-size: 13px;
+}
+ul.zfeel em {
+  flex: none;
+  font-style: normal;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+ul.zfeel i.z1 {
+  background: var(--z1);
+}
+ul.zfeel i.z2 {
+  background: var(--z2);
+}
+ul.zfeel i.z3 {
+  background: var(--z3);
+}
+ul.zfeel i.z4 {
+  background: var(--z4);
+}
+ul.zfeel i.z5 {
+  background: var(--z5);
+}
+.tday .checkcard .cardfoot {
+  margin: 0;
+  padding: 10px 0;
+}
+.tday .checkcard .cardfoot:last-child {
+  padding-bottom: 0;
+}
+.checkcard .cardfoot b,
+.checkcard .cardfoot small {
+  display: block;
+}
+.checkcard .cardfoot b {
+  color: var(--ink);
+  font-size: 15px;
+}
