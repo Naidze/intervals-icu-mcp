@@ -354,7 +354,7 @@ input.lrange:focus-visible {
 }
 .zbars .z7 i,
 .zlist .z7 {
-  --zc: #b56ad8;
+  --zc: var(--z7);
   background: var(--zc);
 }
 .zbars button[aria-pressed="false"] i {
