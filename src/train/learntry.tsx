@@ -1,0 +1,355 @@
+// The Learn page's chapters: something to try in each lesson and one question at its end (learn.tsx has the lessons).
+// Everything here runs on the page; nothing the rider tries or answers is sent or kept.
+
+import type { Child } from "./jsx.js";
+import { fmtPace, hrZoneNo, zonesFor } from "./sport.js";
+import { modelById } from "./hrmodels.js";
+import { ZONE_FEEL } from "./starttest.js";
+import { FIRST_HR_TEST, FIRST_RUN_TEST, RAMP_TEST, workoutById } from "./workouts.js";
+
+export type Sport = "ride" | "run";
+/** What a rider's zones go by: watts, heart rate or pace. */
+export type By = "power" | "hr" | "pace";
+export const byOf = (sport: Sport, thr: any): By =>
+  sport === "run" ? (thr?.runBy === "hr" || (!thr?.pace && thr?.hrZones) ? "hr" : "pace") : thr?.rideBy === "hr" || (!thr?.ftp && thr?.rideHr) ? "hr" : "power";
+
+export interface TryProps {
+  sport: Sport;
+  thr: any;
+  /** The rider's own numbers for Z1 to Z5, "" while they aren't known. */
+  values: string[];
+  /** Shown while they aren't. */
+  unknown: string;
+}
+
+const Try = ({ kind, title, data, children }: { kind: string; title: string; data?: unknown; children: Child }) => (
+  <div class={`try try-${kind}`} data-try={kind} data-d={data ? JSON.stringify(data) : undefined}>
+    <small class="trytag">Try it</small>
+    <b class="tryq">{title}</b>
+    {children}
+  </div>
+);
+
+// ---------- one per lesson ----------
+
+const TALK = [
+  ["“So on Saturday we drove to the lake, had a swim, and then my sister called to say...”", "Very easy", "Right for a recovery day."],
+  ["“On Saturday we drove to the lake and had a swim. You should come next time.”", "Easy", "This is where most of your training belongs."],
+  ["“We went to the lake... Had a swim... It was good.”", "Steady", "Too hard for an easy day, even if it feels fine."],
+  ["“Lake... Good... You?”", "Hard", "Save this for the days your plan asks for it."],
+  ["“...”", "Very hard", "You can only hold this for a few minutes."],
+];
+function EasyTry() {
+  return (
+    <Try kind="talk" title="Go harder, and see what happens to your weekend story.">
+      {TALK.map(([say, name, note], i) => (
+        <div data-i={i} hidden={i !== 1}>
+          <p class="bubble">{say}</p>
+          <p class="tryout">
+            <b class={i < 2 ? "ok" : "no"}>{name}</b> {note}
+          </p>
+        </div>
+      ))}
+      <input type="range" class="lrange" min="0" max="4" step="1" value="1" aria-label="Effort" aria-valuetext={TALK[1][1]} />
+      <div class="ends" aria-hidden="true">
+        <span>Very easy</span>
+        <span>Very hard</span>
+      </div>
+    </Try>
+  );
+}
+
+const TRAINS = ["Helps you recover between harder days.", "Builds endurance. Most of your training is here.", "Lets you hold a brisk, steady effort for longer.", "Raises the effort you can hold for a long time.", "Makes your heart stronger. Done in short blocks with rest between them."];
+function ZonesTry({ sport, values, unknown }: TryProps) {
+  const zones = ZONE_FEEL(sport), known = values.some(Boolean);
+  return (
+    <Try kind="zones" title="Tap a zone.">
+      <div class="zbars">
+        {zones.map((z, i) => (
+          <button type="button" class={`z${z.id}`} data-k={i} aria-pressed={i === 1 ? "true" : "false"} aria-label={`Zone ${z.id}, ${z.name}`}>
+            <i style={`height:${[34, 50, 66, 83, 100][i]}%`}>Z{z.id}</i>
+          </button>
+        ))}
+      </div>
+      {zones.map((z, i) => (
+        <div class="zinfo" data-i={i} hidden={i !== 1}>
+          <p>
+            <b>{z.name}</b>
+            {values[i] ? <em>{values[i]}</em> : null}
+          </p>
+          <p>{z.feel}</p>
+          <p class="note">{TRAINS[i]}</p>
+        </div>
+      ))}
+      {known ? null : <p class="note">{unknown}</p>}
+    </Try>
+  );
+}
+
+function TestTry({ sport, thr }: TryProps) {
+  const by = byOf(sport, thr), w = workoutById(sport === "run" ? FIRST_RUN_TEST : by === "hr" ? FIRST_HR_TEST : RAMP_TEST);
+  // Nobody gets through all of the ramp: drawn up to where most stop.
+  const steps = (w.steps as any[]).filter((s) => !(w.id === RAMP_TEST && s.p > 128)).map((s) => ({ d: s.d, p: s.p ?? (s.from + s.to) / 2 }));
+  const last = steps.length - 1, hardFrom = w.id === RAMP_TEST ? 104 : 98;
+  const part = (s: any, i: number) => (i === 0 ? 0 : i === last ? 3 : s.p < hardFrom ? 1 : 2);
+  const go = sport === "run" ? "Jog" : "Spin";
+  const parts = [
+    ["Warm-up", `${go} along and get your legs moving. It should feel like nothing.`],
+    ["Getting harder", w.id === RAMP_TEST ? "A little more power every minute. It feels easy at first, then you stop being able to chat." : "From easy to steady. You can still say short sentences."],
+    ["The hard part", w.id === RAMP_TEST ? "Keep going until you can't hold the power any more, then stop. That's how this test is meant to end." : "Hard first, then as hard as you can hold for the last three minutes."],
+    ["Cool-down", `${go} very easily. You're done, and Watts Next reads the result by itself.`],
+  ];
+  const top = Math.max(...steps.map((s) => s.p));
+  return (
+    <Try kind="test" title="Walk through the test.">
+      <div class="tbars">
+        {parts.map(([name], k) => {
+          const mine = steps.filter((s, i) => part(s, i) === k), secs = mine.reduce((t, s) => t + s.d, 0);
+          return (
+            <button type="button" data-k={k} aria-pressed={k === 0 ? "true" : "false"} aria-label={name} style={`flex-grow:${secs}`}>
+              {mine.map((s) => (
+                <i style={`height:${Math.round((s.p / top) * 100)}%;flex-grow:${s.d}`}></i>
+              ))}
+            </button>
+          );
+        })}
+      </div>
+      {parts.map(([name, text], k) => (
+        <div data-i={k} hidden={k !== 0}>
+          <p class="tryout">
+            <b>{name}</b> {text}
+          </p>
+        </div>
+      ))}
+      <button type="button" class="ghost small" data-next>
+        Next part
+      </button>
+    </Try>
+  );
+}
+
+// The slider's number and the top of each zone as a share of it.
+function threshold(sport: Sport, thr: any) {
+  const by = byOf(sport, thr);
+  if (by === "hr") {
+    const lthr = sport === "run" ? thr?.lthr : thr?.rideLthr, max: number[] | undefined = (sport === "run" ? thr?.hrZones : thr?.rideHr)?.max;
+    const now = lthr || 160;
+    // The rider's own zones when there are any, else the usual five.
+    const own = lthr && max?.length ? max.slice(0, 5) : null;
+    const tops = own ? own.map((m) => m / now) : [...modelById("5")![sport].map((p) => p / 100 - 1 / now), 1.1];
+    return { by, own: !!lthr, now, min: Math.min(120, now), max: Math.max(195, now), step: 1, tops, name: "Threshold heart rate" };
+  }
+  const pcts = zonesFor(sport).slice(0, 5).map((z) => z.max / 100);
+  // Seconds per km, left to right from slow to fast.
+  if (by === "pace") {
+    const now = thr?.pace ? Math.round(1000 / thr.pace) : 330;
+    return { by, own: !!thr?.pace, now, min: Math.min(180, now), max: Math.max(480, now), step: 1, tops: pcts, name: "Threshold pace" };
+  }
+  const now = thr?.ftp || 200;
+  return { by, own: !!thr?.ftp, now, min: Math.min(80, now), max: Math.max(400, now), step: 1, tops: pcts, name: "FTP" };
+}
+/** Each zone's range for a threshold. The page does the same sum in LEARN_JS (zr). */
+function ranges(by: By, tops: number[], x: number): string[] {
+  const at = (t: number) => (by === "pace" ? fmtPace(x / t) : String(Math.round(x * t)));
+  return tops.map((t, i) => (by === "pace" ? (i ? `${at(tops[i - 1])} to ${at(t)}` : `slower than ${at(t)}`) : i ? `${Math.round(x * tops[i - 1]) + 1}-${at(t)}` : `up to ${at(t)}`));
+}
+const UNIT = { power: " W", hr: " bpm", pace: " /km" };
+function ThresholdTry({ sport, thr }: TryProps) {
+  const t = threshold(sport, thr), unit = UNIT[t.by], rows = ranges(t.by, t.tops, t.now);
+  const show = t.by === "pace" ? fmtPace(t.now) : String(t.now);
+  return (
+    <Try kind="thr" title="Move the number. Every zone moves with it." data={{ by: t.by, tops: t.tops, now: t.now, min: t.min, max: t.max }}>
+      <p class="bignum">
+        <span>{t.name}</span>
+        <b>
+          <i data-v>{show}</i>
+          {unit}
+        </b>
+      </p>
+      <input type="range" class="lrange plain" min={t.min} max={t.max} step={t.step} value={t.by === "pace" ? t.min + t.max - t.now : t.now} aria-label={t.name} aria-valuetext={show + unit} />
+      <ul class="zlist">
+        {rows.map((r, i) => (
+          <li>
+            <i class={`z${rows.length === 3 ? [1, 3, 5][i] : i + 1}`}>Z{i + 1}</i>
+            <span data-z>{r}</span>
+            {unit}
+          </li>
+        ))}
+      </ul>
+      <div class="trynow">
+        <span class="note">{t.own ? "It starts at your own number. Nothing here is saved." : "An example, until Watts Next knows yours."}</span>
+        <button type="button" class="linkbtn" data-reset hidden>
+          Reset
+        </button>
+      </div>
+    </Try>
+  );
+}
+
+// How hard an hour is, as a share of threshold; the easy one matches the library's easy rides and runs.
+const IF = { ride: [0.66, 0.83, 0.95], run: [0.78, 0.9, 0.97] };
+export const tssOf = (mins: number, f: number) => Math.round((mins / 60) * f * f * 100);
+/** TSS of an easy hour, to the nearest 5. */
+export const easyHour = (run: boolean) => Math.round(tssOf(60, IF[run ? "run" : "ride"][0]) / 5) * 5;
+function LoadTry({ sport }: TryProps) {
+  return (
+    <Try kind="tss" title="Build a workout and see what it costs you." data={IF[sport]}>
+      <p class="bignum">
+        <span data-time>1 h</span>
+        <b>
+          <i data-v>{tssOf(60, IF[sport][0])}</i> TSS
+        </b>
+      </p>
+      <div class="meter" aria-hidden="true">
+        <i style={`width:${tssOf(60, IF[sport][0]) / 2}%`}></i>
+      </div>
+      <div class="ends" aria-hidden="true">
+        <span>0</span>
+        <span>100 = an hour all-out</span>
+        <span>200</span>
+      </div>
+      <div class="pick" role="group" aria-label="Effort">
+        {["Easy", "Steady", "Hard"].map((n, i) => (
+          <button type="button" data-k={i} aria-pressed={i ? "false" : "true"}>
+            {n}
+          </button>
+        ))}
+      </div>
+      <input type="range" class="lrange plain" min="20" max="120" step="10" value="60" aria-label="Length" aria-valuetext="1 h" />
+      <div class="ends" aria-hidden="true">
+        <span>20 min</span>
+        <span>2 h</span>
+      </div>
+    </Try>
+  );
+}
+
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+function RestTry() {
+  return (
+    <Try kind="rest" title="This week is hard every day. Tap days to rest.">
+      <svg viewBox="0 0 280 96" role="img" aria-label="How strong you feel through the week">
+        <line x1="0" x2="280" y1="48" y2="48" />
+        <path d="" />
+        <circle r="4.5" cx="0" cy="48" />
+      </svg>
+      <div class="week">
+        {DAYS.map((d, i) => (
+          <button type="button" data-k={i} aria-pressed="false" aria-label={`${d}: hard`}>
+            <i aria-hidden="true"></i>
+            {d.slice(0, 1)}
+          </button>
+        ))}
+      </div>
+      <p class="tryout" data-out aria-live="polite"></p>
+      <p class="note">The line is how strong you are that day, against where you started. A simplified picture.</p>
+    </Try>
+  );
+}
+export const TRY: Record<string, (p: TryProps) => Child> = { easy: EasyTry, zones: ZonesTry, test: TestTry, threshold: ThresholdTry, load: LoadTry, rest: RestTry };
+
+// ---------- the question at the end ----------
+
+interface Question {
+  q: string;
+  /** [answer, what to say to it]; the first is the right one here, `order` is how they're shown. */
+  a: [string, string][];
+  order: number[];
+}
+export function questionFor(id: string, sport: Sport, by: By): Question {
+  const run = sport === "run", ride = run ? "run" : "ride";
+  const all: Record<string, Question> = {
+    easy: {
+      q: `You're on an easy ${ride} and a friend asks about your weekend. What should happen?`,
+      a: [["You tell the whole story", "If you can chat, it's easy enough."], ["You manage a few words", "That's too hard for an easy day. Slow down until you can chat."], ["You shake your head and breathe", "That's a very hard effort. Slow right down on easy days."]],
+      order: [1, 0, 2],
+    },
+    zones: {
+      q: "Your workout says 40 minutes in Z2. How should that feel?",
+      a: [["Easy, you could talk all the way", "Z2 is easy on purpose, and it's where endurance comes from."], ["Hard, a few words at a time", "That's Z4. Z2 is much easier: full sentences."], ["Like nothing, a walk in the park", "That's Z1. Z2 takes a bit more, but you can still talk."]],
+      order: [2, 1, 0],
+    },
+    test: {
+      q: "You stop the test earlier than you hoped. What now?",
+      a: [["Use the result as it is", "It's where you are today, and your workouts will fit you."], ["Add a bit to the number", "Then every zone is too hard, easy days too. Use the real number."], ["Do it again tomorrow", "You'd be tired and get a lower number. Use this one, the next test will show the progress."]],
+      order: [1, 2, 0],
+    },
+    threshold:
+      by === "hr"
+        ? {
+            q: "You've trained for two months and got fitter. What do you notice?",
+            a: [["You go faster at the same heart rate", "Your threshold heart rate hardly moves, but you do more with it."], ["Your threshold heart rate is much higher", "It stays about the same. What changes is how fast you go at it."], ["Your zones no longer matter", "They still fit: the same heart rate now takes you further."]],
+            order: [1, 0, 2],
+          }
+        : {
+            q: `You've trained for two months and your ${run ? "threshold pace got faster" : "FTP went up"}. What happens to your zones?`,
+            a: [[run ? "They all get faster" : "They all move up", `They're worked out from ${run ? "it" : "your FTP"}, so your workouts keep up with you.`], ["Nothing, zones are fixed", `They're worked out from your ${run ? "threshold pace" : "FTP"}, so they move with it.`], ["Only Z5 changes", "All of them move, the easy ones too."]],
+            order: [1, 0, 2],
+          },
+    load: {
+      q: "Which one has the higher TSS?",
+      a: [[`Two easy hours`, `About ${tssOf(120, IF[sport][0])}, against ${tssOf(60, IF[sport][1])} for the steady hour. Long and easy adds up.`], ["One steady hour", `That's about ${tssOf(60, IF[sport][1])}. Two easy hours are about ${tssOf(120, IF[sport][0])}: long and easy adds up.`], ["They're the same", `Two easy hours are about ${tssOf(120, IF[sport][0])}, one steady hour about ${tssOf(60, IF[sport][1])}.`]],
+      order: [1, 2, 0],
+    },
+    rest: {
+      q: "It's a rest day, but you feel great. What's best?",
+      a: [["Rest anyway", "Feeling great means the rest is working. A walk or some stretching is fine."], [`A hard ${ride}, while it lasts`, "Tempting, but you'd start the next hard day tired. Keep the rest."], [`Twice as long tomorrow`, "Big jumps are how people get hurt. Rest today and do tomorrow as planned."]],
+      order: [1, 0, 2],
+    },
+  };
+  return all[id];
+}
+export function Quiz({ id, sport, thr }: { id: string; sport: Sport; thr: any }) {
+  const { q, a, order } = questionFor(id, sport, byOf(sport, thr));
+  return (
+    <fieldset class="quiz">
+      <legend>
+        <small>Quick check</small>
+        {q}
+      </legend>
+      {order.map((k) => (
+        <button type="button" data-ok={k ? undefined : ""} data-say={a[k][1]} aria-pressed="false">
+          {a[k][0]}
+        </button>
+      ))}
+      <p class="quizout" role="status"></p>
+    </fieldset>
+  );
+}
+
+// ---------- the page's script ----------
+
+export const LEARN_JS = `(function(){
+function all(e,s){return Array.prototype.slice.call(e.querySelectorAll(s))}
+function pick(t,k){all(t,"[data-k]").forEach(function(b){b.setAttribute("aria-pressed",String(+b.dataset.k===k))});all(t,"[data-i]").forEach(function(d){d.hidden=+d.dataset.i!==k})}
+function fill(r){r.style.setProperty("--at",(r.value-r.min)/(r.max-r.min))}
+function pace(s){s=Math.round(s);return Math.floor(s/60)+":"+("0"+s%60).slice(-2)}
+var run={
+talk:function(t){var r=t.querySelector("input");r.oninput=function(){pick(t,+r.value);r.setAttribute("aria-valuetext",t.querySelector('[data-i="'+r.value+'"] .tryout b').textContent)}},
+zones:function(t){all(t,"[data-k]").forEach(function(b){b.onclick=function(){pick(t,+b.dataset.k)}})},
+test:function(t){var bs=all(t,"[data-k]"),n=t.querySelector("[data-next]"),at=0;
+function go(k){at=k;pick(t,k);n.textContent=k===bs.length-1?"From the start":"Next part"}
+bs.forEach(function(b,i){b.onclick=function(){go(i)}});n.onclick=function(){go((at+1)%bs.length)}},
+thr:function(t,d){var r=t.querySelector("input"),v=t.querySelector("[data-v]"),x=t.querySelector("[data-reset]"),z=all(t,"[data-z]"),p=d.by==="pace";
+function flip(n){return p?d.min+d.max-n:n}
+function draw(){var n=flip(+r.value),o=p?pace(n):String(n);v.textContent=o;r.setAttribute("aria-valuetext",o+v.nextSibling.textContent);x.hidden=n===d.now;fill(r);
+z.forEach(function(e,i){var a=d.tops[i],b=d.tops[i-1];e.textContent=p?(i?pace(n/b)+" to "+pace(n/a):"slower than "+pace(n/a)):(i?Math.round(n*b)+1+"-"+Math.round(n*a):"up to "+Math.round(n*a))})}
+r.oninput=draw;x.onclick=function(){r.value=flip(d.now);draw()};draw()},
+tss:function(t,d){var r=t.querySelector("input"),k=0;
+function draw(){var m=+r.value,h=Math.floor(m/60),s=Math.round(m/60*d[k]*d[k]*100),o=((h?h+" h ":"")+(m%60?m%60+" min":"")).trim();
+t.querySelector("[data-v]").textContent=s;t.querySelector("[data-time]").textContent=o;r.setAttribute("aria-valuetext",o);t.querySelector(".meter i").style.width=Math.min(100,s/2)+"%";fill(r)}
+r.oninput=draw;all(t,"[data-k]").forEach(function(b){b.onclick=function(){k=+b.dataset.k;pick(t,k);draw()}});draw()},
+rest:function(t){var bs=all(t,"[data-k]"),out=t.querySelector("[data-out]"),names=bs.map(function(b){return b.getAttribute("aria-label").split(":")[0]});
+function draw(){var tired=0,fit=0,hard=0,y=[0];
+bs.forEach(function(b,i){var rest=b.getAttribute("aria-pressed")==="true";b.setAttribute("aria-label",names[i]+": "+(rest?"rest":"hard"));
+if(rest){var got=Math.min(tired,1.5);if(tired<=3)fit+=got*.9;tired-=got}else{tired++;hard++}y.push(fit-tired)});
+var pts=y.map(function(v,i){return[Math.round(i*272/7)+2,Math.round(48-Math.max(-7,Math.min(4,v))*(v<0?6:10))]}),e=pts[7],end=y[7];
+t.querySelector("path").setAttribute("d","M"+pts.map(function(q){return q.join(" ")}).join("L"));var c=t.querySelector("circle");c.setAttribute("cx",e[0]);c.setAttribute("cy",e[1]);
+var m=!hard?["","Fresh, but no fitter","With no training there's nothing to rest from."]:end<=-2?["no","Worn out","The hard days pile up faster than you recover."]:end<=0?["no","Still tired","A little more rest and the training pays off."]:end<1.5?["ok","A little fitter","There's room for more, with rest after it."]:["ok","Fitter than on Monday","Each hard day had time to pay off."];
+t.dataset.end=m[0];out.innerHTML='<b class="'+m[0]+'">'+m[1]+"</b> "+m[2]}
+bs.forEach(function(b){b.onclick=function(){b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));draw()}});draw()}};
+all(document,"[data-try]").forEach(function(t){run[t.dataset.try](t,t.dataset.d?JSON.parse(t.dataset.d):null)});
+all(document,".quiz").forEach(function(f){var bs=all(f,"button"),o=f.querySelector(".quizout");bs.forEach(function(b){b.onclick=function(){var ok="ok"in b.dataset;
+bs.forEach(function(x){x.setAttribute("aria-pressed",String(x===b));x.classList.toggle("right","ok"in x.dataset)});
+o.innerHTML="<b></b> ";o.firstChild.textContent=ok?"Right.":"Not quite.";o.appendChild(document.createTextNode(b.dataset.say))}})});
+})()`;
