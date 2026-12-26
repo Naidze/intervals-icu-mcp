@@ -27,7 +27,7 @@ export function zonesOf(a: any): Zones | null {
   if (Array.isArray(a?.icu_zone_times)) {
     // Z1, Z2... in order; "SS" (sweet spot) overlaps Z3 and Z4, so it isn't a zone of its own.
     const all = a.icu_zone_times.filter((z: any) => /^Z\d+$/.test(z?.id || "")).map((z: any) => secs(z.secs));
-    // Everything above Z5 is Z6 (Anaerobic) in Watts Next.
+    // Zones a rider added above Z7 count as Z7.
     const p = [...all.slice(0, POWER_ZONES - 1), ...(all.length >= POWER_ZONES ? [all.slice(POWER_ZONES - 1).reduce((t: number, v: number) => t + v, 0)] : [])];
     if (some(p)) {
       out.p = p;
@@ -78,12 +78,15 @@ export function inOwnZones(z: Zones | null | undefined, tops: number[] | null | 
 }
 
 const FIELDS = "id,icu_ftp,icu_zone_times,icu_power_zones,icu_hr_zone_times,icu_hr_zones";
+// Which reading of older workouts a plan has had. 2: power in seven zones (before, Z7 was added to Z6).
+const FILLED = 2;
+const stale = (z: Zones | null | undefined) => !z || z.p?.length === 6;
 /** Once per plan: the zones of workouts and sessions older than the week every ride check reads. */
 export async function backfillZones(owner: any, plan: Plan, today: Day, timeoutMs = 5000) {
-  if (plan.zonesFilled) return;
+  if (plan.zonesFilled === FILLED) return;
   const missing = [
-    ...allSessions(plan).filter((s) => s.status === "done" && s.actual?.ids?.length && !s.actual.zones).map((s) => s.date),
-    ...Object.entries(plan.extras || {}).filter(([, l]: [string, any]) => l.some((x: any) => x.id && !x.zones)).map(([d]) => d),
+    ...allSessions(plan).filter((s) => s.status === "done" && s.actual?.ids?.length && stale(s.actual.zones)).map((s) => s.date),
+    ...Object.entries(plan.extras || {}).filter(([, l]: [string, any]) => l.some((x: any) => x.id && stale(x.zones))).map(([d]) => d),
   ].sort();
   if (missing.length) {
     const acts = await withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${missing[0]}&newest=${today}&fields=${FIELDS}`), timeoutMs, "zones").catch(() => null);
@@ -92,9 +95,9 @@ export async function backfillZones(owner: any, plan: Plan, today: Day, timeoutM
     const byId = new Map(acts.map((a: any) => [a.id, a]));
     for (const list of Object.values(plan.extras || {}) as any[][])
       for (const x of list) {
-        const z = !x.zones && x.id ? zonesOf(byId.get(x.id)) : null;
+        const z = stale(x.zones) && x.id ? zonesOf(byId.get(x.id)) : null;
         if (z) x.zones = z;
       }
   }
-  plan.zonesFilled = true;
+  plan.zonesFilled = FILLED;
 }

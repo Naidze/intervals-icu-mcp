@@ -12,7 +12,7 @@ export const SPORTS = {
 };
 export const sportOf = (w: any) => (w?.sport === "run" ? "run" : "ride");
 
-// Zones, colour classes z1..z6. Cycling: % FTP (Coggan). Running: % of threshold speed, close to Intervals.icu's
+// Zones, colour classes z1..z7. Cycling: % FTP (Coggan's seven). Running: % of threshold speed, close to Intervals.icu's
 // default pace zones (Friel): easy running sits around 75-87%, marathon pace about 90%, threshold 95-100%.
 export const ZONE_SETS: Record<string, { id: number; name: string; max: number; }[]> = {
   ride: [
@@ -21,7 +21,8 @@ export const ZONE_SETS: Record<string, { id: number; name: string; max: number; 
     { id: 3, name: "Tempo", max: 90 },
     { id: 4, name: "Threshold", max: 105 },
     { id: 5, name: "VO2max", max: 120 },
-    { id: 6, name: "Anaerobic", max: Infinity },
+    { id: 6, name: "Anaerobic", max: 150 },
+    { id: 7, name: "Neuromuscular", max: Infinity },
   ],
   run: [
     { id: 1, name: "Recovery", max: 74 },
@@ -214,7 +215,7 @@ function rideHrUnits(zones: any, lthr: number | null) {
     ramp: (a: any, b: any): string | null => (max ? `up to ${max[n(Math.max(a, b)) - 1]} bpm` : null),
     // What stands in for "65%": the heart rate zone.
     pct: (p: number, d?: number) => (byFeel(p, d) ? "Hard" : `Z${n(p)}`),
-    // The legend's range for one of the six colours.
+    // The legend's range for one of the zone colours.
     rangeOf: (z: number) => (z > 5 ? "by feel" : max ? bpm(hrZoneNo(z, max.length)) : ""),
     // A block is as tall as the top of its zone, and a heart rate sits where it is in its zone, so a line that stays
     // just under the block is on target.

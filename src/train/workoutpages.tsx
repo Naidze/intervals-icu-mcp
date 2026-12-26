@@ -38,7 +38,7 @@ const LENGTHS: [string, string, number, number][] = [
 
 // Each type's dot has the colour of the zone its hard part is in, like the graphs below. No dot for tests.
 const CAT_ZONE: Record<string, number> = {
-  recovery: 1, endurance: 2, tempo: 3, sweetspot: 3, threshold: 4, vo2max: 5, anaerobic: 6, sprint: 6, openers: 5,
+  recovery: 1, endurance: 2, tempo: 3, sweetspot: 3, threshold: 4, vo2max: 5, anaerobic: 6, sprint: 7, openers: 5,
   walkrun: 1, easy: 2, long: 2, steady: 3, race: 4, hills: 5, speed: 6,
 };
 

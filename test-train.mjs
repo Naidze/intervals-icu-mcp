@@ -5915,12 +5915,19 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     icu_hr_zones: [149, 166, 173, 185, 190, 196, 205], icu_hr_zone_times: [1482, 1185, 413, 4, 0, 0, 0],
   };
   const z = zonesOf(act);
-  assert(z.p.join() === "2161,509,18,26,92,288" && z.pTop.join() === "121,165,198,232,265", "zones: Z6 takes in Z7, sweet spot is left out, tops in watts");
+  assert(z.p.join() === "2161,509,18,26,92,278,10" && z.pTop.join() === "121,165,198,232,265,331", "zones: all seven, sweet spot is left out, tops in watts");
   assert(z.h.join() === "1482,1185,413,4,0,0,0" && z.hTop.join() === "149,166,173,185,190,196", "zones: heart rate with its bpm limits");
   assert(zonesOf({ id: "x" }) === null && zonesOf({ icu_zone_times: null, icu_hr_zone_times: [0, 0] }) === null, "zones: nothing without data");
+  const { zoneExec } = await import("./src/train/score.js");
+  const { zoneLegend } = await import("./src/train/graph.js");
+  const easy = workoutById("end-120").steps, ex = (l) => JSON.stringify(zoneExec(easy, l));
+  assert(zoneExec(easy, [900, 4000, 900, 600, 400, 300, 100]).exec < 0.9 && ex([900, 4000, 900, 600, 400, 300, 100]) === ex([900, 4000, 900, 600, 400, 400]), "zones: a steady ride scores the same in seven zones as in six");
+  const lg = zoneLegend([{ d: 60, p: 150 }, { d: 10, p: 190 }]);
+  assert(lg.includes("Z6 anaerobic 121-150%") && lg.includes("Z7 neuromuscular &gt;150%"), "legend: Z6 up to 150%, Z7 above");
+  assert(zoneLegend([{ d: 60, p: 120 }], null, "run").includes("Z6 speed &gt;112%"), "legend: runs keep six zones");
   const html = render(ZonesFold({ z }));
-  assert(html.includes("Power mostly Z1") && html.includes("122–165 W") && html.includes("over 265 W") && html.includes("36 min") && html.includes("&lt;1%"), "zones row: ranges, times and shares");
-  assert((html.match(/<li/g) || []).length === 11, "zones row: heart rate zones above the last one reached are left out");
+  assert(html.includes("Power mostly Z1") && html.includes("122–165 W") && html.includes("266–331 W") && html.includes("over 331 W") && html.includes("var(--z7)") && html.includes("36 min") && html.includes("&lt;1%"), "zones row: ranges, times and shares");
+  assert((html.match(/<li/g) || []).length === 12, "zones row: heart rate zones above the last one reached are left out");
   assert(!render(ZonesFold({ z: { h: z.h } })).includes("Power") && ZonesFold({ z: undefined }) === null, "zones row: heart rate alone, or no row at all");
   const mk = () => ({ weeks: [{ start: "2026-12-07", sessions: [{ date: "2026-12-10", workoutId: "th-3x10", status: "done", actual: { ids: ["z1"] } }] }], extras: { "2026-12-09": [{ id: "g1", kind: "gym" }] } });
   const p = mk();
@@ -5940,6 +5947,15 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const calls = asked.length;
   await backfillZones(who, old, "2026-12-22");
   assert(asked.length === calls, "zones: only once");
+  // Read before Z7 was a zone of its own: read again, once.
+  const six = mk();
+  Object.assign(six, { zonesFilled: true });
+  six.weeks[0].sessions[0].actual.zones = { p: [2161, 509, 18, 26, 92, 288] };
+  six.extras["2026-12-09"] = [{ id: "z1", kind: "ride", zones: { p: [2161, 509, 18, 26, 92, 288] } }];
+  await backfillZones(who, six, "2026-12-22");
+  assert(six.weeks[0].sessions[0].actual.zones.p[6] === 10 && six.extras["2026-12-09"][0].zones.p[6] === 10 && asked.length === calls + 1, "zones: rides kept with six zones are read again");
+  await backfillZones(who, six, "2026-12-22");
+  assert(asked.length === calls + 1, "zones: and only once");
   globalThis.fetch = keep;
 }
 

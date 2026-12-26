@@ -17,7 +17,7 @@ const share = (v: number, total: number) => {
 function Bars({ title, list, tops, unit }: { title: string; list: number[]; tops?: number[]; unit: string }) {
   const total = list.reduce((t, v) => t + v, 0), top = Math.max(...list);
   // Three zones (easy, moderate, hard) take the colours of easy, threshold and VO2max riding.
-  const colour = (i: number) => (list.length === 3 ? [2, 4, 5][i] : Math.min(i + 1, 6));
+  const colour = (i: number) => (list.length === 3 ? [2, 4, 5][i] : Math.min(i + 1, 7));
   // The first five always, higher ones up to the last that was reached.
   const n = Math.max(Math.min(5, list.length), ...list.map((v, i) => (v > 0 ? i + 1 : 0)));
   return (

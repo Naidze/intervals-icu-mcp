@@ -28,6 +28,9 @@ svg .z5 {
 svg .z6 {
   fill: var(--z6);
 }
+svg .z7 {
+  fill: var(--z7);
+}
 svg text {
   font:
     12px system-ui,
@@ -170,6 +173,9 @@ i.sw.z5 {
 }
 i.sw.z6 {
   background: var(--z6);
+}
+i.sw.z7 {
+  background: var(--z7);
 }
 /* A part of the plan that wasn't ridden (ride graph lined up with the plan). */
 svg .gskip {

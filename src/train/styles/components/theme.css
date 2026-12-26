@@ -15,6 +15,7 @@
   --z4: #e2b52b;
   --z5: #ec8432;
   --z6: #d9473f;
+  --z7: #b56ad8;
   --gtext: #454b4f;
 }
 @media (prefers-color-scheme: dark) {
@@ -34,6 +35,7 @@
     --z4: #e9c03f;
     --z5: #f39447;
     --z6: #e9594f;
+    --z7: #b56ad8;
     --gtext: #c9cfcd;
   }
 }

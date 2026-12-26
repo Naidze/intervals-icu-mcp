@@ -1,6 +1,6 @@
 // Graph of a workout as inline SVG (power for rides, pace for runs), plus the step list under it.
 // The functions take `u`: the units from sport.js unitsFor(sport, thresholds), or a plain FTP number for a ride.
-// Blocks are coloured by zone through CSS classes z1..z6 (colours live in the page CSS, so dark mode works).
+// Blocks are coloured by zone through CSS classes z1..z7 (colours live in the page CSS, so dark mode works).
 
 import { render, type Child } from "./jsx.js";
 import { asUnits, fmtPace, sportOf, unitsFor } from "./sport.js";
@@ -405,7 +405,7 @@ export function ZoneLegend({ steps, units = null, sport = "ride" }: { steps: Ste
   const u = asUnits(units, sport);
   const Z = u.zones;
   const used = new Set(flatten(steps).map((s: any) => segZone(s, u)));
-  const range = (z: any) => u.rangeOf ? u.rangeOf(z.id) : (z.id === 1 ? `<${z.max + 1}%` : z.id === 6 ? `>${Z[4].max}%` : `${Z[z.id - 2].max + 1}-${z.max}%`);
+  const range = (z: any) => u.rangeOf ? u.rangeOf(z.id) : (z.id === 1 ? `<${z.max + 1}%` : z.id === Z.length ? `>${Z[z.id - 2].max}%` : `${Z[z.id - 2].max + 1}-${z.max}%`);
   return (
     <ul class="legend">
       {Z.filter((z: any) => used.has(z.id)).map((z: any) => (

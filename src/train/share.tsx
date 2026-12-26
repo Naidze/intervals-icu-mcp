@@ -13,7 +13,7 @@ import { fmtPace, sportOf, zoneIn } from "./sport.js";
 import { flatten, workoutById } from "./workouts.js";
 import { scoreText } from "./score.js";
 
-/** What the card shows. bars: heights 0-1; zones: 1-6 (zone colour) or 0 (heart rate colour). */
+/** What the card shows. bars: heights 0-1; zones: 1-7 (zone colour) or 0 (heart rate colour). */
 export interface ShareCard {
   sport: "ride" | "run" | "session";
   kicker: string;
@@ -220,9 +220,9 @@ var D=JSON.parse(document.getElementById('share-data').textContent);
 var cv=document.getElementById('sharecv'),box=document.getElementById('sharebox'),msg=document.getElementById('sharemsg');
 var st={look:'dark',pos:'bottom',img:null};
 var FONT='system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
-var ZL=['#d9473f','#9aa0a6','#4a7fe0','#3aa565','#e2b52b','#ec8432','#d9473f'],ZD=['#e9594f','#8b9297','#5b8ff0','#4cb977','#e9c03f','#f39447','#e9594f'],
+var ZL=['#d9473f','#9aa0a6','#4a7fe0','#3aa565','#e2b52b','#ec8432','#d9473f','#b56ad8'],ZD=['#e9594f','#8b9297','#5b8ff0','#4cb977','#e9c03f','#f39447','#e9594f','#b56ad8'],
 // On the green card (the app icon's gradient): the zone colours brighter, heart rate bars white.
-ZG=['#fff','#b9c4c0','#7fb2ff','#6fe0a0','#ffd34d','#ff9d4d','#ff6b5e'];
+ZG=['#fff','#b9c4c0','#7fb2ff','#6fe0a0','#ffd34d','#ff9d4d','#ff6b5e','#dda6ff'];
 var LOOK={dark:{bg:'rgba(24,27,27,.94)',inset:'rgba(255,255,255,.06)',ink:'#f2f4f3',mute:'rgba(242,244,243,.62)',z:ZD},
 light:{bg:'rgba(255,255,255,.95)',inset:'rgba(23,25,26,.05)',ink:'#17191a',mute:'#676d70',z:ZL},
 clear:{bg:null,inset:null,ink:'#fff',mute:'rgba(255,255,255,.85)',z:ZD,shadow:1},
