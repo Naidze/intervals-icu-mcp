@@ -1,5 +1,5 @@
 // A new rider's first days: the setup guide on the page that asks how they want to train, what Watts Next can already read (on Set up), and a
-// short list of first steps on top of Today until they're done or skipped.
+// card on top of Today with the next step of that guide, until they're all done or skipped.
 //
 // KV train:start { at, done: [step ids], off, keys }: made when the owner approves a rider (approveRider, rider.ts), so only
 // new riders ever have one. A step is done when the data says so, or when the rider says so. Its wording follows the
@@ -36,6 +36,11 @@ export async function loadStart(env: Env): Promise<Start | null> {
   const s = await env.USERS.get<any>(START_KEY, "json").catch(() => null);
   return s && !s.off ? { at: s.at, done: Array.isArray(s.done) ? s.done : [] } : null;
 }
+/** The same for the setup guide, which keeps its ticks when the card on Today is gone. */
+export async function loadTicks(env: Env): Promise<Start | null> {
+  const s = await env.USERS.get<any>(START_KEY, "json").catch(() => null);
+  return s && { at: s.at, done: Array.isArray(s.done) ? s.done : [], off: !!s.off };
+}
 const saveStart = (env: Env, s: Start) => env.USERS.put(START_KEY, JSON.stringify(s));
 
 /** Tick a step off. Nothing happens for riders without first steps. */
@@ -56,100 +61,136 @@ export async function toldOfKeys(env: Env) {
   await saveStart(env, { at: s?.at || new Date().toISOString(), done: s?.done || [], off: s ? !!s.off : true, keys: true });
 }
 
-// ---------- the list on Today ----------
+// ---------- the list: whole in the setup guide (setup.tsx), its next step on Today ----------
 
-interface Step {
-  id: StepId | "goal";
+export interface Step {
+  id: StepId;
+  at: string; // its place in the setup guide: /setup#at
   title: string;
+  tag: string; // under the title while it's open
   done: boolean;
-  text?: Child;
-  go?: Child; // the button that does it
-  skip?: string; // the button that ticks it off
+  skipped?: boolean; // ticked by the rider, not by the data
+  waits?: boolean; // nothing to do now: the plan's test finds the numbers
+  text: Child;
+  go?: Child; // for steps that aren't done in the guide: the button that does it
+  skip: string; // the button that ticks it off
+}
+export interface StepsFor {
+  base: string;
+  owner?: any;
+  athlete: any;
+  claudeKey?: string | null;
+  start: Start | null; // null: not a new rider
+  plan?: any;
+  sport?: string | null; // for riders without a plan; null when unknown
+  push: any;
+  ua: string;
 }
 
-/** The list for Today, or null when there's nothing (left) to show. plan or prefs: how they train. ua: the browser.
+/** Which numbers are missing for what they train. */
+function lacks(athlete: any, sport?: string | null) {
+  const a = athlete || {}, speed = a.runPace || a.myPace, hr = a.rideBy === "hr";
+  if (!sport) return { ftp: !a.ftp && !speed && !rideHrZones(a), pace: false };
+  return { ftp: sport !== "run" && ((!hr || a.meterIn) && !a.ftp || ((hr || a.meterIn) && !rideHrZones(a))), pace: sport !== "ride" && !speed };
+}
+const sportOf = (plan: any, sport?: string | null) => (plan ? (isRunGoal(plan.goal) ? "run" : "ride") : sport);
+
+/** Everything to set up, in the order of the guide. New riders also get a few steps for their first days. */
+export function setupSteps({ base, owner, athlete, claudeKey, start, plan, sport, push, ua }: StepsFor): Step[] {
+  const did = (id: StepId) => !!start?.done.includes(id);
+  // First days: until the list is over; what was ticked by then stays.
+  const early = (id: StepId) => !!start && (!start.off || did(id));
+  const doing = sportOf(plan, sport), need = lacks(athlete, doing), sends: string[] = athlete?.sendsTo || [];
+  // A plan that starts with a test finds the numbers itself: nothing to ask for until then.
+  const test = plan ? startSession(plan) : null, ahead = test?.status === "planned";
+  const missing = [need.ftp ? (athlete?.rideBy === "hr" || (athlete?.meterIn && athlete.ftp) ? "threshold heart rate" : "FTP") : "", need.pace ? "running pace" : ""].filter(Boolean);
+  const numbers = !missing.length;
+  const steps: Step[] = [
+    {
+      id: "device",
+      at: "connect",
+      title: "Connect your devices",
+      tag: "Needed",
+      done: did("device") || sends.length > 0,
+      text: `Connect ${doing === "run" ? "Garmin, COROS, Suunto or another watch" : "Garmin, Wahoo, Zwift, MyWhoosh or another app"}, so your training comes in and your workouts go out.`,
+      skip: "Done",
+    },
+    {
+      id: "numbers",
+      at: "numbers",
+      title: "Set your numbers",
+      tag: ahead && !numbers ? "Your first test finds them" : "Needed, or do a test",
+      done: numbers || did("numbers"),
+      skipped: !numbers,
+      waits: ahead && !numbers,
+      text: `Add your ${missing.join(" and ")}, so your workouts fit you. A guess is fine to start with.`,
+      skip: "Skip",
+    },
+    { id: "garmin", at: "garmin", title: "Add your Garmin key", tag: "Optional, Garmin only", done: did("garmin") || !!owner?.garminKey, skipped: !owner?.garminKey, text: "Optional, if you have a Garmin. It adds Body Battery, stress and Garmin-style readiness.", skip: "Skip" },
+    { id: "claude", at: "claude", title: "Add your Anthropic key", tag: "Optional, for a quicker coach", done: did("claude") || !!claudeKey, skipped: !claudeKey, text: "Optional. The free AI is sometimes slow or busy. With your own key the coach chat uses Claude, usually for under $1 a month.", skip: "Skip" },
+    { id: "phone", at: "phone", title: "Put it on your phone", tag: "Optional", done: did("phone") || !!push?.subs?.length, text: <PhoneText ua={ua} />, skip: "Done" },
+  ];
+  // Daily suggestions have no check-in on Today.
+  if (plan && early("checkin"))
+    steps.push({ id: "checkin", at: "checkin-how", title: "Say how you feel each morning", tag: "On Today", done: did("checkin"), text: "Today's workout can get easier after a bad night.", go: <a class="btn small" href={`${base}/#checkin`} onclick={TO_CHECKIN}>Check in</a>, skip: "Skip" });
+  // Power only indoors: how to switch a ride. Using the switch ticks it off.
+  if (athlete?.meterIn && doing !== "run" && early("rides"))
+    steps.push({ id: "rides", at: "rides", title: "Switch a ride when you go outside", tag: "On the ride", done: did("rides"), text: `Your rides are set for ${athlete.rideBy === "hr" ? "outdoors, in bpm. On the trainer today? Tap Indoors on the ride and it changes to watts" : "indoors, in watts. Riding outside today? Tap Outdoors on the ride and it changes to bpm"}. Your calendar follows.`, skip: "Got it" });
+  // Taken off on its day page: ticked, like a step that's skipped here.
+  if ((test || plan?.intro?.off) && early("test")) {
+    const day = test ? new Date(test.date + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }) : "";
+    steps.push({
+      id: "test",
+      at: "test",
+      title: isNew(plan) ? "Find your zones" : "Do your first test",
+      tag: day,
+      done: did("test") || !ahead,
+      text: test ? `Your test is on ${day}.${isNew(plan) ? " Until then your workouts are easy and go by feel, so there's nothing to set up." : ""} Watts Next reads the result and sets your workouts from it.` : "You took the test off your plan.",
+      go: test ? <a class="btn small" href={`${base}/day/${test.date}`}>See the test</a> : undefined,
+      skip: "Got it",
+    });
+  }
+  return steps;
+}
+export const nextStep = (steps: Step[]) => steps.find((s) => !s.done && !s.waits);
+
+/** How far they are. */
+export function StepsDone({ steps }: { steps: Step[] }) {
+  const all = steps.filter((s) => s.done || !s.waits), n = all.filter((s) => s.done).length;
+  return (
+    <div class="lprog">
+      <span class="lprog-bar" aria-hidden="true">
+        {all.map((_, i) => (
+          <i class={i < n ? "on" : undefined} />
+        ))}
+      </span>
+      <span>
+        {n} of {all.length} done
+      </span>
+    </div>
+  );
+}
+
+/** The card on Today, or null when there's nothing (left) to do. plan or prefs: how they train. ua: the browser.
  *  warm: fetched ahead, so nothing is asked from Intervals.icu. */
 export async function firstSteps({ env, base, owner, athlete, exec, claudeKey }: any, start: Start | null, { plan = null, prefs = null, ua = "", warm = false }: { plan?: any; prefs?: Prefs | null; ua?: string; warm?: boolean }) {
   if (!start) return null;
-  const did = (id: StepId) => start.done.includes(id);
+  const sport = prefs?.sport || "ride", did = (id: StepId) => start.done.includes(id);
   // Just back from connecting a device in Intervals.icu, or from setting the FTP there: don't wait for the hourly read.
-  const sport = plan ? (isRunGoal(plan.goal) ? "run" : "ride") : prefs?.sport || "ride";
-  const noFtp = (a: any) => (a?.rideBy !== "hr" || a?.meterIn) && !a?.ftp;
-  const lacks = (a: any) => ({ ftp: sport !== "run" && (noFtp(a) || ((a?.rideBy === "hr" || a?.meterIn) && !rideHrZones(a))), pace: sport !== "ride" && !(a?.runPace || a?.myPace) });
-  // Riders who do both have a step for each number.
-  const paceId = sport === "both" ? "pace" : "numbers";
-  const linked = (a: any) => !!a?.sendsTo?.length;
-  const open = (a: any) => (!did("device") && !linked(a)) || (!did("numbers") && lacks(a).ftp) || (!did(paceId) && lacks(a).pace);
-  if (owner && !warm && open(athlete) && Date.now() - (athlete?.at || 0) > 60e3) athlete = (await withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null)) || athlete;
+  const need = lacks(athlete, sportOf(plan, sport));
+  const open = (!did("device") && !athlete?.sendsTo?.length) || (!did("numbers") && (need.ftp || need.pace));
+  if (owner && !warm && open && Date.now() - (athlete?.at || 0) > 60e3) athlete = (await withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null)) || athlete;
   const push = did("phone") ? null : await loadPush(env).catch(() => null);
-
-  // A plan that starts with a test finds the numbers itself: nothing to ask for until then.
-  const test = plan ? startSession(plan) : null, ahead = test?.status === "planned";
-  const need = lacks(athlete);
-  const Go = ({ href, children }: { href: string; children: Child }) => (
-    <a class="btn small" href={href}>
-      {children}
-    </a>
-  );
-  const steps: Step[] = [
-    { id: "goal", title: plan ? "Set your goal" : "Choose how you train", done: true },
-    // Ticked for riders who have the number already: a step never leaves the list once it's done.
-    ...(sport === "run" || (ahead && need.ftp)
-      ? []
-      : [
-          (need.ftp ? !noFtp(athlete) : athlete?.rideBy === "hr" && !athlete.meterIn)
-            ? { id: "numbers" as const, title: "Set your threshold heart rate", done: did("numbers") || !need.ftp, text: `Your ${athlete.meterIn ? "outdoor " : ""}rides only say Z1 to Z5 until Watts Next knows it. A guess is the highest heart rate you could hold for an hour.`, go: <Go href={`${base}/settings#ridetargets`}>Set it</Go>, skip: "Skip" }
-            : { id: "numbers" as const, title: "Set your FTP", done: did("numbers") || !need.ftp, text: "Your rides are in % until Watts Next knows it. A guess is about 95% of your best 20 minutes. No power meter, or only on your trainer? Say so under Ride targets in Settings.", go: <Go href={`${base}/settings#ftp`}>Set FTP</Go>, skip: "Skip" },
-        ]),
-    ...(sport === "ride" || (ahead && need.pace)
-      ? []
-      : [{ id: paceId, title: "Set your running pace", done: did(paceId) || !need.pace, text: "Your runs are in % until Watts Next knows your threshold pace. A recent race time is enough.", go: <Go href={`${base}/settings#pace`}>Set pace</Go>, skip: "Skip" } satisfies Step]),
-    // Power only indoors: how to switch a ride. Using the switch ticks it off.
-    ...(athlete?.meterIn && sport !== "run"
-      ? [{ id: "rides" as const, title: "Switch a ride when you go outside", done: did("rides"), text: `Your rides are set for ${athlete.rideBy === "hr" ? "outdoors, in bpm. On the trainer today? Tap Indoors on the ride and it changes to watts" : "indoors, in watts. Riding outside today? Tap Outdoors on the ride and it changes to bpm"}. Your calendar follows.`, skip: "Got it" }]
-      : []),
-    // Daily suggestions have no check-in on Today.
-    ...(plan
-      ? [{ id: "checkin" as const, title: "Say how you feel each morning", done: did("checkin"), text: "Today's workout can get easier after a bad night.", go: <a class="btn small" href="#checkin" onclick={TO_CHECKIN}>Check in</a>, skip: "Skip" }]
-      : []),
-    {
-      id: "device",
-      title: sport === "run" ? "Get workouts on your watch" : "Get workouts on your bike computer or watch",
-      done: did("device") || linked(athlete),
-      text: (
-        <>
-          Connect {sport === "run" ? "Garmin, COROS, Suunto or another watch" : "Garmin, Wahoo, Zwift, MyWhoosh or another app"} in Intervals.icu. The setup guide has the steps for each.{" "}
-          {plan ? `Your next ${SYNC_DAYS} days then show up there.` : "What you send from Today then shows up there."}
-        </>
-      ),
-      go: <Go href={`${base}/setup#connect`}>Show me how</Go>,
-      skip: "Done",
-    },
-    { id: "garmin", title: "Add your Garmin key", done: did("garmin") || !!owner?.garminKey, text: "Optional, if you have a Garmin. It adds Body Battery, stress and Garmin-style readiness.", go: <Go href={`${base}/setup#garmin`}>Show me how</Go>, skip: "Skip" },
-    { id: "claude", title: "Make your coach quicker", done: did("claude") || !!claudeKey, text: "Optional. The free AI is sometimes slow or busy. With your own Anthropic key the chat uses Claude, usually for under $1 a month.", go: <Go href={`${base}/setup#claude`}>Show me how</Go>, skip: "Skip" },
-    ...(test
-      ? [{
-          id: "test" as const,
-          title: isNew(plan) ? "Find your zones" : "Do your first test",
-          done: did("test") || !ahead,
-          text: `Your test is on ${new Date(test.date + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}.${isNew(plan) ? " Until then your workouts are easy and go by feel, so there's nothing to set up." : ""} Watts Next reads the result and sets your workouts from it.`,
-          go: <Go href={`${base}/day/${test.date}`}>See the test</Go>,
-          skip: "Got it",
-        }]
-      : []),
-    // Taken off on its day page: ticked, like a step that's skipped here.
-    ...(!test && plan?.intro?.off ? [{ id: "test" as const, title: isNew(plan) ? "Find your zones" : "Do your first test", done: true }] : []),
-    { id: "phone", title: "Put it on your phone", done: did("phone") || !!push?.subs.length, text: <PhoneText ua={ua} />, go: <Go href={`${base}/settings#notifications`}>Notifications</Go>, skip: "Done" },
-  ];
-  const now = steps.find((s) => !s.done);
+  const steps = setupSteps({ base, owner, athlete, claudeKey, start, plan, sport, push, ua });
+  const now = nextStep(steps);
   if (!now) {
-    // All done: the list doesn't come back when, say, notifications are turned off later.
+    // All done: the card doesn't come back when, say, notifications are turned off later.
     const off = saveStart(env, { ...start, off: true, keys: true }).catch(() => null);
     if (exec?.waitUntil) exec.waitUntil(off);
     else await off;
     return null;
   }
-  return <StepList base={base} steps={steps} now={now} />;
+  return <NextStep base={base} steps={steps} now={now} />;
 }
 
 // The check-in sits under Today's Morning tab.
@@ -170,41 +211,32 @@ export function PhoneText({ ua }: { ua: string }) {
   );
 }
 
-function StepList({ base, steps, now }: { base: string; steps: Step[]; now: Step }) {
+function NextStep({ base, steps, now }: { base: string; steps: Step[]; now: Step }) {
   return (
     <section class="fsteps" aria-labelledby="fs-h">
       <div class="fs-top">
-        <h2 id="fs-h">First steps</h2>
+        <h2 id="fs-h">
+          <a href={`${base}/setup`}>Set up Watts Next</a>
+        </h2>
         <form method="post" action={`${base}/first-steps`}>
           <button class="fs-off" type="submit" name="do" value="off">
             Skip all
           </button>
         </form>
       </div>
-      <ol>
-        {steps.map((s, i) => (
-          <li class={s.done ? "did" : s === now ? "now" : undefined} {...(s === now ? { "aria-current": "step" } : {})}>
-            <i aria-hidden="true">{s.done ? "✓" : i + 1}</i>
-            <div>
-              <b>
-                {s.title}
-                {s.done ? <span class="fs-sr"> (done)</span> : null}
-              </b>
-              {s === now ? (
-                <>
-                  <p>{s.text}</p>
-                  <form method="post" action={`${base}/first-steps`}>
-                    {s.go}
-                    <button class="ghost small" type="submit" name="step" value={s.id}>
-                      {s.skip}
-                    </button>
-                  </form>
-                </>
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ol>
+      <StepsDone steps={steps} />
+      <h3>Next: {now.title}</h3>
+      <p>{now.text}</p>
+      <form method="post" action={`${base}/first-steps`}>
+        {now.go || (
+          <a class="btn small" href={`${base}/setup#${now.at}`}>
+            Show me how
+          </a>
+        )}
+        <button class="ghost small" type="submit" name="step" value={now.id}>
+          {now.skip}
+        </button>
+      </form>
     </section>
   );
 }

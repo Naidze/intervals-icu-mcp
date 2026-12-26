@@ -95,7 +95,7 @@ function pageKeys(path: string, day: string) {
     "/coach": ["train:chat"],
     "/about-you": ["train:brain"],
     "/settings": ["train:push", "train:vapid"],
-    "/setup": ["train:push"],
+    "/setup": ["train:push", "train:start"],
   };
   const d = path.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
   if (path.startsWith("/workouts")) return [...PAGE_KEYS, "train:figure", "train:kit", "train:gym", ...(/\/go$|\/exercise\//.test(path) ? ["train:weights"] : [])];
@@ -404,8 +404,9 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/test" && method === "POST") return testAction(ctx, await readForm(request), today);
   if (path === "/setup" && method === "GET") return setupGuide(ctx, today, request.headers.get("user-agent") || "");
   if (path === "/first-steps" && method === "POST") {
-    if (!ctx.isOwner) await stepAction(env, await readForm(request));
-    return redirect(base + "/");
+    const form = await readForm(request);
+    if (!ctx.isOwner) await stepAction(env, form);
+    return redirect(base + (form.get("back") === "setup" ? "/setup" : "/"));
   }
   if (path === "/news" && method === "POST") {
     const form = await readForm(request), learn = form.get("learn"), setup = form.get("setup");

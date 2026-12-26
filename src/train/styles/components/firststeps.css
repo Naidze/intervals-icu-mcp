@@ -28,21 +28,32 @@ button.fs-off {
   font-size: 14px;
   font-weight: 500;
 }
-.fsteps ol {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.fs-top h2 a {
+  color: inherit;
+  text-decoration: none;
 }
-.fsteps li {
+.fsteps .lprog {
+  margin: 0 0 14px;
+}
+.fsteps h3 {
+  margin: 0 0 2px;
+  font-size: 16px;
+}
+.fsteps h3 + p {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.fsteps h3 ~ form {
   display: flex;
-  gap: 12px;
-  padding: 7px 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
 }
-.fsteps li > div {
-  flex: 1;
-  min-width: 0;
+.fs-tick {
+  margin: 16px 0 0;
 }
-.fsteps li > i,
 .seen > i {
   flex: none;
   display: grid;
@@ -57,32 +68,10 @@ button.fs-off {
   font-weight: 700;
   line-height: 1;
 }
-.fsteps li b {
-  font-weight: 500;
-  color: var(--muted);
-}
-.fsteps li.now b {
-  font-weight: 650;
-  color: var(--ink);
-}
-.fsteps li.now > i,
-.fsteps li.did > i,
 .seen.have > i {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
-}
-.fsteps li p {
-  margin: 2px 0 10px;
-  color: var(--muted);
-  font-size: 14px;
-}
-.fsteps li form {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 6px;
 }
 .fs-sr {
   position: absolute;
