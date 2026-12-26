@@ -141,7 +141,7 @@ function sessionCard(l: any, date: string, traces: any): ShareCard {
   };
 }
 
-/** The Share page: the card's preview, its look (dark, light, clear), an optional photo, and Share / Copy / Save. */
+/** The Share page: the card's preview, its look (dark, light, clear, green), an optional photo, and Share / Copy / Save. */
 export function sharePage(base: string, card: ShareCard, back: string) {
   const json = JSON.stringify(card).replace(/</g, "\\u003c");
   return trainPage(
@@ -158,6 +158,7 @@ export function sharePage(base: string, card: ShareCard, back: string) {
             <button type="button" role="radio" aria-checked="true" data-v="dark">Dark</button>
             <button type="button" role="radio" aria-checked="false" data-v="light">Light</button>
             <button type="button" role="radio" aria-checked="false" data-v="clear">Clear</button>
+            <button type="button" role="radio" aria-checked="false" data-v="green">Green</button>
           </div>
           <div class="seg" role="radiogroup" aria-label="Place on the photo" data-opt="pos" hidden>
             <button type="button" role="radio" aria-checked="false" data-v="top">Top</button>
@@ -219,10 +220,13 @@ var D=JSON.parse(document.getElementById('share-data').textContent);
 var cv=document.getElementById('sharecv'),box=document.getElementById('sharebox'),msg=document.getElementById('sharemsg');
 var st={look:'dark',pos:'bottom',img:null};
 var FONT='system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
-var ZL=['#d9473f','#9aa0a6','#4a7fe0','#3aa565','#e2b52b','#ec8432','#d9473f'],ZD=['#e9594f','#8b9297','#5b8ff0','#4cb977','#e9c03f','#f39447','#e9594f'];
+var ZL=['#d9473f','#9aa0a6','#4a7fe0','#3aa565','#e2b52b','#ec8432','#d9473f'],ZD=['#e9594f','#8b9297','#5b8ff0','#4cb977','#e9c03f','#f39447','#e9594f'],
+// On the green card (the app icon's gradient): the zone colours brighter, heart rate bars white.
+ZG=['#fff','#b9c4c0','#7fb2ff','#6fe0a0','#ffd34d','#ff9d4d','#ff6b5e'];
 var LOOK={dark:{bg:'rgba(24,27,27,.94)',inset:'rgba(255,255,255,.06)',ink:'#f2f4f3',mute:'rgba(242,244,243,.62)',z:ZD},
 light:{bg:'rgba(255,255,255,.95)',inset:'rgba(23,25,26,.05)',ink:'#17191a',mute:'#676d70',z:ZL},
-clear:{bg:null,inset:null,ink:'#fff',mute:'rgba(255,255,255,.85)',z:ZD,shadow:1}};
+clear:{bg:null,inset:null,ink:'#fff',mute:'rgba(255,255,255,.85)',z:ZD,shadow:1},
+green:{bg:['#1f8260','#125640'],inset:'rgba(0,0,0,.16)',ink:'#fff',mute:'rgba(255,255,255,.84)',z:ZG,brand:1}};
 function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
 ${LOGO_JS}function lines(c,t,max,n){var w=String(t).split(/\\s+/),out=[],cur='';for(var i=0;i<w.length;i++){var s=cur?cur+' '+w[i]:w[i];if(c.measureText(s).width>max&&cur){out.push(cur);cur=w[i];}else cur=s;}if(cur)out.push(cur);
 if(out.length>n){out=out.slice(0,n);var l=out[n-1];while(l&&c.measureText(l+'…').width>max)l=l.slice(0,-1);out[n-1]=l.replace(/\\s+$/,'')+'…';}return out;}
@@ -233,7 +237,7 @@ c.font='750 '+Math.round(54*k)+'px '+FONT;var tl=lines(c,D.title,iw,2);
 var S=order.map(function(i){return D.stats[i];}),gh=hasBars?220*k:0,rows=Math.ceil(S.length/2);
 var H=p+(hasBars?gh+44*k:0)+34*k+18*k+tl.length*64*k+30*k+rows*128*k+16*k+40*k+p;
 if(!draw){c.restore();return H;}
-if(L.bg){c.fillStyle=L.bg;rr(c,0,0,W,H,48*k);c.fill();}
+if(L.bg){var bg=L.bg;if(L.brand){bg=c.createLinearGradient(0,0,0,H);bg.addColorStop(0,L.bg[0]);bg.addColorStop(1,L.bg[1]);}c.fillStyle=bg;rr(c,0,0,W,H,48*k);c.fill();}
 if(L.shadow){c.shadowColor='rgba(0,0,0,.45)';c.shadowBlur=18*k;c.shadowOffsetY=2*k;}
 if(hasBars){if(L.inset){c.fillStyle=L.inset;rr(c,p,yy,iw,gh,26*k);c.fill();}
 var n=D.bars.length,ip=22*k,bw=(iw-2*ip)/n,gap=Math.min(bw*0.34,8*k),bh=gh-2*ip;
@@ -248,7 +252,7 @@ for(var s=0;s<S.length;s++){var cx=p+(s%2)*(iw/2),cy=yy+Math.floor(s/2)*128*k;
 c.fillStyle=L.mute;c.font='600 '+Math.round(26*k)+'px '+FONT;c.fillText(S[s][0],cx,cy+28*k);
 c.fillStyle=L.ink;c.font='750 '+Math.round(56*k)+'px '+FONT;c.fillText(S[s][1],cx,cy+92*k);}
 yy+=rows*128*k+16*k;
-var m=40*k;logo(c,p,yy,m);
+var m=40*k;logo(c,p,yy,m,L.brand);
 c.fillStyle=L.ink;c.font='700 '+Math.round(30*k)+'px '+FONT;c.fillText('Watts Next',p+m+16*k,yy+30*k);
 c.restore();return H;}
 function draw(){var c=cv.getContext('2d');
