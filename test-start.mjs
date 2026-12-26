@@ -227,7 +227,12 @@ for (const thr of [{}, { ftp: 200 }, { rideBy: "hr", rideHr: { max: [120, 140, 1
   const half = await main({}, "ride", l2);
   assert(half.includes("1 of 6 done") && /id="zones" name="lesson" open/.test(half) && !/id="easy" name="lesson" open/.test(half), "the page goes on at the next lesson");
   assert((await go("rest")) === "/learn#zones" && (await go("rest")) === "/learn#zones", "it goes round to the ones left out, and twice is once");
-  for (const id of ["zones", "test", "threshold"]) await go(id);
+  await go("zones");
+  // The page sends lessons it couldn't save before together.
+  const both = form({ do: "read", id: "test", back: "learn" });
+  both.append("id", "threshold"); both.append("id", "nonsense");
+  await learnAction({ env, base: "" }, both, TODAY);
+  assert((await loadLearn(env)).read.join() === "easy,rest,zones,test,threshold", "several at once");
   assert((await go("load")) === "/learn" && (await main({}, "ride", await loadLearn(env))).includes("6 of 6 done"), "all done");
 }
 {

@@ -474,7 +474,34 @@ bs.forEach(function(x){x.setAttribute("aria-pressed",String(x===b));x.classList.
 o.innerHTML="<b></b> ";o.firstChild.textContent=ok?"Right.":"Not quite.";o.appendChild(document.createTextNode(b.dataset.say))}})});
 // A chapter that opens goes to the top of the screen. Opening it closes another one, which may be above it: first it is
 // put back where it was tapped, then it moves up from there.
+var how=matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth";
+function up(h,y){scrollBy({top:h.getBoundingClientRect().top-y,behavior:"instant"});h.parentNode.scrollIntoView({block:"start",behavior:how})}
 all(document,".lsn > summary").forEach(function(h){h.addEventListener("click",function(){var d=h.parentNode,y=h.getBoundingClientRect().top;if(d.open)return;
-requestAnimationFrame(function(){if(!d.open)return;scrollBy({top:h.getBoundingClientRect().top-y,behavior:"instant"});
-d.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"})})})});
+requestAnimationFrame(function(){if(d.open)up(h,y)})})});
+// Done ticks the lesson off and opens the next one at once; it's saved behind that, and tried again when the connection
+// fails. ids: done but not saved yet. They go out together, one request at a time, so none overwrites another.
+var ls=all(document,".lsn"),ids=[],busy=0,tries=0,timer,note;
+function left(d){var i=ls.indexOf(d);return ls.slice(i+1).concat(ls.slice(0,i)).filter(function(x){return !x.classList.contains("did")})[0]}
+function name(d){return d.querySelector("summary b").textContent}
+function say(on){if(note)note.remove();note=null;if(!on)return;note=document.createElement("p");note.className="note";note.setAttribute("role","status");
+note.textContent="Not saved yet, there's no connection to Watts Next. Keep this page open, it tries again by itself.";
+var o=document.querySelector(".lsn[open] .lsn-in");if(o)o.prepend(note);else document.querySelector(".lprog").after(note)}
+function save(){clearTimeout(timer);if(busy||!ids.length)return;busy=1;var now=ids.slice(),b=new URLSearchParams({do:"read",back:"learn"}),stop=new AbortController(),t=setTimeout(function(){stop.abort()},15000);
+now.forEach(function(i){b.append("id",i)});
+fetch(save.to,{method:"POST",body:b,credentials:"same-origin",cache:"no-store",redirect:"manual",keepalive:true,signal:stop.signal}).then(function(r){
+if(r.status===401||r.status===403)return location.reload();if(r.type!=="opaqueredirect"&&!r.ok)throw r.status;
+ids=ids.filter(function(i){return now.indexOf(i)<0});busy=tries=0;say(0);document.dispatchEvent(new Event("wn-saved"));save()}).catch(function(){
+busy=0;if(++tries>1)say(1);timer=setTimeout(save,Math.min(30000,500*Math.pow(2,tries)))}).finally(function(){clearTimeout(t)})}
+addEventListener("online",save);addEventListener("pagehide",save);
+all(document,".lsn form.actrow").forEach(function(f){f.addEventListener("submit",function(e){if(e.defaultPrevented)return;e.preventDefault();
+var d=f.closest(".lsn"),h=d.querySelector("summary"),s=document.createElement("span"),n=left(d),y=n&&n.firstElementChild.getBoundingClientRect().top;
+d.classList.add("did");h.querySelector("i").textContent="\u2713";s.className="fs-sr";s.textContent="Done";h.append(s);f.remove();
+var k=ls.filter(function(x){return x.classList.contains("did")}).length;
+all(document,".lprog-bar i").forEach(function(b,i){b.classList.toggle("on",ls[i].classList.contains("did"))});
+document.querySelector(".lprog > span:last-child").textContent=k+" of "+ls.length+" done";
+ls.forEach(function(x){var b=x.querySelector("form.actrow b"),q=b&&left(x);if(b)b.textContent=q?"Next: "+name(q):"That's the last one"});
+d.open=false;if(n){n.open=true;up(n.firstElementChild,y);n.firstElementChild.focus({preventScroll:true})}
+else{document.querySelector(".learn > .sub").textContent=document.querySelector(".learn").dataset.all;all(document,".learn > form.actrow").forEach(function(x){x.remove()});scrollTo({top:0,behavior:how})}
+history.replaceState(null,"",location.pathname+(n?"#"+n.id:""));if(note)say(1);
+save.to=f.getAttribute("action");ids.push(d.id);save()})});
 })()`;

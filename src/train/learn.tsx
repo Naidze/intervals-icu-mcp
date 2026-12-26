@@ -176,6 +176,7 @@ function nextAfter(id: string, read: string[]): string {
   return [...LESSONS.slice(i + 1), ...LESSONS.slice(0, i)].find((x) => !read.includes(x.id))?.id || "";
 }
 
+const ALL_DONE = "You've done all six. Open any of them again whenever you like.";
 export function learnPage({ base, thr }: any, plan: Plan | null, prefsSport: string | undefined, l: Learn | null, today: Day) {
   const run = plan ? isRunGoal(plan.goal) : prefsSport === "run", sport: Sport = run ? "run" : "ride";
   const test = startSession(plan);
@@ -187,9 +188,9 @@ export function learnPage({ base, thr }: any, plan: Plan | null, prefsSport: str
   return trainPage(
     base,
     "Learn",
-    <div class="tday learn">
+    <div class="tday learn" data-all={ALL_DONE}>
       <h1>Learn the basics</h1>
-      <p class="sub">{n === all ? "You've done all six. Open any of them again whenever you like." : "Six short lessons, with something to try in each."}</p>
+      <p class="sub">{n === all ? ALL_DONE : "Six short lessons, with something to try in each."}</p>
       <div class="lprog">
         <span class="lprog-bar" aria-hidden="true">
           {LESSONS.map((x) => (
@@ -223,16 +224,16 @@ export function learnPage({ base, thr }: any, plan: Plan | null, prefsSport: str
   );
 }
 
-/** POST /learn: a lesson read (do=read, id), all of them off or on again. */
+/** POST /learn: a lesson read (do=read, id; the Learn page may send several), all of them off or on again. */
 export async function learnAction({ env, base }: any, form: any, today: Day) {
   const act = form.get("do"), onPage = form.get("back") === "learn", to = redirect(base + (onPage ? "/learn" : "/"));
   const l = await loadLearn(env);
-  const id = LESSONS.find((x) => x.id === form.get("id"))?.id;
+  const ids: string[] = form.getAll("id").filter((i: any) => LESSONS.some((x) => x.id === i)), id = ids.at(-1);
   if (act === "read" && id && onPage) {
     // Riders who never asked for lessons can follow them here too: that doesn't turn them on for Today.
     const was = l || { at: today, read: [], off: true };
-    const read = was.read.includes(id) ? was.read : [...was.read, id];
-    if (read !== was.read) await saveLearn(env, { ...was, read, day: today });
+    const read = [...new Set([...was.read, ...ids])];
+    if (read.length > was.read.length) await saveLearn(env, { ...was, read, day: today });
     const next = nextAfter(id, read);
     return redirect(`${base}/learn${next ? "#" + next : ""}`);
   }

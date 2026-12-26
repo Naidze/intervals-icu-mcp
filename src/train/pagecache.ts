@@ -51,21 +51,25 @@ async function check(path,was){
 function show(e,path,text,headers,fresh){
   const t=bare(text),job=fresh?Promise.resolve({live:live(text)}):check(path,t);
   shown.set(path,job);e.waitUntil(job);return new Response(t,{headers})}
+// Phones drop idle connections, and the first request on a dropped one fails. A page is asked for a second time then; a
+// form isn't, since the server may have it already.
+const again=r=>fetch(r).catch(()=>new Promise(ok=>setTimeout(ok,400)).then(()=>fetch(r)));
+const off=async r=>{const a=await caches.match(OFF);return r.method==="GET"?a:new Response((await a.text()).replace("<body>",'<body class="sent">'),{headers:a.headers})};
 async function page(e){
   const r=e.request,u=new URL(r.url),path=u.pathname;shown.delete(path);
-  if(r.method!=="GET"){await forget();try{return await fetch(r)}finally{await forget()}}
-  if(u.search){await drop(path).catch(()=>{});return fetch(r)}
+  if(r.method!=="GET"){await forget().catch(()=>{});try{return await fetch(r)}finally{await forget().catch(()=>{})}}
+  if(u.search){await drop(path).catch(()=>{});return again(r)}
   const hit=await kept(path,HOUR).catch(()=>null);
   if(hit)return show(e,path,await hit.text(),hit.headers,swapped.delete(path));
   if(loads.has(path)){const f=await loads.get(path);if(f.text&&!f.old)return show(e,path,f.text,f.headers)}
-  const n=ep,a=await fetch(r);
+  const n=ep,a=await again(r);
   if(a.ok&&a.headers.get(KEEP)==="1"){const c=a.clone();e.waitUntil(c.text().then(t=>keep(path,t,c.headers,n)).catch(()=>{}))}
   return a}
 async function warm(paths){for(const p of paths)if(!(await kept(p,WARM_AGE))){const f=await load(p,1);if(f.down||(f.gone&&!f.next))return}}
 self.addEventListener("fetch",e=>{
   const r=e.request,u=new URL(r.url);
   if((u.pathname+"/").startsWith(B+"/mcp/"))return;
-  if(r.mode==="navigate")return e.respondWith(page(e).catch(()=>caches.match(OFF)));
+  if(r.mode==="navigate")return e.respondWith(page(e).catch(()=>off(r)));
   if(r.method==="GET"||u.origin!==self.location.origin||!u.pathname.startsWith(B+"/"))return;
   if(u.pathname===B+"/rides/check")return e.respondWith(fetch(r).then(async a=>{const o=await a.clone().json().catch(()=>null);if(o&&o.changed)await forget();return a}));
   e.waitUntil(forget())});
@@ -79,7 +83,7 @@ self.addEventListener("message",e=>{
 
 /** On every page with the navigation: asks whether the copy on screen is still right and swaps it when it isn't (never
  * while you're typing, a sheet is open or you've pressed a button), marks a tapped tab at once, and has the pages the
- * tabs lead to fetched ahead. Does nothing without the service worker. */
+ * tabs lead to fetched ahead (again after a page saved something by itself, "wn-saved"). Does nothing without the service worker. */
 export const PAGES_JS = `(function(){var sw=navigator.serviceWorker,path=location.pathname,off=0;
 document.addEventListener('click',function(e){var t=e.target.closest&&e.target.closest('a,button');if(!t)return;if(t.tagName==='BUTTON'){if(!t.hasAttribute('popovertarget'))off=1;return;}
 if(e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey||!t.closest('nav.tabs'))return;
@@ -96,4 +100,5 @@ if(sw.startMessages)sw.startMessages();
 sw.controller.postMessage({wn:'shown',path:path});
 function warm(){var l=[];document.querySelectorAll('nav.tabs a,.snav a').forEach(function(a){var p=a.pathname;if(a.getClientRects().length&&p!==path&&!/\\/(settings|day\\/.*)$/.test(p)&&l.indexOf(p)<0)l.push(p);});
 if(l.length&&sw.controller)sw.controller.postMessage({wn:'warm',paths:l});}
-addEventListener('load',function(){setTimeout(warm,600);});})();`;
+addEventListener('load',function(){setTimeout(warm,600);});
+document.addEventListener('wn-saved',function(){sw.controller&&sw.controller.postMessage({wn:'forget'});clearTimeout(warm.t);warm.t=setTimeout(warm,600);});})();`;
