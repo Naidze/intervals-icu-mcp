@@ -140,7 +140,7 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
   const u = asUnits(units, sport);
   // By heart rate a block is as tall as the top of its zone: a line that stays just under it is on target.
   const segs = flatten(steps).filter((s: any) => s.d > 0).map((s: any) => (u.zoneTop && s.p != null ? { ...s, p: u.zoneTop(s.p, s.d) } : s));
-  const rp = ride?.w?.length && ride.ftp ? ride.w.map((v) => (v / ride.ftp!) * 100) : null;
+  const rp = !u.zoneTop && ride?.w?.length && ride.ftp ? ride.w.map((v) => (v / ride.ftp!) * 100) : null;
   const rv = !rp && u.sport === "run" && ride?.v?.some((v) => v > 0) ? ride.v : null;
   const thrSpeed: number | null = rv ? u.meters?.(1, 100) || null : null;
   const rstep = ride?.step || 30;
@@ -291,7 +291,7 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
       if (!bare) for (const v of [lo, hi]) hrAxis.push(<text class="ghrl" x={W - Rm} y={f(yh(v) + (v === lo ? -4 : 12))}>{v} bpm</text>);
     }
   }
-  const label = u.sport === "run" ? "Pace" : u.hrP ? "Heart rate" : "Power";
+  const label = u.sport === "run" ? "Pace" : u.zoneTop ? "Heart rate" : "Power";
   if (compact) {
     return (
       <svg class="graph compact" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${label} profile`}>
@@ -301,7 +301,7 @@ export function PowerGraph({ steps, units, compact = false, hero, ride = null, s
   }
 
   const axes: Child[] = [];
-  if (u.hrP) [27, 65, 82, 97, 112].forEach((p, i) => p < yMax - 3 && axes.push(<text class="gy" x={L - 6} y={f(y(p) + 4)}>Z{i + 1}</text>));
+  if (u.zoneMarks) for (const m of u.zoneMarks) m.p < yMax - 3 && axes.push(<text class="gy" x={L - 6} y={f(y(m.p) + 4)}>{m.name}</text>);
   else for (const p of [0, 50, 100]) axes.push(<text class="gy" x={L - 6} y={f(y(p) + 4)}>{p}%</text>);
   axes.push(<line class="gftp" x1={L} x2={W - Rm} y1={f(y(100))} y2={f(y(100))} />);
   // A run's work blocks sit right at the line with their paces above it, so its label goes in the top margin.

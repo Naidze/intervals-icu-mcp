@@ -21,7 +21,7 @@ import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, sugg
 import { dailyHome, setupPage } from "./suggestpage.js";
 import { GARMIN_MODEL, garminZones, modelById, modelZones, ownZones, validZones } from "./hrmodels.js";
 import { pushZones, restoreZones } from "./hrsync.js";
-import { athleteInfo, getOwner, riderFor, runHrZones, setMyPace, setOwner, setRunBy, thresholds } from "./owner.js";
+import { athleteInfo, getOwner, refreshAthlete, rideByOf, rideHrZones, riderFor, runHrZones, setMyPace, setOwner, setRideBy, setRunBy, thresholds } from "./owner.js";
 import { SPORTS, parsePace, parseTime, sportOf, thresholdFromRace } from "./sport.js";
 import { homeWithPlan } from "./todaypage.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, weekPage, endPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
@@ -52,7 +52,8 @@ import { loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { setNight } from "./night.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookReady } from "./webhook.js";
-import { toIntervalsText, useCustom, workoutById } from "./workouts.js";
+import { changeRideTargets } from "./ridetargets.js";
+import { exportBy, toIntervalsText, useCustom, workoutById } from "./workouts.js";
 import { canRecord, cleanLog, loadWeights, recordGym, saveWeights } from "./gymlog.js";
 import { followPage } from "./gymfollow.js";
 import { gymPlanPage, kitChanged, saveGymPlan } from "./gymplanpage.js";
@@ -73,7 +74,7 @@ const DAILY = "Updating a plan for today", MORNING = "The morning update of a pl
 const PUBLIC_GET = new Set(["/offline", "/figure.js", "/sw.js", "/manifest.webmanifest"]);
 // What every page reads: the plan and the settings loadPlan reads with it, the athlete info, the phone tabs (side
 // nav) and the owner's saved Claude key.
-const PAGE_KEYS = ["train:plan", "train:athlete", "train:runpace", "train:runby", "train:hrzones", "train:tabs", "train:claude-key"];
+const PAGE_KEYS = ["train:plan", "train:athlete", "train:runpace", "train:runby", "train:rideby", "train:hrzones", "train:tabs", "train:claude-key"];
 
 // And what each page reads on top. day: today where the rider is; a wrong guess only costs a read.
 function pageKeys(path: string, day: string) {
@@ -391,7 +392,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     const plan = await loadPlan(env);
     // First plan: the form is filled in from the last 90 days on Intervals.icu.
     const hist = !plan && owner ? await history(owner, today) : null;
-    return newPlanPage(base, today, "", hist ? historyPrev(hist) : null, plan, hasCoachAI(env), hist);
+    return newPlanPage(base, today, "", hist ? historyPrev(hist) : null, plan, hasCoachAI(env), hist, athlete);
   }
   if (path === "/suggest/setup" && method === "GET") {
     const st = await loadSuggest(env);
@@ -399,8 +400,13 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   }
   if (path === "/suggest/setup" && method === "POST") {
     const st = await loadSuggest(env);
-    const prefs = prefsFromForm(await readForm(request));
+    const form = await readForm(request);
+    const prefs = prefsFromForm(form);
     if ("error" in prefs) return setupPage(ctx, st, null, prefs.error);
+    // What rides go by, when this rider does any.
+    const ride = prefs.sport === "run" ? null : rideByOf(form);
+    if (ride) await setRideBy(env, ride.meter, ride.by);
+    if ((ride?.by || athlete?.rideBy) === "hr") prefs.hr = true;
     st.prefs = prefs;
     delete st.picks[today]; // picked again with the new preferences
     await saveSuggest(env, st, today);
@@ -652,6 +658,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   }
   if (path === "/settings" && method === "GET") return settingsPage({ ...ctx, today });
   if (path === "/settings/delete" && method === "POST" && !ctx.isOwner) return deleteMyData(request, ctx);
+  if (path === "/settings/ride" && method === "POST") return saveRideTargets(ctx, await readForm(request), today);
   if (path === "/settings/pace" && method === "POST") return savePace(ctx, await readForm(request));
   if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await readForm(request));
   if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await readForm(request));
@@ -708,7 +715,7 @@ async function sendSuggestion(ctx: any, w: Workout, date: string) {
     start_date_local: `${date}T00:00:00`,
     type: SPORTS[sportOf(w)].type,
     name: w.name,
-    description: `${w.about}\n\n${toIntervalsText(w.steps, { sport: sportOf(w), pace: ctx.thr?.pace, by: ctx.thr?.runBy, hrZones: ctx.thr?.hrZones })}`,
+    description: `${w.about}\n\n${toIntervalsText(w.steps, exportBy(sportOf(w), ctx.thr))}`,
     external_id: `train-daily-${date}`,
   };
   await intervals(ctx.owner.cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([event]) });
@@ -752,7 +759,7 @@ async function sendWorkout(ctx: any, w: Workout, form: any) {
     start_date_local: `${date}T00:00:00`,
     type: SPORTS[sportOf(w)].type,
     name: w.name,
-    description: `${w.about}\n\n${toIntervalsText(w.steps, { sport: sportOf(w), pace: ctx.thr?.pace, by: ctx.thr?.runBy, hrZones: ctx.thr?.hrZones })}`,
+    description: `${w.about}\n\n${toIntervalsText(w.steps, exportBy(sportOf(w), ctx.thr))}`,
     external_id: `train-${date}-${w.id}`,
   };
   try {
@@ -812,6 +819,32 @@ async function useSession(ctx: any, s: GymSession, form: any, today: string) {
   }
   await savePlan(env, plan);
   return redirect(`${base}/day/${date}?msg=${encodeURIComponent(note)}`);
+}
+
+// What rides go by (power or heart rate), or the threshold heart rate of a rider without zones: it's set in
+// Intervals.icu, and the zones follow from it (5 zones, % of threshold).
+async function saveRideTargets({ env, base, athlete, owner }: any, form: any, today: string) {
+  const back = (q: string) => redirect(`${base}/settings?${q}#ridetargets`);
+  if (form.get("lthr") != null) {
+    const lthr = Math.round(Number(form.get("lthr")));
+    if (!(lthr >= 100 && lthr <= 230)) return back("lthrerr=bad");
+    if (!owner) return back("lthrerr=failed");
+    try {
+      await applyThresholds(owner.cred, { lthr });
+      const now = await refreshAthlete(env, owner);
+      if (!rideHrZones(now)) await pushZones(env, owner.cred, now, { model: "5" });
+    } catch (e: any) {
+      console.log("threshold heart rate not saved:", String(e?.message || e));
+      return back(e?.scope ? "lthrerr=scope" : "lthrerr=failed");
+    }
+    // The coming rides were sent as zones; with the bpm known they are sent again.
+    const plan = await loadPlan(env);
+    const ok = !plan || (await syncPlan(owner.cred, plan, today, { all: true }).then(() => savePlan(env, plan), () => false)) !== false;
+    return back(ok ? "ride=saved" : "ride=nosync");
+  }
+  const to = rideByOf(form);
+  if (!to) return back("");
+  return back((await changeRideTargets(env, owner, athlete, to, today)) ? "ride=saved" : "ride=nosync");
 }
 
 async function savePace({ env, base, athlete }: any, form: any) {

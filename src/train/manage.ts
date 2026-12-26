@@ -212,9 +212,9 @@ export function setRecoveryWeek(plan: Plan, n: any, today: Day, insteadOf: any =
 }
 
 // Alternatives for a session: similar (same type, about the same length), shorter, easier and harder.
-export function alternatives(s: Session) {
+export function alternatives(s: Session, hr = false) {
   const w = workoutById(s.workoutId);
-  const lib = libraryFor(sportOf(w));
+  const lib = libraryFor(sportOf(w), hr);
   const same = lib.filter((x: any) => x.cat === w.cat && x.id !== w.id);
   const byLevel = (a: any, b: any) => Math.abs(a.level - w.level) - Math.abs(b.level - w.level) || Math.abs(a.duration - w.duration) - Math.abs(b.duration - w.duration);
   const similar = same.filter((x: any) => Math.abs(x.duration - w.duration) <= Math.max(900, w.duration * 0.2)).sort(byLevel).slice(0, 6);

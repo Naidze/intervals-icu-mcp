@@ -155,8 +155,18 @@ a.oneoff {
   text-decoration: underline dotted;
 }
 
-/* Power meter yes or no (settingspage.tsx MeterFields): without one there is no choice of target. */
-.meterbox:has(input[name="meter"][value="no"]:checked) .ridebybox,
-.meterbox:not(:has(input[name="meter"][value="no"]:checked)):has(input[name="rideby"][value="power"]:checked) .meterno {
+/* What rides go by (ridetargets.tsx MeterFields): without a power meter there's nothing to choose, so the second
+   question goes away; the note is for heart rate. */
+.meterbox h3 {
+  margin: 0 0 8px;
+}
+.meterbox .ridebybox h3 {
+  margin-top: 16px;
+}
+.meterbox .meterhr {
+  margin-bottom: 0;
+}
+.meterbox:has([name="meter"][value="no"]:checked) .ridebybox,
+.meterbox:has([name="meter"][value="yes"]:checked):has([name="rideby"][value="power"]:checked) .meterhr {
   display: none;
 }

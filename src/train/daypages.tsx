@@ -309,7 +309,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
       </>
     );
   }
-  const alt = alternatives(s);
+  const alt = alternatives(s, !!plan.goal?.hr);
   const targets = moveTargets(plan, date, today);
   return page(
     w.name,

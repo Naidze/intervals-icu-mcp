@@ -101,9 +101,10 @@ export const RUN_TARGETS = { pace: "Pace", hr: "Heart rate" };
 // matches its pace zone, so an easy run (pace Z2) is the rider's Z2 (Aerobic) exactly, a threshold rep their Z4
 // (SubThreshold, up to LTHR), a VO2max rep their Z5. With 3 zones: easy runs Z1, steady and threshold Z2, faster Z3. zones: { max: [top bpm of each zone], names }.
 // Returns { n (1-based), name, lo, hi } or null.
-export function hrZoneFor(p: number, zones: any) {
+export const hrZoneNo = (z: number, count: number) => (count === 3 ? Math.min(Math.ceil(z / 2), 3) : Math.min(z, count, 5));
+export function hrZoneFor(p: number, zones: any, sport = "run") {
   if (!zones?.max?.length) return null;
-  const z = zoneIn(p, "run"), n = zones.max.length === 3 ? Math.min(Math.ceil(z / 2), 3) : Math.min(z, zones.max.length);
+  const n = sport === "run" && zones.max.length !== 3 ? Math.min(zoneIn(p, "run"), zones.max.length) : hrZoneNo(zoneIn(p, sport), zones.max.length);
   const hi = zones.max[n - 1], lo = n > 1 ? zones.max[n - 2] + 1 : null;
   return { n, name: zones.names?.[n - 1] || "", lo, hi };
 }
@@ -112,7 +113,7 @@ export const bpmRange = (z: any) => (z.lo ? `${z.lo}-${z.hi} bpm` : `up to ${z.h
 
 // How a workout's numbers are shown: units for its sport and the rider's thresholds.
 // thr: { ftp (W), pace (m/s) }, or a number (an FTP, as older code passes it), or null.
-export function unitsFor(sport: string, thr: any) {
+export function unitsFor(sport: string, thr: any): any {
   const t = typeof thr === "number" ? { ftp: thr } : thr || {};
   if (sport === "run" && t.runBy === "hr" && (t.lthr || t.hrZones?.max?.length)) {
     // Heart rate targets: bpm from LTHR; short reps (see HR_MIN_SECS) keep their pace.
@@ -174,7 +175,7 @@ export function unitsFor(sport: string, thr: any) {
       pctOf: "% of threshold pace",
     };
   }
-  if (t.rideBy === "hr" && t.rideHrZones?.max?.length >= 5) return rideHrUnits(t.rideHrZones.max, t.rideLthr);
+  if (t.rideBy === "hr") return rideHrUnits(t.rideHr, t.rideLthr);
   const ftp = t.ftp || null;
   const w = (p: number) => Math.round((p * ftp) / 100);
   return {
@@ -190,37 +191,46 @@ export function unitsFor(sport: string, thr: any) {
     pctOf: "% of FTP",
   };
 }
-// Rides by heart rate: a step goes to the heart rate zone with the same number as its power zone (Z6 to Z5). Hard
-// steps under 2 minutes are by feel, since heart rate can't catch up with them.
-function rideHrUnits(max: number[], lthr: number | null) {
-  const zn = (p: number) => Math.min(5, zoneIn(p, "ride"));
-  const lo = (n: number) => (n > 1 ? max[n - 2] + 1 : null);
-  const range = (n: number) => (lo(n) ? `${lo(n)}-${max[n - 1]}` : `<${max[0] + 1}`);
-  const feel = (p: number, d?: number) => d != null && d < HR_MIN_SECS && p > 90;
-  const P = [55, 75, 90, 105, 120];
+// Rides by heart rate: a step goes to the heart rate zone that matches its power zone (hrZoneFor). Hard steps under 2
+// minutes are by feel, since heart rate can't catch up with them. zones: { max: [top bpm of each zone] }, or null when
+// the rider has none yet: then a step says its zone without the bpm.
+export const byFeel = (p: number, d?: number) => d != null && d < HR_MIN_SECS && p > 90;
+// The top of each heart rate zone on the graph's % scale, by how many zones there are.
+const hrTopsOnGraph = (n: number) => (n === 3 ? [75, 105, 120] : n === 4 ? [55, 75, 90, 120] : [55, 75, 90, 105, 120]);
+function rideHrUnits(zones: any, lthr: number | null) {
+  const max: number[] | null = zones?.max?.length >= 3 ? zones.max : null;
+  const tops = hrTopsOnGraph(max?.length || 5);
+  const n = (p: number) => hrZoneNo(zoneIn(p, "ride"), max?.length || 5);
+  const range = (k: number) => (k > 1 ? `${max![k - 2] + 1}-${max![k - 1]}` : `<${max![0] + 1}`);
+  const bpm = (k: number) => (k > 1 ? `${range(k)} bpm` : `up to ${max![0]} bpm`);
   return {
     sport: "ride",
     by: "hr",
     zones: zonesFor("ride"),
     zoneOf: (p: any) => zoneIn(p, "ride"),
     work: workAbove("ride"),
-    at: (p: any, d?: any) => (feel(p, d) ? "By feel" : zn(p) === 1 ? `up to ${max[0]} bpm` : `${range(zn(p))} bpm`),
-    tag: (p: any, d?: any) => (feel(p, d) ? null : range(zn(p))),
-    ramp: (a: number, b: number) => `up to ${max[zn(Math.max(a, b)) - 1]} bpm`,
+    at: (p: any, d?: any): string | null => (byFeel(p, d) ? "By feel" : max ? bpm(n(p)) : `Z${n(p)}`),
+    tag: (p: any, d?: any): string | null => (byFeel(p, d) ? null : max ? range(n(p)) : `Z${n(p)}`),
+    ramp: (a: any, b: any): string | null => (max ? `up to ${max[n(Math.max(a, b)) - 1]} bpm` : null),
     // What stands in for "65%": the heart rate zone.
-    pct: (p: number, d?: number) => (feel(p, d) ? "Hard" : `Z${zn(p)}`),
-    rangeOf: (z: number) => (z > 5 ? "by feel" : `${z === 1 ? `up to ${max[0]}` : range(z)} bpm`),
-    zoneTop: (p: number, d?: number) => (feel(p, d) ? p : P[zn(p) - 1]),
-    // Where a heart rate sits on the graph, so the line crosses into a block's zone when the rider does.
-    hrP: (bpm: number) => {
-      if (bpm <= max[0]) return Math.max(0, 55 - (max[0] - bpm) * 0.9);
-      for (let i = 1; i < 5; i++) if (bpm <= max[i]) return P[i - 1] + ((bpm - max[i - 1]) / (max[i] - max[i - 1])) * (P[i] - P[i - 1]);
-      return Math.min(135, 120 + (bpm - max[4]));
-    },
+    pct: (p: number, d?: number) => (byFeel(p, d) ? "Hard" : `Z${n(p)}`),
+    // The legend's range for one of the six colours.
+    rangeOf: (z: number) => (z > 5 ? "by feel" : max ? bpm(hrZoneNo(z, max.length)) : ""),
+    // A block is as tall as the top of its zone, and a heart rate sits where it is in its zone, so a line that stays
+    // just under the block is on target.
+    zoneTop: (p: number, d?: number) => (byFeel(p, d) ? p : tops[n(p) - 1]),
+    zoneMarks: tops.map((t, i) => ({ name: `Z${i + 1}`, p: ((tops[i - 1] || 0) + t) / 2 })),
+    hrP: max
+      ? (v: number) => {
+          if (v <= max[0]) return Math.max(0, tops[0] - (max[0] - v) * 0.9);
+          for (let i = 1; i < tops.length; i++) if (v <= max[i]) return tops[i - 1] + ((v - max[i - 1]) / (max[i] - max[i - 1])) * (tops[i] - tops[i - 1]);
+          return Math.min(135, 120 + (v - max[tops.length - 1]));
+        }
+      : null,
     ref: lthr ? `Threshold ${lthr} bpm` : null,
     unitName: "heart rate",
     pctOf: "heart rate zone",
-  } as any;
+  };
 }
 export const asUnits = (u: any, sport = "ride") => (u && typeof u === "object" && u.zoneOf ? u : unitsFor(sport, u));
 

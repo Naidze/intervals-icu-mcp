@@ -16,7 +16,8 @@
 //  - Load (15%): training load against the planned load.
 // Without a power stream the score rests on duration and load.
 
-import { ZONES, flatten, metrics } from "./workouts.js";
+import { hrZoneNo, zoneIn } from "./sport.js";
+import { flatten, metrics } from "./workouts.js";
 import type { Step, Workout } from "../types.js";
 
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -286,7 +287,7 @@ export function zoneExec(steps: Step[], z: number[] | null | undefined, indoor =
 // zone (3 bpm either side is fine), leaving out the first 2 minutes of a hard step, while the heart catches up.
 // hr: bpm per second. tops: the top bpm of the rider's zones.
 export function hrExec(steps: Step[], hr: number[] | null, tops: number[] | null | undefined): { exec: number; worst?: string } | null {
-  if (!hr?.length || !tops || tops.length < 5) return null;
+  if (!hr?.length || !tops || tops.length < 3) return null;
   // Between hard steps heart rate comes down slowly, so the easy parts of an interval ride aren't judged.
   const hard = flatten(steps).some((x: any) => x.p > 75 && x.d >= 180);
   let t = 0, tw = 0, ts = 0, low: any = null;
@@ -295,9 +296,10 @@ export function hrExec(steps: Step[], hr: number[] | null, tops: number[] | null
     const from = t;
     t += s.d;
     if (s.p == null || s.d < 180 || (hard && s.p <= 75)) continue;
-    const z = Math.min(5, ZONES.find((x) => s.p <= x.max)!.id), work = s.p > 75;
+    const z = hrZoneNo(zoneIn(s.p), tops.length), work = s.p > 75;
     const part = hr.slice(from + (work ? 120 : 0), t).filter((v) => v > 0);
-    const lo = !work ? 0 : tops[z - 2] + 1 - 3, hi = tops[z - 1] + 3;
+    // The top zone has no top to go over.
+    const lo = !work || z === 1 ? 0 : tops[z - 2] - 2, hi = z >= Math.min(5, tops.length) ? Infinity : tops[z - 1] + 3;
     const share = part.length ? part.filter((v) => v >= lo && v <= hi).length / (s.d - (work ? 120 : 0)) : 0;
     const wt = s.d * (work ? 3 : 1), sc = clamp(share / 0.85);
     tw += wt;

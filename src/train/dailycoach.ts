@@ -3,7 +3,7 @@
 // and facts to remember or forget (brain.ts). Same chat chain as the plan coach (askChatJSON).
 
 import { addDays } from "../util.js";
-import { askChatJSON, readJSON, withWeekdays } from "./gemini.js";
+import { HR_LINE, askChatJSON, readJSON, withWeekdays } from "./gemini.js";
 import { addFact, brainLine, forgetByText, type Brain } from "./brain.js";
 import { isHardCat } from "./methods.js";
 import { libraryFor, workoutById } from "./workouts.js";
@@ -31,7 +31,7 @@ export function dailyContext(state: SuggestState, pick: Pick | null, recent: Rec
   const w = pick?.id ? workoutById(pick.id) : null;
   const pace = athlete?.runPace || athlete?.myPace;
   const lines = [
-    `Today is ${today}. FTP ${athlete?.ftp || "unknown"} W. Threshold running pace ${pace ? fmtPace(paceAt(100, pace)) + "/km" : "unknown"}.`,
+    `Today is ${today}. ${athlete?.rideBy === "hr" ? HR_LINE : `FTP ${athlete?.ftp || "unknown"} W.`} Threshold running pace ${pace ? fmtPace(paceAt(100, pace)) + "/km" : "unknown"}.`,
     `Preferences: ${p.sport === "both" ? `rides and runs, ${p.runShare}% of suggestions runs` : p.sport === "run" ? "runs only" : "rides only"}; level ${p.level}; time per weekday: ${WD.map((d, i) => `${d} ${p.minutes[i + 1] ? p.minutes[i + 1] + " min" : "rest"}`).join(", ")}.`,
     brainLine(brain),
     ready ? `Readiness today ${ready.score}/100 (${ready.band}). Reasons: ${ready.reasons.map((r: any) => r.text).join("; ") || "none"}. Form ${ready.form == null ? "unknown" : Math.round(ready.form)}.` : "No readiness data today.",
@@ -42,17 +42,17 @@ export function dailyContext(state: SuggestState, pick: Pick | null, recent: Rec
     p.gym?.strength ? `Strength ${p.gym.strength} times a week from the app's library, on easy and rest days.` : "The app plans no strength for them (they may have their own coach for it).",
     also ? `The app also offers today: ${gymById(also)?.n} (${also}).` : "",
     gym ? `Strength equipment: ${kitWords(gym.kit)}. Strength and mobility sessions (id|kind|name|minutes|for):\n${(["strength", "mobility"] as const).flatMap((kind) => findSessions({ kind }, gym, 60).sessions.map((s) => `${s.id}|${kind}|${s.name}|${s.minutes}|${s.for}`)).join("\n")}` : "",
-    `Library for today (id|sport|category|minutes|level), up to ${p.minutes[isoDow(today)] || 60} min:\n${libraryLines(p.minutes[isoDow(today)] || 60, p.sport)}`,
+    `Library for today (id|sport|category|minutes|level), up to ${p.minutes[isoDow(today)] || 60} min:\n${libraryLines(p.minutes[isoDow(today)] || 60, p.sport, athlete?.rideBy === "hr")}`,
   ];
   return withWeekdays(lines.filter(Boolean).join("\n"));
 }
 
 // A short library list for the day: per category the workouts closest to the day's time (rides, runs or both).
-export function libraryLines(minutes: number, sport: string) {
+export function libraryLines(minutes: number, sport: string, hr = false) {
   const out: string[] = [];
   for (const sp of sport === "both" ? ["ride", "run"] : [sport]) {
     const max = (sp === "run" ? Math.max(30, Math.round(minutes * 0.85)) : minutes) + 5;
-    const lib = libraryFor(sp).filter((w: any) => w.duration <= max * 60 && w.cat !== "test");
+    const lib = libraryFor(sp, hr).filter((w: any) => w.duration <= max * 60 && w.cat !== "test");
     const cats = [...new Set(lib.map((w: any) => w.cat))];
     for (const c of cats)
       lib.filter((w: any) => w.cat === c).sort((a: any, b: any) => b.duration - a.duration).slice(0, 4)

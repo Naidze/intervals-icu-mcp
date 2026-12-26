@@ -2,6 +2,7 @@
 // the actions (/suggest: send, another, easy). Buttons are footer rows (text left, one short button right), the
 // app's style.
 
+import { MeterFields, targetsOf } from "./ridetargets.js";
 import { trainPage } from "./layout.js";
 import { PowerGraph, summaryLine } from "./graph.js";
 import { ReadyRing, TssTip } from "./cards.js";
@@ -28,13 +29,13 @@ const Radio = ({ name, value, label, checked, hint = "" }: { name: string; value
 
 // The run share slider shows its words as it moves ("40% runs · 60% rides").
 const SETUP_JS = `(function(){var f=document.getElementById('sugg-setup');if(!f)return;var s=f.querySelector('input[name=share]'),o=document.getElementById('share-out'),box=document.getElementById('sharebox');
-function up(){var v=+s.value;o.textContent=v+'% runs · '+(100-v)+'% rides';box.hidden=f.sport.value!=='both';}s.addEventListener('input',up);f.addEventListener('change',up);up();})();`;
+function up(){var v=+s.value;o.textContent=v+'% runs · '+(100-v)+'% rides';box.hidden=f.sport.value!=='both';document.getElementById('metercard').hidden=f.sport.value==='run';}s.addEventListener('input',up);f.addEventListener('change',up);up();})();`;
 
 export function shareWords(p: Prefs) {
   return p.sport === "ride" ? "Rides only" : p.sport === "run" ? "Runs only" : `${100 - p.runShare}% rides, ${p.runShare}% runs`;
 }
 
-export function setupPage({ base }: any, state: SuggestState, hist: History | null, msg = "") {
+export function setupPage({ base, athlete }: any, state: SuggestState, hist: History | null, msg = "") {
   const p: Prefs = state.prefs || {
     sport: hist?.sport || "ride",
     runShare: hist && hist.sport === "both" ? hist.runShare : 30,
@@ -64,6 +65,9 @@ export function setupPage({ base }: any, state: SuggestState, hist: History | nu
               {p.runShare}% runs · {100 - p.runShare}% rides
             </p>
           </div>
+        </div>
+        <div class="card" id="metercard" hidden={p.sport === "run"}>
+          <MeterFields now={targetsOf(athlete)} />
         </div>
         <div class="card">
           <h2 class="first">When can you train?</h2>

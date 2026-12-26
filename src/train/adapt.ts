@@ -460,7 +460,7 @@ export function longerOption(plan: Plan, s: Session | null | undefined) {
   const mins = minutesOn(plan, s.date);
   const cap = (isStrengthDay(plan, s.date) ? Math.min(mins || LIMITS.strengthRideMax, LIMITS.strengthRideMax) : mins || Infinity) * 60;
   const family = (id: string) => id.replace(/-[^-]*$/, "");
-  const lib = libraryFor(sportOf(w)).filter(
+  const lib = libraryFor(sportOf(w), !!plan.goal?.hr).filter(
     (x: any) => x.cat === w.cat && x.id !== w.id && x.duration >= w.duration + 8 * 60 && x.duration <= w.duration + 25 * 60 && x.duration <= cap && x.level >= w.level && x.level <= w.level + 2
   );
   if (!lib.length) return null;
@@ -573,7 +573,7 @@ export function applyRpe(plan: Plan, date: Day, rpe: number, today: Day) {
   const next = allSessions(plan).filter((x) => x.date > date && x.date >= today && x.status === "planned" && isHard(x) && !x.adapted).slice(0, 2);
   for (const n of next) {
     const cur = workoutById(n.workoutId);
-    const alt = pickWorkout(cur.cat, Math.round(cur.duration / 60) + (delta > 0 ? 10 : 0), Math.max(1, Math.min(10, cur.level + delta * 2)), [cur.id], [], [], sportOf(cur));
+    const alt = pickWorkout(cur.cat, Math.round(cur.duration / 60) + (delta > 0 ? 10 : 0), Math.max(1, Math.min(10, cur.level + delta * 2)), [cur.id], [], [], sportOf(cur), !!plan.goal?.hr);
     if (!alt || Math.sign(alt.level - cur.level) !== Math.sign(delta)) continue;
     n.original = n.original || n.workoutId;
     n.workoutId = alt.id;

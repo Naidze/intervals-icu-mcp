@@ -25,6 +25,8 @@ export interface Prefs {
   runShare: number; // 0-100, % of suggestions that are runs when sport is "both"
   minutes: Record<string, number>; // ISO weekday "1".."7" -> minutes (0 = rest day)
   level: "beginner" | "intermediate" | "advanced";
+  /** Rides by heart rate: only suggest those that work without power. Kept in step with the ride targets setting. */
+  hr?: boolean;
   /** Strength sessions a week (0: none, or the rider's own coach plans them) and mobility minutes a session. */
   gym?: { strength: 0 | 1 | 2; mob: 0 | 10 | 30 | 60 };
 }
@@ -176,7 +178,7 @@ export function pickWorkout(prefs: Prefs, sport: "ride" | "run", kind: Pick["kin
     const last = (c: string) => Object.entries(picks).filter(([d, p]) => d < today && p.cat === c).map(([d]) => d).sort().at(-1) || "";
     cats = [...order].sort((a, b) => (last(a) < last(b) ? -1 : last(a) > last(b) ? 1 : order.indexOf(a) - order.indexOf(b)));
   }
-  const lib = libraryFor(sport);
+  const lib = libraryFor(sport, !!prefs.hr);
   for (let ci = 0; ci < cats.length; ci++) {
     const pool = lib.filter((w: any) => w.cat === cats[ci] && w.duration <= (mins + 5) * 60 && w.duration >= Math.min(mins, 30) * 0.6 * 60 && (!isHardCat(w.cat) || w.level <= LEVEL_CAP[prefs.level]));
     if (!pool.length) continue;

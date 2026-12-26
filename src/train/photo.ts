@@ -26,7 +26,7 @@ import { longDur } from "./graph.js";
 import { makeStrength, setWorkout } from "./manage.js";
 import { weekOf } from "./plan.js";
 import { syncPlan } from "./sync.js";
-import { flatten, toIntervalsText, workoutById } from "./workouts.js";
+import { exportBy, flatten, toIntervalsText, workoutById } from "./workouts.js";
 import { hasWorkersAI, replyText } from "./workersai.js";
 import { addUsage, claudeText, emptyUse, hasClaude, runClaude, saveClaudeUse } from "./claude.js";
 import type { Day, Env, Plan } from "../types.js";
@@ -236,7 +236,7 @@ export async function saveDraft({ env, owner }: any, plan: Plan, draft: any, dat
     }
     // Outside the plan, or a finished ride already there: straight to Intervals.icu.
     const thr = draftThr(draft);
-    await putEvent(owner.cred, { type: sport === "run" ? "Run" : "Ride", date, name: draft.name, description: `${about}\n\n${toIntervalsText(draft.steps, sport === "run" ? { sport, pace: thr.pace, by: thr.runBy, hrZones: thr.hrZones } : {})}`, id: `train-photo-${date}` });
+    await putEvent(owner.cred, { type: sport === "run" ? "Run" : "Ride", date, name: draft.name, description: `${about}\n\n${toIntervalsText(draft.steps, exportBy(sport, thr))}`, id: `train-photo-${date}` });
     return { text: `Saved ${draft.name} for ${dayName(date, today)} (${longDur(flatten(draft.steps).reduce((a: any, s: any) => a + s.d, 0))}) in Intervals.icu.` };
   }
   await putEvent(owner.cred, { type: "WeightTraining", date, name: draft.name, description: draft.exercises.join("\n"), id: `train-photo-lift-${date}` });
@@ -318,11 +318,11 @@ export function draftForHistory(d: any) {
 }
 
 // The thresholds a draft is shown with (kept on it when it was made): FTP for rides, pace or LTHR for runs.
-export const draftThr = (d: any) => ({ ftp: d.ftp || null, pace: d.pace || null, lthr: d.lthr || null, runBy: d.runBy || "pace", hrZones: d.hrZones || null });
+export const draftThr = (d: any) => ({ ftp: d.ftp || null, pace: d.pace || null, lthr: d.lthr || null, runBy: d.runBy || "pace", hrZones: d.hrZones || null, rideBy: d.rideBy || "power", rideHr: d.rideHr || null, rideLthr: d.rideLthr || null });
 // Stamps a draft with the athlete's thresholds, so its card shows watts or paces.
-export const withThr = (d: any, thr: any) => (d.kind === "gym" ? d : { ...d, ftp: thr?.ftp || d.ftp || null, ...(thr?.pace ? { pace: thr.pace } : {}), ...(thr?.lthr ? { lthr: thr.lthr } : {}), ...(thr?.runBy === "hr" ? { runBy: "hr" } : {}), ...(thr?.hrZones ? { hrZones: thr.hrZones } : {}) });
+export const withThr = (d: any, thr: any) => (d.kind === "gym" ? d : { ...d, ftp: thr?.ftp || d.ftp || null, ...(thr?.pace ? { pace: thr.pace } : {}), ...(thr?.lthr ? { lthr: thr.lthr } : {}), ...(thr?.runBy === "hr" ? { runBy: "hr" } : {}), ...(thr?.hrZones ? { hrZones: thr.hrZones } : {}), ...(thr?.rideBy === "hr" ? { rideBy: "hr", rideHr: thr.rideHr, rideLthr: thr.rideLthr } : {}) });
 // What a corrected draft keeps from the one it replaces: where it came from and the thresholds.
-const keepSource = (d: any) => ({ ...(d.from ? { from: d.from } : {}), ...(d.pace ? { pace: d.pace } : {}), ...(d.lthr ? { lthr: d.lthr } : {}), ...(d.runBy ? { runBy: d.runBy } : {}), ...(d.hrZones ? { hrZones: d.hrZones } : {}) });
+const keepSource = (d: any) => ({ ...(d.from ? { from: d.from } : {}), ...(d.pace ? { pace: d.pace } : {}), ...(d.lthr ? { lthr: d.lthr } : {}), ...(d.runBy ? { runBy: d.runBy } : {}), ...(d.hrZones ? { hrZones: d.hrZones } : {}), ...(d.rideBy ? { rideBy: d.rideBy, rideHr: d.rideHr, rideLthr: d.rideLthr } : {}) });
 
 // A previewed library workout (the coach's set_ride) goes on the day as itself; a built one is kept on the plan
 // as the athlete's own (placeCustom). Returns { text, workout } or { error }.

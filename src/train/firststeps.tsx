@@ -5,6 +5,7 @@
 // new riders ever have one. A step is done when the data says so, or when the rider says so. Its wording follows the
 // "You're in" email (mail.ts).
 
+import { rideHrZones } from "./owner.js";
 import { addDays } from "../util.js";
 import { WATTS_HOST } from "../config.js";
 import { intervals } from "../intervals/api.js";
@@ -66,7 +67,7 @@ export async function firstSteps({ env, base, owner, athlete, exec }: any, start
   const did = (id: StepId) => start.done.includes(id);
   // Just back from connecting a device in Intervals.icu, or from setting the FTP there: don't wait for the hourly read.
   const sport = plan ? (isRunGoal(plan.goal) ? "run" : "ride") : prefs?.sport || "ride";
-  const lacks = (a: any) => ({ ftp: sport !== "run" && !a?.ftp, pace: sport !== "ride" && !(a?.runPace || a?.myPace) });
+  const lacks = (a: any) => ({ ftp: sport !== "run" && (a?.rideBy === "hr" ? !rideHrZones(a) : !a?.ftp), pace: sport !== "ride" && !(a?.runPace || a?.myPace) });
   const linked = (a: any) => !!a?.sendsTo?.length;
   const open = (a: any) => (!did("device") && !linked(a)) || (!did("numbers") && (lacks(a).ftp || lacks(a).pace));
   if (owner && !warm && open(athlete) && Date.now() - (athlete?.at || 0) > 60e3) athlete = (await withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null)) || athlete;
@@ -81,8 +82,10 @@ export async function firstSteps({ env, base, owner, athlete, exec }: any, start
   const steps: Step[] = [
     { id: "goal", title: plan ? "Set your goal" : "Choose how you train", done: true },
     // Only while it's missing: most riders already have it in Intervals.icu.
-    ...(need.ftp
-      ? [{ id: "numbers" as const, title: "Set your FTP", done: false, text: "Your rides are in % until Watts Next knows it. A guess is about 95% of your best 20 minutes.", go: <Go href={`${base}/settings#ftp`}>Set FTP</Go>, skip: "Skip" }]
+    ...(need.ftp && athlete?.rideBy === "hr"
+      ? [{ id: "numbers" as const, title: "Set your threshold heart rate", done: false, text: "Your rides only say Z1 to Z5 until Watts Next knows it. A guess is the highest heart rate you could hold for an hour.", go: <Go href={`${base}/settings#ridetargets`}>Set it</Go>, skip: "Skip" }]
+      : need.ftp
+      ? [{ id: "numbers" as const, title: "Set your FTP", done: false, text: "Your rides are in % until Watts Next knows it. A guess is about 95% of your best 20 minutes. No power meter? Choose heart rate under Ride targets in Settings.", go: <Go href={`${base}/settings#ftp`}>Set FTP</Go>, skip: "Skip" }]
       : need.pace
         ? [{ id: "numbers" as const, title: "Set your running pace", done: false, text: "Your runs are in % until Watts Next knows your threshold pace. A recent race time is enough.", go: <Go href={`${base}/settings#pace`}>Set pace</Go>, skip: "Skip" }]
         : []),
@@ -241,7 +244,7 @@ export function SeenRows({ base, athlete, seen }: { base: string; athlete: any; 
         <Item ok title={upper(has)}>Your workouts are set from {ftp && pace && !runner && !rider ? "these" : "this"}.</Item>
       ) : (
         <Item ok={false} title={runner ? "No threshold pace yet" : rider ? "No FTP yet" : "No FTP or running pace yet"} href={`${base}/settings#${runner ? "pace" : rider ? "ftp" : "training"}`} button="Add">
-          Workouts are in % until you add {runner || rider ? "it" : "one"}. {runner ? "A recent race time is enough." : "It can wait."}
+          Workouts are in % until you add {runner || rider ? "it" : "one"}. {runner ? "A recent race time is enough." : "It can wait, and without a power meter you can ride by heart rate."}
         </Item>
       )}
       {!seen.body ? null : seen.body.length ? (

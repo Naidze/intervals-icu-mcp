@@ -1,6 +1,7 @@
 // Watts Next's Settings (the owner's and a rider's). Signing in and waiting for approval: welcomepage.tsx.
 // The handlers that save what these forms send stay in index.ts.
 
+import { RideTargetsCard } from "./ridetargets.js";
 import { MCP_URL } from "../config.js";
 import { agreedOn } from "./consent.js";
 import { ownerMailReady, riderMailReady } from "./mail.js";
@@ -299,35 +300,6 @@ function TargetsCard({ base, athlete, saved }: { base: string; athlete: any; sav
   );
 }
 
-// Power meter yes or no, and what ride steps are set by. Without a meter there's only heart rate.
-export function MeterFields({ meter, by, js }: { meter: boolean; by: "power" | "hr"; js?: string }) {
-  const Opt = ({ n, v, on, title, sub }: { n: string; v: string; on: boolean; title: string; sub: string }) => (
-    <label class="opt">
-      <input type="radio" name={n} value={v} checked={on} onchange={js} />
-      <span>
-        <b>{title}</b>
-        <small>{sub}</small>
-      </span>
-    </label>
-  );
-  return (
-    <div class="meterbox">
-      <h3 class="mt-0 mb-2">Do you have a power meter?</h3>
-      <div class="opts two">
-        <Opt n="meter" v="yes" on={meter} title="Yes" sub="On the bike, or a smart trainer." />
-        <Opt n="meter" v="no" on={!meter} title="No" sub="A heart rate strap or watch is enough." />
-      </div>
-      <div class="ridebybox">
-        <h3 class="mt-4 mb-2">What should your workouts go by?</h3>
-        <div class="opts two">
-          <Opt n="rideby" v="power" on={by === "power"} title="Power" sub="Steps in watts, from your FTP." />
-          <Opt n="rideby" v="hr" on={by === "hr"} title="Heart rate" sub="Steps in bpm, from your heart rate zones." />
-        </div>
-      </div>
-      <p class="note meterno">Each step has a heart rate range. Rides made of very short, all-out efforts are left out, since your heart rate can't catch up with them.</p>
-    </div>
-  );
-}
 // Which readiness Today and the plan go by, once there's a Garmin key. Kept with the plan.
 const SOURCES = { garmin: "Garmin-style", watts: "Watts Next's own" };
 function SourceCard({ base, source, saved }: { base: string; source: "garmin" | "watts"; saved: boolean }) {
@@ -814,10 +786,7 @@ export async function settingsPage(ctx: any) {
               </Row>
             )}
             <Row id="ridetargets" title="Ride targets" value={athlete.rideBy === "hr" ? "Heart rate" : "Power"}>
-              <form method="post" action={`${base}/settings/ride`}>
-                <MeterFields meter={athlete.hasMeter !== false} by={athlete.rideBy === "hr" ? "hr" : "power"} js="this.form.requestSubmit()" />
-                <p class="note">Rides already on your calendar change at the next sync.</p>
-              </form>
+              <RideTargetsCard base={base} athlete={athlete} url={url} />
             </Row>
             <Row id="hrzones" title="Heart rate zones" value={zones ? `${zones.max.length} zones` : "Not set"}>
               <HrZonesCard base={base} athlete={athlete} before={before} garmin={garmin} flash={q.get("hr")} />

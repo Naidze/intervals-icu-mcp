@@ -74,9 +74,9 @@ const USERS = {
   async delete(k) { store.delete(k); },
   async list({ prefix }) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
 };
+// DEMO_HR=1: the same rider without a power meter, on rides by heart rate (for previews; the demo itself has power).
 const HR = process.env.DEMO_HR === "1";
 if (HR) store.set("train:rideby", JSON.stringify({ meter: false, by: "hr" }));
-if (process.env.DEMO_NOMETER) globalThis.DEMO_METER = false;
 const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", AI: { run: async (model, input) => demoAI(input) }, AI_RETRY_MS: 0, AI_COOLDOWN_MS: 0 };
 // The demo rider has a (made-up) Garmin key: Garmin's answers come from garminMock below, so Today shows the
 // Garmin readiness tiles and the Readiness page.
@@ -608,6 +608,7 @@ const goal = new URLSearchParams([
   ["day2", "60"], ["day3", "75"], ["day5", "60"], ["day6", "180"], ["day7", "120"], ["strength", "1"], ["strength", "4"],
 ]);
 const parsed = parseGoalForm(goal, PLAN_START);
+if (HR) parsed.goal.hr = true; // as the goal page does
 if (parsed.error) throw new Error(parsed.error);
 const plan = generatePlan(parsed, PLAN_START);
 plan.ftpStart = FTP_START;
