@@ -569,13 +569,7 @@ if(m)m.onclick=function(){var n=f.nextElementSibling;f.hidden=true;n.hidden=fals
 bs.forEach(function(b){b.onclick=function(){var ok="ok"in b.dataset;
 bs.forEach(function(x){x.setAttribute("aria-pressed",String(x===b));x.classList.toggle("right","ok"in x.dataset)});
 o.innerHTML="<b></b> ";o.firstChild.textContent=ok?"Right.":"Not quite.";o.appendChild(document.createTextNode(b.dataset.say));if(m)m.hidden=false}})});
-// A chapter that opens goes to the top of the screen. Opening it closes another one, which may be above it: first it is
-// put back where it was tapped, then it moves up from there.
-var how=matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth";
-function up(h,y){scrollBy({top:h.getBoundingClientRect().top-y,behavior:"instant"});h.parentNode.scrollIntoView({block:"start",behavior:how})}
-all(document,".lsn > summary").forEach(function(h){h.addEventListener("click",function(){var d=h.parentNode,y=h.getBoundingClientRect().top;if(d.open)return;
-requestAnimationFrame(function(){if(d.open)up(h,y)})})});
-// Done ticks the lesson off and opens the next one at once; it's saved behind that, and tried again when the connection
+// Done ticks the lesson off and opens the next one at once (wnUp: layout.tsx); it's saved behind that, and tried again when the connection
 // fails. ids: done but not saved yet. They go out together, one request at a time, so none overwrites another.
 var ls=all(document,".lsn"),ids=[],busy=0,tries=0,timer,note;
 function left(d){var i=ls.indexOf(d);return ls.slice(i+1).concat(ls.slice(0,i)).filter(function(x){return !x.classList.contains("did")})[0]}
@@ -599,8 +593,8 @@ var k=ls.filter(function(x){return x.classList.contains("did")}).length;
 all(document,".lprog-bar i").forEach(function(b,i){b.classList.toggle("on",ls[i].classList.contains("did"))});
 document.querySelector(".lprog > span:last-child").textContent=k+" of "+ls.length+" done";
 ls.forEach(function(x){var b=x.querySelector("form.actrow b"),q=b&&left(x);if(b)b.textContent=q?"Next: "+name(q):"That's the last one"});
-d.open=false;if(n){n.open=true;up(n.firstElementChild,y);n.firstElementChild.focus({preventScroll:true})}
-else{document.querySelector(".learn > .sub").textContent=document.querySelector(".learn").dataset.all;all(document,".learn > form.actrow").forEach(function(x){x.remove()});scrollTo({top:0,behavior:how})}
+d.open=false;if(n){n.open=true;wnUp(n.firstElementChild,y);n.firstElementChild.focus({preventScroll:true})}
+else{document.querySelector(".learn > .sub").textContent=document.querySelector(".learn").dataset.all;all(document,".learn > form.actrow").forEach(function(x){x.remove()});scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"})}
 history.replaceState(null,"",location.pathname+location.search+(n?"#"+n.id:""));if(note)say(1);
 save.to=f.getAttribute("action");ids.push(d.id);save()})});
 })()`;

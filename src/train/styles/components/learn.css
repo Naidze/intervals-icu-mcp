@@ -104,13 +104,6 @@ p.feel {
 }
 .lsn {
   border-bottom: 1px solid var(--line);
-  scroll-margin-top: 52px;
-}
-/* No header above the page there. */
-@media (min-width: 900px) {
-  .lsn {
-    scroll-margin-top: 8px;
-  }
 }
 .lsn > summary {
   display: flex;

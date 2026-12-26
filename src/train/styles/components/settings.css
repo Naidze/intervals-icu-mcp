@@ -74,9 +74,6 @@ ul.riders .grow {
 .setgrp > h2 {
   margin: 0 0 10px;
 }
-.setgrp > details.stepsx {
-  scroll-margin-top: 72px;
-}
 .setgrp > details.stepsx:last-child {
   border-bottom: 1px solid var(--line);
 }
