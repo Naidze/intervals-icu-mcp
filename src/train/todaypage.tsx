@@ -17,7 +17,7 @@ import { SYNC_DAYS } from "./sync.js";
 import { flatten, workoutById } from "./workouts.js";
 import { debriefPins } from "./debriefcard.js";
 import { DoneWorkout, FuelNote, LiftCards, NightHint, NightRow, OfferCard, ReadyRing, RideLegend, ScoreBadge, ShareFoot, TssTip, UnmatchButton } from "./cards.js";
-import { FEELINGS, isStrengthDay, isWeeklyStrength, longerOption, sessionsOn } from "./adapt.js";
+import { FEELINGS, isStrengthDay, isWeeklyStrength, freshOffer, longerOption, sessionsOn } from "./adapt.js";
 import { AI_TRIES, noteStale } from "./daily.js";
 import { gymDone, gymOn } from "./gym.js";
 import { GymRows, GymTip } from "./gympages.js";
@@ -113,6 +113,22 @@ function FeelSlider({ feel }: { feel?: number | null }) {
         ))}
       </div>
     </>
+  );
+}
+
+// An easier ride picked while tired, and the rider woke up fresher (freshOffer): the planned one is offered back, in
+// place of the "Adjusted from" note. Nothing changes unless they tap.
+function FreshOffer({ offer, date, base }: { offer: NonNullable<ReturnType<typeof freshOffer>>; date: string; base: string }) {
+  return (
+    <form method="post" action={`${base}/day/${date}`} class="flash flashfoot">
+      <input type="hidden" name="action" value="set" />
+      <input type="hidden" name="workout" value={offer.workout.id} />
+      <input type="hidden" name="back" value="today" />
+      <span>
+        {offer.why} Bring back <b>{offer.workout.name}</b> ({longDur(offer.workout.duration)})?
+      </span>
+      <button class="ghost small" type="submit">Bring back</button>
+    </form>
   );
 }
 
@@ -607,6 +623,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   const u = U(w);
   const noun = run ? "run" : "ride";
   const moment = momentOf(plan, s, today, hourIn(athlete?.timezone), !!(q("refreshed") || q("refreshing") || q("thr") || q("threrr")));
+  const offer = freshOffer(plan, s, today);
   const eased = s.adapted && s.original && s.original !== s.workoutId;
   const verdict = !r || done ? "" : r.band === "go" ? (eased ? "" : "You're ready for it.") : eased ? "Eased to suit your day." : r.band === "ease" ? "Take it a bit easier." : "Your body asks for rest today.";
   const rides = (week?.sessions || []).filter((x: any) => x.status !== "skipped").sort((a: any, b: any) => a.date.localeCompare(b.date));
@@ -642,6 +659,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
           </span>
           <PowerGraph steps={w.steps} units={u} compact />
         </label>
+        {offer ? <FreshOffer offer={offer} date={s.date} base={base} /> : null}
         <ReadyBody />
       </section>
 
@@ -670,7 +688,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
             </button>
           </form>
         ) : null}
-        {done ? null : <AdaptedNote plan={plan} todays={todays} today={today} base={base} />}
+        {offer ? <FreshOffer offer={offer} date={s.date} base={base} /> : done ? null : <AdaptedNote plan={plan} todays={todays} today={today} base={base} />}
         <LongerOffer plan={plan} todays={todays} today={today} base={base} />
       </section>
 

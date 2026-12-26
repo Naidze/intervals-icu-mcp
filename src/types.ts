@@ -97,6 +97,8 @@ export interface Session {
   adapted?: string;
   /** The workout before the coach or the rider changed it. */
   original?: string;
+  /** When the rider picked this ride instead, and their readiness and check-in that day. */
+  picked?: { on: Day; score?: number; band?: string; feel?: number };
   eventId?: number;
   synced?: string;
   [extra: string]: any;
