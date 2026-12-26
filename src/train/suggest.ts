@@ -40,7 +40,7 @@ export interface Pick {
   why: string;
   sent?: boolean;
   at?: string;
-  /** Power only indoors: where this ride is, when the rider said so, and the ride it stands in for outdoors. */
+  /** What the rider set this ride to (place.ts), and the ride it stands in for by heart rate. */
   place?: Place;
   inside?: string;
 }
@@ -218,8 +218,8 @@ export function suggestToday(state: SuggestState, recent: Recent, ready: any, ch
   return pick;
 }
 
-/** Today's pick for a ride indoors (watts) or outdoors (heart rate), for a rider with power only indoors. One that needs
- *  power is changed for one of the same kind outdoors, and comes back indoors. */
+/** Today's pick by watts (place "in") or by heart rate ("out"). One that needs power is changed for one of the same kind
+ *  by heart rate, and comes back with watts. */
 export function pickAt(state: SuggestState, pick: Pick, place: Place, today: string): Pick {
   const out: Pick = { ...pick, place };
   if (pick.sport !== "ride" || !pick.id) return (state.picks[today] = out);

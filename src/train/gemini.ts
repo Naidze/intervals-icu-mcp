@@ -483,6 +483,8 @@ export const placeLine = (today: "power" | "hr") =>
 function hrZonesLine(athlete: any, today: "power" | "hr"): string[] {
   const usesHr = athlete?.rideBy === "hr" || athlete?.meterIn, z = usesHr ? rideHrZones(athlete) : null;
   const by = usesHr ? [(athlete.meterIn ? placeLine(today) : HR_LINE) + (z ? ` Ride zones, bpm: ${z.max.map((t: number, i: number) => `Z${i + 1} to ${t}`).join(", ")}.` : "")] : [];
+  // One ride set to the other (place.ts).
+  if (athlete && !athlete.meterIn && today !== (athlete.rideBy || "power")) by.push(today === "hr" ? "By the athlete's choice TODAY'S ride goes by HEART RATE: talk about its zones and bpm, not watts." : "By the athlete's choice TODAY'S ride goes by POWER (watts).");
   const tops = (sport: "ride" | "run") => ownZones(athlete, sport)?.max.map((t, i) => `Z${i + 1} to ${t}`).join(", ");
   const ride = tops("ride"), run = tops("run");
   if (!ride && !run) return by;

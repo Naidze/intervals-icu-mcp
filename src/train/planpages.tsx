@@ -726,9 +726,9 @@ export async function createPlan(ctx: any, form: any, today: string) {
   if (rideBy === "hr") parsed.goal.hr = true;
   const plan: any = generatePlan(parsed, today);
   planRidesBy(plan, rideBy, athlete, ride ? !!ride.in : !!athlete?.meterIn);
-  // Days already said to be indoors or outdoors stay so.
+  // Rides already set to indoors, outdoors, watts or heart rate stay so.
   const at = Object.entries(old?.rideAt || {}).filter(([d]) => d >= today);
-  if (at.length) plan.rideAt = Object.fromEntries(at);
+  if (at.length && (ride ? ride.meter : athlete?.hasMeter !== false)) plan.rideAt = Object.fromEntries(at);
   plan.ftpStart = athlete?.ftp || null;
   if (old) plan.past = pastRides(old, today); // so a ride debrief can still look back past a new plan
   carryGym(plan, old, today);

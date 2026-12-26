@@ -739,8 +739,8 @@ async function suggestAction(ctx: any, form: any, today: string) {
     const { recent, ready, checkin } = await suggestInputs(env, owner, today);
     pick = suggestToday(st, recent, ready, checkin, today, { another: act === "another", easy: act === "easy" })!;
   }
-  // Indoors or outdoors, with power only indoors; another pick keeps it.
-  if (ctx.thr.rideIn && pick) {
+  // Indoors or outdoors, or watts or heart rate; another pick keeps it.
+  if (ctx.athlete?.hasMeter !== false && pick) {
     const to = act === "place" ? (form.get("at") === "out" ? "out" : "in") : place;
     if (to) pick = pickAt(st, pick, to, today);
     if (act === "place") await markStep(env, "rides");

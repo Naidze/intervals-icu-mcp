@@ -221,7 +221,7 @@ export async function scoreDone(env: Env, owner: any, plan: Plan, acts: any, tod
     // A plan set by heart rate: its rides are judged by heart rate too, also when there is power (maybe only estimated).
     // With power only indoors, where the ride really was decides, and the day keeps it.
     if (plan.rideIn && !run && main) plan.rideAt = { ...plan.rideAt, [s.date]: indoor ? "in" : "out" };
-    const byHr = plan.rideIn ? rideByOn(plan, s.date) === "hr" || !watts?.length : !!plan.goal?.hr;
+    const byHr = plan.rideIn ? rideByOn(plan, s.date) === "hr" || !watts?.length : plan.rideAt?.[s.date] ? rideByOn(plan, s.date) === "hr" : !!plan.goal?.hr;
     const r = scoreRide(w, { time: s.actual!.time, load: s.actual!.load, watts, ftp: rideFtp, zones: run ? null : zonesOf(main)?.p, indoor, ...(byHr && !run ? { hr, hrTops: main?.icu_hr_zones, watts: null, zones: null } : {}) });
     s.actual!.score = r.score;
     s.actual!.scored = { exec: r.exec, dur: r.dur, load: r.load, power: r.power, ...(r.by ? { by: r.by } : {}), ...(r.worst ? { worst: r.worst } : {}) };

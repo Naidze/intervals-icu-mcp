@@ -10,7 +10,7 @@ import { trainPage } from "./layout.js";
 import { Raw, render, type Child } from "./jsx.js";
 import { garminFor } from "./account.js";
 import { leadSkeleton, miniSkeleton, noteSkeleton, ringSkeleton } from "./skeleton.js";
-import { thrOn } from "./place.js";
+import { rideByOn, thrOn } from "./place.js";
 import { PHASES, allSessions, goalName, isRunGoal, weekLoad, weekOf, weekTime } from "./plan.js";
 import { PlaceRow } from "./ridetargets.js";
 import { SYNC_DAYS } from "./sync.js";
@@ -649,7 +649,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
             rides.length ? [`${rides.indexOf(s) + 1} of ${rides.length}`, `${run ? "Runs" : "Rides"} this week`] : null,
           ]}
         />
-        {done || run ? null : <PlaceRow plan={plan} s={s} base={base} fromToday />}
+        {done || run || !plan.rideIn ? null : <PlaceRow plan={plan} s={s} base={base} fromToday />}
         {done ? null : <AdaptedNote plan={plan} todays={todays} today={today} base={base} />}
         <LongerOffer plan={plan} todays={todays} today={today} base={base} />
       </section>
@@ -695,7 +695,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         {s.status === "planned" ? (
           // One button: the day page's "Change this ride" part (move, swap, shorter...).
           <div class="cardfoot">
-            <span>Move it to another day, swap it or make it shorter.</span>
+            <span>{run || plan.rideIn || athlete?.hasMeter === false ? "Move it to another day, swap it or make it shorter." : `Move it, swap it, make it shorter or ride it by ${rideByOn(plan, today) === "hr" ? "watts" : "heart rate"}.`}</span>
             <a class="btn ghost small" href={`${base}/day/${s.date}#move`}>
               Change
             </a>
