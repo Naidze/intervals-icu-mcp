@@ -31,6 +31,11 @@ export interface Learn {
 }
 export const loadLearn = (env: Env) => env.USERS.get<Learn>(LEARN_KEY, "json").catch(() => null);
 const saveLearn = (env: Env, l: Learn) => env.USERS.put(LEARN_KEY, JSON.stringify(l));
+/** The rider has heard of the Learn page (news.tsx). The lessons on Today stay off. */
+export async function sawLearn(env: Env, today: Day) {
+  // Not loadLearn: a read that fails must not look like a rider without a record.
+  if (!(await env.USERS.get(LEARN_KEY))) await saveLearn(env, { at: today, read: [], off: true });
+}
 /** Turns the lessons on. Someone who had them before goes on where they were. */
 export async function startLearning(env: Env, today: Day) {
   const l = await loadLearn(env);

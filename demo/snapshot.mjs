@@ -79,6 +79,8 @@ const USERS = {
 const HR = process.env.DEMO_HR === "1";
 // Without an answer Today shows the "New" card about heart rate rides (DEMO_HR=new shows it).
 if (process.env.DEMO_HR !== "new") store.set("train:rideby", JSON.stringify({ meter: true, by: "power" }));
+// ... and the one about the lessons (DEMO_LEARN=new shows it).
+if (process.env.DEMO_LEARN !== "new") store.set("train:learn", JSON.stringify({ at: TODAY, read: [], off: true }));
 if (/^(in|out)$/.test(process.env.DEMO_HR || "")) store.set("train:rideby", JSON.stringify({ meter: true, by: process.env.DEMO_HR === "out" ? "hr" : "power", in: true }));
 if (HR) store.set("train:rideby", JSON.stringify({ meter: false, by: "hr" }));
 const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", AI: { run: async (model, input) => demoAI(input) }, AI_RETRY_MS: 0, AI_COOLDOWN_MS: 0 };

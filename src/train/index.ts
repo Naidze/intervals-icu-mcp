@@ -15,8 +15,8 @@ import { cleanOwn, copyOf, deleteOwn, finishGym, gymAhead, gymById, gymItems, gy
 import { exerciseById } from "./exercises.js";
 import { exercisePage, exercisesPage, figureHtml, buildPage, gymLibraryPage, sessionPage } from "./gympages.js";
 import { logChanges } from "./adapt.js";
-import { learnAction, learnPage, lessonFor, loadLearn, startLearning, testAction, waitingTest } from "./learn.js";
-import { keepWatts, rideNews } from "./news.js";
+import { learnAction, learnPage, lessonFor, loadLearn, sawLearn, startLearning, testAction, waitingTest } from "./learn.js";
+import { keepWatts, learnNews, rideNews } from "./news.js";
 import { howOf } from "./starttest.js";
 import { firstSteps, loadStart, lookAround, markStep, stepAction } from "./firststeps.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
@@ -363,7 +363,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     ]);
     const lesson = lessonFor(learn, plan, today, athlete);
     // ... or what's new since an earlier rider joined (news.tsx), when nothing else asks for attention.
-    const news = (how: any) => (owner && !lesson && !tested ? rideNews(ctx, how) : null);
+    const news = (how: any) => (owner && !lesson && !tested ? rideNews(ctx, how) || learnNews(ctx, learn) : null);
     if (!plan) {
       const st = await loadSuggest(env);
       if (st.prefs && owner) return suggestHome({ ...ctx, lesson, guide: (await guideFor({ prefs: st.prefs })) || news({ prefs: st.prefs }) }, st, today);
@@ -384,6 +384,11 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     return redirect(base + "/");
   }
   if (path === "/news" && method === "POST") {
+    const learn = (await readForm(request)).get("learn");
+    if (learn) {
+      await sawLearn(env, today);
+      return redirect(base + (learn === "open" ? "/learn" : "/"));
+    }
     await keepWatts(env, athlete);
     return redirect(base + "/");
   }
