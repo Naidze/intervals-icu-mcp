@@ -235,8 +235,8 @@ export function learnPage({ base, thr }: any, plan: Plan | null, { own, sport }:
     base,
     "Learn",
     <div class="tday learn" data-all={ALL_DONE}>
-      <div class="wkhead">
-        <h1>Learn the basics</h1>
+      <h1>Learn the basics</h1>
+      <div class="lswitch">
         <nav class="wksport" aria-label="Sport">
           <a href={`${base}/learn?s=ride`} aria-current={run ? undefined : "page"}>
             Cycling

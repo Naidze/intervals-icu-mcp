@@ -225,6 +225,7 @@ for (const thr of [{}, { ftp: 200 }, { rideBy: "hr", rideHr: { max: [120, 140, 1
   const ownSport = await cyclist(null), other = await cyclist("run");
   assert(/learn\?s=ride" aria-current="page"/.test(ownSport) && ownSport.includes("FTP and threshold heart rate") && !ownSport.includes('name="s"'), "a cycling plan opens the cycling lessons");
   assert(/learn\?s=run" aria-current="page"/.test(other) && other.includes("Threshold pace and threshold heart rate") && other.includes('name="s" value="run"') && (await cyclist("nonsense")) === ownSport, "and running is one tap away");
+  assert(ownSport.split('class="lswitch"')[1].split('class="lprog"')[0].includes("?s=run") && ownSport.includes("wn-learn"), "the switch stays on screen and keeps the lesson");
   assert((await learnAction({ env, base: "" }, form({ do: "read", id: "easy", back: "learn", s: "run" }), TODAY)).headers.get("location") === "/learn?s=run#zones", "Done stays in that sport");
   // Progress, without lessons on Today for a rider who never asked for them.
   reset();
