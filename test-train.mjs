@@ -5,7 +5,7 @@ import { withFakeD1 } from "./test-d1.mjs";
 import { mdHtml } from "./src/train/markdown.js";
 import { WORKOUTS, CATEGORIES, cadenceOf, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/train/graph.js";
-import { adaptToday, isWeeklyStrength, applyLifts, applyRpe, greatRestore, longerOption, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
+import { adaptToday, isWeeklyStrength, applyLifts, applyRpe, greatRestore, freshOffer, longerOption, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness } from "./src/train/adapt.js";
 import { askedDay, rideForDay, dailyNote, dayLines, datesIn, fixWrongDays, noteContradicts, noteWrongTomorrow, replyWrongDays, olderReply, plainNote, planContext, todayLine, tomorrowLine } from "./src/train/gemini.js";
 import { textCalls, toTools, toolCalls } from "./src/train/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/train/aiplan.js";
@@ -2950,7 +2950,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const { cleanEmail, approvedMail, joinMail, setApprovalEmail, approvalEmail } = await import("./src/train/mail.js");
   const acc = (id) => JSON.parse(store.get("train:rider:" + id));
   const signIn = async (id, name) => (await finishWattsSignIn(D1.wrap(env), { athleteId: id, name, accessToken: "t" + id, payload: { purpose: "watts", base: "/watts-next" } })).headers.get("set-cookie").split(";")[0];
-  const act = async (id, action) => ((cookie = own), (await post("/watts-next/settings/riders", { id, action })).headers.get("location"));
+  const act = async (id, action, typed = "") => ((cookie = own), (await post("/watts-next/settings/riders", { id, action, typed })).headers.get("location"));
   const before = cookie, f0 = globalThis.fetch;
   const own = (await post("/watts-next/login", { token: "admintok" })).headers.get("set-cookie").split(";")[0];
   const toOwner = [], toRider = [];
@@ -3051,7 +3051,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(cleanEmail("a@b.co") && ["a@b", "a b@c.lt", "a@b.co, c@d.co", "<a@b.co>", "a@b.co\nbcc:x@y.z", ""].every((x) => !cleanEmail(x)), "only a single plain address is taken");
   assert(joinMail("A\r\nBcc: x").subject === "A Bcc: x wants to join Watts Next" && approvedMail("").text.startsWith("You're in\n"), "names stay on one line, and may be missing");
 
-  for (const id of ["i71", "i72"]) await act(id, "remove");
+  for (const id of ["i71", "i72"]) await act(id, "remove", (await listRiders(env))[id].name);
+  assert(!(await listRiders(env)).i71 && !(await listRiders(env)).i72, "typing their name removes them");
   for (const k of ["OWNER_EMAIL", "EMAIL", "RESEND_API_KEY"]) delete env[k];
   globalThis.fetch = f0;
   cookie = before;
@@ -3072,6 +3073,32 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const fresh = { log: [{ date: "2026-12-02", kind: "ai", text: `Changed 2026-12-02 from ${tempo.name} to ${easy.name}. Had strength 2026-11-30.` }] };
   const h3 = adaptedNote(fresh, [s2], "2026-12-02");
   assert(h3.includes("Had strength Mon 30 Nov.") && h3.includes(`Adjusted from <b>${tempo.name}</b>.`), "the reason for today's ride is shown with a plain date");
+}
+{
+  // An easier ride picked while tired stays, but Today offers the planned one back when the rider wakes up fresher.
+  const d0 = "2026-12-01", d1 = "2026-12-02", long = WORKOUTS.find((w) => w.id === "end-90"), hard = WORKOUTS.find((w) => w.id === "th-3x10");
+  const mk = (orig, then) => {
+    const p = { start: "2026-11-30", goal: { type: "fitness" }, days: {}, strength: [], weeks: [{ n: 1, start: "2026-11-30", phase: "base", sessions: [{ date: d1, workoutId: orig.id, role: "endurance", status: "planned" }] }], readiness: { date: d0, ...then } };
+    assert(!setWorkout(p, d1, "rec-60", d0).error, "easy spin picked for tomorrow");
+    return p;
+  };
+  const tired = { score: 58, band: "ease", checkin: { feel: 2 } };
+  const offer = (p, r) => freshOffer({ ...p, readiness: { date: d1, ...r } }, p.weeks[0].sessions[0], d1);
+  const p = mk(long, tired), s = p.weeks[0].sessions[0];
+  assert(s.adapted === "manual" && s.original === long.id && s.picked.on === d0 && s.picked.score === 58, "the pick keeps the day and its readiness");
+  let o = offer(p, { score: 78, band: "go" });
+  assert(o?.workout.id === long.id && o.why === "You're fresher than yesterday.", "fresher in the morning: the planned ride is offered back");
+  assert(offer(p, { score: 57, band: "ease", checkin: { feel: 4 } })?.why === "You feel good today.", "a Good check-in offers it too");
+  assert(!offer(p, { score: 60, band: "ease" }) && !offer(p, { score: 40, band: "rest", checkin: { feel: 5 } }) && !offer(p, { score: 80, band: "go", checkin: { feel: 2 } }) && !offer(p, { score: 80, band: "go", checkin: { feel: 5, sick: true } }), "no offer when still tired, resting or sick");
+  assert(!freshOffer(p, s, d1), "no offer without this morning's readiness");
+  assert(s.workoutId === "rec-60", "the offer itself changes nothing");
+  assert(!offer(mk(long, { score: 80, band: "go" }), { score: 90, band: "go" }), "a ride picked while fresh is left alone");
+  const h = mk(hard, tired);
+  assert(offer(h, { score: 78, band: "go" }), "a key session is offered back too");
+  h.strength = [2];
+  assert(!offer(h, { score: 78, band: "go" }), "but not the day after strength");
+  setWorkout(p, d1, long.id, d1);
+  assert(!offer(p, { score: 78, band: "go" }), "gone once it's back");
 }
 {
   // Other riders: sign in with Intervals.icu, wait for the owner's approval, then get their own plan.
@@ -3119,12 +3146,25 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(html.includes("Rider Two") && html.includes('value="approve"'), "the owner sees the waiting rider in Settings");
   r = await post("/watts-next/settings/riders", { id: "i2", action: "approve" });
   assert(r.status === 303 && (await listRiders(env)).i2.approved, "the owner approves them");
+  {
+    // Removing someone who trains here takes their name, typed (removerider.tsx).
+    const { typedRight, removeWord } = await import("./src/train/removerider.js");
+    html = await (await req("/watts-next/settings")).text();
+    assert(html.includes('data-remove="i2"') && html.includes('id="rmask"'), "Remove opens a question instead of removing");
+    for (const typed of [undefined, "", "Rider", "Rider Three"]) {
+      r = await post("/watts-next/settings/riders", { id: "i2", action: "remove", ...(typed == null ? {} : { typed }) });
+      assert(r.headers.get("location") === "/watts-next/settings?remove=name#riders" && (await listRiders(env)).i2 && store.has("train:rider:i2"), "nobody is removed without the right name: " + typed);
+    }
+    assert((await (await req("/watts-next/settings?remove=name")).text()).includes("Nobody was removed"), "and Settings says so");
+    assert(typedRight(" Ruta  O’Brien", "i9", "Rūta O'Brien") && !typedRight("ruta o'brien", "i9", "Rūta O'Brien") && !typedRight("", "i9", "Rūta") && !typedRight("", "i9", ""), "capitals matter; accents, spaces and curly quotes don't; nothing typed never counts");
+    assert(removeWord("i9", "Оля 🚴") === "i9" && typedRight("i9", "i9", "Оля 🚴"), "a name many keyboards can't type: their athlete id instead");
+  }
   await post("/watts-next/settings/riders", { id: "i404", action: "approve" });
   cookie = strangerCookie;
   html = await (await req("/watts-next/settings")).text();
   assert(html.includes("Delete my Watts Next data") && calls.at(-1).key === "x", "an approved rider who isn't a connector member uses their own Intervals.icu access");
   cookie = ownerCookie;
-  await post("/watts-next/settings/riders", { id: "i404", action: "remove" });
+  await post("/watts-next/settings/riders", { id: "i404", action: "remove", typed: (await listRiders(env)).i404.name });
   assert(!store.has("train:rider:i404") && !(await listRiders(env)).i404, "removing a rider forgets their Intervals.icu access");
   cookie = riderCookie;
   html = await (await req("/watts-next/")).text();
@@ -6069,9 +6109,10 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const m = stores.get(name);
     return { match: async (k) => m.get(k)?.clone(), put: async (k, r) => void m.set(k, r), delete: async (k) => m.delete(k), keys: async () => [...m.keys()], add: async () => {} };
   };
-  let page = "one", keepIt = "1", status = 200, hold = null;
+  let page = "one", keepIt = "1", status = 200, hold = null, fail = 0;
   const fakeFetch = async (q, init = {}) => {
     const u = typeof q === "string" ? q : new URL(q.url).pathname, method = q.method || "GET";
+    if (fail) { fail--; throw new TypeError("Load failed"); }
     asked.push(method + " " + u + (init.headers?.["x-wn-warm"] ? " warm" : ""));
     const said = page;
     if (hold) await hold;
@@ -6079,7 +6120,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     return new Response(`${said}<script data-live>look()</script>`, { status, headers: { "content-type": "text/html", ...(keepIt ? { "x-wn-keep": keepIt } : {}) } });
   };
   const self = { addEventListener: (k, f) => (on[k] = f), location: { origin: "https://x.dev" }, skipWaiting() {}, clients: { claim() {} } };
-  new Function("self", "caches", "fetch", code)(self, { open, match: async () => new Response("offline"), delete: async (k) => stores.delete(k), keys: async () => [...stores.keys()] }, fakeFetch);
+  new Function("self", "caches", "fetch", code)(self, { open, match: async () => new Response("<body>offline"), delete: async (k) => stores.delete(k), keys: async () => [...stores.keys()] }, fakeFetch);
   const go = async (path, method = "GET", mode = "navigate") => {
     let out = null; const waits = [];
     on.fetch({ request: { url: "https://x.dev/watts-next" + path, method, mode }, respondWith: (p) => (out = p), waitUntil: (p) => waits.push(p) });
@@ -6090,7 +6131,15 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const shown = () => say({ wn: "shown", path: "/watts-next/plan" });
   const kept = () => stores.get("wn-pages")?.size || 0;
 
-  let v = await go("/plan"); await v.done();
+  let v;
+  fail = 1; v = await go("/progress"); await v.done();
+  assert(v.text.startsWith("one") && asked.length === 1, "pages: one dropped connection is tried again");
+  fail = 2; v = await go("/progress?x=1");
+  assert(v.text === "<body>offline", "pages: two are the offline page");
+  fail = 1; v = await go("/checkin", "POST");
+  assert(v.text === '<body class="sent">offline' && asked.length === 1, "pages: a form is never sent twice by itself, and the page says to check it");
+  asked.length = 0; stores.clear();
+  v = await go("/plan"); await v.done();
   assert(v.text.startsWith("one") && kept() === 1, "pages: the first visit comes from the network and is kept");
   v = await go("/plan");
   let m = await shown(); await v.done();

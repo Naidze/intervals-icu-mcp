@@ -29,6 +29,41 @@ ul.riders .grow {
   min-width: 0;
 }
 
+/* Removing a rider: type their name first (removerider.tsx). */
+#rmask {
+  width: min(420px, calc(100% - 32px));
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--ink);
+}
+#rmask::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+#rmask h2 {
+  margin: 0 0 8px;
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+#rmask .note {
+  margin: 0 0 16px;
+}
+#rmask label b {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#rmask .err {
+  min-height: 20px;
+  margin: 6px 0 10px;
+  font-size: 14px;
+}
+#rmask .row {
+  justify-content: flex-end;
+}
+
 /* Settings: a row per setting in groups; the current value on the right, the form inside. */
 .setgrp {
   margin-top: 36px;

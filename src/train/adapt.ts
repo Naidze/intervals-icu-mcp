@@ -469,6 +469,25 @@ export function longerOption(plan: Plan, s: Session | null | undefined) {
   return lib.reduce((a: any, b: any) => (score(b) < score(a) ? b : a));
 }
 
+// An easier ride the rider picked on an earlier day while tired stays (nothing undoes their own pick), but when they
+// wake up fresher Today offers the planned one back. Returns { workout, why } or null. Only when it's the harder of
+// the two, and never a hard ride next to another hard day or a strength day.
+export function freshOffer(plan: Plan, s: Session | null | undefined, today: Day): { workout: any; why: string } | null {
+  const r = plan.readiness?.date === today ? plan.readiness : null, was = s?.picked;
+  if (!s || !r || !was || s.date !== today || s.status !== "planned" || s.adapted !== "manual" || !s.original || was.on >= today) return null;
+  const tiredThen = (was.band && was.band !== "go") || (was.feel && was.feel <= 2);
+  const feel = Number(r.checkin?.feel) || 0;
+  if (!tiredThen || r.checkin?.sick || r.band === "rest" || (feel && feel <= 2)) return null;
+  const fresher = r.band === "go" && was.score != null && r.score > was.score;
+  if (feel < 4 && !fresher) return null;
+  const now = workoutById(s.workoutId), workout = workoutById(s.original);
+  if (!now || !workout || workout.tss <= now.tss) return null;
+  const hardOn = (d: Day) => allSessions(plan).some((x) => x.date === d && (x.status === "planned" || x.status === "done") && isHard(x));
+  if (isHard({ ...s, workoutId: s.original }) && (hardOn(addDays(today, -1)) || hardOn(addDays(today, 1)) || strengthNear(plan, today))) return null;
+  const why = feel >= 4 ? `You feel ${FEELINGS[feel].toLowerCase()} today.` : `You're fresher than ${was.on === addDays(today, -1) ? "yesterday" : "when you picked this"}.`;
+  return { workout, why };
+}
+
 // Adjust today's session to readiness. A key session skipped for low readiness moves to a later
 // easy day this week if one has room and isn't next to another hard day.
 export function adaptToday(plan: Plan, today: Day, ready: any) {
