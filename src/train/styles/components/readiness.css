@@ -558,6 +558,10 @@ svg.spark {
   .rmini {
     grid-template-columns: repeat(6, 1fr);
   }
+  /* Without a Garmin key: sleep, HRV and resting HR only. */
+  .rmini.three {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 .rmini a {
   display: flex;

@@ -14,6 +14,7 @@ import { goesByHr, libraryFor, workoutById } from "./workouts.js";
 import { isRunActivity, isRideActivity } from "./sport.js";
 import { intervals } from "../intervals/api.js";
 import { readiness } from "./adapt.js";
+import { icuSnapshot, putIcuSnap } from "./icuready.js";
 import { getCheckin } from "./daily.js";
 import { withTimeout } from "./gemini.js";
 import type { Env } from "../types.js";
@@ -336,5 +337,8 @@ export async function suggestInputs(env: Env, owner: any, today: string) {
   const list = Array.isArray(acts) ? acts : [];
   const recent = recentFrom(list, today);
   const ready = Array.isArray(wellness) && wellness.length ? readiness(wellness, null, checkin) : null;
+  // For the Readiness page, which shows the same score.
+  const icu = icuSnapshot(wellness, today, ready);
+  if (icu) await putIcuSnap(env, today, icu);
   return { recent, ready, checkin, acts: list };
 }
