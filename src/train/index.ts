@@ -16,7 +16,8 @@ import { cleanOwn, copyOf, deleteOwn, finishGym, gymAhead, gymById, gymItems, gy
 import { exerciseById } from "./exercises.js";
 import { exercisePage, exercisesPage, figureHtml, buildPage, gymLibraryPage, sessionPage } from "./gympages.js";
 import { logChanges } from "./adapt.js";
-import { learnAction, learnPage, lessonFor, loadLearn, sawLearn, startLearning, testAction, waitingTest } from "./learn.js";
+import { dailyQuestion, learnAction, learnPage, learnSport, lessonFor, loadLearn, sawLearn, startLearning, testAction, waitingTest } from "./learn.js";
+import { lastDone } from "./practice.js";
 import { keepWatts, learnNews, rideNews, setupNews } from "./news.js";
 import { keyPage, setupGuide } from "./setup.js";
 import { connectPage } from "./connectguide.js";
@@ -379,18 +380,25 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     const lesson = lessonFor(learn, plan, today, athlete);
     // ... or what's new since an earlier rider joined (news.tsx), when nothing else asks for attention.
     const news = (how: any) => (owner && !lesson && !tested ? rideNews(ctx, how) || learnNews(ctx, learn) || (keysTold ? null : setupNews(ctx)) : null);
+    // The question of the day comes last: only when nothing else is there to read or answer.
+    const daily = (sport: "ride" | "run", other: unknown) => (lesson || tested || other || updating ? null : dailyQuestion(learn, sport, ctx.thr, today));
     if (!plan) {
       const st = await loadSuggest(env);
-      if (st.prefs && owner) return suggestHome({ ...ctx, lesson, guide: (await guideFor({ prefs: st.prefs })) || news({ prefs: st.prefs }) }, st, today);
+      if (st.prefs && owner) {
+        const top = (await guideFor({ prefs: st.prefs })) || news({ prefs: st.prefs });
+        return suggestHome({ ...ctx, lesson, daily: daily(learnSport(null, st.prefs.sport).own, top), guide: top }, st, today);
+      }
       return noPlanHome(base, athlete, ctx.ftp, !owner, owner && (await starting) ? await lookAround(owner, today) : null);
     }
-    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, icu, te, thrSkip, guide: guide || news({ plan }), kit, lesson, tested }, plan, today);
+    const top = guide || news({ plan });
+    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, icu, te, thrSkip, guide: top, kit, lesson, tested, daily: daily(learnSport(plan, undefined).own, top) }, plan, today);
     return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today)) ? ridesCheck(res, base, true) : res;
   }
   // Lessons for riders new to all this, and what a test found (learn.tsx).
   if (path === "/learn" && method === "GET") {
     const [plan, l] = await Promise.all([loadPlan(env), loadLearn(env)]);
-    return learnPage(ctx, plan, plan ? undefined : (await loadSuggest(env)).prefs?.sport, l, today, url.searchParams.get("s"));
+    const show = learnSport(plan, plan ? undefined : (await loadSuggest(env)).prefs?.sport, url.searchParams.get("s"));
+    return learnPage(ctx, plan, show, l, today, await lastDone(env, plan, show.sport).catch(() => null));
   }
   if (path === "/learn" && method === "POST") return learnAction(ctx, await readForm(request), today);
   if (path === "/test" && method === "POST") return testAction(ctx, await readForm(request), today);

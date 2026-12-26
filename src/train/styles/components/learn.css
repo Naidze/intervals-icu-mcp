@@ -588,6 +588,29 @@ input.lrange:focus-visible {
   color: var(--accent);
   font-weight: 700;
 }
+.quiz legend span {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 400;
+}
+/* Three short answers side by side. */
+.picks .quiz:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0 8px;
+  margin-top: 6px;
+}
+.picks .quiz > :not([data-say]) {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.picks .quiz [data-say] {
+  text-align: center;
+}
+.picks .quiz [data-say].right::after {
+  float: none;
+  margin-left: 6px;
+}
 .quiz [data-more] {
   margin-top: 10px;
 }
@@ -620,4 +643,183 @@ input.lrange:focus-visible {
 }
 .pane .note a {
   color: var(--accent);
+}
+
+/* Practice (practice.tsx). */
+.learn section > .note {
+  margin: 0 0 4px;
+}
+.prac > summary svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.try [data-new] {
+  margin-top: 10px;
+}
+[data-prac="guess"] .bubble {
+  min-height: 72px;
+}
+[data-prac="guess"] .tryout {
+  min-height: 68px;
+}
+.zbars button.miss i {
+  box-shadow: inset 0 0 0 2px var(--z5);
+}
+/* The last workout: its line, with three parts to compare. */
+.lgraph {
+  position: relative;
+  height: 150px;
+  padding-top: 22px;
+}
+.lgraph svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.lgraph path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.lgraph path.fill {
+  stroke: none;
+  fill: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.lgraph line {
+  stroke: var(--muted);
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+.lgraph span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 18px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 11%, transparent);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+.lgraph + .ends {
+  gap: 8px;
+  margin-top: 6px;
+}
+/* A week to build. */
+.bweek {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.try .bweek button {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 13px;
+  -webkit-tap-highlight-color: transparent;
+}
+.bweek span {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  height: 84px;
+  border-radius: 8px;
+  background: var(--soft);
+}
+.bweek span i {
+  width: 100%;
+  height: 8%;
+  border-radius: 8px;
+  background: var(--line);
+  transition: height 0.15s;
+}
+.bweek [data-l="1"] i {
+  height: 50%;
+  background: var(--z2);
+}
+.bweek [data-l="2"] i {
+  height: 100%;
+  background: var(--z5);
+}
+.bweek b {
+  font-weight: 600;
+}
+.bweek small {
+  color: var(--muted);
+  font-size: 12px;
+}
+[data-prac="week"] .tryout {
+  min-height: 68px;
+}
+[data-prac="week"] svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 6px 0;
+}
+[data-prac="week"] path {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+path.fit {
+  stroke: var(--accent);
+}
+path.tired {
+  stroke: var(--z5);
+}
+.bstats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+.bstats dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.bstats dt[class]::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 3px;
+  margin: 0 5px 3px 0;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.bstats dt.tired::before {
+  background: var(--z5);
+}
+.bstats dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* The question of the day. */
+.daily .quiz {
+  margin: 0;
+}
+.daily .cardfoot a {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
 }

@@ -6,6 +6,7 @@ import { RideTargetsCard } from "./ridetargets.js";
 import { MCP_URL } from "../config.js";
 import { agreedOn } from "./consent.js";
 import { ownerMailReady, riderMailReady } from "./mail.js";
+import { TodayRow, lessonsOn, loadLearn } from "./learn.js";
 import { ActRow, DEFAULT_TABS, OPEN_JS, TAB_PAGES, TabsPreview, cleanTabs, shownTabs, tabName, trainPage } from "./layout.js";
 import { dayLabel } from "./planpages.js";
 import { ThrError } from "./cards.js";
@@ -752,7 +753,7 @@ export async function settingsPage(ctx: any) {
   // Without OWNER_ATHLETE_ID the owner picks the account to train with here.
   const pick = isOwner && !env.OWNER_ATHLETE_ID;
   const q = url.searchParams;
-  const [choices, plan, use, tabs, body, push, before, garmin, riders, hook] = await Promise.all([
+  const [choices, plan, use, tabs, body, push, before, garmin, riders, hook, learn] = await Promise.all([
     pick ? ownerChoices(env) : [],
     loadPlan(env),
     claudeKey ? claudeUse(env) : null,
@@ -763,6 +764,7 @@ export async function settingsPage(ctx: any) {
     hrGarmin(env, owner, ctx.today),
     isOwner ? ridersRow(env, base, url) : null,
     isOwner ? hookRow(env, base, url) : null,
+    loadLearn(env),
   ]);
   const [usage, errors, backups] = isOwner ? await Promise.all([usageRow(env, use, !!claudeKey), errorsRow(env, base, url), backupsRow(env, base)]) : [];
   const zones = runHrZones(athlete), pace = athlete?.runPace || athlete?.myPace;
@@ -812,6 +814,8 @@ export async function settingsPage(ctx: any) {
         ) : null}
       </Group>
       <Group id="app" title="App">
+        {q.get("lessons") ? <Saved>Saved.</Saved> : null}
+        <TodayRow base={base} on={lessonsOn(learn)} back={{ back: "settings" }} />
         {push}
         <Row id="tabs" title="Phone tabs" value={tabs ? "Your own" : "Default"}>
           <TabsCard base={base} url={url} saved={tabs} hasPlan={!!plan} />

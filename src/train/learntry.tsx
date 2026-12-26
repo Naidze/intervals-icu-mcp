@@ -31,22 +31,25 @@ export interface Zone {
   range: string;
   /** Colour class, 1 to 7. */
   c: number;
+  kind: Kind;
 }
-type Text = [feel: string, trains: string];
-const REST: Text = ["Very easy. A walk in the park.", "Helps you recover between harder days."];
-const EASY: Text = ["Easy. You can talk in full sentences.", "Builds endurance. Most of your training is here."];
-const STEADY: Text = ["Steady. Short sentences.", "Lets you hold a brisk, steady effort for longer."];
-const HARD: Text = ["Hard. A few words at a time.", "Raises the effort you can hold for a long time."];
-const VERY: Text = ["Very hard. No talking.", "Makes your heart stronger. Done in blocks of a few minutes, with rest between them."];
-const ALLOUT: Text = ["Close to all-out. You can hold it for a minute or two at most.", "Builds power for short climbs and attacks."];
-const SPRINT: Text = ["All-out. A few seconds at a time.", "Trains your sprint."];
+/** What kind of effort a zone is, whatever its number in the rider's set. */
+export type Kind = "rest" | "easy" | "steady" | "fairly" | "hard" | "over" | "very" | "toughest" | "allout" | "sprint" | "max";
+type Text = [feel: string, trains: string, kind: Kind];
+const REST: Text = ["Very easy. A walk in the park.", "Helps you recover between harder days.", "rest"];
+const EASY: Text = ["Easy. You can talk in full sentences.", "Builds endurance. Most of your training is here.", "easy"];
+const STEADY: Text = ["Steady. Short sentences.", "Lets you hold a brisk, steady effort for longer.", "steady"];
+const HARD: Text = ["Hard. A few words at a time.", "Raises the effort you can hold for a long time.", "hard"];
+const VERY: Text = ["Very hard. No talking.", "Makes your heart stronger. Done in blocks of a few minutes, with rest between them.", "very"];
+const ALLOUT: Text = ["Close to all-out. You can hold it for a minute or two at most.", "Builds power for short climbs and attacks.", "allout"];
+const SPRINT: Text = ["All-out. A few seconds at a time.", "Trains your sprint.", "sprint"];
 // Heart rate zones, by how many the rider has.
 const BY_COUNT: Record<number, Text[]> = {
-  3: [EASY, ["Fairly hard. Short sentences at most.", "Lets you hold a brisk effort for longer."], VERY],
-  4: [REST, EASY, STEADY, ["Hard to very hard. A few words, or none.", "Raises the effort you can hold and makes your heart stronger."]],
+  3: [EASY, ["Fairly hard. Short sentences at most.", "Lets you hold a brisk effort for longer.", "fairly"], VERY],
+  4: [REST, EASY, STEADY, ["Hard to very hard. A few words, or none.", "Raises the effort you can hold and makes your heart stronger.", "toughest"]],
   5: [REST, EASY, STEADY, HARD, VERY],
-  6: [REST, EASY, STEADY, HARD, VERY, ["As hard as you can go.", "Your heart only gets here at the end of hard efforts."]],
-  7: [REST, EASY, STEADY, HARD, ["Just above your threshold. A word or two.", "Helps you hold hard efforts for longer."], VERY, ["As hard as you can go.", "Your heart only gets here at the end of hard efforts."]],
+  6: [REST, EASY, STEADY, HARD, VERY, ["As hard as you can go.", "Your heart only gets here at the end of hard efforts.", "max"]],
+  7: [REST, EASY, STEADY, HARD, ["Just above your threshold. A word or two.", "Helps you hold hard efforts for longer.", "over"], VERY, ["As hard as you can go.", "Your heart only gets here at the end of hard efforts.", "max"]],
 };
 /** Cycling power zones, the same seven as in the rest of the app. */
 const POWER_ZONES = zonesFor("ride");
@@ -55,12 +58,13 @@ const topsFor = (by: By) => (by === "pace" ? zonesFor("run") : POWER_ZONES).map(
 /** Heart rate zones from a set of limits, or n zones without numbers. */
 function hrList(sport: Sport, max: number[] | null | undefined, names: string[] | undefined, n = 5): Zone[] {
   const count = max && BY_COUNT[max.length] ? max.length : n, base = zonesFor(sport);
-  return BY_COUNT[count].map(([feel, trains], i) => ({
+  return BY_COUNT[count].map(([feel, trains, kind], i) => ({
     name: names?.[i] || modelById(count)?.names[i] || (count === 5 ? base[i].name : `Zone ${i + 1}`),
     feel,
     trains,
     range: max?.length === count ? bpmRange({ lo: i ? max[i - 1] + 1 : null, hi: max[i] }) : "",
     c: count === 3 ? [2, 3, 5][i] : i + 1,
+    kind,
   }));
 }
 const hrOf = (sport: Sport, thr: any) => (sport === "run" ? thr?.hrZones : thr?.rideHr);
@@ -68,7 +72,7 @@ function listFor(sport: Sport, by: By, thr: any): Zone[] {
   if (by === "hr") return hrList(sport, hrOf(sport, thr)?.max, hrOf(sport, thr)?.names);
   const ref = by === "pace" ? thr?.pace : thr?.ftp, names = by === "pace" ? zonesFor("run") : POWER_ZONES;
   const rows = ref ? ranges(by, topsFor(by), by === "pace" ? paceAt(100, ref)! : ref) : [];
-  return [REST, EASY, STEADY, HARD, VERY, ALLOUT, SPRINT].slice(0, names.length).map(([feel, trains], i) => ({ name: names[i].name, feel, trains, range: rows[i] ? rows[i] + UNIT[by] : "", c: i + 1 }));
+  return [REST, EASY, STEADY, HARD, VERY, ALLOUT, SPRINT].slice(0, names.length).map(([feel, trains, kind], i) => ({ name: names[i].name, feel, trains, range: rows[i] ? rows[i] + UNIT[by] : "", c: i + 1, kind }));
 }
 /** Every zone of what this rider trains by: seven for watts, six for pace, as many as their own set has for heart rate. */
 export const zoneList = (sport: Sport, thr: any): Zone[] => listFor(sport, byOf(sport, thr), thr);
@@ -238,7 +242,7 @@ function TestTry({ sport, thr }: TryProps) {
 }
 
 // The slider's number and the top of each zone as a share of it; null for the last one, which has no top.
-function threshold(sport: Sport, thr: any) {
+export function threshold(sport: Sport, thr: any) {
   const by = byOf(sport, thr);
   if (by === "hr") {
     const lthr = sport === "run" ? thr?.lthr : thr?.rideLthr, max: number[] | undefined = (sport === "run" ? thr?.hrZones : thr?.rideHr)?.max;
@@ -267,7 +271,7 @@ function ranges(by: By, tops: (number | null)[], x: number): string[] {
     return by === "pace" ? `${at(from)} to ${at(t)}` : `${Math.round(x * from) + 1}-${at(t)}`;
   });
 }
-const UNIT = { power: " W", hr: " bpm", pace: " /km" };
+export const UNIT = { power: " W", hr: " bpm", pace: " /km" };
 function ThresholdTry({ sport, thr, zones }: TryProps) {
   const t = threshold(sport, thr), unit = UNIT[t.by], rows = ranges(t.by, t.tops, t.now);
   const show = t.by === "pace" ? fmtPace(t.now) : String(t.now);
@@ -301,7 +305,7 @@ function ThresholdTry({ sport, thr, zones }: TryProps) {
 }
 
 // How hard an hour is, as a share of threshold; the easy one matches the library's easy rides and runs.
-const IF = { ride: [0.66, 0.83, 0.95], run: [0.78, 0.9, 0.97] };
+export const IF = { ride: [0.66, 0.83, 0.95], run: [0.78, 0.9, 0.97] };
 export const tssOf = (mins: number, f: number) => Math.round((mins / 60) * f * f * 100);
 /** TSS of an easy hour, to the nearest 5. */
 export const easyHour = (run: boolean) => Math.round(tssOf(60, IF[run ? "run" : "ride"][0]) / 5) * 5;
@@ -364,7 +368,9 @@ export const TRY: Record<string, (p: TryProps) => Child> = { easy: EasyTry, zone
 
 // ---------- the questions at the end ----------
 
-interface Question {
+export interface Question {
+  /** What to know before the question. */
+  facts?: string;
   q: string;
   /** [answer, what to say to it]; the first is the right one here, `order` is how they're shown. */
   a: [string, string][];
@@ -501,16 +507,14 @@ export function questionsFor(id: string, sport: Sport, by: By, count: number): Q
   return all[id];
 }
 /** One question at a time: the next one can be opened once this one has an answer. */
-export function Quiz({ id, sport, thr, count }: { id: string; sport: Sport; thr: any; count: number }) {
-  const qs = questionsFor(id, sport, byOf(sport, thr), count);
+export function Questions({ qs, name = "Question", class: cls }: { qs: Question[]; name?: string; class?: string }) {
   return (
-    <div class="quizzes">
-      {qs.map(({ q, a, order }, i) => (
+    <div class={`quizzes${cls ? " " + cls : ""}`}>
+      {qs.map(({ facts, q, a, order }, i) => (
         <fieldset class="quiz" tabindex={-1} hidden={i > 0}>
           <legend>
-            <small>
-              Question {i + 1} of {qs.length}
-            </small>
+            <small>{qs.length > 1 ? `${name} ${i + 1} of ${qs.length}` : name}</small>
+            {facts ? <span>{facts}</span> : null}
             {q}
           </legend>
           {order.map((k) => (
@@ -521,7 +525,7 @@ export function Quiz({ id, sport, thr, count }: { id: string; sport: Sport; thr:
           <p class="quizout" role="status"></p>
           {i < qs.length - 1 ? (
             <button type="button" class="ghost small" data-more hidden>
-              Next question
+              Next {name.toLowerCase()}
             </button>
           ) : null}
         </fieldset>
@@ -529,9 +533,18 @@ export function Quiz({ id, sport, thr, count }: { id: string; sport: Sport; thr:
     </div>
   );
 }
+export const Quiz = ({ id, sport, thr, count }: { id: string; sport: Sport; thr: any; count: number }) => <Questions qs={questionsFor(id, sport, byOf(sport, thr), count)} />;
 
 // ---------- the page's script ----------
 
+/** Answers to questions, also on Today (the question of the day). */
+export const QUIZ_JS = `(function(){function all(e,s){return Array.prototype.slice.call(e.querySelectorAll(s))}
+all(document,".quiz").forEach(function(f){var bs=all(f,"[data-say]"),o=f.querySelector(".quizout"),m=f.querySelector("[data-more]");
+if(m)m.onclick=function(){var n=f.nextElementSibling;f.hidden=true;n.hidden=false;n.focus({preventScroll:true});if(n.getBoundingClientRect().top<0)n.scrollIntoView({block:"start"})};
+bs.forEach(function(b){b.onclick=function(){var ok="ok"in b.dataset;
+bs.forEach(function(x){x.setAttribute("aria-pressed",String(x===b));x.classList.toggle("right","ok"in x.dataset)});
+o.innerHTML="<b></b> ";o.firstChild.textContent=ok?"Right.":"Not quite.";o.appendChild(document.createTextNode(b.dataset.say));if(m)m.hidden=false}})});
+})()`;
 export const LEARN_JS = `(function(){
 function all(e,s){return Array.prototype.slice.call(e.querySelectorAll(s))}
 function pick(t,k){all(t,"[data-k]").forEach(function(b){b.setAttribute("aria-pressed",String(+b.dataset.k===k))});all(t,"[data-i]").forEach(function(d){d.hidden=+d.dataset.i!==k})}
@@ -564,11 +577,6 @@ var m=!hard?["","Fresh, but no fitter","With no training there's nothing to rest
 t.dataset.end=m[0];out.innerHTML='<b class="'+m[0]+'">'+m[1]+"</b> "+m[2]}
 bs.forEach(function(b){b.onclick=function(){b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true"));draw()}});draw()}};
 all(document,"[data-try]").forEach(function(t){run[t.dataset.try](t,t.dataset.d?JSON.parse(t.dataset.d):null)});
-all(document,".quiz").forEach(function(f){var bs=all(f,"[data-say]"),o=f.querySelector(".quizout"),m=f.querySelector("[data-more]");
-if(m)m.onclick=function(){var n=f.nextElementSibling;f.hidden=true;n.hidden=false;n.focus({preventScroll:true});if(n.getBoundingClientRect().top<0)n.scrollIntoView({block:"start"})};
-bs.forEach(function(b){b.onclick=function(){var ok="ok"in b.dataset;
-bs.forEach(function(x){x.setAttribute("aria-pressed",String(x===b));x.classList.toggle("right","ok"in x.dataset)});
-o.innerHTML="<b></b> ";o.firstChild.textContent=ok?"Right.":"Not quite.";o.appendChild(document.createTextNode(b.dataset.say));if(m)m.hidden=false}})});
 // A chapter that opens goes to the top of the screen. Opening it closes another one, which may be above it: first it is
 // put back where it was tapped, then it moves up from there.
 var how=matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth";
@@ -577,7 +585,7 @@ all(document,".lsn > summary").forEach(function(h){h.addEventListener("click",fu
 requestAnimationFrame(function(){if(d.open)up(h,y)})})});
 // Done ticks the lesson off and opens the next one at once; it's saved behind that, and tried again when the connection
 // fails. ids: done but not saved yet. They go out together, one request at a time, so none overwrites another.
-var ls=all(document,".lsn"),ids=[],busy=0,tries=0,timer,note;
+var ls=all(document,".lsn:not(.prac)"),ids=[],busy=0,tries=0,timer,note;
 function left(d){var i=ls.indexOf(d);return ls.slice(i+1).concat(ls.slice(0,i)).filter(function(x){return !x.classList.contains("did")})[0]}
 function name(d){return d.querySelector("summary b").textContent}
 function say(on){if(note)note.remove();note=null;if(!on)return;note=document.createElement("p");note.className="note";note.setAttribute("role","status");
@@ -600,7 +608,7 @@ all(document,".lprog-bar i").forEach(function(b,i){b.classList.toggle("on",ls[i]
 document.querySelector(".lprog > span:last-child").textContent=k+" of "+ls.length+" done";
 ls.forEach(function(x){var b=x.querySelector("form.actrow b"),q=b&&left(x);if(b)b.textContent=q?"Next: "+name(q):"That's the last one"});
 d.open=false;if(n){n.open=true;up(n.firstElementChild,y);n.firstElementChild.focus({preventScroll:true})}
-else{document.querySelector(".learn > .sub").textContent=document.querySelector(".learn").dataset.all;all(document,".learn > form.actrow").forEach(function(x){x.remove()});scrollTo({top:0,behavior:how})}
+else{document.querySelector(".learn > .sub").textContent=document.querySelector(".learn").dataset.all;scrollTo({top:0,behavior:how})}
 history.replaceState(null,"",location.pathname+location.search+(n?"#"+n.id:""));if(note)say(1);
 save.to=f.getAttribute("action");ids.push(d.id);save()})});
 })()`;
