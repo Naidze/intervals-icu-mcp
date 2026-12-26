@@ -7,6 +7,7 @@ The moving man and woman in Watts Next's strength and mobility pages. The moveme
 - `athlete.js` body, clothes, skin and the skeleton; `holds.js` hands on bars, handles, floor and walls;
   `grasp.js` closes the fingers until they touch what they hold;
   `finer.js` small corrections per exercise; `props.js` equipment; `studio.js` lights, camera and the way in.
+- `glow.js` the Glow look: other materials on the same body and equipment, the reflection and the light around them.
 - `scripts/build-figure.mjs` (part of `npm run css`) bundles them with three.js into `public/watts-next/athlete/athlete.js`.
 
 Everything in `public/` is served by Cloudflare as static files: free, without a limit on requests, outside the Worker.

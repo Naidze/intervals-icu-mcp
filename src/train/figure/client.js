@@ -22,10 +22,14 @@ const read = () => {
     return {};
   }
 };
-const pref = { muscles: !!read().muscles, woman: window.WN_BODY === "woman" };
+// `look`: athlete (dressed), muscles (plain grey) or glow (a figure of light). Kept as `muscles: true` before there was Glow.
+const LOOKS = ["athlete", "muscles", "glow"], kept = read();
+const pref = { look: LOOKS.includes(kept.look) ? kept.look : kept.muscles ? "muscles" : "athlete", woman: window.WN_BODY === "woman", get muscles() { return this.look === "muscles"; } };
+// The light of the Glow look: the body's, and the brighter one along its edges.
+const LIGHT = ["#0a4dff", "#38b6ff"];
 const save = () => {
   try {
-    localStorage.setItem("wn-figure", JSON.stringify({ muscles: pref.muscles }));
+    localStorage.setItem("wn-figure", JSON.stringify({ look: pref.look }));
   } catch {}
 };
 const reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
@@ -38,13 +42,14 @@ function theme() {
   document.body.append(probe);
   const bg = getComputedStyle(probe).color.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255), dk = bg[0] < 0.5;
   probe.remove();
+  const page = `rgb(${bg.map((v) => Math.round(v * 255)).join()})`;
   C = {
     skin: [0.8, 0.56, 0.41], shirt: [0.17, 0.62, 0.46], shorts: [0.2, 0.27, 0.42], shoe: [0.93, 0.93, 0.91], white: [0.95, 0.95, 0.93],
     eye: [0.16, 0.1, 0.08], hair: [0.24, 0.16, 0.12], lip: [0.66, 0.36, 0.3],
     main: dk ? [0.918, 0.29, 0.227] : [0.812, 0.208, 0.153], help: [0.96, 0.62, 0.16],
     body: dk ? [0.47, 0.5, 0.5] : [0.66, 0.69, 0.69], muscle: dk ? [0.62, 0.65, 0.65] : [0.82, 0.84, 0.84],
     prop: [0.29, 0.5, 0.88], prop2: [0.22, 0.38, 0.7], metal: [0.62, 0.65, 0.68], wall: dk ? [0.3, 0.33, 0.33] : [0.78, 0.8, 0.78],
-    shadow: bg.map((v) => (dk ? v * 0.45 : v * 0.88)), gloss: 0.05, dark: dk,
+    shadow: bg.map((v) => (dk ? v * 0.45 : v * 0.88)), gloss: 0.05, dark: dk, page: dk ? page : null,
   };
 }
 const boxes = {};
@@ -142,7 +147,7 @@ function show(el) {
       real.draw(cam, w, h);
     } else if (draw) draw(build(MOVES[id], phase(), C, yaw, pref), cam, { ...C, gloss: pref.muscles ? 0.16 : 0.05 }, w, h);
     else return;
-    cv.style.background = "";
+    cv.style.background = cv.style.filter = "";
     if (el.classList.contains("loading")) {
       el.classList.remove("loading");
       if (hint) hint.textContent = turnHint;
@@ -157,10 +162,13 @@ function show(el) {
       const k = pixels(camera(id, yaw, pitch, true), w, h, PLACES[who].scale), [x, y, wide, high] = place.map((v) => v * k);
       at = `${w / 2 + x}px ${h / 2 + y}px / ${wide}px ${high}px`;
     }
+    // On the way to the Glow look, the picture in blue.
+    cv.style.filter = pref.look === "glow" ? "grayscale(1) brightness(.6) sepia(1) hue-rotate(180deg) saturate(6)" : "";
     cv.style.background = `url("${file(`stills/${who}/${id}.webp`)}") ${at} no-repeat`;
   };
   const fallBack = () => {
     draw = stage(cv);
+    el.classList.remove("glow");
     if (!draw) el.classList.add("no3d");
     dirty = true;
   };
@@ -168,7 +176,7 @@ function show(el) {
     if (!webgl2()) return fallBack();
     try {
       const { studio } = await import(file("athlete.js")), s = await studio(cv, pref.woman ? "woman" : "man", { file, jointsAt, moves: MOVES });
-      s.dark(C.dark);
+      light(s);
       if (!pref.muscles) await Promise.race([s.clothes().catch(() => {}), new Promise((ok) => setTimeout(ok, 2500))]);
       real = s;
       if (!t) t = (MOVES[id].at ?? 0.5) * roundOf(MOVES[id]); // goes on from the pose in the still picture
@@ -178,6 +186,10 @@ function show(el) {
       console.warn("3D athlete:", e);
       if (!real) fallBack();
     }
+  };
+  const light = (s) => {
+    s.dark(C.dark);
+    s.glow(pref.look === "glow" ? LIGHT : null, C.page);
   };
   // The right person, dressed unless only the muscles are wanted.
   const wear = async () => {
@@ -195,11 +207,12 @@ function show(el) {
     if (!real || !speed) return;
     slow += dt;
     if (++frames < 45) return;
-    if (slow / frames > 0.036) rich ? ((rich = false), real.plain()) : sharp > 1 ? (sharp = sharp > 1.5 ? 1.5 : 1) : real.simple();
+    if (slow / frames > 0.036) rich && pref.look !== "glow" ? ((rich = false), real.plain()) : sharp > 1 ? (sharp = sharp > 1.5 ? 1.5 : 1) : real.simple();
     slow = frames = 0;
   };
   const pressed = () => {
-    for (const b of el.querySelectorAll("[data-look]")) b.setAttribute("aria-pressed", String((b.dataset.look === "muscles") === pref.muscles));
+    el.classList.toggle("glow", pref.look === "glow" && !draw);
+    for (const b of el.querySelectorAll("[data-look]")) b.setAttribute("aria-pressed", String(b.dataset.look === pref.look));
     for (const b of el.querySelectorAll("[data-speed]")) b.setAttribute("aria-pressed", String(+b.dataset.speed === speed));
   };
   // Several exercises: each plays a couple of rounds, then the next.
@@ -294,7 +307,7 @@ function show(el) {
   el.addEventListener("click", (e) => {
     const b = e.target.closest("button"), d = b && b.dataset;
     if (!d) return;
-    if (d.look) pref.muscles = d.look === "muscles";
+    if (d.look) pref.look = d.look;
     else if (d.speed) speed = +d.speed;
     else if (d.view) {
       const v = d.view.split(",").map(Number), full = 2 * Math.PI;
@@ -303,7 +316,7 @@ function show(el) {
       held = true;
       return;
     } else return;
-    if (d.look && real) wear();
+    if (d.look) real ? (light(real), wear()) : poster();
     save();
     pressed();
     dirty = true;
@@ -324,7 +337,7 @@ function show(el) {
   const redraw = () => {
     dirty = true;
     if (!real) return poster();
-    real.dark(C.dark);
+    light(real);
     wear();
   };
   return { redraw, ready: () => !!real, set: (i, p, y, q) => { id = i; speed = 0; t = p * roundOf(MOVES[i]); go = null; vel = 0; if (y != null) { yaw = y; pitch = q; } else [yaw, pitch] = viewOf(i); paint(); } };
