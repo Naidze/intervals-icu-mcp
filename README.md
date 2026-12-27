@@ -138,7 +138,7 @@ Every push to `main` runs the tests and then deploys, using Cloudflare **Workers
 1. **Check the KV ID in `wrangler.toml`.** The `[[kv_namespaces]]` block already holds the ID of the `intervals-users` namespace. If you deploy to your own Cloudflare account, replace it with your namespace's ID, found under *Storage & Databases → KV → intervals-users* (the ID column), and push the change.
    This matters because a Git deploy uses `wrangler.toml` as the source of truth for bindings, so a missing or wrong ID would remove or misdirect the `USERS` binding.
 2. **Check the Worker name.** It must match `name` in `wrangler.toml` (`watts-next`). If you named the Worker something else, change it in the file.
-3. **Connect the repo.** In Cloudflare, open *Workers & Pages → watts-next → Settings → Builds → Connect*, then pick GitHub and `Naidze/intervals-icu-mcp`. Set:
+3. **Connect the repo.** In Cloudflare, open *Workers & Pages → watts-next → Settings → Builds → Connect*, then pick GitHub and `Naidze/watts-next`. Set:
    - **Branch:** `main`
    - **Build command:** `npm test`
    - **Deploy command:** `npx wrangler deploy`
