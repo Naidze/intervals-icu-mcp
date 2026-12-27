@@ -224,6 +224,21 @@ const TABS_JS = `(function(){if(document.querySelector('.composer'))return;var d
 addEventListener('scroll',function(){var n=Math.max(0,Math.min(scrollY,d.scrollHeight-innerHeight));
 if(n<40||n<y-6)d.classList.remove('tabs-min');else if(n>y+6)d.classList.add('tabs-min');else return;y=n;},{passive:true});})();`;
 
+// iOS 26 can leave the page's own idea of the screen behind after the keyboard closes (WebKit bugs 297779 and 300523):
+// visualViewport.offsetTop stays above 0, so the header is off the top and the tabs float mid-screen. When that is so
+// with nobody typing and no zoom, first a 1 px scroll there and back asks Safari to line it up again, and until it does
+// the bars are moved by the difference (html.vv-off in shell.css).
+const VIEW_JS = `(function(){var v=window.visualViewport,d=document.documentElement,t=0,tried=0;if(!v)return;
+function typing(){var a=document.activeElement;return !!a&&(a.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));}
+function fix(){var o=v.offsetTop,off=o>1&&Math.abs(v.scale-1)<0.01&&!typing();d.classList.toggle('vv-off',off);
+if(!off){tried=0;return;}
+d.style.setProperty('--vv-top',o+'px');d.style.setProperty('--vv-end',(o+v.height-innerHeight)+'px');
+if(!tried){tried=1;var n=scrollY>0?-1:1;scrollBy({top:n,behavior:'instant'});requestAnimationFrame(function(){scrollBy({top:-n,behavior:'instant'});});}}
+function soon(){clearTimeout(t);t=setTimeout(fix,150);}
+function now(){if(d.classList.contains('vv-off'))fix();soon();}
+v.addEventListener('resize',now);v.addEventListener('scroll',now);addEventListener('scroll',now,{passive:true});
+['pageshow','focusin','focusout'].forEach(function(e){addEventListener(e,now);});document.addEventListener('visibilitychange',now);})();`;
+
 // The top of the green in welcome.css, for the phone's status bar.
 const WELCOME_GREEN = "#1f7a5a";
 
@@ -375,6 +390,7 @@ export function wattsPage(base: string, title: string, inner: Child, { active = 
         <script dangerouslySetInnerHTML={{ __html: BUSY_JS }} />
         {body.includes("<details") ? <script dangerouslySetInnerHTML={{ __html: UP_JS }} /> : null}
         {active == null ? null : <script dangerouslySetInnerHTML={{ __html: TABS_JS }} />}
+        {active == null ? null : <script dangerouslySetInnerHTML={{ __html: VIEW_JS }} />}
         {active == null ? null : <script dangerouslySetInnerHTML={{ __html: PAGES_JS }} />}
         {active == null ? null : <script src={skelSrc(base)} defer />}
         {/data-st(ill|age)=/.test(body) ? <Raw html={FIGURE_SLOT} /> : null}
