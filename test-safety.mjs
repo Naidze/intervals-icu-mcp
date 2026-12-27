@@ -135,6 +135,17 @@ const fill = async (env, pre, level) => {
   await removeRider(a, "i2");
   list = await listBackups(a);
   assert(!list.i2 && list.owner && (await dump(a, "i2")) === JSON.stringify(DATA.map(() => [])), "a rider who deletes their data is gone from the backups at once, others stay");
+  // Back the same day, and approved again: their old backup is gone because they left, so that's no failure.
+  assert(!("i2" in (await backupState(a.WATTS_DB))) && (await backupState(a.WATTS_DB)).owner.key, "nor is it remembered that they had one");
+  await fill(a, "train:u:i2:", "beginner");
+  await addRider(a.USERS, a.WATTS_DB, "i2", "Tomas", "2026-12-27");
+  await approve(a.USERS, a.WATTS_DB, "i2", 10);
+  await backupStep(a, noFail, day("2026-12-27"));
+  assert((await listBackups(a)).i2.join() === "2026-12-27", "a rider who comes back is backed up again the same day, without an alert");
+  await a.kv.delete("backup:i2:2026-12-27");
+  const gone = [];
+  await backupStep(a, async (what, e) => void gone.push(`${what}: ${e.message}`), day("2026-12-28"));
+  assert(gone.join() === "Checking a backup: That backup isn't there any more.", "a backup that goes missing while the rider is still here is reported");
   if (!mf) {
     const c = await newEnv();
     await fill(c, "train:u:i2:", "beginner");

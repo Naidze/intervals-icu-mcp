@@ -8,14 +8,14 @@
 // another rider's or day's without anyone noticing. Never in a backup: sign-ins, access to Intervals.icu, Garmin and
 // Anthropic keys, and the devices that get notifications. Riders get those back by signing in and adding them again.
 //
-// Deleting a rider deletes their backups (dropBackups). Something they delete themselves, like a chat message, is gone
+// Deleting a rider deletes their backups (dropBackups), also from the list of last backups. Something they delete themselves, like a chat message, is gone
 // from the last backup after 28 days (KEEP_WEEKLY); the privacy policy says so.
 
 import type { D1Database } from "@cloudflare/workers-types";
 import type { Env } from "../types.js";
 import { allRiders } from "./riders.js";
 import { TABLES, withTables, type Place, type Table } from "./schema.js";
-import { putRow, readRows, stamp } from "./store.js";
+import { readRows, stamp } from "./store.js";
 
 const KEEP_DAILY = 7, KEEP_WEEKLY = 28; // days
 const PER_RUN = 3; // riders per hourly run: a free plan run has little computing time and 50 database queries
@@ -83,6 +83,8 @@ async function read(db: D1Database, rider: string): Promise<Copy> {
   return { v: 1, rider, at: stamp(), who: res[0].results[0] || null, rows: Object.fromEntries(PARTS.map((p, i) => [p.table, res[i + 1].results.map((r) => cols(p.table).map((c) => r[c] ?? null))])) };
 }
 
+const isRider = async (db: D1Database, id: string) => (await withTables(db, () => db.prepare("SELECT 1 AS x FROM riders WHERE rider_id = ?1").bind(id).all())).results.length > 0;
+
 /** Save a copy of one rider's data. Null when they have none, or left meanwhile. */
 async function save(env: Env, rider: string, name: string, days: number) {
   const db = env.WATTS_DB!, copy = await read(db, rider);
@@ -91,7 +93,7 @@ async function save(env: Env, rider: string, name: string, days: number) {
   const key = `backup:${rider}:${name}`, file = await seal(env, key, JSON.stringify(copy));
   await env.USERS.put(key, file, { expirationTtl: days * 86400 });
   // Deleted their data while this was being written: this copy goes too.
-  if (rider !== OWNER && !(await withTables(db, () => db.prepare("SELECT 1 AS x FROM riders WHERE rider_id = ?1").bind(rider).all())).results.length) {
+  if (rider !== OWNER && !(await isRider(db, rider))) {
     await env.USERS.delete(key);
     return null;
   }
@@ -135,6 +137,8 @@ function parts(rows: string[]) {
 /** Every backup of a rider, when their data is deleted. */
 export async function dropBackups(env: Env, rider: string) {
   if (!rider) return;
+  // Forgotten too: if they come back, the backup deleted here isn't missed.
+  if (env.WATTS_DB) await note(env.WATTS_DB, { [rider]: null });
   const prefix = `backup:${rider}:`;
   // Today's by name too: KV can take a minute to list a new one.
   const keys = new Set([prefix + new Date().toISOString().slice(0, 10), ...(await listKeys(env, prefix))]);
@@ -166,10 +170,17 @@ export async function listBackups(env: Env): Promise<Record<string, string[]>> {
 
 const STATE: Place = { table: "app_state", id: ["backup"] };
 /** The last copy of each rider. */
-export type BackupState = Record<string, { day: string; key: string | null; bytes?: number }>;
+export type BackupState = Record<string, { day: string; key?: string; bytes?: number }>;
 export async function backupState(db: D1Database): Promise<BackupState> {
   const [v] = await readRows(db, [STATE]);
   return v ? JSON.parse(v) : {};
+}
+
+/** Change only these riders' entries (null: take it out), so a rider who leaves during a run stays forgotten. */
+async function note(db: D1Database, change: Record<string, { day: string; key: string | null; bytes: number | null } | null>) {
+  const sql = `INSERT INTO app_state (name, data, updated_at) VALUES ('backup', json_patch('{}', ?1), ?2)
+    ON CONFLICT DO UPDATE SET data = json_patch(coalesce(app_state.data, '{}'), ?1), updated_at = excluded.updated_at`;
+  await withTables(db, () => db.prepare(sql).bind(JSON.stringify(change), stamp()).run());
 }
 
 /** Copy the riders that have no copy of today yet, a few per run. Each time the copy before is opened first, so a backup
@@ -182,16 +193,16 @@ export async function backupStep(env: Env, fail: (what: string, e: any) => Promi
   const ids = [OWNER, ...Object.keys(riders).filter((id) => riders[id].approved)];
   const due = ids.filter((id) => was[id]?.day !== today).sort((a, b) => (was[a]?.day || "").localeCompare(was[b]?.day || ""));
   if (!due.length) return;
-  const state: BackupState = Object.fromEntries(ids.filter((id) => was[id]).map((id) => [id, was[id]]));
+  const left = Object.keys(was).filter((id) => !ids.includes(id));
+  if (left.length) await note(db, Object.fromEntries(left.map((id) => [id, null])));
   for (const id of due.slice(0, PER_RUN)) {
     const last = was[id]?.key;
     if (last) await open(env, last).catch((e) => fail("Checking a backup", e));
     try {
       const made = await save(env, id, today, days);
-      state[id] = { day: today, key: made?.key || null, bytes: made?.bytes };
+      if (made || id === OWNER || (await isRider(db, id))) await note(db, { [id]: { day: today, key: made?.key || null, bytes: made?.bytes || null } });
     } catch (e) {
       await fail("The daily backup", e);
     }
   }
-  await putRow(db, STATE, JSON.stringify(state));
 }
