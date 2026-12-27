@@ -83,7 +83,7 @@ const createTable = (t: Table) => {
 };
 
 // Raised with every step in MIGRATIONS (migrate.ts); kept in app_state, "schema".
-export const VERSION = 3;
+export const VERSION = 4;
 export const setVersion = `INSERT INTO app_state (name, data, updated_at) VALUES ('schema', '${VERSION}', datetime('now')) ON CONFLICT DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`;
 
 // Times are UTC text, "2026-12-23 14:05:00".
