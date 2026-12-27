@@ -21,7 +21,8 @@ function kindOf(path, search) {
   const p = path.replace(/(.)\/$/, "$1");
   if (p === "/") return "today";
   if (PAGE.test(p)) return p.slice(1);
-  if (/^\/year(\/\d+)?$/.test(p)) return "year";
+  if (p === "/year") return "year";
+  if (/^\/year\/\d+$/.test(p)) return STORY;
   if (p === "/workouts") return /[?&]s=(strength|mobility)/.test(search) ? "gym" : "workouts";
   if (p === "/workouts/exercises") return "exercises";
   if (/^\/workouts\/build(\/|$)/.test(p)) return "build";
@@ -30,6 +31,8 @@ function kindOf(path, search) {
   const w = ONE.exec(p);
   if (w) return w[1] || "workout";
 }
+// A year's story covers the whole screen, so what shows first is its dark stage, not a shape of the page.
+const STORY = "story";
 const MANY = /^(past|day|workout|session|exercise)$/;
 
 const width = () => {
@@ -98,7 +101,7 @@ function show(shape) {
   box = document.createElement("div");
   box.className = "skel-go";
   box.setAttribute("role", "status");
-  box.innerHTML = '<span class="sr">Loading</span>' + draw(shape);
+  box.innerHTML = '<span class="sr">Loading</span>' + (shape === STORY ? '<div class="yrwait"><i></i></div>' : draw(shape));
   main.classList.add("skel-on");
   main.prepend(box);
   scrollTo(0, 0);
@@ -125,7 +128,7 @@ if (main) {
     pre = {};
     if (!kind) return;
     if (o.ok) return undo();
-    const shape = shapeFor(kind, path);
+    const shape = kind === STORY ? STORY : shapeFor(kind, path);
     if (!shape) return;
     e.preventDefault();
     const h = (to = u.href);
@@ -157,7 +160,7 @@ if (main) {
   for (const k of ["click", "input"]) document.addEventListener(k, () => (used = 1), { capture: true, once: true });
   const remember = () => {
     const path = location.pathname.slice(BASE.length) || "/", kind = kindOf(path, location.search);
-    if (!kind || used || box || location.hash || (scrollY && !document.querySelector(".composer")) || document.querySelector(WAITING)) return;
+    if (!kind || kind === STORY || used || box || location.hash || (scrollY && !document.querySelector(".composer")) || document.querySelector(WAITING)) return;
     const t = trace(main);
     if (t.r.length < 30) return;
     const add = [{ k: kind, ...t }, ...(MANY.test(kind) ? [{ k: path, ...t }] : [])];

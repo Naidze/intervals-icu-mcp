@@ -47,7 +47,7 @@ const PAGE_KEYS = ["watts:plan", "watts:athlete", "watts:runpace", "watts:runby"
 // And what each page reads on top. day: today where the rider is; a wrong guess only costs a read.
 function pageKeys(path: string, day: string) {
   const own: Record<string, string[]> = {
-    "/": ["watts:garmin:" + day, "watts:icu:" + day, "watts:te:" + day, "watts:thrskip", "watts:learn"],
+    "/": ["watts:garmin:" + day, "watts:icu:" + day, "watts:te:" + day, "watts:thrskip", "watts:learn", "watts:year"],
     "/learn": ["watts:learn"],
     "/readiness": ["watts:garmin:" + day, "watts:icu:" + day],
     "/progress": ["watts:garmin:" + day],
