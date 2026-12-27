@@ -1,13 +1,15 @@
 // The season simulator page (/plan/whatif): pick a change, see fitness and form on race day move, then apply it.
 // The page is a plain link/GET form, so it works without JavaScript; SIM_JS swaps the results in without a reload.
 
+import { dayLabel } from "./days.js";
 import { addDays } from "../util.js";
-import { hasCoachAI } from "./gemini.js";
+import { hasCoachAI } from "./ai.js";
 import { logChanges } from "./adapt.js";
 import { Hover, longDur } from "./graph.js";
 import { wattsPage } from "./layout.js";
-import { WEEKDAYS, goalName, isRunGoal } from "./plan.js";
-import { dayLabel, formWord } from "./planpages.js";
+import { WEEKDAYS, goalName } from "./plan.js";
+import { isRunGoal } from "./methods.js";
+import { formWord } from "./planpages.js";
 import {
   ADD_MINS, HOURS, HOUR_WEEKS, OFF_DAYS, UNDO_DAYS, canUndo, cancelTimeOff, commitWhatIf, freeDows, isTimeOff, offDays, parseWhatIf, signed, simulate, skipRange, undoWhatIf, usualHours, verdict, whatIfName, worthApplying,
   type FitPoint, type Simulation, type WhatIf,

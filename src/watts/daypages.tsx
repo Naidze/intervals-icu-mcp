@@ -1,5 +1,6 @@
 // A day in the plan (move, swap, shorten, skip).
 
+import { dayLabel, daysBetween } from "./days.js";
 import { SportIcon } from "./sporticon.js";
 import { chooseMain, sessionsOn, isStrengthDay, isStrengthSkipped, isWeeklyStrength, logChanges, rematchRide, unmatchRide } from "./adapt.js";
 import { PowerGraph, longDur, summaryLine } from "./graph.js";
@@ -7,9 +8,10 @@ import type { Child } from "./jsx.js";
 import { ActRow, OpenRow, wattsPage } from "./layout.js";
 import { alternatives, makeStrength, makeUp, makeUpDay, canSwitchSport, moveSession, moveTargets, sessionAt, sportInstead, setWorkout, skipSession, skipStrength, undoStrength, unskipStrength } from "./manage.js";
 import { placeOn, rideByOn, thrOn } from "./place.js";
-import { hrRidesOnly, isFocused, isRunGoal, weekOf } from "./plan.js";
-import { dayLabel as dayLabelJs, daysBetween, roleSport } from "./planpages.js";
-const dayLabel = dayLabelJs as (day: string, opts?: Intl.DateTimeFormatOptions) => string;
+import { hrRidesOnly, isFocused } from "./plan.js";
+import { weekOf } from "./planweeks.js";
+import { isRunGoal } from "./methods.js";
+import { roleSport } from "./planpages.js";
 import { markStep } from "./firststeps.js";
 import { PlaceRow } from "./ridetargets.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
@@ -28,7 +30,7 @@ import { feelLine, isNew, openCheck, openTest } from "./starttest.js";
 import { noNumbers } from "./wear.js";
 import { ZonesFold } from "./zonescard.js";
 import { scoreClass, scoreText } from "./score.js";
-import { Fold, Hero, HeroStats, WorkoutFolds } from "./todaypage.js";
+import { Fold, Hero, HeroStats, WorkoutFolds } from "./pageparts.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
 const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };

@@ -7,8 +7,8 @@ import { intervals } from "../intervals/api.js";
 import { isStrengthDay } from "./adapt.js";
 import { KIT, KITS, exerciseById, hasKit, type Exercise, type Kit } from "./exercises.js";
 import { makeStrength } from "./manage.js";
-import { weekOf } from "./plan.js";
-import { logName, logText, type LogItem } from "./gymlog.js";
+import { weekOf } from "./planweeks.js";
+import { logName, logText, type LogItem, secsText } from "./gymtext.js";
 import type { Day, Env, Plan } from "../types.js";
 
 export type GymKind = "strength" | "mobility";
@@ -177,7 +177,6 @@ export const gymMinutes = (s: GymSession, items: GymItem[]) => {
   const secs = items.reduce((t, { x, sets, reps, rest }) => t + sets * ((x.hold ? reps : reps * (x.rep > 1 && x.rep < 2 ? 3 : x.rep)) * (x.side ? 2 : 1) + rest) + CHANGE, 0);
   return Math.round(secs / 60) + warmUpOf(s);
 };
-export const secsText = (n: number) => (n < 60 || n % 60 ? (n > 90 ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")} min` : `${n} s`) : `${n / 60} min`);
 /** "3 × 8 each side". */
 export const doseText = ({ x, sets, reps }: GymItem) => `${sets} × ${x.hold ? secsText(reps) : reps}${x.side ? " each side" : ""}`;
 /** "Strength", "Mobility" or "Physio". */

@@ -1,7 +1,7 @@
 // The loading screen's news. Its script (BUSY_JS in layout.tsx) sends the form with fetch and asks for LIVE_TYPE; the
 // answer is then a stream of JSON lines instead of a redirect:
 //   {"home": "/"}              at once: the server has the form (and where to go if the connection drops)
-//   {"say": "..."}             what is happening now, e.g. that a backup AI took over (env.say, gemini.ts)
+//   {"say": "..."}             what is happening now, e.g. that a backup AI took over (env.say, ai.ts)
 //   {}                         every few seconds, so the phone doesn't give up on a quiet connection
 //   {"go": "/?made=1"}         done: the page to open, or
 //   {"html": "..."}            done: a page to show in place (a form with an error)

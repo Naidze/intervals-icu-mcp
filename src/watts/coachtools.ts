@@ -7,7 +7,7 @@
 // them short (one sentence each, short field notes) and in groups, only the groups a message is about. Other
 // messages cost what they did before, plus one small more_tools tool that loads a group when the coach needs it.
 
-import { allSessions } from "./plan.js";
+import { allSessions } from "./planweeks.js";
 import type { Plan } from "../types.js";
 
 // One message to the MCP. mcp: { cred, env, garmin }, the rider's own access, so riders who never added the

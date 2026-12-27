@@ -1,6 +1,7 @@
 // Watts Next's Settings (the owner's and a rider's). Signing in and waiting for approval: welcomepage.tsx.
 // The handlers that save what these forms send stay in index.ts.
 
+import { dayLabel } from "./days.js";
 import { ClaudeKeySteps, GARMIN_KEY_URL, GarminKeySteps } from "./connectguide.js";
 import { RideTargetsCard } from "./ridetargets.js";
 import { WEAR_WORD, WearSetting } from "./wear.js";
@@ -9,7 +10,6 @@ import { agreedOn } from "./consent.js";
 import { ownerMailReady, riderMailReady } from "./mail.js";
 import { TodayRow, lessonsOn, loadLearn } from "./learn.js";
 import { ActRow, DEFAULT_TABS, OPEN_JS, TAB_PAGES, TabsPreview, cleanTabs, shownTabs, tabName, wattsPage } from "./layout.js";
-import { dayLabel } from "./planpages.js";
 import { ThrError } from "./cards.js";
 import { RemoveButton, RemoveDialog } from "./removerider.js";
 import { approvedCount, listRiders, maxRiders } from "./rider.js";

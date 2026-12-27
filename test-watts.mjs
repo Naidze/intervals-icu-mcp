@@ -6,40 +6,39 @@ import { withFakeD1 } from "./test-d1.mjs";
 import { mdHtml } from "./src/watts/markdown.js";
 import { WORKOUTS, CATEGORIES, cadenceOf, flatten, metrics, toIntervalsText, workoutById } from "./src/watts/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/watts/graph.js";
-import { adaptToday, isWeeklyStrength, applyLifts, applyRpe, greatRestore, freshOffer, longerOption, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness } from "./src/watts/adapt.js";
-import { askedDay, rideForDay, dailyNote, dayLines, datesIn, fixWrongDays, noteContradicts, noteWrongTomorrow, replyWrongDays, olderReply, plainNote, planContext, todayLine, tomorrowLine } from "./src/watts/gemini.js";
-import { textCalls, toTools, toolCalls } from "./src/watts/workersai.js";
+import { adaptToday, isWeeklyStrength, applyLifts, applyRpe, greatRestore, freshOffer, longerOption, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness, isHard as isHardW } from "./src/watts/adapt.js";
+import { askedDay } from "./src/watts/chatasks.js";
+import { rideForDay, olderReply, chat as coachChat } from "./src/watts/chat.js";
+import { dailyNote, noteContradicts, noteWrongTomorrow, plainNote } from "./src/watts/coachnote.js";
+import { dayLines, planContext, todayLine, tomorrowLine, strengthLine, withWeekdays } from "./src/watts/aicontext.js";
+import { datesIn, fixWrongDays, replyWrongDays } from "./src/watts/replycheck.js";
+import { textCalls, toTools, toolCalls, replyText } from "./src/watts/workersai.js";
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/watts/aiplan.js";
 import { absDays, aiAdapt, windowProblems } from "./src/watts/aidaily.js";
-import { changeText } from "./src/watts/planpages.js";
+import { changeText, raceOutlook } from "./src/watts/planpages.js";
 import { adaptedNote, momentOf } from "./src/watts/todaypage.js";
 import { dayPage } from "./src/watts/daypages.js";
 import { fuelFor } from "./src/watts/fuel.js";
-import { raceOutlook } from "./src/watts/planpages.js";
 import { historyScan, isHardActivity, pickKind, pickSport, pickWorkout, recentFrom, suggestToday } from "./src/watts/suggest.js";
 import { addFact, brainLine, forgetByText, guessBranch, planFacts, removeFact } from "./src/watts/brain.js";
-import { strengthLine } from "./src/watts/gemini.js";
-import { aiRetryDue } from "./src/watts/daily.js";
-import { AIFailed, TooSlow, aiTrouble, askJSON, chat as coachChat, liveSteps, readJSON, withWeekdays } from "./src/watts/gemini.js";
+import { aiRetryDue, traceOf, noteDue } from "./src/watts/daily.js";
+import { AIFailed, aiTrouble, askJSON, liveSteps, readJSON } from "./src/watts/ai.js";
+import { TooSlow } from "./src/watts/timeout.js";
 import { AI_CONFIG } from "./src/watts/ai-config.js";
-import { replyText } from "./src/watts/workersai.js";
 import { alternatives, makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, skipStrength, undoStrength, unskipSession, unskipStrength } from "./src/watts/manage.js";
-import { allSessions, generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/watts/plan.js";
+import { allSessions } from "./src/watts/planweeks.js";
+import { generatePlan, replanFuture, mondayOf, parseGoalForm, phaseLayout, weekLoad } from "./src/watts/plan.js";
 import { perSecond, scoreRide, zoneExec, matchSteps, alignRide } from "./src/watts/score.js";
-import { liftCards } from "./src/watts/cards.js";
+import { liftCards, draftCard, savedNote } from "./src/watts/cards.js";
 import { NOT_A_WORKOUT, isNo, isYes, restInside, toDraft } from "./src/watts/photo.js";
-import { draftCard, savedNote } from "./src/watts/cards.js";
 import { compareRides, debriefFromTrace, debriefLine, debriefOf, earlierLike, likeness, pastRides } from "./src/watts/debrief.js";
 import { YEAR_JS, pastYears, pastYearsPage, recapYear, yearCards, yearPage, yearStats } from "./src/watts/year.js";
 import { loadDebrief } from "./src/watts/debriefcard.js";
-import { traceOf } from "./src/watts/daily.js";
 import { shareBars, shareCard, sharePage } from "./src/watts/share.js";
 import { putQuiet, getQuiet, resetQuiet } from "./src/watts/kvquiet.js";
 import { loadPlan, savePlan } from "./src/watts/sync.js";
 import { scopedKV } from "./src/watts/rider.js";
-import { noteDue } from "./src/watts/daily.js";
 import { applyWhatIf, cancelTimeOff, commitWhatIf, isTimeOff, keepTimeOff, parseWhatIf, projectFitness, scaleDays, simulate, undoWhatIf, usualHours, verdict, worthApplying } from "./src/watts/season.js";
-import { isHard as isHardW } from "./src/watts/adapt.js";
 import { prefetch, readCache } from "./src/watts/kvread.js";
 
 const store = new Map();
@@ -1333,7 +1332,7 @@ delete G.custom;
 {
   // A run on a cycling plan, the way it was asked live: "a running version of today's tempo", "show me", "create".
   const { isYes } = await import("./src/watts/photo.js");
-  const { asksToSkip } = await import("./src/watts/gemini.js");
+  const { asksToSkip } = await import("./src/watts/chatasks.js");
   assert(["create", "Create it", "yes please", "save it", "add it", "ok, create it", "Sukurk", "looks good!"].every(isYes) && !["create a run for friday", "no", "what about tomorrow?"].some(isYes), "\"create\" and similar answers save the preview");
   const { toDraft } = await import("./src/watts/photo.js");
   const pd = toDraft({ kind: "run", name: "Track 5×1 km", date: gToday, lines: ["5 x 1 km"], steps: [{ minutes: 10, from_percent: 70, to_percent: 80 }, { repeat: 5, steps: [{ minutes: 4, percent: 105 }, { minutes: 2, percent: 68 }] }, { minutes: 10, percent: 72 }] }, gToday, 230);
@@ -1370,7 +1369,7 @@ delete G.custom;
   await post("/watts-next/coach", { q: "xskipx: maybe rest legs for tomorrows strength?" });
   assert(G.calls.slice(nFresh).some((c) => c.body.contents.at(-1).parts[0].functionResponse?.response.error?.includes(`BEFORE it: ${gToday} (today)`)) &&
     allSessions(JSON.parse(store.get("watts:plan"))).every((x) => x.date !== addDays0(gToday, 2) || x.status !== "skipped"), "resting for tomorrow's strength can't change a later day; the coach is pointed at today");
-  const { freshFor } = await import("./src/watts/gemini.js");
+  const { freshFor } = await import("./src/watts/chatasks.js");
   assert(freshFor("maybe rest legs for tomorrows strength?", "2026-12-13") === "2026-12-14" && freshFor("easy before Saturday's race", "2026-12-13") === "2026-12-19" &&
     freshFor("ease tomorrow's ride", "2026-12-13") === null && freshFor("build an easy ride for tomorrow", "2026-12-13") === null && freshFor("skip tomorrow", "2026-12-13") === null,
     "resting for a later session is told apart from changing that day");
@@ -1378,7 +1377,7 @@ delete G.custom;
   await post(`/watts-next/day/${gToday}`, { action: "unskip" });
   // "Remove 8x1 intervals this Saturday": an 8×1 the rider added to the calendar themselves, next to the plan's
   // Endurance ride. The coach once skipped the Endurance ride instead.
-  const { namesOther } = await import("./src/watts/gemini.js");
+  const { namesOther } = await import("./src/watts/chatasks.js");
   const own = { id: 4242, date: gToday, name: "Anaerobic 8×1", category: "WORKOUT", minutes: 59 };
   assert(namesOther("remove 8x1 intervals from my calendar this saturday", "Endurance 2h with tempo", [own]) === "Anaerobic 8×1" && namesOther("remove 8x1 intervals", "Endurance 2h with tempo") === "8x1" &&
     namesOther("skip the 2x20 tomorrow", "Threshold 2×20") === null && namesOther("skip saturday", "Endurance 2h with tempo", [own]) === null && namesOther("skip endurance 2h with tempo", "Endurance 2h with tempo", [own]) === null,
@@ -3552,7 +3551,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(listed.keys.some((k) => k.name === "watts:aiuse:2026-12-02") && listed.keys.every((k) => k.name.startsWith("watts:aiuse:")), "listing inside a rider's space gives back the usual names");
   {
     // Every per-rider record, the Garmin readiness and threshold caches too, lands in the rider's own space.
-    const { putCheckin } = await import("./src/watts/daily.js");
+    const { putCheckin } = await import("./src/watts/checkin.js");
     const { putSnapshot } = await import("./src/watts/garminready.js");
     const { skipThresholds, getThrSkip } = await import("./src/watts/garminthr.js");
     const before = new Map(store);
@@ -4101,7 +4100,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 }
 {
   // Reliability: a chain of models per job, a quick hand-off in the chat, resting models after a failure
-  const { aiSteps, stepName } = await import("./src/watts/gemini.js");
+  const { aiSteps, stepName } = await import("./src/watts/ai.js");
   const base = { USERS, AI: { run: async () => ({ response: "x" }) } };
   const ids = (job, e = base) => aiSteps(e, job).map((st) => stepName(st)).join(" > ");
   assert(ids("chat") === "Gemma 4 > Llama 4 Scout", "chat: Gemma 4, then Llama 4 Scout");
@@ -4231,7 +4230,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 }
 {
   // a tool call written into the answer (even half-formed) never reaches the athlete
-  const { cleanReply } = await import("./src/watts/gemini.js");
+  const { cleanReply } = await import("./src/watts/chattools.js");
   const leaked = 'I found some run workouts for you. How about "Tempo run 20"?\n\nLet me know which one you prefer.\n\nFor example, I can add "run-th-tempo-20" on Wed 2 Dec with `[{"set_ride","arguments":{"date":"Wed 2 Dec","workout_id":"run-th-tempo-20"}}]`.';
   const c = cleanReply(leaked);
   assert(c === 'I found some run workouts for you. How about "Tempo run 20"?\n\nLet me know which one you prefer.', "a tool call written as text is taken out of the answer, with its line");
@@ -4240,7 +4239,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 {
   // A model that says it built a workout but called no tool is asked once to make the call; if it still doesn't,
   // the next model gets a go, and its plain answer is kept only when no model makes the call.
-  const { promisesAction } = await import("./src/watts/gemini.js");
+  const { promisesAction } = await import("./src/watts/replycheck.js");
   assert(promisesAction("I'll build a Tempo run 3x10 for today.\n\nHere's a preview of the workout:") && promisesAction("I'll show you a preview of what that would look like.") && !promisesAction("Today's ride is easy: keep it relaxed.") && !promisesAction("Would you like me to build it?"), "answers that claim a change are told apart");
   const pl = JSON.parse(store.get("watts:plan"));
   const day = pl.start;
@@ -4261,7 +4260,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(out.draft?.name === "Tempo run 3×10" && out.model === GEMMA && P.calls.map((c) => c.model).join() === [SCOUT, SCOUT, GEMMA, GEMMA].join(), "still no call: Gemma 4 gets a go and builds it");
   assert(out.firstWhy === "Llama 4 Scout described it without building it", "and the note says why the first model didn't answer");
   // A model that writes the whole workout out (or copies the history note) gets its workout built as written
-  const { writtenWorkout } = await import("./src/watts/gemini.js");
+  const { writtenWorkout } = await import("./src/watts/replycheck.js");
   const wrote = "I can build another tempo run with 3 blocks.\n\nHere's a 3-block tempo run:\n\nWarm-up: 10 minutes at 80% of threshold pace\nTempo blocks: 3 x 8 minutes at 94% of threshold pace, with 4 minutes easy jogging recovery in between\nCool-down: 5 minutes at 70% of threshold pace\n\nLet's see what it looks like.";
   assert(JSON.stringify(writtenWorkout(wrote).steps) === JSON.stringify([{ minutes: 10, percent: 80, label: "Warm-up" }, { repeat: 3, steps: [{ minutes: 8, percent: 94 }, { minutes: 4, percent: 70 }] }, { minutes: 5, percent: 70, label: "Cool-down" }]) && writtenWorkout(wrote).sport === "run", "a written-out workout reads as steps");
   assert(JSON.stringify(writtenWorkout("x\n[Workout the coach built: Tempo run 3×8 (run) for Wed 2 Dec, shown as a preview.\n- 10m ramp 70-80% Pace\n- 3 × 8m 94% Pace, 4m jog\n- 5m 70% Pace]").steps) === JSON.stringify([{ minutes: 10, from_percent: 70, to_percent: 80 }, { repeat: 3, steps: [{ minutes: 8, percent: 94 }, { minutes: 4, percent: 70 }] }, { minutes: 5, percent: 70 }]), "so does a copied history note");
@@ -4278,7 +4277,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   // Seen live (a friend, 2026-12-09): "change today's workout to a similar run" (5×2 min VO2max with HR targets)
   // got only "Done", and nothing changed. A bare "Done" is now a claim without a call: the model is asked once
   // to make it, and a swap shows the run's steps and graph as a preview before anything changes.
-  const { promisesAction, todayLine } = await import("./src/watts/gemini.js");
+  const { promisesAction } = await import("./src/watts/replycheck.js"); const { todayLine } = await import("./src/watts/aicontext.js");
   assert(promisesAction("I'll ease tomorrow's ride.\nChanged Tue 15 Dec from Endurance 60 to Endurance 30.") && promisesAction("I've shortened today's ride to 30 min.") && !promisesAction("An easy ride today keeps your legs fresh."), "\"I'll ease\" / \"I've shortened\" without a tool call count as claims");
   assert(promisesAction("Done.") && promisesAction("Done! Enjoy the run.") && promisesAction("Swapped it for VO2max 6×2.") && !promisesAction("Once you're done, eat well.") && !promisesAction("Done with today? Great job.") && !promisesAction("Today's ride was changed this morning because your HRV was low."), "a bare \"Done\" with no tool call counts as a claim; \"done\" elsewhere doesn't");
   const pl = JSON.parse(store.get("watts:plan"));
@@ -4301,7 +4300,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(card.includes("<svg") && card.includes('value="save"') && card.includes("VO2max 6×2"), "the run preview card has the step graph and Save");
   // Seen live the same day: Scout wrote build_workout as text with {key=value} steps; it was shown raw.
   const { textCalls } = await import("./src/watts/workersai.js");
-  const { cleanReply } = await import("./src/watts/gemini.js");
+  const { cleanReply } = await import("./src/watts/chattools.js");
   const loose = `[build_workout(date="${day}", sport="run", name="Threshold run 3×8", steps=[\n    {minutes=10, percent=70, label="Warm-up"},\n    {repeat=3, steps=[\n        {minutes=8, percent=97, label="Threshold"},\n        {minutes=4, percent=70, label="Recovery"}\n    ]},\n    {minutes=5, percent=70, label="Cool-down"}\n])]`;
   const lc = textCalls(loose, ["build_workout"]);
   assert(lc.calls.length === 1 && lc.calls[0].args.steps[1].repeat === 3 && lc.calls[0].args.steps[1].steps[0].percent === 97 && lc.text === "", "a text call with {key=value} steps is read as a call");
@@ -4317,7 +4316,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 {
   // 2026-12-04: Llama 4 Scout (Gemma 4 resting) pretended to use the tools: placeholder lines for a tool's result,
   // "I will create", and "I changed today's workout" with nothing saved.
-  const { promisesAction, cleanReply, dropClaims, writtenWorkout } = await import("./src/watts/gemini.js");
+  const { promisesAction, dropClaims, writtenWorkout } = await import("./src/watts/replycheck.js"); const { cleanReply } = await import("./src/watts/chattools.js");
   const fakeFind = "I'll find a base run for you.\nFirst, I look for a base run that fits today's available time.\n\nFind workouts for a base run that is 30-90 minutes.\n[List of workouts that are base runs and 30-90 minutes long]\n\nHere is what it looks like:\n50 minutes at 80% of threshold pace.\n\nLet me show you what it looks like in detail so you can decide if you want it.\n[ Preview of 50 minutes at 80% of threshold pace ]\n\nYou can Save it or Cancel.";
   const fakeSave = "I will create a base run for today.\nHere is a base run:\n50 minutes at 80% of threshold pace.\n\nHere are the steps:\n- 10 minutes at 75% of threshold pace\n- 30 minutes at 80% of threshold pace\n- 5 minutes at 75% of threshold pace\n- 5 minutes cool down\n\nI changed today's workout to this base run.";
   assert(promisesAction(fakeFind) && promisesAction(fakeSave) && promisesAction("[Preview of the tempo run]") && promisesAction("I've moved Thursday's ride to Friday."), "placeholder tool text and claimed changes count as not done");
@@ -4343,7 +4342,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 {
   // 2026-12-04: "create" after "I suggest run-easy-50" built a 1h05 run with 3×10 min Z3, and "I want 50min base
   // run" built 1h25 with Z3 blocks. Easy asks stay easy and as long as asked; "create" takes the suggestion.
-  const { askedMinutes, asksEasy, suggestedWorkout, cleanReply, easyWorkout } = await import("./src/watts/gemini.js");
+  const { askedMinutes, asksEasy, suggestedWorkout } = await import("./src/watts/chatasks.js"); const { cleanReply, easyWorkout } = await import("./src/watts/chattools.js");
   const { flatten: fl } = await import("./src/watts/workouts.js");
   assert(askedMinutes("I want 50min base run") === 50 && askedMinutes("1h30 easy ride") === 90 && askedMinutes("run 45 minutes") === 45 && askedMinutes("create base run for today") === null && askedMinutes("2x8 threshold") === null, "the asked length is read");
   assert(asksEasy("I want 50min base run") && asksEasy("easy run tomorrow") && !asksEasy("2x8 threshold today") && !asksEasy("base run with 3x10 steady"), "easy asks are told apart from structured ones");
@@ -4406,7 +4405,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 }
 {
   // Gemma copied the chat history's note about a built workout into its answer instead of calling build_workout
-  const { cleanReply, promisesAction } = await import("./src/watts/gemini.js");
+  const { cleanReply } = await import("./src/watts/chattools.js"); const { promisesAction } = await import("./src/watts/replycheck.js");
   const { draftForHistory } = await import("./src/watts/photo.js");
   const copied = "I can build another tempo run with 3 blocks.\n\nHere's a 3-block tempo run:\n\nWarm-up: 10 minutes at 80% of threshold pace\nTempo blocks: 3 x 8 minutes at 94%\nCool-down: 5 minutes at 70%\n\nLet's see what it looks like.\n[Workout the coach built: Tempo run 3×8 (run) for Wed 2 Dec, shown as a preview, waiting for the athlete's yes (Save).\n- 10m ramp 70-80% Pace\n- 3 × 8m 94% Pace, 4m jog\n- 5m 70% Pace]";
   assert(promisesAction(copied) && !cleanReply(copied).includes("Workout the coach built") && !cleanReply(copied).includes("5m 70% Pace]"), "a copied history note counts as not built, and never reaches the athlete");
@@ -4806,7 +4805,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 {
   // 2026-12-05: a rest day after Thursday's strength session; the AI wrote "Low form and strength day yesterday".
   const { dropFalseStrength } = await import("./src/watts/aidaily.js");
-  const { yesterdayLine } = await import("./src/watts/gemini.js");
+  const { yesterdayLine } = await import("./src/watts/aicontext.js");
   const { morningForm } = await import("./src/watts/daily.js");
   const { syncPlan } = await import("./src/watts/sync.js");
   const p = { strength: [1, 4], lifts: { "2026-12-03": { time: 3900 } }, weeks: [] };
@@ -4908,7 +4907,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 }
 {
   // Claude Haiku first in the coach chat when ANTHROPIC_API_KEY is set; background jobs never use it.
-  const { aiSteps, stepName } = await import("./src/watts/gemini.js");
+  const { aiSteps, stepName } = await import("./src/watts/ai.js");
   const base = { USERS, AI: { run: async () => ({ response: "x" }) }, AI_COOLDOWN_MS: 0, COACH_TIME_SCALE: 0.05 };
   const ids = (job, e) => aiSteps(e, job).map((st) => stepName(st)).join(" > ");
   assert(ids("chat", base) === "Gemma 4 > Llama 4 Scout", "no Anthropic key: the chat chain is as before");
@@ -4979,7 +4978,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
       store.set(useKey, use); // the month's tokens are counted below
       const names = A.bodies.map((b) => b.body.tools.map((t) => t.name));
       assert(names.length === 2 && !names[0].includes("clear_gear") && names[0].includes("more_tools") && names[1].includes("clear_gear") && names[1].includes("get_race_forecast"), "the chat offers the new tools once their group is loaded");
-      const { cleanReply } = await import("./src/watts/gemini.js");
+      const { cleanReply } = await import("./src/watts/chattools.js");
       assert(cleanReply("Fine.\nget_race_forecast(day)", all) === "Fine.", "a new tool's name never shows in an answer");
       for (const t of all) if (t.name.includes("race_forecast")) assert(!t.decl.parameters, "a new tool without arguments is sent without parameters");
     } finally {
@@ -5016,7 +5015,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     store.delete("watts:ai-cool"); store.delete("watts:ai-cool-why");
   }
   {
-    const { whyFailed } = await import("./src/watts/gemini.js");
+    const { whyFailed } = await import("./src/watts/ai.js");
     assert(whyFailed("claude", { status: 400, message: "Claude: 400 prompt is too long (path: /v1/messages, type: invalid_request_error)" }, "Claude Haiku 5.5") === "Claude Haiku 5.5 answered with error 400 (prompt is too long)", "a Claude 400 says what was wrong");
   }
   A.status = 0; A.bodies = []; A.mode = "json";
@@ -5259,7 +5258,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(!gymOn(p3, md).some((x) => x.s.kind === "mobility"), "coach gym: mobility taken off stays off");
   assert(/s-heavy|s-glutes/.test(gymLines(p3, g, t0, 10)) && idsToNames("Try s-core-10 today") === "Try Core in ten today", "coach gym: the chat sees the sessions, answers use names");
   // Through the chat: the tool call becomes a preview.
-  const { chat: ask } = await import("./src/watts/gemini.js");
+  const { chat: ask } = await import("./src/watts/chat.js");
   let seen = "";
   const eg = { USERS, AI_COOLDOWN_MS: 0, WORKERS_CHAT_MODEL: "@cf/meta/llama-4-scout-17b-16e-instruct", AI: { run: async (m, input) => ((seen = JSON.stringify(input)), { response: "", tool_calls: [{ name: "set_session", arguments: { date: free, session_id: "s-core" } }] }) } };
   let out = await ask(eg, mk(), t0, { ftp: 230 }, [{ role: "user", text: "add some core on Friday" }], { gym: g });
@@ -6595,7 +6594,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 {
   const { unitsFor } = await import("./src/watts/sport.js");
   const { HR_TEST, WORKOUTS, exportBy, goesByHr, libraryFor, toIntervalsText, workoutById } = await import("./src/watts/workouts.js");
-  const { allSessions, generatePlan, hrRidesOnly, rebuildWeek, replanFuture } = await import("./src/watts/plan.js");
+  const { allSessions } = await import("./src/watts/planweeks.js"); const { generatePlan, hrRidesOnly, rebuildWeek, replanFuture } = await import("./src/watts/plan.js");
   const { eventFor, setRideTargets, syncKey } = await import("./src/watts/sync.js");
   const { hrExec, scoreRide } = await import("./src/watts/score.js");
   const { stepRows, powerGraph } = await import("./src/watts/graph.js");

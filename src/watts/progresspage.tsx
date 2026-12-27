@@ -1,6 +1,7 @@
 // The Progress page (/progress): how fitness moved as one big graph, weekly load as bars, then a row per number.
 // With a plan it compares with what was planned; without one (daily suggestions) it shows the last 12 weeks.
 
+import { dayLabel, daysBetween } from "./days.js";
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
 import { isRun, notDue } from "./adapt.js";
@@ -8,15 +9,14 @@ import { TssTip } from "./cards.js";
 import { Hover } from "./graph.js";
 import type { Child } from "./jsx.js";
 import { ActRow, wattsPage } from "./layout.js";
-import { allSessions, weekLoad, weekOf } from "./plan.js";
-import { dayLabel as dayLabelJs, daysBetween } from "./planpages.js";
+import { allSessions, weekOf } from "./planweeks.js";
+import { weekLoad } from "./plan.js";
 import { ProfileRow } from "./profilepage.js";
 import { Metric, Spark } from "./readypage.js";
 import { fmtPace, paceAt } from "./sport.js";
-import { Hero, HeroStats } from "./todaypage.js";
+import { Hero, HeroStats } from "./pageparts.js";
 import { WeightRows } from "./weight.js";
 import { YearRow } from "./year.js";
-const dayLabel = dayLabelJs as (day: string, opts?: Intl.DateTimeFormatOptions) => string;
 
 const short = (d: string) => dayLabel(d, { day: "numeric", month: "short" });
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");

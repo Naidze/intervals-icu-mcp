@@ -1,5 +1,6 @@
 // Pages for the plan: the plan overview and setting a goal. Today is in todaypage.tsx.
 
+import { dayLabel, daysBetween } from "./days.js";
 import { SportIcon } from "./sporticon.js";
 import { KnownFields, MeterFields, planNumbers, planRidesBy, targetsOf } from "./ridetargets.js";
 import { rideByOf, setRideBy, wearsOf, type Wears } from "./owner.js";
@@ -7,7 +8,7 @@ import { WearCard, saveWear } from "./wear.js";
 import { addDays, plainDates } from "../util.js";
 import { longDur } from "./graph.js";
 import { ActRow, OpenRow, wattsPage } from "./layout.js";
-import { Fold, HeroStats, ThisWeek } from "./todaypage.js";
+import { Fold, HeroStats, ThisWeek } from "./pageparts.js";
 import { sportOf, unitsOf } from "./sport.js";
 import { StartChoices } from "./suggestpage.js";
 import { howOf, isCheck, placeStart } from "./starttest.js";
@@ -15,7 +16,9 @@ import { startLearning } from "./learn.js";
 import { SetupCard, setupMissing, type Seen } from "./firststeps.js";
 import { historyLine, type History } from "./suggest.js";
 import { NeedOwner } from "./workoutpages.js";
-import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isFocused, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, MAX_WEEKS, TOO_FAR, firstEventDay, lastEventDay, maxPlanNote, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
+import { LEVELS, PHASES, WEEKDAYS, goalName, isFocused, phaseAbout, parseDaysForm, rebuildWeek, replanFuture, generatePlan, MAX_WEEKS, TOO_FAR, firstEventDay, lastEventDay, maxPlanNote, parseGoalForm, weekLoad, weekTime } from "./plan.js";
+import { allSessions, daysOfWeek, weekOf } from "./planweeks.js";
+import { FOCUS, GOAL_HINTS, GOAL_TYPES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, isRunGoal } from "./methods.js";
 import { report } from "./alerts.js";
 import { addDeletes, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
@@ -27,14 +30,11 @@ import { carryAuto } from "./gymplan.js";
 import { focusNewPlan } from "./profilepage.js";
 import { aiFillPlan } from "./aiplan.js";
 import { runDaily, waitBudget } from "./daily.js";
-import { hasCoachAI } from "./gemini.js";
+import { hasCoachAI } from "./ai.js";
 import { UNDO_DAYS, canUndo, isTimeOff, keepTimeOff, projectFitness } from "./season.js";
 import type { Day, Session } from "../types.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
-export const dayLabel = (day: string, opts: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }) =>
-  new Date(day + "T12:00:00Z").toLocaleDateString("en-GB", { ...opts, timeZone: "UTC" });
-export const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 const ROLE: Record<string, string> = { quality: "Key session", long: "Long ride", easy: "Easy", endurance: "Endurance", openers: "Openers", test: "FTP test" };
 const RUN_ROLE: Record<string, string> = { ...ROLE, long: "Long run", endurance: "Easy", openers: "Shakeout", test: "Threshold test" };
 // A session's role name: runs have their own names ("Long run", "Threshold test").

@@ -6,7 +6,7 @@ import type { Child } from "./jsx.js";
 import { DeviceGuide, DeviceNotes } from "./connectguide.js";
 import { PhoneText, SeenRows, StepsDone, loadTicks, lookAround, markStep, nextStep, setupSteps } from "./firststeps.js";
 import { ActRow, OPEN_JS, wattsPage } from "./layout.js";
-import { withTimeout } from "./gemini.js";
+import { withTimeout } from "./timeout.js";
 import { refreshAthlete } from "./owner.js";
 import { loadPlan } from "./sync.js";
 import { loadPush } from "./push.js";

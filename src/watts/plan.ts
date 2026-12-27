@@ -10,11 +10,11 @@ import type { Day, Goal, Plan, Session, Week } from "../types.js";
 import { fitsPlan } from "./profile.js";
 import { placeOn } from "./place.js";
 import { isNew, placeCheck, placeStart } from "./starttest.js";
-import { FIRST_HR_TEST, HR_TEST, goesByHr, libraryFor, workoutById } from "./workouts.js";
-import { FOCUS, GOAL_HINTS, GOAL_TYPES, LIMITS, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, hardCapFor, isRunGoal, profileFor, targetLevel, testWeeks } from "./methods.js";
+import { FIRST_HR_TEST, goesByHr, HR_TEST, libraryFor, workoutById } from "./workouts.js";
+import { FOCUS, GOAL_TYPES, hardCapFor, isRunGoal, LIMITS, profileFor, RUN_FOCUS, RUN_GOAL_TYPES, targetLevel, testWeeks } from "./methods.js";
+import { allSessions, enduranceFor, minutesOn, weekday } from "./planweeks.js";
 
 // Goal types and event kinds live in methods.js (the goal profiles); re-exported for the pages.
-export { FOCUS, GOAL_HINTS, GOAL_TYPES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES };
 // [label, hint]
 export const LEVELS: Record<string, string[]> = {
   beginner: ["New to structured training", "Few or no interval sessions so far. Hard days stay shorter."],
@@ -36,13 +36,10 @@ export const RUN_PHASE_ABOUT: Record<string, string> = {
 };
 export const phaseAbout = (phase: string, goal: any) => (isRunGoal(goal) ? RUN_PHASE_ABOUT[phase] : PHASES[phase].about);
 export const goalName = (goal: any) => (goal.type === "event" ? goal.name : (isRunGoal(goal) ? RUN_GOAL_TYPES : GOAL_TYPES)[goal.type]);
-export { isRunGoal };
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 const MIN_WEEKS = 4, DEFAULT_WEEKS = LIMITS.defaultWeeks;
 export const MAX_WEEKS = 24;
-
-export const weekday = (day: Day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1; // 1 = Monday
 export const mondayOf = (day: Day) => addDays(day, 1 - weekday(day));
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 const longDay = (day: Day) => new Date(day + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -128,27 +125,6 @@ export function pickWorkout(cat: string, minutes: number, level: number, avoid: 
     const d = score(w), bd = score(best);
     return d < bd ? w : best;
   });
-}
-
-// Longest endurance (or recovery) ride that fits, capped at `capMin`. With a `flavour` (an id fragment such as
-// "tempo" or "lowcad"), the longest endurance ride of that kind that fits, if there is one.
-// Runs: the longest easy run (or, with `long`, long run) that fits; flavours "strides", "prog", "mp".
-export function enduranceFor(minutes: number, capMin: number, flavour = "", sport = "ride", long = false, hr = false) {
-  const limit = Math.min(minutes, capMin) * 60;
-  const lib = libraryFor(sport, hr);
-  const cat = sport === "run" ? (long ? "long" : "easy") : "endurance";
-  const plain = sport === "run" ? (long ? /^run-long-\d+$/ : /^run-easy-\d+$/) : /^end-\d+$/;
-  const longest = (list: any) => (list.length ? list.reduce((a: any, b: any) => (b.duration > a.duration ? b : a)) : null);
-  if (flavour) {
-    const best = longest(lib.filter((w: any) => w.cat === cat && w.id.includes(flavour) && w.duration <= limit));
-    // Only when it isn't much shorter than the plain one would be.
-    if (best && best.duration >= limit * 0.75) return best;
-  }
-  const end = longest(lib.filter((w: any) => w.cat === cat && plain.test(w.id) && w.duration <= limit));
-  if (end) return end;
-  // A long run that doesn't fit falls back to the longest easy run.
-  if (sport === "run" && long) return enduranceFor(minutes, capMin, "", sport);
-  return longest(lib.filter((w: any) => w.cat === "recovery" && !/shakeout/.test(w.id) && w.duration <= limit));
 }
 
 // Choose which available days get hard sessions: spread out, never two in a row, long day kept for endurance.
@@ -336,15 +312,6 @@ export function generatePlan({ goal, level, days, strength = [] }: any, today: D
   if (!isEvent) goal.date = addDays(start, n * 7 - 1);
   return { id: Date.now().toString(36), created: today, goal, level, days, strength, start, weeks };
 }
-
-// ---- reading a plan ----
-
-export const allSessions = (plan: Pick<Plan, "weeks">): Session[] => plan.weeks.flatMap((w) => w.sessions);
-export const sessionOn = (plan: Plan, date: Day) => allSessions(plan).filter((s) => s.date === date);
-export const weekOf = (plan: Plan, date: Day) => plan.weeks.find((w) => date >= w.start && date <= addDays(w.start, 6)) || null;
-// Riding time for a week: its own days when you changed them for that week only, else your usual week.
-export const daysOfWeek = (plan: Plan, week: Week) => week?.days || plan.days || {};
-export const minutesOn = (plan: Plan, date: Day) => Number(daysOfWeek(plan, weekOf(plan, date)!)[weekday(date)] || 0);
 // Skipped rides (a rest day instead) don't count toward the week.
 const counted = (week: Week) => week.sessions.filter((s) => s.status !== "skipped");
 export const weekLoad = (week: Week) => counted(week).reduce((a, s) => a + (workoutById(s.workoutId)?.tss || 0), 0);

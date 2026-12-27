@@ -9,10 +9,9 @@ import { HrGraph, PowerGraph, StepRows, ZoneLegend, alignTrace, summaryLine } fr
 import { scoreClass, scoreText } from "./score.js";
 import { teFor } from "./garminready.js";
 import { sessionsOn } from "./adapt.js";
-import { allSessions } from "./plan.js";
-import { workoutById } from "./workouts.js";
+import { allSessions } from "./planweeks.js";
+import { workoutById, flatten } from "./workouts.js";
 import { fmtPace, sportOf, unitsFor } from "./sport.js";
-import { flatten } from "./workouts.js";
 import { dayName, draftThr } from "./photo.js";
 import { render, type Child } from "./jsx.js";
 import { nightText } from "./night.js";

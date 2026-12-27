@@ -1,10 +1,10 @@
 // Tests for the start of a plan: riders new to FTP and zones, first tests, what they find, and the lessons.
 import { addDays } from "./src/util.js";
-import { allSessions, isRunGoal, minutesOn, rebuildWeek, replanFuture } from "./src/watts/plan.js";
+import { allSessions, minutesOn } from "./src/watts/planweeks.js";
+import { rebuildWeek, replanFuture, pickWorkout } from "./src/watts/plan.js";
+import { isRunGoal, isHardCat } from "./src/watts/methods.js";
 import { createPlan } from "./src/watts/planpages.js";
 import { loadPlan, savePlan, eventFor, syncKey } from "./src/watts/sync.js";
-import { isHardCat } from "./src/watts/methods.js";
-import { pickWorkout } from "./src/watts/plan.js";
 import { workoutById } from "./src/watts/workouts.js";
 import { openCheck, openTest, placeCheck, placeStart, startSession, testResult } from "./src/watts/starttest.js";
 import { LESSONS, learnAction, learnPage, learnSport, dailyQuestion, lessonFor, loadLearn, testAction, checkNumbers } from "./src/watts/learn.js";

@@ -110,11 +110,11 @@ store.set("watts:brain", JSON.stringify({ facts: [
 
 // Imported after the env exists (modules read nothing at import time, but keep it obvious).
 const { default: worker } = await import("../src/index.js");
-const { generatePlan, parseGoalForm, allSessions } = await import("../src/watts/plan.js");
+const { generatePlan, parseGoalForm } = await import("../src/watts/plan.js"); const { allSessions } = await import("../src/watts/planweeks.js");
 const { savePlan, loadPlan } = await import("../src/watts/sync.js");
 const { runDaily } = await import("../src/watts/daily.js");
 const { CONSENT_V } = await import("../src/watts/consent.js");
-const { chat } = await import("../src/watts/gemini.js");
+const { chat } = await import("../src/watts/chat.js");
 const { categoriesFor, flatten, libraryFor, workoutById } = await import("../src/watts/workouts.js");
 const { EXERCISES } = await import("../src/watts/exercises.js");
 const { pwaResponse } = await import("../src/watts/pwa.js");

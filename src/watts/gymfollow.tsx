@@ -5,7 +5,8 @@ import { gymItems, gymMinutes, mobilityHow, warmUpOf, type GymSession } from "./
 import { Stage } from "./gympages.js";
 import { wattsPage } from "./layout.js";
 import type { Kit } from "./exercises.js";
-import { inPairs, keyOf, nextWeight, stepAt, takesWeight, type Weights } from "./gymlog.js";
+import { inPairs } from "./gymtext.js";
+import { keyOf, nextWeight, stepAt, takesWeight, type Weights } from "./gymlog.js";
 
 const Switch = ({ id, title, sub }: { id: string; title: string; sub: string }) => (
   <label class="actrow f-switch">

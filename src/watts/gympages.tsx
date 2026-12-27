@@ -2,18 +2,19 @@
 // (/workouts/exercises), one session and one exercise, with the 3D athlete (figure/). And the card a session gets on
 // its day and on Today.
 
+import { dayLabel } from "./days.js";
 import { SportIcon } from "./sporticon.js";
 import { DATE_RE } from "../util.js";
 import { AREAS, EXERCISES, KIT, KITS, MUSCLE, exerciseById, hasKit, needsText, type Exercise, type Kit } from "./exercises.js";
 import { BUILD_JS } from "./gymbuild.js";
 import { MOVES } from "./figure/poses.js";
-import { GYM, GYM_CATS, SPORT_TEXT, doseText, gymItems, gymMinutes, gymOn, kindText, lacks, mobilityHow, secsText, warmUpOf, type Body, type GymItem, type GymKind, type GymSession } from "./gym.js";
+import { GYM, GYM_CATS, SPORT_TEXT, doseText, gymItems, gymMinutes, gymOn, kindText, lacks, mobilityHow, warmUpOf, type Body, type GymItem, type GymKind, type GymSession } from "./gym.js";
+import { secsText, inPairs, logName, logText, setsText } from "./gymtext.js";
 import type { Child } from "./jsx.js";
 import { render } from "./jsx.js";
 import { ActRow, OpenRow, wattsPage } from "./layout.js";
-import { dayLabel } from "./planpages.js";
-import { canRecord, inPairs, logName, logText, setsText, type Past } from "./gymlog.js";
-import { Hero, HeroStats } from "./todaypage.js";
+import { canRecord, type Past } from "./gymlog.js";
+import { Hero, HeroStats } from "./pageparts.js";
 import { CATS_JS, LEN_JS, NeedOwner, Pick, SearchBox, SportSwitch, VIEW_EARLY_JS, VIEW_JS, ViewToggle, fold, matches, searchJs, words, ListBack, listNoteJs } from "./workoutpages.js";
 import type { Plan } from "../types.js";
 

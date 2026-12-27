@@ -19,7 +19,7 @@ export const AI_CONFIG = {
   // in Settings: sent, read from the cache, written to the cache, written by the model (thinking included).
   claudePrice: { input: 0.1, cacheRead: 0.01, cacheWrite: 0.125, output: 0.5 },
   // Coach chat, where the rider waits: Gemma 4 has tool calling built in (Llama 4 Scout often described a change
-  // or wrote the call as text instead of making it; the chat catches that, see gemini.ts promisesAction,
+  // or wrote the call as text instead of making it; the chat catches that, see replycheck.ts promisesAction,
   // writtenWorkout, cleanReply) and costs about a third of Scout's neurons. Also the background jobs' last backup.
   chatModel: "@cf/google/gemma-4-26b-a4b-it",
   // The first model for background jobs (Today's note, the morning review, plan builds): the owner is happy with its
@@ -37,7 +37,7 @@ export const AI_CONFIG = {
 // model hands over quickly (50 s in all, under the page's 55 s wait; the last one gets all that's left).
 // background: nobody waits, so each model gets longer, and Workers AI one retry after an error.
 //   ai "claude": only with an Anthropic key (the rider's own; the owner's saved key or secret).
-//   wait: the most time while the rider waits for a background job (gemini.ts stepTime): the first model hands over
+//   wait: the most time while the rider waits for a background job (ai.ts stepTime): the first model hands over
 //     sooner, so Claude or Gemma 4 has time for a whole answer. Default: ms.
 //   use: chat / first (the job's first model, which a variable can change), gemma / scout (the backups).
 export const CHAINS: Record<string, any[]> = {

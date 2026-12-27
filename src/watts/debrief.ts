@@ -11,7 +11,7 @@
 
 import { matchSteps } from "./score.js";
 import { flatten, workoutById } from "./workouts.js";
-import { allSessions } from "./plan.js";
+import { allSessions } from "./planweeks.js";
 import type { Day, Plan, Session, Step } from "../types.js";
 
 export type Tone = "good" | "ok" | "watch";

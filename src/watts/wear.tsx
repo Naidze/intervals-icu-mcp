@@ -9,8 +9,7 @@
 import type { Env } from "../types.js";
 import { addDays } from "../util.js";
 import { intervals } from "../intervals/api.js";
-import { withTimeout } from "./gemini.js";
-import { bodyData } from "./firststeps.js";
+import { withTimeout } from "./timeout.js";
 import { FEELINGS } from "./adapt.js";
 import { setWears, wearsOf, type Wears } from "./owner.js";
 import { ActRow } from "./layout.js";
@@ -22,6 +21,7 @@ const CHOICES: [Wears, string, string][] = [
 ];
 export const WEAR_WORD: Record<Wears, string> = { night: "Worn at night", train: "Only when training", no: "None" };
 
+export const bodyData = (days: any[]) => ([["sleep", "sleepSecs"], ["HRV", "hrv"], ["resting heart rate", "restingHR"]] as const).filter(([, k]) => days.some((d) => Number(d?.[k]) > 0)).map(([n]) => n);
 /** No night data to wait for or ask about, by the rider's own answer. */
 export const noNights = (athlete: any) => athlete?.wears === "train" || athlete?.wears === "no";
 /** Neither power nor a heart rate to go by: rides say how they should feel, too. */
