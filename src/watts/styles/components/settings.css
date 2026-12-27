@@ -74,7 +74,8 @@ ul.riders .grow {
 .setgrp > h2 {
   margin: 0 0 10px;
 }
-.setgrp > details.stepsx:last-child {
+.setgrp > details.stepsx:last-child,
+.setgrp > .actrow:last-child {
   border-bottom: 1px solid var(--line);
 }
 .setgrp > details.stepsx > summary {
@@ -111,12 +112,6 @@ ul.riders .grow {
 .tday .setin .cardfoot {
   margin-top: 14px;
   padding: 12px 0 0;
-}
-.setend .actrow:first-child {
-  border-top: 0;
-}
-.setend .actrow:last-child {
-  border-bottom: 1px solid var(--line);
 }
 
 /* Devices and apps (devicescard.tsx): each connection with its last activity on the right. */

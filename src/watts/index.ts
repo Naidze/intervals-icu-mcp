@@ -134,7 +134,7 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
     // The owner may have signed in with the admin token as well.
     await Promise.all([...new Set([session.athleteId ? String(session.athleteId) : null, ...(rider.isOwner ? [null, env.OWNER_ATHLETE_ID ? String(env.OWNER_ATHLETE_ID) : null] : [])])].map((id) => endAllSessions(env, id, sid)));
     await dropDevices(riderEnv(env, rider.riderId), (s) => s.sid !== sid).catch((e) => report(env, "Ending notifications on other devices", e));
-    return redirect(`${base}/settings?others=1#signout`);
+    return redirect(`${base}/settings?others=1#account`);
   }
   // Leaving is possible before the consent and while waiting too.
   if (path === "/settings/delete" && method === "POST" && !rider.isOwner && (rider.waiting || !agreed(rider.owner))) {
