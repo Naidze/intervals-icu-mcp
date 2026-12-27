@@ -19,6 +19,7 @@ import { logChanges } from "./adapt.js";
 import { dailyQuestion, learnAction, learnPage, learnSport, lessonFor, loadLearn, sawLearn, startLearning, testAction, waitingTest } from "./learn.js";
 import { lastDone } from "./practice.js";
 import { keepWatts, learnNews, rideNews, setupNews } from "./news.js";
+import { garminOffNews, sawGarminOff, setGarminOff } from "./garminoff.js";
 import { keyPage, setupGuide } from "./setup.js";
 import { connectPage } from "./connectguide.js";
 import { howOf } from "./starttest.js";
@@ -361,7 +362,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     // New riders' first steps (firststeps.tsx).
     const starting = ctx.isOwner ? null : loadStart(env);
     const guideFor = async (how: any) => firstSteps(ctx, await starting, { ...how, warm, ua: request.headers.get("user-agent") || "" }).catch(() => null);
-    const [trace, debrief, liftTrace, gsnap, icu, te, thrSkip, guide, kit, learn, tested, keysTold] = await Promise.all([
+    const [trace, debrief, liftTrace, gsnap, icu, te, thrSkip, guide, kit, learn, tested, keysTold, garminNote] = await Promise.all([
       ride,
       ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
@@ -376,6 +377,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       plan && !updating ? waitingTest(env, plan, today).catch(() => null) : null,
       // Riders with both keys have nothing to hear.
       (owner?.garminKey && ctx.claudeKey) || heardOfKeys(env),
+      garminOffNews(ctx),
     ]);
     const lesson = lessonFor(learn, plan, today, athlete);
     // ... or what's new since an earlier rider joined (news.tsx), when nothing else asks for attention.
@@ -385,14 +387,14 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (!plan) {
       const st = await loadSuggest(env);
       if (st.prefs && owner) {
-        const top = (await guideFor({ prefs: st.prefs })) || news({ prefs: st.prefs });
+        const top = garminNote || (await guideFor({ prefs: st.prefs })) || news({ prefs: st.prefs });
         return suggestHome({ ...ctx, lesson, daily: daily(learnSport(null, st.prefs.sport).own, top), guide: top }, st, today);
       }
       return noPlanHome(base, athlete, ctx.ftp, !owner, owner && (await starting) ? await lookAround(owner, today) : null);
     }
-    const top = guide || news({ plan });
+    const top = garminNote || guide || news({ plan });
     const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, icu, te, thrSkip, guide: top, kit, lesson, tested, daily: daily(learnSport(plan, undefined).own, top) }, plan, today);
-    return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today)) ? ridesCheck(res, base, true) : res;
+    return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today, owner)) ? ridesCheck(res, base, true) : res;
   }
   // Lessons for riders new to all this, and what a test found (learn.tsx).
   if (path === "/learn" && method === "GET") {
@@ -410,6 +412,10 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   }
   if (path === "/news" && method === "POST") {
     const form = await readForm(request), learn = form.get("learn"), setup = form.get("setup");
+    if (form.get("garmin")) {
+      await sawGarminOff(env, owner);
+      return redirect(base + "/");
+    }
     if (setup) {
       await toldOfKeys(env);
       return redirect(base + (setup === "open" ? "/setup" : "/"));
@@ -429,7 +435,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (!owner || (!before && !wantIcu)) return Response.json({ changed: false });
     const wantReady = url.searchParams.get("ready") === "1";
     // Garmin's numbers on their own, when the readiness check below won't read them.
-    const alone = wantSnap && !(wantReady && readyCheckDue(before, today)) && snapDue(before, snapBefore, today) ? readSnapshot(env, owner, today) : null;
+    const alone = wantSnap && !(wantReady && readyCheckDue(before, today, owner)) && snapDue(before, snapBefore, today) ? readSnapshot(env, owner, today) : null;
     const icuAlone = wantIcu && icuDue(before, snapBefore, icuBefore, today) ? suggestInputs(env, owner, today).catch(() => null) : null;
     const sig = before && ridesSig(before);
     const plan = before && (await checkRides(env, owner, today, before, athlete?.ftp).catch(() => null));
@@ -581,10 +587,10 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   // readiness are checked again after the page shows (rides check with ready=1 and snap=1), like on Today, and the
   // day's first visit says the data is on its way. Without waitUntil (tests, the demo) it reads Garmin first.
   if (path === "/readiness" && method === "GET") {
-    let [plan, snap, icu] = await Promise.all([loadPlan(env), getSnapshot(env, today), getIcuSnap(env, today)]);
+    let [plan, snap, icu] = await Promise.all([loadPlan(env), owner?.garminOff ? null : getSnapshot(env, today), getIcuSnap(env, today)]);
     const due = owner && garminFor(owner) && snapDue(plan, snap, today);
     if (exec?.waitUntil) {
-      const ready = owner && readyCheckDue(plan, today);
+      const ready = owner && readyCheckDue(plan, today, owner);
       const icuToo = owner && icuDue(plan, snap, icu, today);
       const page = readinessPage(ctx, plan, snap, today, { icu, loading: ready || due || icuToo });
       return ready || due || icuToo ? ridesCheck(page, base, ready, true) : page;
@@ -742,6 +748,10 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path.startsWith("/settings/") && !ctx.isOwner) return redirect(base + "/settings");
   if (path === "/settings" && method === "POST" && !ctx.isOwner) return redirect(base + "/settings");
   if (path === "/settings/riders" && method === "POST") return ridersAction(ctx, await readForm(request));
+  if (path === "/settings/garminkeys" && method === "POST") {
+    await setGarminOff(env, (await readForm(request)).get("to") === "off");
+    return redirect(`${base}/settings?garminkeys=1#garminkeys`);
+  }
   if (path === "/settings/alerts" && method === "POST") {
     const why = await testAlert(env);
     return redirect(`${base}/settings?alert=${why ? encodeURIComponent(why) : "sent"}#errors`);
@@ -1083,6 +1093,7 @@ async function garminAction({ sharedEnv, base, owner, isOwner }: any, form: any)
     await setGarminKey(sharedEnv, id, null);
     return back("garmin=removed");
   }
+  if (owner.garminOff) return err("Garmin keys are turned off for now, so yours wasn't saved.");
   const key = String(form.get("gkey") || "").trim();
   if (!/^[\x21-\x7e]{8,1024}$/.test(key)) return err("Paste your Garmin API key.");
   // Riders replacing a key already agreed when they first added it.

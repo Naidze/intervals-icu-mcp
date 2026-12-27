@@ -105,6 +105,8 @@ export function setupSteps({ base, owner, athlete, claudeKey, start, plan, sport
   const test = plan ? startSession(plan) : null, ahead = test?.status === "planned";
   const missing = [need.ftp ? (athlete?.rideBy === "hr" || (athlete?.meterIn && athlete.ftp) ? "threshold heart rate" : "FTP") : "", need.pace ? "running pace" : ""].filter(Boolean);
   const numbers = !missing.length;
+  // Riders' Garmin keys switched off: nothing to add, but a step already ticked stays.
+  const hasKey = !!(owner?.garminKey || owner?.garminKept), noGarmin = !!owner?.garminOff && !hasKey && !did("garmin");
   const steps: Step[] = [
     {
       id: "device",
@@ -126,7 +128,7 @@ export function setupSteps({ base, owner, athlete, claudeKey, start, plan, sport
       text: `Add your ${missing.join(" and ")}, so your workouts fit you. A guess is fine to start with.`,
       skip: "Skip",
     },
-    { id: "garmin", at: "garmin", title: "Add your Garmin key", tag: "Optional, Garmin only", done: did("garmin") || !!owner?.garminKey, skipped: !owner?.garminKey, text: "Optional, if you have a Garmin. It adds Body Battery, stress and Garmin-style readiness.", skip: "Skip" },
+    ...(noGarmin ? [] : [{ id: "garmin" as const, at: "garmin", title: "Add your Garmin key", tag: "Optional, Garmin only", done: did("garmin") || hasKey, skipped: !hasKey, text: "Optional, if you have a Garmin. It adds Body Battery, stress and Garmin-style readiness.", skip: "Skip" }]),
     { id: "claude", at: "claude", title: "Add your Anthropic key", tag: "Optional, for a quicker coach", done: did("claude") || !!claudeKey, skipped: !claudeKey, text: "Optional. The free AI is sometimes slow or busy. With your own key the coach chat uses Claude, usually for under $1 a month.", skip: "Skip" },
     { id: "phone", at: "phone", title: "Put it on your phone", tag: "Optional", done: did("phone") || !!push?.subs?.length, text: <PhoneText ua={ua} />, skip: "Done" },
   ];
