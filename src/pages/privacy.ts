@@ -6,7 +6,7 @@ import { APP_NAME, MCP_URL, WATTS_HOST } from "../config.js";
 import { MARK, WATTS_MARK } from "./art.js";
 import { CONTACT, RUN_BY, legalPage, rows, type Section } from "./legal.js";
 
-const UPDATED = "23 December 2026";
+const UPDATED = "27 December 2026";
 // base: the connector's address. home: Watts Next's, when the page is opened there (it then carries that name).
 export function privacyPage(base: string, home: string | null = null) {
   const watts = home != null;
@@ -17,7 +17,7 @@ export function privacyPage(base: string, home: string | null = null) {
       rows([
         ["Your account", "Your name, Intervals.icu athlete id, the access you gave when you signed in, when you joined, when you agreed to the terms and to the use of your data, and the last day you opened the app. Your own Garmin and Anthropic keys, if you add them."],
         ["Your training", "Your goal, plan, workouts and settings, the weights you lift, and results of finished sessions: time, load, score, and simplified power, heart rate and speed graphs. No maps or GPS tracks."],
-        ["How you feel", "Your daily check-ins, including whether you're sick or injured, and how hard sessions felt."],
+        ["How you feel", "Your daily check-ins, including how you slept and whether you're sick or injured, and how hard sessions felt."],
         ["What your coach knows", "Up to 40 facts you add, or the coach picks up from your chat. They can be about your health or your life. You can see and delete each one on the About you page."],
         ["Coach chat", "Your last 20 messages, both sides, with a small copy of any workout photo you sent."],
         ["Recovery numbers", "Your readiness, the reasons behind it and the coach's notes, saved with your plan. Also short-lived daily summaries of sleep, HRV, resting heart rate and form from Intervals.icu, and of stress and similar numbers if you add a Garmin key."],

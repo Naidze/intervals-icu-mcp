@@ -25,6 +25,7 @@ import { fuelFor } from "./fuel.js";
 import { teFor } from "./garminready.js";
 import { TestCard } from "./learn.js";
 import { feelLine, isNew, openCheck, openTest } from "./starttest.js";
+import { noNumbers } from "./wear.js";
 import { ZonesFold } from "./zonescard.js";
 import { scoreClass, scoreText } from "./score.js";
 import { Fold, Hero, HeroStats, WorkoutFolds } from "./todaypage.js";
@@ -248,7 +249,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
           <p class="lead">
             {summaryLine(w, u)}. {about}
           </p>
-          {isNew(plan) && feelLine(w) ? <p class="feel">{feelLine(w)}</p> : null}
+          {(isNew(plan) || noNumbers(athlete)) && feelLine(w) ? <p class="feel">{feelLine(w)}</p> : null}
         </Hero>
         <PowerGraph steps={w.steps} units={u} hero="hd" />
         <HeroStats

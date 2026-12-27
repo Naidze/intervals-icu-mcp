@@ -474,6 +474,10 @@ const nightLine = (n: any) =>
     ? ` Last night's watch data (sleep, HRV, resting HR, Body Battery) is left out of readiness${n.choice ? " at the athlete's request" : ` because the watch stopped recording${n.auto?.from ? ` at ${n.auto.from}` : ""}`}; don't treat it as a bad night.`
     : n.auto ? ` ${nightText(n.auto)} Last night still counts; the athlete can ask to leave it out.` : "";
 
+/** For a rider without sleep, HRV or resting HR (wear.tsx): r is the day's readiness, c the check-in. */
+export const noBodyLine = (r: any, c: any) =>
+  r?.noBody ? ` The athlete has NO watch or ring data: no sleep, HRV, resting HR or Body Battery. Never mention or guess such numbers and don't tell them to get a watch. ${c?.feel || c?.sick ? `Readiness rests on their training and today's check-in${c.slept ? ` (slept ${["", "badly", "OK", "well"][c.slept]})` : ""}.` : "They haven't checked in today, so the score says little about how they are: don't quote it, go by how they say they feel and slept, and ask when it matters."}` : "";
+
 // The heart rate zones picked in Settings: the training data tools only know Intervals.icu's.
 /** For a rider whose rides go by heart rate (no power meter, or their choice). */
 export const HR_LINE =
@@ -522,7 +526,7 @@ export function planContext(plan: any, today: string, athlete: any, { back = 7, 
     yesterdayLine(plan, today),
     todayLine(plan, today),
     tomorrowLine(plan, today),
-    r ? `Readiness today ${r.score}/100 (${r.band}). Reasons: ${r.reasons.map((x: any) => x.text).join("; ") || "none"}. Form ${r.form == null ? "unknown" : Math.round(r.form)}.${nightLine(r.night)}` : "No readiness data yet today.",
+    r ? `Readiness today ${r.score}/100 (${r.band}). Reasons: ${r.reasons.map((x: any) => x.text).join("; ") || "none"}. Form ${r.form == null ? "unknown" : Math.round(r.form)}.${nightLine(r.night)}${noBodyLine(r, r.checkin)}` : "No readiness data yet today.",
     `Every day from ${back} days ago to ${ahead} days ahead (date: workout id, name, minutes, load, status, role). A day with no ride says so: never say a day has a ride or workout that isn't on its line here.`,
     ...dayLines(plan, addDays(today, -back), addDays(today, ahead)),
     gym ? gymLines(plan, gym, today, ahead) : "",

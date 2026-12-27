@@ -111,9 +111,16 @@ const RIDE_BY = "train:rideby";
 // Heart rate zones the rider picked or set in Watts Next (train:hrzones, see hrmodels.ts), also written to
 // Intervals.icu (hrsync.ts).
 const MY_HR = "train:hrzones";
+// Whether the rider wears a watch or ring: "night" (sleep comes in too), "train" (only for workouts) or "no" (wear.tsx).
+// Nothing saved: never asked.
+export const WEAR_KEY = "train:wear";
+export type Wears = "night" | "train" | "no";
+export const wearsOf = (v: unknown): Wears | null => (v === "night" || v === "train" || v === "no" ? v : null);
+export const loadWears = (env: Env) => env.USERS.get(WEAR_KEY).then(wearsOf, () => null);
+export const setWears = (env: Env, v: Wears) => env.USERS.put(WEAR_KEY, v);
 async function withMyPace(env: Env, info: any) {
-  const [ride, mine, by, hr] = await Promise.all([env.USERS.get<any>(RIDE_BY, "json").catch(() => null), env.USERS.get(MY_PACE).catch(() => null), env.USERS.get(RUN_BY).catch(() => null), env.USERS.get<any>(MY_HR, "json").catch(() => null)]);
-  return { ...info, myPace: Number(mine) || null, rideBy: ride?.by === "hr" ? "hr" : "power", hasMeter: ride ? ride.meter !== false : null, meterIn: !!ride?.in, runBy: by === "hr" ? "hr" : "pace", myHr: savedZones(hr) };
+  const [ride, mine, by, hr, wears] = await Promise.all([env.USERS.get<any>(RIDE_BY, "json").catch(() => null), env.USERS.get(MY_PACE).catch(() => null), env.USERS.get(RUN_BY).catch(() => null), env.USERS.get<any>(MY_HR, "json").catch(() => null), loadWears(env)]);
+  return { ...info, wears, myPace: Number(mine) || null, rideBy: ride?.by === "hr" ? "hr" : "power", hasMeter: ride ? ride.meter !== false : null, meterIn: !!ride?.in, runBy: by === "hr" ? "hr" : "pace", myHr: savedZones(hr) };
 }
 // The zones runs use: the rider's own from Watts Next (with Intervals.icu's zone names, and the LTHR to send them
 // as % of LTHR, since Intervals.icu's "Z2 HR" would use its own zones), else Intervals.icu's.

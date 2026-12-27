@@ -115,7 +115,7 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   const night = leftOut || autoNight || choice === false ? { ignored: leftOut, auto: autoNight, choice } : undefined;
   // slept: last night's sleep or HRV has come in (or was left out), so the morning message can go (reminders.ts).
   const last = days[days.length - 1], slept = leftOut || last.hrv > 0 || last.sleepSecs > 0 || undefined;
-  const record = { date: today, slept, strain: strainOf(days), at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: gr ? "garmin" : undefined, checkin: checkin || null, night };
+  const record = { date: today, slept, strain: strainOf(days), at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: gr ? "garmin" : undefined, checkin: checkin || null, night, ...(!gr && own.noBody ? { noBody: true } : {}) };
   return { ready, record, acts, checkin, snap };
 }
 
@@ -143,7 +143,7 @@ const timer = (ms: number): Timed => (p, fallback) => withTimeout(p, ms, "data")
 export const READY_CHECK_MS = 5 * 60 * 1000;
 export const readyCheckDue = (plan: Plan | null, today: Day, now = Date.now()) =>
   !!plan?.readiness && plan.readiness.date === today && !plan.readiness.pending && !(now - Date.parse(plan.readiness.checkedAt || plan.readiness.at || "") < READY_CHECK_MS);
-const readySig = (r: any) => JSON.stringify([r?.score, r?.band, (r?.reasons || []).map((x: any) => x.text), r?.night || null, !!r?.slept, r?.strain || null]);
+const readySig = (r: any) => JSON.stringify([r?.score, r?.band, (r?.reasons || []).map((x: any) => x.text), r?.night || null, !!r?.noBody, !!r?.slept, r?.strain || null]);
 // Returns whether readiness changed, and the Garmin snapshot it read (null when it wasn't time to check again).
 export async function checkReadiness(env: Env, owner: any, today: Day): Promise<{ changed: boolean; snap: any }> {
   const plan = await loadPlan(env);

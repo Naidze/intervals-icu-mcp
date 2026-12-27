@@ -12,7 +12,7 @@ const GROUPS: [string, [Kind, string, string][]][] = [
     ["missed", "Missed workout", "The next morning: where it still fits, or let it go."],
   ]],
   ["Your body", [
-    ["ready", "Morning readiness", "Your score, the main reason and today's plan."],
+    ["ready", "Morning readiness", "Your score, the main reason and today's plan. Without a watch: a nudge to check in."],
     ["warn", "Take it easy", "Resting heart rate or HRV has been off for three days."],
     ["mob", "Mobility", "About 10 minutes on a rest day or after a hard workout, at most every third day."],
   ]],

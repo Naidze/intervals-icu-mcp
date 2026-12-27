@@ -29,12 +29,15 @@ export const FEELINGS: Record<string, string> = {
 // Readiness 0-100 from:
 // - wellness: Intervals.icu daily records, oldest first, today last (hrv, restingHR, sleepSecs, sleepScore, ctl, atl, soreness, fatigue)
 // - garmin: { bodyBattery, sleepScore } for today, if available
-// - checkin: { feel: 1-5, sick: bool } from the rider, if given
+// - checkin: { feel: 1-5, slept: 1-3, sick: bool } from the rider, if given
+// noBody: no sleep, HRV or resting HR in all those days (a rider without a watch). Then the check-in is all there is to say
+// how they are, so it counts for more, and so does how they say they slept.
 // Starts at 75 and moves with each signal; every signal that counts adds a reason.
 export function readiness(wellness: any, garmin: any = null, checkin: any = null, { strength = null, run = null }: any = {}) {
   const days = Array.isArray(wellness) ? wellness : [];
   const today = days[days.length - 1] || {};
   const prior = days.slice(-29, -1);
+  const noBody = !garmin && !days.some((d) => ["hrv", "restingHR", "sleepSecs", "sleepScore"].some((k) => num(d?.[k])! > 0));
   let score = 75;
   const reasons: any = [];
   const add = (delta: number, text: string) => {
@@ -90,14 +93,16 @@ export function readiness(wellness: any, garmin: any = null, checkin: any = null
 
   if (checkin) {
     const f = Number(checkin.feel);
-    const d = { 5: 10, 4: 3, 3: 0, 2: -15, 1: -30 }[f];
+    const d = { 5: 10, 4: 3, 3: 0, 2: -15, 1: noBody ? -40 : -30 }[f];
     if (d) add(d, `you feel ${FEELINGS[f].toLowerCase()}`);
+    if (noBody && checkin.slept === 1) add(-12, "you slept badly");
+    if (noBody && checkin.slept === 3) add(3, "you slept well");
     if (checkin.sick) add(-60, "you're sick or injured");
   }
 
   score = Math.max(0, Math.min(100, Math.round(score)));
   const band = checkin?.sick ? "rest" : score >= 65 ? "go" : score >= 45 ? "ease" : "rest";
-  return { score, band, reasons, form, hasData: reasons.length > 0 || hrv != null || sleep != null };
+  return { score, band, reasons, form, noBody, hasData: reasons.length > 0 || hrv != null || sleep != null || (noBody && !!checkin?.feel) };
 }
 
 // Resting heart rate or HRV off the rider's norm three days in a row (today included): often the first sign of an

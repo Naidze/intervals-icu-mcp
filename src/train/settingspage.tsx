@@ -3,6 +3,7 @@
 
 import { ClaudeKeySteps, GARMIN_KEY_URL, GarminKeySteps } from "./connectguide.js";
 import { RideTargetsCard } from "./ridetargets.js";
+import { WEAR_WORD, WearSetting } from "./wear.js";
 import { MCP_URL } from "../config.js";
 import { agreedOn } from "./consent.js";
 import { ownerMailReady, riderMailReady } from "./mail.js";
@@ -807,6 +808,11 @@ export async function settingsPage(ctx: any) {
         <Row id="targets" title="Run targets" value={runBy(athlete) === "hr" ? "Heart rate" : "Pace"}>
           <TargetsCard base={base} athlete={athlete} saved={!!q.get("runby")} />
         </Row>
+        {athlete ? (
+          <Row id="wear" title="Watch or ring" value={athlete.wears ? WEAR_WORD[athlete.wears as keyof typeof WEAR_WORD] : owner?.garminKey ? "Garmin" : "Not answered"}>
+            <WearSetting base={base} wears={athlete.wears || (owner?.garminKey ? "night" : null)} saved={!!q.get("wear")} />
+          </Row>
+        ) : null}
         {owner?.garminKey && plan ? (
           <Row id="source" title="Readiness score" value={SOURCES[source]}>
             <SourceCard base={base} source={source} saved={!!q.get("readiness")} />

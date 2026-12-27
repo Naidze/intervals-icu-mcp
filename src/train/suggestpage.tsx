@@ -9,7 +9,10 @@ import { trainPage } from "./layout.js";
 import { PowerGraph, summaryLine } from "./graph.js";
 import { ReadyRing, TssTip } from "./cards.js";
 import { fuelFor } from "./fuel.js";
-import { Hero, HeroStats, WorkoutFolds } from "./todaypage.js";
+import { CheckinForm, Hero, HeroStats, WorkoutFolds } from "./todaypage.js";
+import { WearCard, asksFirst, noNumbers } from "./wear.js";
+import { feelLine } from "./starttest.js";
+import type { Wears } from "./owner.js";
 import { thrAt } from "./place.js";
 import { LEVELS, WEEKDAYS } from "./plan.js";
 import { longDur } from "./graph.js";
@@ -38,7 +41,7 @@ export function shareWords(p: Prefs) {
   return p.sport === "ride" ? "Rides only" : p.sport === "run" ? "Runs only" : `${100 - p.runShare}% rides, ${p.runShare}% runs`;
 }
 
-export function setupPage({ base, athlete }: any, state: SuggestState, hist: History | null, msg = "", starting = false) {
+export function setupPage({ base, athlete }: any, state: SuggestState, hist: History | null, msg = "", starting = false, askWear: { now: Wears | null } | null = null) {
   const p: Prefs = state.prefs || {
     sport: hist?.sport || "ride",
     runShare: hist && hist.sport === "both" ? hist.runShare : 30,
@@ -77,6 +80,7 @@ export function setupPage({ base, athlete }: any, state: SuggestState, hist: His
             <KnownFields run={p.sport === "run"} now={starting && !(p.sport === "run" ? athlete?.runPace || athlete?.myPace : athlete?.ftp) ? "new" : "skip"} plan={false} />
           </div>
         )}
+        <WearCard ask={askWear} />
         <div class="card">
           <h2 class="first">When can you train?</h2>
           <p class="note mt-0">The most time you have on each day. Rest days get no suggestion.</p>
@@ -143,7 +147,9 @@ const BAND_WORD: Record<string, string> = { go: "Ready to train", ease: "Take it
 const hm = (secs: number) => `${Math.floor(secs / 3600)}h ${String(Math.round((secs % 3600) / 60)).padStart(2, "0")}`;
 
 // Today for a rider on daily suggestions.
-export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson = null, daily = null }: any, state: SuggestState, pick: Pick | null, recent: Recent, ready: any, today: string, gym: { id: string; why: string } | null = null, kit: Kit[] | null = null) {
+export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson = null, daily = null }: any, state: SuggestState, pick: Pick | null, recent: Recent, ready: any, today: string, gym: { id: string; why: string } | null = null, kit: Kit[] | null = null, checkin: any = null) {
+  // Without watch data the score waits for the check-in.
+  const ask = asksFirst({ ...ready, checkin });
   const gs = gym && gymById(gym.id);
   const prefs = state.prefs!;
   const w = pick?.id ? workoutById(pick.id) : null;
@@ -169,12 +175,27 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
       </button>
     </form>
   );
+  // For a rider without a watch. On top while today's suggestion can still follow it.
+  const first = ask && !doneIt && !pick?.sent;
+  const CheckIn = () => (
+    <section class={first ? "rsec top" : "rsec"}>
+      <div class="rhead">
+        {ask ? null : <ReadyRing score={ready.score} href={`${base}/readiness`} />}
+        <div>
+          <h2>{ask ? "How are you today?" : BAND_WORD[ready.band]}</h2>
+          <p class="lead">{ask ? "Say how you slept and feel, and today's suggestion follows." : ready.reasons.map((r: any) => r.text).join(" · ") || "Nothing stands out today."}</p>
+        </div>
+      </div>
+      <CheckinForm base={base} c={checkin} sleep />
+    </section>
+  );
   return trainPage(
     base,
     "Today",
     <div class="tday">
       {err ? <div class="flash err">Intervals.icu didn't take it just now. Try again in a minute.</div> : sent ? <div class="flash ok">On your Intervals.icu calendar for today.</div> : null}
       {guide}
+      {first ? <CheckIn /> : null}
       {doneIt ? (
         <Hero eyebrow={date} title="Done for today">
           <p class="lead">Nice work: that's today's session done. Tomorrow's suggestion takes it into account.</p>
@@ -212,7 +233,8 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
             <p class="lead">{summaryLine(w, U(w))}</p>
           </Hero>
           <PowerGraph steps={w.steps} units={U(w)} hero="hs" sport={pick.sport} />
-          <HeroStats items={[ready?.hasData ? [ready.score, "Ready", `rt-${ready.band}`] : null, fuel?.per ? [fuel.per, "Carbs"] : null, [w.tss, <>TSS<TssTip /></>], [longDur(w.duration), "Time"]]} />
+          <HeroStats items={[ready?.hasData && !ask ? [ready.score, "Ready", `rt-${ready.band}`] : null, fuel?.per ? [fuel.per, "Carbs"] : null, [w.tss, <>TSS<TssTip /></>], [longDur(w.duration), "Time"]]} />
+          {noNumbers(athlete) && feelLine(w) ? <p class="feel">{feelLine(w)}</p> : null}
           <p class="sg-why">{pick.why}</p>
           <div class="sg-rows">
             {place ? <PlaceSwitch where={!!thr?.rideIn} zones={thr?.rideHr ? "" : `${base}/settings#hrzones`} at={place} action={`${base}/suggest`} fields={{ do: "place" }} swapped={pick.inside && workoutById(pick.inside)?.name} /> : null}
@@ -266,7 +288,9 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
           ))}
         </section>
       ) : null}
-      {ready?.hasData ? (
+      {ready?.noBody ? (
+        first ? null : <CheckIn />
+      ) : ready?.hasData ? (
         <section class="rsec">
           <div class="rhead">
             <ReadyRing score={ready.score} href={`${base}/readiness`} />

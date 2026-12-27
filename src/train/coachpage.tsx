@@ -433,7 +433,7 @@ async function dailyReply(ctx: any, { q, cid, photo, msgs, pending, today }: any
       const gym = { kit, own };
       const had = state.picks[today];
       const pick = suggestToday(state, inputs.recent, inputs.ready, inputs.checkin, today);
-      const context = dailyContext(state, pick, inputs.recent, inputs.acts, inputs.ready, athlete, brain, today, gym, state.prefs ? gymToday(state.prefs, pick, inputs.recent, inputs.ready, inputs.checkin, today)?.id : null);
+      const context = dailyContext(state, pick, inputs.recent, inputs.acts, inputs.ready, athlete, brain, today, gym, state.prefs ? gymToday(state.prefs, pick, inputs.recent, inputs.ready, inputs.checkin, today)?.id : null, inputs.checkin);
       const out = await dailyAnswer(env, state, brain, msgs.slice(-8).map((m: any) => ({ role: m.role, text: (m.text || "") + draftForHistory(m.draft) })), context, today, gym);
       if (out.draft && pending) pending.draft.status = "replaced";
       // A new pick that was already on the calendar goes there in its place.

@@ -31,6 +31,7 @@ import { icuStats, miniStats, ReadyMini } from "./readypage.js";
 import { DailyCard, LessonCard, TESTED, TestCard } from "./learn.js";
 import { feelLine, isNew } from "./starttest.js";
 import { ZonesFold } from "./zonescard.js";
+import { SLEPT, asksFirst, noNumbers } from "./wear.js";
 import { scoreClass, scoreText } from "./score.js";
 import { AI_FLASH, BUSY_DAILY, dayLabel, daysBetween, roleSport } from "./planpages.js";
 import type { Day } from "../types.js";
@@ -118,6 +119,32 @@ function FeelSlider({ feel }: { feel?: number | null }) {
     </>
   );
 }
+
+// How they slept, for riders without a watch (wear.tsx). It's asked before the feel, so on its own it doesn't save yet:
+// saving works out the day again. Once the feel is in, a change here saves at once.
+const SLEPT_JS = "if(this.form.elements.set.value==='1'||this.form.elements.sick.checked)this.form.requestSubmit()";
+/** The morning check-in. sleep: also ask how they slept. */
+export const CheckinForm = ({ base, c, busy, sleep = false }: { base: string; c: any; busy?: string; sleep?: boolean }) => (
+  <form method="post" action={`${base}/checkin`} id="checkin" class={`checkin${Number(c?.feel) >= 1 ? "" : " unset"}`} data-busy={busy}>
+    {sleep ? (
+      <fieldset class="slept">
+        <legend class="note">How did you sleep?</legend>
+        <div class="figseg">
+          {Object.entries(SLEPT).map(([v, t]) => (
+            <label>
+              <input type="radio" name="slept" value={v} checked={String(c?.slept) === v} onchange={SLEPT_JS} />
+              <span>{t}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    ) : null}
+    <FeelSlider feel={c?.feel} />
+    <label class="sick">
+      <input type="checkbox" role="switch" name="sick" value="1" checked={!!c?.sick} onchange="this.form.requestSubmit()" /> Sick or injured
+    </label>
+  </form>
+);
 
 // An easier ride picked while tired, and the rider woke up fresher (freshOffer): the planned one is offered back, in
 // place of the "Adjusted from" note. Nothing changes unless they tap.
@@ -390,6 +417,8 @@ export const ThisWeek = ({ plan, week, today, base, U }: { plan: any; week: any;
 
 export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, icu = null, te = null, thrSkip = null, debrief = null, guide = null, kit = null, lesson = null, daily = null, tested = null }: any, plan: any, today: string) {
   const U = unitsOf(thrOn(thr, plan, today));
+  // No sleep or heart rate data in weeks (wear.tsx): the check-in stands in for it.
+  const noBody = !!plan.readiness?.noBody;
   const week = weekOf(plan, today);
   const todays = allSessions(plan).filter((s) => s.date === today);
   const next = allSessions(plan).find((s) => s.date > today && s.status === "planned");
@@ -407,7 +436,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   );
   const flash = updating ? (
     <Refreshing since={updating} after="">
-      Getting today ready: reading your sleep, HRV and rides. This page updates by itself in a moment.
+      Getting today ready: reading your {noBody ? "latest training" : "sleep, HRV and rides"}. This page updates by itself in a moment.
     </Refreshing>
   ) : q("made") ? (
     <div class={`flash ${["none", "limit"].includes(q("ai")) ? "err" : "ok"}`}>
@@ -446,16 +475,19 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
 
   // ----- readiness and check-in (Morning) -----
   const c = r?.checkin;
+  const ask = asksFirst(r);
   const ReadyHead = ({ big }: { big: boolean }) => {
-    const title = r ? BAND[r.band][0] : "How are you today?";
+    const title = r && !ask ? BAND[r.band][0] : "How are you today?";
     const warn = r?.by === "rules-fallback" ? <AiWarn r={r} /> : null;
-    const text = r ? (
+    const text = ask ? (
+      <p class="lead">Say how you slept and feel, and {s ? `today's ${run ? "run" : "ride"} follows` : "the coming days follow"}.</p>
+    ) : r ? (
       <p class="lead">
         {w || r.band !== "go" ? BAND[r.band][1] : "Nothing is holding you back today."}
         {r.form != null && !snap ? ` Form ${Math.round(r.form)}.` : ""}
       </p>
     ) : updating ? <Raw html={leadSkeleton} /> : null;
-    const ring = r ? <ReadyRing score={r.score} href={`${base}/readiness`} /> : updating ? <Raw html={ringSkeleton} /> : null;
+    const ring = ask ? null : r ? <ReadyRing score={r.score} href={`${base}/readiness`} /> : updating ? <Raw html={ringSkeleton} /> : null;
     return (
       <>
         {big ? (
@@ -480,12 +512,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   };
   const ReadyBody = () => (
     <>
-      <form method="post" action={`${base}/checkin`} id="checkin" class={`checkin${Number(c?.feel) >= 1 ? "" : " unset"}`} data-busy={plan.aiDaily ? JSON.stringify(BUSY_DAILY) : undefined}>
-        <FeelSlider feel={c?.feel} />
-        <label class="sick">
-          <input type="checkbox" role="switch" name="sick" value="1" checked={!!c?.sick} onchange="this.form.requestSubmit()" /> Sick or injured
-        </label>
-      </form>
+      <CheckinForm base={base} c={c} sleep={noBody} busy={plan.aiDaily ? JSON.stringify(BUSY_DAILY) : undefined} />
       {nums.length && r ? <ReadyMini stats={nums} base={base} /> : updating && garminFor(owner) ? <Raw html={miniSkeleton} /> : null}
       {r?.reasons.length ? (
         <ul class="why">
@@ -496,9 +523,9 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
       ) : null}
       {r ? snap || nums.length ? <NightHint r={r} /> : <NightRow r={r} base={base} /> : null}
       {r?.by === "ai" ? <p class="note mt-2 mx-0 mb-0">The AI coach reviewed today and the coming days.</p> : null}
-      <form method="post" action={`${base}/refresh`} class="refresh" data-busy={JSON.stringify(BUSY_REFRESH)}>
+      <form method="post" action={`${base}/refresh`} class="refresh" data-busy={JSON.stringify(noBody ? BUSY_REFRESH.map((x) => x.replace("sleep, HRV and rides", "training")) : BUSY_REFRESH)}>
         <span class="note">
-          {r?.at ? `Updated ${timeIn(r.at, athlete?.timezone)}.` : ""} New sleep or HRV data?{" "}
+          {r?.at ? `Updated ${timeIn(r.at, athlete?.timezone)}.` : ""} {noBody ? "New training on Intervals.icu?" : "New sleep or HRV data?"}{" "}
           {snap || nums.length ? <a href={`${base}/readiness`}>All details</a> : null}
         </span>
         <button class="ghost small" type="submit">
@@ -667,7 +694,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   const moment = momentOf(plan, s, today, hourIn(athlete?.timezone), !!(q("refreshed") || q("refreshing") || q("thr") || q("threrr")));
   const offer = freshOffer(plan, s, today);
   const eased = s.adapted && s.original && s.original !== s.workoutId;
-  const verdict = !r || done ? "" : r.band === "go" ? (eased ? "" : "You're ready for it.") : eased ? "Eased to suit your day." : r.band === "ease" ? "Take it a bit easier." : "Your body asks for rest today.";
+  const verdict = !r || done || ask ? "" : r.band === "go" ? (eased ? "" : "You're ready for it.") : eased ? "Eased to suit your day." : r.band === "ease" ? "Take it a bit easier." : "Your body asks for rest today.";
   const rides = (week?.sessions || []).filter((x: any) => x.status !== "skipped").sort((a: any, b: any) => a.date.localeCompare(b.date));
   const fuel = fuelFor(w);
   // A ride that didn't count for the open workout: show it, its card has "Add to plan".
@@ -710,12 +737,12 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
           <p class="lead">
             {summaryLine(w, u)}. {verdict}
           </p>
-          {isNew(plan) && feelLine(w) ? <p class="feel">{feelLine(w)}</p> : null}
+          {(isNew(plan) || noNumbers(athlete)) && feelLine(w) ? <p class="feel">{feelLine(w)}</p> : null}
         </Hero>
         <PowerGraph steps={w.steps} units={u} hero="hb" />
         <HeroStats
           items={[
-            r ? [r.score, "Ready", `rt-${r.band}`] : null,
+            r && !ask ? [r.score, "Ready", `rt-${r.band}`] : null,
             fuel?.per ? [fuel.per, "Carbs"] : null,
             [w.tss, <>TSS<TssTip /></>],
             rides.length ? [`${rides.indexOf(s) + 1} of ${rides.length}`, `${run ? "Runs" : "Rides"} this week`] : null,

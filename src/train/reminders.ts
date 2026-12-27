@@ -26,6 +26,8 @@ import type { Moment } from "./debrief.js";
 import type { Kit } from "./exercises.js";
 import { fuelFor } from "./fuel.js";
 import { gymItems, gymMinutes, gymOn, loadKit } from "./gym.js";
+import { loadWears } from "./owner.js";
+import { noNights } from "./wear.js";
 import { mobilityTip } from "./gymplan.js";
 import { makeUpDay, sessionAt } from "./manage.js";
 import { cap, changeMessage, dayName, daysApart, deliver, findBest, localHour, mins, named, rows, runAndTell, tellBest, tellChange, todayState } from "./notify.js";
@@ -69,6 +71,14 @@ export function readyPart(plan: Plan, today: Day): Part | null {
   const why = [...(r.reasons || [])].filter((x: any) => (good ? x.delta > 0 : x.delta < 0)).sort((a: any, b: any) => Math.abs(b.delta) - Math.abs(a.delta))[0]?.text;
   const word = READY_STEPS[readyTier(r.score) - 1];
   return { kind: "ready", key: readyKey(today), title: `Readiness ${r.score}: ${word[3].toLowerCase()}`, body: rows(["Today", what], ["Why", why && pretty(why)]), line: rows(["Today", what], ["Readiness", String(r.score)]), path: "/" };
+}
+
+/** In its place for a rider without a watch (wear.tsx): nothing from the night comes in, so ask. Not once they've checked in. */
+export function askPart(plan: Plan, today: Day): Part | null {
+  const r = plan.readiness;
+  if (r?.date !== today || !r.noBody || r.checkin?.feel || r.checkin?.sick) return null;
+  const w = open(plan, today);
+  return { kind: "ready", key: readyKey(today), title: "How do you feel today?", body: rows(["Today", w ? named(w) : isStrengthDay(plan, today) ? "strength" : "a rest day"], w ? "Check in, and your workout follows" : "Check in, and the coming days follow"), line: "Check in to say how you feel", path: "/" };
 }
 
 export function warnPart(plan: Plan, today: Day, lastSent?: string): Part | null {
@@ -127,9 +137,11 @@ export async function tellMorning(env: Env, owner: any, today: Day, tz: string, 
   if (!plan || isTimeOff(plan, today)) return false;
   const before = todayState(plan, today);
   const slept = () => plan?.readiness?.date === today && !!plan.readiness.slept;
-  const night = woke || slept() || (await nightIn(env, owner, today, plan));
+  // Nothing comes in from the night, and the rider said so: no need to wait for it, or to look again.
+  const alone = !!plan.readiness?.noBody && noNights({ wears: await loadWears(env) });
+  const night = woke || slept() || alone || (await nightIn(env, owner, today, plan));
   if (!night && (hour < MORNING_HOURS[1] || (rec.day?.date === today && rec.day.morning))) return false;
-  if (woke || plan.adaptedOn !== today || (night && !slept())) {
+  if (woke || plan.adaptedOn !== today || (night && !alone && !slept())) {
     plan = await runDaily(env, owner, today, { ...opts, force: true });
     if (!plan) return false;
     // A changed workout goes in the message below when that has readiness in it, else by itself.
@@ -142,6 +154,7 @@ export async function tellMorning(env: Env, owner: any, today: Day, tz: string, 
   const state = todayState(plan, today), key = `${today}:${state?.id || "rest"}`;
   const held = rec.pending?.date === today && rec.pending.workoutId === (state?.id || null) && !state?.done ? rec.pending.msg : null;
   const change = ready && wants(rec, "change") && rec.sent?.change !== key ? held || changeMessage(plan, before, today) : null;
+  const ask = alone && !ready && wants(rec, "ready") ? askPart(plan, today) : null;
   const parts: Part[] = change ? [{ kind: "change", key, title: change.title, body: rows(change.body, ["Readiness", String(plan.readiness.score)]), line: "", path: change.path }] : [];
   const add = (kind: Kind, p: Part | null) => p && wants(rec, kind) && rec.sent?.[kind] !== p.key && parts.push(p);
   add("warn", warnPart(plan, today, rec.sent?.warn));
@@ -149,6 +162,7 @@ export async function tellMorning(env: Env, owner: any, today: Day, tz: string, 
   add("missed", missedPart(plan, today));
   add("phase", phasePart(plan, today));
   if (ready && !change) parts.push(ready);
+  if (ask) parts.push(ask);
   const msg = joinParts(parts, "morning");
   if (!msg) return false;
   const [top, ...rest] = parts;

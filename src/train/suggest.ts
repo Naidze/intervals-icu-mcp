@@ -372,7 +372,7 @@ export async function suggestInputs(env: Env, owner: any, today: string) {
   const recent = recentFrom(list, today);
   const ready = Array.isArray(wellness) && wellness.length ? readiness(wellness, null, checkin) : null;
   // For the Readiness page, which shows the same score.
-  const icu = icuSnapshot(wellness, today, ready);
+  const icu = icuSnapshot(wellness, today, ready && { ...ready, checkin });
   if (icu) await putIcuSnap(env, today, icu);
   return { recent, ready, checkin, acts: list };
 }
