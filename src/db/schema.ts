@@ -120,7 +120,7 @@ export const KV_ONLY = ["watts:garmin:", "watts:icu:", "watts:athlete", "watts:a
 export const kvOnly = (k: string) => KV_ONLY.some((p) => (p.endsWith(":") ? k.startsWith(p) : k === p || k === p + "-why"));
 
 const OWNER = "owner"; // rider_id of the owner, whose keys carry no athlete id
-const SETTINGS = new Set(["tabs", "kit", "figure", "gym", "weights", "runpace", "runby", "rideby", "hrzones", "hrbefore", "thrskip", "gftp", "claude-key", "brain", "suggest", "start", "learn", "wear", "garmin-seen", "year", "history"]);
+const SETTINGS = new Set(["tabs", "kit", "figure", "gym", "weights", "runpace", "runby", "rideby", "hrzones", "hrbefore", "thrskip", "gftp", "claude-key", "brain", "suggest", "start", "learn", "wear", "garmin-seen", "year", "years", "history"]);
 const SHARED_STATE = new Set(["owner", "vapid", "garmin-off", "webhook:link", "webhook:last"]);
 
 // Where a key's data is in the database; null for a key that stays in KV.

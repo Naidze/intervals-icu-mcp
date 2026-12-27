@@ -32,7 +32,7 @@ import { perSecond, scoreRide, zoneExec, matchSteps, alignRide } from "./src/wat
 import { liftCards, draftCard, savedNote } from "./src/watts/cards.js";
 import { NOT_A_WORKOUT, isNo, isYes, restInside, toDraft } from "./src/watts/photo.js";
 import { compareRides, debriefFromTrace, debriefLine, debriefOf, earlierLike, likeness, pastRides } from "./src/watts/debrief.js";
-import { newYear, pastYears, pastYearsPage, sawYear, yearPage, yearStory } from "./src/watts/year.js";
+import { YearRow, checkYears, newYear, pastYears, pastYearsPage, sawYear, yearPage, yearStory } from "./src/watts/year.js";
 import { dayGraph, recapYear, yearStats } from "./src/watts/yearstats.js";
 import { cardText, yearCards } from "./src/watts/yearcards.js";
 import { yearType } from "./src/watts/yeartype.js";
@@ -49,7 +49,8 @@ const store = new Map();
 const B = browser(), worker = { ...app, fetch: B.over(app.fetch) };
 const D1 = withFakeD1(store, worker); // WATTS_D1=1 runs all of this with the database
 // The year's story was seen: its card on Today (December and January only) would stand in for the ones tested here.
-for (const rider of ["", "u:i2:", "u:i9:"]) store.set(`watts:${rider}year`, "2999");
+// And which years have training was just looked up, so no page asks for that in the background.
+for (const rider of ["", "u:i2:", "u:i9:"]) store.set(`watts:${rider}year`, "2999"), store.set(`watts:${rider}years`, JSON.stringify({ list: [], at: "2999-01-01" }));
 const USERS = {
   async get(k, type) { const v = D1.get(k); return v == null ? null : type === "json" ? JSON.parse(v) : v; },
   async put(k, v) { D1.put(k, v); },
@@ -5535,6 +5536,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 }
 
 // --- the year in cards (year.tsx) ---
+const testEnv = env;
 {
   assert(recapYear("2026-12-01") === 2026 && recapYear("2027-01-31") === 2026 && recapYear("2027-02-01") === null && recapYear("2026-11-30") === null, "year: on offer in December and January");
   const a = (day, type, h, km = 0, o = {}) => ({ id: day + type, type, name: type, start_date_local: day + "T08:00:00", moving_time: h * 3600, distance: km * 1000, ...o });
@@ -5549,13 +5551,13 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     a("2026-03-05", "Ride", 0.5, 8, { commute: true, icu_ftp: 205 }),
     { id: "stub", start_date_local: "2026-03-06T08:00:00" }, // Strava stub: no data
   ];
-  const y = yearStats(list, 2026, "2026-12-22");
+  const y = yearStats(list, 2026, "2026-12-22"), y4 = [1, 2, 3, 4].map((n) => a(`2026-12-0${n}`, "Ride", 1, 20));
   assert(y.sessions === 7 && y.hours === 11.5 && y.days === 6 && y.soFar, "year: only this year's real sessions count");
   assert(y.km === 228 && y.climb === 1900 && y.rides === 4 && y.runs === 1, "year: distance is rides and runs, not golf");
   assert(y.streak === 3 && y.commutes === 1 && y.sports[0][0] === "Cycling" && y.sports.length === 4, `year: weeks in a row, commutes and sports (${y.streak}, ${y.commutes})`);
   assert(y.longRide.km === 120 && y.longRun.km === 10 && y.bigWeek.start === "2026-03-02" && y.bigWeek.hours === 4.5, "year: the longest and biggest");
   assert(y.ftp.first === 200 && y.ftp.last === 205 && y.dayHours.length === 365 && y.dayHours[0] === 2 && yearStats(list, 2026, "2027-01-05").soFar === false, "year: FTP, days, and a finished year isn't 'so far'");
-  assert(yearStats(list.slice(0, 1), 2026, "2026-12-22") === null && yearStats(list.slice(0, 2), 2026, "2026-12-22").sessions === 1 && yearStats(null, 2026, "2026-12-22") === null, "year: one session is enough for a story, none isn't");
+  assert(yearStats(y4, 2026, "2026-12-22") === null && yearStats([...y4, y4[0]], 2026, "2026-12-22").sessions === 5 && yearStats(null, 2026, "2026-12-22") === null, "year: five sessions make a story, four don't");
   assert(y.clock === null && y.best.kind === "ride" && y.best.km === 120 && y.before === null, "year: no hour of the day from a few sessions; without load the longest is the biggest day");
   let bad = "";
   try { new Function(YEAR_JS); } catch (e) { bad = String(e); }
@@ -5609,7 +5611,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const falling = yearCards(...((x) => [x.s, x.t])(tell(whole(2026, (w, i) => w % 2 === 0 && [{ type: "Ride", icu_ctl: 60 - i / 10 }])))).find((c) => c.id === "fitness");
   assert(!falling.plus && falling.big === 60 && /At your best/.test(falling.head), "year: fitness that went down shows its peak");
 
-  const memStore = () => { const m = new Map(); return { get: async (k) => m.get(k) ?? null, put: async (k, v) => void m.set(k, v) }; };
+  const memStore = () => { const m = new Map(); return { get: async (k, as) => (as === "json" ? JSON.parse(m.get(k) ?? "null") : m.get(k) ?? null), put: async (k, v) => void m.set(k, v) }; };
   // The page is the player; the story is asked for behind it.
   const shell = await (await yearPage({ base: "/watts-next" }, 2026, "2026-12-22")).text();
   assert(/<dialog id="yr"[^>]*data-src="\/watts-next\/year\/2026\/cards"/.test(shell) && /href="\/watts-next\/progress"[^>]*>\s*← Progress/.test(shell), "year: the page opens without waiting for Intervals.icu");
@@ -5619,16 +5621,37 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     globalThis.fetch = async (u) => (asked.push(String(u)), reply(String(u)));
     try { return { ...(await (await yearStory({ env, owner: { cred: "k" }, athlete: {} }, year, today)).json()), asked }; } finally { globalThis.fetch = real; }
   };
+  // Which years have enough training: looked up behind the page, and a year without it is never linked to.
+  const look = async (reply, today) => {
+    const real = globalThis.fetch;
+    let asked = 0;
+    globalThis.fetch = async () => (asked++, reply());
+    try { await checkYears(env, { cred: "k" }, today); } finally { globalThis.fetch = real; }
+    return asked;
+  };
+  const years = () => env.USERS.get("watts:years", "json"), rows = async (today) => String(YearRow({ base: "", today, years: await years() }));
+  const y24 = [1, 2, 3, 4, 5].map((n) => a(`2024-05-0${n}`, "Ride", 1, 20)), down = () => new Response("", { status: 500 });
+  assert((await newYear(env, "2026-12-22")) === null && !/year/.test(await rows("2026-12-22")), "years: not known yet, so nothing is promised");
+  assert((await look(down, "2026-12-20")) > 0 && (await years()) === null, "years: Intervals.icu not answering isn't no training");
+  await look(() => Response.json([]), "2026-12-20");
+  assert((await years()).list.length === 0 && (await newYear(env, "2026-12-22")) === null && !/year/.test(await rows("2026-12-22")), "years: no training, so no card and no rows");
+  assert((await look(() => Response.json([...y4, ...y24]), "2026-12-20")) === 0, "years: looked up once a day");
+  await look(() => Response.json([...y4, ...y24]), "2026-12-21");
+  assert((await years()).list.join() === "2024" && (await newYear(env, "2026-12-22")) === null, "years: four sessions aren't a year");
+  assert(/href="\/year"/.test(await rows("2026-12-22")) && !/year\/2026/.test(await rows("2026-12-22")), "years: past years without this one");
+  await look(() => Response.json([...y4, y4[0]]), "2026-12-22");
+  assert((await years()).list.join() === "2026" && /year\/2026"/.test(await rows("2026-12-22")) && !/href="\/year"/.test(await rows("2026-12-22")), "years: this year without past years");
+  assert((await look(down, "2026-12-28")) === 0 && (await look(down, "2026-12-29")) > 0 && (await years()).list.join() === "2026", "years: checked again after a week, and kept when that fails");
+  assert(/href="\/year"/.test(await rows("2027-02-10")) && !/year\/2026/.test(await rows("2027-02-10")), "years: a past year once it's over");
   assert((await newYear(env, "2026-12-22")) === 2026 && (await newYear(env, "2026-11-22")) === null, "year: Today brings it up in December");
   assert(/be reached/.test((await story(() => new Response("", { status: 403 }))).error) && (await newYear(env, "2026-12-22")) === 2026, "year: not reached, so not seen");
-  assert(/no training/.test((await story(() => Response.json([]))).error) && (await newYear(env, "2026-12-22")) === null, "year: nothing to tell, and Today doesn't send them back");
-  await env.USERS.put("watts:year", "2025");
-  const single = await story((u) => Response.json(/oldest=2026/.test(u) ? [{ id: "s1", type: "Ride", start_date_local: "2026-12-20T10:00:00", moving_time: 1500, distance: 9000 }] : []));
-  assert(single.cards.map((c) => c.id).join() === "weeks,days,type,summary" && single.cards.every((c) => !/undefined|NaN/.test(c.say)), "year: a story from a single ride");
+  assert(/not enough training/.test((await story(() => Response.json(y4))).error) && (await newYear(env, "2026-12-22")) === 2026, "year: too little to tell doesn't count as seen");
+  const few = await story((u) => Response.json(/oldest=2026/.test(u) ? [...y4, y4[0]] : []));
+  assert(few.cards.at(-1).id === "summary" && few.cards.every((c) => !/undefined|NaN/.test(c.say)), "year: a story from five rides");
   await env.USERS.put("watts:year", "2025");
   const full = await story((u) => Response.json(/streams/.test(u) ? [{ type: "watts", data: new Array(900).fill(200) }] : /oldest=2025/.test(u) ? whole(2025, rode(30)) : whole(2026, rode(40))));
   assert(full.cards.length === 10 && full.cards.every((c) => c.say) && full.asked.length === 3 && full.asked.some((u) => /oldest=2025-01-01&newest=2025-12-22/.test(u)), "year: three requests make the story");
-  assert((await newYear(env, "2026-12-23")) === null && (await newYear(env, "2027-01-05")) === null && (await newYear(env, "2027-12-05")) === 2027, "year: once opened, Today leaves it be until next December");
+  assert((await newYear(env, "2026-12-23")) === null && (await newYear(env, "2027-01-05")) === null && (await env.USERS.put("watts:years", JSON.stringify({ list: [2027, 2026], at: "2027-12-05" })), await newYear(env, "2027-12-05")) === 2027, "year: once opened, Today leaves it be until next December");
   const past25 = { USERS: memStore() };
   await sawYear(past25, 2026);
   await sawYear(past25, 2025);
@@ -5637,11 +5660,23 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   {
     const seen = store.get("watts:year"), offer = recapYear(new Date().toISOString().slice(0, 10));
     store.delete("watts:year");
+    assert(!/Watch it/.test(await (await req("/watts-next/")).text()), "year: no card on Today without the training for it");
+    store.set("watts:years", JSON.stringify({ list: [offer], at: "2999-01-01" }));
     const news = (h) => (h.match(/class="fsteps|class="lesson|class="daily/g) || []).length, home = await (await req("/watts-next/")).text();
-    assert(/href="\/watts-next\/year\/20\d\d"[^>]*>\s*Watch it/.test(home) === !!offer && (!offer || news(home) === 1), "year: Today shows the card to everyone, alone");
+    assert(/href="\/watts-next\/year\/20\d\d"[^>]*>\s*Watch it/.test(home) === !!offer && (!offer || news(home) === 1), "year: Today shows the card alone");
     await post("/watts-next/news", { year: "no" });
     assert(store.get("watts:year") === (offer ? String(offer) : undefined), "year: no thanks is remembered");
     store.set("watts:year", seen);
+    // Today looks the years up behind the page when it's time.
+    store.set("watts:years", JSON.stringify({ list: [], at: "2020-01-01" }));
+    const waits = [], real = globalThis.fetch, asked = [];
+    globalThis.fetch = async (u, init) => (/fields=type,start_date_local,moving_time$/.test(String(u)) ? (asked.push(u), Response.json(y24)) : real(u, init));
+    try {
+      await worker.fetch(new Request(O + "/watts-next/", { headers: { cookie } }), testEnv, { waitUntil: (p) => waits.push(p) });
+      await Promise.all(waits);
+    } finally { globalThis.fetch = real; }
+    assert(asked.length === 1 && JSON.parse(store.get("watts:years")).list.join() === "2024", "years: looked up behind Today");
+    store.set("watts:years", JSON.stringify({ list: [], at: "2999-01-01" }));
     const r = await req("/watts-next/year/2020/cards");
     assert(r.status === 200 && r.headers.get("cache-control") === "no-store" && /json/.test(r.headers.get("content-type")), "year: the cards are asked for at their own address, and not kept");
   }

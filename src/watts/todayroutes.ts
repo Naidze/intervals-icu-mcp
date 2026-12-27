@@ -18,7 +18,7 @@ import { loadKit } from "./gym.js";
 import { dailyQuestion, learnAction, learnPage, learnSport, lessonFor, loadLearn, sawLearn, testAction, waitingTest } from "./learn.js";
 import { garminOffNews, sawGarminOff } from "./garminoff.js";
 import { keepWatts, learnNews, rideNews, setupNews, sleepNews, wearNews } from "./news.js";
-import { newYear, sawYear, YearCard } from "./year.js";
+import { checkYears, loadYears, newYear, sawYear, YearCard, yearsDue } from "./year.js";
 import { recapYear } from "./yearstats.js";
 import { loadSuggest, saveSuggest, suggestInputs } from "./suggest.js";
 import { suggestHome } from "./suggestsend.js";
@@ -68,7 +68,7 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
     // New riders' first steps (firststeps.tsx).
     const starting = ctx.isOwner ? null : loadStart(env);
     const guideFor = async (how: any) => firstSteps(ctx, await starting, { ...how, warm, today, ua: request.headers.get("user-agent") || "" }).catch(() => null);
-    const [trace, debrief, liftTrace, gsnap, icu, te, thrSkip, guide, kit, learn, test, keysTold, garminNote, newStory, history] = await Promise.all([
+    const [trace, debrief, liftTrace, gsnap, icu, te, thrSkip, guide, kit, learn, test, keysTold, garminNote, newStory, history, years] = await Promise.all([
       ride,
       ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
@@ -86,11 +86,14 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
       garminOffNews(ctx),
       newYear(env, today),
       loadHistory(env),
+      loadYears(env),
     ]);
     // Garmin's history on its way: looked for after the page has gone out, so the next visit can say it's there.
     if (owner && !warm && history?.asked && !history.seen && lookDue(history) && exec?.waitUntil) exec.waitUntil(lookHistory(env, owner, athlete?.links, today).catch(() => null));
+    // The same for the years with enough training for a story (year.tsx).
+    if (owner && !warm && yearsDue(years, today) && exec?.waitUntil) exec.waitUntil(checkYears(env, owner, today).catch(() => null));
     const historyNote = HistoryCard({ base, h: history, today });
-    // The year's story goes first, for everyone; whatever else asks for attention waits until it's opened or turned down.
+    // The year's story goes first, for everyone with enough training; whatever else asks for attention waits until it's opened or turned down.
     const story = owner && newStory ? YearCard({ base, year: newStory }) : null;
     const lesson = story ? null : lessonFor(learn, plan, today, athlete), tested = story ? null : test;
     // ... or what's new since an earlier rider joined (news.tsx), when nothing else asks for attention.

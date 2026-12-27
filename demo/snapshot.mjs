@@ -658,6 +658,8 @@ plan.ftpStart = FTP_START;
 const KIT = ["dumbbells", "bench", "band", "pullbar", "gymball", "medball"];
 store.set("watts:kit", JSON.stringify(KIT));
 store.set("watts:figure", "man");
+// The years with enough training for a story: this one and the two before (yearActivities).
+store.set("watts:years", JSON.stringify({ at: TODAY, list: [0, 1, 2].map((n) => Number(TODAY.slice(0, 4)) - n) }));
 if (!DAILY) plan.gymAuto = { days: [4], mob: 30, fresh: false, kit: KIT, from: PLAN_START };
 // Two sessions the rider built: one of their own, and their physio's exercises.
 const OWN = [

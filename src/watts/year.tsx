@@ -7,9 +7,11 @@
 //
 // The page itself is only the player and shows at once; it asks /year/<yyyy>/cards for the story. That reads this year's
 // and last year's activities and the best day's graph (three requests to Intervals.icu), and saves none of it.
+// Links to a year show only where there is enough training for one: watts:years has the list, looked up in the background.
 // Past years (/year) lists every finished year with enough training in it, from one request.
 
 import { intervals } from "../intervals/api.js";
+import { addDays } from "../util.js";
 import { isRun } from "./adapt.js";
 import { ActRow, wattsPage } from "./layout.js";
 import { zoneIn } from "./sport.js";
@@ -30,13 +32,34 @@ export const YEAR_KEY = "watts:year";
 export async function newYear(env: Env, today: string): Promise<number | null> {
   const y = recapYear(today);
   if (!y) return null;
-  return env.USERS.get(YEAR_KEY).then((v) => (Number(v) >= y ? null : y), () => null);
+  const [seen, years] = await Promise.all([env.USERS.get(YEAR_KEY).catch(() => "9999"), loadYears(env)]);
+  return Number(seen) >= y || !years?.list.includes(y) ? null : y;
 }
 export async function sawYear(env: Env, year: number) {
   if (!(Number(await env.USERS.get(YEAR_KEY)) >= year)) await env.USERS.put(YEAR_KEY, String(year));
 }
 
-/** The card on Today for every rider, in December and January until the story is opened or turned down. It comes before
+/** The years with enough training for a story (this one too), newest first, and the day that was looked up. Kept so that
+ *  no page waits for Intervals.icu to know which years to link to. */
+export const YEARS_KEY = "watts:years";
+export interface Years {
+  list: number[];
+  at: string;
+}
+export const loadYears = (env: Env): Promise<Years | null> => env.USERS.get<Years>(YEARS_KEY, "json").then((y) => (Array.isArray(y?.list) ? y : null), () => null);
+/** Whether to look again: weekly (older training can be imported), and daily while the year on offer isn't there yet. */
+export function yearsDue(years: Years | null, today: string) {
+  const y = recapYear(today);
+  return !years || addDays(years.at, 7) <= today || (!!y && !years.list.includes(y) && years.at < today);
+}
+/** Looks the years up when it's time. Intervals.icu not answering leaves what's stored, and the next visit tries again. */
+export async function checkYears(env: Env, owner: any, today: string) {
+  if (!yearsDue(await loadYears(env), today)) return;
+  const acts = await withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=2000-01-01&newest=${today}&fields=type,start_date_local,moving_time`), 20000, "activities").catch(() => null);
+  if (Array.isArray(acts)) await env.USERS.put(YEARS_KEY, JSON.stringify({ list: fullYears(acts, Number(today.slice(0, 4))).map((y) => y.year), at: today }));
+}
+
+/** The card on Today for every rider with enough training this year, in December and January until the story is opened or turned down. It comes before
  *  any other prompt there, and those wait until it's gone: never two at once. */
 export function YearCard({ base, year }: { base: string; year: number }) {
   return (
@@ -69,9 +92,8 @@ export async function yearStory({ env, owner, athlete }: any, year: number, toda
   // Watts only for riders who have them everywhere or chose them: the rest know their training by heart rate.
   const watts = athlete?.hasMeter !== false && !(athlete?.rideBy === "hr" && !athlete?.meterIn);
   const y = yearStats(list, year, today, { before, watts });
-  // Seen, also with nothing to tell: the card on Today would only lead back here.
+  if (!y) return answer({ error: `There's not enough training in Intervals.icu for ${year} to look back on.` });
   if (year === recapYear(today)) await sawYear(env, year).catch(() => {});
-  if (!y) return answer({ error: `There's no training in Intervals.icu for ${year} to look back on yet.` });
   const b = y.best;
   const streams = b?.id ? await withTimeout(intervals(owner.cred, `/activity/${encodeURIComponent(b.id)}/streams?types=${b.ftp ? "watts," : ""}heartrate`), 8000, "best day").catch(() => null) : null;
   const cards = yearCards(y, yearType(list, y, today, watts), b && dayGraph(streams, b.ftp, (p) => zoneIn(p, "ride")));
@@ -141,12 +163,12 @@ export interface PastYear {
   hours: number;
   km: number;
 }
-/** The finished years with enough training to have cards, newest first. Counts the same sessions as yearStats. */
-export function pastYears(list: any, today: string): PastYear[] {
-  const now = Number(today.slice(0, 4)), years = new Map<number, PastYear>();
+/** The years up to `last` with enough training to have cards, newest first. Counts the same sessions as yearStats. */
+function fullYears(list: any, last: number): PastYear[] {
+  const years = new Map<number, PastYear>();
   for (const a of Array.isArray(list) ? list : []) {
     const year = Number(String(a?.start_date_local || "").slice(0, 4)), h = (Number(a?.moving_time) || 0) / 3600;
-    if (!(year >= 2000 && year < now) || h <= 0) continue;
+    if (!(year >= 2000 && year <= last) || h <= 0) continue;
     const y = years.get(year) || { year, sessions: 0, hours: 0, km: 0 };
     y.sessions++;
     y.hours += h;
@@ -155,6 +177,8 @@ export function pastYears(list: any, today: string): PastYear[] {
   }
   return [...years.values()].filter((y) => y.sessions >= MIN_SESSIONS).sort((a, b) => b.year - a.year);
 }
+/** The finished ones. */
+export const pastYears = (list: any, today: string) => fullYears(list, Number(today.slice(0, 4)) - 1);
 
 export async function pastYearsPage({ base, owner }: any, today: string) {
   const list = owner ? await intervals(owner.cred, `/athlete/0/activities?oldest=2000-01-01&newest=${Number(today.slice(0, 4)) - 1}-12-31&fields=type,start_date_local,moving_time,distance`).catch(() => null) : null;
@@ -179,13 +203,14 @@ export async function pastYearsPage({ base, owner }: any, today: string) {
   );
 }
 
-/** The rows on Progress: the year on offer in December and January, and the past years all year round. */
-export const YearRow = ({ base, today }: { base: string; today: string }) => {
-  const y = recapYear(today);
+/** The rows on Progress: the year on offer in December and January, and the past years all year round. Each only when
+ *  there's enough training behind it. */
+export const YearRow = ({ base, today, years }: { base: string; today: string; years?: Years | null }) => {
+  const list = years?.list || [], y = list.find((x) => x === recapYear(today));
   return (
     <>
       {y ? <ActRow title={`Your ${y}`} sub="Your year as a story, and what type of athlete you were." button="Open" label={`Open your ${y}`} href={`${base}/year/${y}`} /> : null}
-      <ActRow title="Past years" sub="Look back on any earlier year." button="Open" label="Open past years" href={`${base}/year`} />
+      {list.some((x) => x < Number(today.slice(0, 4))) ? <ActRow title="Past years" sub="Look back on any earlier year." button="Open" label="Open past years" href={`${base}/year`} /> : null}
     </>
   );
 };
