@@ -3514,7 +3514,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const grp = (id) => html.slice(at(id), html.indexOf("</section>", at(id)));
     assert(grp("training").includes('id="ftp"') && grp("training").includes('id="hrzones"') && grp("training").includes('id="targets"') && grp("app").includes('id="tabs"') && grp("app").includes('id="notifications"') && grp("connections").includes('id="garmin"') && grp("connections").includes('id="claude"') && grp("connections").includes("Instant updates") && grp("manage").includes('id="riders"') && grp("manage").includes("Claude this month") && !grp("connections").includes("Claude this month"), "each setting is a row in its group, riders and AI usage under Owner");
     const rowVal = (id) => html.match(new RegExp(`<details class="stepsx" id="${id}"><summary><span>[^<]*</span><em[^>]*>([^<]*)</em>`))?.[1];
-    assert(/^\d+ W$/.test(rowVal("ftp")) && rowVal("claude") === "Claude Haiku 5.5" && rowVal("garmin") === "Not connected" && rowVal("tabs") === "Default" && rowVal("notifications") === "Off", "each row shows its current value");
+    assert(/^\d+ W$/.test(rowVal("ftp")) && rowVal("claude") === "Claude Haiku 5.5" && rowVal("devices") === "Not known" && rowVal("garmin") === "Not added" && rowVal("tabs") === "Default" && rowVal("notifications") === "Off", "each row shows its current value");
     const OWNER_SAVED = "sk-ant-saved-3333333333333333333333";
     r = await post("/watts-next/settings/claude", { action: "save", ckey: OWNER_SAVED });
     const ownerRec = JSON.parse(store.get("watts:claude-key") || "null");
@@ -4459,7 +4459,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   store.delete("watts:athlete");
   await post("/watts-next/settings/pace", { runby: "hr" });
   let html = await (await req("/watts-next/settings")).text();
-  assert(html.includes("Z2 Aerobic (158-166 bpm)") && html.includes('class="hrz"') && html.includes("connect Garmin"), "settings show the zones runs use and point to connecting Garmin");
+  assert(html.includes("Z2 Aerobic (158-166 bpm)") && html.includes('class="hrz"') && html.includes("add your Garmin key"), "settings show the zones runs use and point to connecting Garmin");
   // Your own zones in Watts Next, used instead of Intervals.icu's.
   r = await post("/watts-next/settings/hrzones", { z1: "150", z2: "162", z3: "172", z4: "182", z5: "188", z6: "195", z7: "205" });
   assert(r.headers.get("location").includes("hr=saved") && JSON.parse(store.get("watts:hrzones")).max[1] === 162 && puts.length === 1 && settings[1].hr_zones[1] === 162 && settings[1].hr_zone_names[1] === "Aerobic", "your own zones are saved, in Intervals.icu too");
@@ -4538,12 +4538,12 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
       assert(gz.ride.join() === "155,165,174,182,208" && gz.run.join() === "156,166,175,184,210", "Garmin's zone starts become the top of each zone");
       assert(garminZones([{ sport: "DEFAULT" }]) === null && garminZones(null) === null, "no usable zones from Garmin: none");
       html = await (await req("/watts-next/settings")).text();
-      assert(!html.includes("Sync from Garmin") && html.includes("connect Garmin"), "without a Garmin key there's no sync button");
+      assert(!html.includes("Sync from Garmin") && html.includes("add your Garmin key"), "without a Garmin key there's no sync button");
       r = await post("/watts-next/settings/hrzones", { model: "garmin" });
       assert(r.headers.get("location").includes("hr=garmin") && !store.has("watts:hrzones"), "and no syncing");
       const { settingsPage } = await import("./src/watts/settingspage.js");
       const owner = { cred: "ownerkey", name: "x", athleteId: "i1", garminKey: "good-garmin-key", garminSavedAt: "2026-12-01T00:00:00Z" };
-      const page = async (athlete) => (await settingsPage({ env, base: "/watts-next", url: new URL(O + "/watts-next/settings"), owner, athlete, isOwner: false })).text();
+      const page = async (athlete) => (await settingsPage({ env, base: "/watts-next", url: new URL(O + "/watts-next/settings"), owner, athlete, isOwner: false, today: "2026-12-22" })).text();
       const now = await ai2(D1.wrap(env), owner);
       html = await page(now);
       assert(html.includes("Sync from Garmin") && html.includes("Syncing from Garmin") && html.includes('<option value="garmin"'), "with a key: the button, with the loading overlay, and a choice in the menu");
@@ -6846,6 +6846,30 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const on = (id, home) => addDevice({ USERS: kv }, { endpoint: `https://${id}`, keys: { p256dh: "p", auth: "a" } }, null, home);
   await on("web.push.apple.com/old"); await on("fcm.googleapis.com/laptop"); await on("web.push.apple.com/new", true); await on("web.push.apple.com/new", true); await on("web.push.apple.com/ipad", true);
   assert((await loadPush({ USERS: kv })).subs.map((x) => x.endpoint.split("/").pop()).join() === "laptop,new,ipad", "move: the phone's old notifications go when it signs up at the new address");
+}
+
+// Devices and apps in Settings: what's connected to Intervals.icu, and where activities came from.
+{
+  const { linksOf, sourcesOf, deviceList, devicesValue } = await import("./src/watts/devices.js");
+  const { DevicesCard } = await import("./src/watts/devicescard.js");
+  const flags = { icu_garmin_health: true, icu_garmin_training: true, icu_garmin_sync_activities: true, icu_garmin_download_wellness: true, icu_garmin_upload_workouts: true, wahoo_user_id: null, wahoo_sync_activities: true, zwift_user_id: "z", zwift_sync_activities: true, zwift_upload_workouts: false, oura_scope: "daily", strava_authorized: false, strava_sync_activities: true };
+  const links = linksOf(flags);
+  assert(links.map((l) => l.id).join() === "garmin,zwift,oura", "only what is really connected counts, not a switch left on");
+  assert(linksOf({ id: "i1" }) === null && linksOf(null) === null && linksOf({ wahoo_user_id: null }).length === 0, "not told is not the same as nothing connected");
+  const act = (day, source, device_name, more = {}) => ({ start_date_local: day + "T08:00:00", source, device_name, file_type: "fit", ...more });
+  const seen = sourcesOf([
+    act("2026-11-01", "GARMIN_CONNECT", "Garmin Edge 1050"), act("2026-12-22", "GARMIN_CONNECT", "Garmin Edge 1050"), act("2026-12-26", "GARMIN_CONNECT", "Garmin Forerunner 970"),
+    act("2026-12-10", "ZWIFT", "ZWIFT [\u0004"), act("2026-12-27", "OAUTH_CLIENT", "MAKER App", { oauth_client_name: "ROUVY <b>" }), act("2026-10-05", "WAHOO", "Wahoo ELEMNT BOLT"),
+    act("2026-12-27", "UPLOAD", "Garmin Edge 530"), act("2026-12-27", "OAUTH_CLIENT", null, { oauth_client_name: "Watts Next", file_type: null }), act("2026-12-27", "STRAVA", null),
+  ]);
+  assert(JSON.stringify(seen.map((s) => [s.name, s.last, s.devices.map((d) => d.name + " " + d.last)])) === JSON.stringify([["ROUVY <b>", "2026-12-27", []], ["Garmin", "2026-12-26", ["Forerunner 970 2026-12-26", "Edge 1050 2026-12-22"]], ["Zwift", "2026-12-10", []], ["Wahoo", "2026-10-05", ["ELEMNT BOLT 2026-10-05"]]]), "each source has its last activity and its devices; uploads and typed-in sessions are left out: " + JSON.stringify(seen));
+  const list = deviceList(links, seen), card = (l, k, s) => String(DevicesCard({ base: "/w", list: l, links: k, seen: s, today: "2026-12-27" }));
+  assert(devicesValue(list, true) === "Garmin +3" && devicesValue([], true) === "None yet" && devicesValue([], false) === "Not known", "the closed row names a connected brand and counts the rest, without the one taken off");
+  const h = card(list, links, seen);
+  assert(h.includes("Sends activities and health data. Gets your planned workouts") && h.includes("<b>Oura</b>") && h.includes("Sends health data<") && /Wahoo<\/b>.*?Not connected any more/.test(h) && h.includes("<span>Yesterday</span>") && h.includes("ROUVY &lt;b&gt;") && (h.match(/class="brandic"/g) || []).length === 5 && h.includes('aria-hidden="true">R</i>') && h.includes("Arcticons"), "the card says what each one sends and gets, and when it last did");
+  assert(card(deviceList(links, null), links, null).includes("say when they last sent something") && card([], [], []).includes("Nothing connected yet"), "it says so when Intervals.icu doesn't answer, and when nothing is connected");
+  const strava = linksOf({ strava_authorized: true });
+  assert(devicesValue(deviceList(strava, []), true) === "None yet" && card(deviceList(strava, []), strava, []).includes("let Intervals.icu pass its activities on"), "Strava alone doesn't count as a source");
 }
 
 console.log(`\nall ${n} Watts Next tests passed`);

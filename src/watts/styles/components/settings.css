@@ -118,3 +118,67 @@ ul.riders .grow {
 .setend .actrow:last-child {
   border-bottom: 1px solid var(--line);
 }
+
+/* Devices and apps (devicescard.tsx): each connection with its last activity on the right, its devices below. */
+ul.devlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.devlist li {
+  position: relative;
+  min-height: 65px;
+  padding: 12px 0 12px 54px;
+  border-top: 1px solid var(--line);
+}
+.devlist li > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.devlist b {
+  font-weight: 600;
+}
+.devlist b,
+.devlist .dev span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.devlist li > div > span:last-child {
+  flex: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.devlist small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+.devlist .dev {
+  margin-top: 6px;
+  font-size: 14px;
+}
+.brandic {
+  position: absolute;
+  left: 0;
+  top: 12px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--card);
+  font-size: 17px;
+  font-style: normal;
+  font-weight: 600;
+}
+.brandic svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2.8;
+}
+.iconby {
+  font-size: 12px;
+}

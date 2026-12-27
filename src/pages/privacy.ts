@@ -15,7 +15,7 @@ export function privacyPage(base: string, home: string | null = null) {
       "watts-next",
       "What Watts Next keeps",
       rows([
-        ["Your account", "Your name, Intervals.icu athlete id, the access you gave when you signed in, when you joined, when you agreed to the terms and to the use of your data, and the last day you opened the app. Your own Garmin and Anthropic keys, if you add them."],
+        ["Your account", "Your name, Intervals.icu athlete id, the access you gave when you signed in, when you joined, when you agreed to the terms and to the use of your data, and the last day you opened the app. Which devices and apps are connected to your Intervals.icu account. Your own Garmin and Anthropic keys, if you add them."],
         ["Your training", "Your goal, plan, workouts and settings, the weights you lift, and results of finished sessions: time, load, score, and simplified power, heart rate and speed graphs. No maps or GPS tracks."],
         ["How you feel", "Your daily check-ins, including how you slept and whether you're sick or injured, and how hard sessions felt."],
         ["What your coach knows", "Up to 40 facts you add, or the coach picks up from your chat. They can be about your health or your life. You can see and delete each one on the About you page."],

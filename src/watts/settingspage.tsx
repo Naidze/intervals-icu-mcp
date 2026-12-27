@@ -19,7 +19,10 @@ import { getSnapshot } from "./garminready.js";
 import { zonesBefore } from "./hrsync.js";
 import { garminFor } from "./account.js";
 import { GARMIN_OFF, garminOffSince } from "./garminoff.js";
-import { ownerChoices, runHrZones } from "./owner.js";
+import { ownerChoices, refreshAthlete, runHrZones } from "./owner.js";
+import { deviceList, devicesValue, seenIn, works } from "./devices.js";
+import { DevicesCard } from "./devicescard.js";
+import { withTimeout } from "./timeout.js";
 import { RACES, bpmRange, fmtPace, hrZoneFor, paceAt } from "./sport.js";
 import { loadBody } from "./gym.js";
 import { FigureCard } from "./gympages.js";
@@ -250,7 +253,7 @@ function HrZonesCard({ base, athlete, before, garmin, noGarmin, flash }: { base:
           </table>
           <div class="cardfoot">
             <span>
-              The last number is your max heart rate.{garmin || noGarmin ? "" : <> To copy the zones from your watch, <a href="#garmin">connect Garmin</a>.</>}
+              The last number is your max heart rate.{garmin || noGarmin ? "" : <> To copy the zones from your watch, <a href="#garmin">add your Garmin key</a>.</>}
             </span>
             <button class="small" type="submit">Save</button>
           </div>
@@ -784,7 +787,7 @@ export async function settingsPage(ctx: any) {
   // Without OWNER_ATHLETE_ID the owner picks the account to train with here.
   const pick = isOwner && !env.OWNER_ATHLETE_ID;
   const q = url.searchParams;
-  const [choices, plan, use, tabs, body, push, before, garmin, riders, hook, learn] = await Promise.all([
+  const [choices, plan, use, tabs, body, push, before, garmin, riders, hook, learn, seen, fresh] = await Promise.all([
     pick ? ownerChoices(env) : [],
     loadPlan(env),
     claudeKey ? claudeUse(env) : null,
@@ -796,7 +799,11 @@ export async function settingsPage(ctx: any) {
     isOwner ? ridersRow(env, base, url) : null,
     isOwner ? hookRow(env, base, url) : null,
     loadLearn(env),
+    owner ? seenIn(owner, ctx.today) : null,
+    // A device connected a moment ago shows up: the connections are read again, not taken from the hourly copy.
+    owner && athlete && Date.now() - (athlete.at || 0) > 60e3 ? withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null) : null,
   ]);
+  const links = (fresh || athlete)?.links || null, devices = deviceList(links, seen);
   const [usage, errors, backups, garminKeys] = isOwner ? await Promise.all([usageRow(env, use, !!claudeKey), errorsRow(env, base, url), backupsRow(env, base), garminKeysRow(env, base, url)]) : [];
   const zones = runHrZones(athlete), pace = athlete?.runPace || athlete?.myPace;
   const source = plan?.readinessSource === "watts" ? "watts" : "garmin";
@@ -867,7 +874,12 @@ export async function settingsPage(ctx: any) {
           <p class="note mt-0">{about}</p>
           {hook}
         </Row>
-        <Row id="garmin" title="Garmin" value={owner?.garminOff ? "Turned off" : owner?.garminKey ? "Connected" : "Not connected"} tone={owner?.garminKey ? "good" : undefined}>
+        {owner ? (
+          <Row id="devices" title="Devices and apps" value={devicesValue(devices, !!(links && seen))} tone={devices.some(works) ? "good" : undefined}>
+            <DevicesCard base={base} list={devices} links={links} seen={seen} today={ctx.today} />
+          </Row>
+        ) : null}
+        <Row id="garmin" title="Garmin key" value={owner?.garminOff ? "Turned off" : owner?.garminKey ? "Added" : "Not added"} tone={owner?.garminKey ? "good" : undefined}>
           <GarminCard base={base} owner={owner} url={url} rider={!isOwner} />
         </Row>
         <Row id="claude" title="Coach AI" value={claudeKey ? "Claude Haiku 5.5" : "Free models"} tone={claudeKey ? "good" : undefined}>
