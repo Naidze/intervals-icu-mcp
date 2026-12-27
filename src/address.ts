@@ -11,8 +11,6 @@ import type { Env } from "./types.js";
 
 // Where Watts Next lives on a shared domain.
 export const COACH_PATH = "/watts-next";
-// The webhook's first address: an Intervals.icu app that still names it keeps sending rides until it's updated there.
-const OLD_WEBHOOK = "/train/webhook";
 const HOME = "https://" + WATTS_HOST;
 
 export const onWattsHost = (url: URL) => url.hostname === WATTS_HOST || WATTS_ALIASES.includes(url.hostname);
@@ -38,7 +36,6 @@ export function wattsRoute(request: Request, env: Env): { base: string; path: st
     const base = pre + COACH_PATH;
     const path = below(url.pathname, base);
     if (path != null) return (env.WATTS_MOVED === "1" && url.hostname === OLD_HOST && moved(request, path, url.search)) || { base, path };
-    if (request.method === "POST" && url.pathname === pre + OLD_WEBHOOK) return { base, path: "/webhook" };
   }
   return null;
 }

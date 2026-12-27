@@ -2727,7 +2727,7 @@ if (p1.weeks[0].start <= yday) assert(html.includes("Done includes 0.8 h of runn
   r = await worker.fetch(new Request(O + "/watts-next/webhook", { method: "POST", headers: { authorization: "Bearer hooksecret" }, body: JSON.stringify({ events: [] }) }), env);
   assert(r.status === 200, "the secret also works in the Authorization header");
   r = await worker.fetch(new Request(O + "/train/webhook", { method: "POST", headers: { authorization: "Bearer hooksecret" }, body: JSON.stringify({ events: [] }) }), env);
-  assert(r.status === 200, "the old /train webhook URL still works until it's updated in Intervals.icu");
+  assert(r.status === 404, "the webhook's first address, /train/webhook, is gone");
   r = await worker.fetch(new Request(O + "/watts-next/webhook", { method: "POST", headers: { authorization: "Bearer nope" }, body: JSON.stringify({ events: [] }) }), env);
   assert(r.status === 403, "a wrong Authorization header is refused");
   r = await worker.fetch(new Request(O + "/watts-next/webhook", { method: "POST", body: "not json" }), env);
