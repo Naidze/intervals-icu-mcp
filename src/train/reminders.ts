@@ -178,7 +178,8 @@ export async function tellNight(env: Env, owner: any, today: Day, tz: string, op
   const plan = await loadPlan(env);
   if (!plan || plan.sleptRun === today || Date.now() - (Date.parse(plan.nightAt || "") || 0) < AGAIN_MS) return false;
   if (!(await nightIn(env, owner, today, plan))) return false;
-  await savePlan(env, { ...plan, nightAt: new Date().toISOString() });
+  plan.nightAt = new Date().toISOString();
+  await savePlan(env, plan, { background: true });
   if (!isTimeOff(plan, today) && morningDue(await loadPush(env), today, hour, WOKE_HOURS)) await tellMorning(env, owner, today, tz, { ...opts, woke: true }, hour);
   else await runAndTell(env, owner, today, tz, { ...opts, force: true });
   return true;

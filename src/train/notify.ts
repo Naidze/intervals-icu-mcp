@@ -14,7 +14,7 @@ import { addDays, hm, plainDates } from "../util.js";
 import { isCommute, notDue } from "./adapt.js";
 import { checkRides, runDaily } from "./daily.js";
 import { allSessions, weekOf, weekTime } from "./plan.js";
-import { type Kind, type Message, type PushRecord, loadPush, savePush, sendTo, vapid, wants } from "./push.js";
+import { type Kind, type Message, type PushRecord, loadPush, sendTo, updatePush, vapid, wants } from "./push.js";
 import { sportOf } from "./sport.js";
 import { loadPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
@@ -69,18 +69,18 @@ export async function deliver(env: Env, kind: Kind, key: string, msg: Message, {
   const ok = out.includes("ok");
   const gone = new Set(rec.subs.filter((_, i) => out[i] === "gone").map((s) => s.endpoint));
   if (!ok && !gone.size) return false;
-  // Read again: a device may have been added while the messages went out.
-  const now = await loadPush(env);
-  now.subs = now.subs.filter((s) => !gone.has(s.endpoint));
-  if (ok) {
-    now.sent = { ...now.sent, [kind]: key, ...also };
-    if (day) {
-      const was = now.day?.date === day ? now.day : { date: day, n: 0 };
-      now.day = { ...was, n: was.n + (instead ? 0 : 1), ...(morning ? { morning: true as const } : {}) };
+  // The record as it is now: a device may have been added while the messages went out.
+  await updatePush(env, (now) => {
+    now.subs = now.subs.filter((s) => !gone.has(s.endpoint));
+    if (ok) {
+      now.sent = { ...now.sent, [kind]: key, ...also };
+      if (day) {
+        const was = now.day?.date === day ? now.day : { date: day, n: 0 };
+        now.day = { ...was, n: was.n + (instead ? 0 : 1), ...(morning ? { morning: true as const } : {}) };
+      }
     }
-  }
-  if (kind === "change" || (ok && also.change)) delete now.pending;
-  await savePush(env, now);
+    if (kind === "change" || (ok && also.change)) delete now.pending;
+  });
   return ok;
 }
 
@@ -142,8 +142,7 @@ export async function tellChange(env: Env, plan: Plan, before: TodayState, today
   const workoutId = todayState(plan, today)?.id || null;
   const rec = await loadPush(env);
   if (hour < 6 || morningAhead(rec, today, hour)) {
-    rec.pending = { date: today, workoutId, msg };
-    await savePush(env, rec);
+    await updatePush(env, (now) => void (now.pending = { date: today, workoutId, msg }));
     return false;
   }
   return deliver(env, "change", `${today}:${workoutId || "rest"}`, msg, { urgent: true });
@@ -157,9 +156,7 @@ export async function tellPending(env: Env, today: Day, tz: string, hour = local
   if (!p || hour < 6 || (p.date === today && morningAhead(held, today, hour))) return false;
   const now = p.date === today && hour < 22 ? todayState(await loadPlan(env), today) : null;
   if (now && !now.done && now.id === p.workoutId) return deliver(env, "change", `${today}:${p.workoutId || "rest"}`, p.msg, { urgent: true });
-  const rec = await loadPush(env);
-  delete rec.pending;
-  await savePush(env, rec);
+  await updatePush(env, (rec) => void delete rec.pending);
   return false;
 }
 

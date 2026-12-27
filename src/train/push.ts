@@ -9,6 +9,7 @@
 
 import { WATTS_HOST } from "../config.js";
 import { openSecret, sealSecret } from "../util.js";
+import { updateRecord } from "./record.js";
 import type { Env } from "../types.js";
 
 export interface PushSub {
@@ -59,7 +60,12 @@ export const loadPush = async (env: Env): Promise<PushRecord> => {
   const rec = await env.USERS.get<PushRecord>(PUSH_KEY, "json").catch(() => null);
   return rec?.subs ? rec : { ...rec, subs: [] };
 };
-export const savePush = (env: Env, rec: PushRecord) => env.USERS.put(PUSH_KEY, JSON.stringify(rec));
+/** Change the record. `change` works on it in place and may run again on a newer one (record.ts); false: leave it. */
+export const updatePush = (env: Env, change: (rec: PushRecord) => void | false) =>
+  updateRecord<PushRecord>(env, PUSH_KEY, (saved) => {
+    const rec: PushRecord = saved?.subs ? saved : { ...saved, subs: [] };
+    return change(rec) === false ? undefined : rec;
+  });
 
 /** The rider has a device signed up and wants this kind. */
 export const wants = (rec: PushRecord, kind: Kind) => rec.subs.length > 0 && isOn(rec, kind);
@@ -155,22 +161,22 @@ export function validSub(x: any): x is { endpoint: string; keys: { p256dh: strin
 }
 
 export async function addDevice(env: Env, x: { endpoint: string; keys: { p256dh: string; auth: string } }, sid: string | null, home = false) {
-  const rec = await loadPush(env);
   // The same phone at the old address is another device to the browser and would show everything twice. There's no
   // telling which one it was, so the oldest from the same push service (Apple, Google...) goes.
   const host = (s: { endpoint: string }) => new URL(s.endpoint).hostname;
-  const twin = home && !rec.subs.some((s) => s.endpoint === x.endpoint) ? rec.subs.find((s) => !s.home && host(s) === host(x)) : null;
   const sub: PushSub = { endpoint: x.endpoint, p256dh: x.keys.p256dh, auth: x.keys.auth, ...(sid ? { sid } : {}), ...(home ? { home } : {}), at: new Date().toISOString() };
-  rec.subs = [...rec.subs.filter((s) => s.endpoint !== sub.endpoint && s !== twin), sub].slice(-MAX_DEVICES);
-  await savePush(env, rec);
+  await updatePush(env, (rec) => {
+    const twin = home && !rec.subs.some((s) => s.endpoint === x.endpoint) ? rec.subs.find((s) => !s.home && host(s) === host(x)) : null;
+    rec.subs = [...rec.subs.filter((s) => s.endpoint !== sub.endpoint && s !== twin), sub].slice(-MAX_DEVICES);
+  });
 }
 // Forget the devices that match (one turned off here, or the one signing out). Writes only when there is one.
 export async function dropDevices(env: Env, match: (s: PushSub) => boolean) {
-  const rec = await loadPush(env);
-  const keep = rec.subs.filter((s) => !match(s));
-  if (keep.length === rec.subs.length) return;
-  rec.subs = keep;
-  await savePush(env, rec);
+  await updatePush(env, (rec) => {
+    const keep = rec.subs.filter((s) => !match(s));
+    if (keep.length === rec.subs.length) return false;
+    rec.subs = keep;
+  });
 }
 
 // Send to one device: "ok", "gone" (the browser dropped it, or it signed up with an older key pair) or "failed".

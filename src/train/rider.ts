@@ -11,7 +11,8 @@ import { RIDERS_KEY, addRider, allRiders, approve, dropRider, seen } from "../db
 import { dropBackups } from "../db/backup.js";
 import { report } from "./alerts.js";
 import { sealRecord, withCred } from "../credentials.js";
-import { accountKey, forgetGarminToken, isOwner, readAccount } from "./account.js";
+import { accountKey, forgetGarminToken, isOwner, readAccount, updateAccount } from "./account.js";
+import { updateRecord } from "./record.js";
 import { garminOffSince, withoutGarmin } from "./garminoff.js";
 import { openSecret, sealSecret } from "../util.js";
 import { ownerClaudeKey } from "./claude.js";
@@ -34,6 +35,7 @@ export function scopedKV(kv: any, riderId: any) {
     get: (key: any, ...rest: any) => kv.get(k(key), ...rest),
     getWithMetadata: (key: any, ...rest: any) => kv.getWithMetadata(k(key), ...rest),
     put: (key: any, ...rest: any) => kv.put(k(key), ...rest),
+    ...(kv.swap ? { swap: (key: any, ...rest: any) => kv.swap(k(key), ...rest) } : {}),
     delete: (key: any) => kv.delete(k(key)),
     list: (opts: any = {}) => (opts.prefix && isRiderKey(opts.prefix) ? listScoped(kv, prefix, opts) : kv.list(opts)),
   };
@@ -97,15 +99,15 @@ async function fromConnector(env: Env, id: string, rec: any) {
 
 // email: where to send a new rider's "You're in" email. Signing in again keeps the rider's consent, their own Garmin and Anthropic keys, and the address for the "You're in" email (mail.ts).
 export async function saveRiderRecord(env: Env, athleteId: string, name: any, accessToken: any, scope = "", email: string | null = null) {
-  const prev = await env.USERS.get<any>(accountKey(athleteId), "json");
-  const keep = {
+  const token = await sealSecret(env, accessToken), mail = email ? await sealSecret(env, email) : null;
+  await updateRecord(env, accountKey(athleteId), (prev) => ({
+    name: String(name || athleteId).slice(0, 80), athleteId, accessToken: token, scope, savedAt: new Date().toISOString(),
     ...(prev?.fromConnector ? { fromConnector: prev.fromConnector } : {}),
     ...(prev?.garminKey ? { garminKey: prev.garminKey, garminSavedAt: prev.garminSavedAt } : {}),
-    ...(email ? { approvalEmail: await sealSecret(env, email), approvalEmailAt: new Date().toISOString() } : prev?.approvalEmail ? { approvalEmail: prev.approvalEmail, approvalEmailAt: prev.approvalEmailAt } : {}),
+    ...(mail ? { approvalEmail: mail, approvalEmailAt: new Date().toISOString() } : prev?.approvalEmail ? { approvalEmail: prev.approvalEmail, approvalEmailAt: prev.approvalEmailAt } : {}),
     ...(prev?.consent ? { consent: prev.consent } : {}),
     ...(prev?.anthropicKey ? { anthropicKey: prev.anthropicKey, anthropicSavedAt: prev.anthropicSavedAt } : {}),
-  };
-  await env.USERS.put(accountKey(athleteId), JSON.stringify({ name: String(name || athleteId).slice(0, 80), athleteId, accessToken: await sealSecret(env, accessToken), scope, savedAt: new Date().toISOString(), ...keep }));
+  }));
 }
 
 // Riders other than the owner: rows in the database (src/db/riders.ts), or without it one KV record: { <athleteId>: { name, joined, seen, approved } }.
@@ -192,11 +194,8 @@ export const AI_LIMITS: Record<string, number> = { chat: 15, plan: 3 };
 // Count one use; false when today's allowance of this kind is used up. `env` is the rider's (riderEnv).
 export async function takeAI(env: Env, kind: string|number, today: Day) {
   const key = "train:aiuse:" + today;
-  const used = (await env.USERS.get<any>(key, "json")) || {};
-  if ((used[kind] || 0) >= AI_LIMITS[kind]) return false;
-  used[kind] = (used[kind] || 0) + 1;
-  await env.USERS.put(key, JSON.stringify(used), { expirationTtl: 2 * 86400 });
-  return true;
+  const used = await updateRecord(env, key, (u) => ((u?.[kind] || 0) >= AI_LIMITS[kind] ? undefined : { ...u, [kind]: (u?.[kind] || 0) + 1 }), { expirationTtl: 2 * 86400 });
+  return !!used;
 }
 
 // A rider's own Anthropic API key (Settings → Coach AI): kept encrypted (CREDENTIALS_KEY) on their record
@@ -220,16 +219,7 @@ export async function withClaudeKey(sharedEnv: Env, renv: Env, riderId: string, 
 }
 // Save (key) or remove (null) a rider's Anthropic key. False when they have no record to keep it on.
 export async function setRiderClaudeKey(env: Env, athleteId: string, key: string | null) {
-  const k = accountKey(athleteId);
-  const rec = athleteId ? await env.USERS.get<any>(k, "json") : null;
-  if (!rec) return false;
-  if (key) {
-    rec.anthropicKey = await sealSecret(env, key);
-    rec.anthropicSavedAt = new Date().toISOString();
-  } else {
-    delete rec.anthropicKey;
-    delete rec.anthropicSavedAt;
-  }
-  await env.USERS.put(k, JSON.stringify(rec));
-  return true;
+  if (!athleteId) return false;
+  const sealed = key ? await sealSecret(env, key) : null;
+  return !!(await updateAccount(env, athleteId, ({ anthropicKey: _, anthropicSavedAt: __, ...rec }) => (sealed ? { ...rec, anthropicKey: sealed, anthropicSavedAt: new Date().toISOString() } : rec)));
 }

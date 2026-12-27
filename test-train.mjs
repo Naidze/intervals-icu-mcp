@@ -6732,7 +6732,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 // Turning notifications on at the new address replaces the same phone's old address, so nothing arrives twice.
 {
   const { addDevice, loadPush } = await import("./src/train/push.js");
-  const s = new Map(), kv = { async get(k) { return s.has(k) ? JSON.parse(s.get(k)) : null; }, async put(k, v) { s.set(k, v); } };
+  const s = new Map(), kv = { async get(k, t) { const v = s.get(k) ?? null; return t === "json" ? JSON.parse(v) : v; }, async put(k, v) { s.set(k, v); } };
   const on = (id, home) => addDevice({ USERS: kv }, { endpoint: `https://${id}`, keys: { p256dh: "p", auth: "a" } }, null, home);
   await on("web.push.apple.com/old"); await on("fcm.googleapis.com/laptop"); await on("web.push.apple.com/new", true); await on("web.push.apple.com/new", true); await on("web.push.apple.com/ipad", true);
   assert((await loadPush({ USERS: kv })).subs.map((x) => x.endpoint.split("/").pop()).join() === "laptop,new,ipad", "move: the phone's old notifications go when it signs up at the new address");

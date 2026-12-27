@@ -154,7 +154,7 @@ export async function checkReadiness(env: Env, owner: any, today: Day): Promise<
   const changed = readySig(record) !== readySig(plan.readiness) || garminLeft(plan, owner);
   const keep = { by: plan.readiness.by, aiError: plan.readiness.aiError, aiTries: plan.readiness.aiTries };
   plan.readiness = changed ? { ...record, ...keep, checkedAt: record.at } : { ...plan.readiness, checkedAt: new Date().toISOString() };
-  await savePlan(env, plan);
+  await savePlan(env, plan, { background: true });
   return { changed, snap };
 }
 
@@ -165,7 +165,7 @@ export async function refreshReadiness(env: Env, owner: any, today: Day) {
   if (!plan || !owner) return plan;
   const { record } = await readToday(env, owner, today, timer(8000), plan);
   plan.readiness = { ...record, by: plan.readiness?.date === today ? plan.readiness.by : undefined, pending: true };
-  await savePlan(env, plan);
+  await savePlan(env, plan, { background: true });
   return plan;
 }
 
@@ -327,7 +327,7 @@ export async function checkRides(env: Env, owner: any, today: Day, plan: Plan, f
   if (changes.length || before !== JSON.stringify(allSessions(plan).map((s) => [s.status, s.workoutId]))) {
     await withTimeout(syncPlan(owner.cred, plan, today), 6000, "sync").catch(() => null);
   }
-  await savePlan(env, plan);
+  await savePlan(env, plan, { background: true });
   return plan;
 }
 
@@ -375,7 +375,7 @@ export async function renewNote(env: Env, today: Day, athlete: any) {
   if (plan.note.renewAt && Date.now() - Date.parse(plan.note.renewAt) < RENEW_MS) return;
   const stale = noteStale(plan, today);
   plan.note.renewAt = new Date().toISOString();
-  await savePlan(env, plan);
+  await savePlan(env, plan, { background: true });
   const text = await dailyNote(env, plan, today, athlete, { timeoutMs: 20000 }).catch((e) => (console.log("note renew failed:", String(e?.message || e)), null));
   const now = await loadPlan(env);
   if (!now) return;
@@ -392,7 +392,7 @@ export async function renewNote(env: Env, today: Day, athlete: any) {
       now.note.tries = (now.note.tries || 0) + 1;
     }
   }
-  await savePlan(env, now);
+  await savePlan(env, now, { background: true });
 }
 
 // The day's first run is still to do (a new day, or a note from before NOTE_V).
@@ -455,7 +455,7 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   } catch {
     // Calendar sync failed: the plan is still saved and the next run tries again.
   }
-  await savePlan(env, plan);
+  await savePlan(env, plan, { background: true });
   return plan;
 }
 
