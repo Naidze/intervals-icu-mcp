@@ -126,7 +126,9 @@ ul.devlist {
   padding: 0;
 }
 .devlist li {
-  padding: 12px 0;
+  position: relative;
+  min-height: 65px;
+  padding: 12px 0 12px 54px;
   border-top: 1px solid var(--line);
 }
 .devlist li > div {
@@ -155,6 +157,28 @@ ul.devlist {
 }
 .devlist .dev {
   margin-top: 6px;
-  padding-left: 14px;
   font-size: 14px;
+}
+.brandic {
+  position: absolute;
+  left: 0;
+  top: 12px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--card);
+  font-size: 17px;
+  font-style: normal;
+  font-weight: 600;
+}
+.brandic svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2.8;
+}
+.iconby {
+  font-size: 12px;
 }

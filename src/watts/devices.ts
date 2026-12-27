@@ -66,14 +66,15 @@ export const DAYS = 90;
 export const seenIn = (owner: any, today: Day): Promise<SeenSource[] | null> =>
   withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -DAYS)}&newest=${today}&fields=id,start_date_local,source,oauth_client_name,device_name,file_type`), 2500, "devices").then((x: any) => (Array.isArray(x) ? sourcesOf(x) : null), () => null);
 
-export interface Item { name: string; link?: Link; seen?: SeenSource; gone: boolean }
+/** id: the brand; none for an app that sends its own files. */
+export interface Item { id?: string; name: string; link?: Link; seen?: SeenSource; gone: boolean }
 /** Connections and sources together: what sent something last comes first. gone: sent some, but isn't connected now. */
 export function deviceList(links: Link[] | null, seen: SeenSource[] | null): Item[] {
   const from = (seen || []).map((s) => {
     const link = links?.find((l) => l.id === s.id);
-    return { name: s.name, link, seen: s, gone: !!links && !!s.id && !link };
+    return { id: s.id, name: s.name, link, seen: s, gone: !!links && !!s.id && !link };
   });
-  const quiet = (links || []).filter((l) => !from.some((x) => x.link === l)).map((link) => ({ name: BRANDS.find((b) => b.id === link.id)!.name, link, gone: false }));
+  const quiet = (links || []).filter((l) => !from.some((x) => x.link === l)).map((link) => ({ id: link.id, name: BRANDS.find((b) => b.id === link.id)!.name, link, gone: false }));
   return [...from, ...quiet];
 }
 

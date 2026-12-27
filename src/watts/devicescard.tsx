@@ -2,6 +2,7 @@
 
 import { addDays } from "../util.js";
 import { dayLabel } from "./days.js";
+import { BrandIcon } from "./brandicon.js";
 import { DAYS, type Item, type Link, type SeenSource } from "./devices.js";
 import { ActRow } from "./layout.js";
 import type { Day } from "../types.js";
@@ -25,6 +26,7 @@ export function DevicesCard({ base, list, links, seen, today }: { base: string; 
         <ul class="devlist">
           {list.map((x) => (
             <li>
+              <BrandIcon id={x.id} name={x.name} />
               <div>
                 <b>{x.name}</b>
                 {x.seen ? <span>{when(x.seen.last)}</span> : null}
@@ -44,6 +46,11 @@ export function DevicesCard({ base, list, links, seen, today }: { base: string; 
       ) : null}
       {seen ? null : <p class="note">Intervals.icu didn't say when they last sent something. Try again in a minute.</p>}
       <ActRow title="Something missing?" sub="How to connect a device or app, step by step" button="Connect" href={`${base}/setup#connect`} label="Connect a device or app" />
+      {list.length ? (
+        <p class="note iconby">
+          Icons adapted from <a href="https://github.com/Arcticons-Team/Arcticons" target="_blank" rel="noopener">Arcticons</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Logos belong to their owners.
+        </p>
+      ) : null}
     </>
   );
 }
