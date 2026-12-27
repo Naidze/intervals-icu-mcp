@@ -1,15 +1,15 @@
 // The athlete on the page (figure.js, loaded only where there's one to show):
 //   <canvas data-still="goblet">                       a still picture in a list, fetched when it scrolls into view
 //   <div data-stage='["goblet","rdl"]'> <canvas> ...   the moving one you can turn; several take turns
-// Buttons inside the stage: data-look, data-view, data-speed. The look is kept in this browser; man or woman is the
-// rider's setting (WN_BODY, written into the page by the router), asked once in <dialog id="bodyask">.
+// Buttons inside the stage: data-look, data-view, data-speed. The look and man or woman are the rider's settings
+// (WN_LOOK, WN_BODY, written into the page by the router). Man or woman is asked once in <dialog id="bodyask">.
 //
 // The moving one is the realistic athlete (real/, about 1 MB, loaded after the page; until then its still picture
 // shows). The pictures of skin and clothes come last: on a slow connection, and in the Muscles look, it's plain grey. Where it can't be had (no WebGL 2, no connection) the simple figure (body.ts, stage.js) takes over.
 import { bounds, build, jointsAt } from "./body.ts";
 import { MOVES, roundOf } from "./poses.ts";
 import { stage } from "./stage.js";
-import { pixels } from "./real/frame.js";
+import { LIGHT, pixels } from "./real/frame.js";
 import PLACES from "./real/places.json";
 
 // Beside this script: athlete/, with a version so browsers keep the files for good (scripts/build-figure.mjs).
@@ -22,16 +22,29 @@ const read = () => {
     return {};
   }
 };
-// `look`: athlete (dressed), muscles (plain grey) or glow (a figure of light). Kept as `muscles: true` before there was Glow.
-const LOOKS = ["athlete", "muscles", "glow"], kept = read();
-const pref = { look: LOOKS.includes(kept.look) ? kept.look : kept.muscles ? "muscles" : "athlete", woman: window.WN_BODY === "woman", get muscles() { return this.look === "muscles"; } };
-// The light of the Glow look: the body's, and the brighter one along its edges.
-const LIGHT = ["#0a4dff", "#38b6ff"];
+// `look`: athlete (dressed), muscles (plain grey) or glow (a figure of light). The account's look counts;
+// this browser's copy is for riders who picked one before it was a setting (`muscles: true`: from before there was Glow).
+const LOOKS = ["athlete", "muscles", "glow"], mine = (o) => (LOOKS.includes(o.look) ? o.look : o.muscles ? "muscles" : "athlete");
+const pref = { look: LOOKS.includes(window.WN_LOOK) ? window.WN_LOOK : mine(read()), woman: window.WN_BODY === "woman", get muscles() { return this.look === "muscles"; } };
 const save = () => {
   try {
     localStorage.setItem("wn-figure", JSON.stringify({ look: pref.look }));
   } catch {}
 };
+// One after the other, so the last tap is what stays.
+let sent = Promise.resolve();
+const tell = (first) =>
+  (sent = sent.then(() =>
+    window.WN_FIGURE && fetch(window.WN_FIGURE, { method: "POST", credentials: "same-origin", keepalive: true, body: new URLSearchParams({ look: pref.look, ask: "1", ...(first ? { first: "1" } : {}) }) }).catch(() => {})
+  ));
+if (window.WN_LOOK) save();
+else if (window.WN_LOOK === "" && pref.look !== "athlete") {
+  // Picked in this browser before it was a setting: now it is one. In Settings the page doesn't know it yet.
+  tell(true);
+  for (const b of document.querySelectorAll(".looks button")) b.setAttribute("aria-pressed", String(b.value === pref.look));
+  const name = document.querySelector("#figure summary em");
+  if (name) name.textContent += `, ${pref.look}`;
+}
 const reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
 const dark = matchMedia("(prefers-color-scheme:dark)");
 
@@ -66,17 +79,18 @@ const ratio = () => Math.min(2, devicePixelRatio || 1);
 
 // ---------- still pictures: files, made with scripts/athlete/stills.mjs ----------
 const pictures = {};
-const picture = (id, woman) => (pictures[id + woman] ||= new Promise((ok) => {
+// `look`: only the ones to choose from in Settings, which have their own pictures.
+const picture = (id, woman, look = "athlete") => (pictures[id + woman + look] ||= new Promise((ok) => {
   const img = new Image();
   img.onload = () => ok(img);
   img.onerror = () => ok(null);
-  img.src = file(`stills/${woman ? "woman" : "man"}/${id}.webp`);
+  img.src = file(look === "athlete" ? `stills/${woman ? "woman" : "man"}/${id}.webp` : `looks/${woman ? "woman" : "man"}-${look}.webp`);
 }));
 const isWoman = (cv) => (cv.dataset.body ? cv.dataset.body === "woman" : pref.woman);
 async function still(cv) {
   const id = cv.dataset.still, woman = isWoman(cv);
   if (!MOVES[id]) return;
-  const img = await picture(id, woman), w = Math.round(cv.clientWidth * ratio()), h = Math.round(cv.clientHeight * ratio());
+  const img = await picture(id, woman, cv.dataset.in), w = Math.round(cv.clientWidth * ratio()), h = Math.round(cv.clientHeight * ratio());
   if (!w || !h || isWoman(cv) !== woman) return;
   if (!img) return simple(cv, w, h);
   const k = Math.min(w / img.width, h / img.height) * 0.98, c = cv.getContext("2d");
@@ -316,8 +330,11 @@ function show(el) {
       held = true;
       return;
     } else return;
-    if (d.look) real ? (light(real), wear()) : poster();
-    save();
+    if (d.look) {
+      real ? (light(real), wear()) : poster();
+      save();
+      tell();
+    }
     pressed();
     dirty = true;
   });
@@ -336,6 +353,7 @@ function show(el) {
   pressed();
   const redraw = () => {
     dirty = true;
+    pressed();
     if (!real) return poster();
     light(real);
     wear();
@@ -355,7 +373,7 @@ look();
 // The session builder adds pictures as you go.
 document.addEventListener("wn:stills", look);
 
-// Never chosen: man or woman, asked once (and in Settings from then on).
+// Never chosen: man or woman and then the look, asked once (and in Settings from then on).
 const ask = document.getElementById("bodyask");
 if (ask && ask.showModal && stage(document.createElement("canvas"))) {
   let later = false;
@@ -366,12 +384,27 @@ if (ask && ask.showModal && stage(document.createElement("canvas"))) {
   ask.addEventListener("click", (e) => {
     const b = e.target.closest("button[value]");
     if (!b) return e.target === ask && ask.close();
+    if (b.name === "look") {
+      pref.look = b.value;
+      stages.forEach((s) => s.redraw());
+      save();
+      tell();
+      return ask.close();
+    }
     pref.woman = b.value === "woman";
     stages.forEach((s) => s.redraw());
     seen.forEach(want);
     fetch(ask.dataset.save, { method: "POST", credentials: "same-origin", body: new URLSearchParams({ body: b.value, ask: "1" }) }).catch(() => {});
     ask.dataset.done = "1";
-    ask.close();
+    // Then the look, on the one just chosen. Closed without choosing it stays Athlete.
+    const [who, how] = ask.querySelectorAll(":scope > div");
+    if (!how || pref.look !== "athlete") return ask.close();
+    how.querySelectorAll("canvas").forEach((cv) => (cv.dataset.body = b.value));
+    who.hidden = true;
+    how.hidden = false;
+    ask.setAttribute("aria-label", how.firstElementChild.textContent);
+    ask.removeAttribute("aria-labelledby");
+    how.firstElementChild.focus();
   });
   // Closed without choosing: not asked again in this browser.
   ask.addEventListener("close", () => {
@@ -380,6 +413,13 @@ if (ask && ask.showModal && stage(document.createElement("canvas"))) {
     } catch {}
   });
 }
+// Back to a page the browser kept as it was: the look may have been changed since.
+addEventListener("pageshow", (e) => {
+  const look = mine(read());
+  if (!e.persisted || look === pref.look) return;
+  pref.look = look;
+  stages.forEach((s) => s.redraw());
+});
 dark.addEventListener("change", () => {
   theme();
   stages.forEach((s) => s.redraw());

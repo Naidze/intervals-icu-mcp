@@ -11,7 +11,7 @@ import { report, testAlert } from "./alerts.js";
 import { settingsPage } from "./settingspage.js";
 import { getIcuSnap } from "./icuready.js";
 import { saveWear, sleepIn } from "./wear.js";
-import { gymAhead, saveBody } from "./gym.js";
+import { gymAhead, saveBody, saveLook } from "./gym.js";
 import { setGarminOff } from "./garminoff.js";
 import { backupsPage, restoreAction } from "./backupspage.js";
 import { connectCallback, connectStart, webhookReady } from "./webhook.js";
@@ -92,6 +92,7 @@ export async function settingsRoutes({ request, env, base, path, url, method, ow
   if (path === "/settings/figure" && method === "POST") {
     const form = await readForm(request);
     await saveBody(env, String(form.get("body") || ""));
+    await saveLook(env, String(form.get("look") || ""), !!form.get("first"));
     return form.get("ask") ? new Response(null, { status: 204 }) : redirect(`${base}/settings?figure=saved#figure`);
   }
   if (path === "/settings/claude" && method === "POST") return claudeKeyAction(ctx, await readForm(request));

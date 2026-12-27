@@ -1,3 +1,6 @@
+/** The light of the Glow look: the body's, and the brighter one along its edges. */
+export const LIGHT = ["#0a4dff", "#38b6ff"];
+
 // How far the camera stands from the athlete. Shared by the studio, which draws, and the page, which lays the still
 // picture where the athlete will be (places.json).
 export const FOV = 26;
