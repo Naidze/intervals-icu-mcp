@@ -13,12 +13,12 @@ export type Part = "acts" | "body" | "out";
 const PARTS: Part[] = ["acts", "body", "out"];
 
 // Brands Intervals.icu connects to by itself. on: the connection is there; the switches alone say nothing, some are on
-// for everyone. source: how it marks their activities. own: the activities name the device they were recorded on.
-const BRANDS: { id: string; name: string; source?: string; own?: boolean; keys: string[]; on: (a: any) => boolean; acts?: string | true; body?: string | true; out?: string }[] = [
-  { id: "garmin", name: "Garmin", source: "GARMIN_CONNECT", own: true, keys: ["icu_garmin_health", "icu_garmin_training"], on: (a) => a.icu_garmin_health === true || a.icu_garmin_training === true, acts: "icu_garmin_sync_activities", body: "icu_garmin_download_wellness", out: "icu_garmin_upload_workouts" },
+// for everyone. source: how it marks their activities.
+const BRANDS: { id: string; name: string; source?: string; keys: string[]; on: (a: any) => boolean; acts?: string | true; body?: string | true; out?: string }[] = [
+  { id: "garmin", name: "Garmin", source: "GARMIN_CONNECT", keys: ["icu_garmin_health", "icu_garmin_training"], on: (a) => a.icu_garmin_health === true || a.icu_garmin_training === true, acts: "icu_garmin_sync_activities", body: "icu_garmin_download_wellness", out: "icu_garmin_upload_workouts" },
   ...(["Wahoo", "Zwift", "COROS", "Suunto", "Polar", "Zepp", "Huawei", "Concept2"] as const).map((name) => {
     const id = name.toLowerCase(), keys = id === "polar" ? ["polar_scope"] : [`${id}_user_id`];
-    return { id, name, source: name.toUpperCase(), own: name !== "Zwift", keys, on: (a: any) => !!a[keys[0]], acts: `${id}_sync_activities`, body: `${id}_download_wellness`, out: `${id}_upload_workouts` };
+    return { id, name, source: name.toUpperCase(), keys, on: (a: any) => !!a[keys[0]], acts: `${id}_sync_activities`, body: `${id}_download_wellness`, out: `${id}_upload_workouts` };
   }),
   { id: "hevy", name: "Hevy", source: "HEVY", keys: ["hevy_user_id"], on: (a) => !!a.hevy_user_id, acts: true },
   ...["Oura", "WHOOP", "Google"].map((name) => {
@@ -70,17 +70,8 @@ const APPS: Record<string, string> = { mywhoosh_connected: "mywhoosh", rouvy_con
 export const appsOn = (owner: any): Promise<string[] | null> =>
   withTimeout(intervals(owner.cred, "/athlete/0/connections"), 2500, "connections").then((x: any) => (x && Object.keys(APPS).some((k) => k in x) ? Object.keys(APPS).filter((k) => x[k] === true).map((k) => APPS[k]) : null), () => null);
 
-export interface SeenDevice { name: string; last: Day }
-/** Where activities came from: a brand (id) or an app that sends them itself, with the devices they were recorded on. */
-export interface SeenSource { id?: string; name: string; last: Day; devices: SeenDevice[] }
-
-// "Garmin Edge 1050" → "Edge 1050" under Garmin. A few files have stray control characters in the name.
-function deviceName(raw: unknown, brand: string) {
-  const s = String(raw || "").replace(/[^\p{L}\p{N}\p{P}\p{S} ]/gu, "").trim().slice(0, 40);
-  // Zwift puts random characters after its name.
-  if (/^zwift\b/i.test(s)) return "Zwift";
-  return s.toLowerCase().startsWith(brand.toLowerCase() + " ") ? s.slice(brand.length + 1).trim() : s;
-}
+/** Where activities came from: a brand (id) or an app that sends them itself. */
+export interface SeenSource { id?: string; name: string; last: Day }
 
 /** The sources of these activities, the most recent first. Files uploaded or typed in by hand don't count. */
 export function sourcesOf(acts: any[]): SeenSource[] {
@@ -91,9 +82,7 @@ export function sourcesOf(acts: any[]): SeenSource[] {
     // An app's activity with no file was typed in, like the strength sessions Watts Next adds.
     if (!brand && !(a.source === "OAUTH_CLIENT" && app && a.file_type)) continue;
     const name = brand?.name || app, last = String(a.start_date_local).slice(0, 10);
-    if (!out.has(name)) out.set(name, { ...(brand ? { id: brand.id } : {}), name, last, devices: [] });
-    const s = out.get(name)!, device = brand?.own ? deviceName(a.device_name, name) : "";
-    if (device && !s.devices.some((d) => d.name === device)) s.devices.push({ name: device, last });
+    if (!out.has(name)) out.set(name, { ...(brand ? { id: brand.id } : {}), name, last });
   }
   return [...out.values()];
 }
@@ -101,7 +90,7 @@ export function sourcesOf(acts: any[]): SeenSource[] {
 export const DAYS = 90;
 /** Where the last 90 days of activities came from; null when Intervals.icu doesn't answer in time. */
 export const seenIn = (owner: any, today: Day): Promise<SeenSource[] | null> =>
-  withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -DAYS)}&newest=${today}&fields=id,start_date_local,source,oauth_client_name,device_name,file_type`), 2500, "devices").then((x: any) => (Array.isArray(x) ? sourcesOf(x) : null), () => null);
+  withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -DAYS)}&newest=${today}&fields=id,start_date_local,source,oauth_client_name,file_type`), 2500, "devices").then((x: any) => (Array.isArray(x) ? sourcesOf(x) : null), () => null);
 
 /** id: the brand; none for an app that sends its own files. */
 export interface Item { id?: string; name: string; link?: Link; seen?: SeenSource; gone: boolean }

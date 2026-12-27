@@ -611,7 +611,7 @@ function garminMock(path) {
 
 // What the demo rider has connected to Intervals.icu (Settings, Devices and apps).
 const CONNECTED = { icu_garmin_health: true, icu_garmin_training: true, icu_garmin_sync_activities: true, icu_garmin_download_wellness: true, icu_garmin_upload_workouts: true, zwift_user_id: "demo", zwift_sync_activities: true, zwift_upload_workouts: true };
-const recordedOn = (a) => (a.type === "VirtualRide" ? { ...a, source: "ZWIFT", device_name: "ZWIFT" } : { ...a, source: "GARMIN_CONNECT", device_name: a.type === "Ride" && !a.commute ? "Garmin Edge 840" : "Garmin Forerunner 265" });
+const recordedOn = (a) => ({ ...a, source: a.type === "VirtualRide" ? "ZWIFT" : "GARMIN_CONNECT" });
 
 globalThis.fetch = async (input, init = {}) => {
   const url = String(input);
@@ -634,7 +634,7 @@ globalThis.fetch = async (input, init = {}) => {
   if (p === "/athlete/0/wellness") return Response.json(wellness(q("oldest"), q("newest")));
   if (p === "/athlete/0/activity-power-curves") return Response.json(powerCurves(q("secs").split(",").map(Number)));
   if (p === "/athlete/0/activity-pace-curves") return Response.json(paceCurves(q("distances").split(",").map(Number)));
-  if (p === "/athlete/0/activities" && q("fields")?.includes("device_name")) return Response.json(activities(q("oldest"), q("newest") > TODAY ? TODAY : q("newest")).map(recordedOn));
+  if (p === "/athlete/0/activities" && q("fields")?.includes("oauth_client_name")) return Response.json(activities(q("oldest"), q("newest") > TODAY ? TODAY : q("newest")).map(recordedOn));
   if (p === "/athlete/0/activities") return Response.json((q("fields")?.includes("moving_time") ? yearActivities : activities)(q("oldest"), q("newest") > TODAY ? TODAY : q("newest")));
   if (/^\/activity\/[^/]+\/streams$/.test(p)) return Response.json(streams(p.split("/")[2]));
   if (p === "/athlete/0/events/bulk") return Response.json(JSON.parse(init.body).map((e) => ({ id: eventId++, ...e })));
