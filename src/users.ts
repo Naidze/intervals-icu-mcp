@@ -1,5 +1,5 @@
 // Connector members: looking one up from an OAuth subject, their Intervals.icu access and their optional Garmin key.
-// Member records are KV user:<hash>, found via athlete:<id>. Watts Next keeps its own (src/train/account.ts); what
+// Member records are KV user:<hash>, found via athlete:<id>. Watts Next keeps its own (src/watts/account.ts); what
 // the two still have to tell each other is in src/bridge/links.ts.
 
 import { SECRET_FIELDS, legacyOwner, sealRecord, withCred, withGarminKey } from "./credentials.js";

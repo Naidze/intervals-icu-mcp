@@ -1,4 +1,4 @@
-// Takes the pictures on the signed-out home page (src/train/welcomepage.tsx) from the portfolio demo, which is the
+// Takes the pictures on the signed-out home page (src/watts/welcomepage.tsx) from the portfolio demo, which is the
 // real app with a made-up rider: node scripts/welcome/shots.mjs ../naidze.github.io/public/portfolio/watts-next
 // Writes public/watts-next/welcome/<name>-<light|dark>.webp. After new pictures, raise PICS_V in welcomepage.tsx.
 // Needs Playwright with Chromium, which isn't one of the app's dependencies.

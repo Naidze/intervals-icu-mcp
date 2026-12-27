@@ -517,7 +517,7 @@ const setGarmin = (who, gkey) => gpost({ gkey, consent: "1", action: "save" }, w
 const toolNames = async (tok) => (await rpc(tok, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body.result.tools.map((t) => t.name);
 const gOwner = tokenFrom(await join("ride2026", "rutakey12")); // Rūta = i3
 const friendTok = tokenFrom(await join("ride2026", "tomaskey1")); // Tomas = i2
-store.set("train:owner", "i3"); // Rūta is the owner in these tests
+store.set("watts:owner", "i3"); // Rūta is the owner in these tests
 
 assert((await req("/admin/garmin", { headers: { authorization: "Bearer admintok" } })).status === 404, "admin Garmin endpoint is gone");
 const apG = await (await req("/admin")).text();
@@ -593,40 +593,40 @@ out = await call(friendTok, "garmin_daily", { oldest: "2026-11-01", newest: "202
 assert(!out.isError && G.seen.length && G.seen.every((s) => s.auth.endsWith("sig-friend-key-5678")), "a member's Garmin calls use only their own key");
 {
   // Members' Garmin keys switched off by the owner (Watts Next, garminoff.tsx): both the tools and the key forms.
-  store.set("train:garmin-off", JSON.stringify({ at: "2026-12-27T00:00:00Z" }));
+  store.set("watts:garmin-off", JSON.stringify({ at: "2026-12-27T00:00:00Z" }));
   G.seen.length = 0;
   out = await call(friendTok, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
   assert(!(await toolNames(friendTok)).some((t) => t.startsWith("garmin_")) && out.isError && out.content[0].text.includes("turned off") && !G.seen.length, "switched off: no Garmin tools for members, and a call says why");
   gp = await setGarmin("i2", G.goodKey);
   assert(gp.includes("wasn&#39;t saved") && gp.includes("Garmin keys are turned off") && JSON.parse(store.get("user:" + store.get("athlete:i2"))).garminKey === "friend-key-5678", "no new keys are taken, and the saved one stays");
-  store.set("train:owner", "i3");
+  store.set("watts:owner", "i3");
   assert((await toolNames(gOwner)).includes("garmin_daily") && (await setGarmin("i3", "rotated-key-9999")).includes("Garmin connected"), "the owner's tools and key form keep working");
-  store.delete("train:owner");
-  store.delete("train:garmin-off");
+  store.delete("watts:owner");
+  store.delete("watts:garmin-off");
   assert((await toolNames(friendTok)).includes("garmin_daily"), "switched back on, the member's saved key works again");
 }
 G.seen.length = 0;
 out = await call(gOwner, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
 assert(!out.isError && G.seen.length && G.seen.every((s) => !s.auth.includes("friend")), "the owner's calls never use a member's key");
-// a key the member saved in Watts Next Settings (their train:rider record) works too, and only for them
+// a key the member saved in Watts Next Settings (their watts:rider record) works too, and only for them
 gp = await gpost({ action: "remove" }, "i2");
 assert(!(await toolNames(friendTok)).includes("garmin_daily"), "removing the key removes the tools");
 const separate = (id, own) => { const k = "user:" + store.get("athlete:" + id), rec = JSON.parse(store.get(k)); if (own) rec.garminOwn = true; else delete rec.garminOwn; store.set(k, JSON.stringify(rec)); };
 assert(JSON.parse(store.get("user:" + store.get("athlete:i2"))).garminOwn, "a member's Garmin key is the connector's own");
 separate("i2", false); // a member from before the connector and Watts Next were separated
-store.set("train:rider:i2", JSON.stringify({ name: "Tomas", athleteId: "i2", accessToken: "tok-i2", garminKey: "friend-watts-key-9", garminSavedAt: "2026-12-01T00:00:00Z" }));
-store.set("train:rider:i9", JSON.stringify({ name: "Other", athleteId: "i9", accessToken: "tok-i9", garminKey: "someone-elses-key", garminSavedAt: "2026-12-01T00:00:00Z" }));
+store.set("watts:rider:i2", JSON.stringify({ name: "Tomas", athleteId: "i2", accessToken: "tok-i2", garminKey: "friend-watts-key-9", garminSavedAt: "2026-12-01T00:00:00Z" }));
+store.set("watts:rider:i9", JSON.stringify({ name: "Other", athleteId: "i9", accessToken: "tok-i9", garminKey: "someone-elses-key", garminSavedAt: "2026-12-01T00:00:00Z" }));
 assert((await toolNames(friendTok)).includes("garmin_daily"), "a key saved in Watts Next before the two were separated keeps giving the member the Garmin tools");
 G.seen.length = 0;
 out = await call(friendTok, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
 assert(!out.isError && G.seen.length && G.seen.every((s) => s.auth.endsWith("sig-friend-watts-key-9")), "and its calls use that member's own Watts Next key");
-store.set("train:rider:i2", JSON.stringify({ name: "Tomas", athleteId: "i2", accessToken: "tok-i2", garminKey: "later-watts-key", garminSavedAt: "2026-12-30T00:00:00Z" }));
+store.set("watts:rider:i2", JSON.stringify({ name: "Tomas", athleteId: "i2", accessToken: "tok-i2", garminKey: "later-watts-key", garminSavedAt: "2026-12-30T00:00:00Z" }));
 await toolNames(friendTok);
 assert(JSON.parse(store.get("user:" + store.get("athlete:i2"))).garminKey === "friend-watts-key-9", "copied once: a later key in Watts Next stays there");
 gp = await gpost({ action: "remove" }, "i2");
-assert(!(await toolNames(friendTok)).includes("garmin_daily") && JSON.parse(store.get("train:rider:i2")).garminKey === "later-watts-key", "removing it at /garmin leaves Watts Next's key, and it doesn't come back");
-store.delete("train:rider:i2");
-store.delete("train:rider:i9");
+assert(!(await toolNames(friendTok)).includes("garmin_daily") && JSON.parse(store.get("watts:rider:i2")).garminKey === "later-watts-key", "removing it at /garmin leaves Watts Next's key, and it doesn't come back");
+store.delete("watts:rider:i2");
+store.delete("watts:rider:i9");
 store.delete("garmin_token:i2");
 assert(!(await toolNames(friendTok)).includes("garmin_daily"), "no key, no Garmin tools");
 // an old key on the member record (saved before) works again and can still be removed
@@ -859,13 +859,13 @@ assert(r.status === 401 && r.headers.get("www-authenticate").includes("no longer
 assert((await tokenReq({ grant_type: "refresh_token", refresh_token: tk3.refresh_token }).then(jsonOf)).error === "invalid_grant", "removed member can't refresh");
 
 // an existing member, and a new member with the invite code
-store.set("train:rider:i3", JSON.stringify({ name: "Rūta", athleteId: "i3", accessToken: "old-watts-token", scope: "", garminKey: "keepme" }));
+store.set("watts:rider:i3", JSON.stringify({ name: "Rūta", athleteId: "i3", accessToken: "old-watts-token", scope: "", garminKey: "keepme" }));
 code = await getCode("i3");
 {
-  const wr = JSON.parse(store.get("train:rider:i3"));
+  const wr = JSON.parse(store.get("watts:rider:i3"));
   assert(wr.accessToken.startsWith("otok-") && wr.garminKey === "keepme" && wr.accessToken === JSON.parse(store.get("user:" + (await USERS.get("athlete:i3")))).accessToken, "a connector sign-in also updates the Watts Next rider's token (one token per app), keeping the rest");
 }
-store.delete("train:rider:i3");
+store.delete("watts:rider:i3");
 tk = await tokenReq({ grant_type: "authorization_code", code, code_verifier: VERIFIER }).then(jsonOf);
 await mcpPost(P + "/mcp", tk.access_token, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_events", arguments: { oldest: "2026-10-15", newest: "2026-10-15" } } });
 assert(calls.at(-1).key === "rutakey12" && calls.at(-1).bearer, "an existing (API-key) member signs in with Intervals.icu; their new token is used");
@@ -1023,14 +1023,14 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
   // router (src/index.ts).
   const { readdirSync, readFileSync } = await import("node:fs");
   const files = readdirSync("src", { recursive: true }).map((f) => "src/" + String(f).replaceAll("\\", "/")).filter((f) => /\.tsx?$/.test(f) && f !== "src/index.ts" && !/^src\/(bridge|workers)\//.test(f));
-  const watts = (f) => /^src\/(train|db)\//.test(f), bad = [];
+  const watts = (f) => /^src\/(watts|db)\//.test(f), bad = [];
   for (const f of files) {
     const code = readFileSync(f, "utf8").replace(/^\s*\/\/.*$/gm, "");
     for (const [, to] of code.matchAll(/(?:from|import\()\s*["'](\.[^"']+)["']/g)) {
       const at = new URL(to, "file:///" + f).pathname.slice(1);
-      if (watts(f) ? /^src\/(users\.|mcp\.|mcprpc\.|connector\.|bridge\/(mcp|watts)\.|index\.|oauth\/|pages\/)/.test(at) : /^src\/(train|db)\//.test(at)) bad.push(f + " imports " + at);
+      if (watts(f) ? /^src\/(users\.|mcp\.|mcprpc\.|connector\.|bridge\/(mcp|watts)\.|index\.|oauth\/|pages\/)/.test(at) : /^src\/(watts|db)\//.test(at)) bad.push(f + " imports " + at);
     }
-    if (watts(f) ? /["'`](user:|athlete:|oauth_|garmin_token:|config:)/.test(code) : /["'`]train:/.test(code)) bad.push(f + " uses the other side's keys");
+    if (watts(f) ? /["'`](user:|athlete:|oauth_|garmin_token:|config:)/.test(code) : /["'`]watts:/.test(code)) bad.push(f + " uses the other side's keys");
   }
   assert(files.length > 80 && !bad.length, "the connector and Watts Next meet only in src/bridge/" + (bad.length ? ": " + bad.join("; ") : ""));
   // The connector at watts-next.cc/mcp: everything below /mcp, and nothing shared with Watts Next's own sign-in there.
@@ -1108,7 +1108,7 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
     assert(b && (await ask(`${M}/intervals/callback?code=tab-a&state=${a.searchParams.get("state")}`)).status === 302, "sign-in: a second tab doesn't break the first");
   }
   assert((await rpcAt(M, t1.access_token)).status === 200 && (await rpcAt(old + "/mcp", t1.access_token)).status === 401, "new address: the token works there, and only there");
-  assert(store.has("athlete:i6") && !store.has("train:rider:i6"), "connecting the MCP doesn't make anyone a Watts Next rider");
+  assert(store.has("athlete:i6") && !store.has("watts:rider:i6"), "connecting the MCP doesn't make anyone a Watts Next rider");
   {
     const again = () => post(M + "/token", { grant_type: "refresh_token", client_id: cli.client_id, refresh_token: t1.refresh_token }), put = USERS.put;
     USERS.put = async () => { throw new Error("KV write limit"); };
@@ -1118,17 +1118,17 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
     assert((await again()).status === 400, "refresh: a used token doesn't work again");
   }
   // Someone who uses both: a new sign-in renews both tokens; leaving one side leaves the other alone.
-  store.set("train:rider:i6", JSON.stringify({ name: "Six", athleteId: "i6", accessToken: "ntok1", garminKey: "watts-key", garminSavedAt: "2026-12-23T00:00:00Z" }));
+  store.set("watts:rider:i6", JSON.stringify({ name: "Six", athleteId: "i6", accessToken: "ntok1", garminKey: "watts-key", garminSavedAt: "2026-12-23T00:00:00Z" }));
   const t2 = await connect("", "i6", "ntok2");
-  assert(JSON.parse(store.get("train:rider:i6")).accessToken === "ntok2" && JSON.parse(store.get("train:rider:i6")).garminKey === "watts-key", "both sides get the new Intervals.icu token");
-  const { removeRider } = await import("./src/train/rider.js");
+  assert(JSON.parse(store.get("watts:rider:i6")).accessToken === "ntok2" && JSON.parse(store.get("watts:rider:i6")).garminKey === "watts-key", "both sides get the new Intervals.icu token");
+  const { removeRider } = await import("./src/watts/rider.js");
   await removeRider({ USERS }, "i6");
-  assert(!store.has("train:rider:i6") && (await rpcAt(M, t2.access_token)).status === 200, "leaving Watts Next keeps the MCP connection");
+  assert(!store.has("watts:rider:i6") && (await rpcAt(M, t2.access_token)).status === 200, "leaving Watts Next keeps the MCP connection");
   const wattsRec = JSON.stringify({ name: "Six", athleteId: "i6", accessToken: "ntok2" });
-  store.set("train:rider:i6", wattsRec);
+  store.set("watts:rider:i6", wattsRec);
   const gone = await ask(M + "/admin/users/i6", { method: "DELETE", headers: { authorization: "Bearer " + env.ADMIN_TOKEN } });
-  assert(gone.status === 200 && !store.has("athlete:i6") && store.get("train:rider:i6") === wattsRec && (await rpcAt(M, t2.access_token)).status === 401, "removing an MCP member keeps their Watts Next");
-  store.delete("train:rider:i6");
+  assert(gone.status === 200 && !store.has("athlete:i6") && store.get("watts:rider:i6") === wattsRec && (await rpcAt(M, t2.access_token)).status === 401, "removing an MCP member keeps their Watts Next");
+  store.delete("watts:rider:i6");
     if (two) assert(crossed.includes("signedIn"), "two Workers: a new token crosses to Watts Next's");
   }
   {
@@ -1148,7 +1148,7 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
     const { tokenRenewed } = await import("./src/users.js");
     assert((await tokenRenewed(down, "i9", "tok-b")) === true && (await userForSub("i9", envM)).cred.token === "tok-b", "two Workers: a sign-in goes through with Watts Next down");
     // The coach's tools come from the connector's Worker.
-    const { mcpTools } = await import("./src/train/coachtools.js");
+    const { mcpTools } = await import("./src/watts/coachtools.js");
     crossed.length = 0;
     assert((await mcpTools({ cred: "k", env: joined(envW), garmin: null })).length === 17 && crossed.join() === "rpc", "two Workers: the coach asks the connector's Worker for its tools");
     // Requests that come in at the wrong Worker get the same answer.
@@ -1169,7 +1169,7 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
     IO.codes["w-1"] = { token: "wtok", athlete: "i9" };
     const done = await answerMcp(new Request(`${q2.get("redirect_uri")}?code=w-1&state=${q2.get("state")}`), envM);
     assert(done.status === 303 && done.headers.get("location").startsWith("/watts-next/"), "two Workers: a Watts Next sign-in at the connector's callback goes to Watts Next");
-    store.delete(at); store.delete("athlete:i9"); store.delete("train:rider:i9"); store.delete("train:riders");
+    store.delete(at); store.delete("athlete:i9"); store.delete("watts:rider:i9"); store.delete("watts:riders");
   }
   const ask = (u, init) => worker.fetch(new Request(u, { redirect: "manual", ...init }), envN);
   // The earlier address keeps working, and shows the new one to people who connect from now on.

@@ -78,27 +78,27 @@ const USERS = {
 // DEMO_HR=in or out: with power only indoors, mostly riding there.
 const HR = process.env.DEMO_HR === "1";
 // Without an answer Today shows the "New" card about heart rate rides (DEMO_HR=new shows it).
-if (process.env.DEMO_HR !== "new") store.set("train:rideby", JSON.stringify({ meter: true, by: "power" }));
+if (process.env.DEMO_HR !== "new") store.set("watts:rideby", JSON.stringify({ meter: true, by: "power" }));
 // ... and the one about the lessons (DEMO_LEARN=new shows it, =daily the question of the day).
-if (process.env.DEMO_LEARN !== "new") store.set("train:learn", JSON.stringify({ at: TODAY, read: process.env.DEMO_LEARN === "daily" ? ["easy", "zones", "test", "threshold", "load", "rest"] : [], off: process.env.DEMO_LEARN !== "daily" }));
+if (process.env.DEMO_LEARN !== "new") store.set("watts:learn", JSON.stringify({ at: TODAY, read: process.env.DEMO_LEARN === "daily" ? ["easy", "zones", "test", "threshold", "load", "rest"] : [], off: process.env.DEMO_LEARN !== "daily" }));
 // ... and the one about the two keys and the setup guide (DEMO_SETUP=new shows it).
-if (process.env.DEMO_SETUP !== "new") store.set("train:start", JSON.stringify({ at: TODAY, done: [], off: true, keys: true }));
-if (/^(in|out)$/.test(process.env.DEMO_HR || "")) store.set("train:rideby", JSON.stringify({ meter: true, by: process.env.DEMO_HR === "out" ? "hr" : "power", in: true }));
-if (HR) store.set("train:rideby", JSON.stringify({ meter: false, by: "hr" }));
+if (process.env.DEMO_SETUP !== "new") store.set("watts:start", JSON.stringify({ at: TODAY, done: [], off: true, keys: true }));
+if (/^(in|out)$/.test(process.env.DEMO_HR || "")) store.set("watts:rideby", JSON.stringify({ meter: true, by: process.env.DEMO_HR === "out" ? "hr" : "power", in: true }));
+if (HR) store.set("watts:rideby", JSON.stringify({ meter: false, by: "hr" }));
 // DEMO_GARMIN=0: the same rider without a Garmin key (for previews).
 // DEMO_WEAR=no, train or night: without a key or any sleep and heart rate data, with that answer; =ask: never asked;
 // =new: said no, and now a watch sends its first nights.
 const WEAR = process.env.DEMO_WEAR || "";
-if (WEAR && WEAR !== "ask") store.set("train:wear", WEAR === "new" ? "no" : WEAR);
+if (WEAR && WEAR !== "ask") store.set("watts:wear", WEAR === "new" ? "no" : WEAR);
 const GARMIN = WEAR || process.env.DEMO_GARMIN === "0" ? {} : { garminKey: "demo-garmin", garminSavedAt: "2026-11-01T00:00:00Z" };
-const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", AI: { run: async (model, input) => demoAI(input) }, AI_RETRY_MS: 0, AI_COOLDOWN_MS: 0 };
+const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", CREDENTIALS_KEY: "", AI: { run: async (model, input) => demoAI(input) }, AI_RETRY_MS: 0, AI_COOLDOWN_MS: 0 };
 // The demo rider has a (made-up) Garmin key: Garmin's answers come from garminMock below, so Today shows the
 // Garmin readiness tiles and the Readiness page.
 store.set("user:demo", JSON.stringify({ name: "Demo Rider", athleteId: "i0", apiKey: "demo", ...GARMIN }));
 store.set("athlete:i0", "demo");
-store.set("train:owner", "i0");
+store.set("watts:owner", "i0");
 // What the coach knows about the demo rider (About you page, brain.ts): some typed, some remembered from chat.
-store.set("train:brain", JSON.stringify({ facts: [
+store.set("watts:brain", JSON.stringify({ facts: [
   { id: "f1", branch: "goals", text: DAILY ? "Wants to stay fit through the winter, no race planned" : "Wants to finish the gran fondo under 5 hours", by: "you", at: "2026-11-02T08:00:00Z" },
   { id: "f2", branch: "training", text: "Bike-commutes 25 min each way on weekdays", by: "coach", at: "2026-11-05T08:00:00Z" },
   { id: "f3", branch: "health", text: "Left knee gets sore on long climbs", by: "coach", at: "2026-11-09T08:00:00Z" },
@@ -110,21 +110,21 @@ store.set("train:brain", JSON.stringify({ facts: [
 
 // Imported after the env exists (modules read nothing at import time, but keep it obvious).
 const { default: worker } = await import("../src/index.js");
-const { generatePlan, parseGoalForm, allSessions } = await import("../src/train/plan.js");
-const { savePlan, loadPlan } = await import("../src/train/sync.js");
-const { runDaily } = await import("../src/train/daily.js");
-const { CONSENT_V } = await import("../src/train/consent.js");
-const { chat } = await import("../src/train/gemini.js");
-const { categoriesFor, flatten, libraryFor, workoutById } = await import("../src/train/workouts.js");
-const { EXERCISES } = await import("../src/train/exercises.js");
-const { pwaResponse } = await import("../src/train/pwa.js");
+const { generatePlan, parseGoalForm, allSessions } = await import("../src/watts/plan.js");
+const { savePlan, loadPlan } = await import("../src/watts/sync.js");
+const { runDaily } = await import("../src/watts/daily.js");
+const { CONSENT_V } = await import("../src/watts/consent.js");
+const { chat } = await import("../src/watts/gemini.js");
+const { categoriesFor, flatten, libraryFor, workoutById } = await import("../src/watts/workouts.js");
+const { EXERCISES } = await import("../src/watts/exercises.js");
+const { pwaResponse } = await import("../src/watts/pwa.js");
 const { sha256, plainDates } = await import("../src/util.js");
-const { toDraft, draftReply, withThr, dayName: photoDay } = await import("../src/train/photo.js");
-const { draftCard } = await import("../src/train/cards.js");
-const { loadBrain } = await import("../src/train/brain.js");
-const { memNote } = await import("../src/train/coachpage.js");
-const { GYM, cleanOwn, finishGym, gymAhead, gymItems, gymOn, putGym } = await import("../src/train/gym.js");
-const { cleanLog, loadWeights, nextWeight, saveWeights, takesWeight } = await import("../src/train/gymlog.js");
+const { toDraft, draftReply, withThr, dayName: photoDay } = await import("../src/watts/photo.js");
+const { draftCard } = await import("../src/watts/cards.js");
+const { loadBrain } = await import("../src/watts/brain.js");
+const { memNote } = await import("../src/watts/coachpage.js");
+const { GYM, cleanOwn, finishGym, gymAhead, gymItems, gymOn, putGym } = await import("../src/watts/gym.js");
+const { cleanLog, loadWeights, nextWeight, saveWeights, takesWeight } = await import("../src/watts/gymlog.js");
 
 // ---------- the plan's ride history ----------
 const MISSED = new Set(); // filled after the plan exists: one ride the rider "didn't do"
@@ -631,15 +631,15 @@ plan.ftpStart = FTP_START;
 // Strength: Monday is the rider's own coach's, Thursday is planned here for the equipment at home, with two half hours
 // of mobility a week.
 const KIT = ["dumbbells", "bench", "band", "pullbar", "gymball", "medball"];
-store.set("train:kit", JSON.stringify(KIT));
-store.set("train:figure", "man");
+store.set("watts:kit", JSON.stringify(KIT));
+store.set("watts:figure", "man");
 if (!DAILY) plan.gymAuto = { days: [4], mob: 30, fresh: false, kit: KIT, from: PLAN_START };
 // Two sessions the rider built: one of their own, and their physio's exercises.
 const OWN = [
   { id: "my-hotel123", kind: "strength", n: "Quick one before work", about: "No time for the gym: two rounds and done.", own: [{ id: "goblet", sets: 3, reps: 10, rest: 60 }, { id: "pushup", sets: 3, reps: 12, rest: 45 }, { id: "pullup", sets: 3, reps: 5, rest: 90 }, { id: "sideplank", sets: 2, reps: 30, rest: 30 }] },
   { id: "my-knee1234", kind: "physio", n: "Knee exercises", about: "From my physio, twice a week.", own: [{ id: "stepdown", sets: 3, reps: 10, rest: 45, note: "slow, knee over the toes" }, { id: "wallsit", sets: 3, reps: 45, rest: 60 }, { n: "Band pull behind the knee", sets: 3, reps: 15, rest: 30, side: true, note: "red band" }] },
 ].map((o) => { const { s, error } = cleanOwn(o); if (error || s.own.length !== o.own.length) throw new Error(`demo session ${o.n}: ${error || "an exercise is missing"}`); return s; });
-store.set("train:gym", JSON.stringify(OWN));
+store.set("watts:gym", JSON.stringify(OWN));
 // The days a strength session was followed in the app: every rep, and the weight the app suggested that day.
 const START_KG = { goblet: 15, dbrdl: 15, dbsplit: 12.5, splitsquat: 10, calf: 12.5, row: 17.5 };
 async function liftInApp(p, d) {
@@ -701,7 +701,7 @@ const draftSet = (cid, d) => {
   drafts[cid] = { card: draftCard(BASE, { ...d, status: "pending" }, cid, TODAY), cancelled: draftCard(BASE, { ...d, status: "cancelled" }, cid, TODAY), saved: draftCard(BASE, { ...d, status: "saved", savedText }, cid, TODAY), savedText };
 };
 for (const qq of [...SUGGESTIONS, ...DEMO_SUGGESTIONS]) {
-  const copy = JSON.parse(store.get("train:plan"));
+  const copy = JSON.parse(store.get("watts:plan"));
   const out = await chat(env, copy, TODAY, athlete, [{ role: "user", text: qq }], { brain: await loadBrain(env) });
   replies[qq] = { reply: plainDates(out.reply), changes: (out.changes || []).map((c) => plainDates(c)), memNote: memNote(out) || null };
   if (out.draft) {
@@ -773,11 +773,11 @@ photo.next = {
 
 // Sign-in for the pages: a session in KV for an all-zero cookie.
 const SID = "0".repeat(48);
-await USERS.put("train:sid:" + (await sha256(SID)), "{}");
+await USERS.put("watts:sid:" + (await sha256(SID)), "{}");
 
 // One exchange already on the page, so it doesn't open empty.
 await USERS.put(
-  "train:chat",
+  "watts:chat",
   JSON.stringify([
     { role: "user", text: SUGGESTIONS[0], at: new Date().toISOString() },
     { role: "model", text: replies[SUGGESTIONS[0]].reply, changes: [], at: new Date().toISOString() },
@@ -786,19 +786,19 @@ await USERS.put(
 
 // The rider without a plan, on daily suggestions (40% runs).
 if (DAILY) {
-  store.delete("train:plan");
-  store.set("train:suggest", JSON.stringify({ prefs: { sport: "both", runShare: 40, minutes: { 1: 0, 2: 60, 3: 75, 4: 0, 5: 45, 6: 120, 7: 90 }, level: "intermediate", gym: { strength: 1, mob: [30, 10, 60].find((m) => Math.floor(Date.parse(TODAY) / 864e5) % (m === 10 ? 2 : m === 30 ? 3 : 7) === 0) || 30 } }, picks: { [TODAY]: { id: "rec-45", seed: 0, kind: "recovery", sport: "ride", cat: "recovery", why: "Picked with your coach in chat.", at: new Date().toISOString() } } }));
+  store.delete("watts:plan");
+  store.set("watts:suggest", JSON.stringify({ prefs: { sport: "both", runShare: 40, minutes: { 1: 0, 2: 60, 3: 75, 4: 0, 5: 45, 6: 120, 7: 90 }, level: "intermediate", gym: { strength: 1, mob: [30, 10, 60].find((m) => Math.floor(Date.parse(TODAY) / 864e5) % (m === 10 ? 2 : m === 30 ? 3 : 7) === 0) || 30 } }, picks: { [TODAY]: { id: "rec-45", seed: 0, kind: "recovery", sport: "ride", cat: "recovery", why: "Picked with your coach in chat.", at: new Date().toISOString() } } }));
   const at = new Date().toISOString();
-  store.set("train:chat", JSON.stringify([
+  store.set("watts:chat", JSON.stringify([
     { role: "user", text: "My knee is a bit sore after Sunday's run. Can I do something short and easy today?", at },
     { role: "model", text: "Yes, keep it easy and off your feet today: I swapped in Easy spin 45, a light spin that keeps the legs moving without loading the knee. If it still hurts on Thursday, tell me and I'll keep the runs short this week.", changes: ["Today's suggestion is now Easy spin 45."], remembered: [{ text: "Your knee gets sore after long runs.", branch: "health" }], at },
   ]));
   // The suggested questions, answered by the real chat, each from this same state.
-  const { DAILY_SUGGESTIONS } = await import("../src/train/coachpage.js");
+  const { DAILY_SUGGESTIONS } = await import("../src/watts/coachpage.js");
   const before = new Map(store);
   for (const k of Object.keys(replies)) delete replies[k];
   for (const qq of DAILY_SUGGESTIONS) {
-    const res = await worker.fetch(new Request(ORIGIN + "/watts-next/coach", { method: "POST", headers: { cookie: "train_sid=" + SID, origin: ORIGIN, accept: "application/json" }, body: new URLSearchParams({ q: qq }) }), env, {});
+    const res = await worker.fetch(new Request(ORIGIN + "/watts-next/coach", { method: "POST", headers: { cookie: "watts_sid=" + SID, origin: ORIGIN, accept: "application/json" }, body: new URLSearchParams({ q: qq }) }), env, {});
     const o = await res.json();
     if (o.error || !o.reply) throw new Error(`no answer to "${qq}": ${o.reply}`);
     replies[qq] = { reply: o.reply, changes: o.changes || [], memNote: o.memNote || null };
@@ -895,15 +895,15 @@ function staticPath(rel) {
   return { route: u.pathname + (params.length ? "?" + new URLSearchParams(params) : ""), href: BASE + path + "/" + u.hash, file: join(path, "index.html") };
 }
 // Settings is drawn as a rider who isn't the owner sees it (no riders to approve, no instant updates): a second rider
-// with a copy of the demo rider's data (train:u:<id>:..., rider.ts), signed in with a session of their own.
+// with a copy of the demo rider's data (watts:u:<id>:..., rider.ts), signed in with a session of their own.
 const RIDER = "i7", RIDER_SID = "1".repeat(48);
 {
   const month = TODAY.slice(0, 7);
-  for (const [k, v] of [...store]) if (/^train:(?!sid:|owner|u:|rider|vapid|webhook)/.test(k)) store.set(`train:u:${RIDER}:${k.slice(6)}`, v);
-  store.set(`train:u:${RIDER}:claude-use:${month}`, JSON.stringify({ msgs: 24, input: 31000, cacheRead: 210000, cacheWrite: 46000, output: 9800 }));
-  store.set("train:rider:" + RIDER, JSON.stringify({ name: "Demo Rider", athleteId: RIDER, accessToken: "demo", ...GARMIN, anthropicKey: "demo", anthropicSavedAt: "2026-12-01T00:00:00Z", consent: { v: CONSENT_V, at: "2026-12-23T00:00:00Z" } }));
-  store.set("train:riders", JSON.stringify({ [RIDER]: { name: "Demo Rider", approved: true, at: "2026-11-01T00:00:00Z" } }));
-  store.set("train:sid:" + (await sha256(RIDER_SID)), JSON.stringify({ athleteId: RIDER }));
+  for (const [k, v] of [...store]) if (/^watts:(?!sid:|owner|u:|rider|vapid|webhook)/.test(k)) store.set(`watts:u:${RIDER}:${k.slice(6)}`, v);
+  store.set(`watts:u:${RIDER}:claude-use:${month}`, JSON.stringify({ msgs: 24, input: 31000, cacheRead: 210000, cacheWrite: 46000, output: 9800 }));
+  store.set("watts:rider:" + RIDER, JSON.stringify({ name: "Demo Rider", athleteId: RIDER, accessToken: "demo", ...GARMIN, anthropicKey: "demo", anthropicSavedAt: "2026-12-01T00:00:00Z", consent: { v: CONSENT_V, at: "2026-12-23T00:00:00Z" } }));
+  store.set("watts:riders", JSON.stringify({ [RIDER]: { name: "Demo Rider", approved: true, at: "2026-11-01T00:00:00Z" } }));
+  store.set("watts:sid:" + (await sha256(RIDER_SID)), JSON.stringify({ athleteId: RIDER }));
 }
 const attr = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const askLinks = [];
@@ -912,7 +912,7 @@ const queue = ["/", ...wanted];
 const seen = new Set(queue);
 while (queue.length) {
   const route = queue.shift();
-  const res = await withSample(route, () => worker.fetch(new Request(ORIGIN + "/watts-next" + route, { headers: { cookie: "train_sid=" + (route === "/settings" || route === "/setup" ? RIDER_SID : SID) } }), env, {})); // no waitUntil: pages are worked out in full (no checks left for later)
+  const res = await withSample(route, () => worker.fetch(new Request(ORIGIN + "/watts-next" + route, { headers: { cookie: "watts_sid=" + (route === "/settings" || route === "/setup" ? RIDER_SID : SID) } }), env, {})); // no waitUntil: pages are worked out in full (no checks left for later)
   if (res.status !== 200) {
     console.warn("skip", route, res.status);
     continue;

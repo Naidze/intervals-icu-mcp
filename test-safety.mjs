@@ -1,4 +1,4 @@
-// Backups (src/db/backup.ts) and error alerts (src/train/alerts.ts). On Node's SQLite, and with WORKERD=1 on Cloudflare's
+// Backups (src/db/backup.ts) and error alerts (src/watts/alerts.ts). On Node's SQLite, and with WORKERD=1 on Cloudflare's
 // own local D1 and KV. The restore test is the real thing away from the live data: made-up riders are backed up from one
 // database and put back into another, empty one.
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -9,8 +9,8 @@ import { TABLES } from "./src/db/schema.js";
 import { wattsStore, putRow } from "./src/db/store.js";
 import { addRider, approve, allRiders } from "./src/db/riders.js";
 import { backupState, backupStep, listBackups, restore } from "./src/db/backup.js";
-import { deleteRiderData, removeRider } from "./src/train/rider.js";
-import { WATCH_CRON, cleanError, recentErrors, report, resetAlerts, watch } from "./src/train/alerts.js";
+import { deleteRiderData, removeRider } from "./src/watts/rider.js";
+import { WATCH_CRON, cleanError, recentErrors, report, resetAlerts, watch } from "./src/watts/alerts.js";
 import { fakeD1, inRequest, most } from "./test-d1.mjs";
 
 let n = 0;
@@ -46,9 +46,9 @@ const newEnv = async () => {
   const i = made++, db = mf ? mf.env["DB" + i] : fakeD1(), kv = mf ? mf.env["KV" + i] : fakeKV();
   const env = { WATTS_DB: db, CREDENTIALS_KEY: "secret-1", OWNER_EMAIL: "owner@example.com", EMAIL: { send: async (m) => void mails.push(m) }, kv };
   env.USERS = wattsStore(kv, db);
-  await env.USERS.get("train:plan");
+  await env.USERS.get("watts:plan");
   await putRow(db, { table: "app_state", id: ["kv-copy"] }, '{"started":1,"copied":0,"done":2}');
-  await env.USERS.get("train:plan");
+  await env.USERS.get("watts:plan");
   return env;
 };
 const q = async (env, sql, ...a) => (await env.WATTS_DB.prepare(sql).bind(...a).all()).results;
@@ -70,15 +70,15 @@ const fill = async (env, pre, level) => {
 // ---- backing up, and restoring into an empty database ----
 {
   const a = await newEnv();
-  await fill(a, "train:", "advanced");
-  await fill(a, "train:u:i2:", "beginner");
+  await fill(a, "watts:", "advanced");
+  await fill(a, "watts:u:i2:", "beginner");
   for (const [id, name] of [["i2", "Tomas"], ["i3", "Rūta"], ["i4", "Jonas"]]) await addRider(a.USERS, a.WATTS_DB, id, name, "2026-12-02");
   await approve(a.USERS, a.WATTS_DB, "i2", 10);
   await approve(a.USERS, a.WATTS_DB, "i4", 10);
-  await a.USERS.put("train:claude-key", "OWNERKEY");
-  await a.USERS.put("train:rider:i2", JSON.stringify({ accessToken: "TOKEN", garminKey: "GARMIN" }));
-  await a.USERS.put("train:sid:abc", '{"athleteId":"i2"}');
-  await a.USERS.put("train:u:i2:push", '{"subs":[{"endpoint":"https://push.example/1"}]}');
+  await a.USERS.put("watts:claude-key", "OWNERKEY");
+  await a.USERS.put("watts:rider:i2", JSON.stringify({ accessToken: "TOKEN", garminKey: "GARMIN" }));
+  await a.USERS.put("watts:sid:abc", '{"athleteId":"i2"}');
+  await a.USERS.put("watts:u:i2:push", '{"subs":[{"endpoint":"https://push.example/1"}]}');
   const was = { owner: await dump(a, "owner"), i2: await dump(a, "i2") };
 
   await inRequest("backup", () => backupStep(a, noFail, day("2026-12-24")));
@@ -96,17 +96,17 @@ const fill = async (env, pre, level) => {
   await restore(b, "backup:owner:2026-12-24");
   assert(out.rows === 405 && (await dump(b, "i2")) === was.i2 && (await dump(b, "owner")) === was.owner, "restored into an empty database, every row is the same, character for character");
   const r = await allRiders(b.USERS, b.WATTS_DB);
-  assert(r.i2.name === "Tomas" && r.i2.approved && JSON.parse(await b.USERS.get("train:u:i2:plan")).level === "beginner", "the rider is on the list again and the app reads their plan");
+  assert(r.i2.name === "Tomas" && r.i2.approved && JSON.parse(await b.USERS.get("watts:u:i2:plan")).level === "beginner", "the rider is on the list again and the app reads their plan");
   const all = JSON.stringify(await Promise.all(Object.keys(TABLES).map((t) => q(b, `SELECT * FROM ${t}`))));
   assert(!/OWNERKEY|TOKEN|GARMIN|push\.example|athleteId/.test(all), "sign-ins, access, keys and notification devices were never in the files");
 
   // Over newer data, and back again.
-  await a.USERS.put("train:u:i2:plan", '{"level":"newer"}');
-  await a.USERS.put("train:u:i2:kit", '["mat"]');
+  await a.USERS.put("watts:u:i2:plan", '{"level":"newer"}');
+  await a.USERS.put("watts:u:i2:kit", '["mat"]');
   const newer = await dump(a, "i2");
   await restore(a, "backup:i2:2026-12-24");
   assert((await dump(a, "i2")) === was.i2 && (await dump(a, "owner")) === was.owner, "over newer data: back as it was, and nobody else changes");
-  assert((await a.USERS.get("train:rider:i2")).includes("TOKEN") && (await a.USERS.get("train:claude-key")) === "OWNERKEY" && (await a.USERS.get("train:u:i2:push")), "their sign-in, keys and devices stay as they are");
+  assert((await a.USERS.get("watts:rider:i2")).includes("TOKEN") && (await a.USERS.get("watts:claude-key")) === "OWNERKEY" && (await a.USERS.get("watts:u:i2:push")), "their sign-in, keys and devices stay as they are");
   const before = (await listBackups(a)).i2.find((x) => x.length > 10);
   await restore(a, "backup:i2:" + before);
   assert((await dump(a, "i2")) === newer, "a restore can be undone");
@@ -137,7 +137,7 @@ const fill = async (env, pre, level) => {
   assert(!list.i2 && list.owner && (await dump(a, "i2")) === JSON.stringify(DATA.map(() => [])), "a rider who deletes their data is gone from the backups at once, others stay");
   // Back the same day, and approved again: their old backup is gone because they left, so that's no failure.
   assert(!("i2" in (await backupState(a.WATTS_DB))) && (await backupState(a.WATTS_DB)).owner.key, "nor is it remembered that they had one");
-  await fill(a, "train:u:i2:", "beginner");
+  await fill(a, "watts:u:i2:", "beginner");
   await addRider(a.USERS, a.WATTS_DB, "i2", "Tomas", "2026-12-27");
   await approve(a.USERS, a.WATTS_DB, "i2", 10);
   await backupStep(a, noFail, day("2026-12-27"));
@@ -148,7 +148,7 @@ const fill = async (env, pre, level) => {
   assert(gone.join() === "Checking a backup: That backup isn't there any more.", "a backup that goes missing while the rider is still here is reported");
   if (!mf) {
     const c = await newEnv();
-    await fill(c, "train:u:i2:", "beginner");
+    await fill(c, "watts:u:i2:", "beginner");
     await addRider(c.USERS, c.WATTS_DB, "i2", "Tomas", "2026-12-02");
     await approve(c.USERS, c.WATTS_DB, "i2", 10);
     const put = c.kv.put;
@@ -221,7 +221,7 @@ const fill = async (env, pre, level) => {
   // Through the Worker.
   let job;
   const raw = { ...env, USERS: env.kv, ADMIN_TOKEN: "admintok" };
-  await env.USERS.put("train:tabs", "[]");
+  await env.USERS.put("watts:tabs", "[]");
   await worker.scheduled({ cron: WATCH_CRON, scheduledTime: Date.now() }, raw, { waitUntil: (p) => (job = p) });
   await job;
   assert((await listBackups(raw)).owner?.length === 1 && (await q(env, "SELECT data FROM app_state WHERE name = 'ran:watch'")).length === 1, "the hourly run makes the backup");

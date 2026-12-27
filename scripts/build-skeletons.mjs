@@ -1,5 +1,5 @@
-// Takes the shapes a phone shows before it has seen a page itself (src/train/skel/shapes.json) from the demo's pages, with
-// the same code the app uses (src/train/skel/trace.js). Run `npm run skeletons` after a page's look changed a lot; a rider's
+// Takes the shapes a phone shows before it has seen a page itself (src/watts/skel/shapes.json) from the demo's pages, with
+// the same code the app uses (src/watts/skel/trace.js). Run `npm run skeletons` after a page's look changed a lot; a rider's
 // own phone keeps up by itself. Needs Playwright with Chromium, which isn't a dependency of this repo.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -35,7 +35,7 @@ try {
     r.writeHead(200, { "content-type": TYPES[extname(f)] || "application/octet-stream" }).end(readFileSync(f));
   }).listen(0);
   await new Promise((ok) => server.once("listening", ok));
-  const code = (await build({ entryPoints: [join(ROOT, "src/train/skel/trace.js")], bundle: true, format: "iife", globalName: "SKEL", write: false })).outputFiles[0].text;
+  const code = (await build({ entryPoints: [join(ROOT, "src/watts/skel/trace.js")], bundle: true, format: "iife", globalName: "SKEL", write: false })).outputFiles[0].text;
   const browser = await chromium.launch(), shapes = {};
   for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["wide", { width: 1280, height: 900 }]]) {
     const context = await browser.newContext({ viewport, isMobile: name === "phone", hasTouch: name === "phone" });
@@ -56,7 +56,7 @@ try {
   await browser.close();
   server.close();
   const lines = (o) => Object.keys(PAGES).map((k) => `    ${JSON.stringify(k)}: ${JSON.stringify(o[k])}`).join(",\n");
-  writeFileSync(join(ROOT, "src/train/skel/shapes.json"), `{\n${Object.entries(shapes).map(([n, o]) => `  "${n}": {\n${lines(o)}\n  }`).join(",\n")}\n}\n`);
+  writeFileSync(join(ROOT, "src/watts/skel/shapes.json"), `{\n${Object.entries(shapes).map(([n, o]) => `  "${n}": {\n${lines(o)}\n  }`).join(",\n")}\n}\n`);
   console.log(`shapes.json: ${Object.keys(PAGES).length} pages, two widths`);
 } finally {
   rmSync(dir, { recursive: true, force: true });

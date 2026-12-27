@@ -2,16 +2,16 @@
 // Runs with the database and with Workers KV alone.
 import { wattsStore } from "./src/db/store.js";
 import { fakeD1 } from "./test-d1.mjs";
-import { mergePlans } from "./src/train/merge.js";
-import { swap, updateRecord } from "./src/train/record.js";
-import { loadPlan, savePlan } from "./src/train/sync.js";
-import { runDaily } from "./src/train/daily.js";
-import { scopedKV, takeAI, AI_LIMITS, setRiderClaudeKey, saveRiderRecord } from "./src/train/rider.js";
-import { saveAccountToken, setGarminKey } from "./src/train/account.js";
-import { saveConsent } from "./src/train/consent.js";
-import { addDevice, dropDevices, loadPush, updatePush } from "./src/train/push.js";
-import { emptyUse, claudeUse, saveClaudeUse } from "./src/train/claude.js";
-import { generatePlan } from "./src/train/plan.js";
+import { mergePlans } from "./src/watts/merge.js";
+import { swap, updateRecord } from "./src/watts/record.js";
+import { loadPlan, savePlan } from "./src/watts/sync.js";
+import { runDaily } from "./src/watts/daily.js";
+import { scopedKV, takeAI, AI_LIMITS, setRiderClaudeKey, saveRiderRecord } from "./src/watts/rider.js";
+import { saveAccountToken, setGarminKey } from "./src/watts/account.js";
+import { saveConsent } from "./src/watts/consent.js";
+import { addDevice, dropDevices, loadPush, updatePush } from "./src/watts/push.js";
+import { emptyUse, claudeUse, saveClaudeUse } from "./src/watts/claude.js";
+import { generatePlan } from "./src/watts/plan.js";
 
 let n = 0;
 const assert = (ok, what) => { if (!ok) { console.error("FAIL:", what); process.exit(1); } n++; console.log("ok - " + what); };
@@ -53,18 +53,18 @@ for (const kind of ["database", "KV"]) {
   const kv = fakeKV(), db = kind === "database" ? fakeD1() : null;
   const top = db ? wattsStore(kv, db) : kv, env = { USERS: top, CREDENTIALS_KEY: "k" }, at = (what) => `${kind}: ${what}`;
   if (db) {
-    await top.get("train:plan"); // makes the tables
+    await top.get("watts:plan"); // makes the tables
     db.sql.exec(`INSERT INTO app_state (name, data, updated_at) VALUES ('kv-copy', '{"started":1,"copied":0,"done":2}', '')`);
-    await top.get("train:plan");
+    await top.get("watts:plan");
   }
   // ---- saving only over what was read ----
-  assert((await swap(env, "train:tabs", "1", null)) && !(await swap(env, "train:tabs", "2", null)) && !(await swap(env, "train:tabs", "2", "0")) && (await swap(env, "train:tabs", "2", "1")) && (await top.get("train:tabs")) === "2", at("a record is saved only over the one it was made from"));
-  await top.delete("train:tabs");
-  assert(!(await swap(env, "train:tabs", "3", "2")) && (await top.get("train:tabs")) === null, at("a deleted record doesn't come back"));
+  assert((await swap(env, "watts:tabs", "1", null)) && !(await swap(env, "watts:tabs", "2", null)) && !(await swap(env, "watts:tabs", "2", "0")) && (await swap(env, "watts:tabs", "2", "1")) && (await top.get("watts:tabs")) === "2", at("a record is saved only over the one it was made from"));
+  await top.delete("watts:tabs");
+  assert(!(await swap(env, "watts:tabs", "3", "2")) && (await top.get("watts:tabs")) === null, at("a deleted record doesn't come back"));
   if (db) {
-    await top.put("train:aiuse:2026-01-01", "{}", { expirationTtl: 60 });
+    await top.put("watts:aiuse:2026-01-01", "{}", { expirationTtl: 60 });
     db.sql.exec("UPDATE ai_usage SET expires_at = '2020-01-01 00:00:00'");
-    assert((await swap(env, "train:aiuse:2026-01-01", "{}", null, { expirationTtl: 60 })) && (await top.get("train:aiuse:2026-01-01")) === "{}", at("one past its time counts as none"));
+    assert((await swap(env, "watts:aiuse:2026-01-01", "{}", null, { expirationTtl: 60 })) && (await top.get("watts:aiuse:2026-01-01")) === "{}", at("one past its time counts as none"));
   }
 
   // ---- the plan ----
@@ -90,7 +90,7 @@ for (const kind of ["database", "KV"]) {
     now = await loadPlan(e);
     assert(now.id === "next" && now.level !== "advanced" && old.id === "next", at("a new plan isn't undone by a change to the old one"));
     now.level = "advanced";
-    await e.USERS.delete("train:plan");
+    await e.USERS.delete("watts:plan");
     await savePlan(e, now);
     assert((await loadPlan(e)) === null, at("an ended plan doesn't come back"));
   }
@@ -116,8 +116,8 @@ for (const kind of ["database", "KV"]) {
   }
 
   // ---- other records ----
-  const got = await Promise.all(Array.from({ length: 4 }, () => updateRecord(env, "train:learn", (r) => ({ n: (r?.n || 0) + 1 }))));
-  if (db) assert((await top.get("train:learn", "json")).n === 4 && got.length === 4, at("four counts at once are four"));
+  const got = await Promise.all(Array.from({ length: 4 }, () => updateRecord(env, "watts:learn", (r) => ({ n: (r?.n || 0) + 1 }))));
+  if (db) assert((await top.get("watts:learn", "json")).n === 4 && got.length === 4, at("four counts at once are four"));
   let used = 0;
   for (let i = 0; i < AI_LIMITS.plan + 2; i++) used += (await takeAI(env, "plan", TODAY)) ? 1 : 0;
   assert(used === AI_LIMITS.plan, at("the daily allowance ends where it should"));
@@ -133,7 +133,7 @@ for (const kind of ["database", "KV"]) {
   const each = [() => saveConsent(env, "i7", form), () => setGarminKey(env, "i7", "gkey"), () => setRiderClaudeKey(env, "i7", "ckey"), () => saveAccountToken(env, "i7", "t2", "S")];
   if (db) await Promise.all(each.map((f) => f()));
   else for (const f of each) await f();
-  const rec = await top.get("train:rider:i7", "json");
+  const rec = await top.get("watts:rider:i7", "json");
   assert(rec.consent && rec.garminKey.startsWith("enc:") && rec.anthropicKey.startsWith("enc:") && rec.name === "Seven", at("consent, keys and a new sign-in don't undo each other"));
   assert((await setGarminKey(env, "nobody", "k")) === false && (await saveConsent(env, "nobody", form)) === false, at("no record is made for someone who has none"));
   await addDevice(env, { endpoint: "https://fcm.googleapis.com/1", keys: { p256dh: "p", auth: "a" } }, null);

@@ -9,9 +9,10 @@
 import { BASE_PATH, MCP_BASE, OLD_HOST, WATTS_ALIASES, WATTS_HOST } from "./config.js";
 import type { Env } from "./types.js";
 
-// Where the training coach lives on a shared domain, and where it used to.
+// Where Watts Next lives on a shared domain.
 export const COACH_PATH = "/watts-next";
-const OLD_COACH_PATH = "/train";
+// The webhook's first address: an Intervals.icu app that still names it keeps sending rides until it's updated there.
+const OLD_WEBHOOK = "/train/webhook";
 const HOME = "https://" + WATTS_HOST;
 
 export const onWattsHost = (url: URL) => url.hostname === WATTS_HOST || WATTS_ALIASES.includes(url.hostname);
@@ -37,11 +38,7 @@ export function wattsRoute(request: Request, env: Env): { base: string; path: st
     const base = pre + COACH_PATH;
     const path = below(url.pathname, base);
     if (path != null) return (env.WATTS_MOVED === "1" && url.hostname === OLD_HOST && moved(request, path, url.search)) || { base, path };
-    // Its first address (/train): pages and links redirect to the next one. The webhook still works there, so an
-    // Intervals.icu app that still points at the old URL keeps sending rides until it's updated.
-    const old = below(url.pathname, pre + OLD_COACH_PATH);
-    if (old === "/webhook" && request.method === "POST") return { base, path: old };
-    if (old != null) return Response.redirect(url.origin + base + old + url.search, isRead(request) ? 301 : 308);
+    if (request.method === "POST" && url.pathname === pre + OLD_WEBHOOK) return { base, path: "/webhook" };
   }
   return null;
 }

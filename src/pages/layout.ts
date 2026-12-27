@@ -32,7 +32,7 @@ d.addEventListener('click',function(e){if(e.target===d)d.close();});})();
 </script>`;
 
 // The logo, name and headline have the sizes and places of the Watts Next welcome page (.w-hero in
-// src/train/styles/components/welcome.css), so change them together.
+// src/watts/styles/components/welcome.css), so change them together.
 // A green top with a pitch, a form card and, on wide screens, the example chat beside it: /join and the sign-in page.
 export const HERO_CSS = `${CHAT_CSS}
 .hero{overflow:hidden}.hero .bar,.in{max-width:1040px;margin:0 auto;padding-left:20px;padding-right:20px}.hero .bar{padding-top:24px;padding-bottom:0}

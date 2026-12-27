@@ -1,7 +1,7 @@
 // Makes the still pictures of the exercise lists: public/watts-next/athlete/stills/<man|woman>/<exercise>.webp, cut out
 // on nothing so they fit the light and the dark theme. Run it after changing a pose, the body or the equipment:
 //   npm run css && node scripts/athlete/stills.mjs [exercise ...]      (needs Playwright with Chromium)
-// It also writes down where each picture belongs in the moving view (src/train/figure/real/places.json).
+// It also writes down where each picture belongs in the moving view (src/watts/figure/real/places.json).
 // Then run `npm run css` again, for the new version in the files' addresses.
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -13,7 +13,7 @@ import { build } from "esbuild";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../.."), FILES = join(ROOT, "public/watts-next/athlete"), only = process.argv.slice(2);
 const js = (await build({
-  stdin: { contents: `export { studio } from "./real/studio.js"; export { MOVES } from "./poses.ts"; export { bounds, jointsAt } from "./body.ts"; export { pixels } from "./real/frame.js";`, resolveDir: join(ROOT, "src/train/figure") },
+  stdin: { contents: `export { studio } from "./real/studio.js"; export { MOVES } from "./poses.ts"; export { bounds, jointsAt } from "./body.ts"; export { pixels } from "./real/frame.js";`, resolveDir: join(ROOT, "src/watts/figure") },
   bundle: true, format: "esm", write: false,
 })).outputFiles[0].text;
 const server = createServer((q, r) => {
@@ -27,7 +27,7 @@ const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=sw
 // The biggest a list shows them (150 px high), at two pixels to one.
 const HIGH = 300, WIDE = 420;
 let bytes = 0, count = 0;
-const PLACES = join(ROOT, "src/train/figure/real/places.json"), places = existsSync(PLACES) ? JSON.parse(readFileSync(PLACES, "utf8")) : { man: {}, woman: {} };
+const PLACES = join(ROOT, "src/watts/figure/real/places.json"), places = existsSync(PLACES) ? JSON.parse(readFileSync(PLACES, "utf8")) : { man: {}, woman: {} };
 await Promise.all(["man", "woman"].map(async (who) => {
   const page = await browser.newPage();
   page.on("pageerror", (e) => { throw e; });

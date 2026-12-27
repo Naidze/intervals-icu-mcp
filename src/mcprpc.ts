@@ -1,5 +1,5 @@
 // The MCP server's answers to JSON-RPC messages: which tools there are (tools/list) and running one (tools/call).
-// Two callers: the connector's HTTP transport (mcp.ts) and Watts Next's coach (train/coachtools.ts), an MCP client
+// Two callers: the connector's HTTP transport (mcp.ts) and Watts Next's coach (watts/coachtools.ts), an MCP client
 // that takes its tools from here. So this file knows nothing about whose records the access came from.
 
 import { SERVER_INFO, SUPPORTED_VERSIONS } from "./config.js";

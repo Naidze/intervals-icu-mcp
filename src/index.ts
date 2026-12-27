@@ -27,27 +27,31 @@ import { copyState, copyStep } from "./db/copy.js";
 import { migrate, upToDate } from "./db/migrate.js";
 import { copyDone, readRows, tidy, wattsStore } from "./db/store.js";
 import { finishIntervalsSignIn } from "./intervals/oauth.js";
-import { liveAnswer, wantsLive } from "./train/live.js";
-import { handleTrain, scheduledTrain } from "./train/index.js";
-import { finishWattsSignIn } from "./train/signin.js";
+import { liveAnswer, wantsLive } from "./watts/live.js";
+import { handleWatts, scheduledWatts } from "./watts/index.js";
+import { finishWattsSignIn } from "./watts/signin.js";
 import { privacyPage } from "./pages/privacy.js";
 import { termsPage } from "./pages/terms.js";
-import { WATCH_CRON, checkJobs, lateJobs, ran, report, watch } from "./train/alerts.js";
-import { HOURLY_CRON } from "./train/notify.js";
+import { WATCH_CRON, checkJobs, lateJobs, ran, report, watch } from "./watts/alerts.js";
+import { HOURLY_CRON } from "./watts/notify.js";
 import { backupStep } from "./db/backup.js";
 import { sorry } from "./sorry.js";
 import { video } from "./video.js";
 import { withHeaders } from "./headers.js";
+import { withOldNames } from "./db/oldnames.js";
 import type { Env } from "./types.js";
 
 // With the Watts Next database, its records are read and saved there; the rest of env.USERS is KV as before.
-const withDb = (env: Env, ctx?: ExecutionContext): Env => (env.WATTS_DB && env.USERS ? { ...env, USERS: wattsStore(env.USERS, env.WATTS_DB, ctx) as any } : env);
+const withDb = (env: Env, ctx?: ExecutionContext): Env => {
+  if (!env.USERS) return env;
+  const kv = withOldNames(env.USERS);
+  return { ...env, USERS: env.WATTS_DB ? wattsStore(kv, env.WATTS_DB, ctx) : kv };
+};
 
 // Both sides with a way to the other (src/bridge/links.ts). The connector is its own Worker where wrangler.toml binds one
 // as MCP; everywhere else (previews, tests, and until it has moved) it runs in here.
 export function joined(env: Env, ctx?: ExecutionContext): Env {
-  const e = withDb(env, ctx);
-  const both = e === env ? { ...env } : e;
+  const both = { ...withDb(env, ctx) };
   both.MCP = env.MCP || mcpLink(both);
   both.WATTS = wattsLink(both, ctx);
   return both;
@@ -71,7 +75,7 @@ async function storageStatus(env: Env) {
 export default {
   // Cron trigger (wrangler.toml [triggers]): the training coach's daily plan update.
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    const db = env.WATTS_DB, kv = env.USERS;
+    const db = env.WATTS_DB, kv = withOldNames(env.USERS);
     // The database's own chores afterwards: more of the copy from KV, and at 03:00 UTC old rows out.
     const watching = event.cron === WATCH_CRON;
     const early = new Date(event.scheduledTime || Date.now()).toISOString().slice(11, 13) === "03";
@@ -82,7 +86,7 @@ export default {
         if (watching) {
           await watch(e2);
           await backupStep(e2, (what, e) => report(e2, what, e));
-        } else await scheduledTrain(e2, event.cron);
+        } else await scheduledWatts(e2, event.cron);
         if (db) await ran(db, job);
         // Each of the two hourly jobs looks whether the other still runs.
         if (db && job === "hourly") await checkJobs(e2);
@@ -123,7 +127,7 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
   const coach = wattsRoute(request, env);
   if (coach instanceof Response) return coach;
   if (coach) {
-    if (env.WATTS_DB && !copyDone(env.WATTS_DB)) ctx?.waitUntil?.(copyStep(env.USERS, env.WATTS_DB).catch((e) => report(env, "Copying to the database", e)));
+    if (env.WATTS_DB && !copyDone(env.WATTS_DB)) ctx?.waitUntil?.(copyStep(withOldNames(env.USERS), env.WATTS_DB).catch((e) => report(env, "Copying to the database", e)));
     if (env.WATTS_DB && !upToDate(env.WATTS_DB)) ctx?.waitUntil?.(migrate(env.WATTS_DB).catch((e) => report(env, "Updating the database's tables", e)));
     if (coach.path === "/storage") return storageStatus(env);
     env = joined(env, ctx);
@@ -135,7 +139,7 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
       const done = await finishIntervalsSignIn(env, request);
       return finishWattsSignIn(env, done.payload?.purpose === "watts" ? done : { error: "That sign-in wasn't started here." }, ctx);
     }
-    return handleTrain(request, env, coach.base, coach.path, ctx);
+    return handleWatts(request, env, coach.base, coach.path, ctx);
   }
   // The connector: its own Worker when there is one (env.MCP), whichever address the request came in at.
   if (env.MCP?.fetch) return env.MCP.fetch(request);

@@ -1,12 +1,12 @@
 // Riders other than the owner, one row each (table riders), so two changes at the same moment can't overwrite each
-// other. In KV they were one record, train:riders = { <athleteId>: { name, joined, seen, approved } }: it's read in
+// other. In KV they were one record, watts:riders = { <athleteId>: { name, joined, seen, approved } }: it's read in
 // once, and kept up to date as the backup (KV_BACKUP).
 
 import type { D1Database } from "@cloudflare/workers-types";
 import { withTables, type Place } from "./schema.js";
 import { KV_BACKUP, putRow, readRows } from "./store.js";
 
-export const RIDERS_KEY = "train:riders";
+export const RIDERS_KEY = "watts:riders";
 const READ_IN: Place = { table: "app_state", id: ["riders-copied"] };
 const ready = new WeakSet<object>();
 

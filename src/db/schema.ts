@@ -1,8 +1,8 @@
 // The Watts Next database (Cloudflare D1, named "watts-next", binding WATTS_DB): its tables, and which table each of
 // the code's keys lives in.
 //
-// The code keeps addressing its data by key (train:plan, train:checkin:<date>, and train:u:<athleteId>:... for riders
-// other than the owner, see src/train/rider.ts); src/db/store.ts turns a key into a row here. `data` is what the code
+// The code keeps addressing its data by key (watts:plan, watts:checkin:<date>, and watts:u:<athleteId>:... for riders
+// other than the owner, see src/watts/rider.ts); src/db/store.ts turns a key into a row here. `data` is what the code
 // saved: JSON, or a short text; the other columns are for reading. Credentials in it are encrypted as before (sealSecret).
 //
 // Not here, still in Workers KV: the connector's own sign-in data (user:, athlete:, oauth_*:, ioauth:, garmin_token:,
@@ -34,7 +34,7 @@ const RIDERS = `CREATE TABLE IF NOT EXISTS riders (
   rider_id TEXT PRIMARY KEY, name TEXT NOT NULL, joined TEXT NOT NULL, seen TEXT NOT NULL, approved INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID`;
 
-// What went wrong, one row per kind of error, for the emails to the owner (src/train/alerts.ts). No rider's name or id.
+// What went wrong, one row per kind of error, for the emails to the owner (src/watts/alerts.ts). No rider's name or id.
 // times: since it last was quiet for a day. told_at: when the owner was last emailed about it.
 export const ERRORS = `CREATE TABLE IF NOT EXISTS errors (
   kind TEXT PRIMARY KEY, what TEXT NOT NULL, message TEXT NOT NULL, times INTEGER NOT NULL, first_at TEXT NOT NULL, last_at TEXT NOT NULL, told_at TEXT
@@ -116,8 +116,8 @@ export interface Place {
 }
 
 // Short-lived copies and counters that stay in KV.
-export const KV_ONLY = ["train:garmin:", "train:icu:", "train:athlete", "train:ai-cool", "train:ai-out", "train:webhook:state"];
-const kvOnly = (k: string) => KV_ONLY.some((p) => (p.endsWith(":") ? k.startsWith(p) : k === p || k === p + "-why"));
+export const KV_ONLY = ["watts:garmin:", "watts:icu:", "watts:athlete", "watts:ai-cool", "watts:ai-out", "watts:webhook:state"];
+export const kvOnly = (k: string) => KV_ONLY.some((p) => (p.endsWith(":") ? k.startsWith(p) : k === p || k === p + "-why"));
 
 const OWNER = "owner"; // rider_id of the owner, whose keys carry no athlete id
 const SETTINGS = new Set(["tabs", "kit", "figure", "gym", "weights", "runpace", "runby", "rideby", "hrzones", "hrbefore", "thrskip", "gftp", "claude-key", "brain", "suggest", "start", "learn", "wear", "garmin-seen"]);
@@ -125,8 +125,8 @@ const SHARED_STATE = new Set(["owner", "vapid", "garmin-off", "webhook:link", "w
 
 // Where a key's data is in the database; null for a key that stays in KV.
 export function placeOf(key: string): Place | null {
-  if (typeof key !== "string" || !key.startsWith("train:")) return null;
-  let rest = key.slice("train:".length), rider = OWNER;
+  if (typeof key !== "string" || !key.startsWith("watts:")) return null;
+  let rest = key.slice("watts:".length), rider = OWNER;
   if (rest.startsWith("u:")) {
     const end = rest.indexOf(":", 2);
     if (end < 0) return null;
@@ -137,7 +137,7 @@ export function placeOf(key: string): Place | null {
     if (rest.startsWith("rider:")) return { table: "accounts", id: [rest.slice(6)] };
     if (SHARED_STATE.has(rest)) return { table: "app_state", id: [rest] };
   }
-  if (!rider || kvOnly("train:" + rest)) return null;
+  if (!rider || kvOnly("watts:" + rest)) return null;
   if (rest === "plan") return { table: "plans", id: [rider] };
   if (rest === "push") return { table: "notification_settings", id: [rider] };
   if (rest === "chat") return { table: "chats", id: [rider] };
