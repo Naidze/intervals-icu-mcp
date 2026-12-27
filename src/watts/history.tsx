@@ -24,13 +24,16 @@ export type Depth = "more" | "year" | "short";
 export interface History {
   depth: Depth;
   at: number; // when that was last looked up
-  asked?: Day; // opened Garmin's export page from here
+  asked?: Day; // opened Garmin's export page from here, or said they had asked already
+  before?: true; // asked without us, so the real day isn't known
   next?: Day; // when Today asks about the email
   pasted?: Day; // gave Intervals.icu the link
   seen?: true; // knows the old workouts are in
+  told?: true; // answered whether they had asked Garmin already, or doesn't want reminders
 }
 const YEAR_AT = 300, MORE_AT = 400; // days back; Garmin's own year ends in between
 const FIRST_ASK = 2, NEXT_ASK = 3; // days
+const HERE_ASK = 1; // the email is in, but the link wasn't pasted
 const LATE = 30; // Garmin's own limit for an export
 const DAY_MS = 86400e3, SOON_MS = 3 * 3600e3;
 
@@ -65,17 +68,27 @@ export async function lookHistory(env: Env, owner: any, links: Link[] | null | u
   return to;
 }
 
-/** The buttons: asked (Garmin's page was opened), later (no email yet), pasted, seen, stop. */
+// Riders who came before the history step went live may have asked Garmin on their own; later ones have it in Set up.
+const LIVE = "2026-12-28";
+/** Whether Today may ask that. start: their first steps (none for the owner and the earliest riders). */
+export const wasHere = (start: { at?: string } | null | undefined) => !start?.at || start.at < LIVE;
+const askBefore = (h: History) => h.depth !== "more" && !h.asked && !h.told;
+/** What Today looks up after the page has gone out: an import on its way, or whether there's anything to ask. */
+export const lookLater = (h: History | null, here: boolean, links: Link[] | null | undefined) => lookDue(h) && (h?.asked ? !h.seen : here && hasGarmin(links) && (!h || askBefore(h)));
+
+/** The buttons: waiting (asked Garmin without us), here (the same, and the email is in), none (didn't ask), asked (Garmin's page was opened), later (no email yet), pasted, seen, stop. */
 export async function historyAction(env: Env, form: any, today: Day) {
   const what = String(form.get("do") || ""), h = await loadHistory(env);
   if (!h) return;
   let to: History | null = null;
   if (what === "asked" && h.depth !== "more") to = { depth: h.depth, at: h.at, asked: today, next: addDays(today, FIRST_ASK) };
+  if ((what === "waiting" || what === "here") && !h.asked && h.depth !== "more") to = { depth: h.depth, at: h.at, asked: today, before: true, next: addDays(today, what === "here" ? HERE_ASK : NEXT_ASK) };
+  if (what === "none" && !h.asked) to = { ...h, told: true };
   if (what === "later" && h.asked) to = { ...h, next: addDays(today, NEXT_ASK) };
   // Looked up again soon: the first old workouts can be in within the hour.
   if (what === "pasted" && h.asked) to = { depth: h.depth, at: h.at, asked: h.asked, pasted: today };
   if (what === "seen") to = { ...h, seen: true };
-  if (what === "stop") to = { depth: h.depth, at: h.at };
+  if (what === "stop") to = { depth: h.depth, at: h.at, told: true };
   if (!to) return;
   await save(env, to);
   const mail = to.next;
@@ -107,9 +120,10 @@ export async function tellMail(env: Env, today: Day, hour: number) {
 
 // ---------- on Today ----------
 
-/** Asks about the email when it's time, and says so when the old workouts are in. */
-export function HistoryCard({ base, h, today }: { base: string; h: History | null; today: Day }) {
-  if (!h?.asked || h.seen) return null;
+/** Asks about the email when it's time, and says so when the old workouts are in. here: rode with us before the history
+ *  step was there (wasHere), so asked once whether Garmin's export is on its way already. */
+export function HistoryCard({ base, h, today, here = false }: { base: string; h: History | null; today: Day; here?: boolean }) {
+  if (!h || h.seen) return null;
   const card = (title: string, text: Child, buttons: Child) => (
     <section class="fsteps news" aria-labelledby="hist-h">
       <p class="eyebrow">Garmin history</p>
@@ -118,6 +132,22 @@ export function HistoryCard({ base, h, today }: { base: string; h: History | nul
       <form method="post" action={`${base}/history`}>{buttons}</form>
     </section>
   );
+  if (!h.asked)
+    return here && askBefore(h)
+      ? card("Waiting for your Garmin export?", "If you've asked Garmin for your old workouts, Watts Next can remind you about the email and show you the last two steps.", (
+          <>
+            <button class="small" type="submit" name="do" value="here">
+              It's here
+            </button>
+            <button class="ghost small" type="submit" name="do" value="waiting">
+              Still waiting
+            </button>
+            <button class="ghost small" type="submit" name="do" value="none">
+              Didn't ask
+            </button>
+          </>
+        ))
+      : null;
   if (h.depth === "more")
     return card("Your older workouts are in", "Your training from more than a year ago is here now. Your fitness, progress and year in review count it by themselves.", (
       <button class="small" type="submit" name="do" value="seen">
@@ -126,7 +156,7 @@ export function HistoryCard({ base, h, today }: { base: string; h: History | nul
     ));
   if (h.pasted || !h.next || h.next > today) return null;
   const late = today > addDays(h.asked, LATE);
-  return card(late ? "Still no email from Garmin?" : "Is Garmin's email in?", late ? "It should have come by now. Look in your spam folder, or ask Garmin again." : `You asked for your Garmin history on ${on(h.asked)}. Once the email is there, two quick steps are left.`, (
+  return card(late ? "Still no email from Garmin?" : "Is Garmin's email in?", late ? "It should have come by now. Look in your spam folder, or ask Garmin again." : `${h.before ? "You're waiting for your Garmin history." : `You asked for your Garmin history on ${on(h.asked)}.`} Once the email is there, two quick steps are left.`, (
     <>
       <a class="btn small" href={`${base}/setup#history`}>
         {late ? "Ask again" : "It's here"}
@@ -167,13 +197,27 @@ const Ask = ({ base }: { base: string }) => (
   </>
 );
 
+/** For an export they asked for without us: the same steps and reminders from here on. */
+const Asked = ({ base }: { base: string }) => (
+  <form class="actrow" method="post" action={`${base}/history`}>
+    <input type="hidden" name="back" value="setup" />
+    <span>
+      <b>Already asked Garmin?</b>
+      <small>See the last two steps and get a reminder</small>
+    </span>
+    <button class="ghost small" type="submit" name="do" value="waiting">
+      I have
+    </button>
+  </form>
+);
+
 export function HistoryStep({ base, h }: { base: string; h: History }) {
   if (h.depth === "more") return <p class="ok">Your training from more than a year ago is here. There's nothing left to do.</p>;
   if (h.pasted) return <p>You pasted the link on {on(h.pasted)}. Intervals.icu brings everything in by itself. With many years of training that can take more than a day, and Today tells you when it's there.</p>;
   if (h.asked)
     return (
       <>
-        <p>You opened Garmin's page on {on(h.asked)}. When the email from Garmin is in:</p>
+        <p>{h.before ? "You've asked Garmin for your history." : `You opened Garmin's page on ${on(h.asked)}.`} When the email from Garmin is in:</p>
         <Steps
           steps={[
             <><b>Copy the download link</b> in it: hold it on a phone, right-click it on a computer. Don't download the file, it's often too big to upload.</>,
@@ -201,6 +245,7 @@ export function HistoryStep({ base, h }: { base: string; h: History }) {
       <>
         <p>About a year of your training is here. That's enough for your plan and your fitness. Want the older years too, to look back on? Garmin sends them on request.</p>
         <Ask base={base} />
+        <Asked base={base} />
       </>
     );
   return (
@@ -216,6 +261,7 @@ export function HistoryStep({ base, h }: { base: string; h: History }) {
       <OpenRow title="Want the older years too?" sub="Only to look back on, your plan doesn't need them" button="How">
         <Ask base={base} />
       </OpenRow>
+      <Asked base={base} />
     </>
   );
 }
