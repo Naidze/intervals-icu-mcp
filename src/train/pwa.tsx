@@ -7,6 +7,7 @@
 import { WATTS_HOST } from "../config.js";
 import { SW_PAGES } from "./pagecache.js";
 import { FIGURE_JS } from "./figure/figure.gen.js";
+import { SKEL_JS } from "./skel/skel.gen.js";
 import { ICON_180, ICON_192, ICON_512 } from "./icons.js";
 
 // Icons are cached for a week, so a new drawing needs a new address: raise this when the icon changes.
@@ -118,6 +119,8 @@ export function pwaResponse(base: string, path: string, method: string) {
   // The 3D athlete (figure/): its address carries a version, so browsers keep it for good.
   if (path === "/figure.js")
     return new Response(FIGURE_JS, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=31536000, immutable" } });
+  // The skeletons (skeleton.ts), the same way.
+  if (path === "/skel.js") return new Response(SKEL_JS, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=31536000, immutable" } });
   if (path === "/offline") return new Response(OFFLINE(base), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
   if (path === "/icon-192.png") return png(ICON_192);
   if (path === "/icon-512.png") return png(ICON_512);

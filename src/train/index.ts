@@ -80,7 +80,7 @@ import type { Env, Plan, Workout } from "../types.js";
 const DAILY = "Updating a plan for today", MORNING = "The morning update of a plan";
 
 // Answered without a sign-in: nothing to read ahead for.
-const PUBLIC_GET = new Set(["/offline", "/connect", "/figure.js", "/sw.js", "/manifest.webmanifest"]);
+const PUBLIC_GET = new Set(["/offline", "/connect", "/figure.js", "/skel.js", "/sw.js", "/manifest.webmanifest"]);
 // What every page reads: the plan and the settings loadPlan reads with it, the athlete info, the phone tabs (side
 // nav) and the owner's saved Claude key.
 const PAGE_KEYS = ["train:plan", "train:athlete", "train:runpace", "train:runby", "train:rideby", "train:hrzones", "train:tabs", "train:claude-key"];
