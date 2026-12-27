@@ -4,6 +4,8 @@
 //   best    a ride just uploaded holds the best power for a duration in at least two months
 //   week    Sunday evening: how the week went and what the next one is about
 // The texts are written from the plan and the data by rules, not by an AI: they're always right and cost nothing.
+// Every message is built the same way (rows): the title is the news, then one fact per line with its name in front
+// ("Today: Sweet spot 2×20, 73 min"). The most useful line comes first: a closed notification on Android shows only that.
 // Riders without a device signed up cost one KV read per run and nothing else.
 
 import { report } from "./alerts.js";
@@ -23,6 +25,8 @@ export const HOURLY_CRON = "0 * * * *";
 
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const mins = (secs: number) => (secs >= 5400 ? hm(secs) : `${Math.round(secs / 60)} min`);
+// A workout by name and length, once when the name has the length in it ("Endurance 2h30 with sweet spot finish").
+export const named = (w: { name: string; duration: number }) => (w.name.includes(String(mins(w.duration))) ? w.name : `${w.name}, ${mins(w.duration)}`);
 export const dayName = (d: Day) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
 const monthName = (d: Day) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" });
 export const daysApart = (a: Day, b: Day) => Math.round((Date.parse(b) - Date.parse(a)) / 86400e3);
@@ -33,6 +37,10 @@ export function short(text: string, max = 170) {
   const end = cut.lastIndexOf(". ");
   return end > 40 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" ")) + "…";
 }
+
+// The lines of a message: [name, what it says], or a line of its own. Empty ones are left out.
+type Row = [name: string, text: string | null | undefined | false] | string | null | undefined | false;
+export const rows = (...list: Row[]) => list.map((r) => (Array.isArray(r) ? (r[1] ? `${r[0]}: ${r[1].replace(/\.$/, "")}` : "") : r)).filter(Boolean).join("\n");
 
 export const localHour = (tz: string, d = new Date()) => {
   try {
@@ -102,7 +110,7 @@ export function changeMessage(plan: Plan, before: TodayState, today: Day): Messa
   const bad: string[] = easier ? (r?.reasons || []).filter((x: any) => x.delta < 0).map((x: any) => String(x.text)) : [];
   const line = (plan.log || []).find((l) => l.at === today && l.date === today)?.text || "";
   const said = plainDates(line, today).split(/(?<=[.!?])\s+/).filter((x) => x && !/^(Changed .+ from .+ to .+|Back to .+ \(was .+\)|(Eased|Swapped) today's .+|Today is a rest day instead of .+)\.$/.test(x)).join(" ");
-  const why = bad.length ? cap(bad.slice(0, 2).map((t) => t.replace(/^([^,]+), (.+)$/, "$1 ($2)")).join(", ")) + "." : said;
+  const why = bad.length ? cap(bad.slice(0, 2).map((t) => t.replace(/^([^,]+), (.+)$/, "$1 ($2)")).join(", ")) : said;
 
   const title = !now ? "Rest day today"
     : !old ? `You have a ${word} today`
@@ -110,13 +118,13 @@ export function changeMessage(plan: Plan, before: TodayState, today: Day): Messa
     : easier ? `Easier ${word} today`
     : "New plan for today";
   let what: string;
-  if (!now) {
+  if (now) what = rows(["Now", named(now)], old && ["Was", `${old.name}${easier ? " (tap to keep it)" : ""}`]);
+  else {
     const moved = allSessions(plan).find((s) => s.date > today && s.status === "planned" && s.workoutId === old!.id && s.date <= addDays(today, 7));
-    what = moved ? `${old!.name} moves to ${dayName(moved.date)}.` : `${old!.name} is off.`;
-  } else what = old ? `${now.name} (${mins(now.duration)}) instead of ${old.name}.` : `${now.name}, ${mins(now.duration)}.`;
-  const end = easier && now ? " Tap to keep the harder one." : "";
+    what = moved ? rows(["Moved", `${old!.name}, to ${dayName(moved.date)}`]) : rows(["Off", old!.name]);
+  }
   // What changed always fits; the reason is cut to the room left.
-  return { title, body: `${why ? short(why, 110) + " " : ""}${what}${end}`, path: now ? "/" : `/day/${today}`, tag: "change" };
+  return { title, body: rows(what, ["Why", why && short(why, 110)]), path: now ? "/" : `/day/${today}`, tag: "change" };
 }
 
 // The daily run for a rider who isn't looking (the morning cron, a new activity): tells them when it changed today's
@@ -190,10 +198,10 @@ export function bestMessage(data: any, today: Day, names: Record<string, string>
     const name = names[ride.id];
     return {
       id: ride.id,
-      line: `Best ${top.name} ${top.since}: ${Math.round(top.watts)} W.`, // inside the message about the workout
+      line: rows(["New best", `${top.inText}, ${Math.round(top.watts)} W (best ${top.since})`]), // inside the message about the workout
       msg: {
         title: `Best ${top.name} ${top.since}`,
-        body: `${Math.round(top.watts)} W${name ? ` in ${name}` : ""}.${next ? ` Your ${next.inText} was a best too: ${Math.round(next.watts)} W.` : ""} Strong work!`,
+        body: rows(["Power", `${Math.round(top.watts)} W for ${top.inText}`], ["Workout", name], next && ["Also a best", `${Math.round(next.watts)} W for ${next.inText}`], "Strong work!"),
         path: onDayPage ? `/day/${ride.day}` : "/",
         tag: "best-" + ride.id,
       },
@@ -241,32 +249,32 @@ export function weekMessage(plan: Plan | null, acts: any[], today: Day): Message
     const longer = before.filter((a) => (Number(a.moving_time) || 0) >= top).map(day).sort().pop();
     const weeks = Math.floor(daysApart(longer || before.map(day).sort()[0], today) / 7);
     if (weeks >= 4) {
-      longest = `Longest ${word} in ${weeks >= 8 ? "two months" : `${weeks} weeks`}: ${mins(top)}.`;
+      longest = rows([`Longest ${word}`, `${mins(top)}, a ${weeks >= 8 ? "2-month" : `${weeks}-week`} best`]);
       break;
     }
   }
-  const total = done.length ? `${plural(done.length, "session")}, ${mins(time)} in all.` : "";
+  const total = done.length ? rows(["Done", `${plural(done.length, "session")}, ${mins(time)}`]) : "";
 
   const week = plan ? weekOf(plan, today) : null;
-  if (!plan || !week) return done.length ? { title: `Your week: ${mins(time)}`, body: `${plural(done.length, "session")} done. ${longest}`.trim(), path: "/progress", tag: "week" } : null;
+  if (!plan || !week) return done.length ? { title: `Your week: ${mins(time)}`, body: rows(["Done", plural(done.length, "session")], longest), path: "/progress", tag: "week" } : null;
 
   // Due: every session but the rest days the coach gave (as Progress counts them).
   const due = week.sessions.filter((s) => !notDue(s));
   const did = due.filter((s) => s.status === "done").length;
   const next = plan.weeks.find((w) => w.start === addDays(week.start, 7));
-  let ahead = "That was the last week of your plan.";
+  let ahead = "That was the last week of your plan";
   if (next) {
     const list = next.sessions.filter((s) => s.status === "planned" && workoutById(s.workoutId));
     const key = [...list].sort((a, b) => workoutById(b.workoutId).tss - workoutById(a.workoutId).tss)[0];
     const event = plan.goal?.date && plan.goal.date >= next.start && plan.goal.date <= addDays(next.start, 6);
-    ahead = event ? `Next week is the big one: ${plan.goal.name || "your event"} on ${dayName(plan.goal.date!)}.`
-      : next.recovery ? "Next week is easier on purpose, so the work can sink in."
-      : key ? `Next week: ${plural(list.length, "session")}, ${mins(weekTime(next))}, with ${workoutById(key.workoutId).name} on ${dayName(key.date)}.`
-      : "Nothing is planned for next week yet.";
+    ahead = event ? rows(["Next week", `the big one, ${plan.goal.name || "your event"} on ${dayName(plan.goal.date!)}`])
+      : next.recovery ? rows(["Next week", "easier on purpose, so the work can sink in"])
+      : key ? rows(["Next week", `${plural(list.length, "session")}, ${mins(weekTime(next))}`], ["Key workout", `${workoutById(key.workoutId).name} on ${dayName(key.date)}`])
+      : rows(["Next week", "nothing planned yet"]);
   }
   return {
     title: due.length && did ? `Your week: ${did} of ${due.length} done` : done.length ? `Your week: ${mins(time)}` : "A quiet week",
-    body: [longest || total, ahead].filter(Boolean).join(" "),
+    body: rows(total, longest, ahead),
     path: "/plan",
     tag: "week",
   };
