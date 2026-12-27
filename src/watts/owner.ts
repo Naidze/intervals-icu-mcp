@@ -8,6 +8,7 @@ import { isOwner, readAccount } from "./account.js";
 import { listRiders, riderRecord } from "./rider.js";
 import { ownTops, ownZones, savedZones } from "./hrmodels.js";
 import { getQuiet, putChanged, steady } from "./kvquiet.js";
+import { linksOf } from "./devices.js";
 import type { Env } from "../types.js";
 
 export async function getOwner(env: Env) {
@@ -64,7 +65,7 @@ async function fetchAthlete(env: Env, owner: any) {
   const info = {
     id: a?.id || null, name: a?.name || owner.name, timezone: a?.timezone || "UTC", sex: a?.sex || null, ftp: ride.ftp || ride.indoor_ftp || null,
     runPace: run.threshold_pace > 0 ? run.threshold_pace : null, runLthr: lthr, rideLthr: ride.lthr || null, runHr: hrZonesOf(run, ride, list), rideHr: hrZonesOf(ride, run, list),
-    sendsTo: sendsTo(a), runMax: maxHr(run) || maxHr(list.find(maxHr)), rideMax: maxHr(ride) || maxHr(list.find(maxHr)), v: INFO_V, at: Date.now(),
+    sendsTo: sendsTo(a), links: linksOf(a), runMax: maxHr(run) || maxHr(list.find(maxHr)), rideMax: maxHr(ride) || maxHr(list.find(maxHr)), v: INFO_V, at: Date.now(),
   };
   // Written only when something in it changed (FTP, zones, ...): the hourly re-read alone only moves `at` (kvquiet.ts).
   // The copy kept a month is written again once a week anyway, so it doesn't expire while nothing changes.
@@ -86,7 +87,7 @@ function sendsTo(a: any) {
 
 const INFO_FRESH_MS = 3600 * 1000;
 const INFO_VOLATILE = ["at"];
-const INFO_V = 6;
+const INFO_V = 7;
 const maxHr = (s: any) => (s?.max_hr > 100 && s.max_hr < 240 ? Math.round(s.max_hr) : null);
 
 // The rider's heart rate zones for a sport: its own settings' zones, else the other's, else any sport's. Intervals.icu
