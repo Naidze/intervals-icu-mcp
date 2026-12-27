@@ -1,7 +1,7 @@
 // The Coach page: chat with the AI coach (ai-config.js) about your training; it can move, swap and skip rides for you.
 
 import { thrOn } from "./place.js";
-import { report } from "./alerts.js";
+import { calendarFailed, report } from "./alerts.js";
 import { AI_LIMITS } from "./rider.js";
 import { plainDates } from "../util.js";
 import { logChanges } from "./adapt.js";
@@ -411,7 +411,7 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
       reply({ text: draft ? [out.changes.length ? out.reply : "", draftReply(draft, today)].filter(Boolean).join(" ") : out.reply, changes: out.changes, ...(out.remembered?.length ? { remembered: out.remembered } : {}), ...(draft ? { draft, ...(pending ? { updates: [pending.cid] } : {}) } : {}), ...(out.via ? { via: out.via } : {}), ...(out.first ? { viaNote: viaNote(out) } : {}), ...(failed ? { error: true } : {}) });
       if (out.changes.length) {
         logChanges(plan, out.changes.map((text: string) => ({ date: today, kind: "coach", text: "Coach: " + text })), today);
-        if (owner) await syncPlan(owner.cred, plan, today).catch(() => null);
+        if (owner) await syncPlan(owner.cred, plan, today).catch((e) => calendarFailed(env, e));
         planChanged = true;
       }
     }

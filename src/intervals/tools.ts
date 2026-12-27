@@ -1,6 +1,7 @@
 // Intervals.icu MCP tools: definitions (buildTools) and calls (callTool).
 
 import { callGarminTool } from "../garmin/tools.js";
+import { ask } from "../request.js";
 import { DATE_PROP, DATE_RE, READ_ONLY, addDays, checkRange, hm, isoDay, num, parts, r0, r1 } from "../util.js";
 import { API_BASE, apiError, authHeader, intervals } from "./api.js";
 import { WRITE_TOOLS, WRITE_TOOL_NAMES, callWriteTool } from "./writes.js";
@@ -319,10 +320,9 @@ export async function callTool(name: string, args: any, user: any, ctx: any = {}
     if (!SAFE.test(path) || path.includes("..")) {
       throw new Error("path must start with /athlete/0 or /activity/<id>, e.g. /athlete/0/wellness/2026-11-05");
     }
-    const res = await fetch(API_BASE + path, { headers: { Authorization: authHeader(key), Accept: "application/json" } });
-    const text = await res.text();
-    if (!res.ok) throw apiError(key, res.status, text.slice(0, 300));
-    const ct = res.headers.get("content-type") || "";
+    const { ok, status, text, headers } = await ask("Intervals.icu", API_BASE + path, { headers: { Authorization: authHeader(key), Accept: "application/json" } });
+    if (!ok) throw apiError(key, status, text.slice(0, 300));
+    const ct = headers?.get("content-type") || "";
     if (!/json|text/.test(ct) && text && !/^[\[{]/.test(text.trim())) throw new Error(`That path returns a file (${ct || "binary"}), not data.`);
     const MAX = 60000;
     return text.length > MAX ? text.slice(0, MAX) + `\n…(truncated: ${text.length} characters in total; narrow the date range or ask for fewer stream types)` : text || "(empty response)";

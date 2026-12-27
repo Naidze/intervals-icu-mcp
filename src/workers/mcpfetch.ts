@@ -5,6 +5,7 @@ import { answerConnector } from "../connector.js";
 import { refused } from "../form.js";
 import { sorry } from "../sorry.js";
 import type { Env } from "../types.js";
+import { whereOf } from "../util.js";
 
 const NEEDED = ["INVITE_CODE", "ADMIN_TOKEN", "INTERVALS_CLIENT_ID", "INTERVALS_CLIENT_SECRET", "CREDENTIALS_KEY"] as const;
 
@@ -20,7 +21,7 @@ export async function answerMcp(request: Request, env: Env, ctx?: ExecutionConte
     const no = refused(request, e);
     if (no) return no;
     const message = String(e?.message || e);
-    console.log("Answering a connector request failed:", message);
+    console.log("Answering a connector request failed:", message, whereOf(e));
     const told = env.WATTS?.report("Answering a connector request", message).catch(() => undefined);
     if (told && ctx?.waitUntil) ctx.waitUntil(told);
     else await told;

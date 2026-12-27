@@ -300,11 +300,11 @@ export async function sendGym(cred: any, s: GymSession, items: GymItem[], date: 
 }
 
 /** Sends the sessions ahead that aren't on the calendar yet (just added, or Intervals.icu was down then). The plan's own ones go up to `end`, like the rides. */
-export async function sendNewGym(cred: any, plan: Plan, today: Day, end: Day) {
+export async function sendNewGym(cred: any, plan: Plan, today: Day, end: Day, signal?: AbortSignal) {
   const fresh = gymAhead(plan, today).filter((x) => x.e.ev == null && !x.e.done && !(x.e.auto && x.date > end));
   if (!fresh.length) return 0;
   const events = fresh.map(({ s, e, date }) => gymEvent(s, gymItems(s, [], e.x), date));
-  const out = await intervals(cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify(events) }), list = Array.isArray(out) ? out : [];
+  const out = await intervals(cred, "/athlete/0/events/bulk?upsert=true", { signal, method: "POST", body: JSON.stringify(events) }), list = Array.isArray(out) ? out : [];
   fresh.forEach((x, i) => (x.e.ev = (list.find((v) => v?.external_id === events[i].external_id) || list[i])?.id));
   return fresh.length;
 }

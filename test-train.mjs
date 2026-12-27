@@ -6067,7 +6067,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
       };
       planned(); setPush({ on: ["done"], off: ["best"] }); sent.length = 0; MOCKA = [ride()];
       let e = await event("ACTIVITY_UPLOADED");
-      assert(e.status === 200 && e.before === 1 && sent.length === 1 && (await last()).title.includes("for Endurance 60"), "webhook: a ride's message is out before the AI coach is asked: " + JSON.stringify(e));
+      assert(e.status === 200 && e.before === 1 && sent.length === 1 && (await last()).title.includes("for Endurance 60"), "webhook: a ride's message is out before the AI coach is asked: " + JSON.stringify({ ...e, sent: sent.length }));
       e = await event("ACTIVITY_ANALYZED");
       assert(sent.length === 1, "webhook: the analysis a minute later doesn't send it again");
       planned(); setPush({ on: ["done"], off: ["best"] }); sent.length = 0;

@@ -293,6 +293,7 @@ The connector (`src/mcp.ts`, `users.ts`, `oauth/`, `pages/`) and Watts Next (`sr
 | `test-db.mjs`, `test-d1.mjs`, `test-db-v1.json` | Tests of the database, its updates and the copy (`WORKERD=1 npx tsx test-db.mjs` runs them on Cloudflare's local D1), and the stand-in D1 for the other tests |
 | `test-safety.mjs` | Tests of backups, restoring and error alerts |
 | `test-overlap.mjs` | Tests of two changes at the same moment |
+| `test-requests.mjs` | Tests of time limits, second tries and calendar workouts that couldn't be deleted |
 | `test.mjs` | End-to-end tests against mocked KV and APIs (`npm test`) |
 | `test-train.mjs` | Tests for Watts Next (`npm test` runs both) |
 

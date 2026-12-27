@@ -173,7 +173,9 @@ export async function connectCallback(env: Env, url: any, redirectUri: string) {
       code: url.searchParams.get("code") || "",
       redirect_uri: redirectUri,
     }),
-  });
+    signal: AbortSignal.timeout(20000),
+  }).catch(() => null);
+  if (!res) return { error: "Couldn't reach Intervals.icu. Try again in a minute." };
   const data = await res.json<any>().catch(() => null);
   if (!res.ok || !data) return { error: `Intervals.icu said no (${res.status}).` };
   const athleteId = data.athlete?.id || data.athlete_id || null;

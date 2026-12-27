@@ -1,6 +1,7 @@
 // Garmin Connect Personal API (per member, added at /garmin): token exchange and GET requests.
 
 // Each member can add their own Personal API key at /garmin; only their own connector gets the Garmin tools.
+import { ask } from "../request.js";
 import { openSecret } from "../util.js";
 import type { Env } from "../types.js";
 
@@ -63,11 +64,11 @@ export async function garminToken(env: Env, g: any, force = false) {
 }
 
 export async function garminGet(env: Env, g: any, path: string) {
-  const get = (token: string, accept = "application/json") => fetch(GARMIN_BASE + path, { headers: { Authorization: "Bearer " + token, Accept: accept } });
+  const get = (token: string, accept = "application/json") => ask("Garmin", GARMIN_BASE + path, { headers: { Authorization: "Bearer " + token, Accept: accept } });
   let res = await get(await garminToken(env, g));
   if (res.status === 401) res = await get(await garminToken(env, g, true));
   if (res.status === 406) res = await get(await garminToken(env, g), "*/*");
-  const text = await res.text();
+  const { text } = res;
   if (res.status === 404) {
     throw new Error(`Garmin has no data at ${path} (404). Some data, e.g. VO2max, training readiness and training status, isn't in the Personal API.`);
   }
