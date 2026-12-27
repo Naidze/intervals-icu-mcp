@@ -323,6 +323,14 @@ p.sub {
   }
 }
 
+/* The phone lost track of where the screen is (VIEW_JS in layout.tsx): the bars move back to its edges. */
+html.vv-off header.top {
+  translate: 0 var(--vv-top);
+}
+html.vv-off :is(.tabs, .sheet, .composer) {
+  translate: 0 var(--vv-end);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tabs,
   .tabs * {
