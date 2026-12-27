@@ -49,11 +49,13 @@ export async function startSession(env: Env, base: any, athleteId: any = null) {
   return `${COOKIE}=${sid}; Path=${base || "/"}; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`;
 }
 
-// Every sign-in of one person (null: the owner's with the admin token), when they're removed. With only KV there's no way to
-// look them up by person: there a removed rider's sign-ins lead nowhere until they run out.
-export async function endAllSessions(env: Env, athleteId: string | null) {
-  await (env.USERS as any).endSessions?.(athleteId);
+// Every sign-in of one person (null: the owner's with the admin token), when they're removed, or all but `keep` (a
+// session's hash). With only KV there's no way to look them up by person: there a removed rider's sign-ins lead nowhere
+// until they run out, and "Sign out on other devices" isn't offered.
+export async function endAllSessions(env: Env, athleteId: string | null, keep: string | null = null) {
+  await (env.USERS as any).endSessions?.(athleteId, keep);
 }
+export const canEndSessions = (env: Env) => !!(env.USERS as any).endSessions;
 
 export async function endSession(request: Request, env: Env, base: any) {
   for (const name of [COOKIE, OLD_COOKIE]) {

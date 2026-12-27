@@ -12,7 +12,7 @@ import { readForm } from "../form.js";
 import { pwaResponse } from "./pwa.js";
 import { BASE_PATH } from "../config.js";
 import { addDays, hm, sameOrigin } from "../util.js";
-import { checkToken, endSession, hasSession, getSession, sessionHash, startSession } from "./auth.js";
+import { canEndSessions, endAllSessions, checkToken, endSession, hasSession, getSession, sessionHash, startSession } from "./auth.js";
 import { takeAI, riderClaudeKey, riderEnv, touchRider } from "./rider.js";
 import { ownerClaudeKey } from "./claude.js";
 import { tooMany } from "../limits.js";
@@ -127,6 +127,15 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
     if (sid) await dropDevices(riderEnv(env, rider.riderId), (s) => s.sid === sid).catch(() => null);
     return redirect(base + "/", { "set-cookie": await endSession(request, env, base) });
   }
+  // Settings, "Sign out on other devices": this one stays signed in. Their notifications end too.
+  if (path === "/logout/others" && method === "POST" && canEndSessions(env)) {
+    const sid = await sessionHash(request);
+    if (!sid) return redirect(base + "/settings");
+    // The owner may have signed in with the admin token as well.
+    await Promise.all([...new Set([session.athleteId ? String(session.athleteId) : null, ...(rider.isOwner ? [null, env.OWNER_ATHLETE_ID ? String(env.OWNER_ATHLETE_ID) : null] : [])])].map((id) => endAllSessions(env, id, sid)));
+    await dropDevices(riderEnv(env, rider.riderId), (s) => s.sid !== sid).catch((e) => report(env, "Ending notifications on other devices", e));
+    return redirect(`${base}/settings?others=1#signout`);
+  }
   // Leaving is possible before the consent and while waiting too.
   if (path === "/settings/delete" && method === "POST" && !rider.isOwner && (rider.waiting || !agreed(rider.owner))) {
     const renv = riderEnv(env, rider.riderId);
@@ -237,7 +246,7 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
 }
 
 // These run the daily update themselves (which writes the note), or don't touch the plan.
-const NO_RENEW = new Set(["/refresh", "/checkin", "/first-steps", "/news", "/learn", "/night", "/plan", "/logout", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
+const NO_RENEW = new Set(["/refresh", "/checkin", "/first-steps", "/news", "/learn", "/night", "/plan", "/logout", "/logout/others", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
 
 async function signedIn(v: Visit): Promise<Response> {
   return (await todayRoutes(v)) || (await planRoutes(v)) || (await workoutRoutes(v)) || (await settingsRoutes(v)) || new Response("Not found", { status: 404 });

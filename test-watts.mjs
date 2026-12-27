@@ -5815,6 +5815,28 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   await json("/watts-next/push/off", dev);
   assert(JSON.parse(store.get("watts:push")).subs.length === 0, "push: turned off on the device");
   await json("/watts-next/push/on", dev);
+  {
+    // Sign out on other devices: this one stays, with its notifications. Only with the database (KV can't look them up).
+    const here = cookie, page = await (await req("/watts-next/settings")).text();
+    cookie = "";
+    cookie = (await post("/watts-next/login", { token: "admintok" })).headers.get("set-cookie").split(";")[0];
+    const there = cookie;
+    await json("/watts-next/push/on", { ...dev, endpoint: dev.endpoint + "-2" });
+    assert(JSON.parse(store.get("watts:push")).subs.length === 2, "other devices: both get notifications");
+    cookie = here;
+    const out = await post("/watts-next/logout/others", {});
+    if (process.env.WATTS_D1) {
+      assert(page.includes('action="/watts-next/logout/others"') && out.headers.get("location") === "/watts-next/settings?others=1#signout", "other devices: Settings offers it");
+      assert(JSON.parse(store.get("watts:push")).subs.map((x) => x.endpoint).join() === dev.endpoint, "other devices: their notifications end, this one's stay");
+      assert((await (await req("/watts-next/settings?others=1")).text()).includes("signed out on every other device"), "other devices: this one stays signed in");
+      cookie = there;
+      assert((await req("/watts-next/settings")).headers.get("location") !== null || (await (await req("/watts-next/settings")).text()).includes("Sign in"), "other devices: signed out there");
+      cookie = here;
+    } else {
+      assert(!page.includes("logout/others") && out.status === 404, "other devices: not offered without the database");
+      await json("/watts-next/push/off", { ...dev, endpoint: dev.endpoint + "-2" });
+    }
+  }
   await post("/watts-next/logout", {});
   assert(JSON.parse(store.get("watts:push")).subs.length === 0, "push: signing out ends this device's notifications");
   assert((await json("/watts-next/push/on", dev)).status === 401, "push: needs a sign-in");

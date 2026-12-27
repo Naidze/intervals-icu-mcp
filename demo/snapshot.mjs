@@ -953,6 +953,8 @@ function finish(html, route) {
   // Settings: nobody should type a real key into a demo, so the key fields are off. The demo never
   // subscribes to notifications: the row always reads Off, whatever the visitor's browser allows, without its script and
   // key (made anew on every build), and Turn on shows a note (demo.js).
+  // Only offered with the database, which the demo runs without.
+  if (route === "/settings") html = html.replace('<div class="actrow" id="terms">', '<form class="actrow" method="post" action="/watts-next/logout/others"><span><b>Sign out on other devices</b><small>Ends every other sign-in and its notifications. You stay signed in here.</small></span><button class="ghost small" type="submit">Sign out others</button></form>$&');
   if (route === "/settings" || route === "/setup") html = html.replace(/<input([^>]*) type="password"([^>]*?)\/?>/g, (all, a, b) => `<input${a} type="password"${b.replace(/ placeholder="[^"]*"/, "")} placeholder="Not needed in the demo" disabled>`).replace(/ data-key="[^"]*"/, ' data-key=""')
     .replace(/<script>\(function\(\)\{\s*var c=document\.getElementById\("pushcard"\)[\s\S]*?<\/script>/, "")
     .replace(/(id="push-s">)Checking\.\.\./, "$1Off. Nothing is sent to this device.").replace(/(id="push-b") hidden(="")?/, "$1");
