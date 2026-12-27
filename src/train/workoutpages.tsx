@@ -9,8 +9,8 @@ import { TssTip } from "./cards.js";
 import { fuelFor } from "./fuel.js";
 import { Hero, HeroStats, WorkoutFolds } from "./todaypage.js";
 import { dayLabel } from "./planpages.js";
-import { fmtPace, paceAt, sportOf, unitsOf } from "./sport.js";
-import { categoriesFor, flatten, libraryFor } from "./workouts.js";
+import { fmtPace, paceAt, sportOf, unitsFor, unitsOf } from "./sport.js";
+import { aboutFor, categoriesFor, flatten, libraryFor } from "./workouts.js";
 import type { Plan, Step, Workout } from "../types.js";
 
 interface PageCtx {
@@ -220,7 +220,7 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
         ))}
       </nav>
       <script dangerouslySetInnerHTML={{ __html: CATS_JS }} />
-      {cat ? <p class="note wkblurb">{cat.blurb}</p> : null}
+      {cat ? <p class="note wkblurb">{aboutFor({ sport, about: cat.blurb, aboutHr: (cat as any).blurbHr }, unitsFor(sport, thr))}</p> : null}
       <div class="wkbar">
         <p class="note">
           <span id="wkn">{shown} workout{shown === 1 ? "" : "s"}</span> · {unit}
@@ -284,7 +284,7 @@ export function workoutPage({ base, url, owner, ftp, thr = ftp }: PageCtx, w: Wo
       {msg ? <div class="flash err">{msg}</div> : sent && DATE_RE.test(sent) ? <div class="flash ok">Added to your Intervals.icu calendar on {dayLabel(sent)}.</div> : null}
       <Hero eyebrow={<><SportIcon s={sport} />{`${cat!.name} · Level ${w.level} of 10`}</>} title={w.name}>
         <p class="lead">
-          {summaryLine(w, U(w))}. {w.about as string}
+          {summaryLine(w, U(w))}. {aboutFor(w, U(w))}
         </p>
       </Hero>
       <PowerGraph steps={w.steps} units={U(w)} hero="hw" />

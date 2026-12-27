@@ -62,7 +62,7 @@ import { thrAt, type Place } from "./place.js";
 import { allSessions, weekOf } from "./plan.js";
 import { connectCallback, connectStart, handleWebhook, webhookReady } from "./webhook.js";
 import { changeRideTargets } from "./ridetargets.js";
-import { exportBy, toIntervalsText, useCustom, workoutById } from "./workouts.js";
+import { aboutFor, exportBy, toIntervalsText, useCustom, workoutById } from "./workouts.js";
 import { canRecord, cleanLog, loadWeights, recordGym, saveWeights } from "./gymlog.js";
 import { followPage } from "./gymfollow.js";
 import { gymPlanPage, kitChanged, saveGymPlan } from "./gymplanpage.js";
@@ -775,6 +775,11 @@ async function suggestHome(ctx: any, st: any, today: string) {
   const gym = gymToday(st.prefs, pick, recent, ready, checkin, today);
   return dailyHome(ctx, st, pick, recent, ready, today, gym, gym || pick?.gym ? await loadKit(ctx.env) : null);
 }
+// A library workout as its calendar text: what it is, then its steps.
+const workoutText = (w: Workout, thr: any) => {
+  const by = exportBy(sportOf(w), thr);
+  return `${aboutFor(w, by)}\n\n${toIntervalsText(w.steps, by)}`;
+};
 // The day's workout on the rider's Intervals.icu calendar; one per day (the same external_id is replaced).
 async function sendSuggestion(ctx: any, w: Workout, date: string, at?: Place) {
   const event = {
@@ -782,7 +787,7 @@ async function sendSuggestion(ctx: any, w: Workout, date: string, at?: Place) {
     start_date_local: `${date}T00:00:00`,
     type: SPORTS[sportOf(w)].type,
     name: w.name,
-    description: `${w.about}\n\n${toIntervalsText(w.steps, exportBy(sportOf(w), thrAt(ctx.thr, at)))}`,
+    description: workoutText(w, thrAt(ctx.thr, at)),
     external_id: `train-daily-${date}`,
   };
   await intervals(ctx.owner.cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([event]) });
@@ -843,7 +848,7 @@ async function sendWorkout(ctx: any, w: Workout, form: any) {
     start_date_local: `${date}T00:00:00`,
     type: SPORTS[sportOf(w)].type,
     name: w.name,
-    description: `${w.about}\n\n${toIntervalsText(w.steps, exportBy(sportOf(w), ctx.thr))}`,
+    description: workoutText(w, ctx.thr),
     external_id: `train-${date}-${w.id}`,
   };
   try {
