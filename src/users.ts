@@ -82,6 +82,23 @@ export async function withWattsGarmin(env: Env, user: any) {
 // Personal API key is for its owner's own use).
 export const garminFor = (user: any) => (user?.garminKey ? { apiKey: user.garminKey, athleteId: user.athleteId ? String(user.athleteId) : "owner", savedAt: user.garminSavedAt } : null);
 
+// Whether the owner has switched members' Garmin keys off (in Watts Next's Settings) and this isn't the owner. athleteId
+// "": for people we don't know yet. When Watts Next doesn't answer, nobody's key is used.
+export async function garminOff(env: Env, athleteId: any) {
+  if (!env.WATTS) return false;
+  return env.WATTS.garminOff(String(athleteId || "")).catch((e: any) => {
+    console.log("Garmin switch not read:", String(e?.message || e));
+    return true;
+  });
+}
+export const GARMIN_OFF = "Garmin keys are turned off here for now. Your rides, sleep and HRV still come through Intervals.icu.";
+
+// The key a request may use: the member's own, and none while the switch is off.
+export async function garminNow(env: Env, user: any) {
+  if (user?.athleteId && (user.garminKey || !user.garminOwn) && (await garminOff(env, user.athleteId))) return { garmin: null, off: true };
+  return { garmin: garminFor(await withWattsGarmin(env, user)), off: false };
+}
+
 // Save a member's Garmin key (already checked with Garmin: `token` is what garminExchange returned) or, with key null,
 // remove it. Returns false when the athlete isn't a member.
 export async function setGarminKey(env: Env, athleteId: any, key: any, token: any = null) {

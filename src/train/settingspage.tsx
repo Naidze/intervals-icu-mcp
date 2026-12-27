@@ -16,6 +16,7 @@ import { GARMIN_MODEL, MODELS, garminSynced, modelById, modelZones, ownZones, ty
 import { getSnapshot } from "./garminready.js";
 import { zonesBefore } from "./hrsync.js";
 import { garminFor } from "./account.js";
+import { GARMIN_OFF, garminOffSince } from "./garminoff.js";
 import { ownerChoices, runHrZones } from "./owner.js";
 import { RACES, bpmRange, fmtPace, hrZoneFor, paceAt } from "./sport.js";
 import { loadBody } from "./gym.js";
@@ -170,7 +171,7 @@ async function hrGarmin(env: Env, owner: any, today: string) {
   const snap: any = await getSnapshot(env, today);
   return { last: snap?.hr?.zones && snap.at ? { zones: snap.hr.zones, at: snap.at } : null };
 }
-function HrZonesCard({ base, athlete, before, garmin, flash }: { base: string; athlete: any; before: any; garmin: Awaited<ReturnType<typeof hrGarmin>>; flash: string | null }) {
+function HrZonesCard({ base, athlete, before, garmin, noGarmin, flash }: { base: string; noGarmin: boolean; athlete: any; before: any; garmin: Awaited<ReturnType<typeof hrGarmin>>; flash: string | null }) {
   const my = athlete?.myHr, m = modelById(my?.model), icu = athlete?.runHr, copied = my?.model === GARMIN_MODEL;
   const busy = JSON.stringify(BUSY_ZONES);
   const z = runHrZones(athlete);
@@ -247,7 +248,7 @@ function HrZonesCard({ base, athlete, before, garmin, flash }: { base: string; a
           </table>
           <div class="cardfoot">
             <span>
-              The last number is your max heart rate.{garmin ? "" : <> To copy the zones from your watch, <a href="#garmin">connect Garmin</a>.</>}
+              The last number is your max heart rate.{garmin || noGarmin ? "" : <> To copy the zones from your watch, <a href="#garmin">connect Garmin</a>.</>}
             </span>
             <button class="small" type="submit">Save</button>
           </div>
@@ -457,6 +458,24 @@ async function ridersRow(env: Env, base: string, url: URL): Promise<Child> {
   );
 }
 
+// The switch for riders' Garmin keys (garminoff.tsx).
+async function garminKeysRow(env: Env, base: string, url: URL): Promise<Child> {
+  const off = await garminOffSince(env).catch(() => undefined);
+  if (off === undefined) return null;
+  return (
+    <Row id="garminkeys" title="Riders' Garmin keys" value={off ? "Off" : "On"} tone={off ? "warn" : undefined}>
+      {url.searchParams.get("garminkeys") ? <Saved>{off ? "Turned off. Riders who added a key see a notice on Today." : "Turned on. Riders' saved keys work again."}</Saved> : null}
+      <ActRow
+        title={off ? "Riders' keys aren't used" : "Riders can use their own key"}
+        sub={off ? `Off since ${dayLabel(off.slice(0, 10))}. Watts Next and the connector read Garmin with your key only. Riders' saved keys are kept.` : "Turned off, Watts Next and the connector use only your key. Riders get Intervals.icu data and a notice, and their saved keys are kept."}
+        button={off ? "Turn on" : "Turn off"}
+        action={`${base}/settings/garminkeys`}
+        fields={{ to: off ? "on" : "off" }}
+      />
+    </Row>
+  );
+}
+
 // What went wrong in the last week (alerts.ts), and an alert to try out.
 async function errorsRow(env: Env, base: string, url: URL): Promise<Child> {
   if (!env.WATTS_DB) return null;
@@ -536,6 +555,16 @@ export function GarminCard({ base, owner, url, rider = false, back }: { base: st
   if (!owner?.athleteId)
     return (
       <p class="note m-0">Garmin needs an Intervals.icu account. Pick one above first.</p>
+    );
+  if (owner.garminOff)
+    return (
+      <div>
+        {flash}
+        <p class="note mt-0">{GARMIN_OFF} Readiness, sleep and HRV come from Intervals.icu instead, without Body Battery, stress and recovery time.</p>
+        {owner.garminKept ? (
+          <ActRow title="Your key is kept, not used" sub="It works again if Garmin data is turned back on" button="Remove" action={`${base}/settings/garmin`} fields={{ action: "remove", ...(back ? { back } : {}) }} label="Remove your Garmin key" />
+        ) : null}
+      </div>
     );
   const KeyField = ({ label }: { label: string }) => (
     <>
@@ -766,7 +795,7 @@ export async function settingsPage(ctx: any) {
     isOwner ? hookRow(env, base, url) : null,
     loadLearn(env),
   ]);
-  const [usage, errors, backups] = isOwner ? await Promise.all([usageRow(env, use, !!claudeKey), errorsRow(env, base, url), backupsRow(env, base)]) : [];
+  const [usage, errors, backups, garminKeys] = isOwner ? await Promise.all([usageRow(env, use, !!claudeKey), errorsRow(env, base, url), backupsRow(env, base), garminKeysRow(env, base, url)]) : [];
   const zones = runHrZones(athlete), pace = athlete?.runPace || athlete?.myPace;
   const source = plan?.readinessSource === "watts" ? "watts" : "garmin";
   const id = athlete?.id || owner?.athleteId || "";
@@ -797,7 +826,7 @@ export async function settingsPage(ctx: any) {
               <RideTargetsCard base={base} athlete={athlete} url={url} />
             </Row>
             <Row id="hrzones" title="Heart rate zones" value={zones ? `${zones.max.length} zones` : "Not set"}>
-              <HrZonesCard base={base} athlete={athlete} before={before} garmin={garmin} flash={q.get("hr")} />
+              <HrZonesCard base={base} athlete={athlete} before={before} garmin={garmin} noGarmin={!!owner?.garminOff} flash={q.get("hr")} />
             </Row>
           </>
         ) : null}
@@ -831,7 +860,7 @@ export async function settingsPage(ctx: any) {
           <p class="note mt-0">{about}</p>
           {hook}
         </Row>
-        <Row id="garmin" title="Garmin" value={owner?.garminKey ? "Connected" : "Not connected"} tone={owner?.garminKey ? "good" : undefined}>
+        <Row id="garmin" title="Garmin" value={owner?.garminOff ? "Turned off" : owner?.garminKey ? "Connected" : "Not connected"} tone={owner?.garminKey ? "good" : undefined}>
           <GarminCard base={base} owner={owner} url={url} rider={!isOwner} />
         </Row>
         <Row id="claude" title="Coach AI" value={claudeKey ? "Claude Haiku 5.5" : "Free models"} tone={claudeKey ? "good" : undefined}>
@@ -841,6 +870,7 @@ export async function settingsPage(ctx: any) {
       {isOwner ? (
         <Group id="manage" title="Owner" sub="only you see this">
           {riders}
+          {garminKeys}
           {usage}
           {errors}
           {backups}

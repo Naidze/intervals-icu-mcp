@@ -49,7 +49,7 @@ export function learnNews({ base, athlete }: any, l: unknown) {
 
 /** The two optional keys and the Set up page: for riders who had their first steps before those spoke of the keys. */
 export function setupNews({ base, athlete, owner, claudeKey }: any) {
-  const garmin = !owner?.garminKey, claude = !claudeKey;
+  const garmin = !owner?.garminKey && !owner?.garminOff, claude = !claudeKey;
   if (!athlete || (!garmin && !claude)) return null;
   const G = "A Garmin key adds Body Battery, stress and Garmin-style readiness.", C = "An Anthropic key makes your coach quicker, usually for under $1 a month.";
   return (

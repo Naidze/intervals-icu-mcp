@@ -8,7 +8,7 @@ import { APP_NAME } from "../config.js";
 import { garminExchange } from "../garmin/api.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { HELP } from "../texts.js";
-import { setGarminKey, tokenRenewed } from "../users.js";
+import { GARMIN_OFF, garminOff, setGarminKey, tokenRenewed } from "../users.js";
 import { escapeHtml, openSecret, sealSecret } from "../util.js";
 import { GARMIN_CONSENT, page } from "./layout.js";
 import type { Env } from "../types.js";
@@ -37,8 +37,13 @@ export async function openGarmin(env: Env, sealed: any) {
   return key ? { key, token } : null;
 }
 
-function garminForm(base: any, help: any, msg = "", ok = false, env: Partial<Env> = {}) {
-  const ready = intervalsOAuthReady(env);
+// While members' keys are switched off, the page says so and keeps Remove. Its key form stays, folded away, for the owner,
+// whose key still works: who it is shows once they've signed in.
+async function garminForm(base: any, help: any, msg: string, ok: boolean, env: Env) {
+  const ready = intervalsOAuthReady(env), off = await garminOff(env, "");
+  const save = `${garminFields()}
+<button type="submit" name="action" value="save">Sign in with Intervals.icu and save</button>
+<div class="hint">Signing in shows it's you. Use the same Intervals.icu account as your connector.</div>`;
   return page(
     "Garmin · " + APP_NAME,
     `<h1>Add your Garmin data</h1>
@@ -48,9 +53,7 @@ function garminForm(base: any, help: any, msg = "", ok = false, env: Partial<Env
 ${msg ? `<p class="${ok ? "ok" : "err"}">${escapeHtml(msg)}</p>` : ""}
 ${
   ready
-    ? `${garminFields()}
-<button type="submit" name="action" value="save">Sign in with Intervals.icu and save</button>
-<div class="hint">Signing in shows it's you. Use the same Intervals.icu account as your connector.</div>
+    ? `${off ? `<p><b>${GARMIN_OFF}</b> A key you added before is kept but not used.</p><details class="opt"><summary>I run this connector</summary>${save}</details>` : save}
 <details class="opt"><summary>Remove my Garmin key</summary>
 <button type="submit" name="action" value="remove" class="ghost" style="margin-top:12px" formnovalidate>Sign in with Intervals.icu and remove</button>
 </details>`
@@ -84,6 +87,7 @@ export async function finishGarminSignIn(request: Request, env: Env, base: strin
   if (!(await tokenRenewed(env, done.athleteId, done.accessToken, done.scope))) {
     return garminForm(base, help, "That Intervals.icu account isn't a member yet. Join first with the invite code.", false, env);
   }
+  if (done.payload.action !== "remove" && (await garminOff(env, done.athleteId))) return garminForm(base, help, "Your key wasn't saved.", false, env);
   if (done.payload.action === "remove") {
     await setGarminKey(env, done.athleteId, null);
     return garminForm(base, help, "Your Garmin key was removed. Refresh the connector in Claude or ChatGPT.", true, env);

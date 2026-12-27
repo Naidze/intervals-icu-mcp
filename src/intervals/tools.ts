@@ -211,7 +211,7 @@ export async function callTool(name: string, args: any, user: any, ctx: any = {}
   const key = user.cred;
 
   if (String(name).startsWith("garmin_")) {
-    if (!ctx.garmin) throw new Error("Garmin isn't set up for this connector.");
+    if (!ctx.garmin) throw new Error(ctx.garminOff ? "Garmin data is turned off for this connector for now. Use the Intervals.icu tools instead." : "Garmin isn't set up for this connector.");
     return callGarminTool(name, args, ctx.env, ctx.garmin);
   }
 

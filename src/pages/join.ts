@@ -102,7 +102,7 @@ b.addEventListener('click',function(){navigator.clipboard.writeText(document.que
 </script>`;
 
 // The "You're in" page: the one connector URL everyone uses, and how to add it.
-export function connectorPage(request: any, base: string, help: any, { name, garmin = false }: any) {
+export function connectorPage(request: any, base: string, help: any, { name, garmin = false, garminOff = false }: any) {
   const url = new URL(request.url).hostname === OLD_HOST ? MCP_URL : resourceOf(request.url, base); // new connections use the new address
   const hero = `<header class="green"><div class="bar">${BRAND}${HELP_BUTTON}</div>
 <div class="in"><h1>You're in, ${escapeHtml(name)}</h1>
@@ -129,11 +129,11 @@ export function connectorPage(request: any, base: string, help: any, { name, gar
 <li>In Intervals.icu Settings → Connections, connect <b>Garmin</b> (and Zwift or Wahoo if you use them). Your rides, sleep, HRV and resting heart rate then come in through Intervals.icu, and planned workouts go out to your devices.</li>
 <li>Send a photo of a workout and say which date you want it on.</li>
 </ul>
-<div class="card more">${
+${garminOff ? "" : `<div class="card more">${
   garmin
     ? `<div><h2>Garmin key</h2><p>Your key was kept from before, so stress, Body Battery and detailed sleep still work.</p></div><a class="btn" href="${base}/garmin" target="_blank" rel="noopener">Manage</a>`
     : `<div><h2>Want more from Garmin? <span>Optional</span></h2><p>Stress, Body Battery and detailed sleep need your own Garmin key. You can add it any time.</p></div><a class="btn" href="${base}/garmin" target="_blank" rel="noopener">Add key</a>`
-}</div>`,
+}</div>`}`,
     { help, hero, css: DONE_CSS, script: COPY_SCRIPT }
   );
 }

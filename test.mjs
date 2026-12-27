@@ -587,6 +587,20 @@ assert(names.includes("garmin_daily") && names.length === 22, "a member with the
 G.seen.length = 0;
 out = await call(friendTok, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
 assert(!out.isError && G.seen.length && G.seen.every((s) => s.auth.endsWith("sig-friend-key-5678")), "a member's Garmin calls use only their own key");
+{
+  // Members' Garmin keys switched off by the owner (Watts Next, garminoff.tsx): both the tools and the key forms.
+  store.set("train:garmin-off", JSON.stringify({ at: "2026-12-27T00:00:00Z" }));
+  G.seen.length = 0;
+  out = await call(friendTok, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
+  assert(!(await toolNames(friendTok)).some((t) => t.startsWith("garmin_")) && out.isError && out.content[0].text.includes("turned off") && !G.seen.length, "switched off: no Garmin tools for members, and a call says why");
+  gp = await setGarmin("i2", G.goodKey);
+  assert(gp.includes("wasn&#39;t saved") && gp.includes("Garmin keys are turned off") && JSON.parse(store.get("user:" + store.get("athlete:i2"))).garminKey === "friend-key-5678", "no new keys are taken, and the saved one stays");
+  store.set("train:owner", "i3");
+  assert((await toolNames(gOwner)).includes("garmin_daily") && (await setGarmin("i3", "rotated-key-9999")).includes("Garmin connected"), "the owner's tools and key form keep working");
+  store.delete("train:owner");
+  store.delete("train:garmin-off");
+  assert((await toolNames(friendTok)).includes("garmin_daily"), "switched back on, the member's saved key works again");
+}
 G.seen.length = 0;
 out = await call(gOwner, "garmin_daily", { oldest: "2026-11-01", newest: "2026-11-05", sections: ["stress"] });
 assert(!out.isError && G.seen.length && G.seen.every((s) => !s.auth.includes("friend")), "the owner's calls never use a member's key");

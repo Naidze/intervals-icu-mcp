@@ -2,6 +2,7 @@
 // Body Battery as the big graph, then a row per metric that opens its chart. Drawn from the day's Garmin snapshot
 // (garminready.js), or without one from what Intervals.icu has (icuready.js): sleep, HRV, resting HR and form.
 
+import { GARMIN_OFF } from "./garminoff.js";
 import { addDays } from "../util.js";
 import { Hover } from "./graph.js";
 import { ActRow, OPEN_JS, trainPage } from "./layout.js";
@@ -538,6 +539,7 @@ export function readinessPage({ base, athlete, url, owner }: { base: string; ath
       <Hero eyebrow={`${day}${when ? ` · ${when}` : ""}`} title={r ? BAND_WORD[r.band] : "Readiness"} side={r ? <ReadyRing score={r.score} /> : null}>
         {lead ? <p class="lead">{lead}</p> : null}
       </Hero>
+      {owner?.garminKept ? <p class="note">{GARMIN_OFF} Readiness goes by Intervals.icu instead. <a href={`${base}/settings#garmin`}>Your key</a></p> : null}
       {reasons.length ? (
         <ul class="why">
           {reasons.map((x: any) => (
@@ -597,7 +599,7 @@ export function readinessPage({ base, athlete, url, owner }: { base: string; ath
               {key ? " Garmin itself has nothing for today yet." : ""}
             </p>
           </Fold>
-          {key ? null : <ActRow title="Use a Garmin?" sub="Your own key adds Body Battery, stress and recovery time." button="Add key" href={`${base}/setup#garmin`} label="Add your Garmin key" />}
+          {key || owner?.garminOff ? null : <ActRow title="Use a Garmin?" sub="Your own key adds Body Battery, stress and recovery time." button="Add key" href={`${base}/setup#garmin`} label="Add your Garmin key" />}
         </>
       ) : loading ? (
         <div id="snap-wait" role="status" data-none={`${key ? "Garmin and Intervals.icu have" : "Intervals.icu has"} no data for today yet, or didn't answer. Try again in a minute.`}>
