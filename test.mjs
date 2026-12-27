@@ -13,10 +13,10 @@ const B = browser(), worker = { ...app, fetch: B.over(app.fetch) };
 const store = new Map();
 const D1 = withFakeD1(store, worker); // WATTS_D1=1 runs all of this with the database
 const USERS = {
-  async get(k, type) { const v = store.get(k); return v == null ? null : type === "json" ? JSON.parse(v) : v; },
+  async get(k, type) { const v = D1.get(k); return v == null ? null : type === "json" ? JSON.parse(v) : v; },
   async put(k, v) { D1.put(k, v); },
   async delete(k) { D1.del(k); },
-  async list({ prefix }) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
+  async list({ prefix }) { return { keys: [...D1.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
 };
 
 const env = { ...D1.env, USERS, INVITE_CODE: "ride2026", ADMIN_TOKEN: "admintok", PATH_TOKEN: "legacy-owner-token", INTERVALS_API_KEY: "ownerkey", CREDENTIALS_KEY: "" };
@@ -1132,7 +1132,7 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
   const t2 = await connect("", "i6", "ntok2");
   assert(JSON.parse(store.get("watts:rider:i6")).accessToken === "ntok2" && JSON.parse(store.get("watts:rider:i6")).garminKey === "watts-key", "both sides get the new Intervals.icu token");
   const { removeRider } = await import("./src/watts/rider.js");
-  await removeRider({ USERS }, "i6");
+  await removeRider(D1.wrap({ USERS }), "i6");
   assert(!store.has("watts:rider:i6") && (await rpcAt(M, t2.access_token)).status === 200, "leaving Watts Next keeps the MCP connection");
   const wattsRec = JSON.stringify({ name: "Six", athleteId: "i6", accessToken: "ntok2" });
   store.set("watts:rider:i6", wattsRec);

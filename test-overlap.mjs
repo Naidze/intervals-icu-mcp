@@ -52,11 +52,7 @@ const sessions = (p) => p.weeks.flatMap((w) => w.sessions);
 for (const kind of ["database", "KV"]) {
   const kv = fakeKV(), db = kind === "database" ? fakeD1() : null;
   const top = db ? wattsStore(kv, db) : kv, env = { USERS: top, CREDENTIALS_KEY: "k" }, at = (what) => `${kind}: ${what}`;
-  if (db) {
-    await top.get("watts:plan"); // makes the tables
-    db.sql.exec(`INSERT INTO app_state (name, data, updated_at) VALUES ('kv-copy', '{"started":1,"copied":0,"done":2}', '')`);
-    await top.get("watts:plan");
-  }
+  if (db) await top.get("watts:plan"); // makes the tables
   // ---- saving only over what was read ----
   assert((await swap(env, "watts:tabs", "1", null)) && !(await swap(env, "watts:tabs", "2", null)) && !(await swap(env, "watts:tabs", "2", "0")) && (await swap(env, "watts:tabs", "2", "1")) && (await top.get("watts:tabs")) === "2", at("a record is saved only over the one it was made from"));
   await top.delete("watts:tabs");

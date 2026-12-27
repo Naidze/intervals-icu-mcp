@@ -183,13 +183,22 @@ async function note(db: D1Database, change: Record<string, { day: string; key: s
   await withTables(db, () => db.prepare(sql).bind(JSON.stringify(change), stamp()).run());
 }
 
+/** Whether a rider's last backup is of today or yesterday and can be read; throws when not. */
+export async function backupOpens(env: Env, id: string) {
+  const last = (await backupState(env.WATTS_DB!))[id];
+  if (!last || last.day < new Date(Date.now() - 86400e3).toISOString().slice(0, 10)) throw new Error("No recent backup.");
+  if (!last.key) return; // nothing to back up yet
+  const copy: Copy = JSON.parse(await open(env, last.key));
+  if (copy.rider !== id || !Object.values(copy.rows).some((r) => r!.length)) throw new Error("The last backup is empty.");
+}
+
 /** Copy the riders that have no copy of today yet, a few per run. Each time the copy before is opened first, so a backup
  *  that can't be read is found out the next day and not when it's needed. fail: told about each problem. */
 export async function backupStep(env: Env, fail: (what: string, e: any) => Promise<unknown>, now = new Date()) {
   const db = env.WATTS_DB;
   if (!db || !env.USERS) return;
   const today = now.toISOString().slice(0, 10), days = now.getUTCDay() === 0 ? KEEP_WEEKLY : KEEP_DAILY;
-  const [was, riders] = await Promise.all([backupState(db), allRiders(env.USERS, db)]);
+  const [was, riders] = await Promise.all([backupState(db), allRiders(db)]);
   const ids = [OWNER, ...Object.keys(riders).filter((id) => riders[id].approved)];
   const due = ids.filter((id) => was[id]?.day !== today).sort((a, b) => (was[a]?.day || "").localeCompare(was[b]?.day || ""));
   if (!due.length) return;

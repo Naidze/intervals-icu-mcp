@@ -64,7 +64,7 @@ export async function deleteRiderData(env: Env, riderId: string) {
     keys.push(...page.keys.map((x: any) => x.name));
     cursor = page.list_complete ? null : (page as any).cursor;
   } while (cursor);
-  // With the database (src/db/store.ts): their rows there, then the same keys in KV.
+  // With the database (src/db/store.ts): their rows there, then what KV has (short-lived copies).
   const store: any = env.USERS;
   if (store.wipe) await store.wipe(riderId, keys);
   else await Promise.all(keys.map((k) => env.USERS.delete(k)));
@@ -120,7 +120,7 @@ const MAX_WAITING = 20;
 export const maxRiders = (env: Env) => Math.max(0, Number(env.WATTS_MAX_RIDERS) || DEFAULT_MAX_RIDERS);
 
 export const listRiders = async (env: Env): Promise<Record<string, any>> =>
-  env.WATTS_DB ? allRiders(env.USERS, env.WATTS_DB) : (await env.USERS.get<any>(RIDERS_KEY, "json")) || {};
+  env.WATTS_DB ? allRiders(env.WATTS_DB) : (await env.USERS.get<any>(RIDERS_KEY, "json")) || {};
 const saveRiders = (env: Env, all: any) => env.USERS.put(RIDERS_KEY, JSON.stringify(all));
 export const approvedCount = (all: Record<string, any>) => Object.values(all).filter((r) => r.approved).length;
 
@@ -131,7 +131,7 @@ export async function requestRider(env: Env, athleteId: string|number, name: any
   if (Object.values(all).filter((r) => !r.approved).length >= MAX_WAITING) return null;
   all[athleteId] = { name: String(name || athleteId).slice(0, 80), joined: today, seen: today, approved: false };
   if (env.WATTS_DB) {
-    const isNew = await addRider(env.USERS, env.WATTS_DB, String(athleteId), all[athleteId].name, today);
+    const isNew = await addRider(env.WATTS_DB, String(athleteId), all[athleteId].name, today);
     return { ...all[athleteId], isNew };
   }
   await saveRiders(env, all);
@@ -144,7 +144,7 @@ export async function approveRider(env: Env, athleteId: string) {
   if (!all[athleteId]) return false;
   if (all[athleteId].approved) return true;
   if (env.WATTS_DB) {
-    const ok = await approve(env.USERS, env.WATTS_DB, athleteId, maxRiders(env));
+    const ok = await approve(env.WATTS_DB, athleteId, maxRiders(env));
     if (ok) await startGuide(env, athleteId);
     return ok;
   }
@@ -169,7 +169,7 @@ async function startGuide(env: Env, athleteId: string) {
 export async function touchRider(env: Env, athleteId: string, today: Day) {
   const all = await listRiders(env);
   if (!all[athleteId] || all[athleteId].seen === today) return;
-  if (env.WATTS_DB) return void (await seen(env.USERS, env.WATTS_DB, athleteId, today));
+  if (env.WATTS_DB) return void (await seen(env.WATTS_DB, athleteId, today));
   all[athleteId].seen = today;
   await saveRiders(env, all);
 }
@@ -179,7 +179,7 @@ export async function removeRider(env: Env, athleteId: string) {
   await endAllSessions(env, String(athleteId));
   await env.USERS.delete(accountKey(athleteId));
   await forgetGarminToken(env, athleteId);
-  if (env.WATTS_DB) await dropRider(env.USERS, env.WATTS_DB, athleteId);
+  if (env.WATTS_DB) await dropRider(env.WATTS_DB, athleteId);
   // After their row: a backup being made at this moment looks for it and then deletes itself.
   await dropBackups(env, String(athleteId)).catch((e) => report(env, "Deleting a rider's backups", e));
   if (env.WATTS_DB) return;
