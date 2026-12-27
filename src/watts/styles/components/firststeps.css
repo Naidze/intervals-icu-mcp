@@ -141,6 +141,10 @@ button.fs-off {
   min-height: 50px;
   font-size: 16px;
 }
+.devs > details > summary em.good {
+  color: var(--accent);
+  font-weight: 600;
+}
 .setup .lsn > summary small {
   display: block;
   margin-top: 1px;

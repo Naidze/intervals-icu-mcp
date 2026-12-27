@@ -6,6 +6,10 @@ import type { Child } from "./jsx.js";
 import { DeviceGuide, DeviceNotes } from "./connectguide.js";
 import { PhoneText, SeenRows, StepsDone, loadTicks, lookAround, markStep, nextStep, setupSteps } from "./firststeps.js";
 import { ActRow, OPEN_JS, wattsPage } from "./layout.js";
+import { appsOn, offs } from "./devices.js";
+import { TurnOnFlash, TurnOnRows } from "./devicescard.js";
+import { HistoryStep, hasGarmin, lookHistory } from "./history.js";
+import { noNights } from "./wear.js";
 import { withTimeout } from "./timeout.js";
 import { refreshAthlete } from "./owner.js";
 import { loadPlan } from "./sync.js";
@@ -17,37 +21,58 @@ import { loadSuggest } from "./suggest.js";
 /** Where a key form goes back to: the page it was on. */
 export const keyPage = (form: any) => (form.get("back") === "setup" ? "/setup" : "/settings");
 
+// A page opened from a step (Garmin, Intervals.icu, MyWhoosh...): when the rider comes back, this one is read again, so
+// what they connected shows without a reload. It opens where they were, or at the top of the step once the brand is
+// connected. Not when something is typed in a key field. data-ask: tells the server that Garmin's page was opened.
+const BACK_JS = `(function(){var at="",s=document.querySelector(".setup");if(!s)return;
+s.addEventListener("click",function(e){var a=e.target.closest("a[target=_blank]");if(!a)return;var d=a.closest("details[id]");at=d?d.id:"";
+if(a.dataset.ask&&navigator.sendBeacon){var f=new FormData();f.set("do","asked");navigator.sendBeacon(a.dataset.ask,f)}});
+document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible"||!at)return;
+var typed=[].some.call(s.querySelectorAll("input:not([type=hidden])"),function(i){return i.type!=="checkbox"&&i.type!=="radio"&&i.value!==i.defaultValue});
+if(typed)return;location.replace(location.pathname+"?back="+Date.now()+"#"+at)});
+var d=location.hash.indexOf("#dev-")===0&&document.getElementById(location.hash.slice(1));if(d&&d.dataset.on&&/[?]back=/.test(location.search))location.replace("#connect")})()`;
+
 export async function setupGuide({ env, base, url, owner, athlete, isOwner, claudeKey }: any, today: string, ua: string) {
   // Riders come back here right after changing something in Intervals.icu: read it again, not the hourly copy.
-  const [fresh, seen, push, start, plan] = await Promise.all([
-    owner && Date.now() - (athlete?.at || 0) > 60e3 ? withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null) : null,
+  const again = url.searchParams.has("back") || url.searchParams.has("on");
+  const [fresh, seen, push, start, plan, apps] = await Promise.all([
+    owner && Date.now() - (athlete?.at || 0) > (again ? 3e3 : 60e3) ? withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null) : null,
     owner ? lookAround(owner, today) : null,
     loadPush(env).catch(() => null),
     isOwner ? null : loadTicks(env),
     loadPlan(env),
+    owner ? appsOn(owner) : null,
   ]);
   const a = fresh || athlete;
   const sends: string[] = a?.sendsTo || [], arrives = !!seen?.acts && seen.acts.rides + seen.acts.runs > 0;
+  // What's connected, by its row in the device guide. Garmin's history is looked up once Garmin is.
+  const on = [...(a?.links || []).filter((l: any) => l.id !== "strava").map((l: any) => l.id), ...(apps || [])];
+  const nights = !noNights(a), noOut = offs(a?.links, nights).some((x) => x.parts.includes("out"));
+  const history = owner && hasGarmin(a?.links) ? await lookHistory(env, owner, a.links, today, true).catch(() => null) : null;
+  const connected = (arrives || !!apps?.length) && !noOut;
   const speed = a?.runPace || a?.myPace;
-  // Activities coming in means a device is connected: tick it off, so Today moves on too.
-  if (arrives && start && !start.off && !start.done.includes("device")) {
+  // Activities coming in, or an app that says so, means a device is connected: tick it off, so Today moves on too. Not
+  // while a switch for planned workouts is still off.
+  if (connected && start && !start.off && !start.done.includes("device")) {
     await markStep(env, "device").catch(() => null);
     start.done.push("device");
   }
   const sport = plan ? null : (await loadSuggest(env).catch(() => null))?.prefs?.sport;
-  const steps = setupSteps({ base, owner, athlete: a, claudeKey, start, plan, sport, push, ua });
-  if (arrives) steps[0].done = true;
+  const steps = setupSteps({ base, owner, athlete: a, claudeKey, start, plan, sport, push, ua, history });
+  if (connected) steps[0].done = true;
   // What's inside each step; the others show their text and button.
   const inside: Partial<Record<string, Child>> = {
     device: (
       <>
         <p>Watts Next talks to your watch, bike computer and training apps through Intervals.icu. Connect everything you use there: rides and sleep come in, and your workouts go out.</p>
+        <TurnOnFlash url={url} />
+        <TurnOnRows base={base} links={a?.links} athlete={a} back="setup" />
         {sends.length ? (
           <p class="ok">Your workouts already go to {sends.join(", ")}.</p>
-        ) : arrives ? (
-          <p>Your activities already come in. If your workouts don't show up on your device, check its box for planned workouts.</p>
+        ) : arrives && !noOut ? (
+          <p>Your activities already come in.</p>
         ) : null}
-        <DeviceGuide />
+        <DeviceGuide on={on} />
         <DeviceNotes />
       </>
     ),
@@ -59,6 +84,7 @@ export async function setupGuide({ env, base, url, owner, athlete, isOwner, clau
         <ActRow title="Running pace" sub={speed ? `${fmtPace(paceAt(100, speed))} /km` : "A recent race time is enough"} button={speed ? "Change" : "Add"} href={`${base}/settings#pace`} />
       </>
     ),
+    history: history ? <HistoryStep base={base} h={history} /> : undefined,
     garmin: <GarminCard base={base} owner={owner} url={url} rider={!isOwner} back="setup" />,
     claude: <ClaudeCard base={base} url={url} use={null} claudeKey={claudeKey} isOwner={isOwner} showUse={false} back="setup" />,
     phone: (
@@ -109,6 +135,7 @@ export async function setupGuide({ env, base, url, owner, athlete, isOwner, clau
       </section>
       {seen ? <SeenRows base={base} athlete={a} seen={seen} /> : null}
       <script dangerouslySetInnerHTML={{ __html: OPEN_JS }} />
+      <script dangerouslySetInnerHTML={{ __html: BACK_JS }} />
     </div>,
     { active: "/settings" }
   );

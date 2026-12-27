@@ -114,7 +114,7 @@ export function ActRow({ title, sub, button, href, action, fields = {}, label }:
   );
 }
 /** For pages with rows that open: a link to one (/readiness#hrv, /settings#garmin) opens it. */
-export const OPEN_JS = `(function(){function o(){var e=location.hash&&document.getElementById(location.hash.slice(1));if(e&&e.tagName==="DETAILS"){e.open=true;e.scrollIntoView()}}addEventListener("hashchange",o);o()})()`;
+export const OPEN_JS = `(function(){function o(){var e=location.hash&&document.getElementById(location.hash.slice(1));if(e&&e.tagName==="DETAILS"){for(var p=e;p;p=p.parentElement&&p.parentElement.closest("details"))p.open=true;e.scrollIntoView()}}addEventListener("hashchange",o);o()})()`;
 
 /**
  * On every page: a section that opens goes to the top of the screen (menus that open over the page stay put).
