@@ -14,6 +14,7 @@ import { handleIntervalsCallback } from "./pages/connect.js";
 import { handleGarminPage } from "./pages/garmin.js";
 import { handleJoin } from "./pages/join.js";
 import { privacyPage } from "./pages/privacy.js";
+import { sameOrigin } from "./util.js";
 import type { Env } from "./types.js";
 
 export async function answerConnector(request: Request, env: Env): Promise<Response> {
@@ -22,6 +23,8 @@ export async function answerConnector(request: Request, env: Env): Promise<Respo
   if (/^\/mcp\/[^/]+\/?$/.test(path)) return retiredUrl(url.hostname === OLD_HOST ? MCP_URL : resourceOf(url, base));
   if (path === "/mcp" || path === "/mcp/") return handleOAuthMcp(request, env, base);
   if (path.startsWith("/.well-known/")) return handleWellKnown(request, path, base) || new Response("Not found", { status: 404 });
+  // The pages with a form: another site mustn't be able to send one for the person (the rest is for apps, from anywhere).
+  if (request.method === "POST" && ["/authorize", "/join", "/garmin"].includes(path) && !sameOrigin(request)) return new Response("Forbidden", { status: 403 });
   if (path === "/authorize") return handleAuthorize(request, env, base);
   if (path === "/token") return handleToken(request, env, base);
   if (path === "/register") return handleRegister(request, env);

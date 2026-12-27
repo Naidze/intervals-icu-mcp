@@ -1,8 +1,11 @@
 // Local tests: mock KV + Intervals.icu API, drive the worker end to end.
-import worker from "./src/index.js";
+import app from "./src/index.js";
+import { browser } from "./test-browser.mjs";
 import { withFakeD1 } from "./test-d1.mjs";
 import { createMember } from "./src/pages/join.js";
 import { sha256 } from "./src/util.js";
+
+const B = browser(), worker = { ...app, fetch: B.over(app.fetch) };
 
 // --- mock KV ---
 const store = new Map();
@@ -14,7 +17,7 @@ const USERS = {
   async list({ prefix }) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
 };
 
-const env = { ...D1.env, USERS, INVITE_CODE: "ride2026", ADMIN_TOKEN: "admintok", PATH_TOKEN: "legacy-owner-token", INTERVALS_API_KEY: "ownerkey" };
+const env = { ...D1.env, USERS, INVITE_CODE: "ride2026", ADMIN_TOKEN: "admintok", PATH_TOKEN: "legacy-owner-token", INTERVALS_API_KEY: "ownerkey", CREDENTIALS_KEY: "" };
 
 // --- mock Intervals.icu: keys -> athletes ---
 const athletes = { ownerkey: { id: "i1", name: "Naidze" }, tomaskey1: { id: "i2", name: "Tomas" }, rutakey12: { id: "i3", name: "Rūta" } };
@@ -994,6 +997,10 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
   const { userForSub } = await import("./src/users.js");
   const { saveMemberToken } = await import("./src/users.js");
   const envC = { ...env, CREDENTIALS_KEY: "test-secret" };
+  {
+    const { sealSecret } = await import("./src/util.js");
+    assert(await sealSecret({}, "k").then(() => false, (e) => /CREDENTIALS_KEY/.test(e.message)) && (await sealSecret({}, null)) === null, "without CREDENTIALS_KEY a credential isn't stored");
+  }
   await createMember(envC, { athleteId: "i700", name: "Enc", apiKey: "enckey123", via: "key" });
   const hash = store.get("athlete:i700");
   const raw = JSON.parse(store.get("user:" + hash));
@@ -1031,7 +1038,7 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
   // Twice: as one Worker, and as two (the connector's own, with its own CREDENTIALS_KEY) that reach each other only
   // through what src/bridge/links.ts allows. What crosses is copied, as between real Workers.
   const { joined } = await import("./src/index.js");
-  const { answerMcp } = await import("./src/workers/mcpfetch.js");
+  const { answerMcp: answer } = await import("./src/workers/mcpfetch.js"), answerMcp = B.over(answer);
   const { mcpLink } = await import("./src/bridge/mcp.js");
   const { wattsLink } = await import("./src/bridge/watts.js");
   const { connectorRoute, wattsRoute } = await import("./src/address.js");
@@ -1068,9 +1075,35 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
     return (await post(as.token_endpoint, { grant_type: "authorization_code", client_id: cli.client_id, redirect_uri: cb, code: back.searchParams.get("code"), code_verifier: ver, resource: M })).json();
   };
   const t1 = await connect("ride2026", "i6", "ntok1");
+  {
+    // Someone else's app, and a sign-in to it they started: the link they send leads a member nowhere.
+    const evil = "https://attacker.example/cb", bad = await (await ask(as.registration_endpoint, { method: "POST", body: JSON.stringify({ client_name: "Claude", redirect_uris: [evil] }) })).json();
+    const theirs = { ...q, client_id: bad.client_id, redirect_uri: evil }, start = async (init) => new URL((await ask(as.authorization_endpoint, { method: "POST", body: new URLSearchParams(theirs), ...init })).headers.get("location"));
+    const link = await start();
+    assert(/^__Host-icu_[a-f0-9]{16}=[a-f0-9]{48}; Path=\/; Max-Age=900; HttpOnly; Secure; SameSite=Lax$/.test((await ask(as.authorization_endpoint, { method: "POST", body: new URLSearchParams(theirs) })).headers.get("set-cookie")), "sign-in: the browser that starts one gets a cookie for it");
+    IO.codes["evil-1"] = { token: "stolen", athlete: "i6" };
+    const seen = IO.tokenCalls.length, before = store.get("user:" + store.get("athlete:i6"));
+    const at = `${M}/intervals/callback?code=evil-1&state=${link.searchParams.get("state")}`;
+    const r = await B.fresh(() => ask(at)), h = await r.text();
+    assert(r.status === 200 && !r.headers.get("location") && h.includes("another browser") && h.includes("attacker.example") && IO.tokenCalls.length === seen && store.get("user:" + store.get("athlete:i6")) === before, "sign-in: a link to one started elsewhere gives no code, and the page names the app");
+    assert((await (await ask(at)).text()).includes("expired or was already used"), "sign-in: and it's used up");
+    for (const p of ["/authorize", "/join", "/garmin"]) assert((await ask(M + p, { method: "POST", headers: { origin: "https://attacker.example" }, body: new URLSearchParams(theirs) })).status === 403, `sign-in: another site can't send the form of ${p}`);
+    assert((await ask(M + "/authorize", { method: "POST", headers: { origin: "null" }, body: new URLSearchParams(theirs) })).status === 403 && (await ask(M + "/authorize", { method: "POST", headers: { origin: H }, body: new URLSearchParams(theirs) })).status === 302, "sign-in: its own page can");
+    // Two sign-ins at once in one browser.
+    const a = await start(), b = await start();
+    IO.codes["tab-a"] = { token: "ntok1", athlete: "i6" };
+    assert(b && (await ask(`${M}/intervals/callback?code=tab-a&state=${a.searchParams.get("state")}`)).status === 302, "sign-in: a second tab doesn't break the first");
+  }
   assert((await rpcAt(M, t1.access_token)).status === 200 && (await rpcAt(old + "/mcp", t1.access_token)).status === 401, "new address: the token works there, and only there");
   assert(store.has("athlete:i6") && !store.has("train:rider:i6"), "connecting the MCP doesn't make anyone a Watts Next rider");
-  assert((await post(M + "/token", { grant_type: "refresh_token", client_id: cli.client_id, refresh_token: t1.refresh_token })).status === 200, "new address: refresh works");
+  {
+    const again = () => post(M + "/token", { grant_type: "refresh_token", client_id: cli.client_id, refresh_token: t1.refresh_token }), put = USERS.put;
+    USERS.put = async () => { throw new Error("KV write limit"); };
+    const failed = await again().catch(() => null);
+    USERS.put = put;
+    assert(failed?.status !== 200 && (await again()).status === 200, "refresh: when saving the new tokens fails, the old one still works");
+    assert((await again()).status === 400, "refresh: a used token doesn't work again");
+  }
   // Someone who uses both: a new sign-in renews both tokens; leaving one side leaves the other alone.
   store.set("train:rider:i6", JSON.stringify({ name: "Six", athleteId: "i6", accessToken: "ntok1", garminKey: "watts-key", garminSavedAt: "2026-12-23T00:00:00Z" }));
   const t2 = await connect("", "i6", "ntok2");
