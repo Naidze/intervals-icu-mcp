@@ -7,6 +7,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { AI_CONFIG } from "./ai-config.js";
 import { toTools } from "./workersai.js";
 import { openSecret, sealSecret } from "../util.js";
+import { updateRecord } from "./record.js";
 import type { Env } from "../types.js";
 
 export const hasClaude = (env: Env) => !!env.ANTHROPIC_API_KEY;
@@ -84,11 +85,14 @@ export const emptyUse = () => ({ msgs: 0, input: 0, cacheRead: 0, cacheWrite: 0,
 export async function saveClaudeUse(env: Env, turn: any) {
   if (!env.USERS || !(turn.input || turn.output || turn.cacheRead || turn.cacheWrite)) return;
   const k = useKey(thisMonth());
-  const cur: any = { ...emptyUse(), ...((await env.USERS.get(k, "json").catch(() => null)) || {}) };
-  for (const f of ["input", "cacheRead", "cacheWrite", "output"]) cur[f] += turn[f] || 0;
-  cur.msgs += 1;
+  const add = (was: any) => {
+    const cur: any = { ...emptyUse(), ...was };
+    for (const f of ["input", "cacheRead", "cacheWrite", "output"]) cur[f] += turn[f] || 0;
+    cur.msgs += 1;
+    return cur;
+  };
   // kept a little over a year
-  await env.USERS.put(k, JSON.stringify(cur), { expirationTtl: 400 * 86400 }).catch(() => null);
+  await updateRecord(env, k, add, { expirationTtl: 400 * 86400 }).catch((e: any) => console.log("Claude use not counted:", String(e?.message || e)));
 }
 export async function claudeUse(env: Env, month = thisMonth()) {
   const u = await env.USERS?.get?.(useKey(month), "json").catch(() => null);

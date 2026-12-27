@@ -50,6 +50,24 @@ export async function putRow(db: D1Database, p: Place, data: string | null, expi
   await withTables(db, () => db.prepare(upsert(p.table)).bind(...p.id, data, stamp(), expires).run());
 }
 
+// The same, only when the row still holds `before` (null: no row, an empty one or one past its time).
+export async function swapRow(db: D1Database, p: Place, data: string, before: string | null, expires: string | null = null): Promise<boolean> {
+  const cols = [...TABLES[p.table], "data", "updated_at", "expires_at"], n = cols.length + 1;
+  const is = TABLES[p.table].map((c, i) => `${c} = ?${i + 1}`).join(" AND "), set = [n - 3, n - 2, n - 1];
+  // Once everything is in the database, a missing row was deleted: a change to it doesn't bring it back. Before that, it
+  // may still be in KV only.
+  const change = before != null && copyDone(db)
+    ? `UPDATE ${p.table} SET data = ?${set[0]}, updated_at = ?${set[1]}, expires_at = ?${set[2]} WHERE ${is} AND data = ?${n}`
+    : `INSERT INTO ${p.table} (${cols.join(", ")}) VALUES (${cols.map((_, i) => "?" + (i + 1)).join(", ")}) ON CONFLICT DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, expires_at = excluded.expires_at
+       WHERE ${p.table}.data IS ?${n}${before == null ? ` OR ${p.table}.expires_at <= ?${set[1]}` : ""}`;
+  const values = [...p.id, data, stamp(), expires, before];
+  let tries = 0;
+  const { meta } = await withTables(db, () => (tries++, db.prepare(change).bind(...values).run()));
+  if (meta.changes) return true;
+  // Sent twice after a lost connection: the first one may have been saved.
+  return tries > 1 && (await readRows(db, [p]))[0] === data;
+}
+
 export interface Row extends Place {
   data: string | null;
   expires?: string | null;
@@ -143,6 +161,20 @@ export function wattsStore(kv: any, db: D1Database, exec: any = null) {
       used++;
       await putRow(db, place, String(value), ttl ? stamp(Date.now() / 1000 + ttl) : null);
       await backup(key, place, () => kv.put(key, value, opts));
+    },
+    // Save only when what's stored is still `before` (null: nothing). Returns whether it did. See src/train/record.ts.
+    async swap(key: string, value: string, before: string | null, opts?: any): Promise<boolean> {
+      const place = placeOf(key);
+      if (!place) {
+        if (((await kv.get(key)) ?? null) !== before) return false;
+        await kv.put(key, value, opts);
+        return true;
+      }
+      const ttl = Number(opts?.expirationTtl) || 0;
+      used++;
+      if (!(await swapRow(db, place, value, before, ttl ? stamp(Date.now() / 1000 + ttl) : null))) return false;
+      await backup(key, place, () => kv.put(key, value, opts));
+      return true;
     },
     async delete(key: string) {
       const place = placeOf(key);

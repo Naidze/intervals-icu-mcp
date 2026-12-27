@@ -12,7 +12,7 @@
 
 import { WATTS_HOST } from "../config.js";
 import { escapeHtml, openSecret, sealSecret } from "../util.js";
-import { accountKey, readAccount } from "./account.js";
+import { readAccount, updateAccount } from "./account.js";
 import type { Env } from "../types.js";
 
 const HOME = "https://" + WATTS_HOST;
@@ -105,11 +105,12 @@ export function cleanEmail(x: unknown) {
 
 /** Keep (or with null, forget) where to send the "You're in" email. */
 export async function setApprovalEmail(env: Env, athleteId: string, email: string | null) {
-  const rec = await readAccount(env, athleteId);
-  if (!rec || (!email && !rec.approvalEmail)) return;
-  const { approvalEmail: _, approvalEmailAt: __, ...rest } = rec;
-  const next = email ? { ...rest, approvalEmail: await sealSecret(env, email), approvalEmailAt: new Date().toISOString() } : rest;
-  await env.USERS.put(accountKey(athleteId), JSON.stringify(next));
+  const sealed = email ? await sealSecret(env, email) : null;
+  await updateAccount(env, athleteId, (rec) => {
+    if (!sealed && !rec.approvalEmail) return undefined;
+    const { approvalEmail: _, approvalEmailAt: __, ...rest } = rec;
+    return sealed ? { ...rest, approvalEmail: sealed, approvalEmailAt: new Date().toISOString() } : rest;
+  });
 }
 export const approvalEmail = (env: Env, rec: any): Promise<string | null> =>
   rec?.approvalEmail ? openSecret(env, rec.approvalEmail).then((v) => String(v), () => null) : Promise.resolve(null);

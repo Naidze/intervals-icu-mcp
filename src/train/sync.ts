@@ -13,6 +13,8 @@ import { savedZones } from "./hrmodels.js";
 import { rideHrZones, runHrZones } from "./owner.js";
 import { byFeelOnly, feelLine, isNew, isCheck } from "./starttest.js";
 import { HR_TEST, RAMP_FTP, RAMP_TEST, cadenceOf, aboutFor, exportBy, flatten, joinsSteps, toIntervalsText, useCustom, workoutById } from "./workouts.js";
+import { mergePlans } from "./merge.js";
+import { swap } from "./record.js";
 import { forget, note, overlay, steady } from "./kvquiet.js";
 import type { Day, Env, Plan, Session } from "../types.js";
 
@@ -24,13 +26,15 @@ const PLAN_KEY = "train:plan";
 // Times that move on every check (rides looked for, readiness checked, a note rewrite under way): changing only
 // these doesn't write the plan (kvquiet.ts), so browsing costs no KV writes.
 export const PLAN_VOLATILE = ["ridesCheckedAt", "readiness.checkedAt", "note.renewAt"];
-// The steady JSON of each plan object as loaded or last saved, so savePlan can tell whether anything changed.
-const stored = new WeakMap<object, string>();
+// Each plan object as loaded or last saved: its steady JSON, so savePlan can tell whether anything changed, and the exact
+// text stored, so it can tell whether someone else changed it meanwhile.
+const stored = new WeakMap<object, { steady: string; raw: string }>();
+const parsed = (env: Env, raw: string | null) => (raw == null ? null : (overlay(env, PLAN_KEY, JSON.parse(raw), PLAN_VOLATILE) as Plan | null));
 export async function loadPlan(env: Env) {
-  const plan = overlay(env, PLAN_KEY, await env.USERS.get<Plan>(PLAN_KEY, "json"), PLAN_VOLATILE) as Plan | null;
+  const raw = await env.USERS.get(PLAN_KEY), plan = parsed(env, raw);
   useCustom(plan?.custom);
   if (plan) {
-    stored.set(plan, steady(plan, PLAN_VOLATILE));
+    stored.set(plan, { steady: steady(plan, PLAN_VOLATILE), raw: raw! });
     const [athlete, mine, by, hr, ride]: any[] = await Promise.all(["train:athlete", "train:runpace", "train:runby", "train:hrzones", "train:rideby"].map((k) => (/athlete|hrzones|rideby/.test(k) ? env.USERS.get(k, "json") : env.USERS.get(k)).catch(() => null)));
     // Heart rate targets only with an LTHR in Intervals.icu (as in thresholds, owner.js).
     // (A setting saved by heart rate stays so while the athlete info cache refills.)
@@ -55,20 +59,52 @@ export function setRunTargets(plan: Plan, pace: any, by: "pace" | "hr", zones: a
   Object.defineProperty(plan, "runHr", { value: zones || null, enumerable: false, configurable: true, writable: true });
 }
 // Workouts the coach built (plan.custom) stay only while a session uses them.
-export function savePlan(env: Env, plan: Plan) {
-  if (plan.custom) {
-    const used = new Set(plan.weeks.flatMap((w) => w.sessions).flatMap((s) => [s.workoutId, s.original]));
-    for (const id of Object.keys(plan.custom)) if (!used.has(id)) delete plan.custom[id];
-    if (!Object.keys(plan.custom).length) delete plan.custom;
+function dropUnusedCustom(plan: Plan) {
+  if (!plan.custom) return;
+  const used = new Set(plan.weeks.flatMap((w) => w.sessions).flatMap((s) => [s.workoutId, s.original]));
+  for (const id of Object.keys(plan.custom)) if (!used.has(id)) delete plan.custom[id];
+  if (!Object.keys(plan.custom).length) delete plan.custom;
+}
+// Make `plan` say what `to` says, the same object still (callers go on using it, with the targets loadPlan put on it).
+function become(plan: Plan, to: Plan) {
+  for (const k of Object.keys(plan)) if (!(k in to)) delete plan[k];
+  Object.assign(plan, to);
+  useCustom(plan.custom);
+}
+const SAVE_TRIES = 5;
+// Save a plan. When it was changed elsewhere since it was loaded, both changes are kept (merge.ts), and `plan` then has
+// both. Where the two changed the same thing the rider's own change wins: `background` marks a save that isn't one (the
+// daily update, scoring, the coach's note). A plan made new replaces what's there.
+export async function savePlan(env: Env, plan: Plan, { background = false } = {}) {
+  dropUnusedCustom(plan);
+  const was = stored.get(plan), now = steady(plan, PLAN_VOLATILE);
+  if (was?.steady === now) return note(env, PLAN_KEY, plan, PLAN_VOLATILE, now);
+  const keep = (raw: string) => {
+    stored.set(plan, { steady: steady(plan, PLAN_VOLATILE), raw });
+    forget(env, PLAN_KEY);
+  };
+  if (!was) {
+    const text = JSON.stringify(plan);
+    await env.USERS.put(PLAN_KEY, text);
+    return keep(text);
   }
-  const now = steady(plan, PLAN_VOLATILE);
-  if (stored.get(plan) === now) {
-    note(env, PLAN_KEY, plan, PLAN_VOLATILE, now);
-    return Promise.resolve();
+  let before = was.raw;
+  for (let i = 0; i < SAVE_TRIES; i++) {
+    const text = JSON.stringify(plan);
+    if (await swap(env, PLAN_KEY, text, before)) return keep(text);
+    const raw = await env.USERS.get(PLAN_KEY);
+    const theirs: Plan | null = raw == null ? null : JSON.parse(raw), base: Plan = JSON.parse(before);
+    // Ended meanwhile, or replaced by a new plan: a change to the old one has nowhere to go.
+    if (!theirs) return;
+    if (theirs.id !== base.id) {
+      become(plan, theirs);
+      return keep(raw!);
+    }
+    become(plan, mergePlans(base, JSON.parse(text), theirs, background ? "theirs" : "mine"));
+    dropUnusedCustom(plan);
+    before = raw!;
   }
-  stored.set(plan, now);
-  forget(env, PLAN_KEY);
-  return env.USERS.put(PLAN_KEY, JSON.stringify(plan));
+  throw new Error("The plan was changed too many times at once and couldn't be saved.");
 }
 export const deletePlanRecord = (env: Env) => env.USERS.delete(PLAN_KEY);
 

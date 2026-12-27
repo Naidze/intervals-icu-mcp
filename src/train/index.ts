@@ -54,7 +54,7 @@ import { changeFocus, profilePage } from "./profilepage.js";
 import { pastYearsPage, yearPage } from "./year.js";
 import { shareCard, sharePage } from "./share.js";
 import { RUN_BUDGET_MS, waitBudget, aiRetryDue, checkReadiness, READY_CHECK_MS, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteDue, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
-import { FIRST_KINDS, MORE_KINDS, REMIND_HOURS, addDevice, dropDevices, loadPush, savePush, sendTo, validSub, vapid } from "./push.js";
+import { FIRST_KINDS, MORE_KINDS, REMIND_HOURS, addDevice, dropDevices, loadPush, sendTo, updatePush, validSub, vapid } from "./push.js";
 import { kindsOn } from "./pushcard.js";
 import { HOURLY_CRON, localHour, rows, runAndTell, tellPending, tellWeek, weekDue } from "./notify.js";
 import { laterDue, morningDue, tellLater, tellMorning } from "./reminders.js";
@@ -1090,16 +1090,16 @@ async function pushAction(request: Request, env: Env, path: string, base: string
 // (no reload), without scripts the form has a Save button.
 async function savePushKinds({ env, base }: any, request: Request) {
   const form: any = await readForm(request);
-  const rec = await loadPush(env);
   const off = FIRST_KINDS.filter((k) => form.get(k) !== "1"), on = MORE_KINDS.filter((k) => form.get(k) === "1");
-  if (off.length) rec.off = off;
-  else delete rec.off;
-  if (on.length) rec.on = on;
-  else delete rec.on;
   const hour = Number(form.get("hour"));
-  if (Number.isInteger(hour) && hour >= REMIND_HOURS[0] && hour <= REMIND_HOURS[1]) rec.hour = hour;
-  await savePush(env, rec);
-  return form.get("js") ? Response.json({ ok: true, on: kindsOn(rec) }) : redirect(`${base}/settings?push=saved#notifications`);
+  const rec = await updatePush(env, (r) => {
+    if (off.length) r.off = off;
+    else delete r.off;
+    if (on.length) r.on = on;
+    else delete r.on;
+    if (Number.isInteger(hour) && hour >= REMIND_HOURS[0] && hour <= REMIND_HOURS[1]) r.hour = hour;
+  });
+  return form.get("js") ? Response.json({ ok: true, on: kindsOn(rec!) }) : redirect(`${base}/settings?push=saved#notifications`);
 }
 
 async function garminAction({ sharedEnv, base, owner, isOwner }: any, form: any) {

@@ -6,7 +6,7 @@
 // everyone is asked again. Wording fixes don't need it.
 
 import { AI_COMPANIES, aiCompanies } from "./ai-config.js";
-import { accountKey, readAccount } from "./account.js";
+import { updateAccount } from "./account.js";
 import { ActRow, trainPage } from "./layout.js";
 import { Brand, Foot } from "./welcomepage.js";
 import type { Env } from "../types.js";
@@ -26,10 +26,7 @@ const BOXES = ["health", "ai", "terms"];
 /** False when a box isn't ticked. */
 export async function saveConsent(env: Env, athleteId: string, form: FormData) {
   if (!BOXES.every((b) => form.get(b) === "1")) return false;
-  const rec = await readAccount(env, athleteId);
-  if (!rec) return false;
-  await env.USERS.put(accountKey(athleteId), JSON.stringify({ ...rec, consent: { v: CONSENT_V, at: new Date().toISOString() } }));
-  return true;
+  return !!(await updateAccount(env, athleteId, (rec) => ({ ...rec, consent: { v: CONSENT_V, at: new Date().toISOString() } })));
 }
 
 const list = (names: string[]) => (names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names[0]);

@@ -12,6 +12,7 @@ import { Raw, render } from "./jsx.js";
 import { mdHtml } from "./markdown.js";
 import { DraftCard, draftCard } from "./cards.js";
 import { draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm, visionModel, withThr } from "./photo.js";
+import { updateRecord } from "./record.js";
 import { loadPlan, otherEvents, savePlan, syncPlan } from "./sync.js";
 import { RUN_BUDGET_MS, runDaily } from "./daily.js";
 import { garminFor } from "./account.js";
@@ -332,6 +333,16 @@ export async function coachPost(ctx: any, form: any, today: string, json = false
 // The line under a photo the backup AI read (Claude, with the rider's key, was unavailable), or "".
 const photoNote = (env: any, via: string) => (hasClaude(env) && via === "workers-ai" ? `Read by ${stepName({ ai: via, model: visionModel(env) })} (Claude Haiku was unavailable)` : "");
 
+// Saves the chat with the coach's answer, keeping what was written meanwhile on another device. Cleared while the coach was
+// typing: the old chat doesn't come back.
+const saveAnswer = (env: any, msgs: any[], cid: string | null) =>
+  updateRecord<any[]>(env, CHAT_KEY, (now) => {
+    if (cid && !now?.some((m) => m.role === "user" && m.cid === cid)) return undefined;
+    const id = (m: any) => `${m.role} ${m.at} ${m.cid || ""}`, have = new Set(msgs.map(id)), from = String(msgs[0]?.at || "");
+    const others = (now || []).filter((m) => !have.has(id(m)) && String(m.at || "") > from);
+    return (others.length ? [...msgs, ...others].sort((a, b) => String(a.at || "").localeCompare(String(b.at || ""))) : msgs).slice(-20);
+  });
+
 // Works out the coach's answer to the message just saved (the last of msgs) and saves it.
 async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: any) {
   const { env, owner, athlete } = ctx;
@@ -409,10 +420,7 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
   // The coach left last night out (or counted it again): readiness and today's ride are worked out again.
   if (planChanged && owner && JSON.stringify(plan.night ?? null) !== nightBefore)
     await runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e: any) => report(env, "Updating a plan for today", e));
-  // Cleared while the coach was typing: don't bring the old chat back.
-  const now = (await env.USERS.get(CHAT_KEY, "json")) || [];
-  if (cid && !now.some((m: any) => m.role === "user" && m.cid === cid)) return;
-  await env.USERS.put(CHAT_KEY, JSON.stringify(msgs.slice(-20)));
+  await saveAnswer(env, msgs, cid);
 }
 
 // The answer for a rider on daily suggestions (no plan): today's pick can change, facts can be remembered.
@@ -446,9 +454,7 @@ async function dailyReply(ctx: any, { q, cid, photo, msgs, pending, today }: any
       reply({ text: `${aiTrouble(e)}. Nothing changed.`, error: true });
     }
   }
-  const now = (await env.USERS.get(CHAT_KEY, "json")) || [];
-  if (cid && !now.some((m: any) => m.role === "user" && m.cid === cid)) return;
-  await env.USERS.put(CHAT_KEY, JSON.stringify(msgs.slice(-20)));
+  await saveAnswer(env, msgs, cid);
 }
 
 // Saving can fail on Intervals.icu's side: say so instead of failing the whole answer.
@@ -482,7 +488,8 @@ async function draftAction(ctx: any, form: any, pact: string, today: string, jso
         if (res.planChanged) await savePlan(env, plan!);
       }
     }
-    await env.USERS.put(CHAT_KEY, JSON.stringify(msgs));
+    // Only this card: the chat may have gone on while it was being saved.
+    await updateRecord<any[]>(env, CHAT_KEY, (now) => now?.map((x) => (x.role === "model" && x.cid === did && x.draft ? { ...x, draft: m.draft } : x)));
   }
   return json ? Response.json({ card: draftCard(base, m.draft, did, today, error) }, { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
 }

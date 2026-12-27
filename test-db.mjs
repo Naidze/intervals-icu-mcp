@@ -23,7 +23,7 @@ let mf = null, made = 0;
 if (process.env.WORKERD) {
   const { getPlatformProxy } = await import("wrangler");
   const dir = mkdtempSync(tmpdir() + "/d1-");
-  const d1_databases = Array.from({ length: 5 }, (_, i) => ({ binding: "DB" + i, database_name: "db" + i, database_id: "db" + i }));
+  const d1_databases = Array.from({ length: 6 }, (_, i) => ({ binding: "DB" + i, database_name: "db" + i, database_id: "db" + i }));
   writeFileSync(dir + "/wrangler.json", JSON.stringify({ name: "t", compatibility_date: "2026-10-01", d1_databases }));
   mf = await getPlatformProxy({ configPath: dir + "/wrangler.json", persist: false });
 }
@@ -192,6 +192,18 @@ for (const during of [false, true]) {
   assert(calc.length > 25 && !calc.some((l) => l.includes(",")), "no commas in calculated columns (they crash the dashboard's table viewer)");
   assert((await all(v1, "SELECT weeks FROM rider_overview WHERE rider_id = 'owner'"))[0].weeks === 1 && (await s.get("train:plan", "json")).level === "intermediate", "the views and the app work after it");
   await s.put("train:plan", "{}");
+}
+
+// ---- saving only over what was read (src/train/record.ts) ----
+{
+  const d = await newDb(), k = fakeKV(old()), s = wattsStore(k, d), had = old()["train:plan"];
+  await s.get("train:plan");
+  while (!copyDone(d)) await copyStep(k, d, 0);
+  await s.put("train:plan", had);
+  assert(!(await s.swap("train:plan", "[1]", "[0]")) && (await s.get("train:plan")) === had, "swap: not over something else");
+  assert((await s.swap("train:plan", "[1]", had)) && (await s.get("train:plan")) === "[1]" && k.m.get("train:plan") === "[1]", "swap: over what was read, in the KV backup too");
+  await s.delete("train:plan");
+  assert(!(await s.swap("train:plan", "[2]", "[1]")) && (await s.swap("train:plan", "[3]", null)) && !(await s.swap("train:plan", "[4]", null)), "swap: a deleted one stays gone, a new one is made once");
 }
 
 // ---- trouble ----

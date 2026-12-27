@@ -4,10 +4,14 @@
 
 import { sealRecord, withGarminKey } from "../credentials.js";
 import { sealSecret } from "../util.js";
+import { updateRecord } from "./record.js";
 import type { Env } from "../types.js";
 
 export const accountKey = (athleteId: any) => "train:rider:" + athleteId;
 export const readAccount = (env: Env, athleteId: any) => env.USERS.get<any>(accountKey(athleteId), "json");
+
+/** Change a rider's record (record.ts). Undefined when they have none, or `change` returned that. */
+export const updateAccount = (env: Env, athleteId: any, change: (rec: any) => any) => updateRecord<any>(env, accountKey(athleteId), (rec) => (rec ? change(rec) : undefined));
 
 // Is this rider Watts Next's owner? The owner is the original single-user setup, OWNER_ATHLETE_ID if set, or the
 // account picked in Settings.
@@ -24,9 +28,9 @@ export async function isOwner(user: any, env: Env) {
 // Save a fresh Intervals.icu token on a rider's record, if they have one. Sign-ins go through tokenRenewed
 // below, or come from the connector (src/bridge/watts.ts).
 export async function saveAccountToken(env: Env, athleteId: any, accessToken: any, scope = "") {
-  const rec = athleteId ? await readAccount(env, athleteId) : null;
-  if (!rec) return;
-  await env.USERS.put(accountKey(athleteId), JSON.stringify({ ...(await sealRecord(env, rec)), accessToken: await sealSecret(env, accessToken), scope, savedAt: new Date().toISOString() }));
+  if (!athleteId) return;
+  const token = await sealSecret(env, accessToken);
+  await updateAccount(env, athleteId, async (rec) => ({ ...(await sealRecord(env, rec)), accessToken: token, scope, savedAt: new Date().toISOString() }));
 }
 
 // Someone signed in with Intervals.icu here: the new token is for the connector too, if they're a member there.
@@ -50,10 +54,8 @@ export function garminFor(rider: any) {
 // Save a rider's Garmin key (already checked with Garmin: `token` is what garminExchange returned) or, with key null,
 // remove it. Returns false when the rider has no record to keep it on.
 export async function setGarminKey(env: Env, athleteId: any, key: any, token: any = null) {
-  const old = athleteId ? await readAccount(env, athleteId) : null;
-  if (!old) return false;
-  const rec = await withGarminKey(env, old, key);
-  await env.USERS.put(accountKey(athleteId), JSON.stringify(rec));
+  const rec = athleteId ? await updateAccount(env, athleteId, (old) => withGarminKey(env, old, key)) : undefined;
+  if (!rec) return false;
   if (key && token) await env.USERS.put(tokenKey(athleteId), JSON.stringify({ ...token, forKey: rec.garminSavedAt }));
   else await forgetGarminToken(env, athleteId);
   return true;
