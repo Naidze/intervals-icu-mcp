@@ -1145,6 +1145,8 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   }
 
   // Man or woman: a setting.
+  h = await (await req("/watts-next/workouts/exercise/goblet")).text();
+  assert(/id="bodyask"[\s\S]*name="body" value="man"[\s\S]*<div hidden[\s\S]*name="look" value="glow"/.test(h), "figure: asked once, man or woman and then the look");
   await post("/watts-next/settings/figure", { body: "robot" });
   assert(!store.has("watts:figure"), "figure: only man or woman");
   await post("/watts-next/settings/figure", { body: "woman" });

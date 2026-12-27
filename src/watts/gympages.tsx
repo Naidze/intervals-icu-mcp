@@ -213,10 +213,10 @@ const BodyPick = ({ on }: { on?: Body | null }) => (
   </div>
 );
 // In the picture of the last look it's a figure of light on a dark panel, so its box is dark too (gym.css).
-const LookPick = ({ on, body }: { on: Look; body: Body }) => (
+const LookPick = ({ on, body }: { on?: Look; body: Body }) => (
   <div class="bodypick looks">
     {LOOKS.map(([id, name]) => (
-      <button type="submit" name="look" value={id} aria-pressed={on === id ? "true" : "false"}>
+      <button type="submit" name="look" value={id} aria-pressed={on === undefined ? undefined : on === id ? "true" : "false"}>
         <canvas data-still="goblet" data-body={body} data-in={id} aria-hidden="true"></canvas>
         {name}
       </button>
@@ -231,8 +231,16 @@ export const figureHtml = (base: string, body: Body | null, look: Look | null, a
       <script dangerouslySetInnerHTML={{ __html: `${body ? `window.WN_BODY="${body}";` : ""}window.WN_LOOK="${look || ""}";window.WN_FIGURE=${JSON.stringify(`${base}/settings/figure`)}` }} />
       {body || !ask ? null : (
       <dialog id="bodyask" data-save={`${base}/settings/figure`} aria-labelledby="bodyask-h">
-        <h2 id="bodyask-h" tabindex={-1} autofocus>Who should show the exercises?</h2>
-        <BodyPick />
+        <div>
+          <h2 id="bodyask-h" tabindex={-1} autofocus>Who should show the exercises?</h2>
+          <BodyPick />
+        </div>
+        {look ? null : (
+          <div hidden>
+            <h2 tabindex={-1}>Which look?</h2>
+            <LookPick body="man" />
+          </div>
+        )}
         <p class="note">You can change it in Settings.</p>
       </dialog>
       )}

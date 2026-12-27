@@ -373,7 +373,7 @@ look();
 // The session builder adds pictures as you go.
 document.addEventListener("wn:stills", look);
 
-// Never chosen: man or woman, asked once (and in Settings from then on).
+// Never chosen: man or woman and then the look, asked once (and in Settings from then on).
 const ask = document.getElementById("bodyask");
 if (ask && ask.showModal && stage(document.createElement("canvas"))) {
   let later = false;
@@ -384,12 +384,27 @@ if (ask && ask.showModal && stage(document.createElement("canvas"))) {
   ask.addEventListener("click", (e) => {
     const b = e.target.closest("button[value]");
     if (!b) return e.target === ask && ask.close();
+    if (b.name === "look") {
+      pref.look = b.value;
+      stages.forEach((s) => s.redraw());
+      save();
+      tell();
+      return ask.close();
+    }
     pref.woman = b.value === "woman";
     stages.forEach((s) => s.redraw());
     seen.forEach(want);
     fetch(ask.dataset.save, { method: "POST", credentials: "same-origin", body: new URLSearchParams({ body: b.value, ask: "1" }) }).catch(() => {});
     ask.dataset.done = "1";
-    ask.close();
+    // Then the look, on the one just chosen. Closed without choosing it stays Athlete.
+    const [who, how] = ask.querySelectorAll(":scope > div");
+    if (!how || pref.look !== "athlete") return ask.close();
+    how.querySelectorAll("canvas").forEach((cv) => (cv.dataset.body = b.value));
+    who.hidden = true;
+    how.hidden = false;
+    ask.setAttribute("aria-label", how.firstElementChild.textContent);
+    ask.removeAttribute("aria-labelledby");
+    how.firstElementChild.focus();
   });
   // Closed without choosing: not asked again in this browser.
   ask.addEventListener("close", () => {
