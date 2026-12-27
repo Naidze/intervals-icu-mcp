@@ -288,7 +288,7 @@ for (const [page, m] of [[connectPage(""), "the device guide"], [await learnPage
 // ---- the zone check is gentle: the harder a block, the shorter ----
 for (const id of ["zone-check", "run-zone-check"]) {
   const blocks = workoutById(id).steps.filter((s) => /^Z\d/.test(s.label || ""));
-  assert(blocks.length === 4 && blocks.every((s, i) => !i || (s.d < blocks[i - 1].d && s.p > blocks[i - 1].p)), `${id}: harder blocks are shorter`);
+  assert(blocks.length === (id === "zone-check" ? 5 : 4) && blocks.every((s, i) => !i || (s.d < blocks[i - 1].d && s.p > blocks[i - 1].p)), `${id}: harder blocks are shorter`);
   assert(blocks.every((s, i) => zonesFor(id === "zone-check" ? "ride" : "run").findIndex((z) => s.p <= z.max) === i + 1), `${id}: each block is in its zone`);
   assert(syncKey({ date: TODAY, workoutId: id }).endsWith("+2"), `${id}: sent again since it got easier`);
 }

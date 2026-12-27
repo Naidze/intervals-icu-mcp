@@ -86,7 +86,7 @@ export const LESSONS: Lesson[] = [
     id: "threshold",
     title: (run) => (run ? "Threshold pace and threshold heart rate" : "FTP and threshold heart rate"),
     short: (run) => `Your threshold is the hardest effort you can hold for about an hour. ${run ? "As a speed it's your threshold pace, as a heart rate your threshold heart rate (LTHR)." : "In watts it's your FTP, as a heart rate your threshold heart rate (LTHR)."}`,
-    more: (run) => [`All your zones are worked out from it. As you get fitter, ${run ? "your threshold pace gets faster" : "your FTP goes up"}, while your threshold heart rate stays about the same.`, "After your first test comes a zone check: one block in each zone up to Z5, so you can feel if the numbers fit. Later, plans end with a new test to see the progress."],
+    more: (run) => [`All your zones are worked out from it. As you get fitter, ${run ? "your threshold pace gets faster" : "your FTP goes up"}, while your threshold heart rate stays about the same.`, `After your first test comes a zone check: one block in each zone up to ${run ? "Z5" : "Z6"}, so you can feel if the numbers fit. Later, plans end with a new test to see the progress.`],
     due: ({ tested }) => tested,
   },
   {
