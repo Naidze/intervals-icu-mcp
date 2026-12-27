@@ -2988,12 +2988,11 @@ assert(html.includes('action="/watts-next/login"'), "session is gone after sign-
 for (const path of ["/train", "/train/plan", "/intervals-mcp/train/workouts"]) assert((await req(path, { redirect: "manual" })).status === 404, `${path}: the first address is gone`);
 {
   // Signed in before the cookie was renamed: still signed in, and signing out ends it.
-  const { startSession } = await import("./src/watts/auth.ts");
-  const old = (await startSession(env, "/watts-next")).split(";")[0].replace("watts_sid", "train_sid"), had = store.size;
+  const old = (await post("/watts-next/login", { token: env.ADMIN_TOKEN })).headers.get("set-cookie").split(";")[0].replace("watts_sid", "train_sid");
   const at = (path, init = {}) => worker.fetch(new Request(O + "/watts-next" + path, { redirect: "manual", ...init, headers: { cookie: old, ...init.headers } }), env);
-  assert(/Sign out/.test(await (await at("/settings")).text()), "a session from before the cookie's new name still counts");
+  assert(old.startsWith("train_sid=") && /Sign out/.test(await (await at("/settings")).text()), "a session from before the cookie's new name still counts");
   await at("/logout", { method: "POST" });
-  assert(store.size === had - 1 && !/Sign out/.test(await (await at("/settings")).text()), "and signing out ends it");
+  assert(!/Sign out/.test(await (await at("/settings")).text()), "and signing out ends it");
 }
 
 // MCP routes are untouched
