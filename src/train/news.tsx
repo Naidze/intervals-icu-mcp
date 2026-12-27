@@ -5,7 +5,7 @@ import type { Env } from "../types.js";
 import { setRideBy } from "./owner.js";
 import { isRunGoal } from "./plan.js";
 import type { Prefs } from "./suggest.js";
-import { bodyIn, noNights } from "./wear.js";
+import { bodyIn, noNights, sleepIn } from "./wear.js";
 
 /** Rides by heart rate: until the rider has said whether they have a power meter (here, in Settings or on a goal). */
 export function rideNews({ base, athlete }: any, { plan = null, prefs = null }: { plan?: any; prefs?: Prefs | null }) {
@@ -45,6 +45,27 @@ export function wearNews({ base, athlete, owner }: any, icu: any) {
           Only to train
         </button>
         <button class="ghost small" type="submit" name="wear" value="no">
+          No
+        </button>
+      </form>
+    </section>
+  );
+}
+
+/** Sleep data from a rider who said they wear nothing at night: it counts already, this brings their answer up to date. */
+export function sleepNews({ base, athlete, owner }: any, icu: any) {
+  if (!noNights(athlete) || athlete.wearsSeen || owner?.garminKey || owner?.garminKept || !sleepIn(icu)) return null;
+  return (
+    <section class="fsteps news" aria-labelledby="news-h">
+      <p class="eyebrow">New</p>
+      <h2 id="news-h">Your watch data is coming in</h2>
+      <p>Your sleep now counts towards how ready you are, with nothing to turn on. Do you wear a watch or ring at night now?</p>
+      <form method="post" action={`${base}/settings/wear`}>
+        <input type="hidden" name="back" value="today" />
+        <button class="small" type="submit" name="wear" value="night">
+          Yes, I do
+        </button>
+        <button class="ghost small" type="submit" name="wear" value={athlete.wears}>
           No
         </button>
       </form>

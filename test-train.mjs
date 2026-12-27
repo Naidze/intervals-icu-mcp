@@ -3958,6 +3958,25 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     assert(/id="wear"[\s\S]*?None/.test(html), "wear: Settings shows the answer");
     html = await page("setup");
     assert(html.includes("No watch or ring at night") && !html.includes('id="garmin"'), "wear: the setup guide leaves out the Garmin key");
+    // A new watch: its nights count by themselves, and Today asks once whether the answer still holds.
+    const ago = (n) => new Date(Date.parse(T) - n * 864e5).toISOString().slice(0, 10), card = "Your watch data is coming in";
+    MOCKW = [{ id: ago(5), ctl: 40, atl: 42, sleepSecs: 27000 }, { id: T, ctl: 40, atl: 42 }];
+    await post("/watts-next/refresh", {});
+    assert(!(await page()).includes(card), "wear: an old night isn't a new watch");
+    MOCKW = [{ id: T, ctl: 40, atl: 42, sleepSecs: 27000, hrv: 60 }];
+    await post("/watts-next/refresh", {});
+    html = await page();
+    assert(html.includes(card) && !html.includes('name="slept"') && !JSON.parse(store.get("train:plan")).readiness.noBody, "wear: the first night counts, and Today says so");
+    assert((await page("readiness")).includes("7h 30") || (await page("readiness")).includes("7:30"), "wear: Readiness shows the night");
+    r = await post("/watts-next/settings/wear", { wear: "no", back: "today" });
+    assert(r.headers.get("location") === "/watts-next/" && !(await page()).includes(card) && /id="wear"[\s\S]*?None/.test(await page("settings")), "wear: No keeps the answer and isn't asked again");
+    store.set("train:wear", "train");
+    assert((await page()).includes(card), "wear: also for a rider who wore it only to train");
+    r = await post("/watts-next/settings/wear", { wear: "night", back: "today" });
+    assert(r.headers.get("location") === "/watts-next/" && store.get("train:wear") === "night" && !(await page()).includes(card), "wear: Yes brings the answer up to date, nothing to connect");
+    MOCKW = [{ id: T, ctl: 40, atl: 42 }];
+    await post("/watts-next/settings/wear", { wear: "no" });
+    await post("/watts-next/refresh", {});
     // On daily suggestions: the check-in is on Today, and picks the suggestion again.
     store.delete("train:plan");
     store.delete("train:checkin:" + T);

@@ -86,9 +86,10 @@ if (process.env.DEMO_SETUP !== "new") store.set("train:start", JSON.stringify({ 
 if (/^(in|out)$/.test(process.env.DEMO_HR || "")) store.set("train:rideby", JSON.stringify({ meter: true, by: process.env.DEMO_HR === "out" ? "hr" : "power", in: true }));
 if (HR) store.set("train:rideby", JSON.stringify({ meter: false, by: "hr" }));
 // DEMO_GARMIN=0: the same rider without a Garmin key (for previews).
-// DEMO_WEAR=no, train or night: without a key or any sleep and heart rate data, with that answer; =ask: never asked.
+// DEMO_WEAR=no, train or night: without a key or any sleep and heart rate data, with that answer; =ask: never asked;
+// =new: said no, and now a watch sends its first nights.
 const WEAR = process.env.DEMO_WEAR || "";
-if (WEAR && WEAR !== "ask") store.set("train:wear", WEAR);
+if (WEAR && WEAR !== "ask") store.set("train:wear", WEAR === "new" ? "no" : WEAR);
 const GARMIN = WEAR || process.env.DEMO_GARMIN === "0" ? {} : { garminKey: "demo-garmin", garminSavedAt: "2026-11-01T00:00:00Z" };
 const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", AI: { run: async (model, input) => demoAI(input) }, AI_RETRY_MS: 0, AI_COOLDOWN_MS: 0 };
 // The demo rider has a (made-up) Garmin key: Garmin's answers come from garminMock below, so Today shows the
@@ -337,7 +338,7 @@ function wellness(oldest, newest) {
       ctl: Math.round(ctl * 10) / 10,
       atl: Math.round(atl * 10) / 10,
       rampRate: 0,
-      ...(WEAR ? {} : {
+      ...(WEAR && !(WEAR === "new" && d >= add(TODAY, -1)) ? {} : {
       restingHR: Math.round(47 + jitter(d + "rhr", 2)),
       hrv: Math.round((today ? 66 : 61) + jitter(d + "hrv", 6)),
       sleepSecs: Math.round((today ? 7.6 : 7.1) * 3600 + jitter(d + "sl", 2400)),

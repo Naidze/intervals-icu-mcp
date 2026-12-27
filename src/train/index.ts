@@ -18,7 +18,7 @@ import { exercisePage, exercisesPage, figureHtml, buildPage, gymLibraryPage, ses
 import { logChanges } from "./adapt.js";
 import { dailyQuestion, learnAction, learnPage, learnSport, lessonFor, loadLearn, sawLearn, startLearning, testAction, waitingTest } from "./learn.js";
 import { lastDone } from "./practice.js";
-import { keepWatts, learnNews, rideNews, setupNews, wearNews } from "./news.js";
+import { keepWatts, learnNews, rideNews, setupNews, sleepNews, wearNews } from "./news.js";
 import { garminOffNews, sawGarminOff, setGarminOff } from "./garminoff.js";
 import { keyPage, setupGuide } from "./setup.js";
 import { connectPage } from "./connectguide.js";
@@ -30,7 +30,7 @@ import { dailyHome, setupPage } from "./suggestpage.js";
 import { GARMIN_MODEL, garminZones, modelById, modelZones, ownZones, validZones } from "./hrmodels.js";
 import { pushZones, restoreZones, withMax } from "./hrsync.js";
 import { athleteInfo, getOwner, refreshAthlete, rideByOf, rideHrZones, riderFor, runHrZones, setMyPace, setOwner, setRideBy, setRunBy, thresholds, wearsOf } from "./owner.js";
-import { SLEPT, saveWear, wearQuestion } from "./wear.js";
+import { SLEPT, saveWear, sleepIn, wearQuestion } from "./wear.js";
 import { SPORTS, parsePace, parseTime, sportOf, thresholdFromRace } from "./sport.js";
 import { homeWithPlan } from "./todaypage.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, weekPage, endPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
@@ -382,7 +382,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     ]);
     const lesson = lessonFor(learn, plan, today, athlete);
     // ... or what's new since an earlier rider joined (news.tsx), when nothing else asks for attention.
-    const news = (how: any) => (owner && !lesson && !tested ? rideNews(ctx, how) || wearNews(ctx, icu) || learnNews(ctx, learn) || (keysTold ? null : setupNews(ctx)) : null);
+    const news = (how: any) => (owner && !lesson && !tested ? rideNews(ctx, how) || wearNews(ctx, icu) || sleepNews(ctx, icu) || learnNews(ctx, learn) || (keysTold ? null : setupNews(ctx)) : null);
     // The question of the day comes last: only when nothing else is there to read or answer.
     const daily = (sport: "ride" | "run", other: unknown) => (lesson || tested || other || updating ? null : dailyQuestion(learn, sport, ctx.thr, today));
     if (!plan) {
@@ -744,10 +744,11 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/settings/delete" && method === "POST" && !ctx.isOwner) return deleteMyData(request, ctx);
   if (path === "/settings/ride" && method === "POST") return saveRideTargets(ctx, await readForm(request), today);
   if (path === "/settings/wear" && method === "POST") {
-    const form = await readForm(request), to = await saveWear(env, form);
+    const [form, icu] = await Promise.all([readForm(request), getIcuSnap(env, today)]);
+    const seen = sleepIn(icu), to = await saveWear(env, form, seen);
     if (form.get("back") !== "today") return redirect(`${base}/settings?wear=1#wear`);
     // They wear one, but nothing comes in: how to connect it.
-    return redirect(base + (to === "night" ? "/setup#connect" : "/"));
+    return redirect(base + (to === "night" && !seen ? "/setup#connect" : "/"));
   }
   if (path === "/settings/pace" && method === "POST") return savePace(ctx, await readForm(request));
   if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await readForm(request));

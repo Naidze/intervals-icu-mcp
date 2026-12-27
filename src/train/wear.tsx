@@ -3,7 +3,8 @@
 //
 // Two things say so. The rider's own answer (train:wear, owner.ts), asked on the first setup form and changed in
 // Settings: it decides what the app still asks for (a watch, a Garmin key, last night's data). And what actually came in
-// (readiness().noBody, adapt.ts): it decides what the pages show, so a watch bought later simply starts to count.
+// (readiness().noBody, adapt.ts): it decides what the pages show, so a watch bought later simply starts to count. Then Today asks once whether the
+// answer still holds (sleepNews, news.tsx).
 
 import type { Env } from "../types.js";
 import { addDays } from "../util.js";
@@ -27,6 +28,9 @@ export const noNights = (athlete: any) => athlete?.wears === "train" || athlete?
 export const noNumbers = (athlete: any) => athlete?.wears === "no" && athlete?.hasMeter === false;
 /** Whether Intervals.icu's numbers for the day (icuready.ts) hold any sleep, HRV or resting HR; false when there are none at all. */
 export const bodyIn = (icu: any) => !!(icu?.sleep || icu?.hrv || icu?.rhr);
+
+/** Whether last night's sleep, or the night before's, came in (icu: icuready.ts). Older nights may be from a watch they no longer wear. */
+export const sleepIn = (icu: any) => !!icu?.sleep && icu.sleep.d >= addDays(icu.date, -1);
 
 /** The question, for a form of any page. js: an onchange handler. */
 export const WearFields = ({ now, js }: { now: Wears | null; js?: string }) => (
@@ -59,10 +63,10 @@ export async function wearQuestion({ owner, athlete }: any, today: string, start
   if (Array.isArray(days) && bodyData(days).length) return starting ? { now: "night" } : null;
   return { now: null };
 }
-/** Saves the answer of a form that asked. */
-export async function saveWear(env: Env, form: any) {
+/** Saves the answer of a form that asked. seen: sleep data comes in as they say so (sleepIn). */
+export async function saveWear(env: Env, form: any, seen = false) {
   const v = wearsOf(form.get("wear"));
-  if (v) await setWears(env, v);
+  if (v) await setWears(env, v, seen && v !== "night");
   return v;
 }
 
