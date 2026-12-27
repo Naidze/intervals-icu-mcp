@@ -257,7 +257,7 @@ export function Numbers({ series = [], snap, note = "", weight = null, pace = nu
 
 // ---- with a plan ----
 
-export async function progressPage({ base, owner, athlete }: any, plan: any, today: string, snap: any = null) {
+export async function progressPage({ base, owner, athlete, years }: any, plan: any, today: string, snap: any = null) {
   const sess = allSessions(plan).filter((s) => s.date < today);
   const done = sess.filter((s) => s.status === "done").length;
   // A rest day the coach gave you (low readiness, sick or injured) isn't due; a ride you skipped yourself counts as missed.
@@ -321,7 +321,7 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
       <h2>Your numbers</h2>
       <Numbers series={series} snap={snap} note="Fitness should climb through base and build, then form rises in the taper." weight={<WeightRows wellness={wellness} from={weightFrom} today={today} ftp={runPlan ? null : ftpNow} />} />
       <ProfileRow base={base} run={runPlan} />
-      <YearRow base={base} today={today} />
+      <YearRow base={base} today={today} years={years} />
     </div>,
     { active: "/progress" }
   );
@@ -331,7 +331,7 @@ export async function progressPage({ base, owner, athlete }: any, plan: any, tod
 
 const monday = (d: string) => addDays(d, -((new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7));
 
-export async function dailyProgressPage({ base, owner, athlete }: any, today: string, snap: any = null, weeksBack = 12) {
+export async function dailyProgressPage({ base, owner, athlete, years }: any, today: string, snap: any = null, weeksBack = 12) {
   const first = addDays(monday(today), -7 * (weeksBack - 1));
   let wellness: any = [], acts: any = [];
   if (owner) {
@@ -397,7 +397,7 @@ export async function dailyProgressPage({ base, owner, athlete }: any, today: st
       <h2>Your numbers</h2>
       <Numbers series={series} snap={snap} pace={paceNow} note="Fitness climbs when you train steadily week after week. A dip in form after hard days is normal." weight={<WeightRows wellness={wellness} from={first} today={today} ftp={athlete?.ftp} />} />
       {rides || runs ? <ProfileRow base={base} run={!rides} /> : null}
-      <YearRow base={base} today={today} />
+      <YearRow base={base} today={today} years={years} />
       <ActRow title="Training for something?" sub="A plan adds planned load to compare with and a countdown to your event." button="Make a plan" href={`${base}/plan/new`} />
     </div>,
     { active: "/progress" }

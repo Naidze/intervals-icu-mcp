@@ -26,7 +26,7 @@ import { getSnapshot, getTE } from "./garminready.js";
 import { dayAction, dayPage } from "./daypages.js";
 import { shareCard, sharePage } from "./share.js";
 import { DATE_RE } from "../util.js";
-import { pastYearsPage, yearPage, yearStory } from "./year.js";
+import { checkYears, loadYears, pastYearsPage, yearPage, yearStory, yearsDue } from "./year.js";
 import { changeFocus, profilePage } from "./profilepage.js";
 import { redirect, type Visit } from "./visit.js";
 
@@ -126,9 +126,11 @@ export async function planRoutes({ request, env, base, path, exec, url, method, 
   if (path === "/progress" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
     // Training status from the day's Garmin snapshot (Readiness and Today keep it fresh).
-    const snap = owner && garminFor(owner) ? await getSnapshot(env, today).catch(() => null) : null;
-    if (!plan) return (await loadSuggest(env)).prefs ? dailyProgressPage(ctx, today, snap) : redirect(base + "/plan/new");
-    return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(progressPage(ctx, plan, today, snap), base) : progressPage(ctx, plan, today, snap);
+    const [snap, years] = await Promise.all([owner && garminFor(owner) ? getSnapshot(env, today).catch(() => null) : null, loadYears(env)]);
+    if (owner && yearsDue(years, today) && exec?.waitUntil) exec.waitUntil(checkYears(env, owner, today).catch(() => null));
+    const withYears = { ...ctx, years };
+    if (!plan) return (await loadSuggest(env)).prefs ? dailyProgressPage(withYears, today, snap) : redirect(base + "/plan/new");
+    return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(progressPage(withYears, plan, today, snap), base) : progressPage(withYears, plan, today, snap);
   }
   if (path === "/profile" && method === "GET") return profilePage(ctx, await loadPlan(env), today);
   if (path === "/profile" && method === "POST") return changeFocus(ctx, await readForm(request), today);
