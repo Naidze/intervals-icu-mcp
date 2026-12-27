@@ -895,7 +895,7 @@ export async function settingsPage(ctx: any) {
           {backups}
         </Group>
       ) : null}
-      <div class="setend" id="signout">
+      <Group id="account" title="Account">
         {url.searchParams.get("others") ? <Saved>You're signed out on every other device.</Saved> : null}
         <ActRow title="Sign out" sub="Otherwise you stay signed in on this device for 90 days" button="Sign out" action={`${base}/logout`} />
         {canEndSessions(ctx.sharedEnv || ctx.env) ? <ActRow title="Sign out on other devices" sub="Ends every other sign-in and its notifications. You stay signed in here." button="Sign out others" action={`${base}/logout/others`} /> : null}
@@ -918,7 +918,7 @@ export async function settingsPage(ctx: any) {
             <button class="ghost small" type="submit">Delete</button>
           </form>
         )}
-      </div>
+      </Group>
       <script dangerouslySetInnerHTML={{ __html: OPEN_JS }} />
     </div>,
     { active: "/settings" }

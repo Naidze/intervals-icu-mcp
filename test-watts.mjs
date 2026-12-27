@@ -5914,7 +5914,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     cookie = here;
     const out = await post("/watts-next/logout/others", {});
     if (process.env.WATTS_D1) {
-      assert(page.includes('action="/watts-next/logout/others"') && out.headers.get("location") === "/watts-next/settings?others=1#signout", "other devices: Settings offers it");
+      assert(page.includes('action="/watts-next/logout/others"') && out.headers.get("location") === "/watts-next/settings?others=1#account", "other devices: Settings offers it");
       assert(JSON.parse(store.get("watts:push")).subs.map((x) => x.endpoint).join() === dev.endpoint, "other devices: their notifications end, this one's stay");
       assert((await (await req("/watts-next/settings?others=1")).text()).includes("signed out on every other device"), "other devices: this one stays signed in");
       cookie = there;
