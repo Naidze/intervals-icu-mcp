@@ -15,7 +15,7 @@ import { addDays } from "../util.js";
 import type { Day, Plan, Session } from "../types.js";
 import { isHardCat, isRunGoal } from "./methods.js";
 import { rideByOn } from "./place.js";
-import { allSessions, enduranceFor, minutesOn } from "./plan.js";
+import { allSessions, enduranceFor, minutesOn } from "./planweeks.js";
 import { FIRST_HR_TEST, FIRST_RUN_TEST, HR_TEST, RAMP_TEST, RUN_ZONE_CHECK, ZONE_CHECK, workoutById } from "./workouts.js";
 
 export type How = "new" | "test" | "skip";

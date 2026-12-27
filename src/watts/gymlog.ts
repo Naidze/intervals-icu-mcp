@@ -5,20 +5,11 @@
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
 import { isLift } from "./adapt.js";
-import { exerciseById, type Exercise } from "./exercises.js";
+import { type Exercise, exerciseById } from "./exercises.js";
 import { MOVES, type Muscle } from "./figure/poses.js";
-import { gymOn, secsText, type GymEntry, type GymItem, type GymSession } from "./gym.js";
+import { type GymEntry, type GymItem, gymOn, type GymSession } from "./gym.js";
 import type { Day, Env, Plan } from "../types.js";
-
-/** One exercise as it was done. s: [reps or seconds held, kg (0 = none)] per set. t: what was planned per set. */
-export interface LogItem {
-  id?: string;
-  n?: string;
-  side?: true;
-  hold?: true;
-  t: number;
-  s: [number, number][];
-}
+import { dumbbells, inPairs, kgText, type LogItem, logName, setsText } from "./gymtext.js";
 
 // ---------- what takes a weight ----------
 // Bodyweight moves that are often done holding one.
@@ -26,16 +17,10 @@ const CAN_LOAD = new Set(["splitsquat", "lunge", "sidelunge", "stepup", "stepdow
 /** The weight comes on top of the body's own. */
 const ADDED = new Set(["pullup", "chinup", "dips"]);
 const barbell = (x: Exercise) => x.kit.includes("barbell");
-const dumbbells = (x: Exercise) => x.kit.includes("dumbbells");
 const plates = (x: Exercise) => barbell(x) || x.kit.includes("machines");
-/** One dumbbell, in both hands or one. */
-const SINGLE = new Set(["goblet", "triext", "onerow"]);
 export const takesWeight = (x: Exercise, s: Pick<GymSession, "kind" | "physio">) => (x.id ? !x.mob && (plates(x) || dumbbells(x) || x.kit.includes("kettlebell") || (x.kit.includes("medball") && x.id !== "mbpush") || CAN_LOAD.has(x.id)) : s.kind === "strength" || !!s.physio);
-/** Two weights at once, each counted alone: "20 kg each". */
-export const inPairs = (x: Exercise) => dumbbells(x) && !SINGLE.has(x.id);
 /** The next weight up that a gym has. */
 export const stepAt = (x: Exercise, kg: number) => (plates(x) || kg >= 10 ? 2.5 : 1);
-export const kgText = (kg: number) => `${Math.round(kg * 100) / 100}\u00a0kg`;
 
 // ---------- last time ----------
 const KEY = "watts:weights", KEEP = 12, MAX_KEYS = 200, MAX_KG = 500;
@@ -62,12 +47,6 @@ export async function saveWeights(env: Env, log: LogItem[], date: Day, effort?: 
 
 const daysApart = (a: Day, b: Day) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 const topKg = (p: Past) => Math.max(0, ...p.s.map((x) => x[1]));
-/** "3 × 8 · 20 kg", "8, 8, 6 · 20 kg" or "8 × 20 kg, 6 × 17.5 kg". */
-export const setsText = (l: { s: [number, number][]; hold?: any }, each = false) => {
-  const n = l.s.map((x) => (l.hold ? secsText(x[0]) : String(x[0]))), kgs = l.s.map((x) => x[1]), one = kgs.every((k) => k === kgs[0]), e = each ? " each" : "";
-  if (one) return `${n.length > 1 && n.every((v) => v === n[0]) ? `${n.length} × ${n[0]}` : n.join(", ")}${kgs[0] ? ` · ${kgText(kgs[0])}${e}` : l.hold ? "" : " reps"}`;
-  return l.s.map((x, i) => `${n[i]}${x[1] ? `\u00a0×\u00a0${kgText(x[1])}${e}` : ""}`).join(", ");
-};
 /**
  * The weight to start with today, and why. Up one step once every set got its reps and it wasn't close to all they
  * had; twice in a row when the step is a big one. A physio's exercise only ever shows last time.
@@ -109,8 +88,6 @@ export function cleanLog(s: GymSession, items: GymItem[], raw: any): LogItem[] {
   }
   return [...out.entries()].sort((a, b) => a[0] - b[0]).map((x) => x[1]);
 }
-export const logName = (l: LogItem) => (l.id && exerciseById(l.id)?.n) || l.n || "Exercise";
-export const logText = (l: LogItem) => `${setsText(l, !!l.id && !!exerciseById(l.id) && inPairs(exerciseById(l.id)!))}${l.side ? ", each side" : ""}`;
 
 // ---------- Intervals.icu ----------
 const ICU: Record<Muscle, string> = {

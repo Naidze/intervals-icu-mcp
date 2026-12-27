@@ -5,7 +5,7 @@
   "scripts": {
     "css": "node scripts/build-css.mjs && node scripts/build-figure.mjs && node scripts/build-skel.mjs",
     "typecheck": "npm run css && tsc -p .",
-    "test": "npm run css && tsc -p . && tsx test-db.mjs && tsx test-safety.mjs && tsx test-overlap.mjs && tsx test-requests.mjs && tsx test.mjs && tsx test-watts.mjs && tsx test-start.mjs && npm run test:d1",
+    "test": "npm run css && tsc -p . && node test-imports.mjs && tsx test-db.mjs && tsx test-safety.mjs && tsx test-overlap.mjs && tsx test-requests.mjs && tsx test.mjs && tsx test-watts.mjs && tsx test-start.mjs && npm run test:d1",
     "test:d1": "WATTS_D1=1 tsx test.mjs && WATTS_D1=1 tsx test-watts.mjs && WATTS_D1=1 tsx test-start.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",

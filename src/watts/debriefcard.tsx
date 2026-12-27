@@ -3,7 +3,7 @@
 
 import type { Day, Env, Plan } from "../types.js";
 import { compareRides, earlierLike, likeness, rideDebrief, type Compare, type Debrief as DebriefT, type Rep } from "./debrief.js";
-import { allSessions } from "./plan.js";
+import { allSessions } from "./planweeks.js";
 
 export type DebriefData = { d: DebriefT; cmp: Compare | null } | null;
 

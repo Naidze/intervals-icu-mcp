@@ -9,7 +9,7 @@ import { ActRow, OPEN_JS, wattsPage } from "./layout.js";
 import { FOCUS_TARGET, hrvStatus } from "./garminready.js";
 import { thresholdOffer } from "./garminthr.js";
 import { NightRow, OfferCard, ReadyRing } from "./cards.js";
-import { Fold, Hero, HeroStats } from "./todaypage.js";
+import { Fold, Hero, HeroStats } from "./pageparts.js";
 import { Raw, type Child } from "./jsx.js";
 import { garminSkeleton } from "./skeleton.js";
 import { NoBody, asksFirst, bodyIn, noNights } from "./wear.js";

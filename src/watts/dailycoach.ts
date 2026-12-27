@@ -3,7 +3,8 @@
 // and facts to remember or forget (brain.ts). Same chat chain as the plan coach (askChatJSON).
 
 import { addDays } from "../util.js";
-import { HR_LINE, placeLine, askChatJSON, readJSON, withWeekdays, noBodyLine } from "./gemini.js";
+import { HR_LINE, placeLine, withWeekdays, noBodyLine } from "./aicontext.js";
+import { askChatJSON, readJSON } from "./ai.js";
 import { addFact, brainLine, forgetByText, type Brain } from "./brain.js";
 import { isHardCat } from "./methods.js";
 import { thrAt } from "./place.js";

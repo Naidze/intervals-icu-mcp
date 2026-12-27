@@ -3,7 +3,7 @@
 
 import type { Env } from "../types.js";
 import { setRideBy } from "./owner.js";
-import { isRunGoal } from "./plan.js";
+import { isRunGoal } from "./methods.js";
 import type { Prefs } from "./suggest.js";
 import { bodyIn, noNights, sleepIn } from "./wear.js";
 

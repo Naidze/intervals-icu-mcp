@@ -5,20 +5,19 @@
 // new riders ever have one. A step is done when the data says so, or when the rider says so. Its wording follows the
 // "You're in" email (mail.ts). keys: this rider has heard of the two optional keys, here or on the "New" card (news.tsx).
 
-import { rideHrZones } from "./owner.js";
+import { rideHrZones, refreshAthlete } from "./owner.js";
 import { addDays } from "../util.js";
 import { WATTS_HOST } from "../config.js";
 import { intervals } from "../intervals/api.js";
-import { withTimeout } from "./gemini.js";
+import { withTimeout } from "./timeout.js";
 import { isStub } from "./garminfill.js";
-import { refreshAthlete } from "./owner.js";
-import { isRunGoal } from "./plan.js";
+import { isRunGoal } from "./methods.js";
 import { isNew, startSession } from "./starttest.js";
 import { loadPush } from "./push.js";
 import { fmtPace, isRideActivity, isRunActivity, paceAt } from "./sport.js";
 import type { Child } from "./jsx.js";
 import type { Prefs } from "./suggest.js";
-import { noNights } from "./wear.js";
+import { bodyData, noNights } from "./wear.js";
 import type { Env } from "../types.js";
 
 export const START_KEY = "watts:start";
@@ -266,7 +265,6 @@ export const countActs = (acts: any[]) => ({
   // Strava doesn't allow passing its activities on: Intervals.icu answers with an empty one.
   strava: acts.filter((a) => isStub(a) && a.source === "STRAVA").length,
 });
-export const bodyData = (days: any[]) => ([["sleep", "sleepSecs"], ["HRV", "hrv"], ["resting heart rate", "restingHR"]] as const).filter(([, k]) => days.some((d) => Number(d?.[k]) > 0)).map(([n]) => n);
 
 const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}` : "");
 const and = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] || "");

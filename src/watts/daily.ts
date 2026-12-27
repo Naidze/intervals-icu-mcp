@@ -11,20 +11,23 @@ import { icuSnapshot, putIcuSnap } from "./icuready.js";
 import { addDays } from "../util.js";
 import { activityIs, sportOf } from "./sport.js";
 import { dropNight, nightChoice, nightIgnored } from "./night.js";
-import { adaptToday, applyLifts, greatRestore, applyRpe, applyRuns, isCommute, isRun, liftedOn, logChanges, markCompletion, readiness, sessionsOn, strainOf } from "./adapt.js";
-import { AIFailed, dailyNote, hasCoachAI, noteMisreads, plainNote, withTimeout } from "./gemini.js";
+import { adaptToday, applyLifts, applyRpe, applyRuns, greatRestore, isCommute, isRun, liftedOn, logChanges, markCompletion, readiness, sessionsOn, strainOf } from "./adapt.js";
+import { AIFailed, hasCoachAI } from "./ai.js";
+import { dailyNote, noteMisreads, plainNote } from "./coachnote.js";
+import { withTimeout } from "./timeout.js";
 import { aiAdapt, windowProblems } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { gymOn } from "./gym.js";
 import { sendSets } from "./gymlog.js";
 import { fillGym } from "./gymplan.js";
 import { rideByOn } from "./place.js";
-import { allSessions } from "./plan.js";
+import { allSessions } from "./planweeks.js";
 import { perSecond, scoreRide } from "./score.js";
 import { debriefLine, debriefOf } from "./debrief.js";
 import { FIRST_HR_TEST, FIRST_RUN_TEST, RAMP_FTP, RAMP_TEST, workoutById } from "./workouts.js";
 import { applyZones, backfillZones, zonesOf } from "./zones.js";
 import type { Day, Env, Plan, Session } from "../types.js";
+import { getCheckin } from "./checkin.js";
 
 // Intervals.icu's record for today already counts today's planned workouts as if they were ridden (it projects
 // fitness and fatigue ahead), so in the morning its form looks a whole ride more tired than the rider is (a 2 h
@@ -39,10 +42,6 @@ export function morningForm(days: any, acts: any, today: Day) {
   t.ctl = step(Number(y.ctl), 42);
   t.atl = step(Number(y.atl), 7);
 }
-
-const checkinKey = (day: Day) => "watts:checkin:" + day;
-export const getCheckin = (env: Env, day: Day) => env.USERS.get(checkinKey(day), "json");
-export const putCheckin = (env: Env, day: Day, c: any) => env.USERS.put(checkinKey(day), JSON.stringify(c), { expirationTtl: 60 * 86400 });
 
 // force: run even if it already ran today (after a check-in). fresh: also write today's note again (Refresh on
 // Today, e.g. after the watch synced sleep and HRV later). budgetMs: a time limit for the whole run while the

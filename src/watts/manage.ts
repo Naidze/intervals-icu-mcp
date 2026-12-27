@@ -3,7 +3,9 @@
 
 import { addDays } from "../util.js";
 import { ease, isHard, isStrengthSkipped, isWeeklyStrength, moveLater } from "./adapt.js";
-import { allSessions, daysOfWeek, isRunGoal, rebuildWeek, weekLoad, weekOf, weekTime, weekday } from "./plan.js";
+import { allSessions, daysOfWeek, weekOf, weekday } from "./planweeks.js";
+import { rebuildWeek, weekLoad, weekTime } from "./plan.js";
+import { isRunGoal } from "./methods.js";
 import { sportOf } from "./sport.js";
 import { pickWorkout, type Prefs } from "./suggest.js";
 import { isCheck } from "./starttest.js";

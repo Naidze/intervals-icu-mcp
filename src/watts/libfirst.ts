@@ -1,6 +1,6 @@
 // The coach chat picks from the library first (asked for on 23 Dec 2026). It builds a workout of its own only when
 // the athlete asks for that ("make your own"), says how the session should look ("3x7min tempo") and the library has
-// nothing like it, or sends a photo of a workout (photo.ts keeps those as they are on the photo). The prompt tells the models so; the checks here hold them to it (gemini.ts build_workout).
+// nothing like it, or sends a photo of a workout (photo.ts keeps those as they are on the photo). The prompt tells the models so; the checks here hold them to it (chattools.ts build_workout).
 
 import { categoryOf } from "./custom.js";
 import { flatten, libraryFor, metrics } from "./workouts.js";

@@ -2,13 +2,15 @@
 // real one when the rider applies it. Rules only (no AI), so what the page shows is exactly what Apply does.
 // Pure functions (no I/O); the page and its form handlers are in seasonpage.tsx.
 
+import { daysBetween } from "./days.js";
 import { addDays } from "../util.js";
 import { ease, isHard, strengthNear } from "./adapt.js";
-import { allSessions, daysOfWeek, isRunGoal, mondayOf, rebuildWeek, weekLoad, weekOf, weekTime } from "./plan.js";
+import { allSessions, daysOfWeek, weekOf } from "./planweeks.js";
+import { mondayOf, rebuildWeek, weekLoad, weekTime } from "./plan.js";
+import { isRunGoal } from "./methods.js";
 import { workoutById } from "./workouts.js";
 import type { Day, Plan, Session, Week } from "../types.js";
 
-export const daysBetween = (a: Day, b: Day) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 const isoDow = (day: Day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 

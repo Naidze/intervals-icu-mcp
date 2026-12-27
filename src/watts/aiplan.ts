@@ -5,8 +5,9 @@
 
 import { addDays } from "../util.js";
 import { isStrengthDay } from "./adapt.js";
-import { PHASES, applyFocus, WEEKDAYS, daysOfWeek, restDays } from "./plan.js";
-import { askJSON } from "./gemini.js";
+import { PHASES, applyFocus, WEEKDAYS, restDays } from "./plan.js";
+import { daysOfWeek } from "./planweeks.js";
+import { askJSON } from "./ai.js";
 import { WORKOUTS, libraryFor, workoutById } from "./workouts.js";
 import { LIMITS, goalLabel, hardCapFor, isHardCat, profileFor, rulesPrompt, targetLevel, testWeeks } from "./methods.js";
 import type { Day, Plan, Session, Week } from "../types.js";

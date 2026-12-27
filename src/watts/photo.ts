@@ -21,10 +21,12 @@ import { parseSteps, placeCustom } from "./custom.js";
 import { EXERCISE_FORMAT, photoExercises, photoSession, unknownLine } from "./gymphoto.js";
 import { draftSession } from "./gymcoach.js";
 import { gymEvent, putGym, saveOwn } from "./gym.js";
-import { TooSlow, askJSON, readJSON, withTimeout, withWeekdays } from "./gemini.js";
+import { TooSlow, withTimeout } from "./timeout.js";
+import { askJSON, readJSON } from "./ai.js";
+import { withWeekdays } from "./aicontext.js";
 import { longDur } from "./graph.js";
 import { makeStrength, setWorkout } from "./manage.js";
-import { weekOf } from "./plan.js";
+import { weekOf } from "./planweeks.js";
 import { syncPlan } from "./sync.js";
 import { exportBy, flatten, toIntervalsText, workoutById } from "./workouts.js";
 import { hasWorkersAI, replyText } from "./workersai.js";
@@ -308,7 +310,7 @@ export function draftForHistory(d: any) {
   const st = ({ pending: "shown as a preview, waiting for the athlete's yes (Save)", saved: "saved", cancelled: "not saved", replaced: "replaced by a corrected version" } as Record<string, string>)[d.status] || d.status;
   // One line, written as the app's note naming the tool: models copied the earlier "[Workout the coach built: ...]"
   // block into their answers instead of calling build_workout. If one copies this line, the chat drops it
-  // (gemini.ts cleanReply) and asks for the real call.
+  // (chattools.ts cleanReply) and asks for the real call.
   const steps = String(what || "").split("\n").map((x) => x.replace(/^[-\s]+/, "").trim()).filter(Boolean).join("; ");
   if (d.kind === "gym" && d.from === "coach") return `\n(App note, not part of the reply: set_session showed "${d.name}" (${d.gym}, ${d.sid}, ${d.min} min) for ${d.date}, ${st}: ${steps}.)`;
   return d.from === "coach"

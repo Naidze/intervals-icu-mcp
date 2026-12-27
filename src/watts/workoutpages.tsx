@@ -1,5 +1,6 @@
 // The workout library (/workouts) and one workout (/workouts/<id>), as JSX with Tailwind.
 
+import { dayLabel } from "./days.js";
 import { SportIcon } from "./sporticon.js";
 import { DATE_RE, addDays } from "../util.js";
 import { PowerGraph, longDur, summaryLine } from "./graph.js";
@@ -7,8 +8,7 @@ import type { Child } from "./jsx.js";
 import { wattsPage } from "./layout.js";
 import { TssTip } from "./cards.js";
 import { fuelFor } from "./fuel.js";
-import { Hero, HeroStats, WorkoutFolds } from "./todaypage.js";
-import { dayLabel } from "./planpages.js";
+import { Hero, HeroStats, WorkoutFolds } from "./pageparts.js";
 import { fmtPace, paceAt, sportOf, unitsFor, unitsOf } from "./sport.js";
 import { aboutFor, categoriesFor, flatten, libraryFor } from "./workouts.js";
 import type { Plan, Workout } from "../types.js";

@@ -5,7 +5,8 @@ import { calendarFailed, report } from "./alerts.js";
 import { AI_LIMITS } from "./rider.js";
 import { plainDates } from "../util.js";
 import { logChanges } from "./adapt.js";
-import { aiSteps, chat, aiTrouble, hasCoachAI, stepName } from "./gemini.js";
+import { aiSteps, aiTrouble, hasCoachAI, stepName } from "./ai.js";
+import { chat } from "./chat.js";
 import { HOVER_JS } from "./graph.js";
 import { figureSrc, wattsPage } from "./layout.js";
 import { Raw, render } from "./jsx.js";
@@ -24,7 +25,7 @@ import type { Env } from "../types.js";
 import { hasClaude } from "./claude.js";
 
 const CHAT_KEY = "watts:chat";
-// The server answers within about 50 s (see chat in gemini.ts); the page waits a bit longer, then checks back.
+// The server answers within about 50 s (see chat in chat.ts); the page waits a bit longer, then checks back.
 const CLIENT_WAIT_MS = 55000, POLL_MS = 4000, POLL_TRIES = 8;
 // Shown under an answer from the second AI.
 const noteOf = (m: any) => m.viaNote || "";

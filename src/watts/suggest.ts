@@ -15,8 +15,8 @@ import { isRunActivity, isRideActivity } from "./sport.js";
 import { intervals } from "../intervals/api.js";
 import { readiness } from "./adapt.js";
 import { icuSnapshot, putIcuSnap } from "./icuready.js";
-import { getCheckin } from "./daily.js";
-import { withTimeout } from "./gemini.js";
+import { getCheckin } from "./checkin.js";
+import { withTimeout } from "./timeout.js";
 import type { Env } from "../types.js";
 
 export const SUGGEST_KEY = "watts:suggest";

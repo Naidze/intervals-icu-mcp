@@ -6,7 +6,7 @@ import { cleanKit, saveKit } from "./gym.js";
 import { MOB_WEEK, autoDays, fillGym, gymStages, type GymAuto } from "./gymplan.js";
 import { logChanges } from "./adapt.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
-import { Hero } from "./todaypage.js";
+import { Hero } from "./pageparts.js";
 import { wattsPage } from "./layout.js";
 import type { Kit } from "./exercises.js";
 import type { Day, Env, Plan } from "../types.js";

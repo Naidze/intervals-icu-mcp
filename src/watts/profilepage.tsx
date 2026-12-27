@@ -5,10 +5,12 @@
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
 import { logChanges } from "./adapt.js";
-import { withTimeout } from "./gemini.js";
+import { withTimeout } from "./timeout.js";
 import { Hover } from "./graph.js";
 import { ActRow, wattsPage } from "./layout.js";
-import { allSessions, applyFocus, dropFocus, isFocused, isRunGoal } from "./plan.js";
+import { allSessions } from "./planweeks.js";
+import { applyFocus, dropFocus, isFocused } from "./plan.js";
+import { isRunGoal } from "./methods.js";
 import { ABILITY, MARKS, SECS, fitsPlan, focusFor, goalNeeds, riderProfile, type Ability, type Profile } from "./profile.js";
 import { PROFILE_DAYS, type AbilityBase, type ProfileBase, type Tone } from "./profilebase.js";
 import { DISTANCES, runnerProfile, type RaceTime, type RunAbility, type RunProfile } from "./runprofile.js";

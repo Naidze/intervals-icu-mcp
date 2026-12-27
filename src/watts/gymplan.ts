@@ -2,13 +2,13 @@
 // default, nothing is put there) or Watts Next, which picks a library session for the phase and their equipment.
 // Mobility fills easy and rest days. plan.gymAuto holds the choice; fillGym puts the sessions in plan.gym (marked
 // `auto`) for the whole plan each time the plan is synced, and leaves alone what the rider put there, did or took off.
+import { daysBetween } from "./days.js";
 import { addDays } from "../util.js";
 import { isHard, isStrengthDay, isWeeklyStrength, sessionsOn } from "./adapt.js";
 import type { Kit } from "./exercises.js";
 import { drop, entryOf, gymById, gymDone, gymItems, gymMinutes, gymOn, putGym, sessionOf, slotOf, type GymEntry, type GymSession } from "./gym.js";
-import { isRunGoal } from "./plan.js";
+import { isRunGoal } from "./methods.js";
 import { skipSession, unskipSession } from "./manage.js";
-import { daysBetween } from "./season.js";
 import { sportOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
 import type { Day, Plan, Week } from "../types.js";

@@ -5,8 +5,8 @@
 // session: no extra request or KV write. backfillZones reads them once for workouts done before this existed.
 
 import { intervals } from "../intervals/api.js";
-import { withTimeout } from "./gemini.js";
-import { allSessions } from "./plan.js";
+import { withTimeout } from "./timeout.js";
+import { allSessions } from "./planweeks.js";
 import { zonesFor } from "./sport.js";
 import type { Day, Plan } from "../types.js";
 

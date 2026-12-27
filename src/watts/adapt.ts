@@ -2,7 +2,8 @@
 // Pure functions (no I/O). Each one mutates the plan and returns a list of human-readable changes.
 
 import { addDays } from "../util.js";
-import { allSessions, minutesOn, pickWorkout } from "./plan.js";
+import { allSessions, minutesOn } from "./planweeks.js";
+import { pickWorkout } from "./plan.js";
 import { activityIs, sportOf } from "./sport.js";
 import { libraryFor, workoutById } from "./workouts.js";
 import { LIMITS } from "./methods.js";

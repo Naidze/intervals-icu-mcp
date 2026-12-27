@@ -6,8 +6,9 @@
 
 import { addDays } from "../util.js";
 import { FEELINGS, isHard, isStrengthDay, restToday } from "./adapt.js";
-import { allSessions, minutesOn, weekOf } from "./plan.js";
-import { andList, askJSON, failGroups, isWorkersQuota, planContext, readJSON, stepName, withWeekdays } from "./gemini.js";
+import { allSessions, minutesOn, weekOf } from "./planweeks.js";
+import { andList, askJSON, failGroups, isWorkersQuota, readJSON, stepName } from "./ai.js";
+import { planContext, withWeekdays } from "./aicontext.js";
 import { moveSession, sessionAt, setWorkout, skipSession } from "./manage.js";
 import { libraryFor, workoutById } from "./workouts.js";
 import { LIMITS, profileFor } from "./methods.js";

@@ -7,7 +7,7 @@ import { getRideTrace } from "./daily.js";
 import { movingRide } from "./graph.js";
 import { modelById, modelZones } from "./hrmodels.js";
 import { IF, Questions, UNIT, byOf, threshold, tssOf, zoneList, type By, type Kind, type Question, type Sport, type Zone } from "./learntry.js";
-import { allSessions } from "./plan.js";
+import { allSessions } from "./planweeks.js";
 import { fmtPace, sportOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
 

@@ -1,9 +1,9 @@
 // Owner only: the daily backups of each rider (src/db/backup.ts), and putting one back.
 
+import { dayLabel } from "./days.js";
 import { listBackups, restore } from "../db/backup.js";
 import { report } from "./alerts.js";
 import { wattsPage } from "./layout.js";
-import { dayLabel } from "./planpages.js";
 import { listRiders } from "./rider.js";
 
 /** A database time ("2026-12-23 14:05:00", UTC) as how long ago it was. */

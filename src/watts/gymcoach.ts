@@ -7,7 +7,7 @@ import { KIT, KITS, exerciseById, type Kit } from "./exercises.js";
 import { GYM, GYM_CATS, doseText, drop, dropStrength, gymById, gymItems, gymMinutes, gymOn, kindText, lacks, putGym, slotOf, type GymItem, type GymKind, type GymSession } from "./gym.js";
 import { autoDays } from "./gymplan.js";
 import { skipStrength, undoStrength } from "./manage.js";
-import { weekOf } from "./plan.js";
+import { weekOf } from "./planweeks.js";
 import type { Day, Plan } from "../types.js";
 
 /** The athlete's equipment (null: never said) and the sessions they built. */

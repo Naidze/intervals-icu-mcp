@@ -8,7 +8,7 @@
 import { sessionsOn } from "./adapt.js";
 import { wattsPage } from "./layout.js";
 import { LOGO_JS } from "./logo.js";
-import { allSessions } from "./plan.js";
+import { allSessions } from "./planweeks.js";
 import { fmtPace, sportOf, zoneIn } from "./sport.js";
 import { flatten, workoutById } from "./workouts.js";
 import { scoreText } from "./score.js";
