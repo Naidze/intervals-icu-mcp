@@ -6,7 +6,7 @@ import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../inter
 import { chatArt } from "../pages/art.js";
 import { checkGarminForm, garminFields, openGarmin } from "../pages/garmin.js";
 import { BRAND, HERO_CSS, page } from "../pages/layout.js";
-import { saveWithGarminKey, setGarminKey, tokenRenewed } from "../users.js";
+import { garminOff, saveWithGarminKey, setGarminKey, tokenRenewed } from "../users.js";
 import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
 import { CODE_TTL, issuerOf, resourceOf } from "./common.js";
 import type { Env } from "../types.js";
@@ -46,7 +46,8 @@ body{background:#14513b}main{display:none}.signin{min-height:100dvh}.signin .pit
 @media (min-width:860px){.signin{display:flex;flex-direction:column}.signin .bar{width:100%}.signin .cols{width:100%;flex:1;grid-template-rows:1fr}.signin .chat{align-self:stretch}}`;
 
 // opts: error; invite: the code to fill in again; garmin: open the Garmin part (its error, or a key to type again).
-function authorizePage(base: any, client: any, req: any, env: Partial<Env>, { error = "", invite = "", garmin = false } = {}) {
+async function authorizePage(base: any, client: any, req: any, env: Env, { error = "", invite = "", garmin = false } = {}) {
+  const off = await garminOff(env, "");
   const hidden = OAUTH_PARAMS.filter((k) => req[k]).map((k) => `<input type="hidden" name="${k}" value="${escapeHtml(req[k])}">`).join("");
   const app = client.client_name || "An app";
   let host = "";
@@ -63,10 +64,10 @@ ${
   intervalsOAuthReady(env)
     ? `<label for="invite">Invite code</label><input id="invite" name="invite" autocomplete="off" autocapitalize="none" value="${escapeHtml(invite)}">
 <div class="hint near">Already a member? Leave this empty.</div>
-<details class="opt"${garmin ? " open" : ""}><summary>Add a Garmin key <span>Optional</span></summary>
+${off ? "" : `<details class="opt"${garmin ? " open" : ""}><summary>Add a Garmin key <span>Optional</span></summary>
 <p class="hint">For stress, Body Battery and detailed sleep. If you've already added one, leave this empty and it stays.</p>
 ${garminFields("You can also add one later.")}
-</details>
+</details>`}
 <button type="submit" name="via" value="intervals">Sign in with Intervals.icu</button>
 <div class="hint">You'll sign in on intervals.icu and allow this app.</div>`
     : `<p class="err">Sign-in isn't available right now.</p>`
@@ -93,7 +94,7 @@ export async function handleAuthorize(request: Request, env: Env, base: string) 
     if (invite && !inviteOk) return authorizePage(base, chk.client, chk.req, env, { error: "That invite code isn't right.", garmin: !!form.get("gkey") });
     // Optional: their own Garmin key, saved once they're back (finishAuthorize). Left empty, a saved one stays.
     let garmin;
-    if (String(form.get("gkey") || "").trim()) {
+    if (String(form.get("gkey") || "").trim() && !(await garminOff(env, ""))) {
       const { error, sealed } = await checkGarminForm(env, form);
       if (error) return authorizePage(base, chk.client, chk.req, env, { error, invite, garmin: true });
       garmin = sealed;
@@ -110,7 +111,7 @@ export async function finishAuthorize(request: Request, env: Env, base: any, don
   if (chk.fail) return chk.fail;
   const sent = done.payload.garmin;
   if (done.error) return authorizePage(base, chk.client, chk.req, env, { error: done.error, garmin: !!sent });
-  const garmin = sent ? await openGarmin(env, sent) : null;
+  const garmin = sent && !(await garminOff(env, done.athleteId)) ? await openGarmin(env, sent) : null;
   if (!(await tokenRenewed(env, done.athleteId, done.accessToken, done.scope))) {
     if (!done.payload.inviteOk) return authorizePage(base, chk.client, chk.req, env, { error: `You're not a member yet. Enter the invite code${sent ? " and your Garmin key" : ""}, then sign in again.`, garmin: !!sent });
     const now = new Date().toISOString();

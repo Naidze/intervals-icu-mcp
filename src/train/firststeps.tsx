@@ -107,6 +107,8 @@ export function setupSteps({ base, owner, athlete, claudeKey, start, plan, sport
   const missing = [need.ftp ? (athlete?.rideBy === "hr" || (athlete?.meterIn && athlete.ftp) ? "threshold heart rate" : "FTP") : "", need.pace ? "running pace" : ""].filter(Boolean);
   const numbers = !missing.length;
   const noWatch = noNights(athlete);
+  // Riders' Garmin keys switched off: nothing to add, but a step already ticked stays.
+  const hasKey = !!(owner?.garminKey || owner?.garminKept), noGarmin = !!owner?.garminOff && !hasKey && !did("garmin");
   const steps: Step[] = [
     {
       id: "device",
@@ -128,12 +130,12 @@ export function setupSteps({ base, owner, athlete, claudeKey, start, plan, sport
       text: `Add your ${missing.join(" and ")}, so your workouts fit you. A guess is fine to start with.`,
       skip: "Skip",
     },
-    { id: "garmin", at: "garmin", title: "Add your Garmin key", tag: "Optional, Garmin only", done: did("garmin") || !!owner?.garminKey, skipped: !owner?.garminKey, text: "Optional, if you have a Garmin. It adds Body Battery, stress and Garmin-style readiness.", skip: "Skip" },
+    ...(noGarmin ? [] : [{ id: "garmin" as const, at: "garmin", title: "Add your Garmin key", tag: "Optional, Garmin only", done: did("garmin") || hasKey, skipped: !hasKey, text: "Optional, if you have a Garmin. It adds Body Battery, stress and Garmin-style readiness.", skip: "Skip" }]),
     { id: "claude", at: "claude", title: "Add your Anthropic key", tag: "Optional, for a quicker coach", done: did("claude") || !!claudeKey, skipped: !claudeKey, text: "Optional. The free AI is sometimes slow or busy. With your own key the coach chat uses Claude, usually for under $1 a month.", skip: "Skip" },
     { id: "phone", at: "phone", title: "Put it on your phone", tag: "Optional", done: did("phone") || !!push?.subs?.length, text: <PhoneText ua={ua} />, skip: "Done" },
   ];
   // The key's numbers come from wearing a Garmin day and night. A step ticked off before stays on the list.
-  if (noWatch && !owner?.garminKey && !did("garmin")) steps.splice(steps.findIndex((s) => s.id === "garmin"), 1);
+  if (noWatch && !noGarmin && !hasKey && !did("garmin")) steps.splice(steps.findIndex((s) => s.id === "garmin"), 1);
   // Daily suggestions have a check-in on Today only for riders without a watch.
   if ((plan || noWatch) && early("checkin"))
     steps.push({ id: "checkin", at: "checkin-how", title: "Say how you feel each morning", tag: "On Today", done: did("checkin"), text: noWatch ? "Without a watch, this is how Watts Next knows to go easier on you." : "Today's workout can get easier after a bad night.", go: <a class="btn small" href={`${base}/#checkin`} onclick={TO_CHECKIN}>Check in</a>, skip: "Skip" });

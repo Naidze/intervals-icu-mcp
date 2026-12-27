@@ -30,7 +30,7 @@ export function rideNews({ base, athlete }: any, { plan = null, prefs = null }: 
 
 /** Whether they wear a watch or ring (wear.tsx): for riders never asked, whose account has no sleep or heart rate data. */
 export function wearNews({ base, athlete, owner }: any, icu: any) {
-  if (!athlete || athlete.wears || owner?.garminKey || !icu || bodyIn(icu)) return null;
+  if (!athlete || athlete.wears || owner?.garminKey || owner?.garminKept || !icu || bodyIn(icu)) return null;
   return (
     <section class="fsteps news" aria-labelledby="news-h">
       <p class="eyebrow">New</p>
@@ -74,7 +74,7 @@ export function learnNews({ base, athlete }: any, l: unknown) {
 
 /** The two optional keys and the Set up page: for riders who had their first steps before those spoke of the keys. */
 export function setupNews({ base, athlete, owner, claudeKey }: any) {
-  const garmin = !owner?.garminKey && !noNights(athlete), claude = !claudeKey;
+  const garmin = !owner?.garminKey && !owner?.garminOff && !noNights(athlete), claude = !claudeKey;
   if (!athlete || (!garmin && !claude)) return null;
   const G = "A Garmin key adds Body Battery, stress and Garmin-style readiness.", C = "An Anthropic key makes your coach quicker, usually for under $1 a month.";
   return (

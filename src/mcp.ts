@@ -3,7 +3,7 @@
 import { SUPPORTED_VERSIONS } from "./config.js";
 import { handleRpc } from "./mcprpc.js";
 import { COACH, GUIDE } from "./texts.js";
-import { garminFor, withWattsGarmin } from "./users.js";
+import { garminNow } from "./users.js";
 import type { Env } from "./types.js";
 
 export async function serveMcp(request: Request, user: any, env: Env) {
@@ -29,8 +29,9 @@ export async function serveMcp(request: Request, user: any, env: Env) {
   }
   const needsGarmin = msgs.some((m: any) => m && (m.method === "tools/list" || m.method === "tools/call"));
   const texts: any = { guide: GUIDE, coach: COACH, env };
-  // Garmin tools for any member who saved their own Garmin key, using only that key (garminFor in users.ts).
-  texts.garmin = needsGarmin ? garminFor(await withWattsGarmin(env, user)) : null;
+  // Garmin tools for any member who saved their own Garmin key, using only that key (garminNow in users.ts).
+  const { garmin, off } = needsGarmin ? await garminNow(env, user) : { garmin: null, off: false };
+  Object.assign(texts, { garmin, garminOff: off });
   const replies = (await Promise.all(msgs.map((m: any) => handleRpc(m, user, texts)))).filter(Boolean);
   if (!replies.length) return new Response(null, { status: 202 });
   return Response.json(batch ? replies : replies[0]);

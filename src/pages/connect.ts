@@ -7,6 +7,7 @@ import { finishAuthorize } from "../oauth/authorize.js";
 import { finishGarminSignIn } from "./garmin.js";
 import { HELP } from "../texts.js";
 import { connectorPage, createMember, joinForm } from "./join.js";
+import { garminOff } from "../users.js";
 import type { Env } from "../types.js";
 
 export async function handleIntervalsCallback(request: Request, env: Env, base: string) {
@@ -19,5 +20,5 @@ export async function handleIntervalsCallback(request: Request, env: Env, base: 
   const help = HELP;
   if (done.error) return joinForm(help, base, done.error, env);
   const { rec } = await createMember(env, { athleteId: done.athleteId, name: done.name, accessToken: done.accessToken, scope: done.scope, via: "intervals" });
-  return connectorPage(request, base, help, { name: done.name, garmin: !!rec.garminKey });
+  return connectorPage(request, base, help, { name: done.name, garmin: !!rec.garminKey, garminOff: await garminOff(env, done.athleteId) });
 }

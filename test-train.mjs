@@ -3407,6 +3407,57 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(!JSON.parse(store.get("train:rider:i2")).garminKey && !store.has("watts_garmin_token:i2"), "a rider can remove their key");
   await post("/watts-next/settings/garmin", { action: "save", gkey: "good-garmin-key", consent: "1" });
   {
+    // The owner's switch for riders' Garmin keys (garminoff.tsx).
+    const { riderRecord } = await import("./src/train/rider.js");
+    const { garminFor } = await import("./src/train/account.js");
+    const { wattsLink } = await import("./src/bridge/watts.js");
+    const envD = D1.wrap(env), rec = async (id) => garminFor(await riderRecord(envD, id)), page = async (p) => (await req("/watts-next" + p)).text();
+    const flip = async (to, who = ownerCookie) => { cookie = who; const x = await post("/watts-next/settings/garminkeys", { to }); cookie = riderCookie; return x; };
+    const saved = () => JSON.parse(store.get("train:rider:i2")).garminKey, shared = "train:garmin-off";
+    await flip("off", riderCookie);
+    assert(!store.has(shared) && (await rec("i2")) && !(await page("/settings")).includes('id="garminkeys"'), "a rider can't use the owner's Garmin switch");
+    r = await flip("off");
+    assert(r.headers.get("location") === "/watts-next/settings?garminkeys=1#garminkeys" && store.has(shared), "the owner switches riders' Garmin keys off");
+    cookie = ownerCookie;
+    html = await page("/settings");
+    cookie = riderCookie;
+    assert(html.includes("Off since") && html.includes("Turn on") && !html.includes("Garmin data is turned off in Watts Next"), "the owner sees that it's off, and no notice about their own");
+    assert(!(await rec("i2")) && saved() === "good-garmin-key", "a rider's key isn't used, but stays saved");
+    const link = wattsLink(envD), envO = D1.wrap({ ...env, OWNER_ATHLETE_ID: "i2" });
+    assert((await link.garminOff("i2")) && (await link.garminOff("")) && !(await wattsLink(envO).garminOff("i2")) && garminFor(await riderRecord(envO, "i2")), "the owner's own key keeps working");
+    const todayWas = store.get("train:u:i2:garmin:" + tday);
+    store.set("train:u:i2:garmin:" + tday, JSON.stringify({ date: tday, at: new Date().toISOString(), stress: { roll: 21, days: [] } }));
+    html = await page("/readiness");
+    assert(html.includes("Garmin data is turned off") && !html.includes('id="stress"') && !html.includes("Use a Garmin?"), "Readiness says so, without the Garmin numbers saved before");
+    todayWas ? store.set("train:u:i2:garmin:" + tday, todayWas) : store.delete("train:u:i2:garmin:" + tday);
+    html = await page("/settings");
+    assert(html.includes("Turned off") && html.includes("Your key is kept, not used") && !html.includes('name="gkey"') && !html.includes("connect Garmin</a>"), "Settings says so, with only Remove");
+    r = await post("/watts-next/settings/garmin", { action: "save", gkey: "newer-garmin-key", consent: "1" });
+    assert(r.headers.get("location").includes("garminerr=") && saved() === "good-garmin-key", "no new keys are taken");
+    {
+      const { checkReadiness, readyCheckDue } = await import("./src/train/daily.js");
+      const e2 = { ...envD, USERS: scopedKV(envD.USERS, "i2") }, k = "train:u:i2:plan", was = store.get(k), now = new Date().toISOString(), who = await riderRecord(envD, "i2");
+      const read = { date: tday, at: now, checkedAt: now, score: 70, band: "go", reasons: [{ text: "Body Battery 85", delta: 5 }], garmin: true, source: "garmin" };
+      store.set(k, JSON.stringify({ ...JSON.parse(was), readiness: read }));
+      assert(!readyCheckDue({ readiness: read }, tday, { garminKey: "x" }) && (await checkReadiness(e2, who, tday)).changed, "today's Garmin score is worked out again as soon as keys are switched off");
+      const after = JSON.parse(store.get(k)).readiness;
+      assert(!after.garmin && !after.source && !JSON.stringify(after.reasons).includes("Body Battery") && !readyCheckDue({ readiness: after }, tday, who), "without Garmin, and once");
+      store.set(k, was);
+    }
+    assert((await page("/")).includes("Garmin data is turned off"), "Today tells a rider who had a key");
+    await post("/watts-next/news", { garmin: "ok" });
+    assert(!(await page("/")).includes("Garmin data is turned off"), "once");
+    await post("/watts-next/settings/garmin", { action: "remove" });
+    assert(!saved() && !(await page("/settings")).includes("Your key is kept") && !(await page("/readiness")).includes("Garmin data is turned off"), "a rider can still remove their key");
+    const { setupSteps } = await import("./src/train/firststeps.js");
+    const ids = (owner, done = []) => setupSteps({ base: "", athlete: {}, owner, start: { at: "", done }, push: null, ua: "" }).map((x) => x.id);
+    assert(!ids({ garminOff: "x" }).includes("garmin") && ids({ garminOff: "x", garminKept: true }).includes("garmin") && ids({ garminOff: "x" }, ["garmin"]).includes("garmin"), "the setup guide doesn't ask for a key, and keeps a step already ticked");
+    store.set("train:rider:i2", JSON.stringify({ ...JSON.parse(store.get("train:rider:i2")), garminKey: "good-garmin-key", garminSavedAt: "2026-12-01T00:00:00Z" }));
+    await flip("on");
+    assert(!store.has(shared) && (await rec("i2")).apiKey === "good-garmin-key" && (await page("/settings")).includes("<b>Connected</b>"), "switched back on, saved keys work again");
+    store.delete("train:u:i2:garmin-seen");
+  }
+  {
     // A rider's own Anthropic key: their coach chat uses Claude with it; the owner's key is never theirs.
     const saveFetch = globalThis.fetch;
     const keysBefore = new Set(store.keys());

@@ -293,7 +293,7 @@ fieldset.slept {
   outline-offset: 2px;
 }
 /* Daily suggestions without a watch: the check-in comes before the suggestion it changes. */
-.tday .rsec.top {
+.tday > .rsec.top {
   margin: 0 0 32px;
   padding: 0 0 20px;
   border-top: 0;

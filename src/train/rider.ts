@@ -12,11 +12,12 @@ import { dropBackups } from "../db/backup.js";
 import { report } from "./alerts.js";
 import { sealRecord, withCred } from "../credentials.js";
 import { accountKey, forgetGarminToken, isOwner, readAccount } from "./account.js";
+import { garminOffSince, withoutGarmin } from "./garminoff.js";
 import { openSecret, sealSecret } from "../util.js";
 import { ownerClaudeKey } from "./claude.js";
 import type { Day, Env } from "../types.js";
 
-const SHARED = ["train:sid:", "train:owner", "train:webhook:", "train:ai-out", "train:u:", "train:riders", "train:rider:", "train:vapid"];
+const SHARED = ["train:sid:", "train:owner", "train:webhook:", "train:ai-out", "train:u:", "train:riders", "train:rider:", "train:vapid", "train:garmin-off"];
 
 const isRiderKey = (key: string) => typeof key === "string" && key.startsWith("train:") && !SHARED.some((p) => key.startsWith(p));
 
@@ -71,8 +72,9 @@ export async function deleteRiderData(env: Env, riderId: string) {
 // members: signing in to Watts Next saves their record.
 export async function riderRecord(env: Env, athleteId: any) {
   if (!athleteId) return null;
-  const rec = await fromConnector(env, String(athleteId), await readAccount(env, athleteId));
-  return hasAccess(rec) ? withCred(env, rec, accountKey(athleteId)) : null;
+  const [saved, off] = await Promise.all([readAccount(env, athleteId), garminOffSince(env)]);
+  const rec = await fromConnector(env, String(athleteId), saved);
+  return hasAccess(rec) ? withoutGarmin(env, await withCred(env, rec, accountKey(athleteId)), off) : null;
 }
 const hasAccess = (rec: any) => !!(rec?.accessToken || rec?.apiKey);
 

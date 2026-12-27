@@ -25,6 +25,9 @@ export class WattsLink extends WorkerEntrypoint<Env> implements Link {
   garminKey(athleteId: string) {
     return this.link.garminKey(athleteId);
   }
+  garminOff(athleteId: string) {
+    return this.link.garminOff(athleteId);
+  }
   finishSignIn(done: any) {
     return this.link.finishSignIn(done);
   }

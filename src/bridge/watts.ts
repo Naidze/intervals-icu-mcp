@@ -2,6 +2,7 @@
 
 import { readAccount, saveAccountToken } from "../train/account.js";
 import { report } from "../train/alerts.js";
+import { garminOffFor } from "../train/garminoff.js";
 import { finishWattsSignIn } from "../train/signin.js";
 import type { Env } from "../types.js";
 import { openSecret } from "../util.js";
@@ -16,6 +17,7 @@ export const wattsLink = (env: Env, exec: any = null): WattsLink => ({
     const garminKey = (await openSecret(env, rec.garminKey)) as string;
     return garminKey ? { garminKey, garminSavedAt: rec.garminSavedAt } : null;
   },
+  garminOff: (athleteId) => garminOffFor(env, athleteId),
   finishSignIn: (done) => finishWattsSignIn(env, done, exec),
   report: (what, message) => report(env, what, new Error(message)),
   open: (sealed) => Promise.all(sealed.map((v) => openSecret(env, v).then((x) => x as string).catch(() => null))),

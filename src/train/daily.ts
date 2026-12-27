@@ -141,15 +141,17 @@ const timer = (ms: number): Timed => (p, fallback) => withTimeout(p, ms, "data")
 // every READY_CHECK_MS. Only the readiness record changes (score, reasons, the night); the ride adjustments and the
 // coach's note stay until the next daily run or Refresh, so no AI is asked. Returns whether readiness changed.
 export const READY_CHECK_MS = 5 * 60 * 1000;
-export const readyCheckDue = (plan: Plan | null, today: Day, now = Date.now()) =>
-  !!plan?.readiness && plan.readiness.date === today && !plan.readiness.pending && !(now - Date.parse(plan.readiness.checkedAt || plan.readiness.at || "") < READY_CHECK_MS);
+export const readyCheckDue = (plan: Plan | null, today: Day, owner: any = null, now = Date.now()) =>
+  !!plan?.readiness && plan.readiness.date === today && !plan.readiness.pending && (garminLeft(plan, owner) || !(now - Date.parse(plan.readiness.checkedAt || plan.readiness.at || "") < READY_CHECK_MS));
+// Today's readiness still goes by Garmin after the owner switched riders' keys off (garminoff.tsx): worked out again at once.
+const garminLeft = (plan: Plan, owner: any) => !!owner?.garminOff && !!(plan.readiness.garmin || plan.readiness.source === "garmin");
 const readySig = (r: any) => JSON.stringify([r?.score, r?.band, (r?.reasons || []).map((x: any) => x.text), r?.night || null, !!r?.noBody, !!r?.slept, r?.strain || null]);
 // Returns whether readiness changed, and the Garmin snapshot it read (null when it wasn't time to check again).
 export async function checkReadiness(env: Env, owner: any, today: Day): Promise<{ changed: boolean; snap: any }> {
   const plan = await loadPlan(env);
-  if (!plan || !owner || !readyCheckDue(plan, today)) return { changed: false, snap: null };
+  if (!plan || !owner || !readyCheckDue(plan, today, owner)) return { changed: false, snap: null };
   const { record, snap } = await readToday(env, owner, today, timer(6000), plan);
-  const changed = readySig(record) !== readySig(plan.readiness);
+  const changed = readySig(record) !== readySig(plan.readiness) || garminLeft(plan, owner);
   const keep = { by: plan.readiness.by, aiError: plan.readiness.aiError, aiTries: plan.readiness.aiTries };
   plan.readiness = changed ? { ...record, ...keep, checkedAt: record.at } : { ...plan.readiness, checkedAt: new Date().toISOString() };
   await savePlan(env, plan);

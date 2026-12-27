@@ -2,6 +2,7 @@
 // Body Battery as the big graph, then a row per metric that opens its chart. Drawn from the day's Garmin snapshot
 // (garminready.js), or without one from what Intervals.icu has (icuready.js): sleep, HRV, resting HR and form.
 
+import { GARMIN_OFF } from "./garminoff.js";
 import { addDays } from "../util.js";
 import { Hover } from "./graph.js";
 import { ActRow, OPEN_JS, trainPage } from "./layout.js";
@@ -535,6 +536,7 @@ export function readinessPage({ base, athlete, url, owner }: { base: string; ath
       <Hero eyebrow={`${day}${when ? ` · ${when}` : ""}`} title={ask ? "How are you today?" : r ? BAND_WORD[r.band] : "Readiness"} side={r && !ask ? <ReadyRing score={r.score} /> : null}>
         {lead ? <p class="lead">{lead}</p> : null}
       </Hero>
+      {owner?.garminKept ? <p class="note">{GARMIN_OFF} Readiness goes by Intervals.icu instead. <a href={`${base}/settings#garmin`}>Your key</a></p> : null}
       {reasons.length ? (
         <ul class="why">
           {reasons.map((x: any) => (
@@ -587,14 +589,14 @@ export function readinessPage({ base, athlete, url, owner }: { base: string; ath
         <>
           <h2>What it's made of</h2>
           <IcuMetrics icu={icu} />
-          {bodyIn(icu) ? null : <NoBody base={base} athlete={athlete} r={r} hasKey={key} />}
+          {bodyIn(icu) ? null : <NoBody base={base} athlete={athlete} r={r} hasKey={key || !!owner?.garminKept} />}
           <Fold name="About these numbers" hint="Intervals.icu">
             <p class="note sm">
               {bodyIn(icu) ? "They come from Intervals.icu: whatever your watch, ring or app sends there. Your norm is the average of the 4 weeks before." : "The score starts from your check-in. Your form, from Intervals.icu, and hard or strength days before it count too."}
               {key ? " Garmin itself has nothing for today yet." : ""}
             </p>
           </Fold>
-          {key || noNights(athlete) ? null : <ActRow title="Use a Garmin?" sub="Your own key adds Body Battery, stress and recovery time." button="Add key" href={`${base}/setup#garmin`} label="Add your Garmin key" />}
+          {key || owner?.garminOff || noNights(athlete) ? null : <ActRow title="Use a Garmin?" sub="Your own key adds Body Battery, stress and recovery time." button="Add key" href={`${base}/setup#garmin`} label="Add your Garmin key" />}
         </>
       ) : loading ? (
         <div id="snap-wait" role="status" data-none={`${key ? "Garmin and Intervals.icu have" : "Intervals.icu has"} no data for today yet, or didn't answer. Try again in a minute.`}>
@@ -602,7 +604,7 @@ export function readinessPage({ base, athlete, url, owner }: { base: string; ath
           <Raw html={garminSkeleton} />
         </div>
       ) : (
-        <NoBody base={base} athlete={athlete} r={r} hasKey={key} />
+        <NoBody base={base} athlete={athlete} r={r} hasKey={key || !!owner?.garminKept} />
       )}
       <script dangerouslySetInnerHTML={{ __html: OPEN_JS }} />
     </div>,
