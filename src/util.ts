@@ -111,3 +111,6 @@ export async function openSecret(env: Pick<Env, "CREDENTIALS_KEY"> | null | unde
     throw new Error("A stored key couldn't be decrypted: CREDENTIALS_KEY changed since it was saved. Add the key again.");
   }
 }
+
+// Where in the code it happened, for the log: the first lines of the stack, without its message (which may be long).
+export const whereOf = (e: any) => (String(e?.stack || "").match(/^\s*at .+$/gm) || []).slice(0, 4).map((l) => l.trim()).join(" < ");

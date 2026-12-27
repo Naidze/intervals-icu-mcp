@@ -160,24 +160,44 @@ const sentAs = (s: Session, plan: any) => {
   return w && sportOf(w) !== "run" && flatten(w.steps).some((x: any) => cadenceOf(x.label)) ? `${s.workoutId}+rpm` : s.workoutId;
 };
 
+/** Calendar workouts for the next sync to delete. */
+export const addDeletes = (plan: Plan, ids: any[]) => {
+  if (ids.length) plan.pendingDeletes = [...new Set([...(plan.pendingDeletes || []), ...ids])];
+};
+// Deletes calendar workouts. Returns the ids to try again later: Intervals.icu didn't answer, or the sign-in isn't
+// accepted right now. One that's already gone, or that it refuses to delete, isn't tried again.
+const LATER = [401, 408, 429];
+async function deleteEvents(cred: any, ids: any[], signal?: AbortSignal): Promise<any[]> {
+  const left = await Promise.all(
+    ids.map((id) =>
+      intervals(cred, `/athlete/0/events/${id}`, { method: "DELETE", signal }).then(
+        () => null,
+        (e: any) => (!e?.status || e.status >= 500 || LATER.includes(e.status) ? id : null),
+      ),
+    ),
+  );
+  return left.filter((id) => id != null);
+}
+
 // Push planned sessions in [today, today + SYNC_DAYS) to Intervals.icu. Mutates the plan (eventId, synced); returns how many were sent.
 // Only new or changed sessions are sent, so edits you make in Intervals.icu stay, unless `all` is set (Sync now).
-export async function syncPlan(apiKey: string, plan: any, today: Day, { all = false }: any = {}) {
+// ms: how long it may take. After that it stops (and throws) rather than go on changing a plan that's saved by then.
+export async function syncPlan(apiKey: string, plan: any, today: Day, { all = false, ms = 0 }: { all?: boolean; ms?: number } = {}) {
+  const signal = ms ? AbortSignal.timeout(ms) : undefined;
   hrRidesOnly(plan, today);
   fillGym(plan, today);
   // Days you moved a ride away from or skipped: delete their calendar workout.
   if (plan.pendingDeletes?.length) {
-    await Promise.all(plan.pendingDeletes.map((id: any) => intervals(apiKey, `/athlete/0/events/${id}`, { method: "DELETE" }).catch(() => null)));
-    plan.pendingDeletes = [];
+    plan.pendingDeletes = await deleteEvents(apiKey, plan.pendingDeletes, signal);
   }
   const end = addDays(today, SYNC_DAYS - 1);
-  const gym = await sendNewGym(apiKey, plan, today, end);
+  const gym = await sendNewGym(apiKey, plan, today, end, signal);
   const due = allSessions(plan).filter(
     (s) => s.status === "planned" && s.date >= today && s.date <= end && workoutById(s.workoutId) && (all || s.synced !== syncKey(s, plan))
   );
   plan.syncedThrough = end;
   if (!due.length) return gym;
-  const out = await intervals(apiKey, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify(due.map((s) => eventFor(s, { pace: plan.runPace, runBy: plan.runBy, hrZones: plan.runHr, rideBy: rideByOn(plan, s.date), rideHr: plan.rideHr }, plan))) });
+  const out = await intervals(apiKey, "/athlete/0/events/bulk?upsert=true", { signal, method: "POST", body: JSON.stringify(due.map((s) => eventFor(s, { pace: plan.runPace, runBy: plan.runBy, hrZones: plan.runHr, rideBy: rideByOn(plan, s.date), rideHr: plan.rideHr }, plan))) });
   const list = Array.isArray(out) ? out : [];
   // Intervals.icu matches external_id only among workouts the same app made: one sent with the API key isn't
   // replaced by one sent with the rider's sign-in (or the other way round), it gets a twin. The one it replaced on
@@ -191,18 +211,17 @@ export async function syncPlan(apiKey: string, plan: any, today: Day, { all = fa
     }
     s.synced = syncKey(s, plan);
   });
-  if (stale.length) await Promise.all(stale.map((id) => intervals(apiKey, `/athlete/0/events/${id}`, { method: "DELETE" }).catch(() => null)));
+  if (stale.length) addDeletes(plan, await deleteEvents(apiKey, stale, signal));
   return due.length + gym;
 }
 
 // Remove calendar workouts this plan put there on or after `from` (when a plan is replaced or ended).
 // extra: more events to delete with them (its strength and mobility sessions).
-// Best effort: a workout already deleted in Intervals.icu is fine.
+// Returns the ids of those still there (Intervals.icu didn't answer): the next plan's pendingDeletes takes them.
 export async function removeFutureEvents(apiKey: string, plan: Plan, from: Day, keepDates = new Set(), extra: any[] = []) {
   const gone = allSessions(plan).filter((s) => s.eventId != null && s.date >= from && !keepDates.has(s.date) && s.status === "planned");
   const ids = [...gone.map((s) => s.eventId), ...extra];
-  await Promise.all(ids.map((id) => intervals(apiKey, `/athlete/0/events/${id}`, { method: "DELETE" }).catch(() => null)));
-  return gone.length;
+  return deleteEvents(apiKey, ids);
 }
 
 // What else is on the calendar from today on: workouts and notes Watts Next didn't put there (added by hand, from

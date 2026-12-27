@@ -4,6 +4,7 @@
 
 import { intervals } from "../intervals/api.js";
 import { garminFor } from "./account.js";
+import { calendarFailed, report } from "./alerts.js";
 import { fillActivities, fillWellness, garminActivities, garminDays, garminHrv, garminOnly, isStub, wellnessBlanked } from "./garminfill.js";
 import { garminReadiness, garminSnapshot, putSnapshot, putTE } from "./garminready.js";
 import { icuSnapshot, putIcuSnap } from "./icuready.js";
@@ -11,7 +12,7 @@ import { addDays } from "../util.js";
 import { activityIs, sportOf } from "./sport.js";
 import { dropNight, nightChoice, nightIgnored } from "./night.js";
 import { adaptToday, applyLifts, greatRestore, applyRpe, applyRuns, isCommute, isRun, liftedOn, logChanges, markCompletion, readiness, sessionsOn, strainOf } from "./adapt.js";
-import { dailyNote, hasCoachAI, noteMisreads, plainNote, withTimeout } from "./gemini.js";
+import { AIFailed, dailyNote, hasCoachAI, noteMisreads, plainNote, withTimeout } from "./gemini.js";
 import { aiAdapt, windowProblems } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { gymOn } from "./gym.js";
@@ -325,7 +326,7 @@ export async function checkRides(env: Env, owner: any, today: Day, plan: Plan, f
   applyZones(plan, acts);
   await backfillZones(owner, plan, today);
   if (changes.length || before !== JSON.stringify(allSessions(plan).map((s) => [s.status, s.workoutId]))) {
-    await withTimeout(syncPlan(owner.cred, plan, today), 6000, "sync").catch(() => null);
+    await syncPlan(owner.cred, plan, today, { ms: 6000 }).catch((e) => calendarFailed(env, e));
   }
   await savePlan(env, plan, { background: true });
   return plan;
@@ -363,6 +364,8 @@ const plainRetryDue = (plan: Plan, today: Day, now = Date.now()) => {
   const n = plan?.note;
   return !!(n?.plain && n.date === today && (n.tries || 0) < PLAIN_TRIES && now - (Date.parse(n.at) || 0) >= PLAIN_RETRY_MS * 2 ** (n.tries || 0));
 };
+// No note because no AI could write one (busy, out of its free use) is told on Today and tried again; anything else is a fault.
+const noteFailed = async (env: Env, e: any) => (e instanceof AIFailed ? void console.log("no note today:", e.message) : await report(env, "Writing today's note", e), null);
 // Today's note should be written again: the plan changed since, or it's a plain note and the AI may answer now.
 export const noteDue = (plan: Plan, today: Day) => noteStale(plan, today) || plainRetryDue(plan, today);
 
@@ -376,7 +379,7 @@ export async function renewNote(env: Env, today: Day, athlete: any) {
   const stale = noteStale(plan, today);
   plan.note.renewAt = new Date().toISOString();
   await savePlan(env, plan, { background: true });
-  const text = await dailyNote(env, plan, today, athlete, { timeoutMs: 20000 }).catch((e) => (console.log("note renew failed:", String(e?.message || e)), null));
+  const text = await dailyNote(env, plan, today, athlete, { timeoutMs: 20000 }).catch((e) => noteFailed(env, e));
   const now = await loadPlan(env);
   if (!now) return;
   // The AI's note fits the plan as it is now (the plan can change while the AI writes: then it's asked again
@@ -425,7 +428,7 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   const aiTime = end ? Math.min(budgetMs > RUN_BUDGET_MS ? 45000 : 18000, left() - 5000) : 0;
   let aiError = null;
   const ai = plan.aiDaily && hasCoachAI(env) && (!end || aiTime >= 3000)
-    ? await aiAdapt(env, plan, today, ready, athlete, checkin, { timeoutMs: aiTime, onFail: (why: any) => (aiError = why) }).catch(() => null)
+    ? await aiAdapt(env, plan, today, ready, athlete, checkin, { timeoutMs: aiTime, onFail: (why: any) => (aiError = why) }).catch(async (e) => (await report(env, "The AI coach's daily review", e), null))
     : null;
   if (plan.aiDaily && !ai && !aiError) aiError = hasCoachAI(env) ? "there wasn't enough time left" : "no AI is set up";
   plan.readiness.by = plan.aiDaily ? (ai ? "ai" : "rules-fallback") : "rules";
@@ -445,15 +448,16 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   // The AI's note for the day: once a day, and again when the plan changed (or the note predates NOTE_V).
   else if (hasCoachAI(env) && (fresh || plan.note?.date !== today || plan.note?.v !== NOTE_V || changes.length || noteDue(plan, today))) {
     const noteTime = end ? Math.min(10000, left() - 3000) : 0;
-    const text = !end || noteTime >= 2000 ? await dailyNote(env, plan, today, athlete, { timeoutMs: noteTime }).catch(() => null) : null;
+    const text = !end || noteTime >= 2000 ? await dailyNote(env, plan, today, athlete, { timeoutMs: noteTime }).catch((e) => noteFailed(env, e)) : null;
     if (text) plan.note = noteFor(plan, today, text);
     // No AI answer and the note left is wrong for today's plan: a plain one from the plan.
     else if (noteStale(plan, today)) plan.note = noteFor(plan, today, plainNote(plan, today), true);
   }
   try {
-    await (end ? withTimeout(syncPlan(owner.cred, plan, today), Math.max(3000, left()), "sync") : syncPlan(owner.cred, plan, today));
-  } catch {
-    // Calendar sync failed: the plan is still saved and the next run tries again.
+    await syncPlan(owner.cred, plan, today, end ? { ms: Math.max(3000, left()) } : {});
+  } catch (e) {
+    // The plan is still saved and the next run tries again.
+    await calendarFailed(env, e);
   }
   await savePlan(env, plan, { background: true });
   return plan;
@@ -464,6 +468,6 @@ export async function recordRpe(env: Env, owner: any, date: Day, rpe: number, to
   if (!plan) return;
   const changes = applyRpe(plan, date, rpe, today);
   logChanges(plan, changes, today);
-  if (changes.length && owner) await syncPlan(owner.cred, plan, today).catch(() => null);
+  if (changes.length && owner) await syncPlan(owner.cred, plan, today).catch((e) => calendarFailed(env, e));
   await savePlan(env, plan);
 }

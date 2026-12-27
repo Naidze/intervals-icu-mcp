@@ -1,5 +1,6 @@
 // "Strength and mobility" (from the Plan page's pencil menu): who plans each strength day, how much mobility, and the
 // rider's equipment. The rides don't change here: the days themselves are part of the usual week.
+import { calendarFailed } from "./alerts.js";
 import { KIT, KITS } from "./exercises.js";
 import { cleanKit, saveKit } from "./gym.js";
 import { MOB_WEEK, autoDays, fillGym, gymStages, type GymAuto } from "./gymplan.js";
@@ -127,6 +128,6 @@ export async function kitChanged(env: Env, owner: any, picked: string[], today: 
   if (!plan || !g || g.kit.join() === kit.join()) return;
   g.kit = kit;
   fillGym(plan, today);
-  if (owner) await syncPlan(owner.cred, plan, today).catch(() => null);
+  if (owner) await syncPlan(owner.cred, plan, today).catch((e) => calendarFailed(env, e));
   await savePlan(env, plan);
 }

@@ -14,6 +14,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { withTables, type Place } from "../db/schema.js";
 import { putRow, readRows, stamp, wattsStore } from "../db/store.js";
 import type { Env } from "../types.js";
+import { whereOf } from "../util.js";
 import { workerCrashes } from "./aiusage.js";
 import { mailAlert, reason } from "./mail.js";
 import { loadPush, sendTo, vapid } from "./push.js";
@@ -44,7 +45,7 @@ export const resetAlerts = () => (noted.clear(), (dbDown = 0));
 /** Something failed: log it, count it, and tell the owner if it's time to. Never throws. */
 export async function report(env: Env, what: string, e: any) {
   const message = cleanError(e);
-  console.log(`${what} failed:`, String(e?.message || e).slice(0, 500));
+  console.log(`${what} failed:`, String(e?.message || e).slice(0, 500), whereOf(e));
   const db = env.WATTS_DB;
   if (!db) return; // previews and tests
   const kind = kindOf(what, message), now = Date.now() / 1000, was = noted.get(kind);
@@ -69,6 +70,10 @@ export async function report(env: Env, what: string, e: any) {
     await tellDatabaseDown(env, cleanError(x));
   }
 }
+
+/** The rider's Intervals.icu calendar couldn't be updated; the next sync tries again. A rider who disconnected the app
+ *  there is no fault of ours: only logged. */
+export const calendarFailed = (env: Env, e: any) => (e?.status === 401 ? console.log("calendar not updated: Intervals.icu isn't connected any more") : report(env, "Updating the Intervals.icu calendar", e));
 
 // Counting starts over after a quiet day.
 const count = (db: D1Database, kind: string, what: string, message: string, n: number) =>

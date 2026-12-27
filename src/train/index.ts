@@ -240,7 +240,7 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
   const res = await signedIn(request, env, base, path, exec, { url, method, owner, athlete, ctx, today });
   // A change from the coach chat, a day page or the week pages leaves today's coach note out of date: it's
   // written again in the background (renewNote does nothing when the note still fits the plan).
-  if (method === "POST" && owner && exec?.waitUntil && !NO_RENEW.has(path)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
+  if (method === "POST" && owner && exec?.waitUntil && !NO_RENEW.has(path)) exec.waitUntil(renewNote(env, today, athlete).catch((e) => report(env, "Writing today's note", e)));
   return withNextRide(res, env, base, today, method === "GET" && KEPT.test(path) && !url.search);
 }
 
@@ -356,7 +356,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     // The AI coach couldn't answer earlier today: ask again in the background (the page doesn't wait).
     if (!warm && !updating && owner && exec?.waitUntil && aiRetryDue(plan!, today)) exec.waitUntil(runDaily(env, owner, today, { force: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => report(env, DAILY, e)));
     // The note no longer fits the plan (changed since it was written): write it again in the background.
-    else if (!warm && !updating && owner && exec?.waitUntil && noteDue(plan!, today)) exec.waitUntil(renewNote(env, today, athlete).catch(() => null));
+    else if (!warm && !updating && owner && exec?.waitUntil && noteDue(plan!, today)) exec.waitUntil(renewNote(env, today, athlete).catch((e) => report(env, "Writing today's note", e)));
     // The debrief needs the trace, so it follows it while the other reads run beside them. While the day's first
     // update runs it is left out: the page reloads by itself when that's done.
     const ride = plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null;
@@ -514,7 +514,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/refresh" && method === "POST") {
     if (!owner) return redirect(base + "/");
     const since = Date.now();
-    if (exec?.waitUntil) await refreshReadiness(env, owner, today).catch(() => null);
+    if (exec?.waitUntil) await refreshReadiness(env, owner, today).catch((e) => report(env, "Reading today's readiness", e));
     const job = runDaily(env, owner, today, { force: true, fresh: true, athlete, budgetMs: RUN_BUDGET_MS }).catch((e) => report(env, DAILY, e));
     if (exec?.waitUntil) {
       exec.waitUntil(job);
@@ -646,7 +646,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     if (plan) {
       plan.readinessSource = (await readForm(request)).get("source") === "watts" ? "watts" : undefined;
       await savePlan(env, plan);
-      if (owner) await refreshReadiness(env, owner, today).catch(() => null);
+      if (owner) await refreshReadiness(env, owner, today).catch((e) => report(env, "Reading today's readiness", e));
     }
     return redirect(base + "/settings?readiness=1#source");
   }
@@ -1037,7 +1037,9 @@ async function saveHrZones({ env, base, athlete, owner }: any, form: any) {
 
 async function deleteMyData(request: any, { env, sharedEnv, base, owner, riderId, athlete }: any) {
   const plan = await loadPlan(env).catch(() => null);
-  if (plan && owner) await removeFutureEvents(owner.cred, plan, localDay(athlete?.timezone), new Set(), gymAhead(plan, localDay(athlete?.timezone)).map((x) => x.e.ev).filter((id) => id != null)).catch(() => null);
+  const today = localDay(athlete?.timezone);
+  const left = plan && owner ? await removeFutureEvents(owner.cred, plan, today, new Set(), gymAhead(plan, today).map((x) => x.e.ev).filter((id) => id != null)) : [];
+  if (left.length) await report(sharedEnv, "Taking a deleted rider's workouts off their calendar", `Intervals.icu didn't delete ${left.length} of them.`);
   await deleteRiderData(sharedEnv, riderId);
   await removeRider(sharedEnv, riderId);
   return redirect(base + "/", { "set-cookie": await endSession(request, sharedEnv, base) });
@@ -1190,9 +1192,12 @@ export async function scheduledTrain(env: Env, cron = "") {
 // record; only then is more read. A run stops after HOURLY_WORK (a morning message may need the daily run, so it
 // counts double); the next hour does the rest, except reminders tied to one hour, which come first.
 const HOURLY_WORK = 5;
-async function hourly(env: Env) {
+async function hourly(env: Env, now = Date.now()) {
   const riders = await listRiders(env);
-  const ids = ["", ...Object.keys(riders).filter((id) => riders[id].approved)];
+  const all = ["", ...Object.keys(riders).filter((id) => riders[id].approved)];
+  // A run that has to stop early would always leave out the same riders: each hour starts with the next one.
+  const from = Math.floor(now / 3600e3) % all.length;
+  const ids = [...all.slice(from), ...all.slice(0, from)];
   const pushes = await Promise.all(ids.map((id) => loadPush(riderEnv(env, id))));
   const jobs: { id: string; rec: any; renv: Env; athlete: any; today: string; hour: number; later: boolean; morning: boolean }[] = [];
   for (const [i, id] of ids.entries()) {

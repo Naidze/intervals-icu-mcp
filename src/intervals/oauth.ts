@@ -77,6 +77,7 @@ export async function finishIntervalsSignIn(env: Env, request: Request) {
         code_verifier: saved.verifier,
         redirect_uri: saved.redirectUri,
       }),
+      signal: AbortSignal.timeout(20000),
     });
     data = await res.json<any>().catch(() => null);
   } catch {

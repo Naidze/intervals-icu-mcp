@@ -16,7 +16,8 @@ import { SetupCard, setupMissing, type Seen } from "./firststeps.js";
 import { historyLine, type History } from "./suggest.js";
 import { NeedOwner } from "./workoutpages.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, LEVELS, PHASES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, WEEKDAYS, goalName, isFocused, isRunGoal, phaseAbout, allSessions, daysOfWeek, parseDaysForm, rebuildWeek, replanFuture, generatePlan, MAX_WEEKS, TOO_FAR, firstEventDay, lastEventDay, maxPlanNote, parseGoalForm, weekLoad, weekOf, weekTime } from "./plan.js";
-import { deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
+import { report } from "./alerts.js";
+import { addDeletes, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
 import { pastRides } from "./debrief.js";
 import { OkMark, PlanMark } from "./cards.js";
@@ -774,7 +775,7 @@ export async function createPlan(ctx: any, form: any, today: string) {
   if (owner) {
     try {
       // Upcoming days the new plan doesn't use lose the old plan's workout; the rest are replaced by the sync.
-      if (old) await removeFutureEvents(owner.cred, old, today, new Set(allSessions(plan).map((s) => s.date)));
+      if (old) addDeletes(plan, await removeFutureEvents(owner.cred, old, today, new Set(allSessions(plan).map((s) => s.date))));
       await syncPlan(owner.cred, plan, today);
     } catch {
       syncErr = true;
@@ -798,7 +799,8 @@ export async function syncNow({ env, base, owner }: any, today: any) {
 
 export async function endPlan({ env, base, owner }: any, today: any) {
   const plan = await loadPlan(env);
-  if (plan && owner) await removeFutureEvents(owner.cred, plan, today, new Set(), gymAhead(plan, today).map((x) => x.e.ev).filter((id) => id != null));
+  const left = plan && owner ? await removeFutureEvents(owner.cred, plan, today, new Set(), gymAhead(plan, today).map((x) => x.e.ev).filter((id) => id != null)) : [];
+  if (left.length) await report(env, "Taking an ended plan off the calendar", `Intervals.icu didn't delete ${left.length} of its workouts.`);
   await deletePlanRecord(env);
   return redirect(base + "/");
 }
@@ -850,7 +852,7 @@ export async function changeWeek({ env, base, owner, athlete }: any, form: any, 
     try {
       // Days that no longer have a ride lose their calendar workout; the rest are re-sent.
       const gone = before.filter((s) => !keep.has(s.date));
-      await removeFutureEvents(owner.cred, { weeks: [{ sessions: gone }] } as any, today);
+      addDeletes(plan, await removeFutureEvents(owner.cred, { weeks: [{ sessions: gone }] } as any, today));
       await syncPlan(owner.cred, plan, today, { all: true });
     } catch {
       err = true;
@@ -960,7 +962,7 @@ export async function changeThisWeek({ env, base, owner, athlete }: any, form: a
   if (owner) {
     try {
       // Days that no longer have a ride lose their calendar workout; the new rides are sent.
-      await removeFutureEvents(owner.cred, { weeks: [{ sessions: before.filter((s) => !keep.has(s.date)) }] } as any, today);
+      addDeletes(plan, await removeFutureEvents(owner.cred, { weeks: [{ sessions: before.filter((s) => !keep.has(s.date)) }] } as any, today));
       await syncPlan(owner.cred, plan, today);
     } catch {
       err = true;
