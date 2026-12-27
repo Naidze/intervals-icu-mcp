@@ -24,6 +24,18 @@ export function timingSafeEqual(a: unknown, b: unknown): boolean {
   return diff === 0;
 }
 
+/** A cookie of the request, or "". */
+export function cookieOf(request: Request, name: string): string {
+  const pair = (request.headers.get("cookie") || "").split(/;\s*/).find((c) => c.startsWith(name + "="));
+  return pair ? pair.slice(name.length + 1) : "";
+}
+
+// Form posts must come from this site. Browsers always say where a post from another site comes from.
+export function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  return !origin || origin === new URL(request.url).origin;
+}
+
 export function escapeHtml(s: unknown): string {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" } as Record<string, string>)[c]);
 }
@@ -63,7 +75,8 @@ export function plainDates(text: unknown, today?: Day): string {
 
 // Secrets at rest (Garmin keys): AES-GCM with a key derived from the CREDENTIALS_KEY Cloudflare secret, so the
 // values in KV are unreadable without the Worker's secret. Sealed values look like "enc:v1:<base64 iv+ciphertext>".
-// Without CREDENTIALS_KEY set, values are stored as they are (and plain values are always read back as they are).
+// Without CREDENTIALS_KEY nothing is stored: saving a credential fails instead of leaving it readable. Only an empty
+// CREDENTIALS_KEY ("", the tests' choice) stores values as they are. Plain values are always read back as they are.
 const SEALED = "enc:v1:";
 const aesKeys = new Map<string, CryptoKey>();
 async function aesKey(secret: string): Promise<CryptoKey> {
@@ -77,7 +90,8 @@ const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 export async function sealSecret(env: Pick<Env, "CREDENTIALS_KEY"> | null | undefined, text: string | null | undefined) {
-  if (!env?.CREDENTIALS_KEY || text == null) return text;
+  if (text == null || env?.CREDENTIALS_KEY === "") return text;
+  if (!env?.CREDENTIALS_KEY) throw new Error("Nothing was saved: the CREDENTIALS_KEY secret isn't set in Cloudflare.");
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aesKey(env.CREDENTIALS_KEY), new TextEncoder().encode(text)));
   const out = new Uint8Array(iv.length + ct.length);

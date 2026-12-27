@@ -1,6 +1,7 @@
 // Tests for /watts-next (owner-only training coach): mock KV + Intervals.icu, drive the worker end to end.
 import { existsSync, readFileSync } from "node:fs";
-import worker from "./src/index.js";
+import app from "./src/index.js";
+import { browser } from "./test-browser.mjs";
 import { withFakeD1 } from "./test-d1.mjs";
 import { mdHtml } from "./src/train/markdown.js";
 import { WORKOUTS, CATEGORIES, cadenceOf, flatten, metrics, toIntervalsText, workoutById } from "./src/train/workouts.js";
@@ -42,6 +43,7 @@ import { isHard as isHardW } from "./src/train/adapt.js";
 import { prefetch, readCache } from "./src/train/kvread.js";
 
 const store = new Map();
+const B = browser(), worker = { ...app, fetch: B.over(app.fetch) };
 const D1 = withFakeD1(store, worker); // WATTS_D1=1 runs all of this with the database
 const USERS = {
   async get(k, type) { const v = store.get(k); return v == null ? null : type === "json" ? JSON.parse(v) : v; },
@@ -49,7 +51,7 @@ const USERS = {
   async delete(k) { D1.del(k); },
   async list({ prefix }) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
 };
-const env = { ...D1.env, USERS, ADMIN_TOKEN: "admintok", PATH_TOKEN: "legacy", INTERVALS_API_KEY: "ownerkey", AI_COOLDOWN_MS: 0 };
+const env = { ...D1.env, USERS, ADMIN_TOKEN: "admintok", PATH_TOKEN: "legacy", INTERVALS_API_KEY: "ownerkey", CREDENTIALS_KEY: "", AI_COOLDOWN_MS: 0 };
 // a member record, as /join creates it
 store.set("user:h1", JSON.stringify({ name: "Naidze", athleteId: "i1", apiKey: "memberkey" }));
 store.set("athlete:i1", "h1");
@@ -3147,9 +3149,9 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const { startIntervalsSignIn, finishIntervalsSignIn } = await import("./src/intervals/oauth.js");
     const ienv = { ...env, INTERVALS_CLIENT_ID: "c", INTERVALS_CLIENT_SECRET: "s" }, f1 = globalThis.fetch;
     const read = async (ok) => {
-      const to = new URL((await startIntervalsSignIn(ienv, "https://x.dev/cb", { purpose: "watts" })).headers.get("location"));
+      const go = await startIntervalsSignIn(ienv, "https://x.dev/cb", { purpose: "watts" }), to = new URL(go.headers.get("location"));
       globalThis.fetch = async (u) => Response.json(String(u).includes("/oauth/token") ? { access_token: "t" } : { id: "i74", name: "Rasa", email: "rasa@example.com", icu_email_verified: ok });
-      const done = await finishIntervalsSignIn(ienv, new URL("https://x.dev/cb?code=1&state=" + to.searchParams.get("state")));
+      const done = await finishIntervalsSignIn(ienv, new Request("https://x.dev/cb?code=1&state=" + to.searchParams.get("state"), { headers: { cookie: go.headers.get("set-cookie").split(";")[0] } }));
       globalThis.fetch = f1;
       return done.email;
     };
@@ -6501,7 +6503,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const { startSession } = await import("./src/train/auth.js");
   const s = new Map([["user:h1", JSON.stringify({ name: "N", athleteId: "i1", apiKey: "k" })], ["athlete:i1", "h1"], ["train:athlete", JSON.stringify({ v: 5, at: Date.now(), name: "N", timezone: "UTC", ftp: 250 })]]);
   const kv = { async get(k, t) { const v = s.get(k); return v == null ? null : t === "json" ? JSON.parse(v) : v; }, async put(k, v) { s.set(k, v); }, async delete(k) { s.delete(k); }, async list() { return { keys: [], list_complete: true }; } };
-  const e2 = { USERS: kv, ADMIN_TOKEN: "admintok", OWNER_ATHLETE_ID: "i1" };
+  const e2 = { USERS: kv, CREDENTIALS_KEY: "", ADMIN_TOKEN: "admintok", OWNER_ATHLETE_ID: "i1" };
   const ck = (await startSession(e2, "/watts-next")).split(";")[0];
   const today = new Date().toISOString().slice(0, 10);
   s.set("train:plan", JSON.stringify(generatePlan(parseGoalForm(form({ type: "ftp", level: "beginner", day2: "60", day4: "60", day6: "120" }), today), today)));
@@ -6518,7 +6520,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const today = new Date().toISOString().slice(0, 10);
   const s = new Map([["user:h1", JSON.stringify({ name: "N", athleteId: "i1", apiKey: "k" })], ["athlete:i1", "h1"], ["train:athlete", JSON.stringify({ v: 5, at: Date.now(), name: "N", timezone: "UTC", ftp: 230 })]]);
   const kv = { async get(k, t) { const v = s.get(k); return v == null ? null : t === "json" ? JSON.parse(v) : v; }, async put(k, v) { s.set(k, v); }, async delete(k) { s.delete(k); }, async list() { return { keys: [], list_complete: true }; } };
-  const e = { USERS: kv, ADMIN_TOKEN: "admintok", OWNER_ATHLETE_ID: "i1", INTERVALS_CLIENT_ID: "7", INTERVALS_CLIENT_SECRET: "s", INTERVALS_REDIRECT_URI: OLD + "/intervals-mcp/intervals/callback" };
+  const e = { USERS: kv, CREDENTIALS_KEY: "", ADMIN_TOKEN: "admintok", OWNER_ATHLETE_ID: "i1", INTERVALS_CLIENT_ID: "7", INTERVALS_CLIENT_SECRET: "s", INTERVALS_REDIRECT_URI: OLD + "/intervals-mcp/intervals/callback" };
   const live = { ...e, WATTS_MOVED: "1" };
   s.set("train:plan", JSON.stringify(generatePlan(parseGoalForm(form({ type: "ftp", level: "beginner", day2: "60", day4: "60", day6: "120" }), today), today)));
   let ck = "";
@@ -6547,6 +6549,13 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   let q = await signIn(HOME);
   assert(q.get("redirect_uri") === HOME + "/intervals/callback" && (await signIn(OLD + "/watts-next")).get("redirect_uri") === e.INTERVALS_REDIRECT_URI, "domain: sign-in returns to its own callback, the old address to the connector's");
   const realFetch = globalThis.fetch;
+  {
+    const theirs = await signIn(HOME), kept = ck;
+    ck = "";
+    const r = await B.fresh(() => ask(`${HOME}/intervals/callback?code=c&state=${theirs.get("state")}`));
+    assert(/err=failed/.test(r.headers.get("location")) && !r.headers.get("set-cookie"), "domain: a sign-in started in another browser signs nobody in");
+    ck = kept;
+  }
   let sentUri = "";
   globalThis.fetch = async (url, init = {}) => {
     if (String(url) === "https://intervals.icu/api/oauth/token") { sentUri = init.body.get("redirect_uri"); return Response.json({ access_token: "newtok", scope: "", athlete: { id: "i1", name: "N" } }); }

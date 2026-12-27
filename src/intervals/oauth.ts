@@ -10,7 +10,7 @@
 // https://naidzinavicius.dev/intervals-mcp/intervals/callback, which INTERVALS_REDIRECT_URI overrides.
 
 import { MCP_BASE } from "../config.js";
-import { randomToken, sha256 } from "../util.js";
+import { cookieOf, randomToken, sha256, timingSafeEqual } from "../util.js";
 import { intervals } from "./api.js";
 import type { Env } from "../types.js";
 
@@ -23,6 +23,10 @@ export const TOKEN_URL = "https://intervals.icu/api/oauth/token";
 export const SCOPES = "ACTIVITY:WRITE,WELLNESS:WRITE,CALENDAR:WRITE,SETTINGS:WRITE,LIBRARY:WRITE";
 const STATE_TTL = 900;
 
+// The browser that starts a sign-in gets a cookie, and only that browser can finish it: a link to a sign-in someone else
+// started leads nowhere. One cookie per sign-in, so two tabs don't get in each other's way. __Host-: no other site can set it.
+const browserCookie = (stateHash: string) => "__Host-icu_" + stateHash.slice(0, 16);
+
 export const intervalsOAuthReady = (env: Partial<Env>) => !!(env.INTERVALS_CLIENT_ID && env.INTERVALS_CLIENT_SECRET);
 export const callbackUri = (request: Request, base: string, env: Env) => (base !== MCP_BASE && env.INTERVALS_REDIRECT_URI) || new URL(request.url).origin + base + "/intervals/callback";
 
@@ -33,7 +37,8 @@ export async function startIntervalsSignIn(env: Env, redirectUri: string, payloa
   const state = randomToken();
   const verifier = randomToken() + randomToken();
   const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-  await env.USERS.put("ioauth:" + (await sha256(state)), JSON.stringify({ payload, verifier, redirectUri }), { expirationTtl: STATE_TTL });
+  const hash = await sha256(state), browser = randomToken();
+  await env.USERS.put("ioauth:" + hash, JSON.stringify({ payload, verifier, redirectUri, browser: await sha256(browser) }), { expirationTtl: STATE_TTL });
   const q = new URLSearchParams({
     client_id: env.INTERVALS_CLIENT_ID!,
     redirect_uri: redirectUri,
@@ -42,18 +47,23 @@ export async function startIntervalsSignIn(env: Env, redirectUri: string, payloa
     code_challenge: challenge,
     code_challenge_method: "S256",
   });
-  return new Response(null, { status: 302, headers: { location: `${AUTHORIZE_URL}?${q}`, "cache-control": "no-store" } });
+  const cookie = `${browserCookie(hash)}=${browser}; Path=/; Max-Age=${STATE_TTL}; HttpOnly; Secure; SameSite=Lax`;
+  return new Response(null, { status: 302, headers: { location: `${AUTHORIZE_URL}?${q}`, "cache-control": "no-store", "set-cookie": cookie } });
 }
 
 // Back from Intervals.icu at <base>/intervals/callback. Returns { error } or
 // { payload, accessToken, scope, athleteId, name, email }. The state works once. email: the account's address if
 // Intervals.icu has it confirmed, else null.
-export async function finishIntervalsSignIn(env: Env, url: any) {
+export async function finishIntervalsSignIn(env: Env, request: Request) {
+  const url = new URL(request.url);
   const state = url.searchParams.get("state") || "";
-  const key = "ioauth:" + (await sha256(state));
+  const hash = await sha256(state), key = "ioauth:" + hash;
   const saved = state ? await env.USERS.get<any>(key, "json") : null;
   if (saved) await env.USERS.delete(key);
   if (!saved) return { error: "That sign-in link expired or was already used. Start again." };
+  if (!saved.browser || !timingSafeEqual(await sha256(cookieOf(request, browserCookie(hash))), saved.browser)) {
+    return { error: "That sign-in was started in another browser. Start again here.", payload: saved.payload };
+  }
   if (url.searchParams.get("error")) return { error: "You didn't allow access on Intervals.icu, so nothing was connected.", payload: saved.payload };
   let res: Response, data;
   try {

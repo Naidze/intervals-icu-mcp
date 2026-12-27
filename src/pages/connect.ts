@@ -13,7 +13,7 @@ import type { Env } from "../types.js";
 export async function handleIntervalsCallback(request: Request, env: Env, base: string) {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
   if (!env.USERS) return new Response("Not configured", { status: 503 });
-  const done = await finishIntervalsSignIn(env, new URL(request.url));
+  const done = await finishIntervalsSignIn(env, request);
   if (done.payload?.purpose === "authorize") return finishAuthorize(request, env, base, done);
   if (done.payload?.purpose === "watts") return env.WATTS ? env.WATTS.finishSignIn(done) : new Response("Watts Next isn't here", { status: 404 });
   if (done.payload?.purpose === "garmin") return finishGarminSignIn(request, env, base, done);

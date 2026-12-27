@@ -65,8 +65,10 @@ export async function handleToken(request: Request, env: Env, base: string) {
       await env.USERS.delete(key);
       return withCors(oauthError("invalid_grant", "This member no longer exists."));
     }
-    await env.USERS.delete(key); // rotate
-    return withCors(await issueTokens(env, rec));
+    // The new tokens first: if saving them fails, the app still has one that works.
+    const fresh = await issueTokens(env, rec);
+    await env.USERS.delete(key).catch((e: any) => console.log("used refresh token not deleted:", String(e?.message || e)));
+    return withCors(fresh);
   }
   return withCors(oauthError("unsupported_grant_type", "Use authorization_code or refresh_token."));
 }

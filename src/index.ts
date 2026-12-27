@@ -127,7 +127,7 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
     if (coach.path === "/terms" && request.method === "GET") return termsPage(coach.base);
     // On its own domain, Intervals.icu sends riders back here and not to the connector.
     if (coach.path === "/intervals/callback" && onWattsHost(url) && request.method === "GET") {
-      const done = await finishIntervalsSignIn(env, url);
+      const done = await finishIntervalsSignIn(env, request);
       return finishWattsSignIn(env, done.payload?.purpose === "watts" ? done : { error: "That sign-in wasn't started here." }, ctx);
     }
     return handleTrain(request, env, coach.base, coach.path, ctx);
