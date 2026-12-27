@@ -6,7 +6,7 @@ import { HOVER_JS } from "./graph.js";
 import { RING_JS } from "./cards.js";
 import { HeadTags } from "./pwa.js";
 import { PAGES_JS } from "./pagecache.js";
-import { SKEL_JS } from "./skeleton.js";
+import { skelSrc } from "./skeleton.js";
 import { html, Raw, render, type Child } from "./jsx.js";
 import { TssPop } from "./cards.js";
 import { FIGURE_V } from "./figure/figure.gen.js";
@@ -378,7 +378,7 @@ export function trainPage(base: string, title: string, inner: Child, { active = 
         {body.includes("<details") ? <script dangerouslySetInnerHTML={{ __html: UP_JS }} /> : null}
         {active == null ? null : <script dangerouslySetInnerHTML={{ __html: TABS_JS }} />}
         {active == null ? null : <script dangerouslySetInnerHTML={{ __html: PAGES_JS }} />}
-        {active == null ? null : <script dangerouslySetInnerHTML={{ __html: SKEL_JS(base) }} />}
+        {active == null ? null : <script src={skelSrc(base)} defer />}
         {/data-st(ill|age)=/.test(body) ? <Raw html={FIGURE_SLOT} /> : null}
         {/data-st(ill|age)=/.test(body) ? <script src={figureSrc(base)} defer /> : null}
         {body.includes('class="hov"') ? <script dangerouslySetInnerHTML={{ __html: HOVER_JS }} /> : null}

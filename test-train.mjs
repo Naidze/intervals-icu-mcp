@@ -1,5 +1,5 @@
 // Tests for /watts-next (owner-only training coach): mock KV + Intervals.icu, drive the worker end to end.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import worker from "./src/index.js";
 import { withFakeD1 } from "./test-d1.mjs";
 import { mdHtml } from "./src/train/markdown.js";
@@ -3727,7 +3727,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   store.delete("train:icu:" + tday);
   setReady(null);
   p = await open();
-  assert(p && p.html.includes('id="snap-wait"') && p.html.includes("sk-graph")  && p.html.includes("/rides/check?snap=1'") && p.keep === "no", "the day's first visit says Garmin's data is on its way, and no copy of that page is kept");
+  assert(p && p.html.includes('id="snap-wait"') && p.html.includes(`data-skel="readiness"`) && p.html.includes("/rides/check?snap=1'") && p.keep === "no", "the day's first visit says Garmin's data is on its way, and no copy of that page is kept");
   GARMIN.data = null;
   assert((await check("?snap=1")).changed === false && !store.has(snapKeyT), "nothing from Garmin: nothing to reload for");
   GARMIN.data = sleep(77);
@@ -6217,23 +6217,41 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 
 // --- skeletons (skeleton.ts): a tapped link shows the next page's shape, then opens it ---
 {
-  const { SKEL_JS } = await import("./src/train/skeleton.js");
-  const run = async (base, link, { cached = false, down = false, ev = {}, attrs = {} } = {}) => {
-    const on = {}, went = [], main = { classList: { add() {}, remove() {} }, prepend: (b) => (main.box = b) };
+  const { SKEL_JS, SKEL_V } = await import("./src/train/skel/skel.gen.js");
+  const SHAPES = JSON.parse(readFileSync("src/train/skel/shapes.json", "utf8"));
+  const run = async (base, link, { cached = false, down = false, ev = {}, attrs = {}, store = {} } = {}) => {
+    const on = {}, went = [], wait = { dataset: { skel: "readiness" } };
+    const main = { classList: { add() {}, remove() {} }, prepend: (b) => (main.box = b), getBoundingClientRect: () => ({ left: 0, top: 57, width: 390 }) };
     let stopped = false;
-    const at = new URL(O + base + "/plan"), loc = { origin: at.origin, pathname: at.pathname, get href() { return at.href; }, set href(h) { went.push({ h, shown: !!main.box }); } };
+    const at = new URL(O + base + "/plan"), loc = { origin: at.origin, pathname: at.pathname, search: "", get href() { return at.href; }, set href(h) { went.push({ h, shown: !!main.box }); } };
     const a = { href: O + link, target: "", hasAttribute: () => false, ...attrs };
-    const doc = { querySelector: () => main, querySelectorAll: () => [], createElement: () => ({ setAttribute() {}, remove() {} }), addEventListener: (k, f) => (on[k] = f) };
+    const doc = { currentScript: { src: `${O}${base}/skel.js?v=${SKEL_V}` }, querySelector: () => main, querySelectorAll: (q) => (q === "[data-skel]" ? [wait] : []), createElement: () => ({ setAttribute() {}, remove() {} }), addEventListener: (k, f) => (on[k] ??= f) };
     const caches = { open: async () => ({ match: async () => (cached ? new Response("", { headers: { "x-wn-at": String(Date.now()) } }) : undefined) }) };
-    new Function("document", "location", "navigator", "caches", "window", "addEventListener", "requestAnimationFrame", "setTimeout", "scrollTo", "scrollY", SKEL_JS(base))(doc, loc, { serviceWorker: { controller: {} } }, caches, { Promise, caches }, () => {}, (f) => f(), (f, ms) => (ms ? 0 : f()), () => {}, 0);
+    const world = { document: doc, location: loc, navigator: { serviceWorker: { controller: {} } }, caches, window: { caches }, localStorage: { getItem: () => store.saved ?? null }, innerHeight: 700, getComputedStyle: () => ({ paddingLeft: "16px", paddingRight: "16px" }), addEventListener() {}, requestAnimationFrame: (f) => f(), setTimeout: (f, ms) => (ms ? 0 : f()), scrollTo() {}, scrollY: 0 };
+    new Function(...Object.keys(world), SKEL_JS)(...Object.values(world));
     if (down) { on.pointerdown({ target: { closest: () => a } }); await new Promise((ok) => setTimeout(ok, 5)); }
     on.click({ target: { closest: () => a }, button: 0, preventDefault: () => (stopped = true), ...ev });
     await new Promise((ok) => setTimeout(ok, 5));
-    return { stopped, went, box: main.box };
+    return { stopped, went, box: main.box, bars: (main.box?.innerHTML.match(/<i /g) || []).length, wait: wait.innerHTML };
   };
+  const size = (kind) => SHAPES.phone[kind].r.length / 6;
+  // Its shape is that page's own, as the demo has it or as this phone last showed it.
+  for (const [link, kind] of [["", "today"], ["/coach", "coach"], ["/setup", "setup"], ["/plan/week", "plan/week"], ["/workouts?s=strength", "gym"], ["/workouts/build/m-hips", "build"], ["/workouts/end-60", "workout"], ["/workouts/session/m-hips", "session"], ["/day/2020-01-01", "past"], ["/day/2099-01-01", "day"], ["/year/2025", "year"]])
+    assert((await run("/watts-next", "/watts-next" + link)).bars === size(kind), `skeleton: ${link || "/"} gets the shape of ${kind}`);
+  for (const [name, w] of [["phone", 358], ["wide", 848]])
+    for (const [kind, s] of Object.entries(SHAPES[name])) assert(s.w === w && s.r.length >= 60 && s.r.length % 6 === 0 && s.r.every(Number.isInteger), `skeleton: ${kind} has a shape (${name})`);
+  const mine = (k, n) => ({ k, w: 358, h: 700, c: 0, f: 0, r: Array.from({ length: n }, (_, i) => [0, 0, i * 20, 100, 10, 5]).flat() });
+  const store = { saved: JSON.stringify([mine("workout", 7), mine("/workouts/end-60", 9), { ...mine("plan/week", 3), w: 848 }]) };
+  assert((await run("", "/workouts/end-60", { store })).bars === 9 && (await run("", "/workouts/tempo-60", { store })).bars === 7, "skeleton: a page seen before comes back as it was, else as the last one of its kind");
+  assert((await run("", "/plan/week", { store })).bars === size("plan/week"), "skeleton: a shape from another screen width isn't used");
+  assert((await run("", "/coach", { store: { saved: "{broken" } })).bars === size("coach"), "skeleton: unreadable saved shapes do no harm");
+  const waiting = (await run("", "/coach")).wait;
+  assert(waiting.includes("sk-b") && (waiting.match(/<i /g) || []).length < size("readiness"), "skeleton: Readiness waiting for its data gets its shape below the title");
+  const file = await req("/watts-next/skel.js");
+  assert(file.status === 200 && /immutable/.test(file.headers.get("cache-control")) && (await file.text()) === SKEL_JS, "skeleton: its code is one file the phone keeps");
   for (const base of ["", "/watts-next"]) {
     let t = await run(base, base + "/readiness#sleep");
-    assert(t.stopped && t.went.length === 1 && t.went[0].shown && t.went[0].h.endsWith("/readiness#sleep") && t.box.innerHTML.includes("sk-ring"), `skeleton: shown before Readiness starts to load (${base || "own domain"})`);
+    assert(t.stopped && t.went.length === 1 && t.went[0].shown && t.went[0].h.endsWith("/readiness#sleep") && t.bars === size("readiness"), `skeleton: shown before Readiness starts to load (${base || "own domain"})`);
     t = await run(base, base + "/readiness", { cached: true });
     assert(t.went.length === 1 && !t.box, "skeleton: none for a page the phone has a copy of");
     t = await run(base, base + "/readiness", { cached: true, down: true });

@@ -985,6 +985,7 @@ const icon = pwaResponse("/watts-next", "/icon-192.png", "GET");
 writeFileSync(join(OUT, "icon-192.png"), Buffer.from(await icon.arrayBuffer()));
 if (MAIN_PASS) writeFileSync(join(OUT, "figure.js"), await pwaResponse("/watts-next", "/figure.js", "GET").text()); // the 3D athlete
 if (MAIN_PASS) cpSync(join(HERE, "../public/watts-next/athlete"), join(OUT, "athlete"), { recursive: true });
+writeFileSync(join(OUT, "skel.js"), await pwaResponse("/watts-next", "/skel.js", "GET").text()); // the skeletons
 copyFileSync(join(HERE, "demo.css"), join(OUT, "demo.css"));
 copyFileSync(join(HERE, "demo.js"), join(OUT, "demo.js"));
 if (!MAIN_PASS) writeFileSync(join(OUT, PASS), JSON.stringify({ asks, wanted: [...wanted] }));
