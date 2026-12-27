@@ -79,7 +79,7 @@ p.feel {
 .lswitch {
   position: sticky;
   top: var(--lhead);
-  z-index: 3;
+  z-index: 4; /* over a graph's pop-up (3), under the header (5) */
   margin: 0 -4px;
   padding: 12px 4px 8px;
   background: var(--bg);
