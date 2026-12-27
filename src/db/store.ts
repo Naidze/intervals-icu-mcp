@@ -187,6 +187,13 @@ export function wattsStore(kv: any, db: D1Database, exec: any = null) {
       // Always in KV too: what a rider deletes is gone from the old copy as well.
       await kv.delete(key);
     },
+    // Every sign-in of one athlete (null: those without one). The KV copies go too.
+    async endSessions(athleteId: string | null) {
+      used++;
+      const { results } = await withTables(db, () => db.prepare("DELETE FROM sessions WHERE rider_id IS ?1 RETURNING session_hash").bind(athleteId).all<{ session_hash: string }>());
+      await Promise.all(results.map((r) => kv.delete("watts:sid:" + r.session_hash)));
+      return results.length;
+    },
     // Everything a rider other than the owner has (deleteRiderData, src/watts/rider.ts). `keys`: their keys in KV,
     // which get an empty row first while the copy is still running, so it can't bring them back.
     async wipe(riderId: string, keys: string[]) {

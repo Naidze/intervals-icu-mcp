@@ -140,20 +140,6 @@ export const ScoreBadge = ({ s }: { s: any }) =>
 export const PlanMark = ({ s }: { s: any }) => (
   <span class="st">{s.status === "done" ? (s.actual?.score != null ? <ScoreBadge s={s} /> : <OkMark />) : s.status === "missed" ? <MissMark /> : s.adapted && s.status !== "skipped" ? <AdaptedMark /> : null}</span>
 );
-// After a session's name: done (with its score), missed or adjusted.
-export const StatusMark = ({ s }: { s: any }) =>
-  s.status === "done" ? (
-    <>
-      {" "}
-      <OkMark />
-      {s.actual?.score != null ? <> <ScoreBadge s={s} /></> : null}
-    </>
-  ) : s.status === "missed" ? (
-    <> <MissMark /></>
-  ) : s.adapted ? (
-    <> <AdaptedMark /></>
-  ) : null;
-
 // ---------- a finished workout ----------
 
 /** The score in words. */

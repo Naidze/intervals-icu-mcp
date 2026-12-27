@@ -168,8 +168,6 @@ export function ActionList({ items }: { items: (Action | null | undefined | fals
     </div>
   );
 }
-/** ActionList as an HTML string, for pages still built from strings. */
-export const actionList = (items: Parameters<typeof ActionList>[0]["items"]) => render(<ActionList items={items} />);
 
 
 // active: the nav path that is current ("" for Today), or null for pages without nav (sign-in).

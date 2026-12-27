@@ -4,7 +4,6 @@
 // faster. Load (hours × IF² × 100), zones, repeats and graphs then work the same way for both sports.
 // Pure functions, no I/O.
 
-import { Workout } from "../types";
 
 export const SPORTS = {
   ride: { id: "ride", name: "Cycling", noun: "ride", type: "Ride", ref: "FTP" },
@@ -96,7 +95,6 @@ export function lthrPct(p: number) {
 }
 // Heart rate needs a couple of minutes to catch up, so reps shorter than this keep their pace target.
 export const HR_MIN_SECS = 120;
-export const RUN_TARGETS = { pace: "Pace", hr: "Heart rate" };
 
 // The rider's own heart rate zones (Intervals.icu Run settings, see owner.js): a run step goes to the zone that
 // matches its pace zone, so an easy run (pace Z2) is the rider's Z2 (Aerobic) exactly, a threshold rep their Z4

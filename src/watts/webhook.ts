@@ -9,7 +9,7 @@
 // "Connect" in Settings so your account authorises the app (webhooks are only sent for athletes who did).
 
 import { report } from "./alerts.js";
-import { SCOPES, athleteKey } from "../intervals/oauth.js";
+import { athleteKey, finishIntervalsSignIn, startIntervalsSignIn } from "../intervals/oauth.js";
 import { timingSafeEqual } from "../util.js";
 import { tokenRenewed } from "./account.js";
 import { athleteInfo, getOwner } from "./owner.js";
@@ -23,8 +23,6 @@ import { tellAfter, tellNight } from "./reminders.js";
 import { loadPlan } from "./sync.js";
 import type { Day, Env } from "../types.js";
 
-const AUTHORIZE = "https://intervals.icu/oauth/authorize";
-const TOKEN = "https://intervals.icu/api/oauth/token";
 const ACTIVITY_EVENTS = new Set(["ACTIVITY_UPLOADED", "ACTIVITY_ANALYZED", "ACTIVITY_UPDATED"]);
 // Cloudflare stops work done after the answer (waitUntil) 30 s after it. Everything here has to fit in that, a slow AI
 // coach included: the plan update gets what's left of WORK_MS, and isn't started with less than MIN_RUN_MS.
@@ -32,7 +30,6 @@ const WORK_MS = 27000;
 const MIN_RUN_MS = 8000;
 const AGAIN_MS = 4000;
 const NIGHT_BUDGET_MS = 18000; // the message comes after the plan update, so this one ends well before WORK_MS
-const STATE_KEY = "watts:webhook:state";
 const LINK_KEY = "watts:webhook:link";
 
 export const webhookReady = (env: Env) => !!(env.INTERVALS_WEBHOOK_SECRET && env.INTERVALS_CLIENT_ID && env.INTERVALS_CLIENT_SECRET);
@@ -148,38 +145,15 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
   return Response.json({ ok: true, used });
 }
 
-// Settings → Connect: send the owner to Intervals.icu to authorise the app. It asks for the same scopes as
-// "Connect Intervals.icu" on /join: authorising again replaces the athlete's token, so the member token must keep working.
-export async function connectStart(env: Env, redirectUri: string) {
-  const state = crypto.randomUUID();
-  await env.USERS.put(STATE_KEY, state, { expirationTtl: 900 });
-  const q = new URLSearchParams({ client_id: env.INTERVALS_CLIENT_ID!, redirect_uri: redirectUri, scope: SCOPES, state });
-  return new Response(null, { status: 302, headers: { location: `${AUTHORIZE}?${q}` } });
-}
+// Settings → Connect: the owner allows the app on Intervals.icu, which also has it send their webhooks. The same sign-in
+// as everywhere else, with the same scopes: allowing again replaces the athlete's token, so the new one goes to all places.
+const PURPOSE = "webhook";
+export const connectStart = (env: Env, redirectUri: string) => startIntervalsSignIn(env, redirectUri, { purpose: PURPOSE });
 
-// Back from Intervals.icu: check the state, swap the code for a token (that completes the authorisation)
-// and remember which athlete it is. The new token replaces the stored ones.
-export async function connectCallback(env: Env, url: any, redirectUri: string) {
-  const want = await env.USERS.get(STATE_KEY);
-  await env.USERS.delete(STATE_KEY);
-  if (url.searchParams.get("error")) return { error: "Intervals.icu didn't authorise the app." };
-  if (!want || url.searchParams.get("state") !== want) return { error: "That sign-in link expired. Try Connect again." };
-  const res = await fetch(TOKEN, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: env.INTERVALS_CLIENT_ID!,
-      client_secret: env.INTERVALS_CLIENT_SECRET!,
-      code: url.searchParams.get("code") || "",
-      redirect_uri: redirectUri,
-    }),
-    signal: AbortSignal.timeout(20000),
-  }).catch(() => null);
-  if (!res) return { error: "Couldn't reach Intervals.icu. Try again in a minute." };
-  const data = await res.json<any>().catch(() => null);
-  if (!res.ok || !data) return { error: `Intervals.icu said no (${res.status}).` };
-  const athleteId = data.athlete?.id || data.athlete_id || null;
-  await env.USERS.put(LINK_KEY, JSON.stringify({ athleteId, at: new Date().toISOString() }));
-  if (athleteId && data.access_token) await tokenRenewed(env, athleteKey(athleteId), data.access_token, data.scope || "");
-  return { ok: true };
+export async function connectCallback(env: Env, request: Request): Promise<{ error?: string }> {
+  const done = await finishIntervalsSignIn(env, request);
+  if (done.error || done.payload?.purpose !== PURPOSE) return { error: done.error || "That sign-in wasn't started here." };
+  await env.USERS.put(LINK_KEY, JSON.stringify({ athleteId: done.athleteId, at: new Date().toISOString() }));
+  await tokenRenewed(env, done.athleteId!, done.accessToken, done.scope || "");
+  return {};
 }

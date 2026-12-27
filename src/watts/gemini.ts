@@ -1363,10 +1363,6 @@ export const olderReply = (today: Day) => (m: any) => {
   return { role: m.role, text: `${m.text}\n(App note, not part of the reply: written on ${withWeekdays(day)}. The plan may have changed since; the plan data is what is planned now.)` };
 };
 
-// After tool calls that only changed the plan, and all worked, the answer is ready: no extra AI round trip
-// just to say so.
-const doneReply = (text: any, changes: any) => (text ? text : "Done: " + changes.join(" "));
-
 const WORKERS_TOOLS = toTools(TOOLS[0].functionDeclarations);
 const TOOL_NAMES = [...WORKERS_TOOLS.map((t: any) => t.name), "more_tools"];
 

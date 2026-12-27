@@ -16,7 +16,6 @@ import { isRunGoal } from "./plan.js";
 import { isNew, startSession } from "./starttest.js";
 import { loadPush } from "./push.js";
 import { fmtPace, isRideActivity, isRunActivity, paceAt } from "./sport.js";
-import { SYNC_DAYS } from "./sync.js";
 import type { Child } from "./jsx.js";
 import type { Prefs } from "./suggest.js";
 import { noNights } from "./wear.js";

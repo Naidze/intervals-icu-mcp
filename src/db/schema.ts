@@ -116,7 +116,7 @@ export interface Place {
 }
 
 // Short-lived copies and counters that stay in KV.
-export const KV_ONLY = ["watts:garmin:", "watts:icu:", "watts:athlete", "watts:ai-cool", "watts:ai-out", "watts:webhook:state"];
+export const KV_ONLY = ["watts:garmin:", "watts:icu:", "watts:athlete", "watts:ai-cool", "watts:ai-out"];
 export const kvOnly = (k: string) => KV_ONLY.some((p) => (p.endsWith(":") ? k.startsWith(p) : k === p || k === p + "-why"));
 
 const OWNER = "owner"; // rider_id of the owner, whose keys carry no athlete id

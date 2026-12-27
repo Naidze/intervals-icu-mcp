@@ -3,8 +3,9 @@ import { createHash } from "node:crypto";
 import app from "./src/index.js";
 import { browser } from "./test-browser.mjs";
 import { withFakeD1 } from "./test-d1.mjs";
-import { createMember } from "./src/pages/join.js";
-import { sha256 } from "./src/util.js";
+import { findMember, tokenRenewed, userForSub } from "./src/users.js";
+import { sealRecord } from "./src/credentials.js";
+import { sealSecret, sha256 } from "./src/util.js";
 
 const B = browser(), worker = { ...app, fetch: B.over(app.fetch) };
 
@@ -144,6 +145,16 @@ const rpc = async (token, body) => {
 };
 const create = (token, date) => rpc(token, { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "create_workout", arguments: { date, name: "4x3 Z5", description: "- 10m ramp 45-70%" } } });
 // A member (as joined before OAuth-only, with an API key, so calls can be traced to each key) plus an access token.
+// A member as they were saved over time: from before OAuth with an API key. Joining again kept their Garmin key.
+async function createMember(env, { athleteId, apiKey, accessToken, ...rest }) {
+  const old = await findMember(env, athleteId), key = "user:" + (await sha256(Math.random() + athleteId));
+  if (old) await env.USERS.delete(old.key);
+  const { garminKey, garminSavedAt, garminOwn } = old?.rec || { garminOwn: true };
+  const rec = await sealRecord(env, { ...rest, athleteId, created: new Date().toISOString(), garminOwn, garminKey, garminSavedAt, apiKey, accessToken });
+  await env.USERS.put(key, JSON.stringify(rec));
+  await env.USERS.put("athlete:" + athleteId, key.slice(5));
+  return { rec };
+}
 // Returns a stand-in for a page: "token <tok> <name>", plus "kept from before" when a Garmin key was kept.
 const join = async (invite, key, base = "") => {
   if (invite !== env.INVITE_CODE) return "invite code isn&#39;t right";
@@ -902,7 +913,7 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
   assert(h.includes("You're in, Tomas") && h.includes(`${O}${P}/mcp<`) && !/\/mcp\/[a-f0-9]/.test(h) && tf.client_id === "icid" && tf.code_verifier && (await challengeOf(tf.code_verifier)) === au.searchParams.get("code_challenge") && tf.redirect_uri === O + P + "/intervals/callback", "callback swaps the code (with the PKCE verifier) and shows the one /mcp connector URL");
   const ct = await mint("i2");
   const trec = JSON.parse(store.get("user:" + (await USERS.get("athlete:i2"))));
-  assert(trec.accessToken === "itok-tomas" && !trec.apiKey && trec.via === "intervals" && trec.athleteId === "i2", "the member record keeps the OAuth token (same athlete id as API-key members), no API key");
+  assert(trec.accessToken === "itok-tomas" && trec.athleteId === "i2" && (await userForSub("i2", env)).cred.token === "itok-tomas", "the member record gets the OAuth token (same athlete id as API-key members), used instead of an old API key");
   rr = await ireq(`${P}/intervals/callback?code=c1&state=${st}`);
   assert((await rr.text()).includes("expired or was already used"), "a sign-in state works once");
   out = await call(ct, "list_events", { oldest: "2026-10-15", newest: "2026-10-15" });
@@ -923,8 +934,9 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
   h = await (await ireq(`${P}/intervals/callback?error=access_denied&state=${st2}`)).text();
   assert(h.includes("didn&#39;t allow access") && h.includes(">Connect Intervals.icu<"), "denying on Intervals.icu goes back to the join form with a reason");
   // an API key posted to /join is ignored: it's Intervals.icu sign-in either way
-  rr = await ireq(P + "/join", { method: "POST", body: new URLSearchParams({ invite: "ride2026", via: "key", key: "tomaskey1" }) });
-  assert(rr.status === 302 && rr.headers.get("location").startsWith("https://intervals.icu/") && !JSON.parse(store.get("user:" + (await USERS.get("athlete:i2")))).apiKey, "an API key can't be used to join any more");
+  const i2Now = async () => store.get("user:" + (await USERS.get("athlete:i2"))), was = await i2Now();
+  rr = await ireq(P + "/join", { method: "POST", body: new URLSearchParams({ invite: "ride2026", via: "key", key: "someotherkey" }) });
+  assert(rr.status === 302 && rr.headers.get("location").startsWith("https://intervals.icu/") && (await i2Now()) === was, "an API key can't be used to join any more");
   // admin shows how each member signed in
   rr = await ireq(P + "/join", { method: "POST", body: new URLSearchParams({ invite: "ride2026", via: "intervals" }) });
   IO.codes.c2 = { token: "itok-tomas2", athlete: "i2" };
@@ -995,11 +1007,9 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
 
 {
   // Credentials encrypted at rest with CREDENTIALS_KEY: Intervals.icu keys and tokens, and Garmin keys.
-  const { userForSub } = await import("./src/users.js");
   const { saveMemberToken } = await import("./src/users.js");
   const envC = { ...env, CREDENTIALS_KEY: "test-secret" };
   {
-    const { sealSecret } = await import("./src/util.js");
     assert(await sealSecret({}, "k").then(() => false, (e) => /CREDENTIALS_KEY/.test(e.message)) && (await sealSecret({}, null)) === null, "without CREDENTIALS_KEY a credential isn't stored");
   }
   await createMember(envC, { athleteId: "i700", name: "Enc", apiKey: "enckey123", via: "key" });
@@ -1135,7 +1145,6 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
     // The two Workers. A member from before, saved with the key both had: handed over once, then opened without Watts Next.
     const shared = { ...env, CREDENTIALS_KEY: "from-before" };
     await createMember(shared, { athleteId: "i9", name: "Old", accessToken: "old-tok", via: "intervals" });
-    const { userForSub } = await import("./src/users.js");
     const at = "user:" + store.get("athlete:i9"), before = store.get(at);
     envW.CREDENTIALS_KEY = "from-before";
     assert((await userForSub("i9", envM)).cred.token === "old-tok" && store.get(at) !== before, "two Workers: a stored sign-in is handed over");
@@ -1145,7 +1154,6 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
     store.set(at, before);
     assert((await userForSub("i9", down)) === null && store.get(at) === before, "two Workers: with Watts Next down nothing stored is lost");
     assert((await answerMcp(new Request(M + "/join"), down)).status === 200, "two Workers: the connector answers without Watts Next");
-    const { tokenRenewed } = await import("./src/users.js");
     assert((await tokenRenewed(down, "i9", "tok-b")) === true && (await userForSub("i9", envM)).cred.token === "tok-b", "two Workers: a sign-in goes through with Watts Next down");
     // The coach's tools come from the connector's Worker.
     const { mcpTools } = await import("./src/watts/coachtools.js");

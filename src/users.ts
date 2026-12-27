@@ -4,7 +4,7 @@
 
 import { SECRET_FIELDS, legacyOwner, sealRecord, withCred, withGarminKey } from "./credentials.js";
 import { garminTokenKey } from "./garmin/api.js";
-import { openSecret, sealSecret } from "./util.js";
+import { openSecret, randomToken, sealSecret, sha256 } from "./util.js";
 import type { Env } from "./types.js";
 
 // A member's record as stored, and the KV key it's under; null when the athlete isn't a member.
@@ -60,6 +60,17 @@ export async function tokenRenewed(env: Env, athleteId: any, accessToken: any, s
   return member;
 }
 
+// Someone new, let in with the invite code. One record per Intervals.icu athlete, under user:<random hash> (from when
+// each member had a URL token). garmin: a key they gave along, already checked. Returns the record.
+export async function newMember(env: Env, { athleteId, name, accessToken, scope = "", via }: any, garmin: { key: any; token: any } | null = null) {
+  const key = await sha256(randomToken()), now = new Date().toISOString();
+  const rec: any = { name, athleteId, accessToken: await sealSecret(env, accessToken), scope, tokenSavedAt: now, created: now, via, garminOwn: true };
+  if (garmin) await saveWithGarminKey(env, "user:" + key, rec, athleteId, garmin.key, garmin.token);
+  else await env.USERS.put("user:" + key, JSON.stringify(rec));
+  await env.USERS.put("athlete:" + athleteId, key);
+  return rec;
+}
+
 // A member with the Garmin key they saved in Watts Next, when it's the newer one: asked for by their own athlete id,
 // kept on their member record, and never asked for again (garminOwn).
 export async function withWattsGarmin(env: Env, user: any) {
@@ -109,7 +120,7 @@ export async function setGarminKey(env: Env, athleteId: any, key: any, token: an
 }
 
 // The same for a record the caller has at hand (a new member's, which a read right after may not find yet).
-export async function saveWithGarminKey(env: Env, at: string, member: any, athleteId: any, key: any, token: any = null) {
+async function saveWithGarminKey(env: Env, at: string, member: any, athleteId: any, key: any, token: any = null) {
   const rec = { ...(await withGarminKey(env, member, key)), garminOwn: true };
   await env.USERS.put(at, JSON.stringify(rec));
   const cache = garminTokenKey(String(athleteId));

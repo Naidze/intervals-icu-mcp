@@ -23,7 +23,7 @@ let mf = null, made = 0;
 if (process.env.WORKERD) {
   const { getPlatformProxy } = await import("wrangler");
   const dir = mkdtempSync(tmpdir() + "/d1-");
-  const d1_databases = Array.from({ length: 7 }, (_, i) => ({ binding: "DB" + i, database_name: "db" + i, database_id: "db" + i }));
+  const d1_databases = Array.from({ length: 8 }, (_, i) => ({ binding: "DB" + i, database_name: "db" + i, database_id: "db" + i }));
   writeFileSync(dir + "/wrangler.json", JSON.stringify({ name: "t", compatibility_date: "2026-10-01", d1_databases }));
   mf = await getPlatformProxy({ configPath: dir + "/wrangler.json", persist: false });
 }
@@ -225,6 +225,17 @@ for (const during of [false, true]) {
   const d = await newDb();
   await deleteRiderData({ USERS: wattsStore(kv, d) }, "i1");
   assert(![...k.m.keys()].some((x) => x.includes(":u:i1:")) && k.m.has("train:u:i2:plan"), "old names: a rider's deleted data is gone under both");
+}
+
+// ---- a removed rider's sign-ins ----
+{
+  const { startSession, getSession } = await import("./src/watts/auth.js");
+  const k = fakeKV(), d = await newDb(), env = { USERS: wattsStore(k, d), WATTS_DB: d };
+  const cookies = [];
+  for (const id of ["i1", "i1", "i2", null]) cookies.push((await startSession(env, "", id)).split(";")[0]);
+  await removeRider(env, "i1");
+  const left = await Promise.all(cookies.map((cookie) => getSession(new Request("https://x", { headers: { cookie } }), env)));
+  assert(left.map((x) => !!x).join() === "false,false,true,true" && [...k.m.keys()].filter((x) => x.includes(":sid:")).length === 2, "removing a rider ends all their sign-ins, and nobody else's");
 }
 
 // ---- trouble ----

@@ -29,7 +29,7 @@ import { aiFillPlan } from "./aiplan.js";
 import { runDaily, waitBudget } from "./daily.js";
 import { hasCoachAI } from "./gemini.js";
 import { UNDO_DAYS, canUndo, isTimeOff, keepTimeOff, projectFitness } from "./season.js";
-import type { Day, Session, Week } from "../types.js";
+import type { Day, Session } from "../types.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
 export const dayLabel = (day: string, opts: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }) =>
