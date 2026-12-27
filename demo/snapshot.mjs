@@ -193,6 +193,8 @@ function earlierFor(d) {
   const time = load * (run ? 58 : 66);
   return { id: "demo-e-" + d, type: run ? "Run" : "Ride", name: run ? "Easy run" : "Endurance ride", start_date_local: d + "T07:05:00", moving_time: time, elapsed_time: time + 90, distance: Math.round(time * (run ? 2.9 : 7.9)), icu_training_load: load, average_heartrate: run ? 146 : 134, max_heartrate: run ? 161 : 156 };
 }
+const BIG_DAY = add(mondayOf(TODAY.slice(0, 4) + "-07-15"), 5); // a long Saturday in July, the year's biggest ride
+const away = (d) => /-03-(09|1\d|2[0-2])$/.test(d); // two weeks off in March
 // Whole years, only for Your 2026 and Past years (year.tsx; two years back, each with a bit less training): the months before the plan too, more in summer, with climbing, FTP
 // and fitness on every activity.
 function yearActivities(oldest, newest) {
@@ -201,11 +203,15 @@ function yearActivities(oldest, newest) {
     const ago = thisYear - +d.slice(0, 4);
     const month = +d.slice(5, 7), season = 1 + 0.45 * Math.sin(((month - 4) / 12) * 2 * Math.PI);
     const early = d < PLAN_START;
-    for (const a of early ? [rnd(d + "off") < 0.14 + ago * 0.12 ? null : earlierFor(d), liftFor(d)] : activities(d, d)) {
+    for (const a of early ? [rnd(d + "off") < 0.14 + ago * 0.12 || away(d) ? null : earlierFor(d), away(d) ? null : liftFor(d)] : activities(d, d)) {
       if (!a) continue;
-      const k = early && a.id.startsWith("demo-e-") ? season * (dow(d) === 6 ? 1.35 : 1) : 1;
+      const k = early && a.id.startsWith("demo-e-") ? season * (dow(d) === 6 ? (d === BIG_DAY ? 1.75 : 1.35) : 1) : 1;
       const distance = Math.round((a.distance || 0) * k), ride = /Ride$/.test(a.type);
-      out.push({ ...a, moving_time: Math.round(a.moving_time * k), distance, total_elevation_gain: a.distance && !a.trainer ? Math.round((distance / 1000) * (ride ? 7 : 5) * (0.7 + rnd(d + "up") * 0.7)) : 0, icu_ftp: ride ? Math.min(FTP, Math.round(226 - ago * 14 + month * 1.6)) : null, icu_ctl: Math.round((early ? 30 - ago * 4 + 9 * (season - 1) * 2 : 33) * 10) / 10 });
+      // Before work on most weekdays, later at the weekend.
+      const at = !early ? a.start_date_local : `${d}T${String((dow(d) > 5 ? 8 : 6) + Math.floor(rnd(d + a.id) * 2.6)).padStart(2, "0")}:10:00`;
+      const time = Math.round(a.moving_time * k), sweet = dow(d) === 2 ? 0.55 : 0.22;
+      const zones = ride && early ? { icu_zone_times: [0.2, 0.42, 0.24, 0.1, 0.03, 0.01, 0].map((v, i) => ({ id: "Z" + (i + 1), secs: Math.round(time * v) })).concat({ id: "SS", secs: Math.round(time * sweet) }) } : {};
+      out.push({ ...a, ...zones, ...(d === BIG_DAY ? { icu_weighted_avg_watts: 189, average_heartrate: 146 } : {}), start_date_local: at, moving_time: time, icu_training_load: Math.round(a.icu_training_load * k), distance, total_elevation_gain: a.distance && !a.trainer ? Math.round((distance / 1000) * (ride ? 7 : 5) * (0.7 + rnd(d + "up") * 0.7)) : 0, icu_ftp: ride ? Math.min(FTP, Math.round(226 - ago * 14 + month * 1.6)) : null, icu_ctl: Math.round((early ? 30 - ago * 4 + 9 * (season - 1) * 2 : 33) * 10) / 10 });
     }
   }
   return out;
@@ -260,6 +266,20 @@ function streams(id) {
       hr.push(Math.round(h + jitter(d + i, 2)));
     }
     return [{ type: "heartrate", data: hr }, { type: "time", data: t }];
+  }
+  if (id === "demo-e-" + BIG_DAY) {
+    // The biggest ride of the year: rolling roads and three climbs, each a little harder.
+    const len = 12600, watts = [];
+    let h = 95;
+    for (let i = 0; i < len; i++) {
+      const climb = [3200, 6300, 9600].findIndex((s) => i > s && i < s + 1300), base = climb >= 0 ? 222 + climb * 14 : i % 1900 > 1720 ? 60 : 165;
+      const pw = Math.max(0, Math.round(base * (1 + 0.16 * Math.sin(i / 140) + 0.08 * Math.sin(i / 37) + jitter(d + "w" + i, 0.15)) + (i > 12300 ? 150 : 0)));
+      watts.push(pw);
+      h += (98 + (pw / FTP) * 66 - h) / 45;
+      hr.push(Math.round(h));
+      t.push(i);
+    }
+    return [{ type: "watts", data: watts }, { type: "heartrate", data: hr }, { type: "time", data: t }];
   }
   const s = sessionOn(currentPlan(), d);
   const w = s && workoutById(s.workoutId);
@@ -908,6 +928,7 @@ const RIDER = "i7", RIDER_SID = "1".repeat(48);
 const attr = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const askLinks = [];
 const pages = new Map(); // route -> html
+const files = new Map(); // path -> what's in it
 const queue = ["/", ...wanted];
 const seen = new Set(queue);
 while (queue.length) {
@@ -935,6 +956,13 @@ while (queue.length) {
     return `href="${sp.href}${attr(ask)}"`;
   });
   pages.set(route, html);
+  // A year's story asks for its cards; here they lie beside the page as a file.
+  if (/^\/year\/\d+$/.test(route)) {
+    const story = await worker.fetch(new Request(`${ORIGIN}/watts-next${route}/cards`, { headers: { cookie: "watts_sid=" + SID } }), env, {});
+    const text = await story.text();
+    if (!JSON.parse(text).cards) throw new Error(`no story for ${route}: ${text}`);
+    files.set(route + "/cards.json", text);
+  }
 }
 for (const [route, r] of askLinks) await askAbout(route, r);
 
@@ -948,6 +976,7 @@ function finish(html, route) {
     .replace(/<meta name="(mobile-web-app-capable|apple-mobile-web-app-[a-z-]+)"[^>]*>/g, "")
     .replace(/<script>if\("serviceWorker"[^<]*<\/script>/, "")
     .replace(/href="[^"]*\/icon-192\.png(\?v=\d+)?"/, `href="${BASE}/icon-192.png$1"`);
+  html = html.replace(/(data-src="[^"]*\/year\/\d+\/cards)"/, '$1.json"');
   // The 3D athlete's script is written once, for the main demo.
   if (BASE !== MAIN) html = html.replaceAll(`${BASE}/figure.js`, `${MAIN}/figure.js`);
   // Settings: nobody should type a real key into a demo, so the key fields are off. The demo never
@@ -989,6 +1018,7 @@ for (const [route, html] of pages) {
   writeFileSync(join(OUT, file), out);
   bytes += out.length;
 }
+for (const [file, text] of files) writeFileSync(join(OUT, file), text);
 const icon = pwaResponse("/watts-next", "/icon-192.png", "GET");
 writeFileSync(join(OUT, "icon-192.png"), Buffer.from(await icon.arrayBuffer()));
 if (MAIN_PASS) writeFileSync(join(OUT, "figure.js"), await pwaResponse("/watts-next", "/figure.js", "GET").text()); // the 3D athlete

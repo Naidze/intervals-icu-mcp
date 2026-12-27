@@ -1,5 +1,6 @@
 // Pages for the plan: the plan overview and setting a goal. Today is in todaypage.tsx.
 
+import type { Child } from "./jsx.js";
 import { dayLabel, daysBetween } from "./days.js";
 import { SportIcon } from "./sporticon.js";
 import { KnownFields, MeterFields, planNumbers, planRidesBy, targetsOf } from "./ridetargets.js";
@@ -112,13 +113,14 @@ function ChangeLog({ plan, today }: { plan: any; today: string }) {
 }
 
 // seen: what Intervals.icu has on a new rider (firststeps.tsx); riders who know their way around don't get it.
-export function noPlanHome(base: string, athlete: any, ftp: number | null, noAccount = false, seen: Seen | null = null) {
+export function noPlanHome(base: string, athlete: any, ftp: number | null, noAccount = false, seen: Seen | null = null, top: Child = null) {
   const missing = !!seen && setupMissing(athlete, seen);
   return wattsPage(
     base,
     "Today",
     <>
       {noAccount ? <NeedOwner base={base} /> : null}
+      {top}
       <h1>{athlete?.name ? `${seen ? "Welcome" : "Hi"}, ${athlete.name.split(" ")[0]}` : "Welcome"}</h1>
       {missing ? <SetupCard base={base} seen={seen!} /> : null}
       <p class="sub">{ftp && !seen ? `FTP ${ftp} W. ` : ""}How do you want to train? You can switch any time.</p>

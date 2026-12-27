@@ -32,7 +32,11 @@ import { perSecond, scoreRide, zoneExec, matchSteps, alignRide } from "./src/wat
 import { liftCards, draftCard, savedNote } from "./src/watts/cards.js";
 import { NOT_A_WORKOUT, isNo, isYes, restInside, toDraft } from "./src/watts/photo.js";
 import { compareRides, debriefFromTrace, debriefLine, debriefOf, earlierLike, likeness, pastRides } from "./src/watts/debrief.js";
-import { YEAR_JS, pastYears, pastYearsPage, recapYear, yearCards, yearPage, yearStats } from "./src/watts/year.js";
+import { newYear, pastYears, pastYearsPage, sawYear, yearPage, yearStory } from "./src/watts/year.js";
+import { dayGraph, recapYear, yearStats } from "./src/watts/yearstats.js";
+import { cardText, yearCards } from "./src/watts/yearcards.js";
+import { yearType } from "./src/watts/yeartype.js";
+import { YEAR_JS } from "./src/watts/yearstory.js";
 import { loadDebrief } from "./src/watts/debriefcard.js";
 import { shareBars, shareCard, sharePage } from "./src/watts/share.js";
 import { putQuiet, getQuiet, resetQuiet } from "./src/watts/kvquiet.js";
@@ -44,6 +48,8 @@ import { prefetch, readCache } from "./src/watts/kvread.js";
 const store = new Map();
 const B = browser(), worker = { ...app, fetch: B.over(app.fetch) };
 const D1 = withFakeD1(store, worker); // WATTS_D1=1 runs all of this with the database
+// The year's story was seen: its card on Today (December and January only) would stand in for the ones tested here.
+for (const rider of ["", "u:i2:", "u:i9:"]) store.set(`watts:${rider}year`, "2999");
 const USERS = {
   async get(k, type) { const v = store.get(k); return v == null ? null : type === "json" ? JSON.parse(v) : v; },
   async put(k, v) { D1.put(k, v); },
@@ -5544,19 +5550,101 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     { id: "stub", start_date_local: "2026-03-06T08:00:00" }, // Strava stub: no data
   ];
   const y = yearStats(list, 2026, "2026-12-22");
-  assert(y.sessions === 7 && y.hours === 11.5 && y.activeDays === 6 && y.soFar, "year: only this year's real sessions count");
+  assert(y.sessions === 7 && y.hours === 11.5 && y.days === 6 && y.soFar, "year: only this year's real sessions count");
   assert(y.km === 228 && y.climb === 1900 && y.rides === 4 && y.runs === 1, "year: distance is rides and runs, not golf");
   assert(y.streak === 3 && y.commutes === 1 && y.sports[0][0] === "Cycling" && y.sports.length === 4, `year: weeks in a row, commutes and sports (${y.streak}, ${y.commutes})`);
-  assert(y.longRide.km === 120 && y.longRun.km === 10 && y.bigClimb.m === 1500 && y.bigWeek.start === "2026-03-02" && y.bigWeek.hours === 4.5, "year: the biggest days");
-  assert(y.ftp.best === 210 && y.ftp.first === 200 && y.ftp.last === 205 && y.days.length === 365 && y.days[0] === 2 && yearStats(list, 2026, "2027-01-05").soFar === false, "year: FTP, days, and a finished year isn't 'so far'");
-  assert(yearStats(list.slice(0, 3), 2026, "2026-12-22") === null && yearStats(null, 2026, "2026-12-22") === null, "year: too little to look back on");
-  const cards = yearCards(y);
-  assert(cards[0].big === 12 && cards.find((c) => c.look === "green").first === 3 && !cards.some((c) => c.art === "fit"), "year: the cards (1 Jan 2026 is a Thursday), no fitness card from a few weeks");
+  assert(y.longRide.km === 120 && y.longRun.km === 10 && y.bigWeek.start === "2026-03-02" && y.bigWeek.hours === 4.5, "year: the longest and biggest");
+  assert(y.ftp.first === 200 && y.ftp.last === 205 && y.dayHours.length === 365 && y.dayHours[0] === 2 && yearStats(list, 2026, "2027-01-05").soFar === false, "year: FTP, days, and a finished year isn't 'so far'");
+  assert(yearStats(list.slice(0, 1), 2026, "2026-12-22") === null && yearStats(list.slice(0, 2), 2026, "2026-12-22").sessions === 1 && yearStats(null, 2026, "2026-12-22") === null, "year: one session is enough for a story, none isn't");
+  assert(y.clock === null && y.best.kind === "ride" && y.best.km === 120 && y.before === null, "year: no hour of the day from a few sessions; without load the longest is the biggest day");
   let bad = "";
   try { new Function(YEAR_JS); } catch (e) { bad = String(e); }
   assert(!bad, "year: the page's script parses " + bad);
-  const none = await (await yearPage({ base: "/watts-next", owner: null }, 2026, "2026-12-22")).text();
-  assert(/be reached/.test(none) && !/<canvas/.test(none), "year: says so when Intervals.icu can't be read");
+
+  // A whole year, by weekday (0 = Monday).
+  const plusDay = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+  const whole = (y, f, to = `${y}-12-22`) => {
+    const out = [];
+    for (let d = `${y}-01-01`, i = 0; d <= to; d = plusDay(d, 1), i++) for (const x of f((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7, i, d) || []) out.push({ id: `w${i}`, name: "x", moving_time: 3600, ...x, start_date_local: d + (x.at || "T12:30:00") });
+    return out;
+  };
+  const zt = (o) => ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "SS"].map((id) => ({ id, secs: o[id] || 0 }));
+  const tell = (l, o = {}) => { const s = yearStats(l, 2026, "2026-12-22", o); return { s, t: yearType(l, s, "2026-12-22", o.watts ?? true) }; };
+  const names = {
+    commuter: ["The Early Commuter", (w) => w < 5 && [{ type: "Ride", commute: true, distance: 5000, at: "T07:40:00" }, { type: "Ride", commute: true, distance: 5000, at: "T17:40:00" }]],
+    sweet: ["The Sweet Spot Specialist", (w) => w % 3 === 0 && [{ type: "Ride", distance: 30000, icu_zone_times: zt({ Z1: 600, Z2: 1200, Z3: 1200, Z4: 600, SS: 1400 }) }]],
+    climber: ["The Weekend Climber", (w) => w > 4 && [{ type: "Ride", distance: 30000, total_elevation_gain: 600 }]],
+    indoor: ["The Trainer Hero", (w) => w === 1 && [{ type: "VirtualRide", distance: 30000 }]],
+    longRun: ["The Long Run Lover", (w) => (w === 6 ? [{ type: "Run", moving_time: 6600, distance: 18000 }] : w === 2 ? [{ type: "Run", distance: 10000 }] : null)],
+    easyRun: ["The Easy Miler", (w) => w % 3 === 1 && [{ type: "Run", distance: 9000, icu_hr_zone_times: [2000, 1500, 100, 0, 0] }]],
+    lifter: ["The Iron Regular", (w) => w % 3 === 1 && [{ type: "WeightTraining", at: "T18:30:00" }]],
+    plain: ["The Steady Rider", (w) => w === 2 && [{ type: "Ride", distance: 25000 }]],
+    evening: ["The Evening Runner", (w) => w === 2 && [{ type: "Run", distance: 8000, at: "T19:00:00" }]],
+    fresh: ["The Fresh Start", (w, i) => i < 12 && [{ type: "Run", distance: 5000 }]],
+  };
+  for (const [k, [name, f]] of Object.entries(names)) {
+    const { s, t } = tell(whole(2026, f));
+    assert(t.name === name && t.line && t.facts.length >= 1 && t.facts.length <= 3, `year type: ${k} is ${name} (${t.name})`);
+    const cards = yearCards(s, t);
+    assert(cards.at(-1).id === "summary" && cards.at(-2).id === "type" && [4, 6].includes(cards.at(-1).rows.length) && cards.every((c) => !/undefined|NaN|null/.test(cardText(c) + JSON.stringify(c.rows))), `year type: ${k} has a whole story`);
+  }
+  // Power that was only estimated, or a rider who trains by heart rate, isn't judged on watts.
+  const hearts = whole(2026, (w) => w % 3 === 0 && [{ type: "Ride", distance: 30000, icu_ftp: 200, icu_weighted_avg_watts: 180, icu_zone_times: zt({ Z2: 1200, Z3: 1200, SS: 1400 }), icu_hr_zone_times: [1800, 1500, 100, 100, 0], icu_training_load: 50 }]);
+  assert(tell(hearts, { watts: false }).t.name === "The Endurance Engine" && tell(hearts, { watts: false }).s.ftp === null && tell(hearts, { watts: false }).s.best.np === null && tell(hearts).s.best.np === 180, "year type: without power it's heart rate, and no watts are shown");
+
+  // Against last year, up to the same day; the steadiest stretch; fitness; the best day.
+  const rode = (k) => (w, i) => w % 2 === 0 && !(i > 60 && i < 75) && [{ type: "Ride", distance: k * 1000, icu_training_load: i === 200 ? 210 : 50, icu_ctl: 20 + i / 20, icu_ftp: 200, at: "T09:15:00" }];
+  const { s: two, t: tt } = tell(whole(2026, rode(40)), { before: whole(2025, rode(30), "2025-12-31") });
+  assert(two.before.days < whole(2025, rode(30), "2025-12-31").length && two.clock.top === 9, "year: last year counts up to the same day");
+  assert(two.steady.days === 3 && two.steady.start === "2026-03-16" && two.steady.end === "2026-12-20", `year: the steadiest stretch starts after the break and leaves out a week not over yet (${JSON.stringify(two.steady)})`);
+  assert(two.best.load === 210 && two.best.date === "2026-07-20", "year: the biggest day is the one with the most load");
+  const graph = dayGraph([{ type: "watts", data: Array.from({ length: 900 }, (_, i) => (i < 450 ? 100 : 250)) }, { type: "heartrate", data: new Array(900).fill(140) }], 200, (p) => (p > 100 ? 5 : 1));
+  assert(graph.kind === "power" && graph.bars.length === 90 && graph.bars[0] === 0.4 && graph.zones[0] === 1 && graph.zones[89] === 5, "year: the best day's power, coloured by zone");
+  assert(dayGraph([{ type: "heartrate", data: Array.from({ length: 900 }, (_, i) => (i % 9 ? 120 + i / 30 : 0)) }], null, () => 1).kind === "hr" && dayGraph([], 200, () => 1) === null && dayGraph(null, null, () => 1) === null, "year: heart rate without power, nothing without either");
+  const cards = yearCards(two, tt, graph), by = (id) => cards.find((c) => c.id === id);
+  assert(cards.map((c) => c.id).join() === "weeks,distance,days,clock,steady,best,fitness,before,type,summary" && cards.every((c) => c.rows.length <= (c.id === "summary" ? 6 : 3)), "year: the story in order, few rows a card");
+  assert(by("before").big > 0 && by("before").plus && by("fitness").plus && /in January to \d+ in December/.test(by("fitness").head), "year: what grew is the headline");
+  const less = yearCards(...((x) => [x.s, x.t])(tell(whole(2026, rode(20)), { before: whole(2025, (w) => w % 2 === 0 && [{ type: "Ride", distance: 50000, moving_time: 7200 }]) }))).find((c) => c.id === "before");
+  assert(!less.plus && /^after \d/.test(less.head), "year: a smaller year isn't dressed up or told off");
+  const falling = yearCards(...((x) => [x.s, x.t])(tell(whole(2026, (w, i) => w % 2 === 0 && [{ type: "Ride", icu_ctl: 60 - i / 10 }])))).find((c) => c.id === "fitness");
+  assert(!falling.plus && falling.big === 60 && /At your best/.test(falling.head), "year: fitness that went down shows its peak");
+
+  const memStore = () => { const m = new Map(); return { get: async (k) => m.get(k) ?? null, put: async (k, v) => void m.set(k, v) }; };
+  // The page is the player; the story is asked for behind it.
+  const shell = await (await yearPage({ base: "/watts-next" }, 2026, "2026-12-22")).text();
+  assert(/<dialog id="yr"[^>]*data-src="\/watts-next\/year\/2026\/cards"/.test(shell) && /href="\/watts-next\/progress"[^>]*>\s*← Progress/.test(shell), "year: the page opens without waiting for Intervals.icu");
+  const env = { USERS: memStore() };
+  const story = async (reply, today = "2026-12-22", year = 2026) => {
+    const real = globalThis.fetch, asked = [];
+    globalThis.fetch = async (u) => (asked.push(String(u)), reply(String(u)));
+    try { return { ...(await (await yearStory({ env, owner: { cred: "k" }, athlete: {} }, year, today)).json()), asked }; } finally { globalThis.fetch = real; }
+  };
+  assert((await newYear(env, "2026-12-22")) === 2026 && (await newYear(env, "2026-11-22")) === null, "year: Today brings it up in December");
+  assert(/be reached/.test((await story(() => new Response("", { status: 403 }))).error) && (await newYear(env, "2026-12-22")) === 2026, "year: not reached, so not seen");
+  assert(/no training/.test((await story(() => Response.json([]))).error) && (await newYear(env, "2026-12-22")) === null, "year: nothing to tell, and Today doesn't send them back");
+  await env.USERS.put("watts:year", "2025");
+  const single = await story((u) => Response.json(/oldest=2026/.test(u) ? [{ id: "s1", type: "Ride", start_date_local: "2026-12-20T10:00:00", moving_time: 1500, distance: 9000 }] : []));
+  assert(single.cards.map((c) => c.id).join() === "weeks,days,type,summary" && single.cards.every((c) => !/undefined|NaN/.test(c.say)), "year: a story from a single ride");
+  await env.USERS.put("watts:year", "2025");
+  const full = await story((u) => Response.json(/streams/.test(u) ? [{ type: "watts", data: new Array(900).fill(200) }] : /oldest=2025/.test(u) ? whole(2025, rode(30)) : whole(2026, rode(40))));
+  assert(full.cards.length === 10 && full.cards.every((c) => c.say) && full.asked.length === 3 && full.asked.some((u) => /oldest=2025-01-01&newest=2025-12-22/.test(u)), "year: three requests make the story");
+  assert((await newYear(env, "2026-12-23")) === null && (await newYear(env, "2027-01-05")) === null && (await newYear(env, "2027-12-05")) === 2027, "year: once opened, Today leaves it be until next December");
+  const past25 = { USERS: memStore() };
+  await sawYear(past25, 2026);
+  await sawYear(past25, 2025);
+  assert((await past25.USERS.get("watts:year")) === "2026", "year: an older year doesn't take the newer one's place");
+  // "No thanks" on Today, and the cards' own address.
+  {
+    const seen = store.get("watts:year"), offer = recapYear(new Date().toISOString().slice(0, 10));
+    store.delete("watts:year");
+    const news = (h) => (h.match(/class="fsteps|class="lesson|class="daily/g) || []).length, home = await (await req("/watts-next/")).text();
+    assert(/href="\/watts-next\/year\/20\d\d"[^>]*>\s*Watch it/.test(home) === !!offer && (!offer || news(home) === 1), "year: Today shows the card to everyone, alone");
+    await post("/watts-next/news", { year: "no" });
+    assert(store.get("watts:year") === (offer ? String(offer) : undefined), "year: no thanks is remembered");
+    store.set("watts:year", seen);
+    const r = await req("/watts-next/year/2020/cards");
+    assert(r.status === 200 && r.headers.get("cache-control") === "no-store" && /json/.test(r.headers.get("content-type")), "year: the cards are asked for at their own address, and not kept");
+  }
   const old = [...list, ...[1, 2, 3, 4, 5].map((n) => a(`2024-05-0${n}`, n === 5 ? "Golf" : "Ride", 2, 50)), a("2024-05-09", "Ride", 0, 0)];
   const past = pastYears(old, "2027-02-10");
   assert(JSON.stringify(past.map((p) => [p.year, p.sessions, p.hours, p.km])) === JSON.stringify([[2026, 7, 11.5, 228], [2024, 5, 10, 200]]), "past years: newest first, same numbers as the cards, thin years left out " + JSON.stringify(past));
@@ -6402,7 +6490,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   };
   const size = (kind) => SHAPES.phone[kind].r.length / 6;
   // Its shape is that page's own, as the demo has it or as this phone last showed it.
-  for (const [link, kind] of [["", "today"], ["/coach", "coach"], ["/setup", "setup"], ["/plan/week", "plan/week"], ["/workouts?s=strength", "gym"], ["/workouts/build/m-hips", "build"], ["/workouts/end-60", "workout"], ["/workouts/session/m-hips", "session"], ["/day/2020-01-01", "past"], ["/day/2099-01-01", "day"], ["/year/2025", "year"]])
+  for (const [link, kind] of [["", "today"], ["/coach", "coach"], ["/setup", "setup"], ["/plan/week", "plan/week"], ["/workouts?s=strength", "gym"], ["/workouts/build/m-hips", "build"], ["/workouts/end-60", "workout"], ["/workouts/session/m-hips", "session"], ["/day/2020-01-01", "past"], ["/day/2099-01-01", "day"], ["/year", "year"]])
     assert((await run("/watts-next", "/watts-next" + link)).bars === size(kind), `skeleton: ${link || "/"} gets the shape of ${kind}`);
   for (const [name, w] of [["phone", 358], ["wide", 848]])
     for (const [kind, s] of Object.entries(SHAPES[name])) assert(s.w === w && s.r.length >= 60 && s.r.length % 6 === 0 && s.r.every(Number.isInteger), `skeleton: ${kind} has a shape (${name})`);
@@ -6413,6 +6501,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert((await run("", "/coach", { store: { saved: "{broken" } })).bars === size("coach"), "skeleton: unreadable saved shapes do no harm");
   const waiting = (await run("", "/coach")).wait;
   assert(waiting.includes("sk-b") && (waiting.match(/<i /g) || []).length < size("readiness"), "skeleton: Readiness waiting for its data gets its shape below the title");
+  const film = await run("/watts-next", "/watts-next/year/2026");
+  assert(film.stopped && film.went.length === 1 && film.went[0].shown && film.box.innerHTML.includes("yrwait"), "skeleton: a year's story shows its dark stage at once");
   const file = await req("/watts-next/skel.js");
   assert(file.status === 200 && /immutable/.test(file.headers.get("cache-control")) && (await file.text()) === SKEL_JS, "skeleton: its code is one file the phone keeps");
   for (const base of ["", "/watts-next"]) {
