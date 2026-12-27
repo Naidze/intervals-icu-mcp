@@ -1,20 +1,20 @@
 // Tests for the start of a plan: riders new to FTP and zones, first tests, what they find, and the lessons.
 import { addDays } from "./src/util.js";
-import { allSessions, isRunGoal, minutesOn, rebuildWeek, replanFuture } from "./src/train/plan.js";
-import { createPlan } from "./src/train/planpages.js";
-import { loadPlan, savePlan, eventFor, syncKey } from "./src/train/sync.js";
-import { isHardCat } from "./src/train/methods.js";
-import { pickWorkout } from "./src/train/plan.js";
-import { workoutById } from "./src/train/workouts.js";
-import { openCheck, openTest, placeCheck, placeStart, startSession, testResult } from "./src/train/starttest.js";
-import { LESSONS, learnAction, learnPage, learnSport, dailyQuestion, lessonFor, loadLearn, testAction, checkNumbers } from "./src/train/learn.js";
-import { lately } from "./src/train/practice.js";
-import { zonesFor } from "./src/train/sport.js";
-import { refreshAthlete, thresholds } from "./src/train/owner.js";
-import { markCompletion } from "./src/train/adapt.js";
-import { scoreDone } from "./src/train/daily.js";
-import { connectPage } from "./src/train/connectguide.js";
-import { homeWithPlan } from "./src/train/todaypage.js";
+import { allSessions, isRunGoal, minutesOn, rebuildWeek, replanFuture } from "./src/watts/plan.js";
+import { createPlan } from "./src/watts/planpages.js";
+import { loadPlan, savePlan, eventFor, syncKey } from "./src/watts/sync.js";
+import { isHardCat } from "./src/watts/methods.js";
+import { pickWorkout } from "./src/watts/plan.js";
+import { workoutById } from "./src/watts/workouts.js";
+import { openCheck, openTest, placeCheck, placeStart, startSession, testResult } from "./src/watts/starttest.js";
+import { LESSONS, learnAction, learnPage, learnSport, dailyQuestion, lessonFor, loadLearn, testAction, checkNumbers } from "./src/watts/learn.js";
+import { lately } from "./src/watts/practice.js";
+import { zonesFor } from "./src/watts/sport.js";
+import { refreshAthlete, thresholds } from "./src/watts/owner.js";
+import { markCompletion } from "./src/watts/adapt.js";
+import { scoreDone } from "./src/watts/daily.js";
+import { connectPage } from "./src/watts/connectguide.js";
+import { homeWithPlan } from "./src/watts/todaypage.js";
 
 let n = 0;
 const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exit(1); } n++; };
@@ -124,7 +124,7 @@ const page = async (plan, today, extra = {}) => (await homeWithPlan({ base: "", 
 for (const [o, sport, data, key, after] of [
   [{ known: "new", meter: "yes", rideby: "power" }, "Ride", { watts: [...Array(300).fill(90), ...[100, 112, 124, 136, 148, 160, 172, 184].flatMap((x) => Array(60).fill(x)), ...Array(120).fill(50)] }, "ftp", () => settings[0].ftp === 138],
   [{ known: "new", meter: "no" }, "Ride", { heartrate: [...Array(960).fill(130), ...Array(180).fill(165), ...Array(180).fill(180), ...Array(400).fill(130)] }, "lthr", () => settings[0].lthr === 162 && settings[0].hr_zones?.length === 5],
-  [{ known: "new", sport: "run", rtype: "fitness" }, "Run", { heartrate: [...Array(960).fill(130), ...Array(180).fill(165), ...Array(180).fill(180), ...Array(400).fill(130)], velocity_smooth: Array(1720).fill(2.6) }, "lthr", () => settings[1].lthr === 162 && settings[1].hr_zones?.length === 5 && store.get("train:runby") === "hr"],
+  [{ known: "new", sport: "run", rtype: "fitness" }, "Run", { heartrate: [...Array(960).fill(130), ...Array(180).fill(165), ...Array(180).fill(180), ...Array(400).fill(130)], velocity_smooth: Array(1720).fill(2.6) }, "lthr", () => settings[1].lthr === 162 && settings[1].hr_zones?.length === 5 && store.get("watts:runby") === "hr"],
 ]) {
   reset();
   p = await make(o); t = startSession(p);
@@ -138,7 +138,7 @@ for (const [o, sport, data, key, after] of [
   // A ride recorded without an FTP has no power line in the trace: the test must still be read.
   await savePlan(env, p);
   assert(openTest(p, day) === t && openTest(p, addDays(day, 6)) === t && !openTest(p, addDays(day, 7)), "the result waits for a week");
-  const trace = JSON.parse(store.get("train:ride:" + day) || "null");
+  const trace = JSON.parse(store.get("watts:ride:" + day) || "null");
   assert(testResult(t.workoutId, trace)?.key === key, `${sport} ${key}: the test is read (${JSON.stringify(trace)?.slice(0, 80)})`);
   assert((await page(p, day, { tested: { s: t, trace } })).includes("Your test found your"), "Today shows it");
   puts = [];

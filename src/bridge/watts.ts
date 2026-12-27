@@ -1,9 +1,9 @@
 // Watts Next's end of the link (links.ts). env.USERS reads and writes the database (withDb in src/index.ts).
 
-import { readAccount, saveAccountToken } from "../train/account.js";
-import { report } from "../train/alerts.js";
-import { garminOffFor } from "../train/garminoff.js";
-import { finishWattsSignIn } from "../train/signin.js";
+import { readAccount, saveAccountToken } from "../watts/account.js";
+import { report } from "../watts/alerts.js";
+import { garminOffFor } from "../watts/garminoff.js";
+import { finishWattsSignIn } from "../watts/signin.js";
 import type { Env } from "../types.js";
 import { openSecret } from "../util.js";
 import type { WattsLink } from "./links.js";

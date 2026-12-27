@@ -162,7 +162,7 @@ export function wattsStore(kv: any, db: D1Database, exec: any = null) {
       await putRow(db, place, String(value), ttl ? stamp(Date.now() / 1000 + ttl) : null);
       await backup(key, place, () => kv.put(key, value, opts));
     },
-    // Save only when what's stored is still `before` (null: nothing). Returns whether it did. See src/train/record.ts.
+    // Save only when what's stored is still `before` (null: nothing). Returns whether it did. See src/watts/record.ts.
     async swap(key: string, value: string, before: string | null, opts?: any): Promise<boolean> {
       const place = placeOf(key);
       if (!place) {
@@ -187,7 +187,7 @@ export function wattsStore(kv: any, db: D1Database, exec: any = null) {
       // Always in KV too: what a rider deletes is gone from the old copy as well.
       await kv.delete(key);
     },
-    // Everything a rider other than the owner has (deleteRiderData, src/train/rider.ts). `keys`: their keys in KV,
+    // Everything a rider other than the owner has (deleteRiderData, src/watts/rider.ts). `keys`: their keys in KV,
     // which get an empty row first while the copy is still running, so it can't bring them back.
     async wipe(riderId: string, keys: string[]) {
       if (!copyDone(db)) await insertRows(db, keys.flatMap((k) => placeOf(k) || []).map((p) => ({ ...p, data: null })));

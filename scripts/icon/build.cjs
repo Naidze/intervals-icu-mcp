@@ -1,6 +1,6 @@
-// Draws the Watts Next icons (src/train/icons.ts) from icon.svg. Run from the repo root: node scripts/icon/build.cjs
+// Draws the Watts Next icons (src/watts/icons.ts) from icon.svg. Run from the repo root: node scripts/icon/build.cjs
 // Needs Playwright with Chromium, which isn't one of the app's dependencies. After a new drawing, raise ICON_V in
-// src/train/pwa.tsx and copy the shape into .brand i in src/train/styles/components/shell.css.
+// src/watts/pwa.tsx and copy the shape into .brand i in src/watts/styles/components/shell.css.
 const { readFileSync, writeFileSync } = require("node:fs");
 const { chromium } = require("playwright");
 
@@ -13,6 +13,6 @@ const { chromium } = require("playwright");
     await page.setContent(`<style>body{margin:0}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`);
     out += `export const ICON_${size} = "${(await page.screenshot()).toString("base64")}";\n`;
   }
-  writeFileSync("src/train/icons.ts", out);
+  writeFileSync("src/watts/icons.ts", out);
   await browser.close();
 })();

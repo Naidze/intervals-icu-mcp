@@ -2,8 +2,8 @@
 // to us: how often one address may try something, registered apps, the headers of every answer.
 import { ask } from "./src/request.ts";
 import { intervals } from "./src/intervals/api.ts";
-import { removeFutureEvents, syncPlan } from "./src/train/sync.ts";
-import { calendarFailed } from "./src/train/alerts.ts";
+import { removeFutureEvents, syncPlan } from "./src/watts/sync.ts";
+import { calendarFailed } from "./src/watts/alerts.ts";
 import { whereOf } from "./src/util.ts";
 
 let n = 0;

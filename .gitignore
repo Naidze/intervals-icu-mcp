@@ -4,7 +4,7 @@ node_modules/
 .env
 *.log
 .DS_Store
-src/train/styles/tailwind.gen.ts
-src/train/figure/figure.gen.ts
-src/train/skel/skel.gen.ts
+src/watts/styles/tailwind.gen.ts
+src/watts/figure/figure.gen.ts
+src/watts/skel/skel.gen.ts
 public/watts-next/athlete/athlete.js

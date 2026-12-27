@@ -21,7 +21,7 @@ export const SERVER_INFO = {
   name: "intervals-icu", title: APP_NAME, version: "2.3.0",
   icons: [{ src: LOGO_URL, mimeType: "image/png", sizes: ["192x192"] }, { src: "https://" + WATTS_HOST + "/icon-512.png", mimeType: "image/png", sizes: ["512x512"] }],
 };
-// The domain both lived on before: Watts Next at /watts-next (and /train before that), the connector at BASE_PATH, which
+// The domain both lived on before: Watts Next at /watts-next, the connector at BASE_PATH, which
 // keeps working for everyone who connected there.
 export const OLD_HOST = "naidzinavicius.dev";
 

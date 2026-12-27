@@ -11,11 +11,10 @@ keep_vars = true
 # The code handles the /intervals-mcp prefix itself (BASE_PATH in src/config.js).
 routes = [
   { pattern = "naidzinavicius.dev/intervals-mcp*", zone_name = "naidzinavicius.dev" },
-  # Watts Next, the personal training coach (owner only), see src/train/. /train is its old address (redirects).
+  # Watts Next, the personal training coach (owner only), see src/watts/. The last one is the webhook's first address (src/address.ts).
   { pattern = "naidzinavicius.dev/watts-next", zone_name = "naidzinavicius.dev" },
   { pattern = "naidzinavicius.dev/watts-next/*", zone_name = "naidzinavicius.dev" },
-  { pattern = "naidzinavicius.dev/train", zone_name = "naidzinavicius.dev" },
-  { pattern = "naidzinavicius.dev/train/*", zone_name = "naidzinavicius.dev" },
+  { pattern = "naidzinavicius.dev/train/webhook", zone_name = "naidzinavicius.dev" },
   # Watts Next's own domain, and the names that lead to it (src/address.ts). Cloudflare makes their DNS records and
   # certificates with the deploy; both zones are in the same account as this Worker.
   { pattern = "watts-next.cc", custom_domain = true },
@@ -42,10 +41,10 @@ enabled = true
 
 [triggers]
 # The one at :20 updates the plan of riders for whom it's past 10 in the morning and nothing else did it yet: normally
-# last night's sleep data does, as it comes in (src/train/webhook.ts).
-# The hourly one sends what goes by each rider's clock: the Sunday evening week review (src/train/notify.ts) and the
-# reminders (src/train/reminders.ts). When none is due it only reads a few records.
-# The one at :40 looks for errors to tell the owner about (src/train/alerts.ts) and makes the daily backups
+# last night's sleep data does, as it comes in (src/watts/webhook.ts).
+# The hourly one sends what goes by each rider's clock: the Sunday evening week review (src/watts/notify.ts) and the
+# reminders (src/watts/reminders.ts). When none is due it only reads a few records.
+# The one at :40 looks for errors to tell the owner about (src/watts/alerts.ts) and makes the daily backups
 # (src/db/backup.ts), a few riders each hour. The free plan allows 5 of these per account.
 crons = ["20 * * * *", "0 * * * *", "40 * * * *"]
 
@@ -90,14 +89,14 @@ entrypoint = "McpLink"
 binding = "USERS"
 id = "acf53130e469421785d01412cded9ef0"
 
-# Cloudflare Workers AI: the training coach's free models, Gemma 4 and Llama 4 Scout (src/train/ai-config.ts).
+# Cloudflare Workers AI: the training coach's free models, Gemma 4 and Llama 4 Scout (src/watts/ai-config.ts).
 # Uses the account's free daily Workers AI allowance; no key needed.
 # Optional secret CF_API_TOKEN (Account > Account Analytics > Read) and variable CF_ACCOUNT_ID: Watts Next Settings then
-# shows today's Workers AI use against the free allowance, read from Cloudflare's analytics (src/train/aiusage.js).
+# shows today's Workers AI use against the free allowance, read from Cloudflare's analytics (src/watts/aiusage.js).
 [ai]
 binding = "AI"
 
-# Watts Next's email to its owner when someone asks to join (src/train/mail.ts). The free plan only sends to addresses
+# Watts Next's email to its owner when someone asks to join (src/watts/mail.ts). The free plan only sends to addresses
 # confirmed in Cloudflare (Email Routing > Destination addresses); which one is the OWNER_EMAIL secret, not in this public
 # file. Previews don't get it. The email to riders goes through Resend: secret RESEND_API_KEY.
 [[send_email]]
@@ -115,6 +114,6 @@ binding = "ASSETS"
 # Only the film on the welcome page goes through the Worker: iPhones need it in parts (src/video.ts).
 run_worker_first = ["/watts-next/welcome/*.mp4"]
 
-# Builds the Tailwind CSS (src/train/styles/tailwind.gen.ts) and the 3D athlete before every deploy, preview and dev run.
+# Builds the Tailwind CSS (src/watts/styles/tailwind.gen.ts) and the 3D athlete before every deploy, preview and dev run.
 [build]
 command = "npm run css"

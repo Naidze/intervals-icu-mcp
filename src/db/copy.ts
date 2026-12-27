@@ -30,10 +30,10 @@ export async function copyStep(kv: any, db: D1Database, settle = SETTLE) {
     if (Date.now() / 1000 - s.started < settle) return;
     let page: any;
     try {
-      page = await kv.list({ prefix: "train:", limit: PER_STEP, ...(s.cursor ? { cursor: s.cursor } : {}) });
+      page = await kv.list({ prefix: "watts:", limit: PER_STEP, ...(s.cursor ? { cursor: s.cursor } : {}) });
     } catch (e) {
       if (!s.cursor) throw e;
-      page = await kv.list({ prefix: "train:", limit: PER_STEP }); // an old cursor: start over
+      page = await kv.list({ prefix: "watts:", limit: PER_STEP }); // an old cursor: start over
       s.copied = 0;
     }
     const rows = await Promise.all(

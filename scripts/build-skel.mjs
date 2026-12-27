@@ -1,12 +1,12 @@
-// Bundles the skeletons' browser code (src/train/skel/client.js with shapes.json) into a TypeScript string module,
-// src/train/skel/skel.gen.ts, which the Worker serves as /skel.js. Run by `npm run css`.
+// Bundles the skeletons' browser code (src/watts/skel/client.js with shapes.json) into a TypeScript string module,
+// src/watts/skel/skel.gen.ts, which the Worker serves as /skel.js. Run by `npm run css`.
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
-const DIR = join(dirname(fileURLToPath(import.meta.url)), "../src/train");
+const DIR = join(dirname(fileURLToPath(import.meta.url)), "../src/watts");
 const cache = readFileSync(join(DIR, "pagecache.ts"), "utf8");
 const names = Object.fromEntries(["PAGES_CACHE", "AT_HEADER"].map((n) => [n, cache.match(new RegExp(`export const ${n} = ("[^"]+")`))[1]]));
 const out = await build({ entryPoints: [join(DIR, "skel/client.js")], bundle: true, minify: true, format: "iife", target: "es2021", define: names, write: false });

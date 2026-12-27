@@ -13,7 +13,7 @@ export interface Env {
   AI?: Ai;
   RATE?: RateLimit; // how often one address may try something (src/limits.ts)
   ASSETS?: Fetcher; // the files in public/ (src/video.ts)
-  // Emails (src/train/mail.ts): Cloudflare's to the owner's own address, Resend's to riders who left one.
+  // Emails (src/watts/mail.ts): Cloudflare's to the owner's own address, Resend's to riders who left one.
   EMAIL?: SendEmail;
   OWNER_EMAIL?: string;
   RESEND_API_KEY?: string;
@@ -39,7 +39,7 @@ export interface Env {
   WORKERS_AI_DAILY?: number;
   WATTS_MAX_RIDERS?: number;
   COACH_TIME_SCALE?: number;
-  /** While the loading screen listens: shows the rider a line there (src/train/live.ts). */
+  /** While the loading screen listens: shows the rider a line there (src/watts/live.ts). */
   say?: (text: string) => void;
   AI_RETRY_MS?: number;
   AI_COOLDOWN_MS?: number;
@@ -48,7 +48,7 @@ export interface Env {
 /** A calendar day, YYYY-MM-DD. */
 export type Day = string;
 
-// ---- workouts (src/train/workouts.ts) ----
+// ---- workouts (src/watts/workouts.ts) ----
 
 /** One step: steady ({ d, p }: d seconds at p %), a ramp ({ d, from, to }), or a repeat block ({ reps, steps }). */
 export interface Step {
@@ -73,7 +73,7 @@ export interface Workout {
   [extra: string]: any;
 }
 
-// ---- the plan (KV train:plan, see plan.ts) ----
+// ---- the plan (KV watts:plan, see plan.ts) ----
 
 export type SessionStatus = "planned" | "done" | "missed" | "skipped";
 
@@ -155,7 +155,7 @@ export interface Plan {
   log?: any[];
   pendingDeletes?: any[];
   strengthDates?: any;
-  /** Power only indoors: days said (or, once done, seen) to be indoors or outdoors (train/place.ts). */
+  /** Power only indoors: days said (or, once done, seen) to be indoors or outdoors (watts/place.ts). */
   rideAt?: Record<Day, "in" | "out">;
   /** Weekly strength days skipped once ("Skip strength this time"): those dates are normal days. */
   strengthOff?: Record<Day, true>;

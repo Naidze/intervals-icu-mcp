@@ -1,7 +1,7 @@
 # The realistic 3D athlete
 
 The moving man and woman in Watts Next's strength and mobility pages. The movements are the app's own
-(`src/train/figure/poses.ts`, `body.ts`); this body is drawn over them by `src/train/figure/real/`:
+(`src/watts/figure/poses.ts`, `body.ts`); this body is drawn over them by `src/watts/figure/real/`:
 
 - `../rolls.ts` the foam rolling poses; `roller.js` lays the body on the roller.
 - `athlete.js` body, clothes, skin and the skeleton; `holds.js` hands on bars, handles, floor and walls;
