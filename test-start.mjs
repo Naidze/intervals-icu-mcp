@@ -9,6 +9,7 @@ import { workoutById } from "./src/train/workouts.js";
 import { openCheck, openTest, placeCheck, placeStart, startSession, testResult } from "./src/train/starttest.js";
 import { LESSONS, learnAction, learnPage, learnSport, dailyQuestion, lessonFor, loadLearn, testAction, checkNumbers } from "./src/train/learn.js";
 import { lately } from "./src/train/practice.js";
+import { zonesFor } from "./src/train/sport.js";
 import { refreshAthlete, thresholds } from "./src/train/owner.js";
 import { markCompletion } from "./src/train/adapt.js";
 import { scoreDone } from "./src/train/daily.js";
@@ -284,4 +285,11 @@ for (const thr of [{}, { ftp: 200 }, { rideBy: "hr", rideHr: { max: [120, 140, 1
 for (const [page, m] of [[connectPage(""), "the device guide"], [await learnPage({ base: "", thr: { ftp: 200 } }, null, learnSport(null, "ride"), null, TODAY), "the lessons"]])
   assert((await page.text()).split("window.wnUp=").length === 2, `${m}: has the scrolling, once`);
 
+// ---- the zone check is gentle: the harder a block, the shorter ----
+for (const id of ["zone-check", "run-zone-check"]) {
+  const blocks = workoutById(id).steps.filter((s) => /^Z\d/.test(s.label || ""));
+  assert(blocks.length === (id === "zone-check" ? 5 : 4) && blocks.every((s, i) => !i || (s.d < blocks[i - 1].d && s.p > blocks[i - 1].p)), `${id}: harder blocks are shorter`);
+  assert(blocks.every((s, i) => zonesFor(id === "zone-check" ? "ride" : "run").findIndex((z) => s.p <= z.max) === i + 1), `${id}: each block is in its zone`);
+  assert(syncKey({ date: TODAY, workoutId: id }).endsWith("+2"), `${id}: sent again since it got easier`);
+}
 console.log(`all ${n} start tests passed`);

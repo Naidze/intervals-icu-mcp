@@ -113,7 +113,9 @@ export function eventFor(s: Session, thr: any = null, plan: any = null) {
 // rides sent before cadence went into the workout text are sent once more with it. "+hr" for a ride sent with heart
 // rate targets, so switching between power and heart rate sends the coming rides again. "+join": sent with the steps
 // that are the same by heart rate joined into one (joinSteps).
-export const syncKey = (s: Session, plan: any = null) => {
+// "+2" for a zone check, whose steps were made easier: one already on the calendar is sent again.
+export const syncKey = (s: Session, plan: any = null) => sentAs(s, plan) + (isCheck(s.workoutId) ? "+2" : "");
+const sentAs = (s: Session, plan: any) => {
   const w = workoutById(s.workoutId);
   if (byFeelOnly(plan, s)) return `${s.workoutId}+feel`;
   if (s.workoutId === RAMP_TEST && plan && !plan.rideFtp) return `${s.workoutId}+w`;
