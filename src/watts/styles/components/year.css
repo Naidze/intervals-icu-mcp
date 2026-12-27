@@ -1,49 +1,207 @@
-/* "Your 2026" (year.tsx): story-size cards side by side, one snapping into the middle at a time. */
-/* As wide as fits with the arrows and the Share row still on the screen. */
-.yr {
-  --yw: max(220px, min(340px, 84vw, calc((100svh - 390px) * 0.5625)));
+/* "Your 2026" (year.tsx): a full-screen story. One card the size of a phone story, buttons under it, and on wide
+   screens an arrow on each side. .yrwait is the same stage, shown while the page is on its way (skel/client.js). */
+:root {
+  --yrbar: 68px;
+  --yrw: min(100vw, calc((100dvh - var(--yrbar) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) * 0.5625));
+}
+html.yr-on {
+  overflow: hidden;
+}
+#yr,
+.yrwait {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+  border: 0;
+  background: #070909;
+  color: #f4f6f5;
+  color-scheme: dark;
+}
+#yr[open] {
   display: flex;
-  gap: 14px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-  padding: 4px max(0px, calc(50% - var(--yw) / 2));
-  border-radius: 20px;
+  flex-direction: column;
+  justify-content: center;
 }
-.yr::-webkit-scrollbar {
-  display: none;
+#yr::backdrop {
+  background: #070909;
 }
-.yr canvas {
-  flex: none;
-  width: var(--yw);
-  height: auto;
+.yrwait {
+  display: grid;
+  place-content: center;
+  padding-bottom: calc(var(--yrbar) + env(safe-area-inset-bottom, 0px));
+}
+.yrwait i {
+  width: var(--yrw);
   aspect-ratio: 9 / 16;
-  border-radius: 20px;
-  scroll-snap-align: center;
+  border-radius: 16px;
+  background: linear-gradient(165deg, #2a3336, #101415);
 }
-.yrnav {
+.yrstage {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 18px;
-  margin: 14px 0;
+  gap: 24px;
 }
-.yrnav button:disabled {
-  opacity: 0.35;
+.yrcard {
+  position: relative;
+  flex: none;
+  width: var(--yrw);
+  aspect-ratio: 9 / 16;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
 }
-#yrdots {
+.yrcard canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .yrcard canvas.in {
+    animation: yrin 0.32s ease-out;
+  }
+}
+@keyframes yrin {
+  from {
+    opacity: 0.35;
+    transform: scale(0.975);
+  }
+}
+.yrsegs {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  right: 14px;
   display: flex;
-  gap: 7px;
+  gap: 4px;
+  pointer-events: none;
 }
-#yrdots i {
-  width: 8px;
-  height: 8px;
+.yrsegs i {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.35);
+  box-shadow: 0 0 2px rgb(0 0 0 / 0.35);
+}
+.yrsegs i.on {
+  background: #fff;
+}
+.yrx {
+  position: absolute;
+  top: 24px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  background: var(--line);
+  color: #fff;
 }
-#yrdots i.on {
-  background: var(--accent);
+.yrx svg {
+  width: 34px;
+  height: 34px;
+  padding: 7px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.32);
 }
-#yrshare[hidden] {
+.yrgo {
   display: none;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0 0 4px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+  font-size: 28px;
+  line-height: 1;
+}
+.yrgo:disabled {
+  opacity: 0.3;
+}
+/* On touch screens the card itself is what you tap; the arrows stay for screen readers and keyboards. */
+@media (min-width: 700px) {
+  .yrgo {
+    display: grid;
+  }
+}
+@media (max-width: 699px) {
+  .yrgo {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .yrgo:focus-visible {
+    z-index: 1;
+    width: 48px;
+    height: 48px;
+    clip-path: none;
+  }
+}
+.yrbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  box-sizing: border-box;
+  width: var(--yrw);
+  height: var(--yrbar);
+  margin: 0 auto;
+  padding: 0 14px;
+}
+.yrbar span {
+  flex: 1;
+  font-size: 14px;
+  line-height: 1.3;
+  color: #b9c2c0;
+}
+.yrbar button[hidden],
+.yrfail[hidden],
+.yrfail button[hidden] {
+  display: none;
+}
+.yrbar button:disabled {
+  opacity: 0.4;
+}
+.yrbar .ghost {
+  color: #f4f6f5;
+  border-color: rgb(255 255 255 / 0.3);
+  background: transparent;
+}
+.yrfail {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 32px;
+  border-radius: 16px;
+  background: linear-gradient(165deg, #2a3336, #101415);
+  text-align: center;
+  font-size: 17px;
+}
+.yrfail p {
+  margin: 0;
+}
+.yrfail + *,
+.yrx {
+  z-index: 1;
 }

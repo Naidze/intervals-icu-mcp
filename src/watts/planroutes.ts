@@ -26,7 +26,7 @@ import { getSnapshot, getTE } from "./garminready.js";
 import { dayAction, dayPage } from "./daypages.js";
 import { shareCard, sharePage } from "./share.js";
 import { DATE_RE } from "../util.js";
-import { pastYearsPage, yearPage } from "./year.js";
+import { pastYearsPage, yearPage, yearStory } from "./year.js";
 import { changeFocus, profilePage } from "./profilepage.js";
 import { redirect, type Visit } from "./visit.js";
 
@@ -115,11 +115,12 @@ export async function planRoutes({ request, env, base, path, exec, url, method, 
     if (!DATE_RE.test(date)) return redirect(base + "/plan");
     return dayAction(ctx, date, form, today);
   }
-  // The year in cards: any year by its number, or the list of past years.
-  const ym = path.match(/^\/year(?:\/(20\d\d))?$/);
+  // The year as a story: any year by its number (and its cards, asked for by the page), or the list of past years.
+  const ym = path.match(/^\/year(?:\/(20\d\d)(\/cards)?)?$/);
   if (ym && method === "GET") {
     if (!ym[1]) return pastYearsPage(ctx, today);
     const year = Number(ym[1]);
+    if (ym[2]) return yearStory(ctx, year, today);
     return year > Number(today.slice(0, 4)) ? redirect(`${base}/progress`) : yearPage(ctx, year, today);
   }
   if (path === "/progress" && method === "GET") {

@@ -18,6 +18,8 @@ import { loadKit } from "./gym.js";
 import { dailyQuestion, learnAction, learnPage, learnSport, lessonFor, loadLearn, sawLearn, testAction, waitingTest } from "./learn.js";
 import { garminOffNews, sawGarminOff } from "./garminoff.js";
 import { keepWatts, learnNews, rideNews, setupNews, sleepNews, wearNews } from "./news.js";
+import { newYear, sawYear, yearNews } from "./year.js";
+import { recapYear } from "./yearstats.js";
 import { loadSuggest, saveSuggest, suggestInputs } from "./suggest.js";
 import { suggestHome } from "./suggestsend.js";
 import { noPlanHome } from "./planpages.js";
@@ -63,7 +65,7 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
     // New riders' first steps (firststeps.tsx).
     const starting = ctx.isOwner ? null : loadStart(env);
     const guideFor = async (how: any) => firstSteps(ctx, await starting, { ...how, warm, ua: request.headers.get("user-agent") || "" }).catch(() => null);
-    const [trace, debrief, liftTrace, gsnap, icu, te, thrSkip, guide, kit, learn, tested, keysTold, garminNote] = await Promise.all([
+    const [trace, debrief, liftTrace, gsnap, icu, te, thrSkip, guide, kit, learn, tested, keysTold, garminNote, year] = await Promise.all([
       ride,
       ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
@@ -79,10 +81,11 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
       // Riders with both keys have nothing to hear.
       (owner?.garminKey && ctx.claudeKey) || heardOfKeys(env),
       garminOffNews(ctx),
+      newYear(env, today),
     ]);
     const lesson = lessonFor(learn, plan, today, athlete);
     // ... or what's new since an earlier rider joined (news.tsx), when nothing else asks for attention.
-    const news = (how: any) => (owner && !lesson && !tested ? rideNews(ctx, how) || wearNews(ctx, icu) || sleepNews(ctx, icu) || learnNews(ctx, learn) || (keysTold ? null : setupNews(ctx)) : null);
+    const news = (how: any) => (owner && !lesson && !tested ? yearNews(ctx, year, plan, icu) || rideNews(ctx, how) || wearNews(ctx, icu) || sleepNews(ctx, icu) || learnNews(ctx, learn) || (keysTold ? null : setupNews(ctx)) : null);
     // The question of the day comes last: only when nothing else is there to read or answer.
     const daily = (sport: "ride" | "run", other: unknown) => (lesson || tested || other || updating ? null : dailyQuestion(learn, sport, ctx.thr, today));
     if (!plan) {
@@ -115,6 +118,11 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
     const form = await readForm(request), learn = form.get("learn"), setup = form.get("setup");
     if (form.get("garmin")) {
       await sawGarminOff(env, owner);
+      return redirect(base + "/");
+    }
+    if (form.get("year")) {
+      const y = recapYear(today);
+      if (y) await sawYear(env, y);
       return redirect(base + "/");
     }
     if (setup) {
