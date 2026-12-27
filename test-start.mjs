@@ -282,6 +282,7 @@ for (const thr of [{}, { ftp: 200 }, { rideBy: "hr", rideHr: { max: [120, 140, 1
   assert(html.includes("How easy is easy?") && html.includes("No more lessons"), "Today shows the lesson");
 }
 // ---- a section that opens goes to the top of the screen, on every page with one ----
+assert(/Optional: bring in your Garmin history[\s\S]*Export Your Data[\s\S]*Import All Garmin Data/.test(await connectPage("").text()), "the Garmin steps include the history export, marked optional");
 for (const [page, m] of [[connectPage(""), "the device guide"], [await learnPage({ base: "", thr: { ftp: 200 } }, null, learnSport(null, "ride"), null, TODAY), "the lessons"]])
   assert((await page.text()).split("window.wnUp=").length === 2, `${m}: has the scrolling, once`);
 
