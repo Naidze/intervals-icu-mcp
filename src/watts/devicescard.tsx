@@ -70,12 +70,6 @@ export function DevicesCard({ base, list, links, seen, today, athlete, url }: { 
                 {x.seen ? <span>{when(x.seen.last)}</span> : null}
               </div>
               <small>{does(x)}</small>
-              {x.seen?.devices.map((d) => (
-                <div class="dev">
-                  <span>{d.name}</span>
-                  <span>{when(d.last)}</span>
-                </div>
-              ))}
             </li>
           ))}
         </ul>

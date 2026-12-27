@@ -119,7 +119,7 @@ ul.riders .grow {
   border-bottom: 1px solid var(--line);
 }
 
-/* Devices and apps (devicescard.tsx): each connection with its last activity on the right, its devices below. */
+/* Devices and apps (devicescard.tsx): each connection with its last activity on the right. */
 ul.devlist {
   list-style: none;
   margin: 0;
@@ -139,8 +139,7 @@ ul.devlist {
 .devlist b {
   font-weight: 600;
 }
-.devlist b,
-.devlist .dev span:first-child {
+.devlist b {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -154,10 +153,6 @@ ul.devlist {
   display: block;
   font-size: 13px;
   color: var(--muted);
-}
-.devlist .dev {
-  margin-top: 6px;
-  font-size: 14px;
 }
 .brandic {
   position: absolute;
