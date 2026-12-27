@@ -71,24 +71,30 @@ p.feel {
 .learn > * {
   max-width: 640px;
 }
-/* Stays on screen, under the header on phones. An opened lesson stops below it. */
+/* The Cycling / Running switch (Learn, Athlete profile) stays on screen, under the header on phones. An opened section
+   stops below it. */
+:root {
+  --lhead: 44px;
+}
 .lswitch {
   position: sticky;
   top: var(--lhead);
-  z-index: 3;
+  z-index: 4; /* over a graph's pop-up (3), under the header (5) */
   margin: 0 -4px;
   padding: 12px 4px 8px;
   background: var(--bg);
 }
-.learn {
-  --lhead: 44px;
+/* The header is moved down too then (shell.css). */
+html.vv-off .lswitch {
+  top: calc(var(--lhead) + var(--vv-top));
 }
 .learn .lsn,
-.learn .quiz {
+.learn .quiz,
+main details.card.pfhow {
   scroll-margin-top: calc(var(--lhead) + 56px);
 }
 @media (min-width: 900px) {
-  .learn {
+  :root {
     --lhead: 0px;
   }
   .lswitch .wksport {

@@ -89,14 +89,6 @@ ul.pfrows p {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-.pfhead {
-  margin-bottom: 4px;
-}
-@media (max-width: 640px) {
-  .pfhead {
-    margin-bottom: 12px;
-  }
-}
 .pftime {
   font-size: 18px;
   font-variant-numeric: tabular-nums;

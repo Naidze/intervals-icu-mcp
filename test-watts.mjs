@@ -6356,6 +6356,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   asked = 0;
   let page = await (await req("/watts-next/profile")).text();
   assert(page.includes("Weak spot: short attacks") && page.includes("Add to my plan") && asked === 1, "profile page: names the weak spot and offers the plan change, one request");
+  assert(page.split('class="lswitch"')[1]?.split("</nav>")[0].includes("?s=run"), "profile page: the switch is in the bar that stays on screen");
   assert(JSON.stringify([...store]) === saved, "profile page: a visit writes nothing to KV");
   r = await post("/watts-next/profile", { focus: "short" });
   let now = JSON.parse(store.get("watts:plan"));
