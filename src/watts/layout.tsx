@@ -117,13 +117,16 @@ export function ActRow({ title, sub, button, href, action, fields = {}, label }:
 export const OPEN_JS = `(function(){function o(){var e=location.hash&&document.getElementById(location.hash.slice(1));if(e&&e.tagName==="DETAILS"){for(var p=e;p;p=p.parentElement&&p.parentElement.closest("details"))p.open=true;e.scrollIntoView()}}addEventListener("hashchange",o);o()})()`;
 
 /**
- * On every page: a section that opens goes to the top of the screen (menus that open over the page stay put).
- * Opening one can close another above it: first it is put back where it was tapped, then it moves up from there.
- * wnUp(summary, y) does that for a section opened by a script; y: where its summary was before.
+ * On every page: a section that opens off the screen goes to the top of it (opening one can close another above it and
+ * pull it up). One whose name is still in view leaves the page where it is, and so do menus that open over the page.
+ * The section's scroll margin says where the screen starts, under the header; 8px of it is air.
+ * wnUp(summary, y) does that for a section opened by a script; y: where its summary was before. It moves from there.
  */
 const UP_JS = `(function(){
-window.wnUp=function(h,y){scrollBy({top:h.getBoundingClientRect().top-y,behavior:"instant"});
-h.parentNode.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"})};
+window.wnUp=function(h,y){var d=h.parentNode,t=d.getBoundingClientRect().top;
+if(t>=parseFloat(getComputedStyle(d).scrollMarginTop)-8&&t<innerHeight)return;
+scrollBy({top:h.getBoundingClientRect().top-y,behavior:"instant"});
+d.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"})};
 document.addEventListener("click",function(e){var h=e.target.closest("details > summary");if(!h||h.parentNode.open)return;
 var y=h.getBoundingClientRect().top;requestAnimationFrame(function(){var d=h.parentNode,n=h.nextElementSibling;
 if(d.open&&!(n&&getComputedStyle(n).position==="absolute"))wnUp(h,y)})})})()`;

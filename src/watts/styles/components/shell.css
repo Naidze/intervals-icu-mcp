@@ -7,7 +7,7 @@ header.top {
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
 }
-/* Sections that open are scrolled to the top (UP_JS in layout.tsx), just under the header. */
+/* Where the screen starts for a section that opens (UP_JS in layout.tsx): just under the header. */
 main details,
 .mrow {
   scroll-margin-top: 52px;
