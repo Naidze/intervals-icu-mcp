@@ -2,7 +2,7 @@
 
 import { userForSub } from "../users.js";
 import { randomToken, sha256, timingSafeEqual } from "../util.js";
-import { ACCESS_TTL, OAUTH_SCOPE, REFRESH_TTL, jsonNoStore, oauthError, resourceOf, withCors } from "./common.js";
+import { ACCESS_TTL, OAUTH_SCOPE, REFRESH_TTL, clientOf, jsonNoStore, keepClient, oauthError, resourceOf, withCors } from "./common.js";
 import type { Env } from "../types.js";
 
 async function pkceS256(verifier: string) {
@@ -38,7 +38,7 @@ export async function handleToken(request: Request, env: Env, base: string) {
       clientId = decodeURIComponent(atob(basic[1]).split(":")[0]);
     } catch {}
   }
-  const client = /^[a-f0-9]{48}$/.test(clientId) ? await env.USERS.get<any>("oauth_client:" + clientId, "json") : null;
+  const client = await clientOf(env, clientId);
   if (!client) return withCors(oauthError("invalid_client", "Unknown client_id.", 401));
   const resourceOk = (r: string) => !r || r.replace(/\/$/, "") === resourceOf(request.url, base);
 
@@ -54,7 +54,9 @@ export async function handleToken(request: Request, env: Env, base: string) {
       return withCors(oauthError("invalid_grant", "PKCE verification failed."));
     }
     if (!resourceOk(get("resource"))) return withCors(oauthError("invalid_target", "Unknown resource."));
-    return withCors(await issueTokens(env, rec));
+    const tokens = await issueTokens(env, rec);
+    await keepClient(env, client, true).catch((e: any) => console.log("app not kept:", String(e?.message || e)));
+    return withCors(tokens);
   }
   if (grantType === "refresh_token") {
     const key = "oauth_rt:" + (await sha256(get("refresh_token")));
@@ -68,6 +70,7 @@ export async function handleToken(request: Request, env: Env, base: string) {
     // The new tokens first: if saving them fails, the app still has one that works.
     const fresh = await issueTokens(env, rec);
     await env.USERS.delete(key).catch((e: any) => console.log("used refresh token not deleted:", String(e?.message || e)));
+    await keepClient(env, client, true).catch((e: any) => console.log("app not kept:", String(e?.message || e)));
     return withCors(fresh);
   }
   return withCors(oauthError("unsupported_grant_type", "Use authorization_code or refresh_token."));

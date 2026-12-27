@@ -11,6 +11,7 @@ export interface Env {
   MCP_LIVE?: string; // "1" in the connector's own Worker once it answers for itself (src/workers/mcpfetch.ts)
   WATTS_DB?: D1Database; // Watts Next's data (src/db/); without it everything is in KV
   AI?: Ai;
+  RATE?: RateLimit; // how often one address may try something (src/limits.ts)
   ASSETS?: Fetcher; // the files in public/ (src/video.ts)
   // Emails (src/train/mail.ts): Cloudflare's to the owner's own address, Resend's to riders who left one.
   EMAIL?: SendEmail;

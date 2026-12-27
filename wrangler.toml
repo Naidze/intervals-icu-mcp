@@ -57,6 +57,13 @@ crons = ["20 * * * *", "0 * * * *", "40 * * * *"]
 binding = "USERS"
 id = "acf53130e469421785d01412cded9ef0"
 
+# How often one address may start a sign-in, register an app or try a code or token: 20 a minute for each (src/limits.ts).
+# Free, and counted at each Cloudflare location. The id only has to differ from the account's other limits.
+[[ratelimits]]
+name = "RATE"
+namespace_id = "3301"
+simple = { limit = 20, period = 60 }
+
 # Watts Next's data (src/db/): riders, plans, chats, check-ins, ride data, settings, sign-in sessions. The Worker makes
 # the tables itself and copies the old records over from KV. Previews get no database: they use the KV backup, so
 # trying a branch can't change the real data.

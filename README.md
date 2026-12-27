@@ -255,6 +255,7 @@ Watts Next is a training coach in the same Worker (the app name in page titles, 
   - **Never change or lose `CREDENTIALS_KEY`:** the backups can only be read with it, and Cloudflare doesn't show it again. Keep a copy in a password manager. The files are in the same Cloudflare account as the database, so they don't help if the whole account is lost.
   - A rider who leaves or is removed is deleted from the backups too; single things they delete are gone after 28 days at most. The privacy policy says both.
   - `test-safety.mjs` backs up made-up riders and restores them into another, empty database (`WORKERD=1 npx tsx test-safety.mjs` on Cloudflare's local D1 and KV).
+- **Limits:** one address may start a sign-in, register an app, or try an invite code or the admin token 20 times a minute (`src/limits.ts`, the `RATE` binding in both wrangler files; free). `ADMIN_TOKEN` should still be long and random.
 - **Error alerts:** what fails is counted in the table `errors` and emailed to `OWNER_EMAIL` (`src/train/alerts.ts`), or sent as a notification when the email fails. One email a day for each kind of error, at most 5 in a day; timeouts and other services being down only from the third time. *Settings → Errors* lists the last week and sends a test. No names or athlete ids are kept, and rows go after 30 days.
   - The cron at :40 also notices timed jobs that stopped running and, with `CF_API_TOKEN` set (the same one as for AI usage), requests Cloudflare cut off for going over the free plan's limits.
   - From outside, [UptimeRobot](https://uptimerobot.com) (free plan, the owner's account) opens two pages every 5 minutes and emails when a word is missing: `"jobs":"ok"` on `watts-next.cc/storage` (the site, its database and the timed jobs) and `"ready":true` on `watts-next.cc/mcp/status` (the connector). Changing those words in the code sets off a false alarm.
@@ -293,7 +294,7 @@ The connector (`src/mcp.ts`, `users.ts`, `oauth/`, `pages/`) and Watts Next (`sr
 | `test-db.mjs`, `test-d1.mjs`, `test-db-v1.json` | Tests of the database, its updates and the copy (`WORKERD=1 npx tsx test-db.mjs` runs them on Cloudflare's local D1), and the stand-in D1 for the other tests |
 | `test-safety.mjs` | Tests of backups, restoring and error alerts |
 | `test-overlap.mjs` | Tests of two changes at the same moment |
-| `test-requests.mjs` | Tests of time limits, second tries and calendar workouts that couldn't be deleted |
+| `test-requests.mjs` | Tests of time limits, second tries, limits on sign-in tries, registered apps and security headers |
 | `test.mjs` | End-to-end tests against mocked KV and APIs (`npm test`) |
 | `test-train.mjs` | Tests for Watts Next (`npm test` runs both) |
 

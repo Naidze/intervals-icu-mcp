@@ -100,8 +100,9 @@ export async function sealSecret(env: Pick<Env, "CREDENTIALS_KEY"> | null | unde
   return SEALED + b64(out);
 }
 
+export const isSealed = (value: unknown): value is string => typeof value === "string" && value.startsWith(SEALED);
 export async function openSecret(env: Pick<Env, "CREDENTIALS_KEY"> | null | undefined, value: unknown) {
-  if (typeof value !== "string" || !value.startsWith(SEALED)) return value;
+  if (!isSealed(value)) return value;
   if (!env?.CREDENTIALS_KEY) throw new Error("A stored key is encrypted, but the CREDENTIALS_KEY secret isn't set in Cloudflare.");
   const all = unb64(value.slice(SEALED.length));
   try {

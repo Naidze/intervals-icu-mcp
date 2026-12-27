@@ -1,3 +1,5 @@
+/*
+  X-Content-Type-Options: nosniff
 # The app asks for these with a version in the address (?v=...), so browsers keep them for good.
 /watts-next/athlete/*
   ! Cache-Control
