@@ -9,8 +9,8 @@
 // aboutHr: the description for riders who go by heart rate, where `about` speaks of % of FTP (aboutFor).
 
 import { RUN_CATEGORIES, RUN_RAW } from "./runs.js";
-import { byFeel, HR_MIN_SECS, ZONE_SETS, fmtPace, hrZoneFor, lthrPct, paceAt, sportOf, unitsFor, workAbove, zoneIn, zonesFor } from "./sport.js";
-import type { Step, Workout } from "../types.js";
+import { byFeel, HR_MIN_SECS, fmtPace, hrZoneFor, lthrPct, paceAt, sportOf, unitsFor, workAbove, zoneIn, zonesFor } from "./sport.js";
+import type { Step } from "../types.js";
 
 export { RUN_CATEGORIES };
 
@@ -25,7 +25,6 @@ const WU_OPENERS = () => [R(10, 45, 75, "Warm-up"), X(3, [S(sec(30), 110, "Opene
 const CD = (min = 8) => R(min, 60, 40, "Cool-down");
 
 // ---- zones (% FTP, or % threshold pace for runs: see sport.js), colour classes z1..z7 ----
-export const ZONES = ZONE_SETS.ride;
 export const zoneOf = (p: number, sport = "ride") => zoneIn(p, sport);
 
 export const CATEGORIES: { id: string; name: string; blurb: string; blurbHr?: string }[] = [

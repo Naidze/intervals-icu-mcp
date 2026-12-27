@@ -32,7 +32,6 @@ import { addUsage, claudeText, emptyUse, hasClaude, runClaude, saveClaudeUse } f
 import type { Day, Env, Plan } from "../types.js";
 
 export const visionModel = (env: Env) => env.WORKERS_VISION_MODEL || AI_CONFIG.visionModel;
-export const hasVision = (env: Env) => hasClaude(env) || hasWorkersAI(env);
 
 // The page sends a JPEG data URL; without JavaScript the form sends the file itself.
 const MAX_PHOTO = 8 * 1024 * 1024, MAX_THUMB = 80 * 1024;

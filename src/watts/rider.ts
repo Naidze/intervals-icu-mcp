@@ -10,6 +10,7 @@
 import { RIDERS_KEY, addRider, allRiders, approve, dropRider, seen } from "../db/riders.js";
 import { dropBackups } from "../db/backup.js";
 import { report } from "./alerts.js";
+import { endAllSessions } from "./auth.js";
 import { sealRecord, withCred } from "../credentials.js";
 import { accountKey, forgetGarminToken, isOwner, readAccount, updateAccount } from "./account.js";
 import { updateRecord } from "./record.js";
@@ -174,6 +175,8 @@ export async function touchRider(env: Env, athleteId: string, today: Day) {
 }
 
 export async function removeRider(env: Env, athleteId: string) {
+  // First, so letting them in again later doesn't bring old sign-ins back.
+  await endAllSessions(env, String(athleteId));
   await env.USERS.delete(accountKey(athleteId));
   await forgetGarminToken(env, athleteId);
   if (env.WATTS_DB) await dropRider(env.USERS, env.WATTS_DB, athleteId);

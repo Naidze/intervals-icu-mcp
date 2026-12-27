@@ -783,7 +783,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/settings/backups" && method === "POST") return restoreAction(ctx, await readForm(request));
   if (path === "/settings/connect" && method === "GET" && webhookReady(env)) return connectStart(env, url.origin + base + "/settings/connected");
   if (path === "/settings/connected" && method === "GET" && webhookReady(env)) {
-    const res = await connectCallback(env, url, url.origin + base + "/settings/connected");
+    const res = await connectCallback(env, request);
     return redirect(`${base}/settings?${res.error ? "hookerr=" + encodeURIComponent(res.error) : "hooked=1"}#icu`);
   }
   if (path === "/settings" && method === "POST") {

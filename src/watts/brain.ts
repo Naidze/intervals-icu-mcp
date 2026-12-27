@@ -24,7 +24,6 @@ export const BRANCHES = [
 export type BranchId = (typeof BRANCHES)[number]["id"];
 const BRANCH_IDS = new Set<string>(BRANCHES.map((b) => b.id));
 export const isBranch = (b: any): b is BranchId => BRANCH_IDS.has(String(b));
-export const branchName = (b: string) => BRANCHES.find((x) => x.id === b)?.name || b;
 
 export interface Fact {
   id: string;

@@ -11,7 +11,7 @@ import { Hero, HeroStats, WorkoutFolds } from "./todaypage.js";
 import { dayLabel } from "./planpages.js";
 import { fmtPace, paceAt, sportOf, unitsFor, unitsOf } from "./sport.js";
 import { aboutFor, categoriesFor, flatten, libraryFor } from "./workouts.js";
-import type { Plan, Step, Workout } from "../types.js";
+import type { Plan, Workout } from "../types.js";
 
 interface PageCtx {
   base: string;

@@ -6,8 +6,8 @@ import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../inter
 import { chatArt } from "../pages/art.js";
 import { checkGarminForm, garminFields, openGarmin } from "../pages/garmin.js";
 import { BRAND, HERO_CSS, page } from "../pages/layout.js";
-import { garminOff, saveWithGarminKey, setGarminKey, tokenRenewed } from "../users.js";
-import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
+import { garminOff, newMember, setGarminKey, tokenRenewed } from "../users.js";
+import { escapeHtml, randomToken, sha256, timingSafeEqual } from "../util.js";
 import { CODE_TTL, clientOf, issuerOf, resourceOf } from "./common.js";
 import type { Env } from "../types.js";
 
@@ -114,12 +114,7 @@ export async function finishAuthorize(request: Request, env: Env, base: any, don
   const garmin = sent && !(await garminOff(env, done.athleteId)) ? await openGarmin(env, sent) : null;
   if (!(await tokenRenewed(env, done.athleteId, done.accessToken, done.scope))) {
     if (!done.payload.inviteOk) return authorizePage(base, chk.client, chk.req, env, { error: `You're not a member yet. Enter the invite code${sent ? " and your Garmin key" : ""}, then sign in again.`, garmin: !!sent });
-    const now = new Date().toISOString();
-    const hash = await sha256(randomToken());
-    const rec = { name: done.name, athleteId: done.athleteId, accessToken: await sealSecret(env, done.accessToken), scope: done.scope, tokenSavedAt: now, created: now, via: "oauth", garminOwn: true };
-    if (garmin) await saveWithGarminKey(env, "user:" + hash, rec, done.athleteId, garmin.key, garmin.token);
-    else await env.USERS.put("user:" + hash, JSON.stringify(rec));
-    await env.USERS.put("athlete:" + done.athleteId, hash);
+    await newMember(env, { athleteId: done.athleteId, name: done.name, accessToken: done.accessToken, scope: done.scope, via: "oauth" }, garmin);
   } else if (garmin) await setGarminKey(env, done.athleteId, garmin.key, garmin.token);
   return issueCode(request, env, base, chk, done.athleteId);
 }

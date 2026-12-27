@@ -10,10 +10,9 @@ import { APP_NAME, LOGO_URL, MCP_URL, OLD_HOST, WATTS_HOST } from "../config.js"
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { resourceOf } from "../oauth/common.js";
 import { HELP } from "../texts.js";
-import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
+import { escapeHtml, timingSafeEqual } from "../util.js";
 import { chatArt } from "./art.js";
 import { BRAND, HELP_BUTTON, HERO_CSS, page } from "./layout.js";
-import { findMember, tokenRenewed } from "../users.js";
 import type { Env } from "../types.js";
 
 const JOIN_CSS = `${HERO_CSS}
@@ -67,28 +66,6 @@ ${wattsRow("card low")}
   );
 }
 
-// Make (or replace) a member. One record per Intervals.icu athlete: joining again replaces the old record and
-// credential, keeping a saved Garmin key. Records are keyed user:<random hash> (from when each member had a URL token).
-export async function createMember(env: Env, { athleteId, name, apiKey = null, accessToken = null, scope = "", via }: any) {
-  // Watts Next needs the new token too, whether or not there was a member record before.
-  if (accessToken && athleteId) await tokenRenewed(env, athleteId, accessToken, scope);
-  let keep: any = { garminOwn: true };
-  if (athleteId) {
-    const old = await findMember(env, athleteId);
-    if (old) {
-      keep = { garminOwn: old.rec.garminOwn, garminKey: old.rec.garminKey, garminSavedAt: old.rec.garminSavedAt };
-      await env.USERS.delete(old.key);
-    }
-  }
-  const hash = await sha256(randomToken());
-  const now = new Date().toISOString();
-  const rec: any = { name, athleteId, created: now, via, ...keep };
-  if (apiKey) rec.apiKey = await sealSecret(env, apiKey);
-  if (accessToken) Object.assign(rec, { accessToken: await sealSecret(env, accessToken), scope, tokenSavedAt: now });
-  await env.USERS.put("user:" + hash, JSON.stringify(rec));
-  if (athleteId) await env.USERS.put("athlete:" + athleteId, hash);
-  return { rec };
-}
 
 const DONE_CSS = `.green .bar,.in,main{max-width:860px}.green .bar{padding:24px 20px 0}main{padding-left:20px;padding-right:20px}.in{margin:0 auto;padding:36px 20px}.in h1{font-size:36px;letter-spacing:-.03em}.in p{color:#d9ece4;max-width:36em;font-size:17px}
 .addr{display:flex;gap:8px;padding:8px;background:#fff;color:#17191a;border-radius:12px}.addr .url{flex:1;min-width:0;align-self:center;margin:0;padding:4px 8px;border:0;background:none;font-size:clamp(12px,3.9vw,16px)}.addr button{width:auto;margin:0;padding:10px 18px;flex:none;background:#1f7a5a;color:#fff}

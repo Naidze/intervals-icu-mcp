@@ -51,8 +51,6 @@ export const Hover = ({ pts, children }: { pts: unknown[]; children?: Child }) =
     {children}
   </div>
 );
-/** The opening tags of Hover, for pages still built from strings (they close it with </div>). */
-export const hoverWrap = (pts: unknown[]) => render(<Hover pts={pts} />).replace(/<\/div>$/, "");
 
 export const HOVER_JS = `window.wnHover=function(){document.querySelectorAll('.hov').forEach(function(w){if(w.dataset.on)return;w.dataset.on='1';
 var pts=JSON.parse(w.dataset.pts||'[]'),line=w.querySelector('.hov-line'),tip=w.querySelector('.hov-tip'),svg=w.querySelector('svg,.plot');if(!pts.length||!svg)return;

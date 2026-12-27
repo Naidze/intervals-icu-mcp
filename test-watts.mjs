@@ -116,7 +116,7 @@ globalThis.fetch = async (url, init = {}) => {
   const auth = init.headers.Authorization;
   const key = auth.startsWith("Bearer ") ? auth.slice(7) : atob(auth.slice(6)).split(":")[1];
   calls.push({ url: String(url), key, init });
-  if (url.endsWith("/athlete/0")) return Response.json({ id: "i1", name: key === "memberkey" ? "Naidze Member" : "Naidze Owner", timezone: "Europe/Vilnius" });
+  if (url.endsWith("/athlete/0")) return Response.json({ id: key === "tok" ? "i77" : "i1", name: key === "memberkey" ? "Naidze Member" : "Naidze Owner", timezone: "Europe/Vilnius" });
   if (/\/athlete\/0\/sport-settings\/\d+$/.test(url) && init.method === "PUT") return Response.json({});
   if (url.endsWith("/athlete/0/sport-settings")) return Response.json([{ id: 11, types: ["Ride", "VirtualRide"], ftp: key === "memberkey" ? 250 : 230 }, { types: ["Run", "VirtualRun", "TrailRun"], threshold_pace: MOCKRUN, lthr: MOCKRUN ? 180 : null }]);
   if (/\/athlete\/0\/events\/\d+$/.test(url) && init.method === "DELETE") return new Response("", { status: 200 });

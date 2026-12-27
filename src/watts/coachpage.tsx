@@ -287,7 +287,7 @@ const pendingDraft = (msgs: any) => {
 };
 
 export async function coachPost(ctx: any, form: any, today: string, json = false) {
-  const { env, base, owner, athlete } = ctx;
+  const { env, base } = ctx;
   if (form.get("clear")) {
     await env.USERS.delete(CHAT_KEY);
     return redirect(base + "/coach");
