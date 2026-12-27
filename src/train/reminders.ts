@@ -28,7 +28,7 @@ import { fuelFor } from "./fuel.js";
 import { gymItems, gymMinutes, gymOn, loadKit } from "./gym.js";
 import { mobilityTip } from "./gymplan.js";
 import { makeUpDay, sessionAt } from "./manage.js";
-import { cap, changeMessage, dayName, daysApart, deliver, findBest, localHour, mins, runAndTell, short, tellBest, tellChange, todayState } from "./notify.js";
+import { cap, changeMessage, dayName, daysApart, deliver, findBest, localHour, mins, named, rows, runAndTell, tellBest, tellChange, todayState } from "./notify.js";
 import { PHASES, allSessions, isRunGoal, phaseAbout, weekOf } from "./plan.js";
 import { type Kind, type Message, type PushRecord, REMIND_AT, loadPush, wants } from "./push.js";
 import { scoreText } from "./score.js";
@@ -42,8 +42,8 @@ import type { Day, Env, Plan, Session } from "../types.js";
 export interface Part { kind: Kind; key: string; title: string; body: string; line: string; path: string }
 
 const MAX = 230; // about what a phone shows of an opened notification
-// The body with as many of the lines, in order, as fit.
-const fit = (body: string, lines: (string | null | undefined | false)[]) => lines.reduce<string>((t, l) => (l && t.length + l.length < MAX ? `${t} ${l}`.trim() : t), body);
+// The body with as many of the lines, in order, as fit, each on its own line.
+const fit = (body: string, lines: (string | null | undefined | false)[]) => lines.reduce<string>((t, l) => (l && t.length + l.length < MAX ? rows(t, l) : t), body);
 
 // ---------- the morning ----------
 
@@ -55,25 +55,27 @@ const WARN_GAP = 5; // days before the same warning again
 
 const pretty = (text: string) => cap(text.replace(/^([^,]+), (.+)$/, "$1 ($2)"));
 
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
 const readyKey = (today: Day) => today + ":night";
 export function readyPart(plan: Plan, today: Day): Part | null {
   const r = plan.readiness;
   if (r?.date !== today || !r.slept || !Number.isFinite(r.score)) return null;
   const s = sessionAt(plan, today), w = s && (s.status === "planned" || s.status === "done") ? workoutById(s.workoutId) : null;
   const lift = isStrengthDay(plan, today) || gymOn(plan, today).some((x) => x.s.kind === "strength");
-  const what = w ? `${w.name}, ${mins(w.duration)}${lift ? ", and strength" : ""}` : lift ? "strength" : "a rest day";
+  const what = w ? `${named(w)}${lift ? ", and strength" : ""}` : lift ? "strength" : "a rest day";
   // The strongest reason on the side the score is on.
   const good = r.score >= 65;
   const why = [...(r.reasons || [])].filter((x: any) => (good ? x.delta > 0 : x.delta < 0)).sort((a: any, b: any) => Math.abs(b.delta) - Math.abs(a.delta))[0]?.text;
   const word = READY_STEPS[readyTier(r.score) - 1];
-  return { kind: "ready", key: readyKey(today), title: `Readiness ${r.score}: ${word[3].toLowerCase()}`, body: `${why ? pretty(why) + ". " : ""}Today: ${what}.`, line: `Readiness ${r.score}. Today: ${what}.`, path: "/" };
+  return { kind: "ready", key: readyKey(today), title: `Readiness ${r.score}: ${word[3].toLowerCase()}`, body: rows(["Today", what], ["Why", why && pretty(why)]), line: rows(["Today", what], ["Readiness", String(r.score)]), path: "/" };
 }
 
 export function warnPart(plan: Plan, today: Day, lastSent?: string): Part | null {
   const r = plan.readiness, x = r?.date === today ? r.strain : null;
   if (!x || (lastSent && daysApart(lastSent, today) < WARN_GAP)) return null;
   const title = x.rhr ? `Resting HR up ${x.rhr} bpm for three days` : `HRV down ${x.hrv}% for three days`;
-  return { kind: "warn", key: today, title, body: `${x.rhr && x.hrv ? `Your HRV is down ${x.hrv}% too. ` : ""}You may be getting sick or need more rest. Take it easy today.`, line: "", path: "/readiness" };
+  return { kind: "warn", key: today, title, body: rows(["Today", "take it easy"], x.rhr && x.hrv && ["HRV", `down ${x.hrv}% too`], ["May mean", "you're getting sick or need more rest"]), line: "", path: "/readiness" };
 }
 
 export function missedPart(plan: Plan, today: Day): Part | null {
@@ -82,17 +84,17 @@ export function missedPart(plan: Plan, today: Day): Part | null {
   const name = workoutById(s.workoutId)?.name;
   if (!name) return null;
   const to = makeUpDay(plan, day, today);
-  const body = to ? `No problem. ${dayName(to.date)} has room for it, or just let it go.` : "No problem, one workout changes little. The plan carries on from here.";
-  return { kind: "missed", key: day, title: `Yesterday's ${name} didn't happen`, body, line: to ? `Yesterday's ${name} still fits on ${dayName(to.date)}.` : "", path: `/day/${day}` };
+  const body = to ? rows(["Still fits", dayName(to.date)], "No problem, you can also just let it go") : rows("No problem, one workout changes little", ["Next", "the plan carries on from here"]);
+  return { kind: "missed", key: day, title: `Yesterday's ${name} didn't happen`, body, line: to ? rows(["Missed", `${name}, still fits on ${dayName(to.date)}`]) : "", path: `/day/${day}` };
 }
 
 export function eventPart(plan: Plan, today: Day): Part | null {
   if (plan.goal.type !== "event" || !plan.goal.date) return null;
   const left = daysApart(today, plan.goal.date), name = plan.goal.name || "your event", run = isRunGoal(plan.goal);
-  const part = (title: string, body: string): Part => ({ kind: "event", key: `${plan.goal.date}:${left}`, title, body, line: `${title}.`, path: "/plan" });
-  if (left === 28) return part(`4 weeks to ${name}`, `The hard work now is what counts most. Use the long ${run ? "runs" : "rides"} to try the food and kit you'll use on the day.`);
-  if (left === 7) return part(`One week to ${name}`, "The training is in your legs. Sessions get shorter now, so sleep well and don't add extra ones.");
-  if (left === 1) return part(`${cap(name)} is tomorrow`, `Eat plenty of carbs today, get your ${run ? "kit" : "bike and kit"} ready and have an early night. You're ready for this!`);
+  const part = (title: string, body: string): Part => ({ kind: "event", key: `${plan.goal.date}:${left}`, title, body, line: rows(["Event", title]), path: "/plan" });
+  if (left === 28) return part(`4 weeks to ${name}`, rows(["Training", "the hard work now counts most"], [`Long ${run ? "runs" : "rides"}`, "try the food and kit you'll use on the day"]));
+  if (left === 7) return part(`One week to ${name}`, rows(["Training", "shorter sessions now, don't add extra ones"], ["Rest", "sleep well"], "The training is in your legs"));
+  if (left === 1) return part(`${cap(name)} is tomorrow`, rows(["Eat", "plenty of carbs today"], ["Get ready", run ? "your kit" : "your bike and kit"], ["Sleep", "an early night"], "You're ready for this!"));
   return null;
 }
 
@@ -100,7 +102,7 @@ export function phasePart(plan: Plan, today: Day): Part | null {
   const start = addDays(today, 1), next = plan.weeks.find((w) => w.start === start), now = weekOf(plan, today);
   if (!next || !now || next.phase === now.phase) return null;
   const n = plan.weeks.filter((w) => w.start >= start && w.phase === next.phase).length, name = PHASES[next.phase].name;
-  return { kind: "phase", key: `${start}:${next.phase}`, title: `${name} starts tomorrow`, body: `${phaseAbout(next.phase, plan.goal)} ${n === 1 ? "It lasts a week." : `It lasts ${n} weeks.`}`, line: `${name} starts tomorrow.`, path: "/plan" };
+  return { kind: "phase", key: `${start}:${next.phase}`, title: `${name} starts tomorrow`, body: rows(phaseAbout(next.phase, plan.goal).replace(/\.$/, ""), ["Lasts", n === 1 ? "a week" : `${n} weeks`]), line: rows(["Tomorrow", `${name} phase starts`]), path: "/plan" };
 }
 
 /** One message from all that applies this morning: the first part leads, the others add a line. */
@@ -140,7 +142,7 @@ export async function tellMorning(env: Env, owner: any, today: Day, tz: string, 
   const state = todayState(plan, today), key = `${today}:${state?.id || "rest"}`;
   const held = rec.pending?.date === today && rec.pending.workoutId === (state?.id || null) && !state?.done ? rec.pending.msg : null;
   const change = ready && wants(rec, "change") && rec.sent?.change !== key ? held || changeMessage(plan, before, today) : null;
-  const parts: Part[] = change ? [{ kind: "change", key, title: change.title, body: `Readiness ${plan.readiness.score}. ${change.body}`, line: "", path: change.path }] : [];
+  const parts: Part[] = change ? [{ kind: "change", key, title: change.title, body: rows(change.body, ["Readiness", String(plan.readiness.score)]), line: "", path: change.path }] : [];
   const add = (kind: Kind, p: Part | null) => p && wants(rec, kind) && rec.sent?.[kind] !== p.key && parts.push(p);
   add("warn", warnPart(plan, today, rec.sent?.warn));
   add("event", eventPart(plan, today));
@@ -171,15 +173,16 @@ export async function tellNight(env: Env, owner: any, today: Day, tz: string, op
 // ---------- today's workout, tomorrow's ----------
 
 const open = (plan: Plan, day: Day) => { const s = sessionAt(plan, day); return s?.status === "planned" ? workoutById(s.workoutId) || null : null; };
-const SNACK = "Have a snack like a banana 30-60 min before.";
+const SNACK = rows(["Snack", "a banana or so, 30-60 min before"]);
+const kindOf = (w: any) => (sportOf(w) === "run" ? "Run" : "Ride");
 
 export function tonightMessage(plan: Plan, today: Day, hour: number): Message | null {
   if (isTimeOff(plan, today)) return null;
   const when = hour >= 16 ? "tonight" : "today", w = open(plan, today);
   // Strength the rider follows in the app; their own coach's days have nothing to open here.
   const gym = plan.lifts?.[today] ? null : gymOn(plan, today).find((x) => x.s.kind === "strength" && !x.e.done);
-  if (w) return { title: `${w.name} ${when}`, body: fit(`${mins(w.duration)}, ${w.tss} TSS.`, [gym && `Strength too: ${gym.s.n}, ${gym.e.min} min.`, fuelFor(w)?.before && SNACK]), path: `/day/${today}`, tag: "today" };
-  return gym ? { title: `Strength ${when}`, body: `${gym.s.n}, ${gym.e.min} min. Tap to follow it on your phone.`, path: `/workouts/session/${gym.s.id}`, tag: "today" } : null;
+  if (w) return { title: `${w.name} ${when}`, body: fit(rows([kindOf(w), `${mins(w.duration)}, ${w.tss} TSS`]), [gym && rows(["Strength", `${gym.s.n}, ${gym.e.min} min`]), fuelFor(w)?.before && SNACK]), path: `/day/${today}`, tag: "today" };
+  return gym ? { title: `Strength ${when}`, body: rows(["Session", `${gym.s.n}, ${gym.e.min} min`], "Tap to follow it on your phone"), path: `/workouts/session/${gym.s.id}`, tag: "today" } : null;
 }
 
 // Long (2.5 h on the bike, 1 h 40 on foot) or hard and big (100 TSS).
@@ -188,11 +191,11 @@ export function bigPart(plan: Plan, today: Day): Part | null {
   const day = addDays(today, 1), w = open(plan, day);
   if (!w || !isBig(sessionAt(plan, day)!, w)) return null;
   const per = fuelFor(w)?.per?.replace(" g/h", " g");
-  const what = `${w.name}, ${mins(w.duration)}`;
+  const what = named(w);
   return {
     kind: "big", key: day, title: "Big day tomorrow", path: `/day/${day}`,
-    body: `${what}. Eat plenty of carbs tonight${per ? ` and pack ${per} for every hour` : ""}.`,
-    line: `Tomorrow is big: ${what}, so eat plenty of carbs tonight.`,
+    body: rows([kindOf(w), what], ["Tonight", "eat plenty of carbs"], per && ["Pack", `${per} of carbs for every hour`]),
+    line: rows(["Tomorrow", `${what}, so eat plenty of carbs tonight`]),
   };
 }
 
@@ -207,7 +210,7 @@ export function mobilityMessage(plan: Plan, today: Day, kit: Kit[] | null = null
   const m = planned?.s || mobilityTip(plan, today, kit)?.s;
   if (!m) return null;
   const min = planned?.e.min || gymMinutes(m, gymItems(m, kit || []));
-  return { title: `${min} minutes of mobility tonight?`, body: `${m.n}: ${hard ? "your legs worked hard today" : "a good fit for a rest day"}. Tap to follow it.`, path: `/workouts/session/${m.id}`, tag: "mob" };
+  return { title: `${min} minutes of mobility tonight?`, body: rows(["Session", m.n], ["Why", hard ? "your legs worked hard today" : "a good fit for a rest day"], "Tap to follow it"), path: `/workouts/session/${m.id}`, tag: "mob" };
 }
 
 // ---------- a workout done ----------
@@ -217,20 +220,20 @@ const praise = (score: number | null | undefined, name: string) =>
 // What stood out: the last good moment of the ride, else (when it went to plan otherwise) the last one.
 const standout = (moments: Moment[] = [], score?: number | null) => {
   const m = [...moments].reverse(), x = m.find((v) => v.tone === "good") || ((score ?? 0) >= 6 ? m.find((v) => v.tone === "ok") : null);
-  return x ? `${x.title}: ${x.text}` : "";
+  return x ? rows(["Stood out", `${lower(x.title)}. ${x.text}`]) : "";
 };
 export function doneMessage(s: Session, today: Day, moments: Moment[] = [], extra: (string | null | undefined | false)[] = []): Message | null {
   const w = workoutById(s.workoutId), a = s.actual;
   if (s.status !== "done" || !w || !a) return null;
-  const rpe = s.rpe || a.rpe ? "" : "How hard did it feel?";
-  return { title: praise(a.score, w.name), body: fit(`${a.time ? mins(a.time) : ""}${a.time && a.load ? ", " : ""}${a.load ? `${a.load} TSS` : ""}${a.time || a.load ? "." : ""}`, [...extra, standout(moments, a.score), rpe]), path: `/day/${s.date === today ? today : s.date}`, tag: "today" };
+  const rpe = s.rpe || a.rpe ? "" : "How hard did it feel? Tap to say";
+  return { title: praise(a.score, w.name), body: fit(rows([kindOf(w), [a.time && mins(a.time), a.load && `${a.load} TSS`].filter(Boolean).join(", ")]), [...extra, standout(moments, a.score), rpe]), path: `/day/${s.date === today ? today : s.date}`, tag: "today" };
 }
 
 const YEAR_H = 100, ROW = 10, PEAK_DAYS = 28;
 // acts: the activities of the last year (type, date, moving_time, icu_ctl). Only what today's activity reached, so
 // turning it on later doesn't bring up old ones.
 export function milestone(plan: Plan | null, acts: any[], today: Day): Part | null {
-  const part = (key: string, title: string, body: string, path = "/progress"): Part => ({ kind: "mile", key, title, body, line: `${title}!`, path });
+  const part = (key: string, title: string, body: string, path = "/progress"): Part => ({ kind: "mile", key, title, body, line: rows(["Milestone", lower(title)]), path });
   const list = (acts || []).map((a) => ({ day: String(a?.start_date_local || "").slice(0, 10), h: (Number(a?.moving_time) || 0) / 3600, ctl: Number(a?.icu_ctl) || 0 })).filter((a) => a.day && a.day <= today);
   const now = list.filter((a) => a.day === today), old = list.filter((a) => a.day < today);
   if (!now.length) return null;
@@ -244,7 +247,7 @@ export function milestone(plan: Plan | null, acts: any[], today: Day): Part | nu
   if (plan) {
     const back = allSessions(plan).filter((s) => s.date <= today && !(s.date === today && s.status === "planned") && !notDue(s)).sort((a, b) => b.date.localeCompare(a.date));
     const end = back.findIndex((s) => s.status !== "done"), n = end < 0 ? back.length : end;
-    if (n >= ROW && n % ROW === 0 && back[0].date === today) return part(`row${n}:${today}`, `${n} workouts in a row`, "Every planned one since the last miss. This is what makes a plan work!");
+    if (n >= ROW && n % ROW === 0 && back[0].date === today) return part(`row${n}:${today}`, `${n} workouts in a row`, rows(["Counted", "every planned one since the last miss"], "This is what makes a plan work!"));
   }
 
   // Fitness past the peak of the last year, the first time after at least four weeks below it.
@@ -252,7 +255,7 @@ export function milestone(plan: Plan | null, acts: any[], today: Day): Part | nu
   const first = old.map((a) => a.day).sort()[0], peak = top(old.filter((a) => a.day <= since));
   if (peak > 0 && old.length >= 30 && ctl > peak && top(old.filter((a) => a.day > since)) <= peak) {
     const days = daysApart(first, today);
-    if (days >= 180) return part(`fit:${today}`, `Your highest fitness in ${days >= 350 ? "a year" : `${Math.floor(days / 30)} months`}`, `Fitness ${Math.round(ctl)}, past your old peak of ${Math.round(peak)}. The training is working!`);
+    if (days >= 180) return part(`fit:${today}`, `Your highest fitness in ${days >= 350 ? "a year" : `${Math.floor(days / 30)} months`}`, rows(["Fitness", `${Math.round(ctl)}, your old peak was ${Math.round(peak)}`], "The training is working!"));
   }
   return null;
 }

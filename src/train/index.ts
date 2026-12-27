@@ -54,7 +54,7 @@ import { shareCard, sharePage } from "./share.js";
 import { RUN_BUDGET_MS, waitBudget, aiRetryDue, checkReadiness, READY_CHECK_MS, readyCheckDue, checkRides, dailyDue, ridesCheckDue, ridesSig, noteDue, renewNote, getCheckin, getLiftTraces, getRideTrace, putCheckin, recordRpe, refreshReadiness, runDaily } from "./daily.js";
 import { FIRST_KINDS, MORE_KINDS, REMIND_HOURS, addDevice, dropDevices, loadPush, savePush, sendTo, validSub, vapid } from "./push.js";
 import { kindsOn } from "./pushcard.js";
-import { HOURLY_CRON, localHour, runAndTell, tellPending, tellWeek, weekDue } from "./notify.js";
+import { HOURLY_CRON, localHour, rows, runAndTell, tellPending, tellWeek, weekDue } from "./notify.js";
 import { laterDue, morningDue, tellLater, tellMorning } from "./reminders.js";
 import { loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { setNight } from "./night.js";
@@ -1053,7 +1053,7 @@ async function pushAction(request: Request, env: Env, path: string, base: string
   if (path !== "/push/test") return Response.json({ ok: false }, { status: 404 });
   const sub = (await loadPush(env)).subs.find((s) => s.endpoint === x.endpoint);
   const v = sub && (await vapid(env));
-  const out = v ? await sendTo(v, sub, { title: "It works", body: "This is how your coach will reach you.", path: "/", tag: "test" }, { ttl: 300, urgent: true }) : "gone";
+  const out = v ? await sendTo(v, sub, { title: "It works", body: rows(["Title", "the news, in a few words"], ["Lines", "one fact each, like today's workout"], "Tap a message to open its page"), path: "/", tag: "test" }, { ttl: 300, urgent: true }) : "gone";
   if (sub && out === "gone") await dropDevices(env, (s) => s.endpoint === x.endpoint);
   return Response.json({ ok: out === "ok", gone: out === "gone" });
 }
