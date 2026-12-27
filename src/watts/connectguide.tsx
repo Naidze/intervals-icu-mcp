@@ -21,6 +21,10 @@ interface Device {
   /** What goes through, in a few words. */
   does: string;
   steps: Child[];
+  /** Signed in to Watts Next: shorter, as it turns the switches on itself (turnOn, devices.ts). */
+  short?: Child[];
+  /** Where to go, as a button under the steps. */
+  open?: [name: string, href: string];
   notes?: Child[];
   /** Something extra that can be done later. */
   more?: { title: string; why: Child; steps: Child[]; notes: Child[] };
@@ -34,17 +38,27 @@ const viaIcu = (name: string, { signIn = name, sleep = false, send = true }: { s
   <>Back in Intervals.icu, tick <b>Download activities</b>{sleep ? <>{send ? "," : " and"} <b>Download wellness data</b> (sleep, HRV, resting heart rate)</> : null}{send ? <> and <b>Upload planned workouts</b></> : null}.</>,
 ];
 
+export const GARMIN_EXPORT_URL = "https://www.garmin.com/account/datamanagement/";
+const ICU: [string, string] = ["Open Intervals.icu", "https://intervals.icu/settings"];
+const shortIcu = (name: string, signIn = name): Child[] => [
+  <>In Intervals.icu, go to <b>Connections</b>, find <b>{name}</b> and press <b>Connect</b>.</>,
+  <>Sign in to {signIn} and allow everything it asks for.</>,
+  <>Come back here. No boxes to tick: Watts Next checks what's still off and turns it on with one tap.</>,
+];
+
 const DEVICES: Device[] = [
   {
     id: "garmin",
     name: "Garmin",
     does: BOTH,
+    short: shortIcu("Garmin", "Garmin Connect"),
+    open: ICU,
     steps: [...viaIcu("Garmin", { signIn: "Garmin Connect", sleep: true }), <>Sync your watch or Edge with the Garmin Connect app. Your workouts are then under Training, Workouts.</>],
     more: {
       title: "Optional: bring in your Garmin history",
       why: "Only activities from after you connect come in by themselves. With your older ones, your fitness starts from your real training.",
       steps: [
-        <>Open <Out href="https://www.garmin.com/account/datamanagement/">Garmin's data management page</Out> and sign in.</>,
+        <>Open <Out href={GARMIN_EXPORT_URL}>Garmin's data management page</Out> and sign in.</>,
         <>Choose <b>Export Your Data</b> and request the export. Garmin emails you a link, often within two days, but it can take up to 30.</>,
         <>In that email, <b>copy the download link</b>: hold it on a phone, right-click it on a computer. Don't download the file, it's often too big to upload.</>,
         <>In <IcuSettings />, under <b>Connections</b>, press <b>Import All Garmin Data</b> in the Garmin box and paste the link.</>,
@@ -56,12 +70,15 @@ const DEVICES: Device[] = [
     id: "wahoo",
     name: "Wahoo",
     does: BOTH,
+    short: shortIcu("Wahoo"),
+    open: ICU,
     steps: [...viaIcu("Wahoo"), <>Sync your ELEMNT with the Wahoo app. Today's workout shows up there and on the computer.</>],
   },
   {
     id: "mywhoosh",
     name: "MyWhoosh",
     does: BOTH,
+    open: ["Open MyWhoosh", "https://event.mywhoosh.com"],
     steps: [
       <>Sign in at <Out href="https://event.mywhoosh.com">event.mywhoosh.com</Out> and open your <b>Profile</b>.</>,
       <>Go to <b>Connections</b>, find <b>Intervals.icu</b> and press <b>Connect</b>.</>,
@@ -74,6 +91,8 @@ const DEVICES: Device[] = [
     id: "zwift",
     name: "Zwift",
     does: BOTH,
+    short: shortIcu("Zwift"),
+    open: ICU,
     steps: [...viaIcu("Zwift"), <>Restart Zwift. Today's workout is in the workout list.</>],
     notes: ["Set the same FTP in Zwift as here, or the watts will be off.", <>For older rides, press <b>Download old data</b> in the Zwift box: up to a year comes over.</>],
   },
@@ -81,6 +100,7 @@ const DEVICES: Device[] = [
     id: "rouvy",
     name: "ROUVY",
     does: BOTH,
+    open: ["Open ROUVY", "https://riders.rouvy.com"],
     steps: [
       <>Sign in at <Out href="https://riders.rouvy.com">riders.rouvy.com</Out>, press your profile icon and open <b>Connected Apps and Devices</b>.</>,
       <>Under <b>Connected Apps</b>, find <b>Intervals.icu</b> and press <b>Connect</b>.</>,
@@ -105,18 +125,24 @@ const DEVICES: Device[] = [
     id: "coros",
     name: "COROS",
     does: BOTH,
+    short: shortIcu("COROS"),
+    open: ICU,
     steps: [...viaIcu("COROS", { sleep: true }), <>Sync your watch with the COROS app. Your workouts are in its training calendar.</>],
   },
   {
     id: "suunto",
     name: "Suunto",
     does: BOTH,
+    short: shortIcu("Suunto"),
+    open: ICU,
     steps: [...viaIcu("Suunto", { sleep: true }), <>Sync your watch with the Suunto app. Your workouts are on the watch, under Guides.</>],
   },
   {
     id: "polar",
     name: "Polar",
     does: ONLY_IN,
+    short: shortIcu("Polar"),
+    open: ICU,
     steps: viaIcu("Polar", { sleep: true, send: false }),
     notes: ["Polar doesn't take planned workouts from Intervals.icu. Follow the steps from Today on your phone instead."],
   },
@@ -159,19 +185,26 @@ export const Steps = ({ steps }: { steps: Child[] }) => (
   </ol>
 );
 
-/** A row per brand; one open at a time. */
-export const DeviceGuide = () => (
+/** A row per brand; one open at a time. on: the brands already connected, for a signed-in rider (without it: the public page). */
+export const DeviceGuide = ({ on }: { on?: string[] }) => (
   <div class="devs">
     {DEVICES.map((d) => (
-      <details class="stepsx" id={`dev-${d.id}`} name="device">
+      <details class="stepsx" id={`dev-${d.id}`} name="device" data-on={on?.includes(d.id) ? "1" : undefined}>
         <summary>
           <span>{d.name}</span>
-          <em>{d.does}</em>
+          <em class={on?.includes(d.id) ? "good" : undefined}>{on?.includes(d.id) ? "Connected" : d.does}</em>
         </summary>
         <div class="setin">
-          <Steps steps={d.steps} />
+          <Steps steps={(on && d.short) || d.steps} />
+          {on && d.open ? (
+            <p>
+              <a class="btn small" href={d.open[1]} target="_blank" rel="noopener">
+                {d.open[0]}
+              </a>
+            </p>
+          ) : null}
           {d.notes?.map((n) => <p class="note">{n}</p>)}
-          {d.more ? (
+          {d.more && !on ? (
             <>
               <h4 class="devmore">{d.more.title}</h4>
               <p class="note">{d.more.why}</p>

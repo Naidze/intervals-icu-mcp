@@ -2752,6 +2752,8 @@ if (p1.weeks[0].start <= yday) assert(html.includes("Done includes 0.8 h of runn
   assert(html.includes("Instant updates on: new rides arrive"), "settings show it's connected");
   r = await hook({ secret: "hooksecret", events: [{ type: "ACTIVITY_UPLOADED", athlete_id: "someone-else" }, { type: "CALENDAR_UPDATED", athlete_id: "i77" }] });
   assert(r.status === 200 && (await r.json()).used === 0, "other athletes' and non-activity events are ignored");
+  r = await hook({ secret: "hooksecret", events: [{ type: "ACTIVITY_UPLOADED", athlete_id: "i77", activity: { id: "i1", start_date_local: "2019-05-01T08:00:00" } }] });
+  assert((await r.json()).used === 0, "an old activity from a history import doesn't run the plan");
   // a ride today, uploaded now
   let hp = JSON.parse(store.get("watts:plan"));
   let todayS = allSessions(hp).find((x) => x.date === tday);
@@ -3348,7 +3350,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     html = await (await req("/watts-next/setup")).text();
     const part = (id) => (html.match(new RegExp(`<details class="lsn[^>]*id="${id}"[\\s\\S]*?</summary>`)) || [""])[0];
     assert(["connect", "numbers", "garmin", "claude", "phone"].every(part) && part("numbers").includes("did") && part("garmin").includes("Skipped"), "the setup guide has every part, with a tick on what is there");
-    assert(["Garmin", "Wahoo", "MyWhoosh", "Zwift", "ROUVY", "Hammerhead Karoo", "COROS", "Suunto", "Polar", "Apple Watch"].every((n) => html.includes(`<summary><span>${n}</span>`)) && html.includes("Upload planned workouts"), "it has steps for each device");
+    assert(["Garmin", "Wahoo", "MyWhoosh", "Zwift", "ROUVY", "Hammerhead Karoo", "COROS", "Suunto", "Polar", "Apple Watch"].every((n) => html.includes(`<summary><span>${n}</span>`)) && html.includes("No boxes to tick"), "it has steps for each device");
     assert(html.split('name="back" value="setup"').length === 3 && html.includes("personalApiToken") && html.includes('name="gkey"') && html.includes('name="ckey"') && html.includes('name="consent"'), "both keys can be added there");
     r = await post("/watts-next/settings/garmin", { action: "save", gkey: "good-garmin-key", back: "setup" });
     assert(r.headers.get("location").startsWith("/watts-next/setup?garminerr=") && r.headers.get("location").endsWith("#garmin"), "a key form on the setup guide comes back to it");
@@ -6870,6 +6872,115 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(card(deviceList(links, null), links, null).includes("say when they last sent something") && card([], [], []).includes("Nothing connected yet"), "it says so when Intervals.icu doesn't answer, and when nothing is connected");
   const strava = linksOf({ strava_authorized: true });
   assert(devicesValue(deviceList(strava, []), true) === "None yet" && card(deviceList(strava, []), strava, []).includes("let Intervals.icu pass its activities on"), "Strava alone doesn't count as a source");
+}
+
+// Fewer steps in Intervals.icu: switches turned on from here, and Garmin's history.
+{
+  const { linksOf, offs, turnOn, appsOn } = await import("./src/watts/devices.js");
+  const { TurnOnRows } = await import("./src/watts/devicescard.js");
+  const H = await import("./src/watts/history.js");
+  const { setupSteps, nextStep } = await import("./src/watts/firststeps.js");
+  const icu = { id: "i1", icu_garmin_health: true, icu_garmin_training: true, icu_garmin_sync_activities: true, icu_garmin_download_wellness: false, icu_garmin_upload_workouts: false, wahoo_user_id: null, wahoo_upload_workouts: false, zwift_user_id: "z", zwift_sync_activities: true, zwift_upload_workouts: null, strava_authorized: true, strava_sync_activities: false };
+  const off = offs(linksOf(icu));
+  assert(JSON.stringify(off.map((x) => [x.id, x.parts])) === '[["garmin",["body","out"]],["zwift",["out"]]]', "what's off counts for connected brands only, never for Strava: " + JSON.stringify(off));
+  assert(offs(linksOf(icu), false)[0].parts.join() === "out" && offs(linksOf({ ...icu, icu_garmin_training: false }))[0].parts.join() === "body" && offs(null).length === 0, "no health data for riders who wear nothing at night, nothing Garmin wasn't allowed to do");
+  const rows = String(TurnOnRows({ base: "/w", links: linksOf(icu), athlete: {}, back: "setup" }));
+  assert(rows.includes("Garmin is connected") && rows.includes("Sleep and health data and planned workouts are still off.") && rows.includes('action="/w/devices/on"') && rows.includes("Planned workouts are still off."), "a row for each says what's off");
+
+  const saveF = globalThis.fetch, sent = [];
+  let have = { ...icu }, answer = null, dated = [], down = false;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = new URL(String(url)), p = u.pathname.replace("/api/v1", "");
+    if (p === "/athlete/0/connections") return Response.json({ mywhoosh_connected: true, rouvy_connected: false, hammerhead_connected: true });
+    if (p === "/athlete/0/activities") return down ? new Response("", { status: 500 }) : Response.json(dated.filter((a) => a.start_date_local.slice(0, 10) <= u.searchParams.get("newest")));
+    if (p !== "/athlete/0") return saveF(url, init);
+    if (init.method !== "PUT") return Response.json(have);
+    if (answer) return new Response("no", { status: answer });
+    sent.push(JSON.parse(init.body));
+    have = { ...have, ...sent.at(-1) };
+    return Response.json(have);
+  };
+  try {
+    assert((await turnOn("k", "zwift")).join() === "Zwift" && JSON.stringify(sent) === '[{"zwift_upload_workouts":true}]', "one brand: only its switch that is off is written");
+    assert((await turnOn("k", "all", false)).join() === "Garmin" && JSON.stringify(sent[1]) === '{"icu_garmin_upload_workouts":true}', "all: the rest, without health data for no nights");
+    await turnOn("k", "strava");
+    assert(sent.length === 2, "nothing off, or a brand that has none: nothing is written");
+    answer = 403;
+    assert((await turnOn("k", "garmin").catch((e) => e)).scope === true, "a sign-in that may not change settings is told apart");
+    answer = 500;
+    assert((await turnOn("k", "garmin").catch((e) => e)).scope !== true, "from any other failure");
+    answer = null;
+    assert((await appsOn({ cred: "k" })).join() === "mywhoosh,karoo", "apps connected from their own side are known");
+
+    const T = "2026-12-27", ride = (d, more = {}) => ({ id: d, start_date_local: d + "T08:00:00", moving_time: 3600, source: "GARMIN_CONNECT", ...more });
+    const D = async (...a) => ((dated = a), H.depthOf({ cred: "k" }, T));
+    assert((await D(ride("2026-12-20"))) === "short" && (await D(ride("2026-01-10"))) === "year" && (await D(ride("2019-05-01"))) === "more", "how far back the training goes");
+    assert((await D(ride("2019-05-01", { moving_time: undefined, source: "STRAVA", _note: "x" }))) === "short", "Strava's empty ones don't count");
+    down = true;
+    assert((await H.depthOf({ cred: "k" }, T)) === null, "no answer is not a short history");
+    down = false;
+
+    const mem = new Map(), kv = { get: async (k, t) => { const v = mem.get(k) ?? null; return v && t === "json" ? JSON.parse(v) : v; }, put: async (k, v) => void mem.set(k, v), delete: async (k) => void mem.delete(k) };
+    const E = { USERS: kv }, owner = { cred: "k" }, G = linksOf(icu), rec = () => JSON.parse(mem.get("watts:history")), say = (x, d = T) => H.historyAction(E, new Map([["do", x]]), d);
+    dated = [ride("2026-12-20")];
+    assert((await H.lookHistory(E, owner, linksOf({ ...icu, icu_garmin_health: false, icu_garmin_training: false }), T)) === null && !mem.size, "riders without Garmin have no history step");
+    let h = await H.lookHistory(E, owner, G, T);
+    assert(h.depth === "short" && rec().depth === "short", "a short one is remembered");
+    await say("later"); await say("pasted");
+    assert(!rec().next && !rec().pasted, "nothing to put off before asking");
+    mem.set("watts:push", JSON.stringify({ subs: [{ endpoint: "https://web.push.apple.com/x", p256dh: "", auth: "", at: "" }] }));
+    await say("asked");
+    const push = () => JSON.parse(mem.get("watts:push"));
+    assert(rec().asked === T && rec().next === "2026-12-29" && push().mail === "2026-12-29", "asked: again in two days, on the phone too");
+    const card = (d) => { const c = H.HistoryCard({ base: "/w", h: rec(), today: d }); return c ? String(c) : ""; };
+    assert(!card("2026-12-28") && card("2026-12-29").includes("Is Garmin's email in?") === false && card("2026-12-29").includes("email in?") && card("2027-02-01").includes("Still no email"), "Today asks when it's time, and otherwise keeps quiet");
+    assert(!H.mailDue(push(), "2026-12-29", 12) && H.mailDue(push(), "2026-12-29", 18) && !H.mailDue(push(), "2026-12-28", 18) && !H.mailDue({ ...push(), subs: [] }, "2026-12-29", 18), "the phone asks in the evening");
+    await say("later", "2026-12-29");
+    assert(rec().next === "2027-01-01" && push().mail === "2027-01-01" && !card("2026-12-30"), "not yet: again in three days");
+    const steps = (hist, start = { at: "", done: ["device", "numbers"] }) => setupSteps({ base: "/w", owner: {}, athlete: { ftp: 200, sendsTo: ["Garmin"], links: G }, claudeKey: null, start, plan: null, sport: "ride", push: null, ua: "", history: hist });
+    assert(nextStep(steps({ depth: "short", at: 0 })).id === "history" && nextStep(steps(rec())).id === "garmin" && steps({ depth: "year", at: 0 }).find((s) => s.id === "history").done && !steps(null).some((s) => s.id === "history"), "the step is next while the history is short, and waits for the email");
+    await say("pasted", "2027-01-01");
+    assert(rec().pasted && !rec().next && !push().mail && !card("2027-01-05") && steps(rec()).find((s) => s.id === "history").done, "pasted: the rider's part is done, no more reminders");
+    dated = [ride("2015-03-01")];
+    h = await H.lookHistory(E, owner, G, "2027-01-02", true);
+    assert(h.depth === "more" && h.pasted && card("2027-01-02").includes("Your older workouts are in"), "Today says so when it's there");
+    await say("seen");
+    assert(!card("2027-01-02") && !H.lookDue(rec()), "once");
+    await say("stop");
+    assert(!rec().asked && rec().depth === "more", "stop forgets the asking, not what is known");
+  } finally {
+    globalThis.fetch = saveF;
+  }
+
+  // On the pages.
+  const fetchWas = globalThis.fetch, cookieWas = cookie;
+  cookie = (await post("/watts-next/login", { token: "admintok" })).headers.get("set-cookie").split(";")[0];
+  let acc = { ...icu, name: "O", timezone: "Europe/Vilnius" };
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).endsWith("/athlete/0")) return Response.json(init.method === "PUT" ? (acc = { ...acc, ...JSON.parse(init.body) }) : acc);
+    if (String(url).endsWith("/athlete/0/connections")) return Response.json({ mywhoosh_connected: true });
+    return fetchWas(url, init);
+  };
+  try {
+    store.delete("watts:athlete");
+    let html = await (await req("/watts-next/setup")).text();
+    assert(html.includes("Garmin is connected") && /id="dev-garmin"[^>]*data-on="1"/.test(html) && /id="dev-mywhoosh"[^>]*data-on="1"/.test(html) && !/id="dev-wahoo"[^>]*data-on/.test(html) && html.includes("No boxes to tick"), "the setup guide marks what's connected and offers the switch");
+    assert(html.includes("Bring in your Garmin history") && html.includes("Download old data"), "and the Garmin history");
+    let r = await post("/watts-next/devices/on", { id: "garmin", back: "setup" });
+    assert(r.headers.get("location") === "/watts-next/setup?on=1#connect" && acc.icu_garmin_upload_workouts === true && acc.icu_garmin_download_wellness === true && !acc.zwift_upload_workouts, "one tap turns Garmin's on");
+    html = await (await req("/watts-next/setup?on=1")).text();
+    assert(!html.includes("Garmin is connected") && html.includes("Zwift is connected") && html.includes("Everything is on"), "and the page shows it");
+    r = await post("/watts-next/history", { do: "asked" });
+    assert((await (await req("/watts-next/setup")).text()).includes("Import All Garmin Data"), "after asking Garmin, the step shows what to do with the email");
+    const pub = await (await req("/watts-next/connect")).text();
+    assert(!pub.includes("No boxes to tick") && pub.includes("Upload planned workouts") && !pub.includes("data-on"), "the public guide keeps the full steps");
+    html = await (await req("/watts-next/settings")).text();
+    assert(html.includes("Zwift is connected"), "Settings offers the switch too");
+  } finally {
+    globalThis.fetch = fetchWas;
+    cookie = cookieWas;
+    for (const k of ["watts:athlete", "watts:history"]) store.delete(k);
+  }
 }
 
 console.log(`\nall ${n} Watts Next tests passed`);

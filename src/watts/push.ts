@@ -40,6 +40,8 @@ export interface PushRecord {
   sent?: Partial<Record<Kind, string>>;
   /** A changed workout held back until the morning (notify.ts). */
   pending?: { date: string; workoutId: string | null; msg: Message };
+  /** The day to ask whether Garmin's email with the export is in (history.tsx); asked for, so no switch in Settings. */
+  mail?: string;
 }
 export interface Message {
   title: string;

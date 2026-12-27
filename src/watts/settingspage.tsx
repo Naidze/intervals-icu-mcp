@@ -876,7 +876,7 @@ export async function settingsPage(ctx: any) {
         </Row>
         {owner ? (
           <Row id="devices" title="Devices and apps" value={devicesValue(devices, !!(links && seen))} tone={devices.some(works) ? "good" : undefined}>
-            <DevicesCard base={base} list={devices} links={links} seen={seen} today={ctx.today} />
+            <DevicesCard base={base} list={devices} links={links} seen={seen} today={ctx.today} athlete={athlete} url={url} />
           </Row>
         ) : null}
         <Row id="garmin" title="Garmin key" value={owner?.garminOff ? "Turned off" : owner?.garminKey ? "Added" : "Not added"} tone={owner?.garminKey ? "good" : undefined}>

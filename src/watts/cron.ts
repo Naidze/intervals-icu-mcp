@@ -10,6 +10,7 @@ import { MORNING, localDay } from "./visit.js";
 import { loadPlan } from "./sync.js";
 import { report } from "./alerts.js";
 import { loadPush } from "./push.js";
+import { mailDue, tellMail } from "./history.js";
 import { laterDue, morningDue, tellLater, tellMorning } from "./reminders.js";
 
 // The morning update of a plan comes with last night's data: the webhook (webhook.ts), the hourly check for messages
@@ -64,7 +65,7 @@ async function hourly(env: Env, now = Date.now()) {
   const from = Math.floor(now / 3600e3) % all.length;
   const ids = [...all.slice(from), ...all.slice(0, from)];
   const pushes = await Promise.all(ids.map((id) => loadPush(riderEnv(env, id))));
-  const jobs: { id: string; rec: any; renv: Env; athlete: any; today: string; hour: number; later: boolean; morning: boolean }[] = [];
+  const jobs: { id: string; rec: any; renv: Env; athlete: any; today: string; hour: number; later: boolean; morning: boolean; mail: boolean }[] = [];
   for (const [i, id] of ids.entries()) {
     const push = pushes[i];
     if (!push.subs.length) continue;
@@ -77,7 +78,8 @@ async function hourly(env: Env, now = Date.now()) {
       const today = localDay(athlete?.timezone), hour = localHour(athlete?.timezone);
       const later = !!laterDue(push, today, hour), morning = morningDue(push, today, hour);
       const week = weekDue(today, hour) && !push.off?.includes("week") && push.sent?.week !== today;
-      if (later || morning || week || push.pending) jobs.push({ id, rec, renv, athlete, today, hour, later, morning });
+      const mail = mailDue(push, today, hour);
+      if (later || morning || week || mail || push.pending) jobs.push({ id, rec, renv, athlete, today, hour, later, morning, mail });
     } catch (e: any) {
       await report(env, "The hourly check for messages", e);
     }
@@ -92,6 +94,7 @@ async function hourly(env: Env, now = Date.now()) {
       if (weekDue(today, hour)) await tellWeek(renv, rec, today, athlete);
       if (j.morning) await tellMorning((await withClaudeKey(env, renv, j.id, rec)).env, rec, today, tz, { athlete }, hour);
       if (j.later) await tellLater(renv, rec, today, athlete, hour);
+      if (j.mail) await tellMail(renv, today, hour);
       await tellPending(renv, today, tz, hour);
     } catch (e: any) {
       await report(env, "Sending messages", e);

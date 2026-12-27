@@ -47,14 +47,14 @@ const PAGE_KEYS = ["watts:plan", "watts:athlete", "watts:runpace", "watts:runby"
 // And what each page reads on top. day: today where the rider is; a wrong guess only costs a read.
 function pageKeys(path: string, day: string) {
   const own: Record<string, string[]> = {
-    "/": ["watts:garmin:" + day, "watts:icu:" + day, "watts:te:" + day, "watts:thrskip", "watts:learn", "watts:year"],
+    "/": ["watts:garmin:" + day, "watts:icu:" + day, "watts:te:" + day, "watts:thrskip", "watts:learn", "watts:year", "watts:history"],
     "/learn": ["watts:learn"],
     "/readiness": ["watts:garmin:" + day, "watts:icu:" + day],
     "/progress": ["watts:garmin:" + day],
     "/coach": ["watts:chat"],
     "/about-you": ["watts:brain"],
     "/settings": ["watts:push", "watts:vapid"],
-    "/setup": ["watts:push", "watts:start"],
+    "/setup": ["watts:push", "watts:start", "watts:history"],
   };
   const d = path.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
   if (path.startsWith("/workouts")) return [...PAGE_KEYS, "watts:figure", "watts:kit", "watts:gym", ...(/\/go$|\/exercise\//.test(path) ? ["watts:weights"] : [])];
@@ -246,7 +246,7 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
 }
 
 // These run the daily update themselves (which writes the note), or don't touch the plan.
-const NO_RENEW = new Set(["/refresh", "/checkin", "/first-steps", "/news", "/learn", "/night", "/plan", "/logout", "/logout/others", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
+const NO_RENEW = new Set(["/refresh", "/checkin", "/first-steps", "/devices/on", "/history", "/news", "/learn", "/night", "/plan", "/logout", "/logout/others", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
 
 async function signedIn(v: Visit): Promise<Response> {
   return (await todayRoutes(v)) || (await planRoutes(v)) || (await workoutRoutes(v)) || (await settingsRoutes(v)) || new Response("Not found", { status: 404 });

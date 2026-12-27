@@ -87,7 +87,7 @@ function sendsTo(a: any) {
 
 const INFO_FRESH_MS = 3600 * 1000;
 const INFO_VOLATILE = ["at"];
-const INFO_V = 7;
+const INFO_V = 8;
 const maxHr = (s: any) => (s?.max_hr > 100 && s.max_hr < 240 ? Math.round(s.max_hr) : null);
 
 // The rider's heart rate zones for a sport: its own settings' zones, else the other's, else any sport's. Intervals.icu

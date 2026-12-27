@@ -8,7 +8,9 @@ import { intervals } from "../intervals/api.js";
 import type { Day } from "../types.js";
 
 /** A connection in Intervals.icu's settings. acts, body: activities and health data come in; out: planned workouts go to it. */
-export interface Link { id: string; acts: boolean; body: boolean; out: boolean }
+export interface Link { id: string; acts: boolean; body: boolean; out: boolean; off?: Part[] }
+export type Part = "acts" | "body" | "out";
+const PARTS: Part[] = ["acts", "body", "out"];
 
 // Brands Intervals.icu connects to by itself. on: the connection is there; the switches alone say nothing, some are on
 // for everyone. source: how it marks their activities. own: the activities name the device they were recorded on.
@@ -30,8 +32,43 @@ const BRANDS: { id: string; name: string; source?: string; own?: boolean; keys: 
 export function linksOf(a: any): Link[] | null {
   if (!a || !BRANDS.some((b) => b.keys.some((k) => k in a))) return null;
   const is = (v?: string | true) => v === true || (!!v && a[v] === true);
-  return BRANDS.filter((b) => b.on(a)).map((b) => ({ id: b.id, acts: is(b.acts), body: is(b.body), out: is(b.out) }));
+  return BRANDS.filter((b) => b.on(a)).map((b) => ({ id: b.id, acts: is(b.acts), body: is(b.body), out: is(b.out), off: PARTS.filter((p) => switchOf(b, p, a) && !is(b[p])) }));
 }
+// The switch Intervals.icu has for a part of a connection; none when the brand can't do it, or Garmin wasn't allowed to.
+function switchOf(b: (typeof BRANDS)[number], p: Part, a: any) {
+  const key = b[p];
+  if (typeof key !== "string" || !(key in a) || b.id === "strava") return null;
+  if (b.id === "garmin" && a[p === "out" ? "icu_garmin_training" : "icu_garmin_health"] !== true) return null;
+  return key;
+}
+export const brandName = (id: string) => BRANDS.find((b) => b.id === id)?.name || id;
+
+/** The switches that are off for each connected brand. nights: false for riders who wear nothing at night. */
+export const offs = (links: Link[] | null | undefined, nights = true): { id: string; name: string; parts: Part[] }[] =>
+  (links || []).map((l) => ({ id: l.id, name: brandName(l.id), parts: (l.off || []).filter((p) => nights || p !== "body") })).filter((x) => x.parts.length);
+
+/** Turns on what's off for a connected brand ("all": every one) in the rider's Intervals.icu settings, so they don't have to tick
+ *  the boxes there. Reads the settings first, writes only the switches that are off, and checks they are on after.
+ *  Throws { scope: true } when the rider's sign-in doesn't allow changing settings. */
+export async function turnOn(cred: any, id: string, nights = true): Promise<string[]> {
+  const a = await intervals(cred, "/athlete/0");
+  const todo = offs(linksOf(a), nights).filter((x) => id === "all" || x.id === id);
+  const keys = todo.flatMap((x) => x.parts.map((p) => switchOf(BRANDS.find((b) => b.id === x.id)!, p, a)!));
+  if (!keys.length) return [];
+  const res = await intervals(cred, "/athlete/0", { method: "PUT", body: JSON.stringify(Object.fromEntries(keys.map((k) => [k, true]))) }).catch((e) => {
+    throw e?.status === 401 || e?.status === 403 ? Object.assign(new Error("scope"), { scope: true }) : e;
+  });
+  const now = keys.every((k) => k in (res || {})) ? res : await intervals(cred, "/athlete/0");
+  const left = keys.filter((k) => now?.[k] !== true);
+  if (left.length) throw new Error("Intervals.icu left these off: " + left.join(", "));
+  return todo.map((x) => x.name);
+}
+
+// Apps the rider connects from the app's own side. Intervals.icu lists those only here, not on the athlete record.
+const APPS: Record<string, string> = { mywhoosh_connected: "mywhoosh", rouvy_connected: "rouvy", hammerhead_connected: "karoo" };
+/** Which of them are connected (their ids in connectguide.tsx); null when Intervals.icu doesn't say. */
+export const appsOn = (owner: any): Promise<string[] | null> =>
+  withTimeout(intervals(owner.cred, "/athlete/0/connections"), 2500, "connections").then((x: any) => (x && Object.keys(APPS).some((k) => k in x) ? Object.keys(APPS).filter((k) => x[k] === true).map((k) => APPS[k]) : null), () => null);
 
 export interface SeenDevice { name: string; last: Day }
 /** Where activities came from: a brand (id) or an app that sends them itself, with the devices they were recorded on. */

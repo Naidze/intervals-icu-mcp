@@ -27,6 +27,9 @@ import { homeWithPlan } from "./todaypage.js";
 import { lastDone } from "./practice.js";
 import { readForm } from "../form.js";
 import { setupGuide } from "./setup.js";
+import { turnOn } from "./devices.js";
+import { noNights } from "./wear.js";
+import { HistoryCard, historyAction, loadHistory, lookDue, lookHistory } from "./history.js";
 import { getCheckin, putCheckin } from "./checkin.js";
 import { SLEPT } from "./wear.js";
 import { setNight } from "./night.js";
@@ -64,8 +67,8 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
     const ride = plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null;
     // New riders' first steps (firststeps.tsx).
     const starting = ctx.isOwner ? null : loadStart(env);
-    const guideFor = async (how: any) => firstSteps(ctx, await starting, { ...how, warm, ua: request.headers.get("user-agent") || "" }).catch(() => null);
-    const [trace, debrief, liftTrace, gsnap, icu, te, thrSkip, guide, kit, learn, test, keysTold, garminNote, newStory] = await Promise.all([
+    const guideFor = async (how: any) => firstSteps(ctx, await starting, { ...how, warm, today, ua: request.headers.get("user-agent") || "" }).catch(() => null);
+    const [trace, debrief, liftTrace, gsnap, icu, te, thrSkip, guide, kit, learn, test, keysTold, garminNote, newStory, history] = await Promise.all([
       ride,
       ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
@@ -82,7 +85,11 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
       (owner?.garminKey && ctx.claudeKey) || heardOfKeys(env),
       garminOffNews(ctx),
       newYear(env, today),
+      loadHistory(env),
     ]);
+    // Garmin's history on its way: looked for after the page has gone out, so the next visit can say it's there.
+    if (owner && !warm && history?.asked && !history.seen && lookDue(history) && exec?.waitUntil) exec.waitUntil(lookHistory(env, owner, athlete?.links, today).catch(() => null));
+    const historyNote = HistoryCard({ base, h: history, today });
     // The year's story goes first, for everyone; whatever else asks for attention waits until it's opened or turned down.
     const story = owner && newStory ? YearCard({ base, year: newStory }) : null;
     const lesson = story ? null : lessonFor(learn, plan, today, athlete), tested = story ? null : test;
@@ -93,12 +100,12 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
     if (!plan) {
       const st = await loadSuggest(env);
       if (st.prefs && owner) {
-        const top = story || garminNote || (await guideFor({ prefs: st.prefs })) || news({ prefs: st.prefs });
+        const top = story || garminNote || historyNote || (await guideFor({ prefs: st.prefs })) || news({ prefs: st.prefs });
         return suggestHome({ ...ctx, lesson, daily: daily(learnSport(null, st.prefs.sport).own, top), guide: top }, st, today);
       }
       return noPlanHome(base, athlete, ctx.ftp, !owner, owner && (await starting) ? await lookAround(owner, today) : null, story);
     }
-    const top = story || garminNote || guide || news({ plan });
+    const top = story || garminNote || historyNote || guide || news({ plan });
     const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, icu, te, thrSkip, guide: top, kit, lesson, tested, daily: daily(learnSport(plan, undefined).own, top) }, plan, today);
     return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today, owner)) ? ridesCheck(res, base, true) : res;
   }
@@ -115,6 +122,23 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
     const form = await readForm(request);
     if (!ctx.isOwner) await stepAction(env, form);
     return redirect(base + (form.get("back") === "setup" ? "/setup" : "/"));
+  }
+  // The setup guide's one tap for the switches in Intervals.icu, and Garmin's history (history.tsx).
+  if (path === "/devices/on" && method === "POST" && owner) {
+    const form = await readForm(request), to = form.get("back") === "settings" ? ["/settings", "#devices"] : ["/setup", "#connect"];
+    try {
+      await turnOn(owner.cred, String(form.get("id") || ""), !noNights(athlete));
+      await env.USERS.delete("watts:athlete").catch(() => null);
+      return redirect(`${base}${to[0]}?on=1${to[1]}`);
+    } catch (e: any) {
+      console.log("switches not turned on:", String(e?.message || e));
+      return redirect(`${base}${to[0]}?onerr=${e?.scope ? "scope" : "failed"}${to[1]}`);
+    }
+  }
+  if (path === "/history" && method === "POST") {
+    const form = await readForm(request);
+    await historyAction(env, form, today);
+    return redirect(base + (form.get("back") === "setup" ? "/setup#history" : "/"));
   }
   if (path === "/news" && method === "POST") {
     const form = await readForm(request), learn = form.get("learn"), setup = form.get("setup");

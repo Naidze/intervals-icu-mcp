@@ -30,6 +30,11 @@ const WORK_MS = 27000;
 const MIN_RUN_MS = 8000;
 const AGAIN_MS = 4000;
 const NIGHT_BUDGET_MS = 18000; // the message comes after the plan update, so this one ends well before WORK_MS
+const OLD_DAYS = 21;
+const isOld = (a: any) => {
+  const at = Date.parse(String(a?.start_date_local || a?.start_date || ""));
+  return at > 0 && Date.now() - at > OLD_DAYS * 86400e3;
+};
 const LINK_KEY = "watts:webhook:link";
 
 export const webhookReady = (env: Env) => !!(env.INTERVALS_WEBHOOK_SECRET && env.INTERVALS_CLIENT_ID && env.INTERVALS_CLIENT_SECRET);
@@ -72,7 +77,8 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
       }
       continue;
     }
-    if (!ACTIVITY_EVENTS.has(e?.type)) continue;
+    // An older activity coming in (a Garmin history import brings thousands) changes nothing in the plan.
+    if (!ACTIVITY_EVENTS.has(e?.type) || isOld(e.activity)) continue;
     const id = String(e.athlete_id);
     if (owner && (id === String(link?.athleteId) || id === String(owner.athleteId))) {
       jobs.set("", owner);
