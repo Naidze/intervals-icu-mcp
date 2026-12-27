@@ -64,6 +64,33 @@ function Group({ id, title, sub, children }: { id: string; title: string; sub?: 
     </section>
   );
 }
+// The bar of sections under the title: it stays on screen, and marks the section being read.
+function SectionBar({ sections }: { sections: [id: string, title: string][] }) {
+  return (
+    <nav class="wkcats setnav" id="setnav" aria-label="Sections">
+      {sections.map(([id, title], i) => (
+        <a href={"#" + id} aria-current={i ? undefined : "true"}>{title}</a>
+      ))}
+    </nav>
+  );
+}
+// Marked: the last section that starts above a line just under the bar. Over the last screenful the line moves down to
+// the bottom, so that short sections at the end get their turn too. A tapped one stays marked until the rider scrolls.
+// Jumps don't add to the browser's history: Back leaves Settings.
+const SECTIONS_JS = `(function(){var bar=document.getElementById("setnav"),root=document.documentElement,links=[].slice.call(bar.children),tapped=null,due=0;
+function mark(a){if(a.hasAttribute("aria-current"))return;links.forEach(function(x){x.removeAttribute("aria-current")});a.setAttribute("aria-current","true");
+bar.scrollTo({left:a.offsetLeft-(bar.clientWidth-a.offsetWidth)/2,behavior:calm()?"instant":"smooth"})}
+function calm(){return matchMedia("(prefers-reduced-motion: reduce)").matches}
+function look(){due=0;if(tapped)return mark(tapped);var top=bar.getBoundingClientRect().bottom+24,max=root.scrollHeight-innerHeight,last=Math.min(max,innerHeight),left=max-scrollY;
+var line=last>0&&left<last?top+(innerHeight-top)*(1-Math.max(0,left)/last):top,on=links[0];
+links.forEach(function(a){if(document.getElementById(a.hash.slice(1)).getBoundingClientRect().top<=line)on=a});mark(on)}
+function soon(){if(!due)due=requestAnimationFrame(look)}
+function free(){tapped=null}
+bar.addEventListener("click",function(e){var a=e.target.closest("a");if(!a||e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();tapped=a;mark(a);
+if(!calm())root.style.scrollBehavior="smooth";location.replace(a.hash);setTimeout(function(){root.style.scrollBehavior=""},100)});
+["wheel","touchmove","keydown"].forEach(function(t){addEventListener(t,free,{passive:true})});
+addEventListener("pointerdown",function(e){if(!bar.contains(e.target))free()});
+addEventListener("scroll",soon,{passive:true});addEventListener("resize",soon);look()})()`;
 const Saved = ({ children }: { children: Child }) => <p class="ok mt-0">{children}</p>;
 const Bad = ({ children }: { children: Child }) => <p class="err mt-0">{children}</p>;
 
@@ -824,6 +851,7 @@ export async function settingsPage(ctx: any) {
           <h1>Settings</h1>
         </div>
       </div>
+      <SectionBar sections={[["training", "Training"], ["app", "App"], ["connections", "Connections"], ...(isOwner ? [["manage", "Owner"] as [string, string]] : []), ["account", "Account"]]} />
       <Group id="training" title="Training">
         {athlete ? (
           <>
@@ -920,7 +948,7 @@ export async function settingsPage(ctx: any) {
           </form>
         )}
       </Group>
-      <script dangerouslySetInnerHTML={{ __html: OPEN_JS }} />
+      <script dangerouslySetInnerHTML={{ __html: [OPEN_JS, SECTIONS_JS].join(";") }} />
     </div>,
     { active: "/settings" }
   );

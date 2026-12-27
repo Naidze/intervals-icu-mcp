@@ -68,8 +68,17 @@ ul.riders .grow {
 .setgrp {
   margin-top: 36px;
 }
-.tday > .hero + .setgrp {
-  margin-top: 28px;
+/* The bar of sections looks and sticks like the library's types (.wkcats in library.css). What it jumps to, and a row
+   that opens, stop below it. */
+.setnav {
+  z-index: 4;
+}
+.setnav + .setgrp {
+  margin-top: 18px;
+}
+.setnav ~ .setgrp,
+.setnav ~ .setgrp details {
+  scroll-margin-top: calc(var(--lhead) + 64px);
 }
 .setgrp > h2 {
   margin: 0 0 10px;
