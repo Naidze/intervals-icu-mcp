@@ -83,7 +83,7 @@ export function yearCards(y: YearStats, type: YearType, graph: DayGraph | null =
   const weeks = y.weeks.map((w) => [w.ride, w.run, w.other].map(one));
   const legend = ["Rides", "Runs", "Everything else"].filter((_, i) => weeks.some((w) => w[i]));
   out.push({
-    id: "weeks", look: "night", kicker: `Your ${y.year}${so}`, big: Math.round(y.hours), unit: "hours",
+    id: "weeks", look: "night", kicker: `Your ${y.year}${so}`, big: Math.max(1, Math.round(y.hours)), unit: Math.round(y.hours) > 1 ? "hours" : "hour",
     head: `of training, in ${many(y.sessions, "session")}. Your biggest week had ${times(y.bigWeek.hours)} hours.`, rows: [], note: "Each bar is one of your weeks.", data: { weeks, legend },
   });
   if (y.km >= 50) {
@@ -127,7 +127,7 @@ export function yearCards(y: YearStats, type: YearType, graph: DayGraph | null =
   const ring = y.weeks.map((w) => one(w.ride + w.run + w.other));
   out.push({ id: "type", look: "night", kicker: `In ${y.year} you were`, big: type.name, unit: "", head: type.line, rows: type.facts, data: { ring, glyph: type.glyph } });
   const gain = y.fit.length >= 8 ? Math.round(y.fit[y.fit.length - 1].ctl) - Math.round(y.fit[0].ctl) : 0;
-  const cells: [string, string][] = [["Hours", num(y.hours)], ...(y.km >= 50 ? [["Distance", `${num(y.km)} km`] as [string, string]] : []), ["Days with training", num(y.days)]];
+  const cells: [string, string][] = [["Hours", num(Math.max(1, y.hours))], ...(y.km >= 50 ? [["Distance", `${num(y.km)} km`] as [string, string]] : []), ["Days with training", num(y.days)]];
   if (y.climb >= 500) cells.push(["Climbed", `${num(y.climb)} m`]);
   if (y.streak >= 3) cells.push(["Weeks in a row", String(y.streak)]);
   if (gain >= 3) cells.push(["Fitness gained", `+${gain}`]);

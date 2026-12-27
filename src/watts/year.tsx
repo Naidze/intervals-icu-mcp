@@ -12,14 +12,13 @@
 import { intervals } from "../intervals/api.js";
 import { isRun } from "./adapt.js";
 import { ActRow, wattsPage } from "./layout.js";
-import { allSessions } from "./planweeks.js";
 import { zoneIn } from "./sport.js";
 import { withTimeout } from "./timeout.js";
 import { cardText, yearCards } from "./yearcards.js";
 import { BEFORE_FIELDS, FIELDS, MIN_SESSIONS, dayGraph, isRide, recapYear, yearStats } from "./yearstats.js";
 import { YEAR_JS } from "./yearstory.js";
 import { yearType } from "./yeartype.js";
-import type { Env, Plan } from "../types.js";
+import type { Env } from "../types.js";
 
 const num = (v: number) => Math.round(v).toLocaleString("en-GB");
 
@@ -37,12 +36,9 @@ export async function sawYear(env: Env, year: number) {
   if (!(Number(await env.USERS.get(YEAR_KEY)) >= year)) await env.USERS.put(YEAR_KEY, String(year));
 }
 
-/** The card on Today (news.tsx), in December and January until the story is opened. Only with a sign of training to look
- *  back on, from what Today has already read: finished workouts on the plan, or some fitness in Intervals.icu. */
-export function yearNews({ base }: { base: string }, year: number | null, plan: Plan | null, icu: any) {
-  if (!year) return null;
-  const done = plan ? allSessions(plan).filter((s) => s.status === "done").length : 0;
-  if (done < MIN_SESSIONS && !((icu?.form?.ctl || plan?.readiness?.ctl || 0) >= 10)) return null;
+/** The card on Today for every rider, in December and January until the story is opened or turned down. It comes before
+ *  any other prompt there, and those wait until it's gone: never two at once. */
+export function YearCard({ base, year }: { base: string; year: number }) {
   return (
     <section class="fsteps news" aria-labelledby="news-h">
       <p class="eyebrow">New</p>
@@ -73,11 +69,12 @@ export async function yearStory({ env, owner, athlete }: any, year: number, toda
   // Watts only for riders who have them everywhere or chose them: the rest know their training by heart rate.
   const watts = athlete?.hasMeter !== false && !(athlete?.rideBy === "hr" && !athlete?.meterIn);
   const y = yearStats(list, year, today, { before, watts });
-  if (!y) return answer({ error: `There isn't enough training in Intervals.icu for ${year} to look back on yet.` });
+  // Seen, also with nothing to tell: the card on Today would only lead back here.
+  if (year === recapYear(today)) await sawYear(env, year).catch(() => {});
+  if (!y) return answer({ error: `There's no training in Intervals.icu for ${year} to look back on yet.` });
   const b = y.best;
   const streams = b?.id ? await withTimeout(intervals(owner.cred, `/activity/${encodeURIComponent(b.id)}/streams?types=${b.ftp ? "watts," : ""}heartrate`), 8000, "best day").catch(() => null) : null;
   const cards = yearCards(y, yearType(list, y, today, watts), b && dayGraph(streams, b.ftp, (p) => zoneIn(p, "ride")));
-  if (year === recapYear(today)) await sawYear(env, year).catch(() => {});
   return answer({ cards: cards.map((c) => ({ ...c, say: cardText(c) })) });
 }
 

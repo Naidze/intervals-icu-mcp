@@ -32,7 +32,7 @@ import { perSecond, scoreRide, zoneExec, matchSteps, alignRide } from "./src/wat
 import { liftCards, draftCard, savedNote } from "./src/watts/cards.js";
 import { NOT_A_WORKOUT, isNo, isYes, restInside, toDraft } from "./src/watts/photo.js";
 import { compareRides, debriefFromTrace, debriefLine, debriefOf, earlierLike, likeness, pastRides } from "./src/watts/debrief.js";
-import { newYear, pastYears, pastYearsPage, sawYear, yearNews, yearPage, yearStory } from "./src/watts/year.js";
+import { newYear, pastYears, pastYearsPage, sawYear, yearPage, yearStory } from "./src/watts/year.js";
 import { dayGraph, recapYear, yearStats } from "./src/watts/yearstats.js";
 import { cardText, yearCards } from "./src/watts/yearcards.js";
 import { yearType } from "./src/watts/yeartype.js";
@@ -49,7 +49,7 @@ const store = new Map();
 const B = browser(), worker = { ...app, fetch: B.over(app.fetch) };
 const D1 = withFakeD1(store, worker); // WATTS_D1=1 runs all of this with the database
 // The year's story was seen: its card on Today (December and January only) would stand in for the ones tested here.
-store.set("watts:year", "2999");
+for (const rider of ["", "u:i2:", "u:i9:"]) store.set(`watts:${rider}year`, "2999");
 const USERS = {
   async get(k, type) { const v = store.get(k); return v == null ? null : type === "json" ? JSON.parse(v) : v; },
   async put(k, v) { D1.put(k, v); },
@@ -5555,7 +5555,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(y.streak === 3 && y.commutes === 1 && y.sports[0][0] === "Cycling" && y.sports.length === 4, `year: weeks in a row, commutes and sports (${y.streak}, ${y.commutes})`);
   assert(y.longRide.km === 120 && y.longRun.km === 10 && y.bigWeek.start === "2026-03-02" && y.bigWeek.hours === 4.5, "year: the longest and biggest");
   assert(y.ftp.first === 200 && y.ftp.last === 205 && y.dayHours.length === 365 && y.dayHours[0] === 2 && yearStats(list, 2026, "2027-01-05").soFar === false, "year: FTP, days, and a finished year isn't 'so far'");
-  assert(yearStats(list.slice(0, 3), 2026, "2026-12-22") === null && yearStats(null, 2026, "2026-12-22") === null, "year: too little to look back on");
+  assert(yearStats(list.slice(0, 1), 2026, "2026-12-22") === null && yearStats(list.slice(0, 2), 2026, "2026-12-22").sessions === 1 && yearStats(null, 2026, "2026-12-22") === null, "year: one session is enough for a story, none isn't");
   assert(y.clock === null && y.best.kind === "ride" && y.best.km === 120 && y.before === null, "year: no hour of the day from a few sessions; without load the longest is the biggest day");
   let bad = "";
   try { new Function(YEAR_JS); } catch (e) { bad = String(e); }
@@ -5620,7 +5620,12 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     try { return { ...(await (await yearStory({ env, owner: { cred: "k" }, athlete: {} }, year, today)).json()), asked }; } finally { globalThis.fetch = real; }
   };
   assert((await newYear(env, "2026-12-22")) === 2026 && (await newYear(env, "2026-11-22")) === null, "year: Today brings it up in December");
-  assert(/be reached/.test((await story(() => new Response("", { status: 403 }))).error) && /enough training/.test((await story(() => Response.json([]))).error) && (await newYear(env, "2026-12-22")) === 2026, "year: says why there is no story, and hasn't been seen");
+  assert(/be reached/.test((await story(() => new Response("", { status: 403 }))).error) && (await newYear(env, "2026-12-22")) === 2026, "year: not reached, so not seen");
+  assert(/no training/.test((await story(() => Response.json([]))).error) && (await newYear(env, "2026-12-22")) === null, "year: nothing to tell, and Today doesn't send them back");
+  await env.USERS.put("watts:year", "2025");
+  const single = await story((u) => Response.json(/oldest=2026/.test(u) ? [{ id: "s1", type: "Ride", start_date_local: "2026-12-20T10:00:00", moving_time: 1500, distance: 9000 }] : []));
+  assert(single.cards.map((c) => c.id).join() === "weeks,days,type,summary" && single.cards.every((c) => !/undefined|NaN/.test(c.say)), "year: a story from a single ride");
+  await env.USERS.put("watts:year", "2025");
   const full = await story((u) => Response.json(/streams/.test(u) ? [{ type: "watts", data: new Array(900).fill(200) }] : /oldest=2025/.test(u) ? whole(2025, rode(30)) : whole(2026, rode(40))));
   assert(full.cards.length === 10 && full.cards.every((c) => c.say) && full.asked.length === 3 && full.asked.some((u) => /oldest=2025-01-01&newest=2025-12-22/.test(u)), "year: three requests make the story");
   assert((await newYear(env, "2026-12-23")) === null && (await newYear(env, "2027-01-05")) === null && (await newYear(env, "2027-12-05")) === 2027, "year: once opened, Today leaves it be until next December");
@@ -5628,12 +5633,12 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   await sawYear(past25, 2026);
   await sawYear(past25, 2025);
   assert((await past25.USERS.get("watts:year")) === "2026", "year: an older year doesn't take the newer one's place");
-  const plan5 = { weeks: [{ sessions: Array.from({ length: 5 }, () => ({ status: "done" })) }] };
-  assert(yearNews({ base: "" }, 2026, plan5, null) && yearNews({ base: "" }, 2026, null, { form: { ctl: 30 } }) && !yearNews({ base: "" }, 2026, { weeks: [] }, null) && !yearNews({ base: "" }, null, plan5, null), "year: Today's card needs training to look back on");
   // "No thanks" on Today, and the cards' own address.
   {
     const seen = store.get("watts:year"), offer = recapYear(new Date().toISOString().slice(0, 10));
     store.delete("watts:year");
+    const news = (h) => (h.match(/class="fsteps|class="lesson|class="daily/g) || []).length, home = await (await req("/watts-next/")).text();
+    assert(/href="\/watts-next\/year\/20\d\d"[^>]*>\s*Watch it/.test(home) === !!offer && (!offer || news(home) === 1), "year: Today shows the card to everyone, alone");
     await post("/watts-next/news", { year: "no" });
     assert(store.get("watts:year") === (offer ? String(offer) : undefined), "year: no thanks is remembered");
     store.set("watts:year", seen);

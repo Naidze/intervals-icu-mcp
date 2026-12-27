@@ -19,7 +19,8 @@ export const recapYear = (today: string): number | null => {
   return m === 12 ? y : m === 1 ? y - 1 : null;
 };
 
-/** Fewer sessions than this and there's nothing to look back on. */
+/** A past year is listed, and compared with, from this many sessions. The story itself needs only one: everyone gets the
+ *  card on Today, so it shouldn't lead to a closed door. */
 export const MIN_SESSIONS = 5;
 /** With this few, one card on when you train would say too much about too little. */
 const MIN_TIMED = 10;
@@ -131,7 +132,7 @@ function steadyOf(weeks: YearStats["weeks"], to: string): YearStats["steady"] {
 export function yearStats(list: any, year: number, today: string, { before = null, watts = true }: { before?: any; watts?: boolean } = {}): YearStats | null {
   const from = `${year}-01-01`, end = `${year}-12-31`, to = today < end ? today : end;
   const acts = sessionsIn(list, from, to);
-  if (acts.length < MIN_SESSIONS) return null;
+  if (!acts.length) return null;
   const rides = acts.filter(isRide), runs = acts.filter(isRun);
 
   const weeks: YearStats["weeks"] = [];
