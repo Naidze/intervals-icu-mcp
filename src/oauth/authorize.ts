@@ -8,7 +8,7 @@ import { checkGarminForm, garminFields, openGarmin } from "../pages/garmin.js";
 import { BRAND, HERO_CSS, page } from "../pages/layout.js";
 import { garminOff, saveWithGarminKey, setGarminKey, tokenRenewed } from "../users.js";
 import { escapeHtml, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
-import { CODE_TTL, issuerOf, resourceOf } from "./common.js";
+import { CODE_TTL, clientOf, issuerOf, resourceOf } from "./common.js";
 import type { Env } from "../types.js";
 
 const OAUTH_PARAMS = ["response_type", "client_id", "redirect_uri", "state", "code_challenge", "code_challenge_method", "resource", "scope"];
@@ -24,7 +24,7 @@ function redirectWith(redirectUri: any, params: any) {
 async function checkAuthRequest(p: any, request: Request, env: Env, base: any) {
   const errPage = (msg: any) => ({ fail: page("Can't connect · " + APP_NAME, `<h1>Can't connect</h1><div class="card"><p class="err">${escapeHtml(msg)}</p><p>Go back to the app and add the connector again.</p></div>`) });
   if (!env.USERS) return { fail: new Response("Not configured", { status: 503 }) };
-  const client = p.client_id && /^[a-f0-9]{48}$/.test(p.client_id) ? await env.USERS.get<any>("oauth_client:" + p.client_id, "json") : null;
+  const client = await clientOf(env, p.client_id);
   if (!client) return errPage("This app isn't registered with the server (unknown client_id).");
   let redirectUri = p.redirect_uri;
   if (!redirectUri && client.redirect_uris.length === 1) redirectUri = client.redirect_uris[0];

@@ -10,6 +10,7 @@ import { checkToken, endSession, hasSession, getSession, sessionHash, startSessi
 import { riderRecord, takeAI, approveRider, deleteRiderData, listRiders, removeRider, riderClaudeKey, riderEnv, setRiderClaudeKey, withClaudeKey, touchRider } from "./rider.js";
 import { typedRight } from "./removerider.js";
 import { checkClaudeKey, ownerClaudeKey, setOwnerClaudeKey } from "./claude.js";
+import { tooMany } from "../limits.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
 import { libraryPage, workoutNotFound, workoutPage } from "./workoutpages.js";
 import { cleanOwn, copyOf, deleteOwn, finishGym, gymAhead, gymById, gymEvent, gymItems, gymOn, loadBody, loadKit, loadOwn, putGym, refreshOwn, saveBody, saveKit, saveOwn, sendGym, type GymSession } from "./gym.js";
@@ -149,6 +150,8 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
   if (path === "/connect" && (method === "GET" || method === "HEAD")) return connectPage(base);
 
   if (path === "/login" && method === "POST") {
+    const wait = await tooMany(request, env, "login");
+    if (wait) return wait;
     const form = await readForm(request);
     if (!checkToken(form.get("token"), env)) return loginPage(base, env, TOKEN_ERR, 401);
     return redirect(base + "/", { "set-cookie": await startSession(env, base) });
@@ -156,7 +159,9 @@ async function trainRoutes(request: any, env: any, base: string, path: string, e
   // "Sign in with Intervals.icu": the callback is the connector's (<BASE_PATH>/intervals/callback, the redirect URL
   // registered on the app), which signs the rider in here, see wattsSignIn. Watts Next's own domain has its own.
   if (path === "/login/intervals" && method === "GET" && intervalsOAuthReady(env)) {
-    return startIntervalsSignIn(env, base ? callbackUri(request, BASE_PATH, env) : url.origin + "/intervals/callback", { purpose: "watts", base });
+    const wait = await tooMany(request, env, "signin");
+    if (wait) return wait;
+    return startIntervalsSignIn(env, base ? callbackUri(request, BASE_PATH, env) : url.origin + "/intervals/callback", { purpose: "watts", base }, { sameWorker: !base });
   }
 
   const session = await getSession(request, env);

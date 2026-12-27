@@ -3,13 +3,16 @@
 import { wattsRoute } from "../address.js";
 import { answerConnector } from "../connector.js";
 import { refused } from "../form.js";
+import { withHeaders } from "../headers.js";
 import { sorry } from "../sorry.js";
 import type { Env } from "../types.js";
 import { whereOf } from "../util.js";
 
 const NEEDED = ["INVITE_CODE", "ADMIN_TOKEN", "INTERVALS_CLIENT_ID", "INTERVALS_CLIENT_SECRET", "CREDENTIALS_KEY"] as const;
 
-export async function answerMcp(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+export const answerMcp = async (request: Request, env: Env, ctx?: ExecutionContext) => withHeaders(await handle(request, env, ctx));
+
+async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   try {
     if (/^\/(mcp\/)?status$/.test(new URL(request.url).pathname)) return await status(env);
     // Until it's switched on (MCP_LIVE), Watts Next's Worker answers as before.

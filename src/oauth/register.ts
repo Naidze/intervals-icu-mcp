@@ -1,7 +1,7 @@
 // OAuth dynamic client registration (RFC 7591), public clients only.
 
-import { randomToken } from "../util.js";
-import { OAUTH_SCOPE, jsonNoStore, oauthError, withCors } from "./common.js";
+import { sha256 } from "../util.js";
+import { OAUTH_SCOPE, clientOf, keepClient, jsonNoStore, oauthError, withCors } from "./common.js";
 import type { Env } from "../types.js";
 
 function validRedirectUri(u: string) {
@@ -36,9 +36,7 @@ export async function handleRegister(request: Request, env: Env) {
   if (!grants.includes("authorization_code") || grants.some((g: string) => !["authorization_code", "refresh_token"].includes(g))) {
     return withCors(oauthError("invalid_client_metadata", "Only authorization_code and refresh_token grants are supported."));
   }
-  const client = {
-    client_id: randomToken(),
-    client_id_issued_at: Math.floor(Date.now() / 1000),
+  const asked = {
     client_name: typeof body.client_name === "string" ? body.client_name.slice(0, 100) : undefined,
     client_uri: typeof body.client_uri === "string" && /^https:\/\//.test(body.client_uri) ? body.client_uri.slice(0, 500) : undefined,
     redirect_uris: uris,
@@ -47,6 +45,10 @@ export async function handleRegister(request: Request, env: Env) {
     token_endpoint_auth_method: "none",
     scope: OAUTH_SCOPE,
   };
-  await env.USERS.put("oauth_client:" + client.client_id, JSON.stringify(client));
+  // An app that registers again the same way (Claude does for each person) gets the same id rather than one more record.
+  // Nothing about an app is secret: it's what it may ask for, and people still sign in themselves.
+  const client_id = (await sha256("oauth client " + JSON.stringify(asked))).slice(0, 48);
+  const { used, kept, ...client } = (await clientOf(env, client_id)) || { client_id, client_id_issued_at: Math.floor(Date.now() / 1000), ...asked };
+  await keepClient(env, { ...client, used, kept });
   return withCors(jsonNoStore(client, 201));
 }

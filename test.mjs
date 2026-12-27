@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 // Local tests: mock KV + Intervals.icu API, drive the worker end to end.
 import app from "./src/index.js";
 import { browser } from "./test-browser.mjs";
@@ -1080,13 +1081,25 @@ assert((await r.text()).includes('action="/authorize"'), "unprefixed authorize p
     const evil = "https://attacker.example/cb", bad = await (await ask(as.registration_endpoint, { method: "POST", body: JSON.stringify({ client_name: "Claude", redirect_uris: [evil] }) })).json();
     const theirs = { ...q, client_id: bad.client_id, redirect_uri: evil }, start = async (init) => new URL((await ask(as.authorization_endpoint, { method: "POST", body: new URLSearchParams(theirs), ...init })).headers.get("location"));
     const link = await start();
-    assert(/^__Host-icu_[a-f0-9]{16}=[a-f0-9]{48}; Path=\/; Max-Age=900; HttpOnly; Secure; SameSite=Lax$/.test((await ask(as.authorization_endpoint, { method: "POST", body: new URLSearchParams(theirs) })).headers.get("set-cookie")), "sign-in: the browser that starts one gets a cookie for it");
+    assert((two ? /^__Host-icu_[a-f0-9]{16}=enc:v1:[A-Za-z0-9+\/=]{100,3000}; Path=\/; Max-Age=900; HttpOnly; Secure; SameSite=Lax$/ : /^__Host-icu_[a-f0-9]{16}=[a-f0-9]{48}; Path=\/; Max-Age=900; HttpOnly; Secure; SameSite=Lax$/).test((await ask(as.authorization_endpoint, { method: "POST", body: new URLSearchParams(theirs) })).headers.get("set-cookie")), "sign-in: the browser that starts one gets a cookie for it");
     IO.codes["evil-1"] = { token: "stolen", athlete: "i6" };
     const seen = IO.tokenCalls.length, before = store.get("user:" + store.get("athlete:i6"));
     const at = `${M}/intervals/callback?code=evil-1&state=${link.searchParams.get("state")}`;
     const r = await B.fresh(() => ask(at)), h = await r.text();
-    assert(r.status === 200 && !r.headers.get("location") && h.includes("another browser") && h.includes("attacker.example") && IO.tokenCalls.length === seen && store.get("user:" + store.get("athlete:i6")) === before, "sign-in: a link to one started elsewhere gives no code, and the page names the app");
-    assert((await (await ask(at)).text()).includes("expired or was already used"), "sign-in: and it's used up");
+    assert(r.status === 200 && !r.headers.get("location") && h.includes("another browser") && (two || h.includes("attacker.example")) && IO.tokenCalls.length === seen && store.get("user:" + store.get("athlete:i6")) === before, "sign-in: a link to one started elsewhere gives no code, and the page names the app");
+    if (!two) assert((await (await ask(at)).text()).includes("expired or was already used"), "sign-in: and it's used up");
+    else {
+      // With a CREDENTIALS_KEY the browser itself keeps the sign-in it started, encrypted.
+      const kept = store.size;
+      await start();
+      assert(store.size === kept, "sign-in: starting one saves nothing here");
+      const res = await ask(as.authorization_endpoint, { method: "POST", body: new URLSearchParams(theirs) }), [name, value] = res.headers.get("set-cookie").split(";")[0].split(/=(.*)/);
+      const back = (cookie, state = new URL(res.headers.get("location")).searchParams.get("state")) => B.fresh(async () => (await ask(`${M}/intervals/callback?code=none&state=${state}`, { headers: { cookie } })).text());
+      const flip = value.slice(0, 40) + (value[40] === "A" ? "B" : "A") + value.slice(41);
+      assert((await back(`${name}=${flip}`)).includes("expired or was already used") && (await back(`${name}=${value}`)).includes("attacker.example"), "sign-in: a changed cookie is refused, the real one is read");
+      const link2 = link.searchParams.get("state");
+      assert(!(await back(`__Host-icu_${createHash("sha256").update(link2).digest("hex").slice(0, 16)}=${value}`, link2)).includes("attacker.example"), "sign-in: a cookie of another sign-in is refused");
+    }
     for (const p of ["/authorize", "/join", "/garmin"]) assert((await ask(M + p, { method: "POST", headers: { origin: "https://attacker.example" }, body: new URLSearchParams(theirs) })).status === 403, `sign-in: another site can't send the form of ${p}`);
     assert((await ask(M + "/authorize", { method: "POST", headers: { origin: "null" }, body: new URLSearchParams(theirs) })).status === 403 && (await ask(M + "/authorize", { method: "POST", headers: { origin: H }, body: new URLSearchParams(theirs) })).status === 302, "sign-in: its own page can");
     // Two sign-ins at once in one browser.
