@@ -273,6 +273,17 @@ function PlanCard({ base, plan, p, today, run }: { base: string; plan: Plan | nu
 
 // ---- the page ----
 
+// The switch opens the other sport at the part that was being read: the last one (both sports have these) that starts
+// above the bottom of the switch.
+const SWITCH_JS = `(function(){var K="wn-profile",bar=document.querySelector(".lswitch"),how=document.querySelector(".pfhow");
+function part(i){return document.querySelector([".pflead",".pfrows",".pfhow"][i])}
+function top(e){return e.getBoundingClientRect().top}
+try{var was=JSON.parse(sessionStorage.getItem(K));sessionStorage.removeItem(K);if(was&&Date.now()-was.t<20000){if(how)how.open=was.open;
+var to=part(was.i);if(to)scrollBy({top:top(to)-was.y,behavior:"instant"})}}catch(e){}
+bar.querySelectorAll("a").forEach(function(a){a.addEventListener("click",function(e){if(e.metaKey||e.ctrlKey||e.shiftKey)return;
+var line=bar.getBoundingClientRect().bottom+12,i=-1;for(var n=0;n<3;n++){var x=part(n);if(x&&top(x)<=line)i=n}
+try{sessionStorage.setItem(K,JSON.stringify({t:Date.now(),open:!!how&&how.open,i:i,y:i<0?0:top(part(i))}))}catch(e){}})})})()`;
+
 const FLASH: Record<string, string> = { on: "Your plan now trains your weak spot.", off: "Taken out. Your key sessions are back to what they were." };
 
 export async function profilePage({ base, owner, athlete, url }: any, plan: Plan | null, today: Day) {
@@ -289,8 +300,8 @@ export async function profilePage({ base, owner, athlete, url }: any, plan: Plan
     base,
     "Athlete profile",
     <>
-      <div class="wkhead pfhead">
-        <h1>Athlete profile</h1>
+      <h1>Athlete profile</h1>
+      <div class="lswitch">
         <nav class="wksport" aria-label="Sport">
           <a href={`${base}/profile?s=ride`} aria-current={run ? undefined : "page"}>
             Cycling
@@ -367,6 +378,7 @@ export async function profilePage({ base, owner, athlete, url }: any, plan: Plan
           {plan?.focus ? <PlanCard base={base} plan={plan} p={null} today={today} run={run} /> : null}
         </>
       )}
+      <script dangerouslySetInnerHTML={{ __html: SWITCH_JS }} />
     </>,
     { active: "/profile" }
   );
