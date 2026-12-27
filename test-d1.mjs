@@ -39,6 +39,7 @@ export function fakeD1() {
       counted();
       if (db.fail) throw new Error(db.fail);
       db.before?.(q, args);
+      db.saving?.(q, args);
       const st = sql.prepare(q);
       if (/^SELECT|\bRETURNING\b/.test(q)) return { results: st.all(...args), meta: { changes: 0 } };
       return { results: [], meta: { changes: Number(st.run(...args).changes) } };
@@ -48,12 +49,39 @@ export function fakeD1() {
   return db;
 }
 
+// The key a row is saved under: placeOf the other way round.
+function keyOf(table, id) {
+  if (table === "sessions") return "watts:sid:" + id[0];
+  if (table === "accounts") return "watts:rider:" + id[0];
+  if (table === "app_state") return "watts:" + id[0];
+  const [rider, ...rest] = id;
+  const name = { plans: "plan", chats: "chat", notification_settings: "push", checkins: "checkin:" + rest[0], activity_data: rest.join(":") }[table] || rest[0];
+  return (rider === "owner" ? "watts:" : `watts:u:${rider}:`) + name;
+}
+
+// Tell `fn` each record the Worker saves, in KV or the database, until the function this returns is called.
+const watcher = (db) => (kv, fn) => {
+  const { put } = kv;
+  kv.put = (k, v, ...a) => (fn(k, v), put.call(kv, k, v, ...a));
+  if (db)
+    db.saving = (q, args) => {
+      const cols = TABLES[q.match(/^(?:INSERT INTO|UPDATE) (\w+)/)?.[1]];
+      if (!cols) return;
+      const n = cols.length, key = keyOf(q.split(" ")[q.startsWith("UPDATE") ? 1 : 2], args.slice(0, n));
+      if (placeOf(key)) fn(key, args[n]);
+    };
+  return () => {
+    kv.put = put;
+    if (db) db.saving = null;
+  };
+};
+
 // For the big suites with WATTS_D1=1: everything runs with the database, while the tests keep looking at and changing
-// `store` (the fake KV's Map). A change the tests make there is made in the database too; what the Worker saves
-// reaches `store` only as its KV backup. Returns the env part to add, wrap (the env as src/index.ts
-// hands it on, for functions the tests call themselves), and the fake KV's own way to write.
+// `store` (the fake KV's Map): there it shows the database's records along with what's in KV. Returns the env part to
+// add, wrap (the env as src/index.ts hands it on, for functions the tests call themselves), and the fake KV's own way
+// to read and write; saves(kv, fn): see watcher.
 export function withFakeD1(store, worker) {
-  if (!process.env.WATTS_D1) return { wrap: joined, env: {}, put: (k, v) => store.set(k, v), del: (k) => store.delete(k) };
+  if (!process.env.WATTS_D1) return { wrap: joined, env: {}, saves: watcher(null), get: (k) => store.get(k), keys: () => store.keys(), put: (k, v) => store.set(k, v), del: (k) => store.delete(k) };
   const db = fakeD1();
   countRequests(worker);
   process.on("exit", (code) => {
@@ -61,23 +89,37 @@ export function withFakeD1(store, worker) {
     if (!code && most.n > 40) process.exitCode = 1;
   });
   for (const s of SCHEMA) db.sql.exec(s);
-  const set = store.set.bind(store), del = store.delete.bind(store), clear = store.clear.bind(store);
+  const get = store.get.bind(store), keys = store.keys.bind(store), set = store.set.bind(store), del = store.delete.bind(store), clear = store.clear.bind(store);
+  const is = (p) => TABLES[p.table].map((c) => c + " = ?").join(" AND ");
   const row = (k, v) => {
-    const p = placeOf(k);
-    if (!p) return;
-    const cols = TABLES[p.table];
-    db.sql.prepare(`DELETE FROM ${p.table} WHERE ${cols.map((c) => c + " = ?").join(" AND ")}`).run(...p.id);
+    const p = placeOf(k), cols = TABLES[p.table];
+    const { changes } = db.sql.prepare(`DELETE FROM ${p.table} WHERE ${is(p)}`).run(...p.id);
     if (v != null) db.sql.prepare(`INSERT INTO ${p.table} (${cols.join(", ")}, data, updated_at) VALUES (${cols.map(() => "?").join(", ")}, ?, '')`).run(...p.id, String(v));
+    return !!changes;
   };
-  const done = () => db.sql.exec(`INSERT INTO app_state (name, data, updated_at) VALUES ('kv-copy', '{"started":1,"copied":0,"done":2}', '')`);
-  done();
-  store.set = (k, v) => (row(k, v), set(k, v));
-  store.delete = (k) => (row(k, null), del(k));
+  const all = () => {
+    const out = new Map([...keys()].map((k) => [k, get(k)]));
+    for (const [t, cols] of Object.entries(TABLES))
+      for (const r of db.sql.prepare(`SELECT * FROM ${t} WHERE data IS NOT NULL`).all()) {
+        const k = keyOf(t, cols.map((c) => r[c]));
+        if (placeOf(k)) out.set(k, r.data); // not the database's own notes in app_state
+      }
+    return out;
+  };
+  store.get = (k) => {
+    const p = placeOf(k);
+    return p ? (db.sql.prepare(`SELECT data FROM ${p.table} WHERE ${is(p)}`).get(...p.id)?.data ?? undefined) : get(k);
+  };
+  store.has = (k) => store.get(k) !== undefined;
+  store.set = (k, v) => (placeOf(k) ? row(k, v) : set(k, v), store);
+  store.delete = (k) => (placeOf(k) ? row(k, null) : del(k));
   store.clear = () => {
     for (const t of Object.keys(TABLES)) db.sql.exec("DELETE FROM " + t);
-    done();
     clear();
   };
+  for (const m of ["keys", "values", "entries", "forEach"]) store[m] = (...a) => all()[m](...a);
+  store[Symbol.iterator] = () => all().entries();
+  Object.defineProperty(store, "size", { get: () => all().size });
   console.log("(with the Watts Next database)");
-  return { wrap: joined, env: { WATTS_DB: db }, put: set, del };
+  return { wrap: (env, ctx) => joined({ WATTS_DB: db, ...env }, ctx), env: { WATTS_DB: db }, saves: watcher(db), get, keys, put: set, del };
 }

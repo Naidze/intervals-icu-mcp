@@ -63,8 +63,8 @@ namespace_id = "3301"
 simple = { limit = 20, period = 60 }
 
 # Watts Next's data (src/db/): riders, plans, chats, check-ins, ride data, settings, sign-in sessions. The Worker makes
-# the tables itself and copies the old records over from KV. Previews get no database: they use the KV backup, so
-# trying a branch can't change the real data.
+# the tables itself. Previews get no database: they start empty and keep what they save in KV, so trying a branch can't
+# change the real data.
 [[d1_databases]]
 binding = "WATTS_DB"
 database_name = "watts-next"

@@ -46,9 +46,7 @@ const newEnv = async () => {
   const i = made++, db = mf ? mf.env["DB" + i] : fakeD1(), kv = mf ? mf.env["KV" + i] : fakeKV();
   const env = { WATTS_DB: db, CREDENTIALS_KEY: "secret-1", OWNER_EMAIL: "owner@example.com", EMAIL: { send: async (m) => void mails.push(m) }, kv };
   env.USERS = wattsStore(kv, db);
-  await env.USERS.get("watts:plan");
-  await putRow(db, { table: "app_state", id: ["kv-copy"] }, '{"started":1,"copied":0,"done":2}');
-  await env.USERS.get("watts:plan");
+  await env.USERS.get("watts:plan"); // makes the tables
   return env;
 };
 const q = async (env, sql, ...a) => (await env.WATTS_DB.prepare(sql).bind(...a).all()).results;
@@ -72,9 +70,9 @@ const fill = async (env, pre, level) => {
   const a = await newEnv();
   await fill(a, "watts:", "advanced");
   await fill(a, "watts:u:i2:", "beginner");
-  for (const [id, name] of [["i2", "Tomas"], ["i3", "Rūta"], ["i4", "Jonas"]]) await addRider(a.USERS, a.WATTS_DB, id, name, "2026-12-02");
-  await approve(a.USERS, a.WATTS_DB, "i2", 10);
-  await approve(a.USERS, a.WATTS_DB, "i4", 10);
+  for (const [id, name] of [["i2", "Tomas"], ["i3", "Rūta"], ["i4", "Jonas"]]) await addRider(a.WATTS_DB, id, name, "2026-12-02");
+  await approve(a.WATTS_DB, "i2", 10);
+  await approve(a.WATTS_DB, "i4", 10);
   await a.USERS.put("watts:claude-key", "OWNERKEY");
   await a.USERS.put("watts:rider:i2", JSON.stringify({ accessToken: "TOKEN", garminKey: "GARMIN" }));
   await a.USERS.put("watts:sid:abc", '{"athleteId":"i2"}');
@@ -95,7 +93,7 @@ const fill = async (env, pre, level) => {
   const out = await inRequest("restore", () => restore(b, "backup:i2:2026-12-24"));
   await restore(b, "backup:owner:2026-12-24");
   assert(out.rows === 405 && (await dump(b, "i2")) === was.i2 && (await dump(b, "owner")) === was.owner, "restored into an empty database, every row is the same, character for character");
-  const r = await allRiders(b.USERS, b.WATTS_DB);
+  const r = await allRiders(b.WATTS_DB);
   assert(r.i2.name === "Tomas" && r.i2.approved && JSON.parse(await b.USERS.get("watts:u:i2:plan")).level === "beginner", "the rider is on the list again and the app reads their plan");
   const all = JSON.stringify(await Promise.all(Object.keys(TABLES).map((t) => q(b, `SELECT * FROM ${t}`))));
   assert(!/OWNERKEY|TOKEN|GARMIN|push\.example|athleteId/.test(all), "sign-ins, access, keys and notification devices were never in the files");
@@ -138,8 +136,8 @@ const fill = async (env, pre, level) => {
   // Back the same day, and approved again: their old backup is gone because they left, so that's no failure.
   assert(!("i2" in (await backupState(a.WATTS_DB))) && (await backupState(a.WATTS_DB)).owner.key, "nor is it remembered that they had one");
   await fill(a, "watts:u:i2:", "beginner");
-  await addRider(a.USERS, a.WATTS_DB, "i2", "Tomas", "2026-12-27");
-  await approve(a.USERS, a.WATTS_DB, "i2", 10);
+  await addRider(a.WATTS_DB, "i2", "Tomas", "2026-12-27");
+  await approve(a.WATTS_DB, "i2", 10);
   await backupStep(a, noFail, day("2026-12-27"));
   assert((await listBackups(a)).i2.join() === "2026-12-27", "a rider who comes back is backed up again the same day, without an alert");
   await a.kv.delete("backup:i2:2026-12-27");
@@ -149,8 +147,8 @@ const fill = async (env, pre, level) => {
   if (!mf) {
     const c = await newEnv();
     await fill(c, "watts:u:i2:", "beginner");
-    await addRider(c.USERS, c.WATTS_DB, "i2", "Tomas", "2026-12-02");
-    await approve(c.USERS, c.WATTS_DB, "i2", 10);
+    await addRider(c.WATTS_DB, "i2", "Tomas", "2026-12-02");
+    await approve(c.WATTS_DB, "i2", 10);
     const put = c.kv.put;
     c.kv.put = async (k, ...x) => { if (k.startsWith("backup:")) await removeRider(c, "i2"); return put(k, ...x); };
     await backupStep(c, noFail, day("2026-12-24"));

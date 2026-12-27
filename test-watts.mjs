@@ -41,7 +41,7 @@ import { loadDebrief } from "./src/watts/debriefcard.js";
 import { shareBars, shareCard, sharePage } from "./src/watts/share.js";
 import { putQuiet, getQuiet, resetQuiet } from "./src/watts/kvquiet.js";
 import { loadPlan, savePlan } from "./src/watts/sync.js";
-import { scopedKV } from "./src/watts/rider.js";
+import { riderEnv, scopedKV } from "./src/watts/rider.js";
 import { applyWhatIf, cancelTimeOff, commitWhatIf, isTimeOff, keepTimeOff, parseWhatIf, projectFitness, scaleDays, simulate, undoWhatIf, usualHours, verdict, worthApplying } from "./src/watts/season.js";
 import { prefetch, readCache } from "./src/watts/kvread.js";
 
@@ -51,10 +51,10 @@ const D1 = withFakeD1(store, worker); // WATTS_D1=1 runs all of this with the da
 // The year's story was seen: its card on Today (December and January only) would stand in for the ones tested here.
 for (const rider of ["", "u:i2:", "u:i9:"]) store.set(`watts:${rider}year`, "2999");
 const USERS = {
-  async get(k, type) { const v = store.get(k); return v == null ? null : type === "json" ? JSON.parse(v) : v; },
+  async get(k, type) { const v = D1.get(k); return v == null ? null : type === "json" ? JSON.parse(v) : v; },
   async put(k, v) { D1.put(k, v); },
   async delete(k) { D1.del(k); },
-  async list({ prefix }) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
+  async list({ prefix }) { return { keys: [...D1.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
 };
 const env = { ...D1.env, USERS, ADMIN_TOKEN: "admintok", PATH_TOKEN: "legacy", INTERVALS_API_KEY: "ownerkey", CREDENTIALS_KEY: "", AI_COOLDOWN_MS: 0 };
 // a member record, as /join creates it
@@ -887,10 +887,10 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   const kitForm = async (kit, back = "/workouts?s=strength") => { const f = new URLSearchParams([...kit.map((k) => ["kit", k]), ["back", back]]); return req("/watts-next/workouts/kit", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", origin: O }, body: f }); };
   r = await kitForm(["dumbbells", "spaceship"]);
   assert(r.status === 303 && store.get("watts:kit") === '["dumbbells"]', "gym: equipment is saved, only what we know");
-  const put0 = env.USERS.put; let kitPuts = 0;
-  env.USERS.put = async (k, ...a) => { if (k === "watts:kit") kitPuts++; return put0.call(env.USERS, k, ...a); };
+  let kitPuts = 0;
+  let unwatch = D1.saves(env.USERS, (k) => { if (k === "watts:kit") kitPuts++; });
   await kitForm(["dumbbells"]); await req("/watts-next/workouts?s=strength");
-  env.USERS.put = put0;
+  unwatch();
   assert(kitPuts === 0, "gym: the same equipment again writes nothing");
   assert(!/^(https?:)?\/\//.test((await kitForm(["dumbbells"], "//evil.example")).headers.get("location").replace(/^https:\/\/x\.dev\//, "/")), "gym: saving equipment never leaves the app");
 
@@ -957,9 +957,9 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   const n1 = sent().length;
   await saveMine({ id: mid, kind: "mobility", n: "Legs", own: [{ id: "goblet", sets: 4, reps: 8, rest: 60 }] });
   assert(mine().length === 1 && mine()[0].kind === "strength" && load().gym[day][0].own.n === "Legs" && sent().length === n1 + 1 && sent().at(-1).name.includes("Legs"), "own: a change reaches the day and the calendar, its kind stays");
-  const puts = []; env.USERS.put = async (k, ...a) => { puts.push(k); return put0.call(env.USERS, k, ...a); };
+  const puts = []; unwatch = D1.saves(env.USERS, (k) => puts.push(k));
   await saveMine({ id: mid, kind: "strength", n: "Legs", own: [{ id: "goblet", sets: 4, reps: 8, rest: 60 }] });
-  env.USERS.put = put0;
+  unwatch();
   assert(!puts.includes("watts:gym") && !puts.includes("watts:plan"), "own: saved unchanged writes nothing");
   await post(`/watts-next/workouts/session/${mid}/delete`, {});
   assert(!mine().length && load().gym[day][0].own.n === "Legs" && (await req("/watts-next/workouts/session/" + mid)).status === 200, "own: deleted from the list, the day keeps it");
@@ -1256,13 +1256,11 @@ assert(!chatLog.at(-1).text.includes("Moved it") && !chatLog.at(-1).changes.leng
 {
   const waits = [];
   let savedFirst = null;
-  const realPut = env.USERS.put.bind(env.USERS);
-  env.USERS.put = async (k, v, o) => {
+  const unwatch = D1.saves(env.USERS, (k, v) => {
     if (k === "watts:chat" && savedFirst === null) savedFirst = JSON.parse(v);
-    return realPut(k, v, o);
-  };
+  });
   r = await worker.fetch(new Request(O + "/watts-next/coach", { method: "POST", body: new URLSearchParams({ q: "How is my week?", cid: "leave01" }), headers: { origin: O, cookie, accept: "application/json" } }), env, { waitUntil: (p) => waits.push(p) });
-  env.USERS.put = realPut;
+  unwatch();
   const lj = await r.json();
   assert(savedFirst?.at(-1).role === "user" && savedFirst.at(-1).cid === "leave01" && waits.length >= 1 && lj.reply === "Your week looks good.", "your message is saved before the coach answers, and the answer runs in waitUntil");
   r = await post("/watts-next/coach", { q: "How is my week?", cid: "leave01" }, { accept: "application/json" });
@@ -1331,7 +1329,7 @@ delete G.custom;
   if (keptAsOriginal) {
     sq.original = "end-60";
     const { savePlan } = await import("./src/watts/sync.js");
-    await savePlan(env, gq);
+    await savePlan(D1.wrap(env), gq);
     assert(!JSON.parse(store.get("watts:plan")).custom?.[cs.workoutId], "and dropped once nothing refers to it");
   }
 }
@@ -1626,11 +1624,11 @@ assert(r.status === 200 && rj.error && rj.reply.startsWith("The coach took too l
 {
   // the daily note and the AI daily review have a time limit too when the rider waits for them
   let t1 = Date.now(), noteErr = null;
-  await dailyNote(env, JSON.parse(store.get("watts:plan")), gToday, null, { timeoutMs: 300 }).catch((e) => (noteErr = e));
+  await dailyNote(D1.wrap(env), JSON.parse(store.get("watts:plan")), gToday, null, { timeoutMs: 300 }).catch((e) => (noteErr = e));
   assert(noteErr?.timeout && Date.now() - t1 < 1500, "a slow daily note gives up within its time limit");
   t1 = Date.now();
   let slowWhy = null;
-  const slowAdapt = await aiAdapt(env, JSON.parse(store.get("watts:plan")), gToday, { band: "go" }, null, null, { timeoutMs: 300, onFail: (w) => (slowWhy = w) });
+  const slowAdapt = await aiAdapt(D1.wrap(env), JSON.parse(store.get("watts:plan")), gToday, { band: "go" }, null, null, { timeoutMs: 300, onFail: (w) => (slowWhy = w) });
   assert(slowAdapt === null && Date.now() - t1 < 1500, "a slow AI review gives up in time, so the rules adapt instead");
   assert(slowWhy === "it took too long", "and says why");
 }
@@ -1890,7 +1888,7 @@ assert(JSON.parse(store.get("watts:plan")).aiDaily === true && G.calls.at(-1).bo
   const keepId = mineS.workoutId;
   const was = G.dailyFn;
   G.dailyFn = () => JSON.stringify({ note: "x", changes: [{ action: "swap", date: mineS.date, workout_id: recA.id, why: "easier" }, { action: "skip", date: mineS.date, why: "rest" }] });
-  const res = await aiAdapt(env, ap2, mineS.date, { band: "rest" }, null, null);
+  const res = await aiAdapt(D1.wrap(env), ap2, mineS.date, { band: "rest" }, null, null);
   G.dailyFn = was;
   assert(res && res.rejected === 2 && mineS.workoutId === keepId && mineS.status === "planned", "AI daily: a ride you set yourself isn't swapped, skipped or rested away");
 }
@@ -1900,7 +1898,7 @@ assert(JSON.parse(store.get("watts:plan")).aiDaily === true && G.calls.at(-1).bo
   const s3 = allSessions(ap3).find((x) => x.date >= tdA && x.status === "planned" && x.adapted !== "manual");
   const was = G.dailyFn;
   G.dailyFn = () => JSON.stringify({ note: "x", changes: [{ action: "skip", date: s3.date, why: "tired" }] });
-  await aiAdapt(env, ap3, s3.date, { band: "ready" }, null, null);
+  await aiAdapt(D1.wrap(env), ap3, s3.date, { band: "ready" }, null, null);
   G.dailyFn = was;
   assert(s3.status === "skipped" && s3.adapted === "rest-day", "AI daily: a skip is marked as the coach's rest day");
 }
@@ -2455,14 +2453,13 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
     pk.ridesCheckedAt = new Date(Date.now() - 3600e3).toISOString(); store.set("watts:plan", JSON.stringify(pk));
     resetQuiet();
     const putsBefore = [];
-    const realPutK = env.USERS.put;
-    env.USERS.put = async (k, v, o) => { putsBefore.push(k); return realPutK.call(env.USERS, k, v, o); };
+    const unwatch = D1.saves(env.USERS, (k) => putsBefore.push(k));
     const na0 = calls.filter((c) => c.url.includes("/activities")).length;
     r = await bgReq("/watts-next/rides/check", waits, { method: "POST", headers: { origin: O } });
     assert((await r.json()).changed === false && calls.filter((c) => c.url.includes("/activities")).length === na0 + 1 && !putsBefore.includes("watts:plan"), "a ride check that finds nothing new doesn't write the plan");
     const th3 = await (await bgReq("/watts-next/", waits)).text();
     assert(!th3.includes("/rides/check") && JSON.parse(store.get("watts:plan")).ridesCheckedAt === pk.ridesCheckedAt, "and the next visit knows it was just checked, without a write");
-    env.USERS.put = realPutK;
+    unwatch();
     // a new day before the morning run: the page shows at once and the update runs after the answer
     const pd = JSON.parse(store.get("watts:plan"));
     pd.adaptedOn = "2000-01-01"; store.set("watts:plan", JSON.stringify(pd));
@@ -2581,13 +2578,13 @@ assert(r.status === 303 && JSON.parse(store.get("watts:checkin:" + tday)).feel =
   MOCKW = [...month, bad];
   store.delete(keyI);
   resetQuiet();
-  await refreshReadiness(env, { cred: "ownerkey" }, tday);
+  await refreshReadiness(D1.wrap(env), { cred: "ownerkey" }, tday);
   let html = await page();
   assert(["sleep", "hrv", "rhr", "form"].every((id) => html.includes(`id="${id}"`)) && html.includes("−25% on your 60") && html.includes("+6 on your 50") && html.includes("Slept okay, HRV below your norm.") && html.includes('class="ring') && html.includes("/setup#garmin") && !html.includes("Body Battery, last 24"), "with a plan and no Garmin key the page has the score, sleep, HRV, resting HR and form");
   html = await page("/watts-next/");
   assert(html.includes('class="rmini three"') && html.includes("All details"), "and Today the small numbers");
   MOCKW = month.map(({ sleepScore, ...x }) => x).concat({ id: tday, sleepSecs: 7 * 3600 });
-  await refreshReadiness(env, { cred: "ownerkey" }, tday);
+  await refreshReadiness(D1.wrap(env), { cred: "ownerkey" }, tday);
   html = await page();
   assert(html.includes("7h 00m") && html.includes("Slept 7h 00m."), "a watch with no sleep score: the hours");
 
@@ -3018,7 +3015,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     if (input.tools && !input.messages.some((m) => m.role === "tool") && /move/.test(input.messages.at(-1).content)) return msg({ content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "move_ride", arguments: JSON.stringify(W2.move) } }] });
     return msg({ content: input.tools ? "Gemma coach: all good." : "Scout note: easy spin." });
   } };
-  const e2 = { USERS, AI: free }, ek = { ...e2, ANTHROPIC_API_KEY: "sk-test" };
+  const e2 = D1.wrap({ USERS, AI: free }), ek = { ...e2, ANTHROPIC_API_KEY: "sk-test" };
   const saveFetch = globalThis.fetch, claudeUse = `watts:claude-use:${new Date().toISOString().slice(0, 7)}`, useBefore = store.get(claudeUse);
   globalThis.fetch = async (url, init = {}) => (String(url).startsWith("https://api.anthropic.com/")
     ? Response.json({ id: "msg_1", type: "message", role: "assistant", model: "claude-haiku-5-5", content: [{ type: "text", text: '{"note": "Claude stands in.", "changes": []}' }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } })
@@ -3432,7 +3429,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     assert(html.includes("Off since") && html.includes("Turn on") && !html.includes("Garmin data is turned off in Watts Next"), "the owner sees that it's off, and no notice about their own");
     assert(!(await rec("i2")) && saved() === "good-garmin-key", "a rider's key isn't used, but stays saved");
     const link = wattsLink(envD), envO = D1.wrap({ ...env, OWNER_ATHLETE_ID: "i2" });
-    assert((await link.garminOff("i2")) && (await link.garminOff("")) && !(await wattsLink(envO).garminOff("i2")) && garminFor(await riderRecord(envO, "i2")), "the owner's own key keeps working");
+    assert((await link.garminOff("i2")) && (await link.garminOff("")) && !(await wattsLink(envO).garminOff("i2")) && garminFor(await riderRecord(D1.wrap(envO), "i2")), "the owner's own key keeps working");
     const todayWas = store.get("watts:u:i2:garmin:" + tday);
     store.set("watts:u:i2:garmin:" + tday, JSON.stringify({ date: tday, at: new Date().toISOString(), stress: { roll: 21, days: [] } }));
     html = await page("/readiness");
@@ -3550,11 +3547,12 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(r.status === 303 && store.get("watts:owner") !== "i2", "a rider can't pick the account");
   r = await post("/watts-next/settings/riders", { id: "i2", action: "remove" });
   assert((await listRiders(env)).i2, "a rider can't remove riders");
-  const e2 = { ...env, USERS: scopedKV(USERS, "i2") };
+  const e2 = riderEnv(D1.wrap(env), "i2");
   for (let i = 0; i < AI_LIMITS.chat; i++) await takeAI(e2, "chat", "2026-12-02");
   assert(!(await takeAI(e2, "chat", "2026-12-02")) && (await takeAI(e2, "plan", "2026-12-02")) && store.has("watts:u:i2:aiuse:2026-12-02"), "riders have a daily AI allowance in their own space");
-  const listed = await e2.USERS.list({ prefix: "watts:aiuse:" });
-  assert(listed.keys.some((k) => k.name === "watts:aiuse:2026-12-02") && listed.keys.every((k) => k.name.startsWith("watts:aiuse:")), "listing inside a rider's space gives back the usual names");
+  await e2.USERS.put("watts:icu:2026-12-02", "{}");
+  const listed = await e2.USERS.list({ prefix: "watts:icu:" });
+  assert(listed.keys.some((k) => k.name === "watts:icu:2026-12-02") && listed.keys.every((k) => k.name.startsWith("watts:icu:")), "listing inside a rider's space gives back the usual names");
   {
     // Every per-rider record, the Garmin readiness and threshold caches too, lands in the rider's own space.
     const { putCheckin } = await import("./src/watts/checkin.js");
@@ -3567,7 +3565,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     for (const k of ["watts:te:2026-12-02", "watts:gftp", "watts:chat", "watts:ride:2026-12-02", "watts:lift:2026-12-02:x", "watts:runpace", "watts:runby", "watts:hrzones", "watts:ai-cool"]) await e2.USERS.put(k, "{}");
     const added = [...store.keys()].filter((k) => !before.has(k));
     assert(added.length === 12 && added.every((k) => k.startsWith("watts:u:i2:")), "check-ins, Garmin readiness, thresholds, chat and traces are all kept in the rider's own space");
-    assert(!store.has("watts:garmin:2026-12-02") && !store.has("watts:checkin:2026-12-02") && !(await getThrSkip(env)) && (await getThrSkip(e2)).ftp === 250, "the owner's keys don't see the rider's records");
+    assert(!store.has("watts:garmin:2026-12-02") && !store.has("watts:checkin:2026-12-02") && !(await getThrSkip(D1.wrap(env))) && (await getThrSkip(e2)).ftp === 250, "the owner's keys don't see the rider's records");
     for (const k of added) store.delete(k);
     // A coach-built workout belongs to one plan: the shared registry of them doesn't let another rider open or use it.
     const { placeCustom } = await import("./src/watts/custom.js");
@@ -3636,15 +3634,15 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const sealed = JSON.parse(store.get("watts:rider:i1")).garminKey;
     assert(sealed.startsWith("enc:v1:") && !sealed.includes("good-garmin-key"), "with CREDENTIALS_KEY the Garmin key is stored encrypted");
     GARMIN.calls.length = 0;
-    await garminToken(envC, garminFor(JSON.parse(store.get("watts:rider:i1"))), true);
+    await garminToken(D1.wrap(envC), garminFor(JSON.parse(store.get("watts:rider:i1"))), true);
     assert(GARMIN.calls.at(-1) === "good-garmin-key", "the encrypted key is decrypted to talk to Garmin");
     assert((await openSecret(envC, await sealSecret(envC, "abc"))) === "abc" && (await openSecret(envF, "plain-key")) === "plain-key", "seal/open round trip; plain keys still read");
     let threw = false;
     try { await openSecret({ CREDENTIALS_KEY: "other" }, sealed); } catch { threw = true; }
     assert(threw, "a different CREDENTIALS_KEY can't read it");
     const { riderRecord, saveRiderRecord } = await import("./src/watts/rider.js");
-    await saveRiderRecord(envC, "i808", "Enc Rider", "ridertok808");
-    assert(JSON.parse(store.get("watts:rider:i808")).accessToken.startsWith("enc:v1:") && (await riderRecord(envC, "i808")).cred.token === "ridertok808", "a rider's Intervals.icu token is stored encrypted and read back");
+    await saveRiderRecord(D1.wrap(envC), "i808", "Enc Rider", "ridertok808");
+    assert(JSON.parse(store.get("watts:rider:i808")).accessToken.startsWith("enc:v1:") && (await riderRecord(D1.wrap(envC), "i808")).cred.token === "ridertok808", "a rider's Intervals.icu token is stored encrypted and read back");
     store.delete("watts:rider:i808");
     await worker.fetch(new Request(O + "/watts-next/settings/garmin", { method: "POST", body: new URLSearchParams({ action: "remove" }), headers: { cookie, origin: O } }), envC);
   }
@@ -3666,16 +3664,16 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     store.set("athlete:i6", "h6");
     store.set("user:h6", JSON.stringify(member));
     store.set("watts:rider:i6", JSON.stringify({ name: "Six", athleteId: "i6", accessToken: "old-tok", savedAt: "2026-12-02T00:00:00Z", anthropicKey: "keep" }));
-    let o = await getOwner(envH);
+    let o = await getOwner(D1.wrap(envH));
     assert(o.cred.token === "new-tok" && o.garminKey === "member-key" && o.garminSavedAt === member.garminSavedAt && o.anthropicKey === "keep" && store.get("user:h6") === JSON.stringify(member), "the owner's newest access and Garmin key are copied to Watts Next, and the connector keeps its own");
     store.set("user:h6", JSON.stringify({ ...member, garminKey: "other-key", garminSavedAt: "2026-12-22T00:00:00Z" }));
-    assert((await getOwner(envH)).garminKey === "member-key", "copied once: a later change in the connector stays there");
+    assert((await getOwner(D1.wrap(envH))).garminKey === "member-key", "copied once: a later change in the connector stays there");
     await finishWattsSignIn(envH, { athleteId: "i6", name: "Six", accessToken: "tok-3", scope: "", payload: { base: "/watts-next" } });
-    o = await getOwner(envH);
+    o = await getOwner(D1.wrap(envH));
     assert(o.cred.token === "tok-3" && o.garminKey === "member-key" && JSON.parse(store.get("user:h6")).accessToken === "tok-3", "a Watts Next sign-in renews both tokens and brings no key back");
     store.delete("athlete:i6");
     store.delete("user:h6");
-    assert((await getOwner(envH)).cred.token === "tok-3", "the owner's Watts Next works without a connector membership");
+    assert((await getOwner(D1.wrap(envH))).cred.token === "tok-3", "the owner's Watts Next works without a connector membership");
     store.delete("watts:rider:i6");
     // A connector member who isn't a rider gets no Watts Next record (e.g. an old session after Delete my data).
     store.set("athlete:i6", "h6");
@@ -3699,9 +3697,9 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
       { activityId: 222, activityName: "Zwift", startTimeLocal: "2026-12-02 18:00:00", activityType: { typeKey: "virtual_ride" }, duration: 2700, trainingStressScore: 45 },
     ],
   };
-  const gd = await garminDays(env, rider, "2026-11-04", "2026-12-02");
+  const gd = await garminDays(D1.wrap(env), rider, "2026-11-04", "2026-12-02");
   assert(gd["2026-12-02"].restingHR === 58 && gd["2026-12-02"].bodyBattery === 61 && gd["2026-12-02"].sleepSecs === 19800 && gd["2026-12-02"].sleepScore === 55 && gd["2026-12-01"].bodyBattery === 80 && !gd["2026-12-02"].hrv, "Garmin's daily summaries and sleep are read by date");
-  const gh = await garminHrv(env, rider, "2026-11-04", "2026-12-02", gd);
+  const gh = await garminHrv(D1.wrap(env), rider, "2026-11-04", "2026-12-02", gd);
   assert(gh["2026-12-02"].hrv === 52 && gh["2026-12-02"].restingHR === 58, "overnight HRV is added on request");
   const days = [{ id: "2026-12-01", ctl: 50, atl: 55 }, { id: "2026-12-02", ctl: 50, atl: 56, restingHR: 60 }];
   assert(wellnessBlanked(days, gh) === false, "a day with some Intervals.icu recovery data isn't blanked");
@@ -3711,7 +3709,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const r = readiness(days);
   assert(r.reasons.some((x) => /HRV 52/.test(x.text)) && r.reasons.some((x) => /sleep/.test(x.text)), "filled HRV and sleep count in readiness");
   assert(isStub({ id: "i1", start_date_local: "2026-12-01T07:00:00", _note: "not available via the API" }) && isStub({ id: "i2", start_date_local: "x" }) && !isStub({ id: "i3", moving_time: 3600 }), "stubs: a note, or no time and no load");
-  const ga = await garminActivities(env, rider, "2026-11-25", "2026-12-02", 250);
+  const ga = await garminActivities(D1.wrap(env), rider, "2026-11-25", "2026-12-02", 250);
   assert(ga[0].type === "Ride" && ga[0].moving_time === 3600 && ga[0].icu_training_load === 64 && ga[1].type === "VirtualRide" && ga[1].icu_training_load === 45 && ga[1].moving_time === 2700, "Garmin activities in Intervals.icu's shape, load from TSS or NP and FTP");
   const filled = fillActivities([{ id: "i500", start_date_local: "2026-12-01T07:00:00", _note: "blocked" }, { id: "i501", type: "WeightTraining", start_date_local: "2026-11-30T18:00:00", moving_time: 3000 }], ga);
   assert(filled.length === 3 && filled[1].id === "i500" && filled[1].type === "Ride" && filled[1].moving_time === 3600 && filled[1].garmin && filled[2].id === "garmin-222" && filled[0].moving_time === 3000, "a stub takes Garmin's figures, a missing ride is added, full activities stay");
@@ -3720,7 +3718,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   // Through the daily read: Intervals.icu blanks today's recovery data and stubs the ride.
   const { refreshReadiness } = await import("./src/watts/daily.js");
   const { loadPlan } = await import("./src/watts/sync.js");
-  if (await loadPlan(env)) {
+  if (await loadPlan(D1.wrap(env))) {
     const today = "2026-12-02";
     const saveW = MOCKW, saveA = MOCKA;
     MOCKW = [{ id: "2026-12-01", ctl: 50, atl: 55, hrv: 70 }, { id: today, ctl: 50, atl: 56 }];
@@ -3728,12 +3726,12 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     GARMIN.paths = [];
     const pk = JSON.parse(store.get("watts:plan"));
     store.set("watts:plan", JSON.stringify({ ...pk, readinessSource: "watts" })); // Watts Next's own readiness here (Garmin-style below)
-    const pl = await refreshReadiness(env, { ...rider, cred: "ownerkey" }, today);
+    const pl = await refreshReadiness(D1.wrap(env), { ...rider, cred: "ownerkey" }, today);
     assert(pl.garminFill && pl.readiness.garmin && pl.readiness.reasons.some((x) => /HRV 52/.test(x.text)) && GARMIN.paths.some((p) => p.includes("/activitylist-service/")), "the daily read fills blanked recovery data and stub rides from Garmin");
     MOCKW = [{ id: "2026-12-01", ctl: 50, atl: 55, hrv: 70, restingHR: 50 }, { id: today, ctl: 50, atl: 56, hrv: 65, restingHR: 51, sleepSecs: 27000 }];
     MOCKA = [];
     GARMIN.paths = [];
-    const pl2 = await refreshReadiness(env, { ...rider, cred: "ownerkey" }, today);
+    const pl2 = await refreshReadiness(D1.wrap(env), { ...rider, cred: "ownerkey" }, today);
     assert(!pl2.garminFill && !GARMIN.paths.some((p) => p.includes("limit=50") || p.includes("/hrv-service/hrv/daily/2026-11-04")), "with Intervals.icu data complete, no extra fill requests are made (the readiness snapshot's own aside)");
     store.set("watts:plan", JSON.stringify({ ...JSON.parse(store.get("watts:plan")), readinessSource: undefined }));
     MOCKW = saveW; MOCKA = saveA;
@@ -3892,11 +3890,11 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(html.includes("<b>4:20/km</b>, set here"), "settings show the pace that was set");
   html = await (await req("/watts-next/workouts/run-th-3x10")).text();
   assert(html.includes("Threshold · Level") && html.includes("Distance") && html.includes("<dt>TSS") && html.includes(`${fmtPace(paceAt(99, SPEED))}/km`) && html.includes("← Threshold"), "a run's page shows paces, distance and target TSS");
-  const sp = await loadPlan(env);
+  const sp = await loadPlan(D1.wrap(env));
   const day = allSessions(sp).find((x) => x.status === "planned" && x.date >= new Date().toISOString().slice(0, 10))?.date;
   calls.length = 0;
   r = await post("/watts-next/plan/put", { action: "set", workout: "run-th-3x10", date: day });
-  const after = await loadPlan(env);
+  const after = await loadPlan(D1.wrap(env));
   const ev = calls.filter((c) => c.url.includes("/events/bulk")).flatMap((c) => JSON.parse(c.init.body)).find((e) => e.start_date_local.startsWith(day));
   assert(allSessions(after).find((x) => x.date === day).workoutId === "run-th-3x10" && ev?.type === "Run" && ev.description.includes(`${fmtPace(paceAt(97, SPEED))}-${fmtPace(paceAt(101, SPEED))}/km Pace`), "a run put on the cycling plan goes to the calendar as a Run with paces");
   assert(!JSON.parse(store.get("watts:plan")).runPace && after.runPace === store.get("watts:runpace") * 1, "the pace rides along with the plan without being saved in it");
@@ -4005,7 +4003,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     calls.length = 0;
     r = await post("/watts-next/settings/ride", { meter: "no", rideby: "power" });
     assert(r.headers.get("location").includes("ride=saved") && store.get("watts:rideby") === '{"meter":false,"by":"hr"}', "no power meter: saved, as heart rate");
-    assert((await loadPlan(env)).goal.hr === true && evs().length && evs().every((e) => / HR\b|LTHR/.test(e.description) && !/\n- \S+ (ramp )?\d+(-\d+)?%(\s|$)/.test(e.description)), "the plan's coming rides are sent again with heart rate targets");
+    assert((await loadPlan(D1.wrap(env))).goal.hr === true && evs().length && evs().every((e) => / HR\b|LTHR/.test(e.description) && !/\n- \S+ (ramp )?\d+(-\d+)?%(\s|$)/.test(e.description)), "the plan's coming rides are sent again with heart rate targets");
     html = await (await req("/watts-next/settings")).text();
     assert(/name="meter" value="no" checked/.test(html) && !html.includes('id="ftpw"') && html.includes('id="ridelthr"'), "Settings: heart rate, no FTP, and asks for the threshold heart rate while there are no zones");
     r = await post("/watts-next/settings/ride", { lthr: "12" });
@@ -4022,13 +4020,13 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     for (const p of ["/", "/plan", "/progress", "/readiness", "/workouts", "/coach"]) assert((await req("/watts-next" + p)).status === 200, `hr rides: ${p} opens`);
     calls.length = 0;
     await post("/watts-next/settings/ride", { meter: "yes", rideby: "power" });
-    assert(!(await loadPlan(env)).goal.hr && evs().length && evs().every((e) => !/ HR\b/.test(e.description)), "back to power: watts again on the calendar");
+    assert(!(await loadPlan(D1.wrap(env))).goal.hr && evs().length && evs().every((e) => !/ HR\b/.test(e.description)), "back to power: watts again on the calendar");
     // Power only indoors: one ride switched to outdoors and back.
     r = await post("/watts-next/settings/ride", { meter: "in", rideat: "in" });
-    assert(store.get("watts:rideby") === '{"meter":true,"by":"power","in":true}' && !(await loadPlan(env)).goal.hr, "power only indoors is saved, and the plan stays on power");
+    assert(store.get("watts:rideby") === '{"meter":true,"by":"power","in":true}' && !(await loadPlan(D1.wrap(env))).goal.hr, "power only indoors is saved, and the plan stays on power");
     html = await (await req("/watts-next/settings")).text();
     assert(/name="meter" value="in" checked/.test(html) && html.includes('id="ftpw"') && html.includes("Power indoors only"), "Settings shows it, with the FTP");
-    const ride = (await loadPlan(env)).weeks.flatMap((w) => w.sessions).find((s) => s.status === "planned" && s.date >= day && !/^run-/.test(s.workoutId) && (Date.parse(s.date) - Date.parse(day)) / 864e5 < 7);
+    const ride = (await loadPlan(D1.wrap(env))).weeks.flatMap((w) => w.sessions).find((s) => s.status === "planned" && s.date >= day && !/^run-/.test(s.workoutId) && (Date.parse(s.date) - Date.parse(day)) / 864e5 < 7);
     assert(ride, "a planned ride to switch");
     html = await (await req("/watts-next/day/" + ride.date)).text();
     assert(/value="in" aria-pressed="true"/.test(html), "the day page has the switch, on indoors");
@@ -4047,10 +4045,10 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     await post("/watts-next/day/" + ride.date, { action: "place", at: "out" });
     assert(evs().length === 1 && / HR\b|LTHR|freeride/.test(evs()[0].description), "one ride by heart rate: only that one is sent again");
     html = await (await req("/watts-next/day/" + ride.date)).text();
-    assert(/value="out" aria-pressed="true"/.test(html) && !/\d W</.test(html.split('id="move"')[0]) && !(await loadPlan(env)).goal.hr, "its page shows bpm, the plan stays on watts");
+    assert(/value="out" aria-pressed="true"/.test(html) && !/\d W</.test(html.split('id="move"')[0]) && !(await loadPlan(D1.wrap(env))).goal.hr, "its page shows bpm, the plan stays on watts");
     await post("/watts-next/settings/ride", { meter: "no" });
     html = await (await req("/watts-next/day/" + ride.date)).text();
-    assert(!html.includes(`name="at"`) && !(await loadPlan(env)).rideAt?.[ride.date] && (await post("/watts-next/day/" + ride.date, { action: "place", at: "in" })).headers.get("location").includes("err="), "no switch without a power meter");
+    assert(!html.includes(`name="at"`) && !(await loadPlan(D1.wrap(env))).rideAt?.[ride.date] && (await post("/watts-next/day/" + ride.date, { action: "place", at: "in" })).headers.get("location").includes("err="), "no switch without a power meter");
     await post("/watts-next/settings/ride", { meter: "yes", rideby: "power" });
     // Riders from before this get a "New" card on Today until they choose.
     store.delete("watts:rideby");
@@ -4090,7 +4088,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const saveFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => (String(url).endsWith("/sport-settings") ? Response.json([{ types: ["Ride"], ftp: 230, lthr: 186 }, { types: ["Run"], lthr: null }]) : saveFetch(url, init));
   store.delete("watts:athlete");
-  const ai = await athleteInfo(env, { cred: "ownerkey", name: "x" });
+  const ai = await athleteInfo(D1.wrap(env), { cred: "ownerkey", name: "x" });
   globalThis.fetch = saveFetch;
   assert(ai.runLthr === 186, "an LTHR set only on the ride settings is used for runs");
   store.delete("watts:athlete");
@@ -4388,7 +4386,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const steps = (reps, min, p, wu = 12) => [{ minutes: wu, from_percent: 45, to_percent: 75 }, { repeat: reps, steps: [{ minutes: min, percent: p }, { minutes: 4, percent: 55 }] }, { minutes: 8, from_percent: 60, to_percent: 40 }];
   const L = { calls: 0, seq: [], msgs: [] };
   const env = { USERS, AI_COOLDOWN_MS: 0, WORKERS_CHAT_MODEL: "@cf/meta/llama-4-scout-17b-16e-instruct", AI: { run: async (m, input) => (L.msgs.push(input.messages), { response: "", tool_calls: [L.seq[Math.min(L.calls++, L.seq.length - 1)]] }) } };
-  const say = async (seq, ...texts) => ((L.calls = 0), (L.seq = seq), (L.msgs = []), coachChat(env, JSON.parse(JSON.stringify(pl)), pl.start, { ftp: 230 }, texts.map((text, i) => ({ role: i % 2 ? "model" : "user", text }))));
+  const say = async (seq, ...texts) => ((L.calls = 0), (L.seq = seq), (L.msgs = []), coachChat(D1.wrap(env), JSON.parse(JSON.stringify(pl)), pl.start, { ftp: 230 }, texts.map((text, i) => ({ role: i % 2 ? "model" : "user", text }))));
   const build = (reps, min, p) => ({ name: "build_workout", arguments: { date: pl.start, sport: "ride", name: "Coach special", steps: steps(reps, min, p) } });
   let out = await say([build(3, 11, 82), { name: "set_ride", arguments: { date: pl.start, workout_id: "tempo-3x10" } }], "give me a tempo ride for today");
   assert(L.calls === 2 && JSON.stringify(L.msgs[1]).includes("use the library") && out.draft?.workoutId === "tempo-3x10", "a plain ask: building is sent back with the closest library rides, and the one picked is shown");
@@ -4407,7 +4405,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const { draftForHistory, reviseDraft } = await import("./src/watts/photo.js");
   const lib = { from: "coach", kind: "ride", workoutId: "tempo-3x10", name: "Tempo 3×10", date: pl.start, status: "pending", steps: workoutById("tempo-3x10").steps };
   L.calls = 0;
-  assert((await reviseDraft(env, lib, "something easier", pl.start)) === null && L.calls === 0 && draftForHistory(lib).includes("set_ride showed the library's \"Tempo 3×10\" (tempo-3x10"), "another workout instead of a library preview goes to the coach, not to a rewrite of its steps");
+  assert((await reviseDraft(D1.wrap(env), lib, "something easier", pl.start)) === null && L.calls === 0 && draftForHistory(lib).includes("set_ride showed the library's \"Tempo 3×10\" (tempo-3x10"), "another workout instead of a library preview goes to the coach, not to a rewrite of its steps");
 }
 {
   // Gemma copied the chat history's note about a built workout into its answer instead of calling build_workout
@@ -4447,15 +4445,15 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     return Response.json(settings.find((x) => String(x.id) === m[1]));
   };
   store.delete("watts:athlete");
-  let ai = await athleteInfo(env, { cred: "ownerkey", name: "x" });
+  let ai = await athleteInfo(D1.wrap(env), { cred: "ownerkey", name: "x" });
   assert(ai.runHr.from === "run" && ai.runHr.max[0] === 157 && ai.runHr.names[1] === "Aerobic", "the Run settings' zones are read");
   settings = [settings[0], { types: ["Run"], lthr: 186 }];
   store.delete("watts:athlete");
-  ai = await athleteInfo(env, { cred: "ownerkey", name: "x" });
+  ai = await athleteInfo(D1.wrap(env), { cred: "ownerkey", name: "x" });
   assert(ai.runHr.from === "ride" && ai.runHr.max[0] === 149, "without run zones, the ride's");
   settings = [{ types: ["Ride"], ftp: 230 }, { types: ["Run"], lthr: 186 }];
   store.delete("watts:athlete");
-  ai = await athleteInfo(env, { cred: "ownerkey", name: "x" });
+  ai = await athleteInfo(D1.wrap(env), { cred: "ownerkey", name: "x" });
   assert(ai.runHr === null, "with none, no zones (then % of LTHR)");
   settings = [{ id: 1, types: ["Ride"], ftp: 230 }, { id: 2, types: ["Run"], lthr: 186, hr_zones: Z.max, hr_zone_names: Z.names }];
   store.delete("watts:athlete");
@@ -4469,18 +4467,18 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(html.includes("Z2 Aerobic (151-162 bpm)") && html.includes("Your own zones, set here.") && html.includes('name="z2" value="162"') && html.includes("Your earlier zones (7 zones)"), "settings show your own zones and a way back to Intervals.icu's");
   const { thresholds } = await import("./src/watts/owner.js");
   const { athleteInfo: ai2 } = await import("./src/watts/owner.js");
-  const th = thresholds(await ai2(env, { cred: "ownerkey", name: "x" }));
+  const th = thresholds(await ai2(D1.wrap(env), { cred: "ownerkey", name: "x" }));
   assert(th.hrZones.max[1] === 162 && toIntervalsText(wb("run-easy-50").steps, { sport: "run", by: "hr", hrZones: th.hrZones, pace: 1000 / 270 }).includes("Z2 HR"), "workouts use your own zones, which Intervals.icu has too");
   // Changed in Intervals.icu since: the rider's pick is still used here, and Settings offers to write it again.
   settings = [settings[0], { ...settings[1], hr_zones: Z.max }];
   store.delete("watts:athlete");
-  const th2 = thresholds(await ai2(env, { cred: "ownerkey", name: "x" }));
+  const th2 = thresholds(await ai2(D1.wrap(env), { cred: "ownerkey", name: "x" }));
   assert(th2.hrZones.from === "watts" && th2.hrZones.lthr === 186 && (await (await req("/watts-next/settings")).text()).includes("Intervals.icu has other zones"), "zones that differ from Intervals.icu's are shown as such");
   const own = toIntervalsText(wb("run-easy-50").steps, { sport: "run", by: "hr", hrZones: th2.hrZones, pace: 1000 / 270 });
   assert(own.includes("81-87% LTHR") && !own.includes("Z2 HR"), "your own zones go to Intervals.icu as % of LTHR (151-162 bpm at LTHR 186), since its Z2 is different");
   const { loadPlan } = await import("./src/watts/sync.js");
   store.set("watts:plan", JSON.stringify({ goal: { type: "fitness" }, weeks: [], days: {} }));
-  assert((await loadPlan(env)).runHr?.from === "watts", "and so does the plan sync");
+  assert((await loadPlan(D1.wrap(env))).runHr?.from === "watts", "and so does the plan sync");
   store.delete("watts:plan");
   r = await post("/watts-next/settings/hrzones", { z1: "150", z2: "140", z3: "172", z4: "182", z5: "188", z6: "195", z7: "205" });
   assert(r.headers.get("location").includes("hr=bad") && JSON.parse(store.get("watts:hrzones")).max[1] === 162, "zones that don't go up are refused");
@@ -4514,7 +4512,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     await post("/watts-next/settings/hrzones", five);
     assert(picked().model === "5" && !picked().max, "saving the model's own numbers keeps just the model");
     await post("/watts-next/settings/hrzones", { ...five, b1: "145" });
-    const kept = await ai2(env, { cred: "ownerkey", name: "x" });
+    const kept = await ai2(D1.wrap(env), { cred: "ownerkey", name: "x" });
     assert(kept.myHr.model === "5" && ownZones(kept, "ride").max[0] === 145 && ownZones(kept, "run").max[0] === 157 && settings[0].hr_zones[0] === 145, "a number changed by hand is kept, for rides only");
     // A failed write: nothing changes, here or there.
     const was = [store.get("watts:hrzones"), JSON.stringify(settings)];
@@ -4546,21 +4544,21 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
       const { settingsPage } = await import("./src/watts/settingspage.js");
       const owner = { cred: "ownerkey", name: "x", athleteId: "i1", garminKey: "good-garmin-key", garminSavedAt: "2026-12-01T00:00:00Z" };
       const page = async (athlete) => (await settingsPage({ env, base: "/watts-next", url: new URL(O + "/watts-next/settings"), owner, athlete, isOwner: false })).text();
-      const now = await ai2(env, owner);
+      const now = await ai2(D1.wrap(env), owner);
       html = await page(now);
       assert(html.includes("Sync from Garmin") && html.includes("Syncing from Garmin") && html.includes('<option value="garmin"'), "with a key: the button, with the loading overlay, and a choice in the menu");
       const rec = { model: "garmin", max: gz.run, ride: gz.ride, at: "2026-12-22T10:00:00.000Z" };
       const { pushZones, restoreZones } = await import("./src/watts/hrsync.js");
-      await pushZones(env, "ownerkey", now, rec);
+      await pushZones(D1.wrap(env), "ownerkey", now, rec);
       assert(settings[0].hr_zones.join() === "155,165,174,182,208" && settings[1].hr_zone_names[0] === "Warm up", "Garmin's zones are written to Intervals.icu");
-      const synced = await ai2(env, owner);
+      const synced = await ai2(D1.wrap(env), owner);
       html = await page(synced);
       assert(synced.myHr.model === "garmin" && !html.includes("Sync from Garmin<") && html.includes("as last synced"), "synced: no button");
       const other = { ...gz, ride: [150, 165, 174, 182, 208] };
       assert(!garminSynced(synced, { zones: other, at: "2026-12-23T05:00:00.000Z" }) && garminSynced(synced, { zones: other, at: "2026-12-22T05:00:00.000Z" }) && garminSynced(synced, { zones: gz, at: "2026-12-23T05:00:00.000Z" }), "changed in Garmin since the sync: the button is back; an older reading doesn't count");
       await post("/watts-next/settings/hrzones", Object.fromEntries([...gz.run.map((v, i) => ["z" + (i + 1), v]), ...gz.ride.map((v, i) => ["b" + (i + 1), v])]));
       assert(picked().model === "garmin", "saving Garmin's numbers unchanged keeps them Garmin's");
-      await restoreZones(env, "ownerkey");
+      await restoreZones(D1.wrap(env), "ownerkey");
       assert(settings[0].hr_zones.length === 7 && !store.has("watts:hrzones"), "and the zones from before can be put back");
     }
     const z = { h: [100, 200, 300, 40, 30, 20, 10], hTop: [149, 166, 173, 185, 190, 196] };
@@ -4632,7 +4630,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   };
   const realNow = Date.now;
   Date.now = () => Date.parse("2026-12-04T05:30:00Z");
-  const snap = await garminSnapshot(env, rider, T);
+  const snap = await garminSnapshot(D1.wrap(env), rider, T);
   Date.now = realNow;
   assert(snap.bb.now === 88 && snap.bb.high === 88 && snap.bb.overnight === 65 && snap.bb.low <= 25 && snap.bb.points.length > 30 && snap.bb.sleep[1] > snap.bb.sleep[0], "Body Battery: now, today's high, overnight charge, low and the 24 h line");
   assert(snap.bb.acts.length === 1, "the activity inside the Body Battery window is marked");
@@ -4646,7 +4644,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
       { date: T, startTimestampGMT: "2026-12-03T22:00:00.0", startTimestampLocal: "2026-12-04T00:00:00.0", bodyBatteryValuesArray: [[Date.parse("2026-12-03T22:00:00Z"), 28], [Date.parse("2026-12-04T05:00:00Z"), 90]], bodyBatteryActivityEvent: [ev("SLEEP", "2026-12-03T21:30:00.0", 450, 62), ev("STRESS", "2026-12-03T09:00:00.0", 60, -7)] },
     ];
     Date.now = () => Date.parse("2026-12-04T05:30:00Z");
-    const s2 = await garminSnapshot(env, rider, T);
+    const s2 = await garminSnapshot(D1.wrap(env), rider, T);
     Date.now = realNow;
     GARMIN.data["/wellness-service/wellness/bodyBattery"] = saved;
     // Window 2026-12-03 05:00 → 12-04 05:00: yesterday's 05:00, 10:00 and 20:00 readings, then today's two.
@@ -4665,7 +4663,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(snap.ftp?.w === 221 && snap.ftp.d === "2026-11-20" && GARMIN.paths.filter((x) => x.startsWith("/activity-service/activity/")).length === 1, "FTP from the latest ride recorded on a Garmin device (not app rides)");
   {
     GARMIN.paths = [];
-    const again = await garminSnapshot(env, rider, T);
+    const again = await garminSnapshot(D1.wrap(env), rider, T);
     assert(again.ftp?.w === 221 && !GARMIN.paths.some((x) => x.startsWith("/activity-service/activity/")), "the ride's FTP is read once and kept");
   }
   {
@@ -4797,8 +4795,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const { render: rnd2 } = await import("./src/watts/jsx.js");
   const rideSummary = (s, te) => rnd2(DW({ s, te, trace: null }));
   const scoped = { ...env, USERS: { ...USERS } };
-  await putTE(env, snap);
-  const te3 = await getTE(env, "2026-12-03");
+  await putTE(D1.wrap(env), snap);
+  const te3 = await getTE(D1.wrap(env), "2026-12-03");
   assert(te3.length === 1 && te3[0].te === 4 && te3[0].label === "LACTATE_THRESHOLD", "yesterday's training effect is kept for its day page");
   assert(teFor(te3, { start: "2026-12-03T18:34:00" })?.id === 1 && teFor(te3, { start: "2026-12-03T07:00:00" }) === null && teFor(te3, { name: "Tempo 3×10" })?.id === 1 && teFor(te3, { sport: "ride" })?.id === 1 && teFor(te3, { sport: "run" }) === null, "activities match by start time, else name, else the day's biggest ride");
   const line = teLine({ te: 3.4, ate: 2.8, label: "TEMPO", load: 166.3, teMsg: "IMPROVING_AEROBIC_FITNESS_2" });
@@ -4917,7 +4915,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const base = { USERS, AI: { run: async () => ({ response: "x" }) }, AI_COOLDOWN_MS: 0, COACH_TIME_SCALE: 0.05 };
   const ids = (job, e) => aiSteps(e, job).map((st) => stepName(st)).join(" > ");
   assert(ids("chat", base) === "Gemma 4 > Llama 4 Scout", "no Anthropic key: the chat chain is as before");
-  const ek = { ...base, ANTHROPIC_API_KEY: "sk-test" };
+  const ek = D1.wrap({ ...base, ANTHROPIC_API_KEY: "sk-test" });
   assert(ids("chat", ek) === "Claude Haiku 5.5 > Gemma 4 > Llama 4 Scout", "with the key, Claude Haiku 5.5 answers first and the free models stay behind it");
   assert(!ids("background", base).includes("Claude"), "no Anthropic key: background jobs use only the free models");
   assert(ids("background", ek) === "Llama 4 Scout > Claude Haiku 5.5 > Gemma 4", "with a key, Llama 4 Scout still writes Today's note, the morning review and plan builds; Claude Haiku 5.5 takes over when it fails");
@@ -5208,7 +5206,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(ph.physio && ph.own.physio && toDraft({ ...o, exercises: ["Pigeon 2x60s", "Cobra 2x30s"] }, t0, 250).gym === "mobility", "board: a physio's list is a physio session, stretches are mobility");
   assert(toDraft({ kind: "strength", exercises: [], lines: [] }, t0, 250).error, "board: nothing read, nothing shown");
   const had = store.get("watts:gym"), p = generatePlan(parseGoalForm(form({ type: "ftp", level: "intermediate", day2: "60", day4: "60", day6: "120", strength: "1" }), t0), t0);
-  const got = await saveDraft({ env: { USERS }, owner: null }, p, d, t0, t0);
+  const got = await saveDraft({ env: D1.wrap({ USERS }), owner: null }, p, d, t0, t0);
   assert(/Your sessions/.test(got.text) && p.gym[t0][0].own.own.length === 5 && /^my-/.test(p.gym[t0][0].id) && JSON.parse(store.get("watts:gym"))[0].id === p.gym[t0][0].id, "board: saved on the day and with the athlete's own sessions");
   had == null ? store.delete("watts:gym") : store.set("watts:gym", had);
 }
@@ -5850,11 +5848,11 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const eased = mk([{ date: T, workoutId: "end-60", status: "planned", original: "ss-2x20" }], { readiness: slept });
   store.set("watts:plan", JSON.stringify(eased));
   sent.length = 0;
-  assert(!(await tell.tellChange(env, eased, was, T, "Europe/Vilnius", 5)) && sent.length === 0 && JSON.parse(store.get("watts:push")).pending, "change: held back before 6 in the morning");
-  assert((await tell.tellPending(env, T, "Europe/Vilnius", 9)) && (await open(sent[0].body)).title === "Short night, new plan" && !JSON.parse(store.get("watts:push")).pending, "change: and sent by the next run");
-  assert(!(await tell.tellChange(env, eased, was, T, "Europe/Vilnius", 9)) && sent.length === 1, "change: the same change is sent once");
-  await tell.tellChange(env, { ...eased, weeks: mk([{ date: T, workoutId: "rec-30", status: "planned" }]).weeks }, was, T, "Europe/Vilnius", 5);
-  assert(!(await tell.tellPending(env, T, "Europe/Vilnius", 9)) && sent.length === 1 && !JSON.parse(store.get("watts:push")).pending, "change: a held message that's out of date is dropped");
+  assert(!(await tell.tellChange(D1.wrap(env), eased, was, T, "Europe/Vilnius", 5)) && sent.length === 0 && JSON.parse(store.get("watts:push")).pending, "change: held back before 6 in the morning");
+  assert((await tell.tellPending(D1.wrap(env), T, "Europe/Vilnius", 9)) && (await open(sent[0].body)).title === "Short night, new plan" && !JSON.parse(store.get("watts:push")).pending, "change: and sent by the next run");
+  assert(!(await tell.tellChange(D1.wrap(env), eased, was, T, "Europe/Vilnius", 9)) && sent.length === 1, "change: the same change is sent once");
+  await tell.tellChange(D1.wrap(env), { ...eased, weeks: mk([{ date: T, workoutId: "rec-30", status: "planned" }]).weeks }, was, T, "Europe/Vilnius", 5);
+  assert(!(await tell.tellPending(D1.wrap(env), T, "Europe/Vilnius", 9)) && sent.length === 1 && !JSON.parse(store.get("watts:push")).pending, "change: a held message that's out of date is dropped");
 
   // A new best: only against enough rides, and only when nothing was better for 8 weeks.
   const past = Array.from({ length: 12 }, (_, i) => ({ id: "o" + i, start_date_local: `2026-${String(11 - Math.floor(i / 2)).padStart(2, "0")}-1${i % 2}T10:00:00`, watts: [400, 300, 200, 180, 160] }));
@@ -5868,7 +5866,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(tell.bestMessage(curve([300, 200, 190, 170]), T) === null && tell.bestMessage(curve([999, 999, 999, 999], past.slice(0, 5)), T) === null, "best: nothing for an ordinary ride, or with few rides to compare");
   curves = curve([300, 200, 268, 170]);
   sent.length = 0;
-  assert((await tell.tellBest(env, { cred: "k" }, T, null)) && !(await tell.tellBest(env, { cred: "k" }, T, null)) && sent.length === 1, "best: sent once per ride");
+  assert((await tell.tellBest(D1.wrap(env), { cred: "k" }, T, null)) && !(await tell.tellBest(env, { cred: "k" }, T, null)) && sent.length === 1, "best: sent once per ride");
 
   // The week.
   const S = "2026-12-27";
@@ -5889,13 +5887,13 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   store.set("watts:plan", JSON.stringify(plan2(true)));
   sent.length = 0;
   MOCKA = acts;
-  assert((await tell.tellWeek(env, { cred: "k" }, S, null)) && !(await tell.tellWeek(env, { cred: "k" }, S, null)) && sent.length === 1, "week: sent once");
+  assert((await tell.tellWeek(D1.wrap(env), { cred: "k" }, S, null)) && !(await tell.tellWeek(env, { cred: "k" }, S, null)) && sent.length === 1, "week: sent once");
 
   // Switches, dropped devices and signing out.
   r = await post("/watts-next/settings/push", { change: "1" });
   assert(r.status === 303 && JSON.stringify(JSON.parse(store.get("watts:push")).off) === '["best","week"]', "push: kinds can be turned off");
   curves.curves[0].id = "new2";
-  assert(!(await tell.tellBest(env, { cred: "k" }, T, null)) && sent.length === 1, "push: a kind that's off isn't sent");
+  assert(!(await tell.tellBest(D1.wrap(env), { cred: "k" }, T, null)) && sent.length === 1, "push: a kind that's off isn't sent");
   answer = 410;
   assert((await (await json("/watts-next/push/test", dev)).json()).gone && JSON.parse(store.get("watts:push")).subs.length === 0, "push: a device the browser dropped is forgotten");
   answer = 201;
@@ -5948,10 +5946,10 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     MOCKW = [...Array.from({ length: 20 }, (_, i) => ({ id: day(i - 20), hrv: 60, restingHR: 48, sleepSecs: 28000 })), { id: d, hrv: 45, restingHR: 50, sleepSecs: 5 * 3600 }];
     sent.length = 0;
     const envNoAI = { USERS };
-    await tell.runAndTell(envNoAI, { cred: "k" }, d, tz, { force: true });
+    await tell.runAndTell(D1.wrap(envNoAI), { cred: "k" }, d, tz, { force: true });
     const m = sent.length && (await open(sent[0].body));
     assert(sent.length === 1 && /new plan|today/.test(m.title) && m.body.includes(hard.name) && /of sleep/.test(m.body), "change: a bad night in the morning run reaches the phone: " + m.title + " / " + m.body);
-    await tell.runAndTell(envNoAI, { cred: "k" }, d, tz, { force: true });
+    await tell.runAndTell(D1.wrap(envNoAI), { cred: "k" }, d, tz, { force: true });
     assert(sent.length === 1, "change: the second morning run says nothing new");
   }
   // The reminders (reminders.ts): off until turned on, one message in the morning, at most two a day.
@@ -5961,7 +5959,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const { strainOf } = await import("./src/watts/adapt.js");
     const { MORE_KINDS } = push;
     const plus = (d, k) => new Date(Date.parse(d + "T12:00:00Z") + k * 864e5).toISOString().slice(0, 10);
-    const Y = plus(T, -1), tz = "UTC", noAI = { USERS };
+    const Y = plus(T, -1), tz = "UTC", noAI = D1.wrap({ USERS });
     const sub = { endpoint: dev.endpoint, ...dev.keys, at: "" };
     const setPush = (x = {}) => store.set("watts:push", JSON.stringify({ subs: [sub], on: [...MORE_KINDS], ...x }));
     const pushNow = () => JSON.parse(store.get("watts:push"));

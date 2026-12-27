@@ -23,9 +23,9 @@ import { mcpLink } from "./bridge/mcp.js";
 import { wattsLink } from "./bridge/watts.js";
 import { BASE_PATH, MCP_BASE } from "./config.js";
 import { answerConnector } from "./connector.js";
-import { copyState, copyStep } from "./db/copy.js";
+import { cleanState, cleanStep, nothingToClean } from "./db/kvclean.js";
 import { migrate, upToDate } from "./db/migrate.js";
-import { copyDone, readRows, tidy, wattsStore } from "./db/store.js";
+import { readRows, tidy, wattsStore } from "./db/store.js";
 import { finishIntervalsSignIn } from "./intervals/oauth.js";
 import { liveAnswer, wantsLive } from "./watts/live.js";
 import { scheduledWatts } from "./watts/cron.js";
@@ -39,48 +39,43 @@ import { backupStep } from "./db/backup.js";
 import { sorry } from "./sorry.js";
 import { video } from "./video.js";
 import { withHeaders } from "./headers.js";
-import { withOldNames } from "./db/oldnames.js";
 import type { Env } from "./types.js";
 
 // With the Watts Next database, its records are read and saved there; the rest of env.USERS is KV as before.
-const withDb = (env: Env, ctx?: ExecutionContext): Env => {
-  if (!env.USERS) return env;
-  const kv = withOldNames(env.USERS);
-  return { ...env, USERS: env.WATTS_DB ? wattsStore(kv, env.WATTS_DB, ctx) : kv };
-};
+const withDb = (env: Env): Env => (env.USERS && env.WATTS_DB ? { ...env, USERS: wattsStore(env.USERS, env.WATTS_DB) as any } : env);
 
 // Both sides with a way to the other (src/bridge/links.ts). The connector is its own Worker where wrangler.toml binds one
 // as MCP; everywhere else (previews, tests, and until it has moved) it runs in here.
 export function joined(env: Env, ctx?: ExecutionContext): Env {
-  const both = { ...withDb(env, ctx) };
+  const both = { ...withDb(env) };
   both.MCP = env.MCP || mcpLink(both);
   both.WATTS = wattsLink(both, ctx);
   return both;
 }
 
-// Where Watts Next's data is and whether the copy from KV is done. Public, and says nothing about anyone's data.
+// Where Watts Next's data is, and how far deleting its old copies in KV is (kvclean.ts). Public, and says nothing about anyone's data.
 async function storageStatus(env: Env) {
   // jobs: whether the timed jobs run (UptimeRobot looks for "jobs":"ok" here, see README.md).
-  const say = (storage: string, copy: string | null, version?: number, jobs?: string) => Response.json({ storage, copy, version, jobs }, { headers: { "cache-control": "no-store" } });
-  if (!env.WATTS_DB) return say("kv", null);
+  const say = (storage: string, more = {}) => Response.json({ storage, ...more }, { headers: { "cache-control": "no-store" } });
+  if (!env.WATTS_DB) return say("kv");
   try {
-    const s = await copyState(env.WATTS_DB);
+    const s = await cleanState(env);
     const [v] = await readRows(env.WATTS_DB, [{ table: "app_state", id: ["schema"] }]);
-    return say("d1", s?.done ? "done" : s ? "running" : "not started", Number(v) || 1, (await lateJobs(env.WATTS_DB)).length ? "late" : "ok");
+    return say("d1", { version: Number(v) || 1, jobs: (await lateJobs(env.WATTS_DB)).length ? "late" : "ok", oldCopies: s && { done: !!s.done, deleted: s.deleted, left: s.left } });
   } catch (e: any) {
     console.log("database not reachable:", String(e?.message || e));
-    return say("d1", "error");
+    return say("d1", { error: true });
   }
 }
 
 export default {
   // Cron trigger (wrangler.toml [triggers]): the training coach's daily plan update.
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    const db = env.WATTS_DB, kv = withOldNames(env.USERS);
-    // The database's own chores afterwards: more of the copy from KV, and at 03:00 UTC old rows out.
+    const db = env.WATTS_DB;
+    // Afterwards, at 03:00 UTC: old rows out of the database.
     const watching = event.cron === WATCH_CRON;
     const early = new Date(event.scheduledTime || Date.now()).toISOString().slice(11, 13) === "03";
-    const upkeep = () => (db ? copyStep(kv, db).then(() => (early ? tidy(db) : undefined)).catch((e) => report(env, "The database's nightly tidy-up", e)) : undefined);
+    const upkeep = () => (db && early ? tidy(db).catch((e) => report(env, "The database's nightly tidy-up", e)) : undefined);
     const work = async () => {
       const e2 = joined(env, ctx), job = watching ? "watch" : event.cron === HOURLY_CRON ? "hourly" : "morning";
       try {
@@ -128,7 +123,7 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
   const coach = wattsRoute(request, env);
   if (coach instanceof Response) return coach;
   if (coach) {
-    if (env.WATTS_DB && !copyDone(env.WATTS_DB)) ctx?.waitUntil?.(copyStep(withOldNames(env.USERS), env.WATTS_DB).catch((e) => report(env, "Copying to the database", e)));
+    if (env.WATTS_DB && !nothingToClean(env.WATTS_DB)) ctx?.waitUntil?.(cleanStep(env).catch((e) => report(env, "Deleting old copies from KV", e)));
     if (env.WATTS_DB && !upToDate(env.WATTS_DB)) ctx?.waitUntil?.(migrate(env.WATTS_DB).catch((e) => report(env, "Updating the database's tables", e)));
     if (coach.path === "/storage") return storageStatus(env);
     env = joined(env, ctx);
