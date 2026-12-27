@@ -58,6 +58,6 @@ export function icuSnapshot(days: any, today: Day, ready: any = null) {
     out.form = { now: Math.round(last.ctl - last.atl), ctl: Math.round(last.ctl), atl: Math.round(last.atl), days: fit.map((x) => [x.id, r1(x.ctl - x.atl)]) };
   }
   if (!["sleep", "hrv", "rhr", "form"].some((k) => out[k])) return null;
-  if (ready?.hasData) out.ready = { score: ready.score, band: ready.band, reasons: ready.reasons };
+  if (ready?.hasData) out.ready = { score: ready.score, band: ready.band, reasons: ready.reasons, ...(ready.noBody ? { noBody: true, checkin: ready.checkin || null } : {}) };
   return out;
 }

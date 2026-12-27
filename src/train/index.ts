@@ -18,7 +18,7 @@ import { exercisePage, exercisesPage, figureHtml, buildPage, gymLibraryPage, ses
 import { logChanges } from "./adapt.js";
 import { dailyQuestion, learnAction, learnPage, learnSport, lessonFor, loadLearn, sawLearn, startLearning, testAction, waitingTest } from "./learn.js";
 import { lastDone } from "./practice.js";
-import { keepWatts, learnNews, rideNews, setupNews } from "./news.js";
+import { keepWatts, learnNews, rideNews, setupNews, sleepNews, wearNews } from "./news.js";
 import { garminOffNews, sawGarminOff, setGarminOff } from "./garminoff.js";
 import { keyPage, setupGuide } from "./setup.js";
 import { connectPage } from "./connectguide.js";
@@ -29,7 +29,8 @@ import { historyPrev, historyScan, loadSuggest, prefsFromForm, saveSuggest, sugg
 import { dailyHome, setupPage } from "./suggestpage.js";
 import { GARMIN_MODEL, garminZones, modelById, modelZones, ownZones, validZones } from "./hrmodels.js";
 import { pushZones, restoreZones, withMax } from "./hrsync.js";
-import { athleteInfo, getOwner, refreshAthlete, rideByOf, rideHrZones, riderFor, runHrZones, setMyPace, setOwner, setRideBy, setRunBy, thresholds } from "./owner.js";
+import { athleteInfo, getOwner, refreshAthlete, rideByOf, rideHrZones, riderFor, runHrZones, setMyPace, setOwner, setRideBy, setRunBy, thresholds, wearsOf } from "./owner.js";
+import { SLEPT, saveWear, sleepIn, wearQuestion } from "./wear.js";
 import { SPORTS, parsePace, parseTime, sportOf, thresholdFromRace } from "./sport.js";
 import { homeWithPlan } from "./todaypage.js";
 import { changeThisWeek, changeWeek, thisWeekPage, createPlan, weekPage, endPlan, newPlanPage, noPlanHome, planPage, setAiDaily, syncNow } from "./planpages.js";
@@ -84,7 +85,7 @@ const DAILY = "Updating a plan for today", MORNING = "The morning update of a pl
 const PUBLIC_GET = new Set(["/offline", "/connect", "/figure.js", "/skel.js", "/sw.js", "/manifest.webmanifest"]);
 // What every page reads: the plan and the settings loadPlan reads with it, the athlete info, the phone tabs (side
 // nav) and the owner's saved Claude key.
-const PAGE_KEYS = ["train:plan", "train:athlete", "train:runpace", "train:runby", "train:rideby", "train:hrzones", "train:tabs", "train:claude-key"];
+const PAGE_KEYS = ["train:plan", "train:athlete", "train:runpace", "train:runby", "train:rideby", "train:hrzones", "train:wear", "train:tabs", "train:claude-key"];
 
 // And what each page reads on top. day: today where the rider is; a wrong guess only costs a read.
 function pageKeys(path: string, day: string) {
@@ -367,7 +368,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
       ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
       plan && garminFor(owner) ? getSnapshot(env, today) : null,
-      plan ? getIcuSnap(env, today) : null,
+      getIcuSnap(env, today),
       plan && garminFor(owner) ? getTE(env, today) : null,
       plan && garminFor(owner) ? getThrSkip(env) : null,
       plan ? guideFor({ plan }) : null,
@@ -381,7 +382,7 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
     ]);
     const lesson = lessonFor(learn, plan, today, athlete);
     // ... or what's new since an earlier rider joined (news.tsx), when nothing else asks for attention.
-    const news = (how: any) => (owner && !lesson && !tested ? rideNews(ctx, how) || learnNews(ctx, learn) || (keysTold ? null : setupNews(ctx)) : null);
+    const news = (how: any) => (owner && !lesson && !tested ? rideNews(ctx, how) || wearNews(ctx, icu) || sleepNews(ctx, icu) || learnNews(ctx, learn) || (keysTold ? null : setupNews(ctx)) : null);
     // The question of the day comes last: only when nothing else is there to read or answer.
     const daily = (sport: "ride" | "run", other: unknown) => (lesson || tested || other || updating ? null : dailyQuestion(learn, sport, ctx.thr, today));
     if (!plan) {
@@ -457,21 +458,25 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/plan/new" && method === "GET") {
     const plan = await loadPlan(env);
     // First plan: the form is filled in from the last 90 days on Intervals.icu.
-    const hist = !plan && owner ? await history(owner, today) : null;
-    return newPlanPage(base, today, "", hist ? historyPrev(hist) : null, plan, hasCoachAI(env), hist, athlete, !plan && !ctx.isOwner && !!(await loadStart(env)));
+    const starting = !plan && !ctx.isOwner && !!(await loadStart(env));
+    const [hist, wear] = await Promise.all([!plan && owner ? history(owner, today) : null, wearQuestion(ctx, today, starting)]);
+    return newPlanPage(base, today, "", hist ? historyPrev(hist) : null, plan, hasCoachAI(env), hist, athlete, starting, wear);
   }
   if (path === "/suggest/setup" && method === "GET") {
     const st = await loadSuggest(env);
-    return setupPage(ctx, st, !st.prefs && owner ? await history(owner, today) : null, "", !st.prefs && !ctx.isOwner && !!(await loadStart(env)));
+    const starting = !st.prefs && !ctx.isOwner && !!(await loadStart(env));
+    const [hist, wear] = await Promise.all([!st.prefs && owner ? history(owner, today) : null, wearQuestion(ctx, today, starting)]);
+    return setupPage(ctx, st, hist, "", starting, wear);
   }
   if (path === "/suggest/setup" && method === "POST") {
     const st = await loadSuggest(env);
     const form = await readForm(request);
     const prefs = prefsFromForm(form);
-    if ("error" in prefs) return setupPage(ctx, st, null, prefs.error);
+    if ("error" in prefs) return setupPage(ctx, st, null, prefs.error, false, form.get("wear") ? { now: wearsOf(form.get("wear")) } : null);
     // What rides go by, when this rider does any.
     const ride = prefs.sport === "run" ? null : rideByOf(form);
     if (ride) await setRideBy(env, ride);
+    await saveWear(env, form);
     if ((ride?.by || athlete?.rideBy) === "hr") prefs.hr = true;
     if (!st.prefs && howOf(form) === "new") await startLearning(env, today).catch(() => null);
     st.prefs = prefs;
@@ -527,10 +532,16 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/checkin" && method === "POST") {
     const form = await readForm(request);
     // The slider's words post "pick"; the slider itself posts "feel", counted only once it was moved ("set" = 1).
-    const feel = Number(form.get("pick") || (form.get("set") === "0" ? 0 : form.get("feel")));
+    const feel = Number(form.get("pick") || (form.get("set") === "0" ? 0 : form.get("feel"))), slept = Number(form.get("slept"));
     const prev: any = (await getCheckin(env, today)) || {};
-    await putCheckin(env, today, { feel: feel >= 1 && feel <= 5 ? feel : prev.feel || null, sick: form.get("sick") === "1", at: new Date().toISOString() });
+    await putCheckin(env, today, { feel: feel >= 1 && feel <= 5 ? feel : prev.feel || null, ...(SLEPT[slept] ? { slept } : prev.slept ? { slept: prev.slept } : {}), sick: form.get("sick") === "1", at: new Date().toISOString() });
     if (!ctx.isOwner) await markStep(env, "checkin").catch(() => null);
+    // Daily suggestions (riders without a watch check in there): picked again, unless it's sent or one they chose.
+    const st = await loadSuggest(env), pick = st.picks[today];
+    if (pick && !pick.sent && !pick.seed && !pick.gym && !pick.back && !(await loadPlan(env))) {
+      delete st.picks[today];
+      await saveSuggest(env, st, today);
+    }
     if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: waitBudget(env) }).catch((e) => report(env, DAILY, e));
     return redirect(base + "/");
   }
@@ -732,6 +743,13 @@ async function signedIn(request: any, env: Env, base: string, path: string, exec
   if (path === "/settings" && method === "GET") return settingsPage({ ...ctx, today });
   if (path === "/settings/delete" && method === "POST" && !ctx.isOwner) return deleteMyData(request, ctx);
   if (path === "/settings/ride" && method === "POST") return saveRideTargets(ctx, await readForm(request), today);
+  if (path === "/settings/wear" && method === "POST") {
+    const [form, icu] = await Promise.all([readForm(request), getIcuSnap(env, today)]);
+    const seen = sleepIn(icu), to = await saveWear(env, form, seen);
+    if (form.get("back") !== "today") return redirect(`${base}/settings?wear=1#wear`);
+    // They wear one, but nothing comes in: how to connect it.
+    return redirect(base + (to === "night" && !seen ? "/setup#connect" : "/"));
+  }
   if (path === "/settings/pace" && method === "POST") return savePace(ctx, await readForm(request));
   if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await readForm(request));
   if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await readForm(request));
@@ -783,7 +801,7 @@ async function suggestHome(ctx: any, st: any, today: string) {
   const pick = suggestToday(st, recent, ready, checkin, today);
   if (pick !== had) await saveSuggest(ctx.env, st, today);
   const gym = gymToday(st.prefs, pick, recent, ready, checkin, today);
-  return dailyHome(ctx, st, pick, recent, ready, today, gym, gym || pick?.gym ? await loadKit(ctx.env) : null);
+  return dailyHome(ctx, st, pick, recent, ready, today, gym, gym || pick?.gym ? await loadKit(ctx.env) : null, checkin);
 }
 // A library workout as its calendar text: what it is, then its steps.
 const workoutText = (w: Workout, thr: any) => {

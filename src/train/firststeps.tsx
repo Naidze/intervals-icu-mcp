@@ -19,6 +19,7 @@ import { fmtPace, isRideActivity, isRunActivity, paceAt } from "./sport.js";
 import { SYNC_DAYS } from "./sync.js";
 import type { Child } from "./jsx.js";
 import type { Prefs } from "./suggest.js";
+import { noNights } from "./wear.js";
 import type { Env } from "../types.js";
 
 export const START_KEY = "train:start";
@@ -105,6 +106,7 @@ export function setupSteps({ base, owner, athlete, claudeKey, start, plan, sport
   const test = plan ? startSession(plan) : null, ahead = test?.status === "planned";
   const missing = [need.ftp ? (athlete?.rideBy === "hr" || (athlete?.meterIn && athlete.ftp) ? "threshold heart rate" : "FTP") : "", need.pace ? "running pace" : ""].filter(Boolean);
   const numbers = !missing.length;
+  const noWatch = noNights(athlete);
   // Riders' Garmin keys switched off: nothing to add, but a step already ticked stays.
   const hasKey = !!(owner?.garminKey || owner?.garminKept), noGarmin = !!owner?.garminOff && !hasKey && !did("garmin");
   const steps: Step[] = [
@@ -114,7 +116,7 @@ export function setupSteps({ base, owner, athlete, claudeKey, start, plan, sport
       title: "Connect your devices",
       tag: "Needed",
       done: did("device") || sends.length > 0,
-      text: `Connect ${doing === "run" ? "Garmin, COROS, Suunto or another watch" : "Garmin, Wahoo, Zwift, MyWhoosh or another app"}, so your training comes in and your workouts go out.`,
+      text: `Connect ${athlete?.wears === "no" ? "Wahoo, Zwift, MyWhoosh or the app you record with" : doing === "run" ? "Garmin, COROS, Suunto or another watch" : "Garmin, Wahoo, Zwift, MyWhoosh or another app"}, so your training comes in and your workouts go out.`,
       skip: "Done",
     },
     {
@@ -132,9 +134,11 @@ export function setupSteps({ base, owner, athlete, claudeKey, start, plan, sport
     { id: "claude", at: "claude", title: "Add your Anthropic key", tag: "Optional, for a quicker coach", done: did("claude") || !!claudeKey, skipped: !claudeKey, text: "Optional. The free AI is sometimes slow or busy. With your own key the coach chat uses Claude, usually for under $1 a month.", skip: "Skip" },
     { id: "phone", at: "phone", title: "Put it on your phone", tag: "Optional", done: did("phone") || !!push?.subs?.length, text: <PhoneText ua={ua} />, skip: "Done" },
   ];
-  // Daily suggestions have no check-in on Today.
-  if (plan && early("checkin"))
-    steps.push({ id: "checkin", at: "checkin-how", title: "Say how you feel each morning", tag: "On Today", done: did("checkin"), text: "Today's workout can get easier after a bad night.", go: <a class="btn small" href={`${base}/#checkin`} onclick={TO_CHECKIN}>Check in</a>, skip: "Skip" });
+  // The key's numbers come from wearing a Garmin day and night. A step ticked off before stays on the list.
+  if (noWatch && !noGarmin && !hasKey && !did("garmin")) steps.splice(steps.findIndex((s) => s.id === "garmin"), 1);
+  // Daily suggestions have a check-in on Today only for riders without a watch.
+  if ((plan || noWatch) && early("checkin"))
+    steps.push({ id: "checkin", at: "checkin-how", title: "Say how you feel each morning", tag: "On Today", done: did("checkin"), text: noWatch ? "Without a watch, this is how Watts Next knows to go easier on you." : "Today's workout can get easier after a bad night.", go: <a class="btn small" href={`${base}/#checkin`} onclick={TO_CHECKIN}>Check in</a>, skip: "Skip" });
   // Power only indoors: how to switch a ride. Using the switch ticks it off.
   if (athlete?.meterIn && doing !== "run" && early("rides"))
     steps.push({ id: "rides", at: "rides", title: "Switch a ride when you go outside", tag: "On the ride", done: did("rides"), text: `Your rides are set for ${athlete.rideBy === "hr" ? "outdoors, in bpm. On the trainer today? Tap Indoors on the ride and it changes to watts" : "indoors, in watts. Riding outside today? Tap Outdoors on the ride and it changes to bpm"}. Your calendar follows.`, skip: "Got it" });
@@ -272,7 +276,7 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const onlyStrava = (acts: Seen["acts"]) => !!acts && acts.strava > acts.rides + acts.runs;
 /** Whether something is missing that the setup guide helps with. What Intervals.icu didn't answer doesn't count. */
 export const setupMissing = (athlete: any, { acts, body }: Seen) =>
-  (!!acts && !(acts.rides + acts.runs)) || onlyStrava(acts) || !!(body && !body.length) || !!(athlete && !(athlete.ftp || athlete.runPace || athlete.myPace));
+  (!!acts && !(acts.rides + acts.runs)) || onlyStrava(acts) || !!(body && !body.length && !noNights(athlete)) || !!(athlete && !(athlete.ftp || athlete.runPace || athlete.myPace));
 
 /** The setup guide on top of the first page, while something is missing. */
 export const SetupCard = ({ base, seen }: { base: string; seen: Seen }) => (
@@ -336,8 +340,10 @@ export function SeenRows({ base, athlete, seen }: { base: string; athlete: any; 
       )}
       {!seen.body ? null : seen.body.length ? (
         <Item ok title={upper(and(seen.body))}>Your plan can ease off after a bad night.</Item>
+      ) : noNights(athlete) ? (
+        <Item ok title="No watch or ring at night" href={`${base}/settings#wear`} button="Change">Your morning check-in guides your workouts instead.</Item>
       ) : (
-        <Item ok={false} title="No sleep or recovery data yet">Most sports watches send it through Intervals.icu. Without it, your morning check-in guides the plan.</Item>
+        <Item ok={false} title="No sleep or recovery data yet" href={athlete && !athlete.wears ? `${base}/settings#wear` : undefined} button="No watch?">Most sports watches send it through Intervals.icu. Without it, your morning check-in guides the plan.</Item>
       )}
     </section>
   );

@@ -2,7 +2,8 @@
 
 import { SportIcon } from "./sporticon.js";
 import { KnownFields, MeterFields, planNumbers, planRidesBy, targetsOf } from "./ridetargets.js";
-import { rideByOf, setRideBy } from "./owner.js";
+import { rideByOf, setRideBy, wearsOf, type Wears } from "./owner.js";
+import { WearCard, saveWear } from "./wear.js";
 import { addDays, plainDates } from "../util.js";
 import { longDur } from "./graph.js";
 import { ActRow, OpenRow, trainPage } from "./layout.js";
@@ -581,7 +582,7 @@ const Radio = ({ name, value, label, checked, hint = "" }: { name: string; value
   </label>
 );
 
-export function newPlanPage(base: string, today: string, err = "", prev: any = null, plan: any = null, ai = false, hist: History | null = null, athlete: any = null, starting = false) {
+export function newPlanPage(base: string, today: string, err = "", prev: any = null, plan: any = null, ai = false, hist: History | null = null, athlete: any = null, starting = false, askWear: { now: Wears | null } | null = null) {
   const v = (k: string, d = "") => prev?.get(k) ?? d;
   const sport = prev ? (prev.get("sport") === "run" ? "run" : "ride") : plan && isRunGoal(plan.goal) ? "run" : "ride";
   const run = sport === "run";
@@ -610,6 +611,7 @@ export function newPlanPage(base: string, today: string, err = "", prev: any = n
         <div class="card">
           <KnownFields run={run} now={prev?.get("known") || (!starting || (run ? athlete?.runPace || athlete?.myPace : athlete?.ftp) ? "test" : "new")} />
         </div>
+        <WearCard ask={askWear} />
         <div class="card">
           <h2 class="first">What are you training for?</h2>
           <div class="opts" id="ridegoal" hidden={run}>
@@ -732,11 +734,12 @@ export async function createPlan(ctx: any, form: any, today: string) {
   const { env, base, owner, athlete } = ctx;
   const parsed: any = parseGoalForm(form, today);
   const ai = hasCoachAI(env);
-  if (parsed.error) return newPlanPage(base, today, parsed.error, form, null, ai, null, athlete);
+  if (parsed.error) return newPlanPage(base, today, parsed.error, form, null, ai, null, athlete, false, form.get("wear") ? { now: wearsOf(form.get("wear")) } : null);
   const old = await loadPlan(env);
   // A running plan keeps the ride setting as it is, for a ride put on a day by hand.
   const ride = isRunGoal(parsed.goal) ? null : rideByOf(form);
   if (ride) await setRideBy(env, ride);
+  await saveWear(env, form);
   const rideBy = ride?.by || athlete?.rideBy || "power";
   if (rideBy === "hr") parsed.goal.hr = true;
   const plan: any = generatePlan(parsed, today);

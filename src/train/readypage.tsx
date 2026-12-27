@@ -12,6 +12,7 @@ import { NightRow, OfferCard, ReadyRing } from "./cards.js";
 import { Fold, Hero, HeroStats } from "./todaypage.js";
 import { Raw, type Child } from "./jsx.js";
 import { garminSkeleton } from "./skeleton.js";
+import { NoBody, asksFirst, bodyIn, noNights } from "./wear.js";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const hm = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m`;
@@ -439,6 +440,7 @@ export function icuStats(icu: any): Stat[] {
 }
 function IcuMetrics({ icu }: { icu: any }) {
   const { sleep, hrv, rhr, form, date } = icu;
+  const none = !bodyIn(icu); // no watch at all: no row of dashes for each
   const cell = Object.fromEntries(icuStats(icu).map((x) => [x.id, x]));
   const val = (id: string) => {
     const c = cell[id];
@@ -458,7 +460,7 @@ function IcuMetrics({ icu }: { icu: any }) {
             </>
           ) : null}
         </Metric>
-      ) : (
+      ) : none ? null : (
         <Metric {...val("sleep")} name="Sleep" sub="No data yet" />
       )}
       {hrv ? (
@@ -466,7 +468,7 @@ function IcuMetrics({ icu }: { icu: any }) {
           <LineChart rows={hrv.days} band={hrv.lo ? [hrv.lo, hrv.hi] : null} bandLabel={`Your normal ${hrv.lo}–${hrv.hi} ms`} cls="dots" to={date} label="HRV, last 4 weeks" unit=" ms" name="HRV" avgName="7-day avg" />
           <p class="note sm">Dots = each day, dashed = 7-day average{hrv.lo ? ", green band = within 7% of your 4-week average. Below it lowers readiness" : ""}.</p>
         </Metric>
-      ) : (
+      ) : none ? null : (
         <Metric {...val("hrv")} name="HRV" sub="No data yet" />
       )}
       {rhr ? (
@@ -474,7 +476,7 @@ function IcuMetrics({ icu }: { icu: any }) {
           <LineChart rows={rhr.days} band={null} cls="dots" to={date} label="Resting heart rate, last 4 weeks" unit=" bpm" name="Resting HR" avgName="7-day avg" />
           <p class="note sm">Dots = each day, dashed = 7-day average. 4 bpm or more above your norm lowers readiness.</p>
         </Metric>
-      ) : (
+      ) : none ? null : (
         <Metric {...val("rhr")} name="Resting HR" sub="No data yet" />
       )}
       {form ? (
@@ -515,12 +517,6 @@ const icuLead = (icu: any) => {
 // Reasons a row below already shows; the ones that lowered the score are always named.
 const IN_ROWS = /sleep|HRV|resting HR|Body Battery|recovery|stress/;
 
-const NoRecovery = ({ base }: { base: string }) => (
-  <p class="note">
-    Intervals.icu has no sleep, HRV or resting HR for you yet. They show up here once your watch, ring or app sends them there. <a href={`${base}/setup`}>How to connect it</a>
-  </p>
-);
-
 // The Readiness page.
 export function readinessPage({ base, athlete, url, owner }: { base: string; athlete: any; url?: URL; owner?: any }, plan: any, snap: any, today: string, { icu = null, loading = false }: any = {}) {
   // Without a plan the score is the one Today's suggestion goes by, kept with Intervals.icu's numbers.
@@ -529,14 +525,15 @@ export function readinessPage({ base, athlete, url, owner }: { base: string; ath
   const bb = snap?.bb, q = url?.searchParams, tz = athlete?.timezone || "UTC";
   const when = shown?.at ? new Date(shown.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }) : null;
   const day = new Date(today + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-  const lead = snap || !icu || r?.night?.ignored ? readyLead(snap, r, tz) : icuLead(icu);
+  const ask = asksFirst(r);
+  const lead = ask ? "Say how you slept and feel, and your readiness follows." : snap || !icu || r?.night?.ignored ? readyLead(snap, r, tz) : icuLead(icu);
   const reasons = (r?.reasons || []).filter((x: any) => x.delta < 0 || !shown || !IN_ROWS.test(x.text));
   const offer = thresholdOffer(snap, athlete), done = q?.get("thr"), err = q?.get("threrr");
   return trainPage(
     base,
     "Readiness",
     <div class="tday">
-      <Hero eyebrow={`${day}${when ? ` · ${when}` : ""}`} title={r ? BAND_WORD[r.band] : "Readiness"} side={r ? <ReadyRing score={r.score} /> : null}>
+      <Hero eyebrow={`${day}${when ? ` · ${when}` : ""}`} title={ask ? "How are you today?" : r ? BAND_WORD[r.band] : "Readiness"} side={r && !ask ? <ReadyRing score={r.score} /> : null}>
         {lead ? <p class="lead">{lead}</p> : null}
       </Hero>
       {owner?.garminKept ? <p class="note">{GARMIN_OFF} Readiness goes by Intervals.icu instead. <a href={`${base}/settings#garmin`}>Your key</a></p> : null}
@@ -592,14 +589,14 @@ export function readinessPage({ base, athlete, url, owner }: { base: string; ath
         <>
           <h2>What it's made of</h2>
           <IcuMetrics icu={icu} />
-          {icu.sleep || icu.hrv || icu.rhr ? null : <NoRecovery base={base} />}
+          {bodyIn(icu) ? null : <NoBody base={base} athlete={athlete} r={r} hasKey={key || !!owner?.garminKept} />}
           <Fold name="About these numbers" hint="Intervals.icu">
             <p class="note sm">
-              They come from Intervals.icu: whatever your watch, ring or app sends there. Your norm is the average of the 4 weeks before.
+              {bodyIn(icu) ? "They come from Intervals.icu: whatever your watch, ring or app sends there. Your norm is the average of the 4 weeks before." : "The score starts from your check-in. Your form, from Intervals.icu, and hard or strength days before it count too."}
               {key ? " Garmin itself has nothing for today yet." : ""}
             </p>
           </Fold>
-          {key || owner?.garminOff ? null : <ActRow title="Use a Garmin?" sub="Your own key adds Body Battery, stress and recovery time." button="Add key" href={`${base}/setup#garmin`} label="Add your Garmin key" />}
+          {key || owner?.garminOff || noNights(athlete) ? null : <ActRow title="Use a Garmin?" sub="Your own key adds Body Battery, stress and recovery time." button="Add key" href={`${base}/setup#garmin`} label="Add your Garmin key" />}
         </>
       ) : loading ? (
         <div id="snap-wait" role="status" data-none={`${key ? "Garmin and Intervals.icu have" : "Intervals.icu has"} no data for today yet, or didn't answer. Try again in a minute.`}>
@@ -607,7 +604,7 @@ export function readinessPage({ base, athlete, url, owner }: { base: string; ath
           <Raw html={garminSkeleton} />
         </div>
       ) : (
-        <NoRecovery base={base} />
+        <NoBody base={base} athlete={athlete} r={r} hasKey={key || !!owner?.garminKept} />
       )}
       <script dangerouslySetInnerHTML={{ __html: OPEN_JS }} />
     </div>,

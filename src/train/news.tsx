@@ -5,6 +5,7 @@ import type { Env } from "../types.js";
 import { setRideBy } from "./owner.js";
 import { isRunGoal } from "./plan.js";
 import type { Prefs } from "./suggest.js";
+import { bodyIn, noNights, sleepIn } from "./wear.js";
 
 /** Rides by heart rate: until the rider has said whether they have a power meter (here, in Settings or on a goal). */
 export function rideNews({ base, athlete }: any, { plan = null, prefs = null }: { plan?: any; prefs?: Prefs | null }) {
@@ -21,6 +22,51 @@ export function rideNews({ base, athlete }: any, { plan = null, prefs = null }: 
         </a>
         <button class="ghost small" type="submit">
           Keep watts
+        </button>
+      </form>
+    </section>
+  );
+}
+
+/** Whether they wear a watch or ring (wear.tsx): for riders never asked, whose account has no sleep or heart rate data. */
+export function wearNews({ base, athlete, owner }: any, icu: any) {
+  if (!athlete || athlete.wears || owner?.garminKey || owner?.garminKept || !icu || bodyIn(icu)) return null;
+  return (
+    <section class="fsteps news" aria-labelledby="news-h">
+      <p class="eyebrow">New</p>
+      <h2 id="news-h">Do you wear a watch or ring?</h2>
+      <p>No sleep or resting heart rate comes in for you. Without a watch that's fine: a quick morning check-in takes its place.</p>
+      <form method="post" action={`${base}/settings/wear`}>
+        <input type="hidden" name="back" value="today" />
+        <button class="ghost small" type="submit" name="wear" value="night">
+          Day and night
+        </button>
+        <button class="ghost small" type="submit" name="wear" value="train">
+          Only to train
+        </button>
+        <button class="ghost small" type="submit" name="wear" value="no">
+          No
+        </button>
+      </form>
+    </section>
+  );
+}
+
+/** Sleep data from a rider who said they wear nothing at night: it counts already, this brings their answer up to date. */
+export function sleepNews({ base, athlete, owner }: any, icu: any) {
+  if (!noNights(athlete) || athlete.wearsSeen || owner?.garminKey || owner?.garminKept || !sleepIn(icu)) return null;
+  return (
+    <section class="fsteps news" aria-labelledby="news-h">
+      <p class="eyebrow">New</p>
+      <h2 id="news-h">Your watch data is coming in</h2>
+      <p>Your sleep now counts towards how ready you are, with nothing to turn on. Do you wear a watch or ring at night now?</p>
+      <form method="post" action={`${base}/settings/wear`}>
+        <input type="hidden" name="back" value="today" />
+        <button class="small" type="submit" name="wear" value="night">
+          Yes, I do
+        </button>
+        <button class="ghost small" type="submit" name="wear" value={athlete.wears}>
+          No
         </button>
       </form>
     </section>
@@ -49,7 +95,7 @@ export function learnNews({ base, athlete }: any, l: unknown) {
 
 /** The two optional keys and the Set up page: for riders who had their first steps before those spoke of the keys. */
 export function setupNews({ base, athlete, owner, claudeKey }: any) {
-  const garmin = !owner?.garminKey && !owner?.garminOff, claude = !claudeKey;
+  const garmin = !owner?.garminKey && !owner?.garminOff && !noNights(athlete), claude = !claudeKey;
   if (!athlete || (!garmin && !claude)) return null;
   const G = "A Garmin key adds Body Battery, stress and Garmin-style readiness.", C = "An Anthropic key makes your coach quicker, usually for under $1 a month.";
   return (

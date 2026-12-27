@@ -3,7 +3,7 @@
 // and facts to remember or forget (brain.ts). Same chat chain as the plan coach (askChatJSON).
 
 import { addDays } from "../util.js";
-import { HR_LINE, placeLine, askChatJSON, readJSON, withWeekdays } from "./gemini.js";
+import { HR_LINE, placeLine, askChatJSON, readJSON, withWeekdays, noBodyLine } from "./gemini.js";
 import { addFact, brainLine, forgetByText, type Brain } from "./brain.js";
 import { isHardCat } from "./methods.js";
 import { thrAt } from "./place.js";
@@ -27,7 +27,7 @@ Answer with JSON only: {"reply": "your answer, plain text, no markdown", "workou
 - Follow the "What you know about the athlete" line. Never invent sessions they did; the recent activities list is all there is.
 - Write dates like "Wed 2 Dec", "today" or "tomorrow", never YYYY-MM-DD.`;
 
-export function dailyContext(state: SuggestState, pick: Pick | null, recent: Recent, acts: any[], ready: any, athlete: any, brain: Brain | null, today: string, gym: GymCtx | null = null, also: string | null = null) {
+export function dailyContext(state: SuggestState, pick: Pick | null, recent: Recent, acts: any[], ready: any, athlete: any, brain: Brain | null, today: string, gym: GymCtx | null = null, also: string | null = null, checkin: any = null) {
   const p = state.prefs!;
   const w = pick?.id ? workoutById(pick.id) : null;
   const pace = athlete?.runPace || athlete?.myPace;
@@ -35,7 +35,7 @@ export function dailyContext(state: SuggestState, pick: Pick | null, recent: Rec
     `Today is ${today}. ${athlete?.meterIn ? placeLine(thrAt({ rideIn: true, rideBy: athlete.rideBy }, pick?.place).rideBy) + ` FTP ${athlete?.ftp || "unknown"} W.` : athlete?.rideBy === "hr" ? HR_LINE : `FTP ${athlete?.ftp || "unknown"} W.`} Threshold running pace ${pace ? fmtPace(paceAt(100, pace)) + "/km" : "unknown"}.`,
     `Preferences: ${p.sport === "both" ? `rides and runs, ${p.runShare}% of suggestions runs` : p.sport === "run" ? "runs only" : "rides only"}; level ${p.level}; time per weekday: ${WD.map((d, i) => `${d} ${p.minutes[i + 1] ? p.minutes[i + 1] + " min" : "rest"}`).join(", ")}.`,
     brainLine(brain),
-    ready ? `Readiness today ${ready.score}/100 (${ready.band}). Reasons: ${ready.reasons.map((r: any) => r.text).join("; ") || "none"}. Form ${ready.form == null ? "unknown" : Math.round(ready.form)}.` : "No readiness data today.",
+    ready ? `Readiness today ${ready.score}/100 (${ready.band}). Reasons: ${ready.reasons.map((r: any) => r.text).join("; ") || "none"}. Form ${ready.form == null ? "unknown" : Math.round(ready.form)}.${noBodyLine(ready, checkin)}` : "No readiness data today.",
     pick?.gym ? `For today they chose a ${gymById(pick.gym)?.kind || "strength"} session, ${gymById(pick.gym)?.n} (${pick.gym}), instead of the suggestion ${w?.name}.` : pick ? (w ? `Today's suggestion: ${w.name} (id ${w.id}, ${w.sport === "run" ? "run" : "ride"}, ${w.cat}, ${Math.round(w.duration / 60)} min, load ${w.tss}), a ${pick.kind} day. Why: ${pick.why}${pick.sent ? " It is on their Intervals.icu calendar." : ""}` : `Today is a rest day. Why: ${pick.why}`) : "No suggestion yet today.",
     recent.doneToday.length ? `Done today: ${recent.doneToday.map((a: any) => `${a.name || a.type} ${Math.round((a.moving_time || 0) / 60)} min`).join("; ")}.` : "Nothing done yet today.",
     "Activities in the last 14 days (date: type, minutes, load, hard?): " +

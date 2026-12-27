@@ -2602,7 +2602,7 @@ assert(r.status === 303 && JSON.parse(store.get("train:checkin:" + tday)).feel =
   MOCKW = [];
   assert((await check()).changed === false && (await page()).includes('id="snap-wait"'), "nothing in Intervals.icu: nothing to reload for");
   html = await (await req("/watts-next/readiness")).text();
-  assert(html.includes("no sleep, HRV or resting HR for you yet") && html.includes('/watts-next/setup"') && !html.includes("Garmin key in"), "and the page says how to connect a watch");
+  assert(html.includes("No sleep, HRV or resting heart rate comes in yet") && html.includes('/watts-next/setup#connect"') && !html.includes("Garmin key in"), "and the page says how to connect a watch");
 
   MOCKW = savedW;
   store.set("train:plan", plan0);
@@ -3923,6 +3923,74 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   await post("/watts-next/settings/pace", { runby: "pace" });
   assert(!store.has("train:runby"), "and back to pace");
 
+  // No watch or ring: asked once, and every page does without its data.
+  {
+    const was = { w: MOCKW, plan: store.get("train:plan"), sugg: store.get("train:suggest"), user: store.get("train:rideby") };
+    const page = async (p = "") => (await req("/watts-next/" + p)).text();
+    const T = new Date().toISOString().slice(0, 10), icuKey = "train:icu:" + T, icuWas = store.get(icuKey), chk = store.get("train:checkin:" + T);
+    store.delete("train:checkin:" + T);
+    MOCKW = [{ id: T, ctl: 40, atl: 42 }];
+    store.set("train:rideby", '{"meter":true,"by":"power"}');
+    assert((await page("plan/new")).includes("Do you wear a watch or ring?"), "wear: a new plan's form asks");
+    MOCKW = [{ id: T, ctl: 40, atl: 42, hrv: 60 }];
+    assert(!(await page("plan/new")).includes("Do you wear a watch or ring?"), "wear: not a rider whose data comes in");
+    MOCKW = [{ id: T, ctl: 40, atl: 42 }];
+    await post("/watts-next/refresh", {});
+    html = await page();
+    assert(html.includes('name="slept"') && html.includes("How are you today?") && !html.includes('class="ring') && !html.includes("New sleep or HRV data?"), "wear: Today asks before it gives a score");
+    assert(html.includes('name="wear"') && html.includes("Do you wear a watch or ring?"), "wear: a rider who was here before is asked on Today");
+    r = await post("/watts-next/settings/wear", { wear: "night", back: "today" });
+    assert(r.headers.get("location") === "/watts-next/setup#connect" && store.get("train:wear") === "night", "wear: with a watch, on to connecting it");
+    r = await post("/watts-next/settings/wear", { wear: "nonsense" });
+    assert(store.get("train:wear") === "night", "wear: nonsense changes nothing");
+    r = await post("/watts-next/settings/wear", { wear: "no", back: "today" });
+    assert(r.headers.get("location") === "/watts-next/" && store.get("train:wear") === "no", "wear: without one, back to Today");
+    assert(!(await page()).includes('name="wear"') && !(await page("plan/new")).includes('name="wear"'), "wear: asked once");
+    html = await page("readiness");
+    assert(html.includes("No watch or ring at night") && html.includes("Not done yet today") && !html.includes("No data yet") && !html.includes("Use a Garmin?") && !html.includes('class="ring'), "wear: Readiness has the check-in, no rows of dashes");
+    await post("/watts-next/checkin", { feel: "3", set: "1", slept: "1" });
+    assert(JSON.parse(store.get("train:checkin:" + T)).slept === 1 && JSON.parse(store.get("train:plan")).readiness.band === "ease", "wear: a bad night by their own word eases the day");
+    html = await page();
+    assert(html.includes("you slept badly") && html.includes('class="ring'), "wear: then there's a score, with its reason");
+    await post("/watts-next/checkin", { feel: "4", set: "1" });
+    assert(JSON.parse(store.get("train:checkin:" + T)).slept === 1, "wear: a check-in without the night keeps what they said");
+    html = await page("settings");
+    assert(/id="wear"[\s\S]*?None/.test(html), "wear: Settings shows the answer");
+    html = await page("setup");
+    assert(html.includes("No watch or ring at night") && !html.includes('id="garmin"'), "wear: the setup guide leaves out the Garmin key");
+    // A new watch: its nights count by themselves, and Today asks once whether the answer still holds.
+    const ago = (n) => new Date(Date.parse(T) - n * 864e5).toISOString().slice(0, 10), card = "Your watch data is coming in";
+    MOCKW = [{ id: ago(5), ctl: 40, atl: 42, sleepSecs: 27000 }, { id: T, ctl: 40, atl: 42 }];
+    await post("/watts-next/refresh", {});
+    assert(!(await page()).includes(card), "wear: an old night isn't a new watch");
+    MOCKW = [{ id: T, ctl: 40, atl: 42, sleepSecs: 27000, hrv: 60 }];
+    await post("/watts-next/refresh", {});
+    html = await page();
+    assert(html.includes(card) && !html.includes('name="slept"') && !JSON.parse(store.get("train:plan")).readiness.noBody, "wear: the first night counts, and Today says so");
+    assert((await page("readiness")).includes("7h 30") || (await page("readiness")).includes("7:30"), "wear: Readiness shows the night");
+    r = await post("/watts-next/settings/wear", { wear: "no", back: "today" });
+    assert(r.headers.get("location") === "/watts-next/" && !(await page()).includes(card) && /id="wear"[\s\S]*?None/.test(await page("settings")), "wear: No keeps the answer and isn't asked again");
+    store.set("train:wear", "train");
+    assert((await page()).includes(card), "wear: also for a rider who wore it only to train");
+    r = await post("/watts-next/settings/wear", { wear: "night", back: "today" });
+    assert(r.headers.get("location") === "/watts-next/" && store.get("train:wear") === "night" && !(await page()).includes(card), "wear: Yes brings the answer up to date, nothing to connect");
+    MOCKW = [{ id: T, ctl: 40, atl: 42 }];
+    await post("/watts-next/settings/wear", { wear: "no" });
+    await post("/watts-next/refresh", {});
+    // On daily suggestions: the check-in is on Today, and picks the suggestion again.
+    store.delete("train:plan");
+    store.delete("train:checkin:" + T);
+    store.set("train:suggest", JSON.stringify({ prefs: { sport: "ride", runShare: 0, minutes: { 1: 60, 2: 60, 3: 60, 4: 60, 5: 60, 6: 60, 7: 60 }, level: "intermediate" }, picks: {} }));
+    html = await page();
+    assert(html.includes('name="slept"') && html.includes("How are you today?"), "wear: daily suggestions have the check-in too");
+    await post("/watts-next/checkin", { feel: "2", set: "1", slept: "1" });
+    html = await page();
+    assert(html.includes("not feeling great") && JSON.parse(store.get("train:suggest")).picks[T].kind === "recovery", "wear: and today's suggestion follows it");
+    MOCKW = was.w;
+    store.delete("train:wear");
+    for (const [k, v] of [["train:plan", was.plan], ["train:suggest", was.sugg], ["train:rideby", was.user], [icuKey, icuWas], ["train:checkin:" + T, chk]]) v == null ? store.delete(k) : store.set(k, v);
+  }
+
   // Rides by heart rate: no power meter, from Settings.
   {
     const evs = () => calls.filter((c) => c.url.includes("/events/bulk")).flatMap((c) => JSON.parse(c.init.body)).filter((e) => e.type === "Ride" && !/^train-gym/.test(e.external_id));
@@ -4714,7 +4782,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     assert(sl.includes("Last 7 nights") && (sl.slice(sl.indexOf('class="chx days"')).match(/<span>[A-Z][a-z]</g) || []).length === 7 && (sl.match(/class="f-deep"/g) || []).length === 1, "sleep always shows 7 night slots, empty where there's no night");
   }
   const empty = await (await readinessPage({ base: "/watts-next", athlete: null }, null, null, T)).text();
-  assert(empty.includes("no sleep, HRV or resting HR for you yet"), "without any data the page says so");
+  assert(empty.includes("No sleep, HRV or resting heart rate comes in yet"), "without any data the page says so");
   // Training effect per activity, kept per day and shown on activity details.
   const { putTE, getTE, teFor } = await import("./src/train/garminready.js");
   const { teLine, DoneWorkout: DW } = await import("./src/train/cards.js");
@@ -5899,6 +5967,29 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
       assert((await night(7)) && planNow().sleptRun === T, "night: the plan is updated for riders without reminders too");
       asleep(); setPush({ on: ["ready"] }); sent.length = 0;
       assert((await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 8)) && sent.length === 1, "night: the hourly check finds the data when no event came");
+      // A rider without a watch, by their own answer: asked how they feel at 7, with nothing to wait for.
+      const { readiness } = await import("./src/train/adapt.js");
+      const bare = [{ id: T, ctl: 40, atl: 45 }], none = { date: Y, score: 75, band: "go", reasons: [], noBody: true };
+      const today = () => put(planOf([S1(T, "ss-2x20")], { readiness: none, adaptedOn: Y }));
+      MOCKW = bare;
+      today(); setPush({ on: ["ready"] }); sent.length = 0;
+      assert(!(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 7)) && sent.length === 0, "no watch: a rider who never said so is still waited for");
+      store.set("train:wear", "no");
+      assert((await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 7)) && !(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 8)) && sent.length === 1, "no watch: one message at 7");
+      m1 = await last();
+      assert(m1.title === "How do you feel today?" && m1.body.startsWith("Today: ") && !/Readiness|\d+\/100/.test(m1.title + m1.body) && planNow().readiness.noBody, "no watch: it asks for the check-in: " + show(m1));
+      store.set("train:checkin:" + T, JSON.stringify({ feel: 3 }));
+      today(); setPush({ on: ["ready"] }); sent.length = 0;
+      assert(!(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 7)) && sent.length === 0, "no watch: not once they've checked in");
+      store.delete("train:checkin:" + T);
+      MOCKW = [{ id: T, restingHR: 50, hrv: 60, sleepSecs: 27000 }];
+      today(); setPush({ on: ["ready"] });
+      assert((await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 7)) && (await last()).title.startsWith("Readiness ") && !planNow().readiness.noBody, "no watch: one that starts sending data counts by itself");
+      store.delete("train:wear");
+      const R = (c, days = bare) => readiness(days, null, c);
+      assert(R(null).noBody && !R(null, [{ id: Y, hrv: 60 }, ...bare]).noBody && !readiness(bare, { bodyBattery: 80 }).noBody, "no watch: told from the data of all those days");
+      assert(R({ feel: 1 }).band === "rest" && R({ feel: 2 }).band === "ease" && R({ feel: 3, slept: 1 }).band === "ease" && R({ feel: 4, slept: 3 }).score === 81, "no watch: the check-in and the night decide");
+      assert(R({ feel: 3, slept: 1 }, [{ id: Y, hrv: 60 }, ...bare]).score === 75 && R({ feel: 1 }, [{ id: Y, hrv: 60 }, ...bare]).score === 45, "with a watch the check-in counts as before");
       MOCKW = wellness;
     }
 
