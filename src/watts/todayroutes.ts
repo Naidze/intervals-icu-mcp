@@ -7,7 +7,7 @@ import { RUN_BUDGET_MS, aiRetryDue, checkReadiness, checkRides, dailyDue, getLif
 import { report } from "./alerts.js";
 import { DAILY, icuDue, readSnapshot, ridesCheck, snapDue } from "./visit.js";
 import { allSessions } from "./planweeks.js";
-import { firstSteps, heardOfKeys, loadStart, lookAround, markStep, stepAction, toldOfKeys } from "./firststeps.js";
+import { firstSteps, heardOfKeys, loadTicks, lookAround, markStep, stepAction, toldOfKeys } from "./firststeps.js";
 import { loadDebrief } from "./debriefcard.js";
 import { garminFor } from "./account.js";
 import { getSnapshot, getTE, sameSnapshot } from "./garminready.js";
@@ -29,7 +29,7 @@ import { readForm } from "../form.js";
 import { setupGuide } from "./setup.js";
 import { turnOn } from "./devices.js";
 import { noNights } from "./wear.js";
-import { HistoryCard, historyAction, loadHistory, lookDue, lookHistory } from "./history.js";
+import { HistoryCard, historyAction, loadHistory, lookHistory, lookLater, wasHere } from "./history.js";
 import { getCheckin, putCheckin } from "./checkin.js";
 import { SLEPT } from "./wear.js";
 import { setNight } from "./night.js";
@@ -66,7 +66,8 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
     // update runs it is left out: the page reloads by itself when that's done.
     const ride = plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null;
     // New riders' first steps (firststeps.tsx).
-    const starting = ctx.isOwner ? null : loadStart(env);
+    const ticks = ctx.isOwner ? null : loadTicks(env);
+    const starting = ticks && ticks.then((s) => (s?.off ? null : s));
     const guideFor = async (how: any) => firstSteps(ctx, await starting, { ...how, warm, today, ua: request.headers.get("user-agent") || "" }).catch(() => null);
     const [trace, debrief, liftTrace, gsnap, icu, te, thrSkip, guide, kit, learn, test, keysTold, garminNote, newStory, history, years] = await Promise.all([
       ride,
@@ -88,11 +89,12 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
       loadHistory(env),
       loadYears(env),
     ]);
-    // Garmin's history on its way: looked for after the page has gone out, so the next visit can say it's there.
-    if (owner && !warm && history?.asked && !history.seen && lookDue(history) && exec?.waitUntil) exec.waitUntil(lookHistory(env, owner, athlete?.links, today).catch(() => null));
+    // Garmin's history: looked for after the page has gone out, so the next visit can say it's there, or ask about it.
+    const here = !!owner && wasHere(await ticks);
+    if (owner && !warm && lookLater(history, here, athlete?.links) && exec?.waitUntil) exec.waitUntil(lookHistory(env, owner, athlete?.links, today).catch(() => null));
     // The same for the years with enough training for a story (year.tsx).
     if (owner && !warm && yearsDue(years, today) && exec?.waitUntil) exec.waitUntil(checkYears(env, owner, today).catch(() => null));
-    const historyNote = HistoryCard({ base, h: history, today });
+    const historyNote = HistoryCard({ base, h: history, today, here });
     // The year's story goes first, for everyone with enough training; whatever else asks for attention waits until it's opened or turned down.
     const story = owner && newStory ? YearCard({ base, year: newStory }) : null;
     const lesson = story ? null : lessonFor(learn, plan, today, athlete), tested = story ? null : test;
@@ -141,7 +143,7 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
   if (path === "/history" && method === "POST") {
     const form = await readForm(request);
     await historyAction(env, form, today);
-    return redirect(base + (form.get("back") === "setup" ? "/setup#history" : "/"));
+    return redirect(base + (form.get("back") === "setup" || form.get("do") === "here" ? "/setup#history" : "/"));
   }
   if (path === "/news" && method === "POST") {
     const form = await readForm(request), learn = form.get("learn"), setup = form.get("setup");

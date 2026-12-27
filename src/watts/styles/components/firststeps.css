@@ -186,4 +186,5 @@ h1 + .news {
   display: flex;
   gap: 8px;
   margin: 0;
+  flex-wrap: wrap;
 }

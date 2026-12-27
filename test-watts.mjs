@@ -6983,6 +6983,32 @@ const testEnv = env;
     assert(!card("2027-01-02") && !H.lookDue(rec()), "once");
     await say("stop");
     assert(!rec().asked && rec().depth === "more", "stop forgets the asking, not what is known");
+
+    // Riders who had asked Garmin before any of this was there.
+    assert(H.wasHere(null) && H.wasHere({ at: "2026-12-20T08:00:00Z" }) && !H.wasHere({ at: "2026-12-28T08:00:00Z" }), "riders from before the history step are told apart");
+    assert(H.lookLater(null, true, G) && !H.lookLater(null, false, G) && !H.lookLater(null, true, []) && !H.lookLater({ depth: "short", at: 0, told: true }, true, G) && H.lookLater({ depth: "short", at: 0, asked: T }, false, G), "Today looks only when it has something to ask or an import to wait for");
+    const ask = (here, d = T) => { const c = H.HistoryCard({ base: "/w", h: rec(), today: d, here }); return c ? String(c) : ""; };
+    const start = (x) => mem.set("watts:history", JSON.stringify({ depth: "year", at: 1, ...x }));
+    start();
+    assert(ask(true).includes("Waiting for your Garmin export?") && !ask(false), "they are asked, new riders aren't");
+    start({ depth: "more" });
+    assert(!ask(true), "nor riders whose old training is there");
+    await say("waiting");
+    assert(!rec().asked, "and nothing starts for them");
+    start();
+    await say("waiting");
+    assert(rec().asked === T && rec().before && rec().next === "2026-12-30" && push().mail === "2026-12-30" && !ask(true) && ask(true, "2026-12-30").includes("waiting for your Garmin history."), "still waiting: the same reminders, without a made-up date");
+    assert(String(H.HistoryStep({ base: "/w", h: rec() })).includes("Import All Garmin Data"), "with the last two steps in the setup guide");
+    await say("asked", "2026-12-30");
+    assert(rec().asked === "2026-12-30" && !rec().before, "asked again from here: the day is known");
+    await say("stop");
+    assert(!ask(true) && !push().mail, "never mind: not asked again");
+    start();
+    await say("here");
+    assert(rec().asked === T && rec().next === "2026-12-28", "the email is here: once more tomorrow if the link wasn't pasted");
+    start();
+    await say("none");
+    assert(!rec().asked && !ask(true) && ["year", "short"].every((depth) => String(H.HistoryStep({ base: "/w", h: { ...rec(), depth } })).includes("Already asked Garmin?")), "didn't ask: once is enough, the setup guide still has it");
   } finally {
     globalThis.fetch = saveF;
   }
