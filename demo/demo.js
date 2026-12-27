@@ -120,6 +120,8 @@
   // The chat posts with fetch: answer from the canned replies.
   window.fetch = function (input, init) {
     var url = String(input && input.url ? input.url : input);
+    // The athlete's look: kept in this browser only.
+    if (/\/settings\/figure$/.test(url)) return Promise.resolve(new Response(null, { status: 204 }));
     // A strength session followed to the end: back to its page after the note.
     var gym = new URL(url, location.href).pathname.match(/^(.*\/workouts\/session\/[^/]+)\/done$/);
     if (gym) {

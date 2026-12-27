@@ -480,6 +480,22 @@ canvas[data-still] {
   height: 130px;
   margin-bottom: 8px;
 }
+.lookh {
+  margin: 20px 0 10px;
+}
+.bodypick.looks {
+  grid-template-columns: repeat(3, 1fr);
+}
+.looks button {
+  padding: 8px 6px 10px;
+}
+.looks canvas {
+  border-radius: 8px;
+}
+/* A figure of light stands in the dark, also on a light page. */
+.looks canvas[data-in="glow"] {
+  background: #040506;
+}
 
 /* "Build your own", first in the list. */
 .gymgrid .newcard {

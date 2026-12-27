@@ -1,6 +1,8 @@
 // Makes the still pictures of the exercise lists: public/watts-next/athlete/stills/<man|woman>/<exercise>.webp, cut out
 // on nothing so they fit the light and the dark theme. Run it after changing a pose, the body or the equipment:
 //   npm run css && node scripts/athlete/stills.mjs [exercise ...]      (needs Playwright with Chromium)
+// And the pictures of the looks to choose from in Settings, looks/<man|woman>-<muscles|glow>.webp: `stills.mjs looks`
+// makes only those.
 // It also writes down where each picture belongs in the moving view (src/watts/figure/real/places.json).
 // Then run `npm run css` again, for the new version in the files' addresses.
 import { createServer } from "node:http";
@@ -13,7 +15,7 @@ import { build } from "esbuild";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../.."), FILES = join(ROOT, "public/watts-next/athlete"), only = process.argv.slice(2);
 const js = (await build({
-  stdin: { contents: `export { studio } from "./real/studio.js"; export { MOVES } from "./poses.ts"; export { bounds, jointsAt } from "./body.ts"; export { pixels } from "./real/frame.js";`, resolveDir: join(ROOT, "src/watts/figure") },
+  stdin: { contents: `export { studio } from "./real/studio.js"; export { MOVES } from "./poses.ts"; export { bounds, jointsAt } from "./body.ts"; export { LIGHT, pixels } from "./real/frame.js";`, resolveDir: join(ROOT, "src/watts/figure") },
   bundle: true, format: "esm", write: false,
 })).outputFiles[0].text;
 const server = createServer((q, r) => {
@@ -68,6 +70,20 @@ await Promise.all(["man", "woman"].map(async (who) => {
       z.drawImage(pose, l, t, w, h, 0, 0, q.width, q.height);
       return [q.toDataURL("image/webp", 0.82).split(",")[1], place, s.scale];
     };
+    // The goblet squat in another look, as wide and high as its box in Settings. Glow is a picture with its dark panel.
+    window.lookOf = (look) => {
+      const x = m.MOVES.goblet, at = x.at ?? 0.5, [yaw, pitch] = x.view || [0.5, 0.16], b = m.bounds(x, [at]), W = 300, H = 390;
+      s.glow(look === "glow" ? m.LIGHT : null, null);
+      s.at("goblet", at, look === "muscles");
+      s.draw({ yaw, pitch, at: b.at, w: Math.max(b.w, b.d) * 1.1, h: b.h * 1.12 }, W * 2, H * 2);
+      const q = document.createElement("canvas");
+      q.width = W;
+      q.height = H;
+      const z = q.getContext("2d");
+      z.imageSmoothingQuality = "high";
+      z.drawImage(cv, 0, 0, W, H);
+      return q.toDataURL("image/webp", 0.86).split(",")[1];
+    };
     return Object.keys(m.MOVES);
   }, who);
   mkdirSync(join(FILES, "stills", who), { recursive: true });
@@ -76,6 +92,14 @@ await Promise.all(["man", "woman"].map(async (who) => {
     places[who].scale = scale;
     places[who][id] = place;
     writeFileSync(join(FILES, "stills", who, id + ".webp"), data);
+    bytes += data.length;
+    count++;
+  }
+  if (only.length && !only.includes("looks") && !only.includes("goblet")) return;
+  mkdirSync(join(FILES, "looks"), { recursive: true });
+  for (const look of ["muscles", "glow"]) {
+    const data = Buffer.from(await page.evaluate((l) => window.lookOf(l), look), "base64");
+    writeFileSync(join(FILES, "looks", `${who}-${look}.webp`), data);
     bytes += data.length;
     count++;
   }

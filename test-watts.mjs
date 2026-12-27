@@ -1152,6 +1152,23 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   assert(h.includes('WN_BODY="woman"') && !h.includes('id="bodyask"'), "figure: chosen once, not asked again");
   h = await (await req("/watts-next/settings")).text();
   assert(h.includes("3D athlete") && /value="woman" aria-pressed="true"/.test(h), "figure: changed in Settings");
+  // The look: a setting too, on every page with the athlete.
+  assert(h.includes('window.WN_LOOK=""') && /value="athlete" aria-pressed="true"/.test(h) && !h.includes('id="bodyask"'), "figure: no look chosen yet is Athlete");
+  await post("/watts-next/settings/figure", { look: "robot" });
+  assert(!store.has("watts:look"), "figure: only looks there are");
+  r = await post("/watts-next/settings/figure", { look: "muscles", ask: "1", first: "1" });
+  assert(r.status === 204 && store.get("watts:look") === "muscles", "figure: a look kept in a browser becomes the setting");
+  await post("/watts-next/settings/figure", { look: "glow" });
+  await post("/watts-next/settings/figure", { look: "muscles", ask: "1", first: "1" });
+  assert(store.get("watts:look") === "glow" && store.get("watts:figure") === "woman", "figure: but never replaces a chosen one");
+  h = await (await req("/watts-next/settings")).text();
+  assert(/value="glow" aria-pressed="true"/.test(h) && h.includes(", glow<"), "figure: the look in Settings");
+  for (const p of ["/exercise/goblet", "/session/s-core", "/session/s-core/go"]) {
+    h = await (await req("/watts-next/workouts" + p)).text();
+    assert(h.includes('window.WN_LOOK="glow"') && h.includes('data-look="glow"'), `figure: the look and its buttons on ${p}`);
+  }
+  assert(["man", "woman"].every((w) => ["muscles", "glow"].every((l) => existsSync(new URL(`./public/watts-next/athlete/looks/${w}-${l}.webp`, import.meta.url)))), "figure: a picture of each look");
+  store.delete("watts:look");
   store.delete("watts:figure");
   store.delete("watts:kit");
 }

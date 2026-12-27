@@ -8,7 +8,7 @@ import { DATE_RE } from "../util.js";
 import { AREAS, EXERCISES, KIT, KITS, MUSCLE, exerciseById, hasKit, needsText, type Exercise, type Kit } from "./exercises.js";
 import { BUILD_JS } from "./gymbuild.js";
 import { MOVES } from "./figure/poses.js";
-import { GYM, GYM_CATS, SPORT_TEXT, doseText, gymItems, gymMinutes, gymOn, kindText, lacks, mobilityHow, warmUpOf, type Body, type GymItem, type GymKind, type GymSession } from "./gym.js";
+import { GYM, GYM_CATS, LOOKS, SPORT_TEXT, doseText, gymItems, gymMinutes, gymOn, kindText, lacks, mobilityHow, warmUpOf, type Body, type GymItem, type GymKind, type GymSession, type Look } from "./gym.js";
 import { secsText, inPairs, logName, logText, setsText } from "./gymtext.js";
 import type { Child } from "./jsx.js";
 import { render } from "./jsx.js";
@@ -212,49 +212,66 @@ const BodyPick = ({ on }: { on?: Body | null }) => (
     ))}
   </div>
 );
-/** What the router writes on pages with the athlete: the rider's choice, or the question when there's none yet. */
-export const figureHtml = (base: string, body: Body | null) =>
+// In the picture of the last look it's a figure of light on a dark panel, so its box is dark too (gym.css).
+const LookPick = ({ on, body }: { on: Look; body: Body }) => (
+  <div class="bodypick looks">
+    {LOOKS.map(([id, name]) => (
+      <button type="submit" name="look" value={id} aria-pressed={on === id ? "true" : "false"}>
+        <canvas data-still="goblet" data-body={body} data-in={id} aria-hidden="true"></canvas>
+        {name}
+      </button>
+    ))}
+  </div>
+);
+/** What the router writes on pages with the athlete: the rider's choices, and the question when they never chose man or
+ * woman (`ask`: not in Settings, which has it on the page). WN_LOOK is empty until a look is chosen. */
+export const figureHtml = (base: string, body: Body | null, look: Look | null, ask = true) =>
   render(
-    body ? (
-      <script dangerouslySetInnerHTML={{ __html: `window.WN_BODY="${body}"` }} />
-    ) : (
+    <>
+      <script dangerouslySetInnerHTML={{ __html: `${body ? `window.WN_BODY="${body}";` : ""}window.WN_LOOK="${look || ""}";window.WN_FIGURE=${JSON.stringify(`${base}/settings/figure`)}` }} />
+      {body || !ask ? null : (
       <dialog id="bodyask" data-save={`${base}/settings/figure`} aria-labelledby="bodyask-h">
         <h2 id="bodyask-h" tabindex={-1} autofocus>Who should show the exercises?</h2>
         <BodyPick />
         <p class="note">You can change it in Settings.</p>
       </dialog>
-    )
+      )}
+    </>
   );
 /** Settings, 3D athlete: a tap saves. */
-export const FigureCard = ({ base, body, saved }: { base: string; body: Body | null; saved: boolean }) => (
+export const FigureCard = ({ base, body, look, saved }: { base: string; body: Body | null; look: Look | null; saved: boolean }) => (
   <form method="post" action={`${base}/settings/figure`}>
     <p class={saved ? "note mt-0 text-accent" : "note mt-0"}>{saved ? "Saved." : "Shows every exercise and stretch."}</p>
     <BodyPick on={body} />
+    <h3 class="lookh">Look</h3>
+    <LookPick on={look || "athlete"} body={body || "man"} />
+    <p class="note">For the moving athlete, on all your devices. The small pictures in lists are always dressed.</p>
   </form>
 );
 const Seg = ({ label, children }: { label: string; children: Child }) => <div class="figseg" role="group" aria-label={label}>{children}</div>;
 const VIEWS: [string, string][] = [["Side", "0,.1"], ["3/4", ".62,.2"], ["Front", "1.5708,.1"], ["Back", "-1.5708,.1"], ["Top", "0,1.35"]];
-/** The moving 3D athlete. `ids`: one exercise, or several that take turns. */
+const LookSeg = () => (
+  <Seg label="Look">{LOOKS.map(([id, name]) => <button type="button" data-look={id} aria-pressed={id === "athlete" ? "true" : "false"}>{name}</button>)}</Seg>
+);
+/** The moving 3D athlete, with the buttons for its look. `ids`: one exercise, or several that take turns. `full`: buttons for the side and the speed too. */
 export const Stage = ({ ids, label, full = false }: { ids: string[]; label: string; full?: boolean }) => (
   <div class="stage" data-stage={JSON.stringify(ids)} data-names={JSON.stringify(ids.map((id) => exerciseById(id)!.n))}>
     <canvas tabindex={0} role="img" aria-label={`${label}, shown in 3D. Drag or use the arrow keys to turn it.`}></canvas>
     <p class="stage-off note">This browser can't show the 3D athlete.</p>
     <p class="stage-hint"><span data-hint="">Drag to turn</span>{ids.length > 1 ? <b data-name="">{exerciseById(ids[0])!.n}</b> : null}</p>
-    {full ? (
-      <div class="stage-set">
+    <div class="stage-set">
+      {full ? (
+        <>
         <Seg label="View">{VIEWS.map(([n, v]) => <button type="button" data-view={v}>{n}</button>)}</Seg>
         <Seg label="Speed">
           <button type="button" data-speed="1" aria-pressed="true">Normal</button>
           <button type="button" data-speed=".35" aria-pressed="false">Slow</button>
           <button type="button" data-speed="0" aria-pressed="false">Pause</button>
         </Seg>
-        <Seg label="Look">
-          <button type="button" data-look="athlete" aria-pressed="true">Athlete</button>
-          <button type="button" data-look="muscles" aria-pressed="false">Muscles</button>
-          <button type="button" data-look="glow" aria-pressed="false">Glow</button>
-        </Seg>
-      </div>
-    ) : null}
+        </>
+      ) : null}
+      <LookSeg />
+    </div>
   </div>
 );
 

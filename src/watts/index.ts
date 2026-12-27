@@ -17,7 +17,7 @@ import { takeAI, riderClaudeKey, riderEnv, touchRider } from "./rider.js";
 import { ownerClaudeKey } from "./claude.js";
 import { tooMany } from "../limits.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
-import { loadBody } from "./gym.js";
+import { loadBody, loadLook } from "./gym.js";
 import { figureHtml } from "./gympages.js";
 import { connectPage } from "./connectguide.js";
 import { athleteInfo, riderFor, thresholds } from "./owner.js";
@@ -57,7 +57,7 @@ function pageKeys(path: string, day: string) {
     "/setup": ["watts:push", "watts:start", "watts:history"],
   };
   const d = path.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
-  if (path.startsWith("/workouts")) return [...PAGE_KEYS, "watts:figure", "watts:kit", "watts:gym", ...(/\/go$|\/exercise\//.test(path) ? ["watts:weights"] : [])];
+  if (path.startsWith("/workouts")) return [...PAGE_KEYS, "watts:figure", "watts:look", "watts:kit", "watts:gym", ...(/\/go$|\/exercise\//.test(path) ? ["watts:weights"] : [])];
   return [...PAGE_KEYS, ...(d ? ["watts:ride:" + d, "watts:te:" + d] : own[path] || [])];
 }
 // Pages the service worker may keep a copy of (pagecache.ts).
@@ -227,7 +227,10 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
     }
   }
   let out = page.replace(NEXT_SLOT, card);
-  if (out.includes(FIGURE_SLOT)) out = out.replace(FIGURE_SLOT, out.includes('id="figure"') ? "" : figureHtml(base, await loadBody(env)));
+  if (out.includes(FIGURE_SLOT)) {
+    const [body, look] = await Promise.all([loadBody(env), loadLook(env)]);
+    out = out.replace(FIGURE_SLOT, figureHtml(base, body, look, !out.includes('id="figure"')));
+  }
   // The phone tabs: the rider's own pick (Settings, Phone tabs) in place of the default ones.
   const a = out.indexOf(TABS_START), b = out.indexOf(TABS_END);
   if (a >= 0 && b > a) {

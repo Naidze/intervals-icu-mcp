@@ -207,6 +207,20 @@ export const loadBody = async (env: Env): Promise<Body | null> => {
 export async function saveBody(env: Env, body: string) {
   if ((body === "man" || body === "woman") && (await loadBody(env)) !== body) await env.USERS.put(BODY_KEY, body);
 }
+export type Look = "athlete" | "muscles" | "glow";
+export const LOOKS: [Look, string][] = [["athlete", "Athlete"], ["muscles", "Muscles"], ["glow", "Glow"]];
+const LOOK_KEY = "watts:look";
+const isLook = (v: any): v is Look => LOOKS.some(([id]) => id === v);
+export const loadLook = async (env: Env): Promise<Look | null> => {
+  const v = await env.USERS.get(LOOK_KEY).catch(() => null);
+  return isLook(v) ? v : null;
+};
+/** `first`: a look kept in a browser from before it was a setting. It never replaces a chosen one. */
+export async function saveLook(env: Env, look: string, first = false) {
+  if (!isLook(look)) return;
+  const old = await loadLook(env);
+  if (old !== look && !(first && old)) await env.USERS.put(LOOK_KEY, look);
+}
 
 // ---------- the rider's own sessions ----------
 const OWN_KEY = "watts:gym";

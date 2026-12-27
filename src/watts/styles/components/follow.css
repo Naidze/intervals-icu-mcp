@@ -79,8 +79,21 @@ body.has-nav:has(.follow) main {
 .follow:is(.paused, [data-view="start"]) .stage {
   min-height: 110px;
 }
-.follow .stage-hint {
+.follow .stage-hint,
+.follow .stage-set {
   display: none;
+}
+/* Before the start and in a pause there's room to choose the look. */
+.follow:is(.paused, [data-view="start"]) .stage-set {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  padding: 0;
+}
+.follow:is(.paused, [data-view="start"]) .stage canvas {
+  bottom: 44px;
+  height: calc(100% - 44px);
 }
 .f-count {
   display: flex;
@@ -240,6 +253,14 @@ body.has-nav:has(.follow) main {
   }
   .follow:is(.paused, [data-view="start"]) .stage {
     min-height: 70px;
+  }
+  /* A pause on a small phone: the athlete needs the room more than the buttons. */
+  .follow.paused .stage .stage-set {
+    display: none;
+  }
+  .follow.paused .stage canvas {
+    bottom: 0;
+    height: 100%;
   }
   .f-bars {
     margin-bottom: 10px;
