@@ -188,9 +188,9 @@ export function wattsStore(kv: any, db: D1Database, exec: any = null) {
       await kv.delete(key);
     },
     // Every sign-in of one athlete (null: those without one). The KV copies go too.
-    async endSessions(athleteId: string | null) {
+    async endSessions(athleteId: string | null, keep: string | null = null) {
       used++;
-      const { results } = await withTables(db, () => db.prepare("DELETE FROM sessions WHERE rider_id IS ?1 RETURNING session_hash").bind(athleteId).all<{ session_hash: string }>());
+      const { results } = await withTables(db, () => db.prepare("DELETE FROM sessions WHERE rider_id IS ?1 AND session_hash IS NOT ?2 RETURNING session_hash").bind(athleteId, keep).all<{ session_hash: string }>());
       await Promise.all(results.map((r) => kv.delete("watts:sid:" + r.session_hash)));
       return results.length;
     },

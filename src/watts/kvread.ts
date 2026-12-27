@@ -29,6 +29,10 @@ export function readCache(kv: any) {
     get scope() {
       return kv.scope;
     },
+    // Only with the database; Settings asks whether it's there (canEndSessions in auth.ts).
+    get endSessions() {
+      return kv.endSessions?.bind(kv);
+    },
     get(key: string, type?: any) {
       const t = typeof type === "string" ? type : type == null ? "text" : null;
       if (!live || (t !== "text" && t !== "json")) return kv.get(key, type);

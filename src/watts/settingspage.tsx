@@ -1,6 +1,7 @@
 // Watts Next's Settings (the owner's and a rider's). Signing in and waiting for approval: welcomepage.tsx.
 // The handlers that save what these forms send stay in index.ts.
 
+import { canEndSessions } from "./auth.js";
 import { dayLabel } from "./days.js";
 import { ClaudeKeySteps, GARMIN_KEY_URL, GarminKeySteps } from "./connectguide.js";
 import { RideTargetsCard } from "./ridetargets.js";
@@ -882,8 +883,10 @@ export async function settingsPage(ctx: any) {
           {backups}
         </Group>
       ) : null}
-      <div class="setend">
+      <div class="setend" id="signout">
+        {url.searchParams.get("others") ? <Saved>You're signed out on every other device.</Saved> : null}
         <ActRow title="Sign out" sub="Otherwise you stay signed in on this device for 90 days" button="Sign out" action={`${base}/logout`} />
+        {canEndSessions(ctx.sharedEnv || ctx.env) ? <ActRow title="Sign out on other devices" sub="Ends every other sign-in and its notifications. You stay signed in here." button="Sign out others" action={`${base}/logout/others`} /> : null}
         <div class="actrow" id="terms">
           <span>
             <b>Terms and privacy</b>
