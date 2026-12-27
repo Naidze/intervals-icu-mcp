@@ -130,6 +130,10 @@ button.fs-off {
   color: var(--muted);
   font-weight: 600;
 }
+.devmore {
+  margin: 24px 0 4px;
+  font-size: 16px;
+}
 .devs {
   margin: 12px 0 16px;
 }

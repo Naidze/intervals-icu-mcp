@@ -22,6 +22,8 @@ interface Device {
   does: string;
   steps: Child[];
   notes?: Child[];
+  /** Something extra that can be done later. */
+  more?: { title: string; why: Child; steps: Child[]; notes: Child[] };
 }
 const BOTH = "Workouts and activities", ONLY_IN = "Activities only";
 
@@ -38,7 +40,17 @@ const DEVICES: Device[] = [
     name: "Garmin",
     does: BOTH,
     steps: [...viaIcu("Garmin", { signIn: "Garmin Connect", sleep: true }), <>Sync your watch or Edge with the Garmin Connect app. Your workouts are then under Training, Workouts.</>],
-    notes: ["Rides from before you connected don't come over by themselves. Garmin can email you an export of your account, and Intervals.icu has a box on the same page to import it."],
+    more: {
+      title: "Optional: bring in your Garmin history",
+      why: "Only activities from after you connect come in by themselves. With your older ones, your fitness starts from your real training.",
+      steps: [
+        <>Open <Out href="https://www.garmin.com/account/datamanagement/">Garmin's data management page</Out> and sign in.</>,
+        <>Choose <b>Export Your Data</b> and request the export. Garmin emails you a link, often within two days, but it can take up to 30.</>,
+        <>In that email, <b>copy the download link</b>: hold it on a phone, right-click it on a computer. Don't download the file, it's often too big to upload.</>,
+        <>In <IcuSettings />, under <b>Connections</b>, press <b>Import All Garmin Data</b> in the Garmin box and paste the link.</>,
+      ],
+      notes: ["Intervals.icu does the rest in the background. With many years of training that can take more than a day. The link in the email stops working after a while, so use it soon."],
+    },
   },
   {
     id: "wahoo",
@@ -159,6 +171,14 @@ export const DeviceGuide = () => (
         <div class="setin">
           <Steps steps={d.steps} />
           {d.notes?.map((n) => <p class="note">{n}</p>)}
+          {d.more ? (
+            <>
+              <h4 class="devmore">{d.more.title}</h4>
+              <p class="note">{d.more.why}</p>
+              <Steps steps={d.more.steps} />
+              {d.more.notes.map((n) => <p class="note">{n}</p>)}
+            </>
+          ) : null}
         </div>
       </details>
     ))}
