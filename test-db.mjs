@@ -1,12 +1,10 @@
-// Watts Next's database (src/db/): where keys go, and deleting the old copies in KV. Runs on Node's SQLite, and with
+// Watts Next's database (src/db/): where keys go and what's in the tables. Runs on Node's SQLite, and with
 // WORKERD=1 on Cloudflare's own local D1 (comes with wrangler).
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { KV_ONLY, placeOf, SCHEMA } from "./src/db/schema.js";
-import { putRow, wattsStore, tidy } from "./src/db/store.js";
+import { wattsStore, tidy } from "./src/db/store.js";
 import { migrate, upToDate } from "./src/db/migrate.js";
-import { cleanState, cleanStep } from "./src/db/kvclean.js";
-import { backupStep } from "./src/db/backup.js";
 import { listRiders, requestRider, approveRider, touchRider, removeRider, deleteRiderData, scopedKV } from "./src/watts/rider.js";
 import { fakeD1 } from "./test-d1.mjs";
 
@@ -158,50 +156,6 @@ const db = await fill(await newDb()), kv = fakeKV({ "watts:kit": "old" });
   assert([...k.m.keys()].join() === "watts:garmin:2026-12-20" && !left.length && (await env.USERS.get("watts:plan")) && (await scopedKV(env.USERS, "i2").get("watts:plan")) === null, "delete my data: gone from the database and KV, the owner's stays");
 }
 
-// ---- deleting the old copies in KV (src/db/kvclean.ts) ----
-{
-  const d = await fill(await newDb()), k = fakeKV(old()), env = { USERS: k, WATTS_DB: d, CREDENTIALS_KEY: "k" }, fast = { settle: 0 };
-  const files = new Map(), { put, get } = k;
-  k.put = (key, v, o) => (key.startsWith("backup:") ? void files.set(key, v) : put.call(k, key, v, o));
-  k.get = async (key, t) => (files.has(key) ? files.get(key).slice().buffer : get.call(k, key, t));
-  const more = {
-    "train:plan": "[1]", "train:u:i2:chat": "[2]", "train:athlete": "{}", "train:u:i2:garmin:2026-12-01": "{}", "train:gemini-model": "x", // the older names
-    "watts:u:i9:plan": "[3]", "watts:u:i9:garmin:2026-12-01": "{}", "watts:sid:gone": "{}", // a rider who left; an ended sign-in
-    "watts:kit": "[]", "watts:checkin:2026-12-19": "{}", "watts:athlete": "{}", "backup:owner:2026-12-20": "x", "oauth_client:c": "{}", "ioauth:x": "{}", "garmin_token:i1": "{}",
-  };
-  for (const [a, b] of Object.entries(more)) k.m.set(a, b);
-  const all0 = [...k.m.keys()], no = (p) => p.then(() => "", (e) => e.message);
-  await cleanStep(env);
-  await cleanStep(env);
-  assert((await cleanState(env)).deleted === 0 && k.m.size === all0.length, "clean-up: nothing in the first minutes after a deploy");
-  const d2 = await fill(await newDb()), e2 = { ...env, WATTS_DB: d2 };
-  assert(/never finished/.test(await no(cleanStep(e2, fast))) && k.m.size === all0.length, "clean-up: nothing when the copy to the database never finished");
-  for (const x of [d, d2]) for (const [name, v] of [["kv-copy", '{"started":1,"copied":0,"done":2}'], ["riders-copied", "1"]]) await putRow(x, { table: "app_state", id: [name] }, v);
-  assert(/No recent backup/.test(await no(cleanStep(e2, fast))) && k.m.size === all0.length, "clean-up: nothing without a recent backup");
-  await backupStep(e2, async (w, e) => { throw e; });
-  const good = new Map(files);
-  for (const [a, b] of files) files.set(a, b.map((x, i) => (i === 40 ? x ^ 1 : x)));
-  assert(/can't be read/.test(await no(cleanStep(e2, fast))) && k.m.size === all0.length, "clean-up: nothing when a backup can't be read");
-  await d.prepare("INSERT INTO app_state (name, data, updated_at) SELECT 'backup', ?1, ''").bind((await all(d2, "SELECT data FROM app_state WHERE name = 'backup'"))[0].data).run();
-  for (const [a, b] of good) files.set(a, b);
-  const instance = () => ({ ...env, WATTS_DB: { prepare: (q) => d.prepare(q), batch: (l) => d.batch(l) } }); // another Worker instance
-  const e1 = instance(), e3 = instance();
-  const day = { ...fast, perStep: 20, perDay: 60 };
-  for (let i = 0; i < 12; i++) await cleanStep(e1, day);
-  const half = await cleanState(env);
-  assert(half.today > 40 && half.today <= 60 && !half.done, "clean-up: only so many deletes a day");
-  await putRow(d, { table: "app_state", id: ["kv-clean"] }, JSON.stringify({ ...half, day: "2026-01-01" }));
-  let steps = 0;
-  while (!(await cleanState(env)).done && steps++ < 60) await cleanStep(e3, { ...fast, perStep: 20 });
-  const s = await cleanState(env), left = [...k.m.keys()].sort().join();
-  assert(s.done && left === ["backup:owner:2026-12-20", "garmin_token:i1", "ioauth:x", "oauth_at:q", "oauth_client:c", "train:gemini-model", "train:u:i2:chat", "user:h1", "watts:athlete", "watts:checkin:2026-12-19", "watts:garmin:2026-12-20", "watts:kit", "watts:u:i9:garmin:2026-12-01"].join(), "clean-up: gone are the copies of what the database has, a left rider's and ended sign-ins; the rest stays " + left);
-  assert(JSON.stringify(s.left) === '{"train:gemini-model":1,"train:chat":1,"watts:checkin":1,"watts:kit":1}' && s.deleted === all0.length - k.m.size, "clean-up: what it left is counted by kind " + JSON.stringify(s.left));
-  let same = 0;
-  const st = wattsStore(k, d);
-  for (const [a, v] of Object.entries(old())) if (placeOf(a)) same += (await st.get(a)) === v ? 1 : -1000;
-  assert(same === 129, "clean-up: every record is still in the app");
-}
-
 // ---- the tables of version 1 (23 Dec 2026, test-db-v1.json) brought up to date ----
 {
   const v1 = await newDb(), v2 = await newDb();
@@ -210,7 +164,9 @@ const db = await fill(await newDb()), kv = fakeKV({ "watts:kit": "old" });
   for (const [a, b] of Object.entries(old())) if (placeOf(a)) await s.put(a, b);
   const rows = async (t) => JSON.stringify(await all(v1, `SELECT rider_id, data, updated_at, expires_at FROM ${t} ORDER BY rider_id, data`));
   const T = ["plans", "chats", "notification_settings", "activity_data"], was = await Promise.all(T.map(rows));
+  await v1.prepare("INSERT INTO app_state (name, data, updated_at) VALUES ('kv-copy', '{}', ''), ('riders-copied', '1', '')").bind().run();
   await Promise.all([migrate(v1), migrate(v1)]);
+  assert(!(await all(v1, "SELECT name FROM app_state WHERE name IN ('kv-copy', 'riders-copied')")).length, "the notes of the move from KV are gone");
   assert(upToDate(v1) && JSON.stringify(await Promise.all(T.map(rows))) === JSON.stringify(was) && JSON.parse(was[0]).length === 2, "updating the tables keeps every row as it was, also when two do it at once");
   await wattsStore(k, v2).get("watts:plan"); // a new database
   await migrate(v2);

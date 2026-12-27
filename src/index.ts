@@ -23,7 +23,6 @@ import { mcpLink } from "./bridge/mcp.js";
 import { wattsLink } from "./bridge/watts.js";
 import { BASE_PATH, MCP_BASE } from "./config.js";
 import { answerConnector } from "./connector.js";
-import { cleanState, cleanStep, nothingToClean } from "./db/kvclean.js";
 import { migrate, upToDate } from "./db/migrate.js";
 import { readRows, tidy, wattsStore } from "./db/store.js";
 import { finishIntervalsSignIn } from "./intervals/oauth.js";
@@ -53,15 +52,14 @@ export function joined(env: Env, ctx?: ExecutionContext): Env {
   return both;
 }
 
-// Where Watts Next's data is, and how far deleting its old copies in KV is (kvclean.ts). Public, and says nothing about anyone's data.
+// Where Watts Next's data is and whether the timed jobs run. Public, and says nothing about anyone's data.
 async function storageStatus(env: Env) {
   // jobs: whether the timed jobs run (UptimeRobot looks for "jobs":"ok" here, see README.md).
   const say = (storage: string, more = {}) => Response.json({ storage, ...more }, { headers: { "cache-control": "no-store" } });
   if (!env.WATTS_DB) return say("kv");
   try {
-    const s = await cleanState(env);
     const [v] = await readRows(env.WATTS_DB, [{ table: "app_state", id: ["schema"] }]);
-    return say("d1", { version: Number(v) || 1, jobs: (await lateJobs(env.WATTS_DB)).length ? "late" : "ok", oldCopies: s && { done: !!s.done, deleted: s.deleted, left: s.left } });
+    return say("d1", { version: Number(v) || 1, jobs: (await lateJobs(env.WATTS_DB)).length ? "late" : "ok" });
   } catch (e: any) {
     console.log("database not reachable:", String(e?.message || e));
     return say("d1", { error: true });
@@ -123,7 +121,6 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
   const coach = wattsRoute(request, env);
   if (coach instanceof Response) return coach;
   if (coach) {
-    if (env.WATTS_DB && !nothingToClean(env.WATTS_DB)) ctx?.waitUntil?.(cleanStep(env).catch((e) => report(env, "Deleting old copies from KV", e)));
     if (env.WATTS_DB && !upToDate(env.WATTS_DB)) ctx?.waitUntil?.(migrate(env.WATTS_DB).catch((e) => report(env, "Updating the database's tables", e)));
     if (coach.path === "/storage") return storageStatus(env);
     env = joined(env, ctx);
