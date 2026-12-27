@@ -12,6 +12,8 @@ const MIGRATIONS: Record<number, () => string[]> = {
   2: () => [...dropViews, ...remake("plans"), ...remake("chats"), ...remake("notification_settings"), "ALTER TABLE activity_data DROP COLUMN day", ...makeViews],
   // The errors table (src/watts/alerts.ts).
   3: () => [ERRORS],
+  // Notes of the move from KV, finished in December 2026.
+  4: () => ["DELETE FROM app_state WHERE name IN ('kv-copy', 'riders-copied', 'kv-clean')"],
 };
 
 const current = new WeakSet<object>();
