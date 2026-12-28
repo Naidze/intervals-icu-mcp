@@ -32,7 +32,8 @@ import { NAMES, SOURCES, garminName, runBy, settingValues, sourceOf, whoIs } fro
 import { claudeCost, claudeUse } from "./claude.js";
 import { UsageCard, workersAIUsage } from "./aiusage.js";
 import { loadPush, vapid } from "./push.js";
-import { PushCard, kindsOn } from "./pushcard.js";
+import { PushCard } from "./pushcard.js";
+import { kindsOn } from "./pushdata.js";
 import { webhookLink, webhookReady } from "./webhook.js";
 import type { Child } from "./jsx.js";
 import { recentErrors } from "./alerts.js";

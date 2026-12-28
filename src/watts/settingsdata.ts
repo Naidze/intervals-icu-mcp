@@ -6,6 +6,8 @@ import type { SettingsData } from "./apptypes.js";
 import { deviceList, devicesValue, seenIn, works } from "./devices.js";
 import { loadBody, loadLook } from "./gym.js";
 import { runHrZones } from "./owner.js";
+import { loadPush } from "./push.js";
+import { phoneValue } from "./pushdata.js";
 import { fmtPace, paceAt } from "./sport.js";
 import { loadPlan } from "./sync.js";
 import { WEAR_WORD } from "./wear.js";
@@ -46,9 +48,9 @@ export const whoIs = (athlete: any, owner: any) => {
   return `${athlete?.name || owner?.name || "You"} · Intervals.icu${id ? ` ${id}` : ""}`;
 };
 
-export async function settingsData(ctx: any): Promise<SettingsData> {
+export async function settingsData(ctx: any, sid: string | null): Promise<SettingsData> {
   const { env, owner, athlete, isOwner } = ctx;
-  const [plan, body, look, seen] = await Promise.all([loadPlan(env), loadBody(env), loadLook(env), owner ? seenIn(owner, ctx.today).catch(() => null) : null]);
+  const [plan, body, look, push, seen] = await Promise.all([loadPlan(env), loadBody(env), loadLook(env), loadPush(env), owner ? seenIn(owner, ctx.today).catch(() => null) : null]);
   const v = settingValues({ ...ctx, plan, body, look }), links = athlete?.links || null, devices = deviceList(links, seen);
   type Line = SettingsData["groups"][number]["rows"][number];
   const row = (id: Exclude<keyof typeof NAMES, "devices">): Line[] => (v[id] ? [{ name: NAMES[id], ...v[id], open: `/settings#${id}` }] : []);
@@ -57,7 +59,7 @@ export async function settingsData(ctx: any): Promise<SettingsData> {
     who: whoIs(athlete, owner),
     groups: [
       { title: "Training", rows: [...row("ftp"), ...row("ridetargets"), ...row("hrzones"), ...row("pace"), ...row("targets"), ...row("wear"), ...row("source")] },
-      { title: "App", rows: row("figure") },
+      { title: "App", rows: [{ name: "Notifications", value: phoneValue(push, sid), open: "/settings#notifications" }, ...row("figure")] },
       {
         title: "Connections",
         rows: [

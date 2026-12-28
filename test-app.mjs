@@ -1,5 +1,5 @@
 // What the phone app asks (src/watts/api.ts): signing in, Today and its taps. The app's own code is checked in app/.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, verify } from "node:crypto";
 import worker from "./src/index.ts";
 import { generatePlan, parseGoalForm } from "./src/watts/plan.js";
 import { allSessions } from "./src/watts/planweeks.js";
@@ -7,6 +7,7 @@ import { workoutById } from "./src/watts/workouts.js";
 import { graphData } from "./src/watts/graphdata.js";
 import { unitsFor } from "./src/watts/sport.js";
 import { appCode } from "./src/watts/appcode.js";
+import { deliver } from "./src/watts/notify.js";
 import { addDays } from "./src/util.js";
 
 let n = 0;
@@ -18,12 +19,14 @@ const env = { USERS: kv, CREDENTIALS_KEY: randomBytes(32).toString("base64"), AD
 let who = "i1", events = 200;
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
+  if (/^https:\/\/api\.(sandbox\.)?push\.apple\.com\//.test(url)) return apple(url, init);
   if (url.endsWith("/api/oauth/token")) return Response.json({ access_token: "tok", scope: "", athlete: { id: who, name: "N" } });
   if (url.endsWith("/athlete/0")) return Response.json({ id: who, name: "N", timezone: "UTC", icu_ftp: 250, sportSettings: [{ types: ["Ride"], ftp: 250 }] });
   if (url.includes("/events")) return init.method === "POST" ? new Response("[]", { status: events }) : Response.json([]);
   if (/activities|wellness|sport-settings/.test(url)) return Response.json([]);
   return new Response("{}", { status: 404 });
 };
+let apple = null; // stands in for its push service
 let waits = [];
 const ask = (path, init = {}) => worker.fetch(new Request(HOME + path, { redirect: "manual", ...init }), env, { waitUntil: (p) => waits.push(p) });
 const settle = async () => { while (waits.length) await Promise.all(waits.splice(0)); };
@@ -343,6 +346,41 @@ await settle();
   assert((await me("exercise/nothing")).status === 404, "and only the ones there are");
 }
 
+// ---- notifications on the phone ----
+const phone = "ab".repeat(32), subs = () => JSON.parse(s.get("watts:push") || "{}").subs || [];
+{
+  assert((await me("push")).ready === false && (await me("push", "POST", { do: "on", platform: "ios", token: phone })).status === 409 && !subs().length, "without Apple's key nothing can be turned on");
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  Object.assign(env, { APNS_KEY: privateKey.export({ type: "pkcs8", format: "pem" }).replace(/\n/g, " "), APNS_KEY_ID: "KEY1234567", APNS_TEAM_ID: "TEAM123456" });
+  r = await me("push");
+  assert(r.ready && !r.on && r.groups.flatMap((g) => g.rows).length === 13 && r.groups[0].rows.filter((x) => x.on).map((x) => x.id).join() === "change", "off, with the website's kinds");
+  for (const bad of [{ token: "../x" }, { token: phone, platform: "android" }, { token: 5 }]) assert((await me("push", "POST", { do: "on", platform: "ios", ...bad })).status === 409, "only an iPhone's address");
+  r = await me("push", "POST", { do: "on", platform: "ios", token: phone });
+  await me("push", "POST", { do: "on", platform: "ios", token: phone });
+  assert(r.on && subs().length === 1 && subs()[0].endpoint === "apns:" + phone && (await me("settings")).groups[1].rows[0].value === "3 of 13 on", "on, once");
+  const sent = [];
+  apple = (url, init) => (sent.push({ url, ...init }), url.includes("sandbox") ? new Response(null, { status: 200 }) : Response.json({ reason: "BadDeviceToken" }, { status: 400 }));
+  r = await me("push", "POST", { do: "test" });
+  const [head, claims, sig] = sent[1].headers.authorization.replace("bearer ", "").split("."), said = JSON.parse(sent[1].body);
+  assert(r.message && sent.length === 2 && sent[1].url === "https://api.sandbox.push.apple.com/3/device/" + phone, "an app put there by Xcode has its address at Apple's other server");
+  assert(verify("sha256", Buffer.from(head + "." + claims), { key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(sig, "base64url")) && JSON.parse(Buffer.from(head, "base64url")).kid === "KEY1234567" && JSON.parse(Buffer.from(claims, "base64url")).iss === "TEAM123456", "signed with the key, also when it lost its line breaks");
+  assert(said.aps.alert.title === "It works" && said.body.path === "/" && sent[1].headers["apns-topic"] === "cc.wattsnext.app", "with its page to open");
+  r = await me("push", "POST", { do: "kinds", on: "best,done,nothing", hour: 19 });
+  assert(r.groups.flatMap((g) => g.rows).filter((x) => x.on).map((x) => x.id).join() === "done,best" && r.hour === 19 && (await me("push", "POST", { do: "kinds" })).status === 400, "which kinds, and the hour");
+  sent.length = 0;
+  assert((await deliver(env, "done", "k1", { title: "Done", body: "Score: 9", path: "/", tag: "done" })) && !(await deliver(env, "week", "k2", { title: "Week", body: "x", path: "/", tag: "week" })) && sent.length === 2, "the coach's messages reach the phone, the kinds it wants");
+  apple = () => Response.json({ reason: "InvalidProviderToken" }, { status: 403 });
+  assert((await me("push", "POST", { do: "test" })).status === 409 && subs().length === 1, "our key turned down: the phone stays on the list");
+  apple = () => Response.json({ reason: "Unregistered" }, { status: 410 });
+  assert((await me("push", "POST", { do: "test" })).status === 409 && !subs().length && !(await me("push")).on, "the app gone from the phone: off the list");
+  await me("push", "POST", { do: "on", platform: "ios", token: phone });
+  await me("push", "POST", { do: "on", platform: "ios", token: "cd".repeat(32) });
+  assert(subs().length === 1 && subs()[0].endpoint.endsWith("cd"), "a new address takes the old one's place");
+  assert(!(await (await ask("/settings", { headers: { cookie } })).text()).includes("apns:"), "the website's card is about browsers");
+  assert(!(await me("push", "POST", { do: "off" })).on && !subs().length, "and off");
+  await me("push", "POST", { do: "on", platform: "ios", token: phone });
+}
+
 // ---- other riders, and signing out ----
 who = "i2";
 const v2 = randomBytes(32).toString("hex");
@@ -352,6 +390,7 @@ r = await other("today");
 assert(r.status === 403 && r.state === "consent", "a new rider agrees to the terms first");
 r = await me("session", "DELETE");
 assert(r.ok && (await me("today")).status === 401, "signed out: the token is no good any more");
+assert(!subs().length, "and the phone gets no more messages");
 await settle();
 console.log(`all ${n} app tests passed`);
 process.exit(0);

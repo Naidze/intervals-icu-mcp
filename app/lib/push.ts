@@ -1,0 +1,46 @@
+// Notifications on this phone: asking for them, the address the server sends to (src/watts/apns.ts), and what a tap opens.
+import * as Notifications from "expo-notifications";
+import * as SecureStore from "expo-secure-store";
+import { useEffect } from "react";
+import { Platform } from "react-native";
+import { change } from "./api";
+
+/** Android needs Google's service, which isn't set up yet. */
+export const CAN = Platform.OS === "ios";
+const KEY = "push";
+
+// One that comes while the app is open shows too.
+Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }) });
+
+/** Turned off in the phone's own settings; the app can't ask again. */
+export const blocked = async () => CAN && (await Notifications.getPermissionsAsync()).status === "denied";
+/** Asks the rider, the first time. Null: they said no. */
+export async function address(): Promise<string | null> {
+  const { granted } = await Notifications.requestPermissionsAsync();
+  return granted ? String((await Notifications.getDevicePushTokenAsync()).data) : null;
+}
+export const keepAddress = (a: string) => SecureStore.setItemAsync(KEY, a, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY }).catch(() => null);
+export const forgetAddress = () => void SecureStore.deleteItemAsync(KEY).catch(() => null);
+
+/** The phone gives the app another address now and then, such as after moving to a new iPhone. */
+export async function renewAddress(token: string) {
+  try {
+    const was = CAN ? await SecureStore.getItemAsync(KEY) : null;
+    if (!was || !(await Notifications.getPermissionsAsync()).granted) return;
+    const now = String((await Notifications.getDevicePushTokenAsync()).data);
+    if (now === was) return;
+    await change("push", token, { do: "on", platform: Platform.OS, token: now });
+    await keepAddress(now);
+  } catch {} // the next start tries again
+}
+
+/** Opens a tapped message's page, also when the tap started the app. */
+export function useTapped(ready: boolean, go: (open: string) => void) {
+  const last = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    if (!ready || !last) return;
+    const path = last.notification.request.content.data?.path;
+    Notifications.clearLastNotificationResponse();
+    if (typeof path === "string" && path.startsWith("/")) go(path);
+  }, [ready, last, go]);
+}

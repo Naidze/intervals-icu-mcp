@@ -1,5 +1,5 @@
-// What is set, as on the website's Settings page (src/watts/settingsdata.ts). Changing it happens there for now: a row
-// opens the page at that setting.
+// What is set, as on the website's Settings page (src/watts/settingsdata.ts). Changing it happens there for now, notifications
+// aside: a row opens the page at that setting.
 import Constants from "expo-constants";
 import { useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, View } from "react-native";
@@ -35,7 +35,7 @@ export default function Account() {
         <Heading>Account</Heading>
         <ActionRow title={sample ? "Sign in" : "Sign out"} text={sample ? "You're looking at a sample day." : "Otherwise you stay signed in on this phone."} button={sample ? "Sign in" : "Sign out"} onPress={out} />
         <ActionRow title="Terms and privacy" text="What you agree to, and what happens with your data." side={<View style={{ flexDirection: "row", gap: 8 }}><Button label="Terms" onPress={() => go("/terms")} /><Button label="Privacy" onPress={() => go("/privacy")} /></View>} />
-        <Section><T kind="small">Settings open on watts-next.cc. This is version {Constants.expoConfig?.version} of the app.</T></Section>
+        <Section><T kind="small">Most settings open on watts-next.cc. This is version {Constants.expoConfig?.version} of the app.</T></Section>
       </ScrollView>
     </SafeAreaView>
   );

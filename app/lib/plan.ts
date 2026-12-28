@@ -1,17 +1,17 @@
 // The plan, its days, the season simulator and the settings: asked for when their screen comes up, and again when something changed elsewhere in the app.
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { DayData, ExerciseData, NoToday, PlanData, SeasonData, Send, SettingsData } from "../../src/watts/apptypes";
+import type { DayData, ExerciseData, NoToday, PlanData, PushData, SeasonData, Send, SettingsData } from "../../src/watts/apptypes";
 import rest from "../sample-more.json";
 import sample from "../sample-plan.json";
-import { change, getDay, getExercise, getPlan, getSeason, getSettings, lookForNews, Trouble } from "./api";
+import { change, getDay, getExercise, getPlan, getPush, getSeason, getSettings, lookForNews, Trouble } from "./api";
 import { changed, changes } from "./changes";
 import { keep, kept } from "./kept";
 import { SAMPLE, useSession } from "./session";
 
 const AGAIN_MS = 60000;
 const samples = sample as unknown as { plan: PlanData; days: Record<string, DayData>; season: Record<string, SeasonData> };
-const more = rest as unknown as { settings: SettingsData; exercise: Record<string, ExerciseData> };
+const more = rest as unknown as { settings: SettingsData; push: PushData; exercise: Record<string, ExerciseData> };
 export const NOT_SAMPLE = "This is a sample day. Sign in to use it with your own training.";
 
 /** A screen of its own from the server, and the taps on it. */
@@ -108,6 +108,12 @@ export function useSeason() {
 export function useSettings() {
   const { token } = useSession();
   return useAsked<SettingsData>(() => (token === SAMPLE ? more.settings : null), getSettings, () => Promise.reject(new Trouble("")));
+}
+
+/** The coach's notifications: on this phone, and which ones. */
+export function usePush() {
+  const { token } = useSession();
+  return useAsked<PushData>(() => (token === SAMPLE ? more.push : null), getPush, (t, s) => change<PushData>("push", t, s));
 }
 
 /** What the server knows about an exercise; without it the page shows the rest. */
