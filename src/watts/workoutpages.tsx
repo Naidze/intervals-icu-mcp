@@ -96,6 +96,14 @@ set(g.getAttribute("data-view"));bs.forEach(function(b){b.addEventListener("clic
 
 // The types scroll sideways on a phone: start with the picked one in view.
 export const CATS_JS = `(function(){var c=document.getElementById("wkcats"),a=c.querySelector("[aria-current]");if(a)c.scrollLeft=a.offsetLeft-(c.clientWidth-a.offsetWidth)/2})()`;
+// Another type or length opens its list where the page was: with the types stuck to the top, at the new list's start, right
+// below them; else as far down as before. A short list gets room under it, or it couldn't scroll that far. Goes after the list.
+export const PLACE_JS = `;(function(){var K="wn-libplace",c=document.getElementById("wkcats"),g=document.getElementById("wkgrid");
+function stuckAt(){c.style.position="static";var y=c.getBoundingClientRect().top+scrollY;c.style.position="";return Math.ceil(y-parseFloat(getComputedStyle(c).top))}
+try{var was=JSON.parse(sessionStorage.getItem(K));sessionStorage.removeItem(K);if(was&&Date.now()-was.t<20000){var at=stuckAt(),y=was.stuck?at:Math.min(was.y,at),
+room=y+innerHeight-g.getBoundingClientRect().bottom-scrollY;if(y>0){if(room>0)g.style.paddingBottom=Math.ceil(room)+"px";scrollTo({top:y,behavior:"instant"})}}}catch(e){}
+document.querySelectorAll("a[data-chip]").forEach(function(a){a.addEventListener("click",function(e){if(e.metaKey||e.ctrlKey||e.shiftKey)return;
+try{sessionStorage.setItem(K,JSON.stringify({t:Date.now(),y:scrollY,stuck:scrollY>=stuckAt()}))}catch(e){}})})})()`;
 // The length and equipment menus close on a tap outside it or Escape.
 export const LEN_JS = `;(function(){document.querySelectorAll("details.wklen").forEach(function(m){document.addEventListener("click",function(e){if(m.open&&!m.contains(e.target))m.open=false});document.addEventListener("keydown",function(e){if(e.key==="Escape"&&m.open){m.open=false;m.querySelector("summary").focus()}})})})()`;
 
@@ -247,7 +255,7 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
           {search ? `Nothing matches \u201c${search}\u201d.` : "Nothing matches. Try another filter."}
         </p>
       </div>
-      <script dangerouslySetInnerHTML={{ __html: searchJs("workout") + VIEW_JS + LEN_JS + listNoteJs(base, sport, sport === "run" ? "All runs" : "All rides") }} />
+      <script dangerouslySetInnerHTML={{ __html: searchJs("workout") + PLACE_JS + VIEW_JS + LEN_JS + listNoteJs(base, sport, sport === "run" ? "All runs" : "All rides") }} />
     </>,
     { active: "/workouts" }
   );

@@ -552,6 +552,7 @@ assert(calls.some((c) => c.key === "ownerkey" && c.url.endsWith("/sport-settings
 // --- library ---
 html = await (await req("/watts-next/workouts")).text();
 assert((html.match(/class="wk[ "]/g) || []).length === WORKOUTS.length, "library lists every workout");
+assert(html.indexOf("wn-libplace") > html.indexOf('id="wkgrid"'), "library: another type keeps the place, set once the list is there");
 html = await (await req("/watts-next/workouts?c=vo2max")).text();
 assert((html.match(/class="wk[ "]/g) || []).length === WORKOUTS.filter((w) => w.cat === "vo2max").length && html.includes('aria-current="page">VO2max'), "category filter");
 html = await (await req("/watts-next/workouts?c=threshold&d=short")).text();
