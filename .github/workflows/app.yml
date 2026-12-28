@@ -38,11 +38,13 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd" # the two tools disagree on where a phone is kept unless told
+          mkdir -p "$ANDROID_AVD_HOME"
           BIN=$ANDROID_HOME/cmdline-tools/latest/bin IMAGE="system-images;android-35;google_apis;x86_64"
           yes | $BIN/sdkmanager --install emulator "$IMAGE" > /dev/null
           echo no | $BIN/avdmanager create avd -n phone -k "$IMAGE" -d pixel_7
           nohup $ANDROID_HOME/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > /tmp/emulator.log 2>&1 &
-          timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'
+          timeout 420 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || (tail -60 /tmp/emulator.log; adb devices; exit 1)
       - name: Photograph
         run: |
           adb install out/watts-next.apk
