@@ -28,7 +28,14 @@ const FILES: Record<string, number> = {
 };
 
 async function load(name: string) {
-  const asset = await Asset.fromModule(FILES[name]).downloadAsync();
+  const asset = Asset.fromModule(FILES[name]);
+  // In an installed Android app a picture comes marked as ready with only its resource name, which can't be read as a
+  // file. Marked as not ready, it is copied to one.
+  if (asset.localUri && !asset.localUri.includes(":")) {
+    asset.localUri = null;
+    asset.downloaded = false;
+  }
+  await asset.downloadAsync();
   if (!asset.localUri) throw new Error(`${name} is missing`);
   return new File(asset.localUri).bytes();
 }
