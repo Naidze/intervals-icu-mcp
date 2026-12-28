@@ -967,6 +967,12 @@
    "name": "Spring Gran Fondo",
    "text": "Week 4 of 19 · FTP 250 W",
    "left": "108 days to go"
+  },
+  "asks": {
+   "top": null,
+   "test": null,
+   "lesson": null,
+   "question": null
   }
  },
  "after": {
@@ -3394,6 +3400,12 @@
    "name": "Spring Gran Fondo",
    "text": "Week 4 of 19 · FTP 250 W",
    "left": "108 days to go"
+  },
+  "asks": {
+   "top": null,
+   "test": null,
+   "lesson": null,
+   "question": null
   }
  }
 }

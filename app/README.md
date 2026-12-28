@@ -1,17 +1,18 @@
 # Watts Next for iPhone and Android
 
 One React Native + Expo app for both phones. So far: signing in, Today (with a plan or on daily suggestions), making and changing a plan, its days and the season simulator, the coach
-chat, the coach's notifications (iPhone), readiness, progress and the athlete profile, the workout library, strength and mobility sessions followed set by set, and every exercise shown by the 3D athlete. Each screen has the sections and sizes of its page on the website; what only the website has (building a session, sharing, the setup guide) opens there (`open` in the answers, `lib/go.ts`).
+chat, the coach's notifications (iPhone), readiness, progress and the athlete profile, the workout library, strength and mobility sessions followed set by set, every exercise shown by the 3D athlete, sharing, the year as a story, sessions of their own, the setup guide and the lessons. Each screen has the sections and sizes of its page on the website; what only the website has (the owner's pages, the consent page) opens there (`open` in the answers, `lib/go.ts`).
 
 The server decides what each screen says and what a tap does (`src/watts/api.ts` and its `todaydata`, `plandata`, `daydata`, `seasondata`, `formdata`, `suggestdata`, `settingsapp`, `gymdata`, `librarydata`, `numbersdata` and `chatdata`);
 the app draws it and sends a tap's `send` back as it came. Both use the
 types in `src/watts/apptypes.ts`. Readiness, Progress and the athlete profile come as a list of parts (`Block`: a graph, a number that opens, a card), drawn by
 `ui/blocks.tsx` and `ui/chart.tsx`, so the server can add to them without a new version of the app. A row of Settings is a list of parts too (`Setting`: a choice, a form, a button), drawn by `ui/setting.tsx`. The forms about the plan (`FormPage`: a new plan, the usual week, this week, strength, daily suggestions) are parts as well, some with `when` they show, drawn by `ui/form.tsx`; `test-app.mjs` checks that they say and ask what the website's page does. Connecting Garmin opens Garmin's page in the phone's browser (`/garmin/app`), which comes back with a sealed code that only the app that started it can use. Installed apps can be old, so only add to the answers under `/api/v1`, never rename or remove.
 
+- The share card and the year's story are drawn by the website's own code: `lib/drawn.js` is made from it by `npx tsx app/tools/drawn.mjs`, and `lib/pen.ts` carries its canvas orders out with Skia. Cards on Today and the steps of the setup guide are read off the website's components (`src/watts/appjsx.ts`).
 - `app/` the screens, `ui/` what they are made of, `lib/` signing in and talking to the server, `figure/` the athlete.
 - Signing in opens Intervals.icu in the phone's browser and comes back with a code only this app can use (`src/watts/appcode.ts`).
   The session is kept in the phone's keychain.
-- "See a sample day" shows `sample.json`, `sample-plan.json`, `sample-coach.json`, `sample-library.json`, `sample-pages.json`, `sample-forms.json` and `sample-more.json`, made from the website's demo rider: `npx tsx app/tools/sample.mjs` from the repository's root.
+- "See a sample day" shows `sample.json`, `sample-plan.json`, `sample-coach.json`, `sample-library.json`, `sample-pages.json`, `sample-forms.json`, `sample-share.json`, `sample-learn.json` and `sample-more.json`, made from the website's demo rider: `npx tsx app/tools/sample.mjs` from the repository's root.
 
 The athlete is the website's: the same files (`public/watts-next/athlete/`) and the same code (`src/watts/figure/`). Only what the
 graphics chip needs differs: the website draws with WebGL (`src/watts/figure/real/web.js`), the app with WebGPU (`figure/gpu.js`).

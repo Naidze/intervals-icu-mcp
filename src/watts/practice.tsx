@@ -167,21 +167,32 @@ function heartQuestion(d: any): Question | null {
 
 const dayText = (d: Day) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const clock = (secs: number) => (secs >= 3600 ? `${Math.floor(secs / 3600)} h ${Math.round((secs % 3600) / 60)} min` : `${Math.round(secs / 60)} min`);
+/** The last workout as it's drawn: `of` puts a value between the bottom (0) and the top (1). */
+export function lastGraph(sport: Sport, thr: any, last: Lately | null) {
+  const { w, by, v, parts, len, now, show, qs } = lately(sport, thr, last), word = sport === "run" ? "run" : "ride", t = threshold(sport, thr);
+  const hi = Math.max(now, ...v) * 1.04, lo = by === "power" ? 0 : Math.min(...v.filter((x) => x > 0)) * 0.94;
+  return {
+    v, parts, len, now, qs, w, of: (x: number) => (Math.max(lo, x) - lo) / (hi - lo),
+    text: w.ex ? `An example ${word}${t.own ? " with your numbers" : ""}. Your own shows up here once you've finished one from your plan.` : `Your last ${word} from the plan.`,
+    tag: w.date ? dayText(w.date) : "Example",
+    label: `${{ power: "Power", hr: "Heart rate", pace: "Pace" }[by]} through the ${word}`,
+    foot: ["0", `Dashed: ${t.name === "FTP" ? "FTP" : t.name.toLowerCase()}, ${show(now)}`, clock(v.length * w.trace.step)],
+  };
+}
 function LastTry({ base, sport, thr, last }: PracticeProps) {
-  const { w, by, v, parts, len, now, show, qs } = lately(sport, thr, last), word = sport === "run" ? "run" : "ride";
-  const W = 320, H = 110, moving = v.filter((x) => x > 0);
-  const hi = Math.max(now, ...v) * 1.04, lo = by === "power" ? 0 : Math.min(...moving) * 0.94;
-  const y = (x: number) => (H - ((Math.max(lo, x) - lo) / (hi - lo)) * H).toFixed(1), x = (i: number) => ((i / (v.length - 1)) * W).toFixed(1);
+  const { w, v, parts, len, now, qs, of, text, tag, label, foot } = lastGraph(sport, thr, last);
+  const W = 320, H = 110;
+  const y = (x: number) => (H - of(x) * H).toFixed(1), x = (i: number) => ((i / (v.length - 1)) * W).toFixed(1);
   const path = v.map((p, i) => `${x(i)} ${y(p)}`).join("L"), pc = (i: number) => ((i / v.length) * 100).toFixed(1);
   return (
     <>
       <p>
-        {w.ex ? `An example ${word}${threshold(sport, thr).own ? " with your numbers" : ""}. Your own shows up here once you've finished one from your plan.` : <>Your last {word} from the plan. <a href={`${base}/day/${w.date}`}>Open it</a></>}
+        {text} {w.ex ? null : <a href={`${base}/day/${w.date}`}>Open it</a>}
       </p>
       <div class="try">
-        <small class="trytag">{w.date ? dayText(w.date) : "Example"}</small>
+        <small class="trytag">{tag}</small>
         <b class="tryq">{w.name}</b>
-        <div class="lgraph" role="img" aria-label={`${{ power: "Power", hr: "Heart rate", pace: "Pace" }[by]} through the ${word}`}>
+        <div class="lgraph" role="img" aria-label={label}>
           {(parts || []).map((p, i) => (
             <span style={`left:${pc(p.at)}%;width:${pc(len)}%`}>{"ABC"[i]}</span>
           ))}
@@ -192,11 +203,9 @@ function LastTry({ base, sport, thr, last }: PracticeProps) {
           </svg>
         </div>
         <div class="ends" aria-hidden="true">
-          <span>0</span>
-          <span>
-            Dashed: {threshold(sport, thr).name === "FTP" ? "FTP" : threshold(sport, thr).name.toLowerCase()}, {show(now)}
-          </span>
-          <span>{clock(v.length * w.trace.step)}</span>
+          {foot.map((x) => (
+            <span>{x}</span>
+          ))}
         </div>
       </div>
       <Questions qs={qs} />
@@ -258,21 +267,23 @@ const SITUATIONS: { facts: string; q: string; best: Choice; say: Record<Choice, 
     say: { Easy: "Not on a sharp pain. Easy or not, you use the same knee.", Hard: "Sore muscles are one thing. Sharp pain in a joint means stop.", Rest: "Sharp pain in a joint means stop. If it doesn't get better in a few days, have it looked at." },
   },
 ];
-const situations = (): Question[] => SITUATIONS.map((s) => ({ facts: s.facts, q: s.q, a: [s.best, ...CHOICES.filter((c) => c !== s.best)].map((c): [string, string] => [c, s.say[c]]), order: CHOICES.map((c) => (c === s.best ? 0 : CHOICES.filter((x) => x !== s.best).indexOf(c) + 1)) }));
+export const situations = (): Question[] => SITUATIONS.map((s) => ({ facts: s.facts, q: s.q, a: [s.best, ...CHOICES.filter((c) => c !== s.best)].map((c): [string, string] => [c, s.say[c]]), order: CHOICES.map((c) => (c === s.best ? 0 : CHOICES.filter((x) => x !== s.best).indexOf(c) + 1)) }));
 
 // ---------- build a week ----------
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const LEVELS = ["rest", "easy", "hard"];
-const START_WEEK = [2, 2, 2, 1, 1, 1, 1];
+export const START_WEEK = [2, 2, 2, 1, 1, 1, 1];
 // Where the week starts: fitness and tiredness both at 35, an example. A hard day is an hour with intervals.
-const START_FIT = 35;
+export const START_FIT = 35;
+export const weekTss = (sport: Sport) => [0, tssOf(60, IF[sport][0]), tssOf(60, sport === "run" ? 0.91 : 0.87)];
+export const WEEK_TITLE = "Turn this into a good week. Tap a day to change it.", WEEK_NOTE = `Tiredness comes and goes in days, fitness takes weeks. An example that starts at ${START_FIT}, with an hour each day.`;
 function WeekTry({ sport }: PracticeProps) {
-  const tss = [0, tssOf(60, IF[sport][0]), tssOf(60, sport === "run" ? 0.91 : 0.87)];
+  const tss = weekTss(sport);
   return (
     <div class="try" data-prac="week" data-d={JSON.stringify({ tss, fit: START_FIT })}>
       <small class="trytag">Try it</small>
-      <b class="tryq">Turn this into a good week. Tap a day to change it.</b>
+      <b class="tryq">{WEEK_TITLE}</b>
       <div class="bweek">
         {DAYS.map((d, i) => (
           <button type="button" data-l={START_WEEK[i]} aria-label={`${d}: ${LEVELS[START_WEEK[i]]}`}>
@@ -303,7 +314,7 @@ function WeekTry({ sport }: PracticeProps) {
           <dd data-tss></dd>
         </div>
       </dl>
-      <p class="note">Tiredness comes and goes in days, fitness takes weeks. An example that starts at {START_FIT}, with an hour each day.</p>
+      <p class="note">{WEEK_NOTE}</p>
     </div>
   );
 }
@@ -311,7 +322,7 @@ function WeekTry({ sport }: PracticeProps) {
 // ---------- guess the zone ----------
 
 // What an effort in each kind of zone is like; each has to fit that zone and none beside it.
-const CLUES: Record<Kind, string[]> = {
+export const CLUES: Record<Kind, string[]> = {
   rest: ["It feels like a walk in the park. You could go on all day.", "Your legs are only spinning off yesterday's hard workout.", "Between two hard blocks, you let your breathing calm right down."],
   easy: ["You tell a friend a long story, in full sentences, and you know you're training.", "This is where most of your training time goes.", "Two hours of this, and you still feel fine."],
   steady: ["It takes some focus, and you talk in short sentences.", "It's too hard for an easy day, but you aren't fighting for breath."],
@@ -359,24 +370,26 @@ export interface PracticeProps {
   zones: Zone[];
   last: Lately | null;
 }
-const ICON: Record<string, string> = { last: "M1 8h3l2-5 3 10 2-5h4", pick: "M8 14V8M8 8L3 3M8 8l5-5M3 6V3h3M10 3h3v3", week: "M3 13V8M8 13V3M13 13v-3", guess: "M5.5 6a2.5 2.5 0 1 1 3.6 2.2C8.300 8.700 8 9 8 10M8 13v.01" };
+export const PRACTICE_ICON: Record<string, string> = { last: "M1 8h3l2-5 3 10 2-5h4", pick: "M8 14V8M8 8L3 3M8 8l5-5M3 6V3h3M10 3h3v3", week: "M3 13V8M8 13V3M13 13v-3", guess: "M5.5 6a2.5 2.5 0 1 1 3.6 2.2C8.300 8.700 8 9 8 10M8 13v.01" };
+export const PRACTICE = { title: "Practice", text: "As often as you like. Nothing here is saved or changes your plan.", last: (sport: Sport) => `Read your last ${sport === "run" ? "run" : "ride"}`, pick: "Pick the workout", week: "Build a week", guess: "Guess the zone" };
+/** The section. */
 export function Practice(p: PracticeProps) {
   const rows: [string, string, Child][] = [
-    ["last", `Read your last ${p.sport === "run" ? "run" : "ride"}`, <LastTry {...p} />],
-    ["pick", "Pick the workout", <Questions qs={situations()} name="Situation" class="picks" />],
-    ["week", "Build a week", <WeekTry {...p} />],
-    ["guess", "Guess the zone", <GuessTry {...p} />],
+    ["last", PRACTICE.last(p.sport), <LastTry {...p} />],
+    ["pick", PRACTICE.pick, <Questions qs={situations()} name="Situation" class="picks" />],
+    ["week", PRACTICE.week, <WeekTry {...p} />],
+    ["guess", PRACTICE.guess, <GuessTry {...p} />],
   ];
   return (
     <section id="practice">
-      <h2>Practice</h2>
-      <p class="note">As often as you like. Nothing here is saved or changes your plan.</p>
+      <h2>{PRACTICE.title}</h2>
+      <p class="note">{PRACTICE.text}</p>
       {rows.map(([id, title, body]) => (
         <details class="lsn prac" id={"p-" + id} name="lesson">
           <summary>
             <i aria-hidden="true">
               <svg viewBox="0 0 16 16">
-                <path d={ICON[id]} />
+                <path d={PRACTICE_ICON[id]} />
               </svg>
             </i>
             <b>{title}</b>

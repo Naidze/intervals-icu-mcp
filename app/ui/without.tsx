@@ -4,6 +4,7 @@ import type { NoToday } from "../../src/watts/apptypes";
 import { SITE } from "../lib/api";
 import { useGo } from "../lib/go";
 import { useTold } from "../lib/told";
+import { Ask } from "./ask";
 import { Button, Card, Flash, PAD, T } from "./parts";
 import { Trouble, Wait } from "./workout";
 
@@ -13,7 +14,8 @@ export function Without({ of, title }: { of: NoToday; title: string }) {
   return (
     <View style={{ paddingHorizontal: PAD, paddingTop: 24 }}>
       <T kind="title" accessibilityRole="header">{s.title}</T>
-      <T kind="note" style={{ marginTop: 6, marginBottom: 18 }}>{s.text}</T>
+      {s.card ? <View style={{ marginTop: 16 }}><Ask of={s.card} send={() => {}} busy={false} /></View> : null}
+      <T kind="note" style={{ marginTop: s.card ? 0 : 6, marginBottom: 18 }}>{s.text}</T>
       <View style={{ gap: 12 }}>
         {s.ways.map((w) => (
           <Card key={w.open} style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>

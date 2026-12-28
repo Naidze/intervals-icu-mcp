@@ -23,10 +23,9 @@ const GLYPHS: Record<string, string> = {
   run: "M15.5 2.900a1.3 1.3 0 1 0 0 2.600a1.3 1.3 0 1 0 0-2.600M13 8l-2 5.2 3.6 3-.8 5M12.7 7.800L8.8 8.4 7 11.400M13.5 8.300l2.3 3 3.2.4M10.7 13.900L9 17.500l-4.6.3",
 };
 
-export const YEAR_JS = `(function(){
-var dlg=document.getElementById('yr'),cv=document.getElementById('yrcv'),c=cv.getContext('2d'),say=document.getElementById('yrsay'),msg=document.getElementById('yrmsg');
-var $=function(id){return document.getElementById(id);},year=dlg.dataset.year,cards=null,cur=0,raf=0;
-var FONT='system-ui,-apple-system,"Segoe UI",Roboto,sans-serif',P=90,W=900,G=${JSON.stringify(GLYPHS)};
+/** Drawing a card, for the page's script and for the app (app/tools/drawn.mjs). It reads c (what is drawn on), cv (the
+ *  page's canvas, for wait), year and still (no moving pictures). */
+export const YEAR_DRAW_JS = `var FONT='system-ui,-apple-system,"Segoe UI",Roboto,sans-serif',P=90,W=900,G=${JSON.stringify(GLYPHS)};
 var Z=['#fff','#9aa3a6','#5b8ff0','#4cb977','#e9c03f','#f39447','#e9594f','#b56ad8'];
 // bg: top and bottom of the card. ink: words. mute: quieter words. dim: the parts of a picture that aren't lit.
 var LOOK={
@@ -38,7 +37,6 @@ teal:{bg:['#168390','#07373f'],ink:'#fff',mute:'#c4e6ea',dim:'rgba(255,255,255,.
 orange:{bg:['#d9581f','#872c0d'],ink:'#fff',mute:'#ffe0d1',dim:'rgba(255,255,255,.22)',a:'#fff'},
 plum:{bg:['#a83a68','#481432'],ink:'#fff',mute:'#f9d5e3',dim:'rgba(255,255,255,.4)',a:'#fff'},
 green:{bg:['#1f8260','#0c3b2b'],ink:'#fff',mute:'#cfe9dd',dim:'rgba(255,255,255,.2)',a:'#ffd34d'}};
-var still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 function f(w,s){c.font=w+' '+s+'px '+FONT;}
 function cl(v){return v<0?0:v>1?1:v;}
 // How far a part that moves between a and b (of the card's own time, 0-1) is, slowing down at its end.
@@ -108,7 +106,13 @@ var ay=y+6,ah=Math.min(end-ay,760);ART[K.id](K.data,L,P,ay+(end-ay-ah),W,ah,t);}
 foot(L,K);c=was;}
 // While the year is being added up: a row of bars that keeps moving.
 function wait(ms){var L=LOOK.night;c.setTransform(cv.width/1080,0,0,cv.height/1920,0,0);c.textAlign='left';back(L);words('Your '+year,P,250,1,L.ink,700,46,60);words('Adding up your year',P,440,1,L.ink,800,120,126);for(var i=0;i<26;i++){var v=still?.4:.35+.3*Math.sin(ms/420-i*.42),h=560*v;c.fillStyle=Z[2+i%5];c.globalAlpha=.85;rr(c,P+i*W/26+4,1560-h,W/26-8,h,8);c.fill();}c.globalAlpha=1;foot(L,{look:'night'});}
-function size(){var r=cv.getBoundingClientRect(),w=Math.min(1080,Math.round(r.width*(window.devicePixelRatio||1)))||540;if(cv.width!==w){cv.width=w;cv.height=Math.round(w*16/9);return 1;}}
+`;
+
+export const YEAR_JS = `(function(){
+var dlg=document.getElementById('yr'),cv=document.getElementById('yrcv'),c=cv.getContext('2d'),say=document.getElementById('yrsay'),msg=document.getElementById('yrmsg');
+var $=function(id){return document.getElementById(id);},year=dlg.dataset.year,cards=null,cur=0,raf=0;
+var still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+${YEAR_DRAW_JS}function size(){var r=cv.getBoundingClientRect(),w=Math.min(1080,Math.round(r.width*(window.devicePixelRatio||1)))||540;if(cv.width!==w){cv.width=w;cv.height=Math.round(w*16/9);return 1;}}
 function run(step){cancelAnimationFrame(raf);var t0=null;(function go(){raf=requestAnimationFrame(function(t){if(t0==null)t0=t;if(step(t-t0)!==false)go();});})();}
 var segs=$('yrsegs'),prev=$('yrprev'),next=$('yrnext'),share=$('yrshare'),save=$('yrsave'),again=$('yragain');
 function show(i){cur=i;var K=cards[i],ms=K.id==='type'?3000:1900;msg.textContent='';say.textContent='Card '+(i+1)+' of '+cards.length+'. '+K.say;[].forEach.call(segs.children,function(s,j){s.className=j<=i?'on':'';});

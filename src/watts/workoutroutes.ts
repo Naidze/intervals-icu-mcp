@@ -34,10 +34,8 @@ export async function workoutRoutes({ request, env, base, path, url, method, own
   // Building a session: a new one, a copy of a library one (its id), or changing an own one.
   const bm = path.match(/^\/workouts\/build(?:\/([a-z0-9-]+))?$/);
   if (bm && method === "GET") {
-    const id = bm[1] || "", [k, own] = await Promise.all([kit(), loadOwn(env)]), from = gymById(id) || own.find((o) => o.id === id);
-    if (id && !from) return workoutNotFound(base);
-    const kind = String(url.searchParams.get("s"));
-    return buildPage(ctx, from ? copyOf(from, k) : cleanOwn({ kind: ["mobility", "physio"].includes(kind) ? kind : "strength" }).s, k, from && !from.own ? from : null);
+    const got = await openBuilder(env, bm[1] || "", String(url.searchParams.get("s")));
+    return got ? buildPage(ctx, got.s, got.kit, got.from) : workoutNotFound(base);
   }
   if (bm && method === "POST") return saveSession(ctx, await readForm(request), today);
   const xm = path.match(/^\/workouts\/exercise\/([a-z0-9]+)$/);
@@ -119,24 +117,34 @@ export async function sendWorkout(ctx: any, w: Workout, date: string): Promise<s
   return "";
 }
 
-// The builder's Save. Days ahead that have the session follow a change.
+// The builder's Save.
 async function saveSession(ctx: any, form: any, today: string) {
-  const { env, base, owner } = ctx;
   let raw: any = null;
   try {
     raw = JSON.parse(String(form.get("def") || ""));
   } catch {}
-  const got = cleanOwn(raw), kit = await loadKit(env);
-  if (got.error) return buildPage(ctx, got.s, kit, null, got.error);
+  const { s, error, late } = await saveBuilt(ctx, raw, today);
+  return error ? buildPage(ctx, s, await loadKit(ctx.env), null, error) : redirect(`${ctx.base}/workouts/session/${s.id}?saved=1${late ? "&late=1" : ""}`);
+}
+/** Saves what the builder sent. Days ahead that have the session follow a change; late: Intervals.icu hasn't got them yet. */
+export async function saveBuilt({ env, owner }: any, raw: unknown, today: string): Promise<{ s: GymSession; error?: string; late?: boolean }> {
+  const got = cleanOwn(raw);
+  if (got.error) return got;
   const { s, error } = await saveOwn(env, got.s);
-  if (error) return buildPage(ctx, got.s, kit, null, error);
+  if (error) return { s: got.s, error };
   const plan = got.s.id ? await loadPlan(env) : null;
-  let late = "";
+  let late = false;
   if (plan && refreshOwn(plan, s, today)) {
-    if (owner) await syncPlan(owner.cred, plan, today).catch(() => (late = "&late=1"));
+    if (owner) await syncPlan(owner.cred, plan, today).catch(() => (late = true));
     await savePlan(env, plan);
   }
-  return redirect(`${base}/workouts/session/${s.id}?saved=1${late}`);
+  return { s, late };
+}
+/** What the builder opens with: a new session (id ""), a copy of a library one, an own one to change. Null: there's no such session. */
+export async function openBuilder(env: Env, id: string, kind: string) {
+  const [kit, own] = await Promise.all([loadKit(env), loadOwn(env)]), from = gymById(id) || own.find((o) => o.id === id);
+  if (id && !from) return null;
+  return { s: from ? copyOf(from, kit) : cleanOwn({ kind: ["mobility", "physio"].includes(kind) ? kind : "strength" }).s, kit, from: from && !from.own ? from : null };
 }
 
 /** A session by its id, as this rider would do it today. picked: the exercises the plan has for it today. mine: on their list. */

@@ -1,27 +1,26 @@
-// Settings, as on the website (src/watts/settingsapp.ts): what is set, and a row opens to change it. What only the owner sees,
-// and the setup guide, open there.
+// Settings, as on the website (src/watts/settingsapp.ts): what is set, and a row opens to change it. What only the owner sees
+// opens there.
 import Constants from "expo-constants";
 import { useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { ActivityIndicator, Alert, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, RefreshControl, ScrollView, type ScrollViewInstance, View, type ViewInstance } from "react-native";
 import type { Send, SettingsData } from "../../src/watts/apptypes";
-import { fetchCode } from "../lib/browser";
+import { useGarmin } from "../lib/garmin";
 import { useGo } from "../lib/go";
-import { NOT_SAMPLE, useSettings } from "../lib/plan";
+import { useSettings } from "../lib/plan";
 import { SAMPLE, useSession } from "../lib/session";
 import { useTheme, zone } from "../theme";
 import { ActionRow, Button, Chevron, Heading, PAD, Section, T } from "../ui/parts";
 import { Settings as Inside } from "../ui/setting";
 import { Trouble } from "../ui/workout";
 
-const GARMIN: Record<string, string> = { denied: "You didn't allow access on Garmin, so nothing was connected." };
 type Row = SettingsData["groups"][number]["rows"][number];
 
 /** part: the row to open and scroll to. */
 export default function Settings() {
   const { part } = useLocalSearchParams<{ part?: string }>();
   const t = useTheme(), { token, leave } = useSession(), { data, busy, trouble, say, clear, load, send } = useSettings(), go = useGo(), sample = token === SAMPLE;
-  const [pulled, setPulled] = useState(false), [open, setOpen] = useState<string | null>(part || null), [away, setAway] = useState(false);
+  const [pulled, setPulled] = useState(false), [open, setOpen] = useState<string | null>(part || null);
   const scroll = useRef<ScrollViewInstance>(null), page = useRef<ViewInstance>(null), went = useRef(false);
   // Where each section starts, for the bar under the title: it stays on screen, and marks the section being read.
   const starts = useRef<Record<string, number>>({}), top = useRef(0), [on, setOn] = useState("Training"), tapped = useRef(false);
@@ -45,20 +44,7 @@ export default function Settings() {
     setPulled(false);
   };
   const act = async (s: Send) => !!(await send(s));
-  // Garmin's own page in the browser; what it brings back is handed in with this phone's sign-in.
-  const garmin = async () => {
-    if (sample) return say(NOT_SAMPLE);
-    setAway(true);
-    try {
-      const got = await fetchCode("/garmin/app", "garmin");
-      if (got?.code) await send({ do: "garmin", way: "finish", code: got.code, secret: got.secret });
-      else if (got) say(GARMIN[got.err] || "Garmin didn't complete the connection. Try again in a minute.");
-    } catch {
-      say("The browser didn't open. Try again.");
-    } finally {
-      setAway(false);
-    }
-  };
+  const { garmin, away } = useGarmin(send, say);
   const d = data?.state === "plan" ? data : null, all = { send: act, busy: busy || away, garmin };
   const arrive = (row: ViewInstance) => {
     if (went.current || !page.current) return;
@@ -78,7 +64,7 @@ export default function Settings() {
           {d ? d.groups.map((g) => (
             <View key={g.title} onLayout={place(g.title)}>
               <Heading more={g.sub}>{g.title}</Heading>
-              {g.rows.map((r) => (r.button ? <ActionRow key={r.name} title={r.name} text={r.text} button={r.button} onPress={() => go(r.open)} /> : (
+              {g.rows.map((r) => (r.button ? <ActionRow key={r.name} title={r.name} text={r.text} button={r.button} onPress={() => (r.send ? act(r.send) : go(r.open))} disabled={busy} /> : (
                 <Value key={r.name} r={r} open={!!r.id && open === r.id} onPress={() => (r.inside && r.id ? setOpen(open === r.id ? null : r.id) : go(r.open))} arrive={r.id === part ? arrive : undefined}>
                   <Outcome of={d.said} id={r.id} />
                   <Inside of={r.inside || []} {...all} />

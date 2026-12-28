@@ -63,6 +63,9 @@ export function weekData(plan: any, week: any, U: any, today: string): NonNullab
 }
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
+/** The year's story, on offer in December and January. */
+export const storyCard = (year: number) => ({ line: "New", title: `Your ${year} is ready`, text: "Your year as a short story: your biggest day, your steadiest weeks, and what type of athlete you were.", button: "Watch it", open: `/year/${year}`, no: { do: "nostory" } });
+
 export function todayData({ thr, ftp, athlete, trace = null, liftTrace = null, debrief = null, kit = null, story = 0, updating = 0, check = false, gsnap = null, icu = null }: any, plan: any, today: string): TodayData {
   const U = unitsOf(thrOn(thr ?? ftp, plan, today));
   const todays = allSessions(plan).filter((s) => s.date === today);
@@ -170,7 +173,7 @@ export function todayData({ thr, ftp, athlete, trace = null, liftTrace = null, d
     ],
     change: open ? (run || plan.rideIn || athlete?.hasMeter === false ? "Move it to another day, swap it or make it shorter." : `Move it, swap it, make it shorter or ride it by ${byHr ? "watts" : "heart rate"}.`) : "",
     instead: open ? { text: `Rather not ${noun} today? Do this instead.`, options: swaps.map((x) => ({ sign: x, name: WORD[x], send: { do: x, ...day } })) } : null,
-    story: story ? { line: "New", title: `Your ${story} is ready`, text: "Your year as a short story: your biggest day, your steadiest weeks, and what type of athlete you were.", button: "Watch it", open: `/year/${story}`, no: { do: "nostory" } } : null,
+    story: story ? storyCard(story) : null,
     week: week ? weekData(plan, week, U, today) : null,
     goal: {
       name: goalName(plan.goal),

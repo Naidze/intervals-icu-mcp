@@ -1,7 +1,7 @@
 // Settings for the phone app: each row with what it opens to (Setting in apptypes.ts), in the website's words
 // (settingspage.tsx and its cards). A change goes back as `send`; formOf names the website's form that does it.
 //
-// Left on the website: the phone tabs (the app has its own), the look of the 3D athlete, lessons, and what only the owner sees.
+// Left on the website: the phone tabs (the app has its own), the look of the 3D athlete, and what only the owner sees.
 
 import type { Field, Send, Setting, SettingsData } from "./apptypes.js";
 import { canEndSessions } from "./auth.js";
@@ -23,6 +23,7 @@ import {
   SOURCE_SUBS, targetOptions, TARGETS_NOTE, termsText, ZONES_LAST, ZONES_OFF, ZONES_SAID, zonesNow,
 } from "./settingspage.js";
 import { fmtPace, paceAt, RACES } from "./sport.js";
+import { lessonsOn, loadLearn } from "./learn.js";
 import { loadPlan } from "./sync.js";
 import { withTimeout } from "./timeout.js";
 import { CHOICES as WEARS, WEAR_NOTE } from "./wear.js";
@@ -105,7 +106,7 @@ function devices(list: ReturnType<typeof deviceList>, links: any, seen: any, ath
   ];
 }
 
-function garmin(link: any, got: Awaited<ReturnType<typeof garminReceived>>, today: Day): Setting[] {
+export function garminRows(link: any, got: Awaited<ReturnType<typeof garminReceived>>, today: Day): Setting[] {
   if (!link) return [{ kind: "garmin", title: GARMIN_OFFER.title, text: GARMIN_OFFER.sub, connect: GARMIN_OFFER.button }, note(`${GARMIN_ABOUT} ${GARMIN_PRIVACY}`, { links: [{ text: GARMIN_PRIVACY, open: "/privacy#garmin" }] })];
   const { sub, notes, history, pause, end } = garminNow(link, got, today);
   const row = (x: { title: string; sub: string; button: string; label?: string }, way: string): Setting => ({ kind: "row", title: x.title, text: x.sub, button: x.button, ...(x.label ? { label: x.label } : {}), send: { do: "garmin", way } });
@@ -118,16 +119,17 @@ function garmin(link: any, got: Awaited<ReturnType<typeof garminReceived>>, toda
   ];
 }
 
-function claude(key: any, use: any, isOwner: boolean): Setting[] {
+export function claudeRows(key: any, use: any, isOwner: boolean): Setting[] {
   const kept = claudeKept(isOwner), field = (label: string): Field => ({ name: "ckey", label, kind: "secret", hint: "sk-ant-..." }), send: Send = { do: "claude" };
-  const said = claudeMonth(use), month = note(said.join(""), { bold: said.filter((_, i) => i % 2) });
+  // undefined: not looked up (the setup guide).
+  const said = claudeMonth(use), month = use === undefined ? [] : [note(said.join(""), { bold: said.filter((_, i) => i % 2) })];
   if (key?.source === "saved")
     return [
       { kind: "row", title: "Claude Haiku 5.5", text: claudeAdded(key), button: "Remove", label: "Remove your Anthropic key", ask: { title: CLAUDE_ASK }, send: { do: "claude", action: "remove" }, form: { kind: "form", fields: [field("New key")], foot: CLAUDE_CHECKED, button: "Save new key", send, folded: "Replace" } },
-      month,
+      ...month,
       note(`${CLAUDE_ON} ${kept}`),
     ];
-  if (isOwner && key?.source === "secret") return [note("On, with the ANTHROPIC_API_KEY secret", { ink: true }), month, note(`${CLAUDE_SECRET} ${kept}`), { kind: "form", fields: [field("Anthropic API key")], foot: CLAUDE_CHECKED, button: "Save key", send, folded: "Save key here" }];
+  if (isOwner && key?.source === "secret") return [note("On, with the ANTHROPIC_API_KEY secret", { ink: true }), ...month, note(`${CLAUDE_SECRET} ${kept}`), { kind: "form", fields: [field("Anthropic API key")], foot: CLAUDE_CHECKED, button: "Save key", send, folded: "Save key here" }];
   return [note(CLAUDE_OFFER), { kind: "steps", of: CLAUDE_STEPS }, { kind: "form", fields: [field("Anthropic API key")], note: kept, foot: CLAUDE_CHECKED, button: "Use my key", send }];
 }
 
@@ -144,6 +146,7 @@ export function formOf({ do: what, ...o }: Record<string, unknown>): { path: str
   if (what === "source") return { path: "/settings/readiness", fields: { source: o.source } };
   if (what === "figure") return { path: "/settings/figure", fields: { body: o.body } };
   if (what === "device") return { path: "/devices/on", fields: { id: o.id, back: "settings" } };
+  if (what === "lessons") return { path: "/learn", fields: { do: Number(o.on) ? "on" : "off", back: "settings" } };
   if (what === "claude") return { path: "/settings/claude", fields: { action: o.action === "remove" ? "remove" : "save", ckey: o.ckey } };
   if (what === "garmin" && ["pause", "resume", "history", "disconnect"].includes(String(o.way))) return { path: "/garmin/" + o.way, fields: {} };
   return null;
@@ -151,7 +154,7 @@ export function formOf({ do: what, ...o }: Record<string, unknown>): { path: str
 
 const NOT_ALLOWED = "Intervals.icu didn't let Watts Next change your settings. Sign out and in again to allow it, then try again.", NOT_TAKEN = "Intervals.icu didn't take the update. Try again in a minute.";
 /** What the website's page would say after that form, by what its address says. */
-function saidOf(q: URLSearchParams, athlete: any): SettingsData["said"] {
+export function saidOf(q: URLSearchParams, athlete: any): SettingsData["said"] {
   const good = (id: string, text?: string) => (text ? { id, text } : undefined), bad = (id: string, text: string) => ({ id, text, bad: true });
   const icu = (id: string, why: string) => bad(id, why === "scope" ? NOT_ALLOWED : NOT_TAKEN), get = (k: string) => q.get(k) || "";
   if (get("thr")) return good("ftp", ftpFoot(athlete, true));
@@ -165,6 +168,7 @@ function saidOf(q: URLSearchParams, athlete: any): SettingsData["said"] {
   if (get("wear")) return good("wear", "Saved.");
   if (get("readiness")) return good("source", "Readiness updated.");
   if (get("figure")) return good("figure", "Saved.");
+  if (get("lessons")) return good("lessons", "Saved.");
   if (get("on")) return good("devices", ON_SAID.on);
   if (get("onerr")) return bad("devices", get("onerr") === "scope" ? ON_SAID.scope : ON_SAID.failed);
   if (get("glinkerr")) return bad("garmin", get("glinkerr"));
@@ -177,7 +181,7 @@ function saidOf(q: URLSearchParams, athlete: any): SettingsData["said"] {
 // ---- the answer ----
 export async function settingsData(ctx: any, sid: string | null, q: URLSearchParams): Promise<SettingsData> {
   const { env, owner, athlete, isOwner, claudeKey, today } = ctx;
-  const [plan, body, look, push, seen, before, use, fresh, got, hook] = await Promise.all([
+  const [plan, body, look, push, seen, before, use, fresh, got, hook, learn] = await Promise.all([
     loadPlan(env), loadBody(env), loadLook(env), loadPush(env),
     owner ? seenIn(owner, today).catch(() => null) : null,
     athlete?.myHr ? zonesBefore(env) : null,
@@ -186,7 +190,9 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
     owner && athlete && Date.now() - (athlete.at || 0) > 60e3 ? withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null) : null,
     garminReceived(env, owner, today).catch(() => null),
     isOwner && webhookReady(env) ? Promise.all([webhookLink(env), env.USERS.get("watts:webhook:last")]).catch(() => null) : null,
+    loadLearn(env),
   ]);
+  const lessons = lessonsOn(learn);
   const v = settingValues({ ...ctx, plan, body, look }), links = (fresh || athlete)?.links || null, list = deviceList(links, seen), said = saidOf(q, athlete);
   type Line = SettingsData["groups"][number]["rows"][number];
   const row = (id: Exclude<keyof typeof NAMES, "devices">, inside: () => Setting[]): Line[] => (v[id] ? [{ id, name: NAMES[id], ...v[id], open: `/settings#${id}`, inside: inside() }] : []);
@@ -201,15 +207,15 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
           ...row("wear", () => wear(athlete.wears || (owner?.garminLink ? "night" : null))), ...row("source", () => source(sourceOf(plan))),
         ],
       },
-      { title: "App", rows: [{ name: "Notifications", value: phoneValue(push, sid), open: "/settings#notifications" }, ...row("figure", () => figure(body))] },
+      { title: "App", rows: [{ name: "Lessons on Today", text: `${lessons ? "On" : "Off"}. One lesson at a time, then a quick question a day.`, button: lessons ? "Turn off" : "Turn on", open: "/learn", send: { do: "lessons", on: lessons ? 0 : 1 } }, { name: "Notifications", value: phoneValue(push, sid), open: "/settings#notifications" }, ...row("figure", () => figure(body))] },
       {
         title: "Connections",
         rows: [
           { name: "Setup guide", text: "How to connect your devices, step by step", button: "Open", open: "/setup" },
           ...row("icu", () => [note(icuAbout(isOwner)), ...(hook ? [{ kind: "row", title: "Instant updates", text: hookText(...hook), button: hook[0] ? "Reconnect" : "Connect", open: "/settings#hook" } as Setting] : [])]),
           ...(owner ? [{ id: "devices", name: NAMES.devices, value: devicesValue(list, !!(links && seen)), ...(list.some(works) ? { tone: "good" as const } : {}), open: "/settings#devices", inside: devices(list, links, seen, athlete, today) }] : []),
-          ...row("garmin", () => garmin(owner.garminLink, got, today)),
-          ...row("claude", () => claude(claudeKey, use, isOwner)),
+          ...row("garmin", () => garminRows(owner.garminLink, got, today)),
+          ...row("claude", () => claudeRows(claudeKey, use, isOwner)),
         ],
       },
       ...(isOwner ? [{ title: "Owner", sub: "only you see this", rows: [{ name: "Riders, usage and backups", text: "Who trains with Watts Next, and how it's running.", button: "Open", open: "/settings#manage" }] }] : []),

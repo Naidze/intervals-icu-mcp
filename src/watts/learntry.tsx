@@ -56,7 +56,7 @@ const POWER_ZONES = zonesFor("ride");
 const topsFor = (by: By) => (by === "pace" ? zonesFor("run") : POWER_ZONES).map((z) => (Number.isFinite(z.max) ? z.max / 100 : null));
 
 /** Heart rate zones from a set of limits, or n zones without numbers. */
-function hrList(sport: Sport, max: number[] | null | undefined, names: string[] | undefined, n = 5): Zone[] {
+export function hrList(sport: Sport, max: number[] | null | undefined, names: string[] | undefined, n = 5): Zone[] {
   const count = max && BY_COUNT[max.length] ? max.length : n, base = zonesFor(sport);
   return BY_COUNT[count].map(([feel, trains, kind], i) => ({
     name: names?.[i] || modelById(count)?.names[i] || (count === 5 ? base[i].name : `Zone ${i + 1}`),
@@ -67,8 +67,8 @@ function hrList(sport: Sport, max: number[] | null | undefined, names: string[] 
     kind,
   }));
 }
-const hrOf = (sport: Sport, thr: any) => (sport === "run" ? thr?.hrZones : thr?.rideHr);
-function listFor(sport: Sport, by: By, thr: any): Zone[] {
+export const hrOf = (sport: Sport, thr: any) => (sport === "run" ? thr?.hrZones : thr?.rideHr);
+export function listFor(sport: Sport, by: By, thr: any): Zone[] {
   if (by === "hr") return hrList(sport, hrOf(sport, thr)?.max, hrOf(sport, thr)?.names);
   const ref = by === "pace" ? thr?.pace : thr?.ftp, names = by === "pace" ? zonesFor("run") : POWER_ZONES;
   const rows = ref ? ranges(by, topsFor(by), by === "pace" ? paceAt(100, ref)! : ref) : [];
@@ -87,7 +87,15 @@ const Try = ({ kind, title, data, children }: { kind: string; title: string; dat
 
 // ---------- one per lesson ----------
 
-const TALK = [
+export const TITLES = {
+  talk: "Go harder, and see what happens to your weekend story.",
+  zones: "Tap a zone.",
+  test: "Walk through the test.",
+  thr: "Move the number. Every zone moves with it.",
+  tss: "Build a workout and see what it costs you.",
+  rest: "This week is hard every day. Tap days to rest.",
+};
+export const TALK = [
   ["“So on Saturday we drove to the lake, had a swim, and then my sister called to say...”", "Very easy", "Right for a recovery day."],
   ["“On Saturday we drove to the lake and had a swim. You should come next time.”", "Easy", "This is where most of your training belongs."],
   ["“We went to the lake... Had a swim... It was good.”", "Steady", "Too hard for an easy day, even if it feels fine."],
@@ -96,7 +104,7 @@ const TALK = [
 ];
 function EasyTry() {
   return (
-    <Try kind="talk" title="Go harder, and see what happens to your weekend story.">
+    <Try kind="talk" title={TITLES.talk}>
       {TALK.map(([say, name, note], i) => (
         <div data-i={i} hidden={i !== 1}>
           <p class="bubble">{say}</p>
@@ -156,11 +164,17 @@ const Switch = ({ label, names, on, children }: { label: string; names: string[]
   </div>
 );
 // The rider's own set and the others they could pick in Settings, worked out from their own threshold and max heart rate.
-function HrSets({ sport, thr, base, unknown }: { sport: Sport; thr: any; base: string; unknown: string }) {
+export function hrSets(sport: Sport, thr: any) {
   const own = hrOf(sport, thr), max: number[] | undefined = own?.max, mine = max && BY_COUNT[max.length] ? max.length : 0;
   const lthr = sport === "run" ? thr?.lthr : thr?.rideLthr, top = max?.at(-1);
   const counts = [...new Set([3, 5, 7, ...(mine ? [mine] : [])])].sort();
   const sets = counts.map((n) => (n === mine ? hrList(sport, max, own.names) : hrList(sport, modelZones(modelById(n)!, sport === "run" ? { runLthr: lthr, runMax: top } : { rideLthr: lthr, rideMax: top }, sport), undefined, n)));
+  return { mine, counts, sets };
+}
+/** Under them: which one they use, and where to change it. */
+export const setsNote = (mine: number, unknown: string) => ({ text: `${mine ? `You use ${mine} zones.` : unknown} The same number can be a different effort in another set, so go by the feel.`, link: mine ? "Change yours in Settings" : "Pick a set in Settings" });
+function HrSets({ sport, thr, base, unknown }: { sport: Sport; thr: any; base: string; unknown: string }) {
+  const { mine, counts, sets } = hrSets(sport, thr), note = setsNote(mine, unknown);
   return (
     <>
       <Switch label="How many zones" names={counts.map((n) => `${n} zones`)} on={counts.indexOf(mine || 5)}>
@@ -169,19 +183,23 @@ function HrSets({ sport, thr, base, unknown }: { sport: Sport; thr: any; base: s
         ))}
       </Switch>
       <p class="note">
-        {mine ? `You use ${mine} zones. ` : `${unknown} `}
-        The same number can be a different effort in another set, so go by the feel. <a href={`${base}/settings#hrzones`}>{mine ? "Change yours in Settings" : "Pick a set in Settings"}</a>
+        {note.text} <a href={`${base}/settings#hrzones`}>{note.link}</a>
       </p>
     </>
   );
 }
-const NAME: Record<string, string> = { "ride-power": "Cycling power", "ride-hr": "Cycling heart rate", "run-hr": "Running heart rate", "run-pace": "Running pace" };
+export const ZONES_OF: Record<string, string> = { "ride-power": "Cycling power", "ride-hr": "Cycling heart rate", "run-hr": "Running heart rate", "run-pace": "Running pace" };
+export const SAME_SEVEN = "Garmin and Intervals.icu use the same seven for power.";
+/** What this rider trains by first; beside it running heart rate, or cycling power for those who run by heart rate. */
+export function zoneTabs(sport: Sport, thr: any) {
+  const own = `${sport}-${byOf(sport, thr)}`;
+  return [own, own === "run-hr" ? "ride-power" : "run-hr"];
+}
 function ZonesTry({ base, sport, thr, unknown }: TryProps) {
-  // What this rider trains by first; beside it running heart rate, or cycling power for those who run by heart rate.
-  const own = `${sport}-${byOf(sport, thr)}`, tabs = [own, own === "run-hr" ? "ride-power" : "run-hr"];
+  const tabs = zoneTabs(sport, thr);
   return (
-    <Try kind="zones" title="Tap a zone.">
-      <Switch label="Zones for" names={tabs.map((t) => NAME[t])} on={0}>
+    <Try kind="zones" title={TITLES.zones}>
+      <Switch label="Zones for" names={tabs.map((t) => ZONES_OF[t])} on={0}>
         {tabs.map((t) => {
           const [sp, by] = t.split("-") as [Sport, By];
           if (by === "hr") return <HrSets sport={sp} thr={thr} base={base} unknown={unknown} />;
@@ -190,7 +208,7 @@ function ZonesTry({ base, sport, thr, unknown }: TryProps) {
             <>
               <ZoneSet zones={zones} />
               {zones[0].range ? null : <p class="note">{unknown}</p>}
-              {by === "power" ? <p class="note">Garmin and Intervals.icu use the same seven for power.</p> : null}
+              {by === "power" ? <p class="note">{SAME_SEVEN}</p> : null}
             </>
           );
         })}
@@ -199,7 +217,8 @@ function ZonesTry({ base, sport, thr, unknown }: TryProps) {
   );
 }
 
-function TestTry({ sport, thr }: TryProps) {
+/** The first test in four parts, with the height of each step. */
+export function testParts(sport: Sport, thr: any) {
   const by = byOf(sport, thr), w = workoutById(sport === "run" ? FIRST_RUN_TEST : by === "hr" ? FIRST_HR_TEST : RAMP_TEST);
   // Nobody gets through all of the ramp: drawn up to where most stop.
   const steps = (w.steps as any[]).filter((s) => !(w.id === RAMP_TEST && s.p > 128)).map((s) => ({ d: s.d, p: s.p ?? (s.from + s.to) / 2 }));
@@ -213,21 +232,25 @@ function TestTry({ sport, thr }: TryProps) {
     ["Cool-down", `${go} very easily. You're done, and Watts Next reads the result by itself.`],
   ];
   const top = Math.max(...steps.map((s) => s.p));
+  return parts.map(([name, text], k) => ({ name, text, bars: steps.filter((s, i) => part(s, i) === k).map((s) => ({ secs: s.d as number, high: Math.round((s.p / top) * 100) })) }));
+}
+function TestTry({ sport, thr }: TryProps) {
+  const parts = testParts(sport, thr);
   return (
-    <Try kind="test" title="Walk through the test.">
+    <Try kind="test" title={TITLES.test}>
       <div class="tbars">
-        {parts.map(([name], k) => {
-          const mine = steps.filter((s, i) => part(s, i) === k), secs = mine.reduce((t, s) => t + s.d, 0);
+        {parts.map(({ name, bars }, k) => {
+          const secs = bars.reduce((t, s) => t + s.secs, 0);
           return (
             <button type="button" data-k={k} aria-pressed={k === 0 ? "true" : "false"} aria-label={name} style={`flex-grow:${secs}`}>
-              {mine.map((s) => (
-                <i style={`height:${Math.round((s.p / top) * 100)}%;flex-grow:${s.d}`}></i>
+              {bars.map((s) => (
+                <i style={`height:${s.high}%;flex-grow:${s.secs}`}></i>
               ))}
             </button>
           );
         })}
       </div>
-      {parts.map(([name, text], k) => (
+      {parts.map(({ name, text }, k) => (
         <div data-i={k} hidden={k !== 0}>
           <p class="tryout">
             <b>{name}</b> {text}
@@ -272,11 +295,12 @@ function ranges(by: By, tops: (number | null)[], x: number): string[] {
   });
 }
 export const UNIT = { power: " W", hr: " bpm", pace: " /km" };
+export const threshNote = (own: boolean) => (own ? "It starts at your own number. Nothing here is saved." : "An example, until Watts Next knows yours.");
 function ThresholdTry({ sport, thr, zones }: TryProps) {
   const t = threshold(sport, thr), unit = UNIT[t.by], rows = ranges(t.by, t.tops, t.now);
   const show = t.by === "pace" ? fmtPace(t.now) : String(t.now);
   return (
-    <Try kind="thr" title="Move the number. Every zone moves with it." data={{ by: t.by, tops: t.tops, now: t.now, min: t.min, max: t.max }}>
+    <Try kind="thr" title={TITLES.thr} data={{ by: t.by, tops: t.tops, now: t.now, min: t.min, max: t.max }}>
       <p class="bignum">
         <span>{t.name}</span>
         <b>
@@ -295,7 +319,7 @@ function ThresholdTry({ sport, thr, zones }: TryProps) {
         ))}
       </ul>
       <div class="trynow">
-        <span class="note">{t.own ? "It starts at your own number. Nothing here is saved." : "An example, until Watts Next knows yours."}</span>
+        <span class="note">{threshNote(t.own)}</span>
         <button type="button" class="linkbtn" data-reset hidden>
           Reset
         </button>
@@ -311,7 +335,7 @@ export const tssOf = (mins: number, f: number) => Math.round((mins / 60) * f * f
 export const easyHour = (run: boolean) => Math.round(tssOf(60, IF[run ? "run" : "ride"][0]) / 5) * 5;
 function LoadTry({ sport }: TryProps) {
   return (
-    <Try kind="tss" title="Build a workout and see what it costs you." data={IF[sport]}>
+    <Try kind="tss" title={TITLES.tss} data={IF[sport]}>
       <p class="bignum">
         <span data-time>1 h</span>
         <b>
@@ -343,9 +367,10 @@ function LoadTry({ sport }: TryProps) {
 }
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const REST_NOTE = "The line is how strong you are that day, against where you started. A simplified picture.";
 function RestTry() {
   return (
-    <Try kind="rest" title="This week is hard every day. Tap days to rest.">
+    <Try kind="rest" title={TITLES.rest}>
       <svg viewBox="0 0 280 96" role="img" aria-label="How strong you feel through the week">
         <line x1="0" x2="280" y1="48" y2="48" />
         <path d="" />
@@ -360,7 +385,7 @@ function RestTry() {
         ))}
       </div>
       <p class="tryout" data-out aria-live="polite"></p>
-      <p class="note">The line is how strong you are that day, against where you started. A simplified picture.</p>
+      <p class="note">{REST_NOTE}</p>
     </Try>
   );
 }

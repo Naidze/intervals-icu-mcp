@@ -24,7 +24,7 @@ import { loadDebrief } from "./debriefcard.js";
 import { usesGarmin } from "./account.js";
 import { getSnapshot, getTE } from "./garminready.js";
 import { dayAction, dayPage } from "./daypages.js";
-import { shareCard, sharePage } from "./share.js";
+import { dayCard, sharePage } from "./share.js";
 import { DATE_RE } from "../util.js";
 import { checkYears, loadYears, pastYearsPage, yearPage, yearStory, yearsDue } from "./year.js";
 import { changeFocus, profilePage } from "./profilepage.js";
@@ -107,7 +107,7 @@ export async function planRoutes({ request, env, base, path, exec, url, method, 
     const plan = await loadPlan(env);
     if (!plan) return redirect(base + "/");
     const [, date, id = ""] = sm;
-    const card = shareCard(plan, date, id ? null : await getRideTrace(env, date), id ? await getLiftTraces(env, plan, date) : null, id);
+    const card = await dayCard(env, plan, date, id);
     const back = url.searchParams.get("back") === "today" ? base + "/" : `${base}/day/${date}`;
     return card ? sharePage(base, card, back) : redirect(back);
   }

@@ -891,6 +891,12 @@ if (process.env.DEMO_APP) {
   Object.assign(env, { APNS_KEY: "x", APNS_KEY_ID: "x", APNS_TEAM_ID: "x" }); // so its Notifications can be turned on
   const ask = async (path, sid = SID) => (await worker.fetch(new Request("https://watts-next.cc/api/v1/" + path, { headers: { authorization: "Bearer " + sid } }), env, {})).text();
   writeFileSync(join(process.env.DEMO_APP, EVENING ? "after.json" : "before.json"), await ask("today"));
+  // What the sample's days can share, the years, and the session builder.
+  const share = {}, sharing = async (text) => { for (const [, path] of text.matchAll(/"\/share\/([^"?]+)/g)) share[path] ||= JSON.parse(await ask("share/" + path)); };
+  if (EVENING) {
+    await sharing(await ask("today"));
+    writeFileSync(join(process.env.DEMO_APP, "share-after.json"), JSON.stringify(share));
+  }
   if (!EVENING) {
     const settings = JSON.parse(await ask("settings", RIDER_SID));
     writeFileSync(join(process.env.DEMO_APP, "more.json"), JSON.stringify({ settings, push: JSON.parse(await ask("push")), exercise: { goblet: JSON.parse(await ask("exercise/goblet")) } }));
@@ -900,6 +906,10 @@ if (process.env.DEMO_APP) {
     const plan = JSON.parse(await ask("plan")), at = plan.weeks.findIndex((w) => w.current), days = {};
     // The days around today: every one of them would make the app bigger for little.
     for (const date of new Set(plan.weeks.slice(Math.max(0, at - 1), at + 2).flatMap((w) => w.lines.map((l) => l.date)))) days[date] = JSON.parse(await ask("day/" + date));
+    await sharing(JSON.stringify(days));
+    const build = {};
+    for (const id of ["", "s-heavy-30", ...OWN.map((x) => x.id)]) build[id] = JSON.parse(await ask("build" + (id && "/" + id)));
+    writeFileSync(join(process.env.DEMO_APP, "share.json"), JSON.stringify({ share, years: JSON.parse(await ask("years")), year: { [TODAY.slice(0, 4)]: JSON.parse(await ask("year/" + TODAY.slice(0, 4))) }, build }));
     const season = {}; // each change with what it starts at
     for (const what of ["off", "skip", "add", "hours"]) season[what] = JSON.parse(await ask("season?do=" + what));
     writeFileSync(join(process.env.DEMO_APP, "plan.json"), JSON.stringify({ plan: { ...plan, check: false }, days, season }));
@@ -924,6 +934,10 @@ if (process.env.DEMO_APP) {
       msg("model", "sample3", { text: draftReply({ ...boardDraft, date: add(TODAY, 2) }, TODAY), draft: { ...boardDraft, date: add(TODAY, 2), status: "pending" } }),
     ]));
     writeFileSync(join(process.env.DEMO_APP, "coach.json"), await ask("coach"));
+    // The setup guide as a new rider has it, and the lessons, two of them done.
+    store.set(`watts:u:${RIDER}:start`, JSON.stringify({ at: "2026-12-14T08:00:00Z", done: [] }));
+    store.set("watts:learn", JSON.stringify({ at: TODAY, read: ["easy", "zones"] }));
+    writeFileSync(join(process.env.DEMO_APP, "learn.json"), JSON.stringify({ setup: JSON.parse(await ask("setup", RIDER_SID)), learn: { ride: JSON.parse(await ask("learn?s=ride")), run: JSON.parse(await ask("learn?s=run")) } }));
     // The forms about the plan; then the second rider without one, on daily suggestions.
     const forms = {};
     for (const id of ["plan", "week", "thisweek", "strength", "daily"]) forms[id] = JSON.parse(await ask("form/" + id));

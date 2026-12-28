@@ -35,6 +35,12 @@ function Screens() {
           <Stack.Screen name="follow/[id]" options={{ gestureEnabled: false }} />
           <Stack.Screen name="season" options={BACK} />
           <Stack.Screen name="form/[id]" options={BACK} />
+          <Stack.Screen name="setup" options={BACK} />
+          <Stack.Screen name="learn" options={BACK} />
+          <Stack.Screen name="build/[id]" options={BACK} />
+          <Stack.Screen name="share/[date]" options={BACK} />
+          <Stack.Screen name="years" options={BACK} />
+          <Stack.Screen name="year/[year]" options={{ animation: "fade", gestureEnabled: false, contentStyle: { backgroundColor: "#070909" } }} />
           <Stack.Screen name="readiness" options={BACK} />
           <Stack.Screen name="profile" options={BACK} />
           <Stack.Screen name="settings" options={BACK} />

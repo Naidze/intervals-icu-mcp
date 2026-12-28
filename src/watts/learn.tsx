@@ -49,7 +49,7 @@ export async function startLearning(env: Env, today: Day) {
   if (!l || l.off) await saveLearn(env, { at: l?.at || today, read: l?.read || [] });
 }
 
-interface Lesson {
+export interface Lesson {
   id: string;
   title: (run: boolean) => string;
   /** One or two sentences: all there is on Today, the start of it on the Learn page. */
@@ -173,7 +173,7 @@ export function LessonCard({ base, lesson, run }: { base: string; lesson: Lesson
 
 // ---------- the Learn page ----------
 
-const GROUPS: [string, string[]][] = [
+export const GROUPS: [string, string[]][] = [
   ["Start here", ["easy", "zones"]],
   ["Your numbers", ["test", "threshold"]],
   ["Getting fitter", ["load", "rest"]],
@@ -215,12 +215,15 @@ export const TodayRow = ({ base, on, back }: { base: string; on: boolean; back: 
 );
 export const lessonsOn = (l: Learn | null) => !!l && !l.off;
 
-const ALL_DONE = "You've done all six. Open any of them again whenever you like.";
+export const ALL_DONE = "You've done all six. Open any of them again whenever you like.";
 /** The sport the rider trains for, and the one the page shows: pick is the one asked for with the switch (?s=). */
 export function learnSport(plan: Plan | null, prefsSport: string | undefined, pick?: string | null): { own: Sport; sport: Sport } {
   const own: Sport = (plan ? isRunGoal(plan.goal) : prefsSport === "run") ? "run" : "ride";
   return { own, sport: pick === "run" || pick === "ride" ? pick : own };
 }
+/** Under zones without numbers. test: the plan's, when it's in the sport shown. */
+export const unknownText = (test: Session | null, today: Day) => `Your own numbers show up here ${test?.status === "planned" && test.date >= today ? "after your first test" : "once Watts Next knows your threshold"}.`;
+export const LEARN_TITLE = "Learn the basics", LEARN_SUB = "Six short lessons, with something to try in each.";
 export function learnPage({ base, thr }: any, plan: Plan | null, { own, sport }: { own: Sport; sport: Sport }, l: Learn | null, today: Day, last: Lately | null = null) {
   const run = sport === "run";
   // What the forms send, so that the page comes back in the same sport.
@@ -231,12 +234,12 @@ export function learnPage({ base, thr }: any, plan: Plan | null, { own, sport }:
   const read = LESSONS.filter((x) => l?.read.includes(x.id)).map((x) => x.id), n = read.length, all = LESSONS.length;
   const first = LESSONS.find((x) => !read.includes(x.id))?.id;
   const zones = zoneList(sport, thr);
-  const unknown = `Your own numbers show up here ${test?.status === "planned" && test.date >= today ? "after your first test" : "once Watts Next knows your threshold"}.`;
+  const unknown = unknownText(test, today);
   return wattsPage(
     base,
     "Learn",
     <div class="tday learn" data-all={ALL_DONE}>
-      <h1>Learn the basics</h1>
+      <h1>{LEARN_TITLE}</h1>
       <div class="lswitch">
         <nav class="wksport" aria-label="Sport">
           <a href={`${base}/learn?s=ride`} aria-current={run ? undefined : "page"}>
@@ -247,7 +250,7 @@ export function learnPage({ base, thr }: any, plan: Plan | null, { own, sport }:
           </a>
         </nav>
       </div>
-      <p class="sub">{n === all ? ALL_DONE : "Six short lessons, with something to try in each."}</p>
+      <p class="sub">{n === all ? ALL_DONE : LEARN_SUB}</p>
       <div class="lprog">
         <span class="lprog-bar" aria-hidden="true">
           {LESSONS.map((x) => (

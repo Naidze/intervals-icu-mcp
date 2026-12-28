@@ -88,7 +88,7 @@ export interface StepsFor {
   plan?: any;
   sport?: string | null; // for riders without a plan; null when unknown
   push: any;
-  ua: string;
+  ua: string; // the browser; "app": the phone app
   history?: History | null; // how far back a Garmin rider's training goes (history.tsx)
 }
 
@@ -146,7 +146,7 @@ export function setupSteps({ base, owner, athlete, claudeKey, canGarmin, start, 
       : []),
     ...(noGarmin ? [] : [{ id: "garmin" as const, at: "garmin", title: "Connect Garmin", tag: "Optional, Garmin only", done: did("garmin") || linked, skipped: !linked, text: "Optional, if you have a Garmin. Sign in at Garmin to add Body Battery, sleep stages, stress and Garmin-style readiness.", skip: "Skip" }]),
     { id: "claude", at: "claude", title: "Add your Anthropic key", tag: "Optional, for a quicker coach", done: did("claude") || !!claudeKey, skipped: !claudeKey, text: "Optional. The free AI is sometimes slow or busy. With your own key the coach chat uses Claude, usually for under $1 a month.", skip: "Skip" },
-    { id: "phone", at: "phone", title: "Put it on your phone", tag: "Optional", done: did("phone") || !!push?.subs?.length, text: <PhoneText ua={ua} />, skip: "Done" },
+    { id: "phone", at: "phone", title: ua === "app" ? "Turn on notifications" : "Put it on your phone", tag: "Optional", done: did("phone") || !!push?.subs?.length, text: <PhoneText ua={ua} />, skip: ua === "app" ? "Skip" : "Done" },
   ];
   // Those numbers come from wearing a Garmin day and night. A step ticked off before stays on the list.
   if (noWatch && !noGarmin && !linked && !did("garmin")) steps.splice(steps.findIndex((s) => s.id === "garmin"), 1);

@@ -1,27 +1,10 @@
 // What each card of "Your 2026" says (year.tsx): one idea a card, in the order they're told. yearstory.ts draws them.
 
+import type { YearCard } from "./apptypes.js";
 import type { DayGraph, Totals, YearStats } from "./yearstats.js";
 import type { YearType } from "./yeartype.js";
 
-export interface YearCard {
-  id: "weeks" | "distance" | "days" | "clock" | "steady" | "best" | "fitness" | "before" | "type" | "summary";
-  /** Its colours (LOOK in yearstory.ts). */
-  look: "night" | "blue" | "yellow" | "violet" | "teal" | "orange" | "plum" | "green";
-  kicker: string;
-  /** A number counts up from 0 as the card opens; words fade in. */
-  big: number | string;
-  /** In front of the number. */
-  plus?: boolean;
-  /** Follows the big number. */
-  unit: string;
-  head: string;
-  /** At most two lines (three on the rider type). */
-  rows: [string, string][];
-  /** A line under the picture on how to read it. */
-  note?: string;
-  /** What its picture is drawn from; its shape depends on the card. */
-  data: any;
-}
+export type { YearCard };
 
 const num = (v: number) => Math.round(v).toLocaleString("en-GB");
 const one = (v: number) => Math.round(v * 10) / 10;
