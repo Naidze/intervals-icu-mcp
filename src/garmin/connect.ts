@@ -31,30 +31,31 @@ const b64url = (buf: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(
 const cookie = (value: string, age: number) => `${COOKIE}=${value}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Lax`;
 export const endGarminCookie = cookie("", 0);
 
-/** Send the rider to Garmin's consent page. */
-export async function startGarmin(env: Env, redirectUri: string, athleteId: string): Promise<Response> {
+/** Send the rider to Garmin's consent page. back: the page to come back to (setup or settings). */
+export async function startGarmin(env: Env, redirectUri: string, athleteId: string, back = "settings"): Promise<Response> {
   const state = randomToken(), verifier = randomToken() + randomToken();
   const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-  const started = await sealSecret(env, JSON.stringify({ state, verifier, redirectUri, athleteId, exp: Date.now() + STATE_TTL * 1000 }));
+  const started = await sealSecret(env, JSON.stringify({ state, verifier, redirectUri, athleteId, back, exp: Date.now() + STATE_TTL * 1000 }));
   const q = new URLSearchParams({ response_type: "code", client_id: env.GARMIN_CLIENT_ID!, code_challenge: challenge, code_challenge_method: "S256", redirect_uri: redirectUri, state });
   return new Response(null, { status: 302, headers: { location: `${GARMIN_AUTHORIZE}?${q}`, "cache-control": "no-store", "set-cookie": cookie(started!, STATE_TTL) } });
 }
 
 /** Back from Garmin: the rider's Garmin user id, tokens and what they allowed, or what went wrong. */
-export async function finishGarmin(env: Env, request: Request, athleteId: string): Promise<{ error: string } | { user: string; tokens: GarminTokens; permissions: string[] }> {
+export async function finishGarmin(env: Env, request: Request, athleteId: string): Promise<{ back: "settings" | "setup" } & ({ error: string } | { user: string; tokens: GarminTokens; permissions: string[] })> {
   const q = new URL(request.url).searchParams, sealed = cookieOf(request, COOKIE);
   const saved = isSealed(sealed) ? await openSecret(env, sealed).then((t) => JSON.parse(String(t))).catch(() => null) : null;
-  if (!saved || saved.exp < Date.now() || saved.athleteId !== athleteId || !timingSafeEqual(q.get("state"), saved.state)) return { error: "That connection expired or was started in another browser. Start again." };
+  const back = saved?.back === "setup" ? "setup" as const : "settings" as const;
+  if (!saved || saved.exp < Date.now() || saved.athleteId !== athleteId || !timingSafeEqual(q.get("state"), saved.state)) return { back, error: "That connection expired or was started in another browser. Start again." };
   const code = q.get("code");
-  if (!code) return { error: "You didn't allow access on Garmin, so nothing was connected." };
+  if (!code) return { back, error: "You didn't allow access on Garmin, so nothing was connected." };
   try {
     const tokens = await tokenRequest(env, { grant_type: "authorization_code", code, code_verifier: saved.verifier, redirect_uri: saved.redirectUri });
     const [me, permissions] = await Promise.all([ask(tokens.access, "/id"), ask(tokens.access, "/permissions").catch(() => null)]);
-    if (!me?.userId) return { error: "Garmin didn't say whose account it is. Try again." };
-    return { user: String(me.userId), tokens, permissions: permissionList(permissions) };
+    if (!me?.userId) return { back, error: "Garmin didn't say whose account it is. Try again." };
+    return { back, user: String(me.userId), tokens, permissions: permissionList(permissions) };
   } catch (e: any) {
     console.log("Garmin connection not finished:", String(e?.message || e));
-    return { error: "Garmin didn't complete the connection. Try again in a minute." };
+    return { back, error: "Garmin didn't complete the connection. Try again in a minute." };
   }
 }
 

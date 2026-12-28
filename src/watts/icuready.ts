@@ -1,4 +1,4 @@
-// The Readiness page's numbers for a rider without a Garmin key (or on a day Garmin has nothing): sleep, HRV, resting
+// The Readiness page's numbers for a rider without Garmin (or on a day Garmin has nothing): sleep, HRV, resting
 // HR and form as Intervals.icu has them, from whatever watch, ring or app the rider connected there.
 //
 // icuSnapshot() condenses the wellness records readiness() is worked out from, in the same shape as the Garmin snapshot
@@ -35,6 +35,12 @@ function series(days: any[], field: string) {
   };
 }
 
+/** Fitness minus fatigue, from the same records. Null when there's none. */
+export function formOf(list: any[]) {
+  const fit = list.filter((x) => num(x.ctl) != null && num(x.atl) != null), last = fit.at(-1);
+  return last ? { now: Math.round(last.ctl - last.atl), ctl: Math.round(last.ctl), atl: Math.round(last.atl), days: fit.map((x) => [x.id, r1(x.ctl - x.atl)]) } : null;
+}
+
 // days: Intervals.icu's wellness records up to today, oldest first. Null when there is nothing to show.
 export function icuSnapshot(days: any, today: Day, ready: any = null) {
   const list = (Array.isArray(days) ? days : []).filter((x) => x?.id && x.id <= today && x.id >= addDays(today, -28));
@@ -52,11 +58,8 @@ export function icuSnapshot(days: any, today: Day, ready: any = null) {
   const rhr = series(list, "restingHR");
   if (rhr) out.rhr = { ...rhr, norm: rhr.norm && Math.round(rhr.norm) };
 
-  const fit = list.filter((x) => num(x.ctl) != null && num(x.atl) != null);
-  if (fit.length) {
-    const last = fit[fit.length - 1];
-    out.form = { now: Math.round(last.ctl - last.atl), ctl: Math.round(last.ctl), atl: Math.round(last.atl), days: fit.map((x) => [x.id, r1(x.ctl - x.atl)]) };
-  }
+  const form = formOf(list);
+  if (form) out.form = form;
   if (!["sleep", "hrv", "rhr", "form"].some((k) => out[k])) return null;
   if (ready?.hasData) out.ready = { score: ready.score, band: ready.band, reasons: ready.reasons, ...(ready.noBody ? { noBody: true, checkin: ready.checkin || null } : {}) };
   return out;

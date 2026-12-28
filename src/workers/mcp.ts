@@ -22,6 +22,9 @@ export class McpLink extends WorkerEntrypoint<Env> implements Link {
   member(athleteId: string) {
     return mcpLink(this.env).member(athleteId);
   }
+  keepGarminKey(athleteId: string, theirs: { garminKey: string; garminSavedAt?: string }) {
+    return mcpLink(this.env).keepGarminKey(athleteId, theirs);
+  }
   members() {
     return mcpLink(this.env).members();
   }

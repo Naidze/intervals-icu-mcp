@@ -3,9 +3,10 @@
 //
 // KV watts:start { at, done: [step ids], off, keys }: made when the owner approves a rider (approveRider, rider.ts), so only
 // new riders ever have one. A step is done when the data says so, or when the rider says so. Its wording follows the
-// "You're in" email (mail.ts). keys: this rider has heard of the two optional keys, here or on the "New" card (news.tsx).
+// "You're in" email (mail.ts). keys: this rider has heard of the optional Anthropic key, here or on the "New" card (news.tsx).
 
 import { usesGarmin } from "./account.js";
+import { garminOffered } from "./garmincard.js";
 import { rideHrZones, refreshAthlete } from "./owner.js";
 import { addDays } from "../util.js";
 import { WATTS_HOST } from "../config.js";
@@ -56,7 +57,7 @@ export async function stepAction(env: Env, form: any) {
   const s = await loadStart(env);
   if (s) await saveStart(env, { ...s, off: true, keys: true });
 }
-/** Whether this rider has heard of the two optional keys. A read that fails counts as yes: better no card than twice. */
+/** Whether this rider has heard of the optional key. A read that fails counts as yes: better no card than twice. */
 export const heardOfKeys = (env: Env) => env.USERS.get<any>(START_KEY, "json").then((s) => !!s?.keys, () => true);
 export async function toldOfKeys(env: Env) {
   const s = await env.USERS.get<any>(START_KEY, "json");
@@ -82,6 +83,7 @@ export interface StepsFor {
   owner?: any;
   athlete: any;
   claudeKey?: string | null;
+  canGarmin?: boolean; // Garmin can be connected here (garminOffered)
   start: Start | null; // null: not a new rider
   plan?: any;
   sport?: string | null; // for riders without a plan; null when unknown
@@ -99,7 +101,7 @@ function lacks(athlete: any, sport?: string | null) {
 const sportOf = (plan: any, sport?: string | null) => (plan ? (isRunGoal(plan.goal) ? "run" : "ride") : sport);
 
 /** Everything to set up, in the order of the guide. New riders also get a few steps for their first days. */
-export function setupSteps({ base, owner, athlete, claudeKey, start, plan, sport, push, ua, history }: StepsFor): Step[] {
+export function setupSteps({ base, owner, athlete, claudeKey, canGarmin, start, plan, sport, push, ua, history }: StepsFor): Step[] {
   const did = (id: StepId) => !!start?.done.includes(id);
   // First days: until the list is over; what was ticked by then stays.
   const early = (id: StepId) => !!start && (!start.off || did(id));
@@ -109,8 +111,9 @@ export function setupSteps({ base, owner, athlete, claudeKey, start, plan, sport
   const missing = [need.ftp ? (athlete?.rideBy === "hr" || (athlete?.meterIn && athlete.ftp) ? "threshold heart rate" : "FTP") : "", need.pace ? "running pace" : ""].filter(Boolean);
   const numbers = !missing.length;
   const noWatch = noNights(athlete);
-  // Riders' Garmin keys switched off: nothing to add, but a step already ticked stays.
-  const hasKey = !!(usesGarmin(owner) || owner?.garminKept), noGarmin = !!owner?.garminOff && !hasKey && !did("garmin");
+  const linked = usesGarmin(owner);
+  // Where Garmin's app isn't set up there's nothing to connect, but a step already ticked stays.
+  const noGarmin = !canGarmin && !linked && !did("garmin");
   // Connected, but its switch for planned workouts is off in Intervals.icu: one tap here turns everything on.
   const off = offs(athlete?.links, !noWatch), noOut = off.find((x) => x.parts.includes("out"));
   const steps: Step[] = [
@@ -139,12 +142,12 @@ export function setupSteps({ base, owner, athlete, claudeKey, start, plan, sport
     ...(history || did("history")
       ? [{ id: "history" as const, at: "history", title: "Bring in your Garmin history", tag: history?.asked && !history.pasted ? "Waiting for Garmin's email" : "Optional, Garmin only", done: did("history") || !!history?.pasted || (!!history && history.depth !== "short" && !history.asked) || history?.depth === "more", skipped: history?.depth === "short" && !history.pasted, waits: !!history?.asked, text: "Less than a year of your training is here. One button in Intervals.icu brings in up to a year, so your fitness starts from your real training.", skip: "Skip" }]
       : []),
-    ...(noGarmin ? [] : [{ id: "garmin" as const, at: "garmin", title: "Add your Garmin key", tag: "Optional, Garmin only", done: did("garmin") || hasKey, skipped: !hasKey, text: "Optional, if you have a Garmin. It adds Body Battery, stress and Garmin-style readiness.", skip: "Skip" }]),
+    ...(noGarmin ? [] : [{ id: "garmin" as const, at: "garmin", title: "Connect Garmin", tag: "Optional, Garmin only", done: did("garmin") || linked, skipped: !linked, text: "Optional, if you have a Garmin. Sign in at Garmin to add Body Battery, sleep stages, stress and Garmin-style readiness.", skip: "Skip" }]),
     { id: "claude", at: "claude", title: "Add your Anthropic key", tag: "Optional, for a quicker coach", done: did("claude") || !!claudeKey, skipped: !claudeKey, text: "Optional. The free AI is sometimes slow or busy. With your own key the coach chat uses Claude, usually for under $1 a month.", skip: "Skip" },
     { id: "phone", at: "phone", title: "Put it on your phone", tag: "Optional", done: did("phone") || !!push?.subs?.length, text: <PhoneText ua={ua} />, skip: "Done" },
   ];
-  // The key's numbers come from wearing a Garmin day and night. A step ticked off before stays on the list.
-  if (noWatch && !noGarmin && !hasKey && !did("garmin")) steps.splice(steps.findIndex((s) => s.id === "garmin"), 1);
+  // Those numbers come from wearing a Garmin day and night. A step ticked off before stays on the list.
+  if (noWatch && !noGarmin && !linked && !did("garmin")) steps.splice(steps.findIndex((s) => s.id === "garmin"), 1);
   // Daily suggestions have a check-in on Today only for riders without a watch.
   if ((plan || noWatch) && early("checkin"))
     steps.push({ id: "checkin", at: "checkin-how", title: "Say how you feel each morning", tag: "On Today", done: did("checkin"), text: noWatch ? "Without a watch, this is how Watts Next knows to go easier on you." : "Today's workout can get easier after a bad night.", go: <a class="btn small" href={`${base}/#checkin`} onclick={TO_CHECKIN}>Check in</a>, skip: "Skip" });
@@ -199,7 +202,7 @@ export async function firstSteps({ env, base, owner, athlete, exec, claudeKey }:
   // Looked up at most once a day, and not while the page is only being got ready.
   const saved = hasGarmin(athlete?.links) ? await loadHistory(env) : null;
   const history = !warm && owner && hasGarmin(athlete?.links) && !did("history") && lookDue(saved) ? await lookHistory(env, owner, athlete.links, today).catch(() => saved) : saved;
-  const steps = setupSteps({ base, owner, athlete, claudeKey, start, plan, sport, push, ua, history });
+  const steps = setupSteps({ base, owner, athlete, claudeKey, canGarmin: garminOffered(env, owner), start, plan, sport, push, ua, history });
   const now = nextStep(steps);
   if (!now) {
     // All done: the card doesn't come back when, say, notifications are turned off later.

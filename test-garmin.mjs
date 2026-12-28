@@ -12,9 +12,11 @@ import { deleteRiderData, removeRider, saveRiderRecord } from "./src/watts/rider
 import { dropOldSent, withoutSent } from "./src/watts/garminplan.js";
 import { applyLifts, applyRuns, markCompletion } from "./src/watts/adapt.js";
 import { fillActivities } from "./src/watts/garminfill.js";
+import { generatePlan } from "./src/watts/plan.js";
 import { workoutById } from "./src/watts/workouts.js";
 import { DoneWorkout, liftCards } from "./src/watts/cards.js";
 import { garminName } from "./src/watts/garmincredit.js";
+import { CONSENT_V } from "./src/watts/consent.js";
 import { render } from "./src/watts/jsx.js";
 import { shareCard } from "./src/watts/share.js";
 import { countRequests, fakeD1, most } from "./test-d1.mjs";
@@ -36,10 +38,13 @@ const DAY = 86400, now = Math.floor(Date.now() / 900e3) * 900, day = (ago = 0) =
 
 // ---- Garmin ----
 let calls = [], garminUser = "g-owner", down = false, busy = 0, made = 0, history = () => 202, older = false;
+let mail = [], mailStatus = 200, people = {}; // emails to riders, and who they are on Intervals.icu
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
   const auth = new Headers(init.headers).get("authorization");
   calls.push({ url, method: init.method || "GET", auth, body: init.body ? new URLSearchParams(init.body) : null });
+  if (url === "https://api.resend.com/emails") return mail.push({ ...JSON.parse(init.body), key: new Headers(init.headers).get("idempotency-key") }), Response.json({}, { status: mailStatus });
+  if (url.endsWith("/api/v1/athlete/0") && auth) return Response.json(people[auth.replace("Bearer ", "")] || {});
   if (!/garmin\.com/.test(url)) return Response.json([]);
   if (down) return new Response("no", { status: 500 });
   if (url === "https://diauth.garmin.com/di-oauth2-service/oauth/token") return Response.json({ access_token: "ACCESS" + ++made, refresh_token: "REFRESH" + made, expires_in: 86400 });
@@ -73,6 +78,7 @@ async function setup(withDb) {
   await saveRiderRecord(all, "i1", "Owner", "TOKEN1");
   await saveRiderRecord(all, "i2", "Tomas", "TOKEN2");
   if (db) await addRider(db, "i2", "Tomas", day()), await approve(db, "i2", 10);
+  await all.USERS.put("watts:rider:i2", JSON.stringify({ ...JSON.parse(await all.USERS.get("watts:rider:i2")), consent: { v: CONSENT_V, at: "2026-12-23T00:00:00Z" } }));
   const signIn = async (id) => (await startSession(all, "", id)).split(";")[0];
   const go = (path, init = {}) => worker.fetch(new Request(HOST + path, { redirect: "manual", ...init }), env, ctx);
   const push = (body, secret = SECRET, headers = {}) => go("/garmin/push/" + secret, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", ...headers } });
@@ -152,7 +158,7 @@ for (const withDb of [true, false]) {
   // ---- in Settings ----
   {
     const s = await setup(withDb), page = async (cookie, q = "") => (await s.go("/settings" + q, { headers: { cookie } })).text();
-    assert((await page(s.owner)).includes('href="/garmin/connect"') && (!withDb || !(await page(s.rider)).includes("/garmin/connect")), "Settings offers it to the owner only");
+    assert((await page(s.owner)).includes('href="/garmin/connect"') && (!withDb || (await page(s.rider)).includes('href="/garmin/connect"')), "Settings offers it to the owner and to riders");
     assert(!(await page(s.owner)).includes('id="gkey"'), "and no longer offers a personal key");
     await s.connect(s.owner);
     assert((await page(s.owner, "?glink=on")).includes("Waiting for your next sync"), "connected, nothing in yet");
@@ -161,12 +167,11 @@ for (const withDb of [true, false]) {
     assert(html.includes("Garmin Edge 540") && html.includes('action="/garmin/disconnect"') && !html.includes('href="/garmin/connect"'), "then the day and the device it came from");
     assert(!(await page(s.owner, "?glinkerr=%3Cscript%3Ex")).includes("<script>x"), "a message in the address can't add code");
     delete s.env.GARMIN_CLIENT_SECRET;
-    assert(!(await page(s.owner)).includes("/garmin/connect"), "without Garmin's keys there's only the personal key");
+    assert(!(await page(s.owner)).includes("/garmin/connect"), "without the app's keys at Garmin it isn't offered");
   }
 
   // ---- connecting ----
   const s = await setup(withDb);
-  if (withDb) assert(!/garmin\.com/.test((await s.go("/garmin/connect", { headers: { cookie: s.rider } })).headers.get("location") || ""), "only the owner can connect for now");
   assert(!/garmin\.com/.test((await s.go("/garmin/connect")).headers.get("location") || ""), "nobody signed out can");
   const { to, back, mine } = await s.connect(s.owner), q = to.searchParams;
   assert(to.origin + to.pathname === "https://connect.garmin.com/oauth2Confirm" && q.get("client_id") === "app1" && q.get("code_challenge_method") === "S256" && q.get("redirect_uri") === HOST + "/garmin/callback", "connecting opens Garmin's consent page");
@@ -257,7 +262,7 @@ for (const withDb of [true, false]) {
     await post("/garmin/resume");
   }
 
-  // ---- used like a key's data ----
+  // ---- what it's used for ----
   {
     const T = day(), rider = { athleteId: "i1", cred: "k", garminLink: {} }, fetchWas = globalThis.fetch;
     // From before the connection: Intervals.icu's.
@@ -281,11 +286,35 @@ for (const withDb of [true, false]) {
     assert(days[T].sleepScore === 82 && days[T].hrv === 61 && days[T].bodyBattery === 88, "missing days are filled from it");
     const a = acts.find((x) => x.id === "garmin-123456");
     assert(a.type === "Ride" && a.moving_time === 3600 && a.start_date_local.startsWith(LOCAL), "and missing rides");
-    assert((await garminSnapshot(s.all, { athleteId: "i1", cred: "k" }, T)) === null, "without a key or a connection there's none");
+    assert((await garminSnapshot(s.all, { athleteId: "i1", cred: "k" }, T)) === null, "without a connection there's none");
     globalThis.fetch = async (url, init) => (String(url).includes("/wellness?") ? new Response("no", { status: 500 }) : fetchWas(url, init));
     assert((await sentSnapshot(s.all, rider, T)).sleep.score === 82, "it works while Intervals.icu doesn't answer");
     globalThis.fetch = fetchWas;
     await s.all.USERS.put("watts:garmin:" + T, JSON.stringify(snap));
+  }
+
+  // ---- a watch that stopped in the night, and form ----
+  {
+    const T = day(), rider = { athleteId: "i1", cred: "k", garminLink: {} }, fetchWas = globalThis.fetch, clock = Date.now, midnight = Date.parse(T + "T00:00:00Z") / 1000;
+    globalThis.fetch = async (url, init) => (String(url).includes("/wellness?") ? Response.json([{ id: T, ctl: 40, atl: 52 }]) : fetchWas(url, init));
+    const beats = (from, to) => Object.fromEntries(Array.from({ length: Math.floor((to - from) / 60) + 1 }, (_, i) => [from + i * 60, 55]));
+    const night = async (samples, secs) => {
+      await s.push({ dailies: [{ ...DAILY, startTimeInSeconds: midnight, startTimeOffsetInSeconds: 0, durationInSeconds: secs, timeOffsetHeartRateSamples: samples }] });
+      Date.now = () => (midnight + 13 * 3600) * 1000;
+      const was = await s.read("watts:gday:" + T);
+      await s.all.USERS.put("watts:gday:" + T, JSON.stringify({ ...was, sleep: undefined }));
+      const snap = await garminSnapshot(s.all, rider, T);
+      await s.all.USERS.put("watts:gday:" + T, JSON.stringify(was));
+      Date.now = clock;
+      return snap;
+    };
+    let snap = await night({ ...beats(0, 3780), ...beats(18000, 45000) }, 80001);
+    assert(snap.night?.kind === "gap" && snap.night.from === "01:03" && snap.night.to === "05:00", "a hole in the night is noticed: " + JSON.stringify(snap.night));
+    assert(!/55/.test(JSON.stringify((await s.read("watts:gday:" + T)).daily.worn)), "from the times alone, without keeping the heart rate");
+    snap = await night(beats(0, 46000), 80002);
+    assert(!snap.night, "worn all night: nothing to say");
+    assert(snap.form.now === -12, "form comes from Intervals.icu");
+    globalThis.fetch = fetchWas;
   }
 
   // ---- renewing the token ----
@@ -327,6 +356,64 @@ for (const withDb of [true, false]) {
   await s.go("/garmin/disconnect", { method: "POST", headers: { cookie: s.owner, origin: HOST } });
   down = false;
   assert(!s.kept() && !(await s.account("i1")).garminLink, "deleted here even when Garmin doesn't answer");
+
+  // ---- riders: connecting, the card on Today, the email ----
+  if (withDb) {
+    const s = await setup(true), page = async (path, cookie = s.rider) => (await s.go(path, { headers: { cookie } })).text(), form = (path, x, cookie = s.rider) => s.go(path, { method: "POST", body: new URLSearchParams(x), headers: { cookie, origin: HOST } });
+    const plan = JSON.stringify(generatePlan({ goal: { type: "ftp" }, level: "intermediate", days: { 2: 60, 4: 60, 6: 120 }, strength: [] }, day(), day()));
+    for (const k of ["watts:plan", "watts:u:i2:plan"]) await s.all.USERS.put(k, plan);
+    const card = "Garmin Connect is here";
+    assert((await page("/")).includes(card) && (await page("/")).includes("Got a Garmin?") && (await page("/", s.owner)).includes(card), "Today tells riders and the owner that Garmin can be connected");
+    const go = await form("/news", { garmin: "open" });
+    assert(go.headers.get("location") === "/settings#garmin" && !(await page("/")).includes(card), "its button opens Settings, and the card is gone");
+    await form("/news", { garmin: "no" }, s.owner);
+    assert(!(await page("/", s.owner)).includes(card), "so it is after No thanks");
+    await s.all.USERS.delete("watts:u:i2:garmin-seen");
+    await s.all.USERS.put("watts:rider:i2", JSON.stringify({ ...(await s.account("i2")), garminKey: "old-key", garminSavedAt: "2026-12-01T00:00:00Z" }));
+    assert((await page("/")).includes("replaces your Garmin key") && !(await s.account("i2")).garminKey && (await s.account("i2")).hadGarminKey, "someone who had a key hears that this replaces it, and the key is deleted");
+
+    // From the setup guide, and back to it.
+    const setupPage = await page("/setup");
+    assert(setupPage.includes('href="/garmin/connect?back=setup"') && setupPage.includes("Connect Garmin"), "the setup guide has it as a step");
+    garminUser = "g-rider";
+    const start = await s.go("/garmin/connect?back=setup", { headers: { cookie: s.rider } }), to = new URL(start.headers.get("location")), mine = start.headers.get("set-cookie").split(";")[0];
+    const callback = (cookie) => s.go(`/garmin/callback?code=CODE&state=${to.searchParams.get("state")}`, { headers: { cookie: cookie + "; " + mine } });
+    assert((await callback(s.owner)).headers.get("location").includes("glinkerr") && !(await s.account("i1")).garminLink, "someone else can't finish a rider's sign-in");
+    assert((await callback(s.rider)).headers.get("location") === "/setup?glink=on#garmin" && (await s.account("i2")).garminLink.user === "g-rider" && !(await s.account("i1")).garminLink, "a rider connects their own Garmin and comes back to the guide");
+    await s.push({ sleeps: [{ ...SLEEP, userId: "g-rider" }], hrv: [{ userId: "g-rider", calendarDate: day(), lastNightAvg: 61 }] });
+    assert((await s.read("watts:u:i2:gday:" + day())).sleep.score === 82 && !(await s.read("watts:gday:" + day())), "what Garmin sends for them is theirs alone");
+    assert(!(await page("/")).includes(card) && (await page("/settings")).includes('action="/garmin/disconnect"'), "connected: no card, and Settings can end it");
+    await form("/garmin/disconnect", {});
+    assert(!(await s.account("i2")).garminLink && !(await s.read("watts:u:i2:gday:" + day())), "a rider can disconnect, and it's deleted");
+
+    // One email to each rider who hasn't connected.
+    s.env.RESEND_API_KEY = "re_x";
+    for (const [id, name, ok] of [["i3", "Ona", 1], ["i4", "Jonas", 1], ["i5", "Rasa", 1], ["i6", "Waiting", 0]]) {
+      await saveRiderRecord(s.all, id, name, "TOKEN" + id.slice(1));
+      await addRider(s.db, id, name, day());
+      if (ok) await approve(s.db, id, 10);
+    }
+    await s.all.USERS.put("watts:rider:i4", JSON.stringify({ ...(await s.account("i4")), garminLink: { user: "g-four" } }));
+    people = { TOKEN2: { id: "i2", email: "tomas@example.com", icu_email_verified: true }, TOKEN3: { id: "i3", email: "ona@example.com", icu_email_verified: false }, TOKEN4: { id: "i4", email: "jonas@example.com", icu_email_verified: true }, TOKEN5: { id: "i5", email: "rasa@example.com", icu_email_verified: true }, TOKEN6: { id: "i6", email: "w@example.com", icu_email_verified: true } };
+    assert((await page("/settings", s.owner)).includes("Email 3 riders") && !(await page("/settings")).includes("garminmail"), "the owner sees how many riders would get the email; riders see nothing of it");
+    assert((await form("/settings/riders", { action: "garminmail" })).status !== 303 || !mail.length, "a rider can't send it");
+    assert(!mail.length, "and nothing has gone out by itself");
+    mailStatus = 422;
+    let r = await form("/settings/riders", { action: "garminmail" }, s.owner), q = new URL(HOST + r.headers.get("location")).searchParams;
+    assert(q.get("failed") === "2" && q.get("sent") === "0" && !(await s.account("i5")).garminMail, "what couldn't be sent can be sent again");
+    mail = [], mailStatus = 200;
+    r = await form("/settings/riders", { action: "garminmail" }, s.owner), q = new URL(HOST + r.headers.get("location")).searchParams;
+    assert(mail.map((m) => m.to.join()).sort().join() === "rasa@example.com,tomas@example.com" && q.get("sent") === "2" && q.get("failed") === "0", "it goes to approved riders with a confirmed address who haven't connected, each on their own");
+    const [had, not] = [mail.find((m) => m.to[0].startsWith("tomas")), mail.find((m) => m.to[0].startsWith("rasa"))];
+    assert(had.text.includes("Tomas, you can now connect") && had.text.includes("replaces your Garmin key") && !not.text.includes("Garmin key") && had.text.includes(HOST + "/settings#garmin") && had.key === "garmin-i2", "with their name, the link, and a word about the key only for who had one");
+    assert((await s.account("i3")).garminMail.none && ![...s.kv.m.values(), ...s.db.sql.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => JSON.stringify(s.db.sql.prepare(`SELECT * FROM "${t.name}"`).all()))].some((v) => /@example\.com/.test(v)), "no address is kept");
+    mail = [];
+    r = await form("/settings/riders", { action: "garminmail" }, s.owner);
+    assert(!mail.length && !(await page("/settings", s.owner)).includes("Email 3 riders"), "nobody gets it twice");
+    await saveRiderRecord(s.all, "i5", "Rasa", "TOKEN5b");
+    assert((await s.account("i5")).garminMail, "also after signing in again");
+    garminUser = "g-owner";
+  }
 
   // ---- a rider leaves ----
   if (withDb) {

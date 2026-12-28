@@ -12,7 +12,7 @@ import { addDays } from "../util.js";
 import type { Child } from "./jsx.js";
 import type { Day, Env, Plan, Session } from "../types.js";
 import { refreshAthlete, rideHrZones, runHrZones, setMyPace, setRunBy, thresholds } from "./owner.js";
-import { applyRunThresholds, applyThresholds } from "./garminthr.js";
+import { applyRunThresholds, applyThresholds } from "./thresholds.js";
 import { pushZones, withMax } from "./hrsync.js";
 import { LEARN_JS, QUIZ_JS, Questions, Quiz, TRY, byOf, easyHour, questionsFor, zoneList, type Sport, type Zone } from "./learntry.js";
 import { PRACTICE_JS, Practice, type Lately } from "./practice.js";

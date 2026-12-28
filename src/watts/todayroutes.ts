@@ -9,15 +9,13 @@ import { DAILY, icuDue, readSnapshot, ridesCheck, snapDue } from "./visit.js";
 import { allSessions } from "./planweeks.js";
 import { firstSteps, heardOfKeys, loadTicks, lookAround, markStep, stepAction, toldOfKeys } from "./firststeps.js";
 import { loadDebrief } from "./debriefcard.js";
-import { garminFor, usesGarmin } from "./account.js";
-import { getSnapshot, getTE, sameSnapshot } from "./garminready.js";
+import { usesGarmin } from "./account.js";
+import { getSnapshot, sameSnapshot } from "./garminready.js";
 import { getIcuSnap, sameIcuSnap } from "./icuready.js";
-import { getThrSkip } from "./garminthr.js";
 import { mobilityTip } from "./gymplan.js";
 import { loadKit } from "./gym.js";
 import { dailyQuestion, learnAction, learnPage, learnSport, lessonFor, loadLearn, sawLearn, testAction, waitingTest } from "./learn.js";
-import { garminOffNews, sawGarminOff } from "./garminoff.js";
-import { keepWatts, learnNews, rideNews, setupNews, sleepNews, wearNews } from "./news.js";
+import { garminAsked, garminNews, keepWatts, learnNews, rideNews, setupNews, sleepNews, toldOfGarmin, wearNews } from "./news.js";
 import { checkYears, loadYears, newYear, sawYear, YearCard, yearsDue } from "./year.js";
 import { recapYear } from "./yearstats.js";
 import { loadSuggest, saveSuggest, suggestInputs } from "./suggest.js";
@@ -69,22 +67,20 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
     const ticks = ctx.isOwner ? null : loadTicks(env);
     const starting = ticks && ticks.then((s) => (s?.off ? null : s));
     const guideFor = async (how: any) => firstSteps(ctx, await starting, { ...how, warm, today, ua: request.headers.get("user-agent") || "" }).catch(() => null);
-    const [trace, debrief, liftTrace, gsnap, icu, te, thrSkip, guide, kit, learn, test, keysTold, garminNote, newStory, history, years] = await Promise.all([
+    const [trace, debrief, liftTrace, gsnap, icu, guide, kit, learn, test, keysTold, garminTold, newStory, history, years] = await Promise.all([
       ride,
       ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
       plan && usesGarmin(owner) ? getSnapshot(env, today) : null,
       getIcuSnap(env, today),
-      plan && garminFor(owner) ? getTE(env, today) : null,
-      plan && garminFor(owner) ? getThrSkip(env) : null,
       plan ? guideFor({ plan }) : null,
       // Only read when Today has stretches to offer (left out like the debrief while the first update runs).
       plan && !updating && mobilityTip(plan, today, null) ? loadKit(env).catch(() => null) : null,
       loadLearn(env),
       plan && !updating ? waitingTest(env, plan, today).catch(() => null) : null,
-      // Riders with both keys have nothing to hear.
-      (owner?.garminKey && ctx.claudeKey) || heardOfKeys(env),
-      garminOffNews(ctx),
+      // Riders with a key of their own have nothing to hear.
+      ctx.claudeKey || heardOfKeys(env),
+      garminAsked(env),
       newYear(env, today),
       loadHistory(env),
       loadYears(env),
@@ -94,6 +90,8 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
     if (owner && !warm && lookLater(history, here, athlete?.links) && exec?.waitUntil) exec.waitUntil(lookHistory(env, owner, athlete?.links, today).catch(() => null));
     // The same for the years with enough training for a story (year.tsx).
     if (owner && !warm && yearsDue(years, today) && exec?.waitUntil) exec.waitUntil(checkYears(env, owner, today).catch(() => null));
+    // Garmin can be connected: before the setup guide too, unless that still has it as a step.
+    const garminNote = garminTold ? null : garminNews(ctx, await starting);
     const historyNote = HistoryCard({ base, h: history, today, here });
     // The year's story goes first, for everyone with enough training; whatever else asks for attention waits until it's opened or turned down.
     const story = owner && newStory ? YearCard({ base, year: newStory }) : null;
@@ -111,7 +109,7 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
       return noPlanHome(base, athlete, ctx.ftp, !owner, owner && (await starting) ? await lookAround(owner, today) : null, story);
     }
     const top = story || garminNote || historyNote || guide || news({ plan });
-    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, icu, te, thrSkip, guide: top, kit, lesson, tested, daily: daily(learnSport(plan, undefined).own, top) }, plan, today);
+    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, icu, guide: top, kit, lesson, tested, daily: daily(learnSport(plan, undefined).own, top) }, plan, today);
     return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today, owner)) ? ridesCheck(res, base, true) : res;
   }
   // Lessons for riders new to all this, and what a test found (learn.tsx).
@@ -148,8 +146,8 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
   if (path === "/news" && method === "POST") {
     const form = await readForm(request), learn = form.get("learn"), setup = form.get("setup");
     if (form.get("garmin")) {
-      await sawGarminOff(env, owner);
-      return redirect(base + "/");
+      await toldOfGarmin(env);
+      return redirect(base + (form.get("garmin") === "open" ? "/settings#garmin" : "/"));
     }
     if (form.get("year")) {
       const y = recapYear(today);
@@ -253,7 +251,7 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
   // readiness are checked again after the page shows (rides check with ready=1 and snap=1), like on Today, and the
   // day's first visit says the data is on its way. Without waitUntil (tests, the demo) it reads Garmin first.
   if (path === "/readiness" && method === "GET") {
-    let [plan, snap, icu] = await Promise.all([loadPlan(env), owner?.garminOff && !owner.garminLink ? null : getSnapshot(env, today), getIcuSnap(env, today)]);
+    let [plan, snap, icu] = await Promise.all([loadPlan(env), usesGarmin(owner) ? getSnapshot(env, today) : null, getIcuSnap(env, today)]);
     const due = owner && usesGarmin(owner) && snapDue(plan, snap, today);
     if (exec?.waitUntil) {
       const ready = owner && readyCheckDue(plan, today, owner);

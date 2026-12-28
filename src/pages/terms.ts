@@ -30,7 +30,7 @@ export function termsPage(home: string) {
     [
       "account",
       "Your account",
-      `<p>You need to be 18 or older and have your own Intervals.icu account. Use Watts Next for your own training only, and keep your sign-in and any Garmin or Anthropic keys you add to yourself.</p>
+      `<p>You need to be 18 or older and have your own Intervals.icu account. Use Watts Next for your own training only, and keep your sign-in and any keys you add to yourself.</p>
 <p>If you add an Anthropic key, Anthropic charges you for what the coach uses. Set a spending limit there.</p>`,
     ],
     [

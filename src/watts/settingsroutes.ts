@@ -2,7 +2,7 @@
 // Null: not one of these pages.
 
 import { readForm } from "../form.js";
-import { applyThresholds, skipThresholds } from "./garminthr.js";
+import { applyThresholds } from "./thresholds.js";
 import { athleteInfo, refreshAthlete, rideByOf, rideHrZones, runHrZones, setMyPace, setOwner, setRunBy } from "./owner.js";
 import { pushZones, restoreZones, withMax } from "./hrsync.js";
 import { loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
@@ -12,19 +12,17 @@ import { settingsPage } from "./settingspage.js";
 import { getIcuSnap } from "./icuready.js";
 import { saveWear, sleepIn } from "./wear.js";
 import { gymAhead, saveBody, saveLook } from "./gym.js";
-import { setGarminOff } from "./garminoff.js";
+import { setGarminOff } from "./garminkeys.js";
 import { backupsPage, restoreAction } from "./backupspage.js";
 import { connectCallback, connectStart, webhookReady } from "./webhook.js";
 import { cleanTabs } from "./layout.js";
 import { changeRideTargets } from "./ridetargets.js";
 import { parsePace, parseTime, thresholdFromRace } from "./sport.js";
-import { GARMIN_MODEL, garminZones, modelById, modelZones, ownZones, validZones } from "./hrmodels.js";
-import { garminFor, setGarminKey } from "./account.js";
-import { withTimeout } from "./timeout.js";
-import { garminExchange, garminGet } from "../garmin/api.js";
+import { GARMIN_MODEL, modelById, modelZones, ownZones, validZones } from "./hrmodels.js";
 import { localDay } from "./visit.js";
 import { approveRider, deleteRiderData, listRiders, removeRider, setRiderClaudeKey } from "./rider.js";
 import { endSession, sessionHash } from "./auth.js";
+import { tellOfGarmin } from "./garminmail.js";
 import { tellApproved, testMails } from "./mail.js";
 import { typedRight } from "./removerider.js";
 import { type Env } from "../types.js";
@@ -35,7 +33,7 @@ import { checkClaudeKey, setOwnerClaudeKey } from "./claude.js";
 import { redirect, type Visit } from "./visit.js";
 
 export async function settingsRoutes({ request, env, base, path, url, method, owner, athlete, ctx, today }: Visit): Promise<Response | null> {
-  // Copy Garmin's FTP / LTHR into Intervals.icu (or hide the offer on Today until Garmin's numbers change).
+  // A new FTP or threshold heart rate, written to Intervals.icu.
   if (path === "/thresholds" && method === "POST" && owner) {
     const form = await readForm(request);
     const val = (k: string, lo: number, hi: number) => {
@@ -43,14 +41,8 @@ export async function settingsRoutes({ request, env, base, path, url, method, ow
       return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
     };
     const vals = { ftp: val("ftp", 50, 600), lthr: val("lthr", 100, 230) };
-    const to = form.get("back");
-    const back = base + (to === "readiness" ? "/readiness" : to === "settings" ? "/settings" : "/");
-    const hash = to === "settings" ? "#ftp" : "";
+    const back = base + "/settings", hash = "#ftp";
     if (!vals.ftp && !vals.lthr) return redirect(back);
-    if (form.get("do") === "skip") {
-      await skipThresholds(env, vals);
-      return redirect(back);
-    }
     try {
       const done = await applyThresholds(owner.cred, vals);
       await env.USERS.delete("watts:athlete").catch(() => null);
@@ -84,7 +76,6 @@ export async function settingsRoutes({ request, env, base, path, url, method, ow
   }
   if (path === "/settings/pace" && method === "POST") return savePace(ctx, await readForm(request));
   if (path === "/settings/hrzones" && method === "POST") return saveHrZones(ctx, await readForm(request));
-  if (path === "/settings/garmin" && method === "POST") return garminAction(ctx, await readForm(request));
   if (path.startsWith("/push/") && method === "POST") return pushAction(request, env, path, base);
   if (path === "/settings/push" && method === "POST") return savePushKinds(ctx, request);
   if (path === "/settings/tabs" && method === "POST") return saveTabs(ctx, await readForm(request));
@@ -185,9 +176,7 @@ async function savePace({ env, base, athlete }: any, form: any) {
   return back("pace=saved");
 }
 
-const GARMIN_MS = 15000;
-
-// Heart rate zones: a zone model, Garmin's zones (Sync from Garmin), the top bpm of each zone changed by hand (z1.. for runs, b1.. for rides), or back
+// Heart rate zones: a zone model, the top bpm of each zone changed by hand (z1.. for runs, b1.. for rides), or back
 // to the rider's Intervals.icu zones. Saved here and in Intervals.icu (hrsync.ts). Numbers that are just the model's
 // aren't kept, so they follow the LTHR. sync: write the zones to Intervals.icu again, when it has others.
 async function saveHrZones({ env, base, athlete, owner }: any, form: any) {
@@ -206,14 +195,6 @@ async function saveHrZones({ env, base, athlete, owner }: any, form: any) {
   if (form.get("reset") || form.get("model") === "icu") return save(restoreZones(env, owner.cred), "hr=reset");
   const my = athlete.myHr, m = modelById(my?.model);
   if (form.get("sync") && my) return save(pushZones(env, owner.cred, athlete, my.max ? my : { model: my.model }), "hr=saved");
-  if (form.get("model") === GARMIN_MODEL) {
-    const g = garminFor(owner);
-    if (!g) return back("hr=garmin");
-    const at = new Date().toISOString();
-    const zones = garminZones(await withTimeout(garminGet(env, g, "/biometric-service/heartRateZones/v2"), GARMIN_MS, "Garmin zones").catch((e: any) => console.log("Garmin zones not read:", String(e?.message || e))));
-    if (!zones) return back("hr=garmin");
-    return save(pushZones(env, owner.cred, athlete, { model: GARMIN_MODEL, max: zones.run, ride: zones.ride, at }), "hr=saved");
-  }
   if (form.get("model")) {
     const pick = modelById(form.get("model"));
     if (!pick || !modelZones(pick, athlete, "run") || !modelZones(pick, athlete, "ride")) return back("hr=need");
@@ -231,7 +212,7 @@ async function saveHrZones({ env, base, athlete, owner }: any, form: any) {
     if (m) return save(pushZones(env, owner.cred, athlete, { model: m.id }), "hr=saved");
     if (!my) return back("hr=saved");
   }
-  // Garmin's zones saved as they are stay Garmin's.
+  // Zones copied from Garmin and saved as they are stay Garmin's.
   if (my?.model === GARMIN_MODEL && same(max, my.max) && same(ride, my.ride)) return save(pushZones(env, owner.cred, athlete, my), "hr=saved");
   // Without a model, rides left at Intervals.icu's zones keep following them.
   if (!m && stdRide && !my?.ride) ride = null;
@@ -256,9 +237,13 @@ async function ridersAction({ sharedEnv, base }: any, form: any) {
     const mail = await tellApproved(sharedEnv, id).catch(() => "failed");
     return redirect(`${base}/settings${mail === "none" ? "" : "?mail=" + mail}#riders`);
   }
+  if (action === "garminmail") {
+    const { sent, none, failed } = await tellOfGarmin(sharedEnv);
+    return redirect(`${base}/settings?${new URLSearchParams({ mail: "garmin", sent: String(sent), none: String(none), failed: String(failed) })}#riders`);
+  }
   if (action === "testmail") {
     const t = await testMails(sharedEnv);
-    return redirect(`${base}/settings?${new URLSearchParams({ mail: "test", ...(t.owner ? { mailowner: t.owner } : {}), ...(t.rider ? { mailrider: t.rider } : {}) })}#riders`);
+    return redirect(`${base}/settings?${new URLSearchParams({ mail: "test", ...(t.owner ? { mailowner: t.owner } : {}), ...(t.rider ? { mailrider: t.rider } : {}), ...(t.garmin === undefined ? {} : { mailgarmin: t.garmin || "sent" }) })}#riders`);
   }
   if (action === "remove" && id) {
     const rider = (await listRiders(sharedEnv))[id];
@@ -296,30 +281,6 @@ async function savePushKinds({ env, base }: any, request: Request) {
   const form: any = await readForm(request);
   const rec = await saveKinds(env, (k) => form.get(k) === "1", Number(form.get("hour")));
   return form.get("js") ? Response.json({ ok: true, on: kindsOn(rec!) }) : redirect(`${base}/settings?push=saved#notifications`);
-}
-
-async function garminAction({ sharedEnv, base, owner, isOwner }: any, form: any) {
-  const back = (q: string) => redirect(`${base}${keyPage(form)}?${q}#garmin`);
-  const err = (m: string|number|boolean) => back("garminerr=" + encodeURIComponent(m));
-  const id = owner?.athleteId;
-  if (!id) return err("Pick an Intervals.icu account first.");
-  if (form.get("action") === "remove") {
-    await setGarminKey(sharedEnv, id, null);
-    return back("garmin=removed");
-  }
-  if (owner.garminOff) return err("Garmin keys are turned off for now, so yours wasn't saved.");
-  const key = String(form.get("gkey") || "").trim();
-  if (!/^[\x21-\x7e]{8,1024}$/.test(key)) return err("Paste your Garmin API key.");
-  // Riders replacing a key already agreed when they first added it.
-  if (!isOwner && !owner.garminKey && form.get("consent") !== "1") return err("Please tick the box to confirm you understand how your key is used.");
-  let token;
-  try {
-    token = await garminExchange(key);
-  } catch (e: any) {
-    return err(String(e?.message || e).replace(/ Create a new one in Garmin Connect.*$/, " Create a new one in Garmin Connect and paste it here.").slice(0, 300));
-  }
-  if (!(await setGarminKey(sharedEnv, id, key, token))) return err("Couldn't find your account record. Sign out and sign in with Intervals.icu again.");
-  return back("garmin=saved");
 }
 
 // Your own Anthropic key for your coach chat: checked with Anthropic, then saved encrypted; or removed. A rider's

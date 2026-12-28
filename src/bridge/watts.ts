@@ -2,7 +2,7 @@
 
 import { readAccount, saveAccountToken } from "../watts/account.js";
 import { report } from "../watts/alerts.js";
-import { garminOffFor } from "../watts/garminoff.js";
+import { garminOffFor } from "../watts/garminkeys.js";
 import { finishWattsSignIn } from "../watts/signin.js";
 import type { Env } from "../types.js";
 import { openSecret } from "../util.js";

@@ -2,6 +2,7 @@
 // First steps (firststeps.tsx) does and only when that isn't there, so new riders don't get it. One at a time.
 
 import { usesGarmin } from "./account.js";
+import { garminOffered } from "./garmincard.js";
 import type { Env } from "../types.js";
 import { setRideBy } from "./owner.js";
 import { isRunGoal } from "./methods.js";
@@ -31,7 +32,7 @@ export function rideNews({ base, athlete }: any, { plan = null, prefs = null }: 
 
 /** Whether they wear a watch or ring (wear.tsx): for riders never asked, whose account has no sleep or heart rate data. */
 export function wearNews({ base, athlete, owner }: any, icu: any) {
-  if (!athlete || athlete.wears || usesGarmin(owner) || owner?.garminKept || !icu || bodyIn(icu)) return null;
+  if (!athlete || athlete.wears || usesGarmin(owner) || !icu || bodyIn(icu)) return null;
   return (
     <section class="fsteps news" aria-labelledby="news-h">
       <p class="eyebrow">New</p>
@@ -55,7 +56,7 @@ export function wearNews({ base, athlete, owner }: any, icu: any) {
 
 /** Sleep data from a rider who said they wear nothing at night: it counts already, this brings their answer up to date. */
 export function sleepNews({ base, athlete, owner }: any, icu: any) {
-  if (!noNights(athlete) || athlete.wearsSeen || usesGarmin(owner) || owner?.garminKept || !sleepIn(icu)) return null;
+  if (!noNights(athlete) || athlete.wearsSeen || usesGarmin(owner) || !sleepIn(icu)) return null;
   return (
     <section class="fsteps news" aria-labelledby="news-h">
       <p class="eyebrow">New</p>
@@ -94,18 +95,45 @@ export function learnNews({ base, athlete }: any, l: unknown) {
   );
 }
 
-/** The two optional keys and the Set up page: for riders who had their first steps before those spoke of the keys. */
-export function setupNews({ base, athlete, owner, claudeKey }: any) {
-  const garmin = !usesGarmin(owner) && !owner?.garminOff && !noNights(athlete), claude = !claudeKey;
-  if (!athlete || (!garmin && !claude)) return null;
-  const G = "A Garmin key adds Body Battery, stress and Garmin-style readiness.", C = "An Anthropic key makes your coach quicker, usually for under $1 a month.";
+const TOLD = "watts:garmin-seen"; // a rider's own: when they answered the card below
+/** Whether this rider has seen that Garmin can be connected. A read that fails counts as yes: better no card than twice. */
+export const garminAsked = (env: Env) => env.USERS.get(TOLD).then((x) => x?.startsWith(ASK) || false, () => true);
+const ASK = "connect:"; // (the record used to hold when the riders' keys were switched off)
+export const toldOfGarmin = (env: Env) => env.USERS.put(TOLD, ASK + new Date().toISOString());
+
+/** Garmin can be connected: for every rider who hasn't, once. start: their first steps while they have them, which
+ *  leave it out until that step was ticked off (it used to be about a key). */
+export function garminNews({ env, base, athlete, owner }: any, start: { done: string[] } | null) {
+  if (!garminOffered(env, owner) || usesGarmin(owner) || (start && !start.done.includes("garmin"))) return null;
+  const had = !!owner.hadGarminKey;
+  if (!had && noNights(athlete)) return null;
+  return (
+    <section class="fsteps news" aria-labelledby="news-h">
+      <p class="eyebrow">New</p>
+      <h2 id="news-h">Garmin Connect is here</h2>
+      <p>
+        {had ? "Signing in at Garmin replaces your Garmin key, which Watts Next no longer uses. Connect once and your" : "Got a Garmin? Sign in at Garmin once and your"} sleep, HRV, Body Battery and stress come in by themselves, for a readiness score that knows your nights.
+      </p>
+      <form method="post" action={`${base}/news`}>
+        <button class="small" type="submit" name="garmin" value="open">
+          Connect Garmin
+        </button>
+        <button class="ghost small" type="submit" name="garmin" value="no">
+          {had ? "Not now" : "No thanks"}
+        </button>
+      </form>
+    </section>
+  );
+}
+
+/** The optional Anthropic key and the Set up page: for riders who had their first steps before those spoke of it. */
+export function setupNews({ base, athlete, claudeKey }: any) {
+  if (!athlete || claudeKey) return null;
   return (
     <section class="fsteps news" aria-labelledby="news-h">
       <p class="eyebrow">New</p>
       <h2 id="news-h">Get more out of Watts Next</h2>
-      <p>
-        {[garmin ? G : "", claude ? C : ""].filter(Boolean).join(" ")} {garmin && claude ? "Both are" : "It's"} optional, and the setup guide shows how.
-      </p>
+      <p>An Anthropic key makes your coach quicker, usually for under $1 a month. It's optional, and the setup guide shows how.</p>
       <form method="post" action={`${base}/news`}>
         <button class="small" type="submit" name="setup" value="open">
           Show me how

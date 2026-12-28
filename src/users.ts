@@ -77,16 +77,24 @@ export async function withWattsGarmin(env: Env, user: any) {
   if (!user?.athleteId || user.garminOwn || !env.WATTS) return user;
   const id = String(user.athleteId);
   try {
-    const [theirs, m] = await Promise.all([env.WATTS.garminKey(id), findMember(env, id)]);
-    if (!m) return user;
-    const newer = theirs && (!m.rec.garminKey || String(theirs.garminSavedAt || "") > String(m.rec.garminSavedAt || ""));
-    const garmin = newer ? { garminKey: await sealSecret(env, theirs.garminKey), garminSavedAt: theirs.garminSavedAt } : {};
-    await env.USERS.put(m.key, JSON.stringify(await sealRecord(env, { ...m.rec, ...garmin, garminOwn: true })));
-    return { ...user, ...garmin, garminOwn: true };
+    const garmin = await takeGarminKey(env, id, await env.WATTS.garminKey(id));
+    return garmin ? { ...user, ...garmin, garminOwn: true } : user;
   } catch (e: any) {
     console.log("Garmin key not copied:", String(e?.message || e));
     return user; // tried again on the next request
   }
+}
+
+/** Keep the key a member saved in Watts Next, when it's newer than theirs here, and note that this was done. Returns the
+ *  key's fields (none when it's older), or null for someone who isn't a member. */
+export async function takeGarminKey(env: Env, id: string, theirs: { garminKey: string; garminSavedAt?: string } | null) {
+  const m = await findMember(env, id);
+  if (!m) return null;
+  if (m.rec.garminOwn) return {};
+  const newer = theirs && (!m.rec.garminKey || String(theirs.garminSavedAt || "") > String(m.rec.garminSavedAt || ""));
+  const garmin = newer ? { garminKey: await sealSecret(env, theirs.garminKey), garminSavedAt: theirs.garminSavedAt } : {};
+  await env.USERS.put(m.key, JSON.stringify(await sealRecord(env, { ...m.rec, ...garmin, garminOwn: true })));
+  return garmin;
 }
 
 // The Garmin key a member's Garmin tools use: only ever the member's own, never anyone else's (Garmin's terms say a
