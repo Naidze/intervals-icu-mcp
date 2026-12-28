@@ -4,6 +4,7 @@
 import { garminAppReady } from "../garmin/connect.js";
 import { addDays } from "../util.js";
 import { dayLabel } from "./days.js";
+import { HISTORY_DAYS } from "./garminlink.js";
 import { KEEP_DAYS } from "./garminplan.js";
 import { dayKey } from "./garminsent.js";
 import { getSnapshot } from "./garminready.js";
@@ -69,7 +70,19 @@ const SAID: Record<string, string> = {
 // Asked before it happens; the row says it in short.
 const GONE = "This deletes the sleep, HRV, stress and Body Battery that Garmin sent, and the times, scores and readiness that came only from it.";
 const STAYS = "Your plan, finished workouts, own ratings and everything from Intervals.icu stay.";
-const FOREVER = "It can't be undone: Garmin doesn't send old data again when you reconnect.";
+const FOREVER = "It can't be undone: Garmin may not send it again when you reconnect.";
+
+/** The month before the connection: asked for when connecting, and here when that didn't work or some of it is left. */
+function History({ base, link, today }: { base: string; link: any; today: Day }) {
+  const h = link.history, on = h?.at?.slice(0, 10);
+  if (h && !h.left.length) return on >= addDays(today, -1) ? <p class="note">Garmin is sending your last {HISTORY_DAYS} days. It can take a while.</p> : null;
+  const sub = h?.denied
+    ? `Garmin didn't allow it. "Historical Data" may be off for Watts Next: turn it on in Garmin Connect, under connected apps, then try again.`
+    : h
+      ? "Garmin didn't take the whole request. Try again in a minute."
+      : `Sleep, HRV, Body Battery and activities from the ${HISTORY_DAYS} days before you connected.`;
+  return <ActRow title="Get your last month" sub={sub} button={h ? "Try again" : "Get it"} action={`${base}/garmin/history`} label="Get your last month from Garmin" />;
+}
 
 export function GarminConnect({ base, owner, got, today, url }: { base: string; owner: any; got: Received; today: Day; url: URL }) {
   const link = owner.garminLink, err = url.searchParams.get("glinkerr"), said = url.searchParams.get("glink");
@@ -91,7 +104,8 @@ export function GarminConnect({ base, owner, got, today, url }: { base: string; 
         <span class="note block m-0">{last ? `Latest data: ${dayLabel(last[0])}${device ? `, Garmin ${device.replace(/^garmin\s+/i, "")}` : ""}` : link.paused ? "Nothing new comes in" : "Waiting for your next sync"}</span>
       </p>
       {missing.length ? <p class="note">You didn't share {missing.join(" and ")} on Garmin's page. To change that, disconnect and connect again.</p> : null}
-      {last || link.paused ? null : <p class="note">Garmin sends data when your watch or bike computer syncs, and only from now on. Until then your numbers come from where they do today.</p>}
+      {last || link.paused ? null : <p class="note">Garmin sends data when your watch or bike computer syncs. Until then your numbers come from where they do today.</p>}
+      {link.paused ? null : <History base={base} link={link} today={today} />}
       {link.paused ? (
         <ActRow title="Turn Garmin back on" sub="New data comes in again with your next sync. What Garmin sent while it was paused isn't added." button="Resume" action={`${base}/garmin/resume`} label="Resume Garmin" />
       ) : (

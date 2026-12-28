@@ -14,7 +14,7 @@ import type { Env } from "../types.js";
 
 export const GARMIN_AUTHORIZE = "https://connect.garmin.com/oauth2Confirm";
 export const GARMIN_TOKEN = "https://diauth.garmin.com/di-oauth2-service/oauth/token";
-const API = "https://apis.garmin.com/wellness-api/rest/user";
+const REST = "https://apis.garmin.com/wellness-api/rest", API = REST + "/user";
 const WAIT_MS = 15000;
 const STATE_TTL = 900;
 const COOKIE = "__Host-garmin"; // the connection this browser started, encrypted: only that browser can finish it
@@ -66,6 +66,20 @@ export async function endGarminAccess(access: string) {
   const ask = () => fetch(API + "/registration", { method: "DELETE", headers: { authorization: "Bearer " + access }, signal: AbortSignal.timeout(WAIT_MS) });
   const first = await ask().catch(() => null), res = first?.ok ? first : await ask();
   if (!res.ok) throw new Error(`Garmin didn't end the connection (${res.status}).`);
+}
+
+/** What can be asked for from before the connection (Garmin's "backfill"), by the names it's pushed under. */
+export const HISTORY_TYPES = ["sleeps", "hrv", "dailies", "stressDetails", "userMetrics", "activities"];
+/** Ask Garmin to send one type for a stretch of time: 202, and it's pushed like new data. "had": asked for before, which
+ *  Garmin does once. "later": too much at once. "denied": the rider left "Historical Data" off on Garmin's page. */
+export async function askHistory(access: string, type: string, from: number, to: number): Promise<{ got: "ok" | "had" | "later" | "denied" | "failed"; why?: string }> {
+  const q = new URLSearchParams({ summaryStartTimeInSeconds: String(from), summaryEndTimeInSeconds: String(to) });
+  const res = await fetch(`${REST}/backfill/${type}?${q}`, { headers: { authorization: "Bearer " + access }, signal: AbortSignal.timeout(WAIT_MS) }).catch(() => null);
+  if (res?.ok) return { got: "ok" };
+  if (res?.status === 409) return { got: "had" };
+  if (!res || res.status === 429 || res.status >= 500) return { got: "later" };
+  const why = `${type}: ${res.status} ${(await res.text().catch(() => "")).slice(0, 200)}`;
+  return { got: res.status === 403 || res.status === 412 ? "denied" : "failed", why };
 }
 
 /** Garmin's list of what was allowed (HEALTH_EXPORT, ACTIVITY_EXPORT, WORKOUT_IMPORT...), bare or inside an object. */
