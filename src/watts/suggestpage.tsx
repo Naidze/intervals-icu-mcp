@@ -18,7 +18,7 @@ import { LEVELS, WEEKDAYS } from "./plan.js";
 import { unitsOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
 import { gymById } from "./gym.js";
-import { GymTip } from "./gympages.js";
+import { GymTip, TipGone } from "./gympages.js";
 import type { Kit } from "./exercises.js";
 import { MINUTE_CHOICES, historyLine, type History, type Pick, type Prefs, type Recent, type SuggestState } from "./suggest.js";
 
@@ -275,7 +275,7 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
         </>
       )}
       {lesson ? <LessonCard base={base} lesson={lesson} run={prefs.sport === "run"} /> : daily ? <DailyCard base={base} daily={daily} /> : null}
-      {gs ? <GymTip base={base} title={w && !doneIt ? "Also today, if you like" : "If you like"} tip={{ s: gs, why: gym!.why }} kit={kit} /> : null}
+      {gs && state.tipOff === today ? <TipGone /> : gs ? <GymTip base={base} title={w && !doneIt ? "Also today, if you like" : "If you like"} tip={{ s: gs, why: gym!.why }} kit={kit} hide /> : null}
       {done.length ? (
         <section class="rsec">
           <p class="eyebrow">Done today</p>

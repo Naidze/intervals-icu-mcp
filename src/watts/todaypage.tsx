@@ -25,7 +25,7 @@ import { DoneWorkout, LiftCards, NightHint, NightRow, ReadyRing, rideTotal, Ride
 import { freshOffer, isStrengthDay, isWeeklyStrength, longerOption, sessionsOn } from "./adapt.js";
 import { AI_TRIES, noteStale } from "./daily.js";
 import { gymDone, gymOn } from "./gym.js";
-import { GymRows, GymTip } from "./gympages.js";
+import { GymRows, GymTip, TipGone } from "./gympages.js";
 import { mobilityTip } from "./gymplan.js";
 import { fuelFor } from "./fuel.js";
 import { icuStats, miniStats, ReadyMini } from "./readypage.js";
@@ -309,7 +309,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   const others = sessionsOn(plan, today);
   // Once the day's training is done, and on rest days: short stretches that fit. Not while the first update runs: the page reloads after it.
   const tip = updating ? null : mobilityTip(plan, today, kit);
-  const Tip = () => (tip ? <GymTip base={base} title="If you like" tip={tip} kit={kit} /> : null);
+  const Tip = () => (tip ? <GymTip base={base} title="If you like" tip={tip} kit={kit} hide /> : plan.tipOff === today ? <TipGone /> : null);
 
   // ----- readiness and check-in (Morning) -----
   const c = r?.checkin;

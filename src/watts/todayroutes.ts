@@ -224,6 +224,13 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
     if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: waitBudget(env) }).catch((e) => report(env, DAILY, e));
     return redirect(base + "/");
   }
+  // The ✕ on the "If you like" card: gone for today.
+  if (path === "/tip" && method === "POST") {
+    const plan = await loadPlan(env);
+    if (plan) await savePlan(env, Object.assign(plan, { tipOff: today }));
+    else await saveSuggest(env, { ...(await loadSuggest(env)), tipOff: today }, today);
+    return redirect(base + "/#tip");
+  }
   // Leave last night's watch data out of readiness (ignore=1) or count it again (ignore=0), night.ts.
   if (path === "/night" && method === "POST") {
     const form = await readForm(request);

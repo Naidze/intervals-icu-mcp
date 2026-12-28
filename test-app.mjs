@@ -182,6 +182,8 @@ for (const [id, sport, thr] of [["ss-2x20", "ride", { ftp: 250 }], ["ss-2x20", "
   assert(r.actions.map((y) => y.title).join() === "Go deeper,Share,Not this workout?" && r.actions[0].open.startsWith("/coach?ask="), "the day's rows in the page's order");
   r = await me("today");
   assert(r.tip && r.tip.stills.length === 4 && !r.instead && !r.change, "stretches that fit after a ride");
+  r = await me("today", "POST", { do: "hidetip" });
+  assert(r.status === 200 && !r.tip && r.workout.done && !(await me("today")).tip, "hidden for today");
   assert(r.week.days.find((y) => y.today).score === "9.4" && r.week.days.find((y) => y.today).more === 1, "the week has the score and that there was more");
   r = await me("today", "POST", { do: "unmatch", date: today });
   assert(r.status === 200 && r.workout && !r.workout.done, "off the plan again");

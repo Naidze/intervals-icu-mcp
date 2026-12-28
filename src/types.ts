@@ -173,6 +173,8 @@ export interface Plan {
   gymAuto?: any;
   /** Planned strength or mobility the rider took off a day: not put there again. */
   gymSkip?: Record<Day, string[]>;
+  /** The day the rider hid Today's "If you like" card. */
+  tipOff?: Day;
   /** Today, when readiness says rest: the strength day Watts Next planned is off. */
   gymRest?: Day;
   /** The weak spot from the athlete profile that some key sessions train (plan.ts applyFocus). */
