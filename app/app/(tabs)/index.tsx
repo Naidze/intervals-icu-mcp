@@ -26,7 +26,7 @@ export default function Today() {
   // The rider's own pick holds until the day itself moves on (a ride came in, a new day).
   const plan = day?.state === "plan" ? day : null, key = plan ? plan.date + plan.moment : "";
   const [pick, setPick] = useState<{ key: string; to: Moment } | null>(null);
-  const moment = (pick?.key === key && pick.to) || plan?.moment || null;
+  const moment = plan?.workout ? (pick?.key === key && pick.to) || plan.moment : null;
   const go = (to: Moment) => {
     // The sample has two days: one with the ride to come, one with it done.
     if (isSample) {
@@ -46,12 +46,12 @@ export default function Today() {
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: t.bg }}>
+      {trouble ? (
+        <Pressable onPress={clear} accessibilityRole="button" accessibilityHint="Closes this message" style={{ marginHorizontal: PAD, marginVertical: 8, padding: 14, borderRadius: 12, backgroundColor: t.soft }}>
+          <T kind="note" color={t.err} accessibilityLiveRegion="polite">{trouble}</T>
+        </Pressable>
+      ) : null}
       <ScrollView contentContainerStyle={{ paddingBottom: 110 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
-        {trouble ? (
-          <Pressable onPress={clear} accessibilityRole="button" accessibilityHint="Closes this message" style={{ margin: PAD, marginBottom: 0, padding: 14, borderRadius: 12, backgroundColor: t.soft }}>
-            <T kind="note" color={t.err} accessibilityLiveRegion="polite">{trouble}</T>
-          </Pressable>
-        ) : null}
         {!day ? (
           busy ? <ActivityIndicator style={{ marginTop: 160 }} color={t.muted} /> : <Wait title="Today" text="Pull down to try again." />
         ) : day.state !== "plan" ? (
@@ -59,7 +59,7 @@ export default function Today() {
             <Button main label="Open watts-next.cc" onPress={() => Linking.openURL(SITE)} />
           </Wait>
         ) : (
-          <Day d={day} moment={moment} go={go} send={send} busy={busy || updating} updating={updating || (busy && !pulled)} />
+          <Day d={day} moment={moment} go={go} send={send} busy={busy || updating} updating={updating || (busy && !pulled)} trouble={trouble} />
         )}
       </ScrollView>
     </SafeAreaView>
@@ -74,7 +74,7 @@ const Wait = ({ title, text, children }: { title: string; text: string; children
   </View>
 );
 
-function Day({ d, moment, go, send, busy, updating }: { d: TodayData; moment: Moment | null; go: (m: Moment) => void; send: Send; busy: boolean; updating: boolean }) {
+function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string; d: TodayData; moment: Moment | null; go: (m: Moment) => void; send: Send; busy: boolean; updating: boolean }) {
   const t = useTheme(), w = d.workout, noun = w?.sport === "run" ? "run" : "ride";
   const morning = moment === "morning", before = moment === "before", after = moment === "after";
   return (
@@ -111,7 +111,7 @@ function Day({ d, moment, go, send, busy, updating }: { d: TodayData; moment: Mo
         <>
           <Head line={[d.day, w.line].filter(Boolean).join(" · ")} title={w.name} text={w.text} sign={w.sport} />
           <View style={{ marginHorizontal: -PAD }}><Graph g={w.done ? { ...w.graph, ride: undefined, hr: undefined } : w.graph} height={210} label={`${w.name}: ${w.summary}`} /></View>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 26, rowGap: 12, paddingVertical: 16 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 12, justifyContent: "space-between", paddingVertical: 16 }}>
             {w.stats.map((s) => <Stat key={s.name} {...s} />)}
           </View>
         </>
@@ -130,7 +130,7 @@ function Day({ d, moment, go, send, busy, updating }: { d: TodayData; moment: Mo
         )
       ) : null}
 
-      {morning || !w ? <CheckIn d={d} send={send} busy={busy} /> : null}
+      {morning || !w ? <CheckIn d={d} send={send} busy={busy} trouble={trouble} /> : null}
       {after ? null : d.offers.map((o) => <Row key={o.text} button={o.button} onPress={() => send(o.send)} disabled={busy}>{o.text}</Row>)}
       {d.rate.filter((r) => (r.day === "Today" ? after || !w : morning || !w)).map((r) => <Rate key={r.text + r.day} r={r} send={send} busy={busy} />)}
       {d.note ? (
@@ -194,7 +194,7 @@ function Head({ line, title, text, side = null, sign = null }: { line: string; t
 
 const Stat = ({ value, name }: { value: string; name: string }) => <View accessible><T kind="big" style={{ fontVariant: ["tabular-nums"] }}>{value}</T><T kind="small">{name}</T></View>;
 
-function CheckIn({ d, send, busy }: { d: TodayData; send: Send; busy: boolean }) {
+function CheckIn({ d, send, busy, trouble }: { trouble: string; d: TodayData; send: Send; busy: boolean }) {
   const t = useTheme(), { checkin: c, stats, reasons, updated, title, text, score, tier } = d.ready;
   const [slept, setSlept] = useState(c.slept);
   useEffect(() => setSlept(c.slept), [c.slept]);
@@ -228,7 +228,7 @@ function CheckIn({ d, send, busy }: { d: TodayData; send: Send; busy: boolean })
             </View>
           </View>
         ) : null}
-        <Feel value={c.feel} words={c.feelings} disabled={busy} onPick={(feel) => save({ feel })} />
+        <Feel value={c.feel} words={c.feelings} disabled={busy} trouble={trouble} onPick={(feel) => save({ feel })} />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44 }}>
           <T kind="note" color={t.ink}>Sick or injured</T>
           <Switch value={c.sick} disabled={busy} onValueChange={(sick) => save({ sick: sick ? 1 : 0 })} trackColor={{ true: t.accent, false: undefined }} accessibilityLabel="Sick or injured" />
@@ -252,7 +252,7 @@ function CheckIn({ d, send, busy }: { d: TodayData; send: Send; busy: boolean })
           {reasons.map((r) => (
             <View key={r.text} style={{ flexDirection: "row", gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: t.soft }}>
               <T kind="note" color={r.good ? t.accent : t.zones[4]} accessibilityLabel={r.good ? "Good:" : "Holds you back:"}>{r.good ? "↑" : "↓"}</T>
-              <T kind="note" color={t.ink} style={{ flexShrink: 1 }}>{r.text}</T>
+              <T kind="note" color={t.ink} style={{ flexShrink: 1 }}>{r.text[0].toUpperCase() + r.text.slice(1)}</T>
             </View>
           ))}
         </View>
@@ -269,7 +269,7 @@ function Rate({ r, send, busy }: { r: TodayData["rate"][number]; send: Send; bus
       <View><T kind="strong">{r.text}</T><T kind="note">{r.day} · 1 = very easy, 10 = all-out</T></View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {Array.from({ length: 10 }, (_, i) => (
-          <Pressable key={i} disabled={busy} onPress={() => send({ ...r.send, rpe: i + 1 })} accessibilityRole="button" style={({ pressed }) => ({ width: "17.8%", minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: t.soft, opacity: pressed ? 0.6 : 1 })}>
+          <Pressable key={i} disabled={busy} onPress={() => send({ ...r.send, rpe: i + 1 })} accessibilityRole="button" style={({ pressed }) => ({ flexGrow: 1, flexBasis: "17%", minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: t.soft, opacity: pressed ? 0.6 : 1 })}>
             <T kind="strong">{i + 1}</T>
           </Pressable>
         ))}

@@ -4,7 +4,7 @@
 name: app
 on:
   push:
-    paths: ["app/**", "src/watts/figure/**", "src/watts/exercises.ts", "public/watts-next/athlete/*", ".github/workflows/app.yml"]
+    paths: ["app/**", "src/watts/figure/**", "src/watts/exercises.ts", "src/watts/apptypes.ts", "src/watts/signs.ts", "public/watts-next/athlete/*", ".github/workflows/app.yml"]
 permissions:
   contents: read
 concurrency:
@@ -48,11 +48,16 @@ jobs:
       - name: Photograph
         run: |
           adb install out/watts-next.apk
-          for at in "pullup" "goblet?who=woman" "plank?look=muscles"; do
-            adb shell "am start -W -a android.intent.action.VIEW -d 'wattsnext://exercise/$at' cc.wattsnext.app"
-            sleep 40
-            adb exec-out screencap -p > "out/android-${at%%\?*}.png"
-          done
+          show() {
+            adb shell "am start -W -a android.intent.action.VIEW -d 'wattsnext://$2' cc.wattsnext.app"
+            sleep "$3"
+            adb exec-out screencap -p > "out/android-$1.png"
+          }
+          show welcome "" 20
+          show morning "sample?moment=morning" 10
+          show before "sample?moment=before" 10
+          show after "sample?moment=after" 10
+          show goblet "exercise/goblet?who=woman" 40
           adb logcat -d | grep -E "ReactNative|AndroidRuntime|webgpu|Dawn|cc.wattsnext" > out/android.log || true
       - name: Print the pictures and the log
         if: always()
@@ -89,12 +94,14 @@ jobs:
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([p['udid'] for r in sorted(d) if 'iOS' in r for p in d[r] if p['name'].startswith('iPhone')][-1])")
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID"
           xcrun simctl install "$ID" build/Build/Products/Release-iphonesimulator/WattsNext.app
-          xcrun simctl launch "$ID" cc.wattsnext.app
-          sleep 40
-          xcrun simctl io "$ID" screenshot out/iphone-goblet.png
-          xcrun simctl ui "$ID" appearance dark
-          sleep 10
-          xcrun simctl io "$ID" screenshot out/iphone-dark.png
+          # Links open the app without asking first.
+          xcrun simctl spawn "$ID" defaults write com.apple.launchservices.schemeapproval "com.apple.CoreSimulator.CoreSimulatorBridge-->wattsnext" -string cc.wattsnext.app
+          photo() { sleep "$2"; xcrun simctl io "$ID" screenshot "out/iphone-$1.png"; }
+          xcrun simctl launch "$ID" cc.wattsnext.app && photo welcome 25
+          for m in morning before after; do xcrun simctl openurl "$ID" "wattsnext://sample?moment=$m" && photo $m 8; done
+          xcrun simctl ui "$ID" appearance dark && photo after-dark 5
+          xcrun simctl openurl "$ID" "wattsnext://sample?moment=morning" && photo morning-dark 8
+          xcrun simctl openurl "$ID" "wattsnext://exercise/goblet" && photo goblet 40
           xcrun simctl spawn "$ID" log show --last 3m --predicate 'process == "WattsNext"' --style compact | grep -iE "error|javascript|webgpu" | tail -200 > out/iphone.log || true
       - name: Print the pictures and the log
         if: always()

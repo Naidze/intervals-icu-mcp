@@ -8,10 +8,10 @@ function Screens() {
   if (token === undefined) return null; // reading the keychain, a blink
   return (
     <Stack screenOptions={{ headerShown: false, headerTintColor: t.accent, headerStyle: { backgroundColor: t.bg }, headerShadowVisible: false, headerTitleStyle: { color: t.ink }, contentStyle: { backgroundColor: t.bg } }}>
-      <Stack.Protected guard={!!token}>
+      <Stack.Protected guard={!!token} redirectTo={{ name: "welcome" }}>
         <Stack.Screen name="(tabs)" />
       </Stack.Protected>
-      <Stack.Protected guard={!token}>
+      <Stack.Protected guard={!token} redirectTo={{ name: "(tabs)" }}>
         <Stack.Screen name="welcome" />
       </Stack.Protected>
       <Stack.Screen name="exercise/[id]" options={{ headerShown: true, title: "", headerBackButtonDisplayMode: "minimal" }} />

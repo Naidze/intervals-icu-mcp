@@ -6,9 +6,10 @@ import { T } from "./parts";
 
 const THUMB = 30;
 const colour = (t: Theme, n: number) => (n === 5 ? t.accent : tier(t, n));
-export function Feel({ value, words, onPick, disabled }: { value: number | null; words: string[]; onPick: (n: number) => void; disabled: boolean }) {
+export function Feel({ value, words, onPick, disabled, trouble }: { trouble: string; value: number | null; words: string[]; onPick: (n: number) => void; disabled: boolean }) {
   const t = useTheme(), [w, setW] = useState(0), [at, setAt] = useState<number | null>(value);
-  useEffect(() => setAt(value), [value]);
+  // Also back to what is saved once saving is over, or when it failed.
+  useEffect(() => setAt(value), [value, disabled, trouble]);
   // The gesture outlives a drawing of the screen, so it reads what's current from here.
   const now = useRef({ w, onPick, disabled, at, start: 0 });
   Object.assign(now.current, { w, onPick, disabled, at });

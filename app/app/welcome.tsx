@@ -27,7 +27,7 @@ export default function Welcome() {
         <Button main label="Sign in with Intervals.icu" onPress={go} busy={busy} />
         <Button label="See a sample day" onPress={look} />
         <T kind="small" style={{ textAlign: "center", marginTop: 4 }}>
-          By signing in you agree to the <T kind="small" color={t.accent} onPress={() => Linking.openURL(SITE + "/terms")}>terms</T> and the <T kind="small" color={t.accent} onPress={() => Linking.openURL(SITE + "/privacy")}>privacy policy</T>.
+          <T kind="small" color={t.accent} onPress={() => Linking.openURL(SITE + "/terms")}>Terms of use</T> · <T kind="small" color={t.accent} onPress={() => Linking.openURL(SITE + "/privacy")}>Privacy policy</T>
         </T>
       </View>
     </SafeAreaView>

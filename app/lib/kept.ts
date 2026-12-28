@@ -1,4 +1,4 @@
-// The last Today, so the app opens with something and shows it without a connection.
+// Today as it last was, so the app opens with something and shows it without a connection.
 import { File, Paths } from "expo-file-system";
 import type { TodayData } from "../../src/watts/apptypes";
 
@@ -11,7 +11,10 @@ export function keep(day: TodayData) {
 export function kept(): TodayData | null {
   try {
     const f = file();
-    return f.exists ? JSON.parse(f.textSync()) : null;
+    const day: TodayData | null = f.exists ? JSON.parse(f.textSync()) : null, d = new Date();
+    // Yesterday's workout would only mislead.
+    const today = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+    return day?.date === today ? day : null;
   } catch {
     return null;
   }
