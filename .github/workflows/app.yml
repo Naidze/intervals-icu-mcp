@@ -1,10 +1,13 @@
-# Builds the phone app (app/) when it or the athlete it shows changes: an Android app to install by hand, and an iPhone
-# simulator build. Both are opened on a pretend phone and photographed. Results are under the run's "Artifacts";
-# the pictures are also in the log as base64, for those who can only read that.
+# Checks the phone app (app/) when it or the athlete it shows changes. Every push: do the types fit and does the app's code
+# bundle for both phones. The full builds take a quarter of an hour, so they run after a merge, or when started by hand
+# ("Run workflow", or `gh workflow run app.yml --ref <branch>`): an Android app to install by hand and an iPhone simulator
+# build, both opened on a pretend phone and photographed. Results are under the run's "Artifacts"; the pictures are also in
+# the log as base64, for those who can only read that.
 name: app
 on:
   push:
     paths: ["app/**", "src/watts/figure/**", "src/watts/exercises.ts", "src/watts/apptypes.ts", "src/watts/signs.ts", "public/watts-next/athlete/*", ".github/workflows/app.yml"]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -13,7 +16,24 @@ concurrency:
 env:
   EXPO_NO_TELEMETRY: 1
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run bundle
   android:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -27,10 +47,16 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: npm run typecheck
       - run: npx expo prebuild --platform android --no-install
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('app/package-lock.json') }}
+          restore-keys: gradle-
       - name: Build
-        run: cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+        run: cd android && ./gradlew assembleRelease --build-cache --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
       - run: mkdir -p out && cp android/app/build/outputs/apk/release/app-release.apk out/watts-next.apk
       - name: Start a pretend phone
         run: |
@@ -68,6 +94,7 @@ jobs:
           name: android
           path: app/out
   iphone:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: macos-26
     timeout-minutes: 75
     defaults:
@@ -82,6 +109,11 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx expo prebuild --platform ios --no-install
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: pods-${{ hashFiles('app/package-lock.json') }}
+          restore-keys: pods-
       - run: cd ios && pod install
       - name: Build
         run: |
