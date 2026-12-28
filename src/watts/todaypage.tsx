@@ -282,7 +282,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
       <p class="lead">Say how you slept and feel, and {s ? `today's ${run ? "run" : "ride"} follows` : "the coming days follow"}.</p>
     ) : r ? (
       <p class="lead">
-        {w || r.band !== "go" ? BAND[r.band][1] : "Nothing is holding you back today."}
+        {w || r.band !== "go" ? BAND[r.band][1] : r.reasons.some((x: any) => x.delta < 0) ? "Good enough to train, but not everything is at its best." : "Nothing is holding you back today."}
         {r.form != null && !snap ? ` Form ${Math.round(r.form)}.` : ""}
       </p>
     ) : updating ? <Raw html={leadSkeleton} /> : null;

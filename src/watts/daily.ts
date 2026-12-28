@@ -94,7 +94,8 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   const leftOut = nightIgnored(choice, autoNight), waiting = choice == null && seen?.kind === "waiting" && !inAlready;
   const skipNight = leftOut || waiting;
   const g = skipNight ? null : gdays?.[today];
-  const garmin = g && (g.bodyBattery != null || g.sleepScore != null) ? { bodyBattery: g.bodyBattery ?? null, sleepScore: g.sleepScore ?? null } : null;
+  const garmin = g && (g.bodyBattery != null || g.sleepScore != null) ? { bodyBattery: snap?.bb && snap.bb.high == null ? null : g.bodyBattery ?? null, sleepScore: g.sleepScore ?? null } : null;
+  // (A Body Battery whose report hasn't reached the wake-up yet says nothing about the night, see bbWindow.)
   // Today's record may not exist yet early in the morning: then readiness rests on the check-in and form only.
   if (!days.length || days[days.length - 1].id !== today) days.push({ id: today, ...(days.length ? { ctl: days[days.length - 1].ctl, atl: days[days.length - 1].atl } : {}) });
   if (skipNight) dropNight(days[days.length - 1]);

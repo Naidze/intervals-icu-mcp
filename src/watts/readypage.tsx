@@ -6,7 +6,8 @@ import { GARMIN_OFF } from "./garminoff.js";
 import { addDays } from "../util.js";
 import { Hover } from "./graph.js";
 import { ActRow, OPEN_JS, wattsPage } from "./layout.js";
-import { FOCUS_TARGET, hrvStatus } from "./garminready.js";
+import { SLEEP_LOW } from "./adapt.js";
+import { FOCUS_TARGET, hrvVerdict } from "./garminready.js";
 import { thresholdOffer } from "./garminthr.js";
 import { NightRow, OfferCard, ReadyRing } from "./cards.js";
 import { Fold, Hero, HeroStats } from "./pageparts.js";
@@ -23,7 +24,7 @@ const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCa
 export const BAND_WORD: Record<string, string> = { go: "Ready to train", ease: "Take it easier", rest: "Rest today" };
 export const loadWord = (l: any) => (!l ? "" : l.acute > l.hi ? "High" : l.acute < l.lo ? "Low" : "Optimal");
 export const stressWord = (v: number | null | undefined) => (v == null ? "" : v <= 25 ? "Low" : v <= 50 ? "Medium" : "High");
-const hrvWord = (h: any) => cap(hrvStatus(h)) || (h?.lo && h.last < h.lo ? "Below baseline" : "");
+const hrvWord = (h: any) => cap(hrvVerdict(h)?.text || "");
 // Days from a to b (YYYY-MM-DD).
 const dayGap = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 // One value per day for the n days up to `to`, null where there's no row: [[date, value, ...]] by date, so missing
@@ -383,7 +384,7 @@ function Metrics({ snap }: { snap: any }) {
       {hrv ? (
         <Metric {...val("hrv")} name="HRV" sub={hrv.d >= addDays(snap.date, -1) ? `${hrvWord(hrv) || "No status"}${hrv.week ? `, average ${hrv.week}` : ""}` : last(hrv.d)}>
           <LineChart rows={hrv.nights} band={hrv.lo && hrv.hi ? [hrv.lo, hrv.hi] : null} bandLabel={`Baseline ${hrv.lo}–${hrv.hi} ms`} cls="dots" to={snap.date} label="Overnight HRV, last 4 weeks" unit=" ms" name="Last night" avgName="7-day avg" />
-          <p class="note sm">Dots = each night's average, dashed = 7-day average, green band = your baseline.{hrvWord(hrv) ? "" : " Garmin gives no status until it has enough recent nights."}</p>
+          <p class="note sm">Dots = each night's average, dashed = 7-day average, green band = your baseline. A night below it lowers today's readiness, even when the average is fine.{hrvWord(hrv) ? "" : " Garmin gives no status until it has enough recent nights."}</p>
         </Metric>
       ) : (
         <Metric {...val("hrv")} name="HRV" sub="No data yet" />
@@ -422,7 +423,7 @@ function Metrics({ snap }: { snap: any }) {
 const signedPct = (p: number) => `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p)}%`;
 // The verdicts follow readiness() (adapt.ts): what lowers the score there gets the orange dot here.
 const icuHrvWord = (h: any) => (h.norm == null ? "No norm yet" : h.off < 0 ? `${signedPct(h.pct)} on your ${h.norm}` : h.off > 0 ? `${signedPct(h.pct)}, above your ${h.norm}` : `Normal, average ${h.norm}`);
-const shortNight = (s: any) => (s.score != null && s.score < 60) || (s.secs != null && s.secs < 6.5 * 3600);
+const shortNight = (s: any) => (s.score != null && s.score < SLEEP_LOW) || (s.secs != null && s.secs < 6.5 * 3600);
 type Stat = { id: string; kl: string; v: string; u: string; t: string; g?: Child };
 /** The compact stats on Today without Garmin's. None when Intervals.icu has no recovery data at all. */
 export function icuStats(icu: any): Stat[] {
@@ -494,8 +495,8 @@ function readyLead(snap: any, r: any, tz: string) {
   const night: string[] = [], out: string[] = [];
   if (snap && !r?.night?.ignored) {
     const sc = snap.sleep?.lastNight ? snap.sleep.score : null;
-    if (sc != null) night.push(sc >= 80 ? "slept well" : sc >= 60 ? "slept okay" : "slept badly");
-    const st = snap.hrv && snap.hrv.d >= addDays(snap.date, -1) ? hrvStatus(snap.hrv) : "";
+    if (sc != null) night.push(sc >= 80 ? "slept well" : sc >= SLEEP_LOW ? "slept okay" : "slept badly");
+    const st = snap.hrv && snap.hrv.d >= addDays(snap.date, -1) ? hrvVerdict(snap.hrv)?.text : "";
     if (st) night.push(st === "balanced" ? "HRV in balance" : `HRV ${st}`);
   }
   if (night.length) out.push(cap(night[0].slice(0, 1)) + night.join(", ").slice(1) + ".");
@@ -510,7 +511,7 @@ function readyLead(snap: any, r: any, tz: string) {
 }
 const icuLead = (icu: any) => {
   const { sleep: s, hrv, date } = icu, out: string[] = [];
-  if (s?.lastNight) out.push(s.score != null ? (s.score >= 80 ? "slept well" : s.score >= 60 ? "slept okay" : "slept badly") : `slept ${hm(s.secs / 60)}`);
+  if (s?.lastNight) out.push(s.score != null ? (s.score >= 80 ? "slept well" : s.score >= SLEEP_LOW ? "slept okay" : "slept badly") : `slept ${hm(s.secs / 60)}`);
   if (hrv?.d === date && hrv.norm != null) out.push(hrv.off < 0 ? "HRV below your norm" : hrv.off > 0 ? "HRV above your norm" : "HRV normal");
   return out.length ? out[0].charAt(0).toUpperCase() + out.join(", ").slice(1) + "." : "";
 };
@@ -556,6 +557,7 @@ export function readinessPage({ base, athlete, url, owner }: { base: string; ath
               bb.overnight != null ? [signed(bb.overnight), "Overnight", bb.overnight > 0 ? "gpos" : ""] : null,
             ]}
           />
+          {bb.high == null ? <p class="note">Your watch hasn't sent all of last night's Body Battery yet, so it doesn't count in readiness for now.</p> : null}
         </>
       ) : null}
       {offer.length && !done ? (
@@ -633,8 +635,8 @@ export function miniStats(snap: any) {
   // A stat with no data, or only an old night's, keeps its cell with a dash, so the grid never has a hole.
   const none = (id: string, kl: string) => s.push({ id, kl, v: "–", u: "no data", t: "" });
   // In the rider's order: sleep score, HRV, resting HR, recovery time, stress, acute load.
-  if (snap.sleep?.score != null && snap.sleep.lastNight) { const v = snap.sleep.score; s.push({ id: "sleep", kl: "Sleep score", v: String(v), u: "", t: v >= 80 ? "good" : v < 60 ? "bad" : "", g: <StageRing n={snap.sleep} /> }); } else none("sleep", "Sleep score");
-  if (snap.hrv && snap.hrv.d >= addDays(snap.date, -1)) { const st = hrvStatus(snap.hrv); s.push({ id: "hrv", kl: "HRV", v: String(snap.hrv.last), u: "ms", t: st === "balanced" ? "good" : st ? "bad" : "", g: <Spark vals={byDay(snap.hrv.nights, snap.date)} cls="hrvs" /> }); } else none("hrv", "HRV");
+  if (snap.sleep?.score != null && snap.sleep.lastNight) { const v = snap.sleep.score; s.push({ id: "sleep", kl: "Sleep score", v: String(v), u: "", t: v >= 80 ? "good" : v < SLEEP_LOW ? "bad" : "", g: <StageRing n={snap.sleep} /> }); } else none("sleep", "Sleep score");
+  if (snap.hrv && snap.hrv.d >= addDays(snap.date, -1)) { s.push({ id: "hrv", kl: "HRV", v: String(snap.hrv.last), u: "ms", t: hrvVerdict(snap.hrv)?.tone || "", g: <Spark vals={byDay(snap.hrv.nights, snap.date)} cls="hrvs" /> }); } else none("hrv", "HRV");
   if (snap.rhr && snap.rhr.d === snap.date) { const d = snap.rhr.norm == null ? 0 : snap.rhr.now - snap.rhr.norm; s.push({ id: "rhr", kl: "Resting HR", v: String(snap.rhr.now), u: "bpm", t: d >= 4 ? "bad" : snap.rhr.norm != null ? "good" : "", g: <Spark vals={byDay(snap.rhr.days, snap.date)} cls="rhrs" /> }); } else none("rhr", "Resting HR");
   if (snap.recovery?.hours != null) { const h = snap.recovery.hours; s.push({ id: "recovery", kl: "Recovery", v: h > 0 ? String(h) : "Done", u: h > 0 ? "h left" : "", t: h <= 12 ? "good" : h >= 24 ? "bad" : "" }); } else none("recovery", "Recovery");
   if (snap.stress) { const w = stressWord(snap.stress.roll); s.push({ id: "stress", kl: "Stress", v: String(Math.round(snap.stress.roll)), u: "", t: w === "Low" ? "good" : w === "High" ? "bad" : "", g: <Spark vals={byDay(snap.stress.days, snap.date, 14, 2)} cls="sts" /> }); } else none("stress", "Stress");
