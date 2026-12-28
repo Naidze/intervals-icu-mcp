@@ -7,6 +7,7 @@ import type { ChartData } from "../../src/watts/apptypes";
 import { painted, useTheme } from "../theme";
 import { PAD, T } from "./parts";
 import { Sideways } from "./sideways";
+import { useWidth } from "./width";
 
 /** Room for the numbers on the left. */
 const LEFT = 30;
@@ -17,7 +18,7 @@ const STAY_MS = 2500;
 const LABEL = 96;
 
 export function Chart({ c }: { c: ChartData }) {
-  const t = useTheme(), [w, setW] = useState(0), [at, setAt] = useState<number | null>(null);
+  const t = useTheme(), [w, box] = useWidth(c.wide && !c.scale), [at, setAt] = useState<number | null>(null);
   const h = c.height, X = (x: number) => x * w, Y = (y: number) => (1 - y) * h, color = (p: Parameters<typeof painted>[1]) => painted(t, p);
   const side = c.wide ? PAD : 0, tall = !!c.under?.some((u) => u.strong);
   const path = (l: [number, number][]) => l.map(([x, y]) => `${X(x)},${Y(y)}`).join(" ");
@@ -46,7 +47,7 @@ export function Chart({ c }: { c: ChartData }) {
         </View>
       ) : null}
       <View style={{ marginLeft: c.scale ? LEFT : 0 }}>
-        <Sideways off={!c.points?.length} onDown={see} onDrag={see} onGone={leave} style={{ height: h }} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={c.label}>
+        <Sideways off={!c.points?.length} onDown={see} onDrag={see} onGone={leave} style={{ height: h }} {...box} accessible accessibilityRole="image" accessibilityLabel={c.label}>
           {w ? (
             <View pointerEvents="none" style={{ position: "absolute", left: -OUT, top: -OUT }}>
               <Svg width={w + 2 * OUT} height={h + 2 * OUT}>

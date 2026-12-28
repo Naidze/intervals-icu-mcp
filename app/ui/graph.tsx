@@ -1,11 +1,11 @@
 // The day's workout as blocks: big across the screen, or small beside its name. With the ride's power and heart rate on
 // top once it's done.
-import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Defs, G, LinearGradient, Polygon, Polyline, Stop } from "react-native-svg";
 import type { GraphData, Tone } from "../../src/watts/apptypes";
 import { tone, useTheme, zone } from "../theme";
 import { PAD, T } from "./parts";
+import { useWidth } from "./width";
 
 const PIN = 24;
 /** The debrief's numbers over the graph, moved apart where they'd cover each other. */
@@ -26,9 +26,9 @@ export function Pin({ n, of }: { n: number; of: Tone }) {
 
 /** The big one, from edge to edge. */
 export function HeroGraph({ g, label, ride = true }: { g: GraphData; label: string; ride?: boolean }) {
-  const [w, setW] = useState(0), pins = ride ? g.pins : undefined;
+  const [w, box] = useWidth(true), pins = ride ? g.pins : undefined;
   return (
-    <View style={{ marginHorizontal: -PAD, marginTop: 20 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+    <View style={{ marginHorizontal: -PAD, marginTop: 20 }} {...box}>
       {pins?.length ? <View style={{ height: 26 }}>{w ? <Pins of={pins} w={w} /> : null}</View> : null}
       <Graph g={ride ? g : { ...g, ride: undefined, hr: undefined }} height={190} label={label} />
     </View>
@@ -36,12 +36,12 @@ export function HeroGraph({ g, label, ride = true }: { g: GraphData; label: stri
 }
 
 export function Graph({ g, height, small = false, label }: { g: Pick<GraphData, "blocks"> & Partial<GraphData>; height: number; small?: boolean; label: string }) {
-  const t = useTheme(), [w, setW] = useState(0);
+  const t = useTheme(), [w, box] = useWidth(!small);
   const top = small ? 1 : 21.5, h = height - top;
   const y = (v: number) => top + h - v * h;
   const line = (points: [number, number][]) => points.map(([px, py]) => `${px * w},${y(py)}`).join(" ");
   return (
-    <View style={{ height }} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={label}>
+    <View style={{ height }} {...box} accessible accessibilityRole="image" accessibilityLabel={label}>
       {w ? (
         <Svg width={w} height={height}>
           {small ? null : <Defs>

@@ -2,14 +2,15 @@
 // finger it is (react-native-gesture-handler), so once it's ours the page doesn't scroll under it, however it goes on.
 // Up or down first scrolls the page. The swipe back starts at the screen's left edge only (fullScreenGestureEnabled in
 // app/_layout.tsx).
-import type { ReactNode } from "react";
-import { View, type ViewProps } from "react-native";
+import type { ReactNode, Ref } from "react";
+import { View, type ViewInstance, type ViewProps } from "react-native";
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 
 /** Sideways this far (points) makes it ours, up or down this far first the page's. A list starts to scroll at about 10. */
 const OURS = 5, PAGE = 12;
 
 interface Props extends ViewProps {
+  ref?: Ref<ViewInstance>;
   children?: ReactNode;
   off?: boolean;
   /** The finger is down; nobody knows yet where it goes. */

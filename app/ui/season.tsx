@@ -1,18 +1,18 @@
 // The whole plan as bars from edge to edge, as on the website: one a week, as tall as its load, in the colour of its
 // phase, with a line for each phase under them.
-import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Defs, G, Line, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { PlanData } from "../../src/watts/apptypes";
 import { type Theme, useTheme, zone } from "../theme";
 import { PAD, T } from "./parts";
+import { useWidth } from "./width";
 
 const ZONES: Record<string, number> = { base: 2, build: 3, peak: 5, taper: 4 };
 export const phaseColor = (t: Theme, id: string) => (ZONES[id] ? zone(t, ZONES[id]) : t.accent);
 
 const H = 180, TOP = 26, EDGE = 4, FOOT = 2;
 export function Season({ p }: { p: PlanData }) {
-  const t = useTheme(), [w, setW] = useState(0), n = p.weeks.length, slot = (w - 2 * EDGE) / n, gap = n > 26 ? 2 : 3.5;
+  const t = useTheme(), [w, box] = useWidth(true), n = p.weeks.length, slot = (w - 2 * EDGE) / n, gap = n > 26 ? 2 : 3.5;
   // Phases that follow each other, with how many weeks each has.
   const runs = p.weeks.reduce<{ id: string; n: number }[]>((l, x) => (l[l.length - 1]?.id === x.phase ? (l[l.length - 1].n++, l) : [...l, { id: x.phase, n: 1 }]), []);
   const now = p.weeks.findIndex((x) => x.current), bar = (i: number) => ({ x: EDGE + i * slot + gap / 2, h: (p.weeks[i].height / 100) * (H - TOP - FOOT) }), top = (i: number) => H - FOOT - bar(i).h;
@@ -22,7 +22,7 @@ export function Season({ p }: { p: PlanData }) {
   const label = { position: "absolute", fontWeight: "600" } as const;
   return (
     <View style={{ marginHorizontal: -PAD, marginTop: 20 }}>
-      <View style={{ height: H }} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={`${n} weeks${now >= 0 ? `, now in week ${p.weeks[now].n}` : ""}: ${runs.map((r) => `${r.n} of ${p.phases.find((x) => x.id === r.id)?.name.toLowerCase()}`).join(", ")}`}>
+      <View style={{ height: H }} {...box} accessible accessibilityRole="image" accessibilityLabel={`${n} weeks${now >= 0 ? `, now in week ${p.weeks[now].n}` : ""}: ${runs.map((r) => `${r.n} of ${p.phases.find((x) => x.id === r.id)?.name.toLowerCase()}`).join(", ")}`}>
         {w ? (
           <>
             <Svg width={w} height={H}>

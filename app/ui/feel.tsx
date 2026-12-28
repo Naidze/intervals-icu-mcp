@@ -5,11 +5,12 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { type Theme, tier, useTheme } from "../theme";
 import { T } from "./parts";
 import { Sideways } from "./sideways";
+import { useWidth } from "./width";
 
 const THUMB = 28;
 const colour = (t: Theme, n: number) => (n === 5 ? t.accent : tier(t, n));
 export function Feel({ value, words, onPick, disabled, trouble }: { trouble: string; value: number | null; words: string[]; onPick: (n: number) => void; disabled: boolean }) {
-  const t = useTheme(), [w, setW] = useState(0), [at, setAt] = useState<number | null>(value);
+  const t = useTheme(), [w, box] = useWidth(), [at, setAt] = useState<number | null>(value);
   // Also back to what is saved once saving is over, or when it failed.
   useEffect(() => setAt(value), [value, disabled, trouble]);
   const stop = (x: number) => Math.min(5, Math.max(1, Math.round(((x - THUMB / 2) / (w - THUMB)) * 4) + 1));
@@ -30,7 +31,7 @@ export function Feel({ value, words, onPick, disabled, trouble }: { trouble: str
         onDrag={(x) => setAt(stop(x))}
         onDrop={pick}
         onTap={pick}
-        onLayout={(e) => setW(e.nativeEvent.layout.width)}
+        {...box}
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel="How do you feel"

@@ -1,14 +1,14 @@
 // Fitness from today to the goal: the plan as it is (dashed) and with a change, the changed days shaded.
-import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Circle, Line, Polyline, Rect } from "react-native-svg";
 import type { SeasonData } from "../../src/watts/apptypes";
 import { useTheme, zone } from "../theme";
 import { T } from "./parts";
+import { useWidth } from "./width";
 
 const H = 134, TOP = 18, LEFT = 20, RIGHT = 8;
 export function FitnessLines({ c }: { c: NonNullable<SeasonData["sim"]>["chart"] }) {
-  const t = useTheme(), [w, setW] = useState(0), last = c.plan.length - 1, high = Math.max(c.high, c.low + 15);
+  const t = useTheme(), [w, box] = useWidth(), last = c.plan.length - 1, high = Math.max(c.high, c.low + 15);
   const x = (i: number) => LEFT + (i / Math.max(1, last)) * (w - LEFT - RIGHT), y = (v: number) => TOP + (1 - (v - c.low) / (high - c.low)) * (H - TOP - 8);
   const line = (l: number[]) => l.map((v, i) => `${x(i)},${y(v)}`).join(" ");
   const step = high - c.low <= 20 ? 5 : high - c.low <= 45 ? 10 : 20, grid: number[] = [];
@@ -22,7 +22,7 @@ export function FitnessLines({ c }: { c: NonNullable<SeasonData["sim"]>["chart"]
   );
   return (
     <View style={{ marginTop: 6 }}>
-      <View style={{ height: H }} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={c.label}>
+      <View style={{ height: H }} {...box} accessible accessibilityRole="image" accessibilityLabel={c.label}>
         {w ? (
           <>
             <Svg width={w} height={H}>
