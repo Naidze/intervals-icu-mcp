@@ -317,7 +317,7 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
       </div>
       </div>
     </div>,
-    { active: "" }
+    { active: "", install: true }
   );
 }
 

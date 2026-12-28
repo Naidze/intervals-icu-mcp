@@ -3416,6 +3416,10 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(html.includes('id="garmin"') && html.includes('name="consent"') && html.includes("used only to read your own data") && html.includes("The Claude connector has its own Garmin key"), "riders can add their own Garmin key, with a consent box");
   assert(html.includes('id="tabs"') && /<nav class="tabs"[^>]*>[\s\S]*?>Today<[\s\S]*?>Plan<[\s\S]*?class="mid[^"]*"[\s\S]*?>Coach<[\s\S]*?>Progress<[\s\S]*?>More</.test(html), "phone tabs: Today, Plan, Coach (raised), Progress, More by default");
   assert(/id="more-sheet"[\s\S]*?>Readiness<[\s\S]*?>Workouts<[\s\S]*?>About you<[\s\S]*?>Settings</.test(html) && html.includes('class="tab on"'), "More lists the other pages and Settings, and lights up on Settings");
+  // "Save as an app" popup: on Today only.
+  assert(!html.includes('id="install-pop"'), "no save-as-an-app popup on Settings");
+  const today = await (await req("/watts-next", { cookie })).text();
+  assert(today.includes('id="install-pop"') && today.includes("beforeinstallprompt") && today.includes("Add to Home Screen"), "Today can offer to save Watts Next as an app");
   r = await post("/watts-next/settings/tabs", { t0: "", t1: "/plan", t2: "/coach", t3: "/readiness" });
   assert(r.headers.get("location") === "/watts-next/settings?tabs=saved#tabs" && store.get("watts:u:i2:tabs") === JSON.stringify(["", "/plan", "/coach", "/readiness"]) && !store.has("watts:tabs"), "a rider's phone tabs are saved in their own space");
   r = await post("/watts-next/settings/tabs", { t0: "", t1: "/coach", t2: "/coach", t3: "/readiness" });
