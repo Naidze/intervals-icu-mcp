@@ -91,11 +91,13 @@ if (HR) store.set("watts:rideby", JSON.stringify({ meter: false, by: "hr" }));
 const WEAR = process.env.DEMO_WEAR || "";
 if (WEAR && WEAR !== "ask") store.set("watts:wear", WEAR === "new" ? "no" : WEAR);
 const GARMIN = WEAR || process.env.DEMO_GARMIN === "0" ? {} : { garminLink: { user: "demo", permissions: ["ACTIVITY_EXPORT", "HEALTH_EXPORT"], at: "2026-11-01T00:00:00Z" } };
-const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", CREDENTIALS_KEY: "", AI: { run: async (model, input) => demoAI(input) }, AI_RETRY_MS: 0, AI_COOLDOWN_MS: 0 };
+// The GARMIN_ values only make Settings show the Garmin row; nothing is sent anywhere.
+const env = { USERS, ADMIN_TOKEN: "demo-token-not-real", CREDENTIALS_KEY: "demo", GARMIN_CLIENT_ID: "demo", GARMIN_CLIENT_SECRET: "demo", GARMIN_PUSH_SECRET: "demo", AI: { run: async (model, input) => demoAI(input) }, AI_RETRY_MS: 0, AI_COOLDOWN_MS: 0 };
 // The demo rider has Garmin connected: what it sent is made up below (sentDay), so Today shows the Garmin readiness
 // tiles and the Readiness page.
 store.set("user:demo", JSON.stringify({ name: "Demo Rider", athleteId: "i0", apiKey: "demo" }));
 store.set("athlete:i0", "demo");
+if (GARMIN.garminLink) store.set("watts:rider:i0", JSON.stringify({ name: "Demo Rider", athleteId: "i0", apiKey: "demo", ...GARMIN }));
 store.set("watts:owner", "i0");
 // What the coach knows about the demo rider (About you page, brain.ts): some typed, some remembered from chat.
 store.set("watts:brain", JSON.stringify({ facts: [
@@ -973,7 +975,8 @@ function finish(html, route) {
     .replace(/<link rel="apple-touch-icon"[^>]*>\n?/, "")
     .replace(/<meta name="(mobile-web-app-capable|apple-mobile-web-app-[a-z-]+)"[^>]*>/g, "")
     .replace(/<script>if\("serviceWorker"[^<]*<\/script>/, "")
-    .replace(/href="[^"]*\/icon-192\.png(\?v=\d+)?"/, `href="${BASE}/icon-192.png$1"`);
+    .replace(/href="[^"]*\/icon-192\.png(\?v=\d+)?"/, `href="${BASE}/icon-192.png$1"`)
+    .replaceAll('src="/watts-next/garmin-connect.png"', `src="${MAIN}/garmin-connect.png"`);
   html = html.replace(/(data-src="[^"]*\/year\/\d+\/cards)"/, '$1.json"');
   // The 3D athlete's script is written once, for the main demo.
   if (BASE !== MAIN) html = html.replaceAll(`${BASE}/figure.js`, `${MAIN}/figure.js`);
@@ -1019,6 +1022,7 @@ for (const [route, html] of pages) {
 for (const [file, text] of files) writeFileSync(join(OUT, file), text);
 const icon = pwaResponse("/watts-next", "/icon-192.png", "GET");
 writeFileSync(join(OUT, "icon-192.png"), Buffer.from(await icon.arrayBuffer()));
+if (MAIN_PASS) copyFileSync(join(HERE, "../public/watts-next/garmin-connect.png"), join(OUT, "garmin-connect.png")); // Garmin's row in Settings
 if (MAIN_PASS) writeFileSync(join(OUT, "figure.js"), await pwaResponse("/watts-next", "/figure.js", "GET").text()); // the 3D athlete
 if (MAIN_PASS) cpSync(join(HERE, "../public/watts-next/athlete"), join(OUT, "athlete"), { recursive: true });
 writeFileSync(join(OUT, "skel.js"), await pwaResponse("/watts-next", "/skel.js", "GET").text()); // the skeletons
