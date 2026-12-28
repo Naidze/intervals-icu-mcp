@@ -2,6 +2,7 @@ import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { type ComponentProps, useEffect } from "react";
 import { useGo } from "../lib/go";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { renewAddress, useTapped } from "../lib/push";
 import { SAMPLE, SessionProvider, useSession } from "../lib/session";
 import { useTheme } from "../theme";
@@ -10,8 +11,9 @@ import { BackBar } from "../ui/back";
 /** A day or an exercise opened by a link still has the tabs under it, so there's a way back. */
 export const unstable_settings = { anchor: "(tabs)" };
 
-/** A screen on top of the tabs: only the way back above it. */
-const BACK: ComponentProps<typeof Stack.Screen>["options"] = { headerShown: true, header: ({ navigation }) => <BackBar onBack={() => (navigation.canGoBack() ? navigation.goBack() : router.replace("/"))} /> };
+/** A screen on top of the tabs: only the way back above it. Swiping back starts at the left edge: from anywhere (as iOS 26
+ *  has it) it takes the finger that turns the athlete or reads a graph. */
+const BACK: ComponentProps<typeof Stack.Screen>["options"] = { headerShown: true, fullScreenGestureEnabled: false, header: ({ navigation }) => <BackBar onBack={() => (navigation.canGoBack() ? navigation.goBack() : router.replace("/"))} /> };
 
 function Screens() {
   const { token } = useSession(), t = useTheme(), mine = token && token !== SAMPLE ? token : null;
@@ -50,8 +52,10 @@ function Screens() {
 
 export default function Layout() {
   return (
-    <SessionProvider>
-      <Screens />
-    </SessionProvider>
+    <GestureHandlerRootView>
+      <SessionProvider>
+        <Screens />
+      </SessionProvider>
+    </GestureHandlerRootView>
   );
 }
