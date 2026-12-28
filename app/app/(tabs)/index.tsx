@@ -2,7 +2,7 @@
 // (src/watts/todaydata.ts); this file only lays it out.
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { Moment, TodayData } from "../../../src/watts/apptypes";
 import { SITE } from "../../lib/api";
@@ -12,6 +12,7 @@ import { Feel } from "../../ui/feel";
 import { Graph, Legend } from "../../ui/graph";
 import { Button, Fold, PAD, Row, Section, T } from "../../ui/parts";
 import { Ring } from "../../ui/ring";
+import { SickSwitch } from "../../ui/sick";
 import { Spark, Stages } from "../../ui/spark";
 import { Week } from "../../ui/week";
 import { Head, Numbers, Others, Score, Stats, Trouble, Wait, WorkoutFolds } from "../../ui/workout";
@@ -183,10 +184,7 @@ function CheckIn({ d, send, busy, trouble }: { trouble: string; d: TodayData; se
           </View>
         ) : null}
         <Feel value={c.feel} words={c.feelings} disabled={busy} trouble={trouble} onPick={(feel) => save({ feel })} />
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44 }}>
-          <T kind="note" color={t.ink}>Sick or injured</T>
-          <Switch style={{ alignSelf: "center" }} value={c.sick} disabled={busy} onValueChange={(sick) => save({ sick: sick ? 1 : 0 })} trackColor={{ true: t.accent, false: undefined }} accessibilityLabel="Sick or injured" />
-        </View>
+        <SickSwitch on={c.sick} disabled={busy} onChange={(sick) => save({ sick: sick ? 1 : 0 })} />
       </Section>
       {stats.length ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", borderRadius: 14, backgroundColor: t.card, borderWidth: StyleSheet.hairlineWidth, borderColor: t.line, paddingVertical: 6, marginBottom: 14 }}>
@@ -206,7 +204,7 @@ function CheckIn({ d, send, busy, trouble }: { trouble: string; d: TodayData; se
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
           {reasons.map((r) => (
             <View key={r.text} style={{ flexDirection: "row", gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: t.soft }}>
-              <T kind="note" color={r.good ? t.accent : t.zones[4]} accessibilityLabel={r.good ? "Good:" : "Holds you back:"}>{r.good ? "↑" : "↓"}</T>
+              <T kind="note" color={r.good ? t.accent : t.zones[5]} accessibilityLabel={r.good ? "Good:" : "Holds you back:"}>{r.good ? "↑" : "↓"}</T>
               <T kind="note" color={t.ink} style={{ flexShrink: 1 }}>{r.text[0].toUpperCase() + r.text.slice(1)}</T>
             </View>
           ))}
