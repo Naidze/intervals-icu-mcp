@@ -421,14 +421,15 @@ export const zoneLegend = (steps: Step[], units: any = null, sport = "ride") => 
 // then rest), each with its own duration, % FTP and watts (or % and pace for a run), the way Garmin Connect shows
 // repeats. A repeat inside a repeat (sets of reps) is a block inside the block. A run's steady steps also show about
 // how far they come to at that pace ("≈ 800 m").
-export function StepRows({ steps, units = null, sport = "ride" }: { steps: Step[]; units?: any; sport?: string }) {
+/** One line of the step list; `reps` holds the lines that repeat. zones: the colour, or a ramp's top and bottom. */
+export type StepLine = { name: string; text: string; target: string; zones: number[] } | { reps: number; text: string; steps: StepLine[] };
+export function stepLines(steps: Step[], units: any = null, sport = "ride"): StepLine[] {
   const u = asUnits(units, sport);
   steps = joinSteps(steps, u);
   const pw = (s: Step) =>
     u.pct ? (s.p != null ? { pct: u.pct(s.p, s.d), w: u.at(s.p, s.d) } : { pct: `${u.pct(s.from)} → ${u.pct(s.to)}`.replace(/^(Z\d) → \1$/, "$1"), w: u.ramp(s.from, s.to) }) :
     s.p != null ? { pct: `${s.p}%`, w: u.at(s.p, s.d) || "" } : { pct: `${s.from} → ${s.to}%`, w: u.ramp(s.from, s.to) || "" };
-  const bar = (s: Step) =>
-    s.p != null ? `background:var(--z${segZone(s, u)})` : `background:linear-gradient(var(--z${u.zoneOf(Math.max(s.from!, s.to!))}),var(--z${u.zoneOf(Math.min(s.from!, s.to!))}))`;
+  const zones = (s: Step) => (s.p != null ? [segZone(s, u)] : [u.zoneOf(Math.max(s.from!, s.to!)), u.zoneOf(Math.min(s.from!, s.to!))]);
   const nameOf = (s: Step) => s.label || u.zones[segZone(s, u) - 1].name;
   const far = (s: Step) => {
     const m = u.sport === "run" && s.p != null ? u.meters?.(s.d, s.p) : null;
@@ -439,35 +440,43 @@ export function StepRows({ steps, units = null, sport = "ride" }: { steps: Step[
     const c = u.sport === "run" ? null : cadenceOf(s.label);
     return c ? ` · ${c.replace("rpm", " rpm")}` : "";
   };
-  const Row = ({ s }: { s: Step }) => {
-    const { pct, w } = pw(s);
-    return (
-      <li>
-        <i class="bar" style={bar(s)}></i>
-        <div>
-          <b>{nameOf(s)}</b>
-          <span>{`${stepDur(s.d)} · ${pct}${far(s)}${rpm(s)}`}</span>
-        </div>
-        <em>{w}</em>
-      </li>
-    );
-  };
   const total = (s: Step): number => (s.reps ? s.reps * s.steps!.reduce((a, x) => a + total(x), 0) : s.d!);
-  const Block = ({ s }: { s: Step }) => (
-    <li class="rep">
-      <div class="repn">
-        <b>{s.reps}×</b>
-        <span>
-          Repeat {s.reps} times · {longDur(total(s))}
-        </span>
-      </div>
-      <ul class="steps">{s.steps!.map((x) => (x.reps ? <Block s={x} /> : <Row s={x} />))}</ul>
-    </li>
-  );
+  const line = (s: Step): StepLine => {
+    if (s.reps) return { reps: s.reps, text: `Repeat ${s.reps} times · ${longDur(total(s))}`, steps: s.steps!.map(line) };
+    const { pct, w } = pw(s);
+    return { name: nameOf(s), text: `${stepDur(s.d)} · ${pct}${far(s)}${rpm(s)}`, target: w || "", zones: zones(s) };
+  };
   const named = steps.map((s, i) =>
     s.label || s.p != null || s.reps ? s : i === 0 && s.to! > s.from! ? { ...s, label: "Warm-up" } : i === steps.length - 1 && s.to! < s.from! ? { ...s, label: "Cool-down" } : s
   );
-  return <ul class="steps">{named.map((s) => (s.reps ? <Block s={s} /> : <Row s={s} />))}</ul>;
+  return named.map(line);
+}
+export function StepRows({ steps, units = null, sport = "ride" }: { steps: Step[]; units?: any; sport?: string }) {
+  const List = ({ of }: { of: StepLine[] }) => (
+    <ul class="steps">
+      {of.map((x) =>
+        "reps" in x ? (
+          <li class="rep">
+            <div class="repn">
+              <b>{x.reps}×</b>
+              <span>{x.text}</span>
+            </div>
+            <List of={x.steps} />
+          </li>
+        ) : (
+          <li>
+            <i class="bar" style={x.zones.length > 1 ? `background:linear-gradient(var(--z${x.zones[0]}),var(--z${x.zones[1]}))` : `background:var(--z${x.zones[0]})`}></i>
+            <div>
+              <b>{x.name}</b>
+              <span>{x.text}</span>
+            </div>
+            <em>{x.target}</em>
+          </li>
+        )
+      )}
+    </ul>
+  );
+  return <List of={stepLines(steps, units, sport)} />;
 }
 export const stepRows = (steps: Step[], units: any = null, sport = "ride") => render(<StepRows steps={steps} units={units} sport={sport} />);
 

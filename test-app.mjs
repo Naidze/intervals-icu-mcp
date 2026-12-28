@@ -1,0 +1,146 @@
+// What the phone app asks (src/watts/api.ts): signing in, Today and its taps. The app's own code is checked in app/.
+import { createHash, randomBytes } from "node:crypto";
+import worker from "./src/index.ts";
+import { generatePlan, parseGoalForm } from "./src/watts/plan.js";
+import { allSessions } from "./src/watts/planweeks.js";
+import { workoutById } from "./src/watts/workouts.js";
+import { graphData } from "./src/watts/graphdata.js";
+import { unitsFor } from "./src/watts/sport.js";
+import { appCode } from "./src/watts/appcode.js";
+import { addDays } from "./src/util.js";
+
+let n = 0;
+const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exit(1); } n++; };
+const HOME = "https://watts-next.cc", today = new Date().toISOString().slice(0, 10);
+const s = new Map();
+const kv = { async get(k, t) { const v = s.get(k); return v == null ? null : t === "json" ? JSON.parse(v) : v; }, async put(k, v) { s.set(k, v); }, async delete(k) { s.delete(k); }, async list() { return { keys: [], list_complete: true }; } };
+const env = { USERS: kv, CREDENTIALS_KEY: randomBytes(32).toString("base64"), ADMIN_TOKEN: "admintok", OWNER_ATHLETE_ID: "i1", INTERVALS_CLIENT_ID: "7", INTERVALS_CLIENT_SECRET: "s" };
+let who = "i1", events = 200;
+globalThis.fetch = async (url, init = {}) => {
+  url = String(url);
+  if (url.endsWith("/api/oauth/token")) return Response.json({ access_token: "tok", scope: "", athlete: { id: who, name: "N" } });
+  if (url.endsWith("/athlete/0")) return Response.json({ id: who, name: "N", timezone: "UTC", icu_ftp: 250, sportSettings: [{ types: ["Ride"], ftp: 250 }] });
+  if (url.includes("/events")) return init.method === "POST" ? new Response("[]", { status: events }) : Response.json([]);
+  if (/activities|wellness|sport-settings/.test(url)) return Response.json([]);
+  return new Response("{}", { status: 404 });
+};
+let waits = [];
+const ask = (path, init = {}) => worker.fetch(new Request(HOME + path, { redirect: "manual", ...init }), env, { waitUntil: (p) => waits.push(p) });
+const settle = async () => { while (waits.length) await Promise.all(waits.splice(0)); };
+const app = (token) => async (path, method = "GET", data) => {
+  const r = await ask("/api/v1/" + path, { method, headers: { ...(token ? { authorization: "Bearer " + token } : {}), "content-type": "application/json" }, ...(data ? { body: JSON.stringify(data) } : {}) });
+  return { status: r.status, type: r.headers.get("content-type"), cookie: r.headers.get("set-cookie"), ...(await r.json()) };
+};
+const sha = (t) => createHash("sha256").update(t).digest("hex");
+
+// ---- signing in ----
+const verifier = randomBytes(32).toString("hex");
+const signIn = async (challenge, more = "&code=c") => {
+  const go = await ask("/login/intervals?app=" + challenge);
+  const state = new URL(go.headers.get("location")).searchParams.get("state");
+  return ask(`/intervals/callback?state=${state}${more}`, { headers: { cookie: go.headers.get("set-cookie").split(";")[0] } });
+};
+let r = await signIn(sha(verifier));
+const back = new URL(r.headers.get("location"));
+assert(r.status === 303 && back.protocol === "wattsnext:" && back.host === "signin" && !r.headers.get("set-cookie"), "the browser goes back to the app, without a session of its own");
+const code = back.searchParams.get("code");
+assert((await app()("session", "POST", { code, verifier: randomBytes(32).toString("hex") })).status === 400, "another app can't use the code");
+assert((await app()("session", "POST", { code: "x", verifier })).status === 400 && (await app()("session", "POST", { code: code.slice(0, -6) + "AAAAA=", verifier })).status === 400, "nor is a made-up code any good");
+const now = Date.now;
+Date.now = () => now() - 3 * 60 * 1000;
+const old = await appCode(env, "i1", sha(verifier));
+Date.now = now;
+assert((await app()("session", "POST", { code: old, verifier })).status === 400, "a code runs out");
+const { token } = await app()("session", "POST", { code, verifier });
+assert(/^[a-f0-9]{48}$/.test(token) && ![...s.keys(), ...s.values()].some((x) => x.includes(token)), "the app gets a session; only its hash is kept");
+assert(new URL((await signIn(sha(verifier), "&error=access_denied")).headers.get("location")).search === "?err=denied", "turned down on Intervals.icu: the app hears of it");
+r = await signIn("not-a-challenge");
+assert(r.headers.get("location") === "/" && r.headers.get("set-cookie"), "without a proper challenge it's the website's sign-in");
+const cookie = r.headers.get("set-cookie").split(";")[0];
+assert((await ask("/api/v1/today", { headers: { cookie } })).status === 401, "a browser's cookie doesn't open the API");
+assert((await (await ask("/", { headers: { authorization: "Bearer " + token } })).text()).includes("Sign in with Intervals.icu"), "and the app's token no page");
+r = await app()("today");
+assert(r.status === 401 && r.state === "signedout" && /json/.test(r.type), "signed out: an answer the app can read");
+
+// ---- Today ----
+const me = app(token);
+r = await me("today");
+assert(r.status === 200 && r.state === "none" && r.text, "no plan yet");
+const form = new URLSearchParams({ type: "ftp", level: "intermediate", day1: "60", day2: "60", day3: "60", day4: "60", day5: "60", day6: "120", day7: "90" });
+const fresh = () => { const p = generatePlan(parseGoalForm(form, today), today); s.set("watts:plan", JSON.stringify(p)); return p; };
+const plan = () => JSON.parse(s.get("watts:plan"));
+const sess = () => allSessions(plan()).find((x) => x.date === today);
+fresh();
+if (!sess()) { const p = plan(); p.weeks.find((w) => today >= w.start && today <= addDays(w.start, 6)).sessions.push({ date: today, workoutId: "end-60", role: "endurance", status: "planned" }); s.set("watts:plan", JSON.stringify(p)); }
+r = await me("today");
+assert(r.state === "plan" && r.updating > 0 && waits.length, "the day's first look starts its update and doesn't wait for it");
+assert((await me("status?since=" + r.updating)).done === false, "still running");
+await settle();
+assert((await me("status?since=" + r.updating)).done === true, "and then done");
+r = await me("today");
+const w = workoutById(sess().workoutId);
+assert(!r.updating && r.date === today && r.workout.name === w.name && r.off === null && ["morning", "before"].includes(r.moment), "then Today with the workout");
+assert(r.workout.steps.length && r.workout.graph.blocks.length && r.workout.stats.length >= 2 && r.week.days.length === 7 && r.week.days.filter((d) => d.today).length === 1 && r.goal.name, "with its steps, graph, week and goal");
+assert(r.ready.title && r.ready.checkin.feelings.length === 5 && r.ready.checkin.feel === null, "and the check-in, not filled in");
+assert(!/[<>]|undefined|NaN|\[object/.test(JSON.stringify(r)), "plain words only");
+
+// ---- taps ----
+r = await me("today", "POST", { do: "checkin", feel: 4 });
+assert(r.status === 200 && r.ready.checkin.feel === 4 && r.moment === "before", "a check-in answers with Today as it is now");
+r = await me("today", "POST", { do: "checkin", feel: 4, sick: true });
+assert(r.ready.checkin.sick && !r.workout && r.off, "sick: the day is off");
+r = await me("today", "POST", { do: "checkin", feel: 4, sick: false });
+assert(!r.ready.checkin.sick && r.workout, "well again: it's back");
+const easy = "rec-30";
+r = await me("today", "POST", { do: "set", date: today, workout: easy });
+assert(r.workout.name === workoutById(easy).name, "another workout");
+const undo = r.offers.find((o) => o.send.do === "set" && o.button === "Bring back");
+assert(undo, "with a way back");
+r = await me("today", "POST", undo.send);
+assert(r.workout.name === w.name, "which the app posts as it got it");
+r = await me("today", "POST", { do: "set", date: today, workout: "nope" });
+assert(r.status === 409 && r.error, "a refusal is a sentence");
+assert((await me("today", "POST", { do: "deleteplan", date: today })).status === 400 && (await me("today", "POST", { do: "set", date: "../settings/delete" })).status === 400, "only the taps it knows");
+assert((await ask("/api/v1/today", { method: "POST", headers: { authorization: "Bearer " + token }, body: "a=b" })).status === 400, "not JSON: refused");
+assert((await me("nothing")).status === 404, "an unknown path");
+{
+  const p = plan(), x = allSessions(p).find((y) => y.date === today);
+  Object.assign(x, { status: "done", actual: { time: 3600, load: 50, score: 8.2 } });
+  s.set("watts:plan", JSON.stringify(p));
+  r = await me("today");
+  assert(r.moment === "after" && r.workout.done.score === "8.2" && r.rate[0].send.do === "rpe", "done: the score, and how hard was it");
+  r = await me("today", "POST", { ...r.rate[0].send, rpe: 6 });
+  assert(r.status === 200 && !r.rate.length && sess().rpe === 6, "rated");
+}
+assert(typeof (await me("check", "POST")).changed === "boolean", "new rides are looked for");
+await settle();
+
+// ---- the graph ----
+for (const [id, sport, thr] of [["ss-2x20", "ride", { ftp: 250 }], ["ss-2x20", "ride", { rideBy: "hr", rideLthr: 165, rideHr: { max: [130, 145, 155, 165, 190] } }], ["test-ramp", "ride", {}]]) {
+  const x = workoutById(id), g = graphData(x.steps, unitsFor(sport, thr));
+  const fits = (v) => v >= 0 && v <= 1;
+  assert(g.blocks[0].x0 === 0 && g.blocks.at(-1).x1 === 1 && g.blocks.every((b, i) => fits(b.y0) && fits(b.y1) && b.zone >= 1 && b.zone <= 7 && (!i || b.x0 === g.blocks[i - 1].x1)) && g.minutes === Math.round(x.duration / 60), `${id}: the blocks fill the graph`);
+}
+{
+  const x = workoutById("ss-2x20"), sec = [];
+  const walk = (l) => l.forEach((y) => (y.reps ? Array.from({ length: y.reps }, () => walk(y.steps)) : sec.push(...Array.from({ length: y.d }, (_, i) => 2.5 * (y.p ?? y.from + ((y.to - y.from) * i) / y.d)))));
+  walk(x.steps);
+  const w30 = Array.from({ length: Math.floor(sec.length / 30) }, (_, i) => Math.round(sec[i * 30 + 15]));
+  const g = graphData(x.steps, unitsFor("ride", { ftp: 250 }), { step: 30, ftp: 250, w: w30, h: w30.map((v) => 90 + Math.round(v / 4)) });
+  assert(g.ride.flat().length > w30.length * 0.9 && g.hr.length && !g.blocks.some((b) => b.skip), "ridden as planned: the lines cover it, nothing is skipped");
+  const half = graphData(x.steps, unitsFor("ride", { ftp: 250 }), { step: 30, ftp: 250, w: w30.slice(0, w30.length / 2), h: [] });
+  assert(half.blocks.some((b) => b.skip) && !half.hr, "stopped half way: the rest shows as not ridden");
+}
+
+// ---- other riders, and signing out ----
+who = "i2";
+const v2 = randomBytes(32).toString("hex");
+const c2 = new URL((await signIn(sha(v2))).headers.get("location")).searchParams.get("code");
+const other = app((await app()("session", "POST", { code: c2, verifier: v2 })).token);
+r = await other("today");
+assert(r.status === 403 && r.state === "consent", "a new rider agrees to the terms first");
+r = await me("session", "DELETE");
+assert(r.ok && (await me("today")).status === 401, "signed out: the token is no good any more");
+await settle();
+console.log(`all ${n} app tests passed`);
+process.exit(0);
