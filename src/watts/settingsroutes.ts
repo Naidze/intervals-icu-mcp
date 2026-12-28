@@ -20,8 +20,8 @@ import { changeRideTargets } from "./ridetargets.js";
 import { parsePace, parseTime, thresholdFromRace } from "./sport.js";
 import { GARMIN_MODEL, modelById, modelZones, ownZones, validZones } from "./hrmodels.js";
 import { localDay } from "./visit.js";
-import { approveRider, deleteRiderData, listRiders, removeRider, setRiderClaudeKey } from "./rider.js";
-import { endSession, sessionHash } from "./auth.js";
+import { approveRider, deleteRiderData, listRiders, removeRider, riderEnv, setRiderClaudeKey } from "./rider.js";
+import { endAllSessions, endSession, getSession, sessionHash } from "./auth.js";
 import { tellOfGarmin } from "./garminmail.js";
 import { tellApproved, testMails } from "./mail.js";
 import { typedRight } from "./removerider.js";
@@ -227,6 +227,16 @@ export async function deleteMyData(request: any, { env, sharedEnv, base, owner, 
   await deleteRiderData(sharedEnv, riderId);
   await removeRider(sharedEnv, riderId);
   return redirect(base + "/", { "set-cookie": await endSession(request, sharedEnv, base) });
+}
+
+/** Ends every other sign-in of this rider and its notifications; the one asking stays. False: it isn't a session. */
+export async function endOthers(env: Env, request: Request, rider: { isOwner: boolean; riderId: string }): Promise<boolean> {
+  const [session, sid] = await Promise.all([getSession(request, env), sessionHash(request)]);
+  if (!session || !sid) return false;
+  // The owner may have signed in with the admin token as well.
+  await Promise.all([...new Set([session.athleteId ? String(session.athleteId) : null, ...(rider.isOwner ? [null, env.OWNER_ATHLETE_ID ? String(env.OWNER_ATHLETE_ID) : null] : [])])].map((id) => endAllSessions(env, id, sid)));
+  await dropDevices(riderEnv(env, rider.riderId), (s) => s.sid !== sid).catch((e) => report(env, "Ending notifications on other devices", e));
+  return true;
 }
 
 async function ridersAction({ sharedEnv, base }: any, form: any) {

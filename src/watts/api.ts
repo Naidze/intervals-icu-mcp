@@ -14,7 +14,10 @@
 //   POST /api/v1/coach     {do: "ask", text, cid, photo?, thumb?, retry?} | {do: "save", id, date} | {do: "cancel", id} | {do: "clear"} → the
 //                          chat as it is then. An answer can take 50 s; it's worked out to the end when the app stops waiting.
 //   GET  /api/v1/coach/reply  ?cid=: whether that message has its answer
-//   GET  /api/v1/settings  what is set (settingsdata.ts); changing it is the website's
+//   GET  /api/v1/settings  what is set, and what each setting opens to (settingsapp.ts)
+//   POST /api/v1/settings  a change, as `send` said (formOf there) → the same, with what came of it. Also {do: "others"}: sign out
+//                          on other devices; {do: "garmin", way: "finish", code, secret}: back from Garmin (garmin/connect.ts);
+//                          {do: "delete"}: all of the rider's data, and this phone is signed out
 //   GET  /api/v1/push      the coach's notifications (pushdata.ts)
 //   POST /api/v1/push      {do: "on", platform: "ios", token} | {do: "off"} | {do: "kinds", on: "change,best", hour} | {do: "test"} → the same, as it is then
 //   GET  /api/v1/exercise/goblet   your last times and the sessions with it (gymdata.ts)
@@ -67,8 +70,9 @@ import { riderEnv } from "./rider.js";
 import { FLASH, openProfile } from "./profilepage.js";
 import { dailyProgress, planProgress } from "./progresspage.js";
 import { pushData, pushTap } from "./pushdata.js";
-import { settingsData } from "./settingsdata.js";
-import { settingsRoutes } from "./settingsroutes.js";
+import { garminRoutes, linkFromApp } from "./garminroutes.js";
+import { formOf, settingsData } from "./settingsapp.js";
+import { deleteMyData, endOthers, settingsRoutes } from "./settingsroutes.js";
 import { loadPlan } from "./sync.js";
 import { loadSuggest } from "./suggest.js";
 import { todayData } from "./todaydata.js";
@@ -135,7 +139,7 @@ const recordForm = (id: unknown, date: string) => (/^[a-z0-9-]+$/.test(String(id
 async function post(v: Visit, path: string, fields: Record<string, unknown>) {
   const body = new URLSearchParams(Object.entries(fields).flatMap(([k, x]) => (x == null ? [] : [[k, String(x)]])));
   const url = new URL(v.base + path, v.url), as = { ...v, request: new Request(url, { method: "POST", body }), url, path };
-  const res = (await todayRoutes(as)) || (await planRoutes(as)) || (await settingsRoutes(as)) || (await workoutRoutes(as)), to = res?.status === 303 ? new URL(res.headers.get("location") || "/?err=1", url) : null;
+  const res = (await todayRoutes(as)) || (await planRoutes(as)) || (await garminRoutes(as)) || (await settingsRoutes(as)) || (await workoutRoutes(as)), to = res?.status === 303 ? new URL(res.headers.get("location") || "/?err=1", url) : null;
   return { ok: !!to && !["err", "syncerr", "threrr", "setserr", "testerr"].some((k) => to.searchParams.has(k)), to: to || new URL("/", url) };
 }
 const OLD_APP = "This version of the app can't do that. Update it and try again.", FAILED = "That didn't work. Try again in a moment.", UNSYNCED = "Saved, but Intervals.icu couldn't be reached. It's tried again later.";
@@ -287,6 +291,24 @@ async function changeProfile(v: Visit) {
   return done ? json(await profile(v, null, to.searchParams.has("syncerr") ? `${done} ${UNSYNCED}` : done)) : json({ error: "That can't be changed in your plan any more. Pull down to see it as it is now." }, 409);
 }
 
+// The answer is a redirect to the settings with what the website's own redirect says; index.ts follows it, so they are read
+// again from the start: the rider's account, their Claude key and what Intervals.icu has.
+async function changeSettings(v: Visit): Promise<Response> {
+  const o = await body(v.request), back = (q: URLSearchParams | Record<string, string>) => new Response(null, { status: 303, headers: { location: `${v.base}${API}settings?${new URLSearchParams(q)}` } });
+  if (o.do === "others") return (await endOthers(v.ctx.sharedEnv, v.request, v.ctx)) ? back({ others: "1" }) : json({ error: FAILED }, 502);
+  if (o.do === "delete") {
+    if (v.ctx.isOwner) return json({ error: "The owner's data can't be deleted here." }, 409);
+    await deleteMyData(v.request, v.ctx);
+    return json({ state: "left", text: "Your Watts Next data is deleted." });
+  }
+  if (o.do === "garmin" && o.way === "finish") {
+    const error = await linkFromApp(v, o.code, o.secret);
+    return back(error ? { glinkerr: error } : { glink: "on" });
+  }
+  const form = formOf(o);
+  return form ? back((await post(v, form.path, form.fields)).to.searchParams) : json({ error: OLD_APP }, 400);
+}
+
 export async function apiRoutes(v: Visit): Promise<Response> {
   const { request, path, method, base } = v;
   if (path === API + "plan" && method === "GET") return json(await plan(v));
@@ -299,7 +321,8 @@ export async function apiRoutes(v: Visit): Promise<Response> {
   const date = path.match(/^\/api\/v1\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
   if (date && method === "GET") return json(await day(v, date));
   if (date && method === "POST") return changeDay(v, date);
-  if (path === API + "settings" && method === "GET") return json(await settingsData({ ...v.ctx, today: v.today }, await sessionHash(request)));
+  if (path === API + "settings" && method === "GET") return json(await settingsData({ ...v.ctx, today: v.today }, await sessionHash(request), v.url.searchParams));
+  if (path === API + "settings" && method === "POST") return changeSettings(v);
   if (path === API + "push" && method === "GET") return json(await pushData(v.env, await sessionHash(request)));
   if (path === API + "push" && method === "POST") {
     const now = await pushTap(v.env, await sessionHash(request), await body(request));

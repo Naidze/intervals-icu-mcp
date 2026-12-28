@@ -7,6 +7,7 @@
 import type { Child } from "./jsx.js";
 import { wattsPage } from "./layout.js";
 import { Brand, Foot } from "./welcomepage.js";
+import { marks, type Marked } from "./marked.js";
 
 const Out = ({ href, children }: { href: string; children: Child }) => (
   <a href={href} target="_blank" rel="noopener">
@@ -225,14 +226,19 @@ export const DeviceNotes = () => (
   </>
 );
 
+export const CLAUDE_STEPS: Marked[] = [
+  { text: "Make an account at platform.claude.com, Anthropic's site for API keys.", links: [{ text: "platform.claude.com", open: "https://platform.claude.com" }] },
+  { text: "Under Billing, buy $5 of credit. Leave auto-reload off and it can never cost more. Credit lasts a year.", bold: ["Billing"] },
+  { text: "Under API keys, press Create key and give it a name. If it asks when the key expires, pick the longest.", links: [{ text: "API keys", open: "https://platform.claude.com/settings/keys" }], bold: ["Create key"] },
+  { text: "Copy the key right away. It's shown only once. Paste it here." },
+];
 export const ClaudeKeySteps = () => (
   <Steps
-    steps={[
-      <>Make an account at <Out href="https://platform.claude.com">platform.claude.com</Out>, Anthropic's site for API keys.</>,
-      <>Under <b>Billing</b>, buy $5 of credit. Leave auto-reload off and it can never cost more. Credit lasts a year.</>,
-      <>Under <Out href="https://platform.claude.com/settings/keys">API keys</Out>, press <b>Create key</b> and give it a name. If it asks when the key expires, pick the longest.</>,
-      <>Copy the key right away. It's shown only once. Paste it here.</>,
-    ]}
+    steps={CLAUDE_STEPS.map((s) => (
+      <>
+        {marks(s).map(({ text, open, bold }) => (open ? <Out href={open}>{text}</Out> : bold ? <b>{text}</b> : text))}
+      </>
+    ))}
   />
 );
 

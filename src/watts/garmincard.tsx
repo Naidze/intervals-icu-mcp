@@ -26,7 +26,7 @@ type Received = Awaited<ReturnType<typeof garminReceived>>;
 // Garmin's words for what a rider can leave out on its consent page.
 const NEEDS: [string, string][] = [["HEALTH_EXPORT", "health data"], ["ACTIVITY_EXPORT", "activities"]];
 
-const SAID: Record<string, string> = {
+export const SAID: Record<string, string> = {
   on: "Garmin is connected.",
   off: "Garmin is disconnected, and what it sent is deleted.",
   paused: "Garmin is paused. What's already here stays.",
@@ -38,15 +38,36 @@ const STAYS = "Your plan, finished workouts, own ratings and everything from Int
 const FOREVER = "It can't be undone: Garmin doesn't send it again when you reconnect.";
 
 /** The month before the connection: asked for when connecting, and here when that didn't work or some of it is left. */
-function History({ base, link, today }: { base: string; link: any; today: Day }) {
+function historyRow(link: any, today: Day): { note: string } | { title: string; sub: string; button: string; label: string } | null {
   const h = link.history, on = h?.at?.slice(0, 10);
-  if (h && !h.left.length) return on >= addDays(today, -1) ? <p class="note">Garmin is sending your last {HISTORY_DAYS} days. It can take a while.</p> : null;
+  if (h && !h.left.length) return on >= addDays(today, -1) ? { note: `Garmin is sending your last ${HISTORY_DAYS} days. It can take a while.` } : null;
   const sub = h?.denied
     ? `Garmin didn't allow it. "Historical Data" may be off for Watts Next: turn it on in Garmin Connect, under connected apps, then try again.`
     : h
       ? "Garmin didn't take the whole request. Try again in a minute."
       : `Sleep, HRV, Body Battery and activities from the ${HISTORY_DAYS} days before you connected.`;
-  return <ActRow title="Get your last month" sub={sub} button={h ? "Try again" : "Get it"} action={`${base}/garmin/history`} label="Get your last month from Garmin" />;
+  return { title: "Get your last month", sub, button: h ? "Try again" : "Get it", label: "Get your last month from Garmin" };
+}
+
+export const GARMIN_OFFER = { title: "Garmin Connect™", sub: "Sign in at Garmin and choose what to share.", button: "Connect" };
+export const GARMIN_ABOUT = `Your sleep, HRV, Body Battery, stress and sessions then come straight from Garmin, for your readiness and plan. Kept for ${KEEP_DAYS} days, only to coach you, and you can disconnect at any time.`;
+export const GARMIN_PRIVACY = "What happens to it";
+/** What a connected rider sees: the latest data, what they didn't share, and what they can do about it. */
+export function garminNow(link: any, got: Received, today: Day) {
+  const last = got?.[0], acts = (got || []).flatMap(([, r]) => Object.values<any>(r.acts || {})).sort((a, b) => b.start - a.start), device = acts.find((a) => a.device)?.device;
+  const missing = NEEDS.filter(([p]) => link.permissions?.length && !link.permissions.includes(p)).map(([, name]) => name);
+  return {
+    sub: last ? `Latest data: ${dayLabel(last[0])}${device ? `, ${garminName(device)}` : ""}` : link.paused ? "Paused: nothing new comes in" : "Waiting for your next sync",
+    notes: [
+      ...(missing.length ? [`You didn't share ${missing.join(" and ")} on Garmin's page. To change that, disconnect and connect again.`] : []),
+      ...(last || link.paused ? [] : ["Garmin sends data when your watch or bike computer syncs. Until then your numbers come from where they do today."]),
+    ],
+    history: link.paused || !mayAskHistory(link) ? null : historyRow(link, today),
+    pause: link.paused
+      ? { title: "Turn it back on", sub: "From your next sync. What came while it was paused isn't added.", button: "Resume", label: "Resume Garmin" }
+      : { title: "Pause new data", sub: `What's here stays, each day for ${KEEP_DAYS} days.`, button: "Pause", label: "Pause Garmin" },
+    end: { title: "Disconnect and delete", sub: "Deletes what Garmin sent and the scores that came only from it. Your plan stays. Can't be undone.", button: "Disconnect", ask: "Disconnect Garmin and delete its data?", more: `${GONE} ${STAYS} ${FOREVER}` },
+  };
 }
 
 // Garmin's own picture for its app, unaltered. Its brand page asks for at least 88 px; the owner chose this size (2026-12-28).
@@ -65,39 +86,33 @@ export function GarminConnect({ base, owner, got, today, url, back }: { base: st
     return (
       <>
         {flash}
-        <Tile side={<a class="btn ghost small" href={`${base}/garmin/connect${back ? "?back=setup" : ""}`} aria-label="Connect Garmin">Connect</a>}>
-          <b>Garmin Connect™</b>
-          <small>Sign in at Garmin and choose what to share.</small>
+        <Tile side={<a class="btn ghost small" href={`${base}/garmin/connect${back ? "?back=setup" : ""}`} aria-label="Connect Garmin">{GARMIN_OFFER.button}</a>}>
+          <b>{GARMIN_OFFER.title}</b>
+          <small>{GARMIN_OFFER.sub}</small>
         </Tile>
         <p class="note">
-          Your sleep, HRV, Body Battery, stress and sessions then come straight from Garmin, for your readiness and plan. Kept for {KEEP_DAYS} days, only to coach you, and you can disconnect at any time. <a href={`${base}/privacy#garmin`}>What happens to it</a>
+          {GARMIN_ABOUT} <a href={`${base}/privacy#garmin`}>{GARMIN_PRIVACY}</a>
         </p>
       </>
     );
-  const last = got?.[0], acts = (got || []).flatMap(([, r]) => Object.values<any>(r.acts || {})).sort((a, b) => b.start - a.start), device = acts.find((a) => a.device)?.device;
-  const missing = NEEDS.filter(([p]) => link.permissions?.length && !link.permissions.includes(p)).map(([, name]) => name);
+  const { sub, notes, history, pause, end } = garminNow(link, got, today);
   return (
     <>
       {flash}
       <Tile>
-        <b>Garmin Connect™</b>
-        <small>{last ? <>Latest data: {dayLabel(last[0])}{device ? `, ${garminName(device)}` : ""}</> : link.paused ? "Paused: nothing new comes in" : "Waiting for your next sync"}</small>
+        <b>{GARMIN_OFFER.title}</b>
+        <small>{sub}</small>
       </Tile>
-      {missing.length ? <p class="note">You didn't share {missing.join(" and ")} on Garmin's page. To change that, disconnect and connect again.</p> : null}
-      {last || link.paused ? null : <p class="note">Garmin sends data when your watch or bike computer syncs. Until then your numbers come from where they do today.</p>}
-      {link.paused || !mayAskHistory(link) ? null : <History base={base} link={link} today={today} />}
-      {link.paused ? (
-        <ActRow title="Turn it back on" sub="From your next sync. What came while it was paused isn't added." button="Resume" action={`${base}/garmin/resume`} label="Resume Garmin" />
-      ) : (
-        <ActRow title="Pause new data" sub={`What's here stays, each day for ${KEEP_DAYS} days.`} button="Pause" action={`${base}/garmin/pause`} label="Pause Garmin" />
-      )}
-      <form class="actrow" method="post" action={`${base}/garmin/disconnect`} onsubmit={`return confirm(${JSON.stringify(`Disconnect Garmin and delete its data? ${GONE} ${STAYS} ${FOREVER}`)})`}>
+      {notes.map((n) => <p class="note">{n}</p>)}
+      {!history ? null : "note" in history ? <p class="note">{history.note}</p> : <ActRow {...history} action={`${base}/garmin/history`} />}
+      <ActRow {...pause} action={`${base}/garmin/${link.paused ? "resume" : "pause"}`} />
+      <form class="actrow" method="post" action={`${base}/garmin/disconnect`} onsubmit={`return confirm(${JSON.stringify(`${end.ask} ${end.more}`)})`}>
         <span>
-          <b>Disconnect and delete</b>
-          <small>Deletes what Garmin sent and the scores that came only from it. Your plan stays. Can't be undone.</small>
+          <b>{end.title}</b>
+          <small>{end.sub}</small>
         </span>
         <button class="ghost small" type="submit" aria-label="Disconnect Garmin and delete its data">
-          Disconnect
+          {end.button}
         </button>
       </form>
     </>

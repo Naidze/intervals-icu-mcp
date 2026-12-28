@@ -15,7 +15,7 @@ import { FEELINGS } from "./adapt.js";
 import { setWears, wearsOf, type Wears } from "./owner.js";
 import { ActRow } from "./layout.js";
 
-const CHOICES: [Wears, string, string][] = [
+export const CHOICES: [Wears, string, string][] = [
   ["night", "Yes, day and night", "Your sleep and resting heart rate count every morning."],
   ["train", "Only when I train", "Your workouts come in, but no sleep."],
   ["no", "No", "That's fine. A quick check-in each morning does the job."],
@@ -71,12 +71,13 @@ export async function saveWear(env: Env, form: any, seen = false) {
   return v;
 }
 
+export const WEAR_NOTE = "Without sleep data, your morning check-in and your training decide how ready you are. If a watch or ring does send data to Intervals.icu, it counts.";
 /** Settings: the question, saved as it's tapped. */
 export const WearSetting = ({ base, wears, saved }: { base: string; wears: Wears | null; saved: boolean }) => (
   <form method="post" action={`${base}/settings/wear`}>
     {saved ? <p class="ok mt-0">Saved.</p> : null}
     <WearFields now={wears} js="this.form.requestSubmit()" />
-    <p class="note mb-0">Without sleep data, your morning check-in and your training decide how ready you are. If a watch or ring does send data to Intervals.icu, it counts.</p>
+    <p class="note mb-0">{WEAR_NOTE}</p>
     <noscript>
       <div class="mt-3">
         <button type="submit">Save</button>

@@ -9,7 +9,7 @@
 // Secrets: GARMIN_CLIENT_ID and GARMIN_CLIENT_SECRET, from the app in Garmin's portal, and GARMIN_PUSH_SECRET, a long
 // random text of our own. The redirect URL to register there: https://watts-next.cc/garmin/callback
 
-import { cookieOf, isSealed, openSecret, randomToken, sealSecret, timingSafeEqual } from "../util.js";
+import { cookieOf, isSealed, openSecret, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
 import type { Env } from "../types.js";
 
 export const GARMIN_AUTHORIZE = "https://connect.garmin.com/oauth2Confirm";
@@ -31,32 +31,64 @@ const b64url = (buf: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(
 const cookie = (value: string, age: number) => `${COOKIE}=${value}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Lax`;
 export const endGarminCookie = cookie("", 0);
 
-/** Send the rider to Garmin's consent page. back: the page to come back to (setup or settings). */
-export async function startGarmin(env: Env, redirectUri: string, athleteId: string, back = "settings"): Promise<Response> {
+/** Send the rider to Garmin's consent page. who: their athlete id and the page to come back to (setup or settings), or the
+ *  phone app's challenge (appcode.ts): the app says who it is at the end, in finishGarminApp. */
+export async function startGarmin(env: Env, redirectUri: string, who: { athleteId: string; back: "setup" | "settings" } | { app: string }): Promise<Response> {
   const state = randomToken(), verifier = randomToken() + randomToken();
   const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-  const started = await sealSecret(env, JSON.stringify({ state, verifier, redirectUri, athleteId, back, exp: Date.now() + STATE_TTL * 1000 }));
+  const started = await sealSecret(env, JSON.stringify({ state, verifier, redirectUri, ...who, exp: Date.now() + STATE_TTL * 1000 }));
   const q = new URLSearchParams({ response_type: "code", client_id: env.GARMIN_CLIENT_ID!, code_challenge: challenge, code_challenge_method: "S256", redirect_uri: redirectUri, state });
   return new Response(null, { status: 302, headers: { location: `${GARMIN_AUTHORIZE}?${q}`, "cache-control": "no-store", "set-cookie": cookie(started!, STATE_TTL) } });
 }
 
-/** Back from Garmin: the rider's Garmin user id, tokens and what they allowed, or what went wrong. */
-export async function finishGarmin(env: Env, request: Request, athleteId: string): Promise<{ back: "settings" | "setup" } & ({ error: string } | { user: string; tokens: GarminTokens; permissions: string[] })> {
-  const q = new URL(request.url).searchParams, sealed = cookieOf(request, COOKIE);
+/** What this browser started, when its cookie and the state Garmin sent back agree. */
+async function startedHere(env: Env, request: Request) {
+  const sealed = cookieOf(request, COOKIE), state = new URL(request.url).searchParams.get("state");
   const saved = isSealed(sealed) ? await openSecret(env, sealed).then((t) => JSON.parse(String(t))).catch(() => null) : null;
+  return { saved, ok: !!saved && saved.exp > Date.now() && timingSafeEqual(state, saved.state) };
+}
+
+/** Back from Garmin: the rider's Garmin user id, tokens and what they allowed, or what went wrong. */
+export async function finishGarmin(env: Env, request: Request, athleteId: string): Promise<{ back: "settings" | "setup" } & Grant> {
+  const { saved, ok } = await startedHere(env, request);
   const back = saved?.back === "setup" ? "setup" as const : "settings" as const;
-  if (!saved || saved.exp < Date.now() || saved.athleteId !== athleteId || !timingSafeEqual(q.get("state"), saved.state)) return { back, error: "That connection expired or was started in another browser. Start again." };
-  const code = q.get("code");
+  if (!ok || saved.athleteId !== athleteId) return { back, error: "That connection expired or was started in another browser. Start again." };
+  const code = new URL(request.url).searchParams.get("code");
   if (!code) return { back, error: "You didn't allow access on Garmin, so nothing was connected." };
+  return { back, ...(await grant(env, code, saved)) };
+}
+
+type Grant = { error: string } | { user: string; tokens: GarminTokens; permissions: string[] };
+async function grant(env: Env, code: string, saved: { verifier: string; redirectUri: string }): Promise<Grant> {
   try {
     const tokens = await tokenRequest(env, { grant_type: "authorization_code", code, code_verifier: saved.verifier, redirect_uri: saved.redirectUri });
     const [me, permissions] = await Promise.all([ask(tokens.access, "/id"), ask(tokens.access, "/permissions").catch(() => null)]);
-    if (!me?.userId) return { back, error: "Garmin didn't say whose account it is. Try again." };
-    return { back, user: String(me.userId), tokens, permissions: permissionList(permissions) };
+    if (!me?.userId) return { error: "Garmin didn't say whose account it is. Try again." };
+    return { user: String(me.userId), tokens, permissions: permissionList(permissions) };
   } catch (e: any) {
     console.log("Garmin connection not finished:", String(e?.message || e));
-    return { back, error: "Garmin didn't complete the connection. Try again in a minute." };
+    return { error: "Garmin didn't complete the connection. Try again in a minute." };
   }
+}
+
+// From the phone app. Its browser isn't signed in here, so nothing is connected when Garmin sends it back: the app gets
+// Garmin's code, encrypted with the challenge it started with, and hands it in with its session and its secret. So a link
+// someone else made can't put your Garmin on their account, nor can another app that claims wattsnext:// use the code.
+export const APP_GARMIN = "wattsnext://garmin";
+const APP_TTL_MS = 2 * 60 * 1000;
+/** Back from Garmin to the app; null when it wasn't the app that started it. */
+export async function backToApp(env: Env, request: Request): Promise<string | null> {
+  const { saved, ok } = await startedHere(env, request);
+  if (!saved?.app) return null;
+  const code = new URL(request.url).searchParams.get("code");
+  if (!ok || !code) return `${APP_GARMIN}?err=${ok ? "denied" : "failed"}`;
+  const sealed = await sealSecret(env, JSON.stringify({ garmin: code, verifier: saved.verifier, redirectUri: saved.redirectUri, challenge: saved.app, exp: Date.now() + APP_TTL_MS }));
+  return `${APP_GARMIN}?code=${encodeURIComponent(sealed!)}`;
+}
+export async function finishGarminApp(env: Env, code: unknown, secret: unknown): Promise<Grant> {
+  const o = isSealed(code) ? await openSecret(env, code).then((t) => JSON.parse(String(t))).catch(() => null) : null;
+  if (typeof o?.garmin !== "string" || !(o.exp > Date.now()) || typeof secret !== "string" || !timingSafeEqual(await sha256(secret), String(o.challenge))) return { error: "That connection expired. Start again." };
+  return grant(env, o.garmin, o);
 }
 
 /** New tokens for old ones. The old refresh token no longer works afterwards, so save what comes back. */

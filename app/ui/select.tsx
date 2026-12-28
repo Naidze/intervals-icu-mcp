@@ -42,7 +42,7 @@ export function Select({ label, options, at, onPick, disabled, bare = false }: {
   const t = useTheme(), [open, setOpen] = useState(false);
   return (
     <View style={bare ? null : { flex: 1, gap: 6 }}>
-      {bare ? null : <T kind="small" style={{ fontWeight: "600" }}>{label}</T>}
+      {bare ? null : <T kind="strong">{label}</T>}
       <Pressable onPress={() => setOpen(true)} disabled={disabled} accessibilityRole="button" accessibilityLabel={`${label}: ${options[at] || "not picked"}`} style={({ pressed }) => [styles.field, { borderColor: t.line, backgroundColor: t.card, opacity: pressed || disabled ? 0.6 : 1 }]}>
         <T kind="text" numberOfLines={1} style={{ flex: bare ? undefined : 1, fontSize: 16 }}>{options[at]}</T>
         <Chevron color={t.muted} />

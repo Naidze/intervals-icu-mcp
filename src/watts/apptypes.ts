@@ -328,8 +328,35 @@ export interface ChatData {
 export interface SettingsData {
   state: "plan";
   who: string;
-  groups: { title: string; sub?: string; rows: { name: string; value?: string; tone?: "good" | "warn"; text?: string; button?: string; open: string }[] }[];
+  /** inside: what the row opens to in the app; an app that doesn't know it opens `open`. id: open: "/settings#id" comes here. */
+  groups: { title: string; sub?: string; rows: { name: string; value?: string; tone?: "good" | "warn"; text?: string; button?: string; open: string; id?: string; inside?: Setting[] }[] }[];
+  /** Under Account, below signing out on this phone. */
+  account?: Setting[];
+  /** What came of a change, for the row with this id ("account": the account). */
+  said?: { id: string; text: string; bad?: boolean };
 }
+/** After "delete": there's nothing left to show, and this phone is signed out. */
+export interface Left { state: "left"; text: string }
+
+/** A field of a form. secret: not shown while typing, never sent to the app. */
+export interface Field { name: string; label: string; kind: "number" | "text" | "secret" | "pick"; value?: string; hint?: string; options?: { value: string; name: string }[] }
+/** A line of text; bold and links: words in it that stand out or lead somewhere. */
+export interface Marked { text: string; bold?: string[]; links?: { text: string; open: string }[] }
+/** A part of an opened setting. `send` goes back as it is, with a form's fields added. An app that doesn't know a kind
+ *  leaves it out. */
+export type Setting =
+  | ({ kind: "note"; ink?: boolean } & Marked)
+  | { kind: "choice"; title?: string; options: { name: string; text?: string; on: boolean; off?: boolean; send: Send; /** Drawn as the athlete, "man". */ body?: "man" | "woman" }[]; /** Side by side. */ across?: boolean }
+  | { kind: "pick"; label: string; options: { name: string; on: boolean; off?: boolean; send: Send }[] }
+  /** note: between the fields and the foot. foot: beside the button; without it the button stands beside the fields. folded: opens with this button. */
+  | { kind: "form"; fields: Field[]; note?: string; foot?: string; button: string; send: Send; folded?: string }
+  | { kind: "zones"; heads: string[]; rows: { name: string; title: string; text?: string; of: { name: string; value: number; label: string }[] }[]; foot: string; button: string; send: Send }
+  /** ask: what to confirm first. form: what its folded button, beside this one, opens below. */
+  | { kind: "row"; title: string; text?: string; button: string; label?: string; send?: Send; open?: string; main?: boolean; ask?: { title: string; text?: string }; form?: Extract<Setting, { kind: "form" }> }
+  /** connect: starts at Garmin (/garmin/app). */
+  | { kind: "garmin"; title: string; text: string; connect?: string }
+  | { kind: "devices"; of: { name: string; /** An SVG drawing in the text's colour. */ icon?: string; when?: string; text: string }[] }
+  | { kind: "steps"; of: Marked[] };
 
 /** GET /api/v1/push: the coach's messages, on this phone and which ones. */
 export interface PushData {

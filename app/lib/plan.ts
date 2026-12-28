@@ -1,7 +1,8 @@
 // The plan, its days, the season simulator and the settings: asked for when their screen comes up, and again when something changed elsewhere in the app.
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { DayData, ExerciseData, NoToday, PlanData, PushData, SeasonData, Send, SettingsData } from "../../src/watts/apptypes";
+import { Alert } from "react-native";
+import type { DayData, ExerciseData, Left, NoToday, PlanData, PushData, SeasonData, Send, SettingsData } from "../../src/watts/apptypes";
 import rest from "../sample-more.json";
 import sample from "../sample-plan.json";
 import { change, getDay, getExercise, getPlan, getPush, getSeason, getSettings, lookForNews, Trouble } from "./api";
@@ -104,10 +105,16 @@ export function useSeason() {
   return { ...season, look };
 }
 
-/** What Settings says. */
+/** What is set, and changing it. With their data deleted the rider is signed out here too. */
 export function useSettings() {
-  const { token } = useSession();
-  return useAsked<SettingsData>(() => (token === SAMPLE ? more.settings : null), getSettings, () => Promise.reject(new Trouble("")));
+  const { token, leave } = useSession();
+  return useAsked<SettingsData>(() => (token === SAMPLE ? more.settings : null), getSettings, async (t, s) => {
+    const x = await change<SettingsData | Left>("settings", t, s);
+    if (x.state !== "left") return x;
+    leave();
+    Alert.alert(x.text);
+    return { state: "signedout", text: x.text };
+  });
 }
 
 /** The coach's notifications: on this phone, and which ones. */

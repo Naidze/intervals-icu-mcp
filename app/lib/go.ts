@@ -9,13 +9,14 @@ export function useGo() {
   const router = useRouter();
   return useCallback((open: string) => {
     const [address, part] = open.split("#"), [path, query = ""] = address.split("?");
+    if (open.startsWith("https://")) return void Linking.openURL(open);
     if (path === "/coach") return router.navigate({ pathname: "/coach", params: { ask: decodeURIComponent(query.replace(/^ask=/, "").replace(/\+/g, " ")) } });
     if (open === "/settings#notifications") return router.push("/notifications");
     if (open === "/#checkin") return router.navigate({ pathname: "/", params: { moment: "morning" } });
     if (path === "/progress") return router.navigate("/progress");
     if (path === "/readiness") return router.push({ pathname: "/readiness", params: part ? { part } : {} });
     if (path === "/profile") return router.push({ pathname: "/profile", params: { s: new URLSearchParams(query).get("s") || "" } });
-    if (open === "/settings") return router.push("/settings");
+    if (path === "/settings" && part !== "manage" && part !== "hook") return router.push({ pathname: "/settings", params: part ? { part } : {} });
     if (open === "/" || open === "/plan") return router.navigate(open);
     const date = open.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
     if (date) return router.push({ pathname: "/day/[date]", params: { date } });
