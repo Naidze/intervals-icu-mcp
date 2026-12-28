@@ -78,7 +78,10 @@ export async function askHistory(access: string, type: string, from: number, to:
   if (res?.ok) return { got: "ok" };
   if (res?.status === 409) return { got: "had" };
   if (!res || res.status === 429 || res.status >= 500) return { got: "later" };
-  const why = `${type}: ${res.status} ${(await res.text().catch(() => "")).slice(0, 200)}`;
+  const said = await res.text().catch(() => "");
+  // The rider left "Historical Data" off on Garmin's page: Settings tells them, and it's no fault to report.
+  if (res.status === 412 && said.includes("HISTORICAL_DATA_EXPORT")) return { got: "denied" };
+  const why = `${type}: ${res.status} ${said.slice(0, 200)}`;
   return { got: res.status === 403 || res.status === 412 ? "denied" : "failed", why };
 }
 

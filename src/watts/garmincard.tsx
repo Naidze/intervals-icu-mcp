@@ -4,7 +4,7 @@
 import { garminAppReady } from "../garmin/connect.js";
 import { addDays } from "../util.js";
 import { dayLabel } from "./days.js";
-import { HISTORY_DAYS } from "./garminlink.js";
+import { HISTORY_DAYS, mayAskHistory } from "./garminlink.js";
 import { KEEP_DAYS } from "./garminplan.js";
 import { dayKey } from "./garminsent.js";
 import { garminName } from "./garmincredit.js";
@@ -71,7 +71,7 @@ const SAID: Record<string, string> = {
 // Asked before it happens; the row says it in short.
 const GONE = "This deletes the sleep, HRV, stress and Body Battery that Garmin sent, and the times, scores and readiness that came only from it.";
 const STAYS = "Your plan, finished workouts, own ratings and everything from Intervals.icu stay.";
-const FOREVER = "It can't be undone: Garmin may not send it again when you reconnect.";
+const FOREVER = "It can't be undone: Garmin doesn't send it again when you reconnect.";
 
 /** The month before the connection: asked for when connecting, and here when that didn't work or some of it is left. */
 function History({ base, link, today }: { base: string; link: any; today: Day }) {
@@ -118,7 +118,7 @@ export function GarminConnect({ base, owner, got, today, url }: { base: string; 
       </Tile>
       {missing.length ? <p class="note">You didn't share {missing.join(" and ")} on Garmin's page. To change that, disconnect and connect again.</p> : null}
       {last || link.paused ? null : <p class="note">Garmin sends data when your watch or bike computer syncs. Until then your numbers come from where they do today.</p>}
-      {link.paused ? null : <History base={base} link={link} today={today} />}
+      {link.paused || !mayAskHistory(link) ? null : <History base={base} link={link} today={today} />}
       {link.paused ? (
         <ActRow title="Turn it back on" sub="From your next sync. What came while it was paused isn't added." button="Resume" action={`${base}/garmin/resume`} label="Resume Garmin" />
       ) : (

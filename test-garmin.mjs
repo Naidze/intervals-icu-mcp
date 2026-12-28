@@ -35,7 +35,7 @@ const HOST = "https://watts-next.cc", SECRET = "pushsecret123";
 const DAY = 86400, now = Math.floor(Date.now() / 900e3) * 900, day = (ago = 0) => new Date((now - ago * DAY) * 1000).toISOString().slice(0, 10);
 
 // ---- Garmin ----
-let calls = [], garminUser = "g-owner", down = false, busy = 0, made = 0, history = () => 202;
+let calls = [], garminUser = "g-owner", down = false, busy = 0, made = 0, history = () => 202, older = false;
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
   const auth = new Headers(init.headers).get("authorization");
@@ -43,9 +43,12 @@ globalThis.fetch = async (url, init = {}) => {
   if (!/garmin\.com/.test(url)) return Response.json([]);
   if (down) return new Response("no", { status: 500 });
   if (url === "https://diauth.garmin.com/di-oauth2-service/oauth/token") return Response.json({ access_token: "ACCESS" + ++made, refresh_token: "REFRESH" + made, expires_in: 86400 });
-  if (url.includes("/rest/backfill/")) return new Response(null, { status: history(url.match(/backfill\/(\w+)/)[1]) });
+  if (url.includes("/rest/backfill/")) {
+    const status = history(url.match(/backfill\/(\w+)/)[1]);
+    return new Response(status === 412 ? '{"errorMessage":"[id]Access denied for x required HISTORICAL_DATA_EXPORT"}' : null, { status });
+  }
   if (url.endsWith("/user/id")) return Response.json({ userId: garminUser });
-  if (url.endsWith("/user/permissions")) return Response.json(["ACTIVITY_EXPORT", "HEALTH_EXPORT"]);
+  if (url.endsWith("/user/permissions")) return Response.json(["ACTIVITY_EXPORT", "HEALTH_EXPORT", ...(older ? ["HISTORICAL_DATA_EXPORT"] : [])]);
   if (url.endsWith("/user/registration") && init.method === "DELETE") return new Response(null, { status: busy-- > 0 ? 503 : 204 });
   return new Response("?", { status: 404 });
 };
@@ -208,6 +211,10 @@ for (const withDb of [true, false]) {
     const asked = () => calls.filter((c) => c.url.includes("/backfill/")).map((c) => new URL(c.url)), html = async () => (await s.go("/settings", { headers: { cookie: s.owner } })).text();
     const post = () => s.go("/garmin/history", { method: "POST", headers: { cookie: s.owner, origin: HOST } }), left = async () => (await s.account("i1")).garminLink.history.left.join();
     calls = [];
+    await s.connect(s.owner);
+    await post();
+    assert(!asked().length && !(await html()).includes("last month"), "Garmin gives a Starter app nothing from before: it isn't asked for or offered");
+    older = true;
     history = (t) => (t === "hrv" ? 429 : t === "dailies" ? 409 : 202);
     await s.connect(s.owner);
     const q = asked(), span = q[0].searchParams.get("summaryEndTimeInSeconds") - q[0].searchParams.get("summaryStartTimeInSeconds");
@@ -215,8 +222,12 @@ for (const withDb of [true, false]) {
     assert((await left()) === "hrv" && (await html()).includes("Try again"), "what was too much at once is left to ask for again; what it sent before isn't");
     calls = [];
     history = () => 412;
+    const log = console.log, told = [];
+    console.log = (...x) => told.push(x.join(" "));
     await post();
+    console.log = log;
     assert(asked().length === 1 && (await html()).includes("Historical Data"), "not allowed: Settings says where to turn it on");
+    assert(!told.length, "and the owner gets no error about it");
     history = () => 202;
     await post();
     assert((await left()) === "" && !(await html()).includes('action="/garmin/history"') && (await html()).includes("sending your last 30 days"), "all asked for: no button any more");
@@ -226,6 +237,7 @@ for (const withDb of [true, false]) {
     const acc = await s.account("i1"), { history: _, ...link } = acc.garminLink;
     await s.all.USERS.put("watts:rider:i1", JSON.stringify({ ...acc, garminLink: link }));
     assert((await html()).includes("Get your last month"), "a connection from before this can ask too");
+    older = false;
   }
 
   // ---- pausing ----

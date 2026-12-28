@@ -62,10 +62,12 @@ export async function garminAccess(env: Env, athleteId: string): Promise<string 
 
 export const HISTORY_DAYS = 30;
 /** Ask Garmin for the month before the connection. Kept as history: { at, left, denied? }, left being the types to ask for
- *  again. Garmin's documents don't say how long a stretch may be; 30 days is what others use. */
+ *  again. Only with Garmin's permission for older data: an app with Starter access doesn't get it, so nobody is asked for it on
+ *  Garmin's page. Garmin's documents don't say how long a stretch may be; 30 days is what others use. */
+export const mayAskHistory = (link: any) => !!link?.permissions?.includes("HISTORICAL_DATA_EXPORT");
 export async function getGarminHistory(env: Env, athleteId: string) {
   const link = (await readAccount(env, athleteId))?.garminLink;
-  if (!link || link.paused) return;
+  if (!link || link.paused || !mayAskHistory(link)) return;
   const access = await garminAccess(env, athleteId).catch(() => null), to = Math.floor(Date.now() / 1000);
   const types: string[] = link.history?.left || HISTORY_TYPES;
   const got = await Promise.all(types.map(async (t) => ({ t, ...(access ? await askHistory(access, t, to - HISTORY_DAYS * 86400, to) : { got: "later" as const, why: undefined }) })));
