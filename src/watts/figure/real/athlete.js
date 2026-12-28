@@ -34,13 +34,8 @@ const DROP = 11, RISE = 24;
 // Then its joint also comes in and up (cm).
 const TUCK = [5, 1];
 
-// ---------- the file: gzipped, a JSON header, then plain number arrays ----------
-async function read(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  let buf = await res.arrayBuffer();
-  // Some servers unpack it on the way.
-  if (new Uint8Array(buf, 0, 2)[0] === 0x1f && new Uint8Array(buf, 0, 2)[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+// ---------- the file, unpacked: a JSON header, then plain number arrays ----------
+function read(buf) {
   const n = new DataView(buf).getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
   const kinds = { q: Uint16Array, u1: Uint8Array, i1: Int8Array, u2: Uint16Array, u4: Uint32Array, f4: Float32Array };
@@ -61,71 +56,23 @@ async function read(url) {
 
 // ---------- materials ----------
 export const look = { clay: { value: 0 }, clayColor: { value: new THREE.Color("#b4bab9") }, flex: { value: 0 } };
-/**
- * Skin, clothes and hair in one material. The working muscles show as muscles: their shape and fibres come from a map
- * (`work`: red = main, green = helping, blue = fibres), and they swell a little as they work. In the light look
- * everything else is plain grey, and the pictures of skin and clothes aren't needed.
- */
-function dress(mat, work) {
-  mat.customProgramCacheKey = () => "body";
-  mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uWork: work, uClay: look.clay, uClayC: look.clayColor, uFlex: look.flex });
-    s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform sampler2D uWork;uniform float uFlex;varying vec2 vSk;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSk=uv;{vec2 w=texture2D(uWork,uv).rg;transformed+=objectNormal*(w.x*.5+w.y*.2)*uFlex;}");
-    s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>
-        varying vec2 vSk;uniform sampler2D uWork;uniform float uClay;uniform vec3 uClayC;vec4 mk;float mOn;
-        float rise(vec2 q){vec4 e=texture2D(uWork,q);return max(e.r,e.g)*.5+e.b*.42;}`)
-      .replace("#include <map_fragment>", `#include <map_fragment>
-        diffuseColor.rgb=mix(diffuseColor.rgb,uClayC*.72,uClay);
-        mk=gl_FrontFacing?texture2D(uWork,vSk):vec4(0.);mOn=smoothstep(.2,.6,max(mk.r,mk.g));`)
-      .replace("#include <roughnessmap_fragment>", `
-        float shine=0.;
-        #ifdef USE_ROUGHNESSMAP
-        shine=texture2D(roughnessMap,vRoughnessMapUv).g;
-        #endif
-        vec3 tc=diffuseColor.rgb;
-        float skin=smoothstep(.03,.12,tc.r-tc.b)*step(tc.g,tc.r);
-        float roughnessFactor=mix(mix(.88,clamp(.6-shine*1.3,.32,.6),skin),.7,uClay);
-        if(mOn>.01){// dark between the bundles, bright on top, fine fibres along them
-          float cloth=.78+.32*min(.4,dot(tc,vec3(.3,.6,.1))),thread=.5+.5*sin(mk.b*70.),tone=clamp(smoothstep(.16,.8,mk.b)*.88+thread*.12,0.,1.);
-          vec3 red=mix(vec3(.13,.005,.005),vec3(.66,.035,.022),tone),amber=mix(vec3(.36,.1,.012),vec3(.92,.4,.06),tone);
-          diffuseColor.rgb=mix(diffuseColor.rgb,amber*cloth,smoothstep(.2,.6,mk.g)*.92);
-          diffuseColor.rgb=mix(diffuseColor.rgb,red*cloth,smoothstep(.2,.6,mk.r)*.94);
-          roughnessFactor=mix(roughnessFactor,.46,mOn*.8);
-        }`)
-      .replace("#include <normal_fragment_maps>", THREE.ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", `mapN.xy*=normalScale*(1.-uClay);
-        if(mOn>.01){// each muscle bulges, its bundles a little too
-          vec2 px=1.6/vec2(textureSize(uWork,0));
-          mapN.xy=mix(mapN.xy,mapN.xy*.35+clamp(vec2(rise(vSk-vec2(px.x,0.))-rise(vSk+vec2(px.x,0.)),rise(vSk-vec2(0.,px.y))-rise(vSk+vec2(0.,px.y)))*1.5,-.75,.75),mOn);
-          mapN.z=sqrt(max(.1,1.-dot(mapN.xy,mapN.xy)));
-        }`))
-      // Light travels a little way through skin: a soft, reddish edge to the shade.
-      .replace("#include <lights_physical_pars_fragment>", THREE.ShaderChunk.lights_physical_pars_fragment.replace("reflectedLight.directDiffuse += irradiance * BRDF_Lambert", `
-        float ndl=dot(geometryNormal,directLight.direction);
-        vec3 wr=vec3(.22,.07,.04)*(1.-.7*uClay),soft=mix(vec3(dotNL),max(vec3(0.),(ndl+wr)/(1.+wr)),.8)*directLight.color;
-        reflectedLight.directDiffuse+=soft*BRDF_Lambert`))
-      .replace("#include <opaque_fragment>", "outgoingLight=clamp(outgoingLight,vec3(0.),diffuseColor.rgb*2.2+.35);\n#include <opaque_fragment>");
-  };
-  return mat;
-}
 // One grey (or flat) pixel where a picture isn't there yet.
 const dot = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); t.needsUpdate = true; return t; };
 
-const loader = new THREE.TextureLoader();
-
-/** `file(name)`: the address of a file; `jointsAt`: body.ts. */
-export async function athlete(who, file, jointsAt) {
+/**
+ * `file(name)`: the address of a file; `jointsAt`: body.ts. `gear`: what the website and the phone app each do in their
+ * own way (web.js, app/figure/gpu.js): reading files and pictures, and the skin's material.
+ */
+export async function athlete(who, file, jointsAt, gear) {
   const image = async (f, srgb) => {
-    const t = await loader.loadAsync(file(f));
+    const t = await gear.image(file(f));
     t.flipY = false;
     t.anisotropy = 8;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
   // First what every look needs: the shape and the muscles.
-  const [{ head, get }, ...maps] = await Promise.all([read(file(`${who}.bin.gz`)), image(`${who}-body-muscles.webp`), image(`${who}-head-muscles.webp`)]);
+  const [{ head, get }, ...maps] = await Promise.all([gear.bytes(file(`${who}.bin.gz`)).then(read), gear.pixels(file(`${who}-body-muscles.webp`)), gear.pixels(file(`${who}-head-muscles.webp`))]);
   const lift = -head.floor, B = {}, list = head.bones.map((b, i) => (B[b.n] = { i, n: b.n, p: b.p, h: arr(b.h).setY(b.h[1] + lift), t: arr(b.t).setY(b.t[1] + lift), R: new THREE.Quaternion(), at: V() }));
   // A shoulder cap: turns half as far as the arm, so the skin between chest and arm keeps its roundness.
   for (const s of ["R", "L"]) list.push((B["cap." + s] = { ...B["upperarm01." + s], i: list.length, n: "cap." + s, p: -1, R: new THREE.Quaternion(), at: V() }));
@@ -133,14 +80,8 @@ export async function athlete(who, file, jointsAt) {
   const bones = list.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; group.add(b); return b; });
   const skeleton = new THREE.Skeleton(bones, list.map((b) => new THREE.Matrix4().makeTranslation(-b.h.x, -b.h.y, -b.h.z)));
   const woman = who === "woman", none = dot(0, 0, 0), flat = dot(128, 128, 255), black = dot(0, 0, 0);
-  const areas = maps.map((map) => {
-    const c = document.createElement("canvas"), c2 = c.getContext("2d", { willReadFrequently: true });
-    c.width = c.height = map.image.width;
-    c2.drawImage(map.image, 0, 0);
-    map.dispose();
-    return { n: c.width, ids: c2.getImageData(0, 0, c.width, c.width).data, work: { value: none } };
-  });
-  const cover = (k) => dress(new THREE.MeshPhysicalMaterial({ map: dot(150, 150, 150), normalMap: flat, roughnessMap: black, specularIntensity: 0.8, side: k ? THREE.FrontSide : THREE.DoubleSide }), areas[k].work);
+  const areas = maps.map(({ n, data }) => ({ n, ids: data, work: { value: none } }));
+  const cover = (k) => gear.dress(new THREE.MeshPhysicalMaterial({ map: dot(150, 150, 150), normalMap: flat, roughnessMap: black, specularIntensity: 0.8, side: k ? THREE.FrontSide : THREE.DoubleSide }), areas[k].work);
   const mats = { body: cover(0), head: cover(1), hair: new THREE.MeshStandardMaterial({ alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.95, envMapIntensity: 0.3, color: "#8a8078" }) };
   // Skin that follows both the chest and the arm follows the cap in between.
   const round = (at, much) => {

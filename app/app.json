@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Watts Next",
+    "slug": "watts-next",
+    "version": "0.1.0",
+    "scheme": "wattsnext",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "cc.wattsnext.app",
+      "supportsTablet": true,
+      "infoPlist": { "CADisableMinimumFrameDurationOnPhone": true }
+    },
+    "android": {
+      "package": "cc.wattsnext.app",
+      "adaptiveIcon": { "backgroundColor": "#1b7355", "foregroundImage": "./assets/icon-android.png" },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": ["react-native-webgpu", "expo-asset", "expo-status-bar"]
+  }
+}

@@ -15,7 +15,7 @@ import { build } from "esbuild";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../.."), FILES = join(ROOT, "public/watts-next/athlete"), only = process.argv.slice(2);
 const js = (await build({
-  stdin: { contents: `export { studio } from "./real/studio.js"; export { MOVES } from "./poses.ts"; export { bounds, jointsAt } from "./body.ts"; export { LIGHT, pixels } from "./real/frame.js";`, resolveDir: join(ROOT, "src/watts/figure") },
+  stdin: { contents: `export { studio } from "./real/web.js"; export { MOVES } from "./poses.ts"; export { bounds, jointsAt } from "./body.ts"; export { LIGHT, pixels } from "./real/frame.js";`, resolveDir: join(ROOT, "src/watts/figure") },
   bundle: true, format: "esm", write: false,
 })).outputFiles[0].text;
 const server = createServer((q, r) => {

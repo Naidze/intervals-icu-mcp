@@ -1,0 +1,139 @@
+// The realistic athlete doing an exercise, turned with a finger. The drawing itself is gpu.js; the movements, the body and
+// the studio are the website's.
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, AppState, PanResponder, PixelRatio, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { Canvas, type CanvasRef, requestAnimationFrame } from "react-native-webgpu";
+import { bounds, jointsAt } from "../../src/watts/figure/body";
+import { MOVES, roundOf } from "../../src/watts/figure/poses";
+import type { Theme } from "../theme";
+import { filesFor } from "./files";
+import { studio } from "./gpu";
+
+export type Who = "man" | "woman";
+export type Look = "athlete" | "muscles";
+interface Props {
+  id: string;
+  who: Who;
+  look: Look;
+  /** 0 stands still. */
+  speed: number;
+  theme: Theme;
+  /** Frames a second, about once a second while it moves. */
+  onPace?: (fps: number) => void;
+  style?: ViewStyle;
+}
+
+const boxes: Record<string, ReturnType<typeof bounds>> = {};
+/** Sees the whole movement from any side (camera() in client.js). */
+const cameraFor = (id: string, yaw: number, pitch: number) => {
+  const b = (boxes[id] ||= bounds(MOVES[id])), wide = Math.max(b.w, b.d);
+  return { yaw, pitch, at: b.at, w: wide * 1.04, h: Math.max(b.h, b.h * Math.cos(pitch) + wide * Math.sin(pitch)) * 1.04 };
+};
+const viewOf = (id: string) => (MOVES[id].view || [0.5, 0.16]) as [number, number];
+
+export function Athlete({ id, who, look, speed, theme, onPace, style }: Props) {
+  const canvas = useRef<CanvasRef>(null), [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  // What the drawing loop reads: it runs on its own, outside React.
+  const now = useRef({ id, who, look, speed, onPace, dirty: true }).current;
+  const turn = useRef({ yaw: viewOf(id)[0], pitch: viewOf(id)[1], vel: 0, held: false }).current;
+  const scene = useRef<any>(null);
+  if (now.id !== id) [turn.yaw, turn.pitch, turn.vel] = [...viewOf(id), 0];
+  Object.assign(now, { id, look, speed, onPace, dirty: true });
+
+  useEffect(() => {
+    let on = true;
+    (async () => {
+      const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+      if (!adapter) throw new Error("This phone has no WebGPU");
+      const device = await adapter.requestDevice(), context = canvas.current?.getContext("webgpu");
+      if (!on || !context) return device.destroy();
+      const cv = context.canvas as any, s = await studio(cv, now.who, { files: filesFor(device), file: (name: string) => name, jointsAt, moves: MOVES, context, device });
+      if (!on) return device.destroy();
+      scene.current = { s, device };
+      s.dark(theme.dark);
+      if (now.look === "athlete") await s.clothes();
+      if (!on) return;
+      let last = 0, t = 0, was = "", frames = 0, spent = 0, slow = 0;
+      const loop = (time: number) => {
+        if (!on) return;
+        requestAnimationFrame(loop);
+        const dt = Math.min(0.1, (time - last) / 1000);
+        last = time;
+        if (was !== now.id) [was, t] = [now.id, (MOVES[now.id].at ?? 0.5) * roundOf(MOVES[now.id])];
+        t += dt * now.speed;
+        if (!turn.held && Math.abs(turn.vel) > 0.0004) {
+          turn.yaw += turn.vel;
+          turn.vel *= 0.93;
+          now.dirty = true;
+        }
+        if (!now.speed && !now.dirty) return;
+        now.dirty = false;
+        // Two pixels to a point are sharp enough, also on a phone that has three.
+        const k = Math.min(2, PixelRatio.get()), w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k);
+        if (!w || !h) return;
+        s.at(now.id, (t / roundOf(MOVES[now.id])) % 1, now.look === "muscles");
+        s.draw(cameraFor(now.id, turn.yaw, turn.pitch), w, h);
+        context.present();
+        // A phone that can't keep up draws no darker folds, then no moving shadow.
+        if (!now.speed) return;
+        spent += dt;
+        if (++frames < 60) return;
+        now.onPace?.(Math.round(frames / spent));
+        if (frames / spent < 28 && slow < 2) slow++ ? s.simple() : s.plain();
+        frames = spent = 0;
+      };
+      requestAnimationFrame(loop);
+      setState("ready");
+    })().catch((e) => {
+      console.error("3D athlete:", e);
+      if (on) setState("failed");
+    });
+    return () => {
+      on = false;
+      scene.current?.s.renderer.dispose();
+      scene.current?.device.destroy();
+      scene.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const s = scene.current?.s;
+    now.who = who;
+    if (!s || state !== "ready") return;
+    s.wear(who).then(() => (look === "athlete" ? s.clothes() : null)).then(() => { now.dirty = true; }).catch((e: unknown) => console.error("3D athlete:", e));
+  }, [who, look, state]);
+  useEffect(() => {
+    scene.current?.s.dark(theme.dark);
+    now.dirty = true;
+  }, [theme.dark, state]);
+  // Back from another app: the picture may be gone.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", () => { now.dirty = true; });
+    return () => sub.remove();
+  }, []);
+
+  const drag = useRef({ x: 0, y: 0 }).current;
+  const pan = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onPanResponderGrant: () => { Object.assign(drag, { x: 0, y: 0 }); Object.assign(turn, { held: true, vel: 0 }); },
+    onPanResponderMove: (_, g) => {
+      turn.vel = -(g.dx - drag.x) * 0.0095;
+      turn.yaw += turn.vel;
+      turn.pitch = Math.max(-0.12, Math.min(1.45, turn.pitch + (g.dy - drag.y) * 0.007));
+      Object.assign(drag, { x: g.dx, y: g.dy });
+      now.dirty = true;
+    },
+    onPanResponderRelease: () => { turn.held = false; },
+    onPanResponderTerminate: () => { turn.held = false; },
+  })).current;
+
+  return (
+    <View style={style} accessible accessibilityRole="image" accessibilityLabel={`3D ${who} doing the exercise. Drag to turn.`} {...pan.panHandlers}>
+      <Canvas ref={canvas} style={StyleSheet.absoluteFill} />
+      {state === "loading" && <ActivityIndicator style={StyleSheet.absoluteFill} color={theme.accent} size="large" />}
+      {state === "failed" && <Text style={[styles.failed, { color: theme.err }]}>The 3D athlete can't be shown on this phone.</Text>}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({ failed: { margin: 24, textAlign: "center", fontSize: 15 } });
