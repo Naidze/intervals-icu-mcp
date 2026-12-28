@@ -265,12 +265,15 @@ function CheckIn({ d, send, busy, trouble }: { trouble: string; d: TodayData; se
 function Rate({ r, send, busy }: { r: TodayData["rate"][number]; send: Send; busy: boolean }) {
   const t = useTheme();
   return (
-    <Section style={{ gap: 12 }}>
+    <Section style={{ gap: 8 }}>
       <View><T kind="strong">{r.text}</T><T kind="note">{r.day} · 1 = very easy, 10 = all-out</T></View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      {/* One row: narrow, but the whole height and the gaps between can be tapped. */}
+      <View style={{ flexDirection: "row", marginHorizontal: -2 }}>
         {Array.from({ length: 10 }, (_, i) => (
-          <Pressable key={i} disabled={busy} onPress={() => send({ ...r.send, rpe: i + 1 })} accessibilityRole="button" style={({ pressed }) => ({ flexGrow: 1, flexBasis: "17%", minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: t.soft, opacity: pressed ? 0.6 : 1 })}>
-            <T kind="strong">{i + 1}</T>
+          <Pressable key={i} disabled={busy} onPress={() => send({ ...r.send, rpe: i + 1 })} accessibilityRole="button" accessibilityLabel={`${i + 1} of 10`} style={({ pressed }) => ({ flex: 1, height: 44, paddingHorizontal: 2, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+            <View style={{ height: 34, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: t.soft }}>
+              <T kind="note" color={t.ink} maxFontSizeMultiplier={1.2} style={{ fontWeight: "600" }}>{i + 1}</T>
+            </View>
           </Pressable>
         ))}
       </View>
