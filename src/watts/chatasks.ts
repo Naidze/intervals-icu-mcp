@@ -97,7 +97,7 @@ export const CONFIRM = /^\s*((yes|ok|okay|sure),?\s*(please\s*)?)?(y|yes|yep|yea
 
 // Returns { reply, changes, via (the AI), model, first (the model asked first, when another one answered) }.
 // opts.calendar: other items on the athlete's calendar (sync.ts otherEvents).
-// opts.mcp: { cred, env, garmin } for the MCP's tools (coachtools.ts); left out, the coach has only its own.
+// opts.mcp: { cred, env } for the MCP's tools (coachtools.ts); left out, the coach has only its own.
 // "Plan a ride for Dec 22" on a day with no ride, and no model put one there: the app picks an easy one that fits
 // the day and shows it as a preview (Save / Cancel). 15 Dec: Gemma 4 timed out, and Llama 4 Scout answered
 // "I'll keep it. No changes." and then nothing at all, so the rider never got a workout for the day they asked.

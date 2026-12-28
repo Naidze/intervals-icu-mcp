@@ -10,11 +10,11 @@
 import { allSessions } from "./planweeks.js";
 import type { Plan } from "../types.js";
 
-// One message to the MCP. mcp: { cred, env, garmin }, the rider's own access, so riders who never added the
+// One message to the MCP. mcp: { cred, env }, the rider's own access, so riders who never added the
 // connector have the tools too. env.MCP is the connector, in its own Worker or in this one (src/bridge/links.ts).
 async function askMcp(mcp: any, method: string, params: any = {}): Promise<any> {
   if (!mcp.env.MCP) throw new Error("The MCP isn't connected.");
-  const res: any = await mcp.env.MCP.rpc({ jsonrpc: "2.0", id: 1, method, params }, { cred: mcp.cred, garmin: mcp.garmin || null });
+  const res: any = await mcp.env.MCP.rpc({ jsonrpc: "2.0", id: 1, method, params }, { cred: mcp.cred, garmin: null });
   if (res?.error) throw new Error(res.error.message);
   return res.result;
 }
@@ -22,7 +22,6 @@ async function askMcp(mcp: any, method: string, params: any = {}): Promise<any> 
 // Which tools go together: the first group whose `match` fits the tool's name. A tool that fits none is in "other",
 // so a new one is always within reach. `words`: a message about this gets the group at once.
 const GROUPS: { name: string; match: RegExp; about: string; words?: RegExp }[] = [
-  { name: "garmin", match: /^garmin_/, about: "Garmin Connect data: Body Battery, stress, sleep detail, training effect, any Garmin daily figure", words: /\b(garmin|body ?battery|stress|sleep\w*|hrv|training effect|vo2\w*|spo2|respiration|steps)\b/i },
   { name: "library", match: /library|folder/, about: "the rider's own Intervals.icu workout library: read it, save a workout to it", words: /\b(library|folder|my workouts|save (it|this|the workout) to)\b|bibliotek/i },
   { name: "activities", match: /activit|query_intervals/, about: "finished rides and runs: list, details (power, HR, intervals), rename, RPE, feel, comments", words: /\b(activit\w*|last (ride|run|week|month)|my (ride|run)s?\b|yesterday|compare|power curve|best|pb|pr\b|rpe|feel|comment|history|this (month|year)|last (month|year)|distance|km\b|interval data)/i },
   { name: "wellness", match: /wellness|athlete|overview|fitness/, about: "fitness, fatigue and form trend, FTP and zones, wellness (HRV, sleep, weight, resting HR), logging how you feel", words: /\b(wellness|hrv|sleep\w*|weight|resting|fitness|fatigue|form|ctl|atl|tsb|ftp|zones?|lthr|threshold|soreness|mood|stress|tired|log)\b/i },
@@ -63,7 +62,7 @@ function coachTool(t: any): CoachTool {
     decl: { name: t.name, description: firstSentence(t.description, 220), ...(parameters?.properties && Object.keys(parameters.properties).length ? { parameters } : {}) },
   };
 }
-// The MCP's tools for this rider (Garmin's only with a Garmin key). `own`: names of the coach's own tools, which win.
+// The MCP's tools for this rider (not Garmin's: those work with a key in the connector). `own`: names of the coach's own tools, which win.
 // Without an answer from the MCP the coach still has its own tools.
 export async function mcpTools(mcp: any, own: string[] = []): Promise<CoachTool[]> {
   if (!mcp?.cred) return [];

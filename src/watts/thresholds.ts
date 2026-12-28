@@ -1,28 +1,8 @@
-// Offer to copy Garmin's FTP and LTHR into Intervals.icu when they differ, for a rider with their own Garmin key.
-//
-// Garmin's FTP comes from the rider's latest Garmin-recorded power ride (snap.ftp, see garminFtp), the LTHR from
-// Garmin's heart-rate zones (snap.hr.lthr). Intervals.icu's are the Ride settings' (athleteInfo). Updating writes
-// the Ride settings' FTP, and the LTHR of every sport that had the ride's old LTHR (Intervals.icu often keeps one
-// for all); heart-rate zones stay as they are. "Not now" hides the offer on Today until Garmin's value changes
-// again (KV watts:thrskip); the Readiness page always shows it while the numbers differ.
+// Changing the rider's thresholds in Intervals.icu: the FTP and threshold heart rate of the Ride settings, and the pace and
+// heart rate of the Run settings. A new threshold heart rate also goes to every sport that had the ride's old one
+// (Intervals.icu often keeps one for all). Heart rate zones stay as they are.
 
 import { intervals } from "../intervals/api.js";
-import type { Env } from "../types.js";
-
-const SKIP_KEY = "watts:thrskip";
-export const getThrSkip = (env: Env) => env.USERS.get<any>(SKIP_KEY, "json").catch(() => null);
-
-// [{ key: "ftp"|"lthr", garmin, icu, unit, from }] for each value that differs, leaving out what the rider
-// dismissed (when `skip` is given).
-export function thresholdOffer(snap: any, athlete: any, skip: any = null) {
-  if (!snap || !athlete) return [];
-  const out = [];
-  const gFtp = snap.ftp?.w, iFtp = athlete.ftp;
-  if (gFtp && athlete.hasMeter !== false && gFtp !== iFtp && skip?.ftp !== gFtp) out.push({ key: "ftp", garmin: gFtp, icu: iFtp || null, unit: "W", from: snap.ftp.d || null });
-  const gL = snap.hr?.lthr, iL = athlete.rideLthr || athlete.runLthr;
-  if (gL && gL !== iL && skip?.lthr !== gL) out.push({ key: "lthr", garmin: gL, icu: iL || null, unit: "bpm", from: null });
-  return out;
-}
 
 const putSettings = (cred: string, id: any, body: any) =>
   intervals(cred, `/athlete/0/sport-settings/${id}`, { method: "PUT", body: JSON.stringify(body) }).catch((e) => {
@@ -53,9 +33,3 @@ export async function applyThresholds(cred: string, { ftp = null, lthr = null }:
   }
   return ftp && lthr ? "both" : ftp ? "ftp" : "lthr";
 }
-
-export async function skipThresholds(env: Env, { ftp = null, lthr = null }: any) {
-  const prev = (await getThrSkip(env)) || {};
-  await env.USERS.put(SKIP_KEY, JSON.stringify({ ...prev, ...(ftp ? { ftp } : {}), ...(lthr ? { lthr } : {}) }), { expirationTtl: 400 * 86400 });
-}
-

@@ -21,7 +21,7 @@ import { gymPlanPage, saveGymPlan } from "./gymplanpage.js";
 import { weekOf } from "./planweeks.js";
 import { changeWhatIf, whatIfPage } from "./seasonpage.js";
 import { loadDebrief } from "./debriefcard.js";
-import { garminFor, usesGarmin } from "./account.js";
+import { usesGarmin } from "./account.js";
 import { getSnapshot, getTE } from "./garminready.js";
 import { dayAction, dayPage } from "./daypages.js";
 import { shareCard, sharePage } from "./share.js";
@@ -95,7 +95,7 @@ export async function planRoutes({ request, env, base, path, exec, url, method, 
     if (!plan) return redirect(base + "/plan/new");
     if (method === "GET") {
       const ride = getRideTrace(env, dm[1]);
-      const [trace, debrief, liftTrace, te] = await Promise.all([ride, ride.then((t) => loadDebrief(env, plan, dm[1], t)), getLiftTraces(env, plan, dm[1]), garminFor(owner) ? getTE(env, dm[1]) : null]);
+      const [trace, debrief, liftTrace, te] = await Promise.all([ride, ride.then((t) => loadDebrief(env, plan, dm[1], t)), getLiftTraces(env, plan, dm[1]), getTE(env, dm[1])]);
       return dayPage({ ...ctx, trace, debrief, liftTrace, te }, plan, dm[1], today);
     }
     if (method === "POST") return dayAction(ctx, dm[1], await readForm(request), today);

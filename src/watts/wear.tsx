@@ -59,7 +59,7 @@ export const WearCard = ({ ask }: { ask: { now: Wears | null } | null }) =>
 
 /** Whether a setup form asks, and the answer it starts on: "at night" when the last two weeks have such data. */
 export async function wearQuestion({ owner, athlete }: any, today: string, starting: boolean): Promise<{ now: Wears | null } | null> {
-  if (!owner || !athlete || athlete.wears || usesGarmin(owner) || owner.garminKept) return null;
+  if (!owner || !athlete || athlete.wears || usesGarmin(owner)) return null;
   const days = await withTimeout(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -14)}&newest=${today}`), 5000, "wellness").catch(() => null);
   if (Array.isArray(days) && bodyData(days).length) return starting ? { now: "night" } : null;
   return { now: null };

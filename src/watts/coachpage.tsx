@@ -16,7 +16,8 @@ import { draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, rev
 import { updateRecord } from "./record.js";
 import { loadPlan, otherEvents, savePlan, syncPlan } from "./sync.js";
 import { RUN_BUDGET_MS, runDaily } from "./daily.js";
-import { garminFor, usesGarmin } from "./account.js";
+import { usesGarmin } from "./account.js";
+import { getSnapshot } from "./garminready.js";
 import { GARMIN_PART, GarminBy } from "./garmincredit.js";
 import { loadBrain, saveBrain } from "./brain.js";
 import { loadSuggest, saveSuggest, gymToday, suggestInputs, suggestToday } from "./suggest.js";
@@ -399,8 +400,8 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
         // What else is on the calendar, so "remove the 8x1 on Saturday" finds that one, not the plan's workout.
         const calendar = owner ? await otherEvents(owner.cred, plan, today).catch((e: any) => (console.log("coach: calendar read failed:", String(e?.message || e)), null)) : null;
         brain = await loadBrain(env).catch(() => null);
-        const [kit, own] = await Promise.all([loadKit(env), loadOwn(env)]);
-        out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m: any) => ({ role: m.role, text: historyText(m), at: m.at })), { calendar, mcp: owner ? { cred: owner.cred, env, garmin: garminFor(owner) } : null, brain, gym: { kit: kit || plan.gymAuto?.kit || null, own } });
+        const [kit, own, garmin] = await Promise.all([loadKit(env), loadOwn(env), usesGarmin(owner) ? getSnapshot(env, today) : null]);
+        out = await chat(env, plan, today, athlete, msgs.slice(-8).map((m: any) => ({ role: m.role, text: historyText(m), at: m.at })), { calendar, mcp: owner ? { cred: owner.cred, env } : null, garmin, brain, gym: { kit: kit || plan.gymAuto?.kit || null, own } });
       } catch (e: any) {
         await report(env, "Answering in the coach chat", e);
         out = { reply: `${aiTrouble(e)}. Your plan is unchanged.`, changes: [] };

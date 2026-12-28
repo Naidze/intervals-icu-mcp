@@ -1,17 +1,20 @@
-// What Garmin sent for a rider who signed in at Garmin (garminpush.ts), in the shapes the personal key's answers come in:
-// garminDays and garminActivities (garminfill.ts) and garminSnapshot (garminready.ts) use these when there's no key.
+// What Garmin sent for a rider who signed in at Garmin (garminpush.ts), in the shapes the rest works with: garminDays and
+// garminActivities (garminfill.ts) and garminSnapshot (garminready.ts).
 //
-// Differences from a key: Garmin sends only what's new, so nights and resting heart rates from before the connection come
+// Garmin sends only what's new, so nights and resting heart rates from before the connection come
 // from Intervals.icu. HRV comes without Garmin's baseline or status: the usual range is worked out here, as for riders
-// without Garmin (icuready.ts). There's no training load, training effect, recovery time, FTP or heart rate zones.
+// without Garmin (icuready.ts). There's no training load, training effect, recovery time, FTP or heart rate zones; form
+// (fitness minus fatigue) comes from Intervals.icu.
 
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
+import { formOf } from "./icuready.js";
+import { nightGap } from "./night.js";
 import { typeOf } from "./activitytype.js";
 import type { Day, Env } from "../types.js";
 
 export const dayKey = (d: Day) => "watts:gday:" + d;
-const WAKE_SLACK = 45 * 60; // as in garminready.ts, in seconds
+const WAKE_SLACK = 45 * 60; // the last reading can sit a little before the wake-up, in seconds
 const NORM_MIN = 3;
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -61,7 +64,7 @@ export async function sentActivities(env: Env, oldest: Day, newest: Day) {
   });
 }
 
-// Body Battery over the last 24 hours, as garminready.ts's bbWindow gives it.
+// Body Battery over the last 24 hours, as [minutes from start, level]; start and the hours are the rider's local time.
 function battery(recs: [Day, any][], today: Day, sleep: any) {
   const last2 = recs.filter(([d, r]) => d >= addDays(today, -1) && r.stress?.pts?.length), pts: [number, number][] = last2.flatMap(([, r]) => r.stress.pts);
   if (!pts.length) return null;
@@ -97,7 +100,14 @@ function series(rows: [Day, number][]) {
   };
 }
 
-/** As garminSnapshot. Null until Garmin has sent something for today or yesterday. */
+// The stretches with a heart rate (garminpush.ts), as readings for nightGap: one at each end, and every half hour between.
+const wornDay = (d: any) => ({
+  start: d.start * 1000,
+  off: (d.off || 0) * 1000,
+  times: d.worn.flatMap(([a, b]: number[]) => [...Array.from({ length: Math.ceil((b - a) / 1800) }, (_, i) => a + i * 1800), b].map((s) => (d.start + s) * 1000)),
+});
+
+/** Everything for `today`, condensed. Null until Garmin has sent something for today or yesterday. */
 export async function sentSnapshot(env: Env, rider: any, today: Day, timed = (p: any, f: any) => p.catch(() => f)) {
   const from = addDays(today, -27);
   const [recs, wellness] = await Promise.all([sentRecords(env, from, today), timed(intervals(rider.cred, `/athlete/0/wellness?oldest=${from}&newest=${today}`), null)]);
@@ -133,5 +143,10 @@ export async function sentSnapshot(env: Env, rider: any, today: Day, timed = (p:
 
   const vo2 = (sport: string) => recs.filter(([, r]) => r.vo2?.[sport]).map(([d, r]): [Day, number] => [d, r.vo2[sport]]), bike = vo2("bike"), run = vo2("run");
   if (bike.length || run.length) out.vo2 = { bike: bike.at(-1)?.[1] ?? null, run: run.at(-1)?.[1] ?? null, trend: (bike.length ? bike : run).slice(-12) };
+
+  const form = formOf([...icu.values()].sort((a, b) => a.id.localeCompare(b.id)));
+  if (form) out.form = form;
+  const day = garmin.get(today), night = day?.daily?.worn && nightGap(wornDay(day.daily), Date.now(), day.sleep?.start ? (day.sleep.start + (day.sleep.secs || 0) + (day.sleep.awake || 0)) * 1000 : null);
+  if (night) out.night = night;
   return out;
 }

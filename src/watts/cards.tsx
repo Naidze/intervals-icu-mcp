@@ -1,6 +1,6 @@
 // Small cards and marks shared by several Watts Next pages: the workout score, what you rode, Garmin's training
 // effect, strength and other session cards, the Garmin threshold offer, the coach's workout preview and the status
-// marks in plan lists. The logic behind them stays in score.ts, garminready.ts, garminthr.ts and photo.ts.
+// marks in plan lists. The logic behind them stays in score.ts, garminready.ts, thresholds.ts and photo.ts.
 
 import { GarminBy, garminName } from "./garmincredit.js";
 import { SportIcon, signOf, type SportSign } from "./sporticon.js";
@@ -430,8 +430,6 @@ export const liftCards = (plan: Plan, date: Day, traces: any, base: string, from
 
 // ---------- Garmin's thresholds ----------
 
-const NAMES: Record<string, string> = { ftp: "FTP", lthr: "LTHR" };
-const shortDay = (d: string) => (d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "");
 export const ThrError = ({ base, err }: { base: string; err: string }) =>
   err === "scope" ? (
     <p class="note bad">
@@ -440,53 +438,6 @@ export const ThrError = ({ base, err }: { base: string; err: string }) =>
   ) : (
     <p class="note bad">Intervals.icu didn't take the update. Try again in a minute.</p>
   );
-
-// The offer to copy Garmin's FTP / LTHR (garminthr.ts thresholdOffer): one row per value with Garmin's and
-// Intervals.icu's, one Update button for all and "Not now". `back` is where to return ("" for Today, "readiness").
-export function offerFacts(items: any[]) {
-  const what = items.map((x) => NAMES[x.key]).join(" and ");
-  return {
-    title: `Garmin has a different ${what}`,
-    rows: items.map((x) => ({ name: NAMES[x.key], was: x.icu ? `${x.icu} ${x.unit}` : "not set", now: `${x.garmin} ${x.unit}`, from: x.key === "ftp" ? `Garmin, from your ride on ${shortDay(x.from)}` : "Garmin heart rate zones" })),
-    text: `Update Intervals.icu so your workouts and training load use Garmin's numbers.${items.some((x) => x.key === "lthr") ? " Heart rate zones stay as they are." : ""}`,
-    button: `Update ${what}`,
-  };
-}
-export function OfferCard({ base, items, back = "", done = null, err = null }: { base: string; items: any[]; back?: string; done?: string | null; err?: string | null }) {
-  if (done) return <div class="flash thrdone">{done === "both" ? "FTP and LTHR" : NAMES[done] || "Thresholds"} updated in Intervals.icu.</div>;
-  if (!items.length) return err ? <ThrError base={base} err={err} /> : null;
-  const o = offerFacts(items);
-  return (
-    <form class="card throffer" method="post" action={`${base}/thresholds`}>
-      <input type="hidden" name="back" value={back} />
-      <h3>{o.title}</h3>
-      <ul>
-        {o.rows.map((x) => (
-          <li>
-            <b>{x.name}</b>
-            <span>
-              <s>{x.was}</s> → <b>{x.now}</b>
-            </span>
-            <small class="note">{x.from}</small>
-          </li>
-        ))}
-      </ul>
-      <p class="note">
-        {o.text}
-      </p>
-      {err ? <ThrError base={base} err={err} /> : null}
-      <div class="acts">
-        {items.map((x) => (
-          <input type="hidden" name={x.key} value={String(x.garmin)} />
-        ))}
-        <button type="submit" name="do" value="update">{o.button}</button>
-        {back === "" ? <button class="ghost" type="submit" name="do" value="skip">Not now</button> : null}
-      </div>
-    </form>
-  );
-}
-/** OfferCard as an HTML string. */
-export const offerCard = (base: string, items: any[], opts: { back?: string; done?: string | null; err?: string | null } = {}) => render(<OfferCard base={base} items={items} {...opts} />);
 
 // ---------- the coach's workout preview ----------
 

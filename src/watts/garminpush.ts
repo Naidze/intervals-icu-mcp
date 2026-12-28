@@ -37,11 +37,26 @@ interface Item {
 const day = (x: any, merge: Merge): Item | null => (DATE_RE.test(x.calendarDate) && isRecent(Date.parse(x.calendarDate)) ? { day: x.calendarDate, merge } : null);
 const isRecent = (ms: number) => Math.abs(Date.now() - ms) < KEEP_DAYS * 86400e3;
 
+// When the watch was recording, from the times it had a heart rate: [[from, to]] in seconds of the day. The heart rate
+// itself isn't kept. A watch that stopped in the night shows here (night.ts).
+const WORN_GAP = 1800;
+function worn(samples: any): [number, number][] | undefined {
+  const at = Object.entries(samples || {}).filter(([s, v]) => /^\d{1,6}$/.test(s) && (pos(v) || 0) > 0).map(([s]) => Number(s)).sort((a, b) => a - b);
+  const out: [number, number][] = [];
+  for (const s of at) {
+    const last = out.at(-1);
+    if (last && s - last[1] <= WORN_GAP) last[1] = s;
+    else out.push([s, s]);
+  }
+  return out.length ? out : undefined;
+}
+
 // A day's summary is sent again with each sync, longer every time; one that comes late doesn't replace a newer one.
 const daily = (x: any) => {
   const now = {
     secs: pos(x.durationInSeconds), steps: pos(x.steps), restingHR: pos(x.restingHeartRateInBeatsPerMinute) || undefined, stressAvg: pos(x.averageStressLevel), stressMax: pos(x.maxStressLevel),
     bbCharged: pos(x.bodyBatteryChargedValue), bbDrained: pos(x.bodyBatteryDrainedValue),
+    start: num(x.startTimeInSeconds), off: num(x.startTimeOffsetInSeconds), worn: worn(x.timeOffsetHeartRateSamples),
   };
   return day(x, (old) => ((old?.daily?.secs || 0) > (now.secs || 0) ? old : { ...old, daily: now }));
 };

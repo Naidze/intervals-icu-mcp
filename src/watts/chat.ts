@@ -56,7 +56,7 @@ You can change the plan with the tools, but only when the athlete asks for a cha
 - An easy, base or recovery session stays easy all the way (runs 75-82% with a short warm-up ramp from 68, rides 60-70%): no tempo, steady or threshold blocks. Its total, warm-up and cool-down included, is the time the athlete asked for; for an easy run, an "easy" library run of that length (find_workouts) is best.
 - When a preview is waiting and the athlete says "create", "save", "yes" or similar, they mean that workout: don't build or change anything else.
 - Which weeks are recovery weeks is set with recovery_week (the Plan chart shows it); adding or easing rides doesn't make a week a recovery week. When the athlete asks to make a different week the recovery week, call recovery_week. If the athlete has already changed the sessions themselves or wants them kept, use replan: false.
-- more_tools loads Intervals.icu and Garmin tools (finished activities, wellness, the calendar, the rider's library, Garmin data) when a question needs data the plan doesn't have or a change outside the plan. The plan's own workouts are changed only with the plan tools above (set_ride, move_ride, skip_ride, build_workout), never with delete_workout or update_workout, and a new workout is never made with create_workout unless they want it outside the plan. Read tools answer questions; use write tools only when the athlete asks for that change.
+- more_tools loads Intervals.icu tools (finished activities, wellness, the calendar, the rider's library) when a question needs data the plan doesn't have or a change outside the plan. The plan's own workouts are changed only with the plan tools above (set_ride, move_ride, skip_ride, build_workout), never with delete_workout or update_workout, and a new workout is never made with create_workout unless they want it outside the plan. Read tools answer questions; use write tools only when the athlete asks for that change.
 - When the athlete says last night's watch data is wrong (the watch died, was charging, wasn't worn, a resting HR or sleep that can't be right), call last_night with ignore true; with ignore false when they want it counted again. Don't skip or ease rides for it yourself: readiness is worked out again after.
 - "Tomorrow" is exactly the day after today, and a weekday is the date written next to it in the data. When the athlete wants to rest or ease off for a session or event ("rest my legs for tomorrow's strength", "fresh for Saturday's race"), change the ride(s) BEFORE that day: for tomorrow's session that is today's ride. Never change the day of that session or a later day for it. If the day the athlete names has no ride, say so; don't change another day instead.
 - Strength and mobility: find_session searches the app's library and the sessions the athlete built, set_session puts one on a day (it shows a preview with the exercises; nothing changes until they save) and remove_session takes one off. Suggest one when it helps: strength on an easy or strength day, never the day before a hard ride or run or in the last days before the event; mobility after hard or long days or on rest days (10, 30 or 60 minutes). For "shorter", "without squats" or "no jumps", call set_session with the same session id and avoid or max_minutes. Name only sessions and exercises the tools or the plan data give you, never sets, weights or exercises of your own.
@@ -100,7 +100,7 @@ function withAskedRide(plan: Plan, today: Day, history: any[], out: any) {
   return { ...(out || { via: null, model: null }), reply, changes: [], draft: libDraft(w, d) };
 }
 
-export async function chat(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any; brain?: Brain | null; gym?: GymCtx | null } = {}) {
+export async function chat(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any; brain?: Brain | null; gym?: GymCtx | null; garmin?: any } = {}) {
   let out;
   try {
     out = await chatModels(env, plan, today, athlete, history, opts);
@@ -112,7 +112,7 @@ export async function chat(env: Env, plan: Plan, today: Day, athlete: any, histo
   return withAskedRide(plan, today, history, out);
 }
 
-async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any; brain?: Brain | null; gym?: GymCtx | null } = {}) {
+async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any; brain?: Brain | null; gym?: GymCtx | null; garmin?: any } = {}) {
   const h: any[] = history.map(olderReply(today));
   while (h.length && h[0].role !== "user") h.shift(); // both want the conversation to start with the user
   const scale = env.COACH_TIME_SCALE ?? 1; // tests run the budget faster
@@ -153,7 +153,7 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
     // A workout built with build_workout waits in the chat as a preview (draft) for the athlete's yes.
     const users = h.filter((m) => m.role === "user").map((m) => m.text || "");
     // What the workout must match: the latest message, and the one before when the latest is only "create" or "yes".
-    const ctx: any = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", prev, drafts: [], gym: opts.gym || null, said: users.slice(-3), calendar: opts.calendar ? [...opts.calendar] : null, mcp: opts.mcp || null, tools, brain: opts.brain || null, remembered: [],
+    const ctx: any = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", prev, drafts: [], gym: opts.gym || null, garmin: opts.garmin || null, said: users.slice(-3), calendar: opts.calendar ? [...opts.calendar] : null, mcp: opts.mcp || null, tools, brain: opts.brain || null, remembered: [],
       groups: new Set(opts.mcp ? groupsFor(users.at(-1), tools, !!opts.calendar?.length) : []) };
     const done = (out: any) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}), ...(ctx.remembered.length ? { remembered: ctx.remembered } : {}) });
     try {
@@ -204,7 +204,7 @@ function workersReply(text: string, changes: any, tools: any[] = []) {
 
 async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any = {}) {
   const messages = [
-    { role: "system", content: `${CHAT_PROMPT}\n\nPlan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain, gym: ctx.gym })}` },
+    { role: "system", content: `${CHAT_PROMPT}\n\nPlan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain, gym: ctx.gym, garmin: ctx.garmin })}` },
     ...h.map((m: any) => ({ role: m.role === "model" ? "assistant" : "user", content: m.text })),
   ];
   for (let turn = 0; turn < 5; turn++) {
@@ -264,7 +264,7 @@ async function claudeChat(env: Env, plan: Plan, today: string, athlete: any, h: 
   }
 }
 async function claudeTurns(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any) {
-  const context = `Plan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain, gym: ctx.gym })}`;
+  const context = `Plan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain, gym: ctx.gym, garmin: ctx.garmin })}`;
   const messages: any[] = h.map((m: any) => ({ role: m.role === "model" ? "assistant" : "user", content: String(m.text || "").trim() || "(empty)" }));
   for (let turn = 0; turn < 5; turn++) {
     const left = t.until - Date.now();

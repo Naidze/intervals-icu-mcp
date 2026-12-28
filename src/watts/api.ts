@@ -31,7 +31,7 @@
 // can be months old: what v1 answers may grow, but what's there keeps its name and meaning.
 
 import { BadRequest } from "../form.js";
-import { garminFor, usesGarmin } from "./account.js";
+import { usesGarmin } from "./account.js";
 import { hasCoachAI } from "./ai.js";
 import { report } from "./alerts.js";
 import { openAppCode } from "./appcode.js";
@@ -41,7 +41,6 @@ import { CHAT_KEY, coachPost, settleDraft } from "./coachpage.js";
 import { aiRetryDue, dailyDue, getLiftTraces, getRideTrace, noteDue, readyCheckDue, renewNote, ridesCheckDue, RUN_BUDGET_MS, runDaily } from "./daily.js";
 import { loadDebrief } from "./debriefcard.js";
 import { getSnapshot, getTE } from "./garminready.js";
-import { getThrSkip } from "./garminthr.js";
 import { exerciseById } from "./exercises.js";
 import { loadBody, loadKit, loadOwn, saveKit } from "./gym.js";
 import { exerciseData } from "./gymdata.js";
@@ -112,7 +111,7 @@ function formFor(o: Record<string, unknown>): { path: string; fields: Record<str
   if (what === "checkin") return { path: "/checkin", fields: { ...rest, set: Number(rest.feel) >= 1 ? 1 : 0, sick: rest.sick ? 1 : 0 } };
   if (what === "refresh") return { path: "/refresh", fields: {} };
   if (what === "skiptest") return { path: "/test", fields: { do: "skip" } };
-  if (what === "thresholds") return { path: "/thresholds", fields: { do: rest.what === "skip" ? "skip" : "update", ftp: rest.ftp, lthr: rest.lthr } };
+  if (what === "thresholds") return { path: "/thresholds", fields: { ftp: rest.ftp, lthr: rest.lthr } };
   if (what === "nostory") return { path: "/news", fields: { year: "no" } };
   if (!DATE_RE.test(day)) return null;
   if (what === "record") return recordForm(rest.id, day);
@@ -141,7 +140,7 @@ async function day(v: Visit, date: string, message = "") {
 /** What the day's rides and sessions looked like: their lines, the debrief, Garmin's training effect. */
 async function seen({ env, owner }: Visit, plan: Plan, date: string) {
   const ride = sessionAt(plan, date)?.status === "done" ? getRideTrace(env, date) : Promise.resolve(null);
-  const [trace, debrief, liftTrace, te] = await Promise.all([ride, ride.then((t) => t && loadDebrief(env, plan, date, t)), getLiftTraces(env, plan, date), garminFor(owner) ? getTE(env, date) : null]);
+  const [trace, debrief, liftTrace, te] = await Promise.all([ride, ride.then((t) => t && loadDebrief(env, plan, date, t)), getLiftTraces(env, plan, date), getTE(env, date)]);
   return { trace, debrief, liftTrace, te };
 }
 async function changeDay(v: Visit, date: string) {
@@ -325,14 +324,13 @@ async function today(v: Visit, opening: boolean) {
     } else if (aiRetryDue(plan, day)) run({ force: true });
     else if (noteDue(plan, day)) renew(v);
   }
-  const [lines, thrSkip, kit, story, gsnap, icu] = await Promise.all([
+  const [lines, kit, story, gsnap, icu] = await Promise.all([
     seen(v, plan, day),
-    garminFor(owner) ? getThrSkip(env) : null,
     mobilityTip(plan, day, null) ? loadKit(env).catch(() => null) : null,
     owner ? newYear(env, day) : null,
     usesGarmin(owner) ? getSnapshot(env, day) : null,
     getIcuSnap(env, day),
   ]);
   const check = !updating && !!owner && (ridesCheckDue(plan) || readyCheckDue(plan, day, owner));
-  return todayData({ ...ctx, ...lines, thrSkip, kit, story, gsnap, icu, updating, check }, plan, day);
+  return todayData({ ...ctx, ...lines, kit, story, gsnap, icu, updating, check }, plan, day);
 }

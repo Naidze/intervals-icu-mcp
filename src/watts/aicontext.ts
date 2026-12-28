@@ -194,7 +194,7 @@ function hrZonesLine(athlete: any, today: "power" | "hr"): string[] {
 
 // back / ahead: days of sessions before and after today; log: how many recent changes. The chat sends less (see
 // CHAT_CONTEXT): smaller prompts answer faster and use fewer neurons.
-export function planContext(plan: any, today: string, athlete: any, { back = 7, ahead = 14, log = 5, calendar = null, brain = null, gym = null }: any = {}) {
+export function planContext(plan: any, today: string, athlete: any, { back = 7, ahead = 14, log = 5, calendar = null, brain = null, gym = null, garmin = null }: any = {}) {
   const wk = weekOf(plan, today);
   const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
   const lines = [
@@ -225,12 +225,27 @@ export function planContext(plan: any, today: string, athlete: any, { back = 7, 
     `Every day from ${back} days ago to ${ahead} days ahead (date: workout id, name, minutes, load, status, role). A day with no ride says so: never say a day has a ride or workout that isn't on its line here.`,
     ...dayLines(plan, addDays(today, -back), addDays(today, ahead)),
     gym ? gymLines(plan, gym, today, ahead) : "",
+    garminLine(garmin, today),
     calendar ? calendarLine(calendar) : "",
     `Runs (not planned, the rider runs occasionally; they add fatigue): ${Object.entries(plan.runs || {}).filter(([d]) => d >= addDays(today, -14)).map(([d, r]: [string, any]) => `${d} ${Math.round(r.time / 60)} min load ${r.load}`).join("; ") || "none in the last 2 weeks"}.`,
     // Dated, because a log line written yesterday says "today's ride" about yesterday.
     "Recent changes (date: text; \"today\" in a line means that line's date): " + ((plan.log || []).slice(0, log).map((l: any) => `${l.date || l.at}: ${l.text}`).join(" | ") || "none"),
   ];
   return withWeekdays(lines.filter(Boolean).join("\n"));
+}
+
+// What Garmin sent for today (garminsent.ts): what Intervals.icu doesn't have, or has later.
+function garminLine(snap: any, today: string) {
+  if (snap?.date !== today) return "";
+  const { sleep: s, bb, stress, hrv, rhr } = snap, night = s?.lastNight ? s : null, hm = (m: number) => `${Math.floor(m / 60)} h ${m % 60} min`;
+  const facts = [
+    night ? `slept ${hm(Math.round(night.secs / 60))}${night.score != null ? `, sleep score ${night.score}` : ""}${night.deep ? ` (deep ${hm(night.deep)}, REM ${hm(night.rem)}, awake ${hm(night.awake)})` : ""}` : "",
+    hrv && hrv.d === today ? `overnight HRV ${hrv.last} ms` : "",
+    rhr && rhr.d === today ? `resting heart rate ${rhr.now} bpm` : "",
+    bb ? `Body Battery ${bb.now} at the last sync${bb.high != null ? `, highest ${bb.high}` : ""}` : "",
+    stress ? `stress ${Math.round(stress.roll)} on average over 3 days` : "",
+  ].filter(Boolean);
+  return facts.length ? `From the athlete's Garmin today: ${facts.join("; ")}.` : "";
 }
 
 // Workouts and notes on the athlete's Intervals.icu calendar that aren't the plan's (sync.ts otherEvents).

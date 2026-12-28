@@ -1,70 +1,14 @@
-// Garmin as a backup for Intervals.icu, for a rider (or the owner) who added a Garmin Personal API key or
-// signed in at Garmin (garminsent.ts; a key goes first until those numbers have been checked against it).
+// Garmin as a backup for Intervals.icu, for a rider (or the owner) who signed in at Garmin (garminsent.ts).
 //
 // Intervals.icu may stop passing on data that came from Garmin (it already does this for Strava): activities then
 // come back as stubs without time or load, and wellness days without HRV, sleep or resting HR. Watts Next fills
-// those gaps from the rider's own Garmin key; whatever Intervals.icu does return is never overwritten.
-// Each rider's key only ever reads their own data.
+// those gaps from what Garmin sent; whatever Intervals.icu does return is never overwritten.
 
-import { garminGet } from "../garmin/api.js";
-import { garminFor } from "./account.js";
-import { typeOf } from "./activitytype.js";
 import { sentActivities, sentDays } from "./garminsent.js";
 import type { Env } from "../types.js";
 
-const num = (v: any) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-// Garmin answers with a bare list, or a list inside an object, or one object for a single day.
-const listOf = (x: any, ...keys: string[]) => {
-  if (Array.isArray(x)) return x;
-  for (const k of keys) if (Array.isArray(x?.[k])) return x[k];
-  return x && typeof x === "object" && x.calendarDate ? [x] : [];
-};
-const dayOf = (r: any) => String(r?.calendarDate || "").slice(0, 10);
-
 // Garmin's daily figures for a date range: { "<date>": { bodyBattery, sleepScore, sleepSecs, restingHR, hrv } }.
-// Overnight HRV is a separate request (garminHrv), asked for only when Intervals.icu doesn't have it.
-export async function garminDays(env: Env, rider: any, oldest: string, newest: string) {
-  const g = garminFor(rider);
-  if (!g) return rider?.garminLink ? sentDays(env, oldest, newest) : null;
-  const soft = (path: string) => garminGet(env, g, path).catch(() => null);
-  const [sum, sleep] = await Promise.all([
-    soft(`/usersummary-service/v2/dailysummaries?startDate=${oldest}&endDate=${newest}`),
-    soft(`/sleep-service/sleep/dailySleepSummariesByDate?startDate=${oldest}&endDate=${newest}`),
-  ]);
-  const out: Record<string, any> = {};
-  const at = (d: string) => (out[d] = out[d] || {});
-  for (const s of listOf(sum, "data", "summaries", "dailySummaries")) {
-    const d = dayOf(s);
-    if (!d) continue;
-    const bb = num(s.bodyBatteryHighestValue) ?? num(s.bodyBattery?.highestValue) ?? num(s.bodyBattery?.maxValue);
-    const rhr = num(s.restingHeartRate) ?? num(s.heartRate?.restingValue);
-    if (bb != null) at(d).bodyBattery = bb;
-    if (rhr != null && rhr > 0) at(d).restingHR = rhr;
-  }
-  for (const s of listOf(sleep, "data", "dailySleepSummaries", "sleepSummaries")) {
-    const d = dayOf(s);
-    if (!d) continue;
-    const score = num(s.sleepScore) ?? num(s.sleepScores?.overall?.value) ?? num(s.overallSleepScore?.value);
-    const secs = num(s.sleepTimeSeconds) ?? num(s.sleepTimeInSeconds) ?? num(s.durationInSeconds);
-    if (score != null) at(d).sleepScore = score;
-    if (secs != null && secs > 0) at(d).sleepSecs = secs;
-  }
-  return Object.keys(out).length ? out : null;
-}
-
-// Garmin's overnight HRV (last night's average) for a date range, added to `days` (garminDays' result, or {}).
-export async function garminHrv(env: Env, rider: any, oldest: string, newest: string, days = {}) {
-  const g = garminFor(rider);
-  if (!g) return days;
-  const res = await garminGet(env, g, `/hrv-service/hrv/daily/${oldest}/${newest}`).catch(() => null);
-  const out: Record<string, any> = { ...(days || {}) };
-  for (const s of listOf(res, "hrvSummaries", "data")) {
-    const d = dayOf(s);
-    const v = num(s.lastNightAvg) ?? num(s.lastNightAverage) ?? num(s.hrvValue);
-    if (d && v != null && v > 0) out[d] = { ...out[d], hrv: v };
-  }
-  return out;
-}
+export const garminDays = async (env: Env, rider: any, oldest: string, newest: string) => (rider?.garminLink ? sentDays(env, oldest, newest) : null);
 
 const WELLNESS_FIELDS = ["hrv", "restingHR", "sleepSecs", "sleepScore"];
 
@@ -100,39 +44,8 @@ export function wellnessBlanked(days: any, garmin: any) {
 // An activity Intervals.icu returned without its data (like its Strava stubs): no time and no load.
 export const isStub = (a: any) => !!a && (!!a._note || (a.moving_time == null && a.elapsed_time == null && a.icu_training_load == null));
 
-// Garmin's activity list for a date range, in the shape Watts Next reads from Intervals.icu.
-export async function garminActivities(env: Env, rider: any, oldest: string, newest: string, ftp: any = null) {
-  const g = garminFor(rider);
-  if (!g) return rider?.garminLink ? sentActivities(env, oldest, newest) : null;
-  const list = await garminGet(env, g, `/activitylist-service/activities/search/activities?start=0&limit=50&startDate=${oldest}&endDate=${newest}`).catch(() => null);
-  return Array.isArray(list) ? list.map((a) => fromGarmin(a, ftp)).filter(Boolean) : null;
-}
-
-export function fromGarmin(a: any, ftp: any = null) {
-  const start = String(a?.startTimeLocal || "").replace(" ", "T");
-  if (!/^\d{4}-\d{2}-\d{2}T/.test(start)) return null;
-  const time = Math.round(num(a.movingDuration) ?? num(a.duration) ?? 0);
-  const np = num(a.normPower);
-  // Load: Garmin's TSS when it has one, else worked out from normalised power and FTP; none without power.
-  const tss = num(a.trainingStressScore) ?? (np && ftp && time ? (time * np * np) / (ftp * ftp * 3600) * 100 : null);
-  const type = typeOf(a.activityType?.typeKey);
-  return {
-    id: "garmin-" + a.activityId,
-    garmin: true,
-    name: a.activityName || null,
-    type,
-    trainer: type === "VirtualRide" || undefined,
-    start_date_local: start,
-    moving_time: time || null,
-    elapsed_time: Math.round(num(a.duration) ?? time) || null,
-    distance: num(a.distance),
-    icu_training_load: tss != null ? Math.round(tss) : null,
-    average_watts: num(a.averagePower),
-    weighted_average_watts: np,
-    average_heartrate: num(a.averageHR),
-    max_heartrate: num(a.maxHR),
-  };
-}
+// Garmin's activities for a date range, in the shape Watts Next reads from Intervals.icu.
+export const garminActivities = async (env: Env, rider: any, oldest: string, newest: string) => (rider?.garminLink ? sentActivities(env, oldest, newest) : null);
 
 const startMs = (a: any) => Date.parse(String(a.start_date_local || "").slice(0, 19) + "Z");
 const near = (a: any, b: any) => Math.abs(startMs(a) - startMs(b)) <= 15 * 60e3;

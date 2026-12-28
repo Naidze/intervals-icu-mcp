@@ -6,12 +6,15 @@
 //                 Intervals.icu account, or the one they gave instead on the waiting page, where they can also
 //                 take it off. It's kept, encrypted, on their account record
 //                 (approvalEmail, account.ts) and deleted once they're approved, whether or not the email went out.
+//   to riders     "Garmin Connect is here", once, when the owner presses the button under Riders in Settings. The address is
+//                 read from Intervals.icu for it and not kept (garminmail.ts).
 //   to the owner  alerts when something keeps failing (alerts.ts), the same way as the first.
 //
 // A failed email never stops a sign-in or an approval.
 
 import { WATTS_HOST } from "../config.js";
 import { escapeHtml, openSecret, sealSecret } from "../util.js";
+import { garminAppReady } from "../garmin/connect.js";
 import { readAccount, updateAccount } from "./account.js";
 import type { Env } from "../types.js";
 
@@ -36,7 +39,7 @@ async function sendToOwner(env: Env, mail: Mail) {
 }
 
 // key: the same key within 24 hours is sent only once, so trying again can't send it twice.
-async function sendToRider(env: Env, to: string, mail: Mail, key: string) {
+export async function sendToRider(env: Env, to: string, mail: Mail, key: string) {
   const once = () =>
     fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -85,14 +88,15 @@ export async function tellApproved(env: Env, athleteId: string): Promise<"sent" 
   return out;
 }
 
-/** Both emails to the owner's own address, to check the setup. What went wrong, or null for each that was sent. */
-export async function testMails(env: Env): Promise<{ owner: string | null; rider: string | null }> {
+/** The emails to the owner's own address, to check the setup. What went wrong, or null for each that was sent. */
+export async function testMails(env: Env): Promise<{ owner: string | null; rider: string | null; garmin?: string | null }> {
   const why = (ready: boolean, send: () => Promise<void>) => (ready ? send().then(() => null, reason) : Promise.resolve("not set up"));
-  const [owner, rider] = await Promise.all([
+  const [owner, rider, garmin] = await Promise.all([
     why(ownerMailReady(env), () => sendToOwner(env, joinMail("Test Rider"))),
     why(riderMailReady(env) && !!env.OWNER_EMAIL, () => sendToRider(env, env.OWNER_EMAIL!, approvedMail("Test Rider"), "test-" + crypto.randomUUID())),
+    garminAppReady(env) ? why(riderMailReady(env) && !!env.OWNER_EMAIL, () => sendToRider(env, env.OWNER_EMAIL!, garminMail("Test Rider", true), "test-" + crypto.randomUUID())) : undefined,
   ]);
-  return { owner, rider };
+  return { owner, rider, ...(garmin === undefined ? {} : { garmin }) };
 }
 
 // ---- the waiting rider's address ----
@@ -146,11 +150,29 @@ export function approvedMail(name: unknown): Mail {
   const first = oneLine(name).split(" ")[0];
   const title = first ? `You're in, ${first}` : "You're in";
   const lead = "Watts Next is open for you. Sign in with Intervals.icu, the same way as before.";
-  const foot = "You get this because you asked to join. It's the only email, and Watts Next deletes your address after sending it.";
+  const foot = "You get this because you asked to join. Watts Next deletes your address after sending it.";
   return {
     subject: "You're in: Watts Next is open for you",
     text: `${title}\n\n${lead}\n${HOME}/\n\nTo start:\n${STEPS.map(([t, d], i) => `${i + 1}. ${t}. ${d}`).join("\n")}\n\n${foot}\nPrivacy policy: ${HOME}/privacy\n`,
     html: layout({ title, lead, button: ["Open Watts Next", HOME + "/"], steps: STEPS, foot, privacy: true }),
+  };
+}
+
+const GARMIN_STEPS: [string, string][] = [
+  ["Press Connect", "It's under Garmin in Settings."],
+  ["Sign in at Garmin", "You choose there what to share. Watts Next never sees your password."],
+  ["Sync your watch", "New data comes in with every sync. After your next night, your readiness goes by it."],
+];
+/** hadKey: they used a Garmin key of their own. */
+export function garminMail(name: unknown, hadKey: boolean): Mail {
+  const first = oneLine(name).split(" ")[0], title = "Garmin Connect is here";
+  const lead = `${first ? first + ", you" : "You"} can now connect your Garmin to Watts Next. Your sleep, HRV, Body Battery, stress and sessions then come in by themselves.${hadKey ? " It replaces your Garmin key, which Watts Next no longer uses." : ""}`;
+  const url = HOME + "/settings#garmin";
+  const foot = "No Garmin? Then there's nothing to do. You get this because you train with Watts Next. Your address was read from Intervals.icu for this email and isn't kept.";
+  return {
+    subject: "You can now connect your Garmin to Watts Next",
+    text: `${title}\n\n${lead}\n${url}\n\n${GARMIN_STEPS.map(([t, d], i) => `${i + 1}. ${t}. ${d}`).join("\n")}\n\n${foot}\nPrivacy policy: ${HOME}/privacy#garmin\n`,
+    html: layout({ title, lead, button: ["Connect Garmin", url], steps: GARMIN_STEPS, foot, privacy: true }),
   };
 }
 

@@ -1,6 +1,6 @@
 // Set up (/setup): everything a rider can connect or fill in, in order, with how to do it: devices in Intervals.icu, their
-// numbers, the two optional keys and the phone. This is the one full list (setupSteps in firststeps.tsx): Today only
-// shows its next step. Reached from there, the "New" card (news.tsx) and Settings. The key forms are the ones from Settings and come back here (keyPage).
+// numbers, Garmin, the optional Anthropic key and the phone. This is the one full list (setupSteps in firststeps.tsx): Today only
+// shows its next step. Reached from there, the "New" card (news.tsx) and Settings. Garmin and the key form are the ones from Settings and come back here (keyPage).
 
 import type { Child } from "./jsx.js";
 import { DeviceGuide, DeviceNotes } from "./connectguide.js";
@@ -8,17 +8,18 @@ import { PhoneText, SeenRows, StepsDone, loadTicks, lookAround, markStep, nextSt
 import { ActRow, OPEN_JS, wattsPage } from "./layout.js";
 import { appsOn, offs } from "./devices.js";
 import { TurnOnFlash, TurnOnRows } from "./devicescard.js";
+import { GarminConnect, garminOffered, garminReceived } from "./garmincard.js";
 import { HistoryStep, hasGarmin, lookHistory } from "./history.js";
 import { noNights } from "./wear.js";
 import { withTimeout } from "./timeout.js";
 import { refreshAthlete } from "./owner.js";
 import { loadPlan } from "./sync.js";
 import { loadPush } from "./push.js";
-import { ClaudeCard, GarminCard } from "./settingspage.js";
+import { ClaudeCard } from "./settingspage.js";
 import { fmtPace, paceAt } from "./sport.js";
 import { loadSuggest } from "./suggest.js";
 
-/** Where a key form goes back to: the page it was on. */
+/** Where the key form goes back to: the page it was on. */
 export const keyPage = (form: any) => (form.get("back") === "setup" ? "/setup" : "/settings");
 
 // A page opened from a step (Garmin, Intervals.icu, MyWhoosh...): when the rider comes back, this one is read again, so
@@ -35,13 +36,14 @@ var d=location.hash.indexOf("#dev-")===0&&document.getElementById(location.hash.
 export async function setupGuide({ env, base, url, owner, athlete, isOwner, claudeKey }: any, today: string, ua: string) {
   // Riders come back here right after changing something in Intervals.icu: read it again, not the hourly copy.
   const again = url.searchParams.has("back") || url.searchParams.has("on");
-  const [fresh, seen, push, start, plan, apps] = await Promise.all([
+  const [fresh, seen, push, start, plan, apps, received] = await Promise.all([
     owner && Date.now() - (athlete?.at || 0) > (again ? 3e3 : 60e3) ? withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null) : null,
     owner ? lookAround(owner, today) : null,
     loadPush(env).catch(() => null),
     isOwner ? null : loadTicks(env),
     loadPlan(env),
     owner ? appsOn(owner) : null,
+    garminReceived(env, owner, today).catch(() => null),
   ]);
   const a = fresh || athlete;
   const sends: string[] = a?.sendsTo || [], arrives = !!seen?.acts && seen.acts.rides + seen.acts.runs > 0;
@@ -58,7 +60,7 @@ export async function setupGuide({ env, base, url, owner, athlete, isOwner, clau
     start.done.push("device");
   }
   const sport = plan ? null : (await loadSuggest(env).catch(() => null))?.prefs?.sport;
-  const steps = setupSteps({ base, owner, athlete: a, claudeKey, start, plan, sport, push, ua, history });
+  const steps = setupSteps({ base, owner, athlete: a, claudeKey, canGarmin: garminOffered(env, owner), start, plan, sport, push, ua, history });
   if (connected) steps[0].done = true;
   // What's inside each step; the others show their text and button.
   const inside: Partial<Record<string, Child>> = {
@@ -85,7 +87,7 @@ export async function setupGuide({ env, base, url, owner, athlete, isOwner, clau
       </>
     ),
     history: history ? <HistoryStep base={base} h={history} /> : undefined,
-    garmin: <GarminCard base={base} owner={owner} url={url} rider={!isOwner} back="setup" />,
+    garmin: garminOffered(env, owner) ? <GarminConnect base={base} owner={owner} got={received} today={today} url={url} back="setup" /> : undefined,
     claude: <ClaudeCard base={base} url={url} use={null} claudeKey={claudeKey} isOwner={isOwner} showUse={false} back="setup" />,
     phone: (
       <>

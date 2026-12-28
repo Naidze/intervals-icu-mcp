@@ -1,5 +1,5 @@
-// How to connect each watch, bike computer and app to Intervals.icu, step by step, and how to make the two optional keys
-// (Garmin, Anthropic). Shown on Set up (setup.tsx), on the public /connect page and, the keys, in Settings.
+// How to connect each watch, bike computer and app to Intervals.icu, step by step, and how to make the optional
+// Anthropic key. Shown on Set up (setup.tsx), on the public /connect page and, the key, in Settings.
 //
 // Intervals.icu's box names and what each brand takes were checked in December 2026 against its forum, ROUVY's help
 // pages and current guides. A brand changes: fix it here only.
@@ -225,17 +225,6 @@ export const DeviceNotes = () => (
   </>
 );
 
-export const GARMIN_KEY_URL = "https://connect.garmin.com/app/settings/personalApiToken";
-export const GarminKeySteps = () => (
-  <Steps
-    steps={[
-      <>Open <Out href={GARMIN_KEY_URL}>Personal API Key in Garmin Connect</Out> in a browser and sign in. It's near the bottom of Settings.</>,
-      <>Press <b>Create Key</b>, accept Garmin's terms and pick the longest time, one year.</>,
-      <>Copy the key right away. Garmin shows it only once.</>,
-      <>Paste it here.</>,
-    ]}
-  />
-);
 export const ClaudeKeySteps = () => (
   <Steps
     steps={[

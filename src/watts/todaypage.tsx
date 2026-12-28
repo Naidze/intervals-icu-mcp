@@ -21,14 +21,13 @@ import { PlaceRow } from "./ridetargets.js";
 import { SYNC_DAYS } from "./sync.js";
 import { workoutById } from "./workouts.js";
 import { debriefPins } from "./debriefcard.js";
-import { DoneWorkout, LiftCards, NightHint, NightRow, OfferCard, ReadyRing, rideTotal, RideLegend, ShareFoot, TssTip, UnmatchButton } from "./cards.js";
+import { DoneWorkout, LiftCards, NightHint, NightRow, ReadyRing, rideTotal, RideLegend, ShareFoot, TssTip, UnmatchButton } from "./cards.js";
 import { freshOffer, isStrengthDay, isWeeklyStrength, longerOption, sessionsOn } from "./adapt.js";
 import { AI_TRIES, noteStale } from "./daily.js";
 import { gymDone, gymOn } from "./gym.js";
 import { GymRows, GymTip } from "./gympages.js";
 import { mobilityTip } from "./gymplan.js";
 import { fuelFor } from "./fuel.js";
-import { thresholdOffer } from "./garminthr.js";
 import { icuStats, miniStats, ReadyMini } from "./readypage.js";
 import { DailyCard, LessonCard, TestCard, TESTED } from "./learn.js";
 import { feelLine, isNew } from "./starttest.js";
@@ -256,7 +255,7 @@ export function dayOff(plan: any, today: string) {
   return { off, lifted, strength, mob, mobility, title, offName, sign, lead: [why, then].filter(Boolean).join(" ") };
 }
 
-export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, icu = null, te = null, thrSkip = null, debrief = null, guide = null, kit = null, lesson = null, daily = null, tested = null }: any, plan: any, today: string) {
+export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, icu = null, debrief = null, guide = null, kit = null, lesson = null, daily = null, tested = null }: any, plan: any, today: string) {
   const U = unitsOf(thrOn(thr, plan, today));
   // No sleep or heart rate data in weeks (wear.tsx): the check-in stands in for it.
   const noBody = !!plan.readiness?.noBody;
@@ -377,12 +376,9 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
     </>
   );
 
-  // Morning's odd jobs, under the coach's note: Garmin's new thresholds, and rides from the last days without a rating.
+  // Morning's odd jobs, under the coach's note: rides from the last days without a rating.
   const ReadyExtras = () => (
-    <>
-      {snap ? <OfferCard base={base} items={thresholdOffer(snap, athlete, thrSkip)} done={q("thr")} err={q("threrr")} /> : null}
-      <RpePrompts plan={plan} today={today} base={base} earlier />
-    </>
+    <RpePrompts plan={plan} today={today} base={base} earlier />
   );
 
   // ----- shared by every view -----
@@ -415,7 +411,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         <Cards />
       </Fold>
     ) : null;
-  const Cards = () => <LiftCards plan={plan} date={today} traces={liftTrace} base={base} fromToday te={te} hrTops={thr?.hrTops} />;
+  const Cards = () => <LiftCards plan={plan} date={today} traces={liftTrace} base={base} fromToday hrTops={thr?.hrTops} />;
   const Foot = () => (
     <>
       {week ? <ThisWeek plan={plan} week={week} today={today} base={base} U={U} /> : null}
@@ -644,7 +640,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
       </section>
       {done ? (
         <section class="v-after">
-          <DoneWorkout base={base} debrief={debrief} s={s} trace={null} te={te} w={w} cards={others.some((x) => x.kind === "ride")} tip={<Tip />} />
+          <DoneWorkout base={base} debrief={debrief} s={s} trace={null} te={null} w={w} cards={others.some((x) => x.kind === "ride")} tip={<Tip />} />
           <ZonesFold z={a?.zones} tops={thr?.hrTops?.[run ? "run" : "ride"]} trace={trace} />
           <AdaptedNote plan={plan} todays={todays} today={today} base={base} />
           <RpePrompts plan={plan} today={today} base={base} />

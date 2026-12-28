@@ -3,23 +3,21 @@
 
 import { canEndSessions } from "./auth.js";
 import { dayLabel } from "./days.js";
-import { ClaudeKeySteps, GARMIN_KEY_URL, GarminKeySteps } from "./connectguide.js";
+import { ClaudeKeySteps } from "./connectguide.js";
 import { RideTargetsCard } from "./ridetargets.js";
 import { WearSetting } from "./wear.js";
-import { MCP_URL } from "../config.js";
 import { agreedOn } from "./consent.js";
+import { garminMailLeft } from "./garminmail.js";
 import { ownerMailReady, riderMailReady } from "./mail.js";
 import { TodayRow, lessonsOn, loadLearn } from "./learn.js";
 import { ActRow, DEFAULT_TABS, OPEN_JS, TAB_PAGES, TabsPreview, cleanTabs, shownTabs, tabName, wattsPage } from "./layout.js";
 import { ThrError } from "./cards.js";
 import { RemoveButton, RemoveDialog } from "./removerider.js";
 import { approvedCount, listRiders, maxRiders } from "./rider.js";
-import { GARMIN_MODEL, MODELS, garminSynced, modelById, modelZones, ownZones, type HrModel } from "./hrmodels.js";
-import { getSnapshot } from "./garminready.js";
+import { GARMIN_MODEL, MODELS, modelById, modelZones, ownZones, type HrModel } from "./hrmodels.js";
 import { zonesBefore } from "./hrsync.js";
-import { garminFor } from "./account.js";
-import { GarminConnect, garminOffered, garminReceived } from "./garmincard.js";
-import { GARMIN_OFF, garminOffSince } from "./garminoff.js";
+import { GarminConnect, garminReceived } from "./garmincard.js";
+import { garminOffSince } from "./garminkeys.js";
 import { ownerChoices, refreshAthlete, runHrZones } from "./owner.js";
 import { deviceList, devicesValue, seenIn, works } from "./devices.js";
 import { DevicesCard } from "./devicescard.js";
@@ -28,7 +26,7 @@ import { RACES, bpmRange, fmtPace, hrZoneFor, paceAt } from "./sport.js";
 import { loadBody, loadLook } from "./gym.js";
 import { FigureCard } from "./gympages.js";
 import { loadPlan } from "./sync.js";
-import { NAMES, SOURCES, garminName, runBy, settingValues, sourceOf, whoIs } from "./settingsdata.js";
+import { NAMES, SOURCES, runBy, settingValues, sourceOf, whoIs } from "./settingsdata.js";
 import { claudeCost, claudeUse } from "./claude.js";
 import { UsageCard, workersAIUsage } from "./aiusage.js";
 import { loadPush, vapid } from "./push.js";
@@ -199,14 +197,7 @@ const atZ = (z: any, p: number) => {
 const ZONE_USE = ["Recovery jogs, cool-downs", "Easy and long runs", "Steady, marathon pace", "Threshold, tempo", "VO2max, 5 km pace", "Short fast reps (on pace)", ""];
 const ZONE_USE_3 = ["Easy and long runs", "Steady and threshold", "VO2max, 5 km pace"];
 const BUSY_ZONES = ["Saving your zones", "Working out your zones…", "Updating Intervals.icu…"];
-const BUSY_GARMIN = ["Syncing from Garmin", "Reading your zones from Garmin…", "Updating Intervals.icu…"];
-// garmin: null without a Garmin key, else { last: Garmin's zones as last read, or null }.
-async function hrGarmin(env: Env, owner: any, today: string) {
-  if (!garminFor(owner || {})) return null;
-  const snap: any = await getSnapshot(env, today);
-  return { last: snap?.hr?.zones && snap.at ? { zones: snap.hr.zones, at: snap.at } : null };
-}
-function HrZonesCard({ base, athlete, before, garmin, noGarmin, flash }: { base: string; noGarmin: boolean; athlete: any; before: any; garmin: Awaited<ReturnType<typeof hrGarmin>>; flash: string | null }) {
+function HrZonesCard({ base, athlete, before, flash }: { base: string; athlete: any; before: any; flash: string | null }) {
   const my = athlete?.myHr, m = modelById(my?.model), icu = athlete?.runHr, copied = my?.model === GARMIN_MODEL;
   const busy = JSON.stringify(BUSY_ZONES);
   const z = runHrZones(athlete);
@@ -237,7 +228,7 @@ function HrZonesCard({ base, athlete, before, garmin, noGarmin, flash }: { base:
           <option value="icu" selected={!my}>{my && !off && old ? `Your earlier zones (${old} zones)` : icu ? `Intervals.icu: your ${icu.max.length} zones there` : "Intervals.icu: none set there"}</option>
           {/* Numbers of your own from before there were models. */}
           {my && !m && !copied ? <option value="" selected disabled>Your own zones</option> : null}
-          {garmin || copied ? <option value={GARMIN_MODEL} selected={copied} disabled={!garmin}>Garmin: your zones there</option> : null}
+          {copied ? <option value="" selected disabled>Copied from Garmin</option> : null}
           {MODELS.map((x) => (
             <option value={x.id} selected={x === m} disabled={!fits(x)}>{x.label}</option>
           ))}
@@ -248,16 +239,9 @@ function HrZonesCard({ base, athlete, before, garmin, noGarmin, flash }: { base:
           </div>
         </noscript>
       </form>
-      <p class="note">{m ? m.about : copied ? "Your zones from Garmin Connect, as last synced." : my ? "Your own zones, set here." : "The zones from your Intervals.icu settings."}{m && my.max ? " You changed some of the numbers." : ""}</p>
+      <p class="note">{m ? m.about : copied ? "Your zones from Garmin Connect, as they were when you copied them." : my ? "Your own zones, set here." : "The zones from your Intervals.icu settings."}{m && my.max ? " You changed some of the numbers." : ""}</p>
       {MODELS.every(fits) ? null : <p class="note">Models you can't pick need a threshold and a max heart rate in your Intervals.icu settings, with the max well above the threshold.</p>}
-      {flash === "garmin" ? <p class="note bad">Garmin didn't send your heart rate zones. Try again in a minute.</p> : flash === "scope" || flash === "failed" ? <ThrError base={base} err={flash} /> : null}
-      {garmin && !garminSynced(athlete, garmin.last) ? (
-        <form class="cardfoot" method="post" action={`${base}/settings/hrzones`} data-busy={JSON.stringify(BUSY_GARMIN)}>
-          <input type="hidden" name="model" value={GARMIN_MODEL} />
-          <span>{copied ? "Your zones have changed in Garmin Connect." : "Use the same zones as your Garmin watch."}</span>
-          <button class="small" type="submit">Sync from Garmin</button>
-        </form>
-      ) : null}
+      {flash === "scope" || flash === "failed" ? <ThrError base={base} err={flash} /> : null}
       {z ? (
         <form method="post" action={`${base}/settings/hrzones`} data-busy={busy}>
           <table class="hrz">
@@ -282,9 +266,7 @@ function HrZonesCard({ base, athlete, before, garmin, noGarmin, flash }: { base:
             </tbody>
           </table>
           <div class="cardfoot">
-            <span>
-              The last number is your max heart rate.{garmin || noGarmin ? "" : <> To copy the zones from your watch, <a href="#garmin">add your Garmin key</a>.</>}
-            </span>
+            <span>The last number is your max heart rate.</span>
             <button class="small" type="submit">Save</button>
           </div>
         </form>
@@ -338,7 +320,7 @@ function TargetsCard({ base, athlete, saved }: { base: string; athlete: any; sav
   );
 }
 
-// Which readiness Today and the plan go by, once there's a Garmin key. Kept with the plan.
+// Which readiness Today and the plan go by, once Garmin is connected. Kept with the plan.
 function SourceCard({ base, source, saved }: { base: string; source: "garmin" | "watts"; saved: boolean }) {
   const Opt = ({ v, sub }: { v: "garmin" | "watts"; sub: string }) => (
     <label class="opt">
@@ -353,7 +335,7 @@ function SourceCard({ base, source, saved }: { base: string; source: "garmin" | 
     <form method="post" action={`${base}/settings/readiness`}>
       {saved ? <Saved>Readiness updated.</Saved> : null}
       <div class="opts">
-        <Opt v="garmin" sub="Worked out the way Garmin does it, from your Garmin sleep, HRV, Body Battery, stress and activity load." />
+        <Opt v="garmin" sub="Worked out the way Garmin does it, from your Garmin sleep, HRV, Body Battery and stress, and your form." />
         <Opt v="watts" sub="Watts Next's own score from your recovery data." />
       </div>
       <noscript>
@@ -424,7 +406,7 @@ async function notificationsRow(env: Env, base: string, url: URL): Promise<Child
 }
 
 // Which of the two emails (mail.ts) are set up, and a test of both to the owner's own address.
-function MailRow({ env, base, tested }: { env: Env; base: string; tested: { owner: string | null; rider: string | null } | null }) {
+function MailRow({ env, base, tested }: { env: Env; base: string; tested: { owner: string | null; rider: string | null; garmin: string | null } | null }) {
   const you = ownerMailReady(env), them = riderMailReady(env);
   const sub =
     you && them ? "You hear when someone asks to join, and riders can ask for one when they're in."
@@ -437,9 +419,21 @@ function MailRow({ env, base, tested }: { env: Env; base: string; tested: { owne
       {env.OWNER_EMAIL ? <ActRow title="Emails" sub={sub} button="Send tests" action={`${base}/settings/riders`} fields={{ action: "testmail" }} /> : <p class="note"><b>Emails:</b> {sub}</p>}
       {tested ? line("The email about someone joining", you, tested.owner) : null}
       {tested ? line("The email a rider gets", them, tested.rider) : null}
+      {tested?.garmin ? line("The email about Garmin", them, tested.garmin === "sent" ? null : tested.garmin) : null}
     </>
   );
 }
+
+const GarminMailed = ({ sent, none, failed }: { sent: number; none: number; failed: number }) => {
+  const riders = (n: number) => `${n} rider${n === 1 ? "" : "s"}`;
+  return (
+    <>
+      {sent ? <Saved>Sent to {riders(sent)}.</Saved> : null}
+      {none ? <p class="note">{riders(none)} without a confirmed address on Intervals.icu got no email. They see it on Today.</p> : null}
+      {failed ? <Bad>{riders(failed)} couldn't be written to. Press the button below to try again.</Bad> : null}
+    </>
+  );
+};
 
 // Riders who signed in with Intervals.icu: waiting ones first, each with Approve / Remove.
 async function ridersRow(env: Env, base: string, url: URL): Promise<Child> {
@@ -447,12 +441,14 @@ async function ridersRow(env: Env, base: string, url: URL): Promise<Child> {
   const count = approvedCount(Object.fromEntries(all));
   const waiting = all.filter(([, r]: [string, any]) => !r.approved).length;
   const full = url.searchParams.get("full") ? <Bad>Watts Next is full ({maxRiders(env)} riders). Remove someone first, or raise WATTS_MAX_RIDERS in Cloudflare.</Bad> : null;
-  const q = url.searchParams, mail = q.get("mail");
+  const q = url.searchParams, mail = q.get("mail"), n = (k: string) => Number(q.get(k)) || 0;
   const said =
     mail === "sent" ? <Saved>Approved, and their email is on its way.</Saved>
     : mail === "failed" ? <Bad>Approved, but their email couldn't be sent. They'll see it when they open Watts Next again.</Bad>
+    : mail === "garmin" ? <GarminMailed sent={n("sent")} none={n("none")} failed={n("failed")} />
     : null;
-  const mails = <MailRow env={env} base={base} tested={mail === "test" ? { owner: q.get("mailowner"), rider: q.get("mailrider") } : null} />;
+  const left = await garminMailLeft(env).catch(() => 0);
+  const mails = <MailRow env={env} base={base} tested={mail === "test" ? { owner: q.get("mailowner"), rider: q.get("mailrider"), garmin: q.get("mailgarmin") } : null} />;
   if (!all.length)
     return (
       <Row id="riders" title="Riders" value="None yet">
@@ -486,21 +482,22 @@ async function ridersRow(env: Env, base: string, url: URL): Promise<Child> {
       </ul>
       <p class="note">{count} of {maxRiders(env)} places taken. Removing a rider deletes their plan, chat and check-ins here; workouts already on their Intervals.icu calendar stay.</p>
       {mails}
+      {left ? <ActRow title="Tell riders about Garmin Connect" sub={`One email to each rider who hasn't connected it${left === 1 ? "" : ` (${left} now)`}. "Send tests" above sends you the same one.`} button={left === 1 ? "Email 1 rider" : `Email ${left} riders`} action={`${base}/settings/riders`} fields={{ action: "garminmail" }} /> : null}
       {count ? <RemoveDialog base={base} /> : null}
     </Row>
   );
 }
 
-// The switch for riders' Garmin keys (garminoff.tsx).
+// The switch for the connector's Garmin keys (garminkeys.ts).
 async function garminKeysRow(env: Env, base: string, url: URL): Promise<Child> {
   const off = await garminOffSince(env).catch(() => undefined);
   if (off === undefined) return null;
   return (
-    <Row id="garminkeys" title="Riders' Garmin keys" value={off ? "Off" : "On"} tone={off ? "warn" : undefined}>
-      {url.searchParams.get("garminkeys") ? <Saved>{off ? "Turned off. Riders who added a key see a notice on Today." : "Turned on. Riders' saved keys work again."}</Saved> : null}
+    <Row id="garminkeys" title="Garmin keys in the connector" value={off ? "Off" : "On"} tone={off ? "warn" : undefined}>
+      {url.searchParams.get("garminkeys") ? <Saved>{off ? "Turned off." : "Turned on. Members' saved keys work again."}</Saved> : null}
       <ActRow
-        title={off ? "Riders' keys aren't used" : "Riders can use their own key"}
-        sub={off ? `Off since ${dayLabel(off.slice(0, 10))}. Watts Next and the connector read Garmin with your key only. Riders' saved keys are kept.` : "Turned off, Watts Next and the connector use only your key. Riders get Intervals.icu data and a notice, and their saved keys are kept."}
+        title={off ? "Members' keys aren't used" : "Members can use their own key"}
+        sub={`${off ? `Off since ${dayLabel(off.slice(0, 10))}. The Garmin tools in Claude and ChatGPT work with your key only.` : "For the Garmin tools in Claude and ChatGPT. Turned off, only your key works there."} Saved keys are kept. Watts Next itself uses no keys.`}
         button={off ? "Turn on" : "Turn off"}
         action={`${base}/settings/garminkeys`}
         fields={{ to: off ? "on" : "off" }}
@@ -567,103 +564,10 @@ async function usageRow(env: Env, claude: any, hasKey: boolean): Promise<Child> 
   );
 }
 
-// A Garmin Personal API key, the owner's or a rider's own: Garmin's Body Battery and sleep score go into the daily
-// readiness, and rides, sleep, HRV and resting HR that Intervals.icu leaves out are filled in from Garmin
-// (garminfill.js). Each key only ever reads its own rider's data. It's kept on their Watts Next
-// record (account.ts) and used only by Watts Next; the connector's Garmin tools have their own key, added at its /garmin
-// page. Garmin's terms say a Personal API key is for its owner's own use,
-// so riders confirm they understand that Watts Next stores theirs.
-const GARMIN_DONE: Record<string, string> = { saved: "Garmin key saved.", removed: "Garmin key removed." };
-const RIDER_GARMIN_CONSENT = "I understand Garmin's terms say a Personal API key is for my own use, and that Watts Next, run by someone else, will store my key and use it only to read my own Garmin data. Garmin could revoke the key.";
-const GarminLink = () => (
-  <a href={GARMIN_KEY_URL} target="_blank" rel="noopener">Garmin Connect → Personal API</a>
-);
-
-// back: "setup" on the Set up page (setup.tsx), which has the same two key cards.
+// back: "setup" on the Set up page (setup.tsx), which has the same key card.
 const Back = ({ to }: { to?: "setup" }) => (to ? <input type="hidden" name="back" value={to} /> : null);
-export function GarminCard({ base, owner, url, rider = false, back }: { base: string; owner: any; url: URL; rider?: boolean; back?: "setup" }) {
-  const err = url.searchParams.get("garminerr");
-  const done = GARMIN_DONE[url.searchParams.get("garmin")!];
-  const flash = err ? <p class="err mt-0">{err}</p> : done ? <p class="ok mt-0">{done}</p> : null;
-  if (!owner?.athleteId)
-    return (
-      <p class="note m-0">Garmin needs an Intervals.icu account. Pick one above first.</p>
-    );
-  if (owner.garminOff)
-    return (
-      <div>
-        {flash}
-        <p class="note mt-0">{GARMIN_OFF} Readiness, sleep and HRV come from Intervals.icu instead, without Body Battery, stress and recovery time.</p>
-        {owner.garminKept ? (
-          <ActRow title="Your key is kept, not used" sub="It works again if Garmin data is turned back on" button="Remove" action={`${base}/settings/garmin`} fields={{ action: "remove", ...(back ? { back } : {}) }} label="Remove your Garmin key" />
-        ) : null}
-      </div>
-    );
-  const KeyField = ({ label }: { label: string }) => (
-    <>
-      <label for="gkey">{label}</label>
-      <input id="gkey" name="gkey" type="password" autocomplete="off" required />
-    </>
-  );
-  const uses = `Garmin's sleep, HRV, Body Battery, stress and activity load give you Garmin-style readiness and the Readiness page, and if Intervals.icu leaves out rides, sleep or HRV, Watts Next fills them in from Garmin. The Claude connector has its own Garmin key, added at ${MCP_URL.slice(8)}/garmin.`;
-  if (owner.garminKey) {
-    const saved = owner.garminSavedAt ? dayLabel(owner.garminSavedAt.slice(0, 10), { day: "numeric", month: "short", year: "numeric" }) : "";
-    // The key box stays hidden until Replace key is pressed (or a replacement just failed, to show why).
-    const open = !!err;
-    return (
-      <div>
-        {flash}
-        <div class="acct">
-          <div class="grow">
-            <b>Connected</b>
-            <span class="note block m-0">{saved ? `Added ${saved}` : "Read-only"}</span>
-          </div>
-          <button id="grep" class="ghost small" type="button" hidden={open} onclick="this.hidden=true;var f=document.getElementById('grepf');f.hidden=false;f.querySelector('input[name=gkey]').focus()">Replace</button>
-          <form method="post" action={`${base}/settings/garmin`} onsubmit="return confirm('Remove your Garmin key?')">
-            <Back to={back} />
-            <input type="hidden" name="action" value="remove" />
-            <button class="ghost small" type="submit">Remove</button>
-          </form>
-        </div>
-        <p class="note">
-          {uses} Read-only. Keys expire after up to a year: when it stops working, create a new one in <GarminLink /> and replace it here.
-        </p>
-        <form id="grepf" method="post" action={`${base}/settings/garmin`} class="mt-3" hidden={!open}>
-          <Back to={back} />
-          <input type="hidden" name="action" value="save" />
-          <KeyField label="New key" />
-          <div class="row mt-3">
-            <button type="submit">Save new key</button>
-            <button class="ghost" type="button" onclick="this.form.hidden=true;this.form.reset();document.getElementById('grep').hidden=false">Cancel</button>
-          </div>
-        </form>
-      </div>
-    );
-  }
-  return (
-    <form method="post" action={`${base}/settings/garmin`}>
-      {flash}
-      <p class="note mt-0">Optional, if you have a Garmin. Add your own Personal API key and {uses} Read-only: it can't change anything in Garmin.</p>
-      <GarminKeySteps />
-      <Back to={back} />
-      <input type="hidden" name="action" value="save" />
-      <KeyField label="Garmin API key" />
-      <p class="note">It's used only to read your own data.</p>
-      {rider ? (
-        <label class="opt mt-3">
-          <input type="checkbox" name="consent" value="1" required />
-          <small>{RIDER_GARMIN_CONSENT}</small>
-        </label>
-      ) : null}
-      <div class="mt-3">
-        <button type="submit">Connect Garmin</button>
-      </div>
-    </form>
-  );
-}
-
 // Coach AI: a rider's own Anthropic key, so their coach chat uses Claude Haiku (paid by them, not the owner).
-// Same pattern as GarminCard: Connected + Replace / Remove, or the key field with what it's for and how it's kept.
+// Connected + Replace / Remove, or the key field with what it's for and how it's kept.
 const CLAUDE_DONE: Record<string, string> = { saved: "Key saved. Your coach now uses Claude Haiku 5.5.", removed: "Anthropic key removed. The coach uses the free models again." };
 const CLAUDE_PRIVACY = "Your key is stored encrypted, used only for your own coach and sent only to Anthropic. Nobody else's chat uses it, and you can remove it any time.";
 // "Claude this month": answers, tokens and the estimated cost at list price, from the rider's own count.
@@ -815,7 +719,7 @@ export async function settingsPage(ctx: any) {
   // Without OWNER_ATHLETE_ID the owner picks the account to train with here.
   const pick = isOwner && !env.OWNER_ATHLETE_ID;
   const q = url.searchParams;
-  const [choices, plan, use, tabs, body, look, push, before, garmin, riders, hook, learn, seen, fresh, received] = await Promise.all([
+  const [choices, plan, use, tabs, body, look, push, before, riders, hook, learn, seen, fresh, received] = await Promise.all([
     pick ? ownerChoices(env) : [],
     loadPlan(env),
     claudeKey ? claudeUse(env) : null,
@@ -824,7 +728,6 @@ export async function settingsPage(ctx: any) {
     loadLook(env),
     notificationsRow(env, base, url),
     athlete?.myHr ? zonesBefore(env) : null,
-    hrGarmin(env, owner, ctx.today),
     isOwner ? ridersRow(env, base, url) : null,
     isOwner ? hookRow(env, base, url) : null,
     loadLearn(env),
@@ -833,13 +736,12 @@ export async function settingsPage(ctx: any) {
     owner && athlete && Date.now() - (athlete.at || 0) > 60e3 ? withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null) : null,
     garminReceived(env, owner, ctx.today).catch(() => null),
   ]);
-  const direct = garminOffered(env, isOwner, owner);
   const links = (fresh || athlete)?.links || null, devices = deviceList(links, seen);
   const [usage, errors, backups, garminKeys] = isOwner ? await Promise.all([usageRow(env, use, !!claudeKey), errorsRow(env, base, url), backupsRow(env, base), garminKeysRow(env, base, url)]) : [];
   const v = settingValues({ ...ctx, plan, body, look });
   /** A row of settingsdata.ts: its name and value. */
   const row = (id: Exclude<keyof typeof NAMES, "devices">) => ({ id, title: NAMES[id], ...v[id]! });
-  const about = `${isOwner ? "Workouts" : "Your plan's workouts"} go to this account's calendar, and FTP${isOwner && owner?.garminKey ? ", recovery and Garmin data" : " and recovery data"} come from it. Change power zones in Intervals.icu; Watts Next picks them up within the hour.`;
+  const about = `${isOwner ? "Workouts" : "Your plan's workouts"} go to this account's calendar, and FTP and recovery data come from it. Change power zones in Intervals.icu; Watts Next picks them up within the hour.`;
   const flash = q.get("saved") ? <div class="flash ok">Saved.</div> : q.get("err") ? <div class="flash err">That account isn't a member any more.</div> : null;
   return wattsPage(
     base,
@@ -867,7 +769,7 @@ export async function settingsPage(ctx: any) {
               <RideTargetsCard base={base} athlete={athlete} url={url} />
             </Row>
             <Row {...row("hrzones")}>
-              <HrZonesCard base={base} athlete={athlete} before={before} garmin={garmin} noGarmin={!!owner?.garminOff} flash={q.get("hr")} />
+              <HrZonesCard base={base} athlete={athlete} before={before} flash={q.get("hr")} />
             </Row>
           </>
         ) : null}
@@ -879,7 +781,7 @@ export async function settingsPage(ctx: any) {
         </Row>
         {athlete ? (
           <Row {...row("wear")}>
-            <WearSetting base={base} wears={athlete.wears || (owner?.garminKey || owner?.garminKept ? "night" : null)} saved={!!q.get("wear")} />
+            <WearSetting base={base} wears={athlete.wears || (owner?.garminLink ? "night" : null)} saved={!!q.get("wear")} />
           </Row>
         ) : null}
         {v.source ? (
@@ -900,7 +802,7 @@ export async function settingsPage(ctx: any) {
         </Row>
       </Group>
       <Group id="connections" title="Connections">
-        <ActRow title="Setup guide" sub="How to connect your devices and add your keys, step by step" button="Open" href={`${base}/setup`} />
+        <ActRow title="Setup guide" sub="How to connect your devices, step by step" button="Open" href={`${base}/setup`} />
         <Row {...row("icu")}>
           {pick ? <AccountPick base={base} choices={choices} owner={owner} /> : null}
           <p class="note mt-0">{about}</p>
@@ -911,22 +813,11 @@ export async function settingsPage(ctx: any) {
             <DevicesCard base={base} list={devices} links={links} seen={seen} today={ctx.today} athlete={athlete} url={url} />
           </Row>
         ) : null}
-        {direct ? (
-          <Row id="garmin" title={garminName(env, isOwner, owner)} {...v.garmin}>
+        {v.garmin ? (
+          <Row {...row("garmin")}>
             <GarminConnect base={base} owner={owner} got={received} today={ctx.today} url={url} />
-            {/* The key is on its way out: shown to replace or remove one that's there, no longer offered. */}
-            {owner.garminKey || q.has("garmin") || q.has("garminerr") ? (
-              <>
-                <h3>Personal key</h3>
-                <GarminCard base={base} owner={owner} url={url} />
-              </>
-            ) : null}
           </Row>
-        ) : (
-          <Row id="garmin" title={garminName(env, isOwner, owner)} {...v.garmin}>
-            <GarminCard base={base} owner={owner} url={url} rider={!isOwner} />
-          </Row>
-        )}
+        ) : null}
         <Row {...row("claude")}>
           <ClaudeCard base={base} url={url} use={use} claudeKey={claudeKey} isOwner={isOwner} showUse={!isOwner} />
         </Row>

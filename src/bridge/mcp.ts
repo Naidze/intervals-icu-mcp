@@ -3,8 +3,7 @@
 import { credOf } from "../credentials.js";
 import { handleRpc } from "../mcprpc.js";
 import type { Env } from "../types.js";
-import { findMember, saveMemberToken } from "../users.js";
-import { openSecret } from "../util.js";
+import { findMember, saveMemberToken, takeGarminKey } from "../users.js";
 import type { McpLink } from "./links.js";
 
 export const mcpLink = (env: Env): McpLink => ({
@@ -13,9 +12,12 @@ export const mcpLink = (env: Env): McpLink => ({
   async member(athleteId) {
     const m = await findMember(env, athleteId);
     if (!m) return null;
-    const { name, scope, tokenSavedAt, garminKey, garminSavedAt } = m.rec;
+    const { name, scope, tokenSavedAt } = m.rec;
     const cred: any = await credOf(env, m.rec);
-    return { name, accessToken: cred?.token, apiKey: typeof cred === "string" ? cred : undefined, scope, tokenSavedAt, garminKey: garminKey && (await openSecret(env, garminKey)), garminSavedAt };
+    return { name, accessToken: cred?.token, apiKey: typeof cred === "string" ? cred : undefined, scope, tokenSavedAt };
+  },
+  async keepGarminKey(athleteId, theirs) {
+    await takeGarminKey(env, athleteId, theirs);
   },
   async members() {
     const out = [];

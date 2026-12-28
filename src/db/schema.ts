@@ -12,7 +12,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 
 // The key columns of each table, in order.
 export const TABLES = {
-  accounts: ["rider_id"], // a rider's Intervals.icu access and own Garmin / Anthropic keys (encrypted)
+  accounts: ["rider_id"], // a rider's Intervals.icu access and own Anthropic key (encrypted)
   sessions: ["session_hash"], // Watts Next sign-ins
   plans: ["rider_id"],
   chats: ["rider_id"], // coach chat, last 20 messages

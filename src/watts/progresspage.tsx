@@ -227,21 +227,12 @@ const FitHero = ({ eyebrow, words, now }: { eyebrow: Child; words: { title: stri
 
 // ---- your numbers ----
 
-// Training status (Watts Next's estimate from Garmin data), then a row per number.
+// A row per number.
 export function Numbers({ series = [], snap, note = "", weight = null, pace = null }: { series?: Fit[]; snap: any; note?: string; weight?: Child; pace?: any }) {
-  const now = series[series.length - 1], vo2 = snap?.vo2, st = snap?.status;
+  const now = series[series.length - 1], vo2 = snap?.vo2;
   const form = now && !Number.isNaN(now.form) && now.atl != null ? Math.round(now.form) : null;
   return (
     <>
-      {st ? (
-        <div class="actrow" id="status">
-          <span>
-            <b>Training status</b>
-            <small>{st.text ? `${st.text} ` : ""}Estimated from your Garmin data.</small>
-          </span>
-          <b class="gpos">{st.label}</b>
-        </div>
-      ) : null}
       {form != null ? (
         <Metric id="form" name="Form" sub="Fitness minus fatigue" v={signed(form)}>
           <FormChart series={series} note={note} />
@@ -251,7 +242,6 @@ export function Numbers({ series = [], snap, note = "", weight = null, pace = nu
       {pace ? <Metric id="pace" name="Threshold pace" sub="From Intervals.icu" v={fmtPace(paceAt(100, pace))} u="/km" /> : null}
       {vo2?.bike != null ? <Metric id="vo2" name="VO2max" sub="Garmin, on the bike" v={String(Math.round(vo2.bike))} spark={<Spark vals={(vo2.trend || []).map((p: any) => p[1])} />} /> : null}
       {vo2?.run != null ? <Metric id="vo2run" name={vo2.bike != null ? "VO2max, running" : "VO2max"} sub="Garmin, running" v={String(Math.round(vo2.run))} /> : null}
-      {snap?.hr?.lthr ? <Metric id="lthr" name="LTHR" sub="Threshold heart rate" v={String(snap.hr.lthr)} u="bpm" /> : null}
     </>
   );
 }
@@ -320,7 +310,7 @@ export async function progressPage({ base, owner, athlete, years }: any, plan: a
       {weeks.length ? <WeekBars weeks={weeks} label="Planned and actual weekly load" /> : <p class="note">Your first week hasn't started yet.</p>}
       {notes.length ? <p class="note sm">{notes.join(" ")}</p> : null}
       <h2>Your numbers</h2>
-      {snap?.vo2 || snap?.status || snap?.hr?.lthr ? <GarminBy /> : null}
+      {snap?.vo2 ? <GarminBy /> : null}
       <Numbers series={series} snap={snap} note="Fitness should climb through base and build, then form rises in the taper." weight={<WeightRows wellness={wellness} from={weightFrom} today={today} ftp={runPlan ? null : ftpNow} />} />
       <ProfileRow base={base} run={runPlan} />
       <YearRow base={base} today={today} years={years} />
@@ -397,7 +387,7 @@ export async function dailyProgressPage({ base, owner, athlete, years }: any, to
       )}
       {other ? <p class="note sm">You also did {count(other, "other session")}.</p> : null}
       <h2>Your numbers</h2>
-      {snap?.vo2 || snap?.status || snap?.hr?.lthr ? <GarminBy /> : null}
+      {snap?.vo2 ? <GarminBy /> : null}
       <Numbers series={series} snap={snap} pace={paceNow} note="Fitness climbs when you train steadily week after week. A dip in form after hard days is normal." weight={<WeightRows wellness={wellness} from={first} today={today} ftp={athlete?.ftp} />} />
       {rides || runs ? <ProfileRow base={base} run={!rides} /> : null}
       <YearRow base={base} today={today} years={years} />

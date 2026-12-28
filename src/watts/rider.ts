@@ -12,10 +12,10 @@ import { dropBackups } from "../db/backup.js";
 import { report } from "./alerts.js";
 import { endAllSessions } from "./auth.js";
 import { sealRecord, withCred } from "../credentials.js";
-import { accountKey, forgetGarminToken, isOwner, readAccount, riderPrefix, updateAccount } from "./account.js";
+import { accountKey, isOwner, readAccount, riderPrefix, updateAccount } from "./account.js";
 import { updateRecord } from "./record.js";
 import { disconnectGarmin } from "./garminlink.js";
-import { garminOffSince, withoutGarmin } from "./garminoff.js";
+import { dropGarminKey, forgetGarminToken } from "./garminkeys.js";
 import { openSecret, sealSecret } from "../util.js";
 import { ownerClaudeKey } from "./claude.js";
 import type { Day, Env } from "../types.js";
@@ -74,13 +74,12 @@ export async function deleteRiderData(env: Env, riderId: string) {
 // members: signing in to Watts Next saves their record.
 export async function riderRecord(env: Env, athleteId: any) {
   if (!athleteId) return null;
-  const [saved, off] = await Promise.all([readAccount(env, athleteId), garminOffSince(env)]);
-  const rec = await fromConnector(env, String(athleteId), saved);
-  return hasAccess(rec) ? withoutGarmin(env, await withCred(env, rec, accountKey(athleteId)), off) : null;
+  const id = String(athleteId), rec = await dropGarminKey(env, id, await fromConnector(env, id, await readAccount(env, id)));
+  return hasAccess(rec) ? withCred(env, rec, accountKey(id)) : null;
 }
 const hasAccess = (rec: any) => !!(rec?.accessToken || rec?.apiKey);
 
-// Watts Next used to read some records from the connector: the owner's (access and Garmin key), and those of riders who
+// Watts Next used to read some records from the connector: the owner's, and those of riders who
 // signed in before Watts Next kept its own. They're copied here once; fromConnector: when that was done.
 async function fromConnector(env: Env, id: string, rec: any) {
   const owner = !rec?.fromConnector && (await isOwner({ athleteId: id }, env));
@@ -91,20 +90,22 @@ async function fromConnector(env: Env, id: string, rec: any) {
   const newer = (a: any, b: any) => String(a || "") > String(b || "");
   const out = { ...(rec || { name: m!.name, athleteId: id }), fromConnector: new Date().toISOString() };
   if (m && hasAccess(m) && (!hasAccess(rec) || newer(m.tokenSavedAt, rec.savedAt))) Object.assign(out, { accessToken: m.accessToken, apiKey: m.apiKey, scope: m.scope, savedAt: m.tokenSavedAt });
-  if (m?.garminKey && (!rec?.garminKey || newer(m.garminSavedAt, rec.garminSavedAt))) Object.assign(out, { garminKey: m.garminKey, garminSavedAt: m.garminSavedAt });
   const sealed = await sealRecord(env, out);
   await env.USERS.put(accountKey(id), JSON.stringify(sealed)).catch((e: any) => console.log("account not copied:", String(e?.message || e)));
   return sealed;
 }
 
-// email: where to send a new rider's "You're in" email. Signing in again keeps the rider's consent, their own Garmin and Anthropic keys, and the address for the "You're in" email (mail.ts).
+// email: where to send a new rider's "You're in" email. Signing in again keeps the rider's consent, their Garmin connection and Anthropic key, and the address for the "You're in" email (mail.ts).
 export async function saveRiderRecord(env: Env, athleteId: string, name: any, accessToken: any, scope = "", email: string | null = null) {
   const token = await sealSecret(env, accessToken), mail = email ? await sealSecret(env, email) : null;
   await updateRecord(env, accountKey(athleteId), (prev) => ({
     name: String(name || athleteId).slice(0, 80), athleteId, accessToken: token, scope, savedAt: new Date().toISOString(),
     ...(prev?.fromConnector ? { fromConnector: prev.fromConnector } : {}),
     ...(prev?.garminLink ? { garminLink: prev.garminLink } : {}),
+    // A key from before (garminkeys.ts) that still has to go to the connector.
     ...(prev?.garminKey ? { garminKey: prev.garminKey, garminSavedAt: prev.garminSavedAt } : {}),
+    ...(prev?.hadGarminKey ? { hadGarminKey: true } : {}),
+    ...(prev?.garminMail ? { garminMail: prev.garminMail } : {}),
     ...(mail ? { approvalEmail: mail, approvalEmailAt: new Date().toISOString() } : prev?.approvalEmail ? { approvalEmail: prev.approvalEmail, approvalEmailAt: prev.approvalEmailAt } : {}),
     ...(prev?.consent ? { consent: prev.consent } : {}),
     ...(prev?.anthropicKey ? { anthropicKey: prev.anthropicKey, anthropicSavedAt: prev.anthropicSavedAt } : {}),
