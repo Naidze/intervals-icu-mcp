@@ -26,11 +26,14 @@ graphics chip needs differs: the website draws with WebGL (`src/watts/figure/rea
   Choose the Release scheme and your iPhone, then press Run.
 - Android: take `watts-next.apk` from the newest full run of the "app" workflow on GitHub.
 
+`react-native-reanimated`, `-worklets` and `-gesture-handler` aren't used by the app's own code. expo-router brings them along, and they are
+listed in `package.json` to hold them at the versions this Expo SDK is made for: newer ones don't build on Android.
+
 `ios/` and `android/` are made by `expo prebuild` and not kept in the repository.
 
 ## Check a change
 
-- `npm run typecheck`
+- `npm run typecheck`, and `npm run versions` after adding or updating a package
 - `node app/tools/compare.mjs out.png goblet` (from the repository's root) puts the website's athlete and the app's side by side.
 - The "app" workflow checks the types and the bundle on every push. After a merge, or when started by hand, it also builds both apps,
   opens them on a pretend phone and photographs them (about 15 minutes).
