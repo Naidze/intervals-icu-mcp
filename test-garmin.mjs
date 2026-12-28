@@ -43,7 +43,10 @@ globalThis.fetch = async (url, init = {}) => {
   if (!/garmin\.com/.test(url)) return Response.json([]);
   if (down) return new Response("no", { status: 500 });
   if (url === "https://diauth.garmin.com/di-oauth2-service/oauth/token") return Response.json({ access_token: "ACCESS" + ++made, refresh_token: "REFRESH" + made, expires_in: 86400 });
-  if (url.includes("/rest/backfill/")) return new Response(null, { status: history(url.match(/backfill\/(\w+)/)[1]) });
+  if (url.includes("/rest/backfill/")) {
+    const status = history(url.match(/backfill\/(\w+)/)[1]);
+    return new Response(status === 412 ? '{"errorMessage":"[id]Access denied for x required HISTORICAL_DATA_EXPORT"}' : null, { status });
+  }
   if (url.endsWith("/user/id")) return Response.json({ userId: garminUser });
   if (url.endsWith("/user/permissions")) return Response.json(["ACTIVITY_EXPORT", "HEALTH_EXPORT"]);
   if (url.endsWith("/user/registration") && init.method === "DELETE") return new Response(null, { status: busy-- > 0 ? 503 : 204 });
@@ -215,8 +218,12 @@ for (const withDb of [true, false]) {
     assert((await left()) === "hrv" && (await html()).includes("Try again"), "what was too much at once is left to ask for again; what it sent before isn't");
     calls = [];
     history = () => 412;
+    const log = console.log, told = [];
+    console.log = (...x) => told.push(x.join(" "));
     await post();
+    console.log = log;
     assert(asked().length === 1 && (await html()).includes("Historical Data"), "not allowed: Settings says where to turn it on");
+    assert(!told.length, "and the owner gets no error about it");
     history = () => 202;
     await post();
     assert((await left()) === "" && !(await html()).includes('action="/garmin/history"') && (await html()).includes("sending your last 30 days"), "all asked for: no button any more");
