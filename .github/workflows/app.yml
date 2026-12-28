@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: app-${{ github.ref }}
+  group: app-${{ github.ref }}-${{ github.event_name }} # a build started by hand leaves the push's check alone
   cancel-in-progress: true
 env:
   EXPO_NO_TELEMETRY: 1
