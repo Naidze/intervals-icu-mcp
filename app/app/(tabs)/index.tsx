@@ -7,7 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { Moment, TodayData, WorkoutData } from "../../../src/watts/apptypes";
 import { SITE } from "../../lib/api";
 import { samples, useToday } from "../../lib/today";
-import { useTheme } from "../../theme";
+import { painted, useTheme } from "../../theme";
 import { Feel } from "../../ui/feel";
 import { useGo } from "../../lib/go";
 import { Graph, HeroGraph, Legend } from "../../ui/graph";
@@ -20,12 +20,14 @@ import { Debrief, Result } from "../../ui/score";
 import { Besides, OfferRow, Tip } from "../../ui/session";
 import { SportSign } from "../../ui/sign";
 import { Credit, Head, Numbers, Score, Stats, Trouble, Wait, WorkoutFolds } from "../../ui/workout";
+import { Reasons } from "../../ui/blocks";
 import { Choice } from "../../ui/choice";
 import { Zones } from "../../ui/zones";
 
 type Send = ReturnType<typeof useToday>["send"];
 
 export default function Today() {
+  const router = useRouter();
   const t = useTheme(), { day, setDay, busy, updating, trouble, clear, load, send, isSample } = useToday();
   const asked = useLocalSearchParams<{ moment?: Moment }>().moment;
   const [pulled, setPulled] = useState(false);
@@ -42,8 +44,10 @@ export default function Today() {
     } else setPick({ key, to });
   };
   useEffect(() => {
-    if (isSample && asked) go(asked);
-  }, [isSample, asked]);
+    if (!asked || !plan) return;
+    go(asked);
+    if (!isSample) router.setParams({ moment: undefined });
+  }, [isSample, asked, !!plan]);
   const pull = async () => {
     setPulled(true);
     await load();
@@ -257,29 +261,20 @@ function CheckIn({ d, send, busy, trouble }: { trouble: string; d: TodayData; se
       {stats.length ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", borderRadius: 12, overflow: "hidden", backgroundColor: t.card, borderWidth: 1, borderColor: t.line }}>
           {stats.map((s, i) => (
-            <View key={s.id} accessible style={{ width: "33.33%", minHeight: 50, justifyContent: "space-between", paddingHorizontal: 10, paddingVertical: 6, borderLeftWidth: i % 3 ? 1 : 0, borderTopWidth: i > 2 ? 1 : 0, borderColor: t.line }}>
+            <Pressable key={s.id} onPress={() => go(s.open || "/readiness")} accessibilityRole="link" accessibilityLabel={`${s.name} ${s.value} ${s.unit}`} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, width: "33.33%", minHeight: 50, justifyContent: "space-between", paddingHorizontal: 10, paddingVertical: 6, borderLeftWidth: i % 3 ? 1 : 0, borderTopWidth: i > 2 ? 1 : 0, borderColor: t.line })}>
               <T kind="small" numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ fontSize: 11.5, lineHeight: 15 }}>{s.name}</T>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1 }}>
                   <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: s.tone === "good" ? t.zones[2] : s.tone === "bad" ? t.zones[4] : t.muted }} />
                   <T kind="strong" maxFontSizeMultiplier={1.15} numberOfLines={1} style={{ flexShrink: 1, lineHeight: 20, fontWeight: "700" }}>{s.value}<T kind="small" maxFontSizeMultiplier={1.15} style={{ fontSize: 11, fontWeight: "500" }}> {s.unit}</T></T>
                 </View>
-                {s.stages ? <Stages of={s.stages} /> : s.line ? <Spark of={s.line} color={{ sleep: t.zones[1], hrv: t.accent, rhr: t.hr, load: t.zones[4] }[s.id] || t.ink} /> : null}
+                {s.stages ? <Stages of={s.stages} /> : s.line ? <Spark of={s.line} color={painted(t, s.paint || "ink")} /> : null}
               </View>
-            </View>
+            </Pressable>
           ))}
         </View>
       ) : null}
-      {reasons.length ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 }}>
-          {reasons.map((r) => (
-            <View key={r.text} style={{ flexDirection: "row", gap: 4, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 99, backgroundColor: t.soft }}>
-              <T kind="small" color={r.good ? t.accent : t.zones[5]} accessibilityLabel={r.good ? "Good:" : "Holds you back:"}>{r.good ? "↑" : "↓"}</T>
-              <T kind="small" color={t.ink} style={{ flexShrink: 1 }}>{r.text}</T>
-            </View>
-          ))}
-        </View>
-      ) : null}
+      <Reasons of={reasons} />
       {notes.map((n) => <T key={n} kind="small" style={{ marginTop: 8 }}>{n}</T>)}
       <Section style={{ marginTop: 14, paddingVertical: 12, flexDirection: "row", alignItems: "center", gap: 16 }}>
         <T kind="small" style={{ flex: 1 }}>{updated ? `Updated ${updated}. ` : ""}{c.sleeps ? "New training on Intervals.icu?" : "New sleep or HRV data?"}{stats.length ? <T kind="small" color={t.accent} accessibilityRole="link" onPress={() => go("/readiness")} style={{ fontWeight: "600" }}>{" All\u00a0details"}</T> : null}</T>

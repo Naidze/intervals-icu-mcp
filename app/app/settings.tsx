@@ -3,16 +3,15 @@
 import Constants from "expo-constants";
 import { useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import type { SettingsData } from "../../../src/watts/apptypes";
-import { useGo } from "../../lib/go";
-import { useSettings } from "../../lib/plan";
-import { SAMPLE, useSession } from "../../lib/session";
-import { useTheme, zone } from "../../theme";
-import { ActionRow, Button, Heading, PAD, Section, T } from "../../ui/parts";
-import { Trouble } from "../../ui/workout";
+import type { SettingsData } from "../../src/watts/apptypes";
+import { useGo } from "../lib/go";
+import { useSettings } from "../lib/plan";
+import { SAMPLE, useSession } from "../lib/session";
+import { useTheme, zone } from "../theme";
+import { ActionRow, Button, Heading, PAD, Section, T } from "../ui/parts";
+import { Trouble } from "../ui/workout";
 
-export default function Account() {
+export default function Settings() {
   const t = useTheme(), { token, leave } = useSession(), { data, busy, trouble, clear, load } = useSettings(), go = useGo(), sample = token === SAMPLE, [pulled, setPulled] = useState(false);
   const out = () => (sample ? leave() : Alert.alert("Sign out?", "Your plan and data stay on Watts Next.", [{ text: "Cancel", style: "cancel" }, { text: "Sign out", style: "destructive", onPress: leave }]));
   const pull = async () => {
@@ -21,9 +20,9 @@ export default function Account() {
     setPulled(false);
   };
   return (
-    <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: t.bg }}>
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Trouble text={trouble} onClose={clear} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: 20, paddingBottom: 110 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: 8, paddingBottom: 60 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
         {data?.state === "plan" ? <T kind="note" style={{ marginBottom: 4 }}>{data.who}</T> : null}
         <T kind="title" accessibilityRole="header">Settings</T>
         {data?.state === "plan" ? data.groups.map((g) => (
@@ -37,7 +36,7 @@ export default function Account() {
         <ActionRow title="Terms and privacy" text="What you agree to, and what happens with your data." side={<View style={{ flexDirection: "row", gap: 8 }}><Button label="Terms" onPress={() => go("/terms")} /><Button label="Privacy" onPress={() => go("/privacy")} /></View>} />
         <Section><T kind="small">Most settings open on watts-next.cc. This is version {Constants.expoConfig?.version} of the app.</T></Section>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 

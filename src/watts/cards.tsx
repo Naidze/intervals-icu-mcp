@@ -25,23 +25,23 @@ import { gymDone } from "./gym.js";
 // riders without one): left out (why, and "Count it"),
 // or a hole the watch left / a bad night reading, with "Leave out". Nothing when the night looks fine.
 const NIGHT_REASON = /resting HR|HRV|sleep|Body Battery/i;
+/** What to offer about last night's data; ignore: leaving it out, or counting it again. */
+export function nightOffer(r: any): { text: string; ignore: boolean; button: string } | null {
+  const n = r?.night || {}, offer = (text: string, ignore = true) => ({ text, ignore, button: ignore ? "Leave out" : "Count it" });
+  if (n.ignored) return offer(`${n.choice ? "" : nightText(n.auto) + " "}Last night is left out of readiness.`, false);
+  if (n.auto) return offer(`${nightText(n.auto)} Leave last night out?`);
+  return (r?.reasons || []).some((x: any) => x.delta < 0 && NIGHT_REASON.test(x.text)) ? offer("Watch data wrong last night?") : null;
+}
 export function NightRow({ r, base, back = "" }: { r: any; base: string; back?: string }) {
-  const n = r.night || {};
-  const badNight = (r.reasons || []).some((x: any) => x.delta < 0 && NIGHT_REASON.test(x.text));
-  let text = "", ignore = true;
-  if (n.ignored) {
-    text = `${n.choice ? "" : nightText(n.auto) + " "}Last night is left out of readiness.`;
-    ignore = false;
-  } else if (n.auto) text = `${nightText(n.auto)} Leave last night out?`;
-  else if (badNight) text = "Watch data wrong last night?";
-  if (!text) return null;
+  const o = nightOffer(r);
+  if (!o) return null;
   return (
     <form method="post" action={`${base}/night`} class="refresh night" data-busy={JSON.stringify(BUSY_NIGHT)}>
-      <input type="hidden" name="ignore" value={ignore ? "1" : "0"} />
+      <input type="hidden" name="ignore" value={o.ignore ? "1" : "0"} />
       {back ? <input type="hidden" name="back" value={back} /> : null}
-      <span class="note">{text}</span>
+      <span class="note">{o.text}</span>
       <button class="ghost small" type="submit">
-        {ignore ? "Leave out" : "Count it"}
+        {o.button}
       </button>
     </form>
   );
@@ -112,11 +112,17 @@ document.addEventListener('pointerdown',function(e){if(!r.contains(e.target))hid
 export const TssTip = () => (
   <button type="button" class="info" popovertarget="tss-pop" aria-label="What is TSS?">i</button>
 );
+export const TSS_WORDS = {
+  title: "What is TSS?",
+  text: [
+    "Training Stress Score: how much a ride takes out of you, from how long and how hard it is. TSS = hours × IF² × 100, where IF (intensity factor) is your normalised power ÷ FTP. An hour flat out at FTP is 100; an hour easy at 65% of FTP is about 42.",
+    "A planned workout's target TSS comes from its steps. A finished ride's TSS comes from Intervals.icu, from your power. Without power, Intervals.icu estimates it from heart rate, and strength sessions show a heart-rate load.",
+  ],
+};
 export const TssPop = () => (
   <div id="tss-pop" popover class="pop">
-    <b>What is TSS?</b>
-    <p>Training Stress Score: how much a ride takes out of you, from how long and how hard it is. TSS = hours × IF² × 100, where IF (intensity factor) is your normalised power ÷ FTP. An hour flat out at FTP is 100; an hour easy at 65% of FTP is about 42.</p>
-    <p>A planned workout's target TSS comes from its steps. A finished ride's TSS comes from Intervals.icu, from your power. Without power, Intervals.icu estimates it from heart rate, and strength sessions show a heart-rate load.</p>
+    <b>{TSS_WORDS.title}</b>
+    {TSS_WORDS.text.map((x) => <p>{x}</p>)}
     <button type="button" class="ghost small" popovertarget="tss-pop" popovertargetaction="hide">Got it</button>
   </div>
 );

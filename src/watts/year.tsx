@@ -205,12 +205,11 @@ export async function pastYearsPage({ base, owner }: any, today: string) {
 
 /** The rows on Progress: the year on offer in December and January, and the past years all year round. Each only when
  *  there's enough training behind it. */
-export const YearRow = ({ base, today, years }: { base: string; today: string; years?: Years | null }) => {
+export const yearRows = (today: string, years?: Years | null) => {
   const list = years?.list || [], y = list.find((x) => x === recapYear(today));
-  return (
-    <>
-      {y ? <ActRow title={`Your ${y}`} sub="Your year as a story, and what type of athlete you were." button="Open" label={`Open your ${y}`} href={`${base}/year/${y}`} /> : null}
-      {list.some((x) => x < Number(today.slice(0, 4))) ? <ActRow title="Past years" sub="Look back on any earlier year." button="Open" label="Open past years" href={`${base}/year`} /> : null}
-    </>
-  );
+  return [
+    ...(y ? [{ title: `Your ${y}`, sub: "Your year as a story, and what type of athlete you were.", button: "Open", label: `Open your ${y}`, path: `/year/${y}` }] : []),
+    ...(list.some((x) => x < Number(today.slice(0, 4))) ? [{ title: "Past years", sub: "Look back on any earlier year.", button: "Open", label: "Open past years", path: "/year" }] : []),
+  ];
 };
+export const YearRow = ({ base, today, years }: { base: string; today: string; years?: Years | null }) => <>{yearRows(today, years).map(({ path, ...x }) => <ActRow {...x} href={base + path} />)}</>;

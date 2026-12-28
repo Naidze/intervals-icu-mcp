@@ -18,8 +18,8 @@ import { garminSkeleton } from "./skeleton.js";
 import { NoBody, asksFirst, bodyIn, noNights } from "./wear.js";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
-const hm = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m`;
-const dShort = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+export const hm = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m`;
+export const dShort = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const clockAt = (ms: number) => new Date(ms).toISOString().slice(11, 16);
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : "");
 
@@ -30,7 +30,7 @@ const hrvWord = (h: any) => cap(hrvVerdict(h)?.text || "");
 const dayGap = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 // One value per day for the n days up to `to`, null where there's no row: [[date, value, ...]] by date, so missing
 // days stay empty in the small graphs instead of the nights either side sitting next to each other.
-const byDay = (rows: any[], to: string, n = 14, k = 1) => {
+export const byDay = (rows: any[], to: string, n = 14, k = 1) => {
   const m = new Map(rows.map((r) => [r[0], r[k]]));
   return Array.from({ length: n }, (_, i) => m.get(addDays(to, i - n + 1)) ?? null);
 };
@@ -48,16 +48,16 @@ export function sparkLines(vals: (number | null)[]) {
   });
   return out;
 }
-// Polyline point strings for [x, y, date] points, split where more than one day is missing in between.
-const segs = (pts: [number, number, string][]) => {
-  const out: string[][] = [];
+/** Points with their date, in pieces: split where more than one day is missing in between. */
+export const linePieces = <P extends { d: string }>(pts: P[]) => {
+  const out: P[][] = [];
   pts.forEach((p, i) => {
-    if (!i || dayGap(pts[i - 1][2], p[2]) > 2) out.push([]);
-    out[out.length - 1].push(`${r1(p[0])},${r1(p[1])}`);
+    if (!i || dayGap(pts[i - 1].d, p.d) > 2) out.push([]);
+    out[out.length - 1].push(p);
   });
-  return out.map((s) => s.join(" "));
+  return out;
 };
-const STAGES = ["deep", "light", "rem", "awake"] as const;
+export const STAGES = ["deep", "light", "rem", "awake"] as const;
 
 // ---------- small graphs for the tiles ----------
 export function Spark({ vals, cls = "" }: { vals: (number | null)[]; cls?: string }) {
@@ -89,47 +89,47 @@ const BB_EV: Record<string, [string, string, string]> = {
   stress: ["stressband", "Stress", "z5"],
   recovery: ["restband", "Rest", "z1"],
 };
-const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0");
+export const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0");
+/** What the Body Battery graph shows over its 24 hours; places across are from 0 to 1. */
+export function bbFrame(bb: any) {
+  const span = 24 * 60, at = (m: number) => Math.min(span, Math.max(0, m)) / span;
+  // Events: Garmin's own (sleep, activities, stress, rest), each with its charge or drain. Older snapshots have
+  // only the sleep window and the activity list's rides.
+  const list: any[] = (bb.ev || []).filter((e: any[]) => BB_EV[e[0]] && e[2] > 0 && e[1] < span);
+  if (!list.some((e) => e[0] === "sleep") && bb.sleep && bb.sleep[1] > 0) list.push(["sleep", bb.sleep[0], bb.sleep[1], bb.overnight]);
+  for (const a of bb.acts || []) if (a[1] > 0 && a[0] < span && !list.some((e) => e[0] === "activity" && e[1] < a[1] && e[2] > a[0])) list.push(["activity", a[0], a[1], null]);
+  list.sort((a, b) => a[1] - b[1]);
+  // Labels over each band ("Sleep +65", "−13") in % of the width, pushed apart so close ones don't overlap.
+  let lastEnd = -Infinity;
+  const events = list.map(([kind, from, to, change]) => {
+    const [band, name, swatch] = BB_EV[kind], x0 = at(from), x1 = at(to);
+    const txt = kind === "sleep" || kind === "nap" ? `${name}${change != null ? " " + signed(change) : ""}` : change ? signed(change) : "";
+    const w = txt.length * 2;
+    let l = Math.min(99 - w, Math.max(1, ((x0 + x1) / 2) * 100 - w / 2));
+    if (l < lastEnd + 1) l = lastEnd + 1;
+    const fits = !!txt && l + w <= 100;
+    if (fits) lastEnd = l + w;
+    return { kind: kind as string, band, name, swatch, x0, x1, label: fits ? { text: txt, left: r1(l) } : null, time: `${clockAt(bb.start + from * 60e3)}–${clockAt(bb.start + to * 60e3)}`, change: change != null ? signed(change) : "–" };
+  });
+  // Hour labels every 6 h at whole local hours; one too close to an edge is left out.
+  const hours: { x: number; text: string }[] = [];
+  const firstH = Math.ceil(((bb.start / 60e3) % 1440) / 360) * 360 - ((bb.start / 60e3) % 1440);
+  for (let m = firstH; m <= span; m += 360) if (m > 70 && m < span - 70) hours.push({ x: m / span, text: clockAt(bb.start + m * 60e3).slice(0, 2) + ":00" });
+  const points = (bb.points as number[][]).map(([m, v], i) => ({ x: m / span, v, time: clockAt(bb.start + m * 60e3), dot: !(i === 0 && bb.edge) }));
+  return { events, hours, points };
+}
+export const BB_LABEL = "Body Battery, last 24 hours";
 // The big graph at the top: Body Battery over the last 24 hours, edge to edge on a phone. The drawing stretches to the
 // width; its labels (events above, hours below) are HTML, so they keep their size.
 function BbGraph({ bb }: { bb: any }) {
-  const span = 24 * 60, x = (m: number) => r1((m / span) * W), y = (v: number) => r1(100 - v * 0.84);
-  const clip = (e: number[]) => [Math.max(0, e[0]), Math.min(span, e[1])];
-  const pts = bb.points.map((p: number[]) => `${x(p[0])},${y(p[1])}`);
-  const area = `M${x(bb.points[0][0])},100 L${pts.join(" L")} L${x(bb.points[bb.points.length - 1][0])},100 Z`;
-  // Events: Garmin's own (sleep, activities, stress, rest), each with its charge or drain. Older snapshots have
-  // only the sleep window and the activity list's rides.
-  const ev: any[] = (bb.ev || []).filter((e: any[]) => BB_EV[e[0]] && e[2] > 0 && e[1] < span);
-  if (!ev.some((e) => e[0] === "sleep") && bb.sleep && bb.sleep[1] > 0) ev.push(["sleep", bb.sleep[0], bb.sleep[1], bb.overnight]);
-  for (const a of bb.acts || []) if (a[1] > 0 && a[0] < span && !ev.some((e) => e[0] === "activity" && e[1] < a[1] && e[2] > a[0])) ev.push(["activity", a[0], a[1], null]);
-  ev.sort((a, b) => a[1] - b[1]);
-  // Labels over each band ("Sleep +65", "−13") in % of the width, pushed apart so close ones don't overlap.
-  let lastEnd = -Infinity;
-  const labels = ev.map((e) => {
-    const [s0, s1] = clip([e[1], e[2]]);
-    const txt = e[0] === "sleep" || e[0] === "nap" ? `${BB_EV[e[0]][1]}${e[3] != null ? " " + signed(e[3]) : ""}` : e[3] ? signed(e[3]) : "";
-    const w = txt.length * 2;
-    let l = Math.min(99 - w, Math.max(1, ((s0 + s1) / 2 / span) * 100 - w / 2));
-    if (l < lastEnd + 1) l = lastEnd + 1;
-    if (!txt || l + w > 100) return null;
-    lastEnd = l + w;
-    return <b class={`ev-${e[0]}`} style={`left:${r1(l)}%`}>{txt}</b>;
-  });
-  // Hour labels every 6 h at whole local hours; one too close to an edge is left out.
-  const ticks: number[] = [];
-  const firstH = Math.ceil(((bb.start / 60e3) % 1440) / 360) * 360 - ((bb.start / 60e3) % 1440);
-  for (let m = firstH; m <= span; m += 360) if (m > 70 && m < span - 70) ticks.push(m);
+  const { events, hours, points } = bbFrame(bb), y = (v: number) => r1(100 - v * 0.84);
+  const pts = points.map((p) => `${r1(p.x * W)},${y(p.v)}`);
+  const area = `M${r1(points[0].x * W)},100 L${pts.join(" L")} L${r1(points[points.length - 1].x * W)},100 Z`;
   // Hover: each of Garmin's points, and each event with its time and charge or drain.
-  const hov = [
-    ...bb.points.map((p: any) => ({ x: p[0] / span, t: clockAt(bb.start + p[0] * 60e3), r: [["Body Battery", String(p[1]), "z2"]] })),
-    ...ev.map((e) => {
-      const [s0, s1] = clip([e[1], e[2]]);
-      return { x: (s0 + s1) / 2 / span, t: `${clockAt(bb.start + e[1] * 60e3)}–${clockAt(bb.start + e[2] * 60e3)}`, r: [[BB_EV[e[0]][1], e[3] != null ? signed(e[3]) : "–", BB_EV[e[0]][2]]] };
-    }),
-  ].sort((a, b) => a.x - b.x);
+  const hov = [...points.map((p) => ({ x: p.x, t: p.time, r: [["Body Battery", String(p.v), "z2"]] })), ...events.map((e) => ({ x: (e.x0 + e.x1) / 2, t: e.time, r: [[e.name, e.change, e.swatch]] }))].sort((a, b) => a.x - b.x);
   return (
     <div class="bbgraph" id="bb">
-      <p class="note">Body Battery, last 24 hours</p>
+      <p class="note">{BB_LABEL}</p>
       <Hover pts={hov}>
         <svg viewBox={`0 0 ${W} 100`} preserveAspectRatio="none" role="img" aria-label="Body Battery over the last 24 hours">
           <defs>
@@ -138,31 +138,33 @@ function BbGraph({ bb }: { bb: any }) {
               <stop offset="1" class="bbg1" />
             </linearGradient>
           </defs>
-          {ev.map((e) => {
-            const [s0, s1] = clip([e[1], e[2]]);
-            return <rect x={x(s0)} y="0" width={Math.max(2, r1(x(s1) - x(s0)))} height="100" class={BB_EV[e[0]][0]} />;
-          })}
+          {events.map((e) => <rect x={r1(e.x0 * W)} y="0" width={Math.max(2, r1(r1(e.x1 * W) - r1(e.x0 * W)))} height="100" class={e.band} />)}
           <path d={area} fill="url(#bbg)" />
           <polyline points={pts.join(" ")} class="bbline" />
           {/* A zero-length line with round ends: a dot that stays round when the drawing stretches. */}
-          {bb.points.map((p: number[], i: number) => (i === 0 && bb.edge ? null : <path d={`M${x(p[0])},${y(p[1])}h0`} class="bbdot" />))}
+          {points.map((p) => (p.dot ? <path d={`M${r1(p.x * W)},${y(p.v)}h0`} class="bbdot" /> : null))}
         </svg>
-        {labels}
+        {events.map((e) => (e.label ? <b class={`ev-${e.kind}`} style={`left:${e.label.left}%`}>{e.label.text}</b> : null))}
       </Hover>
       <div class="bbx" aria-hidden="true">
-        {ticks.map((m) => (
-          <span style={`left:${r1((m / span) * 100)}%`}>{clockAt(bb.start + m * 60e3).slice(0, 2)}:00</span>
+        {hours.map((h) => (
+          <span style={`left:${r1(h.x * 100)}%`}>{h.text}</span>
         ))}
       </div>
     </div>
   );
 }
-// The note's key: only the kinds of band the chart shows.
-function BbKey({ bb }: { bb: any }) {
+/** The kinds of band the chart shows, for the note's key. */
+export function bbKinds(bb: any) {
   const has = new Set((bb.ev || []).map((e: any[]) => (e[0] === "nap" ? "sleep" : e[0])));
   if (bb.sleep) has.add("sleep");
   if ((bb.acts || []).length) has.add("activity");
-  const k = ([["sleep", "sleepk", "sleep"], ["activity", "actk", "activity"], ["stress", "stressk", "stress"], ["recovery", "restk", "rest"]] as const).filter((x) => has.has(x[0]));
+  return ([["sleep", "sleepk", "sleep"], ["activity", "actk", "activity"], ["stress", "stressk", "stress"], ["recovery", "restk", "rest"]] as const).filter((x) => has.has(x[0]));
+}
+export const BB_NOTE = "The Body Battery graph's dots are Garmin's readings, one every quarter of an hour.";
+export const bbKeyEnd = (kinds: number) => (kinds > 1 ? ", with what each charged or drained." : ", with what it charged or drained.");
+function BbKey({ bb }: { bb: any }) {
+  const k = bbKinds(bb);
   if (!k.length) return null;
   return (
     <>
@@ -173,18 +175,18 @@ function BbKey({ bb }: { bb: any }) {
           <span class={`evk ${x[1]}`}>{x[2]}</span>
         </>
       ))}
-      {k.length > 1 ? ", with what each charged or drained." : ", with what it charged or drained."}
+      {bbKeyEnd(k.length)}
     </>
   );
 }
+export const STAGE_NAMES = [["deep", "Deep"], ["light", "Light"], ["rem", "REM"], ["awake", "Awake"]] as const;
 function SleepStages({ n }: { n: any }) {
   const tot = n.deep + n.light + n.rem + n.awake || 1;
-  const seg = [["deep", "Deep"], ["light", "Light"], ["rem", "REM"], ["awake", "Awake"]];
   return (
     <>
       <StageBar n={n} />
       <div class="stagekey">
-        {seg.map(([k, l]) => (
+        {STAGE_NAMES.map(([k, l]) => (
           <span>
             <i class={`s-${k}`}></i>
             {l} <b>{hm(n[k])}</b> <em>{Math.round((n[k] / tot) * 100)}%</em>
@@ -222,61 +224,59 @@ const NowDot = ({ x, y }: { x: number; y: number }) => (
 );
 // Garmin gives each night's stages; Intervals.icu only how long it was.
 const staged = (x: any) => x.deep != null;
-function SleepWeek({ nights, to }: { nights: any[]; to: string }) {
-  // Always the last 7 nights up to `to`, one fixed slot each (oldest left); a night with no data is an empty slot.
-  // Bar height = time in bed by stage, on an hours axis (left); the number on top is the sleep score, not the height.
-  const n = 7, slots = Array.from({ length: n }, (_, i) => addDays(to, i - n + 1));
-  const byD = new Map(nights.map((x) => [x.d, x]));
-  const have = slots.map((d) => byD.get(d)).filter(Boolean);
-  const inBed = (x: any) => (staged(x) ? x.deep + x.light + x.rem + x.awake : (x.secs || 0) / 60);
-  const most = Math.max(480, ...have.map(inBed));
+const inBed = (x: any) => (staged(x) ? x.deep + x.light + x.rem + x.awake : (x.secs || 0) / 60);
+/** Always the last 7 nights up to `to`, one fixed slot each (oldest left); a night with no data is an empty slot.
+ *  Bar height (0 to 1) = time in bed by stage, on an hours axis; the number on top is the sleep score, not the height. */
+export function sleepWeek(nights: any[], to: string) {
+  const n = 7, byD = new Map(nights.map((x) => [x.d, x])), width = 0.56 / n;
+  const slots = Array.from({ length: n }, (_, i) => ({ d: addDays(to, i - n + 1), mid: (i + 0.5) / n }));
+  const have = slots.map((s) => byD.get(s.d)).filter(Boolean), most = Math.max(480, ...have.map(inBed));
   // Room above the tallest bar for its score.
-  const y = (m: number) => 100 - (m / (most * 1.16)) * 100;
-  const ticks = Array.from({ length: Math.floor(most / 120) + 1 }, (_, i) => i * 120);
-  const bw = (W / n) * 0.56, mid = (i: number) => (i + 0.5) / n;
-  const hov = slots.flatMap((d, i) => {
-    const x = byD.get(d);
-    return x ? [{ x: mid(i), t: dShort(d), r: [["Score", x.score == null ? "–" : String(x.score), "z3"], ["Asleep", hm(staged(x) ? x.deep + x.light + x.rem : inBed(x)), "z1"], ...(staged(x) ? [["Deep", hm(x.deep), "s-deep"], ["Light", hm(x.light), "s-light"], ["REM", hm(x.rem), "s-rem"], ["Awake", hm(x.awake), "s-awake"]] : [])] }] : [];
-  });
+  const h = (m: number) => m / (most * 1.16);
+  return {
+    width,
+    label: have.some(staged) ? "Sleep stages in hours, last 7 nights, with each night's sleep score" : "Hours of sleep, last 7 nights",
+    hours: Array.from({ length: Math.floor(most / 120) + 1 }, (_, i) => ({ y: h(i * 120), text: `${i * 2}h` })),
+    nights: slots.map(({ d, mid }) => {
+      const x = byD.get(d);
+      let at = 0;
+      return {
+        d, mid,
+        day: dShort(d).slice(0, 2),
+        score: x?.score != null ? { y: h(inBed(x)), text: String(x.score) } : null,
+        parts: !x ? [] : !staged(x) ? [{ of: "light", from: 0, to: h(inBed(x)) }] : STAGES.filter((k) => x[k]).map((k) => ({ of: k as string, from: h(at), to: h((at += x[k])) })),
+        hover: x ? { x: mid, t: dShort(d), r: [["Score", x.score == null ? "–" : String(x.score), "z3"], ["Asleep", hm(staged(x) ? x.deep + x.light + x.rem : inBed(x)), "z1"], ...(staged(x) ? STAGE_NAMES.map(([k, l]) => [l, hm(x[k]), `s-${k}`]) : [])] } : null,
+      };
+    }),
+  };
+}
+function SleepWeek({ nights, to }: { nights: any[]; to: string }) {
+  const f = sleepWeek(nights, to), y = (h: number) => 100 - h * 100;
   return (
     <Chart
-      pts={hov}
-      label={have.some(staged) ? "Sleep stages in hours, last 7 nights, with each night's sleep score" : "Hours of sleep, last 7 nights"}
+      pts={f.nights.flatMap((x) => x.hover || [])}
+      label={f.label}
       y={
         <div class="chlabels">
-          {ticks.map((m) => <span class="chy" style={`top:${r1(y(m))}%`}>{m / 60}h</span>)}
-          {slots.map((d, i) => {
-            const x = byD.get(d);
-            return x?.score != null ? <b style={`left:${r1(mid(i) * 100)}%;top:${r1(y(inBed(x)))}%`}>{x.score}</b> : null;
-          })}
+          {f.hours.map((t) => <span class="chy" style={`top:${r1(y(t.y))}%`}>{t.text}</span>)}
+          {f.nights.map((x) => (x.score ? <b style={`left:${r1(x.mid * 100)}%;top:${r1(y(x.score.y))}%`}>{x.score.text}</b> : null))}
         </div>
       }
       x={
         <div class="chx days" aria-hidden="true">
-          {slots.map((d) => <span>{dShort(d).slice(0, 2)}</span>)}
+          {f.nights.map((x) => <span>{x.day}</span>)}
         </div>
       }
     >
-      {ticks.map((m) => <line x1="0" x2={W} y1={r1(y(m))} y2={r1(y(m))} class={m ? "gl" : "gl0"} />)}
-      {slots.map((d, i) => {
-        const x = byD.get(d);
-        let at = 0;
-        if (x && !staged(x)) return <rect x={r1(mid(i) * W - bw / 2)} y={r1(y(inBed(x)))} width={r1(bw)} height={r1(100 - y(inBed(x)))} class="f-light" />;
-        return x
-          ? STAGES.map((k) => {
-              if (!x[k]) return null;
-              at += x[k];
-              return <rect x={r1(mid(i) * W - bw / 2)} y={r1(y(at))} width={r1(bw)} height={r1(y(at - x[k]) - y(at))} class={`f-${k}`} />;
-            })
-          : null;
-      })}
+      {f.hours.map((t) => <line x1="0" x2={W} y1={r1(y(t.y))} y2={r1(y(t.y))} class={t.y ? "gl" : "gl0"} />)}
+      {f.nights.map((x) => x.parts.map((p) => <rect x={r1((x.mid - f.width / 2) * W)} y={r1(y(p.to))} width={r1(f.width * W)} height={r1(y(p.from) - y(p.to))} class={`f-${p.of}`} />))}
     </Chart>
   );
 }
-interface LineOpts { band?: number[] | null; bandLabel?: string; cls?: string; label?: string; unit?: string; name?: string; avgName?: string; to?: string; days?: number }
-function LineChart({ rows, band = null, bandLabel = "", cls = "", label = "", unit = "", name = "", avgName = "", to = "", days = 28 }: { rows: any[] } & LineOpts) {
-  // rows: [[date, value, avg?]], placed on a date axis (the `days` days up to `to`, or first to last row), so
-  // missing days show as gaps and the lines break across them.
+export interface LineOpts { band?: number[] | null; bandLabel?: string; cls?: string; label?: string; unit?: string; name?: string; avgName?: string; to?: string; days?: number }
+/** rows: [[date, value, avg?]], placed on a date axis (the `days` days up to `to`, or first to last row), so missing days
+ *  show as gaps and the lines break across them. Places are from 0 to 1, up is more. */
+export function lineFrame(rows: any[], { band = null, unit = "", name = "", avgName = "", to = "", days = 28 }: LineOpts) {
   const vals = rows.flatMap((r) => [r[1], r[2]]).concat(band || []).filter((v) => v != null);
   // Every value the same: a flat line in the middle.
   const flat = Math.min(...vals) === Math.max(...vals) ? 1 : 0;
@@ -285,37 +285,52 @@ function LineChart({ rows, band = null, bandLabel = "", cls = "", label = "", un
   const start = to ? [rows[0][0], addDays(end, 1 - days)].sort()[0] : rows[0][0];
   const span = Math.max(1, dayGap(start, end));
   // A little room on every side, so the outer dots aren't cut off.
-  const x = (d: string) => 5 + (n > 1 || to ? dayGap(start, d) / span : 0.5) * (W - 10), y = (v: number) => 6 + (1 - (v - lo) / (hi - lo)) * 88;
-  const line = (k: number) => segs(rows.filter((r) => r[k] != null).map((r): [number, number, string] => [x(r[0]), y(r[k]), r[0]]));
-  const hov = rows.map((r) => ({ x: x(r[0]) / W, t: dShort(r[0]), r: [[name, r[1] == null ? "–" : `${Math.round(r[1])}${unit}`, "z3"], ...(avgName && r[2] != null ? [[avgName, `${Math.round(r[2])}${unit}`, "z1"]] : [])] }));
-  const last = rows[n - 1];
+  const x = (d: string) => (5 + (n > 1 || to ? dayGap(start, d) / span : 0.5) * (W - 10)) / W, y = (v: number) => (6 + ((v - lo) / (hi - lo)) * 88) / 100;
+  return {
+    start, end, y,
+    values: rows.filter((r) => r[1] != null).map((r) => ({ d: r[0] as string, x: x(r[0]), y: y(r[1]) })),
+    average: linePieces(rows.filter((r) => r[2] != null).map((r) => ({ d: r[0] as string, x: x(r[0]), y: y(r[2]) }))),
+    now: rows[n - 1][1] == null ? null : { x: x(rows[n - 1][0]), y: y(rows[n - 1][1]) },
+    hover: rows.map((r) => ({ x: x(r[0]), t: dShort(r[0]), r: [[name, r[1] == null ? "–" : `${Math.round(r[1])}${unit}`, "z3"], ...(avgName && r[2] != null ? [[avgName, `${Math.round(r[2])}${unit}`, "z1"]] : [])] })),
+  };
+}
+function LineChart({ rows, cls = "", ...o }: { rows: any[] } & LineOpts) {
+  const f = lineFrame(rows, o), { band, bandLabel, label = "" } = o, y = (v: number) => 100 - v * 100;
+  const line = (of: { x: number; y: number }[]) => of.map((p) => `${r1(p.x * W)},${r1(y(p.y))}`).join(" ");
   return (
-    <Chart pts={hov} label={label} head={band ? <><i class="okkey"></i>{bandLabel}</> : null} x={<Ends from={start} to={end} />}>
-      {band ? <rect x="0" y={r1(y(band[1]))} width={W} height={r1(y(band[0]) - y(band[1]))} class="okband" /> : null}
-      {line(2).map((p) => <polyline points={p} class="avgline" />)}
-      {cls === "dots" ? rows.slice(0, -1).map((r) => (r[1] == null ? null : <Dot x={x(r[0])} y={y(r[1])} cls="cdot" />)) : line(1).map((p) => <polyline points={p} class={cls} />)}
-      {last[1] == null ? null : <NowDot x={x(last[0])} y={y(last[1])} />}
+    <Chart pts={f.hover} label={label} head={band ? <><i class="okkey"></i>{bandLabel}</> : null} x={<Ends from={f.start} to={f.end} />}>
+      {band ? <rect x="0" y={r1(y(f.y(band[1])))} width={W} height={r1((f.y(band[1]) - f.y(band[0])) * 100)} class="okband" /> : null}
+      {f.average.map((p) => <polyline points={line(p)} class="avgline" />)}
+      {cls === "dots" ? f.values.filter((v) => v.d !== rows[rows.length - 1][0]).map((v) => <Dot x={v.x * W} y={y(v.y)} cls="cdot" />) : linePieces(f.values).map((p) => <polyline points={line(p)} class={cls} />)}
+      {f.now ? <NowDot x={f.now.x * W} y={y(f.now.y)} /> : null}
     </Chart>
   );
 }
-function StressChart({ days, to = "" }: { days: any[]; to?: string }) {
-  // One slot per calendar day (first day to `to`), so days without stress data stay empty.
+/** One slot per calendar day (first day to `to`), so days without stress data stay empty. Places from 0 to 1. */
+export function stressFrame(days: any[], to = "") {
   const end = to && to > days[days.length - 1][0] ? to : days[days.length - 1][0], n = dayGap(days[0][0], end) + 1;
-  const max = Math.max(40, ...days.flatMap((d) => [d[1], d[2]])), y = (v: number) => 100 - (v / max) * 96;
-  const col = (v: number) => (v <= 25 ? "var(--z2)" : v <= 50 ? "var(--z4)" : "var(--z5)");
+  const max = Math.max(40, ...days.flatMap((d) => [d[1], d[2]])), y = (v: number) => ((v / max) * 96) / 100;
   // The first bar starts at the left edge and the last one ends at the right edge.
-  const bw = Math.min(18, (W / n) * 0.6), gap = n > 1 ? (W - bw * n) / (n - 1) : 0;
-  const left = (d: string) => dayGap(days[0][0], d) * (bw + gap);
-  const cx = (d: string) => left(d) + bw / 2;
-  const hov = days.map((d) => ({ x: cx(d[0]) / W, t: dShort(d[0]), r: [["Day average", String(d[1]), "z2"], ["3-day average", String(Math.round(d[2])), "z1"]] }));
+  const width = Math.min(18, (W / n) * 0.6) / W, gap = n > 1 ? (1 - width * n) / (n - 1) : 0;
+  const left = (d: string) => dayGap(days[0][0], d) * (width + gap), mid = (d: string) => left(d) + width / 2;
+  return {
+    width, from: days[0][0] as string, end: end as string,
+    bars: days.map((d) => ({ x: left(d[0]), y: y(d[1]), zone: d[1] <= 25 ? 2 : d[1] <= 50 ? 4 : 5 })),
+    line: linePieces(days.map((d) => ({ d: d[0] as string, x: mid(d[0]), y: y(d[2]) }))),
+    hover: days.map((d) => ({ x: mid(d[0]), t: dShort(d[0]), r: [["Day average", String(d[1]), "z2"], ["3-day average", String(Math.round(d[2])), "z1"]] })),
+  };
+}
+export const STRESS_LABEL = "Average stress per day";
+function StressChart({ days, to = "" }: { days: any[]; to?: string }) {
+  const f = stressFrame(days, to), y = (v: number) => 100 - v * 100;
   return (
-    <Chart pts={hov} label="Average stress per day" x={<Ends from={days[0][0]} to={end} />}>
-      {days.map((d) => <rect x={r1(left(d[0]))} y={r1(y(d[1]))} width={r1(bw)} height={r1(100 - y(d[1]))} fill={col(d[1])} opacity=".45" />)}
-      {segs(days.map((d): [number, number, string] => [cx(d[0]), y(d[2]), d[0]])).map((p) => <polyline points={p} class="rollline" />)}
+    <Chart pts={f.hover} label={STRESS_LABEL} x={<Ends from={f.from} to={f.end} />}>
+      {f.bars.map((b) => <rect x={r1(b.x * W)} y={r1(y(b.y))} width={r1(f.width * W)} height={r1(b.y * 100)} fill={`var(--z${b.zone})`} opacity=".45" />)}
+      {f.line.map((l) => <polyline points={l.map((p) => `${r1(p.x * W)},${r1(y(p.y))}`).join(" ")} class="rollline" />)}
     </Chart>
   );
 }
-const SRC = `Worked out by Watts Next the way Garmin does it, from your Garmin sleep, HRV, Body Battery and stress, and your form on Intervals.icu. Garmin doesn't share its own Training Readiness outside its app, so this is an estimate and can differ a little from your watch.`;
+export const SRC = `Worked out by Watts Next the way Garmin does it, from your Garmin sleep, HRV, Body Battery and stress, and your form on Intervals.icu. Garmin doesn't share its own Training Readiness outside its app, so this is an estimate and can differ a little from your watch.`;
 
 // One metric (Progress uses the same rows): its name and what it means today, a dot when there's a verdict (as on Today), the value and a tiny graph. Opens its full chart;
 // with nothing to open (no data) it's a plain row.
@@ -344,60 +359,76 @@ export function Metric({ id, name, sub, v, u = "", tone, spark, children }: { id
   );
 }
 
-const FormRow = ({ form, date }: { form: any; date: string }) =>
-  form ? (
-    <Metric id="form" name="Form" sub={`Fitness ${form.ctl}, fatigue ${form.atl}`} v={signed(form.now)} tone={formTone(form)} spark={<Spark vals={byDay(form.days, date)} cls="lds" />}>
-      <LineChart rows={form.days} cls="loadline" to={date} label="Form, last 4 weeks" name="Form" />
-      <p class="note sm">Fitness minus fatigue, from your training load. Below −20 lowers readiness; above +5 you're fresh.</p>
-    </Metric>
-  ) : null;
-const formTone = (form: any) => (form.now < -20 ? "bad" : "good");
+// ---------- the rows ----------
+/** What a row opens to: charts and what they show. */
+type Part = { stages: any } | { title: string } | { week: any[] } | { line: any[]; opts: LineOpts } | { stress: any[] } | { note: string };
+/** One metric, for the page (Rows below) and the app (numbersdata.ts). Without parts there's nothing to open. */
+export interface ReadyRow extends Pick<Stat, "id" | "v" | "u" | "t" | "g" | "line" | "cls"> { name: string; sub: string; parts: Part[]; stages?: any }
 
-function Metrics({ snap }: { snap: any }) {
-  const { sleep, hrv, rhr, stress, form } = snap;
-  // Value, unit and dot as in Today's grid; an old night's number isn't today's, so the row says when it was.
-  const cell = Object.fromEntries(miniStats(snap).map((x) => [x.id, x]));
-  const val = (id: string) => {
+const lastOn = (d: string) => `Last on ${dShort(d)}`;
+/** Value, unit and dot as in Today's grid; an old night's number isn't today's, so the row says when it was. */
+const rowsFrom = (stats: Stat[]) => {
+  const cell = Object.fromEntries(stats.map((x) => [x.id, x]));
+  return (id: string, name: string, sub: string, parts: Part[] = []): ReadyRow => {
     const c = cell[id];
-    return { id, v: c?.v ?? "–", u: !c || c.v === "–" ? "" : c.u, tone: c?.t, spark: c?.g };
+    return { id, name, sub, parts, v: c?.v ?? "–", u: !c || c.v === "–" ? "" : c.u, t: c?.t ?? "", g: c?.g, line: c?.line, cls: c?.cls };
   };
-  const last = (d: string) => `Last on ${dShort(d)}`;
+};
+const formTone = (form: any) => (form.now < -20 ? "bad" : "good");
+const formRow = (form: any, date: string): ReadyRow[] =>
+  form
+    ? [{
+        id: "form", name: "Form", sub: `Fitness ${form.ctl}, fatigue ${form.atl}`, v: signed(form.now), u: "", t: formTone(form), ...trend(byDay(form.days, date), "lds"),
+        parts: [{ line: form.days, opts: { cls: "loadline", to: date, label: "Form, last 4 weeks", name: "Form" } }, { note: "Fitness minus fatigue, from your training load. Below −20 lowers readiness; above +5 you're fresh." }],
+      }]
+    : [];
+const band = (h: any): LineOpts => ({ band: h.lo && h.hi ? [h.lo, h.hi] : null, bandLabel: `Your normal ${h.lo}–${h.hi} ms` });
+
+/** The rows from Garmin's snapshot. */
+export function snapRows(snap: any): ReadyRow[] {
+  const { sleep, hrv, rhr, stress, form, date: to } = snap, row = rowsFrom(miniStats(snap));
+  const night = sleep && row("sleep", "Sleep", sleep.lastNight ? `${hm(sleep.secs / 60)}${sleep.need ? `, you need ${hm(sleep.need)}` : ""}` : lastOn(sleep.d), [
+    { stages: sleep },
+    ...(sleep.nights.length ? [{ title: "Last 7 nights" }, { week: sleep.nights }] : []),
+    { note: "Bar height = hours in bed by stage, number on top = that night's sleep score (a long night can still score lower). Garmin shares each night's stage totals." },
+  ]);
+  return [
+    // Last night's stages stand in the place of the tiny graph.
+    night ? { ...night, g: undefined, line: undefined, ...(sleep.lastNight ? { stages: sleep } : {}) } : row("sleep", "Sleep", "No data yet"),
+    hrv
+      ? row("hrv", "HRV", hrv.d >= addDays(to, -1) ? `${hrvWord(hrv) || "Too few nights to compare"}${hrv.week ? `, average ${hrv.week}` : ""}` : lastOn(hrv.d), [
+          { line: hrv.nights, opts: { ...band(hrv), cls: "dots", to, label: "Overnight HRV, last 4 weeks", unit: " ms", name: "Last night", avgName: "7-day avg" } },
+          { note: "Dots = each night's average, dashed = 7-day average, green band = within 7% of your 4-week average. A night below it lowers today's readiness, even when the 7-day average is fine." },
+        ])
+      : row("hrv", "HRV", "No data yet"),
+    rhr
+      ? row("rhr", "Resting HR", rhr.d === to ? rhrWord(rhr) : lastOn(rhr.d), [
+          { line: rhr.days, opts: { cls: "dots", to, label: "Resting heart rate, last 4 weeks", unit: " bpm", name: "Resting HR", avgName: "7-day avg" } },
+          { note: "Dots = each day's resting HR from Garmin, dashed = 7-day average. 4 bpm or more above your norm lowers Watts Next readiness." },
+        ])
+      : row("rhr", "Resting HR", "No data yet"),
+    stress
+      ? row("stress", "Stress", `${stressWord(stress.roll)}, 3-day average`, [{ stress: stress.days }, { note: "Bars = average stress each day, line = 3-day rolling average. It only lowers readiness when it stays high." }])
+      : row("stress", "Stress", "No data yet"),
+    ...formRow(form, to),
+  ];
+}
+
+function Rows({ rows, to }: { rows: ReadyRow[]; to: string }) {
+  const part = (p: Part) =>
+    "stages" in p ? <SleepStages n={p.stages} />
+    : "title" in p ? <h4>{p.title}</h4>
+    : "week" in p ? <SleepWeek nights={p.week} to={to} />
+    : "line" in p ? <LineChart rows={p.line} {...p.opts} />
+    : "stress" in p ? <StressChart days={p.stress} to={to} />
+    : <p class="note sm">{p.note}</p>;
   return (
     <div class="mrows">
-      {sleep ? (
-        <Metric {...val("sleep")} name="Sleep" sub={sleep.lastNight ? `${hm(sleep.secs / 60)}${sleep.need ? `, you need ${hm(sleep.need)}` : ""}` : last(sleep.d)} spark={sleep.lastNight ? <StageBar n={sleep} cls="mini" /> : undefined}>
-          <SleepStages n={sleep} />
-          {sleep.nights.length ? <><h4>Last 7 nights</h4><SleepWeek nights={sleep.nights} to={snap.date} /></> : null}
-          <p class="note sm">Bar height = hours in bed by stage, number on top = that night's sleep score (a long night can still score lower). Garmin shares each night's stage totals.</p>
+      {rows.map((r) => (
+        <Metric id={r.id} name={r.name} sub={r.sub} v={r.v} u={r.u} tone={r.t} spark={r.stages ? <StageBar n={r.stages} cls="mini" /> : r.g}>
+          {r.parts.length ? <>{r.parts.map(part)}</> : null}
         </Metric>
-      ) : (
-        <Metric {...val("sleep")} name="Sleep" sub="No data yet" />
-      )}
-      {hrv ? (
-        <Metric {...val("hrv")} name="HRV" sub={hrv.d >= addDays(snap.date, -1) ? `${hrvWord(hrv) || "Too few nights to compare"}${hrv.week ? `, average ${hrv.week}` : ""}` : last(hrv.d)}>
-          <LineChart rows={hrv.nights} band={hrv.lo && hrv.hi ? [hrv.lo, hrv.hi] : null} bandLabel={`Your normal ${hrv.lo}–${hrv.hi} ms`} cls="dots" to={snap.date} label="Overnight HRV, last 4 weeks" unit=" ms" name="Last night" avgName="7-day avg" />
-          <p class="note sm">Dots = each night's average, dashed = 7-day average, green band = within 7% of your 4-week average. A night below it lowers today's readiness, even when the 7-day average is fine.</p>
-        </Metric>
-      ) : (
-        <Metric {...val("hrv")} name="HRV" sub="No data yet" />
-      )}
-      {rhr ? (
-        <Metric {...val("rhr")} name="Resting HR" sub={rhr.d === snap.date ? rhrWord(rhr) : last(rhr.d)}>
-          <LineChart rows={rhr.days} band={null} cls="dots" to={snap.date} label="Resting heart rate, last 4 weeks" unit=" bpm" name="Resting HR" avgName="7-day avg" />
-          <p class="note sm">Dots = each day's resting HR from Garmin, dashed = 7-day average. 4 bpm or more above your norm lowers Watts Next readiness.</p>
-        </Metric>
-      ) : (
-        <Metric {...val("rhr")} name="Resting HR" sub="No data yet" />
-      )}
-      {stress ? (
-        <Metric {...val("stress")} name="Stress" sub={`${stressWord(stress.roll)}, 3-day average`}>
-          <StressChart days={stress.days} to={snap.date} />
-          <p class="note sm">Bars = average stress each day, line = 3-day rolling average. It only lowers readiness when it stays high.</p>
-        </Metric>
-      ) : (
-        <Metric {...val("stress")} name="Stress" sub="No data yet" />
-      )}
-      <FormRow form={form} date={snap.date} />
+      ))}
     </div>
   );
 }
@@ -408,9 +439,9 @@ const signedPct = (p: number) => `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(
 const icuHrvWord = (h: any) => (h.norm == null ? "No norm yet" : h.off < 0 ? `${signedPct(h.pct)} on your ${h.norm}` : h.off > 0 ? `${signedPct(h.pct)}, above your ${h.norm}` : `Normal, average ${h.norm}`);
 const SHORT_NIGHT = 6.5 * 3600;
 const shortNight = (s: any) => (s.score != null && s.score < SLEEP_LOW) || (s.secs != null && s.secs < SHORT_NIGHT);
-type Stat = { id: string; kl: string; v: string; u: string; t: string; g?: Child; line?: [number, number][][]; stages?: number[] };
+type Stat = { id: string; kl: string; v: string; u: string; t: string; g?: Child; cls?: string; line?: [number, number][][]; stages?: number[] };
 // A stat's two weeks: drawn for the page, and as numbers for the app (todaydata.ts).
-const trend = (vals: (number | null)[], cls: string) => ({ g: <Spark vals={vals} cls={cls} />, line: sparkLines(vals) });
+const trend = (vals: (number | null)[], cls: string) => ({ g: <Spark vals={vals} cls={cls} />, cls, line: sparkLines(vals) });
 /** The compact stats on Today without Garmin's. None when Intervals.icu has no recovery data at all. */
 export function icuStats(icu: any): Stat[] {
   if (!icu || !(icu.sleep || icu.hrv || icu.rhr)) return [];
@@ -425,50 +456,29 @@ export function icuStats(icu: any): Stat[] {
     rhr?.d === date ? { id: "rhr", kl: "Resting HR", v: String(rhr.now), u: "bpm", t: rhr.norm == null ? "" : rhr.now - rhr.norm >= 4 ? "bad" : "good", ...trend(byDay(rhr.days, date), "rhrs") } : none("rhr", "Resting HR"),
   ];
 }
-function IcuMetrics({ icu }: { icu: any }) {
-  const { sleep, hrv, rhr, form, date } = icu;
-  const none = !bodyIn(icu); // no watch at all: no row of dashes for each
-  const cell = Object.fromEntries(icuStats(icu).map((x) => [x.id, x]));
-  const val = (id: string) => {
-    const c = cell[id];
-    return { id, v: c?.v ?? "–", u: !c || c.v === "–" ? "" : c.u, tone: c?.t ?? "", spark: c?.g };
-  };
-  const last = (d: string) => `Last on ${dShort(d)}`;
-  const week = sleep?.nights.filter((n: any) => n.secs && n.d > addDays(date, -7)) || [];
-  return (
-    <div class="mrows">
-      {sleep ? (
-        <Metric {...val("sleep")} name="Sleep" sub={!sleep.lastNight ? last(sleep.d) : sleep.score != null && sleep.secs ? hm(sleep.secs / 60) : "Last night"}>
-          {week.length ? (
-            <>
-              <h4>Last 7 nights</h4>
-              <SleepWeek nights={week} to={date} />
-              <p class="note sm">Bar height = hours of sleep{week.some((n: any) => n.score != null) ? ", number on top = that night's sleep score" : ""}. Under 6 h 30 lowers readiness.</p>
-            </>
-          ) : null}
-        </Metric>
-      ) : none ? null : (
-        <Metric {...val("sleep")} name="Sleep" sub="No data yet" />
-      )}
-      {hrv ? (
-        <Metric {...val("hrv")} name="HRV" sub={hrv.d === date ? icuHrvWord(hrv) : last(hrv.d)}>
-          <LineChart rows={hrv.days} band={hrv.lo ? [hrv.lo, hrv.hi] : null} bandLabel={`Your normal ${hrv.lo}–${hrv.hi} ms`} cls="dots" to={date} label="HRV, last 4 weeks" unit=" ms" name="HRV" avgName="7-day avg" />
-          <p class="note sm">Dots = each day, dashed = 7-day average{hrv.lo ? ", green band = within 7% of your 4-week average. Below it lowers readiness" : ""}.</p>
-        </Metric>
-      ) : none ? null : (
-        <Metric {...val("hrv")} name="HRV" sub="No data yet" />
-      )}
-      {rhr ? (
-        <Metric {...val("rhr")} name="Resting HR" sub={rhr.d === date ? rhrWord(rhr) : last(rhr.d)}>
-          <LineChart rows={rhr.days} band={null} cls="dots" to={date} label="Resting heart rate, last 4 weeks" unit=" bpm" name="Resting HR" avgName="7-day avg" />
-          <p class="note sm">Dots = each day, dashed = 7-day average. 4 bpm or more above your norm lowers readiness.</p>
-        </Metric>
-      ) : none ? null : (
-        <Metric {...val("rhr")} name="Resting HR" sub="No data yet" />
-      )}
-      <FormRow form={form} date={date} />
-    </div>
-  );
+/** The rows from Intervals.icu's numbers. */
+export function icuRows(icu: any): ReadyRow[] {
+  const { sleep, hrv, rhr, form, date: to } = icu, row = rowsFrom(icuStats(icu));
+  const missing = (id: string, name: string) => (bodyIn(icu) ? [row(id, name, "No data yet")] : []); // no watch at all: no row of dashes for each
+  const week = sleep?.nights.filter((n: any) => n.secs && n.d > addDays(to, -7)) || [];
+  return [
+    ...(sleep
+      ? [row("sleep", "Sleep", !sleep.lastNight ? lastOn(sleep.d) : sleep.score != null && sleep.secs ? hm(sleep.secs / 60) : "Last night", week.length ? [{ title: "Last 7 nights" }, { week }, { note: `Bar height = hours of sleep${week.some((n: any) => n.score != null) ? ", number on top = that night's sleep score" : ""}. Under 6 h 30 lowers readiness.` }] : [])]
+      : missing("sleep", "Sleep")),
+    ...(hrv
+      ? [row("hrv", "HRV", hrv.d === to ? icuHrvWord(hrv) : lastOn(hrv.d), [
+          { line: hrv.days, opts: { ...band(hrv), cls: "dots", to, label: "HRV, last 4 weeks", unit: " ms", name: "HRV", avgName: "7-day avg" } },
+          { note: `Dots = each day, dashed = 7-day average${hrv.lo ? ", green band = within 7% of your 4-week average. Below it lowers readiness" : ""}.` },
+        ])]
+      : missing("hrv", "HRV")),
+    ...(rhr
+      ? [row("rhr", "Resting HR", rhr.d === to ? rhrWord(rhr) : lastOn(rhr.d), [
+          { line: rhr.days, opts: { cls: "dots", to, label: "Resting heart rate, last 4 weeks", unit: " bpm", name: "Resting HR", avgName: "7-day avg" } },
+          { note: "Dots = each day, dashed = 7-day average. 4 bpm or more above your norm lowers readiness." },
+        ])]
+      : missing("rhr", "Resting HR")),
+    ...formRow(form, to),
+  ];
 }
 
 // One line under the title: the night.
@@ -491,22 +501,44 @@ const icuLead = (icu: any) => {
 // Reasons a row below already shows; the ones that lowered the score are always named.
 const IN_ROWS = /sleep|HRV|resting HR|Body Battery|stress/;
 
+/** The top of the page, and what the rest needs of it. asks: the check-in comes first, so there's no score yet. */
+export function readyTop({ athlete }: any, plan: any, snap: any, today: string, icu: any) {
+  // Without a plan the score is the one Today's suggestion goes by, kept with Intervals.icu's numbers.
+  const r = plan ? (plan.readiness?.date === today ? plan.readiness : null) : icu?.ready || null, shown = snap || icu;
+  const when = shown?.at ? new Date(shown.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: athlete?.timezone || "UTC" }) : null;
+  const day = new Date(today + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  const asks = asksFirst(r);
+  return {
+    r, asks, bb: snap?.bb,
+    line: `${day}${when ? ` · ${when}` : ""}`,
+    title: asks ? "How are you today?" : r ? BAND_WORD[r.band] : "Readiness",
+    lead: asks ? "Say how you slept and feel, and your readiness follows." : snap || !icu || r?.night?.ignored ? readyLead(snap, r) : icuLead(icu),
+    reasons: (r?.reasons || []).filter((x: any) => x.delta < 0 || !shown || !IN_ROWS.test(x.text)),
+  };
+}
+/** Body Battery's figures under its graph: [value, name, better than nothing]. */
+export const bbStats = (bb: any): [string, string, boolean][] => [
+  [String(bb.now), "Now", false],
+  ...(bb.high != null ? [[String(bb.high), "High", false] as [string, string, boolean]] : []),
+  [String(bb.low), "Low", false],
+  ...(bb.overnight != null ? [[signed(bb.overnight), "Overnight", bb.overnight > 0] as [string, string, boolean]] : []),
+];
+export const BB_LATE = "Your watch hasn't sent all of last night's Body Battery yet, so it doesn't count in readiness for now.";
+export const icuAbout = (icu: any, key: boolean) =>
+  (bodyIn(icu) ? "They come from Intervals.icu: whatever your watch, ring or app sends there. Your norm is the average of the 4 weeks before." : "The score starts from your check-in. Your form, from Intervals.icu, and hard or strength days before it count too.") + (key ? " Garmin itself has nothing for today yet." : "");
+/** Offered to riders whose numbers come from Intervals.icu alone. */
+export const USE_GARMIN = { title: "Use a Garmin?", sub: "Connect it to add Body Battery, sleep stages and stress.", button: "Connect" };
+export const offersGarmin = (env: Env, owner: any, athlete: any) => !usesGarmin(owner) && garminOffered(env, owner) && !noNights(athlete);
+export const waitWords = (key: boolean) => ({ text: `Getting today's data from ${key ? "Garmin" : "Intervals.icu"}…`, none: `${key ? "Garmin and Intervals.icu have" : "Intervals.icu has"} no data for today yet, or didn't answer. Try again in a minute.` });
+
 // The Readiness page.
 export function readinessPage({ base, athlete, env, owner }: { base: string; athlete: any; env: Env; owner?: any }, plan: any, snap: any, today: string, { icu = null, loading = false }: any = {}) {
-  // Without a plan the score is the one Today's suggestion goes by, kept with Intervals.icu's numbers.
-  const r = plan ? (plan.readiness?.date === today ? plan.readiness : null) : icu?.ready || null;
-  const key = usesGarmin(owner), shown = snap || icu;
-  const bb = snap?.bb, tz = athlete?.timezone || "UTC";
-  const when = shown?.at ? new Date(shown.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }) : null;
-  const day = new Date(today + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-  const ask = asksFirst(r);
-  const lead = ask ? "Say how you slept and feel, and your readiness follows." : snap || !icu || r?.night?.ignored ? readyLead(snap, r) : icuLead(icu);
-  const reasons = (r?.reasons || []).filter((x: any) => x.delta < 0 || !shown || !IN_ROWS.test(x.text));
+  const key = usesGarmin(owner), { r, line, title, asks, lead, reasons, bb } = readyTop({ athlete }, plan, snap, today, icu);
   return wattsPage(
     base,
     "Readiness",
     <div class="tday">
-      <Hero eyebrow={`${day}${when ? ` · ${when}` : ""}`} title={ask ? "How are you today?" : r ? BAND_WORD[r.band] : "Readiness"} side={r && !ask ? <ReadyRing score={r.score} /> : null}>
+      <Hero eyebrow={line} title={title} side={r && !asks ? <ReadyRing score={r.score} /> : null}>
         {snap ? <GarminBy text={GARMIN_PART} /> : null}
         {lead ? <p class="lead">{lead}</p> : null}
       </Hero>
@@ -521,25 +553,18 @@ export function readinessPage({ base, athlete, env, owner }: { base: string; ath
       {bb ? (
         <>
           <BbGraph bb={bb} />
-          <HeroStats
-            items={[
-              [bb.now, "Now"],
-              bb.high != null ? [bb.high, "High"] : null,
-              [bb.low, "Low"],
-              bb.overnight != null ? [signed(bb.overnight), "Overnight", bb.overnight > 0 ? "gpos" : ""] : null,
-            ]}
-          />
-          {bb.high == null ? <p class="note">Your watch hasn't sent all of last night's Body Battery yet, so it doesn't count in readiness for now.</p> : null}
+          <HeroStats items={bbStats(bb).map(([v, k, up]) => [v, k, up ? "gpos" : ""])} />
+          {bb.high == null ? <p class="note">{BB_LATE}</p> : null}
         </>
       ) : null}
       {snap ? (
         <>
           <h2>What it's made of</h2>
-          <Metrics snap={snap} />
+          <Rows rows={snapRows(snap)} to={snap.date} />
           <Fold name="About these numbers" hint="Estimates">
             {bb ? (
               <p class="note sm">
-                The Body Battery graph's dots are Garmin's readings, one every quarter of an hour. <BbKey bb={bb} />
+                {BB_NOTE} <BbKey bb={bb} />
               </p>
             ) : null}
             <p class="note sm">{SRC}</p>
@@ -548,19 +573,16 @@ export function readinessPage({ base, athlete, env, owner }: { base: string; ath
       ) : icu ? (
         <>
           <h2>What it's made of</h2>
-          <IcuMetrics icu={icu} />
+          <Rows rows={icuRows(icu)} to={icu.date} />
           {bodyIn(icu) ? null : <NoBody base={base} athlete={athlete} r={r} hasKey={key} />}
           <Fold name="About these numbers" hint="Intervals.icu">
-            <p class="note sm">
-              {bodyIn(icu) ? "They come from Intervals.icu: whatever your watch, ring or app sends there. Your norm is the average of the 4 weeks before." : "The score starts from your check-in. Your form, from Intervals.icu, and hard or strength days before it count too."}
-              {key ? " Garmin itself has nothing for today yet." : ""}
-            </p>
+            <p class="note sm">{icuAbout(icu, key)}</p>
           </Fold>
-          {key || !garminOffered(env, owner) || noNights(athlete) ? null : <ActRow title="Use a Garmin?" sub="Connect it to add Body Battery, sleep stages and stress." button="Connect" href={`${base}/setup#garmin`} label="Connect Garmin" />}
+          {offersGarmin(env, owner, athlete) ? <ActRow {...USE_GARMIN} href={`${base}/setup#garmin`} label="Connect Garmin" /> : null}
         </>
       ) : loading ? (
-        <div id="snap-wait" role="status" data-none={`${key ? "Garmin and Intervals.icu have" : "Intervals.icu has"} no data for today yet, or didn't answer. Try again in a minute.`}>
-          <p class="note">Getting today's data from {key ? "Garmin" : "Intervals.icu"}…</p>
+        <div id="snap-wait" role="status" data-none={waitWords(key).none}>
+          <p class="note">{waitWords(key).text}</p>
           <Raw html={garminSkeleton} />
         </div>
       ) : (

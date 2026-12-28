@@ -2,9 +2,9 @@
 import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Path, Polyline } from "react-native-svg";
+import { SLEEP } from "../theme";
 
-const H = 18;
-export function Spark({ of, color }: { of: [number, number][][]; color: string }) {
+export function Spark({ of, color, height: H = 18 }: { of: [number, number][][]; color: string; height?: number }) {
   const [w, setW] = useState(0);
   return (
     <View style={{ flex: 1, minWidth: 18, height: H }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
@@ -17,7 +17,7 @@ export function Spark({ of, color }: { of: [number, number][][]; color: string }
   );
 }
 
-const COLOURS = ["#2f4fb5", "#6d9cf0", "#b07be6", "#e88aa8"], SIZE = 22, R = 8;
+const COLOURS = Object.values(SLEEP), SIZE = 22, R = 8;
 /** Deep, light, REM and awake, clockwise from the top. */
 export function Stages({ of }: { of: number[] }) {
   const all = of.reduce((a, b) => a + b, 0);

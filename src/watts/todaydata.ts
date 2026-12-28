@@ -12,7 +12,7 @@ import { gymCards, tipCard } from "./gymdata.js";
 import { mobilityTip } from "./gymplan.js";
 import { canSwitchSport } from "./manage.js";
 import { scoreClass, scoreText } from "./score.js";
-import type { Offer, Send, Sign, TodayData } from "./apptypes.js";
+import type { Offer, Paint, Send, Sign, TodayData } from "./apptypes.js";
 import { rideByOn, thrOn } from "./place.js";
 import { allSessions, weekOf } from "./planweeks.js";
 import { goalName, PHASES, weekLoad, weekTime } from "./plan.js";
@@ -31,6 +31,8 @@ import { barHeights, doneLine, tight, weekDays } from "./pageparts.js";
 import { adaptedWhy, aiWhy, BAND, dayOff, hourIn, longerToday, momentOf, timeIn, unrated } from "./todaypage.js";
 
 const WORD = { ride: "Ride", run: "Run", strength: "Strength", mobility: "Mobility" } as const;
+/** The tiny graphs' colours (readypage.tsx names their classes). */
+export const STAT_PAINT: Record<string, Paint> = { bbs: "z2", hrvs: "accent", rhrs: "err", sts: "ink", lds: "z5" };
 const openTo = (path: string): { send: Send; open: string } => ({ send: { do: "open" }, open: path });
 /** A finished workout's score and its colour (hi, mid, lo). */
 export const scoreOf = (s: any) => (s?.status === "done" && s.actual?.score != null ? { score: scoreText(s.actual.score), tone: scoreClass(s.actual.score).slice(3) } : {});
@@ -83,7 +85,7 @@ export function todayData({ thr, ftp, athlete, trace = null, liftTrace = null, d
     ...(snap ? { credit: GARMIN_PART } : {}),
     score: r && !ask ? r.score : null,
     tier: r ? readyTier(r.score) : 0,
-    stats: r ? (snap ? miniStats(snap) : icuStats(icu)).map((x) => ({ id: x.id, name: x.kl, value: x.v, unit: x.u, tone: x.t, ...(x.line?.length ? { line: x.line.map((l) => l.map(([a, b]): [number, number] => [r3(a), r3(b)])) } : {}), ...(x.stages ? { stages: x.stages } : {}) })) : [],
+    stats: r ? (snap ? miniStats(snap) : icuStats(icu)).map((x) => ({ id: x.id, name: x.kl, value: x.v, unit: x.u, tone: x.t, ...(x.line?.length ? { line: x.line.map((l) => l.map(([a, b]): [number, number] => [r3(a), r3(b)])) } : {}), ...(x.cls && STAT_PAINT[x.cls] ? { paint: STAT_PAINT[x.cls] } : {}), ...(x.stages ? { stages: x.stages } : {}), open: `/readiness#${x.id === "slept" ? "sleep" : x.id}` })) : [],
     notes: [nightLeftOut(r), r?.by === "rules-fallback" ? aiWhy(r) : ""].filter(Boolean),
     reasons: (r?.reasons || []).map((x: any) => ({ text: x.text, good: !(x.delta < 0) })),
     updated: r?.at ? timeIn(r.at, athlete?.timezone) : "",

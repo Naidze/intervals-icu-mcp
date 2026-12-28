@@ -1,0 +1,61 @@
+// A page of the rider's numbers: its top, then the blocks the server sent (src/watts/numbersdata.ts).
+import { useRef, useState } from "react";
+import { ActivityIndicator, Linking, RefreshControl, ScrollView, type ScrollViewInstance, View } from "react-native";
+import { SITE } from "../lib/api";
+import { type PageName, usePage } from "../lib/pages";
+import { useTheme } from "../theme";
+import { Blocks } from "./blocks";
+import { Choice } from "./choice";
+import { Button, PAD, T } from "./parts";
+import { Ring } from "./ring";
+import { Head, Said, Score, Trouble, Wait } from "./workout";
+
+/** part: the row to open and scroll to. side: "run", for the profile. tab: it's one of the tabs, with the bar over its end. */
+export function NumbersPage({ name, title, part, side, tab = false }: { name: PageName; title: string; part?: string; side?: string; tab?: boolean }) {
+  const t = useTheme(), { data, busy, trouble, clear, load, send, turn, none } = usePage(name, side), [pulled, setPulled] = useState(false);
+  const scroll = useRef<ScrollViewInstance>(null), top = useRef(0), went = useRef(false);
+  const pull = async () => {
+    setPulled(true);
+    await load();
+    setPulled(false);
+  };
+  const act = async (s: Parameters<typeof send>[0]) => {
+    if (await send(s)) scroll.current?.scrollTo({ y: 0, animated: true });
+  };
+  const d = data?.state === "plan" ? data : null, h = d?.head;
+  return (
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <Trouble text={trouble} onClose={clear} />
+      <ScrollView ref={scroll} contentContainerStyle={{ paddingBottom: tab ? 110 : 60 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
+        {!data ? (
+          busy ? <ActivityIndicator style={{ marginTop: 160 }} color={t.muted} /> : <Wait title={title} text="Pull down to try again." />
+        ) : !d || !h ? (
+          <Wait title={title} text={"text" in data ? data.text : ""}><Button main label="Open watts-next.cc" onPress={() => Linking.openURL(SITE)} /></Wait>
+        ) : (
+          <View style={{ paddingHorizontal: PAD, paddingTop: tab ? 20 : 8 }}>
+            <Said text={d.message} />
+            {d.sides ? (
+              <>
+                <T kind="title" accessibilityRole="header">{h.title}</T>
+                <View style={{ marginTop: 16 }}><Choice wide options={d.sides.map((s, i) => [i, s.name] as const)} value={d.sides.findIndex((s) => s.on)} onPick={(i) => { if (!d.sides![i].on) turn(d.sides![i].ask); }} /></View>
+                <T kind="note" style={{ marginTop: 14, marginBottom: 14 }}>{h.text}</T>
+              </>
+            ) : (
+              <Head line={h.line} title={h.title} text={h.text} credit={h.credit} side={h.ring ? <Ring score={h.ring.score} step={h.ring.tier} /> : h.score ? <Score of={h.score.value} name={h.score.name} /> : null} />
+            )}
+            {d.wait ? (
+              none ? <T kind="note" style={{ marginTop: 20 }}>{d.wait.none}</T> : <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 20 }}><ActivityIndicator color={t.muted} /><T kind="note" style={{ flex: 1 }}>{d.wait.text}</T></View>
+            ) : null}
+            <View onLayout={(e) => { top.current = e.nativeEvent.layout.y; }}>
+              <Blocks of={d.blocks} send={act} busy={busy} part={part} onPart={(y) => {
+                if (went.current) return;
+                went.current = true;
+                setTimeout(() => scroll.current?.scrollTo({ y: top.current + y - 12, animated: true }), 350); // once the screen has slid in
+              }} />
+            </View>
+          </View>
+        )}
+      </ScrollView>
+    </View>
+  );
+}

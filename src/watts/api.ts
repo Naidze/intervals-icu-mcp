@@ -24,6 +24,11 @@
 //   POST /api/v1/workout/tempo-2x20     {do: "put" | "send", date}: on the plan, only on the calendar → the same, and what was done
 //   GET  /api/v1/session/s-heavy-30     a strength or mobility session, with all it takes to follow it
 //   POST /api/v1/session/s-heavy-30     {do: "put", date} | {do: "kit", kit} | {do: "done", date, min, sets, of, rpe, log, from, at} → the same
+//   GET  /api/v1/readiness how today's readiness came about (numbersdata.ts)
+//   POST /api/v1/readiness {do: "night", ignore: 1 | 0}: leave last night's data out, count it again → the same, as it is then
+//   GET  /api/v1/progress  fitness, weekly load, weight
+//   GET  /api/v1/profile   ?s=ride | run: the athlete profile
+//   POST /api/v1/profile   {do: "focus", id}: some key workouts train that weak spot; id "": no longer → the same
 //   GET  /api/v1/status    ?since=<updating>: whether the update Today spoke of is done
 //   POST /api/v1/check     new rides or sleep? → {changed}
 //
@@ -53,21 +58,25 @@ import { dayLabel } from "./days.js";
 import { libraryData, sessionData, sessionsData, workoutPageData } from "./librarydata.js";
 import { sessionAt } from "./manage.js";
 import { seasonData } from "./seasondata.js";
+import { profileData, progressData, readinessData } from "./numbersdata.js";
 import { planData } from "./plandata.js";
 import { planRoutes } from "./planroutes.js";
 import { riderFor } from "./owner.js";
 import { dropDevices } from "./push.js";
 import { riderEnv } from "./rider.js";
+import { FLASH, openProfile } from "./profilepage.js";
+import { dailyProgress, planProgress } from "./progresspage.js";
 import { pushData, pushTap } from "./pushdata.js";
 import { settingsData } from "./settingsdata.js";
 import { settingsRoutes } from "./settingsroutes.js";
 import { loadPlan } from "./sync.js";
+import { loadSuggest } from "./suggest.js";
 import { todayData } from "./todaydata.js";
 import { todayRoutes } from "./todayroutes.js";
 import { DATE_RE, plainDates } from "../util.js";
-import { DAILY, type Visit } from "./visit.js";
+import { DAILY, icuDue, snapDue, type Visit } from "./visit.js";
 import { openSession, putSession, saveFollowed, sendWorkout, workoutFor, workoutRoutes } from "./workoutroutes.js";
-import { newYear } from "./year.js";
+import { checkYears, loadYears, newYear, yearsDue } from "./year.js";
 import type { Env, Plan } from "../types.js";
 
 export const API = "/api/v1/";
@@ -254,6 +263,29 @@ async function session(v: Visit, id: string) {
   return put.owner ? json({ error: FAILED }, 502) : show(got, put.sent ? { message: added(date) } : { message: plainDates(put.text!, v.today), to: date });
 }
 
+// ---- the rider's numbers ----
+// As on their pages (todayroutes.ts, planroutes.ts): what is saved is shown at once, and with `check` the app asks for newer data.
+async function readiness(v: Visit) {
+  const { env, owner, today: day } = v;
+  const [plan, snap, icu] = await Promise.all([loadPlan(env), usesGarmin(owner) ? getSnapshot(env, day) : null, getIcuSnap(env, day)]);
+  const check = !!owner && ((!!plan && readyCheckDue(plan, day, owner)) || (usesGarmin(owner) && snapDue(plan, snap, day)) || icuDue(plan, snap, icu, day));
+  return readinessData(v.ctx, plan, snap, icu, day, check);
+}
+async function progress(v: Visit) {
+  const { env, owner, ctx, today: day } = v, plan = await loadPlan(env);
+  if (!plan && !(await loadSuggest(env)).prefs) return NO_PLAN;
+  const [parts, snap, years] = await Promise.all([plan ? planProgress(ctx, plan, day) : dailyProgress(ctx, day), usesGarmin(owner) ? getSnapshot(env, day) : null, loadYears(env)]);
+  if (owner && yearsDue(years, day)) later(v, checkYears(env, owner, day).catch(() => null), "");
+  return progressData(parts, snap, years, day, !!owner && !!plan && ridesCheckDue(plan));
+}
+const profile = async (v: Visit, asked: string | null, message = "") => profileData(await openProfile(v.ctx, await loadPlan(v.env), v.today, asked), message);
+async function changeProfile(v: Visit) {
+  const { do: what, id = "" } = await body(v.request);
+  if (what !== "focus") return json({ error: OLD_APP }, 400);
+  const { to } = await post(v, "/profile", { focus: id }), done = FLASH[to.searchParams.get("done") || ""];
+  return done ? json(await profile(v, null, to.searchParams.has("syncerr") ? `${done} ${UNSYNCED}` : done)) : json({ error: "That can't be changed in your plan any more. Pull down to see it as it is now." }, 409);
+}
+
 export async function apiRoutes(v: Visit): Promise<Response> {
   const { request, path, method, base } = v;
   if (path === API + "plan" && method === "GET") return json(await plan(v));
@@ -297,6 +329,16 @@ export async function apiRoutes(v: Visit): Promise<Response> {
     if (form.path.startsWith("/day/")) renew(v);
     return json({ ...(await today(v, false)), ...(q.has("refreshing") ? { updating: Number(q.get("refreshing")) } : {}) });
   }
+  if (path === API + "readiness" && method === "GET") return json(await readiness(v));
+  if (path === API + "readiness" && method === "POST") {
+    const { do: what, ignore } = await body(request);
+    if (what !== "night") return json({ error: OLD_APP }, 400);
+    await post(v, "/night", { ignore: Number(ignore) ? 1 : 0 });
+    return json(await readiness(v));
+  }
+  if (path === API + "progress" && method === "GET") return json(await progress(v));
+  if (path === API + "profile" && method === "GET") return json(await profile(v, v.url.searchParams.get("s")));
+  if (path === API + "profile" && method === "POST") return changeProfile(v);
   if (path === API + "status" && method === "GET") return (await todayRoutes({ ...v, path: "/refresh/status" }))!;
   if (path === API + "check" && method === "POST") {
     const url = new URL(base + "/rides/check?ready=1&snap=1", v.url);

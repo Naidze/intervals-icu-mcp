@@ -72,10 +72,10 @@ export function ActionRow({ title, text, button, onPress, disabled, side, childr
 }
 
 /** A row that opens. lead: what stands instead of the name. */
-export function Fold({ name, hint, lead, start = false, children }: { name: string; hint?: string; lead?: ReactNode; /** Open from the start. */ start?: boolean; children: ReactNode }) {
+export function Fold({ name, hint, lead, start = false, bare = false, children }: { name: string; hint?: string; lead?: ReactNode; /** Open from the start. */ start?: boolean; /** Without the line above. */ bare?: boolean; children: ReactNode }) {
   const t = useTheme(), [open, setOpen] = useState(start);
   return (
-    <Section style={{ paddingVertical: 0 }}>
+    <Section style={{ paddingVertical: 0, ...(bare && { borderTopWidth: 0 }) }}>
       <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityLabel={hint ? `${name}, ${hint}` : name} accessibilityState={{ expanded: open }} style={({ pressed }) => [styles.fold, pressed && { opacity: 0.6 }]}>
         <View style={{ flex: 1 }}>{lead || <T kind="strong">{name}</T>}</View>
         {hint ? <T kind="small" style={{ flexShrink: 1, textAlign: "right" }}>{hint}</T> : null}
