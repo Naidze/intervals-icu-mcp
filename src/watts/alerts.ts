@@ -17,7 +17,7 @@ import type { Env } from "../types.js";
 import { whereOf } from "../util.js";
 import { workerCrashes } from "./aiusage.js";
 import { mailAlert, reason } from "./mail.js";
-import { loadPush, sendTo, vapid } from "./push.js";
+import { loadPush, sendAll } from "./push.js";
 
 export const WATCH_CRON = "40 * * * *";
 const MAX_MAILS = 5;
@@ -112,9 +112,8 @@ async function tell(env: Env, a: Alert): Promise<boolean> {
 async function pushOwner(env: Env, a: Alert) {
   // The owner's own record, whoever's request this is.
   const own = { ...env, USERS: wattsStore({ get: async () => null }, env.WATTS_DB!) as any };
-  const [{ subs }, v] = await Promise.all([loadPush(own), vapid(own)]);
-  if (!v) return false;
-  const out = await Promise.all(subs.map((s) => sendTo(v, s, { title: a.title, body: a.detail || a.lead, path: "/settings#errors", tag: "alert" })));
+  const { subs } = await loadPush(own);
+  const out = await sendAll(own, subs, { title: a.title, body: a.detail || a.lead, path: "/settings#errors", tag: "alert" });
   return out.includes("ok");
 }
 

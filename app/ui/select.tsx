@@ -6,13 +6,13 @@ import { useTheme } from "../theme";
 import { Chevron, T } from "./parts";
 
 const ROW = 52;
-export function Select({ label, options, at, onPick, disabled }: { label: string; options: string[]; at: number; onPick: (i: number) => void; disabled?: boolean }) {
+export function Select({ label, options, at, onPick, disabled, bare = false }: { label: string; /** Without its label above, as wide as its answer. */ bare?: boolean; options: string[]; at: number; onPick: (i: number) => void; disabled?: boolean }) {
   const t = useTheme(), [open, setOpen] = useState(false), { bottom } = useSafeAreaInsets();
   return (
-    <View style={{ flex: 1, gap: 6 }}>
-      <T kind="small" style={{ fontWeight: "600" }}>{label}</T>
+    <View style={bare ? null : { flex: 1, gap: 6 }}>
+      {bare ? null : <T kind="small" style={{ fontWeight: "600" }}>{label}</T>}
       <Pressable onPress={() => setOpen(true)} disabled={disabled} accessibilityRole="button" accessibilityLabel={`${label}: ${options[at] || "not picked"}`} style={({ pressed }) => [styles.field, { borderColor: t.line, backgroundColor: t.card, opacity: pressed || disabled ? 0.6 : 1 }]}>
-        <T kind="text" numberOfLines={1} style={{ flex: 1, fontSize: 16 }}>{options[at]}</T>
+        <T kind="text" numberOfLines={1} style={{ flex: bare ? undefined : 1, fontSize: 16 }}>{options[at]}</T>
         <Chevron color={t.muted} />
       </Pressable>
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>

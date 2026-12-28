@@ -22,7 +22,7 @@ export function privacyPage(base: string, home: string | null = null) {
         ["Coach chat", "Your last 20 messages, both sides, with a small copy of any workout photo you sent."],
         ["Recovery numbers", "Your readiness, the reasons behind it and the coach's notes, saved with your plan. Also short-lived daily summaries of sleep, HRV, resting heart rate and form from Intervals.icu, and of stress and similar numbers if you add a Garmin key."],
         ["Your email address", "Only while you wait to be let in, to tell you when you are. It comes from your Intervals.icu account when you first sign in, and you can change it or take it off on the waiting page. It's stored encrypted and deleted once you're approved."],
-        ["Notifications", "If you turn them on: the address and keys your browser gives for each device."],
+        ["Notifications", "If you turn them on: the address and keys your browser gives for each device, or the address your iPhone gives the app."],
       ]),
     ],
     [
@@ -63,6 +63,7 @@ export function privacyPage(base: string, home: string | null = null) {
         ["Anthropic (Claude)", "Only if you add your own Anthropic key in Watts Next. Claude then answers your chat and reads workout photos first, and is a backup for the rest, under your own Anthropic account."],
         ["Garmin", "Only if you add a Garmin key, which is used to read your own data, or connect Garmin directly once that's open."],
         ["Your browser's push service", "Only if you turn on notifications. Apple, Google, Mozilla or Microsoft delivers them, encrypted so that only your device can read them."],
+        ["Apple's push service", "Only if you turn on notifications in the iPhone app. Apple delivers them and can read what they say, as with any app's: today's workout, your readiness and the like."],
         ["Resend", "Only if you're approved with an email address on the waiting page. It sends the one email that says you're in, with your first name in it, and keeps a record of it for 30 days."],
         ["Claude or ChatGPT", "Only if you use the connector. What you ask for goes to that app, under its own privacy terms."],
       ]) +

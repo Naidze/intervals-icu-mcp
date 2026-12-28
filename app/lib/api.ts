@@ -1,5 +1,5 @@
 // Everything the app asks the server (src/watts/api.ts).
-import type { ChatData, DayData, ExerciseData, NoToday, PlanData, SeasonData, Send, SettingsData, TodayData } from "../../src/watts/apptypes";
+import type { ChatData, DayData, ExerciseData, NoToday, PlanData, PushData, SeasonData, Send, SettingsData, TodayData } from "../../src/watts/apptypes";
 
 export const SITE = "https://watts-next.cc";
 const API = SITE + "/api/v1/";
@@ -44,6 +44,7 @@ export const getPlan = (token: string) => ask<PlanData | NoToday>("plan", token)
 export const getDay = (token: string, date: string) => ask<DayData | NoToday>("day/" + date, token);
 export const getSeason = (token: string, asked: Record<string, string>) => ask<SeasonData | NoToday>("season?" + new URLSearchParams(asked).toString(), token);
 export const getSettings = (token: string) => ask<SettingsData | NoToday>("settings", token);
+export const getPush = (token: string) => ask<PushData | NoToday>("push", token);
 export const getExercise = (token: string, id: string) => ask<ExerciseData | NoToday>("exercise/" + id, token);
 export const change = <T>(path: string, token: string, send: Send) => ask<T | NoToday>(path, token, "POST", send);
 export const getCoach = (token: string) => ask<ChatData | NoToday>("coach", token);

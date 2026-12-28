@@ -934,10 +934,13 @@ const RIDER = "i7", RIDER_SID = "1".repeat(48);
 }
 // The phone app's sample day (app/tools/sample.mjs): only what its API says, and no page is drawn.
 if (process.env.DEMO_APP) {
+  Object.assign(env, { APNS_KEY: "x", APNS_KEY_ID: "x", APNS_TEAM_ID: "x" }); // so its Notifications can be turned on
   const ask = async (path) => (await worker.fetch(new Request("https://watts-next.cc/api/v1/" + path, { headers: { authorization: "Bearer " + SID } }), env, {})).text();
   writeFileSync(join(process.env.DEMO_APP, EVENING ? "after.json" : "before.json"), await ask("today"));
   if (!EVENING) {
-    writeFileSync(join(process.env.DEMO_APP, "more.json"), JSON.stringify({ settings: JSON.parse(await ask("settings")), exercise: { goblet: JSON.parse(await ask("exercise/goblet")) } }));
+    const settings = JSON.parse(await ask("settings"));
+    settings.groups = settings.groups.filter((g) => g.title !== "Owner"); // whoever looks at the sample isn't
+    writeFileSync(join(process.env.DEMO_APP, "more.json"), JSON.stringify({ settings, push: JSON.parse(await ask("push")), exercise: { goblet: JSON.parse(await ask("exercise/goblet")) } }));
     const plan = JSON.parse(await ask("plan")), at = plan.weeks.findIndex((w) => w.current), days = {};
     // The days around today: every one of them would make the app bigger for little.
     for (const date of new Set(plan.weeks.slice(Math.max(0, at - 1), at + 2).flatMap((w) => w.lines.map((l) => l.date)))) days[date] = JSON.parse(await ask("day/" + date));

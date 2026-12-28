@@ -10,6 +10,10 @@ export function useGo() {
   return useCallback((open: string) => {
     const [path, query = ""] = open.split("?");
     if (path === "/coach") return router.navigate({ pathname: "/coach", params: { ask: decodeURIComponent(query.replace(/^ask=/, "").replace(/\+/g, " ")) } });
+    if (open === "/settings#notifications") return router.push("/notifications");
+    if (open === "/" || open === "/plan") return router.navigate(open);
+    const date = open.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
+    if (date) return router.push({ pathname: "/day/[date]", params: { date } });
     const exercise = path.match(/^\/workouts\/exercise\/([a-z0-9]+)$/)?.[1];
     if (exercise) return router.push({ pathname: "/exercise/[id]", params: { id: exercise } });
     Linking.openURL(SITE + open);

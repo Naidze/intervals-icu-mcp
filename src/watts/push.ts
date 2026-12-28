@@ -1,21 +1,25 @@
 // Web Push: notifications on the rider's phone or computer, sent by the Worker itself (no service or package needed).
 // The browser gives each device an address at its own push service (Apple, Google, Mozilla, Microsoft) and two keys.
 // A message is encrypted for that device alone (RFC 8291, aes128gcm), so the push service can't read it, and signed
-// with this site's own key pair (VAPID, RFC 8292).
+// with this site's own key pair (VAPID, RFC 8292). The phone app's messages go another way: apns.ts.
 //
 // KV: watts:push (per rider) = { subs: [device], prefs, sent, pending }; watts:vapid (shared) = the site's key pair,
 // made the first time someone opens Settings and stored encrypted like the other credentials. What gets sent, and
 // when, is in notify.ts. Nothing here writes to KV on an ordinary page visit (the free plan's daily write limit).
 
 import { WATTS_HOST } from "../config.js";
+import { sendApns } from "./apns.js";
 import { openSecret, sealSecret } from "../util.js";
 import { updateRecord } from "./record.js";
 import type { Env } from "../types.js";
 
 export interface PushSub {
+  /** The address at the browser's push service, or "apns:<token>" for the phone app (then without keys). */
   endpoint: string;
-  p256dh: string;
-  auth: string;
+  p256dh?: string;
+  auth?: string;
+  /** The phone app; its messages go through apns.ts. */
+  app?: "ios";
   /** Hash of the session that turned it on, so signing out on that device ends its notifications. */
   sid?: string;
   at: string;
@@ -131,7 +135,7 @@ async function hkdf(salt: Uint8Array, ikm: Uint8Array, info: Uint8Array, bytes: 
 }
 
 // `fixed` (tests): the sender's one-off key pair and salt, random otherwise.
-export async function encrypt(text: string, sub: Pick<PushSub, "p256dh" | "auth">, fixed: { pair: CryptoKeyPair; salt: Uint8Array } | null = null) {
+export async function encrypt(text: string, sub: { p256dh: string; auth: string }, fixed: { pair: CryptoKeyPair; salt: Uint8Array } | null = null) {
   const theirs = unb64url(sub.p256dh);
   const pair = fixed?.pair || ((await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair);
   const salt = fixed?.salt || crypto.getRandomValues(new Uint8Array(16));
@@ -172,6 +176,14 @@ export async function addDevice(env: Env, x: { endpoint: string; keys: { p256dh:
     rec.subs = [...rec.subs.filter((s) => s.endpoint !== sub.endpoint && s !== twin), sub].slice(-MAX_DEVICES);
   });
 }
+/** The phone app with this sign-in. Its address changes now and then; the one from before goes. */
+export async function addApp(env: Env, token: string, sid: string) {
+  const sub: PushSub = { endpoint: "apns:" + token.toLowerCase(), app: "ios", sid, home: true, at: new Date().toISOString() };
+  await updatePush(env, (rec) => {
+    if (rec.subs.some((s) => s.endpoint === sub.endpoint && s.sid === sid)) return false;
+    rec.subs = [...rec.subs.filter((s) => s.endpoint !== sub.endpoint && !(s.app && s.sid === sid)), sub].slice(-MAX_DEVICES);
+  });
+}
 // Forget the devices that match (one turned off here, or the one signing out). Writes only when there is one.
 export async function dropDevices(env: Env, match: (s: PushSub) => boolean) {
   await updatePush(env, (rec) => {
@@ -181,13 +193,21 @@ export async function dropDevices(env: Env, match: (s: PushSub) => boolean) {
   });
 }
 
-// Send to one device: "ok", "gone" (the browser dropped it, or it signed up with an older key pair) or "failed".
-export async function sendTo(v: Vapid, sub: PushSub, msg: Message, { ttl = 12 * 3600, urgent = false } = {}): Promise<"ok" | "gone" | "failed"> {
+type Outcome = "ok" | "gone" | "failed";
+interface SendOptions { ttl?: number; urgent?: boolean }
+/** Send to these devices, browsers and phone apps; what became of each, in their order. */
+export async function sendAll(env: Env, subs: PushSub[], msg: Message, opts: SendOptions = {}): Promise<Outcome[]> {
+  const v = subs.some((s) => !s.app) ? await vapid(env) : null;
+  return Promise.all(subs.map((s) => (s.app ? sendApns(env, s.endpoint.slice("apns:".length), msg, opts) : v ? sendTo(v, s, msg, opts) : "failed")));
+}
+
+// Send to one browser: "ok", "gone" (the browser dropped it, or it signed up with an older key pair) or "failed".
+async function sendTo(v: Vapid, sub: PushSub, msg: Message, { ttl = 12 * 3600, urgent = false }: SendOptions): Promise<Outcome> {
   try {
     const res = await fetch(sub.endpoint, {
       method: "POST",
       headers: { Authorization: await authorization(v, sub.endpoint), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: String(ttl), Urgency: urgent ? "high" : "normal" },
-      body: await encrypt(JSON.stringify(msg), sub),
+      body: await encrypt(JSON.stringify(msg), { p256dh: sub.p256dh || "", auth: sub.auth || "" }),
       signal: AbortSignal.timeout(8000),
     });
     if (res.ok) return "ok";

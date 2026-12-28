@@ -322,6 +322,22 @@ export interface SettingsData {
   groups: { title: string; sub?: string; rows: { name: string; value?: string; tone?: "good" | "warn"; text?: string; button?: string; open: string }[] }[];
 }
 
+/** GET /api/v1/push: the coach's messages, on this phone and which ones. */
+export interface PushData {
+  state: "plan";
+  /** This phone gets them. */
+  on: boolean;
+  /** false: the server can't send to phones yet. */
+  ready: boolean;
+  message: string;
+  /** timed: the hour is its. */
+  groups: { title: string; rows: { id: string; name: string; text: string; on: boolean; timed?: true }[] }[];
+  hour: number;
+  hours: number[];
+  limit: string;
+  twice: string;
+}
+
 /** GET /api/v1/exercise/goblet: what the app doesn't know by itself about an exercise. */
 export interface ExerciseData {
   state: "plan";

@@ -15,6 +15,8 @@
 //                          chat as it is then. An answer can take 50 s; it's worked out to the end when the app stops waiting.
 //   GET  /api/v1/coach/reply  ?cid=: whether that message has its answer
 //   GET  /api/v1/settings  what is set (settingsdata.ts); changing it is the website's
+//   GET  /api/v1/push      the coach's notifications (pushdata.ts)
+//   POST /api/v1/push      {do: "on", platform: "ios", token} | {do: "off"} | {do: "kinds", on: "change,best", hour} | {do: "test"} → the same, as it is then
 //   GET  /api/v1/exercise/goblet   your last times and the sessions with it (gymdata.ts)
 //   GET  /api/v1/status    ?since=<updating>: whether the update Today spoke of is done
 //   POST /api/v1/check     new rides or sleep? → {changed}
@@ -27,7 +29,7 @@ import { garminFor, usesGarmin } from "./account.js";
 import { hasCoachAI } from "./ai.js";
 import { report } from "./alerts.js";
 import { openAppCode } from "./appcode.js";
-import { endSession, newSession } from "./auth.js";
+import { endSession, getSession, newSession, sessionHash } from "./auth.js";
 import { chatData } from "./chatdata.js";
 import { CHAT_KEY, coachPost, settleDraft } from "./coachpage.js";
 import { aiRetryDue, dailyDue, getLiftTraces, getRideTrace, noteDue, readyCheckDue, renewNote, ridesCheckDue, RUN_BUDGET_MS, runDaily } from "./daily.js";
@@ -45,6 +47,10 @@ import { sessionAt } from "./manage.js";
 import { seasonData } from "./seasondata.js";
 import { planData } from "./plandata.js";
 import { planRoutes } from "./planroutes.js";
+import { riderFor } from "./owner.js";
+import { dropDevices } from "./push.js";
+import { riderEnv } from "./rider.js";
+import { pushData, pushTap } from "./pushdata.js";
 import { settingsData } from "./settingsdata.js";
 import { settingsRoutes } from "./settingsroutes.js";
 import { loadPlan } from "./sync.js";
@@ -76,6 +82,9 @@ async function body(request: Request): Promise<Record<string, unknown>> {
 export async function apiSession(request: Request, env: Env, path: string, base: string): Promise<Response | null> {
   if (path !== API + "session") return null;
   if (request.method === "DELETE") {
+    // This phone's notifications end with its session.
+    const session = await getSession(request, env), rider = session ? await riderFor(session, env) : null, sid = await sessionHash(request);
+    if (rider) await dropDevices(riderEnv(env, rider.riderId), (s) => s.sid === sid).catch(() => null);
     await endSession(request, env, base);
     return json({ ok: true });
   }
@@ -197,7 +206,12 @@ export async function apiRoutes(v: Visit): Promise<Response> {
   const date = path.match(/^\/api\/v1\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
   if (date && method === "GET") return json(await day(v, date));
   if (date && method === "POST") return changeDay(v, date);
-  if (path === API + "settings" && method === "GET") return json(await settingsData({ ...v.ctx, today: v.today }));
+  if (path === API + "settings" && method === "GET") return json(await settingsData({ ...v.ctx, today: v.today }, await sessionHash(request)));
+  if (path === API + "push" && method === "GET") return json(await pushData(v.env, await sessionHash(request)));
+  if (path === API + "push" && method === "POST") {
+    const now = await pushTap(v.env, await sessionHash(request), await body(request));
+    return now === null ? json({ error: OLD_APP }, 400) : typeof now === "string" ? json({ error: now }, 409) : json(now);
+  }
   const x = method === "GET" && exerciseById(path.match(/^\/api\/v1\/exercise\/([a-z0-9]+)$/)?.[1] || "");
   if (x) {
     const [past, who] = await Promise.all([loadWeights(v.env), loadBody(v.env)]);

@@ -1,5 +1,4 @@
 // The way in: the top of the website's welcome page (src/watts/welcomepage.tsx), in its green, light or dark.
-import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
 import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,7 +22,6 @@ export default function Welcome() {
   const link = (name: string, path: string) => <T kind="small" color={PALE} accessibilityRole="link" onPress={() => Linking.openURL(SITE + path)} style={styles.link}>{name}</T>;
   return (
     <View style={{ flex: 1, backgroundColor: DEEP }}>
-      <StatusBar style="light" />
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%"><Defs><LinearGradient id="green" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#1f7a5a" /><Stop offset="1" stopColor={DEEP} /></LinearGradient></Defs><Rect width="100%" height="100%" fill="url(#green)" /></Svg>
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingTop: top + 24, paddingHorizontal: 20 }} bounces={false}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
