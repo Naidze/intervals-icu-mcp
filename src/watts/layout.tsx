@@ -227,20 +227,26 @@ const TABS_JS = `(function(){if(document.querySelector('.composer'))return;var d
 addEventListener('scroll',function(){var n=Math.max(0,Math.min(scrollY,d.scrollHeight-innerHeight));
 if(n<40||n<y-6)d.classList.remove('tabs-min');else if(n>y+6)d.classList.add('tabs-min');else return;y=n;},{passive:true});})();`;
 
-// iOS 26 can leave the page's own idea of the screen behind after the keyboard closes (WebKit bugs 297779 and 300523):
-// visualViewport.offsetTop stays above 0, so the header is off the top and the tabs float mid-screen. When that is so
-// with nobody typing and no zoom, first a 1 px scroll there and back asks Safari to line it up again, and until it does
-// the bars are moved by the difference (html.vv-off in shell.css).
-const VIEW_JS = `(function(){var v=window.visualViewport,d=document.documentElement,t=0,tried=0;if(!v)return;
-function typing(){var a=document.activeElement;return !!a&&(a.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));}
-function fix(){var o=v.offsetTop,off=o>1&&Math.abs(v.scale-1)<0.01&&!typing();d.classList.toggle('vv-off',off);
+// iOS 26 can keep its idea of the screen from while the keyboard was open (WebKit bugs 297779 and 300523):
+// - visualViewport.offsetTop stays above 0: everything fixed sits too high, the header off the top. With nobody typing
+//   and no zoom, a 1 px scroll there and back asks Safari to line up again, and until it does the bars are moved down by
+//   the difference (html.vv-off in shell.css).
+// - the screen's height stays short by the keyboard: whatever hangs from the bottom edge floats mid-screen. So in the
+//   home screen app the tabs and the More sheet are placed from the top (html.vv-app), with the full height: the
+//   tallest seen since the app was opened (kept over page changes, as the bug is), once it's short by over 100 px.
+const VIEW_JS = `(function(){var v=window.visualViewport,d=document.documentElement,t=0,tried=0,full=0,wide=0,gap=0;if(!v)return;
+function typing(){var a=document.activeElement;return !!a&&(a.isContentEditable||a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&!/^(range|checkbox|radio|button|submit|file|color|hidden)$/.test(a.type)));}
+function size(){var h=d.clientHeight;gap=0;if(!navigator.standalone)return;var w=d.clientWidth,k='wn-full-'+w;h=Math.max(h,innerHeight);if(w!==wide){wide=w;full=0;try{full=+sessionStorage.getItem(k)||0;}catch(e){}}
+if(h>full&&h<=Math.max(screen.width,screen.height)){full=h;try{sessionStorage.setItem(k,h);}catch(e){}}
+if(full-h>100)h=full;gap=h-d.clientHeight;d.style.setProperty('--scr',h+'px');d.classList.add('vv-app');}
+function fix(){size();var o=v.offsetTop,off=o>1&&Math.abs(v.scale-1)<0.01&&!typing();d.classList.toggle('vv-off',off);
 if(!off){tried=0;return;}
-d.style.setProperty('--vv-top',o+'px');d.style.setProperty('--vv-end',(o+v.height-innerHeight)+'px');
+d.style.setProperty('--vv-top',o+'px');d.style.setProperty('--vv-end',(o+gap)+'px');
 if(!tried){tried=1;var n=scrollY>0?-1:1;scrollBy({top:n,behavior:'instant'});requestAnimationFrame(function(){scrollBy({top:-n,behavior:'instant'});});}}
 function soon(){clearTimeout(t);t=setTimeout(fix,150);}
 function now(){if(d.classList.contains('vv-off'))fix();soon();}
-v.addEventListener('resize',now);v.addEventListener('scroll',now);addEventListener('scroll',now,{passive:true});
-['pageshow','focusin','focusout'].forEach(function(e){addEventListener(e,now);});document.addEventListener('visibilitychange',now);})();`;
+size();v.addEventListener('resize',now);v.addEventListener('scroll',now);addEventListener('scroll',now,{passive:true});
+['resize','pageshow','focusin','focusout'].forEach(function(e){addEventListener(e,now);});document.addEventListener('visibilitychange',now);})();`;
 
 // The top of the green in welcome.css, for the phone's status bar.
 const WELCOME_GREEN = "#1f7a5a";
