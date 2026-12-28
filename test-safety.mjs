@@ -78,6 +78,8 @@ const fill = async (env, pre, level) => {
   await a.USERS.put("watts:sid:abc", '{"athleteId":"i2"}');
   await a.USERS.put("watts:u:i2:push", '{"subs":[{"endpoint":"https://push.example/1"}]}');
   const was = { owner: await dump(a, "owner"), i2: await dump(a, "i2") };
+  // What Garmin sent stays out of the copies (src/watts/garminlink.ts).
+  for (const k of ["watts:gday:2026-12-20", "watts:u:i2:gday:2026-12-20", "watts:u:i2:gact:123"]) await a.USERS.put(k, '{"id":"123"}', { expirationTtl: 60 * 86400 });
 
   await inRequest("backup", () => backupStep(a, noFail, day("2026-12-24")));
   assert(mf || most.n <= 40, `a run stays within the free plan's 50 queries (${most.n})`);
@@ -97,6 +99,14 @@ const fill = async (env, pre, level) => {
   assert(r.i2.name === "Tomas" && r.i2.approved && JSON.parse(await b.USERS.get("watts:u:i2:plan")).level === "beginner", "the rider is on the list again and the app reads their plan");
   const all = JSON.stringify(await Promise.all(Object.keys(TABLES).map((t) => q(b, `SELECT * FROM ${t}`))));
   assert(!/OWNERKEY|TOKEN|GARMIN|push\.example|athleteId/.test(all), "sign-ins, access, keys and notification devices were never in the files");
+
+  // Restoring leaves what Garmin sent as it is.
+  await restore(a, "backup:i2:2026-12-24");
+  const garmin = ["watts:gday:2026-12-20", "watts:u:i2:gday:2026-12-20", "watts:u:i2:gact:123"];
+  for (const k of garmin) {
+    assert((await a.USERS.get(k)) && !(await b.USERS.get(k)), `${k}: not in the backup, and still there after restoring`);
+    await a.USERS.delete(k);
+  }
 
   // Over newer data, and back again.
   await a.USERS.put("watts:u:i2:plan", '{"level":"newer"}');

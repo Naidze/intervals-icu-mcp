@@ -6,7 +6,7 @@ import { APP_NAME, MCP_URL, WATTS_HOST } from "../config.js";
 import { MARK, WATTS_MARK } from "./art.js";
 import { CONTACT, RUN_BY, legalPage, rows, type Section } from "./legal.js";
 
-const UPDATED = "27 December 2026";
+const UPDATED = "28 December 2026";
 // base: the connector's address. home: Watts Next's, when the page is opened there (it then carries that name).
 export function privacyPage(base: string, home: string | null = null) {
   const watts = home != null;
@@ -38,7 +38,20 @@ export function privacyPage(base: string, home: string | null = null) {
     [
       "access",
       "What it can do on Intervals.icu",
-      `<p>Signing in lets it read and change your activities, wellness, calendar, sport settings and workout library. Changes are things like planned workouts, how hard a session felt, or your training zones. Watts Next and the connector share this one permission. Garmin data is only ever read.</p>`,
+      `<p>Signing in lets it read and change your activities, wellness, calendar, sport settings and workout library. Changes are things like planned workouts, how hard a session felt, or your training zones. Watts Next and the connector share this one permission. With your own Garmin key, Garmin data is only ever read.</p>`,
+    ],
+    [
+      "garmin",
+      "If you connect Garmin directly",
+      `<p>You'll be able to connect your Garmin account to Watts Next on Garmin's own page, without a key. This is being prepared and isn't open to riders yet. It's always your choice, and nothing below happens unless you connect.</p>` +
+        rows([
+          ["What Garmin sends", "New activities (type, time, distance, heart rate, power and similar results, and the name of your device), and daily health numbers: sleep, HRV, resting heart rate, stress, Body Battery and steps. Garmin sends them when your device syncs. Watts Next doesn't keep maps, GPS tracks or start locations."],
+          ["What it's used for", "Only to coach you: to match and score your sessions, show how ready you are, and adjust your plan. It's never sold, used for advertising, shown to other riders or used to train AI models."],
+          ["What Watts Next sends to Garmin", "Your planned workouts, so they show in your Garmin calendar and on your device, if you allow that on Garmin's page."],
+          ["Who else handles it", "Cloudflare, which stores it and runs the free AI models, and Anthropic if you add your own Anthropic key. The AI gets a summary of your recent sessions and recovery numbers to coach you."],
+          ["How long it's kept", "What Garmin sent is kept for up to 60 days and isn't in the backups. The access Garmin gives is encrypted, and kept until you disconnect."],
+          ["Disconnecting", "You can disconnect at any time, in Watts Next or in your Garmin account. That deletes the connection and everything Garmin sent through it. Deleting your Watts Next data does the same."],
+        ]),
     ],
     [
       "who",
@@ -47,7 +60,7 @@ export function privacyPage(base: string, home: string | null = null) {
         ["Intervals.icu", "Where your training data comes from, and where planned workouts and changes are saved."],
         ["Cloudflare", "Runs the app and stores its data. It also emails the person who runs the app your name when you ask to join, and runs the free AI models that write most of the coach's answers and notes, and doesn't use what they're sent to train models."],
         ["Anthropic (Claude)", "Only if you add your own Anthropic key in Watts Next. Claude then answers your chat and reads workout photos first, and is a backup for the rest, under your own Anthropic account."],
-        ["Garmin", "Only if you add a Garmin key. It's used to read your own data."],
+        ["Garmin", "Only if you add a Garmin key, which is used to read your own data, or connect Garmin directly once that's open."],
         ["Your browser's push service", "Only if you turn on notifications. Apple, Google, Mozilla or Microsoft delivers them, encrypted so that only your device can read them."],
         ["Resend", "Only if you're approved with an email address on the waiting page. It sends the one email that says you're in, with your first name in it, and keeps a record of it for 30 days."],
         ["Claude or ChatGPT", "Only if you use the connector. What you ask for goes to that app, under its own privacy terms."],
@@ -68,7 +81,7 @@ export function privacyPage(base: string, home: string | null = null) {
         ["Plan, chat, facts, settings", "Until you replace or delete them, or leave Watts Next. The chat drops messages older than the last 20."],
         ["Check-ins", "60 days."],
         ["Session graphs", "About 13 months (400 days), and the same for Garmin's training effect."],
-        ["Daily numbers from Intervals.icu and Garmin", "14 days."],
+        ["Daily numbers from Intervals.icu and Garmin", "14 days. For a direct Garmin connection, see <a href=\"#garmin\">above</a>."],
         ["Watts Next sign-in", "90 days on each device, or until you sign out."],
         ["Connector sign-in", "1 hour for access tokens and 90 days for the tokens that renew them."],
         ["Accounts and keys", "Until you remove the key, or your account or member record is deleted."],

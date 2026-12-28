@@ -17,11 +17,11 @@ export const TABLES = {
   plans: ["rider_id"],
   chats: ["rider_id"], // coach chat, last 20 messages
   checkins: ["rider_id", "day"],
-  activity_data: ["rider_id", "kind", "ref"], // kind: ride | lift | te (graphs, debrief, training effect); ref: <day> or <day>:<activity>
+  activity_data: ["rider_id", "kind", "ref"], // kind: ride | lift | te (graphs, debrief, training effect), gday | gact (sent by Garmin); ref: <day>, <day>:<activity> or <activity>
   notification_settings: ["rider_id"], // devices signed up, kinds switched on or off, reminder hour, what was last sent
   rider_settings: ["rider_id", "name"], // phone tabs, gym kit, own sessions, weights lifted, run pace, HR zones, facts for the coach, first steps...
   ai_usage: ["rider_id", "name"], // AI allowance per day, Claude tokens per month
-  app_state: ["name"], // shared: owner pick, riders' Garmin keys switched off, webhook link, push key, progress of the copy from KV, last backups, when the timed jobs last ran
+  app_state: ["name"], // shared: owner pick, riders' Garmin keys switched off, which rider a Garmin account belongs to, webhook link, push key, progress of the copy from KV, last backups, when the timed jobs last ran
 } as const;
 export type Table = keyof typeof TABLES;
 export const TABLE_NAMES = Object.keys(TABLES) as Table[];
@@ -135,14 +135,14 @@ export function placeOf(key: string): Place | null {
   } else {
     if (rest.startsWith("sid:")) return { table: "sessions", id: [rest.slice(4)] };
     if (rest.startsWith("rider:")) return { table: "accounts", id: [rest.slice(6)] };
-    if (SHARED_STATE.has(rest)) return { table: "app_state", id: [rest] };
+    if (SHARED_STATE.has(rest) || rest.startsWith("garmin-user:")) return { table: "app_state", id: [rest] };
   }
   if (!rider || kvOnly("watts:" + rest)) return null;
   if (rest === "plan") return { table: "plans", id: [rider] };
   if (rest === "push") return { table: "notification_settings", id: [rider] };
   if (rest === "chat") return { table: "chats", id: [rider] };
   if (rest.startsWith("checkin:")) return { table: "checkins", id: [rider, rest.slice(8)] };
-  const act = rest.match(/^(ride|lift|te):(.+)$/);
+  const act = rest.match(/^(ride|lift|te|gday|gact):(.+)$/);
   if (act) return { table: "activity_data", id: [rider, act[1], act[2]] };
   if (/^(aiuse|claude-use):/.test(rest)) return { table: "ai_usage", id: [rider, rest] };
   if (SETTINGS.has(rest)) return { table: "rider_settings", id: [rider, rest] };

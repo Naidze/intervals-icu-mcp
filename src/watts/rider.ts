@@ -14,12 +14,13 @@ import { endAllSessions } from "./auth.js";
 import { sealRecord, withCred } from "../credentials.js";
 import { accountKey, forgetGarminToken, isOwner, readAccount, updateAccount } from "./account.js";
 import { updateRecord } from "./record.js";
+import { disconnectGarmin } from "./garminlink.js";
 import { garminOffSince, withoutGarmin } from "./garminoff.js";
 import { openSecret, sealSecret } from "../util.js";
 import { ownerClaudeKey } from "./claude.js";
 import type { Day, Env } from "../types.js";
 
-const SHARED = ["watts:sid:", "watts:owner", "watts:webhook:", "watts:ai-out", "watts:u:", "watts:riders", "watts:rider:", "watts:vapid", "watts:garmin-off"];
+const SHARED = ["watts:sid:", "watts:owner", "watts:webhook:", "watts:ai-out", "watts:u:", "watts:riders", "watts:rider:", "watts:vapid", "watts:garmin-off", "watts:garmin-user:"];
 
 const isRiderKey = (key: string) => typeof key === "string" && key.startsWith("watts:") && !SHARED.some((p) => key.startsWith(p));
 
@@ -104,6 +105,7 @@ export async function saveRiderRecord(env: Env, athleteId: string, name: any, ac
   await updateRecord(env, accountKey(athleteId), (prev) => ({
     name: String(name || athleteId).slice(0, 80), athleteId, accessToken: token, scope, savedAt: new Date().toISOString(),
     ...(prev?.fromConnector ? { fromConnector: prev.fromConnector } : {}),
+    ...(prev?.garminLink ? { garminLink: prev.garminLink } : {}),
     ...(prev?.garminKey ? { garminKey: prev.garminKey, garminSavedAt: prev.garminSavedAt } : {}),
     ...(mail ? { approvalEmail: mail, approvalEmailAt: new Date().toISOString() } : prev?.approvalEmail ? { approvalEmail: prev.approvalEmail, approvalEmailAt: prev.approvalEmailAt } : {}),
     ...(prev?.consent ? { consent: prev.consent } : {}),
@@ -177,6 +179,7 @@ export async function touchRider(env: Env, athleteId: string, today: Day) {
 export async function removeRider(env: Env, athleteId: string) {
   // First, so letting them in again later doesn't bring old sign-ins back.
   await endAllSessions(env, String(athleteId));
+  await disconnectGarmin(env, String(athleteId)).catch((e) => report(env, "Disconnecting a rider's Garmin", e));
   await env.USERS.delete(accountKey(athleteId));
   await forgetGarminToken(env, athleteId);
   if (env.WATTS_DB) await dropRider(env.WATTS_DB, athleteId);
