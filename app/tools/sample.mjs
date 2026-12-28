@@ -1,4 +1,4 @@
-// Writes app/sample.json, app/sample-plan.json, app/sample-coach.json and app/sample-more.json (settings, an exercise): the made-up rider's day, plan and coach chat of the website's demo (demo/snapshot.mjs), as the app gets it from the
+// Writes app/sample.json, app/sample-plan.json, app/sample-coach.json, app/sample-library.json and app/sample-more.json (settings, an exercise): the made-up rider's day, plan and coach chat of the website's demo (demo/snapshot.mjs), as the app gets it from the
 // server. The app shows it under "See a sample day". From the repository's root: npx tsx app/tools/sample.mjs
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -12,4 +12,4 @@ for (const [name, more] of [["before", {}], ["after", { DEMO_EVENING: "1" }]]) {
   out[name] = { ...JSON.parse(readFileSync(join(dir, name + ".json"), "utf8")), check: false, updating: 0 };
 }
 writeFileSync(new URL("../sample.json", import.meta.url), JSON.stringify(out, null, 1) + "\n");
-for (const name of ["plan", "coach", "more"]) writeFileSync(new URL(`../sample-${name}.json`, import.meta.url), readFileSync(join(dir, name + ".json"), "utf8") + "\n");
+for (const name of ["plan", "coach", "more", "library"]) writeFileSync(new URL(`../sample-${name}.json`, import.meta.url), readFileSync(join(dir, name + ".json"), "utf8") + "\n");

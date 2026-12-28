@@ -25,6 +25,7 @@ import { gymDone, gymOn } from "./gym.js";
 import { fuelFor } from "./fuel.js";
 import { icuStats, miniStats } from "./readypage.js";
 import { nightLeftOut, offerFacts, readyTier } from "./cards.js";
+import { GARMIN_PART, GARMIN_READY } from "./garmincredit.js";
 import { asksFirst, SLEPT } from "./wear.js";
 import { roleSport } from "./roles.js";
 import { barHeights, doneLine, tight, weekDays } from "./pageparts.js";
@@ -80,6 +81,7 @@ export function todayData({ thr, ftp, athlete, trace = null, liftTrace = null, d
       : !r
         ? ""
         : (w || r.band !== "go" ? BAND[r.band][1] : r.reasons.some((x: any) => x.delta < 0) ? "Good enough to train, but not everything is at its best." : "Nothing is holding you back today.") + (r.form != null && !snap ? ` Form ${Math.round(r.form)}.` : ""),
+    ...(snap ? { credit: GARMIN_PART } : {}),
     score: r && !ask ? r.score : null,
     tier: r ? readyTier(r.score) : 0,
     stats: r ? (snap ? miniStats(snap) : icuStats(icu)).map((x) => ({ id: x.id, name: x.kl, value: x.v, unit: x.u, tone: x.t, ...(x.line?.length ? { line: x.line.map((l) => l.map(([a, b]): [number, number] => [r3(a), r3(b)])) } : {}), ...(x.stages ? { stages: x.stages } : {}) })) : [],
@@ -108,6 +110,7 @@ export function todayData({ thr, ftp, athlete, trace = null, liftTrace = null, d
         eased ? `Adjusted from ${eased.was}.${eased.why ? " " + eased.why : ""}` : ""
       ),
       line: roleSport(plan, s, w) || "",
+      ...(snap && r && !ask ? { credit: GARMIN_READY } : {}),
       text: `${summaryLine(w, u)}. ${verdict}`.trim(),
       stats: [
         ...(r && !ask ? [{ value: String(r.score), name: "Ready", tone: r.band }] : [{ value: longDur(w.duration), name: "Time" }]),

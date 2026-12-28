@@ -37,7 +37,7 @@ const midSentence = (n: string) => n.toLowerCase().replace(/\b(romanian|bulgaria
 /** A still picture of an exercise, drawn in the browser (figure/client.js). */
 export const Still = ({ id }: { id: string }) => <canvas data-still={id} aria-hidden="true"></canvas>;
 
-const LENGTHS: [string, string, (m: number) => boolean][] = [
+export const LENGTHS: [string, string, (m: number) => boolean][] = [
   ["10", "About 10 min", (m) => m <= 15],
   ["30", "About half an hour", (m) => m > 15 && m <= 42],
   ["60", "About an hour", (m) => m > 42],
@@ -116,29 +116,33 @@ function listPage(ctx: Ctx, o: { kind: GymKind; tab: "sessions" | "exercises"; p
 }
 
 /** "For cycling", or whose own session it is. */
-const tag = (s: GymSession) => (s.physio ? "Yours · physio" : s.own ? "Yours" : SPORT_TEXT[s.sport]);
+export const tag = (s: GymSession) => (s.physio ? "Yours · physio" : s.own ? "Yours" : SPORT_TEXT[s.sport]);
+/** A kind's sessions, your own first, as this rider would do them, with what a search looks through. */
+export const sessionList = (kind: GymKind, kit: Kit[] | null, own: GymSession[]) =>
+  [...own, ...GYM].filter((s) => s.kind === kind).map((s) => {
+    const items = gymItems(s, kit || []);
+    return { s, items, min: gymMinutes(s, items), hay: fold([s.n, s.about, s.needs ? s.needs.map((k) => KIT[k]).join(" ") + (s.cat === "roll" ? " rolling" : "") : "", s.own ? "yours own" : GYM_CATS[kind].find((c) => c[0] === s.cat)![1], tag(s), ...items.map((i) => i.x.n)].join(" ")) };
+  });
+/** What fits the rider's equipment, beside the count. */
+export const fitText = (cat: string | undefined, kit: Kit[] | null) => (cat === "roll" ? "with a foam roller" : cat === "ball" ? "with a gym ball or a medicine ball" : kit?.length ? "fit your equipment" : "no equipment needed");
+export const shortLength = (name: string) => name.replace("About ", "").replace("half an hour", "30 min").replace("an hour", "1 hour");
 const CARD = "wk no-underline bg-card border border-solid border-line rounded-[14px] transition-[border-color] duration-150 hover:border-accent";
 
 export function gymLibraryPage(ctx: Ctx, kit: Kit[] | null, own: GymSession[]) {
   const { base, url } = ctx, kind = kindOf(url), forDay = dayOf(url), get = (k: string) => url.searchParams.get(k) || "";
   const cats = GYM_CATS[kind], cat = cats.find((c) => c[0] === get("c")), sport = !cat && ["ride", "run"].includes(get("c")) ? get("c") : "", len = LENGTHS.find((l) => l[0] === get("d"));
   const search = get("q").trim().slice(0, 60), ws = words(search);
-  const mine = own.filter((s) => s.kind === kind), yours = get("c") === "own";
-  const list = [...mine, ...(yours ? [] : GYM)].filter((s) => s.kind === kind && (!cat || s.cat === cat[0]) && (!sport || s.sport === sport || s.sport === "both"))
-    .map((s) => {
-      const items = gymItems(s, kit || []);
-      return { s, items, min: gymMinutes(s, items), hay: fold([s.n, s.about, s.needs ? s.needs.map((k) => KIT[k]).join(" ") + (s.cat === "roll" ? " rolling" : "") : "", s.own ? "yours own" : cats.find((c) => c[0] === s.cat)![1], tag(s), ...items.map((i) => i.x.n)].join(" ")) };
-    })
-    .filter((x) => !len || len[2](x.min));
+  const yours = get("c") === "own";
+  const list = sessionList(kind, kit, own).filter(({ s, min }) => (!yours || !!s.own) && (!cat || s.cat === cat[0]) && (!sport || s.sport === sport || s.sport === "both") && (!len || len[2](min)));
   const href = (c: string, d = len?.[0] || "") => `${base}/workouts${query({ s: kind, c, d, for: forDay, q: search })}`, c = yours ? "own" : cat?.[0] || sport;
   return listPage(ctx, {
     kind, kit, own, tab: "sessions", path: "/workouts", unit: "session", search, blurb: cat?.[2],
-    note: cat?.[0] === "roll" ? "with a foam roller" : cat?.[0] === "ball" ? "with a gym ball or a medicine ball" : kit?.length ? "fit your equipment" : "no equipment needed",
+    note: fitText(cat?.[0], kit),
     shown: list.filter((x) => matches(x.hay, ws)).length,
     keep: { c, d: len?.[0] || "" },
     menus: (
         <details class="wklen">
-          <summary class={len ? "on" : ""}>{len ? len[1].replace("About ", "").replace("half an hour", "30 min").replace("an hour", "1 hour") : "Length"}</summary>
+          <summary class={len ? "on" : ""}>{len ? shortLength(len[1]) : "Length"}</summary>
           <nav aria-label="Length">
             <Pick href={href(c, "-").replace(/d=-&?/, "").replace(/[?&]$/, "")} on={!len}>Any length</Pick>
             {LENGTHS.map((l) => <Pick href={href(c, l[0])} on={len === l}>{l[1]}</Pick>)}
@@ -285,6 +289,22 @@ export const Stage = ({ ids, label, full = false }: { ids: string[]; label: stri
   </div>
 );
 
+/** What stands under an exercise's name in a session. */
+export const itemText = (i: GymItem, own: boolean, kit: Kit[] | null) =>
+  `${doseText(i)}${i.rest >= 30 ? ` · rest ${secsText(i.rest)}` : ""}${i.instead ? ` · instead of ${midSentence(i.instead.n)}` : ""}${own && !hasKit(i.x, kit || []) ? ` · needs ${needsText(i.x).toLowerCase()}` : ""}`;
+/** How to go about a session, over its exercises. */
+export const howText = (s: GymSession, items: GymItem[]) => {
+  const warm = warmUpOf(s);
+  return s.kind === "strength"
+    ? `${warm ? `Warm up for ${warm} minutes first: an easy spin, a jog or a brisk walk. ` : ""}Stop each set when you could still do two more with good form.`
+    : s.physio ? "Do them the way your physio showed you. If something hurts more than they said it would, stop and ask them." : mobilityHow(items);
+};
+export const kitLine = (s: GymSession, items: GymItem[], kit: Kit[] | null) =>
+  `${kit?.length ? kit.map((k) => KIT[k]).join(", ") : "None set"}${items.some((i) => i.instead) ? ". Some exercises are swapped to fit it." : ""}${lacks(s, kit) ? `. You need a ${lacks(s, kit)} for this one.` : ""}`;
+export const usesText = (plan: Plan | null, strength: boolean) => (!plan ? "Goes to your Intervals.icu calendar." : strength ? "Makes it a strength day: a ride or run planned there comes off, and the next day stays easy." : "Your rides and runs stay as they are.");
+/** The days ahead that have the session. */
+export const daysWith = (plan: Plan | null, id: string, today: string) => (plan ? Object.keys(plan.gym || {}).filter((d) => d >= today && gymOn(plan, d).some((x) => x.s.id === id)).sort() : []);
+
 /** The exercises of a session as rows: picture, name, sets and reps. */
 const ExRows = ({ base, items, from, kit }: { base: string; items: GymItem[]; from: string; kit: Kit[] | null }) => (
   <div class="exrows">
@@ -295,12 +315,7 @@ const ExRows = ({ base, items, from, kit }: { base: string; items: GymItem[]; fr
         {i.x.id ? <Still id={i.x.id} /> : <i class="nostill" aria-hidden="true">{i.x.n[0].toUpperCase()}</i>}
         <span>
           <b>{i.x.n}</b>
-          <small>
-            {doseText(i)}
-            {i.rest >= 30 ? ` · rest ${secsText(i.rest)}` : ""}
-            {i.instead ? ` · instead of ${midSentence(i.instead.n)}` : ""}
-            {from.startsWith("my-") && !hasKit(i.x, kit || []) ? ` · needs ${needsText(i.x).toLowerCase()}` : ""}
-          </small>
+          <small>{itemText(i, from.startsWith("my-"), kit)}</small>
           {i.note ? <small class="exnote">{i.note}</small> : null}
         </span>
         {i.x.id ? <em aria-hidden="true">›</em> : null}
@@ -311,11 +326,11 @@ const ExRows = ({ base, items, from, kit }: { base: string; items: GymItem[]; fr
 );
 
 export function sessionPage({ base, url, owner }: Ctx, s: GymSession, kit: Kit[] | null, today: string, plan: Plan | null, msg = "", mine = false) {
-  const items = gymItems(s, kit || []), min = gymMinutes(s, items), strength = s.kind === "strength", cat = GYM_CATS[s.kind].find((c) => c[0] === s.cat) || ["own", "Yours"], warm = warmUpOf(s);
-  const sent = url.searchParams.get("sent") || "", swapped = items.some((i) => i.instead);
+  const items = gymItems(s, kit || []), min = gymMinutes(s, items), strength = s.kind === "strength", cat = GYM_CATS[s.kind].find((c) => c[0] === s.cat) || ["own", "Yours"];
+  const sent = url.searchParams.get("sent") || "";
   const ids = [...new Set(items.map((i) => i.x.id).filter(Boolean))];
   const forDay = dayOf(url) >= today ? dayOf(url) : today;
-  const on = plan ? Object.keys(plan.gym || {}).filter((d) => d >= today && gymOn(plan, d).some((x) => x.s.id === s.id)).sort() : [];
+  const on = daysWith(plan, s.id, today);
   return wattsPage(
     base,
     s.n,
@@ -337,16 +352,12 @@ export function sessionPage({ base, url, owner }: Ctx, s: GymSession, kit: Kit[]
       {items.length ? <ActRow title="Follow along" sub="Set by set, with timers for holds and rests." button="Start" label={`Start ${s.n}`} href={`${base}/workouts/session/${s.id}/go`} /> : null}
       {on.length ? <p class="note">On your plan: {on.map((d, i) => <>{i ? ", " : ""}<a href={`${base}/day/${d}`}>{dayLabel(d)}</a></>)}.</p> : null}
       <h2>Exercises</h2>
-      <p class="note gymhow">
-        {strength
-          ? `${warm ? `Warm up for ${warm} minutes first: an easy spin, a jog or a brisk walk. ` : ""}Stop each set when you could still do two more with good form.`
-          : s.physio ? "Do them the way your physio showed you. If something hurts more than they said it would, stop and ask them." : mobilityHow(items)}
-      </p>
+      <p class="note gymhow">{howText(s, items)}</p>
       <ExRows base={base} items={items} from={s.id} kit={kit} />
       {s.own ? null : <div class="actrow">
         <span>
           <b>Your equipment</b>
-          <small>{kit?.length ? kit.map((k) => KIT[k]).join(", ") : "None set"}{swapped ? ". Some exercises are swapped to fit it." : ""}{lacks(s, kit) ? `. You need a ${lacks(s, kit)} for this one.` : ""}</small>
+          <small>{kitLine(s, items, kit)}</small>
         </span>
         <KitMenu base={base} kit={kit} back={url.pathname.slice(base.length) + (dayOf(url) ? query({ for: dayOf(url) }) : "")} />
       </div>}
@@ -372,9 +383,7 @@ export function sessionPage({ base, url, owner }: Ctx, s: GymSession, kit: Kit[]
           <div class="actrow">
             <span>
               <b>{plan ? "Put on my plan" : "Add to calendar"}</b>
-              <small>
-                {!plan ? "Goes to your Intervals.icu calendar." : strength ? "Makes it a strength day: a ride or run planned there comes off, and the next day stays easy." : "Your rides and runs stay as they are."}
-              </small>
+              <small>{usesText(plan, strength)}</small>
             </span>
             <button class="ghost small" type="submit">{plan ? "Use" : "Send"}</button>
           </div>

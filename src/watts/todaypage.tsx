@@ -21,7 +21,7 @@ import { PlaceRow } from "./ridetargets.js";
 import { SYNC_DAYS } from "./sync.js";
 import { workoutById } from "./workouts.js";
 import { debriefPins } from "./debriefcard.js";
-import { DoneWorkout, LiftCards, NightHint, NightRow, OfferCard, ReadyRing, RideLegend, ShareFoot, TssTip, UnmatchButton } from "./cards.js";
+import { DoneWorkout, LiftCards, NightHint, NightRow, OfferCard, ReadyRing, rideTotal, RideLegend, ShareFoot, TssTip, UnmatchButton } from "./cards.js";
 import { freshOffer, isStrengthDay, isWeeklyStrength, longerOption, sessionsOn } from "./adapt.js";
 import { AI_TRIES, noteStale } from "./daily.js";
 import { gymDone, gymOn } from "./gym.js";
@@ -39,7 +39,7 @@ import { AI_FLASH, BUSY_DAILY } from "./planpages.js";
 import { roleSport } from "./roles.js";
 import type { Moment } from "./apptypes.js";
 import type { Day } from "../types.js";
-import { GARMIN_PART, GarminBy } from "./garmincredit.js";
+import { GARMIN_PART, GARMIN_READY, GarminBy } from "./garmincredit.js";
 import { CheckinForm, Fold, Hero, HeroStats, ThisWeek, WorkoutFolds } from "./pageparts.js";
 
 
@@ -570,7 +570,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
             rides.length ? [`${rides.indexOf(s) + 1} of ${rides.length}`, `${run ? "Runs" : "Rides"} this week`] : null,
           ]}
         />
-        {snap && r && !ask ? <GarminBy text={`Ready: ${GARMIN_PART.toLowerCase().replace("garmin", "Garmin")}`} /> : null}
+        {snap && r && !ask ? <GarminBy text={GARMIN_READY} /> : null}
         {done || run || !plan.rideIn ? null : <PlaceRow plan={plan} s={s} base={base} fromToday />}
         {s.start && !done ? (
           <form method="post" action={`${base}/test`} class="cardfoot">
@@ -600,7 +600,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
                 ) : null
               }
             >
-              <p class="lead">{a ? `${longDur(a.time || 0)} · ${a.load} TSS` : summaryLine(w, u)}</p>
+              <p class="lead">{a ? rideTotal(a) : summaryLine(w, u)}</p>
             </Hero>
             <PowerGraph steps={w.steps} units={u} ride={trace} hero="ha" pins={debriefPins(debrief)} />
             <RideLegend trace={trace} steps={w.steps} bare />

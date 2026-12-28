@@ -7,7 +7,7 @@ import { SportIcon, signOf, type SportSign } from "./sporticon.js";
 import { Debrief, type DebriefData } from "./debriefcard.js";
 import type { Effect } from "./apptypes.js";
 import { fuelFor } from "./fuel.js";
-import { HrGraph, PowerGraph, StepRows, ZoneLegend, alignTrace, summaryLine } from "./graph.js";
+import { HrGraph, PowerGraph, StepRows, ZoneLegend, alignTrace, longDur, summaryLine } from "./graph.js";
 import { scoreClass, scoreText } from "./score.js";
 import { teFor } from "./garminready.js";
 import { sessionsOn } from "./adapt.js";
@@ -228,6 +228,8 @@ export function rideNumbers(a: any): [string, string][] {
     ] as ([string, string] | null)[]
   ).filter((x): x is [string, string] => !!x);
 }
+/** "1 h 14 · 78 TSS"; a ride from Garmin comes without a load. */
+export const rideTotal = (a: any) => longDur(a.time || 0) + (a.load || !a.sent ? ` · ${a.load} TSS` : "");
 export function RideSummary({ s, cards = false }: { s: any; cards?: boolean }) {
   const a = s?.actual;
   if (!a) return null;

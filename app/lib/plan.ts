@@ -15,7 +15,7 @@ const more = rest as unknown as { settings: SettingsData; push: PushData; exerci
 export const NOT_SAMPLE = "This is a sample day. Sign in to use it with your own training.";
 
 /** A screen of its own from the server, and the taps on it. */
-export function useAsked<T extends { state: string }>(first: () => T | null, get: (token: string) => Promise<T | NoToday>, post: (token: string, s: Send) => Promise<T | NoToday>, got?: (x: T, token: string, again: () => void) => void) {
+export function useAsked<T extends { state: string }>(first: () => T | null, get: (token: string) => Promise<T | NoToday>, post: (token: string, s: Send) => Promise<T | NoToday>, got?: (x: T, token: string, again: () => void) => void, /** Asked for again only after this long, whatever was changed. */ lasts?: number) {
   const { token, leave } = useSession(), isSample = token === SAMPLE;
   const [data, setData] = useState<T | NoToday | null>(first), [busy, setBusy] = useState(false), [trouble, setTrouble] = useState("");
   // Only the newest question counts. seen: the changes elsewhere this answer already has.
@@ -50,8 +50,8 @@ export function useAsked<T extends { state: string }>(first: () => T | null, get
   }, [token, isSample, ask]);
   const send = useCallback(async (s: Send) => (isSample ? (setTrouble(NOT_SAMPLE), null) : token ? ask(() => now.current.post(token, s), true) : null), [token, isSample, ask]);
   useFocusEffect(useCallback(() => {
-    if (seen.current !== changes() || Date.now() - at.current > AGAIN_MS) load();
-  }, [load]));
+    if ((!lasts && seen.current !== changes()) || Date.now() - at.current > (lasts || AGAIN_MS)) load();
+  }, [load, lasts]));
   useEffect(() => () => void turn.current++, []);
   return { data, busy, trouble, say: setTrouble, clear: () => setTrouble(""), show: setData, load, send, isSample };
 }

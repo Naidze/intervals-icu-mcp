@@ -30,7 +30,7 @@ export const NeedOwner = ({ base }: { base: string }) => (
 );
 
 
-const LENGTHS: [string, string, number, number][] = [
+export const LENGTHS: [string, string, number, number][] = [
   ["short", "Under 50 min", 0, 50],
   ["medium", "50-75 min", 50, 76],
   ["long", "75-120 min", 76, 121],
@@ -38,7 +38,7 @@ const LENGTHS: [string, string, number, number][] = [
 ];
 
 // Each type's dot has the colour of the zone its hard part is in, like the graphs below. No dot for tests.
-const CAT_ZONE: Record<string, number> = {
+export const CAT_ZONE: Record<string, number> = {
   recovery: 1, endurance: 2, tempo: 3, sweetspot: 3, threshold: 4, vo2max: 5, anaerobic: 6, sprint: 7, openers: 5,
   walkrun: 1, easy: 2, long: 2, steady: 3, race: 4, hills: 5, speed: 6,
 };
@@ -58,7 +58,7 @@ export const fold = (t: string) =>
     .replace(/[^a-z0-9%.\- ]+/g, " ");
 export const words = (t: string) => fold(t).split(/\s+/).filter(Boolean);
 // What a card can be found by: its name, its type and what it's about.
-const haystack = (w: any, cats: { id: string; name: string }[]) => fold(`${w.name} ${cats.find((c) => c.id === w.cat)?.name || ""} ${w.about || ""}`);
+export const haystack = (w: any, cats: { id: string; name: string }[]) => fold(`${w.name} ${cats.find((c) => c.id === w.cat)?.name || ""} ${w.about || ""}`);
 // A card matches when every word typed is somewhere in its text.
 export const matches = (hay: string, ws: string[]) => ws.every((x) => hay.includes(x));
 
@@ -184,6 +184,10 @@ export const SearchBox = ({ action, placeholder, value, keep }: { action: string
   </form>
 );
 
+/** What the workouts of a library are said in. */
+export const unitText = (sport: string, thr: any) =>
+  sport === "ride" ? (thr?.rideBy === "hr" ? "by heart rate; short sprints and bursts by feel" : "power in % of FTP") : thr?.pace ? `threshold ${fmtPace(paceAt(100, thr.pace))}/km` : "pace in % of threshold";
+
 export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
   const U = unitsOf(thr);
   const sport = url.searchParams.get("s") === "run" ? "run" : "ride";
@@ -211,7 +215,7 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
     const t = p.toString();
     return `${base}/workouts${t ? "?" + t : ""}`;
   };
-  const unit = sport === "ride" && thr?.rideBy === "hr" ? "by heart rate; short sprints and bursts by feel" : sport === "ride" ? "power in % of FTP" : thr?.pace ? `threshold ${fmtPace(paceAt(100, thr.pace))}/km` : "pace in % of threshold";
+  const unit = unitText(sport, thr);
   return wattsPage(
     base,
     "Workouts",
@@ -280,7 +284,7 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
 }
 
 // How far a run comes to at the rider's threshold pace (m/s), in km with one decimal.
-const runKm = (w: Workout, speed: number) =>
+export const runKm = (w: Workout, speed: number) =>
   Math.round(flatten(w.steps).reduce((m: number, x: any) => m + (x.d * speed * (x.p != null ? x.p : (x.from + x.to) / 2)) / 100, 0) / 100) / 10;
 
 const UseRow = ({ title, note, action, button }: { title: string; note: Child; action: string; button: string }) => (

@@ -346,6 +346,56 @@ await settle();
   assert((await me("exercise/nothing")).status === 404, "and only the ones there are");
 }
 
+// ---- the workout library ----
+{
+  fresh();
+  const clean = (x) => !/undefined|NaN|\[object/.test(JSON.stringify(x));
+  for (const [q, least] of [["ride", 200], ["run", 100], ["strength", 20], ["mobility", 15]]) {
+    r = await me("library?s=" + q);
+    const types = new Set(r.types.map((x) => x.id)), lengths = new Set(r.lengths.map((x) => x.id));
+    assert(r.state === "plan" && r.sport === q && r.list.length >= least && new Set(r.list.map((x) => x.id)).size === r.list.length && clean(r), `${q}: the whole library`);
+    assert(r.list.every((x) => x.name && x.text && x.find && lengths.has(x.length) && x.in.some((i) => types.has(i)) && (x.blocks?.length || x.stills) && x.open.endsWith("/" + x.id)), `${q}: each one can be filtered, drawn and opened`);
+    assert(JSON.stringify(r).length < 400_000, `${q}: not too much for a phone`);
+  }
+  r = await me("library", "POST", { do: "kit", s: "strength", kit: "band" });
+  assert(r.sport === "strength" && r.kit.options.filter((x) => x.on).map((x) => x.id).join() === "band", "your equipment is kept, and the list follows");
+  assert((await me("library", "POST", { do: "dance" })).status === 400, "a tap it doesn't know is refused");
+
+  const free = addDays(today, 3), put = (d) => allSessions(plan()).find((x) => x.date === d);
+  r = await me("workout/tempo-2x15");
+  assert(r.state === "plan" && r.head.title && r.workout.graph.blocks.length && r.workout.steps.length && r.use.rows.map((x) => x.do).join() === "put,send" && clean(r), "a workout, and how to use it");
+  r = await me("workout/tempo-2x15", "POST", { do: "put", date: free });
+  assert(r.to === free && r.message && !/\d{4}-\d\d-\d\d/.test(r.message) && put(free)?.workoutId === "tempo-2x15", "put on a day of the plan");
+  const before = JSON.stringify(plan());
+  r = await me("workout/tempo-2x15", "POST", { do: "send", date: addDays(today, 4) });
+  assert(r.message.startsWith("Added to your Intervals.icu calendar") && !r.to && JSON.stringify(plan()) === before, "only on the calendar: the plan stays as it is");
+  events = 500;
+  r = await me("workout/tempo-2x15", "POST", { do: "send", date: addDays(today, 4) });
+  assert(r.status === 502 && r.error, "Intervals.icu down: it says so");
+  events = 200;
+  assert((await me("workout/tempo-2x15", "POST", { do: "put", date: "soon" })).status === 409 && (await me("workout/tempo-2x15", "POST", { do: "put", date: addDays(today, 4000) })).status === 409 && (await me("workout/tempo-2x15", "POST", { do: "dance" })).status === 400, "no such day, or no such tap");
+  assert((await me("workout/nothing")).status === 404 && (await me("session/nothing")).status === 404, "nor what isn't in the library");
+
+  r = await me("session/s-heavy-30");
+  assert(r.state === "plan" && r.items.length && r.show.length && r.follow.x.length === r.items.length && r.start && clean(r), "a strength session, with all it takes to follow it");
+  r = await me("session/s-heavy-30", "POST", { do: "kit", kit: "dumbbells,bench" });
+  assert(r.kit.options.filter((x) => x.on).length === 2 && r.items.length, "other equipment: the session follows");
+  r = await me("session/s-heavy-30", "POST", { do: "put", date: today });
+  assert(r.to === today && r.days.some((x) => x.date === today) && plan().gym[today].some((x) => x.id === "s-heavy-30"), "put on today");
+  assert((await me("session/s-heavy-30", "POST", { do: "put", date: addDays(today, -30) })).status === 409, "not on a day long gone");
+  const at = Date.now(), x0 = r.follow.x.findIndex((x) => x.load), done = { do: "done", date: today, min: 28, sets: 2, of: 9, rpe: 7, log: JSON.stringify([[x0, [[5, 20], [5, 22.5]]]]), from: at - 28 * 60000, at };
+  r = await me("session/s-heavy-30", "POST", done);
+  const entry = () => plan().gym[today].find((x) => x.id === "s-heavy-30");
+  assert(r.to === today && entry().done && JSON.stringify(entry().done).includes("22.5"), "followed to the end: done today, with the weights");
+  await settle();
+  assert(JSON.parse(s.get("watts:weights"))[r.follow.x[x0].id]?.[0].s.some((x) => x[1] === 22.5) && r.follow.last[x0].text.includes("22.5"), "which are there next time");
+  const once = plan().gym[today].length;
+  await me("session/s-heavy-30", "POST", done);
+  assert(plan().gym[today].length === once, "saved twice is there once");
+  assert((await me("session/s-heavy-30", "POST", { ...done, date: addDays(today, -60) })).status === 409, "too long ago to save");
+  await settle();
+}
+
 // ---- notifications on the phone ----
 const phone = "ab".repeat(32), subs = () => JSON.parse(s.get("watts:push") || "{}").subs || [];
 {

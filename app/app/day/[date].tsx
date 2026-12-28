@@ -15,8 +15,13 @@ import { Besides, OfferRow } from "../../ui/session";
 import { Head, Said, Score, Stats, Trouble, Wait, WorkoutFolds } from "../../ui/workout";
 import { Zones } from "../../ui/zones";
 
+/** said: what was just done to it, on a workout's page. */
 export default function DayScreen() {
-  const t = useTheme(), { date } = useLocalSearchParams<{ date: string }>(), { data, busy, trouble, clear, load, send, isSample } = useDay(date);
+  const { date, said } = useLocalSearchParams<{ date: string; said?: string }>();
+  return <OneDay key={date + (said || "")} date={date} said={said || ""} />;
+}
+function OneDay({ date, said }: { date: string; said: string }) {
+  const t = useTheme(), { data, busy, trouble, clear, load, send, isSample } = useDay(date);
   const [pulled, setPulled] = useState(false), top = useRef<ScrollViewInstance>(null);
   const pull = async () => {
     setPulled(true);
@@ -36,14 +41,14 @@ export default function DayScreen() {
         ) : data.state !== "plan" ? (
           <Wait title="No plan yet" text={data.text} />
         ) : (
-          <Day d={data} act={act} busy={busy} />
+          <Day d={data} said={said} act={act} busy={busy} />
         )}
       </ScrollView>
     </View>
   );
 }
 
-function Day({ d, act, busy }: { d: DayData; act: (s: Send) => void; busy: boolean }) {
+function Day({ d, said, act, busy }: { d: DayData; said: string; act: (s: Send) => void; busy: boolean }) {
   const go = useGo(), w = d.workout, done = w?.done, open = !!d.swap.length, noun = w?.sport === "run" ? "run" : "ride";
   const ask = (a: Action) => (a.open ? go(a.open) : a.sure ? Alert.alert(a.title, a.sure, [{ text: "Cancel", style: "cancel" }, { text: a.button, style: "destructive", onPress: () => act(a.send) }]) : act(a.send));
   const row = (a: Action) => <ActionRow key={a.title} title={a.title} text={a.text} button={a.button} onPress={() => ask(a)} disabled={busy && !a.open} />;
@@ -51,8 +56,8 @@ function Day({ d, act, busy }: { d: DayData; act: (s: Send) => void; busy: boole
   const sport = d.actions.filter((a) => a.send.do === "run" || a.send.do === "ride"), rest = d.actions.filter((a) => !sport.includes(a));
   return (
     <View style={{ paddingHorizontal: PAD, paddingTop: 8 }}>
-      <Said text={d.message} />
-      <Head line={d.head.line} title={d.head.title} text={d.head.text} sign={d.head.sign} side={done?.score ? <Score of={done.score} /> : null} />
+      <Said text={d.message || said} />
+      <Head line={d.head.line} title={d.head.title} text={d.head.text} credit={done?.credit} sign={d.head.sign} side={done?.score ? <Score of={done.score} /> : null} />
       {w ? (
         <>
           {w.feel && !done ? <T kind="note" style={{ marginTop: 8 }}>{w.feel}</T> : null}
