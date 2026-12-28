@@ -507,7 +507,7 @@ export const GymTip = ({ base, title, tip: { s, why }, kit, hide }: { base: stri
       {hide ? (
         <form class="tiphead" method="post" action={`${base}/tip`}>
           <p class="eyebrow">{title}</p>
-          <button type="submit" name="do" value="hide" aria-label={`Hide ${s.n} for today`} title="Hide for today">
+          <button type="submit" aria-label={`Hide ${s.n} for today`} title="Hide for today">
             <span aria-hidden="true">✕</span>
           </button>
         </form>
@@ -532,16 +532,8 @@ export const GymTip = ({ base, title, tip: { s, why }, kit, hide }: { base: stri
   );
 };
 
-/** In its place right after the ✕: what was hidden, for how long, and the way back. */
-export const TipHidden = ({ base, s }: { base: string; s: GymSession }) => (
-  <form class="gymcard tipoff" id="tip" method="post" action={`${base}/tip`}>
-    <span role="status">
-      <b><SportIcon s={s.kind} />{s.n} is hidden for today</b>
-      <small>No more suggestions like this today. The next one can come tomorrow.</small>
-    </span>
-    <button class="ghost small" type="submit" name="do" value="show">Show again</button>
-  </form>
-);
+/** Nothing to see: where the page stays after the ✕, instead of jumping to the top. */
+export const TipGone = () => <div id="tip"></div>;
 
 // ---------- the builder ----------
 /** `from`: the library session it was copied from. The list, the steppers and the picker are gymbuild.ts. */

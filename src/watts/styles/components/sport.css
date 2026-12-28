@@ -15,7 +15,6 @@ svg.sport {
   color: var(--accent);
 }
 .gymcard-h svg.sport,
-.tipoff svg.sport,
 ul.sess li a svg.sport,
 .ghead h2 svg.sport {
   color: var(--muted);

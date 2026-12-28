@@ -453,21 +453,6 @@ canvas[data-still] {
   font-size: 13px;
   color: var(--muted);
 }
-/* What stands there right after it was hidden. */
-.gymcard.tipoff {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin: 24px 0;
-  padding: 14px 16px;
-}
-.tipoff small {
-  margin-top: 2px;
-}
-.tipoff button {
-  flex: none;
-}
 #tip {
   scroll-margin-top: 80px;
 }

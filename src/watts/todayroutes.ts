@@ -18,7 +18,7 @@ import { dailyQuestion, learnAction, learnPage, learnSport, lessonFor, loadLearn
 import { garminAsked, garminNews, keepWatts, learnNews, rideNews, setupNews, sleepNews, toldOfGarmin, wearNews } from "./news.js";
 import { checkYears, loadYears, newYear, sawYear, YearCard, yearsDue } from "./year.js";
 import { recapYear } from "./yearstats.js";
-import { loadSuggest, saveSuggest, suggestInputs, type SuggestState } from "./suggest.js";
+import { loadSuggest, saveSuggest, suggestInputs } from "./suggest.js";
 import { suggestHome } from "./suggestsend.js";
 import { noPlanHome } from "./planpages.js";
 import { homeWithPlan } from "./todaypage.js";
@@ -75,7 +75,7 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
       getIcuSnap(env, today),
       plan ? guideFor({ plan }) : null,
       // Only read when Today has stretches to offer (left out like the debrief while the first update runs).
-      plan && !updating && mobilityTip({ ...plan, tipOff: undefined }, today, null) ? loadKit(env).catch(() => null) : null,
+      plan && !updating && mobilityTip(plan, today, null) ? loadKit(env).catch(() => null) : null,
       loadLearn(env),
       plan && !updating ? waitingTest(env, plan, today).catch(() => null) : null,
       // Riders with a key of their own have nothing to hear.
@@ -224,13 +224,12 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
     if (owner) await runDaily(env, owner, today, { force: true, athlete, budgetMs: waitBudget(env) }).catch((e) => report(env, DAILY, e));
     return redirect(base + "/");
   }
-  // The "If you like" card, hidden for today (do=hide) or shown again.
+  // The ✕ on the "If you like" card: gone for today.
   if (path === "/tip" && method === "POST") {
-    const hide = (await readForm(request)).get("do") === "hide", plan = await loadPlan(env), at = plan || (await loadSuggest(env));
-    if (hide) at.tipOff = today;
-    else delete at.tipOff;
-    await (plan ? savePlan(env, plan) : saveSuggest(env, at as SuggestState, today));
-    return redirect(`${base}/${hide ? "?tip=off" : ""}#tip`);
+    const plan = await loadPlan(env);
+    if (plan) await savePlan(env, Object.assign(plan, { tipOff: today }));
+    else await saveSuggest(env, { ...(await loadSuggest(env)), tipOff: today }, today);
+    return redirect(base + "/#tip");
   }
   // Leave last night's watch data out of readiness (ignore=1) or count it again (ignore=0), night.ts.
   if (path === "/night" && method === "POST") {
