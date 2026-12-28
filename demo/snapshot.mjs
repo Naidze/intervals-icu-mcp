@@ -937,6 +937,7 @@ if (process.env.DEMO_APP) {
   const ask = async (path) => (await worker.fetch(new Request("https://watts-next.cc/api/v1/" + path, { headers: { authorization: "Bearer " + SID } }), env, {})).text();
   writeFileSync(join(process.env.DEMO_APP, EVENING ? "after.json" : "before.json"), await ask("today"));
   if (!EVENING) {
+    writeFileSync(join(process.env.DEMO_APP, "more.json"), JSON.stringify({ settings: JSON.parse(await ask("settings")), exercise: { goblet: JSON.parse(await ask("exercise/goblet")) } }));
     const plan = JSON.parse(await ask("plan")), at = plan.weeks.findIndex((w) => w.current), days = {};
     // The days around today: every one of them would make the app bigger for little.
     for (const date of new Set(plan.weeks.slice(Math.max(0, at - 1), at + 2).flatMap((w) => w.lines.map((l) => l.date)))) days[date] = JSON.parse(await ask("day/" + date));

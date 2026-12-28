@@ -6,6 +6,7 @@ import type { ChatLine, ChatMessage, DraftData } from "../../src/watts/apptypes"
 import { useTheme } from "../theme";
 import { Graph } from "./graph";
 import { Button, T } from "./parts";
+import { Select } from "./select";
 import { SportSign } from "./sign";
 import { Steps } from "./steps";
 import { still } from "./stills";
@@ -69,7 +70,7 @@ export function Msg({ m, onAgain, card }: { m: ChatMessage; onAgain?: () => void
 }
 
 function Card({ c, save, cancel, busy, onOpen }: { c: DraftData } & CardTaps) {
-  const t = useTheme(), [open, setOpen] = useState(false), [date, setDate] = useState(c.date), [days, setDays] = useState(false);
+  const t = useTheme(), [open, setOpen] = useState(false), [date, setDate] = useState(c.date);
   useEffect(() => setDate(c.date), [c.date]);
   const line = [styles.card, { borderTopColor: t.line }];
   if (c.status === "cancelled")
@@ -103,24 +104,10 @@ function Card({ c, save, cancel, busy, onOpen }: { c: DraftData } & CardTaps) {
       {c.status === "pending" && !c.days.length ? <T kind="note" style={{ marginTop: 12 }}>{c.say}</T> : null}
       {c.status === "pending" ? (
         <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, marginTop: 14 }}>
-          <View style={{ flex: 1, gap: 4 }}>
-            {c.days.length ? (
-              <>
-                <T kind="small">Day</T>
-                <Pressable onPress={() => setDays(!days)} accessibilityRole="button" accessibilityLabel={`Day: ${c.days.find((x) => x.date === date)?.day}`} accessibilityState={{ expanded: days }} style={[styles.day, { borderColor: days ? t.accent : t.line, backgroundColor: t.bg }]}>
-                  <T numberOfLines={1} style={{ fontSize: 16 }}>{c.days.find((x) => x.date === date)?.day}</T>
-                </Pressable>
-              </>
-            ) : null}
-          </View>
+          <View style={{ flex: 1 }}>{c.days.length ? <Select label="Day" options={c.days.map((x) => x.day)} at={c.days.findIndex((x) => x.date === date)} onPick={(i) => setDate(c.days[i].date)} disabled={busy} /> : null}</View>
           <Button label="Cancel" onPress={() => cancel(c.id)} disabled={busy} />
           {c.days.length ? <Button main compact label="Save" onPress={() => save(c.id, date)} disabled={busy} /> : null}
         </View>
-      ) : null}
-      {days ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -14, marginTop: 10 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 14 }}>
-          {c.days.map((x) => <Button key={x.date} label={x.day} on={x.date === date} onPress={() => { setDate(x.date); setDays(false); }} />)}
-        </ScrollView>
       ) : null}
       {c.status === "pending" && c.days.length ? <T style={styles.hint} color={t.muted}>{c.say}</T> : null}
     </View>
@@ -186,13 +173,12 @@ export function Typing({ photo }: { photo: boolean }) {
 
 const styles = StyleSheet.create({
   bubble: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14 },
-  text: { fontSize: 16, lineHeight: 23 },
+  text: { fontSize: 15, lineHeight: 22 },
   note: { fontSize: 12, lineHeight: 17, marginTop: 6 },
   hint: { fontSize: 12, lineHeight: 17, marginTop: 8 },
   photo: { width: 220, height: 165, maxWidth: "100%", borderRadius: 10 },
   again: { alignSelf: "flex-start", marginTop: 8, paddingHorizontal: 12, paddingVertical: 5, borderWidth: 1, borderRadius: 999 },
   card: { marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
-  day: { height: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, justifyContent: "center" },
   exercise: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth },
   letter: { width: 64, height: 64, borderRadius: 12, alignItems: "center", justifyContent: "center" },
 });

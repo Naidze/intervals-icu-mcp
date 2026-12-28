@@ -2,15 +2,18 @@
 // (graph.tsx PowerGraph, hero). x and y run from 0 to 1, y from the bottom.
 
 import { alignTrace, movingRide, paceScale } from "./graph.js";
+import { fmtPace } from "./sport.js";
 import { flatten, joinSteps } from "./workouts.js";
-import type { GraphData } from "./apptypes.js";
+import type { GraphData, PulseData, Tone } from "./apptypes.js";
 import type { Step } from "../types.js";
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
-export function graphData(steps: Step[], u: any, trace: any = null): GraphData {
+/** pins: the debrief's moments (debriefPins). They count the steps as planned, so with them none are joined. */
+export function graphData(steps: Step[], u: any, trace: any = null, pins: { seg: number; at?: number; n: number; tone: string }[] = []): GraphData {
+  const list = pins.length ? steps : joinSteps(steps, u);
   const ride: any = movingRide(trace), step = ride?.step || 30;
-  const segs: any[] = flatten(joinSteps(steps, u)).filter((s: any) => s.d > 0);
+  const segs: any[] = flatten(list).filter((s: any) => s.d > 0);
   const tall = (s: any, p: number) => (u.zoneTop && s.p != null ? u.zoneTop(p, s.d) : p);
   const at = (s: any, f: number) => tall(s, s.p != null ? s.p : s.from + (s.to - s.from) * f);
   const power: number[] | null = !u.zoneTop && ride?.w?.length && ride.ftp ? ride.w.map((v: number) => (v / ride.ftp) * 100) : null;
@@ -19,18 +22,18 @@ export function graphData(steps: Step[], u: any, trace: any = null): GraphData {
   const hr: number[] = ride?.h || [];
 
   // With power, each step is drawn where it was ridden (score.ts alignRide), as on the website.
-  const pieces: { s: any; f0: number; f1: number; a: number | null; g0: number; g1: number }[] = [];
+  const pieces: { s: any; i: number; f0: number; f1: number; a: number | null; g0: number; g1: number }[] = [];
   let total = 0;
-  const add = (s: any, f0: number, f1: number, a: number | null, len: number) => {
-    pieces.push({ s, f0, f1, a, g0: total, g1: total + len });
+  const add = (i: number, f0: number, f1: number, a: number | null, len: number) => {
+    pieces.push({ s: segs[i], i, f0, f1, a, g0: total, g1: total + len });
     total += len;
   };
   const aligned = !!power && u.sport !== "run";
   if (aligned) {
     // Both count the steps the same way: the joined ones.
-    for (const p of alignTrace(joinSteps(steps, u), ride)) "skip" in p ? add(segs[p.seg], p.f0, p.f1, null, p.skip) : add(segs[p.seg], p.f0, p.f1, p.a, p.b - p.a);
+    for (const p of alignTrace(list, ride)) "skip" in p ? add(p.seg, p.f0, p.f1, null, p.skip) : add(p.seg, p.f0, p.f1, p.a, p.b - p.a);
   } else {
-    for (const s of segs) add(s, 0, 1, total, s.d);
+    segs.forEach((s, i) => add(i, 0, 1, total, s.d));
     total = Math.max(total, (power || speed || hr).length * step);
   }
   total ||= 1;
@@ -55,6 +58,11 @@ export function graphData(steps: Step[], u: any, trace: any = null): GraphData {
   steady.filter((p) => p.s.p > u.work).forEach(name);
   if (tags.length > 4) tags = [tags[0], tags[tags.length - 1]];
   if (!tags.length && steady.length) name(steady.reduce((a, b) => (b.g1 - b.g0 > a.g1 - a.g0 ? b : a)));
+
+  const pinned = pins.flatMap((pin) => {
+    const on = drawn.filter((p) => p.i === pin.seg && p.a != null);
+    return on.length ? [{ x: x(on[0].g0 + (on[on.length - 1].g1 - on[0].g0) * (pin.at ?? 0.5)), n: pin.n, tone: pin.tone as Tone }] : [];
+  });
 
   // Seconds of the ride to their place on the graph; null where the ride isn't on it.
   const place = (t: number) => {
@@ -81,5 +89,27 @@ export function graphData(steps: Step[], u: any, trace: any = null): GraphData {
   const beats = hr.filter((v) => v > 0);
   const lo = Math.max(30, Math.floor((Math.min(...beats) - 10) / 10) * 10), hi = Math.ceil((Math.max(...beats) + 5) / 10) * 10;
   const pulse = beats.length > 1 ? line(hr, u.hrP ? (v) => y(u.hrP(v)) : (v) => (v - lo) / (hi - lo)) : [];
-  return { blocks, tags, ref: y(100), minutes: Math.round(total / 60), ...(lines.length ? { ride: lines } : {}), ...(pulse.length ? { hr: pulse } : {}) };
+  return { blocks, tags, ref: y(100), minutes: Math.round(total / 60), ...(lines.length ? { ride: lines } : {}), ...(pulse.length ? { hr: pulse } : {}), ...(pinned.length ? { pins: pinned } : {}) };
+}
+
+/** The graph of a session without a plan (graph.tsx HrGraph): heart rate, and a run's pace. moving: pauses are left out. */
+export function pulseData(trace: any, moving = false): PulseData | null {
+  const h: number[] = trace?.h || [], v: number[] = trace?.v || [];
+  const at = Array.from({ length: Math.max(h.length, v.length) }, (_, i) => i).filter((i) => !moving || h[i] > 0 || v[i] > 0);
+  const beats = at.map((i) => h[i] || 0), speeds = at.map((i) => v[i] || 0), vals = beats.filter((x) => x > 0), pace = paceScale(speeds);
+  if (vals.length < 2 && !pace) return null;
+  const line = (list: number[], lo: number, hi: number) => list.flatMap((n, i): [number, number][] => (n > 0 ? [[r3((i + 0.5) / at.length), r3((Math.max(n, lo) - lo) / (hi - lo))]] : []));
+  const out: PulseData = { hr: [], pace: [], beats: [], paces: [], minutes: [] }, mins = (at.length * trace.step) / 60;
+  if (vals.length > 1) {
+    const lo = Math.max(30, Math.floor((Math.min(...vals) - 10) / 10) * 10), hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
+    out.hr = line(beats, lo, hi);
+    out.beats = [lo, Math.round((lo + hi) / 20) * 10, hi].map((n) => ({ y: r3((n - lo) / (hi - lo)), text: String(n) }));
+  }
+  if (pace) {
+    out.pace = line(speeds, pace.lo, pace.hi);
+    out.paces = [0, 0.5, 1].map((y) => ({ y, text: fmtPace(1000 / (pace.lo + (pace.hi - pace.lo) * y)) }));
+  }
+  const tick = [5, 10, 15, 20, 30, 60].find((m) => mins / m <= 5) || 60;
+  for (let m = 0; m <= mins + 0.01; m += tick) out.minutes.push({ x: r3(m / mins), text: String(m) });
+  return out;
 }

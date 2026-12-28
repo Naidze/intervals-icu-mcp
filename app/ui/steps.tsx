@@ -1,32 +1,35 @@
-// The workout's steps, one line each, with repeats together.
+// The workout's steps, one line each; the ones that repeat together in a box with how often.
 import { View } from "react-native";
 import type { StepLine } from "../../src/watts/apptypes";
 import { useTheme, zone } from "../theme";
 import { T } from "./parts";
 
-export function Steps({ of }: { of: StepLine[] }) {
+export function Steps({ of, deep = 0 }: { of: StepLine[]; /** Boxes around it. */ deep?: number }) {
   const t = useTheme();
   return (
-    <View style={{ gap: 12 }}>
-      {of.map((s, i) =>
-        "reps" in s ? (
-          <View key={i} style={{ gap: 10 }}>
-            <T kind="note"><T kind="strong">{s.reps}× </T>{s.text}</T>
-            <View style={{ paddingLeft: 14, borderLeftWidth: 2, borderLeftColor: t.line }}><Steps of={s.steps} /></View>
-          </View>
-        ) : (
-          <View key={i} style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-            <View style={{ width: 5, alignSelf: "stretch", borderRadius: 3, overflow: "hidden" }}>
+    <View>
+      {of.map((s, i) => {
+        if ("reps" in s)
+          return (
+            <View key={i} style={{ marginVertical: deep ? 6 : 8, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 4, borderRadius: 12, backgroundColor: deep % 2 ? t.card : t.soft }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <View style={{ borderRadius: 99, paddingHorizontal: 9, paddingVertical: 1, backgroundColor: t.ink }}><T kind="small" color={t.bg} style={{ fontWeight: "700" }}>{s.reps}×</T></View>
+                <T kind="small" style={{ flex: 1 }}>{s.text}</T>
+              </View>
+              <Steps of={s.steps} deep={deep + 1} />
+            </View>
+          );
+        const before = of[i - 1], line = i > 0 && !("reps" in before);
+        return (
+          <View key={i} accessible style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 8, borderTopWidth: line ? 1 : 0, borderTopColor: t.line }}>
+            <View style={{ width: 4, alignSelf: "stretch", borderRadius: 4, overflow: "hidden" }}>
               {s.zones.map((z, j) => <View key={j} style={{ flex: 1, backgroundColor: zone(t, z) }} />)}
             </View>
-            <View style={{ flex: 1 }}>
-              <T kind="strong" style={{ fontSize: 16 }}>{s.name}</T>
-              <T kind="note">{s.text}</T>
-            </View>
-            <T kind="strong" style={{ fontSize: 16 }}>{s.target}</T>
+            <View style={{ flex: 1 }}><T kind="strong">{s.name}</T><T kind="small">{s.text}</T></View>
+            <T kind="strong" style={{ fontVariant: ["tabular-nums"] }}>{s.target}</T>
           </View>
-        )
-      )}
+        );
+      })}
     </View>
   );
 }

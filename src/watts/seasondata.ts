@@ -5,6 +5,7 @@ import { hasCoachAI } from "./ai.js";
 import { dayLabel } from "./days.js";
 import { isRunGoal } from "./methods.js";
 import { applyNote, asFields, bandOf, changesToTry, countsNote, fieldsNote, fieldsOf, pickedChange, range, ridesChange, sayOf, statsOf, timeChange } from "./seasonpage.js";
+import { goalName } from "./plan.js";
 import { type FitPoint, canUndo, parseWhatIf, simulate, worthApplying } from "./season.js";
 import type { Day, Plan } from "../types.js";
 import { addDays } from "../util.js";
@@ -42,6 +43,7 @@ export function seasonData(env: any, plan: Plan, asked: { get(k: string): any },
     note: fieldsNote(wi, plan),
     chart: {
       title: `Fitness to ${event ? "race day" : "the end of the plan"}`,
+      goal: goalName(plan.goal),
       from: "Today",
       to: short(plan.goal.date!),
       plan: base,

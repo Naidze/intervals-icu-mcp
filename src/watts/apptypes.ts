@@ -13,15 +13,18 @@ export interface GraphData {
   /** What was ridden (power, or a run's pace) and the heart rate: pieces of a line, [x, y] each. */
   ride?: [number, number][][];
   hr?: [number, number][][];
+  /** Where the debrief's moments are, with their numbers. */
+  pins?: { x: number; n: number; tone: Tone }[];
 }
+export type Tone = "good" | "ok" | "watch";
 
 /** One line of the step list; `reps` holds the lines that repeat. zones: the colour, or a ramp's top and bottom. */
 export type StepLine = { name: string; text: string; target: string; zones: number[] } | { reps: number; text: string; steps: StepLine[] };
 
 /** What a tap posts back. */
 export type Send = { do: string } & Record<string, string | number>;
-/** A line with one button. */
-export interface Offer { text: string; button: string; send: Send }
+/** A line with one button. open: it leads somewhere instead, a path of the website; the app has some of them itself. */
+export interface Offer { text: string; button: string; send: Send; open?: string }
 export type Sign = "ride" | "run" | "strength" | "mobility" | "rest" | null;
 
 export interface WorkoutData {
@@ -30,22 +33,67 @@ export interface WorkoutData {
   name: string;
   text: string;
   summary: string;
-  stats: { value: string; name: string }[];
+  /** tone: the readiness band, for its colour. */
+  stats: { value: string; name: string; tone?: string }[];
   graph: GraphData;
   steps: StepLine[];
   about: string;
   /** How hard it should feel, for riders who are new or have no numbers to go by. */
   feel: string;
   fuel: string[];
+  /** What stands on the right of the rows that open: "9 steps", "60-80 g/h carbs". */
+  hints?: { steps: string; fuel: string };
   done: {
     line: string;
     text: string;
     score: string;
     note: string;
     numbers: { value: string; name: string }[];
-    zones: { hint: string; parts: { title: string; rows: { name: string; range: string; time: string; share: string; bar: number; zone: number }[] }[] } | null;
+    zones: ZonesData | null;
+    /** The few figures under the graph. */
+    figures?: { value: string; name: string }[];
+    debrief?: DebriefLines | null;
+    /** How the score was worked out, what Garmin says it trained, the rider's own rating. */
+    result?: { title: string; hint: string; score: { title: string; text: string; detail: string } | null; effect: Effect | null; rated: string } | null;
+    also?: string;
   } | null;
 }
+export interface ZonesData { hint: string; parts: { title: string; rows: { name: string; range: string; time: string; share: string; bar: number; zone: number }[] }[] }
+/** Garmin's training effect; share: of 5, from 0 to 1. */
+export interface Effect { title: string; text: string; rows: { name: string; value: string; word: string; share: number }[] }
+/** A finished ride looked back on: its moments (numbered like the graph's pins), the reps, the last ride like it, a tip. */
+export interface DebriefLines {
+  moments: { tone: Tone; title: string; text: string }[];
+  /** mark: the target's place on the bars, 0 to 1 like `bar`. */
+  reps: { target: string; hint: string; mark: number; rows: { name: string; bar: number; tone: Tone; power: string; more: string }[] } | null;
+  last: { title: string; text: string; rows: { name: string; value: string; better: boolean }[] } | null;
+  tip: string;
+  /** The question for the coach, ready to send. */
+  ask: string;
+}
+
+/** Something else the day holds: strength, a commute, a run, physio. session: from the plan's own library, see GymCard. */
+export interface Extra {
+  sign: Sign;
+  name: string;
+  text: string;
+  done: boolean;
+  session?: true;
+  tag?: string;
+  line?: string;
+  effect?: Effect | null;
+  graph?: PulseData | null;
+  zones?: ZonesData | null;
+  /** Its page to share it from, on the website. */
+  share?: string;
+  offer?: Offer;
+}
+/** Heart rate, and a run's pace, over the time it took: x and y from 0 to 1. at: what stands beside the graph. */
+export interface PulseData { hr: [number, number][]; pace: [number, number][]; beats: { y: number; text: string }[]; paces: { y: number; text: string }[]; minutes: { x: number; text: string }[] }
+/** A session of the library, with small pictures of its first exercises. */
+export interface GymCard { id: string; sign: Sign; name: string; text: string; done: boolean; stills: string[]; log: { name: string; text: string }[]; open: string; offers: Offer[] }
+/** One of a few: how to ride, or what to do instead. */
+export interface Choices { title: string; text: string; options: { name: string; on: boolean; send: Send }[] }
 
 export interface TodayData {
   state: "plan";
@@ -78,8 +126,22 @@ export interface TodayData {
   rate: { text: string; day: string; send: Send }[];
   note: { text: string; stale: boolean } | null;
   /** Strength, commutes and everything else today. */
-  others: { sign: Sign; name: string; text: string; done: boolean }[];
-  week: { title: string; text: string; days: { date: string; day: string; number: number; name: string; text: string; sign: Sign; height: number; zone: number; done: boolean; missed: boolean; today: boolean; past: boolean }[] } | null;
+  others: Extra[];
+  /** "Ride to work · 18 min"; open: there's something to do with it. */
+  also?: { hint: string; open: boolean };
+  gym?: GymCard[];
+  /** Stretches that would do good today; nothing is planned until they're started. */
+  tip?: GymCard | null;
+  /** Garmin measured another threshold than Intervals.icu has. */
+  thresholds?: { title: string; rows: { name: string; was: string; now: string; from: string }[]; text: string; button: string; send: Send; skip: Send } | null;
+  choices?: Choices[];
+  /** Under a finished workout: share it, take it off the plan. */
+  after?: Offer[];
+  /** What the row to the day itself says, and the other things to do today; null once it's done. */
+  change?: string;
+  instead?: { text: string; options: { sign: Sign; name: string; send: Send }[] } | null;
+  story?: { line: string; title: string; text: string; button: string; open: string; no: Send } | null;
+  week: { title: string; text: string; days: { date: string; day: string; number: number; name: string; text: string; sign: Sign; height: number; zone: number; done: boolean; missed: boolean; today: boolean; past: boolean; /** What else the day holds, how many. */ more?: number; score?: string; tone?: string }[] } | null;
   goal: { name: string; text: string; left: string };
 }
 
@@ -97,8 +159,11 @@ export interface PlanLine {
   /** "Key session · 1 h 14 · 78 TSS" */
   text: string;
   mark: "done" | "missed" | "changed" | "";
-  /** A finished workout's score. */
+  /** A finished workout's score; tone: hi, mid or lo. */
   score: string;
+  tone?: string;
+  /** "1 h 14 · 78 TSS" */
+  total?: string;
   today: boolean;
   past: boolean;
 }
@@ -133,10 +198,17 @@ export interface PlanData {
   changes: { day: string; text: string }[];
   /** Send it to the calendar again, take back a change to the season. */
   offers: Offer[];
+  /** This week, as on Today. */
+  now?: TodayData["week"];
+  daily?: { hint: string; text: string; button: string; send: Send } | null;
+  /** The calendar and ending the plan. */
+  actions?: Action[];
+  /** What the pencil opens. */
+  menu?: { name: string; text: string; open: string }[];
 }
 
 /** Something to do with a day. sure: ask first, in these words. */
-export interface Action { title: string; text: string; button: string; send: Send; sure?: string }
+export interface Action { title: string; text: string; button: string; send: Send; sure?: string; open?: string }
 
 /** GET /api/v1/day/2026-12-28, and the answer to a tap there: the day it's about now (a moved workout's new one). */
 export interface DayData {
@@ -148,9 +220,13 @@ export interface DayData {
   workout: WorkoutData | null;
   notes: string[];
   offers: Offer[];
-  others: (TodayData["others"][number] & { offer?: Offer })[];
+  others: Extra[];
+  also?: { hint: string; open: boolean };
+  gym?: GymCard[];
   /** One of these at a time: indoors or outdoors, watts or heart rate. */
-  choices: { title: string; text: string; options: { name: string; on: boolean; send: Send }[] }[];
+  choices: Choices[];
+  /** Where to pick any other workout. */
+  library?: string;
   swap: { title: string; list: { id: string; name: string; text: string; graph: GraphData; send: Send }[] }[];
   move: { day: string; text: string; send: Send }[];
   actions: Action[];
@@ -169,7 +245,7 @@ export interface SeasonData {
     changes: { name: string; on: boolean; ask: Record<string, string> }[];
     fields: { name: string; options: { name: string; on: boolean; ask: Record<string, string> }[] }[];
     note: string;
-    chart: { title: string; from: string; to: string; plan: number[]; change: number[]; low: number; high: number; band: { from: number; to: number; label: string } | null; label: string };
+    chart: { title: string; /** What the plan is for. */ goal?: string; from: string; to: string; plan: number[]; change: number[]; low: number; high: number; band: { from: number; to: number; label: string } | null; label: string };
     at: string;
     stats: { value: string; name: string }[];
     say: string;
@@ -237,4 +313,20 @@ export interface ChatData {
   waiting: string;
   /** The message just sent wasn't taken (today's messages are used up); it isn't in the chat. */
   problem: string;
+}
+
+/** GET /api/v1/settings: what is set. Each row is changed on the website, at `open`. A row with a button has `text`, the others a value. */
+export interface SettingsData {
+  state: "plan";
+  who: string;
+  groups: { title: string; sub?: string; rows: { name: string; value?: string; tone?: "good" | "warn"; text?: string; button?: string; open: string }[] }[];
+}
+
+/** GET /api/v1/exercise/goblet: what the app doesn't know by itself about an exercise. */
+export interface ExerciseData {
+  state: "plan";
+  who: "man" | "woman" | null;
+  /** What you lifted the last times. */
+  last: { day: string; text: string }[];
+  sessions: { name: string; text: string; open: string }[];
 }

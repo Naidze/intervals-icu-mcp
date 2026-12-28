@@ -1,16 +1,18 @@
 // The plan as data, for the phone app (api.ts): the same facts and words as the Plan page (planpages.tsx).
 
+import { hasCoachAI } from "./ai.js";
 import type { PlanData, PlanLine, PlanWeek, Sign } from "./apptypes.js";
 import { dayLabel, daysBetween } from "./days.js";
 import { longDur } from "./graph.js";
 import { addDays } from "../util.js";
 import { LEVELS, PHASES, goalName, phaseAbout, weekLoad, weekTime } from "./plan.js";
-import { changeText, formWord, raceOutlook } from "./planpages.js";
+import { changeText, dailyText, formWord, planMenu, raceOutlook } from "./planpages.js";
 import { type PlanRow, weekRows } from "./planrows.js";
 import { weekOf } from "./planweeks.js";
 import { isRunGoal } from "./methods.js";
 import { UNDO_DAYS, canUndo } from "./season.js";
-import { scoreText } from "./score.js";
+import { scoreOf, weekData } from "./todaydata.js";
+import { unitsOf } from "./sport.js";
 
 const short = { day: "numeric", month: "short" } as const, plural = (n: number) => `${n} ${n === 1 ? "week" : "weeks"}`;
 
@@ -22,12 +24,14 @@ const lineOf = (x: PlanRow, today: string): PlanLine => ({
   name: x.name,
   text: [x.role, x.time, x.load != null ? `${x.load} TSS` : ""].filter(Boolean).join(" · "),
   mark: x.done ? "done" : x.s?.status === "missed" ? "missed" : x.kind === "ride" && x.s?.adapted ? "changed" : "",
-  score: x.done && x.s?.actual?.score != null ? scoreText(x.s.actual.score) : "",
+  score: "",
+  ...scoreOf(x.s),
+  total: [x.time, x.time && x.load != null ? `${x.load} TSS` : ""].filter(Boolean).join(" · "),
   today: x.date === today,
   past: x.date < today,
 });
 
-export function planData({ check = false }: { check?: boolean }, plan: any, today: string): PlanData {
+export function planData({ env = null, thr = null, check = false }: { env?: any; thr?: any; check?: boolean }, plan: any, today: string): PlanData {
   const goal = plan.goal, run = isRunGoal(goal), cur = weekOf(plan, today), toGo = daysBetween(today, goal.date), o = raceOutlook(plan, today);
   const loads: number[] = plan.weeks.map(weekLoad), most = Math.max(...loads, 1), peak = plan.weeks[loads.indexOf(Math.max(...loads))];
   const at = cur ? plan.weeks.indexOf(cur) : today < plan.start ? -1 : plan.weeks.length, ahead = plan.weeks.length - at - 1;
@@ -76,5 +80,12 @@ export function planData({ check = false }: { check?: boolean }, plan: any, toda
       ...(canUndo(plan, today) ? [{ text: `Plan updated: ${plan.simUndo.name || "your change is in"}. You can undo it for ${UNDO_DAYS} days.`, button: "Undo", send: { do: "undo" } }] : []),
       { text: `Intervals.icu calendar: ${plan.syncedThrough ? `synced up to ${dayLabel(plan.syncedThrough)}` : "not on it yet"}.`, button: "Sync now", send: { do: "sync" } },
     ],
+    now: cur ? weekData(plan, cur, unitsOf(thr), today) : null,
+    daily: env && hasCoachAI(env) && !run ? { hint: plan.aiDaily ? "AI coach" : "Training rules", text: dailyText(plan), button: plan.aiDaily ? "Use the training rules" : "Let the AI coach decide", send: { do: "daily", ai: plan.aiDaily ? 0 : 1 } } : null,
+    actions: [
+      { title: "Intervals.icu calendar", text: plan.syncedThrough ? `Synced up to ${dayLabel(plan.syncedThrough)}.` : "Not on your calendar yet.", button: "Sync now", send: { do: "sync" } },
+      { title: "End this plan", text: `Completed ${run ? "runs" : "rides"} stay.`, button: "End", send: { do: "open" }, open: "/plan" },
+    ],
+    menu: planMenu(!!cur, run),
   };
 }

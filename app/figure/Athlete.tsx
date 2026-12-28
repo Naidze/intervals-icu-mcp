@@ -18,6 +18,8 @@ interface Props {
   look: Look;
   /** 0 stands still. */
   speed: number;
+  /** Turns to here when it's another one: [round, up]. */
+  view?: readonly [number, number] | null;
   theme: Theme;
   /** Frames a second, about once a second while it moves. */
   onPace?: (fps: number) => void;
@@ -32,11 +34,11 @@ const cameraFor = (id: string, yaw: number, pitch: number) => {
 };
 const viewOf = (id: string) => (MOVES[id].view || [0.5, 0.16]) as [number, number];
 
-export function Athlete({ id, who, look, speed, theme, onPace, style }: Props) {
+export function Athlete({ id, who, look, speed, view, theme, onPace, style }: Props) {
   const canvas = useRef<CanvasRef>(null), [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   // What the drawing loop reads: it runs on its own, outside React.
   const now = useRef({ id, who, look, speed, onPace, dirty: true }).current;
-  const turn = useRef({ yaw: viewOf(id)[0], pitch: viewOf(id)[1], vel: 0, held: false }).current;
+  const turn = useRef({ yaw: viewOf(id)[0], pitch: viewOf(id)[1], vel: 0, held: false, to: null as [number, number] | null }).current;
   const scene = useRef<any>(null);
   if (now.id !== id) [turn.yaw, turn.pitch, turn.vel] = [...viewOf(id), 0];
   Object.assign(now, { id, look, speed, onPace, dirty: true });
@@ -67,6 +69,13 @@ export function Athlete({ id, who, look, speed, theme, onPace, style }: Props) {
         if (!turn.held && Math.abs(turn.vel) > 0.0004) {
           turn.yaw += turn.vel;
           turn.vel *= 0.93;
+          now.dirty = true;
+        }
+        if (turn.to) {
+          const [yaw, pitch] = turn.to, k = 1 - Math.pow(0.88, dt * 60);
+          turn.yaw += (yaw - turn.yaw) * k;
+          turn.pitch += (pitch - turn.pitch) * k;
+          if (Math.abs(yaw - turn.yaw) + Math.abs(pitch - turn.pitch) < 0.002) turn.to = null;
           now.dirty = true;
         }
         if (!now.speed && !now.dirty) return;
@@ -114,6 +123,11 @@ export function Athlete({ id, who, look, speed, theme, onPace, style }: Props) {
     scene.current?.s.dark(theme.dark);
     now.dirty = true;
   }, [theme.dark, state]);
+  useEffect(() => {
+    if (!view) return;
+    const full = 2 * Math.PI;
+    Object.assign(turn, { to: [view[0] + Math.round((turn.yaw - view[0]) / full) * full, view[1]], vel: 0 });
+  }, [view]);
   // Back from another app: the picture may be gone.
   useEffect(() => {
     const sub = AppState.addEventListener("change", () => { now.dirty = true; });
@@ -122,8 +136,10 @@ export function Athlete({ id, who, look, speed, theme, onPace, style }: Props) {
 
   const drag = useRef({ x: 0, y: 0 }).current;
   const pan = useRef(PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onPanResponderGrant: () => { Object.assign(drag, { x: 0, y: 0 }); Object.assign(turn, { held: true, vel: 0 }); },
+    // A finger that goes up or down scrolls the page.
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 4 && Math.abs(g.dx) > Math.abs(g.dy),
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: (_, g) => { Object.assign(drag, { x: g.dx, y: g.dy }); Object.assign(turn, { held: true, vel: 0, to: null }); },
     onPanResponderMove: (_, g) => {
       turn.vel = -(g.dx - drag.x) * 0.0095;
       turn.yaw += turn.vel;
@@ -152,7 +168,7 @@ export function Athlete({ id, who, look, speed, theme, onPace, style }: Props) {
 
 const styles = StyleSheet.create({
   wait: { alignItems: "center", justifyContent: "center", gap: 24 },
-  still: { width: "70%", height: "60%" },
+  still: { width: "80%", height: "88%" },
   faint: { opacity: 0.55 },
-  failed: { margin: 24, textAlign: "center", fontSize: 15 },
+  failed: { position: "absolute", left: 16, bottom: 0, fontSize: 13 },
 });

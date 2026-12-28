@@ -50,7 +50,7 @@ export default function CoachScreen() {
             <>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 6 }}>
                 <T kind="title" accessibilityRole="header">Coach</T>
-                <Pressable onPress={() => Alert.alert("About the coach", d.about.join("\n\n"))} accessibilityRole="button" accessibilityLabel="About the coach" hitSlop={12} style={[styles.info, { borderColor: t.muted }]}><T kind="small" style={{ fontWeight: "700" }}>i</T></Pressable>
+                <Pressable onPress={() => Alert.alert("About the coach", d.about.join("\n\n"))} accessibilityRole="button" accessibilityLabel="About the coach" hitSlop={14} style={[styles.info, { borderColor: t.muted }]}><T kind="small" maxFontSizeMultiplier={1} style={{ fontSize: 10, lineHeight: 13, fontWeight: "700" }}>i</T></Pressable>
                 <View style={{ flex: 1 }} />
                 {messages.length ? <Button label="Clear chat" onPress={wipe} disabled={busy || !!typing} /> : null}
               </View>
@@ -120,7 +120,7 @@ function Composer({ suggestions, onSend, say }: { suggestions: string[]; onSend:
 }
 
 const styles = StyleSheet.create({
-  info: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  info: { width: 17, height: 17, borderRadius: 9, borderWidth: 1.2, alignItems: "center", justifyContent: "center" },
   suggestion: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
   box: { flexDirection: "row", alignItems: "flex-end", gap: 4, marginHorizontal: PAD, padding: 5, borderWidth: 1, borderRadius: 24 },
   round: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },

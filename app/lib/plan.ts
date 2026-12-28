@@ -1,15 +1,17 @@
-// The plan, its days and the season simulator: asked for when their screen comes up, and again when something changed elsewhere in the app.
+// The plan, its days, the season simulator and the settings: asked for when their screen comes up, and again when something changed elsewhere in the app.
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { DayData, NoToday, PlanData, SeasonData, Send } from "../../src/watts/apptypes";
+import type { DayData, ExerciseData, NoToday, PlanData, SeasonData, Send, SettingsData } from "../../src/watts/apptypes";
+import rest from "../sample-more.json";
 import sample from "../sample-plan.json";
-import { change, getDay, getPlan, getSeason, lookForNews, Trouble } from "./api";
+import { change, getDay, getExercise, getPlan, getSeason, getSettings, lookForNews, Trouble } from "./api";
 import { changed, changes } from "./changes";
 import { keep, kept } from "./kept";
 import { SAMPLE, useSession } from "./session";
 
 const AGAIN_MS = 60000;
 const samples = sample as unknown as { plan: PlanData; days: Record<string, DayData>; season: Record<string, SeasonData> };
+const more = rest as unknown as { settings: SettingsData; exercise: Record<string, ExerciseData> };
 export const NOT_SAMPLE = "This is a sample day. Sign in to use it with your own training.";
 
 /** A screen of its own from the server, and the taps on it. */
@@ -100,4 +102,22 @@ export function useSeason() {
     load();
   }, [isSample, load, show, say]);
   return { ...season, look };
+}
+
+/** What Settings says. */
+export function useSettings() {
+  const { token } = useSession();
+  return useAsked<SettingsData>(() => (token === SAMPLE ? more.settings : null), getSettings, () => Promise.reject(new Trouble("")));
+}
+
+/** What the server knows about an exercise; without it the page shows the rest. */
+export function useExercise(id: string): ExerciseData | null {
+  const { token } = useSession(), [data, setData] = useState<ExerciseData | null>(token === SAMPLE ? more.exercise[id] || null : null);
+  useEffect(() => {
+    if (!token || token === SAMPLE) return;
+    let on = true;
+    getExercise(token, id).then((x) => { if (on && x.state === "plan") setData(x); }).catch(() => null);
+    return () => { on = false; };
+  }, [token, id]);
+  return data;
 }
