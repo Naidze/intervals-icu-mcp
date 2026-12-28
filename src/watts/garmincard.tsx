@@ -7,7 +7,6 @@ import { dayLabel } from "./days.js";
 import { HISTORY_DAYS } from "./garminlink.js";
 import { KEEP_DAYS } from "./garminplan.js";
 import { dayKey } from "./garminsent.js";
-import { GARMIN_PIC } from "./brandicon.js";
 import { garminName } from "./garmincredit.js";
 import { getSnapshot } from "./garminready.js";
 import { ActRow } from "./layout.js";
@@ -86,10 +85,10 @@ function History({ base, link, today }: { base: string; link: any; today: Day })
   return <ActRow title="Get your last month" sub={sub} button={h ? "Try again" : "Get it"} action={`${base}/garmin/history`} label="Get your last month from Garmin" />;
 }
 
-// Garmin's own picture for its app, unaltered, as big as in "Devices and apps" (brandicon.tsx).
+// Garmin's own picture for its app, unaltered. Its brand page asks for at least 88 px; the owner chose this size (2026-12-28).
 const Tile = ({ children, side = null }: { children: any; side?: any }) => (
   <div class="gtile">
-    <img src={GARMIN_PIC} width="40" height="40" alt="" />
+    <img src="/watts-next/garmin-connect.png" width="40" height="40" alt="" />
     <div>{children}</div>
     {side}
   </div>

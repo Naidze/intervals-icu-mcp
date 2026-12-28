@@ -13,7 +13,6 @@ import { dropOldSent, withoutSent } from "./src/watts/garminplan.js";
 import { applyLifts, applyRuns, markCompletion } from "./src/watts/adapt.js";
 import { fillActivities } from "./src/watts/garminfill.js";
 import { workoutById } from "./src/watts/workouts.js";
-import { BrandIcon } from "./src/watts/brandicon.js";
 import { DoneWorkout, liftCards } from "./src/watts/cards.js";
 import { garminName } from "./src/watts/garmincredit.js";
 import { render } from "./src/watts/jsx.js";
@@ -109,7 +108,6 @@ const sentPlan = () => {
   mine.rpe = 6;
   return Object.assign(plan, { readiness: { date: T, score: 71, sent: true }, note: { date: T, text: "Slept well" }, adaptedOn: T, picked: { [day(1)]: "garmin-1" }, unmatched: { [day(2)]: ["garmin-3", "i9"] } });
 };
-assert(/<img class="brandic" src="\/watts-next\/garmin-connect.png"/.test(render(BrandIcon({ id: "garmin", name: "Garmin" }))) && /<svg/.test(render(BrandIcon({ id: "zwift", name: "Zwift" }))), "Garmin's own picture is in the device list; the other brands keep their drawings");
 {
   // Garmin's name, and its device's, is on every card and picture with its numbers, and on no other.
   const plan = sentPlan(), s = plan.weeks[0].sessions, done = (x) => render(DoneWorkout({ s: x, trace: null, te: null, w: ride }));

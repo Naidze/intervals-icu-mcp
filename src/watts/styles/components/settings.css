@@ -172,12 +172,6 @@ ul.devlist {
   font-style: normal;
   font-weight: 600;
 }
-/* A picture with a frame of its own: shown as it is. */
-img.brandic {
-  border: 0;
-  border-radius: 0;
-  background: none;
-}
 .brandic svg {
   width: 24px;
   height: 24px;
