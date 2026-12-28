@@ -57,7 +57,7 @@ jobs:
       - name: Print the pictures and the log
         if: always()
         run: for f in out/*.png; do [ -f "$f" ] && echo "PICTURE $f" && base64 < "$f" | fold -w 4000 && echo && echo "END"; done; cat out/*.log || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: android
@@ -99,7 +99,7 @@ jobs:
       - name: Print the pictures and the log
         if: always()
         run: for f in out/*.png; do [ -f "$f" ] && echo "PICTURE $f" && base64 < "$f" | fold -w 4000 && echo && echo "END"; done; cat out/*.log || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: iphone
