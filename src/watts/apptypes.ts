@@ -24,6 +24,29 @@ export type Send = { do: string } & Record<string, string | number>;
 export interface Offer { text: string; button: string; send: Send }
 export type Sign = "ride" | "run" | "strength" | "mobility" | "rest" | null;
 
+export interface WorkoutData {
+  sport: Sign;
+  line: string;
+  name: string;
+  text: string;
+  summary: string;
+  stats: { value: string; name: string }[];
+  graph: GraphData;
+  steps: StepLine[];
+  about: string;
+  /** How hard it should feel, for riders who are new or have no numbers to go by. */
+  feel: string;
+  fuel: string[];
+  done: {
+    line: string;
+    text: string;
+    score: string;
+    note: string;
+    numbers: { value: string; name: string }[];
+    zones: { hint: string; parts: { title: string; rows: { name: string; range: string; time: string; share: string; bar: number; zone: number }[] }[] } | null;
+  } | null;
+}
+
 export interface TodayData {
   state: "plan";
   date: string;
@@ -48,28 +71,7 @@ export interface TodayData {
     checkin: { feel: number | null; slept: number | null; sick: boolean; feelings: string[]; sleeps: string[] | null };
   };
   /** The day's workout, or null on a day without one (see off). */
-  workout: {
-    sport: Sign;
-    line: string;
-    name: string;
-    text: string;
-    summary: string;
-    stats: { value: string; name: string }[];
-    graph: GraphData;
-    steps: StepLine[];
-    about: string;
-    /** How hard it should feel, for riders who are new or have no numbers to go by. */
-    feel: string;
-    fuel: string[];
-    done: {
-      line: string;
-      text: string;
-      score: string;
-      note: string;
-      numbers: { value: string; name: string }[];
-      zones: { hint: string; parts: { title: string; rows: { name: string; range: string; time: string; share: string; bar: number; zone: number }[] }[] } | null;
-    } | null;
-  } | null;
+  workout: WorkoutData | null;
   off: { sign: Sign; title: string; text: string } | null;
   offers: Offer[];
   /** Finished workouts without a rating. */
@@ -83,3 +85,98 @@ export interface TodayData {
 
 /** Signed out, waiting to be let in, terms to agree to, or no plan: what to say instead. */
 export interface NoToday { state: "signedout" | "consent" | "waiting" | "none"; text: string }
+
+/** One line of a week. kind says how to draw it; "rest" and "off" are days with nothing in them. */
+export interface PlanLine {
+  date: string;
+  /** "Mon 28 Dec"; empty when the line above is the same day. */
+  day: string;
+  kind: "ride" | "skipped" | "strength" | "mobility" | "rest" | "off";
+  sign: Sign;
+  name: string;
+  /** "Key session · 1 h 14 · 78 TSS" */
+  text: string;
+  mark: "done" | "missed" | "changed" | "";
+  /** A finished workout's score. */
+  score: string;
+  today: boolean;
+  past: boolean;
+}
+export interface PlanWeek {
+  n: number;
+  title: string;
+  /** "28 Dec · Base" */
+  text: string;
+  /** "6 h · 320 TSS" */
+  total: string;
+  phase: string;
+  /** Of the biggest week, 0 to 100. */
+  height: number;
+  current: boolean;
+  past: boolean;
+  lines: PlanLine[];
+}
+
+/** GET /api/v1/plan */
+export interface PlanData {
+  state: "plan";
+  date: string;
+  /** New rides may have come in: ask /api/v1/check once. */
+  check: boolean;
+  goal: { line: string; name: string; text: string };
+  stats: { value: string; name: string }[];
+  weeks: PlanWeek[];
+  /** The last bar is a race. */
+  race: boolean;
+  phases: { id: string; name: string; text: string }[];
+  about: { hint: string; text: string[] };
+  changes: { day: string; text: string }[];
+  /** Send it to the calendar again, take back a change to the season. */
+  offers: Offer[];
+}
+
+/** Something to do with a day. sure: ask first, in these words. */
+export interface Action { title: string; text: string; button: string; send: Send; sure?: string }
+
+/** GET /api/v1/day/2026-12-28, and the answer to a tap there: the day it's about now (a moved workout's new one). */
+export interface DayData {
+  state: "plan";
+  date: string;
+  /** What the tap did. */
+  message: string;
+  head: { sign: Sign; line: string; title: string; text: string };
+  workout: WorkoutData | null;
+  notes: string[];
+  offers: Offer[];
+  others: (TodayData["others"][number] & { offer?: Offer })[];
+  /** One of these at a time: indoors or outdoors, watts or heart rate. */
+  choices: { title: string; text: string; options: { name: string; on: boolean; send: Send }[] }[];
+  swap: { title: string; list: { id: string; name: string; text: string; graph: GraphData; send: Send }[] }[];
+  move: { day: string; text: string; send: Send }[];
+  actions: Action[];
+}
+
+/** GET /api/v1/season?do=off&from=2027-01-04&days=7: what a change to the plan would do. Nothing is saved by asking. */
+export interface SeasonData {
+  state: "plan";
+  date: string;
+  message: string;
+  title: string;
+  text: string;
+  /** Null when fitness hasn't come in yet; `text` then says so. */
+  sim: {
+    /** Each change to try, as the question to ask for it. */
+    changes: { name: string; on: boolean; ask: Record<string, string> }[];
+    fields: { name: string; options: { name: string; on: boolean; ask: Record<string, string> }[] }[];
+    note: string;
+    chart: { title: string; from: string; to: string; plan: number[]; change: number[]; low: number; high: number; band: { from: number; to: number; label: string } | null; label: string };
+    at: string;
+    stats: { value: string; name: string }[];
+    say: string;
+    weeks: { name: string; day: string; rides: string; time: string }[];
+    apply: Action | null;
+  } | null;
+  /** On the plan now: time off to come, the last change. */
+  now: Action[];
+  counts: string;
+}

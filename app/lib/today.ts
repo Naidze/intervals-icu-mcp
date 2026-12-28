@@ -1,10 +1,13 @@
 // Today and keeping it up to date: when the app opens or comes back, while the server works on it, and after a tap.
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { Send, TodayData } from "../../src/watts/apptypes";
 import sample from "../sample.json";
 import { getToday, lookForNews, tap, type Today, Trouble, updateDone } from "./api";
+import { changed, changes } from "./changes";
 import { keep, kept } from "./kept";
+import { NOT_SAMPLE } from "./plan";
 import { SAMPLE, useSession } from "./session";
 
 const AGAIN_MS = 60000, ASK_MS = 2500, ASKS = 18;
@@ -14,16 +17,16 @@ export const samples = sample as unknown as Record<"before" | "after", TodayData
 export function useToday() {
   const { token, leave } = useSession();
   const isSample = token === SAMPLE;
-  const [day, setDay] = useState<Today | null>(() => (isSample ? samples.before : kept()));
+  const [day, setDay] = useState<Today | null>(() => (isSample ? samples.before : kept("today")));
   const [busy, setBusy] = useState(false), [trouble, setTrouble] = useState("");
   const [updating, setUpdating] = useState(false);
   // Only the newest question counts: an answer that comes after a later tap is thrown away.
-  const turn = useRef(0), at = useRef(0);
+  const turn = useRef(0), at = useRef(0), seen = useRef(changes());
 
   const show = useCallback((d: Today) => {
     if (d.state === "signedout") return leave();
     setDay(d);
-    if (d.state === "plan") keep(d);
+    if (d.state === "plan") keep("today", d);
   }, [leave]);
 
   // What the server is still doing, or may have missed, then Today once more.
@@ -52,6 +55,7 @@ export function useToday() {
       const d = await question();
       if (mine !== turn.current) return;
       setTrouble("");
+      seen.current = changes();
       show(d);
       follow(d, mine);
     } catch (e) {
@@ -63,7 +67,7 @@ export function useToday() {
   }, [show, follow]);
 
   const load = useCallback(() => (token && !isSample ? ask(() => getToday(token)) : Promise.resolve()), [token, isSample, ask]);
-  const send = useCallback((s: Send) => (isSample ? setTrouble("This is a sample day. Sign in to use it with your own training.") : token ? void ask(() => tap(token, s)) : undefined), [token, isSample, ask]);
+  const send = useCallback((s: Send) => (isSample ? setTrouble(NOT_SAMPLE) : token ? void ask(async () => { const d = await tap(token, s); changed(); return d; }) : undefined), [token, isSample, ask]);
 
   useEffect(() => {
     load();
@@ -73,5 +77,9 @@ export function useToday() {
       turn.current++;
     };
   }, [load]);
+  // Back from the plan or a day where something was changed.
+  useFocusEffect(useCallback(() => {
+    if (seen.current !== changes()) load();
+  }, [load]));
   return { day, setDay, busy, updating, trouble, clear: () => setTrouble(""), load, send, isSample };
 }

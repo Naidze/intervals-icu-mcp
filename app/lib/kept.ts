@@ -1,26 +1,29 @@
-// Today as it last was, so the app opens with something and shows it without a connection.
+// Today and the plan as they last were, so the app opens with something and shows it without a connection.
 import { File, Paths } from "expo-file-system";
-import type { TodayData } from "../../src/watts/apptypes";
+import type { PlanData, TodayData } from "../../src/watts/apptypes";
 
-const file = () => new File(Paths.cache, "today.json");
-export function keep(day: TodayData) {
+interface Kept { today: TodayData; plan: PlanData }
+const NAMES = ["today", "plan"] as const;
+const file = (name: keyof Kept) => new File(Paths.cache, name + ".json");
+export function keep<K extends keyof Kept>(name: K, what: Kept[K]) {
   try {
-    file().write(JSON.stringify(day));
+    file(name).write(JSON.stringify(what));
   } catch {} // no room: it's only a copy
 }
-export function kept(): TodayData | null {
+export function kept<K extends keyof Kept>(name: K): Kept[K] | null {
   try {
-    const f = file();
-    const day: TodayData | null = f.exists ? JSON.parse(f.textSync()) : null, d = new Date();
+    const f = file(name);
+    const was: Kept[K] | null = f.exists ? JSON.parse(f.textSync()) : null, d = new Date();
     // Yesterday's workout would only mislead.
     const today = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
-    return day?.date === today ? day : null;
+    return was?.date === today ? was : null;
   } catch {
     return null;
   }
 }
 export function forget() {
-  try {
-    file().delete();
-  } catch {}
+  for (const name of NAMES)
+    try {
+      file(name).delete();
+    } catch {}
 }

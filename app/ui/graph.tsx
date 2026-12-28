@@ -37,7 +37,8 @@ export function Graph({ g, height, small = false, label }: { g: GraphData; heigh
           )}
         </Svg>
       ) : null}
-      {small || !w ? null : g.tags.map((tag) => (
+      {/* Under the ride's own line they couldn't be read. */}
+      {small || !w || g.ride ? null : g.tags.map((tag) => (
         <T key={tag.text} kind="small" color={t.ink} maxFontSizeMultiplier={1.3} style={{ position: "absolute", left: Math.min(tag.x * w + 2, w - 70), top: y(tag.y) - 21, fontWeight: "700" }}>{tag.text}</T>
       ))}
     </View>

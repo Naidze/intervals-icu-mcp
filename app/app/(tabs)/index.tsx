@@ -1,7 +1,7 @@
 // Today: how you are (Morning), the workout (Before) and what you did (After). The server says what and in which words
 // (src/watts/todaydata.ts); this file only lays it out.
-import { useLocalSearchParams } from "expo-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { Moment, TodayData } from "../../../src/watts/apptypes";
@@ -10,16 +10,14 @@ import { samples, useToday } from "../../lib/today";
 import { useTheme } from "../../theme";
 import { Feel } from "../../ui/feel";
 import { Graph, Legend } from "../../ui/graph";
-import { Button, Fold, Row, Section, T } from "../../ui/parts";
+import { Button, Fold, PAD, Row, Section, T } from "../../ui/parts";
 import { Ring } from "../../ui/ring";
-import { SportSign } from "../../ui/sign";
 import { Spark, Stages } from "../../ui/spark";
-import { Steps } from "../../ui/steps";
 import { Week } from "../../ui/week";
+import { Head, Numbers, Others, Score, Stats, Trouble, Wait, WorkoutFolds } from "../../ui/workout";
 import { Zones } from "../../ui/zones";
 
 type Send = ReturnType<typeof useToday>["send"];
-const PAD = 20;
 
 export default function Today() {
   const t = useTheme(), { day, setDay, busy, updating, trouble, clear, load, send, isSample } = useToday();
@@ -48,11 +46,7 @@ export default function Today() {
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: t.bg }}>
-      {trouble ? (
-        <Pressable onPress={clear} accessibilityRole="button" accessibilityHint="Closes this message" style={{ marginHorizontal: PAD, marginVertical: 8, padding: 14, borderRadius: 12, backgroundColor: t.soft }}>
-          <T kind="note" color={t.err} accessibilityLiveRegion="polite">{trouble}</T>
-        </Pressable>
-      ) : null}
+      <Trouble text={trouble} onClose={clear} />
       <ScrollView contentContainerStyle={{ paddingBottom: 110 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
         {!day ? (
           busy ? <ActivityIndicator style={{ marginTop: 160 }} color={t.muted} /> : <Wait title="Today" text="Pull down to try again." />
@@ -68,16 +62,8 @@ export default function Today() {
   );
 }
 
-const Wait = ({ title, text, children }: { title: string; text: string; children?: ReactNode }) => (
-  <View style={{ padding: PAD, paddingTop: 90, gap: 14 }}>
-    <T kind="title" accessibilityRole="header">{title}</T>
-    <T>{text}</T>
-    {children}
-  </View>
-);
-
 function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string; d: TodayData; moment: Moment | null; go: (m: Moment) => void; send: Send; busy: boolean; updating: boolean }) {
-  const t = useTheme(), w = d.workout, noun = w?.sport === "run" ? "run" : "ride";
+  const t = useTheme(), router = useRouter(), w = d.workout, noun = w?.sport === "run" ? "run" : "ride";
   const morning = moment === "morning", before = moment === "before", after = moment === "after";
   return (
     <View style={{ paddingHorizontal: PAD }}>
@@ -114,22 +100,16 @@ function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string
           <Head line={[d.day, w.line].filter(Boolean).join(" · ")} title={w.name} text={w.text} sign={w.sport} />
           {w.feel ? <T kind="note" style={{ marginTop: -8, marginBottom: 14 }}>{w.feel}</T> : null}
           <View style={{ marginHorizontal: -PAD }}><Graph g={w.done ? { ...w.graph, ride: undefined, hr: undefined } : w.graph} height={210} label={`${w.name}: ${w.summary}`} /></View>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 12, justifyContent: "space-between", paddingVertical: 16 }}>
-            {w.stats.map((s) => <Stat key={s.name} {...s} />)}
-          </View>
+          <Stats of={w.stats} />
         </>
       ) : null}
       {after && w ? (
         w.done ? (
           <>
-            <Head line={w.done.line} title={w.name} text={w.done.text} sign={w.sport} side={w.done.score ? <View style={{ alignItems: "flex-end" }}><T kind="title">{w.done.score}</T><T kind="small">Score</T></View> : null} />
+            <Head line={w.done.line} title={w.name} text={w.done.text} sign={w.sport} side={w.done.score ? <Score of={w.done.score} /> : null} />
             <View style={{ marginHorizontal: -PAD }}><Graph g={w.graph} height={210} label={`${w.name}, as you did it`} /></View>
             <Legend g={w.graph} run={noun === "run"} />
-            {w.done.numbers.length ? (
-              <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 14, marginTop: 20 }}>
-                {w.done.numbers.map((x) => <View key={x.name} accessible style={{ width: "33.3%" }}><T kind="head" style={{ fontVariant: ["tabular-nums"] }}>{x.value}</T><T kind="small">{x.name}</T></View>)}
-              </View>
-            ) : null}
+            <Numbers of={w.done.numbers} />
             {w.done.note ? <T kind="note" style={{ marginTop: 14 }}>{w.done.note}</T> : null}
             <View style={{ height: 18 }} />
             {w.done.zones ? <Fold name="Time in zones" hint={w.done.zones.hint}><Zones of={w.done.zones.parts} /></Fold> : null}
@@ -151,32 +131,13 @@ function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string
           </View>
         </Section>
       ) : null}
-      {before && w ? (
-        <>
-          <Fold name="Workout steps">
-            {w.about ? <T kind="note" style={{ marginBottom: 16 }}>{w.about}</T> : null}
-            <Steps of={w.steps} />
-          </Fold>
-          {w.fuel.length ? <Fold name="Fuel">{w.fuel.map((f) => <T key={f} kind="note" style={{ marginBottom: 8 }}>{f}</T>)}</Fold> : null}
-        </>
-      ) : null}
-      {d.others.length ? (
-        <Section style={{ gap: 14 }}>
-          <T kind="strong">Also today</T>
-          {d.others.map((o, i) => (
-            <View key={i} style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-              <SportSign s={o.sign} color={t.ink} size={22} />
-              <View style={{ flex: 1 }}><T kind="strong" style={{ fontSize: 16 }}>{o.name}</T><T kind="note">{o.text}</T></View>
-              {o.done ? <T kind="strong" color={t.accent} accessibilityLabel="Done">✓</T> : null}
-            </View>
-          ))}
-        </Section>
-      ) : null}
+      {before && w ? <WorkoutFolds w={w} /> : null}
+      <Others title="Also today" of={d.others} />
       {d.week ? (
         <Section>
           <T kind="strong">This week</T>
           <T kind="note">{d.week.title} · {d.week.text}</T>
-          <Week days={d.week.days} />
+          <Week days={d.week.days} onPick={(date) => router.push(`/day/${date}`)} />
         </Section>
       ) : null}
       <Section style={{ flexDirection: "row", gap: 14 }}>
@@ -186,22 +147,6 @@ function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string
     </View>
   );
 }
-
-function Head({ line, title, text, side = null, sign = null }: { line: string; title: string; text: string; side?: ReactNode; sign?: Parameters<typeof SportSign>[0]["s"] }) {
-  const t = useTheme();
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingBottom: 18 }}>
-      <View style={{ flex: 1, gap: 4 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><SportSign s={sign} color={t.muted} size={18} /><T kind="note" style={{ flexShrink: 1 }}>{line}</T></View>
-        <T kind="title" accessibilityRole="header">{title}</T>
-        {text ? <T>{text}</T> : null}
-      </View>
-      {side}
-    </View>
-  );
-}
-
-const Stat = ({ value, name }: { value: string; name: string }) => <View accessible><T kind="big" style={{ fontVariant: ["tabular-nums"] }}>{value}</T><T kind="small">{name}</T></View>;
 
 function CheckIn({ d, send, busy, trouble }: { trouble: string; d: TodayData; send: Send; busy: boolean }) {
   const t = useTheme(), { checkin: c, stats, reasons, notes, updated, title, text, score, tier } = d.ready;

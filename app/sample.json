@@ -333,28 +333,8 @@
   },
   "workout": {
    "sport": "ride",
-   "line": "Key ride",
    "name": "Sweet spot 4×10",
    "summary": "1 h 14 · 40 min at 225 W",
-   "text": "1 h 14 · 40 min at 225 W. You're ready for it.",
-   "stats": [
-    {
-     "value": "82",
-     "name": "Ready"
-    },
-    {
-     "value": "78",
-     "name": "TSS"
-    },
-    {
-     "value": "30-60 g/h",
-     "name": "Carbs"
-    },
-    {
-     "value": "1 of 3",
-     "name": "Rides this week"
-    }
-   ],
    "graph": {
     "blocks": [
      {
@@ -486,7 +466,27 @@
     "Eat a carb-rich meal 2-3 h before, or a snack like a banana 30-60 min before.",
     "Have about 30-60 g of carbs per hour: a carb drink or a gel from 20-30 min in."
    ],
-   "done": null
+   "done": null,
+   "line": "Key ride",
+   "text": "1 h 14 · 40 min at 225 W. You're ready for it.",
+   "stats": [
+    {
+     "value": "82",
+     "name": "Ready"
+    },
+    {
+     "value": "78",
+     "name": "TSS"
+    },
+    {
+     "value": "30-60 g/h",
+     "name": "Carbs"
+    },
+    {
+     "value": "1 of 3",
+     "name": "Rides this week"
+    }
+   ]
   },
   "off": null,
   "offers": [],
@@ -960,28 +960,8 @@
   },
   "workout": {
    "sport": "ride",
-   "line": "Key ride",
    "name": "Sweet spot 4×10",
    "summary": "1 h 14 · 40 min at 225 W",
-   "text": "1 h 14 · 40 min at 225 W.",
-   "stats": [
-    {
-     "value": "76",
-     "name": "Ready"
-    },
-    {
-     "value": "78",
-     "name": "TSS"
-    },
-    {
-     "value": "30-60 g/h",
-     "name": "Carbs"
-    },
-    {
-     "value": "1 of 3",
-     "name": "Rides this week"
-    }
-   ],
    "graph": {
     "blocks": [
      {
@@ -2431,7 +2411,27 @@
       }
      ]
     }
-   }
+   },
+   "line": "Key ride",
+   "text": "1 h 14 · 40 min at 225 W.",
+   "stats": [
+    {
+     "value": "76",
+     "name": "Ready"
+    },
+    {
+     "value": "78",
+     "name": "TSS"
+    },
+    {
+     "value": "30-60 g/h",
+     "name": "Carbs"
+    },
+    {
+     "value": "1 of 3",
+     "name": "Rides this week"
+    }
+   ]
   },
   "off": null,
   "offers": [],

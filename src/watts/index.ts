@@ -61,7 +61,7 @@ function pageKeys(path: string, day: string) {
     "/settings": ["watts:push", "watts:vapid"],
     "/setup": ["watts:push", "watts:start", "watts:history"],
   };
-  const d = path.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
+  const d = path.match(/^(?:\/api\/v1)?\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
   if (path.startsWith("/workouts")) return [...PAGE_KEYS, "watts:figure", "watts:look", "watts:kit", "watts:gym", ...(/\/go$|\/exercise\//.test(path) ? ["watts:weights"] : [])];
   return [...PAGE_KEYS, ...(d ? ["watts:ride:" + d, "watts:te:" + d] : own[path] || [])];
 }

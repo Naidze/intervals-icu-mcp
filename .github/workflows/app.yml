@@ -84,6 +84,9 @@ jobs:
           show morning "sample?moment=morning" 10
           show before "sample?moment=before" 10
           show after "sample?moment=after" 10
+          show plan "sample?to=plan" 10
+          show day "sample?to=day/2026-12-16" 10
+          show season "sample?to=season" 10
           show goblet "exercise/goblet?who=woman" 40
           sleep 60 # the pretend phone draws without a graphics chip
           adb exec-out screencap -p > out/android-goblet-later.png
@@ -134,6 +137,8 @@ jobs:
           photo() { sleep "$2"; xcrun simctl io "$ID" screenshot "out/iphone-$1.png"; }
           xcrun simctl launch "$ID" cc.wattsnext.app && photo welcome 25
           for m in morning before after; do xcrun simctl openurl "$ID" "wattsnext://sample?moment=$m" && photo $m 8; done
+          for m in plan day/2026-12-16 season; do xcrun simctl openurl "$ID" "wattsnext://sample?to=$m" && photo ${m%%/*} 8; done
+          xcrun simctl openurl "$ID" "wattsnext://sample?moment=after" && sleep 5
           xcrun simctl ui "$ID" appearance dark && photo after-dark 5
           xcrun simctl openurl "$ID" "wattsnext://sample?moment=morning" && photo morning-dark 8
           xcrun simctl openurl "$ID" "wattsnext://exercise/goblet" && photo goblet 40

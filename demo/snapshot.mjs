@@ -932,10 +932,18 @@ const RIDER = "i7", RIDER_SID = "1".repeat(48);
   store.set("watts:riders", JSON.stringify({ [RIDER]: { name: "Demo Rider", approved: true, at: "2026-11-01T00:00:00Z" } }));
   store.set("watts:sid:" + (await sha256(RIDER_SID)), JSON.stringify({ athleteId: RIDER }));
 }
-// The phone app's sample day (app/tools/sample.mjs): only what its API says, and nothing is drawn.
+// The phone app's sample day (app/tools/sample.mjs): only what its API says, and no page is drawn.
 if (process.env.DEMO_APP) {
-  const r = await worker.fetch(new Request("https://watts-next.cc/api/v1/today", { headers: { authorization: "Bearer " + SID } }), env, {});
-  writeFileSync(join(process.env.DEMO_APP, EVENING ? "after.json" : "before.json"), await r.text());
+  const ask = async (path) => (await worker.fetch(new Request("https://watts-next.cc/api/v1/" + path, { headers: { authorization: "Bearer " + SID } }), env, {})).text();
+  writeFileSync(join(process.env.DEMO_APP, EVENING ? "after.json" : "before.json"), await ask("today"));
+  if (!EVENING) {
+    const plan = JSON.parse(await ask("plan")), at = plan.weeks.findIndex((w) => w.current), days = {};
+    // The days around today: every one of them would make the app bigger for little.
+    for (const date of new Set(plan.weeks.slice(Math.max(0, at - 1), at + 2).flatMap((w) => w.lines.map((l) => l.date)))) days[date] = JSON.parse(await ask("day/" + date));
+    const season = {}; // each change with what it starts at
+    for (const what of ["off", "skip", "add", "hours"]) season[what] = JSON.parse(await ask("season?do=" + what));
+    writeFileSync(join(process.env.DEMO_APP, "plan.json"), JSON.stringify({ plan: { ...plan, check: false }, days, season }));
+  }
   process.exit(0);
 }
 const attr = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");

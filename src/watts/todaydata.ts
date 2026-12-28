@@ -6,27 +6,47 @@
 import { dayLabel, daysBetween } from "./days.js";
 import { addDays, plainDates } from "../util.js";
 import { fmtPace, paceAt, unitsOf } from "./sport.js";
-import { longDur, stepLines, summaryLine } from "./graph.js";
-import { graphData } from "./graphdata.js";
+import { longDur, summaryLine } from "./graph.js";
+import { othersOn, workoutData } from "./workoutdata.js";
 import type { Offer, Sign, TodayData } from "./apptypes.js";
 import { thrOn } from "./place.js";
 import { allSessions, weekOf } from "./planweeks.js";
 import { goalName, PHASES, weekLoad, weekTime } from "./plan.js";
 import { isRunGoal } from "./methods.js";
-import { aboutFor, workoutById } from "./workouts.js";
-import { FEELINGS, freshOffer, isWeeklyStrength, sessionsOn } from "./adapt.js";
+import { workoutById } from "./workouts.js";
+import { FEELINGS, freshOffer, isWeeklyStrength } from "./adapt.js";
 import { noteStale } from "./daily.js";
-import { gymDone, gymOn, kindText } from "./gym.js";
+import { gymDone } from "./gym.js";
 import { fuelFor } from "./fuel.js";
 import { icuStats, miniStats } from "./readypage.js";
-import { nightLeftOut, readyTier, rideNumbers } from "./cards.js";
-import { zonesData } from "./zonescard.js";
-import { feelLine, isNew } from "./starttest.js";
-import { asksFirst, noNumbers, SLEPT } from "./wear.js";
-import { scoreText } from "./score.js";
-import { roleSport } from "./planpages.js";
+import { nightLeftOut, readyTier } from "./cards.js";
+import { asksFirst, SLEPT } from "./wear.js";
+import { roleSport } from "./roles.js";
 import { barHeights, doneLine, tight, weekDays } from "./pageparts.js";
 import { adaptedWhy, aiWhy, BAND, dayOff, hourIn, longerToday, momentOf, timeIn, unrated } from "./todaypage.js";
+
+/** One week as seven bars. */
+export function weekData(plan: any, week: any, U: any, today: string): NonNullable<TodayData["week"]> {
+  const bars = weekDays(plan, week, U), tall = barHeights(bars);
+  return {
+    title: PHASES[week.phase].name + (week.recovery ? " (recovery week)" : ""),
+    text: `${longDur(weekTime(week))} · ${weekLoad(week)} TSS${doneLine(week)}`,
+    days: bars.map((x, i) => ({
+      date: x.d,
+      day: dayLabel(x.d, { weekday: "short" }),
+      number: Number(x.d.slice(8)),
+      name: x.main + (x.more.length ? ` +${x.more.length}` : ""),
+      text: x.rest ? "Rest" : x.secs ? tight(x.secs) : "Gym",
+      sign: (x.sign || null) as Sign,
+      height: x.rest ? 0 : tall[i],
+      zone: x.z,
+      done: x.done,
+      missed: x.missed,
+      today: x.d === today,
+      past: x.d < today,
+    })),
+  };
+}
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 export function todayData({ thr, ftp, athlete, trace = null, updating = 0, check = false, gsnap = null, icu = null }: any, plan: any, today: string): TodayData {
@@ -70,10 +90,12 @@ export function todayData({ thr, ftp, athlete, trace = null, updating = 0, check
     const verdict = !r || done || ask ? "" : r.band === "go" ? (changed ? "" : "You're ready for it.") : changed ? "Eased to suit your day." : r.band === "ease" ? "Take it a bit easier." : "Your body asks for rest today.";
     const mine = (week?.sessions || []).filter((x: any) => x.status !== "skipped").sort((x: any, y: any) => x.date.localeCompare(y.date));
     workout = {
-      sport: noun,
+      ...workoutData(
+        { athlete, thr, trace }, plan, s, w, u,
+        a?.ride?.name && a.ride.name !== w.name ? `Done · ${a.ride.name}` : "Done today",
+        eased ? `Adjusted from ${eased.was}.${eased.why ? " " + eased.why : ""}` : ""
+      ),
       line: roleSport(plan, s, w) || "",
-      name: w.name,
-      summary: summaryLine(w, u),
       text: `${summaryLine(w, u)}. ${verdict}`.trim(),
       stats: [
         ...(r && !ask ? [{ value: String(r.score), name: "Ready" }] : [{ value: longDur(w.duration), name: "Time" }]),
@@ -81,21 +103,6 @@ export function todayData({ thr, ftp, athlete, trace = null, updating = 0, check
         ...(fuel?.per ? [{ value: fuel.per, name: "Carbs" }] : []),
         ...(mine.length ? [{ value: `${mine.indexOf(s) + 1} of ${mine.length}`, name: `${run ? "Runs" : "Rides"} this week` }] : []),
       ],
-      graph: graphData(w.steps, u, done ? trace : null),
-      steps: stepLines(w.steps, u, w.sport),
-      feel: isNew(plan) || noNumbers(athlete) ? feelLine(w) : "",
-      about: w.about ? aboutFor(w, u) : "",
-      fuel: fuel ? [fuel.before, fuel.text].filter((x): x is string => !!x) : [],
-      done: done
-        ? {
-            line: a?.ride?.name && a.ride.name !== w.name ? `Done · ${a.ride.name}` : "Done today",
-            text: a ? `${longDur(a.time || 0)} · ${a.load} TSS` : summaryLine(w, u),
-            score: scoreText(a?.score),
-            note: eased ? `Adjusted from ${eased.was}.${eased.why ? " " + eased.why : ""}` : "",
-            numbers: a ? rideNumbers(a).map(([name, value]) => ({ name, value })) : [],
-            zones: zonesData(a?.zones, thr?.hrTops?.[noun], trace),
-          }
-        : null,
     };
   } else {
     const o = dayOff(plan, today);
@@ -106,18 +113,9 @@ export function todayData({ thr, ftp, athlete, trace = null, updating = 0, check
     if (picked && !lifted) offers.push({ text: `Changed your mind?${picked.ride ? ` ${nameOf(picked.ride.workoutId)} comes back.` : ""}`, button: "Undo", send: { do: "unstrength", ...day } });
   }
 
-  const others: TodayData["others"] = [
-    ...gymOn(plan, today).map(({ s: g, e }) => ({ sign: g.kind as Sign, name: g.n, text: e.done ? `Done · ${e.done.min} min` : `${kindText(g)} · ${e.min} min`, done: !!e.done })),
-    ...sessionsOn(plan, today).map((x: any) => ({
-      sign: (x.kind === "ride" ? "ride" : x.kind === "run" ? "run" : x.kind === "gym" ? "strength" : null) as Sign,
-      name: String(x.name || "").trim() || (x.kind === "gym" ? "Strength" : x.kind === "run" ? "Run" : x.commute ? "Commute" : x.kind === "ride" ? "Ride" : "Session"),
-      text: [longDur(x.time || 0), x.hr ? `HR ${x.hr}` : "", x.load ? `load ${x.load}` : ""].filter(Boolean).join(" · "),
-      done: true,
-    })),
-  ];
+  const others: TodayData["others"] = othersOn(plan, today).map(({ sign, name, text, done }) => ({ sign, name, text, done }));
 
   const toGo = daysBetween(today, plan.goal.date);
-  const bars = week ? weekDays(plan, week, U) : [], tall = barHeights(bars);
   const threshold = isRunGoal(plan.goal)
     ? athlete?.runPace || athlete?.myPace ? `Threshold ${fmtPace(paceAt(100, athlete.runPace || athlete.myPace))}/km` : ""
     : athlete?.rideBy === "hr" ? (athlete.rideLthr ? `Threshold ${athlete.rideLthr} bpm` : "") : athlete?.ftp ? `FTP ${athlete.ftp} W` : "";
@@ -135,24 +133,7 @@ export function todayData({ thr, ftp, athlete, trace = null, updating = 0, check
     rate: [...unrated(plan, today), ...unrated(plan, today, true)].map((x) => ({ text: `How hard was ${nameOf(x.workoutId)}?`, day: x.date === today ? "Today" : x.date === addDays(today, -1) ? "Yesterday" : dayLabel(x.date), send: { do: "rpe", date: x.date } })),
     note: plan.note?.date === today ? { text: plainDates(plan.note.text, today), stale: noteStale(plan, today) } : null,
     others,
-    week: week && {
-      title: PHASES[week.phase].name + (week.recovery ? " (recovery week)" : ""),
-      text: `${longDur(weekTime(week))} · ${weekLoad(week)} TSS${doneLine(week)}`,
-      days: bars.map((x, i) => ({
-        date: x.d,
-        day: dayLabel(x.d, { weekday: "short" }),
-        number: Number(x.d.slice(8)),
-        name: x.main + (x.more.length ? ` +${x.more.length}` : ""),
-        text: x.rest ? "Rest" : x.secs ? tight(x.secs) : "Gym",
-        sign: (x.sign || null) as Sign,
-        height: x.rest ? 0 : tall[i],
-        zone: x.z,
-        done: x.done,
-        missed: x.missed,
-        today: x.d === today,
-        past: x.d < today,
-      })),
-    },
+    week: week ? weekData(plan, week, U, today) : null,
     goal: {
       name: goalName(plan.goal),
       text: [week ? `Week ${week.n} of ${plan.weeks.length}` : today < plan.start ? "Starts soon" : "Plan finished", threshold].filter(Boolean).join(" · "),
