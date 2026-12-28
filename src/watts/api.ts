@@ -10,6 +10,10 @@
 //   POST /api/v1/day/2026-12-28   {do: ...}: a change → the day it's about then, and what was done
 //   GET  /api/v1/season?do=off&days=7   what a change to the plan would do (seasondata.ts)
 //   POST /api/v1/season    {do: "off" | "skip" | "add" | "hours", ...} | {do: "undo"} | {do: "cancel", from} → the same, as it is then
+//   GET  /api/v1/coach     the coach chat (chatdata.ts)
+//   POST /api/v1/coach     {do: "ask", text, cid, photo?, thumb?, retry?} | {do: "save", id, date} | {do: "cancel", id} | {do: "clear"} → the
+//                          chat as it is then. An answer can take 50 s; it's worked out to the end when the app stops waiting.
+//   GET  /api/v1/coach/reply  ?cid=: whether that message has its answer
 //   GET  /api/v1/status    ?since=<updating>: whether the update Today spoke of is done
 //   POST /api/v1/check     new rides or sleep? → {changed}
 //
@@ -18,9 +22,12 @@
 
 import { BadRequest } from "../form.js";
 import { usesGarmin } from "./account.js";
+import { hasCoachAI } from "./ai.js";
 import { report } from "./alerts.js";
 import { openAppCode } from "./appcode.js";
 import { endSession, newSession } from "./auth.js";
+import { chatData } from "./chatdata.js";
+import { CHAT_KEY, coachPost, settleDraft } from "./coachpage.js";
 import { aiRetryDue, dailyDue, getRideTrace, noteDue, readyCheckDue, renewNote, ridesCheckDue, RUN_BUDGET_MS, runDaily } from "./daily.js";
 import { getSnapshot } from "./garminready.js";
 import { getIcuSnap } from "./icuready.js";
@@ -129,12 +136,39 @@ async function changeSeason(v: Visit) {
   return json(await season(v, q.has("syncerr") ? UNSYNCED : what === "undo" ? "Undone. The coming days are back as they were." : what === "cancel" ? "Cancelled. Those days are planned again." : "Applied. Your plan has the change now."));
 }
 
+const NO_COACH = { state: "none", text: "The coach needs an AI to answer with, and there is none at the moment. The rest of the app works as usual." };
+const messages = async (v: Visit): Promise<any[]> => (await v.env.USERS.get<any[]>(CHAT_KEY, "json")) || [];
+async function coach(v: Visit, more: Parameters<typeof chatData>[3] = {}) {
+  if (!(await loadPlan(v.env))) return NO_PLAN;
+  return hasCoachAI(v.env) ? chatData(v.env, await messages(v), v.today, more) : NO_COACH;
+}
+async function changeCoach(v: Visit) {
+  const o = await body(v.request), text = (k: string) => (typeof o[k] === "string" ? (o[k] as string) : "");
+  if (o.do === "save" || o.do === "cancel") {
+    const { draft, error } = await settleDraft(v.ctx, text("id"), o.do, text("date"), v.today);
+    return draft ? json(await coach(v, { failed: { id: text("id"), error } })) : json({ error: "That workout isn't in the chat any more." }, 409);
+  }
+  const form = new FormData();
+  if (o.do === "clear") form.set("clear", "1");
+  else if (o.do === "ask") for (const [name, x] of [["q", text("text")], ["cid", text("cid")], ["photo", text("photo")], ["thumb", text("thumb")], ["retry", o.retry ? "1" : ""]]) form.set(name, x);
+  else return json({ error: OLD_APP }, 400);
+  const now = await coach(v);
+  if (now.state !== "plan") return json(now);
+  const res = await coachPost(v.ctx, form, v.today, true), said: any = o.do === "ask" ? await res.json() : null;
+  // What went wrong with the answer is in the chat; a message that wasn't taken isn't.
+  const taken = !said?.error || (await messages(v)).some((m) => m.cid && m.cid === text("cid"));
+  return json(await coach(v, { problem: taken ? "" : said.reply }));
+}
+
 export async function apiRoutes(v: Visit): Promise<Response> {
   const { request, path, method, base } = v;
   if (path === API + "plan" && method === "GET") return json(await plan(v));
   if (path === API + "plan" && method === "POST") return changePlan(v);
   if (path === API + "season" && method === "GET") return json(await season(v));
   if (path === API + "season" && method === "POST") return changeSeason(v);
+  if (path === API + "coach" && method === "GET") return json(await coach(v));
+  if (path === API + "coach" && method === "POST") return changeCoach(v);
+  if (path === API + "coach/reply" && method === "GET") return json({ done: (await messages(v)).some((m) => m.role === "model" && m.cid && m.cid === v.url.searchParams.get("cid")) });
   const date = path.match(/^\/api\/v1\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
   if (date && method === "GET") return json(await day(v, date));
   if (date && method === "POST") return changeDay(v, date);

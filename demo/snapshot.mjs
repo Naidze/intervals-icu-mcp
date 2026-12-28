@@ -943,6 +943,18 @@ if (process.env.DEMO_APP) {
     const season = {}; // each change with what it starts at
     for (const what of ["off", "skip", "add", "hours"]) season[what] = JSON.parse(await ask("season?do=" + what));
     writeFileSync(join(process.env.DEMO_APP, "plan.json"), JSON.stringify({ plan: { ...plan, check: false }, days, season }));
+    // The chat: a question, a ride read from a photo and saved, and a strength session waiting to be.
+    const at0 = new Date().toISOString(), msg = (role, cid, more) => ({ role, cid, at: at0, ...more });
+    const small = (name) => "data:image/jpeg;base64," + readFileSync(new URL(name, import.meta.url)).toString("base64");
+    store.set(`watts:chat`, JSON.stringify([
+      msg("user", "sample1", { text: SUGGESTIONS[0] }),
+      msg("model", "sample1", { text: replies[SUGGESTIONS[0]].reply }),
+      msg("user", "sample2", { text: "", photo: small("whiteboard.jpg") }),
+      msg("model", "sample2", { text: photo.reply, draft: { ...photoDraft, status: "saved", savedText: photo.savedText } }),
+      msg("user", "sample3", { text: "And this one for Friday?", photo: small("whiteboard-strength.jpg") }),
+      msg("model", "sample3", { text: draftReply({ ...boardDraft, date: add(TODAY, 2) }, TODAY), draft: { ...boardDraft, date: add(TODAY, 2), status: "pending" } }),
+    ]));
+    writeFileSync(join(process.env.DEMO_APP, "coach.json"), await ask("coach"));
   }
   process.exit(0);
 }

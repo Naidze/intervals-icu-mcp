@@ -225,6 +225,61 @@ for (const [id, sport, thr] of [["ss-2x20", "ride", { ftp: 250 }], ["ss-2x20", "
 }
 await settle();
 
+// ---- the coach chat ----
+{
+  const p0 = fresh(), words = (x) => !/[<>]|undefined|NaN|\[object|\d{4}-\d\d-\d\d/.test(JSON.stringify(x, (k, y) => (k === "date" || k === "photo" ? undefined : y)));
+  assert(p0 && (await me("coach")).state === "none", "without an AI there's no coach, and the app is told so");
+  const chat = () => JSON.parse(s.get("watts:chat") || "[]"), set = (m) => s.set("watts:chat", JSON.stringify(m)), last = () => r.messages.at(-1);
+  let says = "**Rest** is part of it:\n\n- ride *easy*\n- sleep\n\n2. eat <b>", asked = 0;
+  env.AI = { run: async () => { asked++; if (says instanceof Error) throw says; return { response: says }; } };
+  r = await me("coach");
+  assert(r.state === "plan" && !r.messages.length && r.empty && r.suggestions.length > 3 && r.about.length === 2 && !r.waiting && words(r), "an empty chat: what to ask");
+  r = await me("coach", "POST", { do: "ask", text: "How is my week?", cid: "abc123" });
+  const [q, a] = r.messages;
+  assert(r.messages.length === 2 && q.mine && q.lines[0].words[0].text === "How is my week?" && !a.mine && a.cid === "abc123" && !a.error && !r.problem && asked, "a question and its answer");
+  assert(JSON.stringify(a.lines) === JSON.stringify([{ mark: "", words: [{ text: "Rest", bold: true }, { text: " is part of it:" }] }, { mark: "•", words: [{ text: "ride " }, { text: "easy", italic: true }] }, { mark: "•", words: [{ text: "sleep" }] }, { mark: "2.", words: [{ text: "eat <b>" }] }]), "written as the website writes it");
+  const n0 = asked;
+  assert((await me("coach", "POST", { do: "ask", text: "How is my week?", cid: "abc123" })).messages.length === 2 && asked === n0 && (await me("coach/reply?cid=abc123")).done && !(await me("coach/reply?cid=zzz999")).done && !(await me("coach/reply")).done, "sent twice, it's answered once");
+  r = await me("coach", "POST", { do: "ask", text: " ", cid: "empty01" });
+  assert(r.problem && r.messages.length === 2, "a message that isn't taken: why, and it isn't in the chat");
+  says = new Error("down");
+  r = await me("coach", "POST", { do: "ask", text: "Again?", cid: "fail01" });
+  assert(last().error && last().retry === "Again?" && !r.problem && words(last()), "a failed answer can be asked again");
+  says = "Here you go.";
+  r = await me("coach", "POST", { do: "ask", text: "Again?", cid: "fail01", retry: 1 });
+  assert(r.messages.length === 4 && !last().error && !last().retry, "and then takes the place of the failed one");
+  set([...chat(), { role: "user", text: "Still there?", cid: "wait01", at: new Date().toISOString() }]);
+  assert((await me("coach")).waiting === "wait01", "still being answered");
+  set([...chat().slice(0, -1), { role: "user", text: "Still there?", cid: "wait01", at: new Date(Date.now() - 6e5).toISOString() }]);
+  r = await me("coach");
+  assert(!r.waiting && last().error && last().retry === "Still there?", "never answered: ask again");
+  set([{ role: "user", text: "", photo: "data:image/jpeg;base64,AAAA", cid: "photo1", at: new Date(Date.now() - 6e5).toISOString() }]);
+  r = await me("coach");
+  assert(r.messages[0].photo && !r.messages[0].lines.length && last().error && !("retry" in last()), "a photo has to be sent again");
+
+  // previews
+  const steps = [{ d: 600, from: 50, to: 70, label: "Warm-up" }, { d: 1200, p: 90, label: "Z3" }], at = new Date().toISOString();
+  const draft = (cid, more) => ({ role: "model", text: "Check it.", cid, at, draft: { status: "pending", from: "coach", kind: "ride", name: "Tempo 20", date: addDays(today, 2), steps, ftp: 250, ...more } });
+  set([draft("card01", {}), draft("card02", { question: "How many rounds?" }), draft("card03", { kind: "gym", gym: "strength", from: "photo", min: 40, date: addDays(today, -3), items: [{ id: "push-up", n: "Push-up", dose: "3 × 10", note: "" }, { n: "Row", dose: "3 × 8", note: "slow", other: true, said: "irklas" }] }), draft("card04", { status: "saved", savedText: "It's done." })]);
+  r = await me("coach");
+  const cards = r.messages.map((m) => m.card);
+  assert(cards[0].graph.blocks.length === 2 && cards[0].steps.length === 2 && cards[0].days.length === 28 && cards[0].days[0].day === "Today" && cards[0].days[1].day === "Tomorrow" && cards[0].date === addDays(today, 2) && cards[0].say && words(r), "a preview: graph, steps and the days it can go on");
+  assert(cards[1].status === "pending" && !cards[1].days.length && /question/.test(cards[1].say), "asked something first: no day to pick yet");
+  assert(cards[2].date === today && cards[2].exercises[0].id === "push-up" && cards[2].exercises[1].said === "irklas" && cards[2].text === "Strength · 40 min", "a session from a photo, whose day has passed");
+  assert(cards[3].saved.endsWith("Saved") && cards[3].more === "It's done." && !cards[3].days.length, "a saved one");
+  r = await me("coach", "POST", { do: "save", id: "card01", date: addDays(today, -9) });
+  assert(r.messages[0].card.status === "pending" && r.messages[0].card.error && !r.messages[1].card.error, "a day that can't be: said on that preview");
+  r = await me("coach", "POST", { do: "save", id: "card01", date: addDays(today, 3) });
+  assert(r.messages[0].card.status === "saved" && allSessions(plan()).some((x) => x.date === addDays(today, 3) && workoutById(x.workoutId)?.name === "Tempo 20"), "saved on the day that was picked");
+  r = await me("coach", "POST", { do: "cancel", id: "card02" });
+  assert(r.messages[1].card.status === "cancelled" && (await me("coach", "POST", { do: "cancel", id: "nope" })).status === 409, "dropped");
+  assert((await me("coach", "POST", { do: "sing" })).status === 400, "and nothing else");
+  r = await me("coach", "POST", { do: "clear" });
+  assert(r.state === "plan" && !r.messages.length && !chat().length, "cleared");
+  delete env.AI;
+}
+await settle();
+
 // ---- other riders, and signing out ----
 who = "i2";
 const v2 = randomBytes(32).toString("hex");

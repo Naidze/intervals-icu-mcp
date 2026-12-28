@@ -15,6 +15,11 @@ export default function Tabs() {
         <NativeTabs.Trigger.Icon sf="calendar" md="calendar_month" />
         <NativeTabs.Trigger.Label>Plan</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
+      {/* Its message box stands on the bar, so it works out the room there itself. */}
+      <NativeTabs.Trigger name="coach" disableAutomaticContentInsets={Platform.OS === "ios"}>
+        <NativeTabs.Trigger.Icon sf={{ default: "bubble.left", selected: "bubble.left.fill" }} md="chat" />
+        <NativeTabs.Trigger.Label>Coach</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="exercises">
         <NativeTabs.Trigger.Icon sf={{ default: "figure.strengthtraining.traditional", selected: "figure.strengthtraining.traditional" }} md="fitness_center" />
         <NativeTabs.Trigger.Label>Exercises</NativeTabs.Trigger.Label>

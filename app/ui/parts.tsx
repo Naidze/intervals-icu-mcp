@@ -23,7 +23,7 @@ const text = StyleSheet.create({
   small: { fontSize: 13, lineHeight: 18 },
 });
 
-export function Button({ label, onPress, main = false, on, busy = false, disabled = false }: { label: string; onPress: () => void; main?: boolean; /** One of a few: whether it's the picked one. */ on?: boolean; busy?: boolean; disabled?: boolean }) {
+export function Button({ label, onPress, main = false, compact = false, on, busy = false, disabled = false }: { label: string; onPress: () => void; main?: boolean; /** The main one, as low as the others beside it. */ compact?: boolean; /** One of a few: whether it's the picked one. */ on?: boolean; busy?: boolean; disabled?: boolean }) {
   const t = useTheme();
   return (
     <Pressable
@@ -31,9 +31,9 @@ export function Button({ label, onPress, main = false, on, busy = false, disable
       disabled={busy || disabled}
       accessibilityRole="button"
       accessibilityState={{ busy, disabled: busy || disabled, selected: on }}
-      style={({ pressed }) => [styles.button, main ? { backgroundColor: t.accent, minHeight: 52, borderRadius: 14 } : { borderWidth: 1, borderColor: on ? t.ink : t.line, backgroundColor: on ? t.ink : t.card }, (pressed || disabled) && { opacity: 0.6 }]}
+      style={({ pressed }) => [styles.button, main ? { backgroundColor: t.accent, ...(compact ? {} : { minHeight: 52, borderRadius: 14 }) } : { borderWidth: 1, borderColor: on ? t.ink : t.line, backgroundColor: on ? t.ink : t.card }, (pressed || disabled) && { opacity: 0.6 }]}
     >
-      {busy ? <ActivityIndicator color={main ? t.accentInk : t.ink} /> : <T kind="strong" color={main ? t.accentInk : on ? t.bg : t.ink} style={main ? undefined : { fontSize: 15 }}>{label}</T>}
+      {busy ? <ActivityIndicator color={main ? t.accentInk : t.ink} /> : <T kind="strong" color={main ? t.accentInk : on ? t.bg : t.ink} style={main && !compact ? undefined : { fontSize: 15 }}>{label}</T>}
     </Pressable>
   );
 }

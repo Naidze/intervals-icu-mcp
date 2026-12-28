@@ -476,6 +476,32 @@ export function savedNote(d: any): { where: string; more: string } {
   return { where: m[1] ? "In Intervals.icu" : "On your plan", more };
 }
 
+/** What a preview says, on the page and in the app (chatdata.ts). say: the line under it, by where it stands. */
+export function draftFacts(d: any) {
+  const ride = d.kind === "ride" || d.kind === "run", gym: string = d.kind === "gym" ? d.gym : "", sport = d.kind === "run" ? "run" : "ride", u = unitsFor(sport, draftThr(d));
+  const w: Partial<Workout> | null = ride ? { steps: d.steps, duration: flatten(d.steps).reduce((a: any, s: any) => a + s.d, 0), sport } : null;
+  const sign: SportSign = ride ? sport : gym === "mobility" ? "mobility" : "strength";
+  const sum = ride ? summaryLine(w!, u) : gym ? `${d.physio ? "Physio" : gym === "strength" ? "Strength" : "Mobility"} · ${d.min} min` : "Strength";
+  const say =
+    d.status === "replaced"
+      ? "Changed: see the updated version below."
+      : d.status !== "pending"
+        ? ""
+        : d.question
+          ? "Answer the question above and I'll update the workout before you save it."
+          : gym
+            ? `Saving puts it on that day${gym === "strength" ? ", in place of any ride or strength session there," : ", beside whatever else is there,"} and on Intervals.icu.${d.from === "photo" ? " It's kept under Your sessions too." : ""}`
+            : ride
+              ? "Saving puts it on your plan for that day, in place of any planned workout, and on Intervals.icu."
+              : "Saving adds it to Intervals.icu as a strength session and makes that day a strength day on your plan.";
+  return { ride, gym, sport, u, sign, sum, say } as const;
+}
+/** "Wed 16 Dec · 1 h · On your plan" */
+export const savedLine = (d: any, today: Day) => {
+  const { ride, sum } = draftFacts(d);
+  return [dayName(d.date, today).replace(/^\w+ \((.+)\)$/, "$1"), ride ? sum.split(" · ")[0] : sum, savedNote(d).where].join(" · ");
+};
+
 // The preview card under the coach's message: name, length, power graph and steps (or the exercises), the day,
 // and Save / Cancel while it waits. Cancelled, it folds into one line; saved, into a row that opens again on a tap.
 export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d: any; cid: string; today: Day; error?: string }) {
@@ -486,11 +512,7 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
         <span>Not saved</span>
       </div>
     );
-  const ride = d.kind === "ride" || d.kind === "run";
-  const gym = d.kind === "gym" ? d.gym : "";
-  const sport = d.kind === "run" ? "run" : "ride";
-  const u = unitsFor(sport, draftThr(d));
-  const w: Partial<Workout> | null = ride ? { steps: d.steps, duration: flatten(d.steps).reduce((a: any, s: any) => a + s.d, 0), sport } : null;
+  const { ride, gym, sport, u, sign, sum, say } = draftFacts(d);
   // formnovalidate: the day doesn't matter when cancelling, so a past one must not block it.
   const Cancel = () => <button type="submit" name="pact" value="cancel" class="ghost" formnovalidate>Cancel</button>;
   let foot: Child;
@@ -498,7 +520,7 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
   if (d.status === "pending" && d.question)
     foot = (
       <>
-        <p class="pq">Answer the question above and I'll update the workout before you save it.</p>
+        <p class="pq">{say}</p>
         <form method="post" action={`${base}/coach`} class="psave">
           <input type="hidden" name="did" value={cid} />
           <div class="pbtns">
@@ -521,12 +543,10 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
             <button type="submit" name="pact" value="save">Save</button>
           </div>
         </form>
-        <p class="phint">{gym ? `Saving puts it on that day${gym === "strength" ? ", in place of any ride or strength session there," : ", beside whatever else is there,"} and on Intervals.icu.${d.from === "photo" ? " It's kept under Your sessions too." : ""}` : ride ? "Saving puts it on your plan for that day, in place of any planned workout, and on Intervals.icu." : "Saving adds it to Intervals.icu as a strength session and makes that day a strength day on your plan."}</p>
+        <p class="phint">{say}</p>
       </>
     );
-  else if (d.status === "replaced") foot = <p class="pstate">Changed: see the updated version below.</p>;
-  const sign: SportSign = ride ? sport : gym === "mobility" ? "mobility" : "strength";
-  const sum = ride ? summaryLine(w!, u) : gym ? `${d.physio ? "Physio" : gym === "strength" ? "Strength" : "Mobility"} · ${d.min} min` : "Strength";
+  else if (d.status === "replaced") foot = <p class="pstate">{say}</p>;
   const body = (
     <>
       {ride ? (
@@ -561,14 +581,14 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
     </>
   );
   if (d.status === "saved") {
-    const { where, more } = savedNote(d);
+    const { more } = savedNote(d);
     return (
       <details class="pcard saved" id={`pc-${cid}`}>
         <summary>
           <i aria-hidden="true">✓</i>
           <span>
             <b><SportIcon s={sign} />{d.name}</b>
-            <em>{[dayName(d.date, today).replace(/^\w+ \((.+)\)$/, "$1"), ride ? sum.split(" · ")[0] : sum, where].join(" · ")}</em>
+            <em>{savedLine(d, today)}</em>
             {more ? <em>{more}</em> : null}
           </span>
         </summary>

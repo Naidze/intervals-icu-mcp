@@ -180,3 +180,61 @@ export interface SeasonData {
   now: Action[];
   counts: string;
 }
+
+/** A paragraph of an answer, or an item of a list (mark "•" or "2."). */
+export interface ChatLine { mark: string; words: { text: string; bold?: true; italic?: true; code?: true }[] }
+
+/** A workout the coach made or read from a photo, to save or not. */
+export interface DraftData {
+  id: string;
+  /** pending: it can still be saved, unless the coach asked something first (days is empty then). */
+  status: "pending" | "saved" | "cancelled" | "replaced";
+  sign: Sign;
+  name: string;
+  /** "1 h 5 · 78 TSS" */
+  text: string;
+  /** Saved: "Wed 16 Dec · 1 h · On your plan", and what else there was to say. */
+  saved: string;
+  more: string;
+  graph: GraphData | null;
+  steps: StepLine[];
+  /** id: the exercise in the app's own list, or "". said: how the photo had it. */
+  exercises: { id: string; name: string; text: string; said: string }[];
+  /** What saving does. */
+  say: string;
+  /** Why it wasn't saved. */
+  error: string;
+  /** The day it's for, and the ones it can go on. */
+  date: string;
+  days: { date: string; day: string }[];
+}
+
+export interface ChatMessage {
+  /** The id the app gave the message; an answer has the same one as its question. "" on old ones. */
+  cid: string;
+  mine: boolean;
+  lines: ChatLine[];
+  /** A small copy of a photo you sent, as a data: address. "" when only the photo was sent and no copy was kept. */
+  photo?: string;
+  error: boolean;
+  /** Set when it can be asked again: send this text with the same cid and retry. */
+  retry?: string;
+  /** What was changed or remembered, who answered. */
+  notes: string[];
+  card: DraftData | null;
+}
+
+/** GET /api/v1/coach, and the answer to {do: "ask" | "save" | "cancel" | "clear"}. */
+export interface ChatData {
+  state: "plan";
+  date: string;
+  about: string[];
+  /** What to say while there are no messages. */
+  empty: string;
+  suggestions: string[];
+  messages: ChatMessage[];
+  /** The cid of a message the coach is still answering: ask /api/v1/coach/reply?cid= until it's done. */
+  waiting: string;
+  /** The message just sent wasn't taken (today's messages are used up); it isn't in the chat. */
+  problem: string;
+}

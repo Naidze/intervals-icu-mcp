@@ -12,7 +12,8 @@ const AGAIN_MS = 60000;
 const samples = sample as unknown as { plan: PlanData; days: Record<string, DayData>; season: Record<string, SeasonData> };
 export const NOT_SAMPLE = "This is a sample day. Sign in to use it with your own training.";
 
-function useAsked<T extends { state: string }>(first: () => T | null, get: (token: string) => Promise<T | NoToday>, post: (token: string, s: Send) => Promise<T | NoToday>, got?: (x: T, token: string, again: () => void) => void) {
+/** A screen of its own from the server, and the taps on it. */
+export function useAsked<T extends { state: string }>(first: () => T | null, get: (token: string) => Promise<T | NoToday>, post: (token: string, s: Send) => Promise<T | NoToday>, got?: (x: T, token: string, again: () => void) => void) {
   const { token, leave } = useSession(), isSample = token === SAMPLE;
   const [data, setData] = useState<T | NoToday | null>(first), [busy, setBusy] = useState(false), [trouble, setTrouble] = useState("");
   // Only the newest question counts. seen: the changes elsewhere this answer already has.
