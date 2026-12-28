@@ -407,6 +407,9 @@ export const hrvVerdict = (h: any): { text: string; tone: "good" | "bad" | "" } 
   return st ? { text: st, tone: "good" } : null;
 };
 
+/** A 3-day stress average above this counts against readiness, and its dot says so. */
+export const STRESS_HIGH = 35;
+
 // Garmin-style readiness 0-100 from a snapshot: sleep score, sleep history, HRV, recovery time, acute load
 // and stress history, like Garmin's own factors. Needs at least two of sleep, HRV and Body Battery from last night
 // (else null and Watts Next's own readiness is used). Check-in and sick/injured work as in readiness() (adapt.js).
@@ -466,8 +469,8 @@ export function garminReadiness(snap: any, checkin: any = null, { skipNight = fa
   }
   if (snap.stress?.roll != null) {
     const r = snap.stress.roll;
-    parts.push([0.08, r <= 25 ? 90 : r <= 35 ? 70 : r <= 50 ? 45 : 25]);
-    if (r > 35) why(false, `stress ${Math.round(r)} on average the last 3 days`);
+    parts.push([0.08, r <= 25 ? 90 : r <= STRESS_HIGH ? 70 : r <= 50 ? 45 : 25]);
+    if (r > STRESS_HIGH) why(false, `stress ${Math.round(r)} on average the last 3 days`);
   }
   const wsum = parts.reduce((t, p) => t + p[0], 0);
   let score = parts.reduce((t, p) => t + p[0] * p[1], 0) / wsum;

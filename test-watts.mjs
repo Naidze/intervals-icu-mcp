@@ -4758,6 +4758,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     assert(texts.includes("-HRV 28 ms, below your baseline") && texts.includes("-sleep score 64") && texts.includes("-Body Battery only reached 32"), "and each weak signal is named: " + texts.join("; "));
     assert(!garminReadiness({ ...m, bb: part }).reasons.some((x) => /Body Battery/.test(x.text)), "a Body Battery still syncing isn't a reason");
     const tiles = Object.fromEntries(miniStats(m).map((x) => [x.id, x.t]));
+    const stressDot = (roll) => miniStats({ ...m, stress: { ...m.stress, roll } }).find((x) => x.id === "stress").t;
+    assert(tiles.stress === "bad" && stressDot(36) === "bad" && stressDot(35) === "" && stressDot(20) === "good", "stress that counts against readiness has the orange dot, as its reason says");
     assert(tiles.hrv === "bad" && tiles.sleep === "bad", "both get a red dot");
     assert(hrvVerdict({ ...hrv, last: 60, status: "UNBALANCED" }).text === "7-day average unbalanced" && hrvVerdict({ ...hrv, last: 99 }).tone === "" && hrvVerdict({ ...hrv, last: 60 }).tone === "good", "a normal night doesn't hide a low week; above the baseline is neither good nor bad");
     const low = garminReadiness({ ...m, hrv: { ...hrv, last: 60, week: 45 } }).score, fine = garminReadiness({ ...m, hrv: { ...hrv, last: 60 } }).score;

@@ -7,7 +7,7 @@ import { addDays } from "../util.js";
 import { Hover } from "./graph.js";
 import { ActRow, OPEN_JS, wattsPage } from "./layout.js";
 import { SLEEP_LOW } from "./adapt.js";
-import { FOCUS_TARGET, hrvVerdict } from "./garminready.js";
+import { FOCUS_TARGET, STRESS_HIGH, hrvVerdict } from "./garminready.js";
 import { thresholdOffer } from "./garminthr.js";
 import { NightRow, OfferCard, ReadyRing } from "./cards.js";
 import { Fold, Hero, HeroStats } from "./pageparts.js";
@@ -652,7 +652,7 @@ export function miniStats(snap: any) {
   if (snap.hrv && snap.hrv.d >= addDays(snap.date, -1)) { s.push({ id: "hrv", kl: "HRV", v: String(snap.hrv.last), u: "ms", t: hrvVerdict(snap.hrv)?.tone || "", ...trend(byDay(snap.hrv.nights, snap.date), "hrvs") }); } else none("hrv", "HRV");
   if (snap.rhr && snap.rhr.d === snap.date) { const d = snap.rhr.norm == null ? 0 : snap.rhr.now - snap.rhr.norm; s.push({ id: "rhr", kl: "Resting HR", v: String(snap.rhr.now), u: "bpm", t: d >= 4 ? "bad" : snap.rhr.norm != null ? "good" : "", ...trend(byDay(snap.rhr.days, snap.date), "rhrs") }); } else none("rhr", "Resting HR");
   if (snap.recovery?.hours != null) { const h = snap.recovery.hours; s.push({ id: "recovery", kl: "Recovery", v: h > 0 ? String(h) : "Done", u: h > 0 ? "h left" : "", t: h <= 12 ? "good" : h >= 24 ? "bad" : "" }); } else none("recovery", "Recovery");
-  if (snap.stress) { const w = stressWord(snap.stress.roll); s.push({ id: "stress", kl: "Stress", v: String(Math.round(snap.stress.roll)), u: "", t: w === "Low" ? "good" : w === "High" ? "bad" : "", ...trend(byDay(snap.stress.days, snap.date, 14, 2), "sts") }); } else none("stress", "Stress");
+  if (snap.stress) { const v = snap.stress.roll; s.push({ id: "stress", kl: "Stress", v: String(Math.round(v)), u: "", t: v > STRESS_HIGH ? "bad" : stressWord(v) === "Low" ? "good" : "", ...trend(byDay(snap.stress.days, snap.date, 14, 2), "sts") }); } else none("stress", "Stress");
   if (snap.load) { const w = loadWord(snap.load); s.push({ id: "load", kl: "Acute load", v: String(snap.load.acute), u: "", t: w === "Optimal" ? "good" : w === "High" ? "bad" : "", ...trend(snap.load.days.slice(-14).map((d: any) => d[1]), "lds") }); } else none("load", "Acute load");
   // Nothing at all: no grid.
   return s.every((x) => x.v === "–") ? [] : s;
