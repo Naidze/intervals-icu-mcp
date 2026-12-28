@@ -3,12 +3,12 @@
 import worker, { joined } from "./src/index.js";
 import { addRider, approve } from "./src/db/riders.js";
 import { startSession } from "./src/watts/auth.js";
-import { garminAccess } from "./src/watts/garminlink.js";
+import { dropGarminData, garminAccess } from "./src/watts/garminlink.js";
 import { sentSnapshot } from "./src/watts/garminsent.js";
 import { garminActivities, garminDays } from "./src/watts/garminfill.js";
 import { garminReadiness, garminSnapshot } from "./src/watts/garminready.js";
 import { readinessPage } from "./src/watts/readypage.js";
-import { deleteRiderData, removeRider, saveRiderRecord } from "./src/watts/rider.js";
+import { deleteRiderData, removeRider, riderEnv, saveRiderRecord } from "./src/watts/rider.js";
 import { dropOldSent, withoutSent } from "./src/watts/garminplan.js";
 import { applyLifts, applyRuns, markCompletion } from "./src/watts/adapt.js";
 import { fillActivities } from "./src/watts/garminfill.js";
@@ -281,6 +281,7 @@ for (const withDb of [true, false]) {
     assert(r.score > 50 && r.score <= 100, `readiness comes from them (${r.score})`);
     const res = readinessPage({ base: "", athlete: { timezone: "UTC" }, owner: rider }, null, snap, T), html = typeof res === "string" ? res : await res.text();
     assert(html.includes("Body Battery") && !/NaN|undefined|Infinity/.test(html), "the Readiness page shows them");
+    assert((html.match(/height="0"/g) || []).length === 0 && (html.match(/class="f-light"/g) || []).length === 7, "nights without stages are drawn as long as they were");
     assert(/<h1>[^<]*<\/h1><p class="srcby">Based in part on data from Garmin/.test(html), "with Garmin's name under the title");
     const days = await garminDays(s.all, rider, day(3), T), acts = await garminActivities(s.all, rider, day(3), T);
     assert(days[T].sleepScore === 82 && days[T].hrv === 61 && days[T].bodyBattery === 88, "missing days are filled from it");
@@ -383,6 +384,82 @@ for (const withDb of [true, false]) {
     await s.push({ sleeps: [{ ...SLEEP, userId: "g-rider" }], hrv: [{ userId: "g-rider", calendarDate: day(), lastNightAvg: 61 }] });
     assert((await s.read("watts:u:i2:gday:" + day())).sleep.score === 82 && !(await s.read("watts:gday:" + day())), "what Garmin sends for them is theirs alone");
     assert(!(await page("/")).includes(card) && (await page("/settings")).includes('action="/garmin/disconnect"'), "connected: no card, and Settings can end it");
+
+    // They had a key here: the two weeks it used to read are brought over, once.
+    {
+      const ENV = s.all, T = day(), U = "watts:u:i2:", old = Array.from({ length: 14 }, (_, i) => day(i)), mine = () => riderEnv(joined(s.env), "i2"); // a new request each time: its queries are counted
+      const wipe = async (acc) => {
+        await ENV.USERS.delete(U + "garmin:" + T);
+        await dropGarminData(ENV, "i2");
+        await ENV.USERS.put("watts:rider:i2", JSON.stringify({ ...(await s.account("i2")), garminPast: undefined, ...acc }));
+      };
+      const run = async () => garminSnapshot(mine(), { ...(await s.account("i2")), cred: "k" }, T);
+      // Not a member of the connector: from the Readiness page's copies.
+      await wipe();
+      await s.push({ sleeps: [{ ...SLEEP, userId: "g-rider" }] });
+      const night = (ago, score) => ({ d: day(ago), score, deep: 60, light: 240, rem: 90, awake: 10, secs: 23400 });
+      const copies = { [day(1)]: { sleep: { nights: [night(2, 75), night(1, 77)] }, stress: { days: [[day(2), 31], [day(1), 33]] } }, [day(2)]: { sleep: { nights: [night(3, 73), night(2, 1)] }, stress: { days: [[day(2), 5]] } } };
+      for (const [d, x] of Object.entries(copies)) await ENV.USERS.put(U + "garmin:" + d, JSON.stringify(x));
+      let snap = await run();
+      assert(snap.sleep.score === 82 && snap.sleep.nights.map((n) => n.score).join() === "73,75,77,82" && snap.sleep.nights[1].deep === 60 && snap.stress.days.map((x) => x[1]).join() === "31,33", "a rider who had a key gets the nights and stress from the saved copies, the newest one of each day, and what Garmin sent stays");
+      const once = (await s.account("i2")).garminPast;
+      await dropGarminData(ENV, "i2");
+      assert(once && (await run()) === null && !(await s.read(U + "gday:" + day(1))), "only once: deleted data doesn't come back");
+      await saveRiderRecord(ENV, "i2", "Tomas", "TOKEN2");
+      assert((await s.account("i2")).garminPast === once, "also after signing in again");
+
+      // A member: read with the key the connector has.
+      await ENV.USERS.put("athlete:i2", "m2");
+      await ENV.USERS.put("user:m2", JSON.stringify({ name: "Tomas", athleteId: "i2", accessToken: "t", garminKey: "member-key", garminSavedAt: "x", garminOwn: true }));
+      const was = globalThis.fetch;
+      let answer = 200, asked = 0;
+      globalThis.fetch = async (url, init) => {
+        url = String(url);
+        if (!url.startsWith("https://personal.connectapi.garmin.com")) return was(url, init);
+        asked++;
+        if (url.endsWith("/token")) return answer === 401 ? new Response("no", { status: 401 }) : new Response("TOKEN");
+        if (answer !== 200) return new Response("no", { status: answer });
+        if (url.includes("/sleep/")) return Response.json([{ calendarDate: day(1), nextSleepNeed: {} }, ...old.map((d) => ({ calendarDate: d, sleepTimeSeconds: 25000, sleepStartTimestampGMT: 1797026865000, deepSleepSeconds: 6000, lightSleepSeconds: 12000, remSleepSeconds: 7000, awakeSleepSeconds: 0, sleepScores: { overall: { value: 90 } } }))]);
+        if (url.includes("/hrv/")) return Response.json({ hrvSummaries: old.map((calendarDate) => ({ calendarDate, lastNightAvg: 70 })) });
+        if (url.includes("/stress/")) return Response.json(old.map((calendarDate) => ({ calendarDate, values: { overallStressLevel: 30 } })));
+        return new Response("none", { status: 404 });
+      };
+      await wipe();
+      await s.push({ sleeps: [{ ...SLEEP, userId: "g-rider" }] });
+      answer = 400;
+      snap = await run();
+      assert(!(await s.account("i2")).garminPast && snap.stress.days.length === 2, "Garmin didn't answer: the copies for now, and it's asked again next time");
+      answer = 200;
+      await wipe();
+      await s.push({ sleeps: [{ ...SLEEP, userId: "g-rider" }] });
+      snap = await run();
+      const n = asked;
+      assert(snap.sleep.nights.length === 7 && snap.sleep.nights.every((x) => x.deep) && snap.sleep.score === 82 && snap.sleep.nights[0].score === 90 && snap.stress.days.length === 14 && snap.hrv.last === 70, "a connector member gets two weeks of sleep stages, stress and HRV read with their key");
+      await run();
+      assert(asked === n && (await s.account("i2")).garminPast, "and the key isn't used again");
+      await wipe({ garminLink: { ...(await s.account("i2")).garminLink, paused: "x" } });
+      await run();
+      assert(asked === n && !(await s.read(U + "gday:" + day(1))), "nor while paused");
+      await wipe({ garminLink: { ...(await s.account("i2")).garminLink, paused: undefined }, hadGarminKey: undefined });
+      await run();
+      assert(asked === n && !(await s.read(U + "gday:" + day(1))), "nor for someone who never had a key in Watts Next");
+      // On a page, with everything else it asks the database (the count is checked at the end).
+      answer = 200;
+      await wipe({ hadGarminKey: true });
+      await s.push({ sleeps: [{ ...SLEEP, userId: "g-rider" }] });
+      const p2 = JSON.parse(plan);
+      p2.readiness = { date: T, score: 60, band: "ease", reasons: [], at: T + "T00:00:00Z", checkedAt: T + "T00:00:00Z" };
+      await ENV.USERS.put(U + "plan", JSON.stringify(p2));
+      const told = await (await form("/rides/check?ready=1&snap=1", {})).json(); // what the open page asks for
+      const html = await page("/readiness");
+      assert((html.match(/class="f-deep"/g) || []).length === 7 && html.includes("Average stress per day") && told.changed, "the open Readiness page brings them over by itself");
+      answer = 401;
+      await wipe({ hadGarminKey: true });
+      snap = await run();
+      assert(snap.stress.days.length === 2 && (await s.account("i2")).garminPast, "a key Garmin no longer takes: the copies are all there is");
+      globalThis.fetch = was;
+      await s.push({ sleeps: [{ ...SLEEP, userId: "g-rider" }] });
+    }
     await form("/garmin/disconnect", {});
     assert(!(await s.account("i2")).garminLink && !(await s.read("watts:u:i2:gday:" + day())), "a rider can disconnect, and it's deleted");
 

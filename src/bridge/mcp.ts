@@ -1,9 +1,10 @@
 // The connector's end of the link (links.ts).
 
 import { credOf } from "../credentials.js";
+import { garminPast } from "../garmin/past.js";
 import { handleRpc } from "../mcprpc.js";
 import type { Env } from "../types.js";
-import { findMember, saveMemberToken, takeGarminKey } from "../users.js";
+import { findMember, garminNow, saveMemberToken, takeGarminKey } from "../users.js";
 import type { McpLink } from "./links.js";
 
 export const mcpLink = (env: Env): McpLink => ({
@@ -18,6 +19,12 @@ export const mcpLink = (env: Env): McpLink => ({
   },
   async keepGarminKey(athleteId, theirs) {
     await takeGarminKey(env, athleteId, theirs);
+  },
+  async garminPast(athleteId, oldest, newest) {
+    const m = await findMember(env, athleteId);
+    const { garmin } = m ? await garminNow(env, m.rec) : { garmin: null };
+    // A key Garmin no longer takes is no key.
+    return garmin && garminPast(env, garmin, oldest, newest).catch((e) => (/rejected the API key/.test(String(e?.message)) ? null : Promise.reject(e)));
   },
   async members() {
     const out = [];
