@@ -6,7 +6,7 @@
 name: app
 on:
   push:
-    paths: ["app/**", "src/watts/figure/**", "src/watts/exercises.ts", "src/watts/apptypes.ts", "src/watts/signs.ts", "public/watts-next/athlete/*", ".github/workflows/app.yml"]
+    paths: ["app/**", "src/watts/figure/**", "src/watts/exercises.ts", "src/watts/apptypes.ts", "src/watts/signs.ts", "public/watts-next/athlete/**", ".github/workflows/app.yml"]
   workflow_dispatch:
 permissions:
   contents: read

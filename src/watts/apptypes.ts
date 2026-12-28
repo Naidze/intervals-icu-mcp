@@ -39,7 +39,10 @@ export interface TodayData {
     score: number | null;
     /** The ring's colour, 1 (worn out) to 5 (fresh). */
     tier: number;
-    stats: { id: string; name: string; value: string; unit: string; tone: string }[];
+    /** line: its last two weeks, as in GraphData. stages: last night's deep, light, REM and awake time. */
+    stats: { id: string; name: string; value: string; unit: string; tone: string; line?: [number, number][][]; stages?: number[] }[];
+    /** Lines worth knowing: last night left out, the coach couldn't answer. */
+    notes: string[];
     reasons: { text: string; good: boolean }[];
     updated: string;
     checkin: { feel: number | null; slept: number | null; sick: boolean; feelings: string[]; sleeps: string[] | null };
@@ -55,8 +58,17 @@ export interface TodayData {
     graph: GraphData;
     steps: StepLine[];
     about: string;
+    /** How hard it should feel, for riders who are new or have no numbers to go by. */
+    feel: string;
     fuel: string[];
-    done: { line: string; text: string; score: string; note: string } | null;
+    done: {
+      line: string;
+      text: string;
+      score: string;
+      note: string;
+      numbers: { value: string; name: string }[];
+      zones: { hint: string; parts: { title: string; rows: { name: string; range: string; time: string; share: string; bar: number; zone: number }[] }[] } | null;
+    } | null;
   } | null;
   off: { sign: Sign; title: string; text: string } | null;
   offers: Offer[];

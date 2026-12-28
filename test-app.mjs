@@ -115,6 +115,16 @@ assert((await me("nothing")).status === 404, "an unknown path");
 assert(typeof (await me("check", "POST")).changed === "boolean", "new rides are looked for");
 await settle();
 
+// ---- the small numbers ----
+{
+  const { sparkLines } = await import("./src/watts/readypage.js");
+  assert(JSON.stringify(sparkLines([10, 20, null, 15])) === "[[[0,0],[0.3333333333333333,1],[1,0.5]]]", "a missing night is bridged");
+  assert(sparkLines([1, 2, null, null, 3, 4]).length === 2 && !sparkLines([null, 5]).length, "a longer gap breaks the line, one value draws none");
+  const { zonesData } = await import("./src/watts/zonescard.js");
+  const z = zonesData({ p: [600, 1200, 0, 0, 0, 0, 0], pTop: [138, 188, 225, 263, 300, 375], h: null });
+  assert(z.hint === "Power mostly Z2" && z.parts.length === 1 && z.parts[0].rows.length === 5 && z.parts[0].rows[1].bar === 1 && z.parts[0].rows[2].time === "–", "time in zones: five rows, the longest is full");
+}
+
 // ---- the graph ----
 for (const [id, sport, thr] of [["ss-2x20", "ride", { ftp: 250 }], ["ss-2x20", "ride", { rideBy: "hr", rideLthr: 165, rideHr: { max: [130, 145, 155, 165, 190] } }], ["test-ramp", "ride", {}]]) {
   const x = workoutById(id), g = graphData(x.steps, unitsFor(sport, thr));

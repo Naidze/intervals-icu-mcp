@@ -19,13 +19,16 @@ import { noteStale } from "./daily.js";
 import { gymDone, gymOn, kindText } from "./gym.js";
 import { fuelFor } from "./fuel.js";
 import { icuStats, miniStats } from "./readypage.js";
-import { readyTier } from "./cards.js";
-import { asksFirst, SLEPT } from "./wear.js";
+import { nightLeftOut, readyTier, rideNumbers } from "./cards.js";
+import { zonesData } from "./zonescard.js";
+import { feelLine, isNew } from "./starttest.js";
+import { asksFirst, noNumbers, SLEPT } from "./wear.js";
 import { scoreText } from "./score.js";
 import { roleSport } from "./planpages.js";
 import { barHeights, doneLine, tight, weekDays } from "./pageparts.js";
-import { adaptedWhy, BAND, dayOff, hourIn, longerToday, momentOf, timeIn, unrated } from "./todaypage.js";
+import { adaptedWhy, aiWhy, BAND, dayOff, hourIn, longerToday, momentOf, timeIn, unrated } from "./todaypage.js";
 
+const r3 = (x: number) => Math.round(x * 1000) / 1000;
 export function todayData({ thr, ftp, athlete, trace = null, updating = 0, check = false, gsnap = null, icu = null }: any, plan: any, today: string): TodayData {
   const U = unitsOf(thrOn(thr ?? ftp, plan, today));
   const todays = allSessions(plan).filter((s) => s.date === today);
@@ -47,7 +50,8 @@ export function todayData({ thr, ftp, athlete, trace = null, updating = 0, check
         : (w || r.band !== "go" ? BAND[r.band][1] : r.reasons.some((x: any) => x.delta < 0) ? "Good enough to train, but not everything is at its best." : "Nothing is holding you back today.") + (r.form != null && !snap ? ` Form ${Math.round(r.form)}.` : ""),
     score: r && !ask ? r.score : null,
     tier: r ? readyTier(r.score) : 0,
-    stats: r ? (snap ? miniStats(snap) : icuStats(icu)).map((x) => ({ id: x.id, name: x.kl, value: x.v, unit: x.u, tone: x.t })) : [],
+    stats: r ? (snap ? miniStats(snap) : icuStats(icu)).map((x) => ({ id: x.id, name: x.kl, value: x.v, unit: x.u, tone: x.t, ...(x.line?.length ? { line: x.line.map((l) => l.map(([a, b]): [number, number] => [r3(a), r3(b)])) } : {}), ...(x.stages ? { stages: x.stages } : {}) })) : [],
+    notes: [nightLeftOut(r), r?.by === "rules-fallback" ? aiWhy(r) : ""].filter(Boolean),
     reasons: (r?.reasons || []).map((x: any) => ({ text: x.text, good: !(x.delta < 0) })),
     updated: r?.at ? timeIn(r.at, athlete?.timezone) : "",
     checkin: { feel: Number(c?.feel) || null, slept: Number(c?.slept) || null, sick: !!c?.sick, feelings: Object.values(FEELINGS), sleeps: noBody ? Object.values(SLEPT) : null },
@@ -72,13 +76,14 @@ export function todayData({ thr, ftp, athlete, trace = null, updating = 0, check
       summary: summaryLine(w, u),
       text: `${summaryLine(w, u)}. ${verdict}`.trim(),
       stats: [
-        { value: longDur(w.duration), name: "Time" },
+        ...(r && !ask ? [{ value: String(r.score), name: "Ready" }] : [{ value: longDur(w.duration), name: "Time" }]),
         ...(w.tss ? [{ value: String(Math.round(w.tss)), name: "TSS" }] : []),
         ...(fuel?.per ? [{ value: fuel.per, name: "Carbs" }] : []),
         ...(mine.length ? [{ value: `${mine.indexOf(s) + 1} of ${mine.length}`, name: `${run ? "Runs" : "Rides"} this week` }] : []),
       ],
       graph: graphData(w.steps, u, done ? trace : null),
       steps: stepLines(w.steps, u, w.sport),
+      feel: isNew(plan) || noNumbers(athlete) ? feelLine(w) : "",
       about: w.about ? aboutFor(w, u) : "",
       fuel: fuel ? [fuel.before, fuel.text].filter((x): x is string => !!x) : [],
       done: done
@@ -87,6 +92,8 @@ export function todayData({ thr, ftp, athlete, trace = null, updating = 0, check
             text: a ? `${longDur(a.time || 0)} · ${a.load} TSS` : summaryLine(w, u),
             score: scoreText(a?.score),
             note: eased ? `Adjusted from ${eased.was}.${eased.why ? " " + eased.why : ""}` : "",
+            numbers: a ? rideNumbers(a).map(([name, value]) => ({ name, value })) : [],
+            zones: zonesData(a?.zones, thr?.hrTops?.[noun], trace),
           }
         : null,
     };

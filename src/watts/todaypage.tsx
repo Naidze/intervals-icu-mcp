@@ -64,7 +64,7 @@ export const timeIn = (iso: string|number|Date, tz: any) => {
 };
 
 // The AI coach couldn't review today: a small warning sign by the title; a tap (or hover) tells why.
-const aiWhy = (r: any) =>
+export const aiWhy = (r: any) =>
   `The AI coach couldn't answer${r.aiError ? ` (${r.aiError})` : ""}, so the training rules adjusted today.${(r.aiTries || 0) < AI_TRIES ? " It will try again in a few minutes." : ""}`;
 function AiWarn({ r }: { r: any }) {
   return (

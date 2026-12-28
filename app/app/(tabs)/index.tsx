@@ -13,8 +13,10 @@ import { Graph, Legend } from "../../ui/graph";
 import { Button, Fold, Row, Section, T } from "../../ui/parts";
 import { Ring } from "../../ui/ring";
 import { SportSign } from "../../ui/sign";
+import { Spark, Stages } from "../../ui/spark";
 import { Steps } from "../../ui/steps";
 import { Week } from "../../ui/week";
+import { Zones } from "../../ui/zones";
 
 type Send = ReturnType<typeof useToday>["send"];
 const PAD = 20;
@@ -110,6 +112,7 @@ function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string
       {before && w ? (
         <>
           <Head line={[d.day, w.line].filter(Boolean).join(" · ")} title={w.name} text={w.text} sign={w.sport} />
+          {w.feel ? <T kind="note" style={{ marginTop: -8, marginBottom: 14 }}>{w.feel}</T> : null}
           <View style={{ marginHorizontal: -PAD }}><Graph g={w.done ? { ...w.graph, ride: undefined, hr: undefined } : w.graph} height={210} label={`${w.name}: ${w.summary}`} /></View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 12, justifyContent: "space-between", paddingVertical: 16 }}>
             {w.stats.map((s) => <Stat key={s.name} {...s} />)}
@@ -122,8 +125,14 @@ function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string
             <Head line={w.done.line} title={w.name} text={w.done.text} sign={w.sport} side={w.done.score ? <View style={{ alignItems: "flex-end" }}><T kind="title">{w.done.score}</T><T kind="small">Score</T></View> : null} />
             <View style={{ marginHorizontal: -PAD }}><Graph g={w.graph} height={210} label={`${w.name}, as you did it`} /></View>
             <Legend g={w.graph} run={noun === "run"} />
-            {w.done.note ? <T kind="note" style={{ marginTop: 12 }}>{w.done.note}</T> : null}
+            {w.done.numbers.length ? (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 14, marginTop: 20 }}>
+                {w.done.numbers.map((x) => <View key={x.name} accessible style={{ width: "33.3%" }}><T kind="head" style={{ fontVariant: ["tabular-nums"] }}>{x.value}</T><T kind="small">{x.name}</T></View>)}
+              </View>
+            ) : null}
+            {w.done.note ? <T kind="note" style={{ marginTop: 14 }}>{w.done.note}</T> : null}
             <View style={{ height: 18 }} />
+            {w.done.zones ? <Fold name="Time in zones" hint={w.done.zones.hint}><Zones of={w.done.zones.parts} /></Fold> : null}
           </>
         ) : (
           <Head line={d.day} title={noun === "run" ? "Not run yet" : "Not ridden yet"} text={`Your ${noun} shows up here once it's on Intervals.icu, with its score and how it compared with ${w.name}.`} />
@@ -195,7 +204,7 @@ function Head({ line, title, text, side = null, sign = null }: { line: string; t
 const Stat = ({ value, name }: { value: string; name: string }) => <View accessible><T kind="big" style={{ fontVariant: ["tabular-nums"] }}>{value}</T><T kind="small">{name}</T></View>;
 
 function CheckIn({ d, send, busy, trouble }: { trouble: string; d: TodayData; send: Send; busy: boolean }) {
-  const t = useTheme(), { checkin: c, stats, reasons, updated, title, text, score, tier } = d.ready;
+  const t = useTheme(), { checkin: c, stats, reasons, notes, updated, title, text, score, tier } = d.ready;
   const [slept, setSlept] = useState(c.slept);
   useEffect(() => setSlept(c.slept), [c.slept]);
   const save = (more: object) => send({ do: "checkin", ...(c.feel ? { feel: c.feel } : {}), ...(slept ? { slept } : {}), sick: c.sick ? 1 : 0, ...more });
@@ -237,11 +246,12 @@ function CheckIn({ d, send, busy, trouble }: { trouble: string; d: TodayData; se
       {stats.length ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", borderRadius: 14, backgroundColor: t.card, borderWidth: StyleSheet.hairlineWidth, borderColor: t.line, paddingVertical: 6, marginBottom: 14 }}>
           {stats.map((s) => (
-            <View key={s.id} accessible style={{ width: "33.3%", paddingHorizontal: 14, paddingVertical: 8 }}>
+            <View key={s.id} accessible style={{ width: "33.3%", paddingLeft: 12, paddingRight: 8, paddingVertical: 8 }}>
               <T kind="small" numberOfLines={1} maxFontSizeMultiplier={1.15}>{s.name}</T>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
                 <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: s.tone === "good" ? t.zones[2] : s.tone === "bad" ? t.zones[4] : t.zones[0] }} />
-                <T kind="head" maxFontSizeMultiplier={1.15} numberOfLines={1} style={{ flexShrink: 1 }}>{s.value}<T kind="small" maxFontSizeMultiplier={1.15}> {s.unit}</T></T>
+                <T kind="head" maxFontSizeMultiplier={1.15} numberOfLines={1} style={{ flexShrink: 1, fontSize: 17 }}>{s.value}<T kind="small" maxFontSizeMultiplier={1.15} style={{ fontSize: 12 }}> {s.unit}</T></T>
+                {s.stages ? <Stages of={s.stages} /> : s.line ? <Spark of={s.line} color={{ sleep: t.zones[1], hrv: t.accent, rhr: t.hr, load: t.zones[4] }[s.id] || t.ink} /> : null}
               </View>
             </View>
           ))}
@@ -257,6 +267,7 @@ function CheckIn({ d, send, busy, trouble }: { trouble: string; d: TodayData; se
           ))}
         </View>
       ) : null}
+      {notes.map((n) => <T key={n} kind="note" style={{ marginBottom: 14 }}>{n}</T>)}
       <Row button="Refresh" onPress={() => send({ do: "refresh" })} disabled={busy}>{updated ? `Updated ${updated}. ` : ""}{c.sleeps ? "New training on Intervals.icu?" : "New sleep or HRV data?"}</Row>
     </>
   );
