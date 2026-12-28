@@ -85,6 +85,8 @@ jobs:
           show before "sample?moment=before" 10
           show after "sample?moment=after" 10
           show goblet "exercise/goblet?who=woman" 40
+          sleep 60 # the pretend phone draws without a graphics chip
+          adb exec-out screencap -p > out/android-goblet-later.png
           adb logcat -d | grep -E "ReactNative|AndroidRuntime|webgpu|Dawn|cc.wattsnext" > out/android.log || true
       - name: Print the pictures and the log
         if: always()

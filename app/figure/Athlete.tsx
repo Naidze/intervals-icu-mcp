@@ -42,11 +42,13 @@ export function Athlete({ id, who, look, speed, theme, onPace, style }: Props) {
 
   useEffect(() => {
     let on = true;
+    const from = Date.now();
     (async () => {
       const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
       if (!adapter) throw new Error("This phone has no WebGPU");
       const device = await adapter.requestDevice(), context = canvas.current?.getContext("webgpu");
-      if (!on || !context) return device.destroy();
+      if (!on) return device.destroy();
+      if (!context) throw new Error("Nothing to draw on");
       const cv = context.canvas as any, s = await studio(cv, now.who, { files: filesFor(device), file: (name: string) => name, jointsAt, moves: MOVES, context, device });
       if (!on) return device.destroy();
       scene.current = { s, device };
@@ -84,6 +86,7 @@ export function Athlete({ id, who, look, speed, theme, onPace, style }: Props) {
       };
       requestAnimationFrame(loop);
       setState("ready");
+      console.info(`3D athlete: ready after ${Date.now() - from} ms`);
     })().catch((e) => {
       console.error("3D athlete:", e);
       if (on) setState("failed");
