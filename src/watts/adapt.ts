@@ -19,6 +19,9 @@ export const isHard = (s: Session) => {
 };
 const hm = (secs: number) => `${Math.floor(secs / 3600)} h ${String(Math.round((secs % 3600) / 60)).padStart(2, "0")}`;
 
+// A sleep score under this counts as a weak signal (Garmin itself calls 60-79 "fair" and under 60 "poor").
+export const SLEEP_LOW = 70;
+
 export const FEELINGS: Record<string, string> = {
   5: "Great",
   4: "Good",
@@ -67,7 +70,7 @@ export function readiness(wellness: any, garmin: any = null, checkin: any = null
     else if (sleep < 6.5 * 3600) add(-7, `${hm(sleep)} of sleep`);
   }
   const sleepScore = num(garmin?.sleepScore) ?? num(today.sleepScore);
-  if (sleepScore != null && sleepScore < 60) add(-8, `sleep score ${sleepScore}`);
+  if (sleepScore != null && sleepScore < SLEEP_LOW) add(sleepScore < 60 ? -8 : -4, `sleep score ${sleepScore}`);
   const bb = num(garmin?.bodyBattery);
   if (bb != null) {
     if (bb < 40) add(-15, `Body Battery peaked at ${bb}`);
