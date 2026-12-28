@@ -28,9 +28,8 @@ import { endSession, sessionHash } from "./auth.js";
 import { tellApproved, testMails } from "./mail.js";
 import { typedRight } from "./removerider.js";
 import { type Env } from "../types.js";
-import { FIRST_KINDS, MORE_KINDS, REMIND_HOURS, addDevice, dropDevices, loadPush, sendTo, updatePush, validSub, vapid } from "./push.js";
-import { rows } from "./notify.js";
-import { kindsOn } from "./pushcard.js";
+import { addDevice, dropDevices, loadPush, sendAll, validSub } from "./push.js";
+import { TEST, kindsOn, saveKinds } from "./pushdata.js";
 import { keyPage } from "./setup.js";
 import { checkClaudeKey, setOwnerClaudeKey } from "./claude.js";
 import { redirect, type Visit } from "./visit.js";
@@ -286,8 +285,7 @@ async function pushAction(request: Request, env: Env, path: string, base: string
   }
   if (path !== "/push/test") return Response.json({ ok: false }, { status: 404 });
   const sub = (await loadPush(env)).subs.find((s) => s.endpoint === x.endpoint);
-  const v = sub && (await vapid(env));
-  const out = v ? await sendTo(v, sub, { title: "It works", body: rows(["Title", "the news, in a few words"], ["Lines", "one fact each, like today's workout"], "Tap a message to open its page"), path: "/", tag: "test" }, { ttl: 300, urgent: true }) : "gone";
+  const [out] = sub ? await sendAll(env, [sub], TEST, { ttl: 300, urgent: true }) : ["gone"];
   if (sub && out === "gone") await dropDevices(env, (s) => s.endpoint === x.endpoint);
   return Response.json({ ok: out === "ok", gone: out === "gone" });
 }
@@ -296,15 +294,7 @@ async function pushAction(request: Request, env: Env, path: string, base: string
 // (no reload), without scripts the form has a Save button.
 async function savePushKinds({ env, base }: any, request: Request) {
   const form: any = await readForm(request);
-  const off = FIRST_KINDS.filter((k) => form.get(k) !== "1"), on = MORE_KINDS.filter((k) => form.get(k) === "1");
-  const hour = Number(form.get("hour"));
-  const rec = await updatePush(env, (r) => {
-    if (off.length) r.off = off;
-    else delete r.off;
-    if (on.length) r.on = on;
-    else delete r.on;
-    if (Number.isInteger(hour) && hour >= REMIND_HOURS[0] && hour <= REMIND_HOURS[1]) r.hour = hour;
-  });
+  const rec = await saveKinds(env, (k) => form.get(k) === "1", Number(form.get("hour")));
   return form.get("js") ? Response.json({ ok: true, on: kindsOn(rec!) }) : redirect(`${base}/settings?push=saved#notifications`);
 }
 

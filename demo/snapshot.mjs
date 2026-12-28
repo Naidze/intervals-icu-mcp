@@ -934,15 +934,31 @@ const RIDER = "i7", RIDER_SID = "1".repeat(48);
 }
 // The phone app's sample day (app/tools/sample.mjs): only what its API says, and no page is drawn.
 if (process.env.DEMO_APP) {
+  Object.assign(env, { APNS_KEY: "x", APNS_KEY_ID: "x", APNS_TEAM_ID: "x" }); // so its Notifications can be turned on
   const ask = async (path) => (await worker.fetch(new Request("https://watts-next.cc/api/v1/" + path, { headers: { authorization: "Bearer " + SID } }), env, {})).text();
   writeFileSync(join(process.env.DEMO_APP, EVENING ? "after.json" : "before.json"), await ask("today"));
   if (!EVENING) {
+    const settings = JSON.parse(await ask("settings"));
+    settings.groups = settings.groups.filter((g) => g.title !== "Owner"); // whoever looks at the sample isn't
+    writeFileSync(join(process.env.DEMO_APP, "more.json"), JSON.stringify({ settings, push: JSON.parse(await ask("push")), exercise: { goblet: JSON.parse(await ask("exercise/goblet")) } }));
     const plan = JSON.parse(await ask("plan")), at = plan.weeks.findIndex((w) => w.current), days = {};
     // The days around today: every one of them would make the app bigger for little.
     for (const date of new Set(plan.weeks.slice(Math.max(0, at - 1), at + 2).flatMap((w) => w.lines.map((l) => l.date)))) days[date] = JSON.parse(await ask("day/" + date));
     const season = {}; // each change with what it starts at
     for (const what of ["off", "skip", "add", "hours"]) season[what] = JSON.parse(await ask("season?do=" + what));
     writeFileSync(join(process.env.DEMO_APP, "plan.json"), JSON.stringify({ plan: { ...plan, check: false }, days, season }));
+    // The chat: a question, a ride read from a photo and saved, and a strength session waiting to be.
+    const at0 = new Date().toISOString(), msg = (role, cid, more) => ({ role, cid, at: at0, ...more });
+    const small = (name) => "data:image/jpeg;base64," + readFileSync(new URL(name, import.meta.url)).toString("base64");
+    store.set(`watts:chat`, JSON.stringify([
+      msg("user", "sample1", { text: SUGGESTIONS[0] }),
+      msg("model", "sample1", { text: replies[SUGGESTIONS[0]].reply }),
+      msg("user", "sample2", { text: "", photo: small("whiteboard.jpg") }),
+      msg("model", "sample2", { text: photo.reply, draft: { ...photoDraft, status: "saved", savedText: photo.savedText } }),
+      msg("user", "sample3", { text: "And this one for Friday?", photo: small("whiteboard-strength.jpg") }),
+      msg("model", "sample3", { text: draftReply({ ...boardDraft, date: add(TODAY, 2) }, TODAY), draft: { ...boardDraft, date: add(TODAY, 2), status: "pending" } }),
+    ]));
+    writeFileSync(join(process.env.DEMO_APP, "coach.json"), await ask("coach"));
   }
   process.exit(0);
 }

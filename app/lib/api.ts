@@ -1,10 +1,12 @@
 // Everything the app asks the server (src/watts/api.ts).
-import type { DayData, NoToday, PlanData, SeasonData, Send, TodayData } from "../../src/watts/apptypes";
+import type { ChatData, DayData, ExerciseData, NoToday, PlanData, PushData, SeasonData, Send, SettingsData, TodayData } from "../../src/watts/apptypes";
 
 export const SITE = "https://watts-next.cc";
 const API = SITE + "/api/v1/";
 // The AI coach may look at the day again after a check-in: up to 25 seconds there.
 const TIMEOUT = 45000;
+// The coach takes up to 50 seconds, and a photo has to get there first.
+const COACH_TIMEOUT = 70000;
 
 /** Something to tell the rider. offline: the server couldn't be reached. */
 export class Trouble extends Error {
@@ -13,8 +15,8 @@ export class Trouble extends Error {
   }
 }
 
-async function ask<T>(path: string, token: string | null, method = "GET", data?: unknown): Promise<T> {
-  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), TIMEOUT);
+async function ask<T>(path: string, token: string | null, method = "GET", data?: unknown, patience = TIMEOUT): Promise<T> {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), patience);
   let res: Response;
   try {
     res = await fetch(API + path, {
@@ -41,7 +43,15 @@ export const tap = (token: string, send: Send) => ask<Today>("today", token, "PO
 export const getPlan = (token: string) => ask<PlanData | NoToday>("plan", token);
 export const getDay = (token: string, date: string) => ask<DayData | NoToday>("day/" + date, token);
 export const getSeason = (token: string, asked: Record<string, string>) => ask<SeasonData | NoToday>("season?" + new URLSearchParams(asked).toString(), token);
+export const getSettings = (token: string) => ask<SettingsData | NoToday>("settings", token);
+export const getPush = (token: string) => ask<PushData | NoToday>("push", token);
+export const getExercise = (token: string, id: string) => ask<ExerciseData | NoToday>("exercise/" + id, token);
 export const change = <T>(path: string, token: string, send: Send) => ask<T | NoToday>(path, token, "POST", send);
+export const getCoach = (token: string) => ask<ChatData | NoToday>("coach", token);
+export interface Message { text: string; cid: string; photo?: string; thumb?: string; retry?: boolean }
+export const askCoach = (token: string, m: Message) => ask<ChatData | NoToday>("coach", token, "POST", { do: "ask", ...m }, COACH_TIMEOUT);
+/** Whether that message has its answer. */
+export const answered = (token: string, cid: string) => ask<{ done: boolean }>("coach/reply?cid=" + cid, token).then((r) => r.done);
 export const updateDone = (token: string, since: number) => ask<{ done: boolean }>("status?since=" + since, token).then((r) => r.done);
 export const lookForNews = (token: string) => ask<{ changed: boolean }>("check", token, "POST").then((r) => r.changed);
 export const tradeCode = (code: string, verifier: string) => ask<{ token: string }>("session", null, "POST", { code, verifier }).then((r) => r.token);

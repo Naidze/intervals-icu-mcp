@@ -5,6 +5,7 @@ import * as WebBrowser from "expo-web-browser";
 import { createContext, type ReactNode, use, useEffect, useState } from "react";
 import { signOut, SITE, tradeCode, Trouble } from "./api";
 import { forget } from "./kept";
+import { forgetAddress } from "./push";
 
 const KEY = "session", BACK = "wattsnext://signin";
 /** Stands in for a session while someone looks at the sample day. */
@@ -47,6 +48,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (token && token !== SAMPLE) signOut(token).catch(() => null);
     SecureStore.deleteItemAsync(KEY).catch(() => null);
     forget();
+    forgetAddress();
     setToken(null);
   };
   return <Context value={{ token, signIn, leave, look: () => setToken(SAMPLE) }}>{children}</Context>;

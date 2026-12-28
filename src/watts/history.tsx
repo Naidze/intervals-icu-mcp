@@ -12,7 +12,7 @@ import { isStub } from "./garminfill.js";
 import { GARMIN_EXPORT_URL, Steps } from "./connectguide.js";
 import { dayLabel } from "./days.js";
 import { OpenRow } from "./layout.js";
-import { loadPush, sendTo, updatePush, vapid, type PushRecord } from "./push.js";
+import { loadPush, sendAll, updatePush, type PushRecord } from "./push.js";
 import { rows } from "./notify.js";
 import type { Child } from "./jsx.js";
 import type { Link } from "./devices.js";
@@ -108,9 +108,8 @@ export async function tellMail(env: Env, today: Day, hour: number) {
   const rec = await loadPush(env);
   if (!mailDue(rec, today, hour)) return false;
   const h = await loadHistory(env), due = !!h?.asked && !h.pasted && h.depth !== "more";
-  const v = due ? await vapid(env) : null;
   const msg = { title: "Is Garmin's email in?", body: rows(["Next", "copy the link in it and paste it in Intervals.icu"], "Tap for the steps"), path: "/setup#history", tag: "setup" };
-  const out = v ? await Promise.all(rec.subs.map((s) => sendTo(v, s, msg))) : [];
+  const out = due ? await sendAll(env, rec.subs, msg) : [];
   await updatePush(env, (now) => {
     if (now.mail !== rec.mail) return false;
     delete now.mail;

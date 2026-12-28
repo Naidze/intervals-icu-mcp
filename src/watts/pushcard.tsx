@@ -1,37 +1,8 @@
 // Settings, Notifications: turn the coach's messages on for this device, pick which ones it sends, and try one.
 // Whether this device is on is only known in the browser (PUSH_JS); the switches are the rider's, for all devices.
 
-import { type Kind, type PushRecord, REMIND_AT, REMIND_HOURS, isOn } from "./push.js";
-
-const GROUPS: [string, [Kind, string, string][]][] = [
-  ["Your workouts", [
-    ["change", "Changed workout", "Your night or a new activity changed today's workout."],
-    ["tonight", "Workout reminder", "Today's workout, if it's still open."],
-    ["done", "Workout done", "Your score and what stood out, minutes after upload."],
-    ["big", "Big day tomorrow", "The evening before a long or hard workout: what to eat and pack."],
-    ["missed", "Missed workout", "The next morning: where it still fits, or let it go."],
-  ]],
-  ["Your body", [
-    ["ready", "Morning readiness", "Your score, the main reason and today's plan. Without a watch: a nudge to check in."],
-    ["warn", "Take it easy", "Resting heart rate or HRV has been off for three days."],
-    ["mob", "Mobility", "About 10 minutes on a rest day or after a hard workout, at most every third day."],
-  ]],
-  ["Goals and progress", [
-    ["week", "Your week", "Sunday at 7 pm: how it went and what comes next."],
-    ["best", "New best", "A ride with your best power in two months or more."],
-    ["mile", "Milestones", "Every 100 hours in a year, 10 workouts in a row, highest fitness."],
-    ["event", "Event countdown", "4 weeks, a week and a day before."],
-    ["phase", "New training phase", "The day before it starts, and what changes."],
-  ]],
-];
-const HOURS = Array.from({ length: REMIND_HOURS[1] - REMIND_HOURS[0] + 1 }, (_, i) => REMIND_HOURS[0] + i);
-const KINDS = GROUPS.flatMap(([, list]) => list);
-
-// The Settings row's value on a device that's on.
-export const kindsOn = (rec: PushRecord) => {
-  const n = KINDS.filter(([k]) => isOn(rec, k)).length;
-  return n === KINDS.length ? "On" : n ? `${n} of ${KINDS.length} on` : "All off";
-};
+import { type PushRecord, REMIND_AT, isOn } from "./push.js";
+import { GROUPS, HOURS, LIMIT, kindsOn } from "./pushdata.js";
 
 // s: the state shown: on, off, or why it can't be turned on here.
 export const PUSH_JS = `(function(){
@@ -68,7 +39,7 @@ if(o.gone)show("off");err(o.gone?"This device had stopped listening. Turn notifi
 
 export function PushCard({ base, rec, pub, url }: { base: string; rec: PushRecord; pub: string; url: URL }) {
   return (
-    <div id="pushcard" data-on={kindsOn(rec)} data-base={base} data-key={pub} data-known={JSON.stringify(rec.subs.map((s) => s.endpoint))}>
+    <div id="pushcard" data-on={kindsOn(rec)} data-base={base} data-key={pub} data-known={JSON.stringify(rec.subs.filter((s) => !s.app).map((s) => s.endpoint))}>
       <div class="acct">
         <div class="grow">
           <b>This device</b>
@@ -107,7 +78,7 @@ export function PushCard({ base, rec, pub, url }: { base: string; rec: PushRecor
       </form>
       <p class="ok mx-0 mt-2.5 mb-0" id="push-m" role="status">{url.searchParams.get("push") ? "Saved for all your devices." : ""}</p>
       <div class="cardfoot">
-        <span>At most two reminders a day. A changed workout, a new best and Your week can come on top.</span>
+        <span>{LIMIT}</span>
         <button class="ghost small" type="button" id="push-all">Turn on all</button>
       </div>
       <div class="cardfoot" id="push-t" hidden>

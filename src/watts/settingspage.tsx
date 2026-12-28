@@ -5,7 +5,7 @@ import { canEndSessions } from "./auth.js";
 import { dayLabel } from "./days.js";
 import { ClaudeKeySteps, GARMIN_KEY_URL, GarminKeySteps } from "./connectguide.js";
 import { RideTargetsCard } from "./ridetargets.js";
-import { WEAR_WORD, WearSetting } from "./wear.js";
+import { WearSetting } from "./wear.js";
 import { MCP_URL } from "../config.js";
 import { agreedOn } from "./consent.js";
 import { ownerMailReady, riderMailReady } from "./mail.js";
@@ -28,10 +28,12 @@ import { RACES, bpmRange, fmtPace, hrZoneFor, paceAt } from "./sport.js";
 import { loadBody, loadLook } from "./gym.js";
 import { FigureCard } from "./gympages.js";
 import { loadPlan } from "./sync.js";
+import { NAMES, SOURCES, garminName, runBy, settingValues, sourceOf, whoIs } from "./settingsdata.js";
 import { claudeCost, claudeUse } from "./claude.js";
 import { UsageCard, workersAIUsage } from "./aiusage.js";
 import { loadPush, vapid } from "./push.js";
-import { PushCard, kindsOn } from "./pushcard.js";
+import { PushCard } from "./pushcard.js";
+import { kindsOn } from "./pushdata.js";
 import { webhookLink, webhookReady } from "./webhook.js";
 import type { Child } from "./jsx.js";
 import { recentErrors } from "./alerts.js";
@@ -303,7 +305,6 @@ function HrZonesCard({ base, athlete, before, garmin, noGarmin, flash }: { base:
 
 // Pace or heart rate targets for runs. Heart rate goes as % of LTHR, which Intervals.icu turns into bpm from the
 // LTHR in its run settings, so it needs one there.
-const runBy = (athlete: any) => (athlete?.runBy === "hr" && athlete?.runLthr ? "hr" : "pace");
 function TargetsCard({ base, athlete, saved }: { base: string; athlete: any; saved: boolean }) {
   const lthr = athlete?.runLthr, by = runBy(athlete);
   const Opt = ({ v, title, sub, off = false }: { v: string; title: string; sub: string; off?: boolean }) => (
@@ -338,7 +339,6 @@ function TargetsCard({ base, athlete, saved }: { base: string; athlete: any; sav
 }
 
 // Which readiness Today and the plan go by, once there's a Garmin key. Kept with the plan.
-const SOURCES = { garmin: "Garmin-style", watts: "Watts Next's own" };
 function SourceCard({ base, source, saved }: { base: string; source: "garmin" | "watts"; saved: boolean }) {
   const Opt = ({ v, sub }: { v: "garmin" | "watts"; sub: string }) => (
     <label class="opt">
@@ -836,9 +836,9 @@ export async function settingsPage(ctx: any) {
   const direct = garminOffered(env, isOwner, owner);
   const links = (fresh || athlete)?.links || null, devices = deviceList(links, seen);
   const [usage, errors, backups, garminKeys] = isOwner ? await Promise.all([usageRow(env, use, !!claudeKey), errorsRow(env, base, url), backupsRow(env, base), garminKeysRow(env, base, url)]) : [];
-  const zones = runHrZones(athlete), pace = athlete?.runPace || athlete?.myPace;
-  const source = plan?.readinessSource === "watts" ? "watts" : "garmin";
-  const id = athlete?.id || owner?.athleteId || "";
+  const v = settingValues({ ...ctx, plan, body, look });
+  /** A row of settingsdata.ts: its name and value. */
+  const row = (id: Exclude<keyof typeof NAMES, "devices">) => ({ id, title: NAMES[id], ...v[id]! });
   const about = `${isOwner ? "Workouts" : "Your plan's workouts"} go to this account's calendar, and FTP${isOwner && owner?.garminKey ? ", recovery and Garmin data" : " and recovery data"} come from it. Change power zones in Intervals.icu; Watts Next picks them up within the hour.`;
   const flash = q.get("saved") ? <div class="flash ok">Saved.</div> : q.get("err") ? <div class="flash err">That account isn't a member any more.</div> : null;
   return wattsPage(
@@ -849,7 +849,7 @@ export async function settingsPage(ctx: any) {
       <div class="hero">
         <div>
           <p class="eyebrow">
-            {athlete?.name || owner?.name || "You"} · Intervals.icu{id ? ` ${id}` : ""}
+            {whoIs(athlete, owner)}
           </p>
           <h1>Settings</h1>
         </div>
@@ -858,33 +858,33 @@ export async function settingsPage(ctx: any) {
       <Group id="training" title="Training">
         {athlete ? (
           <>
-            {athlete.hasMeter === false ? null : (
-              <Row id="ftp" title="Cycling FTP" value={athlete.ftp ? `${athlete.ftp} W` : "Not set"}>
+            {!v.ftp ? null : (
+              <Row {...row("ftp")}>
                 <FtpCard base={base} athlete={athlete} url={url} />
               </Row>
             )}
-            <Row id="ridetargets" title="Ride targets" value={athlete.meterIn ? "Power indoors only" : athlete.rideBy === "hr" ? "Heart rate" : "Power"}>
+            <Row {...row("ridetargets")}>
               <RideTargetsCard base={base} athlete={athlete} url={url} />
             </Row>
-            <Row id="hrzones" title="Heart rate zones" value={zones ? `${zones.max.length} zones` : "Not set"}>
+            <Row {...row("hrzones")}>
               <HrZonesCard base={base} athlete={athlete} before={before} garmin={garmin} noGarmin={!!owner?.garminOff} flash={q.get("hr")} />
             </Row>
           </>
         ) : null}
-        <Row id="pace" title="Running pace" value={pace ? `${fmtPace(paceAt(100, pace))} /km` : "Not set"}>
+        <Row {...row("pace")}>
           <PaceCard base={base} athlete={athlete} flash={q.get("pace")} />
         </Row>
-        <Row id="targets" title="Run targets" value={runBy(athlete) === "hr" ? "Heart rate" : "Pace"}>
+        <Row {...row("targets")}>
           <TargetsCard base={base} athlete={athlete} saved={!!q.get("runby")} />
         </Row>
         {athlete ? (
-          <Row id="wear" title="Watch or ring" value={athlete.wears ? WEAR_WORD[athlete.wears as keyof typeof WEAR_WORD] : owner?.garminKey || owner?.garminKept ? "Garmin" : "Not answered"}>
+          <Row {...row("wear")}>
             <WearSetting base={base} wears={athlete.wears || (owner?.garminKey || owner?.garminKept ? "night" : null)} saved={!!q.get("wear")} />
           </Row>
         ) : null}
-        {owner?.garminKey && plan ? (
-          <Row id="source" title="Readiness score" value={SOURCES[source]}>
-            <SourceCard base={base} source={source} saved={!!q.get("readiness")} />
+        {v.source ? (
+          <Row {...row("source")}>
+            <SourceCard base={base} source={sourceOf(plan)} saved={!!q.get("readiness")} />
           </Row>
         ) : null}
       </Group>
@@ -895,24 +895,24 @@ export async function settingsPage(ctx: any) {
         <Row id="tabs" title="Phone tabs" value={tabs ? "Your own" : "Default"}>
           <TabsCard base={base} url={url} saved={tabs} hasPlan={!!plan} />
         </Row>
-        <Row id="figure" title="3D athlete" value={(body ? (body === "man" ? "Man" : "Woman") : "Not chosen") + (look && look !== "athlete" ? `, ${look}` : "")}>
+        <Row {...row("figure")}>
           <FigureCard base={base} body={body} look={look} saved={q.get("figure") === "saved"} />
         </Row>
       </Group>
       <Group id="connections" title="Connections">
         <ActRow title="Setup guide" sub="How to connect your devices and add your keys, step by step" button="Open" href={`${base}/setup`} />
-        <Row id="icu" title="Intervals.icu" value={athlete ? "Connected" : owner ? "Not answering" : "Not connected"} tone={athlete ? "good" : "warn"}>
+        <Row {...row("icu")}>
           {pick ? <AccountPick base={base} choices={choices} owner={owner} /> : null}
           <p class="note mt-0">{about}</p>
           {hook}
         </Row>
         {owner ? (
-          <Row id="devices" title="Devices and apps" value={devicesValue(devices, !!(links && seen))} tone={devices.some(works) ? "good" : undefined}>
+          <Row id="devices" title={NAMES.devices} value={devicesValue(devices, !!(links && seen))} tone={devices.some(works) ? "good" : undefined}>
             <DevicesCard base={base} list={devices} links={links} seen={seen} today={ctx.today} athlete={athlete} url={url} />
           </Row>
         ) : null}
         {direct ? (
-          <Row id="garmin" title="Garmin" value={owner.garminLink ? (owner.garminLink.paused ? "Paused" : "Connected") : owner.garminKey ? "Key added" : "Not connected"} tone={owner.garminLink?.paused ? undefined : owner.garminLink || owner.garminKey ? "good" : undefined}>
+          <Row id="garmin" title={garminName(env, isOwner, owner)} {...v.garmin}>
             <GarminConnect base={base} owner={owner} got={received} today={ctx.today} url={url} />
             {/* The key is on its way out: shown to replace or remove one that's there, no longer offered. */}
             {owner.garminKey || q.has("garmin") || q.has("garminerr") ? (
@@ -923,11 +923,11 @@ export async function settingsPage(ctx: any) {
             ) : null}
           </Row>
         ) : (
-          <Row id="garmin" title="Garmin key" value={owner?.garminOff ? "Turned off" : owner?.garminKey ? "Added" : "Not added"} tone={owner?.garminKey ? "good" : undefined}>
+          <Row id="garmin" title={garminName(env, isOwner, owner)} {...v.garmin}>
             <GarminCard base={base} owner={owner} url={url} rider={!isOwner} />
           </Row>
         )}
-        <Row id="claude" title="Coach AI" value={claudeKey ? "Claude Haiku 5.5" : "Free models"} tone={claudeKey ? "good" : undefined}>
+        <Row {...row("claude")}>
           <ClaudeCard base={base} url={url} use={use} claudeKey={claudeKey} isOwner={isOwner} showUse={!isOwner} />
         </Row>
       </Group>

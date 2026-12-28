@@ -1,9 +1,9 @@
-// Today and the plan as they last were, so the app opens with something and shows it without a connection.
+// Today, the plan and the coach chat as they last were, so the app opens with something and shows it without a connection.
 import { File, Paths } from "expo-file-system";
-import type { PlanData, TodayData } from "../../src/watts/apptypes";
+import type { ChatData, PlanData, TodayData } from "../../src/watts/apptypes";
 
-interface Kept { today: TodayData; plan: PlanData }
-const NAMES = ["today", "plan"] as const;
+interface Kept { today: TodayData; plan: PlanData; coach: ChatData }
+const NAMES = ["today", "plan", "coach"] as const;
 const file = (name: keyof Kept) => new File(Paths.cache, name + ".json");
 export function keep<K extends keyof Kept>(name: K, what: Kept[K]) {
   try {

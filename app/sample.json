@@ -466,21 +466,26 @@
     "Eat a carb-rich meal 2-3 h before, or a snack like a banana 30-60 min before.",
     "Have about 30-60 g of carbs per hour: a carb drink or a gel from 20-30 min in."
    ],
+   "hints": {
+    "steps": "4 steps",
+    "fuel": "30-60 g/h carbs"
+   },
    "done": null,
    "line": "Key ride",
    "text": "1 h 14 · 40 min at 225 W. You're ready for it.",
    "stats": [
     {
      "value": "82",
-     "name": "Ready"
-    },
-    {
-     "value": "78",
-     "name": "TSS"
+     "name": "Ready",
+     "tone": "go"
     },
     {
      "value": "30-60 g/h",
      "name": "Carbs"
+    },
+    {
+     "value": "78",
+     "name": "TSS"
     },
     {
      "value": "1 of 3",
@@ -509,9 +514,350 @@
     "sign": "ride",
     "name": "Ride to work",
     "text": "18 min · HR 128 · load 11",
-    "done": true
+    "done": true,
+    "tag": "Commute",
+    "line": "18 min · 5.2 km · 17.3 km/h · HR 128 (max 151) · load 11",
+    "effect": {
+     "title": "Garmin training effect",
+     "text": "Base · load 19 · Maintaining aerobic base",
+     "rows": [
+      {
+       "name": "Aerobic",
+       "value": "2.0",
+       "word": "maintaining",
+       "share": 0.4
+      },
+      {
+       "name": "Anaerobic",
+       "value": "0.2",
+       "word": "none",
+       "share": 0.04
+      }
+     ]
+    },
+    "graph": {
+     "hr": [
+      [
+       0.014,
+       0.22
+      ],
+      [
+       0.042,
+       0.66
+      ],
+      [
+       0.069,
+       0.82
+      ],
+      [
+       0.097,
+       0.74
+      ],
+      [
+       0.125,
+       0.62
+      ],
+      [
+       0.153,
+       0.58
+      ],
+      [
+       0.181,
+       0.56
+      ],
+      [
+       0.208,
+       0.56
+      ],
+      [
+       0.236,
+       0.44
+      ],
+      [
+       0.264,
+       0.32
+      ],
+      [
+       0.292,
+       0.4
+      ],
+      [
+       0.319,
+       0.5
+      ],
+      [
+       0.347,
+       0.54
+      ],
+      [
+       0.375,
+       0.56
+      ],
+      [
+       0.403,
+       0.68
+      ],
+      [
+       0.431,
+       0.82
+      ],
+      [
+       0.458,
+       0.88
+      ],
+      [
+       0.486,
+       0.76
+      ],
+      [
+       0.514,
+       0.52
+      ],
+      [
+       0.542,
+       0.34
+      ],
+      [
+       0.569,
+       0.4
+      ],
+      [
+       0.597,
+       0.5
+      ],
+      [
+       0.625,
+       0.54
+      ],
+      [
+       0.653,
+       0.56
+      ],
+      [
+       0.681,
+       0.56
+      ],
+      [
+       0.708,
+       0.56
+      ],
+      [
+       0.736,
+       0.56
+      ],
+      [
+       0.764,
+       0.56
+      ],
+      [
+       0.792,
+       0.46
+      ],
+      [
+       0.819,
+       0.32
+      ],
+      [
+       0.847,
+       0.52
+      ],
+      [
+       0.875,
+       0.64
+      ],
+      [
+       0.903,
+       0.58
+      ],
+      [
+       0.931,
+       0.58
+      ],
+      [
+       0.958,
+       0.56
+      ],
+      [
+       0.986,
+       0.56
+      ]
+     ],
+     "pace": [],
+     "beats": [
+      {
+       "y": 0,
+       "text": "100"
+      },
+      {
+       "y": 0.6,
+       "text": "130"
+      },
+      {
+       "y": 1,
+       "text": "150"
+      }
+     ],
+     "paces": [],
+     "minutes": [
+      {
+       "x": 0,
+       "text": "0"
+      },
+      {
+       "x": 0.278,
+       "text": "5"
+      },
+      {
+       "x": 0.556,
+       "text": "10"
+      },
+      {
+       "x": 0.833,
+       "text": "15"
+      }
+     ]
+    },
+    "zones": {
+     "hint": "Mostly Z1",
+     "parts": [
+      {
+       "title": "Heart rate",
+       "rows": [
+        {
+         "name": "Z1",
+         "range": "up to 136 bpm",
+         "time": "16 min",
+         "share": "87%",
+         "bar": 1,
+         "zone": 1
+        },
+        {
+         "name": "Z2",
+         "range": "137–149 bpm",
+         "time": "2 min",
+         "share": "13%",
+         "bar": 0.14528101802757157,
+         "zone": 2
+        },
+        {
+         "name": "Z3",
+         "range": "150–158 bpm",
+         "time": "–",
+         "share": "",
+         "bar": 0,
+         "zone": 3
+        },
+        {
+         "name": "Z4",
+         "range": "159–167 bpm",
+         "time": "–",
+         "share": "",
+         "bar": 0,
+         "zone": 4
+        },
+        {
+         "name": "Z5",
+         "range": "168–172 bpm",
+         "time": "–",
+         "share": "",
+         "bar": 0,
+         "zone": 5
+        }
+       ]
+      }
+     ]
+    },
+    "share": "/share/2026-12-16/demo-c-2026-12-16",
+    "offer": {
+     "text": "Counts for your load and fatigue, not as a planned workout.",
+     "button": "Add to plan",
+     "send": {
+      "do": "rematch",
+      "id": "demo-c-2026-12-16",
+      "date": "2026-12-16"
+     }
+    }
    }
   ],
+  "also": {
+   "hint": "Ride to work · 18 min",
+   "open": false
+  },
+  "gym": [],
+  "tip": null,
+  "thresholds": {
+   "title": "Garmin has a different FTP and LTHR",
+   "rows": [
+    {
+     "name": "FTP",
+     "was": "250 W",
+     "now": "256 W",
+     "from": "Garmin, from your ride on 16 Dec"
+    },
+    {
+     "name": "LTHR",
+     "was": "168 bpm",
+     "now": "171 bpm",
+     "from": "Garmin heart rate zones"
+    }
+   ],
+   "text": "Update Intervals.icu so your workouts and training load use Garmin's numbers. Heart rate zones stay as they are.",
+   "button": "Update FTP and LTHR",
+   "send": {
+    "do": "thresholds",
+    "what": "update",
+    "ftp": 256,
+    "lthr": 171
+   },
+   "skip": {
+    "do": "thresholds",
+    "what": "skip",
+    "ftp": 256,
+    "lthr": 171
+   }
+  },
+  "choices": [],
+  "after": [],
+  "change": "Move it, swap it, make it shorter or ride it by heart rate.",
+  "instead": {
+   "text": "Rather not ride today? Do this instead.",
+   "options": [
+    {
+     "sign": "run",
+     "name": "Run",
+     "send": {
+      "do": "run",
+      "date": "2026-12-16"
+     }
+    },
+    {
+     "sign": "strength",
+     "name": "Strength",
+     "send": {
+      "do": "strength",
+      "date": "2026-12-16"
+     }
+    },
+    {
+     "sign": "mobility",
+     "name": "Mobility",
+     "send": {
+      "do": "mobility",
+      "date": "2026-12-16"
+     }
+    }
+   ]
+  },
+  "story": {
+   "line": "New",
+   "title": "Your 2026 is ready",
+   "text": "Your year as a short story: your biggest day, your steadiest weeks, and what type of athlete you were.",
+   "button": "Watch it",
+   "open": "/year/2026",
+   "no": {
+    "do": "nostory"
+   }
+  },
   "week": {
    "title": "Base (recovery week)",
    "text": "3 h 44 · 187 TSS",
@@ -542,7 +888,8 @@
      "done": false,
      "missed": false,
      "today": false,
-     "past": true
+     "past": true,
+     "more": 2
     },
     {
      "date": "2026-12-16",
@@ -556,7 +903,8 @@
      "done": false,
      "missed": false,
      "today": true,
-     "past": false
+     "past": false,
+     "more": 1
     },
     {
      "date": "2026-12-17",
@@ -584,7 +932,8 @@
      "done": false,
      "missed": false,
      "today": false,
-     "past": false
+     "past": false,
+     "more": 2
     },
     {
      "date": "2026-12-19",
@@ -2235,6 +2584,23 @@
        0.478
       ]
      ]
+    ],
+    "pins": [
+     {
+      "x": 0.203,
+      "n": 1,
+      "tone": "good"
+     },
+     {
+      "x": 0.77,
+      "n": 2,
+      "tone": "ok"
+     },
+     {
+      "x": 0.77,
+      "n": 3,
+      "tone": "good"
+     }
     ]
    },
    "steps": [
@@ -2285,6 +2651,10 @@
     "Eat a carb-rich meal 2-3 h before, or a snack like a banana 30-60 min before.",
     "Have about 30-60 g of carbs per hour: a carb drink or a gel from 20-30 min in."
    ],
+   "hints": {
+    "steps": "4 steps",
+    "fuel": "30-60 g/h carbs"
+   },
    "done": {
     "line": "Done today",
     "text": "1 h 13 · 72 TSS",
@@ -2410,22 +2780,147 @@
        ]
       }
      ]
-    }
+    },
+    "figures": [
+     {
+      "value": "187 W",
+      "name": "Average"
+     },
+     {
+      "value": "201 W",
+      "name": "NP"
+     },
+     {
+      "value": "143 bpm",
+      "name": "HR, max 170"
+     },
+     {
+      "value": "36.6 km",
+      "name": "Distance"
+     }
+    ],
+    "debrief": {
+     "moments": [
+      {
+       "tone": "good",
+       "title": "Right on target from the start",
+       "text": "225 W with a target of 225 W."
+      },
+      {
+       "tone": "ok",
+       "title": "Heart rate started to climb",
+       "text": "The same power as the first rep, 7 beats higher."
+      },
+      {
+       "tone": "good",
+       "title": "You held it to the end",
+       "text": "225 W in the last rep, level with the ones before it."
+      }
+     ],
+     "reps": {
+      "target": "target 225 W",
+      "hint": "4 reps, target 225 W",
+      "mark": 0.8333333333333331,
+      "rows": [
+       {
+        "name": "1",
+        "bar": 0.8333333333333331,
+        "tone": "good",
+        "power": "225 W",
+        "more": "159 bpm"
+       },
+       {
+        "name": "2",
+        "bar": 0.8333333333333331,
+        "tone": "good",
+        "power": "225 W",
+        "more": "161 bpm"
+       },
+       {
+        "name": "3",
+        "bar": 0.8333333333333331,
+        "tone": "good",
+        "power": "225 W",
+        "more": "164 bpm"
+       },
+       {
+        "name": "4",
+        "bar": 0.8333333333333331,
+        "tone": "good",
+        "power": "225 W",
+        "more": "166 bpm"
+       }
+      ]
+     },
+     "last": {
+      "title": "Against your last ride like it",
+      "text": "Sweet spot 3×12, Wed 25 Nov",
+      "rows": [
+       {
+        "name": "Average rep",
+        "value": "0 W",
+        "better": false
+       },
+       {
+        "name": "Heart rate",
+        "value": "+1 bpm",
+        "better": false
+       },
+       {
+        "name": "Fade, was 0%",
+        "value": "0%",
+        "better": false
+       }
+      ]
+     },
+     "tip": "Power held while heart rate rose, a normal sign of the work piling up. Drink between the efforts and keep the easy parts truly easy.",
+     "ask": "Let's talk about my ride on Wed 16 Dec. What went well, and what should I do differently next time?"
+    },
+    "result": {
+     "title": "Score and training effect",
+     "hint": "10.0",
+     "score": {
+      "title": "Workout score",
+      "text": "Spot on.",
+      "detail": "steps 100% · time 73 of 74 min 100% · TSS 72 of 78 100%"
+     },
+     "effect": {
+      "title": "Garmin training effect",
+      "text": "Base · load 122 · Improving aerobic fitness",
+      "rows": [
+       {
+        "name": "Aerobic",
+        "value": "3.4",
+        "word": "improving",
+        "share": 0.6799999999999999
+       },
+       {
+        "name": "Anaerobic",
+        "value": "0.2",
+        "word": "none",
+        "share": 0.04
+       }
+      ]
+     },
+     "rated": ""
+    },
+    "also": ""
    },
    "line": "Key ride",
    "text": "1 h 14 · 40 min at 225 W.",
    "stats": [
     {
      "value": "76",
-     "name": "Ready"
-    },
-    {
-     "value": "78",
-     "name": "TSS"
+     "name": "Ready",
+     "tone": "go"
     },
     {
      "value": "30-60 g/h",
      "name": "Carbs"
+    },
+    {
+     "value": "78",
+     "name": "TSS"
     },
     {
      "value": "1 of 3",
@@ -2454,9 +2949,363 @@
     "sign": "ride",
     "name": "Ride to work",
     "text": "18 min · HR 128 · load 11",
-    "done": true
+    "done": true,
+    "tag": "Commute",
+    "line": "18 min · 5.2 km · 17.3 km/h · HR 128 (max 151) · load 11",
+    "effect": {
+     "title": "Garmin training effect",
+     "text": "Base · load 19 · Maintaining aerobic base",
+     "rows": [
+      {
+       "name": "Aerobic",
+       "value": "2.0",
+       "word": "maintaining",
+       "share": 0.4
+      },
+      {
+       "name": "Anaerobic",
+       "value": "0.2",
+       "word": "none",
+       "share": 0.04
+      }
+     ]
+    },
+    "graph": {
+     "hr": [
+      [
+       0.014,
+       0.22
+      ],
+      [
+       0.042,
+       0.66
+      ],
+      [
+       0.069,
+       0.82
+      ],
+      [
+       0.097,
+       0.74
+      ],
+      [
+       0.125,
+       0.62
+      ],
+      [
+       0.153,
+       0.58
+      ],
+      [
+       0.181,
+       0.56
+      ],
+      [
+       0.208,
+       0.56
+      ],
+      [
+       0.236,
+       0.44
+      ],
+      [
+       0.264,
+       0.32
+      ],
+      [
+       0.292,
+       0.4
+      ],
+      [
+       0.319,
+       0.5
+      ],
+      [
+       0.347,
+       0.54
+      ],
+      [
+       0.375,
+       0.56
+      ],
+      [
+       0.403,
+       0.68
+      ],
+      [
+       0.431,
+       0.82
+      ],
+      [
+       0.458,
+       0.88
+      ],
+      [
+       0.486,
+       0.76
+      ],
+      [
+       0.514,
+       0.52
+      ],
+      [
+       0.542,
+       0.34
+      ],
+      [
+       0.569,
+       0.4
+      ],
+      [
+       0.597,
+       0.5
+      ],
+      [
+       0.625,
+       0.54
+      ],
+      [
+       0.653,
+       0.56
+      ],
+      [
+       0.681,
+       0.56
+      ],
+      [
+       0.708,
+       0.56
+      ],
+      [
+       0.736,
+       0.56
+      ],
+      [
+       0.764,
+       0.56
+      ],
+      [
+       0.792,
+       0.46
+      ],
+      [
+       0.819,
+       0.32
+      ],
+      [
+       0.847,
+       0.52
+      ],
+      [
+       0.875,
+       0.64
+      ],
+      [
+       0.903,
+       0.58
+      ],
+      [
+       0.931,
+       0.58
+      ],
+      [
+       0.958,
+       0.56
+      ],
+      [
+       0.986,
+       0.56
+      ]
+     ],
+     "pace": [],
+     "beats": [
+      {
+       "y": 0,
+       "text": "100"
+      },
+      {
+       "y": 0.6,
+       "text": "130"
+      },
+      {
+       "y": 1,
+       "text": "150"
+      }
+     ],
+     "paces": [],
+     "minutes": [
+      {
+       "x": 0,
+       "text": "0"
+      },
+      {
+       "x": 0.278,
+       "text": "5"
+      },
+      {
+       "x": 0.556,
+       "text": "10"
+      },
+      {
+       "x": 0.833,
+       "text": "15"
+      }
+     ]
+    },
+    "zones": {
+     "hint": "Mostly Z1",
+     "parts": [
+      {
+       "title": "Heart rate",
+       "rows": [
+        {
+         "name": "Z1",
+         "range": "up to 136 bpm",
+         "time": "16 min",
+         "share": "87%",
+         "bar": 1,
+         "zone": 1
+        },
+        {
+         "name": "Z2",
+         "range": "137–149 bpm",
+         "time": "2 min",
+         "share": "13%",
+         "bar": 0.14528101802757157,
+         "zone": 2
+        },
+        {
+         "name": "Z3",
+         "range": "150–158 bpm",
+         "time": "–",
+         "share": "",
+         "bar": 0,
+         "zone": 3
+        },
+        {
+         "name": "Z4",
+         "range": "159–167 bpm",
+         "time": "–",
+         "share": "",
+         "bar": 0,
+         "zone": 4
+        },
+        {
+         "name": "Z5",
+         "range": "168–172 bpm",
+         "time": "–",
+         "share": "",
+         "bar": 0,
+         "zone": 5
+        }
+       ]
+      }
+     ]
+    },
+    "share": "/share/2026-12-16/demo-c-2026-12-16",
+    "offer": {
+     "text": "Counts for your load, not as Sweet spot 4×10.",
+     "button": "Swap",
+     "send": {
+      "do": "rematch",
+      "id": "demo-c-2026-12-16",
+      "date": "2026-12-16"
+     }
+    }
    }
   ],
+  "also": {
+   "hint": "Ride to work · 18 min",
+   "open": false
+  },
+  "gym": [],
+  "tip": {
+   "id": "m-hips",
+   "sign": "mobility",
+   "name": "Hips after the ride",
+   "text": "Mobility · 9 min",
+   "done": false,
+   "stills": [
+    "hipflex",
+    "fig4",
+    "hamst",
+    "child"
+   ],
+   "log": [],
+   "open": "/workouts/session/m-hips",
+   "offers": [
+    {
+     "text": "Easy holds for the hips and legs you just rode with.",
+     "button": "Start",
+     "send": {
+      "do": "open"
+     },
+     "open": "/workouts/session/m-hips/go"
+    }
+   ]
+  },
+  "thresholds": {
+   "title": "Garmin has a different FTP and LTHR",
+   "rows": [
+    {
+     "name": "FTP",
+     "was": "250 W",
+     "now": "256 W",
+     "from": "Garmin, from your ride on 16 Dec"
+    },
+    {
+     "name": "LTHR",
+     "was": "168 bpm",
+     "now": "171 bpm",
+     "from": "Garmin heart rate zones"
+    }
+   ],
+   "text": "Update Intervals.icu so your workouts and training load use Garmin's numbers. Heart rate zones stay as they are.",
+   "button": "Update FTP and LTHR",
+   "send": {
+    "do": "thresholds",
+    "what": "update",
+    "ftp": 256,
+    "lthr": 171
+   },
+   "skip": {
+    "do": "thresholds",
+    "what": "skip",
+    "ftp": 256,
+    "lthr": 171
+   }
+  },
+  "choices": [],
+  "after": [
+   {
+    "text": "Post it to your story, on a photo or as a sticker.",
+    "button": "Share",
+    "send": {
+     "do": "open"
+    },
+    "open": "/share/2026-12-16?back=today"
+   },
+   {
+    "text": "Not this workout? Keep it as an extra ride.",
+    "button": "Remove from plan",
+    "send": {
+     "do": "unmatch",
+     "date": "2026-12-16"
+    }
+   }
+  ],
+  "change": "",
+  "instead": null,
+  "story": {
+   "line": "New",
+   "title": "Your 2026 is ready",
+   "text": "Your year as a short story: your biggest day, your steadiest weeks, and what type of athlete you were.",
+   "button": "Watch it",
+   "open": "/year/2026",
+   "no": {
+    "do": "nostory"
+   }
+  },
   "week": {
    "title": "Base (recovery week)",
    "text": "3 h 44 · 187 TSS · done 1 h 13, 72 TSS",
@@ -2487,7 +3336,8 @@
      "done": false,
      "missed": false,
      "today": false,
-     "past": true
+     "past": true,
+     "more": 2
     },
     {
      "date": "2026-12-16",
@@ -2501,7 +3351,10 @@
      "done": true,
      "missed": false,
      "today": true,
-     "past": false
+     "past": false,
+     "more": 1,
+     "score": "10.0",
+     "tone": "hi"
     },
     {
      "date": "2026-12-17",
@@ -2529,7 +3382,8 @@
      "done": false,
      "missed": false,
      "today": false,
-     "past": false
+     "past": false,
+     "more": 2
     },
     {
      "date": "2026-12-19",

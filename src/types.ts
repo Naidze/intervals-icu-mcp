@@ -29,6 +29,10 @@ export interface Env {
   GARMIN_CLIENT_ID?: string;
   GARMIN_CLIENT_SECRET?: string;
   GARMIN_PUSH_SECRET?: string;
+  // Notifications to the phone app on iPhones (src/watts/apns.ts); without all three it can't turn them on.
+  APNS_KEY?: string;
+  APNS_KEY_ID?: string;
+  APNS_TEAM_ID?: string;
   OWNER_ATHLETE_ID?: string;
   WATTS_MOVED?: string; // "1": naidzinavicius.dev/watts-next sends people to watts-next.cc (src/address.ts)
   CREDENTIALS_KEY?: string;

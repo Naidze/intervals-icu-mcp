@@ -1,5 +1,5 @@
 // What the phone app asks (src/watts/api.ts): signing in, Today and its taps. The app's own code is checked in app/.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, verify } from "node:crypto";
 import worker from "./src/index.ts";
 import { generatePlan, parseGoalForm } from "./src/watts/plan.js";
 import { allSessions } from "./src/watts/planweeks.js";
@@ -7,6 +7,7 @@ import { workoutById } from "./src/watts/workouts.js";
 import { graphData } from "./src/watts/graphdata.js";
 import { unitsFor } from "./src/watts/sport.js";
 import { appCode } from "./src/watts/appcode.js";
+import { deliver } from "./src/watts/notify.js";
 import { addDays } from "./src/util.js";
 
 let n = 0;
@@ -18,12 +19,14 @@ const env = { USERS: kv, CREDENTIALS_KEY: randomBytes(32).toString("base64"), AD
 let who = "i1", events = 200;
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
+  if (/^https:\/\/api\.(sandbox\.)?push\.apple\.com\//.test(url)) return apple(url, init);
   if (url.endsWith("/api/oauth/token")) return Response.json({ access_token: "tok", scope: "", athlete: { id: who, name: "N" } });
   if (url.endsWith("/athlete/0")) return Response.json({ id: who, name: "N", timezone: "UTC", icu_ftp: 250, sportSettings: [{ types: ["Ride"], ftp: 250 }] });
   if (url.includes("/events")) return init.method === "POST" ? new Response("[]", { status: events }) : Response.json([]);
   if (/activities|wellness|sport-settings/.test(url)) return Response.json([]);
   return new Response("{}", { status: 404 });
 };
+let apple = null; // stands in for its push service
 let waits = [];
 const ask = (path, init = {}) => worker.fetch(new Request(HOME + path, { redirect: "manual", ...init }), env, { waitUntil: (p) => waits.push(p) });
 const settle = async () => { while (waits.length) await Promise.all(waits.splice(0)); };
@@ -83,6 +86,15 @@ assert(!r.updating && r.date === today && r.workout.name === w.name && r.off ===
 assert(r.workout.steps.length && r.workout.graph.blocks.length && r.workout.stats.length >= 2 && r.week.days.length === 7 && r.week.days.filter((d) => d.today).length === 1 && r.goal.name, "with its steps, graph, week and goal");
 assert(r.ready.title && r.ready.checkin.feelings.length === 5 && r.ready.checkin.feel === null, "and the check-in, not filled in");
 assert(!/[<>]|undefined|NaN|\[object/.test(JSON.stringify(r)), "plain words only");
+assert(/^\d+ steps$/.test(r.workout.hints.steps), "how many steps, on the row that opens");
+
+// ---- something else today ----
+assert(r.change && r.instead.options.some((o) => o.send.do === "mobility"), "what else to do today");
+r = await me("today", "POST", r.instead.options.find((o) => o.send.do === "mobility").send);
+assert(!r.workout && /Mobility/.test(r.off.title) && r.gym.length === 1 && r.gym[0].stills.length && !r.instead, "mobility instead: its card, with pictures");
+assert(r.gym[0].offers.some((o) => o.button === "Start" && o.open.endsWith("/go")) && r.offers.some((o) => o.open), "what only the website has says where it is");
+r = await me("today", "POST", r.offers.find((o) => o.send.do === "unskip").send);
+assert(r.workout.name === w.name, "and back again");
 
 // ---- taps ----
 r = await me("today", "POST", { do: "checkin", feel: 4 });
@@ -142,10 +154,49 @@ for (const [id, sport, thr] of [["ss-2x20", "ride", { ftp: 250 }], ["ss-2x20", "
   assert(half.blocks.some((b) => b.skip) && !half.hr, "stopped half way: the rest shows as not ridden");
 }
 
+// ---- a finished ride, with everything the page has ----
+{
+  fresh();
+  const p = plan(), x = workoutById("ss-2x20"), sec = [];
+  const walk = (l) => l.forEach((y) => (y.reps ? Array.from({ length: y.reps }, () => walk(y.steps)) : sec.push(...Array.from({ length: y.d }, (_, i) => 2.5 * (y.p ?? y.from + ((y.to - y.from) * i) / y.d)))));
+  walk(x.steps);
+  const trace = { step: 30, ftp: 250, w: Array.from({ length: Math.floor(sec.length / 30) }, (_, i) => Math.round(sec[i * 30 + 15])) };
+  trace.h = trace.w.map((v) => 90 + Math.round(v / 4));
+  const week = p.weeks.find((y) => today >= y.start && today <= addDays(y.start, 6));
+  week.sessions = [...week.sessions.filter((y) => y.date !== today), { date: today, workoutId: x.id, role: "key", status: "done", rpe: 6, actual: { time: x.duration, load: x.tss, score: 9.4, scored: { power: true, exec: 0.96, dur: 1, load: 1 }, ride: { name: "Evening ride", avg: 180, np: 201, hr: 141, maxHr: 160, dist: 31 }, ids: ["a1"] } }];
+  p.extras = { [today]: [{ id: "c1", kind: "ride", commute: true, name: "To work", time: 1200, load: 11, dist: 6000, hr: 110 }] };
+  p.readiness = { date: today, at: Date.now(), score: 80, band: "go", reasons: [], by: "rules" };
+  p.adaptedOn = today;
+  s.set("watts:plan", JSON.stringify(p));
+  s.set("watts:ride:" + today, JSON.stringify(trace));
+  s.set(`watts:lift:${today}:c1`, JSON.stringify({ step: 30, h: [100, 105, 110, 120, 118, 0], v: [5, 5, 5, 5, 5, 0] }));
+  for (const at of ["today", "day/" + today]) {
+    r = await me(at);
+    const d = r.workout.done;
+    assert(d.debrief.moments.length && r.workout.graph.pins.length === d.debrief.moments.length && r.workout.graph.pins.every((y) => y.x >= 0 && y.x <= 1) && new Set(r.workout.graph.pins.map((y) => y.x)).size > 1, at + ": the debrief's moments, each with its pin");
+    assert(d.debrief.reps.rows.length === 2 && d.debrief.reps.rows.every((y) => y.bar > 0 && y.bar <= 1) && /What went well/.test(d.debrief.ask) && d.debrief.tip, at + ": rep by rep, a tip and the question for the coach");
+    assert(d.figures.length === 4 && d.result.score.detail.includes("steps 96%") && d.result.hint === "9.4 · RPE 6" && d.result.title === "Score", at + ": its figures and how the score came about");
+    assert(r.also.hint === "To work · 20 min" && !r.also.open && r.others[0].tag === "Commute" && r.others[0].share && r.others[0].offer.button === "Swap", at + ": the commute, folded");
+    assert(!/undefined|NaN|\[object/.test(JSON.stringify(r)), at + ": plain words");
+  }
+  assert(r.actions.map((y) => y.title).join() === "Go deeper,Share,Not this workout?" && r.actions[0].open.startsWith("/coach?ask="), "the day's rows in the page's order");
+  r = await me("today");
+  assert(r.tip && r.tip.stills.length === 4 && !r.instead && !r.change, "stretches that fit after a ride");
+  assert(r.week.days.find((y) => y.today).score === "9.4" && r.week.days.find((y) => y.today).more === 1, "the week has the score and that there was more");
+  r = await me("today", "POST", { do: "unmatch", date: today });
+  assert(r.status === 200 && r.workout && !r.workout.done, "off the plan again");
+}
+{
+  const { pulseData } = await import("./src/watts/graphdata.js");
+  const g = pulseData({ step: 30, h: [100, 0, 120, 140], v: [3, 0, 3.2, 3.1] }, true);
+  assert(g.hr.length === 3 && g.pace.length === 3 && g.beats.length === 3 && g.beats[0].y === 0 && g.minutes[0].text === "0", "a session's own graph, pauses left out");
+  assert(pulseData(null) === null && pulseData({ step: 30, h: [0, 90] }) === null, "too little to draw");
+}
+
 // ---- the plan and its days ----
 {
   fresh();
-  const words = (x) => !/[<>]|undefined|NaN|\[object|\d{4}-\d\d-\d\d/.test(JSON.stringify(x, (k, y) => (k === "date" || k === "send" ? undefined : y)));
+  const words = (x) => !/[<>]|undefined|NaN|\[object|\d{4}-\d\d-\d\d/.test(JSON.stringify(x, (k, y) => (["date", "send", "open", "share", "library"].includes(k) ? undefined : y)));
   r = await me("plan");
   assert(r.state === "plan" && r.weeks.length === plan().weeks.length && r.weeks.filter((x) => x.current).length === 1 && Math.max(...r.weeks.map((x) => x.height)) === 100 && r.goal.name && r.stats.length >= 2, "the plan: every week, one of them now");
   const cur = r.weeks.find((x) => x.current), lines = r.weeks.flatMap((x) => x.lines);
@@ -186,7 +237,8 @@ for (const [id, sport, thr] of [["ss-2x20", "ride", { ftp: 250 }], ["ss-2x20", "
   assert(r.head.title === "Rest day" && !r.actions.length && !r.move.length, "a day outside the plan can't be changed");
   r = await me("plan", "POST", { do: "sync" });
   assert(r.status === 200 && r.state === "plan" && r.offers.some((o) => /synced up to/.test(o.text)), "sent to the calendar");
-  assert((await me("plan", "POST", { do: "end" })).status === 400, "the app can't end the plan");
+  assert((await me("plan", "POST", { do: "end" })).status === 400 && r.actions.find((x) => x.button === "End").open === "/plan", "the app can't end the plan: that's on the website");
+  assert(r.now.days.length === 7 && r.menu.length === 4 && r.menu.every((x) => x.open.startsWith("/plan/")), "this week as on Today, and the pencil's menu");
   // The season simulator: asking changes nothing, applying does, and it can be undone.
   const was = s.get("watts:plan");
   r = await me("season");
@@ -220,10 +272,114 @@ for (const [id, sport, thr] of [["ss-2x20", "ride", { ftp: 250 }], ["ss-2x20", "
     p.extras = { ...p.extras, [x.date]: [{ id: "c1", kind: "ride", commute: true, name: "To work", time: 1200, load: 11 }] };
     s.set("watts:plan", JSON.stringify(p));
     r = await me("day/" + x.date);
-    assert(r.workout.done.score === "8.2" && r.actions[0].send.do === "unmatch" && r.others.some((o) => o.offer?.button === "Swap") && words(r), "a finished day: its score, and which ride counts");
+    assert(r.workout.done.score === "8.2" && r.actions.some((y) => y.send.do === "unmatch") && r.others.some((o) => o.offer?.button === "Swap") && words(r), "a finished day: its score, and which ride counts");
   }
 }
 await settle();
+
+// ---- the coach chat ----
+{
+  const p0 = fresh(), words = (x) => !/[<>]|undefined|NaN|\[object|\d{4}-\d\d-\d\d/.test(JSON.stringify(x, (k, y) => (k === "date" || k === "photo" ? undefined : y)));
+  assert(p0 && (await me("coach")).state === "none", "without an AI there's no coach, and the app is told so");
+  const chat = () => JSON.parse(s.get("watts:chat") || "[]"), set = (m) => s.set("watts:chat", JSON.stringify(m)), last = () => r.messages.at(-1);
+  let says = "**Rest** is part of it:\n\n- ride *easy*\n- sleep\n\n2. eat <b>", asked = 0;
+  env.AI = { run: async () => { asked++; if (says instanceof Error) throw says; return { response: says }; } };
+  r = await me("coach");
+  assert(r.state === "plan" && !r.messages.length && r.empty && r.suggestions.length > 3 && r.about.length === 2 && !r.waiting && words(r), "an empty chat: what to ask");
+  r = await me("coach", "POST", { do: "ask", text: "How is my week?", cid: "abc123" });
+  const [q, a] = r.messages;
+  assert(r.messages.length === 2 && q.mine && q.lines[0].words[0].text === "How is my week?" && !a.mine && a.cid === "abc123" && !a.error && !r.problem && asked, "a question and its answer");
+  assert(JSON.stringify(a.lines) === JSON.stringify([{ mark: "", words: [{ text: "Rest", bold: true }, { text: " is part of it:" }] }, { mark: "•", words: [{ text: "ride " }, { text: "easy", italic: true }] }, { mark: "•", words: [{ text: "sleep" }] }, { mark: "2.", words: [{ text: "eat <b>" }] }]), "written as the website writes it");
+  const n0 = asked;
+  assert((await me("coach", "POST", { do: "ask", text: "How is my week?", cid: "abc123" })).messages.length === 2 && asked === n0 && (await me("coach/reply?cid=abc123")).done && !(await me("coach/reply?cid=zzz999")).done && !(await me("coach/reply")).done, "sent twice, it's answered once");
+  r = await me("coach", "POST", { do: "ask", text: " ", cid: "empty01" });
+  assert(r.problem && r.messages.length === 2, "a message that isn't taken: why, and it isn't in the chat");
+  says = new Error("down");
+  r = await me("coach", "POST", { do: "ask", text: "Again?", cid: "fail01" });
+  assert(last().error && last().retry === "Again?" && !r.problem && words(last()), "a failed answer can be asked again");
+  says = "Here you go.";
+  r = await me("coach", "POST", { do: "ask", text: "Again?", cid: "fail01", retry: 1 });
+  assert(r.messages.length === 4 && !last().error && !last().retry, "and then takes the place of the failed one");
+  set([...chat(), { role: "user", text: "Still there?", cid: "wait01", at: new Date().toISOString() }]);
+  assert((await me("coach")).waiting === "wait01", "still being answered");
+  set([...chat().slice(0, -1), { role: "user", text: "Still there?", cid: "wait01", at: new Date(Date.now() - 6e5).toISOString() }]);
+  r = await me("coach");
+  assert(!r.waiting && last().error && last().retry === "Still there?", "never answered: ask again");
+  set([{ role: "user", text: "", photo: "data:image/jpeg;base64,AAAA", cid: "photo1", at: new Date(Date.now() - 6e5).toISOString() }]);
+  r = await me("coach");
+  assert(r.messages[0].photo && !r.messages[0].lines.length && last().error && !("retry" in last()), "a photo has to be sent again");
+
+  // previews
+  const steps = [{ d: 600, from: 50, to: 70, label: "Warm-up" }, { d: 1200, p: 90, label: "Z3" }], at = new Date().toISOString();
+  const draft = (cid, more) => ({ role: "model", text: "Check it.", cid, at, draft: { status: "pending", from: "coach", kind: "ride", name: "Tempo 20", date: addDays(today, 2), steps, ftp: 250, ...more } });
+  set([draft("card01", {}), draft("card02", { question: "How many rounds?" }), draft("card03", { kind: "gym", gym: "strength", from: "photo", min: 40, date: addDays(today, -3), items: [{ id: "push-up", n: "Push-up", dose: "3 × 10", note: "" }, { n: "Row", dose: "3 × 8", note: "slow", other: true, said: "irklas" }] }), draft("card04", { status: "saved", savedText: "It's done." })]);
+  r = await me("coach");
+  const cards = r.messages.map((m) => m.card);
+  assert(cards[0].graph.blocks.length === 2 && cards[0].steps.length === 2 && cards[0].days.length === 28 && cards[0].days[0].day === "Today" && cards[0].days[1].day === "Tomorrow" && cards[0].date === addDays(today, 2) && cards[0].say && words(r), "a preview: graph, steps and the days it can go on");
+  assert(cards[1].status === "pending" && !cards[1].days.length && /question/.test(cards[1].say), "asked something first: no day to pick yet");
+  assert(cards[2].date === today && cards[2].exercises[0].id === "push-up" && cards[2].exercises[1].said === "irklas" && cards[2].text === "Strength · 40 min", "a session from a photo, whose day has passed");
+  assert(cards[3].saved.endsWith("Saved") && cards[3].more === "It's done." && !cards[3].days.length, "a saved one");
+  r = await me("coach", "POST", { do: "save", id: "card01", date: addDays(today, -9) });
+  assert(r.messages[0].card.status === "pending" && r.messages[0].card.error && !r.messages[1].card.error, "a day that can't be: said on that preview");
+  r = await me("coach", "POST", { do: "save", id: "card01", date: addDays(today, 3) });
+  assert(r.messages[0].card.status === "saved" && allSessions(plan()).some((x) => x.date === addDays(today, 3) && workoutById(x.workoutId)?.name === "Tempo 20"), "saved on the day that was picked");
+  r = await me("coach", "POST", { do: "cancel", id: "card02" });
+  assert(r.messages[1].card.status === "cancelled" && (await me("coach", "POST", { do: "cancel", id: "nope" })).status === 409, "dropped");
+  assert((await me("coach", "POST", { do: "sing" })).status === 400, "and nothing else");
+  r = await me("coach", "POST", { do: "clear" });
+  assert(r.state === "plan" && !r.messages.length && !chat().length, "cleared");
+  delete env.AI;
+}
+await settle();
+
+// ---- settings, and what's kept about an exercise ----
+{
+  r = await me("settings");
+  const rows = r.groups.flatMap((g) => g.rows), find = (name) => rows.find((x) => x.name === name);
+  assert(r.state === "plan" && r.who.includes("Intervals.icu") && rows.every((x) => x.open.startsWith("/") && (x.button ? x.text : x.value)), "settings: each with its value and where to change it");
+  const page = await (await ask("/settings", { headers: { cookie } })).text();
+  for (const x of rows.filter((x) => x.value)) assert(page.includes(`<details class="stepsx" id="${x.open.split("#")[1]}"><summary><span>${x.name}</span>`), `${x.name} is there on the website`);
+  assert(find("Run targets") && r.groups.map((g) => g.title).join() === "Training,App,Connections,Owner", "in the website's groups");
+  s.set("watts:weights", JSON.stringify({ goblet: [{ d: addDays(today, -6), t: 0, s: [[8, 17.5], [8, 17.5]] }] }));
+  r = await me("exercise/goblet");
+  assert(r.state === "plan" && r.sessions.length && r.sessions.every((x) => x.name && x.open.startsWith("/workouts/session/")) && r.last.length === 1 && r.last[0].text.includes("17.5"), "an exercise: your last times and the sessions with it");
+  assert((await me("exercise/nothing")).status === 404, "and only the ones there are");
+}
+
+// ---- notifications on the phone ----
+const phone = "ab".repeat(32), subs = () => JSON.parse(s.get("watts:push") || "{}").subs || [];
+{
+  assert((await me("push")).ready === false && (await me("push", "POST", { do: "on", platform: "ios", token: phone })).status === 409 && !subs().length, "without Apple's key nothing can be turned on");
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  Object.assign(env, { APNS_KEY: privateKey.export({ type: "pkcs8", format: "pem" }).replace(/\n/g, " "), APNS_KEY_ID: "KEY1234567", APNS_TEAM_ID: "TEAM123456" });
+  r = await me("push");
+  assert(r.ready && !r.on && r.groups.flatMap((g) => g.rows).length === 13 && r.groups[0].rows.filter((x) => x.on).map((x) => x.id).join() === "change", "off, with the website's kinds");
+  for (const bad of [{ token: "../x" }, { token: phone, platform: "android" }, { token: 5 }]) assert((await me("push", "POST", { do: "on", platform: "ios", ...bad })).status === 409, "only an iPhone's address");
+  r = await me("push", "POST", { do: "on", platform: "ios", token: phone });
+  await me("push", "POST", { do: "on", platform: "ios", token: phone });
+  assert(r.on && subs().length === 1 && subs()[0].endpoint === "apns:" + phone && (await me("settings")).groups[1].rows[0].value === "3 of 13 on", "on, once");
+  const sent = [];
+  apple = (url, init) => (sent.push({ url, ...init }), url.includes("sandbox") ? new Response(null, { status: 200 }) : Response.json({ reason: "BadDeviceToken" }, { status: 400 }));
+  r = await me("push", "POST", { do: "test" });
+  const [head, claims, sig] = sent[1].headers.authorization.replace("bearer ", "").split("."), said = JSON.parse(sent[1].body);
+  assert(r.message && sent.length === 2 && sent[1].url === "https://api.sandbox.push.apple.com/3/device/" + phone, "an app put there by Xcode has its address at Apple's other server");
+  assert(verify("sha256", Buffer.from(head + "." + claims), { key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(sig, "base64url")) && JSON.parse(Buffer.from(head, "base64url")).kid === "KEY1234567" && JSON.parse(Buffer.from(claims, "base64url")).iss === "TEAM123456", "signed with the key, also when it lost its line breaks");
+  assert(said.aps.alert.title === "It works" && said.body.path === "/" && sent[1].headers["apns-topic"] === "cc.wattsnext.app", "with its page to open");
+  r = await me("push", "POST", { do: "kinds", on: "best,done,nothing", hour: 19 });
+  assert(r.groups.flatMap((g) => g.rows).filter((x) => x.on).map((x) => x.id).join() === "done,best" && r.hour === 19 && (await me("push", "POST", { do: "kinds" })).status === 400, "which kinds, and the hour");
+  sent.length = 0;
+  assert((await deliver(env, "done", "k1", { title: "Done", body: "Score: 9", path: "/", tag: "done" })) && !(await deliver(env, "week", "k2", { title: "Week", body: "x", path: "/", tag: "week" })) && sent.length === 2, "the coach's messages reach the phone, the kinds it wants");
+  apple = () => Response.json({ reason: "InvalidProviderToken" }, { status: 403 });
+  assert((await me("push", "POST", { do: "test" })).status === 409 && subs().length === 1, "our key turned down: the phone stays on the list");
+  apple = () => Response.json({ reason: "Unregistered" }, { status: 410 });
+  assert((await me("push", "POST", { do: "test" })).status === 409 && !subs().length && !(await me("push")).on, "the app gone from the phone: off the list");
+  await me("push", "POST", { do: "on", platform: "ios", token: phone });
+  await me("push", "POST", { do: "on", platform: "ios", token: "cd".repeat(32) });
+  assert(subs().length === 1 && subs()[0].endpoint.endsWith("cd"), "a new address takes the old one's place");
+  assert(!(await (await ask("/settings", { headers: { cookie } })).text()).includes("apns:"), "the website's card is about browsers");
+  assert(!(await me("push", "POST", { do: "off" })).on && !subs().length, "and off");
+  await me("push", "POST", { do: "on", platform: "ios", token: phone });
+}
 
 // ---- other riders, and signing out ----
 who = "i2";
@@ -234,6 +390,7 @@ r = await other("today");
 assert(r.status === 403 && r.state === "consent", "a new rider agrees to the terms first");
 r = await me("session", "DELETE");
 assert(r.ok && (await me("today")).status === 401, "signed out: the token is no good any more");
+assert(!subs().length, "and the phone gets no more messages");
 await settle();
 console.log(`all ${n} app tests passed`);
 process.exit(0);

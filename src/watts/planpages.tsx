@@ -169,6 +169,20 @@ function PlanBars({ plan, today }: { plan: any; today: string }) {
   );
 }
 
+/** The pencil's menu. now: the plan is running. */
+export const planMenu = (now: boolean, run: boolean) => [
+  ...(now ? [{ name: "This week only", text: `Other ${run ? "running" : "riding"} time, just this week`, open: "/plan/thisweek" }] : []),
+  { name: "Your usual week", text: `Days and hours you normally ${run ? "run" : "ride"}`, open: "/plan/week" },
+  { name: "Strength and mobility", text: "Your coach's days, or planned here", open: "/plan/strength" },
+  { name: "New plan", text: "Start over with a new goal", open: "/plan/new" },
+];
+export const dailyText = (plan: any) =>
+  `Each morning (and after a check-in or a new ride) the plan adapts to how you are. ${
+    plan.aiDaily
+      ? "Now: the AI coach decides, from your readiness, check-in, recent rides and the coming week. Every change is checked against the training rules, and when the AI can't answer, the rules adapt instead."
+      : "Now: the training rules decide, from your readiness score."
+  }`;
+
 // One row of the Plan list: status mark, day, what, its kind, and time · load.
 const rowClass = (d: string, today: string, extra = "") => [extra, d < today ? "past" : "", d === today ? "today" : ""].filter(Boolean).join(" ");
 
@@ -270,24 +284,12 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
             </svg>
           </summary>
           <div class="mlist">
-            {cur ? (
-              <a href={`${base}/plan/thisweek`}>
-                <b>This week only</b>
-                <span>Other {run ? "running" : "riding"} time, just this week</span>
+            {planMenu(!!cur, run).map((x) => (
+              <a href={base + x.open}>
+                <b>{x.name}</b>
+                <span>{x.text}</span>
               </a>
-            ) : null}
-            <a href={`${base}/plan/week`}>
-              <b>Your usual week</b>
-              <span>Days and hours you normally {run ? "run" : "ride"}</span>
-            </a>
-            <a href={`${base}/plan/strength`}>
-              <b>Strength and mobility</b>
-              <span>Your coach's days, or planned here</span>
-            </a>
-            <a href={`${base}/plan/new`}>
-              <b>New plan</b>
-              <span>Start over with a new goal</span>
-            </a>
+            ))}
           </div>
         </details>
         <script dangerouslySetInnerHTML={{ __html: MENU_JS }} />
@@ -394,12 +396,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
       <ChangeLog plan={plan} today={today} />
       {ai && !run ? (
         <Fold name="Daily adjustments" hint={plan.aiDaily ? "AI coach" : "Training rules"}>
-          <p class="note mt-0">
-            Each morning (and after a check-in or a new ride) the plan adapts to how you are.{" "}
-            {plan.aiDaily
-              ? "Now: the AI coach decides, from your readiness, check-in, recent rides and the coming week. Every change is checked against the training rules, and when the AI can't answer, the rules adapt instead."
-              : "Now: the training rules decide, from your readiness score."}
-          </p>
+          <p class="note mt-0">{dailyText(plan)}</p>
           <form method="post" action={`${base}/plan/daily`} data-busy={plan.aiDaily ? undefined : JSON.stringify(BUSY_DAILY)}>
             <input type="hidden" name="ai" value={plan.aiDaily ? "0" : "1"} />
             <button class="ghost small" type="submit">
