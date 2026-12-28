@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { Extra, GymCard, Offer, PulseData, Send } from "../../src/watts/apptypes";
 import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
-import { Card, Fold, Row, T } from "./parts";
+import { Button, Card, Fold, Row, T } from "./parts";
 import { EffectBars } from "./score";
 import { SportSign } from "./sign";
 import { still } from "./stills";
@@ -101,15 +101,23 @@ export function Besides({ title, gym = [], others, also, shown = false, ...act }
   );
 }
 
-/** Something that would do good today, offered and not planned. The ✕ puts it away for the day; until you leave, Undo stands in its place. */
+/** Something that would do good today, offered and not planned. The ✕ puts it away for the day; until you leave, its place says what was hidden and brings it back. */
 export function Tip({ of, title, ...act }: { of?: GymCard | null; title: string } & Act) {
-  const [hid, setHid] = useState(false), { send, busy } = act;
-  if (!of) return hid ? <Row button="Undo" onPress={() => { setHid(false); send({ do: "showtip" }); }} disabled={busy}>Hidden for today.</Row> : null;
+  const t = useTheme(), [hid, setHid] = useState<GymCard | null>(null), { send, busy } = act;
+  if (!of) return hid ? (
+    <Card style={{ marginTop: 8, marginBottom: 24, flexDirection: "row", alignItems: "center", gap: 16, paddingVertical: 14 }}>
+      <View style={{ flex: 1 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}><SportSign s={hid.sign} color={t.muted} size={19} /><T kind="strong" style={{ flexShrink: 1, fontWeight: "700" }}>{hid.name} is hidden for today</T></View>
+        <T kind="small" style={{ marginTop: 2 }}>No more suggestions like this today. The next one can come tomorrow.</T>
+      </View>
+      <Button label="Show again" onPress={() => { setHid(null); send({ do: "showtip" }); }} disabled={busy} />
+    </Card>
+  ) : null;
   return (
     <View style={{ marginTop: 8, marginBottom: 24 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <T kind="small">{title}</T>
-        <Pressable onPress={() => { setHid(true); send({ do: "hidetip" }); }} disabled={busy} accessibilityRole="button" accessibilityLabel={`Hide ${of.name} for today`} style={({ pressed }) => ({ width: 44, height: 44, marginRight: -14, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+        <Pressable onPress={() => { setHid(of); send({ do: "hidetip" }); }} disabled={busy} accessibilityRole="button" accessibilityLabel={`Hide ${of.name} for today`} style={({ pressed }) => ({ width: 44, height: 44, marginRight: -14, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
           <T kind="small" style={{ fontSize: 14 }}>✕</T>
         </Pressable>
       </View>

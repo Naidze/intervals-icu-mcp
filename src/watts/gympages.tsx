@@ -532,11 +532,14 @@ export const GymTip = ({ base, title, tip: { s, why }, kit, hide }: { base: stri
   );
 };
 
-/** In its place right after the ✕. */
-export const TipHidden = ({ base }: { base: string }) => (
-  <form class="cardfoot tipoff" id="tip" method="post" action={`${base}/tip`}>
-    <span role="status">Hidden for today.</span>
-    <button class="ghost small" type="submit" name="do" value="show">Undo</button>
+/** In its place right after the ✕: what was hidden, for how long, and the way back. */
+export const TipHidden = ({ base, s }: { base: string; s: GymSession }) => (
+  <form class="gymcard tipoff" id="tip" method="post" action={`${base}/tip`}>
+    <span role="status">
+      <b><SportIcon s={s.kind} />{s.n} is hidden for today</b>
+      <small>No more suggestions like this today. The next one can come tomorrow.</small>
+    </span>
+    <button class="ghost small" type="submit" name="do" value="show">Show again</button>
   </form>
 );
 

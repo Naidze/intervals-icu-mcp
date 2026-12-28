@@ -275,7 +275,7 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
         </>
       )}
       {lesson ? <LessonCard base={base} lesson={lesson} run={prefs.sport === "run"} /> : daily ? <DailyCard base={base} daily={daily} /> : null}
-      {gs && state.tipOff === today ? (url?.searchParams?.get("tip") === "off" ? <TipHidden base={base} /> : null) : gs ? <GymTip base={base} title={w && !doneIt ? "Also today, if you like" : "If you like"} tip={{ s: gs, why: gym!.why }} kit={kit} hide /> : null}
+      {gs && state.tipOff === today ? (url?.searchParams?.get("tip") === "off" ? <TipHidden base={base} s={gs} /> : null) : gs ? <GymTip base={base} title={w && !doneIt ? "Also today, if you like" : "If you like"} tip={{ s: gs, why: gym!.why }} kit={kit} hide /> : null}
       {done.length ? (
         <section class="rsec">
           <p class="eyebrow">Done today</p>

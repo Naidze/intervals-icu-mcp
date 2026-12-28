@@ -2978,7 +2978,9 @@ assert(html.includes('action="/watts-next/login"'), "session is gone after sign-
   for (const kit of [null, ["roller"]]) assert(mobilityMessage(P(null), d, kit).path === "/workouts/session/" + id(null, {}, kit) && mobilityMessage(P(did), d, kit).path === "/workouts/session/" + id(did, {}, kit), "the evening notification offers the same session as Today");
   assert(!mobilityMessage(P(null, { tipOff: d }), d), "no evening notification about the one hidden on Today");
   h = await page(P(did, { ...R(null), tipOff: d }));
-  assert(!h.includes("If you like") && !h.includes("Hidden for today"), "a hidden card leaves nothing behind");
+  assert(!h.includes("If you like") && !h.includes("hidden for today"), "a hidden card leaves nothing behind");
+  h = await page(P(did, { ...R(null), tipOff: d }), { url: new URL("https://x.test/w/?tip=off") });
+  assert(h.includes("Hips after the ride is hidden for today") && h.includes("Show again"), "right after the ✕: which one was hidden, and the way back");
 }
 
 // No pinch or double-tap zoom and no overscroll bounce on phones; inputs at 16px so iOS doesn't zoom on focus.
@@ -5076,7 +5078,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     r = await post("/watts-next/tip", { do: "hide" });
     assert(r.status === 303 && r.headers.get("location").endsWith("/?tip=off#tip") && JSON.parse(store.get("watts:suggest")).tipOff === today, "suggest: hidden for today");
     html = await show("?tip=off");
-    assert(html.includes("Hidden for today.") && html.includes('value="show"') && !/if you like/i.test(html) && !(await show()).includes('id="tip"'), "suggest: Undo right after, then nothing");
+    assert(html.includes("is hidden for today") && html.includes('value="show"') && !/if you like/i.test(html) && !(await show()).includes('id="tip"'), "suggest: Undo right after, then nothing");
     await post("/watts-next/tip", { do: "show" });
     assert(!("tipOff" in JSON.parse(store.get("watts:suggest"))) && /if you like/i.test(await show()), "suggest: Undo brings it back");
   }

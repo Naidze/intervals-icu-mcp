@@ -75,7 +75,7 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
       getIcuSnap(env, today),
       plan ? guideFor({ plan }) : null,
       // Only read when Today has stretches to offer (left out like the debrief while the first update runs).
-      plan && !updating && mobilityTip(plan, today, null) ? loadKit(env).catch(() => null) : null,
+      plan && !updating && mobilityTip({ ...plan, tipOff: undefined }, today, null) ? loadKit(env).catch(() => null) : null,
       loadLearn(env),
       plan && !updating ? waitingTest(env, plan, today).catch(() => null) : null,
       // Riders with a key of their own have nothing to hear.

@@ -309,7 +309,9 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   const others = sessionsOn(plan, today);
   // Once the day's training is done, and on rest days: short stretches that fit. Not while the first update runs: the page reloads after it.
   const tip = updating ? null : mobilityTip(plan, today, kit);
-  const Tip = () => (tip ? <GymTip base={base} title="If you like" tip={tip} kit={kit} hide /> : q("tip") === "off" && plan.tipOff === today ? <TipHidden base={base} /> : null);
+  // Right after it was hidden: which one it was.
+  const hid = !updating && q("tip") === "off" && plan.tipOff === today ? mobilityTip({ ...plan, tipOff: undefined }, today, kit) : null;
+  const Tip = () => (tip ? <GymTip base={base} title="If you like" tip={tip} kit={kit} hide /> : hid ? <TipHidden base={base} s={hid.s} /> : null);
 
   // ----- readiness and check-in (Morning) -----
   const c = r?.checkin;
