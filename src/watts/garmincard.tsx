@@ -90,7 +90,7 @@ function History({ base, link, today }: { base: string; link: any; today: Day })
 const Tile = ({ children }: { children: any }) => (
   <div class="gtile">
     <img src="/watts-next/garmin-connect.png" width="88" height="88" alt="Garmin Connect" />
-    <p class="m-0">{children}</p>
+    <div>{children}</div>
   </div>
 );
 
@@ -103,9 +103,9 @@ export function GarminConnect({ base, owner, got, today, url }: { base: string; 
         {flash}
         <Tile>
           <b>Garmin Connect™</b>
-          <span class="note block m-0">New sleep, HRV, Body Battery and activities come in by themselves.</span>
+          <small>Sign in at Garmin and choose what to share.</small>
+          <a class="btn ghost small" href={`${base}/garmin/connect`} aria-label="Connect Garmin">Connect</a>
         </Tile>
-        <ActRow title="Connect Garmin" sub="Sign in on Garmin's own page and choose what to share." button="Connect" href={`${base}/garmin/connect`} label="Connect Garmin" />
       </>
     );
   const last = got?.days[0], acts = (got?.days || []).flatMap(([, r]) => Object.values<any>(r.acts || {})).sort((a, b) => b.start - a.start), device = acts.find((a) => a.device)?.device;
@@ -114,21 +114,21 @@ export function GarminConnect({ base, owner, got, today, url }: { base: string; 
     <>
       {flash}
       <Tile>
-        <b>{link.paused ? "Garmin Connect™ is paused" : "Connected to Garmin Connect™"}</b>
-        <span class="note block m-0">{last ? `Latest data: ${dayLabel(last[0])}${device ? `, ${garminName(device)}` : ""}` : link.paused ? "Nothing new comes in" : "Waiting for your next sync"}</span>
+        <b>Garmin Connect™</b>
+        <small>{last ? <>Latest data: {dayLabel(last[0])}{device ? <><br />{garminName(device)}</> : null}</> : link.paused ? "Paused: nothing new comes in" : "Waiting for your next sync"}</small>
       </Tile>
       {missing.length ? <p class="note">You didn't share {missing.join(" and ")} on Garmin's page. To change that, disconnect and connect again.</p> : null}
       {last || link.paused ? null : <p class="note">Garmin sends data when your watch or bike computer syncs. Until then your numbers come from where they do today.</p>}
       {link.paused ? null : <History base={base} link={link} today={today} />}
       {link.paused ? (
-        <ActRow title="Turn Garmin back on" sub="New data comes in again with your next sync. What Garmin sent while it was paused isn't added." button="Resume" action={`${base}/garmin/resume`} label="Resume Garmin" />
+        <ActRow title="Turn it back on" sub="From your next sync. What came while it was paused isn't added." button="Resume" action={`${base}/garmin/resume`} label="Resume Garmin" />
       ) : (
-        <ActRow title="Pause Garmin" sub={`New data stops coming in, and what's here stays. Like all Garmin data, each day is kept for ${KEEP_DAYS} days.`} button="Pause" action={`${base}/garmin/pause`} label="Pause Garmin" />
+        <ActRow title="Pause new data" sub={`What's here stays, each day for ${KEEP_DAYS} days.`} button="Pause" action={`${base}/garmin/pause`} label="Pause Garmin" />
       )}
       <form class="actrow" method="post" action={`${base}/garmin/disconnect`} onsubmit={`return confirm(${JSON.stringify(`Disconnect Garmin and delete its data? ${GONE} ${STAYS} ${FOREVER}`)})`}>
         <span>
           <b>Disconnect and delete</b>
-          <small>Deletes everything Garmin sent, and the times and scores that came only from it. Your plan and finished workouts stay. This can't be undone.</small>
+          <small>Deletes what Garmin sent and the scores that came only from it. Your plan stays. Can't be undone.</small>
         </span>
         <button class="ghost small" type="submit" aria-label="Disconnect Garmin and delete its data">
           Disconnect

@@ -478,10 +478,23 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  margin: 4px 0 16px;
+  margin: 6px 0 18px;
 }
 .gtile img {
   flex: none;
   width: 88px;
   height: 88px;
+}
+.gtile b {
+  display: block;
+  font-weight: 600;
+}
+.gtile small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.gtile .btn {
+  margin-top: 8px;
 }
