@@ -49,8 +49,9 @@ export function privacyPage(base: string, home: string | null = null) {
           ["What it's used for", "Only to coach you: to match and score your sessions, show how ready you are, and adjust your plan. It's never sold, used for advertising, shown to other riders or used to train AI models."],
           ["What Watts Next sends to Garmin", "Your planned workouts, so they show in your Garmin calendar and on your device, if you allow that on Garmin's page."],
           ["Who else handles it", "Cloudflare, which stores it and runs the free AI models, and Anthropic if you add your own Anthropic key. The AI gets a summary of your recent sessions and recovery numbers to coach you."],
-          ["How long it's kept", "What Garmin sent is kept for up to 60 days and isn't in the backups. The access Garmin gives is encrypted, and kept until you disconnect."],
-          ["Disconnecting", "You can disconnect at any time, in Watts Next or in your Garmin account. That deletes the connection and everything Garmin sent through it. Deleting your Watts Next data does the same."],
+          ["How long it's kept", "What Garmin sent, and the times, scores and readiness that came only from it, is kept for up to 60 days and isn't in the backups. The access Garmin gives is encrypted, and kept until you disconnect."],
+          ["Pausing", "You can pause the connection in Watts Next. Anything Garmin sends meanwhile is dropped without being read or kept. What's already here stays, for the same 60 days."],
+          ["Disconnecting", "You can disconnect at any time, in Watts Next or in your Garmin account. That deletes the connection, everything Garmin sent through it, and the times, scores and readiness that came only from it. It can't be undone. Your plan and finished workouts stay. Deleting your Watts Next data does the same."],
         ]),
     ],
     [

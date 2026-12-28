@@ -61,9 +61,10 @@ export async function finishGarmin(env: Env, request: Request, athleteId: string
 /** New tokens for old ones. The old refresh token no longer works afterwards, so save what comes back. */
 export const refreshGarmin = (env: Env, refresh: string) => tokenRequest(env, { grant_type: "refresh_token", refresh_token: refresh });
 
-/** Tell Garmin the rider disconnected: it stops sending their data. */
+/** Tell Garmin the rider disconnected: it stops sending their data. Asked twice, because the token is deleted afterwards. */
 export async function endGarminAccess(access: string) {
-  const res = await fetch(API + "/registration", { method: "DELETE", headers: { authorization: "Bearer " + access }, signal: AbortSignal.timeout(WAIT_MS) });
+  const ask = () => fetch(API + "/registration", { method: "DELETE", headers: { authorization: "Bearer " + access }, signal: AbortSignal.timeout(WAIT_MS) });
+  const first = await ask().catch(() => null), res = first?.ok ? first : await ask();
   if (!res.ok) throw new Error(`Garmin didn't end the connection (${res.status}).`);
 }
 

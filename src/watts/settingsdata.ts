@@ -32,7 +32,7 @@ export function settingValues({ env, athlete, owner, isOwner, claudeKey, plan, b
     figure: { value: (body ? (body === "man" ? "Man" : "Woman") : "Not chosen") + (look && look !== "athlete" ? `, ${look}` : "") },
     icu: { value: has ? "Connected" : owner ? "Not answering" : "Not connected", tone: has ? "good" : "warn" },
     garmin: garminOffered(env, isOwner, owner)
-      ? { value: owner.garminLink ? "Connected" : owner.garminKey ? "Key added" : "Not connected", ...good(owner.garminLink || owner.garminKey) }
+      ? { value: owner.garminLink ? (owner.garminLink.paused ? "Paused" : "Connected") : owner.garminKey ? "Key added" : "Not connected", ...good(!owner.garminLink?.paused && (owner.garminLink || owner.garminKey)) }
       : { value: owner?.garminOff ? "Turned off" : owner?.garminKey ? "Added" : "Not added", ...good(owner?.garminKey) },
     claude: { value: claudeKey ? "Claude Haiku 5.5" : "Free models", ...good(claudeKey) },
   } satisfies Record<string, Row | null>;

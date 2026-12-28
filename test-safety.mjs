@@ -108,6 +108,16 @@ const fill = async (env, pre, level) => {
     await a.USERS.delete(k);
   }
 
+  // Nor what the plan worked out from it (src/watts/garminplan.ts).
+  {
+    const c = await newEnv(), plan = { weeks: [{ sessions: [{ date: "2026-12-20", status: "done", actual: { sent: true, time: 3600, ids: ["garmin-1"] } }] }] };
+    await c.USERS.put("watts:plan", JSON.stringify(plan));
+    await backupStep(c, noFail, day("2026-12-24"));
+    assert((await c.USERS.get("watts:plan")).includes("garmin-1"), "backing up doesn't change the plan");
+    await restore(c, "backup:owner:2026-12-24");
+    assert((await c.USERS.get("watts:plan")) === '{"weeks":[{"sessions":[{"date":"2026-12-20","status":"done"}]}]}', "a restored plan has the session done, without Garmin's figures");
+  }
+
   // Over newer data, and back again.
   await a.USERS.put("watts:u:i2:plan", '{"level":"newer"}');
   await a.USERS.put("watts:u:i2:kit", '["mat"]');

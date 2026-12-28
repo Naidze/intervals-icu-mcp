@@ -16,6 +16,7 @@ import type { Env } from "../types.js";
 import { allRiders } from "./riders.js";
 import { TABLES, withTables, type Place, type Table } from "./schema.js";
 import { readRows, stamp } from "./store.js";
+import { withoutSent } from "../watts/garminplan.js";
 
 const KEEP_DAILY = 7, KEEP_WEEKLY = 28; // days
 const PER_RUN = 3; // riders per hourly run: a free plan run has little computing time and 50 database queries
@@ -81,6 +82,11 @@ async function read(db: D1Database, rider: string): Promise<Copy> {
     ]),
   );
   const cols = (t: Table) => [...TABLES[t].slice(1), "data", "updated_at", "expires_at"];
+  // A plan without what was worked out from Garmin's data, for the same reason as `except` above.
+  for (const r of res[1 + PARTS.findIndex((p) => p.table === "plans")].results) {
+    const plan = r.data.includes('"sent":true') && withoutSent(JSON.parse(r.data));
+    if (plan) r.data = JSON.stringify(plan);
+  }
   return { v: 1, rider, at: stamp(), who: res[0].results[0] || null, rows: Object.fromEntries(PARTS.map((p, i) => [p.table, res[i + 1].results.map((r) => cols(p.table).map((c) => r[c] ?? null))])) };
 }
 
