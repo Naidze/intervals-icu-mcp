@@ -464,3 +464,24 @@
   font-size: 13px;
   color: var(--muted);
 }
+/* Garmin's name under a title (garmincredit.tsx). */
+.srcby {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ridehead .srcby {
+  flex-basis: 100%;
+  margin: 0;
+}
+.gtile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 4px 0 16px;
+}
+.gtile img {
+  flex: none;
+  width: 88px;
+  height: 88px;
+}

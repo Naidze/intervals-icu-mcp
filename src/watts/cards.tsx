@@ -2,6 +2,7 @@
 // effect, strength and other session cards, the Garmin threshold offer, the coach's workout preview and the status
 // marks in plan lists. The logic behind them stays in score.ts, garminready.ts, garminthr.ts and photo.ts.
 
+import { GarminBy, garminName } from "./garmincredit.js";
 import { SportIcon, signOf, type SportSign } from "./sporticon.js";
 import { Debrief, type DebriefData } from "./debriefcard.js";
 import { fuelFor } from "./fuel.js";
@@ -215,7 +216,7 @@ export function rideNumbers(a: any): [string, string][] {
       r.avg ? ["Avg power", `${r.avg} W`] : null,
       r.np ? ["NP", `${r.np} W`] : null,
       r.hr ? [r.maxHr ? `HR · max ${r.maxHr}` : "Heart rate", `${r.hr} bpm`] : null,
-      ["Load", `${a.load} TSS`],
+      a.load || !a.sent ? ["Load", `${a.load} TSS`] : null, // Garmin doesn't send a load
     ] as ([string, string] | null)[]
   ).filter((x): x is [string, string] => !!x);
 }
@@ -228,6 +229,7 @@ export function RideSummary({ s, cards = false }: { s: any; cards?: boolean }) {
       <div class="ridehead">
         <span>Your {r.run ? "run" : "ride"}</span>
         {r.name ? <b>{r.name}</b> : null}
+        {a.sent ? <GarminBy text={garminName(a.device)} /> : null}
       </div>
       <dl class="ridestats">
         {stats.map(([k, v]) => (
@@ -396,6 +398,7 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
               </h2>
               {tag}
             </div>
+            {l.sent ? <GarminBy text={garminName(l.device)} /> : null}
             <p class="ridesum">{bits.join(" · ")}</p>
             <TeLine a={teFor(te, l.start ? { start: l.start } : { name: l.name, ...(run ? { sport: "run" } : ride ? { sport: "ride" } : {}) })} />
             <HrGraph trace={traces?.[l.id || ""]} moving={run || ride} />

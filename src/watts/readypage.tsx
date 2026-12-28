@@ -11,6 +11,7 @@ import { SLEEP_LOW } from "./adapt.js";
 import { FOCUS_TARGET, STRESS_HIGH, hrvVerdict } from "./garminready.js";
 import { thresholdOffer } from "./garminthr.js";
 import { NightRow, OfferCard, ReadyRing } from "./cards.js";
+import { GARMIN_PART, GarminBy } from "./garmincredit.js";
 import { Fold, Hero, HeroStats } from "./pageparts.js";
 import { Raw, type Child } from "./jsx.js";
 import { garminSkeleton } from "./skeleton.js";
@@ -549,6 +550,7 @@ export function readinessPage({ base, athlete, url, owner }: { base: string; ath
     "Readiness",
     <div class="tday">
       <Hero eyebrow={`${day}${when ? ` · ${when}` : ""}`} title={ask ? "How are you today?" : r ? BAND_WORD[r.band] : "Readiness"} side={r && !ask ? <ReadyRing score={r.score} /> : null}>
+        {snap ? <GarminBy text={GARMIN_PART} /> : null}
         {lead ? <p class="lead">{lead}</p> : null}
       </Hero>
       {owner?.garminKept ? <p class="note">{GARMIN_OFF} Readiness goes by Intervals.icu instead. <a href={`${base}/settings#garmin`}>Your key</a></p> : null}

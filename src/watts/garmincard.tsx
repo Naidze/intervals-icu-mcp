@@ -7,6 +7,7 @@ import { dayLabel } from "./days.js";
 import { HISTORY_DAYS } from "./garminlink.js";
 import { KEEP_DAYS } from "./garminplan.js";
 import { dayKey } from "./garminsent.js";
+import { garminName } from "./garmincredit.js";
 import { getSnapshot } from "./garminready.js";
 import { ActRow } from "./layout.js";
 import type { Day, Env } from "../types.js";
@@ -84,6 +85,15 @@ function History({ base, link, today }: { base: string; link: any; today: Day })
   return <ActRow title="Get your last month" sub={sub} button={h ? "Try again" : "Get it"} action={`${base}/garmin/history`} label="Get your last month from Garmin" />;
 }
 
+// Garmin's own picture for its app, unaltered and never under 88 px high (its brand rules); it goes where the connection is
+// made or shown, not in small lists.
+const Tile = ({ children }: { children: any }) => (
+  <div class="gtile">
+    <img src="/watts-next/garmin-connect.png" width="88" height="88" alt="Garmin Connect" />
+    <p class="m-0">{children}</p>
+  </div>
+);
+
 export function GarminConnect({ base, owner, got, today, url }: { base: string; owner: any; got: Received; today: Day; url: URL }) {
   const link = owner.garminLink, err = url.searchParams.get("glinkerr"), said = url.searchParams.get("glink");
   const flash = err ? <p class="err mt-0">{err}</p> : SAID[said!] ? <p class="ok mt-0">{SAID[said!]}</p> : null;
@@ -91,7 +101,11 @@ export function GarminConnect({ base, owner, got, today, url }: { base: string; 
     return (
       <>
         {flash}
-        <ActRow title="Connect Garmin" sub="Sign in on Garmin's own page and choose what to share. New sleep, HRV, Body Battery and activities then come in by themselves." button="Connect" href={`${base}/garmin/connect`} label="Connect Garmin" />
+        <Tile>
+          <b>Garmin Connect™</b>
+          <span class="note block m-0">New sleep, HRV, Body Battery and activities come in by themselves.</span>
+        </Tile>
+        <ActRow title="Connect Garmin" sub="Sign in on Garmin's own page and choose what to share." button="Connect" href={`${base}/garmin/connect`} label="Connect Garmin" />
       </>
     );
   const last = got?.days[0], acts = (got?.days || []).flatMap(([, r]) => Object.values<any>(r.acts || {})).sort((a, b) => b.start - a.start), device = acts.find((a) => a.device)?.device;
@@ -99,10 +113,10 @@ export function GarminConnect({ base, owner, got, today, url }: { base: string; 
   return (
     <>
       {flash}
-      <p class="mt-0 mb-3">
-        <b>{link.paused ? "Paused" : "Connected to Garmin"}</b>
-        <span class="note block m-0">{last ? `Latest data: ${dayLabel(last[0])}${device ? `, Garmin ${device.replace(/^garmin\s+/i, "")}` : ""}` : link.paused ? "Nothing new comes in" : "Waiting for your next sync"}</span>
-      </p>
+      <Tile>
+        <b>{link.paused ? "Garmin Connect™ is paused" : "Connected to Garmin Connect™"}</b>
+        <span class="note block m-0">{last ? `Latest data: ${dayLabel(last[0])}${device ? `, ${garminName(device)}` : ""}` : link.paused ? "Nothing new comes in" : "Waiting for your next sync"}</span>
+      </Tile>
       {missing.length ? <p class="note">You didn't share {missing.join(" and ")} on Garmin's page. To change that, disconnect and connect again.</p> : null}
       {last || link.paused ? null : <p class="note">Garmin sends data when your watch or bike computer syncs. Until then your numbers come from where they do today.</p>}
       {link.paused ? null : <History base={base} link={link} today={today} />}

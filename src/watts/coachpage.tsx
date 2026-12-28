@@ -16,7 +16,8 @@ import { draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, rev
 import { updateRecord } from "./record.js";
 import { loadPlan, otherEvents, savePlan, syncPlan } from "./sync.js";
 import { RUN_BUDGET_MS, runDaily } from "./daily.js";
-import { garminFor } from "./account.js";
+import { garminFor, usesGarmin } from "./account.js";
+import { GARMIN_PART, GarminBy } from "./garmincredit.js";
 import { loadBrain, saveBrain } from "./brain.js";
 import { loadSuggest, saveSuggest, gymToday, suggestInputs, suggestToday } from "./suggest.js";
 import { dailyAnswer, dailyContext } from "./dailycoach.js";
@@ -120,7 +121,7 @@ grow();if(chat.querySelector('.msg'))bottom(false);
 const PHOTO_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1.3-2h6l1.3 2h1.2A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="12.5" r="3.4" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>`;
 const SEND_ICON = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-export async function coachPage({ env, base }: any, plan: any, today: string) {
+export async function coachPage({ env, base, owner }: any, plan: any, today: string) {
   if (!hasCoachAI(env)) {
     return wattsPage(
       base,
@@ -171,6 +172,7 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
           </form>
         ) : null}
       </div>
+      {usesGarmin(owner) ? <GarminBy text={GARMIN_PART} /> : null}
       {/* What the coach is and isn't, behind the (i) by the title, so the chat starts right under it. */}
       <div id="coach-pop" popover class="pop">
         <b>About the coach</b>
