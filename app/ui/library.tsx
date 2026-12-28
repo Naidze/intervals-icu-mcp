@@ -88,7 +88,7 @@ function List({ sport, onSport, layout, onLayout, day, type: first }: { sport: S
   const switchTo = (on: boolean) => { if (on !== moves) { setMoves(on); setType(""); } };
 
   const top = (
-    <View style={{ paddingHorizontal: PAD, paddingTop: 20 }} onLayout={(e) => void (head.current = e.nativeEvent.layout.height)}>
+    <View style={{ paddingHorizontal: PAD, paddingTop: 8 }} onLayout={(e) => void (head.current = e.nativeEvent.layout.height)}>
       <T kind="title" accessibilityRole="header" style={{ marginBottom: 12 }}>Workouts</T>
       <Choice wide value={sport} onPick={onSport} options={SPORTS} signs={SPORTS.map((s) => s[0])} />
       <View style={{ height: 14 }} />
