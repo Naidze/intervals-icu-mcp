@@ -6,8 +6,8 @@
 // It wants a 200 within 30 seconds and sends everything again after any other answer, so data is saved first and
 // answered for afterwards, and saving the same thing twice changes nothing.
 //
-// Read by garminsent.ts. Field names come from Garmin's Health and Activity API documentation as
-// quoted by others; to be checked against the documents in the portal. Locations are never kept.
+// Read by garminsent.ts. Field names: https://apis.garmin.com/tools/apiDocs/wellness-api
+// (checked 2026-12-28). Locations are never kept.
 
 import { permissionList } from "../garmin/connect.js";
 import { DATE_RE, timingSafeEqual } from "../util.js";

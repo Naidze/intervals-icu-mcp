@@ -1,12 +1,12 @@
 // A rider's connection to Garmin (src/garmin/connect.ts): kept on their account record as
-//   garminLink: { user, access, refresh, exp, permissions, at, paused? }   (both tokens encrypted)
+//   garminLink: { user, access, refresh, exp, permissions, at, paused?, history? }   (both tokens encrypted)
 // and, to find the rider when Garmin sends data for its own user id, watts:garmin-user:<Garmin user id> = <athleteId>.
 //
 // What Garmin sent is kept apart from the rest, so that disconnecting can delete all of it:
 //   watts:gday:<date>     one day: { daily, sleep, hrv, stress, vo2, acts: { <activity id>: activity } }
 // It's left out of the backups (src/db/backup.ts), or a copy would outlive the connection.
 
-import { endGarminAccess, refreshGarmin, type GarminTokens } from "../garmin/connect.js";
+import { askHistory, endGarminAccess, HISTORY_TYPES, refreshGarmin, type GarminTokens } from "../garmin/connect.js";
 import { addDays, openSecret, sealSecret } from "../util.js";
 import { isOwner, readAccount, riderPrefix, updateAccount } from "./account.js";
 import { report } from "./alerts.js";
@@ -58,6 +58,21 @@ export async function garminAccess(env: Env, athleteId: string): Promise<string 
   const fresh = await refreshGarmin(env, String(await openSecret(env, link.refresh))), kept = await sealed(env, fresh);
   await updateAccount(env, athleteId, (rec) => (rec.garminLink?.user === link.user ? { ...rec, garminLink: { ...rec.garminLink, ...kept } } : undefined));
   return fresh.access;
+}
+
+export const HISTORY_DAYS = 30;
+/** Ask Garmin for the month before the connection. Kept as history: { at, left, denied? }, left being the types to ask for
+ *  again. Garmin's documents don't say how long a stretch may be; 30 days is what others use. */
+export async function getGarminHistory(env: Env, athleteId: string) {
+  const link = (await readAccount(env, athleteId))?.garminLink;
+  if (!link || link.paused) return;
+  const access = await garminAccess(env, athleteId).catch(() => null), to = Math.floor(Date.now() / 1000);
+  const types: string[] = link.history?.left || HISTORY_TYPES;
+  const got = await Promise.all(types.map(async (t) => ({ t, ...(access ? await askHistory(access, t, to - HISTORY_DAYS * 86400, to) : { got: "later" as const, why: undefined }) })));
+  const left = got.filter((x) => x.got !== "ok" && x.got !== "had"), denied = left.some((x) => x.got === "denied") || undefined;
+  const why = left.map((x) => x.why).filter(Boolean);
+  if (why.length) await report(env, "Asking Garmin for older data", new Error(why.join("; ")));
+  await updateAccount(env, athleteId, (rec) => (rec.garminLink?.user === link.user ? { ...rec, garminLink: { ...rec.garminLink, history: { at: new Date().toISOString(), left: left.map((x) => x.t), denied } } } : undefined));
 }
 
 /** The rider disconnects, or leaves Watts Next: Garmin is told, and everything it sent is deleted. */
