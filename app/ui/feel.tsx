@@ -1,0 +1,62 @@
+// "How do you feel?": a slider with five stops. Letting go saves; the words under it can be tapped too.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { PanResponder, Pressable, View } from "react-native";
+import { type Theme, tier, useTheme } from "../theme";
+import { T } from "./parts";
+
+const THUMB = 30;
+const colour = (t: Theme, n: number) => (n === 5 ? t.accent : tier(t, n));
+export function Feel({ value, words, onPick, disabled }: { value: number | null; words: string[]; onPick: (n: number) => void; disabled: boolean }) {
+  const t = useTheme(), [w, setW] = useState(0), [at, setAt] = useState<number | null>(value);
+  useEffect(() => setAt(value), [value]);
+  // The gesture outlives a drawing of the screen, so it reads what's current from here.
+  const now = useRef({ w, onPick, disabled, at, start: 0 });
+  Object.assign(now.current, { w, onPick, disabled, at });
+  const pan = useMemo(() => {
+    const stop = (x: number) => Math.min(5, Math.max(1, Math.round(((x - THUMB / 2) / (now.current.w - THUMB)) * 4) + 1));
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => !now.current.disabled,
+      onMoveShouldSetPanResponder: (_, g) => !now.current.disabled && Math.abs(g.dx) > Math.abs(g.dy),
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (e) => {
+        now.current.start = e.nativeEvent.locationX;
+        setAt(stop(now.current.start));
+      },
+      onPanResponderMove: (_, g) => setAt(stop(now.current.start + g.dx)),
+      onPanResponderRelease: (_, g) => now.current.onPick(stop(now.current.start + g.dx)),
+      onPanResponderTerminate: () => setAt(null),
+    });
+  }, []);
+  const n = at ?? 3, c = at ? colour(t, at) : t.muted, x = ((n - 1) / 4) * (w - THUMB);
+  return (
+    <View>
+      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+        <T kind="note">How do you feel?</T>
+        <T kind="note" color={at ? c : t.muted} style={{ fontWeight: "700" }}>{at ? words[at - 1] : "Slide to pick"}</T>
+      </View>
+      <View
+        {...pan.panHandlers}
+        onLayout={(e) => setW(e.nativeEvent.layout.width)}
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel="How do you feel"
+        accessibilityValue={{ min: 1, max: 5, now: at ?? undefined, text: at ? words[at - 1] : "Not set" }}
+        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+        onAccessibilityAction={(e) => disabled || onPick(Math.min(5, Math.max(1, n + (e.nativeEvent.actionName === "increment" ? 1 : -1))))}
+        style={{ height: 52, justifyContent: "center" }}
+      >
+        <View pointerEvents="none" style={{ height: 6, borderRadius: 3, backgroundColor: t.soft }}>
+          <View style={{ height: 6, borderRadius: 3, width: at ? x + THUMB / 2 : 0, backgroundColor: c }} />
+        </View>
+        {w ? <View pointerEvents="none" style={{ position: "absolute", left: x, width: THUMB, height: THUMB, borderRadius: THUMB / 2, backgroundColor: "#fff", borderWidth: 5, borderColor: c }} /> : null}
+      </View>
+      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+        {words.map((word, i) => (
+          <Pressable key={word} disabled={disabled} onPress={() => { setAt(i + 1); onPick(i + 1); }} accessibilityRole="button" hitSlop={8} style={{ minHeight: 32, justifyContent: "center", flex: i % 4 ? 1.2 : 1, alignItems: i === 0 ? "flex-start" : i === 4 ? "flex-end" : "center" }}>
+            <T kind="small" maxFontSizeMultiplier={1.2} color={at === i + 1 ? c : t.muted} style={{ fontWeight: "600" }}>{word}</T>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}

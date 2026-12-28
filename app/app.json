@@ -10,13 +10,34 @@
     "ios": {
       "bundleIdentifier": "cc.wattsnext.app",
       "supportsTablet": true,
-      "infoPlist": { "CADisableMinimumFrameDurationOnPhone": true }
+      "infoPlist": {
+        "CADisableMinimumFrameDurationOnPhone": true
+      }
     },
     "android": {
       "package": "cc.wattsnext.app",
-      "adaptiveIcon": { "backgroundColor": "#1b7355", "foregroundImage": "./assets/icon-android.png" },
+      "adaptiveIcon": {
+        "backgroundColor": "#1b7355",
+        "foregroundImage": "./assets/icon-android.png"
+      },
       "predictiveBackGestureEnabled": false
     },
-    "plugins": ["react-native-webgpu", "expo-asset", "expo-status-bar"]
+    "plugins": [
+      "expo-router",
+      "react-native-webgpu",
+      "expo-asset",
+      "expo-status-bar",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
+      "expo-web-browser"
+    ],
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    }
   }
 }
