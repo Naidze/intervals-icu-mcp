@@ -4,6 +4,10 @@
 //   DELETE /api/v1/session signs this phone out
 //   GET  /api/v1/today     Today (todaydata.ts), or why there is none: {state: "consent" | "waiting" | "none"}
 //   POST /api/v1/today     a tap: {do: ...} (below) → Today as it is then
+//   GET  /api/v1/plan      the plan and its weeks (plandata.ts)
+//   POST /api/v1/plan      {do: "sync" | "undo"} → the plan as it is then
+//   GET  /api/v1/day/2026-12-28   one day (daydata.ts)
+//   POST /api/v1/day/2026-12-28   {do: ...}: a change → the day it's about then, and what was done
 //   GET  /api/v1/status    ?since=<updating>: whether the update Today spoke of is done
 //   POST /api/v1/check     new rides or sleep? → {changed}
 //
@@ -18,12 +22,15 @@ import { endSession, newSession } from "./auth.js";
 import { aiRetryDue, dailyDue, getRideTrace, noteDue, readyCheckDue, renewNote, ridesCheckDue, RUN_BUDGET_MS, runDaily } from "./daily.js";
 import { getSnapshot } from "./garminready.js";
 import { getIcuSnap } from "./icuready.js";
+import { dayData } from "./daydata.js";
+import { sessionAt } from "./manage.js";
+import { planData } from "./plandata.js";
 import { planRoutes } from "./planroutes.js";
 import { allSessions } from "./planweeks.js";
 import { loadPlan } from "./sync.js";
 import { todayData } from "./todaydata.js";
 import { todayRoutes } from "./todayroutes.js";
-import { DATE_RE } from "../util.js";
+import { DATE_RE, plainDates } from "../util.js";
 import { DAILY, type Visit } from "./visit.js";
 import type { Env } from "../types.js";
 
@@ -56,6 +63,8 @@ export async function apiSession(request: Request, env: Env, path: string, base:
   return athleteId ? json({ token: await newSession(env, athleteId) }) : json({ error: "That sign-in took too long. Try again." }, 400);
 }
 
+const NO_PLAN = { state: "none", text: "The app is for riders with a training plan. Make one on the website, or see your daily suggestion there." };
+
 // The taps, each done by the form the website has for it.
 const DAY = new Set(["set", "unskip", "skipstrength", "unstrength"]);
 function formFor(o: Record<string, unknown>): { path: string; fields: Record<string, unknown> } | null {
@@ -67,22 +76,59 @@ function formFor(o: Record<string, unknown>): { path: string; fields: Record<str
   return DAY.has(String(what)) ? { path: "/day/" + day, fields: { workout: rest.workout, why: rest.why, action: what, back: "today" } } : null;
 }
 
+/** Posts one of the website's forms; what it answers with is where the browser would go next. */
+async function post(v: Visit, path: string, fields: Record<string, unknown>) {
+  const body = new URLSearchParams(Object.entries(fields).flatMap(([k, x]) => (x == null ? [] : [[k, String(x)]])));
+  const url = new URL(v.base + path, v.url), as = { ...v, request: new Request(url, { method: "POST", body }), url, path };
+  const res = (await todayRoutes(as)) || (await planRoutes(as)), to = res?.status === 303 ? new URL(res.headers.get("location") || "/?err=1", url) : null;
+  return { ok: !!to && !to.searchParams.has("err") && !to.searchParams.has("syncerr"), to: to || new URL("/", url) };
+}
+const OLD_APP = "This version of the app can't do that. Update it and try again.", FAILED = "That didn't work. Try again in a moment.", UNSYNCED = "Saved, but Intervals.icu couldn't be reached. It's tried again later.";
+
+// What the day page's forms can do (dayAction). `to`, `id` and so on are checked there.
+const CHANGES = new Set(["set", "move", "makeup", "skip", "unskip", "run", "ride", "place", "strength", "unstrength", "skipstrength", "unskipstrength", "ungym", "mainlift", "rematch", "unmatch"]);
+async function day(v: Visit, date: string, message = "") {
+  const plan = await loadPlan(v.env);
+  if (!plan) return NO_PLAN;
+  const trace = sessionAt(plan, date)?.status === "done" ? await getRideTrace(v.env, date) : null;
+  return dayData({ ...v.ctx, trace }, plan, date, v.today, message);
+}
+async function changeDay(v: Visit, date: string) {
+  const { do: what, workout, to, id, at } = await body(v.request);
+  if (!CHANGES.has(String(what))) return json({ error: OLD_APP }, 400);
+  const res = await post(v, "/day/" + date, { action: what, workout, to, id, at }), q = res.to.searchParams;
+  if (!res.ok) return json({ error: plainDates(q.get("err") || FAILED, v.today) }, 409);
+  return json(await day(v, res.to.pathname.match(/\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1] || date, plainDates(q.get("msg") || "", v.today)));
+}
+
+async function plan(v: Visit) {
+  const p = await loadPlan(v.env);
+  return p ? planData({ ...v.ctx, check: !!v.owner && ridesCheckDue(p) }, p, v.today) : NO_PLAN;
+}
+async function changePlan(v: Visit) {
+  const { do: what } = await body(v.request);
+  const res = what === "sync" ? await post(v, "/plan/sync", {}) : what === "undo" ? await post(v, "/plan/whatif", { undo: 1 }) : null;
+  if (!res) return json({ error: OLD_APP }, 400);
+  return res.ok ? json(await plan(v)) : json({ error: res.to.searchParams.has("syncerr") ? UNSYNCED : FAILED }, 502);
+}
+
 export async function apiRoutes(v: Visit): Promise<Response> {
   const { request, path, method, base } = v;
+  if (path === API + "plan" && method === "GET") return json(await plan(v));
+  if (path === API + "plan" && method === "POST") return changePlan(v);
+  const date = path.match(/^\/api\/v1\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
+  if (date && method === "GET") return json(await day(v, date));
+  if (date && method === "POST") return changeDay(v, date);
   if (path === API + "today" && method === "GET") return json(await today(v, true));
   if (path === API + "today" && method === "POST") {
     const form = formFor(await body(request));
-    if (!form) return json({ error: "This version of the app can't do that. Update it and try again." }, 400);
-    const fields = new URLSearchParams(Object.entries(form.fields).flatMap(([k, x]) => (x == null ? [] : [[k, String(x)]])));
-    const url = new URL(base + form.path, v.url), sent = new Request(url, { method: "POST", body: fields });
-    const as = { ...v, request: sent, url, path: form.path };
-    const res = (await todayRoutes(as)) || (await planRoutes(as));
-    const to = new URL(res?.headers.get("location") || "/?err=1", url).searchParams;
+    if (!form) return json({ error: OLD_APP }, 400);
+    const { ok, to } = await post(v, form.path, form.fields), q = to.searchParams;
     // A day's own refusals are sentences for the rider ("That day can't be changed.").
-    if (form.path.startsWith("/day/") && to.get("err")) return json({ error: to.get("err") }, 409);
-    if (res?.status !== 303 || to.has("err") || to.has("syncerr")) return json({ error: to.has("syncerr") ? "Saved, but Intervals.icu couldn't be reached. It's tried again later." : "That didn't work. Try again in a moment." }, 502);
+    if (form.path.startsWith("/day/") && q.get("err")) return json({ error: q.get("err") }, 409);
+    if (!ok) return json({ error: q.has("syncerr") ? UNSYNCED : FAILED }, 502);
     if (form.path.startsWith("/day/")) renew(v);
-    return json({ ...(await today(v, false)), ...(to.has("refreshing") ? { updating: Number(to.get("refreshing")) } : {}) });
+    return json({ ...(await today(v, false)), ...(q.has("refreshing") ? { updating: Number(q.get("refreshing")) } : {}) });
   }
   if (path === API + "status" && method === "GET") return (await todayRoutes({ ...v, path: "/refresh/status" }))!;
   if (path === API + "check" && method === "POST") {
@@ -101,7 +147,7 @@ const renew = (v: Visit) => later(v, renewNote(v.env, v.today, v.athlete), "Writ
 async function today(v: Visit, opening: boolean) {
   const { env, owner, exec, athlete, ctx, today: day } = v;
   const plan = await loadPlan(env);
-  if (!plan) return { state: "none", text: "The app shows Today for riders with a training plan. Make one on the website, or see your daily suggestion there." };
+  if (!plan) return NO_PLAN;
   let updating = 0;
   if (opening && owner && exec?.waitUntil) {
     const run = (more = {}) => later(v, runDaily(env, owner, day, { athlete, budgetMs: RUN_BUDGET_MS, ...more }), DAILY);

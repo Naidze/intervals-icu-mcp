@@ -142,6 +142,62 @@ for (const [id, sport, thr] of [["ss-2x20", "ride", { ftp: 250 }], ["ss-2x20", "
   assert(half.blocks.some((b) => b.skip) && !half.hr, "stopped half way: the rest shows as not ridden");
 }
 
+// ---- the plan and its days ----
+{
+  fresh();
+  const words = (x) => !/[<>]|undefined|NaN|\[object|\d{4}-\d\d-\d\d/.test(JSON.stringify(x, (k, y) => (k === "date" || k === "send" ? undefined : y)));
+  r = await me("plan");
+  assert(r.state === "plan" && r.weeks.length === plan().weeks.length && r.weeks.filter((x) => x.current).length === 1 && Math.max(...r.weeks.map((x) => x.height)) === 100 && r.goal.name && r.stats.length >= 2, "the plan: every week, one of them now");
+  const cur = r.weeks.find((x) => x.current), lines = r.weeks.flatMap((x) => x.lines);
+  assert(new Set(cur.lines.map((x) => x.date)).size === cur.lines.length || cur.lines.some((x) => x.kind === "mobility" || x.kind === "strength"), "a line for each day");
+  assert(allSessions(plan()).every((x) => lines.some((l) => l.date === x.date && l.name === workoutById(x.workoutId).name)), "with every workout on its day");
+  assert(words(r) && r.phases.length && r.about.text.length, "in plain words");
+  const next = allSessions(plan()).filter((x) => x.date > today && x.status === "planned"), d1 = next[0].date, name = workoutById(next[0].workoutId).name;
+  const at = (d) => allSessions(plan()).find((x) => x.date === d);
+  const act = (d, send) => me("day/" + d, "POST", send);
+  r = await me("day/" + d1);
+  assert(r.state === "plan" && r.date === d1 && r.head.title === name && r.workout.graph.blocks.length && r.workout.steps.length && !r.workout.done, "a day: its workout");
+  assert(r.swap.length && r.swap.every((g) => g.list.every((x) => x.graph.blocks.length && x.send.do === "set")) && r.move.length && r.actions.some((x) => x.send.do === "skip") && words(r), "and what can be done with it");
+  assert(r.choices[0].options.filter((o) => o.on).length === 1, "watts or heart rate");
+  r = await act(d1, r.choices[0].options[1].send);
+  assert(r.choices[0].options[1].on && plan().rideAt[d1] === "out", "by heart rate this once");
+  r = await act(d1, r.choices[0].options[0].send);
+  const alt = r.swap[0].list[0];
+  r = await act(d1, alt.send);
+  assert(r.head.title === alt.name && r.message && words(r) && r.offers[0].send.workout === next[0].workoutId, "swapped, with a way back");
+  r = await act(d1, r.offers[0].send);
+  assert(r.head.title === name && !r.offers.length, "and back");
+  r = await act(d1, { do: "skip" });
+  assert(at(d1).status === "skipped" && r.actions[0].send.do === "unskip" && !r.swap.length, "skipped: only bringing it back is left");
+  r = await act(d1, r.actions[0].send);
+  assert(at(d1).status === "planned", "brought back");
+  const to = r.move.find((x) => at(x.send.to)) || r.move[0], there = at(to.send.to);
+  r = await act(d1, to.send);
+  assert(r.date === to.send.to && r.head.title === name && (!there || at(d1).workoutId === there.workoutId), "moved: the answer is the new day");
+  await act(to.send.to, { do: "move", to: d1 });
+  r = await act(d1, r.actions.find((x) => x.send.do === "strength")?.send || { do: "strength" });
+  assert(r.head.title === "Strength day" && r.actions.some((x) => x.send.do === "unstrength"), "a strength day");
+  r = await act(d1, { do: "unstrength" });
+  assert(r.head.title === name, "a riding day again");
+  r = await act(d1, { do: "set", workout: "nope" });
+  assert(r.status === 409 && r.error && words(r), "a refusal in words");
+  assert((await act(d1, { do: "delete" })).status === 400 && (await act("2026-13-1", { do: "skip" })).status === 404, "nothing it doesn't know");
+  r = await me("day/2001-01-01");
+  assert(r.head.title === "Rest day" && !r.actions.length && !r.move.length, "a day outside the plan can't be changed");
+  r = await me("plan", "POST", { do: "sync" });
+  assert(r.status === 200 && r.state === "plan" && r.offers.some((o) => /synced up to/.test(o.text)), "sent to the calendar");
+  assert((await me("plan", "POST", { do: "end" })).status === 400, "the app can't end the plan");
+  const p = plan(), x = allSessions(p).find((y) => y.date === today) || allSessions(p).find((y) => y.date < today);
+  if (x) {
+    Object.assign(x, { status: "done", actual: { time: 3600, load: 50, score: 8.2, ids: ["a1"] } });
+    p.extras = { ...p.extras, [x.date]: [{ id: "c1", kind: "ride", commute: true, name: "To work", time: 1200, load: 11 }] };
+    s.set("watts:plan", JSON.stringify(p));
+    r = await me("day/" + x.date);
+    assert(r.workout.done.score === "8.2" && r.actions[0].send.do === "unmatch" && r.others.some((o) => o.offer?.button === "Swap") && words(r), "a finished day: its score, and which ride counts");
+  }
+}
+await settle();
+
 // ---- other riders, and signing out ----
 who = "i2";
 const v2 = randomBytes(32).toString("hex");

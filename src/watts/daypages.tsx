@@ -33,7 +33,7 @@ import { scoreClass, scoreText } from "./score.js";
 import { Fold, Hero, HeroStats, WorkoutFolds } from "./pageparts.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
-const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };
+export const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };
 
 function AltList({ base, date, title, list, thr }: { base: string; date: string; title: string; list: any[]; thr: any }) {
   if (!list.length) return null;

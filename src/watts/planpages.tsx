@@ -10,7 +10,7 @@ import { addDays, plainDates } from "../util.js";
 import { longDur } from "./graph.js";
 import { ActRow, OpenRow, wattsPage } from "./layout.js";
 import { Fold, HeroStats, ThisWeek } from "./pageparts.js";
-import { sportOf, unitsOf } from "./sport.js";
+import { unitsOf } from "./sport.js";
 import { StartChoices } from "./suggestpage.js";
 import { howOf, isCheck, placeStart } from "./starttest.js";
 import { startLearning } from "./learn.js";
@@ -19,20 +19,20 @@ import { historyLine, type History } from "./suggest.js";
 import { NeedOwner } from "./workoutpages.js";
 import { LEVELS, PHASES, WEEKDAYS, goalName, isFocused, phaseAbout, parseDaysForm, rebuildWeek, replanFuture, generatePlan, MAX_WEEKS, TOO_FAR, firstEventDay, lastEventDay, maxPlanNote, parseGoalForm, weekLoad, weekTime } from "./plan.js";
 import { allSessions, daysOfWeek, weekOf } from "./planweeks.js";
+import { type PlanRow, weekRows } from "./planrows.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, isRunGoal } from "./methods.js";
 import { report } from "./alerts.js";
 import { addDeletes, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
-import { workoutById } from "./workouts.js";
 import { pastRides } from "./debrief.js";
 import { OkMark, PlanMark } from "./cards.js";
 import { isStrengthDay, logChanges } from "./adapt.js";
-import { carryGym, gymAhead, gymOn } from "./gym.js";
+import { carryGym, gymAhead } from "./gym.js";
 import { carryAuto } from "./gymplan.js";
 import { focusNewPlan } from "./profilepage.js";
 import { aiFillPlan } from "./aiplan.js";
 import { runDaily, waitBudget } from "./daily.js";
 import { hasCoachAI } from "./ai.js";
-import { UNDO_DAYS, canUndo, isTimeOff, keepTimeOff, projectFitness } from "./season.js";
+import { UNDO_DAYS, canUndo, keepTimeOff, projectFitness } from "./season.js";
 import type { Day, Session } from "../types.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
@@ -190,94 +190,27 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
   const q = (k: string) => url?.searchParams.get(k);
   const aiFlash = AI_FLASH[q("ai")] ? " " + AI_FLASH[q("ai")] : "";
   const WeekRow = ({ w }: { w: any }) => {
-    // Rides and strength days, each on its own row in date order (strength first on a shared day).
-    const rides = w.sessions.map((s: any) => {
-      const wk = workoutById(s.workoutId);
-      if (s.status === "skipped")
-        return {
-          date: s.date,
-          k: 1,
-          el: (
-            <li class={`restday st-skipped${s.date < today ? " past" : ""}${s.date === today ? " today" : ""}`}>
-              <PlanMark s={s} />
-              <span class="d">{dayLabel(s.date)}</span>
-              <a class="rn" href={`${base}/day/${s.date}`}>
-                <SportIcon s={s.instead ? "mobility" : "rest"} />{s.instead ? "Mobility" : "Rest day"}
-              </a>
-              <span class="r">Skipped {wk.name}</span>
-              <span></span>
-            </li>
-          ),
-        };
-      return {
-        date: s.date,
-        k: 1,
-        el: (
-          <li class={`${s.date < today ? "past" : ""}${s.date === today ? " today" : ""} st-${s.status}`}>
-            <PlanMark s={s} />
-            <span class="d">{dayLabel(s.date)}</span>
-            <a href={`${base}/day/${s.date}`}><SportIcon s={sportOf(wk)} />{wk.name}</a>
-            <span class="r">{roleName(plan, s, wk)}</span>
-            <span class="du">
-              {longDur(wk.duration)}
-              <small> · {s.status === "done" && s.actual?.load != null ? s.actual.load : wk.tss} TSS</small>
-            </span>
-          </li>
-        ),
-      };
-    });
-    const planned = (d: string) => gymOn(plan, d).find((x) => x.s.kind === "strength");
-    const gym = [0, 1, 2, 3, 4, 5, 6]
-      .map((i) => addDays(w.start, i))
-      .filter((d) => d >= plan.start && (isStrengthDay(plan, d) || plan.lifts?.[d]))
-      .map((d) => ({
-        date: d,
-        k: 0,
-        el: (
-          <li class={rowClass(d, today, "strength")}>
-            <span class="st">{plan.lifts?.[d] ? <OkMark /> : null}</span>
-            <span class="d">{dayLabel(d)}</span>
-            <a href={`${base}/day/${d}`}><SportIcon s="strength" />{plan.lifts?.[d]?.name ? plan.lifts[d].name : planned(d)?.s.n || "Strength training"}</a>
-            <span class="r">{planned(d) ? (planned(d)!.e.done ? "Strength, done" : "Strength") : "Your session"}</span>
-            {planned(d) ? <span class="du">{planned(d)!.e.min} min</span> : <span></span>}
-          </li>
-        ),
-      }));
-    // Mobility goes under what else the day has.
-    const mob = [0, 1, 2, 3, 4, 5, 6]
-      .map((i) => addDays(w.start, i))
-      .flatMap((d) => gymOn(plan, d).filter((x) => x.s.kind === "mobility").map((x) => ({
-        date: d,
-        k: 3,
-        el: (
-          <li class={rowClass(d, today, "mobrow")}>
-            <span class="st">{x.e.done ? <OkMark /> : null}</span>
-            <span class="d"></span>
-            <a href={`${base}/day/${d}`}><SportIcon s="mobility" />{x.s.n}</a>
-            <span class="r">{x.s.physio ? "Physio" : "Mobility"}</span>
-            <span class="du">{x.e.min} min</span>
-          </li>
-        ),
-      })));
-    // Every other day of the plan is a rest day, shown in its place too.
-    const taken = new Set([...gym, ...rides].map((x) => x.date));
-    const rest = [0, 1, 2, 3, 4, 5, 6]
-      .map((i) => addDays(w.start, i))
-      .filter((d) => d >= plan.start && d <= plan.goal.date && !taken.has(d))
-      .map((d) => ({
-        date: d,
-        k: 2,
-        el: (
-          <li class={rowClass(d, today, "restday")}>
-            <span class="st"></span>
-            <span class="d">{dayLabel(d)}</span>
-            <span class="rn">{isTimeOff(plan, d) ? "Time off" : <><SportIcon s="rest" />Rest day</>}</span>
-            <span class="r"></span>
-            <span></span>
-          </li>
-        ),
-      }));
-    const items = [...gym, ...rides, ...rest, ...mob].sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k);
+    const Line = ({ x }: { x: PlanRow }) => (
+      <li class={rowClass(x.date, today, { strength: "strength", mobility: "mobrow", rest: "restday", off: "restday", skipped: "restday st-skipped", ride: `st-${x.s?.status}` }[x.kind])}>
+        {x.s ? <PlanMark s={x.s} /> : <span class="st">{x.done ? <OkMark /> : null}</span>}
+        <span class="d">{x.kind === "mobility" ? "" : dayLabel(x.date)}</span>
+        {x.kind === "rest" || x.kind === "off" ? (
+          <span class="rn"><SportIcon s={x.sign} />{x.name}</span>
+        ) : (
+          <a class={x.kind === "skipped" ? "rn" : undefined} href={`${base}/day/${x.date}`}><SportIcon s={x.sign} />{x.name}</a>
+        )}
+        <span class="r">{x.role}</span>
+        {x.time ? (
+          <span class="du">
+            {x.time}
+            {x.load != null ? <small> · {x.load} TSS</small> : null}
+          </span>
+        ) : (
+          <span></span>
+        )}
+      </li>
+    );
+    const rows = weekRows(plan, w);
     return (
       <details class="wkrow">
         <summary>
@@ -304,14 +237,14 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
         </summary>
         <ul class="sess">
           {w.sessions.length ? (
-            items.map((x) => x.el)
+            rows.map((x) => <Line x={x} />)
           ) : (
             <>
               <li>
                 <span class="st"></span>
                 <span class="note">No {isRunGoal(plan.goal) ? "runs" : "rides"} this week.</span>
               </li>
-              {[...gym, ...rest, ...mob].sort((a, b) => a.date.localeCompare(b.date)).map((x) => x.el)}
+              {rows.map((x) => <Line x={x} />)}
             </>
           )}
         </ul>
