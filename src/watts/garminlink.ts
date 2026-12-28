@@ -1,5 +1,5 @@
 // A rider's connection to Garmin (src/garmin/connect.ts): kept on their account record as
-//   garminLink: { user, access, refresh, exp, permissions, at }   (both tokens encrypted)
+//   garminLink: { user, access, refresh, exp, permissions, at, paused? }   (both tokens encrypted)
 // and, to find the rider when Garmin sends data for its own user id, watts:garmin-user:<Garmin user id> = <athleteId>.
 //
 // What Garmin sent is kept apart from the rest, so that disconnecting can delete all of it:
@@ -10,6 +10,8 @@ import { endGarminAccess, refreshGarmin, type GarminTokens } from "../garmin/con
 import { addDays, openSecret, sealSecret } from "../util.js";
 import { isOwner, readAccount, riderPrefix, updateAccount } from "./account.js";
 import { report } from "./alerts.js";
+import { withoutSent } from "./garminplan.js";
+import { updateRecord } from "./record.js";
 import type { Env } from "../types.js";
 
 export const GARMIN_KINDS = ["gday"];
@@ -38,6 +40,15 @@ export async function saveGarminLink(env: Env, athleteId: string, got: { user: s
 
 export const setGarminPermissions = (env: Env, athleteId: string, permissions: string[]) =>
   updateAccount(env, athleteId, (rec) => (rec.garminLink ? { ...rec, garminLink: { ...rec.garminLink, permissions } } : undefined));
+
+/** Paused: what Garmin sends is dropped unread, and what's here stays for as long as it would have (60 days). Garmin has
+ *  no pause of its own; it isn't told, so that going on needs no new sign-in. */
+export const pauseGarmin = (env: Env, athleteId: string, paused: boolean) =>
+  updateAccount(env, athleteId, (rec) => {
+    if (!rec.garminLink || !!rec.garminLink.paused === paused) return undefined;
+    const { paused: _, ...link } = rec.garminLink;
+    return { ...rec, garminLink: paused ? { ...link, paused: new Date().toISOString() } : link };
+  });
 
 /** A token for this rider's requests to Garmin, renewed when it has run out. Null without a connection. */
 export async function garminAccess(env: Env, athleteId: string): Promise<string | null> {
@@ -73,6 +84,8 @@ export async function forgetGarmin(env: Env, athleteId: string) {
   // The Readiness page's copies of it (garminready.ts), which are kept 14 days. A day ahead: the rider's date may be.
   const today = new Date().toISOString().slice(0, 10), prefix = riderPrefix(space) || "watts:";
   await Promise.all(Array.from({ length: 17 }, (_, i) => env.USERS.delete(`${prefix}garmin:${addDays(today, 1 - i)}`)));
+  // And what the plan worked out from it.
+  await updateRecord(env, prefix + "plan", (plan: any) => withoutSent(plan));
 }
 
 /** Delete everything Garmin sent about one rider (spaceOf). */

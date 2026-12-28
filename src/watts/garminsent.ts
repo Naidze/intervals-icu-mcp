@@ -45,6 +45,7 @@ export async function sentActivities(env: Env, oldest: Day, newest: Day) {
     return {
       id: "garmin-" + a.id,
       garmin: true,
+      sent: true, // kept with what's worked out from it (garminplan.ts)
       name: a.name || null,
       type,
       trainer: type === "VirtualRide" || undefined,

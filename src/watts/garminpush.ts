@@ -13,12 +13,12 @@ import { permissionList } from "../garmin/connect.js";
 import { DATE_RE, timingSafeEqual } from "../util.js";
 import { report } from "./alerts.js";
 import { dropGarminData, forgetGarmin, riderOfGarmin, setGarminPermissions, spaceOf } from "./garminlink.js";
+import { KEEP_DAYS } from "./garminplan.js";
 import { dayKey } from "./garminsent.js";
 import { updateRecord } from "./record.js";
-import { riderPrefix } from "./account.js";
+import { readAccount, riderPrefix } from "./account.js";
 import type { Day, Env } from "../types.js";
 
-export const KEEP_DAYS = 60;
 const TTL = { expirationTtl: KEEP_DAYS * 86400 };
 // The free plan allows 50 database queries per request, and a change takes two. What's left over comes again: Garmin gets
 // an error for it, and by then the first ones are saved and cost nothing.
@@ -113,6 +113,10 @@ async function take(env: Env, body: any): Promise<boolean> {
     riders.delete(user);
   }
   for (const x of changed) if (riders.has(x.userId)) await setGarminPermissions(env, riders.get(x.userId)!, permissionList(x));
+
+  // Paused: nothing of theirs is read or kept (ending the connection and permissions, above, still count).
+  const accounts = await Promise.all([...riders].map(async ([user, id]) => [user, await readAccount(env, id)] as const));
+  for (const [user, rec] of accounts) if (rec?.garminLink?.paused) riders.delete(user);
 
   const todo = new Map<string, Merge[]>(); // key -> what to do with it, in order
   for (const [name, items] of kinds) {

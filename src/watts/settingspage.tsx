@@ -912,7 +912,7 @@ export async function settingsPage(ctx: any) {
           </Row>
         ) : null}
         {direct ? (
-          <Row id="garmin" title="Garmin" value={owner.garminLink ? "Connected" : owner.garminKey ? "Key added" : "Not connected"} tone={owner.garminLink || owner.garminKey ? "good" : undefined}>
+          <Row id="garmin" title="Garmin" value={owner.garminLink ? (owner.garminLink.paused ? "Paused" : "Connected") : owner.garminKey ? "Key added" : "Not connected"} tone={owner.garminLink?.paused ? undefined : owner.garminLink || owner.garminKey ? "good" : undefined}>
             <GarminConnect base={base} owner={owner} got={received} today={ctx.today} url={url} />
             {/* The key is on its way out: shown to replace or remove one that's there, no longer offered. */}
             {owner.garminKey || q.has("garmin") || q.has("garminerr") ? (

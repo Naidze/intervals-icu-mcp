@@ -1,9 +1,10 @@
-// The Garmin connection in Settings: connect, what came in last, and disconnect (garminroutes.ts). Shown where Garmin's
+// The Garmin connection in Settings: connect, what came in last, pause, and disconnect (garminroutes.ts). Shown where Garmin's
 // app keys are set, for the owner only for now. It says "Garmin" and the device's name with the data, as Garmin asks.
 
 import { garminAppReady } from "../garmin/connect.js";
 import { addDays } from "../util.js";
 import { dayLabel } from "./days.js";
+import { KEEP_DAYS } from "./garminplan.js";
 import { dayKey } from "./garminsent.js";
 import { getSnapshot } from "./garminready.js";
 import { ActRow } from "./layout.js";
@@ -59,9 +60,20 @@ function Compare({ got, today }: { got: NonNullable<Received>; today: Day }) {
   );
 }
 
+const SAID: Record<string, string> = {
+  on: "Garmin is connected.",
+  off: "Garmin is disconnected, and what it sent is deleted.",
+  paused: "Garmin is paused. What's already here stays.",
+  resumed: "Garmin is on again. New data comes in with your next sync.",
+};
+// Asked before it happens; the row says it in short.
+const GONE = "This deletes the sleep, HRV, stress and Body Battery that Garmin sent, and the times, scores and readiness that came only from it.";
+const STAYS = "Your plan, finished workouts, own ratings and everything from Intervals.icu stay.";
+const FOREVER = "It can't be undone: Garmin doesn't send old data again when you reconnect.";
+
 export function GarminConnect({ base, owner, got, today, url }: { base: string; owner: any; got: Received; today: Day; url: URL }) {
   const link = owner.garminLink, err = url.searchParams.get("glinkerr"), said = url.searchParams.get("glink");
-  const flash = err ? <p class="err mt-0">{err}</p> : said === "off" ? <p class="ok mt-0">Garmin is disconnected, and what it sent is deleted.</p> : said === "on" ? <p class="ok mt-0">Garmin is connected.</p> : null;
+  const flash = err ? <p class="err mt-0">{err}</p> : SAID[said!] ? <p class="ok mt-0">{SAID[said!]}</p> : null;
   if (!link)
     return (
       <>
@@ -74,17 +86,26 @@ export function GarminConnect({ base, owner, got, today, url }: { base: string; 
   return (
     <>
       {flash}
-      <div class="acct">
-        <div class="grow">
-          <b>Connected to Garmin</b>
-          <span class="note block m-0">{last ? `Latest data: ${dayLabel(last[0])}${device ? `, Garmin ${device.replace(/^garmin\s+/i, "")}` : ""}` : "Waiting for your next sync"}</span>
-        </div>
-        <form method="post" action={`${base}/garmin/disconnect`} onsubmit="return confirm('Disconnect Garmin? Everything Garmin sent to Watts Next is deleted.')">
-          <button class="ghost small" type="submit">Disconnect</button>
-        </form>
-      </div>
+      <p class="mt-0 mb-3">
+        <b>{link.paused ? "Paused" : "Connected to Garmin"}</b>
+        <span class="note block m-0">{last ? `Latest data: ${dayLabel(last[0])}${device ? `, Garmin ${device.replace(/^garmin\s+/i, "")}` : ""}` : link.paused ? "Nothing new comes in" : "Waiting for your next sync"}</span>
+      </p>
       {missing.length ? <p class="note">You didn't share {missing.join(" and ")} on Garmin's page. To change that, disconnect and connect again.</p> : null}
-      {last ? null : <p class="note">Garmin sends data when your watch or bike computer syncs, and only from now on. Until then your numbers come from where they do today.</p>}
+      {last || link.paused ? null : <p class="note">Garmin sends data when your watch or bike computer syncs, and only from now on. Until then your numbers come from where they do today.</p>}
+      {link.paused ? (
+        <ActRow title="Turn Garmin back on" sub="New data comes in again with your next sync. What Garmin sent while it was paused isn't added." button="Resume" action={`${base}/garmin/resume`} label="Resume Garmin" />
+      ) : (
+        <ActRow title="Pause Garmin" sub={`New data stops coming in, and what's here stays. Like all Garmin data, each day is kept for ${KEEP_DAYS} days.`} button="Pause" action={`${base}/garmin/pause`} label="Pause Garmin" />
+      )}
+      <form class="actrow" method="post" action={`${base}/garmin/disconnect`} onsubmit={`return confirm(${JSON.stringify(`Disconnect Garmin and delete its data? ${GONE} ${STAYS} ${FOREVER}`)})`}>
+        <span>
+          <b>Disconnect and delete</b>
+          <small>Deletes everything Garmin sent, and the times and scores that came only from it. Your plan and finished workouts stay. This can't be undone.</small>
+        </span>
+        <button class="ghost small" type="submit" aria-label="Disconnect Garmin and delete its data">
+          Disconnect
+        </button>
+      </form>
       {got ? <Compare got={got} today={today} /> : null}
     </>
   );

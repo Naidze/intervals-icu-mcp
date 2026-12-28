@@ -6,6 +6,7 @@ import { intervals } from "../intervals/api.js";
 import { usesGarmin } from "./account.js";
 import { calendarFailed, report } from "./alerts.js";
 import { fillActivities, fillWellness, garminActivities, garminDays, garminHrv, garminOnly, isStub, wellnessBlanked } from "./garminfill.js";
+import { dropOldSent } from "./garminplan.js";
 import { garminReadiness, garminSnapshot, putSnapshot, putTE } from "./garminready.js";
 import { icuSnapshot, putIcuSnap } from "./icuready.js";
 import { addDays } from "../util.js";
@@ -116,7 +117,7 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   const night = leftOut || autoNight || choice === false ? { ignored: leftOut, auto: autoNight, choice } : undefined;
   // slept: last night's sleep or HRV has come in (or was left out), so the morning message can go (reminders.ts).
   const last = days[days.length - 1], slept = leftOut || last.hrv > 0 || last.sleepSecs > 0 || undefined;
-  const record = { date: today, slept, strain: strainOf(days), at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: gr ? "garmin" : undefined, checkin: checkin || null, night, ...(!gr && own.noBody ? { noBody: true } : {}) };
+  const record = { date: today, slept, strain: strainOf(days), at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: gr ? "garmin" : undefined, sent: (owner.garminLink && !owner.garminKey && !!(snap || gdays)) || undefined, checkin: checkin || null, night, ...(!gr && own.noBody ? { noBody: true } : {}) };
   return { ready, record, acts, checkin, snap };
 }
 
@@ -413,6 +414,7 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   plan.readiness = { ...record, ...(prev?.aiTries ? { aiTries: prev.aiTries } : {}) };
   const facts = Array.isArray(acts) ? [...markCompletion(plan, acts, today), ...applyRuns(plan, acts, today)] : [];
   if (Array.isArray(acts)) applyLifts(plan, acts, today);
+  dropOldSent(plan, today);
   // A Great check-in puts back today's eased ride first, so the AI review (or the rules) and the note see it.
   const ready = { ...ready0, great: Number((checkin as any)?.feel) === 5 && !(checkin as any)?.sick };
   const great = greatRestore(plan, today, ready, (p: any) => windowProblems(p, today, addDays(today, 7)));

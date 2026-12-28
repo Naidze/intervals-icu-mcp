@@ -2,7 +2,7 @@
 // privacy policy says it isn't open to riders yet), and only when Garmin's secrets are set. The buttons are in Settings (garmincard.tsx).
 
 import { endGarminCookie, finishGarmin, garminAppReady, startGarmin } from "../garmin/connect.js";
-import { disconnectGarmin, saveGarminLink } from "./garminlink.js";
+import { disconnectGarmin, pauseGarmin, saveGarminLink } from "./garminlink.js";
 import { redirect, type Visit } from "./visit.js";
 
 export async function garminRoutes({ env, base, path, method, url, request, owner, ctx }: Visit): Promise<Response | null> {
@@ -13,6 +13,10 @@ export async function garminRoutes({ env, base, path, method, url, request, owne
     const got = await finishGarmin(env, request, id);
     const error = "error" in got ? got.error : await saveGarminLink(shared, id, got);
     return redirect(`${base}/settings?${error ? "glinkerr=" + encodeURIComponent(error) : "glink=on"}#garmin`, { "set-cookie": endGarminCookie });
+  }
+  if ((path === "/garmin/pause" || path === "/garmin/resume") && method === "POST") {
+    await pauseGarmin(shared, id, path === "/garmin/pause");
+    return redirect(`${base}/settings?glink=${path === "/garmin/pause" ? "paused" : "resumed"}#garmin`);
   }
   if (path === "/garmin/disconnect" && method === "POST") {
     await disconnectGarmin(shared, id);
