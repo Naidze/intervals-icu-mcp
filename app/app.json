@@ -33,7 +33,15 @@
           "faceIDPermission": false
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Take a photo of a workout on a whiteboard or in your notes, and the coach puts it on your plan.",
+          "photosPermission": "Pick a photo of a workout, and the coach puts it on your plan.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "web": {
       "bundler": "metro",

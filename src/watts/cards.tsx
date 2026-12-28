@@ -4,6 +4,7 @@
 
 import { SportIcon, signOf, type SportSign } from "./sporticon.js";
 import { Debrief, type DebriefData } from "./debriefcard.js";
+import type { Effect } from "./apptypes.js";
 import { fuelFor } from "./fuel.js";
 import { HrGraph, PowerGraph, StepRows, ZoneLegend, alignTrace, summaryLine } from "./graph.js";
 import { scoreClass, scoreText } from "./score.js";
@@ -140,7 +141,7 @@ export const PlanMark = ({ s }: { s: any }) => (
 /** The score in words. */
 export const scoreVerdict = (score: number) => (score >= 9 ? "Spot on." : score >= 8 ? "Close to the plan." : score >= 6 ? "Partly to plan." : "Quite far from the plan.");
 // The parts show what was compared: "steps 90%" (a steady ride: "time in zones 90%"), "time 53 of 45 min (fine up to +30%)", "TSS 32 of 31".
-export function ScoreLine({ s, w = null }: { s: any; w?: Partial<Workout> | null }) {
+export function scoreFacts(s: any, w: Partial<Workout> | null = null) {
   const a = s?.actual;
   if (!a || a.score == null) return null;
   const sc = a.scored || {};
@@ -152,13 +153,16 @@ export function ScoreLine({ s, w = null }: { s: any; w?: Partial<Workout> | null
     w ? `time ${mins(a.time)} of ${mins(w.duration)} min ${pct(sc.dur)}` : `time ${pct(sc.dur)}`,
     w ? `TSS ${a.load} of ${w.tss} ${pct(sc.load)}` : `TSS ${pct(sc.load)}`,
   ];
-  return (
+  return { title: "Workout score", text: verdict + (sc.worst ? ` Furthest off: ${sc.worst}.` : ""), detail: parts.join(" · ") };
+}
+export function ScoreLine({ s, w = null }: { s: any; w?: Partial<Workout> | null }) {
+  const x = scoreFacts(s, w);
+  return x && (
     <p class="scoreline">
-      <b class={`score big ${scoreClass(a.score)}`}>{scoreText(a.score)}</b>
+      <b class={`score big ${scoreClass(s.actual.score)}`}>{scoreText(s.actual.score)}</b>
       <span>
-        <b>Workout score</b> {verdict}
-        {sc.worst ? ` Furthest off: ${sc.worst}.` : ""}
-        <span class="note block m-0">{parts.join(" · ")}</span>
+        <b>{x.title}</b> {x.text}
+        <span class="note block m-0">{x.detail}</span>
       </span>
     </p>
   );
@@ -172,29 +176,33 @@ const msgText = (m: any) => {
   return t && !/^no /.test(t) ? t.charAt(0).toUpperCase() + t.slice(1) : "";
 };
 const TE_WORD = (v: any) => (v == null ? "" : v < 1 ? "none" : v < 2 ? "minor" : v < 3 ? "maintaining" : v < 4 ? "improving" : v < 5 ? "highly improving" : "overreaching");
-export function TeLine({ a }: { a: any }) {
+export function effectData(a: any): Effect | null {
   if (!a || (a.te == null && a.ate == null)) return null;
-  const Row = ({ name, v, cls }: { name: string; v: number | null; cls: string }) => (
-    <div class="terow">
-      <span>{name}</span>
-      <span class={`tebar ${cls}`}>
-        <i style={`width:${Math.min(100, ((v || 0) / 5) * 100)}%`}></i>
-      </span>
-      <b>{v != null ? v.toFixed(1) : "–"}</b>
-      <em>{TE_WORD(v)}</em>
-    </div>
-  );
-  const msg = msgText(a.teMsg);
-  return (
+  const row = (name: string, v: number | null) => ({ name, value: v != null ? v.toFixed(1) : "–", word: TE_WORD(v), share: Math.min(1, (v || 0) / 5) });
+  return {
+    title: "Garmin training effect",
+    text: [a.label && LABELS[a.label], a.load != null ? `load ${Math.round(a.load)}` : "", msgText(a.teMsg)].filter(Boolean).join(" · "),
+    rows: [row("Aerobic", a.te), row("Anaerobic", a.ate)],
+  };
+}
+export function TeLine({ a }: { a: any }) {
+  const x = effectData(a);
+  return x && (
     <div class="te">
       <p class="note sm mx-0 mt-0 mb-1">
-        <b>Garmin training effect</b>
-        {a.label && LABELS[a.label] ? ` · ${LABELS[a.label]}` : ""}
-        {a.load != null ? ` · load ${Math.round(a.load)}` : ""}
-        {msg ? ` · ${msg}` : ""}
+        <b>{x.title}</b>
+        {x.text ? ` · ${x.text}` : ""}
       </p>
-      <Row name="Aerobic" v={a.te} cls="ae" />
-      <Row name="Anaerobic" v={a.ate} cls="an" />
+      {x.rows.map((r, i) => (
+        <div class="terow">
+          <span>{r.name}</span>
+          <span class={`tebar ${i ? "an" : "ae"}`}>
+            <i style={`width:${r.share * 100}%`}></i>
+          </span>
+          <b>{r.value}</b>
+          <em>{r.word}</em>
+        </div>
+      ))}
     </div>
   );
 }
@@ -242,13 +250,13 @@ export function RideSummary({ s, cards = false }: { s: any; cards?: boolean }) {
   );
 }
 /** "Also: 2 commutes": the day's other rides, unless they have cards of their own (`cards`). */
-export function AlsoLine({ s, cards = false }: { s: any; cards?: boolean }) {
+export function alsoText(s: any, cards = false) {
   const o = cards ? null : s?.actual?.also;
-  return o ? (
-        <p class="note m-0">
-          Also: {o.commutes === o.n ? `${o.n} commute${o.n > 1 ? "s" : ""}` : o.commutes ? `${o.n} more rides (${o.commutes} commute${o.commutes > 1 ? "s" : ""})` : `${o.n} more ride${o.n > 1 ? "s" : ""}`} · {Math.round((o.time || 0) / 60)} min · {o.load} TSS. They count for your weekly load and fatigue, not this workout's score.
-        </p>
-  ) : null;
+  return o ? `Also: ${o.commutes === o.n ? `${o.n} commute${o.n > 1 ? "s" : ""}` : o.commutes ? `${o.n} more rides (${o.commutes} commute${o.commutes > 1 ? "s" : ""})` : `${o.n} more ride${o.n > 1 ? "s" : ""}`} · ${Math.round((o.time || 0) / 60)} min · ${o.load} TSS. They count for your weekly load and fatigue, not this workout's score.` : "";
+}
+export function AlsoLine({ s, cards = false }: { s: any; cards?: boolean }) {
+  const text = alsoText(s, cards);
+  return text ? <p class="note m-0">{text}</p> : null;
 }
 // bare: the big graph on Today, which has no heart rate scale on the right.
 export const RideLegend = ({ trace, steps, bare = false }: { trace: any; steps?: any; bare?: boolean }) =>
@@ -342,6 +350,22 @@ const rideBits = (l: any) => {
 // The type goes on the numbers line only when it says something the title doesn't ("Workout" never does).
 const sessionType = (l: any, title: string) => (l.type && !["Workout", "Other"].includes(l.type) && typeName(l.type).toLowerCase() !== title.toLowerCase() ? typeName(l.type) : "");
 
+/** What a session's card says beside its name (also in the phone app, workoutdata.ts). */
+export function sessionFacts(plan: Plan, date: Day, l: any) {
+  const main = plan.lifts?.[date], isMain = !!main && !!l.id && main.id === l.id, gym = l.kind === "gym", run = l.kind === "run", ride = l.kind === "ride";
+  const m = Math.round((l.time || 0) / 60), title = sessionTitle(l);
+  const [runType, ...runNums] = run ? runBits(l) : ride ? rideBits(l) : [];
+  const line = [run || ride ? runType : sessionType(l, title), hm(m), ...runNums, l.hr ? `HR ${l.hr}${l.maxHr ? ` (max ${l.maxHr})` : ""}` : "", l.load ? `load ${l.load}${gym ? " (from heart rate)" : ""}` : ""].filter(Boolean).join(" · ");
+  const tag = run
+    ? "Unplanned run"
+    : ride
+      ? (l.commute ? "Commute" : "Extra ride")
+      : isMain
+        ? (sessionsOn(plan, date).length > 1 || !gym ? "Main session" : gymDone(plan, date) ? "From your watch" : "Your coach's session")
+        : gym ? "Extra session" : "Not counted as strength";
+  return { isMain, title, line, tag, sign: signOf(l) || (isMain ? "strength" as const : null) };
+}
+
 export function LiftCards({ plan, date, traces, base, fromToday = false, te = null, hrTops = null }: { plan: Plan; date: Day; traces: any; base: string; fromToday?: boolean; te?: any; hrTops?: any }) {
   const list = sessionsOn(plan, date);
   if (!list.length) return null;
@@ -363,23 +387,10 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
   return (
     <>
       {list.map((l) => {
-        const isMain = !!main && !!l.id && main.id === l.id;
+        const { isMain, title, line, tag, sign } = sessionFacts(plan, date, l);
         const gym = l.kind === "gym";
         const run = l.kind === "run";
         const ride = l.kind === "ride";
-        const m = Math.round((l.time || 0) / 60);
-        const title = sessionTitle(l);
-        const [runType, ...runNums] = run ? runBits(l) : ride ? rideBits(l) : [];
-        const bits = [run || ride ? runType : sessionType(l, title), m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`, ...runNums, l.hr ? `HR ${l.hr}${l.maxHr ? ` (max ${l.maxHr})` : ""}` : "", l.load ? `load ${l.load}${gym ? " (from heart rate)" : ""}` : ""].filter(Boolean);
-        const tag = run ? (
-          <span>Unplanned run</span>
-        ) : ride ? (
-          <span>{l.commute ? "Commute" : "Extra ride"}</span>
-        ) : isMain ? (
-          list.length > 1 || !gym ? <span class="pill main">Main session</span> : <span>{gymDone(plan, date) ? "From your watch" : "Your coach's session"}</span>
-        ) : (
-          <span>{gym ? "Extra session" : "Not counted as strength"}</span>
-        );
         // Every extra ride offers the same action: "Add to plan" while the day's ride workout isn't done, "Swap" once
         // another ride did it (that ride becomes an extra ride, with its own Swap to undo).
         const canAdd = ride && !!l.id && !!rideSess;
@@ -392,11 +403,11 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
           <div class={`card lift${isMain ? " main" : ""}`}>
             <div class="ghead">
               <h2>
-                <SportIcon s={signOf(l) || (isMain ? "strength" : null)} />{title} <OkMark />
+                <SportIcon s={sign} />{title} <OkMark />
               </h2>
-              {tag}
+              <span class={tag === "Main session" ? "pill main" : undefined}>{tag}</span>
             </div>
-            <p class="ridesum">{bits.join(" · ")}</p>
+            <p class="ridesum">{line}</p>
             <TeLine a={teFor(te, l.start ? { start: l.start } : { name: l.name, ...(run ? { sport: "run" } : ride ? { sport: "ride" } : {}) })} />
             <HrGraph trace={traces?.[l.id || ""]} moving={run || ride} />
             <ZonesFold z={l.zones} tops={ride ? hrTops?.ride : hrTops?.run} trace={traces?.[l.id || ""]} />
@@ -427,35 +438,43 @@ export const ThrError = ({ base, err }: { base: string; err: string }) =>
 
 // The offer to copy Garmin's FTP / LTHR (garminthr.ts thresholdOffer): one row per value with Garmin's and
 // Intervals.icu's, one Update button for all and "Not now". `back` is where to return ("" for Today, "readiness").
+export function offerFacts(items: any[]) {
+  const what = items.map((x) => NAMES[x.key]).join(" and ");
+  return {
+    title: `Garmin has a different ${what}`,
+    rows: items.map((x) => ({ name: NAMES[x.key], was: x.icu ? `${x.icu} ${x.unit}` : "not set", now: `${x.garmin} ${x.unit}`, from: x.key === "ftp" ? `Garmin, from your ride on ${shortDay(x.from)}` : "Garmin heart rate zones" })),
+    text: `Update Intervals.icu so your workouts and training load use Garmin's numbers.${items.some((x) => x.key === "lthr") ? " Heart rate zones stay as they are." : ""}`,
+    button: `Update ${what}`,
+  };
+}
 export function OfferCard({ base, items, back = "", done = null, err = null }: { base: string; items: any[]; back?: string; done?: string | null; err?: string | null }) {
   if (done) return <div class="flash thrdone">{done === "both" ? "FTP and LTHR" : NAMES[done] || "Thresholds"} updated in Intervals.icu.</div>;
   if (!items.length) return err ? <ThrError base={base} err={err} /> : null;
-  const what = items.map((x) => NAMES[x.key]).join(" and ");
+  const o = offerFacts(items);
   return (
     <form class="card throffer" method="post" action={`${base}/thresholds`}>
       <input type="hidden" name="back" value={back} />
-      <h3>Garmin has a different {what}</h3>
+      <h3>{o.title}</h3>
       <ul>
-        {items.map((x) => (
+        {o.rows.map((x) => (
           <li>
-            <b>{NAMES[x.key]}</b>
+            <b>{x.name}</b>
             <span>
-              <s>{x.icu ? `${x.icu} ${x.unit}` : "not set"}</s> → <b>{x.garmin} {x.unit}</b>
+              <s>{x.was}</s> → <b>{x.now}</b>
             </span>
-            <small class="note">{x.key === "ftp" ? `Garmin, from your ride on ${shortDay(x.from)}` : "Garmin heart rate zones"}</small>
+            <small class="note">{x.from}</small>
           </li>
         ))}
       </ul>
       <p class="note">
-        Update Intervals.icu so your workouts and training load use Garmin's numbers.
-        {items.some((x) => x.key === "lthr") ? " Heart rate zones stay as they are." : ""}
+        {o.text}
       </p>
       {err ? <ThrError base={base} err={err} /> : null}
       <div class="acts">
         {items.map((x) => (
           <input type="hidden" name={x.key} value={String(x.garmin)} />
         ))}
-        <button type="submit" name="do" value="update">Update {what}</button>
+        <button type="submit" name="do" value="update">{o.button}</button>
         {back === "" ? <button class="ghost" type="submit" name="do" value="skip">Not now</button> : null}
       </div>
     </form>
@@ -476,6 +495,32 @@ export function savedNote(d: any): { where: string; more: string } {
   return { where: m[1] ? "In Intervals.icu" : "On your plan", more };
 }
 
+/** What a preview says, on the page and in the app (chatdata.ts). say: the line under it, by where it stands. */
+export function draftFacts(d: any) {
+  const ride = d.kind === "ride" || d.kind === "run", gym: string = d.kind === "gym" ? d.gym : "", sport = d.kind === "run" ? "run" : "ride", u = unitsFor(sport, draftThr(d));
+  const w: Partial<Workout> | null = ride ? { steps: d.steps, duration: flatten(d.steps).reduce((a: any, s: any) => a + s.d, 0), sport } : null;
+  const sign: SportSign = ride ? sport : gym === "mobility" ? "mobility" : "strength";
+  const sum = ride ? summaryLine(w!, u) : gym ? `${d.physio ? "Physio" : gym === "strength" ? "Strength" : "Mobility"} · ${d.min} min` : "Strength";
+  const say =
+    d.status === "replaced"
+      ? "Changed: see the updated version below."
+      : d.status !== "pending"
+        ? ""
+        : d.question
+          ? "Answer the question above and I'll update the workout before you save it."
+          : gym
+            ? `Saving puts it on that day${gym === "strength" ? ", in place of any ride or strength session there," : ", beside whatever else is there,"} and on Intervals.icu.${d.from === "photo" ? " It's kept under Your sessions too." : ""}`
+            : ride
+              ? "Saving puts it on your plan for that day, in place of any planned workout, and on Intervals.icu."
+              : "Saving adds it to Intervals.icu as a strength session and makes that day a strength day on your plan.";
+  return { ride, gym, sport, u, sign, sum, say } as const;
+}
+/** "Wed 16 Dec · 1 h · On your plan" */
+export const savedLine = (d: any, today: Day) => {
+  const { ride, sum } = draftFacts(d);
+  return [dayName(d.date, today).replace(/^\w+ \((.+)\)$/, "$1"), ride ? sum.split(" · ")[0] : sum, savedNote(d).where].join(" · ");
+};
+
 // The preview card under the coach's message: name, length, power graph and steps (or the exercises), the day,
 // and Save / Cancel while it waits. Cancelled, it folds into one line; saved, into a row that opens again on a tap.
 export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d: any; cid: string; today: Day; error?: string }) {
@@ -486,11 +531,7 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
         <span>Not saved</span>
       </div>
     );
-  const ride = d.kind === "ride" || d.kind === "run";
-  const gym = d.kind === "gym" ? d.gym : "";
-  const sport = d.kind === "run" ? "run" : "ride";
-  const u = unitsFor(sport, draftThr(d));
-  const w: Partial<Workout> | null = ride ? { steps: d.steps, duration: flatten(d.steps).reduce((a: any, s: any) => a + s.d, 0), sport } : null;
+  const { ride, gym, sport, u, sign, sum, say } = draftFacts(d);
   // formnovalidate: the day doesn't matter when cancelling, so a past one must not block it.
   const Cancel = () => <button type="submit" name="pact" value="cancel" class="ghost" formnovalidate>Cancel</button>;
   let foot: Child;
@@ -498,7 +539,7 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
   if (d.status === "pending" && d.question)
     foot = (
       <>
-        <p class="pq">Answer the question above and I'll update the workout before you save it.</p>
+        <p class="pq">{say}</p>
         <form method="post" action={`${base}/coach`} class="psave">
           <input type="hidden" name="did" value={cid} />
           <div class="pbtns">
@@ -521,12 +562,10 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
             <button type="submit" name="pact" value="save">Save</button>
           </div>
         </form>
-        <p class="phint">{gym ? `Saving puts it on that day${gym === "strength" ? ", in place of any ride or strength session there," : ", beside whatever else is there,"} and on Intervals.icu.${d.from === "photo" ? " It's kept under Your sessions too." : ""}` : ride ? "Saving puts it on your plan for that day, in place of any planned workout, and on Intervals.icu." : "Saving adds it to Intervals.icu as a strength session and makes that day a strength day on your plan."}</p>
+        <p class="phint">{say}</p>
       </>
     );
-  else if (d.status === "replaced") foot = <p class="pstate">Changed: see the updated version below.</p>;
-  const sign: SportSign = ride ? sport : gym === "mobility" ? "mobility" : "strength";
-  const sum = ride ? summaryLine(w!, u) : gym ? `${d.physio ? "Physio" : gym === "strength" ? "Strength" : "Mobility"} · ${d.min} min` : "Strength";
+  else if (d.status === "replaced") foot = <p class="pstate">{say}</p>;
   const body = (
     <>
       {ride ? (
@@ -561,14 +600,14 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
     </>
   );
   if (d.status === "saved") {
-    const { where, more } = savedNote(d);
+    const { more } = savedNote(d);
     return (
       <details class="pcard saved" id={`pc-${cid}`}>
         <summary>
           <i aria-hidden="true">✓</i>
           <span>
             <b><SportIcon s={sign} />{d.name}</b>
-            <em>{[dayName(d.date, today).replace(/^\w+ \((.+)\)$/, "$1"), ride ? sum.split(" · ")[0] : sum, where].join(" · ")}</em>
+            <em>{savedLine(d, today)}</em>
             {more ? <em>{more}</em> : null}
           </span>
         </summary>

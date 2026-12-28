@@ -7,23 +7,33 @@ import { dayLabel, daysBetween } from "./days.js";
 import { addDays, plainDates } from "../util.js";
 import { fmtPace, paceAt, unitsOf } from "./sport.js";
 import { longDur, summaryLine } from "./graph.js";
-import { othersOn, workoutData } from "./workoutdata.js";
-import type { Offer, Sign, TodayData } from "./apptypes.js";
-import { thrOn } from "./place.js";
+import { alsoRow, othersOn, placeChoice, workoutData } from "./workoutdata.js";
+import { gymCards, tipCard } from "./gymdata.js";
+import { mobilityTip } from "./gymplan.js";
+import { canSwitchSport } from "./manage.js";
+import { scoreClass, scoreText } from "./score.js";
+import { thresholdOffer } from "./garminthr.js";
+import type { Offer, Send, Sign, TodayData } from "./apptypes.js";
+import { rideByOn, thrOn } from "./place.js";
 import { allSessions, weekOf } from "./planweeks.js";
 import { goalName, PHASES, weekLoad, weekTime } from "./plan.js";
 import { isRunGoal } from "./methods.js";
 import { workoutById } from "./workouts.js";
-import { FEELINGS, freshOffer, isWeeklyStrength } from "./adapt.js";
+import { FEELINGS, freshOffer, isStrengthDay, isWeeklyStrength } from "./adapt.js";
 import { noteStale } from "./daily.js";
-import { gymDone } from "./gym.js";
+import { gymDone, gymOn } from "./gym.js";
 import { fuelFor } from "./fuel.js";
 import { icuStats, miniStats } from "./readypage.js";
-import { nightLeftOut, readyTier } from "./cards.js";
+import { nightLeftOut, offerFacts, readyTier } from "./cards.js";
 import { asksFirst, SLEPT } from "./wear.js";
 import { roleSport } from "./roles.js";
 import { barHeights, doneLine, tight, weekDays } from "./pageparts.js";
 import { adaptedWhy, aiWhy, BAND, dayOff, hourIn, longerToday, momentOf, timeIn, unrated } from "./todaypage.js";
+
+const WORD = { ride: "Ride", run: "Run", strength: "Strength", mobility: "Mobility" } as const;
+const openTo = (path: string): { send: Send; open: string } => ({ send: { do: "open" }, open: path });
+/** A finished workout's score and its colour (hi, mid, lo). */
+export const scoreOf = (s: any) => (s?.status === "done" && s.actual?.score != null ? { score: scoreText(s.actual.score), tone: scoreClass(s.actual.score).slice(3) } : {});
 
 /** One week as seven bars. */
 export function weekData(plan: any, week: any, U: any, today: string): NonNullable<TodayData["week"]> {
@@ -44,12 +54,14 @@ export function weekData(plan: any, week: any, U: any, today: string): NonNullab
       missed: x.missed,
       today: x.d === today,
       past: x.d < today,
+      ...(x.more.length ? { more: x.more.length } : {}),
+      ...(x.w ? scoreOf(x.s) : {}),
     })),
   };
 }
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
-export function todayData({ thr, ftp, athlete, trace = null, updating = 0, check = false, gsnap = null, icu = null }: any, plan: any, today: string): TodayData {
+export function todayData({ thr, ftp, athlete, trace = null, liftTrace = null, debrief = null, te = null, thrSkip = null, kit = null, story = 0, updating = 0, check = false, gsnap = null, icu = null }: any, plan: any, today: string): TodayData {
   const U = unitsOf(thrOn(thr ?? ftp, plan, today));
   const todays = allSessions(plan).filter((s) => s.date === today);
   const s: any = todays.find((x) => x.status !== "skipped"), w: any = s ? workoutById(s.workoutId) : null;
@@ -91,16 +103,16 @@ export function todayData({ thr, ftp, athlete, trace = null, updating = 0, check
     const mine = (week?.sessions || []).filter((x: any) => x.status !== "skipped").sort((x: any, y: any) => x.date.localeCompare(y.date));
     workout = {
       ...workoutData(
-        { athlete, thr, trace }, plan, s, w, u,
+        { athlete, thr, trace, debrief, te }, plan, s, w, u,
         a?.ride?.name && a.ride.name !== w.name ? `Done · ${a.ride.name}` : "Done today",
         eased ? `Adjusted from ${eased.was}.${eased.why ? " " + eased.why : ""}` : ""
       ),
       line: roleSport(plan, s, w) || "",
       text: `${summaryLine(w, u)}. ${verdict}`.trim(),
       stats: [
-        ...(r && !ask ? [{ value: String(r.score), name: "Ready" }] : [{ value: longDur(w.duration), name: "Time" }]),
-        ...(w.tss ? [{ value: String(Math.round(w.tss)), name: "TSS" }] : []),
+        ...(r && !ask ? [{ value: String(r.score), name: "Ready", tone: r.band }] : [{ value: longDur(w.duration), name: "Time" }]),
         ...(fuel?.per ? [{ value: fuel.per, name: "Carbs" }] : []),
+        ...(w.tss ? [{ value: String(Math.round(w.tss)), name: "TSS" }] : []),
         ...(mine.length ? [{ value: `${mine.indexOf(s) + 1} of ${mine.length}`, name: `${run ? "Runs" : "Rides"} this week` }] : []),
       ],
     };
@@ -113,7 +125,16 @@ export function todayData({ thr, ftp, athlete, trace = null, updating = 0, check
     if (picked && !lifted) offers.push({ text: `Changed your mind?${picked.ride ? ` ${nameOf(picked.ride.workoutId)} comes back.` : ""}`, button: "Undo", send: { do: "unstrength", ...day } });
   }
 
-  const others: TodayData["others"] = othersOn(plan, today).map(({ sign, name, text, done }) => ({ sign, name, text, done }));
+  // Mobility in the workout's place, or strength, without a session to follow; a test that needn't be done.
+  if (off) {
+    const o = dayOff(plan, today), lifted = o.lifted || gymDone(plan, today);
+    if (o.mobility && !o.mob?.e.done) offers.push({ text: o.mob ? "Not this one? Pick another mobility session." : "Pick a mobility session to follow.", button: "Browse", ...openTo(`/workouts?s=mobility&for=${today}`) });
+    if (o.strength && !lifted && !gymOn(plan, today).some((x) => x.s.kind === "strength")) offers.push({ text: "Want a session to follow? Your own coach's needs nothing here.", button: "Browse", ...openTo(`/workouts?s=strength&for=${today}`) });
+  }
+  if (s?.start && !done) offers.unshift({ text: "Already know your numbers, or not up for it? What was planned here comes back.", button: "Skip the test", send: { do: "skiptest" } });
+
+  const open = s?.status === "planned", byHr = open && !run && rideByOn(plan, today) === "hr", swaps: ("ride" | "run" | "strength" | "mobility")[] = open ? [...(canSwitchSport(s) ? [run ? "ride" : "run"] as const : []), ...(isStrengthDay(plan, today) ? [] : ["strength"] as const), "mobility"] : [];
+  const tip = updating ? null : mobilityTip(plan, today, kit), thr2 = snap ? thresholdOffer(snap, athlete, thrSkip) : [], thrs = Object.fromEntries(thr2.map((x: any) => [x.key, x.garmin]));
 
   const toGo = daysBetween(today, plan.goal.date);
   const threshold = isRunGoal(plan.goal)
@@ -132,7 +153,20 @@ export function todayData({ thr, ftp, athlete, trace = null, updating = 0, check
     offers,
     rate: [...unrated(plan, today), ...unrated(plan, today, true)].map((x) => ({ text: `How hard was ${nameOf(x.workoutId)}?`, day: x.date === today ? "Today" : x.date === addDays(today, -1) ? "Yesterday" : dayLabel(x.date), send: { do: "rpe", date: x.date } })),
     note: plan.note?.date === today ? { text: plainDates(plan.note.text, today), stale: noteStale(plan, today) } : null,
-    others,
+    others: othersOn({ thr, traces: liftTrace, te }, plan, today),
+    // A ride that could count for the open workout is shown, and so is the session of a day without one; the rest stays folded.
+    also: alsoRow(plan, today, (x) => (s ? !done && x.kind === "ride" && !x.commute : !x.commute)),
+    gym: gymCards(plan, today, today),
+    tip: tip && tipCard(tip, kit),
+    thresholds: thr2.length ? { ...offerFacts(thr2), send: { do: "thresholds", what: "update", ...thrs }, skip: { do: "thresholds", what: "skip", ...thrs } } : null,
+    choices: open && !run && plan.rideIn ? [placeChoice(plan, s)] : [],
+    after: [
+      ...(done && s.actual ? [{ text: "Post it to your story, on a photo or as a sticker.", button: "Share", ...openTo(`/share/${today}?back=today`) }] : []),
+      ...(done && s.actual?.ids?.length ? [{ text: `Not this workout? Keep it as an extra ${noun}.`, button: "Remove from plan", send: { do: "unmatch", ...day } }] : []),
+    ],
+    change: open ? (run || plan.rideIn || athlete?.hasMeter === false ? "Move it to another day, swap it or make it shorter." : `Move it, swap it, make it shorter or ride it by ${byHr ? "watts" : "heart rate"}.`) : "",
+    instead: open ? { text: `Rather not ${noun} today? Do this instead.`, options: swaps.map((x) => ({ sign: x, name: WORD[x], send: { do: x, ...day } })) } : null,
+    story: story ? { line: "New", title: `Your ${story} is ready`, text: "Your year as a short story: your biggest day, your steadiest weeks, and what type of athlete you were.", button: "Watch it", open: `/year/${story}`, no: { do: "nostory" } } : null,
     week: week ? weekData(plan, week, U, today) : null,
     goal: {
       name: goalName(plan.goal),

@@ -7,5 +7,7 @@ export type Theme = typeof light;
 export const useTheme = (): Theme => (useColorScheme() === "dark" ? dark : light);
 /** The colour of a power zone, 1 to 7. */
 export const zone = (t: Theme, z: number) => t.zones[Math.min(7, Math.max(1, z)) - 1];
+/** How a moment of the ride went. */
+export const tone = (t: Theme, of: "good" | "ok" | "watch") => zone(t, { good: 3, ok: 4, watch: 5 }[of]);
 /** Readiness and check-in go from worn out (red) to fresh (blue): 1 to 5. */
 export const tier = (t: Theme, n: number) => zone(t, 7 - n);

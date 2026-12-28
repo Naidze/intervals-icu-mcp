@@ -57,6 +57,7 @@ function pageKeys(path: string, day: string) {
     "/readiness": ["watts:garmin:" + day, "watts:icu:" + day],
     "/progress": ["watts:garmin:" + day, "watts:years"],
     "/coach": ["watts:chat"],
+    "/api/v1/coach": ["watts:chat"],
     "/about-you": ["watts:brain"],
     "/settings": ["watts:push", "watts:vapid"],
     "/setup": ["watts:push", "watts:start", "watts:history"],

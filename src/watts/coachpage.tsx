@@ -24,28 +24,31 @@ import { loadKit, loadOwn } from "./gym.js";
 import type { Env } from "../types.js";
 import { hasClaude } from "./claude.js";
 
-const CHAT_KEY = "watts:chat";
+export const CHAT_KEY = "watts:chat";
 // The server answers within about 50 s (see chat in chat.ts); the page waits a bit longer, then checks back.
 const CLIENT_WAIT_MS = 55000, POLL_MS = 4000, POLL_TRIES = 8;
 // Shown under an answer from the second AI.
-const noteOf = (m: any) => m.viaNote || "";
+export const noteOf = (m: any) => m.viaNote || "";
 // Another model than the usual first one answered: say which.
 const viaNote = (out: any) => `Answered by ${stepName({ ai: out.via, model: out.model })} (${out.firstWhy || `${stepName(out.first)} was unavailable`})`;
 // "Claude Haiku 5.5 (or Gemma 4 and Llama 4 Scout when it's slow or busy)"
-function chatModels(env: Env) {
+export function chatModels(env: Env) {
   const names = [...new Set(aiSteps(env, "chat").map(stepName))];
   if (!names.length) return "the AI";
   const rest = names.slice(1);
   return `${names[0]}${rest.length ? ` (or ${rest.length > 1 ? `${rest.slice(0, -1).join(", ")} and ${rest.at(-1)}` : rest[0]} when it's slow or busy)` : ""}`;
 }
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
-const SUGGESTIONS = [
+export const SUGGESTIONS = [
   "Why is today's workout what it is?",
   "I'm away this weekend, can you rearrange my week?",
   "I only have 45 minutes today.",
   "Which strength or mobility session fits this week?",
   "How is my training going?",
 ];
+/** What an empty chat says. */
+export const EMPTY =
+  "Ask about today's workout, your week, how training is going, or ask for changes, like moving rides around a trip. Got a workout on a whiteboard or in your notes? Send a photo with the camera button and the coach turns it into a planned workout.";
 // For riders on daily suggestions (no plan).
 export const DAILY_SUGGESTIONS = ["Why this workout today?", "I only have 30 minutes today.", "Can I do a run instead?", "How is my training going?"];
 
@@ -150,7 +153,7 @@ export async function coachPage({ env, base }: any, plan: any, today: string) {
       <p class="note">
         {daily
           ? "Ask about today's suggestion, how training is going, or for a different workout today: shorter, easier, harder or the other sport."
-          : "Ask about today's workout, your week, how training is going, or ask for changes, like moving rides around a trip. Got a workout on a whiteboard or in your notes? Send a photo with the camera button and the coach turns it into a planned workout."}
+          : EMPTY}
       </p>
     )
   );
@@ -245,7 +248,7 @@ export function unanswered(msgs: any[], now = Date.now()) {
   const m = [...msgs].reverse().find((x) => x.role === "user");
   if (!m?.cid || msgs.some((x) => x.role === "model" && x.cid === m.cid)) return null;
   const left = ANSWER_WAIT_MS - (now - Date.parse(m.at || "") || 0);
-  return { m, typing: left > 0, tries: Math.max(3, Math.ceil(left / POLL_MS)) };
+  return { m, typing: left > 0, tries: Math.max(3, Math.ceil(left / POLL_MS)), text: m.photo !== undefined ? "No answer came back for this photo. Send it again if you still need it." : "No answer came back for this message." };
 }
 function Unanswered({ msgs }: { msgs: any[] }) {
   const u = unanswered(msgs);
@@ -261,7 +264,7 @@ function Unanswered({ msgs }: { msgs: any[] }) {
     );
   return (
     <div class="msg model err" data-cid={u.m.cid} data-q={u.m.text}>
-      {u.m.photo !== undefined ? "No answer came back for this photo. Send it again if you still need it." : "No answer came back for this message."}
+      {u.text}
       {u.m.photo !== undefined ? null : (
         <button type="button" class="retry">
           Retry
@@ -470,18 +473,24 @@ async function saveDraftSafe(ctx: any, plan: any, draft: any, date: string, toda
 
 // Save / Cancel on a preview card. Answers with the updated card (JSON) or goes back to the chat.
 async function draftAction(ctx: any, form: any, pact: string, today: string, json: boolean) {
-  const { env, base } = ctx;
-  const did = String(form.get("did") || "");
+  const { base } = ctx, did = String(form.get("did") || "");
+  const { draft, error } = await settleDraft(ctx, did, pact, form.get("date"), today);
+  if (!json) return redirect(base + "/coach");
+  return draft ? Response.json({ card: draftCard(base, draft, did, today, error) }, { headers: { "cache-control": "no-store" } }) : Response.json({ card: "" });
+}
+/** Saves the preview for that day, or drops it: the preview as it is then, and why it wasn't saved. */
+export async function settleDraft(ctx: any, did: string, pact: string, day: unknown, today: string): Promise<{ draft: any; error: string }> {
+  const { env } = ctx;
   const msgs = (await env.USERS.get(CHAT_KEY, "json")) || [];
   const m = msgs.find((x: any) => x.role === "model" && x.cid === did && x.draft);
-  if (!m) return json ? Response.json({ card: "" }) : redirect(base + "/coach");
+  if (!m) return { draft: null, error: "" };
   let error = "";
   if (m.draft.status === "pending") {
     if (pact === "cancel") m.draft.status = "cancelled";
     else if (m.draft.question) error = "Answer the question first, then save.";
     else {
       const plan = await loadPlan(env);
-      const date = String(form.get("date") || m.draft.date);
+      const date = String(day || m.draft.date);
       const res = await saveDraftSafe(ctx, plan, m.draft, date, today);
       if (res.error) error = res.error;
       else {
@@ -492,7 +501,7 @@ async function draftAction(ctx: any, form: any, pact: string, today: string, jso
     // Only this card: the chat may have gone on while it was being saved.
     await updateRecord<any[]>(env, CHAT_KEY, (now) => now?.map((x) => (x.role === "model" && x.cid === did && x.draft ? { ...x, draft: m.draft } : x)));
   }
-  return json ? Response.json({ card: draftCard(base, m.draft, did, today, error) }, { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
+  return { draft: m.draft, error };
 }
 
 // A coach answer for the page: its text and notes, a preview card when it carries one, and new versions of the

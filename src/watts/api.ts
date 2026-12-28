@@ -5,11 +5,17 @@
 //   GET  /api/v1/today     Today (todaydata.ts), or why there is none: {state: "consent" | "waiting" | "none"}
 //   POST /api/v1/today     a tap: {do: ...} (below) → Today as it is then
 //   GET  /api/v1/plan      the plan and its weeks (plandata.ts)
-//   POST /api/v1/plan      {do: "sync" | "undo"} → the plan as it is then
+//   POST /api/v1/plan      {do: "sync" | "undo" | "daily", ai} → the plan as it is then
 //   GET  /api/v1/day/2026-12-28   one day (daydata.ts)
 //   POST /api/v1/day/2026-12-28   {do: ...}: a change → the day it's about then, and what was done
 //   GET  /api/v1/season?do=off&days=7   what a change to the plan would do (seasondata.ts)
 //   POST /api/v1/season    {do: "off" | "skip" | "add" | "hours", ...} | {do: "undo"} | {do: "cancel", from} → the same, as it is then
+//   GET  /api/v1/coach     the coach chat (chatdata.ts)
+//   POST /api/v1/coach     {do: "ask", text, cid, photo?, thumb?, retry?} | {do: "save", id, date} | {do: "cancel", id} | {do: "clear"} → the
+//                          chat as it is then. An answer can take 50 s; it's worked out to the end when the app stops waiting.
+//   GET  /api/v1/coach/reply  ?cid=: whether that message has its answer
+//   GET  /api/v1/settings  what is set (settingsdata.ts); changing it is the website's
+//   GET  /api/v1/exercise/goblet   your last times and the sessions with it (gymdata.ts)
 //   GET  /api/v1/status    ?since=<updating>: whether the update Today spoke of is done
 //   POST /api/v1/check     new rides or sleep? → {changed}
 //
@@ -17,25 +23,38 @@
 // can be months old: what v1 answers may grow, but what's there keeps its name and meaning.
 
 import { BadRequest } from "../form.js";
-import { usesGarmin } from "./account.js";
+import { garminFor, usesGarmin } from "./account.js";
+import { hasCoachAI } from "./ai.js";
 import { report } from "./alerts.js";
 import { openAppCode } from "./appcode.js";
 import { endSession, newSession } from "./auth.js";
-import { aiRetryDue, dailyDue, getRideTrace, noteDue, readyCheckDue, renewNote, ridesCheckDue, RUN_BUDGET_MS, runDaily } from "./daily.js";
-import { getSnapshot } from "./garminready.js";
+import { chatData } from "./chatdata.js";
+import { CHAT_KEY, coachPost, settleDraft } from "./coachpage.js";
+import { aiRetryDue, dailyDue, getLiftTraces, getRideTrace, noteDue, readyCheckDue, renewNote, ridesCheckDue, RUN_BUDGET_MS, runDaily } from "./daily.js";
+import { loadDebrief } from "./debriefcard.js";
+import { getSnapshot, getTE } from "./garminready.js";
+import { getThrSkip } from "./garminthr.js";
+import { exerciseById } from "./exercises.js";
+import { loadBody, loadKit } from "./gym.js";
+import { exerciseData } from "./gymdata.js";
+import { loadWeights } from "./gymlog.js";
+import { mobilityTip } from "./gymplan.js";
 import { getIcuSnap } from "./icuready.js";
 import { dayData } from "./daydata.js";
 import { sessionAt } from "./manage.js";
 import { seasonData } from "./seasondata.js";
 import { planData } from "./plandata.js";
 import { planRoutes } from "./planroutes.js";
-import { allSessions } from "./planweeks.js";
+import { settingsData } from "./settingsdata.js";
+import { settingsRoutes } from "./settingsroutes.js";
 import { loadPlan } from "./sync.js";
 import { todayData } from "./todaydata.js";
 import { todayRoutes } from "./todayroutes.js";
 import { DATE_RE, plainDates } from "../util.js";
 import { DAILY, type Visit } from "./visit.js";
-import type { Env } from "../types.js";
+import { workoutRoutes } from "./workoutroutes.js";
+import { newYear } from "./year.js";
+import type { Env, Plan } from "../types.js";
 
 export const API = "/api/v1/";
 export const isApi = (path: string) => path.startsWith(API);
@@ -69,22 +88,28 @@ export async function apiSession(request: Request, env: Env, path: string, base:
 const NO_PLAN = { state: "none", text: "The app is for riders with a training plan. Make one on the website, or see your daily suggestion there." };
 
 // The taps, each done by the form the website has for it.
-const DAY = new Set(["set", "unskip", "skipstrength", "unstrength"]);
+const DAY = new Set(["set", "unskip", "skipstrength", "unstrength", "run", "ride", "strength", "mobility", "place", "rematch", "mainlift", "unmatch"]);
 function formFor(o: Record<string, unknown>): { path: string; fields: Record<string, unknown> } | null {
   const { do: what, date, ...rest } = o, day = String(date || "");
   if (what === "checkin") return { path: "/checkin", fields: { ...rest, set: Number(rest.feel) >= 1 ? 1 : 0, sick: rest.sick ? 1 : 0 } };
   if (what === "refresh") return { path: "/refresh", fields: {} };
+  if (what === "skiptest") return { path: "/test", fields: { do: "skip" } };
+  if (what === "thresholds") return { path: "/thresholds", fields: { do: rest.what === "skip" ? "skip" : "update", ftp: rest.ftp, lthr: rest.lthr } };
+  if (what === "nostory") return { path: "/news", fields: { year: "no" } };
   if (!DATE_RE.test(day)) return null;
+  if (what === "record") return recordForm(rest.id, day);
   if (what === "rpe") return { path: "/rpe", fields: { date: day, rpe: rest.rpe } };
-  return DAY.has(String(what)) ? { path: "/day/" + day, fields: { workout: rest.workout, why: rest.why, action: what, back: "today" } } : null;
+  return DAY.has(String(what)) ? { path: "/day/" + day, fields: { workout: rest.workout, why: rest.why, id: rest.id, at: rest.at, action: what, back: "today" } } : null;
 }
+/** A finished strength session to Intervals.icu. */
+const recordForm = (id: unknown, date: string) => (/^[a-z0-9-]+$/.test(String(id)) ? { path: `/workouts/session/${id}/record`, fields: { date } } : null);
 
 /** Posts one of the website's forms; what it answers with is where the browser would go next. */
 async function post(v: Visit, path: string, fields: Record<string, unknown>) {
   const body = new URLSearchParams(Object.entries(fields).flatMap(([k, x]) => (x == null ? [] : [[k, String(x)]])));
   const url = new URL(v.base + path, v.url), as = { ...v, request: new Request(url, { method: "POST", body }), url, path };
-  const res = (await todayRoutes(as)) || (await planRoutes(as)), to = res?.status === 303 ? new URL(res.headers.get("location") || "/?err=1", url) : null;
-  return { ok: !!to && !to.searchParams.has("err") && !to.searchParams.has("syncerr"), to: to || new URL("/", url) };
+  const res = (await todayRoutes(as)) || (await planRoutes(as)) || (await settingsRoutes(as)) || (await workoutRoutes(as)), to = res?.status === 303 ? new URL(res.headers.get("location") || "/?err=1", url) : null;
+  return { ok: !!to && !["err", "syncerr", "threrr", "setserr", "testerr"].some((k) => to.searchParams.has(k)), to: to || new URL("/", url) };
 }
 const OLD_APP = "This version of the app can't do that. Update it and try again.", FAILED = "That didn't work. Try again in a moment.", UNSYNCED = "Saved, but Intervals.icu couldn't be reached. It's tried again later.";
 
@@ -93,11 +118,18 @@ const CHANGES = new Set(["set", "move", "makeup", "skip", "unskip", "run", "ride
 async function day(v: Visit, date: string, message = "") {
   const plan = await loadPlan(v.env);
   if (!plan) return NO_PLAN;
-  const trace = sessionAt(plan, date)?.status === "done" ? await getRideTrace(v.env, date) : null;
-  return dayData({ ...v.ctx, trace }, plan, date, v.today, message);
+  return dayData({ ...v.ctx, ...(await seen(v, plan, date)) }, plan, date, v.today, message);
+}
+/** What the day's rides and sessions looked like: their lines, the debrief, Garmin's training effect. */
+async function seen({ env, owner }: Visit, plan: Plan, date: string) {
+  const ride = sessionAt(plan, date)?.status === "done" ? getRideTrace(env, date) : Promise.resolve(null);
+  const [trace, debrief, liftTrace, te] = await Promise.all([ride, ride.then((t) => t && loadDebrief(env, plan, date, t)), getLiftTraces(env, plan, date), garminFor(owner) ? getTE(env, date) : null]);
+  return { trace, debrief, liftTrace, te };
 }
 async function changeDay(v: Visit, date: string) {
   const { do: what, workout, to, id, at } = await body(v.request);
+  const other = what === "skiptest" ? { path: "/test", fields: { do: "skip" } } : what === "record" ? recordForm(id, date) : null;
+  if (other) return (await post(v, other.path, other.fields)).ok ? json(await day(v, date)) : json({ error: FAILED }, 502);
   if (!CHANGES.has(String(what))) return json({ error: OLD_APP }, 400);
   const res = await post(v, "/day/" + date, { action: what, workout, to, id, at }), q = res.to.searchParams;
   if (!res.ok) return json({ error: plainDates(q.get("err") || FAILED, v.today) }, 409);
@@ -106,11 +138,11 @@ async function changeDay(v: Visit, date: string) {
 
 async function plan(v: Visit) {
   const p = await loadPlan(v.env);
-  return p ? planData({ check: !!v.owner && ridesCheckDue(p) }, p, v.today) : NO_PLAN;
+  return p ? planData({ ...v.ctx, check: !!v.owner && ridesCheckDue(p) }, p, v.today) : NO_PLAN;
 }
 async function changePlan(v: Visit) {
-  const { do: what } = await body(v.request);
-  const res = what === "sync" ? await post(v, "/plan/sync", {}) : what === "undo" ? await post(v, "/plan/whatif", { undo: 1 }) : null;
+  const { do: what, ai } = await body(v.request);
+  const res = what === "daily" ? await post(v, "/plan/daily", { ai: Number(ai) ? 1 : 0 }) : what === "sync" ? await post(v, "/plan/sync", {}) : what === "undo" ? await post(v, "/plan/whatif", { undo: 1 }) : null;
   if (!res) return json({ error: OLD_APP }, 400);
   return res.ok ? json(await plan(v)) : json({ error: res.to.searchParams.has("syncerr") ? UNSYNCED : FAILED }, 502);
 }
@@ -129,15 +161,48 @@ async function changeSeason(v: Visit) {
   return json(await season(v, q.has("syncerr") ? UNSYNCED : what === "undo" ? "Undone. The coming days are back as they were." : what === "cancel" ? "Cancelled. Those days are planned again." : "Applied. Your plan has the change now."));
 }
 
+const NO_COACH = { state: "none", text: "The coach needs an AI to answer with, and there is none at the moment. The rest of the app works as usual." };
+const messages = async (v: Visit): Promise<any[]> => (await v.env.USERS.get<any[]>(CHAT_KEY, "json")) || [];
+async function coach(v: Visit, more: Parameters<typeof chatData>[3] = {}) {
+  if (!(await loadPlan(v.env))) return NO_PLAN;
+  return hasCoachAI(v.env) ? chatData(v.env, await messages(v), v.today, more) : NO_COACH;
+}
+async function changeCoach(v: Visit) {
+  const o = await body(v.request), text = (k: string) => (typeof o[k] === "string" ? (o[k] as string) : "");
+  if (o.do === "save" || o.do === "cancel") {
+    const { draft, error } = await settleDraft(v.ctx, text("id"), o.do, text("date"), v.today);
+    return draft ? json(await coach(v, { failed: { id: text("id"), error } })) : json({ error: "That workout isn't in the chat any more." }, 409);
+  }
+  const form = new FormData();
+  if (o.do === "clear") form.set("clear", "1");
+  else if (o.do === "ask") for (const [name, x] of [["q", text("text")], ["cid", text("cid")], ["photo", text("photo")], ["thumb", text("thumb")], ["retry", o.retry ? "1" : ""]]) form.set(name, x);
+  else return json({ error: OLD_APP }, 400);
+  const now = await coach(v);
+  if (now.state !== "plan") return json(now);
+  const res = await coachPost(v.ctx, form, v.today, true), said: any = o.do === "ask" ? await res.json() : null;
+  // What went wrong with the answer is in the chat; a message that wasn't taken isn't.
+  const taken = !said?.error || (await messages(v)).some((m) => m.cid && m.cid === text("cid"));
+  return json(await coach(v, { problem: taken ? "" : said.reply }));
+}
+
 export async function apiRoutes(v: Visit): Promise<Response> {
   const { request, path, method, base } = v;
   if (path === API + "plan" && method === "GET") return json(await plan(v));
   if (path === API + "plan" && method === "POST") return changePlan(v);
   if (path === API + "season" && method === "GET") return json(await season(v));
   if (path === API + "season" && method === "POST") return changeSeason(v);
+  if (path === API + "coach" && method === "GET") return json(await coach(v));
+  if (path === API + "coach" && method === "POST") return changeCoach(v);
+  if (path === API + "coach/reply" && method === "GET") return json({ done: (await messages(v)).some((m) => m.role === "model" && m.cid && m.cid === v.url.searchParams.get("cid")) });
   const date = path.match(/^\/api\/v1\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
   if (date && method === "GET") return json(await day(v, date));
   if (date && method === "POST") return changeDay(v, date);
+  if (path === API + "settings" && method === "GET") return json(await settingsData({ ...v.ctx, today: v.today }));
+  const x = method === "GET" && exerciseById(path.match(/^\/api\/v1\/exercise\/([a-z0-9]+)$/)?.[1] || "");
+  if (x) {
+    const [past, who] = await Promise.all([loadWeights(v.env), loadBody(v.env)]);
+    return json(exerciseData(x, past[x.id] || [], who));
+  }
   if (path === API + "today" && method === "GET") return json(await today(v, true));
   if (path === API + "today" && method === "POST") {
     const form = formFor(await body(request));
@@ -145,7 +210,7 @@ export async function apiRoutes(v: Visit): Promise<Response> {
     const { ok, to } = await post(v, form.path, form.fields), q = to.searchParams;
     // A day's own refusals are sentences for the rider ("That day can't be changed.").
     if (form.path.startsWith("/day/") && q.get("err")) return json({ error: q.get("err") }, 409);
-    if (!ok) return json({ error: q.has("syncerr") ? UNSYNCED : FAILED }, 502);
+    if (!ok) return json({ error: q.has("syncerr") ? UNSYNCED : q.get("threrr") === "scope" ? "Intervals.icu didn't let Watts Next change your settings. Sign out and in again to allow it, then try again." : FAILED }, 502);
     if (form.path.startsWith("/day/")) renew(v);
     return json({ ...(await today(v, false)), ...(q.has("refreshing") ? { updating: Number(q.get("refreshing")) } : {}) });
   }
@@ -176,11 +241,14 @@ async function today(v: Visit, opening: boolean) {
     } else if (aiRetryDue(plan, day)) run({ force: true });
     else if (noteDue(plan, day)) renew(v);
   }
-  const [trace, gsnap, icu] = await Promise.all([
-    allSessions(plan).some((x) => x.date === day && x.status === "done") ? getRideTrace(env, day) : null,
+  const [lines, thrSkip, kit, story, gsnap, icu] = await Promise.all([
+    seen(v, plan, day),
+    garminFor(owner) ? getThrSkip(env) : null,
+    mobilityTip(plan, day, null) ? loadKit(env).catch(() => null) : null,
+    owner ? newYear(env, day) : null,
     usesGarmin(owner) ? getSnapshot(env, day) : null,
     getIcuSnap(env, day),
   ]);
   const check = !updating && !!owner && (ridesCheckDue(plan) || readyCheckDue(plan, day, owner));
-  return todayData({ ...ctx, trace, gsnap, icu, updating, check }, plan, day);
+  return todayData({ ...ctx, ...lines, thrSkip, kit, story, gsnap, icu, updating, check }, plan, day);
 }

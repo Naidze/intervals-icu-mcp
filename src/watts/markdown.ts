@@ -2,7 +2,11 @@
 // "1. " lists and the odd "## heading" even when asked not to; shown as plain text those marks look broken.
 // Everything is HTML-escaped first, so only the tags made here reach the page. No links, images or tables.
 
+import type { ChatLine } from "./apptypes.js";
+
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+const plain = (s: string) => s.replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
 
 // Inline marks on one escaped line: `code` first (its inside stays as written), then **bold**/__bold__, then *italic*.
 function inline(line: string): string {
@@ -21,6 +25,24 @@ function inline(line: string): string {
 const BULLET = /^\s*[-*•]\s+(.*)$/;
 const NUMBER = /^\s*(\d{1,3})[.)]\s+(.*)$/;
 const HEADING = /^\s*#{1,6}\s+(.*)$/;
+
+/** The same answer for the app, which draws it itself: a paragraph or a list item each. mark: "•", "2." or "". */
+export function mdLines(text: string): ChatLine[] {
+  const out: ChatLine[] = [], on = { b: false, i: false, code: false };
+  let ol = false, next = 1;
+  for (const bit of mdHtml(text).split(/(<[^>]+>)/)) {
+    const tag = bit.match(/^<(\/?)(\w+)(?: start="(\d+)")?>$/), name = tag?.[2];
+    if (!tag) {
+      if (bit) out.at(-1)?.words.push({ text: plain(bit), ...(on.b ? { bold: true } : {}), ...(on.i ? { italic: true } : {}), ...(on.code ? { code: true } : {}) });
+    } else if (name === "b" || name === "i" || name === "code") on[name] = !tag[1];
+    else if (name === "br") out.at(-1)?.words.push({ text: "\n" });
+    else if (tag[1]) continue;
+    else if (name === "p") out.push({ mark: "", words: [] });
+    else if (name === "li") out.push({ mark: ol ? `${next++}.` : "•", words: [] });
+    else [ol, next] = [name === "ol", Number(tag[3] || 1)];
+  }
+  return out;
+}
 
 // Blocks: paragraphs (blank-line separated, single line breaks kept as <br>), bullet lists, numbered lists,
 // and headings shown as a bold line. Returns HTML for a bubble with class "md".

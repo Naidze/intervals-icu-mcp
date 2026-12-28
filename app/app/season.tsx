@@ -1,12 +1,13 @@
 // What if…? A change to the season and where it leaves fitness on race day (src/watts/seasondata.ts).
 import { useRef, useState } from "react";
-import { ActivityIndicator, RefreshControl, ScrollView, type ScrollViewInstance, View } from "react-native";
-import type { SeasonData, Send } from "../../src/watts/apptypes";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, type ScrollViewInstance, View } from "react-native";
+import type { Action, SeasonData, Send } from "../../src/watts/apptypes";
 import { useSeason } from "../lib/plan";
 import { useTheme } from "../theme";
 import { FitnessLines } from "../ui/fitness";
-import { ActionRow, Button, Fold, PAD, T } from "../ui/parts";
-import { Head, Said, Stats, Trouble, Wait } from "../ui/workout";
+import { Button, Card, Fold, Heading, PAD, T } from "../ui/parts";
+import { Select } from "../ui/select";
+import { Said, Trouble, Wait } from "../ui/workout";
 
 export default function SeasonScreen() {
   const t = useTheme(), { data, busy, trouble, clear, load, send, look } = useSeason(), [pulled, setPulled] = useState(false), top = useRef<ScrollViewInstance>(null);
@@ -36,56 +37,59 @@ export default function SeasonScreen() {
 
 type Ask = Record<string, string>;
 function WhatIf({ d, look, act, busy }: { d: SeasonData; look: (ask: Ask) => void; act: (s: Send) => void; busy: boolean }) {
-  const s = d.sim;
+  const t = useTheme(), s = d.sim, at = (l: { on: boolean }[]) => l.findIndex((o) => o.on);
   return (
     <View style={{ paddingHorizontal: PAD, paddingTop: 8 }}>
       <Said text={d.message} />
-      <Head line="What if…?" title={d.title} text={d.text} />
+      <T kind="title" accessibilityRole="header">{d.title}</T>
+      <T kind="note" style={{ marginTop: 10, marginBottom: 20 }}>{d.text}</T>
       {s ? (
         <>
-          <Pills of={s.changes} onPick={look} />
-          {s.fields.map((f) => <View key={f.name} style={{ marginTop: 14, gap: 6 }}><T kind="note">{f.name}</T><Pills of={f.options} onPick={look} /></View>)}
-          {s.note ? <T kind="note" style={{ marginTop: 12 }}>{s.note}</T> : null}
-          <T kind="strong" style={{ marginTop: 24 }}>{s.chart.title}</T>
-          <FitnessLines c={s.chart} />
-          <T kind="note" style={{ marginTop: 18 }}>{s.at}</T>
-          <Stats of={s.stats} />
-          <T style={{ marginBottom: 18 }}>{s.say}</T>
-          {s.apply ? <ActionRow {...s.apply} onPress={() => act(s.apply!.send)} disabled={busy} /> : null}
-          {s.weeks.length ? (
-            <Fold name="What changes in the plan" hint={`${s.weeks.length} ${s.weeks.length === 1 ? "week" : "weeks"}`}>
-              {s.weeks.map((w) => (
-                <View key={w.name} style={{ flexDirection: "row", alignItems: "center", minHeight: 48 }}>
-                  <View style={{ flex: 1 }}><T kind="strong" style={{ fontSize: 16 }}>{w.name}</T><T kind="small">{w.day}</T></View>
-                  <View style={{ alignItems: "flex-end" }}><T kind="note" color={undefined}>{w.rides}</T><T kind="small">{w.time}</T></View>
-                </View>
-              ))}
-            </Fold>
-          ) : null}
+          <Card>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 12, marginBottom: 6 }}><T kind="head">{s.chart.title}</T><T kind="small" numberOfLines={1} style={{ flexShrink: 1, fontSize: 14 }}>{s.chart.goal}</T></View>
+            <FitnessLines c={s.chart} />
+          </Card>
+          <Heading>What if…</Heading>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {s.changes.map((o) => (
+              <Pressable key={o.name} onPress={() => { if (!o.on) look(o.ask); }} accessibilityRole="button" accessibilityState={{ selected: o.on }} style={({ pressed }) => ({ minHeight: 41, paddingHorizontal: 16, justifyContent: "center", borderRadius: 999, borderWidth: 1, borderColor: o.on ? t.accent : t.line, backgroundColor: o.on ? t.accent : t.card, opacity: pressed ? 0.6 : 1 })}>
+                <T kind="strong" color={o.on ? t.accentInk : t.ink} style={{ fontSize: 14 }}>{o.name}</T>
+              </Pressable>
+            ))}
+          </View>
+          {s.fields.length ? <View style={{ flexDirection: "row", gap: 12, marginTop: 14 }}>{s.fields.map((f) => <Select key={f.name} label={f.name} options={f.options.map((o) => o.name)} at={at(f.options)} onPick={(i) => look(f.options[i].ask)} disabled={busy} />)}</View> : null}
+          {s.note ? <T kind="small" style={{ marginTop: 10 }}>{s.note}</T> : null}
+          <Card style={{ marginTop: 16, paddingBottom: s.weeks.length ? 2 : 16 }}>
+            <View style={{ alignSelf: "flex-start", borderRadius: 99, paddingHorizontal: 9, paddingVertical: 1, backgroundColor: t.soft }}><T kind="small" style={{ fontSize: 12, fontWeight: "600" }}>{s.at}</T></View>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12, marginVertical: 10 }}>
+              {s.stats.map((x) => <View key={x.name} accessible><T kind="big">{x.value}</T><T kind="small" style={{ fontSize: 12, letterSpacing: 0.5 }}>{x.name.toUpperCase()}</T></View>)}
+            </View>
+            <T kind="text">{s.say}</T>
+            {s.weeks.length ? (
+              <View style={{ marginTop: 14 }}>
+                <Fold name="What changes in the plan" hint={`${s.weeks.length} ${s.weeks.length === 1 ? "week" : "weeks"}`}>
+                  {s.weeks.map((w, i) => (
+                    <View key={w.name} accessible style={{ flexDirection: "row", alignItems: "center", paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderTopColor: t.line }}>
+                      <View style={{ flex: 1 }}><T kind="strong">{w.name}</T><T kind="small">{w.day}</T></View>
+                      <View style={{ alignItems: "flex-end" }}><T kind="text">{w.rides}</T><T kind="small">{w.time}</T></View>
+                    </View>
+                  ))}
+                </Fold>
+              </View>
+            ) : null}
+          </Card>
+          {s.apply ? <Offer a={s.apply} main act={act} busy={busy} /> : null}
         </>
       ) : null}
-      {d.now.map((a) => <ActionRow key={a.title + a.text} title={a.title} text={a.text} button={a.button} onPress={() => act(a.send)} disabled={busy} />)}
-      {d.counts ? <T kind="small" style={{ marginTop: 8 }}>{d.counts}</T> : null}
+      {d.now.map((a) => <Offer key={a.title + a.text} a={a} act={act} busy={busy} />)}
+      {d.counts ? <T kind="small" style={{ marginTop: 10 }}>{d.counts}</T> : null}
     </View>
   );
 }
 
-/** One of many, in a row that scrolls sideways and starts at the picked one. */
-function Pills({ of, onPick }: { of: { name: string; on: boolean; ask: Ask }[]; onPick: (ask: Ask) => void }) {
-  const row = useRef<ScrollViewInstance>(null), placed = useRef(false);
-  return (
-    <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -PAD, flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: PAD }}>
-      {of.map((o) => (
-        <View
-          key={o.name}
-          onLayout={o.on ? (e) => {
-            if (!placed.current) row.current?.scrollTo({ x: Math.max(0, e.nativeEvent.layout.x - PAD), animated: false });
-            placed.current = true;
-          } : undefined}
-        >
-          <Button label={o.name} on={o.on} onPress={() => { if (!o.on) onPick(o.ask); }} />
-        </View>
-      ))}
-    </ScrollView>
-  );
-}
+const Offer = ({ a, main, act, busy }: { a: Action; main?: boolean; act: (s: Send) => void; busy: boolean }) => (
+  <Card style={{ marginTop: 12, flexDirection: "row", alignItems: "center", gap: 16 }}>
+    <View style={{ flex: 1 }}><T kind="strong">{a.title}</T><T kind="small">{a.text}</T></View>
+    <Button main={main} compact label={a.button} name={`${a.button}: ${a.title}`} onPress={() => act(a.send)} disabled={busy} />
+  </Card>
+);

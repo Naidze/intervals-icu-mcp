@@ -9,10 +9,11 @@ import { AREAS, EXERCISES, KIT, KITS, MUSCLE, exerciseById, hasKit, needsText, t
 import { BUILD_JS } from "./gymbuild.js";
 import { MOVES } from "./figure/poses.js";
 import { GYM, GYM_CATS, LOOKS, SPORT_TEXT, doseText, gymItems, gymMinutes, gymOn, kindText, lacks, mobilityHow, warmUpOf, type Body, type GymItem, type GymKind, type GymSession, type Look } from "./gym.js";
-import { secsText, inPairs, logName, logText, setsText } from "./gymtext.js";
+import { secsText, logName, logText } from "./gymtext.js";
 import type { Child } from "./jsx.js";
 import { render } from "./jsx.js";
 import { ActRow, OpenRow, wattsPage } from "./layout.js";
+import { lastTimes, usedIn } from "./gymdata.js";
 import { canRecord, type Past } from "./gymlog.js";
 import { Hero, HeroStats } from "./pageparts.js";
 import { CATS_JS, LEN_JS, SWAP_JS, NeedOwner, Pick, SearchBox, SportSwitch, VIEW_EARLY_JS, VIEW_JS, ViewToggle, fold, matches, searchJs, words, ListBack, listNoteJs } from "./workoutpages.js";
@@ -386,10 +387,9 @@ export function sessionPage({ base, url, owner }: Ctx, s: GymSession, kit: Kit[]
   );
 }
 
-const usedIn = (x: Exercise) => GYM.filter((s) => s.x.some(([ids]) => ids[0] === x.id || (ids.includes(x.id) && ids.length < 5)));
 export function exercisePage({ base, url }: Ctx, x: Exercise, past: Past[] = []) {
   const m = MOVES[x.id], kind: GymKind = x.mob ? "mobility" : "strength", from = GYM.find((s) => s.id === url.searchParams.get("from")), area = AREAS[kind].find((a) => a[0] === x.area)!;
-  const like = EXERCISES.filter((o) => o !== x && o.mob === x.mob && o.area === x.area && MOVES[o.id].m[0] === m.m[0]).slice(0, 4), used = usedIn(x).slice(0, 5);
+  const like = EXERCISES.filter((o) => o !== x && o.mob === x.mob && o.area === x.area && MOVES[o.id].m[0] === m.m[0]).slice(0, 4), used = usedIn(x);
   return wattsPage(
     base,
     x.n,
@@ -412,7 +412,7 @@ export function exercisePage({ base, url }: Ctx, x: Exercise, past: Past[] = [])
       {past.length ? (
         <>
           <h2>Your last times</h2>
-          <dl class="gymsets">{past.slice(0, 6).map((p) => <div><dt>{dayLabel(p.d)}</dt><dd>{setsText({ s: p.s, hold: x.hold }, inPairs(x))}</dd></div>)}</dl>
+          <dl class="gymsets">{lastTimes(x, past).map((p) => <div><dt>{p.day}</dt><dd>{p.text}</dd></div>)}</dl>
         </>
       ) : null}
       {used.length ? (

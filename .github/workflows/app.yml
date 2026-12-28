@@ -87,6 +87,8 @@ jobs:
           show plan "sample?to=plan" 10
           show day "sample?to=day/2026-12-16" 10
           show season "sample?to=season" 10
+          show coach "sample?to=coach" 10
+          show typing "sample?to=coach&ask=How%20is%20my%20training%20going?" 10
           show goblet "exercise/goblet?who=woman" 40
           sleep 60 # the pretend phone draws without a graphics chip
           adb exec-out screencap -p > out/android-goblet-later.png
@@ -130,6 +132,7 @@ jobs:
         run: |
           mkdir -p out
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([p['udid'] for r in sorted(d) if 'iOS' in r for p in d[r] if p['name'].startswith('iPhone')][-1])")
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false # so its own keyboard comes up
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID"
           xcrun simctl install "$ID" build/Build/Products/Release-iphonesimulator/WattsNext.app
           # Links open the app without asking first.
@@ -138,6 +141,8 @@ jobs:
           xcrun simctl launch "$ID" cc.wattsnext.app && photo welcome 25
           for m in morning before after; do xcrun simctl openurl "$ID" "wattsnext://sample?moment=$m" && photo $m 8; done
           for m in plan day/2026-12-16 season; do xcrun simctl openurl "$ID" "wattsnext://sample?to=$m" && photo ${m%%/*} 8; done
+          xcrun simctl openurl "$ID" "wattsnext://sample?to=coach" && photo coach 8
+          xcrun simctl openurl "$ID" "wattsnext://sample?to=coach&ask=How%20is%20my%20training%20going?" && photo typing 8
           xcrun simctl openurl "$ID" "wattsnext://sample?moment=after" && sleep 5
           xcrun simctl ui "$ID" appearance dark && photo after-dark 5
           xcrun simctl openurl "$ID" "wattsnext://sample?moment=morning" && photo morning-dark 8

@@ -2,6 +2,7 @@
 // the reps one by one, the last ride like it, and one tip. No card around it, so it fits inside any page's own.
 
 import type { Day, Env, Plan } from "../types.js";
+import type { DebriefLines } from "./apptypes.js";
 import { compareRides, earlierLike, likeness, rideDebrief, type Compare, type Debrief as DebriefT, type Rep } from "./debrief.js";
 import { allSessions } from "./planweeks.js";
 
@@ -46,28 +47,49 @@ function rows(reps: Rep[]) {
 
 /** How many reps the debrief lists one by one (none for a single effort). */
 export const repCount = (data: DebriefData) => (data && data.d.reps.length > 1 ? data.d.reps.length : 0);
-export function Reps({ d }: { d: DebriefT }) {
+function repLines(d: DebriefT): DebriefLines["reps"] {
   if (d.reps.length < 2) return null;
   const list = rows(d.reps), target = d.reps[0].target;
   // Bars run from 60% of the target, so a few watts more or less can be seen; the tick marks the target.
   const lo = target * 0.6, hi = Math.max(target * 1.08, ...list.map((r) => r.power));
-  const x = (w: number) => Math.max(2, Math.min(100, ((w - lo) / (hi - lo)) * 100));
+  const x = (w: number) => Math.max(0.02, Math.min(1, (w - lo) / (hi - lo)));
   const tone = (w: number) => (w >= target * 0.96 ? "good" : w >= target * 0.9 ? "ok" : "watch");
-  return (
+  return {
+    target: `target ${target} W`,
+    hint: `${d.reps.length} reps, target ${target} W`,
+    mark: x(target),
+    rows: list.map((r) => ({ name: r.name, bar: x(r.power), tone: tone(r.power), power: `${r.power} W`, more: r.done || (r.hr ? `${r.hr} bpm` : "") })),
+  };
+}
+/** The debrief in words and figures, for the page and the phone app (workoutdata.ts). */
+export const debriefLines = ({ d, cmp }: NonNullable<DebriefData>, date: Day): DebriefLines => ({
+  moments: d.moments.map(({ tone, title, text }) => ({ tone, title, text })),
+  reps: repLines(d),
+  last: cmp && {
+    title: `Against ${cmp.same ? "the last time you did it" : "your last ride like it"}`,
+    text: `${cmp.same ? "" : `${cmp.name}, `}${day(cmp.date)}`,
+    rows: cmp.rows.map(([name, value, better]) => ({ name, value, better: !!better })),
+  },
+  tip: d.tip,
+  ask: askText(date),
+});
+export function Reps({ d }: { d: DebriefT }) {
+  const r = repLines(d);
+  return r && (
     <>
       <h3 class="dbreps-h">
-        Rep by rep <span>target {target} W</span>
+        Rep by rep <span>{r.target}</span>
       </h3>
       <ol class="dbreps">
-        {list.map((r) => (
+        {r.rows.map((x) => (
           <li>
-            <span>{r.name}</span>
+            <span>{x.name}</span>
             <i aria-hidden="true">
-              <b class={tone(r.power)} style={`width:${x(r.power).toFixed(1)}%`}></b>
-              <u style={`left:${x(target).toFixed(1)}%`}></u>
+              <b class={x.tone} style={`width:${(x.bar * 100).toFixed(1)}%`}></b>
+              <u style={`left:${(r.mark * 100).toFixed(1)}%`}></u>
             </i>
-            <strong>{r.power} W</strong>
-            <em>{r.done || (r.hr ? `${r.hr} bpm` : "")}</em>
+            <strong>{x.power}</strong>
+            <em>{x.more}</em>
           </li>
         ))}
       </ol>
@@ -76,16 +98,17 @@ export function Reps({ d }: { d: DebriefT }) {
 }
 
 /** The coach page with a question about this ride filled in. */
-export const askHref = (base: string, date: Day) => `${base}/coach?ask=${encodeURIComponent(`Let's talk about my ride on ${day(date)}. What went well, and what should I do differently next time?`)}`;
+const askText = (date: Day) => `Let's talk about my ride on ${day(date)}. What went well, and what should I do differently next time?`;
+export const askHref = (base: string, date: Day) => `${base}/coach?ask=${encodeURIComponent(askText(date))}`;
 
 // short: the moments, the ride before and the tip; the day page has the reps and Ask in rows of their own.
 export function Debrief({ base, date, data, short = false }: { base?: string; date: Day; data: DebriefData; short?: boolean }) {
   if (!data) return null;
-  const { d, cmp } = data;
+  const { d } = data, { moments, last, tip } = debriefLines(data, date);
   return (
     <section class="debrief" aria-label="Ride debrief">
       <ol class="dbmoments">
-        {d.moments.map((m, i) => (
+        {moments.map((m, i) => (
           <li>
             <i class={m.tone} aria-hidden="true">
               {i + 1}
@@ -98,26 +121,22 @@ export function Debrief({ base, date, data, short = false }: { base?: string; da
         ))}
       </ol>
       {short ? null : <Reps d={d} />}
-      {cmp ? (
+      {last ? (
         <>
           <h3>
-            Against {cmp.same ? "the last time you did it" : "your last ride like it"}{" "}
-            <span>
-              {cmp.same ? "" : `${cmp.name}, `}
-              {day(cmp.date)}
-            </span>
+            {last.title} <span>{last.text}</span>
           </h3>
           <dl class="dbcmp">
-            {cmp.rows.map(([k, v, better]) => (
+            {last.rows.map((x) => (
               <div>
-                <dt>{k}</dt>
-                <dd class={better ? "good" : ""}>{v}</dd>
+                <dt>{x.name}</dt>
+                <dd class={x.better ? "good" : ""}>{x.value}</dd>
               </div>
             ))}
           </dl>
         </>
       ) : null}
-      <p class="dbtip">{d.tip}</p>
+      <p class="dbtip">{tip}</p>
       {base != null && !short ? (
         <div class="cardfoot">
           <span>Want to go deeper? Your coach has these numbers.</span>
