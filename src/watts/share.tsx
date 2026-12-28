@@ -7,6 +7,7 @@
 
 import { sessionsOn } from "./adapt.js";
 import { wattsPage } from "./layout.js";
+import { garminName } from "./garmincredit.js";
 import { LOGO_JS } from "./logo.js";
 import { allSessions } from "./planweeks.js";
 import { fmtPace, sportOf, zoneIn } from "./sport.js";
@@ -24,8 +25,11 @@ export interface ShareCard {
   zones: number[];
   graph: "power" | "hr" | "plan" | "";
   file: string;
+  /** Garmin's name, and its device's, when the numbers came from it: always on the card. */
+  credit?: string;
 }
 
+const creditOf = (x: any) => (x.sent ? { credit: garminName(x.device) } : {});
 const MAX_BARS = 48;
 /** Most numbers on the card at once (three rows of two). */
 export const MAX_STATS = 6;
@@ -95,6 +99,7 @@ export function shareCard(plan: any, date: string, trace: any, traces: any, id =
       stats,
       ...shareBars(traces?.[l.id], null, run ? "run" : "ride"),
       file: `watts-next-${date}-${run ? "run" : "ride"}`,
+      ...creditOf(l),
     };
   }
   const s = allSessions(plan).find((x: any) => x.date === date && x.status === "done" && x.actual);
@@ -107,7 +112,7 @@ export function shareCard(plan: any, date: string, trace: any, traces: any, id =
     ["Time", timeText(a.time)],
     r.dist ? ["Distance", kmText(r.dist)] : null,
     run ? (r.pace ? ["Pace", `${fmtPace(r.pace)} /km`] : null) : r.avg ? ["Avg power", `${r.avg} W`] : null,
-    a.load != null ? ["Load", `${a.load} TSS`] : null,
+    a.load || (a.load != null && !a.sent) ? ["Load", `${a.load} TSS`] : null, // Garmin doesn't send a load
     !run && r.np ? ["NP", `${r.np} W`] : null,
     r.hr ? ["Heart rate", `${r.hr} bpm`] : null,
     r.maxHr ? ["Max HR", `${r.maxHr} bpm`] : null,
@@ -121,6 +126,7 @@ export function shareCard(plan: any, date: string, trace: any, traces: any, id =
     stats,
     ...shareBars(trace, w, run ? "run" : "ride"),
     file: `watts-next-${date}`,
+    ...creditOf(a),
   };
 }
 
@@ -138,6 +144,7 @@ function sessionCard(l: any, date: string, traces: any): ShareCard {
     stats,
     ...shareBars(traces?.[l.id], null, "ride"),
     file: `watts-next-${date}-${kind.toLowerCase().replace(/\s+/g, "-")}`,
+    ...creditOf(l),
   };
 }
 
@@ -254,6 +261,7 @@ c.fillStyle=L.ink;c.font='750 '+Math.round(56*k)+'px '+FONT;c.fillText(S[s][1],c
 yy+=rows*128*k+16*k;
 var m=40*k;logo(c,p,yy,m,L.brand);
 c.fillStyle=L.ink;c.font='700 '+Math.round(30*k)+'px '+FONT;c.fillText('Watts Next',p+m+16*k,yy+30*k);
+if(D.credit){c.fillStyle=L.mute;c.font='600 '+Math.round(26*k)+'px '+FONT;c.textAlign='right';c.fillText(lines(c,D.credit,iw/2,1)[0],W-p,yy+30*k);c.textAlign='left';}
 c.restore();return H;}
 function draw(){var c=cv.getContext('2d');
 if(st.img){cv.width=1080;cv.height=1920;var im=st.img,s=Math.max(1080/im.naturalWidth,1920/im.naturalHeight),w=im.naturalWidth*s,h=im.naturalHeight*s;

@@ -175,7 +175,7 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
       const others = acts.filter((a) => a !== m);
       s.status = "done";
       s.actual = {
-        load: Math.round(load), time, rpe: num(m.icu_rpe) ?? s.actual?.rpe ?? null, ids: [m.id].filter(Boolean), ...(acts.some((a: any) => a.sent) ? { sent: true } : {}), // garminplan.ts
+        load: Math.round(load), time, rpe: num(m.icu_rpe) ?? s.actual?.rpe ?? null, ids: [m.id].filter(Boolean), ...(acts.some((a: any) => a.sent) ? { sent: true, ...(m.sent && m.device ? { device: m.device } : {}) } : {}), // garminplan.ts
         ...(others.length ? { also: { n: others.length, commutes: others.filter(isCommute).length, time: others.reduce((t, a) => t + (num(a.moving_time) || 0), 0), load: Math.round(others.reduce((t, a) => t + (num(a.icu_training_load) || 0), 0)) } } : {}),
       };
     } else if (recheck) {
@@ -312,7 +312,7 @@ function daySessions(plan: Plan, activities: any, date: Day) {
       time: num(a.moving_time) || num(a.elapsed_time) || 0, load: Math.round(num(a.icu_training_load) || 0),
       hr: num(a.average_heartrate) ? Math.round(a.average_heartrate) : null, maxHr: num(a.max_heartrate) ? Math.round(a.max_heartrate) : null,
       ...(zonesOf(a) ? { zones: zonesOf(a) } : {}),
-      ...(a.sent ? { sent: true } : {}), // garminplan.ts
+      ...(a.sent ? { sent: true, ...(a.device ? { device: a.device } : {}) } : {}), // garminplan.ts
     }));
 }
 // Whether the day had a main (strength) session, straight from the activities (readiness reads this before

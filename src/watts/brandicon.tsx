@@ -2,8 +2,8 @@
 // text's own colour. A brand without one shows its first letter.
 //
 // Drawings from Arcticons (https://github.com/Arcticons-Team/Arcticons), CC BY-SA 4.0, credited on the card; here with thicker
-// lines. Wahoo's is a word, too small to read here. Garmin is a plain watch of our own on purpose: Garmin allows its logo only
-// unaltered and to approved developers, which Watts Next isn't.
+// lines. Wahoo's is a word, too small to read here. Garmin is a plain watch of our own on purpose: Garmin's picture may
+// not be recoloured to match the others (garmincard.tsx shows it as it is).
 
 import { Raw } from "./jsx.js";
 

@@ -13,6 +13,10 @@ import { dropOldSent, withoutSent } from "./src/watts/garminplan.js";
 import { applyLifts, applyRuns, markCompletion } from "./src/watts/adapt.js";
 import { fillActivities } from "./src/watts/garminfill.js";
 import { workoutById } from "./src/watts/workouts.js";
+import { DoneWorkout, liftCards } from "./src/watts/cards.js";
+import { garminName } from "./src/watts/garmincredit.js";
+import { render } from "./src/watts/jsx.js";
+import { shareCard } from "./src/watts/share.js";
 import { countRequests, fakeD1, most } from "./test-d1.mjs";
 
 let n = 0;
@@ -91,7 +95,7 @@ const LOCAL = new Date((RIDE.startTimeInSeconds + 7200) * 1000).toISOString().sl
 // ---- what the plan works out from it, and taking that out again ----
 const ride = workoutById("end-60");
 const planned = (dates) => ({ id: "p1", days: {}, goal: {}, weeks: [{ n: 1, start: day(6), sessions: dates.map((date) => ({ date, workoutId: ride.id, status: "planned" })) }] });
-const sentAct = (id, ago, type, extra = {}) => ({ id: "garmin-" + id, garmin: true, sent: true, type, name: "Garmin " + id, start_date_local: day(ago) + "T08:00:00", moving_time: 3600, elapsed_time: 3600, average_heartrate: 141, ...extra });
+const sentAct = (id, ago, type, extra = {}) => ({ id: "garmin-" + id, garmin: true, sent: true, type, name: "Garmin " + id, start_date_local: day(ago) + "T08:00:00", moving_time: 3600, elapsed_time: 3600, average_heartrate: 141, device: "Garmin Edge 540", ...extra });
 const sentPlan = () => {
   const plan = planned([day(1), day(3)]), T = day();
   // Yesterday's ride only Garmin has; the one before is Intervals.icu's. A stub of Intervals.icu's gets Garmin's figures.
@@ -104,6 +108,15 @@ const sentPlan = () => {
   mine.rpe = 6;
   return Object.assign(plan, { readiness: { date: T, score: 71, sent: true }, note: { date: T, text: "Slept well" }, adaptedOn: T, picked: { [day(1)]: "garmin-1" }, unmatched: { [day(2)]: ["garmin-3", "i9"] } });
 };
+{
+  // Garmin's name, and its device's, is on every card and picture with its numbers, and on no other.
+  const plan = sentPlan(), s = plan.weeks[0].sessions, done = (x) => render(DoneWorkout({ s: x, trace: null, te: null, w: ride }));
+  assert(done(s[0]).includes("Garmin Edge 540") && !done(s[1]).includes("Garmin"), "a finished ride names the Garmin it came from");
+  assert(/Garmin Edge 540/.test(liftCards(plan, day(2), {}, "")), "so do the other sessions");
+  assert(shareCard(plan, day(1), null, {}).credit === "Garmin Edge 540" && !("credit" in shareCard(plan, day(3), null, {})) && shareCard(plan, day(2), null, {}, "garmin-3").credit === "Garmin Edge 540", "and the picture you share");
+  assert(!/0 TSS/.test(done(s[0]) + JSON.stringify(shareCard(plan, day(1), null, {}))) && done(s[1]).includes("60 TSS"), "a load Garmin doesn't send isn't shown as 0");
+  assert(garminName("Garmin Fenix 7") === "Garmin Fenix 7" && garminName("unknown") === "Garmin" && garminName() === "Garmin", "without a device's name it's just Garmin");
+}
 {
   const plan = sentPlan(), text = JSON.stringify(plan), [a, b] = plan.weeks[0].sessions;
   assert(a.status === "done" && a.actual.sent && b.status === "done" && !b.actual.sent, "a done session knows whether its ride came from Garmin");
@@ -251,6 +264,7 @@ for (const withDb of [true, false]) {
     assert(r.score > 50 && r.score <= 100, `readiness comes from them (${r.score})`);
     const res = readinessPage({ base: "", athlete: { timezone: "UTC" }, owner: rider }, null, snap, T), html = typeof res === "string" ? res : await res.text();
     assert(html.includes("Body Battery") && !/NaN|undefined|Infinity/.test(html), "the Readiness page shows them");
+    assert(/<h1>[^<]*<\/h1><p class="srcby">Based in part on data from Garmin/.test(html), "with Garmin's name under the title");
     const days = await garminDays(s.all, rider, day(3), T), acts = await garminActivities(s.all, rider, day(3), T);
     assert(days[T].sleepScore === 82 && days[T].hrv === 61 && days[T].bodyBattery === 88, "missing days are filled from it");
     const a = acts.find((x) => x.id === "garmin-123456");

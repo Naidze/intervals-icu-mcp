@@ -14,6 +14,7 @@ import { weekLoad } from "./plan.js";
 import { ProfileRow } from "./profilepage.js";
 import { Metric, Spark } from "./readypage.js";
 import { fmtPace, paceAt } from "./sport.js";
+import { GarminBy } from "./garmincredit.js";
 import { Hero, HeroStats } from "./pageparts.js";
 import { WeightRows } from "./weight.js";
 import { YearRow } from "./year.js";
@@ -319,6 +320,7 @@ export async function progressPage({ base, owner, athlete, years }: any, plan: a
       {weeks.length ? <WeekBars weeks={weeks} label="Planned and actual weekly load" /> : <p class="note">Your first week hasn't started yet.</p>}
       {notes.length ? <p class="note sm">{notes.join(" ")}</p> : null}
       <h2>Your numbers</h2>
+      {snap?.vo2 || snap?.status || snap?.hr?.lthr ? <GarminBy /> : null}
       <Numbers series={series} snap={snap} note="Fitness should climb through base and build, then form rises in the taper." weight={<WeightRows wellness={wellness} from={weightFrom} today={today} ftp={runPlan ? null : ftpNow} />} />
       <ProfileRow base={base} run={runPlan} />
       <YearRow base={base} today={today} years={years} />
@@ -395,6 +397,7 @@ export async function dailyProgressPage({ base, owner, athlete, years }: any, to
       )}
       {other ? <p class="note sm">You also did {count(other, "other session")}.</p> : null}
       <h2>Your numbers</h2>
+      {snap?.vo2 || snap?.status || snap?.hr?.lthr ? <GarminBy /> : null}
       <Numbers series={series} snap={snap} pace={paceNow} note="Fitness climbs when you train steadily week after week. A dip in form after hard days is normal." weight={<WeightRows wellness={wellness} from={first} today={today} ftp={athlete?.ftp} />} />
       {rides || runs ? <ProfileRow base={base} run={!rides} /> : null}
       <YearRow base={base} today={today} years={years} />

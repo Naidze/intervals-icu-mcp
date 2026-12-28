@@ -39,6 +39,7 @@ import { AI_FLASH, BUSY_DAILY } from "./planpages.js";
 import { roleSport } from "./roles.js";
 import type { Moment } from "./apptypes.js";
 import type { Day } from "../types.js";
+import { GARMIN_PART, GarminBy } from "./garmincredit.js";
 import { CheckinForm, Fold, Hero, HeroStats, ThisWeek, WorkoutFolds } from "./pageparts.js";
 
 
@@ -325,11 +326,13 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         {r.form != null && !snap ? ` Form ${Math.round(r.form)}.` : ""}
       </p>
     ) : updating ? <Raw html={leadSkeleton} /> : null;
+    const by = snap ? <GarminBy text={GARMIN_PART} /> : null;
     const ring = ask ? null : r ? <ReadyRing score={r.score} href={`${base}/readiness`} /> : updating ? <Raw html={ringSkeleton} /> : null;
     return (
       <>
         {big ? (
           <Hero eyebrow={date} title={<>{title}{warn}</>} side={ring}>
+            {by}
             {text}
           </Hero>
         ) : (
@@ -340,6 +343,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
                 {title}
                 {warn}
               </h2>
+              {by}
               {text}
             </div>
           </div>
@@ -566,6 +570,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
             rides.length ? [`${rides.indexOf(s) + 1} of ${rides.length}`, `${run ? "Runs" : "Rides"} this week`] : null,
           ]}
         />
+        {snap && r && !ask ? <GarminBy text={`Ready: ${GARMIN_PART.toLowerCase().replace("garmin", "Garmin")}`} /> : null}
         {done || run || !plan.rideIn ? null : <PlaceRow plan={plan} s={s} base={base} fromToday />}
         {s.start && !done ? (
           <form method="post" action={`${base}/test`} class="cardfoot">

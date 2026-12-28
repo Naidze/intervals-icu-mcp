@@ -7,6 +7,7 @@ import { dayLabel } from "./days.js";
 import { HISTORY_DAYS } from "./garminlink.js";
 import { KEEP_DAYS } from "./garminplan.js";
 import { dayKey } from "./garminsent.js";
+import { garminName } from "./garmincredit.js";
 import { getSnapshot } from "./garminready.js";
 import { ActRow } from "./layout.js";
 import type { Day, Env } from "../types.js";
@@ -84,6 +85,15 @@ function History({ base, link, today }: { base: string; link: any; today: Day })
   return <ActRow title="Get your last month" sub={sub} button={h ? "Try again" : "Get it"} action={`${base}/garmin/history`} label="Get your last month from Garmin" />;
 }
 
+// Garmin's own picture for its app, unaltered. Its brand page asks for at least 88 px; the owner chose this size (2026-12-28).
+const Tile = ({ children, side = null }: { children: any; side?: any }) => (
+  <div class="gtile">
+    <img src="/watts-next/garmin-connect.png" width="40" height="40" alt="" />
+    <div>{children}</div>
+    {side}
+  </div>
+);
+
 export function GarminConnect({ base, owner, got, today, url }: { base: string; owner: any; got: Received; today: Day; url: URL }) {
   const link = owner.garminLink, err = url.searchParams.get("glinkerr"), said = url.searchParams.get("glink");
   const flash = err ? <p class="err mt-0">{err}</p> : SAID[said!] ? <p class="ok mt-0">{SAID[said!]}</p> : null;
@@ -91,7 +101,10 @@ export function GarminConnect({ base, owner, got, today, url }: { base: string; 
     return (
       <>
         {flash}
-        <ActRow title="Connect Garmin" sub="Sign in on Garmin's own page and choose what to share. New sleep, HRV, Body Battery and activities then come in by themselves." button="Connect" href={`${base}/garmin/connect`} label="Connect Garmin" />
+        <Tile side={<a class="btn ghost small" href={`${base}/garmin/connect`} aria-label="Connect Garmin">Connect</a>}>
+          <b>Garmin Connect™</b>
+          <small>Sign in at Garmin and choose what to share.</small>
+        </Tile>
       </>
     );
   const last = got?.days[0], acts = (got?.days || []).flatMap(([, r]) => Object.values<any>(r.acts || {})).sort((a, b) => b.start - a.start), device = acts.find((a) => a.device)?.device;
@@ -99,22 +112,22 @@ export function GarminConnect({ base, owner, got, today, url }: { base: string; 
   return (
     <>
       {flash}
-      <p class="mt-0 mb-3">
-        <b>{link.paused ? "Paused" : "Connected to Garmin"}</b>
-        <span class="note block m-0">{last ? `Latest data: ${dayLabel(last[0])}${device ? `, Garmin ${device.replace(/^garmin\s+/i, "")}` : ""}` : link.paused ? "Nothing new comes in" : "Waiting for your next sync"}</span>
-      </p>
+      <Tile>
+        <b>Garmin Connect™</b>
+        <small>{last ? <>Latest data: {dayLabel(last[0])}{device ? `, ${garminName(device)}` : ""}</> : link.paused ? "Paused: nothing new comes in" : "Waiting for your next sync"}</small>
+      </Tile>
       {missing.length ? <p class="note">You didn't share {missing.join(" and ")} on Garmin's page. To change that, disconnect and connect again.</p> : null}
       {last || link.paused ? null : <p class="note">Garmin sends data when your watch or bike computer syncs. Until then your numbers come from where they do today.</p>}
       {link.paused ? null : <History base={base} link={link} today={today} />}
       {link.paused ? (
-        <ActRow title="Turn Garmin back on" sub="New data comes in again with your next sync. What Garmin sent while it was paused isn't added." button="Resume" action={`${base}/garmin/resume`} label="Resume Garmin" />
+        <ActRow title="Turn it back on" sub="From your next sync. What came while it was paused isn't added." button="Resume" action={`${base}/garmin/resume`} label="Resume Garmin" />
       ) : (
-        <ActRow title="Pause Garmin" sub={`New data stops coming in, and what's here stays. Like all Garmin data, each day is kept for ${KEEP_DAYS} days.`} button="Pause" action={`${base}/garmin/pause`} label="Pause Garmin" />
+        <ActRow title="Pause new data" sub={`What's here stays, each day for ${KEEP_DAYS} days.`} button="Pause" action={`${base}/garmin/pause`} label="Pause Garmin" />
       )}
       <form class="actrow" method="post" action={`${base}/garmin/disconnect`} onsubmit={`return confirm(${JSON.stringify(`Disconnect Garmin and delete its data? ${GONE} ${STAYS} ${FOREVER}`)})`}>
         <span>
           <b>Disconnect and delete</b>
-          <small>Deletes everything Garmin sent, and the times and scores that came only from it. Your plan and finished workouts stay. This can't be undone.</small>
+          <small>Deletes what Garmin sent and the scores that came only from it. Your plan stays. Can't be undone.</small>
         </span>
         <button class="ghost small" type="submit" aria-label="Disconnect Garmin and delete its data">
           Disconnect
