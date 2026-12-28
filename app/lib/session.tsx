@@ -1,13 +1,12 @@
 // Who is signed in: the session is kept in the phone's keychain (Android: Keystore), nowhere else.
-import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
-import * as WebBrowser from "expo-web-browser";
 import { createContext, type ReactNode, use, useEffect, useState } from "react";
-import { signOut, SITE, tradeCode, Trouble } from "./api";
+import { signOut, tradeCode, Trouble } from "./api";
+import { fetchCode } from "./browser";
 import { forget } from "./kept";
 import { forgetAddress } from "./push";
 
-const KEY = "session", BACK = "wattsnext://signin";
+const KEY = "session";
 /** Stands in for a session while someone looks at the sample day. */
 export const SAMPLE = "sample";
 
@@ -33,14 +32,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signIn = async () => {
-    // Only this app can use what the browser brings back: it proves itself with this secret (src/watts/appcode.ts).
-    const verifier = [...Crypto.getRandomBytes(32)].map((b) => b.toString(16).padStart(2, "0")).join("");
-    const challenge = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier);
-    const r = await WebBrowser.openAuthSessionAsync(`${SITE}/login/intervals?app=${challenge}`, BACK);
-    if (r.type !== "success") return; // closed by the rider
-    const q = new URL(r.url).searchParams, code = q.get("code");
-    if (!code) throw new Trouble(WHY[q.get("err") || ""] || "Signing in didn't work. Try again.");
-    const fresh = await tradeCode(code, verifier);
+    const got = await fetchCode("/login/intervals", "signin");
+    if (!got) return;
+    if (!got.code) throw new Trouble(WHY[got.err] || "Signing in didn't work. Try again.");
+    const fresh = await tradeCode(got.code, got.secret);
     await SecureStore.setItemAsync(KEY, fresh, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY });
     setToken(fresh);
   };

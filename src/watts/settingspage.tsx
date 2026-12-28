@@ -97,6 +97,8 @@ const Bad = ({ children }: { children: Child }) => <p class="err mt-0">{children
 
 // Cycling FTP: shown from Intervals.icu's Ride settings and changed there through POST /thresholds (the same write
 // as the Garmin FTP offer), so workouts on the Intervals.icu calendar and the watch follow it too.
+export const FTP_NOTE = "Ride targets are set in % of it. Saving changes the FTP in your Intervals.icu Ride settings, so workouts there and on your watch use it too.";
+export const ftpFoot = (athlete: any, done: unknown) => (done ? `Saved. Intervals.icu now has ${athlete?.ftp ? `${athlete.ftp} W` : "it"}.` : athlete?.ftp ? `Now ${athlete.ftp} W in Intervals.icu.` : "Not set in Intervals.icu yet.");
 function FtpCard({ base, athlete, url }: { base: string; athlete: any; url: URL }) {
   const done = url.searchParams.get("thr"), err = url.searchParams.get("threrr");
   return (
@@ -104,10 +106,10 @@ function FtpCard({ base, athlete, url }: { base: string; athlete: any; url: URL 
       <input type="hidden" name="back" value="settings" />
       <label for="ftpw" class="mt-0">FTP (watts)</label>
       <input id="ftpw" name="ftp" type="number" inputmode="numeric" min="50" max="600" step="1" required placeholder="220" value={athlete?.ftp ? String(athlete.ftp) : ""} />
-      <p class="note">Ride targets are set in % of it. Saving changes the FTP in your Intervals.icu Ride settings, so workouts there and on your watch use it too.</p>
+      <p class="note">{FTP_NOTE}</p>
       {err ? <ThrError base={base} err={err} /> : null}
       <div class="cardfoot">
-        <span class={done ? "text-accent" : ""}>{done ? `Saved. Intervals.icu now has ${athlete?.ftp ? `${athlete.ftp} W` : "it"}.` : athlete?.ftp ? `Now ${athlete.ftp} W in Intervals.icu.` : "Not set in Intervals.icu yet."}</span>
+        <span class={done ? "text-accent" : ""}>{ftpFoot(athlete, done)}</span>
         <button class="small" type="submit">Save</button>
       </div>
     </form>
@@ -116,16 +118,23 @@ function FtpCard({ base, athlete, url }: { base: string; athlete: any; url: URL 
 
 // Running: the threshold pace runs are shown and sent with. Intervals.icu's (Settings, Run) is used when it's set;
 // otherwise the rider can give one here, as a pace or from a recent race (thresholdFromRace).
+export const PACE_SAID: Record<string, string> = {
+  bad: "That doesn't look like a pace or a race time. Try 4:30 for a pace, or 24:30 (or 1:52:00) for a time.",
+  cleared: "Forgotten. Runs show in % until there's a threshold pace again.",
+  saved: "Saved.",
+};
+/** What is known of the threshold pace: before the pace, the pace itself, after it. */
+export function paceNow(athlete: any): [string, string, string] {
+  const icu = athlete?.runPace, mine = athlete?.myPace;
+  if (!icu && !mine) return ["Watts Next doesn't know your threshold pace yet, so runs show in % only. The best place for it is Intervals.icu (Settings, Run, threshold pace). Or give it here:", "", ""];
+  return ["Threshold pace ", `${fmtPace(paceAt(100, icu || mine))}/km`, icu ? ", from your Intervals.icu run settings. Change it there and Watts Next picks it up within the hour." : ", set here. Intervals.icu has none, so runs go to your calendar with these paces written out."];
+}
+export const PACE_RACE = "Don't know it? Use a race or hard solo run from the last couple of months:";
+export const paceAbout = (athlete: any) =>
+  `Threshold pace is about the pace you could race for an hour. Running workouts are set in % of it: easy runs near 80%, intervals around 100-110%.${athlete?.runPace || athlete?.myPace ? "" : " Without it, runs still go to your calendar in % of the threshold pace set in Intervals.icu."}`;
 function PaceCard({ base, athlete, flash }: { base: string; athlete: any; flash: string | null }) {
   const icu = athlete?.runPace, mine = athlete?.myPace;
-  const now = icu || mine;
-  const status = icu ? (
-    <>Threshold pace <b>{fmtPace(paceAt(100, icu))}/km</b>, from your Intervals.icu run settings. Change it there and Watts Next picks it up within the hour.</>
-  ) : mine ? (
-    <>Threshold pace <b>{fmtPace(paceAt(100, mine))}/km</b>, set here. Intervals.icu has none, so runs go to your calendar with these paces written out.</>
-  ) : (
-    "Watts Next doesn't know your threshold pace yet, so runs show in % only. The best place for it is Intervals.icu (Settings, Run, threshold pace). Or give it here:"
-  );
+  const [before, pace, after] = paceNow(athlete);
   const form = icu ? null : (
     <>
       <form method="post" action={`${base}/settings/pace`} class="paceform">
@@ -138,7 +147,7 @@ function PaceCard({ base, athlete, flash }: { base: string; athlete: any; flash:
         </div>
       </form>
       <form method="post" action={`${base}/settings/pace`} class="paceform">
-        <p class="note mx-0 mt-3 mb-1.5">Don't know it? Use a race or hard solo run from the last couple of months:</p>
+        <p class="note mx-0 mt-3 mb-1.5">{PACE_RACE}</p>
         <div class="row">
           <div>
             <label for="rd">Distance</label>
@@ -165,14 +174,10 @@ function PaceCard({ base, athlete, flash }: { base: string; athlete: any; flash:
   );
   return (
     <>
-        {flash === "bad" ? <Bad>That doesn't look like a pace or a race time. Try 4:30 for a pace, or 24:30 (or 1:52:00) for a time.</Bad> : null}
-        {flash === "cleared" ? <Saved>Forgotten. Runs show in % until there's a threshold pace again.</Saved> : flash === "saved" ? <Saved>Saved.</Saved> : null}
-        <p class="note mt-0 text-ink">{status}</p>
+        {!flash || !PACE_SAID[flash] ? null : flash === "bad" ? <Bad>{PACE_SAID.bad}</Bad> : <Saved>{PACE_SAID[flash]}</Saved>}
+        <p class="note mt-0 text-ink">{before}{pace ? <b>{pace}</b> : null}{after}</p>
         {form}
-        <p class="note">
-          Threshold pace is about the pace you could race for an hour. Running workouts are set in % of it: easy runs near 80%, intervals around 100-110%.
-          {now ? "" : " Without it, runs still go to your calendar in % of the threshold pace set in Intervals.icu."}
-        </p>
+        <p class="note">{paceAbout(athlete)}</p>
     </>
   );
 }
@@ -197,9 +202,16 @@ const atZ = (z: any, p: number) => {
 const ZONE_USE = ["Recovery jogs, cool-downs", "Easy and long runs", "Steady, marathon pace", "Threshold, tempo", "VO2max, 5 km pace", "Short fast reps (on pace)", ""];
 const ZONE_USE_3 = ["Easy and long runs", "Steady and threshold", "VO2max, 5 km pace"];
 const BUSY_ZONES = ["Saving your zones", "Working out your zones…", "Updating Intervals.icu…"];
-function HrZonesCard({ base, athlete, before, flash }: { base: string; athlete: any; before: any; flash: string | null }) {
+export const ZONES_SAID: Record<string, string> = {
+  saved: "Saved, in Intervals.icu too. Runs set by heart rate change on your calendar at the next sync, or press Sync now on the Plan page.",
+  reset: "Back to your Intervals.icu zones.",
+  bad: "Each zone's top needs to be a whole number of bpm (80-230), higher than the zone below it.",
+  need: "That zone model needs your threshold and max heart rate in Intervals.icu first, with the max well above the threshold.",
+};
+export const ZONES_LAST = "The last number is your max heart rate.", ZONES_OFF = "Intervals.icu has other zones than these now.";
+/** What the zones are and where they come from. before: what Intervals.icu had before the first change here. */
+export function zonesNow(athlete: any, before: any) {
   const my = athlete?.myHr, m = modelById(my?.model), icu = athlete?.runHr, copied = my?.model === GARMIN_MODEL;
-  const busy = JSON.stringify(BUSY_ZONES);
   const z = runHrZones(athlete);
   const rideMax = ownZones(athlete, "ride")?.max || athlete?.rideHr?.max;
   // Rides get their own column when they have as many zones.
@@ -212,6 +224,22 @@ function HrZonesCard({ base, athlete, before, flash }: { base: string; athlete: 
     return own && there && JSON.stringify(own) !== JSON.stringify(there.max);
   });
   const old = (before?.run || before?.ride)?.max?.length;
+  return {
+    z, ride, use, off,
+    options: [
+      { id: "icu", name: my && !off && old ? `Your earlier zones (${old} zones)` : icu ? `Intervals.icu: your ${icu.max.length} zones there` : "Intervals.icu: none set there", on: !my, fits: true },
+      // Numbers of your own from before there were models.
+      ...(my && !m && !copied ? [{ id: "", name: "Your own zones", on: true, fits: false }] : []),
+      ...(copied ? [{ id: "", name: "Copied from Garmin", on: true, fits: false }] : []),
+      ...MODELS.map((x) => ({ id: x.id, name: x.label, on: x === m, fits: fits(x) })),
+    ],
+    about: `${m ? m.about : copied ? "Your zones from Garmin Connect, as they were when you copied them." : my ? "Your own zones, set here." : "The zones from your Intervals.icu settings."}${m && my.max ? " You changed some of the numbers." : ""}`,
+    lacks: MODELS.every(fits) ? "" : "Models you can't pick need a threshold and a max heart rate in your Intervals.icu settings, with the max well above the threshold.",
+    kept: `Changes are saved to the Ride and Run settings in Intervals.icu too. Activities already there keep their old zones. ${my && !off && old ? "Pick your earlier zones above to put them back." : "Your current ones are kept, so you can go back."}`,
+  };
+}
+function HrZonesCard({ base, athlete, before, flash }: { base: string; athlete: any; before: any; flash: string | null }) {
+  const { z, ride, use, off, options, about, lacks, kept } = zonesNow(athlete, before), busy = JSON.stringify(BUSY_ZONES);
   const cell = (name: string, v: number, label: string) => (
     <td>
       <input type="number" name={name} value={String(v)} min="80" max="230" inputmode="numeric" aria-label={label} />
@@ -219,18 +247,12 @@ function HrZonesCard({ base, athlete, before, flash }: { base: string; athlete: 
   );
   return (
     <>
-      {flash === "saved" ? <Saved>Saved, in Intervals.icu too. Runs set by heart rate change on your calendar at the next sync, or press Sync now on the Plan page.</Saved> : flash === "reset" ? <Saved>Back to your Intervals.icu zones.</Saved> : null}
-      {flash === "bad" ? <Bad>Each zone's top needs to be a whole number of bpm (80-230), higher than the zone below it.</Bad> : null}
-      {flash === "need" ? <Bad>That zone model needs your threshold and max heart rate in Intervals.icu first, with the max well above the threshold.</Bad> : null}
+      {flash === "saved" || flash === "reset" ? <Saved>{ZONES_SAID[flash]}</Saved> : flash === "bad" || flash === "need" ? <Bad>{ZONES_SAID[flash]}</Bad> : null}
       <form method="post" action={`${base}/settings/hrzones`} data-busy={busy}>
         <label for="hrmodel" class="mt-0">Zone model</label>
         <select id="hrmodel" name="model" onchange="this.form.requestSubmit()">
-          <option value="icu" selected={!my}>{my && !off && old ? `Your earlier zones (${old} zones)` : icu ? `Intervals.icu: your ${icu.max.length} zones there` : "Intervals.icu: none set there"}</option>
-          {/* Numbers of your own from before there were models. */}
-          {my && !m && !copied ? <option value="" selected disabled>Your own zones</option> : null}
-          {copied ? <option value="" selected disabled>Copied from Garmin</option> : null}
-          {MODELS.map((x) => (
-            <option value={x.id} selected={x === m} disabled={!fits(x)}>{x.label}</option>
+          {options.map((x) => (
+            <option value={x.id} selected={x.on} disabled={!x.fits}>{x.name}</option>
           ))}
         </select>
         <noscript>
@@ -239,8 +261,8 @@ function HrZonesCard({ base, athlete, before, flash }: { base: string; athlete: 
           </div>
         </noscript>
       </form>
-      <p class="note">{m ? m.about : copied ? "Your zones from Garmin Connect, as they were when you copied them." : my ? "Your own zones, set here." : "The zones from your Intervals.icu settings."}{m && my.max ? " You changed some of the numbers." : ""}</p>
-      {MODELS.every(fits) ? null : <p class="note">Models you can't pick need a threshold and a max heart rate in your Intervals.icu settings, with the max well above the threshold.</p>}
+      <p class="note">{about}</p>
+      {lacks ? <p class="note">{lacks}</p> : null}
       {flash === "scope" || flash === "failed" ? <ThrError base={base} err={flash} /> : null}
       {z ? (
         <form method="post" action={`${base}/settings/hrzones`} data-busy={busy}>
@@ -266,7 +288,7 @@ function HrZonesCard({ base, athlete, before, flash }: { base: string; athlete: 
             </tbody>
           </table>
           <div class="cardfoot">
-            <span>The last number is your max heart rate.</span>
+            <span>{ZONES_LAST}</span>
             <button class="small" type="submit">Save</button>
           </div>
         </form>
@@ -274,12 +296,12 @@ function HrZonesCard({ base, athlete, before, flash }: { base: string; athlete: 
       {off ? (
         <form class="cardfoot" method="post" action={`${base}/settings/hrzones`} data-busy={busy}>
           <input type="hidden" name="sync" value="1" />
-          <span>Intervals.icu has other zones than these now.</span>
+          <span>{ZONES_OFF}</span>
           <button class="ghost small" type="submit">Update</button>
         </form>
       ) : null}
       <div class="cardfoot">
-        <span>Changes are saved to the Ride and Run settings in Intervals.icu too. Activities already there keep their old zones. {my && !off && old ? "Pick your earlier zones above to put them back." : "Your current ones are kept, so you can go back."}</span>
+        <span>{kept}</span>
       </div>
     </>
   );
@@ -287,9 +309,17 @@ function HrZonesCard({ base, athlete, before, flash }: { base: string; athlete: 
 
 // Pace or heart rate targets for runs. Heart rate goes as % of LTHR, which Intervals.icu turns into bpm from the
 // LTHR in its run settings, so it needs one there.
+export const TARGETS_NOTE = "Runs already on your calendar change at the next sync, or press Sync now on the Plan page.";
+export const targetOptions = (athlete: any) => [
+  { v: "pace", title: "Pace", sub: "Each step has a pace range in min/km. Best on flat routes and the track.", off: false },
+  {
+    v: "hr", title: "Heart rate", off: !athlete?.runLthr,
+    sub: athlete?.runLthr ? `${hrText(athlete)} Steadier on hills, in heat and on tired legs. Reps under 2 minutes keep a pace target, since heart rate can't catch up with them.` : "Needs a threshold heart rate (LTHR) in your Intervals.icu settings (Heart Rate Settings, Threshold HR).",
+  },
+];
 function TargetsCard({ base, athlete, saved }: { base: string; athlete: any; saved: boolean }) {
-  const lthr = athlete?.runLthr, by = runBy(athlete);
-  const Opt = ({ v, title, sub, off = false }: { v: string; title: string; sub: string; off?: boolean }) => (
+  const by = runBy(athlete);
+  const Opt = ({ v, title, sub, off }: { v: string; title: string; sub: string; off: boolean }) => (
     <label class={off ? "opt opacity-55" : "opt"}>
       <input type="radio" name="runby" value={v} checked={by === v} disabled={off} onchange="this.form.requestSubmit()" />
       <span>
@@ -302,25 +332,23 @@ function TargetsCard({ base, athlete, saved }: { base: string; athlete: any; sav
       <form method="post" action={`${base}/settings/pace`}>
         {saved ? <Saved>Saved.</Saved> : null}
         <div class="opts">
-          <Opt v="pace" title="Pace" sub="Each step has a pace range in min/km. Best on flat routes and the track." />
-          <Opt
-            v="hr"
-            title="Heart rate"
-            sub={lthr ? `${hrText(athlete)} Steadier on hills, in heat and on tired legs. Reps under 2 minutes keep a pace target, since heart rate can't catch up with them.` : "Needs a threshold heart rate (LTHR) in your Intervals.icu settings (Heart Rate Settings, Threshold HR)."}
-            off={!lthr}
-          />
+          {targetOptions(athlete).map((o) => <Opt {...o} />)}
         </div>
         <noscript>
           <div class="mt-3">
             <button type="submit">Save</button>
           </div>
         </noscript>
-        <p class="note">Runs already on your calendar change at the next sync, or press Sync now on the Plan page.</p>
+        <p class="note">{TARGETS_NOTE}</p>
       </form>
   );
 }
 
 // Which readiness Today and the plan go by, once Garmin is connected. Kept with the plan.
+export const SOURCE_SUBS = {
+  garmin: "Worked out the way Garmin does it, from your Garmin sleep, HRV, Body Battery and stress, and your form.",
+  watts: "Watts Next's own score from your recovery data.",
+};
 function SourceCard({ base, source, saved }: { base: string; source: "garmin" | "watts"; saved: boolean }) {
   const Opt = ({ v, sub }: { v: "garmin" | "watts"; sub: string }) => (
     <label class="opt">
@@ -335,8 +363,8 @@ function SourceCard({ base, source, saved }: { base: string; source: "garmin" | 
     <form method="post" action={`${base}/settings/readiness`}>
       {saved ? <Saved>Readiness updated.</Saved> : null}
       <div class="opts">
-        <Opt v="garmin" sub="Worked out the way Garmin does it, from your Garmin sleep, HRV, Body Battery and stress, and your form." />
-        <Opt v="watts" sub="Watts Next's own score from your recovery data." />
+        <Opt v="garmin" sub={SOURCE_SUBS.garmin} />
+        <Opt v="watts" sub={SOURCE_SUBS.watts} />
       </div>
       <noscript>
         <div class="mt-3">
@@ -568,20 +596,24 @@ async function usageRow(env: Env, claude: any, hasKey: boolean): Promise<Child> 
 const Back = ({ to }: { to?: "setup" }) => (to ? <input type="hidden" name="back" value={to} /> : null);
 // Coach AI: a rider's own Anthropic key, so their coach chat uses Claude Haiku (paid by them, not the owner).
 // Connected + Replace / Remove, or the key field with what it's for and how it's kept.
-const CLAUDE_DONE: Record<string, string> = { saved: "Key saved. Your coach now uses Claude Haiku 5.5.", removed: "Anthropic key removed. The coach uses the free models again." };
+export const CLAUDE_DONE: Record<string, string> = { saved: "Key saved. Your coach now uses Claude Haiku 5.5.", removed: "Anthropic key removed. The coach uses the free models again." };
 const CLAUDE_PRIVACY = "Your key is stored encrypted, used only for your own coach and sent only to Anthropic. Nobody else's chat uses it, and you can remove it any time.";
 // "Claude this month": answers, tokens and the estimated cost at list price, from the rider's own count.
 const fmtTokens = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 const fmtUsd = (x: number) => (x < 0.01 ? "under $0.01" : `about $${x < 10 ? x.toFixed(2) : x.toFixed(0)}`);
-function ClaudeUse({ use }: { use: any }) {
-  if (!use?.msgs) return <p class="note mb-0">Claude this month: no answers yet.</p>;
+/** The parts of the line, its numbers in bold on the page. */
+export function claudeMonth(use: any): string[] {
+  if (!use?.msgs) return ["Claude this month: no answers yet."];
   const tokens = use.input + use.cacheRead + use.cacheWrite + use.output;
-  return (
-    <p class="note mb-0">
-      Claude this month: <b>{use.msgs}</b> {use.msgs === 1 ? "answer" : "answers"} · {fmtTokens(tokens)} tokens · <b>{fmtUsd(claudeCost(use))}</b>. An estimate at list price; the Anthropic Console has the exact bill.
-    </p>
-  );
+  return ["Claude this month: ", String(use.msgs), ` ${use.msgs === 1 ? "answer" : "answers"} · ${fmtTokens(tokens)} tokens · `, fmtUsd(claudeCost(use)), ". An estimate at list price; the Anthropic Console has the exact bill."];
 }
+const ClaudeUse = ({ use }: { use: any }) => <p class="note mb-0">{claudeMonth(use).map((x, i) => (i % 2 ? <b>{x}</b> : x))}</p>;
+export const claudeKept = (isOwner: boolean) => (isOwner ? "Your key is stored encrypted, used only for your own coach and sent only to Anthropic. Riders never use it: they add their own key, or get the free models." : CLAUDE_PRIVACY);
+export const CLAUDE_ASK = "Remove your Anthropic key? The coach goes back to the free models.";
+export const claudeAdded = (key: any) => (key.savedAt ? `Your key, added ${dayLabel(String(key.savedAt).slice(0, 10), { day: "numeric", month: "short", year: "numeric" })}` : "Your key");
+export const CLAUDE_OFFER = "Optional. The coach runs on free AI models, which are sometimes slow or busy. Add your own Anthropic API key and the chat and workout photos use Claude Haiku 5.5 (and Today's note, the morning review and plan builds fall back to it when the free model fails): quicker and more reliable, usually well under $1 a month, billed to you by Anthropic.";
+export const CLAUDE_ON = "Your coach uses Claude Haiku 5.5 first for the chat and workout photos. Today's note, the morning review and plan builds start on the free Llama 4 Scout, and Claude takes over when it fails. The free Gemma 4 and Llama 4 Scout step in when Claude is unavailable or your credit runs out. Anthropic bills you directly.";
+export const CLAUDE_SECRET = "Save your key here instead and it's used in place of the secret; then you can delete ANTHROPIC_API_KEY in Cloudflare.", CLAUDE_CHECKED = "Checked with Anthropic before it's saved.";
 // claudeKey (from index.ts): { source: "saved", savedAt } for a key saved here, { source: "secret" } when the owner's
 // chat uses the ANTHROPIC_API_KEY Cloudflare secret, or null. The owner saves a key here too (KV watts:claude-key);
 // a saved key wins over the secret, so the secret can be deleted.
@@ -589,7 +621,7 @@ export function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse
   const err = url.searchParams.get("claudeerr");
   const done = CLAUDE_DONE[url.searchParams.get("claude")!];
   const flash = err ? <p class="err mt-0">{err}</p> : done ? <p class="ok mt-0">{done}</p> : null;
-  const privacy = isOwner ? "Your key is stored encrypted, used only for your own coach and sent only to Anthropic. Riders never use it: they add their own key, or get the free models." : CLAUDE_PRIVACY;
+  const privacy = claudeKept(isOwner);
   const KeyField = ({ label }: { label: string }) => (
     <>
       <label for="ckey">{label}</label>
@@ -610,24 +642,23 @@ export function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse
   const reveal = "this.hidden=true;var f=document.getElementById('crepf');f.hidden=false;f.querySelector('input[name=ckey]').focus()";
   const open = !!err;
   if (claudeKey?.source === "saved") {
-    const saved = claudeKey.savedAt ? dayLabel(String(claudeKey.savedAt).slice(0, 10), { day: "numeric", month: "short", year: "numeric" }) : "";
     return (
       <div>
         {flash}
         <div class="acct">
           <div class="grow">
             <b>Claude Haiku 5.5</b>
-            <span class="note block m-0">{saved ? `Your key, added ${saved}` : "Your key"}</span>
+            <span class="note block m-0">{claudeAdded(claudeKey)}</span>
           </div>
           <button id="crep" class="ghost small" type="button" hidden={open} onclick={reveal}>Replace</button>
-          <form method="post" action={`${base}/settings/claude`} onsubmit="return confirm('Remove your Anthropic key? The coach goes back to the free models.')">
+          <form method="post" action={`${base}/settings/claude`} onsubmit={`return confirm(${JSON.stringify(CLAUDE_ASK)})`}>
             <Back to={back} />
             <input type="hidden" name="action" value="remove" />
             <button class="ghost small" type="submit">Remove</button>
           </form>
         </div>
         {showUse ? <ClaudeUse use={use} /> : null}
-        <p class="note">Your coach uses Claude Haiku 5.5 first for the chat and workout photos. Today's note, the morning review and plan builds start on the free Llama 4 Scout, and Claude takes over when it fails. The free Gemma 4 and Llama 4 Scout step in when Claude is unavailable or your credit runs out. Anthropic bills you directly. {privacy}</p>
+        <p class="note">{CLAUDE_ON} {privacy}</p>
         <ReplaceForm open={open} label="New key" button="Save new key" />
       </div>
     );
@@ -644,7 +675,7 @@ export function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse
           <button id="crep" class="ghost small" type="button" hidden={open} onclick={reveal}>Save key here</button>
         </div>
         {showUse ? <ClaudeUse use={use} /> : null}
-        <p class="note">Save your key here instead and it's used in place of the secret; then you can delete ANTHROPIC_API_KEY in Cloudflare. {privacy}</p>
+        <p class="note">{CLAUDE_SECRET} {privacy}</p>
         <ReplaceForm open={open} label="Anthropic API key" button="Save key" />
       </div>
     );
@@ -652,14 +683,14 @@ export function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse
   return (
     <form method="post" action={`${base}/settings/claude`}>
       {flash}
-      <p class="note mt-0">Optional. The coach runs on free AI models, which are sometimes slow or busy. Add your own Anthropic API key and the chat and workout photos use Claude Haiku 5.5 (and Today's note, the morning review and plan builds fall back to it when the free model fails): quicker and more reliable, usually well under $1 a month, billed to you by Anthropic.</p>
+      <p class="note mt-0">{CLAUDE_OFFER}</p>
       <ClaudeKeySteps />
       <Back to={back} />
       <input type="hidden" name="action" value="save" />
       <KeyField label="Anthropic API key" />
       <p class="note">{privacy}</p>
       <div class="cardfoot">
-        <span>Checked with Anthropic before it's saved.</span>
+        <span>{CLAUDE_CHECKED}</span>
         <button class="small" type="submit">Use my key</button>
       </div>
     </form>
@@ -668,6 +699,7 @@ export function ClaudeCard({ base, url, use, claudeKey, isOwner = false, showUse
 
 // Instant updates (the Intervals.icu webhook): a footer row in the owner's Intervals.icu row, with its
 // status and a Connect/Reconnect button, or the setup steps folded away while it isn't set up in Cloudflare.
+export const hookText = (link: unknown, last: string | null) => (link ? `Instant updates on: new rides arrive a minute or two after uploading.${last ? ` Last ${last.slice(0, 16).replace("T", " ")} UTC.` : ""}` : "Instant updates are off. Connect so Intervals.icu sends new rides here.");
 async function hookRow(env: Env, base: string, url: URL): Promise<Child> {
   const err = url.searchParams.get("hookerr");
   const flash = err ? <p class="err">{err}</p> : url.searchParams.get("hooked") ? <p class="note text-accent">Instant updates connected.</p> : null;
@@ -702,7 +734,7 @@ async function hookRow(env: Env, base: string, url: URL): Promise<Child> {
       {flash}
       <div class="cardfoot" id="hook">
         <span>
-          {link ? `Instant updates on: new rides arrive a minute or two after uploading.${last ? ` Last ${last.slice(0, 16).replace("T", " ")} UTC.` : ""}` : "Instant updates are off. Connect so Intervals.icu sends new rides here."}
+          {hookText(link, last)}
         </span>
         <a class={`btn small${link ? " ghost" : ""}`} href={`${base}/settings/connect`}>{link ? "Reconnect" : "Connect"}</a>
       </div>
@@ -714,6 +746,14 @@ async function hookRow(env: Env, base: string, url: URL): Promise<Child> {
 
 // Settings, the owner's and a rider's: a row per setting in groups, what changes most first. The owner also gets
 // instant updates, riders and AI usage; a rider can delete what Watts Next keeps about them.
+export const icuAbout = (isOwner: boolean) => `${isOwner ? "Workouts" : "Your plan's workouts"} go to this account's calendar, and FTP and recovery data come from it. Change power zones in Intervals.icu; Watts Next picks them up within the hour.`;
+export const OTHERS = { title: "Sign out on other devices", sub: "Ends every other sign-in and its notifications. You stay signed in here.", button: "Sign out others" }, OTHERS_DONE = "You're signed out on every other device.";
+export const termsText = (isOwner: boolean, owner: any) => (isOwner ? "What riders agree to before they start." : `You agreed on ${agreedOn(owner)}. To take that back, delete your data below.`);
+export const DELETE = {
+  title: "Delete my Watts Next data",
+  sub: "Deletes your plan, coach chat, check-ins and saved ride graphs, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your rides on Intervals.icu stay. You also leave Watts Next; signing in again asks the owner to approve you again.",
+  ask: "Delete your plan, coach chat and check-ins? This can't be undone.",
+};
 export async function settingsPage(ctx: any) {
   const { env, base, url, owner, athlete, isOwner, claudeKey } = ctx;
   // Without OWNER_ATHLETE_ID the owner picks the account to train with here.
@@ -741,7 +781,6 @@ export async function settingsPage(ctx: any) {
   const v = settingValues({ ...ctx, plan, body, look });
   /** A row of settingsdata.ts: its name and value. */
   const row = (id: Exclude<keyof typeof NAMES, "devices">) => ({ id, title: NAMES[id], ...v[id]! });
-  const about = `${isOwner ? "Workouts" : "Your plan's workouts"} go to this account's calendar, and FTP and recovery data come from it. Change power zones in Intervals.icu; Watts Next picks them up within the hour.`;
   const flash = q.get("saved") ? <div class="flash ok">Saved.</div> : q.get("err") ? <div class="flash err">That account isn't a member any more.</div> : null;
   return wattsPage(
     base,
@@ -805,7 +844,7 @@ export async function settingsPage(ctx: any) {
         <ActRow title="Setup guide" sub="How to connect your devices, step by step" button="Open" href={`${base}/setup`} />
         <Row {...row("icu")}>
           {pick ? <AccountPick base={base} choices={choices} owner={owner} /> : null}
-          <p class="note mt-0">{about}</p>
+          <p class="note mt-0">{icuAbout(isOwner)}</p>
           {hook}
         </Row>
         {owner ? (
@@ -832,13 +871,13 @@ export async function settingsPage(ctx: any) {
         </Group>
       ) : null}
       <Group id="account" title="Account">
-        {url.searchParams.get("others") ? <Saved>You're signed out on every other device.</Saved> : null}
+        {url.searchParams.get("others") ? <Saved>{OTHERS_DONE}</Saved> : null}
         <ActRow title="Sign out" sub="Otherwise you stay signed in on this device for 90 days" button="Sign out" action={`${base}/logout`} />
-        {canEndSessions(ctx.sharedEnv || ctx.env) ? <ActRow title="Sign out on other devices" sub="Ends every other sign-in and its notifications. You stay signed in here." button="Sign out others" action={`${base}/logout/others`} /> : null}
+        {canEndSessions(ctx.sharedEnv || ctx.env) ? <ActRow {...OTHERS} action={`${base}/logout/others`} /> : null}
         <div class="actrow" id="terms">
           <span>
             <b>Terms and privacy</b>
-            <small>{isOwner ? "What riders agree to before they start." : `You agreed on ${agreedOn(owner)}. To take that back, delete your data below.`}</small>
+            <small>{termsText(isOwner, owner)}</small>
           </span>
           <span class="actbtns">
             <a class="btn ghost small" href={`${base}/terms`}>Terms</a>
@@ -846,10 +885,10 @@ export async function settingsPage(ctx: any) {
           </span>
         </div>
         {isOwner ? null : (
-          <form class="actrow" id="data" method="post" action={`${base}/settings/delete`} onsubmit="return confirm('Delete your plan, coach chat and check-ins? This can\'t be undone.')">
+          <form class="actrow" id="data" method="post" action={`${base}/settings/delete`} onsubmit={`return confirm(${JSON.stringify(DELETE.ask)})`}>
             <span>
-              <b>Delete my Watts Next data</b>
-              <small>Deletes your plan, coach chat, check-ins and saved ride graphs, and takes the plan's upcoming workouts off your Intervals.icu calendar. Your rides on Intervals.icu stay. You also leave Watts Next; signing in again asks the owner to approve you again.</small>
+              <b>{DELETE.title}</b>
+              <small>{DELETE.sub}</small>
             </span>
             <button class="ghost small" type="submit">Delete</button>
           </form>

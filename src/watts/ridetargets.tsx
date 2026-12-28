@@ -12,41 +12,55 @@ import { loadPlan, savePlan, setRideTargets, setRunTargets, syncPlan } from "./s
 import type { Day } from "../types.js";
 import { rideByOn, type Place } from "./place.js";
 
+/** The questions and their answers, by the form's names. The second depends on the first. */
+export const METER_ASKS = {
+  meter: { title: "Do you have a power meter?", options: [
+    { v: "yes", title: "Yes", sub: "For every ride." },
+    { v: "in", title: "Only indoors", sub: "A smart trainer, but none on the bike." },
+    { v: "no", title: "No", sub: "A heart rate strap or watch is enough." },
+  ] },
+  rideby: { title: "What should your rides go by?", options: [
+    { v: "power", title: "Power", sub: "Steps in watts, from your FTP." },
+    { v: "hr", title: "Heart rate", sub: "Steps in bpm, from your heart rate zones." },
+  ] },
+  rideat: { title: "Where do you mostly ride now?", options: [
+    { v: "in", title: "Indoors", sub: "Your rides are in watts." },
+    { v: "out", title: "Outdoors", sub: "Your rides are in bpm." },
+  ] },
+};
+export const METER_NOTES = { in: "You can switch any single ride with one tap, on Today or on its day.", hr: "Each step has a heart rate range. Rides made of very short, all-out efforts are left out, since your heart rate can't catch up with them." };
+/** What is picked now, by the form's names. */
+export const metersOn = (now: RideTargets) => ({ meter: now.in ? "in" : now.meter ? "yes" : "no", rideby: now.by, rideat: now.by === "hr" ? "out" : "in" });
 /** The questions, for a form of any page; without a meter there is no second one. js: an onchange handler. */
 export function MeterFields({ now, js }: { now: RideTargets; js?: string }) {
-  const Opt = ({ n, v, on, title, sub }: { n: string; v: string; on: boolean; title: string; sub: string }) => (
-    <label class="opt">
-      <input type="radio" name={n} value={v} checked={on} onchange={js} />
-      <span>
-        <b>{title}</b>
-        <small>{sub}</small>
-      </span>
-    </label>
+  const on = metersOn(now);
+  const Ask = ({ n, cols }: { n: keyof typeof METER_ASKS; cols: string }) => (
+    <>
+      <h3>{METER_ASKS[n].title}</h3>
+      <div class={"opts " + cols}>
+        {METER_ASKS[n].options.map((o) => (
+          <label class="opt">
+            <input type="radio" name={n} value={o.v} checked={on[n] === o.v} onchange={js} />
+            <span>
+              <b>{o.title}</b>
+              <small>{o.sub}</small>
+            </span>
+          </label>
+        ))}
+      </div>
+    </>
   );
   return (
     <div class="meterbox">
-      <h3>Do you have a power meter?</h3>
-      <div class="opts three">
-        <Opt n="meter" v="yes" on={now.meter && !now.in} title="Yes" sub="For every ride." />
-        <Opt n="meter" v="in" on={!!now.in} title="Only indoors" sub="A smart trainer, but none on the bike." />
-        <Opt n="meter" v="no" on={!now.meter} title="No" sub="A heart rate strap or watch is enough." />
-      </div>
+      <Ask n="meter" cols="three" />
       <div class="ridebybox">
-        <h3>What should your rides go by?</h3>
-        <div class="opts two">
-          <Opt n="rideby" v="power" on={now.by === "power"} title="Power" sub="Steps in watts, from your FTP." />
-          <Opt n="rideby" v="hr" on={now.by === "hr"} title="Heart rate" sub="Steps in bpm, from your heart rate zones." />
-        </div>
+        <Ask n="rideby" cols="two" />
       </div>
       <div class="rideatbox">
-        <h3>Where do you mostly ride now?</h3>
-        <div class="opts two">
-          <Opt n="rideat" v="in" on={now.by === "power"} title="Indoors" sub="Your rides are in watts." />
-          <Opt n="rideat" v="out" on={now.by === "hr"} title="Outdoors" sub="Your rides are in bpm." />
-        </div>
-        <p class="note">You can switch any single ride with one tap, on Today or on its day.</p>
+        <Ask n="rideat" cols="two" />
+        <p class="note">{METER_NOTES.in}</p>
       </div>
-      <p class="note meterhr">Each step has a heart rate range. Rides made of very short, all-out efforts are left out, since your heart rate can't catch up with them.</p>
+      <p class="note meterhr">{METER_NOTES.hr}</p>
     </div>
   );
 }
@@ -133,14 +147,23 @@ export function PlaceRow({ plan, s, base, fromToday = false }: { plan: any; s: S
   return <PlaceSwitch row={!plan.rideIn} where={!!plan.rideIn} zones={plan.rideHr ? "" : `${base}/settings#hrzones`} at={rideByOn(plan, s.date) === "hr" ? "out" : "in"} action={`${base}/day/${s.date}`} fields={{ action: "place", ...(fromToday ? { back: "today" } : {}) }} swapped={s.inside?.to === s.workoutId ? workoutById(s.inside.id)?.name : ""} />;
 }
 
-/** Settings: the questions, and the threshold heart rate while there are no zones to take the bpm from. */
+export const RIDE_SAID = { saved: "Saved.", nosync: "Saved, but Intervals.icu couldn't be reached. Press Sync now on the Plan page to update your calendar." };
+/** The threshold heart rate, while there are no zones to take the bpm from. */
+export const needsLthr = (athlete: any) => (athlete?.rideBy === "hr" || !!athlete?.meterIn) && !rideHrZones(athlete);
+export const LTHR = {
+  label: "Threshold heart rate (bpm)",
+  note: "You have no heart rate zones yet, so steps only say Z1 to Z5. This is the highest heart rate you can hold for about an hour. It sets your zones here and in Intervals.icu.",
+  foot: "A test ride for it is in the library: Heart rate test 30 min.",
+};
+export const lthrErr = (err: string) => (err === "scope" ? "Intervals.icu didn't allow the change. Sign out and in again to give Watts Next access to your settings." : err === "bad" ? "Give a number from 100 to 230." : "Intervals.icu couldn't be reached. Try again in a minute.");
+/** Settings: the questions, and the threshold heart rate. */
 export function RideTargetsCard({ base, athlete, url }: { base: string; athlete: any; url: URL }) {
   const q = url.searchParams, err = q.get("lthrerr");
-  const needs = (athlete?.rideBy === "hr" || athlete?.meterIn) && !rideHrZones(athlete);
+  const needs = needsLthr(athlete);
   return (
     <>
       <form method="post" action={`${base}/settings/ride`}>
-        {q.get("ride") === "saved" ? <p class="ok mt-0">Saved.</p> : q.get("ride") === "nosync" ? <p class="err mt-0">Saved, but Intervals.icu couldn't be reached. Press Sync now on the Plan page to update your calendar.</p> : null}
+        {q.get("ride") === "saved" ? <p class="ok mt-0">{RIDE_SAID.saved}</p> : q.get("ride") === "nosync" ? <p class="err mt-0">{RIDE_SAID.nosync}</p> : null}
         <MeterFields now={targetsOf(athlete)} js="this.form.requestSubmit()" />
         <noscript>
           <div class="mt-3">
@@ -150,12 +173,12 @@ export function RideTargetsCard({ base, athlete, url }: { base: string; athlete:
       </form>
       {needs ? (
         <form method="post" action={`${base}/settings/ride`} class="mt-4">
-          <label for="ridelthr">Threshold heart rate (bpm)</label>
+          <label for="ridelthr">{LTHR.label}</label>
           <input id="ridelthr" name="lthr" type="number" inputmode="numeric" min="100" max="230" step="1" required placeholder="165" value={athlete?.rideLthr ? String(athlete.rideLthr) : ""} />
-          <p class="note">You have no heart rate zones yet, so steps only say Z1 to Z5. This is the highest heart rate you can hold for about an hour. It sets your zones here and in Intervals.icu.</p>
-          {err ? <p class="err">{err === "scope" ? "Intervals.icu didn't allow the change. Sign out and in again to give Watts Next access to your settings." : err === "bad" ? "Give a number from 100 to 230." : "Intervals.icu couldn't be reached. Try again in a minute."}</p> : null}
+          <p class="note">{LTHR.note}</p>
+          {err ? <p class="err">{lthrErr(err)}</p> : null}
           <div class="cardfoot">
-            <span>A test ride for it is in the library: Heart rate test 30 min.</span>
+            <span>{LTHR.foot}</span>
             <button class="small" type="submit">Save</button>
           </div>
         </form>

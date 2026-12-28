@@ -58,10 +58,10 @@ export const Row = ({ children, button, onPress, disabled }: { children: ReactNo
 );
 
 /** What a row does in two lines, then its button; with children the button opens them. */
-export function ActionRow({ title, text, button, onPress, disabled, side, children }: { title: string; text?: string; button?: string; onPress?: () => void; disabled?: boolean; /** Instead of the button. */ side?: ReactNode; children?: ReactNode }) {
+export function ActionRow({ title, text, button, onPress, disabled, side, bare = false, children }: { title: string; text?: string; button?: string; /** Without the line above. */ bare?: boolean; onPress?: () => void; disabled?: boolean; /** Instead of the button. */ side?: ReactNode; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <Section>
+    <Section style={bare ? { borderTopWidth: 0, paddingTop: 4 } : undefined}>
       <View style={styles.row}>
         <View style={{ flex: 1 }}><T kind="strong">{title}</T>{text ? <T kind="small">{text}</T> : null}</View>
         {side || (button ? <Button label={button} name={`${button}: ${title}`} onPress={onPress || (() => setOpen(!open))} disabled={disabled} /> : null)}

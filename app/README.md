@@ -1,13 +1,12 @@
 # Watts Next for iPhone and Android
 
 One React Native + Expo app for both phones. So far: signing in, Today, the plan with its days and the season simulator, the coach
-chat, the coach's notifications (iPhone), readiness, progress and the athlete profile, the workout library, strength and mobility sessions followed set by set, and every exercise shown by the 3D athlete. Each screen has the sections and sizes of its page on the website; what only the website has (changing settings,
-making a plan, building a session, sharing) opens there (`open` in the answers, `lib/go.ts`).
+chat, the coach's notifications (iPhone), readiness, progress and the athlete profile, the workout library, strength and mobility sessions followed set by set, and every exercise shown by the 3D athlete. Each screen has the sections and sizes of its page on the website; what only the website has (making a plan, building a session, sharing, the setup guide) opens there (`open` in the answers, `lib/go.ts`).
 
-The server decides what each screen says and what a tap does (`src/watts/api.ts` and its `todaydata`, `plandata`, `daydata`, `seasondata`, `settingsdata`, `gymdata`, `librarydata`, `numbersdata` and `chatdata`);
+The server decides what each screen says and what a tap does (`src/watts/api.ts` and its `todaydata`, `plandata`, `daydata`, `seasondata`, `settingsapp`, `gymdata`, `librarydata`, `numbersdata` and `chatdata`);
 the app draws it and sends a tap's `send` back as it came. Both use the
 types in `src/watts/apptypes.ts`. Readiness, Progress and the athlete profile come as a list of parts (`Block`: a graph, a number that opens, a card), drawn by
-`ui/blocks.tsx` and `ui/chart.tsx`, so the server can add to them without a new version of the app. Installed apps can be old, so only add to the answers under `/api/v1`, never rename or remove.
+`ui/blocks.tsx` and `ui/chart.tsx`, so the server can add to them without a new version of the app. A row of Settings is a list of parts too (`Setting`: a choice, a form, a button), drawn by `ui/setting.tsx`. Connecting Garmin opens Garmin's page in the phone's browser (`/garmin/app`), which comes back with a sealed code that only the app that started it can use. Installed apps can be old, so only add to the answers under `/api/v1`, never rename or remove.
 
 - `app/` the screens, `ui/` what they are made of, `lib/` signing in and talking to the server, `figure/` the athlete.
 - Signing in opens Intervals.icu in the phone's browser and comes back with a code only this app can use (`src/watts/appcode.ts`).

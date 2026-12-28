@@ -9,12 +9,12 @@ import { planRoutes } from "./planroutes.js";
 import { workoutRoutes } from "./workoutroutes.js";
 import { apiRoutes, apiSession, isApi, isWaiting, needsConsent, signedOut } from "./api.js";
 import { challengeOf } from "./appcode.js";
-import { deleteMyData, settingsRoutes } from "./settingsroutes.js";
+import { deleteMyData, endOthers, settingsRoutes } from "./settingsroutes.js";
 import { readForm } from "../form.js";
 import { pwaResponse } from "./pwa.js";
 import { BASE_PATH } from "../config.js";
 import { addDays, hm, sameOrigin } from "../util.js";
-import { canEndSessions, endAllSessions, checkToken, endSession, hasSession, getSession, sessionHash, startSession } from "./auth.js";
+import { canEndSessions, checkToken, endSession, hasSession, getSession, sessionHash, startSession } from "./auth.js";
 import { takeAI, riderClaudeKey, riderEnv, touchRider } from "./rider.js";
 import { ownerClaudeKey } from "./claude.js";
 import { tooMany } from "../limits.js";
@@ -33,7 +33,7 @@ import { dropDevices } from "./push.js";
 import { allSessions } from "./planweeks.js";
 import { handleWebhook } from "./webhook.js";
 import { handleGarminPush } from "./garminpush.js";
-import { garminRoutes } from "./garminroutes.js";
+import { garminFromApp, garminRoutes } from "./garminroutes.js";
 import { useCustom, workoutById } from "./workouts.js";
 import { FIGURE_SLOT, NEXT_SLOT, NextRide, SIDE_END, SIDE_START, TABS_END, TABS_START, cleanTabs, sideHtml, tabsHtml } from "./layout.js";
 import { render } from "./jsx.js";
@@ -71,7 +71,7 @@ const KEPT = /^\/(|plan|coach|readiness|progress|profile|workouts(\/[a-z0-9-]+)?
 
 // A page view (GET) reads each KV key once and the keys Today needs all together (kvread.ts); the reads go straight
 // to KV again once the answer is ready.
-export async function handleWatts(request: any, env: any, base: string, path: string, exec: any = null) {
+export async function handleWatts(request: any, env: any, base: string, path: string, exec: any = null): Promise<Response> {
   if (request.method !== "GET" || !env?.USERS) return routes(request, env, base, path, exec);
   const cache = readCache(env.USERS);
   // Read with the session: the owner's record (a page view by someone else wastes a read).
@@ -86,7 +86,7 @@ export async function handleWatts(request: any, env: any, base: string, path: st
   }
 }
 
-async function routes(request: any, env: any, base: string, path: string, exec: any = null) {
+async function routes(request: any, env: any, base: string, path: string, exec: any = null): Promise<Response> {
   const url = new URL(request.url);
   const method = request.method;
 
@@ -119,6 +119,14 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
     return startIntervalsSignIn(env, base ? callbackUri(request, BASE_PATH, env) : url.origin + "/intervals/callback", { purpose: "watts", base, ...(challengeOf(url) ? { app: challengeOf(url) } : {}) }, { sameWorker: !base });
   }
 
+  // Connecting Garmin from the phone app: its browser isn't signed in here.
+  if (path === "/garmin/app") {
+    const wait = await tooMany(request, env, "signin");
+    if (wait) return wait;
+  }
+  const garmin = await garminFromApp(env, request, url, base, path);
+  if (garmin) return garmin;
+
   const api = isApi(path);
   if (api) {
     const wait = path.endsWith("/session") ? await tooMany(request, env, "login") : null;
@@ -146,12 +154,7 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
   }
   // Settings, "Sign out on other devices": this one stays signed in. Their notifications end too.
   if (path === "/logout/others" && method === "POST" && canEndSessions(env)) {
-    const sid = await sessionHash(request);
-    if (!sid) return redirect(base + "/settings");
-    // The owner may have signed in with the admin token as well.
-    await Promise.all([...new Set([session.athleteId ? String(session.athleteId) : null, ...(rider.isOwner ? [null, env.OWNER_ATHLETE_ID ? String(env.OWNER_ATHLETE_ID) : null] : [])])].map((id) => endAllSessions(env, id, sid)));
-    await dropDevices(riderEnv(env, rider.riderId), (s) => s.sid !== sid).catch((e) => report(env, "Ending notifications on other devices", e));
-    return redirect(`${base}/settings?others=1#account`);
+    return redirect((await endOthers(env, request, rider)) ? `${base}/settings?others=1#account` : base + "/settings");
   }
   // Leaving is possible before the consent and while waiting too.
   if (path === "/settings/delete" && method === "POST" && !rider.isOwner && (rider.waiting || !agreed(rider.owner))) {
@@ -221,6 +224,8 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
   // A change from the coach chat, a day page or the week pages leaves today's coach note out of date: it's
   // written again in the background (renewNote does nothing when the note still fits the plan).
   if (method === "POST" && owner && exec?.waitUntil && !NO_RENEW.has(path)) exec.waitUntil(renewNote(env, today, athlete).catch((e) => report(env, "Writing today's note", e)));
+  // A setting changed in the app: the answer is what is set now, read afresh, as after the redirect on the website.
+  if (api && res.status === 303) return handleWatts(new Request(new URL(res.headers.get("location")!, url), { headers: request.headers }), sharedEnv, base, path, exec);
   return withNextRide(res, env, base, today, method === "GET" && KEPT.test(path) && !url.search);
 }
 

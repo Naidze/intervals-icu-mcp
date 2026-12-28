@@ -385,6 +385,33 @@ for (const withDb of [true, false]) {
     assert((await s.read("watts:u:i2:gday:" + day())).sleep.score === 82 && !(await s.read("watts:gday:" + day())), "what Garmin sends for them is theirs alone");
     assert(!(await page("/")).includes(card) && (await page("/settings")).includes('action="/garmin/disconnect"'), "connected: no card, and Settings can end it");
 
+    // From the phone app, whose browser isn't signed in here.
+    {
+      const app = (cookie) => async (send) => (await s.go("/api/v1/settings", { method: send ? "POST" : "GET", headers: { authorization: "Bearer " + cookie.split("=")[1], "content-type": "application/json" }, ...(send ? { body: JSON.stringify(send) } : {}) })).json();
+      const rider = app(s.rider), owner = app(s.owner), row = (x) => x.groups[2].rows.find((y) => y.id === "garmin"), press = (x, button) => row(x).inside.find((y) => y.button === button).send;
+      let r = await rider();
+      assert(row(r).value === "Connected" && row(r).inside[0].text.startsWith("Latest data"), "the app sees the connection");
+      r = await rider(press(r, "Pause"));
+      assert(row(r).value === "Paused" && r.said.id === "garmin" && (await s.account("i2")).garminLink.paused, "pauses it");
+      r = await rider(press(r, "Resume"));
+      r = await rider(press(r, "Disconnect"));
+      assert(row(r).value === "Not connected" && row(r).inside[0].connect && !(await s.account("i2")).garminLink && !(await s.read("watts:u:i2:gday:" + day())), "and ends it, with everything Garmin sent");
+
+      const secret = "a".repeat(64), challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret))).toString("hex");
+      const start = await s.go("/garmin/app?app=" + challenge), to = new URL(start.headers.get("location")), mine = start.headers.get("set-cookie").split(";")[0], state = to.searchParams.get("state");
+      assert(to.host === "connect.garmin.com" && to.searchParams.get("redirect_uri") === HOST + "/garmin/callback", "the app's browser goes to Garmin without being signed in");
+      const home = async (q, cookie = mine) => (await s.go("/garmin/callback?" + q, { headers: { cookie } })).headers.get("location") || "";
+      assert((await home("state=" + state)).endsWith("?err=denied") && (await home("code=CODE&state=wrong")).endsWith("?err=failed") && !(await home(`code=CODE&state=${state}`, "")).startsWith("wattsnext:"), "refused at Garmin, a wrong state, another browser");
+      calls = [];
+      const back = new URL(await home(`code=CODE&state=${state}`, mine + "; " + s.owner)), code = back.searchParams.get("code");
+      assert(back.protocol === "wattsnext:" && back.host === "garmin" && !code.includes("CODE") && !calls.some((c) => /garmin/.test(c.url)) && !(await s.account("i1")).garminLink, "back to the app with a sealed code; nothing is connected yet, not to whoever is signed in there either");
+      assert((await rider({ do: "garmin", way: "finish", code, secret: "b".repeat(64) })).said.bad && (await rider({ do: "garmin", way: "finish", code: "x", secret })).said.bad && !(await s.account("i2")).garminLink, "another app, or a made-up code, can't finish it");
+      r = await rider({ do: "garmin", way: "finish", code, secret });
+      assert(row(r).value === "Connected" && !r.said.bad && (await s.account("i2")).garminLink.user === "g-rider" && !(await s.account("i1")).garminLink, "the app that started it connects its own rider");
+      assert((await owner({ do: "others" })).said.id === "account", "signing out on other devices");
+      await s.push({ sleeps: [{ ...SLEEP, userId: "g-rider" }] });
+    }
+
     // They had a key here: the two weeks it used to read are brought over, once.
     {
       const ENV = s.all, T = day(), U = "watts:u:i2:", old = Array.from({ length: 14 }, (_, i) => day(i)), mine = () => riderEnv(joined(s.env), "i2"); // a new request each time: its queries are counted

@@ -22,12 +22,17 @@ const SHAPES: Record<string, string> = {
   "TrainingPeaks Virtual": '<circle cx="24" cy="24" r="21.5"/><path d="M11.664 14.679h12.35m-9.346 18.642l3.287-18.642m6.081 18.642l3.287-18.642h6.058a5.116 5.116 0 0 1 5.183 6.292a7.796 7.796 0 0 1-7.401 6.291h-6.059"/>',
 };
 
+/** The drawing as a picture of its own, or null for a brand without one. */
+export function brandDrawing({ id, name }: { id?: string; name: string }) {
+  const key = id || name;
+  return Object.hasOwn(SHAPES, key) ? `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${SHAPES[key]}</svg>` : null;
+}
 /** id: the brand's (devices.ts), or nothing for an app that sends its own files; name is what the row says. */
 export function BrandIcon({ id, name }: { id?: string; name: string }) {
-  const key = id || name, shape = Object.hasOwn(SHAPES, key) ? SHAPES[key] : null;
+  const drawing = brandDrawing({ id, name });
   return (
     <i class="brandic" aria-hidden="true">
-      {shape ? <Raw html={`<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${shape}</svg>`} /> : name.slice(0, 1).toUpperCase()}
+      {drawing ? <Raw html={drawing} /> : name.slice(0, 1).toUpperCase()}
     </i>
   );
 }
