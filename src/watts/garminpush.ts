@@ -16,7 +16,7 @@ import { dropGarminData, forgetGarmin, riderOfGarmin, setGarminPermissions, spac
 import { KEEP_DAYS } from "./garminplan.js";
 import { dayKey } from "./garminsent.js";
 import { updateRecord } from "./record.js";
-import { riderPrefix } from "./account.js";
+import { readAccount, riderPrefix } from "./account.js";
 import type { Day, Env } from "../types.js";
 
 const TTL = { expirationTtl: KEEP_DAYS * 86400 };
@@ -113,6 +113,10 @@ async function take(env: Env, body: any): Promise<boolean> {
     riders.delete(user);
   }
   for (const x of changed) if (riders.has(x.userId)) await setGarminPermissions(env, riders.get(x.userId)!, permissionList(x));
+
+  // Paused: nothing of theirs is read or kept (ending the connection and permissions, above, still count).
+  const accounts = await Promise.all([...riders].map(async ([user, id]) => [user, await readAccount(env, id)] as const));
+  for (const [user, rec] of accounts) if (rec?.garminLink?.paused) riders.delete(user);
 
   const todo = new Map<string, Merge[]>(); // key -> what to do with it, in order
   for (const [name, items] of kinds) {

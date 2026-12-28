@@ -31,7 +31,7 @@ const HOST = "https://watts-next.cc", SECRET = "pushsecret123";
 const DAY = 86400, now = Math.floor(Date.now() / 900e3) * 900, day = (ago = 0) => new Date((now - ago * DAY) * 1000).toISOString().slice(0, 10);
 
 // ---- Garmin ----
-let calls = [], garminUser = "g-owner", down = false, made = 0;
+let calls = [], garminUser = "g-owner", down = false, busy = 0, made = 0;
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
   const auth = new Headers(init.headers).get("authorization");
@@ -41,7 +41,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (url === "https://diauth.garmin.com/di-oauth2-service/oauth/token") return Response.json({ access_token: "ACCESS" + ++made, refresh_token: "REFRESH" + made, expires_in: 86400 });
   if (url.endsWith("/user/id")) return Response.json({ userId: garminUser });
   if (url.endsWith("/user/permissions")) return Response.json(["ACTIVITY_EXPORT", "HEALTH_EXPORT"]);
-  if (url.endsWith("/user/registration") && init.method === "DELETE") return new Response(null, { status: 204 });
+  if (url.endsWith("/user/registration") && init.method === "DELETE") return new Response(null, { status: busy-- > 0 ? 503 : 204 });
   return new Response("?", { status: 404 });
 };
 
@@ -189,6 +189,23 @@ for (const withDb of [true, false]) {
   await s.push({ userPermissionsChange: [{ userId: "g-owner", permissions: ["ACTIVITY_EXPORT"] }] });
   assert((await s.account("i1")).garminLink.permissions.join() === "ACTIVITY_EXPORT", "a change of what's allowed is noted");
 
+  // ---- pausing ----
+  {
+    const post = (path) => s.go(path, { method: "POST", headers: { cookie: s.owner, origin: HOST } }), today = () => s.read("watts:gday:" + day()), was = JSON.stringify(await today()), asked = calls.length;
+    assert((await post("/garmin/pause")).headers.get("location") === "/settings?glink=paused#garmin" && (await s.account("i1")).garminLink.paused, "Garmin can be paused");
+    assert((await s.push({ dailies: [{ ...DAILY, durationInSeconds: 80000, steps: 9999 }], activities: [{ ...RIDE, activityId: 88 }] })).status === 200 && JSON.stringify(await today()) === was && calls.length === asked, "while paused, what comes in is dropped, what's here stays, and Garmin isn't told");
+    const html = await (await s.go("/settings", { headers: { cookie: s.owner } })).text();
+    assert(html.includes('action="/garmin/resume"') && !html.includes('action="/garmin/pause"') && html.includes('action="/garmin/disconnect"') && html.includes("Latest data"), "Settings says so, and offers to go on or disconnect");
+    await post("/garmin/resume");
+    assert(!("paused" in (await s.account("i1")).garminLink), "and turned on again without signing in");
+    await s.push({ hrv: [{ userId: "g-owner", calendarDate: day(), lastNightAvg: 61 }] });
+    assert((await today()).hrv.avg === 61, "new data is kept again");
+    await post("/garmin/pause");
+    await s.push({ userPermissionsChange: [{ userId: "g-owner", permissions: ["HEALTH_EXPORT"] }] });
+    assert((await s.account("i1")).garminLink.permissions.join() === "HEALTH_EXPORT", "a change at Garmin still counts while paused");
+    await post("/garmin/resume");
+  }
+
   // ---- used like a key's data ----
   {
     const T = day(), rider = { athleteId: "i1", cred: "k", garminLink: {} }, fetchWas = globalThis.fetch;
@@ -232,9 +249,11 @@ for (const withDb of [true, false]) {
   // ---- disconnecting ----
   await s.all.USERS.put("watts:ride:" + day(), '{"w":[1]}');
   await s.all.USERS.put("watts:plan", JSON.stringify(sentPlan()));
+  busy = 1;
   assert((await s.go("/garmin/disconnect", { method: "POST", headers: { cookie: s.owner, origin: "https://evil.example" } })).status === 403 && s.kept(), "another site can't disconnect it");
   const off = await s.go("/garmin/disconnect", { method: "POST", headers: { cookie: s.owner, origin: HOST } });
   assert(off.status === 303 && calls.some((c) => c.method === "DELETE" && c.url.endsWith("/user/registration") && /^Bearer ACCESS/.test(c.auth)), "disconnecting tells Garmin");
+  assert(calls.filter((c) => c.method === "DELETE").length === 2, "again when it didn't answer the first time");
   assert(!s.kept() && !(await s.account("i1")).garminLink && !(await s.all.USERS.get("watts:garmin-user:g-owner")), "and deletes the connection and everything Garmin sent");
   assert(!(await s.all.USERS.get("watts:garmin:" + day())), "the Readiness page's copy too");
   assert(/"done"/.test(await s.all.USERS.get("watts:plan")) && !/garmin-|"sent"/.test(await s.all.USERS.get("watts:plan")), "and what the plan worked out from it");
