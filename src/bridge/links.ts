@@ -9,6 +9,7 @@
 // - The coach's tools (rpc): the coach is a client of the MCP (src/watts/coachtools.ts).
 // - What was shared before they were separated, copied over once per person (member). Garmin keys are the connector's
 //   only: one that's still in Watts Next goes there (keepGarminKey, or garminKey when the connector asks first).
+// - The two weeks before a rider signed in at Garmin, read once with that key (garminPast).
 // - The owner's switch for the connector's Garmin keys (garminOff), which is in Watts Next's Settings.
 //
 // Credentials cross in the clear, never as stored: each side encrypts with its own CREDENTIALS_KEY.
@@ -23,6 +24,8 @@ export interface McpLink {
   member(athleteId: string): Promise<any | null>;
   /** A Garmin key that leaves Watts Next: kept on their member record, if they have one that never took it over. */
   keepGarminKey(athleteId: string, theirs: { garminKey: string; garminSavedAt?: string }): Promise<void>;
+  /** Their last days at Garmin, read with the key they gave the connector (src/garmin/past.ts). Null without a key that works. */
+  garminPast(athleteId: string, oldest: string, newest: string): Promise<Record<string, any> | null>;
   /** To pick the owner's account from in Settings when OWNER_ATHLETE_ID isn't set. */
   members(): Promise<{ id: string; name: string }[]>;
   /** A connector request that came in at Watts Next's Worker. Only on a real binding. */

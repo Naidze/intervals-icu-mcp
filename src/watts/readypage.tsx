@@ -365,8 +365,8 @@ function Metrics({ snap }: { snap: any }) {
   return (
     <div class="mrows">
       {sleep ? (
-        <Metric {...val("sleep")} name="Sleep" sub={sleep.lastNight ? `${hm(sleep.secs / 60)}${sleep.need ? `, you need ${hm(sleep.need)}` : ""}` : last(sleep.d)} spark={sleep.lastNight ? <StageBar n={sleep} cls="mini" /> : undefined}>
-          <SleepStages n={sleep} />
+        <Metric {...val("sleep")} name="Sleep" sub={sleep.lastNight ? `${hm(sleep.secs / 60)}${sleep.need ? `, you need ${hm(sleep.need)}` : ""}` : last(sleep.d)} spark={sleep.lastNight && staged(sleep) ? <StageBar n={sleep} cls="mini" /> : undefined}>
+          {staged(sleep) ? <SleepStages n={sleep} /> : null}
           {sleep.nights.length ? <><h4>Last 7 nights</h4><SleepWeek nights={sleep.nights} to={snap.date} /></> : null}
           <p class="note sm">Bar height = hours in bed by stage, number on top = that night's sleep score (a long night can still score lower). Garmin shares each night's stage totals.</p>
         </Metric>
