@@ -18,6 +18,7 @@ import { GARMIN_MODEL, MODELS, garminSynced, modelById, modelZones, ownZones, ty
 import { getSnapshot } from "./garminready.js";
 import { zonesBefore } from "./hrsync.js";
 import { garminFor } from "./account.js";
+import { GarminConnect, garminOffered, garminReceived } from "./garmincard.js";
 import { GARMIN_OFF, garminOffSince } from "./garminoff.js";
 import { ownerChoices, refreshAthlete, runHrZones } from "./owner.js";
 import { deviceList, devicesValue, seenIn, works } from "./devices.js";
@@ -814,7 +815,7 @@ export async function settingsPage(ctx: any) {
   // Without OWNER_ATHLETE_ID the owner picks the account to train with here.
   const pick = isOwner && !env.OWNER_ATHLETE_ID;
   const q = url.searchParams;
-  const [choices, plan, use, tabs, body, look, push, before, garmin, riders, hook, learn, seen, fresh] = await Promise.all([
+  const [choices, plan, use, tabs, body, look, push, before, garmin, riders, hook, learn, seen, fresh, received] = await Promise.all([
     pick ? ownerChoices(env) : [],
     loadPlan(env),
     claudeKey ? claudeUse(env) : null,
@@ -830,7 +831,9 @@ export async function settingsPage(ctx: any) {
     owner ? seenIn(owner, ctx.today) : null,
     // A device connected a moment ago shows up: the connections are read again, not taken from the hourly copy.
     owner && athlete && Date.now() - (athlete.at || 0) > 60e3 ? withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null) : null,
+    garminReceived(env, owner, ctx.today).catch(() => null),
   ]);
+  const direct = garminOffered(env, isOwner, owner);
   const links = (fresh || athlete)?.links || null, devices = deviceList(links, seen);
   const [usage, errors, backups, garminKeys] = isOwner ? await Promise.all([usageRow(env, use, !!claudeKey), errorsRow(env, base, url), backupsRow(env, base), garminKeysRow(env, base, url)]) : [];
   const zones = runHrZones(athlete), pace = athlete?.runPace || athlete?.myPace;
@@ -908,9 +911,22 @@ export async function settingsPage(ctx: any) {
             <DevicesCard base={base} list={devices} links={links} seen={seen} today={ctx.today} athlete={athlete} url={url} />
           </Row>
         ) : null}
-        <Row id="garmin" title="Garmin key" value={owner?.garminOff ? "Turned off" : owner?.garminKey ? "Added" : "Not added"} tone={owner?.garminKey ? "good" : undefined}>
-          <GarminCard base={base} owner={owner} url={url} rider={!isOwner} />
-        </Row>
+        {direct ? (
+          <Row id="garmin" title="Garmin" value={owner.garminLink ? "Connected" : owner.garminKey ? "Key added" : "Not connected"} tone={owner.garminLink || owner.garminKey ? "good" : undefined}>
+            <GarminConnect base={base} owner={owner} got={received} today={ctx.today} url={url} />
+            {/* The key is on its way out: shown to replace or remove one that's there, no longer offered. */}
+            {owner.garminKey || q.has("garmin") || q.has("garminerr") ? (
+              <>
+                <h3>Personal key</h3>
+                <GarminCard base={base} owner={owner} url={url} />
+              </>
+            ) : null}
+          </Row>
+        ) : (
+          <Row id="garmin" title="Garmin key" value={owner?.garminOff ? "Turned off" : owner?.garminKey ? "Added" : "Not added"} tone={owner?.garminKey ? "good" : undefined}>
+            <GarminCard base={base} owner={owner} url={url} rider={!isOwner} />
+          </Row>
+        )}
         <Row id="claude" title="Coach AI" value={claudeKey ? "Claude Haiku 5.5" : "Free models"} tone={claudeKey ? "good" : undefined}>
           <ClaudeCard base={base} url={url} use={use} claudeKey={claudeKey} isOwner={isOwner} showUse={!isOwner} />
         </Row>

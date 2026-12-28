@@ -66,7 +66,7 @@ Members sign in on intervals.icu and allow the app. It's the only way in: API-ke
 
 ## Garmin connection (Garmin Connect Developer Program)
 
-Separate from the personal keys below: a rider allows Watts Next on Garmin's own page, and Garmin then sends their new data here. **In progress:** only the owner can connect, by opening `/garmin/connect` while signed in. Riders come later: the privacy policy already describes it (as not open yet), so change that wording then.
+Separate from the personal keys below: a rider allows Watts Next on Garmin's own page, and Garmin then sends their new data here. **In progress:** only the owner can connect, in Settings, Garmin (`src/watts/garmincard.tsx`). Riders come later: the privacy policy already describes it (as not open yet), so change that wording then.
 
 - **Setup:** three Cloudflare secrets on the Worker, without which all of it is off: `GARMIN_CLIENT_ID` and `GARMIN_CLIENT_SECRET` (from the app in Garmin's developer portal) and `GARMIN_PUSH_SECRET` (a long random text of your own, letters and numbers). `CREDENTIALS_KEY` has to be set too. In the portal the redirect URL is `https://watts-next.cc/garmin/callback`.
 - **Receiving:** in Garmin's endpoint settings enter `https://watts-next.cc/garmin/push/<GARMIN_PUSH_SECRET>` for each type, delivery "push": Dailies, Sleeps, HRV, Stress, User Metrics, Activities, Manually Updated Activities, Deregistrations and User Permissions Change. Garmin doesn't sign what it sends, so treat this address as a password. Garmin sends again whatever wasn't answered with 200.

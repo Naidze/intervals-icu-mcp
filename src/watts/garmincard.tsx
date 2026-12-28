@@ -1,0 +1,91 @@
+// The Garmin connection in Settings: connect, what came in last, and disconnect (garminroutes.ts). Shown where Garmin's
+// app keys are set, for the owner only for now. It says "Garmin" and the device's name with the data, as Garmin asks.
+
+import { garminAppReady } from "../garmin/connect.js";
+import { addDays } from "../util.js";
+import { dayLabel } from "./days.js";
+import { dayKey } from "./garminsent.js";
+import { getSnapshot } from "./garminready.js";
+import { ActRow } from "./layout.js";
+import type { Day, Env } from "../types.js";
+
+export const garminOffered = (env: Env, isOwner: boolean, owner: any) => isOwner && !!owner?.athleteId && garminAppReady(env);
+
+const DAYS = 14;
+/** What the card shows: the last fortnight's records, newest first, and the key's numbers for today while there's a key. */
+export async function garminReceived(env: Env, owner: any, today: Day) {
+  if (!owner?.garminLink) return null;
+  const days = Array.from({ length: DAYS }, (_, i) => addDays(today, 1 - i)); // a watch abroad may be a day ahead
+  const [recs, key] = await Promise.all([Promise.all(days.map((d) => env.USERS.get<any>(dayKey(d), "json").catch(() => null))), owner.garminKey ? getSnapshot(env, today) : null]);
+  return { days: days.map((d, i): [Day, any] => [d, recs[i]]).filter((x) => x[1]), key };
+}
+type Received = Awaited<ReturnType<typeof garminReceived>>;
+
+// Garmin's words for what a rider can leave out on its consent page.
+const NEEDS: [string, string][] = [["HEALTH_EXPORT", "health data"], ["ACTIVITY_EXPORT", "activities"]];
+
+/** Garmin's numbers for today from the connection next to the personal key's, while both are there. */
+function Compare({ got, today }: { got: NonNullable<Received>; today: Day }) {
+  const r = got.days.find(([d]) => d === today)?.[1], k = got.key;
+  if (!r || !k) return null;
+  const rows: [string, any, any][] = [
+    ["Sleep score", r.sleep?.score, k.sleep?.lastNight ? k.sleep.score : null],
+    ["Sleep, minutes", r.sleep?.secs && Math.round(r.sleep.secs / 60), k.sleep?.lastNight && k.sleep.secs ? Math.round(k.sleep.secs / 60) : null],
+    ["HRV, ms", r.hrv?.avg, k.hrv?.d === today ? k.hrv.last : null],
+    ["Resting heart rate", r.daily?.restingHR, k.rhr?.d === today ? k.rhr.now : null],
+    ["Body Battery, high", r.stress?.bbHigh, k.bb?.high],
+    ["Stress, average", r.daily?.stressAvg, k.stress?.days?.find((x: any[]) => x[0] === today)?.[1]],
+  ];
+  return (
+    <details class="stepsx mt-5">
+      <summary>
+        <span>Compare with your key</span>
+        <em>Today</em>
+      </summary>
+      <div class="setin">
+        <table class="hrz">
+          <thead>
+            <tr><th></th><th>Connected</th><th>Key</th></tr>
+          </thead>
+          <tbody>
+            {rows.map(([name, a, b]) => (
+              <tr><td>{name}</td><td>{a ?? "–"}</td><td>{b ?? "–"}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <p class="note">Your key's numbers are used for as long as you keep it.</p>
+      </div>
+    </details>
+  );
+}
+
+export function GarminConnect({ base, owner, got, today, url }: { base: string; owner: any; got: Received; today: Day; url: URL }) {
+  const link = owner.garminLink, err = url.searchParams.get("glinkerr"), said = url.searchParams.get("glink");
+  const flash = err ? <p class="err mt-0">{err}</p> : said === "off" ? <p class="ok mt-0">Garmin is disconnected, and what it sent is deleted.</p> : said === "on" ? <p class="ok mt-0">Garmin is connected.</p> : null;
+  if (!link)
+    return (
+      <>
+        {flash}
+        <ActRow title="Connect Garmin" sub="Sign in on Garmin's own page and choose what to share. New sleep, HRV, Body Battery and activities then come in by themselves." button="Connect" href={`${base}/garmin/connect`} label="Connect Garmin" />
+      </>
+    );
+  const last = got?.days[0], acts = (got?.days || []).flatMap(([, r]) => Object.values<any>(r.acts || {})).sort((a, b) => b.start - a.start), device = acts.find((a) => a.device)?.device;
+  const missing = NEEDS.filter(([p]) => link.permissions?.length && !link.permissions.includes(p)).map(([, name]) => name);
+  return (
+    <>
+      {flash}
+      <div class="acct">
+        <div class="grow">
+          <b>Connected to Garmin</b>
+          <span class="note block m-0">{last ? `Latest data: ${dayLabel(last[0])}${device ? `, Garmin ${device.replace(/^garmin\s+/i, "")}` : ""}` : "Waiting for your next sync"}</span>
+        </div>
+        <form method="post" action={`${base}/garmin/disconnect`} onsubmit="return confirm('Disconnect Garmin? Everything Garmin sent to Watts Next is deleted.')">
+          <button class="ghost small" type="submit">Disconnect</button>
+        </form>
+      </div>
+      {missing.length ? <p class="note">You didn't share {missing.join(" and ")} on Garmin's page. To change that, disconnect and connect again.</p> : null}
+      {last ? null : <p class="note">Garmin sends data when your watch or bike computer syncs, and only from now on. Until then your numbers come from where they do today.</p>}
+      {got ? <Compare got={got} today={today} /> : null}
+    </>
+  );
+}
