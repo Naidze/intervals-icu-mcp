@@ -47,6 +47,11 @@ export const brandName = (id: string) => BRANDS.find((b) => b.id === id)?.name |
 export const offs = (links: Link[] | null | undefined, nights = true): { id: string; name: string; parts: Part[] }[] =>
   (links || []).map((l) => ({ id: l.id, name: brandName(l.id), parts: (l.off || []).filter((p) => nights || p !== "body") })).filter((x) => x.parts.length);
 
+/** The connected brands whose activities come in by themselves. Strava's never do. */
+export const incoming = (links: Link[] | null | undefined): string[] => (links || []).filter((l) => l.acts && l.id !== "strava").map((l) => brandName(l.id));
+/** Garmin is connected, but wasn't allowed to take planned workouts: there's no switch for that, only connecting again. */
+export const garminRefuses = (links: Link[] | null | undefined) => !!links?.some((l) => l.id === "garmin" && !l.out && !l.off?.includes("out"));
+
 /** Turns on what's off for a connected brand ("all": every one) in the rider's Intervals.icu settings, so they don't have to tick
  *  the boxes there. Reads the settings first, writes only the switches that are off, and checks they are on after.
  *  Throws { scope: true } when the rider's sign-in doesn't allow changing settings. */

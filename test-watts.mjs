@@ -3404,6 +3404,20 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     assert(!both({}).some((x) => x.id === "checkin"), "daily suggestions leave the check-in out");
     assert(list({ ftp: 200 }, { start: null }).map((x) => x.id).join() === "device,numbers,claude,phone" && ticks(list({ runPace: 3 }, { start: null })) === "numbers", "riders who were here before see the four things to set up");
     assert(JSON.stringify(countActs([...strava, { type: "Ride", moving_time: 60 }])) === '{"rides":1,"runs":0,"strava":5}', "Strava's empty activities are counted apart");
+    // Garmin connected, but only Strava's older activities there: say so, instead of asking to connect.
+    const { SeenRows, SetupCard, setupMissing } = await import("./src/watts/firststeps.js");
+    const { linksOf } = await import("./src/watts/devices.js");
+    const garmin = (o) => ({ ftp: 250, sendsTo: [], links: linksOf({ icu_garmin_health: true, icu_garmin_training: true, icu_garmin_sync_activities: true, icu_garmin_download_wellness: true, icu_garmin_upload_workouts: true, strava_authorized: true, ...o }) });
+    const seen = { acts: { rides: 0, runs: 0, strava: 9 }, body: ["sleep"] }, on = garmin(), no = garmin({ icu_garmin_training: false, icu_garmin_upload_workouts: false });
+    const see = (athlete, s = seen, older = true) => String(SeenRows({ base: "/w", athlete, seen: s, older }));
+    assert(see(on).includes("Garmin is connected") && see(on).includes("older ones came from Strava") && see(on).includes("/w/setup#history") && !see(on).includes("Your activities come from Strava"), "with Garmin connected, Strava's older activities aren't a problem to fix");
+    assert(!see(on, { ...seen, acts: { rides: 0, runs: 0, strava: 0 } }, false).match(/Strava|No rides|#history/), "a connected rider without any activities isn't asked to connect either");
+    assert(see(on, { ...seen, acts: { rides: 2, runs: 0, strava: 9 } }).includes("2 rides in the last 90 days"), "the first ones from Garmin show even while Strava has more");
+    const alone = { ftp: 250, links: linksOf({ strava_authorized: true }) }, off = garmin({ icu_garmin_sync_activities: false });
+    assert(see(alone).includes("Your activities come from Strava") && see(off).includes("Your activities come from Strava"), "Strava alone, or Garmin with its activities off, still needs connecting");
+    assert(!setupMissing(on, seen) && setupMissing(no, seen) && setupMissing(alone, seen), "a connected rider has nothing missing, unless Garmin may not take workouts");
+    assert(String(SetupCard({ base: "/w", athlete: no, seen })).includes("Garmin is connected."), "the first page knows it's connected");
+    assert(ticks(list(on)).startsWith("device") && !ticks(list(no)).includes("device") && list(no)[0].text.includes("Connect it again") && !ticks(list(off)).includes("device"), "connected ticks the first step, unless Garmin wasn't allowed to take planned workouts");
   }
   [MOCKA, MOCKW] = [actsWere, wellnessWas];
   html = await (await req("/watts-next/settings")).text();
