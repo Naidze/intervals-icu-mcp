@@ -15,7 +15,7 @@ import { alternatives, canSwitchSport, makeUpDay, moveTargets, sessionAt } from 
 import { isRunGoal } from "./methods.js";
 import { placeOn, rideByOn, thrOn } from "./place.js";
 import { isFocused } from "./plan.js";
-import { roleSport } from "./planpages.js";
+import { roleSport } from "./roles.js";
 import { weekOf } from "./planweeks.js";
 import { ABILITY } from "./profile.js";
 import { sportOf, unitsOf } from "./sport.js";

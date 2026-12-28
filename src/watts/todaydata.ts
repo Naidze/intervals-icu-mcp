@@ -21,7 +21,7 @@ import { fuelFor } from "./fuel.js";
 import { icuStats, miniStats } from "./readypage.js";
 import { nightLeftOut, readyTier } from "./cards.js";
 import { asksFirst, SLEPT } from "./wear.js";
-import { roleSport } from "./planpages.js";
+import { roleSport } from "./roles.js";
 import { barHeights, doneLine, tight, weekDays } from "./pageparts.js";
 import { adaptedWhy, aiWhy, BAND, dayOff, hourIn, longerToday, momentOf, timeIn, unrated } from "./todaypage.js";
 

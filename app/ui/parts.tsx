@@ -4,6 +4,9 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, type TextProps, View } 
 import Svg, { Path } from "react-native-svg";
 import { useTheme } from "../theme";
 
+/** The space at the sides of a screen. */
+export const PAD = 20;
+
 type Kind = "title" | "big" | "head" | "body" | "strong" | "note" | "small";
 /** Text in one of the app's sizes; it grows with the phone's own text size. */
 export function T({ kind = "body", color, style, ...rest }: TextProps & { kind?: Kind; color?: string }) {
@@ -20,17 +23,17 @@ const text = StyleSheet.create({
   small: { fontSize: 13, lineHeight: 18 },
 });
 
-export function Button({ label, onPress, main = false, busy = false, disabled = false }: { label: string; onPress: () => void; main?: boolean; busy?: boolean; disabled?: boolean }) {
+export function Button({ label, onPress, main = false, on, busy = false, disabled = false }: { label: string; onPress: () => void; main?: boolean; /** One of a few: whether it's the picked one. */ on?: boolean; busy?: boolean; disabled?: boolean }) {
   const t = useTheme();
   return (
     <Pressable
       onPress={onPress}
       disabled={busy || disabled}
       accessibilityRole="button"
-      accessibilityState={{ busy, disabled: busy || disabled }}
-      style={({ pressed }) => [styles.button, main ? { backgroundColor: t.accent, minHeight: 52, borderRadius: 14 } : { borderWidth: 1, borderColor: t.line, backgroundColor: t.card }, (pressed || disabled) && { opacity: 0.6 }]}
+      accessibilityState={{ busy, disabled: busy || disabled, selected: on }}
+      style={({ pressed }) => [styles.button, main ? { backgroundColor: t.accent, minHeight: 52, borderRadius: 14 } : { borderWidth: 1, borderColor: on ? t.ink : t.line, backgroundColor: on ? t.ink : t.card }, (pressed || disabled) && { opacity: 0.6 }]}
     >
-      {busy ? <ActivityIndicator color={main ? t.accentInk : t.ink} /> : <T kind="strong" color={main ? t.accentInk : t.ink} style={main ? undefined : { fontSize: 15 }}>{label}</T>}
+      {busy ? <ActivityIndicator color={main ? t.accentInk : t.ink} /> : <T kind="strong" color={main ? t.accentInk : on ? t.bg : t.ink} style={main ? undefined : { fontSize: 15 }}>{label}</T>}
     </Pressable>
   );
 }
@@ -48,13 +51,21 @@ export function Section({ children, style }: { children: ReactNode; style?: obje
   return <View style={[{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.line, paddingVertical: 16 }, style]}>{children}</View>;
 }
 
+/** What a row does in two lines, then its button. */
+export const ActionRow = ({ title, text, button, onPress, disabled }: { title: string; text: string; button: string; onPress: () => void; disabled?: boolean }) => (
+  <Section style={styles.row}>
+    <View style={{ flex: 1 }}><T kind="strong">{title}</T><T kind="note">{text}</T></View>
+    <Button label={button} onPress={onPress} disabled={disabled} />
+  </Section>
+);
+
 /** A row that opens. */
-export function Fold({ name, hint, children }: { name: string; hint?: string; children: ReactNode }) {
+export function Fold({ name, hint, text, children }: { name: string; hint?: string; text?: string; children: ReactNode }) {
   const t = useTheme(), [open, setOpen] = useState(false);
   return (
     <Section style={{ paddingVertical: 0 }}>
       <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={({ pressed }) => [styles.fold, pressed && { opacity: 0.6 }]}>
-        <T kind="strong" style={{ flex: 1 }}>{name}</T>
+        <View style={{ flex: 1, paddingVertical: text ? 10 : 0 }}><T kind="strong">{name}</T>{text ? <T kind="note">{text}</T> : null}</View>
         {hint ? <T kind="note">{hint}</T> : null}
         <Svg width={18} height={18} viewBox="0 0 24 24" style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }}>
           <Path d="M5 9l7 7 7-7" stroke={t.muted} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" />

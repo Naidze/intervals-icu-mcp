@@ -187,6 +187,33 @@ for (const [id, sport, thr] of [["ss-2x20", "ride", { ftp: 250 }], ["ss-2x20", "
   r = await me("plan", "POST", { do: "sync" });
   assert(r.status === 200 && r.state === "plan" && r.offers.some((o) => /synced up to/.test(o.text)), "sent to the calendar");
   assert((await me("plan", "POST", { do: "end" })).status === 400, "the app can't end the plan");
+  // The season simulator: asking changes nothing, applying does, and it can be undone.
+  const was = s.get("watts:plan");
+  r = await me("season");
+  if (!r.sim) {
+    const p = plan();
+    p.readiness = { ...p.readiness, date: today, ctl: 40, atl: 45 };
+    s.set("watts:plan", JSON.stringify(p));
+    assert(/hasn't come in/.test(r.text), "no fitness yet: it says so");
+    r = await me("season");
+  }
+  const sWords = (x) => words({ ...x, sim: { ...x.sim, changes: x.sim.changes.map((c) => c.name), fields: x.sim.fields.map((f) => f.options.map((o) => o.name)) } });
+  assert(r.state === "plan" && r.sim.changes.length === 4 && r.sim.changes[0].on && r.sim.fields.length === 2 && r.sim.fields.every((f) => f.options.filter((o) => o.on).length === 1), "what if: time off first");
+  assert(r.sim.chart.plan.length === r.sim.chart.change.length && r.sim.chart.band && r.sim.stats.length === 3 && r.sim.say && sWords(r), "with both lines and what it means");
+  const q = (ask) => "season?" + new URLSearchParams(ask);
+  for (const c of r.sim.changes) {
+    const x = await me(q(c.ask));
+    assert(x.sim.changes.find((y) => y.on).name === c.name && sWords(x), "asked: " + c.name);
+  }
+  r = await me(q(r.sim.fields[1].options[3].ask));
+  assert(r.sim.fields[1].options[3].on && r.sim.weeks.length && r.sim.apply.send.days === "10", "ten days off");
+  const before = JSON.stringify(allSessions(plan()).map((x) => [x.date, x.workoutId, x.status]));
+  r = await me("season", "POST", r.sim.apply.send);
+  assert(r.status === 200 && /^Applied/.test(r.message) && plan().timeOff.length === 1 && r.now.length === 2 && JSON.stringify(allSessions(plan()).map((x) => [x.date, x.workoutId, x.status])) !== before, "applied");
+  r = await me("season", "POST", r.now.find((x) => x.send.do === "undo").send);
+  assert(!plan().timeOff?.length && !r.now.length, "undone");
+  assert((await me("season", "POST", { do: "undo" })).status === 409 && (await me("season", "POST", { do: "end" })).status === 400, "nothing left to undo, nothing it doesn't know");
+  s.set("watts:plan", was);
   const p = plan(), x = allSessions(p).find((y) => y.date === today) || allSessions(p).find((y) => y.date < today);
   if (x) {
     Object.assign(x, { status: "done", actual: { time: 3600, load: 50, score: 8.2, ids: ["a1"] } });

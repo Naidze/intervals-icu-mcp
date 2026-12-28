@@ -1,5 +1,5 @@
 // Everything the app asks the server (src/watts/api.ts).
-import type { NoToday, Send, TodayData } from "../../src/watts/apptypes";
+import type { DayData, NoToday, PlanData, SeasonData, Send, TodayData } from "../../src/watts/apptypes";
 
 export const SITE = "https://watts-next.cc";
 const API = SITE + "/api/v1/";
@@ -38,6 +38,10 @@ async function ask<T>(path: string, token: string | null, method = "GET", data?:
 export type Today = TodayData | NoToday;
 export const getToday = (token: string) => ask<Today>("today", token);
 export const tap = (token: string, send: Send) => ask<Today>("today", token, "POST", send);
+export const getPlan = (token: string) => ask<PlanData | NoToday>("plan", token);
+export const getDay = (token: string, date: string) => ask<DayData | NoToday>("day/" + date, token);
+export const getSeason = (token: string, asked: Record<string, string>) => ask<SeasonData | NoToday>("season?" + new URLSearchParams(asked).toString(), token);
+export const change = <T>(path: string, token: string, send: Send) => ask<T | NoToday>(path, token, "POST", send);
 export const updateDone = (token: string, since: number) => ask<{ done: boolean }>("status?since=" + since, token).then((r) => r.done);
 export const lookForNews = (token: string) => ask<{ changed: boolean }>("check", token, "POST").then((r) => r.changed);
 export const tradeCode = (code: string, verifier: string) => ask<{ token: string }>("session", null, "POST", { code, verifier }).then((r) => r.token);

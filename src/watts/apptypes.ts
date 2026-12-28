@@ -125,7 +125,6 @@ export interface PlanData {
   check: boolean;
   goal: { line: string; name: string; text: string };
   stats: { value: string; name: string }[];
-  week: TodayData["week"];
   weeks: PlanWeek[];
   /** The last bar is a race. */
   race: boolean;
@@ -155,4 +154,29 @@ export interface DayData {
   swap: { title: string; list: { id: string; name: string; text: string; graph: GraphData; send: Send }[] }[];
   move: { day: string; text: string; send: Send }[];
   actions: Action[];
+}
+
+/** GET /api/v1/season?do=off&from=2027-01-04&days=7: what a change to the plan would do. Nothing is saved by asking. */
+export interface SeasonData {
+  state: "plan";
+  date: string;
+  message: string;
+  title: string;
+  text: string;
+  /** Null when fitness hasn't come in yet; `text` then says so. */
+  sim: {
+    /** Each change to try, as the question to ask for it. */
+    changes: { name: string; on: boolean; ask: Record<string, string> }[];
+    fields: { name: string; options: { name: string; on: boolean; ask: Record<string, string> }[] }[];
+    note: string;
+    chart: { title: string; from: string; to: string; plan: number[]; change: number[]; low: number; high: number; band: { from: number; to: number; label: string } | null; label: string };
+    at: string;
+    stats: { value: string; name: string }[];
+    say: string;
+    weeks: { name: string; day: string; rides: string; time: string }[];
+    apply: Action | null;
+  } | null;
+  /** On the plan now: time off to come, the last change. */
+  now: Action[];
+  counts: string;
 }

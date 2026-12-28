@@ -11,8 +11,6 @@ import { weekOf } from "./planweeks.js";
 import { isRunGoal } from "./methods.js";
 import { UNDO_DAYS, canUndo } from "./season.js";
 import { scoreText } from "./score.js";
-import { unitsOf } from "./sport.js";
-import { weekData } from "./todaydata.js";
 
 const short = { day: "numeric", month: "short" } as const, plural = (n: number) => `${n} ${n === 1 ? "week" : "weeks"}`;
 
@@ -29,7 +27,7 @@ const lineOf = (x: PlanRow, today: string): PlanLine => ({
   past: x.date < today,
 });
 
-export function planData({ ftp, thr = ftp, check = false }: any, plan: any, today: string): PlanData {
+export function planData({ check = false }: { check?: boolean }, plan: any, today: string): PlanData {
   const goal = plan.goal, run = isRunGoal(goal), cur = weekOf(plan, today), toGo = daysBetween(today, goal.date), o = raceOutlook(plan, today);
   const loads: number[] = plan.weeks.map(weekLoad), most = Math.max(...loads, 1), peak = plan.weeks[loads.indexOf(Math.max(...loads))];
   const at = cur ? plan.weeks.indexOf(cur) : today < plan.start ? -1 : plan.weeks.length, ahead = plan.weeks.length - at - 1;
@@ -50,7 +48,6 @@ export function planData({ ftp, thr = ftp, check = false }: any, plan: any, toda
       ...(o?.fit ? [] : [{ value: String(weekLoad(peak)), name: `TSS in week ${peak.n}, the biggest` }]),
       ...(o?.fit || o?.taper ? [] : [{ value: String(ahead), name: "Weeks after this" }]),
     ],
-    week: cur ? weekData(plan, cur, unitsOf(thr), today) : null,
     weeks: plan.weeks.map((w: any, i: number): PlanWeek => {
       const last = addDays(w.start, 6), away = (plan.timeOff || []).some((x: any) => x.from <= last && x.to >= w.start);
       return {

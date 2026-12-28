@@ -3,13 +3,14 @@
 One React Native + Expo app for both phones. So far: signing in, Today, and every exercise shown by the 3D athlete. The plan, the coach and
 the settings are still on the website.
 
-The server decides what Today says and what a tap does (`src/watts/api.ts`, `src/watts/todaydata.ts`); the app draws it. Both use the
+The server decides what each screen says and what a tap does (`src/watts/api.ts` and its `todaydata`, `plandata`, `daydata` and `seasondata`);
+the app draws it and sends a tap's `send` back as it came. Both use the
 types in `src/watts/apptypes.ts`. Installed apps can be old, so only add to the answers under `/api/v1`, never rename or remove.
 
 - `app/` the screens, `ui/` what they are made of, `lib/` signing in and talking to the server, `figure/` the athlete.
 - Signing in opens Intervals.icu in the phone's browser and comes back with a code only this app can use (`src/watts/appcode.ts`).
   The session is kept in the phone's keychain.
-- "See a sample day" shows `sample.json`, made from the website's demo rider: `npx tsx app/tools/sample.mjs` from the repository's root.
+- "See a sample day" shows `sample.json` and `sample-plan.json`, made from the website's demo rider: `npx tsx app/tools/sample.mjs` from the repository's root.
 
 The athlete is the website's: the same files (`public/watts-next/athlete/`) and the same code (`src/watts/figure/`). Only what the
 graphics chip needs differs: the website draws with WebGL (`src/watts/figure/real/web.js`), the app with WebGPU (`figure/gpu.js`).

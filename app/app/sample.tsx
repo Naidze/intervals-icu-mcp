@@ -1,13 +1,14 @@
-// wattsnext://sample?moment=after: the sample day, for screenshots and for trying the app without an account.
-import { Redirect, useLocalSearchParams } from "expo-router";
+// wattsnext://sample?moment=after (or ?to=plan, ?to=season, ?to=day/2026-12-16): the sample day, for screenshots and for trying the app without an account.
+import { type Href, Redirect, useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
 import { SAMPLE, useSession } from "../lib/session";
 
 export default function Sample() {
-  const { token, look } = useSession(), { moment } = useLocalSearchParams<{ moment?: string }>();
+  const { token, look } = useSession(), { moment, to } = useLocalSearchParams<{ moment?: string; to?: string }>();
   useEffect(() => {
     if (!token) look();
   }, [token]);
   // Someone who is signed in stays signed in.
+  if (token === SAMPLE && to && /^(plan|season|day\/[\d-]{10})$/.test(to)) return <Redirect href={`/${to}` as Href} />;
   return token ? <Redirect href={{ pathname: "/", params: token === SAMPLE && moment ? { moment } : {} }} /> : null;
 }

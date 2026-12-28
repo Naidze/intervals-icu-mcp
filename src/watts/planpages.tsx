@@ -12,12 +12,12 @@ import { ActRow, OpenRow, wattsPage } from "./layout.js";
 import { Fold, HeroStats, ThisWeek } from "./pageparts.js";
 import { unitsOf } from "./sport.js";
 import { StartChoices } from "./suggestpage.js";
-import { howOf, isCheck, placeStart } from "./starttest.js";
+import { howOf, placeStart } from "./starttest.js";
 import { startLearning } from "./learn.js";
 import { SetupCard, setupMissing, type Seen } from "./firststeps.js";
 import { historyLine, type History } from "./suggest.js";
 import { NeedOwner } from "./workoutpages.js";
-import { LEVELS, PHASES, WEEKDAYS, goalName, isFocused, phaseAbout, parseDaysForm, rebuildWeek, replanFuture, generatePlan, MAX_WEEKS, TOO_FAR, firstEventDay, lastEventDay, maxPlanNote, parseGoalForm, weekLoad, weekTime } from "./plan.js";
+import { LEVELS, PHASES, WEEKDAYS, goalName, phaseAbout, parseDaysForm, rebuildWeek, replanFuture, generatePlan, MAX_WEEKS, TOO_FAR, firstEventDay, lastEventDay, maxPlanNote, parseGoalForm, weekLoad, weekTime } from "./plan.js";
 import { allSessions, daysOfWeek, weekOf } from "./planweeks.js";
 import { type PlanRow, weekRows } from "./planrows.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, isRunGoal } from "./methods.js";
@@ -33,21 +33,9 @@ import { aiFillPlan } from "./aiplan.js";
 import { runDaily, waitBudget } from "./daily.js";
 import { hasCoachAI } from "./ai.js";
 import { UNDO_DAYS, canUndo, keepTimeOff, projectFitness } from "./season.js";
-import type { Day, Session } from "../types.js";
+import type { Day } from "../types.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
-const ROLE: Record<string, string> = { quality: "Key session", long: "Long ride", easy: "Easy", endurance: "Endurance", openers: "Openers", test: "FTP test" };
-const RUN_ROLE: Record<string, string> = { ...ROLE, long: "Long run", endurance: "Easy", openers: "Shakeout", test: "Threshold test" };
-// A session's role name: runs have their own names ("Long run", "Threshold test").
-export const roleName = (plan: any, s: Session, w: any) => (s.start ? "First test" : isCheck(s.workoutId) ? "Zone check" : isFocused(s) ? "Weak spot" : w?.sport === "run" ? RUN_ROLE[s.role!] : ROLE[s.role!]) || "";
-
-const SPORT_ROLE = new Set(["Key session", "Easy", "Endurance"]);
-/** The role with its sport, for the line over a title: "Key ride", "Easy run" ("Long run" says it already). */
-export const roleSport = (plan: any, s: Session, w: any) => {
-  const r = roleName(plan, s, w);
-  return SPORT_ROLE.has(r) ? `${r.replace(" session", "")} ${w?.sport === "run" ? "run" : "ride"}` : r;
-};
-
 const goalTitle = (plan: any) => goalName(plan.goal);
 
 // Race countdown (event goals): days to go, where the plan is, when the taper starts, and fitness and form on race

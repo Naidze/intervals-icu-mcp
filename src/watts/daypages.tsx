@@ -11,7 +11,7 @@ import { placeOn, rideByOn, thrOn } from "./place.js";
 import { hrRidesOnly, isFocused } from "./plan.js";
 import { weekOf } from "./planweeks.js";
 import { isRunGoal } from "./methods.js";
-import { roleSport } from "./planpages.js";
+import { roleSport } from "./roles.js";
 import { markStep } from "./firststeps.js";
 import { PlaceRow } from "./ridetargets.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";

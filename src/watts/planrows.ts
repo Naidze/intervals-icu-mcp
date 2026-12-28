@@ -5,7 +5,7 @@ import { isStrengthDay } from "./adapt.js";
 import { addDays } from "../util.js";
 import { longDur } from "./graph.js";
 import { gymOn } from "./gym.js";
-import { roleName } from "./planpages.js";
+import { roleName } from "./roles.js";
 import { isTimeOff } from "./season.js";
 import { sportOf } from "./sport.js";
 import type { SportSign } from "./sporticon.js";

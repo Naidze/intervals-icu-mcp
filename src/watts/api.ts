@@ -8,6 +8,8 @@
 //   POST /api/v1/plan      {do: "sync" | "undo"} → the plan as it is then
 //   GET  /api/v1/day/2026-12-28   one day (daydata.ts)
 //   POST /api/v1/day/2026-12-28   {do: ...}: a change → the day it's about then, and what was done
+//   GET  /api/v1/season?do=off&days=7   what a change to the plan would do (seasondata.ts)
+//   POST /api/v1/season    {do: "off" | "skip" | "add" | "hours", ...} | {do: "undo"} | {do: "cancel", from} → the same, as it is then
 //   GET  /api/v1/status    ?since=<updating>: whether the update Today spoke of is done
 //   POST /api/v1/check     new rides or sleep? → {changed}
 //
@@ -24,6 +26,7 @@ import { getSnapshot } from "./garminready.js";
 import { getIcuSnap } from "./icuready.js";
 import { dayData } from "./daydata.js";
 import { sessionAt } from "./manage.js";
+import { seasonData } from "./seasondata.js";
 import { planData } from "./plandata.js";
 import { planRoutes } from "./planroutes.js";
 import { allSessions } from "./planweeks.js";
@@ -103,7 +106,7 @@ async function changeDay(v: Visit, date: string) {
 
 async function plan(v: Visit) {
   const p = await loadPlan(v.env);
-  return p ? planData({ ...v.ctx, check: !!v.owner && ridesCheckDue(p) }, p, v.today) : NO_PLAN;
+  return p ? planData({ check: !!v.owner && ridesCheckDue(p) }, p, v.today) : NO_PLAN;
 }
 async function changePlan(v: Visit) {
   const { do: what } = await body(v.request);
@@ -112,10 +115,26 @@ async function changePlan(v: Visit) {
   return res.ok ? json(await plan(v)) : json({ error: res.to.searchParams.has("syncerr") ? UNSYNCED : FAILED }, 502);
 }
 
+async function season(v: Visit, message = "") {
+  const p = await loadPlan(v.env);
+  if (!p) return NO_PLAN;
+  return v.today >= p.goal.date! ? { state: "none", text: "This plan is finished, so there's no season ahead to change." } : seasonData(v.env, p, message ? new URLSearchParams() : v.url.searchParams, v.today, message);
+}
+async function changeSeason(v: Visit) {
+  const { do: what, from, days, dow, mins, hours, weeks } = await body(v.request);
+  const fields = what === "undo" ? { undo: 1 } : what === "cancel" ? { cancel: from } : ["off", "skip", "add", "hours"].includes(String(what)) ? { do: what, from, days, dow, mins, hours, weeks } : null;
+  if (!fields) return json({ error: OLD_APP }, 400);
+  const res = await post(v, "/plan/whatif", fields), q = res.to.searchParams;
+  if (!res.ok && !q.has("syncerr")) return json({ error: "That change couldn't be made any more. Pull down to see the plan as it is now." }, 409);
+  return json(await season(v, q.has("syncerr") ? UNSYNCED : what === "undo" ? "Undone. The coming days are back as they were." : what === "cancel" ? "Cancelled. Those days are planned again." : "Applied. Your plan has the change now."));
+}
+
 export async function apiRoutes(v: Visit): Promise<Response> {
   const { request, path, method, base } = v;
   if (path === API + "plan" && method === "GET") return json(await plan(v));
   if (path === API + "plan" && method === "POST") return changePlan(v);
+  if (path === API + "season" && method === "GET") return json(await season(v));
+  if (path === API + "season" && method === "POST") return changeSeason(v);
   const date = path.match(/^\/api\/v1\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
   if (date && method === "GET") return json(await day(v, date));
   if (date && method === "POST") return changeDay(v, date);
