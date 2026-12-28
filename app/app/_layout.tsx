@@ -1,16 +1,17 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { type ComponentProps, useEffect } from "react";
 import { useGo } from "../lib/go";
 import { renewAddress, useTapped } from "../lib/push";
 import { SAMPLE, SessionProvider, useSession } from "../lib/session";
 import { useTheme } from "../theme";
+import { BackBar } from "../ui/back";
 
 /** A day or an exercise opened by a link still has the tabs under it, so there's a way back. */
 export const unstable_settings = { anchor: "(tabs)" };
 
 /** A screen on top of the tabs: only the way back above it. */
-const BACK = { headerShown: true, title: "", headerBackButtonDisplayMode: "minimal" } as const;
+const BACK: ComponentProps<typeof Stack.Screen>["options"] = { headerShown: true, header: ({ navigation }) => <BackBar onBack={() => (navigation.canGoBack() ? navigation.goBack() : router.replace("/"))} /> };
 
 function Screens() {
   const { token } = useSession(), t = useTheme(), mine = token && token !== SAMPLE ? token : null;
@@ -22,7 +23,7 @@ function Screens() {
   return (
     <>
       <StatusBar style={token ? "auto" : "light"} />{/* welcome is dark green, in light mode too */}
-      <Stack screenOptions={{ headerShown: false, headerTintColor: t.accent, headerStyle: { backgroundColor: t.bg }, headerShadowVisible: false, headerTitleStyle: { color: t.ink }, contentStyle: { backgroundColor: t.bg } }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
         <Stack.Protected guard={!!token} redirectTo={{ name: "welcome" }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="day/[date]" options={BACK} />
