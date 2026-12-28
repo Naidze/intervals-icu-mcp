@@ -20,7 +20,7 @@ import { fmtPace, isRideActivity, isRunActivity, paceAt } from "./sport.js";
 import type { Child } from "./jsx.js";
 import type { Prefs } from "./suggest.js";
 import { bodyData, noNights } from "./wear.js";
-import { offs } from "./devices.js";
+import { garminRefuses, incoming, offs } from "./devices.js";
 import { hasGarmin, loadHistory, lookDue, lookHistory, type History } from "./history.js";
 import type { Env } from "../types.js";
 
@@ -116,14 +116,16 @@ export function setupSteps({ base, owner, athlete, claudeKey, canGarmin, start, 
   const noGarmin = !canGarmin && !linked && !did("garmin");
   // Connected, but its switch for planned workouts is off in Intervals.icu: one tap here turns everything on.
   const off = offs(athlete?.links, !noWatch), noOut = off.find((x) => x.parts.includes("out"));
+  const refuses = garminRefuses(athlete?.links) && !sends.length;
   const steps: Step[] = [
     {
       id: "device",
       at: "connect",
       title: "Connect your devices",
-      tag: "Needed",
-      done: did("device") || sends.length > 0,
-      text: noOut ? `${noOut.name} is connected, but your workouts don't go to it yet. One tap turns that on.` : `Connect ${athlete?.wears === "no" ? "Wahoo, Zwift, MyWhoosh or the app you record with" : doing === "run" ? "Garmin, COROS, Suunto or another watch" : "Garmin, Wahoo, Zwift, MyWhoosh or another app"}, so your training comes in and your workouts go out.`,
+      tag: refuses ? "Garmin doesn't get your workouts yet" : "Needed",
+      // Connected counts before the first activity is in: that one may be days away.
+      done: did("device") || sends.length > 0 || (incoming(athlete?.links).length > 0 && !noOut && !refuses),
+      text: refuses ? "Garmin is connected, but it doesn't get your planned workouts yet. Connect it again in Intervals.icu and allow everything." : noOut ? `${noOut.name} is connected, but your workouts don't go to it yet. One tap turns that on.` : `Connect ${athlete?.wears === "no" ? "Wahoo, Zwift, MyWhoosh or the app you record with" : doing === "run" ? "Garmin, COROS, Suunto or another watch" : "Garmin, Wahoo, Zwift, MyWhoosh or another app"}, so your training comes in and your workouts go out.`,
       go: noOut ? <button class="small" type="submit" formaction={`${base}/devices/on`} name="id" value="all">Turn it on</button> : undefined,
       skip: noOut ? "Skip" : "Done",
     },
@@ -287,19 +289,22 @@ const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}
 const and = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] || "");
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-const onlyStrava = (acts: Seen["acts"]) => !!acts && acts.strava > acts.rides + acts.runs;
+/** Most activities are Strava's and nothing else is connected. With a device connected, new ones come in by themselves. */
+const onlyStrava = (acts: Seen["acts"], athlete: any) => !!acts && acts.strava > acts.rides + acts.runs && !incoming(athlete?.links).length;
 /** Whether something is missing that the setup guide helps with. What Intervals.icu didn't answer doesn't count. */
 export const setupMissing = (athlete: any, { acts, body }: Seen) =>
-  (!!acts && !(acts.rides + acts.runs)) || onlyStrava(acts) || !!(body && !body.length && !noNights(athlete)) || !!(athlete && !(athlete.ftp || athlete.runPace || athlete.myPace));
+  (!!acts && !(acts.rides + acts.runs) && !incoming(athlete?.links).length) || onlyStrava(acts, athlete) || garminRefuses(athlete?.links) || !!(body && !body.length && !noNights(athlete)) || !!(athlete && !(athlete.ftp || athlete.runPace || athlete.myPace));
 
 /** The setup guide on top of the first page, while something is missing. */
-export const SetupCard = ({ base, seen }: { base: string; seen: Seen }) => (
+export const SetupCard = ({ base, athlete, seen }: { base: string; athlete: any; seen: Seen }) => (
   <section class="fsteps news" aria-labelledby="setup-h">
     <h2 id="setup-h">First, get set up</h2>
     <p>
-      {onlyStrava(seen.acts)
+      {onlyStrava(seen.acts, athlete)
         ? "Your activities come from Strava, which doesn't let Intervals.icu pass them on. Connect your watch or bike computer directly. The guide shows each step."
-        : "Connect Garmin, Wahoo, MyWhoosh or what you use, so your training comes in and your workouts go out. The guide shows each step."}
+        : incoming(athlete?.links).length
+          ? `${and(incoming(athlete.links))} ${incoming(athlete.links).length > 1 ? "are" : "is"} connected. The guide shows what's left.`
+          : "Connect Garmin, Wahoo, MyWhoosh or what you use, so your training comes in and your workouts go out. The guide shows each step."}
     </p>
     <a class="btn small" href={`${base}/setup`}>
       Open setup guide
@@ -307,8 +312,8 @@ export const SetupCard = ({ base, seen }: { base: string; seen: Seen }) => (
   </section>
 );
 
-/** The rows under "What Watts Next can see": what's there, and what to do about what isn't. */
-export function SeenRows({ base, athlete, seen }: { base: string; athlete: any; seen: Seen }) {
+/** The rows under "What Watts Next can see": what's there, and what to do about what isn't. older: where bringing in Garmin's older activities stands. */
+export function SeenRows({ base, athlete, seen, older }: { base: string; athlete: any; seen: Seen; older?: "open" | "asked" | "coming" | null }) {
   const Item = ({ ok, title, children, href, button }: { ok: boolean; title: string; children?: Child; href?: string; button?: string }) => (
     <div class={`actrow seen${ok ? " have" : ""}`}>
       <i aria-hidden="true">{ok ? "✓" : "!"}</i>
@@ -323,7 +328,7 @@ export function SeenRows({ base, athlete, seen }: { base: string; athlete: any; 
       ) : null}
     </div>
   );
-  const a = seen.acts, total = a ? a.rides + a.runs : 0;
+  const a = seen.acts, total = a ? a.rides + a.runs : 0, on = incoming(athlete?.links);
   const ftp = athlete?.ftp ? `FTP ${athlete.ftp} W` : "";
   const speed = athlete?.runPace || athlete?.myPace, pace = speed ? `threshold pace ${fmtPace(paceAt(100, speed))}/km` : "";
   // Which numbers matter: the sport they do, or either one while that's unknown.
@@ -332,13 +337,18 @@ export function SeenRows({ base, athlete, seen }: { base: string; athlete: any; 
   return (
     <section class="seenlist">
       <h2>What Watts Next can see</h2>
-      {!a ? null : onlyStrava(a) ? (
+      {!a ? null : onlyStrava(a, athlete) ? (
         <Item ok={false} title="Your activities come from Strava" href={`${base}/setup#connect`} button="Connect">
           Strava doesn't let Intervals.icu pass them on. Connect your watch or bike computer to Intervals.icu directly. You can start your plan now.
         </Item>
       ) : total ? (
         <Item ok title={`${and([count(a.rides, "ride"), count(a.runs, "run")].filter(Boolean))} in the last 90 days`}>
           {total < 4 ? "A short history is fine. You pick your days and level yourself." : "Your days and level are filled in from them."}
+        </Item>
+      ) : on.length ? (
+        <Item ok title={`${and(on)} ${on.length > 1 ? "are" : "is"} connected`} href={older === "open" || older === "asked" ? `${base}/setup#history` : undefined} button={older === "asked" ? "Next step" : "Get older ones"}>
+          New rides and runs show up here by themselves.{a.strava ? " Your older ones came from Strava, which doesn't let Intervals.icu pass them on." : ""}
+          {older === "asked" ? " The history you asked Garmin for fills them in, once its email is here." : older === "coming" ? " Your Garmin history is on its way and fills them in." : ""}
         </Item>
       ) : (
         <Item ok={false} title="No rides or runs yet" href={`${base}/setup#connect`} button="Connect">

@@ -110,7 +110,7 @@ export function noPlanHome(base: string, athlete: any, ftp: number | null, noAcc
       {noAccount ? <NeedOwner base={base} /> : null}
       {top}
       <h1>{athlete?.name ? `${seen ? "Welcome" : "Hi"}, ${athlete.name.split(" ")[0]}` : "Welcome"}</h1>
-      {missing ? <SetupCard base={base} seen={seen!} /> : null}
+      {missing ? <SetupCard base={base} athlete={athlete} seen={seen!} /> : null}
       <p class="sub">{ftp && !seen ? `FTP ${ftp} W. ` : ""}How do you want to train? You can switch any time.</p>
       <StartChoices base={base} />
       <div class="card rowcard">

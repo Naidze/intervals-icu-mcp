@@ -6,7 +6,7 @@ import type { Child } from "./jsx.js";
 import { DeviceGuide, DeviceNotes } from "./connectguide.js";
 import { PhoneText, SeenRows, StepsDone, loadTicks, lookAround, markStep, nextStep, setupSteps } from "./firststeps.js";
 import { ActRow, OPEN_JS, wattsPage } from "./layout.js";
-import { appsOn, offs } from "./devices.js";
+import { appsOn, garminRefuses, offs } from "./devices.js";
 import { TurnOnFlash, TurnOnRows } from "./devicescard.js";
 import { GarminConnect, garminOffered, garminReceived } from "./garmincard.js";
 import { HistoryStep, hasGarmin, lookHistory } from "./history.js";
@@ -74,6 +74,9 @@ export async function setupGuide({ env, base, url, owner, athlete, isOwner, clau
         ) : arrives && !noOut ? (
           <p>Your activities already come in.</p>
         ) : null}
+        {garminRefuses(a?.links) ? (
+          <ActRow title="Garmin doesn't get your workouts yet" sub="In Intervals.icu, disconnect Garmin, connect it again and allow everything it asks for." button="Show me" href={`${base}/setup#dev-garmin`} />
+        ) : null}
         <DeviceGuide on={on} />
         <DeviceNotes />
       </>
@@ -135,7 +138,7 @@ export async function setupGuide({ env, base, url, owner, athlete, isOwner, clau
           </details>
         ))}
       </section>
-      {seen ? <SeenRows base={base} athlete={a} seen={seen} /> : null}
+      {seen ? <SeenRows base={base} athlete={a} seen={seen} older={history?.depth !== "short" ? null : history.pasted ? "coming" : history.asked ? "asked" : "open"} /> : null}
       <script dangerouslySetInnerHTML={{ __html: OPEN_JS }} />
       <script dangerouslySetInnerHTML={{ __html: BACK_JS }} />
     </div>,
