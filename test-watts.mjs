@@ -4564,7 +4564,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     // Events with their charge or drain are drawn when a snapshot has them.
     const s2 = { ...snap, bb: { ...snap.bb, points: [[0, 80], [300, 60], [900, 30], [1020, 28], [1440, 90]], ev: [["stress", 240, 300, -7], ["sleep", 990, 1440, 62]] } };
     const pg = await (await readinessPage({ base: "/watts-next", athlete: null, env }, { readiness: { date: T, score: 70, band: "go", reasons: [], source: "garmin" } }, s2, T)).text();
-    assert(pg.includes('class="stressband"') && pg.includes("Sleep +62") && pg.includes("−7") && (pg.match(/class="bbdot"/g) || []).length === 5, "the Body Battery chart shades the events, labels them and dots Garmin's readings");
+    assert(pg.includes('class="stressband"') && pg.includes("Sleep +62") && pg.includes("−7") && pg.includes('class="bbline"') && !pg.includes("bbdot"), "the Body Battery chart shades the events, labels them and is a line without dots");
   }
   {
     // Thresholds saved to Intervals.icu (thresholds.ts), from Settings.

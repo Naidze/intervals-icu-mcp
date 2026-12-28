@@ -276,13 +276,6 @@ div.mrow {
 .ev-recovery {
   color: var(--z1);
 }
-.bbdot {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 6;
-  stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
-}
 .evk {
   padding: 0 4px;
   border-radius: 4px;

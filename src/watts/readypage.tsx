@@ -144,8 +144,6 @@ function BbGraph({ bb }: { bb: any }) {
           })}
           <path d={area} fill="url(#bbg)" />
           <polyline points={pts.join(" ")} class="bbline" />
-          {/* A zero-length line with round ends: a dot that stays round when the drawing stretches. */}
-          {bb.points.map((p: number[], i: number) => (i === 0 && bb.edge ? null : <path d={`M${x(p[0])},${y(p[1])}h0`} class="bbdot" />))}
         </svg>
         {labels}
       </Hover>
@@ -539,7 +537,7 @@ export function readinessPage({ base, athlete, env, owner }: { base: string; ath
           <Fold name="About these numbers" hint="Estimates">
             {bb ? (
               <p class="note sm">
-                The Body Battery graph's dots are Garmin's readings, one every quarter of an hour. <BbKey bb={bb} />
+                The Body Battery graph is drawn from Garmin's readings, one every quarter of an hour. <BbKey bb={bb} />
               </p>
             ) : null}
             <p class="note sm">{SRC}</p>
