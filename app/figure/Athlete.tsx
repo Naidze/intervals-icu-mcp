@@ -1,11 +1,12 @@
 // The realistic athlete doing an exercise, turned with a finger. The drawing itself is gpu.js; the movements, the body and
 // the studio are the website's.
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, PanResponder, PixelRatio, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, AppState, Image, PanResponder, PixelRatio, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { Canvas, type CanvasRef, requestAnimationFrame } from "react-native-webgpu";
 import { bounds, jointsAt } from "../../src/watts/figure/body";
 import { MOVES, roundOf } from "../../src/watts/figure/poses";
 import type { Theme } from "../theme";
+import { still } from "../ui/stills";
 import { filesFor } from "./files";
 import { studio } from "./gpu";
 
@@ -55,7 +56,7 @@ export function Athlete({ id, who, look, speed, theme, onPace, style }: Props) {
       s.dark(theme.dark);
       if (now.look === "athlete") await s.clothes();
       if (!on) return;
-      let last = 0, t = 0, was = "", frames = 0, spent = 0, slow = 0;
+      let last = 0, t = 0, was = "", shown = false, frames = 0, spent = 0, slow = 0;
       const loop = (time: number) => {
         if (!on) return;
         requestAnimationFrame(loop);
@@ -76,6 +77,12 @@ export function Athlete({ id, who, look, speed, theme, onPace, style }: Props) {
         s.at(now.id, (t / roundOf(MOVES[now.id])) % 1, now.look === "muscles");
         s.draw(cameraFor(now.id, turn.yaw, turn.pitch), w, h);
         context.present();
+        // The first picture takes a few seconds: the graphics chip gets its programs.
+        if (!shown) {
+          shown = true;
+          setState("ready");
+          console.info(`3D athlete: ready after ${Date.now() - from} ms`);
+        }
         // A phone that can't keep up draws no darker folds, then no moving shadow.
         if (!now.speed) return;
         spent += dt;
@@ -85,8 +92,6 @@ export function Athlete({ id, who, look, speed, theme, onPace, style }: Props) {
         frames = spent = 0;
       };
       requestAnimationFrame(loop);
-      setState("ready");
-      console.info(`3D athlete: ready after ${Date.now() - from} ms`);
     })().catch((e) => {
       console.error("3D athlete:", e);
       if (on) setState("failed");
@@ -130,13 +135,24 @@ export function Athlete({ id, who, look, speed, theme, onPace, style }: Props) {
     onPanResponderTerminate: () => { turn.held = false; },
   })).current;
 
+  const picture = state === "ready" ? null : still(id, who);
   return (
     <View style={style} accessible accessibilityRole="image" accessibilityLabel={`3D ${who} doing the exercise. Drag to turn.`} {...pan.panHandlers}>
       <Canvas ref={canvas} style={StyleSheet.absoluteFill} />
-      {state === "loading" && <ActivityIndicator style={StyleSheet.absoluteFill} color={theme.accent} size="large" />}
+      {state !== "ready" && (
+        <View style={[StyleSheet.absoluteFill, styles.wait]} pointerEvents="none">
+          {picture ? <Image source={picture} style={[styles.still, state === "loading" && styles.faint]} resizeMode="contain" accessible={false} /> : null}
+          {state === "loading" && <ActivityIndicator color={theme.accent} size="large" />}
+        </View>
+      )}
       {state === "failed" && <Text style={[styles.failed, { color: theme.err }]}>The 3D athlete can't be shown on this phone.</Text>}
     </View>
   );
 }
 
-const styles = StyleSheet.create({ failed: { margin: 24, textAlign: "center", fontSize: 15 } });
+const styles = StyleSheet.create({
+  wait: { alignItems: "center", justifyContent: "center", gap: 24 },
+  still: { width: "70%", height: "60%" },
+  faint: { opacity: 0.55 },
+  failed: { margin: 24, textAlign: "center", fontSize: 15 },
+});
