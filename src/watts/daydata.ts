@@ -4,7 +4,7 @@
 
 import type { Action, DayData, Send } from "./apptypes.js";
 import { isStrengthDay, isStrengthSkipped, isWeeklyStrength } from "./adapt.js";
-import { scoreVerdict } from "./cards.js";
+import { rideTotal, scoreVerdict } from "./cards.js";
 import { dayLabel, daysBetween } from "./days.js";
 import { STATUS } from "./daypages.js";
 import { fuelFor } from "./fuel.js";
@@ -83,7 +83,7 @@ export function dayData({ ftp, thr = ftp, trace = null, athlete = null, liftTrac
   const nth = rides.indexOf(s) + 1, toGo = daysBetween(today, date), per = fuelFor(w)?.per;
   // The first sentence says what it is; the rest is with the steps.
   const text = done
-    ? (a ? `${longDur(a.time || 0)} · ${a.load} TSS` : summaryLine(w, u)) + (a?.score != null ? ` · ${scoreVerdict(a.score)}` : "")
+    ? (a ? rideTotal(a) : summaryLine(w, u)) + (a?.score != null ? ` · ${scoreVerdict(a.score)}` : "")
     : `${summaryLine(w, u)}. ${aboutFor(w, u).split(/(?<=[.!?])\s/)[0]}`;
   out.head = { sign: sportOf(w), line, title: w.name, text };
   out.workout = {

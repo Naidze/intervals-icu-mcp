@@ -5,6 +5,8 @@ import { ActivityIndicator, AppState, Image, PanResponder, PixelRatio, StyleShee
 import { Canvas, type CanvasRef, requestAnimationFrame } from "react-native-webgpu";
 import { bounds, jointsAt } from "../../src/watts/figure/body";
 import { MOVES, roundOf } from "../../src/watts/figure/poses";
+import { pixels } from "../../src/watts/figure/real/frame.js";
+import places from "../../src/watts/figure/real/places.json";
 import type { Theme } from "../theme";
 import { still } from "../ui/stills";
 import { filesFor } from "./files";
@@ -20,12 +22,19 @@ interface Props {
   speed: number;
   /** Turns to here when it's another one: [round, up]. */
   view?: readonly [number, number] | null;
+  /** The left side works, not the right. */
+  mirror?: boolean;
+  /** Another exercise is seen from where the last one was turned to. */
+  keepTurn?: boolean;
+  /** Turned by hand for the first time. */
+  onTurn?: () => void;
   theme: Theme;
   /** Frames a second, about once a second while it moves. */
   onPace?: (fps: number) => void;
   style?: ViewStyle;
 }
 
+const PLACES = places as unknown as Record<Who, { scale: number } & Record<string, number[]>>;
 const boxes: Record<string, ReturnType<typeof bounds>> = {};
 /** Sees the whole movement from any side (camera() in client.js). */
 const cameraFor = (id: string, yaw: number, pitch: number) => {
@@ -34,14 +43,14 @@ const cameraFor = (id: string, yaw: number, pitch: number) => {
 };
 const viewOf = (id: string) => (MOVES[id].view || [0.5, 0.16]) as [number, number];
 
-export function Athlete({ id, who, look, speed, view, theme, onPace, style }: Props) {
-  const canvas = useRef<CanvasRef>(null), [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+export function Athlete({ id, who, look, speed, view, theme, onPace, style, mirror = false, keepTurn = false, onTurn }: Props) {
+  const canvas = useRef<CanvasRef>(null), [state, setState] = useState<"loading" | "ready" | "failed">("loading"), [box, setBox] = useState<{ w: number; h: number } | null>(null);
   // What the drawing loop reads: it runs on its own, outside React.
-  const now = useRef({ id, who, look, speed, onPace, dirty: true }).current;
-  const turn = useRef({ yaw: viewOf(id)[0], pitch: viewOf(id)[1], vel: 0, held: false, to: null as [number, number] | null }).current;
+  const now = useRef({ id, who, look, speed, onPace, onTurn, side: 1, dirty: true }).current;
+  const turn = useRef({ yaw: viewOf(id)[0], pitch: viewOf(id)[1], vel: 0, held: false, touched: false, to: null as [number, number] | null }).current;
   const scene = useRef<any>(null);
-  if (now.id !== id) [turn.yaw, turn.pitch, turn.vel] = [...viewOf(id), 0];
-  Object.assign(now, { id, look, speed, onPace, dirty: true });
+  if (now.id !== id && !(keepTurn && turn.touched)) Object.assign(turn, { yaw: viewOf(id)[0], pitch: viewOf(id)[1], vel: 0, touched: false, to: null });
+  Object.assign(now, { id, look, speed, onPace, onTurn, side: mirror ? -1 : 1, dirty: true });
 
   useEffect(() => {
     let on = true;
@@ -139,9 +148,9 @@ export function Athlete({ id, who, look, speed, view, theme, onPace, style }: Pr
     // A finger that goes up or down scrolls the page.
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 4 && Math.abs(g.dx) > Math.abs(g.dy),
     onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: (_, g) => { Object.assign(drag, { x: g.dx, y: g.dy }); Object.assign(turn, { held: true, vel: 0, to: null }); },
+    onPanResponderGrant: (_, g) => { Object.assign(drag, { x: g.dx, y: g.dy }); if (!turn.touched) now.onTurn?.(); Object.assign(turn, { held: true, touched: true, vel: 0, to: null }); },
     onPanResponderMove: (_, g) => {
-      turn.vel = -(g.dx - drag.x) * 0.0095;
+      turn.vel = -(g.dx - drag.x) * 0.0095 * now.side;
       turn.yaw += turn.vel;
       turn.pitch = Math.max(-0.12, Math.min(1.45, turn.pitch + (g.dy - drag.y) * 0.007));
       Object.assign(drag, { x: g.dx, y: g.dy });
@@ -151,17 +160,20 @@ export function Athlete({ id, who, look, speed, view, theme, onPace, style }: Pr
     onPanResponderTerminate: () => { turn.held = false; },
   })).current;
 
-  const picture = state === "ready" ? null : still(id, who);
+  // The still picture, laid where the athlete will stand (poster() in client.js), so nothing jumps when he starts to move.
+  const picture = state === "ready" ? null : still(id, who), place = PLACES[who][id] as number[] | undefined;
+  const k = box && place ? pixels(cameraFor(id, ...viewOf(id)), box.w, box.h, PLACES[who].scale) : 0;
+  const spot = box && place ? { left: box.w / 2 + place[0] * k, top: box.h / 2 + place[1] * k, width: place[2] * k, height: place[3] * k } : null;
   return (
-    <View style={style} accessible accessibilityRole="image" accessibilityLabel={`3D ${who} doing the exercise. Drag to turn.`} {...pan.panHandlers}>
+    <View style={[style, mirror && { transform: [{ scaleX: -1 }] }]} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} accessible accessibilityRole="image" accessibilityLabel={`3D ${who} doing the exercise. Drag to turn.`} {...pan.panHandlers}>
       <Canvas ref={canvas} style={StyleSheet.absoluteFill} />
       {state !== "ready" && (
         <View style={[StyleSheet.absoluteFill, styles.wait]} pointerEvents="none">
-          {picture ? <Image source={picture} style={[styles.still, state === "loading" && styles.faint]} resizeMode="contain" accessible={false} /> : null}
+          {picture ? <Image source={picture} style={[spot ? { position: "absolute", ...spot } : styles.still, state === "loading" && styles.faint]} resizeMode={spot ? "stretch" : "contain"} accessible={false} /> : null}
           {state === "loading" && <ActivityIndicator color={theme.accent} size="large" />}
         </View>
       )}
-      {state === "failed" && <Text style={[styles.failed, { color: theme.err }]}>The 3D athlete can't be shown on this phone.</Text>}
+      {state === "failed" && <Text style={[styles.failed, { color: theme.err }, mirror && { transform: [{ scaleX: -1 }] }]}>The 3D athlete can't be shown on this phone.</Text>}
     </View>
   );
 }

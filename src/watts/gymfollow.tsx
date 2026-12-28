@@ -1,9 +1,10 @@
 // The follow-along screen: one session, set by set. Holds and rests count down and move on by themselves; a set of
 // reps waits for "Set done". Everything runs in the browser; the server hears about it once, at the end (finishGym
 // in gym.ts). Where you are is kept in this browser, so a locked phone or a closed page loses nothing.
-import { gymItems, gymMinutes, mobilityHow, warmUpOf, type GymSession } from "./gym.js";
+import { gymItems, gymMinutes, mobilityHow, warmUpOf, type GymKind, type GymSession } from "./gym.js";
 import { Stage } from "./gympages.js";
 import { wattsPage } from "./layout.js";
+import type { FollowData } from "./apptypes.js";
 import type { Kit } from "./exercises.js";
 import { inPairs } from "./gymtext.js";
 import { keyOf, nextWeight, stepAt, takesWeight, type Weights } from "./gymlog.js";
@@ -15,16 +16,23 @@ const Switch = ({ id, title, sub }: { id: string; title: string; sub: string }) 
   </label>
 );
 
-export function followPage(base: string, s: GymSession, kit: Kit[] | null, today: string, picked: string[] | undefined, canSave: boolean, weights: Weights = {}) {
+/** The session as the screen needs it, here and in the phone app (librarydata.ts). */
+export function followData(s: GymSession, kit: Kit[] | null, today: string, picked: string[] | undefined, weights: Weights): FollowData {
   const items = gymItems(s, kit || [], picked), warm = warmUpOf(s);
-  const data = {
-    id: s.id, date: today, kind: s.kind, min: gymMinutes(s, items), save: canSave, to: `${base}/workouts/session/${s.id}/done`, back: `${base}/workouts/session/${s.id}`,
+  return {
+    id: s.id, n: s.n, date: today, kind: s.kind, min: gymMinutes(s, items),
     how: s.physio ? "Do them the way your physio showed you." : s.kind === "mobility" ? mobilityHow(items) : `${warm ? `Warm up for ${warm} minutes first. ` : ""}Stop each set when you could still do two more with good form.`,
     x: items.map(({ x, sets, reps, rest, note }) => ({ id: x.id, n: x.n, sets, reps, rest, note, hold: +x.hold, side: +x.side, cue: x.cue, load: +takesWeight(x, s), each: +inPairs(x), bar: +(stepAt(x, 1) > 1) })),
     // Last time, and the weight to start with.
     last: items.map(({ x, reps }) => (x.mob ? null : nextWeight(x, reps, weights[keyOf(x)], today, !!s.physio))),
   };
-  const ids = [...new Set(items.map((i) => i.x.id).filter(Boolean))];
+}
+/** Under Save, once it's done. */
+export const saveText = (kind: GymKind) => (kind === "strength" ? "Marks it done today. If your watch recorded it too, the sets go onto that activity on Intervals.icu." : "Marks it done today. Your watch's recording still comes in as usual.");
+
+export function followPage(base: string, s: GymSession, kit: Kit[] | null, today: string, picked: string[] | undefined, canSave: boolean, weights: Weights = {}) {
+  const data = { ...followData(s, kit, today, picked, weights), save: canSave, to: `${base}/workouts/session/${s.id}/done`, back: `${base}/workouts/session/${s.id}` };
+  const ids = [...new Set(data.x.map((x) => x.id).filter(Boolean))];
   return wattsPage(
     base,
     s.n,
@@ -33,7 +41,7 @@ export function followPage(base: string, s: GymSession, kit: Kit[] | null, today
         <button type="button" class="f-end" id="f-end">End</button>
         <span id="f-pos" class="muted"></span>
       </div>
-      <div class="f-bars" aria-hidden="true">{items.map(() => <i></i>)}</div>
+      <div class="f-bars" aria-hidden="true">{data.x.map(() => <i></i>)}</div>
       <div role="status">
         <h1 id="f-h">{s.n}</h1>
         <p class="lead" id="f-sub"></p>
@@ -71,7 +79,7 @@ export function followPage(base: string, s: GymSession, kit: Kit[] | null, today
           <p class="note">1 is very easy, 10 is all you had. You can leave it out.</p>
           <div class="f-rpes" role="group" aria-label="Effort">{Array.from({ length: 10 }, (_, i) => <button type="button" data-rpe={i + 1} aria-pressed="false">{i + 1}</button>)}</div>
         </div>
-        {canSave ? <div class="actrow" id="f-save"><span><b>Save</b><small>{s.kind === "strength" ? "Marks it done today. If your watch recorded it too, the sets go onto that activity on Intervals.icu." : "Marks it done today. Your watch's recording still comes in as usual."}</small></span><button type="button" class="ghost small">Save</button></div> : null}
+        {canSave ? <div class="actrow" id="f-save"><span><b>Save</b><small>{saveText(s.kind)}</small></span><button type="button" class="ghost small">Save</button></div> : null}
         <div class="actrow" id="f-on"><span><b>Not finished?</b><small>Go on where you stopped.</small></span><button type="button" class="ghost small">Go on</button></div>
         <div class="actrow" id="f-drop"><span><b>Leave it</b><small>Nothing is saved.</small></span><button type="button" class="ghost small">Discard</button></div>
       </div>

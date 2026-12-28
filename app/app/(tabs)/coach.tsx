@@ -11,7 +11,7 @@ import { takePhoto } from "../../lib/photo";
 import { useTheme } from "../../theme";
 import { Failed, Msg, Said, Typing } from "../../ui/chat";
 import { Button, PAD, T } from "../../ui/parts";
-import { Trouble, Wait } from "../../ui/workout";
+import { Credit, Trouble, Wait } from "../../ui/workout";
 
 export default function CoachScreen() {
   const t = useTheme(), { data, d, messages, mine, typing, ask, again, canRetry, send, load, busy, trouble, say, clear } = useCoach();
@@ -54,6 +54,7 @@ export default function CoachScreen() {
                 <View style={{ flex: 1 }} />
                 {messages.length ? <Button label="Clear chat" onPress={wipe} disabled={busy || !!typing} /> : null}
               </View>
+              {d.credit ? <Credit style={{ marginTop: -14 }}>{d.credit}</Credit> : null}
               {messages.length || mine.length ? null : <T kind="note">{d.empty}</T>}
               {messages.map((m, i) => <Msg key={`${m.cid || i}${m.mine}`} m={m} card={card} onAgain={canRetry(m) ? () => again(m) : undefined} />)}
               {mine.map((m) => [<Said key={m.cid} text={m.text} photo={m.thumb} />, m.failed ? <Failed key={m.cid + "!"} text={m.failed} onAgain={() => again(m)} /> : null])}

@@ -19,7 +19,7 @@ import { SPORTS, fmtPace, sportOf, unitsOf } from "./sport.js";
 import { aboutFor, workoutById } from "./workouts.js";
 import { ABILITY } from "./profile.js";
 import { Debrief, Reps, askHref, debriefPins, repCount } from "./debriefcard.js";
-import { AlsoLine, LiftCards, RideLegend, ScoreLine, TeLine, TssTip, scoreVerdict } from "./cards.js";
+import { AlsoLine, LiftCards, rideTotal, RideLegend, ScoreLine, TeLine, TssTip, scoreVerdict } from "./cards.js";
 import { dropStrength, gymOn, loadKit, takeGymOff } from "./gym.js";
 import { mobilityInstead, undoMobility } from "./gymplan.js";
 import { GymRows } from "./gympages.js";
@@ -207,7 +207,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
           }
         >
           <p class="lead">
-            {a ? `${longDur(a.time || 0)} · ${a.load} TSS` : summaryLine(w, u)}
+            {a ? rideTotal(a) : summaryLine(w, u)}
             {a?.score != null ? ` · ${scoreVerdict(a.score)}` : ""}
           </p>
           {r.name && r.name !== w.name ? <p class="note m-0">{r.name}</p> : null}
