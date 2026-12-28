@@ -7,6 +7,7 @@
 // watts: key. Daily mode = no plan and prefs saved; a plan, once made, wins.
 // historyScan reads the last 90 days of activities to fill in the setup form (first-time setup).
 
+import { fillApple, loadApple } from "./apple.js";
 import { addDays } from "../util.js";
 import { isHardCat } from "./methods.js";
 import type { Place } from "./place.js";
@@ -365,16 +366,18 @@ export function historyLine(h: History) {
 
 // What today's suggestion is worked out from: the last two weeks of activities, readiness from wellness and the check-in.
 export async function suggestInputs(env: Env, owner: any, today: string) {
-  const [acts, wellness, checkin] = await Promise.all([
+  const [acts, body, checkin, apple] = await Promise.all([
     withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -14)}&newest=${today}`), 6000, "activities").catch(() => []),
     withTimeout(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -28)}&newest=${today}`), 6000, "wellness").catch(() => []),
     getCheckin(env, today).catch(() => null),
+    loadApple(env),
   ]);
+  const wellness = Array.isArray(body) ? body : [], used = fillApple(wellness, apple, today);
   const list = Array.isArray(acts) ? acts : [];
   const recent = recentFrom(list, today);
-  const ready = Array.isArray(wellness) && wellness.length ? readiness(wellness, null, checkin) : null;
+  const ready = wellness.length ? readiness(wellness, null, checkin) : null;
   // For the Readiness page, which shows the same score.
-  const icu = icuSnapshot(wellness, today, ready && { ...ready, checkin });
+  const icu = icuSnapshot(wellness, today, ready && { ...ready, checkin }, used);
   if (icu) await putIcuSnap(env, today, icu);
   return { recent, ready, checkin, acts: list };
 }

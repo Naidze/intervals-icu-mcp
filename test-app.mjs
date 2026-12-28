@@ -688,6 +688,57 @@ assert(r.state === "plan" && r.steps.length >= 4 && r.progress.of === r.steps.le
   assert((await me("today", "POST", { do: "page", path: "/plan/end" })).status === 400, "and only the cards' forms");
 }
 
+// ---- Apple Health ----
+{
+  const { nightsOf } = await import("./app/lib/nights.ts"), { fillApple } = await import("./src/watts/apple.js");
+  // Nights out of what the phone has. Times are the phone's own, so they're made that way here.
+  const at = (day, h, m = 0) => { const [y, mo, d] = day.split("-").map(Number); return new Date(y, mo - 1, d, h, m).getTime(); };
+  const day = "2026-12-16", eve = "2026-12-15", W = "com.apple.health.AAAA", O = "com.ouraring.oura";
+  const raw = {
+    sleep: [
+      [W, at(eve, 23), at(day, 7), 0], // in bed doesn't count
+      [W, at(eve, 23), at(day, 3), 3], [W, at(day, 3), at(day, 3, 30), 2], [W, at(day, 3, 30), at(day, 6, 30), 5], [W, at(day, 6), at(day, 7), 3],
+      [W, at(day, 14), at(day, 16, 10), 1], // a nap
+      [O, at(eve, 23), at(day, 7), 1], // the same night from another app
+      ...[1, 2].map((i) => [W, at(addDays(eve, -i), 23), at(addDays(day, -i), 6), 1]),
+    ],
+    hrv: [[W, at(day, 2), at(day, 2), 40], [W, at(day, 5), at(day, 5), 50.4], [W, at(day, 12), at(day, 12), 120]],
+    resting: [[W, at(day, 0), at(day, 10), 52], [W, at(day, 0), at(day, 18), 50]],
+  };
+  const nights = nightsOf(raw, at(day, 20));
+  assert(nights[day].s === 7.5 * 3600 && nights[day].h === 45.2 && nights[day].r === 50, "asleep once, without the nap, being awake or the other app; HRV only from the night: " + JSON.stringify(nights[day]));
+  assert(Object.keys(nights).join() === "2026-12-14,2026-12-15,2026-12-16" && !nightsOf({ sleep: [], hrv: raw.hrv, resting: [] }, at(day, 20))[day], "each night by the day it ended on; no HRV without a night");
+  assert(nightsOf({ ...raw, sleep: [[W, at(eve, 18, 30), at(eve, 23, 30), 1]] }, at(day, 20))[day].s === 5 * 3600, "asleep before midnight only: still the next day's");
+
+  // One source for each number.
+  const apple = { nights: { [day]: { s: 27000, h: 45, r: 50 }, [eve]: { s: 25000, h: 40 } } };
+  const days = [{ id: "2026-12-01", hrv: 90, restingHR: 44 }, { id: eve, restingHR: 48, ctl: 40 }, { id: day, ctl: 41 }];
+  assert(fillApple(days, apple, day).join() === "s,h" && days[2].hrv === 45 && days[2].restingHR === undefined && days[0].hrv === undefined && days[1].sleepSecs === 25000 && days[2].ctl === 41, "used where nobody else had anything this week, and then alone");
+  assert(!fillApple([{ id: day, hrv: 60, restingHR: 50, sleepSecs: 1 }], apple, day).length && !fillApple([{ id: day }], null, day).length, "a watch that sends to Intervals.icu goes first");
+
+  const ios = (path, method = "GET", data) => ask("/api/v1/" + path, { method, headers: { authorization: "Bearer " + token, "content-type": "application/json", "x-app": "ios" }, ...(data ? { body: JSON.stringify(data) } : {}) }).then((x) => x.json());
+  const row = async () => (await ios("settings")).groups.flatMap((g) => g.rows).find((x) => x.name === "Apple Health");
+  assert((await row()).value === "Not connected" && !(await me("settings")).groups.flatMap((g) => g.rows).some((x) => x.name === "Apple Health"), "a row in Settings, on iPhones only");
+  r = await me("health");
+  assert(!r.on && r.rows.length === 3 && r.agree.includes("AI") && r.agree.includes("Cloudflare") && r.agree.includes("Anthropic"), "what is read, and who gets it, before it's connected");
+  assert((await me("health", "POST", { do: "nights", nights: {}, quiet: 1 })).state === "off" && !s.get("watts:apple"), "nothing is kept before the rider connects it");
+  assert((await me("health", "POST", { do: "nights", nights: [1] })).status === 400 && (await me("health", "POST", { do: "dance" })).status === 400, "nonsense is refused");
+  const mine = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [addDays(today, -i), { s: 27000 + i, h: 50 + (i % 3), r: 50 }]));
+  r = await me("health", "POST", { do: "nights", nights: { ...mine, "2020-01-01": { s: 27000 }, soon: { s: 1 }, [addDays(today, -11)]: { s: 5, h: -1, r: "x" } } });
+  await settle();
+  assert(r.on && r.rows.every((x) => x.value && x.text === "Counts in your readiness.") && Object.keys(JSON.parse(s.get("watts:apple")).nights).length === 10, "connected: three numbers, and only real nights kept");
+  assert(plan().readiness.slept && !plan().readiness.noBody && (await row()).value === "Connected", "readiness goes by them");
+  const icu = JSON.parse(s.get("watts:icu:" + today));
+  assert(icu.apple.join() === "s,h,r" && icu.hrv.now === 50 && JSON.stringify(await me("readiness")).includes("come from Apple Health"), "the Readiness page shows them, and where they're from");
+  const kept = s.get("watts:apple");
+  assert((await me("health", "POST", { do: "nights", nights: mine, quiet: 1 })).state === "on" && s.get("watts:apple") === kept, "the same again isn't written again");
+  assert((await me("health", "POST", { do: "nights", nights: {}, quiet: 1 })).state === "on" && (await me("health")).empty.includes("Health app"), "nothing came in: where to allow it");
+  await me("health", "POST", { do: "nights", nights: mine });
+  r = await me("health", "POST", { do: "off" });
+  assert(!r.on && r.message && !s.get("watts:apple") && !JSON.stringify(JSON.parse(s.get("watts:icu:" + today) || "{}")).includes('"s"'), "off: all of it is deleted");
+  await settle();
+}
+
 // ---- notifications on the phone ----
 const phone = "ab".repeat(32), subs = () => JSON.parse(s.get("watts:push") || "{}").subs || [];
 {

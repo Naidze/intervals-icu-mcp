@@ -15,6 +15,7 @@ export function useGo() {
     if (open.startsWith("https://")) return void Linking.openURL(open);
     if (path === "/coach") return router.navigate({ pathname: "/coach", params: { ask: decodeURIComponent(query.replace(/^ask=/, "").replace(/\+/g, " ")) } });
     if (open === "/settings#notifications") return router.push("/notifications");
+    if (open === "/settings#apple") return router.push("/health");
     if (open === "/#checkin") return router.navigate({ pathname: "/", params: { moment: "morning" } });
     if (path === "/progress") return router.navigate("/progress");
     if (path === "/readiness") return router.push({ pathname: "/readiness", params: part ? { part } : {} });

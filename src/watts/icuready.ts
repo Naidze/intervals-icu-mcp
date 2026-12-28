@@ -7,6 +7,7 @@
 
 import { addDays } from "../util.js";
 import { getQuiet, putQuiet, steady } from "./kvquiet.js";
+import type { Signal } from "./apple.js";
 import type { Day, Env } from "../types.js";
 
 const num = (v: any) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -42,7 +43,8 @@ export function formOf(list: any[]) {
 }
 
 // days: Intervals.icu's wellness records up to today, oldest first. Null when there is nothing to show.
-export function icuSnapshot(days: any, today: Day, ready: any = null) {
+// apple: which of them are Apple Health's (apple.ts).
+export function icuSnapshot(days: any, today: Day, ready: any = null, apple: Signal[] = []) {
   const list = (Array.isArray(days) ? days : []).filter((x) => x?.id && x.id <= today && x.id >= addDays(today, -28));
   const out: any = { date: today, at: new Date().toISOString() };
 
@@ -61,6 +63,7 @@ export function icuSnapshot(days: any, today: Day, ready: any = null) {
   const form = formOf(list);
   if (form) out.form = form;
   if (!["sleep", "hrv", "rhr", "form"].some((k) => out[k])) return null;
+  if (apple.length) out.apple = apple;
   if (ready?.hasData) out.ready = { score: ready.score, band: ready.band, reasons: ready.reasons, ...(ready.noBody ? { noBody: true, checkin: ready.checkin || null } : {}) };
   return out;
 }

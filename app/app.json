@@ -12,7 +12,11 @@
       "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "CADisableMinimumFrameDurationOnPhone": true
+        "CADisableMinimumFrameDurationOnPhone": true,
+        "NSHealthShareUsageDescription": "Your sleep, HRV and resting heart rate show how ready you are, and the plan follows. The coach's AI sees them too."
+      },
+      "entitlements": {
+        "com.apple.developer.healthkit": true
       }
     },
     "android": {

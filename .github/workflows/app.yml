@@ -150,7 +150,7 @@ jobs:
           photo() { sleep "$2"; xcrun simctl io "$ID" screenshot "out/iphone-$1.png"; }
           xcrun simctl launch "$ID" cc.wattsnext.app && photo welcome 25
           for m in morning before after; do xcrun simctl openurl "$ID" "wattsnext://sample?moment=$m" && photo $m 8; done
-          for m in plan day/2026-12-16 season progress more readiness profile library session/s-heavy-30 settings share/2026-12-16 build/my-hotel123 year/2026 setup learn; do xcrun simctl openurl "$ID" "wattsnext://sample?to=$m" && photo ${m%%/*} 8; done
+          for m in plan day/2026-12-16 season progress more readiness profile library session/s-heavy-30 settings share/2026-12-16 build/my-hotel123 year/2026 setup learn health; do xcrun simctl openurl "$ID" "wattsnext://sample?to=$m" && photo ${m%%/*} 8; done
           for f in plan week thisweek strength daily; do xcrun simctl openurl "$ID" "wattsnext://sample?to=form/$f" && photo form-$f 6; done
           xcrun simctl openurl "$ID" "wattsnext://sample?moment=daily" && photo daily 8
           xcrun simctl openurl "$ID" "wattsnext://sample?to=coach" && photo coach 8

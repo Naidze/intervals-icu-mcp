@@ -7,6 +7,7 @@ import forms from "../sample-forms.json";
 import sample from "../sample.json";
 import { getToday, lookForNews, tap, type Today, Trouble, updateDone } from "./api";
 import { changed, changes } from "./changes";
+import { sendNights } from "./health";
 import { keep, kept } from "./kept";
 import { NOT_SAMPLE } from "./plan";
 import { SAMPLE, useSession } from "./session";
@@ -68,7 +69,7 @@ export function useToday() {
     }
   }, [show, follow]);
 
-  const load = useCallback(() => (token && !isSample ? ask(() => getToday(token)) : Promise.resolve()), [token, isSample, ask]);
+  const load = useCallback(() => (token && !isSample ? ask(() => sendNights(token).then(() => getToday(token))) : Promise.resolve()), [token, isSample, ask]);
   const send = useCallback((s: Send) => (isSample ? setTrouble(NOT_SAMPLE) : token ? void ask(async () => { const d = await tap(token, s); changed(); return d; }) : undefined), [token, isSample, ask]);
 
   useEffect(() => {
