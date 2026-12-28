@@ -9,7 +9,7 @@ import { DAILY, icuDue, readSnapshot, ridesCheck, snapDue } from "./visit.js";
 import { allSessions } from "./planweeks.js";
 import { firstSteps, heardOfKeys, loadTicks, lookAround, markStep, stepAction, toldOfKeys } from "./firststeps.js";
 import { loadDebrief } from "./debriefcard.js";
-import { garminFor } from "./account.js";
+import { garminFor, usesGarmin } from "./account.js";
 import { getSnapshot, getTE, sameSnapshot } from "./garminready.js";
 import { getIcuSnap, sameIcuSnap } from "./icuready.js";
 import { getThrSkip } from "./garminthr.js";
@@ -73,7 +73,7 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
       ride,
       ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
-      plan && garminFor(owner) ? getSnapshot(env, today) : null,
+      plan && usesGarmin(owner) ? getSnapshot(env, today) : null,
       getIcuSnap(env, today),
       plan && garminFor(owner) ? getTE(env, today) : null,
       plan && garminFor(owner) ? getThrSkip(env) : null,
@@ -170,7 +170,7 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
   // Looks for rides uploaded since the last check (Intervals.icu, at most every 3 min) after a page has shown; the
   // page reloads only when something changed.
   if (path === "/rides/check" && method === "POST") {
-    const wantIcu = url.searchParams.get("snap") === "1" && !!owner, wantSnap = wantIcu && garminFor(owner);
+    const wantIcu = url.searchParams.get("snap") === "1" && !!owner, wantSnap = wantIcu && usesGarmin(owner);
     const [before, snapBefore, icuBefore] = await Promise.all([loadPlan(env), wantSnap ? getSnapshot(env, today) : null, wantIcu ? getIcuSnap(env, today) : null]);
     if (!owner || (!before && !wantIcu)) return Response.json({ changed: false });
     const wantReady = url.searchParams.get("ready") === "1";
@@ -253,8 +253,8 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
   // readiness are checked again after the page shows (rides check with ready=1 and snap=1), like on Today, and the
   // day's first visit says the data is on its way. Without waitUntil (tests, the demo) it reads Garmin first.
   if (path === "/readiness" && method === "GET") {
-    let [plan, snap, icu] = await Promise.all([loadPlan(env), owner?.garminOff ? null : getSnapshot(env, today), getIcuSnap(env, today)]);
-    const due = owner && garminFor(owner) && snapDue(plan, snap, today);
+    let [plan, snap, icu] = await Promise.all([loadPlan(env), owner?.garminOff && !owner.garminLink ? null : getSnapshot(env, today), getIcuSnap(env, today)]);
+    const due = owner && usesGarmin(owner) && snapDue(plan, snap, today);
     if (exec?.waitUntil) {
       const ready = owner && readyCheckDue(plan, today, owner);
       const icuToo = owner && icuDue(plan, snap, icu, today);

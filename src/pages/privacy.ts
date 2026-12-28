@@ -45,7 +45,7 @@ export function privacyPage(base: string, home: string | null = null) {
       "If you connect Garmin directly",
       `<p>You'll be able to connect your Garmin account to Watts Next on Garmin's own page, without a key. This is being prepared and isn't open to riders yet. It's always your choice, and nothing below happens unless you connect.</p>` +
         rows([
-          ["What Garmin sends", "New activities (type, time, distance, heart rate, power and similar results, and the name of your device), and daily health numbers: sleep, HRV, resting heart rate, stress, Body Battery and steps. Garmin sends them when your device syncs. Watts Next doesn't keep maps, GPS tracks or start locations."],
+          ["What Garmin sends", "New activities (type, time, distance, heart rate, power and similar results, and the name of your device), and daily health numbers: sleep, HRV, resting heart rate, stress, Body Battery, VO2max and steps. Garmin sends them when your device syncs. Watts Next doesn't keep maps, GPS tracks or start locations."],
           ["What it's used for", "Only to coach you: to match and score your sessions, show how ready you are, and adjust your plan. It's never sold, used for advertising, shown to other riders or used to train AI models."],
           ["What Watts Next sends to Garmin", "Your planned workouts, so they show in your Garmin calendar and on your device, if you allow that on Garmin's page."],
           ["Who else handles it", "Cloudflare, which stores it and runs the free AI models, and Anthropic if you add your own Anthropic key. The AI gets a summary of your recent sessions and recovery numbers to coach you."],

@@ -11,7 +11,7 @@ import { addDays, plainDates } from "../util.js";
 import { longDur, PowerGraph, summaryLine } from "./graph.js";
 import { wattsPage } from "./layout.js";
 import { type Child, Raw, render } from "./jsx.js";
-import { garminFor } from "./account.js";
+import { usesGarmin } from "./account.js";
 import { leadSkeleton, miniSkeleton, noteSkeleton, ringSkeleton } from "./skeleton.js";
 import { rideByOn, thrOn } from "./place.js";
 import { allSessions, weekOf } from "./planweeks.js";
@@ -350,7 +350,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   const ReadyBody = () => (
     <>
       <CheckinForm base={base} c={c} sleep={noBody} busy={plan.aiDaily ? JSON.stringify(BUSY_DAILY) : undefined} />
-      {nums.length && r ? <ReadyMini stats={nums} base={base} /> : updating && garminFor(owner) ? <Raw html={miniSkeleton} /> : null}
+      {nums.length && r ? <ReadyMini stats={nums} base={base} /> : updating && usesGarmin(owner) ? <Raw html={miniSkeleton} /> : null}
       {r?.reasons.length ? (
         <ul class="why">
           {r.reasons.map((x: any) => (

@@ -14,6 +14,7 @@ import { garminZones } from "./hrmodels.js";
 import { garminFor } from "./account.js";
 import { addDays } from "../util.js";
 import { FEELINGS, SLEEP_LOW } from "./adapt.js";
+import { sentSnapshot } from "./garminsent.js";
 import { nightGap } from "./night.js";
 import { getQuiet, putQuiet, steady } from "./kvquiet.js";
 import type { Day, Env } from "../types.js";
@@ -191,7 +192,7 @@ export function bbWindow(bbRep: any, today: Day, wake: number | null = null) {
 // nothing in it is null.
 export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (p: any, f: any) => p.catch(() => f)) {
   const g = garminFor(rider);
-  if (!g) return null;
+  if (!g) return rider?.garminLink ? sentSnapshot(env, rider, today, timed) : null;
   const get = (path: string) => timed(garminGet(env, g, path), null);
   const [bbRep, sleeps, hrvRes, stressRes, actList, maxmet, zones, hrDay, sums] = await Promise.all([
     get(`/wellness-service/wellness/bodyBattery/reports/daily?startDate=${addDays(today, -1)}&endDate=${today}`),

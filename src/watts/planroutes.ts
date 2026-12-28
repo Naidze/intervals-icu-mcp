@@ -21,7 +21,7 @@ import { gymPlanPage, saveGymPlan } from "./gymplanpage.js";
 import { weekOf } from "./planweeks.js";
 import { changeWhatIf, whatIfPage } from "./seasonpage.js";
 import { loadDebrief } from "./debriefcard.js";
-import { garminFor } from "./account.js";
+import { garminFor, usesGarmin } from "./account.js";
 import { getSnapshot, getTE } from "./garminready.js";
 import { dayAction, dayPage } from "./daypages.js";
 import { shareCard, sharePage } from "./share.js";
@@ -126,7 +126,7 @@ export async function planRoutes({ request, env, base, path, exec, url, method, 
   if (path === "/progress" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
     // Training status from the day's Garmin snapshot (Readiness and Today keep it fresh).
-    const [snap, years] = await Promise.all([owner && garminFor(owner) ? getSnapshot(env, today).catch(() => null) : null, loadYears(env)]);
+    const [snap, years] = await Promise.all([owner && usesGarmin(owner) ? getSnapshot(env, today).catch(() => null) : null, loadYears(env)]);
     if (owner && yearsDue(years, today) && exec?.waitUntil) exec.waitUntil(checkYears(env, owner, today).catch(() => null));
     const withYears = { ...ctx, years };
     if (!plan) return (await loadSuggest(env)).prefs ? dailyProgressPage(withYears, today, snap) : redirect(base + "/plan/new");

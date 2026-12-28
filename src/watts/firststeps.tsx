@@ -5,6 +5,7 @@
 // new riders ever have one. A step is done when the data says so, or when the rider says so. Its wording follows the
 // "You're in" email (mail.ts). keys: this rider has heard of the two optional keys, here or on the "New" card (news.tsx).
 
+import { usesGarmin } from "./account.js";
 import { rideHrZones, refreshAthlete } from "./owner.js";
 import { addDays } from "../util.js";
 import { WATTS_HOST } from "../config.js";
@@ -109,7 +110,7 @@ export function setupSteps({ base, owner, athlete, claudeKey, start, plan, sport
   const numbers = !missing.length;
   const noWatch = noNights(athlete);
   // Riders' Garmin keys switched off: nothing to add, but a step already ticked stays.
-  const hasKey = !!(owner?.garminKey || owner?.garminKept), noGarmin = !!owner?.garminOff && !hasKey && !did("garmin");
+  const hasKey = !!(usesGarmin(owner) || owner?.garminKept), noGarmin = !!owner?.garminOff && !hasKey && !did("garmin");
   // Connected, but its switch for planned workouts is off in Intervals.icu: one tap here turns everything on.
   const off = offs(athlete?.links, !noWatch), noOut = off.find((x) => x.parts.includes("out"));
   const steps: Step[] = [

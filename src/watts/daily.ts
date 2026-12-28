@@ -3,7 +3,7 @@
 // a check-in, and at 10 in the morning at the latest (cron).
 
 import { intervals } from "../intervals/api.js";
-import { garminFor } from "./account.js";
+import { usesGarmin } from "./account.js";
 import { calendarFailed, report } from "./alerts.js";
 import { fillActivities, fillWellness, garminActivities, garminDays, garminHrv, garminOnly, isStub, wellnessBlanked } from "./garminfill.js";
 import { garminReadiness, garminSnapshot, putSnapshot, putTE } from "./garminready.js";
@@ -145,7 +145,7 @@ export const READY_CHECK_MS = 5 * 60 * 1000;
 export const readyCheckDue = (plan: Plan | null, today: Day, owner: any = null, now = Date.now()) =>
   !!plan?.readiness && plan.readiness.date === today && !plan.readiness.pending && (garminLeft(plan, owner) || !(now - Date.parse(plan.readiness.checkedAt || plan.readiness.at || "") < READY_CHECK_MS));
 // Today's readiness still goes by Garmin after the owner switched riders' keys off (garminoff.tsx): worked out again at once.
-const garminLeft = (plan: Plan, owner: any) => !!owner?.garminOff && !!(plan.readiness.garmin || plan.readiness.source === "garmin");
+const garminLeft = (plan: Plan, owner: any) => !!owner?.garminOff && !owner.garminLink && !!(plan.readiness.garmin || plan.readiness.source === "garmin");
 const readySig = (r: any) => JSON.stringify([r?.score, r?.band, (r?.reasons || []).map((x: any) => x.text), r?.night || null, !!r?.noBody, !!r?.slept, r?.strain || null]);
 // Returns whether readiness changed, and the Garmin snapshot it read (null when it wasn't time to check again).
 export async function checkReadiness(env: Env, owner: any, today: Day): Promise<{ changed: boolean; snap: any }> {
@@ -311,7 +311,7 @@ export async function checkRides(env: Env, owner: any, today: Day, plan: Plan, f
   let acts = await withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`), 6000, "data").catch(() => null);
   if (!Array.isArray(acts)) return plan;
   // Fill from Garmin when Intervals.icu returned stubs, or the morning run found it leaving Garmin data out.
-  if (garminFor(owner) && (plan.garminFill || acts.some(isStub))) {
+  if (usesGarmin(owner) && (plan.garminFill || acts.some(isStub))) {
     const gacts = await withTimeout(garminActivities(env, owner, addDays(today, -7), today, ftp), 6000, "data").catch(() => null);
     if (gacts) acts = fillActivities(acts, gacts);
   }
