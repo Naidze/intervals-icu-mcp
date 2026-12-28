@@ -6,7 +6,9 @@ The moving man and woman in Watts Next's strength and mobility pages. The moveme
 - `../rolls.ts` the foam rolling poses; `roller.js` lays the body on the roller.
 - `athlete.js` body, clothes, skin and the skeleton; `holds.js` hands on bars, handles, floor and walls;
   `grasp.js` closes the fingers until they touch what they hold;
-  `finer.js` small corrections per exercise; `props.js` equipment; `studio.js` lights, camera and the way in.
+  `finer.js` small corrections per exercise; `props.js` equipment; `studio.js` lights and camera;
+  `web.js` the way in on the website: its files, its renderer and the skin's shader. The phone app has its own (`app/figure/gpu.js`), so
+  change both skins together and compare them with `node app/tools/compare.mjs out.png <exercise>`.
 - `glow.js` the Glow look: other materials on the same body and equipment, the reflection and the light around them.
 - `scripts/build-figure.mjs` (part of `npm run css`) bundles them with three.js into `public/watts-next/athlete/athlete.js`.
 

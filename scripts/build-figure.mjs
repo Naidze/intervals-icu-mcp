@@ -1,7 +1,7 @@
 // Bundles the 3D athlete's browser code, in two parts. Run by `npm run css`, with the CSS.
 // - src/watts/figure/client.js, on every page with an athlete: a TypeScript string module, figure.gen.ts, which the
 //   Worker serves as /watts-next/figure.js.
-// - src/watts/figure/real/studio.js with three.js, the realistic athlete that moves: public/watts-next/athlete/athlete.js,
+// - src/watts/figure/real/web.js with three.js, the realistic athlete that moves: public/watts-next/athlete/athlete.js,
 //   a static file beside the body, skin and still pictures it uses (scripts/athlete/README.md).
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), ".."), FILES = join(ROOT, "public/watts-next/athlete");
-await build({ entryPoints: [join(ROOT, "src/watts/figure/real/studio.js")], bundle: true, minify: true, format: "esm", target: "es2022", legalComments: "inline", outfile: join(FILES, "athlete.js"), logLevel: "error" });
+await build({ entryPoints: [join(ROOT, "src/watts/figure/real/web.js")], bundle: true, minify: true, format: "esm", target: "es2022", legalComments: "inline", outfile: join(FILES, "athlete.js"), logLevel: "error" });
 // One version for all the files: a change in any of them gives every one a new address.
 const all = createHash("sha256");
 for (const f of readdirSync(FILES, { recursive: true }).map(String).filter((f) => /\.\w+$/.test(f)).sort()) all.update(f).update(readFileSync(join(FILES, f)));
