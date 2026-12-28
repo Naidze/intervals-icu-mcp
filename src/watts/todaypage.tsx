@@ -36,6 +36,7 @@ import { ZonesFold } from "./zonescard.js";
 import { asksFirst, noNumbers } from "./wear.js";
 import { scoreClass, scoreText } from "./score.js";
 import { AI_FLASH, BUSY_DAILY, roleSport } from "./planpages.js";
+import type { Moment } from "./apptypes.js";
 import type { Day } from "../types.js";
 import { CheckinForm, Fold, Hero, HeroStats, ThisWeek, WorkoutFolds } from "./pageparts.js";
 
@@ -203,7 +204,6 @@ function RpePrompts({ plan, today, base, earlier = false }: { plan: any; today: 
   );
 }
 
-export type Moment = "morning" | "before" | "after";
 export const hourIn = (tz?: string) => {
   try {
     return Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: tz || "UTC" }).format(new Date()));

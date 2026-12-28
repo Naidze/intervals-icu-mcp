@@ -6,6 +6,7 @@ import { render, type Child } from "./jsx.js";
 import { asUnits, fmtPace, sportOf, unitsFor } from "./sport.js";
 import { cadenceOf, flatten, joinSteps } from "./workouts.js";
 import { alignRide, type Piece } from "./score.js";
+import type { StepLine } from "./apptypes.js";
 import type { Step, Workout } from "../types.js";
 
 export const watts = (p: number, ftp: number | null | undefined): number | null => (ftp ? Math.round((p * ftp) / 100) : null);
@@ -421,8 +422,6 @@ export const zoneLegend = (steps: Step[], units: any = null, sport = "ride") => 
 // then rest), each with its own duration, % FTP and watts (or % and pace for a run), the way Garmin Connect shows
 // repeats. A repeat inside a repeat (sets of reps) is a block inside the block. A run's steady steps also show about
 // how far they come to at that pace ("≈ 800 m").
-/** One line of the step list; `reps` holds the lines that repeat. zones: the colour, or a ramp's top and bottom. */
-export type StepLine = { name: string; text: string; target: string; zones: number[] } | { reps: number; text: string; steps: StepLine[] };
 export function stepLines(steps: Step[], units: any = null, sport = "ride"): StepLine[] {
   const u = asUnits(units, sport);
   steps = joinSteps(steps, u);

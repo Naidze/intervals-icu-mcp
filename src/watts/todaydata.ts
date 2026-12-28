@@ -7,8 +7,8 @@ import { dayLabel, daysBetween } from "./days.js";
 import { addDays, plainDates } from "../util.js";
 import { fmtPace, paceAt, unitsOf } from "./sport.js";
 import { longDur, stepLines, summaryLine } from "./graph.js";
-import { graphData, type GraphData } from "./graphdata.js";
-import type { StepLine } from "./graph.js";
+import { graphData } from "./graphdata.js";
+import type { Offer, Sign, TodayData } from "./apptypes.js";
 import { thrOn } from "./place.js";
 import { allSessions, weekOf } from "./planweeks.js";
 import { goalName, PHASES, weekLoad, weekTime } from "./plan.js";
@@ -24,58 +24,7 @@ import { asksFirst, SLEPT } from "./wear.js";
 import { scoreText } from "./score.js";
 import { roleSport } from "./planpages.js";
 import { barHeights, doneLine, tight, weekDays } from "./pageparts.js";
-import { adaptedWhy, BAND, dayOff, hourIn, longerToday, momentOf, timeIn, unrated, type Moment } from "./todaypage.js";
-
-/** What a tap posts back. */
-export type Send = { do: string } & Record<string, string | number>;
-/** A line with one button. */
-export interface Offer { text: string; button: string; send: Send }
-type Sign = "ride" | "run" | "strength" | "mobility" | "rest" | null;
-
-export interface TodayData {
-  state: "plan";
-  date: string;
-  day: string;
-  /** The day's first update is still running: ask /api/v1/status until it's done. */
-  updating: number;
-  /** New rides or sleep may have come in: ask /api/v1/check once. */
-  check: boolean;
-  moment: Moment | null;
-  ready: {
-    title: string;
-    text: string;
-    score: number | null;
-    /** The ring's colour, 1 (worn out) to 5 (fresh). */
-    tier: number;
-    stats: { id: string; name: string; value: string; unit: string; tone: string }[];
-    reasons: { text: string; good: boolean }[];
-    updated: string;
-    checkin: { feel: number | null; slept: number | null; sick: boolean; feelings: string[]; sleeps: string[] | null };
-  };
-  /** The day's workout, or null on a day without one (see off). */
-  workout: {
-    sport: Sign;
-    line: string;
-    name: string;
-    text: string;
-    summary: string;
-    stats: { value: string; name: string }[];
-    graph: GraphData;
-    steps: StepLine[];
-    about: string;
-    fuel: string[];
-    done: { line: string; text: string; score: string; note: string } | null;
-  } | null;
-  off: { sign: Sign; title: string; text: string } | null;
-  offers: Offer[];
-  /** Finished workouts without a rating. */
-  rate: { text: string; day: string; send: Send }[];
-  note: { text: string; stale: boolean } | null;
-  /** Strength, commutes and everything else today. */
-  others: { sign: Sign; name: string; text: string; done: boolean }[];
-  week: { title: string; text: string; days: { date: string; day: string; number: number; name: string; text: string; sign: Sign; height: number; zone: number; done: boolean; missed: boolean; today: boolean; past: boolean }[] } | null;
-  goal: { name: string; text: string; left: string };
-}
+import { adaptedWhy, BAND, dayOff, hourIn, longerToday, momentOf, timeIn, unrated } from "./todaypage.js";
 
 export function todayData({ thr, ftp, athlete, trace = null, updating = 0, check = false, gsnap = null, icu = null }: any, plan: any, today: string): TodayData {
   const U = unitsOf(thrOn(thr ?? ftp, plan, today));

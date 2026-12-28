@@ -13,18 +13,27 @@
   "dependencies": {
     "expo": "~58.1.5",
     "expo-asset": "~58.0.21",
+    "expo-crypto": "~58.0.9",
     "expo-file-system": "~58.0.18",
+    "expo-linking": "~58.0.18",
+    "expo-router": "~58.1.2",
+    "expo-secure-store": "~58.0.4",
     "expo-status-bar": "~58.0.6",
+    "expo-web-browser": "~58.1.0",
     "fflate": "^0.8.4",
     "react": "19.3.0",
     "react-native": "0.88.2",
     "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
+    "react-native-svg": "15.16.0",
     "react-native-webgpu": "0.30.0",
     "three": "0.186.1"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
     "@types/three": "^0.188.0",
+    "react-dom": "19.3.0",
+    "react-native-web": "~0.21.4",
     "typescript": "~6.0.3"
   }
 }

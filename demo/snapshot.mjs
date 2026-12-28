@@ -841,7 +841,7 @@ const beside = (name) => OUT.replace(/\/$/, "") + "-" + name;
 const PASS = "pass.json", MAIN_PASS = !DAILY && !EVENING;
 const wanted = new Set(); // main demo pages the other passes link to
 const asks = {};
-if (MAIN_PASS) {
+if (MAIN_PASS && !process.env.DEMO_APP) {
   for (const [name, flag] of [["evening", "DEMO_EVENING"], ["no-plan", "DEMO_DAILY"]]) {
     const out = beside(name);
     const r = spawnSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), out, MAIN], { stdio: "inherit", env: { ...process.env, DEMO_TODAY: TODAY, [flag]: "1" } });
@@ -931,6 +931,12 @@ const RIDER = "i7", RIDER_SID = "1".repeat(48);
   store.set("watts:rider:" + RIDER, JSON.stringify({ name: "Demo Rider", athleteId: RIDER, accessToken: "demo", ...GARMIN, anthropicKey: "demo", anthropicSavedAt: "2026-12-01T00:00:00Z", consent: { v: CONSENT_V, at: "2026-12-23T00:00:00Z" } }));
   store.set("watts:riders", JSON.stringify({ [RIDER]: { name: "Demo Rider", approved: true, at: "2026-11-01T00:00:00Z" } }));
   store.set("watts:sid:" + (await sha256(RIDER_SID)), JSON.stringify({ athleteId: RIDER }));
+}
+// The phone app's sample day (app/tools/sample.mjs): only what its API says, and nothing is drawn.
+if (process.env.DEMO_APP) {
+  const r = await worker.fetch(new Request("https://watts-next.cc/api/v1/today", { headers: { authorization: "Bearer " + SID } }), env, {});
+  writeFileSync(join(process.env.DEMO_APP, EVENING ? "after.json" : "before.json"), await r.text());
+  process.exit(0);
 }
 const attr = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const askLinks = [];

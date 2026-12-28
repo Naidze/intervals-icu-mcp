@@ -3,19 +3,8 @@
 
 import { alignTrace, movingRide, paceScale } from "./graph.js";
 import { flatten, joinSteps } from "./workouts.js";
+import type { GraphData } from "./apptypes.js";
 import type { Step } from "../types.js";
-
-export interface GraphData {
-  /** One step: from x0 to x1, its height at both ends, its zone (1-7). skip: planned, not ridden. */
-  blocks: { x0: number; x1: number; y0: number; y1: number; zone: number; skip?: true }[];
-  tags: { x: number; y: number; text: string }[];
-  /** The threshold line's height. */
-  ref: number;
-  minutes: number;
-  /** What was ridden (power, or a run's pace) and the heart rate: pieces of a line, [x, y] each. */
-  ride?: [number, number][][];
-  hr?: [number, number][][];
-}
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
