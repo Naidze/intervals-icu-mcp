@@ -1,7 +1,7 @@
 # Watts Next for iPhone and Android
 
 One React Native + Expo app for both phones. So far: signing in, Today, the plan with its days and the season simulator, the coach
-chat, and every exercise shown by the 3D athlete. Each screen has the sections and sizes of its page on the website; what only the website has (changing settings,
+chat, the coach's notifications (iPhone), and every exercise shown by the 3D athlete. Each screen has the sections and sizes of its page on the website; what only the website has (changing settings,
 making a plan, the workout library, sharing) opens there (`open` in the answers, `lib/go.ts`).
 
 The server decides what each screen says and what a tap does (`src/watts/api.ts` and its `todaydata`, `plandata`, `daydata`, `seasondata`, `settingsdata`, `gymdata` and `chatdata`);
@@ -16,15 +16,22 @@ types in `src/watts/apptypes.ts`. Installed apps can be old, so only add to the 
 The athlete is the website's: the same files (`public/watts-next/athlete/`) and the same code (`src/watts/figure/`). Only what the
 graphics chip needs differs: the website draws with WebGL (`src/watts/figure/real/web.js`), the app with WebGPU (`figure/gpu.js`).
 
+## Notifications
+
+The server sends them straight to Apple (`src/watts/apns.ts`), with a key made in the Apple developer account (Keys, Apple Push Notifications
+service, team scoped, sandbox and production). It needs three Cloudflare secrets: `APNS_KEY` (the text of the .p8 file), `APNS_KEY_ID` and
+`APNS_TEAM_ID`. They only reach an app signed by that team with the identifier `cc.wattsnext.app`; a free Apple ID can't sign it any more, because of
+the notifications. Android needs Google's service and doesn't have them yet.
+
 ## Try it
 
-- iPhone, from a Mac with Xcode and an Apple ID added in Xcode's settings (a free one works, the app then opens for 7 days):
+- iPhone, from a Mac with Xcode and an Apple ID added in Xcode's settings that is in the paid Apple Developer Program:
 
       npm ci
       npx expo prebuild --platform ios
       open ios/WattsNext.xcworkspace
 
-  Pick your team under Signing & Capabilities. With a free Apple ID, also change the bundle identifier to one of your own.
+  Pick your team under Signing & Capabilities.
   Choose the Release scheme and your iPhone, then press Run.
 - Android: take `watts-next.apk` from the newest full run of the "app" workflow on GitHub.
 

@@ -7,7 +7,7 @@ import type { PushData } from "../../src/watts/apptypes";
 import { NOT_SAMPLE, usePush } from "../lib/plan";
 import { address, blocked, CAN, forgetAddress, keepAddress } from "../lib/push";
 import { useTheme } from "../theme";
-import { Button, Card, Heading, PAD, Section, T } from "../ui/parts";
+import { Button, Card, PAD, Section, T } from "../ui/parts";
 import { Select } from "../ui/select";
 import { Said, Trouble, Wait } from "../ui/workout";
 
@@ -79,11 +79,11 @@ export default function NotificationsScreen() {
             {data.twice && data.on ? <Card style={{ marginTop: 6, padding: 14 }}><T kind="text">{data.twice}</T></Card> : null}
             {data.groups.map((g) => (
               <View key={g.title}>
-                <Heading>{g.title}</Heading>
+                <T kind="strong" accessibilityRole="header" style={{ marginTop: 20, marginBottom: 8 }}>{g.title}</T>
                 <View style={{ gap: 8 }}>
                   {g.rows.map((r) => (
                     <Kind key={r.id} r={r} onPress={() => all(data, (x) => (x.id === r.id ? !x.on : x.on))}>
-                      {r.timed ? <Select label="Time" options={data.hours.map((h) => `${h}:00`)} at={data.hours.indexOf(data.hour)} onPick={(i) => save({ ...data, hour: data.hours[i] })} /> : null}
+                      {r.timed ? <Select bare label="Time of the workout reminder" options={data.hours.map((h) => `${h}:00`)} at={data.hours.indexOf(data.hour)} onPick={(i) => save({ ...data, hour: data.hours[i] })} /> : null}
                     </Kind>
                   ))}
                 </View>
@@ -114,14 +114,14 @@ function This({ d, off, busy, turn }: { d: PushData; off: boolean; busy: boolean
 function Kind({ r, onPress, children }: { r: PushData["groups"][number]["rows"][number]; onPress: () => void; children?: React.ReactNode }) {
   const t = useTheme();
   return (
-    <View style={{ borderWidth: 1, borderRadius: 10, borderColor: r.on ? t.accent : t.line, backgroundColor: r.on ? t.accent + "14" : undefined }}>
-      <Pressable onPress={onPress} accessibilityRole="checkbox" accessibilityState={{ checked: r.on }} accessibilityLabel={`${r.name}. ${r.text}`} style={({ pressed }) => ({ flexDirection: "row", gap: 10, paddingVertical: 10, paddingHorizontal: 12, opacity: pressed ? 0.6 : 1 })}>
+    <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 10, borderColor: r.on ? t.accent : t.line, backgroundColor: r.on ? t.accent + "14" : undefined }}>
+      <Pressable onPress={onPress} accessibilityRole="checkbox" accessibilityState={{ checked: r.on }} accessibilityLabel={`${r.name}. ${r.text}`} style={({ pressed }) => ({ flex: 1, flexDirection: "row", gap: 10, paddingVertical: 10, paddingHorizontal: 12, opacity: pressed ? 0.6 : 1 })}>
         <View style={{ width: 16, height: 16, marginTop: 3, borderRadius: 4, borderWidth: r.on ? 0 : 1, borderColor: t.muted, backgroundColor: r.on ? t.accent : t.card, alignItems: "center", justifyContent: "center" }}>
           {r.on ? <Svg width={11} height={11} viewBox="0 0 12 12"><Path d="M2 6.5l2.8 2.8L10 3.5" fill="none" stroke={t.accentInk} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" /></Svg> : null}
         </View>
-        <View style={{ flex: 1 }}><T kind="strong">{r.name}</T><T kind="small">{r.text}</T></View>
+        <View style={{ flex: 1 }}><T kind="strong">{r.name}</T><T kind="small" style={{ lineHeight: 22 }}>{r.text}</T></View>
       </Pressable>
-      {children && r.on ? <View style={{ flexDirection: "row", paddingLeft: 38, paddingRight: 12, paddingBottom: 12 }}>{children}</View> : null}
+      {children ? <View style={{ paddingRight: 12 }}>{children}</View> : null}
     </View>
   );
 }
