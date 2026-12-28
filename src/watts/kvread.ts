@@ -33,6 +33,10 @@ export function readCache(kv: any) {
     get endSessions() {
       return kv.endSessions?.bind(kv);
     },
+    // Only with the database too (garminlink.ts). A page view doesn't read what this deletes.
+    get dropKinds() {
+      return kv.dropKinds?.bind(kv);
+    },
     get(key: string, type?: any) {
       const t = typeof type === "string" ? type : type == null ? "text" : null;
       if (!live || (t !== "text" && t !== "json")) return kv.get(key, type);

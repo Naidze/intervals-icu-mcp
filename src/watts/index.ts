@@ -32,6 +32,8 @@ import { renewNote } from "./daily.js";
 import { dropDevices } from "./push.js";
 import { allSessions } from "./planweeks.js";
 import { handleWebhook } from "./webhook.js";
+import { handleGarminPush } from "./garminpush.js";
+import { garminRoutes } from "./garminroutes.js";
 import { useCustom, workoutById } from "./workouts.js";
 import { FIGURE_SLOT, NEXT_SLOT, NextRide, SIDE_END, SIDE_START, TABS_END, TABS_START, cleanTabs, sideHtml, tabsHtml } from "./layout.js";
 import { render } from "./jsx.js";
@@ -92,6 +94,9 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
 
   // Intervals.icu webhook: public, checked by its shared secret (before the same-origin and sign-in checks).
   if (path === "/webhook" && method === "POST") return handleWebhook(request, env, (tz) => localDay(tz), exec);
+
+  // Garmin sending a connected rider's data: public too, checked by the secret in the address.
+  if (path.startsWith("/garmin/push/") && method === "POST") return handleGarminPush(request, env, path.slice("/garmin/push/".length));
 
   if (method === "POST" && !sameOrigin(request)) return new Response("Forbidden", { status: 403 });
 
@@ -266,5 +271,5 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
 const NO_RENEW = new Set(["/api/v1/today", "/api/v1/check", "/refresh", "/checkin", "/first-steps", "/devices/on", "/history", "/news", "/learn", "/night", "/plan", "/logout", "/logout/others", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
 
 async function signedIn(v: Visit): Promise<Response> {
-  return (await todayRoutes(v)) || (await planRoutes(v)) || (await workoutRoutes(v)) || (await settingsRoutes(v)) || new Response("Not found", { status: 404 });
+  return (await todayRoutes(v)) || (await planRoutes(v)) || (await workoutRoutes(v)) || (await garminRoutes(v)) || (await settingsRoutes(v)) || new Response("Not found", { status: 404 });
 }

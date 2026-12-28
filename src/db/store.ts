@@ -124,6 +124,11 @@ export function wattsStore(kv: any, db: D1Database) {
       await withTables(db, () => db.batch(own.map((t) => db.prepare(`DELETE FROM ${t} WHERE rider_id = ?1`).bind(riderId))));
       await Promise.all(keys.map((k) => kv.delete(k)));
     },
+    // One rider's activity_data of some kinds (src/watts/garminlink.ts). rider: "owner" for the owner.
+    async dropKinds(rider: string, kinds: string[]) {
+      used++;
+      await withTables(db, () => db.prepare("DELETE FROM activity_data WHERE rider_id = ?1 AND kind IN (SELECT value FROM json_each(?2))").bind(rider, JSON.stringify(kinds)).run());
+    },
   };
 }
 

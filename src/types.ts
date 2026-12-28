@@ -25,6 +25,10 @@ export interface Env {
   INTERVALS_CLIENT_SECRET?: string;
   INTERVALS_REDIRECT_URI?: string;
   INTERVALS_WEBHOOK_SECRET?: string;
+  // The Garmin connection (src/garmin/connect.ts); without all three it isn't offered.
+  GARMIN_CLIENT_ID?: string;
+  GARMIN_CLIENT_SECRET?: string;
+  GARMIN_PUSH_SECRET?: string;
   OWNER_ATHLETE_ID?: string;
   WATTS_MOVED?: string; // "1": naidzinavicius.dev/watts-next sends people to watts-next.cc (src/address.ts)
   CREDENTIALS_KEY?: string;
