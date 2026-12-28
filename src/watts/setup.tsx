@@ -138,7 +138,7 @@ export async function setupGuide({ env, base, url, owner, athlete, isOwner, clau
           </details>
         ))}
       </section>
-      {seen ? <SeenRows base={base} athlete={a} seen={seen} older={history?.depth === "short" && !history.asked && !history.pasted} /> : null}
+      {seen ? <SeenRows base={base} athlete={a} seen={seen} older={history?.depth !== "short" ? null : history.pasted ? "coming" : history.asked ? "asked" : "open"} /> : null}
       <script dangerouslySetInnerHTML={{ __html: OPEN_JS }} />
       <script dangerouslySetInnerHTML={{ __html: BACK_JS }} />
     </div>,

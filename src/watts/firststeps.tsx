@@ -312,8 +312,8 @@ export const SetupCard = ({ base, athlete, seen }: { base: string; athlete: any;
   </section>
 );
 
-/** The rows under "What Watts Next can see": what's there, and what to do about what isn't. older: the step that brings in Garmin's older activities is open. */
-export function SeenRows({ base, athlete, seen, older }: { base: string; athlete: any; seen: Seen; older?: boolean }) {
+/** The rows under "What Watts Next can see": what's there, and what to do about what isn't. older: where bringing in Garmin's older activities stands. */
+export function SeenRows({ base, athlete, seen, older }: { base: string; athlete: any; seen: Seen; older?: "open" | "asked" | "coming" | null }) {
   const Item = ({ ok, title, children, href, button }: { ok: boolean; title: string; children?: Child; href?: string; button?: string }) => (
     <div class={`actrow seen${ok ? " have" : ""}`}>
       <i aria-hidden="true">{ok ? "✓" : "!"}</i>
@@ -346,8 +346,9 @@ export function SeenRows({ base, athlete, seen, older }: { base: string; athlete
           {total < 4 ? "A short history is fine. You pick your days and level yourself." : "Your days and level are filled in from them."}
         </Item>
       ) : on.length ? (
-        <Item ok title={`${and(on)} ${on.length > 1 ? "are" : "is"} connected`} href={older ? `${base}/setup#history` : undefined} button="Get older ones">
+        <Item ok title={`${and(on)} ${on.length > 1 ? "are" : "is"} connected`} href={older === "open" || older === "asked" ? `${base}/setup#history` : undefined} button={older === "asked" ? "Next step" : "Get older ones"}>
           New rides and runs show up here by themselves.{a.strava ? " Your older ones came from Strava, which doesn't let Intervals.icu pass them on." : ""}
+          {older === "asked" ? " The history you asked Garmin for fills them in, once its email is here." : older === "coming" ? " Your Garmin history is on its way and fills them in." : ""}
         </Item>
       ) : (
         <Item ok={false} title="No rides or runs yet" href={`${base}/setup#connect`} button="Connect">
