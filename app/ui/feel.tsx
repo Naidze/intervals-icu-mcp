@@ -1,34 +1,24 @@
 // "How do you feel?": a slider with five stops. Letting go saves; the words under it can be tapped too.
-import { useEffect, useMemo, useRef, useState } from "react";
-import { PanResponder, Pressable, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Pressable, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { type Theme, tier, useTheme } from "../theme";
 import { T } from "./parts";
+import { Sideways } from "./sideways";
+import { useWidth } from "./width";
 
 const THUMB = 28;
 const colour = (t: Theme, n: number) => (n === 5 ? t.accent : tier(t, n));
 export function Feel({ value, words, onPick, disabled, trouble }: { trouble: string; value: number | null; words: string[]; onPick: (n: number) => void; disabled: boolean }) {
-  const t = useTheme(), [w, setW] = useState(0), [at, setAt] = useState<number | null>(value);
+  const t = useTheme(), [w, box] = useWidth(), [at, setAt] = useState<number | null>(value);
   // Also back to what is saved once saving is over, or when it failed.
   useEffect(() => setAt(value), [value, disabled, trouble]);
-  // The gesture outlives a drawing of the screen, so it reads what's current from here.
-  const now = useRef({ w, onPick, disabled, at, start: 0 });
-  Object.assign(now.current, { w, onPick, disabled, at });
-  const pan = useMemo(() => {
-    const stop = (x: number) => Math.min(5, Math.max(1, Math.round(((x - THUMB / 2) / (now.current.w - THUMB)) * 4) + 1));
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => !now.current.disabled,
-      onMoveShouldSetPanResponder: (_, g) => !now.current.disabled && Math.abs(g.dx) > Math.abs(g.dy),
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: (e) => {
-        now.current.start = e.nativeEvent.locationX;
-        setAt(stop(now.current.start));
-      },
-      onPanResponderMove: (_, g) => setAt(stop(now.current.start + g.dx)),
-      onPanResponderRelease: (_, g) => now.current.onPick(stop(now.current.start + g.dx)),
-      onPanResponderTerminate: () => setAt(null),
-    });
-  }, []);
+  const stop = (x: number) => Math.min(5, Math.max(1, Math.round(((x - THUMB / 2) / (w - THUMB)) * 4) + 1));
+  const pick = (x: number | null) => {
+    if (x === null) return setAt(value);
+    setAt(stop(x));
+    onPick(stop(x));
+  };
   const n = at ?? 3, c = at ? colour(t, at) : t.muted, x = ((n - 1) / 4) * (w - THUMB);
   return (
     <View>
@@ -36,9 +26,12 @@ export function Feel({ value, words, onPick, disabled, trouble }: { trouble: str
         <T kind="small">How do you feel?</T>
         <T kind="note" color={at ? c : t.muted} style={at ? { fontWeight: "700" } : { fontSize: 14, fontWeight: "500" }}>{at ? words[at - 1] : "Slide to pick"}</T>
       </View>
-      <View
-        {...pan.panHandlers}
-        onLayout={(e) => setW(e.nativeEvent.layout.width)}
+      <Sideways
+        off={disabled}
+        onDrag={(x) => setAt(stop(x))}
+        onDrop={pick}
+        onTap={pick}
+        {...box}
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel="How do you feel"
@@ -51,7 +44,7 @@ export function Feel({ value, words, onPick, disabled, trouble }: { trouble: str
           {at && w ? <Svg width={w} height={8}><Defs><LinearGradient id="feel" x1="0" y1="0" x2="1" y2="0">{[1, 2, 3, 4, 5].map((k) => <Stop key={k} offset={(k - 1) / 4} stopColor={colour(t, k)} />)}</LinearGradient></Defs><Rect width={w} height={8} fill="url(#feel)" /></Svg> : null}
         </View>
         {w ? <View pointerEvents="none" style={{ position: "absolute", left: x, width: THUMB, height: THUMB, borderRadius: THUMB / 2, backgroundColor: "#fff", borderWidth: 4, borderColor: c, boxShadow: "0 1px 4px rgba(0,0,0,0.3)" }} /> : null}
-      </View>
+      </Sideways>
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
         {words.map((word, i) => (
           <Pressable key={word} disabled={disabled} onPress={() => { setAt(i + 1); onPick(i + 1); }} accessibilityRole="button" hitSlop={8} style={{ minHeight: 24, justifyContent: "center", flex: i % 4 ? 1.2 : 1, alignItems: i === 0 ? "flex-start" : i === 4 ? "flex-end" : "center" }}>

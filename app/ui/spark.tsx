@@ -1,13 +1,13 @@
 // The tiny graphs beside a number: its last two weeks, or last night's sleep stages as a ring.
-import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Path, Polyline } from "react-native-svg";
 import { SLEEP } from "../theme";
+import { useWidth } from "./width";
 
 export function Spark({ of, color, height: H = 18 }: { of: [number, number][][]; color: string; height?: number }) {
-  const [w, setW] = useState(0);
+  const [w, box] = useWidth();
   return (
-    <View style={{ flex: 1, minWidth: 18, height: H }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+    <View style={{ flex: 1, minWidth: 18, height: H }} {...box}>
       {w ? (
         <Svg width={w} height={H}>
           {of.map((l, i) => <Polyline key={i} points={l.map(([x, y]) => `${1 + x * (w - 2)},${2 + (1 - y) * (H - 4)}`).join(" ")} fill="none" stroke={color} strokeWidth={1.6} strokeLinejoin="round" strokeLinecap="round" />)}

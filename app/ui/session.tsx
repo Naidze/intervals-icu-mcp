@@ -1,7 +1,6 @@
 // What a day holds besides its workout: sessions from the library with their pictures, and what was done without a plan.
 import { Image, Pressable, View } from "react-native";
 import Svg, { Line, Polyline } from "react-native-svg";
-import { useState } from "react";
 import type { Extra, GymCard, Offer, PulseData, Send } from "../../src/watts/apptypes";
 import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
@@ -10,6 +9,7 @@ import { EffectBars } from "./score";
 import { SportSign } from "./sign";
 import { still } from "./stills";
 import { Zones } from "./zones";
+import { useWidth } from "./width";
 
 type Act = { send: (s: Send) => void; busy: boolean };
 /** A row that does something, or leads somewhere. */
@@ -67,11 +67,11 @@ export function ExtraCard({ of: x, ...act }: { of: Extra } & Act) {
 const H = 120, TOP = 20, LEFT = 30;
 /** Heart rate, and a run's pace, over the time it took. */
 function Pulse({ of: g, name }: { of: PulseData; name: string }) {
-  const t = useTheme(), [w, setW] = useState(0), left = g.beats.length ? LEFT : 0, right = g.paces.length ? 34 : 0, wide = w - left - right;
+  const t = useTheme(), [w, box] = useWidth(), left = g.beats.length ? LEFT : 0, right = g.paces.length ? 34 : 0, wide = w - left - right;
   const y = (v: number) => TOP + (1 - v) * H, points = (l: [number, number][]) => l.map(([a, b]) => `${left + a * wide},${y(b)}`).join(" ");
   const small = { position: "absolute", fontSize: 11, lineHeight: 14 } as const;
   return (
-    <View style={{ marginTop: 14, height: TOP + H + 20 }} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={`${name}: ${g.pace.length ? "pace and heart rate" : "heart rate"} graph`}>
+    <View style={{ marginTop: 14, height: TOP + H + 20 }} {...box} accessible accessibilityRole="image" accessibilityLabel={`${name}: ${g.pace.length ? "pace and heart rate" : "heart rate"} graph`}>
       {w ? (
         <>
           <Svg width={w} height={TOP + H + 1}>

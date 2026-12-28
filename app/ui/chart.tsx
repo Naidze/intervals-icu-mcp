@@ -1,11 +1,13 @@
 // A graph the server worked out (ChartData in src/watts/apptypes.ts): boxes, lines and dots, the words around them, and what
 // a finger on it reads.
-import { useEffect, useMemo, useRef, useState } from "react";
-import { PanResponder, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { View } from "react-native";
 import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Polyline, Rect, Stop } from "react-native-svg";
 import type { ChartData } from "../../src/watts/apptypes";
 import { painted, useTheme } from "../theme";
 import { PAD, T } from "./parts";
+import { Sideways } from "./sideways";
+import { useWidth } from "./width";
 
 /** Room for the numbers on the left. */
 const LEFT = 30;
@@ -16,7 +18,7 @@ const STAY_MS = 2500;
 const LABEL = 96;
 
 export function Chart({ c }: { c: ChartData }) {
-  const t = useTheme(), [w, setW] = useState(0), [at, setAt] = useState<number | null>(null);
+  const t = useTheme(), [w, box] = useWidth(c.wide && !c.scale), [at, setAt] = useState<number | null>(null);
   const h = c.height, X = (x: number) => x * w, Y = (y: number) => (1 - y) * h, color = (p: Parameters<typeof painted>[1]) => painted(t, p);
   const side = c.wide ? PAD : 0, tall = !!c.under?.some((u) => u.strong);
   const path = (l: [number, number][]) => l.map(([x, y]) => `${X(x)},${Y(y)}`).join(" ");
@@ -25,24 +27,15 @@ export function Chart({ c }: { c: ChartData }) {
   const now = useRef({ w, points: c.points || [] }), gone = useRef<ReturnType<typeof setTimeout>>(undefined);
   now.current = { w, points: c.points || [] };
   useEffect(() => () => clearTimeout(gone.current), []);
-  const touch = useMemo(() => {
-    const read = (px: number) => {
-      const { w, points } = now.current;
-      clearTimeout(gone.current);
-      if (w && points.length) setAt(points.reduce((best, p, i) => (Math.abs(p.x * w - px) < Math.abs(points[best].x * w - px) ? i : best), 0));
-    };
-    const leave = () => { gone.current = setTimeout(() => setAt(null), STAY_MS); };
-    let start = 0;
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => now.current.points.length > 0,
-      onMoveShouldSetPanResponder: (_, g) => now.current.points.length > 0 && Math.abs(g.dx) > Math.abs(g.dy),
-      onPanResponderGrant: (e) => read((start = e.nativeEvent.locationX)),
-      onPanResponderMove: (_, g) => read(start + g.dx),
-      onPanResponderTerminationRequest: (_, g) => Math.abs(g.dy) > Math.abs(g.dx),
-      onPanResponderRelease: leave,
-      onPanResponderTerminate: leave,
-    });
-  }, []);
+  const see = (px: number) => {
+    const { w, points } = now.current;
+    clearTimeout(gone.current);
+    if (w && points.length) setAt(points.reduce((best, p, i) => (Math.abs(p.x * w - px) < Math.abs(points[best].x * w - px) ? i : best), 0));
+  };
+  const leave = () => {
+    clearTimeout(gone.current);
+    gone.current = setTimeout(() => setAt(null), STAY_MS);
+  };
   const read = at != null ? c.points?.[at] : null;
 
   return (
@@ -54,7 +47,7 @@ export function Chart({ c }: { c: ChartData }) {
         </View>
       ) : null}
       <View style={{ marginLeft: c.scale ? LEFT : 0 }}>
-        <View {...touch.panHandlers} style={{ height: h }} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={c.label}>
+        <Sideways off={!c.points?.length} onDown={see} onDrag={see} onGone={leave} style={{ height: h }} {...box} accessible accessibilityRole="image" accessibilityLabel={c.label}>
           {w ? (
             <View pointerEvents="none" style={{ position: "absolute", left: -OUT, top: -OUT }}>
               <Svg width={w + 2 * OUT} height={h + 2 * OUT}>
@@ -99,7 +92,7 @@ export function Chart({ c }: { c: ChartData }) {
               ))}
             </View>
           ) : null}
-        </View>
+        </Sideways>
         {c.under ? (
           <View accessible={false} style={{ height: tall ? 60 : 20, marginTop: tall ? 8 : 6, marginHorizontal: side }}>
             {w ? c.under.map((u, i) => {

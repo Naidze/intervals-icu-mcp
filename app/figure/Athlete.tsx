@@ -1,13 +1,14 @@
 // The realistic athlete doing an exercise, turned with a finger. The drawing itself is gpu.js; the movements, the body and
 // the studio are the website's.
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Image, PanResponder, PixelRatio, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, AppState, Image, PixelRatio, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { Canvas, type CanvasRef, requestAnimationFrame } from "react-native-webgpu";
 import { bounds, jointsAt } from "../../src/watts/figure/body";
 import { MOVES, roundOf } from "../../src/watts/figure/poses";
 import { pixels } from "../../src/watts/figure/real/frame.js";
 import places from "../../src/watts/figure/real/places.json";
 import type { Theme } from "../theme";
+import { Sideways } from "../ui/sideways";
 import { still } from "../ui/stills";
 import { filesFor } from "./files";
 import { studio } from "./gpu";
@@ -144,28 +145,25 @@ export function Athlete({ id, who, look, speed, view, theme, onPace, style, mirr
   }, []);
 
   const drag = useRef({ x: 0, y: 0 }).current;
-  const pan = useRef(PanResponder.create({
-    // A finger that goes up or down scrolls the page.
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 4 && Math.abs(g.dx) > Math.abs(g.dy),
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: (_, g) => { Object.assign(drag, { x: g.dx, y: g.dy }); if (!turn.touched) now.onTurn?.(); Object.assign(turn, { held: true, touched: true, vel: 0, to: null }); },
-    onPanResponderMove: (_, g) => {
-      turn.vel = -(g.dx - drag.x) * 0.0095 * now.side;
-      turn.yaw += turn.vel;
-      turn.pitch = Math.max(-0.12, Math.min(1.45, turn.pitch + (g.dy - drag.y) * 0.007));
-      Object.assign(drag, { x: g.dx, y: g.dy });
-      now.dirty = true;
-    },
-    onPanResponderRelease: () => { turn.held = false; },
-    onPanResponderTerminate: () => { turn.held = false; },
-  })).current;
+  const hold = () => {
+    Object.assign(drag, { x: 0, y: 0 });
+    if (!turn.touched) now.onTurn?.();
+    Object.assign(turn, { held: true, touched: true, vel: 0, to: null });
+  };
+  const move = (x: number, y: number) => {
+    turn.vel = -(x - drag.x) * 0.0095 * now.side;
+    turn.yaw += turn.vel;
+    turn.pitch = Math.max(-0.12, Math.min(1.45, turn.pitch + (y - drag.y) * 0.007));
+    Object.assign(drag, { x, y });
+    now.dirty = true;
+  };
 
   // The still picture, laid where the athlete will stand (poster() in client.js), so nothing jumps when he starts to move.
   const picture = state === "ready" ? null : still(id, who), place = PLACES[who][id] as number[] | undefined;
   const k = box && place ? pixels(cameraFor(id, ...viewOf(id)), box.w, box.h, PLACES[who].scale) : 0;
   const spot = box && place ? { left: box.w / 2 + place[0] * k, top: box.h / 2 + place[1] * k, width: place[2] * k, height: place[3] * k } : null;
   return (
-    <View style={[style, mirror && { transform: [{ scaleX: -1 }] }]} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} accessible accessibilityRole="image" accessibilityLabel={`3D ${who} doing the exercise. Drag to turn.`} {...pan.panHandlers}>
+    <Sideways style={[style, mirror && { transform: [{ scaleX: -1 }] }]} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} accessible accessibilityRole="image" accessibilityLabel={`3D ${who} doing the exercise. Drag to turn.`} onHold={hold} onDrag={(_, dx, dy) => move(dx, dy)} onGone={() => { turn.held = false; }}>
       <Canvas ref={canvas} style={StyleSheet.absoluteFill} />
       {state !== "ready" && (
         <View style={[StyleSheet.absoluteFill, styles.wait]} pointerEvents="none">
@@ -174,7 +172,7 @@ export function Athlete({ id, who, look, speed, view, theme, onPace, style, mirr
         </View>
       )}
       {state === "failed" && <Text style={[styles.failed, { color: theme.err }, mirror && { transform: [{ scaleX: -1 }] }]}>The 3D athlete can't be shown on this phone.</Text>}
-    </View>
+    </Sideways>
   );
 }
 

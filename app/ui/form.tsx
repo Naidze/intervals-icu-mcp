@@ -1,6 +1,5 @@
 // The parts of a form (FormPart in src/watts/apptypes.ts), in the sizes of the website's goal page.
-import { useMemo, useRef, useState } from "react";
-import { PanResponder, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import type { FormPart, When } from "../../src/watts/apptypes";
 import { useGo } from "../lib/go";
@@ -10,6 +9,8 @@ import { Choice } from "./choice";
 import { Line, Option } from "./option";
 import { ActionRow, Card, Section, T } from "./parts";
 import { Select } from "./select";
+import { Sideways } from "./sideways";
+import { useWidth } from "./width";
 
 export type Values = Record<string, string>;
 export const holds = (when: When | undefined, v: Values) => !when || when.some((x) => Object.entries(x).every(([k, is]) => v[k] === is));
@@ -111,29 +112,19 @@ function Part({ p, values, set }: { p: FormPart } & Fill) {
 const THUMB = 26;
 /** A slider in tens, its words under it. */
 function Share({ p, value, onPick }: { p: Extract<FormPart, { kind: "share" }>; value: number; onPick: (n: number) => void }) {
-  const t = useTheme(), [w, setW] = useState(0), at = (value - p.min) / (p.max - p.min), now = useRef({ w, onPick, value, start: 0 });
-  Object.assign(now.current, { w, onPick, value });
-  const pan = useMemo(() => {
-    const go = (x: number) => {
-      const n = Math.min(p.max, Math.max(p.min, p.min + Math.round((((x - THUMB / 2) / (now.current.w - THUMB)) * (p.max - p.min)) / 10) * 10));
-      if (n !== now.current.value) now.current.onPick(n);
-    };
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > Math.abs(g.dy),
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: (e) => go((now.current.start = e.nativeEvent.locationX)),
-      onPanResponderMove: (_, g) => go(now.current.start + g.dx),
-    });
-  }, [p.min, p.max]);
+  const t = useTheme(), [w, box] = useWidth(), at = (value - p.min) / (p.max - p.min);
+  const go = (x: number) => {
+    const n = Math.min(p.max, Math.max(p.min, p.min + Math.round((((x - THUMB / 2) / (w - THUMB)) * (p.max - p.min)) / 10) * 10));
+    if (n !== value) onPick(n);
+  };
   const words = `${value}${p.words[0]} · ${100 - value}${p.words[1]}`;
   return (
     <View style={{ marginTop: 4 }}>
       <T kind="strong" accessible={false}>{p.label}</T>
-      <View {...pan.panHandlers} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="adjustable" accessibilityLabel={p.label} accessibilityValue={{ min: p.min, max: p.max, now: value, text: words }} accessibilityActions={[{ name: "increment" }, { name: "decrement" }]} onAccessibilityAction={(e) => onPick(Math.min(p.max, Math.max(p.min, value + (e.nativeEvent.actionName === "increment" ? 10 : -10))))} style={{ height: 44, justifyContent: "center" }}>
+      <Sideways onDrag={go} onTap={go} {...box} accessible accessibilityRole="adjustable" accessibilityLabel={p.label} accessibilityValue={{ min: p.min, max: p.max, now: value, text: words }} accessibilityActions={[{ name: "increment" }, { name: "decrement" }]} onAccessibilityAction={(e) => onPick(Math.min(p.max, Math.max(p.min, value + (e.nativeEvent.actionName === "increment" ? 10 : -10))))} style={{ height: 44, justifyContent: "center" }}>
         <View pointerEvents="none" style={{ height: 6, borderRadius: 3, backgroundColor: t.soft, overflow: "hidden" }}><View style={{ width: `${at * 100}%`, height: 6, backgroundColor: t.accent }} /></View>
         {w ? <View pointerEvents="none" style={{ position: "absolute", left: at * (w - THUMB), width: THUMB, height: THUMB, borderRadius: THUMB / 2, backgroundColor: "#fff", borderWidth: 1, borderColor: t.line, boxShadow: "0 1px 4px rgba(0,0,0,0.3)" }} /> : null}
-      </View>
+      </Sideways>
       <T kind="small" style={{ fontSize: 14 }}>{words}</T>
     </View>
   );
