@@ -240,7 +240,7 @@ function CheckIn({ d, send, busy, trouble }: { trouble: string; d: TodayData; se
         <Feel value={c.feel} words={c.feelings} disabled={busy} trouble={trouble} onPick={(feel) => save({ feel })} />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44 }}>
           <T kind="note" color={t.ink}>Sick or injured</T>
-          <Switch value={c.sick} disabled={busy} onValueChange={(sick) => save({ sick: sick ? 1 : 0 })} trackColor={{ true: t.accent, false: undefined }} accessibilityLabel="Sick or injured" />
+          <Switch style={{ alignSelf: "center" }} value={c.sick} disabled={busy} onValueChange={(sick) => save({ sick: sick ? 1 : 0 })} trackColor={{ true: t.accent, false: undefined }} accessibilityLabel="Sick or injured" />
         </View>
       </Section>
       {stats.length ? (
