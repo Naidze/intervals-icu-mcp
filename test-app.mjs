@@ -631,6 +631,63 @@ await settle();
   await settle();
 }
 
+// ---- sharing, the years, sessions of their own ----
+{
+  assert((await import("./app/tools/drawn.mjs")).upToDate(), "the app draws the share card and the year with the website's code: npx tsx app/tools/drawn.mjs");
+  r = await me("today", "POST", { do: "rpe", date: today, rpe: 5 });
+  const days = [0, 1, 2, 3].map((i) => addDays(today, -i)), cards = await Promise.all(days.map((d) => me("share/" + d)));
+  assert(cards.every((x) => (x.state === "plan" ? x.title.startsWith("Share your ") && x.card.stats.length && x.card.stats.length >= 1 && x.most >= 4 : x.status === 404 && x.error)), "what's done can be shared, an empty day can't");
+  assert((await me("years")).state === "plan" && (await me(`year/${Number(today.slice(0, 4)) + 1}`)).status === 404, "no story of a year to come");
+  r = await me("build?s=strength");
+  assert(r.state === "plan" && !r.def.own.length && r.kinds.length === 3 && r.library.flatMap((g) => g.list).length > 50, "an empty builder, with the library");
+  const moves = r.library.flatMap((g) => g.list), hold = moves.find((x) => x.hold), rep = moves.find((x) => !x.hold);
+  assert((await me("build", "POST", { def: { id: "", kind: "strength", n: "", about: "", own: [] } })).status === 409, "it needs a name and an exercise");
+  const own = [{ id: rep.id, sets: 3, reps: 8, rest: 60 }, { id: hold.id, sets: 2, secs: 30, rest: 30 }];
+  r = await me("build", "POST", { def: { id: "", kind: "strength", n: "Mine", about: "", own } });
+  assert(r.state === "sent" && r.to.startsWith("my-"), "saved: " + JSON.stringify(r));
+  const id = r.to;
+  r = await me("session/" + id);
+  assert(r.head.title === "Mine" && r.items.length === 2 && r.remove && r.actions.some((x) => x.open.includes(id)), "their own page, to change or to throw away");
+  r = await me("build/" + id);
+  assert(r.def.id === id && r.def.own.length === 2 && !r.kinds, "changing it starts from what it is");
+  assert(!(await me("session/s-heavy-30")).remove && (await me("build/s-heavy-30")).def.id === "", "the library's own can only be copied");
+  r = await me("session/" + id, "POST", { do: "delete" });
+  assert(r.state === "gone" && (await me("session/" + id)).status === 404, "gone");
+}
+
+// ---- the setup guide, the lessons and what Today asks ----
+{
+  const { LESSONS, LessonCard } = await import("./src/watts/learn.js"), { cardOf } = await import("./src/watts/appjsx.js");
+  const clean = (x) => !/undefined|NaN|\[object/.test(JSON.stringify(x));
+  r = await me("setup");
+  console.log("DBG",JSON.stringify(r).slice(0,3000));
+assert(r.state === "plan" && r.steps.length >= 4 && r.progress.of === r.steps.length && r.steps.filter((x) => x.open).length <= 1 && clean(r), "the setup guide");
+  const guide = r.steps.find((x) => x.at === "connect").inside.find((x) => x.kind === "guide");
+  assert(guide.of.length >= 10 && guide.of.every((x) => x.id.startsWith("dev-") && x.name && x.text && x.inside.length), "each brand, and how to connect it");
+  assert(r.steps.every((x) => x.done || x.inside.length), "something to do in each step");
+  assert((await me("setup", "POST", { do: "page", path: "/session" })).status === 400, "only the guide's own forms");
+  s.delete("watts:learn");
+  for (const sport of ["ride", "run"]) {
+    r = await me("learn?s=" + sport);
+    const all = r.groups.flatMap((g) => g.lessons);
+    assert(r.sport === sport && all.length === LESSONS.length && all.every((x) => !x.done && x.title && x.parts.some((p) => p.kind === "quiz") && x.parts.some((p) => !["text", "quiz"].includes(p.kind))) && r.practice.of.length === 4 && clean(r), sport + ": each lesson with something to try and questions");
+    for (const q of [...all, ...r.practice.of].flatMap((x) => x.parts).filter((p) => p.kind === "quiz").flatMap((p) => p.of)) assert(q.a.filter((a) => a.right).length >= 1 && q.a.every((a) => a.text && a.say), "a right answer, and why");
+  }
+  r = await me("learn", "POST", { do: "read", ids: "easy,zones", s: "run" });
+  assert(r.sport === "run" && r.groups.flatMap((g) => g.lessons).filter((x) => x.done).map((x) => x.id).join() === "easy,zones", "two done");
+  assert((await me("learn", "POST", { do: "off" })).today.send.do === "on" && (await me("learn", "POST", { do: "on" })).today.send.do === "off" && (await me("learn", "POST", { do: "dance" })).status === 400, "Today's lessons off and on");
+  r = (await me("settings")).groups.flatMap((g) => g.rows).find((x) => x.name === "Lessons on Today");
+  assert((await me("settings", "POST", r.send)).groups.flatMap((g) => g.rows).find((x) => x.name === "Lessons on Today").send.on === 1, "from Settings too");
+  await me("learn", "POST", { do: "on" });
+  const card = cardOf(LessonCard({ base: "", lesson: LESSONS[1], run: false }), "");
+  assert(card.plain && card.link.open === "/learn#zones" && card.actions.map((x) => x.send.act).join() === "off,read", "a lesson on Today, with the website's buttons");
+  r = await me("today");
+  assert(r.asks && Object.keys(r.asks).join() === "top,test,lesson,question", "what Today asks: " + Object.keys(r.asks || {}));
+  r = await me("today", "POST", { do: "page", path: "/learn", act: "off", back: "today" });
+  assert(r.state === "plan" && JSON.parse(s.get("watts:learn")).off && !r.asks.lesson && !r.asks.question, "a card's button is the website's own form");
+  assert((await me("today", "POST", { do: "page", path: "/plan/end" })).status === 400, "and only the cards' forms");
+}
+
 // ---- notifications on the phone ----
 const phone = "ab".repeat(32), subs = () => JSON.parse(s.get("watts:push") || "{}").subs || [];
 {
@@ -642,7 +699,7 @@ const phone = "ab".repeat(32), subs = () => JSON.parse(s.get("watts:push") || "{
   for (const bad of [{ token: "../x" }, { token: phone, platform: "android" }, { token: 5 }]) assert((await me("push", "POST", { do: "on", platform: "ios", ...bad })).status === 409, "only an iPhone's address");
   r = await me("push", "POST", { do: "on", platform: "ios", token: phone });
   await me("push", "POST", { do: "on", platform: "ios", token: phone });
-  assert(r.on && subs().length === 1 && subs()[0].endpoint === "apns:" + phone && (await me("settings")).groups[1].rows[0].value === "3 of 13 on", "on, once");
+  assert(r.on && subs().length === 1 && subs()[0].endpoint === "apns:" + phone && (await me("settings")).groups[1].rows.find((x) => x.name === "Notifications").value === "3 of 13 on", "on, once");
   const sent = [];
   apple = (url, init) => (sent.push({ url, ...init }), url.includes("sandbox") ? new Response(null, { status: 200 }) : Response.json({ reason: "BadDeviceToken" }, { status: 400 }));
   r = await me("push", "POST", { do: "test" });

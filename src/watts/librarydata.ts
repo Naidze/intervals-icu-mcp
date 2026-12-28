@@ -1,18 +1,19 @@
 // The workout library as data for the phone app (api.ts): the lists, a ride or run, a strength or mobility session, with
 // the facts and words of the website's pages (workoutpages.tsx, gympages.tsx).
 
-import type { Action, KitData, LibraryData, LibraryItem, SessionData, WorkoutPageData } from "./apptypes.js";
+import type { Action, BuildData, KitData, LibraryData, LibraryItem, SessionData, WorkoutPageData } from "./apptypes.js";
 import { dayLabel } from "./days.js";
-import { KIT, KITS, type Kit } from "./exercises.js";
+import { EXERCISES, hasKit, KIT, KITS, type Kit, MUSCLE, needsText } from "./exercises.js";
+import { MOVES } from "./figure/poses.js";
 import { fuelFor } from "./fuel.js";
 import { longDur, stepLines, summaryLine } from "./graph.js";
 import { graphData } from "./graphdata.js";
-import { type Body, GYM_CATS, type GymKind, type GymSession, gymItems, gymMinutes, kindText, lacks, SPORT_TEXT } from "./gym.js";
+import { type Body, GYM_CATS, type GymKind, type GymSession, gymItems, gymMinutes, kindText, lacks, OWN_ITEMS, SPORT_TEXT } from "./gym.js";
 import { followData, saveText } from "./gymfollow.js";
 import type { Weights } from "./gymlog.js";
 import { daysWith, fitText, howText, itemText, kitLine, LENGTHS as GYM_LENGTHS, sessionList, shortLength, tag, usesText } from "./gympages.js";
 import { sportOf, unitsFor, unitsOf } from "./sport.js";
-import { CAT_ZONE, haystack, LENGTHS, runKm, unitText } from "./workoutpages.js";
+import { CAT_ZONE, fold, haystack, LENGTHS, runKm, unitText } from "./workoutpages.js";
 import { aboutFor, categoriesFor, libraryFor, stepCount } from "./workouts.js";
 import { addDays } from "../util.js";
 import type { Plan, Workout } from "../types.js";
@@ -138,9 +139,33 @@ export function sessionData({ s, kit, plan, mine, picked }: { s: GymSession; kit
     how: howText(s, items),
     items: items.map((i) => ({ id: i.x.id, name: i.x.n, text: itemText(i, !!s.own, kit), ...(i.note ? { note: i.note } : {}) })),
     kit: s.own ? null : { ...kitData(kit), line: kitLine(s, items, kit) },
-    actions: s.own ? (mine ? [site("Change this session", "On the website. Days you already put it on follow.", "Edit")] : []) : [site("Make it your own", "Copy it and change anything, on the website.", "Copy")],
+    actions: s.own ? (mine ? [site("Change this session", "Days you already put it on follow.", "Edit")] : []) : [site("Make it your own", "Copy it and change anything.", "Copy")],
+    ...(s.own && mine ? { remove: { title: "Delete this session", text: "Days you already put it on keep it.", button: "Delete", sure: "It goes from your list for good.", confirm: "Delete it", send: { do: "delete" } } } : {}),
     use: { title: "Use this session", from: today, rows: [{ title: plan ? "Put on my plan" : "Add to calendar", text: usesText(plan, strength), button: plan ? "Use" : "Send", do: "put" }] },
     follow: followData(s, kit, today, picked, weights),
     save: plan ? saveText(s.kind) : "",
+  };
+}
+
+/** The session builder (buildPage in gympages.tsx). from: the library session it's a copy of. */
+export function buildData(s: GymSession, kit: Kit[] | null, from: GymSession | null, who: Body | null): BuildData {
+  const kind = s.physio ? "physio" : s.kind;
+  return {
+    state: "plan",
+    line: from ? `Copied from ${from.n}` : s.id ? kindText(s) : "Your own",
+    title: s.id ? "Edit session" : "New session",
+    def: { id: s.id, kind, n: s.n, about: s.about, own: s.own || [] },
+    kinds: s.id ? null : [{ id: "strength", name: "Strength" }, { id: "mobility", name: "Mobility" }, { id: "physio", name: "Physio" }],
+    physio: "Type the exercises the way your physio wrote them. The AI coach never changes them.",
+    save: s.id ? { title: "Save the changes", text: "Days you already put it on follow." } : { title: "Save the session", text: "Then put it on any day." },
+    most: OWN_ITEMS,
+    who,
+    library: (s.kind === "mobility" ? [true, false] : [false, true]).map((mob) => ({
+      name: mob ? "Stretches, mobility and rolling" : "Strength",
+      list: EXERCISES.filter((x) => x.mob === mob).map((x) => {
+        const muscles = MOVES[x.id].m.map((m) => MUSCLE[m]);
+        return { id: x.id, name: x.n, text: muscles.join(", ") + (hasKit(x, kit || []) ? "" : ` · needs ${needsText(x).toLowerCase()}`), side: +x.side, hold: +x.hold, kit: x.kit.length, mob: +x.mob, rep: x.rep, q: fold([x.n, ...x.aka, ...muscles].join(" ")) };
+      }),
+    })),
   };
 }

@@ -18,6 +18,8 @@ import { Week } from "../../ui/week";
 import { Debrief, Result } from "../../ui/score";
 import { Besides, OfferRow, Tip } from "../../ui/session";
 import { SportSign } from "../../ui/sign";
+import { Ask, Question } from "../../ui/ask";
+import { Story } from "../../ui/story";
 import { Credit, Head, Numbers, Score, Stats, Trouble, Wait, WorkoutFolds } from "../../ui/workout";
 import { Choice } from "../../ui/choice";
 import { Told, Without } from "../../ui/without";
@@ -82,21 +84,15 @@ function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string
   const morning = moment === "morning", before = moment === "before", after = moment === "after";
   // Putting another workout in today's place stands apart from the rows that do something small.
   const swaps = d.offers.filter((o) => o.send.do === "set"), rows = d.offers.filter((o) => o.send.do !== "set");
-  const story = d.story;
   return (
     <View style={{ paddingHorizontal: PAD }}>
       {/* Always there, so nothing jumps when it comes and goes. */}
       <View style={{ height: 24, flexDirection: "row", alignItems: "center", gap: 8 }} accessibilityLiveRegion="polite">
         {updating ? <><ActivityIndicator size="small" color={t.muted} /><T kind="small">Working out your day…</T></> : null}
       </View>
-      {story ? (
-        <Card style={{ marginBottom: 20, gap: 4, borderWidth: 0, backgroundColor: t.accent + "1a" }}>
-          <T kind="small" color={t.ink}>{story.line}</T>
-          <T kind="head">{story.title}</T>
-          <T kind="text">{story.text}</T>
-          <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}><Button main compact label={story.button} onPress={() => open(story.open)} /><Button label="No thanks" onPress={() => send(story.no)} disabled={busy} /></View>
-        </Card>
-      ) : null}
+      {d.story ? <Story of={d.story} {...act} /> : null}
+      <Ask of={d.asks?.top} {...act} />
+      <Ask of={d.asks?.test} {...act} />
       {w ? (
         <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 24, marginBottom: 20 }}>
           {([["morning", "Morning"], ["before", `Before you ${noun}`], ["after", "After"]] as const).map(([m, name]) => (
@@ -158,6 +154,9 @@ function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string
           </View>
         </View>
       ) : null}
+
+      <Ask of={d.asks?.lesson} {...act} />
+      <Question of={d.asks?.question} {...act} />
 
       {morning ? <Extras d={d} send={send} busy={busy} /> : null}
       {before && w ? (

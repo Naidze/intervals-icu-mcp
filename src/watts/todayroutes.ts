@@ -7,16 +7,16 @@ import { RUN_BUDGET_MS, aiRetryDue, checkReadiness, checkRides, dailyDue, getLif
 import { report } from "./alerts.js";
 import { DAILY, icuDue, readSnapshot, ridesCheck, snapDue } from "./visit.js";
 import { allSessions } from "./planweeks.js";
-import { firstSteps, heardOfKeys, loadTicks, lookAround, markStep, stepAction, toldOfKeys } from "./firststeps.js";
+import { lookAround, markStep, stepAction, toldOfKeys } from "./firststeps.js";
 import { loadDebrief } from "./debriefcard.js";
 import { usesGarmin } from "./account.js";
 import { getSnapshot, sameSnapshot } from "./garminready.js";
 import { getIcuSnap, sameIcuSnap } from "./icuready.js";
 import { mobilityTip } from "./gymplan.js";
 import { loadKit } from "./gym.js";
-import { dailyQuestion, learnAction, learnPage, learnSport, lessonFor, loadLearn, sawLearn, testAction, waitingTest } from "./learn.js";
-import { garminAsked, garminNews, keepWatts, learnNews, rideNews, setupNews, sleepNews, toldOfGarmin, wearNews } from "./news.js";
-import { checkYears, loadYears, newYear, sawYear, YearCard, yearsDue } from "./year.js";
+import { learnAction, learnPage, learnSport, loadLearn, sawLearn, testAction } from "./learn.js";
+import { keepWatts, toldOfGarmin } from "./news.js";
+import { checkYears, loadYears, sawYear, YearCard, yearsDue } from "./year.js";
 import { recapYear } from "./yearstats.js";
 import { loadSuggest, saveSuggest, suggestInputs } from "./suggest.js";
 import { suggestHome } from "./suggestsend.js";
@@ -27,7 +27,8 @@ import { readForm } from "../form.js";
 import { setupGuide } from "./setup.js";
 import { turnOn } from "./devices.js";
 import { noNights } from "./wear.js";
-import { HistoryCard, historyAction, loadHistory, lookHistory, lookLater, wasHere } from "./history.js";
+import { historyAction } from "./history.js";
+import { todayAsks } from "./todayasks.js";
 import { getCheckin, putCheckin } from "./checkin.js";
 import { SLEPT } from "./wear.js";
 import { setNight } from "./night.js";
@@ -63,53 +64,26 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
     // The debrief needs the trace, so it follows it while the other reads run beside them. While the day's first
     // update runs it is left out: the page reloads by itself when that's done.
     const ride = plan && allSessions(plan).some((x) => x.date === today && x.status === "done") ? getRideTrace(env, today) : null;
-    // New riders' first steps (firststeps.tsx).
-    const ticks = ctx.isOwner ? null : loadTicks(env);
-    const starting = ticks && ticks.then((s) => (s?.off ? null : s));
-    const guideFor = async (how: any) => firstSteps(ctx, await starting, { ...how, warm, today, ua: request.headers.get("user-agent") || "" }).catch(() => null);
-    const [trace, debrief, liftTrace, gsnap, icu, guide, kit, learn, test, keysTold, garminTold, newStory, history, years] = await Promise.all([
+    const icuNow = getIcuSnap(env, today);
+    const [trace, debrief, liftTrace, gsnap, icu, kit, asks, years] = await Promise.all([
       ride,
       ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
       plan && usesGarmin(owner) ? getSnapshot(env, today) : null,
-      getIcuSnap(env, today),
-      plan ? guideFor({ plan }) : null,
+      icuNow,
       // Only read when Today has stretches to offer (left out like the debrief while the first update runs).
       plan && !updating && mobilityTip(plan, today, null) ? loadKit(env).catch(() => null) : null,
-      loadLearn(env),
-      plan && !updating ? waitingTest(env, plan, today).catch(() => null) : null,
-      // Riders with a key of their own have nothing to hear.
-      ctx.claudeKey || heardOfKeys(env),
-      garminAsked(env),
-      newYear(env, today),
-      loadHistory(env),
+      todayAsks(ctx, plan, today, { icu: icuNow, warm, updating: !!updating, ua: request.headers.get("user-agent") || "" }),
       loadYears(env),
     ]);
-    // Garmin's history: looked for after the page has gone out, so the next visit can say it's there, or ask about it.
-    const here = !!owner && wasHere(await ticks);
-    if (owner && !warm && lookLater(history, here, athlete?.links) && exec?.waitUntil) exec.waitUntil(lookHistory(env, owner, athlete?.links, today).catch(() => null));
-    // The same for the years with enough training for a story (year.tsx).
+    // Looked for after the page has gone out: the years with enough training for a story (year.tsx).
     if (owner && !warm && yearsDue(years, today) && exec?.waitUntil) exec.waitUntil(checkYears(env, owner, today).catch(() => null));
-    // Garmin can be connected: before the setup guide too, unless that still has it as a step.
-    const garminNote = garminTold ? null : garminNews(ctx, await starting);
-    const historyNote = HistoryCard({ base, h: history, today, here });
-    // The year's story goes first, for everyone with enough training; whatever else asks for attention waits until it's opened or turned down.
-    const story = owner && newStory ? YearCard({ base, year: newStory }) : null;
-    const lesson = story ? null : lessonFor(learn, plan, today, athlete), tested = story ? null : test;
-    // ... or what's new since an earlier rider joined (news.tsx), when nothing else asks for attention.
-    const news = (how: any) => (owner && !lesson && !tested ? rideNews(ctx, how) || wearNews(ctx, icu) || sleepNews(ctx, icu) || learnNews(ctx, learn) || (keysTold ? null : setupNews(ctx)) : null);
-    // The question of the day comes last: only when nothing else is there to read or answer.
-    const daily = (sport: "ride" | "run", other: unknown) => (lesson || tested || other || updating ? null : dailyQuestion(learn, sport, ctx.thr, today));
+    const story = asks.year ? YearCard({ base, year: asks.year }) : null;
     if (!plan) {
-      const st = await loadSuggest(env);
-      if (st.prefs && owner) {
-        const top = story || garminNote || historyNote || (await guideFor({ prefs: st.prefs })) || news({ prefs: st.prefs });
-        return suggestHome({ ...ctx, lesson, daily: daily(learnSport(null, st.prefs.sport).own, top), guide: top }, st, today);
-      }
-      return noPlanHome(base, athlete, ctx.ftp, !owner, owner && (await starting) ? await lookAround(owner, today) : null, story);
+      if (asks.st?.prefs && owner) return suggestHome({ ...ctx, lesson: asks.lesson, daily: asks.daily, guide: story || asks.top }, asks.st, today);
+      return noPlanHome(base, athlete, ctx.ftp, !owner, owner && asks.starting ? await lookAround(owner, today) : null, story);
     }
-    const top = story || garminNote || historyNote || guide || news({ plan });
-    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, icu, guide: top, kit, lesson, tested, daily: daily(learnSport(plan, undefined).own, top) }, plan, today);
+    const res = homeWithPlan({ ...ctx, trace, debrief, liftTrace, updating, gsnap, icu, guide: story || asks.top, kit, lesson: asks.lesson, tested: asks.tested, daily: asks.daily }, plan, today);
     return bg && !updating && (ridesCheckDue(plan) || readyCheckDue(plan, today, owner)) ? ridesCheck(res, base, true) : res;
   }
   // Lessons for riders new to all this, and what a test found (learn.tsx).

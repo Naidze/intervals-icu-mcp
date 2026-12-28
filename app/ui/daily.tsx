@@ -3,6 +3,7 @@ import { Pressable, View } from "react-native";
 import type { DailyData, Send } from "../../src/watts/apptypes";
 import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
+import { Ask, Question } from "./ask";
 import { CheckIn } from "./checkin";
 import { Choice } from "./choice";
 import { HeroGraph } from "./graph";
@@ -10,6 +11,7 @@ import { Button, Flash, Heading, PAD, Section, T } from "./parts";
 import { Ring } from "./ring";
 import { OfferRow, Session, Tip } from "./session";
 import { SportSign } from "./sign";
+import { Story } from "./story";
 import { Head, Stats, Trouble, WorkoutFolds } from "./workout";
 
 export function Daily({ d, send, busy, trouble }: { d: DailyData; send: (s: Send) => void; busy: boolean; trouble: string }) {
@@ -23,6 +25,8 @@ export function Daily({ d, send, busy, trouble }: { d: DailyData; send: (s: Send
   ) : null;
   return (
     <View style={{ paddingHorizontal: PAD, paddingTop: 20 }}>
+      {d.story ? <Story of={d.story} {...act} /> : null}
+      <Ask of={d.asks?.top} {...act} />
       {d.message ? <View style={{ marginBottom: 20, marginHorizontal: d.message.bad ? -PAD : 0 }}>{d.message.bad ? <Trouble text={d.message.text} onClose={() => {}} /> : <Flash>{d.message.text}</Flash>}</View> : null}
       {d.ask ? checkin : null}
       {d.head.open ? <Pressable onPress={() => go(d.head.open!)} accessibilityRole="link" style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>{head}</Pressable> : head}
@@ -49,6 +53,8 @@ export function Daily({ d, send, busy, trouble }: { d: DailyData; send: (s: Send
           </View>
         </Section>
       ) : null}
+      <Ask of={d.asks?.lesson} {...act} />
+      <Question of={d.asks?.question} {...act} />
       {d.tip ? <Tip title={d.tip.title} of={d.tip.card} {...act} /> : null}
       {d.done.length ? (
         <Section style={{ marginTop: 24, paddingTop: 20 }}>

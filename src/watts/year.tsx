@@ -20,6 +20,7 @@ import { cardText, yearCards } from "./yearcards.js";
 import { BEFORE_FIELDS, FIELDS, MIN_SESSIONS, dayGraph, isRide, recapYear, yearStats } from "./yearstats.js";
 import { YEAR_JS } from "./yearstory.js";
 import { yearType } from "./yeartype.js";
+import type { YearData } from "./apptypes.js";
 import type { Env } from "../types.js";
 
 const num = (v: number) => Math.round(v).toLocaleString("en-GB");
@@ -79,25 +80,25 @@ export function YearCard({ base, year }: { base: string; year: number }) {
   );
 }
 
-const answer = (o: unknown) => Response.json(o, { headers: { "cache-control": "no-store" } });
-
 /** GET /year/<yyyy>/cards: the story as { cards }, or { error } in words. */
-export async function yearStory({ env, owner, athlete }: any, year: number, today: string) {
-  const down = () => answer({ error: "Intervals.icu couldn't be reached. Try again in a minute." });
-  if (!owner) return down();
+export const yearStory = async (ctx: any, year: number, today: string) => Response.json(await readStory(ctx, year, today), { headers: { "cache-control": "no-store" } });
+const DOWN = "Intervals.icu couldn't be reached. Try again in a minute.";
+/** few: a year without enough training, which trying again won't change. */
+export async function readStory({ env, owner, athlete }: any, year: number, today: string): Promise<{ cards: YearData["cards"] } | { error: string; few?: true }> {
+  if (!owner) return { error: DOWN };
   const last = today < `${year}-12-31` ? today : `${year}-12-31`;
   const acts = (y: number, to: string, fields: string) => withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${y}-01-01&newest=${to}&fields=${fields}`), 20000, "activities").catch(() => null);
   const [list, before] = await Promise.all([acts(year, last, FIELDS), acts(year - 1, `${year - 1}${last.slice(4)}`, BEFORE_FIELDS)]);
-  if (!Array.isArray(list)) return down();
+  if (!Array.isArray(list)) return { error: DOWN };
   // Watts only for riders who have them everywhere or chose them: the rest know their training by heart rate.
   const watts = athlete?.hasMeter !== false && !(athlete?.rideBy === "hr" && !athlete?.meterIn);
   const y = yearStats(list, year, today, { before, watts });
-  if (!y) return answer({ error: `There's not enough training in Intervals.icu for ${year} to look back on.` });
+  if (!y) return { error: `There's not enough training in Intervals.icu for ${year} to look back on.`, few: true };
   if (year === recapYear(today)) await sawYear(env, year).catch(() => {});
   const b = y.best;
   const streams = b?.id ? await withTimeout(intervals(owner.cred, `/activity/${encodeURIComponent(b.id)}/streams?types=${b.ftp ? "watts," : ""}heartrate`), 8000, "best day").catch(() => null) : null;
   const cards = yearCards(y, yearType(list, y, today, watts), b && dayGraph(streams, b.ftp, (p) => zoneIn(p, "ride")));
-  return answer({ cards: cards.map((c) => ({ ...c, say: cardText(c) })) });
+  return { cards: cards.map((c) => ({ ...c, say: cardText(c) })) };
 }
 
 /** The player. The year on offer goes back to Progress, the others to Past years (or to where the rider came from). */
@@ -180,9 +181,16 @@ function fullYears(list: any, last: number): PastYear[] {
 /** The finished ones. */
 export const pastYears = (list: any, today: string) => fullYears(list, Number(today.slice(0, 4)) - 1);
 
-export async function pastYearsPage({ base, owner }: any, today: string) {
+/** The past years as rows, or why there are none. */
+export async function pastRows({ owner }: any, today: string) {
   const list = owner ? await intervals(owner.cred, `/athlete/0/activities?oldest=2000-01-01&newest=${Number(today.slice(0, 4)) - 1}-12-31&fields=type,start_date_local,moving_time,distance`).catch(() => null) : null;
-  const years = pastYears(list, today);
+  return {
+    rows: pastYears(list, today).map((y) => ({ title: String(y.year), sub: [`${num(y.hours)} h`, ...(y.km >= 1 ? [`${num(y.km)} km`] : []), `${num(y.sessions)} sessions`].join(" · "), button: "Open", path: `/year/${y.year}` })),
+    none: list ? "No past years yet. Each year shows up here once it's over, if Intervals.icu has training from it." : DOWN,
+  };
+}
+export async function pastYearsPage(ctx: any, today: string) {
+  const { base } = ctx, { rows, none } = await pastRows(ctx, today);
   return wattsPage(
     base,
     "Past years",
@@ -191,13 +199,7 @@ export async function pastYearsPage({ base, owner }: any, today: string) {
         ← Progress
       </a>
       <h1>Past years</h1>
-      {years.length ? (
-        years.map((y) => (
-          <ActRow title={String(y.year)} sub={[`${num(y.hours)} h`, ...(y.km >= 1 ? [`${num(y.km)} km`] : []), `${num(y.sessions)} sessions`].join(" · ")} button="Open" label={`Open your ${y.year}`} href={`${base}/year/${y.year}`} />
-        ))
-      ) : (
-        <p class="note">{list ? "No past years yet. Each year shows up here once it's over, if Intervals.icu has training from it." : "Intervals.icu couldn't be reached. Try again in a minute."}</p>
-      )}
+      {rows.length ? rows.map(({ path, ...x }) => <ActRow {...x} label={`Open your ${x.title}`} href={base + path} />) : <p class="note">{none}</p>}
     </div>,
     { active: "/progress" }
   );

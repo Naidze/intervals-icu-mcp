@@ -1,6 +1,5 @@
 // The parts of a form (FormPart in src/watts/apptypes.ts), in the sizes of the website's goal page.
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import Svg, { Path } from "react-native-svg";
 import type { FormPart, When } from "../../src/watts/apptypes";
 import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
@@ -10,6 +9,7 @@ import { Line, Option } from "./option";
 import { ActionRow, Card, Section, T } from "./parts";
 import { Select } from "./select";
 import { Sideways } from "./sideways";
+import { Tick } from "./tick";
 import { useWidth } from "./width";
 
 export type Values = Record<string, string>;
@@ -59,15 +59,7 @@ function Part({ p, values, set }: { p: FormPart } & Fill) {
       const flip = (x: string) => { if (!on.delete(x)) on.add(x); set(p.name, p.options.map((o) => o.value).filter((v) => on.has(v)).join(",")); };
       return (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-          {p.options.map((o) => {
-            const yes = on.has(o.value), c = t.zones[4];
-            return (
-              <Pressable key={o.value} onPress={() => flip(o.value)} accessibilityRole="checkbox" accessibilityState={{ checked: yes }} accessibilityLabel={o.title} style={({ pressed }) => [styles.tick, { borderColor: yes ? c : t.line, backgroundColor: yes ? c + "1a" : undefined, opacity: pressed ? 0.6 : 1 }]}>
-                <View style={[styles.box, { borderColor: yes ? t.accent : t.muted, backgroundColor: yes ? t.accent : undefined }]}>{yes ? <Svg width={9} height={7} viewBox="0 0 13 10"><Path d="M1.5 5l3.5 3.5L11.5 1.5" fill="none" stroke={t.accentInk} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" /></Svg> : null}</View>
-                <T kind="strong" style={{ fontSize: 14, lineHeight: 21 }}>{o.title}</T>
-              </Pressable>
-            );
-          })}
+          {p.options.map((o) => <Tick key={o.value} name={o.title} on={on.has(o.value)} onPress={() => flip(o.value)} />)}
         </View>
       );
     }
@@ -131,7 +123,5 @@ function Share({ p, value, onPick }: { p: Extract<FormPart, { kind: "share" }>; 
 }
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 16 },
-  tick: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1 },
-  box: { width: 13, height: 13, borderRadius: 3, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   input: { minHeight: 46, borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, fontSize: 16 },
 });

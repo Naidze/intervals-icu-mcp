@@ -5,7 +5,7 @@ import { SvgXml } from "react-native-svg";
 import type { Field, Send, Setting } from "../../src/watts/apptypes";
 import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
-import { ActionRow, Button, Section, T } from "./parts";
+import { ActionRow, Button, Chevron, Section, T } from "./parts";
 import { Line, Option } from "./option";
 import { Select } from "./select";
 import { still } from "./stills";
@@ -16,6 +16,8 @@ interface Act {
   busy: boolean;
   /** Starts connecting Garmin. */
   garmin: () => void;
+  /** The brand of the device guide to open, "dev-garmin". */
+  part?: string;
 }
 
 export const Settings = ({ of, ...act }: { of: Setting[] } & Act) => (
@@ -23,11 +25,11 @@ export const Settings = ({ of, ...act }: { of: Setting[] } & Act) => (
   <View>{of.map((s, i) => <View key={i + s.kind} style={{ marginTop: i && !(s.kind === "row" && of[i - 1].kind === "row") ? 12 : 0 }}><One s={s} first={!i} {...act} /></View>)}</View>
 );
 
-function One({ s, first, send, busy, garmin }: { s: Setting; first: boolean } & Act) {
+function One({ s, first, send, busy, garmin, part }: { s: Setting; first: boolean } & Act) {
   const t = useTheme(), go = useGo();
   switch (s.kind) {
     case "note":
-      return <T kind="small" color={s.ink ? t.ink : undefined}><Line of={s} /></T>;
+      return <T kind="small" color={s.tone === "good" ? t.accent : s.tone === "bad" ? t.err : s.ink ? t.ink : undefined}><Line of={s} /></T>;
     case "choice":
       return (
         <View accessibilityRole="radiogroup" style={{ gap: 8 }}>
@@ -47,7 +49,7 @@ function One({ s, first, send, busy, garmin }: { s: Setting; first: boolean } & 
     case "zones":
       return <Zones key={JSON.stringify(s.rows.map((r) => r.of.map((x) => x.value)))} s={s} send={send} busy={busy} />;
     case "row":
-      return <Row s={s} first={first} send={send} busy={busy} />;
+      return <Row s={s} first={first} send={send} busy={busy} garmin={garmin} />;
     case "garmin":
       return (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 4 }}>
@@ -78,14 +80,19 @@ function One({ s, first, send, busy, garmin }: { s: Setting; first: boolean } & 
           {s.of.map((x, i) => <View key={i} style={{ flexDirection: "row", gap: 8 }}><T kind="strong" color={t.muted} style={{ width: 18 }}>{i + 1}.</T><T kind="text" style={{ flex: 1 }}><Line of={x} /></T></View>)}
         </View>
       );
+    case "button":
+      return <View style={{ alignItems: "flex-start" }}><Button main compact label={s.label} onPress={() => { if (s.send) send(s.send); go(s.open); }} /></View>;
+    case "guide":
+      return <Guide of={s.of} send={send} busy={busy} garmin={garmin} part={part} />;
     default:
       return null; // from a newer server
   }
 }
 
-function Row({ s, first, send, busy }: { s: Extract<Setting, { kind: "row" }>; first: boolean; send: Act["send"]; busy: boolean }) {
+function Row({ s, first, send, busy, garmin }: { s: Extract<Setting, { kind: "row" }>; first: boolean } & Act) {
   const go = useGo(), [open, setOpen] = useState(false);
   const press = () => {
+    if (s.inside) return setOpen(!open);
     if (s.open) return go(s.open);
     const it = () => { if (s.send) send(s.send); };
     if (s.ask) Alert.alert(s.ask.title, s.ask.text, [{ text: "Cancel", style: "cancel" }, { text: s.button, style: "destructive", onPress: it }]);
@@ -93,7 +100,26 @@ function Row({ s, first, send, busy }: { s: Extract<Setting, { kind: "row" }>; f
   };
   const button = <Button label={s.button} name={s.label || `${s.button}: ${s.title}`} main={s.main} compact onPress={press} disabled={busy} />;
   const side = s.form ? <View style={{ flexDirection: "row", gap: 12 }}><Button label={s.form.folded || s.form.button} name={`${s.form.folded || s.form.button}: ${s.title}`} compact onPress={() => setOpen(!open)} disabled={busy} />{button}</View> : button;
-  return <View><ActionRow bare={first} title={s.title} text={s.text} side={side} />{s.form && open ? <View style={{ paddingTop: 12 }}><Form s={{ ...s.form, folded: undefined }} send={send} busy={busy} /></View> : null}</View>;
+  return <View><ActionRow bare={first} title={s.title} text={s.text} side={side} />{s.form && open ? <View style={{ paddingTop: 12 }}><Form s={{ ...s.form, folded: undefined }} send={send} busy={busy} /></View> : null}{s.inside && open ? <View style={{ paddingBottom: 12 }}><Settings of={s.inside} send={send} busy={busy} garmin={garmin} /></View> : null}</View>;
+}
+
+/** How to connect each brand, one open at a time. */
+function Guide({ of, part, ...act }: { of: Extract<Setting, { kind: "guide" }>["of"] } & Act) {
+  const t = useTheme(), [open, setOpen] = useState(part || "");
+  return (
+    <View>
+      {of.map((d) => (
+        <Section key={d.id} style={{ paddingVertical: 0 }}>
+          <Pressable onPress={() => setOpen(open === d.id ? "" : d.id)} accessibilityRole="button" accessibilityLabel={`${d.name}, ${d.text}`} accessibilityState={{ expanded: open === d.id }} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 50, opacity: pressed ? 0.6 : 1 })}>
+            <T kind="strong" style={{ flex: 1, fontSize: 16 }}>{d.name}</T>
+            <T kind="small" color={d.on ? t.accent : undefined} style={d.on ? { fontWeight: "600" } : undefined}>{d.text}</T>
+            <Chevron up={open === d.id} color={t.muted} />
+          </Pressable>
+          {open === d.id ? <View style={{ paddingBottom: 16 }}><Settings of={d.inside} {...act} /></View> : null}
+        </Section>
+      ))}
+    </View>
+  );
 }
 
 /** Man or woman, drawn. */

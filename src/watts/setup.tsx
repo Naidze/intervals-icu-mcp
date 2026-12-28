@@ -33,9 +33,10 @@ var typed=[].some.call(s.querySelectorAll("input:not([type=hidden])"),function(i
 if(typed)return;location.replace(location.pathname+"?back="+Date.now()+"#"+at)});
 var d=location.hash.indexOf("#dev-")===0&&document.getElementById(location.hash.slice(1));if(d&&d.dataset.on&&/[?]back=/.test(location.search))location.replace("#connect")})()`;
 
-export async function setupGuide({ env, base, url, owner, athlete, isOwner, claudeKey }: any, today: string, ua: string) {
-  // Riders come back here right after changing something in Intervals.icu: read it again, not the hourly copy.
-  const again = url.searchParams.has("back") || url.searchParams.has("on");
+export const SETUP_TITLE = "Set up Watts Next", SETUP_SUB = "Two things are needed. The rest is optional and can wait.";
+
+/** Everything the guide goes by, looked up when it opens. ua: the browser, "app" in the phone app. */
+export async function openSetup({ env, base, owner, athlete, isOwner, claudeKey }: any, today: string, ua: string, again: boolean) {
   const [fresh, seen, push, start, plan, apps, received] = await Promise.all([
     owner && Date.now() - (athlete?.at || 0) > (again ? 3e3 : 60e3) ? withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null) : null,
     owner ? lookAround(owner, today) : null,
@@ -62,12 +63,18 @@ export async function setupGuide({ env, base, url, owner, athlete, isOwner, clau
   const sport = plan ? null : (await loadSuggest(env).catch(() => null))?.prefs?.sport;
   const steps = setupSteps({ base, owner, athlete: a, claudeKey, canGarmin: garminOffered(env, owner), start, plan, sport, push, ua, history });
   if (connected) steps[0].done = true;
-  // What's inside each step; the others show their text and button.
+  const older = history?.depth !== "short" ? null : history.pasted ? "coming" as const : history.asked ? "asked" as const : "open" as const;
+  return { a, start, steps, open: nextStep(steps)?.id, seen, older, history, push, received, sends, arrives, noOut, speed, on };
+}
+type Setup = Awaited<ReturnType<typeof openSetup>>;
+
+/** What's inside each step; the others show their text and button. The app draws Garmin, the key and the phone its own way. */
+export function stepInside({ env, base, owner, isOwner, claudeKey }: any, { a, steps, history, push, received, sends, arrives, noOut, speed, on }: Setup, page: { url: URL; today: string; ua: string } | null): Partial<Record<string, Child>> {
   const inside: Partial<Record<string, Child>> = {
     device: (
       <>
         <p>Watts Next talks to your watch, bike computer and training apps through Intervals.icu. Connect everything you use there: rides and sleep come in, and your workouts go out.</p>
-        <TurnOnFlash url={url} />
+        {page ? <TurnOnFlash url={page.url} /> : null}
         <TurnOnRows base={base} links={a?.links} athlete={a} back="setup" />
         {sends.length ? (
           <p class="ok">Your workouts already go to {sends.join(", ")}.</p>
@@ -90,24 +97,38 @@ export async function setupGuide({ env, base, url, owner, athlete, isOwner, clau
       </>
     ),
     history: history ? <HistoryStep base={base} h={history} /> : undefined,
-    garmin: garminOffered(env, owner) ? <GarminConnect base={base} owner={owner} got={received} today={today} url={url} back="setup" /> : undefined,
-    claude: <ClaudeCard base={base} url={url} use={null} claudeKey={claudeKey} isOwner={isOwner} showUse={false} back="setup" />,
-    phone: (
+    garmin: page && garminOffered(env, owner) ? <GarminConnect base={base} owner={owner} got={received} today={page.today} url={page.url} back="setup" /> : undefined,
+    claude: page ? <ClaudeCard base={base} url={page.url} use={null} claudeKey={claudeKey} isOwner={isOwner} showUse={false} back="setup" /> : undefined,
+    phone: page ? (
       <>
         <p>
-          <PhoneText ua={ua} />
+          <PhoneText ua={page.ua} />
         </p>
         <ActRow title="Notifications" sub={push?.subs.length ? "On" : "Off"} button="Open" href={`${base}/settings#notifications`} />
       </>
-    ),
+    ) : undefined,
   };
-  const open = nextStep(steps)?.id;
+  for (const p of steps)
+    inside[p.id] ||= (
+      <>
+        <p>{p.text}</p>
+        {p.go && !p.done ? <p>{p.go}</p> : null}
+      </>
+    );
+  return inside;
+}
+
+export async function setupGuide(ctx: any, today: string, ua: string) {
+  const { base, url } = ctx;
+  // Riders come back here right after changing something in Intervals.icu: read it again, not the hourly copy.
+  const now = await openSetup(ctx, today, ua, url.searchParams.has("back") || url.searchParams.has("on")), inside = stepInside(ctx, now, { url, today, ua });
+  const { a, start, steps, open, seen, older } = now;
   return wattsPage(
     base,
     "Set up",
     <div class="tday learn setup">
-      <h1>Set up Watts Next</h1>
-      <p class="sub">Two things are needed. The rest is optional and can wait.</p>
+      <h1>{SETUP_TITLE}</h1>
+      <p class="sub">{SETUP_SUB}</p>
       <StepsDone steps={steps} />
       <section>
         {steps.map((p, i) => (
@@ -120,12 +141,7 @@ export async function setupGuide({ env, base, url, owner, athlete, isOwner, clau
               </b>
             </summary>
             <div class="lsn-in">
-              {inside[p.id] || (
-                <>
-                  <p>{p.text}</p>
-                  {p.go && !p.done ? <p>{p.go}</p> : null}
-                </>
-              )}
+              {inside[p.id]}
               {start && !start.off && !p.done && !p.waits ? (
                 <form class="fs-tick" method="post" action={`${base}/first-steps`}>
                   <input type="hidden" name="back" value="setup" />
@@ -138,7 +154,7 @@ export async function setupGuide({ env, base, url, owner, athlete, isOwner, clau
           </details>
         ))}
       </section>
-      {seen ? <SeenRows base={base} athlete={a} seen={seen} older={history?.depth !== "short" ? null : history.pasted ? "coming" : history.asked ? "asked" : "open"} /> : null}
+      {seen ? <SeenRows base={base} athlete={a} seen={seen} older={older} /> : null}
       <script dangerouslySetInnerHTML={{ __html: OPEN_JS }} />
       <script dangerouslySetInnerHTML={{ __html: BACK_JS }} />
     </div>,

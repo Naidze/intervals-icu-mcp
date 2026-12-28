@@ -1,5 +1,5 @@
 // Everything the app asks the server (src/watts/api.ts).
-import type { ChatData, DailyData, DayData, ExerciseData, FormPage, FormSent, LibraryData, NoToday, PageData, PlanData, PushData, SeasonData, Send, SessionData, SettingsData, TodayData, WorkoutPageData } from "../../src/watts/apptypes";
+import type { BuildData, BuildDef, Built, ChatData, DailyData, DayData, ExerciseData, FormPage, FormSent, LearnData, LibraryData, NoToday, PageData, PlanData, PushData, SeasonData, Send, SessionData, SettingsData, SetupData, ShareData, TodayData, WorkoutPageData, YearData, YearsData } from "../../src/watts/apptypes";
 
 export const SITE = "https://watts-next.cc";
 const API = SITE + "/api/v1/";
@@ -47,6 +47,8 @@ export const getForm = (token: string, id: string) => ask<FormPage | NoToday>("f
 /** The AI coach takes up to a minute to build a plan. */
 export const sendForm = (token: string, id: string, values: Record<string, string>) => ask<FormSent | NoToday>("form/" + id, token, "POST", values, 100000);
 export const getSettings = (token: string) => ask<SettingsData | NoToday>("settings", token);
+export const getSetup = (token: string) => ask<SetupData | NoToday>("setup", token);
+export const getLearn = (token: string, sport: string) => ask<LearnData | NoToday>("learn" + (sport && "?s=" + sport), token);
 /** page: "readiness", "progress" or "profile?s=run". */
 export const getPage = (token: string, page: string) => ask<PageData | NoToday>(page, token);
 export const getPush = (token: string) => ask<PushData | NoToday>("push", token);
@@ -54,6 +56,14 @@ export const getExercise = (token: string, id: string) => ask<ExerciseData | NoT
 export const getLibrary = (token: string, sport: string) => ask<LibraryData | NoToday>("library?s=" + sport, token);
 export const getWorkout = (token: string, id: string) => ask<WorkoutPageData | NoToday>("workout/" + id, token);
 export const getSession = (token: string, id: string) => ask<SessionData | NoToday>("session/" + id, token);
+export const deleteSession = (token: string, id: string) => ask<{ state: "gone"; text: string } | NoToday>("session/" + id, token, "POST", { do: "delete" });
+/** id "": a new one, of that kind. */
+export const getBuild = (token: string, id: string, kind: string) => ask<BuildData | NoToday>(id ? "build/" + id : "build?s=" + kind, token);
+export const saveBuild = (token: string, def: BuildDef) => ask<Built | NoToday>("build", token, "POST", { def });
+/** id "": the planned one. */
+export const getShare = (token: string, date: string, id: string) => ask<ShareData | NoToday>(`share/${date}${id ? "/" + id : ""}`, token);
+export const getYears = (token: string) => ask<YearsData | NoToday>("years", token);
+export const getYear = (token: string, year: string) => ask<YearData | NoToday>("year/" + year, token);
 export const change = <T>(path: string, token: string, send: Send) => ask<T | NoToday>(path, token, "POST", send);
 export const getCoach = (token: string) => ask<ChatData | NoToday>("coach", token);
 export interface Message { text: string; cid: string; photo?: string; thumb?: string; retry?: boolean }

@@ -48,8 +48,16 @@
         "expo-image-picker",
         {
           "cameraPermission": "Take a photo of a workout on a whiteboard or in your notes, and the coach puts it on your plan.",
-          "photosPermission": "Pick a photo of a workout, and the coach puts it on your plan.",
+          "photosPermission": "Pick a photo of a workout for the coach, or one to put your training on and share.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": false,
+          "savePhotosPermission": "Save the pictures of your training to your photos.",
+          "granularPermissions": []
         }
       ]
     ],

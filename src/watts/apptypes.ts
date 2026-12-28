@@ -149,6 +149,7 @@ export interface TodayData {
   change?: string;
   instead?: { text: string; options: { sign: Sign; name: string; send: Send }[] } | null;
   story?: { line: string; title: string; text: string; button: string; open: string; no: Send } | null;
+  asks?: Asks;
   week: { title: string; text: string; days: { date: string; day: string; number: number; name: string; text: string; sign: Sign; height: number; zone: number; done: boolean; missed: boolean; today: boolean; past: boolean; /** What else the day holds, how many. */ more?: number; score?: string; tone?: string }[] } | null;
   goal: { name: string; text: string; left: string };
 }
@@ -158,12 +159,88 @@ export interface NoToday {
   state: "signedout" | "consent" | "waiting" | "none";
   text: string;
   /** Without a plan: the ways to start, as on the website's first page. */
-  start?: { title: string; text: string; ways: { bold: string; text: string; button: string; open: string }[] };
+  start?: { title: string; text: string; ways: { bold: string; text: string; button: string; open: string }[]; /** A new rider: what to set up first. */ card?: AppCard };
+}
+
+// ---------- what Today asks or tells beside the day itself ----------
+
+export interface CardAction { label: string; /** quiet: words only. */ kind: "main" | "plain" | "quiet"; name?: string; /** With both: done first, then opened. */ send?: Send; open?: string }
+/** A card on Today: the next step of the setup guide, news, a lesson, what a test found. */
+export interface AppCard {
+  /** On the cards' own colour, not the accent's. */
+  plain: boolean;
+  eyebrow?: string;
+  title: string;
+  /** Across from the title. */
+  top?: CardAction;
+  progress?: Progress;
+  /** "Next: Connect your devices" */
+  next?: string;
+  big?: string;
+  lines: (Marked & { bad?: boolean })[];
+  link?: { text: string; open: string };
+  rows?: { title: string; text: string; action: CardAction }[];
+  actions: CardAction[];
+}
+export interface Progress { done: number; of: number; text: string }
+/** top: first on the page, one at a time. test: after it. lesson, question: under the day's note. */
+export interface Asks { top?: AppCard | null; test?: AppCard | null; lesson?: AppCard | null; question?: { quiz: Quiz; link: { text: string; open: string }; off: CardAction; done: Send } | null }
+/** Questions, asked one after the other; the answers in the order they're shown. */
+export interface Quiz { name: string; /** Short answers side by side. */ across?: boolean; of: { facts?: string; q: string; a: { text: string; say: string; right: boolean }[] }[] }
+export interface Seen { title: string; rows: { ok: boolean; title: string; text: string; button?: string; open?: string }[] }
+
+/** GET /api/v1/setup: the setup guide (setup.tsx). */
+export interface SetupData {
+  state: "plan";
+  title: string;
+  text: string;
+  progress: Progress;
+  /** at: what a link to it is called ("/setup#history"). open: the one to start with. */
+  steps: { id: string; at: string; title: string; text: string; done: boolean; open: boolean; inside: Setting[]; skip?: { label: string; send: Send } }[];
+  seen: Seen | null;
+  said?: { id: string; text: string; bad?: boolean };
+}
+
+// ---------- lessons ----------
+
+export interface LearnZone { name: string; feel: string; trains: string; range: string; /** Its colour, 1 to 7. */ c: number }
+/** A part of a lesson: a sentence, something to try, questions. An app that doesn't know a kind leaves it out. */
+export type LearnPart =
+  | ({ kind: "text" } & Marked)
+  | { kind: "talk"; title: string; steps: { say: string; name: string; text: string; ok: boolean }[]; at: number }
+  | { kind: "zones"; title: string; tabs: { name: string; sets: { name: string; zones: LearnZone[] }[]; at: number; notes: Marked[] }[] }
+  | { kind: "test"; title: string; parts: { name: string; text: string; bars: { secs: number; high: number }[] }[] }
+  /** tops: where each zone ends, as a share of the number; null for the last. For pace they are speeds, and the number is seconds per km. */
+  | { kind: "threshold"; title: string; name: string; by: "power" | "hr" | "pace"; unit: string; now: number; min: number; max: number; tops: (number | null)[]; colours: number[]; note: string }
+  /** of: how hard easy, steady and hard are, as a share of threshold. */
+  | { kind: "tss"; title: string; of: number[] }
+  | { kind: "rest"; title: string; note: string }
+  | ({ kind: "quiz" } & Quiz)
+  /** line: from 0 to 1; dash: where the threshold is. parts: from and how wide, 0 to 1. */
+  | { kind: "ride"; tag: string; title: string; label: string; line: number[]; dash: number; parts: { x: number; wide: number }[]; foot: string[] }
+  /** start: each day 0 rest, 1 easy, 2 hard. tss: of each. fit: where fitness and tiredness start. */
+  | { kind: "week"; title: string; start: number[]; tss: number[]; fit: number; note: string }
+  | { kind: "guess"; title: string; clues: { text: string; zone: number }[]; zones: LearnZone[] };
+
+/** GET /api/v1/learn?s=ride | run: the lessons and practice (learn.tsx). */
+export interface LearnData {
+  state: "plan";
+  title: string;
+  text: string;
+  allDone: string;
+  sport: "ride" | "run";
+  groups: { title: string; lessons: { id: string; title: string; done: boolean; parts: LearnPart[] }[] }[];
+  /** icon: the path of a drawing, 16 wide. */
+  practice: { title: string; text: string; of: { id: string; title: string; icon: string; parts: LearnPart[] }[] };
+  today: { title: string; text: string; button: string; send: Send };
 }
 
 /** Today for a rider without a plan, on daily suggestions (suggestdata.ts). */
 export interface DailyData {
   state: "daily";
+  /** Your year's story, as on Today with a plan. */
+  story?: TodayData["story"];
+  asks?: Asks;
   /** For an app that doesn't know this screen yet. */
   text: string;
   date: string;
@@ -410,8 +487,8 @@ export interface ChatData {
 export interface SettingsData {
   state: "plan";
   who: string;
-  /** inside: what the row opens to in the app; an app that doesn't know it opens `open`. id: open: "/settings#id" comes here. */
-  groups: { title: string; sub?: string; rows: { name: string; value?: string; tone?: "good" | "warn"; text?: string; button?: string; open: string; id?: string; inside?: Setting[] }[] }[];
+  /** send: what its button does, in an app that knows it. inside: what the row opens to in the app; an app that doesn't know it opens `open`. id: open: "/settings#id" comes here. */
+  groups: { title: string; sub?: string; rows: { name: string; value?: string; tone?: "good" | "warn"; text?: string; button?: string; send?: Send; open: string; id?: string; inside?: Setting[] }[] }[];
   /** Under Account, below signing out on this phone. */
   account?: Setting[];
   /** What came of a change, for the row with this id ("account": the account). */
@@ -427,18 +504,22 @@ export interface Marked { text: string; bold?: string[]; links?: { text: string;
 /** A part of an opened setting. `send` goes back as it is, with a form's fields added. An app that doesn't know a kind
  *  leaves it out. */
 export type Setting =
-  | ({ kind: "note"; ink?: boolean } & Marked)
+  | ({ kind: "note"; ink?: boolean; tone?: "good" | "bad" } & Marked)
   | { kind: "choice"; title?: string; options: { name: string; text?: string; on: boolean; off?: boolean; send: Send; /** Drawn as the athlete, "man". */ body?: "man" | "woman" }[]; /** Side by side. */ across?: boolean }
   | { kind: "pick"; label: string; options: { name: string; on: boolean; off?: boolean; send: Send }[] }
   /** note: between the fields and the foot. foot: beside the button; without it the button stands beside the fields. folded: opens with this button. */
   | { kind: "form"; fields: Field[]; note?: string; foot?: string; button: string; send: Send; folded?: string }
   | { kind: "zones"; heads: string[]; rows: { name: string; title: string; text?: string; of: { name: string; value: number; label: string }[] }[]; foot: string; button: string; send: Send }
-  /** ask: what to confirm first. form: what its folded button, beside this one, opens below. */
-  | { kind: "row"; title: string; text?: string; button: string; label?: string; send?: Send; open?: string; main?: boolean; ask?: { title: string; text?: string }; form?: Extract<Setting, { kind: "form" }> }
+  /** ask: what to confirm first. form: what its folded button, beside this one, opens below. inside: what its own button opens. */
+  | { kind: "row"; inside?: Setting[]; title: string; text?: string; button: string; label?: string; send?: Send; open?: string; main?: boolean; ask?: { title: string; text?: string }; form?: Extract<Setting, { kind: "form" }> }
   /** connect: starts at Garmin (/garmin/app). */
   | { kind: "garmin"; title: string; text: string; connect?: string }
   | { kind: "devices"; of: { name: string; /** An SVG drawing in the text's colour. */ icon?: string; when?: string; text: string }[] }
-  | { kind: "steps"; of: Marked[] };
+  | { kind: "steps"; of: Marked[] }
+  /** Opens a page; send: what the server should know about that. */
+  | { kind: "button"; label: string; open: string; send?: Send }
+  /** The device guide: a brand opens to its steps, one at a time. */
+  | { kind: "guide"; of: { id: string; name: string; text: string; on: boolean; inside: Setting[] }[] };
 
 /** GET /api/v1/push: the coach's messages, on this phone and which ones. */
 export interface PushData {
@@ -542,8 +623,10 @@ export interface SessionData {
   /** id: "" for one the rider typed in. */
   items: { id: string; name: string; text: string; note?: string }[];
   kit: (KitData & { line: string }) | null;
-  /** On the website: copying it, changing it. */
+  /** Copying it, changing it. */
   actions: Action[];
+  /** The rider's own one: off their list. */
+  remove?: { title: string; text: string; button: string; sure: string; confirm: string; send: Send };
   use: UseData;
   follow: FollowData;
   /** Under Save at the end of it. */
@@ -640,3 +723,93 @@ export interface PageData {
   check: boolean;
   wait?: { text: string; none: string };
 }
+
+/** What the card shows. bars: heights 0-1; zones: 1-7 (zone colour) or 0 (heart rate colour). */
+export interface ShareCard {
+  sport: "ride" | "run" | "session";
+  kicker: string;
+  title: string;
+  /** Every number there is: [label, value, on the card by default]. Four are on to start with; the page picks. */
+  stats: [string, string, boolean][];
+  bars: number[];
+  zones: number[];
+  graph: "power" | "hr" | "plan" | "";
+  file: string;
+  /** Garmin's name, and its device's, when the numbers came from it: always on the card. */
+  credit?: string;
+}
+
+/** A card of the year's story (yearcards.ts). */
+export interface YearCard {
+  id: "weeks" | "distance" | "days" | "clock" | "steady" | "best" | "fitness" | "before" | "type" | "summary";
+  /** Its colours (LOOK in yearstory.ts). */
+  look: "night" | "blue" | "yellow" | "violet" | "teal" | "orange" | "plum" | "green";
+  kicker: string;
+  /** A number counts up from 0 as the card opens; words fade in. */
+  big: number | string;
+  /** In front of the number. */
+  plus?: boolean;
+  /** Follows the big number. */
+  unit: string;
+  head: string;
+  /** At most two lines (three on the rider type). */
+  rows: [string, string][];
+  /** A line under the picture on how to read it. */
+  note?: string;
+  /** What its picture is drawn from; its shape depends on the card. */
+  data: any;
+}
+/** Sharing a done session (share.tsx): the app draws the card itself (app/lib/drawn.js). */
+export interface ShareData {
+  state: "plan";
+  title: string;
+  card: ShareCard;
+  /** At most this many numbers on it. */
+  most: number;
+}
+/** The past years (year.tsx). */
+export interface YearsData {
+  state: "plan";
+  title: string;
+  list: { title: string; text: string; button: string; open: string }[];
+  /** Why there are none. */
+  text: string;
+}
+/** A year's story: its cards, each with what it says for who can't see it. */
+export interface YearData {
+  state: "plan";
+  year: number;
+  cards: (YearCard & { say: string })[];
+}
+
+/** One exercise of the rider's own session: from the library (id) or typed in (n, and how it's counted). */
+export interface OwnItem {
+  id?: string;
+  n?: string;
+  side?: boolean;
+  hold?: boolean;
+  sets: number;
+  reps: number;
+  rest: number;
+  note?: string;
+}
+export type BuildKind = "strength" | "mobility" | "physio";
+export interface BuildDef { id: string; kind: BuildKind; n: string; about: string; own: OwnItem[] }
+/** Building a session, copying one, changing an own one (buildPage in gympages.tsx). */
+export interface BuildData {
+  state: "plan";
+  line: string;
+  title: string;
+  def: BuildDef;
+  /** What it can be; null once it's saved. */
+  kinds: { id: BuildKind; name: string }[] | null;
+  physio: string;
+  save: { title: string; text: string };
+  /** At most this many exercises. */
+  most: number;
+  who: "man" | "woman" | null;
+  /** The library. side, hold, kit: 1 when it's done on each side, held for time, needs equipment. rep: seconds for one. q: what it's found by. */
+  library: { name: string; list: { id: string; name: string; text: string; side: number; hold: number; kit: number; mob: number; rep: number; q: string }[] }[];
+}
+/** Saved: its id. */
+export interface Built { state: "sent"; to: string; message: string }

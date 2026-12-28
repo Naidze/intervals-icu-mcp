@@ -3,6 +3,7 @@
 // A strength session makes its day a strength day (no ride, no hard ride the next day, as with the rider's own
 // coach's days); mobility adds no load and moves nothing.
 
+import type { OwnItem } from "./apptypes.js";
 import { intervals } from "../intervals/api.js";
 import { isStrengthDay } from "./adapt.js";
 import { KIT, KITS, exerciseById, hasKit, type Exercise, type Kit } from "./exercises.js";
@@ -30,17 +31,6 @@ export interface GymSession {
   /** Given by their physio: goes on a day like mobility, and beside it. The coach leaves it alone. */
   physio?: boolean;
 }
-/** One exercise of an own session: from the library (`id`) or typed in (`n`, and how it's counted). */
-export interface OwnItem {
-  id?: string;
-  n?: string;
-  side?: boolean;
-  hold?: boolean;
-  sets: number;
-  reps: number;
-  rest: number;
-  note?: string;
-}
 /** One exercise as the rider does it. */
 export interface GymItem {
   x: Exercise;
@@ -52,6 +42,8 @@ export interface GymItem {
   /** The rider's own words: a weight, or what the physio said. */
   note?: string;
 }
+
+export type { OwnItem };
 
 export const GYM_CATS: Record<GymKind, [string, string, string][]> = {
   strength: [

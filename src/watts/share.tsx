@@ -5,7 +5,9 @@
 // The server works out what goes on the card (shareCard: title, up to four numbers, the graph's bars) and the page
 // only draws it, so nothing leaves the browser: the photo is never uploaded.
 
+import type { ShareCard } from "./apptypes.js";
 import { sessionsOn } from "./adapt.js";
+import { getLiftTraces, getRideTrace } from "./daily.js";
 import { wattsPage } from "./layout.js";
 import { garminName } from "./garmincredit.js";
 import { LOGO_JS } from "./logo.js";
@@ -13,21 +15,10 @@ import { allSessions } from "./planweeks.js";
 import { fmtPace, sportOf, zoneIn } from "./sport.js";
 import { flatten, workoutById } from "./workouts.js";
 import { scoreText } from "./score.js";
+import type { Env } from "../types.js";
 
-/** What the card shows. bars: heights 0-1; zones: 1-7 (zone colour) or 0 (heart rate colour). */
-export interface ShareCard {
-  sport: "ride" | "run" | "session";
-  kicker: string;
-  title: string;
-  /** Every number there is: [label, value, on the card by default]. Four are on to start with; the page picks. */
-  stats: [string, string, boolean][];
-  bars: number[];
-  zones: number[];
-  graph: "power" | "hr" | "plan" | "";
-  file: string;
-  /** Garmin's name, and its device's, when the numbers came from it: always on the card. */
-  credit?: string;
-}
+export type { ShareCard };
+
 
 const creditOf = (x: any) => (x.sent ? { credit: garminName(x.device) } : {});
 const MAX_BARS = 48;
@@ -130,6 +121,9 @@ export function shareCard(plan: any, date: string, trace: any, traces: any, id =
   };
 }
 
+/** The card with the day's graphs read from storage. */
+export const dayCard = async (env: Env, plan: any, date: string, id: string) => shareCard(plan, date, id ? null : await getRideTrace(env, date), id ? await getLiftTraces(env, plan, date) : null, id);
+
 // A strength or other session (gym, physio, yoga...): no distance or power, so time, heart rate and load, with
 // the heart rate as the bars. Titled with its name in Intervals.icu (Cardio, Physiotherapy...), like its day card.
 const TYPE_WORDS: Record<string, string> = { Other: "Session", Workout: "Session", OpenWaterSwim: "Swim", VirtualRow: "Rowing", WeightTraining: "Strength" };
@@ -219,14 +213,9 @@ export function sharePage(base: string, card: ShareCard, back: string) {
   );
 }
 
-// Draws the card on a canvas (2D, no libraries). Sticker: 1000 px wide, height as needed, transparent around it.
-// With a photo: 1080×1920, the photo filling it (cropped to fit), the card 74% wide at the top, middle or bottom
-// (clear of Instagram's own bars).
-export const SHARE_JS = `(function(){
-var D=JSON.parse(document.getElementById('share-data').textContent);
-var cv=document.getElementById('sharecv'),box=document.getElementById('sharebox'),msg=document.getElementById('sharemsg');
-var st={look:'dark',pos:'bottom',img:null};
-var FONT='system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+// The card itself, for the page's script and for the app (app/tools/drawn.mjs). It reads D (the card), st.look and
+// order (which numbers, in the order they're picked).
+export const CARD_JS = `var FONT='system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
 var ZL=['#d9473f','#9aa0a6','#4a7fe0','#3aa565','#e2b52b','#ec8432','#d9473f','#b56ad8'],ZD=['#e9594f','#8b9297','#5b8ff0','#4cb977','#e9c03f','#f39447','#e9594f','#b56ad8'],
 // On the green card (the app icon's gradient): the zone colours brighter, heart rate bars white.
 ZG=['#fff','#b9c4c0','#7fb2ff','#6fe0a0','#ffd34d','#ff9d4d','#ff6b5e','#dda6ff'];
@@ -263,7 +252,16 @@ var m=40*k;logo(c,p,yy,m,L.brand);
 c.fillStyle=L.ink;c.font='700 '+Math.round(30*k)+'px '+FONT;c.fillText('Watts Next',p+m+16*k,yy+30*k);
 if(D.credit){c.fillStyle=L.mute;c.font='600 '+Math.round(26*k)+'px '+FONT;c.textAlign='right';c.fillText(lines(c,D.credit,iw/2,1)[0],W-p,yy+30*k);c.textAlign='left';}
 c.restore();return H;}
-function draw(){var c=cv.getContext('2d');
+`;
+
+// Draws the card on a canvas (2D, no libraries). Sticker: 1000 px wide, height as needed, transparent around it.
+// With a photo: 1080×1920, the photo filling it (cropped to fit), the card 74% wide at the top, middle or bottom
+// (clear of Instagram's own bars).
+export const SHARE_JS = `(function(){
+var D=JSON.parse(document.getElementById('share-data').textContent);
+var cv=document.getElementById('sharecv'),box=document.getElementById('sharebox'),msg=document.getElementById('sharemsg');
+var st={look:'dark',pos:'bottom',img:null};
+${CARD_JS}function draw(){var c=cv.getContext('2d');
 if(st.img){cv.width=1080;cv.height=1920;var im=st.img,s=Math.max(1080/im.naturalWidth,1920/im.naturalHeight),w=im.naturalWidth*s,h=im.naturalHeight*s;
 c.drawImage(im,(1080-w)/2,(1920-h)/2,w,h);var W=1080*0.74,H=card(c,0,0,W,false),x=(1080-W)/2;
 var y=st.pos==='top'?230:st.pos==='mid'?(1920-H)/2:1920-H-300;card(c,x,Math.max(40,y),W,true);}

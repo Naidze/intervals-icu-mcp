@@ -16,6 +16,7 @@ import { unitsOf } from "./sport.js";
 import { feelLine } from "./starttest.js";
 import type { Pick, Recent, SuggestState } from "./suggest.js";
 import { BAND_WORD, doneWords, isDone, KIND_WORD, shareWords } from "./suggestpage.js";
+import { storyCard } from "./todaydata.js";
 import { asksFirst, noNumbers, SLEPT } from "./wear.js";
 import { aboutFor, stepCount, workoutById } from "./workouts.js";
 
@@ -24,7 +25,7 @@ const tap = (what: string, more: Record<string, string> = {}): Send => ({ do: "s
 const to = (text: string, button: string, open: string): Offer => ({ text, button, send: { do: "open" }, open });
 const NAME = { ride: "Ride", run: "Run", strength: "Strength", mobility: "Mobility" } as const;
 
-export function dailyData({ athlete, thr, ftp }: any, { st, pick, recent, ready, gym, kit, checkin }: { st: SuggestState; pick: Pick | null; recent: Recent; ready: any; gym: { id: string; why: string } | null; kit: Kit[] | null; checkin: any }, today: string, message?: DailyData["message"]): DailyData {
+export function dailyData({ athlete, thr, ftp, story }: any, { st, pick, recent, ready, gym, kit, checkin }: { st: SuggestState; pick: Pick | null; recent: Recent; ready: any; gym: { id: string; why: string } | null; kit: Kit[] | null; checkin: any }, today: string, message?: DailyData["message"]): DailyData {
   const ask = asksFirst({ ...ready, checkin }), done = isDone(pick, recent, today), w = pick?.id && !done ? workoutById(pick.id) : null, lift = pick?.gym && !done ? gymById(pick.gym) : null;
   const word = pick?.sport === "run" ? "run" : "ride", day = dayLabel(today, { weekday: "long", day: "numeric", month: "long" }), tip = gym && gymById(gym.id), other = word === "run" ? "ride" : "run";
   const instead = (text: string, signs: ("ride" | "run" | "strength" | "mobility")[]): DailyData["instead"] => ({ text, options: signs.map((sign) => ({ sign: sign as Sign, name: NAME[sign], send: tap(sign) })) });
@@ -35,6 +36,7 @@ export function dailyData({ athlete, thr, ftp }: any, { st, pick, recent, ready,
     text: "Your daily suggestion needs a newer version of the app.",
     date: today,
     ...(message ? { message } : {}),
+    ...(story ? { story: storyCard(story) } : {}),
     head: { sign: "rest", line: day, title: "Rest day", text: pick?.why || "Nothing fits today." },
     workout: null,
     session: null,
