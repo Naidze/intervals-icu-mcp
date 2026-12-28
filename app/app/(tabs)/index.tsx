@@ -170,7 +170,7 @@ function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string
       {w ? <Besides title="Also today" gym={d.gym} others={d.others} also={d.also} {...act} /> : <Besides title="Also today" others={d.others} also={d.also} shown={d.also?.open} {...act} />}
       {!w ? (
         <>
-          {d.tip ? <Tip title="If you like" of={d.tip} {...act} /> : null}
+          <Tip title="If you like" of={d.tip} {...act} />
           <Section style={{ marginTop: 24, paddingTop: 20, paddingBottom: 0, flexDirection: "row", gap: 16, alignItems: "center" }}>
             {d.ready.score != null ? <Ring score={d.ready.score} step={d.ready.tier} size={64} /> : null}
             <View style={{ flex: 1 }}><T kind="head">{d.ready.title}</T>{d.ready.credit ? <Credit style={{ marginTop: 0 }}>{d.ready.credit}</Credit> : null}<T kind="note" style={{ lineHeight: 21 }}>{d.ready.text}</T></View>
@@ -198,7 +198,7 @@ function Done({ d, w, done, send, busy }: { d: TodayData; w: WorkoutData; done: 
   return (
     <>
       {b ? <><Debrief d={b} reps /><Row button="Ask" onPress={() => go("/coach?ask=" + encodeURIComponent(b.ask))}>Want to go deeper? Your coach has these numbers.</Row></> : null}
-      {d.tip ? <Tip title="If you like" of={d.tip} {...act} /> : null}
+      <Tip title="If you like" of={d.tip} {...act} />
       <Section style={{ paddingTop: 16, paddingBottom: 16, gap: 10 }}>
         <T kind="small" style={{ fontSize: 12, fontWeight: "600", letterSpacing: 0.5 }}>{w.sport === "run" ? "YOUR RUN" : "YOUR RIDE"}</T>
         <Numbers of={done.numbers} />

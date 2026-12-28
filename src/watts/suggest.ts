@@ -3,7 +3,7 @@
 // what the last two weeks held (hard days, load, rides vs runs), and the rider's preferences (sport, share of
 // runs, time per weekday, level). The rider can send it to their Intervals.icu calendar or ask for another one.
 //
-// KV watts:suggest { prefs, picks: { [date]: { id, seed, cat, sport, kind, why, sent } } }, per rider like every
+// KV watts:suggest { prefs, picks: { [date]: { id, seed, cat, sport, kind, why, sent } }, tipOff }, per rider like every
 // watts: key. Daily mode = no plan and prefs saved; a plan, once made, wins.
 // historyScan reads the last 90 days of activities to fill in the setup form (first-time setup).
 
@@ -52,17 +52,19 @@ export interface Pick {
 export interface SuggestState {
   prefs: Prefs | null;
   picks: Record<string, Pick>;
+  /** The day the rider hid the "If you like" session. */
+  tipOff?: string;
 }
 
 export async function loadSuggest(env: Env): Promise<SuggestState> {
   const s: any = await env.USERS.get(SUGGEST_KEY, "json").catch(() => null);
-  return { prefs: s?.prefs || null, picks: s?.picks || {} };
+  return { prefs: s?.prefs || null, picks: s?.picks || {}, ...(s?.tipOff ? { tipOff: s.tipOff } : {}) };
 }
 // Keeps the last 28 days of picks (enough for "which hard session was last").
 export const saveSuggest = (env: Env, s: SuggestState, today: string) => {
   const from = addDays(today, -28);
   const picks = Object.fromEntries(Object.entries(s.picks).filter(([d]) => d >= from));
-  return env.USERS.put(SUGGEST_KEY, JSON.stringify({ prefs: s.prefs, picks }));
+  return env.USERS.put(SUGGEST_KEY, JSON.stringify({ prefs: s.prefs, picks, ...(s.tipOff === today ? { tipOff: today } : {}) }));
 };
 
 const clampShare = (n: any) => Math.max(0, Math.min(100, Math.round(Number(n) / 10) * 10 || 0));

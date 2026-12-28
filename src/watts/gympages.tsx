@@ -499,11 +499,19 @@ export const GymRows = ({ base, plan, date, today, failed }: { base: string; pla
 };
 
 /** A session offered on Today beside the day's training: nothing is planned until the rider starts it. */
-export const GymTip = ({ base, title, tip: { s, why }, kit }: { base: string; title: string; tip: { s: GymSession; why: string }; kit: Kit[] | null }) => {
+/** `hide`: with a ✕ that puts it away for the day (POST /tip). */
+export const GymTip = ({ base, title, tip: { s, why }, kit, hide }: { base: string; title: string; tip: { s: GymSession; why: string }; kit: Kit[] | null; hide?: boolean }) => {
   const items = gymItems(s, kit || []);
   return (
-    <section class="rsec gymtip">
-      {title ? <p class="eyebrow">{title}</p> : null}
+    <section class="rsec gymtip" id={hide ? "tip" : undefined}>
+      {hide ? (
+        <form class="tiphead" method="post" action={`${base}/tip`}>
+          <p class="eyebrow">{title}</p>
+          <button type="submit" name="do" value="hide" aria-label={`Hide ${s.n} for today`} title="Hide for today">
+            <span aria-hidden="true">✕</span>
+          </button>
+        </form>
+      ) : title ? <p class="eyebrow">{title}</p> : null}
       <div class="gymcard">
         <a href={`${base}/workouts/session/${s.id}`}>
           <span class="gymcard-h">
@@ -523,6 +531,14 @@ export const GymTip = ({ base, title, tip: { s, why }, kit }: { base: string; ti
     </section>
   );
 };
+
+/** In its place right after the ✕. */
+export const TipHidden = ({ base }: { base: string }) => (
+  <form class="cardfoot tipoff" id="tip" method="post" action={`${base}/tip`}>
+    <span role="status">Hidden for today.</span>
+    <button class="ghost small" type="submit" name="do" value="show">Undo</button>
+  </form>
+);
 
 // ---------- the builder ----------
 /** `from`: the library session it was copied from. The list, the steppers and the picker are gymbuild.ts. */

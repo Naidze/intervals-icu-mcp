@@ -112,6 +112,7 @@ function formFor(o: Record<string, unknown>): { path: string; fields: Record<str
   if (what === "refresh") return { path: "/refresh", fields: {} };
   if (what === "skiptest") return { path: "/test", fields: { do: "skip" } };
   if (what === "thresholds") return { path: "/thresholds", fields: { ftp: rest.ftp, lthr: rest.lthr } };
+  if (what === "hidetip" || what === "showtip") return { path: "/tip", fields: { do: what === "hidetip" ? "hide" : "show" } };
   if (what === "nostory") return { path: "/news", fields: { year: "no" } };
   if (!DATE_RE.test(day)) return null;
   if (what === "record") return recordForm(rest.id, day);
