@@ -1,19 +1,40 @@
-# Builds the phone app (app/) when it or the athlete it shows changes: an Android app to install by hand, and an iPhone
-# simulator build. Both are opened on a pretend phone and photographed. Results are under the run's "Artifacts";
-# the pictures are also in the log as base64, for those who can only read that.
+# Checks the phone app (app/) when it or the athlete it shows changes. Every push: do the types fit and does the app's code
+# bundle for both phones. The full builds take a quarter of an hour, so they run after a merge, or when started by hand
+# ("Run workflow", or `gh workflow run app.yml --ref <branch>`): an Android app to install by hand and an iPhone simulator
+# build, both opened on a pretend phone and photographed. Results are under the run's "Artifacts"; the pictures are also in
+# the log as base64, for those who can only read that.
 name: app
 on:
   push:
-    paths: ["app/**", "src/watts/figure/**", "src/watts/exercises.ts", "public/watts-next/athlete/*", ".github/workflows/app.yml"]
+    paths: ["app/**", "src/watts/figure/**", "src/watts/exercises.ts", "src/watts/apptypes.ts", "src/watts/signs.ts", "public/watts-next/athlete/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: app-${{ github.ref }}
+  group: app-${{ github.ref }}-${{ github.event_name }} # a build started by hand leaves the push's check alone
   cancel-in-progress: true
 env:
   EXPO_NO_TELEMETRY: 1
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run versions
+      - run: npm run typecheck
+      - run: npm run bundle
   android:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -27,10 +48,16 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: npm run typecheck
       - run: npx expo prebuild --platform android --no-install
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('app/package-lock.json') }}
+          restore-keys: gradle-
       - name: Build
-        run: cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+        run: cd android && ./gradlew assembleRelease --build-cache --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
       - run: mkdir -p out && cp android/app/build/outputs/apk/release/app-release.apk out/watts-next.apk
       - name: Start a pretend phone
         run: |
@@ -48,11 +75,18 @@ jobs:
       - name: Photograph
         run: |
           adb install out/watts-next.apk
-          for at in "pullup" "goblet?who=woman" "plank?look=muscles"; do
-            adb shell "am start -W -a android.intent.action.VIEW -d 'wattsnext://exercise/$at' cc.wattsnext.app"
-            sleep 40
-            adb exec-out screencap -p > "out/android-${at%%\?*}.png"
-          done
+          show() {
+            adb shell "am start -W -a android.intent.action.VIEW -d 'wattsnext://$2' cc.wattsnext.app"
+            sleep "$3"
+            adb exec-out screencap -p > "out/android-$1.png"
+          }
+          show welcome "" 20
+          show morning "sample?moment=morning" 10
+          show before "sample?moment=before" 10
+          show after "sample?moment=after" 10
+          show goblet "exercise/goblet?who=woman" 40
+          sleep 60 # the pretend phone draws without a graphics chip
+          adb exec-out screencap -p > out/android-goblet-later.png
           adb logcat -d | grep -E "ReactNative|AndroidRuntime|webgpu|Dawn|cc.wattsnext" > out/android.log || true
       - name: Print the pictures and the log
         if: always()
@@ -63,6 +97,7 @@ jobs:
           name: android
           path: app/out
   iphone:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: macos-26
     timeout-minutes: 75
     defaults:
@@ -77,6 +112,11 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx expo prebuild --platform ios --no-install
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: pods-${{ hashFiles('app/package-lock.json') }}
+          restore-keys: pods-
       - run: cd ios && pod install
       - name: Build
         run: |
@@ -89,12 +129,14 @@ jobs:
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([p['udid'] for r in sorted(d) if 'iOS' in r for p in d[r] if p['name'].startswith('iPhone')][-1])")
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID"
           xcrun simctl install "$ID" build/Build/Products/Release-iphonesimulator/WattsNext.app
-          xcrun simctl launch "$ID" cc.wattsnext.app
-          sleep 40
-          xcrun simctl io "$ID" screenshot out/iphone-goblet.png
-          xcrun simctl ui "$ID" appearance dark
-          sleep 10
-          xcrun simctl io "$ID" screenshot out/iphone-dark.png
+          # Links open the app without asking first.
+          xcrun simctl spawn "$ID" defaults write com.apple.launchservices.schemeapproval "com.apple.CoreSimulator.CoreSimulatorBridge-->wattsnext" -string cc.wattsnext.app
+          photo() { sleep "$2"; xcrun simctl io "$ID" screenshot "out/iphone-$1.png"; }
+          xcrun simctl launch "$ID" cc.wattsnext.app && photo welcome 25
+          for m in morning before after; do xcrun simctl openurl "$ID" "wattsnext://sample?moment=$m" && photo $m 8; done
+          xcrun simctl ui "$ID" appearance dark && photo after-dark 5
+          xcrun simctl openurl "$ID" "wattsnext://sample?moment=morning" && photo morning-dark 8
+          xcrun simctl openurl "$ID" "wattsnext://exercise/goblet" && photo goblet 40
           xcrun simctl spawn "$ID" log show --last 3m --predicate 'process == "WattsNext"' --style compact | grep -iE "error|javascript|webgpu" | tail -200 > out/iphone.log || true
       - name: Print the pictures and the log
         if: always()

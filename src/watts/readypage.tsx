@@ -33,6 +33,20 @@ const byDay = (rows: any[], to: string, n = 14, k = 1) => {
   const m = new Map(rows.map((r) => [r[0], r[k]]));
   return Array.from({ length: n }, (_, i) => m.get(addDays(to, i - n + 1)) ?? null);
 };
+/** A small graph's lines: [x, y] from 0 to 1, up is more. Index i stands for day i, so a run of 2+ empty days breaks the
+ *  line (one missing night is bridged). Fewer than two values: no lines. */
+export function sparkLines(vals: (number | null)[]) {
+  const v = vals.filter((x) => x != null), lo = Math.min(...v), hi = Math.max(...v), out: [number, number][][] = [];
+  if (v.length < 2) return out;
+  let was = -9;
+  vals.forEach((x, i) => {
+    if (x == null) return;
+    if (i - was > 2) out.push([]);
+    out[out.length - 1].push([i / (vals.length - 1), (x - lo) / (hi - lo || 1)]);
+    was = i;
+  });
+  return out;
+}
 // Polyline point strings for [x, y, date] points, split where more than one day is missing in between.
 const segs = (pts: [number, number, string][]) => {
   const out: string[][] = [];
@@ -46,14 +60,11 @@ const STAGES = ["deep", "light", "rem", "awake"] as const;
 
 // ---------- small graphs for the tiles ----------
 export function Spark({ vals, cls = "" }: { vals: (number | null)[]; cls?: string }) {
-  const v = vals.filter((x) => x != null);
-  if (v.length < 2) return null;
-  const lo = Math.min(...v), hi = Math.max(...v), w = 120, h = 34;
-  // Index i stands for day i, so a run of 2+ empty days breaks the line (one missing night is bridged).
-  const pts = vals.flatMap((x, i): [number, number, string][] => (x == null ? [] : [[(i / (vals.length - 1)) * w, 3 + (1 - (x - lo) / (hi - lo || 1)) * (h - 6), addDays("2000-01-01", i)]]));
+  const lines = sparkLines(vals), w = 120, h = 34;
+  if (!lines.length) return null;
   return (
     <svg viewBox={`0 0 ${w} ${h}`} class="spark" preserveAspectRatio="none" aria-hidden="true">
-      {segs(pts).map((p) => <polyline points={p} class={`sparkline ${cls}`} />)}
+      {lines.map((l) => <polyline points={l.map(([x, y]) => `${r1(x * w)},${r1(3 + (1 - y) * (h - 6))}`).join(" ")} class={`sparkline ${cls}`} />)}
     </svg>
   );
 }
@@ -424,7 +435,9 @@ const signedPct = (p: number) => `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(
 // The verdicts follow readiness() (adapt.ts): what lowers the score there gets the orange dot here.
 const icuHrvWord = (h: any) => (h.norm == null ? "No norm yet" : h.off < 0 ? `${signedPct(h.pct)} on your ${h.norm}` : h.off > 0 ? `${signedPct(h.pct)}, above your ${h.norm}` : `Normal, average ${h.norm}`);
 const shortNight = (s: any) => (s.score != null && s.score < SLEEP_LOW) || (s.secs != null && s.secs < 6.5 * 3600);
-type Stat = { id: string; kl: string; v: string; u: string; t: string; g?: Child };
+type Stat = { id: string; kl: string; v: string; u: string; t: string; g?: Child; line?: [number, number][][]; stages?: number[] };
+// A stat's two weeks: drawn for the page, and as numbers for the app (todaydata.ts).
+const trend = (vals: (number | null)[], cls: string) => ({ g: <Spark vals={vals} cls={cls} />, line: sparkLines(vals) });
 /** The compact stats on Today without Garmin's. None when Intervals.icu has no recovery data at all. */
 export function icuStats(icu: any): Stat[] {
   if (!icu || !(icu.sleep || icu.hrv || icu.rhr)) return [];
@@ -433,10 +446,10 @@ export function icuStats(icu: any): Stat[] {
   const scored = s?.score != null;
   return [
     s?.lastNight
-      ? { id: "sleep", kl: scored ? "Sleep score" : "Sleep", v: scored ? String(s.score) : hm(s.secs / 60), u: "", t: shortNight(s) ? "bad" : "good", g: <Spark vals={byDay(s.nights.map((n: any) => [n.d, scored ? n.score : n.secs]), date)} cls="bbs" /> }
+      ? { id: "sleep", kl: scored ? "Sleep score" : "Sleep", v: scored ? String(s.score) : hm(s.secs / 60), u: "", t: shortNight(s) ? "bad" : "good", ...trend(byDay(s.nights.map((n: any) => [n.d, scored ? n.score : n.secs]), date), "bbs") }
       : none("sleep", "Sleep"),
-    hrv?.d === date ? { id: "hrv", kl: "HRV", v: String(hrv.now), u: "ms", t: hrv.norm == null ? "" : hrv.off < 0 ? "bad" : "good", g: <Spark vals={byDay(hrv.days, date)} cls="hrvs" /> } : none("hrv", "HRV"),
-    rhr?.d === date ? { id: "rhr", kl: "Resting HR", v: String(rhr.now), u: "bpm", t: rhr.norm == null ? "" : rhr.now - rhr.norm >= 4 ? "bad" : "good", g: <Spark vals={byDay(rhr.days, date)} cls="rhrs" /> } : none("rhr", "Resting HR"),
+    hrv?.d === date ? { id: "hrv", kl: "HRV", v: String(hrv.now), u: "ms", t: hrv.norm == null ? "" : hrv.off < 0 ? "bad" : "good", ...trend(byDay(hrv.days, date), "hrvs") } : none("hrv", "HRV"),
+    rhr?.d === date ? { id: "rhr", kl: "Resting HR", v: String(rhr.now), u: "bpm", t: rhr.norm == null ? "" : rhr.now - rhr.norm >= 4 ? "bad" : "good", ...trend(byDay(rhr.days, date), "rhrs") } : none("rhr", "Resting HR"),
   ];
 }
 function IcuMetrics({ icu }: { icu: any }) {
@@ -630,17 +643,17 @@ function StageRing({ n }: { n: any }) {
   return <span class="sring" style={`background:conic-gradient(${stops.join(",")})`} aria-hidden="true"></span>;
 }
 export function miniStats(snap: any) {
-  const s: { id: string; kl: string; v: string; u: string; t: string; g?: Child }[] = [];
+  const s: Stat[] = [];
   if (!snap) return s;
   // A stat with no data, or only an old night's, keeps its cell with a dash, so the grid never has a hole.
   const none = (id: string, kl: string) => s.push({ id, kl, v: "–", u: "no data", t: "" });
   // In the rider's order: sleep score, HRV, resting HR, recovery time, stress, acute load.
-  if (snap.sleep?.score != null && snap.sleep.lastNight) { const v = snap.sleep.score; s.push({ id: "sleep", kl: "Sleep score", v: String(v), u: "", t: v >= 80 ? "good" : v < SLEEP_LOW ? "bad" : "", g: <StageRing n={snap.sleep} /> }); } else none("sleep", "Sleep score");
-  if (snap.hrv && snap.hrv.d >= addDays(snap.date, -1)) { s.push({ id: "hrv", kl: "HRV", v: String(snap.hrv.last), u: "ms", t: hrvVerdict(snap.hrv)?.tone || "", g: <Spark vals={byDay(snap.hrv.nights, snap.date)} cls="hrvs" /> }); } else none("hrv", "HRV");
-  if (snap.rhr && snap.rhr.d === snap.date) { const d = snap.rhr.norm == null ? 0 : snap.rhr.now - snap.rhr.norm; s.push({ id: "rhr", kl: "Resting HR", v: String(snap.rhr.now), u: "bpm", t: d >= 4 ? "bad" : snap.rhr.norm != null ? "good" : "", g: <Spark vals={byDay(snap.rhr.days, snap.date)} cls="rhrs" /> }); } else none("rhr", "Resting HR");
+  if (snap.sleep?.score != null && snap.sleep.lastNight) { const v = snap.sleep.score; s.push({ id: "sleep", kl: "Sleep score", v: String(v), u: "", t: v >= 80 ? "good" : v < SLEEP_LOW ? "bad" : "", g: <StageRing n={snap.sleep} />, stages: STAGES.map((k) => snap.sleep[k] || 0) }); } else none("sleep", "Sleep score");
+  if (snap.hrv && snap.hrv.d >= addDays(snap.date, -1)) { s.push({ id: "hrv", kl: "HRV", v: String(snap.hrv.last), u: "ms", t: hrvVerdict(snap.hrv)?.tone || "", ...trend(byDay(snap.hrv.nights, snap.date), "hrvs") }); } else none("hrv", "HRV");
+  if (snap.rhr && snap.rhr.d === snap.date) { const d = snap.rhr.norm == null ? 0 : snap.rhr.now - snap.rhr.norm; s.push({ id: "rhr", kl: "Resting HR", v: String(snap.rhr.now), u: "bpm", t: d >= 4 ? "bad" : snap.rhr.norm != null ? "good" : "", ...trend(byDay(snap.rhr.days, snap.date), "rhrs") }); } else none("rhr", "Resting HR");
   if (snap.recovery?.hours != null) { const h = snap.recovery.hours; s.push({ id: "recovery", kl: "Recovery", v: h > 0 ? String(h) : "Done", u: h > 0 ? "h left" : "", t: h <= 12 ? "good" : h >= 24 ? "bad" : "" }); } else none("recovery", "Recovery");
-  if (snap.stress) { const w = stressWord(snap.stress.roll); s.push({ id: "stress", kl: "Stress", v: String(Math.round(snap.stress.roll)), u: "", t: w === "Low" ? "good" : w === "High" ? "bad" : "", g: <Spark vals={byDay(snap.stress.days, snap.date, 14, 2)} cls="sts" /> }); } else none("stress", "Stress");
-  if (snap.load) { const w = loadWord(snap.load); s.push({ id: "load", kl: "Acute load", v: String(snap.load.acute), u: "", t: w === "Optimal" ? "good" : w === "High" ? "bad" : "", g: <Spark vals={snap.load.days.slice(-14).map((d: any) => d[1])} cls="lds" /> }); } else none("load", "Acute load");
+  if (snap.stress) { const w = stressWord(snap.stress.roll); s.push({ id: "stress", kl: "Stress", v: String(Math.round(snap.stress.roll)), u: "", t: w === "Low" ? "good" : w === "High" ? "bad" : "", ...trend(byDay(snap.stress.days, snap.date, 14, 2), "sts") }); } else none("stress", "Stress");
+  if (snap.load) { const w = loadWord(snap.load); s.push({ id: "load", kl: "Acute load", v: String(snap.load.acute), u: "", t: w === "Optimal" ? "good" : w === "High" ? "bad" : "", ...trend(snap.load.days.slice(-14).map((d: any) => d[1]), "lds") }); } else none("load", "Acute load");
   // Nothing at all: no grid.
   return s.every((x) => x.v === "–") ? [] : s;
 }

@@ -48,12 +48,8 @@ const BUSY_NIGHT = ["Updating readiness", "Working out your readiness…", "Chec
 
 // Today, with a Readiness page: only a short line when last night is left out (it changes the score); the row
 // with its button is on the Readiness page (the rider's ask, 2026-12-11).
-export const NightHint = ({ r }: { r: any }) =>
-  r.night?.ignored ? (
-    <p class="note mt-2 mx-0 mb-0">
-      Last night is left out{r.night.choice ? "" : r.night.auto?.from ? ` (watch stopped at ${r.night.auto.from})` : " (no watch data)"}.
-    </p>
-  ) : null;
+export const nightLeftOut = (r: any) => (r?.night?.ignored ? `Last night is left out${r.night.choice ? "" : r.night.auto?.from ? ` (watch stopped at ${r.night.auto.from})` : " (no watch data)"}.` : "");
+export const NightHint = ({ r }: { r: any }) => (r.night?.ignored ? <p class="note mt-2 mx-0 mb-0">{nightLeftOut(r)}</p> : null);
 
 // ---------- readiness ring ----------
 
@@ -208,12 +204,10 @@ export const teLine = (a: any) => render(<TeLine a={a} />);
 // What you actually rode: "Your ride · Morning Ride" over a grid of numbers (time, distance, power, HR, TSS),
 // then, unless the day's other rides have cards of their own (`cards`), an "Also:" line.
 const hm = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
-export function RideSummary({ s, cards = false }: { s: any; cards?: boolean }) {
-  const a = s?.actual;
-  if (!a) return null;
+export function rideNumbers(a: any): [string, string][] {
   const r = a.ride || {};
   const m = Math.round((a.time || 0) / 60);
-  const stats: [string, any][] = (
+  return (
     [
       ["Time", hm(m)],
       r.dist ? ["Distance", `${r.dist} km`] : null,
@@ -222,8 +216,13 @@ export function RideSummary({ s, cards = false }: { s: any; cards?: boolean }) {
       r.np ? ["NP", `${r.np} W`] : null,
       r.hr ? [r.maxHr ? `HR · max ${r.maxHr}` : "Heart rate", `${r.hr} bpm`] : null,
       ["Load", `${a.load} TSS`],
-    ] as ([string, any] | null)[]
-  ).filter((x): x is [string, any] => !!x);
+    ] as ([string, string] | null)[]
+  ).filter((x): x is [string, string] => !!x);
+}
+export function RideSummary({ s, cards = false }: { s: any; cards?: boolean }) {
+  const a = s?.actual;
+  if (!a) return null;
+  const r = a.ride || {}, stats = rideNumbers(a);
   return (
     <>
       <div class="ridehead">

@@ -112,7 +112,7 @@ export const ThisWeek = ({ plan, week, today, base, U }: { plan: any; week: any;
 );
 
 // "· done 53 min, 32 TSS" next to the week's planned time and load, once something is done.
-function doneLine(week: any) {
+export function doneLine(week: any) {
   const done = week.sessions.filter((s: any) => s.status === "done" && s.actual);
   if (!done.length) return "";
   const t = done.reduce((a: any, s: any) => a + (s.actual.time || 0), 0), l = done.reduce((a: any, s: any) => a + (s.actual.load || 0), 0);
@@ -147,8 +147,9 @@ function FeelSlider({ feel }: { feel?: number | null }) {
 // saving works out the day again. Once the feel is in, a change here saves at once.
 const SLEPT_JS = "if(this.form.elements.set.value==='1'||this.form.elements.sick.checked)this.form.requestSubmit()";
 
-function WeekBars({ plan, week, today, base, U }: { plan: any; week: any; today: string; base: string; U: any }) {
-  const days = Array.from({ length: 7 }, (_, i) => {
+/** The week's seven days: what each holds, its load, main zone and whether it's done. */
+export const weekDays = (plan: any, week: any, U: any) =>
+  Array.from({ length: 7 }, (_, i) => {
     const d = addDays(week.start, i);
     const s = week.sessions.find((x: any) => x.date === d);
     const off = s?.status === "skipped"; // a rest day now: shown as rest, not as the ride
@@ -174,17 +175,24 @@ function WeekBars({ plan, week, today, base, U }: { plan: any; week: any; today:
     const sign: SportSign | null = w ? sportOf(w) : lift ? "strength" : run ? "run" : mob ? "mobility" : isTimeOff(plan, d) ? null : "rest";
     return { d, sign, s, w, off, load, main, secs, more, done, missed, rest: !w && !lift && !run && !mob, z: w ? barZone(w, U(w)) : 0 };
   });
+/** How tall a day's bar is, in % of the tallest. */
+export const barHeights = (days: { load: number }[]) => {
   const top = Math.max(60, ...days.map((x) => x.load));
+  return days.map((x) => Math.max(12, Math.round((x.load / top) * 100)));
+};
+
+function WeekBars({ plan, week, today, base, U }: { plan: any; week: any; today: string; base: string; U: any }) {
+  const days = weekDays(plan, week, U), tall = barHeights(days);
   return (
     <div class="wbars">
-      {days.map((x) => (
+      {days.map((x, i) => (
         <a
           class={`${x.d === today ? "today" : x.d < today ? "past" : ""}${x.missed ? " missed" : ""}`}
           href={`${base}/day/${x.d}`}
           aria-label={`${dayLabel(x.d)}: ${x.main}${x.more.length ? ` and ${x.more.join(", ")}` : ""}${x.done ? ", done" : x.missed ? ", missed" : ""}${x.off ? `. Skipped ${workoutById(x.s.workoutId).name}` : ""}`}
         >
           <span class="wb">
-            <i class={x.rest ? "rest" : x.z ? `z${x.z}` : "gym"} style={x.rest ? undefined : `height:${Math.max(12, Math.round((x.load / top) * 100))}%`}></i>
+            <i class={x.rest ? "rest" : x.z ? `z${x.z}` : "gym"} style={x.rest ? undefined : `height:${tall[i]}%`}></i>
           </span>
           <span class="ws">
             <SportIcon s={x.sign} />
@@ -223,7 +231,7 @@ const barZone = (w: any, u: any) => {
   return Number(Object.entries(t).sort((a, b) => b[1] - a[1])[0]?.[0] || 2);
 };
 
-const tight = (secs: number) => {
+export const tight = (secs: number) => {
   const m = Math.round(secs / 60);
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, "0") : ""}`;
 };

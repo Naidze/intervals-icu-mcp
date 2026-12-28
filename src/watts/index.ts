@@ -7,6 +7,8 @@ import type { Visit } from "./visit.js";
 import { todayRoutes } from "./todayroutes.js";
 import { planRoutes } from "./planroutes.js";
 import { workoutRoutes } from "./workoutroutes.js";
+import { apiRoutes, apiSession, isApi, isWaiting, needsConsent, signedOut } from "./api.js";
+import { challengeOf } from "./appcode.js";
 import { deleteMyData, settingsRoutes } from "./settingsroutes.js";
 import { readForm } from "../form.js";
 import { pwaResponse } from "./pwa.js";
@@ -48,6 +50,7 @@ const PAGE_KEYS = ["watts:plan", "watts:athlete", "watts:runpace", "watts:runby"
 function pageKeys(path: string, day: string) {
   const own: Record<string, string[]> = {
     "/": ["watts:garmin:" + day, "watts:icu:" + day, "watts:te:" + day, "watts:thrskip", "watts:learn", "watts:year", "watts:years", "watts:history"],
+    "/api/v1/today": ["watts:garmin:" + day, "watts:icu:" + day],
     "/learn": ["watts:learn"],
     "/readiness": ["watts:garmin:" + day, "watts:icu:" + day],
     "/progress": ["watts:garmin:" + day, "watts:years"],
@@ -107,12 +110,20 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
   if (path === "/login/intervals" && method === "GET" && intervalsOAuthReady(env)) {
     const wait = await tooMany(request, env, "signin");
     if (wait) return wait;
-    return startIntervalsSignIn(env, base ? callbackUri(request, BASE_PATH, env) : url.origin + "/intervals/callback", { purpose: "watts", base }, { sameWorker: !base });
+    return startIntervalsSignIn(env, base ? callbackUri(request, BASE_PATH, env) : url.origin + "/intervals/callback", { purpose: "watts", base, ...(challengeOf(url) ? { app: challengeOf(url) } : {}) }, { sameWorker: !base });
+  }
+
+  const api = isApi(path);
+  if (api) {
+    const wait = path.endsWith("/session") ? await tooMany(request, env, "login") : null;
+    const res = wait || (await apiSession(request, env, path, base));
+    if (res) return res;
   }
 
   const session = await getSession(request, env);
   const rider = session ? await riderFor(session, env) : null;
   if (!rider) {
+    if (api) return signedOut();
     // HEAD too: crawlers and link checkers ask with it whether the front page is there.
     if (method !== "GET" && method !== "HEAD") return new Response("Sign in first", { status: 401 });
     const why = LOGIN_ERRORS[url.searchParams.get("err") as keyof typeof LOGIN_ERRORS];
@@ -144,6 +155,7 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
   // Riders agree to the terms and to the use of their health data and AI before anything else, those who were in before
   // it was asked too. The owner runs it all, so they aren't asked.
   if (!rider.isOwner && !agreed(rider.owner)) {
+    if (api) return needsConsent();
     if (path === "/consent" && method === "POST") {
       const form = await readForm(request);
       if (!(await saveConsent(env, rider.riderId, form))) return consentPage(base, rider, form);
@@ -154,6 +166,7 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
   }
   if (path === "/consent") return redirect(base + "/");
   if (rider.waiting) {
+    if (api) return isWaiting();
     // Where to send "You're in" (mail.ts); an empty address takes it back.
     if (path === "/notify" && method === "POST" && riderMailReady(env)) {
       const typed = String((await readForm(request)).get("email") || "").trim(), email = cleanEmail(typed);
@@ -197,7 +210,8 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
   const today = localDay(athlete?.timezone);
   if (!rider.isOwner) ctx.aiAllowed = (kind: any) => takeAI(env, kind, today);
   if (!rider.isOwner && method === "GET") await touchRider(sharedEnv, rider.riderId, today).catch(() => null);
-  const res = await signedIn({ request, env, base, path, exec, url, method, owner, athlete, ctx, today });
+  const visit: Visit = { request, env, base, path, exec, url, method, owner, athlete, ctx, today };
+  const res = await (api ? apiRoutes(visit) : signedIn(visit));
   // A change from the coach chat, a day page or the week pages leaves today's coach note out of date: it's
   // written again in the background (renewNote does nothing when the note still fits the plan).
   if (method === "POST" && owner && exec?.waitUntil && !NO_RENEW.has(path)) exec.waitUntil(renewNote(env, today, athlete).catch((e) => report(env, "Writing today's note", e)));
@@ -249,7 +263,7 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
 }
 
 // These run the daily update themselves (which writes the note), or don't touch the plan.
-const NO_RENEW = new Set(["/refresh", "/checkin", "/first-steps", "/devices/on", "/history", "/news", "/learn", "/night", "/plan", "/logout", "/logout/others", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
+const NO_RENEW = new Set(["/api/v1/today", "/api/v1/check", "/refresh", "/checkin", "/first-steps", "/devices/on", "/history", "/news", "/learn", "/night", "/plan", "/logout", "/logout/others", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
 
 async function signedIn(v: Visit): Promise<Response> {
   return (await todayRoutes(v)) || (await planRoutes(v)) || (await workoutRoutes(v)) || (await settingsRoutes(v)) || new Response("Not found", { status: 404 });

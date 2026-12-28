@@ -12,7 +12,12 @@ const COOKIE = "watts_sid";
 // Its name until 27 December 2026. Sessions last 90 days, so this can go in April 2027.
 const OLD_COOKIE = "train_sid";
 const SID = /^[a-f0-9]{48}$/;
-const sidOf = (request: Request) => [COOKIE, OLD_COOKIE].map((name) => cookieOf(request, name)).find((sid) => SID.test(sid)) || "";
+// The phone app sends its session as "Authorization: Bearer" to /api/ (api.ts). Only there, and there only that: a page
+// never opens with a token, and another website can't use a browser's cookie to ask the API.
+const bearer = (request: Request) => (request.headers.get("authorization") || "").replace(/^Bearer /, "");
+const forApi = (request: Request) => /^(\/[a-z0-9-]+)*\/api\/v\d+\//.test(new URL(request.url).pathname);
+const sidOf = (request: Request) => (forApi(request) ? [bearer(request)].find((sid) => SID.test(sid)) || "" : cookieSid(request));
+const cookieSid = (request: Request) => [COOKIE, OLD_COOKIE].map((name) => cookieOf(request, name)).find((sid) => SID.test(sid)) || "";
 
 // The hash this session is kept under, or null (a device's notifications remember it, see push.ts).
 export async function sessionHash(request: Request) {
@@ -38,14 +43,18 @@ export async function getSession(request: Request, env: Env) {
 
 export const checkToken = (token: any, env: Env) => !!env.ADMIN_TOKEN && timingSafeEqual(String(token || ""), env.ADMIN_TOKEN);
 
-// Returns the Set-Cookie header for a new session.
 // `athleteId`: the rider who signed in with Intervals.icu; leave it out for the admin token.
-export async function startSession(env: Env, base: any, athleteId: any = null) {
+export async function newSession(env: Env, athleteId: any = null) {
   const sid = randomToken();
   const rec = { created: new Date().toISOString(), ...(athleteId ? { athleteId: String(athleteId) } : {}) };
   await env.USERS.put("watts:sid:" + (await sha256(sid)), JSON.stringify(rec), {
     expirationTtl: SESSION_DAYS * 86400,
   });
+  return sid;
+}
+// Returns the Set-Cookie header for a new session.
+export async function startSession(env: Env, base: any, athleteId: any = null) {
+  const sid = await newSession(env, athleteId);
   return `${COOKIE}=${sid}; Path=${base || "/"}; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`;
 }
 
@@ -58,8 +67,7 @@ export async function endAllSessions(env: Env, athleteId: string | null, keep: s
 export const canEndSessions = (env: Env) => !!(env.USERS as any).endSessions;
 
 export async function endSession(request: Request, env: Env, base: any) {
-  for (const name of [COOKIE, OLD_COOKIE]) {
-    const sid = cookieOf(request, name);
+  for (const sid of forApi(request) ? [bearer(request)] : [COOKIE, OLD_COOKIE].map((name) => cookieOf(request, name))) {
     if (SID.test(sid)) await env.USERS.delete("watts:sid:" + (await sha256(sid)));
   }
   return `${COOKIE}=; Path=${base || "/"}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
