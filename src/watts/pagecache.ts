@@ -82,14 +82,14 @@ self.addEventListener("message",e=>{
 `;
 
 /** On every page with the navigation: asks whether the copy on screen is still right and swaps it when it isn't (never
- * while you're typing, a sheet is open or you've pressed a button), marks a tapped tab at once, and has the pages the
+ * while you're typing, a sheet is open, you've pressed a button or a list was changed in place), marks a tapped tab at once, and has the pages the
  * tabs lead to fetched ahead (again after a page saved something by itself, "wn-saved"). Does nothing without the service worker. */
 export const PAGES_JS = `(function(){var sw=navigator.serviceWorker,path=location.pathname,off=0;
 document.addEventListener('click',function(e){var t=e.target.closest&&e.target.closest('a,button');if(!t)return;if(t.tagName==='BUTTON'){if(!t.hasAttribute('popovertarget'))off=1;return;}
 if(e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey||!t.closest('nav.tabs'))return;
 var was=document.querySelector('nav.tabs .on');if(was)was.classList.remove('on');t.classList.add('on');
 addEventListener('pageshow',function(ev){if(ev.persisted){t.classList.remove('on');if(was)was.classList.add('on');}},{once:true});});
-document.addEventListener('submit',function(){off=1;},true);
+document.addEventListener('submit',function(){off=1;},true);document.addEventListener('wn-list',function(){off=1;});
 if(!sw||!sw.controller)return;
 function held(){var a=document.activeElement;return (a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))||document.querySelector('.busy,.skel-go,[popover]:popover-open')||[].some.call(document.querySelectorAll('main textarea,main input[type=text],main input[type=search]'),function(i){return i.value!==i.defaultValue;});}
 function swap(){if(off)return;if(held())return setTimeout(swap,1000);var c=new MessageChannel(),go=function(){if(go){go=null;if(!off)location.reload();}};
