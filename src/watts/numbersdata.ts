@@ -11,7 +11,7 @@ import { abilityLines, curveFrame, curveOf, headline, howItWorks, profileRow, ra
 import type { Tone } from "./profilebase.js";
 import { fitTop, MAKE_PLAN, numberRows, type Fit, type ProgressParts, type WeekBar } from "./progresspage.js";
 import {
-  BB_LABEL, BB_LATE, BB_NOTE, bbFrame, bbKeyEnd, bbKinds, bbStats, dShort, hm, icuAbout, icuRows, lineFrame, linePieces, offersGarmin, readyTop, snapRows, sparkLines, SRC, sleepWeek, STAGE_NAMES, STAGES, STRESS_LABEL, stressFrame, USE_GARMIN, waitWords,
+  BB_LABEL, BB_LATE, BB_NOTE, BB_SPAN, bbFrame, bbKeyEnd, bbKinds, bbStats, dShort, hm, icuAbout, icuRows, lineFrame, linePieces, offersGarmin, readyTop, snapRows, sparkLines, SRC, sleepWeek, smoothPoints, STAGE_NAMES, STAGES, STRESS_LABEL, stressFrame, USE_GARMIN, waitWords,
   type LineOpts, type ReadyRow,
 } from "./readypage.js";
 import { STAT_PAINT } from "./todaydata.js";
@@ -42,13 +42,12 @@ const ends = (from: string, to: string): ChartData["under"] => [{ x: 0, text: fr
 // ---- readiness ----
 
 function bodyBattery(bb: any): Block {
-  const f = bbFrame(bb), y = (v: number) => r4(v * 0.0084);
+  const f = bbFrame(bb);
   const TINT: Record<string, number> = { sleepband: 0.12, actband: 0.16, stressband: 0.16, restband: 0.18 };
   return chart({
     label: BB_LABEL, height: 190, wide: true, head: { text: BB_LABEL },
     boxes: f.events.map((e) => ({ x0: r4(e.x0), x1: r4(e.x1), y0: 0, y1: 1, paint: PAINT[e.band], alpha: TINT[e.band] })),
-    lines: [{ pieces: [f.points.map((p) => [r4(p.x), y(p.v)])], paint: "z2", width: 2.5, fill: 0.85 }],
-    dots: f.points.filter((p) => p.dot).map((p) => ({ x: r4(p.x), y: y(p.v), paint: "ink", size: 6 })),
+    lines: [{ pieces: [smoothPoints(bb.points, (m) => m / BB_SPAN, (v) => v * 0.0084).map(([x, y]): [number, number] => [r4(x), r4(y)])], paint: "z2", width: 2.5, fill: 0.85 }],
     tags: f.events.flatMap((e) => (e.label ? [{ x: e.label.left / 100, y: 0.965, text: e.label.text, paint: PAINT[e.band], edge: "start" as const }] : [])),
     under: f.hours.map((h) => ({ x: r4(h.x), text: h.text })),
     points: points([...f.points.map((p) => ({ x: p.x, t: p.time, r: [["Body Battery", p.v, "z2"]] })), ...f.events.map((e) => ({ x: (e.x0 + e.x1) / 2, t: e.time, r: [[e.name, e.change, e.swatch]] }))].sort((a, b) => a.x - b.x)),
@@ -128,7 +127,7 @@ export function readinessData(ctx: { env: Env; owner?: any; athlete?: any }, pla
       ...(bb ? [bodyBattery(bb), { kind: "stats", of: bbStats(bb).map(([value, name, up]) => ({ value, name, ...(up ? { tone: "up" } : {}) })), line: true } as Block, ...(bb.high == null ? [{ kind: "note", text: BB_LATE } as Block] : [])] : []),
       ...(rows ? [{ kind: "heading", title: "What it's made of" } as Block, ...rows.map((x) => readyRow(x, to))] : []),
       ...(snap
-        ? [{ kind: "fold", name: "About these numbers", hint: "Estimates", inside: [...(bb ? [small(BB_NOTE + (kinds.length ? ` Shaded: ${kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} and ${kinds[kinds.length - 1]}` : kinds[0]}${bbKeyEnd(kinds.length)}` : ""))] : []), small(SRC)] } as Block]
+        ? [{ kind: "fold", name: "About these numbers", hint: "Estimates", inside: [...(bb ? [small(BB_NOTE.replace("Point at it", "Touch it") + (kinds.length ? ` Shaded: ${kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} and ${kinds[kinds.length - 1]}` : kinds[0]}${bbKeyEnd(kinds.length)}` : ""))] : []), small(SRC)] } as Block]
         : icu
           ? [...(bodyIn(icu) ? [] : noBody()), { kind: "fold", name: "About these numbers", hint: "Intervals.icu", inside: [small(icuAbout(icu, key))] } as Block, ...(offersGarmin(env, owner, athlete) ? [{ kind: "action", title: USE_GARMIN.title, text: USE_GARMIN.sub, button: USE_GARMIN.button, open: "/setup#garmin" } as Block] : [])]
           : check ? [] : noBody()),

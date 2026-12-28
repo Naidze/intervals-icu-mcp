@@ -19,6 +19,7 @@
     [/\/coach$/, "The demo coach answers the suggested questions and turns any photo into a sample workout. The real one answers anything, reads your actual whiteboard and can change your plan."],
     [/\/checkin$/, "Check-in noted. In the real app this updates today's readiness and can ease or swap today's ride."],
     [/\/rpe$/, "Thanks! In the real app your effort rating tunes the next hard session."],
+    [/\/tip$/, "In the real app this hides the suggestion for today."],
     [/\/refresh$/, "In the real app this pulls the latest sleep and HRV from Intervals.icu and Garmin, then re-plans today."],
     [/\/day\/|\/plan\/put$/, "In the real app this moves, swaps or skips the ride and updates your Intervals.icu calendar."],
     [/\/plan\/whatif$/, "In the real app this fits your plan around the change and updates your Intervals.icu calendar, and you can undo it."],

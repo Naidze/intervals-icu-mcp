@@ -89,10 +89,54 @@ const BB_EV: Record<string, [string, string, string]> = {
   stress: ["stressband", "Stress", "z5"],
   recovery: ["restband", "Rest", "z1"],
 };
+/**
+ * Body Battery's levels as a smooth curve. Garmin's levels are whole numbers, so a slow
+ * drain comes as little stairs: each level is first evened out with its neighbours (as many on each side, within 45
+ * minutes, so the first and last stay as sent). The curve between them never goes above or below the two it joins.
+ */
+function smooth(points: number[][], x: (m: number) => number, y: (v: number) => number) {
+  const n = points.length, near = (i: number, j: number) => Math.abs(points[j][0] - points[i][0]) <= 45;
+  const p = points.map(([m], i) => {
+    let sum = 0, all = 0, k = 0;
+    while (k < 3 && i - k > 0 && i + k + 1 < n && near(i, i - k - 1) && near(i, i + k + 1)) k++;
+    for (let j = i - k; j <= i + k; j++) {
+      const w = Math.exp(-(((points[j][0] - m) / 30) ** 2));
+      sum += w * points[j][1];
+      all += w;
+    }
+    return [x(m), y(sum / all)];
+  });
+  // The slope at each point: flat at a peak or a dip, else between its two sides' (harmonic mean, so it can't overshoot).
+  const d = p.slice(1).map((b, i) => (b[1] - p[i][1]) / (b[0] - p[i][0] || 1));
+  const slope = p.map((_, i) => (i === 0 ? d[0] ?? 0 : i === n - 1 ? d[i - 1] : d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i])));
+  return { from: p[0], curves: p.slice(1).map((b, i) => {
+    const a = p[i], h = (b[0] - a[0]) / 3;
+    return [[a[0] + h, a[1] + slope[i] * h], [b[0] - h, b[1] - slope[i + 1] * h], b];
+  }) };
+}
+/** The curve as a path: "x,y C…", to follow an M or L. */
+export function smoothCurve(points: number[][], x: (m: number) => number, y: (v: number) => number) {
+  const { from, curves } = smooth(points, x, y), at = (q: number[]) => q.map((v) => +v.toFixed(2)).join(",");
+  return curves.reduce((out, c) => `${out} C${c.map(at).join(" ")}`, at(from));
+}
+/** The curve as short straight lines, `steps` for each piece, for the app. */
+export function smoothPoints(points: number[][], x: (m: number) => number, y: (v: number) => number, steps = 3): [number, number][] {
+  const { from, curves } = smooth(points, x, y), out: [number, number][] = [[from[0], from[1]]];
+  curves.forEach(([c1, c2, b], i) => {
+    const a = i ? curves[i - 1][2] : from;
+    for (let k = 1; k <= steps; k++) {
+      const t = k / steps, u = 1 - t, on = (n: number) => u ** 3 * a[n] + 3 * u * u * t * c1[n] + 3 * u * t * t * c2[n] + t ** 3 * b[n];
+      out.push([on(0), on(1)]);
+    }
+  });
+  return out;
+}
 export const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0");
+/** The minutes across the graph. */
+export const BB_SPAN = 24 * 60;
 /** What the Body Battery graph shows over its 24 hours; places across are from 0 to 1. */
 export function bbFrame(bb: any) {
-  const span = 24 * 60, at = (m: number) => Math.min(span, Math.max(0, m)) / span;
+  const span = BB_SPAN, at = (m: number) => Math.min(span, Math.max(0, m)) / span;
   // Events: Garmin's own (sleep, activities, stress, rest), each with its charge or drain. Older snapshots have
   // only the sleep window and the activity list's rides.
   const list: any[] = (bb.ev || []).filter((e: any[]) => BB_EV[e[0]] && e[2] > 0 && e[1] < span);
@@ -115,16 +159,16 @@ export function bbFrame(bb: any) {
   const hours: { x: number; text: string }[] = [];
   const firstH = Math.ceil(((bb.start / 60e3) % 1440) / 360) * 360 - ((bb.start / 60e3) % 1440);
   for (let m = firstH; m <= span; m += 360) if (m > 70 && m < span - 70) hours.push({ x: m / span, text: clockAt(bb.start + m * 60e3).slice(0, 2) + ":00" });
-  const points = (bb.points as number[][]).map(([m, v], i) => ({ x: m / span, v, time: clockAt(bb.start + m * 60e3), dot: !(i === 0 && bb.edge) }));
+  const points = (bb.points as number[][]).map(([m, v]) => ({ x: m / span, v, time: clockAt(bb.start + m * 60e3) }));
   return { events, hours, points };
 }
 export const BB_LABEL = "Body Battery, last 24 hours";
 // The big graph at the top: Body Battery over the last 24 hours, edge to edge on a phone. The drawing stretches to the
 // width; its labels (events above, hours below) are HTML, so they keep their size.
 function BbGraph({ bb }: { bb: any }) {
-  const { events, hours, points } = bbFrame(bb), y = (v: number) => r1(100 - v * 0.84);
-  const pts = points.map((p) => `${r1(p.x * W)},${y(p.v)}`);
-  const area = `M${r1(points[0].x * W)},100 L${pts.join(" L")} L${r1(points[points.length - 1].x * W)},100 Z`;
+  const { events, hours, points } = bbFrame(bb), x = (m: number) => r1((m / BB_SPAN) * W);
+  const curve = smoothCurve(bb.points, x, (v) => 100 - v * 0.84);
+  const area = `M${x(bb.points[0][0])},100 L${curve} L${x(bb.points[bb.points.length - 1][0])},100 Z`;
   // Hover: each of Garmin's points, and each event with its time and charge or drain.
   const hov = [...points.map((p) => ({ x: p.x, t: p.time, r: [["Body Battery", String(p.v), "z2"]] })), ...events.map((e) => ({ x: (e.x0 + e.x1) / 2, t: e.time, r: [[e.name, e.change, e.swatch]] }))].sort((a, b) => a.x - b.x);
   return (
@@ -140,9 +184,7 @@ function BbGraph({ bb }: { bb: any }) {
           </defs>
           {events.map((e) => <rect x={r1(e.x0 * W)} y="0" width={Math.max(2, r1(r1(e.x1 * W) - r1(e.x0 * W)))} height="100" class={e.band} />)}
           <path d={area} fill="url(#bbg)" />
-          <polyline points={pts.join(" ")} class="bbline" />
-          {/* A zero-length line with round ends: a dot that stays round when the drawing stretches. */}
-          {points.map((p) => (p.dot ? <path d={`M${r1(p.x * W)},${y(p.v)}h0`} class="bbdot" /> : null))}
+          <path d={`M${curve}`} class="bbline" />
         </svg>
         {events.map((e) => (e.label ? <b class={`ev-${e.kind}`} style={`left:${e.label.left}%`}>{e.label.text}</b> : null))}
       </Hover>
@@ -161,7 +203,7 @@ export function bbKinds(bb: any) {
   if ((bb.acts || []).length) has.add("activity");
   return ([["sleep", "sleepk", "sleep"], ["activity", "actk", "activity"], ["stress", "stressk", "stress"], ["recovery", "restk", "rest"]] as const).filter((x) => has.has(x[0]));
 }
-export const BB_NOTE = "The Body Battery graph's dots are Garmin's readings, one every quarter of an hour.";
+export const BB_NOTE = "The Body Battery graph is drawn from Garmin's readings, one every quarter of an hour, smoothed a little. Point at it to see each reading.";
 export const bbKeyEnd = (kinds: number) => (kinds > 1 ? ", with what each charged or drained." : ", with what it charged or drained.");
 function BbKey({ bb }: { bb: any }) {
   const k = bbKinds(bb);
@@ -388,13 +430,13 @@ const band = (h: any): LineOpts => ({ band: h.lo && h.hi ? [h.lo, h.hi] : null, 
 export function snapRows(snap: any): ReadyRow[] {
   const { sleep, hrv, rhr, stress, form, date: to } = snap, row = rowsFrom(miniStats(snap));
   const night = sleep && row("sleep", "Sleep", sleep.lastNight ? `${hm(sleep.secs / 60)}${sleep.need ? `, you need ${hm(sleep.need)}` : ""}` : lastOn(sleep.d), [
-    { stages: sleep },
+    ...(staged(sleep) ? [{ stages: sleep }] : []),
     ...(sleep.nights.length ? [{ title: "Last 7 nights" }, { week: sleep.nights }] : []),
     { note: "Bar height = hours in bed by stage, number on top = that night's sleep score (a long night can still score lower). Garmin shares each night's stage totals." },
   ]);
   return [
     // Last night's stages stand in the place of the tiny graph.
-    night ? { ...night, g: undefined, line: undefined, ...(sleep.lastNight ? { stages: sleep } : {}) } : row("sleep", "Sleep", "No data yet"),
+    night ? { ...night, g: undefined, line: undefined, ...(sleep.lastNight && staged(sleep) ? { stages: sleep } : {}) } : row("sleep", "Sleep", "No data yet"),
     hrv
       ? row("hrv", "HRV", hrv.d >= addDays(to, -1) ? `${hrvWord(hrv) || "Too few nights to compare"}${hrv.week ? `, average ${hrv.week}` : ""}` : lastOn(hrv.d), [
           { line: hrv.nights, opts: { ...band(hrv), cls: "dots", to, label: "Overnight HRV, last 4 weeks", unit: " ms", name: "Last night", avgName: "7-day avg" } },

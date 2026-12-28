@@ -101,10 +101,17 @@ export function Besides({ title, gym = [], others, also, shown = false, ...act }
   );
 }
 
-/** Something that would do good today, offered and not planned. */
-export const Tip = ({ of, title, ...act }: { of: GymCard; title: string } & Act) => (
-  <View style={{ marginTop: 8, marginBottom: 24 }}>
-    <T kind="small" style={{ marginBottom: 4 }}>{title}</T>
-    <Session of={of} {...act} />
-  </View>
-);
+/** Something that would do good today, offered and not planned. The ✕ puts it away for the day. */
+export function Tip({ of, title, ...act }: { of: GymCard; title: string } & Act) {
+  return (
+    <View style={{ marginTop: 8, marginBottom: 24 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <T kind="small">{title}</T>
+        <Pressable onPress={() => act.send({ do: "hidetip" })} disabled={act.busy} accessibilityRole="button" accessibilityLabel={`Hide ${of.name} for today`} style={({ pressed }) => ({ width: 44, height: 44, marginRight: -14, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+          <T kind="small" style={{ fontSize: 14 }}>✕</T>
+        </Pressable>
+      </View>
+      <Session of={of} {...act} />
+    </View>
+  );
+}

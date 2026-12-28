@@ -78,10 +78,10 @@ export function undoMobility(plan: Plan, date: Day, today: Day) {
 const LONG_RIDE = 2 * 3600, REAL_RIDE = 20 * 60; // seconds; a shorter extra ride asks for no stretches
 /** Short stretches (or rolling, with a roller) that fit what was just done, or a rest day: Today's "If you like" card and the evening
  *  notification. None while the day's workout is still open, when the day has its own mobility or physio or the rider
- *  took that off, when sick, or in time off. */
+ *  took that off, when sick, in time off, or once the rider hid it for the day. */
 export function mobilityTip(plan: Plan, date: Day, kit: Kit[] | null): { s: GymSession; why: string } | null {
   const check = plan.readiness?.date === date ? plan.readiness.checkin : null;
-  if (away(plan, date) || check?.sick || plan.gymSkip?.[date]?.includes("mobility") || gymOn(plan, date).some((x) => x.s.kind === "mobility")) return null;
+  if (plan.tipOff === date || away(plan, date) || check?.sick || plan.gymSkip?.[date]?.includes("mobility") || gymOn(plan, date).some((x) => x.s.kind === "mobility")) return null;
   const day = plan.weeks.flatMap((w) => w.sessions).filter((s) => s.date === date);
   if (day.some((s) => s.status === "planned")) return null;
   const pick = (id: string, why: string) => ({ s: gymById(id)!, why });

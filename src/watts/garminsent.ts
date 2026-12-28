@@ -84,7 +84,6 @@ function battery(recs: [Day, any][], today: Day, sleep: any) {
     sleep: night && night[1] > start ? [at(night[0]), at(night[1])] : null,
     ev: [],
     acts: actsOf(recs).filter((a) => a.start + (a.secs || 0) > start && a.start < end).map((a) => [at(a.start), at(a.start + (a.secs || 0))]),
-    edge: false,
   };
 }
 
@@ -121,7 +120,7 @@ export async function sentSnapshot(env: Env, rider: any, today: Day, timed = (p:
     .map((d) => {
       const s = garmin.get(d)?.sleep, w = icu.get(d);
       if (s?.secs) return { d, score: s.score ?? w?.sleepScore ?? null, quality: null, deep: mins(s.deep), light: mins(s.light), rem: mins(s.rem), awake: mins(s.awake), secs: s.secs, need: null };
-      return { d, score: w?.sleepScore ?? null, quality: null, deep: 0, light: 0, rem: 0, awake: 0, secs: w?.sleepSecs || 0, need: null };
+      return { d, score: w?.sleepScore ?? null, quality: null, secs: w?.sleepSecs || 0, need: null }; // no stages: how long it was is all there is
     })
     .filter((n) => n.secs > 0 && n.d >= addDays(today, -6));
   if (nights.length) out.sleep = { ...nights.at(-1)!, lastNight: nights.at(-1)!.d === today, nights };

@@ -9,6 +9,7 @@
 
 import { addDays } from "../util.js";
 import { FEELINGS, SLEEP_LOW } from "./adapt.js";
+import { bringGarminPast } from "./garminpast.js";
 import { sentSnapshot } from "./garminsent.js";
 import { getQuiet, putQuiet, steady } from "./kvquiet.js";
 import type { Day, Env } from "../types.js";
@@ -16,7 +17,11 @@ import type { Day, Env } from "../types.js";
 const avg = (xs: any) => (xs.length ? xs.reduce((a: any, b: any) => a + b, 0) / xs.length : null);
 
 /** What Garmin sent, condensed for `today` (the rider's local date). Null without a connection or with nothing recent. */
-export const garminSnapshot = async (env: Env, rider: any, today: Day, timed?: (p: any, f: any) => any) => (rider?.garminLink ? sentSnapshot(env, rider, today, timed) : null);
+export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (p: Promise<any>, f: any) => p.catch(() => f)) {
+  if (!rider?.garminLink) return null;
+  await timed(bringGarminPast(env, rider, today), null);
+  return sentSnapshot(env, rider, today, timed);
+}
 
 const snapKey = (day: Day) => "watts:garmin:" + day;
 // Written only when Garmin's numbers changed: a fetch that brings the same data only moves `at` (kept in memory,

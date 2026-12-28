@@ -32,6 +32,7 @@ export function scopedKV(kv: any, riderId: any) {
   return {
     // Whose space this is (kvquiet.ts keeps its notes per rider).
     scope: prefix,
+    ...(kv.used ? { used: () => kv.used() } : {}),
     get: (key: any, ...rest: any) => kv.get(k(key), ...rest),
     getWithMetadata: (key: any, ...rest: any) => kv.getWithMetadata(k(key), ...rest),
     put: (key: any, ...rest: any) => kv.put(k(key), ...rest),
@@ -105,6 +106,7 @@ export async function saveRiderRecord(env: Env, athleteId: string, name: any, ac
     // A key from before (garminkeys.ts) that still has to go to the connector.
     ...(prev?.garminKey ? { garminKey: prev.garminKey, garminSavedAt: prev.garminSavedAt } : {}),
     ...(prev?.hadGarminKey ? { hadGarminKey: true } : {}),
+    ...(prev?.garminPast ? { garminPast: prev.garminPast } : {}),
     ...(prev?.garminMail ? { garminMail: prev.garminMail } : {}),
     ...(mail ? { approvalEmail: mail, approvalEmailAt: new Date().toISOString() } : prev?.approvalEmail ? { approvalEmail: prev.approvalEmail, approvalEmailAt: prev.approvalEmailAt } : {}),
     ...(prev?.consent ? { consent: prev.consent } : {}),
