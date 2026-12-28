@@ -22,8 +22,9 @@ const assert = (ok, what) => {
 };
 countRequests(worker);
 
+// now: the start of this quarter of an hour, because Body Battery is kept per quarter.
 const HOST = "https://watts-next.cc", SECRET = "pushsecret123";
-const DAY = 86400, now = Math.floor(Date.now() / 1000), day = (ago = 0) => new Date((now - ago * DAY) * 1000).toISOString().slice(0, 10);
+const DAY = 86400, now = Math.floor(Date.now() / 900e3) * 900, day = (ago = 0) => new Date((now - ago * DAY) * 1000).toISOString().slice(0, 10);
 
 // ---- Garmin ----
 let calls = [], garminUser = "g-owner", down = false, made = 0;
@@ -97,18 +98,33 @@ for (const withDb of [true, false]) {
     }
   }
 
+  // ---- in Settings ----
+  {
+    const s = await setup(withDb), page = async (cookie, q = "") => (await s.go("/settings" + q, { headers: { cookie } })).text();
+    assert((await page(s.owner)).includes('href="/garmin/connect"') && (!withDb || !(await page(s.rider)).includes("/garmin/connect")), "Settings offers it to the owner only");
+    assert(!(await page(s.owner)).includes('id="gkey"'), "and no longer offers a personal key");
+    await s.connect(s.owner);
+    assert((await page(s.owner, "?glink=on")).includes("Waiting for your next sync"), "connected, nothing in yet");
+    await s.push({ sleeps: [SLEEP], activities: [RIDE] });
+    const html = await page(s.owner);
+    assert(html.includes("Garmin Edge 540") && html.includes('action="/garmin/disconnect"') && !html.includes('href="/garmin/connect"'), "then the day and the device it came from");
+    assert(!(await page(s.owner, "?glinkerr=%3Cscript%3Ex")).includes("<script>x"), "a message in the address can't add code");
+    delete s.env.GARMIN_CLIENT_SECRET;
+    assert(!(await page(s.owner)).includes("/garmin/connect"), "without Garmin's keys there's only the personal key");
+  }
+
   // ---- connecting ----
   const s = await setup(withDb);
   if (withDb) assert(!/garmin\.com/.test((await s.go("/garmin/connect", { headers: { cookie: s.rider } })).headers.get("location") || ""), "only the owner can connect for now");
   assert(!/garmin\.com/.test((await s.go("/garmin/connect")).headers.get("location") || ""), "nobody signed out can");
   const { to, back, mine } = await s.connect(s.owner), q = to.searchParams;
   assert(to.origin + to.pathname === "https://connect.garmin.com/oauth2Confirm" && q.get("client_id") === "app1" && q.get("code_challenge_method") === "S256" && q.get("redirect_uri") === HOST + "/garmin/callback", "connecting opens Garmin's consent page");
-  assert(back.status === 200, "back from Garmin: connected");
+  assert(back.headers.get("location") === "/settings?glink=on#garmin", "back from Garmin: connected");
   const asked = calls.find((c) => c.url.includes("oauth/token")).body, hash = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(asked.get("code_verifier")))).toString("base64url");
   assert(hash === q.get("code_challenge") && asked.get("client_secret") === "appsecret" && asked.get("grant_type") === "authorization_code" && !String(to).includes("appsecret"), "the code is exchanged with the matching verifier, and the secret stays on the server");
   const link = (await s.account("i1")).garminLink;
   assert(link.user === "g-owner" && link.permissions.length === 2 && !/ACCESS|REFRESH/.test(JSON.stringify(link)), "the connection is on the account, its tokens encrypted");
-  assert((await s.go("/garmin/callback?code=CODE&state=wrong", { headers: { cookie: s.owner + "; " + mine } })).status === 400 && (await s.go(`/garmin/callback?code=CODE&state=${q.get("state")}`, { headers: { cookie: s.owner } })).status === 400, "a wrong state, or another browser, doesn't connect");
+  assert((await s.go("/garmin/callback?code=CODE&state=wrong", { headers: { cookie: s.owner + "; " + mine } })).headers.get("location").includes("glinkerr") && (await s.go(`/garmin/callback?code=CODE&state=${q.get("state")}`, { headers: { cookie: s.owner } })).headers.get("location").includes("glinkerr"), "a wrong state, or another browser, doesn't connect");
   await saveRiderRecord(s.all, "i1", "Owner", "TOKEN1b");
   assert((await s.account("i1")).garminLink?.user === "g-owner", "signing in again keeps the connection");
 
@@ -215,7 +231,7 @@ for (const withDb of [true, false]) {
     await s.push({ activities: [RIDE, { ...RIDE, userId: "g-two", activityId: 9 }] });
     assert((await s.read("watts:u:i2:gday:" + LOCAL)).acts[9] && !(await s.read("watts:gday:" + LOCAL)).acts[9], "each rider's data is under their own id");
     garminUser = "g-two";
-    assert((await s.connect(s.owner)).back.status === 400 && (await s.account("i1")).garminLink.user === "g-owner", "a Garmin account can't be connected to two riders");
+    assert((await s.connect(s.owner)).back.headers.get("location").includes("glinkerr") && (await s.account("i1")).garminLink.user === "g-owner", "a Garmin account can't be connected to two riders");
     calls = [];
     await deleteRiderData(s.all, "i2");
     await removeRider(s.all, "i2");
