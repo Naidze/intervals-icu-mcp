@@ -115,7 +115,6 @@ ul.riders .grow {
   background: var(--z5);
 }
 .setin {
-  max-width: 600px;
   padding: 4px 0 10px;
 }
 .tday .setin .cardfoot {

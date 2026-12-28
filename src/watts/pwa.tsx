@@ -11,7 +11,7 @@ import { SKEL_JS } from "./skel/skel.gen.js";
 import { ICON_180, ICON_192, ICON_512 } from "./icons.js";
 
 // Icons are cached for a week, so a new drawing needs a new address: raise this when the icon changes.
-const ICON_V = "?v=2";
+export const ICON_V = "?v=2";
 const BG = "#f4f5f2"; // matches the light page background in layout.js
 
 // What a chat shows when a Watts Next link is shared: chat apps read the sign-in page, so this says nothing about the

@@ -15,7 +15,7 @@ import { render } from "./jsx.js";
 import { ActRow, OpenRow, wattsPage } from "./layout.js";
 import { canRecord, type Past } from "./gymlog.js";
 import { Hero, HeroStats } from "./pageparts.js";
-import { CATS_JS, LEN_JS, NeedOwner, Pick, SearchBox, SportSwitch, VIEW_EARLY_JS, VIEW_JS, ViewToggle, fold, matches, searchJs, words, ListBack, listNoteJs } from "./workoutpages.js";
+import { CATS_JS, LEN_JS, PLACE_JS, NeedOwner, Pick, SearchBox, SportSwitch, VIEW_EARLY_JS, VIEW_JS, ViewToggle, fold, matches, searchJs, words, ListBack, listNoteJs } from "./workoutpages.js";
 import type { Plan } from "../types.js";
 
 interface Ctx {
@@ -107,7 +107,7 @@ function listPage(ctx: Ctx, o: { kind: GymKind; tab: "sessions" | "exercises"; p
         {o.cards}
         <p class="note" id="wke" hidden={o.shown > 0}>Nothing matches. Try another filter.</p>
       </div>
-      <script dangerouslySetInnerHTML={{ __html: searchJs(o.unit) + VIEW_JS + LEN_JS + listNoteJs(base, `${o.kind}-${o.tab}`, `All ${o.unit}s`) }} />
+      <script dangerouslySetInnerHTML={{ __html: searchJs(o.unit) + PLACE_JS + VIEW_JS + LEN_JS + listNoteJs(base, `${o.kind}-${o.tab}`, `All ${o.unit}s`) }} />
     </>,
     { active: "/workouts" }
   );
