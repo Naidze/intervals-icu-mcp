@@ -895,6 +895,9 @@ if (process.env.DEMO_APP) {
     const settings = JSON.parse(await ask("settings"));
     settings.groups = settings.groups.filter((g) => g.title !== "Owner"); // whoever looks at the sample isn't
     writeFileSync(join(process.env.DEMO_APP, "more.json"), JSON.stringify({ settings, push: JSON.parse(await ask("push")), exercise: { goblet: JSON.parse(await ask("exercise/goblet")) } }));
+    const pages = {};
+    for (const p of ["readiness", "progress", "profile", "profile?s=ride", "profile?s=run"]) pages[p] = { ...JSON.parse(await ask(p)), check: false };
+    writeFileSync(join(process.env.DEMO_APP, "pages.json"), JSON.stringify(pages));
     const plan = JSON.parse(await ask("plan")), at = plan.weeks.findIndex((w) => w.current), days = {};
     // The days around today: every one of them would make the app bigger for little.
     for (const date of new Set(plan.weeks.slice(Math.max(0, at - 1), at + 2).flatMap((w) => w.lines.map((l) => l.date)))) days[date] = JSON.parse(await ask("day/" + date));

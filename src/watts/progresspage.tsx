@@ -16,13 +16,13 @@ import { Metric, Spark } from "./readypage.js";
 import { fmtPace, paceAt } from "./sport.js";
 import { GarminBy } from "./garmincredit.js";
 import { Hero, HeroStats } from "./pageparts.js";
-import { WeightRows } from "./weight.js";
+import { WeightRows, weightParts } from "./weight.js";
 import { YearRow } from "./year.js";
 
 const short = (d: string) => dayLabel(d, { day: "numeric", month: "short" });
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
-interface Fit {
+export interface Fit {
   id: string;
   ctl: number;
   atl: number;
@@ -36,10 +36,12 @@ const fitSeries = (wellness: any, from: string): Fit[] =>
 
 // ---- the graphs ----
 
+/** The top of the graph: a little over the highest value. */
+export const fitTop = (series: Fit[]) => Math.max(10, ...series.flatMap((d) => [d.ctl, d.atl ?? 0])) * 1.06;
 // Fitness as an area with fatigue as a line over it, on a date axis from zero, edge to edge on a phone.
 function FitGraph({ series }: { series: Fit[] }) {
   const first = series[0].id, last = series[series.length - 1].id, span = Math.max(1, daysBetween(first, last));
-  const top = Math.max(10, ...series.flatMap((d) => [d.ctl, d.atl ?? 0])) * 1.06;
+  const top = fitTop(series);
   const x = (d: string) => (daysBetween(first, d) / span) * 360, y = (v: number) => 100 - (v / top) * 100;
   const line = (k: "ctl" | "atl") => series.filter((d) => d[k] != null).map((d) => `${x(d.id).toFixed(1)},${y(d[k]).toFixed(1)}`);
   const ctl = line("ctl");
@@ -77,7 +79,7 @@ function FitGraph({ series }: { series: Fit[] }) {
   );
 }
 
-interface WeekBar {
+export interface WeekBar {
   name: string; // under the bar
   full: string; // in the hover label
   ride: number;
@@ -227,28 +229,60 @@ const FitHero = ({ eyebrow, words, now }: { eyebrow: Child; words: { title: stri
 
 // ---- your numbers ----
 
-// A row per number.
-export function Numbers({ series = [], snap, note = "", weight = null, pace = null }: { series?: Fit[]; snap: any; note?: string; weight?: Child; pace?: any }) {
+/** The numbers besides weight: [id, name, words, value, unit]. series: opens to form's chart. vo2: its tiny graph. */
+export interface NumberRow { id: string; name: string; sub: string; v: string; u?: string; opens?: "form"; tiny?: number[] }
+export function numberRows(series: Fit[], snap: any, pace: any): { form: NumberRow[]; rest: NumberRow[] } {
   const now = series[series.length - 1], vo2 = snap?.vo2;
   const form = now && !Number.isNaN(now.form) && now.atl != null ? Math.round(now.form) : null;
+  return {
+    form: form != null ? [{ id: "form", name: "Form", sub: "Fitness minus fatigue", v: signed(form), opens: "form" }] : [],
+    rest: [
+      ...(pace ? [{ id: "pace", name: "Threshold pace", sub: "From Intervals.icu", v: fmtPace(paceAt(100, pace)), u: "/km" }] : []),
+      ...(vo2?.bike != null ? [{ id: "vo2", name: "VO2max", sub: "Garmin, on the bike", v: String(Math.round(vo2.bike)), tiny: (vo2.trend || []).map((p: any) => p[1]) }] : []),
+      ...(vo2?.run != null ? [{ id: "vo2run", name: vo2.bike != null ? "VO2max, running" : "VO2max", sub: "Garmin, running", v: String(Math.round(vo2.run)) }] : []),
+    ],
+  };
+}
+// A row per number.
+export function Numbers({ series = [], snap, note = "", weight = null, pace = null }: { series?: Fit[]; snap: any; note?: string; weight?: Child; pace?: any }) {
+  const { form, rest } = numberRows(series, snap, pace);
+  const row = ({ id, name, sub, v, u, opens, tiny }: NumberRow) => (
+    <Metric id={id} name={name} sub={sub} v={v} u={u} spark={tiny ? <Spark vals={tiny} /> : undefined}>
+      {opens ? <FormChart series={series} note={note} /> : null}
+    </Metric>
+  );
   return (
     <>
-      {form != null ? (
-        <Metric id="form" name="Form" sub="Fitness minus fatigue" v={signed(form)}>
-          <FormChart series={series} note={note} />
-        </Metric>
-      ) : null}
+      {form.map(row)}
       {weight}
-      {pace ? <Metric id="pace" name="Threshold pace" sub="From Intervals.icu" v={fmtPace(paceAt(100, pace))} u="/km" /> : null}
-      {vo2?.bike != null ? <Metric id="vo2" name="VO2max" sub="Garmin, on the bike" v={String(Math.round(vo2.bike))} spark={<Spark vals={(vo2.trend || []).map((p: any) => p[1])} />} /> : null}
-      {vo2?.run != null ? <Metric id="vo2run" name={vo2.bike != null ? "VO2max, running" : "VO2max"} sub="Garmin, running" v={String(Math.round(vo2.run))} /> : null}
+      {rest.map(row)}
     </>
   );
 }
 
+// ---- what the page says ----
+
+/** All that Progress shows, for the page and the phone app (numbersdata.ts). */
+export interface ProgressParts {
+  line: string;
+  title: string;
+  lead: string;
+  series: Fit[];
+  stats: [string, string][];
+  weekly: { more: string; label: string; weeks: WeekBar[]; split: boolean; none: string };
+  notes: string[];
+  /** Under form's chart. */
+  formNote: string;
+  pace: any;
+  weight: Parameters<typeof weightParts>[0];
+  /** The row to the athlete profile, on this side. */
+  profile: { run: boolean } | null;
+  planLess: boolean;
+}
+
 // ---- with a plan ----
 
-export async function progressPage({ base, owner, athlete, years }: any, plan: any, today: string, snap: any = null) {
+export async function planProgress({ owner, athlete }: any, plan: any, today: string): Promise<ProgressParts> {
   const sess = allSessions(plan).filter((s) => s.date < today);
   const done = sess.filter((s) => s.status === "done").length;
   // A rest day the coach gave you (low readiness, sick or injured) isn't due; a ride you skipped yourself counts as missed.
@@ -289,41 +323,31 @@ export async function progressPage({ base, owner, athlete, years }: any, plan: a
     otherHours ? `Done includes ${otherHours.toFixed(1)} h of ${runPlan ? "riding" : "running"}.` : "",
     restDays ? `${restDays} rest ${restDays === 1 ? "day" : "days"} from your coach ${restDays === 1 ? "doesn't" : "don't"} count as missed.` : "",
   ].filter(Boolean);
-  return wattsPage(
-    base,
-    "Progress",
-    <div class="tday">
-      <FitHero eyebrow={`Since ${dayLabel(plan.start, { weekday: "short", day: "numeric", month: "long" })}`} words={fitWords(series, plan.start, "When the plan started", weekOf(plan, today)?.phase === "taper")} now={series[series.length - 1]} />
-      {series.length > 1 ? <FitGraph series={series} /> : null}
-      <HeroStats
-        items={[
-          runPlan ? (paceNow ? [`${fmtPace(paceAt(100, paceNow))}`, "Pace /km"] : null) : ftpNow ? [`${ftpNow} W`, plan.ftpStart && plan.ftpStart !== ftpNow ? `FTP, was ${plan.ftpStart}` : "FTP"] : null,
-          [done + missed ? `${done} of ${done + missed}` : "–", runPlan ? "Runs done" : "Rides done"],
-          [`${mainHours.toFixed(1)} h`, runPlan ? "Run" : "Ridden"],
-          avgScore != null ? [avgScore.toFixed(1), "Avg score"] : null,
-        ]}
-      />
-      <h2>
-        Weekly load <span class="muted">· done against planned, TSS</span>
-        <TssTip />
-      </h2>
-      {weeks.length ? <WeekBars weeks={weeks} label="Planned and actual weekly load" /> : <p class="note">Your first week hasn't started yet.</p>}
-      {notes.length ? <p class="note sm">{notes.join(" ")}</p> : null}
-      <h2>Your numbers</h2>
-      {snap?.vo2 ? <GarminBy /> : null}
-      <Numbers series={series} snap={snap} note="Fitness should climb through base and build, then form rises in the taper." weight={<WeightRows wellness={wellness} from={weightFrom} today={today} ftp={runPlan ? null : ftpNow} />} />
-      <ProfileRow base={base} run={runPlan} />
-      <YearRow base={base} today={today} years={years} />
-    </div>,
-    { active: "/progress" }
-  );
+  return {
+    line: `Since ${dayLabel(plan.start, { weekday: "short", day: "numeric", month: "long" })}`,
+    ...fitWords(series, plan.start, "When the plan started", weekOf(plan, today)?.phase === "taper"),
+    series,
+    stats: ([
+      runPlan ? (paceNow ? [`${fmtPace(paceAt(100, paceNow))}`, "Pace /km"] : null) : ftpNow ? [`${ftpNow} W`, plan.ftpStart && plan.ftpStart !== ftpNow ? `FTP, was ${plan.ftpStart}` : "FTP"] : null,
+      [done + missed ? `${done} of ${done + missed}` : "–", runPlan ? "Runs done" : "Rides done"],
+      [`${mainHours.toFixed(1)} h`, runPlan ? "Run" : "Ridden"],
+      avgScore != null ? [avgScore.toFixed(1), "Avg score"] : null,
+    ] as ([string, string] | null)[]).filter((x) => !!x),
+    weekly: { more: "done against planned, TSS", label: "Planned and actual weekly load", weeks, split: false, none: weeks.length ? "" : "Your first week hasn't started yet." },
+    notes,
+    formNote: "Fitness should climb through base and build, then form rises in the taper.",
+    pace: null,
+    weight: { wellness, from: weightFrom, today, ftp: runPlan ? null : ftpNow },
+    profile: { run: runPlan },
+    planLess: false,
+  };
 }
 
 // ---- without a plan (daily suggestions) ----
 
 const monday = (d: string) => addDays(d, -((new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7));
 
-export async function dailyProgressPage({ base, owner, athlete, years }: any, today: string, snap: any = null, weeksBack = 12) {
+export async function dailyProgress({ owner, athlete }: any, today: string, weeksBack = 12): Promise<ProgressParts> {
   const first = addDays(monday(today), -7 * (weeksBack - 1));
   let wellness: any = [], acts: any = [];
   if (owner) {
@@ -350,48 +374,68 @@ export async function dailyProgressPage({ base, owner, athlete, years }: any, to
   }
   const paceNow = athlete?.runPace || athlete?.myPace;
   const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  return {
+    line: `Your last ${weeksBack} weeks`,
+    ...fitWords(series, first, `${weeksBack} weeks ago`),
+    series,
+    stats: ([
+      athlete?.ftp && athlete.hasMeter !== false ? [`${athlete.ftp} W`, "FTP"] : null,
+      [`${rideH.toFixed(1)} h`, `Ridden, ${count(rides, "ride")}`],
+      runs ? [`${runH.toFixed(1)} h`, `Run, ${count(runs, "run")}`] : null,
+    ] as ([string, string] | null)[]).filter((x) => !!x),
+    weekly: {
+      more: "TSS",
+      label: "Weekly load",
+      weeks: weeks.map((w) => ({ ...w, name: addDays(w.start, 6) >= today ? "Now" : short(w.start), full: `Week of ${short(w.start)}` })),
+      split: runs > 0,
+      // Bars of zero draw nothing, so say why it's empty (new rider, or sessions without a load).
+      none: weeks.some((w) => w.ride + w.run > 0) ? "" : "Not enough data yet. Your weekly load shows up here once Intervals.icu has a ride or run with power or heart rate.",
+    },
+    notes: other ? [`You also did ${count(other, "other session")}.`] : [],
+    formNote: "Fitness climbs when you train steadily week after week. A dip in form after hard days is normal.",
+    pace: paceNow,
+    weight: { wellness, from: first, today, ftp: athlete?.ftp },
+    profile: rides || runs ? { run: !rides } : null,
+    planLess: true,
+  };
+}
+
+// ---- the page ----
+
+/** The last row without a plan. */
+export const MAKE_PLAN = { title: "Training for something?", sub: "A plan adds planned load to compare with and a countdown to your event.", button: "Make a plan" };
+/** plan: null for a rider with daily suggestions. */
+export async function progressPage(ctx: any, plan: any, today: string, snap: any = null) {
+  const { base, years } = ctx, p = await (plan ? planProgress(ctx, plan, today) : dailyProgress(ctx, today)), { series, weekly } = p;
   return wattsPage(
     base,
     "Progress",
     <div class="tday">
-      <FitHero eyebrow={`Your last ${weeksBack} weeks`} words={fitWords(series, first, `${weeksBack} weeks ago`)} now={series[series.length - 1]} />
+      <FitHero eyebrow={p.line} words={p} now={series[series.length - 1]} />
       {series.length > 1 ? <FitGraph series={series} /> : null}
-      <HeroStats
-        items={[
-          athlete?.ftp && athlete.hasMeter !== false ? [`${athlete.ftp} W`, "FTP"] : null,
-          [`${rideH.toFixed(1)} h`, `Ridden, ${count(rides, "ride")}`],
-          runs ? [`${runH.toFixed(1)} h`, `Run, ${count(runs, "run")}`] : null,
-        ]}
-      />
+      <HeroStats items={p.stats} />
       <h2>
-        Weekly load <span class="muted">· TSS</span>
+        Weekly load <span class="muted">· {weekly.more}</span>
         <TssTip />
       </h2>
-      {/* Bars of zero draw nothing, so say why it's empty (new rider, or sessions without a load). */}
-      {weeks.some((w) => w.ride + w.run > 0) ? (
-        <>
-          <WeekBars weeks={weeks.map((w) => ({ ...w, name: addDays(w.start, 6) >= today ? "Now" : short(w.start), full: `Week of ${short(w.start)}` }))} label="Weekly load" split={runs > 0} />
-          {runs ? (
-            <ul class="legend">
-              <li>
-                <i class="sw act"></i>Rides
-              </li>
-              <li>
-                <i class="sw run"></i>Runs
-              </li>
-            </ul>
-          ) : null}
-        </>
-      ) : (
-        <p class="note">Not enough data yet. Your weekly load shows up here once Intervals.icu has a ride or run with power or heart rate.</p>
-      )}
-      {other ? <p class="note sm">You also did {count(other, "other session")}.</p> : null}
+      {weekly.none ? <p class="note">{weekly.none}</p> : <WeekBars weeks={weekly.weeks} label={weekly.label} split={weekly.split} />}
+      {weekly.split && !weekly.none ? (
+        <ul class="legend">
+          <li>
+            <i class="sw act"></i>Rides
+          </li>
+          <li>
+            <i class="sw run"></i>Runs
+          </li>
+        </ul>
+      ) : null}
+      {p.notes.length ? <p class="note sm">{p.notes.join(" ")}</p> : null}
       <h2>Your numbers</h2>
       {snap?.vo2 ? <GarminBy /> : null}
-      <Numbers series={series} snap={snap} pace={paceNow} note="Fitness climbs when you train steadily week after week. A dip in form after hard days is normal." weight={<WeightRows wellness={wellness} from={first} today={today} ftp={athlete?.ftp} />} />
-      {rides || runs ? <ProfileRow base={base} run={!rides} /> : null}
+      <Numbers series={series} snap={snap} pace={p.pace} note={p.formNote} weight={<WeightRows {...p.weight} />} />
+      {p.profile ? <ProfileRow base={base} run={p.profile.run} /> : null}
       <YearRow base={base} today={today} years={years} />
-      <ActRow title="Training for something?" sub="A plan adds planned load to compare with and a countdown to your event." button="Make a plan" href={`${base}/plan/new`} />
+      {p.planLess ? <ActRow {...MAKE_PLAN} href={`${base}/plan/new`} /> : null}
     </div>,
     { active: "/progress" }
   );

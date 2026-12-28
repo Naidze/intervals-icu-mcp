@@ -16,13 +16,15 @@ const HOME = "https://watts-next.cc", today = new Date().toISOString().slice(0, 
 const s = new Map();
 const kv = { async get(k, t) { const v = s.get(k); return v == null ? null : t === "json" ? JSON.parse(v) : v; }, async put(k, v) { s.set(k, v); }, async delete(k) { s.delete(k); }, async list() { return { keys: [], list_complete: true }; } };
 const env = { USERS: kv, CREDENTIALS_KEY: randomBytes(32).toString("base64"), ADMIN_TOKEN: "admintok", OWNER_ATHLETE_ID: "i1", INTERVALS_CLIENT_ID: "7", INTERVALS_CLIENT_SECRET: "s" };
-let who = "i1", events = 200;
+let who = "i1", events = 200, data = {}; // data: what Intervals.icu has, by a part of its address; null: it fails
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
   if (/^https:\/\/api\.(sandbox\.)?push\.apple\.com\//.test(url)) return apple(url, init);
   if (url.endsWith("/api/oauth/token")) return Response.json({ access_token: "tok", scope: "", athlete: { id: who, name: "N" } });
   if (url.endsWith("/athlete/0")) return Response.json({ id: who, name: "N", timezone: "UTC", icu_ftp: 250, sportSettings: [{ types: ["Ride"], ftp: 250 }] });
   if (url.includes("/events")) return init.method === "POST" ? new Response("[]", { status: events }) : Response.json([]);
+  const has = Object.keys(data).find((k) => url.includes(k));
+  if (has) return data[has] ? Response.json(data[has]) : new Response("{}", { status: 500 });
   if (/activities|wellness|sport-settings/.test(url)) return Response.json([]);
   return new Response("{}", { status: 404 });
 };
@@ -346,6 +348,86 @@ await settle();
   r = await me("exercise/goblet");
   assert(r.state === "plan" && r.sessions.length && r.sessions.every((x) => x.name && x.open.startsWith("/workouts/session/")) && r.last.length === 1 && r.last[0].text.includes("17.5"), "an exercise: your last times and the sessions with it");
   assert((await me("exercise/nothing")).status === 404, "and only the ones there are");
+}
+
+// ---- readiness, progress, the athlete profile ----
+{
+  const clean = (x) => !/<|undefined|NaN|null|Infinity|\[object|\d{4}-\d\d-\d\d/.test(JSON.stringify(x, (k, y) => (["send", "open", "cookie"].includes(k) ? undefined : y)));
+  const all = (l) => l.flatMap((b) => [b, ...all(b.inside || b.of?.inside || [])]), charts = (x) => all(x.blocks).filter((b) => b.kind === "chart").map((b) => b.chart), metrics = (x) => x.blocks.filter((b) => b.kind === "metric").map((b) => b.of);
+  const inside = (c) => [...(c.lines || []).flatMap((l) => l.pieces.flat(2)), ...[...(c.dots || []), ...(c.tags || []), ...(c.scale || []), ...(c.rules || [])].flatMap((p) => [p.x ?? 0, p.y]), ...(c.boxes || []).flatMap((b) => [b.x0, b.x1, b.y0, b.y1]), ...(c.under || []).map((u) => u.x), ...(c.points || []).map((p) => p.x)].every((v) => v >= -0.001 && v <= 1.001);
+  const days = (n, f) => Array.from({ length: n }, (_, i) => f(addDays(today, i - n + 1), i));
+  fresh();
+  s.delete("train:icu:" + today);
+  r = await me("readiness");
+  assert(r.state === "plan" && r.check && r.wait.text.includes("Intervals.icu") && r.wait.none && !charts(r).length && clean(r), "readiness before any data: it's on its way");
+  data = {
+    wellness: days(60, (id, i) => ({ id, ctl: 30 + i / 5, atl: 32 + (i % 9), weight: 75 - (i % 6) / 10, sleepSecs: 27000 + (i % 5) * 600, sleepScore: 78 + (i % 9), hrv: 60 + (i % 7), restingHR: 47 + (i % 3) })),
+    "/activities": days(40, (d, i) => ({ id: "a" + i, type: i % 4 ? "Ride" : "Run", start_date_local: d + "T08:00:00", icu_training_load: 40 + i, moving_time: 3600 })),
+  };
+  assert((await me("check", "POST")).changed, "the check brings it");
+  await settle();
+  r = await me("readiness");
+  assert(!r.wait && r.head.line && metrics(r).map((m) => m.id).join() === "sleep,hrv,rhr,form" && metrics(r).every((m) => m.inside.length) && clean(r), "the rows from Intervals.icu");
+  assert(charts(r).length === 4 && charts(r).every(inside) && charts(r).every((c) => c.label && c.points.length), "each with its graph");
+  assert(all(r.blocks).every((b) => !b.open || b.open.startsWith("/")), "and ways on");
+  const page = await (await ask("/readiness", { headers: { cookie } })).text();
+  assert(metrics(r).every((m) => page.includes(m.name) && page.includes(m.text)) && page.includes(`<h1>${r.head.title}</h1>`), "in the page's own words");
+
+  const p1 = plan();
+  p1.readiness = { ...(p1.readiness || {}), date: today, score: 55, band: "ease", at: new Date().toISOString(), reasons: [{ text: "sleep score 48", delta: -20 }] };
+  s.set("watts:plan", JSON.stringify(p1));
+  r = await me("readiness");
+  const night = r.blocks.find((b) => b.send?.do === "night");
+  assert(r.head.ring.score === 55 && r.blocks[0].kind === "reasons" && !r.blocks[0].of[0].good && night.send.ignore === 1, "a bad night: why, and the offer to leave it out");
+  r = await me("readiness", "POST", night.send);
+  assert(r.state === "plan" && r.blocks.find((b) => b.send?.do === "night").send.ignore === 0, "left out, and it can count again");
+  assert((await me("readiness", "POST", { do: "dance" })).status === 400, "a tap it doesn't know is refused");
+
+  // Garmin's snapshot, by itself: the account here has no Garmin.
+  const { readinessData, progressData } = await import("./src/watts/numbersdata.js");
+  const nights = days(14, (d, i) => ({ d, deep: 80, light: 240, rem: 90, awake: 12, score: i === 3 ? null : 70 + i }));
+  const snap = {
+    date: today, at: new Date().toISOString(),
+    sleep: { d: today, lastNight: true, score: 84, secs: 24600, need: 480, deep: 80, light: 240, rem: 90, awake: 12, nights: nights.map((x) => ({ ...x, secs: 24600 })) },
+    hrv: { d: today, last: 62, week: 60, lo: 56, hi: 66, nights: days(20, (d, i) => [d, 55 + (i % 8), 60]) },
+    rhr: { d: today, now: 46, norm: 47, days: days(20, (d, i) => [d, 45 + (i % 4), 47]) },
+    stress: { roll: 28, days: days(14, (d, i) => [d, 20 + i * 3, 25 + i]) },
+    form: { now: -4, ctl: 36, atl: 40, days: days(20, (d, i) => [d, -i % 9]) },
+    bb: { start: Date.parse(today + "T07:00:00Z"), now: 80, high: 85, low: 30, overnight: 50, points: Array.from({ length: 96 }, (_, i) => [i * 15, 30 + (i % 50)]), sleep: [900, 1380], ev: [["sleep", 900, 1380, 50], ["activity", 60, 120, -13], ["stress", 200, 210, -2]], acts: [] },
+  };
+  const g = readinessData({ env, athlete: { timezone: "UTC" }, owner: { garminLink: {} } }, null, snap, null, today, false);
+  assert(g.head.credit.includes("Garmin") && metrics(g).map((m) => m.id).join() === "sleep,hrv,rhr,stress,form" && metrics(g)[0].parts.length === 4 && clean(g), "Garmin's numbers, with its name");
+  assert(charts(g).length === 6 && charts(g).every(inside) && g.blocks[0].chart.wide && g.blocks[0].chart.boxes.length === 3 && g.blocks[0].chart.tags.some((x) => x.text === "Sleep +50"), "Body Battery with its events");
+
+  fresh();
+  r = await me("progress");
+  assert(r.head.score.name === "Fitness" && charts(r).length === 4 && charts(r).every(inside) && metrics(r).map((m) => m.id).join().startsWith("form,weight") && clean(r), "progress: fitness, the weeks, form and weight");
+  assert(r.blocks.find((b) => b.about).about.text.length === 2 && r.blocks.some((b) => b.open === "/profile"), "what TSS is, and the way to the profile");
+  const { dailyProgress } = await import("./src/watts/progresspage.js");
+  const acc = JSON.parse(JSON.stringify({ cred: "tok" })), free = progressData(await dailyProgress({ owner: acc, athlete: { ftp: 250 } }, today), null, { list: [], at: today }, today, false);
+  assert(charts(free).length === 4 && charts(free).every(inside) && charts(free)[1].legend.length === 2 && free.blocks.at(-1).open === "/plan/new" && clean(free), "without a plan: twelve weeks, rides and runs apart");
+  data = { ...data, wellness: [], "/activities": [] };
+  r = await me("progress");
+  assert(!r.head.score && !metrics(r).length && clean(r), "nothing yet: no graph, only words");
+
+  const BEST = { 5: 1050, 15: 815, 30: 560, 60: 430, 120: 392, 300: 322, 1200: 262, 3600: 205 };
+  data = { "activity-power-curves": { secs: Object.keys(BEST).map(Number), curves: days(8, (d) => ({ start_date_local: addDays(d, -3) + "T07:00:00", weight: 75, watts: Object.values(BEST) })) }, "activity-pace-curves": { distances: [400, 5000, 10000], curves: days(8, (d) => ({ start_date_local: d + "T07:00:00", secs: [80, 1200, 2520] })) } };
+  r = await me("profile?s=ride");
+  const card = () => r.blocks.find((b) => b.kind === "card" && b.inside.some((x) => x.send)), add = card()?.inside.find((x) => x.send);
+  assert(r.sides[0].on && charts(r).length === 1 && charts(r).every(inside) && r.blocks.some((b) => b.inside?.some((x) => x.kind === "lines" && x.of.length === 5)) && clean(r), "the profile: the curve and the abilities");
+  assert(add?.send.do === "focus" && add.send.id && card().inside.some((x) => x.kind === "swaps" && x.of.every((y) => y.open.startsWith("/workouts/"))), "and what the plan can do for the weak spot");
+  r = await me("profile", "POST", add.send);
+  assert(r.message.includes("weak spot") && plan().focus.id === add.send.id && card().inside.at(-1).send.id === "", "it's in the plan now, and can be taken out");
+  r = await me("profile", "POST", card().inside.at(-1).send);
+  assert(r.message.startsWith("Taken out") && !plan().focus, "taken out");
+  assert((await me("profile", "POST", { do: "focus", id: "nothing" })).status === 409, "a spot there isn't");
+  r = await me("profile?s=run");
+  assert(r.sides[1].on && r.blocks.some((b) => b.title === "Race times") && charts(r).every(inside) && clean(r), "the running side");
+  data = { "activity-power-curves": null };
+  assert((await me("profile?s=ride")).blocks[0].inside[0].text.includes("didn't answer"), "Intervals.icu not answering is said");
+  data = {};
+  await settle();
+  fresh();
 }
 
 // ---- the workout library ----

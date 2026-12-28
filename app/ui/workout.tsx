@@ -25,11 +25,11 @@ export function Head({ line, title, text, credit, side = null, sign = null }: { 
   );
 }
 
-export const Score = ({ of }: { of: string }) => (of ? <View accessible accessibilityLabel={`Score ${of}`} style={{ alignItems: "flex-end", paddingTop: 24 }}><T kind="title" maxFontSizeMultiplier={1.3} style={{ fontSize: 37, lineHeight: 40, letterSpacing: -1.1, fontVariant: ["tabular-nums"] }}>{of}</T><T kind="small">Score</T></View> : null);
+export const Score = ({ of, name = "Score" }: { of: string; name?: string }) => (of ? <View accessible accessibilityLabel={`${name} ${of}`} style={{ alignItems: "flex-end", paddingTop: 24 }}><T kind="title" maxFontSizeMultiplier={1.3} style={{ fontSize: 37, lineHeight: 40, letterSpacing: -1.1, fontVariant: ["tabular-nums"] }}>{of}</T><T kind="small">{name}</T></View> : null);
 
 /** The figures under a graph. */
 export function Stats({ of, line = false }: { of: { value: string; name: string; tone?: string }[]; /** Under them, where no row follows with its own. */ line?: boolean }) {
-  const t = useTheme(), band: Record<string, string> = { go: t.zones[2], ease: t.zones[3], rest: t.zones[5] };
+  const t = useTheme(), band: Record<string, string> = { go: t.zones[2], ease: t.zones[3], rest: t.zones[5], up: t.accent };
   return of.length ? (
     <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 12, rowGap: 12, justifyContent: "space-between", paddingVertical: 18, borderBottomWidth: line ? 1 : 0, borderBottomColor: t.line }}>
       {of.map((s) => <View key={s.name} accessible><T kind="big" color={s.tone && band[s.tone]}>{s.value}</T><T kind="small">{s.name}</T></View>)}

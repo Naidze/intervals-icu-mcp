@@ -118,8 +118,8 @@ export interface TodayData {
     score: number | null;
     /** The ring's colour, 1 (worn out) to 5 (fresh). */
     tier: number;
-    /** line: its last two weeks, as in GraphData. stages: last night's deep, light, REM and awake time. */
-    stats: { id: string; name: string; value: string; unit: string; tone: string; line?: [number, number][][]; stages?: number[] }[];
+    /** line: its last two weeks, as in GraphData. stages: last night's deep, light, REM and awake time. open: its part of Readiness. */
+    stats: { id: string; name: string; value: string; unit: string; tone: string; line?: [number, number][][]; paint?: Paint; stages?: number[]; open?: string }[];
     /** Lines worth knowing: last night left out, the coach couldn't answer. */
     notes: string[];
     reasons: { text: string; good: boolean }[];
@@ -453,4 +453,81 @@ export interface FollowData {
   x: { id: string; n: string; sets: number; reps: number; rest: number; note?: string; hold: number; side: number; cue: string[]; load: number; each: number; bar: number }[];
   /** Last time, in words, and the weight to start with. */
   last: ({ kg: number; text: string } | null)[];
+}
+
+/** A colour by its name in the theme: the zones, or what it stands for. */
+export type Paint = "z1" | "z2" | "z3" | "z4" | "z5" | "z6" | "z7" | "accent" | "muted" | "ink" | "err" | "line" | "soft" | "deep" | "light" | "rem" | "awake";
+/** A graph with its values worked out: places are from 0 to 1, from the left and from the bottom. Drawn in this order. */
+export interface ChartData {
+  /** What it shows, for a screen reader. */
+  label: string;
+  height: number;
+  /** From edge to edge of the screen. */
+  wide?: boolean;
+  /** A line above it; paint: a swatch before it. */
+  head?: { text: string; paint?: Paint };
+  /** Boxes: bands, bars and parts of bars. round: how much its corners are. */
+  boxes?: { x0: number; x1: number; y0: number; y1: number; paint: Paint; alpha?: number; round?: number }[];
+  /** Lines across: the axis' own, dashed in between. */
+  rules?: { y: number; dash?: boolean; paint?: Paint }[];
+  /** Pieces of a line. fill: the area under it, as strong as this at the top. */
+  lines?: { pieces: [number, number][][]; paint: Paint; width: number; dash?: boolean; fill?: number }[];
+  /** ring: in the page's colour around it, or its card's. hollow: an outline only. */
+  dots?: { x: number; y: number; paint: Paint; size: number; ring?: boolean | "card"; hollow?: boolean; alpha?: number }[];
+  /** Words over the drawing; `edge`: x is where it starts (or ends), not its middle. */
+  tags?: { x: number; y: number; text: string; paint?: Paint; edge?: "start" | "end" }[];
+  /** The numbers left of it. */
+  scale?: { y: number; text: string }[];
+  /** Under it. strong and more: a line above and below the text. */
+  under?: { x: number; text: string; strong?: string; more?: string }[];
+  legend?: { text: string; paint: Paint; hollow?: boolean }[];
+  /** What a finger on it reads. */
+  points?: { x: number; title: string; rows: { name: string; value: string; paint?: Paint }[] }[];
+}
+/** One of the rider's numbers; it opens to `inside`. */
+export interface MetricData {
+  id: string;
+  name: string;
+  text: string;
+  value: string;
+  unit: string;
+  /** Its dot: "" is a grey one, left out is none. */
+  tone?: "good" | "bad" | "";
+  line?: [number, number][][];
+  paint?: Paint;
+  /** A bar of parts instead of the tiny line. */
+  parts?: { share: number; paint: Paint }[];
+  inside: Block[];
+}
+/** A part of a page. An app that doesn't know a kind leaves it out. */
+export type Block =
+  | { kind: "chart"; chart: ChartData }
+  | { kind: "stats"; of: { value: string; name: string; tone?: string }[]; line?: boolean }
+  /** about: what the i beside it explains. */
+  | { kind: "heading"; title: string; more?: string; about?: { title: string; text: string[] } }
+  /** A sentence: plain, quiet, quiet and small, or a small title over a graph. */
+  | { kind: "text" | "note" | "small" | "label"; text: string }
+  | { kind: "credit"; text: string }
+  | { kind: "reasons"; of: { text: string; good: boolean }[] }
+  | { kind: "metric"; of: MetricData }
+  | { kind: "parts"; of: { name: string; value: string; share: number; paint: Paint }[] }
+  /** main: the one thing the page offers. */
+  | { kind: "row"; text: string; button: string; main?: boolean; send?: Send; open?: string }
+  | { kind: "action"; title: string; text: string; button: string; open: string }
+  | { kind: "fold"; name: string; hint: string; card?: boolean; inside: Block[] }
+  | { kind: "card"; title?: string; text?: string; inside: Block[] }
+  | { kind: "lines"; of: { name: string; beside?: string; text: string; big?: string; small?: string; mark?: { text: string; paint: Paint; hollow?: boolean } }[] }
+  | { kind: "swaps"; of: { day: string; name: string; text: string; open: string }[] };
+
+/** A page of the rider's numbers: GET /api/v1/readiness, /progress and /profile?s=run, and the answers to a tap there. */
+export interface PageData {
+  state: "plan";
+  message: string;
+  head: { line: string; title: string; text: string; credit?: string; ring?: { score: number; tier: number }; score?: { value: string; name: string } };
+  /** Its other sides; ask: what to ask for them. */
+  sides?: { name: string; on: boolean; ask: Record<string, string> }[];
+  blocks: Block[];
+  /** Newer data may be there (POST /api/v1/check). none: what to say in place of `wait` when there isn't. */
+  check: boolean;
+  wait?: { text: string; none: string };
 }

@@ -10,7 +10,7 @@
    "title": "Ready to train",
    "text": "Go ahead with today's plan.",
    "credit": "Based in part on data from Garmin",
-   "score": 82,
+   "score": 83,
    "tier": 4,
    "stats": [
     {
@@ -24,7 +24,8 @@
       271,
       113,
       10
-     ]
+     ],
+     "open": "/readiness#sleep"
     },
     {
      "id": "hrv",
@@ -91,7 +92,9 @@
         0.545
        ]
       ]
-     ]
+     ],
+     "paint": "accent",
+     "open": "/readiness#hrv"
     },
     {
      "id": "rhr",
@@ -158,14 +161,9 @@
         0.25
        ]
       ]
-     ]
-    },
-    {
-     "id": "recovery",
-     "name": "Recovery",
-     "value": "14",
-     "unit": "h left",
-     "tone": ""
+     ],
+     "paint": "err",
+     "open": "/readiness#rhr"
     },
     {
      "id": "stress",
@@ -232,74 +230,119 @@
         1
        ]
       ]
-     ]
+     ],
+     "paint": "ink",
+     "open": "/readiness#stress"
     },
     {
-     "id": "load",
-     "name": "Acute load",
-     "value": "461",
+     "id": "slept",
+     "name": "Slept",
+     "value": "7h 51m",
+     "unit": "",
+     "tone": "good",
+     "line": [
+      [
+       [
+        0.538,
+        0.221
+       ],
+       [
+        0.615,
+        0
+       ],
+       [
+        0.692,
+        0.258
+       ],
+       [
+        0.769,
+        0.896
+       ],
+       [
+        0.846,
+        0.749
+       ],
+       [
+        0.923,
+        0.635
+       ],
+       [
+        1,
+        1
+       ]
+      ]
+     ],
+     "paint": "z2",
+     "open": "/readiness#sleep"
+    },
+    {
+     "id": "form",
+     "name": "Form",
+     "value": "−4",
      "unit": "",
      "tone": "good",
      "line": [
       [
        [
         0,
-        0.218
+        0.586
        ],
        [
         0.077,
-        0
+        0.977
        ],
        [
         0.154,
-        0.326
+        0.578
        ],
        [
         0.231,
-        0.51
+        0.391
        ],
        [
         0.308,
-        0.46
+        0.523
        ],
        [
         0.385,
-        0.209
+        0.93
        ],
        [
         0.462,
-        0.561
+        0.477
        ],
        [
         0.538,
-        0.502
+        0.602
        ],
        [
         0.615,
-        0.247
-       ],
-       [
-        0.692,
-        0.678
-       ],
-       [
-        0.769,
         1
        ],
        [
+        0.692,
+        0.414
+       ],
+       [
+        0.769,
+        0
+       ],
+       [
         0.846,
-        0.946
+        0.125
        ],
        [
         0.923,
-        0.703
+        0.516
        ],
        [
         1,
-        0.494
+        0.844
        ]
       ]
-     ]
+     ],
+     "paint": "z5",
+     "open": "/readiness#form"
     }
    ],
    "notes": [],
@@ -309,11 +352,11 @@
      "good": true
     },
     {
-     "text": "HRV 61 ms, balanced",
+     "text": "HRV 61 ms, normal",
      "good": true
     },
     {
-     "text": "Body Battery 84",
+     "text": "Body Battery 85",
      "good": true
     }
    ],
@@ -477,7 +520,7 @@
    "text": "1 h 14 · 40 min at 225 W. You're ready for it.",
    "stats": [
     {
-     "value": "82",
+     "value": "83",
      "name": "Ready",
      "tone": "go"
     },
@@ -508,7 +551,7 @@
    }
   ],
   "note": {
-   "text": "Sweet spot 4×10 today with readiness at 82: you're fresh enough for quality work. Start the first effort a touch under target and build into it; if the last rep fades by more than 5%, call it there.",
+   "text": "Sweet spot 4×10 today with readiness at 83: you're fresh enough for quality work. Start the first effort a touch under target and build into it; if the last rep fades by more than 5%, call it there.",
    "stale": false
   },
   "others": [
@@ -519,24 +562,7 @@
     "done": true,
     "tag": "Commute",
     "line": "18 min · 5.2 km · 17.3 km/h · HR 128 (max 151) · load 11",
-    "effect": {
-     "title": "Garmin training effect",
-     "text": "Base · load 19 · Maintaining aerobic base",
-     "rows": [
-      {
-       "name": "Aerobic",
-       "value": "2.0",
-       "word": "maintaining",
-       "share": 0.4
-      },
-      {
-       "name": "Anaerobic",
-       "value": "0.2",
-       "word": "none",
-       "share": 0.04
-      }
-     ]
-    },
+    "effect": null,
     "graph": {
      "hr": [
       [
@@ -787,37 +813,7 @@
   },
   "gym": [],
   "tip": null,
-  "thresholds": {
-   "title": "Garmin has a different FTP and LTHR",
-   "rows": [
-    {
-     "name": "FTP",
-     "was": "250 W",
-     "now": "256 W",
-     "from": "Garmin, from your ride on 16 Dec"
-    },
-    {
-     "name": "LTHR",
-     "was": "168 bpm",
-     "now": "171 bpm",
-     "from": "Garmin heart rate zones"
-    }
-   ],
-   "text": "Update Intervals.icu so your workouts and training load use Garmin's numbers. Heart rate zones stay as they are.",
-   "button": "Update FTP and LTHR",
-   "send": {
-    "do": "thresholds",
-    "what": "update",
-    "ftp": 256,
-    "lthr": 171
-   },
-   "skip": {
-    "do": "thresholds",
-    "what": "skip",
-    "ftp": 256,
-    "lthr": 171
-   }
-  },
+  "thresholds": null,
   "choices": [],
   "after": [],
   "change": "Move it, swap it, make it shorter or ride it by heart rate.",
@@ -984,7 +980,7 @@
    "title": "Ready to train",
    "text": "Go ahead with today's plan.",
    "credit": "Based in part on data from Garmin",
-   "score": 76,
+   "score": 83,
    "tier": 4,
    "stats": [
     {
@@ -998,7 +994,8 @@
       271,
       113,
       10
-     ]
+     ],
+     "open": "/readiness#sleep"
     },
     {
      "id": "hrv",
@@ -1065,7 +1062,9 @@
         0.545
        ]
       ]
-     ]
+     ],
+     "paint": "accent",
+     "open": "/readiness#hrv"
     },
     {
      "id": "rhr",
@@ -1132,14 +1131,9 @@
         0.25
        ]
       ]
-     ]
-    },
-    {
-     "id": "recovery",
-     "name": "Recovery",
-     "value": "40",
-     "unit": "h left",
-     "tone": "bad"
+     ],
+     "paint": "err",
+     "open": "/readiness#rhr"
     },
     {
      "id": "stress",
@@ -1206,74 +1200,119 @@
         1
        ]
       ]
-     ]
+     ],
+     "paint": "ink",
+     "open": "/readiness#stress"
     },
     {
-     "id": "load",
-     "name": "Acute load",
-     "value": "574",
+     "id": "slept",
+     "name": "Slept",
+     "value": "7h 51m",
+     "unit": "",
+     "tone": "good",
+     "line": [
+      [
+       [
+        0.538,
+        0.221
+       ],
+       [
+        0.615,
+        0
+       ],
+       [
+        0.692,
+        0.258
+       ],
+       [
+        0.769,
+        0.896
+       ],
+       [
+        0.846,
+        0.749
+       ],
+       [
+        0.923,
+        0.635
+       ],
+       [
+        1,
+        1
+       ]
+      ]
+     ],
+     "paint": "z2",
+     "open": "/readiness#sleep"
+    },
+    {
+     "id": "form",
+     "name": "Form",
+     "value": "−13",
      "unit": "",
      "tone": "good",
      "line": [
       [
        [
         0,
-        0.218
+        0.586
        ],
        [
         0.077,
-        0
+        0.977
        ],
        [
         0.154,
-        0.326
+        0.578
        ],
        [
         0.231,
-        0.51
+        0.391
        ],
        [
         0.308,
-        0.46
+        0.523
        ],
        [
         0.385,
-        0.209
+        0.93
        ],
        [
         0.462,
-        0.561
+        0.477
        ],
        [
         0.538,
-        0.502
+        0.602
        ],
        [
         0.615,
-        0.247
-       ],
-       [
-        0.692,
-        0.678
-       ],
-       [
-        0.769,
         1
        ],
        [
+        0.692,
+        0.414
+       ],
+       [
+        0.769,
+        0
+       ],
+       [
         0.846,
-        0.946
+        0.125
        ],
        [
         0.923,
-        0.703
+        0.516
        ],
        [
         1,
-        0.967
+        0.18
        ]
       ]
-     ]
+     ],
+     "paint": "z5",
+     "open": "/readiness#form"
     }
    ],
    "notes": [],
@@ -1283,16 +1322,12 @@
      "good": true
     },
     {
-     "text": "HRV 61 ms, balanced",
+     "text": "HRV 61 ms, normal",
      "good": true
     },
     {
-     "text": "Body Battery 84",
+     "text": "Body Battery 85",
      "good": true
-    },
-    {
-     "text": "40 h of recovery left",
-     "good": false
     }
    ],
    "updated": "19:30",
@@ -2880,31 +2915,14 @@
      "ask": "Let's talk about my ride on Wed 16 Dec. What went well, and what should I do differently next time?"
     },
     "result": {
-     "title": "Score and training effect",
+     "title": "Score",
      "hint": "10.0",
      "score": {
       "title": "Workout score",
       "text": "Spot on.",
       "detail": "steps 100% · time 73 of 74 min 100% · TSS 72 of 78 100%"
      },
-     "effect": {
-      "title": "Garmin training effect",
-      "text": "Base · load 122 · Improving aerobic fitness",
-      "rows": [
-       {
-        "name": "Aerobic",
-        "value": "3.4",
-        "word": "improving",
-        "share": 0.6799999999999999
-       },
-       {
-        "name": "Anaerobic",
-        "value": "0.2",
-        "word": "none",
-        "share": 0.04
-       }
-      ]
-     },
+     "effect": null,
      "rated": ""
     },
     "also": ""
@@ -2914,7 +2932,7 @@
    "text": "1 h 14 · 40 min at 225 W.",
    "stats": [
     {
-     "value": "76",
+     "value": "83",
      "name": "Ready",
      "tone": "go"
     },
@@ -2956,24 +2974,7 @@
     "done": true,
     "tag": "Commute",
     "line": "18 min · 5.2 km · 17.3 km/h · HR 128 (max 151) · load 11",
-    "effect": {
-     "title": "Garmin training effect",
-     "text": "Base · load 19 · Maintaining aerobic base",
-     "rows": [
-      {
-       "name": "Aerobic",
-       "value": "2.0",
-       "word": "maintaining",
-       "share": 0.4
-      },
-      {
-       "name": "Anaerobic",
-       "value": "0.2",
-       "word": "none",
-       "share": 0.04
-      }
-     ]
-    },
+    "effect": null,
     "graph": {
      "hr": [
       [
@@ -3248,37 +3249,7 @@
     }
    ]
   },
-  "thresholds": {
-   "title": "Garmin has a different FTP and LTHR",
-   "rows": [
-    {
-     "name": "FTP",
-     "was": "250 W",
-     "now": "256 W",
-     "from": "Garmin, from your ride on 16 Dec"
-    },
-    {
-     "name": "LTHR",
-     "was": "168 bpm",
-     "now": "171 bpm",
-     "from": "Garmin heart rate zones"
-    }
-   ],
-   "text": "Update Intervals.icu so your workouts and training load use Garmin's numbers. Heart rate zones stay as they are.",
-   "button": "Update FTP and LTHR",
-   "send": {
-    "do": "thresholds",
-    "what": "update",
-    "ftp": 256,
-    "lthr": 171
-   },
-   "skip": {
-    "do": "thresholds",
-    "what": "skip",
-    "ftp": 256,
-    "lthr": 171
-   }
-  },
+  "thresholds": null,
   "choices": [],
   "after": [
    {

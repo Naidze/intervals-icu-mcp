@@ -11,9 +11,9 @@ import { ActRow, wattsPage } from "./layout.js";
 import { allSessions } from "./planweeks.js";
 import { applyFocus, dropFocus, isFocused } from "./plan.js";
 import { isRunGoal } from "./methods.js";
-import { ABILITY, MARKS, SECS, fitsPlan, focusFor, goalNeeds, riderProfile, type Ability, type Profile } from "./profile.js";
+import { ABILITY, MARKS, SECS, fitsPlan, focusFor, goalNeeds, riderProfile, type Profile } from "./profile.js";
 import { PROFILE_DAYS, type AbilityBase, type ProfileBase, type Tone } from "./profilebase.js";
-import { DISTANCES, runnerProfile, type RaceTime, type RunAbility, type RunProfile } from "./runprofile.js";
+import { DISTANCES, runnerProfile, type RaceTime, type RunProfile } from "./runprofile.js";
 import { fmtPace } from "./sport.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
@@ -36,9 +36,11 @@ export async function loadRunProfile(owner: any, athlete: any, today: Day, ms = 
 }
 
 /** The row on Progress that leads here. */
-export const ProfileRow = ({ base, run }: { base: string; run: boolean }) => (
-  <ActRow title="Athlete profile" sub={run ? "Your strengths and weak spots, from 400 m to the half marathon." : "Your strengths and weak spots, from sprint to one hour."} button="Open" label="Open your athlete profile" href={`${base}/profile${run ? "?s=run" : ""}`} />
-);
+export const profileRow = (run: boolean) => ({ title: "Athlete profile", sub: run ? "Your strengths and weak spots, from 400 m to the half marathon." : "Your strengths and weak spots, from sprint to one hour.", button: "Open", path: `/profile${run ? "?s=run" : ""}` });
+export const ProfileRow = ({ base, run }: { base: string; run: boolean }) => {
+  const { path, ...x } = profileRow(run);
+  return <ActRow {...x} label="Open your athlete profile" href={base + path} />;
+};
 
 // ---- what each sport shows ----
 
@@ -51,7 +53,7 @@ const clock = (secs: number) => {
 };
 const watts = (p: { watts: number; wkg: number | null }) => `${p.watts} W${p.wkg ? ` · ${p.wkg.toFixed(1)} W/kg` : ""}`;
 
-interface Dot {
+export interface Dot {
   label: string;
   text: string;
   recent: string | null;
@@ -69,26 +71,42 @@ const diff = (rel: number, [more, less]: string[]) => {
   return p ? `${Math.abs(p)}% ${p > 0 ? more : less}` : "the same";
 };
 
-function Curve({ dots, labels, edge, least, words, aria }: { dots: Dot[]; labels: string[]; edge: number; least: number; words: string[]; aria: string }) {
-  const W = 640, H = 290, L = 8, R = 8, T = 30, B = 58;
-  const toneOf = (rel: number) => (rel >= 1 + edge ? "strong" : rel <= 1 - edge ? "weak" : "even");
-  const tested = dots.filter((x) => x.tested);
-  const far = Math.max(least, ...tested.map((x) => Math.abs(x.rel - 1) + edge / 2));
-  const top = Math.min(0.5, far);
+export interface CurveOf { dots: Dot[]; labels: string[]; edge: number; least: number; words: string[]; aria: string }
+/** The curve, places from 0 to 1 (the middle is the rider's own average), and what each dot says. */
+export function curveFrame({ dots, labels, edge, least, words }: CurveOf) {
+  const toneOf = (rel: number): Tone => (rel >= 1 + edge ? "strong" : rel <= 1 - edge ? "weak" : "even");
+  const far = Math.max(least, ...dots.filter((q) => q.tested).map((q) => Math.abs(q.rel - 1) + edge / 2)), top = Math.min(0.5, far);
+  const y = (rel: number) => 0.5 + Math.max(-top, Math.min(top, rel - 1)) / (2 * top);
   // Evenly spaced, not to scale: the eight lengths matter the same.
-  const x = (label: string) => L + ((labels.indexOf(label) + 0.5) / labels.length) * (W - L - R);
-  const y = (rel: number) => T + (H - T - B) * (0.5 - Math.max(-top, Math.min(top, rel - 1)) / (2 * top));
-  const line = tested.map((q, i) => `${i ? "L" : "M"}${x(q.label).toFixed(1)},${y(q.rel).toFixed(1)}`).join("");
-  const pts = dots.map((q) => ({
-    x: x(q.label) / W,
-    t: `${q.label}: ${q.text}`,
-    r: [[q.tested ? "Against your average" : "All-out effort", q.tested ? diff(q.rel, words) : "not yet", q.tested ? `pf-${toneOf(q.rel)}` : "pf-untested"], ["Set on", dDay(q.day), "pf-none"], ...(q.recent ? [["Last 6 weeks", q.recent, "pf-none"]] : [])],
-  }));
+  const x = (label: string) => (labels.indexOf(label) + 0.5) / labels.length;
+  return {
+    band: [y(1 - edge), y(1 + edge)],
+    labels: labels.map((text) => ({ text, x: x(text) })),
+    dots: dots.map((q) => {
+      const tone: Tone = q.tested ? toneOf(q.rel) : "untested";
+      return {
+        x: x(q.label), y: q.tested ? y(q.rel) : y(1), tone,
+        t: `${q.label}: ${q.text}`,
+        r: [[q.tested ? "Against your average" : "All-out effort", q.tested ? diff(q.rel, words) : "not yet", `pf-${tone}`], ["Set on", dDay(q.day), "pf-none"], ...(q.recent ? [["Last 6 weeks", q.recent, "pf-none"]] : [])],
+      };
+    }),
+  };
+}
+/** The curve of either sport. */
+export const curveOf = (p: Profile | RunProfile, run: boolean): CurveOf =>
+  run
+    ? { dots: runDots(p as RunProfile), labels: DISTANCES.map((d) => d.label), edge: p.edge, least: 0.08, words: ["faster", "slower"], aria: "Your best paces against your own average, 400 m to half marathon" }
+    : { dots: rideDots(p as Profile), labels: MARKS.map((m) => m.label), edge: p.edge, least: 0.16, words: ["above", "below"], aria: "Your best power against your own average, 5 seconds to 1 hour" };
+function Curve(of: CurveOf) {
+  const W = 640, H = 290, L = 8, R = 8, T = 30, B = 58, f = curveFrame(of);
+  const x = (v: number) => L + v * (W - L - R), y = (v: number) => T + (H - T - B) * (1 - v);
+  const line = f.dots.filter((q) => q.tone !== "untested").map((q, i) => `${i ? "L" : "M"}${x(q.x).toFixed(1)},${y(q.y).toFixed(1)}`).join("");
+  const pts = f.dots.map((q) => ({ x: x(q.x) / W, t: q.t, r: q.r }));
   return (
     <Hover pts={pts}>
-      <svg class="graph pfgraph" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={aria}>
-        <rect class="pfband" x={L} y={y(1 + edge).toFixed(1)} width={W - L - R} height={(y(1 - edge) - y(1 + edge)).toFixed(1)} rx="6" />
-        <line class="gftp" x1={L} x2={W - R} y1={y(1).toFixed(1)} y2={y(1).toFixed(1)} />
+      <svg class="graph pfgraph" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={of.aria}>
+        <rect class="pfband" x={L} y={y(f.band[1]).toFixed(1)} width={W - L - R} height={(y(f.band[0]) - y(f.band[1])).toFixed(1)} rx="6" />
+        <line class="gftp" x1={L} x2={W - R} y1={y(0.5).toFixed(1)} y2={y(0.5).toFixed(1)} />
         <text class="gx pfside" text-anchor="start" x={L} y={16}>
           Stronger
         </text>
@@ -96,12 +114,12 @@ function Curve({ dots, labels, edge, least, words, aria }: { dots: Dot[]; labels
           Weaker
         </text>
         <path class="ln pfline" d={line} />
-        {dots.map((q) => (
-          <circle class={`pfdot ${q.tested ? toneOf(q.rel) : "untested"}`} cx={x(q.label).toFixed(1)} cy={(q.tested ? y(q.rel) : y(1)).toFixed(1)} r="8" />
+        {f.dots.map((q) => (
+          <circle class={`pfdot ${q.tone}`} cx={x(q.x).toFixed(1)} cy={y(q.y).toFixed(1)} r="8" />
         ))}
-        {labels.map((m) => (
-          <text class="gx" x={x(m).toFixed(1)} y={H - 6}>
-            {m}
+        {f.labels.map((m) => (
+          <text class="gx" x={x(m.x).toFixed(1)} y={H - 6}>
+            {m.text}
           </text>
         ))}
       </svg>
@@ -113,7 +131,7 @@ function Curve({ dots, labels, edge, least, words, aria }: { dots: Dot[]; labels
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const yours = (about: string) => about.replace(/^(power|pace)/, "your $1");
-function headline(p: ProfileBase, run: boolean): { title: string; text: string } {
+export function headline(p: ProfileBase, run: boolean): { title: string; text: string } {
   const what = run ? "pace" : "power";
   if (!p.ready) return { title: "Not enough hard efforts yet", text: "Your profile needs all-out efforts of different lengths. The ones marked below are still missing." };
   const { strong, weak } = p;
@@ -122,49 +140,50 @@ function headline(p: ProfileBase, run: boolean): { title: string; text: string }
   if (strong) return { title: `Your strength: ${lower(strong.name)}`, text: `The rest of your ${what} is even, with no clear weak spot.` };
   return { title: "An all-rounder", text: `Your ${what} is even from ${run ? "short to long distances" : "sprint to long efforts"}, with no clear weak spot.` };
 }
-const TONE = { strong: "Strong", even: "Even", weak: "Weak", untested: "Not tested" };
+export const TONE = { strong: "Strong", even: "Even", weak: "Weak", untested: "Not tested" };
 
-function Row({ a, text }: { a: AbilityBase & { tone: Tone }; text: string }) {
-  return (
-    <li>
-      <div>
-        <b>{a.name}</b>
-        <span class="pfspan">{a.span}</span>
-        <p>{a.tone === "untested" ? `No all-out effort in the last half year. ${a.test}` : a.use}</p>
-      </div>
-      <div class="pfnum">
-        <span class={`pftag ${a.tone}`}>{TONE[a.tone]}</span>
-        {text && a.tone !== "untested" ? <small>{text}</small> : null}
-      </div>
-    </li>
-  );
-}
-
-const rideText = (a: Ability) => (a.point ? watts(a.point) : "");
-const runText = (a: RunAbility) => (a.point ? `${a.point.label} in ${clock(a.point.secs)}` : "");
-
+/** A line of a list: its name, what's beside and under it, and what's on the right. */
+export interface ProfileLine { name: string; span?: string; text: string; tone?: Tone; big?: string; small: string }
+const abilityLine = (a: AbilityBase & { tone: Tone }, best: string): ProfileLine => ({ name: a.name, span: a.span, tone: a.tone, ...(a.tone === "untested" ? { text: `No all-out effort in the last half year. ${a.test}`, small: "" } : { text: a.use, small: best }) });
+export const abilityLines = (p: Profile | RunProfile, run: boolean): ProfileLine[] =>
+  run
+    ? (p as RunProfile).abilities.map((a) => abilityLine(a, a.point ? `${a.point.label} in ${clock(a.point.secs)}` : ""))
+    : (p as Profile).abilities.map((a) => abilityLine(a, a.point ? watts(a.point) : ""));
 /** 5 km, 10 km and half marathon times: raced ones and estimates. */
+export const raceLines = (list: RaceTime[]): ProfileLine[] =>
+  list.map((r) => ({
+    name: r.name.charAt(0).toUpperCase() + r.name.slice(1),
+    text: !r.from ? "Estimate from your threshold pace" : r.from.own ? `Your best, ${dDay(r.from.day)}` : `Estimate from your ${r.from.name} on ${dDay(r.from.day)}`,
+    big: clock(r.secs),
+    small: pace(r.m, r.secs),
+  }));
+export const RACES_NOTE = "These go by the runs you've done so far. If none of them was all out, you can likely run faster.";
+const Lines = ({ of }: { of: ProfileLine[] }) => (
+  <ul class="pfrows">
+    {of.map((x) => (
+      <li>
+        <div>
+          <b>{x.name}</b>
+          {x.span ? <span class="pfspan">{x.span}</span> : null}
+          <p>{x.text}</p>
+        </div>
+        <div class="pfnum">
+          {x.tone ? <span class={`pftag ${x.tone}`}>{TONE[x.tone]}</span> : null}
+          {x.big ? <b class="pftime">{x.big}</b> : null}
+          {x.small ? <small>{x.small}</small> : null}
+        </div>
+      </li>
+    ))}
+  </ul>
+);
 function Races({ list, ready }: { list: RaceTime[]; ready: boolean }) {
   if (!list.length) return null;
   return (
     <>
       <h2>Race times</h2>
       <div class="card">
-        <ul class="pfrows">
-          {list.map((r) => (
-            <li>
-              <div>
-                <b>{r.name.charAt(0).toUpperCase() + r.name.slice(1)}</b>
-                <p>{!r.from ? "Estimate from your threshold pace" : r.from.own ? `Your best, ${dDay(r.from.day)}` : `Estimate from your ${r.from.name} on ${dDay(r.from.day)}`}</p>
-              </div>
-              <div class="pfnum">
-                <b class="pftime">{clock(r.secs)}</b>
-                <small>{pace(r.m, r.secs)}</small>
-              </div>
-            </li>
-          ))}
-        </ul>
-        {ready ? null : <p class="note">These go by the runs you've done so far. If none of them was all out, you can likely run faster.</p>}
+        <Lines of={raceLines(list)} />
+        {ready ? null : <p class="note">{RACES_NOTE}</p>}
       </div>
     </>
   );
@@ -175,97 +194,80 @@ function Races({ list, ready }: { list: RaceTime[]; ready: boolean }) {
 
 const everyText = (n: number) => (n === 2 ? "Every two or three weeks" : "About once a month");
 
-function Swaps({ base, list, linked }: { base: string; list: { date: Day; from: string; to: string }[]; linked: boolean }) {
-  return (
-    <ul class="pfswaps">
-      {list.map((c) => {
-        const to = workoutById(c.to)?.name, from = workoutById(c.from)?.name;
-        return (
-          <li>
-            <span>{dShort(c.date)}</span>
-            <div>
-              <a href={linked ? `${base}/day/${c.date}` : `${base}/workouts/${c.to}`}>{to}</a>
-              <small>instead of {from}</small>
-            </div>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-function FocusForm({ base, id, text, button }: { base: string; id: string; text: string; button: string }) {
-  return (
-    <form method="post" action={`${base}/profile`} class="cardfoot" data-busy={JSON.stringify(["Updating your plan", "Changing the key sessions…", "Updating your Intervals.icu calendar…"])}>
-      <input type="hidden" name="focus" value={id} />
-      <span>{text}</span>
-      <button class={id ? "small" : "ghost small"} type="submit">
-        {button}
-      </button>
-    </form>
-  );
-}
-
-function PlanCard({ base, plan, p, today, run }: { base: string; plan: Plan | null; p: ProfileBase | null; today: Day; run: boolean }) {
-  const one = run ? "run" : "ride";
-  if (!plan) {
-    if (!p?.weak) return null;
-    return (
-      <>
-        <h2>Work on it</h2>
-        <div class="card rowcard">
-          <div class="cardfoot">
-            <span>With a plan, some of your key {one}s can train this.</span>
-            <a class="btn ghost small" href={`${base}/plan/new`}>
-              Make a plan
-            </a>
-          </div>
-        </div>
-      </>
-    );
-  }
+interface Swap { day: string; name: string; was: string; path: string }
+/** The card about the plan: what trains the weak spot, or could. note: under the list. */
+export interface FocusPart { title: string; lead: string; swaps: Swap[]; note: string; forms: { id: string; text: string; button: string }[]; link: { text: string; button: string; path: string } | null }
+export function focusPart(plan: Plan | null, p: ProfileBase | null, today: Day, run: boolean): FocusPart | null {
+  const one = run ? "run" : "ride", weak = p?.weak || null, none = { lead: "", swaps: [], note: "", forms: [], link: null };
+  const swap = (path: (c: { date: Day; to: string }) => string) => (c: { date: Day; from: string; to: string }): Swap => ({ day: dShort(c.date), name: workoutById(c.to)?.name || "", was: workoutById(c.from)?.name || "", path: path(c) });
+  if (!plan) return weak ? { ...none, title: "Work on it", link: { text: `With a plan, some of your key ${one}s can train this.`, button: "Make a plan", path: "/plan/new" } } : null;
   if (isRunGoal(plan.goal) !== run) return null; // a plan trains one sport
   const on = plan.focus && ABILITY[plan.focus.id];
-  const weak = p?.weak || null;
   if (on) {
     const next = allSessions(plan).filter((s) => isFocused(s) && s.status === "planned" && s.date >= today).slice(0, 3).map((s) => ({ date: s.date, from: s.focus.from, to: s.workoutId }));
-    return (
-      <>
-        <h2>In your plan</h2>
-        <div class="card">
-          <p class="pflead">
-            {everyText(plan.focus!.every)} one key {one} trains {on.about}.
-          </p>
-          {next.length ? <Swaps base={base} list={next} linked /> : <p class="note">No more of these {one}s are coming up in this plan.</p>}
-          {weak && weak.id !== on.id ? <FocusForm base={base} id={weak.id} text={`Your weak spot is now ${weak.about}.`} button="Switch to it" /> : null}
-          <FocusForm base={base} id="" text={`The ${one}s from before come back.`} button="Take them out" />
-        </div>
-      </>
-    );
+    return {
+      ...none,
+      title: "In your plan",
+      lead: `${everyText(plan.focus!.every)} one key ${one} trains ${on.about}.`,
+      swaps: next.map(swap((c) => `/day/${c.date}`)),
+      note: next.length ? "" : `No more of these ${one}s are coming up in this plan.`,
+      forms: [...(weak && weak.id !== on.id ? [{ id: weak.id, text: `Your weak spot is now ${weak.about}.`, button: "Switch to it" }] : []), { id: "", text: `The ${one}s from before come back.`, button: "Take them out" }],
+    };
   }
   if (!weak) return null;
   // What it would change, worked out on a copy.
   const copy: Plan = JSON.parse(JSON.stringify(plan));
   copy.focus = focusFor(copy, weak.id, today);
   const list = applyFocus(copy, addDays(today, 1));
-  const needed = goalNeeds(plan.goal, weak.id);
+  if (!list.length) return { ...none, title: "Work on it", note: `The key ${one}s left in your plan already train this, or there is no room to change one.` };
+  return {
+    ...none,
+    title: "Work on it",
+    lead: `${everyText(copy.focus.every)} one key ${one} can train ${weak.about}. You get no extra hard ${one}s.${goalNeeds(plan.goal, weak.id) ? "" : " Your goal doesn't depend on it much, so it stays a small part of the plan."}`,
+    swaps: list.slice(0, 3).map(swap((c) => `/workouts/${c.to}`)),
+    note: list.length > 3 ? `And ${list.length - 3} more later in the plan.` : "",
+    forms: [{ id: weak.id, text: "You can take them out again here.", button: "Add to my plan" }],
+  };
+}
+
+function PlanCard({ base, of }: { base: string; of: FocusPart | null }) {
+  if (!of) return null;
   return (
     <>
-      <h2>Work on it</h2>
-      <div class="card">
-        {list.length ? (
-          <>
-            <p class="pflead">
-              {everyText(copy.focus.every)} one key {one} can train {weak.about}. You get no extra hard {one}s.
-              {needed ? "" : " Your goal doesn't depend on it much, so it stays a small part of the plan."}
-            </p>
-            <Swaps base={base} list={list.slice(0, 3)} linked={false} />
-            {list.length > 3 ? <p class="note">And {list.length - 3} more later in the plan.</p> : null}
-            <FocusForm base={base} id={weak.id} text="You can take them out again here." button="Add to my plan" />
-          </>
-        ) : (
-          <p class="note m-0">The key {one}s left in your plan already train this, or there is no room to change one.</p>
-        )}
+      <h2>{of.title}</h2>
+      <div class={of.link ? "card rowcard" : "card"}>
+        {of.lead ? <p class="pflead">{of.lead}</p> : null}
+        {of.swaps.length ? (
+          <ul class="pfswaps">
+            {of.swaps.map((c) => (
+              <li>
+                <span>{c.day}</span>
+                <div>
+                  <a href={base + c.path}>{c.name}</a>
+                  <small>instead of {c.was}</small>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {of.note ? <p class={of.lead ? "note" : "note m-0"}>{of.note}</p> : null}
+        {of.forms.map((f) => (
+          <form method="post" action={`${base}/profile`} class="cardfoot" data-busy={JSON.stringify(["Updating your plan", "Changing the key sessions…", "Updating your Intervals.icu calendar…"])}>
+            <input type="hidden" name="focus" value={f.id} />
+            <span>{f.text}</span>
+            <button class={f.id ? "small" : "ghost small"} type="submit">
+              {f.button}
+            </button>
+          </form>
+        ))}
+        {of.link ? (
+          <div class="cardfoot">
+            <span>{of.link.text}</span>
+            <a class="btn ghost small" href={base + of.link.path}>
+              {of.link.button}
+            </a>
+          </div>
+        ) : null}
       </div>
     </>
   );
@@ -284,17 +286,36 @@ bar.querySelectorAll("a").forEach(function(a){a.addEventListener("click",functio
 var line=bar.getBoundingClientRect().bottom+12,i=-1;for(var n=0;n<3;n++){var x=part(n);if(x&&top(x)<=line)i=n}
 try{sessionStorage.setItem(K,JSON.stringify({t:Date.now(),open:!!how&&how.open,i:i,y:i<0?0:top(part(i))}))}catch(e){}})})})()`;
 
-const FLASH: Record<string, string> = { on: "Your plan now trains your weak spot.", off: "Taken out. Your key sessions are back to what they were." };
+export const FLASH: Record<string, string> = { on: "Your plan now trains your weak spot.", off: "Taken out. Your key sessions are back to what they were." };
 
-export async function profilePage({ base, owner, athlete, url }: any, plan: Plan | null, today: Day) {
-  const q = (k: string) => url?.searchParams.get(k);
+/** asked: "run" or "ride". */
+export async function openProfile({ owner, athlete }: any, plan: Plan | null, today: Day, asked: string | null | undefined) {
   // Opens on the plan's sport; without a plan on cycling, unless there's only a threshold pace.
-  const run = q("s") ? q("s") === "run" : plan ? isRunGoal(plan.goal) : !athlete?.ftp && !!(athlete?.runPace || athlete?.myPace);
+  const run = asked ? asked === "run" : plan ? isRunGoal(plan.goal) : !athlete?.ftp && !!(athlete?.runPace || athlete?.myPace);
   let ride: Profile | null = null, runner: RunProfile | null = null, failed = false;
   const fail = () => ((failed = true), null);
   if (owner && run) runner = await loadRunProfile(owner, athlete, today).catch(fail);
   else if (owner) ride = await loadProfile(owner, athlete, today).catch(fail);
-  const p: ProfileBase | null = runner || ride;
+  const p = runner || ride;
+  // Why there's nothing to show.
+  const none = p?.points.length ? "" : !owner ? "Connect your Intervals.icu account in Settings to see your profile." : failed ? "Intervals.icu didn't answer. Try again in a minute." : run ? "No runs in the last six months. Your running profile shows up here after a few runs with GPS or on a treadmill." : "No rides with power in the last six months. Your profile shows up here after a few rides with a power meter or smart trainer.";
+  const focus = none && !plan?.focus ? null : focusPart(plan, none ? null : p, today, run);
+  return { run, p, runner, none, focus, sub: `Your best ${run ? "times" : "power"} of the last six months.`, span: run ? "400 m to half marathon" : "Sprint to one hour" };
+}
+/** "How this works", in paragraphs. */
+export const howItWorks = (p: Profile | RunProfile, run: boolean) => [
+  ...(run
+    ? [
+        "Each best is compared with what a runner of your level typically runs over that distance (Daniels and Gilbert's running formula), and then with the rest of your own running. So it shows the shape of your running and not how you rank against others. The typical values are approximate.",
+        "Easy runs don't count as tested, and neither does the first part of a longer race. Hills and trails make a run look slower than it was.",
+      ]
+    : [`Each best is compared with what is typical for a rider with your FTP of ${(p as Profile).ftp} W, and then with the rest of your own power. So it shows the shape of your power and not how you rank against others. The typical values are approximate.`]),
+  "A length can also look weak because you haven't gone all out for that long lately. One hard try will tell.",
+];
+
+export async function profilePage(ctx: any, plan: Plan | null, today: Day) {
+  const { base, url } = ctx, q = (k: string) => url?.searchParams.get(k);
+  const { run, p, runner, none, focus, sub, span } = await openProfile(ctx, plan, today, q("s"));
   const head = p && headline(p, run);
   return wattsPage(
     base,
@@ -311,19 +332,15 @@ export async function profilePage({ base, owner, athlete, url }: any, plan: Plan
           </a>
         </nav>
       </div>
-      <p class="sub">Your best {run ? "times" : "power"} of the last six months.</p>
+      <p class="sub">{sub}</p>
       {FLASH[q("done") || ""] ? <div class="flash ok">{FLASH[q("done")!]}</div> : null}
       {q("syncerr") ? <div class="flash err">Intervals.icu couldn't be reached. Your calendar updates on the next sync.</div> : null}
-      {p && p.points.length ? (
+      {p && !none ? (
         <>
           <div class="card">
             <h2 class="first">{head!.title}</h2>
             <p class="pflead">{head!.text}</p>
-            {runner ? (
-              <Curve dots={runDots(runner)} labels={DISTANCES.map((d) => d.label)} edge={p.edge} least={0.08} words={["faster", "slower"]} aria="Your best paces against your own average, 400 m to half marathon" />
-            ) : (
-              <Curve dots={rideDots(ride!)} labels={MARKS.map((m) => m.label)} edge={p.edge} least={0.16} words={["above", "below"]} aria="Your best power against your own average, 5 seconds to 1 hour" />
-            )}
+            <Curve {...curveOf(p, run)} />
             <ul class="legend">
               <li>
                 <i class="sw pf-strong"></i>Strong
@@ -342,40 +359,24 @@ export async function profilePage({ base, owner, athlete, url }: any, plan: Plan
             </ul>
           </div>
           {runner ? <Races list={runner.races} ready={runner.ready} /> : null}
-          <PlanCard base={base} plan={plan} p={p} today={today} run={run} />
-          <h2>{run ? "400 m to half marathon" : "Sprint to one hour"}</h2>
+          <PlanCard base={base} of={focus} />
+          <h2>{span}</h2>
           <div class="card">
-            <ul class="pfrows">
-              {runner ? runner.abilities.map((a) => <Row a={a} text={runText(a)} />) : ride!.abilities.map((a) => <Row a={a} text={rideText(a)} />)}
-            </ul>
+            <Lines of={abilityLines(p, run)} />
           </div>
           <details class="card stepsx pfhow">
             <summary>
               <span>How this works</span>
             </summary>
-            {ride ? (
-              <p class="note">
-                Each best is compared with what is typical for a rider with your FTP of {ride.ftp} W, and then with the rest of your own power. So it shows the shape of your power and not how you rank against others. The typical values are approximate.
-              </p>
-            ) : (
-              <>
-                <p class="note">
-                  Each best is compared with what a runner of your level typically runs over that distance (Daniels and Gilbert's running formula), and then with the rest of your own running. So it shows the shape of your running and not how you rank against others. The typical values are approximate.
-                </p>
-                <p class="note">Easy runs don't count as tested, and neither does the first part of a longer race. Hills and trails make a run look slower than it was.</p>
-              </>
-            )}
-            <p class="note">A length can also look weak because you haven't gone all out for that long lately. One hard try will tell.</p>
+            {howItWorks(p, run).map((x) => <p class="note">{x}</p>)}
           </details>
         </>
       ) : (
         <>
           <div class="card">
-            <p class="note m-0">
-              {!owner ? "Connect your Intervals.icu account in Settings to see your profile." : failed ? "Intervals.icu didn't answer. Try again in a minute." : run ? "No runs in the last six months. Your running profile shows up here after a few runs with GPS or on a treadmill." : "No rides with power in the last six months. Your profile shows up here after a few rides with a power meter or smart trainer."}
-            </p>
+            <p class="note m-0">{none}</p>
           </div>
-          {plan?.focus ? <PlanCard base={base} plan={plan} p={null} today={today} run={run} /> : null}
+          <PlanCard base={base} of={focus} />
         </>
       )}
       <script dangerouslySetInnerHTML={{ __html: SWITCH_JS }} />

@@ -4,7 +4,7 @@
 import { loadPlan } from "./sync.js";
 import { checkRides, getLiftTraces, getRideTrace, ridesCheckDue } from "./daily.js";
 import { historyPrev, loadSuggest, prefsFromForm, saveSuggest } from "./suggest.js";
-import { dailyProgressPage, progressPage } from "./progresspage.js";
+import { progressPage } from "./progresspage.js";
 import { ridesCheck } from "./visit.js";
 import { changeThisWeek, changeWeek, createPlan, endPlan, newPlanPage, planPage, setAiDaily, syncNow, thisWeekPage, weekPage } from "./planpages.js";
 import { loadStart } from "./firststeps.js";
@@ -33,7 +33,7 @@ import { redirect, type Visit } from "./visit.js";
 export async function planRoutes({ request, env, base, path, exec, url, method, owner, athlete, ctx, today }: Visit): Promise<Response | null> {
   if (path === "/plan" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
-    if (!plan) return (await loadSuggest(env)).prefs ? dailyProgressPage(ctx, today) : redirect(base + "/plan/new");
+    if (!plan) return (await loadSuggest(env)).prefs ? progressPage(ctx, null, today) : redirect(base + "/plan/new");
     return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(planPage(ctx, plan, today), base) : planPage(ctx, plan, today);
   }
   if (path === "/plan/new" && method === "GET") {
@@ -129,7 +129,7 @@ export async function planRoutes({ request, env, base, path, exec, url, method, 
     const [snap, years] = await Promise.all([owner && usesGarmin(owner) ? getSnapshot(env, today).catch(() => null) : null, loadYears(env)]);
     if (owner && yearsDue(years, today) && exec?.waitUntil) exec.waitUntil(checkYears(env, owner, today).catch(() => null));
     const withYears = { ...ctx, years };
-    if (!plan) return (await loadSuggest(env)).prefs ? dailyProgressPage(withYears, today, snap) : redirect(base + "/plan/new");
+    if (!plan) return (await loadSuggest(env)).prefs ? progressPage(withYears, null, today, snap) : redirect(base + "/plan/new");
     return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(progressPage(withYears, plan, today, snap), base) : progressPage(withYears, plan, today, snap);
   }
   if (path === "/profile" && method === "GET") return profilePage(ctx, await loadPlan(env), today);

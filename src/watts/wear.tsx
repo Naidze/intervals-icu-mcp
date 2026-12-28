@@ -92,24 +92,23 @@ export const checkinWords = (c: any) =>
 /** Without watch data, nothing says how they are until the check-in, unless training alone already asks for less. */
 export const asksFirst = (r: any) => !!r?.noBody && !r.checkin?.feel && !r.checkin?.sick && r.band === "go";
 
-/** The Readiness page's part for a rider without such data. */
+/** The Readiness page's rows for a rider without such data. path: where the button leads; connect: also say how to connect one. */
+export function noBodyRows(athlete: any, r: any, hasKey: boolean): { rows: { title: string; sub: string; button: string; path: string }[]; connect: boolean } {
+  const said = checkinWords(r?.checkin), checkin = { title: "Morning check-in", sub: said || "Not done yet today", button: said ? "Change" : "Check in", path: "/#checkin" };
+  if (noNights(athlete)) return { rows: [checkin, { title: "No watch or ring at night", sub: "Your check-in and your training set your readiness. Got one now?", button: "Change", path: "/settings#wear" }], connect: false };
+  if (hasKey || athlete?.wears === "night") return { rows: [checkin, { title: "No data from your watch yet", sub: "Your sleep, HRV and resting heart rate show up here once it sends them to Intervals.icu.", button: "Connect", path: "/setup#connect" }], connect: false };
+  return { rows: [checkin, { title: "Do you wear a watch or ring?", sub: "No sleep, HRV or resting heart rate comes in yet. You can do without: your check-in takes its place.", button: "Answer", path: "/settings#wear" }], connect: true };
+}
 export function NoBody({ base, athlete, r, hasKey }: { base: string; athlete: any; r: any; hasKey: boolean }) {
-  const said = checkinWords(r?.checkin);
+  const { rows, connect } = noBodyRows(athlete, r, hasKey);
   return (
     <>
-      <ActRow title="Morning check-in" sub={said || "Not done yet today"} button={said ? "Change" : "Check in"} href={`${base}/#checkin`} />
-      {noNights(athlete) ? (
-        <ActRow title="No watch or ring at night" sub="Your check-in and your training set your readiness. Got one now?" button="Change" href={`${base}/settings#wear`} />
-      ) : hasKey || athlete?.wears === "night" ? (
-        <ActRow title="No data from your watch yet" sub="Your sleep, HRV and resting heart rate show up here once it sends them to Intervals.icu." button="Connect" href={`${base}/setup#connect`} />
-      ) : (
-        <>
-          <ActRow title="Do you wear a watch or ring?" sub="No sleep, HRV or resting heart rate comes in yet. You can do without: your check-in takes its place." button="Answer" href={`${base}/settings#wear`} />
-          <p class="note">
-            Already wearing one? <a href={`${base}/setup#connect`}>How to connect it</a>
-          </p>
-        </>
-      )}
+      {rows.map(({ path, ...x }) => <ActRow {...x} href={base + path} />)}
+      {connect ? (
+        <p class="note">
+          Already wearing one? <a href={`${base}/setup#connect`}>How to connect it</a>
+        </p>
+      ) : null}
     </>
   );
 }
