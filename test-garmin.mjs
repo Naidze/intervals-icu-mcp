@@ -9,6 +9,10 @@ import { garminActivities, garminDays } from "./src/watts/garminfill.js";
 import { garminReadiness, garminSnapshot } from "./src/watts/garminready.js";
 import { readinessPage } from "./src/watts/readypage.js";
 import { deleteRiderData, removeRider, saveRiderRecord } from "./src/watts/rider.js";
+import { dropOldSent, withoutSent } from "./src/watts/garminplan.js";
+import { applyLifts, applyRuns, markCompletion } from "./src/watts/adapt.js";
+import { fillActivities } from "./src/watts/garminfill.js";
+import { workoutById } from "./src/watts/workouts.js";
 import { countRequests, fakeD1, most } from "./test-d1.mjs";
 
 let n = 0;
@@ -82,6 +86,36 @@ const SLEEP = { userId: "g-owner", calendarDate: day(), startTimeInSeconds: now 
 const RIDE = { userId: "g-owner", activityId: 123456, summaryId: "123456", activityName: "Morning ride", activityType: "ROAD_BIKING", startTimeInSeconds: now - 7200, startTimeOffsetInSeconds: 7200, durationInSeconds: 3600, distanceInMeters: 30000, averageHeartRateInBeatsPerMinute: 140, deviceName: "Edge 540", startingLatitudeInDegree: 54.68, startingLongitudeInDegree: 25.27 };
 
 const LOCAL = new Date((RIDE.startTimeInSeconds + 7200) * 1000).toISOString().slice(0, 10); // the ride's day where it was ridden
+
+// ---- what the plan works out from it, and taking that out again ----
+const ride = workoutById("end-60");
+const planned = (dates) => ({ id: "p1", days: {}, goal: {}, weeks: [{ n: 1, start: day(6), sessions: dates.map((date) => ({ date, workoutId: ride.id, status: "planned" })) }] });
+const sentAct = (id, ago, type, extra = {}) => ({ id: "garmin-" + id, garmin: true, sent: true, type, name: "Garmin " + id, start_date_local: day(ago) + "T08:00:00", moving_time: 3600, elapsed_time: 3600, average_heartrate: 141, ...extra });
+const sentPlan = () => {
+  const plan = planned([day(1), day(3)]), T = day();
+  // Yesterday's ride only Garmin has; the one before is Intervals.icu's. A stub of Intervals.icu's gets Garmin's figures.
+  const icu = [{ id: "i55", type: "Ride", start_date_local: day(3) + "T08:00:00", moving_time: 3600, icu_training_load: 60 }, { id: "i56", type: "WeightTraining", name: "Gym", start_date_local: day(2) + "T08:00:00", _note: "stub" }];
+  const acts = fillActivities(icu, [sentAct(1, 1, "Ride"), sentAct(2, 2, "WeightTraining"), sentAct(3, 2, "Run", { start_date_local: day(2) + "T18:00:00" })]);
+  markCompletion(plan, acts, T);
+  applyRuns(plan, acts, T);
+  applyLifts(plan, acts, T);
+  const mine = plan.weeks[0].sessions[0];
+  mine.rpe = 6;
+  return Object.assign(plan, { readiness: { date: T, score: 71, sent: true }, note: { date: T, text: "Slept well" }, adaptedOn: T, picked: { [day(1)]: "garmin-1" }, unmatched: { [day(2)]: ["garmin-3", "i9"] } });
+};
+{
+  const plan = sentPlan(), text = JSON.stringify(plan), [a, b] = plan.weeks[0].sessions;
+  assert(a.status === "done" && a.actual.sent && b.status === "done" && !b.actual.sent, "a done session knows whether its ride came from Garmin");
+  assert(plan.lifts[day(2)].sent && plan.lifts[day(2)].id === "i56" && plan.runs[day(2)].sent && plan.extras[day(2)].every((x) => x.sent), "and so do strength sessions and runs, also when only the figures were Garmin's");
+  const left = withoutSent(plan), [a2, b2] = left.weeks[0].sessions;
+  assert(a2.status === "done" && a2.rpe === 6 && !a2.actual && JSON.stringify(b2) === JSON.stringify(b), "taken out: the session stays done with the rider's rating, without Garmin's figures; the other ride stays as it is");
+  assert(!/garmin-|"sent"|Slept well|141/.test(JSON.stringify(left)) && !left.readiness && !left.adaptedOn && left.unmatched[day(2)].join() === "i9", "nothing of it is left, and readiness is worked out again");
+  assert(JSON.stringify(plan) === text && withoutSent(left) === undefined && withoutSent(null) === undefined, "nothing to take out: nothing to save");
+  dropOldSent(plan, day());
+  assert(JSON.stringify(plan) === text, "recent ones stay while Garmin is connected");
+  dropOldSent(plan, day(-62));
+  assert(!plan.weeks[0].sessions[0].actual && plan.weeks[0].sessions[1].actual && !plan.runs[day(2)], "after 60 days they go");
+}
 
 for (const withDb of [true, false]) {
   console.log(withDb ? "-- with the database" : "-- a preview, KV only");
@@ -197,11 +231,13 @@ for (const withDb of [true, false]) {
 
   // ---- disconnecting ----
   await s.all.USERS.put("watts:ride:" + day(), '{"w":[1]}');
+  await s.all.USERS.put("watts:plan", JSON.stringify(sentPlan()));
   assert((await s.go("/garmin/disconnect", { method: "POST", headers: { cookie: s.owner, origin: "https://evil.example" } })).status === 403 && s.kept(), "another site can't disconnect it");
   const off = await s.go("/garmin/disconnect", { method: "POST", headers: { cookie: s.owner, origin: HOST } });
   assert(off.status === 303 && calls.some((c) => c.method === "DELETE" && c.url.endsWith("/user/registration") && /^Bearer ACCESS/.test(c.auth)), "disconnecting tells Garmin");
   assert(!s.kept() && !(await s.account("i1")).garminLink && !(await s.all.USERS.get("watts:garmin-user:g-owner")), "and deletes the connection and everything Garmin sent");
   assert(!(await s.all.USERS.get("watts:garmin:" + day())), "the Readiness page's copy too");
+  assert(/"done"/.test(await s.all.USERS.get("watts:plan")) && !/garmin-|"sent"/.test(await s.all.USERS.get("watts:plan")), "and what the plan worked out from it");
   assert((await s.account("i1")).accessToken && (await s.all.USERS.get("watts:ride:" + day())), "the account and other data stay");
   assert((await s.push({ dailies: [DAILY] })).status === 200 && !s.kept(), "what comes afterwards is dropped");
 

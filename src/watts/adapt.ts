@@ -175,7 +175,7 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
       const others = acts.filter((a) => a !== m);
       s.status = "done";
       s.actual = {
-        load: Math.round(load), time, rpe: num(m.icu_rpe) ?? s.actual?.rpe ?? null, ids: [m.id].filter(Boolean),
+        load: Math.round(load), time, rpe: num(m.icu_rpe) ?? s.actual?.rpe ?? null, ids: [m.id].filter(Boolean), ...(acts.some((a: any) => a.sent) ? { sent: true } : {}), // garminplan.ts
         ...(others.length ? { also: { n: others.length, commutes: others.filter(isCommute).length, time: others.reduce((t, a) => t + (num(a.moving_time) || 0), 0), load: Math.round(others.reduce((t, a) => t + (num(a.icu_training_load) || 0), 0)) } } : {}),
       };
     } else if (recheck) {
@@ -312,6 +312,7 @@ function daySessions(plan: Plan, activities: any, date: Day) {
       time: num(a.moving_time) || num(a.elapsed_time) || 0, load: Math.round(num(a.icu_training_load) || 0),
       hr: num(a.average_heartrate) ? Math.round(a.average_heartrate) : null, maxHr: num(a.max_heartrate) ? Math.round(a.max_heartrate) : null,
       ...(zonesOf(a) ? { zones: zonesOf(a) } : {}),
+      ...(a.sent ? { sent: true } : {}), // garminplan.ts
     }));
 }
 // Whether the day had a main (strength) session, straight from the activities (readiness reads this before
@@ -367,7 +368,7 @@ const plannedRunIds = (plan: Plan) => new Set(allSessions(plan).filter((s) => s.
 const plannedRideIds = (plan: Plan) => new Set(allSessions(plan).filter((s) => s.status === "done" && sportOf(workoutById(s.workoutId)) !== "run").flatMap((s) => s.actual?.ids || []));
 const isRide = activityIs("ride");
 export function applyRuns(plan: Plan, activities: any, today: Day) {
-  const byDay: Record<string, { time: number; load: number }> = {};
+  const byDay: Record<string, { time: number; load: number; sent?: true }> = {};
   const planned = plannedRunIds(plan);
   for (const a of (activities || []).filter((x: any) => isRun(x) && !(x.id && planned.has(x.id)))) {
     const d = String(a.start_date_local || "").slice(0, 10);
@@ -375,6 +376,7 @@ export function applyRuns(plan: Plan, activities: any, today: Day) {
     const r = (byDay[d] = byDay[d] || { time: 0, load: 0 });
     r.time += num(a.moving_time) || 0;
     r.load += Math.round(num(a.icu_training_load) || 0);
+    if (a.sent) r.sent = true; // garminplan.ts
   }
   const keep = Object.entries(plan.runs || {}).filter(([d]) => d >= addDays(today, -60) && !(d >= addDays(today, -7)));
   plan.runs = Object.fromEntries([...keep, ...Object.entries(byDay)].sort(([a], [b]) => a.localeCompare(b)));
