@@ -12,3 +12,5 @@ export const garminName = (device?: string | null) => {
 export const GarminBy = ({ text = "Data from Garmin" }: { text?: string }) => <p class="srcby">{text}</p>;
 /** For a score or advice that other data went into as well. */
 export const GARMIN_PART = "Based in part on data from Garmin";
+/** The same under figures where only "Ready" is worked out from it. */
+export const GARMIN_READY = "Ready: based in part on data from Garmin";

@@ -53,6 +53,7 @@ export function ExtraCard({ of: x, ...act }: { of: Extra } & Act) {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 }}><SportSign s={x.sign} color={t.muted} size={21} /><T kind="head" style={{ flexShrink: 1 }}>{x.name} <T kind="head" color={t.accent} accessibilityLabel="Done">✓</T></T></View>
         {x.tag ? <T kind="small" style={{ fontSize: 14 }}>{x.tag}</T> : null}
       </View>
+      {x.credit ? <T kind="small" style={{ marginTop: 4 }}>{x.credit}</T> : null}
       <T kind="text" style={{ marginTop: 6 }}>{x.line || x.text}</T>
       {x.effect ? <View style={{ marginTop: 12 }}><EffectBars of={x.effect} /></View> : null}
       {x.graph ? <Pulse of={x.graph} name={x.name} /> : null}

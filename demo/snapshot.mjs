@@ -947,6 +947,15 @@ if (process.env.DEMO_APP) {
     const season = {}; // each change with what it starts at
     for (const what of ["off", "skip", "add", "hours"]) season[what] = JSON.parse(await ask("season?do=" + what));
     writeFileSync(join(process.env.DEMO_APP, "plan.json"), JSON.stringify({ plan: { ...plan, check: false }, days, season }));
+    // A few of each library, and what opens from them.
+    const library = {}, workout = {}, session = {}, names = { ride: SAMPLE.ride, run: SAMPLE.run };
+    for (const s of ["ride", "run", "strength", "mobility"]) {
+      const l = JSON.parse(await ask("library?s=" + s)), some = names[s]?.map((w) => w.id);
+      if (some) Object.assign(l, { list: l.list.filter((x) => some.includes(x.id)), order: l.order.filter((id) => some.includes(id)) });
+      library[s] = l;
+      for (const x of l.list) (some ? workout : session)[x.id] = JSON.parse(await ask((some ? "workout/" : "session/") + x.id));
+    }
+    writeFileSync(join(process.env.DEMO_APP, "library.json"), JSON.stringify({ library, workout, session }));
     // The chat: a question, a ride read from a photo and saved, and a strength session waiting to be.
     const at0 = new Date().toISOString(), msg = (role, cid, more) => ({ role, cid, at: at0, ...more });
     const small = (name) => "data:image/jpeg;base64," + readFileSync(new URL(name, import.meta.url)).toString("base64");

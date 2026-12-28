@@ -35,7 +35,7 @@ export function HeroGraph({ g, label, ride = true }: { g: GraphData; label: stri
   );
 }
 
-export function Graph({ g, height, small = false, label }: { g: GraphData; height: number; small?: boolean; label: string }) {
+export function Graph({ g, height, small = false, label }: { g: Pick<GraphData, "blocks"> & Partial<GraphData>; height: number; small?: boolean; label: string }) {
   const t = useTheme(), [w, setW] = useState(0);
   const top = small ? 1 : 21.5, h = height - top;
   const y = (v: number) => top + h - v * h;
@@ -44,14 +44,14 @@ export function Graph({ g, height, small = false, label }: { g: GraphData; heigh
     <View style={{ height }} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={label}>
       {w ? (
         <Svg width={w} height={height}>
-          <Defs>
+          {small ? null : <Defs>
             {t.zones.map((c, i) => (
               <LinearGradient key={i} id={`z${i + 1}`} x1="0" y1="0" x2="0" y2="1">
                 <Stop offset="0" stopColor={c} />
                 <Stop offset="1" stopColor={c} stopOpacity={0.12} />
               </LinearGradient>
             ))}
-          </Defs>
+          </Defs>}
           {g.blocks.map((b, i) => {
             const x0 = b.x0 * w, x1 = Math.max(x0 + 0.8, b.x1 * w - (small ? 0 : 0.3));
             return <Polygon key={i} points={`${x0},${height} ${x0},${y(b.y0)} ${x1},${y(b.y1)} ${x1},${height}`} fill={small ? zone(t, b.zone) : `url(#z${b.zone})`} opacity={b.skip ? 0.3 : 1} />;
@@ -64,7 +64,7 @@ export function Graph({ g, height, small = false, label }: { g: GraphData; heigh
           )}
         </Svg>
       ) : null}
-      {small || !w ? null : g.tags.map((tag) => (
+      {small || !w ? null : g.tags?.map((tag) => (
         <T key={tag.text} kind="small" color={t.ink} maxFontSizeMultiplier={1.3} style={{ position: "absolute", left: Math.min(tag.x, 0.88) * w + 1, top: y(tag.y) - 20, fontWeight: "600" }}>{tag.text}</T>
       ))}
     </View>

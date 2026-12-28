@@ -19,7 +19,7 @@ import { Week } from "../../ui/week";
 import { Debrief, Result } from "../../ui/score";
 import { Besides, OfferRow, Tip } from "../../ui/session";
 import { SportSign } from "../../ui/sign";
-import { Head, Numbers, Score, Stats, Trouble, Wait, WorkoutFolds } from "../../ui/workout";
+import { Credit, Head, Numbers, Score, Stats, Trouble, Wait, WorkoutFolds } from "../../ui/workout";
 import { Choice } from "../../ui/choice";
 import { Zones } from "../../ui/zones";
 
@@ -99,7 +99,7 @@ function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string
       ) : null}
 
       {!w && d.off ? <Head line={d.day} title={d.off.title} text={d.off.text} sign={d.off.sign} /> : null}
-      {morning ? <Head line={d.day} title={d.ready.title} text={d.ready.text} side={d.ready.score != null ? <Ring score={d.ready.score} step={d.ready.tier} /> : null} /> : null}
+      {morning ? <Head line={d.day} title={d.ready.title} text={d.ready.text} credit={d.ready.credit} side={d.ready.score != null ? <Ring score={d.ready.score} step={d.ready.tier} /> : null} /> : null}
       {morning && w ? (
         <Pressable onPress={() => go(w.done ? "after" : "before")} accessibilityRole="button" style={({ pressed }) => ({ marginTop: 24, opacity: pressed ? 0.6 : 1 })}>
           <Section style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
@@ -117,14 +117,15 @@ function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string
           <Head line={[d.day, w.line].filter(Boolean).join(" · ")} title={w.name} text={w.text} sign={w.sport} />
           {w.feel ? <T kind="note" style={{ marginTop: 8 }}>{w.feel}</T> : null}
           <HeroGraph g={w.graph} ride={false} label={`${w.name}: ${w.summary}`} />
-          <Stats of={w.stats} line={!!d.note} />
+          <Stats of={w.stats} line={!!d.note && !w.credit} />
+          {w.credit ? <Credit style={{ marginTop: -8, marginBottom: 12 }}>{w.credit}</Credit> : null}
           {d.choices?.map((c) => <Section key={c.title} style={{ flexDirection: "row", alignItems: "center", gap: 16 }}><T kind="small" style={{ flex: 1 }}>{c.text}</T><Choice options={c.options.map((o, i) => [i, o.name] as const)} value={c.options.findIndex((o) => o.on)} disabled={busy} onPick={(i) => { if (!c.options[i].on) send(c.options[i].send); }} /></Section>)}
         </>
       ) : null}
       {after && w ? (
         w.done ? (
           <>
-            <Head line={w.done.line} title={w.name} text={w.done.text} sign={w.sport} side={w.done.score ? <Score of={w.done.score} /> : null} />
+            <Head line={w.done.line} title={w.name} text={w.done.text} credit={w.done.credit} sign={w.sport} side={w.done.score ? <Score of={w.done.score} /> : null} />
             <HeroGraph g={w.graph} label={`${w.name}, as you did it`} />
             <Legend g={w.graph} run={noun === "run"} />
           </>
@@ -172,7 +173,7 @@ function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string
           {d.tip ? <Tip title="If you like" of={d.tip} {...act} /> : null}
           <Section style={{ marginTop: 24, paddingTop: 20, paddingBottom: 0, flexDirection: "row", gap: 16, alignItems: "center" }}>
             {d.ready.score != null ? <Ring score={d.ready.score} step={d.ready.tier} size={64} /> : null}
-            <View style={{ flex: 1 }}><T kind="head">{d.ready.title}</T><T kind="note" style={{ lineHeight: 21 }}>{d.ready.text}</T></View>
+            <View style={{ flex: 1 }}><T kind="head">{d.ready.title}</T>{d.ready.credit ? <Credit style={{ marginTop: 0 }}>{d.ready.credit}</Credit> : null}<T kind="note" style={{ lineHeight: 21 }}>{d.ready.text}</T></View>
           </Section>
           <CheckIn d={d} send={send} busy={busy} trouble={trouble} />
           <Extras d={d} send={send} busy={busy} />

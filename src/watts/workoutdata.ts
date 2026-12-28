@@ -2,12 +2,13 @@
 
 import type { Choices, Extra, Offer, Sign, WorkoutData } from "./apptypes.js";
 import { sessionsOn } from "./adapt.js";
-import { alsoText, effectData, rideNumbers, scoreFacts, sessionFacts } from "./cards.js";
+import { alsoText, effectData, rideNumbers, rideTotal, scoreFacts, sessionFacts } from "./cards.js";
 import { type DebriefData, debriefLines, debriefPins } from "./debriefcard.js";
 import { fuelFor } from "./fuel.js";
 import { teFor } from "./garminready.js";
 import { longDur, stepLines, summaryLine } from "./graph.js";
 import { graphData, pulseData } from "./graphdata.js";
+import { garminName } from "./garmincredit.js";
 import { gymOn, kindText } from "./gym.js";
 import { rideByOn } from "./place.js";
 import { allSessions } from "./planweeks.js";
@@ -53,7 +54,8 @@ export function workoutData({ athlete, thr, trace, debrief = null, te = null }: 
     done: done(s)
       ? {
           line,
-          text: a ? `${longDur(a.time || 0)} · ${a.load} TSS` : summaryLine(w, u),
+          ...(a?.sent ? { credit: garminName(a.device) } : {}),
+          text: a ? rideTotal(a) : summaryLine(w, u),
           score: scoreText(a?.score),
           note,
           numbers: a ? rideNumbers(a).map(([name, value]) => ({ name, value })) : [],
@@ -91,6 +93,7 @@ export function othersOn({ thr, traces = null, te = null }: { thr?: any; traces?
         text: [longDur(x.time || 0), x.hr ? `HR ${x.hr}` : "", x.load ? `load ${x.load}` : ""].filter(Boolean).join(" · "),
         done: true,
         tag: f.tag,
+        ...(x.sent ? { credit: garminName(x.device) } : {}),
         line: f.line,
         effect: effectData(teFor(te, x.start ? { start: x.start } : { name: x.name, ...(moving ? { sport: x.kind } : {}) })),
         graph: pulseData(trace, moving),

@@ -10,6 +10,6 @@ export default function Sample() {
   }, [token]);
   // Someone who is signed in stays signed in.
   if (token === SAMPLE && to === "coach") return <Redirect href={{ pathname: "/coach", params: ask ? { ask } : {} }} />;
-  if (token === SAMPLE && to && /^(plan|season|notifications|account|day\/[\d-]{10})$/.test(to)) return <Redirect href={`/${to}` as Href} />;
+  if (token === SAMPLE && to && /^(plan|season|notifications|account|workouts|library|(workout|session|follow)\/[a-z0-9-]+|day\/[\d-]{10})$/.test(to)) return <Redirect href={`/${to}` as Href} />;
   return token ? <Redirect href={{ pathname: "/", params: token === SAMPLE && moment ? { moment } : {} }} /> : null;
 }

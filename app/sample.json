@@ -9,6 +9,7 @@
   "ready": {
    "title": "Ready to train",
    "text": "Go ahead with today's plan.",
+   "credit": "Based in part on data from Garmin",
    "score": 82,
    "tier": 4,
    "stats": [
@@ -472,6 +473,7 @@
    },
    "done": null,
    "line": "Key ride",
+   "credit": "Ready: based in part on data from Garmin",
    "text": "1 h 14 · 40 min at 225 W. You're ready for it.",
    "stats": [
     {
@@ -981,6 +983,7 @@
   "ready": {
    "title": "Ready to train",
    "text": "Go ahead with today's plan.",
+   "credit": "Based in part on data from Garmin",
    "score": 76,
    "tier": 4,
    "stats": [
@@ -2907,6 +2910,7 @@
     "also": ""
    },
    "line": "Key ride",
+   "credit": "Ready: based in part on data from Garmin",
    "text": "1 h 14 · 40 min at 225 W.",
    "stats": [
     {

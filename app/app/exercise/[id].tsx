@@ -12,8 +12,9 @@ import { useTheme } from "../../theme";
 import { Choice } from "../../ui/choice";
 import { Picture } from "../../ui/exercise";
 import { Heading, PAD, Section, T } from "../../ui/parts";
+import { LOOKS } from "../../ui/stage";
 
-const SPEEDS = [[1, "Normal"], [0.5, "Slow"], [0, "Pause"]] as const, LOOKS = [["athlete", "Athlete"], ["muscles", "Muscles"]] as const;
+const SPEEDS = [[1, "Normal"], [0.5, "Slow"], [0, "Pause"]] as const;
 /** From where to look: round, and up (VIEWS in gympages.tsx). */
 const VIEWS: Record<string, readonly [number, number]> = { Side: [0, 0.1], "3/4": [0.62, 0.2], Front: [1.5708, 0.1], Back: [-1.5708, 0.1], Top: [0, 1.35] };
 

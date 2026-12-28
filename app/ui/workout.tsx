@@ -7,14 +7,17 @@ import { Flash, Fold, PAD, T } from "./parts";
 import { SportSign } from "./sign";
 import { Steps } from "./steps";
 
+/** Whose data it is: Garmin asks for its name by the title. */
+export const Credit = ({ children, style }: { children: string; style?: object }) => <T kind="small" style={[{ marginTop: 4 }, style]}>{children}</T>;
 /** The top of a screen: a quiet line, the title, a sentence, and a figure on the right. */
-export function Head({ line, title, text, side = null, sign = null }: { line: string; title: string; text: string; side?: ReactNode; sign?: Sign }) {
+export function Head({ line, title, text, credit, side = null, sign = null }: { line: string; title: string; text: string; credit?: string; side?: ReactNode; sign?: Sign }) {
   const t = useTheme();
   return (
     <View style={{ flexDirection: "row", gap: 16 }}>
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 }}><SportSign s={sign} color={t.accent} size={22} /><T kind="note" style={{ flexShrink: 1 }}>{line}</T></View>
         <T kind="title" accessibilityRole="header">{title}</T>
+        {credit ? <Credit>{credit}</Credit> : null}
         {text ? <T style={{ marginTop: 10 }}>{text}</T> : null}
       </View>
       {side}
@@ -51,7 +54,7 @@ function Fuel({ children }: { children: string }) {
     </View>
   );
 }
-export const WorkoutFolds = ({ w, fuel = true }: { w: WorkoutData; fuel?: boolean }) => (
+export const WorkoutFolds = ({ w, fuel = true }: { w: Pick<WorkoutData, "about" | "steps" | "fuel" | "hints">; fuel?: boolean }) => (
   <>
     <Fold name="Workout steps" hint={w.hints?.steps}>
       {w.about ? <T kind="small" style={{ marginBottom: 12 }}>{w.about}</T> : null}

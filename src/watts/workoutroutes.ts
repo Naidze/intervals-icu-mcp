@@ -14,7 +14,7 @@ import { followPage } from "./gymfollow.js";
 import { DATE_RE, addDays } from "../util.js";
 import { workoutById } from "./workouts.js";
 import { localDay } from "./visit.js";
-import { type Workout } from "../types.js";
+import type { Env, Plan, Workout } from "../types.js";
 import { SPORTS, sportOf } from "./sport.js";
 import { intervals } from "../intervals/api.js";
 import { weekOf } from "./planweeks.js";
@@ -47,28 +47,18 @@ export async function workoutRoutes({ request, env, base, path, url, method, own
   }
   const gm = path.match(/^\/workouts\/session\/([a-z0-9-]+)(\/put|\/delete|\/go|\/done|\/record)?$/);
   if (gm) {
-    const [k, plan, own] = await Promise.all([kit(), loadPlan(env), gm[1].startsWith("my-") ? loadOwn(env) : ([] as GymSession[])]);
-    // A deleted own session still opens from the days it's on.
-    const s = gymById(gm[1]) || own.find((o) => o.id === gm[1]) || Object.keys(plan?.gym || {}).flatMap((d) => gymOn(plan, d)).find((x) => x.s.id === gm[1])?.s;
-    if (!s) return workoutNotFound(base);
-    if (!gm[2] && method === "GET") return sessionPage(ctx, s, k, today, plan, "", own.includes(s));
+    const got = await openSession(env, gm[1], today);
+    if (!got) return workoutNotFound(base);
+    const { s, kit: k, plan, picked, mine } = got;
+    if (!gm[2] && method === "GET") return sessionPage(ctx, s, k, today, plan, "", mine);
     if (gm[2] === "/delete" && method === "POST") {
       await deleteOwn(env, s.id);
       return redirect(`${base}/workouts?s=${s.kind}&c=own`);
     }
-    const onDay = gymOn(plan, today).find((x) => x.s.id === s.id), picked = s.own ? undefined : onDay?.e.x;
     if (gm[2] === "/go" && method === "GET") return followPage(base, s, k, today, picked, !!plan, await loadWeights(env));
     if (gm[2] === "/done" && method === "POST") {
-      // Followed to the end. The day it was started, also when that was just before midnight.
       const form = await readForm(request), date = String(form.get("date") || "");
-      if (!plan || ![today, addDays(today, -1)].includes(date)) return Response.json({ error: "Not that day." }, { status: 400 });
-      const items = gymItems(s, k || [], picked), log = cleanLog(s, items, form.get("log"));
-      // When it was, by the phone's clock, or by its length if that clock is off.
-      const now = Date.now(), min = Math.max(1, Math.min(360, Number(form.get("min")) || 1)), clock = (v: any, d: number) => (Number(v) > now - 36 * 3600e3 && Number(v) <= now + 60e3 ? Number(v) : d);
-      const at = clock(form.get("at"), now), from = Math.min(clock(form.get("from"), at - min * 60e3), at - 60e3);
-      finishGym(plan, s, items, date, { min, sets: form.get("sets"), of: form.get("of"), rpe: form.get("rpe"), log, from, at });
-      await savePlan(env, plan);
-      await saveWeights(env, log, date, Number(form.get("rpe")) || undefined).catch((e: any) => console.log("weights not saved:", String(e?.message || e)));
+      if (!(await saveFollowed(env, got, Object.fromEntries(form), today))) return Response.json({ error: "Not that day." }, { status: 400 });
       return Response.json({ to: date === today ? `${base}/` : `${base}/day/${date}` });
     }
     if (gm[2] === "/record" && method === "POST") {
@@ -82,26 +72,37 @@ export async function workoutRoutes({ request, env, base, path, url, method, own
       await savePlan(env, plan);
       return redirect(to);
     }
-    if (gm[2] === "/put" && method === "POST") return useSession(ctx, s, await readForm(request), today);
+    if (gm[2] === "/put" && method === "POST") {
+      const date = String((await readForm(request)).get("date") || ""), put = await putSession(ctx, got, date, today);
+      if ("error" in put) return sessionPage(ctx, s, k, today, plan, put.error);
+      return redirect(put.owner ? base + "/settings" : put.sent ? `${base}/workouts/session/${s.id}?sent=${date}` : `${base}/day/${date}?msg=${encodeURIComponent(put.text!)}`);
+    }
   }
   const wm = path.match(/^\/workouts\/([a-z0-9-]+)(\/send)?$/);
   if (wm) {
-    // A coach-built workout (plan.custom) is only for the rider whose plan has it: the registry of them is shared
-    // by everyone the Worker serves (workouts.js useCustom).
-    let w = workoutById(wm[1]);
-    if (w?.custom && !(await loadPlan(env))?.custom?.[w.id]) w = null;
+    const plan = await loadPlan(env), w = workoutFor(plan, wm[1]);
     if (!w) return workoutNotFound(base);
-    if (!wm[2] && method === "GET") return workoutPage(ctx, w, localDay(athlete?.timezone), "", await loadPlan(env));
-    if (wm[2] && method === "POST") return sendWorkout(ctx, w, await readForm(request));
+    if (!wm[2] && method === "GET") return workoutPage(ctx, w, localDay(athlete?.timezone), "", plan);
+    if (wm[2] && method === "POST") {
+      if (!owner) return redirect(base + "/settings");
+      const date = String((await readForm(request)).get("date") || ""), error = await sendWorkout(ctx, w, date);
+      return error ? workoutPage(ctx, w, localDay(athlete?.timezone), error) : redirect(`${base}/workouts/${w.id}?sent=${date}`);
+    }
   }
   return null;
 }
 
-async function sendWorkout(ctx: any, w: Workout, form: any) {
-  const { base, owner } = ctx;
-  const date = String(form.get("date") || "");
-  if (!owner) return redirect(base + "/settings");
-  if (!DATE_RE.test(date)) return workoutPage(ctx, w, localDay(ctx.athlete?.timezone), "Pick a date.");
+/** A coach-built workout (plan.custom) is only for the rider whose plan has it: the registry of them is shared by everyone
+ * the Worker serves (workouts.js useCustom). */
+export function workoutFor(plan: Plan | null, id: string): Workout | null {
+  const w = workoutById(id);
+  return w?.custom && !plan?.custom?.[w.id] ? null : w;
+}
+
+/** A workout onto the Intervals.icu calendar only. Answers with what went wrong, "" when nothing did. */
+export async function sendWorkout(ctx: any, w: Workout, date: string): Promise<string> {
+  const { owner } = ctx;
+  if (!DATE_RE.test(date)) return "Pick a date.";
   const event = {
     category: "WORKOUT",
     start_date_local: `${date}T00:00:00`,
@@ -113,13 +114,11 @@ async function sendWorkout(ctx: any, w: Workout, form: any) {
   try {
     await intervals(owner.cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([event]) });
   } catch (e: any) {
-    return workoutPage(ctx, w, localDay(ctx.athlete?.timezone), "Intervals.icu didn't accept it: " + e.message);
+    return "Intervals.icu didn't accept it: " + e.message;
   }
-  return redirect(`${base}/workouts/${w.id}?sent=${date}`);
+  return "";
 }
 
-// Puts a strength or mobility session on a day of the plan (and the calendar), or only on the calendar when there's no
-// plan or the day is outside it.
 // The builder's Save. Days ahead that have the session follow a change.
 async function saveSession(ctx: any, form: any, today: string) {
   const { env, base, owner } = ctx;
@@ -140,31 +139,54 @@ async function saveSession(ctx: any, form: any, today: string) {
   return redirect(`${base}/workouts/session/${s.id}?saved=1${late}`);
 }
 
-async function useSession(ctx: any, s: GymSession, form: any, today: string) {
-  const { env, base, owner } = ctx, date = String(form.get("date") || "");
-  const [kit, plan] = await Promise.all([loadKit(env), loadPlan(env)]);
-  const items = gymItems(s, kit || []), sorry = (msg: string) => sessionPage(ctx, s, kit, today, plan, msg);
-  if (!DATE_RE.test(date) || date < today) return sorry("Pick today or a later day.");
+/** A session by its id, as this rider would do it today. picked: the exercises the plan has for it today. mine: on their list. */
+export async function openSession(env: Env, id: string, today: string) {
+  const [kit, plan, own] = await Promise.all([loadKit(env), loadPlan(env), id.startsWith("my-") ? loadOwn(env) : ([] as GymSession[])]);
+  // A deleted own session still opens from the days it's on.
+  const s = gymById(id) || own.find((o) => o.id === id) || Object.keys(plan?.gym || {}).flatMap((d) => gymOn(plan, d)).find((x) => x.s.id === id)?.s;
+  return s ? { s, kit, plan, mine: own.includes(s), picked: s.own ? undefined : gymOn(plan, today).find((x) => x.s.id === id)?.e.x } : null;
+}
+type Opened = NonNullable<Awaited<ReturnType<typeof openSession>>>;
+
+/** Followed to the end: done, on the day it was started, also when that was just before midnight. false: not that day. */
+export async function saveFollowed(env: Env, { s, kit, plan, picked }: Opened, o: Record<string, unknown>, today: string): Promise<boolean> {
+  const date = String(o.date || "");
+  if (!plan || ![today, addDays(today, -1)].includes(date)) return false;
+  const items = gymItems(s, kit || [], picked), log = cleanLog(s, items, o.log);
+  // When it was, by the phone's clock, or by its length if that clock is off.
+  const now = Date.now(), min = Math.max(1, Math.min(360, Number(o.min) || 1)), clock = (v: any, d: number) => (Number(v) > now - 36 * 3600e3 && Number(v) <= now + 60e3 ? Number(v) : d);
+  const at = clock(o.at, now), from = Math.min(clock(o.from, at - min * 60e3), at - 60e3);
+  finishGym(plan, s, items, date, { min, sets: o.sets, of: o.of, rpe: o.rpe, log, from, at });
+  await savePlan(env, plan);
+  await saveWeights(env, log, date, Number(o.rpe) || undefined).catch((e: any) => console.log("weights not saved:", String(e?.message || e)));
+  return true;
+}
+
+/** Puts a strength or mobility session on a day of the plan (and the calendar), or only on the calendar (sent) when
+ * there's no plan or the day is outside it. owner: there is no calendar yet. */
+export async function putSession({ env, owner }: any, { s, kit, plan }: Opened, date: string, today: string): Promise<{ error: string } | { text?: string; sent?: true; owner?: true }> {
+  const items = gymItems(s, kit || []);
+  if (!DATE_RE.test(date) || date < today) return { error: "Pick today or a later day." };
   if (!plan || !weekOf(plan, date)) {
-    if (!owner) return redirect(base + "/settings");
+    if (!owner) return { owner: true };
     try {
       await sendGym(owner.cred, s, items, date);
     } catch (e: any) {
-      return sorry("Intervals.icu didn't accept it: " + e.message);
+      return { error: "Intervals.icu didn't accept it: " + e.message };
     }
-    return redirect(`${base}/workouts/session/${s.id}?sent=${date}`);
+    return { sent: true };
   }
   const res = putGym(plan, s, items, date, today);
-  if (res.error) return sorry(res.error);
+  if (res.error) return { error: res.error };
   logChanges(plan, [{ date, kind: "manual", text: res.text }, ...(res.changes || [])], today);
-  let note = [res.text, ...(res.changes || []).map((c: any) => c.text)].join(" ");
+  let text = [res.text, ...(res.changes || []).map((c: any) => c.text)].join(" ");
   if (owner) {
     try {
       await syncPlan(owner.cred, plan, today);
     } catch {
-      note += " Intervals.icu couldn't be reached, so it isn't on your calendar yet: use Sync now on the Plan page.";
+      text += " Intervals.icu couldn't be reached, so it isn't on your calendar yet: use Sync now on the Plan page.";
     }
   }
   await savePlan(env, plan);
-  return redirect(`${base}/day/${date}?msg=${encodeURIComponent(note)}`);
+  return { text };
 }

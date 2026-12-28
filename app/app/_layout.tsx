@@ -26,6 +26,10 @@ function Screens() {
         <Stack.Protected guard={!!token} redirectTo={{ name: "welcome" }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="day/[date]" options={BACK} />
+          <Stack.Screen name="library" options={BACK} />
+          <Stack.Screen name="workout/[id]" options={BACK} />
+          <Stack.Screen name="session/[id]" options={BACK} />
+          <Stack.Screen name="follow/[id]" options={{ gestureEnabled: false }} />
           <Stack.Screen name="season" options={BACK} />
           <Stack.Screen name="notifications" options={BACK} />
         </Stack.Protected>

@@ -18,6 +18,12 @@
 //   GET  /api/v1/push      the coach's notifications (pushdata.ts)
 //   POST /api/v1/push      {do: "on", platform: "ios", token} | {do: "off"} | {do: "kinds", on: "change,best", hour} | {do: "test"} → the same, as it is then
 //   GET  /api/v1/exercise/goblet   your last times and the sessions with it (gymdata.ts)
+//   GET  /api/v1/library   ?s=ride | run | strength | mobility: the workout library (librarydata.ts)
+//   POST /api/v1/library   {do: "kit", s, kit: "dumbbells,bench"}: your equipment → that library, as it is then
+//   GET  /api/v1/workout/tempo-2x20     a ride or run
+//   POST /api/v1/workout/tempo-2x20     {do: "put" | "send", date}: on the plan, only on the calendar → the same, and what was done
+//   GET  /api/v1/session/s-heavy-30     a strength or mobility session, with all it takes to follow it
+//   POST /api/v1/session/s-heavy-30     {do: "put", date} | {do: "kit", kit} | {do: "done", date, min, sets, of, rpe, log, from, at} → the same
 //   GET  /api/v1/status    ?since=<updating>: whether the update Today spoke of is done
 //   POST /api/v1/check     new rides or sleep? → {changed}
 //
@@ -37,12 +43,15 @@ import { loadDebrief } from "./debriefcard.js";
 import { getSnapshot, getTE } from "./garminready.js";
 import { getThrSkip } from "./garminthr.js";
 import { exerciseById } from "./exercises.js";
-import { loadBody, loadKit } from "./gym.js";
+import { loadBody, loadKit, loadOwn, saveKit } from "./gym.js";
 import { exerciseData } from "./gymdata.js";
 import { loadWeights } from "./gymlog.js";
 import { mobilityTip } from "./gymplan.js";
+import { kitChanged } from "./gymplanpage.js";
 import { getIcuSnap } from "./icuready.js";
 import { dayData } from "./daydata.js";
+import { dayLabel } from "./days.js";
+import { libraryData, sessionData, sessionsData, workoutPageData } from "./librarydata.js";
 import { sessionAt } from "./manage.js";
 import { seasonData } from "./seasondata.js";
 import { planData } from "./plandata.js";
@@ -58,7 +67,7 @@ import { todayData } from "./todaydata.js";
 import { todayRoutes } from "./todayroutes.js";
 import { DATE_RE, plainDates } from "../util.js";
 import { DAILY, type Visit } from "./visit.js";
-import { workoutRoutes } from "./workoutroutes.js";
+import { openSession, putSession, saveFollowed, sendWorkout, workoutFor, workoutRoutes } from "./workoutroutes.js";
 import { newYear } from "./year.js";
 import type { Env, Plan } from "../types.js";
 
@@ -174,7 +183,7 @@ const NO_COACH = { state: "none", text: "The coach needs an AI to answer with, a
 const messages = async (v: Visit): Promise<any[]> => (await v.env.USERS.get<any[]>(CHAT_KEY, "json")) || [];
 async function coach(v: Visit, more: Parameters<typeof chatData>[3] = {}) {
   if (!(await loadPlan(v.env))) return NO_PLAN;
-  return hasCoachAI(v.env) ? chatData(v.env, await messages(v), v.today, more) : NO_COACH;
+  return hasCoachAI(v.env) ? chatData(v.env, await messages(v), v.today, { ...more, credit: usesGarmin(v.owner) }) : NO_COACH;
 }
 async function changeCoach(v: Visit) {
   const o = await body(v.request), text = (k: string) => (typeof o[k] === "string" ? (o[k] as string) : "");
@@ -192,6 +201,58 @@ async function changeCoach(v: Visit) {
   // What went wrong with the answer is in the chat; a message that wasn't taken isn't.
   const taken = !said?.error || (await messages(v)).some((m) => m.cid && m.cid === text("cid"));
   return json(await coach(v, { problem: taken ? "" : said.reply }));
+}
+
+// ---- the workout library ----
+async function library(v: Visit, s: unknown) {
+  if (!(await loadPlan(v.env))) return NO_PLAN;
+  if (s !== "strength" && s !== "mobility") return libraryData(s === "run" ? "run" : "ride", v.ctx.thr, v.today);
+  const [kit, own] = await Promise.all([loadKit(v.env), loadOwn(v.env)]);
+  return sessionsData(s, kit, own, v.today);
+}
+/** kit: what's ticked, with commas between. The sessions Watts Next put on the days ahead follow it. */
+async function changeKit(v: Visit, kit: unknown) {
+  const picked = String(kit || "").split(",").filter(Boolean);
+  await saveKit(v.env, picked);
+  await kitChanged(v.env, v.owner, picked, v.today);
+}
+const added = (date: string) => `Added to your Intervals.icu calendar on ${dayLabel(date)}.`, GONE = "This isn't in the library any more.";
+
+async function workout(v: Visit, id: string) {
+  const plan = await loadPlan(v.env), w = workoutFor(plan, id), thr = v.ctx.thr;
+  if (!plan) return json(NO_PLAN);
+  if (!w) return json({ error: GONE }, 404);
+  if (v.method === "GET") return json(workoutPageData(w, thr, v.today));
+  const { do: what, date } = await body(v.request), day = String(date || "");
+  if (what === "send") {
+    const error = v.owner ? await sendWorkout(v.ctx, w, day) : FAILED;
+    return error ? json({ error }, 502) : json(workoutPageData(w, thr, v.today, { message: added(day) }));
+  }
+  if (what !== "put") return json({ error: OLD_APP }, 400);
+  if (!DATE_RE.test(day)) return json({ error: "Pick a date." }, 409);
+  const { ok, to } = await post(v, "/plan/put", { action: "set", workout: w.id, date: day }), q = to.searchParams;
+  return ok ? json(workoutPageData(w, thr, v.today, { message: plainDates(q.get("msg") || "", v.today), to: day })) : json({ error: plainDates(q.get("err") || FAILED, v.today) }, 409);
+}
+
+async function session(v: Visit, id: string) {
+  const open = () => openSession(v.env, id, v.today), got = await open();
+  if (!got) return json({ error: GONE }, 404);
+  if (!got.plan) return json(NO_PLAN);
+  const show = async (now: typeof got, said = {}) => {
+    const [weights, who] = await Promise.all([loadWeights(v.env), loadBody(v.env)]);
+    return json(sessionData(now, weights, who, v.today, said));
+  };
+  if (v.method === "GET") return show(got);
+  const o = await body(v.request), date = String(o.date || "");
+  if (o.do === "kit") {
+    await changeKit(v, o.kit);
+    return show((await open()) || got);
+  }
+  if (o.do === "done") return (await saveFollowed(v.env, got, o, v.today)) ? show(got, { to: date }) : json({ error: "It's too long ago to save it on the day you did it." }, 409);
+  if (o.do !== "put") return json({ error: OLD_APP }, 400);
+  const put = await putSession(v.ctx, got, date, v.today);
+  if ("error" in put) return json({ error: put.error }, 409);
+  return put.owner ? json({ error: FAILED }, 502) : show(got, put.sent ? { message: added(date) } : { message: plainDates(put.text!, v.today), to: date });
 }
 
 export async function apiRoutes(v: Visit): Promise<Response> {
@@ -217,6 +278,15 @@ export async function apiRoutes(v: Visit): Promise<Response> {
     const [past, who] = await Promise.all([loadWeights(v.env), loadBody(v.env)]);
     return json(exerciseData(x, past[x.id] || [], who));
   }
+  if (path === API + "library" && method === "GET") return json(await library(v, v.url.searchParams.get("s")));
+  if (path === API + "library" && method === "POST") {
+    const { do: what, s, kit } = await body(request);
+    if (what !== "kit") return json({ error: OLD_APP }, 400);
+    await changeKit(v, kit);
+    return json(await library(v, s));
+  }
+  const item = ["GET", "POST"].includes(method) && path.match(/^\/api\/v1\/(workout|session)\/([a-z0-9-]+)$/);
+  if (item) return item[1] === "workout" ? workout(v, item[2]) : session(v, item[2]);
   if (path === API + "today" && method === "GET") return json(await today(v, true));
   if (path === API + "today" && method === "POST") {
     const form = formFor(await body(request));

@@ -35,6 +35,8 @@ export interface WorkoutData {
   summary: string;
   /** tone: the readiness band, for its colour. */
   stats: { value: string; name: string; tone?: string }[];
+  /** Under them: whose data "Ready" is from. */
+  credit?: string;
   graph: GraphData;
   steps: StepLine[];
   about: string;
@@ -45,6 +47,8 @@ export interface WorkoutData {
   hints?: { steps: string; fuel: string };
   done: {
     line: string;
+    /** The device it was recorded with, when Garmin sent it. */
+    credit?: string;
     text: string;
     score: string;
     note: string;
@@ -80,6 +84,8 @@ export interface Extra {
   done: boolean;
   session?: true;
   tag?: string;
+  /** As in WorkoutData.done. */
+  credit?: string;
   line?: string;
   effect?: Effect | null;
   graph?: PulseData | null;
@@ -107,6 +113,8 @@ export interface TodayData {
   ready: {
     title: string;
     text: string;
+    /** Garmin asks for its name wherever its data shows, or a score worked out from it: by the title, never folded away. */
+    credit?: string;
     score: number | null;
     /** The ring's colour, 1 (worn out) to 5 (fresh). */
     tier: number;
@@ -305,6 +313,7 @@ export interface ChatData {
   state: "plan";
   date: string;
   about: string[];
+  credit?: string;
   /** What to say while there are no messages. */
   empty: string;
   suggestions: string[];
@@ -345,4 +354,103 @@ export interface ExerciseData {
   /** What you lifted the last times. */
   last: { day: string; text: string }[];
   sessions: { name: string; text: string; open: string }[];
+}
+
+// ---------- the workout library ----------
+
+/** What a rider has at home or in the gym; sessions only use what's ticked. */
+export interface KitData { text: string; options: { id: string; name: string; on: boolean }[] }
+/** A workout as a card. blocks: [where it ends, its height at both ends, zone], each 0 to 1 (x from the one before). */
+export interface LibraryItem {
+  id: string;
+  name: string;
+  /** "1 h · 60 TSS"; more: what a small grid leaves out. */
+  text: string;
+  more: string;
+  /** "foam roller", when the rider hasn't ticked it. */
+  needs?: string;
+  /** The types and the length it's found under. */
+  in: string[];
+  length: string;
+  /** What a search looks through, already plain (fold in workoutpages.tsx). */
+  find: string;
+  blocks?: [number, number, number, number][];
+  stills?: string[];
+  open: string;
+}
+/** GET /api/v1/library?s=ride | run | strength | mobility */
+export interface LibraryData {
+  state: "plan";
+  date: string;
+  sport: "ride" | "run" | "strength" | "mobility";
+  /** Said once, over the list: no threshold pace yet. */
+  notice: { text: string; button: string; open: string } | null;
+  search: string;
+  /** "workout" or "session", for the count; note: what follows it, a type can have its own. */
+  unit: string;
+  note: string;
+  types: { id: string; name: string; zone?: number; about?: string; note?: string }[];
+  /** short: on the button once it's picked. */
+  lengths: { id: string; name: string; short: string }[];
+  /** A type's workouts go from easy to hard: their ids in that order. */
+  order?: string[];
+  list: LibraryItem[];
+  kit?: KitData;
+  build?: { title: string; text: string; open: string };
+}
+
+/** The bottom of a workout or session: a day, and what to do with it. from: the first one it can be. */
+export interface UseData { title: string; from: string; rows: { title: string; text: string; button: string; do: string }[] }
+/** GET /api/v1/workout/<id>. An answer to a tap has `message`, and `to`: the day it's on now. */
+export interface WorkoutPageData {
+  state: "plan";
+  date: string;
+  message: string;
+  to?: string;
+  sport: "ride" | "run";
+  head: { line: string; title: string; text: string };
+  workout: Pick<WorkoutData, "graph" | "steps" | "about" | "fuel" | "hints">;
+  stats: { value: string; name: string }[];
+  use: UseData;
+}
+
+/** GET /api/v1/session/<id>: a strength or mobility session. */
+export interface SessionData {
+  state: "plan";
+  date: string;
+  message: string;
+  to?: string;
+  sign: "strength" | "mobility";
+  who: "man" | "woman" | null;
+  head: { line: string; title: string; text: string };
+  /** The exercises the athlete shows in turn. */
+  show: string[];
+  stats: { value: string; name: string }[];
+  start: { title: string; text: string; button: string } | null;
+  /** The days ahead that have it. */
+  days: { date: string; day: string }[];
+  how: string;
+  /** id: "" for one the rider typed in. */
+  items: { id: string; name: string; text: string; note?: string }[];
+  kit: (KitData & { line: string }) | null;
+  /** On the website: copying it, changing it. */
+  actions: Action[];
+  use: UseData;
+  follow: FollowData;
+  /** Under Save at the end of it. */
+  save: string;
+}
+/** A session to follow set by set (gymfollow.tsx). */
+export interface FollowData {
+  id: string;
+  /** Its name. */
+  n: string;
+  date: string;
+  kind: "strength" | "mobility";
+  min: number;
+  how: string;
+  /** hold: reps are seconds. load: it takes a weight; each: one in each hand; bar: 2.5 kg steps. The switches are 0 or 1. */
+  x: { id: string; n: string; sets: number; reps: number; rest: number; note?: string; hold: number; side: number; cue: string[]; load: number; each: number; bar: number }[];
+  /** Last time, in words, and the weight to start with. */
+  last: ({ kg: number; text: string } | null)[];
 }
