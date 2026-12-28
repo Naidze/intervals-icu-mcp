@@ -204,7 +204,7 @@ function End({ st, F, d, rpe, onRpe, saveText, busy, trouble, clear, strength, o
           </View>
         </>
       ) : null}
-      {n ? <ActionRow title="Save" text={saveText} button="Save" onPress={onSave} disabled={busy} /> : null}
+      {n && saveText ? <ActionRow title="Save" text={saveText} button="Save" onPress={onSave} disabled={busy} /> : null}
       {all ? null : <ActionRow title="Not finished?" text="Go on where you stopped." button="Go on" onPress={onMore} disabled={busy} />}
       <ActionRow title="Leave it" text="Nothing is saved." button="Discard" onPress={drop} disabled={busy} />
     </ScrollView>

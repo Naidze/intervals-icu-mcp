@@ -6,22 +6,21 @@ import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, View
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { Moment, TodayData, WorkoutData } from "../../../src/watts/apptypes";
 import { SITE } from "../../lib/api";
-import { samples, useToday } from "../../lib/today";
-import { painted, useTheme } from "../../theme";
-import { Feel } from "../../ui/feel";
+import { dailySample, samples, useToday } from "../../lib/today";
+import { useTheme } from "../../theme";
+import { CheckIn } from "../../ui/checkin";
+import { Daily } from "../../ui/daily";
 import { useGo } from "../../lib/go";
 import { Graph, HeroGraph, Legend } from "../../ui/graph";
 import { Button, Card, Flash, Fold, PAD, Row, Section, T } from "../../ui/parts";
 import { Ring } from "../../ui/ring";
-import { SickSwitch } from "../../ui/sick";
-import { Spark, Stages } from "../../ui/spark";
 import { Week } from "../../ui/week";
 import { Debrief, Result } from "../../ui/score";
 import { Besides, OfferRow, Tip } from "../../ui/session";
 import { SportSign } from "../../ui/sign";
 import { Credit, Head, Numbers, Score, Stats, Trouble, Wait, WorkoutFolds } from "../../ui/workout";
-import { Reasons } from "../../ui/blocks";
 import { Choice } from "../../ui/choice";
+import { Told, Without } from "../../ui/without";
 import { Zones } from "../../ui/zones";
 
 type Send = ReturnType<typeof useToday>["send"];
@@ -29,7 +28,7 @@ type Send = ReturnType<typeof useToday>["send"];
 export default function Today() {
   const router = useRouter();
   const t = useTheme(), { day, setDay, busy, updating, trouble, clear, load, send, isSample } = useToday();
-  const asked = useLocalSearchParams<{ moment?: Moment }>().moment;
+  const asked = useLocalSearchParams<{ moment?: Moment | "daily" }>().moment;
   const [pulled, setPulled] = useState(false);
   // The rider's own pick holds until the day itself moves on (a ride came in, a new day).
   const plan = day?.state === "plan" ? day : null, key = plan ? plan.date + plan.moment : "";
@@ -44,7 +43,8 @@ export default function Today() {
     } else setPick({ key, to });
   };
   useEffect(() => {
-    if (!asked || !plan) return;
+    if (isSample && asked === "daily") return setDay(dailySample);
+    if (!asked || asked === "daily" || !plan) return;
     go(asked);
     if (!isSample) router.setParams({ moment: undefined });
   }, [isSample, asked, !!plan]);
@@ -57,11 +57,16 @@ export default function Today() {
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: t.bg }}>
       <Trouble text={trouble} onClose={clear} />
+      <Told />
       <ScrollView contentContainerStyle={{ paddingBottom: 110 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
         {!day ? (
           busy ? <ActivityIndicator style={{ marginTop: 160 }} color={t.muted} /> : <Wait title="Today" text="Pull down to try again." />
+        ) : day.state === "daily" ? (
+          <Daily d={day} send={send} busy={busy} trouble={trouble} />
+        ) : day.state === "none" ? (
+          <Without of={day} title="No plan yet" />
         ) : day.state !== "plan" ? (
-          <Wait title={day.state === "none" ? "No plan yet" : day.state === "waiting" ? "Almost there" : "One more step"} text={"text" in day ? day.text : ""}>
+          <Wait title={day.state === "waiting" ? "Almost there" : "One more step"} text={"text" in day ? day.text : ""}>
             <Button main label="Open watts-next.cc" onPress={() => Linking.openURL(SITE)} />
           </Wait>
         ) : (
@@ -236,50 +241,6 @@ function Extras({ d, send, busy }: { d: TodayData; send: Send; busy: boolean }) 
         </Card>
       ) : null}
       {d.rate.filter((r) => r.day !== "Today").map((r) => <Rate key={r.text + r.day} r={r} send={send} busy={busy} />)}
-    </>
-  );
-}
-
-function CheckIn({ d, send, busy, trouble }: { trouble: string; d: TodayData; send: Send; busy: boolean }) {
-  const t = useTheme(), go = useGo(), { checkin: c, stats, reasons, notes, updated } = d.ready;
-  const [slept, setSlept] = useState(c.slept);
-  useEffect(() => setSlept(c.slept), [c.slept]);
-  const save = (more: object) => send({ do: "checkin", ...(c.feel ? { feel: c.feel } : {}), ...(slept ? { slept } : {}), sick: c.sick ? 1 : 0, ...more });
-  return (
-    <>
-      <Section style={{ gap: 8, paddingVertical: 12, marginTop: d.workout ? 0 : 16 }}>
-        {c.sleeps ? (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
-            <T kind="small">How did you sleep?</T>
-            {/* Asked before the feel, so on its own it isn't saved yet. */}
-            <Choice options={c.sleeps.map((word, i) => [i + 1, word] as const)} value={slept || 0} disabled={busy} onPick={(n) => { setSlept(n); if (c.feel || c.sick) save({ slept: n }); }} />
-          </View>
-        ) : null}
-        <Feel value={c.feel} words={c.feelings} disabled={busy} trouble={trouble} onPick={(feel) => save({ feel })} />
-        <SickSwitch on={c.sick} disabled={busy} onChange={(sick) => save({ sick: sick ? 1 : 0 })} />
-      </Section>
-      {stats.length ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", borderRadius: 12, overflow: "hidden", backgroundColor: t.card, borderWidth: 1, borderColor: t.line }}>
-          {stats.map((s, i) => (
-            <Pressable key={s.id} onPress={() => go(s.open || "/readiness")} accessibilityRole="link" accessibilityLabel={`${s.name} ${s.value} ${s.unit}`} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, width: "33.33%", minHeight: 50, justifyContent: "space-between", paddingHorizontal: 10, paddingVertical: 6, borderLeftWidth: i % 3 ? 1 : 0, borderTopWidth: i > 2 ? 1 : 0, borderColor: t.line })}>
-              <T kind="small" numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ fontSize: 11.5, lineHeight: 15 }}>{s.name}</T>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1 }}>
-                  <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: s.tone === "good" ? t.zones[2] : s.tone === "bad" ? t.zones[4] : t.muted }} />
-                  <T kind="strong" maxFontSizeMultiplier={1.15} numberOfLines={1} style={{ flexShrink: 1, lineHeight: 20, fontWeight: "700" }}>{s.value}<T kind="small" maxFontSizeMultiplier={1.15} style={{ fontSize: 11, fontWeight: "500" }}> {s.unit}</T></T>
-                </View>
-                {s.stages ? <Stages of={s.stages} /> : s.line ? <Spark of={s.line} color={painted(t, s.paint || "ink")} /> : null}
-              </View>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-      <Reasons of={reasons} />
-      {notes.map((n) => <T key={n} kind="small" style={{ marginTop: 8 }}>{n}</T>)}
-      <Section style={{ marginTop: 14, paddingVertical: 12, flexDirection: "row", alignItems: "center", gap: 16 }}>
-        <T kind="small" style={{ flex: 1 }}>{updated ? `Updated ${updated}. ` : ""}{c.sleeps ? "New training on Intervals.icu?" : "New sleep or HRV data?"}{stats.length ? <T kind="small" color={t.accent} accessibilityRole="link" onPress={() => go("/readiness")} style={{ fontWeight: "600" }}>{" All\u00a0details"}</T> : null}</T>
-        <Button label="Refresh" onPress={() => send({ do: "refresh" })} disabled={busy} />
-      </Section>
     </>
   );
 }

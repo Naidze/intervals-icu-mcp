@@ -1,5 +1,5 @@
 // Everything the app asks the server (src/watts/api.ts).
-import type { ChatData, DayData, ExerciseData, LibraryData, NoToday, PageData, PlanData, PushData, SeasonData, Send, SessionData, SettingsData, TodayData, WorkoutPageData } from "../../src/watts/apptypes";
+import type { ChatData, DailyData, DayData, ExerciseData, FormPage, FormSent, LibraryData, NoToday, PageData, PlanData, PushData, SeasonData, Send, SessionData, SettingsData, TodayData, WorkoutPageData } from "../../src/watts/apptypes";
 
 export const SITE = "https://watts-next.cc";
 const API = SITE + "/api/v1/";
@@ -37,12 +37,15 @@ async function ask<T>(path: string, token: string | null, method = "GET", data?:
   throw new Trouble(answer?.error || "Something went wrong on our side. Try again in a minute.");
 }
 
-export type Today = TodayData | NoToday;
+export type Today = TodayData | DailyData | NoToday;
 export const getToday = (token: string) => ask<Today>("today", token);
 export const tap = (token: string, send: Send) => ask<Today>("today", token, "POST", send);
 export const getPlan = (token: string) => ask<PlanData | NoToday>("plan", token);
 export const getDay = (token: string, date: string) => ask<DayData | NoToday>("day/" + date, token);
 export const getSeason = (token: string, asked: Record<string, string>) => ask<SeasonData | NoToday>("season?" + new URLSearchParams(asked).toString(), token);
+export const getForm = (token: string, id: string) => ask<FormPage | NoToday>("form/" + id, token);
+/** The AI coach takes up to a minute to build a plan. */
+export const sendForm = (token: string, id: string, values: Record<string, string>) => ask<FormSent | NoToday>("form/" + id, token, "POST", values, 100000);
 export const getSettings = (token: string) => ask<SettingsData | NoToday>("settings", token);
 /** page: "readiness", "progress" or "profile?s=run". */
 export const getPage = (token: string, page: string) => ask<PageData | NoToday>(page, token);

@@ -52,6 +52,7 @@ export const SUGGESTIONS = [
 export const EMPTY =
   "Ask about today's workout, your week, how training is going, or ask for changes, like moving rides around a trip. Got a workout on a whiteboard or in your notes? Send a photo with the camera button and the coach turns it into a planned workout.";
 // For riders on daily suggestions (no plan).
+export const DAILY_EMPTY = "Ask about today's suggestion, how training is going, or for a different workout today: shorter, easier, harder or the other sport.";
 export const DAILY_SUGGESTIONS = ["Why this workout today?", "I only have 30 minutes today.", "Can I do a run instead?", "How is my training going?"];
 
 // In the browser it works like a messenger: your message shows and the box clears straight away, a typing
@@ -154,7 +155,7 @@ export async function coachPage({ env, base, owner }: any, plan: any, today: str
     ) : (
       <p class="note">
         {daily
-          ? "Ask about today's suggestion, how training is going, or for a different workout today: shorter, easier, harder or the other sport."
+          ? DAILY_EMPTY
           : EMPTY}
       </p>
     )

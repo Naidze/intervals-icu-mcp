@@ -38,13 +38,13 @@ export function Options({ options, at, onPick }: { options: string[]; at: number
   );
 }
 
-export function Select({ label, options, at, onPick, disabled, bare = false }: { label: string; /** Without its label above, as wide as its answer. */ bare?: boolean; options: string[]; at: number; onPick: (i: number) => void; disabled?: boolean }) {
+export function Select({ label, options, at, onPick, disabled, bare = false, wide = !bare }: { label: string; /** Without its label above, as wide as its answer. */ bare?: boolean; /** As wide as there is room. */ wide?: boolean; options: string[]; at: number; onPick: (i: number) => void; disabled?: boolean }) {
   const t = useTheme(), [open, setOpen] = useState(false);
   return (
     <View style={bare ? null : { flex: 1, gap: 6 }}>
       {bare ? null : <T kind="strong">{label}</T>}
-      <Pressable onPress={() => setOpen(true)} disabled={disabled} accessibilityRole="button" accessibilityLabel={`${label}: ${options[at] || "not picked"}`} style={({ pressed }) => [styles.field, { borderColor: t.line, backgroundColor: t.card, opacity: pressed || disabled ? 0.6 : 1 }]}>
-        <T kind="text" numberOfLines={1} style={{ flex: bare ? undefined : 1, fontSize: 16 }}>{options[at]}</T>
+      <Pressable onPress={() => setOpen(true)} disabled={disabled} accessibilityRole="button" accessibilityLabel={`${label}: ${options[at] || "not picked"}`} style={({ pressed }) => [styles.field, { borderColor: t.line, backgroundColor: bare && wide ? t.bg : t.card, opacity: pressed || disabled ? 0.6 : 1 }]}>
+        <T kind="text" numberOfLines={1} style={{ flex: wide ? 1 : undefined, fontSize: 16, fontWeight: bare && wide ? "600" : "400" }}>{options[at]}</T>
         <Chevron color={t.muted} />
       </Pressable>
       <Sheet title={label} open={open} onClose={() => setOpen(false)}><Options options={options} at={at} onPick={(i) => { setOpen(false); if (i !== at) onPick(i); }} /></Sheet>

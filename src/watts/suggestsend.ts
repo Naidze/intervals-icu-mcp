@@ -20,13 +20,18 @@ export async function history(owner: any, today: string) {
   return Array.isArray(acts) ? historyScan(acts, today) : null;
 }
 
-export async function suggestHome(ctx: any, st: any, today: string) {
+/** Today's suggestion and what it goes by. */
+export async function suggestNow(ctx: any, st: any, today: string) {
   const { recent, ready, checkin } = await suggestInputs(ctx.env, ctx.owner, today);
   const had = st.picks[today];
   const pick = suggestToday(st, recent, ready, checkin, today);
   if (pick !== had) await saveSuggest(ctx.env, st, today);
   const gym = gymToday(st.prefs, pick, recent, ready, checkin, today);
-  return dailyHome(ctx, st, pick, recent, ready, today, gym, gym || pick?.gym ? await loadKit(ctx.env) : null, checkin);
+  return { st, pick, recent, ready, gym, kit: gym || pick?.gym ? await loadKit(ctx.env) : null, checkin };
+}
+export async function suggestHome(ctx: any, st: any, today: string) {
+  const { pick, recent, ready, gym, kit, checkin } = await suggestNow(ctx, st, today);
+  return dailyHome(ctx, st, pick, recent, ready, today, gym, kit, checkin);
 }
 
 // A library workout as its calendar text: what it is, then its steps.

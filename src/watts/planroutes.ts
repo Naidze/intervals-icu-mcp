@@ -30,6 +30,13 @@ import { checkYears, loadYears, pastYearsPage, yearPage, yearStory, yearsDue } f
 import { changeFocus, profilePage } from "./profilepage.js";
 import { redirect, type Visit } from "./visit.js";
 
+/** What a setup form starts from. first: a first plan or first suggestions, filled in from the last 90 days on Intervals.icu. */
+export async function setupAsks(ctx: any, first: boolean, today: string) {
+  const starting = first && !ctx.isOwner && !!(await loadStart(ctx.env));
+  const [hist, wear] = await Promise.all([first && ctx.owner ? history(ctx.owner, today) : null, wearQuestion(ctx, today, starting)]);
+  return { starting, hist, wear };
+}
+
 export async function planRoutes({ request, env, base, path, exec, url, method, owner, athlete, ctx, today }: Visit): Promise<Response | null> {
   if (path === "/plan" && method === "GET") {
     const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
@@ -37,16 +44,11 @@ export async function planRoutes({ request, env, base, path, exec, url, method, 
     return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(planPage(ctx, plan, today), base) : planPage(ctx, plan, today);
   }
   if (path === "/plan/new" && method === "GET") {
-    const plan = await loadPlan(env);
-    // First plan: the form is filled in from the last 90 days on Intervals.icu.
-    const starting = !plan && !ctx.isOwner && !!(await loadStart(env));
-    const [hist, wear] = await Promise.all([!plan && owner ? history(owner, today) : null, wearQuestion(ctx, today, starting)]);
+    const plan = await loadPlan(env), { starting, hist, wear } = await setupAsks(ctx, !plan, today);
     return newPlanPage(base, today, "", hist ? historyPrev(hist) : null, plan, hasCoachAI(env), hist, athlete, starting, wear);
   }
   if (path === "/suggest/setup" && method === "GET") {
-    const st = await loadSuggest(env);
-    const starting = !st.prefs && !ctx.isOwner && !!(await loadStart(env));
-    const [hist, wear] = await Promise.all([!st.prefs && owner ? history(owner, today) : null, wearQuestion(ctx, today, starting)]);
+    const st = await loadSuggest(env), { starting, hist, wear } = await setupAsks(ctx, !st.prefs, today);
     return setupPage(ctx, st, hist, "", starting, wear);
   }
   if (path === "/suggest/setup" && method === "POST") {

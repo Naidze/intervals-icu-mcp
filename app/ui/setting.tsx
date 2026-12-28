@@ -1,12 +1,12 @@
 // What a setting opens to: the parts the server lists (Setting in src/watts/apptypes.ts), in the sizes of the website's Settings.
-import { type ReactNode, useState } from "react";
-import { Alert, Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useState } from "react";
+import { Alert, Image, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { SvgXml } from "react-native-svg";
-import type { Field, Marked, Send, Setting } from "../../src/watts/apptypes";
-import { marks } from "../../src/watts/marked";
+import type { Field, Send, Setting } from "../../src/watts/apptypes";
 import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
 import { ActionRow, Button, Section, T } from "./parts";
+import { Line, Option } from "./option";
 import { Select } from "./select";
 import { still } from "./stills";
 
@@ -96,12 +96,6 @@ function Row({ s, first, send, busy }: { s: Extract<Setting, { kind: "row" }>; f
   return <View><ActionRow bare={first} title={s.title} text={s.text} side={side} />{s.form && open ? <View style={{ paddingTop: 12 }}><Form s={{ ...s.form, folded: undefined }} send={send} busy={busy} /></View> : null}</View>;
 }
 
-/** Text with words in it that stand out or lead somewhere. */
-function Line({ of }: { of: Marked }): ReactNode {
-  const go = useGo();
-  return marks(of).map((m, i) => (m.open ? <Text key={i} accessibilityRole="link" onPress={() => go(m.open!)} style={{ textDecorationLine: "underline" }}>{m.text}</Text> : m.bold ? <Text key={i} style={{ fontWeight: "700" }}>{m.text}</Text> : m.text));
-}
-
 /** Man or woman, drawn. */
 function Body({ name, body, on, disabled, onPress }: { name: string; body: "man" | "woman"; on: boolean; disabled: boolean; onPress: () => void }) {
   const t = useTheme(), pic = still("goblet", body);
@@ -109,17 +103,6 @@ function Body({ name, body, on, disabled, onPress }: { name: string; body: "man"
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="radio" accessibilityState={{ checked: on, disabled }} accessibilityLabel={name} style={({ pressed }) => ({ flex: 1, alignItems: "center", gap: 8, paddingVertical: on ? 11 : 12, borderRadius: 14, borderWidth: on ? 2 : 1, borderColor: on ? t.accent : t.line, backgroundColor: t.card, opacity: pressed ? 0.6 : 1 })}>
       {pic ? <Image source={pic} style={{ width: 130, height: 130 }} resizeMode="contain" accessible={false} /> : null}
       <T kind="strong">{name}</T>
-    </Pressable>
-  );
-}
-
-/** One answer of a few, with its dot. */
-function Option({ name, text, on, disabled, faint, wide, onPress }: { name: string; text?: string; on: boolean; disabled: boolean; faint: boolean; wide: boolean; onPress: () => void }) {
-  const t = useTheme();
-  return (
-    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="radio" accessibilityState={{ checked: on, disabled }} accessibilityLabel={text ? `${name}. ${text}` : name} style={({ pressed }) => [styles.option, wide && { flex: 1 }, { borderColor: on ? t.accent : t.line, backgroundColor: on ? t.accent + "14" : undefined, opacity: faint ? 0.55 : pressed ? 0.6 : 1 }]}>
-      <View style={[styles.dot, { borderColor: on ? t.accent : t.muted }]}>{on ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.accent }} /> : null}</View>
-      <View style={{ flex: 1 }}><T kind="strong">{name}</T>{text ? <T kind="small">{text}</T> : null}</View>
     </Pressable>
   );
 }
@@ -173,8 +156,6 @@ function Zones({ s, send, busy }: { s: Extract<Setting, { kind: "zones" }>; send
 }
 
 const styles = StyleSheet.create({
-  option: { flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1 },
-  dot: { width: 16, height: 16, marginTop: 3, borderRadius: 8, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
   input: { minHeight: 46, borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, fontSize: 16 },
   foot: { flexDirection: "row", alignItems: "center", gap: 16, paddingTop: 12, paddingBottom: 0 },
   zone: { flexDirection: "row", alignItems: "center", gap: 8, paddingBottom: 6 },

@@ -2,7 +2,8 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
-import type { Send, TodayData } from "../../src/watts/apptypes";
+import type { DailyData, Send, TodayData } from "../../src/watts/apptypes";
+import forms from "../sample-forms.json";
 import sample from "../sample.json";
 import { getToday, lookForNews, tap, type Today, Trouble, updateDone } from "./api";
 import { changed, changes } from "./changes";
@@ -13,6 +14,7 @@ import { SAMPLE, useSession } from "./session";
 const AGAIN_MS = 60000, ASK_MS = 2500, ASKS = 18;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const samples = sample as unknown as Record<"before" | "after", TodayData>;
+export const dailySample = forms.daily as unknown as DailyData;
 
 export function useToday() {
   const { token, leave } = useSession();

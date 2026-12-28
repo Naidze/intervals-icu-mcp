@@ -68,7 +68,7 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/.android/avd" # the two tools disagree on where a phone is kept unless told
           mkdir -p "$ANDROID_AVD_HOME"
           BIN=$ANDROID_HOME/cmdline-tools/latest/bin IMAGE="system-images;android-35;google_apis;x86_64"
-          yes | $BIN/sdkmanager --install emulator "$IMAGE" > /dev/null
+          for i in 1 2 3; do yes | $BIN/sdkmanager --install emulator "$IMAGE" > /dev/null && break; [ $i = 3 ] && exit 1; sleep 15; done # its download breaks off now and then
           echo no | $BIN/avdmanager create avd -n phone -k "$IMAGE" -d pixel_7
           nohup $ANDROID_HOME/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > /tmp/emulator.log 2>&1 &
           timeout 420 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || (tail -60 /tmp/emulator.log; adb devices; exit 1)
@@ -94,6 +94,8 @@ jobs:
           show workouts "sample?to=library" 10
           show session "sample?to=session/s-heavy-30" 10
           show settings "sample?to=settings" 10
+          for f in plan week thisweek strength daily; do show form-$f "sample?to=form/$f" 8; done
+          show daily "sample?moment=daily" 10
           show coach "sample?to=coach" 10
           show typing "sample?to=coach&ask=How%20is%20my%20training%20going?" 10
           show goblet "exercise/goblet?who=woman" 40
@@ -148,6 +150,8 @@ jobs:
           xcrun simctl launch "$ID" cc.wattsnext.app && photo welcome 25
           for m in morning before after; do xcrun simctl openurl "$ID" "wattsnext://sample?moment=$m" && photo $m 8; done
           for m in plan day/2026-12-16 season progress more readiness profile library session/s-heavy-30 settings; do xcrun simctl openurl "$ID" "wattsnext://sample?to=$m" && photo ${m%%/*} 8; done
+          for f in plan week thisweek strength daily; do xcrun simctl openurl "$ID" "wattsnext://sample?to=form/$f" && photo form-$f 6; done
+          xcrun simctl openurl "$ID" "wattsnext://sample?moment=daily" && photo daily 8
           xcrun simctl openurl "$ID" "wattsnext://sample?to=coach" && photo coach 8
           xcrun simctl openurl "$ID" "wattsnext://sample?to=coach&ask=How%20is%20my%20training%20going?" && photo typing 8
           xcrun simctl openurl "$ID" "wattsnext://sample?moment=after" && sleep 5

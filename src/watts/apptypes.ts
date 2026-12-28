@@ -154,7 +154,87 @@ export interface TodayData {
 }
 
 /** Signed out, waiting to be let in, terms to agree to, or no plan: what to say instead. */
-export interface NoToday { state: "signedout" | "consent" | "waiting" | "none"; text: string }
+export interface NoToday {
+  state: "signedout" | "consent" | "waiting" | "none";
+  text: string;
+  /** Without a plan: the ways to start, as on the website's first page. */
+  start?: { title: string; text: string; ways: { bold: string; text: string; button: string; open: string }[] };
+}
+
+/** Today for a rider without a plan, on daily suggestions (suggestdata.ts). */
+export interface DailyData {
+  state: "daily";
+  /** For an app that doesn't know this screen yet. */
+  text: string;
+  date: string;
+  /** What the last tap did, or what went wrong with the calendar. */
+  message?: { text: string; bad: boolean };
+  head: { sign: Sign; line: string; title: string; text: string; open?: string };
+  /** The suggested ride or run; null on a rest day, once it's done, and with strength or mobility in its place. */
+  workout: Pick<WorkoutData, "sport" | "summary" | "graph" | "steps" | "about" | "fuel" | "hints" | "stats" | "feel"> & { why: string } | null;
+  /** The session in the workout's place. */
+  session: GymCard | null;
+  choices: Choices[];
+  /** It's on the calendar. */
+  sent?: string;
+  /** What to do with the suggestion. */
+  offers: Offer[];
+  instead: TodayData["instead"];
+  tip: { title: string; card: GymCard } | null;
+  done: { sign: Sign; name: string; text: string }[];
+  ready: TodayData["ready"] | null;
+  /** The check-in comes first: today's suggestion still follows it. */
+  ask: boolean;
+  /** Without watch data the check-in stands on this page. */
+  checkin: boolean;
+  /** bold: what stands before the text. */
+  last: (Offer & { bold?: string })[];
+}
+
+/** A part of a form is there when the answers match one of these. */
+export type When = Record<string, string>[];
+export type FormPart = { when?: When } & (
+  | { kind: "card"; of: FormPart[] }
+  | { kind: "title"; text: string; small?: true }
+  | ({ kind: "note" } & Marked)
+  /** One answer of a few. across: two beside each other. */
+  | { kind: "one"; name: string; options: { value: string; title: string; text?: string }[]; across?: true }
+  /** Something to pick for each day. fixed: a day that's over. wide: one below the other. */
+  | { kind: "days"; rows: { name: string; label: string; note?: string; options: { value: string; title: string }[]; fixed?: string }[]; wide?: true }
+  /** Any of these; the answer has commas between. */
+  | { kind: "ticks"; name: string; options: { value: string; title: string }[] }
+  | { kind: "text"; name: string; label: string; hint: string; most: number }
+  | { kind: "date"; name: string; label: string; min: string; max: string }
+  /** How many of a hundred, in tens. words: "% runs", "% rides" for the rest. */
+  | { kind: "share"; name: string; label: string; min: number; max: number; words: [string, string] }
+  /** A row with one of two on its right. */
+  | { kind: "either"; name: string; title: string; options: { value: string; title: string }[] }
+  | { kind: "switch"; name: string; title: string; text: string }
+  | { kind: "row"; title: string; text: string; button: string; open: string }
+  | { kind: "stages"; rows: { when: string; title: string; text: string }[] }
+);
+/** One of the website's forms: a new plan, the usual week (formdata.ts). What's posted back is `values` as they are then. */
+export interface FormPage {
+  state: "plan";
+  id: string;
+  line?: string;
+  title: string;
+  text: string;
+  /** What the last months on Intervals.icu held, when the form is filled in from that. */
+  news?: string;
+  values: Record<string, string>;
+  parts: FormPart[];
+  button: string;
+  /** What stands beside the button, when it's a row. */
+  foot?: { title: string; text: string };
+  /** What to say while it works: a title, then lines that take turns; and other ones for some answers. */
+  busy: string[];
+  busyFor?: { when: When; busy: string[] };
+  /** Another way to send it. */
+  other?: { button: string; send: Record<string, string> };
+}
+/** The form is taken: what was done, and the page that shows it. */
+export interface FormSent { state: "sent"; text: string; bad?: true; open: string }
 
 /** One line of a week. kind says how to draw it; "rest" and "off" are days with nothing in them. */
 export interface PlanLine {
@@ -316,6 +396,8 @@ export interface ChatData {
   credit?: string;
   /** What to say while there are no messages. */
   empty: string;
+  /** false: the coach takes no photos here. */
+  photos?: boolean;
   suggestions: string[];
   messages: ChatMessage[];
   /** The cid of a message the coach is still answering: ask /api/v1/coach/reply?cid= until it's done. */

@@ -3,7 +3,7 @@
 import type { ChatData, ChatMessage, DraftData } from "./apptypes.js";
 import { draftFacts, savedLine, savedNote } from "./cards.js";
 import { GARMIN_PART } from "./garmincredit.js";
-import { chatModels, EMPTY, memNote, noteOf, SUGGESTIONS, unanswered } from "./coachpage.js";
+import { chatModels, DAILY_EMPTY, DAILY_SUGGESTIONS, EMPTY, memNote, noteOf, SUGGESTIONS, unanswered } from "./coachpage.js";
 import { stepLines } from "./graph.js";
 import { graphData } from "./graphdata.js";
 import { mdLines } from "./markdown.js";
@@ -39,7 +39,7 @@ function draftData(d: any, id: string, today: string, error: string): DraftData 
 const written = (text: string) => (text ? [{ mark: "", words: [{ text }] }] : []);
 
 /** failed: the preview that couldn't be saved just now, and why. problem: the message just sent wasn't taken. */
-export function chatData(env: Env, msgs: any[], today: string, { failed, problem = "", credit = false }: { failed?: { id: string; error: string }; problem?: string; /** Garmin data goes into the answers. */ credit?: boolean } = {}): ChatData {
+export function chatData(env: Env, msgs: any[], today: string, { failed, problem = "", credit = false, daily = false }: { /** On daily suggestions, without a plan. */ daily?: boolean; failed?: { id: string; error: string }; problem?: string; /** Garmin data goes into the answers. */ credit?: boolean } = {}): ChatData {
   const u = unanswered(msgs), asked = new Map(msgs.filter((m) => m.role === "user" && m.cid).map((m) => [m.cid, m]));
   const again = (m: any) => (m && m.photo === undefined && m.text ? { retry: m.text as string } : {});
   const messages: ChatMessage[] = msgs.map((m, i) => {
@@ -61,8 +61,9 @@ export function chatData(env: Env, msgs: any[], today: string, { failed, problem
     date: today,
     about: [`Answers come from ${chatModels(env)}.`, "It uses your plan, recovery data and what it knows about you, and only changes your plan when you ask."],
     ...(credit ? { credit: GARMIN_PART } : {}),
-    empty: EMPTY,
-    suggestions: SUGGESTIONS,
+    empty: daily ? DAILY_EMPTY : EMPTY,
+    ...(daily ? { photos: false } : {}),
+    suggestions: daily ? DAILY_SUGGESTIONS : SUGGESTIONS,
     messages,
     waiting: u?.typing ? u.m.cid : "",
     problem,
