@@ -11,6 +11,7 @@
       "bundleIdentifier": "cc.wattsnext.app",
       "supportsTablet": true,
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "CADisableMinimumFrameDurationOnPhone": true
       }
     },
