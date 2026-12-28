@@ -483,7 +483,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         </section>
         <Foot />
       </div>,
-      { active: "" }
+      { active: "", install: true }
     );
   }
 
@@ -643,6 +643,6 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         ))}
       <Foot />
     </div>,
-    { active: "" }
+    { active: "", install: true }
   );
 }

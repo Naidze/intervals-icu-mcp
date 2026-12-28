@@ -4,6 +4,7 @@ import { SportIcon, type SportSign } from "./sporticon.js";
 import { FILM_JS } from "./film.js";
 import { HOVER_JS } from "./graph.js";
 import { RING_JS } from "./cards.js";
+import { InstallPop } from "./installpop.js";
 import { HeadTags } from "./pwa.js";
 import { PAGES_JS } from "./pagecache.js";
 import { skelSrc } from "./skeleton.js";
@@ -174,11 +175,11 @@ export function ActionList({ items }: { items: (Action | null | undefined | fals
 
 
 // active: the nav path that is current ("" for Today), or null for pages without nav (sign-in).
-// More sheet: close on a tap outside it. Safari on iPhone doesn't light-dismiss a popover when the tap lands on
+// Sheets (More, and the popup in installpop.tsx): close on a tap outside. Safari on iPhone doesn't light-dismiss a popover when the tap lands on
 // something that isn't clickable (or on the backdrop), so do it by hand: any press outside the sheet's box closes it,
 // and the click that follows is swallowed so the tap doesn't also open a link under the dimmed page.
-const SHEET_JS = `(function(){var s=document.getElementById('more-sheet'),eat=0;if(!s||!s.hidePopover)return;
-document.addEventListener('pointerdown',function(e){if(!s.matches(':popover-open'))return;
+const SHEET_JS = `(function(){var eat=0;if(!HTMLElement.prototype.hidePopover)return;
+document.addEventListener('pointerdown',function(e){var s=document.querySelector('.sheet:popover-open');if(!s)return;
 if(e.target.closest&&e.target.closest('[popovertarget="more-sheet"]'))return;
 var r=s.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)return;
 e.preventDefault();s.hidePopover();eat=Date.now();},true);
@@ -257,6 +258,8 @@ interface PageOpts {
   headers?: Record<string, string>;
   /** The green welcome pages (welcomepage.tsx): full width, with their own top instead of the header. */
   welcome?: boolean;
+  /** Today: may offer to save Watts Next as an app (installpop.tsx). */
+  install?: boolean;
 }
 
 const Icon = ({ p }: { p: string }) => (
@@ -367,7 +370,7 @@ export function NextRide({ base, sport, href, label, when, name, sub }: { base: 
 
 // The page shell: head (PWA tags, all CSS), header with navigation, the page, and the shared scripts.
 // inner: JSX, or an HTML string from a page still built the old way.
-export function wattsPage(base: string, title: string, inner: Child, { active = null, status = 200, headers = {}, welcome = false }: PageOpts = {}) {
+export function wattsPage(base: string, title: string, inner: Child, { active = null, status = 200, headers = {}, welcome = false, install = false }: PageOpts = {}) {
   const body = html(inner);
   const page = (
     <html lang="en">
@@ -395,6 +398,7 @@ export function wattsPage(base: string, title: string, inner: Child, { active = 
         </main>
         {active == null ? null : <Raw html={tabsHtml(base, active)} />}
         {active == null ? null : <script dangerouslySetInnerHTML={{ __html: SHEET_JS }} />}
+        {install ? <InstallPop base={base} /> : null}
         {body.includes('popovertarget="tss-pop"') ? <TssPop /> : null}
         <script dangerouslySetInnerHTML={{ __html: BUSY_JS }} />
         {body.includes("<details") ? <script dangerouslySetInnerHTML={{ __html: UP_JS }} /> : null}
