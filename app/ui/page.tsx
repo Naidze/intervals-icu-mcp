@@ -1,13 +1,14 @@
 // A page of the rider's numbers: its top, then the blocks the server sent (src/watts/numbersdata.ts).
 import { useRef, useState } from "react";
-import { ActivityIndicator, Linking, RefreshControl, ScrollView, type ScrollViewInstance, View } from "react-native";
-import { SITE } from "../lib/api";
+import { ActivityIndicator, RefreshControl, ScrollView, type ScrollViewInstance, View } from "react-native";
+import type { NoToday } from "../../src/watts/apptypes";
 import { type PageName, usePage } from "../lib/pages";
 import { useTheme } from "../theme";
 import { Blocks } from "./blocks";
 import { Choice } from "./choice";
-import { Button, PAD, T } from "./parts";
+import { PAD, T } from "./parts";
 import { Ring } from "./ring";
+import { Without } from "./without";
 import { Head, Said, Score, Trouble, Wait } from "./workout";
 
 /** part: the row to open and scroll to. side: "run", for the profile. tab: it's one of the tabs, with the bar over its end. */
@@ -30,7 +31,7 @@ export function NumbersPage({ name, title, part, side, tab = false }: { name: Pa
         {!data ? (
           busy ? <ActivityIndicator style={{ marginTop: 160 }} color={t.muted} /> : <Wait title={title} text="Pull down to try again." />
         ) : !d || !h ? (
-          <Wait title={title} text={"text" in data ? data.text : ""}><Button main label="Open watts-next.cc" onPress={() => Linking.openURL(SITE)} /></Wait>
+          <Without of={data as NoToday} title={title} />
         ) : (
           <View style={{ paddingHorizontal: PAD, paddingTop: tab ? 20 : 8 }}>
             <Said text={d.message} />

@@ -176,6 +176,7 @@ export const planMenu = (now: boolean, run: boolean) => [
   { name: "Strength and mobility", text: "Your coach's days, or planned here", open: "/plan/strength" },
   { name: "New plan", text: "Start over with a new goal", open: "/plan/new" },
 ];
+export const END_SURE = "This deletes the plan and its upcoming workouts from your Intervals.icu calendar. It can't be undone.";
 export const dailyText = (plan: any) =>
   `Each morning (and after a check-in or a new ride) the plan adapts to how you are. ${
     plan.aiDaily
@@ -414,7 +415,7 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
       {/* Two taps: the row opens, the button inside ends the plan. */}
       <OpenRow title="End this plan" sub={`Completed ${run ? "runs" : "rides"} stay.`} button="End">
         <form method="post" action={`${base}/plan/end`} class="endplan">
-          <p class="note mt-0">This deletes the plan and its upcoming workouts from your Intervals.icu calendar. It can't be undone.</p>
+          <p class="note mt-0">{END_SURE}</p>
           <button class="danger" type="submit">
             End the plan
           </button>
@@ -425,9 +426,9 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
   );
 }
 
-const DAY_OPTIONS = [0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
-const DEFAULT_DAYS: Record<string, number> = { 2: 60, 3: 60, 5: 60, 6: 120, 7: 90 };
-const DEFAULT_STRENGTH = [1, 4];
+export const DAY_OPTIONS = [0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
+export const DEFAULT_DAYS: Record<string, number> = { 2: 60, 3: 60, 5: 60, 6: 120, 7: 90 };
+export const DEFAULT_STRENGTH = [1, 4];
 
 // The riding-days and strength-days cards, shared by the goal form and "Change your week".
 // The words for the sport sit in <span class="sn"> so the goal form can switch them between ride and run.
@@ -482,15 +483,17 @@ function WeekCards({ prev, plan, sport = plan && isRunGoal(plan.goal) ? "run" : 
   );
 }
 
-const BUSY_RULES = ["Building your plan", "Laying out the phases and recovery weeks…", "Fitting workouts to your days…", "Sending the first two weeks to Intervals.icu…"];
-const BUSY_AI = ["The AI coach is building your plan", "Laying out the phases and recovery weeks…", "Looking at your goal and riding days…", "Picking workouts from the library…", "Balancing hard and easy days…", "Keeping key rides away from strength days…", "Checking every week against the training rules…", "Sending the first two weeks to Intervals.icu…", "Almost there. AI answers can take up to a minute…"];
-const BUSY_WEEK_AI = ["Updating your plan", "Rebuilding from today…", "The AI coach is picking workouts for your new week…", "Checking every week against the training rules…", "Updating your Intervals.icu calendar…"];
+export const BUSY_RULES = ["Building your plan", "Laying out the phases and recovery weeks…", "Fitting workouts to your days…", "Sending the first two weeks to Intervals.icu…"];
+export const BUSY_AI = ["The AI coach is building your plan", "Laying out the phases and recovery weeks…", "Looking at your goal and riding days…", "Picking workouts from the library…", "Balancing hard and easy days…", "Keeping key rides away from strength days…", "Checking every week against the training rules…", "Sending the first two weeks to Intervals.icu…", "Almost there. AI answers can take up to a minute…"];
+export const BUSY_WEEK_AI = ["Updating your plan", "Rebuilding from today…", "The AI coach is picking workouts for your new week…", "Checking every week against the training rules…", "Updating your Intervals.icu calendar…"];
 export const BUSY_DAILY = ["The AI coach is reviewing today", "Reading your readiness and check-in…", "Looking at your recent rides…", "Checking the coming week…", "Checking changes against the training rules…"];
+
+export const BUSY_WEEK = ["Updating your plan", "Rebuilding from today…", "Updating your Intervals.icu calendar…"];
 
 // Running goals have their own fields (rtype, rfocus), so switching sport keeps what you picked for each.
 // The date is switched off while its goal isn't an event: a hidden date outside the limits would block the form.
 // iOS's date picker lets you pick past max, so a date too far away is explained as soon as it's picked.
-const RUN_EVENT_HINT = "A plan to race day: base, build and race-specific weeks, then a taper.";
+export const RUN_EVENT_HINT = "A plan to race day: base, build and race-specific weeks, then a taper.";
 const GOAL_JS = `(function(){var f=document.getElementById('goal'),d=document.getElementById('ed'),m=document.getElementById('edmax'),w=document.getElementById('edfar');function up(){var r=f.sport.value==='run',e=(r?f.rtype.value:f.type.value)==='event',$=function(i){return document.getElementById(i)};$('ridegoal').hidden=r;$('rungoal').hidden=!r;$('metercard').hidden=r;$('ridefocus').hidden=r;$('runfocus').hidden=!r;$('event').hidden=!e;$('noevent').hidden=e;$('runrules').hidden=!r;if($('builder'))$('builder').hidden=r;f.querySelectorAll('.sn').forEach(function(s){s.textContent=s.dataset[r?'run':'ride']});$('en').placeholder=$('en').dataset[r?'run':'ride'];d.disabled=!e;}function far(){var v=d.value,x=!!v&&v>d.max;m.hidden=x;w.hidden=!x;if(!x)return;var o=new Date(v+'T12:00:00Z');o.setUTCDate(o.getUTCDate()-(o.getUTCDay()+6)%7-${(MAX_WEEKS - 1) * 7});w.textContent=${JSON.stringify(TOO_FAR)}.replace('{opens}',o.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}));}f.addEventListener('change',up);d.addEventListener('input',far);d.addEventListener('change',far);up();far();})();`;
 
 const Radio = ({ name, value, label, checked, hint = "" }: { name: string; value: string; label: string; checked: boolean; hint?: string }) => (
@@ -736,7 +739,7 @@ export function weekPage(base: string, plan: any, err = "", prev: any = null) {
       <h1>Change your usual week</h1>
       <p class="sub">Your plan is rebuilt from today with the same goal and phases. Past {isRunGoal(plan.goal) ? "runs" : "rides"} stay as they are. This also replaces a change you made for this week only.</p>
       {err ? <div class="flash err">{err}</div> : null}
-      <form method="post" action={`${base}/plan/week`} id="goal" data-busy={JSON.stringify(plan.builder === "ai" ? BUSY_WEEK_AI : ["Updating your plan", "Rebuilding from today…", "Updating your Intervals.icu calendar…"])}>
+      <form method="post" action={`${base}/plan/week`} id="goal" data-busy={JSON.stringify(plan.builder === "ai" ? BUSY_WEEK_AI : BUSY_WEEK)}>
         <WeekCards prev={prev} plan={plan} />
         <button type="submit">Update my plan</button>
       </form>
@@ -785,8 +788,8 @@ export async function changeWeek({ env, base, owner, athlete }: any, form: any, 
 
 // ---- this week only ----
 
-const BUSY_THIS_WEEK = ["Updating this week", "Fitting the week to your time…", "Keeping key rides away from strength days…", "Updating your Intervals.icu calendar…"];
-const BUSY_THIS_WEEK_AI = ["Updating this week", "The AI coach is fitting this week to your time…", "Checking the week against the training rules…", "Updating your Intervals.icu calendar…"];
+export const BUSY_THIS_WEEK = ["Updating this week", "Fitting the week to your time…", "Keeping key rides away from strength days…", "Updating your Intervals.icu calendar…"];
+export const BUSY_THIS_WEEK_AI = ["Updating this week", "The AI coach is fitting this week to your time…", "Checking the week against the training rules…", "Updating your Intervals.icu calendar…"];
 
 // One-off riding time for the current week: the rest of this week is re-planned, your usual week stays.
 export function thisWeekPage(base: string, plan: any, today: string, err = "", prev: any = null) {

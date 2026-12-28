@@ -141,9 +141,21 @@ export function setupPage({ base, athlete }: any, state: SuggestState, hist: His
   );
 }
 
-const KIND_WORD: Record<string, string> = { hard: "Key session", easy: "Easy day", long: "Long day", recovery: "Recovery", rest: "Rest day" };
-const BAND_WORD: Record<string, string> = { go: "Ready to train", ease: "Take it easier", rest: "Rest today" };
+export const KIND_WORD: Record<string, string> = { hard: "Key session", easy: "Easy day", long: "Long day", recovery: "Recovery", rest: "Rest day" };
+export const BAND_WORD: Record<string, string> = { go: "Ready to train", ease: "Take it easier", rest: "Rest today" };
 const hm = (secs: number) => `${Math.floor(secs / 3600)}h ${String(Math.round((secs % 3600) / 60)).padStart(2, "0")}`;
+
+/** Today's session counts as done when an activity of that sport took most of the suggested time (a commute doesn't). */
+export function isDone(pick: Pick | null, recent: Recent, today: string): boolean {
+  const w = pick?.id ? workoutById(pick.id) : null, lift = pick?.gym ? gymById(pick.gym) : null;
+  if (lift && (lift.kind === "strength" ? recent.liftDays?.includes(today) : recent.otherToday)) return true;
+  return !!w && recent.doneToday.some((a: any) => (/Run/.test(a.type) ? "run" : "ride") === pick!.sport && (Number(a.moving_time) || 0) >= 0.6 * w.duration!);
+}
+/** A ride or run of today in a few words. */
+export const doneWords = (a: any) => {
+  const run = /Run/.test(a.type);
+  return { sign: run ? "run" as const : "ride" as const, name: String(a.name || (run ? "Run" : "Ride")), text: [hm(Number(a.moving_time) || 0), a.icu_training_load ? `${Math.round(a.icu_training_load)} TSS` : null].filter(Boolean).join(" · ") };
+};
 
 // Today for a rider on daily suggestions.
 export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson = null, daily = null }: any, state: SuggestState, pick: Pick | null, recent: Recent, ready: any, today: string, gym: { id: string; why: string } | null = null, kit: Kit[] | null = null, checkin: any = null) {
@@ -153,15 +165,13 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
   const prefs = state.prefs!;
   const w = pick?.id ? workoutById(pick.id) : null;
   const lift = pick?.gym ? gymById(pick.gym) : null; // strength or mobility instead of the workout
-  const lifted = !!lift && (lift.kind === "strength" ? !!recent.liftDays?.includes(today) : !!recent.otherToday);
   const U = unitsOf(thrAt(thr, pick?.place) || ftp);
   const place = athlete?.hasMeter !== false && pick?.sport === "ride" ? pick.place || (thr.rideBy === "hr" ? "out" : "in") : null;
   const sent = url?.searchParams?.get("sent") === "1";
   const err = url?.searchParams?.get("err");
   const sportWord = pick?.sport === "run" ? "run" : "ride";
   const done = recent.doneToday;
-  // Today's session counts as done when an activity of that sport took most of the suggested time (a commute doesn't).
-  const doneIt = lifted || !!w && done.some((a: any) => (/Run/.test(a.type) ? "run" : "ride") === pick!.sport && (Number(a.moving_time) || 0) >= 0.6 * w.duration);
+  const doneIt = isDone(pick, recent, today);
   const date = new Date(today + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
   const fuel = fuelFor(w);
   // One row per other thing to do with today's suggestion.
@@ -279,10 +289,10 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
       {done.length ? (
         <section class="rsec">
           <p class="eyebrow">Done today</p>
-          {done.map((a: any) => (
+          {done.map(doneWords).map((x) => (
             <div class="ghead">
-              <h2><SportIcon s={/Run/.test(a.type) ? "run" : "ride"} />{a.name || (/Run/.test(a.type) ? "Run" : "Ride")}</h2>
-              <span>{[hm(Number(a.moving_time) || 0), a.icu_training_load ? `${Math.round(a.icu_training_load)} TSS` : null].filter(Boolean).join(" · ")}</span>
+              <h2><SportIcon s={x.sign} />{x.name}</h2>
+              <span>{x.text}</span>
             </div>
           ))}
         </section>
@@ -322,29 +332,23 @@ export function dailyHome({ base, athlete, thr, ftp, url, guide = null, lesson =
 }
 
 // The start page's two ways in, as footer-style rows (shown on Today when there's no plan and no suggestions yet).
-export function StartChoices({ base }: { base: string }) {
-  return (
-    <>
+export const START_WAYS = [
+  { bold: "Follow a plan.", text: "Tell me your goal and when you can train: a plan in phases, straight to your Intervals.icu calendar.", button: "Set a goal", open: "/plan/new" },
+  { bold: "Just tell me what to do today.", text: "One suggested workout a day, rides, runs or both, fitted to how you feel.", button: "Start", open: "/suggest/setup" },
+];
+export const StartChoices = ({ base }: { base: string }) => (
+  <>
+    {START_WAYS.map((w) => (
       <div class="card rowcard">
         <div class="cardfoot">
           <span>
-            <b class="text-ink">Follow a plan.</b> Tell me your goal and when you can train: a plan in phases, straight to your Intervals.icu calendar.
+            <b class="text-ink">{w.bold}</b> {w.text}
           </span>
-          <a class="btn ghost" href={`${base}/plan/new`}>
-            Set a goal
+          <a class="btn ghost" href={base + w.open}>
+            {w.button}
           </a>
         </div>
       </div>
-      <div class="card rowcard">
-        <div class="cardfoot">
-          <span>
-            <b class="text-ink">Just tell me what to do today.</b> One suggested workout a day, rides, runs or both, fitted to how you feel.
-          </span>
-          <a class="btn ghost" href={`${base}/suggest/setup`}>
-            Start
-          </a>
-        </div>
-      </div>
-    </>
-  );
-}
+    ))}
+  </>
+);

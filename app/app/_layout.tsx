@@ -32,6 +32,7 @@ function Screens() {
           <Stack.Screen name="session/[id]" options={BACK} />
           <Stack.Screen name="follow/[id]" options={{ gestureEnabled: false }} />
           <Stack.Screen name="season" options={BACK} />
+          <Stack.Screen name="form/[id]" options={BACK} />
           <Stack.Screen name="readiness" options={BACK} />
           <Stack.Screen name="profile" options={BACK} />
           <Stack.Screen name="settings" options={BACK} />

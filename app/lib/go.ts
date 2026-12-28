@@ -5,6 +5,9 @@ import { useCallback } from "react";
 import { Linking } from "react-native";
 import { SITE } from "./api";
 
+/** The website's forms the app draws itself (app/form/[id].tsx). */
+const FORMS: Record<string, string> = { "/plan/new": "plan", "/plan/week": "week", "/plan/thisweek": "thisweek", "/plan/strength": "strength", "/suggest/setup": "daily" };
+
 export function useGo() {
   const router = useRouter();
   return useCallback((open: string) => {
@@ -18,6 +21,9 @@ export function useGo() {
     if (path === "/profile") return router.push({ pathname: "/profile", params: { s: new URLSearchParams(query).get("s") || "" } });
     if (path === "/settings" && part !== "manage" && part !== "hook") return router.push({ pathname: "/settings", params: part ? { part } : {} });
     if (open === "/" || open === "/plan") return router.navigate(open);
+    const form = FORMS[path];
+    if (form) return router.push({ pathname: "/form/[id]", params: { id: form } });
+    if (path === "/plan/whatif") return router.push("/season");
     const date = open.match(/^\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
     if (date) return router.push({ pathname: "/day/[date]", params: { date } });
     const q = new URLSearchParams(query), forDay = q.get("for") || "";

@@ -1,16 +1,17 @@
 // The chat with the coach (src/watts/chatdata.ts).
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { ActionSheetIOS, ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, TextInput, type TextInputInstance, View, type ViewInstance } from "react-native";
+import { ActionSheetIOS, ActivityIndicator, Alert, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, TextInput, type TextInputInstance, View, type ViewInstance } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
-import { SITE, Trouble as Failure } from "../../lib/api";
+import { Trouble as Failure } from "../../lib/api";
 import { useCoach } from "../../lib/coach";
 import { useKeyboard } from "../../lib/keyboard";
 import { takePhoto } from "../../lib/photo";
 import { useTheme } from "../../theme";
 import { Failed, Msg, Said, Typing } from "../../ui/chat";
 import { Button, PAD, T } from "../../ui/parts";
+import { Without } from "../../ui/without";
 import { Credit, Trouble, Wait } from "../../ui/workout";
 
 export default function CoachScreen() {
@@ -45,7 +46,7 @@ export default function CoachScreen() {
           onLayout={toEnd}
         >
           {!d ? (
-            data && data.state !== "plan" ? <Wait title="Coach" text={data.text}><Button main label="Open watts-next.cc" onPress={() => Linking.openURL(SITE)} /></Wait> : busy ? <ActivityIndicator style={{ marginTop: 140 }} color={t.muted} /> : <Wait title="Coach" text={trouble || "No answer yet."}><Button label="Try again" onPress={load} /></Wait>
+            data && data.state !== "plan" ? <Without of={data} title="Coach" /> : busy ? <ActivityIndicator style={{ marginTop: 140 }} color={t.muted} /> : <Wait title="Coach" text={trouble || "No answer yet."}><Button label="Try again" onPress={load} /></Wait>
           ) : (
             <>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 6 }}>
@@ -65,7 +66,7 @@ export default function CoachScreen() {
         {d ? (
           <>
             <Trouble text={trouble} onClose={clear} />
-            <Composer suggestions={d.suggestions} onSend={tell} say={say} />
+            <Composer photos={d.photos !== false} suggestions={d.suggestions} onSend={tell} say={say} />
           </>
         ) : null}
       </View>
@@ -73,7 +74,7 @@ export default function CoachScreen() {
   );
 }
 
-function Composer({ suggestions, onSend, say }: { suggestions: string[]; onSend: (text: string, photo?: { photo: string; thumb: string }) => boolean; say: (text: string) => void }) {
+function Composer({ photos, suggestions, onSend, say }: { photos: boolean; suggestions: string[]; onSend: (text: string, photo?: { photo: string; thumb: string }) => boolean; say: (text: string) => void }) {
   const t = useTheme(), router = useRouter(), { ask } = useLocalSearchParams<{ ask?: string }>(), [text, setText] = useState(""), box = useRef<TextInputInstance>(null);
   // Opened with a question: it waits in the box, to send or change.
   useEffect(() => {
@@ -105,12 +106,12 @@ function Composer({ suggestions, onSend, say }: { suggestions: string[]; onSend:
         ))}
       </ScrollView>
       <View style={[styles.box, { backgroundColor: t.card, borderColor: t.line }]}>
-        <Pressable onPress={pick} accessibilityRole="button" accessibilityLabel="Send a workout photo" hitSlop={6} style={({ pressed }) => [styles.round, pressed && { backgroundColor: t.soft }]}>
+        {photos ? <Pressable onPress={pick} accessibilityRole="button" accessibilityLabel="Send a workout photo" hitSlop={6} style={({ pressed }) => [styles.round, pressed && { backgroundColor: t.soft }]}>
           <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={t.muted} strokeWidth={1.9}>
             <Path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1.3-2h6l1.3 2h1.2A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z" strokeLinejoin="round" />
             <Circle cx={12} cy={12.5} r={3.4} />
           </Svg>
-        </Pressable>
+        </Pressable> : <View style={{ width: 10 }} />}
         <TextInput ref={box} {...(Platform.OS === "web" && { rows: 1 })} value={text} onChangeText={setText} multiline maxLength={1000} placeholder="Message your coach" placeholderTextColor={t.muted} accessibilityLabel="Message" style={[styles.input, { color: t.ink }]} />
         <Pressable onPress={go} disabled={!text.trim()} accessibilityRole="button" accessibilityLabel="Send" accessibilityState={{ disabled: !text.trim() }} hitSlop={6} style={({ pressed }) => [styles.round, { backgroundColor: t.accent, opacity: !text.trim() ? 0.35 : pressed ? 0.7 : 1 }]}>
           <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={t.accentInk} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round"><Path d="M12 19V5M5 12l7-7 7 7" /></Svg>

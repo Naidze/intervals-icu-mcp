@@ -6,7 +6,7 @@ import { dayLabel, daysBetween } from "./days.js";
 import { longDur } from "./graph.js";
 import { addDays } from "../util.js";
 import { LEVELS, PHASES, goalName, phaseAbout, weekLoad, weekTime } from "./plan.js";
-import { changeText, dailyText, formWord, planMenu, raceOutlook } from "./planpages.js";
+import { changeText, dailyText, END_SURE, formWord, planMenu, raceOutlook } from "./planpages.js";
 import { type PlanRow, weekRows } from "./planrows.js";
 import { weekOf } from "./planweeks.js";
 import { isRunGoal } from "./methods.js";
@@ -84,7 +84,7 @@ export function planData({ env = null, thr = null, check = false }: { env?: any;
     daily: env && hasCoachAI(env) && !run ? { hint: plan.aiDaily ? "AI coach" : "Training rules", text: dailyText(plan), button: plan.aiDaily ? "Use the training rules" : "Let the AI coach decide", send: { do: "daily", ai: plan.aiDaily ? 0 : 1 } } : null,
     actions: [
       { title: "Intervals.icu calendar", text: plan.syncedThrough ? `Synced up to ${dayLabel(plan.syncedThrough)}.` : "Not on your calendar yet.", button: "Sync now", send: { do: "sync" } },
-      { title: "End this plan", text: `Completed ${run ? "runs" : "rides"} stay.`, button: "End", send: { do: "open" }, open: "/plan" },
+      { title: "End this plan", text: `Completed ${run ? "runs" : "rides"} stay.`, button: "End", send: { do: "end" }, sure: END_SURE },
     ],
     menu: planMenu(!!cur, run),
   };

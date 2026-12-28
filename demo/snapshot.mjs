@@ -924,6 +924,12 @@ if (process.env.DEMO_APP) {
       msg("model", "sample3", { text: draftReply({ ...boardDraft, date: add(TODAY, 2) }, TODAY), draft: { ...boardDraft, date: add(TODAY, 2), status: "pending" } }),
     ]));
     writeFileSync(join(process.env.DEMO_APP, "coach.json"), await ask("coach"));
+    // The forms about the plan; then the second rider without one, on daily suggestions.
+    const forms = {};
+    for (const id of ["plan", "week", "thisweek", "strength", "daily"]) forms[id] = JSON.parse(await ask("form/" + id));
+    store.delete(`watts:u:${RIDER}:plan`);
+    store.set(`watts:u:${RIDER}:suggest`, JSON.stringify({ prefs: { sport: "both", runShare: 30, minutes: { 1: 0, 2: 60, 3: 60, 4: 0, 5: 45, 6: 120, 7: 90 }, level: "intermediate" }, picks: {} }));
+    writeFileSync(join(process.env.DEMO_APP, "forms.json"), JSON.stringify({ forms, daily: JSON.parse(await ask("today", RIDER_SID)) }));
   }
   process.exit(0);
 }

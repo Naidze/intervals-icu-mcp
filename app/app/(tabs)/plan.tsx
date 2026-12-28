@@ -1,11 +1,10 @@
 // The plan: the goal, a bar for every week, this week, and the weeks to open (src/watts/plandata.ts).
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import type { PlanData } from "../../../src/watts/apptypes";
-import { SITE } from "../../lib/api";
 import { useGo } from "../../lib/go";
 import { usePlan } from "../../lib/plan";
 import { useTheme } from "../../theme";
@@ -13,6 +12,7 @@ import { ActionRow, Button, Flash, Fold, Heading, PAD, Row, T } from "../../ui/p
 import { phaseColor, Season } from "../../ui/season";
 import { Week as Bars } from "../../ui/week";
 import { Week } from "../../ui/weekdays";
+import { Told, Without } from "../../ui/without";
 import { Head, Stats, Trouble, Wait } from "../../ui/workout";
 
 export default function PlanScreen() {
@@ -25,11 +25,12 @@ export default function PlanScreen() {
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: t.bg }}>
       <Trouble text={trouble} onClose={clear} />
+      <Told />
       <ScrollView contentContainerStyle={{ paddingBottom: 110 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
         {!data ? (
           busy ? <ActivityIndicator style={{ marginTop: 160 }} color={t.muted} /> : <Wait title="Plan" text="Pull down to try again." />
         ) : data.state !== "plan" ? (
-          <Wait title="No plan yet" text={data.text}><Button main label="Open watts-next.cc" onPress={() => Linking.openURL(SITE)} /></Wait>
+          <Without of={data} title="No plan yet" />
         ) : (
           <Plan p={data} send={send} busy={busy} />
         )}
@@ -92,7 +93,7 @@ function Plan({ p, send, busy }: { p: PlanData; send: ReturnType<typeof usePlan>
           <View style={{ alignItems: "flex-start" }}><Button label={p.daily.button} onPress={() => send(p.daily!.send)} disabled={busy} /></View>
         </Fold>
       ) : null}
-      {p.actions?.map((a) => <ActionRow key={a.title} title={a.title} text={a.text} button={a.button} onPress={() => (a.open ? go(a.open) : send(a.send))} disabled={busy && !a.open} />)}
+      {p.actions?.map((a) => <ActionRow key={a.title} title={a.title} text={a.text} button={a.button} onPress={() => (a.open ? go(a.open) : a.sure ? Alert.alert(a.title, a.sure, [{ text: "Cancel", style: "cancel" }, { text: a.button, style: "destructive", onPress: () => send(a.send) }]) : send(a.send))} disabled={busy && !a.open} />)}
       {sync.map((o) => <Row key={o.text} button={o.button} onPress={() => send(o.send)} disabled={busy}>{o.text}</Row>)}
     </View>
   );

@@ -81,8 +81,9 @@ export function sessionsData(kind: GymKind, kit: Kit[] | null, own: GymSession[]
   };
 }
 
-type Said = { message?: string; to?: string };
-export function workoutPageData(w: Workout, thr: any, today: string, { message = "", to }: Said = {}): WorkoutPageData {
+/** planned: there is a plan to put it on; without one it goes on the calendar. */
+type Said = { message?: string; to?: string; planned?: boolean };
+export function workoutPageData(w: Workout, thr: any, today: string, { message = "", to, planned = true }: Said = {}): WorkoutPageData {
   const sport = sportOf(w), u = unitsOf(thr)(w), fuel = fuelFor(w), run = sport === "run";
   return {
     state: "plan",
@@ -108,8 +109,8 @@ export function workoutPageData(w: Workout, thr: any, today: string, { message =
       title: "Use this workout",
       from: addDays(today, -1),
       rows: [
-        { title: "Put on my plan", text: `Replaces that day's ${run ? "workout" : "ride"} and updates your calendar.`, button: "Use", do: "put" },
-        { title: "Only add to calendar", text: "Goes to Intervals.icu, then on to Zwift, Garmin or Wahoo. Sending it again for the same day replaces it.", button: "Send", do: "send" },
+        ...(planned ? [{ title: "Put on my plan", text: `Replaces that day's ${run ? "workout" : "ride"} and updates your calendar.`, button: "Use", do: "put" }] : []),
+        { title: planned ? "Only add to calendar" : "Add to calendar", text: "Goes to Intervals.icu, then on to Zwift, Garmin or Wahoo. Sending it again for the same day replaces it.", button: "Send", do: "send" },
       ],
     },
   };
@@ -138,8 +139,8 @@ export function sessionData({ s, kit, plan, mine, picked }: { s: GymSession; kit
     items: items.map((i) => ({ id: i.x.id, name: i.x.n, text: itemText(i, !!s.own, kit), ...(i.note ? { note: i.note } : {}) })),
     kit: s.own ? null : { ...kitData(kit), line: kitLine(s, items, kit) },
     actions: s.own ? (mine ? [site("Change this session", "On the website. Days you already put it on follow.", "Edit")] : []) : [site("Make it your own", "Copy it and change anything, on the website.", "Copy")],
-    use: { title: "Use this session", from: today, rows: [{ title: "Put on my plan", text: usesText(plan, strength), button: "Use", do: "put" }] },
+    use: { title: "Use this session", from: today, rows: [{ title: plan ? "Put on my plan" : "Add to calendar", text: usesText(plan, strength), button: plan ? "Use" : "Send", do: "put" }] },
     follow: followData(s, kit, today, picked, weights),
-    save: saveText(s.kind),
+    save: plan ? saveText(s.kind) : "",
   };
 }

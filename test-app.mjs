@@ -70,7 +70,7 @@ assert(r.status === 401 && r.state === "signedout" && /json/.test(r.type), "sign
 // ---- Today ----
 const me = app(token);
 r = await me("today");
-assert(r.status === 200 && r.state === "none" && r.text, "no plan yet");
+assert(r.status === 200 && r.state === "none" && r.text && r.start.ways.map((w) => w.open).join() === "/plan/new,/suggest/setup", "no plan yet: the ways to start");
 const form = new URLSearchParams({ type: "ftp", level: "intermediate", day1: "60", day2: "60", day3: "60", day4: "60", day5: "60", day6: "120", day7: "90" });
 const fresh = () => { const p = generatePlan(parseGoalForm(form, today), today); s.set("watts:plan", JSON.stringify(p)); return p; };
 const plan = () => JSON.parse(s.get("watts:plan"));
@@ -241,7 +241,7 @@ for (const [id, sport, thr] of [["ss-2x20", "ride", { ftp: 250 }], ["ss-2x20", "
   assert(r.head.title === "Rest day" && !r.actions.length && !r.move.length, "a day outside the plan can't be changed");
   r = await me("plan", "POST", { do: "sync" });
   assert(r.status === 200 && r.state === "plan" && r.offers.some((o) => /synced up to/.test(o.text)), "sent to the calendar");
-  assert((await me("plan", "POST", { do: "end" })).status === 400 && r.actions.find((x) => x.button === "End").open === "/plan", "the app can't end the plan: that's on the website");
+  assert(r.actions.find((x) => x.button === "End").send.do === "end" && r.actions.find((x) => x.button === "End").sure, "ending the plan asks first");
   assert(r.now.days.length === 7 && r.menu.length === 4 && r.menu.every((x) => x.open.startsWith("/plan/")), "this week as on Today, and the pencil's menu");
   // The season simulator: asking changes nothing, applying does, and it can be undone.
   const was = s.get("watts:plan");
@@ -280,6 +280,103 @@ for (const [id, sport, thr] of [["ss-2x20", "ride", { ftp: 250 }], ["ss-2x20", "
   }
 }
 await settle();
+
+// ---- the forms about the plan ----
+{
+  const plain = (h) => h.replace(/<(script|style)[\s\S]*?<\/\1>/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ");
+  const page = async (path) => (await ask(path, { headers: { cookie } })).text();
+  const squash = (x) => x.replace(/\s+/g, "");
+  const PAGE = { plan: "/plan/new", week: "/plan/week", thisweek: "/plan/thisweek", strength: "/plan/strength", daily: "/suggest/setup" };
+  /** Every word of the form is on the website's page, and every field of it is too, with the same answer. */
+  const same = async (id) => {
+    const f = await me("form/" + id), html = await page(PAGE[id]), run = html.replace(/<span class="sn"[^>]*data-run="([^"]*)"[^>]*>[^<]*</g, "<span>$1<"), text = squash(plain(html) + plain(run)), all = html.replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+    assert(f.status === 200 && f.state === "plan" && f.id === id, "a form: " + id);
+    const see = (x) => x && assert(text.includes(squash(x)) || all.includes(x), `${id}: the website says it too: ${x}`), names = new Set();
+    const walk = (p) => {
+      if (p.kind === "card") return p.of.forEach(walk);
+      if (p.name) names.add(p.name);
+      if (p.kind !== "share") for (const k of ["title", "text", "label", "hint", "button"]) see(p[k]);
+      for (const o of p.options || []) { see(o.title); see(o.text); }
+      for (const r of p.rows || []) { if (r.name && r.fixed == null) names.add(r.name); if (r.label) see(r.label); for (const o of r.options || []) see(o.title); see(r.title); see(r.text); }
+    };
+    see(f.title); see(f.text); see(f.button);
+    f.parts.forEach(walk);
+    const theirs = new Set([...html.matchAll(/<(?:input|select)[^>]*\bname="([^"]+)"/g)].map((m) => m[1]));
+    for (const x of names) assert(theirs.has(x), `${id}: the website asks for ${x}`);
+    assert(Object.keys(f.values).every((k) => names.has(k)), `${id}: only fields it shows have answers: ${Object.keys(f.values).filter((k) => !names.has(k))}`);
+    return f;
+  };
+  const send = (id, values) => me("form/" + id, "POST", values);
+  s.delete("watts:plan");
+  assert((await me("form/week")).state === "none" && (await send("week", {})).state === "none" && (await me("form/nope")).status === 404 && (await me("form/toString")).status === 404, "no plan, no usual week; nothing it doesn't know");
+  let f = await same("plan");
+  const soon = addDays(today, 70);
+  r = await send("plan", { ...f.values, date: "" });
+  assert(r.status === 409 && r.error && !s.has("watts:plan"), "an event without a date: said, and nothing made");
+  r = await send("plan", { ...f.values, date: soon, name: "Spring fondo", day1: "0", day2: "0", day3: "0", day4: "0", day5: "0", day6: "60", day7: "0" });
+  assert(r.status === 409 && r.error, "one day a week is too few");
+  r = await send("plan", { ...f.values, date: soon, name: "Spring fondo", strength: "1,4", known: "skip" });
+  let p = JSON.parse(s.get("watts:plan"));
+  assert(r.state === "sent" && r.open === "/" && /ready/.test(r.text) && !r.bad && p.goal.name === "Spring fondo" && p.goal.date === soon && p.strength.join() === "1,4", "a new plan, as asked for");
+  await settle();
+  await same("plan");
+  f = await same("week");
+  r = await send("week", { ...f.values, day2: "45", strength: "" });
+  p = JSON.parse(s.get("watts:plan"));
+  assert(r.state === "sent" && r.open === "/plan" && p.days[2] === 45 && !(p.strength || []).length, "another usual week, without strength days");
+  await send("week", { ...f.values, strength: "2" });
+  f = await same("thisweek");
+  const left = Object.keys(f.values).at(-1);
+  r = await send("thisweek", { ...f.values, [left]: "30" });
+  assert(r.state === "sent" && /This week now uses/.test(r.text), "this week only");
+  f = await same("thisweek");
+  assert(f.values[left] === "30" && f.other && /back to your usual/.test((await send("thisweek", f.other.send)).text), "and back");
+  f = await same("strength");
+  assert(f.values.who2 === "coach", "one strength day, the rider's own");
+  r = await send("strength", { ...f.values, who2: "app", mob: "10", kit: "dumbbells,barbell" });
+  p = JSON.parse(s.get("watts:plan"));
+  f = await same("strength");
+  assert(r.state === "sent" && r.open === "/plan" && f.values.who2 === "app" && f.values.mob === "10" && f.values.kit === "dumbbells,barbell" && f.parts.some((x) => x.kind === "stages"), "who plans strength, mobility and the kit");
+  events = 500;
+  r = await send("week", f = (await me("form/week")).values);
+  assert(r.state === "sent" && r.bad && /couldn't be reached/.test(r.text), "saved, but the calendar didn't take it");
+  events = 200;
+  r = await me("plan", "POST", { do: "end" });
+  assert(r.state === "none" && r.start && !s.has("watts:plan"), "the plan ended: the ways to start again");
+  await settle();
+
+  // Without a plan: one suggestion a day.
+  f = await same("daily");
+  const none = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((d) => ["day" + d, "0"]));
+  r = await send("daily", { ...f.values, ...none });
+  assert(r.status === 409 && r.error, "no day at all: said");
+  r = await send("daily", { ...f.values, ...Object.fromEntries(Object.keys(none).map((d) => [d, "60"])), sport: "both", share: "40", known: "skip" });
+  assert(r.state === "sent" && r.open === "/", "daily suggestions on");
+  await same("daily");
+  const words = (x) => !/[<>]|undefined|NaN|\[object/.test(JSON.stringify(x)), tap = (send) => me("today", "POST", send);
+  r = await me("today");
+  assert(r.status === 200 && r.state === "daily" && r.head.title && r.last.length === 2 && words(r), "today without a plan");
+  const web = async (d) => { const t = squash(plain(await page("/"))); for (const x of [d.head.title, d.head.text, d.workout?.why, d.sent, d.instead?.text, ...d.offers.flatMap((o) => [o.text, o.button]), ...d.last.map((o) => o.text), ...d.choices.map((c) => c.text)]) if (x) assert(t.includes(squash(x)), "Today says it too: " + x); };
+  await web(r);
+  const first = r;
+  for (const o of [...r.offers, ...(r.instead?.options || [])]) { const x = await tap(o.send); assert(x.state === "daily" && words(x), "a tap on " + (o.button || o.name)); await web(x); }
+  r = await tap({ do: "suggest", what: "ride" });
+  assert(r.head.sign === "ride" && r.workout.steps.length && r.choices.length, "a ride instead, by watts or heart rate");
+  r = await tap(r.choices[0].options.find((o) => !o.on).send);
+  assert(r.state === "daily" && r.choices[0].options.some((o) => o.on), "the other way to ride it");
+  r = await tap({ do: "suggest", what: "strength" });
+  assert(r.session && !r.workout && r.head.sign === "strength" && r.instead.options.length === 3, "strength instead");
+  r = await tap({ do: "suggest", what: "send" });
+  assert(first.date === today && r.state === "daily" && (r.sent || r.message), "on the calendar");
+  assert((await tap({ do: "suggest", what: "rm -rf" })).status !== 500, "nothing it doesn't know");
+  assert((await me("plan")).state === "none" && (await me("plan")).start.ways.length === 1, "the Plan tab offers a plan");
+  r = await me("library?s=ride");
+  assert(r.status === 200 && r.list.length > 20, "the library works without a plan");
+  r = await me("workout/" + r.list[0].id);
+  assert(r.status === 200 && words(r) , "and a workout");
+  s.delete("watts:suggest");
+  await settle();
+}
 
 // ---- the coach chat ----
 {
