@@ -3,6 +3,7 @@ import * as SecureStore from "expo-secure-store";
 import { createContext, type ReactNode, use, useEffect, useState } from "react";
 import { signOut, tradeCode, Trouble } from "./api";
 import { fetchCode } from "./browser";
+import { forgetHealth } from "./health";
 import { forget } from "./kept";
 import { forgetAddress } from "./push";
 
@@ -44,6 +45,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     SecureStore.deleteItemAsync(KEY).catch(() => null);
     forget();
     forgetAddress();
+    forgetHealth();
     setToken(null);
   };
   return <Context value={{ token, signIn, leave, look: () => setToken(SAMPLE) }}>{children}</Context>;

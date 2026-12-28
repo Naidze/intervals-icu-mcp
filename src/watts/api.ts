@@ -60,7 +60,7 @@ import { openAppCode } from "./appcode.js";
 import { endSession, getSession, newSession, sessionHash } from "./auth.js";
 import { chatData } from "./chatdata.js";
 import { CHAT_KEY, coachPost, settleDraft } from "./coachpage.js";
-import { aiRetryDue, dailyDue, getLiftTraces, getRideTrace, noteDue, readyCheckDue, renewNote, ridesCheckDue, RUN_BUDGET_MS, runDaily } from "./daily.js";
+import { aiRetryDue, dailyDue, getLiftTraces, getRideTrace, noteDue, readyCheckDue, refreshReadiness, renewNote, ridesCheckDue, RUN_BUDGET_MS, runDaily } from "./daily.js";
 import { loadDebrief } from "./debriefcard.js";
 import { getSnapshot, getTE } from "./garminready.js";
 import { exerciseById } from "./exercises.js";
@@ -93,6 +93,8 @@ import { riderEnv } from "./rider.js";
 import { FLASH, openProfile } from "./profilepage.js";
 import { dailyProgress, planProgress } from "./progresspage.js";
 import { pushData, pushTap } from "./pushdata.js";
+import { forgetApple, healthData, loadApple, saveNights } from "./apple.js";
+import { tellNight } from "./reminders.js";
 import { garminRoutes, linkFromApp } from "./garminroutes.js";
 import { formOf, settingsData } from "./settingsapp.js";
 import { deleteMyData, endOthers, settingsRoutes } from "./settingsroutes.js";
@@ -432,6 +434,26 @@ async function changeSettings(v: Visit): Promise<Response> {
   return form ? back((await post(v, form.path, form.fields)).to.searchParams) : json({ error: OLD_APP }, 400);
 }
 
+// ---- Apple Health ----
+/** {do: "nights", nights}: what the app read; quiet: no need for the screen's words. {do: "off"}: all of it goes. */
+async function changeHealth(v: Visit): Promise<Response> {
+  const { env, ctx, owner, athlete, today: day } = v, { do: what, nights, quiet } = await body(v.request);
+  if (what === "off") {
+    await forgetApple(env, day);
+    if (owner) await refreshReadiness(env, owner, day).catch((e) => report(env, "Reading today's readiness", e));
+    return json(await healthData(ctx, day, "Off. What came from Apple Health is deleted here."));
+  }
+  if (what !== "nights") return json({ error: OLD_APP }, 400);
+  // Turned off on another phone, or on the way out: only pressing Connect starts it again.
+  if (quiet && !(await loadApple(env))) return json({ state: "off" });
+  const saved = await saveNights(env, nights, day);
+  if (!saved) return json({ error: OLD_APP }, 400);
+  // Last night came in after the day's first update: the plan is looked at again, as when a watch syncs late (webhook.ts).
+  if (quiet && saved.news && owner && (await loadPlan(env))?.adaptedOn === day) later(v, tellNight(env, owner, day, athlete?.timezone, { athlete, budgetMs: RUN_BUDGET_MS }), "Updating a plan after the night");
+  if (!quiet && owner) await refreshReadiness(env, owner, day).catch((e) => report(env, "Reading today's readiness", e));
+  return json(quiet ? { state: "on" } : await healthData(ctx, day));
+}
+
 // ---- the setup guide and the lessons ----
 async function changeSetup(v: Visit): Promise<Response> {
   const o = await body(v.request);
@@ -468,7 +490,7 @@ export async function apiRoutes(v: Visit): Promise<Response> {
   const date = path.match(/^\/api\/v1\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
   if (date && method === "GET") return json(await day(v, date));
   if (date && method === "POST") return changeDay(v, date);
-  if (path === API + "settings" && method === "GET") return json(await settingsData({ ...v.ctx, today: v.today }, await sessionHash(request), v.url.searchParams));
+  if (path === API + "settings" && method === "GET") return json(await settingsData({ ...v.ctx, today: v.today }, await sessionHash(request), v.url.searchParams, request.headers.get("x-app") === "ios"));
   if (path === API + "settings" && method === "POST") return changeSettings(v);
   if (path === API + "setup" && method === "GET") return json(await setupData(v.ctx, v.url.searchParams, v.today));
   if (path === API + "setup" && method === "POST") return changeSetup(v);
@@ -479,6 +501,8 @@ export async function apiRoutes(v: Visit): Promise<Response> {
     const now = await pushTap(v.env, await sessionHash(request), await body(request));
     return now === null ? json({ error: OLD_APP }, 400) : typeof now === "string" ? json({ error: now }, 409) : json(now);
   }
+  if (path === API + "health" && method === "GET") return json(await healthData(v.ctx, v.today));
+  if (path === API + "health" && method === "POST") return changeHealth(v);
   const x = method === "GET" && exerciseById(path.match(/^\/api\/v1\/exercise\/([a-z0-9]+)$/)?.[1] || "");
   if (x) {
     const [past, who] = await Promise.all([loadWeights(v.env), loadBody(v.env)]);

@@ -5,6 +5,7 @@
 import { intervals } from "../intervals/api.js";
 import { usesGarmin } from "./account.js";
 import { calendarFailed, report } from "./alerts.js";
+import { fillApple, loadApple } from "./apple.js";
 import { fillActivities, fillWellness, garminActivities, garminDays, garminOnly, isStub, wellnessBlanked } from "./garminfill.js";
 import { dropOldSent } from "./garminplan.js";
 import { garminReadiness, garminSnapshot, putSnapshot } from "./garminready.js";
@@ -61,12 +62,13 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   // Garmin (when the rider connected it): Body Battery and sleep score for readiness, and a backup for whatever
   // Intervals.icu leaves out (garminfill.js). HRV and activities are asked for only when they're missing.
   // The Garmin snapshot (garminready.js) feeds the Readiness page and, by default, Garmin-style readiness.
-  const [wellness, acts0, gdays, checkin, snap] = await Promise.all([
+  const [wellness, acts0, gdays, checkin, snap, apple] = await Promise.all([
     timed(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -28)}&newest=${today}`).catch(() => []), []),
     timed(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`).catch(() => null), null),
     timed(garminDays(env, owner, addDays(today, -28), today).catch(() => null), null),
     getCheckin(env, today),
     garminSnapshot(env, owner, today, (p, f) => timed(p.catch(() => f), f)).catch(() => null),
+    loadApple(env),
   ]);
   if (snap) await putSnapshot(env, today, snap).catch(() => null);
   const days = (Array.isArray(wellness) ? wellness : []).filter((d) => d && d.id <= today).sort((a, b) => String(a.id).localeCompare(String(b.id)));
@@ -81,6 +83,7 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
     if (gacts) acts = fillActivities(acts0, gacts);
   }
   if (plan) plan.garminFill = fill || undefined;
+  const used = fillApple(days, apple, today);
   // Last night left out (the watch died or wasn't worn, night.ts): by the rider's or coach's choice, else when the
   // watch stopped recording. Its sleep, HRV, resting HR and Body Battery then don't count, good or bad.
   // Until the watch has synced the night, the hour or so before it doesn't count either, and that's all: nothing is
@@ -98,7 +101,7 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   if (skipNight) dropNight(days[days.length - 1]);
   morningForm(days, Array.isArray(acts) ? acts : [], today);
   // Without Garmin's numbers the Readiness page shows these.
-  const icu = snap ? null : icuSnapshot(days, today);
+  const icu = snap ? null : icuSnapshot(days, today, null, used);
   if (icu) await putIcuSnap(env, today, icu);
   // Strength sessions: the day's main session (the rider's pick, else the first gym-type one, see applyLifts).
   const lifted = (d: string) => (plan ? liftedOn(plan, Array.isArray(acts) ? acts : [], d) : (Array.isArray(acts) ? acts : []).some((a) => a.type === "WeightTraining" && String(a.start_date_local || "").startsWith(d)));
@@ -123,6 +126,8 @@ export async function nightIn(env: Env, owner: any, today: Day, plan: Plan | nul
   const has = (d: any) => d?.hrv > 0 || d?.sleepSecs > 0;
   const days = await withTimeout(intervals(owner.cred, `/athlete/0/wellness?oldest=${today}&newest=${today}`), 6000, "data").catch(() => null);
   if (Array.isArray(days) && days.some((d) => d?.id === today && has(d))) return true;
+  const apple = (await loadApple(env))?.nights[today];
+  if (apple?.s || apple?.h) return true;
   return has((await withTimeout(garminDays(env, owner, today, today), 6000, "data").catch(() => null))?.[today]);
 }
 const num1 = (v: any) => (v == null || !Number.isFinite(Number(v)) ? undefined : Math.round(Number(v) * 10) / 10);

@@ -537,6 +537,23 @@ export interface PushData {
   twice: string;
 }
 
+/** GET /api/v1/health: Apple Health (apple.ts). The app reads it and posts {do: "nights", nights: {"2026-12-28": {s, h, r}}}
+ *  (seconds asleep, HRV, resting heart rate; all of the last 28 days), or {do: "off"}. */
+export interface HealthData {
+  state: "plan";
+  on: boolean;
+  message: string;
+  title: string;
+  text: string;
+  /** value: the newest. */
+  rows: { name: string; text: string; value?: string }[];
+  /** Shown before connecting: what is read and who handles it. */
+  agree: string;
+  empty?: string;
+  when: string;
+  off: string;
+}
+
 /** GET /api/v1/exercise/goblet: what the app doesn't know by itself about an exercise. */
 export interface ExerciseData {
   state: "plan";

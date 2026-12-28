@@ -20,7 +20,7 @@ export function privacyPage(base: string, home: string | null = null) {
         ["How you feel", "Your daily check-ins, including how you slept and whether you're sick or injured, and how hard sessions felt."],
         ["What your coach knows", "Up to 40 facts you add, or the coach picks up from your chat. They can be about your health or your life. You can see and delete each one on the About you page."],
         ["Coach chat", "Your last 20 messages, both sides, with a small copy of any workout photo you sent."],
-        ["Recovery numbers", "Your readiness, the reasons behind it and the coach's notes, saved with your plan. Also short-lived daily summaries of sleep, HRV, resting heart rate and form from Intervals.icu, and of stress and similar numbers if you connect Garmin."],
+        ["Recovery numbers", "Your readiness, the reasons behind it and the coach's notes, saved with your plan. Also short-lived daily summaries of sleep, HRV, resting heart rate and form from Intervals.icu, and of stress and similar numbers if you connect Garmin. If you connect Apple Health in the iPhone app: how long you slept, your HRV and your resting heart rate for each of the last 28 days."],
         ["Your email address", "Only while you wait to be let in, to tell you when you are. It comes from your Intervals.icu account when you first sign in, and you can change it or take it off on the waiting page. It's stored encrypted and deleted once you're approved. If something about the app changes that you should know, such as a new way to connect Garmin, your address may be read from Intervals.icu again to send you that one email. It isn't kept."],
         ["Notifications", "If you turn them on: the address and keys your browser gives for each device, or the address your iPhone gives the app."],
       ]),
@@ -55,6 +55,17 @@ export function privacyPage(base: string, home: string | null = null) {
         ]),
     ],
     [
+      "apple-health",
+      "If you connect Apple Health",
+      `<p>In the iPhone app you can let Watts Next read Apple Health. It's always your choice, and nothing below happens unless you connect.</p>` +
+        rows([
+          ["What is read", "How long you slept, your HRV and your resting heart rate, for each of the last 28 days. Nothing else is read, and nothing is ever written to Apple Health. The app reads it when you open it."],
+          ["What it's used for", "Only to coach you: to show how ready you are and adjust your plan, on days neither Garmin nor Intervals.icu has these numbers. It's never sold, used for advertising, shown to other riders or used to train AI models."],
+          ["Who else handles it", "Cloudflare, which stores it and runs the free AI models, and Anthropic if you add your own Anthropic key. The AI gets your readiness and the numbers behind it to coach you."],
+          ["Turning it off", "You can turn it off at any time in the app, which deletes these nights and the daily summaries made with them. Your plan and the readiness already in it stay. What you turn off for Watts Next in Apple's Health app isn't read any more."],
+        ]),
+    ],
+    [
       "who",
       "Who else handles your data",
       rows([
@@ -84,6 +95,7 @@ export function privacyPage(base: string, home: string | null = null) {
         ["Check-ins", "60 days."],
         ["Session graphs", "About 13 months (400 days), and the same for Garmin's training effect on sessions from when Watts Next still used Garmin keys."],
         ["Daily numbers from Intervals.icu and Garmin", "14 days. For what Garmin sends, see <a href=\"#garmin\">If you connect Garmin directly</a>."],
+        ["Nights from Apple Health", "28 days, or until you turn it off."],
         ["Watts Next sign-in", "90 days on each device, or until you sign out."],
         ["Connector sign-in", "1 hour for access tokens and 90 days for the tokens that renew them."],
         ["Accounts and keys", "Until you remove the key, or your account or member record is deleted."],

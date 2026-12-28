@@ -3,6 +3,7 @@
 //
 // Left on the website: the phone tabs (the app has its own), the look of the 3D athlete, and what only the owner sees.
 
+import { appleValue, loadApple } from "./apple.js";
 import type { Field, Send, Setting, SettingsData } from "./apptypes.js";
 import { canEndSessions } from "./auth.js";
 import { brandDrawing } from "./brandicon.js";
@@ -179,9 +180,9 @@ export function saidOf(q: URLSearchParams, athlete: any): SettingsData["said"] {
 }
 
 // ---- the answer ----
-export async function settingsData(ctx: any, sid: string | null, q: URLSearchParams): Promise<SettingsData> {
+export async function settingsData(ctx: any, sid: string | null, q: URLSearchParams, /** The app runs on an iPhone. */ ios = false): Promise<SettingsData> {
   const { env, owner, athlete, isOwner, claudeKey, today } = ctx;
-  const [plan, body, look, push, seen, before, use, fresh, got, hook, learn] = await Promise.all([
+  const [plan, body, look, push, seen, before, use, fresh, got, hook, learn, apple] = await Promise.all([
     loadPlan(env), loadBody(env), loadLook(env), loadPush(env),
     owner ? seenIn(owner, today).catch(() => null) : null,
     athlete?.myHr ? zonesBefore(env) : null,
@@ -191,6 +192,7 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
     garminReceived(env, owner, today).catch(() => null),
     isOwner && webhookReady(env) ? Promise.all([webhookLink(env), env.USERS.get("watts:webhook:last")]).catch(() => null) : null,
     loadLearn(env),
+    ios ? loadApple(env) : null,
   ]);
   const lessons = lessonsOn(learn);
   const v = settingValues({ ...ctx, plan, body, look }), links = (fresh || athlete)?.links || null, list = deviceList(links, seen), said = saidOf(q, athlete);
@@ -215,6 +217,7 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
           ...row("icu", () => [note(icuAbout(isOwner)), ...(hook ? [{ kind: "row", title: "Instant updates", text: hookText(...hook), button: hook[0] ? "Reconnect" : "Connect", open: "/settings#hook" } as Setting] : [])]),
           ...(owner ? [{ id: "devices", name: NAMES.devices, value: devicesValue(list, !!(links && seen)), ...(list.some(works) ? { tone: "good" as const } : {}), open: "/settings#devices", inside: devices(list, links, seen, athlete, today) }] : []),
           ...row("garmin", () => garminRows(owner.garminLink, got, today)),
+          ...(ios ? [{ name: "Apple Health", ...appleValue(apple), open: "/settings#apple" }] : []),
           ...row("claude", () => claudeRows(claudeKey, use, isOwner)),
         ],
       },

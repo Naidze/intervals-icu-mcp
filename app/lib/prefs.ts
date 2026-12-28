@@ -7,6 +7,8 @@ export type View = "list" | "grid" | "dense";
 interface Prefs {
   view: View;
   follow: { awake: boolean; sound: boolean };
+  /** Apple Health is connected on this phone. */
+  health: { on: boolean };
   /** The session under way, and when it was last seen running. */
   under: { d: FollowData; save: string; st: State; seen: number };
 }

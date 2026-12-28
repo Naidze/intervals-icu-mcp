@@ -15,6 +15,7 @@ import { GARMIN_PART, GarminBy } from "./garmincredit.js";
 import { Fold, Hero, HeroStats } from "./pageparts.js";
 import { Raw, type Child } from "./jsx.js";
 import { garminSkeleton } from "./skeleton.js";
+import { appleWords } from "./apple.js";
 import { NoBody, asksFirst, bodyIn, noNights } from "./wear.js";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -567,7 +568,7 @@ export const bbStats = (bb: any): [string, string, boolean][] => [
 ];
 export const BB_LATE = "Your watch hasn't sent all of last night's Body Battery yet, so it doesn't count in readiness for now.";
 export const icuAbout = (icu: any, key: boolean) =>
-  (bodyIn(icu) ? "They come from Intervals.icu: whatever your watch, ring or app sends there. Your norm is the average of the 4 weeks before." : "The score starts from your check-in. Your form, from Intervals.icu, and hard or strength days before it count too.") + (key ? " Garmin itself has nothing for today yet." : "");
+  (icu?.apple ? `${appleWords(icu.apple)} Your form${icu.apple.length < 3 ? " and the rest" : ""} comes from Intervals.icu. Your norm is the average of the 4 weeks before.` : bodyIn(icu) ? "They come from Intervals.icu: whatever your watch, ring or app sends there. Your norm is the average of the 4 weeks before." : "The score starts from your check-in. Your form, from Intervals.icu, and hard or strength days before it count too.") + (key ? " Garmin itself has nothing for today yet." : "");
 /** Offered to riders whose numbers come from Intervals.icu alone. */
 export const USE_GARMIN = { title: "Use a Garmin?", sub: "Connect it to add Body Battery, sleep stages and stress.", button: "Connect" };
 export const offersGarmin = (env: Env, owner: any, athlete: any) => !usesGarmin(owner) && garminOffered(env, owner) && !noNights(athlete);
