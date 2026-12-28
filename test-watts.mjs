@@ -4738,6 +4738,27 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const poor = garminReadiness({ ...snap, sleep: { ...snap.sleep, score: 40, nights: [{ score: 45 }, { score: 40 }] }, hrv: { ...snap.hrv, last: 38, week: 42, status: "UNBALANCED" }, recovery: { hours: 40 } });
   assert(poor.band !== "go" && poor.reasons.some((x) => /40 h of recovery/.test(x.text)), "bad sleep, low HRV and recovery left lower it");
   {
+    // The owner's morning of 2026-12-28: HRV 28 against a 53-95 baseline, while Garmin's status (the 7-day average) stayed balanced.
+    const { bbWindow, hrvVerdict } = await import("./src/watts/garminready.js");
+    const D = "2026-12-28", hrv = { d: D, last: 28, week: 57, lo: 53, hi: 95, status: "BALANCED", nights: [["2026-12-27", 66, 64], [D, 28, 57]] };
+    const sleep = { d: D, lastNight: true, score: 64, secs: 25620, deep: 56, light: 248, rem: 123, awake: 0, nights: [{ d: "2026-12-26", score: 74 }, { d: "2026-12-27", score: 83 }, { d: D, score: 64 }] };
+    const rep = (vals, ev = []) => ({ date: D, startTimestampGMT: "2026-12-27T22:00:00.0", startTimestampLocal: "2026-12-28T00:00:00.0", bodyBatteryValuesArray: vals, bodyBatteryActivityEvent: ev });
+    const wake = 1798443145000;
+    const full = bbWindow([rep([[1798408800000, 10], [1798415640000, 5], [1798431120000, 23], [1798442640000, 32]])], D, wake).bb;
+    const part = bbWindow([rep([[1798408800000, 10]])], D, wake).bb;
+    assert(full.high === 32 && part.high === null && part.now === 10, "Body Battery's peak waits for a reading from about the wake-up; midnight's level isn't it");
+    const m = { date: D, at: "2026-12-28T07:36:00Z", hrv, sleep, bb: full, recovery: { hours: 0 }, load: { acute: 267, lo: 300, hi: 560, days: [] }, stress: { roll: 48, days: [] } };
+    const r = garminReadiness(m), texts = r.reasons.map((x) => (x.delta < 0 ? "-" : "+") + x.text);
+    assert(r.band === "ease" && r.score === 58, "a night far below the HRV baseline eases the day although the week is balanced: " + r.score);
+    assert(texts.includes("-HRV 28 ms, below your baseline") && texts.includes("-sleep score 64") && texts.includes("-Body Battery only reached 32"), "and each weak signal is named: " + texts.join("; "));
+    assert(!garminReadiness({ ...m, bb: part }).reasons.some((x) => /Body Battery/.test(x.text)), "a Body Battery still syncing isn't a reason");
+    const tiles = Object.fromEntries(miniStats(m).map((x) => [x.id, x.t]));
+    assert(tiles.hrv === "bad" && tiles.sleep === "bad", "both get a red dot");
+    assert(hrvVerdict({ ...hrv, last: 60, status: "UNBALANCED" }).text === "7-day average unbalanced" && hrvVerdict({ ...hrv, last: 99 }).tone === "" && hrvVerdict({ ...hrv, last: 60 }).tone === "good", "a normal night doesn't hide a low week; above the baseline is neither good nor bad");
+    const low = garminReadiness({ ...m, hrv: { ...hrv, last: 60, week: 45 } }).score, fine = garminReadiness({ ...m, hrv: { ...hrv, last: 60 } }).score;
+    assert(low < fine && r.score < fine, "the worse of last night and the week counts");
+  }
+  {
     // Last night's watch data (night.ts): holes in the heart-rate record, never the length of the night.
     const { nightGap, nightText, nightIgnored, dropNight, setNight, nightChoice } = await import("./src/watts/night.js");
     const day0 = Date.parse("2026-12-10T22:00:00Z"); // 00:00 local (UTC+2) on the 11th

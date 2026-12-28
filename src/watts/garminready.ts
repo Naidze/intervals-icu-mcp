@@ -13,7 +13,7 @@ import { garminGet } from "../garmin/api.js";
 import { garminZones } from "./hrmodels.js";
 import { garminFor } from "./account.js";
 import { addDays } from "../util.js";
-import { FEELINGS } from "./adapt.js";
+import { FEELINGS, SLEEP_LOW } from "./adapt.js";
 import { nightGap } from "./night.js";
 import { getQuiet, putQuiet, steady } from "./kvquiet.js";
 import type { Day, Env } from "../types.js";
@@ -137,8 +137,13 @@ export function trainingStatus(acute: number, chronic: number, vo2: any) {
   return { key: "maintaining", label: "Maintaining", text: "Load keeps your fitness where it is." };
 }
 
+// The report's last reading can sit a little before the wake-up; further off, the night isn't all there yet.
+const WAKE_SLACK = 45 * 60e3;
 // Body Battery from Garmin's daily reports (yesterday's and today's), see garminSnapshot. Exported for previews.
-export function bbWindow(bbRep: any, today: Day) {
+// wake: when last night's sleep ended (ms), from the sleep record. While the watch is still syncing, sleep can be in
+// before Body Battery, whose report then holds little more than midnight's level. That isn't the morning's peak, so
+// `high` stays null until a reading from about the wake-up is in.
+export function bbWindow(bbRep: any, today: Day, wake: number | null = null) {
   const reps = listOf(bbRep).filter((r) => Array.isArray(r?.bodyBatteryValuesArray));
   const pts = reps.flatMap((r) => r.bodyBatteryValuesArray).filter((p) => Array.isArray(p) && num(p[0]) != null && num(p[1]) != null).sort((a, b) => a[0] - b[0]);
   const todayRep = reps.find((r) => dayOf(r) === today);
@@ -157,6 +162,8 @@ export function bbWindow(bbRep: any, today: Day) {
   const sleepEv = (todayRep?.bodyBatteryActivityEvent || []).find((e: any) => e.eventType === "SLEEP");
   const sl0 = gmtMs(sleepEv?.eventStartTimeGmt), sl1 = sl0 + (num(sleepEv?.durationInMilliseconds) || 0);
   const todays = pts.filter((p) => p[0] + offMs >= Date.parse(today + "T00:00:00Z"));
+  const woke = wake ?? (sl1 > sl0 ? sl1 : null);
+  const whole = todays.length > 0 && (woke == null || pts[pts.length - 1][0] >= woke - WAKE_SLACK);
   const seen = new Set();
   const ev = reps
     .flatMap((r) => (Array.isArray(r.bodyBatteryActivityEvent) ? r.bodyBatteryActivityEvent : []))
@@ -170,7 +177,7 @@ export function bbWindow(bbRep: any, today: Day) {
     start: start + offMs, // local time of the first point, as ms "in UTC" (for hour labels)
     points: keep,
     now: pts[pts.length - 1][1],
-    high: todays.length ? Math.max(...todays.map((p) => p[1])) : null,
+    high: whole ? Math.max(...todays.map((p) => p[1])) : null,
     low: Math.min(...keep.map((p) => p[1])),
     overnight: num(sleepEv?.bodyBatteryImpact),
     sleep: Number.isFinite(sl0) && sl1 > sl0 ? [Math.round((sl0 - start) / 60e3), Math.round((sl1 - start) / 60e3)] : null,
@@ -205,7 +212,9 @@ export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (
   // in Garmin's app isn't shared), so every point of yesterday's and today's reports inside the window is kept, and
   // the line starts at the window's edge from yesterday's points either side of it. Garmin's events (sleep, workouts,
   // stress, rest) with their charge or drain explain each rise and drop: ev = [kind, start, end, impact].
-  const { offMs, bb: bbOut } = bbWindow(bbRep, today);
+  const sleepRec = listOf(sleeps, "data", "dailySleepSummaries", "sleepSummaries").find((s) => dayOf(s) === today);
+  const wake = num(sleepRec?.sleepEndTimestampGMT) ?? gmtMs(sleepRec?.sleepEndTimestampGMT);
+  const { offMs, bb: bbOut } = bbWindow(bbRep, today, Number.isFinite(wake) ? wake : null);
   if (bbOut) out.bb = bbOut;
 
   // Sleep: last night's stages and score, and the last 7 nights.
@@ -354,8 +363,7 @@ export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (
 
   // Last night's heart-rate record: a watch that stopped recording (night.ts). Not kept when the night is whole.
   if (hrDay?.startTimestampGMT) {
-    const lastSleep = listOf(sleeps, "data", "dailySleepSummaries", "sleepSummaries").find((s) => dayOf(s) === today);
-    const ends = [gmtMs(lastSleep?.sleepEndTimestampGMT), num(lastSleep?.sleepEndTimestampGMT)!, out.bb?.sleep ? out.bb.start - offMs + out.bb.sleep[1] * 60e3 : NaN].filter((t) => Number.isFinite(t) && t > 0);
+    const ends = [wake, out.bb?.sleep ? out.bb.start - offMs + out.bb.sleep[1] * 60e3 : NaN].filter((t) => Number.isFinite(t) && t > 0);
     const night = nightGap(hrDay, now, ends.length ? Math.max(...ends) : null);
     if (night) out.night = night;
   }
@@ -387,7 +395,19 @@ export const hrvStatus = (h: any) => {
   return s === "none" || s === "no status" ? "" : s;
 };
 
-// Garmin-style readiness 0-100 from a snapshot: sleep score, sleep history, HRV status, recovery time, acute load
+// How last night's HRV reads today: { text, tone }, or null when there's nothing to judge it by. Garmin's status
+// describes the 7-day average, so it stays "balanced" through one very low night. The night itself comes first here:
+// outside the baseline it says so, and only a night inside it takes Garmin's status (a low week still counts then).
+export const hrvVerdict = (h: any): { text: string; tone: "good" | "bad" | "" } | null => {
+  if (h?.last == null) return null;
+  if (h.lo && h.last < h.lo) return { text: "below your baseline", tone: "bad" };
+  const st = hrvStatus(h);
+  if (st && st !== "balanced") return { text: `7-day average ${st}`, tone: "bad" };
+  if (h.hi && h.last > h.hi) return { text: "above your baseline", tone: "" };
+  return st ? { text: st, tone: "good" } : null;
+};
+
+// Garmin-style readiness 0-100 from a snapshot: sleep score, sleep history, HRV, recovery time, acute load
 // and stress history, like Garmin's own factors. Needs at least two of sleep, HRV and Body Battery from last night
 // (else null and Watts Next's own readiness is used). Check-in and sick/injured work as in readiness() (adapt.js).
 // skipNight: last night is left out (night.ts): its sleep, HRV and Body Battery charge don't count, and the score
@@ -408,26 +428,23 @@ export function garminReadiness(snap: any, checkin: any = null, { skipNight = fa
   if (sleepOk) {
     const s = snap.sleep.score;
     parts.push([0.25, s]);
-    if (s < 60) why(false, `sleep score ${s}`);
+    if (s < SLEEP_LOW) why(false, `sleep score ${s}`);
     else if (s >= 85) why(true, `sleep score ${s}`);
   }
   const hist = (snap.sleep?.nights || []).filter((n: any) => !skipNight || n.d !== today).slice(-3).map((n: any) => n.score).filter((v: any) => v != null);
   if (hist.length >= 2) {
     const h = avg(hist);
     parts.push([0.1, h]);
-    if (h! < 60) why(false, `poor sleep the last ${hist.length} nights`);
+    if (h! < SLEEP_LOW) why(false, `poor sleep the last ${hist.length} nights`);
   }
   if (hrvOk) {
     const { last, week, lo, hi } = snap.hrv;
-    const v = week ?? last;
-    let s = 75;
-    if (lo && hi) s = v < lo ? Math.max(15, 60 - ((lo - v) / lo) * 200) : v > hi ? 70 : 70 + Math.min(30, ((v - lo) / Math.max(1, hi - lo)) * 40);
-    if (lo && last < lo * 0.85) s -= 15;
-    parts.push([0.2, Math.max(0, Math.min(100, s))]);
-    const st = hrvStatus(snap.hrv);
-    if (st === "balanced") why(true, `HRV ${last} ms, balanced`);
-    else if (st) why(false, `HRV ${last} ms, ${st}`);
-    else if (lo && v < lo) why(false, `HRV ${last} ms, below your baseline`);
+    // Last night and the 7-day average against the baseline, whichever is worse: one bad night counts today, and a
+    // good night doesn't hide a low week.
+    const against = (v: number) => (v < lo ? Math.max(15, 60 - ((lo - v) / lo) * 200) : v > hi ? 70 : 70 + Math.min(30, ((v - lo) / Math.max(1, hi - lo)) * 40));
+    parts.push([0.2, lo && hi ? Math.min(against(last), against(week ?? last)) : 75]);
+    const v = hrvVerdict(snap.hrv);
+    if (v?.tone) why(v.tone === "good", `HRV ${last} ms, ${v.text}`);
   }
   if (bbOk) {
     const b = snap.bb.high;
