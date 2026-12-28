@@ -2,13 +2,13 @@
 // text's own colour. A brand without one shows its first letter.
 //
 // Drawings from Arcticons (https://github.com/Arcticons-Team/Arcticons), CC BY-SA 4.0, credited on the card; here with thicker
-// lines. Wahoo's is a word, too small to read here. Garmin is a plain watch of our own on purpose: Garmin allows its
-// picture only unaltered and at least 88 px high, too big for this list (garmincard.tsx shows it).
+// lines. Wahoo's is a word, too small to read here. Garmin's is its own picture, unaltered. Garmin's brand page
+// asks for at least 88 px; the owner chose the list's size on 2026-12-28.
 
 import { Raw } from "./jsx.js";
 
+export const GARMIN_PIC = "/watts-next/garmin-connect.png";
 const SHAPES: Record<string, string> = {
-  garmin: '<rect x="13" y="13" width="22" height="22" rx="7"/><path d="M17 13l1.5-8h11l1.5 8M17 35l1.5 8h11l1.5-8M24 19v5.5l3.5 2.5"/>',
   zwift: '<path d="M10.952 6.776a5.452 5.452 0 0 0 0 10.905h4.258L6.245 33.019a5.452 5.452 0 0 0 4.707 8.204h22.524a5.452 5.452 0 1 0 0-10.905H28.74L42.5 6.776Z"/>',
   coros: '<path d="M39.096 12.644L26.364 5.5l-12.02 7.57l-.512 14.289"/><path d="m27.247 11.62l10.966 7.456v15.825L27.418 42.5"/><path d="m33.94 31.713l-12.36 6.689l-12.334-7.315l-.342-15.227"/>',
   suunto: '<path d="M24 11L4.5 37h39z"/>',
@@ -24,6 +24,7 @@ const SHAPES: Record<string, string> = {
 
 /** id: the brand's (devices.ts), or nothing for an app that sends its own files; name is what the row says. */
 export function BrandIcon({ id, name }: { id?: string; name: string }) {
+  if ((id || name).toLowerCase() === "garmin") return <img class="brandic" src={GARMIN_PIC} width="40" height="40" alt="" />;
   const key = id || name, shape = Object.hasOwn(SHAPES, key) ? SHAPES[key] : null;
   return (
     <i class="brandic" aria-hidden="true">

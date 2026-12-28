@@ -7,6 +7,7 @@ import { dayLabel } from "./days.js";
 import { HISTORY_DAYS } from "./garminlink.js";
 import { KEEP_DAYS } from "./garminplan.js";
 import { dayKey } from "./garminsent.js";
+import { GARMIN_PIC } from "./brandicon.js";
 import { garminName } from "./garmincredit.js";
 import { getSnapshot } from "./garminready.js";
 import { ActRow } from "./layout.js";
@@ -85,12 +86,12 @@ function History({ base, link, today }: { base: string; link: any; today: Day })
   return <ActRow title="Get your last month" sub={sub} button={h ? "Try again" : "Get it"} action={`${base}/garmin/history`} label="Get your last month from Garmin" />;
 }
 
-// Garmin's own picture for its app, unaltered and never under 88 px high (its brand rules); it goes where the connection is
-// made or shown, not in small lists.
-const Tile = ({ children }: { children: any }) => (
+// Garmin's own picture for its app, unaltered, as big as in "Devices and apps" (brandicon.tsx).
+const Tile = ({ children, side = null }: { children: any; side?: any }) => (
   <div class="gtile">
-    <img src="/watts-next/garmin-connect.png" width="88" height="88" alt="Garmin Connect" />
+    <img src={GARMIN_PIC} width="40" height="40" alt="" />
     <div>{children}</div>
+    {side}
   </div>
 );
 
@@ -101,10 +102,9 @@ export function GarminConnect({ base, owner, got, today, url }: { base: string; 
     return (
       <>
         {flash}
-        <Tile>
+        <Tile side={<a class="btn ghost small" href={`${base}/garmin/connect`} aria-label="Connect Garmin">Connect</a>}>
           <b>Garmin Connect™</b>
           <small>Sign in at Garmin and choose what to share.</small>
-          <a class="btn ghost small" href={`${base}/garmin/connect`} aria-label="Connect Garmin">Connect</a>
         </Tile>
       </>
     );
@@ -115,7 +115,7 @@ export function GarminConnect({ base, owner, got, today, url }: { base: string; 
       {flash}
       <Tile>
         <b>Garmin Connect™</b>
-        <small>{last ? <>Latest data: {dayLabel(last[0])}{device ? <><br />{garminName(device)}</> : null}</> : link.paused ? "Paused: nothing new comes in" : "Waiting for your next sync"}</small>
+        <small>{last ? <>Latest data: {dayLabel(last[0])}{device ? `, ${garminName(device)}` : ""}</> : link.paused ? "Paused: nothing new comes in" : "Waiting for your next sync"}</small>
       </Tile>
       {missing.length ? <p class="note">You didn't share {missing.join(" and ")} on Garmin's page. To change that, disconnect and connect again.</p> : null}
       {last || link.paused ? null : <p class="note">Garmin sends data when your watch or bike computer syncs. Until then your numbers come from where they do today.</p>}
