@@ -552,7 +552,7 @@ assert(calls.some((c) => c.key === "ownerkey" && c.url.endsWith("/sport-settings
 // --- library ---
 html = await (await req("/watts-next/workouts")).text();
 assert((html.match(/class="wk[ "]/g) || []).length === WORKOUTS.length, "library lists every workout");
-assert(html.indexOf("wn-libplace") > html.indexOf('id="wkgrid"'), "library: another type keeps the place, set once the list is there");
+assert(html.indexOf("a[data-chip]") > html.indexOf('id="wkgrid"') && html.includes("wn-list"), "library: another type changes the list in place");
 html = await (await req("/watts-next/workouts?c=vo2max")).text();
 assert((html.match(/class="wk[ "]/g) || []).length === WORKOUTS.filter((w) => w.cat === "vo2max").length && html.includes('aria-current="page">VO2max'), "category filter");
 html = await (await req("/watts-next/workouts?c=threshold&d=short")).text();
@@ -861,7 +861,7 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   h = await (await req("/watts-next/workouts")).text();
   assert(h.includes(">Strength<") && !h.includes("/figure.js"), "gym: the ride library links to it and doesn't load the 3D athlete");
   h = await (await req("/watts-next/workouts/exercises?s=mobility")).text();
-  assert(h.includes(">Moves <") && h.includes("Foam rolling") && (h.split('id="bodyask"')[0].match(/data-still=/g) || []).length === EXERCISES.filter((x) => x.mob).length, "gym: the stretches");
+  assert(h.includes(">Moves <") && h.includes("Foam rolling") && (h.split('id="bodyask"')[0].match(/<canvas data-still=/g) || []).length === EXERCISES.filter((x) => x.mob).length, "gym: the stretches");
   h = await (await req("/watts-next/workouts/exercise/goblet")).text();
   assert(h.includes("<h1>Goblet squat</h1>") && h.includes("data-stage=") && h.includes("Hold the weight close"), "gym: an exercise page");
   {

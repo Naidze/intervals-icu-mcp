@@ -63,13 +63,13 @@ const haystack = (w: any, cats: { id: string; name: string }[]) => fold(`${w.nam
 export const matches = (hay: string, ws: string[]) => ws.every((x) => hay.includes(x));
 
 // Filters the cards as the rider types (after a short pause), keeps ?q= in the address and the chip links, no reload.
-export const searchJs = (unit: string) => `(function(){var f=document.getElementById("wkq");if(!f)return;var i=f.querySelector("input[name=q]"),cards=[].slice.call(document.querySelectorAll("a.wk[data-q]")),n=document.getElementById("wkn"),e=document.getElementById("wke"),x=f.querySelector(".wkx"),t;
+export const searchJs = (unit: string) => `(function(){var f=document.getElementById("wkq");if(!f)return;var i=f.querySelector("input[name=q]"),x=f.querySelector(".wkx"),t;
 function fold(s){return s.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/\\u00d7/g,"x").replace(/[^a-z0-9%.\\- ]+/g," ")}
-function run(){var v=i.value.trim(),ws=fold(v).split(/\\s+/).filter(Boolean),k=0;cards.forEach(function(c){var h=c.getAttribute("data-q"),ok=ws.every(function(w){return h.indexOf(w)>=0});c.hidden=!ok;if(ok)k++});
+function run(){var v=i.value.trim(),ws=fold(v).split(/\\s+/).filter(Boolean),k=0,n=document.getElementById("wkn"),e=document.getElementById("wke");document.querySelectorAll("a.wk[data-q]").forEach(function(c){var h=c.getAttribute("data-q"),ok=ws.every(function(w){return h.indexOf(w)>=0});c.hidden=!ok;if(ok)k++});
 n.textContent=k+" ${unit}"+(k===1?"":"s");e.hidden=k>0;e.textContent=v?"Nothing matches \u201c"+v+"\u201d.":"Nothing matches. Try another filter.";x.hidden=!v;
 var u=new URL(location.href);v?u.searchParams.set("q",v):u.searchParams.delete("q");history.replaceState(null,"",u);
 document.querySelectorAll("a[data-chip]").forEach(function(a){var h=new URL(a.href);v?h.searchParams.set("q",v):h.searchParams.delete("q");a.href=h.pathname+h.search})}
-i.addEventListener("input",function(){clearTimeout(t);t=setTimeout(run,200)});
+i.addEventListener("input",function(){clearTimeout(t);t=setTimeout(run,200)});document.addEventListener("wn-list",run);
 f.addEventListener("submit",function(ev){ev.preventDefault();clearTimeout(t);run();i.blur()});
 x.addEventListener("click",function(){i.value="";run();i.focus()})})()`;
 
@@ -96,16 +96,34 @@ set(g.getAttribute("data-view"));bs.forEach(function(b){b.addEventListener("clic
 
 // The types scroll sideways on a phone: start with the picked one in view.
 export const CATS_JS = `(function(){var c=document.getElementById("wkcats"),a=c.querySelector("[aria-current]");if(a)c.scrollLeft=a.offsetLeft-(c.clientWidth-a.offsetWidth)/2})()`;
-// Another type or length opens its list where the page was: with the types stuck to the top, at the new list's start, right
-// below them; else as far down as before. A short list gets room under it, or it couldn't scroll that far. Goes after the list.
-export const PLACE_JS = `;(function(){var K="wn-libplace",c=document.getElementById("wkcats"),g=document.getElementById("wkgrid");
+// Another type or length changes the list in place: the page is fetched and its list, count and links put into this one,
+// so nothing flashes. With the types stuck to the top it goes to the new list's start, right below them; else it stays as
+// far down as it was (a short list gets room under it, or it couldn't). "wn-list" tells the other scripts there's a new
+// list. If the page can't be fetched, or isn't the list (signed out), the link opens the plain way.
+export const SWAP_JS = `;(function(){var c=document.getElementById("wkcats"),g=document.getElementById("wkgrid"),got={},k=0;if(!c||!g||!window.DOMParser)return;
+function one(d,q){return d.querySelector(q)}
+function chips(d){return [].slice.call(d.querySelectorAll("#wkcats a"))}
 function stuckAt(){c.style.position="static";var y=c.getBoundingClientRect().top+scrollY;c.style.position="";return Math.ceil(y-parseFloat(getComputedStyle(c).top))}
-try{var was=JSON.parse(sessionStorage.getItem(K));sessionStorage.removeItem(K);if(was&&Date.now()-was.t<20000){var at=stuckAt(),y=was.stuck?at:Math.min(was.y,at),
-room=y+innerHeight-g.getBoundingClientRect().bottom-scrollY;if(y>0){if(room>0)g.style.paddingBottom=Math.ceil(room)+"px";scrollTo({top:y,behavior:"instant"})}}}catch(e){}
-document.querySelectorAll("a[data-chip]").forEach(function(a){a.addEventListener("click",function(e){if(e.metaKey||e.ctrlKey||e.shiftKey)return;
-try{sessionStorage.setItem(K,JSON.stringify({t:Date.now(),y:scrollY,stuck:scrollY>=stuckAt()}))}catch(e){}})})})()`;
+function get(u){return got[u]||(got[u]=fetch(u,{credentials:"same-origin"}).then(function(r){if(!r.ok||r.redirected)throw 0;return r.text()}).catch(function(e){delete got[u];throw e}))}
+function mark(a){chips(document).forEach(function(x){x===a?x.setAttribute("aria-current","page"):x.removeAttribute("aria-current")});
+c.scrollTo({left:a.offsetLeft-(c.clientWidth-a.offsetWidth)/2,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"})}
+function put(t,u){var d=new DOMParser().parseFromString(t,"text/html"),ng=one(d,"#wkgrid"),nc=chips(d),oc=chips(document);if(!ng||nc.length!==oc.length)throw 0;
+var y=scrollY,at=stuckAt(),stuck=y>=at,m=one(document,".wkfind .wklen"),nm=one(d,".wkfind .wklen"),b=one(document,".wkblurb"),nb=one(d,".wkblurb"),bar=one(document,".wkbar"),back=one(document,".kitmenu input[name=back]"),nback=one(d,".kitmenu input[name=back]"),now;
+oc.forEach(function(x,i){x.href=nc[i].href;if(nc[i].hasAttribute("aria-current"))now=x});if(now&&!now.hasAttribute("aria-current"))mark(now);
+if(m&&nm){var foc=m.contains(document.activeElement);m.replaceWith(nm);if(foc)one(nm,"summary").focus({preventScroll:true})}else if(m)m.remove();else if(nm)one(document,".wkfind").append(nm);
+if(b)b.remove();if(nb)bar.before(nb);one(bar,".note").innerHTML=one(d,".wkbar .note").innerHTML;if(back&&nback)back.value=nback.value;
+g.replaceChildren.apply(g,[].slice.call(ng.childNodes));history.replaceState(null,"",u);document.dispatchEvent(new Event("wn-list"));document.dispatchEvent(new Event("wn:stills"));
+g.style.paddingBottom="";var to=stuck?at:Math.min(y,at),room=to+innerHeight-g.getBoundingClientRect().bottom-scrollY;if(to>0&&room>0)g.style.paddingBottom=Math.ceil(room)+"px";
+scrollTo({top:to,behavior:"instant"})}
+function chip(e){var a=e.target.closest&&e.target.closest("a[data-chip]");return a&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.button?a:null}
+document.addEventListener("pointerdown",function(e){var a=chip(e);if(a&&e.pointerType!=="touch")get(a.href).catch(function(){})},{passive:true});
+document.addEventListener("click",function(e){var a=chip(e);if(!a||e.defaultPrevented)return;e.preventDefault();var u=a.href,n=++k;if(c.contains(a))mark(a);else a.closest("details").open=false;
+g.classList.add("wait");get(u).then(function(t){if(n!==k)return;put(t,u);g.classList.remove("wait")}).catch(function(){if(n===k)location.href=u})});
+addEventListener("pageshow",function(e){if(e.persisted)g.classList.remove("wait")})})()`;
 // The length and equipment menus close on a tap outside it or Escape.
-export const LEN_JS = `;(function(){document.querySelectorAll("details.wklen").forEach(function(m){document.addEventListener("click",function(e){if(m.open&&!m.contains(e.target))m.open=false});document.addEventListener("keydown",function(e){if(e.key==="Escape"&&m.open){m.open=false;m.querySelector("summary").focus()}})})})()`;
+export const LEN_JS = `;(function(){function open(){return document.querySelectorAll("details.wklen[open]")}
+document.addEventListener("click",function(e){open().forEach(function(m){if(!m.contains(e.target))m.open=false})});
+document.addEventListener("keydown",function(e){if(e.key==="Escape")open().forEach(function(m){m.open=false;m.querySelector("summary").focus()})})})()`;
 
 // The back link of a workout, session or exercise returns to its list as it was left (filter, length, search), not to
 // the item's own type. Each list notes its address in this tab; the item's page points its back link there. Without a
@@ -113,9 +131,9 @@ export const LEN_JS = `;(function(){document.querySelectorAll("details.wklen").f
 // (The path stands apart in the key: the portfolio demo, on the same domain, swaps it for its own.)
 const listKey = (base: string, list: string) => `"wn-list:"+${JSON.stringify(base)}+${JSON.stringify(":" + list)}`;
 /** Goes on a list page, after the filters. `all`: the back link's text when no type is picked. */
-export const listNoteJs = (base: string, list: string, all: string) => `;(function(){var a=document.querySelector("#wkcats [aria-current]"),n=a&&a!==a.parentNode.firstElementChild?a.textContent:${JSON.stringify(all)};
+export const listNoteJs = (base: string, list: string, all: string) => `;(function(){var n;function name(){var a=document.querySelector("#wkcats [aria-current]");n=a&&a!==a.parentNode.firstElementChild?a.textContent:${JSON.stringify(all)}}
 function note(){try{sessionStorage.setItem(${listKey(base, list)},JSON.stringify({u:location.pathname+location.search,n:n}))}catch(e){}}
-note();document.addEventListener("click",note,true)})()`;
+name();note();document.addEventListener("click",note,true);document.addEventListener("wn-list",function(){name();note()})})()`;
 /** "← Core": back to the list, `href` and `name` being the item's own type. A day being picked for only stays if this page has it too. */
 export const ListBack = ({ base, list, href, name }: { base: string; list: string; href: string; name: string }) => (
   <>
@@ -255,7 +273,7 @@ export function libraryPage({ base, url, owner, ftp, thr = ftp }: PageCtx) {
           {search ? `Nothing matches \u201c${search}\u201d.` : "Nothing matches. Try another filter."}
         </p>
       </div>
-      <script dangerouslySetInnerHTML={{ __html: searchJs("workout") + PLACE_JS + VIEW_JS + LEN_JS + listNoteJs(base, sport, sport === "run" ? "All runs" : "All rides") }} />
+      <script dangerouslySetInnerHTML={{ __html: searchJs("workout") + SWAP_JS + VIEW_JS + LEN_JS + listNoteJs(base, sport, sport === "run" ? "All runs" : "All rides") }} />
     </>,
     { active: "/workouts" }
   );
