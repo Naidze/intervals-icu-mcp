@@ -330,6 +330,20 @@ html.vv-off header.top {
 html.vv-off :is(.tabs, .sheet, .composer) {
   translate: 0 var(--vv-end);
 }
+/* The iPhone home screen app: placed from the top, because the bottom edge can be stuck where the keyboard was. */
+@media (max-width: 899px) {
+  html.vv-app :is(.tabs, .sheet) {
+    bottom: auto;
+    top: var(--scr);
+    translate: 0 -100%;
+  }
+  html.vv-app .tabs {
+    top: calc(var(--scr) - 10px - env(safe-area-inset-bottom));
+  }
+  html.vv-app.vv-off :is(.tabs, .sheet) {
+    translate: 0 calc(var(--vv-top) - 100%);
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .tabs,
