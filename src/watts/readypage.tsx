@@ -89,14 +89,40 @@ const BB_EV: Record<string, [string, string, string]> = {
   stress: ["stressband", "Stress", "z5"],
   recovery: ["restband", "Rest", "z1"],
 };
+/**
+ * Body Battery's levels as a smooth curve ("x,y C…", to follow an M or L). Garmin's levels are whole numbers, so a slow
+ * drain comes as little stairs: each level is first evened out with its neighbours (as many on each side, within 45
+ * minutes, so the first and last stay as sent). The curve between them never goes above or below the two it joins.
+ */
+export function smoothCurve(points: number[][], x: (m: number) => number, y: (v: number) => number) {
+  const n = points.length, near = (i: number, j: number) => Math.abs(points[j][0] - points[i][0]) <= 45;
+  const p = points.map(([m], i) => {
+    let sum = 0, all = 0, k = 0;
+    while (k < 3 && i - k > 0 && i + k + 1 < n && near(i, i - k - 1) && near(i, i + k + 1)) k++;
+    for (let j = i - k; j <= i + k; j++) {
+      const w = Math.exp(-(((points[j][0] - m) / 30) ** 2));
+      sum += w * points[j][1];
+      all += w;
+    }
+    return [x(m), y(sum / all)];
+  });
+  // The slope at each point: flat at a peak or a dip, else between its two sides' (harmonic mean, so it can't overshoot).
+  const d = p.slice(1).map((b, i) => (b[1] - p[i][1]) / (b[0] - p[i][0] || 1));
+  const slope = p.map((_, i) => (i === 0 ? d[0] ?? 0 : i === n - 1 ? d[i - 1] : d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i])));
+  const at = (a: number, b: number) => `${+a.toFixed(2)},${+b.toFixed(2)}`;
+  return p.slice(1).reduce((out, b, i) => {
+    const a = p[i], h = (b[0] - a[0]) / 3;
+    return `${out} C${at(a[0] + h, a[1] + slope[i] * h)} ${at(b[0] - h, b[1] - slope[i + 1] * h)} ${at(b[0], b[1])}`;
+  }, at(p[0][0], p[0][1]));
+}
 const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0");
 // The big graph at the top: Body Battery over the last 24 hours, edge to edge on a phone. The drawing stretches to the
 // width; its labels (events above, hours below) are HTML, so they keep their size.
 function BbGraph({ bb }: { bb: any }) {
-  const span = 24 * 60, x = (m: number) => r1((m / span) * W), y = (v: number) => r1(100 - v * 0.84);
+  const span = 24 * 60, x = (m: number) => r1((m / span) * W), y = (v: number) => 100 - v * 0.84;
   const clip = (e: number[]) => [Math.max(0, e[0]), Math.min(span, e[1])];
-  const pts = bb.points.map((p: number[]) => `${x(p[0])},${y(p[1])}`);
-  const area = `M${x(bb.points[0][0])},100 L${pts.join(" L")} L${x(bb.points[bb.points.length - 1][0])},100 Z`;
+  const curve = smoothCurve(bb.points, x, y);
+  const area = `M${x(bb.points[0][0])},100 L${curve} L${x(bb.points[bb.points.length - 1][0])},100 Z`;
   // Events: Garmin's own (sleep, activities, stress, rest), each with its charge or drain. Older snapshots have
   // only the sleep window and the activity list's rides.
   const ev: any[] = (bb.ev || []).filter((e: any[]) => BB_EV[e[0]] && e[2] > 0 && e[1] < span);
@@ -143,9 +169,7 @@ function BbGraph({ bb }: { bb: any }) {
             return <rect x={x(s0)} y="0" width={Math.max(2, r1(x(s1) - x(s0)))} height="100" class={BB_EV[e[0]][0]} />;
           })}
           <path d={area} fill="url(#bbg)" />
-          <polyline points={pts.join(" ")} class="bbline" />
-          {/* A zero-length line with round ends: a dot that stays round when the drawing stretches. */}
-          {bb.points.map((p: number[], i: number) => (i === 0 && bb.edge ? null : <path d={`M${x(p[0])},${y(p[1])}h0`} class="bbdot" />))}
+          <path d={`M${curve}`} class="bbline" />
         </svg>
         {labels}
       </Hover>
@@ -539,7 +563,7 @@ export function readinessPage({ base, athlete, env, owner }: { base: string; ath
           <Fold name="About these numbers" hint="Estimates">
             {bb ? (
               <p class="note sm">
-                The Body Battery graph's dots are Garmin's readings, one every quarter of an hour. <BbKey bb={bb} />
+                The Body Battery graph is drawn from Garmin's readings, one every quarter of an hour, smoothed a little. Point at it to see each reading. <BbKey bb={bb} />
               </p>
             ) : null}
             <p class="note sm">{SRC}</p>

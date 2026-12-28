@@ -4564,7 +4564,18 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     // Events with their charge or drain are drawn when a snapshot has them.
     const s2 = { ...snap, bb: { ...snap.bb, points: [[0, 80], [300, 60], [900, 30], [1020, 28], [1440, 90]], ev: [["stress", 240, 300, -7], ["sleep", 990, 1440, 62]] } };
     const pg = await (await readinessPage({ base: "/watts-next", athlete: null, env }, { readiness: { date: T, score: 70, band: "go", reasons: [], source: "garmin" } }, s2, T)).text();
-    assert(pg.includes('class="stressband"') && pg.includes("Sleep +62") && pg.includes("−7") && (pg.match(/class="bbdot"/g) || []).length === 5, "the Body Battery chart shades the events, labels them and dots Garmin's readings");
+    assert(pg.includes('class="stressband"') && pg.includes("Sleep +62") && pg.includes("−7") && pg.includes('class="bbline"') && !pg.includes("bbdot"), "the Body Battery chart shades the events, labels them and is a line without dots");
+  }
+  {
+    // Body Battery's curve: stairs evened out, first and last as sent, far-apart readings untouched, no overshoot.
+    const { smoothCurve } = await import("./src/watts/readypage.tsx");
+    const ends = (pts) => smoothCurve(pts, (m) => m, (v) => v).split(" C").map((c) => c.split(" ").at(-1).split(",").map(Number));
+    const stairs = [50, 50, 49, 49, 48, 48, 47, 47, 46, 46].map((v, i) => [i * 15, v]), out = ends(stairs);
+    assert(out[0][1] === 50 && out.at(-1)[1] === 46 && out.every((p, i) => !i || p[1] < out[i - 1][1] + 0.001) && out.slice(3, 7).every((p, i, a) => !i || a[i - 1][1] - p[1] > 0.3), "small stairs in Body Battery become a slope");
+    assert(ends([[0, 80], [300, 60], [900, 90]]).map((p) => p[1]).join() === "80,60,90", "Body Battery readings hours apart keep their levels");
+    const ys = smoothCurve([[0, 80], [300, 60], [900, 60], [1000, 90]], (m) => m, (v) => v).match(/,[\d.]+/g).map((v) => +v.slice(1));
+    assert(Math.min(...ys) === 60 && Math.max(...ys) === 90, "the Body Battery curve never goes past the readings");
+    assert(smoothCurve([[0, 40]], (m) => m, (v) => v) === "0,40", "one Body Battery reading is no error");
   }
   {
     // Thresholds saved to Intervals.icu (thresholds.ts), from Settings.
