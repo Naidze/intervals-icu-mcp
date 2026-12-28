@@ -20,26 +20,28 @@ function Screens() {
   }, [mine]);
   if (token === undefined) return null; // reading the keychain, a blink
   return (
-    <Stack screenOptions={{ headerShown: false, headerTintColor: t.accent, headerStyle: { backgroundColor: t.bg }, headerShadowVisible: false, headerTitleStyle: { color: t.ink }, contentStyle: { backgroundColor: t.bg } }}>
-      <Stack.Protected guard={!!token} redirectTo={{ name: "welcome" }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="day/[date]" options={BACK} />
-        <Stack.Screen name="season" options={BACK} />
-        <Stack.Screen name="notifications" options={BACK} />
-      </Stack.Protected>
-      <Stack.Protected guard={!token} redirectTo={{ name: "(tabs)" }}>
-        <Stack.Screen name="welcome" />
-      </Stack.Protected>
-      <Stack.Screen name="exercise/[id]" options={BACK} />
-      <Stack.Screen name="sample" />
-    </Stack>
+    <>
+      <StatusBar style={token ? "auto" : "light"} />{/* welcome is dark green, in light mode too */}
+      <Stack screenOptions={{ headerShown: false, headerTintColor: t.accent, headerStyle: { backgroundColor: t.bg }, headerShadowVisible: false, headerTitleStyle: { color: t.ink }, contentStyle: { backgroundColor: t.bg } }}>
+        <Stack.Protected guard={!!token} redirectTo={{ name: "welcome" }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="day/[date]" options={BACK} />
+          <Stack.Screen name="season" options={BACK} />
+          <Stack.Screen name="notifications" options={BACK} />
+        </Stack.Protected>
+        <Stack.Protected guard={!token} redirectTo={{ name: "(tabs)" }}>
+          <Stack.Screen name="welcome" />
+        </Stack.Protected>
+        <Stack.Screen name="exercise/[id]" options={BACK} />
+        <Stack.Screen name="sample" />
+      </Stack>
+    </>
   );
 }
 
 export default function Layout() {
   return (
     <SessionProvider>
-      <StatusBar style="auto" />
       <Screens />
     </SessionProvider>
   );
