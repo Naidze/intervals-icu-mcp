@@ -17,7 +17,7 @@
 // can be months old: what v1 answers may grow, but what's there keeps its name and meaning.
 
 import { BadRequest } from "../form.js";
-import { garminFor } from "./account.js";
+import { usesGarmin } from "./account.js";
 import { report } from "./alerts.js";
 import { openAppCode } from "./appcode.js";
 import { endSession, newSession } from "./auth.js";
@@ -178,7 +178,7 @@ async function today(v: Visit, opening: boolean) {
   }
   const [trace, gsnap, icu] = await Promise.all([
     allSessions(plan).some((x) => x.date === day && x.status === "done") ? getRideTrace(env, day) : null,
-    garminFor(owner) ? getSnapshot(env, day) : null,
+    usesGarmin(owner) ? getSnapshot(env, day) : null,
     getIcuSnap(env, day),
   ]);
   const check = !updating && !!owner && (ridesCheckDue(plan) || readyCheckDue(plan, day, owner));

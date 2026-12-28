@@ -4,6 +4,10 @@ import worker, { joined } from "./src/index.js";
 import { addRider, approve } from "./src/db/riders.js";
 import { startSession } from "./src/watts/auth.js";
 import { garminAccess } from "./src/watts/garminlink.js";
+import { sentSnapshot } from "./src/watts/garminsent.js";
+import { garminActivities, garminDays } from "./src/watts/garminfill.js";
+import { garminReadiness, garminSnapshot } from "./src/watts/garminready.js";
+import { readinessPage } from "./src/watts/readypage.js";
 import { deleteRiderData, removeRider, saveRiderRecord } from "./src/watts/rider.js";
 import { countRequests, fakeD1, most } from "./test-d1.mjs";
 
@@ -68,13 +72,15 @@ async function setup(withDb) {
     return { to, back, mine };
   };
   // Any trace of Garmin's data, in the database and KV.
-  const kept = () => (db ? db.sql.prepare("SELECT rider_id, kind, ref FROM activity_data WHERE kind IN ('gday', 'gact')").all().length : 0) + [...kv.m.keys()].filter((k) => /:g(day|act):/.test(k)).length;
+  const kept = () => (db ? db.sql.prepare("SELECT rider_id, kind, ref FROM activity_data WHERE kind = 'gday'").all().length : 0) + [...kv.m.keys()].filter((k) => /:gday:/.test(k)).length;
   return { env, all, db, kv, go, push, read, account, connect, kept, signIn, owner: await signIn("i1"), rider: await signIn("i2") };
 }
 
 const DAILY = { userId: "g-owner", calendarDate: day(), durationInSeconds: 40000, steps: 5000, restingHeartRateInBeatsPerMinute: 48, averageStressLevel: -1 };
 const SLEEP = { userId: "g-owner", calendarDate: day(), startTimeInSeconds: now - 30000, durationInSeconds: 27000, deepSleepDurationInSeconds: 5000, lightSleepDurationInSeconds: 15000, remSleepInSeconds: 7000, awakeDurationInSeconds: 600, overallSleepScore: { value: 82, qualifierKey: "GOOD" } };
 const RIDE = { userId: "g-owner", activityId: 123456, summaryId: "123456", activityName: "Morning ride", activityType: "ROAD_BIKING", startTimeInSeconds: now - 7200, startTimeOffsetInSeconds: 7200, durationInSeconds: 3600, distanceInMeters: 30000, averageHeartRateInBeatsPerMinute: 140, deviceName: "Edge 540", startingLatitudeInDegree: 54.68, startingLongitudeInDegree: 25.27 };
+
+const LOCAL = new Date((RIDE.startTimeInSeconds + 7200) * 1000).toISOString().slice(0, 10); // the ride's day where it was ridden
 
 for (const withDb of [true, false]) {
   console.log(withDb ? "-- with the database" : "-- a preview, KV only");
@@ -109,8 +115,8 @@ for (const withDb of [true, false]) {
   // ---- receiving ----
   assert((await s.push({ dailies: [DAILY] }, "wrong")).status === 403 && (await s.push({ dailies: [DAILY] }, SECRET, { "garmin-client-id": "someone" })).status === 403 && !s.kept(), "a wrong secret or app is refused");
   assert((await s.push({ dailies: [DAILY], sleeps: [SLEEP], hrv: [{ userId: "g-owner", calendarDate: day(), lastNightAvg: 61 }], stressDetails: [{ userId: "g-owner", calendarDate: day(), startTimeInSeconds: now - 9000, timeOffsetBodyBatteryValues: { 0: 40, 180: 75, 360: 70 } }], activities: [RIDE], somethingNew: [{ userId: "g-owner" }] }, SECRET, { "garmin-client-id": "app1" })).status === 200, "a message is taken");
-  const today = await s.read("watts:gday:" + day()), ride = await s.read("watts:gact:123456");
-  assert(today.daily.restingHR === 48 && today.daily.stressAvg === undefined && today.sleep.score === 82 && today.hrv.avg === 61 && today.stress.bbHigh === 75 && today.stress.bbLast === 70, "a day has its summary, sleep, HRV and Body Battery together");
+  const today = await s.read("watts:gday:" + day()), ride = Object.values((await s.read("watts:gday:" + LOCAL)).acts)[0];
+  assert(today.daily.restingHR === 48 && today.daily.stressAvg === undefined && today.sleep.score === 82 && today.hrv.avg === 61 && today.stress.bbHigh === 75 && today.stress.pts.at(-1)[1] === 70, "a day has its summary, sleep, HRV and Body Battery together");
   assert(ride.device === "Edge 540" && ride.secs === 3600 && !/54\.68|25\.27|g-owner/.test(JSON.stringify([ride, today])), "a ride is kept with its device, without the place or Garmin's user id");
   let writes = 0;
   if (withDb) s.db.saving = (sql) => /activity_data/.test(sql) && /^(INSERT|UPDATE)/.test(sql) && writes++;
@@ -122,7 +128,7 @@ for (const withDb of [true, false]) {
   const before = s.kept();
   assert((await s.push({ dailies: [{ ...DAILY, userId: "stranger" }, { ...DAILY, calendarDate: "2020-01-01" }, { ...DAILY, calendarDate: "x:y" }, null, 5], activities: [{ ...RIDE, activityId: "../x" }] })).status === 200 && s.kept() === before, "strangers, old days and nonsense are answered and dropped");
   assert((await s.go("/garmin/push/" + SECRET, { method: "POST", body: "{" })).status === 400, "a broken message is refused");
-  const many = { activities: Array.from({ length: 30 }, (_, i) => ({ ...RIDE, activityId: 1000 + i })) };
+  const many = { activities: Array.from({ length: 30 }, (_, i) => ({ ...RIDE, activityId: 1000 + i, startTimeInSeconds: now - (i + 3) * DAY })) };
   const answers = [await s.push(many), await s.push(many)].map((r) => r.status);
   assert(answers.join() === "503,200" && s.kept() === before + 30, "more than fits in one request: the rest is taken when Garmin sends it again");
   if (withDb) {
@@ -132,6 +138,36 @@ for (const withDb of [true, false]) {
   }
   await s.push({ userPermissionsChange: [{ userId: "g-owner", permissions: ["ACTIVITY_EXPORT"] }] });
   assert((await s.account("i1")).garminLink.permissions.join() === "ACTIVITY_EXPORT", "a change of what's allowed is noted");
+
+  // ---- used like a key's data ----
+  {
+    const T = day(), rider = { athleteId: "i1", cred: "k", garminLink: {} }, fetchWas = globalThis.fetch;
+    // From before the connection: Intervals.icu's.
+    const old = Array.from({ length: 10 }, (_, i) => ({ id: day(i + 1), hrv: 60 + (i % 3), restingHR: 50, sleepSecs: 25000, sleepScore: 70 }));
+    globalThis.fetch = async (url, init) => (String(url).includes("/wellness?") ? Response.json(old) : fetchWas(url, init));
+    await s.push({ dailies: [{ ...DAILY, durationInSeconds: 70000, averageStressLevel: 24 }], userMetrics: [{ userId: "g-owner", calendarDate: T, vo2Max: 48 }] });
+    const snap = await garminSnapshot(s.all, rider, T);
+    assert(snap.sleep.lastNight && snap.sleep.score === 82 && snap.sleep.deep === 83 && snap.sleep.nights.length === 7, "last night is Garmin's, the nights before are Intervals.icu's");
+    assert(snap.hrv.last === 61 && snap.hrv.lo === 57 && snap.hrv.hi === 65 && snap.rhr.now === 48 && snap.rhr.norm === 50 && snap.stress.roll === 24 && snap.vo2.run === 48, "HRV with a usual range, resting heart rate, stress and VO2max");
+    assert(snap.bb.now === 70 && snap.bb.high === null, "Body Battery from before the wake-up isn't taken for the morning's");
+    await s.push({ stressDetails: [{ userId: "g-owner", calendarDate: T, startTimeInSeconds: now - 2000, timeOffsetBodyBatteryValues: { 0: 88, 1200: 86 } }] });
+    const { bb, ...rest } = await garminSnapshot(s.all, rider, T);
+    snap.bb = bb;
+    assert(bb.now === 86 && bb.high === 88 && bb.low === 70 && bb.points.length >= 3 && bb.sleep[1] - bb.sleep[0] === 460 && !rest.load && !rest.recovery, "with the morning's it counts, and nothing is made up for the load");
+    const r = garminReadiness(snap);
+    assert(r.score > 50 && r.score <= 100, `readiness comes from them (${r.score})`);
+    const res = readinessPage({ base: "", athlete: { timezone: "UTC" }, owner: rider }, null, snap, T), html = typeof res === "string" ? res : await res.text();
+    assert(html.includes("Body Battery") && !/NaN|undefined|Infinity/.test(html), "the Readiness page shows them");
+    const days = await garminDays(s.all, rider, day(3), T), acts = await garminActivities(s.all, rider, day(3), T);
+    assert(days[T].sleepScore === 82 && days[T].hrv === 61 && days[T].bodyBattery === 88, "missing days are filled from it");
+    const a = acts.find((x) => x.id === "garmin-123456");
+    assert(a.type === "Ride" && a.moving_time === 3600 && a.start_date_local.startsWith(LOCAL), "and missing rides");
+    assert((await garminSnapshot(s.all, { athleteId: "i1", cred: "k" }, T)) === null, "without a key or a connection there's none");
+    globalThis.fetch = async (url, init) => (String(url).includes("/wellness?") ? new Response("no", { status: 500 }) : fetchWas(url, init));
+    assert((await sentSnapshot(s.all, rider, T)).sleep.score === 82, "it works while Intervals.icu doesn't answer");
+    globalThis.fetch = fetchWas;
+    await s.all.USERS.put("watts:garmin:" + T, JSON.stringify(snap));
+  }
 
   // ---- renewing the token ----
   assert((await garminAccess(s.all, "i1")) === "ACCESS" + made, "a token that still works is used");
@@ -149,6 +185,7 @@ for (const withDb of [true, false]) {
   const off = await s.go("/garmin/disconnect", { method: "POST", headers: { cookie: s.owner, origin: HOST } });
   assert(off.status === 303 && calls.some((c) => c.method === "DELETE" && c.url.endsWith("/user/registration") && /^Bearer ACCESS/.test(c.auth)), "disconnecting tells Garmin");
   assert(!s.kept() && !(await s.account("i1")).garminLink && !(await s.all.USERS.get("watts:garmin-user:g-owner")), "and deletes the connection and everything Garmin sent");
+  assert(!(await s.all.USERS.get("watts:garmin:" + day())), "the Readiness page's copy too");
   assert((await s.account("i1")).accessToken && (await s.all.USERS.get("watts:ride:" + day())), "the account and other data stay");
   assert((await s.push({ dailies: [DAILY] })).status === 200 && !s.kept(), "what comes afterwards is dropped");
 
@@ -176,14 +213,14 @@ for (const withDb of [true, false]) {
     await s.all.USERS.put("watts:rider:i2", JSON.stringify({ ...(await s.account("i2")), garminLink: { ...tokens, user: "g-two" } }));
     await s.all.USERS.put("watts:garmin-user:g-two", "i2");
     await s.push({ activities: [RIDE, { ...RIDE, userId: "g-two", activityId: 9 }] });
-    assert(await s.read("watts:u:i2:gact:9"), "each rider's data is under their own id");
+    assert((await s.read("watts:u:i2:gday:" + LOCAL)).acts[9] && !(await s.read("watts:gday:" + LOCAL)).acts[9], "each rider's data is under their own id");
     garminUser = "g-two";
     assert((await s.connect(s.owner)).back.status === 400 && (await s.account("i1")).garminLink.user === "g-owner", "a Garmin account can't be connected to two riders");
     calls = [];
     await deleteRiderData(s.all, "i2");
     await removeRider(s.all, "i2");
-    assert(calls.some((c) => c.method === "DELETE") && !(await s.read("watts:u:i2:gact:9")) && !(await s.all.USERS.get("watts:garmin-user:g-two")) && !(await s.account("i2")), "a rider who deletes their data is disconnected, and Garmin is told");
-    assert(await s.read("watts:gact:123456"), "the owner's data stays");
+    assert(calls.some((c) => c.method === "DELETE") && !(await s.read("watts:u:i2:gday:" + LOCAL)) && !(await s.all.USERS.get("watts:garmin-user:g-two")) && !(await s.account("i2")), "a rider who deletes their data is disconnected, and Garmin is told");
+    assert((await s.read("watts:gday:" + LOCAL)).acts[123456], "the owner's data stays");
   }
 }
 assert(most.n <= 45, `within the free plan's 50 queries per request (${most.n}: ${most.what})`);

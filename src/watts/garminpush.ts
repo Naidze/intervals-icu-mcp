@@ -6,16 +6,17 @@
 // It wants a 200 within 30 seconds and sends everything again after any other answer, so data is saved first and
 // answered for afterwards, and saving the same thing twice changes nothing.
 //
-// Only kept so far, not used by the plan yet. Field names come from Garmin's Health and Activity API documentation as
+// Read by garminsent.ts. Field names come from Garmin's Health and Activity API documentation as
 // quoted by others; to be checked against the documents in the portal. Locations are never kept.
 
 import { permissionList } from "../garmin/connect.js";
 import { DATE_RE, timingSafeEqual } from "../util.js";
 import { report } from "./alerts.js";
 import { dropGarminData, forgetGarmin, riderOfGarmin, setGarminPermissions, spaceOf } from "./garminlink.js";
+import { dayKey } from "./garminsent.js";
 import { updateRecord } from "./record.js";
-import { riderPrefix } from "./rider.js";
-import type { Env } from "../types.js";
+import { riderPrefix } from "./account.js";
+import type { Day, Env } from "../types.js";
 
 export const KEEP_DAYS = 60;
 const TTL = { expirationTtl: KEEP_DAYS * 86400 };
@@ -30,10 +31,10 @@ const text = (v: any) => (typeof v === "string" && v ? v.slice(0, 120) : undefin
 
 type Merge = (old: any) => any;
 interface Item {
-  ref: string; // gday:<date> or gact:<id>
+  day: Day;
   merge: Merge;
 }
-const day = (x: any, merge: Merge): Item | null => (DATE_RE.test(x.calendarDate) && isRecent(Date.parse(x.calendarDate)) ? { ref: "gday:" + x.calendarDate, merge } : null);
+const day = (x: any, merge: Merge): Item | null => (DATE_RE.test(x.calendarDate) && isRecent(Date.parse(x.calendarDate)) ? { day: x.calendarDate, merge } : null);
 const isRecent = (ms: number) => Math.abs(Date.now() - ms) < KEEP_DAYS * 86400e3;
 
 // A day's summary is sent again with each sync, longer every time; one that comes late doesn't replace a newer one.
@@ -53,16 +54,23 @@ const sleep = (x: any) => {
   return day(x, (old) => (old?.sleep && old.sleep.start !== now.start && (old.sleep.secs || 0) > (now.secs || 0) ? old : { ...old, sleep: now }));
 };
 const hrv = (x: any) => day(x, (old) => ({ ...old, hrv: { avg: pos(x.lastNightAvg) || undefined, high: pos(x.lastNight5MinHigh) || undefined } }));
-// Body Battery comes with the stress readings, sometimes a part of the day at a time.
+// Body Battery comes with the stress readings, sometimes a part of the day at a time. A level every quarter of an hour
+// is kept for the graph.
+const SLOT = 900;
 const stress = (x: any) => {
-  const start = num(x.startTimeInSeconds), points = Object.entries(x.timeOffsetBodyBatteryValues || {}).map(([s, v]) => [Number(s), pos(v)] as const).filter(([s, v]) => Number.isFinite(s) && v != null).sort((a, b) => a[0] - b[0]);
-  if (start == null || !points.length) return null;
-  const all = points.map(([, v]) => v as number), [offset, last] = points.at(-1)!, at = start + offset;
+  const start = num(x.startTimeInSeconds);
+  const points = Object.entries(x.timeOffsetBodyBatteryValues || {}).map(([s, v]): [number, any] => [(start ?? NaN) + Number(s), pos(v)]).filter(([s, v]) => Number.isFinite(s) && v != null).sort((a, b) => a[0] - b[0]);
+  if (!points.length) return null;
+  const levels = points.map((p) => p[1]);
   return day(x, (old) => {
-    const o = old?.stress;
-    return { ...old, stress: { bbHigh: Math.max(...all, o?.bbHigh ?? -1), bbLow: Math.min(...all, o?.bbLow ?? 999), ...((o?.at || 0) > at ? { bbLast: o.bbLast, at: o.at } : { bbLast: last, at }) } };
+    const o = old?.stress, slots = new Map<number, [number, number]>();
+    // The latest reading of each quarter; the older record's first.
+    for (const p of [...(o?.pts || []), ...points]) if (!(slots.get(Math.floor(p[0] / SLOT))?.[0]! > p[0])) slots.set(Math.floor(p[0] / SLOT), p);
+    const pts = [...slots.values()].sort((a, b) => a[0] - b[0]);
+    return { ...old, stress: { bbHigh: Math.max(...levels, o?.bbHigh ?? -1), bbLow: Math.min(...levels, o?.bbLow ?? 999), off: num(x.startTimeOffsetInSeconds) || 0, pts } };
   });
 };
+const metrics = (x: any) => day(x, (old) => ({ ...old, vo2: { run: pos(x.vo2Max) || undefined, bike: pos(x.vo2MaxCycling) || undefined } }));
 const activity = (x: any): Item | null => {
   const id = String(x.activityId ?? ""), start = num(x.startTimeInSeconds);
   if (!/^\d{1,20}$/.test(id) || start == null || !isRecent(start * 1000)) return null;
@@ -71,10 +79,10 @@ const activity = (x: any): Item | null => {
     secs: pos(x.durationInSeconds), distance: pos(x.distanceInMeters), avgHR: pos(x.averageHeartRateInBeatsPerMinute), maxHR: pos(x.maxHeartRateInBeatsPerMinute), calories: pos(x.activeKilocalories),
     device: text(x.deviceName), manual: x.manual === true || undefined, // the device's name is shown with the data (Garmin's brand rules)
   };
-  return { ref: "gact:" + id, merge: () => now };
+  return { day: now.startLocal.slice(0, 10), merge: (old) => ({ ...old, acts: { ...old?.acts, [id]: now } }) };
 };
 
-const READ: Record<string, (x: any) => Item | null> = { dailies: daily, sleeps: sleep, hrv, stressDetails: stress, activities: activity, manuallyUpdatedActivities: activity };
+const READ: Record<string, (x: any) => Item | null> = { dailies: daily, sleeps: sleep, hrv, stressDetails: stress, userMetrics: metrics, activities: activity, manuallyUpdatedActivities: activity };
 
 export async function handleGarminPush(request: Request, env: Env, secret: string): Promise<Response> {
   if (!env.GARMIN_PUSH_SECRET) return new Response("Not found", { status: 404 });
@@ -111,7 +119,7 @@ async function take(env: Env, body: any): Promise<boolean> {
     for (const x of items) {
       const id = riders.get(x.userId), item = id ? READ[name](x) : null;
       if (!id || !item) continue;
-      const space = await spaceOf(env, id), key = (riderPrefix(space) || "watts:") + item.ref;
+      const space = await spaceOf(env, id), key = riderPrefix(space) ? riderPrefix(space) + dayKey(item.day).slice("watts:".length) : dayKey(item.day);
       todo.set(key, [...(todo.get(key) || []), item.merge]);
     }
   }

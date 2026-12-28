@@ -12,7 +12,7 @@ import { dropBackups } from "../db/backup.js";
 import { report } from "./alerts.js";
 import { endAllSessions } from "./auth.js";
 import { sealRecord, withCred } from "../credentials.js";
-import { accountKey, forgetGarminToken, isOwner, readAccount, updateAccount } from "./account.js";
+import { accountKey, forgetGarminToken, isOwner, readAccount, riderPrefix, updateAccount } from "./account.js";
 import { updateRecord } from "./record.js";
 import { disconnectGarmin } from "./garminlink.js";
 import { garminOffSince, withoutGarmin } from "./garminoff.js";
@@ -24,8 +24,6 @@ const SHARED = ["watts:sid:", "watts:owner", "watts:webhook:", "watts:ai-out", "
 
 const isRiderKey = (key: string) => typeof key === "string" && key.startsWith("watts:") && !SHARED.some((p) => key.startsWith(p));
 
-// Where a rider's keys live; "" for the owner (the original keys).
-export const riderPrefix = (riderId: any) => (riderId == null || riderId === "" ? "" : `watts:u:${riderId}:`);
 
 export function scopedKV(kv: any, riderId: any) {
   const prefix = riderPrefix(riderId);

@@ -8,6 +8,8 @@ import { updateRecord } from "./record.js";
 import type { Env } from "../types.js";
 
 export const accountKey = (athleteId: any) => "watts:rider:" + athleteId;
+// Where a rider's own records live; "" for the owner (the original keys).
+export const riderPrefix = (riderId: any) => (riderId == null || riderId === "" ? "" : `watts:u:${riderId}:`);
 export const readAccount = (env: Env, athleteId: any) => env.USERS.get<any>(accountKey(athleteId), "json");
 
 /** Change a rider's record (record.ts). Undefined when they have none, or `change` returned that. */
@@ -50,6 +52,9 @@ export function garminFor(rider: any) {
   const athleteId = rider.athleteId ? String(rider.athleteId) : "owner";
   return { apiKey: rider.garminKey, athleteId, savedAt: rider.garminSavedAt, tokenKey: tokenKey(athleteId) };
 }
+
+/** Whether Garmin's numbers can be there: a key, or signed in at Garmin (garminlink.ts). */
+export const usesGarmin = (rider: any) => !!(rider?.garminKey || rider?.garminLink);
 
 // Save a rider's Garmin key (already checked with Garmin: `token` is what garminExchange returned) or, with key null,
 // remove it. Returns false when the rider has no record to keep it on.

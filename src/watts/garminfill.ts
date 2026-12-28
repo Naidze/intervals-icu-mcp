@@ -1,4 +1,5 @@
-// Garmin as a backup for Intervals.icu, for a rider (or the owner) who added a Garmin Personal API key.
+// Garmin as a backup for Intervals.icu, for a rider (or the owner) who added a Garmin Personal API key or
+// signed in at Garmin (garminsent.ts; a key goes first until those numbers have been checked against it).
 //
 // Intervals.icu may stop passing on data that came from Garmin (it already does this for Strava): activities then
 // come back as stubs without time or load, and wellness days without HRV, sleep or resting HR. Watts Next fills
@@ -7,6 +8,8 @@
 
 import { garminGet } from "../garmin/api.js";
 import { garminFor } from "./account.js";
+import { typeOf } from "./activitytype.js";
+import { sentActivities, sentDays } from "./garminsent.js";
 import type { Env } from "../types.js";
 
 const num = (v: any) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -22,7 +25,7 @@ const dayOf = (r: any) => String(r?.calendarDate || "").slice(0, 10);
 // Overnight HRV is a separate request (garminHrv), asked for only when Intervals.icu doesn't have it.
 export async function garminDays(env: Env, rider: any, oldest: string, newest: string) {
   const g = garminFor(rider);
-  if (!g) return null;
+  if (!g) return rider?.garminLink ? sentDays(env, oldest, newest) : null;
   const soft = (path: string) => garminGet(env, g, path).catch(() => null);
   const [sum, sleep] = await Promise.all([
     soft(`/usersummary-service/v2/dailysummaries?startDate=${oldest}&endDate=${newest}`),
@@ -100,21 +103,9 @@ export const isStub = (a: any) => !!a && (!!a._note || (a.moving_time == null &&
 // Garmin's activity list for a date range, in the shape Watts Next reads from Intervals.icu.
 export async function garminActivities(env: Env, rider: any, oldest: string, newest: string, ftp: any = null) {
   const g = garminFor(rider);
-  if (!g) return null;
+  if (!g) return rider?.garminLink ? sentActivities(env, oldest, newest) : null;
   const list = await garminGet(env, g, `/activitylist-service/activities/search/activities?start=0&limit=50&startDate=${oldest}&endDate=${newest}`).catch(() => null);
   return Array.isArray(list) ? list.map((a) => fromGarmin(a, ftp)).filter(Boolean) : null;
-}
-
-function typeOf(key: any) {
-  const k = String(key || "");
-  if (/virtual|indoor_cycling/.test(k)) return "VirtualRide";
-  if (/cycling|biking|ride|bmx|gravel/.test(k)) return "Ride";
-  if (/run/.test(k)) return "Run";
-  if (/strength/.test(k)) return "WeightTraining";
-  if (/swim/.test(k)) return "Swim";
-  if (/walk/.test(k)) return "Walk";
-  if (/hik/.test(k)) return "Hike";
-  return "Workout";
 }
 
 export function fromGarmin(a: any, ftp: any = null) {

@@ -3,17 +3,16 @@
 // and, to find the rider when Garmin sends data for its own user id, watts:garmin-user:<Garmin user id> = <athleteId>.
 //
 // What Garmin sent is kept apart from the rest, so that disconnecting can delete all of it:
-//   watts:gday:<date>     one day: { daily, sleep, hrv, stress }
-//   watts:gact:<id>       one activity
+//   watts:gday:<date>     one day: { daily, sleep, hrv, stress, vo2, acts: { <activity id>: activity } }
 // It's left out of the backups (src/db/backup.ts), or a copy would outlive the connection.
 
 import { endGarminAccess, refreshGarmin, type GarminTokens } from "../garmin/connect.js";
-import { openSecret, sealSecret } from "../util.js";
-import { isOwner, readAccount, updateAccount } from "./account.js";
+import { addDays, openSecret, sealSecret } from "../util.js";
+import { isOwner, readAccount, riderPrefix, updateAccount } from "./account.js";
 import { report } from "./alerts.js";
 import type { Env } from "../types.js";
 
-export const GARMIN_KINDS = ["gday", "gact"];
+export const GARMIN_KINDS = ["gday"];
 const userKey = (user: string) => "watts:garmin-user:" + user;
 
 /** Whose Garmin account this is, or null. */
@@ -69,7 +68,11 @@ export async function forgetGarmin(env: Env, athleteId: string) {
   // First, so that data arriving right now has nowhere to go.
   if (user) await env.USERS.delete(userKey(user));
   await updateAccount(env, athleteId, ({ garminLink, ...rec }) => (garminLink ? rec : undefined));
-  await dropGarminData(env, await spaceOf(env, athleteId));
+  const space = await spaceOf(env, athleteId);
+  await dropGarminData(env, space);
+  // The Readiness page's copies of it (garminready.ts), which are kept 14 days. A day ahead: the rider's date may be.
+  const today = new Date().toISOString().slice(0, 10), prefix = riderPrefix(space) || "watts:";
+  await Promise.all(Array.from({ length: 17 }, (_, i) => env.USERS.delete(`${prefix}garmin:${addDays(today, 1 - i)}`)));
 }
 
 /** Delete everything Garmin sent about one rider (spaceOf). */

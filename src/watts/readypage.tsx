@@ -2,6 +2,7 @@
 // Body Battery as the big graph, then a row per metric that opens its chart. Drawn from the day's Garmin snapshot
 // (garminready.js), or without one from what Intervals.icu has (icuready.js): sleep, HRV, resting HR and form.
 
+import { usesGarmin } from "./account.js";
 import { GARMIN_OFF } from "./garminoff.js";
 import { addDays } from "../util.js";
 import { Hover } from "./graph.js";
@@ -535,7 +536,7 @@ const IN_ROWS = /sleep|HRV|resting HR|Body Battery|recovery|stress/;
 export function readinessPage({ base, athlete, url, owner }: { base: string; athlete: any; url?: URL; owner?: any }, plan: any, snap: any, today: string, { icu = null, loading = false }: any = {}) {
   // Without a plan the score is the one Today's suggestion goes by, kept with Intervals.icu's numbers.
   const r = plan ? (plan.readiness?.date === today ? plan.readiness : null) : icu?.ready || null;
-  const key = !!owner?.garminKey, shown = snap || icu;
+  const key = usesGarmin(owner), shown = snap || icu;
   const bb = snap?.bb, q = url?.searchParams, tz = athlete?.timezone || "UTC";
   const when = shown?.at ? new Date(shown.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }) : null;
   const day = new Date(today + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });

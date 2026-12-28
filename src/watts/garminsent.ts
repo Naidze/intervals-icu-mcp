@@ -1,0 +1,135 @@
+// What Garmin sent for a rider who signed in at Garmin (garminpush.ts), in the shapes the personal key's answers come in:
+// garminDays and garminActivities (garminfill.ts) and garminSnapshot (garminready.ts) use these when there's no key.
+//
+// Differences from a key: Garmin sends only what's new, so nights and resting heart rates from before the connection come
+// from Intervals.icu. HRV comes without Garmin's baseline or status: the usual range is worked out here, as for riders
+// without Garmin (icuready.ts). There's no training load, training effect, recovery time, FTP or heart rate zones.
+
+import { intervals } from "../intervals/api.js";
+import { addDays } from "../util.js";
+import { typeOf } from "./activitytype.js";
+import type { Day, Env } from "../types.js";
+
+export const dayKey = (d: Day) => "watts:gday:" + d;
+const WAKE_SLACK = 45 * 60; // as in garminready.ts, in seconds
+const NORM_MIN = 3;
+const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+const r1 = (v: number) => Math.round(v * 10) / 10;
+const mins = (s: any) => Math.round((s || 0) / 60);
+
+/** The days Garmin sent something for, oldest first: [date, record]. One database query. */
+async function sentRecords(env: Env, oldest: Day, newest: Day): Promise<[Day, any][]> {
+  const days: Day[] = [];
+  for (let d = oldest; d <= newest; d = addDays(d, 1)) days.push(d);
+  const recs = await Promise.all(days.map((d) => env.USERS.get<any>(dayKey(d), "json")));
+  return days.map((d, i): [Day, any] => [d, recs[i]]).filter((x) => x[1]);
+}
+
+/** As garminDays, HRV included. */
+export async function sentDays(env: Env, oldest: Day, newest: Day) {
+  const out: Record<string, any> = {};
+  for (const [d, r] of await sentRecords(env, oldest, newest)) {
+    const x = { bodyBattery: r.stress?.bbHigh, sleepScore: r.sleep?.score, sleepSecs: r.sleep?.secs, restingHR: r.daily?.restingHR, hrv: r.hrv?.avg };
+    const has = Object.entries(x).filter(([, v]) => v != null);
+    if (has.length) out[d] = Object.fromEntries(has);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+const actsOf = (recs: [Day, any][]): any[] => recs.flatMap(([, r]) => Object.values(r.acts || {}));
+
+/** As garminActivities: in the shape of Intervals.icu's. */
+export async function sentActivities(env: Env, oldest: Day, newest: Day) {
+  return actsOf(await sentRecords(env, oldest, newest)).map((a) => {
+    const type = typeOf(String(a.type || "").toLowerCase());
+    return {
+      id: "garmin-" + a.id,
+      garmin: true,
+      name: a.name || null,
+      type,
+      trainer: type === "VirtualRide" || undefined,
+      start_date_local: a.startLocal,
+      moving_time: a.secs || null,
+      elapsed_time: a.secs || null,
+      distance: a.distance ?? null,
+      icu_training_load: null,
+      average_heartrate: a.avgHR || null,
+      max_heartrate: a.maxHR || null,
+    };
+  });
+}
+
+// Body Battery over the last 24 hours, as garminready.ts's bbWindow gives it.
+function battery(recs: [Day, any][], today: Day, sleep: any) {
+  const last2 = recs.filter(([d, r]) => d >= addDays(today, -1) && r.stress?.pts?.length), pts: [number, number][] = last2.flatMap(([, r]) => r.stress.pts);
+  if (!pts.length) return null;
+  const off = last2.at(-1)![1].stress.off || 0, end = pts.at(-1)![0], start = end - 86400, inside = pts.filter((p) => p[0] >= start);
+  const at = (t: number) => Math.round((t - start) / 60);
+  const todays = recs.find(([d]) => d === today)?.[1].stress;
+  const night = sleep?.start ? [sleep.start, sleep.start + (sleep.secs || 0) + (sleep.awake || 0)] : null;
+  const whole = !!todays && (!night || end >= night[1] - WAKE_SLACK);
+  const level = (t: number) => inside.reduce((best, p) => (Math.abs(p[0] - t) < Math.abs(best[0] - t) ? p : best))[1];
+  return {
+    start: (start + off) * 1000,
+    points: inside.map((p) => [at(p[0]), p[1]]),
+    now: pts.at(-1)![1],
+    high: whole ? todays.bbHigh : null,
+    low: Math.min(...inside.map((p) => p[1])),
+    overnight: whole && night && night[0] >= start ? level(night[1]) - level(night[0]) : null,
+    sleep: night && night[1] > start ? [at(night[0]), at(night[1])] : null,
+    ev: [],
+    acts: actsOf(recs).filter((a) => a.start + (a.secs || 0) > start && a.start < end).map((a) => [at(a.start), at(a.start + (a.secs || 0))]),
+    edge: false,
+  };
+}
+
+// Each day's value with its 7-day average, and the norm from the days before the last.
+function series(rows: [Day, number][]) {
+  if (!rows.length) return null;
+  const last = rows.at(-1)!, prior = rows.slice(0, -1).map((x) => x[1]);
+  return {
+    d: last[0],
+    now: Math.round(last[1]),
+    norm: prior.length >= NORM_MIN ? avg(prior) : null,
+    days: rows.map((x, i): [Day, number, number] => [x[0], x[1], r1(avg(rows.slice(0, i + 1).filter((y) => y[0] > addDays(x[0], -7)).map((y) => y[1])))]),
+  };
+}
+
+/** As garminSnapshot. Null until Garmin has sent something for today or yesterday. */
+export async function sentSnapshot(env: Env, rider: any, today: Day, timed = (p: any, f: any) => p.catch(() => f)) {
+  const from = addDays(today, -27);
+  const [recs, wellness] = await Promise.all([sentRecords(env, from, today), timed(intervals(rider.cred, `/athlete/0/wellness?oldest=${from}&newest=${today}`), null)]);
+  if (!recs.some(([d]) => d >= addDays(today, -1))) return null;
+  const garmin = new Map(recs), icu = new Map<Day, any>((Array.isArray(wellness) ? wellness : []).filter((x) => x?.id && x.id <= today).map((x): [Day, any] => [x.id, x]));
+  const days = [...new Set([...icu.keys(), ...garmin.keys()])].sort();
+  const values = (of: (g: any) => any, field: string) => days.map((d): [Day, number] => [d, of(garmin.get(d)) || icu.get(d)?.[field]]).filter((x) => x[1] > 0);
+  const out: any = { date: today, at: new Date().toISOString() };
+
+  const nights = days
+    .map((d) => {
+      const s = garmin.get(d)?.sleep, w = icu.get(d);
+      if (s?.secs) return { d, score: s.score ?? w?.sleepScore ?? null, quality: null, deep: mins(s.deep), light: mins(s.light), rem: mins(s.rem), awake: mins(s.awake), secs: s.secs, need: null };
+      return { d, score: w?.sleepScore ?? null, quality: null, deep: 0, light: 0, rem: 0, awake: 0, secs: w?.sleepSecs || 0, need: null };
+    })
+    .filter((n) => n.secs > 0 && n.d >= addDays(today, -6));
+  if (nights.length) out.sleep = { ...nights.at(-1)!, lastNight: nights.at(-1)!.d === today, nights };
+
+  const bb = battery(recs, today, garmin.get(today)?.sleep);
+  if (bb) out.bb = bb;
+
+  const hrv = series(values((g) => g?.hrv?.avg, "hrv"));
+  if (hrv) out.hrv = { d: hrv.d, last: hrv.now, week: Math.round(hrv.days.at(-1)![2]), lo: hrv.norm && Math.round(hrv.norm * 0.93), hi: hrv.norm && Math.round(hrv.norm * 1.07), status: null, nights: hrv.days };
+
+  const rhr = series(values((g) => g?.daily?.restingHR, "restingHR"));
+  if (rhr) out.rhr = { d: rhr.d, now: rhr.now, norm: rhr.norm && Math.round(rhr.norm), days: rhr.days };
+
+  const st = recs.filter(([d, r]) => d >= addDays(today, -13) && r.daily?.stressAvg != null).map(([d, r]): [Day, number] => [d, r.daily.stressAvg]);
+  if (st.length) {
+    const rolled = st.map((x, i) => [x[0], x[1], r1(avg(st.slice(Math.max(0, i - 2), i + 1).map((y) => y[1])))]);
+    out.stress = { days: rolled, roll: rolled.at(-1)![2] };
+  }
+
+  const vo2 = (sport: string) => recs.filter(([, r]) => r.vo2?.[sport]).map(([d, r]): [Day, number] => [d, r.vo2[sport]]), bike = vo2("bike"), run = vo2("run");
+  if (bike.length || run.length) out.vo2 = { bike: bike.at(-1)?.[1] ?? null, run: run.at(-1)?.[1] ?? null, trend: (bike.length ? bike : run).slice(-12) };
+  return out;
+}
