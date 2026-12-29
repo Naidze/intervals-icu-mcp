@@ -3,8 +3,9 @@
 
 import { apnsReady, isToken } from "./apns.js";
 import type { PushData } from "./apptypes.js";
+import { fcmReady, isFcmToken } from "./fcm.js";
 import { rows } from "./notify.js";
-import { FIRST_KINDS, type Kind, type Message, MORE_KINDS, type PushRecord, REMIND_AT, REMIND_HOURS, addApp, dropDevices, isOn, loadPush, sendAll, updatePush } from "./push.js";
+import { FIRST_KINDS, type Kind, type Message, MORE_KINDS, type Phone, type PushRecord, REMIND_AT, REMIND_HOURS, addApp, dropDevices, isOn, loadPush, sendAll, updatePush } from "./push.js";
 import type { Env } from "../types.js";
 
 export const GROUPS: [string, [Kind, string, string][]][] = [
@@ -56,12 +57,14 @@ export const saveKinds = (env: Env, picked: (k: Kind) => boolean, hour: number) 
 const phone = (rec: PushRecord, sid: string | null) => (sid ? rec.subs.find((s) => s.app && s.sid === sid) : undefined);
 export const phoneValue = (rec: PushRecord, sid: string | null) => (phone(rec, sid) ? kindsOn(rec) : "Off");
 
-export async function pushData(env: Env, sid: string | null, message = ""): Promise<PushData> {
+const ready = (env: Env, app: Phone) => (app === "android" ? fcmReady(env) : apnsReady(env));
+
+export async function pushData(env: Env, sid: string | null, app: Phone, message = ""): Promise<PushData> {
   const rec = await loadPush(env);
   return {
     state: "plan",
     on: !!phone(rec, sid),
-    ready: apnsReady(env),
+    ready: ready(env, app),
     message,
     groups: GROUPS.map(([title, list]) => ({ title, rows: list.map(([id, name, text]) => ({ id, name, text, on: isOn(rec, id), ...(id === "tonight" ? { timed: true as const } : {}) })) })),
     hour: rec.hour ?? REMIND_AT,
@@ -73,29 +76,29 @@ export async function pushData(env: Env, sid: string | null, message = ""): Prom
 }
 
 /** A tap on that screen. Null: this server doesn't know it; a text: why it didn't work. */
-export async function pushTap(env: Env, sid: string | null, o: Record<string, unknown>): Promise<PushData | string | null> {
+export async function pushTap(env: Env, sid: string | null, app: Phone, o: Record<string, unknown>): Promise<PushData | string | null> {
   if (o.do === "on") {
-    if (o.platform !== "ios" || !isToken(o.token) || !sid) return "This phone can't get notifications yet.";
-    if (!apnsReady(env)) return "Notifications in the app aren't set up yet. Try again later.";
-    await addApp(env, o.token, sid);
-    return pushData(env, sid);
+    if (o.platform !== app || !(app === "android" ? isFcmToken : isToken)(o.token) || !sid) return "This phone can't get notifications yet.";
+    if (!ready(env, app)) return "Notifications in the app aren't set up yet. Try again later.";
+    await addApp(env, app, o.token as string, sid);
+    return pushData(env, sid, app);
   }
   if (o.do === "off") {
     await dropDevices(env, (s) => !!s.app && s.sid === sid);
-    return pushData(env, sid);
+    return pushData(env, sid, app);
   }
   if (o.do === "kinds") {
     if (typeof o.on !== "string") return null;
     const on: string[] = o.on.split(",");
     await saveKinds(env, (k) => on.includes(k), Number(o.hour));
-    return pushData(env, sid);
+    return pushData(env, sid, app);
   }
   if (o.do === "test") {
     const sub = phone(await loadPush(env), sid);
     const [out] = sub ? await sendAll(env, [sub], TEST, { ttl: 300, urgent: true }) : ["gone"];
     if (sub && out === "gone") await dropDevices(env, (s) => s.endpoint === sub.endpoint);
     if (out === "gone") return "This phone had stopped listening. Turn notifications on again.";
-    return out === "ok" ? pushData(env, sid, "Sent. It comes in a few seconds.") : "The message didn't get through. Try again in a minute.";
+    return out === "ok" ? pushData(env, sid, app, "Sent. It comes in a few seconds.") : "The message didn't get through. Try again in a minute.";
   }
   return null;
 }

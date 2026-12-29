@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "287565590003",
+    "project_id": "watts-next-29d49",
+    "storage_bucket": "watts-next-29d49.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:287565590003:android:1effda8dd4185bdc0d3686",
+        "android_client_info": {
+          "package_name": "cc.wattsnext.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB8WYVqQRi9lQBseGOON2o5iLn3rHFSp3s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

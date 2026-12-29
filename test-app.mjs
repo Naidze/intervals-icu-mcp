@@ -20,6 +20,7 @@ let who = "i1", events = 200, data = {}; // data: what Intervals.icu has, by a p
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
   if (/^https:\/\/api\.(sandbox\.)?push\.apple\.com\//.test(url)) return apple(url, init);
+  if (/^https:\/\/(oauth2|fcm)\.googleapis\.com\//.test(url)) return google(url, init);
   if (url.endsWith("/api/oauth/token")) return Response.json({ access_token: "tok", scope: "", athlete: { id: who, name: "N" } });
   if (url.endsWith("/athlete/0")) return Response.json({ id: who, name: "N", timezone: "UTC", icu_ftp: 250, sportSettings: [{ types: ["Ride"], ftp: 250 }] });
   if (url.includes("/events")) return init.method === "POST" ? new Response("[]", { status: events }) : Response.json([]);
@@ -28,7 +29,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (/activities|wellness|sport-settings/.test(url)) return Response.json([]);
   return new Response("{}", { status: 404 });
 };
-let apple = null; // stands in for its push service
+let apple = null, google = null; // stand in for their push services
 let waits = [];
 const ask = (path, init = {}) => worker.fetch(new Request(HOME + path, { redirect: "manual", ...init }), env, { waitUntil: (p) => waits.push(p) });
 const settle = async () => { while (waits.length) await Promise.all(waits.splice(0)); };
@@ -820,6 +821,33 @@ const phone = "ab".repeat(32), subs = () => JSON.parse(s.get("watts:push") || "{
   assert(!(await (await ask("/settings", { headers: { cookie } })).text()).includes("apns:"), "the website's card is about browsers");
   assert(!(await me("push", "POST", { do: "off" })).on && !subs().length, "and off");
   await me("push", "POST", { do: "on", platform: "ios", token: phone });
+}
+
+// ---- and on Android ----
+{
+  const had = s.get("watts:push"), t = "fT0:" + "Ab_9-".repeat(28);
+  const droid = async (method, data) => { const x = await ask("/api/v1/push", { method, headers: { authorization: "Bearer " + token, "content-type": "application/json", "x-app": "android" }, ...(data ? { body: JSON.stringify(data) } : {}) }); return { status: x.status, ...(await x.json()) }; };
+  s.delete("watts:push");
+  assert(!(await droid("GET")).ready && (await me("push")).ready && (await droid("POST", { do: "on", platform: "android", token: t })).status === 409 && !subs().length, "Apple's key says nothing about Android");
+  env.FCM_KEY = "not a key file";
+  assert(!(await droid("GET")).ready, "nor does nonsense in Google's");
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  env.FCM_KEY = JSON.stringify({ project_id: "watts-1", client_email: "a@b.c", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
+  assert((await droid("GET")).ready && (await droid("POST", { do: "on", platform: "ios", token: phone })).status === 409 && (await droid("POST", { do: "on", platform: "android", token: "a b" })).status === 409, "only an Android address from an Android phone");
+  assert((await droid("POST", { do: "on", platform: "android", token: t })).on && subs()[0].endpoint === "fcm:" + t && subs()[0].app === "android", "on, its capitals kept");
+  const sent = [];
+  let answer = () => Response.json({ name: "x" });
+  google = (url, init) => (sent.push({ url, ...init }), url.includes("oauth2") ? Response.json({ access_token: "pass", expires_in: 3599 }) : answer());
+  assert((await droid("POST", { do: "test" })).message && (await droid("POST", { do: "test" })).message && sent.length === 3, "sent twice with one pass");
+  const [head, claims, sig] = sent[0].body.get("assertion").split("."), said = JSON.parse(sent[1].body).message;
+  assert(verify("sha256", Buffer.from(head + "." + claims), publicKey, Buffer.from(sig, "base64url")) && JSON.parse(Buffer.from(claims, "base64url")).iss === "a@b.c", "signed with the key");
+  assert(sent[1].url.includes("/projects/watts-1/") && sent[1].headers.authorization === "Bearer pass" && said.token === t && said.data.title === "It works" && JSON.parse(said.data.body).path === "/" && !said.notification && Object.values(said.data).every((x) => typeof x === "string"), "shown by the app itself, with its page to open");
+  answer = () => Response.json({ error: { status: "PERMISSION_DENIED" } }, { status: 403 });
+  assert((await droid("POST", { do: "test" })).status === 409 && subs().length === 1, "turned down: the phone stays");
+  answer = () => Response.json({ error: { status: "NOT_FOUND", details: [{ errorCode: "UNREGISTERED" }] } }, { status: 404 });
+  assert((await droid("POST", { do: "test" })).status === 409 && !subs().length, "the app gone: off the list");
+  delete env.FCM_KEY;
+  s.set("watts:push", had);
 }
 
 // ---- other riders, and signing out ----

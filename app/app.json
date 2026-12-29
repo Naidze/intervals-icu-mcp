@@ -22,6 +22,7 @@
     },
     "android": {
       "package": "cc.wattsnext.app",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#1b7355",
         "foregroundImage": "./assets/icon-android.png"
@@ -40,7 +41,13 @@
         }
       ],
       "expo-web-browser",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon-note.png",
+          "color": "#1f7a5a"
+        }
+      ],
       [
         "expo-audio",
         {
