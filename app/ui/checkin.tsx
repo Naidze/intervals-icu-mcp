@@ -12,10 +12,10 @@ import { SickSwitch } from "./sick";
 import { Spark, Stages } from "./spark";
 
 export function CheckIn({ d, send, busy, trouble }: { trouble: string; d: Pick<TodayData, "ready"> & { workout: unknown }; send: (s: Send) => void; busy: boolean }) {
-  const t = useTheme(), go = useGo(), { checkin: c, stats, reasons, notes, updated } = d.ready;
+  const t = useTheme(), go = useGo(), { checkin: c, stats, reasons, notes, updated, wait } = d.ready;
   const [slept, setSlept] = useState(c.slept);
   useEffect(() => setSlept(c.slept), [c.slept]);
-  const save = (more: object) => send({ do: "checkin", ...(c.feel ? { feel: c.feel } : {}), ...(slept ? { slept } : {}), sick: c.sick ? 1 : 0, ...more });
+  const save = (more: object) => send({ do: "checkin", ...(c.feel ? { feel: c.feel } : {}), ...(slept ? { slept } : {}), sick: c.sick ? 1 : 0, ...(c.wait ? { wait: c.wait } : {}), ...more });
   return (
     <>
       <Section style={{ gap: 8, paddingVertical: 12, marginTop: d.workout ? 0 : 16 }}>
@@ -49,7 +49,7 @@ export function CheckIn({ d, send, busy, trouble }: { trouble: string; d: Pick<T
       {notes.map((n) => <T key={n} kind="small" style={{ marginTop: 8 }}>{n}</T>)}
       <Section style={{ marginTop: 14, paddingVertical: 12, flexDirection: "row", alignItems: "center", gap: 16 }}>
         <T kind="small" style={{ flex: 1 }}>{updated ? `Updated ${updated}. ` : ""}{c.sleeps ? "New training on Intervals.icu?" : "New sleep or HRV data?"}{stats.length ? <T kind="small" color={t.accent} accessibilityRole="link" onPress={() => go("/readiness")} style={{ fontWeight: "600" }}>{" All\u00a0details"}</T> : null}</T>
-        <Button label="Refresh" onPress={() => send({ do: "refresh" })} disabled={busy} />
+        <Button label="Refresh" onPress={() => send({ do: "refresh", ...(wait ? { wait } : {}) })} disabled={busy} />
       </Section>
     </>
   );

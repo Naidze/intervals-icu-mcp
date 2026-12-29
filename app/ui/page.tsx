@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, type ScrollViewInstance, View } from "react-native";
 import type { NoToday } from "../../src/watts/apptypes";
 import { type PageName, usePage } from "../lib/pages";
+import { barScroll, UNDER_BAR } from "../lib/bar";
 import { useTheme } from "../theme";
 import { Blocks } from "./blocks";
 import { Choice } from "./choice";
@@ -27,7 +28,7 @@ export function NumbersPage({ name, title, part, side, tab = false }: { name: Pa
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Trouble text={trouble} onClose={clear} />
-      <ScrollView ref={scroll} stickyHeaderIndices={d?.sides ? [1] : undefined} contentContainerStyle={{ paddingBottom: tab ? 110 : 60 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
+      <ScrollView ref={scroll} onScroll={tab ? barScroll : undefined} scrollEventThrottle={32} stickyHeaderIndices={d?.sides ? [1] : undefined} contentContainerStyle={{ paddingBottom: tab ? UNDER_BAR : 60 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
         {!data ? (
           busy ? <ActivityIndicator style={{ marginTop: 160 }} color={t.muted} /> : <Wait title={title} text="Pull down to try again." />
         ) : !d || !h ? (

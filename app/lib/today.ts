@@ -11,6 +11,7 @@ import { sendNights } from "./health";
 import { keep, kept } from "./kept";
 import { NOT_SAMPLE } from "./plan";
 import { SAMPLE, useSession } from "./session";
+import { during } from "./wait";
 
 const AGAIN_MS = 60000, ASK_MS = 2500, ASKS = 18;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -70,7 +71,7 @@ export function useToday() {
   }, [show, follow]);
 
   const load = useCallback(() => (token && !isSample ? ask(() => sendNights(token).then(() => getToday(token))) : Promise.resolve()), [token, isSample, ask]);
-  const send = useCallback((s: Send) => (isSample ? setTrouble(NOT_SAMPLE) : token ? void ask(async () => { const d = await tap(token, s); changed(); return d; }) : undefined), [token, isSample, ask]);
+  const send = useCallback((s: Send) => (isSample ? setTrouble(NOT_SAMPLE) : token ? void ask(async () => { const d = await during(s, (x) => tap(token, x)); changed(); return d; }) : undefined), [token, isSample, ask]);
 
   useEffect(() => {
     load();

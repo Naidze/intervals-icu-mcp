@@ -11,6 +11,7 @@ import { dayName } from "../lib/days";
 import { useGo } from "../lib/go";
 import { type Sport, useLibrary } from "../lib/library";
 import { pref, setPref, type View as Layout } from "../lib/prefs";
+import { barScroll, UNDER_BAR } from "../lib/bar";
 import { useTheme, zone } from "../theme";
 import { Choice } from "./choice";
 import { Picture } from "./exercise";
@@ -161,8 +162,8 @@ function List({ asTab, sport, onSport, layout, onLayout, day, type: first }: { a
         initialNumToRender={8}
         windowSize={7}
         scrollEventThrottle={64}
-        onScroll={(e) => void (y.current = e.nativeEvent.contentOffset.y)}
-        contentContainerStyle={{ paddingBottom: 110 }}
+        onScroll={(e) => { y.current = e.nativeEvent.contentOffset.y; if (asTab) barScroll(e); }}
+        contentContainerStyle={{ paddingBottom: asTab ? UNDER_BAR : 60 }}
         refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}
         ListHeaderComponent={top}
         ListEmptyComponent={data && data.state !== "plan" ? <View style={{ padding: PAD }}><T kind="note">{data.text}</T></View> : busy ? <ActivityIndicator style={{ marginTop: 80 }} color={t.muted} /> : <Wait title="No answer" text="Pull down to try again." />}

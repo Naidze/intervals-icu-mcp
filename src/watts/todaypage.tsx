@@ -54,6 +54,8 @@ function done(){location.replace('${base}/${after}');}
 export function check(){fetch('${base}/refresh/status?since='+since,{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.json();}).then(function(o){if(o.done)return done();next();}).catch(next);}
 function next(){if(++n>18){document.querySelectorAll('.skw').forEach(function(s){s.remove();});el.textContent="Still working on it. Pull to reload in a minute.";return;}setTimeout(check,2500);}
 setTimeout(check,1500);})();`;
+/** noBody: without a watch there is only training to fetch. */
+export const busyRefresh = (noBody: boolean) => (noBody ? BUSY_REFRESH.map((x) => x.replace("sleep, HRV and rides", "training")) : BUSY_REFRESH);
 const BUSY_REFRESH = ["Refreshing today", "Fetching your latest sleep, HRV and rides…", "Working out your readiness…", "Checking today's ride…", "Writing today's note…"];
 // "Updated 9:41" in the rider's time zone.
 export const timeIn = (iso: string|number|Date, tz: any) => {
@@ -364,7 +366,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
       ) : null}
       {r ? snap || nums.length ? <NightHint r={r} /> : <NightRow r={r} base={base} /> : null}
       {r?.by === "ai" ? <p class="note mt-2 mx-0 mb-0">The AI coach reviewed today and the coming days.</p> : null}
-      <form method="post" action={`${base}/refresh`} class="refresh" data-busy={JSON.stringify(noBody ? BUSY_REFRESH.map((x) => x.replace("sleep, HRV and rides", "training")) : BUSY_REFRESH)}>
+      <form method="post" action={`${base}/refresh`} class="refresh" data-busy={JSON.stringify(busyRefresh(noBody))}>
         <span class="note">
           {r?.at ? `Updated ${timeIn(r.at, athlete?.timezone)}.` : ""} {noBody ? "New training on Intervals.icu?" : "New sleep or HRV data?"}{" "}
           {snap || nums.length ? <a href={`${base}/readiness`}>All details</a> : null}

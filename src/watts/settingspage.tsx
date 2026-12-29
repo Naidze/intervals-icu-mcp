@@ -201,7 +201,7 @@ const atZ = (z: any, p: number) => {
 // here and written to Intervals.icu (hrsync.ts); the zones it had before can be put back. The model saves as it's picked.
 const ZONE_USE = ["Recovery jogs, cool-downs", "Easy and long runs", "Steady, marathon pace", "Threshold, tempo", "VO2max, 5 km pace", "Short fast reps (on pace)", ""];
 const ZONE_USE_3 = ["Easy and long runs", "Steady and threshold", "VO2max, 5 km pace"];
-const BUSY_ZONES = ["Saving your zones", "Working out your zones…", "Updating Intervals.icu…"];
+export const BUSY_ZONES = ["Saving your zones", "Working out your zones…", "Updating Intervals.icu…"];
 export const ZONES_SAID: Record<string, string> = {
   saved: "Saved, in Intervals.icu too. Runs set by heart rate change on your calendar at the next sync, or press Sync now on the Plan page.",
   reset: "Back to your Intervals.icu zones.",
@@ -377,7 +377,7 @@ function SourceCard({ base, source, saved }: { base: string; source: "garmin" | 
 
 // Phone tabs: the four tabs at the bottom of the screen on a phone (the middle one raised); everything else is
 // under More. Each select saves as it changes (saveTabs in index.ts swaps two slots when a page is picked twice).
-const SLOT = ["First tab", "Second tab", "Middle (raised)", "Fourth tab"];
+export const SLOT = ["First tab", "Second tab", "Middle (raised)", "Fourth tab"];
 export const TABS_ABOUT = "The tabs at the bottom of the screen on your phone. More is always last and has every other page, and Settings.";
 export const TABS_SAID: Record<string, string> = { saved: "Saved.", reset: "Back to the default tabs." };
 export const TABS_DEFAULT = { title: "Use the default tabs", sub: `${DEFAULT_TABS.map(tabName).join(", ")}, More.`, button: "Reset" };

@@ -7,6 +7,7 @@ import Svg, { Path } from "react-native-svg";
 import type { PlanData } from "../../../src/watts/apptypes";
 import { useGo } from "../../lib/go";
 import { usePlan } from "../../lib/plan";
+import { barScroll, UNDER_BAR } from "../../lib/bar";
 import { useTheme } from "../../theme";
 import { ActionRow, Button, Flash, Fold, Heading, PAD, Row, T } from "../../ui/parts";
 import { phaseColor, Season } from "../../ui/season";
@@ -26,7 +27,7 @@ export default function PlanScreen() {
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: t.bg }}>
       <Trouble text={trouble} onClose={clear} />
       <Told />
-      <ScrollView contentContainerStyle={{ paddingBottom: 110 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
+      <ScrollView onScroll={barScroll} scrollEventThrottle={32} contentContainerStyle={{ paddingBottom: UNDER_BAR }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
         {!data ? (
           busy ? <ActivityIndicator style={{ marginTop: 160 }} color={t.muted} /> : <Wait title="Plan" text="Pull down to try again." />
         ) : data.state !== "plan" ? (

@@ -373,7 +373,8 @@
      "Great"
     ],
     "sleeps": null
-   }
+   },
+   "wait": "Refreshing today\nFetching your latest sleep, HRV and rides…\nWorking out your readiness…\nChecking today's ride…\nWriting today's note…"
   },
   "workout": {
    "sport": "ride",
@@ -1349,7 +1350,8 @@
      "Great"
     ],
     "sleeps": null
-   }
+   },
+   "wait": "Refreshing today\nFetching your latest sleep, HRV and rides…\nWorking out your readiness…\nChecking today's ride…\nWriting today's note…"
   },
   "workout": {
    "sport": "ride",

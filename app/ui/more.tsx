@@ -3,17 +3,20 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useGo } from "../lib/go";
-import { useBar } from "../lib/tabs";
+import { type Href, useRouter } from "expo-router";
+import { placeOf, useBar } from "../lib/tabs";
 import { useTheme } from "../theme";
 import { T } from "./parts";
 import { PageSign, SIGNED } from "./pagesign";
 
+/** The settings from the start, or at a part. */
+const settings = (at: string): Href => ({ pathname: "/settings-tab", params: { at, n: Date.now() } });
 /** Pulled down this far, or this fast (points a millisecond), it closes. */
 const FAR = 80, FAST = 0.8;
 
-export function More({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const t = useTheme(), go = useGo(), pages = useBar().more.filter((p) => SIGNED[p]), still = useReducedMotion(), { bottom } = useSafeAreaInsets(), { height } = useWindowDimensions();
+/** at: the page that's showing. */
+export function More({ open, at, onClose }: { open: boolean; at: string; onClose: () => void }) {
+  const t = useTheme(), router = useRouter(), pages = useBar().more.filter((p) => SIGNED[p]), still = useReducedMotion(), { bottom } = useSafeAreaInsets(), { height } = useWindowDimensions();
   // shown: still there while it slides away. up: 0 below the screen, 1 in place. pull: how far a finger has it down.
   const [shown, setShown] = useState(open), up = useRef(new Animated.Value(0)).current, pull = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -25,6 +28,7 @@ export function More({ open, onClose }: { open: boolean; onClose: () => void }) 
     move.start(({ finished }) => { if (finished && !open) setShown(false); });
     return () => move.stop();
   }, [open, still]);
+  const go = (to: Href) => { onClose(); router.navigate(to); };
   const close = useRef(onClose);
   close.current = onClose;
   const finger = useRef(PanResponder.create({
@@ -41,13 +45,13 @@ export function More({ open, onClose }: { open: boolean; onClose: () => void }) 
         <View style={[styles.grab, { backgroundColor: t.line }]} />
         <ScrollView bounces={false} style={{ flexGrow: 0 }}>
           {pages.map((p, i) => (
-            <Pressable key={p} onPress={() => { onClose(); go(p); }} accessibilityRole="link" style={({ pressed }) => [styles.row, { borderBottomColor: t.line, borderBottomWidth: i < pages.length - 1 ? 1 : 0 }, pressed && { opacity: 0.6 }]}>
-              <PageSign page={p} size={22} color={t.muted} />
-              <T kind="strong" style={{ flex: 1, fontSize: 16, lineHeight: 24 }}>{SIGNED[p].name}</T>
+            <Pressable key={p} onPress={() => go(p === "/settings" ? settings("") : placeOf(p))} accessibilityRole="link" accessibilityState={{ selected: p === at }} style={({ pressed }) => [styles.row, { borderBottomColor: t.line, borderBottomWidth: i < pages.length - 1 ? 1 : 0 }, pressed && { opacity: 0.6 }]}>
+              <PageSign page={p} size={22} color={p === at ? t.accent : t.muted} />
+              <T kind="strong" color={p === at ? t.accent : undefined} style={{ flex: 1, fontSize: 16, lineHeight: 24 }}>{SIGNED[p].name}</T>
               <T color={t.muted} accessible={false} style={{ fontSize: 20 }}>›</T>
             </Pressable>
           ))}
-          <Pressable onPress={() => { onClose(); go("/settings#tabs"); }} accessibilityRole="link" style={({ pressed }) => [styles.edit, pressed && { opacity: 0.6 }]}>
+          <Pressable onPress={() => go(settings("tabs"))} accessibilityRole="link" style={({ pressed }) => [styles.edit, pressed && { opacity: 0.6 }]}>
             <T kind="note" style={{ fontSize: 14, lineHeight: 21, textDecorationLine: "underline" }}>Change your tabs</T>
           </Pressable>
         </ScrollView>

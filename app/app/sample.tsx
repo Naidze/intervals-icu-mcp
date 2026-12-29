@@ -3,16 +3,19 @@ import { type Href, Redirect, useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
 import { SAMPLE, useSession } from "../lib/session";
 import { PAGES, setTabs } from "../lib/tabs";
+import { during } from "../lib/wait";
 
 export default function Sample() {
-  const { token, look } = useSession(), { moment, to, ask, tabs } = useLocalSearchParams<{ moment?: string; to?: string; ask?: string; tabs?: string }>();
+  const { token, look } = useSession(), { moment, to, ask, tabs, wait } = useLocalSearchParams<{ moment?: string; to?: string; ask?: string; tabs?: string; wait?: string }>();
   useEffect(() => {
     if (!token) look();
     // ?tabs=/workouts,/,/learn,/coach: with those at the bottom.
-    if (token === SAMPLE) setTabs(tabs ? { bar: tabs.split(","), more: [...Object.keys(PAGES).filter((p) => !tabs.split(",").includes(p)), "/settings"] } : null, false);
+    if (token === SAMPLE) setTabs(tabs ? { bar: tabs.split(","), more: Object.keys(PAGES).filter((p) => !tabs.split(",").includes(p)) } : null, false);
+    // ?wait=Refreshing today|Working out your readiness…: the loading screen, for a photo.
+    if (token === SAMPLE && wait) void during({ do: "", wait: wait.replaceAll("|", "\n") }, () => new Promise((r) => setTimeout(r, 9000)));
   }, [token]);
   // Someone who is signed in stays signed in.
   if (token === SAMPLE && to === "coach") return <Redirect href={{ pathname: "/coach", params: ask ? { ask } : {} }} />;
-  if (token === SAMPLE && to && /^(plan|season|notifications|health|about|page\/(today|plan|coach|progress)|settings|more|progress|readiness|profile|library|years|setup|learn|form\/[a-z]+|build\/[a-z0-9-]+|year\/\d{4}|share\/[\d-]{10}|(workout|session|follow)\/[a-z0-9-]+|day\/[\d-]{10})$/.test(to)) return <Redirect href={`/${to}` as Href} />;
+  if (token === SAMPLE && to && /^(plan|season|notifications|health|about|[a-z]+-tab|settings|more|progress|readiness|profile|library|years|setup|learn|form\/[a-z]+|build\/[a-z0-9-]+|year\/\d{4}|share\/[\d-]{10}|(workout|session|follow)\/[a-z0-9-]+|day\/[\d-]{10})$/.test(to)) return <Redirect href={`/${to}` as Href} />;
   return token ? <Redirect href={{ pathname: "/", params: token === SAMPLE && moment ? { moment } : {} }} /> : null;
 }

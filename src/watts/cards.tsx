@@ -46,7 +46,7 @@ export function NightRow({ r, base, back = "" }: { r: any; base: string; back?: 
     </form>
   );
 }
-const BUSY_NIGHT = ["Updating readiness", "Working out your readiness…", "Checking today's ride…", "Writing today's note…"];
+export const BUSY_NIGHT = ["Updating readiness", "Working out your readiness…", "Checking today's ride…", "Writing today's note…"];
 
 // Today, with a Readiness page: only a short line when last night is left out (it changes the score); the row
 // with its button is on the Readiness page (the rider's ask, 2026-12-11).

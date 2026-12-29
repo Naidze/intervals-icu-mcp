@@ -5,9 +5,9 @@ import { SvgXml } from "react-native-svg";
 import type { Field, Send, Setting } from "../../src/watts/apptypes";
 import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
+import { BarPreview } from "./bar";
 import { ActionRow, Button, Chevron, Section, T } from "./parts";
 import { Line, Option } from "./option";
-import { PageSign } from "./pagesign";
 import { Select } from "./select";
 import { still } from "./stills";
 
@@ -59,16 +59,7 @@ function One({ s, first, send, busy, garmin, part }: { s: Setting; first: boolea
     case "row":
       return <Row s={s} first={first} send={send} busy={busy} garmin={garmin} />;
     case "tabs":
-      return (
-        <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", paddingVertical: 10, paddingHorizontal: 4, borderWidth: 1, borderColor: t.line, borderRadius: 12, backgroundColor: t.bg }}>
-          {[...s.of, { page: "more", name: "More" }].map((p) => (
-            <View key={p.page} style={{ flex: 1, minWidth: 0, alignItems: "center", gap: 3 }}>
-              <PageSign page={p.page} size={22} color={t.muted} />
-              <T kind="small" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontSize: 11, lineHeight: 15, fontWeight: "600" }}>{p.name}</T>
-            </View>
-          ))}
-        </View>
-      );
+      return <BarPreview of={s.of} />;
     case "garmin":
       return (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 4 }}>

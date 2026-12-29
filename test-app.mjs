@@ -87,6 +87,7 @@ const w = workoutById(sess().workoutId);
 assert(!r.updating && r.date === today && r.workout.name === w.name && r.off === null && ["morning", "before"].includes(r.moment), "then Today with the workout");
 assert(r.workout.steps.length && r.workout.graph.blocks.length && r.workout.stats.length >= 2 && r.week.days.length === 7 && r.week.days.filter((d) => d.today).length === 1 && r.goal.name, "with its steps, graph, week and goal");
 assert(r.ready.title && r.ready.checkin.feelings.length === 5 && r.ready.checkin.feel === null, "and the check-in, not filled in");
+assert(/^Refreshing today\n/.test(r.ready.wait) && !r.ready.checkin.wait, "what the loading screen says during a refresh; a check-in by the training rules is quick");
 assert(!/[<>]|undefined|NaN|\[object/.test(JSON.stringify(r)), "plain words only");
 assert(/^\d+ steps$/.test(r.workout.hints.steps), "how many steps, on the row that opens");
 
@@ -544,6 +545,7 @@ await settle();
   r = await me("readiness");
   const night = r.blocks.find((b) => b.send?.do === "night");
   assert(r.head.ring.score === 55 && r.blocks[0].kind === "reasons" && !r.blocks[0].of[0].good && night.send.ignore === 1, "a bad night: why, and the offer to leave it out");
+  assert(night.send.wait.startsWith("Updating readiness\n"), "with the lines of the loading screen");
   r = await me("readiness", "POST", night.send);
   assert(r.state === "plan" && r.blocks.find((b) => b.send?.do === "night").send.ignore === 0, "left out, and it can count again");
   assert((await me("readiness", "POST", { do: "dance" })).status === 400, "a tap it doesn't know is refused");

@@ -9,6 +9,7 @@ import { change, getAbout, getDay, getExercise, getHealth, getPlan, getPush, get
 import { changed, changes } from "./changes";
 import { keep, kept } from "./kept";
 import { SAMPLE, useSession } from "./session";
+import { during } from "./wait";
 
 const AGAIN_MS = 60000;
 const samples = sample as unknown as { plan: PlanData; days: Record<string, DayData>; season: Record<string, SeasonData> };
@@ -49,7 +50,7 @@ export function useAsked<T extends { state: string }>(first: () => T | null, get
     const x = await ask(() => now.current.get(token));
     if (x) now.current.got?.(x, token, () => void ask(() => now.current.get(token)));
   }, [token, isSample, ask]);
-  const send = useCallback(async (s: Send) => (isSample ? (setTrouble(NOT_SAMPLE), null) : token ? ask(() => now.current.post(token, s), true) : null), [token, isSample, ask]);
+  const send = useCallback(async (s: Send) => (isSample ? (setTrouble(NOT_SAMPLE), null) : token ? ask(() => during(s, (x) => now.current.post(token, x)), true) : null), [token, isSample, ask]);
   useFocusEffect(useCallback(() => {
     if ((!lasts && seen.current !== changes()) || Date.now() - at.current > (lasts || AGAIN_MS)) load();
   }, [load, lasts]));

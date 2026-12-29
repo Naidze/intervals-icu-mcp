@@ -24,6 +24,7 @@ const dShort = (d: Day) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB"
 const dDay = (d: Day) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /** The best power of every ride in the last half year, as a profile. Throws when Intervals.icu doesn't answer. */
+export const BUSY_FOCUS = ["Updating your plan", "Changing the key sessions…", "Updating your Intervals.icu calendar…"];
 export async function loadProfile(owner: any, athlete: any, today: Day, ms = 10000): Promise<Profile | null> {
   const path = `/athlete/0/activity-power-curves?oldest=${addDays(today, -PROFILE_DAYS)}&newest=${today}&type=Ride&secs=${SECS.join(",")}`;
   return riderProfile(await withTimeout(intervals(owner.cred, path), ms, "power"), athlete?.ftp, today, athlete?.sex);
@@ -252,7 +253,7 @@ function PlanCard({ base, of }: { base: string; of: FocusPart | null }) {
         ) : null}
         {of.note ? <p class={of.lead ? "note" : "note m-0"}>{of.note}</p> : null}
         {of.forms.map((f) => (
-          <form method="post" action={`${base}/profile`} class="cardfoot" data-busy={JSON.stringify(["Updating your plan", "Changing the key sessions…", "Updating your Intervals.icu calendar…"])}>
+          <form method="post" action={`${base}/profile`} class="cardfoot" data-busy={JSON.stringify(BUSY_FOCUS)}>
             <input type="hidden" name="focus" value={f.id} />
             <span>{f.text}</span>
             <button class={f.id ? "small" : "ghost small"} type="submit">
