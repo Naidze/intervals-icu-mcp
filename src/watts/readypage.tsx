@@ -360,7 +360,7 @@ export function lineFrame(rows: any[], { band = null, unit = "", name = "", avgN
     values: rows.filter((r) => r[1] != null).map((r) => ({ d: r[0] as string, x: x(r[0]), y: y(r[1]) })),
     average: linePieces(rows.filter((r) => r[2] != null).map((r) => ({ d: r[0] as string, x: x(r[0]), y: y(r[2]) }))),
     now: rows[n - 1][1] == null ? null : { x: x(rows[n - 1][0]), y: y(rows[n - 1][1]) },
-    hover: rows.map((r) => ({ x: x(r[0]), t: dShort(r[0]), r: [[name, r[1] == null ? "–" : `${Math.round(r[1])}${unit}`, "z3"], ...(avgName && r[2] != null ? [[avgName, `${Math.round(r[2])}${unit}`, "z1"]] : []), ...(band && r[3] != null ? [["Normal range", `${r[3]}–${r[4]}${unit}`, "pf-none"]] : [])] })),
+    hover: rows.map((r) => ({ x: x(r[0]), t: dShort(r[0]), r: [[name, r[1] == null ? "–" : `${Math.round(r[1])}${unit}`, "z3"], ...(avgName && r[2] != null ? [[avgName, `${Math.round(r[2])}${unit}`, "z1"]] : []), ...(band && r[3] != null ? [["Baseline", `${r[3]}–${r[4]}${unit}`, "pf-none"]] : [])] })),
   };
 }
 function LineChart({ rows, cls = "", ...o }: { rows: any[] } & LineOpts) {
@@ -451,7 +451,7 @@ const formRow = (form: any, date: string): ReadyRow[] =>
         parts: [{ line: form.days, opts: { cls: "loadline", to: date, label: "Form, last 4 weeks", name: "Form" } }, { note: "Fitness minus fatigue, from your training load. Below −20 lowers readiness; above +5 you're fresh." }],
       }]
     : [];
-const band = (h: any): LineOpts => ({ band: h.lo && h.hi ? [h.lo, h.hi] : null, bandLabel: `Your normal ${h.lo}–${h.hi} ms` });
+const band = (h: any): LineOpts => ({ band: h.lo && h.hi ? [h.lo, h.hi] : null, bandLabel: `Your baseline ${h.lo}–${h.hi} ms` });
 
 /** The rows from Garmin's snapshot. */
 export function snapRows(snap: any): ReadyRow[] {
@@ -467,7 +467,7 @@ export function snapRows(snap: any): ReadyRow[] {
     hrv
       ? row("hrv", "HRV", hrv.d >= addDays(to, -1) ? hrvSub(hrv) : lastOn(hrv.d), [
           { line: hrv.nights, opts: { ...band(hrv), cls: "dots", to, label: "Overnight HRV, last 4 weeks", unit: " ms", name: "Last night", avgName: "7-day avg" } },
-          { note: "Dots = each night's average, dashed = 7-day average, green band = your normal range, worked out each day from the 60 days before. Garmin doesn't share its own baseline, so it can differ by a few ms. A night below the band lowers today's readiness, even when the 7-day average is fine." },
+          { note: "Dots = each night's average, dashed = 7-day average, green band = your baseline, worked out each day from the 60 days before. Garmin doesn't share its own, so it can differ by a few ms. A night below the band lowers today's readiness, even when the 7-day average is fine." },
         ])
       : row("hrv", "HRV", "No data yet"),
     rhr
@@ -537,7 +537,7 @@ export function icuRows(icu: any): ReadyRow[] {
     ...(hrv
       ? [row("hrv", "HRV", hrv.d === to ? hrvSub(icuHrv(hrv)) : lastOn(hrv.d), [
           { line: hrv.days, opts: { ...band(hrv), cls: "dots", to, label: "HRV, last 4 weeks", unit: " ms", name: "HRV", avgName: "7-day avg" } },
-          { note: `Dots = each day, dashed = 7-day average${hrv.lo ? ", green band = your normal range, worked out each day from the 60 days before. A night below the band lowers readiness, even when the 7-day average is fine" : ""}.` },
+          { note: `Dots = each day, dashed = 7-day average${hrv.lo ? ", green band = your baseline, worked out each day from the 60 days before. A night below the band lowers readiness, even when the 7-day average is fine" : ""}.` },
         ])]
       : missing("hrv", "HRV")),
     ...(rhr

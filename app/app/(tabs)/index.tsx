@@ -119,11 +119,11 @@ function Day({ d, moment, go, toTop, send, busy, updating, trouble }: { trouble:
         <Pressable onPress={() => go(w.done ? "after" : "before")} accessibilityRole="button" style={({ pressed }) => ({ marginTop: 24, opacity: pressed ? 0.6 : 1 })}>
           <Section style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
             <View style={{ flex: 1 }}>
-              <T kind="small">{w.done ? "Done today" : "Today"}</T>
-              <View style={{ flexDirection: "row", gap: 5 }}><SportSign s={w.sport} color={t.ink} size={19} /><T kind="strong" style={{ flexShrink: 1, fontWeight: "700" }}>{w.name}</T></View>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}><SportSign s={w.sport} color={t.accent} size={20} /><T kind="small">{w.done ? "Done today" : "Today"}</T></View>
+              <T kind="strong" style={{ fontWeight: "700" }}>{w.name}</T>
               <T kind="small">{w.summary}</T>
             </View>
-            <View style={{ width: "44%" }}><Graph g={w.graph} height={48} small label="" /></View>
+            <View style={{ width: "32%" }}><Graph g={w.graph} height={48} small label="" /></View>
           </Section>
         </Pressable>
       ) : null}
