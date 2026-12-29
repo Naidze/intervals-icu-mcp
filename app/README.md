@@ -42,6 +42,9 @@ the notifications. Android needs Google's service and doesn't have them yet.
   Choose the Release scheme and your iPhone, then press Run.
 - TestFlight, so the iPhone needs no cable: `TEAM=<team id> app/tools/testflight.sh` on that Mac sends a build. It shows in the TestFlight app
   some minutes later and works for 90 days. The app says it has no encryption of its own (`ITSAppUsesNonExemptEncryption`): it only uses https.
+  Write what's new under "Next" in `app/CHANGELOG.md` first: it goes along as TestFlight's "What to Test". That needs an App Store Connect API key on
+  the Mac: App Store Connect, Users and Access, Integrations, Team Keys, access App Manager. The downloaded file goes in
+  `~/.appstoreconnect/private_keys`, with the Issuer ID from that page in a file named `issuer` beside it.
 - Android: take `watts-next.apk` from the newest full run of the "app" workflow on GitHub.
 
 `react-native-reanimated`, `-worklets` and `-gesture-handler` aren't used by the app's own code. expo-router brings them along, and they are
