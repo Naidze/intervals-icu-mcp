@@ -12,6 +12,7 @@ import { useTheme } from "../../theme";
 import { CheckIn } from "../../ui/checkin";
 import { Daily } from "../../ui/daily";
 import { useGo } from "../../lib/go";
+import { Gate, GREEN } from "../../ui/gate";
 import { Graph, HeroGraph, Legend } from "../../ui/graph";
 import { Button, Card, Flash, Fold, PAD, Row, Section, T } from "../../ui/parts";
 import { Ring } from "../../ui/ring";
@@ -36,6 +37,7 @@ export default function Today() {
   const t = useTheme(), { day, setDay, busy, updating, trouble, clear, load, send, isSample } = useToday();
   const asked = useLocalSearchParams<{ moment?: Moment | "daily" }>().moment;
   const [pulled, setPulled] = useState(false), scroll = useRef<ScrollViewInstance>(null), y = useRef(0), above = useRef(0);
+  const gate = day && "gate" in day ? day.gate : undefined;
   // The rider's own pick holds until the day itself moves on (a ride came in, a new day).
   const plan = day?.state === "plan" ? day : null, key = plan ? plan.date + plan.moment : "";
   const [pick, setPick] = useState<{ key: string; to: Moment } | null>(null);
@@ -66,17 +68,19 @@ export default function Today() {
   };
 
   return (
-    <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: t.bg }}>
+    <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: gate ? GREEN : t.bg }}>
       <Trouble text={trouble} onClose={clear} />
       <Told />
       <Scrolls>
-      <ScrollView ref={scroll} stickyHeaderIndices={moment ? [1] : undefined} onScroll={(e) => { y.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} contentContainerStyle={{ paddingBottom: UNDER_BAR }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
+      <ScrollView ref={scroll} style={{ backgroundColor: t.bg }} stickyHeaderIndices={moment ? [1] : undefined} onScroll={(e) => { y.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} contentContainerStyle={{ paddingBottom: UNDER_BAR }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
         {!day ? (
           busy ? <ActivityIndicator style={{ marginTop: 160 }} color={t.muted} /> : <Wait title="Today" text="Pull down to try again." />
         ) : day.state === "daily" ? (
           <Daily d={day} send={send} busy={busy} trouble={trouble} />
         ) : day.state === "none" ? (
           <Without of={day} title="No plan yet" />
+        ) : day.state !== "plan" && gate ? (
+          <Gate key={day.state} of={gate} onNext={load} busy={busy} />
         ) : day.state !== "plan" ? (
           <Wait title={day.state === "waiting" ? "Almost there" : "One more step"} text={"text" in day ? day.text : ""}>
             <Button main label="Open watts-next.cc" onPress={() => Linking.openURL(SITE)} />

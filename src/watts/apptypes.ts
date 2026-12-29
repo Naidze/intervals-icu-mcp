@@ -164,6 +164,22 @@ export interface NoToday {
   /** Without a plan: the ways to start, as on the website's first page. */
   start?: { title: string; text: string; ways: { bold: string; text: string; button: string; open: string }[]; /** A new rider: what to set up first. */ card?: AppCard };
   tabs?: BarTabs;
+  /** Not let in yet: what to agree to, or that they're on the list. Sent back to POST gate (gate.ts). */
+  gate?: Gate;
+}
+export interface Gate {
+  title: string;
+  text: string;
+  uses?: { name: string; text: string }[];
+  question?: string;
+  /** All of them have to be ticked. */
+  boxes?: { id: string; text: string }[];
+  button: string;
+  note?: string;
+  links?: { text: string; open: string }[];
+  /** Where to tell them they're in; "" when there's none. */
+  mail?: { title: string; email: string; note: string };
+  remove: { title: string; text: string; button: string; ask: string };
 }
 
 // ---------- what Today asks or tells beside the day itself ----------

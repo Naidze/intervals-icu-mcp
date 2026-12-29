@@ -4,6 +4,7 @@
 //   DELETE /api/v1/session signs this phone out
 //   GET  /api/v1/today     Today (todaydata.ts), the day's suggestion without a plan (suggestdata.ts, state "daily"), or why there is none:
 //                          {state: "consent" | "waiting" | "none"}
+//   POST /api/v1/gate      a new rider's way in: agreeing, the address for "You're in", deleting it all (gate.ts)
 //   POST /api/v1/today     a tap: {do: ...} (below) → Today as it is then
 //   GET  /api/v1/plan      the plan and its weeks (plandata.ts)
 //   POST /api/v1/plan      {do: "sync" | "undo" | "daily", ai} → the plan as it is then
@@ -124,10 +125,8 @@ export const json = (data: unknown, status = 200) => Response.json(data, { statu
 /** Why there's no screen to show; the app says `text` with a way to the website. */
 const no = (state: string, text: string, status: number) => json({ state, text }, status);
 export const signedOut = () => no("signedout", "Sign in to see your training.", 401);
-export const needsConsent = () => no("consent", "Before you start, read and agree to the terms on the website. Then come back here.", 403);
-export const isWaiting = () => no("waiting", "You're on the list. You can start as soon as you're let in.", 403);
 
-async function body(request: Request): Promise<Record<string, unknown>> {
+export async function body(request: Request): Promise<Record<string, unknown>> {
   const o = await request.json().catch(() => null);
   if (!o || typeof o !== "object" || Array.isArray(o)) throw new BadRequest("not JSON");
   return o as Record<string, unknown>;

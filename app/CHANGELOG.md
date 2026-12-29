@@ -2,6 +2,9 @@
 
 `app/tools/testflight.sh` sends "Next" to TestFlight with the build ("What to Test"). After that, "Next" gets the build's number here.
 
+## Next
+- New riders agree to how their data is used right in the app, and see there that they're on the list.
+
 ## 202612290858
 - When you open a section and another one closes above it, the page now scrolls so you see the one you opened.
 

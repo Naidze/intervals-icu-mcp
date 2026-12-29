@@ -829,6 +829,23 @@ const c2 = new URL((await signIn(sha(v2))).headers.get("location")).searchParams
 const other = app((await app()("session", "POST", { code: c2, verifier: v2 })).token);
 r = await other("today");
 assert(r.status === 403 && r.state === "consent", "a new rider agrees to the terms first");
+{
+  const g = r.gate;
+  assert(g.boxes.length === 3 && g.uses.some((u) => u.text.includes("Cloudflare")) && g.links[0].open === "/terms", "with what it uses, what for and which AI companies get it");
+  r = await other("gate", "POST", { do: "agree", health: "1", terms: "1" });
+  assert(r.status === 400 && r.error.includes("all three") && (await other("plan")).state === "consent", "one box missing: nothing is saved");
+  r = await other("gate", "POST", { do: "agree", health: "1", ai: "1", terms: "1" });
+  assert(r.state === "waiting" && r.gate.remove.text.includes("your request"), "agreed: on the list");
+  assert((await other("today")).state === "waiting" && (await other("settings")).status === 403, "and nothing else opens until they're let in");
+  assert((await other("gate", "POST", { do: "agree" })).state === "waiting", "agreeing twice changes nothing");
+  env.RESEND_API_KEY = "re_test";
+  assert((await other("gate", "POST", { do: "email", email: "nope" })).status === 400, "an address that can't be right");
+  r = await other("gate", "POST", { do: "email", email: "new@example.com" });
+  assert(r.gate.mail.email === "new@example.com" && (await other("today")).gate.mail.email === "new@example.com", "where to tell them they're in");
+  assert(!(await other("gate", "POST", { do: "email", email: "" })).gate.mail.email, "and taken back");
+  delete env.RESEND_API_KEY;
+  assert((await other("gate", "POST", { do: "delete" })).state === "left" && (await other("today")).status === 401, "or they leave, and everything about them goes");
+}
 r = await me("session", "DELETE");
 assert(r.ok && (await me("today")).status === 401, "signed out: the token is no good any more");
 assert(!subs().length, "and the phone gets no more messages");
