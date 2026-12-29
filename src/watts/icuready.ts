@@ -6,6 +6,7 @@
 // once. ready: the score for a rider without a plan (with one, it's on the plan).
 
 import { addDays } from "../util.js";
+import { hrvOf } from "./hrv.js";
 import { getQuiet, putQuiet, steady } from "./kvquiet.js";
 import type { Signal } from "./apple.js";
 import type { Day, Env } from "../types.js";
@@ -44,7 +45,8 @@ export function formOf(list: any[]) {
 
 // days: Intervals.icu's wellness records up to today, oldest first. Null when there is nothing to show.
 // apple: which of them are Apple Health's (apple.ts).
-export function icuSnapshot(days: any, today: Day, ready: any = null, apple: Signal[] = []) {
+// older: HRV of the nights before those 28 days, for its range (hrv.ts).
+export function icuSnapshot(days: any, today: Day, ready: any = null, apple: Signal[] = [], older: number[] = []) {
   const list = (Array.isArray(days) ? days : []).filter((x) => x?.id && x.id <= today && x.id >= addDays(today, -28));
   const out: any = { date: today, at: new Date().toISOString() };
 
@@ -53,10 +55,8 @@ export function icuSnapshot(days: any, today: Day, ready: any = null, apple: Sig
     const last = nights[nights.length - 1];
     out.sleep = { ...last, lastNight: last.d === today, nights };
   }
-  // The range is what readiness() leaves alone: 7% either side of the norm (off: below or above it, unrounded).
-  const hrv = series(list, "hrv");
-  const raw = hrv ? list.find((x) => x.id === hrv.d).hrv : 0;
-  if (hrv) out.hrv = { ...hrv, norm: hrv.norm && Math.round(hrv.norm), lo: hrv.norm && Math.round(hrv.norm * 0.93), hi: hrv.norm && Math.round(hrv.norm * 1.07), pct: hrv.norm && Math.round((raw / hrv.norm - 1) * 100), off: !hrv.norm ? 0 : raw / hrv.norm <= 0.93 ? -1 : raw / hrv.norm >= 1.07 ? 1 : 0 };
+  const hrv = hrvOf(list.filter((x) => pos(x.hrv) != null).map((x) => [x.id, x.hrv]), older);
+  if (hrv) out.hrv = { d: hrv.d, last: hrv.last, week: hrv.week, lo: hrv.lo, hi: hrv.hi, days: hrv.days };
   const rhr = series(list, "restingHR");
   if (rhr) out.rhr = { ...rhr, norm: rhr.norm && Math.round(rhr.norm) };
 

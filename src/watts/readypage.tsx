@@ -9,7 +9,8 @@ import { addDays } from "../util.js";
 import { Hover } from "./graph.js";
 import { ActRow, OPEN_JS, wattsPage } from "./layout.js";
 import { SLEEP_LOW } from "./adapt.js";
-import { STRESS_HIGH, hrvVerdict } from "./garminready.js";
+import { STRESS_HIGH } from "./garminready.js";
+import { hrvVerdict } from "./hrv.js";
 import { NightRow, ReadyRing } from "./cards.js";
 import { GARMIN_PART, GarminBy } from "./garmincredit.js";
 import { Fold, Hero, HeroStats } from "./pageparts.js";
@@ -26,7 +27,7 @@ const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCa
 
 export const BAND_WORD: Record<string, string> = { go: "Ready to train", ease: "Take it easier", rest: "Rest today" };
 export const stressWord = (v: number | null | undefined) => (v == null ? "" : v <= 25 ? "Low" : v <= 50 ? "Medium" : "High");
-const hrvWord = (h: any) => cap(hrvVerdict(h)?.text || "");
+const hrvSub = (h: any) => `${cap(hrvVerdict(h)?.text || "") || "Too few nights to compare"}${h.week ? `, average ${h.week}` : ""}`;
 // Days from a to b (YYYY-MM-DD).
 const dayGap = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 // One value per day for the n days up to `to`, null where there's no row: [[date, value, ...]] by date, so missing
@@ -439,9 +440,9 @@ export function snapRows(snap: any): ReadyRow[] {
     // Last night's stages stand in the place of the tiny graph.
     night ? { ...night, g: undefined, line: undefined, ...(sleep.lastNight && staged(sleep) ? { stages: sleep } : {}) } : row("sleep", "Sleep", "No data yet"),
     hrv
-      ? row("hrv", "HRV", hrv.d >= addDays(to, -1) ? `${hrvWord(hrv) || "Too few nights to compare"}${hrv.week ? `, average ${hrv.week}` : ""}` : lastOn(hrv.d), [
+      ? row("hrv", "HRV", hrv.d >= addDays(to, -1) ? hrvSub(hrv) : lastOn(hrv.d), [
           { line: hrv.nights, opts: { ...band(hrv), cls: "dots", to, label: "Overnight HRV, last 4 weeks", unit: " ms", name: "Last night", avgName: "7-day avg" } },
-          { note: "Dots = each night's average, dashed = 7-day average, green band = within 7% of your 4-week average. A night below it lowers today's readiness, even when the 7-day average is fine." },
+          { note: "Dots = each night's average, dashed = 7-day average, green band = your normal range, worked out from your last 60 days. Garmin doesn't share its own baseline, so it can differ by a few ms. A night below the band lowers today's readiness, even when the 7-day average is fine." },
         ])
       : row("hrv", "HRV", "No data yet"),
     rhr
@@ -477,9 +478,9 @@ function Rows({ rows, to }: { rows: ReadyRow[]; to: string }) {
 }
 
 // ---------- without Garmin: what Intervals.icu has ----------
-const signedPct = (p: number) => `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p)}%`;
 // The verdicts follow readiness() (adapt.ts): what lowers the score there gets the orange dot here.
-const icuHrvWord = (h: any) => (h.norm == null ? "No norm yet" : h.off < 0 ? `${signedPct(h.pct)} on your ${h.norm}` : h.off > 0 ? `${signedPct(h.pct)}, above your ${h.norm}` : `Normal, average ${h.norm}`);
+// (Numbers saved before 2026-12-29 have only `now`.)
+const icuHrv = (h: any) => ({ ...h, last: h.last ?? h.now });
 const SHORT_NIGHT = 6.5 * 3600;
 const shortNight = (s: any) => (s.score != null && s.score < SLEEP_LOW) || (s.secs != null && s.secs < SHORT_NIGHT);
 type Stat = { id: string; kl: string; v: string; u: string; t: string; g?: Child; cls?: string; line?: [number, number][][]; stages?: number[] };
@@ -495,7 +496,7 @@ export function icuStats(icu: any): Stat[] {
     s?.lastNight
       ? { id: "sleep", kl: scored ? "Sleep score" : "Sleep", v: scored ? String(s.score) : hm(s.secs / 60), u: "", t: shortNight(s) ? "bad" : "good", ...trend(byDay(s.nights.map((n: any) => [n.d, scored ? n.score : n.secs]), date), "bbs") }
       : none("sleep", "Sleep"),
-    hrv?.d === date ? { id: "hrv", kl: "HRV", v: String(hrv.now), u: "ms", t: hrv.norm == null ? "" : hrv.off < 0 ? "bad" : "good", ...trend(byDay(hrv.days, date), "hrvs") } : none("hrv", "HRV"),
+    hrv?.d === date ? { id: "hrv", kl: "HRV", v: String(icuHrv(hrv).last), u: "ms", t: hrvVerdict(icuHrv(hrv))?.tone || "", ...trend(byDay(hrv.days, date), "hrvs") } : none("hrv", "HRV"),
     rhr?.d === date ? { id: "rhr", kl: "Resting HR", v: String(rhr.now), u: "bpm", t: rhr.norm == null ? "" : rhr.now - rhr.norm >= 4 ? "bad" : "good", ...trend(byDay(rhr.days, date), "rhrs") } : none("rhr", "Resting HR"),
   ];
 }
@@ -509,9 +510,9 @@ export function icuRows(icu: any): ReadyRow[] {
       ? [row("sleep", "Sleep", !sleep.lastNight ? lastOn(sleep.d) : sleep.score != null && sleep.secs ? hm(sleep.secs / 60) : "Last night", week.length ? [{ title: "Last 7 nights" }, { week }, { note: `Bar height = hours of sleep${week.some((n: any) => n.score != null) ? ", number on top = that night's sleep score" : ""}. Under 6 h 30 lowers readiness.` }] : [])]
       : missing("sleep", "Sleep")),
     ...(hrv
-      ? [row("hrv", "HRV", hrv.d === to ? icuHrvWord(hrv) : lastOn(hrv.d), [
+      ? [row("hrv", "HRV", hrv.d === to ? hrvSub(icuHrv(hrv)) : lastOn(hrv.d), [
           { line: hrv.days, opts: { ...band(hrv), cls: "dots", to, label: "HRV, last 4 weeks", unit: " ms", name: "HRV", avgName: "7-day avg" } },
-          { note: `Dots = each day, dashed = 7-day average${hrv.lo ? ", green band = within 7% of your 4-week average. Below it lowers readiness" : ""}.` },
+          { note: `Dots = each day, dashed = 7-day average${hrv.lo ? ", green band = your normal range, worked out from your last 60 days. A night below the band lowers readiness, even when the 7-day average is fine" : ""}.` },
         ])]
       : missing("hrv", "HRV")),
     ...(rhr
@@ -538,7 +539,8 @@ function readyLead(snap: any, r: any) {
 const icuLead = (icu: any) => {
   const { sleep: s, hrv, date } = icu, out: string[] = [];
   if (s?.lastNight) out.push(s.score != null ? (s.score >= 80 ? "slept well" : s.score >= SLEEP_LOW ? "slept okay" : "slept badly") : `slept ${hm(s.secs / 60)}`);
-  if (hrv?.d === date && hrv.norm != null) out.push(hrv.off < 0 ? "HRV below your norm" : hrv.off > 0 ? "HRV above your norm" : "HRV normal");
+  const v = hrv?.d === date && hrvVerdict(icuHrv(hrv));
+  if (v) out.push(`HRV ${v.text}`);
   return out.length ? out[0].charAt(0).toUpperCase() + out.join(", ").slice(1) + "." : "";
 };
 // Reasons a row below already shows; the ones that lowered the score are always named.
@@ -568,7 +570,7 @@ export const bbStats = (bb: any): [string, string, boolean][] => [
 ];
 export const BB_LATE = "Your watch hasn't sent all of last night's Body Battery yet, so it doesn't count in readiness for now.";
 export const icuAbout = (icu: any, key: boolean) =>
-  (icu?.apple ? `${appleWords(icu.apple)} Your form${icu.apple.length < 3 ? " and the rest" : ""} comes from Intervals.icu. Your norm is the average of the 4 weeks before.` : bodyIn(icu) ? "They come from Intervals.icu: whatever your watch, ring or app sends there. Your norm is the average of the 4 weeks before." : "The score starts from your check-in. Your form, from Intervals.icu, and hard or strength days before it count too.") + (key ? " Garmin itself has nothing for today yet." : "");
+  (icu?.apple ? `${appleWords(icu.apple)} Your form${icu.apple.length < 3 ? " and the rest" : ""} comes from Intervals.icu. Your resting HR norm is the average of the 4 weeks before.` : bodyIn(icu) ? "They come from Intervals.icu: whatever your watch, ring or app sends there. Your resting HR norm is the average of the 4 weeks before." : "The score starts from your check-in. Your form, from Intervals.icu, and hard or strength days before it count too.") + (key ? " Garmin itself has nothing for today yet." : "");
 /** Offered to riders whose numbers come from Intervals.icu alone. */
 export const USE_GARMIN = { title: "Use a Garmin?", sub: "Connect it to add Body Battery, sleep stages and stress.", button: "Connect" };
 export const offersGarmin = (env: Env, owner: any, athlete: any) => !usesGarmin(owner) && garminOffered(env, owner) && !noNights(athlete);

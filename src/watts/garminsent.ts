@@ -2,12 +2,13 @@
 // garminActivities (garminfill.ts) and garminSnapshot (garminready.ts).
 //
 // Garmin sends only what's new, so nights and resting heart rates from before the connection come
-// from Intervals.icu. HRV comes without Garmin's baseline or status: the usual range is worked out here, as for riders
-// without Garmin (icuready.ts). There's no training load, training effect, recovery time, FTP or heart rate zones; form
-// (fitness minus fatigue) comes from Intervals.icu.
+// from Intervals.icu. HRV comes without Garmin's baseline or status: the usual range is worked out here (hrv.ts).
+// There's no training load, training effect, recovery time, FTP or heart rate zones; form (fitness minus fatigue) comes
+// from Intervals.icu.
 
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
+import { HRV_DAYS, hrvOf, olderHrv } from "./hrv.js";
 import { formOf } from "./icuready.js";
 import { nightGap } from "./night.js";
 import { typeOf } from "./activitytype.js";
@@ -108,10 +109,10 @@ const wornDay = (d: any) => ({
 
 /** Everything for `today`, condensed. Null until Garmin has sent something for today or yesterday. */
 export async function sentSnapshot(env: Env, rider: any, today: Day, timed = (p: any, f: any) => p.catch(() => f)) {
-  const from = addDays(today, -27);
-  const [recs, wellness] = await Promise.all([sentRecords(env, from, today), timed(intervals(rider.cred, `/athlete/0/wellness?oldest=${from}&newest=${today}`), null)]);
+  const from = addDays(today, -27), hrvFrom = addDays(today, 1 - HRV_DAYS);
+  const [recs, wellness] = await Promise.all([sentRecords(env, from, today), timed(intervals(rider.cred, `/athlete/0/wellness?oldest=${hrvFrom}&newest=${today}`), null)]);
   if (!recs.some(([d]) => d >= addDays(today, -1))) return null;
-  const garmin = new Map(recs), icu = new Map<Day, any>((Array.isArray(wellness) ? wellness : []).filter((x) => x?.id && x.id <= today).map((x): [Day, any] => [x.id, x]));
+  const garmin = new Map(recs), all = (Array.isArray(wellness) ? wellness : []).filter((x) => x?.id && x.id <= today), icu = new Map<Day, any>(all.filter((x) => x.id >= from).map((x): [Day, any] => [x.id, x]));
   const days = [...new Set([...icu.keys(), ...garmin.keys()])].sort();
   const values = (of: (g: any) => any, field: string) => days.map((d): [Day, number] => [d, of(garmin.get(d)) || icu.get(d)?.[field]]).filter((x) => x[1] > 0);
   const out: any = { date: today, at: new Date().toISOString() };
@@ -128,8 +129,9 @@ export async function sentSnapshot(env: Env, rider: any, today: Day, timed = (p:
   const bb = battery(recs, today, garmin.get(today)?.sleep);
   if (bb) out.bb = bb;
 
-  const hrv = series(values((g) => g?.hrv?.avg, "hrv"));
-  if (hrv) out.hrv = { d: hrv.d, last: hrv.now, week: Math.round(hrv.days.at(-1)![2]), lo: hrv.norm && Math.round(hrv.norm * 0.93), hi: hrv.norm && Math.round(hrv.norm * 1.07), status: null, nights: hrv.days };
+  // The range needs more nights than the four weeks shown: the older ones are Intervals.icu's.
+  const hrv = hrvOf(values((g) => g?.hrv?.avg, "hrv"), olderHrv(all, from));
+  if (hrv) out.hrv = { d: hrv.d, last: hrv.last, week: hrv.week, lo: hrv.lo, hi: hrv.hi, status: null, nights: hrv.days };
 
   const rhr = series(values((g) => g?.daily?.restingHR, "restingHR"));
   if (rhr) out.rhr = { d: rhr.d, now: rhr.now, norm: rhr.norm && Math.round(rhr.norm), days: rhr.days };

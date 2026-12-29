@@ -15,6 +15,7 @@ import { goesByHr, libraryFor, workoutById } from "./workouts.js";
 import { isRunActivity, isRideActivity } from "./sport.js";
 import { intervals } from "../intervals/api.js";
 import { readiness } from "./adapt.js";
+import { HRV_DAYS, olderHrv } from "./hrv.js";
 import { icuSnapshot, putIcuSnap } from "./icuready.js";
 import { getCheckin } from "./checkin.js";
 import { withTimeout } from "./timeout.js";
@@ -368,16 +369,17 @@ export function historyLine(h: History) {
 export async function suggestInputs(env: Env, owner: any, today: string) {
   const [acts, body, checkin, apple] = await Promise.all([
     withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -14)}&newest=${today}`), 6000, "activities").catch(() => []),
-    withTimeout(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -28)}&newest=${today}`), 6000, "wellness").catch(() => []),
+    withTimeout(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -HRV_DAYS)}&newest=${today}`), 6000, "wellness").catch(() => []),
     getCheckin(env, today).catch(() => null),
     loadApple(env),
   ]);
-  const wellness = Array.isArray(body) ? body : [], used = fillApple(wellness, apple, today);
+  const from = addDays(today, -28), all = Array.isArray(body) ? body : [], wellness = all.filter((d) => d?.id >= from);
+  const used = fillApple(wellness, apple, today), older = used.includes("h") ? [] : olderHrv(all, from); // Apple's HRV can't be compared with the rest
   const list = Array.isArray(acts) ? acts : [];
   const recent = recentFrom(list, today);
-  const ready = wellness.length ? readiness(wellness, null, checkin) : null;
+  const ready = wellness.length ? readiness(wellness, null, checkin, { older }) : null;
   // For the Readiness page, which shows the same score.
-  const icu = icuSnapshot(wellness, today, ready && { ...ready, checkin }, used);
+  const icu = icuSnapshot(wellness, today, ready && { ...ready, checkin }, used, older);
   if (icu) await putIcuSnap(env, today, icu);
   return { recent, ready, checkin, acts: list };
 }

@@ -770,7 +770,7 @@ assert(r.state === "plan" && r.steps.length >= 4 && r.progress.of === r.steps.le
   assert(r.on && r.rows.every((x) => x.value && x.text === "Counts in your readiness.") && Object.keys(JSON.parse(s.get("watts:apple")).nights).length === 10, "connected: three numbers, and only real nights kept");
   assert(plan().readiness.slept && !plan().readiness.noBody && (await row()).value === "Connected", "readiness goes by them");
   const icu = JSON.parse(s.get("watts:icu:" + today));
-  assert(icu.apple.join() === "s,h,r" && icu.hrv.now === 50 && JSON.stringify(await me("readiness")).includes("come from Apple Health"), "the Readiness page shows them, and where they're from");
+  assert(icu.apple.join() === "s,h,r" && icu.hrv.last === 50 && JSON.stringify(await me("readiness")).includes("come from Apple Health"), "the Readiness page shows them, and where they're from");
   const kept = s.get("watts:apple");
   assert((await me("health", "POST", { do: "nights", nights: mine, quiet: 1 })).state === "on" && s.get("watts:apple") === kept, "the same again isn't written again");
   assert((await me("health", "POST", { do: "nights", nights: {}, quiet: 1 })).state === "on" && (await me("health")).empty.includes("Health app"), "nothing came in: where to allow it");
