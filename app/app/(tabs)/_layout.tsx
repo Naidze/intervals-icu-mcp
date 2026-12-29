@@ -22,29 +22,36 @@ const SIGNS: Record<string, NativeTabsTriggerIconProps> = {
   "/learn": { sf: { default: "book", selected: "book.fill" }, md: "menu_book" },
 };
 
+/** Apple puts the prominent tab after the others and has no setting for its side. The bar laid out from right to left, with
+ *  the tabs in turned order, has it on the left and the rest as they were. Only from iOS 27, where there is one. */
+const LEFT = Platform.OS === "ios" && Number.parseInt(String(Platform.Version), 10) >= 27;
+
 export default function Tabs() {
   const t = useTheme(), [more, setMore] = useState(false), { bar } = useBar(), path = usePathname();
   useLoadTabs();
   useEffect(() => onMore(() => setMore(true)), []);
   // A tapped notification or link opens its page under the sheet.
   useEffect(() => setMore(false), [path]);
+  const tabs = [
+    ...bar.map((p, i) => (
+      // prominent: from iOS 27 the middle tab stands on glass of its own, which stays while the bar is small.
+      // The coach's message box stands on the bar, so it works out the room there itself.
+      <NativeTabs.Trigger key={p} name={PAGES[p].file} prominent={i === 2} disableAutomaticContentInsets={p === "/coach" && Platform.OS === "ios"}>
+        <NativeTabs.Trigger.Icon {...SIGNS[p]} />
+        <NativeTabs.Trigger.Label>{PAGES[p].name}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+    )),
+    // Disabled: a tap is told but goes nowhere, and the sheet comes up over this page.
+    <NativeTabs.Trigger key="more" name="more" disabled listeners={{ tabPress: () => { if (Platform.OS !== "web") setMore(true); } }}>
+      <NativeTabs.Trigger.Icon sf="ellipsis" md="more_horiz" />
+      <NativeTabs.Trigger.Label>More</NativeTabs.Trigger.Label>
+    </NativeTabs.Trigger>,
+  ];
   return (
     <>
       {/* Android would otherwise colour the bar after the phone's wallpaper. The iPhone's glass bar needs no colour. */}
-      <NativeTabs minimizeBehavior="onScrollDown" tintColor={t.accent} {...(Platform.OS === "android" && { backgroundColor: t.card, indicatorColor: t.soft, rippleColor: t.soft })}>
-        {bar.map((p, i) => (
-          // prominent: from iOS 27 the middle tab stands on glass of its own, which stays while the bar is small.
-          // The coach's message box stands on the bar, so it works out the room there itself.
-          <NativeTabs.Trigger key={p} name={PAGES[p].file} prominent={i === 2} disableAutomaticContentInsets={p === "/coach" && Platform.OS === "ios"}>
-            <NativeTabs.Trigger.Icon {...SIGNS[p]} />
-            <NativeTabs.Trigger.Label>{PAGES[p].name}</NativeTabs.Trigger.Label>
-          </NativeTabs.Trigger>
-        ))}
-        {/* Disabled: a tap is told but goes nowhere, and the sheet comes up over this page. */}
-        <NativeTabs.Trigger name="more" disabled listeners={{ tabPress: () => { if (Platform.OS !== "web") setMore(true); } }}>
-          <NativeTabs.Trigger.Icon sf="ellipsis" md="more_horiz" />
-          <NativeTabs.Trigger.Label>More</NativeTabs.Trigger.Label>
-        </NativeTabs.Trigger>
+      <NativeTabs minimizeBehavior="onScrollDown" tintColor={t.accent} {...(LEFT && { unstable_nativeProps: { direction: "rtl" } })} {...(Platform.OS === "android" && { backgroundColor: t.card, indicatorColor: t.soft, rippleColor: t.soft })}>
+        {LEFT ? tabs.reverse() : tabs}
       </NativeTabs>
       <More open={more} onClose={() => setMore(false)} />
     </>
