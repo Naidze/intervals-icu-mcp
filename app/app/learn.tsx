@@ -13,6 +13,7 @@ import { ActionRow, Button, Heading, PAD, T } from "../ui/parts";
 import { Progress } from "../ui/progress";
 import { Lines } from "../ui/try";
 import { Frame, Scrolls } from "../ui/tabbed";
+import { Unfolds } from "../ui/unfold";
 import { Trouble, Wait } from "../ui/workout";
 
 export default function Learn({ tab = false }: { /** It's one of the tabs, with the bar over its end. */ tab?: boolean }) {
@@ -26,24 +27,26 @@ export default function Learn({ tab = false }: { /** It's one of the tabs, with 
   );
 }
 
+/** Cycling / Running, which stays at the top. */
+const BAR = 62;
 function Page({ tab, d, part, turn, send, busy, isSample }: { tab: boolean; d: LearnData; part?: string; isSample: boolean } & Pick<ReturnType<typeof useLearn>, "turn" | "send" | "busy">) {
   const t = useTheme(), all = d.groups.flatMap((g) => g.lessons), scroll = useRef<ScrollViewInstance>(null), page = useRef<ViewInstance>(null), rows = useRef<Record<string, ViewInstance | null>>({});
   // Ticked here at once; `todo` are the ones the server doesn't know yet.
   const [read, setRead] = useState<string[]>([]), did = (id: string) => read.includes(id) || !!all.find((x) => x.id === id)?.done, done = all.filter((x) => did(x.id)).length;
   const [open, setOpen] = useState<string | null>(() => part || all.find((x) => !x.done)?.id || null);
-  const to = (id: string, animated: boolean) => setTimeout(() => { if (page.current) rows.current[id]?.measureLayout(page.current, (_x, y) => scroll.current?.scrollTo({ y: Math.max(0, y - 60), animated })); }, 60);
-  useEffect(() => { if (part) to(part, false); }, []);
+  const to = (id: string) => setTimeout(() => { if (page.current) rows.current[id]?.measureLayout(page.current, (_x, y) => scroll.current?.scrollTo({ y: Math.max(0, y - 60), animated: false })); }, 60);
+  useEffect(() => { if (part) to(part); }, []);
   const after = (id: string) => { const i = all.findIndex((x) => x.id === id); return [...all.slice(i + 1), ...all.slice(0, i)].find((x) => !did(x.id)); };
   const finish = (id: string) => {
     const now = [...read, id], next = after(id);
     setRead(now);
     if (!isSample) void send({ do: "read", ids: now.filter((x) => !all.find((l) => l.id === x)?.done).join(",") });
     setOpen(next?.id || null);
-    if (next) to(next.id, true);
-    else scroll.current?.scrollTo({ y: 0, animated: true });
+    if (!next) scroll.current?.scrollTo({ y: 0, animated: true });
   };
   const flip = (id: string) => setOpen(open === id ? null : id);
   return (
+    <Unfolds scroll={scroll} bar={BAR}>
     <Scrolls tab={tab}>
     <ScrollView ref={scroll} stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: tab ? UNDER_BAR : 60 }}>
       <View style={{ paddingHorizontal: PAD, paddingTop: tab ? 20 : 8 }}><T kind="title" accessibilityRole="header">{d.title}</T></View>
@@ -74,5 +77,6 @@ function Page({ tab, d, part, turn, send, busy, isSample }: { tab: boolean; d: L
       </View>
     </ScrollView>
     </Scrolls>
+    </Unfolds>
   );
 }

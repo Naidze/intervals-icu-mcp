@@ -15,6 +15,7 @@ import { useTheme } from "../../theme";
 import { BuildItem, Field, PickMoves } from "../../ui/builder";
 import { Choice } from "../../ui/choice";
 import { ActionRow, Button, Heading, PAD, T } from "../../ui/parts";
+import { Unfolds } from "../../ui/unfold";
 import { Trouble, Wait } from "../../ui/workout";
 
 export default function Build() {
@@ -80,9 +81,9 @@ function Page({ d, isSample }: { d: BuildData; isSample: boolean }) {
           <Field label="What it's for (optional)" value={about} most={200} onChange={setAbout} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}><Heading>Exercises</Heading><T kind="note" accessibilityLiveRegion="polite">{sum}</T></View>
-        {own.length ? own.map((o) => (
+        <Unfolds scroll={top}>{own.length ? own.map((o) => (
           <BuildItem key={o.key} of={o} x={o.id ? moves.get(o.id) : undefined} who={d.who} note={kind === "physio" ? "Note, in your physio's words" : "Note, like 20 kg"} open={open === o.key} onOpen={() => setOpen(open === o.key ? null : o.key)} onChange={(to) => change(o.key, to)} onMove={(by) => move(o.key, by)} onRemove={() => setOwn(own.filter((x) => x !== o))} />
-        )) : <T kind="note" style={{ marginBottom: 12 }}>Nothing here yet. Add from the library, or type your own.</T>}
+        )) : <T kind="note" style={{ marginBottom: 12 }}>Nothing here yet. Add from the library, or type your own.</T>}</Unfolds>
         <View style={{ height: 12 }} />
         <ActionRow title="From the library" text="All with the 3D athlete." button="Add" onPress={() => setPicking(true)} />
         <ActionRow title="Type your own" text="Anything the library doesn't have." button="Type" onPress={() => add(typed(kind), true)} />

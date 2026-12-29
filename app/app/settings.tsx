@@ -12,6 +12,7 @@ import { SAMPLE, useSession } from "../lib/session";
 import { useTheme, zone } from "../theme";
 import { ActionRow, Button, Chevron, Heading, PAD, Section, T } from "../ui/parts";
 import { Settings as Inside } from "../ui/setting";
+import { Unfolds, useUnfold } from "../ui/unfold";
 import { Trouble } from "../ui/workout";
 
 type Row = SettingsData["groups"][number]["rows"][number];
@@ -61,6 +62,7 @@ export default function Settings() {
         </View>
         {d ? <Bar names={[...d.groups.map((g) => g.title), "Account"]} on={on} onPick={jump} /> : null}
         <View ref={page} collapsable={false} onLayout={(e) => { top.current = e.nativeEvent.layout.y; }} style={{ paddingHorizontal: PAD, marginTop: d ? -10 : 0 }}>
+          <Unfolds scroll={scroll} bar={BAR}>
           {d ? d.groups.map((g) => (
             <View key={g.title} onLayout={place(g.title)}>
               <Heading more={g.sub}>{g.title}</Heading>
@@ -72,6 +74,7 @@ export default function Settings() {
               )))}
             </View>
           )) : busy ? <ActivityIndicator style={{ marginVertical: 60 }} color={t.muted} /> : data && "text" in data ? <T style={{ marginTop: 14 }}>{data.text}</T> : <T kind="note" style={{ marginTop: 14 }}>Pull down to try again.</T>}
+          </Unfolds>
           <View onLayout={place("Account")}><Heading>Account</Heading></View>
           <Outcome of={d?.said} id="account" />
           <ActionRow title={sample ? "Sign in" : "Sign out"} text={sample ? "You're looking at a sample day." : "Otherwise you stay signed in on this phone."} button={sample ? "Sign in" : "Sign out"} onPress={out} />
@@ -110,11 +113,11 @@ function Outcome({ of, id }: { of: SettingsData["said"]; id?: string }) {
 
 /** One setting and what it's on; it opens to change it. */
 function Value({ r, open, onPress, arrive, children }: { r: Row; open: boolean; onPress: () => void; arrive?: (row: ViewInstance) => void; children: React.ReactNode }) {
-  const t = useTheme(), row = useRef<ViewInstance>(null), opens = !!r.inside;
+  const t = useTheme(), opens = !!r.inside, { row, press } = useUnfold(open);
   return (
     <Section style={{ paddingVertical: 0 }}>
       <View ref={row} collapsable={false} onLayout={arrive && (() => { if (row.current) arrive(row.current); })}>
-        <Pressable onPress={onPress} accessibilityRole={opens ? "button" : "link"} accessibilityLabel={`${r.name}: ${r.value}`} accessibilityState={opens ? { expanded: open } : undefined} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 54, opacity: pressed ? 0.6 : 1 })}>
+        <Pressable onPress={() => { press(); onPress(); }} accessibilityRole={opens ? "button" : "link"} accessibilityLabel={`${r.name}: ${r.value}`} accessibilityState={opens ? { expanded: open } : undefined} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 54, opacity: pressed ? 0.6 : 1 })}>
           <T kind="strong" style={{ flex: 1, fontSize: 16 }}>{r.name}</T>
           {r.tone ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: zone(t, r.tone === "good" ? 3 : 5) }} /> : null}
           <T kind="note" style={{ flexShrink: 1, textAlign: "right" }}>{r.value}</T>

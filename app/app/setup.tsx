@@ -1,8 +1,8 @@
 // The setup guide: devices, numbers, Garmin, the coach's key, notifications; as the website's page (src/watts/setup.tsx).
 // part: the step to open, "history", or a brand of the device guide, "dev-garmin".
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
-import { ActivityIndicator, RefreshControl, ScrollView, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, RefreshControl, ScrollView, type ScrollViewInstance, View } from "react-native";
 import type { Send, SetupData } from "../../src/watts/apptypes";
 import { useGarmin } from "../lib/garmin";
 import { useGo } from "../lib/go";
@@ -12,16 +12,17 @@ import { Lesson } from "../ui/lesson";
 import { Button, Heading, PAD, Section, T } from "../ui/parts";
 import { Progress } from "../ui/progress";
 import { Settings as Inside } from "../ui/setting";
+import { Unfolds } from "../ui/unfold";
 import { Trouble, Wait } from "../ui/workout";
 
 export default function Setup() {
-  const t = useTheme(), { part } = useLocalSearchParams<{ part?: string }>(), all = useSetup(), { data, busy, trouble, clear, load } = all, [pulled, setPulled] = useState(false);
+  const t = useTheme(), { part } = useLocalSearchParams<{ part?: string }>(), all = useSetup(), { data, busy, trouble, clear, load } = all, [pulled, setPulled] = useState(false), scroll = useRef<ScrollViewInstance>(null);
   const pull = async () => { setPulled(true); await load(); setPulled(false); };
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Trouble text={data ? trouble : ""} onClose={clear} />
-      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: 8, paddingBottom: 60 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
-        {data?.state === "plan" ? <Page key={part || ""} d={data} part={part || ""} {...all} /> : data ? <Wait title="Setup guide" text={(data as { text: string }).text} /> : trouble && !busy ? <Wait title="No answer" text={trouble}><Button label="Try again" onPress={load} /></Wait> : <ActivityIndicator style={{ marginTop: 120 }} color={t.muted} />}
+      <ScrollView ref={scroll} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: 8, paddingBottom: 60 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
+        {data?.state === "plan" ? <Unfolds scroll={scroll}><Page key={part || ""} d={data} part={part || ""} {...all} /></Unfolds> : data ? <Wait title="Setup guide" text={(data as { text: string }).text} /> : trouble && !busy ? <Wait title="No answer" text={trouble}><Button label="Try again" onPress={load} /></Wait> : <ActivityIndicator style={{ marginTop: 120 }} color={t.muted} />}
       </ScrollView>
     </View>
   );

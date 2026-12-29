@@ -9,6 +9,7 @@ import { useTheme } from "../theme";
 import { Picture } from "./exercise";
 import { Button, Chevron, T } from "./parts";
 import { Tick } from "./tick";
+import { useUnfold } from "./unfold";
 
 export function Field({ label, hint, value, onChange, most, name = label, focus = false }: { label?: string; name?: string; hint?: string; value: string; onChange: (v: string) => void; most: number; focus?: boolean }) {
   const t = useTheme();
@@ -36,10 +37,10 @@ function Stepper({ name, value, by, words, onPick }: { name: string; value: numb
 }
 
 export function BuildItem({ of: o, x, who, note, open, onOpen, onChange, onMove, onRemove }: { of: Item; x?: Move; who: BuildData["who"]; note: string; open: boolean; onOpen: () => void; onChange: (to: Partial<Item>) => void; onMove: (by: -1 | 1) => void; onRemove: () => void }) {
-  const t = useTheme(), hold = held(o, x), name = x ? x.name : o.n || "Your exercise";
+  const t = useTheme(), hold = held(o, x), name = x ? x.name : o.n || "Your exercise", { row, press } = useUnfold(open);
   return (
-    <View style={{ borderTopWidth: 1, borderTopColor: t.line }}>
-      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityState={{ expanded: open }} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
+    <View ref={row} collapsable={false} style={{ borderTopWidth: 1, borderTopColor: t.line }}>
+      <Pressable onPress={() => { press(); onOpen(); }} accessibilityRole="button" accessibilityState={{ expanded: open }} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
         {x ? <View style={{ width: 84 }}><Picture id={x.id} who={who || "man"} height={68} /></View> : <View style={[styles.letter, { backgroundColor: t.soft }]}><T kind="note" style={{ fontSize: 17, fontWeight: "600" }}>{(o.n || "?")[0].toUpperCase()}</T></View>}
         <View style={{ flex: 1 }}><T kind="strong">{name}</T><T kind="small">{dose(o, x)}{o.note ? ` · ${o.note}` : ""}</T></View>
         <View style={{ marginHorizontal: 4 }}><Chevron up={open} color={t.muted} /></View>
