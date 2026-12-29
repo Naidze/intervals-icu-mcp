@@ -16,7 +16,12 @@ const channel = async () => {
   if (Platform.OS === "android") await Notifications.setNotificationChannelAsync("coach", { name: "Your coach", importance: Notifications.AndroidImportance.HIGH });
 };
 /** Turned off in the phone's own settings; the app can't ask again. */
-export const blocked = async () => CAN && (await Notifications.getPermissionsAsync()).status === "denied";
+export const blocked = async () => {
+  if (!CAN) return false;
+  // Android says "denied" before anyone was asked too.
+  const p = await Notifications.getPermissionsAsync();
+  return p.status === "denied" && (p.granted || !p.canAskAgain);
+};
 /** Asks the rider, the first time. Null: they said no. */
 export async function address(): Promise<string | null> {
   await channel();
