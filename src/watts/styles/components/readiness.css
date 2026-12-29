@@ -126,6 +126,9 @@ div.mrow {
 .chart.hasy svg {
   height: 150px;
 }
+.chart.scored svg {
+  height: 240px;
+}
 .chart.hasy .hov,
 .chart.hasy .chx {
   margin-left: 30px;
@@ -189,6 +192,9 @@ div.mrow {
   }
   .chart.hasy svg {
     height: 210px;
+  }
+  .chart.scored svg {
+    height: 300px;
   }
 }
 .gl {
@@ -322,6 +328,27 @@ div.mrow {
 .cdot.ring {
   stroke: var(--bg);
   stroke-width: 15;
+}
+/* The sleep scores above the week's nights. */
+.scoreline {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.cdot.sc3,
+.cdot.sc4,
+.cdot.sc5 {
+  stroke-width: 9;
+}
+.cdot.sc4 {
+  stroke: var(--z4);
+}
+.cdot.sc5 {
+  stroke: var(--z5);
+}
+.chart.scored .chlabels b {
+  padding-bottom: 7px;
 }
 .loadline {
   fill: none;

@@ -242,8 +242,8 @@ function SleepStages({ n }: { n: any }) {
 }
 // The charts inside the rows, drawn like the big graph: the drawing stretches to the row's full width at a set height
 // (.chart), with the labels in HTML around it, so text, dots and lines keep their size on a phone and on a desktop.
-const Chart = ({ pts, label, x, head, y, children }: { pts: unknown[]; label: string; x: Child; head?: Child; y?: Child; children?: Child }) => (
-  <div class={`chart${y ? " hasy" : ""}`}>
+const Chart = ({ pts, label, cls = "", x, head, y, children }: { pts: unknown[]; label: string; cls?: string; x: Child; head?: Child; y?: Child; children?: Child }) => (
+  <div class={`chart${y ? " hasy" : ""}${cls && ` ${cls}`}`}>
     {head ? <p class="chhead">{head}</p> : null}
     <Hover pts={pts}>
       <svg viewBox={`0 0 ${W} 100`} preserveAspectRatio="none" role="img" aria-label={label}>{children}</svg>
@@ -270,40 +270,52 @@ const NowDot = ({ x, y }: { x: number; y: number }) => (
 const staged = (x: any) => x.deep != null;
 const inBed = (x: any) => (staged(x) ? x.deep + x.light + x.rem + x.awake : (x.secs || 0) / 60);
 /** Always the last 7 nights up to `to`, one fixed slot each (oldest left); a night with no data is an empty slot.
- *  Bar height (0 to 1) = time in bed by stage, on an hours axis; the number on top is the sleep score, not the height. */
+ *  Places from 0 to 1. The bars are the time in bed by stage, on an hours axis. The sleep scores are a line of their own
+ *  above them, on a scale of their own, so a long night with a low score doesn't look like a good one. */
 export function sleepWeek(nights: any[], to: string) {
   const n = 7, byD = new Map(nights.map((x) => [x.d, x])), width = 0.56 / n;
   const slots = Array.from({ length: n }, (_, i) => ({ d: addDays(to, i - n + 1), mid: (i + 0.5) / n }));
   const have = slots.map((s) => byD.get(s.d)).filter(Boolean), most = Math.max(480, ...have.map(inBed));
-  // Room above the tallest bar for its score.
-  const h = (m: number) => m / (most * 1.16);
+  const scores = slots.flatMap((s, i) => { const v = byD.get(s.d)?.score; return v == null ? [] : [{ i, d: s.d, x: s.mid, v: v as number }]; });
+  // With scores the bars stay in the lower part. The scores' scale is always 60 to 100 (lower only for a lower score),
+  // so the same score stands equally high every week; there's room above it for its number.
+  const h = (m: number) => (m / most) * (scores.length ? 0.55 : 0.96), low = Math.min(60, ...scores.map((s) => s.v));
+  const at = (v: number) => 0.61 + ((v - low) / (100 - low)) * 0.31;
   return {
     width,
-    label: have.some(staged) ? "Sleep stages in hours, last 7 nights, with each night's sleep score" : "Hours of sleep, last 7 nights",
+    label: `${have.some(staged) ? "Sleep stages in hours" : "Hours of sleep"}, last 7 nights${scores.length ? ", with each night's sleep score as a line above" : ""}`,
+    scores: scores.map((s) => ({ x: s.x, y: at(s.v), text: String(s.v), zone: s.v >= 80 ? 3 : s.v >= SLEEP_LOW ? 4 : 5 })),
+    // In minutes, as smooth() wants them: a day apart, so no score is evened out with the next.
+    curves: linePieces(scores).map((l) => l.map((s) => [(s.i + 0.5) * 1440, at(s.v)])),
     hours: Array.from({ length: Math.floor(most / 120) + 1 }, (_, i) => ({ y: h(i * 120), text: `${i * 2}h` })),
     nights: slots.map(({ d, mid }) => {
       const x = byD.get(d);
-      let at = 0;
+      let up = 0;
       return {
         d, mid,
         day: dShort(d).slice(0, 2),
-        score: x?.score != null ? { y: h(inBed(x)), text: String(x.score) } : null,
-        parts: !x ? [] : !staged(x) ? [{ of: "light", from: 0, to: h(inBed(x)) }] : STAGES.filter((k) => x[k]).map((k) => ({ of: k as string, from: h(at), to: h((at += x[k])) })),
+        parts: !x ? [] : !staged(x) ? [{ of: "light", from: 0, to: h(inBed(x)) }] : STAGES.filter((k) => x[k]).map((k) => ({ of: k as string, from: h(up), to: h((up += x[k])) })),
         hover: x ? { x: mid, t: dShort(d), r: [["Score", x.score == null ? "–" : String(x.score), "z3"], ["Asleep", hm(staged(x) ? x.deep + x.light + x.rem : inBed(x)), "z1"], ...(staged(x) ? STAGE_NAMES.map(([k, l]) => [l, hm(x[k]), `s-${k}`]) : [])] } : null,
       };
     }),
   };
 }
+export const SCORE_HEAD = "Sleep score";
+/** Where a score's place in the week is, from the minutes of its curve. */
+export const weekX = (m: number) => m / (7 * 1440);
+const scoreNote = `Line = each night's sleep score: green from 80, orange under ${SLEEP_LOW}.`;
 function SleepWeek({ nights, to }: { nights: any[]; to: string }) {
   const f = sleepWeek(nights, to), y = (h: number) => 100 - h * 100;
   return (
     <Chart
       pts={f.nights.flatMap((x) => x.hover || [])}
       label={f.label}
+      cls={f.scores.length ? "scored" : ""}
+      head={f.scores.length ? SCORE_HEAD : null}
       y={
         <div class="chlabels">
           {f.hours.map((t) => <span class="chy" style={`top:${r1(y(t.y))}%`}>{t.text}</span>)}
-          {f.nights.map((x) => (x.score ? <b style={`left:${r1(x.mid * 100)}%;top:${r1(y(x.score.y))}%`}>{x.score.text}</b> : null))}
+          {f.scores.map((s) => <b style={`left:${r1(s.x * 100)}%;top:${r1(y(s.y))}%`}>{s.text}</b>)}
         </div>
       }
       x={
@@ -314,6 +326,8 @@ function SleepWeek({ nights, to }: { nights: any[]; to: string }) {
     >
       {f.hours.map((t) => <line x1="0" x2={W} y1={r1(y(t.y))} y2={r1(y(t.y))} class={t.y ? "gl" : "gl0"} />)}
       {f.nights.map((x) => x.parts.map((p) => <rect x={r1((x.mid - f.width / 2) * W)} y={r1(y(p.to))} width={r1(f.width * W)} height={r1(y(p.from) - y(p.to))} class={`f-${p.of}`} />))}
+      {f.curves.map((c) => <path d={`M${smoothCurve(c, (m) => weekX(m) * W, y)}`} class="scoreline" />)}
+      {f.scores.map((s) => <Dot x={s.x * W} y={y(s.y)} cls={`cdot sc${s.zone}`} />)}
     </Chart>
   );
 }
@@ -445,7 +459,7 @@ export function snapRows(snap: any): ReadyRow[] {
   const night = sleep && row("sleep", "Sleep", sleep.lastNight ? `${hm(sleep.secs / 60)}${sleep.need ? `, you need ${hm(sleep.need)}` : ""}` : lastOn(sleep.d), [
     ...(staged(sleep) ? [{ stages: sleep }] : []),
     ...(sleep.nights.length ? [{ title: "Last 7 nights" }, { week: sleep.nights }] : []),
-    { note: "Bar height = hours in bed by stage, number on top = that night's sleep score (a long night can still score lower). Garmin shares each night's stage totals." },
+    { note: `${sleep.nights.some((n: any) => n.score != null) ? `${scoreNote} ` : ""}Bars = hours in bed by stage. Garmin shares each night's stage totals.` },
   ]);
   return [
     // Last night's stages stand in the place of the tiny graph.
@@ -518,7 +532,7 @@ export function icuRows(icu: any): ReadyRow[] {
   const week = sleep?.nights.filter((n: any) => n.secs && n.d > addDays(to, -7)) || [];
   return [
     ...(sleep
-      ? [row("sleep", "Sleep", !sleep.lastNight ? lastOn(sleep.d) : sleep.score != null && sleep.secs ? hm(sleep.secs / 60) : "Last night", week.length ? [{ title: "Last 7 nights" }, { week }, { note: `Bar height = hours of sleep${week.some((n: any) => n.score != null) ? ", number on top = that night's sleep score" : ""}. Under 6 h 30 lowers readiness.` }] : [])]
+      ? [row("sleep", "Sleep", !sleep.lastNight ? lastOn(sleep.d) : sleep.score != null && sleep.secs ? hm(sleep.secs / 60) : "Last night", week.length ? [{ title: "Last 7 nights" }, { week }, { note: `${week.some((n: any) => n.score != null) ? `${scoreNote} ` : ""}Bars = hours of sleep. Under 6 h 30 lowers readiness.` }] : [])]
       : missing("sleep", "Sleep")),
     ...(hrv
       ? [row("hrv", "HRV", hrv.d === to ? hrvSub(icuHrv(hrv)) : lastOn(hrv.d), [
