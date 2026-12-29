@@ -263,9 +263,19 @@
   font-size: 13px;
   font-weight: 400;
 }
+/* The sport's sign by the small line, as in the other views' headings: the name keeps the whole width. */
+.mtoday .when svg.sport {
+  width: 1.5em;
+  height: 1.5em;
+  vertical-align: -0.38em;
+  color: var(--accent);
+}
+.mtoday b {
+  text-wrap: balance;
+}
 .mtoday svg.graph.compact {
-  flex: 0 1 44%;
-  width: 44%;
+  flex: 0 0 32%;
+  width: 32%;
   height: 48px;
   background: none;
 }

@@ -542,8 +542,8 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         <ReadyHead big />
         <label class="mtoday" for={done ? "v-after" : "v-before"}>
           <span>
-            <small>{done ? "Done today" : "Today"}</small>
-            <b><SportIcon s={noun} />{w.name}</b>
+            <small class="when"><SportIcon s={noun} />{done ? "Done today" : "Today"}</small>
+            <b>{w.name}</b>
             <small>{summaryLine(w, u)}</small>
           </span>
           <PowerGraph steps={w.steps} units={u} compact />
