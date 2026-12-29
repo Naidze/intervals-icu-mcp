@@ -2,8 +2,8 @@
 //   node app/tools/testnotes.mjs 202612290847   that build: its own section, or "Next" if it has none
 //   node app/tools/testnotes.mjs all            every build that has a section
 //   node app/tools/testnotes.mjs check          is there a "Next" to send? (before a build is made)
-// Signs in with an App Store Connect API key: AuthKey_<id>.p8 in ~/.appstoreconnect/private_keys. A person's own key needs nothing
-// else, a team's key also ASC_ISSUER=<issuer id>. The key stays on the Mac and is never printed.
+// Signs in with an App Store Connect API key: AuthKey_<id>.p8 in ~/.appstoreconnect/private_keys. A team's key also
+// needs its issuer id, in a file named "issuer" beside it; a person's own key doesn't. The key stays on the Mac and is never printed.
 import { createPrivateKey, sign } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -26,7 +26,7 @@ const b64 = (x) => Buffer.from(typeof x === "string" ? x : JSON.stringify(x)).to
 function token() {
   const dir = process.env.ASC_KEYS || join(homedir(), ".appstoreconnect/private_keys"), files = existsSync(dir) ? readdirSync(dir).filter((f) => /^(Auth|Api)Key_\w+\.p8$/.test(f)) : [];
   if (files.length !== 1) stop(files.length ? `More than one key in ${dir}: keep one.` : `No App Store Connect key in ${dir}, so TestFlight gets no notes. How to make one: app/README.md`);
-  const now = Math.floor(Date.now() / 1000), iss = process.env.ASC_ISSUER;
+  const now = Math.floor(Date.now() / 1000), at = join(dir, "issuer"), iss = existsSync(at) && readFileSync(at, "utf8").trim();
   const body = `${b64({ alg: "ES256", kid: files[0].slice(files[0].indexOf("_") + 1, -3), typ: "JWT" })}.${b64({ ...(iss ? { iss } : { sub: "user" }), iat: now, exp: now + 600, aud: "appstoreconnect-v1" })}`;
   return `${body}.${sign("sha256", Buffer.from(body), { key: createPrivateKey(readFileSync(join(dir, files[0]))), dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
 }
