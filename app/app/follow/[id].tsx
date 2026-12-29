@@ -17,6 +17,7 @@ import { placeOf } from "../../lib/tabs";
 import { useTheme } from "../../theme";
 import { Choice } from "../../ui/choice";
 import { ActionRow, Button, Heading, PAD, T } from "../../ui/parts";
+import { Cues } from "../../ui/exercise";
 import { Looks } from "../../ui/looks";
 import { useLook } from "../../lib/look";
 import { Trouble, Wait } from "../../ui/workout";
@@ -157,7 +158,8 @@ function Follow({ d, saveText, old, who, busy, trouble, clear, onStart, back, sa
             ) : null}
           </>
         ) : null}
-        <T kind="text" style={{ textAlign: "center", minHeight: rest ? 0 : 48, marginTop: rest ? 8 : 12, marginBottom: rest ? 8 : 16 }}>{s ? s.cue : d.how}</T>
+        {!s || s.cue ? <T kind="text" style={{ textAlign: "center", marginTop: rest ? 8 : 12, marginBottom: 8 }}>{s ? s.cue : d.how}</T> : null}
+        {s?.how.length && !over ? <Cues of={s.how} style={{ gap: 4, marginTop: s.cue ? 0 : 12, marginBottom: 8 }} /> : null}
         {rest ? (
           <>
             <ActionRow title="Keep screen on" text="Until you finish." side={<Switch value={opt.awake} onValueChange={(v) => set({ ...opt, awake: v })} trackColor={{ true: t.accent }} accessibilityLabel="Keep screen on" />} />

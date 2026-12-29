@@ -58,6 +58,7 @@ export function followPage(base: string, s: GymSession, kit: Kit[] | null, today
         <button type="button" class="f-pm" id="f-kp" aria-label="More weight">+</button>
       </div>
       <p class="f-cue" id="f-cue"></p>
+      <ol class="cues f-do" id="f-do" aria-label="How to do it" hidden></ol>
       <div id="f-opts">
         <Switch id="f-awake" title="Keep screen on" sub="Until you finish." />
         <Switch id="f-sound" title="Sound" sub="Beeps when a hold or a rest ends." />
@@ -170,6 +171,11 @@ function set(id,t){var e=$(id);if(e.textContent!==t)e.textContent=t}
 function bars(i){[].forEach.call(root.querySelectorAll(".f-bars i"),function(b,n){var all=S.every(function(q,k){return q.i!==n||(st&&st.done[k])});b.className=all?"on":n===i?"now":""})}
 function where(q){var x=D.x[q.i];return "Set "+q.s+" of "+x.sets+(x.side?q.d?" · left side":" · right side":"")}
 function dose(x){return x.hold?secs(x.reps)+(x.reps<60?" s":" min"):x.reps+" reps"}
+// How to do it, as on the exercise's own page: there the whole time, so a rest is for reading what comes next.
+function how(x){
+  var o=$("f-do"),v=x?x.cue.join("\n"):"";o.hidden=!v;if(o.dataset.now===v)return;
+  o.dataset.now=v;o.textContent="";if(v)x.cue.forEach(function(c){var l=document.createElement("li");l.textContent=c;o.append(l)});
+}
 function draw(){
   var q=S[st.k],x=D.x[q.i],w=st.mode==="work",p=st.paused;
   root.dataset.view=w?"work":"rest";root.classList.toggle("paused",!!p);root.classList.toggle("timed",timed());
@@ -179,7 +185,8 @@ function draw(){
   show(x,!p,!!q.d);
   weight();
   var last=D.last[q.i]&&D.last[q.i].text;
-  set("f-cue",p?"Paused. Take your time.":last&&q.s===1&&!q.d&&st.mode!=="switch"?last:w?x.cue.length?x.cue[(q.s-1)%x.cue.length]+".":"":st.mode==="rest"&&x.note?x.note:"");
+  set("f-cue",p?"Paused. Take your time.":last&&q.s===1&&!q.d&&st.mode!=="switch"?last:st.mode==="rest"&&x.note?x.note:"");
+  how(x);
   $("f-opts").hidden=!p;
   set("f-a",p?"Resume":"Pause");
   set("f-b",!w?st.mode==="rest"?"Skip rest":"Start now":x.hold?"Done early":x.side&&!q.d?"Switch side":"Set done");
@@ -210,7 +217,7 @@ function finish(){
   set("f-sub",n+" of "+ALL+" sets in "+m+" min.");
   $("f-on").hidden=all;$("f-rpe").hidden=!n||D.kind!=="strength";if($("f-save"))$("f-save").hidden=!n;
   var sum=$("f-sum");sum.textContent="";if(D.kind==="strength")log().forEach(function(e){var d=document.createElement("div"),a=document.createElement("dt"),b=document.createElement("dd");a.textContent=D.x[e[0]].n;b.textContent=setsLine(D.x[e[0]],e[1])+(D.x[e[0]].side?", each side":"");d.append(a,b);sum.append(d)});
-  $("f-kg").hidden=true;if(all)beep(1320,.6);scrollTo(0,0);
+  $("f-kg").hidden=true;how(null);if(all)beep(1320,.6);scrollTo(0,0);
 }
 function begin(old){
   sound();st=old||{done:[],act:0,kg:{},log:{},t0:now()};ended=false;st.paused=false;st.since=now();

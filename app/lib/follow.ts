@@ -106,7 +106,9 @@ export function follow(d: FollowData) {
       at: `Exercise ${q.i + 1} of ${d.x.length}`,
       title: w ? e.n : { rest: "Rest", switch: "Switch side", ready: "Get ready" }[s.mode as "rest"],
       text: w ? where + (e.note ? ` · ${e.note}` : "") : `${s.mode === "rest" ? "Next: " : ""}${e.n} · ${where.toLowerCase()} · ${e.hold ? long(e.reps) : `${e.reps} reps`}`,
-      cue: s.paused ? "Paused. Take your time." : last && q.s === 1 && !q.d && s.mode !== "switch" ? last : w ? (e.cue.length ? e.cue[(q.s - 1) % e.cue.length] + "." : "") : s.mode === "rest" ? e.note || "" : "",
+      cue: s.paused ? "Paused. Take your time." : last && q.s === 1 && !q.d && s.mode !== "switch" ? last : s.mode === "rest" ? e.note || "" : "",
+      /** How to do it, as on the exercise's own page: there the whole time, also in the rest before it. */
+      how: e.cue,
       next: !w ? (s.mode === "rest" ? "Skip rest" : "Start now") : e.hold ? "Done early" : e.side && !q.d ? "Switch side" : "Set done",
       id: e.id,
       left: !!q.d,

@@ -137,13 +137,24 @@ body.has-nav:has(.follow) main {
   background: linear-gradient(90deg, var(--accent) calc(var(--f, 0) * 100%), var(--line) 0);
 }
 .f-cue {
-  min-height: 48px;
-  margin: 12px 0 16px;
+  margin: 12px 0 8px;
   text-align: center;
 }
+.f-cue:empty {
+  display: none;
+}
 .follow.paused .f-cue {
-  min-height: 0;
   margin: 8px 0;
+}
+/* How to do it: there in the sets, the rests and a pause. */
+.f-do {
+  margin: 12px 0 8px;
+}
+.f-cue:not(:empty) + .f-do {
+  margin-top: 0;
+}
+.f-do li {
+  padding: 2px 0;
 }
 .f-switch {
   cursor: pointer;

@@ -10,7 +10,7 @@ import { useGo } from "../../lib/go";
 import { useExercise } from "../../lib/plan";
 import { useTheme } from "../../theme";
 import { Choice } from "../../ui/choice";
-import { Picture } from "../../ui/exercise";
+import { Cues, Picture } from "../../ui/exercise";
 import { Heading, PAD, Section, T } from "../../ui/parts";
 import { Looks } from "../../ui/looks";
 import type { Look } from "../../../src/watts/apptypes";
@@ -52,7 +52,7 @@ export default function Exercise() {
         {m.s.length ? worked(x.mob ? "Also" : "Helping", m.s, "#f0a030") : null}
       </View>
       <Heading>How to do it</Heading>
-      <View style={{ gap: 8 }}>{x.cue.map((c, i) => <View key={c} accessible style={{ flexDirection: "row", gap: 6 }}><T kind="note" style={{ width: 16, textAlign: "right", fontSize: 16, lineHeight: 24 }}>{i + 1}.</T><T kind="text" style={{ flex: 1, fontSize: 16, lineHeight: 24 }}>{c}</T></View>)}</View>
+      <Cues of={x.cue} style={{ gap: 8 }} />
       {more?.last.length ? (
         <>
           <Heading>Your last times</Heading>
