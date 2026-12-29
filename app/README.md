@@ -45,7 +45,9 @@ the notifications. Android needs Google's service and doesn't have them yet.
   Write what's new under "Next" in `app/CHANGELOG.md` first: it goes along as TestFlight's "What to Test". That needs an App Store Connect API key on
   the Mac: App Store Connect, Users and Access, Integrations, Team Keys, access App Manager. The downloaded file goes in
   `~/.appstoreconnect/private_keys`, with the Issuer ID from that page in a file named `issuer` beside it.
-- Android: take `watts-next.apk` from the newest full run of the "app" workflow on GitHub.
+- Android: run the "app" workflow on GitHub with "release" ticked. Half an hour later `WattsNext.apk` is at
+  https://github.com/Naidze/watts-next/releases/download/android/WattsNext.apk, always the newest one, and installs over the one before.
+  It's signed with the key every React Native project starts with, so a version from Google Play would have to be installed anew.
 
 `react-native-reanimated`, `-worklets` and `-gesture-handler` aren't used by the app's own code. expo-router brings them along, and they are
 listed in `package.json` to hold them at the versions this Expo SDK is made for: newer ones don't build on Android.
