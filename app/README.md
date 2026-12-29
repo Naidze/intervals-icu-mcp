@@ -1,7 +1,7 @@
 # Watts Next for iPhone and Android
 
 One React Native + Expo app for both phones. So far: signing in, Today (with a plan or on daily suggestions), making and changing a plan, its days and the season simulator, the coach
-chat, the coach's notifications (iPhone), readiness, progress and the athlete profile, the workout library, strength and mobility sessions followed set by set, every exercise shown by the 3D athlete, sharing, the year as a story, sessions of their own, the setup guide and the lessons. Each screen has the sections and sizes of its page on the website; what only the website has (the owner's pages, the consent page) opens there (`open` in the answers, `lib/go.ts`).
+chat, the coach's notifications, readiness, progress and the athlete profile, the workout library, strength and mobility sessions followed set by set, every exercise shown by the 3D athlete, sharing, the year as a story, sessions of their own, the setup guide and the lessons. Each screen has the sections and sizes of its page on the website; what only the website has (the owner's pages, the consent page) opens there (`open` in the answers, `lib/go.ts`).
 
 The server decides what each screen says and what a tap does (`src/watts/api.ts` and its `todaydata`, `plandata`, `daydata`, `seasondata`, `formdata`, `suggestdata`, `apple`, `settingsapp`, `gymdata`, `librarydata`, `numbersdata` and `chatdata`);
 the app draws it and sends a tap's `send` back as it came. Both use the
@@ -28,7 +28,11 @@ graphics chip needs differs: the website draws with WebGL (`src/watts/figure/rea
 The server sends them straight to Apple (`src/watts/apns.ts`), with a key made in the Apple developer account (Keys, Apple Push Notifications
 service, team scoped, sandbox and production). It needs three Cloudflare secrets: `APNS_KEY` (the text of the .p8 file), `APNS_KEY_ID` and
 `APNS_TEAM_ID`. They only reach an app signed by that team with the identifier `cc.wattsnext.app`; a free Apple ID can't sign it any more, because of
-the notifications. Android needs Google's service and doesn't have them yet.
+the notifications.
+
+On Android they go through Google's Firebase (`src/watts/fcm.ts`), with one Cloudflare secret, `FCM_KEY`: the text of the service account's key file
+(Firebase console, Settings, Service accounts). The app finds the project by `google-services.json` (Firebase console, the Android app `cc.wattsnext.app`):
+put it in `app/` and name it in `app.json` as `android.googleServicesFile`. Without it the app builds, but can't turn notifications on. Nothing in that file is secret.
 
 ## Try it
 

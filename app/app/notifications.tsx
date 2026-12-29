@@ -101,7 +101,7 @@ export default function NotificationsScreen() {
 /** Whether this phone gets them. */
 function This({ d, off, busy, turn }: { d: PushData; off: boolean; busy: boolean; turn: (on: boolean) => void }) {
   const can = CAN && (d.ready || d.on);
-  const text = !CAN ? "Not on Android yet." : !can ? "Not ready yet. Try again later." : off ? "Blocked for Watts Next in your phone's settings." : d.on ? "On. The coach can reach you here." : "Off. Nothing is sent to this phone.";
+  const text = !can ? "Not ready yet. Try again later." : off ? "Blocked for Watts Next in your phone's settings." : d.on ? "On. The coach can reach you here." : "Off. Nothing is sent to this phone.";
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
       <View style={{ flex: 1 }}><T kind="strong">This phone</T><T kind="small">{text}</T></View>

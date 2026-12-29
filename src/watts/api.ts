@@ -98,6 +98,7 @@ import { riderEnv } from "./rider.js";
 import { FLASH, openProfile } from "./profilepage.js";
 import { dailyProgress, planProgress } from "./progresspage.js";
 import { pushData, pushTap } from "./pushdata.js";
+import type { Phone } from "./push.js";
 import { forgetApple, healthData, loadApple, saveNights } from "./apple.js";
 import { tellNight } from "./reminders.js";
 import { garminRoutes, linkFromApp } from "./garminroutes.js";
@@ -480,6 +481,9 @@ async function changeLearn(v: Visit) {
   return json(await learn(v, s));
 }
 
+/** Which phone the app runs on (app/lib/api.ts says). */
+const phoneOf = (r: Request): Phone => (r.headers.get("x-app") === "android" ? "android" : "ios");
+
 export async function apiRoutes(v: Visit): Promise<Response> {
   const { request, path, method, base } = v;
   if (path === API + "plan" && method === "GET") return json(await plan(v));
@@ -504,9 +508,9 @@ export async function apiRoutes(v: Visit): Promise<Response> {
   if (path === API + "setup" && method === "POST") return changeSetup(v);
   if (path === API + "learn" && method === "GET") return json(await learn(v, v.url.searchParams.get("s")));
   if (path === API + "learn" && method === "POST") return changeLearn(v);
-  if (path === API + "push" && method === "GET") return json(await pushData(v.env, await sessionHash(request)));
+  if (path === API + "push" && method === "GET") return json(await pushData(v.env, await sessionHash(request), phoneOf(request)));
   if (path === API + "push" && method === "POST") {
-    const now = await pushTap(v.env, await sessionHash(request), await body(request));
+    const now = await pushTap(v.env, await sessionHash(request), phoneOf(request), await body(request));
     return now === null ? json({ error: OLD_APP }, 400) : typeof now === "string" ? json({ error: now }, 409) : json(now);
   }
   if (path === API + "about" && method === "GET") return json(await aboutData(v, await loadPlan(v.env)));

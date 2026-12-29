@@ -1,21 +1,25 @@
-// Notifications on this phone: asking for them, the address the server sends to (src/watts/apns.ts), and what a tap opens.
+// Notifications on this phone: asking for them, the address the server sends to (src/watts/apns.ts, fcm.ts), and what a tap opens.
 import * as Notifications from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import { useEffect } from "react";
 import { Platform } from "react-native";
 import { change } from "./api";
 
-/** Android needs Google's service, which isn't set up yet. */
-export const CAN = Platform.OS === "ios";
+export const CAN = Platform.OS !== "web";
 const KEY = "push";
 
 // One that comes while the app is open shows too.
 Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }) });
 
+/** Android files messages under a channel, which the rider can turn off in the phone's settings, and only asks once there is one. */
+const channel = async () => {
+  if (Platform.OS === "android") await Notifications.setNotificationChannelAsync("coach", { name: "Your coach", importance: Notifications.AndroidImportance.HIGH });
+};
 /** Turned off in the phone's own settings; the app can't ask again. */
 export const blocked = async () => CAN && (await Notifications.getPermissionsAsync()).status === "denied";
 /** Asks the rider, the first time. Null: they said no. */
 export async function address(): Promise<string | null> {
+  await channel();
   const { granted } = await Notifications.requestPermissionsAsync();
   return granted ? String((await Notifications.getDevicePushTokenAsync()).data) : null;
 }

@@ -40,7 +40,13 @@
         }
       ],
       "expo-web-browser",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon-note.png",
+          "color": "#1f7a5a"
+        }
+      ],
       [
         "expo-audio",
         {
