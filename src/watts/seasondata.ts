@@ -4,7 +4,7 @@ import type { SeasonData } from "./apptypes.js";
 import { hasCoachAI } from "./ai.js";
 import { dayLabel } from "./days.js";
 import { isRunGoal } from "./methods.js";
-import { applyNote, asFields, bandOf, changesToTry, countsNote, fieldsNote, fieldsOf, pickedChange, range, ridesChange, sayOf, statsOf, timeChange } from "./seasonpage.js";
+import { applyNote, asFields, bandOf, BUSY_SEASON, changesToTry, countsNote, fieldsNote, fieldsOf, pickedChange, range, ridesChange, sayOf, statsOf, timeChange } from "./seasonpage.js";
 import { goalName } from "./plan.js";
 import { type FitPoint, canUndo, parseWhatIf, simulate, worthApplying } from "./season.js";
 import type { Day, Plan } from "../types.js";
@@ -57,7 +57,7 @@ export function seasonData(env: any, plan: Plan, asked: { get(k: string): any },
     stats: statsOf(sim),
     say: sayOf(sim, plan, today),
     weeks: sim.weeks.map(({ w, before, after }) => ({ name: `Week ${w.n}`, day: short(w.start), rides: ridesChange(before.rides, after.rides, isRunGoal(plan.goal)), time: timeChange(before.time, after.time) })),
-    apply: worthApplying(sim) ? { title: "Use this version", text: applyNote(plan, hasCoachAI(env)), button: "Apply", send: { ...picked, do: on } } : null,
+    apply: worthApplying(sim) ? { title: "Use this version", text: applyNote(plan, hasCoachAI(env)), button: "Apply", send: { ...picked, do: on, wait: BUSY_SEASON.join("\n") } } : null,
   };
   return out;
 }

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, type ScrollViewInstance, View, type ViewInstance } from "react-native";
 import type { LearnData } from "../../src/watts/apptypes";
 import { useLearn } from "../lib/learn";
+import { barScroll, UNDER_BAR } from "../lib/bar";
 import { useTheme } from "../theme";
 import { Choice } from "../ui/choice";
 import { Lesson } from "../ui/lesson";
@@ -42,7 +43,7 @@ function Page({ tab, d, part, turn, send, busy, isSample }: { tab: boolean; d: L
   };
   const flip = (id: string) => setOpen(open === id ? null : id);
   return (
-    <ScrollView ref={scroll} stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: tab ? 110 : 60 }}>
+    <ScrollView ref={scroll} onScroll={tab ? barScroll : undefined} scrollEventThrottle={32} stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: tab ? UNDER_BAR : 60 }}>
       <View style={{ paddingHorizontal: PAD, paddingTop: tab ? 20 : 8 }}><T kind="title" accessibilityRole="header">{d.title}</T></View>
       <View style={{ paddingHorizontal: PAD, paddingTop: 12, paddingBottom: 8, backgroundColor: t.bg }}><Choice options={[["ride", "Cycling"], ["run", "Running"]] as const} value={d.sport} onPick={turn} disabled={busy} wide /></View>
       <View ref={page} collapsable={false} style={{ paddingHorizontal: PAD }}>

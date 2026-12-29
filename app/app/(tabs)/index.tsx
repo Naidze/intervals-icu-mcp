@@ -7,6 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { Moment, TodayData, WorkoutData } from "../../../src/watts/apptypes";
 import { SITE } from "../../lib/api";
 import { dailySample, samples, useToday } from "../../lib/today";
+import { barScroll, UNDER_BAR } from "../../lib/bar";
 import { useTheme } from "../../theme";
 import { CheckIn } from "../../ui/checkin";
 import { Daily } from "../../ui/daily";
@@ -60,7 +61,7 @@ export default function Today() {
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: t.bg }}>
       <Trouble text={trouble} onClose={clear} />
       <Told />
-      <ScrollView contentContainerStyle={{ paddingBottom: 110 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
+      <ScrollView onScroll={barScroll} scrollEventThrottle={32} contentContainerStyle={{ paddingBottom: UNDER_BAR }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
         {!day ? (
           busy ? <ActivityIndicator style={{ marginTop: 160 }} color={t.muted} /> : <Wait title="Today" text="Pull down to try again." />
         ) : day.state === "daily" ? (

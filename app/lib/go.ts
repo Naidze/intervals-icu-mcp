@@ -14,11 +14,11 @@ export function useGo() {
   return useCallback((open: string) => {
     const [address, part] = open.split("#"), [path, query = ""] = address.split("?");
     if (open.startsWith("https://")) return void Linking.openURL(open);
-    if (path === "/coach") return router.navigate({ pathname: placeOf("/coach") as "/coach", params: { ask: decodeURIComponent(query.replace(/^ask=/, "").replace(/\+/g, " ")) } });
+    if (path === "/coach") return router.navigate({ pathname: "/coach", params: { ask: decodeURIComponent(query.replace(/^ask=/, "").replace(/\+/g, " ")) } });
     if (open === "/settings#notifications") return router.push("/notifications");
     if (open === "/settings#apple") return router.push("/health");
-    if (open === "/#checkin") return router.navigate({ pathname: placeOf("/") as "/", params: { moment: "morning" } });
-    // With a part of it asked for, a page opens over the tabs; as it is, on its tab.
+    if (open === "/#checkin") return router.navigate({ pathname: "/", params: { moment: "morning" } });
+    // With a part of it asked for, a page opens over the tabs, with a way back; as it is, with the bar under it.
     if (path in PAGES && !query && (!part || path === "/progress")) return router.navigate(placeOf(path));
     if (path === "/readiness") return router.push({ pathname: "/readiness", params: part ? { part } : {} });
     if (path === "/profile") return router.push({ pathname: "/profile", params: { s: new URLSearchParams(query).get("s") || "" } });

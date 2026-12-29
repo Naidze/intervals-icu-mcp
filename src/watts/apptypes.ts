@@ -21,7 +21,8 @@ export type Tone = "good" | "ok" | "watch";
 /** One line of the step list; `reps` holds the lines that repeat. zones: the colour, or a ramp's top and bottom. */
 export type StepLine = { name: string; text: string; target: string; zones: number[] } | { reps: number; text: string; steps: StepLine[] };
 
-/** What a tap posts back. */
+/** What a tap posts back. wait: it takes long, so the loading screen says these lines meanwhile (the first is its title), one per
+ *  line; the app keeps it to itself. */
 export type Send = { do: string } & Record<string, string | number>;
 /** A line with one button. open: it leads somewhere instead, a path of the website; the app has some of them itself. */
 export interface Offer { text: string; button: string; send: Send; open?: string }
@@ -124,7 +125,9 @@ export interface TodayData {
     notes: string[];
     reasons: { text: string; good: boolean }[];
     updated: string;
-    checkin: { feel: number | null; slept: number | null; sick: boolean; feelings: string[]; sleeps: string[] | null };
+    checkin: { feel: number | null; slept: number | null; sick: boolean; feelings: string[]; sleeps: string[] | null; /** See Send. */ wait?: string };
+    /** For the refresh, see Send. */
+    wait?: string;
   };
   /** The day's workout, or null on a day without one (see off). */
   workout: WorkoutData | null;

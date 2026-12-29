@@ -6,7 +6,9 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { renewAddress, useTapped } from "../lib/push";
 import { SAMPLE, SessionProvider, useSession } from "../lib/session";
 import { useTheme } from "../theme";
+import { useWaiting } from "../lib/wait";
 import { BackBar } from "../ui/back";
+import { Busy } from "../ui/busy";
 
 /** A day or an exercise opened by a link still has the tabs under it, so there's a way back. */
 export const unstable_settings = { anchor: "(tabs)" };
@@ -16,7 +18,7 @@ export const unstable_settings = { anchor: "(tabs)" };
 const BACK: ComponentProps<typeof Stack.Screen>["options"] = { headerShown: true, fullScreenGestureEnabled: false, header: ({ navigation }) => <BackBar onBack={() => (navigation.canGoBack() ? navigation.goBack() : router.replace("/"))} /> };
 
 function Screens() {
-  const { token } = useSession(), t = useTheme(), mine = token && token !== SAMPLE ? token : null;
+  const waiting = useWaiting(), { token } = useSession(), t = useTheme(), mine = token && token !== SAMPLE ? token : null;
   useTapped(!!mine, useGo());
   useEffect(() => {
     if (mine) renewAddress(mine);
@@ -41,7 +43,6 @@ function Screens() {
           <Stack.Screen name="share/[date]" options={BACK} />
           <Stack.Screen name="years" options={BACK} />
           <Stack.Screen name="year/[year]" options={{ animation: "fade", gestureEnabled: false, contentStyle: { backgroundColor: "#070909" } }} />
-          <Stack.Screen name="page/[name]" options={BACK} />
           <Stack.Screen name="readiness" options={BACK} />
           <Stack.Screen name="profile" options={BACK} />
           <Stack.Screen name="settings" options={BACK} />
@@ -55,6 +56,7 @@ function Screens() {
         <Stack.Screen name="exercise/[id]" options={BACK} />
         <Stack.Screen name="sample" />
       </Stack>
+      <Busy {...waiting} />
     </>
   );
 }

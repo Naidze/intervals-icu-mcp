@@ -21,8 +21,8 @@ import { phoneValue } from "./pushdata.js";
 import { LTHR, lthrErr, METER_ASKS, METER_NOTES, metersOn, needsLthr, RIDE_SAID, targetsOf } from "./ridetargets.js";
 import { NAMES, runBy, settingValues, SOURCES, sourceOf, whoIs } from "./settingsdata.js";
 import {
-  CLAUDE_ASK, CLAUDE_CHECKED, CLAUDE_DONE, CLAUDE_OFFER, CLAUDE_ON, CLAUDE_SECRET, claudeAdded, claudeKept, claudeMonth, DELETE, FTP_NOTE, ftpFoot, hookText, icuAbout, OTHERS, OTHERS_DONE, PACE_RACE, PACE_SAID, paceAbout, paceNow,
-  SOURCE_SUBS, savedTabs, TABS_ABOUT, TABS_DEFAULT, TABS_SAID, tabsNow, targetOptions, TARGETS_NOTE, termsText, ZONES_LAST, ZONES_OFF, ZONES_SAID, zonesNow,
+  BUSY_ZONES, CLAUDE_ASK, CLAUDE_CHECKED, CLAUDE_DONE, CLAUDE_OFFER, CLAUDE_ON, CLAUDE_SECRET, claudeAdded, claudeKept, claudeMonth, DELETE, FTP_NOTE, ftpFoot, hookText, icuAbout, OTHERS, OTHERS_DONE, PACE_RACE, PACE_SAID, paceAbout, paceNow,
+  SOURCE_SUBS, savedTabs, SLOT, TABS_ABOUT, TABS_DEFAULT, TABS_SAID, tabsNow, targetOptions, TARGETS_NOTE, termsText, ZONES_LAST, ZONES_OFF, ZONES_SAID, zonesNow,
 } from "./settingspage.js";
 import { fmtPace, paceAt, RACES } from "./sport.js";
 import { lessonsOn, loadLearn } from "./learn.js";
@@ -53,22 +53,23 @@ function rideTargets(athlete: any): Setting[] {
   ];
 }
 
+const ZONES: Send = { do: "zones", wait: BUSY_ZONES.join("\n") };
 function hrZones(athlete: any, before: any): Setting[] {
   const { z, ride, use, off, options, about, lacks, kept } = zonesNow(athlete, before);
   return [
-    { kind: "pick", label: "Zone model", options: options.map((o) => ({ name: o.name, on: o.on, off: !o.fits, send: { do: "zones", model: o.id } })) },
+    { kind: "pick", label: "Zone model", options: options.map((o) => ({ name: o.name, on: o.on, off: !o.fits, send: { ...ZONES, model: o.id } })) },
     note(about),
     ...(lacks ? [note(lacks)] : []),
     ...(z
       ? [{
-          kind: "zones", heads: ["Top of each zone, bpm", ...(ride ? ["Rides"] : []), "Runs"], foot: ZONES_LAST, button: "Save", send: { do: "zones" },
+          kind: "zones", heads: ["Top of each zone, bpm", ...(ride ? ["Rides"] : []), "Runs"], foot: ZONES_LAST, button: "Save", send: { ...ZONES },
           rows: z.max.map((hi: number, i: number) => ({
             name: `Z${i + 1}`, title: z.names[i] || "", ...(use[i] ? { text: use[i] } : {}),
             of: [...(ride ? [{ name: `b${i + 1}`, value: ride[i], label: `Top of Z${i + 1} for rides (bpm)` }] : []), { name: `z${i + 1}`, value: hi, label: `Top of Z${i + 1} for runs (bpm)` }],
           })),
         } as Setting]
       : []),
-    ...(off ? [{ kind: "row", title: ZONES_OFF, button: "Update", send: { do: "zones", sync: 1 } } as Setting] : []),
+    ...(off ? [{ kind: "row", title: ZONES_OFF, button: "Update", send: { ...ZONES, sync: 1 } } as Setting] : []),
     note(kept),
   ];
 }
@@ -95,15 +96,15 @@ const wear = (now: string | null): Setting[] => [{ kind: "choice", options: WEAR
 const source = (now: string): Setting[] => [{ kind: "choice", options: (["garmin", "watts"] as const).map((v) => ({ name: SOURCES[v], text: SOURCE_SUBS[v], on: now === v, send: { do: "source", source: v } })) }];
 const figure = (body: string | null): Setting[] => [note("Shows every exercise and stretch."), { kind: "choice", across: true, options: ([["man", "Man"], ["woman", "Woman"]] as const).map(([v, name]) => ({ name, body: v, on: body === v, send: { do: "figure", body: v } })) }];
 
-// The app has no raised tab, and Today's page is "/" there.
-const SLOTS = ["First tab", "Second tab", "Third tab", "Fourth tab"], pageOf = (p: string) => p || "/";
+// Today's page is "/" in the app.
+const pageOf = (p: string) => p || "/";
 function phoneTabs(saved: unknown, hasPlan: boolean): Setting[] {
   const { tabs, shown, wait } = tabsNow(saved, hasPlan);
   return [
     note(`${TABS_ABOUT} The app and the website show the same ones.`),
     { kind: "tabs", of: shown.map((p) => ({ page: pageOf(p), name: tabName(p) })) },
     ...(wait ? [note(wait)] : []),
-    ...tabs.map((now, i): Setting => ({ kind: "pick", beside: true, label: SLOTS[i], options: TAB_PAGES.map((p) => ({ name: tabName(p), on: p === now, send: { do: "tabs", ["t" + i]: pageOf(p) } })) })),
+    ...tabs.map((now, i): Setting => ({ kind: "pick", beside: true, label: SLOT[i], options: TAB_PAGES.map((p) => ({ name: tabName(p), on: p === now, send: { do: "tabs", ["t" + i]: pageOf(p) } })) })),
     ...(saved ? [{ kind: "row", title: TABS_DEFAULT.title, text: TABS_DEFAULT.sub, button: TABS_DEFAULT.button, send: { do: "tabs", reset: 1 } } as Setting] : []),
   ];
 }

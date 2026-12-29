@@ -24,6 +24,7 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** The shaded days, as places on the line: time off, or the weeks with other hours. */
+export const BUSY_SEASON = ["Updating your plan", "Fitting the weeks around your change…", "Updating your Intervals.icu calendar…"];
 export function bandOf({ base, wi, weeks }: Simulation): { a: number; b: number; label: string } | null {
   const at = (d: Day) => base.findIndex((p) => p.d === d), to = (d: Day) => (at(d) < 0 ? base.length - 1 : at(d));
   if (wi.kind === "off") return { a: at(wi.from), b: to(addDays(wi.to, 1)), label: `${plural(offDays(wi), "day")} off` };
@@ -246,7 +247,7 @@ function Result({ base, plan, sim, today, ai }: { base: string; plan: Plan; sim:
       </div>
       {worthApplying(sim) ? (
         <div class="card rowcard">
-          <form method="post" action={`${base}/plan/whatif`} class="cardfoot" data-busy={JSON.stringify(["Updating your plan", "Fitting the weeks around your change…", "Updating your Intervals.icu calendar…"])}>
+          <form method="post" action={`${base}/plan/whatif`} class="cardfoot" data-busy={JSON.stringify(BUSY_SEASON)}>
             {Object.entries(asFields(wi)).map(([k, v]) => (
               <input type="hidden" name={k} value={String(v)} />
             ))}

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import type { AboutData, Send } from "../../src/watts/apptypes";
 import { useAbout } from "../lib/plan";
+import { barScroll, UNDER_BAR } from "../lib/bar";
 import { painted, useTheme } from "../theme";
 import { KnowledgeMap } from "../ui/map";
 import { Button, Card, PAD, T } from "../ui/parts";
@@ -16,7 +17,7 @@ export default function About({ tab = false }: { /** It's one of the tabs, with 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Trouble text={trouble} onClose={clear} />
-      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" onScroll={(e) => setPast(e.nativeEvent.contentOffset.y > 620)} scrollEventThrottle={100} contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: tab ? 20 : 8, paddingBottom: tab ? 110 : 60 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
+      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" onScroll={(e) => { setPast(e.nativeEvent.contentOffset.y > 620); if (tab) barScroll(e); }} scrollEventThrottle={32} contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: tab ? 20 : 8, paddingBottom: tab ? UNDER_BAR : 60 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
         {d ? (
           <>
             <T kind="title" accessibilityRole="header">{d.title}</T>

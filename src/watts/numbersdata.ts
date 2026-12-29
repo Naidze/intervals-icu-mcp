@@ -4,10 +4,10 @@
 
 import { usesGarmin } from "./account.js";
 import type { Block, ChartData, MetricData, PageData, Paint } from "./apptypes.js";
-import { nightOffer, readyTier, TSS_WORDS } from "./cards.js";
+import { BUSY_NIGHT, nightOffer, readyTier, TSS_WORDS } from "./cards.js";
 import { dayLabel, daysBetween } from "./days.js";
 import { GARMIN_PART } from "./garmincredit.js";
-import { abilityLines, curveFrame, curveOf, headline, howItWorks, profileRow, raceLines, RACES_NOTE, TONE, type FocusPart, type openProfile, type ProfileLine } from "./profilepage.js";
+import { abilityLines, BUSY_FOCUS, curveFrame, curveOf, headline, howItWorks, profileRow, raceLines, RACES_NOTE, TONE, type FocusPart, type openProfile, type ProfileLine } from "./profilepage.js";
 import type { Tone } from "./profilebase.js";
 import { fitTop, MAKE_PLAN, numberRows, type Fit, type ProgressParts, type WeekBar } from "./progresspage.js";
 import {
@@ -141,7 +141,7 @@ export function readinessData(ctx: { env: Env; owner?: any; athlete?: any }, pla
     head: { line, title, text: lead, ...(snap ? { credit: GARMIN_PART } : {}), ...(r && !asks ? { ring: { score: r.score, tier: readyTier(r.score) } } : {}) },
     blocks: [
       ...(reasons.length ? [{ kind: "reasons", of: reasons.map((x: any) => ({ text: x.text, good: !(x.delta < 0) })) } as Block] : []),
-      ...(night ? [{ kind: "row", text: night.text, button: night.button, send: { do: "night", ignore: night.ignore ? 1 : 0 } } as Block] : []),
+      ...(night ? [{ kind: "row", text: night.text, button: night.button, send: { do: "night", ignore: night.ignore ? 1 : 0, wait: BUSY_NIGHT.join("\n") } } as Block] : []),
       ...(bb ? [bodyBattery(bb), { kind: "stats", of: bbStats(bb).map(([value, name, up]) => ({ value, name, ...(up ? { tone: "up" } : {}) })), line: true } as Block, ...(bb.high == null ? [{ kind: "note", text: BB_LATE } as Block] : [])] : []),
       ...(rows ? [{ kind: "heading", title: "What it's made of" } as Block, ...rows.map((x) => readyRow(x, to))] : []),
       ...(snap
@@ -289,7 +289,7 @@ const focusCard = (f: FocusPart): Block[] => [
       ...(f.lead ? [{ kind: "text", text: f.lead } as Block] : []),
       ...(f.swaps.length ? [{ kind: "swaps", of: f.swaps.map((s) => ({ day: s.day, name: s.name, text: `instead of ${s.was}`, open: s.path })) } as Block] : []),
       ...(f.note ? [small(f.note)] : []),
-      ...f.forms.map((x): Block => ({ kind: "row", text: x.text, button: x.button, ...(x.id ? { main: true } : {}), send: { do: "focus", id: x.id } })),
+      ...f.forms.map((x): Block => ({ kind: "row", text: x.text, button: x.button, ...(x.id ? { main: true } : {}), send: { do: "focus", id: x.id, wait: BUSY_FOCUS.join("\n") } })),
       ...(f.link ? [{ kind: "row", text: f.link.text, button: f.link.button, open: f.link.path } as Block] : []),
     ],
   },

@@ -28,7 +28,8 @@ import { GARMIN_PART, GARMIN_READY } from "./garmincredit.js";
 import { asksFirst, SLEPT } from "./wear.js";
 import { roleSport } from "./roles.js";
 import { barHeights, doneLine, tight, weekDays } from "./pageparts.js";
-import { adaptedWhy, aiWhy, BAND, dayOff, hourIn, longerToday, momentOf, timeIn, unrated } from "./todaypage.js";
+import { BUSY_DAILY } from "./planpages.js";
+import { adaptedWhy, aiWhy, BAND, busyRefresh, dayOff, hourIn, longerToday, momentOf, timeIn, unrated } from "./todaypage.js";
 
 const WORD = { ride: "Ride", run: "Run", strength: "Strength", mobility: "Mobility" } as const;
 /** The tiny graphs' colours (readypage.tsx names their classes). */
@@ -92,7 +93,8 @@ export function todayData({ thr, ftp, athlete, trace = null, liftTrace = null, d
     notes: [nightLeftOut(r), r?.by === "rules-fallback" ? aiWhy(r) : ""].filter(Boolean),
     reasons: (r?.reasons || []).map((x: any) => ({ text: x.text, good: !(x.delta < 0) })),
     updated: r?.at ? timeIn(r.at, athlete?.timezone) : "",
-    checkin: { feel: Number(c?.feel) || null, slept: Number(c?.slept) || null, sick: !!c?.sick, feelings: Object.values(FEELINGS), sleeps: noBody ? Object.values(SLEPT) : null },
+    checkin: { feel: Number(c?.feel) || null, slept: Number(c?.slept) || null, sick: !!c?.sick, feelings: Object.values(FEELINGS), sleeps: noBody ? Object.values(SLEPT) : null, ...(plan.aiDaily ? { wait: BUSY_DAILY.join("\n") } : {}) },
+    wait: busyRefresh(noBody).join("\n"),
   };
 
   const day = { date: today }, offers: Offer[] = [];

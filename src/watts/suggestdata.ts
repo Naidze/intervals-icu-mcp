@@ -1,6 +1,7 @@
 // Today without a plan as data, for the phone app (api.ts): the day's suggestion and what can be done with it, in the
 // words of its page (suggestpage.tsx dailyHome). Every `send` ends up in suggestAction (suggestsend.ts).
 
+import { busyRefresh } from "./todaypage.js";
 import type { DailyData, Offer, Send, Sign } from "./apptypes.js";
 import { FEELINGS } from "./adapt.js";
 import { readyTier } from "./cards.js";
@@ -53,6 +54,7 @@ export function dailyData({ athlete, thr, ftp, story }: any, { st, pick, recent,
           tier: readyTier(ready.score),
           stats: [], notes: [], reasons: [], updated: "",
           checkin: { feel: Number(checkin?.feel) || null, slept: Number(checkin?.slept) || null, sick: !!checkin?.sick, feelings: Object.values(FEELINGS), sleeps: Object.values(SLEPT) },
+          wait: busyRefresh(true).join("\n"),
         }
       : null,
     ask: ask && !done && !pick?.sent,
