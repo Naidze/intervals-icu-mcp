@@ -10,7 +10,9 @@ body.has-nav:has(.follow) main {
   display: flex;
   flex-direction: column;
   max-width: 560px;
-  min-height: calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  min-height: calc(
+    100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
   margin: 0 auto;
 }
 .follow[data-view="end"] {
@@ -134,11 +136,20 @@ body.has-nav:has(.follow) main {
   width: 50%;
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(90deg, var(--accent) calc(var(--f, 0) * 100%), var(--line) 0);
+  background: linear-gradient(
+    90deg,
+    var(--accent) calc(var(--f, 0) * 100%),
+    var(--line) 0
+  );
 }
 .f-cue {
-  margin: 12px 0 8px;
+  margin: 10px 0 6px;
   text-align: center;
+}
+.follow:is([data-view="work"], [data-view="rest"]) .f-cue {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
 }
 .f-cue:empty {
   display: none;
@@ -146,15 +157,19 @@ body.has-nav:has(.follow) main {
 .follow.paused .f-cue {
   margin: 8px 0;
 }
-/* How to do it: there in the sets, the rests and a pause. */
+/* How to do it: there in the sets, the rests and a pause. Small, so the athlete keeps the room. */
 .f-do {
-  margin: 12px 0 8px;
+  align-self: center;
+  margin: 10px 0 4px;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 18px;
 }
 .f-cue:not(:empty) + .f-do {
   margin-top: 0;
 }
 .f-do li {
-  padding: 2px 0;
+  padding: 0;
 }
 .f-switch {
   cursor: pointer;
@@ -171,11 +186,21 @@ body.has-nav:has(.follow) main {
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: radial-gradient(circle at 14px 14px, #fff 11px, transparent 11.5px) var(--muted);
+  background: radial-gradient(
+      circle at 14px 14px,
+      #fff 11px,
+      transparent 11.5px
+    )
+    var(--muted);
   cursor: pointer;
 }
 .f-switch input:checked {
-  background: radial-gradient(circle at 34px 14px, #fff 11px, transparent 11.5px) var(--accent);
+  background: radial-gradient(
+      circle at 34px 14px,
+      #fff 11px,
+      transparent 11.5px
+    )
+    var(--accent);
 }
 .f-switch input:disabled {
   opacity: 0.4;
@@ -229,7 +254,8 @@ body.has-nav:has(.follow) main {
 }
 .follow[data-view="start"] :is(.f-count, .f-skip, .f-fin),
 .follow:is([data-view="work"], [data-view="rest"]) .f-fin,
-.follow[data-view="end"] :is(.stage, .f-count, .f-cue, .f-btns, .f-skip, #f-opts, .f-end) {
+.follow[data-view="end"]
+  :is(.stage, .f-count, .f-cue, .f-btns, .f-skip, #f-opts, .f-end) {
   display: none;
 }
 .f-fin {
@@ -297,13 +323,6 @@ body.has-nav:has(.follow) main {
   .follow .stage {
     min-height: 90px;
   }
-  .f-do {
-    font-size: 15px;
-    line-height: 1.4;
-  }
-  .f-do li {
-    padding: 0;
-  }
 }
 
 /* Reps and weight: a round minus and plus on each side. */
@@ -353,4 +372,48 @@ body.has-nav:has(.follow) main {
   font-weight: 680;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+/* Reps (or the rest) and the weight side by side, each with its unit under the number. */
+.f-nums:has(> .f-kg:not([hidden])) {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-top: 8px;
+}
+.f-nums:has(> .f-kg:not([hidden])) > div {
+  flex: 1 1 0;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+}
+.f-nums:has(> .f-kg:not([hidden])) .f-pm {
+  width: 44px;
+  height: 44px;
+}
+.f-nums:has(> .f-kg:not([hidden])) :is(.f-num, label) {
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: auto;
+  min-width: 0;
+}
+.f-nums:has(> .f-kg:not([hidden])) :is(.f-count b, .f-kg input) {
+  width: 100%;
+  height: 44px;
+  padding: 0;
+  font-size: 36px;
+  line-height: 44px;
+  font-weight: 720;
+  letter-spacing: -0.03em;
+  text-align: center;
+}
+.f-nums:has(> .f-kg:not([hidden])) span {
+  font-size: 13px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.f-nums:has(> .f-kg:not([hidden])) .f-num {
+  font-size: 13px;
 }

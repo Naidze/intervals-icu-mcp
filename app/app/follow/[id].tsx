@@ -116,6 +116,7 @@ function Follow({ d, saveText, old, who, busy, trouble, clear, onStart, back, sa
   const from = old ? d.x[F.S[old.k].i] : d.x[0], shown = s ? s.id : from.id, title = from === d.x[0] && !old ? "" : from.n, rest = !st || paused;
   // A small phone (an iPhone SE): the athlete and the count leave room for how to do it, as on the website.
   const small = height < 700, room = over ? 1 : small ? 100 : rest ? 150 : 190;
+  const two = !!s?.weight;
   const stop = () => { if (st) act(F.finish); else back(); };
   const n = !st ? "" : reps ? String(F.goal(st)) : clock(secs), unit = !st ? "" : reps ? (F.goal(st) === 1 ? "rep" : "reps") : secs < 60 ? "s" : "min";
   return (
@@ -133,36 +134,41 @@ function Follow({ d, saveText, old, who, busy, trouble, clear, onStart, back, sa
         {shown ? (
           <View style={{ flexGrow: 1, flexBasis: room, minHeight: room, maxHeight: 420, marginHorizontal: -PAD, marginTop: 12 }}>
             <Athlete id={shown} who={who} look={look} speed={paused ? 0 : 1} mirror={!!s?.left} theme={t} style={{ flex: 1 }} />
-            {rest && !over ? <View style={{ flexDirection: "row", justifyContent: "center", paddingTop: 8 }}><Looks /></View> : null}
+            {rest && !over && !(small && st) ? <View style={{ flexDirection: "row", justifyContent: "center", paddingTop: 8 }}><Looks /></View> : null}
           </View>
         ) : null}
         {st && s ? (
-          <>
-            <View style={styles.count}>
-              {reps && !paused ? <Round label="−" name="One rep less" onPress={() => act((x) => F.reps(x, -1))} disabled={F.goal(st) < 2} /> : null}
-              <View accessible accessibilityRole={timed ? "timer" : undefined} style={styles.number}>
-                <T maxFontSizeMultiplier={1.1} style={{ fontSize: small ? 58 : 76, lineHeight: small ? 62 : 80, fontWeight: "700", letterSpacing: small ? -2.6 : -3.4, fontVariant: ["tabular-nums"] }}>{n}</T>
-                <T kind="note" style={{ fontSize: 18 }}>{unit}</T>
-              </View>
-              {reps && !paused ? <Round label="+" name="One rep more" onPress={() => act((x) => F.reps(x, 1))} /> : null}
-            </View>
-            <View style={{ height: 4, width: "50%", alignSelf: "center", borderRadius: 2, marginTop: 10, overflow: "hidden", backgroundColor: timed ? t.line : "transparent" }}>
-              {timed ? <View style={{ height: 4, width: `${st.tot ? Math.min(100, 100 - (Math.max(0, F.left(st, now)) / (st.tot * 1000)) * 100) : 0}%`, backgroundColor: t.accent }} /> : null}
-            </View>
-            {s.weight ? (
-              <View style={[styles.count, { marginTop: 2 }]}>
-                <Round label="−" name="Less weight" onPress={() => act((x) => F.stepKg(x, -1))} disabled={!kg} />
-                <View style={[styles.number, { gap: 6 }]}>
-                  <TextInput value={typed ?? (kg ? String(kg) : "")} onChangeText={(x) => { setTyped(x); const v = parseFloat(x.replace(",", ".")); if (live.current.st) put(F.setKg(live.current.st, Number.isFinite(v) ? v : 0)); }} onBlur={() => setTyped(null)} placeholder="0" placeholderTextColor={t.muted} keyboardType="decimal-pad" inputMode="decimal" returnKeyType="done" selectTextOnFocus maxLength={6} accessibilityLabel="Weight in kilograms" maxFontSizeMultiplier={1.2} style={{ width: 84, paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: t.line, color: t.ink, fontSize: 28, fontWeight: "700", textAlign: "center", fontVariant: ["tabular-nums"] }} />
-                  <T kind="note" style={{ fontSize: 18 }}>{d.x[F.S[st.k].i].each ? "kg each" : "kg"}</T>
+          // Reps (or the rest) and the weight side by side, each with its unit under the number: the athlete keeps the room.
+          <View style={{ flexDirection: "row", gap: 16, marginTop: 8 }}>
+            <View style={{ flex: 1 }}>
+              <View style={[styles.count, two && { gap: 4 }]}>
+                {reps && !paused ? <Round label="−" name="One rep less" small={two} onPress={() => act((x) => F.reps(x, -1))} disabled={F.goal(st) < 2} /> : null}
+                <View accessible accessibilityRole={timed ? "timer" : undefined} style={two ? styles.half : styles.number}>
+                  <T maxFontSizeMultiplier={1.1} style={two ? styles.figure : { fontSize: small ? 58 : 76, lineHeight: small ? 62 : 80, fontWeight: "700", letterSpacing: small ? -2.6 : -3.4, fontVariant: ["tabular-nums"] }}>{n}</T>
+                  <T kind="note" maxFontSizeMultiplier={two ? 1.2 : undefined} style={two ? styles.unit : { fontSize: 18 }}>{unit}</T>
                 </View>
-                <Round label="+" name="More weight" onPress={() => act((x) => F.stepKg(x, 1))} />
+                {reps && !paused ? <Round label="+" name="One rep more" small={two} onPress={() => act((x) => F.reps(x, 1))} /> : null}
+              </View>
+              {timed ? (
+                <View style={{ height: 4, width: "50%", alignSelf: "center", borderRadius: 2, marginTop: two ? 6 : 10, overflow: "hidden", backgroundColor: t.line }}>
+                  <View style={{ height: 4, width: `${st.tot ? Math.min(100, 100 - (Math.max(0, F.left(st, now)) / (st.tot * 1000)) * 100) : 0}%`, backgroundColor: t.accent }} />
+                </View>
+              ) : null}
+            </View>
+            {two ? (
+              <View style={[styles.count, { flex: 1, gap: 4, alignSelf: "flex-start" }]}>
+                <Round label="−" name="Less weight" small onPress={() => act((x) => F.stepKg(x, -1))} disabled={!kg} />
+                <View style={styles.half}>
+                  <TextInput value={typed ?? (kg ? String(kg) : "")} onChangeText={(x) => { setTyped(x); const v = parseFloat(x.replace(",", ".")); if (live.current.st) put(F.setKg(live.current.st, Number.isFinite(v) ? v : 0)); }} onBlur={() => setTyped(null)} placeholder="0" placeholderTextColor={t.muted} keyboardType="decimal-pad" inputMode="decimal" returnKeyType="done" selectTextOnFocus maxLength={6} accessibilityLabel="Weight in kilograms" maxFontSizeMultiplier={1.1} style={{ alignSelf: "stretch", height: 44, padding: 0, borderBottomWidth: 1, borderBottomColor: t.line, color: t.ink, fontSize: 36, fontWeight: "700", letterSpacing: -1, textAlign: "center", fontVariant: ["tabular-nums"] }} />
+                  <T kind="note" maxFontSizeMultiplier={1.2} style={styles.unit}>{d.x[F.S[st.k].i].each ? "kg each" : "kg"}</T>
+                </View>
+                <Round label="+" name="More weight" small onPress={() => act((x) => F.stepKg(x, 1))} />
               </View>
             ) : null}
-          </>
+          </View>
         ) : null}
-        {!s || s.cue ? <T kind="text" style={{ textAlign: "center", marginTop: rest ? 8 : 12, marginBottom: 8 }}>{s ? s.cue : d.how}</T> : null}
-        {s?.how.length && !over ? <Cues of={s.how} style={{ gap: 4, marginTop: s.cue ? 0 : 12, marginBottom: 8 }} /> : null}
+        {!s || s.cue ? <T kind={rest ? "text" : "note"} style={[{ textAlign: "center", marginTop: rest ? 8 : 10, marginBottom: 6 }, !rest && { fontSize: 13, lineHeight: 18 }]}>{s ? s.cue : d.how}</T> : null}
+        {s?.how.length && !over ? <Cues of={s.how} small style={{ alignSelf: "center", marginTop: s.cue ? 0 : 10, marginBottom: 4 }} /> : null}
         {rest ? (
           <>
             <ActionRow title="Keep screen on" text="Until you finish." side={<Switch value={opt.awake} onValueChange={(v) => set({ ...opt, awake: v })} trackColor={{ true: t.accent }} accessibilityLabel="Keep screen on" />} />
@@ -226,9 +232,9 @@ function Bars({ of }: { of: string[] }) {
   return <View style={{ flexDirection: "row", gap: 4, marginTop: 4, marginBottom: 18 }}>{of.map((x, i) => <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: x === "on" ? t.accent : x === "now" ? t.muted : t.line }} />)}</View>;
 }
 /** A round minus or plus. */
-function Round({ label, name: said, onPress, disabled = false }: { label: string; name: string; onPress: () => void; disabled?: boolean }) {
+function Round({ label, name: said, onPress, disabled = false, small = false }: { label: string; name: string; small?: boolean; onPress: () => void; disabled?: boolean }) {
   const t = useTheme();
-  return <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={said} hitSlop={4} style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: t.line, backgroundColor: t.card, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.35 : pressed ? 0.6 : 1 })}><T maxFontSizeMultiplier={1.1} style={{ fontSize: 24, lineHeight: 28, fontWeight: "700" }}>{label}</T></Pressable>;
+  return <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={said} hitSlop={4} style={({ pressed }) => ({ width: small ? 44 : 48, height: small ? 44 : 48, borderRadius: 24, borderWidth: 1, borderColor: t.line, backgroundColor: t.card, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.35 : pressed ? 0.6 : 1 })}><T maxFontSizeMultiplier={1.1} style={{ fontSize: 24, lineHeight: 28, fontWeight: "700" }}>{label}</T></Pressable>;
 }
 function Big({ label, onPress, main = false }: { label: string; onPress: () => void; main?: boolean }) {
   const t = useTheme();
@@ -238,7 +244,10 @@ const Quiet = ({ label, onPress, disabled = false }: { label: string; onPress: (
 
 const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44 },
-  count: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 20, marginTop: 8 },
+  count: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 20 },
   number: { minWidth: 150, flexDirection: "row", alignItems: "baseline", justifyContent: "center", gap: 8 },
+  half: { flex: 1, alignItems: "center" },
+  figure: { fontSize: 36, lineHeight: 44, fontWeight: "700", letterSpacing: -1, fontVariant: ["tabular-nums"] },
+  unit: { fontSize: 13, lineHeight: 16, marginTop: 2 },
   skip: { flexDirection: "row", justifyContent: "space-between", minHeight: 44, marginTop: 6 },
 });

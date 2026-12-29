@@ -47,6 +47,7 @@ export function followPage(base: string, s: GymSession, kit: Kit[] | null, today
         <p class="lead" id="f-sub"></p>
       </div>
       {ids.length ? <Stage ids={ids.slice(0, 1)} label="The exercise" /> : null}
+      <div class="f-nums">
       <div class="f-count" id="f-count">
         <button type="button" class="f-pm" id="f-rm" aria-label="One rep less">−</button>
         <span class="f-num"><b id="f-n" role="timer"></b> <span id="f-u"></span></span>
@@ -56,6 +57,7 @@ export function followPage(base: string, s: GymSession, kit: Kit[] | null, today
         <button type="button" class="f-pm" id="f-km" aria-label="Less weight">−</button>
         <label><input id="f-w" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" maxlength={6} placeholder="0" aria-label="Weight in kilograms" /><span id="f-wu">kg</span></label>
         <button type="button" class="f-pm" id="f-kp" aria-label="More weight">+</button>
+      </div>
       </div>
       <p class="f-cue" id="f-cue"></p>
       <ol class="cues f-do" id="f-do" aria-label="How to do it" hidden></ol>

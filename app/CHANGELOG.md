@@ -4,7 +4,7 @@
 
 ## Next
 - Follow along shows how to do each exercise the whole time: the same points as on its own page, also in the rest before it.
-- The buttons in Follow along stay in reach on small phones.
+- Reps and weight sit side by side in Follow along, so there is more room for the athlete, and the buttons stay in reach on small phones.
 
 ## 202612290922
 - New riders agree to how their data is used right in the app, and see there that they're on the list.
