@@ -53,11 +53,22 @@ function bodyBattery(bb: any): Block {
     points: points([...f.points.map((p) => ({ x: p.x, t: p.time, r: [["Body Battery", p.v, "z2"]] })), ...f.events.map((e) => ({ x: (e.x0 + e.x1) / 2, t: e.time, r: [[e.name, e.change, e.swatch]] }))].sort((a, b) => a.x - b.x)),
   });
 }
+// The band as boxes side by side, one per night and one for nights in a row that share a range: a graph has no shape with
+// a sloping top and bottom, and boxes are drawn by every version of the app. The first and last points only mark its ends.
+function bandBoxes(b: { x: number; lo: number; hi: number }[]) {
+  const nights = b.length > 2 ? b.slice(1, -1) : b.slice(0, 1), out: NonNullable<ChartData["boxes"]> = [];
+  nights.forEach((p, i) => {
+    const x1 = r4(i < nights.length - 1 ? (p.x + nights[i + 1].x) / 2 : b[b.length - 1].x), y0 = r4(p.lo), y1 = r4(p.hi), was = out[out.length - 1];
+    if (was && was.y0 === y0 && was.y1 === y1) was.x1 = x1;
+    else out.push({ x0: was ? was.x1 : r4(b[0].x), x1, y0, y1, paint: "z3", alpha: 0.14 });
+  });
+  return out;
+}
 function lineChart(rows: any[], o: LineOpts): Block {
   const f = lineFrame(rows, o), { band, bandLabel, label = "" } = o, last = rows[rows.length - 1][0];
   return chart({
     label, height: 120,
-    ...(band ? { head: { text: bandLabel || "", paint: "z3" as const }, boxes: [{ x0: 0, x1: 1, y0: r4(f.y(band[0])), y1: r4(f.y(band[1])), paint: "z3" as const, alpha: 0.14 }] } : {}),
+    ...(band ? { head: { text: bandLabel || "", paint: "z3" as const }, boxes: f.bands.flatMap(bandBoxes) } : {}),
     lines: [
       ...(f.average.length ? [{ pieces: f.average.map((l) => l.map(xy)), paint: "muted" as const, width: 2, dash: true }] : []),
       ...(o.cls === "dots" ? [] : [{ pieces: linePieces(f.values).map((l) => l.map(xy)), paint: "z5" as const, width: 2.5 }]),

@@ -129,7 +129,7 @@ export async function sentSnapshot(env: Env, rider: any, today: Day, timed = (p:
   const bb = battery(recs, today, garmin.get(today)?.sleep);
   if (bb) out.bb = bb;
 
-  // The range needs more nights than the four weeks shown: the older ones are Intervals.icu's.
+  // The ranges need more nights than the four weeks shown: the older ones are Intervals.icu's.
   const hrv = hrvOf(values((g) => g?.hrv?.avg, "hrv"), olderHrv(all, from));
   if (hrv) out.hrv = { d: hrv.d, last: hrv.last, week: hrv.week, lo: hrv.lo, hi: hrv.hi, status: null, nights: hrv.days };
 
