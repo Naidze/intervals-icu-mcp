@@ -11,6 +11,7 @@ import { ActionRow, Button, Chevron, Section, T } from "./parts";
 import { Line, Option } from "./option";
 import { Select } from "./select";
 import { LOOK_PICS, still } from "./stills";
+import { useUnfold } from "./unfold";
 
 interface Act {
   /** Resolves to whether it was taken. */
@@ -118,20 +119,27 @@ function Row({ s, first, send, busy, garmin }: { s: Extract<Setting, { kind: "ro
 
 /** How to connect each brand, one open at a time. */
 function Guide({ of, part, ...act }: { of: Extract<Setting, { kind: "guide" }>["of"] } & Act) {
-  const t = useTheme(), [open, setOpen] = useState(part || "");
+  const [open, setOpen] = useState(part || "");
   return (
     <View>
-      {of.map((d) => (
-        <Section key={d.id} style={{ paddingVertical: 0 }}>
-          <Pressable onPress={() => setOpen(open === d.id ? "" : d.id)} accessibilityRole="button" accessibilityLabel={`${d.name}, ${d.text}`} accessibilityState={{ expanded: open === d.id }} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 50, opacity: pressed ? 0.6 : 1 })}>
+      {of.map((d) => <Brand key={d.id} d={d} open={open === d.id} onPress={() => setOpen(open === d.id ? "" : d.id)} {...act} />)}
+    </View>
+  );
+}
+
+function Brand({ d, open, onPress, ...act }: { d: Extract<Setting, { kind: "guide" }>["of"][number]; open: boolean; onPress: () => void } & Act) {
+  const t = useTheme(), { row, press } = useUnfold(open);
+  return (
+    <Section style={{ paddingVertical: 0 }}>
+      <View ref={row} collapsable={false}>
+          <Pressable onPress={() => { press(); onPress(); }} accessibilityRole="button" accessibilityLabel={`${d.name}, ${d.text}`} accessibilityState={{ expanded: open }} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 50, opacity: pressed ? 0.6 : 1 })}>
             <T kind="strong" style={{ flex: 1, fontSize: 16 }}>{d.name}</T>
             <T kind="small" color={d.on ? t.accent : undefined} style={d.on ? { fontWeight: "600" } : undefined}>{d.text}</T>
-            <Chevron up={open === d.id} color={t.muted} />
+            <Chevron up={open} color={t.muted} />
           </Pressable>
-          {open === d.id ? <View style={{ paddingBottom: 16 }}><Settings of={d.inside} {...act} /></View> : null}
-        </Section>
-      ))}
-    </View>
+          {open ? <View style={{ paddingBottom: 16 }}><Settings of={d.inside} {...act} /></View> : null}
+      </View>
+    </Section>
   );
 }
 
