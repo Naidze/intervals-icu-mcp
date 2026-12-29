@@ -41,9 +41,9 @@ const tabsOf = (bar: string[]) => {
 export default function Tabs() {
   const t = useTheme(), { bar } = useBar();
   useLoadTabs();
-  // Android would otherwise colour the bar after the phone's wallpaper. The iPhone's glass bar needs no colour.
+  // Android would otherwise colour the bar after the phone's wallpaper, and name only the tab you're on. The iPhone's glass bar needs no colour.
   const drawn = useMemo(() => (
-    <NativeTabs minimizeBehavior="onScrollDown" tintColor={t.accent} {...(LEFT && { unstable_nativeProps: { direction: "rtl" } })} {...(Platform.OS === "android" && { backgroundColor: t.card, indicatorColor: t.soft, rippleColor: t.soft })}>
+    <NativeTabs minimizeBehavior="onScrollDown" labelVisibilityMode="labeled" tintColor={t.accent} {...(LEFT && { unstable_nativeProps: { direction: "rtl" } })} {...(Platform.OS === "android" && { backgroundColor: t.card, indicatorColor: t.soft, rippleColor: t.soft })}>
       {tabsOf(bar)}
     </NativeTabs>
   ), [bar, t]);

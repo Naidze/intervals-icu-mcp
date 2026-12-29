@@ -1,7 +1,7 @@
 # Watts Next for iPhone and Android
 
 One React Native + Expo app for both phones. So far: signing in, Today (with a plan or on daily suggestions), making and changing a plan, its days and the season simulator, the coach
-chat, the coach's notifications (iPhone), readiness, progress and the athlete profile, the workout library, strength and mobility sessions followed set by set, every exercise shown by the 3D athlete, sharing, the year as a story, sessions of their own, the setup guide and the lessons. Each screen has the sections and sizes of its page on the website; what only the website has (the owner's pages, the consent page) opens there (`open` in the answers, `lib/go.ts`).
+chat, the coach's notifications, readiness, progress and the athlete profile, the workout library, strength and mobility sessions followed set by set, every exercise shown by the 3D athlete, sharing, the year as a story, sessions of their own, the setup guide and the lessons. Each screen has the sections and sizes of its page on the website; what only the website has (the owner's pages, the consent page) opens there (`open` in the answers, `lib/go.ts`).
 
 The server decides what each screen says and what a tap does (`src/watts/api.ts` and its `todaydata`, `plandata`, `daydata`, `seasondata`, `formdata`, `suggestdata`, `apple`, `settingsapp`, `gymdata`, `librarydata`, `numbersdata` and `chatdata`);
 the app draws it and sends a tap's `send` back as it came. Both use the
@@ -28,7 +28,11 @@ graphics chip needs differs: the website draws with WebGL (`src/watts/figure/rea
 The server sends them straight to Apple (`src/watts/apns.ts`), with a key made in the Apple developer account (Keys, Apple Push Notifications
 service, team scoped, sandbox and production). It needs three Cloudflare secrets: `APNS_KEY` (the text of the .p8 file), `APNS_KEY_ID` and
 `APNS_TEAM_ID`. They only reach an app signed by that team with the identifier `cc.wattsnext.app`; a free Apple ID can't sign it any more, because of
-the notifications. Android needs Google's service and doesn't have them yet.
+the notifications.
+
+On Android they go through Google's Firebase (`src/watts/fcm.ts`), with one Cloudflare secret, `FCM_KEY`: the text of the service account's key file
+(Firebase console, Settings, Service accounts). The app finds the project by `google-services.json` (from the Firebase console, named in `app.json`),
+which goes into every copy of the app and holds nothing secret.
 
 ## Try it
 
@@ -45,7 +49,9 @@ the notifications. Android needs Google's service and doesn't have them yet.
   Write what's new under "Next" in `app/CHANGELOG.md` first: it goes along as TestFlight's "What to Test". That needs an App Store Connect API key on
   the Mac: App Store Connect, Users and Access, Integrations, Team Keys, access App Manager. The downloaded file goes in
   `~/.appstoreconnect/private_keys`, with the Issuer ID from that page in a file named `issuer` beside it.
-- Android: take `watts-next.apk` from the newest full run of the "app" workflow on GitHub.
+- Android: run the "app" workflow on GitHub with "release" ticked. Half an hour later `WattsNext.apk` is at
+  https://github.com/Naidze/watts-next/releases/download/android/WattsNext.apk, always the newest one, and installs over the one before.
+  It's signed with the key every React Native project starts with, so a version from Google Play would have to be installed anew.
 
 `react-native-reanimated`, `-worklets` and `-gesture-handler` aren't used by the app's own code. expo-router brings them along, and they are
 listed in `package.json` to hold them at the versions this Expo SDK is made for: newer ones don't build on Android.

@@ -6,7 +6,7 @@ import { APP_NAME, MCP_URL, WATTS_HOST } from "../config.js";
 import { MARK, WATTS_MARK } from "./art.js";
 import { CONTACT, RUN_BY, legalPage, rows, type Section } from "./legal.js";
 
-const UPDATED = "28 December 2026";
+const UPDATED = "29 December 2026";
 // base: the connector's address. home: Watts Next's, when the page is opened there (it then carries that name).
 export function privacyPage(base: string, home: string | null = null) {
   const watts = home != null;
@@ -74,7 +74,7 @@ export function privacyPage(base: string, home: string | null = null) {
         ["Anthropic (Claude)", "Only if you add your own Anthropic key in Watts Next. Claude then answers your chat and reads workout photos first, and is a backup for the rest, under your own Anthropic account."],
         ["Garmin", "Only if you connect Garmin to Watts Next, or add your own Garmin key in the connector, which is used to read your own data."],
         ["Your browser's push service", "Only if you turn on notifications. Apple, Google, Mozilla or Microsoft delivers them, encrypted so that only your device can read them."],
-        ["Apple's push service", "Only if you turn on notifications in the iPhone app. Apple delivers them and can read what they say, as with any app's: today's workout, your readiness and the like."],
+        ["Apple's or Google's push service", "Only if you turn on notifications in the app: Apple's on an iPhone, Google's (Firebase) on Android. They deliver them and can read what they say, as with any app's: today's workout, your readiness and the like."],
         ["Resend", "Only if you get an email from Watts Next: the one that says you're in, or one about a change in the app. It sends it, with your first name in it, and keeps a record of it for 30 days."],
         ["Claude or ChatGPT", "Only if you use the connector. What you ask for goes to that app, under its own privacy terms."],
       ]) +

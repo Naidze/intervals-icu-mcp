@@ -1,7 +1,7 @@
 // Web Push: notifications on the rider's phone or computer, sent by the Worker itself (no service or package needed).
 // The browser gives each device an address at its own push service (Apple, Google, Mozilla, Microsoft) and two keys.
 // A message is encrypted for that device alone (RFC 8291, aes128gcm), so the push service can't read it, and signed
-// with this site's own key pair (VAPID, RFC 8292). The phone app's messages go another way: apns.ts.
+// with this site's own key pair (VAPID, RFC 8292). The phone app's messages go another way: apns.ts (iPhone), fcm.ts (Android).
 //
 // KV: watts:push (per rider) = { subs: [device], prefs, sent, pending }; watts:vapid (shared) = the site's key pair,
 // made the first time someone opens Settings and stored encrypted like the other credentials. What gets sent, and
@@ -9,17 +9,19 @@
 
 import { WATTS_HOST } from "../config.js";
 import { sendApns } from "./apns.js";
+import { sendFcm } from "./fcm.js";
 import { openSecret, sealSecret } from "../util.js";
 import { updateRecord } from "./record.js";
 import type { Env } from "../types.js";
 
+export type Phone = "ios" | "android";
 export interface PushSub {
-  /** The address at the browser's push service, or "apns:<token>" for the phone app (then without keys). */
+  /** The address at the browser's push service, or "apns:<token>" or "fcm:<token>" for the phone app (then without keys). */
   endpoint: string;
   p256dh?: string;
   auth?: string;
-  /** The phone app; its messages go through apns.ts. */
-  app?: "ios";
+  /** The phone app; its messages go through apns.ts or fcm.ts. */
+  app?: Phone;
   /** Hash of the session that turned it on, so signing out on that device ends its notifications. */
   sid?: string;
   at: string;
@@ -177,8 +179,8 @@ export async function addDevice(env: Env, x: { endpoint: string; keys: { p256dh:
   });
 }
 /** The phone app with this sign-in. Its address changes now and then; the one from before goes. */
-export async function addApp(env: Env, token: string, sid: string) {
-  const sub: PushSub = { endpoint: "apns:" + token.toLowerCase(), app: "ios", sid, home: true, at: new Date().toISOString() };
+export async function addApp(env: Env, app: Phone, token: string, sid: string) {
+  const sub: PushSub = { endpoint: app === "ios" ? "apns:" + token.toLowerCase() : "fcm:" + token, app, sid, home: true, at: new Date().toISOString() };
   await updatePush(env, (rec) => {
     if (rec.subs.some((s) => s.endpoint === sub.endpoint && s.sid === sid)) return false;
     rec.subs = [...rec.subs.filter((s) => s.endpoint !== sub.endpoint && !(s.app && s.sid === sid)), sub].slice(-MAX_DEVICES);
@@ -198,7 +200,7 @@ interface SendOptions { ttl?: number; urgent?: boolean }
 /** Send to these devices, browsers and phone apps; what became of each, in their order. */
 export async function sendAll(env: Env, subs: PushSub[], msg: Message, opts: SendOptions = {}): Promise<Outcome[]> {
   const v = subs.some((s) => !s.app) ? await vapid(env) : null;
-  return Promise.all(subs.map((s) => (s.app ? sendApns(env, s.endpoint.slice("apns:".length), msg, opts) : v ? sendTo(v, s, msg, opts) : "failed")));
+  return Promise.all(subs.map((s) => (s.app === "android" ? sendFcm(env, s.endpoint.slice("fcm:".length), msg, opts) : s.app ? sendApns(env, s.endpoint.slice("apns:".length), msg, opts) : v ? sendTo(v, s, msg, opts) : "failed")));
 }
 
 // Send to one browser: "ok", "gone" (the browser dropped it, or it signed up with an older key pair) or "failed".

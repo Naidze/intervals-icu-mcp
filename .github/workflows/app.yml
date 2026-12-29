@@ -8,6 +8,15 @@ on:
   push:
     paths: ["app/**", "src/watts/figure/**", "src/watts/exercises.ts", "src/watts/apptypes.ts", "src/watts/signs.ts", "public/watts-next/athlete/**", ".github/workflows/app.yml"]
   workflow_dispatch:
+    inputs:
+      release:
+        description: Put the Android app on the repository's Releases page, for anyone with the link (no iPhone build)
+        type: boolean
+        default: false
+      try_apk:
+        description: Look for crashes in the Android app of that run (its number), with this branch's code in it
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -34,7 +43,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run bundle
   android:
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    if: (github.event_name == 'workflow_dispatch' && !inputs.try_apk) || github.ref == 'refs/heads/main' && !inputs.try_apk
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -49,6 +58,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx expo prebuild --platform android --no-install
+      - run: sed -i "s/versionCode 1$/versionCode $GITHUB_RUN_NUMBER/" android/app/build.gradle && grep "versionCode $GITHUB_RUN_NUMBER" android/app/build.gradle # a phone only takes a newer one over an older one
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
@@ -57,8 +67,16 @@ jobs:
           key: gradle-${{ hashFiles('app/package-lock.json') }}
           restore-keys: gradle-
       - name: Build
-        run: cd android && ./gradlew assembleRelease --build-cache --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+        run: cd android && ./gradlew assembleRelease --build-cache --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64${{ inputs.release && ',armeabi-v7a' || '' }} # x86_64: the pretend phone; armeabi-v7a: older cheap phones
       - run: mkdir -p out && cp android/app/build/outputs/apk/release/app-release.apk out/watts-next.apk
+      - name: For real phones, without the pretend phone's part
+        if: inputs.release
+        run: |
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cp out/watts-next.apk /tmp/a.apk && zip -qd /tmp/a.apk 'lib/x86_64/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/MANIFEST.MF' || [ $? = 12 ]
+          "$TOOLS/zipalign" -f -P 16 4 /tmp/a.apk out/WattsNext.apk
+          "$TOOLS/apksigner" sign --ks android/app/debug.keystore --ks-pass pass:android out/WattsNext.apk
+          "$TOOLS/apksigner" verify --print-certs out/WattsNext.apk && unzip -l out/WattsNext.apk | grep -c 'lib/a' && ls -l out
       - name: Start a pretend phone
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -92,13 +110,22 @@ jobs:
           show readiness "sample?to=readiness" 10
           show profile "sample?to=profile" 10
           show workouts "sample?to=library" 10
-          show session "sample?to=session/s-heavy-30" 10
           show settings "sample?to=settings" 10
+          show notifications "sample?to=notifications" 10
           for f in share/2026-12-16 build/my-hotel123 year/2026 setup learn; do show ${f%%/*} "sample?to=$f" 10; done
           for f in plan week thisweek strength daily; do show form-$f "sample?to=form/$f" 8; done
           show daily "sample?moment=daily" 10
           show coach "sample?to=coach" 10
           show typing "sample?to=coach&ask=How%20is%20my%20training%20going?" 10
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+          adb shell input tap 480 2106 && sleep 6 && adb exec-out screencap -p > out/android-keyboard.png
+          adb shell input keyevent BACK
+          adb shell cmd uimode night yes
+          show morning-dark "sample?moment=morning" 10
+          show plan-dark "sample?to=plan" 10
+          adb shell cmd uimode night no
+          show session "sample?to=session/s-heavy-30" 30
+          show glow "exercise/goblet?look=glow" 60
           show goblet "exercise/goblet?who=woman" 40
           sleep 60 # the pretend phone draws without a graphics chip
           adb exec-out screencap -p > out/android-goblet-later.png
@@ -111,8 +138,78 @@ jobs:
         with:
           name: android
           path: app/out
+  # Only the app's own code is made anew, so this takes some ten minutes. "slow": as on a slow phone with a real account.
+  try:
+    if: inputs.try_apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: android
+          path: /tmp/old
+          run-id: ${{ inputs.try_apk }}
+          github-token: ${{ github.token }}
+      - run: npm ci
+      - run: python3 tools/try.py patch
+      - name: Put this code in the app
+        run: |
+          mkdir -p out /tmp/new/assets
+          npx expo export:embed --platform android --dev false --entry-file node_modules/expo-router/entry.js --bundle-output /tmp/new/assets/index.android.bundle --assets-dest /tmp/res --bytecode
+          cp /tmp/old/watts-next.apk /tmp/a.apk && (cd /tmp/new && zip -0q /tmp/a.apk assets/index.android.bundle)
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$TOOLS/zipalign" -f -P 16 4 /tmp/a.apk /tmp/b.apk
+          keytool -genkeypair -keystore /tmp/k -storepass android -alias a -keyalg RSA -dname CN=a
+          "$TOOLS/apksigner" sign --ks /tmp/k --ks-pass pass:android /tmp/b.apk
+      - name: Start a pretend phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd" # the two tools disagree on where a phone is kept unless told
+          mkdir -p "$ANDROID_AVD_HOME"
+          BIN=$ANDROID_HOME/cmdline-tools/latest/bin IMAGE="system-images;android-35;google_apis;x86_64"
+          for i in 1 2 3; do yes | $BIN/sdkmanager --install emulator "$IMAGE" > /dev/null && break; [ $i = 3 ] && exit 1; sleep 15; done # its download breaks off now and then
+          echo no | $BIN/avdmanager create avd -n phone -k "$IMAGE" -d pixel_7
+          nohup $ANDROID_HOME/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > /tmp/emulator.log 2>&1 &
+          timeout 420 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || (tail -60 /tmp/emulator.log; adb devices; exit 1)
+      - run: adb install /tmp/b.apk && python3 tools/try.py drive
+      - if: always()
+        run: for f in out/*.png; do [ -f "$f" ] && echo "PICTURE $f" && base64 < "$f" | fold -w 4000 && echo && echo "END"; done || true
+  release:
+    if: inputs.release
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: android
+          path: out
+      - run: |
+          gh release view android > /dev/null 2>&1 || gh release create android --prerelease --target "$GITHUB_SHA" --title "Watts Next for Android" --notes "The newest test version."
+          gh release edit android --notes "Test version $GITHUB_RUN_NUMBER, made from ${GITHUB_SHA::7}. Download WattsNext.apk on the phone and open it."
+          gh release upload android out/WattsNext.apk --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
   iphone:
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    if: (github.event_name == 'workflow_dispatch' && !inputs.release && !inputs.try_apk) || github.ref == 'refs/heads/main' && !inputs.release && !inputs.try_apk
     runs-on: macos-26
     timeout-minutes: 75
     defaults:
