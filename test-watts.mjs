@@ -4736,6 +4736,12 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     assert(gr.reasons.every((r) => !/none/i.test(r)) && !garminReadiness(gs).reasons.some((r) => /, none/.test(r.text || r)), "readiness never says HRV is 'none'");
     const sl = gp.slice(gp.indexOf('id="sleep"'), gp.indexOf('id="hrv"'));
     assert(sl.includes("Last 7 nights") && (sl.slice(sl.indexOf('class="chx days"')).match(/<span>[A-Z][a-z]</g) || []).length === 7 && (sl.match(/class="f-deep"/g) || []).length === 1, "sleep always shows 7 night slots, empty where there's no night");
+    // The scores are a line of their own, so a long night with a low score stands low.
+    const { sleepWeek } = await import("./src/watts/readypage.tsx");
+    const n = (k, hours, score) => ({ d: d(k), deep: 60, light: hours * 60 - 120, rem: 60, awake: 0, score });
+    const wk = sleepWeek([n(6, 7, 90), n(5, 9, 60), n(1, 7, 75), n(0, 7, null)], T), top = Math.max(...wk.nights.flatMap((x) => x.parts.map((p) => p.to)));
+    assert(wk.scores.map((s) => s.zone).join() === "3,5,4" && wk.scores[1].y < wk.scores[2].y && wk.scores[2].y < wk.scores[0].y && wk.scores.every((s) => s.y > top && s.y < 0.93), "sleep scores: higher is better whatever the hours, always above the bars");
+    assert(wk.curves.map((c) => c.length).join() === "2,1" && !sleepWeek([n(0, 7, null)], T).scores.length, "the score line breaks across missing nights, and isn't there without scores");
   }
   const empty = await (await readinessPage({ base: "/watts-next", athlete: null, env }, null, null, T)).text();
   assert(empty.includes("No sleep, HRV or resting heart rate comes in yet"), "without any data the page says so");

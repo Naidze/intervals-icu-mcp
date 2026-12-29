@@ -11,7 +11,7 @@ import { abilityLines, curveFrame, curveOf, headline, howItWorks, profileRow, ra
 import type { Tone } from "./profilebase.js";
 import { fitTop, MAKE_PLAN, numberRows, type Fit, type ProgressParts, type WeekBar } from "./progresspage.js";
 import {
-  BB_LABEL, BB_LATE, BB_NOTE, BB_SPAN, bbFrame, bbKeyEnd, bbKinds, bbStats, dShort, hm, icuAbout, icuRows, lineFrame, linePieces, offersGarmin, readyTop, snapRows, sparkLines, SRC, sleepWeek, smoothPoints, STAGE_NAMES, STAGES, STRESS_LABEL, stressFrame, USE_GARMIN, waitWords,
+  BB_LABEL, BB_LATE, BB_NOTE, BB_SPAN, bbFrame, bbKeyEnd, bbKinds, bbStats, dShort, hm, icuAbout, icuRows, lineFrame, linePieces, offersGarmin, readyTop, SCORE_HEAD, snapRows, sparkLines, SRC, sleepWeek, smoothPoints, STAGE_NAMES, STAGES, STRESS_LABEL, stressFrame, USE_GARMIN, waitWords, weekX,
   type LineOpts, type ReadyRow,
 } from "./readypage.js";
 import { STAT_PAINT } from "./todaydata.js";
@@ -70,10 +70,13 @@ function lineChart(rows: any[], o: LineOpts): Block {
 function sleepChart(nights: any[], to: string): Block {
   const f = sleepWeek(nights, to);
   return chart({
-    label: f.label, height: 150,
+    label: f.label, height: f.scores.length ? 240 : 150,
+    ...(f.scores.length ? { head: { text: SCORE_HEAD } } : {}),
     rules: f.hours.map((h) => ({ y: r4(h.y), dash: h.y > 0 })),
     boxes: f.nights.flatMap((n) => n.parts.map((p) => ({ x0: r4(n.mid - f.width / 2), x1: r4(n.mid + f.width / 2), y0: r4(p.from), y1: r4(p.to), paint: p.of as Paint }))),
-    tags: f.nights.flatMap((n) => (n.score ? [{ x: r4(n.mid), y: r4(n.score.y), text: n.score.text }] : [])),
+    lines: f.curves.length ? [{ pieces: f.curves.map((c) => smoothPoints(c, weekX, (v) => v, 8).map(([x, y]): [number, number] => [r4(x), r4(y)])), paint: "muted", width: 2 }] : [],
+    dots: f.scores.map((s) => ({ x: r4(s.x), y: r4(s.y), paint: `z${s.zone}` as Paint, size: 9 })),
+    tags: f.scores.map((s) => ({ x: r4(s.x), y: r4(s.y + 0.02), text: s.text })),
     scale: f.hours.map((h) => ({ y: r4(h.y), text: h.text })),
     under: f.nights.map((n) => ({ x: r4(n.mid), text: n.day })),
     points: points(f.nights.flatMap((n) => n.hover || [])),
