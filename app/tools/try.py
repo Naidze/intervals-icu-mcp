@@ -19,7 +19,7 @@ def patch():
     edit("lib/plan.ts", "useState<T | NoToday | null>(first)", "useState<T | NoToday | null>(isSample ? null : first)")
     edit("lib/plan.ts", "  // Only the newest question counts.", "  const later = useRef(first).current;\n  useEffect(() => { if (isSample) setTimeout(() => setData(later()), 1200); }, []);\n  // Only the newest question counts.")
     text = open("figure/Athlete.tsx").read()
-    now = re.sub(r"const LOOK_EVERY = LIGHT_START \\? \\d+", "const LOOK_EVERY = LIGHT_START ? 3", text) if "LOOK_EVERY" in text else text.replace("if (++frames < 60) return;", "if (++frames < 3) return;")
+    now = text.replace("LIGHT_START ? 24", "LIGHT_START ? 3", 1)
     assert now != text
     open("figure/Athlete.tsx", "w").write(now)
 
