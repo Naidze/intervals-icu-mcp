@@ -554,6 +554,25 @@ export interface HealthData {
   off: string;
 }
 
+/** GET /api/v1/about: what the coach knows about the rider. POST {do: "add", fact, branch} ("" lets the server pick one), or a fact's own `remove`. */
+export interface AboutData {
+  state: "plan";
+  title: string;
+  text: string;
+  /** Over the map. */
+  tip: string;
+  count: number;
+  /** The map's six branches, clockwise from the top left. tag: beside a fact, where it's from. */
+  branches: { id: string; name: string; hint: string; color: Paint; facts: { text: string; tag?: string; plan?: true; by?: "you" | "coach"; remove?: Send }[] }[];
+  heading: string;
+  /** The form: its label, an example, its longest answer, no branch picked, a note. */
+  ask: string;
+  hint: string;
+  most: number;
+  pick: string;
+  note: string;
+}
+
 /** GET /api/v1/exercise/goblet: what the app doesn't know by itself about an exercise. */
 export interface ExerciseData {
   state: "plan";

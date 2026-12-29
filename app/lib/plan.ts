@@ -2,17 +2,17 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
-import type { DayData, ExerciseData, HealthData, Left, NoToday, PlanData, PushData, SeasonData, Send, SettingsData } from "../../src/watts/apptypes";
+import type { AboutData, DayData, ExerciseData, HealthData, Left, NoToday, PlanData, PushData, SeasonData, Send, SettingsData } from "../../src/watts/apptypes";
 import rest from "../sample-more.json";
 import sample from "../sample-plan.json";
-import { change, getDay, getExercise, getHealth, getPlan, getPush, getSeason, getSettings, lookForNews, Trouble } from "./api";
+import { change, getAbout, getDay, getExercise, getHealth, getPlan, getPush, getSeason, getSettings, lookForNews, Trouble } from "./api";
 import { changed, changes } from "./changes";
 import { keep, kept } from "./kept";
 import { SAMPLE, useSession } from "./session";
 
 const AGAIN_MS = 60000;
 const samples = sample as unknown as { plan: PlanData; days: Record<string, DayData>; season: Record<string, SeasonData> };
-const more = rest as unknown as { settings: SettingsData; push: PushData; health: HealthData; exercise: Record<string, ExerciseData> };
+const more = rest as unknown as { settings: SettingsData; push: PushData; health: HealthData; about: AboutData; exercise: Record<string, ExerciseData> };
 export const NOT_SAMPLE = "This is a sample day. Sign in to use it with your own training.";
 
 /** A screen of its own from the server, and the taps on it. */
@@ -121,6 +121,12 @@ export function useSettings() {
 export function usePush() {
   const { token } = useSession();
   return useAsked<PushData>(() => (token === SAMPLE ? more.push : null), getPush, (t, s) => change<PushData>("push", t, s));
+}
+
+/** What the coach knows about the rider. */
+export function useAbout() {
+  const { token } = useSession();
+  return useAsked<AboutData>(() => (token === SAMPLE ? more.about : null), getAbout, (t, s) => change<AboutData>("about", t, s));
 }
 
 /** Apple Health: whether it's connected, and what came in (lib/health.ts). */

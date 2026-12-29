@@ -1,6 +1,6 @@
 // Everything the app asks the server (src/watts/api.ts).
 import { Platform } from "react-native";
-import type { BuildData, BuildDef, Built, ChatData, DailyData, DayData, ExerciseData, FormPage, FormSent, HealthData, LearnData, LibraryData, NoToday, PageData, PlanData, PushData, SeasonData, Send, SessionData, SettingsData, SetupData, ShareData, TodayData, WorkoutPageData, YearData, YearsData } from "../../src/watts/apptypes";
+import type { AboutData, BuildData, BuildDef, Built, ChatData, DailyData, DayData, ExerciseData, FormPage, FormSent, HealthData, LearnData, LibraryData, NoToday, PageData, PlanData, PushData, SeasonData, Send, SessionData, SettingsData, SetupData, ShareData, TodayData, WorkoutPageData, YearData, YearsData } from "../../src/watts/apptypes";
 import type { Night } from "./nights";
 
 export const SITE = "https://watts-next.cc";
@@ -53,6 +53,7 @@ export const getSetup = (token: string) => ask<SetupData | NoToday>("setup", tok
 export const getLearn = (token: string, sport: string) => ask<LearnData | NoToday>("learn" + (sport && "?s=" + sport), token);
 /** page: "readiness", "progress" or "profile?s=run". */
 export const getPage = (token: string, page: string) => ask<PageData | NoToday>(page, token);
+export const getAbout = (token: string) => ask<AboutData | NoToday>("about", token);
 export const getHealth = (token: string) => ask<HealthData | NoToday>("health", token);
 /** quiet: only whether it's still on comes back. */
 export const sendHealth = <T = HealthData | NoToday>(token: string, nights: Record<string, Night>, quiet = false) => ask<T>("health", token, "POST", { do: "nights", nights, ...(quiet ? { quiet: 1 } : {}) });

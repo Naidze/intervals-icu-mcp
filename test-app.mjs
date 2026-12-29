@@ -688,6 +688,33 @@ assert(r.state === "plan" && r.steps.length >= 4 && r.progress.of === r.steps.le
   assert((await me("today", "POST", { do: "page", path: "/plan/end" })).status === 400, "and only the cards' forms");
 }
 
+// ---- About you ----
+{
+  const { kgMap } = await import("./app/lib/drawn.js"), was = s.get("watts:brain");
+  s.set("watts:brain", JSON.stringify({ facts: [{ id: "a1", branch: "health", text: "Left knee", by: "coach", at: "x" }, { id: "a2", branch: "gear", text: "Smart trainer", by: "you", at: "x" }] }));
+  r = await me("about");
+  const of = (x, id) => x.branches.find((b) => b.id === id);
+  assert(r.branches.length === 6 && of(r, "health").facts[0].tag === "coach" && of(r, "health").facts[0].remove.id === "a1" && !of(r, "gear").facts[0].tag, "what the coach knows, by branch, and who said it");
+  assert(of(r, "goals").facts[0].tag === "plan" && !of(r, "goals").facts[0].remove && r.count === r.branches.reduce((n, b) => n + b.facts.length, 0), "what the plan says is there too, and can't be removed");
+  const page = await (await ask("/about-you", { headers: { cookie } })).text();
+  assert([r.title, r.text, r.tip, r.heading, r.ask, r.hint, r.pick].every((x) => page.includes(x)), "the website's words");
+  r = await me("about", "POST", { do: "add", fact: "Works nights in January", branch: "" });
+  assert(of(r, "life").facts.some((f) => f.text === "Works nights in January"), "a new fact finds its branch");
+  r = await me("about", "POST", { do: "add", fact: "Loves hills", branch: "likes" });
+  assert(of(r, "likes").facts[0].by === "you" && JSON.parse(s.get("watts:brain")).facts.length === 4, "or goes where the rider says");
+  assert((await me("about", "POST", { do: "add", fact: "  " })).error === "Write something to remember." && (await me("about", "POST", { do: "dance" })).status === 400, "nothing written, nothing kept");
+  r = await me("about", "POST", { do: "remove", id: "a1" });
+  assert(!of(r, "health").facts.length && of(r, "health").hint && !(await me("about", "POST", { do: "remove" })).error && JSON.parse(s.get("watts:brain")).facts.length === 3, "a fact is removed, and only that one");
+
+  // The map draws, and a tap finds what was drawn there.
+  const words = [], c = new Proxy({}, { get: (_, k) => (k === "fillText" ? (t, x, y) => words.push([t, x, y]) : k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+  const map = kgMap({ count: r.count, branches: r.branches }, () => "#888888");
+  map.draw(c, 360, 440, 0.6, -0.25, null);
+  const [, x, y] = words.find((w) => w[0] === "You"), hit = map.at(x, y - 5);
+  assert(words.length === 7 && hit.kind === "you" && map.say(hit)[1] === r.count + " things your coach knows about you" && map.at(2, 2) === null, "the map: you, six branches, and what a tap says");
+  was ? s.set("watts:brain", was) : s.delete("watts:brain");
+}
+
 // ---- Apple Health ----
 {
   const { nightsOf } = await import("./app/lib/nights.ts"), { fillApple } = await import("./src/watts/apple.js");

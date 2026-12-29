@@ -29,6 +29,8 @@
 //   POST /api/v1/learn     {do: "read", ids: "easy,zones", s} | {do: "on" | "off", s} → the same
 //   GET  /api/v1/push      the coach's notifications (pushdata.ts)
 //   POST /api/v1/push      {do: "on", platform: "ios", token} | {do: "off"} | {do: "kinds", on: "change,best", hour} | {do: "test"} → the same, as it is then
+//   GET  /api/v1/about     what the coach knows about the rider (aboutpage.tsx)
+//   POST /api/v1/about     {do: "add", fact, branch} | {do: "remove", id} → the same
 //   GET  /api/v1/exercise/goblet   your last times and the sessions with it (gymdata.ts)
 //   GET  /api/v1/library   ?s=ride | run | strength | mobility: the workout library (librarydata.ts)
 //   POST /api/v1/library   {do: "kit", s, kit: "dumbbells,bench"}: your equipment → that library, as it is then
@@ -53,6 +55,7 @@
 // can be months old: what v1 answers may grow, but what's there keeps its name and meaning.
 
 import { BadRequest } from "../form.js";
+import { aboutData, changeAbout } from "./aboutpage.js";
 import { usesGarmin } from "./account.js";
 import { hasCoachAI } from "./ai.js";
 import { report } from "./alerts.js";
@@ -500,6 +503,13 @@ export async function apiRoutes(v: Visit): Promise<Response> {
   if (path === API + "push" && method === "POST") {
     const now = await pushTap(v.env, await sessionHash(request), await body(request));
     return now === null ? json({ error: OLD_APP }, 400) : typeof now === "string" ? json({ error: now }, 409) : json(now);
+  }
+  if (path === API + "about" && method === "GET") return json(await aboutData(v, await loadPlan(v.env)));
+  if (path === API + "about" && method === "POST") {
+    const { do: what, id, fact, branch } = await body(request);
+    if (what !== "add" && what !== "remove") return json({ error: OLD_APP }, 400);
+    const error = await changeAbout(v.env, what === "add" ? { fact, branch } : { del: id || "-" });
+    return error ? json({ error }, 409) : json(await aboutData(v, await loadPlan(v.env)));
   }
   if (path === API + "health" && method === "GET") return json(await healthData(v.ctx, v.today));
   if (path === API + "health" && method === "POST") return changeHealth(v);

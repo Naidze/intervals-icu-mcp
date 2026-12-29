@@ -21,6 +21,7 @@ export function useGo() {
     if (path === "/readiness") return router.push({ pathname: "/readiness", params: part ? { part } : {} });
     if (path === "/profile") return router.push({ pathname: "/profile", params: { s: new URLSearchParams(query).get("s") || "" } });
     if (path === "/settings" && part !== "manage" && part !== "hook") return router.push({ pathname: "/settings", params: part ? { part } : {} });
+    if (path === "/about-you") return router.push("/about");
     if (path === "/setup") return router.push({ pathname: "/setup", params: part ? { part } : {} });
     if (path === "/learn") return router.push({ pathname: "/learn", params: part ? { part } : {} });
     if (open === "/" || open === "/plan") return router.navigate(open);

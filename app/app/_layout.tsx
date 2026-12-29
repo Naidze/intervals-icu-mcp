@@ -44,6 +44,7 @@ function Screens() {
           <Stack.Screen name="readiness" options={BACK} />
           <Stack.Screen name="profile" options={BACK} />
           <Stack.Screen name="settings" options={BACK} />
+          <Stack.Screen name="about" options={BACK} />
           <Stack.Screen name="health" options={BACK} />
           <Stack.Screen name="notifications" options={BACK} />
         </Stack.Protected>

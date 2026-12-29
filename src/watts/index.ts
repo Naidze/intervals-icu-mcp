@@ -59,6 +59,7 @@ function pageKeys(path: string, day: string) {
     "/coach": ["watts:chat"],
     "/api/v1/coach": ["watts:chat"],
     "/about-you": ["watts:brain"],
+    "/api/v1/about": ["watts:brain"],
     "/settings": ["watts:push", "watts:vapid"],
     "/setup": ["watts:push", "watts:start", "watts:history"],
   };
