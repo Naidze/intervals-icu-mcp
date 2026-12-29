@@ -2,7 +2,7 @@
 
 `app/tools/testflight.sh` sends "Next" to TestFlight with the build ("What to Test"). After that, "Next" gets the build's number here.
 
-## Next
+## 202612290922
 - New riders agree to how their data is used right in the app, and see there that they're on the list.
 - Back out of the sample day from any tab.
 
