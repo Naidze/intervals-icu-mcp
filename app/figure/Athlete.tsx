@@ -1,7 +1,7 @@
 // The realistic athlete doing an exercise, turned with a finger. The drawing itself is gpu.js; the movements, the body and
 // the studio are the website's.
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Image, PixelRatio, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, AppState, Image, PixelRatio, Platform, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { Canvas, type CanvasRef, requestAnimationFrame } from "react-native-webgpu";
 import { bounds, jointsAt } from "../../src/watts/figure/body";
 import { MOVES, roundOf } from "../../src/watts/figure/poses";
@@ -36,6 +36,11 @@ interface Props {
 }
 
 const PLACES = places as unknown as Record<Who, { scale: number } & Record<string, number[]>>;
+/** Android phones start lighter: without the darker folds, a bit less sharp, a smaller shadow. Many have a slow graphics chip. */
+const LIGHT_START = Platform.OS === "android";
+/** So many frames are timed at once, and with fewer a second it's drawn more simply. */
+const LOOK_EVERY = LIGHT_START ? 24 : 60, ENOUGH = LIGHT_START ? 45 : 28;
+
 const boxes: Record<string, ReturnType<typeof bounds>> = {};
 /** Sees the whole movement from any side (camera() in client.js). */
 const cameraFor = (id: string, yaw: number, pitch: number) => {
@@ -62,14 +67,18 @@ export function Athlete({ id, who, look, speed, view, theme, onPace, style, mirr
       const device = await adapter.requestDevice(), context = canvas.current?.getContext("webgpu");
       if (!on) return device.destroy();
       if (!context) throw new Error("Nothing to draw on");
-      const cv = context.canvas as any, s = await studio(cv, now.who, { files: filesFor(device), file: (name: string) => name, jointsAt, moves: MOVES, context, device });
+      const cv = context.canvas as any, s = await studio(cv, now.who, { files: filesFor(device), file: (name: string) => name, jointsAt, moves: MOVES, context, device, ...(LIGHT_START && { shadow: 1024 }) });
       if (!on) return device.destroy();
       scene.current = { s, device };
       s.dark(theme.dark);
       if (now.look !== "muscles") await s.clothes();
       if (now.look === "glow") s.glow(LIGHT, theme.dark ? theme.bg : null);
       if (!on) return;
-      let last = 0, t = 0, was = "", shown = false, frames = 0, spent = 0, slow = 0, sharp = 2;
+      let last = 0, t = 0, was = "", shown = false, frames = 0, spent = 0, sharp = LIGHT_START ? 1.5 : 2;
+      if (LIGHT_START) s.plain();
+      // What a phone that can't keep up leaves out, one after the other. The Glow look has no folds or shadows: it's only drawn less sharp.
+      const less = (to: number) => () => { sharp = Math.min(sharp, to); };
+      const steps = LIGHT_START ? [s.simple, less(1.25), less(1), less(0.75)] : [s.plain, s.simple], glowing = LIGHT_START ? [less(1.25), less(1), less(0.75)] : [less(1.5), less(1)];
       const loop = (time: number) => {
         if (!on) return;
         requestAnimationFrame(loop);
@@ -102,15 +111,13 @@ export function Athlete({ id, who, look, speed, view, theme, onPace, style, mirr
           shown = true;
           setState("ready");
           console.info(`3D athlete: ready after ${Date.now() - from} ms`);
+          return;
         }
-        // A phone that can't keep up draws no darker folds, then no moving shadow.
         if (!now.speed) return;
         spent += dt;
-        if (++frames < 60) return;
+        if (++frames < LOOK_EVERY) return;
         now.onPace?.(Math.round(frames / spent));
-        const lag = frames / spent < 28;
-        if (lag && now.look === "glow") sharp = Math.max(1, sharp - 0.5); // there are no folds or shadows here: it's drawn less sharp
-        else if (lag && slow < 2) slow++ ? s.simple() : s.plain();
+        if (frames / spent < ENOUGH) (now.look === "glow" ? glowing : steps).shift()?.();
         frames = spent = 0;
       };
       requestAnimationFrame(loop);
