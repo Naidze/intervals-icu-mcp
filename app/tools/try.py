@@ -63,8 +63,10 @@ def drive():
             f.write(adb("exec-out", "screencap", "-p", out=True))
         if not pid:
             bad.append(what)
-            print(adb("logcat", "-b", "crash", "-d")[-9000:], flush=True)
+            print(adb("logcat", "-b", "crash", "-d")[-4000:], flush=True)
             adb("logcat", "-b", "crash", "-c")
+            adb("shell", f"am start -W -a android.intent.action.VIEW -d 'wattsnext://sample?to=library' {APP}")
+            time.sleep(5)
 
     def show(to, wait=5.0):
         adb("shell", f"am start -W -a android.intent.action.VIEW -d 'wattsnext://{to}' {APP}")
@@ -102,12 +104,10 @@ def drive():
     press("Workouts", 5)
     swipe()
     show("sample?to=library")
-    show("sample?to=session/s-heavy-30", 60)
-    press("Glow", 25)
-    press("Athlete", 25)
-    press("Back", 6)
-    show("sample?to=session/s-learn", 40)
-    press("Start", 8)
+    for page in ("settings", "readiness", "progress", "profile"):
+        show(f"sample?to={page}")
+        swipe()
+    show("sample?to=session/s-heavy-30", 40)
     show("exercise/goblet?look=glow", 40)
     show("exercise/plank", 40)
     show("sample?to=library", 6)

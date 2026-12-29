@@ -159,6 +159,7 @@ function List({ asTab, sport, onSport, layout, onLayout, day, type: first }: { a
         extraData={[type, layout, t, of]}
         keyExtractor={(x, i) => (typeof x === "string" ? x : `${layout}${i}`)}
         stickyHeaderIndices={of ? [1] : undefined}
+        removeClippedSubviews={false} // else Android crashes when the list arrives: the types become sticky, and it loses count of what's inside
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         initialNumToRender={8}
