@@ -12,7 +12,7 @@ import { Lesson } from "../ui/lesson";
 import { ActionRow, Button, Heading, PAD, T } from "../ui/parts";
 import { Progress } from "../ui/progress";
 import { Lines } from "../ui/try";
-import { Frame } from "../ui/tabbed";
+import { Frame, Scrolls } from "../ui/tabbed";
 import { Trouble, Wait } from "../ui/workout";
 
 export default function Learn({ tab = false }: { /** It's one of the tabs, with the bar over its end. */ tab?: boolean }) {
@@ -44,6 +44,7 @@ function Page({ tab, d, part, turn, send, busy, isSample }: { tab: boolean; d: L
   };
   const flip = (id: string) => setOpen(open === id ? null : id);
   return (
+    <Scrolls tab={tab}>
     <ScrollView ref={scroll} onScroll={tab ? barScroll : undefined} scrollEventThrottle={32} stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: tab ? UNDER_BAR : 60 }}>
       <View style={{ paddingHorizontal: PAD, paddingTop: tab ? 20 : 8 }}><T kind="title" accessibilityRole="header">{d.title}</T></View>
       <View style={{ paddingHorizontal: PAD, paddingTop: 12, paddingBottom: 8, backgroundColor: t.bg }}><Choice options={[["ride", "Cycling"], ["run", "Running"]] as const} value={d.sport} onPick={turn} disabled={busy} wide /></View>
@@ -72,5 +73,6 @@ function Page({ tab, d, part, turn, send, busy, isSample }: { tab: boolean; d: L
         <View style={{ marginTop: 28 }}><ActionRow title={d.today.title} text={d.today.text} button={d.today.button} onPress={() => send(d.today.send)} disabled={busy} /></View>
       </View>
     </ScrollView>
+    </Scrolls>
   );
 }

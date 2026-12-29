@@ -19,7 +19,7 @@ import { Graph } from "./graph";
 import { KitPick } from "./kit";
 import { Chevron, Flash, PAD, T } from "./parts";
 import { Options, Sheet } from "./select";
-import { Frame } from "./tabbed";
+import { Frame, Scrolls } from "./tabbed";
 import { Trouble, Wait } from "./workout";
 
 const SPORTS = [["ride", "Cycling"], ["run", "Running"], ["strength", "Strength"], ["mobility", "Mobility"]] as const;
@@ -152,6 +152,7 @@ function List({ asTab, sport, onSport, layout, onLayout, day, type: first }: { a
   return (
     <Frame tab={asTab}>
       <Trouble text={trouble} onClose={clear} />
+      <Scrolls tab={asTab}>
       <FlatList
         ref={list}
         data={all as Row[]}
@@ -177,6 +178,7 @@ function List({ asTab, sport, onSport, layout, onLayout, day, type: first }: { a
           )
         }
       />
+      </Scrolls>
       {d ? (
         <>
           <Sheet title="Length" open={sheet === "length"} onClose={() => setSheet("")}><Options options={["Any length", ...d.lengths.map((l) => l.name)]} at={d.lengths.findIndex((l) => l.id === length) + 1} onPick={(i) => { setSheet(""); filter(() => setLength(d.lengths[i - 1]?.id || "")); }} /></Sheet>

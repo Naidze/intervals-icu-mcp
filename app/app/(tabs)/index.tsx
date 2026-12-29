@@ -24,6 +24,7 @@ import { Story } from "../../ui/story";
 import { Credit, Head, Numbers, Score, Stats, Trouble, Wait, WorkoutFolds } from "../../ui/workout";
 import { Choice } from "../../ui/choice";
 import { Told, Without } from "../../ui/without";
+import { Scrolls } from "../../ui/tabbed";
 import { Zones } from "../../ui/zones";
 
 type Send = ReturnType<typeof useToday>["send"];
@@ -61,6 +62,7 @@ export default function Today() {
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: t.bg }}>
       <Trouble text={trouble} onClose={clear} />
       <Told />
+      <Scrolls>
       <ScrollView onScroll={barScroll} scrollEventThrottle={32} contentContainerStyle={{ paddingBottom: UNDER_BAR }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
         {!day ? (
           busy ? <ActivityIndicator style={{ marginTop: 160 }} color={t.muted} /> : <Wait title="Today" text="Pull down to try again." />
@@ -76,6 +78,7 @@ export default function Today() {
           <Day d={day} moment={moment} go={go} send={send} busy={busy || updating} updating={updating || (busy && !pulled)} trouble={trouble} />
         )}
       </ScrollView>
+      </Scrolls>
     </SafeAreaView>
   );
 }
