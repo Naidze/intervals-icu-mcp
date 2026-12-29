@@ -4,6 +4,7 @@
 
 ## Next
 - New riders agree to how their data is used right in the app, and see there that they're on the list.
+- Back out of the sample day from any tab.
 
 ## 202612290858
 - When you open a section and another one closes above it, the page now scrolls so you see the one you opened.

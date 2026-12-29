@@ -9,6 +9,7 @@ import { SITE } from "../../lib/api";
 import { dailySample, samples, useToday } from "../../lib/today";
 import { UNDER_BAR } from "../../lib/bar";
 import { useTheme } from "../../theme";
+import { SampleBar } from "../../ui/back";
 import { CheckIn } from "../../ui/checkin";
 import { Daily } from "../../ui/daily";
 import { useGo } from "../../lib/go";
@@ -69,6 +70,7 @@ export default function Today() {
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: gate ? GREEN : t.bg }}>
+      <SampleBar />
       <Trouble text={trouble} onClose={clear} />
       <Told />
       <Scrolls>
