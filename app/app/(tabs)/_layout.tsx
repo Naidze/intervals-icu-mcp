@@ -1,5 +1,5 @@
 // The tabs at the bottom, in the phone's own bar: Apple's glass on the iPhone, which shrinks while a page scrolls down.
-import { useGlobalSearchParams, usePathname } from "expo-router";
+import { usePathname } from "expo-router";
 import { NativeTabs, type NativeTabsTriggerIconProps } from "expo-router/native-tabs";
 import { useEffect, useState } from "react";
 import { Platform } from "react-native";
@@ -20,15 +20,14 @@ const SIGNS: Record<string, NativeTabsTriggerIconProps> = {
   "/workouts": { sf: { default: "chart.bar", selected: "chart.bar.fill" }, md: "bar_chart" },
   "/about-you": { sf: "point.3.connected.trianglepath.dotted", md: "hub" },
   "/learn": { sf: { default: "book", selected: "book.fill" }, md: "menu_book" },
-  "/settings": { sf: { default: "gearshape", selected: "gearshape.fill" }, md: "settings" },
 };
 
 export default function Tabs() {
-  const t = useTheme(), [more, setMore] = useState(false), { bar } = useBar(), path = usePathname(), { page } = useGlobalSearchParams<{ page?: string }>();
+  const t = useTheme(), [more, setMore] = useState(false), { bar } = useBar(), path = usePathname();
   useLoadTabs();
   useEffect(() => onMore(() => setMore(true)), []);
   // A tapped notification or link opens its page under the sheet.
-  useEffect(() => setMore(false), [path, page]);
+  useEffect(() => setMore(false), [path]);
   return (
     <>
       {/* Android would otherwise colour the bar after the phone's wallpaper. The iPhone's glass bar needs no colour. */}
@@ -41,13 +40,13 @@ export default function Tabs() {
             <NativeTabs.Trigger.Label>{PAGES[p].name}</NativeTabs.Trigger.Label>
           </NativeTabs.Trigger>
         ))}
-        {/* Disabled: a tap is told but goes nowhere, and the sheet comes up over this page. The sheet's pages open in it. */}
+        {/* Disabled: a tap is told but goes nowhere, and the sheet comes up over this page. */}
         <NativeTabs.Trigger name="more" disabled listeners={{ tabPress: () => { if (Platform.OS !== "web") setMore(true); } }}>
           <NativeTabs.Trigger.Icon sf="ellipsis" md="more_horiz" />
           <NativeTabs.Trigger.Label>More</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
       </NativeTabs>
-      <More open={more} at={path === "/more" ? page || "" : path} onClose={() => setMore(false)} />
+      <More open={more} onClose={() => setMore(false)} />
     </>
   );
 }

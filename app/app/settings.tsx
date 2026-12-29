@@ -9,7 +9,6 @@ import { useGarmin } from "../lib/garmin";
 import { useGo } from "../lib/go";
 import { useSettings } from "../lib/plan";
 import { SAMPLE, useSession } from "../lib/session";
-import { barScroll, UNDER_BAR } from "../lib/bar";
 import { useTheme, zone } from "../theme";
 import { ActionRow, Button, Chevron, Heading, PAD, Section, T } from "../ui/parts";
 import { Settings as Inside } from "../ui/setting";
@@ -17,9 +16,9 @@ import { Trouble } from "../ui/workout";
 
 type Row = SettingsData["groups"][number]["rows"][number];
 
-/** part, or at: the row to open and scroll to. tab: with the tab bar over its end. */
-export default function Settings({ tab = false, at }: { tab?: boolean; at?: string }) {
-  const asked = useLocalSearchParams<{ part?: string }>().part, part = at || asked;
+/** part: the row to open and scroll to. */
+export default function Settings() {
+  const { part } = useLocalSearchParams<{ part?: string }>();
   const t = useTheme(), { token, leave } = useSession(), { data, busy, trouble, say, clear, load, send } = useSettings(), go = useGo(), sample = token === SAMPLE;
   const [pulled, setPulled] = useState(false), [open, setOpen] = useState<string | null>(part || null);
   const scroll = useRef<ScrollViewInstance>(null), page = useRef<ViewInstance>(null), went = useRef(false);
@@ -55,8 +54,8 @@ export default function Settings({ tab = false, at }: { tab?: boolean; at?: stri
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Trouble text={trouble} onClose={clear} />
-      <ScrollView ref={scroll} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" stickyHeaderIndices={d ? [1] : undefined} onScroll={(e) => { read(e); if (tab) barScroll(e); }} scrollEventThrottle={32} onScrollBeginDrag={() => { tapped.current = false; }} contentContainerStyle={{ paddingBottom: tab ? UNDER_BAR : 60 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
-        <View style={{ paddingHorizontal: PAD, paddingTop: tab ? 20 : 8 }}>
+      <ScrollView ref={scroll} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" stickyHeaderIndices={d ? [1] : undefined} onScroll={read} scrollEventThrottle={32} onScrollBeginDrag={() => { tapped.current = false; }} contentContainerStyle={{ paddingBottom: 60 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
+        <View style={{ paddingHorizontal: PAD, paddingTop: 8 }}>
           {d ? <T kind="note" style={{ marginBottom: 4 }}>{d.who}</T> : null}
           <T kind="title" accessibilityRole="header">Settings</T>
         </View>

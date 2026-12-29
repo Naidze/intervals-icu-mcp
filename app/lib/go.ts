@@ -18,7 +18,7 @@ export function useGo() {
     if (open === "/settings#notifications") return router.push("/notifications");
     if (open === "/settings#apple") return router.push("/health");
     if (open === "/#checkin") return router.navigate(placeOf("/", { moment: "morning" }));
-    // With a part of it asked for, a page opens over the tabs, with a way back; as it is, with the bar under it.
+    // With a part of it asked for, a page opens over the tabs; as it is, on its tab if it has one.
     if (path in PAGES && !query && (!part || path === "/progress")) return router.navigate(placeOf(path));
     if (path === "/readiness") return router.push({ pathname: "/readiness", params: part ? { part } : {} });
     if (path === "/profile") return router.push({ pathname: "/profile", params: { s: new URLSearchParams(query).get("s") || "" } });

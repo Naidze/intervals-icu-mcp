@@ -10,12 +10,11 @@ import { T } from "./parts";
 import { PageSign, SIGNED } from "./pagesign";
 
 /** The settings from the start, or at a part. */
-const settings = (at: string): Href => placeOf("/settings", { at, n: String(Date.now()) });
+const settings = (at: string): Href => ({ pathname: "/settings", params: at ? { part: at } : {} });
 /** Pulled down this far, or this fast (points a millisecond), it closes. */
 const FAR = 80, FAST = 0.8;
 
-/** at: the page that's showing. */
-export function More({ open, at, onClose }: { open: boolean; at: string; onClose: () => void }) {
+export function More({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useTheme(), router = useRouter(), pages = useBar().more.filter((p) => SIGNED[p]), still = useReducedMotion(), { bottom } = useSafeAreaInsets(), { height } = useWindowDimensions();
   // shown: still there while it slides away. up: 0 below the screen, 1 in place. pull: how far a finger has it down.
   const [shown, setShown] = useState(open), up = useRef(new Animated.Value(0)).current, pull = useRef(new Animated.Value(0)).current;
@@ -45,9 +44,9 @@ export function More({ open, at, onClose }: { open: boolean; at: string; onClose
         <View style={[styles.grab, { backgroundColor: t.line }]} />
         <ScrollView bounces={false} style={{ flexGrow: 0 }}>
           {pages.map((p, i) => (
-            <Pressable key={p} onPress={() => go(p === "/settings" ? settings("") : placeOf(p))} accessibilityRole="link" accessibilityState={{ selected: p === at }} style={({ pressed }) => [styles.row, { borderBottomColor: t.line, borderBottomWidth: i < pages.length - 1 ? 1 : 0 }, pressed && { opacity: 0.6 }]}>
-              <PageSign page={p} size={22} color={p === at ? t.accent : t.muted} />
-              <T kind="strong" color={p === at ? t.accent : undefined} style={{ flex: 1, fontSize: 16, lineHeight: 24 }}>{SIGNED[p].name}</T>
+            <Pressable key={p} onPress={() => go(p === "/settings" ? settings("") : placeOf(p))} accessibilityRole="link" style={({ pressed }) => [styles.row, { borderBottomColor: t.line, borderBottomWidth: i < pages.length - 1 ? 1 : 0 }, pressed && { opacity: 0.6 }]}>
+              <PageSign page={p} size={22} color={t.muted} />
+              <T kind="strong" style={{ flex: 1, fontSize: 16, lineHeight: 24 }}>{SIGNED[p].name}</T>
               <T color={t.muted} accessible={false} style={{ fontSize: 20 }}>›</T>
             </Pressable>
           ))}
