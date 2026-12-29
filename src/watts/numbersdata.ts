@@ -53,14 +53,18 @@ function bodyBattery(bb: any): Block {
     points: points([...f.points.map((p) => ({ x: p.x, t: p.time, r: [["Body Battery", p.v, "z2"]] })), ...f.events.map((e) => ({ x: (e.x0 + e.x1) / 2, t: e.time, r: [[e.name, e.change, e.swatch]] }))].sort((a, b) => a.x - b.x)),
   });
 }
-// The band as boxes side by side, one per night and one for nights in a row that share a range: a graph has no shape with
-// a sloping top and bottom, and boxes are drawn by every version of the app. The first and last points only mark its ends.
+// The band as thin boxes side by side, so its slopes look smooth: a graph has no shape with a sloping top and bottom, and
+// boxes are drawn by every version of the app. Four a night: the app draws none narrower than 2 points, and boxes that
+// overlap show as stripes. Boxes in a row that are as high become one.
 function bandBoxes(b: { x: number; lo: number; hi: number }[]) {
-  const nights = b.length > 2 ? b.slice(1, -1) : b.slice(0, 1), out: NonNullable<ChartData["boxes"]> = [];
-  nights.forEach((p, i) => {
-    const x1 = r4(i < nights.length - 1 ? (p.x + nights[i + 1].x) / 2 : b[b.length - 1].x), y0 = r4(p.lo), y1 = r4(p.hi), was = out[out.length - 1];
-    if (was && was.y0 === y0 && was.y1 === y1) was.x1 = x1;
-    else out.push({ x0: was ? was.x1 : r4(b[0].x), x1, y0, y1, paint: "z3", alpha: 0.14 });
+  const out: NonNullable<ChartData["boxes"]> = [];
+  b.slice(1).forEach((q, i) => {
+    const p = b[i], n = i && i < b.length - 2 ? Math.max(4, Math.round((q.x - p.x) * 27 * 4)) : 2; // half a night at each end
+    for (let k = 0; k < n; k++) {
+      const at = (k + 0.5) / n, y0 = r4(p.lo + (q.lo - p.lo) * at), y1 = r4(p.hi + (q.hi - p.hi) * at), x1 = r4(p.x + ((q.x - p.x) * (k + 1)) / n), was = out[out.length - 1];
+      if (was && was.y0 === y0 && was.y1 === y1) was.x1 = x1;
+      else out.push({ x0: was ? was.x1 : r4(p.x), x1, y0, y1, paint: "z3", alpha: 0.14 });
+    }
   });
   return out;
 }
