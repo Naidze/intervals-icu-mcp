@@ -22,6 +22,7 @@
     },
     "android": {
       "package": "cc.wattsnext.app",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#1b7355",
         "foregroundImage": "./assets/icon-android.png"

@@ -31,8 +31,8 @@ service, team scoped, sandbox and production). It needs three Cloudflare secrets
 the notifications.
 
 On Android they go through Google's Firebase (`src/watts/fcm.ts`), with one Cloudflare secret, `FCM_KEY`: the text of the service account's key file
-(Firebase console, Settings, Service accounts). The app finds the project by `google-services.json` (Firebase console, the Android app `cc.wattsnext.app`):
-put it in `app/` and name it in `app.json` as `android.googleServicesFile`. Without it the app builds, but can't turn notifications on. Nothing in that file is secret.
+(Firebase console, Settings, Service accounts). The app finds the project by `google-services.json` (from the Firebase console, named in `app.json`),
+which goes into every copy of the app and holds nothing secret.
 
 ## Try it
 
