@@ -1,31 +1,51 @@
-// The pages with the tab bar under them: every page of the app is one, whether it has a tab of its own or is under More.
-import { Tabs, usePathname, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { onMore } from "../../lib/more";
+// The tabs at the bottom, in the phone's own bar: Apple's glass on the iPhone, which shrinks while a page scrolls down.
+import { usePathname } from "expo-router";
+import { NativeTabs } from "expo-router/native-tabs";
+import { useEffect, useMemo, useState } from "react";
+import { Platform } from "react-native";
+import { onMore, openMore } from "../../lib/more";
 import { useLoadTabs } from "../../lib/plan";
-import { PAGES, placeOf } from "../../lib/tabs";
+import { PAGES, useBar } from "../../lib/tabs";
+import { LEFT, SIGNS } from "../../lib/signs";
 import { useTheme } from "../../theme";
-import { TabBar } from "../../ui/bar";
 import { More } from "../../ui/more";
 
-const pageOf = (file: string) => Object.keys(PAGES).find((p) => PAGES[p].file === file) || "";
-
-export default function Layout() {
-  const t = useTheme(), router = useRouter(), path = usePathname(), [more, setMore] = useState(false), [at, setAt] = useState("/");
-  useLoadTabs();
-  useEffect(() => onMore(() => setMore(true)), []);
+/** The More sheet, on its own: opening it must not draw the bar again, or the bar's signs flicker. */
+function Sheet() {
+  const [open, setOpen] = useState(false), path = usePathname();
+  useEffect(() => onMore(() => setOpen(true)), []);
   // A tapped notification or link opens its page under the sheet.
-  useEffect(() => setMore(false), [path]);
-  return (
-    <>
-      <Tabs backBehavior="history" screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: t.bg } }} tabBar={({ state }) => <Bar at={pageOf(state.routes[state.index].name)} tell={setAt} onPick={(p) => router.navigate(placeOf(p))} onMore={() => setMore(true)} />}>
-        {[...Object.values(PAGES).map((p) => p.file), "more"].map((file) => <Tabs.Screen key={file} name={file} />)}
-      </Tabs>
-      <More open={more} at={at} onClose={() => setMore(false)} />
-    </>
-  );
+  useEffect(() => setOpen(false), [path]);
+  return <More open={open} onClose={() => setOpen(false)} />;
 }
-function Bar({ tell, ...bar }: Parameters<typeof TabBar>[0] & { tell: (at: string) => void }) {
-  useEffect(() => tell(bar.at), [bar.at]);
-  return <TabBar {...bar} />;
+
+const tabsOf = (bar: string[]) => {
+  const tabs = [
+    ...bar.map((p, i) => (
+      // prominent: from iOS 27 the middle tab stands on glass of its own, which stays while the bar is small.
+      // The coach's message box stands on the bar, so it works out the room there itself.
+      <NativeTabs.Trigger key={p} name={PAGES[p].file} prominent={i === 2} disableAutomaticContentInsets={p === "/coach" && Platform.OS === "ios"}>
+        <NativeTabs.Trigger.Icon {...SIGNS[p]} />
+        <NativeTabs.Trigger.Label>{PAGES[p].name}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+    )),
+    // Disabled: a tap is told but goes nowhere, and the sheet comes up over this page.
+    <NativeTabs.Trigger key="more" name="more" disabled listeners={{ tabPress: () => { if (Platform.OS !== "web") openMore(); } }}>
+      <NativeTabs.Trigger.Icon {...SIGNS.more} />
+      <NativeTabs.Trigger.Label>More</NativeTabs.Trigger.Label>
+    </NativeTabs.Trigger>,
+  ];
+  return LEFT ? tabs.reverse() : tabs;
+};
+
+export default function Tabs() {
+  const t = useTheme(), { bar } = useBar();
+  useLoadTabs();
+  // Android would otherwise colour the bar after the phone's wallpaper. The iPhone's glass bar needs no colour.
+  const drawn = useMemo(() => (
+    <NativeTabs minimizeBehavior="onScrollDown" tintColor={t.accent} {...(LEFT && { unstable_nativeProps: { direction: "rtl" } })} {...(Platform.OS === "android" && { backgroundColor: t.card, indicatorColor: t.soft, rippleColor: t.soft })}>
+      {tabsOf(bar)}
+    </NativeTabs>
+  ), [bar, t]);
+  return <>{drawn}<Sheet /></>;
 }

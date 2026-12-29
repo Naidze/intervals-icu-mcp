@@ -10,19 +10,20 @@ interface Page {
   /** Its file in app/(tabs), and where that opens. */
   file: string;
   tab: Href;
+  /** Over the tabs with a way back, for who has no tab for it. */
+  alone: Href;
 }
 /** By the website's path. */
 export const PAGES: Record<string, Page> = {
-  "/": { name: "Today", file: "index", tab: "/" },
-  "/plan": { name: "Plan", file: "plan", tab: "/plan" },
-  "/coach": { name: "Coach", file: "coach", tab: "/coach" },
-  "/progress": { name: "Progress", file: "progress", tab: "/progress" },
-  "/readiness": { name: "Readiness", file: "readiness-tab", tab: "/readiness-tab" },
-  "/profile": { name: "Athlete profile", file: "profile-tab", tab: "/profile-tab" },
-  "/workouts": { name: "Workouts", file: "workouts-tab", tab: "/workouts-tab" },
-  "/about-you": { name: "About you", file: "about-tab", tab: "/about-tab" },
-  "/learn": { name: "Learn", file: "learn-tab", tab: "/learn-tab" },
-  "/settings": { name: "Settings", file: "settings-tab", tab: "/settings-tab" },
+  "/": { name: "Today", file: "index", tab: "/", alone: "/page/today" },
+  "/plan": { name: "Plan", file: "plan", tab: "/plan", alone: "/page/plan" },
+  "/coach": { name: "Coach", file: "coach", tab: "/coach", alone: "/page/coach" },
+  "/progress": { name: "Progress", file: "progress", tab: "/progress", alone: "/page/progress" },
+  "/readiness": { name: "Readiness", file: "readiness-tab", tab: "/readiness-tab", alone: "/readiness" },
+  "/profile": { name: "Athlete profile", file: "profile-tab", tab: "/profile-tab", alone: "/profile" },
+  "/workouts": { name: "Workouts", file: "workouts-tab", tab: "/workouts-tab", alone: "/library" },
+  "/about-you": { name: "About you", file: "about-tab", tab: "/about-tab", alone: "/about" },
+  "/learn": { name: "Learn", file: "learn-tab", tab: "/learn-tab", alone: "/learn" },
 };
 const DEFAULT: BarTabs = { bar: ["/", "/plan", "/coach", "/progress"], more: ["/readiness", "/profile", "/workouts", "/about-you", "/learn", "/settings"] };
 
@@ -37,5 +38,5 @@ export function setTabs(to: BarTabs | null, keep = true) {
   told.forEach((f) => f());
 }
 export const useBar = () => useSyncExternalStore((f) => (told.add(f), () => void told.delete(f)), () => now, () => now);
-/** Where a page opens with the bar under it, whether it has a tab or is under More. */
-export const placeOf = (page: string): Href => PAGES[page].tab;
+/** Where a page opens: at its tab, or over the tabs with a way back. */
+export const placeOf = (page: string, params: Record<string, string> = {}): Href => ({ pathname: now.bar.includes(page) ? PAGES[page].tab : PAGES[page].alone, params }) as Href;

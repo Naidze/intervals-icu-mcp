@@ -11,7 +11,7 @@ import { dayName } from "../lib/days";
 import { useGo } from "../lib/go";
 import { type Sport, useLibrary } from "../lib/library";
 import { pref, setPref, type View as Layout } from "../lib/prefs";
-import { barScroll, UNDER_BAR } from "../lib/bar";
+import { UNDER_BAR } from "../lib/bar";
 import { useTheme, zone } from "../theme";
 import { Choice } from "./choice";
 import { Picture } from "./exercise";
@@ -19,6 +19,7 @@ import { Graph } from "./graph";
 import { KitPick } from "./kit";
 import { Chevron, Flash, PAD, T } from "./parts";
 import { Options, Sheet } from "./select";
+import { Frame, Scrolls } from "./tabbed";
 import { Trouble, Wait } from "./workout";
 
 const SPORTS = [["ride", "Cycling"], ["run", "Running"], ["strength", "Strength"], ["mobility", "Mobility"]] as const;
@@ -149,8 +150,9 @@ function List({ asTab, sport, onSport, layout, onLayout, day, type: first }: { a
     return <T kind="note" style={{ paddingHorizontal: PAD, paddingBottom: 12 }}>{search.trim() ? `Nothing matches “${search.trim()}”.${there}` : "Nothing matches. Try another filter."}</T>;
   };
   return (
-    <View style={{ flex: 1 }}>
+    <Frame tab={asTab}>
       <Trouble text={trouble} onClose={clear} />
+      <Scrolls tab={asTab}>
       <FlatList
         ref={list}
         data={all as Row[]}
@@ -162,7 +164,7 @@ function List({ asTab, sport, onSport, layout, onLayout, day, type: first }: { a
         initialNumToRender={8}
         windowSize={7}
         scrollEventThrottle={64}
-        onScroll={(e) => { y.current = e.nativeEvent.contentOffset.y; if (asTab) barScroll(e); }}
+        onScroll={(e) => { y.current = e.nativeEvent.contentOffset.y; }}
         contentContainerStyle={{ paddingBottom: asTab ? UNDER_BAR : 60 }}
         refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}
         ListHeaderComponent={top}
@@ -176,13 +178,14 @@ function List({ asTab, sport, onSport, layout, onLayout, day, type: first }: { a
           )
         }
       />
+      </Scrolls>
       {d ? (
         <>
           <Sheet title="Length" open={sheet === "length"} onClose={() => setSheet("")}><Options options={["Any length", ...d.lengths.map((l) => l.name)]} at={d.lengths.findIndex((l) => l.id === length) + 1} onPick={(i) => { setSheet(""); filter(() => setLength(d.lengths[i - 1]?.id || "")); }} /></Sheet>
           {d.kit ? <Sheet title="Equipment" open={sheet === "kit"} onClose={() => setSheet("")}><KitPick of={d.kit} busy={busy} onSave={async (s: Send) => { await send(s); setSheet(""); }} /></Sheet> : null}
         </>
       ) : null}
-    </View>
+    </Frame>
   );
 }
 

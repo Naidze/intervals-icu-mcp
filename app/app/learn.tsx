@@ -5,23 +5,24 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, type ScrollViewInstance, View, type ViewInstance } from "react-native";
 import type { LearnData } from "../../src/watts/apptypes";
 import { useLearn } from "../lib/learn";
-import { barScroll, UNDER_BAR } from "../lib/bar";
+import { UNDER_BAR } from "../lib/bar";
 import { useTheme } from "../theme";
 import { Choice } from "../ui/choice";
 import { Lesson } from "../ui/lesson";
 import { ActionRow, Button, Heading, PAD, T } from "../ui/parts";
 import { Progress } from "../ui/progress";
 import { Lines } from "../ui/try";
+import { Frame, Scrolls } from "../ui/tabbed";
 import { Trouble, Wait } from "../ui/workout";
 
 export default function Learn({ tab = false }: { /** It's one of the tabs, with the bar over its end. */ tab?: boolean }) {
   const t = useTheme(), { part } = useLocalSearchParams<{ part?: string }>(), { data, busy, trouble, clear, load, send, turn, isSample } = useLearn();
   const d = data?.state === "plan" ? data : null;
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Frame tab={tab}>
       <Trouble text={d ? trouble : ""} onClose={clear} />
       {d ? <Page tab={tab} d={d} part={part} turn={turn} send={send} busy={busy} isSample={isSample} /> : data ? <Wait title="Learn" text={(data as { text: string }).text} /> : trouble ? <Wait title="No answer" text={trouble}><Button label="Try again" onPress={load} /></Wait> : <ActivityIndicator style={{ marginTop: 120 }} color={t.muted} />}
-    </View>
+    </Frame>
   );
 }
 
@@ -43,7 +44,8 @@ function Page({ tab, d, part, turn, send, busy, isSample }: { tab: boolean; d: L
   };
   const flip = (id: string) => setOpen(open === id ? null : id);
   return (
-    <ScrollView ref={scroll} onScroll={tab ? barScroll : undefined} scrollEventThrottle={32} stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: tab ? UNDER_BAR : 60 }}>
+    <Scrolls tab={tab}>
+    <ScrollView ref={scroll} stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: tab ? UNDER_BAR : 60 }}>
       <View style={{ paddingHorizontal: PAD, paddingTop: tab ? 20 : 8 }}><T kind="title" accessibilityRole="header">{d.title}</T></View>
       <View style={{ paddingHorizontal: PAD, paddingTop: 12, paddingBottom: 8, backgroundColor: t.bg }}><Choice options={[["ride", "Cycling"], ["run", "Running"]] as const} value={d.sport} onPick={turn} disabled={busy} wide /></View>
       <View ref={page} collapsable={false} style={{ paddingHorizontal: PAD }}>
@@ -71,5 +73,6 @@ function Page({ tab, d, part, turn, send, busy, isSample }: { tab: boolean; d: L
         <View style={{ marginTop: 28 }}><ActionRow title={d.today.title} text={d.today.text} button={d.today.button} onPress={() => send(d.today.send)} disabled={busy} /></View>
       </View>
     </ScrollView>
+    </Scrolls>
   );
 }

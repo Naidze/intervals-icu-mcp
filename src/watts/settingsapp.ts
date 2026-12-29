@@ -104,7 +104,8 @@ function phoneTabs(saved: unknown, hasPlan: boolean): Setting[] {
     note(`${TABS_ABOUT} The app and the website show the same ones.`),
     { kind: "tabs", of: shown.map((p) => ({ page: pageOf(p), name: tabName(p) })) },
     ...(wait ? [note(wait)] : []),
-    ...tabs.map((now, i): Setting => ({ kind: "pick", beside: true, label: SLOT[i], options: TAB_PAGES.map((p) => ({ name: tabName(p), on: p === now, send: { do: "tabs", ["t" + i]: pageOf(p) } })) })),
+    ...tabs.map((now, i): Setting => ({ kind: "pick", beside: true, label: i === 2 ? "Third tab" : SLOT[i], // raised on the website only
+      options: TAB_PAGES.map((p) => ({ name: tabName(p), on: p === now, send: { do: "tabs", ["t" + i]: pageOf(p) } })) })),
     ...(saved ? [{ kind: "row", title: TABS_DEFAULT.title, text: TABS_DEFAULT.sub, button: TABS_DEFAULT.button, send: { do: "tabs", reset: 1 } } as Setting] : []),
   ];
 }

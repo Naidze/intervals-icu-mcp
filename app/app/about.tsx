@@ -3,11 +3,12 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import type { AboutData, Send } from "../../src/watts/apptypes";
 import { useAbout } from "../lib/plan";
-import { barScroll, UNDER_BAR } from "../lib/bar";
+import { UNDER_BAR } from "../lib/bar";
 import { painted, useTheme } from "../theme";
 import { KnowledgeMap } from "../ui/map";
 import { Button, Card, PAD, T } from "../ui/parts";
 import { Select } from "../ui/select";
+import { Frame, Scrolls } from "../ui/tabbed";
 import { Trouble, Wait } from "../ui/workout";
 
 export default function About({ tab = false }: { /** It's one of the tabs, with the bar over its end. */ tab?: boolean }) {
@@ -15,9 +16,10 @@ export default function About({ tab = false }: { /** It's one of the tabs, with 
   const pull = async () => { setPulled(true); await load(); setPulled(false); };
   const d = data?.state === "plan" ? data : null;
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Frame tab={tab}>
       <Trouble text={trouble} onClose={clear} />
-      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" onScroll={(e) => { setPast(e.nativeEvent.contentOffset.y > 620); if (tab) barScroll(e); }} scrollEventThrottle={32} contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: tab ? 20 : 8, paddingBottom: tab ? UNDER_BAR : 60 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
+      <Scrolls tab={tab}>
+      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" onScroll={(e) => setPast(e.nativeEvent.contentOffset.y > 620)} scrollEventThrottle={32} contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: tab ? 20 : 8, paddingBottom: tab ? UNDER_BAR : 60 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
         {d ? (
           <>
             <T kind="title" accessibilityRole="header">{d.title}</T>
@@ -29,7 +31,8 @@ export default function About({ tab = false }: { /** It's one of the tabs, with 
           </>
         ) : data ? <Wait title="About you" text={(data as { text: string }).text} /> : busy ? <ActivityIndicator style={{ marginTop: 120 }} color={t.muted} /> : <Wait title="No answer" text="Pull down to try again." />}
       </ScrollView>
-    </View>
+      </Scrolls>
+    </Frame>
   );
 }
 

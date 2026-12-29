@@ -154,7 +154,7 @@ jobs:
           for f in plan week thisweek strength daily; do xcrun simctl openurl "$ID" "wattsnext://sample?to=form/$f" && photo form-$f 6; done
           xcrun simctl openurl "$ID" "wattsnext://sample?moment=daily" && photo daily 8
           xcrun simctl openurl "$ID" "wattsnext://sample?tabs=/workouts,/,/learn,/coach" && photo tabs 8
-          xcrun simctl openurl "$ID" "wattsnext://sample?to=readiness-tab" && photo under-more 8
+          xcrun simctl openurl "$ID" "wattsnext://sample?to=readiness" && photo under-more 8
           xcrun simctl openurl "$ID" "wattsnext://sample?to=settings" && photo settings-top 8
           xcrun simctl openurl "$ID" "wattsnext://sample?wait=Refreshing%20today%7CWorking%20out%20your%20readiness" && photo wait 5
           xcrun simctl openurl "$ID" "wattsnext://sample?to=coach" && photo coach 8
