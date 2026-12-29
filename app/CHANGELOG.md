@@ -2,7 +2,7 @@
 
 `app/tools/testflight.sh` sends "Next" to TestFlight with the build ("What to Test"). After that, "Next" gets the build's number here.
 
-## Next
+## 202612290858
 - When you open a section and another one closes above it, the page now scrolls so you see the one you opened.
 
 ## 202612290847
