@@ -20,7 +20,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: app-${{ github.ref }}-${{ github.event_name }} # a build started by hand leaves the push's check alone
+  group: app-${{ github.ref }}-${{ github.event_name }}${{ inputs.try_apk }} # a build started by hand leaves the push's check alone
   cancel-in-progress: true
 env:
   EXPO_NO_TELEMETRY: 1
